@@ -120,31 +120,6 @@ struct GfxRendererTarget {
   int lineHeight(int) const { return 16; }
 };
 enum { StateNormal = 0, StateFocused = 1, InputTouch = 1 };
-struct DialogOption {
-  const char* label = nullptr;
-  ActionId action = 0;
-  int16_t value = 0;
-  int state = 0;
-};
-struct TextProps {
-  int font = 0;
-  bool bold = false;
-  TextAlign align = TextAlign::Center;
-  int maxLines = 0;
-};
-struct OptionDialogProps {
-  const char* title = nullptr;
-  const char* headline = nullptr;
-  const char* message = nullptr;
-  TextProps messageText, titleText, headlineText, buttonText;
-  DialogOption* options = nullptr;
-  uint8_t optionCount = 0;
-  bool verticalOptions = false;
-  int inputMask = 0;
-  Insets padding{};
-  int16_t gap = 0, buttonHeight = 0;
-  Styles buttonStyles, styles;
-};
 template <size_t N>
 struct Frame {
   GfxRendererTarget& target_;
@@ -152,27 +127,39 @@ struct Frame {
   GfxRendererTarget& target() { return target_; }
   void hit(Rect, ActionId, int, int) {}
 };
+static int16_t clampI16(int value, int low = INT16_MIN, int high = INT16_MAX) {
+  return static_cast<int16_t>(std::clamp(value, low, high));
+}
+static Rect centeredRect(Rect screen, Size size) { return {screen.x, screen.y, size.width, size.height}; }
+}  // namespace freeink::ui
+
+namespace option_dialog {
+struct Dialog {
+  const char *title = nullptr, *headline = nullptr, *message = nullptr;
+  int font = 0;
+  freeink::ui::Insets padding{};
+  int16_t gap = 0, buttonHeight = 0;
+  uint8_t borderWidth = 0, radius = 0, pillRadius = 0;
+  bool pill = false;
+};
 static uint8_t renderedCount = 0;
 static std::array<std::string, 16> renderedLabels;
 static std::array<int16_t, 16> renderedValues{};
 static int renderedFocus = -1;
-template <size_t N>
-static void optionDialog(Frame<N>&, Rect, const OptionDialogProps& props) {
-  renderedCount = props.optionCount;
+static int height(freeink::ui::GfxRendererTarget&, const Dialog&, int, int) { return 200; }
+template <size_t N, class Label>
+static void paint(freeink::ui::Frame<N>&, freeink::ui::Rect, const Dialog&, int first, int shown, int selected,
+                  freeink::ui::ActionId, const Label& label) {
+  renderedCount = shown;
   assert(renderedCount <= renderedLabels.size());
   renderedFocus = -1;
   for (uint8_t i = 0; i < renderedCount; ++i) {
-    renderedLabels[i] = props.options[i].label;
-    renderedValues[i] = props.options[i].value;
-    if (props.options[i].state == StateFocused) renderedFocus = i;
+    renderedLabels[i] = label(first + i);
+    renderedValues[i] = first + i;
+    if (first + i == selected) renderedFocus = i;
   }
 }
-static int16_t clampI16(int value, int low = INT16_MIN, int high = INT16_MAX) {
-  return static_cast<int16_t>(std::clamp(value, low, high));
-}
-static int optionDialogHeight(GfxRendererTarget&, const OptionDialogProps&, int) { return 200; }
-static Rect centeredRect(Rect screen, Size size) { return {screen.x, screen.y, size.width, size.height}; }
-}  // namespace freeink::ui
+}  // namespace option_dialog
 
 struct GfxRenderer {
   unsigned displays = 0;
@@ -299,10 +286,10 @@ static void copiedLabelsAndCap() {
   assert(popup.ownedStrings == expected);
   GfxRenderer renderer;
   popup.render(renderer);
-  assert(freeink::ui::renderedCount == 16 && freeink::ui::renderedFocus == 15);
+  assert(option_dialog::renderedCount == 16 && option_dialog::renderedFocus == 15);
   for (int i = 0; i < 16; ++i) {
-    assert(freeink::ui::renderedLabels[i] == expected[17 + i]);
-    assert(freeink::ui::renderedValues[i] == 17 + i);
+    assert(option_dialog::renderedLabels[i] == expected[17 + i]);
+    assert(option_dialog::renderedValues[i] == 17 + i);
   }
   auto update = [] { event(Update); };
   assert(popup.handleButtons(true, false, false, false, update));
@@ -311,12 +298,12 @@ static void copiedLabelsAndCap() {
   inputState.swipe = MappedInputManager::SwipeDir::Down;
   assert(popup.handleInput(inputState, [] {}));
   popup.render(renderer);
-  assert(freeink::ui::renderedValues[0] == 1 && freeink::ui::renderedFocus == -1);
+  assert(option_dialog::renderedValues[0] == 1 && option_dialog::renderedFocus == -1);
   expectEvents({Update});
   assert(popup.handleButtons(false, true, false, false, update));
   assert(popup.selectedIndex == 32);
   popup.render(renderer);
-  assert(freeink::ui::renderedValues[15] == 32 && freeink::ui::renderedFocus == 15);
+  assert(option_dialog::renderedValues[15] == 32 && option_dialog::renderedFocus == 15);
   expectEvents({Update});
   assert(popup.handleButtons(false, false, true, false, [&] {
     assert(selection.calls == 1 && "choice must precede requestUpdate");

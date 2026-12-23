@@ -51,6 +51,7 @@ struct GfxRendererTarget : DrawTarget {
 };
 }  // namespace freeink::ui
 namespace fui = freeink::ui;
+#include "../../../src/components/OptionDialogPaint.h"
 static fui::GfxRendererTarget makeUiTarget(const GfxRenderer&) { return {}; }
 static fui::ThemeTokens refreshSharedUiThemeTokens(fui::GfxRendererTarget&) {
   fui::ThemeTokens t{};

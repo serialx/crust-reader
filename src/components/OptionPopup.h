@@ -10,11 +10,12 @@
 #include "GfxRenderer.h"
 #include "MappedInputManager.h"
 #include "RecordingUiTarget.h"
+#include "components/OptionDialogPaint.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 
 // Modal option picker drawn over the current screen (no clear) via
-// fui::optionDialog. Touch hit-testing is the SDK's InteractionBuffer: each
+// option_dialog::paint. Touch hit-testing is the SDK's InteractionBuffer: each
 // render registers the option buttons (plus a chrome guard rect) on the render
 // task, and handleInput routes touch snapshots against that table on the loop
 // task, gated by this popup's uiReady handshake. RustActivityAdapter owns
@@ -250,48 +251,19 @@ class OptionPopup {
     const int count = static_cast<int>(content.optionCount());
     if (!count) return;
 
-    fui::OptionDialogProps props;
-    props.title = content.caption();
-    props.headline = content.subject();
-    if (const auto* message = content.body()) {
-      props.message = message;
-      props.messageText.font = fui::GfxRendererTarget::FONT_BODY;
-      props.messageText.align = fui::TextAlign::Center;
-      props.messageText.maxLines = 6;
-    }
-    props.verticalOptions = true;
-    // Touch only: physical buttons stay on the legacy wrap/confirm path above,
-    // so the buffer never competes with it for focus/confirm dispatch.
-    props.inputMask = fui::InputTouch;
-    props.titleText.font = fui::GfxRendererTarget::FONT_BODY;
-    props.titleText.bold = true;
-    props.titleText.align = fui::TextAlign::Center;
-    // Captions like "Remove from Recent Books?" overflow the narrow portrait
-    // dialog in one line; let them wrap and the panel grow.
-    props.titleText.maxLines = 2;
-    props.headlineText.font = fui::GfxRendererTarget::FONT_BODY;
-    props.headlineText.align = fui::TextAlign::Center;
-    props.headlineText.maxLines = 3;
-    props.buttonText.font = fui::GfxRendererTarget::FONT_BODY;
+    option_dialog::Dialog dialog;
+    dialog.title = content.caption();
+    dialog.headline = content.subject();
+    dialog.message = content.body();
+    dialog.font = fui::GfxRendererTarget::FONT_BODY;
     const int16_t innerPadding = static_cast<int16_t>(metrics.optionPopupInnerPadding);
-    props.padding = fui::Insets{innerPadding, innerPadding, innerPadding, innerPadding};
-    props.gap = static_cast<int16_t>(metrics.optionPopupItemSpacing);
-    // Rounded invert-fill themes use a black pill, not the default gray focus cursor.
-    if (theme.listSelectionStyle == fui::SelectionStyle::InvertFill && theme.listRowRadius > 0) {
-      props.buttonStyles = fui::defaultButtonStyles();
-      props.buttonStyles.focused = props.buttonStyles.selected;
-      fui::setStyleRadius(props.buttonStyles, theme.listRowRadius);
-    }
-    // defaultPopupStyles() has no border, so opt in using the per-theme frame metrics.
-    props.styles = fui::defaultPopupStyles();
-    props.styles.normal.border = fui::Paint::solid(fui::Color::Black);
-    props.styles.normal.borderWidth = static_cast<uint8_t>(metrics.popupFrameThickness);
-    props.styles.normal.radius = static_cast<uint8_t>(metrics.popupCornerRadius);
-    props.styles.selected = props.styles.normal;
-    props.styles.focused = props.styles.normal;
-    props.styles.active = props.styles.normal;
-    props.styles.disabled = props.styles.normal;
-    props.buttonHeight =
+    dialog.padding = fui::Insets{innerPadding, innerPadding, innerPadding, innerPadding};
+    dialog.gap = static_cast<int16_t>(metrics.optionPopupItemSpacing);
+    dialog.pill = theme.listSelectionStyle == fui::SelectionStyle::InvertFill && theme.listRowRadius > 0;
+    dialog.pillRadius = theme.listRowRadius;
+    dialog.borderWidth = static_cast<uint8_t>(metrics.popupFrameThickness);
+    dialog.radius = static_cast<uint8_t>(metrics.popupCornerRadius);
+    dialog.buttonHeight =
         fui::clampI16(target.lineHeight(fui::GfxRendererTarget::FONT_BODY) + metrics.optionPopupSelectionVPadding * 2);
 
     // Fixed fraction of the screen, clamped by the theme's side margins; the
@@ -301,38 +273,31 @@ class OptionPopup {
                            fui::clampI16(safe.height)};
     const int16_t width =
         fui::clampI16(std::min<int>(screen.width * 3 / 4, screen.width - metrics.optionPopupDialogSideMargin * 2));
-    // The SDK adds one gap before each vertical button, including the first.
-    const int captionHeight = fui::optionDialogHeight(target, props, width);
+    // One gap precedes each button, including the first.
+    const int captionHeight = option_dialog::height(target, dialog, width, 0);
     const int maxHeight = screen.height - metrics.optionPopupDialogSideMargin * 2;
     const int visibleCount =
-        std::clamp((maxHeight - captionHeight) / (props.buttonHeight + props.gap), 1, std::min(count, MAX_OPTIONS));
+        std::clamp((maxHeight - captionHeight) / (dialog.buttonHeight + dialog.gap), 1, std::min(count, MAX_OPTIONS));
     const int selected = !frozen && live ? live->selectedIndex.load() : selection;
     int firstOption = content.firstOption;
     if (live && (!frozen || selected == live->selectedIndex.load())) {
       firstOption = live->updateWindow(selected, visibleCount, count);
     }
-    fui::DialogOption options[MAX_OPTIONS];
-    for (int row = 0; row < visibleCount; ++row) {
-      const int index = firstOption + row;
-      options[row].label = content.optionLabel(index);
-      options[row].action = ACTION_OPTION;
-      options[row].value = index;
-      options[row].state = index == selected ? fui::StateFocused : fui::StateNormal;
-    }
-    props.options = options;
-    props.optionCount = static_cast<uint8_t>(visibleCount);
-    const int16_t height = fui::optionDialogHeight(target, props, width);
+    const int16_t height = option_dialog::height(target, dialog, width, visibleCount);
     const fui::Rect dialogRect = fui::centeredRect(screen, fui::Size{width, height});
 
     // Chrome guard first, options after: route() scans newest-first, so the
     // option buttons win inside the dialog and the guard absorbs the rest.
     frame.hit(dialogRect, ACTION_CHROME, 0, fui::InputTouch);
-    fui::optionDialog(frame, dialogRect, props);
+    // Touch only: physical buttons stay on the legacy wrap/confirm path above,
+    // so the buffer never competes with it for focus/confirm dispatch.
+    option_dialog::paint(frame, dialogRect, dialog, firstOption, visibleCount, selected, ACTION_OPTION,
+                         [&](int index) { return content.optionLabel(index); });
     if (visibleCount < count) {
       constexpr int16_t barWidth = 4;
-      const int trackHeight = visibleCount * (props.buttonHeight + props.gap) - props.gap;
-      const int trackY = dialogRect.bottom() - props.padding.bottom - trackHeight;
-      const int16_t barX = fui::clampI16(dialogRect.right() - props.padding.right / 2 - barWidth / 2);
+      const int trackHeight = visibleCount * (dialog.buttonHeight + dialog.gap) - dialog.gap;
+      const int trackY = dialogRect.bottom() - dialog.padding.bottom - trackHeight;
+      const int16_t barX = fui::clampI16(dialogRect.right() - dialog.padding.right / 2 - barWidth / 2);
       const int thumbHeight = std::max<int>(barWidth, trackHeight * visibleCount / count);
       const int thumbY = trackY + (trackHeight - thumbHeight) * firstOption / (count - visibleCount);
       frame.target().fill({barX, fui::clampI16(trackY), barWidth, fui::clampI16(trackHeight)},

@@ -22,8 +22,8 @@ def main():
     parser.add_argument('--tsan', action='store_true', help='run the native widget baseline with ThreadSanitizer')
     args = parser.parse_args()
     prefix = (HERE / 'popup_resource_oracle.cpp').read_text().split('static XpAppText wire(')[0]
-    prefix = replace_once(prefix, '  renderedCount = props.optionCount;',
-                          '  paintPause();\n  renderedCount = props.optionCount;')
+    prefix = replace_once(prefix, '  renderedCount = shown;',
+                          '  paintPause();\n  renderedCount = shown;')
     popup = (ROOT / 'src/components/OptionPopup.h').read_text()
     native = (ROOT / 'src/activities/reader/RustEpubResources.cpp').read_text()
     combined = ('#include <chrono>\n#include <future>\n#include <mutex>\n'

@@ -58,6 +58,27 @@ def run(build):
     if sha256("".join(expected).encode()).hexdigest() != PARENT:
         raise SystemExit("option trace changed from 5111c231b")
     print(f"Matched {len(actual)} ordered option events")
+    dialogs(build)
+
+
+def dialogs(build):
+    """Compare the firmware's dialog with the SDK's, then prove that a change is seen."""
+    header = (ROOT / "src/components/OptionDialogPaint.h").read_text()
+    faults = {"": ("", ""), "hit": ("frame.device().minTouchSize", "0"), "draw": ("dialog.pillRadius)", "0)"),
+              "height": ("messageStyle(dialog), 0)", "messageStyle(dialog), dialog.gap)")}
+    for name, (old, new) in faults.items():
+        if name and header.count(old) != 1:
+            raise SystemExit(f"dialog fault anchor changed: {name}")
+        work = build / f"dialog-{name}"
+        work.mkdir()
+        (work / "OptionDialogPaint.h").write_text(header.replace(old, new) if name else header)
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-UNDEBUG", "-I", work, "-I", SDK / "include",
+                        HERE / "Dialog.cpp", SDK / "src/FreeInkUI.cpp", "-o", work / "dialog"], check=True)
+        result = subprocess.run([work / "dialog"], stdout=subprocess.PIPE, text=True, timeout=30)
+        if bool(name) != (result.returncode != 0):
+            raise SystemExit(f"dialog comparison, fault {name or 'none'}: exit {result.returncode}\n{result.stdout[:4000]}")
+        if not name:
+            print(result.stdout, end="")
 
 
 if __name__ == "__main__":

@@ -21,6 +21,19 @@ fn attr<'a>(event: &'a Event<'a>, name: &[u8]) -> &'a [u8] {
         .find_map(|(key, value)| (key == name).then_some(value))
         .unwrap_or(&[])
 }
+fn name<'a>(event: &'a Event<'a>) -> &'a [u8] {
+    event
+        .fields
+        .first()
+        .and_then(|f| event.data.get(f.range.clone()))
+        .unwrap_or(&[])
+}
+#[derive(Default)]
+struct ImageCss {
+    style: assembly::ImageStyle,
+    #[cfg(feature = "chapter-trace")]
+    trace: [u32; 6],
+}
 fn internal_link(href: &[u8]) -> bool {
     !href.is_empty()
         && ![
@@ -85,17 +98,23 @@ impl State {
             self.continued = true;
         }
     }
+    /// An illustration can stop for a popup that freezes the current page. It
+    /// has its own small frame beside the one of every other element.
+    #[inline(always)]
+    pub fn open(&mut self, event: &Event<'_>) {
+        match self.enter(event) {
+            None => {}
+            Some(Tag::Image) => self.image_element(event),
+            Some(tag) => self.start(event, tag),
+        }
+    }
     // Keep the event frame separate from the XML driver on the 8 KiB render stack.
     #[inline(never)]
-    pub fn start(&mut self, event: &Event<'_>) {
+    fn enter(&mut self, event: &Event<'_>) -> Option<Tag> {
         if self.stopped || self.oom {
-            return;
+            return None;
         }
-        let name = event
-            .fields
-            .first()
-            .and_then(|f| event.data.get(f.range.clone()))
-            .unwrap_or(&[]);
+        let name = name(event);
         let tag = Tag::parse(name);
         if name.eq_ignore_ascii_case(b"body") {
             self.inside_body = true;
@@ -105,7 +124,7 @@ impl State {
         }
         if self.skip < self.depth {
             self.depth += 1;
-            return;
+            return None;
         }
         if tag == Tag::Paragraph {
             self.paragraph_index = self.paragraph_index.wrapping_add(1);
@@ -113,6 +132,18 @@ impl State {
         if tag == Tag::ListItem {
             self.list_index = self.list_index.wrapping_add(1);
         }
+        Some(tag)
+    }
+    /// Defer the anchor and resolve the style. False means a hidden element.
+    #[inline(never)]
+    fn resolve<'a>(
+        &mut self,
+        event: &'a Event<'a>,
+        tag: Tag,
+        css: &mut Css,
+        names: &mut [&'a [u8]; 2],
+    ) -> bool {
+        let name = name(event);
         let mut classes = b"".as_slice();
         let mut inline_css = b"".as_slice();
         let mut direction = b"".as_slice();
@@ -137,17 +168,12 @@ impl State {
                 _ => {}
             }
         }
-        let centered = Block {
-            text_align_defined: 1,
-            alignment: 2,
-            ..Block::default()
-        };
-        let mut css = Css::default();
+        *names = [classes, id];
         if self.css_enabled {
             let count = usize::try_from(self.depth).unwrap_or(usize::MAX);
             let ancestors = self.ancestors.get(..count).unwrap_or(&[]);
             if !self.css.is_null() {
-                css = Css(unsafe { &*self.css }.resolve(name, classes, id, ancestors, false));
+                *css = Css(unsafe { &*self.css }.resolve(name, classes, id, ancestors, false));
             }
             if let Some(ancestor) = self.ancestors.get_mut(count) {
                 *ancestor = crate::css::ancestor(name, classes, id);
@@ -183,8 +209,19 @@ impl State {
         if css.has(15) && css.byte(65) == 1 {
             self.skip = self.depth;
             self.depth += 1;
+            return false;
+        }
+        true
+    }
+    #[inline(never)]
+    fn start(&mut self, event: &Event<'_>, tag: Tag) {
+        let name = name(event);
+        let mut css = Css::default();
+        let mut names = [b"".as_slice(); 2];
+        if !self.resolve(event, tag, &mut css, &mut names) {
             return;
         }
+        let [classes, id] = names;
         if tag == Tag::Table {
             if self.table_depth > 0 {
                 if self.table_depth == 1 && self.inside_cell && self.word_len > 0 {
@@ -319,80 +356,11 @@ impl State {
             self.depth += 1;
             return;
         }
-        if self.table_depth >= 1
-            && self.inside_cell
-            && (tag.block() || tag == Tag::Rule || (tag == Tag::Image))
-        {
+        if self.table_depth >= 1 && self.inside_cell && (tag.block() || tag == Tag::Rule) {
             if self.word_len > 0 {
                 self.flush_word();
             }
             self.call_table_fallback();
-        }
-        if tag == Tag::Image {
-            let mut src = b"".as_slice();
-            let mut alt = b"".as_slice();
-            for (key, value) in fields(event) {
-                if key == b"src" || (src.is_empty() && matches!(key, b"href" | b"xlink:href")) {
-                    src = value;
-                } else if key == b"alt" {
-                    alt = value;
-                }
-            }
-            if let Some(fragment) = src.iter().position(|&b| b == b'#') {
-                src = &src[..fragment];
-            }
-            if self.images == 2 {
-                self.skip = self.depth;
-                self.depth += 1;
-                return;
-            }
-            #[cfg(feature = "chapter-trace")]
-            self.trace(
-                5,
-                &[
-                    css.value(55).to_bits(),
-                    u32::from(css.byte(59)),
-                    css.value(50).to_bits(),
-                    u32::from(css.byte(54)),
-                    u32::from(css.has(14)),
-                    u32::from(css.has(13)),
-                ],
-                Span::new(src),
-                Span::new(alt),
-                core::ptr::null(),
-            );
-            if !src.is_empty() && self.images != 1 {
-                match self.call_image(Span::new(src), css.0 .0.as_ptr()) {
-                    1 => {
-                        self.depth += 1;
-                        return;
-                    }
-                    2 => return,
-                    _ => {}
-                }
-            }
-            if !alt.is_empty() {
-                self.start_block(self.parent().combine(centered).without_bottom(), true);
-                self.italic_until = self.italic_until.min(self.depth);
-                self.depth += 1;
-                self.synthetic = true;
-                // One callback preserves footnote normalization and soft-flush placement.
-                let mut text = buffer::TextBuffer::new();
-                if !text.reserve(alt.len().saturating_add(9)) {
-                    self.oom = true;
-                    return;
-                }
-                text.append(b"[Image: ");
-                text.append(alt);
-                text.append(b"]");
-                self.characters(&text);
-                self.synthetic = false;
-                self.skip = self.depth - 1;
-                return;
-            }
-            self.skip = self.depth;
-            self.depth += 1;
-            return;
         }
         if tag == Tag::Ruby {
             self.flush_before_inline();
@@ -617,6 +585,105 @@ impl State {
             self.inline_element(tag, &css);
         }
         self.depth += 1;
+    }
+    #[inline(never)]
+    fn image_element(&mut self, event: &Event<'_>) {
+        let mut css = ImageCss::default();
+        if !self.image_css(event, &mut css) {
+            return;
+        }
+        if self.table_depth >= 1 && self.inside_cell {
+            if self.word_len > 0 {
+                self.flush_word();
+            }
+            self.call_table_fallback();
+        }
+        let mut src = b"".as_slice();
+        let mut alt = b"".as_slice();
+        for (key, value) in fields(event) {
+            if key == b"src" || (src.is_empty() && matches!(key, b"href" | b"xlink:href")) {
+                src = value;
+            } else if key == b"alt" {
+                alt = value;
+            }
+        }
+        if let Some(fragment) = src.iter().position(|&b| b == b'#') {
+            src = &src[..fragment];
+        }
+        if self.images == 2 {
+            self.skip = self.depth;
+            self.depth += 1;
+            return;
+        }
+        #[cfg(feature = "chapter-trace")]
+        self.trace(
+            5,
+            &css.trace,
+            Span::new(src),
+            Span::new(alt),
+            core::ptr::null(),
+        );
+        if !src.is_empty() && self.images != 1 {
+            match self.call_image(Span::new(src), &css.style) {
+                1 => {
+                    self.depth += 1;
+                    return;
+                }
+                2 => return,
+                _ => {}
+            }
+        }
+        if !alt.is_empty() {
+            self.image_text(alt);
+            return;
+        }
+        self.skip = self.depth;
+        self.depth += 1;
+    }
+    // Only the two lengths outlive this frame.
+    #[inline(never)]
+    fn image_css(&mut self, event: &Event<'_>, out: &mut ImageCss) -> bool {
+        let mut css = Css::default();
+        if !self.resolve(event, Tag::Image, &mut css, &mut [b"".as_slice(); 2]) {
+            return false;
+        }
+        out.style = assembly::ImageStyle::from_css(&css);
+        #[cfg(feature = "chapter-trace")]
+        {
+            out.trace = [
+                css.value(55).to_bits(),
+                u32::from(css.byte(59)),
+                css.value(50).to_bits(),
+                u32::from(css.byte(54)),
+                u32::from(css.has(14)),
+                u32::from(css.has(13)),
+            ];
+        }
+        true
+    }
+    #[inline(never)]
+    fn image_text(&mut self, alt: &[u8]) {
+        let centered = Block {
+            text_align_defined: 1,
+            alignment: 2,
+            ..Block::default()
+        };
+        self.start_block(self.parent().combine(centered).without_bottom(), true);
+        self.italic_until = self.italic_until.min(self.depth);
+        self.depth += 1;
+        self.synthetic = true;
+        // One callback preserves footnote normalization and soft-flush placement.
+        let mut text = buffer::TextBuffer::new();
+        if !text.reserve(alt.len().saturating_add(9)) {
+            self.oom = true;
+            return;
+        }
+        text.append(b"[Image: ");
+        text.append(alt);
+        text.append(b"]");
+        self.characters(&text);
+        self.synthetic = false;
+        self.skip = self.depth - 1;
     }
     fn cell_padding(&mut self, css: &Css, offset: usize, em: f32, horizontal: bool) -> i16 {
         let limit = if horizontal {

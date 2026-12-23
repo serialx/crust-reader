@@ -1,4 +1,4 @@
-use super::session_section::Section as ReaderSection;
+use super::session_section::{Handle, Section as ReaderSection};
 use super::{
     abi, app_abi,
     page::Page,
@@ -51,6 +51,23 @@ unsafe extern "C" fn indexing_popup(context: *mut c_void) {
     if owner.book_geometry().has_framebuffer != 0 {
         owner.indexing_popup(&owner.borrowed_resources());
     }
+}
+
+/// Why no section opened. The caller reports it after the cache reads return.
+enum Unopened {
+    Section,
+    #[cfg(all(
+        feature = "display-uc8253",
+        not(feature = "reader-strips"),
+        not(feature = "app-test")
+    ))]
+    Held,
+    #[cfg(all(
+        feature = "display-uc8253",
+        not(feature = "reader-strips"),
+        not(feature = "app-test")
+    ))]
+    Cache,
 }
 
 impl EpubSession {
@@ -211,16 +228,13 @@ impl EpubSession {
         }
     }
 
-    // Initial build locals end before drawing or decoding the first page.
+    // The four steps below return before a build or an error can draw a popup.
     #[inline(never)]
-    fn book_initial_section(
+    fn book_open_section(
         &self,
         access: &ResourceAccess<'_>,
         spec: &abi::XpEpubRenderSpec,
-    ) -> bool {
-        // The borrowed href is consumed by its log before construction; no second
-        // unbounded path allocation is kept through the build.
-        self.book_loading_log(access);
+    ) -> Result<(Handle, bool, bool), Unopened> {
         let spine = self.model(|state| state.current.spine);
         let section = unsafe {
             ReaderSection::open(
@@ -246,11 +260,9 @@ impl EpubSession {
                 not(feature = "app-test")
             ))]
             if self.preserve_page_on_shortage() {
-                self.hold_page(access);
-                return false;
+                return Err(Unopened::Held);
             }
-            self.book_error(access, false);
-            return false;
+            return Err(Unopened::Section);
         };
         let cached = unsafe { ReaderSection::load_cache(section, spec) };
         #[cfg(all(
@@ -260,8 +272,7 @@ impl EpubSession {
         ))]
         if !cached && self.preserve_page_on_shortage() && unsafe { section.as_ref().memory_failure }
         {
-            self.chapter_failed(access, None);
-            return false;
+            return Err(Unopened::Cache);
         }
         self.publish_section(access);
         if cached {
@@ -270,6 +281,152 @@ impl EpubSession {
                 state.cached.offset = None;
             });
         }
+        Ok((section, cached, recovering))
+    }
+
+    fn book_unopened(&self, access: &ResourceAccess<'_>, reason: Unopened) {
+        match reason {
+            Unopened::Section => self.book_error(access, false),
+            #[cfg(all(
+                feature = "display-uc8253",
+                not(feature = "reader-strips"),
+                not(feature = "app-test")
+            ))]
+            Unopened::Held => self.hold_page(access),
+            #[cfg(all(
+                feature = "display-uc8253",
+                not(feature = "reader-strips"),
+                not(feature = "app-test")
+            ))]
+            Unopened::Cache => self.chapter_failed(access, None),
+        }
+    }
+
+    #[inline(never)]
+    fn book_build_popup(
+        &self,
+        access: &ResourceAccess<'_>,
+        section: Handle,
+        spine: i32,
+        anchor: bool,
+        target: i32,
+    ) -> bool {
+        let book = self.book(access).unwrap().as_ptr();
+        let end = unsafe { (super::session_book::cumulative_size)(book, spine) };
+        let previous = if spine > 0 {
+            unsafe { (super::session_book::cumulative_size)(book, spine - 1) }
+        } else {
+            Some(0)
+        };
+        // Size only chooses the popup heuristic; missing it must not stop a build.
+        let bytes = end
+            .zip(previous)
+            .map_or(0, |(end, previous)| end.wrapping_sub(previous));
+        let inflate = unsafe { !ReaderSection::html_cached(section) };
+        if anchor {
+            self.book_anchor(access, false).is_none() && bytes > BUILD_POPUP_BYTE_THRESHOLD
+        } else {
+            target >= self.book_page_count(access)
+                && ((bytes > BUILD_POPUP_BYTE_THRESHOLD && inflate)
+                    || target > BUILD_POPUP_PAGE_THRESHOLD)
+        }
+    }
+
+    #[inline(never)]
+    fn book_log_heap(&self) {
+        if unsafe { (self.leaves.log_enabled)(0) } != 0 {
+            let mut heap = MaybeUninit::<abi::XpEpubHeap>::uninit();
+            unsafe { (self.leaves.heap_snapshot)(heap.as_mut_ptr()) };
+            let heap = unsafe { heap.assume_init() };
+            self.book_log_formatted(
+                &[],
+                format_args!(
+                    "Heap before section build: {} (max block {})",
+                    heap.free_bytes, heap.largest_block
+                ),
+            );
+        }
+    }
+
+    #[inline(never)]
+    fn book_initial_position(
+        &self,
+        access: &ResourceAccess<'_>,
+        section: Handle,
+        offset: Option<u32>,
+        explicit: bool,
+    ) {
+        self.model(|state| {
+            state.current.page = state
+                .deferred
+                .page
+                .take()
+                .map_or(state.next_page.max(0), i32::from)
+        });
+        if let Some(offset) = offset {
+            if let Some(page) = unsafe { ReaderSection::page_for_offset(section, offset, false) } {
+                self.model(|state| state.current.page = i32::from(page));
+                self.book_clear_deferred();
+            }
+        }
+        if explicit {
+            self.book_clear_deferred();
+        }
+        self.model(|state| state.deferred.offset = None);
+        if self.book_has_anchor(access) {
+            if let Some(page) = self.book_anchor(access, false) {
+                self.model(|state| state.current.page = i32::from(page));
+                let anchor = self.anchor(access);
+                self.book_log_formatted(
+                    &[
+                        b"Resolved anchor '",
+                        unsafe { anchor.bytes() }.expect("retained anchor"),
+                    ],
+                    format_args!("' to page {}", page),
+                );
+            }
+            self.clear_anchor(access);
+        }
+        if self.model(|state| state.deferred.percent) && self.book_page_count(access) > 0 {
+            let count = self.book_page_count(access);
+            self.model(|state| {
+                let mut page = (state.deferred.spine_progress * count as f32) as i32;
+                if page >= count {
+                    page = count - 1;
+                }
+                state.current.page = page;
+                state.deferred.percent = false;
+            });
+        }
+        self.model(|state| {
+            if state
+                .facts
+                .section
+                .is_some_and(|facts| !facts.partial || facts.building)
+            {
+                state.partial_start_failed = false;
+            }
+        });
+    }
+
+    // Initial build locals end before drawing or decoding the first page.
+    #[inline(never)]
+    fn book_initial_section(
+        &self,
+        access: &ResourceAccess<'_>,
+        spec: &abi::XpEpubRenderSpec,
+    ) -> bool {
+        // The borrowed href is consumed by its log before construction; no second
+        // unbounded path allocation is kept through the build.
+        self.book_loading_log(access);
+        let (section, cached, recovering) = match self.book_open_section(access, spec) {
+            Ok(opened) => opened,
+            Err(reason) => {
+                self.book_unopened(access, reason);
+                return false;
+            }
+        };
+        let spine = self.model(|state| state.current.spine);
         let complete = cached && !self.book_partial(access);
         let explicit_offset = self.model(|state| state.deferred.offset);
         let offset = if explicit_offset.is_some() {
@@ -354,26 +511,7 @@ impl EpubSession {
                         );
                     }
                 } else {
-                    let book = self.book(access).unwrap().as_ptr();
-                    let end = unsafe { (super::session_book::cumulative_size)(book, spine) };
-                    let previous = if spine > 0 {
-                        unsafe { (super::session_book::cumulative_size)(book, spine - 1) }
-                    } else {
-                        Some(0)
-                    };
-                    // Size only chooses the popup heuristic; missing it must not stop a build.
-                    let bytes = end
-                        .zip(previous)
-                        .map_or(0, |(end, previous)| end.wrapping_sub(previous));
-                    let inflate = unsafe { !ReaderSection::html_cached(section) };
-                    let popup = if anchor {
-                        self.book_anchor(access, false).is_none()
-                            && bytes > BUILD_POPUP_BYTE_THRESHOLD
-                    } else {
-                        target >= self.book_page_count(access)
-                            && ((bytes > BUILD_POPUP_BYTE_THRESHOLD && inflate)
-                                || target > BUILD_POPUP_PAGE_THRESHOLD)
-                    };
+                    let popup = self.book_build_popup(access, section, spine, anchor, target);
                     if popup {
                         if !self.reserve_indexing(access) {
                             return false;
@@ -399,23 +537,12 @@ impl EpubSession {
                         self.book_error(access, true);
                         return false;
                     }
-                    if unsafe { (self.leaves.log_enabled)(0) } != 0 {
-                        let mut heap = MaybeUninit::<abi::XpEpubHeap>::uninit();
-                        unsafe { (self.leaves.heap_snapshot)(heap.as_mut_ptr()) };
-                        let heap = unsafe { heap.assume_init() };
-                        self.book_log_formatted(
-                            &[],
-                            format_args!(
-                                "Heap before section build: {} (max block {})",
-                                heap.free_bytes, heap.largest_block
-                            ),
-                        );
-                    }
+                    self.book_log_heap();
                     let started_at = unsafe { (self.runtime.now_ms)() };
                     let started = {
                         let _loan = self.book_loan(access);
                         let started = unsafe {
-                            ReaderSection::start(
+                            ReaderSection::launch(
                                 section,
                                 spec,
                                 Some(build_popup).map(|call| super::section_owner::Popup {
@@ -485,57 +612,7 @@ impl EpubSession {
         } else {
             self.book_log(0, b"Cache found, skipping build...");
         }
-        self.model(|state| {
-            state.current.page = state
-                .deferred
-                .page
-                .take()
-                .map_or(state.next_page.max(0), i32::from)
-        });
-        if let Some(offset) = offset {
-            if let Some(page) = unsafe { ReaderSection::page_for_offset(section, offset, false) } {
-                self.model(|state| state.current.page = i32::from(page));
-                self.book_clear_deferred();
-            }
-        }
-        if explicit_offset.is_some() {
-            self.book_clear_deferred();
-        }
-        self.model(|state| state.deferred.offset = None);
-        if self.book_has_anchor(access) {
-            if let Some(page) = self.book_anchor(access, false) {
-                self.model(|state| state.current.page = i32::from(page));
-                let anchor = self.anchor(access);
-                self.book_log_formatted(
-                    &[
-                        b"Resolved anchor '",
-                        unsafe { anchor.bytes() }.expect("retained anchor"),
-                    ],
-                    format_args!("' to page {}", page),
-                );
-            }
-            self.clear_anchor(access);
-        }
-        if self.model(|state| state.deferred.percent) && self.book_page_count(access) > 0 {
-            let count = self.book_page_count(access);
-            self.model(|state| {
-                let mut page = (state.deferred.spine_progress * count as f32) as i32;
-                if page >= count {
-                    page = count - 1;
-                }
-                state.current.page = page;
-                state.deferred.percent = false;
-            });
-        }
-        self.model(|state| {
-            if state
-                .facts
-                .section
-                .is_some_and(|facts| !facts.partial || facts.building)
-            {
-                state.partial_start_failed = false;
-            }
-        });
+        self.book_initial_position(access, section, offset, explicit_offset.is_some());
         true
     }
 
@@ -892,7 +969,7 @@ impl EpubSession {
         {
             if !self.book_building(access) {
                 let started = unsafe {
-                    ReaderSection::start(self.section(access).unwrap(), spec, None, self.runtime)
+                    ReaderSection::launch(self.section(access).unwrap(), spec, None, self.runtime)
                 };
                 self.publish_section(access);
                 if !started {
@@ -934,7 +1011,7 @@ impl EpubSession {
     fn load_render_page(
         &self,
         access: &ResourceAccess<'_>,
-        section: super::session_section::Handle,
+        section: Handle,
         index: i32,
     ) -> Result<Page, (super::page_owner::LoadError, Option<Page>)> {
         use super::page_owner::LoadError;
@@ -972,8 +1049,9 @@ impl EpubSession {
         Ok(page)
     }
 
-    #[inline(always)]
-    fn book_render_page(&self, access: &ResourceAccess<'_>, viewport: &Viewport) -> bool {
+    // Loading and its failures leave no locals under the paint of the page.
+    #[inline(never)]
+    fn book_open_page(&self, access: &ResourceAccess<'_>, viewport: &Viewport) -> Option<Page> {
         let section = self.section(access).expect("book section");
         let index = self.model(|state| state.current.page);
         let page = self.load_render_page(access, section, index);
@@ -989,7 +1067,7 @@ impl EpubSession {
                     state.manual_turn = 0;
                     state.manual_touch = false;
                 });
-                return false;
+                return None;
             }
             if self.preserve_page_on_shortage() {
                 self.book_log(1, b"Failed to load page from SD - clearing section cache");
@@ -1014,7 +1092,7 @@ impl EpubSession {
                 self.request_update();
             }
             self.book_sync_error();
-            return false;
+            return None;
         };
         if self.preserve_page_on_shortage() {
             self.book_clear(access);
@@ -1025,6 +1103,15 @@ impl EpubSession {
             state.visible_offset = Some(info.visible_offset);
             state.link_margins = (viewport.margins[3], viewport.margins[0]);
         });
+        Some(page)
+    }
+
+    #[inline(always)]
+    fn book_render_page(&self, access: &ResourceAccess<'_>, viewport: &Viewport) -> bool {
+        let index = self.model(|state| state.current.page);
+        let Some(page) = self.book_open_page(access, viewport) else {
+            return false;
+        };
         let start = unsafe { (self.runtime.now_ms)() };
         if !self.book_contents(access, page, viewport) {
             #[cfg(all(
@@ -1048,6 +1135,18 @@ impl EpubSession {
             });
             return false;
         }
+        self.book_page_rendered(access, start, index);
+        true
+    }
+
+    #[inline(never)]
+    fn book_page_rendered(&self, access: &ResourceAccess<'_>, start: u32, index: i32) {
+        #[cfg(not(all(
+            feature = "display-uc8253",
+            not(feature = "reader-strips"),
+            not(feature = "app-test")
+        )))]
+        let _ = index;
         if unsafe { (self.leaves.log_enabled)(0) } != 0 {
             let elapsed = unsafe { (self.runtime.now_ms)() }.wrapping_sub(start) as i32;
             self.book_log_formatted(&[], format_args!("Rendered page in {}ms", elapsed));
@@ -1066,6 +1165,7 @@ impl EpubSession {
             not(feature = "app-test")
         ))]
         if self.preserve_page_on_shortage() {
+            let section = self.section(access).expect("book section");
             let range = usize::try_from(index)
                 .ok()
                 .and_then(|index| unsafe { ReaderSection::building_page_range(section, index) });
@@ -1086,7 +1186,6 @@ impl EpubSession {
         if let Some(hook) = self.book_render_hooks {
             unsafe { (hook.mark)(hook.context) };
         }
-        true
     }
 
     fn book_notices(&self) {
@@ -1135,6 +1234,60 @@ impl EpubSession {
         }
     }
 
+    // An empty chapter or a page past its end. The caller draws nothing more.
+    #[inline(never)]
+    fn book_refuse_page(&self, access: &ResourceAccess<'_>, preserve: bool) {
+        if self.book_page_count(access) == 0 {
+            if preserve {
+                self.book_clear(access);
+            }
+            self.book_log(0, b"No pages to render");
+            self.book_error_text(ids::STR_EMPTY_CHAPTER);
+            self.book_status(access);
+            self.book_display(access);
+            self.model(|state| {
+                state.facts.frame_stale = false;
+                state.auto_turn = false;
+            });
+            self.book_sync_error();
+            return;
+        }
+        let page = self.model(|state| state.current.page);
+        if preserve {
+            self.book_clear(access);
+        }
+        if unsafe { (self.leaves.log_enabled)(0) } != 0 {
+            self.book_log_formatted(
+                &[],
+                format_args!(
+                    "Page out of bounds: {} (max {})",
+                    page,
+                    self.book_page_count(access)
+                ),
+            );
+        }
+        self.book_error_text(ids::STR_OUT_OF_BOUNDS);
+        self.book_status(access);
+        self.book_display(access);
+        self.model(|state| state.auto_turn = false);
+        self.book_sync_error();
+    }
+
+    #[inline(never)]
+    fn book_save_position(&self, access: &ResourceAccess<'_>) {
+        let (spine, page, saved) =
+            self.model(|state| (state.current.spine, state.current.page, state.last_saved));
+        if spine != saved.0 || page != saved.1 || self.book_page_count(access) != saved.2 {
+            let section = self.section(access).unwrap();
+            let estimated = unsafe { ReaderSection::estimated_pages(section) };
+            if self.book_save(access, spine, page, estimated) {
+                let page = self.model(|state| state.current.page);
+                let estimated = unsafe { ReaderSection::estimated_pages(section) };
+                self.model(|state| state.last_saved = (state.current.spine, page, estimated));
+            }
+        }
+    }
+
     pub(super) fn render_book(&self, access: &ResourceAccess<'_>) {
         if !self.preserve_page_on_shortage() {
             self.clear_page_metadata(access);
@@ -1157,7 +1310,7 @@ impl EpubSession {
         }
         let mut viewport = MaybeUninit::uninit();
         self.book_viewport(&mut viewport);
-        let viewport = unsafe { viewport.assume_init() };
+        let viewport = unsafe { viewport.assume_init_ref() };
         if self.section(access).is_none() && !self.book_initial_section(access, &viewport.spec) {
             return;
         }
@@ -1176,58 +1329,17 @@ impl EpubSession {
         if !preserve {
             self.book_clear(access);
         }
-        if self.book_page_count(access) == 0 {
-            if preserve {
-                self.book_clear(access);
-            }
-            self.book_log(0, b"No pages to render");
-            self.book_error_text(ids::STR_EMPTY_CHAPTER);
-            self.book_status(access);
-            self.book_display(access);
-            self.model(|state| {
-                state.facts.frame_stale = false;
-                state.auto_turn = false;
-            });
-            self.book_sync_error();
-            return;
-        }
         let page = self.model(|state| state.current.page);
-        if page < 0 || page as u32 >= self.book_page_count(access) as u32 {
-            if preserve {
-                self.book_clear(access);
-            }
-            if unsafe { (self.leaves.log_enabled)(0) } != 0 {
-                self.book_log_formatted(
-                    &[],
-                    format_args!(
-                        "Page out of bounds: {} (max {})",
-                        page,
-                        self.book_page_count(access)
-                    ),
-                );
-            }
-            self.book_error_text(ids::STR_OUT_OF_BOUNDS);
-            self.book_status(access);
-            self.book_display(access);
-            self.model(|state| state.auto_turn = false);
-            self.book_sync_error();
+        let count = self.book_page_count(access);
+        if count == 0 || page < 0 || page as u32 >= count as u32 {
+            self.book_refuse_page(access, preserve);
             return;
         }
         self.book_bookmark(access);
-        if !self.book_render_page(access, &viewport) {
+        if !self.book_render_page(access, viewport) {
             return;
         }
-        let (spine, page, saved) =
-            self.model(|state| (state.current.spine, state.current.page, state.last_saved));
-        if spine != saved.0 || page != saved.1 || self.book_page_count(access) != saved.2 {
-            let section = self.section(access).unwrap();
-            let estimated = unsafe { ReaderSection::estimated_pages(section) };
-            if self.book_save(access, spine, page, estimated) {
-                let page = self.model(|state| state.current.page);
-                let estimated = unsafe { ReaderSection::estimated_pages(section) };
-                self.model(|state| state.last_saved = (state.current.spine, page, estimated));
-            }
-        }
+        self.book_save_position(access);
         self.book_notices();
         self.model(|state| state.facts.frame_stale = false);
         if self.model(|state| !matches!(state.overlay, Overlay::Page)) && self.book_uses_toolbar() {

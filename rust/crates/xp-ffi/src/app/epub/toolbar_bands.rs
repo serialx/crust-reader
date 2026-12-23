@@ -88,7 +88,7 @@ impl EpubSession {
             .ok_or(LoadError::Source)?;
         let page =
             ReaderSection::load_page_result(section, self.model(|state| state.current.page))?;
-        self.freeze_loaded_page(access, &page, receipt, true)
+        self.freeze_loaded_page(access, &page, &receipt, true)
             .ok_or(LoadError::Memory)
     }
 

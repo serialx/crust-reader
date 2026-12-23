@@ -131,6 +131,10 @@ class ComplexShaper {
   enum class Coverage : uint8_t { Covered, NotCovered, Unknown };
 
   bool ensureFace();
+  // ensureFace() without its logs. A log needs over 2 KB of stack, so it runs
+  // after this frame has returned.
+  enum class Attach : uint8_t { Failed, Unusable, Ready };
+  Attach attachFace();
   // ensureFace(); when that fails for lack of memory, drops every face and
   // tries once more.
   bool ensureFaceMakingRoom();

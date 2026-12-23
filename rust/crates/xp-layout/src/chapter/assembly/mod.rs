@@ -19,7 +19,7 @@ mod storage;
 mod table;
 #[cfg(feature = "chapter-trace")]
 pub mod trace;
-pub use image::{image_size, ImageResult, ImageStyle, Length};
+pub use image::{image_size, ImageResult, ImageStyle, Length, PreparedImage};
 pub use model::*;
 use model::{horizontal, push, reserve_one, vertical_merge};
 

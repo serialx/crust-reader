@@ -47,7 +47,7 @@ fn main(){unsafe{
  s.restart();assert_eq!(take(),["prepare","facts","target","paint","refresh","finish"]);
  CANCEL.with(|v|v.set(true));s.restart();assert_eq!(take(),["prepare"]);
 }}
-'''.replace('METHODS', definition(popup, '    pub unsafe fn popup_draw(')+'\n'+definition(popup, '    pub unsafe fn popup_progress(')).replace('RESTART', definition(recovery, '            if (self.leaves.restart_reader)(RestartPhase::Prepare as u8)'))
+'''.replace('METHODS', definition(popup, '    pub unsafe fn popup_draw(')+'\n'+definition(popup, '    unsafe fn popup_direct(')+'\n'+definition(popup, '    pub unsafe fn popup_progress(')).replace('RESTART', definition(recovery, '            if (self.leaves.restart_reader)(RestartPhase::Prepare as u8)'))
 main = (root / 'src/main.cpp').read_text()
 leaf_source = (root / 'src/activities/reader/RustEpubResources.cpp').read_text()
 start = leaf_source.index('#ifdef XP_APP_TEST\n      .restart_reader')

@@ -133,6 +133,41 @@ impl Status {
         self.capture(|target| context.paint_sample(sample, target));
     }
 
+    #[inline(never)]
+    unsafe fn capture_page(
+        &mut self,
+        resources: &'static abi::Resources,
+        receipt: &super::super::PageReceipt,
+        sample: &crate::app::epub::render::BandStatus,
+        painter: &Option<crate::app::epub::status_paint::prepared::Prepared>,
+        images: &[ResidentImage],
+        body: &Option<gray::OwnedGlyphs>,
+    ) -> bool {
+        let bottom = images
+            .iter()
+            .map(|image| image.bottom)
+            .max()
+            .unwrap_or(0)
+            .max(body.as_ref().map_or(0, gray::OwnedGlyphs::bottom));
+        if bottom.max(sample.highlights.bottom()) > receipt.status_top.into() {
+            let (_, stride, first, end) = self.region();
+            self.black = Allocation::allocate(
+                resources,
+                abi::MEMORY_DEFAULT,
+                (stride * (end - first)).max(1),
+            );
+            if self.black.is_none() {
+                return false;
+            }
+        }
+        self.capture(|target| {
+            if let Some(painter) = painter {
+                painter.paint(&sample.facts, &target.glyphs);
+            }
+        });
+        self.fingerprint() == receipt.status_crc
+    }
+
     unsafe fn capture(&mut self, mut paint: impl FnMut(&mut crate::page_render::direct::Target)) {
         for black in [false, true] {
             let dst = if black {
@@ -838,74 +873,67 @@ impl FrozenPage {
             })
     }
 
+    // Loading illustrations and preparing glyphs reach storage. Each runs from a
+    // small frame; the values of the other step are not on the stack with it.
     #[inline(never)]
     pub(in crate::app::epub) unsafe fn prepare(
         resources: &'static abi::Resources,
         bytes: &[u8],
-        receipt: super::super::PageReceipt,
+        receipt: &super::super::PageReceipt,
         sample: &crate::app::epub::render::BandStatus,
         overlay: bool,
     ) -> Option<alloc::boxed::Box<Self>> {
-        let mut target = gray::snapshot()?;
-        if target.glyphs.orientation != receipt.display.orientation()
-            || target.glyphs.plane != 0
-            || target.glyphs.strip != 0
-        {
+        if !FrozenBands::drawable(receipt) {
             return None;
         }
         let mut images = alloc::vec::Vec::new();
-        if let Some(saved) = receipt.images.filter(|i| !i.omitted) {
-            let places =
-                Placement::read_page(bytes, receipt.left.into(), receipt.top.into()).ok()?;
-            images = ResidentImage::load_for_page(
-                &places,
-                receipt.source_crc,
-                saved.dither,
-                overlay,
-                Some(saved.fingerprint),
-            )
-            .ok()?;
+        if !FrozenBands::load_images(bytes, receipt, overlay, &mut images) {
+            return None;
         }
+        Self::prepare_body(resources, bytes, receipt, sample, &mut images)
+    }
+
+    #[inline(never)]
+    unsafe fn prepare_body(
+        resources: &'static abi::Resources,
+        bytes: &[u8],
+        receipt: &super::super::PageReceipt,
+        sample: &crate::app::epub::render::BandStatus,
+        images: &mut alloc::vec::Vec<ResidentImage>,
+    ) -> Option<alloc::boxed::Box<Self>> {
         let mut status = Status::new(resources, receipt.status_top.try_into().ok()?, usize::MAX)?;
         let painter = sample.painter(&mut status.target)?;
-        let lease = crate::font_runtime::FontReadLease::acquire(target.fonts)?;
-
-        let body = if receipt.images.is_none_or(|image| image.mixed) {
-            Some(gray::OwnedGlyphs::prepare(
+        let fonts = status.target.fonts;
+        let lease = crate::font_runtime::FontReadLease::acquire(fonts)?;
+        let mut body = None;
+        if receipt.images.is_none_or(|image| image.mixed) {
+            body = Some(gray::OwnedGlyphs::prepare(
                 resources,
                 bytes,
                 receipt.font,
                 receipt.left.into(),
                 receipt.top.into(),
-                target.fonts,
+                fonts,
                 images.len(),
-            )?)
-        } else {
-            None
-        };
-        let bottom = images
-            .iter()
-            .map(|image| image.bottom)
-            .max()
-            .unwrap_or(0)
-            .max(body.as_ref().map_or(0, gray::OwnedGlyphs::bottom));
-        if bottom.max(sample.highlights.bottom()) > receipt.status_top.into() {
-            let (_, stride, first, end) = status.region();
-            status.black = Some(Allocation::allocate(
-                resources,
-                abi::MEMORY_DEFAULT,
-                (stride * (end - first)).max(1),
             )?);
         }
-        status.capture(|target| {
-            if let Some(painter) = &painter {
-                painter.paint(&sample.facts, &target.glyphs);
-            }
-        });
-        if status.fingerprint() != receipt.status_crc {
+        if !status.capture_page(resources, receipt, sample, &painter, images, &body) {
             return None;
         }
         drop(lease);
+        Self::seal(receipt, sample, &mut body, images, status)
+    }
+
+    #[inline(never)]
+    unsafe fn seal(
+        receipt: &super::super::PageReceipt,
+        sample: &crate::app::epub::render::BandStatus,
+        body: &mut Option<gray::OwnedGlyphs>,
+        images: &mut alloc::vec::Vec<ResidentImage>,
+        status: Status,
+    ) -> Option<alloc::boxed::Box<Self>> {
+        // The render lock keeps the panel geometry of the first check.
+        let mut target = gray::snapshot()?;
         target.fonts = ptr::null();
         target.native = ptr::null_mut();
         target.glyphs.buffer = ptr::null_mut();
@@ -921,8 +949,8 @@ impl FrozenPage {
                 shared_body: !receipt.images.is_some_and(|image| image.dither),
                 pixels: FrozenBands {
                     highlights,
-                    body,
-                    images,
+                    body: body.take(),
+                    images: core::mem::take(images),
                     dither: receipt.images.is_some_and(|image| image.dither),
                     status,
                     target,
@@ -941,6 +969,42 @@ impl FrozenPage {
     }
 }
 impl FrozenBands {
+    #[inline(never)]
+    unsafe fn drawable(receipt: &super::super::PageReceipt) -> bool {
+        gray::snapshot().is_some_and(|target| {
+            target.glyphs.orientation == receipt.display.orientation()
+                && target.glyphs.plane == 0
+                && target.glyphs.strip == 0
+        })
+    }
+
+    #[inline(never)]
+    unsafe fn load_images(
+        bytes: &[u8],
+        receipt: &super::super::PageReceipt,
+        overlay: bool,
+        out: &mut alloc::vec::Vec<ResidentImage>,
+    ) -> bool {
+        let Some(saved) = receipt.images.filter(|i| !i.omitted) else {
+            return true;
+        };
+        let Ok(places) = Placement::read_page(bytes, receipt.left.into(), receipt.top.into())
+        else {
+            return false;
+        };
+        let Ok(images) = ResidentImage::load_for_page(
+            &places,
+            receipt.source_crc,
+            saved.dither,
+            overlay,
+            Some(saved.fingerprint),
+        ) else {
+            return false;
+        };
+        *out = images;
+        true
+    }
+
     unsafe fn paint(&self, buffer: *mut u8, first: u16, rows: u16) -> bool {
         let panel_geometry = crate::app::epub::band_geometry::BandGeometry::current();
         let target = crate::page_render::direct::Target {

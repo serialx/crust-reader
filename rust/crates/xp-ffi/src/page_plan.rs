@@ -274,7 +274,7 @@ pub(super) unsafe fn render_plan<R: Resources>(
         slot: ptr::null(),
         font: 0,
         style: 0,
-        scan: [0; 192],
+        scan: [0; SCAN],
         scan_len: 0,
         scan_font: 0,
         scan_style: 0,

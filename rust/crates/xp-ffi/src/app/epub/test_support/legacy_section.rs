@@ -279,7 +279,7 @@ impl Section {
             }
         }
     }
-    pub(in crate::app::epub) unsafe fn start(
+    pub(in crate::app::epub) unsafe fn launch(
         handle: Handle,
         spec: &XpEpubRenderSpec,
         popup: Option<Popup>,
@@ -287,7 +287,7 @@ impl Section {
     ) -> bool {
         unsafe {
             match handle {
-                Handle::Reader(raw) => ReaderSection::start(raw, spec, popup, runtime),
+                Handle::Reader(raw) => ReaderSection::launch(raw, spec, popup, runtime),
                 Handle::Legacy { pointer, services } => {
                     (services.section_start_build)(
                         pointer.as_ptr(),

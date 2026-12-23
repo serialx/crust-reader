@@ -156,19 +156,30 @@ impl<P: Paragraph<B>, B> Assembly<P, B> {
         sink: &mut S,
         flush: impl FnOnce(&mut Self, &mut Flow, &mut S) -> Result,
     ) -> Result<ImageResult> {
-        let Some(prepared) = self.prepare_image(src, css, sink)? else {
+        let Some(prepared) = self.prepare_image(src, &css, sink)? else {
             return Ok(ImageResult::Fallback);
         };
         flush(self, flow, sink)?;
         self.place_image(prepared, flow, sink)
     }
+    // The probe can draw a popup. Sizing the image has its own frame beside it.
+    #[inline(always)]
     pub fn prepare_image<S: Sink<Payload = B>>(
         &mut self,
         src: &[u8],
-        css: ImageStyle,
+        css: &ImageStyle,
         sink: &mut S,
     ) -> Result<Option<PreparedImage<S::Image>>> {
         let result = sink.probe_image(src, &mut self.image_counter, &mut self.image_popup);
+        self.size_image(result, css, sink)
+    }
+    #[inline(never)]
+    fn size_image<S: Sink<Payload = B>>(
+        &mut self,
+        result: Result<ImageProbe<S::Image>>,
+        css: &ImageStyle,
+        sink: &mut S,
+    ) -> Result<Option<PreparedImage<S::Image>>> {
         let (resource, width, height) = match self.latch(result)? {
             ImageProbe::Unsupported => return Ok(None),
             ImageProbe::Failed {
@@ -199,7 +210,7 @@ impl<P: Paragraph<B>, B> Assembly<P, B> {
             (width, height),
             (container, self.options.height),
             em,
-            css,
+            *css,
             |event, w, h, scale| sink.diagnostic(event, w as u32, h as u32, scale, &[]),
         );
         observe!(sink, "ImageSize", width, height);

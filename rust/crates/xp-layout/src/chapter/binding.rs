@@ -253,27 +253,41 @@ impl State {
     pub(super) fn call_box_at_depth(&mut self, depth: i32) -> u8 {
         self.assembly.box_at_depth(depth).into()
     }
+    // The probe can draw a popup over the open page. The flow snapshots before
+    // and after it have their own frames.
     #[inline(never)]
-    pub(super) fn call_image(&mut self, src: Span, css: *const u8) -> u8 {
-        let css = unsafe { *css.cast::<Css>() };
+    pub(super) fn call_image(&mut self, src: Span, css: &ImageStyle) -> u8 {
         let src = if src.len == 0 {
             &[]
         } else {
             unsafe { core::slice::from_raw_parts(src.data, src.len as usize) }
         };
-        let Some(prepared) =
-            self.assemble(|a, _, s| a.prepare_image(src, ImageStyle::from_css(&css), s))
-        else {
-            return 2;
-        };
-        let Some(prepared) = prepared else {
-            return 0;
+        let mut sink = self.sink();
+        let result = self.assembly.prepare_image(src, css, &mut sink);
+        let prepared = match self.image_prepared(result) {
+            Ok(prepared) => prepared,
+            Err(status) => return status,
         };
         if self.word_len > 0 {
             self.flush_word();
         }
+        self.image_place(prepared)
+    }
+    #[inline(never)]
+    fn image_place(&mut self, prepared: assembly::PreparedImage<()>) -> u8 {
         self.assemble(|a, f, s| a.place_image(prepared, f, s))
             .map_or(2, |_| 1)
+    }
+    #[inline(never)]
+    fn image_prepared(
+        &mut self,
+        result: Result<Option<assembly::PreparedImage<()>>>,
+    ) -> core::result::Result<assembly::PreparedImage<()>, u8> {
+        // Preparation reads no flow. Latch its state as every other call does.
+        match self.assemble(|_, _, _| result) {
+            Some(prepared) => prepared.ok_or(0),
+            None => Err(2),
+        }
     }
     pub(super) fn call_measure_table(&mut self) {
         unsafe {

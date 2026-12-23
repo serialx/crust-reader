@@ -53,6 +53,7 @@ pub(super) struct Paths {
     pub source: Text,
 }
 
+#[inline(never)]
 fn resolve(base: &Text, source: &[u8]) -> Result<Text, Error> {
     let mut combined = Text::default();
     combined
@@ -73,6 +74,7 @@ fn resolve(base: &Text, source: &[u8]) -> Result<Text, Error> {
     Text::copy(&normalized).map_err(|_| Error::Allocation)
 }
 
+#[inline(never)]
 unsafe fn dimensions(
     book: NonNull<c_void>,
     path: &Text,
@@ -146,6 +148,83 @@ unsafe fn checked_extract(
     Ok(ok && opened)
 }
 
+// Each step below returns before the popup is drawn, so its locals are not under that call.
+#[inline(never)]
+fn cache_path(image_base: &Text, counter: i32, resolved: &Text) -> Result<Text, Error> {
+    let extension = resolved
+        .bytes()
+        .iter()
+        .rposition(|&byte| byte == b'.')
+        .unwrap_or(resolved.bytes().len());
+    let mut cached = Text::default();
+    let mut digits = [0; 20];
+    cached
+        .assign_parts(&[
+            image_base.bytes(),
+            if counter < 0 { b"-" } else { b"" },
+            queries::decimal(u64::from(counter.unsigned_abs()), &mut digits),
+            &resolved.bytes()[extension..],
+        ])
+        .map_err(|_| Error::Allocation)?;
+    Ok(cached)
+}
+
+#[inline(never)]
+unsafe fn extract(
+    book: NonNull<c_void>,
+    leaves: &'static XpEpubLeaves,
+    physical: &Physical,
+    resolved: &Text,
+    cached: &Text,
+    checked: bool,
+) -> Result<bool, Error> {
+    let mut file = FileSlot::new();
+    Ok(if checked {
+        unsafe { checked_extract(book, leaves, physical, resolved, cached) }?
+    } else if file.open(leaves, cached, true, c"EHP") {
+        unsafe extern "C" fn sink(raw: *mut c_void, data: *const u8, length: usize) -> u8 {
+            (unsafe { (&mut *raw.cast::<FileSlot>()).write(data, length) } == length).into()
+        }
+        let extracted = {
+            let _loan = FramebufferLoan::new(physical.lend, physical.restore);
+            unsafe {
+                queries::stream(
+                    book.as_ptr(),
+                    resolved.wire(),
+                    4096,
+                    0,
+                    sink,
+                    (&mut file as *mut FileSlot).cast(),
+                ) != 0
+            }
+        };
+        file.flush(physical.flush);
+        file.close();
+        extracted
+    } else {
+        false
+    })
+}
+
+#[inline(never)]
+unsafe fn decoded_size(cached: &Text, physical: &Physical, size: &mut (u16, u16)) -> bool {
+    let decoder = unsafe { crate::page_render::images::supported(cached.bytes()) };
+    for attempt in 0..3 {
+        if attempt > 0 {
+            unsafe { (physical.delay)(50) };
+        }
+        if decoder
+            && unsafe {
+                crate::page_render::images::dimensions(cached.bytes(), &mut size.0, &mut size.1)
+                    == 2
+            }
+        {
+            return true;
+        }
+    }
+    false
+}
+
 #[allow(clippy::too_many_arguments)] // Borrows disjoint book, path, physical and popup owners.
 pub(super) unsafe fn probe(
     book: NonNull<c_void>,
@@ -169,21 +248,7 @@ pub(super) unsafe fn probe(
     if !unsafe { crate::page_render::images::supported(resolved.bytes()) } {
         return Ok((ImageProbe::Unsupported, None));
     }
-    let extension = resolved
-        .bytes()
-        .iter()
-        .rposition(|&byte| byte == b'.')
-        .unwrap_or(resolved.bytes().len());
-    let mut cached = Text::default();
-    let mut digits = [0; 20];
-    cached
-        .assign_parts(&[
-            image_base.bytes(),
-            if *counter < 0 { b"-" } else { b"" },
-            queries::decimal(u64::from(counter.unsigned_abs()), &mut digits),
-            &resolved.bytes()[extension..],
-        ])
-        .map_err(|_| Error::Allocation)?;
+    let cached = cache_path(image_base, *counter, &resolved)?;
     *counter = counter.wrapping_add(1);
     let checked = super::retain_on_shortage(leaves);
     let mut size = unsafe { dimensions(book, &resolved, checked) }?;
@@ -196,52 +261,13 @@ pub(super) unsafe fn probe(
             *shown = true;
             popup();
         }
-        let mut file = FileSlot::new();
-        let extracted = if checked {
-            unsafe { checked_extract(book, leaves, physical, &resolved, &cached) }?
-        } else if file.open(leaves, &cached, true, c"EHP") {
-            unsafe extern "C" fn sink(raw: *mut c_void, data: *const u8, length: usize) -> u8 {
-                (unsafe { (&mut *raw.cast::<FileSlot>()).write(data, length) } == length).into()
-            }
-            let extracted = {
-                let _loan = FramebufferLoan::new(physical.lend, physical.restore);
-                unsafe {
-                    queries::stream(
-                        book.as_ptr(),
-                        resolved.wire(),
-                        4096,
-                        0,
-                        sink,
-                        (&mut file as *mut FileSlot).cast(),
-                    ) != 0
-                }
-            };
-            file.flush(physical.flush);
-            file.close();
-            extracted
-        } else {
-            false
-        };
+        let extracted = unsafe { extract(book, leaves, physical, &resolved, &cached, checked) }?;
         if extracted {
-            let decoder = unsafe { crate::page_render::images::supported(cached.bytes()) };
-            let (mut width, mut height) = (0, 0);
-            for attempt in 0..3 {
-                if attempt > 0 {
-                    unsafe { (physical.delay)(50) };
-                }
-                if decoder
-                    && unsafe {
-                        crate::page_render::images::dimensions(
-                            cached.bytes(),
-                            &mut width,
-                            &mut height,
-                        ) == 2
-                    }
-                {
-                    size = Some((width, height));
-                    break;
-                }
+            let mut decoded = (0, 0);
+            if unsafe { decoded_size(&cached, physical, &mut decoded) } {
+                size = Some(decoded);
             }
+            let (width, height) = decoded;
             // Failed decoders can still publish their dimensions in the parent.
             if size.is_none() {
                 log::message(

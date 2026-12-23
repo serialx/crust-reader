@@ -45,6 +45,7 @@ pub enum Mode {
     Placeholders,
 }
 
+#[inline(never)]
 #[optimize(speed)]
 pub fn page(
     page: Page<'_>,
@@ -133,6 +134,7 @@ pub fn page(
     canvas.end_line();
     Ok(())
 }
+#[inline(never)]
 fn border(e: Element<'_>, c: &mut impl Canvas, x: i32, y: i32) -> Result<()> {
     let d = e.data.get(..18).ok_or(super::Error::Invalid)?;
     let (ex, ey) = e.position()?;
@@ -464,67 +466,73 @@ pub fn line(line: Line<'_>, c: &mut impl Canvas, section: i32, x: i32, y: i32) -
             }
             continue;
         }
-        let mut start = t.x;
-        let mut width = c.advance(t, MeasureMode::Render);
-        if word.text.starts_with(&[0xe2, 0x80, 0x83]) {
-            start += c.advance(
-                Text {
-                    bytes: &word.text[..3],
-                    ..t
-                },
-                MeasureMode::Render,
-            );
-            width = c.advance(
-                Text {
-                    bytes: &word.text[3..],
-                    ..t
-                },
-                MeasureMode::Render,
-            );
-        }
-        for (d, flag) in decorations.iter_mut().zip([4, 8]) {
-            if word.style & flag == 0 {
-                d.flush(c);
-                continue;
-            }
-            let mut offset = 2;
-            if flag == 8 {
-                let small = word.style & SMALL_CAPS != 0;
-                let mut height = c
-                    .top(
-                        word_font,
-                        if small {
-                            u32::from(b'X')
-                        } else {
-                            u32::from(b'x')
-                        },
-                        word.style,
-                    )
-                    .filter(|&h| h > 0)
-                    .unwrap_or(word_ascent * 2 / 3);
-                if word.style & (SUP | SUB) != 0 {
-                    height = (height + 1) / 2;
-                } else if small {
-                    height = (height * 3 + 3) / 4;
-                }
-                offset = -1.max(height / 2);
-            }
-            let line_y = word_y + word_ascent + offset;
-            if d.start != -1 && d.y != line_y {
-                d.flush(c);
-            }
-            if d.start == -1 {
-                d.start = start;
-                d.y = line_y;
-            }
-            d.end = start + width;
-        }
+        decorate(&t, word_ascent, &mut decorations, c);
     }
     for d in &mut decorations {
         d.flush(c);
     }
     c.end_line();
     Ok(())
+}
+// Underlined and struck words measure their text again, which can open a font
+// file. Keep the values of the ordinary word loop out of that call.
+#[inline(never)]
+fn decorate(t: &Text<'_>, ascent: i32, decorations: &mut [Decoration; 2], c: &mut impl Canvas) {
+    let mut start = t.x;
+    let mut width = c.advance(*t, MeasureMode::Render);
+    if t.bytes.starts_with(&[0xe2, 0x80, 0x83]) {
+        start += c.advance(
+            Text {
+                bytes: &t.bytes[..3],
+                ..*t
+            },
+            MeasureMode::Render,
+        );
+        width = c.advance(
+            Text {
+                bytes: &t.bytes[3..],
+                ..*t
+            },
+            MeasureMode::Render,
+        );
+    }
+    for (d, flag) in decorations.iter_mut().zip([4, 8]) {
+        if t.style & flag == 0 {
+            d.flush(c);
+            continue;
+        }
+        let mut offset = 2;
+        if flag == 8 {
+            let small = t.style & SMALL_CAPS != 0;
+            let mut height = c
+                .top(
+                    t.font,
+                    if small {
+                        u32::from(b'X')
+                    } else {
+                        u32::from(b'x')
+                    },
+                    t.style,
+                )
+                .filter(|&h| h > 0)
+                .unwrap_or(ascent * 2 / 3);
+            if t.style & (SUP | SUB) != 0 {
+                height = (height + 1) / 2;
+            } else if small {
+                height = (height * 3 + 3) / 4;
+            }
+            offset = -1.max(height / 2);
+        }
+        let line_y = t.y + ascent + offset;
+        if d.start != -1 && d.y != line_y {
+            d.flush(c);
+        }
+        if d.start == -1 {
+            d.start = start;
+            d.y = line_y;
+        }
+        d.end = start + width;
+    }
 }
 // Ruby has no retained token vector: offsets are streamed from the same CJK rules.
 fn token(bytes: &[u8], k: usize) -> &[u8] {
@@ -540,6 +548,7 @@ fn token(bytes: &[u8], k: usize) -> &[u8] {
     });
     &bytes[start..end]
 }
+#[inline(never)]
 fn draw_ruby(data: &RenderLine<'_>, i: u16, c: &mut impl Canvas, t: Text<'_>) -> Result<()> {
     let line = data.line;
     let mut count = 1;

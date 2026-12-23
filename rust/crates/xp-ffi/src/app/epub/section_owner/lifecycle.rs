@@ -133,13 +133,25 @@ impl ReaderSection {
         runtime: &'static abi::Runtime,
     ) -> bool {
         unsafe {
-            Self::start(raw, spec, popup, runtime)
+            Self::launch(raw, spec, popup, runtime)
                 && Self::advance(raw, 0, false)
                 && Self::complete(raw)
         }
     }
 
-    pub(in crate::app::epub) unsafe fn start(
+    // Siblings: the preparation frame has returned before the parser can open a popup.
+    #[inline(always)]
+    pub(in crate::app::epub) unsafe fn launch(
+        raw: NonNull<Self>,
+        spec: &XpEpubRenderSpec,
+        popup: Option<Popup>,
+        runtime: &'static abi::Runtime,
+    ) -> bool {
+        unsafe { Self::start(raw, spec, popup, runtime) && Self::begin(raw, spec) }
+    }
+
+    #[inline(never)]
+    unsafe fn start(
         raw: NonNull<Self>,
         spec: &XpEpubRenderSpec,
         popup: Option<Popup>,
@@ -536,6 +548,13 @@ impl ReaderSection {
             (*owner).progress = Progress::default();
             (*owner).build = Some(build);
         }
+        true
+    }
+
+    #[inline(never)]
+    unsafe fn begin(raw: NonNull<Self>, spec: &XpEpubRenderSpec) -> bool {
+        let owner = raw.as_ptr();
+        let leaves = unsafe { (*owner).leaves };
         let began = unsafe { (*owner).build.as_mut().unwrap().begin(&options(spec)) };
         if !began {
             log::message(leaves, 1, b"SCT", format_args!("Failed to begin parse"));

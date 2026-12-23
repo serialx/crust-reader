@@ -74,10 +74,10 @@ pub unsafe extern "C" fn xp_epub_test_section_driver(
         );
         assert!(!unsafe { ReaderSection::partial(section) });
     }
-    assert!(unsafe { ReaderSection::start(section, &spec, callback, runtime) });
+    assert!(unsafe { ReaderSection::launch(section, &spec, callback, runtime) });
     let total = unsafe { (*section.as_ptr()).progress.total };
     assert_eq!(popups, u32::from(with_popup != 0 && total >= 10 * 1024));
-    assert!(!unsafe { ReaderSection::start(section, &spec, callback, runtime) });
+    assert!(!unsafe { ReaderSection::launch(section, &spec, callback, runtime) });
     assert!(unsafe { ReaderSection::advance(section, 1, false) });
     let page = unsafe { ReaderSection::load_page(section, 0) };
     assert!(page.is_some());

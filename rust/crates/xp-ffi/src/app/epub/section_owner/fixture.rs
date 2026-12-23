@@ -94,7 +94,7 @@ pub unsafe extern "C" fn xp_epub_test_section_fixture_start(
 ) -> u8 {
     let f = unsafe { &*raw.cast::<Fixture>() };
     unsafe {
-        ReaderSection::start(
+        ReaderSection::launch(
             f.section,
             spec,
             call.map(|call| Popup { call, context }),

@@ -116,14 +116,14 @@
       "roots": [
         "epub.protection_stream"
       ],
-      "target": "xp_ffi::app::epub::section_owner::image::(?:dimensions|probe)::sink",
+      "target": "xp_ffi::app::epub::section_owner::image::(?:dimensions|extract)::sink",
       "source": "rust/crates/xp-ffi/src/app/epub/section_owner/image.rs",
       "reason": "Protected image probing streams decoded bytes into the reader-owned image sinks; other forwarded sinks remain unresolved."
     },
     {
       "roots": [],
       "from_pattern": "freeink::content::ProtectedBook::decryptEntryToSink\\(.*\\)",
-      "target": "xp_ffi::app::epub::section_owner::image::(?:dimensions|probe)::sink",
+      "target": "xp_ffi::app::epub::section_owner::image::(?:dimensions|extract)::sink",
       "source": "freeink-sdk/libs/book/ContentProtection/src/ProtectedBook.cpp:200",
       "reason": "SDK crypto/miniz bounded output continuation, through the native protection_stream sink adapter."
     }

@@ -188,7 +188,7 @@ impl EpubSession {
             )
         };
         let started =
-            unsafe { ReaderSection::start(section, &spec.assume_init(), None, self.runtime) };
+            unsafe { ReaderSection::launch(section, &spec.assume_init(), None, self.runtime) };
         self.publish_section(&access);
         if !started {
             self.model(|state| state.partial_start_failed = true);

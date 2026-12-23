@@ -218,7 +218,7 @@ pub(crate) unsafe fn feed_diagnostic(
             .and_then(|f| event.data.get(f.range.clone()))
             .unwrap_or(&[]);
         match event.kind {
-            Kind::Start => state.start(&event),
+            Kind::Start => state.open(&event),
             Kind::End => state.end(text),
             Kind::Text => state.characters(text),
             Kind::Entity => {
@@ -449,7 +449,7 @@ mod test_access {
             error: 0,
         };
         match kind {
-            0 => (*state).start(&event),
+            0 => (*state).open(&event),
             1 => (*state).characters(&data[fields[0].range.clone()]),
             2 => (*state).end(&data[fields[0].range.clone()]),
             _ => {}

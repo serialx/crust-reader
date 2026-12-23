@@ -170,13 +170,19 @@ impl Resources {
                     return rect;
                 }
             }
-            let mut facts = Facts::default();
-            (self.popup_facts)(&mut facts);
-            let (mut target, cache) = target();
-            let rect = paint(&facts, text.bytes().unwrap_or_default(), &mut target, cache);
-            (self.refresh)(xp_ui::scene::Refresh::Fast as u8);
-            rect
+            self.popup_direct(text)
         }
+    }
+    // The band call above can freeze a whole page. Keep these facts out of its frame.
+    #[cfg(not(any(test, feature = "app-test")))]
+    #[inline(never)]
+    unsafe fn popup_direct(&self, text: Text) -> Rect {
+        let mut facts = Facts::default();
+        (self.popup_facts)(&mut facts);
+        let (mut target, cache) = target();
+        let rect = paint(&facts, text.bytes().unwrap_or_default(), &mut target, cache);
+        (self.refresh)(xp_ui::scene::Refresh::Fast as u8);
+        rect
     }
     pub unsafe fn popup_progress(&self, rect: Rect, percent: i32) {
         #[cfg(any(test, feature = "app-test"))]

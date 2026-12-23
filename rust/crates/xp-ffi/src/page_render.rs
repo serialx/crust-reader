@@ -62,6 +62,9 @@ trait Resources {
     fn miss(&self) -> Miss;
 }
 type Observer = unsafe extern "C" fn(*mut c_void, *const textm::draw::Placement, i32, i32);
+// Text of one style is handed to the font scan in batches of this size. The scan
+// adds each codepoint alone, so the size changes only the stack frame.
+const SCAN: usize = 64;
 struct Renderer<'a, R: Resources> {
     engine: &'a Engine,
     provider: &'a Provider,
@@ -70,7 +73,7 @@ struct Renderer<'a, R: Resources> {
     slot: *const *const FontData,
     font: i32,
     style: u8,
-    scan: [u8; 192],
+    scan: [u8; SCAN],
     scan_len: usize,
     scan_font: i32,
     scan_style: u8,
@@ -613,7 +616,7 @@ unsafe fn render<R: Resources>(
         slot: ptr::null(),
         font: 0,
         style: 0,
-        scan: [0; 192],
+        scan: [0; SCAN],
         scan_len: 0,
         scan_font: 0,
         scan_style: 0,

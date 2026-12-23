@@ -171,7 +171,7 @@ impl Context for RenderContext<'_, '_> {
     #[inline(never)]
     fn freeze_status(&self) -> Option<Self::BandStatus> {
         if let Some(saved) = self.recovery {
-            return self.access.owner.previous_status(self.access, *saved);
+            return self.access.owner.previous_status(self.access, saved);
         }
         BandStatus::sample(
             self.access.owner,
@@ -452,7 +452,9 @@ impl EpubSession {
         access: &ResourceAccess<'_>,
         lost_partial: &mut bool,
     ) -> Option<alloc::boxed::Box<renderer::FrozenPage>> {
-        let receipt = self.page_resources(access).receipt()?;
+        // Borrow the copied receipt. A second copy would lie under the page scan.
+        let receipt = self.page_resources(access).receipt();
+        let receipt = receipt.as_ref()?;
         let page = self.committed_page(access, lost_partial)?;
         self.freeze_loaded_page(
             access,
@@ -560,7 +562,7 @@ impl EpubSession {
         &self,
         access: &ResourceAccess<'_>,
         page: &Page,
-        receipt: super::render_resources::PageReceipt,
+        receipt: &super::render_resources::PageReceipt,
         overlay: bool,
     ) -> Option<alloc::boxed::Box<renderer::FrozenPage>> {
         let view = page.borrow();
@@ -584,7 +586,7 @@ impl EpubSession {
     fn previous_status(
         &self,
         access: &ResourceAccess<'_>,
-        receipt: super::render_resources::PageReceipt,
+        receipt: &super::render_resources::PageReceipt,
     ) -> Option<alloc::boxed::Box<BandStatus>> {
         #[cfg(not(feature = "app-test"))]
         let chapter_spine = Some(self.committed_location().0.spine);
@@ -619,6 +621,16 @@ impl EpubSession {
         Some(sample)
     }
 
+    #[inline(never)]
+    fn reader_refresh(&self, enabled: bool) {
+        use super::render_resources::physical::{Kind, Op};
+        let mut op = Op::new(Kind::ReaderRefresh);
+        op.value = u32::from(enabled);
+        self.leaves.operation(&op);
+    }
+
+    // The page context and its receipt are not under the popups of the book render.
+    #[inline(never)]
     pub(super) fn render_contents(
         &self,
         access: &ResourceAccess<'_>,
@@ -681,13 +693,7 @@ impl EpubSession {
         };
         #[cfg(any(feature = "display-uc8279c-a4", feature = "display-ssd2677"))]
         full_tone(context.has_images());
-        let reader_refresh = |enabled: bool| {
-            use super::render_resources::physical::{Kind, Op};
-            let mut op = Op::new(Kind::ReaderRefresh);
-            op.value = u32::from(enabled);
-            self.leaves.operation(&op);
-        };
-        reader_refresh(true);
+        self.reader_refresh(true);
         let committed = renderer::run(
             self.page_resources(access),
             view.arena(),
@@ -699,24 +705,34 @@ impl EpubSession {
         );
         #[cfg(any(feature = "display-uc8279c-a4", feature = "display-ssd2677"))]
         full_tone(false);
-        reader_refresh(false);
+        self.reader_refresh(false);
         #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
         if committed {
-            if let Some(receipt) = context.receipt.get() {
-                if receipt.images.is_none() {
-                    use crate::page_render::images::resident::history;
-                    history::publish(0, history::Fingerprints::Empty);
-                }
-                self.page_resources(access).remember(receipt);
-                #[cfg(all(target_os = "none", not(feature = "app-test")))]
-                unsafe {
-                    pages::publish(self);
-                }
-            }
+            self.publish_receipt(access, &context.receipt);
         }
         // The run's frame lease detaches all Page/source loans before Page release.
         drop(page);
         committed
+    }
+
+    #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
+    #[inline(never)]
+    fn publish_receipt(
+        &self,
+        access: &ResourceAccess<'_>,
+        receipt: &core::cell::Cell<Option<super::render_resources::PageReceipt>>,
+    ) {
+        if let Some(receipt) = receipt.get() {
+            if receipt.images.is_none() {
+                use crate::page_render::images::resident::history;
+                history::publish(0, history::Fingerprints::Empty);
+            }
+            self.page_resources(access).remember(receipt);
+            #[cfg(all(target_os = "none", not(feature = "app-test")))]
+            unsafe {
+                pages::publish(self);
+            }
+        }
     }
 }
 
@@ -885,7 +901,7 @@ mod replay {
             let (spine, index) = (pos.spine, pos.page);
             let section =
                 CachedSection::open(owner.book(&access)?, spine, owner.resources, owner.leaves)?;
-            let mut status = owner.previous_status(&access, receipt)?;
+            let mut status = owner.previous_status(&access, &receipt)?;
             if owner.has_clippings() {
                 let page = owner.committed_page(&access, &mut false)?;
                 status.highlights = owner.prepare_highlights(
@@ -916,7 +932,7 @@ mod replay {
                 .section
                 .committed_page(self.index, self.range, &mut false)?;
             let bytes = page.borrow().arena();
-            let r = self.receipt;
+            let r = &self.receipt;
             let _scan = r.scan(self.leaves, self.resources, bytes)?;
             FrozenPage::prepare(self.resources, bytes, r, &self.status, false)
         }

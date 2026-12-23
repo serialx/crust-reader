@@ -607,11 +607,22 @@ void ComplexShaper::setScale(const uint32_t ppem26_6) {
 
 bool ComplexShaper::ensureFace() {
   if (face_ != nullptr) return true;
-  if (unusable_ || !hasSource() || scale26_6_ == 0) return false;
+  const Attach result = attachFace();
+  if (result == Attach::Ready) {
+    LOG_DBG("SHAPE", "Face ready at %u/64 ppem: %u glyphs, shared by %u, %u bytes in use", scale26_6_,
+            static_cast<unsigned>(face_->face.glyphCount()), face_->users, static_cast<unsigned>(gCurrent));
+  } else if (result == Attach::Unusable) {
+    LOG_ERR("SHAPE", "Shaping source unusable; shaping disabled for this face");
+  }
+  return result == Attach::Ready;
+}
+
+__attribute__((noinline)) ComplexShaper::Attach ComplexShaper::attachFace() {
+  if (unusable_ || !hasSource() || scale26_6_ == 0) return Attach::Failed;
   if (retryBackoff_ > 0) {
     if (static_cast<uint32_t>(millis()) - backoffStartMs_ < kRetryAfterMs) {
       retryBackoff_--;
-      return false;
+      return Attach::Failed;
     }
     retryBackoff_ = 0;
   }
@@ -631,13 +642,12 @@ bool ComplexShaper::ensureFace() {
                                                : buildTableFace_(tableLoader_, sourceCtx_, &key);
     if (built == nullptr) {
       if (transientFailures() == failuresBefore) {
-        LOG_ERR("SHAPE", "Shaping source unusable; shaping disabled for this face");
         unusable_ = true;
-      } else {
-        retryBackoff_ = kRetryAfterFailure;
-        backoffStartMs_ = static_cast<uint32_t>(millis());
+        return Attach::Unusable;
       }
-      return false;
+      retryBackoff_ = kRetryAfterFailure;
+      backoffStartMs_ = static_cast<uint32_t>(millis());
+      return Attach::Failed;
     }
     shared = built;
     if (shared->users == 0 && findFace(shared->key) != shared) {
@@ -647,9 +657,7 @@ bool ComplexShaper::ensureFace() {
   }
   shared->users++;
   face_ = shared;
-  LOG_DBG("SHAPE", "Face ready at %u/64 ppem: %u glyphs, shared by %u, %u bytes in use", scale26_6_,
-          static_cast<unsigned>(face_->face.glyphCount()), face_->users, static_cast<unsigned>(gCurrent));
-  return true;
+  return Attach::Ready;
 }
 
 bool ComplexShaper::ensureFaceMakingRoom() {

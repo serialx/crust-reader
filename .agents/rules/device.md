@@ -14,7 +14,7 @@ See `rust/crates/xp-ffi/src/app/runtime_ports.rs:13`,
 Keep sleep sync opt-in, allow an existing connection but block a new join below 20% known
 charge, and never log network names. Try up to two networks for 10,000 ms each and allow
 four plugin drain attempts within 15,000 ms without adding an overall deadline.
-See `src/activities/reader/RustEpubResources.cpp:2113`, `src/main.cpp:398`,
+See `src/activities/reader/RustEpubResources.cpp:2046`, `src/main.cpp:398`,
 `src/main.cpp:390`, `rust/crates/xp-ffi/src/settings/sleep_network.rs:132`, `rust/crates/xp-ffi/src/app/driver.rs:186`,
 `rust/crates/xp-ffi/src/plugin/drain.rs:60`.
 
@@ -28,8 +28,8 @@ See `rust/crates/xp-ffi/src/app/driver.rs:186`,
 Reserve the plain built-in screen before the sleep message. If Quick Resume cannot draw,
 use the plain dark screen and ordinary wake, removing stale or partial files even when the
 fallback also fails.
-See `rust/crates/xp-ui/src/boot/sleep.rs:275`,
-`rust/crates/xp-ui/src/boot/sleep.rs:262`, `src/main.cpp:1120`.
+See `rust/crates/xp-ui/src/boot/sleep.rs:292`,
+`rust/crates/xp-ui/src/boot/sleep.rs:279`, `src/main.cpp:1120`.
 
 Stream Quick Resume writes in bands. On X3 UC8253 and UC8279d only, allow one successful
 52,272-byte wake allocation for both seed planes, release it before the next paint and use

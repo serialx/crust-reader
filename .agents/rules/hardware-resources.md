@@ -109,13 +109,16 @@ Check each stored replay, each corrected text route and each recorded route join
 replay against two ordinary limits. Without card font file access and without Indic
 shaping, allow 7,392 bytes on loop and 6,112 bytes on render. With all conditions, also a
 card font file that a paint opens and Indic text, allow 8,512 bytes on loop and 7,360
-bytes on render. The deepest loop route has 0 bytes of room and the deepest render route
-144 bytes. Only the [named paths in the audit](../../test/stack_routes/README.md#replay-ceilings)
-may exceed them for new replay work. On loop these cover plugin toasts after a
-join in the Wi-Fi picker, Transfer return and exit (including the two inherited
-labels), manual sync join, and the settings editor return popup. A plugin toast
-before sleep has no exception. On render
-these cover section popups over splash, Text Settings and recorded Settings
+bytes on render. The deepest routes use 7,040 and 6,048 bytes without those two, and 8,208
+and 7,216 bytes with all conditions. That leaves 352 bytes of room on loop and 64 on render,
+and 304 and 144 bytes with all conditions.
+
+Some [named paths in the audit](../../test/stack_routes/README.md#replay-ceilings) have a
+ceiling of their own. Each is the measured size of that path, so the path may not grow. All
+these ceilings are now below the ordinary limits, and no path may exceed a limit. On loop
+they cover plugin toasts after a join in the Wi-Fi picker, Transfer return and exit
+(including the two inherited labels), manual sync join, and the settings editor return
+popup. On render they cover section popups over splash, Text Settings and recorded Settings
 list options, catalog and KOReader settings options, and Home cover loading.
 See `test/stack_routes/README.md:200`, `test/stack_routes/budgets.py:35`,
 `freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp:13`,

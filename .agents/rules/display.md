@@ -177,7 +177,7 @@ before deep sleep. Only a pending split update may extend the drawing lifetime t
 idle.
 See `rust/crates/xp-ffi/src/app/epub/render/pages.rs:148`,
 `rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:57`,
-`rust/crates/xp-ui/src/boot/sleep.rs:244`.
+`rust/crates/xp-ui/src/boot/sleep.rs:261`.
 
 Until page replacement or reader exit, keep one 32-bit fingerprint per displayed
 illustration, inline for a single image and in one array of four bytes per image for
@@ -258,7 +258,7 @@ When redraw fits, show the normal picture and feedback even if a removed pixel b
 would have failed. Show newly affordable XTC pages and never simulate a removed backup
 allocation.
 See `rust/crates/xp-ffi/src/app/home/masks.rs:64`,
-`rust/crates/xp-ffi/src/app/epub/xtc/resident.rs:202`.
+`rust/crates/xp-ffi/src/app/epub/xtc/resident.rs:162`.
 
 For replay, validate each illustration against its fingerprint and try source recovery
 when unavailable. An overlay can use a placeholder for an unavailable image. Ordinary

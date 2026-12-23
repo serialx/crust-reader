@@ -164,6 +164,10 @@ class ReaderReplay(unittest.TestCase):
         self.assertEqual(out("adopt", (), None, reader.ROOT, [dict(kind="release")]),
                          {"xp_epub_rows_release", "xp_epub_repeat_release"})
         self.assertEqual(out("reader", (), "visitor", reader.ROOT, [dict(kind=reader.PAINT)]), {page.paint})
+        # The page copy of a percent dialog starts above the root, but it is an EPUB page too.
+        self.assertEqual(out(page.detach, {page.prepare}, None, page.capture, ()), {page.prepare, "xp_epub_page_replay"})
+        self.assertEqual(out(page.prepare, (), None, page.capture, ()), set())
+        self.assertEqual(out(xtc.PAGE + "replay", {"kept"}, None, page.capture, ()), {"kept"})
         with self.assertRaisesRegex(ConfigError, "Unresolved list raster"):
             out(page.raster, (), "visitor", reader.ROOT, ())
 

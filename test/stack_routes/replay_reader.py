@@ -78,6 +78,13 @@ REPEATABLE = (OUTER | INNER) - set(TABLES["ONCE"]) - set(LABELS["ONCE"])
 OPERATIONS = {"band": "xp_reader_action_band", "release": "xp_reader_action_release",
               "prepare": "xp_reader_action_prepare", "releasePixels": "xp_reader_action_release_pixels"}
 
+# Every stored operation of a captured EPUB page. The percent dialog, the one user, copies
+# only that page (RustEpubResources.cpp: captureRestoredPercentPage), never an XTC page.
+ROWS = defaultdict(set)
+for _slot, _name in SLOTS.items():
+    if ".DetachedRows." in _slot and _slot not in xtc.SLOTS:
+        ROWS[_slot.rpartition(".")[2]].add(_name)
+
 IDENTITY = "HalFile::sourceIdentity()"
 
 
@@ -273,10 +280,18 @@ class Reader:
     def shows_popup(visitor):
         return visitor == OPTION_VISIT or visitor.startswith(ANON + "drawSourcePopup(")
 
-    @staticmethod
-    def rows(root):
+    def epub(self, root):
+        """Whether only an EPUB page can be behind this root.
+
+        The capture below a percent dialog starts the EPUB root itself (bound
+        above: RustEpubResources.cpp:573), and only an EpubSession opens that
+        dialog (epub/children/launch.rs: launch_owned_percent).
+        """
+        return root in EPUB_ROOTS or root == self.capture
+
+    def rows(self, root):
         """The page behind a stored root. The label tables can hold either page."""
-        if root in EPUB_ROOTS:
+        if self.epub(root):
             return EPUB_ROWS
         if root in xtc.SLOTS.values():
             return XTC_ROWS
@@ -296,7 +311,7 @@ class Reader:
         if n == "xp_epub_page_replay":
             # pages.rs calls the visitor or the detach helper, never both.
             return children | ({self.visit} if visitor else set())
-        if root not in EPUB_ROOTS:
+        if not self.epub(root):
             children = self.xtc.outgoing(n, children, self.visit if visitor else None)
         if n == self.visit:
             return children | {visitor}

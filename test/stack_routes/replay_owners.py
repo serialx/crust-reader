@@ -44,7 +44,9 @@ JOINED = {
     "Details": "xp_details_replay",
     "ReaderList": "xp_reader_list_replay",
     "XtcChapters": "xp_xtc_chapters_replay",
+    "Dialog": "xp_dialog_replay",
 }
+DIALOG = JOINED["Dialog"]
 READER_LIST = "xp_reader_list_replay"
 # Files and Library share the reader list record. Their option popup asks for
 # exactly the owner's slot (files/device/paint.rs, library_list/session/paint.rs).
@@ -109,7 +111,7 @@ def check_sources(root=ROOT):
     # crediting any exclusion. Check whole files, including negative premises.
     manifest = Path(__file__).with_name("replay-owners.sha256")
     lines = manifest.read_text().splitlines()
-    require(len(lines) == 58, "Incomplete replay ownership dependencies")
+    require(len(lines) == 60, "Incomplete replay ownership dependencies")
     for line in lines:
         digest, path = line.split()
         require(sha256((root / path).read_bytes()).hexdigest() == digest,
@@ -126,7 +128,7 @@ def check_sources(root=ROOT):
 # 237-330, text/view.rs:218-221). Crash only pops and forgets on exit
 # (startup.rs:98-121, src/activities/boot_sleep/StartupResources.cpp:50).
 # Message has no input and forgets on exit (xp-ui/src/utility/owner/message.rs:
-# 93-110, dialog.rs:189-190,401). scene.rs:128-133, src/components/
+# 93-110, dialog.rs:189-190,409). scene.rs:114-119, src/components/
 # MenuPresentation.cpp:173-179 and lib/GfxRenderer/GfxRenderer.h:262-269,
 # 303-305 forget even the unwrapped root of an overlay. PopupPresentation.cpp:
 # 75-89,196-219 and popup.rs:155-203 reuse that root. Splash has no such exit.
@@ -295,7 +297,7 @@ def exclusion(chain, mode, target):
         #
         # Only reader children and the EPUB and XTC end pages publish the rest.
         # A leaving child is dropped, which forgets it (children/owned.rs:123-128,
-        # percent.rs:480-482). end_close hands it to navigation first (end.rs:54,
+        # percent.rs:485-489). end_close hands it to navigation first (end.rs:54,
         # src/activities/reader/RustEpubResources.cpp: end_close). A replacement
         # drops the reader before the next owner enters (xp-ui/src/app/mod.rs:
         # 161-199,218-257), so other activities and a new book load never see it.
@@ -331,6 +333,15 @@ def exclusion(chain, mode, target):
             if n in DETAILS_PARENTS or n in SHELL_EXIT.values() or n == SECTION_RESULT:
                 return "other-parent"
         return None
+    # A confirmation or an interval is an activity of its own. Dialog::exit
+    # calls begin_dialog, which forgets the record, before the parent gets the
+    # result (xp-ui/src/utility/owner.rs:385-399, xp-ui/src/app/mod.rs:190-206).
+    # So the restart popup of Transfer after a dialog result never sees it. A
+    # percent dialog is a reader child: its Drop forgets the record
+    # (epub/children/percent.rs:485-489) before the page draws again. A retired
+    # delete confirmation hands a native copy to navigation, never this record.
+    # The rules below therefore hold for it. A toast, a popup of an unknown
+    # caller, a screenshot and sleep stay charged.
     if target in JOINED.values() or target in KO.values():
         # app/mod.rs:586-630,656-718,739-788,1519 uses replacement
         # for reader, home, library, bitmap and transfer. The other
@@ -459,7 +470,7 @@ def check_message_callers(direct):
     # All four dialog descriptors default to kind zero (confirmation):
     # updates/mod.rs:236-241, library_list/session.rs:259-269,
     # viewer/mod.rs:30-40, files/mod.rs:63-68. Message is kind 2
-    # (dialog.rs:480-500). The separate native launch is setup's SD error.
+    # (dialog.rs:493-512). The separate native launch is setup's SD error.
     viewer = "<xp_ffi::app::viewer::device::Screen as xp_ffi::app::Session>::input"
     confirm = "xp_ffi::app::viewer::confirm::<" + viewer + "::{closure#1}>"
     dialogs = {n for n, calls in direct.items() if "xp_app_dialog_push" in calls}

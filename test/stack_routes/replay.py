@@ -10,6 +10,7 @@ import sys
 
 from graph_inventory import graph, reachable
 from linked import ConfigError, _elf_words, digest, require
+import dialog_routes
 import replay_owners as owners
 import replay_reader as reader
 from screen_stack import Image
@@ -555,6 +556,7 @@ def joined_bindings(functions, blocks, elf):
     writers[owners.KO["ManualSync"]] = "<xp_ffi::app::epub::manual_sync::ManualSync>::draw"
     for group, ty in owners.SHELLS.items():
         writers[owners.KO[group]] = f"<xp_ffi::app::catalog::shell::Shell<{ty}> as xp_ffi::app::Session>::render"
+    writers[owners.DIALOG] = dialog_routes.WRITERS[0]
     evidence = {}
     for symbol, writer in writers.items():
         ref = f'# {functions[symbol]["address"]} <{symbol}>'
@@ -569,6 +571,7 @@ def joined_bindings(functions, blocks, elf):
     require(not writers and all(n.startswith(owners.READER_WRITERS) for n in stored),
             f"Review reader list receipt writers: {stored}")
     evidence["ReaderList.writers"] = sorted(stored)
+    evidence["Dialog.writers"] = dialog_routes.writers(functions, blocks)
     refs = adoption_table(blocks["xp_keyboard_replay"], "xp_ffi::app::keyboard::replay::KEYBOARD")
     require(len(refs) == 1, "Missing keyboard adoption table")
     address = int(refs[0], 16)
@@ -659,7 +662,9 @@ def qualify(out, prefix, native=False, in_memory=False):
         return matches[0]
 
     if joined:
-        data["restored"] += xtc.released(Image(work, prefix), one)
+        image = Image(work, prefix)
+        data["restored"] += xtc.released(image, one)
+        data["restored"] += dialog_routes.released(image, one)
     restored = {(r["caller"], r["callee"]) for r in data["restored"]}
     size = costs(frames, restored)
 
@@ -949,6 +954,9 @@ def qualify(out, prefix, native=False, in_memory=False):
             freeze.update(RecordedList=one(anon + "freezePaintedRow("), Menu=one(anon + "MenuRows::freeze("),
                           Update=one("deliverUpdateBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"),
                           Keyboard=one(anon + "SimpleBands::freeze("))
+            dialogs = dialog_routes.Routes(direct, one)
+            arms[dialog_routes.GROUP] = {dialogs.deliver}
+            freeze[dialog_routes.GROUP] = freeze["Qr"]
             picker = xtc.Routes(direct, one)
             arms[xtc.GROUP] = {picker.prepare}
             freeze[xtc.GROUP] = picker.freeze
@@ -1229,6 +1237,8 @@ def qualify(out, prefix, native=False, in_memory=False):
             edge(group, stamp, footer, "ListBandPresentation.cpp:133")
             edge(group, footer, one("BaseTheme::drawButtonHints("), "KOReaderBands.cpp:68")
 
+        receipts["Dialog.tables"] = dialogs.bind(edge, bind, page and reader.ROWS,
+                                                 (work / "firmware.elf").read_bytes(), blocks, functions)
         picker.bind(edge, refresh[0])
 
     if viewer.UNDERLAY in freeze:
@@ -1353,7 +1363,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                 return {freeze[recorder]} if recorder in freeze else set(freeze.values())
 
             if group == "Message" and n.startswith("freezeListLeaf("):
-                return {one("ListBandPresentation::text(")}  # SimpleScreenPresentation.cpp:492-495.
+                return {one("ListBandPresentation::text(")}  # SimpleScreenPresentation.cpp:491-495.
             children = direct[n] | handlers[n] | joined_edges[recorder][n]
             if joined and group == xtc.GROUP:
                 children = picker.outgoing(slot, n, children, repeat)
@@ -1407,14 +1417,14 @@ def qualify(out, prefix, native=False, in_memory=False):
                 children.discard("ListBandPresentation::restorePopups()")
             if native and n == root and group == "Message" and not repeat:
                 children.discard(capture_list)
-            list_visitor = group != "Qr" and not (native and group == "Splash")
+            list_visitor = group not in ("Qr", "Dialog") and not (native and group == "Splash")
             if n == list_delivery and visitor and list_visitor:
                 # A live visit defers restore until the visitor asks for pixels.
                 children.discard("ListBandPresentation::restorePopups()")
                 children.discard(one("ListBandPresentation::releaseDetachedRows("))
             # Only native list rows supply the popup action. The Rust rows
             # and PresentationSource::deliver both publish null in that slot.
-            if group in ("Qr", "Splash", "Sleep", "Popup", "Keyboard"):
+            if group in ("Qr", "Splash", "Sleep", "Popup", "Keyboard", "Dialog"):
                 children.discard(popup_action)
             if n == raster and visitor:
                 if visitor.startswith("ScreenshotUtil::"):
@@ -1433,6 +1443,11 @@ def qualify(out, prefix, native=False, in_memory=False):
                     children.add(visitor)
             for site in sites.get(n, ()):
                 kind = site["kind"]
+                if group == dialog_routes.GROUP and kind in dialog_routes.OPERATIONS:
+                    rows_below = dialogs.detached(n, kind)
+                    if rows_below is not None:
+                        children.update(rows_below)
+                        continue
                 if group == "Details" and n == details:
                     # The inlined deliver/reset calls are bound above.
                     continue
@@ -1450,7 +1465,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                     children.add("xp_keyboard_paint")
                 elif kind == PAINT and group in LIST_DELIVERY:
                     children.add(paint)
-                elif kind == PAINT and (group in ("Qr", "Popup") or native and group == "Splash"):
+                elif kind == PAINT and (group in ("Qr", "Popup", "Dialog") or native and group == "Splash"):
                     children.add(adapter)
                 elif kind == PAINT and group in ("Splash", "Sleep"):
                     owner = "Detached." if group == "Splash" else "Sleep."
@@ -1476,17 +1491,17 @@ def qualify(out, prefix, native=False, in_memory=False):
                         # 79-99). An unreleased SleepList succeeds without
                         # rebuilding. Keep popup resets and later rebuilds.
                         targets_here.discard("xp_details_release")
-                    if joined and group in LIST_DELIVERY | {"Qr", "Splash", "Details"}:
+                    if joined and group in LIST_DELIVERY | {"Qr", "Splash", "Details", "Dialog"}:
                         # None of these frames owns a keyboard underlay
                         # (SleepListSource.h default, simple and list constructors).
                         targets_here -= owners.KEYBOARD_SLOTS
-                    if joined and group in LIST_DELIVERY | {"Qr", "Splash", "Keyboard", "Details"}:
+                    if joined and group in LIST_DELIVERY | {"Qr", "Splash", "Keyboard", "Details", "Dialog"}:
                         # Fresh list frames and the inner frozen copy never
                         # install a repeatable detached underlay.
                         targets_here -= owners.COVER_SLOTS
                         if page:
-                            # Only the reader interval lends page rows below
-                            # its own frame (SimpleScreenPresentation.cpp:585).
+                            # Only the percent dialog lends page rows below its own
+                            # frame. dialog_routes.py follows them.
                             targets_here -= page.detached
                     children.update(targets_here)
             return children
@@ -1512,12 +1527,15 @@ def qualify(out, prefix, native=False, in_memory=False):
                            for kind, name in reader.OPERATIONS.items()})
             nested.update({name: behind(f"{xtc_page.GROUP}.DetachedRows.{kind}", None, True, ready)
                            for kind, name in xtc_page.OPERATIONS.items()})
+        tails = splash_edges if root == "xp_splash_replay" else None
+        if joined and group == dialog_routes.GROUP:
+            below, tails = dialogs.parents(behind, root)
+            nested.update(below)
         # The shared popup bounds are for option dialogs. Descend instead for the end page.
         message_only = ("ListBandPresentation::submitPopup(", "ListBandPresentation::recordPopups(")
         return continuations(root, outgoing, lambda n: None if n in resident_edges
                              or rows == "end" and n.startswith(message_only) else terminal(n),
-                             size, symbols if slot else {adapter}, feed,
-                             splash_edges if root == "xp_splash_replay" else None, nested)
+                             size, symbols if slot else {adapter}, feed, tails, nested)
 
     # displayedSource() can point to an owned popup. presentationSource()
     # already unwraps it (GfxRenderer.h:262-269).
@@ -1538,6 +1556,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                     (task, (*path, owned, popup, *tail, *popup_ops["band"])))
 
     if joined:
+        chapters.update(dialogs.entries(page.capture))
         entries = picker.entries()
         chapters.update({xtc.GROUP + "." + name: n for name, n in entries.items()})
         found = prefixes(rows, callers, set(entries.values()))
@@ -1554,6 +1573,10 @@ def qualify(out, prefix, native=False, in_memory=False):
     def measured(exclude=None):
         return measure(paths, sites, slots, visitors, overlay, behind, size, exclude)
 
+    dialog_rows = ()
+    if joined:
+        painters = prefixes(rows, callers, set(dialog_routes.WRITERS))
+        dialog_rows = dialogs.measure(paths, sites, painters, to, behind, size)
     raw = measured()
     if native:
         report = raw
@@ -1572,6 +1595,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         raw["splash_text"] = report["splash_text"] = splash_proof
     if joined:
         report["joined_refs"] = receipts
+        dialog_routes.join(report, dialog_rows)
     if in_memory:
         # The full run writes the evidence. This one only needs the totals.
         (out / "replay-resident.json").write_text(json.dumps(dict(elf=data["elf"], routes=report["routes"],

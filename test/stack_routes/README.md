@@ -358,6 +358,31 @@ ordinary limits for stored replays; see the report for its current value.
 
 The XTC page itself is measured with the action labels, see below.
 
+### Confirmation, interval and percent dialogs
+
+One Rust record serves the three dialogs, and `xp_dialog_replay` is its named
+policy slot. [dialog_routes.py](dialog_routes.py) follows the native delivery
+below it. An interval copies the suspended settings list first, and a percent
+dialog copies the EPUB page first. The dialog is then copied over that parent.
+The audit charges each copy below the live delivery frame. A new function that
+stores the record's address stops the audit.
+
+The shared entry `xp_native_simple_band_prepare` gives its 160 B frame back
+before it jumps to `deliverDialog`. The audit checks the stack pointer at that
+jump and stops when the frame is retained.
+
+The report prints one `xp_dialog_replay` row for each task that reaches the
+record, and these rows for the parts that have no policy slot:
+
+| Row | What it measures |
+| --- | --- |
+| `dialog rows: parent` | The first paint of an interval or percent dialog, which also copies the parent |
+| `dialog rows: prepare` | A sleep picture that builds the dialog and its parent again |
+| `dialog rows: band`, `release`, `releasePixels` | The other operations of a finished copy |
+
+They use the two ordinary limits for stored replays. No dialog has a named
+bound.
+
 ### The EPUB page below its action labels
 
 Before row 18 the port gate had no slot for the EPUB page, so the audit

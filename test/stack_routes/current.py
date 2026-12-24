@@ -276,7 +276,7 @@ def qualify(spec, functions, blocks, att, work, proof):
     table, = [line for line in symbols if line.endswith(" rustAppResources(GfxRenderer&, MappedInputManager&)::resources")]
     slot = int(table.split()[0], 16) + 68
     assert _elf_words(image, slot, 1) == [int(functions[snapshot]["address"], 16)]
-    bind(sample, snapshot, "rust/crates/xp-ffi/src/app/resources.rs:306 and src/activities/RustAppResources.cpp:261")
+    bind(sample, snapshot, "rust/crates/xp-ffi/src/app/resources.rs:306 and src/activities/RustAppResources.cpp:257")
     proof["utility snapshot"] = dict(slot=hex(slot), target=snapshot)
     child = "<xp_ffi::app::epub::children::owned::ChildTarget>"
     host = "<xp_ffi::app::dialog::NativeHost as xp_ui::utility::owner::Host>::layout"

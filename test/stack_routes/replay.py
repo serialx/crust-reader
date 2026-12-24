@@ -530,7 +530,7 @@ def longest_direct(direct, size):
 
 
 def home_services(functions, work):
-    # abi.rs:608-649 and RustAppResources.cpp:249-264,363-371. Inspect the
+    # abi.rs:608-649 and RustAppResources.cpp:245-260,356-364. Inspect the
     # actual X3 table since bitmap info and close have identical arguments.
     root = "rustAppResources(GfxRenderer&, MappedInputManager&)::"
     addresses = [int(line.split()[0], 16) for line in (work / "symbols.txt").read_text().splitlines()
@@ -1249,11 +1249,11 @@ def qualify(out, prefix, native=False, in_memory=False):
         edge("Home", one("captureListOperands("), one(anon + "homeSleepLeaf("), "SleepListSource.cpp:111")
         edge("Home", leaf, one(anon + "freezeHomeArt("), "SleepListSource.cpp:188")
         edge("Home", "xp_native_home_thumbnail_rows", one(app + "home_thumbnail::decode_cover_row"),
-             "RustAppResources.cpp:125")
+             "RustAppResources.cpp:121")
         services = home_services(functions, work)
         edge("Home", app + "home_books::thumbnail", services["thumbnail_path"], "home_books.rs:442")
         edge("Home", services["thumbnail_path"], "<xp_ffi::app::resources::Text>::receive::sink",
-             "RustAppResources.cpp:251")
+             "RustAppResources.cpp:247")
         edge("Home", "<xp_ffi::app::resources::Bitmap>::open", services["bitmap_open"], "resources.rs:267")
         art = "xp_app_home_record_art"
         edge("Home", art, services["bitmap_info"], "resources.rs:273")
@@ -1888,7 +1888,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     popup_uploads = {}
     if joined:
         for target, tail in ((popups.FAST, refresh), (native_refresh, refresh[1:])):
-            bind(popups.SUBMIT_FRAME, target, "ListBandPresentation.cpp:889")
+            bind(popups.SUBMIT_FRAME, target, "ListBandPresentation.cpp:879")
             popup_uploads[popups.SUBMIT_FRAME, target] = ((target, *tail, *display, list_feed, *painted_again[0]), painted_again[1])
 
     @cache

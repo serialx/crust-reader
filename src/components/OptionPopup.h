@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <atomic>
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -202,7 +203,6 @@ class OptionPopup {
   }
 
  private:
-  friend class SavedOptionDialog;
   friend struct ReaderOptionAccess;
   size_t optionCount() const { return ownedStrings.size(); }
   const char* caption() const { return title.empty() ? nullptr : title.c_str(); }
@@ -383,21 +383,20 @@ class OptionPopup {
 };
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+// The texts of a widget for a picture that outlives it. Rust makes and draws them
+// (app/epub/option_popup/saved.rs, Dialog). Both blocks come from malloc.
+class SavedOptionDialog;
+extern "C" SavedOptionDialog* xp_option_copy(const OptionPopup* popup);
 class SavedOptionDialog {
  public:
-  static std::unique_ptr<SavedOptionDialog> capture(const OptionPopup&);
+  static std::unique_ptr<SavedOptionDialog> capture(const OptionPopup& popup) {
+    return std::unique_ptr<SavedOptionDialog>(xp_option_copy(&popup));
+  }
+  SavedOptionDialog() = delete;
+  ~SavedOptionDialog() { free(storage); }
+  static void operator delete(void* copy) { free(copy); }
 
  private:
-  friend class OptionPopup;
-  friend struct ReaderOptionAccess;
-  const char* caption() const { return texts[0]; }
-  const char* subject() const { return texts[1]; }
-  const char* body() const { return texts[2]; }
-  size_t optionCount() const { return count; }
-  const char* optionLabel(unsigned i) const { return texts[3 + i - firstOption]; }
-  const char* texts[3 + OptionPopup::MAX_OPTIONS]{};
-  int firstOption = 0;
-  size_t count = 0;
-  std::unique_ptr<char[]> storage;
+  void* storage;
 };
 #endif

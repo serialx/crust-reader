@@ -1,31 +1,108 @@
-//! Copied options above a list. The copy keeps the caption, the subject, the body
-//! and the visible rows, so that its picture can outlive the widget.
-use super::shape;
+//! The option dialog above a recorded screen, and the copy of a widget that its
+//! picture can outlive. The copy keeps the caption, the subject, the body and the
+//! visible rows. The render lock protects the widget.
+use super::{shape, Source, XP_EPUB_OPTIONS};
 use crate::app::{
-    abi::{Resources, Text},
+    abi::{Resources, Text, MEMORY_DEFAULT},
     text_fit::{Fit, Measure, MAX_LINE_BYTES},
 };
-use core::{ffi::c_void, mem::MaybeUninit};
+use core::{
+    ffi::{c_void, CStr},
+    mem::MaybeUninit,
+    ptr,
+};
 use xp_ui::scene::{Command, Kind, Rect};
 
 const ROWS: usize = 16;
 const ELLIPSIS: &[u8] = "…".as_bytes();
 
-/// SavedOptionDialog in OptionPopup.h. OptionPopup.cpp checks the size, and
-/// test/replay_ownership/p33 reads the fields of a native copy through this type.
+/// The texts of a widget from the first visible row on.
 #[repr(C)]
 pub(super) struct Dialog {
+    /// The block of all texts. SavedOptionDialog in OptionPopup.h frees it, then the copy.
+    storage: *mut c_void,
     /// Caption, subject and body, then the rows from `first` on. Null draws nothing.
     texts: [*const u8; 3 + ROWS],
-    first: i32,
-    count: usize,
-    _storage: *mut c_void,
+    pub(super) first: i32,
+    pub(super) count: i32,
 }
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(size_of::<Dialog>() == 88);
 
+impl Dialog {
+    /// The caption or the body, as the simple dialogs draw them.
+    pub(super) unsafe fn title(&self, caption: bool) -> Text {
+        text(self.texts[if caption { 0 } else { 2 }]).unwrap_or(Text::from_bytes(b""))
+    }
+    pub(super) unsafe fn row(&self, index: i32) -> Text {
+        text(self.texts[3 + (index - self.first) as usize]).unwrap_or(Text::from_bytes(b""))
+    }
+}
+
 unsafe fn text(raw: *const u8) -> Option<Text> {
-    (!raw.is_null()).then(|| Text::from_bytes(core::ffi::CStr::from_ptr(raw.cast()).to_bytes()))
+    (!raw.is_null()).then(|| Text::from_bytes(CStr::from_ptr(raw.cast()).to_bytes()))
+}
+
+/// A widget numbers its texts: the caption, then the subject, the body and the rows.
+const CAPTION: u32 = u32::MAX;
+unsafe fn borrowed(widget: *const c_void, index: u32) -> *const u8 {
+    (XP_EPUB_OPTIONS.rows.label)(widget, index)
+}
+
+/// Copy the shown window of a widget. Null means that one of the two blocks was refused.
+#[no_mangle]
+pub(super) unsafe extern "C" fn xp_option_copy(widget: *const c_void) -> *mut Dialog {
+    let services = crate::app::app().unwrap().resources;
+    let allocate = |bytes| (services.buffer_allocate)(MEMORY_DEFAULT, bytes);
+    let copy = allocate(size_of::<Dialog>()).cast::<Dialog>();
+    if copy.is_null() {
+        return copy;
+    }
+    let mut first = 0;
+    let count = (XP_EPUB_OPTIONS.rows.white.window)(widget, &mut first);
+    copy.write(Dialog {
+        storage: ptr::null_mut(),
+        texts: [ptr::null(); 3 + ROWS],
+        first,
+        count,
+    });
+    let texts = &mut (*copy).texts;
+    let shown = 3 + (count - first).clamp(0, ROWS as i32) as usize;
+    let mut bytes = 0;
+    for (i, to) in texts[..shown].iter_mut().enumerate() {
+        *to = borrowed(
+            widget,
+            match i {
+                0 => CAPTION,
+                1 | 2 => i as u32 - 1,
+                _ => (first + i as i32) as u32 - 1,
+            },
+        );
+        if !to.is_null() {
+            bytes += CStr::from_ptr(to.cast()).to_bytes_with_nul().len();
+        }
+    }
+    let mut at = allocate(bytes);
+    if at.is_null() {
+        release(copy);
+        return ptr::null_mut();
+    }
+    (*copy).storage = at.cast();
+    for to in texts.iter_mut().filter(|to| !to.is_null()) {
+        let n = CStr::from_ptr(to.cast()).to_bytes_with_nul().len();
+        ptr::copy_nonoverlapping(*to, at, n);
+        *to = at;
+        at = at.add(n);
+    }
+    copy
+}
+/// Free a copy that Rust owns.
+pub(super) unsafe fn release(copy: *mut Dialog) {
+    let services = crate::app::app().unwrap().resources;
+    if !(*copy).storage.is_null() {
+        (services.buffer_release)(MEMORY_DEFAULT, (*copy).storage.cast());
+    }
+    (services.buffer_release)(MEMORY_DEFAULT, copy.cast());
 }
 
 /// Draw at most `limit` centered lines from the top of the command. Each line is a
@@ -73,15 +150,14 @@ unsafe fn lines(services: &Resources, screen: Rect, cmd: &mut Command, text: Tex
     cmd.rect.x = left;
 }
 
-/// Paint the copy with the selection that its picture had. `safe` is the area that
-/// the button hints leave free. False means that the copy holds no such window.
+/// Paint the widget or its copy with the selection of `source`. `safe` is the area
+/// that the button hints leave free. A widget also gets its touch areas, which wait
+/// for `publish`. False means that the copy holds no such window.
 #[inline(never)]
-pub(super) unsafe fn paint(
-    services: &Resources,
-    dialog: &Dialog,
-    selection: i32,
-    safe: Rect,
-) -> bool {
+pub(super) unsafe fn paint(services: &Resources, source: &Source, safe: Rect, count: i32) -> bool {
+    if count <= 0 {
+        return false;
+    }
     let mut facts = MaybeUninit::uninit();
     (services.theme_snapshot)(core::ptr::null_mut(), facts.as_mut_ptr());
     let facts = facts.assume_init_ref();
@@ -91,8 +167,11 @@ pub(super) unsafe fn paint(
     let (pad, gap, margin) = (l.popup_padding, l.popup_gap, l.popup_side_margin);
     let w = (safe.w * 3 / 4).min(safe.w - margin * 2);
     let inner = w - pad * 2;
-    let [caption, subject, body] =
-        [dialog.texts[0], dialog.texts[1], dialog.texts[2]].map(|raw| text(raw));
+    let [caption, subject, body] = match source.copy() {
+        Some(copy) => [copy.texts[0], copy.texts[1], copy.texts[2]],
+        None => [CAPTION, 0, 1].map(|i| borrowed(source.live, i)),
+    }
+    .map(|raw| text(raw));
     let height = |text: Option<Text>, style, limit, gap| {
         text.map_or(0, |text| {
             services.wrapped_height(text, font, inner, style, limit) + gap
@@ -101,15 +180,7 @@ pub(super) unsafe fn paint(
     let body_height = height(body, 0, 6, 0);
     let base = 2 * pad + height(caption, 1, 2, gap) + height(subject, 0, 3, gap) + body_height;
     let step = line + 2 * l.selection_padding + gap;
-    let count = dialog.count as i32;
-    if count <= 0 {
-        return false;
-    }
     let visible = i32::from((safe.h - 2 * margin - base) / step).clamp(1, count.min(ROWS as i32));
-    let first = dialog.first;
-    if first < 0 || first > count - visible {
-        return false;
-    }
     let h = base + visible as i16 * step;
     let card = Rect {
         x: safe.x + (safe.w - w) / 2,
@@ -117,6 +188,11 @@ pub(super) unsafe fn paint(
         w,
         h,
     };
+    let mut selection = source.selection.into();
+    let first = source.window(&XP_EPUB_OPTIONS, card, visible, &mut selection);
+    if first < 0 || first > count - visible {
+        return false;
+    }
     shape(card, 1, l.popup_radius, 0);
     if l.popup_border != 0 {
         shape(card, 0, l.popup_radius, l.popup_border);
@@ -167,12 +243,13 @@ pub(super) unsafe fn paint(
         h: visible as i16 * step - gap,
     };
     cmd.max_lines = 1;
-    for (index, &raw) in (first..first + visible).zip(&dialog.texts[3..]) {
-        let selected = index == selection;
-        let inverted = selected && radius > 0;
-        let fill = match (selected, inverted) {
+    for index in first..first + visible {
+        let mut state = 0;
+        let label = source.row(&XP_EPUB_OPTIONS, row, index, index == selection, &mut state);
+        let inverted = state == 2 || (state == 1 && radius > 0);
+        let fill = match (state, inverted) {
             (_, true) => 0,
-            (true, _) => 2,
+            (1, _) => 2,
             _ => 1,
         };
         shape(row, fill, radius, 0);
@@ -183,9 +260,7 @@ pub(super) unsafe fn paint(
             w: row.w - 8,
             h: row.h - 4,
         };
-        if let Some(label) = text(raw) {
-            services.draw_text(&cmd, screen, label);
-        }
+        services.draw_text(&cmd, screen, label);
         row.y += step;
     }
     if visible < count {

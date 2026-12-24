@@ -22,6 +22,77 @@ struct Source {
     title: bool,
 }
 
+/// The widget or its copy, for the painters. Only a widget registers touch areas.
+impl Source {
+    #[cfg(all(
+        feature = "display-uc8253",
+        feature = "band-only",
+        target_os = "none",
+        not(feature = "app-test")
+    ))]
+    unsafe fn copy(&self) -> Option<&saved::Dialog> {
+        self.saved.cast::<saved::Dialog>().as_ref()
+    }
+    unsafe fn begin(
+        &self,
+        options: &Options,
+        line: i16,
+        title: &mut MaybeUninit<Text>,
+        safe: &mut Rect,
+    ) -> i32 {
+        let count = (options.begin)(self, line, title.as_mut_ptr(), safe);
+        #[cfg(all(
+            feature = "display-uc8253",
+            feature = "band-only",
+            target_os = "none",
+            not(feature = "app-test")
+        ))]
+        if let Some(copy) = self.copy() {
+            title.write(copy.title(self.title));
+            return copy.count;
+        }
+        count
+    }
+    unsafe fn window(
+        &self,
+        options: &Options,
+        card: Rect,
+        visible: i32,
+        selected: &mut i32,
+    ) -> i32 {
+        #[cfg(all(
+            feature = "display-uc8253",
+            feature = "band-only",
+            target_os = "none",
+            not(feature = "app-test")
+        ))]
+        if let Some(copy) = self.copy() {
+            return copy.first;
+        }
+        (options.window)(self, card, visible, selected)
+    }
+    unsafe fn row(
+        &self,
+        options: &Options,
+        row: Rect,
+        index: i32,
+        selected: bool,
+        state: &mut u8,
+    ) -> Text {
+        #[cfg(all(
+            feature = "display-uc8253",
+            feature = "band-only",
+            target_os = "none",
+            not(feature = "app-test")
+        ))]
+        if let Some(copy) = self.copy() {
+            *state = selected.into();
+            return copy.row(index);
+        }
+        (options.row)(self, row, index, selected, state)
+    }
+}
+
 #[cfg(not(feature = "app-test"))]
 extern "C" {
     static XP_EPUB_OPTIONS: Options;
@@ -137,7 +208,7 @@ unsafe fn compose(services: &Resources, source: &Source, options: &Options) -> b
     let line = services.line_height(font) as i16;
     let mut title = MaybeUninit::uninit();
     let mut safe = Rect::default();
-    let count = (options.begin)(source, line, title.as_mut_ptr(), &mut safe);
+    let count = source.begin(options, line, &mut title, &mut safe);
     if count <= 0 {
         return false;
     }
@@ -165,7 +236,7 @@ unsafe fn compose(services: &Resources, source: &Source, options: &Options) -> b
         h,
     };
     let mut selected = source.selection.into();
-    let first = (options.window)(source, card, visible, &mut selected);
+    let first = source.window(options, card, visible, &mut selected);
     shape(card, 1, l.popup_radius, 0);
     if l.popup_border != 0 {
         shape(card, 0, l.popup_radius, l.popup_border);
@@ -211,7 +282,7 @@ unsafe fn compose(services: &Resources, source: &Source, options: &Options) -> b
     cmd.max_lines = 1;
     for index in first..first + visible {
         let mut state = 0;
-        let label = (options.row)(source, row, index, index == selected, &mut state);
+        let label = source.row(options, row, index, index == selected, &mut state);
         let inverted = state == 2 || (state == 1 && radius > 0);
         let fill = if inverted {
             0

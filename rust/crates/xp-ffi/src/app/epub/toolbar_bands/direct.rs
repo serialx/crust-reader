@@ -5,7 +5,7 @@
 use super::super::{
     band_geometry::BandGeometry,
     book_owner::log,
-    option_popup::dialog,
+    option_popup::{dialog, layer},
     render::{actions::DetachedRows, pages, xp_epub_page_actions},
     render_resources::{renderer::FrozenPage, ActionLabels},
     EpubSession,
@@ -292,12 +292,7 @@ impl<L: AsMut<Option<Box<Plan>>>> Ports for Device<L> {
         }
     }
     fn dialog(&mut self, plan: &mut Box<Plan>, popup: Ptr<c_void>, selection: i32) {
-        let mut request = super::Dialog {
-            plan: &mut **plan,
-            popup: popup.get(),
-            selection,
-        };
-        unsafe { super::prepare(super::Prepare::Dialog, &mut request) };
+        unsafe { layer::reader(app::app().unwrap().resources, plan, popup.get(), selection) };
     }
     fn selection(&mut self, popup: Ptr<c_void>) -> i32 {
         unsafe { dialog::selection(popup.get()) }

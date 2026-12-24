@@ -97,8 +97,8 @@ type Raw = *mut c_void;
 pub(super) struct Access {
     commit: unsafe extern "C" fn(Raw, i32, u8, Replay),
     painted: unsafe extern "C" fn(Raw, *mut u8) -> i32,
-    pub(super) save: unsafe extern "C" fn(Raw) -> Raw,
-    pub(super) release: unsafe extern "C" fn(Raw),
+    /// The number of options. The first visible one goes to the pointer.
+    pub(super) window: unsafe extern "C" fn(*const c_void, *mut i32) -> i32,
 }
 
 struct Recorded {
@@ -450,7 +450,7 @@ fn detach(app: &crate::app::App) {
 
 struct Dialog {
     frame: Option<Box<DialogFrame>>,
-    saved: Raw,
+    saved: *mut saved::Dialog,
     selection: i32,
     orientation: u8,
 }
@@ -467,7 +467,7 @@ unsafe extern "C" fn band(raw: Raw, first: i32, count: i32) -> *const u8 {
 unsafe extern "C" fn release(raw: Raw) {
     let dialog = Box::from_raw(raw.cast::<Dialog>());
     if !dialog.saved.is_null() {
-        (XP_EPUB_OPTIONS.rows.white.release)(dialog.saved);
+        saved::release(dialog.saved);
     }
 }
 unsafe extern "C" fn bytes(raw: Raw) -> usize {
@@ -506,7 +506,7 @@ unsafe extern "C" fn prepare(raw: Raw) -> bool {
             dialog.orientation,
             &Source {
                 live: ptr::null_mut(),
-                saved: dialog.saved,
+                saved: dialog.saved.cast(),
                 selection: dialog.selection as i16,
                 title: false,
             },
@@ -558,7 +558,7 @@ unsafe extern "C" fn replay(live: Raw, visit: Use, context: Raw, out: Raw, repea
         return false;
     }
     if repeat {
-        dialog.saved = (access.save)(live);
+        dialog.saved = saved::xp_option_copy(live);
         if dialog.saved.is_null() {
             return false;
         }

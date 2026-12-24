@@ -720,7 +720,7 @@ owned xp_vocabulary_append xp_utf8_safe_truncate DICTIONARY-RESULT # Encode the 
 import XP_APP_TEXT_FACTS # Start canvas timing and detach stale presentation, lend ordered label storage and the current plan, and identify flash pixels. No calls into Rust.
 import XP_BUTTON_HINTS # Sample active theme metrics, physical button order, settings and label pass under the render lock. No calls into Rust.
 import XP_CLIP_SELECTION # Resident selection replay, scoped dictionary directory, touch, popup and heap probes. No callback into Rust.
-import XP_EPUB_OPTIONS # Borrow locked labels, touch geometry and the published source. The live widget owns replay until popup_close forgets it. Copied labels are saved here and released once by the detached dialog.
+import XP_EPUB_OPTIONS # Borrow locked labels, touch geometry and the published source. The live widget owns replay until popup_close forgets it. saved.rs copies the labels.
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
 import XP_READER_SYNC # Borrow settings, radio and clipping transport, native record buffers, layout and masks. The presentation receipt keeps replay only until forget under the render lock. No Rust targets.
@@ -1063,6 +1063,7 @@ import xp_native_list_frame # Take, use or finish the frame of a native list for
 callback xp_native_list_frame # The refresh function of a popup request and the visitor of a loan run once before the return. A taken frame is dropped or given to the detached rows.
 owned xp_native_dialog_begin xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
 owned xp_native_home_band_replay xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
+owned xp_native_home_band_replay xp_option_copy ui_plan # Copy the texts of an options popup for a list that outlives its widget. The native owner frees the copy.
 owned xp_native_list_frame xp_app_column_damage app # Limit the damage of the popup to the columns that changed.
 owned xp_native_list_frame xp_book_bidi_should_shape textm # Record the popup text above a native list whose route has returned.
 owned xp_native_list_frame xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
@@ -1095,7 +1096,9 @@ owned xp_native_list_frame xp_ui_plan_text ui_plan # The font owner resolves pac
 owned xp_native_list_frame xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
 owned xp_native_reader_list_finish xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
 owned xp_native_simple_band_prepare xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
+owned xp_native_simple_band_prepare xp_option_copy ui_plan # Copy the texts of an options popup for a list that outlives its widget. The native owner frees the copy.
 owned xp_native_toolbar_prepare xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
+owned xp_native_toolbar_prepare xp_option_copy ui_plan # Copy the texts of an options popup for a list that outlives its widget. The native owner frees the copy.
 owned xp_settings_shell_theme_reload xp_popup_submit ui_plan # The Rust popup layer owns every label and bar of a C++ caller.
 physical xp_native_list_frame xp_display_execute xp_display_execute_source # A popup is sent with the shared FAST display operation.
 import xp_native_list_scope_begin # Send the renderer calls of one leaf into the plan of a Rust list, under the render lock.

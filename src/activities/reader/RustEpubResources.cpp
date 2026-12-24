@@ -607,12 +607,7 @@ void endReaderSleepPage() {
 
 namespace {
 // Wire layouts and operation order mirror app/epub/toolbar_bands.rs.
-enum class ToolbarOp : uint8_t { Dialog, List, ListRows, ListDone, ListDrop, Defer, Capture };
-struct ToolbarDialog {
-  XpUiPlan* plan;
-  const OptionPopup* popup;
-  int32_t selection;
-};
+enum class ToolbarOp : uint8_t { List, ListRows, ListDone, ListDrop, Defer, Capture };
 // Rust owns the storage of `frame`, inside the block that waits for the baseline.
 struct ToolbarList {
   ListBandPresentation* frame;
@@ -644,12 +639,6 @@ struct ToolbarDefer {
 static_assert(sizeof(ListBandPresentation) == 248 && alignof(ListBandPresentation) == 4);
 static_assert(sizeof(HalDisplay::DeferredBaseline) == 8);
 
-[[gnu::noinline]] bool recordToolbarDialog(const ToolbarDialog& r) {
-  GfxRenderer::RecordScope record(renderer, *r.plan);
-  r.popup->paintFrozenDialog(renderer, r.selection);
-  return true;
-}
-
 [[gnu::noinline]] bool prepareListToolbar(const ToolbarList& r) {
   auto& frame = *new (r.frame) ListBandPresentation(::renderer, *r.scene);
   if (!prepareToolbarLayers(frame, r.page, *r.paint, r.labels) || (r.popup && !frame.prepareReaderDialog(*r.popup)))
@@ -666,8 +655,6 @@ static_assert(sizeof(HalDisplay::DeferredBaseline) == 8);
 
 extern "C" bool xp_native_toolbar_prepare(ToolbarOp operation, void* request) {
   switch (operation) {
-    case ToolbarOp::Dialog:
-      return recordToolbarDialog(*static_cast<ToolbarDialog*>(request));
     case ToolbarOp::List:
       return prepareListToolbar(*static_cast<ToolbarList*>(request));
     case ToolbarOp::ListRows: {
@@ -705,9 +692,9 @@ extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
 struct ReaderOptionAccess {
   struct Source {
     const OptionPopup* live;
-    const class SavedOptionDialog* saved;
-    int16_t selection;  // Negative values follow the live widget.
-    bool title;         // Otherwise the body is a centered message.
+    const class SavedOptionDialog* saved;  // Rust reads the copy itself (option_popup/saved.rs).
+    int16_t selection;                     // Negative values follow the live widget.
+    bool title;                            // Otherwise the body is a centered message.
   };
   int32_t (*begin)(const Source*, int16_t, XpAppText*, XpUiRect*);
   int32_t (*window)(const Source*, XpUiRect, int32_t, int32_t*);
@@ -734,8 +721,7 @@ struct ReaderOptionAccess {
 #pragma GCC diagnostic pop
   void (*commit)(OptionPopup*, int32_t, uint8_t, PresentationSource::Replay);
   int32_t (*painted)(const OptionPopup*, uint8_t*);
-  SavedOptionDialog* (*save)(const OptionPopup*);
-  void (*release)(SavedOptionDialog*);
+  int32_t (*visible)(const OptionPopup*, int32_t*);
 #endif
 
   static uint32_t pending(const OptionPopup* popup, int32_t* font) {
@@ -760,6 +746,10 @@ struct ReaderOptionAccess {
     *orientation = popup->paintedOrientation;
     return popup->paintedSelection;
   }
+  static int32_t viewport(const OptionPopup* popup, int32_t* first) {
+    *first = popup->firstOption;
+    return popup->optionCount();
+  }
 #endif
 #endif
 
@@ -770,11 +760,7 @@ struct ReaderOptionAccess {
     const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
     *bounds = {int16_t(safe.x), int16_t(safe.y), int16_t(safe.width), int16_t(safe.height)};
 #if FREEINK_UC8253_RESIDENT_ONLY
-    if (source->saved) {
-      const auto* message = source->title ? source->saved->caption() : source->saved->body();
-      *title = text(message ? message : "");
-      return source->saved->optionCount();
-    }
+    if (source->saved) return 0;
 #endif
     *title = text(source->title ? popup->title : popup->message);
     popup->interactions.beginPublishCycle();
@@ -785,9 +771,6 @@ struct ReaderOptionAccess {
   static int32_t open(const Source* source, XpUiRect rect, int32_t visible, int32_t* selected) {
     namespace fui = freeink::ui;
     *selected = source->selection;
-#if FREEINK_UC8253_RESIDENT_ONLY
-    if (source->saved) return source->saved->firstOption;
-#endif
     const auto* popup = source->live;
     const int current = popup->selectedIndex.load();
     if (*selected < 0) *selected = current;
@@ -800,12 +783,6 @@ struct ReaderOptionAccess {
 
   static XpAppText hit(const Source* source, XpUiRect rect, int32_t index, bool selected, uint8_t* state) {
     namespace fui = freeink::ui;
-#if FREEINK_UC8253_RESIDENT_ONLY
-    if (source->saved) {
-      *state = selected ? 1 : 0;
-      return text(source->saved->optionLabel(index));
-    }
-#endif
     const auto* popup = source->live;
     const fui::Rect screen{0, 0, int16_t(renderer.getScreenWidth()), int16_t(renderer.getScreenHeight())};
     const auto hit =
@@ -836,8 +813,7 @@ extern "C" const ReaderOptionAccess XP_EPUB_OPTIONS{
 #if FREEINK_UC8253_RESIDENT_ONLY
     ReaderOptionAccess::remember,
     ReaderOptionAccess::read,
-    [](const OptionPopup* p) { return SavedOptionDialog::capture(*p).release(); },
-    [](SavedOptionDialog* p) { delete p; },
+    ReaderOptionAccess::viewport,
 #endif
 #endif
 };

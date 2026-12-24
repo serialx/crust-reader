@@ -45,20 +45,12 @@ type Raw = *mut c_void;
 #[derive(Clone, Copy)]
 #[repr(u8)]
 enum Prepare {
-    Dialog,
     List,
     ListRows,
     ListDone,
     ListDrop,
     Defer,
     Capture,
-}
-/// Record the live dialog above the toolbar in `plan`.
-#[repr(C)]
-struct Dialog {
-    plan: *mut Plan,
-    popup: Raw,
-    selection: i32,
 }
 /// Build the native list in `frame` and lend it to the panel.
 #[repr(C)]

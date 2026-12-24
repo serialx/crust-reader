@@ -1,7 +1,7 @@
 //! An option dialog over a captured dictionary page. The render lock protects
 //! the live widget until the capture ends. A repeatable owner keeps copied labels.
 extern crate alloc;
-use super::{white, Source, XP_EPUB_OPTIONS};
+use super::{saved, white, Source};
 use crate::app::{
     epub::children::lookup_bands::Loan, scene::list::Operations, stable_owner::allocate,
 };
@@ -13,7 +13,7 @@ type Raw = *mut c_void;
 struct Dialog {
     page: Option<Loan>,
     frame: Option<Box<white::DialogFrame>>,
-    saved: Raw,
+    saved: *mut saved::Dialog,
     selection: i16,
     orientation: u8,
 }
@@ -37,7 +37,7 @@ impl Dialog {
             self.orientation,
             &Source {
                 live,
-                saved: self.saved,
+                saved: self.saved.cast(),
                 selection: self.selection,
                 title: true,
             },
@@ -51,7 +51,7 @@ impl Drop for Dialog {
     fn drop(&mut self) {
         // The page goes last: labels, dialog, page.
         if !self.saved.is_null() {
-            unsafe { (XP_EPUB_OPTIONS.rows.white.release)(self.saved) }
+            unsafe { saved::release(self.saved) }
         }
         self.frame = None;
     }
@@ -79,7 +79,7 @@ pub(in crate::app::epub) unsafe fn wrap(
         return None;
     }
     if repeat {
-        dialog.saved = (XP_EPUB_OPTIONS.rows.white.save)(live);
+        dialog.saved = saved::xp_option_copy(live);
         if dialog.saved.is_null() {
             return None;
         }

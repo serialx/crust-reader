@@ -87,7 +87,7 @@ NATIVE = (
 RUST = (
     r"(?<!for )Display(?:Plane)?Source \{|(?:static \w+: Operations = |struct )Operations \{",
     r"^.*\.(?:paint_plane|replay|source\.paint|source\.owner)\s*=(?!=).*",
-    r"xp_native_(?:home_band_replay|popup_band|toolbar_prepare|pending_baseline)\(|\bxp_native_source_(?:publish|forget)\(",
+    r"\bover_bands\(|xp_native_(?:home_band_replay|toolbar_prepare|pending_baseline)\(|\bxp_native_source_(?:publish|forget)\(",
     r"(?:leaves|physical)\.source\(|\(self\.display_source\)\(",
     r"\(XP_READER_SYNC\.(?:bands|source|forget)\)\(|\bpublication::publish\(",
     r"Bands::(?:new|record|save_error|matches)\(|binding\.borrow\(|fn xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub)_replay\(",
@@ -264,7 +264,7 @@ EXTRA = {
         r"fn xp_screen_\w+\(|\(lent\.paint\)\(|overlay::visit\(|xp_native_screen_replace_pending\(",
         r"epub\.source\(",
     ),
-    "app/popup.rs": (r"xp_native_restore_navigation\(|overlay::(?:clear_canvas|xp_popup_submit)\(",),
+    "app/popup.rs": (r"xp_native_restore_navigation\(|overlay::(?:clear_canvas|xp_popup_submit)\(|xp_screen_redraw\(",),
     "app/scene/shown/saved.rs": (
         r"let mut rows = Rows \{|fn xp_screen_\w+\(|xp_native_screen_seed\(|epub\.source\(",
     ),
@@ -348,7 +348,7 @@ def sources(root):
             path = file.relative_to(root)
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|->paintRows\(|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
-                             r"xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff|screen_)|popup_band|toolbar|restore_navigation|splash_)|"
+                             r"over_bands|xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff|screen_)|toolbar|restore_navigation|splash_)|"
                              r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:REPLAY|retain)|kept_list|kept::|list_navigation::\{|dialog::present|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"render::pages|kept_list::|publication::publish|xp_dictionary_replay|xp_option_page_band|lookup_bands::(?:submit|forget_options)|super::actions::|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
                 continue

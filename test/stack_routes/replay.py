@@ -224,10 +224,6 @@ def prefixes(routes, graph, entries, immediate=()):
                     continue
                 if "wifi_owner::Wifi<" in n and n.endswith(">::run") and parent.endswith(("::enter", "::keyboard_returned")):
                     continue
-            # Only Library rebuild passes -1 to the native restore arm.
-            if (n == "xp_native_popup_band" and len(path) > 1 and path[1].startswith("restorePopupUnderlay(")
-                    and "library_list::session::Screen>::rebuild" not in parent):
-                continue
             yield from walk((parent, *path))
 
     result = {}

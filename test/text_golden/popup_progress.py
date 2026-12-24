@@ -1,4 +1,4 @@
-"""Compare XP_APP_TEST progress requests with the frozen virtual, including refused bands."""
+"""Compare XP_APP_TEST progress and the band requests of popup_progress with the frozen virtual."""
 import os
 from pathlib import Path
 import subprocess
@@ -70,7 +70,9 @@ int main() {
 
 
 def run(source, method, adapter):
-    methods = definition(source, 'Rect BaseTheme::paintPopupProgress(') + '\n' + definition(source, method)
+    methods = definition(source, 'Rect BaseTheme::paintPopupProgress(') + '\n'
+    if method:
+        methods += definition(source, method)
     with tempfile.TemporaryDirectory() as tmp:
         exe = Path(tmp) / 'progress'
         subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-DXP_APP_TEST',
@@ -85,8 +87,11 @@ expected = run(theme('BaseTheme.cpp'), old,
                '[](XpUiRect bounds, int32_t percent) { GUI.fillPopupProgress(*target, rect(bounds), percent); }')
 live = (root / 'src/components/themes/BaseTheme.cpp').read_text()
 adapter = native_leaf((root / 'src/activities/RustAppResources.cpp').read_text(), 'popup_progress')
-actual = run(live, 'void submitTestPopupProgress(', adapter)
-assert actual == expected and len(actual) == 192
+actual = run(live, None, adapter)
+buffered, bands = expected[:96], expected[96:]
+assert len(bands) == 96 and all(row.startswith(b'band ') for row in bands)
+# The app-test callback is the buffered path only. No image with that callback takes bands.
+assert actual[:96] == buffered
 
 # The app-test callback owns observation. Do not route the test through the
 # shipping refresh fallback, even for an empty box or a signed percentage.
@@ -119,3 +124,44 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['rustc', '--edition=2021', '--cfg', 'feature="app-test"', '-', '-o', exe],
                    input=observer, text=True, check=True)
     subprocess.run([exe], check=True)
+
+# The shipping path asks the popup layer first. A refused bar is not drawn another way.
+shipping = r"""
+#[derive(Clone, Copy)]
+struct Rect { x: i16, y: i16, w: i16, h: i16 }
+#[derive(Default)]
+struct Facts;
+enum Place { Shown }
+static mut DRAWN: Option<bool> = None;
+unsafe fn over_bands(message: *const u8, b: &mut [i32; 4], percent: i32, place: Place) -> Option<bool> {
+    let Place::Shown = place;
+    assert!(message.is_null());
+    if DRAWN.is_some() {
+        print!("band {} {} {} {} {percent}", b[0], b[1], b[2], b[3]);
+    }
+    if DRAWN == Some(true) { print!("Fast"); }
+    DRAWN
+}
+unsafe fn target() -> ((), bool) { ((), false) }
+unsafe fn progress(_: &Facts, _: Rect, _: i32, _: &()) { print!("buffered "); }
+mod xp_ui { pub mod scene { pub enum Refresh { Fast = 1 } } }
+struct Resources { popup_facts: unsafe fn(&mut Facts), refresh: unsafe fn(u8) }
+use core::ptr;
+impl Resources { @PROGRESS@ }
+fn main() {
+    let resources = Resources { popup_facts: |_| (), refresh: |kind| { assert_eq!(kind, 1); print!("refresh") } };
+    for drawn in [Some(false), Some(true), None] {
+        unsafe { DRAWN = drawn }
+        for _ in 0..4 { for w in [16, 217] { for p in [-1, 0, 1, 99, 100, 101] {
+            unsafe { resources.popup_progress(Rect { x: 7, y: 13, w, h: 39 }, p) }
+            println!();
+        } } }
+    }
+}
+""".replace('@PROGRESS@', definition(popup, '    pub unsafe fn popup_progress(').replace('target_os = "none"', 'all()'))
+with tempfile.TemporaryDirectory() as tmp:
+    exe = Path(tmp) / 'shipping'
+    subprocess.run(['rustc', '--edition=2021', '--cfg', 'feature="display-uc8253"', '-', '-o', exe],
+                   input=shipping, text=True, check=True)
+    rows = subprocess.check_output([exe]).splitlines()
+assert rows[:96] == bands and rows[96:] == [b'buffered refresh'] * 48

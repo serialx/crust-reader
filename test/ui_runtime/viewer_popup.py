@@ -28,7 +28,7 @@ struct Rect { int x, y, width, height; };
 struct XpUiRect { int16_t x, y, w, h; };
 struct GfxRenderer;
 extern GfxRenderer renderer;
-struct PopupRequest { const char* message; Rect bounds; int progress; void (*refresh)(const GfxRenderer&); };
+struct PopupRequest { const char* message; const Rect& bounds; int progress; void (*refresh)(const GfxRenderer&); };
 struct PresentationRows { void* owner; bool (*popup)(void*, const PopupRequest&); };
 bool held, admitted, prepared, band;
 int transfers, transient, whiteCalls, borrows;
@@ -171,7 +171,8 @@ int main() {
 """
 
 
-def exercise(source, guards, *, candidate=False, bands=False):
+def exercise(guards, *, source=None):
+    candidate = source is None
     methods = ""
     if candidate:
         # The popup layer is Rust. replay_ownership/popup runs its text, and the native text stands for it here.
@@ -181,12 +182,26 @@ extern "C" bool xp_popup_submit(const PopupRequest* request, const PresentationS
   assert(!canvas);
   return nativeLayer(renderer, *request, provided);
 }
+extern "C" void measured(int32_t* out) {
+  const auto box = BaseTheme::popupBounds(renderer, "");
+  out[0] = box.x, out[1] = box.y, out[2] = box.width, out[3] = box.height;
+}
+extern "C" void refresh_popup(void*) { refreshPopup(renderer); }
+// Rust replaced the native entry. -1 means that the panel takes no bands.
+extern "C" int32_t over_bands(const uint8_t* message, int32_t* bounds, int32_t percent, const void* viewer);
+static bool xp_native_popup_band(const uint8_t* message, XpUiRect* box, int32_t percent, const void* viewer) {
+  int32_t bounds[4]{box->x, box->y, box->w, box->h};
+  const int32_t drawn = over_bands(message, bounds, percent, viewer);
+  *box = {int16_t(bounds[0]), int16_t(bounds[1]), int16_t(bounds[2]), int16_t(bounds[3])};
+  return viewer ? drawn == 1 : drawn >= 0;
+}
 extern "C" void clear_canvas() {
   if (auto* popup = PopupPresentation::current(renderer)) popup->clearWorkingCanvas();
 }
 """
-    methods += definition(source, "bool drawSourcePopup(") + "\n" + definition(
-        source, 'extern "C" bool xp_native_popup_band(')
+    else:
+        methods += definition(source, "bool drawSourcePopup(") + "\n" + definition(
+            source, 'extern "C" bool xp_native_popup_band(')
     signatures = ['extern "C" bool xp_native_restore_navigation(']
     if not candidate:
         signatures.append('extern "C" void xp_native_book_index_complete(')
@@ -202,6 +217,8 @@ extern "C" void clear_canvas() {
             popup = (app / "popup.rs").read_text()
             (work / "popup.rs").write_text("\n".join(definition(popup, "pub(super) fn " + name + "(")
                                                       for name in ("book_index_complete", "restore_navigation")))
+            (work / "over_bands.rs").write_text("\n".join(definition(popup, signature) for signature in (
+                "pub(super) enum Place {", "pub(super) unsafe fn over_bands(")))
         fixture = Path(__file__).with_name("popup_guards.rs").read_text()
         (work / "guards.rs").write_text(fixture)
         obj = work / "guards.o"
@@ -209,15 +226,12 @@ extern "C" void clear_canvas() {
                         *(["--cfg", "candidate"] if candidate else []), "--crate-type=lib", "--emit=obj",
                         "-Cpanic=abort", work / "guards.rs", "-o", obj], check=True)
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20",
-                        *(["-DCANDIDATE"] if candidate else []), f"-DFREEINK_BAND_ONLY={int(bands)}", obj, "-x", "c++", "-", "-o", executable],
+                        *(["-DCANDIDATE"] if candidate else []), f"-DFREEINK_BAND_ONLY={int(candidate)}", obj, "-x", "c++", "-", "-o", executable],
                        text=True, input=code.replace("@POPUP@", methods), check=True)
         return subprocess.check_output([executable])
 
 
-expected = exercise(theme("BaseTheme.cpp"), popup_parent())
-components = root / "src/components"
-actual = exercise((components / "themes/BaseTheme.cpp").read_text(), (components / "PopupPresentation.cpp").read_text(),
-                  candidate=True)
+expected = exercise(popup_parent(), source=theme("BaseTheme.cpp"))
+# Every C3 image is band-only. Its white notice is Rust, see dictionary_ui/popup_recording.py.
+actual = exercise((root / "src/components/PopupPresentation.cpp").read_text())
 assert actual == expected
-assert exercise((components / "themes/BaseTheme.cpp").read_text(), (components / "PopupPresentation.cpp").read_text(),
-                candidate=True, bands=True) == expected

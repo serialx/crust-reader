@@ -186,7 +186,7 @@ def private(blocks):
     """Only Underlay::popup can lend this replay.
 
     viewer/device/bands.rs builds the Source on the stack of Underlay::popup
-    and passes it to xp_native_popup_band. submit (scene/overlay.rs) has no
+    and passes it to over_bands (app/popup.rs). submit (scene/overlay.rs) has no
     fallback for a provided source, and no publication takes the
     pointer. So a stored replay call from another chain cannot reach it.
     """

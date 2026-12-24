@@ -178,15 +178,10 @@ impl Screen {
         let a = current();
         let title = label(STR_LIBRARY_REBUILDING);
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        // A rebuild always copies the shown screen, also for a label in flash.
         let bands = unsafe {
-            application::popup::xp_native_popup_band(
-                title.data,
-                &mut Default::default(),
-                -1,
-                #[cfg(not(feature = "band-only"))]
-                false,
-                ptr::null(),
-            )
+            use application::popup::{over_bands, Place};
+            over_bands(title.data, &mut [0; 4], 0, Place::Copied).is_some()
         };
         #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
         let bands = false;
@@ -209,14 +204,7 @@ impl Screen {
             if !ok && stats.out_of_memory {
                 self.open(s, false);
                 unsafe {
-                    application::popup::xp_native_popup_band(
-                        ptr::null(),
-                        &mut Default::default(),
-                        -1,
-                        #[cfg(not(feature = "band-only"))]
-                        false,
-                        ptr::null(),
-                    );
+                    application::popup::redraw_shown();
                 }
                 self.retry.set(Retry::Press);
                 return false;

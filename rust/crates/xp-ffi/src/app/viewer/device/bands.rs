@@ -2,7 +2,7 @@ use super::*;
 use crate::app::startup::replay::dialog::xp_native_dialog_begin;
 use application::{
     epub::{replay_labels, ActionLabels, LabelledSource},
-    popup::xp_native_popup_band,
+    popup::{over_bands, Place},
     scene::{self, SimpleScreen},
 };
 use composed::Composed;
@@ -407,19 +407,16 @@ impl<'a> Underlay<'a> {
             owner: raw(self),
             replay: Self::replay,
         };
+        let mut place = [bounds.x, bounds.y, bounds.w, bounds.h].map(i32::from);
         let ok = status.submit(
             || unsafe {
-                xp_native_popup_band(
-                    message,
-                    bounds,
-                    percent,
-                    #[cfg(not(feature = "band-only"))]
-                    false,
-                    ptr::from_ref(&source).cast(),
-                )
+                let source = Place::Lent(ptr::from_ref(&source).cast());
+                over_bands(message, &mut place, percent, source) == Some(true)
             },
             release,
         );
+        let [x, y, w, h] = place.map(|v| v as i16);
+        *bounds = Rect { x, y, w, h };
         self.progress = status;
         ok
     }

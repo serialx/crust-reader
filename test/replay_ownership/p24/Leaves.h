@@ -90,16 +90,21 @@ extern "C" bool xp_popup_submit(const PopupRequest* request, const PresentationS
   return true;
 }
 static bool restorePopupUnderlay(GfxRenderer&, const PresentationSource*) { abort(); }
-bool ListBandPresentation::showWhitePopup(GfxRenderer&, const PopupRequest&) { abort(); }
-#include "popup.inc"
+static void fast(const GfxRenderer& renderer) { renderer.displayBuffer(HalDisplay::FAST_REFRESH); }
 
 extern "C" {
+void p23_bounds(const char* text, int32_t* out) {
+  const auto box = BaseTheme::popupBounds(renderer, text);
+  out[0] = box.x, out[1] = box.y, out[2] = box.width, out[3] = box.height;
+}
+void p23_fast(void*) { fast(renderer); }
 void p23_notice(const char* text, int32_t progress) {
   // A progress update must carry the box of the message on the screen.
   const auto shown = BaseTheme::popupBounds(renderer, progress > 50 ? "Loading" : "Note");
-  XpUiRect box{int16_t(shown.x), int16_t(shown.y), int16_t(shown.width), int16_t(shown.height)};
-  xp_native_popup_band(reinterpret_cast<const uint8_t*>(text), &box, progress, false, nullptr);
-  trace << " box " << box.x << ' ' << box.w;
+  const auto box = text ? BaseTheme::popupBounds(renderer, text) : shown;
+  const PopupRequest request{text, box, progress, fast};
+  xp_popup_submit(&request, nullptr, false);
+  trace << " box " << box.x << ' ' << box.width;
 }
 static uint8_t known(void*, uint32_t handle, uint32_t generation) { return handle && generation == 1; }
 static void stampText(void* context, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect) {

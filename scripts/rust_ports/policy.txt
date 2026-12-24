@@ -375,12 +375,6 @@ callback xp_native_home_band_replay # The render lock holds the visit for synchr
 dispatch lists.detached.band root:Runtime.console_service|xp_native_sleep_capture _ZN20ListBandPresentation6Frozen4bandEPvii # Detached scenes supply logical rows to the serial payload and Quick Resume.
 owned Runtime.console_service xp_hal_power_lock power # A host-requested serial screenshot keeps the normal CPU clock while it redraws the source.
 owned Runtime.console_service xp_hal_power_unlock power # The scoped lock is released when the screenshot call returns.
-import xp_native_popup_band # Synchronous UC8253 update. The message is a translated C string and the bounds are borrowed through return.
-callback xp_native_popup_band # Borrow the optional viewer source synchronously for this popup and report refusal to the viewer alone.
-physical xp_native_popup_band xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_execute_source xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # The admitted popup uses the shared FAST display operation.
-owned xp_native_popup_band xp_font_registry_provider font_runtime # Measure the translated popup with the current UI font.
-owned xp_native_popup_band xp_font_registry_query font_runtime # Read the metrics for the UI font.
-owned xp_native_popup_band xp_native_width font_runtime # Use the existing renderer's text width for the popup bounds.
 import xp_native_reader_white # Lend white rows when a chapter build lost the partial section of the displayed page.
 callback xp_native_reader_white # The visitor borrows white rows for this call. Detached rows own their white strip.
 owned Runtime.sleep_enter xp_epub_sleep_begin RUNTIME-SLEEP # Mark sleep entry and keep the page of a pending toolbar before plugin delivery.
@@ -392,7 +386,6 @@ callback xp_native_screen_replace_pending # RustPanelDriver borrows the frame, i
 physical xp_native_screen_replace_pending xp_display_execute xp_display_execute_source # The SDK can finish the previous panel operation through RustPanelDriver.
 import xp_native_screen_seed # Send the saved picture to both planes of the panel after a quick wake, without a refresh. The driver takes the pixels if the source stops.
 physical xp_native_screen_seed xp_display_execute xp_display_execute_source # RustPanelDriver writes the planes from the installed frame.
-owned xp_native_popup_band xp_screen_redraw SHOWN-SCREEN # A refused popup sends the screen below it again.
 rustslot Screen.DisplaySource.paint xp_screen_feed # Feed a shown screen, with or without its border, while the frame is installed.
 rustslot Screen.DisplayPlaneSource.paint_plane xp_screen_plane # Give the same black and white rows for each plane while the frame is installed.
 rustslot Screen.PresentationSource.use xp_screen_redraw_rows # Borrow the rows of a shown screen once under the render lock to send it again.
@@ -1100,7 +1093,6 @@ owned xp_native_list_frame xp_ui_plan_shape ui_plan # The bound renderer records
 owned xp_native_list_frame xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_list_frame xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
 owned xp_native_list_frame xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
-owned xp_native_popup_band xp_popup_submit ui_plan # The Rust popup layer owns every label and bar of a C++ caller.
 owned xp_native_reader_list_finish xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
 owned xp_native_simple_band_prepare xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
 owned xp_native_toolbar_prepare xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.

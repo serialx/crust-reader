@@ -657,16 +657,6 @@ bool ListBandPresentation::prepareWhite() {
       nullptr, nullptr);
 }
 
-#if !FREEINK_BAND_ONLY
-bool ListBandPresentation::showWhitePopup(GfxRenderer& renderer, const PopupRequest& request) {
-  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{});
-  if (!frame || !frame->prepareWhite()) return false;
-  Receipt white{};
-  frame->replay(white, false);
-  return frame->submitPopup(request);
-}
-#endif
-
 #endif
 namespace {
 // The heap header and the nontrivial array destructor count precede the elements.

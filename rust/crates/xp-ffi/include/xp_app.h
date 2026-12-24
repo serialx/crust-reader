@@ -50,12 +50,6 @@ bool xp_native_home_band_replay(const void* slot, uint32_t signature, const XpUi
 bool xp_native_restore_navigation(XpSplashReplay expectedSplash);
 void xp_native_splash_publish(XpSplashReplay replay);
 const uint8_t* xp_native_splash_logo(void);
-// message is a terminated translation, or null to update the supplied progress bounds.
-bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, int32_t percent,
-#if !FREEINK_BAND_ONLY
-                          bool white,
-#endif
-                          const void* viewer);
 
 // Theme/state snapshot only; no font queries or painting.
 typedef struct {

@@ -149,6 +149,7 @@ unsafe fn loading(services: &abi::Resources, screen: Rect) -> Result<(), Error> 
     let message = unsafe { services.translate(STR_LOADING_POPUP) };
     #[cfg(all(
         feature = "display-uc8253",
+        feature = "band-only",
         target_os = "none",
         not(any(test, feature = "app-test"))
     ))]

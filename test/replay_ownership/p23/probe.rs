@@ -138,15 +138,75 @@ mod app {
         use super::Raw;
         #[repr(C)]
         #[derive(Clone, Copy, Default)]
-        pub struct Rect([i16; 4]);
+        pub struct Rect {
+            pub x: i16,
+            pub y: i16,
+            pub w: i16,
+            pub h: i16,
+        }
+        pub use world::popup::{over_bands, Place};
+        /// What over_bands of app/popup.rs calls. The native side measures and draws.
+        mod world {
+            use super::Raw;
+            pub mod presentation_source {
+                pub type Source = core::ffi::c_void;
+            }
+            pub mod epub {
+                pub mod display {
+                    pub trait Physical {}
+                    pub enum Query {
+                        UsesBandPath,
+                    }
+                }
+            }
+            pub struct Leaves;
+            impl Leaves {
+                fn query(&self, _: epub::display::Query) -> u32 {
+                    1
+                }
+            }
+            pub struct App {
+                epub: Leaves,
+            }
+            pub fn app() -> Option<&'static App> {
+                Some(&App { epub: Leaves })
+            }
+            pub mod scene {
+                pub mod overlay {
+                    use super::super::{App, Raw};
+                    #[repr(C)]
+                    pub struct Request {
+                        pub message: *const u8,
+                        pub bounds: *const [i32; 4],
+                        pub progress: i32,
+                        pub refresh: unsafe extern "C" fn(Raw),
+                        pub options: *const core::ffi::c_void,
+                    }
+                    extern "C" {
+                        fn p23_bounds(text: *const u8, out: *mut [i32; 4]);
+                        pub fn xp_popup_submit(
+                            request: *const Request,
+                            provided: *const core::ffi::c_void,
+                            canvas: bool,
+                        ) -> bool;
+                    }
+                    pub unsafe fn bounds(_: &App, text: *const u8) -> [i32; 4] {
+                        let mut out = [0; 4];
+                        p23_bounds(text, &mut out);
+                        out
+                    }
+                }
+            }
+            pub mod popup {
+                use core::ptr;
+                extern "C" {
+                    #[link_name = "p23_fast"]
+                    fn fast(_: super::Raw);
+                }
+                include!("over_bands.inc");
+            }
+        }
         extern "C" {
-            pub fn xp_native_popup_band(
-                message: *const u8,
-                bounds: *mut Rect,
-                percent: i32,
-                white: bool,
-                viewer: *const core::ffi::c_void,
-            ) -> bool;
             fn p23_note(text: *const core::ffi::c_char);
         }
         pub fn restore_navigation() -> bool {

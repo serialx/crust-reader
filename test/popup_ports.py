@@ -1,9 +1,9 @@
 """Fault probes on the compiled popup paths. Use the same arguments as theme_ports.py."""
 
 # RISC-V text section prefixes. Include data references, such as saved replay functions.
-ROOTS = dict(zip("CSDHPNATG", (
+ROOTS = dict(zip("CSDHNATG", (
     "EPUB.end_close", "Runtime.sleep_enter", "xp_native_dialog_begin",
-    "xp_native_home_band_replay", "xp_native_popup_band",
+    "xp_native_home_band_replay",
     "xp_native_restore_navigation", "xp_native_simple_band_prepare",
     "xp_native_toolbar_prepare",
     "xp_settings_shell_theme_reload",
@@ -12,7 +12,7 @@ ROOTS.update(U="xp_native_home_restore_cover_underlay", Z="XP_PLUGIN_OUTBOX",
              L="xp_native_list_frame", F="xp_native_reader_list_finish")
 SITES = {
     # The Rust popup layer measures and draws the labels. A list frame records its popups through xp_popup_record.
-    "ADGHPTLF": ("_ZN9BaseTheme11popupBounds",),
+    "ADGHTLF": ("_ZN9BaseTheme11popupBounds",),
     "ADHTLF": ("_ZN20ListBandPresentation12capturePopup", "_ZN20ListBandPresentation13restorePopups",
                "_ZN20ListBandPresentation11submitPopup"),
     "ADHTF": ("_ZN20ListBandPresentation7deliver",),
@@ -24,7 +24,7 @@ SITES = {
     "T": ("_ZZN12_GLOBAL__N_120prepareToolbarLayersER20ListBandPresentationP16XpFrozenEpubPageRK9XpUiPaint"
           "PK18ReaderActionLabelsENUlPvRK13XpGlyphTargetE0_",),
     "G": ("_ZNK9BaseTheme9drawPopup",),
-    "UPN": ("_Z20restorePopupUnderlay",),
+    "UN": ("_Z20restorePopupUnderlay",),
     "S": ("_ZZN12SleepNetwork4joinEbENUlvE10_4_FUNEv",),
     "Z": ("_ZN12pluginevents12_GLOBAL__N_18Delivery9operation",),
 }

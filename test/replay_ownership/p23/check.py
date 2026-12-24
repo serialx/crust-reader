@@ -77,6 +77,9 @@ def extract(work, edits):
     methods = "\n".join(definition(visit, f"    fn {name}(") for name in ("commit_image", "sibling"))
     (app / "visit.inc").write_text(f"impl Visit {{\n{methods}\n}}\n#[derive(Default)]\n" +
                                    definition(visit, "struct Progress {") + "\n" + definition(visit, "impl Progress {"))
+    popup = source(APP / "popup.rs")
+    (work / "over_bands.inc").write_text("\n".join(definition(popup, signature) for signature in (
+        "pub(super) enum Place {", "pub(super) unsafe fn over_bands(")).replace("pub(super)", "pub"))
     device = APP / "viewer/device"
     (app / "viewer.rs").write_text((HERE / "device.rs").read_text() +
                                    "use crate::{app::scene::list, panel, physical};\n" +

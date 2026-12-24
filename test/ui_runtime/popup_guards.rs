@@ -80,8 +80,12 @@ mod app {
     pub(super) mod popup {
         extern "C" {
             fn xp_native_restore_navigation(expected: unsafe extern "C" fn()) -> bool;
+            #[link_name = "refresh_popup"]
+            fn fast(_: *mut core::ffi::c_void);
         }
+        use core::ptr;
         include!("popup.rs");
+        include!("over_bands.rs");
     }
 
     #[cfg(not(candidate))]
@@ -97,10 +101,34 @@ mod app {
     #[cfg(candidate)]
     mod scene {
         pub mod overlay {
+            #[repr(C)]
+            pub struct Request {
+                pub message: *const u8,
+                pub bounds: *const [i32; 4],
+                pub progress: i32,
+                pub refresh: unsafe extern "C" fn(*mut core::ffi::c_void),
+                pub options: *const core::ffi::c_void,
+            }
             extern "C" {
                 pub fn clear_canvas();
+                fn measured(out: *mut [i32; 4]);
+                pub fn xp_popup_submit(
+                    request: *const Request,
+                    provided: *const core::ffi::c_void,
+                    canvas: bool,
+                ) -> bool;
+            }
+            pub unsafe fn bounds(_: &super::super::App, _: *const u8) -> [i32; 4] {
+                let mut out = [0; 4];
+                measured(&mut out);
+                out
             }
         }
+    }
+
+    #[cfg(candidate)]
+    mod presentation_source {
+        pub type Source = core::ffi::c_void;
     }
 
     #[cfg(candidate)]
@@ -161,6 +189,18 @@ mod app {
     }
     #[cfg(candidate)]
     use runtime::*;
+
+    #[cfg(candidate)]
+    #[no_mangle]
+    unsafe extern "C" fn over_bands(
+        message: *const u8,
+        bounds: &mut [i32; 4],
+        percent: i32,
+        viewer: *const core::ffi::c_void,
+    ) -> i32 {
+        let place = if viewer.is_null() { popup::Place::Shown } else { popup::Place::Lent(viewer) };
+        popup::over_bands(message, bounds, percent, place).map_or(-1, i32::from)
+    }
 
     #[no_mangle]
     pub extern "C" fn index_complete() {

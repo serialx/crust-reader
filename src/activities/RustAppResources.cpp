@@ -47,10 +47,6 @@
 #include "util/ScreenshotUtil.h"
 #endif
 
-#if defined(XP_APP_TEST) && FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-void submitTestPopupProgress(const GfxRenderer&, const Rect&, int);
-#endif
-
 #ifndef XP_APP_TEST
 // Borrow only the active theme and button settings under the render lock.
 static void sampleButtonHints(const void* native, XpButtonHintFacts* out) {
@@ -331,9 +327,6 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
       .popup_draw = [](XpAppText message) -> XpUiRect { return rect(GUI.drawPopup(*target, cstr(message))); },
       .popup_progress =
           [](XpUiRect bounds, int32_t percent) {
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-            if (display.usesBandPath()) return submitTestPopupProgress(*target, rect(bounds), percent);
-#endif
             const auto bar = BaseTheme::paintPopupProgress(*target, rect(bounds), percent);
             if (bar.width > 0 && bar.height > 0) target->displayWindow(bar.x, bar.y, bar.width, bar.height);
           },

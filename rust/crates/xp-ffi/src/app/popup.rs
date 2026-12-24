@@ -76,43 +76,38 @@ pub(super) fn restore_navigation() -> bool {
     unsafe { xp_native_restore_navigation(super::startup::splash::xp_splash_replay) }
 }
 
+/// Send the screen below the shown popup again. A refusal keeps the last picture.
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",
     not(any(test, feature = "app-test"))
 ))]
-extern "C" {
-    pub(super) fn xp_native_popup_band(
-        message: *const u8,
-        rect: *mut Rect,
-        percent: i32,
-        #[cfg(not(feature = "band-only"))] white: bool,
-        viewer: *const core::ffi::c_void,
-    ) -> bool;
+pub(super) unsafe fn redraw_shown() {
+    use super::{presentation_source::xp_native_sleep_displayed, scene};
+    let shown = scene::kept::root_of(xp_native_sleep_displayed().cast());
+    if !shown.is_null() {
+        scene::shown::xp_screen_redraw(shown.cast());
+    }
 }
 
+/// Every C3 image is band-only, so this always replaces the buffered notice there.
 #[cfg(all(
     feature = "display-uc8253",
+    feature = "band-only",
     target_os = "none",
     not(any(test, feature = "app-test"))
 ))]
 pub(super) unsafe fn white_popup(text: Text) -> bool {
-    #[cfg(not(feature = "band-only"))]
-    return xp_native_popup_band(text.data, &mut Rect::default(), 0, true, ptr::null());
-
-    #[cfg(feature = "band-only")]
-    {
-        // Clippings already holds the render lifetime lock. A refused notice
-        // leaves the previous picture in place until the list is ready.
-        if let Some(app) = super::app() {
-            let text = text.bytes().unwrap_or_default();
-            measure_notice(app.resources, text, None);
-            if (app.runtime.render_owned_by_current_task_retire_p18)() != 0 {
-                let _ = super::epub::option_popup::white::notice(app, text);
-            }
+    // Clippings already holds the render lifetime lock. A refused notice
+    // leaves the previous picture in place until the list is ready.
+    if let Some(app) = super::app() {
+        let text = text.bytes().unwrap_or_default();
+        measure_notice(app.resources, text, None);
+        if (app.runtime.render_owned_by_current_task_retire_p18)() != 0 {
+            let _ = super::epub::option_popup::white::notice(app, text);
         }
-        true
     }
+    true
 }
 
 #[cfg(all(
@@ -320,15 +315,36 @@ pub(super) unsafe fn record_bar(
     target_os = "none",
     not(any(test, feature = "app-test"))
 ))]
+/// Where a popup of a Rust caller goes.
+#[derive(Clone, Copy)]
+pub(super) enum Place {
+    /// Over the shown screen.
+    Shown,
+    /// Over a copy of the shown screen, under the lock of the caller.
+    Copied,
+    /// Over this source only. The caller keeps it until the call returns.
+    Lent(*const super::presentation_source::Source),
+}
+
+/// Draw a label, or without a `message` a bar in `bounds`. A label writes its box to `bounds`.
+/// None means that the panel does not take bands. A refused popup keeps the last picture.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(test, feature = "app-test"))
+))]
 #[inline(never)]
-unsafe fn over_bands(message: *const u8, bounds: &mut [i32; 4], percent: i32) -> bool {
+pub(super) unsafe fn over_bands(
+    message: *const u8,
+    bounds: &mut [i32; 4],
+    percent: i32,
+    place: Place,
+) -> Option<bool> {
     use super::epub::display::{Physical, Query};
     use super::scene::overlay;
-    let Some(app) = super::app() else {
-        return false;
-    };
+    let app = super::app()?;
     if app.epub.query(Query::UsesBandPath) == 0 {
-        return false;
+        return None;
     }
     if !message.is_null() {
         *bounds = overlay::bounds(app, message);
@@ -340,8 +356,12 @@ unsafe fn over_bands(message: *const u8, bounds: &mut [i32; 4], percent: i32) ->
         refresh: fast,
         options: ptr::null(),
     };
-    overlay::xp_popup_submit(&request, ptr::null(), false);
-    true
+    let source = match place {
+        Place::Lent(source) => source,
+        Place::Shown | Place::Copied => ptr::null(),
+    };
+    let copied = matches!(place, Place::Copied);
+    Some(overlay::xp_popup_submit(&request, source, copied))
 }
 #[cfg(all(
     feature = "display-uc8253",
@@ -363,7 +383,7 @@ impl Resources {
             #[cfg(all(feature = "display-uc8253", target_os = "none"))]
             {
                 let mut bounds = [0; 4];
-                if over_bands(text.data, &mut bounds, 0) {
+                if over_bands(text.data, &mut bounds, 0, Place::Shown).is_some() {
                     let [x, y, w, h] = bounds.map(|v| v as i16);
                     return Rect { x, y, w, h };
                 }
@@ -392,7 +412,7 @@ impl Resources {
             #[cfg(all(feature = "display-uc8253", target_os = "none"))]
             {
                 let mut bounds = [rect.x, rect.y, rect.w, rect.h].map(i32::from);
-                if over_bands(ptr::null(), &mut bounds, percent) {
+                if over_bands(ptr::null(), &mut bounds, percent, Place::Shown).is_some() {
                     return;
                 }
             }

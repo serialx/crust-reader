@@ -215,8 +215,7 @@ captureNetworkSleepList(renderer, scene, shown.receipt, &labels, describeWifi, *
 ListBandPresentation::deliver(std::move(frame), visit, context, out)
 [src/components/themes/BaseTheme.cpp]
 xp_popup_submit(const PopupRequest* request, const PresentationSource* provided, bool canvas)
-xp_popup_submit(&request, provided, false)
-xp_popup_submit(&label, nullptr, true)
+xp_popup_submit(&request, nullptr, false)
 [src/components/themes/BaseTheme.h]
 virtual ~BaseTheme()
 virtual uint8_t homeThemeKind()
@@ -789,8 +788,7 @@ displayed::retain( self.slot, displayed::LIBRARY, false, frame.view.assume_init_
 replay: displayed::REPLAY,
 scene::xp_native_simple_band_prepare( scene::SimpleScreen::ReaderList, ptr::from_ref(args).cast(), mem::size_of_val(args), view, paint, ptr::null_mut(), )
 [rust/crates/xp-ffi/src/app/library_list/session.rs]
-xp_native_popup_band( title.data, &mut Default::default(), -1, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
-xp_native_popup_band( ptr::null(), &mut Default::default(), -1, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
+over_bands(title.data, &mut [0; 4], 0, Place::Copied)
 [rust/crates/xp-ffi/src/app/network_modes/kept.rs]
 rows: xp_modes_kept_rows,
 destroy: xp_modes_kept_destroy,
@@ -805,9 +803,11 @@ kept::destroy::
 xp_native_restore_navigation(expected: super::scene::list::Replay)
 overlay::clear_canvas()
 xp_native_restore_navigation(super::startup::splash::xp_splash_replay)
-xp_native_popup_band( message: *const u8, rect: *mut Rect, percent: i32, #[cfg(not(feature = "band-only"))] white: bool, viewer: *const core::ffi::c_void, )
-xp_native_popup_band(text.data, &mut Rect::default(), 0, true, ptr::null())
-overlay::xp_popup_submit(&request, ptr::null(), false)
+xp_screen_redraw(shown.cast())
+over_bands( message: *const u8, bounds: &mut [i32; 4], percent: i32, place: Place, )
+overlay::xp_popup_submit(&request, source, copied)
+over_bands(text.data, &mut bounds, 0, Place::Shown)
+over_bands(ptr::null(), &mut bounds, percent, Place::Shown)
 [rust/crates/xp-ffi/src/app/presentation_source.rs]
 type Use = Option<unsafe extern "C" fn(Raw, *mut Rows)>;
 type Replay = unsafe extern "C" fn(Raw, Use, Raw, Raw, bool) -> bool;
@@ -1034,7 +1034,7 @@ rows::image(page.take(), loan.use_rows, loan.context, loan.detached)
 xp_native_source_publish(ptr::from_ref(&WHITE).cast())
 .lend(Some(&mut self.popups), loan)
 Source { owner: raw(self), replay: Self::replay, }
-xp_native_popup_band( message, bounds, percent, #[cfg(not(feature = "band-only"))] false, ptr::from_ref(&source).cast(), )
+over_bands(message, &mut place, percent, source)
 xp_native_replay_publish(r.cast(), Record::replay)
 xp_native_source_forget(self.record.get().cast())
 [rust/crates/xp-ffi/src/app/viewer/device/passes.rs]

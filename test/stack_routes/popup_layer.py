@@ -82,9 +82,8 @@ BYTES = (RECORD + "::{closure#", OVER + OPERATIONS["planBytes"] + "::{closure#")
 # has no lent raster below it, so Take always succeeds. check_takes() proves it.
 TAKES = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList",
          "XtcChapters"}
-UNPUBLISHED = {  # Frames that keep their popup: a copy, a white page, or the viewer.
+UNPUBLISHED = {  # Frames that keep their popup: a copy, or the viewer.
     "src/activities/util/ViewerBands.cpp": 1,
-    "src/components/ListBandPresentation.cpp": 1,
     "src/components/SimpleScreenPresentation.cpp": 1,
     "src/components/SleepListSource.cpp": 1,
 }

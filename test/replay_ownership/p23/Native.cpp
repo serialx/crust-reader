@@ -238,21 +238,14 @@ void p23_refresh(uint8_t kind, uint8_t mode) {
     });
   }
 }
-void p23_notice(const char* text, int32_t progress) {
-  const XpUiRect box{};
-  XpUiRect bounds = box;
-  bool xp_native_popup_band(const uint8_t*, XpUiRect*, int32_t, bool, const void*);
-  xp_native_popup_band(reinterpret_cast<const uint8_t*>(text), &bounds, progress, false, nullptr);
-}
-bool xp_native_popup_band(const uint8_t* message, XpUiRect*, int32_t percent, bool, const void* viewer) {
-  static const int box[4]{};
-  const PopupRequest request{reinterpret_cast<const char*>(message), reinterpret_cast<const Rect&>(box), percent,
-                             [](const GfxRenderer&) {}};
-  const auto* source = viewer ? static_cast<const PresentationSource*>(viewer) : renderer.presentationSource();
+// The popup layer for a source that keeps its frame.
+bool xp_popup_submit(const PopupRequest* request, const PresentationSource* viewer, bool canvas) {
+  if (canvas) abort();
+  const auto* source = viewer ? viewer : renderer.presentationSource();
   struct Submission {
     const PopupRequest& request;
     bool drawn;
-  } update{request, false};
+  } update{*request, false};
   if (source)
     source->withPresentationRows(
         [](void* raw, PresentationRows& rows) {
@@ -262,6 +255,13 @@ bool xp_native_popup_band(const uint8_t* message, XpUiRect*, int32_t percent, bo
         &update);
   if (!update.drawn && !viewer) trace << " transient";
   return viewer ? update.drawn : true;
+}
+void p23_bounds(const char*, int32_t* out) { memset(out, 0, 4 * sizeof(int32_t)); }
+void p23_fast(void*) {}
+void p23_notice(const char* text, int32_t progress) {
+  static const int box[4]{};
+  const PopupRequest request{text, reinterpret_cast<const Rect&>(box), progress, [](const GfxRenderer&) {}};
+  xp_popup_submit(&request, nullptr, false);
 }
 void* xp_native_dialog_begin(void* layout, const char* heading, const char* name, uint8_t selection, void* out) {
   if (layout || strcmp(heading, "Set?") || out) abort();

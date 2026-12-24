@@ -66,11 +66,6 @@ def extract(work, edits):
     source = ROOT / "rust/crates/xp-ffi/src/display/source.rs"
     (work / "c3.rs").write_text((HERE / "c3.rs").read_text().replace("SOURCE", str(source)))
     (work / "frame.inc").write_text(frame(edit))
-    theme = edit(ROOT / "src/components/themes/BaseTheme.cpp")
-    (work / "popup.inc").write_text(
-        "static void refreshPopup(const GfxRenderer& renderer) { renderer.displayBuffer(HalDisplay::FAST_REFRESH); }\n"
-        + "static " + definition(theme, "bool drawSourcePopup(") + "\n"
-        + definition(theme, 'extern "C" bool xp_native_popup_band(') + "\n")
 
 
 def run(work, edits=()):

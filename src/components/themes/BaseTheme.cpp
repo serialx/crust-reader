@@ -18,11 +18,6 @@
 #include "BaseTheme.h"
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include <PresentationSource.h>
-#include <esp_memory_utils.h>
-
-#include "activities/RenderLock.h"
-#include "components/ListBandPresentation.h"
-#include "components/PopupPresentation.h"
 #endif
 #include "I18n.h"
 #include "RecentBooksStore.h"
@@ -614,60 +609,17 @@ void BaseTheme::paintPopup(const GfxRenderer& renderer, const char* message, con
 namespace {
 void refreshPopup(const GfxRenderer& renderer) { renderer.displayBuffer(HalDisplay::FAST_REFRESH); }
 
-// app/scene/overlay.rs. A `provided` source is the only place of the popup. `canvas` always copies the shown screen.
+// app/scene/overlay.rs. Without a `provided` source the popup goes over the shown screen.
 extern "C" bool xp_popup_submit(const PopupRequest* request, const PresentationSource* provided, bool canvas);
-bool drawSourcePopup(const GfxRenderer&, const PopupRequest& request, const PresentationSource* provided = nullptr) {
-  return display.usesBandPath() && xp_popup_submit(&request, provided, false);
-}
 }  // namespace
-
-extern GfxRenderer renderer;
-extern "C" bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, int32_t percent,
-#if !FREEINK_BAND_ONLY
-                                     bool white,
-#endif
-                                     const void* viewer) {
-  if (!display.usesBandPath()) return false;
-  const char* text = reinterpret_cast<const char*>(message);
-  auto box = text ? BaseTheme::popupBounds(renderer, text) : Rect{bounds->x, bounds->y, bounds->w, bounds->h};
-  const PopupRequest request{text, box, percent, refreshPopup};
-  if (viewer) {
-    *bounds = {static_cast<int16_t>(box.x), static_cast<int16_t>(box.y), static_cast<int16_t>(box.width),
-               static_cast<int16_t>(box.height)};
-    return drawSourcePopup(renderer, request, static_cast<const PresentationSource*>(viewer));
-  }
-  if (percent == -1) {
-    // Library rebuild always borrows the outgoing canvas, even for a ROM label.
-    if (text) {
-      const PopupRequest label{text, box, 0, [](const GfxRenderer& r) { r.displayBuffer(); }};
-      xp_popup_submit(&label, nullptr, true);
-    } else
-      restorePopupUnderlay(renderer, renderer.presentationSource());
-#if !FREEINK_BAND_ONLY
-  } else if (white) {
-    // A refused transient leaves the last complete screen visible until the list draws.
-    if (RenderLock::heldByCaller()) ListBandPresentation::showWhitePopup(renderer, request);
-#endif
-  } else {
-    drawSourcePopup(renderer, request);
-  }
-  *bounds = {static_cast<int16_t>(box.x), static_cast<int16_t>(box.y), static_cast<int16_t>(box.width),
-             static_cast<int16_t>(box.height)};
-  return true;
-}
-
-#ifdef XP_APP_TEST
-void submitTestPopupProgress(const GfxRenderer& renderer, const Rect& bounds, int progress) {
-  drawSourcePopup(renderer, {nullptr, bounds, progress, refreshPopup});
-}
-#endif
 #endif
 
 Rect BaseTheme::drawPopup(const GfxRenderer& renderer, const char* message) const {
   const auto bounds = popupBounds(renderer, message);
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   if (display.usesBandPath()) {
-    drawSourcePopup(renderer, {message, bounds, 0, refreshPopup});
+    const PopupRequest request{message, bounds, 0, refreshPopup};
+    xp_popup_submit(&request, nullptr, false);
     return bounds;
   }
 #endif

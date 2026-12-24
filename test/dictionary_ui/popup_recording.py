@@ -106,12 +106,16 @@ def main():
         listing = (COMPONENTS / "ListBandPresentation.cpp").read_text()
         (work / "feed.inc").write_text(definition(listing, "uint32_t ListBandPresentation::feed("))
 
-        def run(source, base):
-            (work / "entry.inc").write_text(definition(base, 'extern "C" bool xp_native_popup_band('))
+        # The native white notice and its entry are gone. Their last text drives the live recorder,
+        # and is the reference of the Rust notice.
+        (work / "entry.inc").write_text(definition(theme("BaseTheme.cpp"), 'extern "C" bool xp_native_popup_band('))
+        white = definition(popup_parent(), "bool ListBandPresentation::showWhitePopup(")
+
+        def run(source):
             signatures = ["bool ListBandPresentation::" + method + "(" for method in
-                          ("prepareWhite", "showWhitePopup", "submitPopup", "install")]
+                          ("prepareWhite", "submitPopup", "install")]
             signatures.append("ListBandPresentation::~ListBandPresentation(")
-            (work / "white.inc").write_text("\n".join(definition(source, sig) for sig in signatures))
+            (work / "white.inc").write_text("\n".join([white, *(definition(source, sig) for sig in signatures)]))
             native = work / "native"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-I", work, "-I", ROOT / "src",
                             "-I", ROOT / "lib/GfxRenderer", "-DFREEINK_DEVICE_X3=1", "-DWHITE_FEED_TEST",
@@ -123,10 +127,9 @@ def main():
                 result.check_returncode()
             return result.stdout, result.stderr
 
-        expected = run(popup_parent(), theme("BaseTheme.cpp"))
-        actual = run((COMPONENTS / "ListBandPresentation.cpp").read_text(),
-                     (COMPONENTS / "themes/BaseTheme.cpp").read_text())
-        assert actual == expected, "popup recording or white submission changed"
+        expected = run(popup_parent())
+        actual = run(listing)
+        assert actual == expected, "popup recording or submission changed"
         check_notice(work, target, expected)
         check = work / "check"
         subprocess.run(["rustc", "--edition=2021", HERE / "popup_recording.rs", "-L", target / "deps",

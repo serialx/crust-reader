@@ -20,6 +20,7 @@ extern MappedInputManager mappedInputManager;
 
 KeyboardHardware::~KeyboardHardware() {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  static_assert(offsetof(KeyboardHardware, history) == 0 && sizeof(History) == 52);
   renderer.forgetPresentation(&history.source);
 #endif
   if (textMutex) vSemaphoreDelete(textMutex);

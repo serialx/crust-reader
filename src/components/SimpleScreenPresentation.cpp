@@ -324,7 +324,6 @@ uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
 #include "SleepListSource.h"
 #include "activities/RustActivityAdapter.h"
 #include "activities/reader/RustReaderDrawing.h"
-#include "activities/util/KeyboardEntryActivity.h"
 
 bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool repeat);
 
@@ -357,11 +356,8 @@ struct SimpleBands {
     // The owner resolves the original labels, key definitions, and mapped footer clip during capture.
     return r.resource && frame.stamp(r.resource, r.context, c, clip);
   }
-  bool prepare(XpSimpleScreen screen) {
+  bool prepare() {
     const XpUiPaint bindings{this, nullptr, nullptr, valid, nullptr};
-    UiPlanMetrics metrics(screen == XP_SIMPLE_KEYBOARD ? renderer.getFontMap().raw() : nullptr);
-    // Keyboard tips measure spaces before recording the next frame.
-    if (screen == XP_SIMPLE_KEYBOARD) metrics.measureSpace(SMALL_FONT_ID);
     return frame.prepare(bindings, freeze, true);
   }
 };
@@ -649,29 +645,6 @@ void deliverQr(const SimpleBinding& binding, const XpUiScene& scene, void* label
   rows.delivered = true;
 }
 
-// The activity owns the upload slot. For a rebuild Rust lends a byte copy
-// of that receipt and takes only the verified list's detached pixels.
-struct KeyboardPixels {
-  void* owner;
-  const DetachedRows::Operations* operations;
-};
-struct KeyboardBinding {
-  void* slot;
-  PresentationSource::Replay replay;
-  KeyboardPixels* pixels;
-};
-static_assert(sizeof(KeyboardBinding) == 12 && sizeof(KeyboardPixels) == 8);
-static_assert(std::is_trivially_copyable_v<ListBandPresentation::Receipt>);
-
-// Keep the receipt copy off other screens' preparation stacks.
-[[gnu::noinline]] void freezeKeyboard(SimpleBands& owner, const KeyboardBinding& binding) {
-  ListBandPresentation::Receipt original;
-  memcpy(&original, binding.slot, sizeof(original));
-  owner.frame.replay(original, false);
-  DetachedRows rows;
-  if (owner.prepare(XP_SIMPLE_KEYBOARD) && owner.frame.reproducesOriginal() && owner.frame.releaseDetachedRows(rows))
-    rows.take(binding.pixels->owner, binding.pixels->operations);
-}
 #endif
 }  // namespace
 
@@ -890,25 +863,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
   UiPlanMetrics network(screen == XP_SIMPLE_NETWORK_MODES ? renderer.getFontMap().raw() : nullptr);
   network.measureSpace(UI_10_FONT_ID);
   switch (screen) {
-    case XP_SIMPLE_KEYBOARD:
-      owner->name = "Keyboard";
-      owner->headerId = 1;
-      owner->title = title;
-#ifndef XP_HOME_BAND_TEST
-      if (operands) {
-        const auto& binding = *static_cast<KeyboardBinding*>(operands);
-        if (!binding.slot || !binding.replay) return nullptr;
-        if (binding.pixels) {
-          freezeKeyboard(*owner, binding);
-          return nullptr;
-        }
-        auto* receipt = static_cast<KeyboardHardware*>(binding.slot)->lastKeyboard();
-        *receipt = ListBandPresentation::Receipt{};
-        receipt->source = {receipt, binding.replay};
-        owner->frame.record(*receipt);
-      }
-#endif
-      break;
     case XP_SIMPLE_SETTINGS_ROOT:
 #ifndef XP_HOME_BAND_TEST
       if (operands) {
@@ -1012,7 +966,7 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     default:
       return nullptr;
   }
-  if (!owner->prepare(screen) || !owner->frame.install()) return nullptr;
+  if (!owner->prepare() || !owner->frame.install()) return nullptr;
 #ifndef XP_HOME_BAND_TEST
   if (screen == XP_SIMPLE_SETTINGS_ROOT && owner->frame.homeTitle) {
     auto& cut = *owner->frame.homeTitle;
@@ -1020,8 +974,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     cut.generation = fontTableGeneration.load(std::memory_order_acquire);
     owner->frame.homeTitle = nullptr;
   }
-  using Screen = ListBandPresentation::WindowScreen;
-  if (screen == XP_SIMPLE_KEYBOARD && !owner->frame.listWindow(Screen::Keyboard)) return nullptr;
 #endif
   return owner.release();
 }

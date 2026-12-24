@@ -40,11 +40,6 @@ KeptModes.OwnedPresentation.destroy xp_modes_kept_destroy
 KeptModes.OwnedPresentation.rows xp_modes_kept_rows
 KeptWifi.OwnedPresentation.destroy xp_wifi_kept_destroy
 KeptWifi.OwnedPresentation.rows xp_wifi_kept_rows
-Keyboard.DetachedRows.band xp_keyboard_band
-Keyboard.DetachedRows.prepare xp_keyboard_prepare
-Keyboard.DetachedRows.release xp_keyboard_release
-Keyboard.DetachedRows.releasePixels xp_keyboard_release_pixels
-Keyboard.PresentationRows.paint xp_keyboard_paint
 Keyboard.PresentationSource.replay xp_keyboard_replay
 KoSettings.PresentationSource.replay xp_ko_settings_replay
 List.DisplaySource.paint xp_list_feed

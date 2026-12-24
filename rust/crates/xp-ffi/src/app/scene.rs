@@ -458,6 +458,12 @@ pub(super) mod overlay;
     not(feature = "app-test")
 ))]
 pub(super) mod shown;
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(feature = "app-test", feature = "simple-band-compare"))
+))]
+pub(super) mod slot;
 
 pub(super) fn wire(scene: &xp_ui::scene::Scene<'_>) -> SceneView {
     SceneView {

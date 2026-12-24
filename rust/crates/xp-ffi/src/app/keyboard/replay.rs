@@ -1,109 +1,118 @@
-//! The locked activity lends its last rendered image only at capture. The
-//! detached recipe can regenerate pixels after both activity and strip are gone.
+//! The picture of the keyboard, and the image that repeats it.
+//!
+//! The current keyboard lends its image under the render lock. A copy for sleep owns the
+//! image, so it can record the keys again when the activity and the pixels are gone.
 extern crate alloc;
 use super::*;
 use crate::app::{
-    epub::band_geometry::BandGeometry,
+    epub::children::list::HeaderSample,
     scene::{
-        self,
-        list::{self, Operations, Replay, Rows, Use},
+        list::{
+            layered::{self, Again, Style, Window},
+            leaves::{self, Header, Leaf},
+            record,
+            sleep_copy::{self, First},
+            Use,
+        },
+        slot::{self, Publish, Slot, Update},
     },
-    stable_owner::allocate,
     Target,
 };
+use crate::ui_plan::{xp_ui_plan_ready, Plan, Recorder};
 use alloc::boxed::Box;
-use core::mem::{size_of, MaybeUninit};
-use xp_ui::keyboard::owner::{KeyPainter, KeyboardImage};
+use xp_ui::{
+    keyboard::owner::{KeyPainter, KeyboardImage},
+    scene::Kind,
+};
 
 type Raw = *mut c_void;
-type Receipt = [MaybeUninit<u32>; 13];
+const HEADER: u32 = 1;
 
-#[repr(C)]
-pub(super) struct Binding {
-    slot: Raw,
-    replay: Replay,
-    pixels: *mut Pixels,
+static SCREEN: slot::Screen = slot::Screen {
+    name: "Keyboard",
+    replay: xp_keyboard_replay,
+    window: Window::Keyboard,
+    publish: Publish::Complete,
+};
+
+/// The keys paint through the native renderer. The header keeps its status.
+struct Leaves<'a> {
+    title: &'a [u8],
+    keys: &'a mut dyn Resources,
+    status: Option<HeaderSample>,
 }
-
-impl Binding {
-    pub(super) fn new(slot: Raw) -> Self {
-        Self {
-            slot,
-            replay: xp_keyboard_replay,
-            pixels: ptr::null_mut(),
+impl Leaves<'_> {
+    fn recorder(&mut self) -> Recorder {
+        Recorder {
+            context: ptr::from_mut(self).cast(),
+            valid: Some(xp_keyboard_valid),
+            resource: Some(xp_keyboard_leaf),
+            preview: ptr::null_mut(),
         }
     }
 }
-
-#[repr(C)]
-#[derive(Default)]
-struct Pixels {
-    owner: Raw,
-    operations: *const Operations,
+unsafe extern "C" fn xp_keyboard_valid(context: Raw, handle: u32, generation: u32) -> bool {
+    (*context.cast::<Leaves<'_>>())
+        .keys
+        .valid(handle, generation)
 }
-
-impl Drop for Pixels {
-    fn drop(&mut self) {
-        if let Some(ops) = unsafe { self.operations.as_ref() } {
-            unsafe { (ops.release)(self.owner) }
-        }
-    }
-}
-
-struct Recipe {
-    original: Receipt,
-    pixels: Pixels,
-    image: Box<KeyboardImage<NativeMemory>>,
-    orientation: u8,
-    stride: usize,
-    height: usize,
-}
-
-const _: () = {
-    assert!(size_of::<Binding>() == 12 && size_of::<Pixels>() == 8);
-    assert!(size_of::<Receipt>() == 52 && size_of::<Recipe>() == 76);
-};
-
-static KEYBOARD: Operations = Operations {
-    band: xp_keyboard_band,
-    release: xp_keyboard_release,
-    prepare: Some(xp_keyboard_prepare),
-    release_pixels: Some(xp_keyboard_release_pixels),
-    scratch: None,
-    bytes: None,
-    all_prepared: false,
-};
-
-// The renderer pins the source under the render lock. Only the current
-// keyboard may supply the receipt prefix and the matching image.
-#[inline(never)]
-unsafe fn capture(slot: Raw) -> Option<Box<Recipe>> {
-    let Target::Keyboard(k) = app()?.navigation.current()? else {
-        return None;
+unsafe extern "C" fn xp_keyboard_leaf(
+    context: Raw,
+    plan: *mut Plan,
+    command: &Command,
+    clip: Rect,
+    text: *const u8,
+    len: usize,
+) -> bool {
+    let this = &mut *context.cast::<Leaves<'_>>();
+    let leaf = if command.kind == Kind::Text as u8 {
+        Leaf::Text(abi::Text { data: text, len })
+    } else if command.resource == HEADER {
+        Leaf::Header(Header::titled(this.title.as_ptr()))
+    } else {
+        leaves::scoped(plan, Some(&clip), || this.keys.paint(command, clip));
+        return xp_ui_plan_ready(&*plan);
     };
-    let keyboard = k.as_ref();
-    if keyboard.host().object.as_ptr() != slot {
-        return None;
-    }
-    // Reserve the recipe before copying the image, as on the activity path.
-    // No partially initialized owner escapes if the image copy fails.
-    let mut storage = allocate::<MaybeUninit<Recipe>>(|p| p.write(MaybeUninit::uninit()))?;
-    let image = keyboard.last_image()?;
-    let panel = BandGeometry::current();
-    storage.write(Recipe {
-        original: slot.cast::<Receipt>().read(),
-        pixels: Pixels::default(),
-        image,
-        orientation: list::target().glyphs.orientation,
-        stride: panel.stride,
-        height: panel.height,
-    });
-    Some(storage.assume_init())
+    leaves::draw(plan, command, clip, &leaf, &mut this.status)
 }
 
+/// Lend the keyboard to the panel. `hardware` starts with the record of the picture.
+#[inline(never)]
+pub(super) unsafe fn show<'a>(
+    app: &'static App,
+    scene: &'a Scene<'_>,
+    title: &[u8],
+    keys: &mut dyn Resources,
+    hardware: Raw,
+) -> Option<Update<'a>> {
+    // Tips measure spaces before their glyphs are bound.
+    let _files = record::space(paint::small_font());
+    let mut leaves = Leaves {
+        title,
+        keys,
+        status: None,
+    };
+    let recorder = leaves.recorder();
+    let slot = hardware.cast::<Slot>();
+    let update = slot::open(app, scene, &recorder, None, slot, &SCREEN)?;
+    (*slot).status = leaves.status;
+    Some(update)
+}
+
+struct Image {
+    keys: Box<KeyboardImage<NativeMemory>>,
+    status: Option<HeaderSample>,
+}
+static COPY: sleep_copy::Screen = sleep_copy::Screen {
+    record: xp_keyboard_copy_record,
+    destroy: xp_keyboard_copy_destroy,
+};
+
+// The renderer pins the source under the render lock. Only the current keyboard may
+// supply the record and the matching image. A visitor gets the copied rows too.
 #[no_mangle]
 unsafe extern "C" fn xp_keyboard_replay(
-    slot: Raw,
+    raw: Raw,
     visit: Use,
     context: Raw,
     out: Raw,
@@ -112,81 +121,59 @@ unsafe extern "C" fn xp_keyboard_replay(
     if visit.is_some() != out.is_null() {
         return false;
     }
-    let Some(mut recipe) = capture(slot) else {
+    let Some(app) = app() else { return false };
+    let Some(Target::Keyboard(keyboard)) = app.navigation.current() else {
         return false;
     };
-    let raw = ptr::from_mut(&mut *recipe).cast();
-    if !xp_keyboard_prepare(raw) {
+    let keyboard = keyboard.as_ref();
+    if keyboard.host().object.as_ptr() != raw {
         return false;
     }
-    if let Some(visit) = visit {
-        let mut rows = Rows {
-            owner: raw,
-            paint: xp_keyboard_paint,
-            popup: None,
-            scratch: ptr::null_mut(),
+    let shown = &*raw.cast::<Slot>();
+    slot::deliver(visit, context, out, |rows| {
+        let image = || {
+            Some(Image {
+                keys: keyboard.last_image()?,
+                status: shown.status,
+            })
         };
-        visit(context, &mut rows);
-    } else {
-        list::xp_native_splash_adopt(out, Box::into_raw(recipe).cast(), &KEYBOARD);
-    }
-    true
-}
-
-// A detached handle owns one recipe. Band reads are serialized, and its
-// returned strip expires on the next read, pixel release or final release.
-#[no_mangle]
-unsafe extern "C" fn xp_keyboard_band(raw: Raw, first: i32, count: i32) -> *const u8 {
-    let recipe = &*raw.cast::<Recipe>();
-    let Some(ops) = recipe.pixels.operations.as_ref() else {
-        return ptr::null();
-    };
-    if first < 0 || !(1..=80).contains(&count) || first as usize + count as usize > recipe.height {
-        return ptr::null();
-    }
-    (ops.band)(recipe.pixels.owner, first, count)
+        sleep_copy::capture(
+            app,
+            &COPY,
+            &shown.receipt,
+            ptr::null_mut(),
+            First::Now,
+            rows,
+            image,
+        )
+    })
 }
 
 #[no_mangle]
-unsafe extern "C" fn xp_keyboard_paint(raw: Raw, dest: *mut u8, first: i32, count: i32) -> bool {
-    let pixels = xp_keyboard_band(raw, first, count);
-    if pixels.is_null() || dest.is_null() {
-        return false;
-    }
-    ptr::copy(
-        pixels,
-        dest,
-        (*raw.cast::<Recipe>()).stride * count as usize,
+unsafe extern "C" fn xp_keyboard_copy_destroy(copy: Raw) {
+    sleep_copy::destroy::<Image>(copy)
+}
+
+#[no_mangle]
+unsafe extern "C" fn xp_keyboard_copy_record(copy: *const c_void, out: Raw) {
+    let (copy, image) = sleep_copy::value::<Image>(copy);
+    let app = copy.app();
+    let out = &mut *out.cast::<Option<Again>>();
+    image.keys.rebuild(
+        &xp_keyboard_layouts(),
+        &metrics(app.resources),
+        &Painter(app.resources),
+        |scene, title, keys| {
+            let _files = record::space(paint::small_font());
+            let mut leaves = Leaves {
+                title,
+                keys,
+                status: image.status,
+            };
+            let recorder = leaves.recorder();
+            *out = layered::reproduce(app, scene, &recorder, Style::PLAIN, copy.receipt(), 0).ok();
+        },
     );
-    true
-}
-
-#[no_mangle]
-unsafe extern "C" fn xp_keyboard_release(raw: Raw) {
-    drop(Box::from_raw(raw.cast::<Recipe>()));
-}
-
-#[no_mangle]
-unsafe extern "C" fn xp_keyboard_release_pixels(raw: Raw) {
-    (*raw.cast::<Recipe>()).pixels = Pixels::default();
-}
-
-#[no_mangle]
-unsafe extern "C" fn xp_keyboard_prepare(raw: Raw) -> bool {
-    let recipe = &mut *raw.cast::<Recipe>();
-    if !recipe.pixels.operations.is_null() {
-        return true;
-    }
-    let Some(app) = app() else {
-        return false;
-    };
-    let saved = list::target().glyphs.orientation;
-    (app.epub.render_orientation)(recipe.orientation);
-    let mut binding = Binding::new(ptr::from_mut(&mut recipe.original).cast());
-    binding.pixels = &mut recipe.pixels;
-    let prepared = rebuild(app, &recipe.image, &mut binding);
-    (app.epub.render_orientation)(saved);
-    prepared
 }
 
 struct Painter(&'static abi::Resources);
@@ -200,39 +187,4 @@ impl KeyPainter for Painter {
     fn draw_text(&self, c: &Command, clip: Rect, text: &[u8]) {
         unsafe { self.0.draw_text(c, clip, abi::Text::from_terminated(text)) };
     }
-}
-
-#[inline(never)]
-unsafe fn rebuild(app: &App, image: &KeyboardImage<NativeMemory>, binding: &mut Binding) -> bool {
-    unsafe extern "C" fn valid(ctx: *mut c_void, id: u32, generation: u32) -> u8 {
-        u8::from((*ctx.cast::<&mut dyn Resources>()).valid(id, generation))
-    }
-    unsafe extern "C" fn draw(ctx: *mut c_void, _: *const GlyphTarget, c: *const Command, r: Rect) {
-        (*ctx.cast::<&mut dyn Resources>()).paint(&*c, r);
-    }
-    image
-        .rebuild(
-            &xp_keyboard_layouts(),
-            &metrics(app.resources),
-            &Painter(app.resources),
-            |scene, title, mut bindings| {
-                let paint = Paint {
-                    context: ptr::from_mut(&mut bindings).cast(),
-                    clear: None,
-                    text: None,
-                    resource_valid: Some(valid),
-                    resource: Some(draw),
-                };
-                scene::xp_native_simple_band_prepare(
-                    scene::SimpleScreen::Keyboard,
-                    title.as_ptr(),
-                    0,
-                    &scene::wire(scene),
-                    &paint,
-                    ptr::from_mut(binding).cast(),
-                );
-                !(*binding.pixels).operations.is_null()
-            },
-        )
-        .unwrap_or(false)
 }

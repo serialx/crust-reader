@@ -6,7 +6,7 @@
 #include <xp_ui_keyboard.h>
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-#include "components/ListBandPresentation.h"
+#include <PresentationSource.h>
 #endif
 
 class GfxRenderer;
@@ -25,11 +25,11 @@ class KeyboardHardware {
   ~KeyboardHardware();
   bool ready() const { return textMutex != nullptr; }
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  ListBandPresentation::Receipt* lastKeyboard() {
-    // Rust checks the receipt address against the active hardware before copying it.
-    static_assert(offsetof(KeyboardHardware, history) == 0);
-    return &history;
-  }
+  // The Rust record of the shown keyboard. Rust finds it at the address of the hardware.
+  struct History {
+    PresentationSource source;
+    uint32_t record[11];
+  };
 #endif
   void textLock(bool acquire) {
     if (acquire)
@@ -40,7 +40,7 @@ class KeyboardHardware {
 
  private:
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  ListBandPresentation::Receipt history{};
+  History history{};
 #endif
   StaticSemaphore_t textMutexStorage{};
   SemaphoreHandle_t textMutex = xSemaphoreCreateMutexStatic(&textMutexStorage);

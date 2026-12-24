@@ -21,6 +21,16 @@ extern "C" {
     fn xp_test_keyboard_plan() -> *mut core::ffi::c_void;
 }
 
+/// The font of the tips and of the alternate characters.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+pub(super) fn small_font() -> i32 {
+    unsafe { XP_KEYBOARD_ASSETS.small }
+}
+
 // Persisted layout bit position in KeyboardLayoutSet.h, independent of SDK enum values.
 fn small_label(layout: u8, symbols: bool) -> bool {
     const ARABIC: u8 = 9;

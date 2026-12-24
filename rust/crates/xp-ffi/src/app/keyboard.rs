@@ -220,7 +220,18 @@ unsafe impl Host for NativeHost {
     fn with_metrics<R>(&self, consume: impl FnOnce(&Metrics) -> R) -> R {
         consume(&metrics(self.app.resources))
     }
+    #[cfg(not(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(any(feature = "app-test", feature = "simple-band-compare"))
+    )))]
     type Painted<'a> = super::scene::Painted<'a>;
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(any(feature = "app-test", feature = "simple-band-compare"))
+    ))]
+    type Painted<'a> = super::scene::slot::Painted<'a>;
     #[inline(never)]
     fn paint<'a>(
         &self,
@@ -252,30 +263,35 @@ unsafe impl Host for NativeHost {
                 resource: Some(paint::<R>),
             }
         }
-        let owner = self.object.as_ptr();
         #[cfg(all(
             feature = "display-uc8253",
             target_os = "none",
-            not(feature = "app-test")
+            not(any(feature = "app-test", feature = "simple-band-compare"))
         ))]
-        let mut binding = replay::Binding::new(owner);
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "app-test")
-        ))]
-        let owner = ptr::from_mut(&mut binding).cast();
-        unsafe {
-            super::scene::present_with_owner(
+        if let Some(update) =
+            unsafe { replay::show(self.app, scene, title, resources, self.object.as_ptr()) }
+        {
+            return Some(super::scene::slot::Painted::Recorded { _update: update });
+        }
+        let painted = unsafe {
+            super::scene::present(
                 self.app.resources,
                 super::scene::SimpleScreen::Keyboard,
                 title.as_ptr(),
                 scene,
                 &bindings(resources),
-                scene.refresh,
-                owner,
+                // The recorder above refused, so this takes the complete frame buffer.
+                Refresh::None,
             )
-        }
+        };
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(any(feature = "app-test", feature = "simple-band-compare"))
+        ))]
+        let painted =
+            painted.map(|painted| super::scene::slot::Painted::Buffered { _painted: painted });
+        painted
     }
     fn chrome(&self, command: &Command, clip: Rect, title: &[u8]) {
         unsafe {
@@ -360,7 +376,7 @@ unsafe impl Host for NativeHost {
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",
-    not(feature = "app-test")
+    not(any(feature = "app-test", feature = "simple-band-compare"))
 ))]
 mod replay;
 

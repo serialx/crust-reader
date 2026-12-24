@@ -460,11 +460,6 @@ owned xp_native_toolbar_prepare xp_hal_clock_read clock # Capture the visible he
 owned xp_native_toolbar_prepare xp_hal_power_battery power # Capture the visible header battery value.
 
 import xp_native_dialog_begin # Without a heading, forget the completed dialog receipt before Rust overwrites its utility layout. Otherwise rebuild a confirmation from its heading, body and selected row: for a viewer as an owned frame, for a kept delete question as detached rows with the picture of the receipt.
-rustslot Keyboard.DetachedRows.band xp_keyboard_band # Return one logical band of the verified frozen keyboard until pixel release.
-rustslot Keyboard.DetachedRows.prepare xp_keyboard_prepare # Rebuild the detached list from the immutable image after pixel release.
-rustslot Keyboard.DetachedRows.release xp_keyboard_release # Consume the detached recipe, remaining pixels and saved image once.
-rustslot Keyboard.DetachedRows.releasePixels xp_keyboard_release_pixels # Drop the list and strip while retaining the image for repeat capture.
-rustslot Keyboard.PresentationRows.paint xp_keyboard_paint # Copy a verified band into the synchronous visitor's destination.
 rustslot Keyboard.PresentationSource.replay xp_keyboard_replay # The render lock pins the keyboard receipt through capture of its last image.
 owned xp_native_home_band_replay xp_app_home_sleep_operand home # Transfer the prior Home model's visible logical operands before teardown.
 owned xp_native_home_band_replay xp_font_screen_scan_pixels font_runtime # Find SD glyphs before the overlay or header paints.

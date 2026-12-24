@@ -104,7 +104,7 @@ pub(in crate::app) unsafe fn keep<T>(
 
 /// DetachedRows.
 #[repr(C)]
-struct Detached {
+pub(in crate::app) struct Detached {
     flags: [bool; 2],
     owner: Raw,
     operations: *const Operations,
@@ -112,6 +112,13 @@ struct Detached {
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(size_of::<Detached>() == 12 && offset_of!(Detached, owner) == 4);
 
+impl Detached {
+    pub(in crate::app) const EMPTY: Self = Self {
+        flags: [false; 2],
+        owner: ptr::null_mut(),
+        operations: ptr::null(),
+    };
+}
 impl Drop for Detached {
     fn drop(&mut self) {
         if let Some(operations) = unsafe { self.operations.as_ref() } {
@@ -131,11 +138,7 @@ pub(in crate::app) unsafe fn lend<T>(
 ) -> bool {
     let Some(app) = app() else { return false };
     let picture = kept::value::<Picture<T>>(head);
-    let mut rows = Detached {
-        flags: [false; 2],
-        owner: ptr::null_mut(),
-        operations: ptr::null(),
-    };
+    let mut rows = Detached::EMPTY;
     let current = list::target().glyphs.orientation;
     (app.epub.render_orientation)(picture.orientation);
     let ready = rebuild(picture, ptr::from_mut(&mut rows).cast());
@@ -143,7 +146,13 @@ pub(in crate::app) unsafe fn lend<T>(
     ready && deliver(rows, visit, context, out)
 }
 
-unsafe fn deliver(mut rows: Detached, visit: Use, context: Raw, out: Raw) -> bool {
+/// Lend the rows to `visit` without popups, or move them to `out`.
+pub(in crate::app) unsafe fn deliver(
+    mut rows: Detached,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+) -> bool {
     let Some(operations) = rows.operations.as_ref() else {
         return false;
     };

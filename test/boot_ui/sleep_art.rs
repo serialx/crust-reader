@@ -299,7 +299,12 @@ fn native_order_and_pixels() {
                                 Ok(None) => "regular",
                                 Err(_) => "err",
                                 Ok(Some(mut a)) => {
-                                    if a.read(screen, pixel).is_ok() {
+                                    if a.read(screen, &mut 0, |x, y, l| {
+                                        pixel(x, y, l);
+                                        Ok(())
+                                    })
+                                    .is_ok()
+                                    {
                                         "ok"
                                     } else {
                                         "err"
@@ -316,8 +321,9 @@ fn native_order_and_pixels() {
                             };
                             let place = bmp::Placed::new(screen, h).unwrap();
                             if place
-                                .read(&mut rows, window, white, &mut heap, |x, y, l, _| {
-                                    pixel(x, y, l)
+                                .read(&mut rows, window, &mut 0, white, &mut heap, |x, y, l, _| {
+                                    pixel(x, y, l);
+                                    Ok(())
                                 })
                                 .is_ok()
                             {
@@ -522,22 +528,24 @@ fn white_samples_masks_and_refusals() {
     let bg = [0x00, 0xff];
     unsafe { frame.paint(target(&mut pixels, 8, 2, 0), Some(&bg), false, false) }.unwrap();
     assert_eq!(pixels[0], 0);
-    frame.pixel(3, 0, 3, &mut heap);
+    frame.pixel(3, 0, 3, &mut heap).unwrap();
     unsafe { frame.paint(target(&mut pixels, 8, 2, 0), Some(&bg), false, false) }.unwrap();
     assert_eq!(pixels[0], 0x10);
     unsafe { frame.paint(target(&mut pixels, 8, 2, 0), Some(&bg), true, false) }.unwrap();
     assert_eq!(pixels[0] & 0xf0, 0x10);
     assert_eq!(heap.sizes, [6, 48]);
     let mut failed = Frame::overlay(screen).unwrap();
-    failed.pixel(
-        0,
-        0,
-        0,
-        &mut Heap {
-            fail: 1,
-            ..Heap::default()
-        },
-    );
+    assert!(failed
+        .pixel(
+            0,
+            0,
+            0,
+            &mut Heap {
+                fail: 1,
+                ..Heap::default()
+            },
+        )
+        .is_err());
     assert!(unsafe { failed.paint(target(&mut pixels, 8, 2, 0), None, false, false) }.is_err());
     let mut file = File {
         bytes: bgra(8, 2, 8),
@@ -559,7 +567,7 @@ fn white_samples_masks_and_refusals() {
     };
     file.bytes.pop();
     let mut valid = alpha(&mut file, &mut heap).unwrap().unwrap();
-    assert!(valid.read(screen, |_, _, _| {}).is_err());
+    assert!(valid.read(screen, &mut 0, |_, _, _| Ok(())).is_err());
     let invalid = Header {
         row_bytes: 8193,
         ..h
@@ -601,7 +609,7 @@ fn single_cover_checked_windows() {
                         |frame: &mut Frame, heap: &mut Heap| {
                             assert!(heap.sizes.len() <= 4);
                             trace.borrow_mut().push('P');
-                            frame.pixel(0, 380, 3, heap);
+                            frame.pixel(0, 380, 3, heap).unwrap();
                             Ok(())
                         },
                     )
@@ -754,7 +762,7 @@ fn whole_panel_equals_sparse_blocks() {
             let draw = |frame: &mut Frame, heap: &mut Heap| {
                 for y in h / 4..h * 3 / 4 {
                     for x in (y % 5..w).step_by(3) {
-                        frame.pixel(x, y, ((x + y) / 3 % 4) as u8, heap);
+                        frame.pixel(x, y, ((x + y) / 3 % 4) as u8, heap).unwrap();
                     }
                 }
             };
@@ -764,12 +772,11 @@ fn whole_panel_equals_sparse_blocks() {
             // The blocks never cost more than the largest panel.
             let mut tall = Frame::overlay(screen).unwrap();
             let mut heap = Heap::default();
-            for y in 0..h {
-                tall.pixel(0, y, 0, &mut heap);
-            }
+            assert!((0..h).any(|y| tall.pixel(0, y, 0, &mut heap).is_err()));
             let block = heap.sizes[0];
             let blocks: usize = heap.sizes.iter().sum();
-            assert!(blocks <= 528 / 4 * 792 && blocks + block > 528 / 4 * 792);
+            let panel = (w * h / 4) as usize;
+            assert!(blocks <= panel && blocks + block > panel);
             for invert in [false, true] {
                 let mut heap = Heap::default();
                 let mut whole = Frame::page(screen, &mut heap).unwrap();
@@ -802,6 +809,105 @@ fn whole_panel_equals_sparse_blocks() {
                         "{w}x{h} orientation {orientation} mode {mode} absolute {absolute}"
                     );
                 }
+            }
+        }
+    }
+}
+
+/// An overlay that fills its blocks keeps them, takes the page once below them
+/// and once in the other rows, and goes on. No file row is read a second time,
+/// but for the one that did not fit.
+#[test]
+fn settled_overlay_equals_the_whole_panel() {
+    for (w, h) in [(528, 792), (480, 800), (792, 528), (800, 480)] {
+        let screen = screen(w, h, false);
+        for (case, orientation) in (0..16).map(|n| (n, (n % 4) as u8)) {
+            let (alpha_art, down, invert) = (case & 4 != 0, case & 8 != 0, case & 2 != 0);
+            let (pw, ph) = if orientation & 1 == 0 { (h, w) } else { (w, h) };
+            let stride = pw as usize / 8;
+            let page: Vec<u8> = (0..stride * ph as usize)
+                .map(|i| (i * i / 7 + i * 13) as u8)
+                .collect();
+            let trace = RefCell::default();
+            let head = header(w, h, 2, down);
+            let mut bytes = bgra(w, if down { -h } else { h }, 1);
+            // Rows without a picture on both sides of the first drawn ones.
+            for (i, p) in bytes[54..].chunks_exact_mut(4).enumerate() {
+                let (x, y) = (i as i32 % w, i as i32 / w);
+                p.copy_from_slice(&[(x * 3 + y) as u8, (y * 5) as u8, (x + y) as u8, 0]);
+                p[3] = if y < 40 || (y / 16) % 9 == 4 {
+                    0
+                } else {
+                    (x * 7 + y * 3) as u8
+                };
+            }
+            let mut file = File {
+                bytes,
+                at: 0,
+                trace: &trace,
+            };
+            let mut art = alpha(&mut file, &mut Heap::default()).unwrap().unwrap();
+            let mut draw = |frame: &mut Frame, heap: &mut Heap| {
+                if alpha_art {
+                    frame.alpha(screen, &mut art, heap)
+                } else {
+                    let mut rows = Rows {
+                        h: head,
+                        at: 0,
+                        fail: -1,
+                        trace: &trace,
+                    };
+                    frame.regular(screen, head, &mut rows, heap)
+                }
+            };
+            let copy = |frame: &mut Frame| {
+                for (i, rows) in page.chunks(stride * 80).enumerate() {
+                    frame.background(orientation, i as i32 * 80, stride, rows, invert);
+                }
+            };
+            let mut whole = Frame::page(screen, &mut Heap::default()).unwrap();
+            copy(&mut whole);
+            draw(&mut whole, &mut Heap::default()).unwrap();
+            assert!(!whole.page_again());
+
+            trace.borrow_mut().clear();
+            let mut heap = Heap::default();
+            let mut frame = Frame::overlay(screen).unwrap();
+            assert!(!frame.settle(&mut heap));
+            assert!(draw(&mut frame, &mut heap).is_err());
+            assert!(frame.settle(&mut heap));
+            assert!(!frame.settle(&mut heap));
+            copy(&mut frame);
+            assert!(frame.page_again());
+            copy(&mut frame);
+            assert!(!frame.page_again());
+            draw(&mut frame, &mut heap).unwrap();
+            let reads = trace.borrow().matches('r').count();
+            assert_eq!(reads, h as usize + 1);
+            // The levels of the panel, a place for each eight rows, and row buffers.
+            let rows = if alpha_art {
+                4 * w as usize
+            } else {
+                2 * ((w as usize).div_ceil(4) + head.row_bytes)
+            };
+            assert_eq!(
+                heap.sizes.iter().sum::<usize>(),
+                (w * h / 4 + h / 8) as usize + rows
+            );
+            for (mode, absolute) in [(0, true), (1, true), (2, true), (1, false), (2, false)] {
+                let paint = |frame: &Frame| {
+                    let mut bytes = vec![0x33; page.len()];
+                    let target = Target {
+                        orientation,
+                        ..target(&mut bytes, pw, ph, mode)
+                    };
+                    unsafe { frame.paint(target, None, false, absolute) }.unwrap();
+                    bytes
+                };
+                assert!(
+                    paint(&frame) == paint(&whole),
+                    "{w}x{h} case {case} mode {mode} absolute {absolute}"
+                );
             }
         }
     }
@@ -873,7 +979,7 @@ fn refused_overlays_name_the_reason() {
             |frame, scratch| {
                 scratch.because(Reason::Unreadable);
                 for y in 0..792 {
-                    frame.pixel(0, y, 0, scratch);
+                    frame.pixel(0, y, 0, scratch)?;
                 }
                 if damaged {
                     Err(Refused)
@@ -890,10 +996,10 @@ fn refused_overlays_name_the_reason() {
         run(&mut plenty, "", false),
         (Ok(()), format!("copy {shown}"))
     );
-    // 33 blocks fit in the memory of the whole panel. The next one does not.
+    // 33 blocks fit in the memory of the whole panel, and hold all of it.
     assert_eq!(
         plenty.heap.sizes.iter().sum::<usize>(),
-        33 * 16 * 198 + 528 / 4 * 792
+        33 * 16 * 198 + 792 / 8
     );
     // One block is refused: the whole panel is tried after the blocks are free.
     let mut short = Why::default();
@@ -902,6 +1008,14 @@ fn refused_overlays_name_the_reason() {
         run(&mut short, "", false),
         (Ok(()), format!("copy {shown}"))
     );
+    // The place table is refused: also the whole panel.
+    let mut table = Why::default();
+    table.heap.fail = 34;
+    assert_eq!(
+        run(&mut table, "", false),
+        (Ok(()), format!("copy {shown}"))
+    );
+    assert!(table.heap.sizes.len() > plenty.heap.sizes.len());
     let mut none = Why {
         limit: 3000,
         ..Why::default()
@@ -1305,7 +1419,7 @@ fn selected_art_on_page_and_cover() {
                         trace: &trace,
                     };
                     let mut a = alpha(&mut file, heap)?.unwrap();
-                    a.read(screen, |x, y, level| frame.pixel(x, y, level, heap))
+                    frame.alpha(screen, &mut a, heap)
                 }
                 Overlay::Regular { .. } => {
                     let h = header(90, 50, 1, false);
@@ -1345,7 +1459,7 @@ fn resident_edges_and_last_band() {
         let screen = screen(w, h, false);
         let mut heap = Heap::default();
         let mut frame = Frame::overlay(screen).unwrap();
-        frame.pixel(w - 1, h - 1, 0, &mut heap);
+        frame.pixel(w - 1, h - 1, 0, &mut heap).unwrap();
         let mut band = vec![0; (w / 8 * 8) as usize];
         let mut output = target(&mut band, w, h, 0);
         output.rows = 8;

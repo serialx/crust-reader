@@ -583,16 +583,21 @@ impl art::Bands for Output<'_, '_> {
             return Err(Refused);
         }
         let g = geometry();
-        for first in (0..g.height).step_by(80) {
-            let count = 80.min(g.height - first) as i32;
-            let band = rows.band(first as i32, count).ok_or(Refused)?;
-            frame.background(
-                page.glyphs.orientation,
-                first as i32,
-                g.stride,
-                band,
-                invert,
-            );
+        loop {
+            for first in (0..g.height).step_by(80) {
+                let count = 80.min(g.height - first) as i32;
+                let band = rows.band(first as i32, count).ok_or(Refused)?;
+                frame.background(
+                    page.glyphs.orientation,
+                    first as i32,
+                    g.stride,
+                    band,
+                    invert,
+                );
+            }
+            if !frame.page_again() {
+                break;
+            }
         }
         // The decoder needs this memory in one piece, also what the glyphs of the
         // status bar hold. Another picture can ask for the page again.

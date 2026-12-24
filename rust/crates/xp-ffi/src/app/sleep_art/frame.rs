@@ -9,15 +9,25 @@ use core::{ffi::c_void, ptr};
 use xp_core::image::frame::Target;
 use xp_core::image::Config;
 
-/// All levels of the largest panel, 528 by 792 pixels of two bits.
-const SPARSE_LIMIT: usize = 528 / 4 * 792;
+/// Rows of one cell. A sparse block has two cells of levels, and its coverage
+/// takes the room of a third one.
+const CELL: usize = 8;
+/// The X4 in landscape. Only the tests have a panel with fewer rows.
+const SHORTEST: usize = 480;
+/// This cell takes its place from the coverage, after the first page pass.
+const LATE: u8 = 0x80;
 
 /// A cover owns packed levels. An overlay owns sparse blocks with a separate
 /// coverage bit so an explicitly white pixel can erase the previous page.
-/// Over most of the panel that costs more than the panel itself, so there the
-/// frame starts as a copy of the page and the overlay replaces its levels.
+/// Over most of the panel that costs more than the panel itself. There the
+/// frame holds the page too, and the overlay replaces its levels. It starts
+/// that way, or `settle` turns the sparse blocks into it.
 pub struct Frame {
     blocks: Vec<Vec<u8>>,
+    /// Place of each cell in the blocks of a settled overlay, else empty.
+    cells: Vec<u8>,
+    /// First file row that is not drawn yet.
+    next: i32,
     x: i32,
     y: i32,
     width: i32,
@@ -53,6 +63,8 @@ impl Frame {
         blocks.resize_with(count, Vec::new);
         Ok(Self {
             blocks,
+            cells: Vec::new(),
+            next: 0,
             x,
             y,
             width,
@@ -86,6 +98,99 @@ impl Frame {
         self.mask != 0
     }
 
+    /// Keep the drawn part of an overlay that needs more blocks than the panel
+    /// is worth, and make room for the page around it. The page must then come
+    /// twice: below the drawn blocks, and in the place of their coverage.
+    #[inline(never)]
+    pub fn settle(&mut self, scratch: &mut impl Scratch) -> bool {
+        if self.mask == 0 || !self.cells.is_empty() || !self.full() {
+            return false;
+        }
+        let (count, used) = ((self.height as usize).div_ceil(CELL), self.used());
+        let more = count.saturating_sub(3 * used);
+        let Ok(mut cells) = super::zeroed(scratch, count) else {
+            return false;
+        };
+        let Ok(rest) = super::zeroed(scratch, more * CELL * self.stride) else {
+            return false;
+        };
+        // A drawn block keeps its cells. The others take what is free: the
+        // coverage, the end of a block below the panel, and the new cells.
+        let mut place = 0;
+        for (index, _) in (0..).zip(&self.blocks).filter(|(_, b)| !b.is_empty()) {
+            for cell in cells.iter_mut().skip(2 * index).take(2) {
+                *cell = place + 1;
+                place += 1;
+            }
+            place = place.next_multiple_of(3);
+        }
+        let mut free = 0;
+        for index in 0..count {
+            if cells[index] == 0 {
+                while cells.contains(&(free + 1)) {
+                    free += 1;
+                }
+                cells[index] = LATE | (free + 1);
+                free += 1;
+            }
+        }
+        for cell in &mut cells {
+            *cell -= 1;
+        }
+        self.blocks.retain(|b| !b.is_empty());
+        if more > 0 {
+            self.blocks.push(rest);
+        }
+        self.blocks.shrink_to_fit();
+        // The page has only black pixels to add.
+        for block in &mut self.blocks[..used] {
+            let (levels, coverage) = block.split_at_mut(self.lines * self.stride);
+            for (row, covered) in levels
+                .chunks_exact_mut(self.stride)
+                .zip(coverage.chunks_exact(self.mask))
+            {
+                for (x, level) in row.iter_mut().enumerate() {
+                    let open = !(covered[x / 2] << (4 * (x % 2))) >> 4;
+                    let pairs = (open | open << 2) & 0x33;
+                    *level |= ((pairs | pairs << 1) & 0x55) * 3;
+                }
+            }
+        }
+        self.cells = cells;
+        self.page = true;
+        self.failed = false;
+        true
+    }
+
+    /// After the page came once: true if it must come again.
+    pub fn page_again(&mut self) -> bool {
+        if self.mask == 0 {
+            return false;
+        }
+        self.mask = 0;
+        for index in 0..self.cells.len() {
+            if self.cells[index] & LATE != 0 {
+                let (block, at) = self.locate(index * CELL);
+                self.blocks[block][at..at + CELL * self.stride].fill(255);
+            }
+        }
+        true
+    }
+
+    /// The page may write here in this pass.
+    #[cfg(feature = "display-uc8253")]
+    fn open(&self, x: usize, y: usize) -> bool {
+        let Some(cell) = self.cells.get(y / CELL) else {
+            return true;
+        };
+        if self.mask == 0 || cell & LATE != 0 {
+            return self.mask == 0 && cell & LATE != 0;
+        }
+        let block = &self.blocks[self.locate(y).0];
+        let at = self.lines * self.stride + y % self.lines * self.mask + x / 8;
+        block[at] & (0x80 >> (x % 8)) == 0
+    }
+
     /// Copy the black pixels of physical rows from `first` on. The rows hold
     /// one bit per pixel, in the orientation of the panel target.
     #[cfg(feature = "display-uc8253")]
@@ -111,8 +216,11 @@ impl Frame {
                         2 => (row, height - 1 - px),
                         _ => (px, row),
                     };
-                    if (0..width).contains(&x) && (0..height).contains(&y) {
-                        self.set(x, y, 0);
+                    if (0..width).contains(&x)
+                        && (0..height).contains(&y)
+                        && self.open(x as usize, y as usize)
+                    {
+                        self.row(y)[x as usize / 4] &= !(0xc0 >> (2 * (x % 4)));
                     }
                 }
             }
@@ -139,22 +247,38 @@ impl Frame {
         Ok(())
     }
 
+    fn used(&self) -> usize {
+        self.blocks.iter().filter(|b| !b.is_empty()).count()
+    }
+
     /// One more sparse block would take more than the whole panel does.
     fn full(&self) -> bool {
-        let used = self.blocks.iter().filter(|b| !b.is_empty()).count();
-        (used + 1) * self.lines * (self.stride + self.mask) > SPARSE_LIMIT
+        (self.used() + 1) * 3 * CELL > (self.height as usize).max(SHORTEST)
+    }
+
+    /// The block of a row, and where the row starts in it.
+    #[inline(always)]
+    fn locate(&self, y: usize) -> (usize, usize) {
+        match self.cells.get(y / CELL) {
+            None => (y / self.lines, y % self.lines * self.stride),
+            Some(&cell) => {
+                let cell = usize::from(cell & !LATE);
+                (cell / 3, (cell % 3 * CELL + y % CELL) * self.stride)
+            }
+        }
     }
 
     fn row(&mut self, y: i32) -> &mut [u8] {
-        let at = (y as usize % self.lines) * self.stride;
-        &mut self.blocks[y as usize / self.lines][at..at + self.stride]
+        let (block, at) = self.locate(y as usize);
+        &mut self.blocks[block][at..at + self.stride]
     }
 
     fn ensure(&mut self, y: i32, scratch: &mut impl Scratch) -> Paint {
         if self.failed || !(0..self.height).contains(&y) {
             return Err(Refused);
         }
-        if self.blocks[y as usize / self.lines].is_empty()
+        if self.cells.is_empty()
+            && self.blocks[y as usize / self.lines].is_empty()
             && (self.mask == 0 || self.full() || self.allocate(y..y + 1, scratch).is_err())
         {
             self.failed = true;
@@ -174,10 +298,33 @@ impl Frame {
         }
     }
 
-    pub fn pixel(&mut self, x: i32, y: i32, level: u8, scratch: &mut impl Scratch) {
+    /// A pixel outside the panel is no error. After an error none is drawn.
+    pub fn pixel(&mut self, x: i32, y: i32, level: u8, scratch: &mut impl Scratch) -> Paint {
         if (0..self.width).contains(&x) && self.ensure(y, scratch).is_ok() {
             self.set(x, y, level);
         }
+        if self.failed {
+            Err(Refused)
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Draw from the first missing file row on. A frame that settles in between
+    /// keeps the rows before it.
+    pub fn alpha<F: super::Input>(
+        &mut self,
+        screen: Screen,
+        source: &mut super::bmp::Alpha<'_, F>,
+        scratch: &mut impl Scratch,
+    ) -> Paint {
+        source.resume(scratch)?;
+        let mut next = self.next;
+        let drawn = source.read(screen, &mut next, |x, y, level| {
+            self.pixel(x, y, level, scratch)
+        });
+        self.next = next;
+        drawn
     }
 
     pub fn regular(
@@ -192,9 +339,12 @@ impl Frame {
         }
         let place = Placed::new(screen, original)?;
         // Allocate sparse blocks only when a non-white sample survives clipping.
-        place.read(source, None, false, scratch, |x, y, level, s| {
+        let mut next = self.next;
+        let drawn = place.read(source, None, &mut next, false, scratch, |x, y, level, s| {
             self.pixel(x, y, level, s)
-        })
+        });
+        self.next = next;
+        drawn
     }
 
     pub fn plain<B: Bitmap>(
@@ -217,9 +367,17 @@ impl Frame {
                 block.fill(255);
             }
             let white = original.gray && screen.filter == Filter::None;
-            place.read(&mut source, None, white, scratch, |x, y, level, _| {
-                frame.set(x - place.x, y - place.y, level)
-            })?;
+            place.read(
+                &mut source,
+                None,
+                &mut 0,
+                white,
+                scratch,
+                |x, y, level, _| {
+                    frame.set(x - place.x, y - place.y, level);
+                    Ok(())
+                },
+            )?;
         } else {
             let mut file = super::zeroed(scratch, h.row_bytes)?;
             for i in 0..h.height {
@@ -251,6 +409,7 @@ impl Frame {
             place.read(
                 source,
                 Some(window.clone()),
+                &mut 0,
                 true,
                 scratch,
                 |x, y, level, s| self.pixel(x, y, level, s),
@@ -362,7 +521,27 @@ impl Frame {
         } else {
             dest.fill(if relative { 0 } else { 255 });
         }
+        for first in (0..self.height as usize)
+            .step_by(CELL)
+            .take(self.cells.len())
+        {
+            let (block, at) = self.locate(first);
+            unsafe {
+                image::xp_viewer_packed_rows(
+                    &t,
+                    0,
+                    first as i32,
+                    self.width,
+                    CELL.min(self.height as usize - first) as i32,
+                    self.blocks[block].as_ptr().add(at),
+                    0,
+                )
+            };
+        }
         for (index, block) in self.blocks.iter().enumerate() {
+            if !self.cells.is_empty() {
+                break;
+            }
             let first = index * self.lines;
             let count = self.lines.min(self.height as usize - first) as i32;
             if self.mask > 0 {

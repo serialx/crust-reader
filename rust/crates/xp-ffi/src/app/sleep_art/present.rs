@@ -63,7 +63,8 @@ pub trait Bands: Transfer {
     fn blank(&mut self);
     fn prepare_background(&mut self) -> Paint;
     fn reset_background(&mut self);
-    /// Copy the page into the frame and give its pixels back before the decode.
+    /// Copy the page into the frame, again while `Frame::page_again` asks for it,
+    /// and give its pixels back before the decode.
     fn copy_background(&mut self, frame: &mut Frame, invert: bool) -> Paint;
     fn pass(&mut self, plane: Plane);
     // The source is lent only until uninstall. Its first band can be requested immediately.
@@ -134,6 +135,13 @@ pub fn composite<B: Bitmap, S: Scratch>(
                 if !frame.failed {
                     drawn?;
                     return frame.show(panel, gray, invert, scratch, out);
+                }
+                if !matches!(art, Overlay::Png(_)) && frame.settle(scratch) {
+                    scratch.because(Reason::Page);
+                    out.copy_background(frame, invert)?;
+                    frame.page_again();
+                    paint(frame, scratch)?;
+                    return frame.show(panel, gray, false, scratch, out);
                 }
                 // The blocks go back. The whole panel needs less than they would.
             }

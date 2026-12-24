@@ -295,11 +295,12 @@ impl<C: Storage, S: Scratch, D: Bands> Artwork<'_, C, S, D> {
                 Overlay::Alpha,
                 self.scratch,
                 self.out,
-                |frame, s| pixels.read(screen, |x, y, level| frame.pixel(x, y, level, s)),
+                |frame, s| frame.alpha(screen, &mut pixels, s),
             );
         }
         file.parse(Source::Ready)?;
         let h = file.header();
+        file.release_probe();
         composite(
             screen,
             self.panel,

@@ -85,15 +85,17 @@ impl Placed {
         self.width != h.width || self.height != h.height || self.cropped
     }
 
+    // Starts at file row `next`. If `put` stops the read, that row is in `next`.
     // Keep the 256-byte column map off the file open and panel transfer routes.
     #[inline(never)]
     pub fn read<S: Scratch>(
         &self,
         source: &mut impl Bitmap,
         window: Option<Range<i32>>,
+        next: &mut i32,
         white: bool,
         scratch: &mut S,
-        mut put: impl FnMut(i32, i32, u8, &mut S),
+        mut put: impl FnMut(i32, i32, u8, &mut S) -> Paint,
     ) -> Paint {
         let h = source.header();
         h.validate()?;
@@ -111,8 +113,8 @@ impl Placed {
             last = x;
         }
         let fast = h.bpp == 1 && !self.cropped;
-        let mut seek = window.is_some();
-        for i in 0..h.height - self.top {
+        let mut seek = window.is_some() || *next > 0;
+        for i in *next..h.height - self.top {
             let logical = if h.top_down { i } else { h.height - 1 - i };
             let dy = floor((logical - self.top) as f32 * self.scale);
             if !fast && h.top_down && dy >= self.end {
@@ -129,7 +131,7 @@ impl Placed {
             if i < self.top || dy < 0 || dy >= self.height || (!fast && dy >= self.end) {
                 continue;
             }
-            let mut dx = 0;
+            let (row, mut dx) = (i, 0);
             for i in 0..columns {
                 dx += i32::from((advances[i / 8] >> (i % 8)) & 1);
                 if dx >= self.width {
@@ -138,7 +140,10 @@ impl Placed {
                 let col = self.left as usize + i;
                 let level = (pixels[col / 4] >> (6 - 2 * (col % 4))) & 3;
                 if white || level != 3 {
-                    put(self.x + dx, self.y + dy, level, scratch);
+                    if let Err(stop) = put(self.x + dx, self.y + dy, level, scratch) {
+                        *next = row;
+                        return Err(stop);
+                    }
                 }
             }
         }
@@ -238,20 +243,36 @@ impl<F: Input> Alpha<'_, F> {
         absolute: bool,
         mut pixel: impl FnMut(i32, i32, bool),
     ) -> Paint {
-        self.read(screen, |x, y, level| {
+        self.read(screen, &mut 0, |x, y, level| {
             let black = match plane {
                 Plane::Bw => level < 3,
                 Plane::Lsb if absolute => level == 0 || level == 2,
                 Plane::Msb if absolute => level == 0 || level == 1,
                 Plane::Lsb if level == 1 => false,
                 Plane::Msb if matches!(level, 1 | 2) => false,
-                _ => return,
+                _ => return Ok(()),
             };
             pixel(x, y, black);
+            Ok(())
         })
     }
 
-    pub fn read(&mut self, screen: Screen, mut put: impl FnMut(i32, i32, u8)) -> Paint {
+    /// A stopped read gave its row buffer back.
+    pub fn resume(&mut self, scratch: &mut impl Scratch) -> Paint {
+        if self.row.is_empty() {
+            self.row = super::zeroed(scratch, self.info.width as usize * 4)?;
+        }
+        Ok(())
+    }
+
+    /// Starts at file row `next`. If `put` stops the read, that row is in `next`
+    /// and the row buffer is free for the page.
+    pub fn read(
+        &mut self,
+        screen: Screen,
+        next: &mut i32,
+        mut put: impl FnMut(i32, i32, u8) -> Paint,
+    ) -> Paint {
         use xp_core::image::frame::BAYER;
         let h = &self.info;
         let place = Placed::new(
@@ -265,10 +286,13 @@ impl<F: Input> Alpha<'_, F> {
                 gray: true,
             },
         )?;
-        if !self.file.seek(h.offset) {
+        if !self
+            .file
+            .seek(h.offset + *next as u32 * self.row.len() as u32)
+        {
             return Err(Refused);
         }
-        for i in 0..h.height {
+        for i in *next..h.height {
             if self.file.read(&mut self.row) != self.row.len() {
                 return Err(Refused);
             }
@@ -291,7 +315,11 @@ impl<F: Input> Alpha<'_, F> {
                 }
                 let lum =
                     77 * u32::from(pixel[2]) + 150 * u32::from(pixel[1]) + 29 * u32::from(pixel[0]);
-                put(x, y, (lum >> 14) as u8);
+                if let Err(stop) = put(x, y, (lum >> 14) as u8) {
+                    *next = i;
+                    self.row = super::Vec::new();
+                    return Err(stop);
+                }
             }
         }
         Ok(())

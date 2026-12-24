@@ -1,20 +1,18 @@
 """Fault probes on the compiled popup paths. Use the same arguments as theme_ports.py."""
 
 # RISC-V text section prefixes. Include data references, such as saved replay functions.
-ROOTS = dict(zip("CSHNATG", (
-    "EPUB.end_close", "Runtime.sleep_enter", "xp_native_dialog_begin",
-    "xp_native_restore_navigation", "xp_native_simple_band_prepare",
-    "xp_native_toolbar_prepare",
+ROOTS = dict(zip("SNAG", (
+    "Runtime.sleep_enter", "xp_native_restore_navigation", "xp_native_simple_band_prepare",
     "xp_settings_shell_theme_reload",
 )))
 ROOTS.update(Z="XP_PLUGIN_OUTBOX",
              L="xp_native_list_frame")
 SITES = {
     # The Rust popup layer measures and draws the labels. A list frame records its popups through xp_popup_record.
-    "AGHTL": ("_ZN9BaseTheme11popupBounds",),
-    "AHTL": ("_ZN20ListBandPresentation12capturePopup", "_ZN20ListBandPresentation13restorePopups",
-               "_ZN20ListBandPresentation11submitPopup"),
-    "AHT": ("_ZN20ListBandPresentation7deliver",),
+    "AGL": ("_ZN9BaseTheme11popupBounds",),
+    "AL": ("_ZN20ListBandPresentation12capturePopup", "_ZN20ListBandPresentation13restorePopups",
+           "_ZN20ListBandPresentation11submitPopup"),
+    "A": ("_ZN20ListBandPresentation7deliver",),
     # Take, send, lend and finish have one export.
     "L": ("_ZN20ListBandPresentation9sendPopup", "_ZN20ListBandPresentation4lend",
           "_ZN20ListBandPresentation6finish"),

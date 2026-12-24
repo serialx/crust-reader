@@ -7,7 +7,7 @@ cebfe0fbce5b7438378fa21f83ccb637251af33cc56247e8348c2f072bd0cd0f  rust/crates/xp
 b731947b384f0a54ca271dbd324fabeb9e9d3e21269f221ee0e50af6c013afa9  rust/crates/xp-ffi/src/app/mod.rs
 17cd1b5fa4ed5985f432c3716e8b23ea520ac426f40412942e3b18814a0ac180  rust/crates/xp-ui/src/app/mod.rs
 f919b1245e0f71417bdaefa1e39a47c2ae02e66851b90aa83968a17037669510  rust/crates/xp-ffi/src/app/epub/render/actions.rs
-ad4375a0e6cd7b48733ff405177ba3fd989beb54dfd6d2df96dad3b804bcd5fa  rust/crates/xp-ffi/src/app/popup.rs
+0bf0d97a412c740ec7a47156c9554eb976a2168fc146814b30ba44b6a64422b6  rust/crates/xp-ffi/src/app/popup.rs
 cb03bb2a2e2ed0fd4af0edc28088a13f77e4446f3b6df18bf36909a62108c103  rust/crates/xp-ffi/src/page_render/images/resident/history.rs
 a89f8e967b84dd58d6449895685c772cc6ffa669c17ee1e2a5ccc46bc827d17b  src/activities/boot_sleep/SleepRows.cpp
 d0e71c741b1839ca346e8a419716e65cf487246d319b29dfc338cbeebc04c09e  src/activities/reader/RustEpubResources.cpp

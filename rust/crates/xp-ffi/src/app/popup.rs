@@ -346,9 +346,8 @@ pub(super) unsafe fn over_bands(
     if app.epub.query(Query::UsesBandPath) == 0 {
         return None;
     }
-    if !message.is_null() {
-        *bounds = overlay::bounds(app, message);
-    }
+    let bounds: *mut [i32; 4] = bounds;
+    // Filled before the label is measured: fewer values stay in the frame below a replay.
     let request = overlay::Request {
         message,
         bounds,
@@ -356,6 +355,9 @@ pub(super) unsafe fn over_bands(
         refresh: fast,
         options: ptr::null(),
     };
+    if !message.is_null() {
+        *bounds = overlay::bounds(app, message);
+    }
     let source = match place {
         Place::Lent(source) => source,
         Place::Shown | Place::Copied => ptr::null(),

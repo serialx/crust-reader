@@ -171,63 +171,178 @@ pub(super) mod paint {
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
+    use super::replay::Bands;
+
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
     mod bands {
         use super::*;
-        use xp_ui::scene::Command;
+        use crate::{
+            app::{
+                abi::Text,
+                app, hints, popup,
+                scene::{
+                    list::{
+                        layered::Underlay,
+                        leaves::{self, Custom, Header, Leaf},
+                    },
+                    shown_list::Describe,
+                },
+                text_paint,
+            },
+            ui_plan::{xp_ui_plan_ready, Plan},
+        };
+        use xp_ui::scene::{Command, Rect};
 
-        #[repr(C)]
-        pub(super) enum Leaf {
-            Title,
-            Hints,
-            Icon,
-            Label,
-            Centered,
+        const ICON: u16 = 24;
+
+        pub(super) struct Leaves<'a> {
+            view: &'a View,
+            settings: bool,
+            save_error: bool,
         }
-
-        #[repr(C)]
-        pub(super) struct Labels {
-            pub(super) resolve:
-                unsafe extern "C" fn(&View, &Command, *mut *const c_char, *mut *const u8) -> Leaf,
-            pub(super) delivered: *mut bool,
-            pub(super) name: *const c_char,
-            pub(super) window: xp_ui::scene::Rect,
-            pub(super) previous: u32,
-            pub(super) windowed: *mut bool,
-            pub(super) header: *const core::ffi::c_void,
-        }
-
-        // The list copies non-flash labels before a repeated row loan leaves RenderLock.
-        pub(super) unsafe extern "C" fn resolve(
-            view: &View,
-            c: &Command,
-            labels: *mut *const c_char,
-            mask: *mut *const u8,
-        ) -> Leaf {
-            match c.resource {
-                1 => {
-                    labels.write(text(view, c.font as u32));
-                    Leaf::Title
-                }
-                2 => {
-                    labels
-                        .cast::<[*const c_char; 4]>()
-                        .write(footer(c.font).map(|t| t.text().data.cast()));
-                    Leaf::Hints
-                }
-                9 | 10 => {
-                    mask.write(view.icons[(c.resource - 9) as usize]);
-                    Leaf::Icon
-                }
-                id => {
-                    labels.write(text(view, id));
-                    if c.max_lines == 0 && c.align == 1 {
-                        Leaf::Centered
-                    } else {
-                        Leaf::Label
-                    }
+        impl<'a> Leaves<'a> {
+            pub(super) fn new(view: &'a View, bands: &super::Bands) -> Self {
+                Self {
+                    view,
+                    settings: bands.settings,
+                    save_error: bands.save_error,
                 }
             }
         }
+        impl Describe for Leaves<'_> {
+            fn underlay(&self) -> Underlay {
+                if self.settings {
+                    Underlay::Settings
+                } else {
+                    Underlay::Standard
+                }
+            }
+            unsafe fn leaf(&mut self, c: &Command) -> Option<Leaf> {
+                let view = self.view;
+                Some(match c.resource {
+                    1 => {
+                        let title = text(view, c.font as u32);
+                        if title.is_null() {
+                            return None;
+                        }
+                        Leaf::Header(Header::titled(title.cast()))
+                    }
+                    2 if self.save_error => Leaf::Custom(Custom {
+                        draw: failed,
+                        text: Text::from_bytes(b""),
+                        words: [c.font as u32, 0],
+                    }),
+                    2 => Leaf::Footer {
+                        labels: labels(c.font),
+                        mapped: false,
+                    },
+                    9 | 10 => {
+                        let bits = view.icons[(c.resource - 9) as usize];
+                        if bits.is_null() {
+                            return None;
+                        }
+                        Leaf::Icon {
+                            bits,
+                            size: ICON,
+                            scene_clip: false,
+                        }
+                    }
+                    id => match Leaf::label(text(view, id).cast())? {
+                        Leaf::Text(text) if c.max_lines == 0 && c.align == 1 => {
+                            Leaf::Custom(Custom {
+                                draw: centered,
+                                text,
+                                words: [0; 2],
+                            })
+                        }
+                        leaf => leaf,
+                    },
+                })
+            }
+        }
+        unsafe fn labels(kind: i32) -> [Text; 4] {
+            footer(kind).map(|label| label.text())
+        }
+
+        unsafe extern "C" fn centered(
+            own: *const c_void,
+            plan: *mut c_void,
+            c: &Command,
+            clip: Rect,
+        ) -> bool {
+            let own = &*own.cast::<Custom>();
+            let Some(app) = app() else { return false };
+            let width = app.resources.text_width(own.text, c.font, c.style);
+            let mut placed = *c;
+            placed.rect.x += ((i32::from(c.rect.w) - width) / 2) as i16;
+            let plan = plan.cast::<Plan>();
+            leaves::scoped(plan, None, || text_paint::paint(&placed, clip, own.text));
+            xp_ui_plan_ready(&*plan)
+        }
+        /// The footer with the message of a failed save above the list.
+        unsafe extern "C" fn failed(
+            own: *const c_void,
+            plan: *mut c_void,
+            _: &Command,
+            clip: Rect,
+        ) -> bool {
+            let kind = (*own.cast::<Custom>()).words[0] as i32;
+            let Some(app) = app() else { return false };
+            let plan = plan.cast::<Plan>();
+            leaves::scoped(plan, Some(&clip), || {
+                hints::paint_ordered(app.resources, &labels(kind), None, false)
+            });
+            let message = app.resources.translate(STR_ERROR_GENERAL_FAILURE);
+            popup::label(app, message.data, i16::MIN, &mut *plan);
+            xp_ui_plan_ready(&*plan)
+        }
+    }
+
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    #[inline(never)]
+    unsafe fn again(
+        app: &'static crate::app::App,
+        bands: &mut Bands,
+        view: &View,
+        scene: &SceneView,
+    ) -> bool {
+        let mut leaves = bands::Leaves::new(view, bands);
+        bands.replay(app, scene, &mut leaves)
+    }
+
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    #[inline(never)]
+    unsafe fn show(
+        app: &'static crate::app::App,
+        bands: &Bands,
+        view: &View,
+        scene: &SceneView,
+    ) -> bool {
+        let Some(list) = bands.install(app, scene, &mut bands::Leaves::new(view, bands), None)
+        else {
+            return false;
+        };
+        (view.publish)(view.owner, scene);
+        (app.resources.refresh)(scene.refresh);
+        let name = match bands.capacity {
+            _ if bands.settings => "KOReaderSettings",
+            32 => "KOReaderSync",
+            _ => "KOReaderAuth",
+        };
+        bands.finish(list, name);
+        true
     }
 
     pub(in crate::app) unsafe fn present(view: &View, scene: &SceneView, replay: bool) -> bool {
@@ -250,36 +365,12 @@ pub(super) mod paint {
             target_os = "none",
             not(feature = "simple-band-compare")
         ))]
-        if !view.bands.is_null() {
-            let mut delivered = false;
-            let labels = bands::Labels {
-                resolve: bands::resolve,
-                delivered: if replay {
-                    &mut delivered
-                } else {
-                    core::ptr::null_mut()
-                },
-                name: core::ptr::null(),
-                window: xp_ui::scene::Rect::default(),
-                previous: 0,
-                windowed: core::ptr::null_mut(),
-                header: core::ptr::null(),
+        if let Some(bands) = view.bands.cast::<Bands>().as_mut() {
+            return if replay {
+                again(app, bands, view, scene)
+            } else {
+                show(app, bands, view, scene)
             };
-            let frame = scene::xp_native_simple_band_prepare(
-                scene::SimpleScreen::KoReader,
-                core::ptr::from_ref(&labels).cast(),
-                core::mem::size_of::<bands::Labels>(),
-                scene,
-                &paint,
-                view.bands,
-            );
-            if frame.is_null() {
-                return delivered;
-            }
-            (view.publish)(view.owner, scene);
-            (app.resources.refresh)(scene.refresh);
-            scene::xp_native_simple_band_release(frame);
-            return true;
         }
         if replay
             || cfg!(all(

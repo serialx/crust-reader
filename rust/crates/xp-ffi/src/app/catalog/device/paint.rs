@@ -352,6 +352,7 @@ unsafe extern "C" fn xp_catalog_replay(
         scene.commands = arena.pointer();
         scene.command_count = count;
         scene.generation = 1;
-        owner.present(bands, &scene, true)
+        let recorded = owner.present(bands, &scene, true);
+        binding.lend(recorded)
     })
 }

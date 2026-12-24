@@ -310,7 +310,6 @@ uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
 #include <xp_ui_boot.h>
 #include <xp_ui_settings.h>
 
-#include "KOReaderBands.h"
 #include "NavigationList.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/ViewerBands.h"
@@ -443,26 +442,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
   }
 #endif
   if (screen == XP_SIMPLE_SPLASH) return nullptr;
-  if (screen == XP_SIMPLE_KOREADER) {
-    const auto& labels = *static_cast<const XpKoLabels*>(value);
-    const auto& bands = *static_cast<const KOReaderBands*>(operands);
-    // A row consumer completes its loan here, without allocating a second live frame.
-    if (labels.delivered) {
-      *labels.delivered = bands.deliver(*scene, *resources, labels);
-      return nullptr;
-    }
-    auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, *resources);
-    if (!owner || !bands.prepare(owner->frame, *scene, *resources, labels)) return nullptr;
-#if FREEINK_BAND_ONLY
-    if (labels.windowed)
-      *labels.windowed = labels.window.h && owner->frame.progressWindow(labels.window, labels.previous);
-#endif
-    owner->name = labels.name            ? labels.name
-                  : bands.settings       ? "KOReaderSettings"
-                  : bands.capacity == 32 ? "KOReaderSync"
-                                         : "KOReaderAuth";
-    return owner.release();
-  }
 #endif
   auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, *resources);
   if (!owner) return nullptr;

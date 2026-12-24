@@ -155,32 +155,6 @@ typedef struct {
   void* bands;
   uint8_t language;
 } XpKoView;
-// The catalog shell adds a title with the search icon, the 32 px page icons
-// (index from the command resource) and a QR code of labels[0].
-typedef enum {
-  XP_KO_TITLE,
-  XP_KO_HINTS,
-  XP_KO_ICON,
-  XP_KO_LABEL,
-  XP_KO_CENTERED,
-  XP_KO_SEARCH_TITLE,
-  XP_KO_PAGE_ICON,
-  XP_KO_QR
-} XpKoLeaf;
-typedef struct {
-  XpKoLeaf (*resolve)(const XpKoView*, const XpUiCommand*, const char** labels, const uint8_t** mask);
-  bool* delivered;   // Only row replay writes a result instead of installing a frame.
-  const char* name;  // Band log name; null keeps the KOReader names.
-  // Band-only progress window: a nonzero window height asks the installed
-  // frame for ListBandPresentation::progressWindow(window, previous) and
-  // writes its result to windowed.
-  XpUiRect window;
-  uint32_t previous;
-  bool* windowed;
-  // Catalog popup (CatalogUiActivity::renderCatalogPopup): the presented
-  // receipt whose header sample the title keeps. Null samples the header.
-  const void* header;
-} XpKoLabels;
 uint8_t xp_ui_koreader_view(const XpKoState*, const XpKoLayout*, const XpUiBuffer*, XpUiScene*, const XpKoView*);
 // Settings policy reuses the existing Rust settings list and U4 keyboard.
 // Edit effects are private to settings; NONE leaves disabled rows unchanged.

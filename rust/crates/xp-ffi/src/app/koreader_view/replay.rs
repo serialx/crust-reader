@@ -1,41 +1,45 @@
-//! KOReaderBands is a stack loan. Only the source pair survives, in the
-//! native list receipt in the activity's command tail or unused hit bank.
+//! Bands is a stack loan. Only the shown list survives, in the activity's command tail
+//! or in its unused hit bank.
+use crate::app::presentation_source::Source;
+pub(in crate::app) use crate::app::presentation_source::{Replay, Use};
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+use crate::app::{
+    epub::children::list::HeaderSample,
+    scene::{
+        list::{
+            layered::{Again, Window},
+            sleep_copy::First,
+        },
+        shown_list::{self, Describe, ShownList, Update},
+    },
+    App,
+};
 use core::{ffi::c_void, mem::size_of, ptr};
 use xp_ui::{ffi::SceneView, scene::Command};
 
 type Raw = *mut c_void;
-pub(in crate::app) type Use = Option<unsafe extern "C" fn(Raw, Raw)>;
-pub(in crate::app) type Replay = unsafe extern "C" fn(Raw, Use, Raw, Raw, bool) -> bool;
-
-#[repr(C)]
-struct Source {
-    owner: Raw,
-    replay: Option<Replay>,
-}
 
 #[repr(C)]
 pub(in crate::app) struct Bands {
     source: Source,
-    capacity: u16,
-    settings: bool,
-    save_error: bool,
+    pub(in crate::app) capacity: u16,
+    pub(in crate::app) settings: bool,
+    pub(in crate::app) save_error: bool,
     slot: Raw,
-    original: *const c_void,
     visit: Use,
     context: Raw,
     rows: Raw,
     repeat: bool,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    again: Option<Again>,
 }
 
-// The recorder owns the rest of the RV32 receipt, including its bit fields.
-const RECEIPT: usize = 52;
-const COMMAND_COUNT: usize = 28;
+// The size of ShownList.
+const SLOT: usize = 56;
 #[cfg(target_pointer_width = "32")]
-const _: () = {
-    assert!(size_of::<Bands>() == 36 && core::mem::offset_of!(Bands, slot) == 12);
-    assert!(core::mem::offset_of!(Bands, repeat) == 32);
-    assert!(size_of::<[xp_ui::scene::Interaction; 4]>() >= RECEIPT);
-};
+const _: () = assert!(size_of::<[xp_ui::scene::Interaction; 4]>() >= SLOT);
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+const _: () = assert!(size_of::<ShownList>() == SLOT);
 
 impl Bands {
     #[inline]
@@ -47,19 +51,17 @@ impl Bands {
         settings: bool,
     ) -> Self {
         Self {
-            source: Source {
-                owner,
-                replay: Some(replay),
-            },
+            source: Source { owner, replay },
             capacity,
             settings,
             save_error: false,
             slot: fallback,
-            original: ptr::null(),
             visit: None,
             context: ptr::null_mut(),
             rows: ptr::null_mut(),
             repeat: false,
+            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            again: None,
         }
     }
 
@@ -69,7 +71,7 @@ impl Bands {
     }
 
     // Called once after scene construction, including any arena growth.
-    // Settings reserves three additional RV32 pointers and has no fallback.
+    // Settings has no fallback.
     pub(in crate::app) unsafe fn record(raw: Raw, scene: &SceneView, capacity: u16) {
         let Some(bands) = raw.cast::<Self>().as_mut() else {
             return;
@@ -79,10 +81,8 @@ impl Bands {
             bands.slot = ptr::null_mut();
             return;
         }
-        let slots =
-            (RECEIPT + if bands.settings { 12 } else { 0 }).div_ceil(size_of::<Command>()) as u16;
         if let Some(start) = capacity
-            .checked_sub(slots)
+            .checked_sub(SLOT.div_ceil(size_of::<Command>()) as u16)
             .filter(|&n| n >= scene.command_count)
         {
             bands.slot = scene.commands.cast_mut().add(start.into()).cast();
@@ -104,11 +104,14 @@ impl Bands {
     pub(in crate::app) unsafe fn matches(live: *const c_void, owner: Raw, replay: Replay) -> bool {
         !owner.is_null()
             && live.cast::<Source>().as_ref().is_some_and(|source| {
-                source.owner == owner && source.replay.is_some_and(|f| ptr::fn_addr_eq(f, replay))
+                source.owner == owner && ptr::fn_addr_eq(source.replay, replay)
             })
     }
+}
 
-    // The caller has checked this receipt with matches under the same lock.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+impl Bands {
+    // The caller has checked this record with matches under the same lock.
     pub(in crate::app) unsafe fn borrow(
         &mut self,
         live: *const c_void,
@@ -120,15 +123,88 @@ impl Bands {
         if self.source.owner.is_null() || visit.is_some() != rows.is_null() {
             return None;
         }
-        let count = live.byte_add(COMMAND_COUNT).cast::<u16>().read();
+        let count = (*live.cast::<ShownList>()).commands();
         if count == 0 || count > self.capacity {
             return None;
         }
-        self.original = live;
+        self.slot = live.cast_mut();
         self.visit = visit;
         self.context = context;
         self.rows = rows;
         self.repeat = repeat && !rows.is_null();
         Some(count)
+    }
+
+    /// Lend the list of `scene` to the panel. A list without a slot is shown, but not kept.
+    pub(in crate::app) unsafe fn install(
+        &self,
+        app: &'static App,
+        scene: &SceneView,
+        screen: &mut impl Describe,
+        sample: Option<HeaderSample>,
+    ) -> Option<Update> {
+        let window = if self.settings && !self.slot.is_null() {
+            Window::Popups
+        } else {
+            Window::None
+        };
+        shown_list::install(app, commands(scene), screen, sample, window)
+    }
+
+    pub(in crate::app) unsafe fn finish(&self, update: Update, name: &str) {
+        let source = Source { ..self.source };
+        update.finish(self.slot.cast(), source, name);
+    }
+
+    /// Record the list for the request of `borrow`. The caller then calls `lend`.
+    pub(in crate::app) unsafe fn replay(
+        &mut self,
+        app: &'static App,
+        scene: &SceneView,
+        screen: &mut impl Describe,
+    ) -> bool {
+        let shown = &mut *self.slot.cast::<ShownList>();
+        let commands = commands(scene);
+        if self.repeat {
+            return shown_list::copy(app, commands, screen, shown, First::Now, self.rows);
+        }
+        self.again = shown_list::again(app, commands, screen, shown);
+        self.again.is_some()
+    }
+}
+
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+unsafe fn commands(scene: &SceneView) -> &[Command] {
+    if scene.command_count == 0 {
+        return &[];
+    }
+    core::slice::from_raw_parts(scene.commands, scene.command_count.into())
+}
+
+impl Bands {
+    /// Lend what `replay` has recorded. The labels of the screen are off the stack now.
+    #[inline(always)]
+    pub(in crate::app) unsafe fn lend(&mut self, recorded: bool) -> bool {
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        if let Some(again) = self.again.take() {
+            let shown = &mut *self.slot.cast::<ShownList>();
+            return shown_list::lend(again, shown, self.visit, self.context, self.rows);
+        }
+        recorded
+    }
+}
+
+#[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+impl Bands {
+    // These builds record no list, so nothing can be lent.
+    pub(in crate::app) unsafe fn borrow(
+        &mut self,
+        _: *const c_void,
+        _: Use,
+        _: Raw,
+        _: Raw,
+        _: bool,
+    ) -> Option<u16> {
+        None
     }
 }

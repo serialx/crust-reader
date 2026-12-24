@@ -329,7 +329,8 @@ unsafe extern "C" fn xp_manual_sync_replay(
         scene.commands = (*owner.commands.get()).pointer();
         scene.command_count = count;
         scene.generation = 1;
-        owner.present(bands, &mut scene, ptr::null(), ptr::null(), ptr::null())
+        let recorded = owner.present(bands, &mut scene, ptr::null(), ptr::null(), ptr::null());
+        binding.lend(recorded)
     })
 }
 unsafe extern "C" fn text(raw: Io, id: u32) -> *const c_char {

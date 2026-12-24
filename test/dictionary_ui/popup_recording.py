@@ -1,6 +1,6 @@
 """Compare the native recording calls with the Rust layout on identical measurements.
 
-The native recorder and the native popup layer are their last revision, in replay_ownership/reference.
+The native recorder, the native popup layer and the KOReader footer are their last revision, in replay_ownership/reference.
 """
 import os
 import re
@@ -23,10 +23,9 @@ def generate(work):
     header = (COMPONENTS / "ListBandPresentation.h").read_text()
     source = (COMPONENTS / "ListBandPresentation.cpp").read_text()
     theme = (COMPONENTS / "themes/BaseTheme.cpp").read_text()
-    ko = (COMPONENTS / "KOReaderBands.cpp").read_text()
     (work / "replay_receipt.inc").write_text(definition(header, "void replay(const Receipt&"))
     (work / "popup.inc").write_text(definition(header, "struct Popup {") + ";\n")
-    (work / "ko.inc").write_text(definition(ko, "case XP_KO_HINTS:"))
+    (work / "ko.inc").write_text((REFERENCE / "KOReaderFooter.inc").read_text())
     parts = [definition(header, "class UiPlanMetrics {") + ";"]
     parts.extend(definition(theme, sig) for sig in (
         "Rect BaseTheme::popupBounds(", "void BaseTheme::paintPopup(", "Rect BaseTheme::paintPopupProgress("))

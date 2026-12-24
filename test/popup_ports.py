@@ -18,7 +18,6 @@ SITES = {
     # Take, send, lend and finish have one export.
     "L": ("_ZN20ListBandPresentation9sendPopup", "_ZN20ListBandPresentation4lend",
           "_ZN20ListBandPresentation6finish"),
-    "A": ("_ZZZN12_GLOBAL__N_110describeKoEPvRK11XpUiCommandR13SleepListLeaf",),
     "G": ("_ZNK9BaseTheme9drawPopup",),
     "N": ("_Z20restorePopupUnderlay",),
     "S": ("_ZZN12SleepNetwork4joinEbENUlvE10_4_FUNEv",),
@@ -50,8 +49,7 @@ def probe(ports, theme_matrix, args, comparison, slots, expected):
     probes = {}
     for keys, sites in SITES.items():
         for site in sites:
-            matches = [node for node in graph if node[1].startswith(".text." + site)
-                       and ("describe" not in site or "KOReaderBands.cpp.o" in str(node[0]))]
+            matches = [node for node in graph if node[1].startswith(".text." + site)]
             if len(matches) != 1:
                 raise ValueError(f"{site}: expected one section, found {matches}")
             node, = matches

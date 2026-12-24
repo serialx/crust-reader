@@ -118,6 +118,9 @@ static_assert(sizeof(CatalogTransfer) <= XP_CATALOG_TRANSFER_WORDS * sizeof(void
   layout.popup_border = m.popupFrameThickness;
 }
 
+constexpr const freeink::Icon* icons[] = {&icon_page_first_32, &icon_page_prev_32, &icon_page_next_32,
+                                          &icon_page_last_32};
+
 #if !FREEINK_BAND_ONLY
 [[gnu::noinline]] void paintHeader(const char* title, uint8_t search) {
   // Reuse the shared chrome instantiation while Rust owns content and routing.
@@ -131,8 +134,6 @@ static_assert(sizeof(CatalogTransfer) <= XP_CATALOG_TRANSFER_WORDS * sizeof(void
 }
 
 void paintPageIcon(XpUiRect r, uint8_t index) {
-  static constexpr const freeink::Icon* icons[] = {&icon_page_first_32, &icon_page_prev_32, &icon_page_next_32,
-                                                   &icon_page_last_32};
   if (index >= 4) return;
   auto target = makeUiTarget(renderer);
   target.bitmap({r.x, r.y, r.w, r.h}, fui::bitmapFromIcon(*icons[index]), fui::BitmapMode::Contain,
@@ -140,6 +141,13 @@ void paintPageIcon(XpUiRect r, uint8_t index) {
 }
 #endif
 }  // namespace
+
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+// The mask of a page link of the recorded list.
+extern "C" const uint8_t* xp_native_page_icon(uint32_t index) {
+  return index < std::size(icons) ? icons[index]->bits : nullptr;
+}
+#endif
 
 const XpCatalogPhysical XP_CATALOG_PHYSICAL{
     fillLayout,
@@ -178,19 +186,6 @@ const XpCatalogPhysical XP_CATALOG_PHYSICAL{
       return {reinterpret_cast<const uint8_t*>(value.data()), value.size()};
     },
     [](void* storage) { std::destroy_at(static_cast<CatalogTransfer*>(storage)); },
-    [](const void* receipt, uint32_t* previous) -> uint8_t {
-      *previous = 0;
-#if FREEINK_BAND_ONLY && FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-      static_assert(sizeof(ListBandPresentation::Receipt) == 52 && sizeof(XpUiCommand) == 32);
-      if (receipt && renderer.displayedSource() == receipt)
-        *previous = ListBandPresentation::previousProgress(renderer,
-                                                           *static_cast<const ListBandPresentation::Receipt*>(receipt));
-      return display.supportsProgressWindow();
-#else
-      (void)receipt;
-      return 0;
-#endif
-    },
     [](uint8_t home) -> uint8_t { return mappedInputManager.wasHomeGesture(static_cast<HomeButtonAction>(home)); },
 #if !FREEINK_BAND_ONLY
     paintHeader,

@@ -1,3 +1,13 @@
+use crate::app::{taken, APP};
+struct Known;
+impl Describe for Known {
+    const KNOWN: bool = true;
+}
+struct Refused;
+impl Describe for Refused {
+    const KNOWN: bool = false;
+}
+
 unsafe extern "C" fn first(_: Raw, _: Use, _: Raw, _: Raw, _: bool) -> bool {
     true
 }
@@ -44,41 +54,66 @@ fn tail_after_growth_and_unused_hits() {
 
 #[test]
 fn live_pair_and_delivery_are_exclusive() {
-    let mut receipt = [0usize; 16];
-    let live = receipt.as_mut_ptr().cast::<c_void>();
-    let mut loan = Bands::new(live, first, 6, ptr::null_mut(), false);
+    let mut commands = [Command::default(); 7];
+    let mut scene: SceneView = unsafe { core::mem::zeroed() };
+    scene.commands = commands.as_mut_ptr();
+    let mut owned = [0usize; 7];
+    let owner = owned.as_mut_ptr().cast::<c_void>();
+    let mut slot = core::mem::MaybeUninit::<ShownList>::uninit();
+    let live = slot.as_mut_ptr().cast::<c_void>();
+    let mut loan = Bands::new(owner, first, 6, live, false);
     let null = ptr::null_mut();
     unsafe {
-        let pair = live.cast::<Source>();
-        let count = live.byte_add(28).cast::<u16>();
-        count.write(6);
-        for (owner, replay) in [
-            (null, Some(first as Replay)),
-            (live, None),
-            (live, Some(other as Replay)),
-        ] {
-            pair.write(Source { owner, replay });
-            assert!(!Bands::matches(live, live, first));
-        }
-        pair.write(Source {
-            owner: live,
-            replay: Some(first),
-        });
-        assert!(!Bands::matches(null, live, first));
-        assert!(Bands::matches(live, live, first));
+        // An update publishes the pair and the count of its commands.
+        scene.command_count = 6;
+        assert!(loan.install(&APP, &scene, &mut Refused, None).is_none());
+        let update = loan.install(&APP, &scene, &mut Known, None).unwrap();
+        loan.finish(update, "KOReaderAuth");
+        assert_eq!(taken(), "install install finish");
+        let shown = &mut *slot.as_mut_ptr();
+        assert!(Bands::matches(live, owner, first));
+        assert!(!Bands::matches(null, owner, first));
+        assert!(!Bands::matches(live, owner, other));
+        assert!(!Bands::matches(live, live, first));
+        shown.source.owner = null;
+        assert!(!Bands::matches(live, null, first));
+        shown.source.owner = owner;
+
+        // Exactly one target, and no more commands than the arena holds.
         assert_eq!(loan.borrow(live, None, null, null, false), None);
         assert_eq!(loan.borrow(live, Some(visit), null, live, false), None);
         for n in [0, 7] {
-            count.write(n);
+            shown.count = n;
             assert_eq!(loan.borrow(live, None, null, live, true), None);
         }
-        count.write(6);
-        assert_eq!(loan.borrow(live, Some(visit), live, null, false), Some(6));
-        assert_eq!(loan.context, live);
-        assert!(!loan.repeat && loan.visit.is_some());
+        shown.count = 6;
+
+        // A visitor and a capture for one use get the rows in two steps, after the labels are gone.
+        for (visitor, rows) in [(Some(visit as _), null), (None, live)] {
+            assert_eq!(loan.borrow(live, visitor, live, rows, false), Some(6));
+            assert_eq!((loan.context, loan.rows), (live, rows));
+            assert!(!loan.repeat);
+            let recorded = loan.replay(&APP, &scene, &mut Known);
+            assert_eq!(taken(), "again");
+            assert!(loan.lend(recorded) && taken() == "lend");
+            let recorded = loan.replay(&APP, &scene, &mut Refused);
+            assert!(!loan.lend(recorded) && taken() == "again");
+        }
+        // A visitor never gets a copy. Sleep gets one, and nothing is lent after it.
+        assert_eq!(loan.borrow(live, Some(visit), live, null, true), Some(6));
+        assert!(!loan.repeat);
         assert_eq!(loan.borrow(live, None, null, live, true), Some(6));
-        assert!(loan.repeat && loan.visit.is_none());
-        assert_eq!(loan.rows, live);
+        let recorded = loan.replay(&APP, &scene, &mut Known);
+        assert!(loan.lend(recorded) && taken() == "copy");
+        let recorded = loan.replay(&APP, &scene, &mut Refused);
+        assert!(!loan.lend(recorded) && taken() == "copy");
+
+        // Only a settings list that will be kept takes over the popups.
+        for (slot, expected) in [(live, "install(popups)"), (null, "install")] {
+            let bands = Bands::new(owner, first, 6, slot, true);
+            assert!(bands.install(&APP, &scene, &mut Known, None).is_some());
+            assert_eq!(taken(), expected);
+        }
         Bands::save_error(loan.raw(), true);
         assert!(loan.save_error);
     }

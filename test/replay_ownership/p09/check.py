@@ -1,4 +1,4 @@
-"""Exercise the RV32 receipt policy against the live command and scene layouts."""
+"""Exercise the loan of the KOReader and catalog lists against the live command and scene layouts."""
 from pathlib import Path
 import subprocess
 import sys
@@ -10,7 +10,13 @@ target = Path(sys.argv[1])
 with TemporaryDirectory() as temp:
     work = Path(temp)
     probe = work / "probe.rs"
-    probe.write_text("mod app {\n" + source.read_text() + (here / "tests.rs").read_text() + "\n}")
+    device = '#[cfg(all(feature = "display-uc8253", target_os = "none"))]\n'
+    text = source.read_text()
+    assert text.count(device) == 7, "Review the device code of the probe"
+    host = text.index('#[cfg(not(all(feature = "display-uc8253"')  # Its last item: a build without lists.
+    text = text[:host].replace(device, "")
+    fakes, tests = ((here / name).read_text() for name in ("fakes.rs", "tests.rs"))
+    probe.write_text("\n".join(["mod app {", fakes, "mod replay {", text, tests, "}", "}"]))
     subprocess.run(["rustc", "--edition=2021", "--test", probe, "-L", target / "deps",
                     "--extern", f"xp_ui={target / 'libxp_ui.rlib'}", "-o", work / "probe"], check=True)
     subprocess.run([work / "probe"], check=True)

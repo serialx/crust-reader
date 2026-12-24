@@ -1,8 +1,8 @@
 //! CatalogUiActivity::render for the shell. Builds the catalog scene from a
 //! state snapshot under the render token and the visit lock. X4 paints the
 //! buffered scene with the native header, page icons and progress window;
-//! X3 freezes the same scene through the KOReader band owner with catalog
-//! leaves, and replays it from the command arena.
+//! X3 records the same scene as a list with catalog leaves, and replays it from
+//! the command arena.
 use super::{handle, physical, Rows, Screen, Shell, PHYSICAL};
 #[cfg(not(feature = "band-only"))]
 use crate::app::abi;
@@ -12,7 +12,6 @@ use crate::app::{
         paint::{metrics, Use},
         XP_READER_SYNC,
     },
-    koreader_view::View,
     settings::{NativeHost, NativeMemory},
 };
 use core::{
@@ -21,7 +20,7 @@ use core::{
     ptr,
 };
 #[cfg(not(feature = "band-only"))]
-use xp_ui::catalog::state::DOWNLOADING;
+use xp_ui::{catalog::state::DOWNLOADING, ffi::Paint};
 use xp_ui::{
     catalog::{
         driver,
@@ -30,11 +29,21 @@ use xp_ui::{
         state::{State, BROWSING},
         view::{self, Layout},
     },
-    ffi::{Buffer, Paint, SceneView},
+    ffi::{Buffer, SceneView},
     model::ListState,
     runtime::Publication as Published,
     scene::{Command, Rect},
     settings::root::{Commands, Host},
+};
+
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+use crate::app::{
+    abi::Text,
+    presentation_source::xp_native_sleep_displayed,
+    scene::{
+        list::leaves::{Custom, Header, Leaf},
+        shown_list::{Describe, ShownList},
+    },
 };
 
 type Raw = *mut c_void;
@@ -47,10 +56,12 @@ pub(in crate::app) struct Frame {
     title: *const c_char,
     search: bool,
     screen: Rect,
-    // Band-only progress window: supportsProgressWindow and the previous
-    // outside-pixel signature, sampled before the receipt is forgotten.
-    window: bool,
+    // The digest around the progress window of the shown list, or zero.
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     previous: u32,
+    // The header sample of the shown list. A popup keeps it.
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    header: Option<crate::app::epub::children::list::HeaderSample>,
     // CatalogUiActivity::downloadVisit
     download_visit: u32,
     receipt: [usize; 16],
@@ -69,8 +80,11 @@ impl Frame {
         (&raw mut (*p).title).write(ptr::null());
         (&raw mut (*p).search).write(false);
         (&raw mut (*p).screen).write(Rect::default());
-        (&raw mut (*p).window).write(false);
-        (&raw mut (*p).previous).write(0);
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        {
+            (&raw mut (*p).previous).write(0);
+            (&raw mut (*p).header).write(None);
+        }
         (&raw mut (*p).download_visit).write(0);
         (&raw mut (*p).receipt).write([0; 16]);
         (&raw mut (*p).base).write(0);
@@ -126,6 +140,7 @@ fn is_icon(h: u32) -> bool {
 }
 
 // rustResources().valid
+#[cfg(not(feature = "band-only"))]
 unsafe extern "C" fn valid<S: Screen>(raw: Raw, h: u32, generation: u32) -> u8 {
     u8::from(
         generation == 1
@@ -275,8 +290,11 @@ pub(in crate::app) unsafe fn qr_image(
     xp_ui_plan_ready(&*plan)
 }
 
+/// A QR code of `text`. A sleep copy encodes the text again.
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-use crate::app::scene::list::leaves::{Custom, Leaf};
+pub(in crate::app) fn qr_text(text: crate::app::abi::Text) -> Leaf {
+    qr_leaf(text, 0)
+}
 /// `modules` is the count of the encoded modules in `data`, or zero for the text itself.
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 pub(in crate::app) fn qr_leaf(data: crate::app::abi::Text, modules: u8) -> Leaf {
@@ -299,103 +317,61 @@ unsafe extern "C" fn qr_draw(own: *const c_void, plan: Raw, c: &Command, clip: R
     qr_modules(app.resources, content).is_some_and(|(bits, size)| image(bits.as_ptr(), size))
 }
 
+// The bands resolve every label while they prepare, under the render's visit
+// lock, and copy it into their plans. freeze drops the lock before the panel
+// refresh, which reads no label (d5cff6ce4); a replay's caller keeps its own lock.
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-mod bands {
-    use super::*;
-
-    // XpKoLeaf
-    #[allow(dead_code)]
-    #[repr(C)]
-    pub(super) enum Leaf {
-        Title,
-        Hints,
-        Icon,
-        Label,
-        Centered,
-        SearchTitle,
-        PageIcon,
-        Qr,
-    }
-
-    // XpKoLabels
-    #[repr(C)]
-    pub(super) struct Labels {
-        pub(super) resolve:
-            unsafe extern "C" fn(&View, &Command, *mut *const c_char, *mut *const u8) -> Leaf,
-        pub(super) delivered: *mut bool,
-        pub(super) name: *const c_char,
-        pub(super) window: Rect,
-        pub(super) previous: u32,
-        pub(super) windowed: *mut bool,
-        pub(super) header: *const c_void,
-    }
-
-    // CatalogUiActivity::render freeze. The bands resolve every label while
-    // they prepare, under the render's visit lock, and copy it into their
-    // plans. freeze drops the lock before the panel refresh, which reads no
-    // label (d5cff6ce4); a replay's caller keeps its own lock.
-    pub(super) unsafe extern "C" fn resolve<S: Screen>(
-        view: &View,
-        c: &Command,
-        labels: *mut *const c_char,
-        _mask: *mut *const u8,
-    ) -> Leaf {
-        let raw = view.owner;
-        let s = shell::<S>(raw);
-        let f = frame::<S>(raw);
-        match c.resource {
+struct Leaves<'a, S: Screen>(&'a Shell<S>);
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+impl<S: Screen> Describe for Leaves<'_, S> {
+    unsafe fn leaf(&mut self, c: &Command) -> Option<Leaf> {
+        extern "C" {
+            /// The 32 px mask of a page link, or null.
+            fn xp_native_page_icon(index: u32) -> *const u8;
+        }
+        let s = self.0;
+        let f = &*s.frame.get();
+        let label = |h| Leaf::label(s.text(&f.snapshot, h).cast());
+        Some(match c.resource {
             handle::HEADER => {
-                labels.write(f.title);
-                if f.search {
-                    Leaf::SearchTitle
-                } else {
-                    Leaf::Title
+                if f.title.is_null() {
+                    return None;
+                }
+                Leaf::Header(Header {
+                    search: f.search,
+                    ..Header::titled(f.title.cast())
+                })
+            }
+            // The footer of the list under a popup.
+            handle::FOOTER => {
+                let mut labels = [Text::from_bytes(b""); 4];
+                for (text, label) in labels.iter_mut().zip(f.footer) {
+                    if label.is_null() {
+                        return None;
+                    }
+                    *text = Text::from_bytes(CStr::from_ptr(label).to_bytes());
+                }
+                Leaf::Footer {
+                    labels,
+                    mapped: false,
                 }
             }
-            // presented.footer of the list frame under a popup.
-            handle::FOOTER => {
-                labels.cast::<[*const c_char; 4]>().write(f.footer);
-                Leaf::Hints
-            }
-            // The popup's own footer: footerLabels().
-            handle::BASE_FOOTER => {
-                labels
-                    .cast::<[*const c_char; 4]>()
-                    .write(s.footer(&f.snapshot).map(|t| t.text().data.cast()));
-                Leaf::Hints
-            }
-            h if is_icon(h) => Leaf::PageIcon,
-            handle::QR => {
-                labels.write(text::<S>(raw, handle::QR_URL));
-                Leaf::Qr
-            }
-            h => {
-                labels.write(text::<S>(raw, h));
-                Leaf::Label
-            }
-        }
-    }
-}
-
-unsafe extern "C" fn published(_: Raw, _: *const SceneView) {}
-
-// Bands::record places the 52-byte RV32 receipt in the last two
-// commands or in the frame's unused hit storage. The owner check alone
-// cannot distinguish another source published by the same activity.
-fn progress_receipt(
-    source: *const c_void,
-    fallback: *const c_void,
-    commands: *const Command,
-    capacity: u16,
-) -> *const c_void {
-    if source == fallback
-        || (!commands.is_null()
-            && capacity >= 2
-            && source == commands.wrapping_add(usize::from(capacity - 2)).cast())
-    {
-        source
-    } else {
-        ptr::null()
+            // The footer of the popup itself.
+            handle::BASE_FOOTER => Leaf::Footer {
+                labels: s.footer(&f.snapshot).map(|label| label.text()),
+                mapped: false,
+            },
+            h if is_icon(h) => Leaf::Icon {
+                bits: xp_native_page_icon(h - handle::PAGE_FIRST),
+                size: 32,
+                scene_clip: false,
+            },
+            handle::QR => match label(handle::QR_URL)? {
+                Leaf::Text(text) => qr_text(text),
+                _ => return None,
+            },
+            h => label(h)?,
+        })
     }
 }
 
@@ -404,16 +380,17 @@ pub(super) fn render<S: Screen>(s: &Shell<S>) -> bool {
     unsafe {
         let raw = s.raw();
         let source = (XP_READER_SYNC.source)(raw);
-        let arena = &*s.commands.get();
-        let receipt = progress_receipt(
-            source,
-            ptr::addr_of!((*s.frame.get()).receipt).cast(),
-            arena.pointer(),
-            arena.capacity(),
-        );
-        let mut previous = 0;
-        (*s.frame.get()).window = (PHYSICAL.progress)(receipt, &mut previous) != 0;
-        (*s.frame.get()).previous = previous;
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        {
+            // The same owner can publish another source, for example its keyboard.
+            let shown = Bands::matches(source, raw, S::REPLAY)
+                .then(|| (*source.cast::<ShownList>()).memo());
+            let f = &mut *s.frame.get();
+            f.header = shown.and_then(|memo| memo.sample);
+            f.previous = shown
+                .filter(|_| xp_native_sleep_displayed().cast() == source)
+                .map_or(0, |memo| memo.receipt.outside());
+        }
         let visit = s.render_visit();
         // renderCatalogPopup reads the presented receipt before
         // forgetListPresentation.
@@ -568,7 +545,7 @@ unsafe fn modal<S: Screen>(
 ) -> bool {
     // The hub prompt emits the footer, card, title and three buttons.
     const MODAL: u16 = 24;
-    // Bands::record keeps the receipt (at most 16 pointers) after
+    // Bands::record keeps the shown list (at most 16 pointers) after
     // the commands; the modal must not overwrite the presented one.
     const RECEIPT: u16 =
         (core::mem::size_of::<[usize; 16]>()).div_ceil(core::mem::size_of::<Command>()) as u16;
@@ -652,22 +629,14 @@ unsafe fn present<S: Screen>(
     visit: super::RenderVisit<'_>,
 ) -> bool {
     let f = &mut *s.frame.get();
-    let view = View {
-        owner: s.raw(),
-        text: text::<S>,
-        publish: published,
-        icons: [ptr::null(); 2],
-        bands,
-        language: (s.app.resources.language)(),
-    };
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    if !bands.is_null() {
+    if let Some(bands) = bands.cast::<Bands>().as_ref() {
         f.download_visit = 0;
-        return freeze::<S>(&view, scene, Some(visit));
+        return freeze::<S>(s, bands, scene, visit);
     }
     #[cfg(feature = "band-only")]
     {
-        let _ = (view, scene, visit, f);
+        let _ = (bands, scene, visit, f);
         false
     }
     #[cfg(not(feature = "band-only"))]
@@ -679,7 +648,7 @@ unsafe fn present<S: Screen>(
             resource_valid: Some(valid::<S>),
             resource: Some(draw::<S>),
         };
-        let _ = view;
+        let _ = bands;
         // XP_CATALOG_PAINT without bands: a download repaint in the same
         // visit refreshes only the content window.
         let current = s.app.navigation.visit();
@@ -687,15 +656,7 @@ unsafe fn present<S: Screen>(
         let window = download && current != 0 && current == f.download_visit;
         let mut region = Rect::default();
         if window {
-            let (mut top, mut bottom) = (0i16, 0i16);
-            (PHYSICAL.margin)(&mut top, &mut bottom);
-            let screen = f.screen;
-            region = Rect {
-                x: 0,
-                y: top,
-                w: screen.w,
-                h: screen.h.wrapping_sub(top).wrapping_sub(bottom),
-            };
+            region = content(f.screen);
         }
         f.download_visit = 0;
         let painted = if region.h != 0 {
@@ -738,92 +699,46 @@ unsafe fn draw_window(scene: &SceneView, paint: &Paint, region: Rect) -> bool {
     ok
 }
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
-// `visit` is the render's visit lock, None for a replay (its caller holds
-// the lock). Bands record every label into their own plans while
-// preparing, so the transfer reads no screen state.
-unsafe fn freeze<S: Screen>(
-    view: &View,
-    scene: &SceneView,
-    visit: Option<super::RenderVisit<'_>>,
-) -> bool {
-    use crate::app::scene;
-    let replaying = visit.is_none();
-    let s = shell::<S>(view.owner);
-    let paint = Paint {
-        context: ptr::from_ref(view).cast_mut().cast(),
-        clear: None,
-        text: None,
-        resource_valid: Some(valid_view::<S>),
-        resource: None,
-    };
-    let mut delivered = false;
-    // FBF "%s bands=%u" uses the activity name.
-    let mut name = [0u8; 32];
-    let n = S::NAME.len().min(name.len() - 1);
-    name[..n].copy_from_slice(&S::NAME[..n]);
-    let mut labels = bands::Labels {
-        resolve: bands::resolve::<S>,
-        delivered: if replaying {
-            &mut delivered
-        } else {
-            ptr::null_mut()
-        },
-        name: name.as_ptr().cast(),
-        window: Rect::default(),
-        previous: 0,
-        windowed: ptr::null_mut(),
-        header: ptr::null(),
-    };
-    let mut windowed = false;
-    if !replaying {
-        // XP_CATALOG_PAINT with bands: a download asks for the content window.
-        let f = &*s.frame.get();
-        if f.snapshot.popup != 0 {
-            labels.header = f.presented;
-        }
-        if f.window && f.snapshot.mode == xp_ui::catalog::state::DOWNLOADING {
-            let (mut top, mut bottom) = (0i16, 0i16);
-            (PHYSICAL.margin)(&mut top, &mut bottom);
-            labels.window = Rect {
-                x: 0,
-                y: top,
-                w: f.screen.w,
-                h: f.screen.h.wrapping_sub(top).wrapping_sub(bottom),
-            };
-            labels.previous = f.previous;
-            labels.windowed = &mut windowed;
-        }
+/// The part of the screen between the header and the footer.
+unsafe fn content(screen: Rect) -> Rect {
+    let (mut top, mut bottom) = (0i16, 0i16);
+    (PHYSICAL.margin)(&mut top, &mut bottom);
+    Rect {
+        x: 0,
+        y: top,
+        w: screen.w,
+        h: screen.h.wrapping_sub(top).wrapping_sub(bottom),
     }
-    let frame = scene::xp_native_simple_band_prepare(
-        scene::SimpleScreen::KoReader,
-        ptr::from_ref(&labels).cast(),
-        core::mem::size_of::<bands::Labels>(),
-        scene,
-        &paint,
-        view.bands,
-    );
-    if frame.is_null() {
-        return delivered;
-    }
-    if !replaying {
-        publish(s);
-    }
-    let refresh = scene.refresh;
-    drop(visit);
-    if windowed {
-        (physical::XP_CATALOG_WINDOW.window)(labels.window)
-    } else {
-        (s.app.resources.refresh)(refresh);
-    }
-    scene::xp_native_simple_band_release(frame);
-    true
 }
 
-// The band owner's paint context is the View, not the shell.
+// `visit` is the render's visit lock. Bands record every label into their own
+// plans while preparing, so the transfer reads no screen state.
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-unsafe extern "C" fn valid_view<S: Screen>(raw: Raw, h: u32, generation: u32) -> u8 {
-    valid::<S>((*raw.cast::<View>()).owner, h, generation)
+unsafe fn freeze<S: Screen>(
+    s: &Shell<S>,
+    bands: &Bands,
+    scene: &SceneView,
+    visit: super::RenderVisit<'_>,
+) -> bool {
+    let f = &*s.frame.get();
+    let header = f.header.filter(|_| f.snapshot.popup != 0);
+    let Some(mut list) = bands.install(s.app, scene, &mut Leaves(s), header) else {
+        return false;
+    };
+    // A download asks for the content window.
+    let region = content(f.screen);
+    let windowed = f.snapshot.mode == xp_ui::catalog::state::DOWNLOADING
+        && region.h != 0
+        && list.progress(region, f.previous);
+    publish(s);
+    drop(visit);
+    if windowed {
+        (physical::XP_CATALOG_WINDOW.window)(region)
+    } else {
+        (s.app.resources.refresh)(scene.refresh);
+    }
+    bands.finish(list, core::str::from_utf8(S::NAME).unwrap_or_default());
+    true
 }
 
 // CatalogUiActivity::replay: rebuilds labels from the painted snapshot. A
@@ -845,7 +760,6 @@ pub(in crate::app) unsafe fn replay<S: Screen>(
     let Some(count) = binding.borrow(live, take, context, rows, repeat) else {
         return false;
     };
-    let bands = binding.raw();
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     {
         let _visit = s.render_visit();
@@ -853,21 +767,15 @@ pub(in crate::app) unsafe fn replay<S: Screen>(
             let mut scene: SceneView = core::mem::zeroed();
             scene.commands = arena.pointer();
             scene.command_count = count;
-            scene.generation = 1;
-            scene.refresh = 1;
-            let view = View {
-                owner: raw,
-                text: text::<S>,
-                publish: published,
-                icons: [ptr::null(); 2],
-                bands,
-                language: (s.app.resources.language)(),
-            };
-            freeze::<S>(&view, &scene, None)
+            let recorded = binding.replay(s.app, &scene, &mut Leaves(s));
+            binding.lend(recorded)
         })
     }
     #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
-    false
+    {
+        let _ = count;
+        false
+    }
 }
 
 /// onExit: forget the installed presentation before the arena goes away.

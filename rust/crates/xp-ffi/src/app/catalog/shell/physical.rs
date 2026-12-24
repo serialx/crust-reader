@@ -26,7 +26,6 @@ pub(super) struct Physical {
     pub(super) transfer_init: unsafe extern "C" fn(*mut c_void, *mut Transfer, u8),
     pub(super) transfer_disposition: unsafe extern "C" fn(*const c_void) -> Bytes,
     pub(super) transfer_destroy: unsafe extern "C" fn(*mut c_void),
-    pub(super) progress: unsafe extern "C" fn(*const c_void, *mut u32) -> u8,
     pub(super) home_gesture: unsafe extern "C" fn(u8) -> u8,
     pub(super) header: Option<unsafe extern "C" fn(*const c_char, u8)>,
     pub(super) page_icon: Option<unsafe extern "C" fn(Rect, u8)>,

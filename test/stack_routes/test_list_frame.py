@@ -24,8 +24,36 @@ def register(direct, frames=FRAMES, **roots):
     slots["PresentationSource.replay"] = {"Menu.PresentationSource.replay": "xp_menu_replay",
                                           "Home.PresentationSource.replay": "xp_home_replay",
                                           **{f"{k}.PresentationSource.replay": v for k, v in roots.items()}}
-    with mock.patch.object(frame, "check_sources"):
+    with mock.patch.object(frame, "check_sources"), mock.patch.object(frame, "check_copies"):
         return frame.register(slots, frames, direct), slots
+
+
+KIT = frame.COPIES[frame.KIT]
+OWN = ("xp_menu_copy_record", "xp_menu_copy_destroy", "xp_menu_leaf", "xp_menu_valid")
+LINES = {frame.KIT: KIT, "MenuCopy": OWN}
+CAPTURE = frame.CAPTURE + "Rows>"
+
+
+def image(record=OWN[0], replay=(CAPTURE,)):
+    """A linked image whose menu captures one copy with its own pair of functions."""
+    names = [*frame.COPY.values(), *KIT, *OWN, "xp_menu_replay", frame.REPLAY, frame.FINISH, CAPTURE, "xp_other"]
+    functions = {n: dict(address=hex(0x1000 + 16 * i)[2:], frame=16) for i, n in enumerate(names)}
+    at = lambda n: int(functions[n]["address"], 16)
+    row = {kind: at(name) for kind, name in frame.COPY.items()}
+    words = {0x10: [at(record), at(OWN[1])], 0x20: [at(KIT[0]), at(KIT[1])],
+             0x40: [row[k] for k in ("band", "release", "prepare", "releasePixels", "redrawScratch", "planBytes")] + [0]}
+    blocks = defaultdict(str, {"xp_menu_replay": "# 10 <COPY>\n", "xp_other": "# 20 <DESCRIBED>\n",
+                               frame.FINISH: f"# 40 <{frame.SLEEP}REPEAT>\n"})
+    direct = defaultdict(set, {"xp_menu_replay": set(replay), CAPTURE: {frame.FINISH}, "xp_other": set(), frame.FINISH: set()})
+    return functions, direct, blocks, words
+
+
+def copies(lines=LINES, **more):
+    functions, direct, blocks, words = image(**more)
+    read = lambda elf, address, count: words.get(address, [0] * count)[:count]
+    with mock.patch.dict(frame.COPIES, lines, clear=True), mock.patch.object(frame, "_elf_words", read):
+        found = frame.Copies(functions, direct, blocks, b"", {})
+        return found, found.check({"Menu.PresentationSource.replay": "xp_menu_replay"})
 
 
 class ListFrame(unittest.TestCase):
@@ -82,7 +110,107 @@ class ListFrame(unittest.TestCase):
         self.assertEqual(frame.outgoing(frame.REPLAY, {"new", frame.GIVE}, {}, "visitor"), {"new", "visitor"})
         self.assertEqual(frame.outgoing(frame.REPLAY, {"new", frame.GIVE}, {}, None), {"new", frame.GIVE})
         self.assertEqual(frame.outgoing(popups.POPUP_VISIT, {"take", native}, {}, "visitor"), {"take", frame.POPUP})
-        self.assertIsNone(frame.outgoing("other", {"a"}, {}, None))
+        self.assertIsNone(frame.outgoing("xp_other", {"a"}, {}, None))
+
+    def test_every_sleep_copy_has_a_line(self):
+        only = {"MenuCopy": OWN}
+        with mock.patch.object(frame, "KIT", "none"):
+            found, tables = copies(only)
+            self.assertEqual((found.owned("xp_menu_replay"), set(tables["screens"])), (["MenuCopy"], {"MenuCopy"}))
+            # A pair of functions that is not the pair of its line.
+            with self.assertRaisesRegex(ConfigError, r"Missing table of a sleep copy: \['MenuCopy'\]"):
+                copies(only, record="xp_other")
+            with self.assertRaisesRegex(ConfigError, "Unlinked sleep copy"):
+                copies({"MenuCopy": ("xp_gone", *OWN[1:])})
+            with self.assertRaisesRegex(ConfigError, "Capture without a line"):
+                copies({"MenuCopy": (*KIT[:2], *OWN[2:])})
+            with self.assertRaisesRegex(ConfigError, "Review the sleep copies"):
+                copies({})
+        # A line that no replay captures.
+        with self.assertRaisesRegex(ConfigError, r"No replay captures \['ListCopy'\]"):
+            copies()
+
+    def test_every_operation_of_the_copy_has_a_slot(self):
+        frames = {**FRAMES, **{n: 16 for n in (*frame.COPY.values(), KIT[0])}}
+        self.assertEqual({slot.rpartition(".")[2]: name for slot, name in frame.slots(frames).items()
+                          if slot.startswith("ListCopy.")}, frame.COPY)
+        del frames["xp_list_copy_drop_pixels"]
+        with self.assertRaisesRegex(ConfigError, "Unlinked function"):
+            frame.slots(frames)
+        with mock.patch.object(frame, "KIT", "none"), mock.patch.dict(frame.COPIES, {"MenuCopy": OWN}, clear=True):
+            functions, direct, blocks, words = image()
+            words[0x40][3] = 0  # The pixels of the rows below stay.
+            with mock.patch.object(frame, "_elf_words", lambda elf, address, count: words.get(address, [0] * count)[:count]):
+                with self.assertRaisesRegex(ConfigError, "Changed operations of the sleep copy: REPEAT"):
+                    frame.Copies(functions, direct, blocks, b"", {}).check({"Menu": "xp_menu_replay"})
+
+    def test_a_copy_records_below_its_own_line(self):
+        direct = graph(**{OWN[0]: {frame.AGAIN}, frame.AGAIN: {frame.REPRODUCE}})
+        with mock.patch.dict(frame.SCREENS, SCREEN, clear=True):
+            with mock.patch.dict(frame.COPIES, {"MenuCopy": OWN}):
+                frame.check_users(direct, {"Menu": "xp_menu_replay"})
+            with self.assertRaisesRegex(ConfigError, "Another caller of the Rust list frame"):
+                frame.check_users(direct, {"Menu": "xp_menu_replay"})
+
+    def test_every_source_of_a_copy_has_a_line(self):
+        frame.check_copies()
+        table = "static COPY: sleep_copy::Screen = sleep_copy::Screen {{\n    record: {},\n    destroy: {},\n}};\n"
+        capture = "sleep_copy::capture(app, &COPY, &receipt, {}, First::Now, out, value)"
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            file = root / "rust/crates/xp-ffi/src/app/menu.rs"
+            file.parent.mkdir(parents=True)
+            with mock.patch.dict(frame.COPIES, {"MenuCopy": OWN}, clear=True):
+                file.write_text(table.format(*OWN) + capture.format("ptr::null_mut()"))
+                frame.check_copies(root)
+                file.write_text(table.format("xp_other", OWN[1]))
+                with self.assertRaisesRegex(ConfigError, "Add the sleep copy to list_frame.COPIES: .*menu.rs"):
+                    frame.check_copies(root)
+                file.write_text(capture.format("ptr::null_mut()"))
+                with self.assertRaisesRegex(ConfigError, "Name the sleep_copy::Screen in the file"):
+                    frame.check_copies(root)
+                file.write_text("")
+                with self.assertRaisesRegex(ConfigError, r"No sleep_copy::Screen for \['MenuCopy'\]"):
+                    frame.check_copies(root)
+                # Rows of a parent screen below the copy, or below the live list.
+                for text in (capture.format("below"), "use super::layered::{self, Below, Style};"):
+                    file.write_text(table.format(*OWN) + "fn xp_menu_leaf(" + text)
+                    with self.subTest(text=text):
+                        with self.assertRaisesRegex(ConfigError, r"list_frame.BELOW: .*menu.rs: \['MenuCopy'\]"):
+                            frame.check_copies(root)
+                        with mock.patch.object(frame, "BELOW", {"MenuCopy"}):
+                            frame.check_copies(root)
+
+    def test_a_new_stored_call_stops_the_audit(self):
+        text = (frame.ROOT / frame.SLEEP_SOURCE).read_text().splitlines()
+        line = lambda part: next(i for i, code in enumerate(text, 1) if part in code)
+        place = lambda n: [("1", [""], [f"/src/{frame.SLEEP_SOURCE}:{n} (discriminator 2)"])]
+        for part, role in frame.STORED[frame.SLEEP_SOURCE].items():
+            found = frame.stored_calls({"caller": place(line(part))}, {"caller": ""})
+            self.assertEqual({role for role, names in found.items() if names}, {role} - {None}, part)
+        with self.assertRaisesRegex(ConfigError, "Review the stored call at .*sleep_copy.rs:1 in caller"):
+            frame.stored_calls({"caller": place(1)}, {"caller": ""})
+        self.assertFalse(any(frame.stored_calls({"o": place("?")}, {"o": "1:\t8282   \tjr\tt0"}).values()))
+
+    def test_the_rows_below_a_copy(self):
+        """Each copy ends in its own recorder. A copy above another list continues in that list."""
+        with mock.patch.object(frame, "KIT", "none"):
+            found, _ = copies({"MenuCopy": OWN})
+        found.groups = [frame.KIT, "MenuCopy"]
+        found.calls = {role: {"holder"} if role == "prepare" else set() for role in frame.ROWS}
+        found.direct[frame.FINISH] = {frame.COPY["prepare"]}
+        behind = lambda slot, *_: {None: ((slot,), 100 if slot.startswith("MenuCopy") else 0)}
+        size = len
+        with mock.patch.dict(frame.COPIES, LINES, clear=True), mock.patch.dict(frame.SCREENS, SCREEN, clear=True):
+            nested, tails = found.endings(behind, "Popup", "xp_popup", size)
+            self.assertEqual(frame.Lazy(nested)["xp_list_copy_band"], {None: (("MenuCopy.DetachedRows.band",), 100)})
+            self.assertEqual(tails, {})
+            _, tails = found.endings(behind, "Menu", "xp_menu_replay", size)
+            self.assertEqual(tails, {(frame.FINISH, "xp_list_copy_prepare"): (("MenuCopy.DetachedRows.prepare",), 100)})
+            self.assertEqual(found.endings(behind, "MenuCopy", "xp_list_copy_prepare", size), ({}, {}))
+            with mock.patch.object(frame, "BELOW", {"MenuCopy"}):
+                _, tails = found.endings(behind, "MenuCopy", "xp_list_copy_prepare", size)
+                self.assertEqual(tails, {("holder", "xp_list_copy_prepare"): (("ListCopy.DetachedRows.prepare",), 0)})
 
 
 if __name__ == "__main__":

@@ -721,6 +721,9 @@ def qualify(out, prefix, native=False, in_memory=False):
             receipts[list_frame.OWNER] = list_frame.check_table(functions, blocks, (work / "firmware.elf").read_bytes())
     traces = indirect_sites(blocks, work / "firmware.elf", prefix)
     sites = inventory(slots, traces, native)
+    copies = None if native else list_frame.Copies(functions, direct, blocks, (work / "firmware.elf").read_bytes(), traces)
+    if rust_lists:
+        receipts[list_frame.KIT] = copies.check(slots[REPLAY])
     chapters = {}  # Direct picker entries, not stored slots.
     kept_slots, kept_ends = set(), {}
     proof = []
@@ -1366,7 +1369,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             edge(group, stamp, footer, "ListBandPresentation.cpp:133")
             edge(group, footer, one("BaseTheme::drawButtonHints("), "KOReaderBands.cpp:68")
 
-        receipts["Dialog.tables"] = dialogs.bind(edge, bind, page and reader.ROWS,
+        receipts["Dialog.tables"] = dialogs.bind(edge, bind, page and copies.lent(reader.ROWS),
                                                  (work / "firmware.elf").read_bytes(), blocks, functions)
         picker.bind(edge, refresh[0])
         # RustEpubResources.cpp: ToolbarCapture lends the saved labels and the five icons.
@@ -1474,7 +1477,9 @@ def qualify(out, prefix, native=False, in_memory=False):
     list_uploads = {}
     if rust_lists:
         items[list_frame.RECORD] = list_frame.ITEM
-        list_frame.bind(edge, callback, popup_facts, native_refresh)
+        list_frame.bind(edge, callback, popup_facts, native_refresh, copies)
+        copies.bind(edge, callback, reader.leaves(work)["render_orientation"],
+                    {slot.partition(".")[0]: name for slot, name in slots[REPLAY].items()}, dialogs.base)
     for painter in items.values():
         bind(popups.RECORD_POPUP, painter, "record.rs:")
     dialog_request = one(popups.DIALOG)
@@ -1519,7 +1524,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         labelled = group in reader.GROUPS or arm in (viewer_page.IMAGE, viewer_page.ERROR)
 
         def outgoing(n, visitor=visitor, copied=False):
-            if group in list_frame.SCREENS:
+            if group in list_frame.SCREENS or group in list_frame.COPIES:
                 known = list_frame.outgoing(n, direct[n] | handlers[n], joined_edges[group], visitor)
                 if known is not None:
                     return known
@@ -1756,7 +1761,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                     if joined and group in LIST_DELIVERY | {"Qr", "Splash", "Keyboard", "Details", "Dialog"}:
                         # Fresh list frames and the inner frozen copy never
                         # install a repeatable detached underlay.
-                        targets_here -= owners.COVER_SLOTS
+                        targets_here -= owners.COVER_SLOTS | set(list_frame.COPY.values())
                         if page:
                             # Only the percent dialog lends page rows below its own
                             # frame, and only of an EPUB page. dialog_routes.py follows them.
@@ -1765,7 +1770,10 @@ def qualify(out, prefix, native=False, in_memory=False):
             return children
 
         nested = {}
-        if joined and root == "xp_details_replay" and not repeat:
+        lone = group in list_frame.COPIES and group not in list_frame.BELOW
+        if lone:
+            pass  # Only a copy with rows below it reaches the tables of another owner.
+        elif joined and root == "xp_details_replay" and not repeat:
             # A single request may take either route. The live recorder
             # goes through replayFrame (RustActivityAdapter.cpp:257-269).
             # SleepList::build always binds SleepList::freeze and a null
@@ -1780,7 +1788,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                       for entries in slots.values() for key, name in entries.items() if name in owners.COVER_SLOTS}
         if page and group in dictionary.GROUPS:
             nested = dict(dictionary_endings)
-        if page and group not in ("DictionaryPage", *toolbar.GROUPS):
+        if page and not lone and group not in ("DictionaryPage", *toolbar.GROUPS):
             # Each table has its own page below, whatever the visiting owner is.
             tables = ["DictionaryPage"] + ["OptionPage"] * (group != "OptionPage")
             # A dialog finds the pixels of the page that rows() just prepared.
@@ -1790,7 +1798,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                            for name in tables for kind in dictionary.OPERATIONS})
             if labelled:
                 nested[dictionary.PAINT] = behind("Dictionary." + PAINT, None)
-        if page and not labelled and group not in dictionary.GROUPS + toolbar.GROUPS:
+        if page and not lone and not labelled and group not in dictionary.GROUPS + toolbar.GROUPS:
             # The label table has its own page below. Its reset() must
             # not see the recipes of the visiting owner.
             nested.update({name: behind("ReaderActionRepeat.DetachedRows." + kind, None, True, ready)
@@ -1807,6 +1815,15 @@ def qualify(out, prefix, native=False, in_memory=False):
             nested.update(below)
         if joined and group in toolbar.GROUPS:
             nested, tails = bars.below_receipt(behind, root, descend, option_tail, size)
+        if rust_lists:
+            if group in list_frame.BELOW:
+                # The rows of the parent can be rebuilt, as below a native dialog.
+                below, rebuilt = dialogs.parents(behind, dialogs.prepare)
+                nested.update(below)
+                ends = {target: {None: tail} for (_, target), tail in rebuilt.items()}
+                nested.update({name: tail for name, tail in ends.items() if name != dialogs.reset})
+            stored, own = copies.endings(behind, group, root, size)
+            nested, tails = list_frame.Lazy({**nested, **stored}), {**tails, **own}
         # The page level draws messages and progress over the end page, never options.
         # A kept list holds a copy of its options (kept_list.rs: own_options).
         leave = (frozenset((popups.LIVE, popups.SAVED)) if rows == "end" else

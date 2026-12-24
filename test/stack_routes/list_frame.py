@@ -5,6 +5,10 @@ with the two functions of that line and lends the rows from the same frame. This
 binds every stored call of the frame, so a screen needs no edge of its own, except for
 a painter that it installs itself.
 
+A copy for sleep (app/scene/list/sleep_copy.rs) records the picture again in a function
+of the screen. Such a pair of functions is one line of COPIES. The copy is measured with
+its own recorder, below the screen that captures it and below each reader of its rows.
+
 The frame keeps its popups while its route is live. It is never taken by the popup
 layer (popup_layer.py: TAKES), so a popup above it is charged on top of the replay.
 """
@@ -43,6 +47,31 @@ TABLE = FRAME + "PREPARED"
 OPERATIONS = {"band": "xp_layered_band", "release": "xp_layered_release",
               "redrawScratch": "xp_layered_scratch", "planBytes": "xp_layered_bytes"}
 OWNER = "ListFrame"
+
+# Sleep copy: record and destroy of its sleep_copy::Screen, then Recorder.resource and Recorder.valid.
+KIT = "ListCopy"
+COPIES = {KIT: ("xp_list_copy_described", "xp_list_copy_undescribed", "xp_list_copy_leaf", "xp_list_copy_valid")}
+# The screens and copies with rows of a parent screen below them (Style::below, Copy::below).
+# The parent is a list or an EPUB page. It has no rows below itself.
+BELOW = set()
+
+SLEEP = APP + "scene::list::sleep_copy::"
+SLEEP_SOURCE = "rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs"
+CAPTURE, FINISH, AGAIN = SLEEP + "capture::<", SLEEP + "finish", f"<{SLEEP}Commands>::reproduce"
+COPY = {"band": "xp_list_copy_band", "release": "xp_list_copy_release", "prepare": "xp_list_copy_prepare",
+        "releasePixels": "xp_list_copy_drop_pixels", "redrawScratch": "xp_list_copy_scratch",
+        "planBytes": "xp_list_copy_bytes"}
+# The text of each stored call in the two sources, and what it calls.
+STORED = {
+    SLEEP_SOURCE: {
+        "(self.screen.record)(": "record", ".screen.destroy)(raw)": "destroy", "turn(": "turn",
+        "= leaf(command)?": "leaf", "!prepare(owner)": "prepare", "(operations.release)(self.owner)": "release",
+        "release(owner);": "releasePixels", "XP_APP_TEXT_FACTS.flash)(": None, "= match leaf {": None},
+    SOURCE: {
+        "(operations.band)(": "band", "bytes(owner)": "planBytes", "popup_facts)(": None, "visit(context,": None,
+        "(request.refresh)(native)": None, "XP_APP_TEXT_FACTS.flash)(": None},
+}
+ROWS = ("band", "release", "prepare", "releasePixels", "planBytes")
 
 
 def linked(frames):
@@ -104,6 +133,7 @@ def register(slots_by_kind, frames, direct):
     roots = {slot.partition(".")[0]: name for slot, name in slots_by_kind["PresentationSource.replay"].items()}
     check_users(direct, roots)
     check_sources()
+    check_copies()
     return installers(direct)
 
 
@@ -114,14 +144,175 @@ def foreign_feed(slot, chain, shows):
     return installed != slot.startswith(OWNER + ".")
 
 
-def bind(edge, callback, popup_facts, native_refresh):
+def bind(edge, callback, popup_facts, native_refresh, copies):
     """The stored calls of the frame. `edge` belongs to one screen, `callback` to every route."""
-    for group, (resource, valid) in SCREENS.items():
+    recorders = {**SCREENS, **{group: COPIES[group][2:] for group in copies.groups}}
+    for group, (resource, valid) in recorders.items():
         edge(group, SCENE, resource, "ui_plan.rs:")
         edge(group, SCENE, valid, "ui_plan.rs:")
     callback(FACTS, popup_facts, "")
+    line, = (i for i, text in enumerate((ROOT / SOURCE).read_text().splitlines(), 1) if "(request.refresh)(native)" in text)
     for refresh in (popups.FAST, native_refresh):
-        callback(SUBMIT, refresh, "scene/list/layered.rs:658")
+        callback(SUBMIT, refresh, f"scene/list/layered.rs:{line}")
+
+
+class Lazy(dict):
+    """Endings that are measured when a route reaches them."""
+
+    def __getitem__(self, name):
+        value = super().__getitem__(name)
+        return value() if callable(value) else value
+
+
+class Copies:
+    """The sleep copies of one image, and the stored calls around them."""
+
+    def __init__(self, functions, direct, blocks, elf, traces):
+        self.groups = [group for group, line in COPIES.items() if line[0] in functions]
+        if not linked(functions):
+            require(self.groups in ([], [KIT]), f"No frame below the sleep copies {self.groups}")
+            self.groups = []
+        lost = {group for group in COPIES if group != KIT} - set(self.groups)
+        require(not lost, f"Unlinked sleep copy: {sorted(lost)}")
+        self.direct, self.blocks, self.elf = direct, blocks, elf
+        self.names = {int(row["address"], 16): name for name, row in functions.items()}
+        self.calls = stored_calls(traces, blocks)
+        self.tables = self.screens(functions) if self.groups else {}
+        captures = [n for n in direct if n.startswith(CAPTURE)]
+        require(bool(captures) == bool(self.groups), f"Review the sleep copies: {captures}, {self.groups}")
+
+    def words(self, name, count):
+        """The constants that one function takes the address of."""
+        for address, symbol in sorted(set(re.findall(r"# (\w+) <([^\n]*)>", self.blocks[name]))):
+            words = _elf_words(self.elf, int(address, 16), count)
+            if words:
+                yield address, symbol, words
+
+    def screens(self, functions):
+        """Find the sleep_copy::Screen of each line and the functions that use it."""
+        at = lambda name: int(functions[name]["address"], 16)
+        pairs = {(at(COPIES[group][0]), at(COPIES[group][1])): group for group in self.groups}
+        found = {group: {} for group in self.groups}
+        for name in self.direct:
+            for address, symbol, words in self.words(name, 2) if "::" in name or name.startswith("xp_") else ():
+                if group := pairs.get(tuple(words)):
+                    found[group].setdefault(address, set()).add(name)
+        missing = sorted(group for group, tables in found.items() if len(tables) != 1)
+        require(not missing, f"Missing table of a sleep copy: {missing}")
+        return {group: next(iter(tables.items())) for group, tables in found.items()}
+
+    def owned(self, root):
+        """The copies that one replay can capture."""
+        below = set(reachable(self.direct, [root])) | {root}
+        found = [group for group, (_, users) in self.tables.items() if users & below]
+        require(bool(found) == (FINISH in below), f"Capture without a line in list_frame.COPIES: {root}")
+        return found
+
+    def check(self, slots):
+        """The two operation tables hold the functions of COPY, and every capture has a line."""
+        if not self.groups:
+            return {}
+        at = {address: name for address, name in self.names.items()}
+        full = [COPY[kind] for kind in ("band", "release", "prepare", "releasePixels", "redrawScratch", "planBytes")]
+        want = {"REPEAT": full, "ONCE": [*full[:2], None, None, *full[4:]]}
+        found = {symbol.removeprefix(SLEEP): dict(address=address, words=words)
+                 for address, symbol, words in self.words(FINISH, 7) if symbol.startswith(SLEEP)}
+        require(found and set(found) <= set(want), f"Changed tables of the sleep copy: {sorted(found)}")
+        for name, row in found.items():
+            require([at.get(word) for word in row["words"][:6]] == want[name] and row["words"][6] & 255 == 0,
+                    f"Changed operations of the sleep copy: {name}")
+        reached = set().union(*(self.owned(root) for root in slots.values()))
+        require(reached == set(self.groups), f"No replay captures {sorted(set(self.groups) - reached)}")
+        return {**found, "screens": {group: address for group, (address, _) in self.tables.items()}}
+
+    def single(self):
+        """The copies that can be below another list."""
+        return [group for group in self.groups if group not in BELOW]
+
+    def lent(self, rows):
+        """The rows that a page or a list can lend to the dialog above it, by kind."""
+        return {kind: set(names) | ({COPY[kind]} if self.groups else set()) for kind, names in rows.items()}
+
+    def leaves(self, root):
+        """The closures that describe the commands of the ready-made copy."""
+        below = set(reachable(self.direct, [root])) | {root}
+        if SLEEP + "described" not in below:
+            return set()
+        found = set()
+        for name in [n for n in below if SLEEP + "described" in self.direct[n]] + [SLEEP + "described"]:
+            for _, _, words in self.words(name, 5):
+                # The table of a `dyn FnMut`: drop, size, alignment, call_once, call_mut.
+                if words[2] in (1, 2, 4, 8) and words[1] < 256 and "call_once" in self.names.get(words[3], ""):
+                    found.add(self.names[words[4]])
+        return found
+
+    def bind(self, edge, callback, turn, roots, parents):
+        """Join each stored call. `parents` are the rows that a list or a page can lend."""
+        if not self.groups:
+            return
+        for name in self.calls["turn"]:
+            callback(name, turn, "scene/list/sleep_copy.rs:")
+        for group in self.groups:
+            record, destroy, *_ = COPIES[group]
+            for role, target in (("record", record), ("destroy", destroy)):
+                require(self.calls[role], f"Missing stored call of a sleep copy: {role}")
+                for name in self.calls[role]:
+                    edge(group, name, target, "scene/list/sleep_copy.rs:")
+        for group, root in roots.items():
+            if FINISH not in reachable(self.direct, [root]):
+                continue
+            leaves = self.leaves(root)
+            require(bool(leaves) == (KIT in self.owned(root)), f"Missing the leaves of the sleep copy of {group}")
+            for name in self.calls["leaf"] if leaves else ():
+                for target in leaves:
+                    edge(group, name, target, "scene/list/sleep_copy.rs:")
+        own = set(COPY.values())
+        for group in BELOW:
+            require(group in SCREENS or group in COPIES, f"Rows below an unknown list: {group}")
+            for role in ROWS:
+                for name in self.calls[role]:
+                    for target in sorted(parents[role] - own | ({COPY[role]} if self.single() else set())):
+                        edge(group, name, target, "scene/list/")
+
+    def endings(self, behind, group, root, size):
+        """Continue in the recorder of the copy. The first result holds for each stored call of its
+        rows, the second for the calls of one function."""
+        def deepest(kind, groups):
+            found = [behind(f"{name}.DetachedRows.{kind}", None, True)[None] for name in groups]
+            return max(found, key=lambda tail: size(tail[0]) + tail[1])
+
+        if not self.groups:
+            return {}, {}
+        if group in COPIES:
+            nested = {}
+        else:
+            nested = {name: (lambda kind=kind: {None: deepest(kind, self.groups)}) for kind, name in COPY.items()}
+        tails = {}
+        if group in BELOW and self.single():
+            tails = {(name, COPY[role]): deepest(role, self.single()) for role in ROWS for name in self.calls[role]}
+        if group in SCREENS and (own := self.owned(root)):
+            # The capture prepares its own copy at once and drops it after a refusal.
+            tails.update({(FINISH, COPY[kind]): deepest(kind, own) for kind in ("prepare", "release")
+                          if COPY[kind] in self.direct[FINISH]})
+        return nested, tails
+
+
+def stored_calls(traces, blocks):
+    """The functions with each kind of stored call in layered.rs and sleep_copy.rs. A new call stops the audit."""
+    found = {role: set() for lines in STORED.values() for role in lines.values() if role}
+    text = {path: (ROOT / path).read_text().splitlines() for path in STORED}
+    for name, calls in traces.items():
+        for pc, _, places in calls:
+            path, _, line = places[0].split(" ")[0].rpartition(":")
+            source = next((known for known in STORED if path.endswith(known.split("src/", 1)[1])), None)
+            if not source or re.search(rf"^{pc}:\s+\w+\s+jr\s+t0$", blocks[name], re.M):
+                continue  # The last is the return of outlined code.
+            code = text[source][int(line) - 1]
+            roles = [role for part, role in STORED[source].items() if part in code]
+            require(len(roles) == 1, f"Review the stored call at {source}:{line} in {name}: {code.strip()}")
+            if roles[0]:
+                found[roles[0]].add(name)
+    return found
 
 
 def outgoing(n, children, edges, visitor):
@@ -143,7 +334,9 @@ def slots(frames):
         return {}
     # PAINT and POPUP have no slot: the route of each screen follows them (outgoing, replay.py).
     names = {f"{OWNER}.DisplaySource.paint": FEED,
-             **{f"{OWNER}.DetachedRows.{kind}": name for kind, name in OPERATIONS.items()}}
+             **{f"{OWNER}.DetachedRows.{kind}": name for kind, name in OPERATIONS.items()},
+             **{f"{group}.DetachedRows.{kind}": name for group, line in COPIES.items()
+                if group != KIT or line[0] in frames for kind, name in COPY.items()}}
     missing = sorted({PAINT, POPUP, *names.values()} - set(frames))
     require(not missing, f"Unlinked function of the Rust list frame: {missing}")
     return names
@@ -168,7 +361,9 @@ def check_users(direct, roots):
     require(found == set(SCREENS), f"Review the screens of the Rust list frame: no line {sorted(found - set(SCREENS))}, "
             f"no screen {sorted(set(SCREENS) - found)}")
     callers = {n for n, children in direct.items() if children & set(ENTRIES)} - set(ENTRIES)
-    unknown = callers.difference(*(below[group] for group in found))
+    # A sleep copy records its list again below the function of its line.
+    copies = set(reachable(direct, [line[0] for line in COPIES.values()])) | {line[0] for line in COPIES.values()}
+    unknown = callers.difference(copies, *(below[group] for group in found))
     require(not unknown, f"Another caller of the Rust list frame: {sorted(unknown)}")
 
 
@@ -189,7 +384,35 @@ def check_sources(root=ROOT):
         text = path.read_text()
         if re.search(r"\blayered::(?:\{[^}]*\b)?(?:replay|reproduce)\b", text):
             place = module(path)
-            hits = {n for n in named if n.startswith(place)}
+            hits = {n for n in named if n.startswith(place) or re.search(rf"\bfn {re.escape(n)}\(", text)}
             require(hits, f"Add the screen to list_frame.SCREENS: {path.relative_to(root)}")
             used |= hits
     return used
+
+
+def check_copies(root=ROOT):
+    """Every sleep_copy::Screen in the sources has a line in COPIES, and every line has one."""
+    folder = root / "rust/crates/xp-ffi/src/app"
+    known = {line[:2]: group for group, line in COPIES.items()}
+    found = set()
+    for path in sorted(folder.rglob("*.rs")):
+        text = path.read_text()
+        name = path.relative_to(root)
+        own = set()
+        for body in re.findall(r"static \w+: (?:sleep_copy::)?Screen = (?:sleep_copy::)?Screen \{([^}]*)\}", text):
+            fields = dict(re.findall(r"(record|destroy): (\w+)", body))
+            pair = fields.get("record"), fields.get("destroy")
+            require(pair in known, f"Add the sleep copy to list_frame.COPIES: {name}: {pair}")
+            own.add(known[pair])
+        found |= own
+        if "app/scene/list/" in str(path):
+            continue
+        calls = re.findall(r"sleep_copy::capture\(\s*((?:[^,]+,){4})", text)
+        require(not calls or own, f"Name the sleep_copy::Screen in the file that captures it: {name}")
+        if any(call.split(",")[3].strip() != "ptr::null_mut()" for call in calls):
+            require(own <= BELOW, f"Add the copy with rows below it to list_frame.BELOW: {name}: {sorted(own)}")
+        if re.search(r"\blayered::(?:\{[^}]*\b)?Below\b", text):
+            lines = {group for group, line in {**SCREENS, **COPIES}.items()
+                     if any(n.startswith(module(path)) or f"fn {n}(" in text for n in line)}
+            require(lines and lines <= BELOW, f"Add the screens with rows below them to list_frame.BELOW: {name}: {sorted(lines)}")
+    require(found == set(COPIES), f"No sleep_copy::Screen for {sorted(set(COPIES) - found)}")

@@ -149,7 +149,7 @@ class Routes:
 
         nested = {self.list: {None: deepest("RecordedList.parent")}, self.page: {None: deepest("EpubPage.parent")}}
         rebuild = root == self.prepare
-        pages = sorted(self.base["prepare"] - {self.prepare})
+        pages = sorted(self.base["prepare"] - {self.prepare, "xp_list_copy_prepare"})  # list_frame.py ends the copy.
         for name in pages:
             slot = ("EpubRepeat" if name.startswith("xp_epub_repeat") else
                     "EpubShared" if name.startswith("xp_epub_rows") else "ReaderActionRepeat") + ".DetachedRows.prepare"

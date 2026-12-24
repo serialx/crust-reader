@@ -22,8 +22,8 @@ book page, an open toolbar, a gray XTC page, a picture and a dictionary page.
 
 second-sleep: the reader sleeps with a transparent picture over its open
 toolbar. The page is painted once under the popup and again under the picture.
-Outside the picture the panel must still show the page and the toolbar. Only the
-UC8253 panel of X3 gets this directly painted toolbar.
+Outside the picture the panel must still show the page and the toolbar. It runs
+on the UC8253 panel of X3 only.
 
 Each case also runs with a seeded fault, which the judge must reject. The
 debugger writes the refusals and the faults into the program in the emulator.

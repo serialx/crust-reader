@@ -239,7 +239,11 @@ class JoinedReplay(unittest.TestCase):
         blocks = {record: store, between: call[record],
                   **{n + "x": call[between if "owned" in n or "end" in n else record] for n in screens}}
         self.assertEqual(owners.reader_writers(functions, blocks), sorted(n + "x" for n in screens))
-        for changed in ({"another": store}, {"another": call[record]}, {"another": call[between]},
+        # A far caller: objdump shows the target of auipc and jalr in a comment.
+        far = f"20: 2 jalr\t1748(ra) # {functions[record]['address']} <{record}>"
+        self.assertEqual(owners.reader_writers(functions, {**blocks, screens[1] + "x": far}),
+                         sorted(n + "x" for n in screens))
+        for changed in ({"another": store}, {"another": call[record]}, {"another": call[between]}, {"another": far},
                         {screens[0] + "x": ""}, {screens[2] + "x": ""}, {record: ""}):
             with self.assertRaisesRegex(ConfigError, "Review"):
                 owners.reader_writers(functions, {**blocks, **changed})

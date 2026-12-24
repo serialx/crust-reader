@@ -1,5 +1,5 @@
 //! The twelve-entry scratch and on-command encoding of ListBandPresentation::RowCuts.
-use xp_ui::scene::{Command, Kind, Rect};
+use xp_ui::scene::{Command, Kind};
 
 #[derive(Clone, Copy, Default)]
 struct Cut {
@@ -8,14 +8,12 @@ struct Cut {
     height: u8,
     first: u16,
     second: u16,
-    hidden: bool,
 }
 #[derive(Default)]
 pub struct Cuts {
     rows: [Cut; 12],
     count: usize,
     face: (i32, u8),
-    hidden: Option<(Rect, Rect)>,
     generation: Option<u32>,
 }
 
@@ -37,7 +35,6 @@ impl Cuts {
     pub fn reset(&mut self, generation: Option<u32>, commands: &[Command]) {
         self.generation = generation;
         self.count = 0;
-        self.hidden = None;
         let Some((clear, rest)) = commands.split_first() else {
             return;
         };
@@ -46,19 +43,11 @@ impl Cuts {
         {
             return;
         }
-        let mut clip = Rect::default();
         for c in rest {
-            if c.kind == Kind::Clip as u8 {
-                clip = c.rect
-            }
-            if c.kind == Kind::Pop as u8 {
-                clip = Rect::default()
-            }
             if !label(c) || c.text_start == 0 || c.width == 0 {
                 continue;
             }
-            let hidden = c.radius != 0 && clip.w != 0;
-            if self.add(
+            self.add(
                 (c.font, c.style),
                 Cut {
                     handle: c.resource,
@@ -66,25 +55,20 @@ impl Cuts {
                     height: c.width,
                     first: c.text_start,
                     second: c.text_len,
-                    hidden,
                 },
-            ) && hidden
-            {
-                self.hidden = Some((c.rect, clip));
-            }
+            );
         }
     }
-    fn add(&mut self, face: (i32, u8), cut: Cut) -> bool {
+    fn add(&mut self, face: (i32, u8), cut: Cut) {
         if self.generation.is_none()
             || self.count == self.rows.len()
             || (self.count != 0 && face != self.face)
         {
-            return false;
+            return;
         }
         self.face = face;
         self.rows[self.count] = cut;
         self.count += 1;
-        true
     }
     pub fn has(&self, handle: u32) -> bool {
         self.rows[..self.count].iter().any(|r| r.handle == handle)
@@ -125,7 +109,6 @@ impl Cuts {
                     height: height as u8,
                     first,
                     second,
-                    hidden: false,
                 },
             );
         }
@@ -147,17 +130,15 @@ impl Cuts {
         (tail.len() < 0x8000 && rest.starts_with(tail))
             .then_some((a.len() as u16, tail.len() as u16 | flag))
     }
-    /// Resolve both runs before painting either. The sink reports whether
-    /// the second line advanced the text cursor in this exact clip.
+    /// Resolve both runs before painting either. `false` leaves the row to the ordinary layout.
     #[cfg(test)]
     pub fn paint(
-        &mut self,
+        &self,
         c: &Command,
-        clip: Rect,
         generation: u32,
         text: &[u8],
         line: i16,
-        mut draw: impl FnMut(Command, &[u8]) -> bool,
+        mut draw: impl FnMut(&Command, &[u8]),
     ) -> bool {
         if !label(c)
             || self.generation != Some(generation)
@@ -167,7 +148,7 @@ impl Cuts {
             return false;
         }
         let Some(cut) = self.rows[..self.count]
-            .iter_mut()
+            .iter()
             .find(|cut| cut.handle == c.resource && cut.width == c.rect.w)
         else {
             return false;
@@ -188,10 +169,7 @@ impl Cuts {
             return false;
         };
         run.rect.y = top;
-        draw(run, &text[..first]);
-        if cut.hidden && self.hidden == Some((c.rect, clip)) {
-            return true;
-        }
+        draw(&run, &text[..first]);
         run.rect.y = bottom;
         let mut part = [0; 224];
         part[..second].copy_from_slice(tail);
@@ -201,10 +179,7 @@ impl Cuts {
         } else {
             second
         };
-        cut.hidden = !draw(run, &part[..n]);
-        if cut.hidden {
-            self.hidden = Some((c.rect, clip))
-        }
+        draw(&run, &part[..n]);
         true
     }
 
@@ -216,7 +191,7 @@ impl Cuts {
             if c.kind == Kind::Clear as u8 {
                 (c.text_start, c.text_len) = (0, 0);
             } else if label(&c) {
-                (c.text_start, c.text_len, c.width, c.radius) = (0, 0, 0, 0);
+                (c.text_start, c.text_len, c.width) = (0, 0, 0);
             }
             super::extend(hash, &super::signature(&[c]).to_le_bytes())
         })
@@ -237,14 +212,7 @@ impl Cuts {
         }
         clear.text_start = g as u16;
         clear.text_len = (g >> 16) as u16;
-        let mut clip = Rect::default();
         for c in rest {
-            if c.kind == Kind::Clip as u8 {
-                clip = c.rect
-            }
-            if c.kind == Kind::Pop as u8 {
-                clip = Rect::default()
-            }
             if !label(c) || self.face != (c.font, c.style) {
                 continue;
             }
@@ -255,7 +223,6 @@ impl Cuts {
                 c.text_start = cut.first;
                 c.text_len = cut.second;
                 c.width = cut.height;
-                c.radius = u8::from(cut.hidden && self.hidden == Some((c.rect, clip)));
             }
         }
     }

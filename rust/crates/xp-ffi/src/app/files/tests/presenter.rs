@@ -655,7 +655,7 @@ fn render_race_generation_source_and_teardown() {
 }
 
 #[test]
-fn cut_reuse_checks_face_width_generation_and_clip() {
+fn cut_reuse_checks_face_width_and_generation() {
     let clip = Rect {
         x: 0,
         y: 0,
@@ -688,39 +688,40 @@ fn cut_reuse_checks_face_width_generation_and_clip() {
         Ok((32, Cuts::split(name, b"one", "two…".as_bytes())))
     })
     .unwrap();
-    let mut lines = Vec::new();
-    assert!(cuts.paint(&label, clip, 4, name, 16, |cmd, s| {
-        lines.push((cmd.rect.y, s.to_vec()));
-        false
-    }));
-    assert_eq!(
-        lines,
-        [(4, b"one".to_vec()), (20, "two…".as_bytes().to_vec())]
-    );
+    let lines = [(4, b"one".to_vec()), (20, "two…".as_bytes().to_vec())];
+    let paint = |cuts: &Cuts, label: &Command, generation| {
+        let mut runs = Vec::new();
+        let done = cuts.paint(label, generation, name, 16, |cmd, s| {
+            assert_eq!(cmd.max_lines, 0);
+            runs.push((cmd.rect.y, s.to_vec()));
+        });
+        (done, runs)
+    };
+    assert_eq!(paint(&cuts, &label, 4), (true, lines.to_vec()));
     cuts.save(&mut commands, Some(4));
-    assert_eq!(commands[2].radius, 1);
+    // A second line below the clip is drawn again, so the saved row has no trace of it.
+    assert_eq!(commands[2].radius, 0);
     let mut cuts = Cuts::read(Some(4), &commands);
-    assert!(cuts.paint(&label, clip, 4, name, 16, |_, s| {
-        assert_eq!(s, b"one");
-        true
-    }));
-    let mut runs = 0;
-    assert!(
-        cuts.paint(&label, Rect { h: 40, ..clip }, 4, name, 16, |_, _| {
-            runs += 1;
-            true
-        })
+    assert_eq!(paint(&cuts, &label, 4), (true, lines.to_vec()));
+    let refused = (false, Vec::new());
+    assert_eq!(paint(&cuts, &label, 5), refused);
+    assert_eq!(paint(&cuts, &Command { font: 4, ..label }, 4), refused);
+    let narrow = Rect {
+        w: 199,
+        ..label.rect
+    };
+    assert_eq!(
+        paint(
+            &cuts,
+            &Command {
+                rect: narrow,
+                ..label
+            },
+            4
+        ),
+        refused
     );
-    assert_eq!(runs, 2);
-    assert!(!cuts.paint(&label, clip, 5, name, 16, |_, _| panic!()));
-    assert!(!cuts.paint(
-        &Command { font: 4, ..label },
-        clip,
-        4,
-        name,
-        16,
-        |_, _| panic!()
-    ));
+    assert_eq!(paint(&Cuts::read(Some(5), &commands), &label, 5), refused);
     assert_eq!(
         cuts.measure(1, (3, 0), 199, Some(4), || Ok((13, None)))
             .unwrap(),

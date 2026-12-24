@@ -210,6 +210,7 @@
         "empty-files",
         "files",
         "files-open",
+        "files-open-sd-ui-font",
         "firmware-error"
       ],
       "activity": "FileBrowser"
@@ -1336,6 +1337,7 @@
         "end-book-next",
         "files",
         "files-open",
+        "files-open-sd-ui-font",
         "footnotes",
         "image",
         "image-*",

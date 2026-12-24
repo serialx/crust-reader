@@ -5932,6 +5932,38 @@
       ]
     },
     {
+      "id": "files-open-sd-ui-font",
+      "fixture": "files+sd-ui-font",
+      "rotates": false,
+      "settings": {
+        "uiFontFamilyName": "NotoSans"
+      },
+      "screens": [
+        {
+          "id": "open-file-sd-font-list",
+          "activity": "FileBrowser",
+          "steps": [
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "open-file-sd-font-options",
+          "activity": "FileBrowser",
+          "steps": [
+            "press:confirm:1200"
+          ]
+        },
+        {
+          "id": "open-file-sd-font-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        }
+      ]
+    },
+    {
       "id": "library-open",
       "fixture": "library",
       "rotates": false,

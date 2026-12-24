@@ -54,9 +54,9 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 222 groups. Clock runs only on X3 because X4 lacks
-the RTC settings entry. The default matrix has 956 board and polarity cases,
-expanding to 1,340 runs and 2,762 screenshots with orientation variants.
+The current suite has 223 groups. Clock runs only on X3 because X4 lacks
+the RTC settings entry. The default matrix has 960 board and polarity cases,
+expanding to 1,344 runs and 2,774 screenshots with orientation variants.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -107,7 +107,9 @@ screens. The `panel-*` groups run on the two other panels of these boards, see
 [Special fixtures](#special-fixtures).
 
 `files-open` opens a book from the options of a file. The loading popup then lies over
-both the kept list and its options.
+both the kept list and its options. `files-open-sd-ui-font` does the same with an SD
+interface font, which loads again for each picture. The settled pictures cannot see
+the popup, so compare the panel bytes too.
 
 `sd-font-clip` selects words with an SD font on pages whose glyphs the next page
 does not have, after the idle prewarm of that next page. `capture.py` also
@@ -404,7 +406,7 @@ case executes on one `ui_oracle` image with a small QEMU plugin
 The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts. The first set, for step 39,
 had 501 of 1,893 cases and 22 % of the recorded time. With the groups that were
-added since then it has 559 of 1,677 and 27 %.
+added since then it has 563 of 1,681 and 27 %.
 
 **What is weaker.** The set repeats code, not states. A fault that needs a rare
 combination of theme, orientation, polarity and data, and no other code block,
@@ -731,7 +733,7 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 6,120 runs.
+expands each selected group. Without a group filter it requests 6,140 runs.
 `matrix.py` and `assemble.py` also accept `--themes`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 

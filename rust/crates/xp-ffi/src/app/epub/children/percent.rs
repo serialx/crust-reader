@@ -139,14 +139,7 @@ impl Labels<'_> {
             }
         } else if command.resource == utility::KEY_FOOTER {
             if let Some(leaves) = this.leaves {
-                let labels = [
-                    unsafe { this.services.translate(STR_BACK) },
-                    unsafe { this.services.translate(STR_SELECT) },
-                    abi::Text::from_terminated(b"<\0"),
-                    abi::Text::from_terminated(b">\0"),
-                    abi::Text::from_terminated(b"^\0"),
-                    abi::Text::from_terminated(b"v\0"),
-                ];
+                let labels = unsafe { keypad_labels(this.services) };
                 unsafe {
                     leaves
                         .child_selection_physical
@@ -342,24 +335,7 @@ impl Percent {
                 owner: core::ptr::from_ref(self).cast_mut().cast(),
                 parent: core::ptr::from_ref(page).cast_mut().cast(),
             };
-            unsafe {
-                dialog::present::<dialog::Device, _>(
-                    (&raw mut frame.layout).cast(),
-                    scene.commands,
-                    facts,
-                    |args| {
-                        crate::app::scene::try_bands_with_owner(
-                            &scene,
-                            crate::app::scene::SimpleScreen::Percent,
-                            core::ptr::null(),
-                            0,
-                            &view,
-                            &paint,
-                            core::ptr::from_mut(args).cast(),
-                        )
-                    },
-                )
-            }
+            unsafe { dialog::show((&raw mut frame.layout).cast(), &scene, facts) }
         });
         #[cfg(all(
             feature = "display-uc8253",
@@ -440,31 +416,101 @@ unsafe fn report_overflow(log: unsafe extern "C" fn(u8, abi::Text, abi::Text), c
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",
-    not(feature = "app-test")
+    not(any(feature = "app-test", feature = "simple-band-compare"))
 ))]
-impl Percent {
-    pub(in crate::app::epub) unsafe fn label(
+mod recorded {
+    use super::*;
+    use crate::app::{
+        epub::{render::xp_epub_page_actions, EpubSession},
+        hints, icons,
+        scene::list::leaves::{self, Custom, Leaf},
+    };
+    use core::ptr;
+
+    /// The leaf of a percent dialog above the page of an open reader. The owner lends its
+    /// built labels under the render lock.
+    pub(in crate::app) unsafe fn percent_leaf(
         owner: *const c_void,
-        parent: *const c_void,
+        page: *const c_void,
         handle: u32,
-    ) -> *const u8 {
-        let page = unsafe { &*parent.cast::<super::super::EpubSession>() };
-        let owner = unsafe { &*owner.cast::<Percent>() };
-        if (utility::FOOTER..utility::FOOTER + 4).contains(&handle) {
-            return match handle - utility::FOOTER {
-                0 => unsafe { page.resources.translate(STR_BACK).data },
-                1 => unsafe { page.resources.translate(STR_SELECT).data },
-                2 => c"-".as_ptr().cast(),
-                _ => c"+".as_ptr().cast(),
-            };
-        }
-        let labels = Labels {
-            leaves: owner.leaves,
-            services: page.resources,
-            storage: unsafe { &(*owner.frame.get()).labels },
-        };
-        labels.text(handle).map_or(core::ptr::null(), |v| v.data)
+    ) -> Option<Leaf> {
+        let owner = &*owner.cast::<Percent>();
+        let services = (*page.cast::<EpubSession>()).resources;
+        Some(match handle {
+            utility::KEY_DELETE => Leaf::Icon {
+                bits: icons::key_delete(),
+                size: 28,
+                scene_clip: false,
+            },
+            utility::KEY_FOOTER => Leaf::Custom(Custom {
+                draw: xp_keypad_footer_leaf,
+                text: abi::Text::from_bytes(&[]),
+                words: [0; 2],
+            }),
+            utility::FOOTER => Leaf::Footer {
+                labels: [
+                    services.translate(STR_BACK),
+                    services.translate(STR_SELECT),
+                    abi::Text::from_terminated(b"-\0"),
+                    abi::Text::from_terminated(b"+\0"),
+                ],
+                mapped: false,
+            },
+            _ => {
+                let labels = Labels {
+                    leaves: owner.leaves,
+                    services,
+                    storage: &(*owner.frame.get()).labels,
+                };
+                Leaf::Text(labels.text(handle)?)
+            }
+        })
     }
+
+    /// The keypad maps its four directions to the buttons.
+    #[no_mangle]
+    unsafe extern "C" fn xp_keypad_footer_leaf(
+        _: *const c_void,
+        plan: *mut c_void,
+        _: &Command,
+        clip: Rect,
+    ) -> bool {
+        let Some(app) = crate::app::app() else {
+            return false;
+        };
+        let labels = keypad_labels(app.resources);
+        leaves::scoped(plan.cast(), Some(&clip), || {
+            hints::paint(app.resources, &labels, None)
+        });
+        true
+    }
+
+    /// Copy the page of the open reader into the DetachedRows `out`.
+    pub(in crate::app) unsafe fn percent_page(
+        reader: *mut c_void,
+        out: *mut c_void,
+        repeat: bool,
+    ) -> bool {
+        xp_epub_page_actions(&*reader.cast(), None)
+            .is_some_and(|root| root(reader, None, ptr::null_mut(), out, repeat))
+    }
+}
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(feature = "app-test", feature = "simple-band-compare"))
+))]
+pub(in crate::app) use recorded::{percent_leaf, percent_page};
+
+unsafe fn keypad_labels(services: &abi::Resources) -> [abi::Text; 6] {
+    [
+        services.translate(STR_BACK),
+        services.translate(STR_SELECT),
+        abi::Text::from_terminated(b"<\0"),
+        abi::Text::from_terminated(b">\0"),
+        abi::Text::from_terminated(b"^\0"),
+        abi::Text::from_terminated(b"v\0"),
+    ]
 }
 
 #[cfg(all(

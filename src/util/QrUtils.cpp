@@ -98,8 +98,4 @@ bool QrUtils::freeze(ListBandPresentation& presentation, GfxRenderer&, const uin
   return QrUtils::makeModules(data, count, bits, bytes, modules) &&
          presentation.qrModules(command.rect, clip, bits.get(), bytes, modules);
 }
-bool QrUtils::freezeForReplay(ListBandPresentation& frame, GfxRenderer& renderer, const uint8_t* data, size_t size,
-                              const XpUiCommand& command, XpUiRect clip) {
-  return freeze(frame, renderer, data, size, command, clip);
-}
 #endif

@@ -299,15 +299,16 @@ These operations are shared outside sleep: list bands replay through
 toolbar overlays through
 `rust/crates/xp-ffi/src/app/epub/render/pages.rs:270,413` and
 `src/activities/reader/RustEpubResources.cpp:906,1071,1207-1208`, and
-keyboard images through `src/components/SimpleScreenPresentation.cpp:724`. The
+keyboard images and dialogs through
+`rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs`. The
 toolbar, dialogs and keyboard use them on their ordinary screens too.
 
 Decision: documented, not ported. The SL3 estimate is three separately testable
 changes touching roughly six to ten source files plus bindings and tests. Risk
 is highest for list and page lifetimes and medium to high for keyboard rebuilds.
 The combined gain on this gate is at most three sleep pairs. Before porting, a
-change would have to preserve the local parent in `deliverDialog`
-(`src/components/SimpleScreenPresentation.cpp:570-581`), list plan recording,
+change would have to preserve the parent rows below a dialog
+(`rust/crates/xp-ffi/src/app/startup/replay/dialog.rs`), list plan recording,
 scratch ownership and partial-band geometry across lists, settings and
 confirmation dialogs; retained EPUB page and status rows and page lifetime
 across toolbar and nested reader menu and percentage dialogs; and keyboard

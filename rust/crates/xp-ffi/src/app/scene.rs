@@ -100,16 +100,6 @@ extern "C" {
     pub(super) fn xp_native_simple_band_release(owner: *mut core::ffi::c_void);
 }
 
-impl Painted<'_> {
-    #[cfg(all(
-        feature = "display-uc8253",
-        target_os = "none",
-        not(feature = "simple-band-compare")
-    ))]
-    pub(super) fn uses_bands(&self) -> bool {
-        self.native.is_some()
-    }
-}
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 pub(super) fn forget_command_source((commands, count): (*const xp_ui::scene::Command, usize)) {
     extern "C" {

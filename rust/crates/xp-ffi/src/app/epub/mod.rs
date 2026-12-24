@@ -465,6 +465,6 @@ pub(in crate::app) use self::{
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",
-    not(feature = "app-test")
+    not(any(feature = "app-test", feature = "simple-band-compare"))
 ))]
-pub(in crate::app) use children::percent_label;
+pub(in crate::app) use children::{percent_leaf, percent_page};

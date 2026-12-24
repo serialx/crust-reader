@@ -104,6 +104,18 @@ pub fn paint_qr(
     });
 }
 
+/// The left and top edge of the centred code, and the whole pixels per module.
+pub fn qr_origin(size: i32, bounds: [i32; 4]) -> Option<(i32, i32, i32)> {
+    let [x, y, width, height] = bounds;
+    let px = (width.min(height) / size).max(1);
+    let display = size.checked_mul(px)?;
+    let ox = x.checked_add(width.checked_sub(display)? / 2)?;
+    let oy = y.checked_add(height.checked_sub(display)? / 2)?;
+    ox.checked_add(display)?;
+    oy.checked_add(display)?;
+    Some((ox, oy, px))
+}
+
 pub fn qr_rectangles(
     modules: &[u8],
     size: i32,
@@ -113,26 +125,9 @@ pub fn qr_rectangles(
     if !(1..=177).contains(&size) || modules.len() < ((size * size) as usize).div_ceil(8) {
         return;
     }
-    let [x, y, width, height] = bounds;
-    let px = (width.min(height) / size).max(1);
-    let Some(display) = size.checked_mul(px) else {
+    let Some((ox, oy, px)) = qr_origin(size, bounds) else {
         return;
     };
-    let Some(ox) = width
-        .checked_sub(display)
-        .and_then(|v| x.checked_add(v / 2))
-    else {
-        return;
-    };
-    let Some(oy) = height
-        .checked_sub(display)
-        .and_then(|v| y.checked_add(v / 2))
-    else {
-        return;
-    };
-    if ox.checked_add(display).is_none() || oy.checked_add(display).is_none() {
-        return;
-    }
     for cy in 0..size {
         for cx in 0..size {
             let bit = (cy * size + cx) as usize;
@@ -146,3 +141,44 @@ pub mod image;
 
 #[cfg(not(target_arch = "riscv32"))]
 mod memory;
+
+#[cfg(test)]
+mod qr_tests {
+    use super::{qr_origin, qr_rectangles};
+
+    /// A recorded bitmap covers the same square as the painted modules.
+    #[test]
+    fn origin_matches_the_painted_modules() {
+        for size in [33, 57, 97, 137, 177] {
+            let bits = [0xff; (177usize * 177).div_ceil(8)];
+            for bounds in [
+                [0, 0, 480, 800],
+                [20, 61, 440, 677],
+                [13, 7, 501, 333],
+                [5, 9, 100, 90],
+                [0, 0, 0, 0],
+            ] {
+                let (x, y, px) = qr_origin(size, bounds).unwrap();
+                let mut edges = [i32::MAX, i32::MAX, i32::MIN, i32::MIN];
+                qr_rectangles(&bits, size, bounds, &mut |left, top, side| {
+                    assert_eq!(side, px);
+                    edges = [
+                        edges[0].min(left),
+                        edges[1].min(top),
+                        edges[2].max(left + side),
+                        edges[3].max(top + side),
+                    ];
+                });
+                assert_eq!(edges, [x, y, x + px * size, y + px * size]);
+            }
+        }
+        // The native recorder centred an oversized code with the same rounding.
+        assert_eq!(qr_origin(177, [5, 9, 100, 90]), Some((-33, -34, 1)));
+    }
+
+    #[test]
+    fn origin_refuses_an_overflow() {
+        assert_eq!(qr_origin(33, [i32::MAX, 0, 480, 800]), None);
+        assert_eq!(qr_origin(33, [0, i32::MAX, 480, 800]), None);
+    }
+}

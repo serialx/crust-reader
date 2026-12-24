@@ -1,5 +1,5 @@
 use super::*;
-use crate::app::startup::replay::dialog::xp_native_dialog_begin;
+use crate::app::startup::replay::xp_native_dialog_begin;
 use application::{
     epub::{replay_labels, ActionLabels, LabelledSource},
     popup::{over_bands, Place},

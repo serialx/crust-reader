@@ -549,13 +549,6 @@ struct ToolbarCapture {
 static_assert(offsetof(ToolbarReceipt, reader) == 52);
 }  // namespace
 
-// Copy the committed page and its labels below a restored percent dialog.
-bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool repeat) {
-  auto* owner = const_cast<void*>(reader);
-  const auto root = xp_epub_page_actions(owner, nullptr);
-  return root && root(owner, nullptr, nullptr, &rows, repeat);
-}
-
 // The caller holds the render lock. A toolbar receipt stays in its arena and the blank viewer page is static.
 extern "C" void xp_native_source_publish(const PresentationSource* source) { renderer.publishPresentation(source); }
 extern "C" void xp_native_source_forget(const void* owner) { renderer.forgetDirectPresentation(owner); }

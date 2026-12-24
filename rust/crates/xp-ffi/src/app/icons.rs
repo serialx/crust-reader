@@ -33,6 +33,16 @@ pub(super) unsafe fn current_plan() -> *mut c_void {
     (XP_READER_ICONS.current_plan)()
 }
 
+/// The 28x28 Mask1 image of the delete key.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(feature = "app-test", feature = "simple-band-compare"))
+))]
+pub(super) unsafe fn key_delete() -> *const u8 {
+    (XP_READER_ICONS.key_delete28)()
+}
+
 #[cfg(not(feature = "app-test"))]
 #[inline(always)]
 pub(super) unsafe fn draw(id: u32, rect: Rect, clip: Rect, paint: u8) {

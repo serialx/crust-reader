@@ -1,19 +1,14 @@
 //! The replay record of a displayed confirmation, interval or percent dialog.
 //!
 //! The dialog lends its utility layout to the record from publication until `begin`, or
-//! until Percent forgets its command source. Native code owns only the receipt prefix.
-//! The saved commands, the suspended parent and the label owner are borrowed under the
-//! render lock. Repeated captures copy the commands and labels before they return.
+//! until Percent forgets its command source. The saved commands, the suspended parent and
+//! the label owner are borrowed under the render lock. A capture copies the commands and
+//! labels before it returns.
 use super::*;
-use core::mem::offset_of;
 
 const BODY: u32 = 2;
-const KEY_DELETE: u32 = 41;
-const KEY_FOOTER: u32 = 42;
-const FOOTER: u32 = 1001;
 
-/// The activity that supplies the labels. It selects one typed label function, so the
-/// record stores no function pointer besides the receipt's replay.
+/// The activity that supplies the labels.
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub(in crate::app) enum Owner {
@@ -22,36 +17,9 @@ pub(in crate::app) enum Owner {
     Percent,
 }
 
-/// What the native list service does with the four labels of one resource.
-#[repr(u8)]
-pub(in crate::app) enum Leaf {
-    Refused,
-    Text,
-    DeleteIcon,
-    /// Map the hints for the current buttons while painting.
-    UtilityFooter,
-    /// Map the hints when the leaf is described.
-    ReaderFooter,
-    /// Map the first two labels with the four directions of the keypad.
-    KeypadFooter,
-}
-
-pub(in crate::app) type Describe = unsafe extern "C" fn(Raw, u32, *mut [*const u8; 4]) -> Leaf;
-
-/// Lent to the native presenter for one synchronous call. It is never stored.
-#[repr(C)]
-pub(in crate::app) struct Binding {
-    pub slot: Raw,
-    pub replay: Replay,
-    /// Null while installing. The delivery form neither installs nor returns a frame.
-    pub delivery: *mut Delivery,
-    pub parent: Raw,
-    pub describe: Describe,
-}
-
 #[repr(C)]
 pub(in crate::app) struct Shown {
-    receipt: Receipt,
+    slot: Slot,
     commands: *const Command,
     parent: Raw,
     owner: Raw,
@@ -59,132 +27,15 @@ pub(in crate::app) struct Shown {
     kind: Owner,
 }
 
-/// The activity facts for one frame.
-pub(in crate::app) struct Operands {
-    pub kind: Owner,
-    pub owner: Raw,
-    /// A suspended list for an interval, the open reader for Percent.
-    pub parent: Raw,
-}
-
-/// Imports that already exist on the device: `xp_native_simple_band_prepare`,
-/// `xp_native_simple_current` and `xp_native_dialog_begin`.
+/// Imports that already exist on the device: `xp_native_simple_current` and
+/// `xp_native_dialog_begin`.
 pub(in crate::app) trait Services {
-    const REPLAY: Replay;
-    /// Rebuild the saved commands for the consumer in `args.delivery`.
-    unsafe fn deliver(percent: bool, commands: *const Command, count: u16, args: &mut Binding);
     unsafe fn current(slot: Raw) -> bool;
     /// Keep the displayed delete question while the next screen opens. The body is copied.
     unsafe fn keep(slot: Raw, body: *const u8, selection: u8);
     /// Forget `slot` if it is displayed. Returns the displayed source when it is not `slot`.
     unsafe fn retire(slot: Raw) -> Raw;
-    unsafe fn label(kind: Owner, owner: Raw, parent: Raw, handle: u32) -> *const u8;
-}
-
-/// Record the frame in the layout and install it. The caller's `install` lends the scene,
-/// its resources and the binding to the presenter, and falls back when that refuses.
-///
-/// # Safety
-/// `layout` is exclusive, holds a `Shown` and is not displayed. All operands and the
-/// commands stay valid until the layout is forgotten.
-pub(in crate::app) unsafe fn present<S: Services, R>(
-    layout: Raw,
-    commands: &[Command],
-    facts: Operands,
-    install: impl FnOnce(&mut Binding) -> R,
-) -> R {
-    let floating = commands
-        .first()
-        .is_some_and(|c| c.kind != Kind::Clear as u8);
-    let parent = if floating {
-        facts.parent
-    } else {
-        ptr::null_mut()
-    };
-    let shown = layout.cast::<Shown>();
-    // Native placement initializes the receipt before it can reach the renderer.
-    ptr::addr_of_mut!((*shown).commands).write(commands.as_ptr());
-    ptr::addr_of_mut!((*shown).parent).write(parent);
-    ptr::addr_of_mut!((*shown).owner).write(facts.owner);
-    ptr::addr_of_mut!((*shown).count).write(commands.len() as u16);
-    ptr::addr_of_mut!((*shown).kind).write(facts.kind);
-    install(&mut Binding {
-        slot: layout,
-        replay: S::REPLAY,
-        delivery: ptr::null_mut(),
-        parent,
-        describe: describe::<S>,
-    })
-}
-
-/// The parent is always captured for repeated use, also for a live visitor.
-///
-/// # Safety
-/// The render lock is held and `slot` holds an unforgotten record.
-pub(in crate::app) unsafe fn replay<S: Services>(
-    slot: Raw,
-    visit: Use,
-    context: Raw,
-    out: Raw,
-) -> bool {
-    if slot.is_null() || visit.is_some() != out.is_null() {
-        return false;
-    }
-    let shown = slot.cast::<Shown>();
-    let mut rows = Delivery {
-        visit,
-        context,
-        out,
-        repeat: true,
-        delivered: false,
-    };
-    let mut args = Binding {
-        slot,
-        replay: S::REPLAY,
-        delivery: &mut rows,
-        parent: (*shown).parent,
-        describe: describe::<S>,
-    };
-    S::deliver(
-        (*shown).kind == Owner::Percent,
-        (*shown).commands,
-        (*shown).count,
-        &mut args,
-    );
-    rows.delivered
-}
-
-unsafe extern "C" fn describe<S: Services>(
-    slot: Raw,
-    resource: u32,
-    labels: *mut [*const u8; 4],
-) -> Leaf {
-    let shown = slot.cast::<Shown>();
-    let (kind, owner, parent) = ((*shown).kind, (*shown).owner, (*shown).parent);
-    let labels = &mut *labels;
-    let percent = kind == Owner::Percent;
-    if percent && resource == KEY_DELETE {
-        return Leaf::DeleteIcon;
-    }
-    let keypad = percent && resource == KEY_FOOTER;
-    if !keypad && resource != FOOTER {
-        labels[0] = S::label(kind, owner, parent, resource);
-        return if labels[0].is_null() {
-            Leaf::Refused
-        } else {
-            Leaf::Text
-        };
-    }
-    for (hint, label) in (FOOTER..).zip(labels.iter_mut()) {
-        *label = S::label(kind, owner, parent, hint);
-    }
-    if keypad {
-        Leaf::KeypadFooter
-    } else if percent {
-        Leaf::ReaderFooter
-    } else {
-        Leaf::UtilityFooter
-    }
+    unsafe fn label(kind: Owner, owner: Raw, handle: u32) -> *const u8;
 }
 
 /// End the previous frame before its layout is overwritten. Returns the suspended parent
@@ -200,7 +51,7 @@ pub(in crate::app) unsafe fn begin<S: Services>(layout: Raw, retiring: Option<u8
     let shown = layout.cast::<Shown>();
     let parent = (*shown).parent;
     if let Some(selection @ 0..=1) = retiring.filter(|_| parent.is_null()) {
-        let body = S::label((*shown).kind, (*shown).owner, ptr::null_mut(), BODY);
+        let body = S::label((*shown).kind, (*shown).owner, BODY);
         if !body.is_null() {
             S::keep(layout, body, selection);
         }
@@ -209,31 +60,12 @@ pub(in crate::app) unsafe fn begin<S: Services>(layout: Raw, retiring: Option<u8
     parent
 }
 
-// The device facts hold with 4-byte pointers. device.rs compiles them for the C3.
-#[cfg(target_pointer_width = "32")]
-const _: () = {
-    assert!(size_of::<Shown>() == 68 && align_of::<Shown>() == 4);
-    assert!(offset_of!(Shown, receipt) == 0 && offset_of!(Shown, commands) == 52);
-    assert!(size_of::<Binding>() == 20 && offset_of!(Binding, parent) == 12);
-    assert!(size_of::<Delivery>() == 16);
-};
-#[cfg(target_pointer_width = "64")]
-const _: () = assert!(offset_of!(Shown, receipt) == 0 && offset_of!(Binding, parent) == 24);
-
-pub(in crate::app) struct Device;
-mod kept;
-
-extern "C" {
-    /// Without a heading, forget the receipt in `layout`. Otherwise prepare a confirmation: without
-    /// a layout the caller owns the returned frame. With one, the frame must have the picture of
-    /// that receipt and moves to the DetachedRows in `out`. Null reports a refusal.
-    pub(in crate::app) fn xp_native_dialog_begin(
-        layout: Raw,
-        heading: *const u8,
-        body: *const u8,
-        selection: u8,
-        out: Raw,
-    ) -> *const c_void;
+/// The activity facts for one frame.
+pub(in crate::app) struct Operands {
+    pub kind: Owner,
+    pub owner: Raw,
+    /// A suspended list for an interval, the open reader for Percent.
+    pub parent: Raw,
 }
 
 #[cfg(target_pointer_width = "32")]
@@ -241,34 +73,11 @@ const _: () = {
     assert!(size_of::<Shown>() <= size_of::<xp_ui::utility::Layout>());
     assert!(align_of::<Shown>() <= align_of::<xp_ui::utility::Layout>());
 };
+
+pub(in crate::app) struct Device;
+mod kept;
+
 impl Services for Device {
-    const REPLAY: Replay = xp_dialog_replay;
-    #[inline(always)]
-    unsafe fn deliver(percent: bool, commands: *const Command, count: u16, args: &mut Binding) {
-        let view = xp_ui::ffi::SceneView {
-            commands,
-            text: ptr::null(),
-            interactions: ptr::null(),
-            generation: 1,
-            command_count: count,
-            text_len: 0,
-            interaction_count: 0,
-            refresh: Refresh::None as u8,
-            reserved: 0,
-        };
-        scene::xp_native_simple_band_prepare(
-            if percent {
-                SimpleScreen::Percent
-            } else {
-                SimpleScreen::Dialog
-            },
-            ptr::null(),
-            0,
-            &view,
-            ptr::null(),
-            ptr::from_mut(args).cast(),
-        );
-    }
     unsafe fn current(slot: Raw) -> bool {
         xp_native_simple_current(slot)
     }
@@ -276,14 +85,135 @@ impl Services for Device {
         kept::keep(slot, body, selection)
     }
     unsafe fn retire(slot: Raw) -> Raw {
-        xp_native_dialog_begin(slot, ptr::null(), ptr::null(), 0, ptr::null_mut()).cast_mut()
+        super::xp_native_dialog_begin(slot, ptr::null(), ptr::null(), 0, ptr::null_mut()).cast_mut()
     }
-    unsafe fn label(kind: Owner, owner: Raw, parent: Raw, handle: u32) -> *const u8 {
-        match kind {
-            Owner::Percent => crate::app::epub::percent_label(owner, parent, handle),
-            _ => crate::app::dialog::label(kind == Owner::Interval, owner, handle),
+    unsafe fn label(kind: Owner, owner: Raw, handle: u32) -> *const u8 {
+        crate::app::dialog::label(kind == Owner::Interval, owner, handle)
+    }
+}
+
+extern "C" {
+    /// Copy the suspended settings list `source` into the DetachedRows `out`.
+    fn xp_native_dialog_underlay(source: *const c_void, out: Raw) -> bool;
+}
+
+/// The labels of the four buttons. The painter maps them to the current buttons and turns
+/// the clip, because the hints of these screens always stand in portrait coordinates.
+#[derive(Clone, Copy)]
+#[repr(u32)]
+pub(in crate::app) enum Hints {
+    Back,
+    Choices,
+    Steps,
+}
+impl Hints {
+    pub(in crate::app) fn leaf(self) -> Leaf {
+        Leaf::Custom(Custom {
+            draw: xp_utility_footer_leaf,
+            text: abi::Text::from_bytes(&[]),
+            words: [self as u32, 0],
+        })
+    }
+}
+#[no_mangle]
+unsafe extern "C" fn xp_utility_footer_leaf(
+    leaf: *const c_void,
+    plan: Raw,
+    _: &Command,
+    clip: xp_ui::scene::Rect,
+) -> bool {
+    let Some(app) = crate::app::app() else {
+        return false;
+    };
+    let services = app.resources;
+    let word = (*leaf.cast::<Custom>()).words[0];
+    let mut labels = [abi::Text::from_terminated(b"\0"); 4];
+    labels[0] = services.translate(STR_BACK);
+    if word != Hints::Back as u32 {
+        labels[1] = services.translate(STR_SELECT);
+        if word == Hints::Choices as u32 {
+            labels[2] = services.translate(STR_DIR_UP);
+            labels[3] = services.translate(STR_DIR_DOWN);
+        } else {
+            labels[2] = abi::Text::from_terminated(b"-\0");
+            labels[3] = abi::Text::from_terminated(b"+\0");
         }
     }
+    leaves::scoped(plan.cast(), None, || {
+        crate::app::hints::paint(services, &labels, Some(clip))
+    });
+    true
+}
+
+unsafe fn leaf(facts: &Operands, handle: u32) -> Option<Leaf> {
+    match facts.kind {
+        Owner::Percent => crate::app::epub::percent_leaf(facts.owner, facts.parent, handle),
+        Owner::Confirmation if handle == FOOTER => Some(Hints::Choices.leaf()),
+        Owner::Interval if handle == FOOTER => Some(Hints::Steps.leaf()),
+        kind => Leaf::label(Device::label(kind, facts.owner, handle)),
+    }
+}
+
+#[inline(never)]
+unsafe fn capture_parent(facts: &Operands, out: Raw, repeat: bool) -> bool {
+    if facts.kind == Owner::Percent {
+        crate::app::epub::percent_page(facts.parent, out, repeat)
+    } else {
+        xp_native_dialog_underlay(facts.parent, out)
+    }
+}
+
+static DIALOG: slot::Screen = slot::Screen {
+    name: "Dialog",
+    replay: xp_dialog_replay,
+    window: Window::None,
+    publish: Publish::Complete,
+};
+static PERCENT: slot::Screen = slot::Screen {
+    name: "Reader percent",
+    ..DIALOG
+};
+static INTERVAL: slot::Screen = slot::Screen {
+    name: "Floating interval",
+    ..DIALOG
+};
+
+/// Lend the frame to the panel and record it in the layout. A floating dialog needs its
+/// parent. The caller paints a complete frame buffer when this refuses.
+///
+/// # Safety
+/// `layout` is exclusive, holds a `Shown` and is not displayed. All operands and the
+/// commands stay valid until the layout is forgotten.
+#[inline(never)]
+pub(in crate::app) unsafe fn show<'a>(
+    layout: Raw,
+    scene: &'a Scene<'_>,
+    mut facts: Operands,
+) -> Option<slot::Update<'a>> {
+    let app = crate::app::app()?;
+    let floating = scene.commands.first()?.kind != Kind::Clear as u8;
+    let mut below = None;
+    let mut screen = &DIALOG;
+    if !floating {
+        facts.parent = ptr::null_mut();
+    } else if facts.parent.is_null() {
+        return None;
+    } else {
+        below = Some(slot::below(|rows| capture_parent(&facts, rows, false))?);
+        screen = if facts.kind == Owner::Percent {
+            &PERCENT
+        } else {
+            &INTERVAL
+        };
+    }
+    let shown = layout.cast::<Shown>();
+    ptr::addr_of_mut!((*shown).commands).write(scene.commands.as_ptr());
+    ptr::addr_of_mut!((*shown).parent).write(facts.parent);
+    ptr::addr_of_mut!((*shown).owner).write(facts.owner);
+    ptr::addr_of_mut!((*shown).count).write(scene.commands.len() as u16);
+    ptr::addr_of_mut!((*shown).kind).write(facts.kind);
+    let describe = |handle| leaf(&facts, handle);
+    slot::show(app, scene, &describe, below, layout.cast(), screen)
 }
 
 // The parent is captured for repeated use whatever the caller asks.
@@ -295,5 +225,33 @@ unsafe extern "C" fn xp_dialog_replay(
     out: Raw,
     _: bool,
 ) -> bool {
-    replay::<Device>(slot, visit, context, out)
+    if slot.is_null() || visit.is_some() != out.is_null() {
+        return false;
+    }
+    let Some(app) = crate::app::app() else {
+        return false;
+    };
+    let shown = slot.cast::<Shown>();
+    let facts = Operands {
+        kind: (*shown).kind,
+        owner: (*shown).owner,
+        parent: (*shown).parent,
+    };
+    let mut below = Detached::EMPTY;
+    let rows = ptr::from_mut(&mut below).cast();
+    if !facts.parent.is_null() && !capture_parent(&facts, rows, true) {
+        return false;
+    }
+    let commands = core::slice::from_raw_parts((*shown).commands, (*shown).count.into());
+    let describe = |handle| leaf(&facts, handle);
+    slot::copy(
+        app,
+        commands,
+        &describe,
+        rows,
+        slot.cast(),
+        visit,
+        context,
+        out,
+    )
 }

@@ -135,7 +135,47 @@ unsafe impl Host for NativeHost {
                 .wrapped_height(native_text(text), font, width, style, lines)
         }
     }
+    #[cfg(not(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    )))]
     type Painted<'a> = super::scene::Painted<'a>;
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    type Painted<'a> = super::scene::slot::Painted<'a>;
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    #[inline(never)]
+    fn paint<'a>(
+        &self,
+        scene: &'a Scene<'_>,
+        resources: &mut impl Resources,
+    ) -> Option<Self::Painted<'a>> {
+        // The recorder refused. Without a refresh this takes the complete frame buffer.
+        unsafe {
+            super::scene::present(
+                self.app.resources,
+                super::scene::SimpleScreen::Dialog,
+                core::ptr::null(),
+                scene,
+                &dialog_paint(resources),
+                Refresh::None,
+            )
+        }
+        .map(|painted| super::scene::slot::Painted::Buffered { _painted: painted })
+    }
+    #[cfg(not(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    )))]
     #[inline(never)]
     fn paint<'a>(
         &self,
@@ -164,22 +204,12 @@ unsafe impl Host for NativeHost {
         resources: &mut impl Resources,
         storage: *mut [Command; 2],
     ) -> Option<Self::Painted<'a>> {
-        unsafe {
-            let mut binding = super::startup::replay::Binding::message(storage);
-            let painted = super::scene::present_with_owner(
-                self.app.resources,
-                super::scene::SimpleScreen::Message,
-                core::ptr::null(),
-                scene,
-                &dialog_paint(resources),
-                scene.refresh,
-                core::ptr::from_mut(&mut binding).cast(),
-            )?;
-            if painted.uses_bands() {
-                binding.remember(scene);
-            }
-            Some(painted)
-        }
+        let recorded = if scene.refresh == Refresh::None {
+            None
+        } else {
+            unsafe { super::startup::replay::message(self.app, scene, storage) }
+        };
+        recorded.or_else(|| self.paint(scene, resources))
     }
     #[cfg(all(
         feature = "display-uc8253",
@@ -221,35 +251,15 @@ unsafe impl Host for NativeHost {
             Kind::Interval(_) => dialog::Owner::Interval,
             _ => dialog::Owner::Confirmation,
         };
-        // Only a floating interval consumes the suspended settings list.
-        let parent = if scene.commands.first()?.kind == xp_ui::scene::Kind::Clear as u8 {
-            core::ptr::null()
-        } else {
-            unsafe { super::settings::painted::recorded::parent(parent) }
+        let facts = dialog::Operands {
+            kind,
+            owner: core::ptr::from_ref(owner).cast_mut().cast(),
+            // Only a floating interval uses the suspended settings list.
+            parent: unsafe { super::settings::painted::recorded::parent(parent) }.cast_mut(),
         };
-        let paint = dialog_paint(resources);
-        let painted = unsafe {
-            dialog::present::<dialog::Device, _>(
-                layout.cast(),
-                scene.commands,
-                dialog::Operands {
-                    kind,
-                    owner: core::ptr::from_ref(owner).cast_mut().cast(),
-                    parent: parent.cast_mut(),
-                },
-                |args| {
-                    super::scene::present_with_owner(
-                        self.app.resources,
-                        super::scene::SimpleScreen::Dialog,
-                        core::ptr::null(),
-                        scene,
-                        &paint,
-                        scene.refresh,
-                        core::ptr::from_mut(args).cast(),
-                    )
-                },
-            )
-        };
+        let painted = unsafe { dialog::show(layout.cast(), scene, facts) }
+            .map(|update| super::scene::slot::Painted::Recorded { _update: update })
+            .or_else(|| self.paint(scene, resources));
         if painted.is_some() {
             self.painted_selection
                 .set(unsafe { owner.frame_selection() });
@@ -309,7 +319,7 @@ type Message = owner::Message<NativeHost>;
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",
-    not(feature = "app-test")
+    not(any(feature = "app-test", feature = "simple-band-compare"))
 ))]
 pub(super) unsafe fn label(interval: bool, owner: *const c_void, handle: u32) -> *const u8 {
     if interval {
@@ -642,6 +652,53 @@ pub(super) mod replay {
                 .then_some(height)
                 .ok_or(Error::Invalid)
         }
+    }
+
+    /// Build the scene of a confirmation from its four labels again and lend it to `consume`.
+    #[cfg(all(
+        target_os = "none",
+        not(any(feature = "app-test", feature = "simple-band-compare"))
+    ))]
+    pub(in crate::app) unsafe fn question<R>(
+        app: &super::App,
+        selected: u8,
+        labels: &[*const u8; 4],
+        consume: impl FnOnce(&xp_ui::scene::Scene<'_>) -> R,
+    ) -> Option<R> {
+        use xp_ui::{
+            scene::{Arena, Command, Interaction},
+            utility::Layout,
+        };
+        struct Storage {
+            layout: Layout,
+            commands: [Command; 10],
+            hits: [Interaction; 3],
+        }
+        let mut storage = crate::app::stable_owner::allocate(|out: *mut Storage| {
+            // Every field is plain data and valid when it is zero.
+            out.write_bytes(0, 1);
+            (*out).layout = Layout::default();
+        })?;
+        let Storage {
+            layout,
+            commands,
+            hits,
+        } = &mut *storage;
+        app.resources.sample_utility(layout);
+        let mut arena = Arena::new(commands, &mut [], hits).ok()?;
+        let state = State {
+            kind: Screen::Confirmation as u8,
+            selected,
+            ..State::default()
+        };
+        let texts = Labels {
+            fonts: app.resources,
+            values: &labels.map(|label| label.cast()),
+        };
+        let mut fonts = Fonts(app.resources);
+        let feedback = Feedback::default();
+        let (_, refresh) = view(&mut arena, &state, layout, &mut fonts, &texts, feedback).ok()?;
+        Some(consume(&arena.finish(refresh, 1).ok()?))
     }
 
     /// # Safety

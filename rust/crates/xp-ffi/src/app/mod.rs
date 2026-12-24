@@ -79,6 +79,12 @@ mod popup;
 mod presentation_source;
 #[cfg(feature = "display-uc8253")]
 mod preview_page;
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+mod qr_plan;
 pub(crate) mod resources;
 mod result;
 mod runtime_ports;

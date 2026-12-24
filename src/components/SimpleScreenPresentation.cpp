@@ -9,7 +9,6 @@
 #include "PreparedStatusPreview.h"
 #include "ReaderListPresentation.h"
 #include "UITheme.h"
-#include "util/QrUtils.h"
 
 SimpleScreenPresentation::SimpleScreenPresentation(GfxRenderer& renderer, const XpUiScene& scene, XpUiPaint source,
                                                    uint32_t headerId, uint32_t footerId, Footer footer)
@@ -325,8 +324,6 @@ uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
 #include "activities/RustActivityAdapter.h"
 #include "activities/reader/RustReaderDrawing.h"
 
-bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool repeat);
-
 namespace {
 struct SimpleBands {
   XpUiScene scene;
@@ -336,11 +333,6 @@ struct SimpleBands {
   const char* title = nullptr;
   const char* trailing = nullptr;
   const char* name = nullptr;
-  const uint8_t* qr = nullptr;
-  size_t qrLength = 0;
-#ifndef XP_HOME_BAND_TEST
-  DetachedRows underlay;
-#endif
   SimpleBands(GfxRenderer& renderer, const XpUiScene& view, XpUiPaint paint)
       : scene(view), frame(renderer, scene), resources(paint) {}
 
@@ -351,7 +343,6 @@ struct SimpleBands {
   static bool freeze(void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
     auto& owner = *static_cast<SimpleBands*>(p);
     if (c.resource == owner.headerId) return frame.screenHeader(c, clip, owner.title, owner.trailing, true);
-    if (owner.qr && c.resource == 1004) return QrUtils::freeze(frame, renderer, owner.qr, owner.qrLength, c, clip);
     const auto& r = owner.resources;
     // The owner resolves the original labels, key definitions, and mapped footer clip during capture.
     return r.resource && frame.stamp(r.resource, r.context, c, clip);
@@ -363,31 +354,6 @@ struct SimpleBands {
 };
 
 #ifndef XP_HOME_BAND_TEST
-// The command arena and strings belong to Rust until release. Only the
-// panic reason (RTC or translation table) can outlive the preparation.
-struct StartupLabels {
-  const char* panic;
-  const char* text[16];
-  const char* lookup(uint32_t h) const {
-    if (h == XP_UI_BOOT_REASON) return text[0];
-    if (h >= XP_UI_BOOT_DESCRIPTION && h < XP_UI_BOOT_DESCRIPTION + 10) return text[1 + h - XP_UI_BOOT_DESCRIPTION];
-    if (h >= XP_UI_BOOT_PANIC && h < XP_UI_BOOT_PANIC + 5) return text[11 + h - XP_UI_BOOT_PANIC];
-    return nullptr;
-  }
-
-  static bool freeze(void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
-    auto& labels = *static_cast<const StartupLabels*>(p);
-    switch (c.resource) {
-      case XP_UI_BOOT_HEADER:
-        return frame.screenHeader(c, clip, tr(STR_CRASH_TITLE), nullptr, false);
-      case XP_UI_BOOT_HINTS:
-        return frame.footer(c, clip, mappedInputManager.mapLabels(tr(STR_BACK), "", "", ""));
-      default:
-        return frame.text(c, clip, labels.lookup(c.resource));
-    }
-  }
-};
-
 // The screen supplies the stable slot and its Rust replay binding. As for
 // reader lists, a delivery borrows the rebuilt scene without installing it.
 struct SimpleDelivery {
@@ -396,17 +362,6 @@ struct SimpleDelivery {
   DetachedRows* out;
   bool repeat;
   bool delivered;
-
-  bool prepare(const ListBandPresentation::Receipt& receipt, const XpUiScene& scene, const XpUiPaint& paint,
-               ListBandPresentation::Freeze freeze, bool measure) const {
-    if (scene.command_count != receipt.commands) return false;
-    auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
-    if (!frame) return false;
-    frame->replay(receipt);
-    UiPlanMetrics metrics(measure ? renderer.getFontMap().raw() : nullptr);
-    return frame->prepare(paint, freeze, true) && frame->reproducesOriginal() &&
-           ListBandPresentation::deliver(std::move(frame), visit, context, out);
-  }
 };
 
 struct SimpleBinding {
@@ -416,40 +371,6 @@ struct SimpleBinding {
 };
 static_assert(sizeof(SimpleBinding) == 12 && sizeof(SimpleDelivery) == 16 && offsetof(SimpleDelivery, repeat) == 12);
 static_assert(sizeof(ListBandPresentation::Receipt) == 52 && alignof(ListBandPresentation::Receipt) == 4);
-
-struct CrashRecord {
-  ListBandPresentation::Receipt receipt;
-  const char* panic;
-};
-static_assert(offsetof(CrashRecord, panic) == 52);
-static_assert(sizeof(CrashRecord) <= 20 * sizeof(uint32_t) && alignof(CrashRecord) <= alignof(uint32_t));
-static_assert(offsetof(CrashRecord, receipt) == 0 && offsetof(ListBandPresentation::Receipt, source) == 0);
-
-struct StartupBands : SimpleBands {
-  using SimpleBands::SimpleBands;
-  CrashRecord next{};
-  CrashRecord* slot = nullptr;
-};
-
-[[gnu::noinline]] void* prepareStartupBands(const XpUiScene& scene, const XpUiPaint& paint,
-                                            const SimpleBinding& binding) {
-  auto* slot = static_cast<CrashRecord*>(binding.slot);
-  if (!slot || !binding.replay) return nullptr;
-  if (auto* rows = binding.delivery) {
-    rows->delivered = rows->prepare(slot->receipt, scene, paint, StartupLabels::freeze, false);
-    return nullptr;
-  }
-  auto owner = makeUniqueNoThrow<StartupBands>(renderer, scene, paint);
-  if (!owner) return nullptr;
-  owner->headerId = XP_UI_BOOT_HEADER;
-  owner->slot = slot;
-  owner->next.panic = static_cast<const StartupLabels*>(paint.context)->panic;
-  owner->next.receipt.source = {slot, binding.replay};
-  owner->next.receipt.commands = scene.command_count;
-  owner->frame.record(owner->next.receipt);
-  if (!owner->frame.prepare(paint, StartupLabels::freeze, true) || !owner->frame.install()) return nullptr;
-  return owner.release();
-}
 
 struct WifiBands : SimpleBands {
   WifiPresentation next{};
@@ -478,193 +399,24 @@ void* prepareWifiBands(const XpUiScene& scene, const XpUiPaint& resources, const
   return owner.release();
 }
 
-void deliverMessage(const SimpleBinding& binding, const XpUiScene& scene, void* text) {
-  auto& rows = *binding.delivery;
-  auto& receipt = *static_cast<ListBandPresentation::Receipt*>(binding.slot);
-  if (!text || scene.command_count != 2 || scene.commands[1].kind != XP_UI_TEXT_HANDLE) return;
-  if (rows.repeat) {
-    rows.delivered = captureSleepList(
-        renderer, scene.commands, 2, receipt, text,
-        [](void* p, const XpUiCommand&, SleepListLeaf& leaf) {
-          leaf.labels[0] = static_cast<const char*>(p);
-          return true;
-        },
-        *rows.out);
-    return;
-  }
-  const XpUiPaint paint{text, nullptr, nullptr,
-                        [](void*, uint32_t id, uint32_t gen) -> uint8_t { return id == 1 && gen == 1; }, nullptr};
-  rows.delivered = rows.prepare(
-      receipt, scene, paint,
-      [](void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
-        return frame.text(c, clip, static_cast<const char*>(p));
-      },
-      true);
-}
-
-// Lent by Rust for one call. The slot begins with the native receipt, the rest is private to Rust.
-struct DialogBinding {
-  SimpleBinding source;
-  const void* parent;
-  uint8_t (*describe)(const void* slot, uint32_t resource, const char** labels);
-};
-static_assert(offsetof(DialogBinding, parent) == sizeof(SimpleBinding));
-
-static bool captureDialogParent(bool reader, const void* parent, DetachedRows& rows, bool repeat) {
-  return reader ? captureRestoredPercentPage(parent, rows, repeat)
-                : RustActivityAdapter::captureDialogUnderlay(static_cast<const PresentationSource*>(parent), rows);
-}
-
-static bool describeDialog(void* p, const XpUiCommand& command, SleepListLeaf& leaf) {
-  enum Shape : uint8_t { Refused, Text, DeleteIcon, UtilityFooter, ReaderFooter, KeypadFooter };
-  const auto& dialog = *static_cast<const DialogBinding*>(p);
-  auto& s = leaf.labels;
-  MappedInputManager::Labels mapped;
-  switch (dialog.describe(dialog.source.slot, command.resource, s)) {
-    case Text:
-      return true;
-    case DeleteIcon:
-      leaf.kind = SleepListLeaf::Kind::Icon;
-      leaf.icon = freeink::ui::lucideDeleteIcon28();
-      return true;
-    case UtilityFooter:
-      leaf.kind = SleepListLeaf::Kind::Custom;
-      leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                       const SleepListLeaf& leaf) {
-        return frame.stamp(
-            [](void* raw, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) {
-              const auto& leaf = *static_cast<const SleepListLeaf*>(raw);
-              XpAppText labels[4]{};
-              for (unsigned i = 0; i < 4; ++i) {
-                if (leaf.labels[i])
-                  labels[i] = {reinterpret_cast<const uint8_t*>(leaf.labels[i]), strlen(leaf.labels[i])};
-              }
-              drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels);
-            },
-            const_cast<SleepListLeaf*>(&leaf), c, clip);
-      };
-      return true;
-    case ReaderFooter:
-      mapped = mappedInputManager.mapLabels(s[0], s[1], s[2], s[3]);
-      break;
-    case KeypadFooter:
-      mapped = mappedInputManager.mapDirectionalLabels(s[0], s[1], "<", ">", "^", "v");
-      break;
-    default:
-      return false;
-  }
-  leaf.kind = SleepListLeaf::Kind::Footer;
-  s[0] = mapped.btn1;
-  s[1] = mapped.btn2;
-  s[2] = mapped.btn3;
-  s[3] = mapped.btn4;
-  return true;
-}
-
-// The visitor runs while the parent rows are held. The dispatcher leaves by a tail jump, so the compiler
-// must not learn that the result is constant.
-[[gnu::noipa]] static void* deliverDialog(const XpUiScene& scene, DialogBinding& dialog, bool reader) {
-  auto& rows = *dialog.source.delivery;
-  const auto& receipt = *static_cast<const ListBandPresentation::Receipt*>(dialog.source.slot);
-  DetachedRows base, result;
-  if ((dialog.parent && !captureDialogParent(reader, dialog.parent, base, rows.repeat)) ||
-      !captureSleepList(renderer, scene.commands, scene.command_count, receipt, &dialog, describeDialog, result,
-                        base ? &base : nullptr))
-    return nullptr;
-  PresentationSource::deliver(result, rows.visit, rows.context, rows.out);
-  rows.delivered = true;
-  return nullptr;
-}
-
-static bool recordDialog(SimpleBands& bands, const XpUiScene& scene, const DialogBinding& dialog, bool reader) {
-  using Receipt = ListBandPresentation::Receipt;
-  if (scene.commands[0].kind != XP_UI_CLEAR) {
-    if (!dialog.parent || !captureDialogParent(reader, dialog.parent, bands.underlay, false)) return false;
-    bands.frame.useDetachedUnderlay(bands.underlay);
-    bands.name = reader ? "Reader percent" : "Floating interval";
-  }
-  auto* receipt = new (dialog.source.slot) Receipt{};
-  receipt->commands = scene.command_count;
-  receipt->source = {dialog.source.slot, dialog.source.replay};
-  bands.frame.record(*receipt);
-  return true;
-}
-
-struct QrLabels {
-  const char* title;
-  const char* back;
-  XpAppText payload;
-};
-static_assert(sizeof(QrLabels) == 16 && offsetof(QrLabels, payload) == 8);
-
-bool describeQr(void* p, const XpUiCommand& command, SleepListLeaf& leaf) {
-  auto& qr = *static_cast<QrLabels*>(p);
-  switch (command.resource) {
-    case 1000:
-      leaf.kind = SleepListLeaf::Kind::Header;
-      leaf.labels[0] = qr.title;
-      leaf.back = true;
-      return true;
-    case 1001:
-      leaf.kind = SleepListLeaf::Kind::Custom;
-      leaf.labels[0] = qr.back;
-      leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                       const SleepListLeaf& footer) {
-        return frame.stamp(
-            [](void* p, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) {
-              const auto* back = static_cast<const char*>(p);
-              const XpAppText labels[] = {{reinterpret_cast<const uint8_t*>(back), strlen(back)}, {}, {}, {}};
-              drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels);
-            },
-            const_cast<char*>(footer.labels[0]), c, clip);
-      };
-      return true;
-    case 1004:
-      leaf.kind = SleepListLeaf::Kind::Bytes;
-      leaf.labels[0] = reinterpret_cast<const char*>(qr.payload.data);
-      leaf.bytes.size = qr.payload.len;
-      leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                       const SleepListLeaf& qr) {
-        return QrUtils::freezeForReplay(frame, renderer, reinterpret_cast<const uint8_t*>(qr.labels[0]), qr.bytes.size,
-                                        c, clip);
-      };
-      return true;
-    default:
-      return false;
-  }
-}
-
-void deliverQr(const SimpleBinding& binding, const XpUiScene& scene, void* labels) {
-  auto& rows = *binding.delivery;
-  auto& receipt = *static_cast<ListBandPresentation::Receipt*>(binding.slot);
-  DetachedRows pixels;
-  if (!labels || scene.command_count != receipt.commands ||
-      !captureSleepList(renderer, scene.commands, scene.command_count, receipt, labels, describeQr, pixels))
-    return;
-  PresentationSource::deliver(pixels, rows.visit, rows.context, rows.out);
-  rows.delivered = true;
-}
-
 #endif
 }  // namespace
 
 #ifndef XP_HOME_BAND_TEST
-// Without a heading, forget the receipt in `layout`. A viewer without a layout owns the returned frame until
-// delivery or installation. A kept delete question must still have the picture of its receipt.
+// The Rust interval dialog copies the suspended settings list below it.
+extern "C" bool xp_native_dialog_underlay(const PresentationSource* source, DetachedRows* out) {
+  return RustActivityAdapter::captureDialogUnderlay(source, *out);
+}
+
+// Without a heading, forget the record in `layout`. The viewer owns the returned frame until delivery or
+// installation.
 extern "C" const void* xp_native_dialog_begin(void* layout, const char* heading, const char* body, uint8_t selection,
-                                              DetachedRows* out) {
-  if (!heading) {
-    const auto* source = renderer.presentationSource();
-    if (!source || static_cast<const void*>(source) != layout) return source;
-    renderer.forgetPresentation(source);
-    return nullptr;
-  }
-  auto frame = prepareConfirmationFrame(renderer, mappedInputManager, heading, body, selection);
-  if (!frame || !layout) return frame.release();
-  frame->replay(*static_cast<const ListBandPresentation::Receipt*>(layout));
-  return frame->reproducesOriginal() && ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, out)
-             ? out
-             : nullptr;
+                                              DetachedRows*) {
+  if (heading) return prepareConfirmationFrame(renderer, mappedInputManager, heading, body, selection).release();
+  const auto* source = renderer.presentationSource();
+  if (!source || static_cast<const void*>(source) != layout) return source;
+  renderer.forgetPresentation(source);
+  return nullptr;
 }
 #endif
 
@@ -724,11 +476,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
   // The Rust record lends its rows here before any live frame is allocated.
   if (screen == XP_SIMPLE_READER_LIST && length == sizeof(XpReaderListDelivery))
     return replayReaderList(*scene, operands);
-  // The frame of this function is gone before a dialog copies its parent.
-  if ((screen == XP_SIMPLE_DIALOG || screen == XP_SIMPLE_PERCENT) && operands) {
-    auto& dialog = *static_cast<DialogBinding*>(operands);
-    if (dialog.source.delivery) return deliverDialog(*scene, dialog, screen == XP_SIMPLE_PERCENT);
-  }
 #endif
   const auto* title = static_cast<const char*>(value);
 #if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
@@ -762,10 +509,7 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     return prepareXtcChapters(*scene, *static_cast<const SimpleBinding*>(operands), resources->context,
                               const_cast<void*>(value));
 #endif
-  if (!display.usesBandPath() || !scene->command_count ||
-      (scene->commands[0].kind != XP_UI_CLEAR &&
-       ((screen != XP_SIMPLE_DIALOG && screen != XP_SIMPLE_PERCENT) || !operands)))
-    return nullptr;
+  if (!display.usesBandPath() || !scene->command_count || scene->commands[0].kind != XP_UI_CLEAR) return nullptr;
 #ifndef XP_HOME_BAND_TEST
 #ifndef XP_APP_TEST
   if (screen == XP_SIMPLE_DETAILS) {
@@ -797,19 +541,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     return prepareSettingsBands(*scene, *binding);
   }
   if (screen == XP_SIMPLE_SPLASH) return nullptr;
-  if (screen == XP_SIMPLE_CRASH)
-    return operands ? prepareStartupBands(*scene, *resources, *static_cast<SimpleBinding*>(operands)) : nullptr;
-  if (screen == XP_SIMPLE_MESSAGE || screen == XP_SIMPLE_QR) {
-    const auto* binding = static_cast<SimpleBinding*>(operands);
-    if (!binding || !binding->slot || !binding->replay) return nullptr;
-    if (binding->delivery) {
-      if (screen == XP_SIMPLE_QR)
-        deliverQr(*binding, *scene, resources->context);
-      else
-        deliverMessage(*binding, *scene, resources->context);
-      return nullptr;
-    }
-  }
   if (operands && (screen == XP_SIMPLE_SETTINGS_ROOT || screen == XP_SIMPLE_NETWORK_MODES)) {
     const auto& binding = *static_cast<SimpleBinding*>(operands);
     if (auto* rows = binding.delivery) {
@@ -899,22 +630,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
       owner->headerId = XP_UI_NETWORK_HEADER;
       owner->title = tr(STR_FILE_TRANSFER);
       break;
-    case XP_SIMPLE_QR:
-#ifndef XP_HOME_BAND_TEST
-    {
-      const auto& binding = *static_cast<SimpleBinding*>(operands);
-      auto* receipt = new (binding.slot) ListBandPresentation::Receipt{};
-      receipt->source = {binding.slot, binding.replay};
-      receipt->commands = scene->command_count;
-      owner->frame.record(*receipt);
-    }
-#endif
-      owner->name = "QR";
-      owner->headerId = 1000;
-      owner->title = tr(STR_DISPLAY_QR);
-      owner->qr = reinterpret_cast<const uint8_t*>(title);
-      owner->qrLength = length;
-      break;
     case XP_SIMPLE_WIFI:
       owner->name = "Wi-Fi";
       owner->headerId = XP_UI_WIFI_HEADER;
@@ -937,32 +652,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
       return nullptr;
 #endif
     }
-    case XP_SIMPLE_MESSAGE:
-      owner->name = "FullScreenMessage";
-#ifndef XP_HOME_BAND_TEST
-      {
-        if (scene->command_count != 2 || !scene->text) return nullptr;
-        const auto& c = scene->commands[1];
-        if (c.kind != XP_UI_TEXT || c.font != UI_10_FONT_ID || c.text_start + c.text_len >= scene->text_len ||
-            scene->text[c.text_start + c.text_len] != 0)
-          return nullptr;
-        const auto& binding = *static_cast<SimpleBinding*>(operands);
-        auto* receipt = new (binding.slot) ListBandPresentation::Receipt{};
-        receipt->source = {binding.slot, binding.replay};
-        receipt->commands = 2;
-        owner->frame.record(*receipt);
-      }
-#endif
-      break;
-    case XP_SIMPLE_PERCENT:
-    case XP_SIMPLE_DIALOG:
-      owner->name = "Dialog";
-#ifndef XP_HOME_BAND_TEST
-      if (operands &&
-          !recordDialog(*owner, *scene, *static_cast<const DialogBinding*>(operands), screen == XP_SIMPLE_PERCENT))
-        return nullptr;
-#endif
-      break;
     default:
       return nullptr;
   }
@@ -1016,14 +705,6 @@ void xp_native_simple_band_release(void* ptr) {
     owner->frame.publishRecord();
     LOG_INF("FBF", "End of book bands=%u", owner->frame.bands());
     std::destroy_at(owner);
-    return;
-  }
-  if (owner->headerId == XP_UI_BOOT_HEADER) {
-    auto* startup = static_cast<StartupBands*>(owner);
-    new (startup->slot) CrashRecord(startup->next);
-    renderer.publishPresentation(&startup->slot->receipt.source);
-    LOG_INF("FBF", "Crash bands=%u", startup->frame.bands());
-    delete startup;
     return;
   }
   if (owner->headerId == XP_UI_WIFI_HEADER) {

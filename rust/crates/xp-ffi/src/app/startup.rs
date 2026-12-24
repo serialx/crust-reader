@@ -257,22 +257,33 @@ fn present(
         target_os = "none",
         not(any(feature = "simple-band-compare", feature = "app-test"))
     ))]
-    if matches!(screen, SimpleScreen::Splash) {
-        unsafe { splash::boot(app, &scene, labels) };
-        return;
+    unsafe {
+        if matches!(screen, SimpleScreen::Splash) {
+            splash::boot(app, &scene, labels);
+        } else {
+            replay::crash(&scene, labels, slot);
+        }
     }
-    #[cfg(all(
+    #[cfg(not(all(
         feature = "display-uc8253",
         target_os = "none",
-        not(any(feature = "app-test", feature = "simple-band-compare"))
-    ))]
-    let mut binding = replay::Binding::crash(slot);
-    #[cfg(all(
-        feature = "display-uc8253",
-        target_os = "none",
-        not(any(feature = "app-test", feature = "simple-band-compare"))
-    ))]
-    let slot = ptr::from_mut(&mut binding).cast();
+        not(any(feature = "simple-band-compare", feature = "app-test"))
+    )))]
+    buffered(app, screen, &scene, labels, slot);
+}
+
+#[cfg(not(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(feature = "simple-band-compare", feature = "app-test"))
+)))]
+fn buffered(
+    app: &App,
+    screen: SimpleScreen,
+    scene: &xp_ui::scene::Scene<'_>,
+    labels: &Labels,
+    slot: *mut c_void,
+) {
     let paint = labels.paint();
     // Preparation and both uploads are synchronous. No scene pointer survives drop.
     unsafe {
@@ -280,7 +291,7 @@ fn present(
             app.resources,
             screen,
             ptr::null(),
-            &scene,
+            scene,
             &paint,
             Refresh::Fast,
             slot,
@@ -304,6 +315,11 @@ unsafe extern "C" fn valid(_: *mut c_void, h: u32, generation: u32) -> u8 {
         )) as u8
 }
 
+#[cfg(not(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(feature = "simple-band-compare", feature = "app-test"))
+)))]
 unsafe extern "C" fn resource(
     _ctx: *mut c_void,
     _: *const xp_core::glyph::GlyphTarget,
@@ -365,6 +381,11 @@ fn build<'a>(
 ))]
 pub(super) mod splash;
 
+#[cfg(not(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(feature = "simple-band-compare", feature = "app-test"))
+)))]
 impl Labels {
     fn paint(&self) -> Paint {
         Paint {

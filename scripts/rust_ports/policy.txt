@@ -344,8 +344,6 @@ owned xp_native_simple_band_prepare xp_hal_clock_format clock # Format the visib
 owned xp_native_simple_band_prepare xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_simple_band_prepare xp_hal_power_battery power # Capture the visible header battery value.
 owned xp_native_simple_band_prepare xp_i18n_get i18n # Resolve the frozen screen title before transfer.
-owned xp_native_simple_band_prepare xp_assets_qr_plan qr # Size the compact QR module array before admission.
-owned xp_native_simple_band_prepare xp_assets_qr_bitmap qr # Encode the frozen payload into owned module bits before pinning.
 owned xp_native_simple_band_prepare xp_details_paint page_render # Check the borrowed preview page and scan it for band recording or paint both buffered passes.
 
 owned xp_native_definition_band_battery xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
@@ -460,13 +458,13 @@ owned xp_native_toolbar_prepare xp_hal_clock_read clock # Capture the visible he
 owned xp_native_toolbar_prepare xp_hal_power_battery power # Capture the visible header battery value.
 
 import xp_native_dialog_begin # Without a heading, forget the completed dialog receipt before Rust overwrites its utility layout. Otherwise rebuild a confirmation from its heading, body and selected row: for a viewer as an owned frame, for a kept delete question as detached rows with the picture of the receipt.
+import xp_native_dialog_underlay # Move the rows of the displayed screen into the empty rows of the caller, under the render lock. The source is borrowed for the call.
 rustslot Keyboard.PresentationSource.replay xp_keyboard_replay # The render lock pins the keyboard receipt through capture of its last image.
 owned xp_native_home_band_replay xp_app_home_sleep_operand home # Transfer the prior Home model's visible logical operands before teardown.
 owned xp_native_home_band_replay xp_font_screen_scan_pixels font_runtime # Find SD glyphs before the overlay or header paints.
 owned xp_native_home_band_replay xp_font_screen_load_pixels font_runtime # Load missing glyphs after the preflight returns.
 owned xp_native_toolbar_prepare xp_font_screen_scan_pixels font_runtime # Find SD glyphs before the overlay or header paints.
 owned xp_native_toolbar_prepare xp_font_screen_load_pixels font_runtime # Load missing glyphs after the preflight returns.
-owned xp_native_simple_band_prepare xp_epub_page_actions RUNTIME-READER # Recover the labels from the restored reader page.
 
 
 
@@ -651,7 +649,6 @@ owned xp_native_toolbar_prepare xp_ui_plan_shape ui_plan # The bound renderer re
 owned xp_native_toolbar_prepare xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
 owned xp_native_toolbar_prepare xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
 owned xp_native_dialog_begin xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
-owned xp_native_dialog_begin xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_home_band_prepare xp_app_home_record_art home # Home resolves its committed cover, icon or decoration into the presentation.
 owned xp_native_home_band_prepare xp_app_home_sleep_operand home # Home lends the same model operand for the live and reconstructed screen.
 owned xp_native_home_band_prepare xp_ui_plan_bytes ui_plan # The presenter charges the active parent against composite admission.
@@ -669,7 +666,6 @@ owned xp_native_toolbar_prepare xp_ui_plan_signature ui_plan # The receipt owner
 owned xp_native_simple_band_prepare xp_ui_plan_page_source ui_plan # Record the first HTML page into the Details display plan.
 import freeink_x3_reverse_columns # X3 transfer copies the requested columns of each borrowed native row before return.
 # Recorded presentations hand their immutable drawing operands to the visit-owned column history.
-owned xp_native_dialog_begin xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_home_band_prepare xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_home_band_replay xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_simple_band_prepare xp_app_column_damage app # Resolve the damage window while holding the render lock.
@@ -728,6 +724,46 @@ owned xp_native_home_band_replay xp_font_files_begin ui_plan # Home lends its fo
 owned xp_native_home_band_replay xp_font_files_cancel ui_plan # Home lends its fonts through synchronous list recording and clipped glyph binding.
 owned xp_native_dialog_begin xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_dialog_begin xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
+owned xp_native_dialog_underlay xp_app_column_damage app # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_book_bidi_should_shape textm # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_display_execute display # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_display_execute_source display # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_files_begin ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_files_cancel ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_glyph_miss font_runtime # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_lookup font # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_record_text font_runtime # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_registry_provider font_registry # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_registry_query font_registry # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_registry_source font_registry # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_scanning font_runtime # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_screen_end font_runtime # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_screen_load_pixels font_runtime # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_screen_page_pixels font_runtime # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_screen_pin_resident font_runtime # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_font_screen_scan_pixels font_runtime # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_hal_clock_format clock # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_hal_clock_read clock # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_hal_power_battery power # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_i18n_get i18n # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_native_draw_pixels textm # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_native_resolve textm # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_native_title_width textm # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_native_width textm # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_popup_record ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_sd_font_prewarm font_sd # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_ui_plan_bytes ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_ui_plan_create ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_ui_plan_drop ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_ui_plan_image ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_ui_plan_ready ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_ui_plan_replay ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_ui_plan_scene ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_ui_plan_shape ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_ui_plan_signature ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_ui_plan_text ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_ui_plan_text_cursor ui_plan # Record or replay the parent screen below an interval dialog.
+owned xp_native_dialog_underlay xp_ui_plan_triangle ui_plan # Record or replay the parent screen below an interval dialog.
 owned xp_native_simple_band_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_simple_band_prepare xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_toolbar_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
@@ -1035,7 +1071,6 @@ physical xp_native_sleep_normalize xp_display_execute xp_display_execute_source 
 physical xp_native_sleep_vcom xp_display_execute xp_display_execute_source # USB-connected panel VCOM refresh.
 import xp_native_list_frame # Take, use or finish the frame of a native list for the Rust popup layer, under the render lock.
 callback xp_native_list_frame # The refresh function of a popup request and the visitor of a loan run once before the return. A taken frame is dropped or given to the detached rows.
-owned xp_native_dialog_begin xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
 owned xp_native_home_band_replay xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
 owned xp_native_home_band_replay xp_option_copy ui_plan # Copy the texts of an options popup for a list that outlives its widget. The native owner frees the copy.
 owned xp_native_list_frame xp_app_column_damage app # Limit the damage of the popup to the columns that changed.
@@ -1050,6 +1085,8 @@ owned xp_native_list_frame xp_ui_plan_drop ui_plan # The transfer owner releases
 owned xp_native_list_frame xp_ui_plan_replay ui_plan # The presentation paints its immutable records into the supplied strip.
 owned xp_native_list_frame xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_reader_list_finish xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
+owned xp_native_simple_band_prepare xp_assets_qr_plan qr # Size the compact QR module array before admission.
+owned xp_native_simple_band_prepare xp_assets_qr_bitmap qr # Encode the frozen payload into owned module bits before pinning.
 owned xp_native_simple_band_prepare xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
 owned xp_native_simple_band_prepare xp_option_copy ui_plan # Copy the texts of an options popup for a list that outlives its widget. The native owner frees the copy.
 owned xp_native_toolbar_prepare xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.

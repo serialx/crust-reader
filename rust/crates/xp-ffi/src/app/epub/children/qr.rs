@@ -216,27 +216,44 @@ impl Qr {
             target_os = "none",
             not(feature = "simple-band-compare")
         ))]
-        let bands = unsafe {
-            Self::prepare_bands(&mut frame.layout, &scene, drawing.payload, &view, &paint)
-        };
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "simple-band-compare")
-        ))]
-        let buffered = bands.is_none();
-        #[cfg(not(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "simple-band-compare")
-        )))]
-        let buffered = true;
-        if buffered && unsafe { crate::app::scene::paint(services, &view, &paint) } == 0 {
+        if unsafe { self.show_recorded(services, &mut frame.layout, &view, refresh, &snapshot) } {
+            return Ok(view.command_count);
+        }
+        if unsafe { crate::app::scene::paint(services, &view, &paint) } == 0 {
             return Err(Error::Invalid);
         }
-        self.model.with(|model| model.state.publish(&snapshot));
-        unsafe { (services.refresh)(refresh as u8) };
+        self.publish(services, refresh, &snapshot);
         Ok(view.command_count)
+    }
+
+    fn publish(&self, services: &abi::Resources, refresh: Refresh, snapshot: &utility::State) {
+        self.model.with(|model| model.state.publish(snapshot));
+        unsafe { (services.refresh)(refresh as u8) };
+    }
+
+    /// Record the picture and lend it to the panel until the refresh returns. The caller
+    /// paints a complete frame buffer when this refuses. The loan stays out of its frame.
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    #[inline(never)]
+    unsafe fn show_recorded(
+        &self,
+        services: &abi::Resources,
+        layout: &mut utility::Layout,
+        view: &SceneView,
+        refresh: Refresh,
+        snapshot: &utility::State,
+    ) -> bool {
+        let commands = core::slice::from_raw_parts(view.commands, view.command_count.into());
+        let scene = crate::app::scene::slot::scene(commands);
+        let Some(_update) = replay::show(layout, &scene, self.payload.wire()) else {
+            return false;
+        };
+        self.publish(services, refresh, snapshot);
+        true
     }
 }
 
@@ -246,33 +263,8 @@ impl Qr {
     not(feature = "simple-band-compare")
 ))]
 impl Qr {
-    // End the binding's stack lifetime before a buffered encoder fallback.
-    #[inline(never)]
-    unsafe fn prepare_bands<'a>(
-        layout: &mut utility::Layout,
-        scene: &xp_ui::scene::Scene<'a>,
-        payload: abi::Text,
-        view: &SceneView,
-        paint: &Paint,
-    ) -> Option<crate::app::scene::Painted<'a>> {
-        let mut binding = crate::app::startup::replay::Binding::qr(
-            core::ptr::from_mut(layout).cast(),
-            scene.commands.try_into().ok()?,
-            payload,
-        );
-        crate::app::scene::try_bands_with_owner(
-            scene,
-            crate::app::scene::SimpleScreen::Qr,
-            payload.data,
-            payload.len,
-            view,
-            paint,
-            core::ptr::from_mut(&mut binding).cast(),
-        )
-    }
-
     fn forget_layout(layout: &utility::Layout) {
-        // After the commands are built, their layout storage holds the native receipt.
+        // After the commands are built, their layout storage holds the picture record.
         const {
             assert!(core::mem::size_of::<utility::Layout>() >= core::mem::size_of::<Command>());
         }
@@ -287,5 +279,140 @@ impl Qr {
 impl Drop for Qr {
     fn drop(&mut self) {
         Self::forget_layout(&self.frame.get_mut().layout);
+    }
+}
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+mod replay {
+    use super::*;
+    use crate::app::{
+        qr_plan,
+        scene::{
+            list::{
+                layered::Window,
+                leaves::{Custom, Header, Leaf},
+                Use,
+            },
+            slot::{self, Publish, Slot, Update},
+        },
+        startup::replay::{dialog::Hints, xp_native_simple_current},
+        App,
+    };
+    use core::ptr;
+    use xp_core::i18n::ids::STR_DISPLAY_QR;
+    use xp_ui::scene::{Kind, Scene};
+
+    type Raw = *mut c_void;
+
+    /// The activity lends all four commands and the payload until it forgets the layout.
+    #[repr(C)]
+    struct Shown {
+        slot: Slot,
+        commands: *const [Command; 4],
+        payload: abi::Text,
+    }
+    const _: () = {
+        assert!(size_of::<Shown>() <= size_of::<utility::Layout>());
+        assert!(align_of::<Shown>() <= align_of::<utility::Layout>());
+    };
+
+    static SCREEN: slot::Screen = slot::Screen {
+        name: "QR",
+        replay: xp_qr_replay,
+        window: Window::None,
+        publish: Publish::Complete,
+    };
+
+    unsafe fn leaf(app: &App, payload: abi::Text, handle: u32) -> Option<Leaf> {
+        Some(match handle {
+            utility::HEADER => {
+                Leaf::Header(Header::titled(app.resources.translate(STR_DISPLAY_QR).data))
+            }
+            utility::FOOTER => Hints::Back.leaf(),
+            utility::QR => Leaf::Custom(Custom {
+                draw: xp_qr_leaf,
+                text: payload,
+                words: [0; 2],
+            }),
+            _ => return None,
+        })
+    }
+
+    #[no_mangle]
+    unsafe extern "C" fn xp_qr_leaf(
+        leaf: *const c_void,
+        plan: Raw,
+        command: &Command,
+        clip: Rect,
+    ) -> bool {
+        let text = (*leaf.cast::<Custom>()).text;
+        let (Some(app), Some(text)) = (crate::app::app(), text.bytes()) else {
+            return false;
+        };
+        let encode = app.epub.child_drawing.qr;
+        qr_plan::record(app.resources, encode, plan, command.rect, clip, text)
+    }
+
+    #[inline(never)]
+    pub(super) unsafe fn show<'a>(
+        layout: *mut utility::Layout,
+        scene: &'a Scene<'_>,
+        payload: abi::Text,
+    ) -> Option<Update<'a>> {
+        let app = crate::app::app()?;
+        let commands: &[Command; 4] = scene.commands.try_into().ok()?;
+        let shown = layout.cast::<Shown>();
+        ptr::addr_of_mut!((*shown).commands).write(commands);
+        ptr::addr_of_mut!((*shown).payload).write(payload);
+        let describe = |handle| leaf(app, payload, handle);
+        slot::show(app, scene, &describe, None, layout.cast(), &SCREEN)
+    }
+
+    // Both live and detached reads require the displayed record. The copy owns the exact
+    // payload bytes before a visitor reads it.
+    #[no_mangle]
+    unsafe extern "C" fn xp_qr_replay(
+        slot: Raw,
+        visit: Use,
+        context: Raw,
+        out: Raw,
+        _repeat: bool,
+    ) -> bool {
+        use utility::{FOOTER, HEADER, QR};
+        if slot.is_null() || visit.is_some() != out.is_null() || !xp_native_simple_current(slot) {
+            return false;
+        }
+        let shown = slot.cast::<Shown>();
+        let commands = &*(*shown).commands;
+        let payload = (*shown).payload;
+        if commands[0].kind != Kind::Clear as u8
+            || commands[1..]
+                .iter()
+                .zip([HEADER, QR, FOOTER])
+                .any(|(c, id)| {
+                    c.kind != Kind::Bitmap as u8 || c.resource != id || c.generation != 1
+                })
+        {
+            return false;
+        }
+        let Some(app) = crate::app::app() else {
+            return false;
+        };
+        let describe = |handle| leaf(app, payload, handle);
+        let below = ptr::null_mut();
+        slot::copy(
+            app,
+            commands,
+            &describe,
+            below,
+            slot.cast(),
+            visit,
+            context,
+            out,
+        )
     }
 }

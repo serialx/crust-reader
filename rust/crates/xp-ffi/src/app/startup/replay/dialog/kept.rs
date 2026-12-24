@@ -1,11 +1,16 @@
 //! The delete question that stays on the panel while the screen after it opens. The dialog and its
 //! labels have ended by then, so the title is copied. The heading and the buttons are translations.
-use super::{xp_native_dialog_begin, Raw, Use};
+use super::{Hints, Raw, Slot, Use};
 use crate::app::{
     app,
+    dialog::replay::question,
     scene::{
         kept::{self, Head},
-        kept_list::{self, Picture},
+        list::{
+            leaves::Leaf,
+            memo::{self, Kept},
+        },
+        slot,
     },
 };
 use alloc::alloc::{alloc, dealloc, Layout};
@@ -13,7 +18,8 @@ use core::{
     ffi::CStr,
     ptr::{self, NonNull},
 };
-use xp_core::i18n::ids::STR_DELETE_ITEM_CONFIRM;
+use xp_core::i18n::ids::{STR_CANCEL, STR_CONFIRM, STR_DELETE_ITEM_CONFIRM};
+use xp_ui::utility::{FOOTER, TITLE};
 
 extern crate alloc;
 
@@ -50,21 +56,31 @@ static QUESTION: kept::Operations = kept::Operations {
 /// Without a copy of the title the question is not kept, and the dialog then forgets it.
 pub(super) unsafe fn keep(slot: Raw, body: *const u8, selection: u8) {
     if let Some(title) = Title::copy(body) {
-        kept_list::keep(slot, &QUESTION, || Question { title, selection });
+        let shown = (*slot.cast::<Slot>()).memo();
+        memo::keep(&shown, &QUESTION, || Question { title, selection });
     }
 }
 
-unsafe fn rebuild(picture: &Picture<Question>, out: Raw) -> bool {
+unsafe fn rebuild(kept: &Kept<Question>, out: Raw) -> bool {
     let Some(app) = app() else { return false };
-    let question = &picture.operands;
-    !xp_native_dialog_begin(
-        picture.slot(),
-        app.resources.translate(STR_DELETE_ITEM_CONFIRM).data,
-        question.title.0.as_ptr(),
-        question.selection,
-        out,
-    )
-    .is_null()
+    let shown = &kept.operands;
+    let text = |id| app.resources.translate(id).data;
+    let labels = [
+        text(STR_DELETE_ITEM_CONFIRM),
+        shown.title.0.as_ptr().cast_const(),
+        text(STR_CANCEL),
+        text(STR_CONFIRM),
+    ];
+    let describe = |handle: u32| {
+        if handle == FOOTER {
+            return Some(Hints::Choices.leaf());
+        }
+        Leaf::label(*labels.get(handle.wrapping_sub(TITLE) as usize)?)
+    };
+    question(app, shown.selection, &labels, |scene| {
+        slot::repeat(app, scene, &describe, &kept.memo, out)
+    })
+    .unwrap_or(false)
 }
 
 #[no_mangle]
@@ -75,10 +91,10 @@ unsafe extern "C" fn xp_delete_kept_rows(
     out: Raw,
     _: bool,
 ) -> bool {
-    kept_list::lend(head, visit, context, out, rebuild)
+    memo::lend(head, visit, context, out, rebuild)
 }
 
 #[no_mangle]
 unsafe extern "C" fn xp_delete_kept_destroy(head: *mut Head) {
-    kept::destroy::<Picture<Question>>(head)
+    kept::destroy::<Kept<Question>>(head)
 }

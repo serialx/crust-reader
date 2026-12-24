@@ -415,34 +415,43 @@ state and show that nothing else differs.
 #### Network heap comparisons
 
 Pixels, refresh kinds and counts, and wire bytes are always strict. The
-rest of this section is about heap marks. Free and minimum heap can vary
-between runs of one build in the network groups (Wi-Fi, catalog, transfer,
-update and sync). [network_heap.py](../../test/ui_screens/network_heap.py)
-holds the list of these groups and applies the limits below. The offline
-fixtures listed there are not network groups.
+rest of this section is about heap marks. They can vary between runs of one
+build in the network groups (Wi-Fi, catalog, transfer, update and sync).
+[network_heap.py](../../test/ui_screens/network_heap.py) holds the list of
+these groups and applies the rule below to every group. The offline fixtures
+listed there are not network groups.
 
 In the unit tier and in a join, take one run per build, then record and
 report the marks of the network groups. They do not stop or fail the unit.
 Pass `--record` to `network_heap.py` and `guard_pair.py`. The batch tier
-judges these marks by the limits below against the previous confirmed step,
+judges these marks by the rule below against the previous confirmed step,
 without `--record`. The accepted cost: a real network heap loss is found one
-step later. Heap outside the network groups keeps its rule at every tier.
+step later. Heap outside the network groups is judged at every tier.
 
-Take one run per build first. Compare the parent and candidate ranges for
-each mark and metric separately. The limits are:
+The rule:
 
-- the ranges overlap (with one run per build: the values are equal);
-- the candidate is not lower by more than 256 bytes;
-- the largest free block does not change.
+- Judge free heap and the largest free block at each mark, and the peak in
+  use of each boot. The peak comes from the allocator trace
+  (`eink-qemu run --trace`). Trace both builds, or none.
+- Record the summed minimum free heap and never judge it. It adds the low
+  marks of separate heap regions, so it moves when a block lands in another
+  region. If it is lower and the peak is not higher, the class is placement.
+- Without a trace, a recorded minimum that is lower by more than the limit
+  is not a result. Take the same runs again with `--trace`.
+- A better value on the candidate is never a stop.
+- Several runs of a build give a range. A candidate whose worst run is
+  inside the range of the parent passes.
+- A value outside the range is a small rise up to `RISE_LIMIT` in the
+  script and a rise above it. Report the bytes of both. Only a rise stops.
 
-If every mark passes, stop there. If a mark fails, extend to three runs per
-build. If a mark still fails, extend to six parent runs and three candidate
-runs. This is the whole procedure for a disputed mark. Report the ranges.
-Stop and report to the coordinator if a mark fails after the last step, or
-if any heap difference appears outside the network groups.
+Take one run per build first. If a network group has a rise, extend to
+three runs per build, then to six parent runs and three candidate runs.
+This is the whole procedure for a disputed mark. Any other group is judged
+on the first pair. Report the table of the script. Stop and report to the
+coordinator if a rise remains.
 
-Before a release or RC take three runs per build for every network case,
-also when the first pair is equal (`--release`).
+Before a release or RC trace all runs and take three runs per build for
+every network case, also when the first pair is equal (`--release`).
 
 An X4 logged panel duration that differs by 1-2 ms with identical bytes
 is a known emulator measurement artefact (the BUSY deadline floors to

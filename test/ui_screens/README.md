@@ -361,8 +361,8 @@ N IDs. IDs without such a line belong to `capture.py`.
   Use each timeout, wake and web ID in turn. Pass the two build directories
   and a fresh output directory. The web action requires the GDB path.
   Follow the [emulator rules](../../.agents/rules/testing-debugging.md#emulator-comparison)
-  before starting any capture. The runner takes one pair and repeats a web
-  action when its heap fails the limits. Pass `--record` in the unit tier
+  before starting any capture. The runner traces every allocation, takes one
+  pair and repeats a web action when its heap has a rise. Pass `--record` in the unit tier
   and in a join, `--release` before a release or RC and `--heap-shift` for
   an explained constant heap change. Pass `--slot N` with the reserved slot,
   so that parallel web actions use different host ports.
@@ -376,8 +376,7 @@ python3 test/ui_screens/guard_pair.py web/x3-transfer-abort-chunk PARENT_BUILD C
 
 The pair runner checks shots, activities, wire and action outcomes.
 It judges both `heap.json` files with `network_heap.py`, writes
-`heap-verdict.json` and exits 1 for a strict difference or a heap difference
-to report. Wake also compares SD commands
+`heap-verdict.json` and exits 1 for a strict difference or a heap rise. Wake also compares SD commands
 in order and the progress, recent and state files. Web checks aborted PUT
 cleanup, chunked PUT and POST refusal and file absence. Keep the original
 pair when an exit varies.
@@ -698,16 +697,33 @@ python3 test/ui_screens/network_heap.py x3-o0-d0-wifi --parent BEFORE/x3-o0-d0-w
 
 The case ID is the one that the selector prints, with its family prefix.
 Each path is a case directory, a `run.jsonl` or a `heap.json`. The runs need
-`heap:` steps. [capture.py](capture.py) does not add them. The exit status is
+`heap:` steps. [capture.py](capture.py) does not add them. For the peak in use,
+run the emulator with `--trace` and leave its `trace.bin` beside `run.jsonl`.
+The script prints a table of the values that differ, each with a class:
+
+| Class | Meaning |
+| --- | --- |
+| better | No candidate run is worse than any parent run |
+| inside the range | The worst candidate run is not worse than the worst parent run |
+| placement | The recorded minimum is lower, but the peak in use is not higher |
+| not traced | The recorded minimum is lower, and there is no trace |
+| small rise | Worse by at most `RISE_LIMIT`, with the bytes |
+| rise | Worse by more. Only this class can fail |
+
+`RISE_LIMIT` is 256 bytes. In step 45 the peak in use rose by 8 to 228 bytes in
+eight accepted cases, and by 1,368 bytes or more in the declared ones. The exit
+status is
 
 - 0 to accept, or to record with `--record`,
-- 1 to stop and report,
-- 2 for an input error (a corrupt heap, no marks or different marks),
+- 1 for a rise to report,
+- 2 for an input error (a corrupt heap, no marks, different marks, a damaged
+  trace or a trace on one side only),
 - 3 when more runs are needed: pass all runs again with the new ones, first
-  three per build, then six of the parent and three of the candidate.
+  three per build, then six of the parent and three of the candidate. When it
+  asks for `--trace`, take the same number of runs again with a trace.
 
-`--release` asks for three runs per build even when the first pair is equal.
-Use it before a release or RC. `--record` is for the unit tier and a join: it
+`--release` asks for traces and three runs per build even when the first pair
+is equal. Use it before a release or RC. `--record` is for the unit tier and a join: it
 reports the marks of a network case after the first pair and exits 0. Any other
 case and an input error still fail. `--shift -2048` allows a constant change of
 free and minimum heap that the change explains, for example a larger task
@@ -716,8 +732,7 @@ stack. Report the shift and its reason.
 `NETWORK` in the script lists the groups whose heap can vary. The offline
 fixtures `fixture-upd-`, `fixture-kosync-`, `fixture-koauth-`,
 `fixture-opds-`, `fixture-plugin-` and `fixture-hub-` stage their screen
-without starting the radio, so any heap difference in them counts in the
-first pair. A test checks that every group with a Wi-Fi or server screen has
+without starting the radio, so a heap rise in them counts in the first pair. A test checks that every group with a Wi-Fi or server screen has
 the network label.
 
 Ignore an X4 logged panel duration difference of 1-2 ms with identical

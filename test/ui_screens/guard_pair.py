@@ -162,7 +162,7 @@ def run(args, build, root, identity):
         assets.append((root / file, '/.crosspoint'))
     (root / 'steps').write_text('\n'.join(sequence) + '\n')
     cmd = [identity['cli'], 'run', build, '--machine', args.case.split('/')[1][:2],
-           '--qemu', Path(identity['qemu']).parent, '--sleep', 'off', '--rtc', '2026-01-01T09:00:00',
+           '--qemu', Path(identity['qemu']).parent, '--sleep', 'off', '--trace', '--rtc', '2026-01-01T09:00:00',
            '--input-quiet', '200', '--timeout', '90', '--out', root / 'run', '--script', root / 'steps',
            '--qemu-arg=-plugin', f"--qemu-arg={identity['wire_plugin']},out={root}/wire"]
     if args.case.startswith('wake/'):
@@ -179,7 +179,7 @@ def run(args, build, root, identity):
 
 
 def compare_pairs(case, take, release=False, shift=0, record=False):
-    """Take one pair. Extend only a network case whose heap fails the limits."""
+    """Take one pair. Extend only a network case whose heap has a rise."""
     readings = dict(parent=[], candidate=[])
     results = dict(parent=[], candidate=[])
     network = network_heap.is_network(case)
@@ -192,9 +192,9 @@ def compare_pairs(case, take, release=False, shift=0, record=False):
                     results[side].append(result)
                     readings[side].append(heap)
         heap = network_heap.judge(readings['parent'], readings['candidate'], network, shift, release, record)
-        if heap['action'] != 'more':
+        if heap['action'] != 'more' or tuple(heap['next']) == target:
             break
-        target = heap['next']
+        target = tuple(heap['next'])
     first = results['parent'][0]
     differences = {side: sorted({k for result in results[side] for k in first if first[k] != result[k]})
                    for side in results}
@@ -232,13 +232,13 @@ def main():
 
     def take(side, number):
         root = args.out / (side if number == 1 else f'{side}-{number}')
-        return run(args, builds[side], root, identity), network_heap.read(root / 'heap.json')
+        return run(args, builds[side], root, identity), network_heap.read(root)
 
     differences, heap = compare_pairs(args.case, take, args.release, args.heap_shift, args.record)
     capture.save(args.out / 'heap-verdict.json', heap)
     print('Strict differences', differences['candidate'], 'parent against itself', differences['parent'], 'in', args.out)
     network_heap.report(args.case, heap)
-    return bool(differences['candidate'] or differences['parent'] or heap['action'] == 'stop')
+    return bool(differences['candidate'] or differences['parent'] or heap['action'] not in ('accept', 'record'))
 
 
 if __name__ == '__main__':

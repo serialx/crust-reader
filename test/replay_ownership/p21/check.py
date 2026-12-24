@@ -32,7 +32,7 @@ FAULTS = {
     "an uncharged page plan": ("page.rs", "            page.plan_bytes(),\n", "            0,\n"),
     "a page plan left out of the size": ("page.rs", "page + f.bytes()", "f.bytes()"),
     "the orientation of the moment": ("page.rs", "            self.orientation,\n", "            white::orientation(),\n"),
-    "live labels in a repeat": ("page.rs", "saved: self.saved,", "saved: ptr::null_mut(),"),
+    "live labels in a repeat": ("page.rs", "saved: self.saved.cast(),", "saved: ptr::null(),"),
     "another highlight": ("page.rs", "selection: self.selection,", "selection: self.selection + 1,"),
     "kept page pixels": ("page.rs", "page.release_pixels();", ""),
     "a page released before the dialog": ("page.rs", "        self.frame = None;\n    }\n}", "        self.page = None;\n    }\n}"),
@@ -45,15 +45,15 @@ FAULTS = {
 
 def extract(work):
     header = (ROOT / "src/components/OptionPopup.h").read_text()
-    source = (ROOT / "src/components/OptionPopup.cpp").read_text()
+    copy = (HERE.parent / "reference/SavedOptionDialog.inc").read_text()
     (work / "widget.inc").write_text("\n".join(definition(header, s) for s in (
         "size_t optionCount() const { return ownedStrings", "const char* caption() const { return title",
         "const char* subject() const { return headline", "const char* body() const { return message",
         "const char* optionLabel(unsigned i) const { return ownedStrings")))
-    saved = definition(header, "class SavedOptionDialog {") + ";"
+    saved = definition(copy, "class SavedOptionDialog {") + ";"
     (work / "saved.inc").write_text(saved)
     (work / "methods.inc").write_text(
-        definition(source, "std::unique_ptr<SavedOptionDialog> SavedOptionDialog::capture(")
+        definition(copy, "std::unique_ptr<SavedOptionDialog> SavedOptionDialog::capture(")
         .replace("makeUniqueNoThrow<", "allocate<"))
     (work / "request.inc").write_text(REQUEST)
     app = ROOT / "rust/crates/xp-ffi/src/app"

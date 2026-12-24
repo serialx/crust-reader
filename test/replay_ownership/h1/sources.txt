@@ -33,7 +33,7 @@ list->source = {r.receipt, r.replay}
 return r.frame->paintRows(r.out, r.first, r.count);
 display.deferResidentBaseline(r.baseline)
 publishPresentation(popup, replay)
-XP_EPUB_OPTIONS{ ReaderOptionAccess::start, ReaderOptionAccess::open, ReaderOptionAccess::hit, ReaderOptionAccess::finish, #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 [] { return renderer.presentationSource(); }, ReaderOptionAccess::pending, ReaderOptionAccess::borrow, [](const OptionPopup* p) -> int32_t { return p->currentSelection(); }, UI_12_FONT_ID, #if FREEINK_UC8253_RESIDENT_ONLY ReaderOptionAccess::remember, ReaderOptionAccess::read, [](const OptionPopup* p) { return SavedOptionDialog::capture(*p).release(); }, [](SavedOptionDialog* p) { delete p; }, #endif #endif }
+XP_EPUB_OPTIONS{ ReaderOptionAccess::start, ReaderOptionAccess::open, ReaderOptionAccess::hit, ReaderOptionAccess::finish, #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 [] { return renderer.presentationSource(); }, ReaderOptionAccess::pending, ReaderOptionAccess::borrow, [](const OptionPopup* p) -> int32_t { return p->currentSelection(); }, UI_12_FONT_ID, #if FREEINK_UC8253_RESIDENT_ONLY ReaderOptionAccess::remember, ReaderOptionAccess::read, ReaderOptionAccess::viewport, #endif #endif }
 .display_source = physicalDisplaySource,
 [src/activities/reader/SelectionIo.cpp]
 renderer.forgetDirectPresentation(storage)
@@ -495,14 +495,11 @@ Bands::new( raw, xp_manual_sync_replay, arena.capacity(), ptr::null_mut(), false
 binding.borrow(live, take, context, rows, repeat)
 [rust/crates/xp-ffi/src/app/epub/manual_sync.rs]
 (XP_READER_SYNC.forget)(self.raw())
-[rust/crates/xp-ffi/src/app/epub/option_popup/layer.rs]
-xp_native_toolbar_prepare(operation: u8, request: *mut c_void)
-xp_native_toolbar_prepare(0, ptr::from_mut(&mut request).cast())
 [rust/crates/xp-ffi/src/app/epub/option_popup/page.rs]
 page.prepare()
-white::oriented( self.orientation, &Source { live, saved: self.saved, selection: self.selection, title: true, }, page.plan_bytes(), )
-XP_EPUB_OPTIONS.rows.white.release)(self.saved)
-XP_EPUB_OPTIONS.rows.white.save)(live)
+white::oriented( self.orientation, &Source { live, saved: self.saved.cast(), selection: self.selection, title: true, }, page.plan_bytes(), )
+saved::release(self.saved)
+saved::xp_option_copy(live)
 let operations = if repeat { &REPEAT } else { &ONCE };
 Loan::new(Box::into_raw(dialog).cast(), operations)
 fn xp_option_page_band(raw: Raw, first: i32, count: i32)

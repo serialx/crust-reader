@@ -1,61 +1,39 @@
-"""The path from a frozen option popup to its label follows linked calls only."""
+"""The path from an option popup to its label uses the Rust painter, never the native one."""
 import unittest
 
 from overlay_rebind import route_dialog
+import popup_layer as popups
 
-HELPER = "void OptionPopup::paintContent<true, OptionPopup, 17u>(x)"
-PAINT = "void option_dialog::paint<17u, OptionPopup::paintContent<true, OptionPopup, 17u>(x)::{lambda(int)#1}>(y)"
-STEP = PAINT.removeprefix("void ") + "::{lambda(char const*, freeink::ui::TextStyle)#1}::operator()(z) const"
-LINES = "option_dialog::paintLines(x)"
-LAYOUT = "void freeink::ui::layoutText<option_dialog::paintLines(x)::{lambda(z)#1}>(y)"
-ARGS = "(freeink::ui::Rect, char const*, freeink::ui::TextStyle)"
-TEXT = "freeink::ui::GfxRendererTarget::text" + ARGS
-RECORDED = "RecordingUiTarget::text" + ARGS
 SDK_LAYOUT = "void freeink::ui::layoutText<freeink::ui::optionDialog<17u>(x)>(y)"
-SITE = "  4200: 000780e7 jalr\ta5\n"
+SDK_BUTTON = "void freeink::ui::button<17u>(x)"
+START = "ReaderOptionAccess::start(x)"
+CLONE = "refreshSharedUiThemeTokens(short) [clone .isra.0]"
+PAINT = ["xp_ffi::app::text_paint::paint", "xp_ffi::app::text_paint::draw", "<xp_ffi::text_run::Run>::paint_styled"]
 
 
-def call(name):
-    return f"  4200: 0ef jal\t42000000 <{name}>\n"
+def route(*sdk):
+    steps = ["start", *sdk, "end"]
+    route_dialog(steps, 1, lambda prefix: START, {START: f"<{CLONE}>"})
+    return steps
 
 
 class OptionDialog(unittest.TestCase):
-    def setUp(self):
-        self.blocks = {HELPER: call(PAINT), PAINT: call(STEP) + SITE, STEP: call(LINES), LINES: call(LAYOUT),
-                       LAYOUT: SITE, RECORDED: call(TEXT), TEXT: ""}
-
-    def route(self, *sdk):
-        def edge(a, b):
-            assert f"<{b}>" in self.blocks[a], (a, b)
-            return a, b
-
-        att, steps = dict(edges=[]), ["start", HELPER, *sdk, TEXT, "end"]
-        route_dialog(steps, 1, dict.fromkeys(self.blocks), self.blocks, att, {}, "label", edge)
-        return steps[2:-2], [(e["caller"], e["callee"]) for e in att["edges"]]
-
     def test_both_paths(self):
-        self.assertEqual(self.route("void freeink::ui::button<17u>(x)"), ([PAINT, RECORDED], [(PAINT, RECORDED)]))
-        self.assertEqual(self.route(SDK_LAYOUT, "width"),
-                         ([PAINT, STEP, LINES, LAYOUT, RECORDED], [(LAYOUT, RECORDED)]))
-        self.blocks[PAINT] = call(LINES) + SITE
-        self.assertEqual(self.route(SDK_LAYOUT, "width")[0], [PAINT, LINES, LAYOUT, RECORDED])
+        native = ("target text", "xp_native_draw_pixels")
+        self.assertEqual(route(SDK_BUTTON, *native), ["start", popups.DIALOG, popups.DIALOG_PAINT, *PAINT, "end"])
+        self.assertEqual(route(SDK_LAYOUT, "width", *native),
+                         ["start", popups.DIALOG, popups.DIALOG_PAINT, popups.DIALOG_LINES, *PAINT, "end"])
 
-    def test_a_missing_call_stops_the_audit(self):
-        for name in (HELPER, STEP, LINES, LAYOUT, RECORDED):
-            with self.subTest(name=name):
-                self.setUp()
-                self.blocks[name] = ""
-                with self.assertRaises(AssertionError):
-                    self.route(SDK_LAYOUT, "width")
-        self.setUp()
-        self.blocks[PAINT] = ""
+    def test_the_theme_is_read_before_the_painter(self):
+        self.assertEqual(route("refreshSharedUiThemeTokens(target)", "refreshSharedUiThemeTokens(short)"),
+                         ["start", popups.DIALOG, popups.DIALOG_SOURCE + "begin", START,
+                          CLONE, "end"])
+
+    def test_another_ending_stops_the_audit(self):
         with self.assertRaises(AssertionError):
-            self.route("void freeink::ui::button<17u>(x)")
-
-    def test_other_endings_stay(self):
-        steps = [HELPER, "refreshSharedUiThemeTokens(x)", "end"]
-        route_dialog(steps, 0, {}, {}, {}, {}, "theme", None)
-        self.assertEqual(steps, [HELPER, "refreshSharedUiThemeTokens(x)", "end"])
+            route("other", "xp_native_draw_pixels")
+        with self.assertRaises(ValueError):
+            route(SDK_BUTTON, "target text")
 
 
 if __name__ == "__main__":

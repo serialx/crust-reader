@@ -209,8 +209,8 @@ def exclusion(chain, mode, target):
         # Only OwnedPresentation::visit or the exact renderer splash.
         return "navigation-origin"
     # epub/children/owned.rs:129-141, files/device/paint.rs:514-521,
-    # library_list/session/paint.rs:535-547 and epub/option_popup.rs:359-391,
-    # 405-412 require the exact menu/list slot. Selection passes its own
+    # library_list/session/paint.rs:535-547 and epub/option_popup.rs:430-462,
+    # 476-483 require the exact menu/list slot. Selection passes its own
     # dictionary source (epub/children/selection_render.rs:106-114,
     # epub/children/publication.rs: current).
     if len(asked) > 1 and asked[-1] == OPTION and asked[-2] in (

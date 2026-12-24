@@ -73,7 +73,7 @@ TRIGGERS = {
 TRIGGERS.update({f'screenshot-{kind}': [*CHORD, 'wait:6', 'wait-quiet:2'] for kind in KEPT})
 PAGE = 'screenshot-image-page'  # The first screen of menu-screenshot, below its menu.
 READ_LABELS = 'NextBookFinder::readNextLabels('
-COPY_OPTIONS = 'SavedOptionDialog::capture('
+COPY_OPTIONS = 'xp_option_copy'
 FEEDBACK = 'xp_ffi::app::screenshot::feedback'
 # A far call is auipc and jalr. The jalr alone is replaced: ra is free there.
 INSTALL_CALL = r'^jalr?\b.*<xp_native_screen_replace_pending>'
@@ -99,7 +99,7 @@ RESET_PAGE = '''
  ret
 '''
 RETURN_ERROR = bytes.fromhex('7d558280')  # li a0,-1 and ret
-RETURN_NOTHING = bytes.fromhex('2320050082800100')  # sw zero,0(a0) and ret and nop: an empty unique_ptr
+RETURN_NOTHING = bytes.fromhex('01458280')  # li a0,0 and ret: no copy
 REFUSE = bytes.fromhex('01450100')  # li a0,0 and nop, in place of a call
 IGNORE = bytes.fromhex('05450100')  # li a0,1 and nop: the refusal is lost
 PICTURE = (96, 128)  # sleep-overlay.bmp, in the middle of the panel

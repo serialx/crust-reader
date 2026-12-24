@@ -25,7 +25,7 @@ def _guarded(*names):
     return {n + end for n in names for end in ("", GUARDED)}
 
 
-# option_popup.rs:379 compiles the stored popup out.
+# option_popup.rs:450 compiles the stored popup out.
 POPUPS = {f"owned-{owner}-popup-theme" for owner in ("menu", "clippings")} | _guarded(
     "o5a-physical-8-popup_process_render",
     *(f"owned-{owner}-popup-{line}-glyph-error" for owner in ("menu", "clippings")

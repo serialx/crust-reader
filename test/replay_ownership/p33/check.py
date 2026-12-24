@@ -101,8 +101,25 @@ fn main() {
 
 
 def saved(work, change=None):
-    """Paint native copies with the shipping saved.rs and text_fit.rs."""
+    """Paint widgets and copies with the shipping saved.rs and text_fit.rs."""
     load("h7").extract(work)
+    options = (SRC / "app/epub/option_popup.rs").read_text()
+    # The doubles stand for the C3 build, so its conditions fall away.
+    source = [re.sub(r"#\[cfg\(all\(.*?\)\)\]\n", "", definition(options, anchor), flags=re.S)
+              for anchor in ("struct Source {", "impl Source {")]
+    (work / "app/option_popup").mkdir(parents=True)
+    (work / "app/option_popup/source.rs").write_text("#[repr(C)]\npub " + "\n".join(source) + "\n")
+    access = (ROOT / "src/activities/reader/RustEpubResources.cpp").read_text()
+    (work / "access.inc").write_text("#define FREEINK_UC8253_RESIDENT_ONLY 1\n" + "\n".join(
+        definition(access, anchor) for anchor in (
+            "static int32_t start(const Source*", "static int32_t open(const Source*", "static XpAppText hit(const Source*",
+            "static const char* borrow(", "static int32_t viewport(")))
+    popup = (ROOT / "src/components/OptionPopup.h").read_text()
+    copy = popup[popup.index("class SavedOptionDialog;"):]
+    copy = copy[:copy.index("#endif")].replace("SavedOptionDialog", "RustCopy")
+    (work / "copy.inc").write_text(replace_once(replace_once(
+        copy, "free(storage);", "p33_release(0, static_cast<uint8_t*>(storage));"),
+        "free(copy);", "p33_release(0, static_cast<uint8_t*>(copy));"))
     main = (HERE / "saved.rs").read_text()
     # A module inside `mod app` looks for its file in the directory `app`.
     for file, at in ((SRC / "app/epub/option_popup/saved.rs", "app/option_popup"), (SRC / "app/text_fit.rs", "app"),
@@ -118,7 +135,8 @@ def saved(work, change=None):
     lib, exe = work / "libsaved.a", work / "saved"
     run(*RUSTC, "--cfg", 'feature="app-test"', "--crate-type=staticlib", "-Cpanic=abort", work / "main.rs", "-o", lib,
         capture_output=bool(change))
-    run(*CXX, "-O1", "-I", work, "-I", ROOT / "lib/Memory", "-I", SDK / "include", HERE / "Saved.cpp",
+    run(*CXX, "-O1", "-I", work, "-I", ROOT / "lib/Memory", "-I", SDK / "include",
+        "-I", ROOT / "rust/crates/xp-ffi/include", HERE / "Saved.cpp",
         SDK / "src/FreeInkUI.cpp", lib, "-ldl", "-pthread", "-o", exe)
     run(exe, stdout=subprocess.DEVNULL if change else None, timeout=60)
 
@@ -219,10 +237,15 @@ SAVED_FAULTS = (
     ("a line at the left edge", "cmd.rect.x = left + (cmd.rect.w - width).max(0) / 2;", ""),
     ("a lost ellipsis", "index == limit && !next.is_empty()", "false"),
     ("a split code point", "while n > 0 && buffer[n] & 0xc0 == 0x80 {", "while false {"),
-    ("a selection below the first row", "index == selection", "index == selection - first"),
+    ("a selection below the first row", "index, index == selection,", "index, index == selection - first,"),
     ("a bar without its offset", "track.y + offset as i16", "track.y"),
     ("a border that is always drawn", "if l.popup_border != 0 {", "{"),
     ("a refused window", "first > count - visible", "first >= count - visible"),
+    ("a copy of the wrong rows", "_ => (first + i as i32) as u32 - 1", "_ => i as u32 - 1"),
+    ("a subject that is the body", "1 | 2 => i as u32 - 1", "1 | 2 => 2 - i as u32"),
+    ("a copy without an end", "    let mut at = allocate(bytes);", "    let mut at = allocate(bytes - 1);"),
+    ("a lost block after a refusal", "        release(copy);\n        return ptr::null_mut();", "        return ptr::null_mut();"),
+    ("a pressed row like a selected one", "state == 2 || (state == 1 && radius > 0)", "state != 0 && radius > 0"),
 )
 LAYER_FAULTS = (
     ("a dropped upper layer", ".take(self.count.into())", ".take(1)"),

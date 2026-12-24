@@ -1,16 +1,22 @@
-// The native saved dialog against the Rust painter of the same copy.
-// check.py extracts the native text with ../h7/check.py.
+// The native painter of a widget and of its copy against the Rust painter and the Rust copy.
+// check.py extracts the native text with ../h7/check.py and the shipping ReaderOptionAccess.
 #include <FreeInkUI.h>
 #include <Memory.h>
+#include <xp_app.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
-struct GfxRenderer {};
+struct GfxRenderer {
+  int getScreenWidth() const { return 320; }
+  int getScreenHeight() const { return 800; }
+};
 static GfxRenderer renderer;
 struct Rect {};
 using Trace = std::vector<std::string>;
@@ -62,7 +68,7 @@ struct GfxRendererTarget : DrawTarget {
 };
 }  // namespace freeink::ui
 namespace fui = freeink::ui;
-#include "../../../src/components/OptionDialogPaint.h"
+#include "../reference/OptionDialogPaint.h"
 static void paintOptionHints(GfxRenderer&) {}
 static fui::GfxRendererTarget makeUiTarget(const GfxRenderer&) { return {}; }
 static fui::ThemeTokens refreshSharedUiThemeTokens(fui::GfxRendererTarget&) {
@@ -87,8 +93,9 @@ class OptionPopup {
   std::vector<std::string> ownedStrings;
   mutable int firstOption = 0, visibleOptions = 0;
   mutable std::atomic<int> pendingScroll{0}, selectedIndex{0};
-  mutable std::atomic<bool> followSelection{true}, uiReady{false};
+  mutable std::atomic<bool> followSelection{true}, uiReady{false}, active{true};
   mutable fui::InteractionBuffer<17> interactions;
+  bool isActive() const { return active; }
   void paintFrozen(GfxRenderer&, int) const;
 #include "widget.inc"
 };
@@ -98,11 +105,59 @@ std::unique_ptr<T> allocate(Args... args) {
 }
 #include "saved.inc"
 
+static XpAppText text(const std::string& s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }
+static void refreshSharedUiThemeTokens(int line) { assert(line == 16); }
+struct ReaderOptionAccess {
+  struct Source {
+    OptionPopup* live;
+    const void* saved;
+    int16_t selection;
+    bool title;
+  };
+#include "access.inc"
+};
+extern "C" {
+extern const struct {
+  int32_t (*begin)(const ReaderOptionAccess::Source*, int16_t, XpAppText*, XpUiRect*);
+  int32_t (*window)(const ReaderOptionAccess::Source*, XpUiRect, int32_t, int32_t*);
+  XpAppText (*row)(const ReaderOptionAccess::Source*, XpUiRect, int32_t, bool, uint8_t*);
+  const char* (*label)(const void*, uint32_t);
+  int32_t (*visible)(const OptionPopup*, int32_t*);
+} XP_EPUB_OPTIONS{ReaderOptionAccess::start, ReaderOptionAccess::open, ReaderOptionAccess::hit,
+                  ReaderOptionAccess::borrow, ReaderOptionAccess::viewport};
+}
+
 struct Facts {
   fui::Rect safe;
   int32_t radius, invertFill, border;
 };
-extern "C" bool p33_paint(const SavedOptionDialog*, int selection, const Facts*);
+class RustCopy;
+extern "C" void p33_free(RustCopy*);
+extern "C" uint8_t* p33_allocate(uint8_t domain, size_t bytes);
+extern "C" void p33_release(uint8_t domain, uint8_t* block);
+// SavedOptionDialog of OptionPopup.h, which frees a copy without a call into Rust.
+#include "copy.inc"
+extern "C" bool p33_paint(OptionPopup* live, const RustCopy*, int selection, const Facts*);
+extern "C" void p33_title(const RustCopy*, bool caption, XpAppText*);
+static int blocks, attempts, deny;
+extern "C" uint8_t* p33_allocate(uint8_t domain, size_t bytes) {
+  assert(domain == 0 && bytes);
+  if (++attempts == deny) return nullptr;
+  ++blocks;
+  // The length stays in front of the block and a mark behind it, so a short block is seen.
+  auto* block = static_cast<uint8_t*>(malloc(sizeof(size_t) + bytes + 1));
+  memcpy(block, &bytes, sizeof bytes);
+  block[sizeof(size_t) + bytes] = 0x5a;
+  return block + sizeof(size_t);
+}
+extern "C" void p33_release(uint8_t domain, uint8_t* block) {
+  assert(domain == 0 && block);
+  --blocks;
+  size_t bytes;
+  memcpy(&bytes, block - sizeof(size_t), sizeof bytes);
+  assert(block[bytes] == 0x5a);
+  free(block - sizeof(size_t));
+}
 extern "C" void p33_shape(const int16_t* r, int paint, int radius, int width) {
   rust.push_back(fui::line(width ? "stroke" : "fill", {r[0], r[1], r[2], r[3]}, paint, radius, width));
 }
@@ -110,6 +165,15 @@ extern "C" void p33_text(const int16_t* r, int paint, bool bold, bool centered, 
   if (*s) rust.push_back(fui::label({r[0], r[1], r[2], r[3]}, paint, bold, centered, lines, s));
 }
 extern "C" int p33_measure(const char* s, int bold) { return fui::measure(s, bold); }
+
+static int differs(const char* what, unsigned at, bool painted) {
+  printf("%s, case %u, painted %d\n", what, at, painted);
+  for (size_t i = 0; i < std::max(rust.size(), native.size()); ++i) {
+    const auto n = i < native.size() ? native[i] : "-", r = i < rust.size() ? rust[i] : "-";
+    if (n != r) printf("native %s\nrust   %s\n", n.c_str(), r.c_str());
+  }
+  return 1;
+}
 
 int main() {
   const std::string words = "Remove this very long title from Recent Books and also from every other list on the card";
@@ -120,7 +184,7 @@ int main() {
                                "Unbreakable" + std::string(260, 'w') + " end",
                                "한국어 제목이 여러 줄로 나뉘는 경우를 확인하는 아주 긴 문장 하나이며 마지막 줄에서 "
                                "생략 부호가 붙어야 하는 길이"};
-  unsigned cases = 0, scrolled = 0, clipped = 0;
+  unsigned cases = 0, scrolled = 0, clipped = 0, pressed = 0;
   for (const auto& title : texts)
     for (const auto& subject : texts)
       for (const auto& body : texts)
@@ -130,41 +194,83 @@ int main() {
             fui::invertFill = variant != 3;
             fui::radius = variant < 4 ? variant * 4 : 0;
             fui::border = variant == 5 ? 0 : 2;
-            OptionPopup popup;
-            popup.title = title;
-            popup.headline = subject;
-            popup.message = body;
-            for (int i = 0; i < count; ++i)
-              popup.ownedStrings.push_back(i == 4 ? "" : i == 5 ? words : "row" + std::to_string(i));
-            popup.firstOption = count == 22 ? int(variant) : 0;
-            const int selection = count == 1 ? 0 : popup.firstOption + 1;
-            popup.selectedIndex = selection;
-            // The live paint settles the window, as before each copy.
-            popup.paintFrozen(renderer, selection);
-            const Trace live = std::move(native);
-            native.clear();
-            rust.clear();
-            const auto saved = SavedOptionDialog::capture(popup);
-            assert(saved);
-            for (auto* s : {&popup.title, &popup.headline, &popup.message}) *s = "edited";
-            popup.ownedStrings.assign(count, "edited");
-            saved->paint(renderer, selection);
-            assert(native == live);
             const Facts facts{fui::safe, fui::radius, fui::invertFill, fui::border};
-            const bool painted = p33_paint(saved.get(), selection, &facts);
-            if (!painted || rust != native) {
-              printf("case %u, painted %d\n", cases, painted);
-              for (size_t i = 0; i < std::max(rust.size(), native.size()); ++i) {
-                const auto n = i < native.size() ? native[i] : "-", r = i < rust.size() ? rust[i] : "-";
-                if (n != r) printf("native %s\nrust   %s\n", n.c_str(), r.c_str());
-              }
-              return 1;
+            // Two equal widgets. Each language draws and changes its own.
+            OptionPopup popup, twin;
+            for (auto* p : {&popup, &twin}) {
+              p->title = title;
+              p->headline = subject;
+              p->message = body;
+              for (int i = 0; i < count; ++i)
+                p->ownedStrings.push_back(i == 4 ? "" : i == 5 ? words : "row" + std::to_string(i));
+              p->firstOption = count == 22 ? int(variant) : 0;
+              p->pendingScroll = count == 22 && variant == 4 ? 7 : 0;
+              p->followSelection = variant != 4;
             }
+            const int selection = count == 1 ? 0 : popup.firstOption + 1;
+            // The selection of a request can differ from a newer one. The window then stays.
+            popup.selectedIndex = twin.selectedIndex = selection + (count > 1 && variant == 5);
+            popup.paintFrozen(renderer, selection);
+            rust.clear();
+            bool painted = p33_paint(&twin, nullptr, selection, &facts);
+            if (!painted || rust != native) return differs("live", cases, painted);
+            assert(twin.firstOption == popup.firstOption && twin.visibleOptions == popup.visibleOptions);
+            assert(!twin.pendingScroll == !popup.pendingScroll && twin.followSelection == popup.followSelection);
+            // The new touch areas wait for the publication.
+            assert(!twin.uiReady && !twin.interactions.publishedCount());
+            assert(twin.interactions.count() == popup.interactions.count());
+            for (size_t i = 0; i < popup.interactions.count(); ++i) {
+              const auto &a = popup.interactions.data()[i], &b = twin.interactions.data()[i];
+              assert(a.rect.x == b.rect.x && a.rect.y == b.rect.y && a.rect.width == b.rect.width &&
+                     a.rect.height == b.rect.height && a.action == b.action && a.value == b.value &&
+                     a.inputMask == b.inputMask && a.state == b.state && a.focusOrder == b.focusOrder);
+            }
+            if (count > 1 && !(variant & 1)) {
+              // A touch that is down marks its row in the next picture.
+              for (auto* p : {&popup, &twin}) {
+                p->interactions.publish();
+                const auto& r = p->interactions.publishedData()[1].rect;
+                fui::InputSnapshot down{};
+                down.touchPressed = true;
+                down.touchX = r.x + r.width / 2;
+                down.touchY = r.y + r.height / 2;
+                p->interactions.routePublished(down);
+              }
+              native.clear();
+              popup.paintFrozen(renderer, selection);
+              rust.clear();
+              painted = p33_paint(&twin, nullptr, selection, &facts);
+              if (!painted || rust != native) return differs("pressed", cases, painted);
+              pressed += popup.interactions.activeIndex() == 1;
+            }
+            for (deny = 1; deny <= 2; ++deny) {
+              attempts = 0;
+              assert(!xp_option_copy(&twin) && attempts == deny && !blocks);
+            }
+            deny = 0;
+            auto* copy = xp_option_copy(&twin);
+            assert(copy && blocks == 2);
+            for (auto* s : {&twin.title, &twin.headline, &twin.message}) *s = "edited";
+            twin.ownedStrings.assign(count, "edited");
+            for (bool caption : {false, true}) {
+              XpAppText t;
+              p33_title(copy, caption, &t);
+              assert(std::string(reinterpret_cast<const char*>(t.data), t.len) == (caption ? title : body));
+            }
+            const auto touched = twin.interactions.count();
+            native.clear();
+            SavedOptionDialog::capture(popup)->paint(renderer, selection);
+            rust.clear();
+            painted = p33_paint(nullptr, copy, selection, &facts);
+            if (!painted || rust != native) return differs("copy", cases, painted);
+            assert(twin.interactions.count() == touched);
+            cases % 2 ? p33_free(copy) : delete copy;
+            assert(!blocks);
             ++cases;
             scrolled += popup.firstOption > 0;
             for (const auto& s : rust) clipped += s.find("…") != std::string::npos;
             native.clear();
           }
-  assert(scrolled > 100 && clipped > 100);
-  printf("Matched %u saved dialogs with the native painter\n", cases);
+  assert(scrolled > 100 && clipped > 100 && pressed > 100);
+  printf("Matched %u live and copied dialogs with the native painter\n", cases);
 }

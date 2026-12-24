@@ -78,7 +78,11 @@ def definition(text, signature):
 
 
 def popup_class(text):
+    # Rust paints the shipping widget. These fixtures draw it with its last native painter.
+    paint = (HERE.parent / 'replay_ownership/reference/OptionPaint.inc').read_text()
     result = definition(text, 'class OptionPopup {') + ';'
+    result = replace_once(result, '\n private:\n  friend struct ReaderOptionAccess;',
+                          '\n' + paint + '\n private:\n  friend struct ReaderOptionAccess;')
     return result.replace('\n private:\n', '\n public:\n')
 
 

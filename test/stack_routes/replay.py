@@ -1379,8 +1379,6 @@ def qualify(out, prefix, native=False, in_memory=False):
         edge(toolbar.LIST, stamp, icon, "ListBandPresentation.cpp:133")
         bars = toolbar.Routes(functions, direct, traces, one, bind, reader.leaves(work), dialogs, reader.ROWS,
                               reader.ROW_SLOTS, visitors.values())
-        option_tail = max((walk.deepen(tuple(chain[chain.index(bars.paint):]), row.get("terminal_extra", 0))
-                      for row in rows.values() if bars.paint in (chain := row["chain"])), key=lambda t: size(t[0]) + t[1])
 
     if viewer.UNDERLAY in freeze:
         viewer_edges = defaultdict(set)
@@ -1464,8 +1462,12 @@ def qualify(out, prefix, native=False, in_memory=False):
     for caller, line in ((app + "popup::label", "popup.rs:"), (app + "popup::record_bar", "popup.rs:"),
                          (popups.OVER + "bounds", "overlay.rs:")):
         callback(caller, popup_facts, line)
-    callback(popups.SAVED, one("ReaderOptionAccess::start("), "option_popup/layer.rs:")
-    callback(popups.SAVED_PAINT, one("rustAppResources(", "{lambda(XpAppTheme*, XpUiUtilityFacts*)#1}::_FUN(XpAppTheme*, XpUiUtilityFacts*)"),
+    source = popups.DIALOG_SOURCE
+    callback(source + "begin", one("ReaderOptionAccess::start("), "option_popup.rs:")
+    callback(source + "row", one("ReaderOptionAccess::hit("), "option_popup.rs:")
+    for target in ("open(", "borrow("):
+        callback(popups.DIALOG_PAINT, one("ReaderOptionAccess::" + target), "option_popup")
+    callback(popups.DIALOG_PAINT, one("rustAppResources(", "{lambda(XpAppTheme*, XpUiUtilityFacts*)#1}::_FUN(XpAppTheme*, XpUiUtilityFacts*)"),
              "option_popup/saved.rs:")
     items = {popups.LABELS: popups.LAYER_ITEMS, popups.RECORD_LIST: popups.LIST_ITEM}
     list_uploads = {}
@@ -1476,7 +1478,6 @@ def qualify(out, prefix, native=False, in_memory=False):
                     {slot.partition(".")[0]: name for slot, name in slots[REPLAY].items()}, dialogs.base)
     for painter in items.values():
         bind(popups.RECORD_POPUP, painter, "record.rs:")
-    dialog_request = one(popups.DIALOG)
 
     @cache
     def recorded(caller, leave=frozenset()):
@@ -1484,8 +1485,6 @@ def qualify(out, prefix, native=False, in_memory=False):
         def outgoing(n):
             if n == popups.RECORD_POPUP:
                 return direct[n] | {items[caller]}
-            if n == popups.TOOLBAR:
-                return {dialog_request}  # layer.rs: live passes the constant request 0.
             return (direct[n] | handlers[n]) - leave
         return continuations(popups.RECORD_POPUP, outgoing, terminal, size, set())[None]
 
@@ -1812,7 +1811,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             below, tails = dialogs.parents(behind, root)
             nested.update(below)
         if joined and group in toolbar.GROUPS:
-            nested, tails = bars.below_receipt(behind, root, descend, option_tail, size)
+            nested, tails = bars.below_receipt(behind, root, descend, size)
         if rust_lists:
             if group in list_frame.BELOW:
                 # The rows of the parent can be rebuilt, as below a native dialog.
@@ -1823,9 +1822,9 @@ def qualify(out, prefix, native=False, in_memory=False):
             stored, own = copies.endings(behind, group, root, size)
             nested, tails = list_frame.Lazy({**nested, **stored}), {**tails, **own}
         # The page level draws messages and progress over the end page, never options.
-        # A kept list holds a copy of its options (kept_list.rs: own_options).
-        leave = (frozenset((popups.LIVE, popups.SAVED)) if rows == "end" else
-                 frozenset((popups.LIVE,)) if slot in kept_slots else frozenset())
+        # A kept list holds a copy of its options (kept_list.rs: own_options). The same
+        # painter draws it, so it is charged like the options of a live list.
+        leave = frozenset((popups.DIALOG,)) if rows == "end" else frozenset()
         above = {(popups.RECORD_LIST, popups.RECORD_POPUP): recorded(popups.RECORD_LIST, leave)}
         above = {**above, **list_uploads}
         if root in kept_routes.RECORDED:
@@ -1888,7 +1887,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     popup_uploads = {}
     if joined:
         for target, tail in ((popups.FAST, refresh), (native_refresh, refresh[1:])):
-            bind(popups.SUBMIT_FRAME, target, "ListBandPresentation.cpp:879")
+            bind(popups.SUBMIT_FRAME, target, "ListBandPresentation.cpp:845")
             popup_uploads[popups.SUBMIT_FRAME, target] = ((target, *tail, *display, list_feed, *painted_again[0]), painted_again[1])
 
     @cache
@@ -1914,7 +1913,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         if slot.partition(".")[0] not in takes:
             return chain, ()
         start, endings = popups.keeper(chain), []
-        for leave in {frozenset((popups.LIVE, popups.SAVED)) if row == "end" else frozenset() for row in rows}:
+        for leave in {frozenset((popups.DIALOG,)) if row == "end" else frozenset() for row in rows}:
             if chain[-1] == popups.ASK:
                 endings.append(step(popups.SEND_FRAME, leave))
             elif chain[-1] == popups.VISIT:
@@ -1978,7 +1977,6 @@ def qualify(out, prefix, native=False, in_memory=False):
         def kept_rebuild(name, group):
             for kind in kept_routes.ReaderLists.ENTRY if group == "ReaderList" else (None,):
                 tail, extra = behind(group + ".kept.rebuild", None, False, False, kind)[None]
-                require(popups.LIVE not in tail, f"A kept list has no live popup: {name}")
                 yield kind or group, tail, extra
 
         kept_rows = list(kept_routes.measure(replay, paths, visitors, kept_lists, (owned,), kept_rebuild,

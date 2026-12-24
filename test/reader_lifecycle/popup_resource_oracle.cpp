@@ -459,11 +459,9 @@ static void legacyOverloads() {
   assert(popup.ownedStrings[0] == "first" && popup.message.empty());
   popup.show(StrId::Title, std::vector<std::string>{"vector"}, 0, callback);
   assert(popup.ownedStrings.size() == 1 && popup.ownedStrings[0] == "vector");
-  GfxRenderer renderer;
-  MappedInputManager input;
-  assert(popup.processRender(renderer, input) && renderer.displays == 1);
+  assert(popup.isActive());
   popup.dismiss();
-  assert(!popup.processRender(renderer, input) && renderer.displays == 1);
+  assert(!popup.isActive());
 }
 int main() {
   copiedLabelsAndCap();

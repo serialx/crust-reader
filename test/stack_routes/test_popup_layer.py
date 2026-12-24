@@ -13,8 +13,7 @@ import replay
 def blocks(steps=None):
     steps = steps or {caller: popups.STEPS.index(step) for caller, step in popups.CALLS.items()}
     call = lambda n, target: f"1: li\ta0,{n}\n2: jal\t10 <{target}>\n"
-    return {**{caller: call(n, popups.FRAME) for caller, n in steps.items()},
-            popups.LIVE: call(0, popups.TOOLBAR), popups.FRAME: "10: ret\n"}
+    return {**{caller: call(n, popups.FRAME) for caller, n in steps.items()}, popups.FRAME: "10: ret\n"}
 
 
 class PopupLayer(unittest.TestCase):

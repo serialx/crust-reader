@@ -163,6 +163,9 @@ mod app {
                 pub unsafe fn live(_: &Resources, plan: &mut ui_plan::Plan, widget: *const c_void, selection: i32) {
                     layer_draw(plan, 3, widget, selection as i16)
                 }
+                pub unsafe fn reader(_: &Resources, plan: &mut ui_plan::Plan, widget: *const c_void, selection: i32) {
+                    layer_draw(plan, 4, widget, selection as i16)
+                }
                 pub unsafe fn saved(_: &Resources, plan: &mut ui_plan::Plan, copy: *const c_void, selection: i32, hints: bool) {
                     layer_draw(plan, if hints { 5 } else { 6 }, copy, selection as i16)
                 }

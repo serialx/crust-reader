@@ -413,6 +413,9 @@ mod app {
                 pub unsafe fn live(_: &crate::app::Resources, plan: &mut Plan, w: Raw, n: i32) {
                     plan.0 = 0x80 | *w.cast::<u8>() ^ n as u8;
                 }
+                pub unsafe fn reader(r: &crate::app::Resources, plan: &mut Plan, w: Raw, n: i32) {
+                    live(r, plan, w, n);
+                }
                 /// The copy gives the same picture as the live widget.
                 pub unsafe fn saved(r: &crate::app::Resources, plan: &mut Plan, w: Raw, n: i32, footer: bool) {
                     assert!(footer);

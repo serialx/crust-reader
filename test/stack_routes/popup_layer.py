@@ -55,12 +55,12 @@ RESTORE = LIST + "restorePopups()"
 RECORD_LIST = "xp_popup_record"
 RECORD_POPUP = "xp_ffi::app::scene::list::record::layer"
 ABOVE_LIST = OVER + "above_list"
-LIVE, SAVED = ("xp_ffi::app::epub::option_popup::layer::" + n for n in ("live", "saved"))
-# The lent dialog painter and its entry (RustEpubResources.cpp: ToolbarOp::Dialog).
-TOOLBAR = "xp_native_toolbar_prepare"
-DIALOG = "(anonymous namespace)::recordToolbarDialog("
-DIALOG_PAINT = "void OptionPopup::paintContent<true, OptionPopup, 17u>("
-SAVED_PAINT = "xp_ffi::app::epub::option_popup::saved::paint"
+# Every option dialog, live or copied, above a list or a reader screen: its record and
+# the painter below it. The painter and the wrapped lines of its texts keep their frames.
+DIALOG = "xp_ffi::app::epub::option_popup::layer::record"
+DIALOG_PAINT = "xp_ffi::app::epub::option_popup::saved::paint"
+DIALOG_LINES = "xp_ffi::app::epub::option_popup::saved::lines"
+DIALOG_SOURCE = "<xp_ffi::app::epub::option_popup::Source>::"
 FAST = "xp_ffi::app::popup::fast"
 # What record::layer calls back for a layer, and for one popup above a native list.
 LAYER_ITEMS, LIST_ITEM = LABELS + "::{closure#2}", OVER + "xp_popup_record::{closure#1}"
@@ -178,8 +178,15 @@ def bind_steps(functions, direct, blocks):
     require(found == {(caller, STEPS.index(step)) for caller, step in CALLS.items()}, f"Review the list frame steps: {found}")
     for caller, step in CALLS.items():
         direct[caller] = direct[caller] - {FRAME} | {step}
-    require((LIVE, 0) in requests({LIVE: blocks[LIVE]}, TOOLBAR), "Review the lent dialog request")
     return sorted(found)
+
+
+def theme(start, blocks):
+    """The theme refresh that the first call of a dialog links. The compiler can clone it."""
+    name = "refreshSharedUiThemeTokens(short)"
+    found = {n for n in (name, name + " [clone .isra.0]") if f"<{n}>" in blocks[start]}
+    require(len(found) == 1, f"Review the theme of the option dialog: {sorted(found)}")
+    return found.pop()
 
 
 def asker(chain):

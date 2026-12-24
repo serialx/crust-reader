@@ -738,12 +738,6 @@
       "xp_font_glyph_miss"
     ]
   },
-  "xp_ffi::app::epub::option_popup::compose": {
-    "source": "src/activities/reader/RustEpubResources.cpp:1262",
-    "targets": [
-      "ReaderOptionAccess::start(ReaderOptionAccess::Source const*, short, XpAppText*, XpUiRect*)"
-    ]
-  },
   "xp_ffi::app::epub::section_owner::definition::append_page": {
     "source": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
     "targets": [
@@ -2091,16 +2085,10 @@
       "<xp_ffi::app::epub::EpubSession>::render_overlay::{closure#0}"
     ]
   },
-  "void option_dialog::paint<17u, OptionPopup::paintContent<true, OptionPopup, 17u>(GfxRenderer const&, int, OptionPopup const&, freeink::ui::InteractionBuffer<17u>&, OptionPopup const*)::{lambda(int)#1}>(freeink::ui::Frame<17u>&, freeink::ui::Rect, option_dialog::Dialog const&, int, int, int, unsigned short, OptionPopup::paintContent<true, OptionPopup, 17u>(GfxRenderer const&, int, OptionPopup const&, freeink::ui::InteractionBuffer<17u>&, OptionPopup const*)::{lambda(int)#1} const&)": {
-    "source": "src/components/OptionDialogPaint.h:126",
+  "<xp_ffi::app::epub::option_popup::Source>::begin": {
+    "source": "rust/crates/xp-ffi/src/app/epub/option_popup.rs, Source::begin",
     "targets": [
-      "RecordingUiTarget::text(freeink::ui::Rect, char const*, freeink::ui::TextStyle)"
-    ]
-  },
-  "void freeink::ui::layoutText<option_dialog::paintLines(freeink::ui::DrawTarget&, freeink::ui::Rect, char const*, freeink::ui::TextStyle)::{lambda(char const*, freeink::ui::Rect)#1}>(freeink::ui::DrawTarget const&, freeink::ui::Rect, char const*, freeink::ui::TextStyle, option_dialog::paintLines(freeink::ui::DrawTarget&, freeink::ui::Rect, char const*, freeink::ui::TextStyle)::{lambda(char const*, freeink::ui::Rect)#1}&&)": {
-    "source": "src/components/OptionDialogPaint.h:73",
-    "targets": [
-      "RecordingUiTarget::text(freeink::ui::Rect, char const*, freeink::ui::TextStyle)"
+      "ReaderOptionAccess::start(ReaderOptionAccess::Source const*, short, XpAppText*, XpUiRect*)"
     ]
   }
 }

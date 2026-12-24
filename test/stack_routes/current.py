@@ -436,8 +436,9 @@ def qualify(spec, functions, blocks, att, work, proof):
                                    "<xp_ffi::text_run::Run>::paint_styled", "xp_ui_plan_text"]
                 else:
                     start = one("ReaderOptionAccess::start(")
-                    bind(compose, start, "src/activities/reader/RustEpubResources.cpp, XP_EPUB_OPTIONS.begin")
-                    chain[i+1:i+2] = [*path, start, "refreshSharedUiThemeTokens(short)"]
+                    begin = popups.DIALOG_SOURCE + "begin"
+                    bind(begin, start, "src/activities/reader/RustEpubResources.cpp, XP_EPUB_OPTIONS.begin")
+                    chain[i+1:i+2] = [*path, begin, start, popups.theme(start, blocks)]
             else:
                 # The reader's lists store the Rust record. Its rows return through the
                 # shared preparation entry, whose frame is gone before the tail call.
@@ -453,13 +454,23 @@ def qualify(spec, functions, blocks, att, work, proof):
                 bind(popups.ASK, replay, "src/components/ReaderListPresentation.cpp, recordReaderList: args.replay")
                 bind(deliver, popups.POPUP_VISIT, "rust/crates/xp-ffi/src/app/scene/overlay.rs, ask")
                 bind(popups.RECORD_POPUP, popups.LIST_ITEM, "rust/crates/xp-ffi/src/app/scene/overlay.rs, above_list")
-                dialog = one(popups.DIALOG)
                 painter = one("ListBandPresentation::capturePopup(")
                 proof["popup question"] = [popups.ABOVE, popups.ASK, replay, rows, "xp_native_simple_band_prepare", loan,
                                            lent, deliver, popups.POPUP_VISIT]
-                chain[i+1:chain.index(one(popups.DIALOG_PAINT))] = [
+                chain[i+1:chain.index(popups.DIALOG)] = [
                     request, popups.ABOVE, popups.SEND_FRAME, popups.SUBMIT_FRAME, painter, popups.RECORD_LIST,
-                    popups.RECORD_POPUP, popups.LIST_ITEM, popups.ABOVE_LIST, popups.LIVE, popups.TOOLBAR, dialog]
+                    popups.RECORD_POPUP, popups.LIST_ITEM, popups.ABOVE_LIST]
+                label = "xp_ffi::app::text_paint::paint"
+                if label in chain:
+                    # The labels go into the plan of the popup, like those of a reader page.
+                    plan = "xp_ffi::textm::xp_ui_plan_text::{closure#0}"
+                    walk = one("xp_core::textm::draw::walk_glyphs::", plan)
+                    bind(walk, "xp_font_glyph_miss", "rust/crates/xp-ffi/src/text_run.rs:210, plan miss")
+                    chain[chain.index(label):chain.index("xp_font_glyph_miss")] = [
+                        label, "xp_ffi::app::text_paint::draw", "<xp_ffi::text_run::Run>::paint_styled", "xp_ui_plan_text",
+                        one("xp_core::textm::native::with_shaping::", plan), one("xp_core::textm::draw::walk::", plan), walk]
+                bind(popups.DIALOG_SOURCE + "begin", one("ReaderOptionAccess::start("),
+                     "src/activities/reader/RustEpubResources.cpp, XP_EPUB_OPTIONS.begin")
         # Charge the OPF parser unless load calls run directly after inlining.
         load = "xp_ffi::app::epub::book_owner::load::operation"
         document = "xp_ffi::app::epub::book_owner::package::document"

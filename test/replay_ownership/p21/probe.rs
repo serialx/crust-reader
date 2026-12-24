@@ -137,13 +137,8 @@ mod app {
                 pub selection: i16,
                 pub title: bool,
             }
-            pub struct White {
-                pub save: unsafe extern "C" fn(*mut c_void) -> *mut c_void,
-                pub release: unsafe extern "C" fn(*mut c_void),
-            }
             pub struct Rows {
                 selection: unsafe extern "C" fn(*mut c_void) -> i32,
-                pub white: White,
             }
             pub struct Options {
                 pub rows: Rows,
@@ -151,12 +146,13 @@ mod app {
             pub static XP_EPUB_OPTIONS: Options = Options {
                 rows: Rows {
                     selection: crate::selected,
-                    white: White {
-                        save: crate::save_labels,
-                        release: crate::release_labels,
-                    },
                 },
             };
+            /// The copied labels. p33 checks the shipping saved.rs.
+            pub mod saved {
+                pub(crate) use crate::{release_labels as release, save_labels as xp_option_copy};
+                pub type Dialog = core::ffi::c_void;
+            }
             #[path = "/page.rs"]
             mod page;
             #[path = "/rows.rs"]

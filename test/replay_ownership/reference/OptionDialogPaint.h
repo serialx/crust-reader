@@ -2,6 +2,7 @@
 
 #include <FreeInkUI.h>
 
+// The native option dialog on its last revision, 9edf4bd46. Rust draws it now (option_popup/saved.rs).
 // The vertical option dialog of OptionPopup, call for call the drawing of the
 // SDK's optionDialog() and button(). Those keep four full style tables on the
 // stack while a label is drawn, and a label can open a card font file. Here

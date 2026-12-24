@@ -20,21 +20,21 @@ from test_popup_resource import definition, replace_once
 
 def extract(build):
     header = (ROOT / "src/components/OptionPopup.h").read_text()
-    source = (ROOT / "src/components/OptionPopup.cpp").read_text()
+    paint = (HERE.parent / "reference/OptionPaint.inc").read_text()
+    copy = (HERE.parent / "reference/SavedOptionDialog.inc").read_text()
     widget = [definition(header, s) for s in (
         "size_t optionCount() const { return ownedStrings", "const char* caption() const { return title",
         "const char* subject() const { return headline", "const char* body() const { return message",
-        "const char* optionLabel(unsigned i) const { return ownedStrings", "int updateWindow(", "void paintFrozenDialog(",
-        "template <bool frozen>\n  void paintDialog(", "template <bool frozen, class Content,")]
+        "const char* optionLabel(unsigned i) const { return ownedStrings", "int updateWindow(")]
+    widget.append(paint)
     (build / "widget.inc").write_text("\n".join(widget))
     capture = "  static std::unique_ptr<SavedOptionDialog> capture(const OptionPopup&);\n"
-    saved = replace_once(definition(header, "class SavedOptionDialog {") + ";", capture,
+    saved = replace_once(definition(copy, "class SavedOptionDialog {") + ";", capture,
                          capture + "  void paint(GfxRenderer&, int selection, bool hints = true) const;\n")
-    methods = [definition(source, s) for s in (
-        "void OptionPopup::paintFrozen(", "std::unique_ptr<SavedOptionDialog> SavedOptionDialog::capture(")]
-    # Options.cpp draws the hints. The other steps are the shipping text.
-    hints = methods[0][methods[0].index("  const auto labels"):methods[0].index("  paintDialog<true>")]
-    methods[0] = replace_once(methods[0], hints, "  paintOptionHints(renderer);\n")
+    # Options.cpp draws the hints.
+    hints = ("void OptionPopup::paintFrozen(GfxRenderer& renderer, int selection) const {\n"
+             "  paintOptionHints(renderer);\n  paintDialog<true>(renderer, selection);\n}")
+    methods = [hints, definition(copy, "std::unique_ptr<SavedOptionDialog> SavedOptionDialog::capture(")]
     methods.append((HERE.parent / "reference/SavedOptionPaint.inc").read_text())
     methods[1] = methods[1].replace("makeUniqueNoThrow<", "allocate<")
     (build / "saved.inc").write_text("\n".join([saved, *methods]))
@@ -70,7 +70,7 @@ def run(build):
 
 def dialogs(build):
     """Compare the firmware's dialog with the SDK's, then prove that a change is seen."""
-    sdk_painter.check(build, HERE / "Dialog.cpp", ROOT / "src/components/OptionDialogPaint.h", {
+    sdk_painter.check(build, HERE / "Dialog.cpp", HERE.parent / "reference/OptionDialogPaint.h", {
         "hit": ("frame.device().minTouchSize", "0"), "draw": ("dialog.pillRadius)", "0)"),
         "height": ("messageStyle(dialog), 0)", "messageStyle(dialog), dialog.gap)")})
 

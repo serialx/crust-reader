@@ -39,7 +39,7 @@ def routes():
     r.page = {kind: {"xp_epub_" + kind} for kind in toolbar.OPERATIONS}
     r.names = {n: "slot " + n for names in r.pages.values() for n in names}
     r.reset, r.scene = popups.RESET, {"valid", "paint"}
-    r.raster, r.labels, r.below, r.free, r.drop, r.dialog = "raster", "labels", "below", "free", "drop", "dialog"
+    r.raster, r.labels, r.below, r.free, r.drop = "raster", "labels", "below", "free", "drop"
     return r
 
 
@@ -108,11 +108,11 @@ class ToolbarReplay(unittest.TestCase):
             with self.assertRaisesRegex(ConfigError, "Missing toolbar table"):
                 toolbar.evidence(functions, {**blocks, toolbar.ROOT: ""}, b"")
 
-    def test_dialog_request_may_be_inlined_into_its_callers(self):
-        functions, blocks, words = linked(toolbar.INLINED_REQUESTS)
+    def test_every_request_is_pinned(self):
+        functions, blocks, words = linked(toolbar.REQUESTS)
         with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
             toolbar.evidence(functions, blocks, b"")
-            for caller, op in toolbar.INLINED_REQUESTS.items():
+            for caller, op in toolbar.REQUESTS.items():
                 changed = blocks[caller].replace(f"li\ta0,{op}", f"li\ta0,{op + 1}")
                 missing = blocks[caller].replace(f"<{toolbar.PREPARE}>", "<other>")
                 for block in (changed, missing):
@@ -122,16 +122,15 @@ class ToolbarReplay(unittest.TestCase):
 
     def test_the_release_may_also_defer(self):
         release = f"<{toolbar.MODULE}pending::Frame>::release"
-        for table in (toolbar.REQUESTS, toolbar.INLINED_REQUESTS):
-            functions, blocks, words = linked({n: op for n, op in table.items() if n != toolbar.DEFER_REQUEST})
-            both = blocks[release] + blocks[release].replace("li\ta0,3", "li\ta0,5")
-            with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
-                toolbar.evidence(functions, {**blocks, release: both}, b"")
-                # Neither request may be missing, and no other one may join them.
-                for body in (blocks[release], both.replace("li\ta0,3", "li\ta0,5"), both.replace("li\ta0,5", "li\ta0,4"),
-                             both + blocks[release].replace("li\ta0,3", "li\ta0,1")):
-                    with self.subTest(body=body), self.assertRaisesRegex(ConfigError, "Review toolbar requests"):
-                        toolbar.evidence(functions, {**blocks, release: body}, b"")
+        functions, blocks, words = linked({n: op for n, op in toolbar.REQUESTS.items() if n != toolbar.DEFER_REQUEST})
+        both = blocks[release] + blocks[release].replace("li\ta0,2", "li\ta0,4")
+        with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
+            toolbar.evidence(functions, {**blocks, release: both}, b"")
+            # Neither request may be missing, and no other one may join them.
+            for body in (blocks[release], both.replace("li\ta0,2", "li\ta0,4"), both.replace("li\ta0,4", "li\ta0,3"),
+                         both + blocks[release].replace("li\ta0,2", "li\ta0,1")):
+                with self.subTest(body=body), self.assertRaisesRegex(ConfigError, "Review toolbar requests"):
+                    toolbar.evidence(functions, {**blocks, release: body}, b"")
 
     def test_each_request_is_one_known_constant(self):
         functions, blocks, words = linked()
@@ -191,7 +190,7 @@ class ToolbarReplay(unittest.TestCase):
             return {None: ((slot,), 0)}
 
         def below(root):
-            return r.below_receipt(behind, root, lambda n: ((n,), 0), (("dialog paint",), 8), len)
+            return r.below_receipt(behind, root, lambda n: ((n,), 0), len)
 
         for root, rebuilt in ((toolbar.ROOT, False), (toolbar.LIST_ROOT, False), (toolbar.FEED, False),
                               (toolbar.OPERATIONS["prepare"], True), ("list prepare", True)):
@@ -202,17 +201,6 @@ class ToolbarReplay(unittest.TestCase):
             self.assertEqual({toolbar.PAGE, toolbar.READER} <= set(nested), root in toolbar.ROOTS)
             self.assertEqual((toolbar.DELIVER, r.reset) in tails, root in toolbar.ROOTS)
         self.assertEqual(tails[toolbar.DROP, toolbar.PREPARE][0], (toolbar.PREPARE, "drop", "free", "drop"))
-        # The dialog tail starts at each caller that this image has, inlined or not.
-        self.assertNotIn((toolbar.DIALOG_REQUEST, toolbar.PREPARE), tails)
-        inlined = toolbar.INLINED_REQUESTS.keys() - toolbar.REQUESTS.keys()
-        self.assertEqual(len(inlined), 2)
-        for callers in ({toolbar.DIALOG_REQUEST}, inlined):
-            r = routes()
-            r.direct.update({caller: {toolbar.PREPARE} for caller in callers})
-            _, tails = below(toolbar.ROOT)
-            for caller in {toolbar.DIALOG_REQUEST} | inlined:
-                expected = ((toolbar.PREPARE, "dialog", "dialog paint"), 8) if caller in callers else None
-                self.assertEqual(tails.get((caller, toolbar.PREPARE)), expected)
 
     def test_the_model_lock_is_found_by_its_call(self):
         name = "ActivityManager::begin(int)::{lambda()#%d}::_FUN()"

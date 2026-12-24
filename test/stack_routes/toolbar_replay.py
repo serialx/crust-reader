@@ -59,28 +59,20 @@ CAPTURE = f"<{MODULE}list::Receipt>::capture"
 FINISH = "freeink::FreeInkDisplay::finishResidentBaseline("
 PAGE, READER = "xp_epub_page_replay", "xp_epub_reader_replay"
 # toolbar_bands.rs: Prepare, and ToolbarOp in RustEpubResources.cpp. Each caller passes one constant.
-DIALOG_REQUEST = MODULE + "prepare::<" + MODULE + "Dialog>"
 DEFER_REQUEST = MODULE + "prepare::<" + MODULE + "pending::Defer>"
 REQUESTS = {
-    DIALOG_REQUEST: 0,
-    f"<{MODULE}pending::Frame>::prepare": 1,
-    PENDING_PAINT: 2,
-    f"<{MODULE}pending::Frame>::release": 3,
-    DROP: 4,
-    DEFER_REQUEST: 5,
-    CAPTURE: 6,
-    popups.LIVE: 0,  # The options above a native list.
+    f"<{MODULE}pending::Frame>::prepare": 0,
+    PENDING_PAINT: 1,
+    f"<{MODULE}pending::Frame>::release": 2,
+    DROP: 3,
+    DEFER_REQUEST: 4,
+    CAPTURE: 5,
 }
-# The compiler can inline the dialog helper into both of its callers. They pass the same constant.
-INLINED_REQUESTS = {n: op for n, op in REQUESTS.items() if n != DIALOG_REQUEST} | {
-    MODULE + "record": 0,
-    f"<{LIVE}recipe::Receipt>::record::<{LIVE}Device<{LIVE}Unstaged>>::{{closure#0}}": 0,
-}
-# It can also inline the helper that defers the update into the release, which then makes both requests.
-KNOWN_REQUESTS = [known for table in (REQUESTS, INLINED_REQUESTS) for known in (
-    set(table.items()),
-    set(table.items()) - {(DEFER_REQUEST, 5)} | {(f"<{MODULE}pending::Frame>::release", 5)},
-)]
+# The compiler can inline the helper that defers the update into the release, which then makes both requests.
+KNOWN_REQUESTS = [
+    set(REQUESTS.items()),
+    set(REQUESTS.items()) - {(DEFER_REQUEST, 4)} | {(f"<{MODULE}pending::Frame>::release", 4)},
+]
 # Stored calls below the chapter title and the receipt. The left side ends the innermost source line.
 LEAVES = {
     "epub/book_owner.rs:135": "cache_lock", "epub/book_owner.rs:145": "cache_unlock",
@@ -157,9 +149,6 @@ class Routes:
         layers = ANON + "prepareToolbarLayers("
         self.labels, self.below = (one(layers, f"#{i}}}::_FUN(void*, XpGlyphTarget const&)") for i in (2, 1))
         self.free = one(layers, "{lambda(void*)#1}::_FUN(void*)")
-        self.dialog = one(ANON + "recordToolbarDialog(")
-        self.paint, = (n for n in functions if n.startswith("void OptionPopup::paintContent<true, OptionPopup, 17u>("))
-        require(self.paint in direct[self.dialog], "Changed toolbar dialog")
 
         def call(caller, line, targets, fixed=False):
             pcs = {pc for pc, _, loc in traces[caller] if any(l.split(" ")[0].endswith(line) for l in loc)}
@@ -177,7 +166,7 @@ class Routes:
         # Detached::open rebuilds the page, never the labels above it. The
         # list copies the picture of the reader root, with its labels.
         opened, rows = f"<{LIVE}Detached>::open", "render/actions.rs:"
-        call(opened, "direct.rs:389", {PAGE}, True)
+        call(opened, "direct.rs:384", {PAGE}, True)
         call(CAPTURE, "list.rs:157", {READER}, True)
         call(CAPTURE, rows + "159", pages["release"] | {dialogs.own["release"]}, True)
         call(ROWS + "prepare", rows + "141", pages["prepare"])
@@ -186,7 +175,7 @@ class Routes:
         call(OPERATIONS["releasePixels"], rows + "154", self.page["releasePixels"], True)
         call(PAINT, rows + "126", {OPERATIONS["band"], dialogs.own["band"]})
         call(DELIVER, rows + "131", {dialogs.own["redrawScratch"]})  # The direct rows have none.
-        for caller, line in ((DELIVER, "direct.rs:502"), (BORROW, "pending.rs:386")):
+        for caller, line in ((DELIVER, "direct.rs:497"), (BORROW, "pending.rs:386")):
             call(caller, line, set(visitors))
 
         # The chapter title: cache reads, then the recorder inside the text loan.
@@ -247,7 +236,7 @@ class Routes:
         """Direct entries, which are not stored slots, for replay.py: behind."""
         return {f"{LIST}.rows.{kind}": self.dialogs.own[kind] for kind in OPERATIONS}
 
-    def below_receipt(self, behind, root, flat, dialog, size):
+    def below_receipt(self, behind, root, flat, size):
         """Continue into the page once per receipt, and end each native request alone.
 
         The page is prepared while it is captured. Only a later sleep picture,
@@ -267,9 +256,6 @@ class Routes:
             (PENDING_PAINT, PREPARE): under((PREPARE, self.raster, self.labels), inner),
             (DROP, PREPARE): ((PREPARE, self.drop, self.free, self.drop), 0),
         }
-        for caller, operation in (REQUESTS | INLINED_REQUESTS).items():
-            if operation == 0 and PREPARE in self.direct.get(caller, ()):
-                tails[caller, PREPARE] = under((PREPARE, self.dialog), dialog)
         if root in ROOTS:
             nested[PAGE] = {None: deepest("EpubPage.ReaderAction.page")}
             nested[READER] = {None: deepest("EpubPage.PresentationSource.replay")}

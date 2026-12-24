@@ -51,10 +51,10 @@ def extract(work, edits):
     renderer = (ROOT / "lib/GfxRenderer/GfxRenderer.h").read_text()
     start = renderer.index("  const PresentationSource* presentationSource() const {")
     (work / "publication.inc").write_text(renderer[start:renderer.index("#endif", start)])
-    options = source(COMPONENTS / "OptionPopup.cpp")
+    options = source(HERE.parent / "reference/SavedOptionDialog.inc")
     # The world draws from the saved labels, so it reads the class like the widget does.
     (work / "options.inc").write_text("\n".join([
-        definition(source(COMPONENTS / "OptionPopup.h"), "class SavedOptionDialog {") + ";",
+        definition(options, "class SavedOptionDialog {") + ";",
         definition(options, "std::unique_ptr<SavedOptionDialog> SavedOptionDialog::capture(")]))
 
     glyph = (RUST / "xp-core/src/glyph/mod.rs").read_text()

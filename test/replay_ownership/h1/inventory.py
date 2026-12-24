@@ -275,7 +275,7 @@ EXTRA = {
         r"list::xp_native_splash_adopt\(|\((?:loan\.)?operations\.(?:band|release)\)\(",
     ),
     "app/epub/option_popup/page.rs": (
-        r"static \w+: Operations = Operations \{|fn xp_option_\w+\(|XP_EPUB_OPTIONS\.rows\.white\.\w+\)\(|white::oriented\(",
+        r"static \w+: Operations = Operations \{|fn xp_option_\w+\(|saved::(?:xp_option_copy|release)\(|white::oriented\(",
         r"page\.(?:prepare|release_pixels|plan_bytes|copy)\(|frame\.over\(|Loan::new\(|let operations = [^;]+;",
     ),
     "app/epub/option_popup/selection.rs": (r"lookup_bands::submit\(",),

@@ -168,25 +168,14 @@ class Dictionary:
                 if fixed:
                     self.fixed[caller].add(target)
 
-        # RustEpubResources.cpp, ReaderOptionAccess: save and release are words 11 and 12.
-        table, = {int(ref, 16) - 4 * word for caller, word in ((ROWS, 11), (DIALOG_DROP, 12))
-                  for ref, offset in re.findall(r"# (\w+) <XP_EPUB_OPTIONS\+0x(\w+)>", blocks[caller])
-                  if int(offset, 16) == 4 * word}
-        by_address = defaultdict(list)
-        for n, row in functions.items():
-            by_address[int(row["address"], 16)].append(n)
-        words = _elf_words(elf, table, 13)
-        require(words, "Unreadable option access table")
-        save, release = (min(by_address[word]) for word in words[11:13])
-        require("SavedOptionDialog::capture(" in "".join(self.callees(blocks[save]))
-                and "SavedOptionDialog*" in release, f"Changed saved dialog: {save}, {release}")
+        # The page owns the copy of its dialog and frees it (option_popup/saved.rs).
+        for caller, target in ((ROWS, "xp_option_copy"), (DIALOG_DROP, OPTIONS + "saved::release")):
+            require(target in self.callees(blocks[caller]), f"Changed saved dialog: {caller}")
 
         publication, page = "publication.rs:", "option_popup/page.rs:"
         call(ROWS, CAPTURES | NOTICE, publication + "172", False)
-        call(ROWS, {save}, page + "82")
         call(WRAP, {PAGE["prepare"]}, publication + "65")
         call(WRAP, {PAGE["release"]}, publication + "88")
-        call(DIALOG_DROP, {release}, page + "54")
         call(DIALOG_DROP, {PAGE["release"]}, publication + "88")
         call(DIALOG["releasePixels"], {PAGE["releasePixels"]}, publication + "69")
         for caller in (WRAP, DIALOG["planBytes"]):

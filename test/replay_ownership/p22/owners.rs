@@ -37,28 +37,17 @@ pub mod app {
                 pub selection: i16,
                 pub title: bool,
             }
-            pub struct White {
-                pub save: unsafe extern "C" fn(Raw) -> Raw,
-                pub release: unsafe extern "C" fn(Raw),
+            /// The copied labels. p33 checks the shipping saved.rs.
+            pub mod saved {
+                use crate::Raw;
+                pub type Dialog = core::ffi::c_void;
+                extern "C" {
+                    #[link_name = "p22_save"]
+                    pub fn xp_option_copy(popup: Raw) -> *mut Dialog;
+                    #[link_name = "p22_unsave"]
+                    pub fn release(saved: *mut Dialog);
+                }
             }
-            pub struct Rows {
-                pub white: White,
-            }
-            pub struct Options {
-                pub rows: Rows,
-            }
-            extern "C" {
-                fn p22_save(popup: Raw) -> Raw;
-                fn p22_unsave(saved: Raw);
-            }
-            pub static XP_EPUB_OPTIONS: Options = Options {
-                rows: Rows {
-                    white: White {
-                        save: p22_save,
-                        release: p22_unsave,
-                    },
-                },
-            };
         }
     }
 }

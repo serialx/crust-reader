@@ -221,7 +221,7 @@ on the 10,240 B render stack, limiting physical render use to 8,704 B.
 These are the deepest routes without a name on the X3 `default` image of
 24 Dec 2026, after the option popup, the list header and the title of a
 definition got their own painters and the image viewer got its own replay
-([OptionDialogPaint.h](../../src/components/OptionDialogPaint.h) and
+([saved.rs](../../rust/crates/xp-ffi/src/app/epub/option_popup/saved.rs) and
 [HeaderPaint.h](../../src/components/HeaderPaint.h)):
 
 | Task and condition | Deepest route | Total | Room |

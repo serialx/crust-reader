@@ -51,7 +51,7 @@ struct GfxRendererTarget : DrawTarget {
 };
 }  // namespace freeink::ui
 namespace fui = freeink::ui;
-#include "../../../src/components/OptionDialogPaint.h"
+#include "../reference/OptionDialogPaint.h"
 static fui::GfxRendererTarget makeUiTarget(const GfxRenderer&) { return {}; }
 static fui::ThemeTokens refreshSharedUiThemeTokens(fui::GfxRendererTarget&) {
   fui::ThemeTokens t{};
@@ -74,7 +74,7 @@ class OptionPopup {
   std::vector<std::string> ownedStrings;
   mutable int firstOption = 2, visibleOptions = 0;
   mutable std::atomic<int> pendingScroll{0}, selectedIndex{6};
-  mutable std::atomic<bool> followSelection{true}, uiReady{false};
+  mutable std::atomic<bool> followSelection{true}, uiReady{false}, active{true};
   mutable fui::InteractionBuffer<17> interactions;
   void paintFrozen(GfxRenderer&, int) const;
 #include "widget.inc"

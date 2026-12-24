@@ -364,9 +364,9 @@ TEST(PluginDrainToast, EachToastPrecedesTheNextRequestAndItsQueueRemoval) {
 }
 
 TEST(PluginDrainToast, AZeroByteEndsTheMessage) {
-  setup({"a"}, R"({"events":{"sleep.enter":{"request":{"url":"https://example.test/"},"toast":"{event.t} end"}}})",
-        R"({"e":"sleep.enter","id":"1","vars":{"t":"cut\u0000here"}})"
-        "\n");
+  setup({"a"},
+        R"({"events":{"sleep.enter":{"request":{"url":"https://example.test/"},"toast":"cut\u0000here {event.id}"}}})",
+        line);
   SecureHttpClient::replies.assign(1, {200, "", 1});
   const auto shown = drainShowing(4);
   ASSERT_EQ(shown.size(), 1u);

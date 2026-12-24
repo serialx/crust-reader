@@ -707,43 +707,9 @@ bool ListBandPresentation::capturePopup(const Popup& popup, unsigned index) {
   const size_t used = planBytes();
   if (used >= 24 * 1024) return false;
   const size_t budget = 24 * 1024 - used;
-  if (popup.kind != Popup::Kind::ReaderDialog) {
-    const RustRecording request{&popup, budget, &fontGeneration, popupUnderlay, listPlan != nullptr};
-    popupPlans[index].reset(xp_popup_record(&request));
-    return popupPlans[index] != nullptr;
-  }
-  const auto* fonts = renderer.getFontMap().raw();
-  auto paint = [&](XpUiPlan& plan) {
-    GfxRenderer::RecordScope record(renderer, plan);
-    popup.options->paintFrozenDialog(renderer, popup.value);
-  };
-  OwnedPlan plan(xp_ui_plan_create(residentpanel::width(), residentpanel::height(), budget));
-  // A custom UI face can need new glyphs even when the popup uses its primary font.
-  if (renderer.isSdCardFont(UI_12_FONT_ID)) {
-    UiPlanMetrics metrics(fonts);
-    if (!plan || !metrics.active()) return false;
-    if (listPlan) includeHeaderMetrics();
-    const auto scanned = fontTableGeneration.load(std::memory_order_acquire);
-    paint(*plan);
-    const bool stable = scanned == fontGeneration && scanned == fontTableGeneration.load(std::memory_order_acquire);
-    const auto mode = popupUnderlay == PopupUnderlay::Bookmarks ? XP_PIXELS_OVER_LIST : XP_PIXELS_KERNING;
-    const auto admission = xp_font_screen_load_pixels(fonts, mode, stable ? plan.get() : nullptr);
-    if (admission != XP_FONT_SCREEN_BOUND && admission != XP_FONT_SCREEN_DEGRADED) return false;
-    if (admission == XP_FONT_SCREEN_DEGRADED)
-      LOG_ERR("FBF", "Popup used built-in glyphs for unavailable SD characters");
-    fontGeneration = fontTableGeneration.load(std::memory_order_acquire);
-    if (!xp_ui_plan_ready(plan.get())) return false;
-    popupPlans[index] = std::move(plan);
-    return true;
-  }
-  if (!plan || !xp_font_screen_pin_resident(fonts)) return false;
-  const auto generation = fontTableGeneration.load(std::memory_order_acquire);
-  paint(*plan);
-  if (!xp_font_screen_end(fonts) || generation != fontTableGeneration.load(std::memory_order_acquire) ||
-      !xp_ui_plan_ready(plan.get()))
-    return false;
-  popupPlans[index] = std::move(plan);
-  return true;
+  const RustRecording request{&popup, budget, &fontGeneration, popupUnderlay, listPlan != nullptr};
+  popupPlans[index].reset(xp_popup_record(&request));
+  return popupPlans[index] != nullptr;
 }
 
 void ListBandPresentation::useDetachedUnderlay(const DetachedRows& page) {

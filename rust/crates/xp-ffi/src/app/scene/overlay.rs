@@ -765,6 +765,7 @@ unsafe fn above_list(app: &App, entry: &Entry, plan: &mut Plan) {
         2 => popup::record_bar(app, *entry.data.cast(), entry.value, plan),
         3 => layer::live(app.resources, plan, entry.data, entry.value.into()),
         // The page below a reader dialog has its own hints.
+        4 => layer::reader(app.resources, plan, entry.data, entry.value.into()),
         5 | 6 => layer::saved(
             app.resources,
             plan,

@@ -122,8 +122,13 @@ EXTRA = {
     "NavigationList.cpp": (r"rebuild\(",),
     "SleepRows.cpp": (r"rows\.take\(|renderer\.endSleepUnderlay\(",),
     "ResidentImageFrame.cpp": (r"(?:paint\((?=context)|self\.paint\()",),
-    "KOReaderBands.cpp": (r"Receipt\{source, header, 0, scene.command_count\}",),
-    "app/koreader_view/replay.rs": (r"source: Source \{|ptr::fn_addr_eq\(|bands\.slot = [^;]+;",),
+    # The screens on the shown-list adapter: their replay, and the functions of the adapter that they call.
+    "app/scene/shown_list.rs": (
+        r"(?:sleep_copy|layered)::\w+\(|xp_native_simple_current\(|\.write\((?=source\))|Memo::finish\(",
+    ),
+    "app/koreader_view/replay.rs": (
+        r"source: Source \{|bands\.slot = [^;]+;|shown_list::\w+\(",
+    ),
     "RustEpubResources.cpp": (
         r"XP_EPUB_OPTIONS\{|DeferredBaseline\{|image\.transfer\(",
         r"frame\((?=renderer, image\.paint)|frame->prepareRaster\((?=raster\.paint)",
@@ -198,17 +203,13 @@ EXTRA = {
     ),
     "app/catalog/details/page/replay.rs": (
         r"replay: xp_details_replay,|fn xp_details_\w+\(|xp_native_details_\w+\(",
-        r"scene::xp_native_simple_band_prepare\(|list::xp_native_splash_adopt\(",
-        r"\(ops\.release\)\(|\(\(\*cover\.operations\)\.band\)\(|(?:release|prepare)\(cover\.owner\)",
+        r"(?:record|destroy): xp_details_\w+,|(?:shown_list|sleep_copy)::(?:<\w+>|\w+)(?:::<\w+>)?\(",
     ),
-    "DetailsSurface.cpp": (r"frozen\.take\(|captureSleepList\(|self\.coverLoan = loan\.release\(\)",),
     "app/updates/replay.rs": (
         r"^.*replay: xp_update_replay,|fn xp_update_replay\(",
-        r"scene::xp_native_simple_band_prepare\(|xp_update_loan\(",
+        r"shown_list::\w+\(|xp_update_loan\(",
     ),
-    "app/koreader_view.rs": (r"scene::xp_native_simple_band_prepare\(",),
-    "app/catalog/shell/paint.rs": (r"scene::xp_native_simple_band_prepare\(", r"progress_receipt\(|\(PHYSICAL.progress\)\(",),
-    "UpdateCanvas.cpp": (r"captureSleepList\(",),
+    "app/catalog/shell/paint.rs": (r"shown_list::\w+\(|\(PHYSICAL.progress\)\(",),
     "app/epub/children/qr.rs": (
         r"^.*replay: xp_qr_replay,|fn xp_qr_replay\(|slot::(?:show|replay|copy)\(|xp_native_simple_current\(",
         r"scene::try_bands_with_owner\(",
@@ -229,12 +230,9 @@ EXTRA = {
         r"replay: xp_menu_replay,|fn xp_menu_replay\(",
         LIST_FRAME,
     ),
-    "app/transfer/paint/replay.rs": (
-        r"^.*replay: xp_transfer_replay,|fn xp_transfer_replay\(|binding\(slot\).deliver\(",
-        r"xp_native_simple_current\(slot\)",
+    "app/transfer/paint/bands.rs": (
+        r"^.*replay: xp_transfer_replay,|fn xp_transfer_replay\(|shown_list::\w+\(",
     ),
-    "app/transfer/paint.rs": (r"replay::record\(|xp_transfer_forget\(",),
-    "TransferPresentation.cpp": (r"captureNetworkSleepList\(",),
     "app/home/bands.rs": (r"^.*replay: xp_home_replay,|fn xp_home_replay\(|xp_screen_redraw\(|layered::(?:prepare|replay)\(|sleep_copy::described\(",),
     "app/home/bands/navigation.rs": (KEPT_SCREEN, r"memo::(?:keep|lend::<Navigation>)\("),
     "app/epub/kept_list.rs": (
@@ -254,7 +252,6 @@ EXTRA = {
         r"scene::xp_native_simple_band_prepare\(|slot::(?:show|replay|copy)\(|xp_native_simple_current\((?=slot\))",
     ),
     "SimpleScreenPresentation.cpp": (
-        r"recordTransfer\(|deliverTransfer\(|deliverDetailsBands\(|prepareDetailsBands\(",
         r"RustActivityAdapter::captureDialogUnderlay\(",
     ),
     "app/startup/splash.rs": (r"xp_native_splash_publish\(|list::deliver\(|fn xp_splash_replay\(",),
@@ -349,8 +346,8 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|->paintRows\(|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"over_bands|xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff|screen_)|toolbar|restore_navigation|splash_)|"
-                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:Live|prepare)|kept_list|kept::|list_navigation::\{|dialog::present|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
-                             r"render::pages|kept_list::|publication::publish|xp_dictionary_replay|xp_option_page_band|lookup_bands::(?:submit|forget_options)|super::actions::|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
+                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:Live|prepare)|kept_list|kept::|list_navigation::\{|dialog::present|shown_list|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"render::pages|kept_list::|publication::publish|xp_dictionary_replay|xp_option_page_band|lookup_bands::(?:submit|forget_options)|super::actions::|self\.display_source|class BaseTheme|Bands::record", code):
                 continue
             rows = list(records(path, code))
             if rows:
@@ -444,14 +441,14 @@ def probes():
         ("unchecked Wi-Fi replay", FFI / "app/wifi/replay.rs", "!xp_native_simple_current(shown.cast())", "false"),
         ("wrong KO replay", FFI / "app/ko_settings/paint.rs", "                xp_ko_settings_replay,", "                other,"),
         ("wrong catalog replay", FFI / "app/catalog/opds.rs", "= xp_opds_replay;", "= xp_hub_replay;"),
-        ("wrong KO receipt", FFI / "app/koreader_view/replay.rs", "replay: Some(replay)", "replay: None"),
+        ("wrong KO receipt", FFI / "app/koreader_view/replay.rs", "source: Source { owner, replay },", "source: Source { owner, replay: other },"),
         ("wrong recorded replay", FFI / "app/settings/painted/recorded.rs",
          "replay: Some(xp_recorded_list_replay),", "replay: other,"),
         ("wrong XTC chapter replay", FFI / "app/epub/xtc/chapters/replay.rs",
          "replay: xp_xtc_chapters_replay,", "replay: other,"),
         ("unchecked XTC chapter receipt", FFI / "app/epub/xtc/chapters/replay.rs",
          "|| !xp_native_simple_current(slot)", ""),
-        ("wrong transfer replay", FFI / "app/transfer/paint/replay.rs", "replay: xp_transfer_replay,", "replay: other,"),
+        ("wrong transfer replay", FFI / "app/transfer/paint/bands.rs", "replay: xp_transfer_replay,", "replay: other,"),
         ("wrong kept Home rows", FFI / "app/home/bands/navigation.rs", "rows: xp_home_kept_rows,", "rows: other,"),
         ("wrong kept list release", children / "list_navigation.rs", "destroy: xp_reader_list_kept_destroy,", "destroy: other,"),
         ("unchecked kept list", children / "list_navigation.rs", "if current_source() != slot {", "if false {"),
@@ -474,7 +471,9 @@ def probes():
          "let rows = Rows::Library(frame.commands.as_ptr(), &frame.window, frame.header.get());",
          "let rows = Rows::Library(frame.commands.as_ptr(), &frame.window, ptr::null_mut());"),
         ("wrong Details replay", FFI / "app/catalog/details/page/replay.rs", "replay: xp_details_replay,", "replay: other,"),
-        ("missing cover prepare", FFI / "app/catalog/details/page/replay.rs", "prepare: Some(xp_details_prepare)", "prepare: None"),
+        ("wrong Details copy", FFI / "app/catalog/details/page/replay.rs", "record: xp_details_record,", "record: other,"),
+        ("unreleased cover file", FFI / "app/catalog/details/page/replay.rs", "xp_native_details_unlend(self.0)", "()"),
+        ("shown list without its identity check", FFI / "app/scene/shown_list.rs", "&& xp_native_simple_current(raw)", ""),
         ("wrong update replay", FFI / "app/updates/replay.rs", "replay: xp_update_replay,", "replay: other,"),
         ("wrong keyboard replay", FFI / "app/keyboard/replay.rs", "replay: xp_keyboard_replay,", "replay: other,"),
         ("wrong keyboard record", FFI / "app/keyboard/replay.rs", "record: xp_keyboard_copy_record,", "record: other,"),

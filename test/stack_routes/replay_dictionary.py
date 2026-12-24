@@ -126,8 +126,7 @@ def tables(functions, blocks, elf):
 
 def exclusion(chain, target):
     if target in REPEATABLE:
-        # Only SleepRows.cpp:12 requests a repeatable capture. See the
-        # same rule for the Details cover in replay_owners.py.
+        # Only SleepRows.cpp:12 requests a repeatable capture.
         if any(n.startswith("SerialScreenshotState writeSerialScreenshot") for n in chain):
             return "single-screenshot"
         if popups.transient(chain):

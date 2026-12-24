@@ -859,7 +859,7 @@ def qualify(spec, functions, blocks, att, work, proof):
             continue
         if any("FileBrowserActivity" in n for n in chain) and rebind_files(chain, label, one, bind, proof, delivery):
             continue
-        if updates_rebind.screen(chain, label, spec["routes"], one, bind, blocks):
+        if updates_rebind.screen(chain, label, spec["routes"], one, bind, blocks, functions):
             continue
         rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof)
         rebind_hints(chain, blocks)
@@ -1050,7 +1050,6 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
     clip = "xp_ffi::app::epub::children::selection_render::render"
     adapter = "RustActivityAdapter::render(RenderLock&&)"
     original = "RustActivityAdapter::paintRustScene(XpUiScene const&, bool)"
-    update = "UpdateUiActivity::render(RenderLock&&)"
     hints = one("RoundedRaffTheme::drawButtonHints(")
     reset = "std::_Optional_payload_base<FontCacheManager::PrewarmScope>::_M_reset()"
     if clip in chain:
@@ -1102,36 +1101,24 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
             i, path = rebound
             rebind_rust_list(chain, i, path, "RecordedList", one, bind)
         return
-    if adapter not in chain and update not in chain:
+    if adapter not in chain:
         return
-    if adapter in chain:
-        i = chain.index(adapter)
-        owner = "TextSettingsActivity" if label.startswith("native-textsettings-") else chain[i-1].split("::")[0]
-        if owner == "ActivityManager":
-            owner = "SettingsUiActivity"
-            chain[i] = owner + "::render(RenderLock&&)"
-            bind(chain[i-1], chain[i], "src/activities/ActivityManager.cpp:begin, active settings render")
-            i += 1
-        else:
-            chain.pop(i)
-        if owner == "TextSettingsActivity":
-            rebind_rust_list(chain, i, [TEXT_VIEW + "replay::prepare"], "TextSettings", one, bind)
-            return
+    i = chain.index(adapter)
+    owner = "TextSettingsActivity" if label.startswith("native-textsettings-") else chain[i-1].split("::")[0]
+    if owner == "ActivityManager":
+        owner = "SettingsUiActivity"
+        chain[i] = owner + "::render(RenderLock&&)"
+        bind(chain[i-1], chain[i], "src/activities/ActivityManager.cpp:begin, active settings render")
+        i += 1
     else:
-        owner = "UpdateUiActivity"
-        i = chain.index(update) + 1
-        if not chain[i].startswith("GfxRenderer::drawUiScene("):
-            return
+        chain.pop(i)
+    if owner == "TextSettingsActivity":
+        rebind_rust_list(chain, i, [TEXT_VIEW + "replay::prepare"], "TextSettings", one, bind)
+        return
     if owner == "FileBrowserActivity":
         i = chain.index("xp_app_render") + 1
         rebind_leaf(chain, i, [SCREEN + "render", "<" + PAINT + "Display>::render_rows"], one, bind, hints)
         return
-    elif owner == "UpdateUiActivity":
-        i = chain.index("xp_app_render") + 1
-        prefix = [updates_rebind.SESSION + "render", updates_rebind.OWNER + "draw",
-                  "xp_native_simple_band_prepare", one("prepareUpdateBands("), one("UpdateCanvas::prepareBands(")]
-        freeze = one("UpdateCanvas::freeze(")
-        prepare = capture[2:3]
     else:
         if owner == "SettingsUiActivity":
             prefix = [one("RustActivityAdapter::renderBandList(")]
@@ -1159,19 +1146,12 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
 
 def rebind_chrome(chain, label, one, bind, blocks, stamp, hints, i, path, owner, source=None):
     if hints in chain:
-        if owner != "UpdateUiActivity":
-            footer = one("ListBandPresentation::footer(")
-            paint = one(footer+"::{lambda(")
-            bind(stamp, paint, "src/components/ListBandChrome.cpp:15-26")
-            bind(paint, hints, "src/components/ListBandChrome.cpp:22")
-            path += [footer, stamp, paint]
-            chain[i:chain.index(hints)] = path
-        else:
-            j = next(j for j,n in enumerate(chain) if n.startswith("UpdateUiActivity::rustResources("))
-            chain[j:j+2] = [n.replace("UpdateUiActivity::", "UpdateCanvas::") for n in chain[j:j+2]]
-            bind(chain[j+1], hints, "src/activities/settings/UpdateCanvas.cpp: hints")
-            bind(stamp, chain[j], source)
-            chain[i:j] = path + [stamp]
+        footer = one("ListBandPresentation::footer(")
+        paint = one(footer+"::{lambda(")
+        bind(stamp, paint, "src/components/ListBandChrome.cpp:15-26")
+        bind(paint, hints, "src/components/ListBandChrome.cpp:22")
+        path += [footer, stamp, paint]
+        chain[i:chain.index(hints)] = path
     elif any(n.startswith("GfxRenderer::drawUiText(") for n in chain):
         j = next(j for j,n in enumerate(chain) if n.startswith("GfxRenderer::drawUiText("))
         chain[i:j] = path + [one("ListBandPresentation::text(")]

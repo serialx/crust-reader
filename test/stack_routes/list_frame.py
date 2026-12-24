@@ -21,15 +21,28 @@ from graph_inventory import reachable
 import kept_routes
 from linked import _elf_words, require
 import popup_layer as popups
+from replay_owners import SHELLS
 import toolbar_replay as toolbar
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = "xp_ffi::app::"
 
+# A screen on scene/shown_list.rs has its own copy of the resource function.
+LEAF = APP + "scene::shown_list::leaf::<{}>"
+KNOWN = APP + "scene::shown_list::known"
+KO = APP + "koreader_view::paint::bands::"
+SHELL = APP + "catalog::shell::paint::"
+DETAILS = APP + "catalog::details::page::replay::"
+
 # Policy group of a screen: the functions in Recorder.resource and Recorder.valid.
 SLOT = APP + "scene::slot::xp_slot_"
 KEYS = APP + "keyboard::replay::xp_keyboard_"
 SCREENS = {
+    "Transfer": (LEAF.format(APP + "transfer::paint::bands::Operands"), KNOWN),
+    **{group: (LEAF.format(KO + "Leaves"), KNOWN) for group in ("KoSettings", "ManualSync", "Catalog")},
+    **{group: (LEAF.format(SHELL + f"Leaves<{ty}>"), KNOWN) for group, ty in SHELLS.items()},
+    "Update": (LEAF.format(APP + "updates::paint::replay::Leaves"), KNOWN),
+    "Details": (LEAF.format(DETAILS + "Leaves"), KNOWN),
     "RecordedList": ("xp_recorded_list_leaf", "xp_recorded_list_valid"),
     "Menu": ("xp_menu_leaf", "xp_menu_valid"),
     "Wifi": ("xp_wifi_leaf", "xp_wifi_valid"),
@@ -43,6 +56,10 @@ SCREENS = {
 # The functions in Custom.draw of a screen, and of the copies that keep them. Another screen has
 # only the common leaves.
 CUSTOM = {
+    "Transfer": [APP + "transfer::paint::bands::line", APP + "transfer::paint::bands::bar", SHELL + "qr_draw"],
+    **{group: [KO + "centered", KO + "failed"] for group in ("KoSettings", "ManualSync", "Catalog")},
+    **{group: [SHELL + "qr_draw"] for group in SHELLS},
+    **{group: [DETAILS + name for name in ("cover", "placeholder", "page")] for group in ("Details", "DetailsCopy")},
     "RecordedList": ["xp_recorded_list_preview"],
     "Wifi": ["xp_wifi_leaf_text"],
     "Dialog": ["xp_utility_footer_leaf", "xp_keypad_footer_leaf"],
@@ -50,7 +67,8 @@ CUSTOM = {
     "SlotCopy": ["xp_utility_footer_leaf", "xp_keypad_footer_leaf", "xp_qr_leaf"],
     "ReaderList": ["xp_keypad_footer_leaf", "xp_library_mark_leaf"],
     "ListCopy": ["xp_keypad_footer_leaf", "xp_library_mark_leaf", "xp_library_header_leaf", "xp_recorded_list_preview",
-                 "xp_wifi_leaf_text"],
+                 "xp_wifi_leaf_text", APP + "transfer::paint::bands::line", APP + "transfer::paint::bands::bar",
+                 SHELL + "qr_draw", KO + "centered", KO + "failed"],
 }
 # Each function of scene/slot.rs that asks a screen for the leaf of a handle.
 ASKS = (SLOT + "leaf", SLOT + "valid", APP + "scene::slot::commands")
@@ -96,7 +114,8 @@ OWNER = "ListFrame"
 KIT = "ListCopy"
 COPIES = {KIT: ("xp_list_copy_described", "xp_list_copy_undescribed", "xp_list_copy_leaf", "xp_list_copy_valid"),
           "SlotCopy": ("xp_slot_copy_record", "xp_slot_copy_destroy", "xp_list_copy_leaf", "xp_list_copy_valid"),
-          "KeyboardCopy": ("xp_keyboard_copy_record", "xp_keyboard_copy_destroy", *SCREENS["Keyboard"])}
+          "KeyboardCopy": ("xp_keyboard_copy_record", "xp_keyboard_copy_destroy", *SCREENS["Keyboard"]),
+          "DetailsCopy": ("xp_details_record", "xp_details_destroy", *SCREENS["Details"])}
 # The screens and copies with rows of a parent screen below them (Style::below, Copy::below).
 # The parent is a list or an EPUB page. It has no rows below itself.
 BELOW = {"Dialog", "SlotCopy"}
@@ -479,6 +498,34 @@ def once(root, children, direct):
     return children - copies
 
 
+# The screens that check the request in a shared helper: file under app/ and the text that a copy depends on.
+SHOWN = ("scene/shown_list.rs", "(!raw.is_null() && visit.is_some() == out.is_null()")
+KO_GUARD = [("koreader_view/replay.rs", text) for text in (
+    "visit.is_some() != rows.is_null() { return None;", "self.repeat = repeat && !rows.is_null();",
+    "if self.repeat { return shown_list::copy(")]
+GUARDS = {
+    "xp_transfer_replay": [SHOWN, ("transfer/paint/bands.rs",
+                                   "if !out.is_null() && (repeat || shown_list::for_sleep(out)) { return keep(")],
+    "xp_update_replay": [SHOWN, ("updates/replay.rs", "if repeat && !out.is_null() { return keep(")],
+    "xp_details_replay": [SHOWN, ("catalog/details/page/replay.rs",
+                                  "if repeat && !out.is_null() { let memo = shown.memo(); return sleep_copy::capture(")],
+    **dict.fromkeys(("xp_ko_settings_replay", "xp_catalog_replay", "xp_manual_sync_replay", "xp_hub_replay",
+                     "xp_opds_replay", "xp_plugin_catalog_replay"), KO_GUARD),
+}
+
+
+def guarded(n, root, direct):
+    """The calls of `n` below a replay of GUARDS without its sleep copy, as in once(). None: no copy here."""
+    copies = {c for c in direct[n] if c.startswith(CAPTURE)}
+    if not copies:
+        return None
+    require(root in GUARDS, f"Review the sleep copy of {root}")
+    for path, text in GUARDS[root]:
+        source = " ".join((ROOT / "rust/crates/xp-ffi/src/app" / path).read_text().split())
+        require(source.count(text) == 1, f"Review the sleep copy of {root}: {path}")
+    return direct[n] - copies
+
+
 def outgoing(n, children, edges, visitor):
     """The calls of one function on the route of a screen. None leaves it to the general rules."""
     if n == SCENE:
@@ -505,7 +552,7 @@ def slots(frames):
     names = {f"{OWNER}.DisplaySource.paint": FEED,
              **{f"{OWNER}.DetachedRows.{kind}": name for kind, name in OPERATIONS.items()},
              **{f"{group}.DetachedRows.{kind}": name for group, line in COPIES.items()
-                if group != KIT or line[0] in frames for kind, name in COPY.items()}}
+                if line[0] in frames for kind, name in COPY.items()}}
     missing = sorted({PAINT, POPUP, *names.values()} - set(frames))
     require(not missing, f"Unlinked function of the Rust list frame: {missing}")
     return names

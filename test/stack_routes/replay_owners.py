@@ -117,7 +117,6 @@ DETAILS_PARENTS = {
     for owner in ("plugins::binding::screen::Catalog", "opds::Opds")
 }
 SECTION_RESULT = "<xp_ffi::app::settings::section::Editor as xp_ffi::app::Session>::returned"
-COVER_SLOTS = {"xp_details_" + suffix for suffix in ("prepare", "band", "release", "release_pixels")}
 
 
 def check_sources(root=ROOT):
@@ -173,17 +172,6 @@ def exclusion(chain, mode, target):
         return "viewer-replaced"
     # The question to a live source has the same owner as the popup that asks.
     asked = popups.asker(chain)
-    if target in COVER_SLOTS:
-        # page/replay.rs:80-102 adopts COVER only for repeat + output.
-        # main.cpp:649 uses the false default. scene/overlay.rs forwards the
-        # caller's flag in xp_popup_layer_rows and supplies false in show.
-        # Only SleepRows.cpp:12 can request repeat. A captured popup may
-        # retain the loan after exit, even on a later rebuild.
-        if any(n.startswith("SerialScreenshotState writeSerialScreenshot") for n in chain):
-            return "single-screenshot"
-        if popups.transient(chain):
-            return "single-popup"
-        return None
     if target not in KNOWN:
         return None
     # src/main.cpp:397 calls join(false), so the callback at 384-385 is null.
@@ -362,7 +350,7 @@ def exclusion(chain, mode, target):
         # settings/section.rs:307-309, section/buttons.rs:229-240,
         # section/clock.rs:218-221 + clock/paint.rs:52-61 and
         # ble_settings.rs:106-109 forget the recorded command range.
-        # updates/mod.rs:306-308 calls UpdateCanvas.cpp:614-617,143-147.
+        # updates/mod.rs:306-308 calls xp_update_forget in UpdateCanvas.cpp.
         # keyboard/replay.rs:80-88 independently requires current identity.
         # Never generalize this to pushes. Settings can push Wi-Fi,
         # KO sync or updates, and updates can push Wi-Fi (section.rs:
@@ -429,7 +417,7 @@ def exclusion(chain, mode, target):
                 return "ordinary-join"
             # xp-ui/app/mod.rs:161-179,197-206,247-251 exits the child
             # before popping its parent or delivering a section result.
-            # DetailsSurface.cpp:127-132 forgets the unwrapped source.
+            # Page::forget (details/page.rs) forgets the unwrapped source.
             # No descendant above Details is a catalog or Editor.
             # Catalog teardown can show a restart popup (shell.rs:
             # 1064-1089), but the Details receipt is already gone.
@@ -531,10 +519,6 @@ def check_joined_slots(slots):
         "Popup.PresentationSource.use": popups.POPUP_VISIT,
         "PopupLoan.PresentationSource.use": popups.LOAN_VISIT,
         "Options.PresentationRows.paint": "xp_option_paint",
-        "Details.DetachedRows.band": "xp_details_band",
-        "Details.DetachedRows.prepare": "xp_details_prepare",
-        "Details.DetachedRows.release": "xp_details_release",
-        "Details.DetachedRows.releasePixels": "xp_details_release_pixels",
     })
     actual = {slot: name for group in slots.values() for slot, name in group.items()}
     for slot, name in expected.items():
@@ -544,7 +528,7 @@ def check_joined_slots(slots):
 def check_joined_sources(root=ROOT):
     manifest = Path(__file__).with_name("joined-replay.sha256")
     entries = [line.split() for line in manifest.read_text().splitlines()]
-    require(len({path for _, path in entries}) == len(entries) == 112, "Incomplete joined replay proof")
+    require(len({path for _, path in entries}) == len(entries) == 113, "Incomplete joined replay proof")
     for digest, path in entries:
         require(sha256((root / path).read_bytes()).hexdigest() == digest,
                 f"Review joined replay before narrowing: {path}")
@@ -558,10 +542,7 @@ def pixels_ready(chain, target):
     # rebuild after that release MUST keep the complete prepare suffix.
     if target == "xp_sleep_replay":
         return True
-    # Details copies use captureSleepList with deferPixels=false
-    # (DetailsSurface.cpp:302-312, SleepListSource.cpp:236,254-258).
-    # The outer prepare still calls SleepList::prepare on the ready path.
-    if target != "xp_details_prepare":
+    if target != "xp_keyboard_prepare":
         return False
     if chain[-1].startswith("SerialScreenshotState writeSerialScreenshot"):
         return True

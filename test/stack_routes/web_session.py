@@ -6,6 +6,7 @@ import re
 import budgets
 import compare_routes
 import linked
+import list_frame
 
 APP = "xp_ffi::app::"
 SERVER = "xp_ffi::web::server::"
@@ -282,7 +283,7 @@ def qualify(work, routes, functions, blocks, edge):
         path(
             compare_routes.WEB_BANDS,
             render,
-            draw + [compare_routes.BAND, one("recordTransfer(")],
+            draw + [TRANSFER + "paint::bands::show", *list_frame.RECORDING],
             6656,
         )
     proof["tables"]["relay"] = table(

@@ -1593,9 +1593,10 @@
     {
       "module": "Service message and form bands",
       "paths": [
-        "src/components/KOReaderBands.cpp"
+        "rust/crates/xp-ffi/src/app/koreader_view.rs",
+        "rust/crates/xp-ffi/src/app/koreader_view/replay.rs"
       ],
-      "reason": "SimpleScreenPresentation.cpp:857 prepares and delivers these bands. app/koreader_view.rs, app/ko_settings.rs and app/catalog/shell/paint.rs:9 present KOReader, plugin hub, OPDS and plugin catalog frames with them.",
+      "reason": "app/koreader_view/replay.rs:139,160 shows and replays these bands. app/koreader_view.rs, app/ko_settings.rs and app/catalog/shell/paint.rs present KOReader, plugin hub, OPDS and plugin catalog frames with them.",
       "groups": [
         "fixture-details-*",
         "fixture-hub-*",
@@ -1618,11 +1619,49 @@
       ]
     },
     {
+      "module": "Shared Rust list of the service screens",
+      "paths": [
+        "rust/crates/xp-ffi/src/app/scene/shown_list.rs"
+      ],
+      "reason": "app/koreader_view/replay.rs:151, app/transfer/paint/bands.rs:140, app/updates/replay.rs:110 and app/catalog/details/page/replay.rs install and replay their lists through this module.",
+      "groups": [
+        "calibre",
+        "firmware-error",
+        "fixture-details-*",
+        "fixture-hub-*",
+        "fixture-ko*",
+        "fixture-opds-*",
+        "fixture-plugin-*",
+        "fixture-upd-*",
+        "font-download",
+        "hotspot",
+        "koreader",
+        "koreader-auth",
+        "launch/",
+        "opds",
+        "opds-offline",
+        "opds/",
+        "ota",
+        "overlay-hub",
+        "overlay-kosync",
+        "overlay-opds",
+        "overlay-plugin",
+        "plugin/",
+        "plugins",
+        "reader-sync",
+        "sleep/",
+        "status-cache",
+        "transfer",
+        "update/",
+        "web/"
+      ]
+    },
+    {
       "module": "Transfer and Calibre bands",
       "paths": [
-        "src/components/TransferPresentation.cpp"
+        "rust/crates/xp-ffi/src/app/transfer/paint/bands.rs"
       ],
-      "reason": "SimpleScreenPresentation.cpp:763,926 records and delivers the Transfer frame of app/transfer/paint.rs:362. A plugin message and sleep replay it.",
+      "reason": "app/transfer/paint/bands.rs:125 records and shows the Transfer frame of app/transfer/paint.rs:474. A plugin message and sleep replay it.",
       "groups": [
         "calibre",
         "hotspot",

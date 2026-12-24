@@ -13,6 +13,7 @@ the Rust prefix of one path, then the deepest tail below it:
 """
 
 from files_rebind import DELIVER
+import list_frame
 from opds_browser_rebind import (APPEND, CHUNK, CLIENT, ENGINE, FEED, HTTP, OPDS, OWNER, SCREEN, SESSION, TRANSPORT,
                                  rust_vtable)
 
@@ -149,15 +150,15 @@ def add_opds_browser_routes(routes, one, bind, proof, functions, image):
     add(PREFIX + "hop", unauthorized[:-1] + deepest(hop), "loop", "implicit login hop request")
 
     # 5. Shell<Opds> render: Session::render -> paint::render's closure ->
-    # freeze -> the KOReader band screen (paint.rs:584-585).
+    # the Rust list frame, which asks the resource function of the shell for each leaf.
     render = routes["native-filebrowser-build"]["segments"][:4] + [SESSION + "render"]
     bind(render[-2], render[-1], "rust/crates/xp-ffi/src/app/catalog/shell.rs impl Session for Shell<S>")
-    paint = render + [PAINT + "render::<xp_ffi::app::catalog::opds::Opds>::{closure#0}",
-                      PAINT + "freeze::<xp_ffi::app::catalog::opds::Opds>", "xp_native_simple_band_prepare"]
-    bands = [deepest(n) for n in (
-        "KOReaderBands::prepare(ListBandPresentation&, XpUiScene const&, XpUiPaint const&, XpKoLabels const&) const",
-        "KOReaderBands::deliver(XpUiScene const&, XpUiPaint const&, XpKoLabels const&) const",
-        "ListBandPresentation::progressWindow(XpUiRect, unsigned long)")]
+    paint = render + [one(PAINT + "render::<xp_ffi::app::catalog::opds::Opds>::{closure#")]
+    leaf, _ = list_frame.SCREENS["Opds"]
+    bind(list_frame.SCENE, leaf, "rust/crates/xp-ffi/src/ui_plan.rs (recorder.resource)")
+    bands = [[*list_frame.RECORDING, *deepest(leaf)],
+             deepest("<xp_ffi::app::scene::shown_list::Update>::progress"),
+             deepest("<xp_ffi::app::scene::shown_list::Update>::finish")]
     add(PREFIX + "render", paint + max(bands, key=weight), "render", "Shell<Opds> render")
 
     proof["OPDS browser route tails"] = sources

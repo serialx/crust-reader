@@ -1,4 +1,8 @@
 """Follow the four update screens from their Session dispatch to the original leaves."""
+import json
+from pathlib import Path
+
+import list_frame
 from plugin_catalog_rebind import ENGINE, TRANSFER, POLL, NATIVE_PROGRESS, progress_tail
 
 SESSION = "<xp_ffi::app::updates::Screen as xp_ffi::app::Session>::"
@@ -13,13 +17,31 @@ def entry(chain, bind):
     return chain[:chain.index(LOOP)+1] + [SESSION + "input", OWNER + "dispatch"]
 
 
-def screen(chain, label, routes, one, bind, blocks):
+def deepest(functions, start, tail):
+    """The direct path with the most stack from `start` into the first function of `tail` that it reaches."""
+    frame = {name: row.get("frame") or 0 for name, row in functions.items()}
+    outgoing = lambda name: [call["name"] for call in functions[name]["calls"]]
+    for i, name in enumerate(tail):
+        if {start, name} <= set(functions) and (path := list_frame.deepest(start, name, outgoing, frame)):
+            return path + tail[i + 1:]
+    raise ValueError(f"{start} reaches none of {tail}")
+
+
+def screen(chain, label, routes, one, bind, blocks, functions):
     if label.startswith("o4b-definition-render-deep-"):
-        # The conservative resource target of the shared raster now belongs to the canvas.
+        # The update screens left the shared raster. Take its deepest resource target that remains.
         for i, n in enumerate(chain):
             if n.startswith("UpdateUiActivity::rustResources("):
-                chain[i] = n.replace("UpdateUiActivity", "UpdateCanvas")
-                bind(chain[i-1], chain[i], "UpdateCanvas.cpp: rustResources")
+                targets = json.loads((Path(__file__).parent / "data/dispatch.json").read_text())[chain[i-1]]["targets"]
+                paths = []
+                for target in targets:
+                    try:
+                        paths.append(deepest(functions, target, chain[i+1:]))
+                    except ValueError:
+                        pass  # This target writes no log.
+                chain[i:] = max(paths, key=lambda path: sum(functions[n].get("frame") or 0 for n in path if n in functions))
+                bind(chain[i-1], chain[i], "dispatch.json: resource targets of the shared raster")
+                break
         return False
     if not label.startswith("native-update"):
         return False
@@ -66,15 +88,19 @@ def screen(chain, label, routes, one, bind, blocks):
             # the cleared ready flag and the reset pending effect between
             # unlend and unlock. Their stack is charged in the draw frame.
             import re
-            failure = blocks[draw[-1]].rsplit("<xp_update_unlend>", 1)[1].split("<xp_update_unlock>", 1)[0]
-            assert re.search(r"\bsb\s+zero,164\((\w+)\)", failure)
-            assert re.search(r"\bsw\s+zero,328\((\w+)\)", failure)
+            failures = [part.split("<xp_update_unlock>", 1)[0]
+                        for part in blocks[draw[-1]].split("<xp_update_unlend>")[1:]]
+            assert any(re.search(r"\bsb\s+zero,164\((\w+)\)", part) and re.search(r"\bsw\s+zero,328\((\w+)\)", part)
+                       for part in failures)
             chain[:] = draw
     elif label.endswith("stale-repaint"):
         chain[:] = draw + ["xp_ffi::app::request_update"]
     else:
         assert "xp_ui_render" in chain, label
-        return False
+        leaf, _ = list_frame.SCREENS["Update"]
+        bind(list_frame.SCENE, leaf, "rust/crates/xp-ffi/src/ui_plan.rs (recorder.resource)")
+        chain[:] = draw + [PAINT + "replay::install", *list_frame.RECORDING] + deepest(
+            functions, leaf, chain[chain.index("xp_ui_render") + 1:])
     return True
 
 

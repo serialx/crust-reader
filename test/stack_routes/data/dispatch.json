@@ -924,8 +924,7 @@
       "GfxRenderer::uiPaint() const::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect, char const*)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect, char const*)",
       "xp_ffi::app::dialog::paint::<xp_ui::utility::owner::labels::View<xp_ffi::app::dialog::NativeHost>>",
       "xp_ffi::app::scene::text",
-      "xp_ui::network::wifi_owner::view::bindings::paint::<xp_ffi::app::wifi::NativeHost>",
-      "UpdateCanvas::rustResources()::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)"
+      "xp_ui::network::wifi_owner::view::bindings::paint::<xp_ffi::app::wifi::NativeHost>"
     ]
   },
   "<xp_ui::ffi::Raster as xp_ui::draw::Sink>::resource_valid": {
@@ -1138,15 +1137,13 @@
     "source": "src/components/ListBandPresentation.cpp:489",
     "targets": [
       "(anonymous namespace)::SimpleBands::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
-      "SettingsUiActivity::render(RenderLock&&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
-      "UpdateCanvas::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
+      "SettingsUiActivity::render(RenderLock&&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
     ]
   },
   "ListBandPresentation::stamp(void (*)(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect), void*, XpUiCommand const&, XpUiRect, void (*)(void*))": {
     "source": "src/components/ListBandPresentation.cpp:138",
     "targets": [
-      "ListBandPresentation::footer(XpUiCommand const&, XpUiRect, MappedInputManager::Labels)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
-      "UpdateCanvas::rustResources()::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)"
+      "ListBandPresentation::footer(XpUiCommand const&, XpUiRect, MappedInputManager::Labels)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)"
     ]
   },
   "OptionPopup::confirmSelection()": {
@@ -1927,7 +1924,9 @@
       "xp_text_settings_leaf",
       "ListBandPresentation::recordList(bool (*)(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect), void*)::{lambda(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)#1}::_FUN(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)",
       "xp_ffi::app::keyboard::replay::xp_keyboard_leaf",
-      "xp_ffi::app::epub::children::displayed::resource"
+      "xp_ffi::app::epub::children::displayed::resource",
+      "xp_ffi::app::scene::shown_list::leaf::<xp_ffi::app::catalog::shell::paint::Leaves<xp_ffi::app::catalog::opds::Opds>>",
+      "xp_ffi::app::scene::shown_list::leaf::<xp_ffi::app::updates::paint::replay::Leaves>"
     ]
   },
   "xp_wifi_guard_enter_retire_n7_s1_s2_w3b": {
@@ -2040,12 +2039,6 @@
     "source": "rust/crates/xp-ffi/src/app/catalog/shell.rs Shell::progress app.runtime.input_poll",
     "targets": [
       "(anonymous namespace)::appRuntime()::{lambda(unsigned char, unsigned char)#1}::_FUN(unsigned char, unsigned char)"
-    ]
-  },
-  "UpdateCanvas::hints(unsigned char) const": {
-    "source": "src/activities/settings/UpdateCanvas.cpp",
-    "targets": [
-      "RoundedRaffTheme::drawButtonHints(GfxRenderer&, char const*, char const*, char const*, char const*) const"
     ]
   },
   "<xp_ffi::app::updates::Screen>::draw": {

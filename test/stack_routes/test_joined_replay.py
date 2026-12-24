@@ -81,20 +81,12 @@ class JoinedReplay(unittest.TestCase):
                                         owners.READER_LIST, owners.CHAPTERS))
 
     def test_details_repeat_ownership(self):
-        for target in owners.COVER_SLOTS:
-            for path in [("SerialScreenshotState writeSerialScreenshot...",),
-                         (popups.SHOW, popups.RESET)]:
-                self.assertTrue(owners.exclusion(path, "detached", target))
-            for path in [("xp_native_sleep_capture",), ("post-exit", "Snapshot::prepare"),
-                         (owners.BEFORE_SLEEP,), ("unknown",)]:
-                self.assertIsNone(owners.exclusion(path, "sleep", target))
         for n in (*owners.DETAILS_PARENTS, owners.SECTION_RESULT):
             self.assertTrue(owners.exclusion((n,), "capture", "xp_details_replay"))
             self.assertIsNone(owners.exclusion((n,), "capture", "xp_new_owner"))
-            self.assertIsNone(owners.exclusion((n,), "sleep", "xp_details_prepare"))
         prepare = popups.PREPARE
-        self.assertTrue(owners.pixels_ready((popups.CAPTURE, prepare), "xp_details_prepare"))
-        self.assertFalse(owners.pixels_ready(("sleep", "rebuild", prepare), "xp_details_prepare"))
+        self.assertTrue(owners.pixels_ready((popups.CAPTURE, prepare), "xp_keyboard_prepare"))
+        self.assertFalse(owners.pixels_ready(("sleep", "rebuild", prepare), "xp_keyboard_prepare"))
         self.assertIsNone(owners.exclusion((owners.AFTER_JOIN,), "capture", "xp_details_replay"))
         self.assertIsNone(owners.exclusion((popups.SHOW,), "capture", "xp_details_replay"))
 

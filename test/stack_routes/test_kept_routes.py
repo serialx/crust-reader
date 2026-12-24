@@ -159,7 +159,7 @@ class Closures(unittest.TestCase):
     """The nested functions of replay.qualify read a name when they run, so they see its last value."""
 
     # Each of these is rebound on purpose, or read only while its value is current.
-    KNOWN = {"arms", "clean", "file_edges", "operands", "page", "slots", "transfer"}
+    KNOWN = {"arms", "clean", "file_edges", "page", "slots"}
 
     @staticmethod
     def rebound(source):

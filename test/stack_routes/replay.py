@@ -585,9 +585,12 @@ def joined_bindings(functions, blocks, elf):
         writers[owners.KO[group]] = f"<xp_ffi::app::catalog::shell::Shell<{ty}> as xp_ffi::app::Session>::render"
     evidence = {}
     for symbol, writer in writers.items():
+        address = int(functions[symbol]["address"], 16)
+        # The load of an address on a 4 KB boundary has no addi.
+        page = re.compile(rf"\blui\s+\w+,0x{address >> 12:x}$" if address % 4096 == 0 else "(?!)")
         ref = f'# {functions[symbol]["address"]} <{symbol}>'
         refs = [line for n, body in blocks.items() if n.startswith(writer)
-                for line in body.splitlines() if ref in line and "addi" in line]
+                for line in body.splitlines() if ref in line and "addi" in line or page.search(line)]
         require(refs, f"Missing linked receipt {writer} -> {symbol}")
         evidence[symbol] = refs
     evidence["ReaderList.writers"] = owners.reader_writers(functions, blocks)
@@ -649,7 +652,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         popups.check_takes()
         # OwnedPresentation::visit dispatches these through their own table.
         kept_ports = {kind: set(slots.pop(kind, {}).values()) for kind in (kept_routes.PORT, kept_routes.RELEASE)}
-    rust_lists = frozenset() if native else list_frame.register(slots, frames, direct)
+    rust_lists = {} if native else list_frame.register(slots, frames, direct)
     page = "xp_epub_page_replay" in frames and not native
     if page:
         reader.check_sources()
@@ -987,7 +990,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             deferred = one("captureNetworkSleepList(")
             operands = one("captureListOperands(")
             prepare_list = one(anon + "SleepList::prepare(")
-            require({deferred, transfer_prepare, list_delivery} <= direct[transfer] and operands in direct[deferred]
+            require(deferred in direct[one("deliverWifi(")] and operands in direct[deferred]
                     and prepare_list in direct[operands], "Missing deferred network list capture")
             arms["Transfer"] = {transfer}
             freeze["Transfer"] = one(anon + "freezeTransfer(")
@@ -1106,9 +1109,6 @@ def qualify(out, prefix, native=False, in_memory=False):
         # operations. It has no detached underlay. The copied list installs
         # native Frozen pixels on each successful prepare.
         operands = one("captureListOperands(")
-        copied_band = one("captureListOperands(", "#1}::_FUN(void*, int, int)")
-        copied_release = one("captureListOperands(", "#1}::_FUN(void*)")
-        copied_pixels = one("captureListOperands(", "#2}::_FUN(void*)")
         copied_prepare = one(anon + "SleepList::prepare(")
         copied_scratch = one("captureListOperands(", "#3}::_FUN(void*)")
         copied_bytes = one("captureListOperands(", "#4}::_FUN(void*)")
@@ -1153,46 +1153,10 @@ def qualify(out, prefix, native=False, in_memory=False):
             target = one(codec + "ToFramebufferConverter::decodeToFramebuffer(", "RenderConfig const&)")
             edge("Details", decoder, target, "DetailsSurface.cpp:179")
 
-        # KOReaderBands.cpp:36-130 resolves the same operands on a visit
-        # and on a detached copy. deliver at 131-140 leaves Bindings.header
-        # null, so frozenTitle is only used during initial presentation.
-        # koreader_view.rs:178-185,200-229 and xp_ui_koreader.h:161-169
-        # limit the three non-shell resolvers to Title, Hints, Icon,
-        # Label and Centered. Keep the ordinary Header edge on the leaf.
-        # shell/paint.rs:254-294 can emit SearchTitle and Qr, not Centered.
-        describe = one(anon + "describeKo(")
-        custom = [n for n in frames if n.startswith((anon + "describeKo(", anon + "frozenTitle("))
-                  and n.endswith("SleepListLeaf const&)")]
-        def custom_leaf(callee):
-            matches = [n for n in custom if n.startswith(anon + "describeKo(") and callee in direct[n]]
-            require(len(matches) == 1, f"Review KO custom leaf for {callee}: {matches}")
-            return matches[0]
-
-        hints = custom_leaf(stamp)
-        centered = custom_leaf(one("ListBandPresentation::text("))
-        search = custom_leaf(header)
-        qr = custom_leaf(one("QrUtils::freeze("))
-        require(len(custom) == 5 and len({hints, centered, search, qr}) == 4, f"Review KO custom leaves: {custom}")
-        footer = one(anon + "describeKo(", "::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")
-        ko = app + "koreader_view::paint::"
-        shell = app + "catalog::shell::paint::"
+        # koreader_view.rs asks the screen for the text of each field.
         labels = {"KoSettings": "ko_settings", "ManualSync": "epub::manual_sync", "Catalog": "catalog::device"}
-        for group in owners.KO:
-            if group in owners.SHELLS:
-                suffix = f"::<{owners.SHELLS[group]}>"
-                resolver, check = shell + "bands::resolve" + suffix, shell + "valid_view" + suffix
-            else:
-                resolver, check = ko + "bands::resolve", ko + "valid"
-                for line in (79, 80):
-                    edge(group, ko + "text", app + labels[group] + "::paint::text", f"koreader_view.rs:{line}")
-            edge(group, "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-            edge(group, validate, check, "ListBandPresentation.cpp:497")
-            edge(group, one("captureListOperands("), describe, "SleepListSource.cpp:111")
-            edge(group, describe, resolver, "KOReaderBands.cpp:40")
-            for operation in ((hints, search, qr) if group in owners.SHELLS else (hints, centered)):
-                edge(group, leaf, operation, "SleepListSource.cpp:188")
-            edge(group, stamp, footer, "ListBandPresentation.cpp:133")
-            edge(group, footer, one("BaseTheme::drawButtonHints("), "KOReaderBands.cpp:68")
+        for group, module in labels.items():
+            edge(group, app + "koreader_view::paint::text", app + module + "::paint::text", "koreader_view.rs:")
 
         receipts["Dialog.tables"] = dialogs.bind(edge, page and copies.lent(reader.ROWS),
                                                  (work / "firmware.elf").read_bytes(), blocks, functions)
@@ -1268,7 +1232,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         if visitor.startswith("ScreenshotUtil::"):
             callback(visitor, visit, "ScreenshotUtil.cpp:")
 
-    takes = (popups.TAKES | set(owners.KO)) - set(list_frame.SCREENS)
+    takes = popups.TAKES - set(list_frame.SCREENS)
     # A list that keeps its frame draws the popup below its own route. A list that
     # gives the frame away draws it, or lends its rows, after that route (popup_layer.py).
     callback(popups.POPUP_VISIT, popup_action, "overlay.rs:")
@@ -1518,7 +1482,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                     if joined and group in LIST_DELIVERY | {"Splash", "Details"}:
                         # Fresh list frames and the inner frozen copy never
                         # install a repeatable detached underlay.
-                        targets_here -= owners.COVER_SLOTS | set(list_frame.COPY.values())
+                        targets_here -= set(list_frame.COPY.values())
                         if page:
                             # Only the percent dialog lends page rows below its own
                             # frame, and only of an EPUB page. dialog_routes.py follows them.

@@ -1103,3 +1103,39 @@ owned xp_native_simple_band_prepare xp_popup_record ui_plan # The Rust popup lay
 owned xp_native_toolbar_prepare xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
 owned xp_settings_shell_theme_reload xp_popup_submit ui_plan # The Rust popup layer owns every label and bar of a C++ caller.
 physical xp_native_list_frame xp_display_execute xp_display_execute_source # A popup is sent with the shared FAST display operation.
+import xp_native_list_scope_begin # Send the renderer calls of one leaf into the plan of a Rust list, under the render lock.
+import xp_native_list_scope_end # Restore the clip and the recorder of the renderer after one leaf of a Rust list.
+import xp_native_list_header # Record the shared header of a Rust list. The operands end with the call.
+import xp_native_list_caption # Record a sub-header or a line of help text of a Rust list. The operands end with the call.
+owned xp_native_list_caption xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
+owned xp_native_list_caption xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
+owned xp_native_list_caption xp_font_record_text font_runtime # Observe the text through the renderer font cache.
+owned xp_native_list_caption xp_font_registry_provider font_registry # Borrow the current scaled native provider.
+owned xp_native_list_caption xp_font_registry_query font_registry # Resolve font metrics.
+owned xp_native_list_caption xp_font_registry_source font_registry # Bind the glyph source.
+owned xp_native_list_caption xp_font_scanning font_runtime # Validate the current glyph target.
+owned xp_native_list_caption xp_native_draw_pixels textm # Draw prepared label pixels.
+owned xp_native_list_caption xp_native_resolve textm # Resolve a label font.
+owned xp_native_list_caption xp_native_width textm # Measure the label.
+owned xp_native_list_caption xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
+owned xp_native_list_caption xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
+owned xp_native_list_header xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
+owned xp_native_list_header xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
+owned xp_native_list_header xp_font_lookup font # Read the glyph from the active font.
+owned xp_native_list_header xp_font_record_text font_runtime # Observe the text through the renderer font cache.
+owned xp_native_list_header xp_font_registry_provider font_registry # Borrow the current scaled native provider.
+owned xp_native_list_header xp_font_registry_query font_registry # Resolve font metrics.
+owned xp_native_list_header xp_font_registry_source font_registry # Bind the glyph source.
+owned xp_native_list_header xp_font_scanning font_runtime # Validate the current glyph target.
+owned xp_native_list_header xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
+owned xp_native_list_header xp_hal_clock_format clock # Format the visible header clock.
+owned xp_native_list_header xp_hal_clock_read clock # Capture the visible header clock.
+owned xp_native_list_header xp_hal_power_battery power # Capture the visible header battery value.
+owned xp_native_list_header xp_native_draw_pixels textm # Draw prepared label pixels.
+owned xp_native_list_header xp_native_resolve textm # Resolve a label font.
+owned xp_native_list_header xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
+owned xp_native_list_header xp_native_width textm # Measure the label.
+owned xp_native_list_header xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
+owned xp_native_list_header xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
+owned xp_native_list_header xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
+owned xp_native_list_header xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.

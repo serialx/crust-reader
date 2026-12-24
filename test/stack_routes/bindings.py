@@ -130,7 +130,7 @@ def data_for(a, b):
         elif "DefinitionOwner" in a and "XpDefinitionPayloadStorage*)#1" in b:
             if line.endswith("jalr\ta1") and "lw\ta1,12(a0)" in three:
                 sites.append(pc(i))
-            why = "DefinitionOwner::drop (definition_owned.rs:207–216) reads DefinitionPhysical.payload_drop; the sole child_definition_payload_drop initializer is RustEpubResources.cpp:1053."
+            why = "DefinitionOwner::drop (definition_owned.rs:207–216) reads DefinitionPhysical.payload_drop; the sole child_definition_payload_drop initializer is RustEpubResources.cpp:1050."
         elif a == "xp_dictionary_ifo":
             if line.endswith("jalr\ta3") and "lw\ta3,4(a1)" in three:
                 sites.append(pc(i))

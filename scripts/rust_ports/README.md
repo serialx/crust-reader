@@ -209,13 +209,13 @@ The phase order is part of the behaviour:
   (`src/main.cpp:457`), notes the trusted time (`src/main.cpp:461`), stops
   Bluetooth (`src/main.cpp:465`), begins the reader sleep page
   (`src/main.cpp:467`, implemented at
-  `src/activities/reader/RustEpubResources.cpp:964-973`) and builds the
+  `src/activities/reader/RustEpubResources.cpp:961-970`) and builds the
   `SleepNetwork` attempt (`src/main.cpp:468`).
 - Join calls `SleepNetwork::join` (`src/main.cpp:471-472`, `src/main.cpp:358-386`),
   which drives the Rust network policy through `xp_sleep_network_join`
   (`src/main.cpp:385`). BeforeSync calls `activityManager.goToSleep`
   (`src/main.cpp:486`), ends the reader sleep page (`src/main.cpp:487`,
-  `src/activities/reader/RustEpubResources.cpp:984-995`), saves or removes the
+  `src/activities/reader/RustEpubResources.cpp:981-992`), saves or removes the
   Quick Resume frame (`src/main.cpp:489-499`) and optionally joins for sync
   (`src/main.cpp:501`, `src/main.cpp:389-402`).
 - Finish tears down Wi-Fi (`src/main.cpp:516-519`), puts tilt to sleep
@@ -239,8 +239,8 @@ sleep.
 
 Theme reload stays native. Rust calls `xp_settings_shell_theme_reload` on the
 first exit from each Settings visit
-(`rust/crates/xp-ui/src/settings/root.rs:169-174,372-382`,
-`rust/crates/xp-ffi/src/app/settings.rs:261-262`) and when the theme changes
+(`rust/crates/xp-ui/src/settings/root.rs:169-174,371-381`,
+`rust/crates/xp-ffi/src/app/settings.rs:269-270`) and when the theme changes
 (`rust/crates/xp-ffi/src/app/settings/section/edits.rs:77-81`). The C++ entry
 is `src/activities/settings/RustSettingsDrawing.cpp:30-36`, which calls
 `UITheme::changeTheme` or `UITheme::reload` (`src/components/UITheme.cpp:29-40`).
@@ -295,7 +295,7 @@ pairs were in `ports.lock`; the one that is left is `ports.lock:314`. Its policy
 dispatch at `policy.txt:314`.
 
 These operations are shared outside sleep: list bands replay through
-`src/components/ListBandPresentation.cpp:354,356,578,580`, reader pages and
+`src/components/ListBandPresentation.cpp:70,72,219,221`, reader pages and
 toolbar overlays through
 `rust/crates/xp-ffi/src/app/epub/render/pages.rs:312,455` and
 `rust/crates/xp-ffi/src/app/epub/toolbar_bands/direct.rs:545`, and

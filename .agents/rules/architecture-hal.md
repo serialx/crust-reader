@@ -136,10 +136,10 @@ Preserve the reader list starting counts of 48, 32, 4 or 24 commands depending o
 owner. Commands occupy 32 bytes. Growable lists add 16 up to 128 commands. Files starts at
 32 and tries to add 16. On failure it resets the buffer and tries the smaller increase of
 4.
-See `rust/crates/xp-ffi/src/app/epub/children/owned.rs:214`,
-`rust/crates/xp-ffi/src/app/epub/children/owned.rs:247`,
-`rust/crates/xp-ffi/src/app/epub/children/owned.rs:418`,
-`rust/crates/xp-ffi/src/app/epub/children/owned.rs:469`,
+See `rust/crates/xp-ffi/src/app/epub/children/owned.rs:216`,
+`rust/crates/xp-ffi/src/app/epub/children/owned.rs:249`,
+`rust/crates/xp-ffi/src/app/epub/children/owned.rs:420`,
+`rust/crates/xp-ffi/src/app/epub/children/owned.rs:471`,
 `rust/crates/xp-ffi/src/app/epub/children/commands.rs:53`,
 `rust/crates/xp-ui/src/scene.rs:107`, `rust/crates/xp-ffi/src/app/files/presentation.rs:663`,
 `rust/crates/xp-ffi/src/app/row_presenter.rs:240`,

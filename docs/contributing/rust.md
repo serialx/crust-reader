@@ -45,7 +45,7 @@ factory or adoption callback. The legacy fixture table is compiled only under
 A Rust owner starts a child by constructing the typed child owner first. For a
 launch ID it calls `App::create` and returns on `None` before resetting input or
 changing navigation. It then resets input and queues `Transition::Push(owner)`
-on the application (`rust/crates/xp-ffi/src/app/settings.rs:238-247`). The
+on the application (`rust/crates/xp-ffi/src/app/settings.rs:246-255`). The
 loop drain retains the parent and installs the child under RenderLock
 (`rust/crates/xp-ui/src/app/mod.rs:236-258`). On pop, the application takes the
 result under the render guard, exits and drops the child, restores and
@@ -1604,7 +1604,7 @@ config, borrows the catalog's template expansion and TLS session, and uses
 the same bounded exchange as replay. It releases the response and request
 before saving. The catalog adopts a new token and retries only if the save
 succeeds. The Rust plugin catalog owner runs the picker, device-code flow and
-download UI (`rust/crates/xp-ffi/src/app/catalog/plugins/binding/screen.rs:596`);
+download UI (`rust/crates/xp-ffi/src/app/catalog/plugins/binding/screen.rs:595`);
 `src/activities/plugins/PluginPhysical.cpp:53` supplies only the native storage, settings, event and
 transport leaves. During subscription refresh Rust reads the event names,
 connect flags and metadata requirements from each borrowed manifest.

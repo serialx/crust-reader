@@ -75,7 +75,7 @@ and result types belong to the Rust owner.
 A Rust owner constructs the typed child owner first. For a launch ID it calls
 `App::create` and returns on `None` before resetting input or changing
 navigation. It then resets input and queues `Transition::Push(owner)` on the
-application (`rust/crates/xp-ffi/src/app/settings.rs:238-247`). The loop drain
+application (`rust/crates/xp-ffi/src/app/settings.rs:246-255`). The loop drain
 retains the parent and installs the child under RenderLock
 (`rust/crates/xp-ui/src/app/mod.rs:236-258`).
 

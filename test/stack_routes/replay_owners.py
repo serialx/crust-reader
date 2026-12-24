@@ -136,7 +136,7 @@ def check_sources(root=ROOT):
 # mod.rs:815-834,1029-1060,1281-1324,1798-1845 and frontlight.rs:120-136
 # distinguish the global sheet (pop back) from entering another activity.
 # QR only cancels (epub/children/activity.rs:453-466), and Drop forgets
-# the layout via stable_owner.rs:39-45 and epub/children/qr.rs:266-282.
+# the layout via stable_owner.rs:39-45 and epub/children/qr.rs:266-280.
 # Text edits locally or pops and forgets on exit (epub/children/text.rs:
 # 237-330, text/view.rs:218-221). Crash only pops and forgets on exit
 # (startup.rs:101-124, src/activities/boot_sleep/StartupResources.cpp:50).
@@ -208,7 +208,7 @@ def exclusion(chain, mode, target):
             return None
         return "private-option-receipt"
     if SECTION in chain and TEXT_POPUP in chain and target != "xp_recorded_list_replay":
-        # settings/section/paint.rs:26-49 accepts only this command arena.
+        # settings/section/paint.rs:23-46 accepts only this command arena.
         return "settings-option-receipt"
     if TEXT in chain and TEXT_POPUP in chain and target != "xp_text_settings_replay":
         # epub/children/text/view.rs:225-232 and option_popup/text_settings.rs:12-22.
@@ -229,8 +229,8 @@ def exclusion(chain, mode, target):
         return None
     if target in KO.values():
         # mod.rs:623-633,797-804 replaces the stack for OPDS and Plugins.
-        # catalog/{opds.rs:306,plugins/binding/screen.rs:413-419} create
-        # these roots. Only Hub can be pushed over Plugins (screen.rs:841).
+        # catalog/{opds.rs:306,plugins/binding/screen.rs:412-418} create
+        # these roots. Only Hub can be pushed over Plugins (screen.rs:840).
         # shell.rs:1068-1089 forgets before the restart popup, via
         # shell/paint.rs:782-784. Keep the suspended parent over Hub.
         for name, exit_fn in SHELL_EXIT.items():
@@ -251,7 +251,7 @@ def exclusion(chain, mode, target):
         # replaces even a pinned popup underlay. scene/list/memo.rs (keep)
         # copies no source. Navigation rebuild has no live binding.
         # In particular the optional Home catalog route replaces Home
-        # before catalog/shell.rs:490 can push Wi-Fi. The global sheet
+        # before catalog/shell.rs:489 can push Wi-Fi. The global sheet
         # (frontlight.rs:116-136) only pops. No ordinary join can keep Home.
         # home.rs:192-235 loads the library before complete_entry. The
         # initial model blocks render (xp-ui/home/activity.rs:13-58).
@@ -332,7 +332,7 @@ def exclusion(chain, mode, target):
     # result (xp-ui/src/utility/owner.rs:385-399, xp-ui/src/app/mod.rs:190-206).
     # So the restart popup of Transfer after a dialog result never sees it. A
     # percent dialog is a reader child: its Drop forgets the record
-    # (epub/children/percent.rs:512-516) before the page draws again. A retired
+    # (epub/children/percent.rs:513-517) before the page draws again. A retired
     # delete confirmation hands a native copy to navigation, never this record.
     # The rules below therefore hold for it. A toast, a popup of an unknown
     # caller, a screenshot and sleep stay charged.
@@ -347,8 +347,8 @@ def exclusion(chain, mode, target):
         # xp-ui/app/mod.rs:161-210,236-257 exits current AND parents
         # before entering a replacement. mod.rs:1286-1322 dispatches:
         # settings.rs:366-376 and network_modes.rs:490-509 forget menus.
-        # settings/section.rs:307-309, section/buttons.rs:229-240,
-        # section/clock.rs:218-221 + clock/paint.rs:52-61 and
+        # settings/section.rs:307-309, section/buttons.rs:226-237,
+        # section/clock.rs:218-221 + clock/paint.rs:52-58 and
         # ble_settings.rs:106-109 forget the recorded command range.
         # updates/mod.rs:306-308 calls xp_update_detach, which forgets it.
         # keyboard/replay.rs:114-133 independently requires current identity.
@@ -367,7 +367,7 @@ def exclusion(chain, mode, target):
         # consumers, popup capture, the poll toast and pre-exit sleep.
         # mod.rs:1292-1322 dispatches to ko_settings.rs:189-191,
         # epub/manual_sync.rs:337-339, catalog/device.rs:369-370 and
-        # catalog/shell.rs:1068-1071. All forget via ReaderSync.cpp:
+        # catalog/shell.rs:1059-1062. All forget via ReaderSync.cpp:
         # 161-165 before replacement. Keep Wi-Fi join and pre-sleep
         # callbacks, and the progress screen's own ManualSync receipt.
         if target != KO["ManualSync"] and any(n in chain for n in SYNC_PROGRESS):

@@ -773,7 +773,7 @@ def qualify(out, prefix, native=False, in_memory=False):
 
     if joined:
         # settings/section.rs:303-305 reuses the text popup submission
-        # but lends a different receipt (section/paint.rs:26-49).
+        # but lends a different receipt (section/paint.rs:23-46).
         section = one("<xp_ffi::app::settings::section::Editor as xp_ffi::app::Session>::render")
         section_path = (*text_path[:4], section, owners.SECTION, owners.TEXT_POPUP)
         for a, b in zip(section_path[3:], section_path[4:]):

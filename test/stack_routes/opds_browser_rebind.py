@@ -28,7 +28,7 @@ BEGIN = "<xp_core::opds::client::feed::Stream>::begin"
 ATOM = ["<xp_core::opds::atom::Atom as xp_core::opds::Consumer>::write", "<xp_core::opds::atom::Atom>::parse"]
 JSON = ["<xp_core::opds::json::FeedParser as xp_core::opds::Consumer>::write",
         "<xp_core::opds::json::sax::Sax>::write::<xp_core::opds::json::Catalog>"]
-SOURCE = "rust/crates/xp-ffi/src/app/catalog/shell.rs:1005 impl Session for Shell<S>"
+SOURCE = "rust/crates/xp-ffi/src/app/catalog/shell.rs:996 impl Session for Shell<S>"
 NATIVE = ("OpdsBookBrowserActivity::", "freeink::opds::OpdsClient::", "OpdsHttpTransport::",
           "OpdsFeedParser::", "OpdsParser::", "Opds2Parser::")
 

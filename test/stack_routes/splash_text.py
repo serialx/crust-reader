@@ -25,7 +25,7 @@ def check_sources(root=ROOT, manifest=MANIFEST):
     # TextHandles. scene.rs:77-95 defaults max_lines to zero. Neither the
     # wire loan nor draw.rs:131-144 changes anything but the translated rect.
     # list.rs:137-156 retries the same scene. ui_plan.rs:1568-1580 forwards
-    # the command to splash.rs:78-137, which paints the logo separately.
+    # the command to splash.rs:80-139, which paints the logo separately.
     lines = [line.split() for line in manifest.read_text().splitlines()]
     require(all(len(row) == 2 for row in lines) and len({row[1] for row in lines}) == len(lines) == 15,
             "Incomplete splash text dependencies")

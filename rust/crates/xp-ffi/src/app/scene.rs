@@ -121,30 +121,6 @@ impl Drop for Painted<'_> {
     }
 }
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
-#[inline(always)]
-pub(super) unsafe fn try_bands_with_owner<'a>(
-    _scene: &xp_ui::scene::Scene<'a>,
-    screen: SimpleScreen,
-    value: *const u8,
-    length: usize,
-    view: &SceneView,
-    resources: &Paint,
-    owner: *mut core::ffi::c_void,
-) -> Option<Painted<'a>> {
-    let native = core::ptr::NonNull::new(unsafe {
-        xp_native_simple_band_prepare(screen, value, length, view, resources, owner)
-    })?;
-    Some(Painted {
-        _scene: core::marker::PhantomData,
-        native: Some(native),
-    })
-}
-
 impl Painted<'_> {
     pub(super) fn buffered() -> Self {
         Self {

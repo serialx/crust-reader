@@ -1,8 +1,6 @@
-//! The records of the crash report and the message, and the binding of the other simple
-//! screens. Those lend their rebuilt scene to the native list recorder. Only the list
-//! service touches the native receipt prefix.
+//! The records of the crash report and the message.
 use super::*;
-use scene::list::{Replay, Use};
+use scene::list::Use;
 #[cfg(not(feature = "simple-band-compare"))]
 use scene::{
     kept_list::Detached,
@@ -17,7 +15,6 @@ use xp_ui::scene::Scene;
 use xp_ui::{scene::Kind, utility::FOOTER};
 
 type Raw = *mut c_void;
-pub(in crate::app) type Receipt = [MaybeUninit<u32>; 13];
 
 #[cfg(not(feature = "simple-band-compare"))]
 #[repr(C)]
@@ -43,49 +40,8 @@ struct Message {
     label: Label,
 }
 
-#[repr(C)]
-pub(in crate::app) struct Binding {
-    pub(in crate::app) slot: Raw,
-    pub(in crate::app) replay: Replay,
-    pub(in crate::app) delivery: *mut Delivery,
-}
-
-#[repr(C)]
-pub(in crate::app) struct Delivery {
-    pub(in crate::app) visit: Use,
-    pub(in crate::app) context: Raw,
-    pub(in crate::app) out: Raw,
-    pub(in crate::app) repeat: bool,
-    pub(in crate::app) delivered: bool,
-}
-
-const _: () = assert!(size_of::<Binding>() == 12 && size_of::<Delivery>() == 16);
-
 extern "C" {
     pub(in crate::app) fn xp_native_simple_current(slot: Raw) -> bool;
-}
-
-impl Binding {
-    pub(in crate::app) unsafe fn deliver(
-        mut self,
-        screen: SimpleScreen,
-        scene: &Scene<'_>,
-        paint: &Paint,
-        mut rows: Delivery,
-    ) -> bool {
-        self.delivery = &mut rows;
-        // The delivery form never installs or returns an upload. The visitor
-        // and the scene expire here, even when copying repeat operands fails.
-        scene::xp_native_simple_band_prepare(
-            screen,
-            ptr::null(),
-            0,
-            &scene::wire(scene),
-            paint,
-            ptr::from_mut(&mut self).cast(),
-        );
-        rows.delivered
-    }
 }
 
 #[cfg(not(feature = "simple-band-compare"))]

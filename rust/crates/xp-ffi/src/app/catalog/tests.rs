@@ -627,9 +627,9 @@ fn plugin_session_picker_list_search_xml_details_and_return() {
     assert_eq!(p.back(&mut s, false), Fetch(1));
     assert_eq!(p.xml_path.bytes(), b"root");
     for (cancel, n, expected) in [
-        (true, 2, Return::Stay),
-        (false, 1, Return::Stay),
-        (false, 2, Return::Download(1)),
+        (true, 2, None),
+        (false, 1, None),
+        (false, 2, Some(1)),
     ] {
         assert!(!p.details(1, 2, || false));
         assert!(p.details(1, 2, || true));
@@ -1131,9 +1131,9 @@ fn details_owner_denial_releases_the_cover_and_allows_another_visit() {
     assert_eq!(b.returned(true), Return::Reload);
     let mut plugin = plugins::Plugins::default();
     assert!(!plugin.details(0, 1, deny_owner));
-    assert_eq!(plugin.returned(false, 1), Return::Stay);
+    assert_eq!(plugin.returned(false, 1), None);
     assert!(plugin.details(0, 1, || true));
-    assert_eq!(plugin.returned(true, 1), Return::Stay);
+    assert_eq!(plugin.returned(true, 1), None);
     dialog_tests::drop_app();
 
     for id in [STR_MEMORY_ERROR, 0] {

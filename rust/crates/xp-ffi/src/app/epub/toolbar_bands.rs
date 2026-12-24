@@ -31,7 +31,6 @@ use xp_ui::{
 };
 
 mod direct;
-pub(super) use direct::deliver;
 pub(super) mod pending;
 use direct::{recipe, xp_toolbar_replay, Device, Layers, Ptr};
 use pending::Frame;

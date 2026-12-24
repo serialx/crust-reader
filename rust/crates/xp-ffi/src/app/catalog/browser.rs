@@ -70,7 +70,7 @@ pub struct Browser<C: Client> {
     current: Location,
     history: Vec<Location>,
     pub feed: Feed,
-    details: Option<Details<C::Book>>,
+    details: Option<C::Book>,
     cover: Option<Text>,
 }
 
@@ -258,13 +258,19 @@ impl<C: Client> Browser<C> {
             });
             return Route::Failed;
         }
-        self.details = Some(Details::Publication(book));
+        self.details = Some(book);
         Route::Stay
     }
     pub fn returned(&mut self, cancelled: bool) -> Return<C::Book> {
-        self.details.take().map_or(Return::Stay, |child| {
-            child.returned(cancelled, 0, || self.cleanup())
-        })
+        let Some(book) = self.details.take() else {
+            return Return::Stay;
+        };
+        self.cleanup();
+        if cancelled {
+            Return::Reload
+        } else {
+            Return::Acquire(book)
+        }
     }
     pub fn exit(&mut self) {
         self.client.release_entries();

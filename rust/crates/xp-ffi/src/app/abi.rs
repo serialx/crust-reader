@@ -154,7 +154,6 @@ pub enum LaunchPayload {
     // First production consumer: P17-L1 or S3.
     #[allow(dead_code)]
     Dialog(*const DialogLaunch),
-    Keyboard(*const KeyboardLaunch),
     SettingsSection(u8),
 }
 
@@ -173,7 +172,6 @@ impl Launch {
                     | (FILE_TRANSFER, Transfer(_))
                     | (SLEEP, Sleep(_))
                     | (DIALOG, Dialog(_))
-                    | (KEYBOARD, Keyboard(_))
                     | (SETTINGS_SECTION, SettingsSection(0..=5))
                     | (
                         LIBRARY
@@ -200,7 +198,6 @@ impl Launch {
             },
             Sleep(sleep_from_timeout) => LaunchValue { sleep_from_timeout },
             Dialog(dialog) => LaunchValue { dialog },
-            Keyboard(keyboard) => LaunchValue { keyboard },
             SettingsSection(settings_section) => LaunchValue { settings_section },
         };
         Self {
@@ -829,7 +826,6 @@ pub const CRASH: u8 = 13;
 pub const FRONTLIGHT_PANEL: u8 = 14;
 pub const NETWORK_MODE: u8 = 15;
 pub const DIALOG: u8 = 16;
-pub const KEYBOARD: u8 = 17;
 pub const WIFI: u8 = 18;
 pub const SETTINGS_SECTION: u8 = 19;
 #[cfg(any(feature = "app-test", test))]

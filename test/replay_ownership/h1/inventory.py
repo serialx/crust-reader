@@ -219,7 +219,6 @@ EXTRA = {
     "app/catalog/shell/paint.rs": (r"shown_list::\w+\(|\(PHYSICAL.progress\)\(",),
     "app/epub/children/qr.rs": (
         r"^.*replay: xp_qr_replay,|fn xp_qr_replay\(|slot::(?:show|replay|copy)\(|xp_native_simple_current\(",
-        r"scene::try_bands_with_owner\(",
     ),
     "app/settings/painted.rs": (r"recorded::prepare\(",),
     "app/settings/painted/recorded.rs": (
@@ -242,9 +241,6 @@ EXTRA = {
     ),
     "app/home/bands.rs": (r"^.*replay: xp_home_replay,|fn xp_home_replay\(|xp_screen_redraw\(|layered::(?:prepare|replay)\(|sleep_copy::described\(",),
     "app/home/bands/navigation.rs": (KEPT_SCREEN, r"memo::(?:keep|lend::<Navigation>)\("),
-    "app/epub/kept_list.rs": (
-        r"receipt\.source = [^;]+;|popup\.(?:operand|kind) = [^;]+;|Kept::allocate\(|toolbar_bands::deliver\(",
-    ),
     "app/epub/children/list_navigation.rs": (KEPT_SCREEN, r"again\.give\(|layered::keep\(|kept_list::lend_recorded\(|LOADING\.store\("),
     "app/epub/children/end_navigation.rs": (
         r"current_source\(\) != slot|\binstall\(|xp_native_next_label(?:s|_free)\((?=book|name)|\bdeliver_navigation\(",
@@ -256,7 +252,7 @@ EXTRA = {
     ),
     "app/startup/replay.rs": (
         r"^.*replay: xp_(?:crash|message)_replay,|fn xp_(?:crash|message)_replay\(",
-        r"scene::xp_native_simple_band_prepare\(|slot::(?:show|replay|copy)\(|xp_native_simple_current\((?=slot\))",
+        r"slot::(?:show|replay|copy)\(|xp_native_simple_current\((?=slot\))",
     ),
     "SimpleScreenPresentation.cpp": (
         r"RustActivityAdapter::captureDialogUnderlay\(",
@@ -353,7 +349,7 @@ def sources(root):
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|->paintRows\(|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"over_bands|forget_record|xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff|screen_)|toolbar|restore_navigation|splash_)|"
-                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:Live|prepare)|kept_list|kept::|list_navigation::\{|dialog::present|shown_list|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:Live|prepare)|kept_list|kept::|list_navigation::\{|dialog::present|shown_list|recorded::(?:parent|prepare)|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"render::pages|kept_list::|publication::publish|xp_dictionary_replay|xp_option_page_band|lookup_bands::(?:submit|forget_options)|super::actions::|self\.display_source|class BaseTheme|Bands::record", code):
                 continue
             rows = list(records(path, code))
@@ -459,7 +455,6 @@ def probes():
         ("wrong kept Home rows", FFI / "app/home/bands/navigation.rs", "rows: xp_home_kept_rows,", "rows: other,"),
         ("wrong kept list release", children / "list_navigation.rs", "destroy: xp_reader_list_kept_destroy,", "destroy: other,"),
         ("unchecked kept list", children / "list_navigation.rs", "if current_source() != slot {", "if false {"),
-        ("live popup of a kept list", FFI / "app/epub/kept_list.rs", "popup.operand = options.raw();", ""),
         ("wrong Home replay", FFI / "app/home/bands.rs", "replay: xp_home_replay,", "replay: other,"),
         ("wrong menu replay", FFI / "app/startup/replay/menu.rs", "replay: xp_menu_replay,", "replay: other,"),
         ("wrong crash replay", FFI / "app/startup/replay.rs", "replay: xp_crash_replay,", "replay: other,"),

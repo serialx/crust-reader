@@ -1266,7 +1266,6 @@
     {
       "module": "Popups and dialogs",
       "paths": [
-        "rust/crates/xp-ffi/src/app/epub/kept_list.rs",
         "rust/crates/xp-ffi/src/app/epub/option_popup.rs",
         "rust/crates/xp-ffi/src/app/epub/option_popup/layer.rs",
         "rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs",

@@ -15,7 +15,6 @@ use crate::app::catalog::plugin_physical::{ReadmeStorage, PHYSICAL};
 use crate::app::catalog::shell::{
     handle, Download, Footer, Label, Returned, Row, Rows, Screen, Shell,
 };
-use crate::app::catalog::Return;
 use crate::app::{abi, app, dialog, ActivityResult, App, Owner};
 use core::{
     ffi::{c_char, CStr},
@@ -1261,7 +1260,7 @@ impl Screen for Catalog {
                 }
                 let cancelled = !confirmed;
                 let count = self.host.rows.len();
-                if let Return::Download(i) = self.visit.returned(cancelled, count) {
+                if let Some(i) = self.visit.returned(cancelled, count) {
                     self.download(shell, i)
                 }
             }

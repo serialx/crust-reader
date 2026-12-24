@@ -76,7 +76,7 @@ pub struct Plugins {
     pub query: Text,
     pub xml_path: Text,
     history: Vec<Text>,
-    details: Option<Details<()>>,
+    details: Option<usize>,
 }
 
 impl Plugins {
@@ -323,13 +323,12 @@ impl Plugins {
         if self.details.is_some() || index >= count || !push() {
             return false;
         }
-        self.details = Some(Details::Plugin(index));
+        self.details = Some(index);
         true
     }
-    pub fn returned(&mut self, cancelled: bool, count: usize) -> Return<()> {
-        self.details.take().map_or(Return::Stay, |d| {
-            d.returned(cancelled, count, || unreachable!())
-        })
+    /// The plugin to download after its details close.
+    pub fn returned(&mut self, cancelled: bool, count: usize) -> Option<usize> {
+        self.details.take().filter(|&i| !cancelled && i < count)
     }
     pub fn exit(&mut self, host: &mut impl Catalog) {
         host.release_session();

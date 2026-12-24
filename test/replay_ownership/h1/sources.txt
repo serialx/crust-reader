@@ -365,12 +365,6 @@ layered::prepare( app(), &painted(commands), &labels.recorder(), Style::PLAIN, W
 fn xp_text_settings_replay( raw: Raw, visit: Use, context: Raw, rows: Raw, _repeat: bool, )
 xp_native_simple_current(saved.cast())
 layered::reproduce( app(), &painted(commands), &labels.recorder(), Style::PLAIN, &saved.memo.receipt, saved.memo.signature, )
-[rust/crates/xp-ffi/src/app/epub/kept_list.rs]
-popup.operand = options.raw();
-popup.kind = SAVED_OPTIONS;
-receipt.source = [ptr::null();
-Kept::allocate(operations, || Screen { receipt, orientation, _options: options, operands: UnsafeCell::new(operands()), })
-toolbar_bands::deliver(frozen, visit, context, out)
 [rust/crates/xp-ffi/src/app/epub/manual_sync/paint.rs]
 (XP_READER_SYNC.forget)(self.raw())
 (XP_READER_SYNC.bands)()
@@ -906,7 +900,6 @@ copy(app: &'static App, menu: &Menu, commands: &[Command], out: Raw)
 sleep_copy::described( app, commands, &menu.memo.receipt, menu.memo.sample, Underlay::Standard, sleep_copy::First::Now, out, &mut |command| labels.leaf(command), )
 layered::reproduce( app, &painted(commands), &labels.recorder(), Style::PLAIN, &memo.receipt, memo.signature, )
 [rust/crates/xp-ffi/src/app/startup/replay.rs]
-scene::xp_native_simple_band_prepare( screen, ptr::null(), 0, &scene::wire(scene), paint, ptr::from_mut(&mut self).cast(), )
 replay: xp_crash_replay,
 slot::show(app, scene, &describe, None, storage.cast(), &CRASH)
 fn xp_crash_replay( slot: Raw, visit: Use, context: Raw, out: Raw, _repeat: bool, )

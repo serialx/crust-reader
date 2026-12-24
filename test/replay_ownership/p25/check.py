@@ -28,8 +28,7 @@ MODULES = ("scene/slot", "scene/kept", "scene/kept_list", "scene/list/layered", 
 SIZES = {
     "scene/list/layered": (("const FRAME_BYTES: usize = 248;", "const FRAME_BYTES: usize = 1024;"),
                            ("const FROZEN_BYTES: usize = 76;", "const FROZEN_BYTES: usize = 1024;")),
-    "startup/replay": (("const _: () = assert!(size_of::<Binding>() == 12 && size_of::<Delivery>() == 16);\n", ""),
-                       ("    assert!(size_of::<Message>() == size_of::<[Command; 2]>());\n    assert!(align_of::<Message>() == align_of::<Command>());\n", "")),
+    "startup/replay": (("    assert!(size_of::<Message>() == size_of::<[Command; 2]>());\n    assert!(align_of::<Message>() == align_of::<Command>());\n", ""),),
 }
 WORLD = (
     ("mod xp_core {\n", "mod xp_core {\n    pub mod i18n {\n        pub mod ids {\n" + "".join(
@@ -46,9 +45,7 @@ WORLD = (
      "                clip: Option<crate::xp_ui::scene::Rect>) {\n            assert!(clip.is_some());\n"
      "            paint_ordered(r, labels, None, false)\n        }\n"),
     ("        pub mod children {\n", "        pub use super::percent::{percent_leaf, percent_page};\n        pub mod children {\n"),
-    ("    pub mod scene {\n", "    pub mod scene {\n        pub mod kept;\n        pub mod kept_list;\n        pub mod slot;\n        pub struct Painted<'a>(&'a ());\n"
-     "        pub unsafe fn xp_native_simple_band_prepare<A, B, C>(_: super::SimpleScreen, _: *const u8, _: A, _: B, _: C, _: *mut std::ffi::c_void) {\n"
-     "            unreachable!()\n        }\n"),
+    ("    pub mod scene {\n", "    pub mod scene {\n        pub mod kept;\n        pub mod kept_list;\n        pub mod slot;\n        pub struct Painted<'a>(&'a ());\n"),
     ("            pub mod layers;\n", "            pub use crate::app::presentation_source::{Operations, Replay, Rows, Use};\n"
      "            pub mod memo;\n            pub mod layers;\n"),
     ("            unsafe fn xp_native_source_publish(source: *const c_void) {\n",

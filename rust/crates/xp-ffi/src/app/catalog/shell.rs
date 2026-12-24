@@ -68,7 +68,6 @@ pub(in crate::app) mod handle {
 pub(in crate::app) enum Label {
     Empty,
     Id(u16),
-    Text(*const c_char),
 }
 pub(in crate::app) type Footer = [Label; 4];
 
@@ -535,12 +534,6 @@ impl<S: Screen> Shell<S> {
             }
         })
     }
-    pub(in crate::app) fn select(&self, index: i32) {
-        self.model.with(|m| m.state.select(index, false))
-    }
-    pub(in crate::app) fn selected(&self) -> i32 {
-        self.model.with(|m| m.state.list.selected)
-    }
     /// Release the SD font caches under the render lock before a TLS fetch.
     pub(in crate::app) fn release_font_caches(&self) {
         unsafe {
@@ -938,8 +931,6 @@ impl<S: Screen> Shell<S> {
         labels.map(|label| match label {
             Label::Empty => abi::TerminatedText::from_cstr(c""),
             Label::Id(id) => unsafe { self.app.resources.translate_terminated(id) },
-            Label::Text(p) if p.is_null() => abi::TerminatedText::from_cstr(c""),
-            Label::Text(p) => abi::TerminatedText::from_cstr(unsafe { CStr::from_ptr(p) }),
         })
     }
 }

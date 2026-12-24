@@ -10,7 +10,9 @@ use crate::{
     ui_plan::{self, Image, Plan, Recorder},
 };
 use xp_core::glyph::Clip;
-use xp_ui::scene::{Rect, Scene};
+use xp_ui::scene::Rect;
+#[cfg(not(feature = "simple-band-compare"))]
+use xp_ui::scene::Scene;
 
 extern "C" {
     fn xp_native_splash_logo() -> *const u8;

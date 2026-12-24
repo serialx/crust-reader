@@ -416,6 +416,10 @@ below every caller of a stored replay that can show one:
   checked frame out and returns; `xp_native_reader_list_finish` then adds the
   popups of the receipt. The option dialog text is thus never below the list.
   The audit checks this order in the source.
+- A kept list never has the live option popup. It paints the saved copy
+  (`SavedOptionDialog::paint`), which has a 48 B deeper chain. The audit
+  replaces the live popup in each shared ending of these rows, and stops if
+  one is left.
 
 They use the two ordinary limits for stored replays. `test_kept_routes.py`
 leaves out each table, owner and group in turn.

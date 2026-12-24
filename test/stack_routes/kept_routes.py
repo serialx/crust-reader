@@ -32,6 +32,35 @@ DELIVER = "xp_ffi::app::epub::toolbar_bands::direct::deliver"
 # the direct popup for the transient one when an owned screen is shown.
 NEVER = ("xp_ffi::app::epub::option_popup::rows::submit", ANON + "drawSourcePopup(")
 
+# kept_list.rs own_options and NavigationList::ownOptions copy the texts of the live popup.
+LIVE, SAVED = "OptionPopup::paintFrozen(", "SavedOptionDialog::paint("
+RECORD = "ListBandPresentation::recordPopups("
+
+
+def saved_popup(direct):
+    """Replace the live option popup of a recorded ending by the saved copy that a kept list paints."""
+    def child(parent, start, end=""):
+        found = [n for n in direct[parent] if n.startswith(start) and "SavedOptionDialog" in n and n.endswith(end)]
+        require(len(found) == 1, f"Changed saved popup below {parent}: {found}")
+        return found[0]
+
+    def replace(chain):
+        at = next((i for i, n in enumerate(chain) if n.startswith(LIVE)), None)
+        if at is None:
+            return chain
+        require(at and chain[at - 1].startswith(RECORD), f"Review the caller of a live popup: {chain[:at]}")
+        path = list(chain)
+        path[at] = child(path[at - 1], SAVED)
+        for i in range(at + 1, len(path)):
+            if "OptionPopup" not in chain[i]:
+                # Both copies share the rest. An indirect call is in neither set.
+                require(chain[i] not in direct[chain[i - 1]] or chain[i] in direct[path[i - 1]],
+                        f"Changed saved popup: {path[i - 1]} does not call {chain[i]}")
+                return tuple(path)
+            path[i] = child(path[i - 1], path[i].split("<")[0] + "<", "const" if path[i].endswith("const") else "")
+        return tuple(path)
+    return replace
+
 
 def tables(elf, word):
     """Addresses of every aligned loaded word with this value."""

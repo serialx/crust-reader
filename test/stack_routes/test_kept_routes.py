@@ -96,6 +96,25 @@ class KeptRoutes(unittest.TestCase):
         with self.assertRaisesRegex(ConfigError, "Review the kinds"):
             self.readers({"another list"})
 
+    def test_a_kept_list_paints_the_saved_popup(self):
+        record, live, saved = kept.RECORD + "x)", kept.LIVE + "x)", kept.SAVED + "x)"
+        content = "void OptionPopup::paintContent<true, %s, 1u>()"
+        dialog = "void option_dialog::paint<1u, OptionPopup::paintContent<true, %s, 1u>()>()"
+        old, new = ([text % kind for text in (content, dialog)] for kind in ("OptionPopup", "SavedOptionDialog"))
+        direct = {record: {live, saved}, live: {old[0]}, saved: {new[0]}, old[0]: {old[1]}, new[0]: {new[1]},
+                  old[1]: {"lines"}, new[1]: {"lines"}}
+        replace = kept.saved_popup(direct)
+        self.assertEqual(replace(("restore", record, live, *old, "lines", "glyph")),
+                         ("restore", record, saved, *new, "lines", "glyph"))
+        # The text target is an indirect call, so no call list names it.
+        self.assertEqual(replace((record, live, *old, "target")), (record, saved, *new, "target"))
+        self.assertEqual(replace((record, "message")), (record, "message"))
+        for wrong in ({record: {live}}, {saved: set()}, {new[0]: set()}, {new[1]: set()}):
+            with self.assertRaisesRegex(ConfigError, "Changed saved popup"):
+                kept.saved_popup({**direct, **wrong})((record, live, *old, "lines"))
+        with self.assertRaisesRegex(ConfigError, "Review the caller"):
+            replace(("another", live, *old))
+
     def test_the_folder_rewind_may_not_call_more_than_a_seek(self):
         seek, rewind, base = "HalFile::seek(unsigned int)", "HalFile::rewindDirectory()", "FsBaseFile::seekSet(unsigned long long)"
         roots = {seek: dict(returning=dict(bytes=1408)), "HalFile::close()": dict(returning=dict(bytes=1504))}

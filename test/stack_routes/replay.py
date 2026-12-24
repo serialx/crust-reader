@@ -441,10 +441,11 @@ def task_callers(direct, traces, one, bind):
     return callers
 
 
-def shared_terminals(data, physical, frames, size, direct, walk=None):
+def shared_terminals(data, physical, frames, size, direct, walk=None, saved=None):
     """Reuse the screen audit's checked render, font and SD continuations.
 
-    A walk replaces each recorded text ending by the deepest linked one."""
+    A walk replaces each recorded text ending by the deepest linked one.
+    A kept list replaces the live popup of each ending by its saved copy."""
     shared = defaultdict(list)
     for row in data["routes"].values():
         chain = row["chain"]
@@ -466,6 +467,8 @@ def shared_terminals(data, physical, frames, size, direct, walk=None):
             return walk.tail(n)
         if n in shared:
             endings = [walk.deepen(*pair) for pair in set(shared[n])] if walk else shared[n]
+            if saved:
+                endings = [(saved(chain), extra) for chain, extra in endings]
             return max(endings, key=lambda pair: size(pair[0]) + pair[1])
         if walk and n == "xp_native_shape":
             # Its caller xp_shape_visual can be inlined. No recorded route names the shaper.
@@ -1048,6 +1051,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         name = "text-paint-resident.json" if in_memory else "text-paint-stack.json"
         (out / name).write_text(json.dumps(dict(elf=data["elf"], routes=deeper), sort_keys=True) + "\n")
     terminal = shared_terminals(data, physical, frames, size, direct, walk)
+    kept_terminal = shared_terminals(data, physical, frames, size, direct, walk, kept_routes.saved_popup(direct))
     dictionary_endings = dictionary.endings(data, walk, size) if page else {}
 
     splash_edges = {}
@@ -1701,9 +1705,10 @@ def qualify(out, prefix, native=False, in_memory=False):
         if joined and group in toolbar.GROUPS:
             nested, tails = bars.below_receipt(behind, root, descend, option_tail, size)
         # The shared popup bounds are for option dialogs. Descend instead for the end page.
+        ending = kept_terminal if slot in kept_slots else terminal
         message_only = ("ListBandPresentation::submitPopup(", "ListBandPresentation::recordPopups(")
         return continuations(root, outgoing, lambda n: None if n in resident_edges
-                             or rows == "end" and n.startswith(message_only) else terminal(n),
+                             or rows == "end" and n.startswith(message_only) else ending(n),
                              size, symbols if slot else {adapter}, feed, file_edges | tails, nested)
 
     # displayedSource() can point to an owned popup. presentationSource()
@@ -1797,6 +1802,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         def kept_rebuild(name, group):
             for kind in kept_routes.ReaderLists.ENTRY if group == "ReaderList" else (None,):
                 tail, extra = behind(group + ".kept.rebuild", None, False, False, kind)[None]
+                require(not any(n.startswith(kept_routes.LIVE) for n in tail), f"A kept list has no live popup: {name}")
                 yield kind or group, tail, extra
 
         kept_rows = list(kept_routes.measure(replay, paths, visitors, kept_lists, (owned, kept), kept_rebuild,

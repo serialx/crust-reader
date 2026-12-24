@@ -113,7 +113,8 @@ class KeptRoutes(unittest.TestCase):
         for kind, entry in lists.ENTRY.items():
             self.assertEqual(lists.outgoing(lists.ROOT, kind, True), entry)
             self.assertEqual(lists.outgoing(lists.HEADER, kind, True), {"font", lists.LABEL[kind]})
-        self.assertIn(lists.REFUSED, self.readers({lists.REFUSED}).outgoing(lists.ROOT, "files", True))
+        for refused in lists.REFUSED:
+            self.assertIn(refused, self.readers({refused}).outgoing(lists.ROOT, "files", True))
         with self.assertRaisesRegex(ConfigError, "Review the kinds"):
             self.readers({"another list"})
         for cut in (lists.REPLAY, lists.RESOURCE, lists.TEXT):

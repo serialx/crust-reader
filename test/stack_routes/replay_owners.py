@@ -528,7 +528,7 @@ def check_joined_slots(slots):
 def check_joined_sources(root=ROOT):
     manifest = Path(__file__).with_name("joined-replay.sha256")
     entries = [line.split() for line in manifest.read_text().splitlines()]
-    require(len({path for _, path in entries}) == len(entries) == 113, "Incomplete joined replay proof")
+    require(len({path for _, path in entries}) == len(entries) == 111, "Incomplete joined replay proof")
     for digest, path in entries:
         require(sha256((root / path).read_bytes()).hexdigest() == digest,
                 f"Review joined replay before narrowing: {path}")
@@ -557,7 +557,6 @@ def check_joined_sites(sites):
         (popups.PAINT, "detached", {"band"}),
         (popups.RESET, "detached", {"release"}),
         (popups.OPERATIONS["releasePixels"], "detached", {"releasePixels"}),
-        ("PresentationSource::deliver(", "detached", {"band"}),
         ("SerialScreenshotState writeSerialScreenshot", "detached", {"prepare", "release", "band"}),
         ("<xp_ui::boot::sleep::rows::Rows<", "sleep", {"prepare", "release", "band"}),
         ("xp_ui::boot::sleep::prepare_artwork", "sleep", {"releasePixels"}),

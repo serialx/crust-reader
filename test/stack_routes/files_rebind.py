@@ -1,5 +1,6 @@
 """Rebind the frozen Files routes to the shared Session and row presenter."""
 
+import kept_routes
 import list_frame
 import popup_layer as popups
 
@@ -171,8 +172,10 @@ def additional_routes(routes, one, bind, dispatcher):
     bind(measure[height-1], split, "rust/crates/xp-ffi/src/app/files/presentation.rs: Labels::height")
     fit = "<xp_ffi::app::text_fit::Fit>::"
     add("files-split-sd-open", measure[:height] + [split, fit + "wrap"] + measure[measure.index(fit + "next_line"):])
-    nav = ["xp_reader_list_kept_rows", "xp_ffi::app::scene::kept_list::lend_recorded", "<xp_ffi::app::epub::children::list_navigation::Navigation>::rebuild",
-           PAINT + "replay"]
+    rows = "xp_reader_list_kept_rows"
+    closure, _ = kept_routes.RECORDED[rows]
+    bind(kept_routes.LEND, closure, "rust/crates/xp-ffi/src/app/scene/kept_list.rs: lend_recorded")
+    nav = [rows, kept_routes.LEND, closure, kept_routes.ReaderLists.ROOT, PAINT + "replay"]
     add("files-replay-sd-open", nav + measure[measure.index("xp_ffi::app::files::presentation::build"):])
     returned = "<xp_ffi::app::updates::Screen as xp_ffi::app::Session>::returned"
     bind(dispatcher, returned, "rust/crates/xp-ffi/src/app/updates/mod.rs: Session::returned", via=DELIVER)

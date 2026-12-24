@@ -732,6 +732,12 @@
       "xp_reader_list_replay"
     ]
   },
+  "xp_ffi::app::scene::kept_list::lend_recorded": {
+    "source": "rust/crates/xp-ffi/src/app/scene/kept_list.rs:93",
+    "targets": [
+      "xp_ffi::app::epub::children::list_navigation::xp_reader_list_kept_rows::{closure#0}"
+    ]
+  },
   "xp_ffi::app::scene::list::record::layer": {
     "source": "rust/crates/xp-ffi/src/app/scene/list/layered.rs, Device::record",
     "targets": [

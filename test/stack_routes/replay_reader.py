@@ -224,7 +224,7 @@ class Reader:
             if fixed:
                 self.fixed[caller].add(target)
 
-        call(capture, ROOT, "epub/children/percent.rs:495", False)
+        call(capture, ROOT, "epub/children/percent.rs:476", False)
         # The page and its rows depend on the stored root, so outgoing() selects these targets.
         for page in PAGES:
             for line in ("717", "726"):  # A live visit, then a page without labels.

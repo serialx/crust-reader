@@ -109,6 +109,6 @@ def rebind_library(routes, one, bind, proof, library_open, blocks):
     measure = routes["native-librarylist-measure-sd-open"]["segments"]
     fit = "<xp_ffi::app::text_fit::Fit>::"
     add("library-split-sd-open", measure[:10] + [fit + "wrap"] + measure[measure.index(fit + "next_line"):])
-    nav = routes["files-replay-sd-open"]["segments"][:3]
+    nav = routes["files-replay-sd-open"]["segments"][:4]
     add("library-replay-sd-open", nav + ["<" + PAINT + "Navigation>::replay",
         "<" + PAINT + "Replay>::prepare"] + measure[6:])

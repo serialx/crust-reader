@@ -74,6 +74,16 @@ def check_sources(root=Path(__file__).resolve().parents[2]):
         require(sha256((root / path).read_bytes()).hexdigest() == digest, f"Review toolbar replay: {path}")
 
 
+def deliverer(functions):
+    """The function that lends the rows of a shown toolbar. The compiler can inline it into the receipt."""
+    return DELIVER if DELIVER in functions else ROOT
+
+
+def drops(block):
+    """The calls of the release word of a row table (word 1). The line table names only one of them."""
+    return {m[2] for m in re.finditer(r"\blw\s+(\w+),4\(\w+\)\n(?:[^\n]*\n)?(\w+):\s+\w+\s+jalr\s+\1$", block, re.M)}
+
+
 def check_slots(slots):
     actual = {slot: name for group in slots.values() for slot, name in group.items()
               if slot.partition(".")[0] in GROUPS}
@@ -86,7 +96,7 @@ def evidence(functions, blocks, elf):
     found = {}
     for name, writers in {
         ROOT: {MODULE + "record", SESSION + "prepare_toolbar"},  # The second one only compares it.
-        PAINT: {DELIVER},
+        PAINT: {deliverer(functions)},
         PENDING_PAINT: {BORROW},
         FEED: {f"<{MODULE}pending::Direct>::new"},
         BASELINE: {f"<{MODULE}pending::Frame>::new", MODULE + "pending::pending"},
@@ -119,8 +129,9 @@ def evidence(functions, blocks, elf):
 class Routes:
     """Edges of the receipt and the pending update."""
 
-    def __init__(self, functions, direct, traces, one, bind, leaves, fresh, pages, page_slots, visitors):
+    def __init__(self, functions, direct, traces, one, bind, leaves, fresh, pages, page_slots, visitors, blocks):
         self.direct, self.fresh, self.pages, self.names = direct, fresh, pages, page_slots
+        self.deliver = deliverer(functions)
         self.fixed = defaultdict(set)
         bound = defaultdict(set)
         self.reset = popups.RESET  # See replay_reader.py.
@@ -147,9 +158,16 @@ class Routes:
         call(OPERATIONS["band"], rows + "126", self.page["band"], True)
         call(OPERATIONS["releasePixels"], rows + "154", self.page["releasePixels"], True)
         call(PAINT, rows + "126", {OPERATIONS["band"]})
-        call(DELIVER, rows + "131", set())  # These rows lend no scratch.
-        for caller, line in ((DELIVER, "direct.rs:497"), (BORROW, "pending.rs:334")):
+        call(self.deliver, rows + "131", set())  # These rows lend no scratch.
+        for caller, line in ((self.deliver, "direct.rs:497"), (BORROW, "pending.rs:334")):
             call(caller, line, set(visitors))
+        self.dropped = self.reset
+        if self.deliver == ROOT:
+            # With deliver, the compiler also inlines the drop of the rows of the receipt.
+            self.dropped, dropped = OPERATIONS["release"], drops(blocks[ROOT])
+            require(len(dropped) == 2 and self.reset not in direct[ROOT], f"Review the drops of the receipt: {sorted(dropped)}")
+            call(ROOT, rows + "159", {self.dropped}, True)
+            bound[ROOT] |= dropped
 
         # The chapter title: cache reads, then the recorder inside the text loan.
         toc = "xp_ffi::app::epub::book_owner::queries::toc"
@@ -179,7 +197,7 @@ class Routes:
     def outgoing(self, n, visitor):
         """Callees of n below the receipt. None leaves n to the shared rules of replay.py."""
         children = self.direct[n] | self.fixed.get(n, set())
-        if n in (DELIVER, BORROW):
+        if n in (self.deliver, BORROW):
             return children | ({visitor} if visitor else set())
         if n == PREPARE:
             return set()  # A receipt never defers a baseline.
@@ -217,7 +235,7 @@ class Routes:
         if root in ROOTS:
             nested[PAGE] = {None: deepest("EpubPage.ReaderAction.page")}
             tail, extra = deepest(REPEAT + ".DetachedRows.release")
-            tails[DELIVER, self.reset] = ((self.reset, *tail), extra)
+            tails[self.deliver, self.dropped] = ((self.dropped, *tail), extra) if self.dropped == self.reset else (tail, extra)
         return nested, tails
 
     @staticmethod

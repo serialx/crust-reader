@@ -40,7 +40,7 @@ FEED = "DisplaySource.paint"
 PLANE = "DisplayPlaneSource.paint_plane"
 FROZEN = ("band", "release", "redrawScratch", "planBytes")
 OPTIONAL = ("prepare", "releasePixels")
-LIST_DELIVERY = {"Update", "Transfer", viewer.UNDERLAY, viewer_page.GROUP} | set(owners.KO)
+LIST_DELIVERY = {viewer.UNDERLAY, viewer_page.GROUP}
 LIMITS = {"loop": 8192, "render": 6656}
 # Only a kept list lends rows with this copy, so no general site reaches it. kept_routes.py follows it.
 KEPT = {"KeptList." + PAINT: kept_routes.LIST[1]}
@@ -329,7 +329,7 @@ def measure(paths, sites, slots, visitors, overlay, behind, after, size, exclude
                     for slot, root in slots[kind].items():
                         if exclude and (kind == REPLAY or slot.partition(".")[0]
                                         in reader.GROUPS + dictionary.GROUPS + toolbar.GROUPS
-                                        or root in owners.COVER_SLOTS | {"xp_keyboard_replay"}):
+                                        or root == "xp_keyboard_replay"):
                             reason = exclude(chain, site["mode"], root)
                             if reason:
                                 skipped[root] = reason
@@ -561,20 +561,12 @@ def home_icon_site(block, sites):
     return pcs
 
 
-def adoption_table(body, name):
-    """Addresses of the table passed in a2. The caller checks the words stored there.
-    objdump gives no name when the table starts a 4 KiB page: lui, then mv a2,a2.
-    """
-    refs = re.findall(rf"addi\s+a2,.*?# (\w+) <{re.escape(name)}>", body)
-    return refs or [page + "000" for page in re.findall(r"lui\s+a2,0x(\w+)\n[^\n]*\smv\s+a2,a2(?=\n|$)", body)]
-
-
 def joined_bindings(functions, blocks, elf):
     """Require the actual receipt writers."""
     writers = {
-        "xp_transfer_replay": "xp_ffi::app::transfer::paint::prepare",
+        "xp_transfer_replay": "xp_ffi::app::transfer::paint::bands::show",
         "xp_home_replay": "<xp_ffi::app::home::Home>::paint_frame",
-        "xp_update_replay": "xp_ffi::app::updates::paint::replay::prepare",
+        "xp_update_replay": "<xp_ffi::app::updates::Screen>::draw",
         owners.CHAPTERS: xtc.OWNER + "present",
         "xp_details_replay": "<xp_ffi::app::catalog::details::page::Page as xp_ffi::app::catalog::details::View>::render",
     }
@@ -594,13 +586,6 @@ def joined_bindings(functions, blocks, elf):
         require(refs, f"Missing linked receipt {writer} -> {symbol}")
         evidence[symbol] = refs
     evidence["ReaderList.writers"] = owners.reader_writers(functions, blocks)
-    refs = adoption_table(blocks["xp_details_replay"], "xp_ffi::app::catalog::details::page::replay::cover::COVER")
-    require(len(refs) == 1, "Missing Details adoption table")
-    words = _elf_words(elf, int(refs[0], 16), 7)
-    names = ["xp_details_" + op for op in ("band", "release", "prepare", "release_pixels")]
-    require(words and words[:6] == [int(functions[n]["address"], 16) for n in names] + [0, 0]
-            and words[6] & 255 == 0, "Changed Details operations table")
-    evidence["COVER"] = dict(address=refs[0], words=words)
     return evidence
 
 
@@ -957,18 +942,18 @@ def qualify(out, prefix, native=False, in_memory=False):
     # During a live visit the visitor runs below the replay frame. Its paint
     # callback can be called by either the first strip or the resident upload.
     list_delivery = one("ListBandPresentation::deliver(")
-    # Details is the last caller, so the compiler can put this body into it. Its calls are bound there.
-    rows_delivery = next((n for n in frames if n.startswith("PresentationSource::deliver(") and "::{lambda" not in n), None)
+    # Only a native screen of release 3 calls the generic delivery.
+    require(native or not any(n.startswith("PresentationSource::deliver(") for n in frames), "Review a native delivery of rows")
+    rows_delivery = one("PresentationSource::deliver(") if native else None
     record = one("ListBandPresentation::recordList(", "unsigned char const*, unsigned int)")
-    freeze = {
-    }
-    # The native copy of a list, also below a dialog or a toolbar.
-    copied_list = one(anon + "SleepList::freeze(")
+    freeze = {}
     prepare = "xp_native_simple_band_prepare"
-    capture_list = one("captureSleepList(")
     bind("xp_ui_plan_scene", record, "ui_plan.rs:1575" if joined else "ui_plan.rs:1556")
     if native:
         end = "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
+        # The native copy of a list. The Rust list frame has its own (list_frame.py: Copies).
+        copied_list = one(anon + "SleepList::freeze(")
+        capture_list = one("captureSleepList(")
         freeze["Message"] = one(anon + "MessagePresentation::replay(", end)
         freeze["Crash"] = one(anon + "StartupLabels::freeze(")
         freeze["Qr"] = copied_list
@@ -985,25 +970,8 @@ def qualify(out, prefix, native=False, in_memory=False):
                 arms[viewer_page.ERROR] = arms[viewer.UNDERLAY]
                 freeze[viewer_page.ERROR] = one(scene, viewer.FRAME)
         if joined:
-            transfer = one("deliverTransfer(")
-            transfer_prepare = one(anon + "prepare(ListBandPresentation&, " + anon + "Operands&)")
-            deferred = one("captureNetworkSleepList(")
-            operands = one("captureListOperands(")
-            prepare_list = one(anon + "SleepList::prepare(")
-            require(deferred in direct[one("deliverWifi(")] and operands in direct[deferred]
-                    and prepare_list in direct[operands], "Missing deferred network list capture")
-            arms["Transfer"] = {transfer}
-            freeze["Transfer"] = one(anon + "freezeTransfer(")
-            details = one("deliverDetailsBands(")
-            arms["Details"] = {details}
-            freeze["Details"] = one("deliverDetailsBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)")
-            arms["Update"] = {one("deliverUpdateBands(")}
-            freeze["Update"] = one("deliverUpdateBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)")
             dialogs = dialog_routes.Routes(direct, one)
             picker = xtc.Routes(direct, one)
-            for group in owners.KO:
-                arms[group] = {one("KOReaderBands::deliver(")}
-                freeze[group] = one(anon + "freezeKo(")
         for choices in arms.values():
             require(choices <= direct[prepare], f"Missing replay arm {choices - direct[prepare]}")
         bind("xp_ui_plan_scene", splash_text.RECORD, "ui_plan.rs:1558" if joined else "ui_plan.rs:1556")
@@ -1067,26 +1035,6 @@ def qualify(out, prefix, native=False, in_memory=False):
 
         stamp = one("ListBandPresentation::stamp(")
         validate = one("ListBandPresentation::recordList(", "::_FUN(void*, unsigned long, unsigned long)")
-        leaf = one("freezeListLeaf(")
-        edge("Update", one("captureListOperands("), one("UpdateCanvas::describe("), "SleepListSource.cpp:111")
-        edge("Update", leaf, one("UpdateCanvas::describe(", "SleepListLeaf const&)"), "SleepListSource.cpp:188")
-        header = one("ListBandPresentation::screenHeader(")
-        # Transfer supplies two custom leaves. Sleep copies modules instead
-        # of a QR painter, and can reconstruct the stamp after teardown.
-        transfer_valid = one(anon + "prepare(ListBandPresentation&, " + anon + "Operands&)",
-                             "::_FUN(void*, unsigned long, unsigned long)")
-        edge("Transfer", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-        edge("Transfer", validate, transfer_valid, "ListBandPresentation.cpp:497")
-        describe = one(anon + "describeTransfer(")
-        edge("Transfer", operands, describe, "SleepListSource.cpp:111")
-        edge("Transfer", leaf, one(anon + "qr(GfxRenderer&"), "SleepListSource.cpp:188")
-        transfer_stamp = anon + "stamp(GfxRenderer&"
-        edge("Transfer", leaf, one(transfer_stamp), "SleepListSource.cpp:188")
-        draw = one(transfer_stamp, "::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")
-        edge("Transfer", stamp, draw, "ListBandPresentation.cpp:133")
-        for theme in ("BaseTheme", "LyraTheme"):
-            edge("Transfer", draw, one(theme + "::drawSubHeader("), "TransferPresentation.cpp:69")
-        edge("Transfer", "xp_assets_qr_bitmap", one(anon + "encode(void*, unsigned char const*"), "assets.rs:162")
         # The live Home and its sleep copy record the same artwork.
         services = home_services(functions, work)
         art, own_leaf = app + "home::bands::art::record", app + "scene::list::leaves::draw"
@@ -1105,64 +1053,22 @@ def qualify(out, prefix, native=False, in_memory=False):
         proof.append(dict(caller=art, target=services["icon_draw"], source="bands/art.rs:", pcs=icon))
         bound = {pc for r in proof if r["caller"] == art for pc in r["pcs"]}
         require({pc for pc, _, _ in traces[art]} == bound, "Unbound Home art callback")
-        # The temporary file loan can only wrap captureSleepList's full
-        # operations. It has no detached underlay. The copied list installs
-        # native Frozen pixels on each successful prepare.
-        operands = one("captureListOperands(")
-        copied_prepare = one(anon + "SleepList::prepare(")
-        copied_scratch = one("captureListOperands(", "#3}::_FUN(void*)")
-        copied_bytes = one("captureListOperands(", "#4}::_FUN(void*)")
-        require(f'<{copied_list}>' in blocks[copied_prepare] and f'<{freeze["Details"]}>' in blocks[details],
-                "Changed Details copy or live recorder")
-        # Check the compiler's overload numbering against the installed
-        # table. The once table lacks prepare and cannot service a loan.
-        refs = re.findall(r"addi\s+.*?# (\w+) <captureListOperands\(.*::ops>", blocks[operands])
-        require(len(refs) == 1, "Missing copied list operations")
-        words = _elf_words((work / "firmware.elf").read_bytes(), int(refs[0], 16), 7)
-        copied = (copied_band, copied_release, copied_prepare, copied_pixels, copied_scratch, copied_bytes)
-        require(words and words[:6] == [int(functions[n]["address"], 16) for n in copied]
-                and words[6] & 255 == 0, "Changed copied list operations")
-        receipts["Details.inner"] = dict(address=refs[0], words=words)
-        for visitor in visitors.values():
-            bind(details, visitor, "PresentationSource.h:133")
-        edge("Details", details, copied_scratch, "PresentationSource.h:92")
-        edge("Details", details, copied_release, "PresentationSource.h:106")
-        for caller, target, line in (
-            ("xp_details_band", copied_band, 120),
-            ("xp_details_prepare", copied_prepare, 138),
-            ("xp_details_prepare", copied_release, 142),
-            ("xp_details_release_pixels", copied_pixels, 127),
-            ("xp_details_release", copied_release, 158),
-        ):
-            edge("Details", caller, target, f"details/page/replay.rs:{line}")
-        edge("Details", operands, one(anon + "Surface::describe("), "SleepListSource.cpp:111")
-        for name in frames:
-            if name.startswith(anon + "Surface::describe(") and "::_FUN(" in name:
-                if name.endswith("ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)"):
-                    edge("Details", leaf, name, "SleepListSource.cpp:188")
-                elif name.endswith("XpGlyphTarget const*, XpUiCommand const*, XpUiRect)"):
-                    edge("Details", stamp, name, "ListBandPresentation.cpp:133")
-                elif name.endswith("SleepListLeaf const&)"):
-                    edge("Details", copied_prepare, name, "SleepListSource.cpp:155")
-                elif name.endswith("::_FUN(void*)"):
-                    edge("Details", copied_prepare, name, "SleepListSource.cpp:144")
-        require(len(joined_edges["Details"][leaf]) == 2 and len(joined_edges["Details"][stamp]) == 1
-                and len(joined_edges["Details"][copied_prepare]) == 4, "Missing Details cover or HTML leaf")
-        decoder = one(anon + "DetailsCover::prepare(")
-        for codec in ("Jpeg", "Png", "Gif"):
-            target = one(codec + "ToFramebufferConverter::decodeToFramebuffer(", "RenderConfig const&)")
-            edge("Details", decoder, target, "DetailsSurface.cpp:179")
+        # DetailsSurface.cpp decodes the cover before the list is recorded.
+        for group in ("Details", "DetailsCopy"):
+            for codec in ("Jpeg", "Png", "Gif"):
+                target = one(codec + "ToFramebufferConverter::decodeToFramebuffer(", "RenderConfig const&)")
+                edge(group, "xp_native_details_cover", target, "DetailsSurface.cpp:")
 
         # koreader_view.rs asks the screen for the text of each field.
         labels = {"KoSettings": "ko_settings", "ManualSync": "epub::manual_sync", "Catalog": "catalog::device"}
         for group, module in labels.items():
             edge(group, app + "koreader_view::paint::text", app + module + "::paint::text", "koreader_view.rs:")
 
-        receipts["Dialog.tables"] = dialogs.bind(edge, page and copies.lent(reader.ROWS),
-                                                 (work / "firmware.elf").read_bytes(), blocks, functions)
+        dialogs.bind(edge, page and copies.lent(reader.ROWS))
         picker.bind(edge, refresh[0])
-        bars = toolbar.Routes(functions, direct, traces, one, bind, reader.leaves(work), dialogs.fresh, reader.ROWS,
-                              reader.ROW_SLOTS, visitors.values())
+        bars = toolbar.Routes(functions, direct, traces, one, bind, reader.leaves(work),
+                              one("ListBandPresentation::releaseDetachedRows("), reader.ROWS, reader.ROW_SLOTS,
+                              visitors.values(), blocks)
 
     if viewer.UNDERLAY in freeze:
         viewer_edges = defaultdict(set)
@@ -1269,7 +1175,8 @@ def qualify(out, prefix, native=False, in_memory=False):
             return (direct[n] | handlers[n]) - leave
         return continuations(popups.RECORD_POPUP, outgoing, terminal, size, set())[None]
 
-    adapter = one("PresentationSource::deliver(", "::_FUN(void*, unsigned char*, int, int)")
+    # The callback that copies one strip for a visitor of frozen rows. A popup layer has its own.
+    adapter = one("PresentationSource::deliver(", "::_FUN(void*, unsigned char*, int, int)") if native else popups.LEND_PAINT
     if rust_lists:
         rows_again = descend(list_frame.FEED)
         for target, tail in ((popups.FAST, refresh), (native_refresh, refresh[1:])):
@@ -1295,13 +1202,17 @@ def qualify(out, prefix, native=False, in_memory=False):
             recorder = arm if arm == viewer_page.ERROR else viewer.UNDERLAY
         labelled = group in reader.GROUPS or arm in (viewer_page.IMAGE, viewer_page.ERROR)
 
-        def outgoing(n, visitor=visitor, copied=False):
+        def outgoing(n):
             if root in kept_routes.RUST:
                 known = kept_routes.recording(root, n, direct[n])
                 if known is not None:
                     return known | joined_edges[group][n]
-            if n == root and group in list_frame.SCREENS and group != kept_routes.LISTS and (visitor or late):
-                return list_frame.once(root, direct[n], direct)
+            if group in list_frame.SCREENS and group != kept_routes.LISTS and (visitor or late):
+                if n == root and root not in list_frame.GUARDS:
+                    return list_frame.once(root, direct[n], direct)
+                known = list_frame.guarded(n, root, direct) if root in list_frame.GUARDS else None
+                if known is not None:
+                    return known
             if group in list_frame.SCREENS or group in list_frame.COPIES:
                 known = list_frame.outgoing(n, direct[n] | handlers[n], joined_edges[group], visitor)
                 if known is not None:
@@ -1310,15 +1221,12 @@ def qualify(out, prefix, native=False, in_memory=False):
                 known = reader_lists.outgoing(n, rows, slot in kept_slots)
                 if known is not None:
                     return known
+            if n == adapter and group == "Popup":
+                return set()  # End this prefix at the callback, extend through popups.PAINT below.
             if n == popups.POPUP_VISIT and group in takes:
                 return direct[n]  # The list gives its frame away.
             if n == popups.LOAN_VISIT and group in takes:
                 return direct[n]
-            if joined and ready and n == "xp_details_prepare":
-                return {copied_prepare}
-            if joined and ready and n == copied_prepare:
-                return set()  # Already has pixels (SleepListSource.cpp:168).
-
             if n == root and group == "Sleep" and slot in slots[REPLAY] and not visitor:
                 return set()  # sleep_device/rows.rs:116-119 rejects detached capture.
             if page and (labelled or group == "Lookup") and visitor and n == feed and page.shows_popup(visitor):
@@ -1350,10 +1258,6 @@ def qualify(out, prefix, native=False, in_memory=False):
                     return {splash_text.RECORD}
                 return {record} | joined_edges[recorder][n]
             if n == record:
-                if group == "Details":
-                    return {copied_list if copied or repeat or root != "xp_details_replay" else freeze["Details"]}
-                if repeat and (group in ("Update",) or group in owners.KO):
-                    return {freeze[group], copied_list}  # Shared SleepList::freeze for an owned label.
                 return {freeze[recorder]} if recorder in freeze else set(freeze.values())
 
             if native and group == "Message" and n.startswith("freezeListLeaf("):
@@ -1367,37 +1271,6 @@ def qualify(out, prefix, native=False, in_memory=False):
                     children |= {resident_paint(visitor)}
             if page and labelled and slot != "EpubPage." + PAINT:
                 return page.outgoing(n, children, visitor, root, sites.get(n, ()), arm)
-            if joined and group == "Transfer":
-                # SleepRows.cpp:8-12 sets forSleep even on a single pass.
-                # scene/overlay.rs, xp_popup_layer_rows, forwards it to the root.
-                # TransferPresentation.cpp:167-168 returns the copy result
-                # directly, so there is no immediate fallback on failure.
-                if n == transfer and repeat:
-                    children -= {transfer_prepare, list_delivery}
-                if n == operands:
-                    # SleepListSource.cpp:236,262-266 passes deferPixels=true.
-                    # Preparation runs later, outside this callback.
-                    children.discard(prepare_list)
-            if joined and group == "Details":
-                if n in arms[group] and repeat:
-                    # DetailsSurface.cpp:302-313 returns from either copy
-                    # path before the plain resource recorder or visitor.
-                    children.difference_update((one("RustActivityAdapter::replayFrame("),
-                                                copied_release, copied_scratch))
-                if n == copied_prepare:
-                    # Both calls to captureSleepList in Details use the
-                    # null default (SleepListSource.h). The check at
-                    # SleepListSource.cpp:133 never installs an underlay.
-                    children.discard(one("ListBandPresentation::useDetachedUnderlay("))
-                if n == reset:
-                    # No underlay. A SleepList destructor only resets its
-                    # Frozen pixels. The producer's local release is
-                    # inlined in deliverDetailsBands and bound above.
-                    return {frozen_release}
-                if n == details and visitor:
-                    children.add(visitor)
-            if joined and not repeat and (group in ("Update",) or group in owners.KO):
-                children.discard(capture_list)
             # Release 3 BootSplashPresentation.cpp:54-66 constructs a fresh
             # frame without replay(receipt). With no original it cannot
             # restore popups (ListBandPresentation.h:150,221 and .cpp:401).
@@ -1433,21 +1306,8 @@ def qualify(out, prefix, native=False, in_memory=False):
                 if group in toolbar.GROUPS:
                     children.update(bars.rows(n, kind))
                     continue
-                if group == "Details" and n == details:
-                    # The inlined deliver/reset calls are bound above.
-                    continue
                 if kind == PAINT and group in list_frame.SCREENS:
                     children.add(list_frame.PAINT)
-                elif kind == PAINT and group == "Details":
-                    children.update((paint, adapter))
-                elif group == "Details" and kind == "band" and n == copied_band:
-                    children.add(frozen_band)
-                elif group == "Details" and kind == "band" and n == adapter:
-                    children.add(copied_band)
-                elif group == "Details" and n == copied_scratch and kind == "redrawScratch":
-                    children.add(one("ListBandPresentation::releaseDetachedRows(", "#2}::_FUN(void*)"))
-                elif group == "Details" and n == copied_pixels and kind == "releasePixels":
-                    continue  # No detached underlay (DetailsSurface.cpp:306).
                 elif kind == PAINT and group in LIST_DELIVERY:
                     children.add(paint)
                 elif kind == PAINT and (group in ("Qr", "Popup") or native and group == "Splash"):
@@ -1455,8 +1315,6 @@ def qualify(out, prefix, native=False, in_memory=False):
                 elif kind == PAINT and group in ("Splash", "Sleep"):
                     owner = "Detached." if group == "Splash" else "Sleep."
                     children.update(name for key, name in slots[PAINT].items() if key.startswith(owner))
-                elif joined and n == adapter and group == "Popup":
-                    continue  # End this prefix at the adapter, extend through Snapshot::band below.
                 elif joined and n == frozen_band:
                     continue  # No keyboard underlay.
                 elif joined and kind == "release" and (n == "xp_native_splash_adopt" or
@@ -1473,13 +1331,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                     if kind == PAINT:
                         # Only the toolbar receipt lends these (epub/toolbar_bands/{direct,pending}.rs).
                         targets_here -= {toolbar.PAINT, toolbar.PENDING_PAINT}
-                    if joined and ready and group == "Sleep" and kind == "release" and site["mode"] == "sleep":
-                        # During a teardown visit, Rows::prepare can reset
-                        # the direct loan only on failure (sleep_rows.rs:
-                        # 79-99). An unreleased SleepList succeeds without
-                        # rebuilding. Keep popup resets and later rebuilds.
-                        targets_here.discard("xp_details_release")
-                    if joined and group in LIST_DELIVERY | {"Splash", "Details"}:
+                    if joined and group in LIST_DELIVERY | {"Splash"}:
                         # Fresh list frames and the inner frozen copy never
                         # install a repeatable detached underlay.
                         targets_here -= set(list_frame.COPY.values())
@@ -1494,19 +1346,6 @@ def qualify(out, prefix, native=False, in_memory=False):
         lone = group in list_frame.COPIES and group not in list_frame.BELOW
         if lone:
             pass  # Only a copy with rows below it reaches the tables of another owner.
-        elif joined and root == "xp_details_replay" and not repeat:
-            # A single request may take either route. The live recorder
-            # goes through replayFrame (RustActivityAdapter.cpp:230-269).
-            # SleepList::build always binds SleepList::freeze and a null
-            # visitor (SleepListSource.cpp:159-163). The adapter calls the
-            # visitor only after the copy returns (DetailsSurface.cpp:317).
-            nested[copied_prepare] = continuations(
-                copied_prepare, lambda n: outgoing(n, None, True), terminal, size, symbols, feed, file_edges)
-        elif joined and group != "Details" and not labelled and group not in dictionary.GROUPS + toolbar.GROUPS:
-            # A sleep recheck can call the outer cover table. The inner
-            # operations use SleepList, independently of the visiting owner.
-            nested = {name: behind(key, None, True, ready)
-                      for entries in slots.values() for key, name in entries.items() if name in owners.COVER_SLOTS}
         if page and group in dictionary.GROUPS:
             nested = dict(dictionary_endings)
         if page and not lone and group not in ("DictionaryPage", *toolbar.GROUPS):
@@ -1562,15 +1401,13 @@ def qualify(out, prefix, native=False, in_memory=False):
     require(popup in frames and capture in direct[popup], "Changed rows of a popup layer")
 
     if joined:
-        # The live popup visitor runs after capture returns. The generic
-        # delivery adapter borrows the snapshot and reads its parent band.
+        # The live popup visitor runs after capture returns. The
+        # layer lends its rows with its own callback, which reads the band of the parent.
         for caller in sorted(live & overlay.keys()):
             visitor = visitors[caller]
             bind(popup, visitor, "overlay.rs:")
             tail, extra = behind(None, visitor)[adapter]
             require(not extra and underlay in direct[popups.LEND_PAINT], "Unexpected terminal charge at popup adapter")
-            # The layer lends its rows with its own callback, which has the place of the adapter.
-            tail = tuple(popups.LEND_PAINT if n == adapter else n for n in tail)
             for task, path in paths[caller]:
                 paths.setdefault(underlay, []).append((task, (*path, owned, popup, *tail, underlay)))
 
@@ -1673,7 +1510,10 @@ def qualify(out, prefix, native=False, in_memory=False):
                 require(kept_routes.LEND in direct[name], f"Changed rebuild of {name}")
                 callback(kept_routes.LEND, closure, "scene/kept_list.rs:")
                 if rebuild:
-                    callback(closure, rebuild, "scene/list/memo.rs:")
+                    if outlined := kept_routes.outlined(closure, direct, blocks, frames):
+                        handlers[closure].add(bind(outlined, rebuild, ""))
+                    else:
+                        callback(closure, rebuild, "scene/list/memo.rs:")
             for visitor in visitors.values():
                 bind(deliver, visitor, where)
             chapters[group + ".kept.rebuild"] = name
@@ -1686,8 +1526,8 @@ def qualify(out, prefix, native=False, in_memory=False):
                 lending = kept_routes.lending(name)
                 yield (*lending, deliver, *below[None][0]), below[None][1]
                 if adapter in below:
-                    pixels, extra = behind("RecordedList.pixels", None, True)[None]
-                    # The adapters copy one strip. Only their frames differ.
+                    pixels, extra = behind(kept_routes.PIXELS, None, True)[None]
+                    # Both callbacks copy one strip. Only their frames differ.
                     path = tuple(paint if n == adapter else n for n in below[adapter][0])
                     yield (*lending, deliver, *path, *pixels), extra
 

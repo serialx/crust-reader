@@ -706,16 +706,16 @@ def resident_headers(im, routes, names, linked, continuation, record, mode):
     # the path from prepare to the recording callback of such a frame.
     settings = names(routes["native-settingsui-header"])
     native = names(routes["rust-keyboardentry-header"])
-    header, = (n for n in im.frame if n.startswith("ListBandPresentation::screenHeader(") and "::{lambda" not in n)
-    if mode != "compare":
-        plan = native.index("xp_ui_plan_scene")
-        callback = native[plan+1]
-        prepare = next(n for n in native if n.startswith("ListBandPresentation::prepare("))
+    # No screen of the joined release image records such a header. All are on the Rust frame.
+    header = next((n for n in im.frame if n.startswith("ListBandPresentation::screenHeader(") and "::{lambda" not in n), None)
     crash = "CrashActivity::render(RenderLock&&)"
     screens = {}
     if mode == "compare":
         into = None  # startup::present calls the comparison capture. capture() has its header.
     elif crash in im.frame:
+        plan = native.index("xp_ui_plan_scene")
+        callback = native[plan+1]
+        prepare = next(n for n in native if n.startswith("ListBandPresentation::prepare("))
         band = next(n for n in settings if n.startswith("RustActivityAdapter::tryBandList("))
         source = settings.index(NATIVE)
         view = "BootUiActivity::paintBootView(XpUiBootView, XpUiRefresh, BootUiActivity::ViewData const&, unsigned short)"
@@ -732,14 +732,17 @@ def resident_headers(im, routes, names, linked, continuation, record, mode):
         im.indirect(callback, freeze, r"\w+", im.initializer(into, freeze))
         im.edge(freeze, header)
         screens["crash"] = start + native[native.index(prepare)+1:plan+2] + [freeze, header]
-    stamp = im.one("ListBandPresentation::stamp(")
-    paint = im.one(header + "::{lambda(void*, XpGlyphTarget")
     prepared = [im.one(n) for n in ("PreparedHeader::paint(", "paintRecorded(")
                 if any(f.startswith(n) for f in im.frame)]
     sdk = header_painter(im)
-    im.indirect(stamp, paint, r"\w+", im.initializer(header, paint))
-    im.edge(header, stamp)
-    widget = linked(paint, *prepared, sdk)
+    if header:
+        stamp = im.one("ListBandPresentation::stamp(")
+        paint = im.one(header + "::{lambda(void*, XpGlyphTarget")
+        im.indirect(stamp, paint, r"\w+", im.initializer(header, paint))
+        im.edge(header, stamp)
+        widget = linked(paint, *prepared, sdk)
+    else:
+        assert not screens, f"Missing resident header of {sorted(screens)}"
     text = im.one("(anonymous namespace)::HomeHeaderTarget::text(")
     target, slot = im.slot("(anonymous namespace)::HomeHeaderTarget", 44)
     assert target == text

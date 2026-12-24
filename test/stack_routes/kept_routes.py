@@ -9,6 +9,7 @@ between them (layered.rs: Again::give).
 """
 
 from pathlib import Path
+import re
 import struct
 
 from linked import _elf_words, require
@@ -40,14 +41,38 @@ RECORDED = {"xp_delete_kept_rows": (MEMO.format(DIALOG + "Question"), DIALOG + "
                                   f"<{NAVIGATION}xp_home_kept_rows::{{closure#0}} as core::ops::function::FnOnce<"
                                   f"(&xp_ffi::app::scene::list::memo::Kept<{NAVIGATION}Navigation>, "
                                   "*mut core::ffi::c_void)>>::call_once"),
-            "xp_reader_list_kept_rows": ("xp_reader_list_kept_rows::{closure#0}", None),
+            "xp_reader_list_kept_rows": ("xp_ffi::app::epub::children::list_navigation::xp_reader_list_kept_rows::{closure#0}",
+                                         None),
             "xp_wifi_kept_rows": (MEMO.format("xp_ffi::app::wifi::kept::Rows"), "xp_ffi::app::wifi::kept::rebuild"),
             "xp_modes_kept_rows": (MEMO.format("xp_ui::model::ListState"), "xp_ffi::app::network_modes::kept::rebuild")}
 
 
+# Every list is recorded again, so the frozen rows are the rows of the Rust list frame.
+PIXELS = "ListFrame.DetachedRows.band"
+
+
 def lending(name):
     """The functions of one kept list from its table to the function that lends the rows."""
-    return (name, LEND) if name in RECORDED else (name,)
+    require(name in RECORDED, f"A kept list without a record: {name}")
+    return name, LEND
+
+
+def outlined(closure, direct, blocks, frames):
+    """The shared code that calls the rebuild function for the closures of memo.rs, or None.
+
+    The closures are equal, so the compiler can move their whole body into one function without
+    a frame. Only these closures may jump to it, because its call has no source line.
+    """
+    shared = {n for n in direct[closure] if n.startswith("OUTLINED_FUNCTION_")}
+    if not shared:
+        return None
+    require(direct[closure] == shared and len(shared) == 1, f"Review the closure of a kept list: {closure}")
+    name, = shared
+    users = {n for n, children in direct.items() if name in children}
+    require(users <= {memo for memo, rebuild in RECORDED.values() if rebuild} and frames[name] == 0
+            and re.search(r"\blw\s+(\w+),0\(\w+\)\n\w+:\s+\w+\s+jr\s+\1\s*$", blocks[name]),
+            f"Review the shared closure of a kept list: {name}")
+    return name
 
 
 def recording(name, n, below):
@@ -175,7 +200,8 @@ class ReaderLists:
     SHOWN = CHILDREN + "displayed::"
     ROOT = f"<{CHILDREN}list_navigation::Navigation>::rebuild"
     # Every kind: a refused list drops its frame.
-    REFUSED = "core::ptr::drop_glue::<alloc::boxed::Box<xp_ffi::app::scene::list::layered::Storage>>"
+    REFUSED = {"core::ptr::drop_glue::<alloc::boxed::Box<xp_ffi::app::scene::list::layered::Storage>>",
+               "core::ptr::drop_glue::<xp_ffi::app::scene::list::layered::Again>"}
     REPLAY, ROWS, TEXT = "xp_reader_list_replay", SHOWN + "list_rows", SHOWN + "label"
     RESOURCE, HEADER = SHOWN + "resource", f"<{SHOWN}Recording>::library_header"
     FILES = "xp_ffi::app::files::device::paint::"
@@ -201,7 +227,7 @@ class ReaderLists:
     def __init__(self, direct, traces, bind):
         self.direct = direct
         known = set().union(*self.ENTRY.values())
-        found = {n for n in direct[self.ROOT] if not n.startswith("OUTLINED_FUNCTION_")} - {self.REFUSED}
+        found = {n for n in direct[self.ROOT] if not n.startswith("OUTLINED_FUNCTION_")} - self.REFUSED
         require(found == known, f"Review the kinds of a kept reader list: {sorted(found ^ known)}")
         require(self.ROWS in direct[self.REPLAY] and self.HEADER in direct[self.RESOURCE]
                 and set(self.RECORDED.values()) <= direct[self.TEXT], "Review the replay of a reader list")

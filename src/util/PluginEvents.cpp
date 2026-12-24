@@ -545,10 +545,12 @@ const XpPluginDrainOps* file(void* p, const Subscriber* sub, void* display, void
   std::string{}.swap(c.buffer);
 }
 
-void toast(void* p) {
+// A toast ends at its first zero byte.
+XpPluginSpan toast(void* p, bool shown) {
   auto& c = *static_cast<Outbox*>(p);
-  GUI.drawPopup(*c.renderer, c.buffer.c_str());
+  if (!shown) return span(c.buffer.c_str());
   releaseLine(c);
+  return {};
 }
 
 void delivery(void* storage, void* p, const XpPluginInputs* inputs, XpPluginDelivery* ops) {

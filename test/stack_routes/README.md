@@ -275,7 +275,7 @@ task prefix and stored target. A plain name on loop identifies Wi-Fi poll.
 
 The plugin drain returns to `xp_plugin_drain_all` before it draws a toast,
 so its parser, delivery and exchange frames are gone by then
-([drain.rs](../../rust/crates/xp-ffi/src/plugin/drain.rs#L88)). All toasts
+([drain.rs](../../rust/crates/xp-ffi/src/plugin/drain.rs#L89)). All toasts
 before sleep, on entry to manual sync, and over the Wi-Fi picker and
 Recorded List are within the ordinary limits and have no ceiling. What makes
 the toasts in these tables deeper is the caller above the drain: 624 B of

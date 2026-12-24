@@ -450,16 +450,13 @@ def task_callers(direct, traces, one, bind):
     connect(app + "driver::prepare", one(anon + "serviceConsole("), "driver.rs:266")
     connect(app + "take_screenshot", one(anon + "appRuntime()::{lambda(XpAppScreenshot", "*))"), "screenshot.rs:44")
     # GUI.drawPopup is virtual. The linked X3 image has one implementation
-    # and two live native dispatchers (the plugin toast and the sleep join).
+    # and one live native dispatcher, the sleep join.
     theme = one("BaseTheme::drawPopup(")
-    toast = owners.TOAST
     joining, = [n for n, calls in traces.items() if n.startswith("SleepNetwork::join(")
-                and any("main.cpp:396" in l for _, _, loc in calls for l in loc)]
-    connect("xp_plugin_drain_all", toast, "drain.rs:101")
-    connect(toast, theme, "PluginEvents.cpp:550")
+                and any("main.cpp:384" in l for _, _, loc in calls for l in loc)]
     connect(app + "driver::sleep_events", one("enterDeepSleep("), "driver.rs:89")
     connect("xp_sleep_network_join", joining, "sleep_network.rs:116")
-    connect(joining, theme, "main.cpp:396")
+    connect(joining, theme, "main.cpp:384")
     for n in direct:
         if " as xp_ffi::app::Session>::" in n:
             method = n.split("::")[-1]

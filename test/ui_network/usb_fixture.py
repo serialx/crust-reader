@@ -14,7 +14,8 @@ def check(archive, actions):
                for name in ('loop', 'popActivity', 'requiresExclusiveStorageLoop')]
     source = (HERE / 'usb_manager.cpp').read_text().replace('// PRODUCTION_METHODS', '\n'.join(methods))
     physical = (ROOT / 'src/activities/network/UsbPhysical.cpp').read_text()
-    source = source.replace('// RESTART_LEAF', prepare.helper(physical, 'xp_usb_restart'))
+    source = source.replace('// RESTART_LEAF', '\n'.join(
+        prepare.helper(physical, name) for name in ('xp_usb_prepare_restart', 'xp_usb_finish_restart')))
     with tempfile.TemporaryDirectory() as directory:
         out = Path(directory)
         (out / 'manager.cpp').write_text(source)

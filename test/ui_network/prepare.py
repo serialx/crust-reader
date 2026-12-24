@@ -29,7 +29,7 @@ def extract(source, cls, name):
         # A constructor's empty member initializer precedes its actual body.
         begin = source.index('{', i)
 def helper(source, name):
-    match = re.search(r'^(?:void|int) '+name+r'\(', source, re.M)
+    match = re.search(r'^(?:void|int|bool) '+name+r'\(', source, re.M)
     start = match.start()
     begin = source.index('{', match.end())
     level, i = 1, begin+1

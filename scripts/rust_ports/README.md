@@ -196,8 +196,8 @@ must be true before a later unit ports it.
 `Runtime.sleep_enter` is the only native part of sleep entry. Rust runs the
 phases in `rust/crates/xp-ffi/src/app/driver.rs:96-121` and the upload phase in
 `rust/crates/xp-ffi/src/app/exchange.rs:445-461`. The native function is
-`enterDeepSleep` in `src/main.cpp:472-555`, exposed as `sleep_enter` at
-`src/main.cpp:809`. Policy lines are `deferred Runtime.sleep_enter RUNTIME-SLEEP`
+`enterDeepSleep` in `src/main.cpp:460-543`, exposed as `sleep_enter` at
+`src/main.cpp:797`. Policy lines are `deferred Runtime.sleep_enter RUNTIME-SLEEP`
 (`policy.txt:178`), the two exact page owners (`policy.txt:378,380`) and the
 resident-source physical line (`policy.txt:209`). Targets are
 `ports.lock:101-114`.
@@ -205,24 +205,24 @@ resident-source physical line (`policy.txt:209`). Targets are
 The phase order is part of the behaviour:
 
 - Begin constructs `SleepEntry` with `HalPowerManager::Lock`
-  (`src/main.cpp:465-470,474-488`), reads whether a reader is active
-  (`src/main.cpp:476`), notes the trusted time (`src/main.cpp:480`), stops
-  Bluetooth (`src/main.cpp:484`), begins the reader sleep page
-  (`src/main.cpp:486`, implemented at
+  (`src/main.cpp:453-458,462-476`), reads whether a reader is active
+  (`src/main.cpp:464`), notes the trusted time (`src/main.cpp:468`), stops
+  Bluetooth (`src/main.cpp:472`), begins the reader sleep page
+  (`src/main.cpp:474`, implemented at
   `src/activities/reader/RustEpubResources.cpp:1138-1147`) and builds the
-  `SleepNetwork` attempt (`src/main.cpp:487`).
-- Join calls `SleepNetwork::join` (`src/main.cpp:490-491`, `src/main.cpp:377-405`),
+  `SleepNetwork` attempt (`src/main.cpp:475`).
+- Join calls `SleepNetwork::join` (`src/main.cpp:478-479`, `src/main.cpp:365-393`),
   which drives the Rust network policy through `xp_sleep_network_join`
-  (`src/main.cpp:404`). BeforeSync calls `activityManager.goToSleep`
-  (`src/main.cpp:505`), ends the reader sleep page (`src/main.cpp:506`,
+  (`src/main.cpp:392`). BeforeSync calls `activityManager.goToSleep`
+  (`src/main.cpp:493`), ends the reader sleep page (`src/main.cpp:494`,
   `src/activities/reader/RustEpubResources.cpp:1158-1169`), saves or removes the
-  Quick Resume frame (`src/main.cpp:508-518`) and optionally joins for sync
-  (`src/main.cpp:520`, `src/main.cpp:408-421`).
-- Finish tears down Wi-Fi (`src/main.cpp:535-538`), puts tilt to sleep
-  (`src/main.cpp:546`), puts the display to sleep (`src/main.cpp:547`), prepares
-  storage for deep sleep (`src/main.cpp:548`) and calls `startDeepSleep`
-  (`src/main.cpp:552`). `std::destroy_at(&entry)` releases the power lock and
-  network after wake preparation (`src/main.cpp:553`).
+  Quick Resume frame (`src/main.cpp:496-506`) and optionally joins for sync
+  (`src/main.cpp:508`, `src/main.cpp:396-409`).
+- Finish tears down Wi-Fi (`src/main.cpp:523-526`), puts tilt to sleep
+  (`src/main.cpp:534`), puts the display to sleep (`src/main.cpp:535`), prepares
+  storage for deep sleep (`src/main.cpp:536`) and calls `startDeepSleep`
+  (`src/main.cpp:540`). `std::destroy_at(&entry)` releases the power lock and
+  network after wake preparation (`src/main.cpp:541`).
 
 This sequence must keep the native order. It cannot be tested without a real
 deep sleep. Before porting it, an owner would need a hardware pass on X3 and X4

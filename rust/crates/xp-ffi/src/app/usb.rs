@@ -21,7 +21,8 @@ unsafe extern "C" {
     fn xp_usb_state() -> u8;
     fn xp_usb_suspended() -> bool;
     fn xp_usb_disconnect() -> bool;
-    fn xp_usb_restart();
+    fn xp_usb_prepare_restart() -> bool;
+    fn xp_usb_finish_restart();
     #[cfg(feature = "app-test")]
     fn xp_usb_release_fonts();
     #[cfg(feature = "app-test")]
@@ -123,7 +124,14 @@ impl Leaves for &Drive {
                 Call::State => return xp_usb_state().into(),
                 Call::Suspended => return xp_usb_suspended().into(),
                 Call::Disconnect => return xp_usb_disconnect().into(),
-                Call::Restart => xp_usb_restart(),
+                // False: sleep has superseded the restart.
+                Call::Restart => {
+                    if xp_usb_prepare_restart() {
+                        let r = app.resources;
+                        r.popup_draw(r.translate(xp_core::i18n::ids::STR_LOADING_POPUP));
+                        xp_usb_finish_restart();
+                    }
+                }
             }
         }
         0

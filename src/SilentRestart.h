@@ -7,14 +7,17 @@
 // comes back exactly as it was, regardless of the Restore Light on Wake
 // preference.
 
-// Reader prepares first, paints its Rust loading popup, then finishes synchronously.
+// Rust prepares first, paints its loading popup, then finishes synchronously.
+// Without the popup the previous picture stays for 2-3 s, and a person's input
+// reaches the next screen. On Home, Select would open the most recent book.
 // False means sleep superseded restart; do not paint or finish.
 bool prepareSilentRestartToHome();
 bool prepareSilentRestartToReader();
 void finishSilentRestart();
 
-void silentRestart();                   // home screen
-void silentRestartToReader();           // currently-open EPUB (APP_STATE.openEpubPath)
+#ifdef XP_APP_TEST
+void silentRestartToReader();  // currently-open EPUB (APP_STATE.openEpubPath)
+#endif
 bool prepareSilentRestartToSettings();  // settings screen
 // Reboot into the File Transfer > Join Network flow on a pristine heap, so the
 // WiFi + TLS working set has the contiguous RAM it needs on tight boards. A
@@ -24,4 +27,6 @@ extern "C" bool xp_prepare_join_network();
 
 // Reboots immediately after an activity releases exclusive raw storage. The
 // RTC target ensures setup() lands on Home instead of resuming a reader.
-void restartToHomeAfterStorageHandoff();
+// The popup comes between the two, as above.
+bool prepareStorageHandoffRestart();
+void finishStorageHandoffRestart();

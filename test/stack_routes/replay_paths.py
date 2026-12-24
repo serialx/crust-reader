@@ -13,9 +13,9 @@ LOOP_START = (
 # Every popup above the shown screen copies that screen in one way.
 CAPTURE = (popups.SUBMIT, popups.SHOW, popups.CAPTURE)
 TOAST_CAPTURE = (
-    "xp_plugin_drain_all",
     owners.TOAST,
-    "BaseTheme::drawPopup(GfxRenderer const&, char const*) const",
+    owners.POPUP_DRAW,
+    popups.DRAWN,
 ) + CAPTURE
 WIFI_POLL = LOOP_START + (
     "<xp_ffi::app::App>::activity_loop",

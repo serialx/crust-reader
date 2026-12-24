@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "../ui_runtime/popup_app.h"
 #include "components/UITheme.h"
 #include "network/WifiPowerSaveGuard.h"
 #include "util/PluginEvents.h"
@@ -322,6 +323,21 @@ struct Shown {
 std::ostream& operator<<(std::ostream& out, const Shown& s) {
   return out << s.text << " after " << s.sends << " a=" << s.a << " b=" << s.b;
 }
+// The Rust popup layer gets the message. It needs a zero byte at the end.
+GfxRenderer* panel = nullptr;
+void showOn(GfxRenderer& renderer) {
+  static const bool installed = [] {
+    installPopupApp([](XpAppText text) -> XpUiRect {
+      const auto* message = reinterpret_cast<const char*>(text.data);
+      EXPECT_EQ(strlen(message), text.len);
+      GUI.drawPopup(*panel, message);
+      return {};
+    });
+    return true;
+  }();
+  EXPECT_TRUE(installed);
+  panel = &renderer;
+}
 std::vector<Shown> drainShowing(size_t lines, pluginevents::DrainLimits limits = {}) {
   std::vector<Shown> shown;
   GfxRenderer renderer;
@@ -330,6 +346,7 @@ std::vector<Shown> drainShowing(size_t lines, pluginevents::DrainLimits limits =
     shown.push_back({renderer.messages.back(), SecureHttpClient::sends, queue("/plugins/a/events.jsonl"),
                      queue("/plugins/b/events.jsonl")});
   };
+  showOn(renderer);
   pluginevents::drain(&renderer, lines, limits);
   return shown;
 }
@@ -344,6 +361,16 @@ TEST(PluginDrainToast, EachToastPrecedesTheNextRequestAndItsQueueRemoval) {
                                                  {"stable-1 {meta.t}", 3, "gone", line + second},
                                                  {"stable-2 {meta.t}", 4, "gone", line + second}}));
   EXPECT_FALSE(Storage.exists("/plugins/b/events.jsonl"));
+}
+
+TEST(PluginDrainToast, AZeroByteEndsTheMessage) {
+  setup({"a"}, R"({"events":{"sleep.enter":{"request":{"url":"https://example.test/"},"toast":"{event.t} end"}}})",
+        R"({"e":"sleep.enter","id":"1","vars":{"t":"cut\u0000here"}})"
+        "\n");
+  SecureHttpClient::replies.assign(1, {200, "", 1});
+  const auto shown = drainShowing(4);
+  ASSERT_EQ(shown.size(), 1u);
+  EXPECT_EQ(shown[0].text, "cut");
 }
 
 TEST(PluginDrainToast, LineLimitAfterAToastStopsBothPluginsAndKeepsTheSuffix) {
@@ -400,6 +427,7 @@ TEST(PluginDrainBudget, SubstitutionOrderAndScratchLifetimeAcrossQueuedLines) {
   Storage.files["/book.txt.meta.json"] = R"({"id":007})";
   SecureHttpClient::replies = {{204, "", 1}, {204, "", 1}, {500, "", 1}, {204, "", 1}};
   GfxRenderer renderer;
+  showOn(renderer);
   pluginevents::drain(&renderer, 4);
   ASSERT_EQ(SecureHttpClient::sent.size(), 3u);
   EXPECT_EQ(SecureHttpClient::sent[0].url, "https://example.test/");

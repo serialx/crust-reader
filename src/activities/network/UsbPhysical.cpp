@@ -47,10 +47,11 @@ void xp_usb_end() { Storage.endUsbDrive(); }
 uint8_t xp_usb_state() { return static_cast<uint8_t>(Storage.usbDriveState()); }
 bool xp_usb_suspended() { return Storage.usbDriveHostSuspended(); }
 bool xp_usb_disconnect() { return Storage.disconnectUsbDriveHost(); }
-void xp_usb_restart() {
+bool xp_usb_prepare_restart() {
   if (mappedInputManager.wasPressed(MappedInputManager::Button::Power)) mappedInputManager.setPowerSuppressed(true);
-  restartToHomeAfterStorageHandoff();
+  return prepareStorageHandoffRestart();
 }
+void xp_usb_finish_restart() { finishStorageHandoffRestart(); }
 void xp_usb_layout(XpUiNetworkLayout* out) {
   const auto& m = UITheme::getInstance().getMetrics();
   auto target = makeUiTarget(renderer);

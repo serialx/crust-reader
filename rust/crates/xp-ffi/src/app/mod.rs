@@ -426,6 +426,17 @@ fn app() -> Option<&'static App> {
     unsafe { &*APP.0.get() }.as_ref()
 }
 
+/// Draw one plugin message above the shown screen.
+///
+/// # Safety
+/// The text has a zero byte after it and stays until return.
+#[inline(always)]
+pub(crate) unsafe fn plugin_message(text: abi::Text) {
+    if let Some(app) = app() {
+        app.resources.popup_draw(text);
+    }
+}
+
 struct RenderGuard {
     token: *mut c_void,
     runtime: &'static abi::Runtime,

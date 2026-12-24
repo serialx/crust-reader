@@ -7,6 +7,7 @@
 #include <cassert>
 
 #include "../plugin_catalog/ShippingRequest.h"
+#include "../ui_runtime/popup_app.h"
 #include "util/PluginEvents.h"
 #include "util/PluginHttp.h"
 #include "util/PluginLocations.h"
@@ -36,6 +37,10 @@ int main(int argc, char** argv) {
 #ifdef PLUGIN_JSON_FAULTS
   json_fault::failAt = argc > 2 ? static_cast<size_t>(atoi(argv[2])) : 0;
 #endif
+  installPopupApp([](XpAppText text) -> XpUiRect {
+    GUI.drawPopup(renderer, reinterpret_cast<const char*>(text.data));
+    return {};
+  });
   oracle::dirs = {"/plugins", "/plugins/demo"};
   const std::string dir = "/plugins/demo", queue = dir + "/events.jsonl";
   if (c == 50) {

@@ -9,7 +9,8 @@ void xp_usb_end() {
 uint8_t xp_usb_state() { return static_cast<uint8_t>(Storage.usbDriveState()); }
 bool xp_usb_suspended() { return Storage.usbDriveHostSuspended(); }
 bool xp_usb_disconnect() { return Storage.disconnectUsbDriveHost(); }
-void xp_usb_restart() { restartToHomeAfterStorageHandoff(); }
+bool xp_usb_prepare_restart() { return true; }
+void xp_usb_finish_restart() { restartToHomeAfterStorageHandoff(); }
 void xp_usb_release_fonts() { sdFontSystem.releaseForStorage(renderer); }
 void xp_usb_restore_fonts() {}
 void xp_usb_layout(XpUiNetworkLayout*) { std::abort(); }

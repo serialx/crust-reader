@@ -6,6 +6,8 @@ add_executable(PluginEventBudgetTest
 target_include_directories(PluginEventBudgetTest PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/stubs
   ${REPO_ROOT}/src
+  ${CMAKE_CURRENT_SOURCE_DIR}/../ui_runtime
+  ${CMAKE_CURRENT_SOURCE_DIR}/../sdfont_legacy/abi
 )
 target_link_libraries(PluginEventBudgetTest PRIVATE crosspoint_test_common GTest::gtest_main)
 gtest_discover_tests(PluginEventBudgetTest)

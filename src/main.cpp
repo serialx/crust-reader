@@ -161,7 +161,7 @@ enum class BootResume : uint8_t {
 };
 
 // Latched true once enterDeepSleep() commits to sleeping, before it tears down
-// the current activity. WiFi activities call silentRestart() in onExit() to
+// the current activity. WiFi activities restart silently on exit to
 // clear heap fragmentation on the way out, but deep sleep is a full chip reset
 // on wake and already clears the heap, so rebooting here would just power the
 // device back up against the user's sleep gesture. Never cleared:
@@ -220,21 +220,6 @@ void finishSilentRestart() {
   ESP.restart();
 }
 
-static void silentRestartTo(const uint32_t target, const char* targetName) {
-  if (!prepareSilentRestartTo(target, targetName)) return;
-  // E-ink retains the previous frame until the target's first paint lands
-  // (~2-3s). Without an overlay, users don't see the reboot and fire input
-  // through to the new activity. On Home, Select on the default
-  // selectorIndex=0 opens the most-recent book, looking like a trampoline back
-  // to the reader they just exited.
-  GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
-  finishSilentRestart();
-}
-
-void silentRestart() { silentRestartTo(SILENT_REBOOT_TARGET_HOME, "home"); }
-
-void silentRestartToReader() { silentRestartTo(SILENT_REBOOT_TARGET_READER, "reader"); }
-
 bool prepareSilentRestartToSettings() { return prepareSilentRestartTo(SILENT_REBOOT_TARGET_SETTINGS, "settings"); }
 
 extern "C" bool xp_prepare_join_network() {
@@ -242,7 +227,7 @@ extern "C" bool xp_prepare_join_network() {
 #if FREEINK_CAP_TOUCH
   // A software reset would cycle touch/frontlight rails; those boards proceed
   // into Join Network without the fresh-heap reboot (return, don't stop WiFi —
-  // this runs on the way *in*, unlike the exit-time silentRestart()).
+  // this runs on the way *in*, unlike the exit-time restart).
   if (BoardConfig::hasTouch()) return false;
 #endif
   armSilentReboot(SILENT_REBOOT_TARGET_JOIN_NETWORK);
@@ -250,11 +235,14 @@ extern "C" bool xp_prepare_join_network() {
   return true;
 }
 
-void restartToHomeAfterStorageHandoff() {
-  if (deepSleepInProgress) return;  // sleeping supersedes the storage handoff reboot
+bool prepareStorageHandoffRestart() {
+  if (deepSleepInProgress) return false;  // sleeping supersedes the storage handoff reboot
   armSilentReboot(SILENT_REBOOT_TARGET_HOME);
   LOG_DBG("MAIN", "Restart after storage handoff (target=home)");
-  GUI.drawPopup(renderer, tr(STR_LOADING_POPUP));
+  return true;
+}
+
+void finishStorageHandoffRestart() {
   delay(50);
   handoffUsbOtgToSerialJtag();
   ESP.restart();

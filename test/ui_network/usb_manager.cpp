@@ -28,7 +28,8 @@ struct {
   UsbDriveState phase = UsbDriveState::WaitingForHost;
 } Storage;
 uint32_t testNow = 0;
-int restarts = 0, releases = 0, restores = 0;
+int restarts = 0, prepared = 0, popups = 0, releases = 0, restores = 0;
+bool sleeping = false;
 bool buildOkay = true, acceptScene = true;
 unsigned headers = 0;
 std::atomic<bool> refreshing = false, finishRefresh = true;
@@ -45,8 +46,13 @@ void xp_usb_end() { ++Storage.end; }
 uint8_t xp_usb_state() { return static_cast<uint8_t>(Storage.phase); }
 bool xp_usb_suspended() { return Storage.suspended; }
 bool xp_usb_disconnect() { return ++Storage.disconnect; }
-void restartToHomeAfterStorageHandoff() {
-  assert(Storage.end == 1);
+bool prepareStorageHandoffRestart() {
+  assert(Storage.end == 1 && !popups);
+  ++prepared;
+  return !sleeping;
+}
+void finishStorageHandoffRestart() {
+  assert(prepared == 1 && popups == 1);
   ++restarts;
 }
 // RESTART_LEAF
@@ -134,6 +140,12 @@ class ActivityManager {
       assert(kind == 1 && !subtitle.data);
       assert(std::string_view(reinterpret_cast<const char*>(title.data), title.len) == "USB Drive");
       ++headers;
+    };
+    resources.popup_draw = [](XpAppText text) -> XpUiRect {
+      assert(prepared == 1 && !restarts);
+      assert(std::string_view(reinterpret_cast<const char*>(text.data), text.len) == "Loading");
+      ++popups;
+      return {};
     };
     resources.refresh = [](uint8_t kind) {
       assert(kind == XP_UI_FAST);
@@ -262,8 +274,10 @@ int main(int argc, char** argv) {
     } else {
       Storage.phase = UsbDriveState::Disconnected;
     }
+    sleeping = action == "active-sleep";
     activityManager.loop();
-    assert(Storage.end == 1 && restarts == 1);
+    assert(Storage.end == 1 && prepared == 1);
+    assert(restarts == !sleeping && popups == !sleeping);
     assert(input.powerSuppressed == (action == "active-power"));
     // Restart is terminal on hardware; a returning host restart must still not navigate.
     assert(activityManager.currentName() == "UsbDrive");
@@ -272,7 +286,7 @@ int main(int argc, char** argv) {
     input.pressed = 0;
     input.home = false;
     activityManager.loop();
-    assert(Storage.end == 1 && restarts == 1);
+    assert(Storage.end == 1 && prepared == 1 && restarts == !sleeping);
     assert(activityManager.currentName() == "UsbDrive");
     assert(!restores);
     assert(xp_app_test_drain());

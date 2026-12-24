@@ -24,7 +24,8 @@ OPTION = "xp_ffi::app::epub::option_popup::rows::submit"
 FILE_OPTIONS = "xp_ffi::app::epub::option_popup::file_options"
 AFTER_JOIN = "xp_ffi::plugin::drain::after_join"
 BEFORE_SLEEP = "xp_ffi::plugin::drain::before_sleep"
-TOAST = "pluginevents::(anonymous namespace)::toast(void*)"
+# Every popup below the drain is a plugin toast.
+TOAST = "xp_plugin_drain_all"
 TRANSFER = "<xp_ffi::app::transfer::Transfer as xp_ffi::app::Session>::"
 TRANSFER_RUN = "<xp_ffi::app::transfer::Run>::"
 TRANSFER_FAILURE = "<xp_ffi::app::transfer::Transfer>::failure"
@@ -172,7 +173,7 @@ def exclusion(chain, mode, target):
     asked = popups.asker(chain)
     if target in COVER_SLOTS:
         # page/replay.rs:80-102 adopts COVER only for repeat + output.
-        # main.cpp:661 uses the false default. scene/overlay.rs forwards the
+        # main.cpp:649 uses the false default. scene/overlay.rs forwards the
         # caller's flag in xp_popup_layer_rows and supplies false in show.
         # Only SleepRows.cpp:12 can request repeat. A captured popup may
         # retain the loan after exit, even on a later rebuild.
@@ -188,11 +189,11 @@ def exclusion(chain, mode, target):
             target = "xp_keyboard_replay"
     if target not in KNOWN:
         return None
-    # src/main.cpp:409 calls join(false), so the callback at 396-397 is null.
+    # src/main.cpp:397 calls join(false), so the callback at 384-385 is null.
     if "joinForSleepSync(SleepNetwork&)" in chain:
         return "silent-sync-join"
     if TOAST in chain and mode == "visit":
-        # PluginEvents.cpp:497,548-550 passes a mutable std::string, never
+        # PluginEvents.cpp, toast lends a mutable std::string, never
         # DROM. scene/overlay.rs, submit: such a label never asks a live source.
         return "ram-toast"
     if viewer.POPUP in chain:
@@ -235,9 +236,9 @@ def exclusion(chain, mode, target):
         if caller in chain and TEXT_POPUP in chain and target != receipt:
             return "ko-option-receipt"
     if BEFORE_SLEEP in chain or "SleepNetwork::join(bool)" in chain:
-        # driver.rs:72-105 and main.cpp:483-498 deliver BEFORE exit.
+        # driver.rs:72-105 and main.cpp:471-486 deliver BEFORE exit.
         # Only the SD error returns before subscription discovery (main.cpp:
-        # 975-979,1012, ActivityManager.cpp:171-176). PluginEvents.cpp:48,
+        # 963-967,1000, ActivityManager.cpp:171-176). PluginEvents.cpp:48,
         # plugin.rs:508-533 and plugin/drain.rs:69-83 require a subscriber.
         if target == "xp_message_replay":
             return "sd-error-before-subscriptions"

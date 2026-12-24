@@ -1,6 +1,7 @@
 //! One synchronous drain on the app task. Native objects live in caller
 //! storage until the end of each subscriber, queue replay or request.
 use super::*;
+use crate::app::abi::Text;
 use crate::json_slice::{xp_json_slice_count, xp_json_slice_pair, xp_json_slice_text};
 use core::ptr::{null, null_mut};
 
@@ -23,7 +24,7 @@ struct Outbox {
     field: unsafe extern "C" fn(Context, bool) -> Context,
     prefix: unsafe extern "C" fn(Context, bool),
     delivery: unsafe extern "C" fn(Context, Context, *const Inputs, *mut delivery::Delivery<'_>),
-    toast: unsafe extern "C" fn(Context),
+    toast: unsafe extern "C" fn(Context, bool) -> Span,
     transport: unsafe extern "C" fn(Context, Context, u32, *mut Transport) -> bool,
     connect: unsafe extern "C" fn(Context, *mut Connect),
     budget: unsafe extern "C" fn(Context, usize, u32),
@@ -98,7 +99,9 @@ unsafe fn drain_file(sub: &Subscriber, renderer: Context, attempts: Context, bud
     if !raw.data.is_null() {
         let mut pos = 0;
         while replay(ctx, file, raw, &mut pos, budget) {
-            (ops.toast)(ctx);
+            let Span { data, len } = (ops.toast)(ctx, false);
+            crate::app::plugin_message(Text { data, len });
+            (ops.toast)(ctx, true);
         }
     }
     (ops.file)(ctx, null(), null_mut(), null_mut());

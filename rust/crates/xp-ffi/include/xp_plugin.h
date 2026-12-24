@@ -344,8 +344,9 @@ typedef struct {
   void* (*field)(void* pairs, bool key);
   void (*prefix)(void* pairs, bool metadata);
   void (*delivery)(void* storage, void* file, const XpPluginInputs*, XpPluginDelivery*);
-  // Draws and then releases the message of the last delivered line.
-  void (*toast)(void* file);
+  // Lends the message of the last delivered line, with a zero byte after it.
+  // shown releases it and returns nothing.
+  XpPluginSpan (*toast)(void* file, bool shown);
   bool (*transport)(void* storage, void* delivery, uint32_t kind, XpPluginTransport*);
   // Separate, synchronous XP_PLUGIN_SLEEP_WORDS loans. Null ops releases the
   // connect buffer. The attempt budget needs no destructor.

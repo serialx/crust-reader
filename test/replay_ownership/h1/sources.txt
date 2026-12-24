@@ -829,7 +829,6 @@ Frame::new(d.app, page.glyphs, content, shared, wire, scene_feed, None)
 Frame::new( self.device.app, page.glyphs, content, ptr::null_mut(), false, image_feed, Some(image_plane), )
 [rust/crates/xp-ffi/src/app/sleep_device/rows.rs]
 xp_native_sleep_capture( quick: bool, repeat: bool, owner: *mut Raw, ops: *mut *const Operations, )
-xp_native_sleep_displayed()
 xp_native_sleep_unpublish(owner: Raw)
 unsafe { (self.ops.release)(self.owner) }
 p.ops.prepare.is_none_or(|f| unsafe { f(p.owner) })

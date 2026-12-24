@@ -2,16 +2,11 @@
 //! Move the same owner and its existing operations across the guard. No strip copy.
 use super::*;
 use crate::app::presentation_source::{
-    xp_native_replay_publish, Operations, Replay, Rows as Shown, Use,
+    xp_native_replay_publish, xp_native_sleep_displayed, Operations, Rows as Shown, Use,
 };
 use core::{ptr, slice};
 use xp_ui::boot::sleep::{Capture, Source};
 
-#[repr(C)]
-struct Displayed {
-    owner: Raw,
-    replay: Replay,
-}
 extern "C" {
     fn xp_native_sleep_capture(
         quick: bool,
@@ -19,7 +14,6 @@ extern "C" {
         owner: *mut Raw,
         ops: *mut *const Operations,
     ) -> bool;
-    fn xp_native_sleep_displayed() -> *const Displayed;
     fn xp_native_sleep_unpublish(owner: Raw);
 }
 

@@ -75,6 +75,8 @@ mod library_list;
 mod library_list;
 mod network_modes;
 mod popup;
+#[allow(dead_code)]
+mod presentation_source;
 #[cfg(feature = "display-uc8253")]
 mod preview_page;
 pub(crate) mod resources;

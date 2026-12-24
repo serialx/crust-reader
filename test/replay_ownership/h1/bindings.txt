@@ -139,10 +139,10 @@ callback xp_native_home_band_handoff
 callback xp_native_home_band_prepare
 callback xp_native_home_band_replay
 callback xp_native_popup_band
+callback xp_native_replay_publish
 callback xp_native_restore_navigation
 callback xp_native_simple_band_prepare
 callback xp_native_sleep_capture
-callback xp_native_sleep_publish
 callback xp_native_splash_adopt
 callback xp_native_splash_publish
 callback xp_native_toolbar_prepare

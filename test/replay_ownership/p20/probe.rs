@@ -712,7 +712,7 @@ pub mod app {
             fn p20_abandon();
         }
         #[no_mangle]
-        unsafe extern "C" fn xp_native_sleep_publish(owner: Raw, replay: Replay) {
+        unsafe extern "C" fn xp_native_replay_publish(owner: Raw, replay: Replay) {
             p20_publish(owner, replay)
         }
         #[no_mangle]

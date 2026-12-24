@@ -6,6 +6,8 @@ mod app {
 
     #[path = "epub/band_geometry.rs"]
     mod band_geometry;
+    #[path = "presentation_source.rs"]
+    mod presentation_source;
     #[path = "sleep_device/rows.rs"]
     mod rows;
     #[path = "sleep.rs"]

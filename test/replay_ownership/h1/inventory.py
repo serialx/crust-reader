@@ -58,7 +58,7 @@ def locks(root):
             raise ValueError(f"{key}: expected {symbol} in the dynamic lock")
         yield f"{key} {symbol}"
     for key in sorted(callbacks | set(policy["callback"])):
-        if re.search(r"splash_|restore_navigation|sleep_(capture|publish)|screenshot|display_source|band|keyboard_rows|"
+        if re.search(r"splash_|restore_navigation|sleep_capture|replay_publish|screenshot|display_source|band|keyboard_rows|"
                      r"popup_show|toolbar", key):
             yield f"callback {key}"
     for key, targets in sorted(policy["dispatch"].items()):
@@ -240,7 +240,7 @@ EXTRA = {
     "app/epub/option_popup/selection.rs": (r"lookup_bands::submit\(",),
     "app/epub/children/clip.rs": (r"lookup_bands::forget_options\(",),
     "app/epub/children/publication_physical.rs": (
-        r"xp_native_(?:recorded_source|sleep_displayed|sleep_publish)\((?=\)|owner, replay\))|page::wrap\(|actions::replay\(",
+        r"xp_native_(?:recorded_source|sleep_displayed|replay_publish)\((?=\)|owner, replay\))|page::wrap\(|actions::replay\(",
     ),
     "app/epub/children/publication.rs": (
         r"static \w+: Operations = Operations \{|fn xp_dictionary_\w+\(|let mut view = Rows \{|visit\(context",
@@ -248,7 +248,7 @@ EXTRA = {
         r"physical::(?:source|publish|prepare|wrap|actions|forget)\(|paint: Some\(\w+\)",
     ),
     "app/viewer/device/bands.rs": (
-        r"\bSource \{|LabelledSource \{|\breplay_labels\(|xp_native_sleep_publish\(|\brows::\w+\((?=page)|\.lend\(",
+        r"\bSource \{|LabelledSource \{|\breplay_labels\(|xp_native_replay_publish\(|\brows::\w+\((?=page)|\.lend\(",
     ),
     "app/viewer/device/rows.rs": (
         r"static \w+: Operations = Operations \{|fn (?:white|image)\w*\(|let mut rows = Rows \{|visit\((?=context)",
@@ -266,11 +266,12 @@ EXTRA = {
         r"physical::(?:install|detach|publish|actions|list_deliver|list_present)\(|xp_native_splash_adopt\(",
         r"let source = physical::Source \{|let mut rows = Rows \{|visit\(|fn (?:feed|plane|replay|paint|detached_\w+)\(",
     ),
-    "app/epub/xtc/physical.rs": (r"xp_native_sleep_publish\(|epub\.source\(|list::(?:replay|show)\(",),
+    "app/epub/xtc/physical.rs": (r"xp_native_replay_publish\(|epub\.source\(|list::(?:replay|show)\(",),
     "app/sleep_device/bands.rs": (r"Frame::new\(|^.*(?:source\.source\.ctx =|epub\.display_source\))[^{\n]*",),
+    "app/presentation_source.rs": (r"struct (?:Rows|Source) \{|type (?:Use|Replay) = [^;]+;|fn xp_native_\w+\(",),
     "app/sleep_device/rows.rs": (
-        r"struct (?:Displayed|Presentation) \{|\.ops\s*\.scratch\s*\.map_or\(",
-        r"let mut source = Presentation \{|visit\(|xp_native_sleep_(?:publish|capture|displayed|unpublish)\(",
+        r"\.ops\s*\.scratch\s*\.map_or\(",
+        r"let mut source = Shown \{|visit\(|xp_native_(?:replay_publish|sleep_(?:capture|displayed|unpublish))\(",
         r"^.*(?:ops\.(?:release\b|release_pixels\.unwrap|prepare|band)|replay: .* as \*const).*",
     ),
 }
@@ -481,7 +482,7 @@ def probes():
          "xp_native_splash_publish(other)"),
         ("wrong viewer blank replay", FFI / "app/viewer/device/bands.rs", "replay: rows::white,", "replay: other,"),
         ("wrong viewer root", FFI / "app/viewer/device/bands.rs",
-         "list::xp_native_sleep_publish(r.cast(), Record::replay);", "list::xp_native_sleep_publish(r.cast(), Record::bare);"),
+         "list::xp_native_replay_publish(r.cast(), Record::replay);", "list::xp_native_replay_publish(r.cast(), Record::bare);"),
         ("wrong viewer page", FFI / "app/viewer/device/bands.rs", "page: Self::bare,", "page: Self::replay,"),
         ("lost viewer labels", FFI / "app/viewer/device/bands.rs", "remember: Self::remember,", "remember: ignore,"),
         ("viewer kept after exit", FFI / "app/viewer/device/bands.rs",
@@ -516,8 +517,9 @@ def probes():
         ("labels kept for one page dialog", FFI / "app/epub/option_popup/page.rs", "if repeat { &REPEAT } else { &ONCE }", "&ONCE"),
         ("wrong export", bands, '"xp_sleep_moon_feed"', '"xp_sleep_scene_feed"'),
         ("wrong store", bands, "wire, scene_feed, None", "wire, moon_feed, None"),
-        ("wrong owner", rows, "xp_native_sleep_publish(entry, replay)",
-         "xp_native_sleep_publish(ptr::null_mut(), replay)"),
+        ("untyped screen source", FFI / "app/presentation_source.rs", "replay: Replay,\n}", "replay: Raw,\n}"),
+        ("wrong owner", rows, "xp_native_replay_publish(entry, replay)",
+         "xp_native_replay_publish(ptr::null_mut(), replay)"),
         ("stale ordinal", Path("src/components/themes/BaseTheme.h"), "virtual Rect drawPopup",
          "virtual bool newMethod() const; virtual Rect drawPopup"),
         ("missing callback", rows, "visit(context, &mut source);", ""),

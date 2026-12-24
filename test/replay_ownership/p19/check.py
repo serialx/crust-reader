@@ -13,7 +13,8 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 REFERENCE = HERE.parent / "reference"
-sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
+sys.path[:0] = [str(HERE.parent), str(ROOT / "test/reader_lifecycle")]
+from list_source import list_source
 from test_popup_resource import definition, replace_once
 
 FAULTS = (
@@ -136,7 +137,7 @@ extern "C" fn test_owner_bytes(frame: bool) -> usize {
     if frame { size_of::<Storage>() } else { size_of::<Detached>() }
 }
 """)
-    listing = (app / "scene/list.rs").read_text()
+    listing = list_source()
     (work / "list.rs").write_text(
         between(listing, "pub(in crate::app) type Use", "    fn freeink_x3_abandon_band") + "}\n")
     popup = (app / "popup.rs").read_text()

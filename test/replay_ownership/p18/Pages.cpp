@@ -63,7 +63,7 @@ extern "C" bool test_allocate(size_t bytes) {
 extern "C" void test_free(size_t) { --live; }
 extern "C" uint8_t test_file = 1, test_orientation = 0;
 int published = 0, forgotten = 0;
-extern "C" void xp_native_sleep_publish(void* owner, PresentationSource::Replay replay) {
+extern "C" void xp_native_replay_publish(void* owner, PresentationSource::Replay replay) {
   assert(owner && replay);
   ++published;
 }

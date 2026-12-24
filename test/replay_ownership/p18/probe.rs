@@ -167,9 +167,9 @@ mod app {
             }
             // The root stays out of this test. test/replay_ownership/p19 covers it.
             mod actions {
-                use crate::app::scene::list::{xp_native_sleep_publish, Replay};
+                use crate::app::scene::list::{xp_native_replay_publish, Replay};
                 pub(super) unsafe fn publish(owner: *mut core::ffi::c_void, root: Replay) {
-                    xp_native_sleep_publish(owner, root)
+                    xp_native_replay_publish(owner, root)
                 }
             }
             mod replay {

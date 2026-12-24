@@ -13,7 +13,8 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
+sys.path[:0] = [str(HERE.parent), str(ROOT / "test/reader_lifecycle")]
+from list_source import list_source
 from test_popup_resource import definition, replace_once
 
 APP = ROOT / "rust/crates/xp-ffi/src/app"
@@ -65,7 +66,7 @@ def extract(work, edits):
     (work / "glyph.inc").write_text("".join(
         "#[repr(C)]\n" + derive + definition(glyph, f"pub struct {name} {{") + "\n"
         for derive, name in (("#[derive(Clone, Copy)]\n", "Clip"), ("", "GlyphTarget"))))
-    listing = (APP / "scene/list.rs").read_text()
+    listing = list_source()
     (work / "list.inc").write_text("use core::ffi::c_void;\n" +
                                    listing[listing.index("type Raw"):listing.index("    fn freeink_x3")] + "}\n")
     boot = (rust / "xp-ui/src/boot/mod.rs").read_text()

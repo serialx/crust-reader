@@ -445,10 +445,9 @@ physical::source(ptr::null_mut())
 fn xp_dictionary_feed(raw: Raw, out: *mut u8, first: u16, rows: u16)
 [rust/crates/xp-ffi/src/app/epub/children/publication_physical.rs]
 xp_native_recorded_source()
-xp_native_sleep_displayed()
 xp_native_recorded_source()
 xp_native_sleep_displayed()
-xp_native_sleep_publish(owner, replay)
+xp_native_replay_publish(owner, replay)
 xp_native_source_forget(owner)
 page::wrap(rows, popup, selection, repeat)
 actions::replay( &actions::Source { owner: root.0, root: root.1, page, labels: *labels, remember, }, visit, context, out, repeat, )
@@ -674,10 +673,9 @@ deliver(slot, visit, context, out, false, commands.cast())
 [rust/crates/xp-ffi/src/app/epub/xtc/page.rs]
 xp_native_source_forget(self.displayed.get().cast())
 [rust/crates/xp-ffi/src/app/epub/xtc/physical.rs]
-xp_native_sleep_publish(owner: Raw, replay: Replay)
 epub.source(source)
 epub.source(ptr::null_mut())
-xp_native_sleep_publish(owner, replay)
+xp_native_replay_publish(owner, replay)
 list::replay(app(), scene, &recorder(&label), visit, context, out)
 list::show(app(), scene, &recorder(&label))
 [rust/crates/xp-ffi/src/app/epub/xtc/resident.rs]
@@ -777,8 +775,15 @@ xp_native_popup_band( message: *const u8, rect: *mut Rect, percent: i32, #[cfg(n
 xp_native_popup_band(text.data, &mut Rect::default(), 0, true, ptr::null())
 xp_native_popup_band( text.data, &mut rect, 0, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
 xp_native_popup_band( ptr::null(), &mut bounds, percent, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
+[rust/crates/xp-ffi/src/app/presentation_source.rs]
+type Use = Option<unsafe extern "C" fn(Raw, *mut Rows)>;
+type Replay = unsafe extern "C" fn(Raw, Use, Raw, Raw, bool) -> bool;
+struct Rows { pub(in crate::app) owner: Raw, pub(in crate::app) paint: unsafe extern "C" fn(Raw, *mut u8, i32, i32) -> bool, pub(in crate::app) popup: Option<unsafe extern "C" fn(Raw, *const c_void) -> bool>, pub(in crate::app) scratch: *mut u8, }
+struct Operations { pub(in crate::app) band: unsafe extern "C" fn(Raw, i32, i32) -> *const u8, pub(in crate::app) release: unsafe extern "C" fn(Raw), pub(in crate::app) prepare: Option<unsafe extern "C" fn(Raw) -> bool>, pub(in crate::app) release_pixels: Option<unsafe extern "C" fn(Raw)>, pub(in crate::app) scratch: Option<unsafe extern "C" fn(Raw) -> *mut u8>, #[cfg(feature = "display-uc8253")] pub(in crate::app) bytes: Option<unsafe extern "C" fn(Raw) -> usize>, pub(in crate::app) all_prepared: bool, }
+struct Source { pub(in crate::app) owner: Raw, pub(in crate::app) replay: Replay, }
+fn xp_native_replay_publish(owner: Raw, replay: Replay)
+fn xp_native_sleep_displayed()
 [rust/crates/xp-ffi/src/app/scene/list.rs]
-struct Operations { pub(in crate::app) band: unsafe extern "C" fn(Raw, i32, i32) -> *const u8, pub(in crate::app) release: unsafe extern "C" fn(Raw), pub(in crate::app) prepare: Option<unsafe extern "C" fn(Raw) -> bool>, pub(in crate::app) release_pixels: Option<unsafe extern "C" fn(Raw)>, pub(in crate::app) scratch: Option<unsafe extern "C" fn(Raw) -> *mut u8>, pub(in crate::app) bytes: Option<unsafe extern "C" fn(Raw) -> usize>, pub(in crate::app) all_prepared: bool, }
 xp_native_splash_adopt( out: Raw, frame: Raw, operations: *const Operations, )
 xp_native_source_publish(source: *const c_void)
 xp_native_source_forget(owner: Raw)
@@ -823,11 +828,7 @@ Frame::new(d.app, page.glyphs, content, shared, wire, scene_feed, None)
 #[export_name = "xp_sleep_image_plane"] unsafe extern "C" fn image_plane
 Frame::new( self.device.app, page.glyphs, content, ptr::null_mut(), false, image_feed, Some(image_plane), )
 [rust/crates/xp-ffi/src/app/sleep_device/rows.rs]
-struct Presentation { owner: Raw, paint: unsafe extern "C" fn(Raw, *mut u8, i32, i32) -> bool, popup: Option<unsafe extern "C" fn(Raw, Raw) -> bool>, scratch: *mut u8, }
-struct Operations { band: unsafe extern "C" fn(Raw, i32, i32) -> *const u8, release: unsafe extern "C" fn(Raw), prepare: Option<unsafe extern "C" fn(Raw) -> bool>, release_pixels: Option<unsafe extern "C" fn(Raw)>, scratch: Option<unsafe extern "C" fn(Raw) -> *mut u8>, }
-struct Displayed { owner: Raw, replay: Replay, }
 xp_native_sleep_capture( quick: bool, repeat: bool, owner: *mut Raw, ops: *mut *const Operations, )
-xp_native_sleep_publish(owner: Raw, replay: Replay)
 xp_native_sleep_displayed()
 xp_native_sleep_unpublish(owner: Raw)
 unsafe { (self.ops.release)(self.owner) }
@@ -838,9 +839,9 @@ xp_native_sleep_capture( kind == Capture::Quick, kind == Capture::Repeat, &mut o
 .ops .scratch .map_or(ptr::null_mut(), |f| unsafe { f(p.owner) })
 #[export_name = "xp_sleep_paint"] unsafe extern "C" fn paint
 #[export_name = "xp_sleep_replay"] unsafe extern "C" fn replay
-let mut source = Presentation { owner: ptr::from_mut(rows).cast(), paint, popup: None, scratch: scratch(rows), }
+let mut source = Shown { owner: ptr::from_mut(rows).cast(), paint, popup: None, scratch: scratch(rows), }
 visit(context, &mut source)
-xp_native_sleep_publish(entry, replay)
+xp_native_replay_publish(entry, replay)
 xp_native_sleep_unpublish(entry)
 replay: replay as *const (),
 xp_native_sleep_displayed()
@@ -916,7 +917,7 @@ xp_native_source_publish(ptr::from_ref(&WHITE).cast())
 .lend(Some(&mut self.popups), loan)
 Source { owner: raw(self), replay: Self::replay, }
 xp_native_popup_band( message, bounds, percent, #[cfg(not(feature = "band-only"))] false, ptr::from_ref(&source).cast(), )
-xp_native_sleep_publish(r.cast(), Record::replay)
+xp_native_replay_publish(r.cast(), Record::replay)
 xp_native_source_forget(self.record.get().cast())
 [rust/crates/xp-ffi/src/app/viewer/device/passes.rs]
 DisplayPlaneSource { source: DisplaySource { struct_size: size_of::<DisplayPlaneSource>() as u32, ctx: owner.as_ptr().cast(), scratch: strip.as_ptr(), capacity: stride as u32 * u32::from(ROWS), rows: ROWS, width: width as u16, paint: Some(feed), }, paint_plane: Some(feed_plane), }

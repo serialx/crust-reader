@@ -66,7 +66,7 @@ def build(work, fault=None):
         definition(reader, 'extern "C" void xp_native_source_publish('),
         definition(reader, 'extern "C" void xp_native_source_forget('),
         definition(reader, 'extern "C" HalDisplay::DeferredBaseline* xp_native_pending_baseline('),
-        definition(source(ROWS), 'extern "C" void xp_native_sleep_publish('),
+        definition(source(ROWS), 'extern "C" void xp_native_replay_publish('),
         definition(source(ROWS), 'extern "C" const PresentationSource* xp_native_sleep_displayed('),
         definition(source(ROWS), 'extern "C" void xp_native_sleep_unpublish('),
         definition(source(ADAPTER), 'extern "C" const PresentationSource* xp_native_recorded_source('),

@@ -15,7 +15,8 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
+sys.path[:0] = [str(HERE.parent), str(ROOT / "test/reader_lifecycle")]
+from list_source import list_source
 from test_popup_resource import definition, replace_once
 
 RUST = ROOT / "rust/crates"
@@ -86,7 +87,7 @@ def extract(work, edits):
     (work / "glyph.inc").write_text("".join(
         "#[repr(C)]\n" + derive + definition(glyph, f"pub struct {name} {{") + "\n"
         for derive, name in (("#[derive(Clone, Copy)]\n", "Clip"), ("", "GlyphTarget"))))
-    listing = source(APP / "scene/list.rs")
+    listing = list_source()
     # The C3 fixes the block sizes. A host block has the 512 B of the list frame in World.h.
     listing = replace_once(listing, "const _: () = {", '#[cfg(target_pointer_width = "32")]\nconst _: () = {')
     (work / "list.rs").write_text(replace_once(listing, "Storage<{ 248 -", "Storage<{ 512 -"))

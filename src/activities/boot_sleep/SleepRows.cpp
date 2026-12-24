@@ -14,7 +14,7 @@ extern "C" bool xp_native_sleep_capture(bool quick, bool repeat, void** owner, c
   return true;
 }
 
-extern "C" void xp_native_sleep_publish(void* owner, PresentationSource::Replay replay) {
+extern "C" void xp_native_replay_publish(void* owner, PresentationSource::Replay replay) {
   renderer.publishPresentation(owner, replay);
 }
 

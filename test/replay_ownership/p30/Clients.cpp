@@ -87,7 +87,7 @@ struct Client {
   bool direct() const { return kind < White; }
   void show() {
     if (direct())
-      xp_native_sleep_publish(this, replays[kind]);
+      xp_native_replay_publish(this, replays[kind]);
     else
       xp_native_source_publish(kind == White ? &white : &receipt);
   }

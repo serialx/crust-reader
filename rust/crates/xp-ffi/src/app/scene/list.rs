@@ -31,26 +31,9 @@ use xp_ui::{
 };
 
 type Raw = *mut c_void;
-pub(in crate::app) type Use = Option<unsafe extern "C" fn(Raw, *mut Rows)>;
-pub(in crate::app) type Replay = unsafe extern "C" fn(Raw, Use, Raw, Raw, bool) -> bool;
-
-#[repr(C)]
-pub(in crate::app) struct Rows {
-    pub(in crate::app) owner: Raw,
-    pub(in crate::app) paint: unsafe extern "C" fn(Raw, *mut u8, i32, i32) -> bool,
-    pub(in crate::app) popup: Option<unsafe extern "C" fn(Raw, *const c_void) -> bool>,
-    pub(in crate::app) scratch: *mut u8,
-}
-#[repr(C)]
-pub(in crate::app) struct Operations {
-    pub(in crate::app) band: unsafe extern "C" fn(Raw, i32, i32) -> *const u8,
-    pub(in crate::app) release: unsafe extern "C" fn(Raw),
-    pub(in crate::app) prepare: Option<unsafe extern "C" fn(Raw) -> bool>,
-    pub(in crate::app) release_pixels: Option<unsafe extern "C" fn(Raw)>,
-    pub(in crate::app) scratch: Option<unsafe extern "C" fn(Raw) -> *mut u8>,
-    pub(in crate::app) bytes: Option<unsafe extern "C" fn(Raw) -> usize>,
-    pub(in crate::app) all_prepared: bool,
-}
+pub(in crate::app) use crate::app::presentation_source::{
+    xp_native_replay_publish, Operations, Replay, Rows, Use,
+};
 
 extern "C" {
     pub(in crate::app) fn xp_native_splash_adopt(
@@ -58,8 +41,6 @@ extern "C" {
         frame: Raw,
         operations: *const Operations,
     );
-    /// Make `replay` with its owner the source of the screen. The caller holds the render lock.
-    pub(in crate::app) fn xp_native_sleep_publish(owner: Raw, replay: Replay);
     /// Make a source that stays at its address the source of the screen. Null names none.
     pub(in crate::app) fn xp_native_source_publish(source: *const c_void);
     /// Clear the source of the screen if `owner` published it with its replay.

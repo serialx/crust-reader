@@ -277,7 +277,7 @@ bool p23_labels(void* owner, PresentationSource::Replay root, PresentationSource
   return ReaderActionPresentation::replay(renderer, {owner, root}, page, *labels, remember, use, context, detached,
                                           repeat);
 }
-void xp_native_sleep_publish(void* owner, PresentationSource::Replay replay) {
+void xp_native_replay_publish(void* owner, PresentationSource::Replay replay) {
   renderer.publishPresentation(owner, replay);
 }
 void xp_native_source_publish(const PresentationSource* source) {

@@ -401,7 +401,7 @@ void GfxRenderer::publishPresentation(void* owner, PresentationSource::Replay re
   assert(replay == (static_cast<Page*>(owner)->rust ? test_rust_root : nativeRoot));
   log("publish");
 }
-extern "C" void xp_native_sleep_publish(void* owner, PresentationSource::Replay replay) {
+extern "C" void xp_native_replay_publish(void* owner, PresentationSource::Replay replay) {
   renderer.publishPresentation(owner, replay);
 }
 

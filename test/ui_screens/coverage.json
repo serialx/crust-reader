@@ -1226,6 +1226,7 @@
         "lib/GfxRenderer/PresentationSource.h",
         "rust/crates/xp-ffi/include/xp_simple_screen.h",
         "rust/crates/xp-ffi/src/app/header.rs",
+        "rust/crates/xp-ffi/src/app/presentation_source.rs",
         "rust/crates/xp-ffi/src/app/scene.rs",
         "rust/crates/xp-ffi/src/app/scene/list.rs",
         "rust/crates/xp-ui/src/header.rs",
@@ -1242,7 +1243,7 @@
         "src/components/themes/BaseTheme.cpp",
         "src/components/themes/BaseTheme.h"
       ],
-      "reason": "app/scene.rs:5 and scene/list.rs:397-425 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:778 dispatches shared band resources. ReaderListPresentation.cpp:285-287 serves Files, Library and reader lists. ResidentImageFrame is used by main.cpp:321, RustEpubResources.cpp:209, the image viewer, popups and ScreenshotBands.cpp:55.",
+      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:778 dispatches shared band resources. ReaderListPresentation.cpp:285-287 serves Files, Library and reader lists. ResidentImageFrame is used by main.cpp:321, RustEpubResources.cpp:209, the image viewer, popups and ScreenshotBands.cpp:55.",
       "full": true
     },
     {

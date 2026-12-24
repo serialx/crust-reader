@@ -5,11 +5,13 @@ use crate::app::epub::{option_popup, render::actions};
 pub(super) use crate::app::{
     abi::Text,
     epub::{band_geometry::BandGeometry, render_resources::ActionLabels as Labels},
+    presentation_source::Source,
 };
 use crate::{
     app::{
         self, abi,
         epub::render_resources::physical::{Physical, Query},
+        presentation_source::{xp_native_replay_publish, xp_native_sleep_displayed},
         scene::list::{Replay, Use},
     },
     display_source::DisplaySource,
@@ -19,21 +21,8 @@ use xp_core::glyph::GlyphTarget;
 
 type Raw = *mut c_void;
 
-/// PresentationSource in PresentationSource.h.
-#[repr(C)]
-pub(super) struct Source {
-    pub(super) owner: Raw,
-    pub(super) replay: Replay,
-}
-#[cfg(target_pointer_width = "32")]
-const _: () = assert!(size_of::<Source>() == 8);
-
-// The settings list and the sleep screen name the same C layouts with their own types.
-#[allow(clashing_extern_declarations)]
 extern "C" {
     fn xp_native_recorded_source() -> *const Source;
-    fn xp_native_sleep_displayed() -> *const Source;
-    fn xp_native_sleep_publish(owner: Raw, replay: Replay);
     fn freeink_x3_abandon_band();
 }
 
@@ -56,7 +45,7 @@ pub(super) unsafe fn displayed() -> *const Source {
     xp_native_sleep_displayed()
 }
 pub(super) unsafe fn publish(owner: Raw, replay: Replay) {
-    xp_native_sleep_publish(owner, replay)
+    xp_native_replay_publish(owner, replay)
 }
 pub(super) unsafe fn forget(owner: Raw) {
     #[cfg(target_os = "none")]

@@ -452,7 +452,7 @@ impl Screen {
             (*r).base = base;
             (*r).path = v.path.wire();
             (*r).hints = v.hints;
-            list::xp_native_sleep_publish(r.cast(), Record::replay);
+            list::xp_native_replay_publish(r.cast(), Record::replay);
         }
     }
     #[inline(never)]

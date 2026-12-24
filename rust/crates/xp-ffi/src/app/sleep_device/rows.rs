@@ -1,28 +1,12 @@
 //! The shared renderer owns the individual list, reader and keyboard recipes.
 //! Move the same owner and its existing operations across the guard. No strip copy.
 use super::*;
+use crate::app::presentation_source::{
+    xp_native_replay_publish, Operations, Replay, Rows as Shown, Use,
+};
 use core::{ptr, slice};
 use xp_ui::boot::sleep::{Capture, Source};
 
-type Use = unsafe extern "C" fn(Raw, *mut Presentation);
-type Replay = unsafe extern "C" fn(Raw, Option<Use>, Raw, Raw, bool) -> bool;
-#[repr(C)]
-struct Presentation {
-    owner: Raw,
-    paint: unsafe extern "C" fn(Raw, *mut u8, i32, i32) -> bool,
-    popup: Option<unsafe extern "C" fn(Raw, Raw) -> bool>,
-    scratch: *mut u8,
-}
-// Common prefix of DetachedRows::Operations. The optional plan charge and
-// allBandsPrepared tail belong to native composition only.
-#[repr(C)]
-struct Operations {
-    band: unsafe extern "C" fn(Raw, i32, i32) -> *const u8,
-    release: unsafe extern "C" fn(Raw),
-    prepare: Option<unsafe extern "C" fn(Raw) -> bool>,
-    release_pixels: Option<unsafe extern "C" fn(Raw)>,
-    scratch: Option<unsafe extern "C" fn(Raw) -> *mut u8>,
-}
 #[repr(C)]
 struct Displayed {
     owner: Raw,
@@ -35,7 +19,6 @@ extern "C" {
         owner: *mut Raw,
         ops: *mut *const Operations,
     ) -> bool;
-    fn xp_native_sleep_publish(owner: Raw, replay: Replay);
     fn xp_native_sleep_displayed() -> *const Displayed;
     fn xp_native_sleep_unpublish(owner: Raw);
 }
@@ -131,7 +114,7 @@ unsafe extern "C" fn paint(raw: Raw, dest: *mut u8, first: i32, count: i32) -> b
 #[export_name = "xp_sleep_replay"]
 unsafe extern "C" fn replay(
     owner: Raw,
-    visitor: Option<Use>,
+    visitor: Use,
     context: Raw,
     _out: Raw,
     _repeat: bool,
@@ -140,7 +123,7 @@ unsafe extern "C" fn replay(
         return false;
     };
     entry.replay(|rows| {
-        let mut source = Presentation {
+        let mut source = Shown {
             owner: ptr::from_mut(rows).cast(),
             paint,
             popup: None,
@@ -150,7 +133,7 @@ unsafe extern "C" fn replay(
     })
 }
 pub(super) fn publish(entry: Raw) {
-    unsafe { xp_native_sleep_publish(entry, replay) }
+    unsafe { xp_native_replay_publish(entry, replay) }
 }
 pub(super) fn unpublish(entry: Raw) {
     unsafe { xp_native_sleep_unpublish(entry) }

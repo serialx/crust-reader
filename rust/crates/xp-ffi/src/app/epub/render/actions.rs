@@ -18,7 +18,7 @@ use crate::{
         },
         popup::{self, Facts},
         scene::list::{
-            xp_native_sleep_publish, xp_native_splash_adopt, Operations, Replay, Rows, Use,
+            xp_native_replay_publish, xp_native_splash_adopt, Operations, Replay, Rows, Use,
         },
         stable_owner::allocate,
         text_paint::XP_APP_TEXT_FACTS,
@@ -639,7 +639,7 @@ unsafe fn same_box(text: &[u8], drawn: &[i32; 4]) -> bool {
 
 /// Store the root of a completed reader update in the renderer.
 pub(super) unsafe fn publish(owner: Raw, replay: Replay) {
-    xp_native_sleep_publish(owner, replay)
+    xp_native_replay_publish(owner, replay)
 }
 
 /// Labels above detached rows. They can outlive the lock and the reader.

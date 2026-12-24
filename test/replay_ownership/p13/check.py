@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE.parent))
+from list_source import list_source
 from p03.check import H9, definition, fixture, replace_once
 
 
@@ -44,7 +45,7 @@ def build(work):
     binding = (app / "startup/replay.rs").read_text()
     (work / "binding.rs").write_text(binding[binding.index("#[repr(C)]\npub(in crate::app) struct Binding"):
                                              binding.index("const _: ()")])
-    listing = (app / "scene/list.rs").read_text()
+    listing = list_source()
     (work / "list.rs").write_text(listing[listing.index("pub(in crate::app) type Use"):
                                           listing.index("    fn freeink_x3_abandon_band")] + "}\n")
     (work / "app").mkdir()

@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE.parent))
+from list_source import list_source
 from p03.check import definition, replace_once
 
 # The parent's ReaderOptionAccess::request, removed from RustEpubResources.cpp by row 21.
@@ -56,7 +57,7 @@ def extract(work):
         .replace("makeUniqueNoThrow<", "allocate<"))
     (work / "request.inc").write_text(REQUEST)
     app = ROOT / "rust/crates/xp-ffi/src/app"
-    listing = (app / "scene/list.rs").read_text()
+    listing = list_source()
     (work / "list.rs").write_text(listing[listing.index("pub(in crate::app) type Use"):
                                           listing.index("    fn freeink_x3_abandon_band")].replace("in crate::app", "crate") + "}\n")
     owner = (app / "stable_owner.rs").read_text()

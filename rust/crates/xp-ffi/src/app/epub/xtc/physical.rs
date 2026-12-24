@@ -1,7 +1,7 @@
 //! The services that rows.rs uses: the renderer, the display and the list of the start screens.
 //! The caller holds the render lock for each of them.
 use super::{
-    list::{self, Replay, Use},
+    list::{self, xp_native_replay_publish, Replay, Use},
     *,
 };
 pub(super) use crate::{
@@ -23,12 +23,8 @@ use xp_ui::{
     scene::{Command, Rect, Scene},
 };
 
-// The sleep module declares the same entry with its own names for these types.
-#[allow(clashing_extern_declarations)]
 extern "C" {
     fn freeink_x3_abandon_band();
-    /// Store the owner and its root until the next screen.
-    fn xp_native_sleep_publish(owner: Raw, replay: Replay);
 }
 fn app() -> &'static App {
     app::app().unwrap()
@@ -55,7 +51,7 @@ pub(super) unsafe fn abandon() {
     freeink_x3_abandon_band()
 }
 pub(super) unsafe fn publish(owner: Raw, replay: Replay) {
-    xp_native_sleep_publish(owner, replay)
+    xp_native_replay_publish(owner, replay)
 }
 pub(super) fn refused() {
     log::message(

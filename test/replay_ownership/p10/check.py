@@ -2,15 +2,18 @@
 import os
 from pathlib import Path
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.insert(0, str(HERE.parent))
+from list_source import list_source
 APP = ROOT / "rust/crates/xp-ffi/src/app"
 
 
 def run(work):
-    header = (APP / "scene/list.rs").read_text()
+    header = list_source()
     (work / "list.rs").write_text(header[header.index("type Raw"):header.index("    fn freeink_x3")] + "}\n")
     replay = (APP / "keyboard/replay.rs").read_text()
     # The device checks sizes on RV32. Supply the activity and image builder

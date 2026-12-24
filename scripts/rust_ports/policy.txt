@@ -1128,9 +1128,10 @@ rustslot ViewerImage.DetachedRows.release xp_viewer_image_release # Free the str
 rustslot ViewerPasses.DisplaySource.paint xp_viewer_feed # Supply the current pass while a viewer transfer is installed.
 rustslot ViewerPasses.DisplayPlaneSource.paint_plane xp_viewer_feed_plane # Supply the named gray plane while a viewer transfer is installed.
 rustslot ViewerUnderlay.PresentationSource.replay xp_viewer_underlay_replay # Local source below one viewer popup.
-callback xp_native_sleep_publish # Retain xp_sleep_replay with the stable incoming owner until the guarded recheck. Retain an EPUB, XTC, viewer or dictionary replay with the record of its open screen until that screen forgets it.
+callback xp_native_replay_publish # Retain xp_sleep_replay with the stable incoming owner until the guarded recheck. Retain an EPUB, XTC, viewer or dictionary replay with the record of its open screen until that screen forgets it.
 callback xp_native_sleep_capture # Transfer the existing DetachedRows operations loan, including nested underlays, to the Rust sleep owner.
 callback xp_native_sleep_png # Lend the existing PNG decoder services for one probe or decode, until png_drop.
+import xp_native_replay_publish # Make the sleep owner, a reader page or the viewer record the source of the screen under the render guard.
 import xp_native_sleep_abandon # Abort a rejected resident transfer through the existing display HAL.
 import xp_native_sleep_bezel # Read the oriented visible insets and active corner radius.
 import xp_native_sleep_bitmap # Parse an open HAL bitmap with the requested thresholds and report its header.
@@ -1159,7 +1160,6 @@ import xp_native_sleep_orientation # Set the renderer orientation without transl
 import xp_native_sleep_png # Borrow the PNG converter read, target and yield functions through one decode.
 import xp_native_sleep_png_drop # Return the borrowed PNG file before closing it.
 import xp_native_sleep_product # Borrow the build-time product title.
-import xp_native_sleep_publish # Make the sleep owner, a reader page or the viewer record the source of the screen under the render guard.
 import xp_native_sleep_random # Use the Arduino exclusive upper bound for the sleep cycle.
 import xp_native_sleep_read_row # Read the next packed row using the HAL bitmap decoder.
 import xp_native_sleep_seek_row # Reposition an undithered cover decoder.

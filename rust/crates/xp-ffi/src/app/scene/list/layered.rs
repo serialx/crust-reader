@@ -602,3 +602,22 @@ static PREPARED: Operations = Operations {
 pub(in crate::app) unsafe fn keep(receipt: Receipt) -> Result<Kept<options::Copy>, Refusal> {
     receipt.keep(|widget| options::Copy::of(widget))
 }
+
+/// Call this between the installation and the refresh. True means that a refresh of
+/// `region` is enough. `previous` is `Receipt::outside` of the shown picture.
+unsafe fn progress(
+    frame: &Frame,
+    receipt: &mut Receipt,
+    region: xp_ui::scene::Rect,
+    previous: u32,
+) -> bool {
+    let device = &frame.ports;
+    // Only the X4 with a UC8279 refreshes a progress window.
+    if device.target.width != 800 || !device.is(Query::IsUc8279) {
+        return false;
+    }
+    let window = super::progress::Window::of(&device.target, region);
+    super::progress::unchanged(frame, receipt, window, previous, || {
+        freeink_x3_abandon_band()
+    })
+}

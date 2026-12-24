@@ -134,12 +134,37 @@ def frame(work, change=None):
     at.mkdir(parents=True)
     (at / "layered.rs").write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", text))
     (at / "layers.rs").write_text((LIST / "layers.rs").read_text())
+    (at / "progress.rs").write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", (LIST / "progress.rs").read_text()))
     (at / "tests.rs").write_text((HERE / "frame_tests.rs").read_text())
     (work / "display_source.rs").write_text((SRC / "display/source.rs").read_text())
     (work / "main.rs").write_text((HERE / "frame.rs").read_text())
     exe = work / "frame"
     run(*RUSTC, work / "main.rs", "-o", exe, capture_output=bool(change))
     run(exe, capture_output=bool(change), timeout=30)
+
+
+def progress(work, change=None):
+    """Compare the progress window with ProgressWindow.h and GfxRenderer::alignedWindow."""
+    gfx = (ROOT / "lib/GfxRenderer/GfxRenderer.cpp").read_text()
+    header = (ROOT / "lib/GfxRenderer/GfxRenderer.h").read_text()
+    (work / "window.inc").write_text(
+        definition(header, "struct AlignedMemRect {") + ";\n"
+        + definition(gfx, "static inline void rotateCoordinates(").replace("const GfxRenderer::Orientation", "const Orientation")
+        .replace("GfxRenderer::", "") + "\n"
+        + definition(gfx, "static AlignedMemRect screenRectToAlignedMemRect(").replace("GfxRenderer::", "") + "\n")
+    text = (LIST / "progress.rs").read_text()
+    if change:
+        text = replace_once(text, *change)
+    (work / "progress.rs").write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", text))
+    (work / "main.rs").write_text((HERE / "progress.rs").read_text())
+    native, exe = work / "native", work / "progress"
+    run(*CXX, "-I", work, "-I", ROOT / "src/components", HERE / "Progress.cpp", "-o", native)
+    run(*RUSTC, work / "main.rs", "-o", exe, capture_output=bool(change))
+    expected, actual = (run(program, text=True, capture_output=True, timeout=60).stdout for program in (native, exe))
+    if change and actual != expected:
+        raise subprocess.CalledProcessError(1, (exe,))
+    same("ProgressWindow", expected, actual)
+    return len(expected.splitlines())
 
 
 def fonts():
@@ -199,6 +224,14 @@ LAYER_FAULTS = (
 )
 
 
+PROGRESS_FAULTS = (
+    ("a window that is not whole bytes", "+ 8) & !7)", "+ 1))"),
+    ("a changed column right of the window", "hash = mix(hash, &row[right..]);", ""),
+    ("a window without its place", "for value in [self.x, self.y, self.w, self.h]", "for value in [self.w, self.h]"),
+    ("a first strip that is not the last paint", ".step_by(ROWS).rev()", ".step_by(ROWS)"),
+)
+
+
 def main():
     with TemporaryDirectory() as directory, ThreadPoolExecutor(6) as pool:
         work = Path(directory)
@@ -208,6 +241,8 @@ def main():
         saved(work)
         (work / "frame").mkdir()
         frame(work / "frame")
+        (work / "progress").mkdir()
+        print(f"Matched {progress(work / 'progress')} progress windows with the native text")
         fonts()
         if "--faults" not in sys.argv[1:]:
             return
@@ -225,6 +260,7 @@ def main():
 
         jobs = [(lambda copy, change: layers(copy, reference, change), fault) for fault in LAYER_FAULTS]
         jobs += [(saved, fault) for fault in SAVED_FAULTS] + [(frame, fault) for fault in FRAME_FAULTS]
+        jobs += [(progress, fault) for fault in PROGRESS_FAULTS]
         results = list(pool.map(reject, enumerate(jobs)))
         for name, rejected in results:
             print("Rejected:" if rejected else "ACCEPTED:", name)

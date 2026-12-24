@@ -670,3 +670,18 @@ impl<P: Ports> Frame<P> {
         }
     }
 }
+
+/// A picture without popups keeps the digest around its progress window in the
+/// unused popup digest. Zero means that no window was described.
+impl Receipt {
+    pub(in crate::app) fn outside(&self) -> u32 {
+        if self.count() == 0 {
+            self.popup_digest
+        } else {
+            0
+        }
+    }
+    pub(super) fn set_outside(&mut self, value: u32) {
+        self.popup_digest = value;
+    }
+}

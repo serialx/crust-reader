@@ -524,4 +524,6 @@ mod layered;
 #[allow(dead_code)]
 pub(in crate::app) mod layers;
 #[allow(dead_code)]
+mod progress;
+#[allow(dead_code)]
 pub(in crate::app) mod record;

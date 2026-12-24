@@ -136,6 +136,13 @@ mod xp_ui {
         pub struct Command {
             pub kind: u8,
         }
+        #[derive(Clone, Copy)]
+        pub struct Rect {
+            pub x: i16,
+            pub y: i16,
+            pub w: i16,
+            pub h: i16,
+        }
         pub struct Scene<'a> {
             pub commands: &'a [Command],
         }
@@ -402,6 +409,7 @@ mod app {
             }
             pub mod layers;
             mod layered;
+            mod progress;
             #[path = "tests.rs"]
             pub mod tests;
             mod record {

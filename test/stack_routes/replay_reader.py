@@ -16,6 +16,7 @@ import re
 
 from graph_inventory import reachable
 from linked import _elf_words, require
+import popup_layer as popups
 import toolbar_replay as toolbar
 import viewer_page
 import xtc_page as xtc
@@ -26,7 +27,6 @@ ACTION = "xp_ffi::app::epub::render::actions::"
 BODY = ACTION + "replay"  # Every root with labels ends here.
 NOTICE = "xp_dictionary_lookup_replay"
 PAGE = "ReaderAction.page"
-OPTION_VISIT = "xp_option_visit"  # option_popup/rows.rs: submit.
 POPUP = "PresentationRows.popup"
 REPLAY = "PresentationSource.replay"
 PAINT = "PresentationRows.paint"
@@ -189,11 +189,12 @@ class Reader:
         self.popup = method("Live", "popup")
         self.strip = method("Page", "paint")
         self.prepare = method("Detached", "prepare")
-        self.reset = method("DetachedRows", "reset")
+        # The compiler keeps one copy of this body for the labels and the popup layer.
+        self.reset = popups.RESET
         self.strip_ready = method("DetachedRows", "prepare")
         self.new, self.install = method("Storage", "new"), method("Frame", "install")
         self.release_pixels = "xp_reader_action_release_pixels"
-        self.list_action = one("ListBandPresentation::deliver(", "::_FUN(void*, PopupRequest const&)")
+        self.list_action = one("ListBandPresentation::popup(")
         self.raster = one("ListBandPresentation::paintRows(")
         self.capture = one("captureRestoredPercentPage(")
         require({BODY, "xp_epub_page_actions"} <= direct[ROOT] and BODY in direct[xtc.ROOT]
@@ -260,7 +261,7 @@ class Reader:
         for target in ("xp_epub_repeat_release_pixels", xtc.OPERATIONS["releasePixels"], *NOTICE_ROWS["releasePixels"]):
             call(self.release_pixels, target, actions + "154", False)
         for target in ("xp_epub_repeat_release", *sorted(xtc.RELEASE | NOTICE_ROWS["release"] | other["release"])):
-            call(self.reset, target, actions + "159", False)
+            call(self.reset, target, popups.RESET_LINE, False)
         self.check_calls(traces, bound)
         self.xtc = xtc.Routes(direct, functions, traces, blocks, one, bind)
         self.evidence["Xtc"] = xtc.evidence(functions, blocks, elf)
@@ -281,7 +282,7 @@ class Reader:
 
     @staticmethod
     def shows_popup(visitor):
-        return visitor == OPTION_VISIT or visitor.startswith(ANON + "drawSourcePopup(")
+        return visitor == popups.POPUP_VISIT
 
     def epub(self, root):
         """Whether only an EPUB page can be behind this root.
@@ -321,8 +322,6 @@ class Reader:
             children = self.xtc.outgoing(n, children, self.visit if visitor else None)
         if n == self.visit:
             return children | {visitor}
-        if n == self.request and visitor == OPTION_VISIT:
-            return set()  # actions.rs:574 refuses every option dialog.
         if n == self.paint:
             return children | rows["paint"]
         if n == self.strip:
@@ -393,6 +392,6 @@ def exclusion(chain, target):
             # same rule for the Details cover in replay_owners.py.
             if any(n.startswith("SerialScreenshotState writeSerialScreenshot") for n in chain):
                 return "single-screenshot"
-            if any(n.startswith("presentTransientPopup(") for n in chain):
+            if popups.transient(chain):
                 return "single-popup"
     return None

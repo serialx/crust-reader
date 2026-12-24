@@ -9,13 +9,9 @@
 
 extern MappedInputManager mappedInputManager;
 
-static void paintOptionHints(GfxRenderer& renderer) {
+void OptionPopup::paintFrozen(GfxRenderer& renderer, int selection) const {
   const auto labels = mappedInputManager.mapLabels(tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
-}
-
-void OptionPopup::paintFrozen(GfxRenderer& renderer, int selection) const {
-  paintOptionHints(renderer);
   paintDialog<true>(renderer, selection);
 }
 
@@ -45,12 +41,6 @@ std::unique_ptr<SavedOptionDialog> SavedOptionDialog::capture(const OptionPopup&
   return copy;
 }
 
-void SavedOptionDialog::paint(GfxRenderer& renderer, int selection, bool hints) const {
-  if (hints) paintOptionHints(renderer);
-  freeink::ui::InteractionBuffer<1> hits;
-  OptionPopup::paintContent<true>(renderer, selection, *this, hits, nullptr);
-}
-
-// Rust paints a copy itself (app/epub/option_popup/saved.rs).
+// Rust paints a copy (app/epub/option_popup/saved.rs).
 static_assert(sizeof(SavedOptionDialog) == 88 && alignof(SavedOptionDialog) == 4);
 #endif

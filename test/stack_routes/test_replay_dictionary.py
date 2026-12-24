@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from linked import ConfigError
+import popup_layer as popups
 import replay
 import replay_dictionary as dictionary
 import replay_owners as owners
@@ -161,7 +162,7 @@ class DictionaryReplay(unittest.TestCase):
             dictionary.endings(dict(routes=routes), Walk, len)
 
     def test_no_owner_is_excluded(self):
-        popup = reader.ANON + "PopupPresentation::capture(...)"
+        popup = popups.CAPTURE
         for target in (dictionary.ROOT, dictionary.LOOKUP):
             for caller in (owners.AFTER_JOIN, owners.BEFORE_SLEEP, "xp_native_sleep_capture", "unknown"):
                 for mode in ("visit", "capture"):
@@ -169,7 +170,7 @@ class DictionaryReplay(unittest.TestCase):
         # Only sleep asks for a capture that can be prepared again.
         for target in sorted(dictionary.DETACHED):
             for caller, reason in (("SerialScreenshotState writeSerialScreenshot(...)", "single-screenshot"),
-                                   ("presentTransientPopup(...)", "single-popup"), ("xp_native_sleep_capture", None)):
+                                   (popups.SHOW, "single-popup"), ("xp_native_sleep_capture", None)):
                 expected = reason if target in dictionary.REPEATABLE else None
                 self.assertEqual(owners.exclusion((caller, "x"), "detached", target), expected)
 

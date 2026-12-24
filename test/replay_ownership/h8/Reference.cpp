@@ -132,7 +132,6 @@ class OptionPopup {
 };
 class SavedOptionDialog {
  public:
-  void paint(GfxRenderer&, int, bool = true) const { abort(); }
 };
 static const OptionPopup first{'O'}, second{'P'};
 struct HalDisplay {
@@ -168,7 +167,10 @@ using Frame = ListBandPresentation;
 using Receipt = Frame::Receipt;
 using Popup = Frame::Popup;
 static Receipt receipt{};
-void Frame::includeHeaderMetrics() { events << " header"; }
+void Frame::includeHeaderMetrics() { abort(); }
+#include "../reference/PopupRecord.inc"
+static GfxRenderer& popupRenderer(const RustRecording&) { return renderer; }
+static void popupHeaderMetrics() { events << " header"; }
 
 extern "C" bool h4_visit(const PresentationSource*, PresentationSource::Use, void*);
 extern "C" bool h4_capture(const PresentationSource*, DetachedRows*, bool);
@@ -280,7 +282,11 @@ static bool run() {
     entries[0].value = value;
     entries[1].kind = Popup::Kind::Message;
     entries[1].message = "B";
-    return f->prepareMessages(entries, 2);
+    if (!f->reservePopupPlans(1)) return false;
+    f->popupPlans[0].reset(
+        recordPopups(renderer, entries, 2, 24 * 1024 - f->planBytes(), f->fontGeneration, f->popupUnderlay, true));
+    f->popupCount = 1;
+    return f->popupPlans[0] != nullptr;
   }
   if (op == "window") {
     auto f = makeFrame();

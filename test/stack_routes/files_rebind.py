@@ -1,5 +1,7 @@
 """Rebind the frozen Files routes to the shared Session and row presenter."""
 
+import popup_layer as popups
+
 SCREEN = "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::"
 PAINT = "xp_ffi::app::files::device::paint::"
 SESSION = "rust/crates/xp-ffi/src/app/files/device.rs: impl application::Session for Screen"
@@ -126,9 +128,8 @@ def additional_routes(routes, one, bind, dispatcher):
                  "wrapped-2-glyph-error--guarded-emit"):
         menu = routes["owned-menu-popup-" + name]["segments"]
         request = "xp_ffi::app::epub::option_popup::rows::submit"
-        # The rows come from the same record and callback as a reader list.
-        assert menu[menu.index(request)+1:menu.index(request)+3] == [
-            "xp_reader_list_replay", "xp_ffi::app::epub::children::displayed::list_rows"]
+        # The popup is drawn above the frame of the list, as in a reader list.
+        assert menu[menu.index(request)+1:menu.index(request)+3] == [popups.ABOVE, popups.SEND_FRAME]
         add("files-popup-" + name, render + ["xp_ffi::app::epub::option_popup::file_options"]
             + menu[menu.index(request):])
 

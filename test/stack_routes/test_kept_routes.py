@@ -8,7 +8,6 @@ import unittest
 import kept_routes as kept
 from linked import ConfigError
 
-POPUP = kept.ANON + "PopupPresentation::rows" + kept.SIGNATURE
 GROUPS = kept.RUST
 DESTROY = {n: n.removesuffix("rows") + "destroy" for n in kept.RUST}
 PORTS = {kept.PORT: set(kept.RUST), kept.RELEASE: set(DESTROY.values())}
@@ -18,7 +17,7 @@ VISIT = kept.ReaderLists.VISIT + ", XpUiScene const&)"
 
 def image(rust=DESTROY, extra=()):
     """One loaded segment with a {rows, destroy} table for each owner."""
-    names = [POPUP, *DESTROY, *DESTROY.values(), "other", *extra]
+    names = [*DESTROY, *DESTROY.values(), "other", *extra]
     functions = {n: dict(address=f"{0x42000000 + 16 * i:x}") for i, n in enumerate(names)}
     at = lambda n: int(functions[n]["address"], 16)
     data = b"".join(struct.pack("<II", at(rows), at(destroy)) for rows, destroy in rust.items())
@@ -44,7 +43,7 @@ class KeptRoutes(unittest.TestCase):
                 kept.owners(*image(), {**PORTS, kept.PORT: PORTS[kept.PORT] - {name}})
 
     def test_a_new_kind_of_owner_is_refused(self):
-        with self.assertRaisesRegex(ConfigError, "Review kept screen owners"):
+        with self.assertRaisesRegex(ConfigError, "Review native owners"):
             kept.owners(*image(extra=["NavigationList::rows" + kept.SIGNATURE]), PORTS)
         with self.assertRaisesRegex(ConfigError, "Rust kept screen"):
             kept.owners(*image(), {**PORTS, kept.PORT: {*kept.RUST, "xp_later_kept_rows"}})
@@ -92,25 +91,6 @@ class KeptRoutes(unittest.TestCase):
             self.assertEqual(lists.outgoing(VISIT, kind), {"record"})
         with self.assertRaisesRegex(ConfigError, "Review the kinds"):
             self.readers({"another list"})
-
-    def test_a_kept_list_paints_the_saved_popup(self):
-        record, live, saved = kept.RECORD + "x)", kept.LIVE + "x)", kept.SAVED + "x)"
-        content = "void OptionPopup::paintContent<true, %s, 1u>()"
-        dialog = "void option_dialog::paint<1u, OptionPopup::paintContent<true, %s, 1u>()>()"
-        old, new = ([text % kind for text in (content, dialog)] for kind in ("OptionPopup", "SavedOptionDialog"))
-        direct = {record: {live, saved}, live: {old[0]}, saved: {new[0]}, old[0]: {old[1]}, new[0]: {new[1]},
-                  old[1]: {"lines"}, new[1]: {"lines"}}
-        replace = kept.saved_popup(direct)
-        self.assertEqual(replace(("restore", record, live, *old, "lines", "glyph")),
-                         ("restore", record, saved, *new, "lines", "glyph"))
-        # The text target is an indirect call, so no call list names it.
-        self.assertEqual(replace((record, live, *old, "target")), (record, saved, *new, "target"))
-        self.assertEqual(replace((record, "message")), (record, "message"))
-        for wrong in ({record: {live}}, {saved: set()}, {new[0]: set()}, {new[1]: set()}):
-            with self.assertRaisesRegex(ConfigError, "Changed saved popup"):
-                kept.saved_popup({**direct, **wrong})((record, live, *old, "lines"))
-        with self.assertRaisesRegex(ConfigError, "Review the caller"):
-            replace(("another", live, *old))
 
     def test_the_folder_rewind_may_not_call_more_than_a_seek(self):
         seek, rewind, base = "HalFile::seek(unsigned int)", "HalFile::rewindDirectory()", "FsBaseFile::seekSet(unsigned long long)"

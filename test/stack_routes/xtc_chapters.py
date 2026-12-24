@@ -60,7 +60,7 @@ class Routes:
         validate = one("ListBandPresentation::recordList(", "::_FUN(void*, unsigned long, unsigned long)")
         stamp = one("ListBandPresentation::stamp(")
         edge(GROUP, "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-        edge(GROUP, validate, self.valid, plan + ":479")
+        edge(GROUP, validate, self.valid, plan + ":497")
         edge(GROUP, one("captureListOperands("), self.describe, "SleepListSource.cpp:111")
         edge(GROUP, one("freezeListLeaf("), self.leaf, "SleepListSource.cpp:188")
         edge(GROUP, stamp, self.paint, plan + ":133")

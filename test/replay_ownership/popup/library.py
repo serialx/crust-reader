@@ -1,0 +1,47 @@
+"""Make a library of the shipping popup layer for a harness. layer.rs tells what it contains."""
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
+from test_popup_resource import definition  # noqa: E402
+
+CRATES = ROOT / "rust/crates"
+APP = CRATES / "xp-ffi/src/app"
+OVERLAY = APP / "scene/overlay.rs"
+
+
+LIST = "ListBandPresentation::"
+
+
+def lending(listing):
+    """The native text that ListBandPresentation::deliver needs: how a list lends its rows and its popups."""
+    return "\n".join((definition(listing, f"constexpr DetachedRows::Operations {LIST}WITHOUT_POPUPS{{") + ";",
+                      definition(listing, f"bool {LIST}popup("), definition(listing, f"inline void {LIST}lendRows(")))
+
+
+def library(work, text=Path.read_text):
+    """`text` reads a shipping file, so a harness can seed a defect. Returns the rustc arguments."""
+    layer = work / "layer"
+    layer.mkdir()
+    glyph = (CRATES / "xp-core/src/glyph/mod.rs").read_text()
+    (layer / "glyph.inc").write_text("#[repr(C)]\n#[derive(Clone, Copy)]\n" + definition(glyph, "pub struct Clip {") +
+                                     "\n#[repr(C)]\n" + definition(glyph, "pub struct GlyphTarget {"))
+    (layer / "display_source.inc").write_text("#[repr(C)]\n" + definition(
+        (CRATES / "xp-ffi/src/display/source.rs").read_text(), "pub struct DisplaySource {"))
+    (layer / "allocate.inc").write_text(definition(
+        (APP / "stable_owner.rs").read_text(), "pub(crate) unsafe fn allocate<T>("))
+    root = (HERE / "layer.rs").read_text()
+    for path in (APP / "presentation_source.rs", APP / "epub/band_geometry.rs", APP / "scene/kept.rs", OVERLAY):
+        (layer / path.name).write_text(text(path).replace("use xp_core::", "use crate::xp_core::"))
+        assert root.count(f'"/{path.name}"') == 1
+        root = root.replace(f'"/{path.name}"', f'"{layer / path.name}"')
+    (layer / "layer.rs").write_text(root)
+    out = layer / "liblayer.rlib"
+    subprocess.run(["rustc", "--edition=2021", "--crate-type=rlib", "--crate-name=layer", "-Cpanic=abort",
+                    "-Cdebug-assertions=on", '--cfg=feature="display-uc8253"', layer / "layer.rs", "-o", out],
+                   check=True, cwd=ROOT / "rust", env={**os.environ, "WORK": str(layer)})
+    return ["--extern", f"layer={out}"]

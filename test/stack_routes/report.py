@@ -11,6 +11,7 @@ from budgets import (
 )
 from json_routes import baseline_kind
 import open_routes
+import popup_layer as popups
 import replay
 import xtc_chapters
 from screen_stack import BASE as SCREEN_BASE
@@ -163,7 +164,7 @@ for name, (value, ceiling) in protected.items():
     if value > allowed:
         failures.append((name, value, allowed))
     print(f"{name:36} {value:5} / {allowed:5} B")
-used, conditions, combined = {}, {}, {}
+used, conditions, combined, sleep_popups = {}, {}, {}, {}
 if identity != SCREEN_BASE:
     memory = read(out / "replay-resident.json")
     assert memory["elf"] == identity
@@ -174,6 +175,9 @@ if identity != SCREEN_BASE:
                                      ("replay-stack.json", continuations, ALL, "")):
         rows = data["routes"]
         used, violations = replay_budgets(rows, limits)
+        for name, total in sorted(popups.lanes(rows).items()):
+            sleep_popups[name + note] = total
+            print(f"{name + note:36} {total:5} / {limits[name.partition('/')[0]]:5} B")
         failures.extend((name + note, total, limit) for name, total, limit in violations)
         if violations:
             for index, row in enumerate(rows):
@@ -243,6 +247,7 @@ summary = dict(
     replay=replay_totals,
     replay_ceilings={name: dict(row, condition=conditions[name]) for name, row in used.items()} | combined,
     text_paints={task + "/" + screen: row for (screen, task), row in text_paints.items()},
+    sleep_popups=sleep_popups,
     replay_routes=len(continuations["routes"]),
     replay_changed={k: m["total"] for k, m in matched.items() if m["total"] > m["before"]},
 )

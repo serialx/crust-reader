@@ -6,6 +6,7 @@ from pathlib import Path
 
 import budgets
 import linked
+import popup_layer as popups
 import replay
 from graph_inventory import png_read_thunk
 from current import CHILD_RESULT, DELIVER, POP_RESULT, bind_reader_record, result_path
@@ -18,9 +19,9 @@ from replay_paths import TOAST_CAPTURE
 
 class ReplayBudgets(unittest.TestCase):
     def setUp(self):
-        capture = "(anonymous namespace)::PopupPresentation::capture()"
+        capture = popups.CAPTURE
         section = [owners.EPUB + "book_initial_section", owners.EPUB + "book_popup", capture]
-        option = [owners.TEXT_POPUP, owners.OPTION]
+        option = [owners.TEXT_POPUP, owners.OPTION, popups.ABOVE, popups.ASK]
         self.rows = [
             dict(task="render", prefix=section, total=5872, targets={"xp_splash_replay": dict(total=5872)}),
             dict(task="render", prefix=option, total=5936, targets={"xp_text_settings_replay": dict(total=5936)}),
@@ -108,7 +109,7 @@ class ReplayBudgets(unittest.TestCase):
 
     def test_each_named_bound_records_its_condition(self):
         names = {"loop/" + n for n in budgets.LOOP} | {"render/" + n for n in budgets.RENDER}
-        self.assertEqual(len(names), 74)
+        self.assertEqual(len(names), 67)
         self.assertEqual(budgets.CONDITIONS.keys(), names | {"combined/" + n for n in budgets.COMBINED})
         tails = [dict(chain=c) for c in (["glyph"], ["HalStorage::openFontFile(x)"], ["xp_native_shape"])]
         rows = [dict(self.rows[0], targets={"xp_splash_replay": dict(total=total, tail=tail)})
@@ -157,13 +158,12 @@ class JoinedReplayBudgets(unittest.TestCase):
         (task, prefix, target, name[len(target):], peak)
         for ((task, prefix, target), name), peak in zip(budgets.JOINED.items(), (
             # Transfer return and exit, in the order in replay_paths.py.
-            6624, 6608, 6624, 6640, 6624, 6608, 6640, 6624, 6672, 6592, 6656, 6640,
-            6704, 6624, 6688, 6608, 6672, 6592, 7024, 6672, 6592, 6656, 6640, 6992,
-            6880, 6848, 6592, 6624, 6608, 6592, 6944, 6592, 6912, 6592, 6912, 6880,
-            6592, 6624, 6608, 6592, 6944, 6592, 6912, 6592,
+            6624, 6608, 6624, 6640, 6624, 6608, 6640, 6624, 6592, 6656, 6640, 6624, 6608, 6592,
+            7024, 6592, 6656, 6640, 6992, 6880, 6848, 6592, 6624, 6608, 6592, 6944, 6592, 6912,
+            6592, 6912, 6880, 6592, 6624, 6608, 6592, 6944, 6592, 6912, 6592,
             # Manual sync, Home covers, Editor return and option popups.
             7056, 6912, 6976, 6944, 6976,
-            5888, 5808, 6048, 5968, 5904, 6064, 5920,
+            5808, 5968, 5904, 6064, 5920,
             6592, 6592, 6608, 5840, 5824,
         ), strict=True)
     )
@@ -187,7 +187,7 @@ class JoinedReplayBudgets(unittest.TestCase):
     def test_exact_ceilings_and_one_more_frame(self):
         used, failures = replay_budgets(self.rows, budgets.ALL)
         self.assertEqual(failures, [])
-        self.assertEqual(len(self.cases), 9 + 1 + 44 + 5 + 7 + 3 + 2)
+        self.assertEqual(len(self.cases), 9 + 1 + 39 + 5 + 5 + 3 + 2)
         self.assertEqual(len(used), len(self.cases))
         for row, (task, _, target, suffix, peak) in zip(self.rows, self.cases):
             name = task + "/" + target + suffix
@@ -242,7 +242,7 @@ class ReplayRoutes(unittest.TestCase):
             children = {"new": [visitor, "other"], visitor: sites[visitor][0]["targets"], "paint": ["deeper"]}
             return replay.continuations(root, lambda n: children.get(n, []), lambda n: None, size, {root, "paint"})
 
-        result = replay.measure(paths, sites, slots, {"site": "visit"}, {}, behind, size)
+        result = replay.measure(paths, sites, slots, {"site": "visit"}, {}, behind, lambda *_: ((), ()), size)
         return result, replay.matched_totals(rows, result["routes"])
 
     def test_new_slot_includes_nested_visitor_and_trips_reserve(self):
@@ -287,7 +287,7 @@ class ReplayRoutes(unittest.TestCase):
             self.assertIsNone(visitor)
             return {"target": (("target",), 0)}
 
-        result = replay.measure(paths, sites, slots, {}, {"site": ("popup", "parent")}, behind,
+        result = replay.measure(paths, sites, slots, {}, {"site": ("popup", "parent")}, behind, lambda *_: ((), ()),
                                 replay.costs(frames, set()))
         self.assertEqual([r["total"] for r in result["routes"]], [240, 352])
         self.assertEqual(replay.matched_totals(rows, result["routes"])["sleep"]["total"], 352)

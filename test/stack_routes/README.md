@@ -134,10 +134,10 @@ have these linked callers on the ordinary X3 at 087f76485.
 
 | Caller | Task | Work while the replay frame is live |
 | --- | --- | --- |
-| [Popup capture](../../src/components/PopupPresentation.cpp#L84) | Loop and render | Freeze the retained parent for a transient popup |
-| [Popup submission](../../src/components/themes/BaseTheme.cpp#L624) | Loop and render | Submit through the live list visitor |
+| [Popup capture](../../rust/crates/xp-ffi/src/app/scene/overlay.rs) | Loop and render | Freeze the retained parent for a transient popup |
+| [Popup submission](../../rust/crates/xp-ffi/src/app/scene/overlay.rs) | Loop and render | Take the frame of a live list, or submit through the visitor of another source |
 | [Shown screen](../../rust/crates/xp-ffi/src/app/scene/shown.rs) | Loop and render | Paint the first strip and feed it again to the panel |
-| [Reader option](../../rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs#L58) | Render | Submit through the live list visitor |
+| [Reader option](../../rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs) | Render | Uses the popup submission above |
 | [Gray cleanup](../../src/activities/reader/RustEpubResources.cpp#L216) | Render | Repaint the source and clean up the resident baseline |
 | [Screenshot](../../src/util/ScreenshotUtil.cpp#L54) | Loop and render | Visit the source for file rows and the border |
 | [Serial screenshot](../../src/main.cpp#L668) | Loop | Detach under the lock, then stream after unlocking |
@@ -419,13 +419,34 @@ stored replay that can show one:
   checked frame out and returns; `xp_native_reader_list_finish` then adds the
   popups of the receipt. The option dialog text is thus never below the list.
   The audit checks this order in the source.
-- A kept list never has the live option popup. It paints the saved copy
-  (`SavedOptionDialog::paint`), which has a 48 B deeper chain. The audit
-  replaces the live popup in each shared ending of these rows, and stops if
-  one is left.
+- A kept list never has the live option popup. Rust paints its saved copy
+  (`option_popup/saved.rs`). The audit stops if the live painter is left in
+  the ending of such a row.
 
 They use the two ordinary limits for stored replays. `test_kept_routes.py`
 leaves out each owner, table and group in turn.
+
+### The Rust popup layer
+
+`scene/overlay.rs` draws every label, bar and option popup. A route has two
+parts, because the deep route of the screen below returns before the label is
+recorded ([popup_layer.py](popup_layer.py)):
+
+- A new popup over the shown screen asks that screen for detached rows. A
+  native list leaves its saved popups out and adds them after its route has
+  returned (`Finish`).
+- A popup above a live native list takes the checked frame of that list
+  (`Take`), and is drawn after the route has returned (`Popup`). A redraw lends
+  the rows in the same way (`Lend`). The rows with `"step": "after"` measure
+  the second part. It has the limit of the first part.
+- The viewer, a book page and a kept list refuse the take. Their popup is
+  charged below their live route.
+
+The audit reads the step of each caller from the image. It proves in the source
+which list frames can be taken, and stops when that code changes. The rows
+`popup layer rows:` measure the label text, the copy of the text and the log
+line of a refusal. The report also prints the popups on the way to sleep on
+lines of their own.
 
 ### The EPUB page below its action labels
 

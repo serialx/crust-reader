@@ -322,7 +322,8 @@ mod app {
                     plan.0 = 0x80 | *w.cast::<u8>() ^ n as u8;
                 }
                 /// The copy gives the same picture as the live widget.
-                pub unsafe fn saved(r: &crate::app::Resources, plan: &mut Plan, w: Raw, n: i32) {
+                pub unsafe fn saved(r: &crate::app::Resources, plan: &mut Plan, w: Raw, n: i32, footer: bool) {
+                    assert!(footer);
                     crate::event("saved");
                     live(r, plan, w, n);
                 }
@@ -422,7 +423,7 @@ mod app {
                 pub struct Below<'a> {
                     pub font: i32,
                     pub keep_list: bool,
-                    pub header: &'a std::ffi::CStr,
+                    pub header: Option<&'a std::ffi::CStr>,
                 }
                 fn plan(ink: u8) -> Result<Box<Plan>, Refusal> {
                     unsafe { crate::app::stable_owner::allocate(|p: *mut Plan| p.write(Plan(ink))) }
@@ -455,10 +456,10 @@ mod app {
                     captured: &mut u32,
                     _: &mut bool,
                     _: fn(&[u8]),
-                    draw: impl FnOnce(&mut Plan),
+                    draw: &mut dyn FnMut(&mut Plan),
                 ) -> Result<Box<Plan>, Refusal> {
                     assert_eq!((page.native as usize, below.font), (0x66, 12));
-                    let header = below.header.to_str().unwrap();
+                    let header = below.header.unwrap().to_str().unwrap();
                     event(format_args!("over{} {header}", u8::from(below.keep_list)));
                     let mut plan = plan(0)?;
                     draw(&mut plan);

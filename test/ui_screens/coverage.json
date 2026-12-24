@@ -1272,6 +1272,7 @@
         "rust/crates/xp-ffi/src/app/epub/option_popup/white.rs",
         "rust/crates/xp-ffi/src/app/popup.rs",
         "rust/crates/xp-ffi/src/app/scene/kept.rs",
+        "rust/crates/xp-ffi/src/app/scene/overlay.rs",
         "src/activities/util/ConfirmationActivity.h",
         "src/activities/util/DialogActivity.h",
         "src/activities/util/IntervalSelectionActivity.h",
@@ -1560,7 +1561,7 @@
         "rust/crates/xp-ffi/src/app/screenshot.rs",
         "src/util/ScreenshotBands.cpp"
       ],
-      "reason": "ScreenshotUtil.cpp:47 lends the shown screen to the screenshot. app/scene/shown.rs draws and removes the border, and sends a kept screen again for popups (PopupPresentation.cpp:231). Only menu-screenshot takes a screenshot from the menu. presentation_faults.py takes one of each kind of screen and refuses the frame.",
+      "reason": "ScreenshotUtil.cpp:47 lends the shown screen to the screenshot. app/scene/shown.rs draws and removes the border, and sends a kept screen again for popups (PopupPresentation.cpp:11). Only menu-screenshot takes a screenshot from the menu. presentation_faults.py takes one of each kind of screen and refuses the frame.",
       "groups": [
         "menu-screenshot"
       ]

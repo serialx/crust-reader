@@ -38,9 +38,6 @@ extern "C" uint32_t p32_question(const char* heading, const char* body, uint8_t 
     for (; *text; ++text) sum = sum * 31 + uint8_t(*text);
   return sum;
 }
-extern "C" void xp_native_splash_adopt(DetachedRows* out, void* owner, const DetachedRows::Operations* operations) {
-  out->adopt(owner, *operations);
-}
 extern "C" bool xp_native_simple_current(const void* slot) { return renderer.presentationSource() == slot; }
 extern "C" bool xp_wifi_replay(void*, PresentationSource::Use, void*, DetachedRows*, bool) { return false; }
 extern "C" uint16_t xp_native_wifi_loan(void* owner, PresentationSource::Replay expected, void** slot) {

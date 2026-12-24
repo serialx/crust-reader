@@ -381,7 +381,6 @@ physical xp_native_popup_band xp_display_abort xp_display_capabilities xp_displa
 owned xp_native_popup_band xp_font_registry_provider font_runtime # Measure the translated popup with the current UI font.
 owned xp_native_popup_band xp_font_registry_query font_runtime # Read the metrics for the UI font.
 owned xp_native_popup_band xp_native_width font_runtime # Use the existing renderer's text width for the popup bounds.
-owned xp_native_home_band_replay xp_i18n_get i18n # The common popup compositor translates option-footer labels when replaying a native list dialog.
 import xp_native_reader_white # Lend white rows when a chapter build lost the partial section of the displayed page.
 callback xp_native_reader_white # The visitor borrows white rows for this call. Detached rows own their white strip.
 owned Runtime.sleep_enter xp_epub_sleep_begin RUNTIME-SLEEP # Mark sleep entry and keep the page of a pending toolbar before plugin delivery.
@@ -471,7 +470,6 @@ rustslot Keyboard.DetachedRows.release xp_keyboard_release # Consume the detache
 rustslot Keyboard.DetachedRows.releasePixels xp_keyboard_release_pixels # Drop the list and strip while retaining the image for repeat capture.
 rustslot Keyboard.PresentationRows.paint xp_keyboard_paint # Copy a verified band into the synchronous visitor's destination.
 rustslot Keyboard.PresentationSource.replay xp_keyboard_replay # The render lock pins the keyboard receipt through capture of its last image.
-owned xp_native_toolbar_prepare xp_i18n_get i18n # Prepare localized option-dialog text through the shared UI painter.
 owned xp_native_home_band_replay xp_app_home_sleep_operand home # Transfer the prior Home model's visible logical operands before teardown.
 owned xp_native_home_band_replay xp_font_screen_scan_pixels font_runtime # Find SD glyphs before the overlay or header paints.
 owned xp_native_home_band_replay xp_font_screen_load_pixels font_runtime # Load missing glyphs after the preflight returns.
@@ -482,31 +480,11 @@ owned xp_native_simple_band_prepare xp_epub_page_actions RUNTIME-READER # Recove
 
 
 import xp_native_definition_band_own_title # Detach the borrowed header title into the consumer before sleep teardown.
-owned xp_native_popup_band xp_book_bidi_should_shape textm # Draw the retained popup text and its underlay synchronously.
-owned xp_native_popup_band xp_font_glyph_miss font_runtime # Draw the retained popup text and its underlay synchronously.
-owned xp_native_popup_band xp_font_lookup font # Draw the retained popup text and its underlay synchronously.
-owned xp_native_popup_band xp_font_record_text font_runtime # Draw the retained popup text and its underlay synchronously.
-owned xp_native_popup_band xp_font_registry_source font_registry # Draw the retained popup text and its underlay synchronously.
-owned xp_native_popup_band xp_font_scanning font_runtime # Draw the retained popup text and its underlay synchronously.
-owned xp_native_popup_band xp_font_screen_end font_runtime # Draw the retained popup text and its underlay synchronously.
-owned xp_native_popup_band xp_font_screen_load_pixels font_runtime # Load missing SD glyphs after the popup painter returns.
-owned xp_native_popup_band xp_font_screen_pin_resident font_runtime # Draw the retained popup text and its underlay synchronously.
-owned xp_native_popup_band xp_i18n_get i18n # Draw the retained popup text and its underlay synchronously.
-owned xp_native_popup_band xp_native_draw_pixels textm # Draw the retained popup text and its underlay synchronously.
-owned xp_native_popup_band xp_native_resolve textm # Draw the retained popup text and its underlay synchronously.
-owned xp_native_popup_band xp_sd_font_prewarm font_sd # Draw the retained popup text and its underlay synchronously.
-owned xp_settings_shell_theme_reload xp_font_screen_end font_runtime # Theme popup methods use the same source painter.
-owned xp_settings_shell_theme_reload xp_font_screen_load_pixels font_runtime # Load missing SD glyphs after the popup painter returns.
-owned xp_settings_shell_theme_reload xp_font_screen_pin_resident font_runtime # Theme popup methods use the same source painter.
-owned xp_settings_shell_theme_reload xp_i18n_get i18n # Theme popup methods use the same source painter.
 import xp_native_screen_mark # Read the shared replay mark of a kept screen when Rust creates its owner.
 import xp_native_screen_keep # Give the renderer one counted Rust screen, or none after a refusal, under the render lock.
 rustslot HomeKept.OwnedPresentation.rows xp_home_kept_rows # The renderer or a popup holds a reference while the outgoing Home list is built again.
 rustslot HomeKept.OwnedPresentation.destroy xp_home_kept_destroy # The last release drops the Home navigation inputs and the saved options once.
-owned xp_native_popup_band xp_font_cache_release font_runtime # Release optional SD glyph caches before retrying a refused list reconstruction.
-owned xp_settings_shell_theme_reload xp_font_cache_release font_runtime # Release optional glyphs when replaying a transition popup during a theme change.
 
-import xp_native_book_index_complete # Mark the stock white working canvas after indexing. No arguments or callbacks.
 rustslot List.DisplaySource.paint xp_list_feed # Lend one admitted mono strip until synchronous detach.
 rustslot ListFrozen.Basic.band xp_list_frozen_band # Read logical rows, propagating predecessor refusal.
 rustslot ListFrozen.Basic.release xp_list_frozen_release # Consume the last owned frame and predecessor exactly once.
@@ -517,7 +495,18 @@ rustslot ListFrozen.Prepared.release xp_list_frozen_release # Drop the guarantee
 rustslot ListFrozen.Prepared.redrawScratch xp_list_frozen_scratch # Lend the guaranteed frame strip until read or drop.
 rustslot ListFrozen.Prepared.planBytes xp_list_frozen_bytes # Charge all prepared layers including the parent.
 rustslot Detached.PresentationRows.paint xp_detached_paint # Borrow a frozen frame only during the live visitor.
-rustslot Options.PresentationSource.use xp_option_visit # Borrow the published rows once under the render lock to submit a live option popup.
+rustslot PopupLayer.OwnedPresentation.rows xp_popup_layer_rows # Lend a popup layer with the rows below it, or give them to detached rows.
+rustslot PopupLayer.OwnedPresentation.destroy xp_popup_layer_destroy # Drop the last reference of a popup layer and its copied labels once.
+rustslot PopupLayer.PresentationRows.paint xp_popup_layer_paint # Copy the rows below and draw the recorded labels only during the live visitor.
+rustslot PopupLayer.DisplaySource.paint xp_popup_layer_feed # Feed one band of a new popup during its synchronous delivery.
+rustslot PopupLayer.DetachedRows.band xp_popup_layer_band # Read the rows below and the recorded labels into the scratch strip.
+rustslot PopupLayer.DetachedRows.release xp_popup_layer_release # Drop the recorded labels, the rows below and the layer reference once.
+rustslot PopupLayer.DetachedRows.prepare xp_popup_layer_prepare # Prepare the rows below, then record the labels again after a pixel release.
+rustslot PopupLayer.DetachedRows.releasePixels xp_popup_layer_release_pixels # Drop the recorded labels and the strip, then the pixels below.
+rustslot PopupLayer.DetachedRows.redrawScratch xp_popup_layer_scratch # Lend the strip until read or drop.
+rustslot PopupLayer.DetachedRows.planBytes xp_popup_layer_bytes # Charge the recorded labels and all rows below.
+rustslot Popup.PresentationSource.use xp_popup_visit # Take the checked frame of a live native list, or give the request to any other source while its rows are lent.
+rustslot PopupLoan.PresentationSource.use xp_popup_loan_visit # Take the checked frame of a live native list, or lend the rows of any other source to the visitor of a redraw.
 rustslot Options.PresentationRows.paint xp_option_paint # Copy a band of the lent white dialog only during its live visitor.
 rustslot OptionPage.Basic.band xp_option_page_band # Read the page rows under the recorded dialog during one live delivery.
 rustslot OptionPage.Basic.release xp_option_page_release # Drop the saved labels, the dialog and the page rows once, in this order.
@@ -568,7 +557,6 @@ owned xp_native_reader_list_finish xp_font_screen_end font_runtime # Require com
 owned xp_native_reader_list_finish xp_font_screen_load_pixels font_runtime # Stage missing glyph pixels after widget paint returns.
 owned xp_native_reader_list_finish xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_native_reader_list_finish xp_font_screen_pin_resident font_runtime # Freeze screen text with physical SD misses disabled.
-owned xp_native_reader_list_finish xp_i18n_get i18n # Resolve the frozen screen title before transfer.
 owned xp_native_reader_list_finish xp_native_draw_pixels textm # Draw prepared label pixels.
 owned xp_native_reader_list_finish xp_native_resolve textm # Resolve a label font.
 owned xp_native_reader_list_finish xp_native_width textm # Measure the label.
@@ -672,15 +660,6 @@ owned xp_native_home_band_replay xp_ui_plan_replay ui_plan # The presentation pa
 owned xp_native_home_band_replay xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned xp_native_home_band_replay xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
 owned xp_native_home_band_replay xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
-owned xp_native_popup_band xp_ui_plan_bytes ui_plan # The presenter charges nested plan metadata to the composite.
-owned xp_native_popup_band xp_ui_plan_create ui_plan # The presenter creates its fallible operation before installation.
-owned xp_native_popup_band xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
-owned xp_native_popup_band xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
-owned xp_native_popup_band xp_ui_plan_ready ui_plan # The presenter checks for refusal before installing the source.
-owned xp_native_popup_band xp_ui_plan_replay ui_plan # The presentation paints its immutable records into the supplied strip.
-owned xp_native_popup_band xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned xp_native_popup_band xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
-owned xp_native_popup_band xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
 owned xp_native_simple_band_prepare xp_ui_plan_bytes ui_plan # The presenter charges nested plan metadata to the composite.
 owned xp_native_simple_band_prepare xp_ui_plan_create ui_plan # The presenter creates its fallible operation before installation.
 owned xp_native_simple_band_prepare xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
@@ -712,7 +691,6 @@ owned xp_native_home_band_prepare xp_ui_plan_signature ui_plan # The receipt own
 owned xp_native_home_band_replay xp_app_home_record_art home # Home resolves its committed cover, icon or decoration into the presentation.
 owned xp_native_home_band_replay xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_home_band_replay xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
-owned xp_native_popup_band xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_simple_band_prepare xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_simple_band_prepare xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_toolbar_prepare xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
@@ -779,16 +757,11 @@ owned xp_native_home_band_replay xp_font_files_begin ui_plan # Home lends its fo
 owned xp_native_home_band_replay xp_font_files_cancel ui_plan # Home lends its fonts through synchronous list recording and clipped glyph binding.
 owned xp_native_dialog_begin xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_dialog_begin xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned xp_native_popup_band xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
-owned xp_native_popup_band xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_simple_band_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_simple_band_prepare xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_toolbar_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_toolbar_prepare xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned xp_settings_shell_theme_reload xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
-owned xp_settings_shell_theme_reload xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_dialog_begin xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
-owned xp_native_popup_band xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_home_band_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_home_band_replay xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_simple_band_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
@@ -1090,3 +1063,43 @@ physical xp_native_sleep_facts xp_display_capabilities # Query the panel driver 
 physical xp_native_sleep_gray_base xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_execute_source xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # Start the panel grayscale base pass.
 physical xp_native_sleep_normalize xp_display_execute xp_display_execute_source # Restore normal panel polarity.
 physical xp_native_sleep_vcom xp_display_execute xp_display_execute_source # USB-connected panel VCOM refresh.
+import xp_native_list_frame # Take, use or finish the frame of a native list for the Rust popup layer, under the render lock.
+callback xp_native_list_frame # The refresh function of a popup request and the visitor of a loan run once before the return. A taken frame is dropped or given to the detached rows.
+owned xp_native_dialog_begin xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
+owned xp_native_home_band_replay xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
+owned xp_native_list_frame xp_app_column_damage app # Limit the damage of the popup to the columns that changed.
+owned xp_native_list_frame xp_book_bidi_should_shape textm # Record the popup text above a native list whose route has returned.
+owned xp_native_list_frame xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
+owned xp_native_list_frame xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
+owned xp_native_list_frame xp_font_glyph_miss font_runtime # Record the popup text above a native list whose route has returned.
+owned xp_native_list_frame xp_font_lookup font # Record the popup text above a native list whose route has returned.
+owned xp_native_list_frame xp_font_record_text font_runtime # Record the popup text above a native list whose route has returned.
+owned xp_native_list_frame xp_font_registry_provider font_runtime # Measure the translated popup with the current UI font.
+owned xp_native_list_frame xp_font_registry_query font_runtime # Read the metrics for the UI font.
+owned xp_native_list_frame xp_font_registry_source font_registry # Record the popup text above a native list whose route has returned.
+owned xp_native_list_frame xp_font_scanning font_runtime # Record the popup text above a native list whose route has returned.
+owned xp_native_list_frame xp_font_screen_end font_runtime # Record the popup text above a native list whose route has returned.
+owned xp_native_list_frame xp_font_screen_load_pixels font_runtime # Load missing SD glyphs after the popup painter returns.
+owned xp_native_list_frame xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
+owned xp_native_list_frame xp_font_screen_pin_resident font_runtime # Record the popup text above a native list whose route has returned.
+owned xp_native_list_frame xp_native_draw_pixels textm # Record the popup text above a native list whose route has returned.
+owned xp_native_list_frame xp_native_resolve textm # Record the popup text above a native list whose route has returned.
+owned xp_native_list_frame xp_native_width font_runtime # Use the text width of the renderer for the popup bounds.
+owned xp_native_list_frame xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
+owned xp_native_list_frame xp_sd_font_prewarm font_sd # Record the popup text above a native list whose route has returned.
+owned xp_native_list_frame xp_ui_plan_bytes ui_plan # The presenter charges nested plan metadata to the composite.
+owned xp_native_list_frame xp_ui_plan_create ui_plan # The presenter creates its fallible operation before installation.
+owned xp_native_list_frame xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
+owned xp_native_list_frame xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
+owned xp_native_list_frame xp_ui_plan_ready ui_plan # The presenter checks for refusal before installing the source.
+owned xp_native_list_frame xp_ui_plan_replay ui_plan # The presentation paints its immutable records into the supplied strip.
+owned xp_native_list_frame xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
+owned xp_native_list_frame xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
+owned xp_native_list_frame xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
+owned xp_native_list_frame xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
+owned xp_native_popup_band xp_popup_submit ui_plan # The Rust popup layer owns every label and bar of a C++ caller.
+owned xp_native_reader_list_finish xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
+owned xp_native_simple_band_prepare xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
+owned xp_native_toolbar_prepare xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
+owned xp_settings_shell_theme_reload xp_popup_submit ui_plan # The Rust popup layer owns every label and bar of a C++ caller.
+physical xp_native_list_frame xp_display_execute xp_display_execute_source # A popup is sent with the shared FAST display operation.

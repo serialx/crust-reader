@@ -188,6 +188,13 @@ mod app {
                 pub(in crate::app) fn xp_native_source_publish(source: *const core::ffi::c_void);
             }
         }
+        /// No list lends its frame here. The shipping text is in popup/Sources.cpp.
+        pub mod overlay {
+            use crate::app::presentation_source::{Source, Use};
+            pub unsafe fn visit(source: *const Source, visit: Use, context: *mut core::ffi::c_void) {
+                ((*source).replay)((*source).owner, visit, context, core::ptr::null_mut(), false);
+            }
+        }
         #[path = "WORK/shown.rs"]
         pub mod shown;
     }

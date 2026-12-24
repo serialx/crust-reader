@@ -172,9 +172,25 @@ int main() {
 
 
 def exercise(source, guards, *, candidate=False, bands=False):
-    methods = definition(source, "bool drawSourcePopup(") + "\n" + definition(
+    methods = ""
+    if candidate:
+        # The popup layer is Rust. replay_ownership/popup runs its text, and the native text stands for it here.
+        methods = definition(theme("BaseTheme.cpp"), "bool drawSourcePopup(").replace(
+            "drawSourcePopup(", "nativeLayer(") + """
+extern "C" bool xp_popup_submit(const PopupRequest* request, const PresentationSource* provided, bool canvas) {
+  assert(!canvas);
+  return nativeLayer(renderer, *request, provided);
+}
+extern "C" void clear_canvas() {
+  if (auto* popup = PopupPresentation::current(renderer)) popup->clearWorkingCanvas();
+}
+"""
+    methods += definition(source, "bool drawSourcePopup(") + "\n" + definition(
         source, 'extern "C" bool xp_native_popup_band(')
-    for signature in ('extern "C" void xp_native_book_index_complete(', 'extern "C" bool xp_native_restore_navigation('):
+    signatures = ['extern "C" bool xp_native_restore_navigation(']
+    if not candidate:
+        signatures.append('extern "C" void xp_native_book_index_complete(')
+    for signature in signatures:
         methods += "\n" + definition(guards, signature)
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)

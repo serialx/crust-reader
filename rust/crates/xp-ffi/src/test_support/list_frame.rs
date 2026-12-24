@@ -89,7 +89,7 @@ impl layers::Ports for Host<'_> {
         let below = Below {
             font: self.update.font,
             keep_list: false,
-            header: c"0",
+            header: Some(c"0"),
         };
         let update = self.update;
         record::popup(
@@ -99,7 +99,7 @@ impl layers::Ports for Host<'_> {
             &mut self.generation,
             partial,
             |_| {},
-            |plan| (update.draw)(update.context, plan),
+            &mut |plan| (update.draw)(update.context, plan),
         )
     }
     unsafe fn bounds(&mut self, _: *const u8) -> [i32; 4] {

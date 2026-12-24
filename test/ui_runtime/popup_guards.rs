@@ -79,7 +79,6 @@ mod app {
     #[cfg(candidate)]
     pub(super) mod popup {
         extern "C" {
-            fn xp_native_book_index_complete();
             fn xp_native_restore_navigation(expected: unsafe extern "C" fn()) -> bool;
         }
         include!("popup.rs");
@@ -92,6 +91,15 @@ mod app {
         }
         pub fn restore_navigation() -> bool {
             unsafe { super::super::xp_native_restore_navigation() }
+        }
+    }
+
+    #[cfg(candidate)]
+    mod scene {
+        pub mod overlay {
+            extern "C" {
+                pub fn clear_canvas();
+            }
         }
     }
 

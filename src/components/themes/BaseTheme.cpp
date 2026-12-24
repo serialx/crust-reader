@@ -614,30 +614,10 @@ void BaseTheme::paintPopup(const GfxRenderer& renderer, const char* message, con
 namespace {
 void refreshPopup(const GfxRenderer& renderer) { renderer.displayBuffer(HalDisplay::FAST_REFRESH); }
 
-bool drawSourcePopup(const GfxRenderer& renderer, const PopupRequest& request,
-                     const PresentationSource* provided = nullptr) {
-  if (!display.usesBandPath()) return false;
-  auto draw = [&] {
-    auto* source = provided ? provided : renderer.presentationSource();
-    const bool needsOwnedLabel = request.message && !esp_ptr_in_drom(request.message);
-    if (!provided && (!source || needsOwnedLabel || OwnedPresentation::from(renderer.displayedSource())))
-      return presentTransientPopup(const_cast<GfxRenderer&>(renderer), request);
-    if (!source) return false;
-    struct Submission {
-      const PopupRequest& request;
-      bool drawn;
-    } update{request, false};
-    source->withPresentationRows(
-        [](void* raw, PresentationRows& rows) {
-          auto& update = *static_cast<Submission*>(raw);
-          update.drawn = rows.popup && rows.popup(rows.owner, update.request);
-        },
-        &update);
-    return update.drawn || (!provided && presentTransientPopup(const_cast<GfxRenderer&>(renderer), request));
-  };
-  if (RenderLock::heldByCaller()) return draw();
-  RenderLock lock(RenderLock::Mode::Try);
-  return lock.ownsLock() && draw();
+// app/scene/overlay.rs. A `provided` source is the only place of the popup. `canvas` always copies the shown screen.
+extern "C" bool xp_popup_submit(const PopupRequest* request, const PresentationSource* provided, bool canvas);
+bool drawSourcePopup(const GfxRenderer&, const PopupRequest& request, const PresentationSource* provided = nullptr) {
+  return display.usesBandPath() && xp_popup_submit(&request, provided, false);
 }
 }  // namespace
 
@@ -658,9 +638,10 @@ extern "C" bool xp_native_popup_band(const uint8_t* message, XpUiRect* bounds, i
   }
   if (percent == -1) {
     // Library rebuild always borrows the outgoing canvas, even for a ROM label.
-    if (text)
-      presentTransientPopup(renderer, {text, box, 0, [](const GfxRenderer& r) { r.displayBuffer(); }});
-    else
+    if (text) {
+      const PopupRequest label{text, box, 0, [](const GfxRenderer& r) { r.displayBuffer(); }};
+      xp_popup_submit(&label, nullptr, true);
+    } else
       restorePopupUnderlay(renderer, renderer.presentationSource());
 #if !FREEINK_BAND_ONLY
   } else if (white) {

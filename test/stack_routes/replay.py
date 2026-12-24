@@ -20,6 +20,7 @@ import replay_reader as reader
 from screen_stack import Image
 import splash_text
 import image_files
+import popup_layer as popups
 import text_logs
 import toolbar_replay as toolbar
 import viewer_page
@@ -45,8 +46,8 @@ KEPT = {"KeptList." + PAINT: kept_routes.LIST[1]}
 # app/scene/shown.rs sends a shown screen again, with the border of a screenshot or without it.
 SHOWN = "<xp_ffi::app::scene::shown::Frame>::"
 SHOWN_FEED = "xp_screen_feed"
-REDRAW = "xp_screen_redraw"
-VISITS = {owners.OPTION: "Options." + USE, REDRAW: "Screen." + USE}
+REDRAW_ROWS = "Screen." + USE
+VISITS = {popups.ASK: "Popup." + USE, popups.VISIT: "PopupLoan." + USE}
 
 
 def bindings(lines, frames):
@@ -101,8 +102,8 @@ def classify(function):
         return REPLAY, "capture"
     if function.startswith("PresentationSource::withPresentationRows("):
         return REPLAY, "visit"
-    if function in VISITS:
-        return REPLAY, "visit"
+    if hit := popups.classify(function):
+        return hit
     if function == SHOWN + "paint":
         return PAINT, "paint"
     if function == "xp_option_paint":
@@ -261,7 +262,7 @@ def continuations(root, outgoing, terminal, size, symbols, upload=None, edge_tai
         if not tail:
             for child in sorted(outgoing(n)):
                 # prepare() rasterizes the first band before install. That
-                # read clears popupsDeferred (ListBandPresentation.cpp:414,835).
+                # read clears popupsDeferred (ListBandPresentation.cpp: lendRows, prepare).
                 if uploaded and child == "ListBandPresentation::restorePopups()":
                     continue
                 # Only the exact recorder edge can use a command-specific bound.
@@ -309,7 +310,7 @@ def polygon_sort(blocks, direct, sources):
     direct[loop] = set()
 
 
-def measure(paths, sites, slots, visitors, overlay, behind, size, exclude=None):
+def measure(paths, sites, slots, visitors, overlay, behind, after, size, exclude=None):
     """Expand all prefixes and retain evidence for each distinct continuation."""
     excluded = []
     tails = {}
@@ -325,7 +326,11 @@ def measure(paths, sites, slots, visitors, overlay, behind, size, exclude=None):
                     branches.append((path + overlay[n], None))
                 for chain, use in branches:
                     alternatives = {}
+                    later = {}
                     skipped = {}
+                    # A one-time capture leaves the saved popups out. A sleep picture and
+                    # the serial screenshot keep them inside the route of the list.
+                    late = popups.captured_by(chain) == popups.SHOW or chain[-1] == popups.CAPTURE and site["mode"] == "visit"
                     for slot, root in slots[kind].items():
                         if exclude and (kind == REPLAY or slot.partition(".")[0]
                                         in reader.GROUPS + dictionary.GROUPS + toolbar.GROUPS
@@ -356,14 +361,14 @@ def measure(paths, sites, slots, visitors, overlay, behind, size, exclude=None):
                             if slot.startswith("Dictionary.") != (dictionary.PRESENT in chain):
                                 continue
                         args = (slot, use, "xp_native_sleep_capture" in chain)
-                        variants = [args]
+                        variants = [args + (False, None, True) if late else args]
                         if exclude and owners.pixels_ready(chain, root):
                             variants = [args + (True,)]
                         elif root == viewer_page.ROOT:
                             variants = [args + (False, arm) for arm in (viewer_page.arms(chain) if exclude else viewer_page.ARMS)]
                         elif exclude and (rows := owners.reader_rows(chain, root)):
                             # One record holds one kind. Follow each kind alone.
-                            variants = [args + (False, row) for row in rows]
+                            variants = [args + (False, row, late) for row in rows]
                         for target, (tail, extra) in (item for v in variants for item in behind(*v).items()):
                             if target is None:
                                 continue
@@ -371,18 +376,29 @@ def measure(paths, sites, slots, visitors, overlay, behind, size, exclude=None):
                             if target not in alternatives or total > alternatives[target]["total"]:
                                 index = tails.setdefault((tail, extra), len(tails))
                                 alternatives[target] = dict(total=total, tail=index)
+                        if kind == REPLAY:
+                            # What the caller does with a list after its route has returned.
+                            start, endings = after(slot, chain, late, {v[4] if len(v) > 4 else None for v in variants})
+                            for tail, extra in endings:
+                                total = size(start + tail) + extra
+                                if root not in later or total > later[root]["total"]:
+                                    index = tails.setdefault((tail, extra), len(tails))
+                                    later[root] = dict(total=total, tail=index)
                     if skipped:
                         excluded.append(dict(task=task, prefix=chain, pc=site["pc"], reasons=skipped))
                         if len(skipped) == len(slots[kind]):
                             continue
                     require(alternatives, f"No replay continuation for {n}")
-                    for target, variant in alternatives.items():
-                        key = task + "/" + target
-                        if key not in maxima or variant["total"] > maxima[key]["total"]:
-                            maxima[key] = dict(**variant, task=task, prefix=chain, pc=site["pc"])
-                    results.append(dict(task=task, prefix=chain, pc=site["pc"], dispatch_depth=len(path),
-                                        targets=alternatives,
-                                        total=max(v["total"] for v in alternatives.values())))
+                    for start, found, step in ((chain, alternatives, None), (popups.keeper(chain), later, "after")):
+                        if not found:
+                            continue
+                        for target, variant in found.items():
+                            key = task + "/" + target
+                            if key not in maxima or variant["total"] > maxima[key]["total"]:
+                                maxima[key] = dict(**variant, task=task, prefix=start, pc=site["pc"])
+                        results.append(dict(task=task, prefix=start, pc=site["pc"], dispatch_depth=min(len(path), len(start)),
+                                            targets=found, total=max(v["total"] for v in found.values()),
+                                            **({"step": step} if step else {})))
     return dict(routes=results, maxima=maxima, excluded=excluded, tails=[dict(chain=c, extra=e) for c, e in tails])
 
 
@@ -453,18 +469,16 @@ def task_callers(direct, traces, one, bind):
     return callers
 
 
-def shared_terminals(data, physical, frames, size, direct, walk=None, saved=None):
+def shared_terminals(data, physical, frames, size, direct, walk=None):
     """Reuse the screen audit's checked render, font and SD continuations.
 
-    A walk replaces each recorded text ending by the deepest linked one.
-    A kept list replaces the live popup of each ending by its saved copy."""
+    A walk replaces each recorded text ending by the deepest linked one."""
     shared = defaultdict(list)
     for row in data["routes"].values():
         chain = row["chain"]
         for i, n in enumerate(chain):
             if n.startswith(("ListBandPresentation::screenHeader(", "ListBandPresentation::text(",
-                             "ListBandPresentation::footer(", "ListBandPresentation::submitPopup(",
-                             "ListBandPresentation::recordPopups(", "xp_ffi::app::text_paint::draw",
+                             "ListBandPresentation::footer(", popups.DIALOG_PAINT, "xp_ffi::app::text_paint::draw",
                              "GfxRenderer::", "xp_native_sd_", "xp_font_", "xp_ffi::font", "heap_caps_",
                              "<xp_ffi::app::abi::Resources>::text_width",
                              "<xp_layout::para::paragraph::Metrics>::", "xp_ffi::page_render::direct::record",
@@ -479,8 +493,6 @@ def shared_terminals(data, physical, frames, size, direct, walk=None, saved=None
             return walk.tail(n)
         if n in shared:
             endings = [walk.deepen(*pair) for pair in set(shared[n])] if walk else shared[n]
-            if saved:
-                endings = [(saved(chain), extra) for chain, extra in endings]
             return max(endings, key=lambda pair: size(pair[0]) + pair[1])
         if walk and n == "xp_native_shape":
             # Its caller xp_shape_visual can be inlined. No recorded route names the shaper.
@@ -631,7 +643,7 @@ def joined_bindings(functions, blocks, elf):
 
 
 def native_bindings(functions, blocks):
-    """Release 3 stores a two-word source (PresentationSource.h:106-110).
+    """Release 3 stores a two-word source (PresentationSource.h:116-120).
     Check each receipt initializer against the function address in the disassembly.
     """
     anon = "(anonymous namespace)::"
@@ -675,6 +687,9 @@ def qualify(out, prefix, native=False, in_memory=False):
         slots, native_refs = native_bindings(functions, blocks)
     else:
         slots = bindings(POLICY.read_text().splitlines(), frames)
+        receipts = {"popup": popups.split_slots(slots)}
+        receipts["popup steps"] = popups.bind_steps(functions, direct, blocks)
+        popups.check_takes()
         # OwnedPresentation::visit dispatches these through their own table.
         kept_ports = {kind: set(slots.pop(kind, {}).values()) for kind in (kept_routes.PORT, kept_routes.RELEASE)}
     page = "xp_epub_page_replay" in frames and not native
@@ -695,7 +710,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         owners.check_joined_slots(slots)
         owners.check_sources()
         owners.check_joined_sources()
-        receipts = joined_bindings(functions, blocks, (work / "firmware.elf").read_bytes())
+        receipts |= joined_bindings(functions, blocks, (work / "firmware.elf").read_bytes())
     traces = indirect_sites(blocks, work / "firmware.elf", prefix)
     sites = inventory(slots, traces, native)
     chapters = {}  # Direct picker entries, not stored slots.
@@ -758,13 +773,12 @@ def qualify(out, prefix, native=False, in_memory=False):
     # Guard against a stripped or newly unrecognised inlined site. The
     # actual set can grow without changing this floor or the target set.
     for start in ("xp_native_sleep_capture", "SerialScreenshotState writeSerialScreenshot",
-                  "rustEpubResources(", owners.OPTION, "ScreenshotUtil::withSource(",
-                  REDRAW, anon + "PopupPresentation::capture(", anon + "drawSourcePopup("):
+                  "rustEpubResources(", "ScreenshotUtil::withSource(", popups.ASK, popups.VISIT, popups.CAPTURE):
         require(any(n.startswith(start) for n in replay), f"Missing stored replay in {start}")
-    capture = one(anon + "PopupPresentation::capture(")
-    # A transient popup can retain the original source, not another popup (PopupPresentation.cpp).
+    capture = popups.CAPTURE
+    # A new popup keeps the root below the last one, never another popup (overlay.rs: begin).
     owned = one("OwnedPresentation::visit(")
-    popup = one(anon + "PopupPresentation::rows(")
+    popup = popups.ROWS
     bind(owned, popup, "PresentationSource.h:")
     require(capture in direct[popup], "Popup rows no longer capture their parent")
     live = {n for n in replay if any(s["mode"] == "visit" for s in sites[n])}
@@ -772,6 +786,8 @@ def qualify(out, prefix, native=False, in_memory=False):
     for n in sorted(live):
         if n in VISITS:
             visitors[n] = slots[USE][VISITS[n]]
+            require(visitors[n] == {popups.ASK: popups.POPUP_VISIT, popups.VISIT: popups.LOAN_VISIT}[n],
+                    f"Changed visitor of {n}")
             ref = f'# {functions[visitors[n]]["address"]} <{visitors[n]}>'
             require(ref in blocks[n], f"Missing visitor argument in {n}")
             continue
@@ -790,8 +806,9 @@ def qualify(out, prefix, native=False, in_memory=False):
     # Also extend every selected route already crossing a frozen operation,
     # including native dictionary and option popup routes.
     entries.update(set(sites).intersection(n for row in rows.values() for n in row["chain"]))
-    snapshot = one(anon + "PopupPresentation::Snapshot::prepare(")
-    entries.add(snapshot)
+    snapshot = popups.PREPARE
+    entries.update((snapshot, popups.RECORD, popups.LABELS, popups.SEND, popups.PAINT, popups.RESET,
+                    popups.SHOW, popups.SUBMIT))
     # With no previous screen, replace enters immediately. The regular
     # drain prefixes miss the boot splash and the sleep bootstrap recheck.
     boot = ("vPortTaskWrapper", "loopTask(void*)", "setup()", "ActivityManager::goToBoot()",
@@ -815,13 +832,15 @@ def qualify(out, prefix, native=False, in_memory=False):
     # Text Settings also submits through option_popup/rows.rs. It is absent
     # from the old prefixes.
     option = owners.OPTION
+    require(popups.ABOVE in direct[option] and popups.ASK in direct[popups.ABOVE], "Changed option submission")
+    ask = (option, popups.ABOVE, popups.ASK)
     text_path = ("vPortTaskWrapper", "ActivityManager::renderTaskTrampoline(void*)",
                  "ActivityManager::renderTaskLoop()", "xp_app_render", owners.TEXT, owners.TEXT_POPUP)
     require(any(task_chain(r)[:4] == text_path[:4] for r in rows.values()), "Missing render task prefix")
     for a, b in zip(text_path[2:], text_path[3:]):
         require(b in direct[a], f"Missing Text Settings option edge {a} -> {b}")
     require(option in direct[owners.TEXT_POPUP], "Missing Text Settings option submission")
-    paths[option].append(("render", (*text_path, option)))
+    paths[popups.ASK].append(("render", (*text_path, *ask)))
 
     if joined:
         # settings/section.rs:303-305 reuses the text popup submission
@@ -830,12 +849,12 @@ def qualify(out, prefix, native=False, in_memory=False):
         section_path = (*text_path[:4], section, owners.SECTION, owners.TEXT_POPUP)
         for a, b in zip(section_path[3:], section_path[4:]):
             require(b in callers[a], f"Missing Settings option edge {a} -> {b}")
-        paths[option].append(("render", (*section_path, option)))
+        paths[popups.ASK].append(("render", (*section_path, *ask)))
         for caller in owners.KO_OPTIONS:
             path = (*text_path[:4], caller, owners.TEXT_POPUP)
             for a, b in zip(path[3:], path[4:]):
                 require(b in callers[a], f"Missing KO option edge {a} -> {b}")
-            paths[option].append(("render", (*path, option)))
+            paths[popups.ASK].append(("render", (*path, *ask)))
 
     # Join the checked display HAL chain at refresh. The gray base can also fall
     # back to displayBuffer. Retain both X3 controllers and all caller frames.
@@ -918,57 +937,53 @@ def qualify(out, prefix, native=False, in_memory=False):
 
         # The popup can read the captured parent again during upload. The
         # capture and preparation frames have returned by the time it does so.
-        show = one("presentTransientPopup(")
-        popup_refresh = one(anon + "refreshPopup(")
         list_feed = one("ListBandPresentation::feed(")
         paint_rows = one("ListBandPresentation::paintRows(")
-        underlay = one(snapshot, "::_FUN(void*, XpGlyphTarget const&)")
-        bind(show, popup_refresh, "PopupPresentation.cpp:208")
+        native_refresh = one(anon + "refreshPopup(")
+        underlay = popups.PAINT
+        for target in (popups.FAST, native_refresh):
+            bind(popups.SEND, target, "overlay.rs:")
+        bind(popups.FAST, refresh[0], "popup.rs:")
         bind(feed, list_feed, "display.rs:")
-        bind(paint_rows, underlay, "ListBandPresentation.cpp:557")
-        require(refresh[1] in direct[popup_refresh] and paint_rows in direct[list_feed], "Popup upload changed")
-        for task, path in paths[capture]:
-            if path[-2] == show:
-                paths.setdefault(underlay, []).append((task, (*path[:-1], popup_refresh, *refresh[1:], *display,
-                                                             list_feed, paint_rows, underlay)))
-        for task, path in paths[snapshot]:
-            scratch = one("DetachedRows::redrawScratch(")
-            require(scratch in direct[snapshot], "Missing popup scratch")
-            paths.setdefault(scratch, []).append((task, (*path, scratch)))
+        bind(feed, popups.FEED, "display.rs:")
+        require(refresh[1] in direct[native_refresh] and paint_rows in direct[list_feed]
+                and underlay in direct[popups.FEED], "Popup upload changed")
+
+        # The asker puts its own refresh function into the request.
+        fast, slow = (popups.FAST, *refresh), (native_refresh, *refresh[1:])
+        for task, path in paths[popups.SEND]:
+            require(path[-2] == popups.SHOW, f"Review the sender of a popup: {path[-2]}")
+            paths[underlay].append((task, (*path, *(fast if popups.DRAWN in path else slow), *display, popups.FEED, underlay)))
 
     if joined:
         # A repeatable popup propagates the release to the parent, then
         # rebuilds it on the next sleep prepare. Neither the original
         # capture nor the pixel-release frame remains on that stack.
-        release = one(popup, "#4}::_FUN(void*)")
-        band = one(anon + "PopupPresentation::Snapshot::band(")
-        prepared = one("ListBandPresentation::preparedBand(")
-        require(prepared in direct[band] and paint_rows in direct[prepared], "Missing snapshot raster")
-        reset = one("DetachedRows::reset(")
-        destroy = one(popup, "#1}::_FUN(void*)")
+        operation = popups.OPERATIONS
+        reset = popups.RESET
         popup_ops = {
-            "prepare": (snapshot,),
-            "releasePixels": (release,),
-            "release": to(destroy, reset),
-            "band": (band, prepared, paint_rows, underlay),
+            "prepare": [(operation["prepare"], snapshot), (operation["prepare"], snapshot, popups.RECORD),
+                        (operation["prepare"], snapshot, popups.RECORD, popups.LABELS)],
+            "releasePixels": [(operation["releasePixels"],)],
+            "release": [to(operation["release"], reset)],
+            "band": [(operation["band"], underlay)],
         }
+        for tails in popup_ops.values():
+            for tail in tails:
+                for a, b in zip(tail, tail[1:]):
+                    require(b in direct[a], f"Changed popup layer: {a} -> {b}")
         for n, group in sites.items():
             for site in group:
                 if site["mode"] == "sleep" and site["kind"] in popup_ops:
-                    tail = popup_ops[site["kind"]]
-                    proof.append(dict(caller=n, target=tail[0], source=site["source"][0], pcs=[site["pc"]]))
-                    for task, path in paths[n]:
-                        paths.setdefault(tail[-1], []).append((task, path + tail))
+                    for tail in popup_ops[site["kind"]]:
+                        proof.append(dict(caller=n, target=tail[0], source=site["source"][0], pcs=[site["pc"]]))
+                        for task, path in paths[n]:
+                            paths.setdefault(tail[-1], []).append((task, path + tail))
         serial, = [n for n in replay if n.startswith("SerialScreenshotState writeSerialScreenshot")]
         for task, path in paths[serial]:
-            paths.setdefault(underlay, []).append((task, path + popup_ops["band"]))
-            paths.setdefault(reset, []).append((task, path + popup_ops["release"]))
-        cleanup_path = to(show, reset)[1:]
-        first_band = to(show, paint_rows)[1:]
-        for task, path in paths[capture]:
-            if path[-2] == show:
-                paths.setdefault(reset, []).append((task, path[:-1] + cleanup_path))
-                paths.setdefault(underlay, []).append((task, (*path[:-1], *first_band, underlay)))
+            for kind in ("band", "release"):
+                for tail in popup_ops[kind]:
+                    paths.setdefault(tail[-1], []).append((task, path + tail))
 
     # During a live visit the visitor runs below the replay frame. Its paint
     # callback can be called by either the first strip or the resident upload.
@@ -1032,7 +1047,6 @@ def qualify(out, prefix, native=False, in_memory=False):
             require((prepare, loan) in restored, "Charge the retained preparation frame")
             arms["ReaderList"] = {loan, combined}
             list_rows = app + "epub::children::displayed::list_rows"
-            popup_paint = one("ListBandPresentation::recordPopups(", "::{lambda(XpUiPlan&)#1}::operator()(XpUiPlan&) const")
             require(list_rows in direct[owners.READER_LIST], "Missing plain reader rows")
             freeze["ReaderList"] = one(anon + "LiveRows::freeze(")
             freeze["Wifi"] = one(anon + "freezeWifi(")
@@ -1066,7 +1080,6 @@ def qualify(out, prefix, native=False, in_memory=False):
         name = "text-paint-resident.json" if in_memory else "text-paint-stack.json"
         (out / name).write_text(json.dumps(dict(elf=data["elf"], routes=deeper), sort_keys=True) + "\n")
     terminal = shared_terminals(data, physical, frames, size, direct, walk)
-    kept_terminal = shared_terminals(data, physical, frames, size, direct, walk, kept_routes.saved_popup(direct))
     dictionary_endings = dictionary.endings(data, walk, size) if page else {}
 
     splash_edges = {}
@@ -1101,8 +1114,8 @@ def qualify(out, prefix, native=False, in_memory=False):
     encode = screenshot + "encode"
     file = one("ScreenshotUtil::withFile(")
     raster = one("ResidentImageFrame::raster(")
-    paint = one("ListBandPresentation::deliver(", "::_FUN(void*, unsigned char*, int, int)")
-    popup_action = one("ListBandPresentation::deliver(", "::_FUN(void*, PopupRequest const&)")
+    paint = one("ListBandPresentation::lendRows(", "::_FUN(void*, unsigned char*, int, int)")
+    popup_action = one("ListBandPresentation::popup(void*")
     handlers = defaultdict(set)
 
     def callback(a, b, source):
@@ -1123,7 +1136,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         valid = one(anon + "SimpleBands::valid(")
         validate = one("ListBandPresentation::recordList(", "::_FUN(void*, unsigned long, unsigned long)")
         edge("Keyboard", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-        edge("Keyboard", validate, valid, "ListBandPresentation.cpp:479")
+        edge("Keyboard", validate, valid, "ListBandPresentation.cpp:497")
         edge("Keyboard", valid, rebuild + "::valid", "SimpleScreenPresentation.cpp:350")
         edge("Keyboard", rebuild + "::valid", one(resources, ">::valid"), "replay.rs:208")
         leaf = one("freezeListLeaf(")
@@ -1157,7 +1170,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         edge("ReaderList", reader_label, one("<" + children + "menu_underlay::Layers>::label"),
              "ReaderListPresentation.cpp:")
         edge("ReaderList", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-        edge("ReaderList", validate, reader_valid, "ListBandPresentation.cpp:479")
+        edge("ReaderList", validate, reader_valid, "ListBandPresentation.cpp:497")
         edge("ReaderList", operands, reader_leaf, "SleepListSource.cpp:111")
         customs = [n for n in frames if n.startswith(reader_leaf) and n.endswith("::_FUN(GfxRenderer&, "
                    "ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)")]
@@ -1194,7 +1207,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         # 259-265 defers the latter's pixel preparation until teardown.
         wifi_valid = one("deliverWifi(", "::_FUN(void*, unsigned long, unsigned long)")
         edge("Wifi", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-        edge("Wifi", validate, wifi_valid, "ListBandPresentation.cpp:479")
+        edge("Wifi", validate, wifi_valid, "ListBandPresentation.cpp:497")
         require("xp_native_wifi_loan" in direct["xp_wifi_replay"] and prepare in direct["xp_wifi_replay"],
                 "Missing Wi-Fi receipt loan or delivery")
         require("xp_wifi_presented_labels" in direct[one(anon + "describeWifi(")], "Missing Wi-Fi label adapter")
@@ -1212,7 +1225,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         transfer_valid = one(anon + "prepare(ListBandPresentation&, " + anon + "Operands&)",
                              "::_FUN(void*, unsigned long, unsigned long)")
         edge("Transfer", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-        edge("Transfer", validate, transfer_valid, "ListBandPresentation.cpp:479")
+        edge("Transfer", validate, transfer_valid, "ListBandPresentation.cpp:497")
         describe = one(anon + "describeTransfer(")
         edge("Transfer", operands, describe, "SleepListSource.cpp:111")
         edge("Transfer", leaf, one(anon + "qr(GfxRenderer&"), "SleepListSource.cpp:188")
@@ -1224,7 +1237,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             edge("Transfer", draw, one(theme + "::drawSubHeader("), "TransferPresentation.cpp:69")
         edge("Transfer", "xp_assets_qr_bitmap", one(anon + "encode(void*, unsigned char const*"), "assets.rs:162")
         edge("Home", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-        edge("Home", validate, one(app + "home::bands::valid"), "ListBandPresentation.cpp:479")
+        edge("Home", validate, one(app + "home::bands::valid"), "ListBandPresentation.cpp:497")
         edge("Home", one("captureListOperands("), one(anon + "homeSleepLeaf("), "SleepListSource.cpp:111")
         edge("Home", leaf, one(anon + "freezeHomeArt("), "SleepListSource.cpp:188")
         edge("Home", "xp_native_home_thumbnail_rows", one(app + "home_thumbnail::decode_cover_row"),
@@ -1272,9 +1285,9 @@ def qualify(out, prefix, native=False, in_memory=False):
                 and words[6] & 255 == 0, "Changed copied list operations")
         receipts["Details.inner"] = dict(address=refs[0], words=words)
         for visitor in visitors.values():
-            bind(details, visitor, "PresentationSource.h:123")
-        edge("Details", details, copied_scratch, "PresentationSource.h:82")
-        edge("Details", details, copied_release, "PresentationSource.h:96")
+            bind(details, visitor, "PresentationSource.h:133")
+        edge("Details", details, copied_scratch, "PresentationSource.h:92")
+        edge("Details", details, copied_release, "PresentationSource.h:106")
         for caller, target, line in (
             ("xp_details_band", copied_band, 120),
             ("xp_details_prepare", copied_prepare, 138),
@@ -1334,7 +1347,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                 for line in (79, 80):
                     edge(group, ko + "text", app + labels[group] + "::paint::text", f"koreader_view.rs:{line}")
             edge(group, "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-            edge(group, validate, check, "ListBandPresentation.cpp:479")
+            edge(group, validate, check, "ListBandPresentation.cpp:497")
             edge(group, one("captureListOperands("), describe, "SleepListSource.cpp:111")
             edge(group, describe, resolver, "KOReaderBands.cpp:40")
             for operation in ((hints, search, qr) if group in owners.SHELLS else (hints, centered)):
@@ -1370,7 +1383,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         viewer.private(blocks)
         viewer_bridge, = arms[viewer.UNDERLAY]
         viewer_unused = viewer.packed(direct, viewer_edges)
-        edge(viewer.UNDERLAY, paint_rows, one("ViewerPage::logical("), "ListBandPresentation.cpp:557")
+        edge(viewer.UNDERLAY, paint_rows, one("ViewerPage::logical("), "ListBandPresentation.cpp:575")
         for painter in [n for n in frames if n.startswith("prepareConfirmationFrame(")
                         and n.endswith("::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")]:
             edge(viewer.UNDERLAY, stamp, painter, "ListBandPresentation.cpp:133")
@@ -1379,7 +1392,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             # viewer/device/diagnostic.rs lends its two callbacks for one record.
             scene_valid = one(scene, "::_FUN(void*, unsigned long, unsigned long)")
             edge(viewer_page.ERROR, "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-            edge(viewer_page.ERROR, validate, scene_valid, "ListBandPresentation.cpp:479")
+            edge(viewer_page.ERROR, validate, scene_valid, "ListBandPresentation.cpp:497")
             edge(viewer_page.ERROR, scene_valid, viewer_page.SCENE + "valid", "ViewerBands.cpp:55")
             edge(viewer_page.ERROR, stamp, viewer_page.SCENE + "resource", "ListBandPresentation.cpp:133")
     callback(visit, file, "app/screenshot.rs:")
@@ -1411,8 +1424,8 @@ def qualify(out, prefix, native=False, in_memory=False):
     render_operation, lend = physical_calls["render_physical_operation"], physical_calls["display_source"]
     memory = ("::_FUN(unsigned char, unsigned int)", "::_FUN(unsigned char, unsigned char*)")
     reserve, release_strip = (one("rustAppResources(GfxRenderer&, MappedInputManager&)::", end) for end in memory)
-    redraw_rows, freed = slots[USE][VISITS[REDRAW]], one("core::ptr::drop_glue::<xp_ffi::app::scene::shown::Frame>")
-    shown_visits = {redraw_rows} | {v for v in visitors.values() if v.startswith("ScreenshotUtil::")}
+    redraw_rows, freed = slots[USE][REDRAW_ROWS], one("core::ptr::drop_glue::<xp_ffi::app::scene::shown::Frame>")
+    shown_visits = {redraw_rows, popups.LOAN_VISIT} | {v for v in visitors.values() if v.startswith("ScreenshotUtil::")}
     bind(feed, SHOWN_FEED, "display.rs:")
     border = screenshot + "feedback"
     for caller in (border, redraw_rows):
@@ -1428,12 +1441,39 @@ def qualify(out, prefix, native=False, in_memory=False):
     clean = to(render_operation, cleanup)
     clean = dict(zip(clean, clean[1:]))
     for visitor in visitors.values():
-        bind(list_delivery, visitor, "ListBandPresentation.cpp:424")
-        bind(rows_delivery, visitor, "PresentationSource.h:123")
+        bind(list_delivery, visitor, "ListBandPresentation.cpp:419")
+        bind(rows_delivery, visitor, "PresentationSource.h:133")
         if visitor.startswith("ScreenshotUtil::"):
             callback(visitor, visit, "ScreenshotUtil.cpp:")
-        if visitor.startswith(("xp_option_visit", anon + "drawSourcePopup(")):
-            callback(visitor, popup_action, "option_popup/rows.rs:" if visitor in slots[USE].values() else ".cpp:")
+
+    takes = popups.TAKES | set(owners.KO)
+    # A list that keeps its frame draws the popup below its own route. A list that
+    # gives the frame away draws it, or lends its rows, after that route (popup_layer.py).
+    callback(popups.POPUP_VISIT, popup_action, "overlay.rs:")
+    callback(popups.LOAN_VISIT, redraw_rows, "overlay.rs:")
+    bind(popups.LEND, redraw_rows, "ListBandPresentation.cpp:419")
+    popup_facts = one("rustAppResources(", "{lambda(XpAppPopupFacts*)#1}::_FUN(XpAppPopupFacts*)")
+    for caller, line in ((app + "popup::label", "popup.rs:"), (app + "popup::record_bar", "popup.rs:"),
+                         (popups.OVER + "bounds", "overlay.rs:")):
+        callback(caller, popup_facts, line)
+    callback(popups.SAVED, one("ReaderOptionAccess::start("), "option_popup/layer.rs:")
+    callback(popups.SAVED_PAINT, one("rustAppResources(", "{lambda(XpAppTheme*, XpUiUtilityFacts*)#1}::_FUN(XpAppTheme*, XpUiUtilityFacts*)"),
+             "option_popup/saved.rs:")
+    items = {popups.LABELS: popups.LAYER_ITEMS, popups.RECORD_LIST: popups.LIST_ITEM}
+    for painter in items.values():
+        bind(popups.RECORD_POPUP, painter, "record.rs:")
+    dialog_request = one(popups.DIALOG)
+
+    @cache
+    def recorded(caller, leave=frozenset()):
+        """Record one popup. `leave` names the option painters that this list never has."""
+        def outgoing(n):
+            if n == popups.RECORD_POPUP:
+                return direct[n] | {items[caller]}
+            if n == popups.TOOLBAR:
+                return {dialog_request}  # layer.rs: live passes the constant request 0.
+            return (direct[n] | handlers[n]) - leave
+        return continuations(popups.RECORD_POPUP, outgoing, terminal, size, set())[None]
 
     adapter = one("PresentationSource::deliver(", "::_FUN(void*, unsigned char*, int, int)")
 
@@ -1441,7 +1481,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         return one(visitor.split("::{lambda")[0], "::_FUN(void*, XpGlyphTarget const&, unsigned char)")
 
     @cache
-    def behind(slot, visitor, repeat=False, ready=False, rows=None):
+    def behind(slot, visitor, repeat=False, ready=False, rows=None, late=False):
         if slot is None:
             group, root = "Popup", visitor
         else:
@@ -1483,9 +1523,10 @@ def qualify(out, prefix, native=False, in_memory=False):
                     return {c for c in direct[n] if kind["labels"](c)}
                 if n == reader_label and rows != "reader":
                     return direct[n] | {displayed_label}
-            if rows == "end" and n == popup_paint:
-                # The page level draws messages and progress over the end page.
-                return {c for c in direct[n] if "OptionPopup" not in c and "SavedOptionDialog" not in c}
+            if n == popups.POPUP_VISIT and group in takes:
+                return direct[n]  # The list gives its frame away.
+            if n == popups.LOAN_VISIT and group in takes:
+                return direct[n]
             if ready and n == "xp_keyboard_prepare":
                 return set()
             if joined and ready and n == "xp_details_prepare":
@@ -1555,7 +1596,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                 return page.outgoing(n, children, visitor, root, sites.get(n, ()), arm)
             if joined and group == "Transfer":
                 # SleepRows.cpp:8-12 sets forSleep even on a single pass.
-                # PopupPresentation.cpp:83-84,94 forwards it to the root.
+                # scene/overlay.rs, xp_popup_layer_rows, forwards it to the root.
                 # TransferPresentation.cpp:167-168 returns the copy result
                 # directly, so there is no immediate fallback on failure.
                 if n == transfer and repeat:
@@ -1602,6 +1643,10 @@ def qualify(out, prefix, native=False, in_memory=False):
             if native and n == root and group == "Message" and not repeat:
                 children.discard(capture_list)
             list_visitor = group not in ("Qr", "Dialog", toolbar.LIST) and not (native and group == "Splash")
+            if n == list_delivery and late and group in takes:
+                # The Finish step adds the popups after this route has returned.
+                children.discard(popups.RESTORE)
+                children.discard(one("ListBandPresentation::releaseDetachedRows("))
             if n == list_delivery and visitor and list_visitor:
                 # A live visit defers restore until the visitor asks for pixels.
                 children.discard("ListBandPresentation::restorePopups()")
@@ -1736,30 +1781,33 @@ def qualify(out, prefix, native=False, in_memory=False):
             nested.update(below)
         if joined and group in toolbar.GROUPS:
             nested, tails = bars.below_receipt(behind, root, descend, option_tail, size)
-        # The shared popup bounds are for option dialogs. Descend instead for the end page.
-        ending = kept_terminal if slot in kept_slots else terminal
-        message_only = ("ListBandPresentation::submitPopup(", "ListBandPresentation::recordPopups(")
-        return continuations(root, outgoing, lambda n: None if n in resident_edges
-                             or rows == "end" and n.startswith(message_only) else ending(n),
-                             size, symbols if slot else {adapter}, feed, file_edges | tails, nested)
+        # The page level draws messages and progress over the end page, never options.
+        # A kept list holds a copy of its options (kept_list.rs: own_options).
+        leave = (frozenset((popups.LIVE, popups.SAVED)) if rows == "end" else
+                 frozenset((popups.LIVE,)) if slot in kept_slots else frozenset())
+        above = {(popups.RECORD_LIST, popups.RECORD_POPUP): recorded(popups.RECORD_LIST, leave)}
+        return continuations(root, outgoing, lambda n: None if n in resident_edges else terminal(n),
+                             size, symbols if slot else {adapter}, feed, file_edges | above | tails, nested)
 
     # displayedSource() can point to an owned popup. presentationSource()
     # already unwraps it (GfxRenderer.h:257-264).
     overlay = {n: (owned, popup, capture) for n in replay
                if n.startswith(("xp_native_sleep_capture", "ScreenshotUtil::", "SerialScreenshotState ",
                                 "rustEpubResources("))}
+    require(popup in frames and capture in direct[popup], "Changed rows of a popup layer")
 
     if joined:
         # The live popup visitor runs after capture returns. The generic
         # delivery adapter borrows the snapshot and reads its parent band.
         for caller in sorted(live & overlay.keys()):
             visitor = visitors[caller]
-            bind(popup, visitor, "PresentationSource.h:123")
+            bind(popup, visitor, "overlay.rs:")
             tail, extra = behind(None, visitor)[adapter]
-            require(not extra, "Unexpected terminal charge at popup adapter")
+            require(not extra and underlay in direct[popups.LEND_PAINT], "Unexpected terminal charge at popup adapter")
+            # The layer lends its rows with its own callback, which has the place of the adapter.
+            tail = tuple(popups.LEND_PAINT if n == adapter else n for n in tail)
             for task, path in paths[caller]:
-                paths.setdefault(underlay, []).append(
-                    (task, (*path, owned, popup, *tail, *popup_ops["band"])))
+                paths.setdefault(underlay, []).append((task, (*path, owned, popup, *tail, underlay)))
 
     if joined:
         given, extra = behind(toolbar.PENDING + "." + toolbar.RELEASED, None)[None]
@@ -1789,16 +1837,67 @@ def qualify(out, prefix, native=False, in_memory=False):
         chapter_report["frames"] = {n: frames[n] for n in sorted(used_names)}
         (out / "xtc-chapters.json").write_text(json.dumps(chapter_report, sort_keys=True) + "\n")
 
+    # The upload of a popup above a list paints that list again, with its new popup.
+    # A list with a lent raster below its rows keeps its frame (outlivesRoute()).
+    painted_again = descend(paint_rows) if joined else None
+    popup_uploads = {}
+    if joined:
+        for target, tail in ((popups.FAST, refresh), (native_refresh, refresh[1:])):
+            bind(popups.SUBMIT_FRAME, target, "ListBandPresentation.cpp:889")
+            popup_uploads[popups.SUBMIT_FRAME, target] = ((target, *tail, *display, list_feed, *painted_again[0]), painted_again[1])
+
+    @cache
+    def step(name, leave):
+        """The Popup or Finish step of a frame whose route has returned."""
+        uploads = {target for _, target in popup_uploads}
+        return continuations(name, lambda n: direct[n] | handlers[n] | (uploads if n == popups.SUBMIT_FRAME else set()),
+                             terminal, size, set(), None, file_edges | popup_uploads | {
+                                 (popups.RECORD_LIST, popups.RECORD_POPUP): recorded(popups.RECORD_LIST, leave)})[None]
+
+    @cache
+    def lent(leave):
+        """The Lend step: the saved popups, then the redraw with the frozen rows."""
+        below = behind(None, redraw_rows)
+        chain, extra = descend(paint_rows)
+        rows_below = tuple(paint if n == adapter else n for n in below[adapter][0])
+        saved, more = step(popups.RESTORE, leave)
+        return (((popups.LEND, *saved), more), ((popups.LEND, *below[None][0]), below[None][1]),
+                ((popups.LEND, *rows_below, *chain), extra))
+
+    def after(slot, chain, late, rows):
+        """The function that keeps a frame, and each of its next steps."""
+        if slot.partition(".")[0] not in takes:
+            return chain, ()
+        start, endings = popups.keeper(chain), []
+        for leave in {frozenset((popups.LIVE, popups.SAVED)) if row == "end" else frozenset() for row in rows}:
+            if chain[-1] == popups.ASK:
+                endings.append(step(popups.SEND_FRAME, leave))
+            elif chain[-1] == popups.VISIT:
+                endings.extend(lent(leave))
+            elif late:
+                endings.append(step(popups.FINISH, leave))
+        return start, endings
+
     def measured(exclude=None):
-        return measure(paths, sites, slots, visitors, overlay, behind, size, exclude)
+        return measure(paths, sites, slots, visitors, overlay, behind, after, size, exclude)
 
     dialog_rows = ()
     if joined:
+        # The layer records its labels after the rows below have been copied.
+        own = lambda name: continuations(name, lambda n: direct[n] | handlers[n], terminal, size, set())[None]
+        layer_tails = {popups.LABELS: ("label", recorded(popups.LABELS)), popups.SHOW: ("text copy", own(popups.BEGIN)),
+                       popups.SUBMIT: ("refusal log", own(popups.LOG))}
+        layer_rows = [dict(task=task, prefix=path, pc=None, kind=kind, tail=tail, extra=extra, total=size(path + tail) + extra)
+                      for caller, (kind, (tail, extra)) in layer_tails.items()
+                      for task, path in sorted(set(paths[caller]))]
+        require({kind for kind, _ in layer_tails.values()} == {row["kind"] for row in layer_rows},
+                "Missing prefix of the popup layer")
         painters = prefixes(rows, callers, set(dialog_routes.WRITERS))
         dialog_rows = dialogs.measure(paths, sites, painters, to, behind, size)
         toolbar_rows = list(bars.measure(paths, sites, behind, size,
                                          lambda chain: owners.pixels_ready(chain, "xp_details_prepare")))
         # The other kind of owned presentation: a list kept while the next screen opens.
+        kept_ports = {kind: names - set(receipts["popup"].values()) for kind, names in kept_ports.items()}
         kept_ends.update(kept_routes.chunks(direct, descend, size))
         kept_ends.update(kept_routes.card(direct, physical["roots"], frames))
         kept_lists, receipts["KeptList"] = kept_routes.owners(functions, (work / "firmware.elf").read_bytes(), kept_ports)
@@ -1827,7 +1926,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         def kept_rebuild(name, group):
             for kind in kept_routes.ReaderLists.ENTRY if group == "ReaderList" else (None,):
                 tail, extra = behind(group + ".kept.rebuild", None, False, False, kind)[None]
-                require(not any(n.startswith(kept_routes.LIVE) for n in tail), f"A kept list has no live popup: {name}")
+                require(popups.LIVE not in tail, f"A kept list has no live popup: {name}")
                 yield kind or group, tail, extra
 
         kept_rows = list(kept_routes.measure(replay, paths, visitors, kept_lists, (owned,), kept_rebuild,
@@ -1854,6 +1953,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         dialog_routes.join(report, dialog_rows)
         dialog_routes.join(report, toolbar_rows, "toolbar")
         dialog_routes.join(report, kept_rows, "kept list")
+        dialog_routes.join(report, layer_rows, "popup layer")
     if in_memory:
         # The full run writes the evidence. This one only needs the totals.
         (out / "replay-resident.json").write_text(json.dumps(dict(elf=data["elf"], routes=report["routes"],

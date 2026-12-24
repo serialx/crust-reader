@@ -15,7 +15,7 @@ PARENT = "9a89aaf9df502682ad4812afcd62be74280b31d6183648a2a9e8322d70633b0c"
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
 sys.path.insert(0, str(HERE.parent))
 import sdk_painter
-from test_popup_resource import definition
+from test_popup_resource import definition, replace_once
 
 
 def extract(build):
@@ -27,10 +27,15 @@ def extract(build):
         "const char* optionLabel(unsigned i) const { return ownedStrings", "int updateWindow(", "void paintFrozenDialog(",
         "template <bool frozen>\n  void paintDialog(", "template <bool frozen, class Content,")]
     (build / "widget.inc").write_text("\n".join(widget))
-    saved = definition(header, "class SavedOptionDialog {") + ";"
+    capture = "  static std::unique_ptr<SavedOptionDialog> capture(const OptionPopup&);\n"
+    saved = replace_once(definition(header, "class SavedOptionDialog {") + ";", capture,
+                         capture + "  void paint(GfxRenderer&, int selection, bool hints = true) const;\n")
     methods = [definition(source, s) for s in (
-        "void OptionPopup::paintFrozen(", "std::unique_ptr<SavedOptionDialog> SavedOptionDialog::capture(",
-        "void SavedOptionDialog::paint(")]
+        "void OptionPopup::paintFrozen(", "std::unique_ptr<SavedOptionDialog> SavedOptionDialog::capture(")]
+    # Options.cpp draws the hints. The other steps are the shipping text.
+    hints = methods[0][methods[0].index("  const auto labels"):methods[0].index("  paintDialog<true>")]
+    methods[0] = replace_once(methods[0], hints, "  paintOptionHints(renderer);\n")
+    methods.append((HERE.parent / "reference/SavedOptionPaint.inc").read_text())
     methods[1] = methods[1].replace("makeUniqueNoThrow<", "allocate<")
     (build / "saved.inc").write_text("\n".join([saved, *methods]))
     # Isolate the option proposal before any list submission or refresh.

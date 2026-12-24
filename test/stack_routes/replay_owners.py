@@ -9,6 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from linked import require
+import popup_layer as popups
 import replay_dictionary as dictionary
 import replay_reader as reader
 import toolbar_replay as toolbar
@@ -121,7 +122,7 @@ def check_sources(root=ROOT):
     # crediting any exclusion. Check whole files, including negative premises.
     manifest = Path(__file__).with_name("replay-owners.sha256")
     lines = manifest.read_text().splitlines()
-    require(len(lines) == 62, "Incomplete replay ownership dependencies")
+    require(len(lines) == 63, "Incomplete replay ownership dependencies")
     for line in lines:
         digest, path = line.split()
         require(sha256((root / path).read_bytes()).hexdigest() == digest,
@@ -140,8 +141,8 @@ def check_sources(root=ROOT):
 # Message has no input and forgets on exit (xp-ui/src/utility/owner/message.rs:
 # 93-110, dialog.rs:189-190,409). scene.rs:114-119, src/components/
 # MenuPresentation.cpp:110-116 and lib/GfxRenderer/GfxRenderer.h:257-264,
-# 306-308 forget even the unwrapped root of an overlay. PopupPresentation.cpp:
-# 75-89,196-219 and popup.rs:155-203 reuse that root. Splash has no such exit.
+# 306-308 forget even the unwrapped root of an overlay. scene/overlay.rs (begin,
+# capture) reuses that root. Splash has no such exit.
 FOREIGN = {
     EPUB + "render": "epub-render",
     EPUB + "load_book": "epub-entry",
@@ -167,20 +168,22 @@ def exclusion(chain, mode, target):
         return reason
     if target == viewer_page.ROOT and (AFTER_JOIN in chain or any(n.startswith(BESIDE_VIEWER) for n in chain)):
         return "viewer-replaced"
+    # The question to a live source has the same owner as the popup that asks.
+    asked = popups.asker(chain)
     if target in COVER_SLOTS:
         # page/replay.rs:80-102 adopts COVER only for repeat + output.
-        # main.cpp:668 uses the false default. PopupPresentation.cpp:94
-        # forwards the caller's flag, :200,203 explicitly supply false.
+        # main.cpp:668 uses the false default. scene/overlay.rs forwards the
+        # caller's flag in xp_popup_layer_rows and supplies false in show.
         # Only SleepRows.cpp:12 can request repeat. A captured popup may
         # retain the loan after exit, even on a later rebuild.
         if any(n.startswith("SerialScreenshotState writeSerialScreenshot") for n in chain):
             return "single-screenshot"
-        if any(n.startswith("presentTransientPopup(") for n in chain):
+        if popups.transient(chain):
             return "single-popup"
         return None
     if target in KEYBOARD_SLOTS:
         if target != "xp_keyboard_replay":
-            if not any("PopupPresentation::" in n for n in chain):
+            if not popups.layered(chain):
                 return None  # Detached sleep pixels can outlive the activity.
             target = "xp_keyboard_replay"
     if target not in KNOWN:
@@ -190,18 +193,18 @@ def exclusion(chain, mode, target):
         return "silent-sync-join"
     if TOAST in chain and mode == "visit":
         # PluginEvents.cpp:497,548-550 passes a mutable std::string, never
-        # DROM. BaseTheme.cpp:615-618 takes the transient branch directly.
+        # DROM. scene/overlay.rs, submit: such a label never asks a live source.
         return "ram-toast"
     if viewer.POPUP in chain:
         # viewer/device/bands.rs, Underlay::popup, passes its own local source.
-        # BaseTheme.cpp:615-630,649-651 forbids fallback when provided.
+        # scene/overlay.rs, submit, has no fallback for a provided source.
         return "viewer-private-source"
     if "xp_native_home_restore_cover_underlay" in chain and target != "xp_home_replay":
         # home/bands.rs:123-133 checks owner, replay and embedded address.
         # ListBandChrome.cpp requires that exact root again before restore.
         return "home-receipt"
     if "xp_native_restore_navigation" in chain and target != "xp_splash_replay":
-        # popup.rs:56-69, PopupPresentation.cpp:260-266, GfxRenderer.h:266-298.
+        # popup.rs, PopupPresentation.cpp and GfxRenderer.h:266-298.
         # Only OwnedPresentation::visit or the exact renderer splash.
         return "navigation-origin"
     # epub/children/owned.rs:129-141, files/device/paint.rs:514-521,
@@ -209,14 +212,14 @@ def exclusion(chain, mode, target):
     # 405-412 require the exact menu/list slot. Selection passes its own
     # dictionary source (epub/children/selection_render.rs:106-114,
     # epub/children/publication.rs: current).
-    if chain[-1] == OPTION and chain[-2] in (
+    if len(asked) > 1 and asked[-1] == OPTION and asked[-2] in (
         EPUB + "present_list_popup",
         FILE_OPTIONS,
         "xp_ffi::app::epub::option_popup::selection::present",
     ):
         # epub/option_popup.rs: present_list_popup asks for the displayed reader list.
         # Files and Library ask for their own slot. All three hold this record.
-        if target == READER_LIST and chain[-2] in (EPUB + "present_list_popup", FILE_OPTIONS):
+        if target == READER_LIST and asked[-2] in (EPUB + "present_list_popup", FILE_OPTIONS):
             return None
         return "private-option-receipt"
     if SECTION in chain and TEXT_POPUP in chain and target != "xp_recorded_list_replay":
@@ -277,7 +280,7 @@ def exclusion(chain, mode, target):
         # Its grid popups at home.rs:462-477 precede preparation and
         # publication. load_covers runs afterwards or on a retry. Keep
         # those popups, restoration, frontlight, screenshots and sleep.
-        if home + "paint_frame" in chain and "xp_native_popup_band" in chain:
+        if home + "paint_frame" in chain and popups.DRAWN in chain:
             return "home-before-publish"
         if any(n in chain for n in SYNC_PROGRESS):
             return "manual-progress"
@@ -457,8 +460,9 @@ def reader_rows(chain, target):
     """
     if target != READER_LIST:
         return None
-    if len(chain) > 2 and tuple(chain[-2:]) == (FILE_OPTIONS, OPTION) and chain[-3] in SHELF_RENDER:
-        return (SHELF_RENDER[chain[-3]],)
+    asked = popups.asker(chain)
+    if len(asked) > 2 and tuple(asked[-2:]) == (FILE_OPTIONS, OPTION) and asked[-3] in SHELF_RENDER:
+        return (SHELF_RENDER[asked[-3]],)
     if LIBRARY_REBUILD in chain:
         return ("library",)
     # The percent popup is a child (children/activity.rs: render). No page level
@@ -508,7 +512,8 @@ def check_option_callers(direct):
 def check_joined_slots(slots):
     expected = {f"{owner}.PresentationSource.replay": name for owner, name in (JOINED | KO).items()}
     expected.update({
-        "Options.PresentationSource.use": "xp_option_visit",
+        "Popup.PresentationSource.use": popups.POPUP_VISIT,
+        "PopupLoan.PresentationSource.use": popups.LOAN_VISIT,
         "Options.PresentationRows.paint": "xp_option_paint",
         "Keyboard.DetachedRows.prepare": "xp_keyboard_prepare",
         "Keyboard.DetachedRows.releasePixels": "xp_keyboard_release_pixels",
@@ -537,7 +542,7 @@ def check_joined_sources(root=ROOT):
 def pixels_ready(chain, target):
     # keyboard/replay.rs:118-133 prepares before adoption, 175-179
     # returns immediately while operations is set. Popup capture prepares
-    # synchronously (PopupPresentation.cpp:75-89), serial does not release.
+    # synchronously (scene/overlay.rs: capture), serial does not release.
     # A teardown visit precedes unpublish in sleep.rs:175-181 (xp-ui).
     # release_pixels_into is later, in prepare_artwork:243. A background
     # rebuild after that release MUST keep the complete prepare suffix.
@@ -550,16 +555,17 @@ def pixels_ready(chain, target):
         return False
     if chain[-1].startswith("SerialScreenshotState writeSerialScreenshot"):
         return True
-    return (len(chain) >= 2 and chain[-1].startswith("(anonymous namespace)::PopupPresentation::Snapshot::prepare(")
-            and chain[-2].startswith("(anonymous namespace)::PopupPresentation::capture("))
+    return tuple(chain[-2:]) == (popups.CAPTURE, popups.PREPARE)
 
 
 def check_joined_sites(sites):
     # Missing line tables or an unrecognised inline frame must not silently
     # lose an operation just because some other caller uses the same kind.
     for start, mode, kinds in (
-        ("(anonymous namespace)::PopupPresentation::Snapshot::prepare(", "detached", {"band", "prepare"}),
-        ("(anonymous namespace)::PopupPresentation::rows(", "detached", {"releasePixels"}),
+        (popups.PREPARE, "detached", {"prepare"}),
+        (popups.PAINT, "detached", {"band"}),
+        (popups.RESET, "detached", {"release"}),
+        (popups.OPERATIONS["releasePixels"], "detached", {"releasePixels"}),
         ("PresentationSource::deliver(", "detached", {"band"}),
         ("SerialScreenshotState writeSerialScreenshot", "detached", {"prepare", "release", "band"}),
         ("<xp_ui::boot::sleep::rows::Rows<", "sleep", {"prepare", "release", "band"}),

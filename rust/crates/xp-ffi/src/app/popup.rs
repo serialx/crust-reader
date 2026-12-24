@@ -35,7 +35,6 @@ const _: () = assert!(core::mem::size_of::<Facts>() == 40);
     not(feature = "app-test")
 ))]
 extern "C" {
-    fn xp_native_book_index_complete();
     fn xp_native_restore_navigation(expected: super::scene::list::Replay) -> bool;
 }
 
@@ -55,7 +54,7 @@ pub(super) fn book_index_complete() {
     let _guard = unsafe {
         ((app.runtime.render_owned_by_current_task_retire_p18)() == 0).then(|| app.render_lock())
     };
-    unsafe { xp_native_book_index_complete() };
+    unsafe { super::scene::overlay::clear_canvas() };
 }
 
 #[cfg(all(
@@ -239,6 +238,120 @@ pub(super) unsafe fn record_label(
     }
 }
 
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(test, feature = "app-test"))
+))]
+/// Record a label and its bar. The font walks of both calls do not nest.
+#[inline(never)]
+pub(super) unsafe fn label(
+    app: &super::App,
+    text: *const u8,
+    value: i16,
+    plan: &mut crate::ui_plan::Plan,
+) {
+    let mut facts = Facts::default();
+    (app.resources.popup_facts)(&mut facts);
+    let text = core::ffi::CStr::from_ptr(text.cast()).to_bytes();
+    let bounds = label_bounds(&facts, text);
+    let percent = (value != i16::MIN).then_some(value.clamp(0, 255) as u8);
+    record_label(&facts, bounds, text, percent, plan);
+}
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(test, feature = "app-test"))
+))]
+/// Record a bar whose label is gone.
+#[inline(never)]
+pub(super) unsafe fn record_bar(
+    app: &super::App,
+    box_: [i32; 4],
+    value: i16,
+    plan: &mut crate::ui_plan::Plan,
+) {
+    let mut facts = Facts::default();
+    (app.resources.popup_facts)(&mut facts);
+    let [x, y, w, h] = box_;
+    let Some((bar, fill)) = facts.layout.progress(
+        Bounds { x, y, w, h }.as_rect(),
+        facts.progress_height,
+        value.into(),
+        facts.progress_clamp != 0,
+    ) else {
+        return;
+    };
+    let (target, _) = target();
+    let (clip, orientation) = (target.glyphs.clip, target.glyphs.orientation);
+    let paint = |black: u8| u8::from(black == 0);
+    if facts.progress_outline != 0 {
+        crate::ui_plan::xp_ui_plan_shape(
+            plan,
+            &Command {
+                kind: Kind::Stroke as u8,
+                rect: bar.as_rect(),
+                width: 1,
+                paint: paint(facts.progress_outline_black),
+                ..Command::default()
+            },
+            clip,
+            orientation,
+        );
+    }
+    if fill > 0 {
+        crate::ui_plan::xp_ui_plan_shape(
+            plan,
+            &Command {
+                kind: Kind::Fill as u8,
+                rect: Bounds { w: fill, ..bar }.as_rect(),
+                paint: paint(facts.progress_fill_black),
+                ..Command::default()
+            },
+            clip,
+            orientation,
+        );
+    }
+}
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(test, feature = "app-test"))
+))]
+#[inline(never)]
+unsafe fn over_bands(message: *const u8, bounds: &mut [i32; 4], percent: i32) -> bool {
+    use super::epub::display::{Physical, Query};
+    use super::scene::overlay;
+    let Some(app) = super::app() else {
+        return false;
+    };
+    if app.epub.query(Query::UsesBandPath) == 0 {
+        return false;
+    }
+    if !message.is_null() {
+        *bounds = overlay::bounds(app, message);
+    }
+    let request = overlay::Request {
+        message,
+        bounds,
+        progress: percent,
+        refresh: fast,
+        options: ptr::null(),
+    };
+    overlay::xp_popup_submit(&request, ptr::null(), false);
+    true
+}
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(test, feature = "app-test"))
+))]
+pub(in crate::app) unsafe extern "C" fn fast(_: *mut core::ffi::c_void) {
+    (super::app().unwrap().resources.refresh)(xp_ui::scene::Refresh::Fast as u8)
+}
+
 impl Resources {
     pub unsafe fn popup_draw(&self, text: Text) -> Rect {
         #[cfg(any(test, feature = "app-test"))]
@@ -249,16 +362,10 @@ impl Resources {
         {
             #[cfg(all(feature = "display-uc8253", target_os = "none"))]
             {
-                let mut rect = Rect::default();
-                if xp_native_popup_band(
-                    text.data,
-                    &mut rect,
-                    0,
-                    #[cfg(not(feature = "band-only"))]
-                    false,
-                    ptr::null(),
-                ) {
-                    return rect;
+                let mut bounds = [0; 4];
+                if over_bands(text.data, &mut bounds, 0) {
+                    let [x, y, w, h] = bounds.map(|v| v as i16);
+                    return Rect { x, y, w, h };
                 }
             }
             self.popup_direct(text)
@@ -284,15 +391,8 @@ impl Resources {
         {
             #[cfg(all(feature = "display-uc8253", target_os = "none"))]
             {
-                let mut bounds = rect;
-                if xp_native_popup_band(
-                    ptr::null(),
-                    &mut bounds,
-                    percent,
-                    #[cfg(not(feature = "band-only"))]
-                    false,
-                    ptr::null(),
-                ) {
+                let mut bounds = [rect.x, rect.y, rect.w, rect.h].map(i32::from);
+                if over_bands(ptr::null(), &mut bounds, percent) {
                     return;
                 }
             }

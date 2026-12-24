@@ -101,13 +101,14 @@ def rebind_library(routes, one, bind, proof, library_open):
         if label.startswith("files-popup-"):
             tail = row["segments"][5:]
             add(label.replace("files-", "library-"), render + tail)
-    # Rechecking an option popup uses the same header recorder against
+    # Rechecking the list for an option popup uses the same header recorder against
     # the saved sample, below the same list freeze callback.
     head = routes["native-librarylist-header-truncate-sd-open"]["segments"]
     popup = routes["library-popup-theme"]["segments"]
-    visit = popup.index(one("(anonymous namespace)::visit(XpReaderListDelivery&"))
-    add("library-popup-header-truncate-sd-open", popup[:visit+1] + [one("ListBandPresentation::prepare(XpUiPaint")]
-        + head[head.index(one("prepareShelf("))+1:])
+    question = proof["popup question"]
+    visit = question.index(one("(anonymous namespace)::visit(XpReaderListDelivery&"))
+    add("library-popup-header-truncate-sd-open", popup[:popup.index(question[0])] + question[:visit+1]
+        + [one("ListBandPresentation::prepare(XpUiPaint")] + head[head.index(one("prepareShelf("))+1:])
     measure = routes["native-librarylist-measure-sd-open"]["segments"]
     fit = "<xp_ffi::app::text_fit::Fit>::"
     add("library-split-sd-open", measure[:10] + [fit + "wrap"] + measure[measure.index(fit + "next_line"):])

@@ -15,15 +15,18 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE.parent))
 from p23 import check as p23
-from p23.check import definition, replace_once
+from p23.check import definition, replace_once  # noqa: E402
+sys.path.insert(0, str(HERE.parent / "popup"))
+from library import lending  # noqa: E402
 
 P23 = p23.HERE
 METHODS = ("releaseDetachedRows", "deliver", "prepare", "collect", "recordList", "freezeResources", "paintRows",
-           "prepareRaster", "prepareWhite", "stamp", "reservePopupPlans", "recordPopups", "restorePopups",
+           "prepareRaster", "prepareWhite", "stamp", "reservePopupPlans", "capturePopup", "restorePopups",
            "submitPopup", "operationSignature", "checkPixels", "install")
 
 
-def frame(edit):
+def frame(edit, *more):
+    """The list frame with METHODS. `more` names further definitions of ListBandPresentation.cpp."""
     listing = edit(ROOT / "src/components/ListBandPresentation.cpp")
     header = edit(ROOT / "src/components/ListBandPresentation.h")
     charge = listing.index("constexpr size_t planArrayOverhead")
@@ -35,7 +38,10 @@ def frame(edit):
         "ListBandPresentation::~ListBandPresentation(",
         "size_t ListBandPresentation::planBytes(", "uint32_t ListBandPresentation::feed(")]
     parts.insert(5, definition(listing, "struct ListBandPresentation::Frozen {") + ";")
+    parts += [definition(listing, "struct RustRecording {") + ";",
+              'extern "C" XpUiPlan* xp_popup_record(const RustRecording* request);', lending(listing)]
     parts += [definition(listing, f"bool ListBandPresentation::{name}(") for name in METHODS]
+    parts += [definition(listing, signature) for signature in more]
     return replace_once("\n".join(parts), "makeUniqueNoThrow<OwnedPlan[]>(length)", "planSlots<OwnedPlan[]>(length)") + "\n"
 
 

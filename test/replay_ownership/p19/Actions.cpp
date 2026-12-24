@@ -299,9 +299,7 @@ struct OptionPopup {
   void paintFrozen(GfxRenderer&, int) const { assert(false); }
   void paintFrozenDialog(GfxRenderer&, int) const { assert(false); }
 };
-struct SavedOptionDialog {
-  void paint(GfxRenderer&, int, bool = true) const { assert(false); }
-};
+struct SavedOptionDialog;
 struct ListBandPresentation;
 template <class T, class... Args>
 std::unique_ptr<T> makeUniqueNoThrow(Args&&... args) {

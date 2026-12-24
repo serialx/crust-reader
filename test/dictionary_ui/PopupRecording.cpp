@@ -181,9 +181,7 @@ struct OptionPopup {
     renderer.plan->calls << " dialog " << selection;
   }
 };
-struct SavedOptionDialog {
-  void paint(GfxRenderer&, int, bool = true) const { assert(false); }
-};
+struct SavedOptionDialog;
 template <class T, class... Args>
 auto makeUniqueNoThrow(Args&&... args) {
   if constexpr (std::is_array_v<T>) {
@@ -270,7 +268,7 @@ struct ListBandPresentation {
   void includeHeaderMetrics() {}
   size_t planBytes() const;
   bool reservePopupPlans(unsigned);
-  bool recordPopups(const Popup*, unsigned, unsigned);
+  bool capturePopup(const Popup&, unsigned);
   bool restorePopups();
 
   // recordList drives the KOReader error footer through its actual scan and retry loop.
@@ -296,6 +294,20 @@ struct ListBandPresentation {
   }
 };
 #include "methods.inc"
+// Each frame has its own renderer. The request has the address of a field of its frame.
+static GfxRenderer& popupRenderer(const RustRecording& request) {
+  auto* at = reinterpret_cast<uint8_t*>(request.generation) - offsetof(ListBandPresentation, fontGeneration);
+  return reinterpret_cast<ListBandPresentation*>(at)->renderer;
+}
+static void popupHeaderMetrics() {}
+bool ListBandPresentation::prepareMessages(const Popup* messages, unsigned length) {
+  if (!reservePopupPlans(1)) return false;
+  const RustRecording request{messages, 24 * 1024 - planBytes(), &fontGeneration, popupUnderlay, listPlan != nullptr};
+  popupPlans[0].reset(
+      recordPopups(renderer, messages, length, request.budget, fontGeneration, popupUnderlay, request.list));
+  popupCount = popupPlans[0] != nullptr;
+  return popupCount;
+}
 
 using Frame = ListBandPresentation;
 using Popup = Frame::Popup;

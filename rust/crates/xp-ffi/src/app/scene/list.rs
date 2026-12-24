@@ -192,7 +192,7 @@ unsafe fn record(
     None
 }
 
-unsafe fn log_failure(message: &[u8]) {
+pub(in crate::app) unsafe fn log_failure(message: &[u8]) {
     if let Some(app) = crate::app::app() {
         (app.epub.log)(
             1,
@@ -524,4 +524,4 @@ mod layered;
 #[allow(dead_code)]
 pub(in crate::app) mod layers;
 #[allow(dead_code)]
-mod record;
+pub(in crate::app) mod record;

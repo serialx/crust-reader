@@ -1,6 +1,7 @@
 """Physical successors for the resident X3 inventory. Every inserted hop is checked by linked.routes."""
 
 import json
+import popup_layer as popups
 import re
 import settings_section
 import split_frames
@@ -304,8 +305,8 @@ def qualify(spec, functions, blocks, att, work, proof):
     prepare = one("(anonymous namespace)::SimpleBands::prepare(")
     stamp = one("ListBandPresentation::stamp(")
     assert f"<{callback}>" in blocks[owner] and f"<{freeze}>" in blocks[prepare]
-    bind("xp_ui_plan_scene", callback, "rust/crates/xp-ffi/src/ui_plan.rs:1557 and src/components/ListBandPresentation.cpp:486-499")
-    bind(callback, freeze, "src/components/ListBandPresentation.cpp:489 and src/components/SimpleScreenPresentation.cpp:344")
+    bind("xp_ui_plan_scene", callback, "rust/crates/xp-ffi/src/ui_plan.rs:1557 and src/components/ListBandPresentation.cpp, recordList")
+    bind(callback, freeze, "src/components/ListBandPresentation.cpp, recordList, and src/components/SimpleScreenPresentation.cpp:344")
     capture = ["xp_native_simple_band_prepare", prepare, one("ListBandPresentation::prepare("),
                one("ListBandPresentation::freezeResources("), *([record] if record in blocks else []), "xp_ui_plan_scene", callback, freeze, stamp]
     session = "<xp_ffi::app::epub::EpubSession>::"
@@ -443,19 +444,22 @@ def qualify(spec, functions, blocks, att, work, proof):
                 replay = "xp_reader_list_replay"
                 rows = "xp_ffi::app::epub::children::displayed::list_rows"
                 loan = one("replayReaderList(")
+                lent = one("(anonymous namespace)::visit(XpReaderListDelivery&")
                 deliver = one("ListBandPresentation::deliver(")
                 request = "xp_ffi::app::epub::option_popup::rows::submit"
-                use = "xp_option_visit"
-                visited(request, use)
-                popup = one(deliver, "::{lambda(void*, PopupRequest const&)")
-                bind(request, replay, "src/components/ReaderListPresentation.cpp, recordReaderList: args.replay")
-                bind(deliver, use, "rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs, submit")
-                bind(use, popup, "src/components/ListBandPresentation.cpp:425, rows.popup")
-                record = one("ListBandPresentation::recordPopups(")
-                chain[i+1:i+1] = [request, replay, rows, "xp_native_simple_band_prepare", loan,
-                                  one("(anonymous namespace)::visit(XpReaderListDelivery&"),
-                                  deliver, use, popup, one("ListBandPresentation::submitPopup("),
-                                  record, one(record, "::{lambda(XpUiPlan&)")]
+                # The list gives its checked frame away and its route returns. The popup is
+                # recorded on that frame (popup_layer.py: Take, then Popup).
+                visited(popups.ASK, popups.POPUP_VISIT)
+                bind(popups.ASK, replay, "src/components/ReaderListPresentation.cpp, recordReaderList: args.replay")
+                bind(deliver, popups.POPUP_VISIT, "rust/crates/xp-ffi/src/app/scene/overlay.rs, ask")
+                bind(popups.RECORD_POPUP, popups.LIST_ITEM, "rust/crates/xp-ffi/src/app/scene/overlay.rs, above_list")
+                dialog = one(popups.DIALOG)
+                painter = one("ListBandPresentation::capturePopup(")
+                proof["popup question"] = [popups.ABOVE, popups.ASK, replay, rows, "xp_native_simple_band_prepare", loan,
+                                           lent, deliver, popups.POPUP_VISIT]
+                chain[i+1:chain.index(one(popups.DIALOG_PAINT))] = [
+                    request, popups.ABOVE, popups.SEND_FRAME, popups.SUBMIT_FRAME, painter, popups.RECORD_LIST,
+                    popups.RECORD_POPUP, popups.LIST_ITEM, popups.ABOVE_LIST, popups.LIVE, popups.TOOLBAR, dialog]
         # Charge the OPF parser unless load calls run directly after inlining.
         load = "xp_ffi::app::epub::book_owner::load::operation"
         document = "xp_ffi::app::epub::book_owner::package::document"
@@ -1099,7 +1103,7 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
     if original in chain and chain[chain.index(original)+1].startswith("RustActivityAdapter::publishRustScene("):
         chain[i:chain.index(original)+1] = prefix + prepare[:1] + [one("RustActivityAdapter::finishPaintedScene(")]
         return
-    source = "src/components/ListBandPresentation.cpp:469-499 and " + owner + "::render"
+    source = "src/components/ListBandPresentation.cpp, recordList, and " + owner + "::render"
     bind(callback, freeze, source)
     path = prefix + prepare + capture[3:-2] + [freeze]
     if owner == "FileBrowserActivity" and (hints in chain or any(n.startswith("GfxRenderer::drawUiText(") for n in chain)):

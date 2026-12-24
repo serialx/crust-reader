@@ -67,7 +67,25 @@ struct RenderLock {
   static bool heldByCaller() { return true; }
   bool ownsLock() const { return true; }
 };
-static bool presentTransientPopup(GfxRenderer&, const PopupRequest&) {
+bool esp_ptr_in_drom(const char*) { return true; }
+#include "../reference/PopupRecord.inc"
+static GfxRenderer& popupRenderer(const RustRecording&) { return renderer; }
+static void popupHeaderMetrics() { abort(); }
+// The entry of the popup layer for a source that keeps its frame. popup/Sources.cpp runs the shipping text.
+extern "C" bool xp_popup_submit(const PopupRequest* request, const PresentationSource* provided, bool canvas) {
+  const auto* source = provided ? provided : renderer.presentationSource();
+  struct Update {
+    const PopupRequest& request;
+    bool drawn;
+  } update{*request, false};
+  if (source && !canvas && (provided || !OwnedPresentation::from(renderer.displayedSource())))
+    source->withPresentationRows(
+        [](void* raw, PresentationRows& rows) {
+          auto& update = *static_cast<Update*>(raw);
+          update.drawn = rows.popup && rows.popup(rows.owner, update.request);
+        },
+        &update);
+  if (update.drawn || provided) return update.drawn;
   trace << " transient";
   return true;
 }

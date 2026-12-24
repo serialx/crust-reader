@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 
 from linked import _elf_words, require
+import popup_layer as popups
 import replay_reader as reader
 
 BANDS = "xp_ffi::app::epub::children::lookup_bands::"
@@ -120,7 +121,7 @@ def exclusion(chain, target):
         # same rule for the Details cover in replay_owners.py.
         if any(n.startswith("SerialScreenshotState writeSerialScreenshot") for n in chain):
             return "single-screenshot"
-        if any(n.startswith("presentTransientPopup(") for n in chain):
+        if popups.transient(chain):
             return "single-popup"
     return None
 

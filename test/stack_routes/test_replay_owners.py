@@ -54,11 +54,12 @@ class ReplayOwnership(unittest.TestCase):
         sites = {toast: [dict(kind=replay.REPLAY, mode=m, pc=m) for m in ("visit", "capture")]}
         slots = {replay.REPLAY: {"reader": "xp_qr_replay", "boot": "xp_splash_replay"}}
 
-        def behind(slot, visitor, repeat):
+        def behind(slot, visitor, repeat, *late):
             n = slots[replay.REPLAY][slot]
             return {k: ((n, "nested"), 500 if slot == "reader" else 0) for k in (n, "nested")}
 
-        result = replay.measure(paths, sites, slots, {toast: "visitor"}, {}, behind, len, owners.exclusion)
+        result = replay.measure(paths, sites, slots, {toast: "visitor"}, {}, behind,
+                                lambda *_: ((), ()), len, owners.exclusion)
         self.assertEqual(len(result["routes"]), 2)
         self.assertEqual(result["maxima"]["loop/nested"]["prefix"][0], owners.BEFORE_SLEEP)
         self.assertEqual({r["prefix"][0]: r["total"] for r in result["routes"]},

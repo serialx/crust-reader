@@ -15,7 +15,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE.parent))
 from kept import check as record  # noqa: E402
-from kept.check import replace_once  # noqa: E402
+from kept.check import library, replace_once  # noqa: E402
 
 APP = ROOT / "rust/crates/xp-ffi/src/app"
 COPY = APP / "epub/kept_list.rs"
@@ -78,6 +78,7 @@ def build(work, fault=None):
                    check=True, cwd=ROOT / "rust", env=env)
     archive = work / "probe.a"
     subprocess.run([*rustc, "--crate-type=staticlib", "--extern", f"xp_ui={work / 'libxp_ui.rlib'}",
+                    *library(work, text),
                     work / "probe.rs", "-o", archive], check=True, cwd=ROOT / "rust", env=env)
     return record.run(work, HERE / "Screens.cpp", archive)
 

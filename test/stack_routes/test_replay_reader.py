@@ -6,6 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from linked import ConfigError
+import popup_layer as popups
 import replay
 import replay_owners as owners
 import replay_reader as reader
@@ -190,14 +191,12 @@ class ReaderReplay(unittest.TestCase):
 
     def test_only_a_notice_reaches_the_label_popup(self):
         page = labels()
-        option = reader.OPTION_VISIT
-        notice = reader.ANON + "drawSourcePopup(GfxRenderer const&)::_FUN(void*, PresentationRows&)"
-        for visitor in (option, notice):
-            self.assertEqual(page.outgoing(visitor, {page.list_action}, visitor, reader.ROOT, ()), {page.request})
+        visitor = popups.POPUP_VISIT
+        self.assertEqual(page.outgoing(visitor, {page.list_action}, visitor, reader.ROOT, ()), {page.request})
+        # A loan of the rows never asks for a popup.
+        self.assertEqual(page.outgoing(popups.LOAN_VISIT, {page.list_action}, popups.LOAN_VISIT, reader.ROOT, ()), set())
         self.assertEqual(page.outgoing("ScreenshotUtil::f", {page.list_action}, "ScreenshotUtil::f", reader.ROOT, ()), set())
-        # The label update refuses an option dialog before it allocates.
-        self.assertEqual(page.outgoing(page.request, {page.popup}, option, reader.ROOT, ()), set())
-        self.assertEqual(page.outgoing(page.request, {page.popup}, notice, reader.ROOT, ()), {page.popup})
+        self.assertEqual(page.outgoing(page.request, {page.popup}, visitor, reader.ROOT, ()), {page.popup})
 
     def test_only_reader_overlays_and_sleep_can_cover_a_page(self):
         def reason(*chain, target=reader.ROOT):
@@ -212,17 +211,17 @@ class ReaderReplay(unittest.TestCase):
         # Nothing is excluded for the XTC page.
         for name in (*reader.REPLACED, EPUB + "load_book", owners.AFTER_JOIN):
             self.assertIsNone(reason(name, target=xtc.ROOT))
-        for name in ("SerialScreenshotState writeSerialScreenshot(...)", "presentTransientPopup(...)"):
+        for name in ("SerialScreenshotState writeSerialScreenshot(...)", popups.SHOW):
             self.assertIsNone(reason(name, target="xp_xtc_prepare"))
         # Only sleep asks for an EPUB capture that can be prepared again.
         for target in sorted(reader.REPEATABLE):
             self.assertEqual(reason("SerialScreenshotState writeSerialScreenshot(...)", target=target),
                              "single-screenshot")
-            self.assertEqual(reason("presentTransientPopup(...)", target=target), "single-popup")
+            self.assertEqual(reason(popups.SHOW, target=target), "single-popup")
             self.assertIsNone(reason("xp_native_sleep_capture", target=target))
         self.assertLessEqual({"xp_reader_action_prepare", "xp_reader_action_release_pixels"}, reader.REPEATABLE)
         for target in reader.DETACHED - reader.REPEATABLE:
-            self.assertIsNone(reason("presentTransientPopup(...)", target=target))
+            self.assertIsNone(reason(popups.SHOW, target=target))
 
 
 if __name__ == "__main__":

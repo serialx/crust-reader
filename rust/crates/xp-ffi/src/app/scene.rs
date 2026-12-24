@@ -451,6 +451,12 @@ pub(super) mod kept_list;
     target_os = "none",
     not(feature = "app-test")
 ))]
+pub(super) mod overlay;
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
 pub(super) mod shown;
 
 pub(super) fn wire(scene: &xp_ui::scene::Scene<'_>) -> SceneView {

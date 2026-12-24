@@ -155,9 +155,12 @@ class ListBandPresentation {
   }
   bool reproducesOriginal();
   PresentationSource* publishRecord();
+  static bool take(PresentationRows& rows);
+  static bool sendPopup(ListBandPresentation* taken, const PopupRequest& request);
+  static bool lend(ListBandPresentation* taken, PresentationSource::Use use, void* context);
+  static bool finish(DetachedRows& rows);
   const HeaderSample* savedHeader() const { return original ? &original->status : nullptr; }
   bool prepareOption(const Popup& popup);
-  bool prepareMessages(const Popup* messages, unsigned length);
   // Record one more label above the raster, each in its own plan. INT16_MIN draws no progress bar.
   bool addMessage(const char* message, int16_t value) {
     Popup label{};
@@ -215,7 +218,8 @@ class ListBandPresentation {
   uint16_t completedRows = 0;
 #ifndef XP_HOME_BAND_TEST
   bool publishPopup = true;
-  bool popupsDeferred = false;
+  bool popupsDeferred : 1 = false;
+  bool taken : 1 = false;  // The visitor owns this frame now.
 #endif
   unsigned calls = 0;
 
@@ -244,10 +248,14 @@ class ListBandPresentation {
   bool recordList(Freeze freeze, void* owner);
   std::unique_ptr<OwnedPlan[]> popupPlans;
   unsigned popupCount = 0;
+  void lendRows(PresentationSource::Use use, void* context);
 #ifndef XP_HOME_BAND_TEST
   bool reservePopupPlans(unsigned length);
-  bool recordPopups(const Popup* popups, unsigned length, unsigned index);
-  bool capturePopup(const Popup& popup, unsigned index) { return recordPopups(&popup, 1, index); }
+  bool capturePopup(const Popup& popup, unsigned index);
+  static bool popup(void* owner, const PopupRequest& request);
+  static const DetachedRows::Operations WITHOUT_POPUPS;
+  // Only the receipt of a published list stays when its route returns.
+  bool outlivesRoute() const { return original && publishPopup && !raster; }
   bool restorePopups();
   bool submitPopup(const PopupRequest& request);
   bool checkPixels(uint32_t expected);

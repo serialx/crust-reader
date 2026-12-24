@@ -1,5 +1,6 @@
 //! The shipping kept modules with small activities. An activity shows one frame, leaves and is
 //! then overwritten and freed, so a kept screen that still reads it fails.
+extern crate layer as _;
 use core::ffi::c_void;
 use std::{
     alloc::{GlobalAlloc, Layout, System},

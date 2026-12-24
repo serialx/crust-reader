@@ -1,21 +1,29 @@
 //! The shipping scene/kept.rs with one owner whose only operand is the number that it paints.
 #![allow(dead_code)]
 
-mod app {
-    /// check.py lets kept.rs allocate here, so that Kept.cpp can refuse the memory.
-    pub mod heap {
-        use std::alloc::{alloc as system, Layout};
+extern crate layer as _;
+
+/// Kept.cpp can refuse each allocation.
+struct Refusable;
+unsafe impl std::alloc::GlobalAlloc for Refusable {
+    unsafe fn alloc(&self, layout: std::alloc::Layout) -> *mut u8 {
         extern "C" {
             fn permit() -> bool;
         }
-        pub unsafe fn alloc(layout: Layout) -> *mut u8 {
-            if permit() {
-                system(layout)
-            } else {
-                std::ptr::null_mut()
-            }
+        if permit() {
+            std::alloc::System.alloc(layout)
+        } else {
+            std::ptr::null_mut()
         }
     }
+    unsafe fn dealloc(&self, p: *mut u8, layout: std::alloc::Layout) {
+        std::alloc::System.dealloc(p, layout)
+    }
+}
+#[global_allocator]
+static HEAP: Refusable = Refusable;
+
+mod app {
     pub mod scene {
         pub mod list {
             type Raw = *mut core::ffi::c_void;

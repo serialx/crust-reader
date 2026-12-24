@@ -1,4 +1,7 @@
-"""Compare the live native recording calls with the Rust layout on identical measurements."""
+"""Compare the native recording calls with the Rust layout on identical measurements.
+
+The native recorder and the native popup layer are their last revision, in replay_ownership/reference.
+"""
 import os
 import re
 from pathlib import Path
@@ -22,8 +25,7 @@ def generate(work):
     theme = (COMPONENTS / "themes/BaseTheme.cpp").read_text()
     ko = (COMPONENTS / "KOReaderBands.cpp").read_text()
     (work / "replay_receipt.inc").write_text(definition(header, "void replay(const Receipt&"))
-    (work / "popup.inc").write_text(definition(header, "struct Popup {") + ";\n" +
-                                    definition(header, "bool capturePopup("))
+    (work / "popup.inc").write_text(definition(header, "struct Popup {") + ";\n")
     (work / "ko.inc").write_text(definition(ko, "case XP_KO_HINTS:"))
     parts = [definition(header, "class UiPlanMetrics {") + ";"]
     parts.extend(definition(theme, sig) for sig in (
@@ -32,14 +34,17 @@ def generate(work):
     parts.append(source[start:source.index(";", start) + 1])
     parts.append(definition(source, "size_t ListBandPresentation::planBytes("))
     parts.extend(definition(source, "bool ListBandPresentation::" + method + "(") for method in (
-        "stamp", "recordList", "reservePopupPlans", "recordPopups", "restorePopups", "prepareMessages"))
+        "stamp", "recordList", "reservePopupPlans", "capturePopup", "restorePopups"))
+    parts.insert(-2, definition(source, "struct RustRecording {") +
+                 ";\nextern \"C\" XpUiPlan* xp_popup_record(const RustRecording* request);")
+    parts.append((REFERENCE / "PopupRecord.inc").read_text())
     (work / "methods.inc").write_text("\n".join(parts))
 
 
 def replay_methods(work):
     labels = (REFERENCE / "ReaderActionPresentation.h").read_text()
     action = (REFERENCE / "ReaderActionPresentation.cpp").read_text()
-    popup = (COMPONENTS / "PopupPresentation.cpp").read_text()
+    popup = (REFERENCE / "PopupPresentation.cpp").read_text()
     # Expose the snapshot and saved operands for assertions. Keep the production methods intact.
     overlay = definition(popup, "class PopupPresentation final").replace(
         "class PopupPresentation final", "struct PopupPresentation final")
@@ -52,7 +57,7 @@ def replay_methods(work):
         definition(action, "struct ReaderActionPresentation::Detached {") + ";",
         definition(action, "bool ReaderActionPresentation::replay("),
         overlay + ";",
-        definition(popup, "bool restorePopupUnderlay("),
+        definition((COMPONENTS / "PopupPresentation.cpp").read_text(), "bool restorePopupUnderlay("),
     ]
     (work / "replay.inc").write_text("\n".join(parts))
 

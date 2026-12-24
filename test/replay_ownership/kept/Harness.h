@@ -1,4 +1,4 @@
-// The shipping record and popup of the renderer, with stand-ins for the band painter.
+// The shipping record of the renderer and the shipping popup layer, with stand-ins for the band painter.
 #pragma once
 #include <Memory.h>
 #include <PresentationSource.h>
@@ -51,7 +51,6 @@ class GfxRenderer {
 struct BaseTheme {
   static Rect popupBounds(GfxRenderer&, const char* text) { return {0, 0, int(strlen(text)), 20}; }
 };
-static bool esp_ptr_in_drom(const void*) { return false; }
 
 // A picture is one number per byte. A popup adds one for each message.
 struct Picture {
@@ -105,10 +104,6 @@ struct ListBandPresentation {
     mutable Popup popups[2];
     mutable uint32_t popupOrOutsideDigest = 0;
   };
-  Picture picture{};
-  bool (*paint)(void*, const XpGlyphTarget&) = nullptr;
-  void* owner = nullptr;
-  unsigned messages = 0;
   ListBandPresentation(GfxRenderer&, const XpUiScene&) {}
   void replay(const Receipt&) {}
   bool prepare(const XpUiPaint&, Freeze, bool) { return true; }
@@ -116,29 +111,6 @@ struct ListBandPresentation {
   static bool deliver(std::unique_ptr<ListBandPresentation>, PresentationSource::Use, void*, DetachedRows*) {
     return false;
   }
-  void accountUnderlay(size_t) {}
-  bool prepareRaster(bool (*callback)(void*, const XpGlyphTarget&), void* context, void*, uint8_t*) {
-    paint = callback;
-    owner = context;
-    return true;
-  }
-  bool prepareMessages(const Popup*, unsigned count) {
-    messages = count;
-    return true;
-  }
-  const uint8_t* preparedBand(int first, int rows) {
-    XpGlyphTarget band{};
-    band.buffer = picture.pixels;
-    band.bufferLen = rows * residentpanel::stride();
-    band.originY = first;
-    band.rows = rows;
-    if (!paint(owner, band)) return nullptr;
-    for (size_t i = 0; i < band.bufferLen; ++i) picture.pixels[i] += messages;
-    return picture.pixels;
-  }
-  bool install(bool) { return installs; }
-  uint8_t* redrawRasterStrip() { return picture.pixels; }
-  size_t planBytes() const { return 0; }
 };
 #include "leaves.inc"
 // p34 checks the owner of this redraw, app/scene/shown.rs.
@@ -156,3 +128,59 @@ extern "C" bool xp_screen_redraw(const PresentationSource* source) {
 }
 #include "list.inc"
 #include "popup.inc"
+
+// What the popup layer (popup/layer.rs) asks of this world. A label adds one to every byte.
+struct XpUiPlan {
+  bool clear;
+  uint32_t drawn;
+};
+extern "C" {
+bool xp_ui_plan_replay(const XpUiPlan* plan, const XpGlyphTarget* band) {
+  for (uint32_t i = 0; i < band->bufferLen; ++i) band->buffer[i] += plan->drawn;
+  return true;
+}
+size_t xp_ui_plan_bytes(const XpUiPlan*) { return 0; }
+void layer_draw(XpUiPlan* plan, uint8_t, const void*, int16_t) { ++plan->drawn; }
+bool layer_flash(const uint8_t*) { return false; }
+void layer_bounds(const char* text, int32_t* out) {
+  const Rect box = BaseTheme::popupBounds(renderer, text);
+  out[0] = box.x, out[1] = box.y, out[2] = box.width, out[3] = box.height;
+}
+void layer_target(XpGlyphTarget* out) {
+  *out = {};
+  out->width = residentpanel::width();
+  out->height = residentpanel::height();
+  out->stride = residentpanel::stride();
+  out->orientation = renderer.angle;
+}
+void layer_turn(uint8_t angle) { renderer.angle = static_cast<GfxRenderer::Orientation>(angle); }
+bool layer_inverted() { return false; }
+uint32_t layer_generation() { return 1; }
+void layer_release_fonts() { fonts.releaseSdFontCaches(); }
+void layer_detach(void*) {}
+void layer_log(const char*, size_t) {}
+int32_t layer_held() { return 1; }
+void* layer_lock() { abort(); }
+void layer_unlock(void*) { abort(); }
+void* layer_renderer() { return &renderer; }
+void layer_clear();
+bool xp_popup_submit(const PopupRequest*, const PresentationSource*, bool canvas);
+const PresentationSource* xp_native_sleep_displayed() { return renderer.displayedSource(); }
+bool xp_native_screen_replace_pending(XpDisplaySource*) { return installs; }
+void freeink_x3_abandon_band() { abort(); }
+void xp_native_splash_adopt(DetachedRows* out, void* owner, const DetachedRows::Operations* operations) {
+  out->adopt(owner, *operations);
+}
+// No list lends its frame here. popup/Sources.cpp has the shipping list.
+bool xp_native_list_frame(XpListFrame step, void* rows, PresentationSource::Use, void*) {
+  return step == XpListFrame::Finish && *static_cast<DetachedRows*>(rows);
+}
+}
+static bool presentTransientPopup(GfxRenderer&, const PopupRequest& request) {
+  return xp_popup_submit(&request, nullptr, true);
+}
+// The popup layer on the panel, or null.
+[[maybe_unused]] static const OwnedPresentation* shownPopup() {
+  const auto* shown = OwnedPresentation::from(renderer.displayedSource());
+  return shown && shown->isOverlay() ? shown : nullptr;
+}

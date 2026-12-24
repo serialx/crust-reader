@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 
+import popup_layer as popups
 import replay_owners as owners
 import replay_paths as paths
 from replay_paths import SETTINGS_OPTION, WIFI_POLL
@@ -125,11 +126,11 @@ for export, prefix, peak in paths.OPTIONS:
 
 def replay_route(row, target):
     """Match both ends of the named route. Other callers keep the reserve."""
-    path = row["prefix"]
+    path = popups.question(row)
     named = JOINED.get((row["task"], tuple(path), target))
     if named:
         return named
-    capture = path[-1].startswith("(anonymous namespace)::PopupPresentation::capture(")
+    capture = path[-1] == popups.CAPTURE
     if row["task"] == "loop":
         if target in WIFI_TOAST and tuple(path) == WIFI_POLL:
             return target
@@ -137,14 +138,14 @@ def replay_route(row, target):
         if target == "xp_recorded_list_replay" and tuple(path) == SETTINGS_OPTION:
             return target
         if target == "xp_splash_replay" and owners.EPUB + "book_popup" in path:
-            popup = capture or path[-1].startswith("(anonymous namespace)::drawSourcePopup(")
+            popup = capture or popups.asker(path)[-1] == popups.SUBMIT
             if popup and owners.EPUB + "book_initial_section" in path:
                 return target
             # The task wrapper, trampoline and render loop precede xp_app_render.
             if capture and path[3:6] == ["xp_app_render", owners.EPUB + "render", SECTION_START]:
                 return STARTUP
         if target == "xp_text_settings_replay":
-            if owners.TEXT_POPUP in path and path[-1] == owners.OPTION:
+            if owners.TEXT_POPUP in path and popups.asker(path)[-1] == owners.OPTION:
                 return target
     return None
 

@@ -1,5 +1,6 @@
 """Exact X3 prefixes for the joined replay ceilings approved 23 Dec 2026."""
 
+import popup_layer as popups
 import replay_owners as owners
 
 LOOP_START = (
@@ -9,15 +10,13 @@ LOOP_START = (
     "ActivityManager::loop()",
     "xp_app_loop",
 )
+# Every popup above the shown screen copies that screen in one way.
+CAPTURE = (popups.SUBMIT, popups.SHOW, popups.CAPTURE)
 TOAST_CAPTURE = (
     "xp_plugin_drain_all",
     owners.TOAST,
     "BaseTheme::drawPopup(GfxRenderer const&, char const*) const",
-    "(anonymous namespace)::drawSourcePopup(GfxRenderer const&, PopupRequest const&, PresentationSource const*) [clone .constprop.0]",
-    "(anonymous namespace)::drawSourcePopup(GfxRenderer const&, PopupRequest const&, PresentationSource const*)::{lambda()#1}::operator()() const",
-    "presentTransientPopup(GfxRenderer&, PopupRequest const&)",
-    "(anonymous namespace)::PopupPresentation::capture(bool, bool, bool, bool, bool)",
-)
+) + CAPTURE
 WIFI_POLL = LOOP_START + (
     "<xp_ffi::app::App>::activity_loop",
     "xp_ffi::app::wifi::poll",
@@ -35,15 +34,15 @@ SETTINGS_OPTION = (
     owners.SECTION,
     owners.TEXT_POPUP,
     owners.OPTION,
+    popups.ABOVE,
+    popups.ASK,
 )
 
-# The full and direct popup paths share the final capture. A third path
-# borrows rows at the draw lambda, before presentation.
-DRAW_SOURCE = TOAST_CAPTURE[-4:-2]
-CAPTURE = TOAST_CAPTURE[-2:]
-DRAW = (owners.POPUP_DRAW, "xp_native_popup_band")
-POPUP = DRAW + DRAW_SOURCE + CAPTURE
-DIRECT = DRAW + CAPTURE
+# A lasting label first asks the shown source. It is drawn on the frame that the source gives away.
+OVER_BANDS = (popups.DRAWN,)
+ASK = (popups.SUBMIT, popups.ABOVE, popups.ASK)
+DRAW = (owners.POPUP_DRAW,) + OVER_BANDS
+POPUP = DRAW + CAPTURE
 JOIN_TOAST = (owners.AFTER_JOIN,) + TOAST_CAPTURE
 
 ACTIVITY = (
@@ -134,7 +133,7 @@ CHILD = CHILD_RETURN + TRANSFER_RETURN
 CHILD_EXIT = POP_ACTIVITY + CHILD_RESULT + EXIT
 
 RENDER = SETTINGS_OPTION[:4]
-OPTION = SETTINGS_OPTION[-2:]
+OPTION = SETTINGS_OPTION[-4:]
 CATALOG = (
     "<xp_ffi::app::catalog::device::Screen as xp_ffi::app::Session>::render",
 )
@@ -143,11 +142,12 @@ KO_SETTINGS = (
 )
 
 LOAD_COVERS = RENDER + ("<xp_ffi::app::home::Home>::load_covers",)
-PROGRESS = ("<xp_ffi::app::abi::Resources>::popup_progress", "xp_native_popup_band")
+PROGRESS = ("<xp_ffi::app::abi::Resources>::popup_progress",) + OVER_BANDS
 RESTORE = (
     "xp_native_home_restore_cover_underlay",
     "restorePopupUnderlay(GfxRenderer&, PresentationSource const*)",
     "xp_screen_redraw",
+    popups.VISIT,
 )
 
 # Each entry names one exact prefix. The two D1 paths also have labels
@@ -161,19 +161,14 @@ TRANSFER = (
     ("input-web-failure", INPUT + WEB + FAILURE + POPUP, 6608),
     ("input-calibre-start-calibre-push-failure", INPUT + CALIBRE_START + CALIBRE + PUSH_FAILURE + POPUP, 6640),
     ("input-calibre-start-calibre-restart", INPUT + CALIBRE_START + CALIBRE + RESTART + POPUP, 6624),
-    ("input-mode-web-push-failure", INPUT + MODE + WEB + PUSH_FAILURE + POPUP, 6672),
-    ("input-mode-web-push-failure-direct", INPUT + MODE + WEB + PUSH_FAILURE + DIRECT, 6592),
+    ("input-mode-web-push-failure", INPUT + MODE + WEB + PUSH_FAILURE + POPUP, 6592),
     ("input-mode-web-restart", INPUT + MODE + WEB + RESTART + POPUP, 6656),
     ("input-mode-web-failure", INPUT + MODE + WEB + FAILURE + POPUP, 6640),
-    ("input-mode-start-web-push-failure", INPUT + MODE + START + WEB + PUSH_FAILURE + POPUP, 6704),
-    ("input-mode-start-web-push-failure-direct", INPUT + MODE + START + WEB + PUSH_FAILURE + DIRECT, 6624),
-    ("input-mode-start-web-restart", INPUT + MODE + START + WEB + RESTART + POPUP, 6688),
-    ("input-mode-start-web-restart-direct", INPUT + MODE + START + WEB + RESTART + DIRECT, 6608),
-    ("input-mode-start-web-failure", INPUT + MODE + START + WEB + FAILURE + POPUP, 6672),
-    ("input-mode-start-web-failure-direct", INPUT + MODE + START + WEB + FAILURE + DIRECT, 6592),
+    ("input-mode-start-web-push-failure", INPUT + MODE + START + WEB + PUSH_FAILURE + POPUP, 6624),
+    ("input-mode-start-web-restart", INPUT + MODE + START + WEB + RESTART + POPUP, 6608),
+    ("input-mode-start-web-failure", INPUT + MODE + START + WEB + FAILURE + POPUP, 6592),
     ("input-mode-start-web-join-toast", INPUT + MODE + START + WEB + JOIN_TOAST, 7024),
-    ("input-start-web-push-failure", INPUT + START + WEB + PUSH_FAILURE + POPUP, 6672),
-    ("input-start-web-push-failure-direct", INPUT + START + WEB + PUSH_FAILURE + DIRECT, 6592),
+    ("input-start-web-push-failure", INPUT + START + WEB + PUSH_FAILURE + POPUP, 6592),
     ("input-start-web-restart", INPUT + START + WEB + RESTART + POPUP, 6656),
     ("input-start-web-failure", INPUT + START + WEB + FAILURE + POPUP, 6640),
     ("input-start-web-join-toast", INPUT + START + WEB + JOIN_TOAST, 6992),
@@ -208,12 +203,10 @@ MANUAL_SYNC = (
 )
 
 HOME = (
-    ("draw-capture", LOAD_COVERS + POPUP, 5888),
-    ("draw-direct", LOAD_COVERS + DIRECT, 5808),
-    ("progress-capture", LOAD_COVERS + PROGRESS + DRAW_SOURCE + CAPTURE, 6048),
+    ("draw-direct", LOAD_COVERS + POPUP, 5808),
     ("progress-direct", LOAD_COVERS + PROGRESS + CAPTURE, 5968),
-    ("draw-rows", LOAD_COVERS + DRAW + DRAW_SOURCE, 5904),
-    ("progress-rows", LOAD_COVERS + PROGRESS + DRAW_SOURCE, 6064),
+    ("draw-rows", LOAD_COVERS + DRAW + ASK, 5904),
+    ("progress-rows", LOAD_COVERS + PROGRESS + ASK, 6064),
     ("restore", LOAD_COVERS + RESTORE, 5920),
 )
 

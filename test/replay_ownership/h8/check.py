@@ -11,7 +11,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 SRC = ROOT / "src/components"
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
-from test_popup_resource import definition, replace_once
+from test_popup_resource import definition, replace_once  # noqa: E402
+sys.path.insert(0, str(HERE.parent / "popup"))
+from library import lending  # noqa: E402
 
 # Native stdout for cases.txt on the 64-bit host, including array charges.
 PARENT = "38922e901ffd64aed33b85774c29b897f3e45715130d476346a8110771764c2b"
@@ -31,12 +33,15 @@ def extract(work, source):
         "uint32_t digest(", "ListBandPresentation::ListBandPresentation(", "ListBandPresentation::~ListBandPresentation(",
         "struct ListBandPresentation::Frozen {", "size_t ListBandPresentation::planBytes(",
         "uint32_t ListBandPresentation::feed(", "uint32_t ListBandPresentation::previousProgress("))
-    for name in ("releaseDetachedRows", "deliver", "reservePopupPlans", "recordPopups", "prepareMessages",
+    parts.append(lending(listing))
+    for name in ("releaseDetachedRows", "deliver", "reservePopupPlans", "capturePopup",
                  "paintRows", "restorePopups", "submitPopup", "operationSignature", "checkPixels",
                  "reproducesOriginal", "install", "progressWindow"):
         body = definition(listing, f"bool ListBandPresentation::{name}(")
         if name == "reservePopupPlans":
             body = replace_once(body, "makeUniqueNoThrow<OwnedPlan[]>", "slots<OwnedPlan[]>")
+        if name == "capturePopup":
+            parts.append(definition(listing, "struct RustRecording {") + ";\nextern \"C\" XpUiPlan* xp_popup_record(const RustRecording* request);")
         parts.append(body)
     parts.extend(definition(chrome, sig) for sig in (
         "uint32_t ListBandPresentation::homePlanSignature(", "void ListBandPresentation::setWindow(",

@@ -12,6 +12,7 @@ from pathlib import Path
 import struct
 
 from linked import _elf_words, require
+import popup_layer as popups
 import toolbar_replay as toolbar
 import viewer_replay as viewer
 
@@ -28,38 +29,9 @@ READER = ("xp_ffi::app::epub::toolbar_bands::direct::deliver", toolbar.PAINT, "t
 LIST = ("xp_ffi::app::scene::kept_list::deliver", "xp_kept_list_paint", "scene/kept_list.rs:")
 DELIVERY = {name: READER if group in ("Home", "ReaderList") else LIST for name, group in RUST.items()}
 # These callers never find a kept list. A selection popup accepts only the exact
-# menu or list slot (replay_owners.py: exclusion). BaseTheme.cpp:621-623 leaves
-# the direct popup for the transient one when an owned screen is shown.
-NEVER = ("xp_ffi::app::epub::option_popup::rows::submit", ANON + "drawSourcePopup(")
-
-# epub/kept_list.rs own_options copies the texts of the live popup. scene/kept_list.rs keeps none.
-LIVE, SAVED = "OptionPopup::paintFrozen(", "SavedOptionDialog::paint("
-RECORD = "ListBandPresentation::recordPopups("
-
-
-def saved_popup(direct):
-    """Replace the live option popup of a recorded ending by the saved copy that a kept list paints."""
-    def child(parent, start, end=""):
-        found = [n for n in direct[parent] if n.startswith(start) and "SavedOptionDialog" in n and n.endswith(end)]
-        require(len(found) == 1, f"Changed saved popup below {parent}: {found}")
-        return found[0]
-
-    def replace(chain):
-        at = next((i for i, n in enumerate(chain) if n.startswith(LIVE)), None)
-        if at is None:
-            return chain
-        require(at and chain[at - 1].startswith(RECORD), f"Review the caller of a live popup: {chain[:at]}")
-        path = list(chain)
-        path[at] = child(path[at - 1], SAVED)
-        for i in range(at + 1, len(path)):
-            if "OptionPopup" not in chain[i]:
-                # Both copies share the rest. An indirect call is in neither set.
-                require(chain[i] not in direct[chain[i - 1]] or chain[i] in direct[path[i - 1]],
-                        f"Changed saved popup: {path[i - 1]} does not call {chain[i]}")
-                return tuple(path)
-            path[i] = child(path[i - 1], path[i].split("<")[0] + "<", "const" if path[i].endswith("const") else "")
-        return tuple(path)
-    return replace
+# menu or list slot (replay_owners.py: exclusion). overlay.rs: submit makes a
+# layer instead when an owned screen is shown.
+NEVER = (popups.ASK,)
 
 
 def tables(elf, word):
@@ -83,8 +55,7 @@ def tables(elf, word):
 def owners(functions, elf, ports):
     """Bind the table of each owner with its replay group, and refuse a new or missing owner."""
     entries = {n for n in functions if n.endswith(SIGNATURE) and "::_FUN" not in n and not n.startswith("OwnedPresentation::")}
-    expected = {ANON + "PopupPresentation::rows" + SIGNATURE}
-    require(entries == expected, f"Review kept screen owners: {sorted(entries ^ expected)}")
+    require(not entries, f"Review native owners of a kept screen: {sorted(entries)}")
     names = {int(row["address"], 16): n for n, row in functions.items()}
     # The port gate records every table that Rust gives to the renderer.
     require(ports[PORT] == set(RUST), f"Add the stack route of a Rust kept screen: {sorted(ports[PORT] ^ set(RUST))}")

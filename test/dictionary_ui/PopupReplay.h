@@ -240,6 +240,7 @@ static bool drawSourcePopup(const GfxRenderer&, const PopupRequest&, const Prese
   assert(false);
 }
 static bool presentTransientPopup(GfxRenderer&, const PopupRequest&) { assert(false); }
+extern "C" bool xp_popup_submit(const PopupRequest*, const PresentationSource*, bool) { assert(false); }
 #include "entry.inc"
 
 static void whiteChecks() {

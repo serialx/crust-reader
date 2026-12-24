@@ -104,7 +104,7 @@ struct Client {
       xp_native_source_publish(nullptr);
   }
 };
-// A popup above any client. It holds a direct source by address, as PopupPresentation does.
+// A popup above any client. It holds a direct source by address, as app/scene/overlay.rs does.
 struct Popup final : OwnedPresentation {
   static inline int live = 0;
   explicit Popup(const PresentationSource* parent) : OwnedPresentation(LAYER, parent) { ++live; }

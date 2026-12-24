@@ -386,7 +386,6 @@ class OptionPopup {
 class SavedOptionDialog {
  public:
   static std::unique_ptr<SavedOptionDialog> capture(const OptionPopup&);
-  void paint(GfxRenderer&, int selection, bool hints = true) const;
 
  private:
   friend class OptionPopup;

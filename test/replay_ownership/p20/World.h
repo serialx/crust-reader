@@ -292,6 +292,11 @@ class ListBandPresentation : public ListFields {
   unsigned bands() const { return calls; }
   size_t planBytes() const { return 100 * (listPlan != nullptr) + 10 * popupCount + underlayPlanBytes; }
   void publishRecord() { CHECK(!recording); }
+  static inline bool popupsDeferred, taken;
+  static bool outlivesRoute() { std::abort(); }
+  static bool popup(void*, const PopupRequest&);
+  static const DetachedRows::Operations WITHOUT_POPUPS;
+  void lendRows(PresentationSource::Use use, void* context);
 
   // Only a list with a receipt restores or submits popups. The XTC page has none.
   bool restorePopups() { std::abort(); }

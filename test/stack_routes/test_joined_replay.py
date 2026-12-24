@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import budgets
 from linked import ConfigError
+import popup_layer as popups
 import replay
 import replay_owners as owners
 
@@ -60,7 +61,7 @@ class JoinedReplay(unittest.TestCase):
             self.assertEqual(replay.classify(detached + method), (slot, "sleep"))
             self.assertEqual(replay.classify("DetachedRows::" + slot + "()"), (slot, "detached"))
         self.assertEqual(replay.classify("xp_keyboard_band"), ("band", "keyboard"))
-        self.assertEqual(replay.classify(owners.OPTION), (replay.REPLAY, "visit"))
+        self.assertEqual(replay.classify(popups.ASK), (replay.REPLAY, "visit"))
         self.assertEqual(replay.classify("xp_option_paint"), ("band", "option"))
         self.assertIsNone(replay.classify("xp_option_page_band"))
         with self.assertRaisesRegex(ConfigError, "Missing joined dispatch"):
@@ -82,7 +83,7 @@ class JoinedReplay(unittest.TestCase):
     def test_details_repeat_ownership(self):
         for target in owners.COVER_SLOTS:
             for path in [("SerialScreenshotState writeSerialScreenshot...",),
-                         ("presentTransientPopup(...)", "DetachedRows::reset()")]:
+                         (popups.SHOW, popups.RESET)]:
                 self.assertTrue(owners.exclusion(path, "detached", target))
             for path in [("xp_native_sleep_capture",), ("post-exit", "Snapshot::prepare"),
                          (owners.BEFORE_SLEEP,), ("unknown",)]:
@@ -91,12 +92,11 @@ class JoinedReplay(unittest.TestCase):
             self.assertTrue(owners.exclusion((n,), "capture", "xp_details_replay"))
             self.assertIsNone(owners.exclusion((n,), "capture", "xp_new_owner"))
             self.assertIsNone(owners.exclusion((n,), "sleep", "xp_details_prepare"))
-        popup = "(anonymous namespace)::PopupPresentation::"
-        prepare = popup + "Snapshot::prepare(void*)"
-        self.assertTrue(owners.pixels_ready((popup + "capture(...)", prepare), "xp_details_prepare"))
+        prepare = popups.PREPARE
+        self.assertTrue(owners.pixels_ready((popups.CAPTURE, prepare), "xp_details_prepare"))
         self.assertFalse(owners.pixels_ready(("sleep", "rebuild", prepare), "xp_details_prepare"))
         self.assertIsNone(owners.exclusion((owners.AFTER_JOIN,), "capture", "xp_details_replay"))
-        self.assertIsNone(owners.exclusion(("presentTransientPopup(...)",), "capture", "xp_details_replay"))
+        self.assertIsNone(owners.exclusion((popups.SHOW,), "capture", "xp_details_replay"))
 
     def test_nested_cover_keeps_both_the_caller_and_native_tail(self):
         frames = dict(sleep=48, paint=16, cover=32, pixels=112)
@@ -111,7 +111,7 @@ class JoinedReplay(unittest.TestCase):
     def test_wifi_can_be_below_an_overlay_until_exit(self):
         target = "xp_wifi_replay"
         self.assertIn("Wifi", replay.LIST_DELIVERY)
-        popup = "(anonymous namespace)::PopupPresentation::capture(...)"
+        popup = popups.CAPTURE
         for prefix in ("xp_native_sleep_capture", "ScreenshotUtil::withSource(...)",
                        "SerialScreenshotState writeSerialScreenshot(...)", owners.AFTER_JOIN):
             self.assertIsNone(owners.exclusion((prefix, popup), "capture", target))
@@ -155,7 +155,7 @@ class JoinedReplay(unittest.TestCase):
 
     def test_ko_options_progress_and_overlays(self):
         for caller, receipt in owners.KO_OPTIONS.items():
-            path = [caller, owners.TEXT_POPUP, owners.OPTION]
+            path = [caller, owners.TEXT_POPUP, owners.OPTION, popups.ABOVE, popups.ASK]
             for target in owners.KNOWN:
                 self.assertEqual(bool(owners.exclusion(path, "visit", target)), target != receipt)
             self.assertIsNone(owners.exclusion(path, "visit", "future"))
@@ -188,14 +188,14 @@ class JoinedReplay(unittest.TestCase):
             for mode in ("visit", "capture"):
                 self.assertIsNone(owners.exclusion((caller,), mode, target))
                 self.assertIsNone(owners.exclusion((caller, "OwnedPresentation::visit(...)",
-                                                    "PopupPresentation::capture(...)"), mode, target))
+                                                    popups.CAPTURE), mode, target))
         for caller in (owners.EPUB + "render", "xp_native_restore_navigation",
                        "<xp_ffi::app::library_list::session::Screen>::rebuild"):
             self.assertTrue(owners.exclusion((caller,), "capture", target))
         self.assertIsNone(owners.exclusion(("new-owner",), "visit", target))
         home = "<xp_ffi::app::home::Home>::"
         fill = "<xp_ffi::app::home_books::Collection>::fill_library"
-        popup = "xp_native_popup_band"
+        popup = popups.DRAWN
         self.assertEqual(owners.exclusion((home + "enter", fill, popup), "capture", target), "home-before-entry")
         self.assertEqual(owners.exclusion((home + "paint_frame", popup), "visit", target), "home-before-publish")
         for caller in (home + "load_covers", fill, "new-owner"):
@@ -248,7 +248,7 @@ class JoinedReplay(unittest.TestCase):
     def test_reader_list_owners(self):
         target = owners.READER_LIST
         self.assertIn("ReaderList", replay.LIST_DELIVERY)
-        popup = "(anonymous namespace)::PopupPresentation::capture(...)"
+        popup = popups.CAPTURE
         # Every source of a live list or end page stays charged.
         for caller in (owners.BEFORE_SLEEP, "xp_native_sleep_capture", "SerialScreenshotState writeSerialScreenshot",
                        "ScreenshotUtil::withSource(...)", owners.EPUB + "render", owners.EPUB + "book_popup",
@@ -262,19 +262,19 @@ class JoinedReplay(unittest.TestCase):
                                ("xp_native_restore_navigation", "navigation-origin")):
             self.assertEqual(owners.exclusion((caller, popup), "capture", target), reason)
         # The option popup reads exactly its own list. Files and Library lend theirs too.
-        path = (owners.EPUB + "present_list_popup", owners.OPTION)
+        path = (owners.EPUB + "present_list_popup", owners.OPTION, popups.ABOVE, popups.ASK)
         self.assertIsNone(owners.exclusion(path, "visit", target))
         self.assertTrue(owners.exclusion(path, "visit", "xp_menu_replay"))
         for owner, rows in (("files::device", "files"), ("library_list::session", "library")):
             path = (f"<xp_ffi::app::{owner}::Screen as xp_ffi::app::Session>::render", owners.FILE_OPTIONS,
-                    owners.OPTION)
+                    owners.OPTION, popups.ABOVE, popups.ASK)
             self.assertIsNone(owners.exclusion(path, "visit", target))
             self.assertEqual(owners.reader_rows(path, target), (rows,))
             self.assertEqual(owners.exclusion(path, "visit", "xp_menu_replay"), "private-option-receipt")
 
     def test_library_rebuild_popup_covers_the_displayed_list(self):
         target = owners.READER_LIST
-        popup = "(anonymous namespace)::PopupPresentation::capture(...)"
+        popup = popups.CAPTURE
         session = "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::"
         for caller in ("input", "returned"):
             path = (session + caller, owners.LIBRARY_REBUILD, popup)
@@ -294,7 +294,7 @@ class JoinedReplay(unittest.TestCase):
         self.assertEqual(rows((owners.EPUB + "present_list_popup", "x"), target), ("list",))
         for owner, kind in (("files::device", "files"), ("library_list::session", "library")):
             path = (f"<xp_ffi::app::{owner}::Screen as xp_ffi::app::Session>::render",
-                    owners.FILE_OPTIONS, owners.OPTION)
+                    owners.FILE_OPTIONS, owners.OPTION, popups.ABOVE, popups.ASK)
             self.assertEqual(rows(path, target), (kind,))
         # Every list can be current under each of these, one kind at a time.
         for caller in (owners.BEFORE_SLEEP, "xp_native_sleep_capture", "SerialScreenshotState writeSerialScreenshot",
@@ -339,7 +339,7 @@ class JoinedReplay(unittest.TestCase):
                 check(**case)
 
     def test_shared_submit_does_not_share_receipt_or_budget(self):
-        path = [owners.SECTION, owners.TEXT_POPUP, owners.OPTION]
+        path = [owners.SECTION, owners.TEXT_POPUP, owners.OPTION, popups.ABOVE, popups.ASK]
         target = "xp_recorded_list_replay"
         self.assertIsNone(owners.exclusion(path, "visit", target))
         self.assertTrue(owners.exclusion(path, "visit", "xp_text_settings_replay"))
@@ -349,10 +349,9 @@ class JoinedReplay(unittest.TestCase):
                          [("replay/render/" + target, 7376, 7360)])
 
     def test_rebuild_is_charged_after_release(self):
-        popup = "(anonymous namespace)::PopupPresentation::"
-        prepare = popup + "Snapshot::prepare(void*)"
+        prepare = popups.PREPARE
         target = "xp_keyboard_prepare"
-        self.assertTrue(owners.pixels_ready((popup + "capture(...)", prepare), target))
+        self.assertTrue(owners.pixels_ready((popups.CAPTURE, prepare), target))
         self.assertTrue(owners.pixels_ready(("visit",), "xp_sleep_replay"))
         self.assertFalse(owners.pixels_ready(("unknown", prepare), target))
         self.assertFalse(owners.pixels_ready(("sleep", "rebuild", prepare), target))

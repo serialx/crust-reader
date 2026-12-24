@@ -14,7 +14,9 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
-from test_popup_resource import definition, replace_once
+from test_popup_resource import definition, replace_once  # noqa: E402
+sys.path.insert(0, str(HERE.parent / "popup"))
+from library import OVERLAY, library  # noqa: E402
 
 SOURCE = ROOT / "lib/GfxRenderer/PresentationSource.h"
 RENDERER = ROOT / "lib/GfxRenderer/GfxRenderer.h"
@@ -35,12 +37,18 @@ FAULTS = (
     ("the old kept screen leaks", RENDERER, "if (navigationOrigin_) navigationOrigin_->release();", ""),
     ("a popup stays over the old screen", RENDERER, "current->replaceUnderlay(next);", "(void)current;"),
     ("a popup does not hold the kept screen", SOURCE, "    if (next) next->retain();\n    if (pinned)", "    if (pinned)"),
-    ("a closed popup leaks the kept screen", SOURCE, "  ~OwnedPresentation() {\n    if (pinned) pinned->release();", "  ~OwnedPresentation() {"),
+    ("a closed popup leaks the kept screen", KEPT, "            unsafe { release_reference(self.pinned) }\n", ""),
+    ("a Rust popup does not hold the kept screen", KEPT, "        add(ptr::addr_of!((*next).references), 1);\n", ""),
     ("a visit does not hold the screen", SOURCE, "    self->retain();\n    const bool ok = self->operations->rows(self, use, context, detached, repeat);\n    self->release();",
      "    const bool ok = self->operations->rows(self, use, context, detached, repeat);"),
     ("only a popup is recognised", SOURCE, "source && source->replay == visit ?",
      "source && source->replay == visit && static_cast<OwnedPresentation*>(source->owner)->isOverlay() ?"),
-    ("a kept list is taken for a popup", POPUP, "owned && owned->isOverlay()", "owned"),
+    ("a kept list is taken for a popup", KEPT, "filter(|&head| !ptr::eq((*head).underlying, head.cast()))", "filter(|_| true)"),
+    ("a popup hides the screen below it", KEPT, "from(source).map_or(source, |head| (*head).underlying)", "source"),
+    ("a wider label below stays covered", OVERLAY, " || b[2] > new[2]", ""),
+    ("a popup keeps no owner below", OVERLAY, "    layer.replace_root(root);\n", "    let _ = root;\n"),
+    ("a refused popup is not tried again", OVERLAY, "if snap.is_none() && outgoing {", "if false {"),
+    ("a cleared screen stays below the next popup", OVERLAY, "white: old.is_some_and(|o| o.clear || o.white)", "white: false"),
     ("refused options are kept", LIST, "  if (next && !next->ownOptions()) {", "  if (next) next->ownOptions();\n  if (false) {"),
     ("a kept list draws in the wrong orientation", LIST, "renderer.setOrientation(self.orientation);", ""),
     ("Rust has another mark", KEPT, "replay: xp_native_screen_mark(),", "replay: {\n                        unsafe extern \"C\" fn other(_: Raw, _: Use, _: Raw, _: Raw, _: bool) -> bool {\n"
@@ -63,7 +71,7 @@ def reader(fault):
 
 
 def shipping(work, source):
-    """Cut the record, the popup and the kept owner out of the shipping files."""
+    """Cut the record, the redraw below a popup and the kept owner out of the shipping files."""
     renderer, header, popup, kept_list = (source(p) for p in (RENDERER, LIST_H, POPUP, LIST))
     (work / "PresentationSource.h").write_text(source(SOURCE))
     start = renderer.index("  const PresentationSource* presentationSource() const {")
@@ -71,10 +79,9 @@ def shipping(work, source):
     (work / "list.inc").write_text(
         header[header.index("class NavigationList :"):header.rindex("#endif")] +
         kept_list[kept_list.index("NavigationList::NavigationList("):kept_list.rindex("#endif")])
-    (work / "popup.inc").write_text(popup[popup.index("namespace {\nusing Frame"):popup.rindex("#endif")])
+    (work / "popup.inc").write_text(popup[popup.index("extern \"C\" bool xp_screen_redraw("):popup.rindex("#endif")])
     (work / "leaves.inc").write_text(definition(source(READER), 'extern "C" void xp_native_source_publish('))
-    (work / "kept.rs").write_text(
-        replace_once(source(KEPT), "alloc::alloc::alloc(layout)", "crate::app::heap::alloc(layout)"))
+    (work / "kept.rs").write_text(source(KEPT))
     listing = (ROOT / "rust/crates/xp-ffi/src/app/presentation_source.rs")
     if not listing.exists():
         listing = ROOT / "rust/crates/xp-ffi/src/app/scene/list.rs"
@@ -95,13 +102,14 @@ def run(work, main, archive):
 
 
 def build(work, fault=None):
-    shipping(work, reader(fault))
+    source = reader(fault)
+    shipping(work, source)
     (work / "probe.rs").write_text(replace_once(
         (HERE / "probe.rs").read_text(), '#[path = "/kept.rs"]', f'#[path = "{work / "kept.rs"}"]'))
     archive = work / "probe.a"
     warnings = ["-Dwarnings"] if not fault else ["-Awarnings"]
     subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-Cpanic=abort", *warnings,
-                    work / "probe.rs", "-o", archive], check=True, cwd=ROOT / "rust",
+                    *library(work, source), work / "probe.rs", "-o", archive], check=True, cwd=ROOT / "rust",
                    env={**os.environ, "WORK": str(work)})
     return run(work, HERE / "Kept.cpp", archive)
 

@@ -17,7 +17,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path[:0] = [str(HERE.parent), str(ROOT / "test/reader_lifecycle")]
 from list_source import list_source
-from test_popup_resource import definition, replace_once
+from test_popup_resource import definition, replace_once  # noqa: E402
+sys.path.insert(0, str(HERE.parent / "popup"))
+from library import lending  # noqa: E402
 
 RUST = ROOT / "rust/crates"
 APP = RUST / "xp-ffi/src/app"
@@ -75,7 +77,7 @@ def extract(work, edits):
     (work / "list.cpp.inc").write_text("\n".join(
         ["namespace { constexpr int bandRows = residentpanel::bandRows;", definition(listing, "uint32_t digest("), "}",
          definition(listing, scope + "~"),
-         definition(listing, f"struct {scope}Frozen {{") + ";"] +
+         definition(listing, f"struct {scope}Frozen {{") + ";", lending(listing)] +
         [definition(listing, kind + " " + scope + name + "(") for kind, name in (
             ("bool", "releaseDetachedRows"), ("bool", "deliver"), ("bool", "prepare"), ("bool", "collect"),
             ("bool", "freezeResources"), ("bool", "paintRows"), ("uint32_t", "feed"), ("bool", "prepareRaster"),

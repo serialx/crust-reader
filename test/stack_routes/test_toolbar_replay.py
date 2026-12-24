@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from linked import ConfigError
+import popup_layer as popups
 import replay
 import replay_owners as owners
 import toolbar_replay as toolbar
@@ -37,7 +38,7 @@ def routes():
     r.pages = {kind: {"xp_epub_" + kind, "xp_reader_action_" + kind} for kind in toolbar.OPERATIONS}
     r.page = {kind: {"xp_epub_" + kind} for kind in toolbar.OPERATIONS}
     r.names = {n: "slot " + n for names in r.pages.values() for n in names}
-    r.reset, r.scene = toolbar.ROWS + "reset", {"valid", "paint"}
+    r.reset, r.scene = popups.RESET, {"valid", "paint"}
     r.raster, r.labels, r.below, r.free, r.drop, r.dialog = "raster", "labels", "below", "free", "drop", "dialog"
     return r
 
@@ -147,12 +148,12 @@ class ToolbarReplay(unittest.TestCase):
                 with self.subTest(change), self.assertRaisesRegex(ConfigError, "Review toolbar baseline query"):
                     toolbar.evidence(functions, {**blocks, **change}, b"")
         call = "2: jal\t10 <entry>\n"
-        self.assertEqual(toolbar.requests({"a": "1: li\ta0,3\n" + call, "entry": call}, "entry"), {("a", 3)})
+        self.assertEqual(popups.requests({"a": "1: li\ta0,3\n" + call, "entry": call}, "entry"), {("a", 3)})
         for body in (call, "1: li\ta0,3\n1: mv\ta0,s1\n" + call):
             with self.subTest(body), self.assertRaisesRegex(ConfigError, "Unknown request"):
-                toolbar.requests({"a": body}, "entry")
+                popups.requests({"a": body}, "entry")
         two = {"a": "1: li\ta0,3\n" + call + "1: li\ta0,4\n" + call}
-        self.assertEqual(toolbar.requests(two, "entry"), {("a", 3), ("a", 4)})
+        self.assertEqual(popups.requests(two, "entry"), {("a", 3), ("a", 4)})
 
     def test_the_arms_of_both_receipts(self):
         r = routes()

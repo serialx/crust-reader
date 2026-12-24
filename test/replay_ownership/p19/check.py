@@ -56,7 +56,7 @@ def native(work):
     action = (REFERENCE / "ReaderActionPresentation.cpp").read_text()
     adopt = (ROOT / "src/activities/boot_sleep/StartupResources.cpp").read_text()
     methods = ("size_t ListBandPresentation::planBytes(", "bool ListBandPresentation::reservePopupPlans(",
-               "bool ListBandPresentation::recordPopups(", "bool ListBandPresentation::paintRows(",
+               "bool ListBandPresentation::capturePopup(", "bool ListBandPresentation::paintRows(",
                "bool ListBandPresentation::prepareRaster(", "bool ListBandPresentation::install(",
                "uint32_t ListBandPresentation::feed(", "ListBandPresentation::~ListBandPresentation(")
     overhead = source[source.index("constexpr size_t planArrayOverhead"):]
@@ -98,7 +98,6 @@ def native(work):
         "  OwnedPlan listPlan;\n  std::unique_ptr<OwnedPlan[]> popupPlans;",
         "  " + re.search(r"uint8_t\* strip\(\) const .*", header)[0],
         "  " + re.search(r"void accountUnderlay\(.*", header)[0],
-        definition(header, "bool capturePopup("),
         """  unsigned bands() const { return calls; }
   bool operationSignature(uint32_t&) const { assert(false); }
   void includeHeaderMetrics() { assert(false); }
@@ -107,14 +106,18 @@ def native(work):
   bool paintRows(uint8_t*, int, int);
   size_t planBytes() const;
   bool reservePopupPlans(unsigned);
-  bool recordPopups(const Popup*, unsigned, unsigned);
+  bool capturePopup(const Popup&, unsigned);
   static uint32_t feed(void*, uint8_t*, uint16_t, uint16_t);
   static constexpr int bandRows = residentpanel::bandRows;
 };""",
         overhead[:overhead.index(";") + 1],
+        definition(source, "struct RustRecording {") + ";\nextern \"C\" XpUiPlan* xp_popup_record(const RustRecording* request);",
         *(definition(source, name) for name in methods),
         *(definition(theme, name) for name in ("Rect BaseTheme::popupBounds(", "void BaseTheme::paintPopup(",
                                                "Rect BaseTheme::paintPopupProgress(")),
+        (REFERENCE / "PopupRecord.inc").read_text(),
+        "static GfxRenderer& popupRenderer(const RustRecording&) { return renderer; }",
+        "static void popupHeaderMetrics() { assert(false); }",
         definition(labels, "struct ReaderActionLabels {") + ";",
         definition(labels, "struct ReaderActionPresentation {") + ";",
         between(action, "namespace {\nusing Frame", "#endif"),

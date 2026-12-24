@@ -15,7 +15,9 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
-from test_popup_resource import definition, replace_once
+from test_popup_resource import definition, replace_once  # noqa: E402
+sys.path.insert(0, str(HERE.parent / "popup"))
+from library import library  # noqa: E402
 
 APP = ROOT / "rust/crates/xp-ffi/src/app"
 MODULES = {
@@ -77,7 +79,7 @@ def build(work, fault=None):
         header[header.index("class NavigationList :"):header.rindex("#endif")] +
         screens[screens.index("NavigationList::NavigationList("):screens.rindex("#endif")])
     popup = (COMPONENTS / "PopupPresentation.cpp").read_text()
-    (work / "popup.inc").write_text(popup[popup.index("namespace {\nusing Frame"):popup.rindex("#endif")])
+    (work / "popup.inc").write_text(popup[popup.index("extern \"C\" bool xp_screen_redraw("):popup.rindex("#endif")])
     (work / "leaves.inc").write_text(definition(
         (ROOT / "src/activities/reader/RustEpubResources.cpp").read_text(), 'extern "C" void xp_native_source_publish('))
     listing = (COMPONENTS / "ListBandPresentation.h").read_text()
@@ -96,6 +98,7 @@ def build(work, fault=None):
                         "-o", work / f"lib{name}.rlib"], check=True, cwd=ROOT / "rust")
     archive = work / "probe.a"
     subprocess.run([*rust, "--crate-type=staticlib", "-L", work, "--extern", "xp_ui", "--extern", "xp_core",
+                    *library(work, lambda path: text["kept"] if path == MODULES["kept"] else path.read_text()),
                     work / "probe.rs", "-o", archive], check=True, cwd=ROOT / "rust")
     exe = work / "kept"
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter",

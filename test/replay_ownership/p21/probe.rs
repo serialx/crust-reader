@@ -17,13 +17,6 @@ extern "C" {
     fn selected(options: Raw) -> i32;
 }
 
-mod xp_ui {
-    pub mod scene {
-        pub enum Refresh {
-            Fast = 2,
-        }
-    }
-}
 mod app {
     pub struct Resources {
         pub refresh: unsafe extern "C" fn(u8),
@@ -44,6 +37,61 @@ mod app {
             use core::ffi::c_void;
             type Raw = *mut c_void;
             include!(concat!(env!("WORK"), "/list.rs"));
+            pub unsafe fn log_failure(_: &[u8]) {}
+        }
+        /// The request of a source that keeps its frame. The shipping text is in popup/Sources.cpp.
+        pub mod overlay {
+            use crate::app::{presentation_source::Source, scene::list::Rows};
+            use core::ffi::c_void;
+            type Raw = *mut c_void;
+            #[repr(C)]
+            pub struct Request {
+                pub message: *const u8,
+                pub bounds: *const [i32; 4],
+                pub progress: i32,
+                pub refresh: unsafe extern "C" fn(Raw),
+                pub options: *const c_void,
+            }
+            #[derive(Clone, Copy, PartialEq, Eq)]
+            pub enum Answer {
+                Drawn,
+                Unsupported,
+                Refused,
+            }
+            pub unsafe fn above(source: *const Source, request: &Request) -> Answer {
+                struct Above<'a>(&'a Request, Answer);
+                unsafe extern "C" fn visit(raw: Raw, rows: *mut Rows) {
+                    let above = &mut *raw.cast::<Above<'_>>();
+                    above.1 = match (*rows).popup {
+                        None => Answer::Unsupported,
+                        Some(popup) if popup((*rows).owner, core::ptr::from_ref(above.0).cast()) => {
+                            Answer::Drawn
+                        }
+                        Some(_) => Answer::Refused,
+                    };
+                }
+                let mut above = Above(request, Answer::Refused);
+                ((*source).replay)(
+                    (*source).owner,
+                    Some(visit),
+                    core::ptr::from_mut(&mut above).cast(),
+                    core::ptr::null_mut(),
+                    false,
+                );
+                above.1
+            }
+        }
+    }
+    pub mod presentation_source {
+        #[repr(C)]
+        pub struct Source {
+            pub owner: *mut core::ffi::c_void,
+            pub replay: super::scene::list::Replay,
+        }
+    }
+    pub mod popup {
+        pub unsafe extern "C" fn fast(_: *mut core::ffi::c_void) {
+            (super::APP.resources.refresh)(2)
         }
     }
     pub mod stable_owner {
@@ -82,7 +130,6 @@ mod app {
                 epub::children::lookup_bands::Loan,
                 scene::list::{xp_native_splash_adopt, Operations},
             };
-            use crate::xp_ui;
             use core::ffi::c_void;
             pub struct Source {
                 pub live: *mut c_void,

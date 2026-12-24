@@ -230,7 +230,7 @@ impl layers::Ports for Device {
                 Underlay::Settings => matches!(entry, Entry::Options(..)),
                 _ => false,
             },
-            header,
+            header: Some(header),
         };
         let page = self.page();
         let mut generation = self.generation;
@@ -242,13 +242,13 @@ impl layers::Ports for Device {
             &mut generation,
             partial,
             note,
-            |plan| match *entry {
+            &mut |plan| match *entry {
                 Entry::Message(text, value) => label(app, text, value, plan),
                 Entry::Options(widget, selection) => {
                     options::live(resources, plan, widget, selection.into())
                 }
                 Entry::Saved(dialog, selection) => {
-                    options::saved(resources, plan, dialog, selection.into())
+                    options::saved(resources, plan, dialog, selection.into(), true)
                 }
             },
         )?;

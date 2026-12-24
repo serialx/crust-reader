@@ -10,7 +10,7 @@ use core::{ffi::c_void, mem::size_of, ptr};
 pub(in crate::app) type Raw = *const c_void;
 pub(super) const ROWS: usize = 80;
 /// The list, the popups and their array share one budget.
-pub(super) const BUDGET: usize = 24 * 1024;
+pub(in crate::app) const BUDGET: usize = 24 * 1024;
 pub(super) const SEED: u32 = 2166136261;
 /// A label without a progress bar.
 pub(in crate::app) const NO_BAR: i16 = i16::MIN;
@@ -324,7 +324,7 @@ impl<P: Plan> Stack<P> {
     }
 }
 
-pub(super) unsafe fn invert(bytes: *mut u8, count: usize) {
+pub(in crate::app) unsafe fn invert(bytes: *mut u8, count: usize) {
     for byte in core::slice::from_raw_parts_mut(bytes, count) {
         *byte = !*byte;
     }

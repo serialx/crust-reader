@@ -41,7 +41,7 @@ def native(one):
     """The list frame of an error page, and its operations after a capture."""
     deliver = "ListBandPresentation::deliver("
     return Native(
-        deliver=one(deliver), paint=one(deliver, "::_FUN(void*, unsigned char*, int, int)"),
+        deliver=one(deliver), paint=one("ListBandPresentation::lendRows(", "::_FUN(void*, unsigned char*, int, int)"),
         band=one("ListBandPresentation::Frozen::band("),
         release=one("ListBandPresentation::releaseDetachedRows(", "#1}::_FUN(void*)"),
         bytes=one("ListBandPresentation::releaseDetachedRows(", "#3}::_FUN(void*)"),
@@ -111,9 +111,12 @@ def outgoing(n, children, arm, names, visit, bridge):
         return {names.capture} if arm == IMAGE else children - {names.capture, names.list}
     if n == LEND and visit:
         return children - {"xp_native_splash_adopt"} | {visit}
+    if n in (names.deliver, names.paint):
+        # bands.rs lends the error page without layers. That frame has no original, so neither its copy
+        # nor its rows ask for saved popups (ViewerBands.cpp: lend, ListBandPresentation.cpp: deliver).
+        children = children - {names.restore}
     if n == names.deliver and visit:
-        # A live visit has no popup of its own (composed.rs: lend without layers).
-        return children - {names.restore, names.detach} | {visit}
+        return children - {names.detach} | {visit}
     return children
 
 

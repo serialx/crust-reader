@@ -1,6 +1,7 @@
 //! The shipping owners of the six kept screens. Each stand-in list is one number, its operand.
 #![allow(dead_code, unused_imports)]
 extern crate alloc;
+extern crate layer as _;
 use std::{
     alloc::{GlobalAlloc, Layout, System},
     ffi::c_void,

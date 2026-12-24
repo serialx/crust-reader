@@ -124,6 +124,25 @@ impl<T> Kept<T> {
         self.0.as_ptr().cast()
     }
 
+    pub(in crate::app) fn get(&self) -> &T {
+        unsafe { &(*self.0.as_ptr()).value }
+    }
+    pub(in crate::app) fn get_mut(&self) -> *mut T {
+        unsafe { ptr::addr_of_mut!((*self.0.as_ptr()).value) }
+    }
+    /// One more reference to the owner that a callback got.
+    pub(in crate::app) unsafe fn retain(head: *mut Head) -> Self {
+        add(ptr::addr_of!((*head).references), 1);
+        Self(NonNull::new_unchecked(head.cast()))
+    }
+    /// The screen below this layer.
+    pub(in crate::app) unsafe fn root(&self) -> *const c_void {
+        (*self.0.as_ptr()).head.underlying
+    }
+    pub(in crate::app) unsafe fn replace_root(&self, source: *const c_void) {
+        replace(ptr::addr_of_mut!((*self.0.as_ptr()).head), source)
+    }
+
     /// End the hold of the renderer early. False if it keeps another screen or none.
     pub(in crate::app) unsafe fn release(&self) -> bool {
         xp_native_screen_release(self.0.as_ptr().cast())
@@ -152,6 +171,38 @@ pub(in crate::app) unsafe fn keep<T>(next: Option<Kept<T>>) {
         head
     });
     xp_native_screen_keep(head)
+}
+
+unsafe fn from(source: *const c_void) -> Option<*mut Head> {
+    let source = source.cast::<Head>();
+    (!source.is_null() && ptr::fn_addr_eq((*source).replay, xp_native_screen_mark()))
+        .then(|| (*source).owner.cast())
+}
+pub(in crate::app) unsafe fn owned(source: *const c_void) -> bool {
+    from(source).is_some()
+}
+/// The shown source, if it is a popup above another screen.
+pub(in crate::app) unsafe fn overlay(source: *const c_void) -> Option<*mut Head> {
+    from(source).filter(|&head| !ptr::eq((*head).underlying, head.cast()))
+}
+/// The screen itself, or the one below a popup.
+pub(in crate::app) unsafe fn root_of(source: *const c_void) -> *const c_void {
+    from(source).map_or(source, |head| (*head).underlying)
+}
+#[inline(never)]
+unsafe fn replace(head: *mut Head, source: *const c_void) {
+    let next = from(source).unwrap_or(ptr::null_mut());
+    if !next.is_null() {
+        add(ptr::addr_of!((*next).references), 1);
+    }
+    let old = core::mem::replace(&mut (*head).pinned, next);
+    if !old.is_null() {
+        release_reference(old)
+    }
+    (*head).underlying = source;
+}
+pub(in crate::app) unsafe fn value_mut<T>(head: *mut Head) -> *mut T {
+    ptr::addr_of_mut!((*head.cast::<Stored<T>>()).value)
 }
 
 /// The operands, for the `rows` function of an owner. A visitor can replace the screen meanwhile,

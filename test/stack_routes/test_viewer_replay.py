@@ -4,6 +4,7 @@ import unittest
 
 from linked import ConfigError
 import image_files
+import popup_layer as popups
 import replay_owners as owners
 import viewer_replay as viewer
 
@@ -144,7 +145,7 @@ class ViewerReplay(unittest.TestCase):
             viewer.private({**blocks, "other": body})
         with self.assertRaisesRegex(ConfigError, "Review users"):
             viewer.private({viewer.REPLAY: ""})
-        capture = "(anonymous namespace)::PopupPresentation::capture("
+        capture = popups.CAPTURE
         self.assertIsNone(owners.exclusion((viewer.POPUP, capture), "capture", viewer.REPLAY))
         self.assertEqual(owners.exclusion(("home", capture), "capture", viewer.REPLAY), "viewer-local-source")
         # The blank page stays published after the viewer. It has no exclusion.

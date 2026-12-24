@@ -695,9 +695,9 @@
     ]
   },
   "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)": {
-    "source": "rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs, submit",
+    "source": "rust/crates/xp-ffi/src/app/scene/overlay.rs, ask",
     "targets": [
-      "xp_option_visit"
+      "xp_popup_visit"
     ]
   },
   "<xp_ffi::app::epub::EpubSession>::present_list_popup": {
@@ -720,16 +720,16 @@
       "XP_CLIP_SELECTION::{lambda(void const*)#1}::_FUN(void const)"
     ]
   },
-  "xp_ffi::app::epub::option_popup::rows::submit": {
+  "xp_ffi::app::scene::overlay::ask": {
     "source": "src/components/ReaderListPresentation.cpp: recordReaderList",
     "targets": [
       "xp_reader_list_replay"
     ]
   },
-  "xp_option_visit": {
-    "source": "src/components/ListBandPresentation.cpp:425-430",
+  "xp_ffi::app::scene::list::record::popup": {
+    "source": "rust/crates/xp-ffi/src/app/scene/overlay.rs, xp_popup_record: above_list",
     "targets": [
-      "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)::{lambda(void*, PopupRequest const&)#1}::_FUN(void*, PopupRequest const&)"
+      "xp_ffi::app::scene::overlay::xp_popup_record::{closure#1}"
     ]
   },
   "xp_core::textm::draw::walk_glyphs::<xp_core::textm::native::DrawingFace, xp_core::textm::native::Codepoints, xp_ffi::textm::xp_ui_plan_text::{closure#0}>::{closure#1}": {

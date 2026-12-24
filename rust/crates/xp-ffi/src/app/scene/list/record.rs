@@ -39,14 +39,14 @@ impl Recording for Box<Plan> {
     }
 }
 
-pub(super) struct Recorded {
-    pub(super) plan: Box<Plan>,
-    pub(super) generation: u32,
+pub(in crate::app) struct Recorded {
+    pub(in crate::app) plan: Box<Plan>,
+    pub(in crate::app) generation: u32,
     /// A refused item or an unavailable glyph shortened the picture.
-    pub(super) partial: bool,
+    pub(in crate::app) partial: bool,
 }
 
-pub(super) unsafe fn generation(fonts: *const Owner) -> u32 {
+pub(in crate::app) unsafe fn generation(fonts: *const Owner) -> u32 {
     (*(*fonts).registry.generation).load(Ordering::Acquire)
 }
 
@@ -74,7 +74,7 @@ impl Drop for Files {
 /// Record a scene that starts with a clear. The recorder and its labels are not
 /// used after this call.
 #[inline(never)]
-pub(super) unsafe fn list(
+pub(in crate::app) unsafe fn list(
     page: &Target,
     scene: &SceneView,
     recorder: &Recorder,
@@ -150,16 +150,20 @@ pub(super) unsafe fn list(
 }
 
 /// How a popup shares its glyphs with the list below it.
-pub(super) struct Below<'a> {
+pub(in crate::app) struct Below<'a> {
     /// The interface font of the popup.
-    pub(super) font: i32,
-    pub(super) keep_list: bool,
+    pub(in crate::app) font: i32,
+    pub(in crate::app) keep_list: bool,
     /// Characters of the header that the next replay of the list draws.
-    pub(super) header: &'a CStr,
+    pub(in crate::app) header: Option<&'a CStr>,
 }
 
 /// Measure a label without a change of the font table below it.
-pub(super) unsafe fn measured<R>(fonts: *const Owner, font: i32, f: impl FnOnce() -> R) -> R {
+pub(in crate::app) unsafe fn measured<R>(
+    fonts: *const Owner,
+    font: i32,
+    f: impl FnOnce() -> R,
+) -> R {
     let _files = crate::font_sd::control(fonts)
         .face(font)
         .map(|_| Files::begin(fonts));
@@ -168,14 +172,14 @@ pub(super) unsafe fn measured<R>(fonts: *const Owner, font: i32, f: impl FnOnce(
 
 /// Record one popup. `captured` is the font table of the list below it.
 #[inline(never)]
-pub(super) unsafe fn popup(
+pub(in crate::app) unsafe fn popup(
     page: &Target,
     budget: usize,
     below: &Below<'_>,
     captured: &mut u32,
     partial: &mut bool,
     log: fn(&[u8]),
-    draw: impl FnOnce(&mut Plan),
+    draw: &mut dyn FnMut(&mut Plan),
 ) -> Result<Box<Plan>, Refusal> {
     let fonts = page.fonts;
     let plan = create(page, budget);
@@ -196,8 +200,10 @@ pub(super) unsafe fn popup(
     let files = Files::begin(fonts);
     let mut plan = plan.filter(|_| files.0.is_some()).ok_or(Refusal::Memory)?;
     // The next step of the popup records the header below it again.
-    xp_font_screen_page_pixels(fonts, below.font, c"H".as_ptr(), 1);
-    xp_font_screen_page_pixels(fonts, SMALL_FONT, below.header.as_ptr(), 1);
+    if let Some(header) = below.header {
+        xp_font_screen_page_pixels(fonts, below.font, c"H".as_ptr(), 1);
+        xp_font_screen_page_pixels(fonts, SMALL_FONT, header.as_ptr(), 1);
+    }
     let scanned = generation(fonts);
     draw(&mut plan);
     let ready = plan::xp_ui_plan_ready(&plan);

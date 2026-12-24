@@ -38,8 +38,8 @@ FAULTS = {
     "a page released before the dialog": ("page.rs", "        self.frame = None;\n    }\n}", "        self.page = None;\n    }\n}"),
     "a dropped refusal": ("loan.rs", "return false;", "return true;"),
     "a missing release": ("rows.rs", "    (operations.release)(owner);\n", ""),
-    "a wrong selection": ("rows.rs", "selection: (XP_EPUB_OPTIONS.rows.selection)(options)", "selection: 0"),
-    "an unreported refusal": ("rows.rs", "update.drawn = popup(", "update.drawn = true | popup("),
+    "a wrong selection": ("rows.rs", "progress: (XP_EPUB_OPTIONS.rows.selection)(options)", "progress: 0"),
+    "an unreported refusal": ("rows.rs", "    answer == Answer::Drawn\n", "    true\n"),
 }
 
 
@@ -51,7 +51,7 @@ def extract(work):
         "const char* subject() const { return headline", "const char* body() const { return message",
         "const char* optionLabel(unsigned i) const { return ownedStrings")))
     saved = definition(header, "class SavedOptionDialog {") + ";"
-    (work / "saved.inc").write_text(replace_once(saved, "  void paint(GfxRenderer&, int selection, bool hints = true) const;\n", ""))
+    (work / "saved.inc").write_text(saved)
     (work / "methods.inc").write_text(
         definition(source, "std::unique_ptr<SavedOptionDialog> SavedOptionDialog::capture(")
         .replace("makeUniqueNoThrow<", "allocate<"))

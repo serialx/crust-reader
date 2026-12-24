@@ -86,17 +86,17 @@ class Routes:
         hints = one("drawReaderUtilityFooter(")
         for theme in ("BaseTheme", "LyraTheme", "RoundedRaffTheme"):
             edge(GROUP, hints, one(theme + "::drawButtonHints("), "RustReaderDrawing.cpp:134")
-        edge(GROUP, self.raster, self.underlay, "ListBandPresentation.cpp:557")
+        edge(GROUP, self.raster, self.underlay, "ListBandPresentation.cpp:575")
         # Both tables of a list copy. Only the first can release and rebuild.
         words = self.table(elf, blocks, functions)
         self.base = {kind: {self.own[kind]} for kind in OPERATIONS}
         for kind, names in page.items():
             self.base[kind] |= names
         for caller, kind, line in (
-            (self.prepare, "prepare", "PresentationSource.h:77"),
-            (self.underlay, "band", "PresentationSource.h:94"),
-            (self.frozen_band, "band", "PresentationSource.h:94"),
-            (self.own["releasePixels"], "releasePixels", "PresentationSource.h:91"),
+            (self.prepare, "prepare", "PresentationSource.h:87"),
+            (self.underlay, "band", "PresentationSource.h:104"),
+            (self.frozen_band, "band", "PresentationSource.h:104"),
+            (self.own["releasePixels"], "releasePixels", "PresentationSource.h:101"),
         ):
             for target in sorted(self.base[kind]):
                 bind(caller, target, line)

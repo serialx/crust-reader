@@ -17,6 +17,7 @@ import re
 
 from graph_inventory import reachable
 from linked import _elf_words, require
+import popup_layer as popups
 
 DIRECT, ONCE, REPEAT, LIST, PENDING = GROUPS = (
     "Toolbar", "ToolbarOnce", "ToolbarRepeat", "ToolbarList", "ToolbarPending")
@@ -68,6 +69,7 @@ REQUESTS = {
     DROP: 4,
     DEFER_REQUEST: 5,
     CAPTURE: 6,
+    popups.LIVE: 0,  # The options above a native list.
 }
 # The compiler can inline the dialog helper into both of its callers. They pass the same constant.
 INLINED_REQUESTS = {n: op for n, op in REQUESTS.items() if n != DIALOG_REQUEST} | {
@@ -131,27 +133,13 @@ def evidence(functions, blocks, elf):
         require(words and words[:6] == [address(n) for n in names] and words[6] & 255 == 1,
                 f"Changed toolbar table {table}")
         found[table] = words
-    found["requests"] = requests(blocks, PREPARE)
+    found["requests"] = popups.requests(blocks, PREPARE)
     require(found["requests"] in KNOWN_REQUESTS, f"Review toolbar requests: {sorted(found['requests'])}")
     found["requests"] = sorted(found["requests"])  # The report is JSON.
     # RustEpubResources.cpp: this leaf only reads the pending baseline of the display.
     found["query"] = sorted(n for n, body in blocks.items() if f"<{QUERY}>" in body and n != QUERY)
     require(found["query"] == [MODULE + "pending::pending"] and not re.search(r"\s(?:jalr?|call|tail)\s", blocks[QUERY]),
             f"Review toolbar baseline query: {found['query']}")
-    return found
-
-
-def requests(blocks, entry):
-    """Each caller of one native entry with each constant operation that it passes."""
-    found = set()
-    for caller, body in blocks.items():
-        lines = body.splitlines()
-        for i, line in enumerate(lines):
-            if caller == entry or f"<{entry}>" not in line:
-                continue
-            values = re.findall(r"\s(?:li\s+a0,(\d+)|\w+\s+a0,.*)$", "\n".join(lines[max(0, i - 8):i]), re.M)
-            require(values and values[-1], f"Unknown request to {entry} in {caller}")
-            found.add((caller, int(values[-1])))
     return found
 
 
@@ -162,7 +150,7 @@ class Routes:
         self.direct, self.dialogs, self.pages, self.names = direct, dialogs, pages, page_slots
         self.fixed = defaultdict(set)
         bound = defaultdict(set)
-        self.reset = ROWS + "reset"
+        self.reset = popups.RESET  # See replay_reader.py.
         self.page = {kind: {n for n in names if n.startswith("xp_epub_")} for kind, names in pages.items()}
         self.raster = dialogs.raster
         self.drop = one("ListBandPresentation::~ListBandPresentation(")
@@ -193,7 +181,7 @@ class Routes:
         call(CAPTURE, "list.rs:157", {READER}, True)
         call(CAPTURE, rows + "159", pages["release"] | {dialogs.own["release"]}, True)
         call(ROWS + "prepare", rows + "141", pages["prepare"])
-        call(self.reset, rows + "159", pages["release"])
+        call(self.reset, popups.RESET_LINE, pages["release"])
         call(OPERATIONS["band"], rows + "126", self.page["band"], True)
         call(OPERATIONS["releasePixels"], rows + "154", self.page["releasePixels"], True)
         call(PAINT, rows + "126", {OPERATIONS["band"], dialogs.own["band"]})

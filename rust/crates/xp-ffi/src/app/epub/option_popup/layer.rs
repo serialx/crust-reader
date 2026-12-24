@@ -66,13 +66,14 @@ pub(in crate::app) unsafe fn live(
     xp_native_toolbar_prepare(0, ptr::from_mut(&mut request).cast());
 }
 
-/// Record the button hints and a copied dialog. A copy without rows records nothing.
+/// Record the button hints, if wanted, and a copied dialog. A copy without rows records nothing.
 #[inline(never)]
 pub(in crate::app) unsafe fn saved(
     services: &Resources,
     plan: &mut Plan,
     dialog: Raw,
     selection: i32,
+    footer: bool,
 ) {
     let mut title = MaybeUninit::uninit();
     let mut safe = Rect::default();
@@ -87,7 +88,9 @@ pub(in crate::app) unsafe fn saved(
     (XP_EPUB_OPTIONS.begin)(&source, line, title.as_mut_ptr(), &mut safe);
     let mut scope = MaybeUninit::uninit();
     Scope::begin(&mut scope, plan);
-    hints(services);
+    if footer {
+        hints(services);
+    }
     saved::paint(services, &*dialog.cast(), selection, safe);
     Scope::end(&mut scope);
 }

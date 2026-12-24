@@ -10,7 +10,7 @@
 #define LOG_INF(...) ((void)0)
 constexpr int UI_12_FONT_ID = 12, bandRows = residentpanel::bandRows;
 inline std::atomic<uint32_t> fontTableGeneration{1};
-inline bool esp_ptr_in_drom(const char*) { return true; }
+bool esp_ptr_in_drom(const char*);
 void* operator new(size_t, const std::nothrow_t&) noexcept;
 
 struct XpUiPlan {
@@ -73,16 +73,17 @@ std::unique_ptr<Plans> planSlots(unsigned length) {
   return makeUniqueNoThrow<Plans>(length);
 }
 
-// The viewer has no option popup, saved dialog, header or chapter cut.
+// The viewer has no option popup, saved dialog, header or chapter cut. popup/Sources.cpp brings its own widget.
+#ifndef POPUP_WIDGET
 class OptionPopup {
  public:
   void paintFrozen(GfxRenderer&, int) const { abort(); }
   void paintFrozenDialog(GfxRenderer&, int) const { abort(); }
   void publishGeometry() const { abort(); }
 };
+#endif
 class SavedOptionDialog {
  public:
-  void paint(GfxRenderer&, int, bool = true) const { abort(); }
 };
 struct XpChapterCuts {
   uint32_t generation;

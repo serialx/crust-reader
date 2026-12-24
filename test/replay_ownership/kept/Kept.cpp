@@ -149,7 +149,7 @@ static void covered(bool rust, bool nextRust) {
   kept.keep();
   assert(popup());
   // The popup recognises the screen, holds it, and shows its pixels below the message.
-  auto* layer = PopupPresentation::current(renderer);
+  auto* layer = shownPopup();
   assert(layer && layer->root() == kept.source() && renderer.presentationSource() == kept.source());
   assert(renderer.navigationOrigin() == kept.source());
   assert(pixel(renderer.displayedSource()) == int(kept.number) + 1);
@@ -163,16 +163,16 @@ static void covered(bool rust, bool nextRust) {
   // The next kept screen moves below the same popup.
   after.keep();
   after.close();
-  assert(kept.dead() && !after.dead() && PopupPresentation::current(renderer));
+  assert(kept.dead() && !after.dead() && shownPopup());
   assert(pixel(renderer.displayedSource()) == int(after.number) + 2);
   installs = false;
-  assert(!xp_native_restore_navigation(ignored) && PopupPresentation::current(renderer));
+  assert(!xp_native_restore_navigation(ignored) && shownPopup());
   installs = true;
-  assert(xp_native_restore_navigation(ignored) && !PopupPresentation::current(renderer));
+  assert(xp_native_restore_navigation(ignored) && !shownPopup());
   assert(pixel(renderer.displayedSource()) == int(after.number));
   // A white notice drops the picture below, but the kept screen can come back.
   assert(popup());
-  xp_native_book_index_complete();
+  layer_clear();
   assert(popup() && pixel(renderer.displayedSource()) == 0x100 % 256);
   assert(xp_native_restore_navigation(ignored) && pixel(renderer.displayedSource()) == int(after.number));
   xp_native_source_publish(&list);
@@ -196,7 +196,7 @@ static void refusedOwner(bool rust, bool cover) {
   assert(pixel(renderer.displayedSource()) == int(kept.number) + cover);
   refused.keep();  // No screen to keep: the old one goes too, and a popup lies on white.
   assert(kept.dead() && !renderer.navigationOrigin() && !renderer.presentationSource());
-  assert(!cover || PopupPresentation::current(renderer));
+  assert(!cover || shownPopup());
   assert(!xp_native_restore_navigation(ignored));
   reset();
 }
@@ -232,7 +232,7 @@ static void refusedPopup(bool rust, bool cover) {
     reset();
     if (!reached) break;
   }
-  assert(refusals == 3);  // The popup, its messages and its text.
+  assert(refusals == 2);  // The popup, and its labels with their text.
 }
 
 static void refusedOptions() {

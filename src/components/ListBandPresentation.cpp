@@ -395,10 +395,38 @@ bool ListBandPresentation::releaseDetachedRows(DetachedRows& out) {
   return true;
 }
 
+#ifndef XP_HOME_BAND_TEST
+constexpr DetachedRows::Operations ListBandPresentation::WITHOUT_POPUPS{
+    nullptr, [](void* p) { delete static_cast<ListBandPresentation*>(p); }};
+
+bool ListBandPresentation::popup(void* owner, const PopupRequest& request) {
+  auto& frame = *static_cast<ListBandPresentation*>(owner);
+  return frame.original && frame.submitPopup(request);
+}
+#endif
+
+[[gnu::always_inline]] inline void ListBandPresentation::lendRows(PresentationSource::Use use, void* context) {
+  PresentationRows rows{this, [](void* owner, uint8_t* dst, int first, int count) {
+                          auto& frame = *static_cast<ListBandPresentation*>(owner);
+#ifndef XP_HOME_BAND_TEST
+                          if (frame.popupsDeferred && !frame.restorePopups()) return false;
+#endif
+                          return frame.paintRows(dst, first, count);
+                        }};
+#ifndef XP_HOME_BAND_TEST
+  rows.popup = popup;
+#endif
+  use(context, rows);
+}
+
 bool ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation> frame, PresentationSource::Use use,
                                    void* context, DetachedRows* serial) {
 #ifndef XP_HOME_BAND_TEST
   if (frame->original) {
+    if (serial && serial->deferPopups && frame->outlivesRoute()) {
+      serial->adopt(frame.release(), WITHOUT_POPUPS);
+      return true;
+    }
     // A popup request may replace the saved popup. Restore it only when rows are read.
     if (serial && !frame->restorePopups()) return false;
     frame->popupsDeferred = !serial;
@@ -408,20 +436,10 @@ bool ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation> frame, 
     if (!frame->releaseDetachedRows(*serial)) return false;
     return true;
   }
-  PresentationRows rows{frame.get(), [](void* owner, uint8_t* dst, int first, int count) {
-                          auto& frame = *static_cast<ListBandPresentation*>(owner);
+  frame->lendRows(use, context);
 #ifndef XP_HOME_BAND_TEST
-                          if (frame.popupsDeferred && !frame.restorePopups()) return false;
+  if (frame->taken) (void)frame.release();
 #endif
-                          return frame.paintRows(dst, first, count);
-                        }};
-#ifndef XP_HOME_BAND_TEST
-  rows.popup = [](void* owner, const PopupRequest& request) {
-    auto& frame = *static_cast<ListBandPresentation*>(owner);
-    return frame.original && frame.submitPopup(request);
-  };
-#endif
-  use(context, rows);
   return true;
 }
 
@@ -679,7 +697,19 @@ bool ListBandPresentation::reservePopupPlans(unsigned length) {
   return true;
 }
 
-bool ListBandPresentation::recordPopups(const Popup* popups, unsigned length, unsigned index) {
+namespace {
+struct RustRecording {  // Recording in app/scene/overlay.rs
+  const ListBandPresentation::Popup* entry;
+  size_t budget;
+  uint32_t* generation;
+  ListBandPresentation::PopupUnderlay underlay;
+  bool list;
+};
+static_assert(sizeof(void*) != 4 || (sizeof(RustRecording) == 16 && sizeof(ListBandPresentation::Popup) == 8));
+extern "C" XpUiPlan* xp_popup_record(const RustRecording* request);
+}  // namespace
+
+bool ListBandPresentation::capturePopup(const Popup& popup, unsigned index) {
   // Adding an overlay preserves the verified prefix below it.
   if (checkedPopups > index) checkedPopups = UINT_MAX;
   if (!reservePopupPlans(index + 1)) return false;
@@ -687,37 +717,15 @@ bool ListBandPresentation::recordPopups(const Popup* popups, unsigned length, un
   const size_t used = planBytes();
   if (used >= 24 * 1024) return false;
   const size_t budget = 24 * 1024 - used;
+  if (popup.kind != Popup::Kind::ReaderDialog) {
+    const RustRecording request{&popup, budget, &fontGeneration, popupUnderlay, listPlan != nullptr};
+    popupPlans[index].reset(xp_popup_record(&request));
+    return popupPlans[index] != nullptr;
+  }
   const auto* fonts = renderer.getFontMap().raw();
   auto paint = [&](XpUiPlan& plan) {
     GfxRenderer::RecordScope record(renderer, plan);
-    for (unsigned i = 0; i < length; ++i) {
-      const auto& popup = popups[i];
-      switch (popup.kind) {
-        case Popup::Kind::Message: {
-          const auto bounds = BaseTheme::popupBounds(renderer, popup.message);
-          BaseTheme::paintPopup(renderer, popup.message, bounds);
-          if (popup.value != INT16_MIN) BaseTheme::paintPopupProgress(renderer, bounds, popup.value);
-          break;
-        }
-        case Popup::Kind::Progress:
-          BaseTheme::paintPopupProgress(renderer, *popup.progressBounds, popup.value);
-          break;
-        case Popup::Kind::Options:
-          popup.options->paintFrozen(renderer, popup.value);
-          break;
-        case Popup::Kind::ReaderDialog:
-          popup.options->paintFrozenDialog(renderer, popup.value);
-          break;
-        case Popup::Kind::SavedOptions:
-          popup.saved->paint(renderer, popup.value);
-          break;
-        case Popup::Kind::SavedReaderDialog:
-          popup.saved->paint(renderer, popup.value, false);
-          break;
-        case Popup::Kind::Empty:
-          break;
-      }
-    }
+    popup.options->paintFrozenDialog(renderer, popup.value);
   };
   OwnedPlan plan(xp_ui_plan_create(residentpanel::width(), residentpanel::height(), budget));
   // A custom UI face can need new glyphs even when the popup uses its primary font.
@@ -728,10 +736,7 @@ bool ListBandPresentation::recordPopups(const Popup* popups, unsigned length, un
     const auto scanned = fontTableGeneration.load(std::memory_order_acquire);
     paint(*plan);
     const bool stable = scanned == fontGeneration && scanned == fontTableGeneration.load(std::memory_order_acquire);
-    const bool keepList =
-        popupUnderlay == PopupUnderlay::Bookmarks ||
-        (popupUnderlay == PopupUnderlay::Settings && length == 1 && popups[0].kind == Popup::Kind::Options);
-    const auto mode = keepList ? XP_PIXELS_OVER_LIST : XP_PIXELS_KERNING;
+    const auto mode = popupUnderlay == PopupUnderlay::Bookmarks ? XP_PIXELS_OVER_LIST : XP_PIXELS_KERNING;
     const auto admission = xp_font_screen_load_pixels(fonts, mode, stable ? plan.get() : nullptr);
     if (admission != XP_FONT_SCREEN_BOUND && admission != XP_FONT_SCREEN_DEGRADED) return false;
     if (admission == XP_FONT_SCREEN_DEGRADED)
@@ -761,12 +766,6 @@ void ListBandPresentation::useDetachedUnderlay(const DetachedRows& page) {
     memcpy(band.buffer, rows, band.bufferLen);
     return true;
   };
-}
-
-bool ListBandPresentation::prepareMessages(const Popup* messages, unsigned length) {
-  if (!recordPopups(messages, length, 0)) return false;
-  popupCount = 1;
-  return true;
 }
 
 bool ListBandPresentation::prepareOption(const Popup& popup) {
@@ -803,7 +802,7 @@ bool ListBandPresentation::presentMessage(const char* message) {
   Popup popup{};
   popup.kind = Popup::Kind::Message;
   popup.message = message;
-  if (!prepareMessages(&popup, 1)) return false;
+  if (!prepareOption(popup)) return false;
   const int first = residentpanel::first();
   // Sleep artwork replaces this popup or composites over the frame that preceded it.
   const bool ready = preparedBand(first, residentpanel::firstRows()) && install();
@@ -968,5 +967,56 @@ bool ListBandPresentation::install(bool replacePendingBaseline) {
   }
 #endif
   return true;
+}
+#endif
+
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !defined(XP_HOME_BAND_TEST)
+// Each step has its own stack frame, so a deep one does not charge the others.
+bool ListBandPresentation::take(PresentationRows& rows) {
+  // No other source lends this callback, so the owner is a list frame.
+  if (rows.popup != popup) return false;
+  auto& frame = *static_cast<ListBandPresentation*>(rows.owner);
+  return frame.taken = frame.outlivesRoute();
+}
+
+[[gnu::noinline]] bool ListBandPresentation::sendPopup(ListBandPresentation* taken, const PopupRequest& request) {
+  std::unique_ptr<ListBandPresentation> frame(taken);
+  return frame->submitPopup(request);
+}
+
+[[gnu::noinline]] bool ListBandPresentation::lend(ListBandPresentation* taken, PresentationSource::Use use,
+                                                  void* context) {
+  std::unique_ptr<ListBandPresentation> frame(taken);
+  if (!frame->restorePopups()) return false;
+  frame->lendRows(use, context);
+  return true;
+}
+
+[[gnu::noinline]] bool ListBandPresentation::finish(DetachedRows& rows) {
+  void* owner;
+  const DetachedRows::Operations* operations;
+  rows.take(owner, operations);
+  if (operations != &WITHOUT_POPUPS) {
+    if (operations) rows.adopt(owner, *operations);
+    return operations;
+  }
+  std::unique_ptr<ListBandPresentation> frame(static_cast<ListBandPresentation*>(owner));
+  return frame->restorePopups() && frame->releaseDetachedRows(rows);
+}
+
+// `object` is the lent rows, a taken frame or the detached rows. Popup and Lend always drop the frame.
+extern "C" bool xp_native_list_frame(XpListFrame step, void* object, PresentationSource::Use use, void* context) {
+  switch (step) {
+    case XpListFrame::Take:
+      return ListBandPresentation::take(*static_cast<PresentationRows*>(object));
+    case XpListFrame::Popup:
+      return ListBandPresentation::sendPopup(static_cast<ListBandPresentation*>(object),
+                                             *static_cast<const PopupRequest*>(context));
+    case XpListFrame::Lend:
+      return ListBandPresentation::lend(static_cast<ListBandPresentation*>(object), use, context);
+    case XpListFrame::Finish:
+      return ListBandPresentation::finish(*static_cast<DetachedRows*>(object));
+  }
+  return false;
 }
 #endif

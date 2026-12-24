@@ -94,7 +94,7 @@ RESTARTS = ('join-transfer', 'sleep-transfer')
 # queued and beta is still served. refused: the popup cannot get its memory.
 # retry: the drain in the picker delivers nothing, so the next one does.
 VARIANTS = ('all', 'failed', 'refused', 'retry')
-POPUP = 'presentTransientPopup'
+POPUP = 'xp_popup_submit'
 # The X4 has no battery here. It reads 0%, and sleep does not join below 20%.
 BATTERY = '_ZNK15HalPowerManager21readBatteryPercentageERt'
 REFRESH = re.compile(r'\[EPD\] (displayBuffer mode=\d+|displayGrayBuffer|displayWindow.*)')

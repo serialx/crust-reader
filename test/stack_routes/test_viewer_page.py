@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from linked import ConfigError
+import popup_layer as popups
 import replay
 import replay_owners as owners
 import replay_reader as reader
@@ -13,7 +14,7 @@ import viewer_replay as viewer
 
 TR = viewer.DEVICE + "tr"
 ERROR = page.SCENE + "paint"
-CAPTURE = "(anonymous namespace)::PopupPresentation::capture("
+CAPTURE = popups.CAPTURE
 
 
 def linked():
@@ -98,7 +99,12 @@ class ViewerPage(unittest.TestCase):
         self.assertEqual(out(page.LEND, {adopt, "free"}, page.IMAGE), {adopt, "free"})
         frame = {NATIVE.restore, NATIVE.detach, "kept"}
         self.assertEqual(out(NATIVE.deliver, frame, page.ERROR, "visit"), {"kept", "visit"})
-        self.assertEqual(out(NATIVE.deliver, frame, page.ERROR), frame)
+        # The error page has no layers. Only the page of FRAME can hold saved popups.
+        self.assertEqual(out(NATIVE.deliver, frame, page.ERROR), {NATIVE.detach, "kept"})
+        self.assertEqual(out(NATIVE.paint, frame, page.ERROR, "visit"), {NATIVE.detach, "kept"})
+        for visitor in (None, "visit"):
+            self.assertEqual(out(NATIVE.deliver, frame, page.FRAME, visitor), frame)
+            self.assertEqual(out(NATIVE.paint, frame, page.FRAME, visitor), frame)
 
     def test_labels_cover_each_kind_of_page(self):
         labelled = labels()

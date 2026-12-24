@@ -237,11 +237,14 @@ mod app {
         pub unsafe fn xp_app_column_damage(
             history: Option<&mut History>,
             screen: u8,
-            _: Option<&crate::ui_plan::Plan>,
+            plan: Option<&crate::ui_plan::Plan>,
             _: u32,
             out: &mut Window,
         ) {
             crate::event(format_args!("window{screen} own{}", u8::from(history.is_some())));
+            if plan.is_none() {
+                return;
+            }
             *out = Window { previous: 1, current: 2, first: 0, end: 9 };
         }
     }

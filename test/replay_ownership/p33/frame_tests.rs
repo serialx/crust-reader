@@ -1,5 +1,5 @@
 //! The cases of frame.rs, inside the list module.
-use super::layered::{self as frame, Published, Style, Underlay};
+use super::layered::{self as frame, Installed, Published, Style, Underlay, Window};
 use super::layers::{Receipt, Refusal};
 use super::{Raw, Rows};
 use crate::app::{popup::Facts, App, Leaves, Resources};
@@ -91,7 +91,7 @@ unsafe fn replay(
     visit: Option<&mut Visit<'_>>,
 ) -> Result<Option<Refusal>, Refusal> {
     let scene = Scene { commands };
-    let published = Published { receipt, source: source as *const c_void };
+    let published = Published { receipt, source: source as *const c_void, signature: 0 };
     counted(|| {
         let (visit, context) = match visit {
             Some(v) => (Some(visitor as _), ptr::from_mut(v).cast()),
@@ -99,6 +99,10 @@ unsafe fn replay(
         };
         frame::replay(&APP, &scene, &Recorder, style, published, visit, context, 0x55 as Raw)
     })
+}
+unsafe fn prepare(window: Window) -> Result<Installed, Refusal> {
+    let scene = Scene { commands: LIST };
+    counted(|| frame::prepare(&APP, &scene, &Recorder, PLAIN, window, ptr::null_mut()))
 }
 fn visit(popups: &[Popup]) -> Visit<'_> {
     Visit { popups, rows: Vec::new(), results: Vec::new() }
@@ -124,6 +128,89 @@ unsafe fn refuse_each(blocks: usize, mut f: impl FnMut() -> Result<(), Refusal>)
         assert_eq!(DENY.get(), usize::from(denied == blocks), "another number of blocks");
         assert!(world(|w| w.source.is_null()), "the panel keeps a released source");
     }
+    reset();
+}
+
+/// The same update in steps: a caller can refuse the refresh or keep a partial one.
+unsafe fn in_steps(shown: &Receipt) {
+    // Each kind of window, then what a popup above that list does.
+    for (window, list, popup) in [
+        (Window::None, None, "refresh popup window0"),
+        (Window::Popups, Some("window1 own0"), "window5 own0"),
+        (Window::List, Some("window2 own0"), "window5 own0"),
+        (Window::ListOnly, Some("window2 own0"), "refresh popup window0"),
+        (Window::Keyboard, Some("window3 own0"), "window5 own0"),
+        (Window::ReaderMenu, Some("window4 own0"), "window5 own0"),
+    ] {
+        let installed = prepare(window).unwrap();
+        let mut expected = vec!["install"];
+        expected.extend(list);
+        assert_eq!(events(), expected);
+        refresh("chosen");
+        let after = counted(|| installed.finish());
+        // No plan means no window for the list itself.
+        let own = u8::from(!matches!(window, Window::None | Window::Popups));
+        assert_eq!(events(), [format!("refresh chosen window{own}"), "detach".into()]);
+        assert!(after.complete && !after.receipt.partial() && after.bands == 7 && after.signature == 0);
+        assert_eq!((after.receipt.digest, after.receipt.commands), (shown.digest, 2));
+        let mut receipt = after.receipt;
+        let popups = [LABEL];
+        replay(LIST, PLAIN, &mut receipt, 9, Some(&mut visit(&popups))).unwrap();
+        assert_eq!(events()[2], popup);
+        assert_eq!(LIVE.get(), 0);
+    }
+
+    // The caller found a stale input. No picture was shown and nothing stays installed.
+    let installed = prepare(Window::List).unwrap();
+    counted(|| drop(installed));
+    assert_eq!(events(), ["install", "window2 own0", "detach"]);
+    reset();
+
+    // The panel did not take every row. The receipt is still there for a caller that wants it.
+    let installed = prepare(Window::None).unwrap();
+    world(|w| w.bands = 3);
+    refresh("chosen");
+    let after = counted(|| installed.finish());
+    assert!(!after.complete && after.bands == 3 && after.receipt.digest == shown.digest);
+    reset();
+    refuse_each(3, || prepare(Window::List).map(|installed| counted(|| drop(installed))));
+    world(|w| w.refuse_source = true);
+    assert_eq!(prepare(Window::List).err(), Some(Refusal::Display));
+    assert_eq!(events(), ["install"]);
+    reset();
+
+    // Record first, add the popups later. The first step drops everything on a refusal.
+    let mut receipt = *shown;
+    let popups = [LABEL];
+    replay(LIST, PLAIN, &mut receipt, 9, Some(&mut visit(&popups))).unwrap();
+    let scene = Scene { commands: LIST };
+    refuse_each(6, || {
+        let again = counted(|| frame::reproduce(&APP, &scene, &Recorder, PLAIN, &receipt, 0))?;
+        counted(|| again.give(&receipt, true, 0x55 as Raw))?;
+        let (raw, operations) = world(|w| w.adopted);
+        assert_eq!(((*operations).bytes.unwrap())(raw), 2 * 16 + 8 + 2 * size_of::<usize>());
+        counted(|| ((*operations).release)(raw));
+        Ok(())
+    });
+    world(|w| w.list = 0x12);
+    assert_eq!(frame::reproduce(&APP, &scene, &Recorder, PLAIN, &receipt, 0).err(), Some(Refusal::Changed));
+    reset();
+
+    // The X3 with a UC8279d compares pixels. An equal plan signature is enough for the list.
+    world(|w| w.uc8279 = true);
+    let installed = prepare(Window::ListOnly).unwrap();
+    refresh("chosen");
+    let after = counted(|| installed.finish());
+    assert!(after.signature != 0 && after.receipt.digest != shown.digest);
+    let mut wrong = after.receipt;
+    wrong.digest ^= 1;
+    let take = |receipt: &Receipt, signature| {
+        counted(|| frame::reproduce(&APP, &scene, &Recorder, PLAIN, receipt, signature)).map(|a| counted(|| drop(a)))
+    };
+    assert_eq!(take(&after.receipt, 0), Ok(()));
+    assert_eq!(take(&wrong, after.signature), Ok(()));
+    assert_eq!(take(&wrong, after.signature ^ 1), Err(Refusal::Changed));
+    assert_eq!(take(&wrong, 0), Err(Refusal::Changed));
     reset();
 }
 
@@ -272,6 +359,7 @@ pub fn run() {
             }
         }
         reset();
+        in_steps(&shown);
     }
     println!("Matched the blocks, loans and refusals of the device frame");
 }

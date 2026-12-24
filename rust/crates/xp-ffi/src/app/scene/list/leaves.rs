@@ -1,0 +1,262 @@
+//! The common leaves of a recorded list: text, header, footer and icon.
+//!
+//! The recorder of a screen looks up its operand and calls `draw`. It draws other
+//! leaves itself, inside `scoped` if they go through the native renderer. The caller
+//! holds the render lock and lends the operands for the call only.
+use super::target;
+use crate::{
+    app::{abi, epub::children::list::HeaderSample, hints, text_paint},
+    ui_plan::{xp_ui_plan_image, xp_ui_plan_ready, Image, Plan},
+};
+use core::{
+    mem::{size_of, MaybeUninit},
+    ptr,
+};
+use xp_core::glyph::Clip;
+use xp_ui::scene::{Command, Rect};
+
+/// Null pointers stand for a missing title, label or cut. The texts end with a NUL.
+#[derive(Clone, Copy)]
+pub(in crate::app) struct Header {
+    pub(in crate::app) title: *const u8,
+    pub(in crate::app) trailing: *const u8,
+    /// The saved cut of the title. Only the first picture of a screen may change it.
+    pub(in crate::app) cut: *mut Command,
+    pub(in crate::app) back: bool,
+    /// The rectangle of the theme instead of the one of the command.
+    pub(in crate::app) theme_rect: bool,
+    /// The search icon at the right side.
+    pub(in crate::app) search: bool,
+}
+impl Header {
+    /// A title with a back button.
+    pub(in crate::app) fn titled(title: *const u8) -> Self {
+        Self {
+            title,
+            trailing: ptr::null(),
+            cut: ptr::null_mut(),
+            back: true,
+            theme_rect: false,
+            search: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::app) enum Leaf<'a> {
+    /// Draws nothing and succeeds.
+    Nothing,
+    /// The font, box and paint come from the command.
+    Text(&'a [u8]),
+    Header(Header),
+    /// Four labels in the order back, confirm, previous, next. `mapped` labels are
+    /// in the order of the buttons already.
+    Footer {
+        labels: &'a [abi::Text; 4],
+        mapped: bool,
+    },
+    /// A square one-bit mask, scaled into the box of the command. White if its paint
+    /// is 1. `scene_clip` does not narrow the clip to that box.
+    Icon {
+        bits: *const u8,
+        size: u16,
+        scene_clip: bool,
+    },
+}
+
+/// ListHeader in ListLeaves.cpp.
+#[repr(C)]
+struct HeaderRequest {
+    title: *const u8,
+    trailing: *const u8,
+    cut: *mut Command,
+    sample: *mut HeaderSample,
+    rect: Rect,
+    clip: Rect,
+    flags: u8,
+}
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(size_of::<HeaderRequest>() == 36 && size_of::<HeaderSample>() == 14);
+const BACK: u8 = 1;
+const THEME_RECT: u8 = 2;
+const SEARCH: u8 = 4;
+const SAMPLE: u8 = 8;
+
+type Scope = MaybeUninit<[usize; 8]>;
+extern "C" {
+    fn xp_native_list_scope_begin(storage: *mut Scope, plan: *mut Plan, clip: *const Rect);
+    fn xp_native_list_scope_end(storage: *mut Scope);
+    fn xp_native_list_status(out: *mut HeaderSample);
+    fn xp_native_list_header(request: *const HeaderRequest) -> bool;
+}
+
+/// The status of this update, for a header that a screen draws itself.
+pub(in crate::app) unsafe fn status(sample: &mut Option<HeaderSample>) -> HeaderSample {
+    *sample.get_or_insert_with(|| {
+        let mut status = HeaderSample::default();
+        xp_native_list_status(&mut status);
+        status
+    })
+}
+
+/// Record what `draw` paints with the native renderer or the theme. The renderer
+/// uses `clip` as it is, also if `draw` turns the screen, as the button hints do.
+/// Scopes do not nest.
+#[inline(always)]
+pub(in crate::app) unsafe fn scoped<R>(
+    plan: *mut Plan,
+    clip: Option<&Rect>,
+    draw: impl FnOnce() -> R,
+) -> R {
+    let mut storage = Scope::uninit();
+    let clip = clip.map_or(ptr::null(), ptr::from_ref);
+    xp_native_list_scope_begin(&mut storage, plan, clip);
+    let result = draw();
+    xp_native_list_scope_end(&mut storage);
+    result
+}
+
+/// Record one leaf. False tells that the plan or a block was refused.
+///
+/// `sample` holds the battery and the clock of the header. The first header of an
+/// update fills it. A replay passes the sample of the picture that it repeats.
+pub(in crate::app) unsafe fn draw(
+    plan: *mut Plan,
+    command: &Command,
+    clip: Rect,
+    leaf: &Leaf<'_>,
+    sample: &mut Option<HeaderSample>,
+) -> bool {
+    let drawn = match *leaf {
+        Leaf::Nothing => return true,
+        Leaf::Text(bytes) => {
+            text(plan, command, clip, bytes);
+            true
+        }
+        Leaf::Header(ref h) => header(plan, command, clip, h, sample),
+        Leaf::Footer { labels, mapped } => {
+            footer(plan, &clip, labels, mapped);
+            true
+        }
+        Leaf::Icon {
+            bits,
+            size,
+            scene_clip,
+        } => {
+            let clip = if scene_clip {
+                clip
+            } else {
+                inside(clip, command.rect)
+            };
+            icon(plan, command, clip, bits, size);
+            true
+        }
+    };
+    drawn && xp_ui_plan_ready(&*plan)
+}
+
+#[inline(never)]
+unsafe fn text(plan: *mut Plan, command: &Command, clip: Rect, bytes: &[u8]) {
+    scoped(plan, None, || {
+        text_paint::paint(command, clip, abi::Text::from_bytes(bytes))
+    });
+}
+
+#[inline(never)]
+unsafe fn header(
+    plan: *mut Plan,
+    command: &Command,
+    clip: Rect,
+    h: &Header,
+    sample: &mut Option<HeaderSample>,
+) -> bool {
+    let first = sample.is_none();
+    let mut status = sample.unwrap_or_default();
+    let flag = |set: bool, bit: u8| if set { bit } else { 0 };
+    let request = HeaderRequest {
+        title: h.title,
+        trailing: h.trailing,
+        cut: h.cut,
+        sample: &mut status,
+        rect: command.rect,
+        clip,
+        flags: flag(h.back, BACK)
+            | flag(h.theme_rect, THEME_RECT)
+            | flag(h.search, SEARCH)
+            | flag(first, SAMPLE),
+    };
+    let drawn = scoped(plan, None, || xp_native_list_header(&request));
+    if drawn && first {
+        *sample = Some(status);
+    }
+    drawn
+}
+
+#[inline(never)]
+unsafe fn footer(plan: *mut Plan, clip: &Rect, labels: &[abi::Text; 4], mapped: bool) {
+    let Some(app) = crate::app::app() else { return };
+    scoped(plan, Some(clip), || {
+        hints::paint_ordered(app.resources, labels, None, mapped)
+    });
+}
+
+/// Record a mask as one image, as the SDK target of a native list does.
+#[inline(never)]
+unsafe fn icon(plan: *mut Plan, command: &Command, clip: Rect, bits: *const u8, size: u16) {
+    const CONTAIN: u8 = 2;
+    const MASK: u8 = 1;
+    const WHITE: u8 = 2;
+    let r = command.rect;
+    if bits.is_null() || r.w <= 0 || r.h <= 0 {
+        return;
+    }
+    let image = Image {
+        bits,
+        rect: r,
+        width: size,
+        height: size,
+        mode: CONTAIN,
+        rotation: 0,
+        flags: if command.paint == 1 {
+            MASK | WHITE
+        } else {
+            MASK
+        },
+    };
+    let clip = Clip {
+        left: clip.x.into(),
+        top: clip.y.into(),
+        right: i32::from(clip.x) + i32::from(clip.w),
+        bottom: i32::from(clip.y) + i32::from(clip.h),
+    };
+    let borrow = (text_paint::XP_APP_TEXT_FACTS.flash)(bits);
+    xp_ui_plan_image(
+        &mut *plan,
+        &image,
+        clip,
+        target().glyphs.orientation,
+        borrow,
+    );
+}
+
+/// The part of the clip in `rect`. An empty clip gives the rectangle, and a clip
+/// outside of it stays as it is.
+pub(in crate::app) fn inside(clip: Rect, rect: Rect) -> Rect {
+    if clip.w <= 0 || clip.h <= 0 {
+        return rect;
+    }
+    let right = |r: Rect| i32::from(r.x) + i32::from(r.w);
+    let bottom = |r: Rect| i32::from(r.y) + i32::from(r.h);
+    let (x, y) = (clip.x.max(rect.x), clip.y.max(rect.y));
+    let w = right(clip).min(right(rect)) - i32::from(x);
+    let h = bottom(clip).min(bottom(rect)) - i32::from(y);
+    if rect.w <= 0 || rect.h <= 0 || w <= 0 || h <= 0 {
+        return clip;
+    }
+    Rect {
+        x,
+        y,
+        w: w as i16,
+        h: h as i16,
+    }
+}

@@ -54,6 +54,8 @@ release = release.replace("renderer.getFontMap()", "fixtureRenderer->getFontMap(
 output.with_name("release_simple.inc").write_text(release)
 screen_header = (components / "ScreenHeaderBands.cpp").read_text()
 output.with_name("screen_header.inc").write_text(screen_header[screen_header.index("const HeaderSample& ListBandPresentation::headerSample("):screen_header.rindex("#endif")])
+leaves = (components / "ListLeaves.cpp").read_text()
+output.with_name("list_leaves.inc").write_text(leaves[leaves.index("namespace {"):leaves.rindex("#endif")])
 owner = owner.replace("makeUniqueNoThrow<RustScreenPresentation>(renderer,", "makeUniqueNoThrow<RustScreenPresentation>(*fixtureRenderer,")
 for sig in ("void* xp_native_simple_screen", "void xp_native_simple_chrome", "void xp_native_simple_release",
             "uint8_t xp_native_simple_next_band"):

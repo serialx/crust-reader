@@ -66,6 +66,11 @@ impl Receipt {
         self.popups.iter().take_while(|p| p.is_some()).count()
     }
 
+    /// Glyphs or items were missing. Cuts measured for this picture are not valid.
+    pub(in crate::app) fn partial(&self) -> bool {
+        self.partial
+    }
+
     /// Copy the live options, so that the picture can outlive its widgets.
     /// A refused copy returns no receipt, because half of one cannot be replayed.
     pub(in crate::app) fn keep<S: Saved>(
@@ -453,6 +458,31 @@ impl<P: Ports> Frame<P> {
         Ok(())
     }
 
+    /// The plan signature that a panel with a digest of pixels can use as a short check.
+    pub(super) fn plan_signature(&self) -> u32 {
+        if self.ports.pixels() {
+            self.stack
+                .list
+                .signature(SEED ^ u32::from(self.stack.invert))
+        } else {
+            0
+        }
+    }
+
+    /// Accept a list with the plan signature of the shown one, or compare its pixels.
+    /// Only the full check allows a window for the popup above it.
+    pub(super) unsafe fn recognize(
+        &mut self,
+        receipt: &Receipt,
+        signature: u32,
+    ) -> Result<(), Refusal> {
+        if signature == 0 || signature != self.plan_signature() {
+            return self.reproduce(receipt);
+        }
+        self.deferred = true;
+        Ok(())
+    }
+
     /// Record one popup in its own plan. A refusal keeps the plans below it.
     #[inline(never)]
     unsafe fn capture(&mut self, index: usize, entry: &Entry) -> Result<(), Refusal> {
@@ -538,23 +568,38 @@ impl<P: Ports> Frame<P> {
         windows: Option<u8>,
         refresh: impl FnOnce(),
     ) -> Result<Option<Receipt>, Refusal> {
+        let receipt = self.begin(commands, windows, true)?;
+        refresh();
+        let (receipt, complete) = self.end(receipt);
+        Ok(complete.then_some(receipt))
+    }
+
+    /// Lend the list to the panel. The caller refreshes, calls `end` and detaches.
+    /// `popups` lets the popups above this list use a window too.
+    pub(super) unsafe fn begin(
+        &mut self,
+        commands: u16,
+        windows: Option<u8>,
+        popups: bool,
+    ) -> Result<Receipt, Refusal> {
         self.install(None)?;
         let mut receipt = Receipt {
             commands,
             ..Receipt::default()
         };
         if let Some(screen) = windows.filter(|_| self.ports.windowed()) {
-            receipt.windows = true;
+            receipt.windows = popups;
             let seed = self.seed(0);
             self.ports.window(screen, &self.stack.list, seed);
         }
-        refresh();
-        if !self.completed() {
-            return Ok(None);
-        }
+        Ok(receipt)
+    }
+
+    /// The receipt of the shown list, and whether the panel took every row.
+    pub(super) fn end(&self, mut receipt: Receipt) -> (Receipt, bool) {
         receipt.digest = self.meter.digest;
         receipt.partial = self.partial;
-        Ok(Some(receipt))
+        (receipt, self.completed())
     }
 
     fn seed(&self, underlay: u32) -> u32 {

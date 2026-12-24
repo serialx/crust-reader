@@ -44,6 +44,7 @@
 #include "components/PreparedHeader.h"
 #include "components/UIScale.h"
 #include "components/icons/headerIcons.h"
+#include "components/icons/search32.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
 #include "images/Logo120.h"
@@ -61,6 +62,11 @@ static const struct {
 } headerTheme;
 #define GUI headerTheme
 #include "screen_header.inc"
+// The leaves of the Rust frame use the global renderer.
+static GfxRenderer* leafRenderer;
+#define renderer (*leafRenderer)
+#include "list_leaves.inc"
+#undef renderer
 #undef GUI
 
 HalDisplay display;
@@ -242,9 +248,31 @@ struct Fixture {
     struct Lent {
       Fixture& fixture;
       ListBandPresentation frame;
+      HeaderSample status{};
+      bool sampled = false;
+      // The header leaf gives the plan of the native header, checked by its signature below.
       static bool resource(void* raw, XpUiPlan* plan, const XpUiCommand* c, XpUiRect clip, const uint8_t* text,
                            size_t) {
         auto& self = *static_cast<Lent*>(raw);
+        if (c->kind != XP_UI_TEXT && header(c->resource)) {
+          const auto& fixture = self.fixture;
+          const auto flag = [](bool set, uint8_t bit) { return static_cast<uint8_t>(set ? bit : 0); };
+          const uint8_t flags =
+              flag(c->resource != 0x80000001u, ListHeader::Back) | flag(!self.sampled, ListHeader::Sample);
+          const ListHeader request{
+              fixture.title(c->resource), fixture.trailing, nullptr, &self.status, c->rect, clip, flags};
+          leafRenderer = &self.fixture.renderer;
+          const auto before = leafRenderer->getClipRect();
+          uintptr_t storage[8];
+          xp_native_list_scope_begin(storage, plan, nullptr);
+          assert(leafRenderer->currentPlan() == plan);
+          const bool ready = xp_native_list_header(&request);
+          xp_native_list_scope_end(storage);
+          assert(!leafRenderer->currentPlan() && leafRenderer->getClipRect() == before);
+          self.sampled |= ready;
+          ++self.fixture.headerLeaves;
+          return ready && xp_ui_plan_ready(plan);
+        }
         self.frame.listPlan.reset(plan);
         bool ready;
         {
@@ -318,6 +346,7 @@ struct Fixture {
       }
     }
   }
+  unsigned headerLeaves = 0;
   unsigned rustScenes = 0, rustRefusals = 0, nativeRefusals = 0;
   void compare(const XpUiScene& scene, bool faults) {
     const auto bindings = this->bindings();
@@ -1556,6 +1585,8 @@ int main(int argc, char** argv) {
       settings(f);
     }
   }
+  assert(f.headerLeaves);
+  printf("Matched %u header leaves with the native header\n", f.headerLeaves);
   printf("Matched %u lists with the Rust recorder, refused at %u of its blocks and %u of the fixture\n", f.rustScenes,
          f.rustRefusals, f.nativeRefusals);
 }

@@ -1,4 +1,4 @@
-"""Check the popup layers of the Rust list frame. No screen uses them yet.
+"""Check the popup layers and the steps of the Rust list frame.
 
 layers.rs and saved.rs are the shipping texts. The first runs against the native
 list methods, the second against the native dialog. frame.rs runs the shipping
@@ -179,12 +179,15 @@ FRAME_FAULTS = (
     ("a refused strip that is no memory error", "Strip::new().ok_or(Refusal::Memory)", "Strip::new().ok_or(Refusal::Stale)"),
     ("a refused frozen owner that is no memory error", "allocate(|_: *mut MaybeUninit<Frozen>| {}).ok_or(Refusal::Memory)",
      "allocate(|_: *mut MaybeUninit<Frozen>| {}).ok_or(Refusal::Request)"),
-    ("a panel that keeps a released source", "    let refused = visitor.refused;\n    owner.frame.detach();",
+    ("a panel that keeps a released source", "    let refused = visitor.refused;\n    again.0.frame.detach();",
      "    let refused = visitor.refused;"),
-    ("an unchecked list", "    owner.frame.reproduce(published.receipt)?;\n", ""),
+    ("an unchecked list", "    owner.frame.recognize(receipt, signature)?;\n", ""),
     ("a published label in RAM", "if lasting && !source.is_null()", "if !source.is_null()"),
     ("a moved font table", "if record::generation(self.fonts) != self.generation {", "if false {"),
     ("a refused band that stays open", "        freeink_x3_abandon_band();\n", ""),
+    ("a list that stays on the panel without a refresh", "            self.owner.as_mut().frame.detach();\n", ""),
+    ("a full window for a list that has none", "(screen != PAGE_WINDOW).then_some(&**plan)", "Some(&**plan)"),
+    ("popups of Home with a window", "window != Window::ListOnly", "true"),
     ("a popup window with the list history", "screen == LIST_WINDOW", "screen != LIST_WINDOW"),
     ("settings glyphs that a choice drops", "Underlay::Settings => matches!(entry, Entry::Options(..))",
      "Underlay::Settings => false"),

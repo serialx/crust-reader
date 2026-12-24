@@ -1,7 +1,8 @@
 //! A list with up to two popups on the panel, or lent to a later update.
 //!
-//! No screen uses this frame yet. A screen shows its list with `show`, keeps the
-//! receipt, publishes its own source and answers a replay with `replay`.
+//! A screen lends its list to the panel with `prepare`, publishes its hits, refreshes
+//! and ends the update with `finish`. `show` does these steps at once. The screen
+//! keeps the receipt, publishes its own source and answers a replay with `replay`.
 //!
 //! The recorder must draw into the plan it gets. A recorder that draws through the
 //! native renderer opens a recording scope itself. The caller holds the render lock.
@@ -14,7 +15,7 @@ use super::{
 };
 use crate::{
     app::{
-        column_damage::{xp_app_column_damage, History, Window},
+        column_damage::{xp_app_column_damage, History, Window as Damage},
         epub::{
             band_geometry::BandGeometry,
             book_owner::log,
@@ -43,6 +44,33 @@ use xp_ui::scene::{Kind, Refresh, Scene};
 
 type Raw = *mut c_void;
 const LIST_WINDOW: u8 = 2;
+const PAGE_WINDOW: u8 = 1;
+
+/// The column history of a list on the X3 and what the popups above it may do.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(in crate::app) enum Window {
+    /// The panel transfers this list and its popups completely.
+    None,
+    /// Only the popups use a window. This forgets the history of another screen.
+    Popups,
+    List,
+    /// Home. Its popups are transferred completely.
+    ListOnly,
+    Keyboard,
+    ReaderMenu,
+}
+impl Window {
+    /// WindowScreen in ListBandPresentation.h.
+    fn screen(self) -> Option<u8> {
+        match self {
+            Self::None => None,
+            Self::Popups => Some(PAGE_WINDOW),
+            Self::List | Self::ListOnly => Some(LIST_WINDOW),
+            Self::Keyboard => Some(3),
+            Self::ReaderMenu => Some(4),
+        }
+    }
+}
 
 /// What the popups above a list have to preserve.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -69,6 +97,8 @@ pub(in crate::app) struct Published<'a> {
     /// The PresentationSource that a completed popup publishes again. Null keeps
     /// the popups of this picture private and skips their check.
     pub(in crate::app) source: *const c_void,
+    /// The plan signature of the shown list, to skip a comparison of pixels, or zero.
+    pub(in crate::app) signature: u32,
 }
 
 /// PopupRequest in PresentationSource.h.
@@ -281,7 +311,7 @@ impl layers::Ports for Device {
                 capacity: (g.stride * layers::ROWS) as u32,
                 rows: layers::ROWS as u16,
                 width: g.width as u16,
-                paint: Some(feed),
+                paint: Some(xp_layered_feed),
             },
             previous: 0,
             current: 0,
@@ -309,8 +339,9 @@ impl layers::Ports for Device {
         } else {
             None
         };
-        let mut window = Window::default();
-        xp_app_column_damage(history, screen, Some(plan), seed, &mut window);
+        let plan = (screen != PAGE_WINDOW).then_some(&**plan);
+        let mut window = Damage::default();
+        xp_app_column_damage(history, screen, plan, seed, &mut window);
         let source = self.source.assume_init_mut();
         source.previous = window.previous;
         source.current = window.current;
@@ -425,6 +456,87 @@ pub(in crate::app) unsafe fn show(
     shown
 }
 
+/// A recorded list on the panel, before and after its refresh. The caller publishes its
+/// hits and refreshes, or drops this owner. The drop ends the loan of the panel.
+///
+/// The panel holds the address of the frame, so this owner keeps a raw pointer.
+pub(in crate::app) struct Installed {
+    owner: NonNull<Storage>,
+    receipt: Receipt,
+}
+/// What the panel has read of a list.
+pub(in crate::app) struct Shown {
+    pub(in crate::app) receipt: Receipt,
+    /// The panel took every row. Only then may a screen publish its source, except
+    /// one that publishes a refused transfer today.
+    pub(in crate::app) complete: bool,
+    pub(in crate::app) bands: u16,
+    /// For `Published::signature`, or zero if the panel has no use for it.
+    pub(in crate::app) signature: u32,
+}
+
+/// Record a list and lend it to the panel. No picture is shown yet.
+#[inline(never)]
+pub(in crate::app) unsafe fn prepare(
+    app: &'static App,
+    scene: &Scene<'_>,
+    recorder: &Recorder,
+    style: Style,
+    window: Window,
+    history: *mut History,
+) -> Result<Installed, Refusal> {
+    let owner = Storage::new(app, scene, recorder, style, history)?;
+    // A refused installation drops the frame through this owner.
+    let mut installed = Installed {
+        owner: NonNull::from(Box::leak(owner)),
+        receipt: Receipt::default(),
+    };
+    let commands = scene.commands.len() as u16;
+    installed.receipt = installed.owner.as_mut().frame.begin(
+        commands,
+        window.screen(),
+        window != Window::ListOnly,
+    )?;
+    Ok(installed)
+}
+
+impl Installed {
+    /// True means that a refresh of `region` is enough. `previous` is
+    /// `Receipt::outside` of the shown picture.
+    pub(in crate::app) unsafe fn progress(
+        &mut self,
+        region: xp_ui::scene::Rect,
+        previous: u32,
+    ) -> bool {
+        progress(
+            &self.owner.as_ref().frame,
+            &mut self.receipt,
+            region,
+            previous,
+        )
+    }
+
+    /// End the loan after the refresh.
+    pub(in crate::app) unsafe fn finish(self) -> Shown {
+        let frame = &self.owner.as_ref().frame;
+        let (receipt, complete) = frame.end(self.receipt);
+        Shown {
+            receipt,
+            complete,
+            bands: frame.bands(),
+            signature: frame.plan_signature(),
+        }
+    }
+}
+impl Drop for Installed {
+    fn drop(&mut self) {
+        unsafe {
+            self.owner.as_mut().frame.detach();
+            drop(Box::from_raw(self.owner.as_ptr()));
+        }
+    }
+}
+
 /// Record a shown list again and lend it to `visit`, or give it to `out` with its
 /// popups. A list that is not the picture of the receipt lends nothing.
 ///
@@ -441,17 +553,70 @@ pub(in crate::app) unsafe fn replay(
     context: Raw,
     out: Raw,
 ) -> Result<Option<Refusal>, Refusal> {
-    if scene.commands.len() != usize::from(published.receipt.commands) {
+    let mut again = reproduce(
+        app,
+        scene,
+        recorder,
+        style,
+        published.receipt,
+        published.signature,
+    )?;
+    let Some(visit) = visit else {
+        again.give(published.receipt, !published.source.is_null(), out)?;
+        return Ok(None);
+    };
+    let mut visitor = Visitor {
+        frame: &mut again.0.frame,
+        published,
+        refused: None,
+    };
+    let mut rows = Rows {
+        owner: ptr::from_mut(&mut visitor).cast(),
+        paint: xp_layered_paint,
+        popup: Some(xp_layered_popup),
+        scratch: ptr::null_mut(),
+    };
+    visit(context, &mut rows);
+    let refused = visitor.refused;
+    again.0.frame.detach();
+    Ok(refused)
+}
+
+/// A shown list that was recorded again and is still the same picture.
+pub(in crate::app) struct Again(Box<Storage>);
+
+/// Record a shown list again. The labels of the recorder are not used after this
+/// call, so a deep route can return before it adds the popups with `give`.
+#[inline(never)]
+pub(in crate::app) unsafe fn reproduce(
+    app: &'static App,
+    scene: &Scene<'_>,
+    recorder: &Recorder,
+    style: Style,
+    receipt: &Receipt,
+    signature: u32,
+) -> Result<Again, Refusal> {
+    if scene.commands.len() != usize::from(receipt.commands) {
         return Err(Refusal::Changed);
     }
     let mut owner = Storage::new(app, scene, recorder, style, ptr::null_mut())?;
-    owner.frame.reproduce(published.receipt)?;
-    let Some(visit) = visit else {
-        owner
-            .frame
-            .restore(published.receipt, !published.source.is_null())?;
+    owner.frame.recognize(receipt, signature)?;
+    Ok(Again(owner))
+}
+
+impl Again {
+    /// Add the popups of the receipt and give the rows to `out`. `publish` also
+    /// compares the picture with these popups.
+    #[inline(never)]
+    pub(in crate::app) unsafe fn give(
+        mut self,
+        receipt: &Receipt,
+        publish: bool,
+        out: Raw,
+    ) -> Result<(), Refusal> {
+        self.0.frame.restore(receipt, publish)?;
         let slot = allocate(|_: *mut MaybeUninit<Frozen>| {}).ok_or(Refusal::Memory)?;
-        let Storage { frame, .. } = *owner;
+        let Storage { frame, .. } = *self.0;
         let (device, stack) = frame.into_parts();
         let frozen = Box::write(
             slot,
@@ -465,23 +630,8 @@ pub(in crate::app) unsafe fn replay(
             },
         );
         xp_native_splash_adopt(out, Box::into_raw(frozen).cast(), &PREPARED);
-        return Ok(None);
-    };
-    let mut visitor = Visitor {
-        frame: &mut owner.frame,
-        published,
-        refused: None,
-    };
-    let mut rows = Rows {
-        owner: ptr::from_mut(&mut visitor).cast(),
-        paint: visitor_paint,
-        popup: Some(visitor_popup),
-        scratch: ptr::null_mut(),
-    };
-    visit(context, &mut rows);
-    let refused = visitor.refused;
-    owner.frame.detach();
-    Ok(refused)
+        Ok(())
+    }
 }
 
 /// The rows of one synchronous visit.
@@ -493,7 +643,9 @@ struct Visitor<'a> {
 
 impl Visitor<'_> {
     unsafe fn popup(&mut self, request: &PopupRequest) -> Result<(), Refusal> {
-        let Published { receipt, source } = &mut self.published;
+        let Published {
+            receipt, source, ..
+        } = &mut self.published;
         let next = if !request.options.is_null() {
             Request::Options(request.options, request.progress as i16)
         } else if !request.message.is_null() {
@@ -527,7 +679,8 @@ impl Visitor<'_> {
     }
 }
 
-unsafe extern "C" fn visitor_paint(raw: Raw, out: *mut u8, first: i32, count: i32) -> bool {
+#[no_mangle]
+unsafe extern "C" fn xp_layered_paint(raw: Raw, out: *mut u8, first: i32, count: i32) -> bool {
     let visitor = &mut *raw.cast::<Visitor<'_>>();
     let (Ok(first), Ok(count)) = (usize::try_from(first), usize::try_from(count)) else {
         return false;
@@ -539,7 +692,8 @@ unsafe extern "C" fn visitor_paint(raw: Raw, out: *mut u8, first: i32, count: i3
     visitor.refused = painted.err();
     painted.is_ok()
 }
-unsafe extern "C" fn visitor_popup(raw: Raw, request: *const c_void) -> bool {
+#[no_mangle]
+unsafe extern "C" fn xp_layered_popup(raw: Raw, request: *const c_void) -> bool {
     let visitor = &mut *raw.cast::<Visitor<'_>>();
     let shown = visitor.popup(&*request.cast());
     visitor.refused = shown.err();
@@ -547,7 +701,8 @@ unsafe extern "C" fn visitor_popup(raw: Raw, request: *const c_void) -> bool {
 }
 
 // The display calls this only between `install` and `detach`.
-unsafe extern "C" fn feed(raw: Raw, dest: *mut u8, first: u16, rows: u16) -> u32 {
+#[no_mangle]
+unsafe extern "C" fn xp_layered_feed(raw: Raw, dest: *mut u8, first: u16, rows: u16) -> u32 {
     let frame = &mut *raw.cast::<Frame>();
     if frame.feed(dest, first.into(), rows.into()) {
         return 0;
@@ -559,7 +714,8 @@ unsafe extern "C" fn feed(raw: Raw, dest: *mut u8, first: u16, rows: u16) -> u32
     1
 }
 
-unsafe extern "C" fn frozen_band(raw: Raw, first: i32, count: i32) -> *const u8 {
+#[no_mangle]
+unsafe extern "C" fn xp_layered_band(raw: Raw, first: i32, count: i32) -> *const u8 {
     let picture = &(*raw.cast::<Frozen>()).picture;
     let strip = picture.strip.0.as_ptr();
     let (Ok(first), Ok(count @ 1..=layers::ROWS)) =
@@ -578,23 +734,26 @@ unsafe extern "C" fn frozen_band(raw: Raw, first: i32, count: i32) -> *const u8 
         ptr::null()
     }
 }
-unsafe extern "C" fn frozen_release(raw: Raw) {
+#[no_mangle]
+unsafe extern "C" fn xp_layered_release(raw: Raw) {
     drop(Box::from_raw(raw.cast::<Frozen>()));
 }
-unsafe extern "C" fn frozen_scratch(raw: Raw) -> *mut u8 {
+#[no_mangle]
+unsafe extern "C" fn xp_layered_scratch(raw: Raw) -> *mut u8 {
     (*raw.cast::<Frozen>()).picture.strip.0.as_ptr()
 }
-unsafe extern "C" fn frozen_bytes(raw: Raw) -> usize {
+#[no_mangle]
+unsafe extern "C" fn xp_layered_bytes(raw: Raw) -> usize {
     (*raw.cast::<Frozen>()).picture.stack.bytes()
 }
 
 static PREPARED: Operations = Operations {
-    band: frozen_band,
-    release: frozen_release,
+    band: xp_layered_band,
+    release: xp_layered_release,
     prepare: None,
     release_pixels: None,
-    scratch: Some(frozen_scratch),
-    bytes: Some(frozen_bytes),
+    scratch: Some(xp_layered_scratch),
+    bytes: Some(xp_layered_bytes),
     all_prepared: true,
 };
 

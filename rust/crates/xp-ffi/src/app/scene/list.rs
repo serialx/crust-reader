@@ -518,11 +518,13 @@ pub(in crate::app) unsafe fn replay(
     true
 }
 
-// No screen uses the popup layers yet. The list screens move to them one by one.
+// The list screens move to these parts one by one. Some have no user yet.
 #[allow(dead_code)]
-mod layered;
+pub(in crate::app) mod layered;
 #[allow(dead_code)]
 pub(in crate::app) mod layers;
+#[allow(dead_code)]
+pub(in crate::app) mod leaves;
 #[allow(dead_code)]
 mod progress;
 #[allow(dead_code)]

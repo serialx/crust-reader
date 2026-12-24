@@ -209,6 +209,7 @@
       "groups": [
         "empty-files",
         "files",
+        "files-open",
         "firmware-error"
       ],
       "activity": "FileBrowser"
@@ -1264,6 +1265,7 @@
     {
       "module": "Popups and dialogs",
       "paths": [
+        "rust/crates/xp-ffi/src/app/epub/kept_list.rs",
         "rust/crates/xp-ffi/src/app/epub/option_popup.rs",
         "rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs",
         "rust/crates/xp-ffi/src/app/epub/option_popup/white.rs",
@@ -1307,22 +1309,27 @@
     {
       "module": "List kept while the next screen opens",
       "paths": [
+        "rust/crates/xp-ffi/src/app/epub/children/end_navigation.rs",
         "rust/crates/xp-ffi/src/app/epub/children/list_navigation.rs"
       ],
-      "reason": "app/files/device/paint.rs:583, library_list/session/paint.rs:321 and epub/children/menu_underlay.rs:6 hand their list over, so that a popup during the next load can show it. app/mod.rs:1173 ends the load.",
+      "reason": "app/files/device/paint.rs:583, library_list/session/paint.rs:321 and epub/children/menu_underlay.rs:6 hand their list over, so that a popup during the next load can show it. epub/base.rs and epub/xtc.rs do the same for the list at the end of a book. app/mod.rs:1173 ends the load.",
       "groups": [
         "bookmarks",
         "broken-book",
         "clippings",
         "dictionary",
         "empty-files",
+        "end-book",
+        "end-book-next",
         "files",
+        "files-open",
         "footnotes",
         "image",
         "image-*",
         "launch/",
         "library",
         "library-*",
+        "overlay-end-book",
         "percent",
         "protected-book",
         "qr",

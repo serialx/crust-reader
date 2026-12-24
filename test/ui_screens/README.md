@@ -54,9 +54,9 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 221 groups. Clock runs only on X3 because X4 lacks
-the RTC settings entry. The default matrix has 952 board and polarity cases,
-expanding to 1,336 runs and 2,750 screenshots with orientation variants.
+The current suite has 222 groups. Clock runs only on X3 because X4 lacks
+the RTC settings entry. The default matrix has 956 board and polarity cases,
+expanding to 1,340 runs and 2,762 screenshots with orientation variants.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -105,6 +105,9 @@ menu screenshot, removing a book and opening one from Library, and an image as
 sleep cover. The `overlay-*` groups sleep with an overlay image over other
 screens. The `panel-*` groups run on the two other panels of these boards, see
 [Special fixtures](#special-fixtures).
+
+`files-open` opens a book from the options of a file. The loading popup then lies over
+both the kept list and its options.
 
 `sd-font-clip` selects words with an SD font on pages whose glyphs the next page
 does not have, after the idle prewarm of that next page. `capture.py` also
@@ -401,7 +404,7 @@ case executes on one `ui_oracle` image with a small QEMU plugin
 The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts. The first set, for step 39,
 had 501 of 1,893 cases and 22 % of the recorded time. With the groups that were
-added since then it has 555 of 1,673 and 27 %.
+added since then it has 559 of 1,677 and 27 %.
 
 **What is weaker.** The set repeats code, not states. A fault that needs a rare
 combination of theme, orientation, polarity and data, and no other code block,
@@ -728,7 +731,7 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 6,100 runs.
+expands each selected group. Without a group filter it requests 6,120 runs.
 `matrix.py` and `assemble.py` also accept `--themes`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 
@@ -933,10 +936,14 @@ a unit that changes picture decoding, the pixel cache or the dictionary screens.
 ### Pages that must be painted again after a loss
 
 A popup, screenshot feedback and the sleep screen paint a page again that
-another owner has already left. `presentation_faults.py` has three cases:
+another owner has already left. `presentation_faults.py` has five cases:
 
 - `moved-book`: the next book opens while the finished book moves to `/read`.
   The panel must receive the same bytes as without the move.
+- `folder-read`: the folder of the finished book cannot be read again. The
+  popup shows over an empty background and the next book opens as usual.
+- `options-copy`: a book opens from the options of a file, and the copy of these
+  options is refused. The popup shows over an empty background.
 - `screenshot`: the frame for the border of a saved screenshot is refused. The
   file must be complete and the page must stay without another refresh.
 - `second-sleep`: the reader sleeps with a transparent picture over its open
@@ -948,7 +955,7 @@ python3 test/ui_screens/presentation_faults.py --build .pio/ui/ui_oracle \
   --emulator-identity EMULATOR_JSON --out OUT --jobs 4
 ```
 
-Hold one emulator slot for each job. All 14 runs take about half a minute. Each
+Hold one emulator slot for each job. All 26 runs take about a minute. Each
 case also runs with a seeded fault and passes only if the judge rejects that
 run for the expected reason. Run the script in a unit that changes
 `PresentationSource`, `NavigationList`, `ScreenshotBands.cpp` or the sleep rows.

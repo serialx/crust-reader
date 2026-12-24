@@ -5902,6 +5902,36 @@
       ]
     },
     {
+      "id": "files-open",
+      "fixture": "files",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "open-file-list",
+          "activity": "FileBrowser",
+          "steps": [
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "open-file-options",
+          "activity": "FileBrowser",
+          "steps": [
+            "press:confirm:1200"
+          ]
+        },
+        {
+          "id": "open-file-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        }
+      ]
+    },
+    {
       "id": "library-open",
       "fixture": "library",
       "rotates": false,

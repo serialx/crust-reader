@@ -28,9 +28,13 @@
     "recorded": 10600.9
   },
   "unmeasured": [
+    "x3-o0-d0-files-open",
     "x3-o0-d0-sd-font-clip",
+    "x3-o0-d1-files-open",
     "x3-o0-d1-sd-font-clip",
+    "x4-o0-d0-files-open",
     "x4-o0-d0-sd-font-clip",
+    "x4-o0-d1-files-open",
     "x4-o0-d1-sd-font-clip"
   ],
   "groups": {
@@ -51,6 +55,7 @@
     "end-book": "013da4463d51642c",
     "end-book-next": "069d81aeec379fc1",
     "files": "255994b7db794484",
+    "files-open": "2a26f28784af323c",
     "firmware-error": "bab8363d388f4af0",
     "fixture-details-cover": "1027cef72d855481",
     "fixture-details-html": "17c82482ce143a50",
@@ -267,6 +272,7 @@
     "x3-o0-d0-display-t0",
     "x3-o0-d0-display-t3",
     "x3-o0-d0-empty-files",
+    "x3-o0-d0-files-open",
     "x3-o0-d0-files-t0",
     "x3-o0-d0-files-t3",
     "x3-o0-d0-firmware-error",
@@ -403,6 +409,7 @@
     "x3-o0-d1-dictionary-pages",
     "x3-o0-d1-display",
     "x3-o0-d1-end-book-next",
+    "x3-o0-d1-files-open",
     "x3-o0-d1-files-t3",
     "x3-o0-d1-firmware-error",
     "x3-o0-d1-fixture-details-cover",
@@ -571,6 +578,7 @@
     "x4-o0-d0-crash",
     "x4-o0-d0-end-book-next",
     "x4-o0-d0-files",
+    "x4-o0-d0-files-open",
     "x4-o0-d0-fixture-details-html",
     "x4-o0-d0-fixture-frontlight-mono-t2",
     "x4-o0-d0-fixture-frontlight-warm-t3",
@@ -667,6 +675,7 @@
     "x4-o0-d1-crash",
     "x4-o0-d1-display-t2",
     "x4-o0-d1-empty-files",
+    "x4-o0-d1-files-open",
     "x4-o0-d1-firmware-error",
     "x4-o0-d1-fixture-details-cover",
     "x4-o0-d1-fixture-details-html",

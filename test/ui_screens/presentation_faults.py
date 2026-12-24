@@ -6,6 +6,14 @@ finished book moves to /read. The loading popup lies over the list of next
 books, which must be read again from the old folder. The panel must receive
 the same bytes as without the move.
 
+folder-read: as moved-book, but the finished book stays and its folder cannot
+be read again. The loading popup must still show, over an empty background, and
+the next book must open. The panel must get other bytes than with the folder.
+
+options-copy: a book is opened from the options of a file. The kept copy of
+these options cannot get its memory, so the loading popup shows over an empty
+background. The rest is as in folder-read.
+
 screenshot: the frame that shows the border around a saved screenshot cannot
 get its memory. The file must be saved with the same bytes, and the page must
 stay as it was, without another refresh.
@@ -39,17 +47,22 @@ import reference  # noqa: E402
 # case: (group in screens.json, screens to open, extra fixture, settings, runs besides the seeded one)
 CASES = {
     'moved-book': ('end-book-next', 2, '', {}, ('plain', 'moved')),
+    'folder-read': ('end-book-next', 2, '', {}, ('plain', 'unread')),
+    'options-copy': ('files-open', 2, '', {}, ('plain', 'refused')),
     'screenshot': ('menu-screenshot', 2, '', {}, ('plain', 'refused')),
     'second-sleep': ('toolbar', 2, '+overlay', {'sleepScreen': 7}, ('plain',)),
 }
 MACHINES = {'second-sleep': ['x3']}
 TRIGGERS = {
     'moved-book': ['press:confirm', 'wait:5', 'wait-quiet:2'],
+    'folder-read': ['press:confirm', 'wait:5', 'wait-quiet:2'],
+    'options-copy': ['press:confirm', 'wait:6', 'wait-quiet:2'],
     'screenshot': ['press:confirm', 'wait:6', 'wait-quiet:2'],
     'second-sleep': ['press:power:1600', 'wait-log:Entering deep sleep', 'wait-quiet:2'],
 }
 PAGE = 'screenshot-image-page'  # The first screen of menu-screenshot.
 READ_LABELS = 'NextBookFinder::readNextLabels('
+COPY_OPTIONS = 'SavedOptionDialog::capture('
 FEEDBACK = 'ScreenshotUtil::withFeedback('
 PREPARE_FRAME = 'ResidentImageFrame::prepare('
 INSTALL_FRAME = 'ResidentImageFrame::installPrepared('
@@ -57,11 +70,13 @@ PREPARE_PAGE = 'xp_toolbar_prepare'
 RELEASE_PAGE = 'xp_toolbar_release_pixels'
 RESET_PAGE = '<xp_ffi::app::epub::render::actions::DetachedRows>::reset'
 RETURN_ERROR = bytes.fromhex('7d558280')  # li a0,-1 and ret
+RETURN_NOTHING = bytes.fromhex('2320050082800100')  # sw zero,0(a0) and ret and nop: an empty unique_ptr
 REFUSE = bytes.fromhex('01450100')  # li a0,0 and nop, in place of a call
 IGNORE = bytes.fromhex('05450100')  # li a0,1 and nop: the refusal is lost
 PICTURE = (96, 128)  # sleep-overlay.bmp, in the middle of the panel
 # What the judge must say about the seeded run. Any other reason would hide a broken case.
-SEEDED = {'moved-book': 'the panel bytes differ', 'screenshot': 'refreshes [',
+SEEDED = {'moved-book': 'the panel bytes differ', 'folder-read': 'the panel bytes are those',
+          'options-copy': 'the panel bytes are those', 'screenshot': 'refreshes [',
           'second-sleep': 'the last picture lost the page'}
 CRASH = re.compile(r'assert|Guru|abort')
 
@@ -93,11 +108,15 @@ def only(rows, pattern, where):
 
 def patches(elf, case, mode):
     """{address: bytes} for one run."""
-    if mode == 'plain' or (case, mode) == ('moved-book', 'moved'):
+    # The seeded fault of folder-read and options-copy is a refusal that does not happen.
+    if mode == 'plain' or (case, mode) in (('moved-book', 'moved'), ('folder-read', 'seeded'),
+                                           ('options-copy', 'seeded')):
         return {}
     table = recovery.functions(elf)
-    if case == 'moved-book':
+    if case in ('moved-book', 'folder-read'):
         return {find(table, READ_LABELS): RETURN_ERROR}
+    if case == 'options-copy':
+        return {find(table, COPY_OPTIONS): RETURN_NOTHING}
     if case == 'screenshot':
         start = find(table, FEEDBACK)
         size = next(size for place, size in table.values() if place == start)
@@ -264,6 +283,13 @@ def judge(case, plain, result):
                 bad.append(f'the {name} differ from the run without the move')
         if result['shots']['end'] != plain['shots']['end']:
             bad.append('the last picture differs from the run without the move')
+        return bad
+    if case in ('folder-read', 'options-copy'):
+        for key, name in (('refreshes', 'refreshes'), ('shots', 'pictures')):
+            if result[key] != plain[key]:
+                bad.append(f'the {name} differ from the run without the refusal')
+        if result['wire_sha256'] == plain['wire_sha256']:
+            bad.append('the panel bytes are those of the run without the refusal')
         return bad
     if len(result['files']) != 1 or result['files'] != plain['files']:
         bad.append(f"screenshot files {result['files']}, expected {plain['files']}")

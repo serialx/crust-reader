@@ -19,6 +19,8 @@ def result(case, mode):
     run = dict(shots={'before': 'list', 'end': 'book', faults.PAGE: 'page'},
                activities={'before': 'EpubReader', 'end': 'EpubReader'}, heap=[], refreshes=list(PAGE), boots=1,
                crash=[], moved=mode == 'moved', wire_sha256='bytes')
+    if mode in ('unread', 'refused'):
+        run['wire_sha256'] = 'white under the popup'
     if case == 'screenshot':
         run.update(files=['file'], refreshes=PAGE + (BORDER if mode == 'plain' else []))
         run['shots']['end'] = 'black and white page' if mode == 'plain' else 'page'
@@ -36,7 +38,8 @@ class JudgeTests(unittest.TestCase):
         return faults.judge(case, result(case, 'plain'), run)
 
     def test_good_runs_pass(self):
-        for case, mode in (('moved-book', 'moved'), ('screenshot', 'refused'), ('second-sleep', 'plain')):
+        for case, mode in (('moved-book', 'moved'), ('folder-read', 'unread'), ('options-copy', 'refused'),
+                           ('screenshot', 'refused'), ('second-sleep', 'plain')):
             with self.subTest(case=case):
                 self.assertEqual(self.judge(case, mode), [])
 
@@ -49,6 +52,17 @@ class JudgeTests(unittest.TestCase):
                 'the last picture differs': lambda run: run['shots'].update(end='other'),
                 'screens differ before': lambda run: run['shots'].update(before='other'),
                 'expected {': lambda run: run['activities'].update(end='Home'),
+            },
+            ('folder-read', 'unread'): {
+                'the panel bytes are those': lambda run: run.update(wire_sha256='bytes'),
+                'the refreshes differ': lambda run: run['refreshes'].pop(),
+                'the pictures differ': lambda run: run['shots'].update(end='other'),
+                'expected {': lambda run: run['activities'].update(end='Home'),
+            },
+            ('options-copy', 'refused'): {
+                'the panel bytes are those': lambda run: run.update(wire_sha256='bytes'),
+                'the refreshes differ': lambda run: run['refreshes'].pop(),
+                'the pictures differ': lambda run: run['shots'].update(end='other'),
             },
             ('screenshot', 'refused'): {
                 'screenshot files []': lambda run: run.update(files=[]),
@@ -106,7 +120,8 @@ class PatchTests(unittest.TestCase):
                 faults.only(rows, pattern, 'test')
 
     def test_runs_without_a_fault_have_no_patch(self):
-        for case, mode in (('moved-book', 'plain'), ('moved-book', 'moved'), ('second-sleep', 'plain')):
+        for case, mode in (('moved-book', 'plain'), ('moved-book', 'moved'), ('second-sleep', 'plain'),
+                           ('folder-read', 'plain'), ('folder-read', 'seeded'), ('options-copy', 'seeded')):
             self.assertEqual(faults.patches(None, case, mode), {})
 
 

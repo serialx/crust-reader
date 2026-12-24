@@ -71,6 +71,11 @@ impl Drop for Files {
     }
 }
 
+/// Keep the font files open for a layout that comes before its list.
+pub(in crate::app) unsafe fn files() -> Files {
+    Files::begin(super::target().fonts)
+}
+
 /// Page the space of `font` before a list that measures between words is recorded.
 /// The caller holds the result until the list is on the panel or its visit has ended.
 #[inline(never)]

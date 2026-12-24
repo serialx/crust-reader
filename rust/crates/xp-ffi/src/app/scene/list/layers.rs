@@ -71,6 +71,13 @@ impl Receipt {
         self.partial
     }
 
+    /// The same list without the popups above it.
+    pub(in crate::app) fn without_popups(mut self) -> Self {
+        self.popups = [None; LAYERS];
+        self.popup_digest = 0;
+        self
+    }
+
     /// An option dialog lies above the list. Its texts belong to the screen.
     pub(in crate::app) fn has_options(&self) -> bool {
         let mut popups = self.popups.iter().flatten();

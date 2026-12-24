@@ -104,6 +104,8 @@ struct HeaderRequest {
 const _: () = assert!(
     core::mem::size_of::<HeaderRequest>() == 36 && core::mem::size_of::<HeaderSample>() == 14
 );
+/// UI_10_FONT_ID in BuiltinFontIds.h.
+const LINE_FONT: i32 = 1322569422;
 const BACK: u8 = 1;
 const THEME_RECT: u8 = 2;
 const SEARCH: u8 = 4;
@@ -299,4 +301,25 @@ pub(in crate::app) fn inside(clip: Rect, rect: Rect) -> Rect {
         w: w as i16,
         h: h as i16,
     }
+}
+
+/// Record one line of UI_10 text at a place that the screen measured itself.
+#[inline(never)]
+pub(in crate::app) unsafe fn line(
+    plan: *mut Plan,
+    command: &Command,
+    clip: Rect,
+    (x, y): (i16, i16),
+    value: abi::Text,
+) -> bool {
+    let mut line = Command {
+        font: LINE_FONT,
+        max_lines: 0,
+        paint: 0,
+        style: 0,
+        ..*command
+    };
+    (line.rect.x, line.rect.y) = (x, y);
+    text(plan, &line, clip, value);
+    xp_ui_plan_ready(&*plan)
 }

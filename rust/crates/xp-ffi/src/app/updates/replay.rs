@@ -1,31 +1,137 @@
-//! The render lock pins the canvas and its completed command bank through delivery.
+//! The update screens as a recorded list. The canvas keeps the record of the shown
+//! picture, and its resource lock pins the commands and the texts through a delivery.
 use super::*;
 use crate::app::{
-    scene::{self, list::Use, SimpleScreen},
-    startup::replay::{Binding, Delivery},
+    presentation_source::{xp_native_sleep_displayed, Source},
+    scene::{
+        list::{
+            layered::{Again, Window},
+            leaves::{Header, Leaf},
+            sleep_copy::First,
+            Use,
+        },
+        shown_list::{self, Describe, ShownList},
+    },
 };
 use xp_ui::scene::Command;
 
-extern "C" {
-    fn xp_update_loan(canvas: Raw, commands: *mut *const Command, fonts: *mut bool) -> u16;
+const HEADER: u32 = 0x8000_0001;
+const FOOTER: u32 = 0x8000_0002;
+/// The bar is in the scene already.
+const PROGRESS: u32 = 0x8000_0003;
+/// UI_10_FONT_ID in BuiltinFontIds.h, for the line below the bar.
+const LINE_FONT: i32 = 1322569422;
+
+/// The labels are in the order of the buttons.
+type Footer = [*const c_char; 4];
+#[repr(C)]
+struct Record {
+    shown: ShownList,
+    footer: Footer,
+}
+// UpdateCanvas::completed keeps 18 words for it.
+const _: () = assert!(mem::size_of::<Record>() == 72 && mem::offset_of!(Record, shown) == 0);
+
+#[repr(C)]
+struct Chrome {
+    title: *const c_char,
+    subtitle: *const c_char,
+    footer: Footer,
 }
 
-// The native list service copies only the canvas and replay function into
-// the receipt. A delivery borrows the same commands without installing them.
-pub(super) unsafe fn prepare(canvas: Raw, view: &SceneView, delivery: *mut Delivery) -> Raw {
-    let mut binding = Binding {
-        slot: canvas,
-        replay: xp_update_replay,
-        delivery,
-    };
-    scene::xp_native_simple_band_prepare(
-        SimpleScreen::Update,
-        ptr::null(),
-        0,
-        view,
-        ptr::null(),
-        ptr::from_mut(&mut binding).cast(),
-    )
+#[allow(improper_ctypes)] // C++ keeps the record as words.
+extern "C" {
+    fn xp_update_loan(canvas: Raw, bank: *mut Buffer, replay: bool) -> *mut Record;
+    fn xp_update_chrome(canvas: Raw, kind: i32, out: *mut Chrome);
+    fn xp_update_progress(canvas: Raw, scene: &SceneView, line_height: i32) -> Rect;
+}
+
+struct Leaves {
+    canvas: Raw,
+    chrome: Chrome,
+}
+impl Leaves {
+    unsafe fn new(canvas: Raw, kind: i32) -> Self {
+        let mut chrome = MaybeUninit::uninit();
+        xp_update_chrome(canvas, kind, chrome.as_mut_ptr());
+        Self {
+            canvas,
+            chrome: chrome.assume_init(),
+        }
+    }
+}
+impl Describe for Leaves {
+    unsafe fn leaf(&mut self, command: &Command) -> Option<Leaf> {
+        let chrome = &self.chrome;
+        Some(match command.resource {
+            HEADER => Leaf::Header(Header {
+                trailing: chrome.subtitle.cast(),
+                ..Header::titled(chrome.title.cast())
+            }),
+            FOOTER => Leaf::Footer {
+                labels: chrome
+                    .footer
+                    .map(|label| abi::Text::from_bytes(CStr::from_ptr(label).to_bytes())),
+                mapped: true,
+            },
+            PROGRESS => Leaf::Nothing,
+            handle => Leaf::label(xp_update_label(self.canvas, handle).cast())?,
+        })
+    }
+}
+
+/// A list on the loan of the panel. A refresh of `region` is enough if it is not empty.
+pub(super) struct Update {
+    list: shown_list::Update,
+    record: *mut Record,
+    footer: Footer,
+    pub(super) region: Rect,
+}
+
+/// The digest of the shown list around its progress region. The next build ends the list.
+pub(super) unsafe fn previous(canvas: Raw) -> u32 {
+    let mut bank = MaybeUninit::uninit();
+    let record = xp_update_loan(canvas, bank.as_mut_ptr(), false);
+    if xp_native_sleep_displayed().cast() != record.cast_const() {
+        return 0;
+    }
+    (*record).shown.memo().receipt.outside()
+}
+
+#[inline(never)]
+pub(super) unsafe fn install(canvas: Raw, scene: &SceneView, previous: u32) -> Option<Update> {
+    let app = app()?;
+    let commands = core::slice::from_raw_parts(scene.commands, scene.command_count.into());
+    let kind = commands
+        .iter()
+        .find(|command| command.resource == FOOTER)
+        .map_or(0, |command| command.font);
+    let mut leaves = Leaves::new(canvas, kind);
+    let mut list = shown_list::install(app, commands, &mut leaves, None, Window::None)?;
+    let mut region = xp_update_progress(canvas, scene, app.resources.line_height(LINE_FONT));
+    if region.h != 0 && !list.progress(region, previous) {
+        region.h = 0;
+    }
+    let mut bank = MaybeUninit::uninit();
+    Some(Update {
+        list,
+        record: xp_update_loan(canvas, bank.as_mut_ptr(), false),
+        footer: leaves.chrome.footer,
+        region,
+    })
+}
+
+impl Update {
+    /// Call this after the refresh. The input bank of the canvas stays before the record.
+    pub(super) unsafe fn finish(self, canvas: Raw, name: &str) {
+        (&raw mut (*self.record).footer).write(self.footer);
+        let source = Source {
+            owner: canvas,
+            replay: xp_update_replay,
+        };
+        self.list
+            .finish(&raw mut (*self.record).shown, source, name);
+    }
 }
 
 #[no_mangle]
@@ -36,28 +142,68 @@ unsafe extern "C" fn xp_update_replay(
     out: Raw,
     repeat: bool,
 ) -> bool {
-    if canvas.is_null() || visit.is_some() != out.is_null() {
+    if canvas.is_null() {
         return false;
     }
     xp_update_lock(canvas);
     let _guard = Lock(canvas);
-    let mut view: SceneView = mem::zeroed();
-    let mut fonts = false;
-    view.command_count = xp_update_loan(canvas, &mut view.commands, &mut fonts);
-    if view.command_count == 0 {
+    let mut bank = MaybeUninit::<Buffer>::uninit();
+    let record = xp_update_loan(canvas, bank.as_mut_ptr(), true);
+    let delivered = deliver(canvas, record, bank, visit, context, out, repeat);
+    xp_update_unlend(canvas);
+    delivered
+}
+
+#[inline(always)]
+unsafe fn deliver(
+    canvas: Raw,
+    record: *mut Record,
+    bank: MaybeUninit<Buffer>,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+    repeat: bool,
+) -> bool {
+    let (Some(app), Some(shown)) = (app(), shown_list::current(record.cast(), visit, out)) else {
+        return false;
+    };
+    let bank = bank.assume_init();
+    let count = shown.commands();
+    if count == 0 || count > bank.command_capacity || bank.commands.is_null() {
         return false;
     }
-    view.generation = 1;
-    let mut rows = Delivery {
-        visit,
-        context,
-        out,
-        repeat: repeat && !out.is_null(),
-        delivered: false,
-    };
-    prepare(canvas, &view, &mut rows);
-    if fonts {
-        xp_update_unlend(canvas);
+    let commands = core::slice::from_raw_parts(bank.commands, count.into());
+    let footer = &(*record).footer;
+    if repeat && !out.is_null() {
+        return keep(app, commands, canvas, footer, shown, out);
     }
-    rows.delivered
+    again(app, commands, canvas, footer, shown)
+        .is_some_and(|again| shown_list::lend(again, shown, visit, context, out))
+}
+
+#[inline(never)]
+unsafe fn keep(
+    app: &'static App,
+    commands: &[Command],
+    canvas: Raw,
+    footer: &Footer,
+    shown: &ShownList,
+    out: Raw,
+) -> bool {
+    let mut leaves = Leaves::new(canvas, 0);
+    leaves.chrome.footer = *footer;
+    shown_list::copy(app, commands, &mut leaves, shown, First::Now, out)
+}
+
+#[inline(never)]
+unsafe fn again(
+    app: &'static App,
+    commands: &[Command],
+    canvas: Raw,
+    footer: &Footer,
+    shown: &mut ShownList,
+) -> Option<Again> {
+    let mut leaves = Leaves::new(canvas, 0);
+    leaves.chrome.footer = *footer;
+    shown_list::again(app, commands, &mut leaves, shown)
 }

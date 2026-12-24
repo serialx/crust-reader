@@ -387,12 +387,6 @@ extern "C" const void* xp_native_dialog_begin(void* layout, const char* heading,
 }
 #endif
 
-#if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
-namespace {
-constexpr uint32_t updateLoan = UINT32_MAX - 2;
-}  // namespace
-#endif
-
 #ifndef XP_HOME_BAND_TEST
 extern "C" bool xp_native_simple_current(void* slot) { return renderer.presentationSource() == slot; }
 #endif
@@ -403,23 +397,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
   if (screen == XP_SIMPLE_VIEWER) return viewer::prepare(operands, length) ? operands : nullptr;
 #endif
   const auto* title = static_cast<const char*>(value);
-#if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
-  if (screen == XP_SIMPLE_UPDATE) {
-    extern bool prepareUpdateBands(void*, ListBandPresentation&, const XpUiScene&, PresentationSource::Replay);
-    extern bool deliverUpdateBands(void*, const XpUiScene&, PresentationSource::Use, void*, DetachedRows*, bool);
-    const auto* binding = static_cast<const SimpleBinding*>(operands);
-    if (!binding || !binding->slot || !binding->replay || !scene || !scene->command_count) return nullptr;
-    if (auto* rows = binding->delivery) {
-      rows->delivered = deliverUpdateBands(binding->slot, *scene, rows->visit, rows->context, rows->out, rows->repeat);
-      return nullptr;
-    }
-    auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, XpUiPaint{});
-    if (!owner || !prepareUpdateBands(binding->slot, owner->frame, *scene, binding->replay)) return nullptr;
-    owner->headerId = updateLoan;
-    owner->resources.context = binding->slot;
-    return owner.release();
-  }
-#endif
   if (!display.usesBandPath() || !scene->command_count || scene->commands[0].kind != XP_UI_CLEAR) return nullptr;
 #ifndef XP_HOME_BAND_TEST
 #ifndef XP_APP_TEST
@@ -475,14 +452,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
 void xp_native_simple_band_release(void* ptr) {
   auto* owner = static_cast<SimpleBands*>(ptr);
 #ifndef XP_HOME_BAND_TEST
-#ifndef XP_APP_TEST
-  if (owner->headerId == updateLoan) {
-    extern void commitUpdateBands(void*, unsigned);
-    commitUpdateBands(owner->resources.context, owner->frame.bands());
-    delete owner;
-    return;
-  }
-#endif
   owner->frame.publishRecord();
 #endif
   if (owner->name) LOG_INF("FBF", "%s bands=%u", owner->name, owner->frame.bands());

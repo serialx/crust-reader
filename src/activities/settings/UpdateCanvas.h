@@ -58,10 +58,10 @@ struct UpdateCanvas {
     XpUiUpdateFeedback next{};
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
     // The active input bank is feedback. Reuse the build bank after publication.
+    // The words behind it are the Record in updates/replay.rs.
     struct {
       XpUiListState list;
-      ListBandPresentation::Receipt receipt;
-      MappedInputManager::Labels footer;
+      uint32_t record[18];
     } completed;
 #endif
   };
@@ -69,19 +69,9 @@ struct UpdateCanvas {
   uint16_t capacity = 0;
 
   char percentText[16]{};
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  static bool freeze(void*, ListBandPresentation&, const XpUiCommand&, XpUiRect);
-  static bool describe(void*, const XpUiCommand&, SleepListLeaf&);
-
-  ListBandPresentation::Receipt receipt{};
-  MappedInputManager::Labels footer{};
-  uint32_t previous = 0;
-  bool prepareBands(ListBandPresentation&, const XpUiScene&, PresentationSource::Replay);
-  void commit();
-#endif
   void forget();
   XpUiRect region{};
-  XpUiRect progressRegion(const XpUiScene&);
+  XpUiRect progressRegion(const XpUiScene&, int lineHeight);
   void layout(XpUiUpdateLayout&, uint32_t);
   XpUiPaint rustResources();
   int paintedSelectedIndex() const { return next.list.selected; }

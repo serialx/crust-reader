@@ -26,6 +26,7 @@ extern "C" {
     fn xp_update_label(c: Raw, id: u32) -> *const c_char;
     fn xp_update_row(c: Raw, i: u16, row: *mut rows::DataRow) -> u8;
     fn xp_update_reserve(c: Raw, n: u16, b: *mut Buffer) -> bool;
+    #[cfg(not(feature = "band-only"))]
     fn xp_update_region(c: Raw) -> Rect;
     #[cfg(not(feature = "band-only"))]
     fn xp_update_buffered(c: Raw, scene: *mut SceneView) -> u8;
@@ -46,6 +47,15 @@ unsafe extern "C" fn line(_: Raw, f: i32) -> i32 {
 }
 unsafe extern "C" fn text_height(c: Raw, id: u32, f: i32, w: i16, b: u8, n: u8) -> i16 {
     height(c, xp_update_label(c, id), f, b, n, w) as i16
+}
+/// A build without a recorded list.
+#[cfg(not(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+)))]
+struct Buffered {
+    region: Rect,
 }
 impl Screen {
     #[inline(never)]
@@ -89,6 +99,12 @@ impl Screen {
         if bands && view::keeps_frame(&old) {
             return;
         }
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "app-test")
+        ))]
+        let previous = replay::previous(self.canvas);
         let mut scene: SceneView = mem::zeroed();
         let Some(next) = self.build(&old, &mut scene) else {
             xp_update_unlend(self.canvas);
@@ -100,18 +116,18 @@ impl Screen {
             target_os = "none",
             not(feature = "app-test")
         ))]
-        let native = if bands {
-            replay::prepare(self.canvas, &scene, ptr::null_mut())
+        let list = if bands {
+            replay::install(self.canvas, &scene, previous)
         } else {
-            ptr::null_mut()
+            None
         };
         #[cfg(not(all(
             feature = "display-uc8253",
             target_os = "none",
             not(feature = "app-test")
         )))]
-        let native: Raw = ptr::null_mut();
-        let status = if !native.is_null() {
+        let list: Option<Buffered> = None;
+        let status = if list.is_some() {
             1
         } else {
             #[cfg(feature = "band-only")]
@@ -135,15 +151,24 @@ impl Screen {
             self.request(false)
         }
         drop(guard);
-        let region = xp_update_region(self.canvas);
+        #[cfg(feature = "band-only")]
+        let region = list.as_ref().map_or(Rect::default(), |list| list.region);
+        #[cfg(not(feature = "band-only"))]
+        let region = list
+            .as_ref()
+            .map_or_else(|| xp_update_region(self.canvas), |list| list.region);
         if scene.refresh == 1 && region.h != 0 && (!bands || repeat_progress(&old)) {
             super::super::catalog::shell::update_window(region)
         } else if scene.refresh != 0 {
             (self.app.resources.refresh)(scene.refresh)
         }
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        if !native.is_null() {
-            super::super::scene::xp_native_simple_band_release(native)
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "app-test")
+        ))]
+        if let Some(list) = list {
+            list.finish(self.canvas, name(self.kind).to_str().unwrap_or(""))
         }
     }
 }

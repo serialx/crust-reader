@@ -24,108 +24,7 @@ UpdateCanvas::ResourceLock::ResourceLock(UpdateCanvas& owner) : mutex(owner.reso
 }
 UpdateCanvas::ResourceLock::~ResourceLock() { xSemaphoreGiveRecursive(mutex); }
 UpdateCanvas::~UpdateCanvas() { vSemaphoreDelete(resourceMutex); }
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-bool UpdateCanvas::freeze(void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
-  auto& self = *static_cast<UpdateCanvas*>(p);
-  if (c.resource == 0x80000001u) return frame.screenHeader(c, clip, self.screenTitle(), self.headerSubtitle(), true);
-  if (c.resource == 0x80000002u) return frame.stamp(self.rustResources().resource, p, c, clip);
-  if (c.resource == 0x80000003u) return true;
-  return frame.text(c, clip, self.text(c.resource));
-}
-
-bool UpdateCanvas::describe(void* p, const XpUiCommand& c, SleepListLeaf& leaf) {
-  auto& self = *static_cast<UpdateCanvas*>(p);
-  switch (c.resource) {
-    case 0x80000001u:
-      leaf.kind = SleepListLeaf::Kind::Header;
-      leaf.labels[0] = self.screenTitle();
-      leaf.labels[1] = self.headerSubtitle();
-      leaf.back = true;
-      return true;
-    case 0x80000002u: {
-      leaf.kind = SleepListLeaf::Kind::Footer;
-      const auto hints = self.completed.footer;
-      leaf.labels[0] = hints.btn1;
-      leaf.labels[1] = hints.btn2;
-      leaf.labels[2] = hints.btn3;
-      leaf.labels[3] = hints.btn4;
-      return true;
-    }
-    case 0x80000003u:
-      // The progress geometry is in the scene. This resource only logged the update.
-      leaf.kind = SleepListLeaf::Kind::Custom;
-      leaf.custom = [](GfxRenderer&, ListBandPresentation&, const XpUiCommand&, XpUiRect, const SleepListLeaf&) {
-        return true;
-      };
-      return true;
-    default:
-      leaf.labels[0] = self.text(c.resource);
-      return leaf.labels[0] != nullptr;
-  }
-}
-
-// Only borrow completed commands while this exact receipt is still the root.
-extern "C" uint16_t xp_update_loan(UpdateCanvas* canvas, const XpUiCommand** commands, bool* fonts) {
-  const auto* source = canvas->renderer.presentationSource();
-  if (!source || source != &canvas->completed.receipt.source || source->owner != canvas) return 0;
-  const auto count = canvas->completed.receipt.commands;
-  if (!count || count > canvas->capacity || !canvas->commands) return 0;
-  *commands = canvas->commands.get();
-  *fonts = canvas->painting.kind == XP_UI_UPDATE_FONTS;
-  if (*fonts) canvas->prepareText();
-  return count;
-}
-
-bool deliverUpdateBands(void* raw, const XpUiScene& scene, PresentationSource::Use visit, void* context,
-                        DetachedRows* rows, bool repeat) {
-  auto& canvas = *static_cast<UpdateCanvas*>(raw);
-  const auto& receipt = canvas.completed.receipt;
-  if (repeat)
-    return captureSleepList(canvas.renderer, scene.commands, scene.command_count, receipt, raw, UpdateCanvas::describe,
-                            *rows);
-  auto frame = makeUniqueNoThrow<ListBandPresentation>(canvas.renderer, scene);
-  if (!frame) return false;
-  frame->replay(receipt);
-  const auto freeze = [](void* owner, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
-    auto& self = *static_cast<UpdateCanvas*>(owner);
-    SleepListLeaf leaf;
-    return UpdateCanvas::describe(owner, c, leaf) && freezeListLeaf(self.renderer, frame, c, clip, leaf);
-  };
-  return frame->prepare(canvas.rustResources(), freeze, true) && frame->reproducesOriginal() &&
-         ListBandPresentation::deliver(std::move(frame), visit, context, rows);
-}
-
-bool UpdateCanvas::prepareBands(ListBandPresentation& frame, const XpUiScene& scene,
-                                PresentationSource::Replay replay) {
-  receipt = ListBandPresentation::Receipt{};
-  footer = {};
-  receipt.source = {this, replay};
-  receipt.commands = scene.command_count;
-  frame.record(receipt);
-  if (!frame.prepare(rustResources(), freeze, true) || !frame.install()) return false;
-  for (unsigned i = 0; i < scene.command_count; ++i) {
-    const auto& c = scene.commands[i];
-    if (c.resource == 0x80000003u) BaseTheme::logProgressBar(c.font, 100);
-  }
-#if FREEINK_BAND_ONLY
-  if (display.supportsProgressWindow() && painting.kind != XP_UI_UPDATE_CACHE) {
-    region = progressRegion(scene);
-    if (!region.h || !frame.progressWindow(region, previous)) region = {};
-  }
-#endif
-  for (unsigned i = 0; i < scene.command_count; ++i) {
-    if (scene.commands[i].resource == 0x80000002u) footer = hintLabels(scene.commands[i].font);
-  }
-
-  return true;
-}
-void UpdateCanvas::commit() {
-  const auto list = next.list;
-  ::new (&completed) decltype(completed){list, receipt, footer};
-  renderer.publishPresentation(&completed.receipt.source);
-}
-#endif
-XpUiRect UpdateCanvas::progressRegion(const XpUiScene& scene) {
+XpUiRect UpdateCanvas::progressRegion(const XpUiScene& scene, int lineHeight) {
   const bool font = painting.kind == XP_UI_UPDATE_FONTS;
   for (unsigned i = 0; i < scene.command_count; ++i) {
     const auto& c = scene.commands[i];
@@ -133,8 +32,7 @@ XpUiRect UpdateCanvas::progressRegion(const XpUiScene& scene) {
     const auto& m = UITheme::getInstance().getMetrics();
     int h = renderer.getScreenHeight() - c.rect.y;
     if (painting.kind != XP_UI_UPDATE_OTA)
-      h = c.rect.h + renderer.getLineHeight(UI_10_FONT_ID) +
-          (font ? BaseTheme::PROGRESS_LABEL_GAP : 2 * m.verticalSpacing);
+      h = c.rect.h + lineHeight + (font ? BaseTheme::PROGRESS_LABEL_GAP : 2 * m.verticalSpacing);
     return {0, c.rect.y, int16_t(renderer.getScreenWidth()), int16_t(h)};
   }
 
@@ -227,11 +125,6 @@ const char* UpdateCanvas::text(uint32_t handle) const {
 }
 
 void UpdateCanvas::layout(XpUiUpdateLayout& layout, uint32_t percentage) {
-#if FREEINK_BAND_ONLY
-  previous = renderer.displayedSource() == &completed.receipt.source
-                 ? ListBandPresentation::previousProgress(renderer, completed.receipt)
-                 : 0;
-#endif
   forget();
   region = {};
   ::new (&next) XpUiUpdateFeedback{};
@@ -274,10 +167,12 @@ void UpdateCanvas::layout(XpUiUpdateLayout& layout, uint32_t percentage) {
   layout.popup_radius = m.popupCornerRadius;
   layout.popup_border = m.popupFrameThickness;
 }
+#if !FREEINK_BAND_ONLY
 [[gnu::noinline]] void UpdateCanvas::hints(uint8_t kind) const {
   const auto hints = hintLabels(kind);
   GUI.drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
 }
+#endif
 
 MappedInputManager::Labels UpdateCanvas::hintLabels(uint8_t kind) const {
   const char* back = labels[1 /* STR_BACK */];
@@ -327,6 +222,7 @@ const char* UpdateCanvas::screenTitle() const {
   return "";
 }
 
+#if !FREEINK_BAND_ONLY
 XpUiPaint UpdateCanvas::rustResources() {
   return {this, nullptr, nullptr,
           [](void* p, uint32_t h, uint32_t g) -> uint8_t {
@@ -347,6 +243,7 @@ XpUiPaint UpdateCanvas::rustResources() {
               self.renderer.drawUiText(*c, clip, self.text(c->resource));
           }};
 }
+#endif
 
 void UpdateCanvas::clearManifest() {
   ResourceLock resources(*this);
@@ -591,17 +488,6 @@ void UpdateCanvas::setFamilyStatus(ManifestFamily& family, bool installed, bool 
 }
 void UpdateCanvas::releaseText() { std::string().swap(statusText); }
 
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-bool prepareUpdateBands(void* raw, ListBandPresentation& frame, const XpUiScene& scene,
-                        PresentationSource::Replay replay) {
-  return static_cast<UpdateCanvas*>(raw)->prepareBands(frame, scene, replay);
-}
-void commitUpdateBands(void* raw, unsigned bands) {
-  auto& canvas = *static_cast<UpdateCanvas*>(raw);
-  canvas.commit();
-  LOG_INF("FBF", "%s bands=%u", canvas.name, bands);
-}
-#endif
 extern "C" {
 UpdateCanvas* xp_update_canvas(const char* name, const char* const* labels) {
   auto c = makeUniqueNoThrow<UpdateCanvas>(name, renderer, mappedInputManager);
@@ -638,8 +524,39 @@ bool xp_update_reserve(UpdateCanvas* c, uint16_t n, XpUiBuffer* out) {
   *out = {c->commands.get(), nullptr, c->capacity, 0};
   return true;
 }
-XpUiRect xp_update_region(const UpdateCanvas* c) { return c->region; }
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+// The record of the shown picture and the commands behind it. A replay gets them only while
+// that record is the source of the screen, with the temporary text of the fonts.
+void* xp_update_loan(UpdateCanvas* c, XpUiBuffer* bank, bool replay) {
+  void* record = c->completed.record;
+  if (replay) {
+    if (c->renderer.presentationSource() != record) return nullptr;
+    if (c->painting.kind == XP_UI_UPDATE_FONTS) c->prepareText();
+  }
+  *bank = {c->commands.get(), nullptr, c->capacity, 0};
+  return record;
+}
+// Title, subtitle and the labels of the four buttons.
+void xp_update_chrome(const UpdateCanvas* c, int32_t kind, const char** out) {
+  const auto hints = c->hintLabels(uint8_t(kind));
+  out[0] = c->screenTitle();
+  out[1] = c->headerSubtitle();
+  out[2] = hints.btn1;
+  out[3] = hints.btn2;
+  out[4] = hints.btn3;
+  out[5] = hints.btn4;
+}
+// The rows of a recorded list that change with its progress.
+XpUiRect xp_update_progress(UpdateCanvas* c, const XpUiScene* scene, int32_t lineHeight) {
+  for (unsigned i = 0; i < scene->command_count; ++i) {
+    const auto& command = scene->commands[i];
+    if (command.resource == 0x80000003u) BaseTheme::logProgressBar(command.font, 100);
+  }
+  return c->painting.kind == XP_UI_UPDATE_CACHE ? XpUiRect{} : c->progressRegion(*scene, lineHeight);
+}
+#endif
 #if !FREEINK_BAND_ONLY
+XpUiRect xp_update_region(const UpdateCanvas* c) { return c->region; }
 static bool drawProgressWindow(XpUiScene scene, const XpUiPaint& paint, XpUiRect region) {
   if (!region.h) return renderer.drawUiScene(scene, &paint);
   // Clear bypasses clipping, so replace the full-plane clear with a bounded fill.
@@ -665,7 +582,7 @@ uint8_t xp_update_buffered(UpdateCanvas* c, XpUiScene* view) {
   }
   const bool font = painting.kind == XP_UI_UPDATE_FONTS;
   const bool repeat = font ? painting.processed > 0 : painting.last_percent <= 100;
-  if (repeat) region = c->progressRegion(scene);
+  if (repeat) region = c->progressRegion(scene, renderer.getLineHeight(UI_10_FONT_ID));
 #if FREEINK_DEVICE_EEGO_A4
   if (!font && painting.kind != XP_UI_UPDATE_CACHE && painting.last_percent <= 100) {
     if (region.h && c->next.last_percent / 10 == painting.last_percent / 10) {

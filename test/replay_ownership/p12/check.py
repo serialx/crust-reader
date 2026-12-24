@@ -1,4 +1,4 @@
-"""Run the Rust update binding through native recording, delivery and sleep copy."""
+"""Run the update binding on the shown-list adapter, with fakes for the list frame and the canvas."""
 import os
 from pathlib import Path
 import subprocess
@@ -7,70 +7,29 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(HERE.parent))
-from p03.check import H9, definition, fixture, replace_once
+sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
+from test_popup_resource import definition
+
+APP = ROOT / "rust/crates/xp-ffi/src/app"
 
 
 def build(work):
-    app = ROOT / "rust/crates/xp-ffi/src/app"
-    updates = app / "updates"
-    simple = (ROOT / "src/components/SimpleScreenPresentation.cpp").read_text()
-    canvas = (ROOT / "src/activities/settings/UpdateCanvas.cpp").read_text()
-    gfx = (ROOT / "lib/GfxRenderer/GfxRenderer.cpp").read_text()
-    fake = replace_once(fixture(work), "bool install() { return true; }", """
-        bool install() { return scenario != "install"; }
-        bool progressWindow(XpUiRect, uint32_t);
-        static uint32_t previousProgress(const GfxRenderer&, const Receipt&);
-        const uint8_t* preparedBand(int first, int rows) { return data + first * 4; }
-        int popupCount = 0;
-        static constexpr int bandRows = 2;
-        """)
-    fake = replace_once(fake, "using Orientation = int;", """
-        using Orientation = int;
-        enum { Portrait, LandscapeClockwise, PortraitInverted, LandscapeCounterClockwise };
-        struct AlignedMemRect { uint16_t x{}, y{}, w{}, h{}; bool valid{}; };
-        AlignedMemRect alignedWindow(int, int, int, int) const;
-        auto displayedSource() const { return current; }
-        """)
-    (work / "fixture.inc").write_text(fake)
-    listing = (ROOT / "src/components/ListBandPresentation.cpp").read_text()
-    window = definition(listing, "bool ListBandPresentation::progressWindow(")
-    # H9's history is the recording slot. Give the checksum a 32 x 4 panel.
-    window = window.replace("recording", "history").replace("residentpanel::stride()", "4")
-    window = replace_once(window, "residentpanel::height()", "4")
-    (work / "window.inc").write_text("\n".join([
-        definition(gfx, "static inline void rotateCoordinates("),
-        "using AlignedMemRect = GfxRenderer::AlignedMemRect;",
-        definition(gfx, "static AlignedMemRect screenRectToAlignedMemRect("),
-        definition(listing, "uint32_t ListBandPresentation::previousProgress("), window]))
-    (work / "update.inc").write_text("\n".join([
-        definition(simple, "struct SimpleDelivery {") + ";",
-        definition(simple, "struct SimpleBinding {") + ";",
-        canvas[canvas.index("bool UpdateCanvas::freeze("):canvas.index("\n#endif\nXpUiRect UpdateCanvas::progressRegion")],
-        definition(canvas, "bool prepareUpdateBands("),
-        'extern "C" {', definition(canvas, "void xp_update_lock("), definition(canvas, "void xp_update_unlock("), "}"]))
-    (work / "prepare.inc").write_text(definition(simple, "if (screen == XP_SIMPLE_UPDATE)"))
-    model = (updates / "mod.rs").read_text()
-    binding = (app / "startup/replay.rs").read_text()
-    (work / "binding.rs").write_text(binding[binding.index("#[repr(C)]\npub(in crate::app) struct Binding"):
-                                             binding.index("const _: ()")])
+    for folder in ("app/scene", "app/updates"):  # The #[path] of a nested module starts there.
+        (work / folder).mkdir(parents=True)
     (work / "checks.rs").write_text("\n".join([
-        definition(model, "impl Drop for Lock"),
-        definition((updates / "paint.rs").read_text(), "fn repeat_progress("),
-        definition((app / "catalog/shell/paint.rs").read_text(), "fn progress_receipt(")]))
-    (work / "app").mkdir()
-    (work / "app/replay.rs").write_text((updates / "replay.rs").read_text())
-    (work / "scene.rs").write_text((ROOT / "rust/crates/xp-ui/src/scene.rs").read_text())
-    (work / "probe.rs").write_text((HERE / "probe.rs").read_text())
-    lib = work / "probe.a"
-    subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-Cpanic=abort",
-                    work / "probe.rs", "-o", lib], check=True, cwd=ROOT / "rust")
-    exe = work / "probe"
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-DFREEINK_DEVICE_X3=1", "-DFREEINK_BAND_ONLY=1",
-                    "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "rust/crates/xp-ffi/include",
-                    "-I", ROOT / "freeink-sdk/libs/ui/FreeInkUI/include", "-I", ROOT / "src/components",
-                    "-I", work, "-I", H9, HERE / "Update.cpp", lib, "-o", exe], check=True)
-    subprocess.run([exe], check=True, timeout=10)
+        definition((APP / "updates/mod.rs").read_text(), "impl Drop for Lock"),
+        definition((APP / "updates/paint.rs").read_text(), "fn repeat_progress(")]))
+    for name, source in (("shown_list.rs", APP / "scene/shown_list.rs"), ("replay.rs", APP / "updates/replay.rs"),
+                         ("scene.rs", ROOT / "rust/crates/xp-ui/src/scene.rs"), ("list.rs", HERE.parent / "shown_list_frame.rs"),
+                         ("probe.rs", HERE / "probe.rs")):
+        # The host has wide pointers.
+        text = source.read_text()
+        text = text.replace("mem::size_of::<Record>() == 72 && ", "")
+        (work / name).write_text(text.replace("pub(super)", "pub(crate)") if name == "replay.rs" else text)
+    binary = work / "probe"
+    subprocess.run([os.environ.get("RUSTC", "rustc"), "--edition=2021", work / "probe.rs", "-o", binary],
+                   check=True, cwd=ROOT / "rust")
+    subprocess.run([binary], check=True, timeout=10)
 
 
 if __name__ == "__main__":

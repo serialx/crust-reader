@@ -1591,7 +1591,7 @@ for chain in wifi.values():
 split_frames.rebind(spec["routes"], by_name, call_edge, proof)
 if options.screen_mode == "compare":
     proof["comparison"] = dict(
-        dialog=compare_routes.rebind_dialog(spec["routes"], att["edges"], blocks),
+        keyboard=compare_routes.direct_keyboard(by_name, blocks),
         retired=compare_routes.retire(spec["routes"], by_name, blocks),
         web=compare_routes.web_bands(blocks))
 (work / "rebind-proof.json").write_text(json.dumps(proof, indent=2) + "\n")

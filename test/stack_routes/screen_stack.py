@@ -11,7 +11,7 @@ import re
 import struct
 
 from widget_selectors import prove as prove_widget_selectors
-from compare_routes import RETIRED
+from compare_routes import RETIRED, UNRECORDED
 import list_frame
 import settings_rows
 import settings_theme
@@ -703,9 +703,10 @@ def boot_view_into(image):
 
 def resident_headers(im, routes, names, linked, continuation, record, mode):
     # The crash view records a ListBandPresentation header. The keyboard gives
-    # the path from prepare to the recording callback of such a frame.
+    # the path from prepare to the recording callback of such a frame. The comparison
+    # image has no such path, and compare_routes.retire proves its keyboard header absent.
     settings = names(routes["native-settingsui-header"])
-    native = names(routes["rust-keyboardentry-header"])
+    native = names(routes["rust-keyboardentry-header"]) if mode != "compare" else None
     # No screen of the joined release image records such a header. All are on the Rust frame.
     header = next((n for n in im.frame if n.startswith("ListBandPresentation::screenHeader(") and "::{lambda" not in n), None)
     crash = "CrashActivity::render(RenderLock&&)"
@@ -770,7 +771,8 @@ def resident_headers(im, routes, names, linked, continuation, record, mode):
         record("resident/" + screen + "/title-SD", "render", root + [text, truncate] + first_width)
     # A list on the Rust frame calls the same header without a stamp.
     session = names(routes["mode-painted-text-0"])
-    for screen, path in list_frame.headers(im, session[:session.index("xp_app_render") + 1]).items():
+    absent = UNRECORDED if mode == "compare" else frozenset()
+    for screen, path in list_frame.headers(im, session[:session.index("xp_app_render") + 1], absent).items():
         root = path + linked(list_frame.HEADER[-1], *prepared, sdk)[1:]
         continuation("resident/" + screen + "/header", "render", root[:-1], sdk)
         record("resident/" + screen + "/title-SD", "render", root + [text, truncate] + first_width)

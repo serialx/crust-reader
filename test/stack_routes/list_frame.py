@@ -226,14 +226,20 @@ def deepest(start, end, outgoing, frame):
     return list(pair[1]) if pair else None
 
 
-def headers(im, render):
-    """The path to the header of each screen, from its Session::render down to HEADER[-1]."""
+def headers(im, render, absent=frozenset()):
+    """The path to the header of each screen, from its Session::render down to HEADER[-1].
+
+    `absent` names the screens that the comparison image paints without this frame. The list must be exact.
+    """
     found = {}
     if not linked(im.frame):
         return found
     direct = set(im.outgoing(render[-1])) & set(im.frame)  # Screens that the App calls by name.
     sessions = [n for n in im.blocks if n.endswith(" as xp_ffi::app::Session>::render")] + sorted(direct)
-    for resource in dict.fromkeys(resource for resource, _ in SCREENS.values()):
+    unlinked = {name for name, (resource, _) in SCREENS.items() if resource not in im.frame}
+    require(not absent or unlinked == absent,
+            f"Screens without a recorder: new {sorted(unlinked - absent)}, gone {sorted(absent - unlinked)}")
+    for resource in dict.fromkeys(resource for name, (resource, _) in SCREENS.items() if name not in absent):
         # Screens with one record share their resource function (scene/slot.rs).
         group = "+".join(name for name, line in SCREENS.items() if line[0] == resource)
         owners = [n for n in im.blocks if f" <{resource}>" in im.blocks[n] and set(im.outgoing(n)) & set(INSTALL)]

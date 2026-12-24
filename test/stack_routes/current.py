@@ -1,5 +1,6 @@
 """Physical successors for the resident X3 inventory. Every inserted hop is checked by linked.routes."""
 
+import compare_routes
 import json
 import list_frame
 import popup_layer as popups
@@ -313,7 +314,7 @@ def qualify(spec, functions, blocks, att, work, proof):
     # A screen puts its own preparation in place of the second entry and its freeze callback before the last.
     capture = ["xp_native_simple_band_prepare", None, one("ListBandPresentation::prepare("),
                one("ListBandPresentation::freezeResources("), *([record] if record in blocks else []), "xp_ui_plan_scene", callback, None, stamp]
-    keys = keyboard_record(one, bind)
+    keys = keyboard_record(one, bind, functions, blocks)
     session = "<xp_ffi::app::epub::EpubSession>::"
     engine = "<xp_ui::reader::render::Engine>::"
     direct = split_frames.GLYPHS
@@ -449,9 +450,11 @@ def qualify(spec, functions, blocks, att, work, proof):
                 # the popup while its rows are live (scene/list/layered.rs: Visitor::popup).
                 replay = "xp_reader_list_replay"
                 listed = "xp_ffi::app::epub::children::displayed::"
-                question = [popups.ABOVE, popups.ASK, replay, listed + "list_rows", f"<{listed}Delivery>::deliver",
-                            f"<{listed}Delivery>::visit", list_frame.REPLAY, list_frame.LEND, popups.POPUP_VISIT,
-                            list_frame.POPUP]
+                rows, visit = listed + "list_rows", f"<{listed}Delivery>::visit"
+                deliver = [name for name in (f"<{listed}Delivery>::deliver",) if name in functions]
+                require(deliver or f"<{visit}>" in blocks[rows], f"{rows} delivers no rows")
+                question = [popups.ABOVE, popups.ASK, replay, rows, *deliver, visit, list_frame.REPLAY, list_frame.LEND,
+                            popups.POPUP_VISIT, list_frame.POPUP]
                 visited(popups.ASK, popups.POPUP_VISIT)
                 bind(popups.ASK, replay, "rust/crates/xp-ffi/src/app/epub/children/displayed.rs, Live::retain")
                 bind(list_frame.LEND, popups.POPUP_VISIT, "rust/crates/xp-ffi/src/app/scene/overlay.rs, ask")
@@ -498,7 +501,9 @@ def qualify(spec, functions, blocks, att, work, proof):
             else:
                 assert name not in functions and chain[i+1].startswith("NetworkModeSelectionActivity::paint(")
                 target = chain[i+2]
-                if "::drawHeader(" in target:
+                if compare_routes.absent_header(chain, functions):
+                    pass  # The comparison image has no recorder of this header. compare_routes.retire proves it.
+                elif "::drawHeader(" in target:
                     # The Rust list records the title with Back before its replay. Charge
                     # the same theme token suffix through the linked prepared header.
                     mode = chain.index("<xp_ffi::app::network_modes::NativeHost as xp_ui::network::modes_owner::Host>::paint")
@@ -531,6 +536,8 @@ def qualify(spec, functions, blocks, att, work, proof):
                 chain[i] = "xp_ffi::app::scene::text"
                 bind(chain[i-1], chain[i], "rust/crates/xp-ffi/src/app/scene.rs:render, XpUiPaint.text")
                 i += 1
+            elif compare_routes.absent_header(chain, functions):
+                break  # compare_routes.retire proves it absent.
             elif ("lambda(XpUiCommand const*, XpUiRect, XpAppText)" in name
                   or name.startswith("XP_NETWORK_MODES_PHYSICAL::{lambda(void*, XpUiCommand")):
                 assert name not in functions
@@ -580,7 +587,8 @@ def qualify(spec, functions, blocks, att, work, proof):
             chain.insert(1, trampoline)
         if label.startswith("rust-keyboard-sdk-key-") and "xp_ffi::app::scene::paint" in chain:
             i = chain.index("xp_ffi::app::scene::paint")
-            chain[i:i+5] = keys
+            if keys:
+                chain[i:i+5] = keys
             # The row callback now paints each key directly. The same App painter
             # handles the fast width probe, single-line truncation and glyph miss.
             assert "xp_keyboard_draw_key" not in functions
@@ -603,7 +611,8 @@ def qualify(spec, functions, blocks, att, work, proof):
             i = chain.index("xp_keyboard_chrome")
             require(chain[i-1].startswith("<" + KEYBOARD + "NativeHost as ") and "::paint::paint::<" in chain[i-1],
                     f"Changed keyboard footer: {chain[i-1]}")
-            chain.insert(i, keys[-1])
+            if keys:
+                chain.insert(i, keys[-1])
         # textm.rs:661-668,735. The miss callback is inside walk_glyphs.
         draw = "xp_ffi::textm::draw_pixels::{closure#0}"
         if draw in chain:
@@ -861,7 +870,7 @@ def qualify(spec, functions, blocks, att, work, proof):
             continue
         if updates_rebind.screen(chain, label, spec["routes"], one, bind, blocks, functions):
             continue
-        rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof)
+        rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof, keys)
         rebind_hints(chain, blocks)
     additional_routes(spec["routes"], one, bind, delivery[-1])
     rebind_library(spec["routes"], one, bind, proof, library_open, blocks)
@@ -1037,8 +1046,14 @@ def rebind_text(chain, label, routes, one, bind):
 KEYBOARD = "xp_ffi::app::keyboard::"
 
 
-def keyboard_record(one, bind):
-    """From the function that shows the keyboard to the painter of one key (app/keyboard/replay.rs)."""
+def keyboard_record(one, bind, functions, blocks):
+    """From the function that shows the keyboard to the painter of one key (app/keyboard/replay.rs).
+
+    Empty in the comparison image. It has no recorder, so each route keeps its direct painter.
+    """
+    if compare_routes.TRY in functions:
+        compare_routes.direct_keyboard(functions, blocks)
+        return []
     leaf = KEYBOARD + "replay::xp_keyboard_leaf"
     keys = one("<xp_ui::keyboard::owner::PaintResources<" + KEYBOARD + "NativeHost> as ", ">::paint")
     bind(list_frame.SCENE, leaf, "rust/crates/xp-ffi/src/ui_plan.rs, Recorder.resource")
@@ -1046,7 +1061,7 @@ def keyboard_record(one, bind):
     return [KEYBOARD + "replay::show", *list_frame.RECORDING, leaf, keys]
 
 
-def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof):
+def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof, keys):
     clip = "xp_ffi::app::epub::children::selection_render::render"
     adapter = "RustActivityAdapter::render(RenderLock&&)"
     original = "RustActivityAdapter::paintRustScene(XpUiScene const&, bool)"
@@ -1087,12 +1102,12 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
             proof.setdefault("replaced selection prewarm", {})[label] = chain[i:]
             chain[i:] = prepare
         return
-    if label == "rust-keyboardentry-header":
+    if label == "rust-keyboardentry-header" and keys:
         # The Rust list records the header before the keys. Keep the token suffix.
         i = chain.index("xp_ffi::app::scene::paint")
         assert "xp_keyboard_chrome" in chain[i:] and one("BaseTheme::drawHeader(") in chain[i:]
         j = next(j for j, n in enumerate(chain) if n.startswith("refreshSharedUiThemeTokens("))
-        chain[i:j] = [*keyboard_record(one, bind)[:-1], list_frame.DRAW, *list_frame.HEADER,
+        chain[i:j] = [*keys[:-1], list_frame.DRAW, *list_frame.HEADER,
                       one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]
         return
     if label.startswith("native-settingsui-") and "SettingsUiActivity::loop()" not in blocks:

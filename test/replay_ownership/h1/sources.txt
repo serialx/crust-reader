@@ -865,7 +865,7 @@ fn xp_native_screen_replace_pending(source: *mut DisplaySource)
 (ops.release)(self.owner)
 static LAYER: kept::Operations = kept::Operations { rows: xp_popup_layer_rows, destroy: xp_popup_layer_destroy, }
 (ops.band)(self.parent.owner, first as i32, rows as i32)
-DisplaySource { struct_size: size_of::<DisplaySource>() as u32, ctx: ptr::from_mut(self).cast(), scratch: self.strip(), capacity: (g.stride * ROWS) as u32, rows: ROWS as u16, width: g.width as u16, paint: Some(xp_popup_layer_feed), }
+DisplaySource { struct_size: size_of::<DisplaySource>() as u32, ctx: ptr::from_mut(self).cast(), scratch: self.strip, capacity: (g.stride * ROWS) as u32, rows: ROWS as u16, width: g.width as u16, paint: Some(xp_popup_layer_feed), }
 xp_native_screen_replace_pending(&mut source)
 (request.refresh)(renderer())
 xp_native_source_publish(self.layer.source())

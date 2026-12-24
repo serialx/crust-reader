@@ -131,10 +131,17 @@ class PortTests(unittest.TestCase):
         directory = ports.HERE / "rust_ports"
         release = ports.policy(directory / "policy.txt", features=("ssd1677-resident",))
         # Files still transfers and releases a resident list in the comparison build.
+        # Home and the reader lists keep their screen there too.
         ports.comparison_policy(
             directory / "fbf-compare.policy",
             release,
-            {"xp_native_simple_band_release", "xp_native_reader_list_finish", "xp_native_dialog_begin"},
+            {
+                "xp_native_simple_band_release",
+                "xp_native_reader_list_finish",
+                "xp_native_dialog_begin",
+                "xp_native_screen_mark",
+                "xp_native_screen_keep",
+            },
         )
 
     def test_comparison_locks_only_add_new_entries(self):
@@ -153,7 +160,7 @@ class PortTests(unittest.TestCase):
         release = ports.policy(directory / "policy.txt")
         with self.assertRaisesRegex(ValueError, "release-only imports present"):
             ports.comparison_policy(
-                directory / "fbf-compare.policy", release, {"xp_native_screen_keep"}
+                directory / "fbf-compare.policy", release, {"xp_native_wifi_relocate"}
             )
 
     def test_comparison_exclusions_are_not_release_policy(self):

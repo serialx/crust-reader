@@ -29,7 +29,7 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(len(self.guards), 40)
         self.assertTrue(all(self.guards.values()))
         self.assertTrue(self.guards.keys() <= self.all)
-        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 90 + 1 + 4 + 4 + 4 - REPEATS)
+        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 90 + 1 + 4 + 4 + 4 + 32 - REPEATS)
         for family, count in [('launch/', 150), ('complete/', 4), ('update/', 312), ('sleep/', 152), ('wake/', 216)]:
             self.assertEqual(len(self.index[family]), count)
         for orientation in range(4):
@@ -139,6 +139,9 @@ class SelectionTests(unittest.TestCase):
                          toasts + 'sleep-xtc-gray sleep-xtc-gray-font sleep-xtc-gray-full')
         self.assertTrue(out.getvalue().splitlines()[-3].endswith(': picture_recovery.py'))
         self.assertTrue(out.getvalue().splitlines()[-2].endswith(': presentation_faults.py'))
+        self.assertEqual(out.getvalue().splitlines()[-4].partition(': ')[2].split(),
+                         ['guard_pair.py', *plan.guard_pair.BARS])
+        self.assertFalse(self.all.intersection(plan.guard_pair.BARS))
         script, left, seen = None, 0, {}
         for line in out.getvalue().splitlines():
             if line.startswith('# runner: '):

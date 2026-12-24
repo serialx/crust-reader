@@ -9,6 +9,7 @@ import subprocess
 import core_set
 from capture import HERE
 from contracts import declared_cases
+import guard_pair
 import themes
 
 # Step 37 supplemental runner selectors. Preserve different probes and deliberate repeats.
@@ -301,6 +302,8 @@ def main():
             if script != 'capture.py':
                 print(f'# runner: {script} for the next {len(some)}')
             print(*some, sep='\n')
+    # Not in the inventory yet: a new member of web/ would invalidate the lane set.
+    print('# In every step also run, each as a parent and candidate pair: guard_pair.py', *guard_pair.BARS)
     print('# After a change of picture decoding, the pixel cache or a dictionary screen: picture_recovery.py')
     print('# After a change of a page kept for a popup, screenshot feedback or sleep: presentation_faults.py')
     # These have a golden file. As a supplement family they would invalidate the lane set.

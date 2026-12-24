@@ -115,6 +115,19 @@ with open({str(stdout.name)!r}, 'rb') as events:
 end
 '''
             commands = WIFI_SCAN
+        elif fault == 'popup-label':
+            # Refuse the first popup, a label, once. The bar that follows it has no label below.
+            script = case / 'popup-label.gdb'
+            commands = '''hbreak *xp_popup_submit
+continue
+set language c
+if $pc != (unsigned int)&xp_popup_submit || *(unsigned int *)$a0 == 0
+    quit 1
+end
+set $a0 = 0
+set $pc = $ra
+detach
+quit'''
         elif fault == 'panic-reset':
             script = case / 'reset-cause.gdb'
             # The panic decision precedes settings load. With grid injection

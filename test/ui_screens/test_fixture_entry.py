@@ -36,6 +36,12 @@ class FixtureEntryTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Unknown activity fixture'):
                 prepare(Path(temporary), 'entry-typo')
 
+    def test_blocked_file_has_a_filled_folder_in_place_of_its_temporary_file(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder, destination = prepare(Path(temporary), 'empty+blocked:opds.json')[-1]
+            self.assertEqual((folder.name, destination), ('opds.json.tmp', '/.crosspoint'))
+            self.assertTrue(any(folder.iterdir()))
+
     def test_wifi_forget_uses_a_public_saved_credential(self):
         with tempfile.TemporaryDirectory() as temporary:
             assets = prepare(Path(temporary), 'entry-wifi-forget')

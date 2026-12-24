@@ -1,10 +1,12 @@
 """Host tests for the staged network heap readings and the network label."""
 import json
 from pathlib import Path
+import socket
 import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -270,6 +272,55 @@ class PairTests(unittest.TestCase):
                 ports.append(start.call_args.kwargs['env']['X4NET'])
         self.assertIn('127.0.0.1:18080-:80', ports[0])
         self.assertIn('127.0.0.1:18081-:80', ports[1])
+
+    def test_bar_cases_open_calibre_and_forward_the_upload_port(self):
+        suite = json.loads((guard_pair.capture.HERE / 'screens.json').read_text())
+        plain = guard_pair.steps('web/x3-transfer-abort-chunk', suite)[2]
+        for case in guard_pair.BARS:
+            settings, _, steps = guard_pair.steps(case, suite)
+            self.assertEqual(settings['screenInverted'], int('-d1-' in case))
+            self.assertEqual(steps.count('press:down'), plain.count('press:down') + 1)
+            self.assertTrue(heap.is_network(case))
+        with patch.object(guard_pair.fault, 'run_with_breakpoint', side_effect=RuntimeError) as start, \
+                tempfile.NamedTemporaryFile() as out, self.assertRaises(RuntimeError):
+            guard_pair.run_web(['true'], None, Path(tempfile.gettempdir()), out, None, None, 18080, True)
+        self.assertIn('127.0.0.1:18180-:81', start.call_args.kwargs['env']['X4NET'])
+
+    def upload(self, answers):
+        """held_upload() against a small WebSocket server. Returns the stops and the frames that arrived."""
+        frames, stops = [], []
+        server = socket.create_server(('127.0.0.1', 0))
+
+        def serve():
+            with server, server.accept()[0] as peer, peer.makefile('rb') as stream:
+                while stream.readline().strip():
+                    pass
+                peer.sendall(b'HTTP/1.1 101 Switching Protocols\r\n\r\n')
+                while head := stream.read(2):
+                    size = head[1] & 127
+                    size = int.from_bytes(stream.read(2), 'big') if size == 126 else size
+                    self.assertEqual(stream.read(4), bytes(4))
+                    frames.append((head[0], stream.read(size)))
+                    if len(frames) == 1:
+                        peer.sendall(answers)
+        worker = threading.Thread(target=serve)
+        worker.start()
+        try:
+            guard_pair.held_upload(server.getsockname()[1], lambda stop: stops.append(stop))
+        finally:
+            worker.join(10)
+        return stops, frames
+
+    def test_held_upload_skips_a_ping_and_stops_at_each_part(self):
+        stops, frames = self.upload(b'\x89\x00\x81\x05READY')
+        name, total = guard_pair.UPLOAD
+        self.assertEqual(stops, ['bar0', 'bar40', 'bar80', 'done'])
+        self.assertEqual(frames[0], (0x81, f'START:{name}:{total}:/'.encode()))
+        self.assertEqual([len(data) * 100 // total for _, data in frames[1:]], [40, 40, 20])
+
+    def test_held_upload_reports_a_refusal(self):
+        with self.assertRaisesRegex(ValueError, 'Upload refused'):
+            self.upload(b'\x81\x05ERROR')
 
     def test_offline_case_is_never_extended(self):
         taken, _, verdict = self.pairs('timeout/x3-o0-d0-up', [5000], [4700])

@@ -427,7 +427,8 @@
       "source": "rust/crates/xp-ffi/src/app/epub/children/chapter_view.rs",
       "status": "captured",
       "groups": [
-        "reader"
+        "reader",
+        "chapters-sd-ui-font"
       ],
       "activity": "EpubReaderChapterSelection"
     },
@@ -463,7 +464,8 @@
       "source": "rust/crates/xp-ffi/src/app/epub/children/percent.rs",
       "status": "captured",
       "groups": [
-        "percent"
+        "percent",
+        "percent-keypad"
       ],
       "activity": "EpubReaderPercentSelection"
     },
@@ -569,7 +571,8 @@
       "source": "rust/crates/xp-ffi/src/app/epub/xtc/chapters.rs",
       "status": "captured",
       "groups": [
-        "xtc"
+        "xtc",
+        "xtc-chapters-sd-ui-font"
       ],
       "activity": "XtcReaderChapterSelection"
     },
@@ -672,7 +675,8 @@
       "source": "rust/crates/xp-ffi/src/app/catalog/editor.rs",
       "status": "captured",
       "groups": [
-        "opds"
+        "opds",
+        "opds-save-failed"
       ],
       "activity": "OpdsSettings"
     },
@@ -1301,6 +1305,7 @@
         "library",
         "opds",
         "plugins",
+        "popup-bar-only",
         "protected-book",
         "reader",
         "return/",
@@ -1333,6 +1338,7 @@
       ],
       "reason": "epub/children/chapter_view.rs and epub/xtc/chapters.rs record their rows (chapters/replay.rs:180) with these title cuts. A popup, a screenshot and sleep draw them again.",
       "groups": [
+        "chapters-sd-ui-font",
         "menu-screenshot",
         "reader",
         "reader-*",
@@ -1351,6 +1357,7 @@
       ],
       "reason": "app/files/device/paint.rs:570, library_list/session/paint.rs:324 and epub/children/menu_underlay.rs:6 hand their list over, so that a popup during the next load can show it. epub/base.rs and epub/xtc.rs do the same for the list at the end of a book. app/mod.rs:1190 ends the load.",
       "groups": [
+        "chapters-sd-ui-font",
         "bookmarks",
         "broken-book",
         "clippings",
@@ -1369,6 +1376,7 @@
         "library-*",
         "overlay-end-book",
         "percent",
+        "percent-keypad",
         "protected-book",
         "qr",
         "reader",
@@ -1606,7 +1614,7 @@
       ],
       "reason": "app/dialog.rs:163 and epub/children/percent.rs:294 record confirmation, interval and percent frames. A plugin message before sleep, sleep and the sleep timeout replay them over their parent.",
       "groups": [
-        "display", "image-cover", "library-remove", "percent", "sleep/", "timeout/"
+        "display", "image-cover", "library-remove", "percent", "percent-keypad", "sleep/", "timeout/"
       ]
     },
     {
@@ -1640,6 +1648,7 @@
         "koreader-auth",
         "opds",
         "opds-offline",
+        "opds-save-failed",
         "opds/",
         "overlay-hub",
         "overlay-kosync",

@@ -182,6 +182,11 @@ def extend(root, assets, extra):
         for size in (14,) if name == 'sd-font' else (8, 10, 12):
             (folder / f'NotoSans_{size}.cpfont').write_bytes(data)
         return [(folder, '/.fonts')]
+    elif name == 'blocked':  # a save of this settings file fails: a folder has the name of its temporary file
+        folder = root / (value + '.tmp')
+        folder.mkdir()
+        (folder / 'keep.txt').write_text('This folder must stay.\n')
+        return [(folder, '/.crosspoint')]
     else:
         raise ValueError(f'Unknown fixture part: {extra}')
     return []

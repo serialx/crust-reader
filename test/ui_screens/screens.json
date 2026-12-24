@@ -6015,6 +6015,206 @@
           ]
         }
       ]
+    },
+    {
+      "id": "percent-keypad",
+      "fixture": "reader",
+      "rotates": true,
+      "settings": {
+        "dictionaryName": "Oracle"
+      },
+      "screens": [
+        {
+          "id": "percent-keypad",
+          "activity": "EpubReaderPercentSelection",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm:900"
+          ]
+        },
+        {
+          "id": "percent-keypad-typed",
+          "activity": "EpubReaderPercentSelection",
+          "steps": [
+            "press:right",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "percent-keypad-down",
+          "activity": "EpubReaderPercentSelection",
+          "steps": [
+            "press:down",
+            "press:down",
+            "press:down"
+          ]
+        },
+        {
+          "id": "percent-keypad-left",
+          "activity": "EpubReaderPercentSelection",
+          "steps": [
+            "press:left",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "opds-save-failed",
+      "fixture": "empty+blocked:opds.json",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "opds-save-new",
+          "activity": "OpdsSettings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "opds-save-typed",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:confirm",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "opds-save-failed",
+          "activity": "OpdsSettings",
+          "steps": [
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:right",
+            "press:right",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "chapters-sd-ui-font",
+      "fixture": "reader-status-long+sd-ui-font",
+      "rotates": false,
+      "settings": {
+        "uiFontFamilyName": "NotoSans"
+      },
+      "screens": [
+        {
+          "id": "chapters-sd-font",
+          "activity": "EpubReaderChapterSelection",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "chapters-sd-font-moved",
+          "activity": "EpubReaderChapterSelection",
+          "steps": [
+            "press:down"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "xtc-chapters-sd-ui-font",
+      "fixture": "xtc+sd-ui-font",
+      "rotates": false,
+      "settings": {
+        "uiFontFamilyName": "NotoSans"
+      },
+      "screens": [
+        {
+          "id": "xtc-chapters-sd-font",
+          "activity": "XtcReaderChapterSelection",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Rendered page",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "xtc-chapters-sd-font-moved",
+          "activity": "XtcReaderChapterSelection",
+          "steps": [
+            "press:down"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "popup-bar-only",
+      "fixture": "home-cold-covers",
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "popup-bar-only",
+          "activity": "Home",
+          "steps": [
+            "wait-quiet:2",
+            "wait:11"
+          ]
+        }
+      ],
+      "config_files": {
+        "recent.json": {
+          "books": [
+            {
+              "path": "/Oracle.xtc",
+              "title": "Oracle xtc",
+              "author": "Public Test",
+              "coverBmpPath": "/.crosspoint/xtc_4256044182/thumb_[HEIGHT].bmp"
+            },
+            {
+              "path": "/Oracle.epub",
+              "title": "Oracle epub",
+              "author": "Public Test",
+              "coverBmpPath": "/.crosspoint/missing_epub/thumb_[HEIGHT].bmp"
+            },
+            {
+              "path": "/Oracle.txt",
+              "title": "Oracle txt",
+              "author": "Public Test",
+              "coverBmpPath": "/.crosspoint/missing_txt/thumb_[HEIGHT].bmp"
+            }
+          ]
+        }
+      },
+      "fault": "popup-label"
     }
   ]
 }

@@ -22,6 +22,10 @@ import opds_download
 sys.path.insert(0, str(capture.HERE.parent / 'panel_reference'))
 from reference import wire
 
+# A Calibre upload that stops at 0 %, 40 % and 80 %. These cases are not in the inventory of select_cases.py,
+# because a new member of web/ would invalidate the lane set. The selector names them in each plan.
+BARS = tuple(f'web/{board}-o0-d{dark}-calibre-bar' for board in ('x3', 'x4') for dark in (0, 1))
+UPLOAD = 'Kept bar.epub', 5000
 TIMEOUT = {('x3', 'down'): 31, ('x3', 'up'): 25, ('x4', 'down'): 25, ('x4', 'up'): 31}
 
 
@@ -43,9 +47,10 @@ def steps(name, suite):
                 'press:power:1500', 'wait-log:Entering activity:', 'wait:10', 'wait-quiet:2',
                 'shot:wake', 'heap:wake']
         return settings, 'xtc', seq
-    settings.update(clockHasBeenSynced=1)
+    settings.update(clockHasBeenSynced=1, screenInverted=int('-d1-' in name))
     return settings, 'empty', [
-        'ready', 'press:down', 'press:down', 'press:confirm', 'press:confirm', 'mark:scan-started',
+        'ready', 'press:down', 'press:down', 'press:confirm', *['press:down'] * (name in BARS), 'press:confirm',
+        'mark:scan-started',
         'wait-log:Wi-Fi bands=', 'wait-log:Wi-Fi bands=', 'wait-quiet:2', 'shot:wifi',
         'press:confirm', 'wait:8', 'wait-quiet:2', 'shot:server', 'heap:server']
 
@@ -70,9 +75,42 @@ def web_requests(port):
         send(b'GET /chunk.txt' + header + b'\r\n', 404)
 
 
-def run_web(cmd, build, root, out, err, gdb, port):
+def held_upload(port, pause):
+    """Send a book as Calibre does. pause(name) runs while the upload waits at 0 %, 40 %, 80 % and at its end."""
+    name, total = UPLOAD
+    with socket.create_connection(('127.0.0.1', port), timeout=15) as client, client.makefile('rb') as stream:
+        client.sendall(b'GET / HTTP/1.1\r\nHost: 10.0.2.15:81\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n'
+                       b'Sec-WebSocket-Key: MDEyMzQ1Njc4OWFiY2RlZg==\r\nSec-WebSocket-Version: 13\r\n\r\n')
+        if b' 101 ' not in (status := stream.readline()):
+            raise ValueError(f'WebSocket refused: {status!r}')
+        while stream.readline().strip():
+            pass
+
+        def send(opcode, data):
+            size = bytes([0x80 | len(data)]) if len(data) < 126 else b'\xfe' + len(data).to_bytes(2, 'big')
+            client.sendall(bytes([0x80 | opcode]) + size + bytes(4) + data)  # A mask of zeros.
+        send(1, f'START:{name}:{total}:/'.encode())
+        opcode = 0x89  # The server can ping first. Its frames are short and have no mask.
+        while opcode == 0x89:
+            opcode, size = stream.read(2)
+            reply = stream.read(size)
+        if reply != b'READY':
+            raise ValueError(f'Upload refused: {reply!r}')
+        sent = 0
+        # One small message for each stop: the page then paints each value once.
+        for stop, part in (('bar0', 0), ('bar40', 40), ('bar80', 80), ('done', 100)):
+            if size := total * part // 100 - sent:
+                send(2, b'x' * size)
+                sent += size
+            pause(stop)
+
+
+def run_web(cmd, build, root, out, err, gdb, port, bar=False):
     cmd += ['--wifi', '--hold', '--hold-timeout', '85']
-    env = dict(os.environ, X4NET=f'-nic user,model=esp32_wifi,hostfwd=tcp:127.0.0.1:{port}-:80')
+    # The next slots use the next HTTP ports. Keep the WebSocket ports away from them.
+    forward = [(port, 80)] + [(port + 100, 81)] * bar
+    env = dict(os.environ, X4NET='-nic user,model=esp32_wifi' + ''.join(
+        f',hostfwd=tcp:127.0.0.1:{host}-:{guest}' for host, guest in forward))
 
     def control(action, *items):
         subprocess.run([cmd[0], action, '--session', root / 'run', *items], check=True, timeout=35)
@@ -81,13 +119,22 @@ def run_web(cmd, build, root, out, err, gdb, port):
         worker = pool.submit(fault.run_with_breakpoint, cmd, build, root, out, err, gdb, 'wifi-scan', env=env)
         try:
             deadline = time.monotonic() + 60
-            while b'heap:server' not in Path(out.name).read_bytes():
+            # The session file appears after the last scripted step.
+            while b'heap:server' not in Path(out.name).read_bytes() or not (root / 'run/session.json').exists():
                 if worker.done() or time.monotonic() >= deadline:
                     raise RuntimeError('Web server did not start')
                 time.sleep(0.1)
-            web_requests(port)
-            control('do', 'wait-quiet:2', 'shot:after', 'heap:after', 'press:back',
-                    'wait:6', 'wait-quiet:2', 'shot:exit', 'heap:exit')
+            if bar:
+                # The page paints a new value at most every five seconds. At the end it shows a notice for
+                # six seconds. Wait until the notice is gone: a press during its removal can be lost.
+                held_upload(port + 100, lambda stop: control(
+                    'do', 'wait:16' if stop == 'done' else 'wait:6', 'wait-quiet:2', f'shot:{stop}', f'heap:{stop}'))
+                # The server loop reads the keys rarely, so a short press can be lost.
+                control('do', 'wait:3', 'wait-quiet:2', 'press:back:1000', 'wait:6', 'wait-quiet:2', 'shot:exit', 'heap:exit')
+            else:
+                web_requests(port)
+                control('do', 'wait-quiet:2', 'shot:after', 'heap:after', 'press:back',
+                        'wait:6', 'wait-quiet:2', 'shot:exit', 'heap:exit')
         finally:
             if not worker.done():
                 control('stop')
@@ -114,7 +161,7 @@ def observe(name, root, cli):
     heap = [(e['name'], e['free'], e['min_free'], e['largest']) for e in events if e.get('step') == 'heap']
     expected = [s[5:] for s in (root / 'steps').read_text().splitlines() if s.startswith('shot:')]
     if name.startswith('web/'):
-        expected += ['after', 'exit']
+        expected += ['bar0', 'bar40', 'bar80', 'done', 'exit'] if name in BARS else ['after', 'exit']
     if [s[0] for s in shots] != expected or any(e.get('ok') is False for e in events):
         raise ValueError(f'Incomplete capture in {root}')
     frames, _, triggers = wire(root / 'wire', 0x12 if board == 'x3' else 0x20)
@@ -132,6 +179,17 @@ def observe(name, root, cli):
             raise ValueError(f'Expected XTC deep sleep and reopen, got {shots}')
         paths = ['state.json', 'recent.json', 'xtc_4256044182/progress.bin']
         result['sd'] = sd_commands((root / 'sd.trace').read_text())
+    elif name in BARS:
+        marks = ['server', 'bar0', 'bar40', 'bar80', 'done', 'exit']
+        pictures = [s[1] for s in shots]
+        # The page without an upload comes back at the end, so six of the seven pictures are different.
+        if ([s[2] for s in shots] != ['WifiSelection', *['CalibreConnect'] * 5, 'Home']
+                or pictures[1] != pictures[5] or len(set(pictures)) != 6):
+            raise ValueError(f'Expected Wi-Fi, the Calibre page, three bars, the page again and Home, got {shots}')
+        dest = root / 'uploaded'
+        subprocess.run([cli, 'sd', 'get', run / 'card.img', '/' + UPLOAD[0], dest], check=True)
+        if dest.read_bytes() != b'x' * UPLOAD[1]:
+            raise ValueError(f'The card has other bytes than the upload in {root}')
     else:
         marks = ['server', 'after', 'exit']
         if [s[2] for s in shots[:3]] != ['WifiSelection', 'CrossPointWebServer', 'CrossPointWebServer']:
@@ -172,7 +230,7 @@ def run(args, build, root, identity):
         cmd += ['--put', f'{path}={target}']
     with (root / 'stdout').open('w') as out, (root / 'stderr').open('w') as err:
         if args.case.startswith('web/'):
-            run_web(cmd, build, root, out, err, args.gdb, args.port)
+            run_web(cmd, build, root, out, err, args.gdb, args.port, args.case in BARS)
         else:
             subprocess.run(cmd, stdout=out, stderr=err, check=True)
     return observe(args.case, root, identity['cli'])
@@ -204,7 +262,7 @@ def compare_pairs(case, take, release=False, shift=0, record=False):
 def main():
     guards = json.loads((capture.HERE / 'guards.json').read_text())
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('case', choices=[n for n in guards if n.startswith(('timeout/', 'wake/', 'web/'))])
+    p.add_argument('case', choices=[*(n for n in guards if n.startswith(('timeout/', 'wake/', 'web/'))), *BARS])
     p.add_argument('parent', type=Path)
     p.add_argument('candidate', type=Path)
     p.add_argument('--emulator-identity', type=Path, required=True)

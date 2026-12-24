@@ -54,9 +54,9 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 223 groups. Clock runs only on X3 because X4 lacks
-the RTC settings entry. The default matrix has 960 board and polarity cases,
-expanding to 1,344 runs and 2,774 screenshots with orientation variants.
+The current suite has 228 groups. Clock runs only on X3 because X4 lacks
+the RTC settings entry. The default matrix has 980 board and polarity cases,
+expanding to 1,376 runs and 2,870 screenshots with orientation variants.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -110,6 +110,20 @@ screens. The `panel-*` groups run on the two other panels of these boards, see
 both the kept list and its options. `files-open-sd-ui-font` does the same with an SD
 interface font, which loads again for each picture. The settled pictures cannot see
 the popup, so compare the panel bytes too.
+
+Five groups reach painters that no case executed in step 45.
+
+- `percent-keypad` holds Select in "Go to %" to open the number keypad. It shows the
+  opened keypad, a typed digit, the focus in the last row and Delete.
+- `opds-save-failed` adds an OPDS server while the save cannot work, and shows the message
+  in the footer. The fixture part `blocked:NAME` puts a folder in the place of the
+  temporary file of that settings file.
+- `chapters-sd-ui-font` and `xtc-chapters-sd-ui-font` open the chapter lists with an SD
+  interface font, so the list saves the length of each title.
+- `popup-bar-only` refuses the loading label of Home once, with the debugger. The progress
+  bar then comes without a label below it. The settled picture is the normal Home, so
+  compare the panel bytes too. Images before step 45 do not have the function that
+  the debugger stops at.
 
 `sd-font-clip` selects words with an SD font on pages whose glyphs the next page
 does not have, after the idle prewarm of that next page. `capture.py` also
@@ -366,6 +380,9 @@ N IDs. IDs without such a line belong to `capture.py`.
   and in a join, `--release` before a release or RC and `--heap-shift` for
   an explained constant heap change. Pass `--slot N` with the reserved slot,
   so that parallel web actions use different host ports.
+- Run the four `web/*-calibre-bar` pairs with the same script. They send a book to Calibre
+  and stop at 0 %, 40 % and 80 %. The plan names them in a comment line: as members of
+  `web/` they would invalidate the lane set. The next recording of the lane set can add them.
 
 ```sh
 python3 test/ui_screens/guard_pair.py wake/x4-o0-d0-auto-xtc PARENT_BUILD CANDIDATE_BUILD \
@@ -405,7 +422,9 @@ case executes on one `ui_oracle` image with a small QEMU plugin
 The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts. The first set, for step 39,
 had 501 of 1,893 cases and 22 % of the recorded time. The set for step 44 comes
-from a new recording and has 547 of 1,681 cases and 20 %.
+from a new recording and has 547 of 1,681 cases and 20 %. After five groups were
+added it has 564 of 1,713 cases. The four `popup-bar-only` cases are `unmeasured`,
+because the image of step 44 cannot run them.
 
 **What is weaker.** The set repeats code, not states. A fault that needs a rare
 combination of theme, orientation, polarity and data, and no other code block,
@@ -748,7 +767,7 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 6,140 runs.
+expands each selected group. Without a group filter it requests 6,300 runs.
 `matrix.py` and `assemble.py` also accept `--themes`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 

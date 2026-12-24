@@ -12,8 +12,6 @@
 
 class GfxRenderer;
 struct XpEpubEndView;
-class ListBandPresentation;
-class MappedInputManager;
 
 // Shared End-of-Book next-book menu for the EPUB and XTC readers. Collects up to
 // MAX_SUGGESTIONS sibling books once per reader session, handles the menu input, and
@@ -26,9 +24,6 @@ class EndOfBookOptions {
   static constexpr size_t MAX_SUGGESTIONS = 3;
 
   EndOfBookOptions(GfxRenderer& renderer, const XpUiReaderListState& initial) : renderer(renderer), state(initial) {}
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  ~EndOfBookOptions();
-#endif
 
   // Scans the book's folder for suggestions; no-op when already loaded. Call ONLY from
   // the reader's render() (the render task, serialized by RenderLock) — the loaded flag
@@ -43,7 +38,7 @@ class EndOfBookOptions {
   XpUiReaderEndInput lockInput();
   void finishInput(const XpUiReaderEndInput& loan, XpUiReaderEndResult result, std::string& path);
 
-  void view(uint8_t phase, XpEpubEndView& frame, const MappedInputManager& input);
+  void view(uint8_t phase, XpEpubEndView& frame);
 
  private:
   GfxRenderer& renderer;
@@ -58,7 +53,6 @@ class EndOfBookOptions {
   uint16_t rowCount = 0;
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   bool lastContact = false;
-  const std::unique_ptr<char[]>* reopenedLabels = nullptr;
 #endif
   XpUiReaderListState state{};
   XpUiReaderListState next{};
@@ -71,13 +65,5 @@ class EndOfBookOptions {
   bool ready = false, sceneFailed = false, suppressedContact = false, lastContact = false;
 #endif
   uint32_t suppressed = 0, lastHeld = 0;
-  const MappedInputManager* renderingInput = nullptr;
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  const char* text(uint32_t handle) const;
-  XpUiReaderRows resources();
-  class Navigation;
-  bool prependClear(XpUiScene&);
-  static bool freezeResource(void*, ListBandPresentation&, const XpUiCommand&, XpUiRect);
-#endif
   std::string fullPath(size_t index) const;
 };

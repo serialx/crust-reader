@@ -180,7 +180,15 @@ typedef struct {
 
 // SNAPSHOT lends render scratch until the next paint. ROWS only reads immutable
 // labels for replay. LOCK lends publication fields until COMMIT. REJECT locks internally.
-enum { XP_EPUB_END_SNAPSHOT, XP_EPUB_END_ROWS, XP_EPUB_END_LOCK_VIEW, XP_EPUB_END_COMMIT, XP_EPUB_END_REJECT };
+// KEEP lends the theme, the drawn selection and the book path as the first label until end_close.
+enum {
+  XP_EPUB_END_SNAPSHOT,
+  XP_EPUB_END_ROWS,
+  XP_EPUB_END_LOCK_VIEW,
+  XP_EPUB_END_COMMIT,
+  XP_EPUB_END_REJECT,
+  XP_EPUB_END_KEEP
+};
 typedef struct XpEpubEndView {
   XpUiReaderListState snapshot;
   XpUiReaderListState* next;
@@ -738,6 +746,10 @@ typedef struct XpEpubLeaves {
 #endif
 } XpEpubLeaves;
 
+// Read the names of up to three books after current. A negative count is a failed read and lends
+// no label. The caller frees each label.
+int32_t xp_native_next_labels(const char* folder, const char* current, char* labels[3]);
+void xp_native_next_label_free(char* label);
 #ifdef __cplusplus
 }
 #define XP_EPUB_ASSERT(condition, message) static_assert(condition, message)

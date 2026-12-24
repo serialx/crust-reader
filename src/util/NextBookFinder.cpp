@@ -4,6 +4,7 @@
 #include <HalStorage.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <xp_epub_session.h>
 
 #include <algorithm>
 #include <string_view>
@@ -112,3 +113,11 @@ int NextBookFinder::readNextLabels(const char* folder, const char* currentName, 
     if (char* dot = strrchr(labels[i].get(), '.')) *dot = 0;
   return static_cast<int>(count);
 }
+
+int32_t xp_native_next_labels(const char* folder, const char* current, char* labels[3]) {
+  std::unique_ptr<char[]> found[3];
+  const int count = NextBookFinder::readNextLabels(folder, current, found, std::size(found));
+  for (int i = 0; i < count; ++i) labels[i] = found[i].release();
+  return count;
+}
+void xp_native_next_label_free(char* label) { delete[] label; }

@@ -503,27 +503,6 @@ rustslot HomeKept.OwnedPresentation.rows xp_home_kept_rows # The renderer or a p
 rustslot HomeKept.OwnedPresentation.destroy xp_home_kept_destroy # The last release drops the Home navigation inputs and the saved options once.
 owned xp_native_popup_band xp_font_cache_release font_runtime # Release optional SD glyph caches before retrying a refused list reconstruction.
 owned xp_settings_shell_theme_reload xp_font_cache_release font_runtime # Release optional glyphs when replaying a transition popup during a theme change.
-owned EPUB.end_close xp_book_bidi_should_shape textm # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_display_execute display # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_display_execute_source display # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_font_glyph_miss font_runtime # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_font_lookup font # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_font_record_text font_runtime # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_font_registry_provider font_registry # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_font_registry_query font_registry # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_font_registry_source font_registry # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_font_scanning font_runtime # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_font_screen_end font_runtime # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_font_screen_load_pixels font_runtime # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_font_screen_pin_resident font_runtime # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_font_screen_scan_pixels font_runtime # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_i18n_get i18n # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_native_draw_pixels textm # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_native_resolve textm # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_native_width textm # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_sd_font_prewarm font_sd # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_ui_reader_list_view ui # The outgoing end menu supplies its list reconstruction callback for the next presentation.
-owned EPUB.end_close xp_ui_reader_theme_compose ui # The outgoing end menu supplies its list reconstruction callback for the next presentation.
 
 import xp_native_book_index_complete # Mark the stock white working canvas after indexing. No arguments or callbacks.
 rustslot List.DisplaySource.paint xp_list_feed # Lend one admitted mono strip until synchronous detach.
@@ -570,6 +549,8 @@ owned xp_native_restore_navigation xp_font_scanning font_runtime # Check that th
 import xp_native_home_restore_cover_underlay # Repaint the committed Home selection after thumbnail generation runs out of memory.
 owned xp_native_home_restore_cover_underlay xp_font_scanning font_runtime # Check the physical row target before sending recovery bands.
 physical xp_native_home_restore_cover_underlay xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_execute_source xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # Send the restored selection using the stock synchronous Home update.
+import xp_native_next_labels # Read the names of the next books again for a kept end page. The caller owns each label.
+import xp_native_next_label_free # Free one label of xp_native_next_labels.
 import xp_native_reader_list_finish # Take the checked frame of a kept list, add the popups of its receipt and move the rows into the caller-owned handle.
 callback xp_native_reader_list_finish # Kept Files, Library, menu, chapters and end of book add the popups of their receipt after the list chain has returned.
 physical xp_native_reader_list_finish xp_display_execute xp_display_execute_source # Bind or detach the existing UC8253 source.
@@ -702,15 +683,6 @@ owned App.icon_draw xp_ui_plan_shape ui_plan # The bound renderer records geomet
 owned App.polygon_draw xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned App.polygon_draw xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
 owned App.rounded_mask xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned EPUB.end_close xp_ui_plan_bytes ui_plan # The presenter charges nested plan metadata to the composite.
-owned EPUB.end_close xp_ui_plan_create ui_plan # The presenter creates its fallible operation before installation.
-owned EPUB.end_close xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
-owned EPUB.end_close xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
-owned EPUB.end_close xp_ui_plan_ready ui_plan # The presenter checks for refusal before installing the source.
-owned EPUB.end_close xp_ui_plan_replay ui_plan # The presentation paints its immutable records into the supplied strip.
-owned EPUB.end_close xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned EPUB.end_close xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
-owned EPUB.end_close xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
 owned EPUB.paint_pixel xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned EPUB.render_physical_operation xp_ui_plan_clear ui_plan # The renderer records a native plane clear in painter order.
 owned Runtime.console_service xp_ui_plan_replay ui_plan # The presentation paints its immutable records into the supplied strip.
@@ -793,8 +765,6 @@ owned xp_native_wifi_handoff xp_ui_plan_replay ui_plan # The presentation paints
 owned xp_native_wifi_handoff xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned xp_native_wifi_handoff xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
 owned xp_native_wifi_handoff xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
-owned EPUB.end_close xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
-owned EPUB.end_close xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_dialog_begin xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_dialog_begin xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_home_band_prepare xp_app_home_record_art home # Home resolves its committed cover, icon or decoration into the presentation.
@@ -819,7 +789,6 @@ owned xp_native_wifi_handoff xp_ui_plan_signature ui_plan # The receipt owner ve
 owned xp_native_simple_band_prepare xp_ui_plan_page_source ui_plan # Record the first HTML page into the Details display plan.
 import freeink_x3_reverse_columns # X3 transfer copies the requested columns of each borrowed native row before return.
 # Recorded presentations hand their immutable drawing operands to the visit-owned column history.
-owned EPUB.end_close xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_dialog_begin xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_home_band_prepare xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_home_band_replay xp_app_column_damage app # Resolve the damage window while holding the render lock.
@@ -866,7 +835,6 @@ import xp_bookmark_digest # Hash one borrowed XPath into a fixed 16-byte identif
 import XP_SLEEP_SYNC # Stage native progress records, read settings and the bounded sidecar, lend the document and clipping transport. No Rust targets.
 import xp_reader_sleep_enabled # Read the sleep sync opt-in and credential presence before the reader exits. No callbacks.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
-owned EPUB.end_close xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned xp_native_definition_band_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_native_dialog_begin xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned xp_native_home_band_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
@@ -884,8 +852,6 @@ owned xp_native_wifi_handoff xp_ui_plan_text_cursor ui_plan # List recording che
 owned xp_settings_shell_theme_reload xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_native_home_band_replay xp_font_files_begin ui_plan # Home lends its fonts through synchronous list recording and clipped glyph binding.
 owned xp_native_home_band_replay xp_font_files_cancel ui_plan # Home lends its fonts through synchronous list recording and clipped glyph binding.
-owned EPUB.end_close xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
-owned EPUB.end_close xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_dialog_begin xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_dialog_begin xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_join_network_handoff xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
@@ -900,7 +866,6 @@ owned xp_native_wifi_handoff xp_font_files_begin ui_plan # Lend the screen fonts
 owned xp_native_wifi_handoff xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_settings_shell_theme_reload xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_settings_shell_theme_reload xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned EPUB.end_close xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_dialog_begin xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_popup_band xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
 owned xp_native_home_band_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.

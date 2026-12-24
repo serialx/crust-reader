@@ -277,6 +277,12 @@ impl EpubSession {
 
     fn drop_end_options(&self, access: &ResourceAccess<'_>) {
         if let Some(end) = self.take_end_options(access) {
+            #[cfg(all(
+                feature = "display-uc8253",
+                target_os = "none",
+                not(feature = "simple-band-compare")
+            ))]
+            super::children::end::handoff(end, self.resources, self.leaves);
             unsafe { (self.leaves.end_close)(end.as_ptr()) };
         }
     }

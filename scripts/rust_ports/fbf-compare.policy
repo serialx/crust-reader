@@ -8,6 +8,8 @@ release-only xp_native_wifi_commit # Buffered Wi-Fi has no temporary band receip
 release-only xp_native_wifi_relocate # Buffered Wi-Fi has no published band receipt.
 release-only xp_native_wifi_forget # wifi.rs:288 skips clearing a resident Wi-Fi source.
 release-only xp_native_wifi_handoff # wifi.rs:457 skips transferring Wi-Fi operands on exit.
+release-only xp_native_next_labels # epub/children/end.rs:69 buffers the end of a book, so no end list is kept.
+release-only xp_native_next_label_free # The labels above are never read.
 
 
 # Diagnostic-only X3 contracts.

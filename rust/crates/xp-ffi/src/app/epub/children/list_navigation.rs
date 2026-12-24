@@ -2,10 +2,13 @@
 //! Files uses bands in the diagnostic build as well as the release build.
 use super::displayed;
 #[cfg(not(feature = "simple-band-compare"))]
-use super::menu_underlay::{self, ChapterNavigation, MenuNavigation};
+use super::{
+    end::EndNavigation,
+    menu_underlay::{self, ChapterNavigation, MenuNavigation},
+};
 use crate::app::{
     epub::{
-        kept_list::{self, Refused},
+        kept_list::{self, Receipt, Refused},
         option_popup::current_source,
     },
     scene::{
@@ -25,6 +28,8 @@ pub(super) enum Navigation {
     Menu(MenuNavigation),
     #[cfg(not(feature = "simple-band-compare"))]
     Chapters(ChapterNavigation),
+    #[cfg(not(feature = "simple-band-compare"))]
+    End(EndNavigation),
 }
 
 pub(in crate::app) fn handoff_library(
@@ -64,14 +69,19 @@ pub(super) fn install(slot: *const c_void, value: Navigation) {
             return;
         }
         let files = matches!(value, Navigation::Files(_));
+        #[cfg(not(feature = "simple-band-compare"))]
+        let end = matches!(value, Navigation::End(_));
+        #[cfg(feature = "simple-band-compare")]
+        let end = false;
         let screen = match kept_list::copy(&OPERATIONS, slot, || value) {
             Ok(screen) => screen,
             Err(refused) => {
-                // A popup above the list goes with it if the screen itself was refused.
-                if matches!(refused, Refused::Screen) {
+                // A popup above the list goes with it if the screen itself was refused. The popup
+                // above an end page stays.
+                if matches!(refused, Refused::Screen) && !end {
                     xp_native_source_forget(slot.cast_mut());
                 }
-                return kept::keep::<Kept>(None);
+                return forget_kept();
             }
         };
         if files {
@@ -80,6 +90,11 @@ pub(super) fn install(slot: *const c_void, value: Navigation) {
         }
         kept::keep(Some(screen))
     }
+}
+
+/// End the visit of the shown list without a kept screen.
+pub(super) unsafe fn forget_kept() {
+    kept::keep::<Kept>(None)
 }
 
 unsafe fn operands(head: *const Head) -> *mut Navigation {
@@ -114,7 +129,7 @@ unsafe extern "C" fn xp_reader_list_kept_rows(
         out,
         |list: &mut Navigation, receipt, rows| {
             // The popups are recorded after the deep list route has returned.
-            let (ready, frame) = list.rebuild(ptr::from_ref(receipt).cast());
+            let (ready, frame) = list.rebuild(receipt);
             let rows = if ready { rows } else { ptr::null_mut() };
             !frame.is_null() && xp_native_reader_list_finish(frame, rows)
         },
@@ -124,7 +139,7 @@ unsafe extern "C" fn xp_reader_list_kept_rows(
 impl Navigation {
     // The scratch of each list stays off the frame of the shared entry.
     #[inline(never)]
-    unsafe fn rebuild(&mut self, receipt: *const c_void) -> (bool, *mut c_void) {
+    unsafe fn rebuild(&mut self, receipt: &Receipt) -> (bool, *mut c_void) {
         let kind = match self {
             Self::Files(_) => displayed::FILES,
             Self::Library(_) => displayed::LIBRARY,
@@ -132,9 +147,12 @@ impl Navigation {
             Self::Menu(_) => Screen::Menu as u8,
             #[cfg(not(feature = "simple-band-compare"))]
             Self::Chapters(_) => Screen::Chapters as u8,
+            #[cfg(not(feature = "simple-band-compare"))]
+            Self::End(_) => Screen::End as u8,
         };
         let mut frame = ptr::null_mut();
-        let mut request = displayed::Delivery::kept(receipt, kind, &mut frame);
+        let mut request =
+            displayed::Delivery::kept(ptr::from_ref(receipt).cast(), kind, &mut frame);
         let delivery = ptr::from_mut(&mut request).cast();
         let ready = match self {
             Self::Library(list) => list.replay(delivery),
@@ -143,6 +161,8 @@ impl Navigation {
             Self::Menu(menu) => menu_underlay::menu_rows(menu, delivery),
             #[cfg(not(feature = "simple-band-compare"))]
             Self::Chapters(chapters) => chapters.rows(delivery).unwrap_or(false),
+            #[cfg(not(feature = "simple-band-compare"))]
+            Self::End(end) => end.rows(receipt.commands, delivery).unwrap_or(false),
         };
         (ready, frame)
     }

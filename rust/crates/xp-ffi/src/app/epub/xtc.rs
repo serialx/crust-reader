@@ -345,6 +345,12 @@ impl Session {
             s.base.end_ready = 0;
             s.end.take()
         }) {
+            #[cfg(all(
+                feature = "display-uc8253",
+                target_os = "none",
+                not(feature = "simple-band-compare")
+            ))]
+            super::children::end::handoff(end, app.resources, app.epub);
             unsafe { (app.epub.end_close)(end.as_ptr()) };
         }
     }

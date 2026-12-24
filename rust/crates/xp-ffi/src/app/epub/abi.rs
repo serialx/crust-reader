@@ -263,6 +263,7 @@ pub enum EndViewPhase {
     Lock,
     Commit,
     Reject,
+    Keep,
 }
 
 #[repr(C)]

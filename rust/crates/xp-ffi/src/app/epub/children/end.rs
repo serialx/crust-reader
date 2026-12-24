@@ -32,6 +32,26 @@ use xp_ui::{
 // SimpleScreenPresentation.cpp checks the size and alignment of SimpleBands.
 type BandStorage = MaybeUninit<[u64; 41]>;
 
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+#[path = "end_navigation.rs"]
+mod navigation;
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+pub(in crate::app::epub) use navigation::handoff;
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+pub(super) use navigation::EndNavigation;
+
 struct EndRows<'a> {
     services: &'static abi::Resources,
     leaves: &'static super::super::abi::XpEpubLeaves,
@@ -55,8 +75,7 @@ impl XpEpubEndView {
     target_os = "none",
     not(feature = "simple-band-compare")
 ))]
-// end_close hands off the receipt before destroying the owner. Navigation
-// reopens the folder independently, without retaining these operands.
+// The handoff before end_close keeps none of these operands.
 // The row view stays off the frames of the other label owners.
 #[inline(never)]
 pub(super) unsafe fn replay_label(
@@ -198,6 +217,16 @@ pub(in crate::app::epub) fn present(
     frame.uses_bands()
 }
 
+/// The reader clears the canvas before this scene. The recorded one has its own clear.
+fn clear_canvas(theme: &list::Theme) -> Command {
+    Command {
+        kind: xp_ui::scene::Kind::Clear as u8,
+        rect: theme.screen,
+        paint: 1,
+        ..Default::default()
+    }
+}
+
 impl EndRows<'_> {
     unsafe fn paint<'a>(
         &mut self,
@@ -221,12 +250,7 @@ impl EndRows<'_> {
         };
         let list = request.prepare(&mut commands[clear..], self, &mut *frame.next, hits)?;
         if clear != 0 {
-            commands[0] = Command {
-                kind: xp_ui::scene::Kind::Clear as u8,
-                rect: theme.screen,
-                paint: 1,
-                ..Default::default()
-            };
+            commands[0] = clear_canvas(theme);
         }
         let view = SceneView {
             commands: commands.as_ptr(),

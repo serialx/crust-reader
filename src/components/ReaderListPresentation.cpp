@@ -7,7 +7,6 @@
 #include <xp_ui_home.h>
 #include <xp_ui_reader_chrome.h>
 
-#include "NavigationList.h"
 #include "SleepListSource.h"
 #include "UITheme.h"
 #include "UiAppHelpers.h"
@@ -194,9 +193,14 @@ bool LiveRows::freeze(void* p, ListBandPresentation& frame, const XpUiCommand& c
   ReaderRows rows{{request.labels}, nullptr};
   const XpUiPaint paint{&rows, nullptr, nullptr, [](void*, uint32_t, uint32_t g) -> uint8_t { return g == 1; },
                         nullptr};
-  const bool done = frame->prepare(paint, LiveRows::freeze, true) && frame->reproducesOriginal() &&
-                    ListBandPresentation::deliver(std::move(frame), request.visit, request.context, request.out);
-  return done ? &request : nullptr;
+  if (!frame->prepare(paint, LiveRows::freeze, true) || !frame->reproducesOriginal()) return nullptr;
+  if (!request.visit && !request.out) {
+    // A kept list adds its popups after this deep route has returned.
+    *static_cast<ListBandPresentation**>(request.context) = frame.release();
+    return &request;
+  }
+  return ListBandPresentation::deliver(std::move(frame), request.visit, request.context, request.out) ? &request
+                                                                                                      : nullptr;
 }
 
 // The caller retries a refused repeatable copy with one frozen plan.
@@ -204,38 +208,7 @@ Delivery* deliver(Delivery& request, const XpUiScene& scene) {
   return request.labels.repeat ? copy(request, scene) : visit(request, scene);
 }
 
-extern "C" void xp_app_reader_list_navigation_drop(void*);
-extern "C" bool xp_app_reader_list_navigation_rows(const void*, void*);
-
-class ReaderListNavigation final : public NavigationList {
- public:
-  ReaderListNavigation(const ReaderRecord& record, void* navigation)
-      : NavigationList(KIND, ::renderer, record.receipt), navigation(navigation), kind(record.kind) {}
-  ~ReaderListNavigation() { xp_app_reader_list_navigation_drop(navigation); }
-
- private:
-  void* navigation;
-  uint8_t kind;
-  static bool rebuild(NavigationList& kept, DetachedRows& rows) {
-    auto& self = static_cast<ReaderListNavigation&>(kept);
-    Delivery request{};
-    request.receipt = &self.receipt;
-    request.out = &rows;
-    request.labels.kind = self.kind;
-    return xp_app_reader_list_navigation_rows(self.navigation, &request);
-  }
-  static constexpr Kind KIND = kindOf<ReaderListNavigation>(rebuild);
-};
 }  // namespace
-
-extern "C" bool xp_native_reader_list_handoff(const void* slot, void* navigation) {
-  const auto* source = renderer.presentationSource();
-  if (!source || source != slot || source->owner != slot) return false;
-  auto* next = new (std::nothrow) ReaderListNavigation(*static_cast<const ReaderRecord*>(slot), navigation);
-  if (!next) return false;
-  NavigationList::handoff(renderer, next);
-  return true;
-}
 
 static Bindings borrow(const XpUiPaint& paint, const XpReaderListResources& args) {
   auto* header = args.kind == LIBRARY ? static_cast<XpLibraryBinding*>(paint.context)->header : nullptr;
@@ -251,6 +224,11 @@ bool deliverReaderList(const XpUiScene& scene, const XpUiPaint& paint, const XpR
   request.labels.kind = kind;
   request.labels.repeat = repeat;
   return deliver(request, scene);
+}
+
+bool xp_native_reader_list_finish(void* frame, DetachedRows* out) {
+  std::unique_ptr<ListBandPresentation> owner(static_cast<ListBandPresentation*>(frame));
+  return out && ListBandPresentation::deliver(std::move(owner), nullptr, nullptr, out);
 }
 
 void* replayReaderList(const XpUiScene& scene, void* request) {

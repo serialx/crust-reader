@@ -728,6 +728,35 @@ impl Window {
     }
 }
 
+/// Lay out a kept list. Its scratch leaves the stack before the caller paints the rows.
+#[inline(never)]
+fn rebuild(
+    commands: &mut Commands,
+    state: &State,
+    facts: Facts,
+    layout: &Layout,
+    view: View<'_>,
+    metrics: &mut dyn Metrics,
+) -> Result<Built, Error> {
+    let mut cuts = Cuts::read(metrics.generation(), &[]);
+    let mut labels = Labels {
+        cuts: &mut cuts,
+        view,
+        metrics,
+        prewarmed: &mut None,
+    };
+    let built = build(
+        commands,
+        *state,
+        facts,
+        layout,
+        &mut labels,
+        &mut hits::Layout::default(),
+    )?;
+    cuts.save(&mut commands[..built.count], metrics.generation());
+    Ok(built)
+}
+
 pub struct Navigation<R> {
     pub key: Key<R>,
     signature: u64,
@@ -796,23 +825,8 @@ impl<R: Copy> Navigation<R> {
             if commands.reserve(self.count as u16).is_err() {
                 commands = Commands::default();
             }
-            let mut cuts = Cuts::read(metrics.generation(), &[]);
-            let mut labels = Labels {
-                cuts: &mut cuts,
-                view,
-                metrics,
-                prewarmed: &mut None,
-            };
-            if let Ok(built) = build(
-                &mut commands,
-                state,
-                facts,
-                &layout,
-                &mut labels,
-                &mut hits::Layout::default(),
-            ) {
-                let commands = &mut commands[..built.count];
-                cuts.save(commands, metrics.generation());
+            if let Ok(built) = rebuild(&mut commands, &state, facts, &layout, view, metrics) {
+                let commands = &commands[..built.count];
                 if let Some(visible) = view.visible(commands) {
                     let loan = Loan {
                         view: visible,

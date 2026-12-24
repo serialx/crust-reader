@@ -88,6 +88,26 @@ const _: () = {
     assert!(size_of::<BandResources>() != size_of::<Delivery>());
 };
 
+impl Delivery {
+    /// Rebuild a list that outlived its activity and give its native frame to `frame`.
+    /// The list lends its labels itself.
+    pub(super) fn kept(receipt: *const c_void, kind: u8, frame: &mut Raw) -> Self {
+        Self {
+            record: receipt.cast_mut(),
+            visit: None,
+            context: ptr::from_mut(frame).cast(),
+            out: ptr::null_mut(),
+            text: None,
+            owner: ptr::null_mut(),
+            header: ptr::null_mut(),
+            kind,
+            flag: false,
+            overlay: false,
+            repeat: false,
+        }
+    }
+}
+
 pub(in crate::app) const REPLAY: Option<Replay> = Some(xp_reader_list_replay);
 
 // Preparation has filled the receipt. The renderer publishes it only when the

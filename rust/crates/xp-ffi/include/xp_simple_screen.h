@@ -94,6 +94,7 @@ typedef struct {
 } XpReaderListLabels;
 // One borrowed visit or copy. The receipt starts the retained record. The Rust
 // record itself owns the labels. A direct loan installs no frame.
+// Without visit and out, context receives the checked frame for xp_native_reader_list_finish.
 typedef struct {
   const void* receipt;
   XpReaderListVisit visit;
@@ -102,6 +103,8 @@ typedef struct {
   XpReaderListLabels labels;
 } XpReaderListDelivery;
 enum { XP_READER_LIST_KIND = 52 };
+// Take the frame of a kept list, add the popups of its receipt and copy the rows. A null out drops it.
+bool xp_native_reader_list_finish(void* frame, struct DetachedRows* out);
 
 // Text Settings supplies its own frame loan in operands and releases it after refresh.
 // Other screens borrow scene arrays through release and freeze their resources.

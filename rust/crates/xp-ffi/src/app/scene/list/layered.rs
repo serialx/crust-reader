@@ -30,7 +30,6 @@ use crate::{
     },
     display_source::{DisplayHomeSource, DisplaySource},
     font_registry::Owner,
-    page_render::direct::Target,
     ui_plan::{xp_ui_plan_replay, Plan, Recorder},
 };
 use alloc::boxed::Box;
@@ -261,14 +260,6 @@ impl Device {
     fn uc8279d(&self) -> bool {
         self.target.width == 792 && self.is(Query::IsUc8279)
     }
-    unsafe fn page(&self) -> Target {
-        Target {
-            glyphs: ptr::read(&self.target),
-            fonts: self.fonts,
-            native: self.native,
-            inverted: 0,
-        }
-    }
 }
 
 impl layers::Ports for Device {
@@ -316,12 +307,11 @@ impl layers::Ports for Device {
             },
             header: Some(header),
         };
-        let page = self.page();
         let mut generation = self.generation;
         let app = self.app;
-        let plan = record::popup(
-            &page,
-            budget,
+        let plan = record::layer(
+            self.fonts,
+            record::create(&self.target, budget),
             &below,
             &mut generation,
             partial,
@@ -340,6 +330,7 @@ impl layers::Ports for Device {
         Ok(plan)
     }
 
+    #[inline(never)]
     unsafe fn bounds(&mut self, message: *const u8) -> [i32; 4] {
         let facts = facts(self.app);
         let text = CStr::from_ptr(message.cast()).to_bytes();
@@ -763,22 +754,24 @@ impl Visitor<'_> {
         if lasting && !source.is_null() {
             xp_native_source_publish(*source);
         }
+        self.note(!request.options.is_null());
+        Ok(())
+    }
+
+    // The arguments of the line are not on the stack while the popup is recorded.
+    #[inline(never)]
+    fn note(&self, options: bool) {
         log::with_tail(
             self.frame.ports.app.epub,
             2,
             b"FBF",
             format_args!(
                 "{} popup bands={}",
-                if request.options.is_null() {
-                    "Action"
-                } else {
-                    "Option"
-                },
+                if options { "Option" } else { "Action" },
                 self.frame.bands()
             ),
             &[],
         );
-        Ok(())
     }
 }
 

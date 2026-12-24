@@ -53,7 +53,7 @@ CALLS = {POPUP_VISIT: TAKE, LOAN_VISIT: TAKE, ABOVE: SEND_FRAME, VISIT: LEND, CA
 SUBMIT_FRAME = LIST + "submitPopup(PopupRequest const&)"
 RESTORE = LIST + "restorePopups()"
 RECORD_LIST = "xp_popup_record"
-RECORD_POPUP = "xp_ffi::app::scene::list::record::popup"
+RECORD_POPUP = "xp_ffi::app::scene::list::record::layer"
 ABOVE_LIST = OVER + "above_list"
 LIVE, SAVED = ("xp_ffi::app::epub::option_popup::layer::" + n for n in ("live", "saved"))
 # The lent dialog painter and its entry (RustEpubResources.cpp: ToolbarOp::Dialog).
@@ -62,7 +62,7 @@ DIALOG = "(anonymous namespace)::recordToolbarDialog("
 DIALOG_PAINT = "void OptionPopup::paintContent<true, OptionPopup, 17u>("
 SAVED_PAINT = "xp_ffi::app::epub::option_popup::saved::paint"
 FAST = "xp_ffi::app::popup::fast"
-# What record::popup calls back for a layer, and for one popup above a native list.
+# What record::layer calls back for a layer, and for one popup above a native list.
 LAYER_ITEMS, LIST_ITEM = LABELS + "::{closure#2}", OVER + "xp_popup_record::{closure#1}"
 
 # (function, replay.py kind, mode) of each stored call in overlay.rs.

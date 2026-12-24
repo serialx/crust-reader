@@ -19,6 +19,7 @@ use core::{
     ptr::{self, NonNull},
     sync::atomic::Ordering,
 };
+use xp_core::glyph::GlyphTarget;
 use xp_ui::ffi::SceneView;
 
 const KERNING: u8 = 1;
@@ -50,8 +51,7 @@ pub(in crate::app) unsafe fn generation(fonts: *const Owner) -> u32 {
     (*(*fonts).registry.generation).load(Ordering::Acquire)
 }
 
-unsafe fn create(page: &Target, budget: usize) -> Option<Box<Plan>> {
-    let t = &page.glyphs;
+pub(super) unsafe fn create(t: &GlyphTarget, budget: usize) -> Option<Box<Plan>> {
     let raw = plan::xp_ui_plan_create(t.width as u16, t.height as u16, budget);
     NonNull::new(raw).map(|p| Box::from_raw(p.as_ptr()))
 }
@@ -104,7 +104,7 @@ pub(in crate::app) unsafe fn list(
     let fonts = page.fonts;
     let _files = Files::begin(fonts);
     for retry in [false, true] {
-        let mut plan = create(page, budget).ok_or(Refusal::Memory)?;
+        let mut plan = create(&page.glyphs, budget).ok_or(Refusal::Memory)?;
         let raw = ptr::from_mut(&mut *plan);
         if !(if retry {
             xp_font_screen_pin_resident(fonts)
@@ -190,7 +190,6 @@ pub(in crate::app) unsafe fn measured<R>(
 }
 
 /// Record one popup. `captured` is the font table of the list below it.
-#[inline(never)]
 pub(in crate::app) unsafe fn popup(
     page: &Target,
     budget: usize,
@@ -200,8 +199,21 @@ pub(in crate::app) unsafe fn popup(
     log: fn(&[u8]),
     draw: &mut dyn FnMut(&mut Plan),
 ) -> Result<Box<Plan>, Refusal> {
-    let fonts = page.fonts;
-    let plan = create(page, budget);
+    let plan = create(&page.glyphs, budget);
+    layer(page.fonts, plan, below, captured, partial, log, draw)
+}
+
+/// Record a popup in the plan of `create`. The caller needs no page target meanwhile.
+#[inline(never)]
+pub(super) unsafe fn layer(
+    fonts: *const Owner,
+    plan: Option<Box<Plan>>,
+    below: &Below<'_>,
+    captured: &mut u32,
+    partial: &mut bool,
+    log: fn(&[u8]),
+    draw: &mut dyn FnMut(&mut Plan),
+) -> Result<Box<Plan>, Refusal> {
     if crate::font_sd::control(fonts).face(below.font).is_none() {
         let mut plan = plan.ok_or(Refusal::Memory)?;
         let pin = PixelCheck::begin(fonts).ok_or(Refusal::Memory)?;

@@ -726,7 +726,7 @@
       "xp_reader_list_replay"
     ]
   },
-  "xp_ffi::app::scene::list::record::popup": {
+  "xp_ffi::app::scene::list::record::layer": {
     "source": "rust/crates/xp-ffi/src/app/scene/overlay.rs, xp_popup_record: above_list",
     "targets": [
       "xp_ffi::app::scene::overlay::xp_popup_record::{closure#1}"

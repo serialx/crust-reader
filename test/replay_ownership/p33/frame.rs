@@ -501,7 +501,10 @@ mod app {
             pub mod tests;
             mod record {
                 use super::layers::{Plan as Recording, Refusal};
-                use crate::{event, font_registry::Owner, page_render::direct::Target, ui_plan::*, world};
+                use crate::{
+                    event, font_registry::Owner, page_render::direct::Target, ui_plan::*, world,
+                    xp_core::glyph::GlyphTarget,
+                };
                 impl Recording for Box<Plan> {
                     fn bytes(&self) -> usize {
                         16
@@ -556,19 +559,23 @@ mod app {
                     assert_eq!(font, 12);
                     f()
                 }
-                pub unsafe fn popup(
-                    page: &Target,
-                    _: usize,
+                pub unsafe fn create(target: &GlyphTarget, _: usize) -> Option<Box<Plan>> {
+                    assert_eq!(target.width, world(|w| w.width));
+                    plan(0).ok()
+                }
+                pub unsafe fn layer(
+                    _: *const Owner,
+                    plan: Option<Box<Plan>>,
                     below: &Below<'_>,
                     captured: &mut u32,
                     _: &mut bool,
                     _: fn(&[u8]),
                     draw: &mut dyn FnMut(&mut Plan),
                 ) -> Result<Box<Plan>, Refusal> {
-                    assert_eq!((page.native as usize, below.font), (0x66, 12));
+                    assert_eq!(below.font, 12);
                     let header = below.header.unwrap().to_str().unwrap();
                     event(format_args!("over{} {header}", u8::from(below.keep_list)));
-                    let mut plan = plan(0)?;
+                    let mut plan = plan.ok_or(Refusal::Memory)?;
                     draw(&mut plan);
                     // The binding of the popup moves the font table.
                     *captured = world(|w| {

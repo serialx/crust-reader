@@ -1022,7 +1022,6 @@ def qualify(out, prefix, native=False, in_memory=False):
             freeze.update(RecordedList=one(anon + "freezePaintedRow("), Menu=one(anon + "MenuRows::freeze("),
                           Update=one("deliverUpdateBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"))
             dialogs = dialog_routes.Routes(direct, one)
-            freeze[toolbar.LIST] = copied_list
             picker = xtc.Routes(direct, one)
             arms[xtc.GROUP] = {picker.prepare}
             freeze[xtc.GROUP] = picker.freeze
@@ -1309,18 +1308,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         receipts["Dialog.tables"] = dialogs.bind(edge, page and copies.lent(reader.ROWS),
                                                  (work / "firmware.elf").read_bytes(), blocks, functions)
         picker.bind(edge, refresh[0])
-        # RustEpubResources.cpp: ToolbarCapture lends the saved labels and the five icons.
-        capture_leaf = anon + "ToolbarCapture::describe("
-        edge(toolbar.LIST, "xp_ui_plan_scene", one(anon + "SleepList::build(", "::_FUN(void*, unsigned long, unsigned long)"),
-             "ui_plan.rs:1558")
-        edge(toolbar.LIST, operands, one(capture_leaf), "SleepListSource.cpp:111")
-        edge(toolbar.LIST, leaf, one(capture_leaf, "::_FUN(GfxRenderer&, ListBandPresentation&, XpUiCommand const&, "
-             "XpUiRect, SleepListLeaf const&)"), "SleepListSource.cpp:188")
-        icon, = (n for n in frames if n.startswith(capture_leaf) and (
-            n.endswith("_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")
-            or "{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)" in n))
-        edge(toolbar.LIST, stamp, icon, "ListBandPresentation.cpp:133")
-        bars = toolbar.Routes(functions, direct, traces, one, bind, reader.leaves(work), dialogs, reader.ROWS,
+        bars = toolbar.Routes(functions, direct, traces, one, bind, reader.leaves(work), dialogs.fresh, reader.ROWS,
                               reader.ROW_SLOTS, visitors.values())
 
     if viewer.UNDERLAY in freeze:
@@ -1512,7 +1500,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             if n in resident_edges:
                 return {resident_edges[n]}
             if joined and group in toolbar.GROUPS:
-                known = bars.outgoing(group, n, visitor)
+                known = bars.outgoing(n, visitor)
                 if known is not None:
                     return known
             if page and ready and n in page.prepares | dictionary.PREPARES:
@@ -1538,10 +1526,6 @@ def qualify(out, prefix, native=False, in_memory=False):
                     return {freeze[group], copied_list}  # Shared SleepList::freeze for an owned label.
                 return {freeze[recorder]} if recorder in freeze else set(freeze.values())
 
-            if group == toolbar.LIST and n.startswith("freezeListLeaf("):
-                # ToolbarCapture::describe (RustEpubResources.cpp) knows one custom icon
-                # and labels, whose kind keeps its default Text (SleepListSource.h).
-                return {one("ListBandPresentation::text(")} | joined_edges[group][n]
             if native and group == "Message" and n.startswith("freezeListLeaf("):
                 return {one("ListBandPresentation::text(")}  # SimpleScreenPresentation.cpp:491-495.
             children = direct[n] | handlers[n] | joined_edges[recorder][n]
@@ -1599,7 +1583,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                 children.discard("ListBandPresentation::restorePopups()")
             if native and n == root and group == "Message" and not repeat:
                 children.discard(capture_list)
-            list_visitor = group not in ("Qr", toolbar.LIST) and not (native and group == "Splash")
+            list_visitor = group != "Qr" and not (native and group == "Splash")
             if n == list_delivery and late and group in takes:
                 # The Finish step adds the popups after this route has returned.
                 children.discard(popups.RESTORE)
@@ -1625,7 +1609,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             for site in sites.get(n, ()):
                 kind = site["kind"]
                 if group in toolbar.GROUPS:
-                    children.update(bars.rows(group, n, kind))
+                    children.update(bars.rows(n, kind))
                     continue
                 if group == "Details" and n == details:
                     # The inlined deliver/reset calls are bound above.
@@ -1665,7 +1649,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                 elif kind != REPLAY:
                     targets_here = set(site["targets"])
                     if kind == PAINT:
-                        # Only the two toolbar receipts lend these (epub/toolbar_bands/{direct,pending}.rs).
+                        # Only the toolbar receipt lends these (epub/toolbar_bands/{direct,pending}.rs).
                         targets_here -= {toolbar.PAINT, toolbar.PENDING_PAINT}
                     if joined and ready and group == "Sleep" and kind == "release" and site["mode"] == "sleep":
                         # During a teardown visit, Rows::prepare can reset
@@ -1726,7 +1710,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             nested.update(kept_ends)
         tails = splash_edges if root == "xp_splash_replay" else {}
         if joined and group in toolbar.GROUPS:
-            nested, tails = bars.below_receipt(behind, root, descend, size)
+            nested, tails = bars.below_receipt(behind, root)
         if rust_lists:
             if group in list_frame.BELOW:
                 # The rows of the parent can be rebuilt, as below a native dialog.
@@ -1778,11 +1762,10 @@ def qualify(out, prefix, native=False, in_memory=False):
             for root in toolbar.ROOTS:
                 for task, path in sorted(set(paths[caller])):
                     if not owners.exclusion(path, "visit", root):
-                        paths[finish].append((task, (*path, root, toolbar.BORROW, *to(visitor, finish))))
+                        paths[finish].append((task, (*path, root, *to(visitor, finish))))
 
     if joined:
         chapters.update(dialogs.entries())
-        chapters.update(bars.entries())
         entries = picker.entries()
         chapters.update({xtc.GROUP + "." + name: n for name, n in entries.items()})
         found = prefixes(rows, callers, set(entries.values()))
@@ -1852,8 +1835,6 @@ def qualify(out, prefix, native=False, in_memory=False):
         require({kind for kind, _ in layer_tails.values()} == {row["kind"] for row in layer_rows},
                 "Missing prefix of the popup layer")
         dialog_rows = list(dialogs.painting(prefixes(rows, callers, {dialog_routes.CAPTURE})[dialog_routes.CAPTURE], behind, size))
-        toolbar_rows = list(bars.measure(paths, sites, behind, size,
-                                         lambda chain: owners.pixels_ready(chain, "xp_details_prepare")))
         # The other kind of owned presentation: a list kept while the next screen opens.
         kept_ports = {kind: names - set(receipts["popup"].values()) for kind, names in kept_ports.items()}
         kept_ends.update(kept_routes.chunks(direct, descend, size))
@@ -1919,7 +1900,6 @@ def qualify(out, prefix, native=False, in_memory=False):
     if joined:
         report["joined_refs"] = receipts
         dialog_routes.join(report, dialog_rows)
-        dialog_routes.join(report, toolbar_rows, "toolbar")
         dialog_routes.join(report, kept_rows, "kept list")
         dialog_routes.join(report, layer_rows, "popup layer")
     if in_memory:

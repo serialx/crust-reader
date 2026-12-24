@@ -19,9 +19,6 @@ SITES = {
     "L": ("_ZN20ListBandPresentation9sendPopup", "_ZN20ListBandPresentation4lend",
           "_ZN20ListBandPresentation6finish"),
     "A": ("_ZZZN12_GLOBAL__N_110describeKoEPvRK11XpUiCommandR13SleepListLeaf",),
-    # Every reader page and the viewer record their labels in Rust. Only the page below a list toolbar uses this.
-    "T": ("_ZZN12_GLOBAL__N_120prepareToolbarLayersER20ListBandPresentationP16XpFrozenEpubPageRK9XpUiPaint"
-          "PK18ReaderActionLabelsENUlPvRK13XpGlyphTargetE0_",),
     "G": ("_ZNK9BaseTheme9drawPopup",),
     "N": ("_Z20restorePopupUnderlay",),
     "S": ("_ZZN12SleepNetwork4joinEbENUlvE10_4_FUNEv",),

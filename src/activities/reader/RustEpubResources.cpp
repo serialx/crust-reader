@@ -469,13 +469,6 @@ struct ReaderActionLabels {
   static constexpr uint8_t noProgress = UINT8_MAX;
   const char* messages[2];
   uint8_t progress[2];
-
-  bool record(ListBandPresentation& frame) const {
-    for (unsigned i = 0; i < 2 && messages[i]; ++i) {
-      if (!frame.addMessage(messages[i], progress[i] == noProgress ? INT16_MIN : progress[i])) return false;
-    }
-    return true;
-  }
 };
 #if UINTPTR_MAX == UINT32_MAX
 static_assert(sizeof(ReaderActionLabels) == 12);
@@ -483,10 +476,8 @@ static_assert(sizeof(ReaderActionLabels) == 12);
 extern "C" {
 // With labels, name the page below them. Without, name the root that paints both.
 PresentationSource::Replay xp_epub_page_actions(void* owner, ReaderActionLabels*);
-struct XpFrozenEpubPage;
 void xp_epub_sleep_begin();
 void xp_epub_sleep_end();
-bool xp_epub_frozen_rows(const XpFrozenEpubPage*, uint8_t* dest, uint16_t first, uint16_t count);
 }
 
 // A chapter build can lose the partial section behind the page on the panel.
@@ -494,60 +485,6 @@ extern "C" bool xp_native_reader_white(PresentationSource::Use use, void* contex
   return ResidentImageFrame::replayWhite(nullptr, use, context, detached, false);
 }
 
-namespace {
-// app/epub/toolbar_bands/list.rs owns this receipt and lends its labels for the copy below.
-struct ToolbarReceipt {
-  ListBandPresentation::Receipt list;
-  void* reader;
-};
-struct ToolbarCapture {
-  const ToolbarReceipt* receipt;
-  const XpUiCommand* commands;
-  const struct Label {
-    uint32_t handle;
-    const char* text;
-  }* labels;
-  uint32_t labelCount;
-  DetachedRows* page;
-  DetachedRows* out;
-  const OptionPopup* dialog;
-  int32_t selection;
-
-  static bool describe(void* p, const XpUiCommand& command, SleepListLeaf& leaf) {
-    const auto& item = *static_cast<const ToolbarCapture*>(p);
-    if (command.kind == XP_UI_BITMAP) {
-      if (command.resource < XP_UI_READER_TOOL_CONTENTS || command.resource > XP_UI_READER_TOOL_NEXT) return false;
-      leaf.kind = SleepListLeaf::Kind::Custom;
-      leaf.iconId = command.resource - XP_UI_READER_TOOL_CONTENTS;
-      leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                       const SleepListLeaf& icon) {
-        auto copy = c;
-        copy.resource = XP_UI_READER_TOOL_CONTENTS + icon.iconId;
-        return frame.stamp(
-            [](void* p, const XpGlyphTarget*, const XpUiCommand* icon, XpUiRect clip) {
-              drawReaderToolbarIcon(*static_cast<GfxRenderer*>(p), icon->resource, icon->rect, clip);
-            },
-            &renderer, copy, clip);
-      };
-      return true;
-    }
-    for (unsigned i = 0; i < item.labelCount; ++i) {
-      if (item.labels[i].handle == command.resource) {
-        leaf.labels[0] = item.labels[i].text;
-        return true;
-      }
-    }
-    return false;
-  }
-
-  bool capture() {
-    const auto& list = receipt->list;
-    return captureSleepList(renderer, commands, list.commands, list, this, describe, *out, page, dialog, selection);
-  }
-};
-
-static_assert(offsetof(ToolbarReceipt, reader) == 52);
-}  // namespace
 
 // The caller holds the render lock. A toolbar receipt stays in its arena and the blank viewer page is static.
 extern "C" void xp_native_source_publish(const PresentationSource* source) { renderer.publishPresentation(source); }
@@ -560,30 +497,6 @@ extern "C" bool xp_native_screen_replace_pending(XpDisplaySource* source) {
 extern "C" void xp_native_screen_seed(const uint8_t* pixels) { display.cleanupGrayscaleBuffers(pixels); }
 // The update that still owns the settled rows of the panel, or null. Any screen may own it.
 extern "C" HalDisplay::DeferredBaseline* xp_native_pending_baseline() { return display.pendingResidentBaseline(); }
-
-namespace {
-bool prepareToolbarLayers(ListBandPresentation& frame, XpFrozenEpubPage* page, const XpUiPaint& paint,
-                          const ReaderActionLabels* labels) {
-  auto paintPage = [](void* p, const XpGlyphTarget& band) {
-    return xp_epub_frozen_rows(static_cast<XpFrozenEpubPage*>(p), band.buffer, band.originY, band.rows);
-  };
-  if (labels) {
-    auto background = makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{});
-    if (!background || !background->prepareRaster(paintPage, page, nullptr) || !labels->record(*background))
-      return false;
-    if (!frame.prepareOverlay(
-            [](void* p, const XpGlyphTarget& band) {
-              return static_cast<ListBandPresentation*>(p)->paintRows(band.buffer, band.originY, band.rows);
-            },
-            background.release(), paint, [](void* p) { delete static_cast<ListBandPresentation*>(p); }))
-      return false;
-  } else if (!frame.prepareOverlay(paintPage, page, paint)) {
-    return false;
-  }
-  return true;
-}
-
-}  // namespace
 
 void beginReaderSleepPage() {
   if (!display.usesBandPath()) return;
@@ -600,75 +513,14 @@ void endReaderSleepPage() {
 
 namespace {
 // Wire layouts and operation order mirror app/epub/toolbar_bands.rs.
-enum class ToolbarOp : uint8_t { List, ListRows, ListDone, ListDrop, Defer, Capture };
-// Rust owns the storage of `frame`, inside the block that waits for the baseline.
-struct ToolbarList {
-  ListBandPresentation* frame;
-  XpFrozenEpubPage* page;
-  const XpUiScene* scene;
-  const XpUiPaint* paint;
-  const OptionPopup* popup;
-  const ReaderActionLabels* labels;
-  void* history;
-  // Null shows a toolbar that nothing can replay.
-  ToolbarReceipt* receipt;
-  PresentationSource::Replay replay;
-};
-struct ToolbarRows {
-  ListBandPresentation* frame;
-  uint8_t* out;
-  int32_t first, count;
-};
-struct ToolbarDone {
-  ListBandPresentation* frame;
-  const PresentationSource* source;
-  uint32_t bands;
-};
-struct ToolbarDefer {
-  // Null for the direct toolbar.
-  ListBandPresentation* list;
-  HalDisplay::DeferredBaseline* baseline;
-};
-static_assert(sizeof(ListBandPresentation) == 248 && alignof(ListBandPresentation) == 4);
+enum class ToolbarOp : uint8_t { Defer };
 static_assert(sizeof(HalDisplay::DeferredBaseline) == 8);
-
-[[gnu::noinline]] bool prepareListToolbar(const ToolbarList& r) {
-  auto& frame = *new (r.frame) ListBandPresentation(::renderer, *r.scene);
-  if (!prepareToolbarLayers(frame, r.page, *r.paint, r.labels) || (r.popup && !frame.prepareReaderDialog(*r.popup)))
-    return false;
-  if (r.receipt) {
-    auto* list = new (&r.receipt->list) ListBandPresentation::Receipt{};
-    list->source = {r.receipt, r.replay};
-    list->commands = r.scene->command_count;
-    frame.record(*list);
-  }
-  return frame.install() && frame.listWindow(ListBandPresentation::WindowScreen::Toolbar, r.history);
-}
 }  // namespace
 
 extern "C" bool xp_native_toolbar_prepare(ToolbarOp operation, void* request) {
   switch (operation) {
-    case ToolbarOp::List:
-      return prepareListToolbar(*static_cast<ToolbarList*>(request));
-    case ToolbarOp::ListRows: {
-      const auto& r = *static_cast<ToolbarRows*>(request);
-      return r.frame->paintRows(r.out, r.first, r.count);
-    }
-    case ToolbarOp::ListDone: {
-      auto& r = *static_cast<ToolbarDone*>(request);
-      r.source = r.frame->publishRecord();
-      r.bands = r.frame->bands();
-      return true;
-    }
-    case ToolbarOp::ListDrop:
-      std::destroy_at(static_cast<ListBandPresentation*>(request));
-      return true;
-    case ToolbarOp::Defer: {
-      const auto& r = *static_cast<ToolbarDefer*>(request);
-      return r.list ? r.list->deferBaseline(r.baseline) : display.deferResidentBaseline(r.baseline);
-    }
-    case ToolbarOp::Capture:
-      return static_cast<ToolbarCapture*>(request)->capture();
+    case ToolbarOp::Defer:
+      return display.deferResidentBaseline(static_cast<HalDisplay::DeferredBaseline*>(request));
   }
   return false;
 }

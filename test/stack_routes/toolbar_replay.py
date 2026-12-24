@@ -1,12 +1,10 @@
 """The EPUB reader toolbar as a stored replay, on the linked X3 image.
 
-app/epub/toolbar_bands.rs publishes one of two receipts. xp_toolbar_replay
-records the direct toolbar over a rebuilt page (direct.rs). The list toolbar
-copies its scene through captureSleepList (list.rs). An X3 with either
-controller can be linked to this image, so both are charged everywhere.
-While the panel still owes the baseline of a toolbar, both lend the rows of
-that pending update instead (pending.rs), and the SDK gives its reference
-back through DeferredBaseline.release.
+app/epub/toolbar_bands.rs publishes one receipt on every panel.
+xp_toolbar_replay records the toolbar over a rebuilt page (direct.rs). While
+the panel still owes the baseline of a toolbar, it lends the rows of that
+pending update instead (pending.rs), and the SDK gives its reference back
+through DeferredBaseline.release.
 Paths are relative to rust/crates/xp-ffi/src/app/epub unless qualified.
 """
 
@@ -19,9 +17,8 @@ from graph_inventory import reachable
 from linked import _elf_words, require
 import popup_layer as popups
 
-DIRECT, ONCE, REPEAT, LIST, PENDING = GROUPS = (
-    "Toolbar", "ToolbarOnce", "ToolbarRepeat", "ToolbarList", "ToolbarPending")
-ROOT, LIST_ROOT = ROOTS = ("xp_toolbar_replay", "xp_toolbar_list_replay")
+DIRECT, ONCE, REPEAT, PENDING = GROUPS = ("Toolbar", "ToolbarOnce", "ToolbarRepeat", "ToolbarPending")
+ROOTS = ROOT, = ("xp_toolbar_replay",)
 RELEASED = "DeferredBaseline.release"
 FEED = "xp_toolbar_feed"
 PAINT, PENDING_PAINT = "xp_toolbar_paint", "xp_toolbar_pending_paint"
@@ -33,7 +30,6 @@ SLOTS = {
     DIRECT + ".PresentationSource.replay": ROOT,
     DIRECT + ".PresentationRows.paint": PAINT,
     DIRECT + ".DisplaySource.paint": FEED,
-    LIST + ".PresentationSource.replay": LIST_ROOT,
     PENDING + ".PresentationRows.paint": PENDING_PAINT,
     PENDING + "." + RELEASED: BASELINE,
     ONCE + ".DetachedRows.band": OPERATIONS["band"],
@@ -45,34 +41,20 @@ SLOTS = {
 # Only a repeatable capture installs these (direct.rs: REPEATED).
 REPEATABLE = {OPERATIONS["prepare"], OPERATIONS["releasePixels"]}
 
-ANON = "(anonymous namespace)::"
 MODULE = "xp_ffi::app::epub::toolbar_bands::"
 LIVE = MODULE + "direct::"
 ROWS = "<xp_ffi::app::epub::render::actions::DetachedRows>::"
 SESSION = "<xp_ffi::app::epub::EpubSession>::"
 PREPARE = "xp_native_toolbar_prepare"
-UPDATE = f"<{MODULE}pending::Update>"
 QUERY = "xp_native_pending_baseline"
-DROP = f"<{MODULE}pending::Update as core::ops::drop::Drop>::drop"
-BORROW, DELIVER = MODULE + "pending::borrow", LIVE + "deliver"
-CAPTURE = f"<{MODULE}list::Receipt>::capture"
+BORROW, DELIVER = ROOT, LIVE + "deliver"  # pending.rs: borrow is inlined into the receipt.
 FINISH = "freeink::FreeInkDisplay::finishResidentBaseline("
-PAGE, READER = "xp_epub_page_replay", "xp_epub_reader_replay"
+PAGE = "xp_epub_page_replay"
 # toolbar_bands.rs: Prepare, and ToolbarOp in RustEpubResources.cpp. Each caller passes one constant.
-DEFER_REQUEST = MODULE + "prepare::<" + MODULE + "pending::Defer>"
-REQUESTS = {
-    f"<{MODULE}pending::Frame>::prepare": 0,
-    PENDING_PAINT: 1,
-    f"<{MODULE}pending::Frame>::release": 2,
-    DROP: 3,
-    DEFER_REQUEST: 4,
-    CAPTURE: 5,
-}
-# The compiler can inline the helper that defers the update into the release, which then makes both requests.
-KNOWN_REQUESTS = [
-    set(REQUESTS.items()),
-    set(REQUESTS.items()) - {(DEFER_REQUEST, 4)} | {(f"<{MODULE}pending::Frame>::release", 4)},
-]
+DEFER_REQUEST = f"<{MODULE}pending::Frame>::defer"
+REQUESTS = {DEFER_REQUEST: 0}
+# The compiler can inline the helper that defers the update into the release.
+KNOWN_REQUESTS = [{(DEFER_REQUEST, 0)}, {(f"<{MODULE}pending::Frame>::release", 0)}]
 # Stored calls below the chapter title and the receipt. The left side ends the innermost source line.
 LEAVES = {
     "epub/book_owner.rs:135": "cache_lock", "epub/book_owner.rs:145": "cache_unlock",
@@ -84,9 +66,9 @@ LEAVES = {
 
 
 def check_sources(root=Path(__file__).resolve().parents[2]):
-    """Pin the toolbar owner, its receipts and the native parts that it calls."""
+    """Pin the toolbar owner, its receipt and the native parts that it calls."""
     lines = Path(__file__).with_name("toolbar-replay.sha256").read_text().splitlines()
-    require(len(lines) == len(set(lines)) == 15, "Incomplete toolbar replay dependencies")
+    require(len(lines) == len(set(lines)) == 10, "Incomplete toolbar replay dependencies")
     for line in lines:
         digest, path = line.split()
         require(sha256((root / path).read_bytes()).hexdigest() == digest, f"Review toolbar replay: {path}")
@@ -104,7 +86,6 @@ def evidence(functions, blocks, elf):
     found = {}
     for name, writers in {
         ROOT: {MODULE + "record", SESSION + "prepare_toolbar"},  # The second one only compares it.
-        LIST_ROOT: {f"<{MODULE}pending::Frame>::prepare"},
         PAINT: {DELIVER},
         PENDING_PAINT: {BORROW},
         FEED: {f"<{MODULE}pending::Direct>::new"},
@@ -136,19 +117,14 @@ def evidence(functions, blocks, elf):
 
 
 class Routes:
-    """Edges of the two receipts, the pending update and the copied list."""
+    """Edges of the receipt and the pending update."""
 
-    def __init__(self, functions, direct, traces, one, bind, leaves, dialogs, pages, page_slots, visitors):
-        self.direct, self.dialogs, self.pages, self.names = direct, dialogs, pages, page_slots
+    def __init__(self, functions, direct, traces, one, bind, leaves, fresh, pages, page_slots, visitors):
+        self.direct, self.fresh, self.pages, self.names = direct, fresh, pages, page_slots
         self.fixed = defaultdict(set)
         bound = defaultdict(set)
         self.reset = popups.RESET  # See replay_reader.py.
         self.page = {kind: {n for n in names if n.startswith("xp_epub_")} for kind, names in pages.items()}
-        self.raster = dialogs.raster
-        self.drop = one("ListBandPresentation::~ListBandPresentation(")
-        layers = ANON + "prepareToolbarLayers("
-        self.labels, self.below = (one(layers, f"#{i}}}::_FUN(void*, XpGlyphTarget const&)") for i in (2, 1))
-        self.free = one(layers, "{lambda(void*)#1}::_FUN(void*)")
 
         def call(caller, line, targets, fixed=False):
             pcs = {pc for pc, _, loc in traces[caller] if any(l.split(" ")[0].endswith(line) for l in loc)}
@@ -163,19 +139,16 @@ class Routes:
         saved = f"<{LIVE}Recording<{LIVE}recipe::Saved>>::"
         self.scene = (call("xp_ui_plan_scene", "ui_plan.rs:1558", {saved + "valid"})
                       | call("xp_ui_plan_scene", "ui_plan.rs:1575", {saved + "paint"}))
-        # Detached::open rebuilds the page, never the labels above it. The
-        # list copies the picture of the reader root, with its labels.
+        # Detached::open rebuilds the page, never the labels above it.
         opened, rows = f"<{LIVE}Detached>::open", "render/actions.rs:"
         call(opened, "direct.rs:384", {PAGE}, True)
-        call(CAPTURE, "list.rs:157", {READER}, True)
-        call(CAPTURE, rows + "159", pages["release"] | {dialogs.own["release"]}, True)
         call(ROWS + "prepare", rows + "141", pages["prepare"])
         call(self.reset, popups.RESET_LINE, pages["release"])
         call(OPERATIONS["band"], rows + "126", self.page["band"], True)
         call(OPERATIONS["releasePixels"], rows + "154", self.page["releasePixels"], True)
-        call(PAINT, rows + "126", {OPERATIONS["band"], dialogs.own["band"]})
-        call(DELIVER, rows + "131", {dialogs.own["redrawScratch"]})  # The direct rows have none.
-        for caller, line in ((DELIVER, "direct.rs:497"), (BORROW, "pending.rs:386")):
+        call(PAINT, rows + "126", {OPERATIONS["band"]})
+        call(DELIVER, rows + "131", set())  # These rows lend no scratch.
+        for caller, line in ((DELIVER, "direct.rs:497"), (BORROW, "pending.rs:334")):
             call(caller, line, set(visitors))
 
         # The chapter title: cache reads, then the recorder inside the text loan.
@@ -203,79 +176,49 @@ class Routes:
                 missing = {pc for pc, _, _ in traces.get(caller, ())} - bound[caller]
                 require(not missing, f"Unbound call in the toolbar replay: {caller} {sorted(missing)}")
 
-    def outgoing(self, group, n, visitor):
-        """Callees of n below a receipt. None leaves n to the shared rules of replay.py."""
+    def outgoing(self, n, visitor):
+        """Callees of n below the receipt. None leaves n to the shared rules of replay.py."""
         children = self.direct[n] | self.fixed.get(n, set())
-        copied = group == LIST
         if n in (DELIVER, BORROW):
-            scratch = {self.dialogs.own["redrawScratch"]} if copied and n == DELIVER else set()
-            return children | scratch | ({visitor} if visitor else set())
+            return children | ({visitor} if visitor else set())
         if n == PREPARE:
-            return {self.dialogs.copy}  # The other requests end in edges().
+            return set()  # A receipt never defers a baseline.
         if n == PAINT:
-            return children | {self.dialogs.own["band"] if copied else OPERATIONS["band"]}
+            return children | {OPERATIONS["band"]}
         if n == self.reset:
-            return children | (self.pages if copied else self.page)["release"]
+            return children | self.page["release"]
         if n == ROWS + "prepare":
             return children | self.page["prepare"]
-        if n == "xp_ui_plan_scene" and not copied:
+        if n == "xp_ui_plan_scene":
             return self.scene
         return children if n in self.fixed or n.startswith("xp_toolbar_") else None
 
-    def rows(self, group, n, kind):
-        """The rows of a stored native call below a receipt."""
+    def rows(self, n, kind):
+        """The rows of a stored native call below the receipt."""
         if kind == "PresentationRows.paint":
             return {PAINT, PENDING_PAINT}
-        if n == self.dialogs.fresh or n == "xp_native_splash_adopt":
-            return set()  # Adopts a fresh output.
-        found = self.dialogs.detached(n, kind, self.pages) if group == LIST else None
-        require(found is not None, f"Unresolved rows in the toolbar replay: {n} {kind}")
-        return found
+        # Both adopt a fresh output.
+        require(n in (self.fresh, "xp_native_splash_adopt"), f"Unresolved rows in the toolbar replay: {n} {kind}")
+        return set()
 
-    def entries(self):
-        """Direct entries, which are not stored slots, for replay.py: behind."""
-        return {f"{LIST}.rows.{kind}": self.dialogs.own[kind] for kind in OPERATIONS}
-
-    def below_receipt(self, behind, root, flat, size):
-        """Continue into the page once per receipt, and end each native request alone.
+    def below_receipt(self, behind, root):
+        """Continue into the page once per receipt.
 
         The page is prepared while it is captured. Only a later sleep picture,
         which starts at a prepare of the finished rows, rebuilds its strip.
         """
-        def deepest(slot, ready=False):
-            return behind(slot, None, True, ready)[None]
+        def deepest(slot):
+            return behind(slot, None, True, False)[None]
 
-        rebuild = root in (OPERATIONS["prepare"], self.dialogs.own["prepare"])
+        rebuild = root == OPERATIONS["prepare"]
         nested = {name: {None: deepest(self.names[name]) if kind != "prepare" or rebuild else ((name,), 0)}
                   for kind, group in self.pages.items() for name in group}
-        largest = lambda options: max(options, key=lambda t: size(t[0]) + t[1])
-        under = lambda chain, tail: ((*chain, *tail[0]), tail[1])
-        # A list with labels paints a second list, which paints the page.
-        inner = under((self.raster,), largest([flat("xp_ui_plan_replay"), flat(self.below)]))
-        tails = {
-            (PENDING_PAINT, PREPARE): under((PREPARE, self.raster, self.labels), inner),
-            (DROP, PREPARE): ((PREPARE, self.drop, self.free, self.drop), 0),
-        }
+        tails = {}
         if root in ROOTS:
             nested[PAGE] = {None: deepest("EpubPage.ReaderAction.page")}
-            nested[READER] = {None: deepest("EpubPage.PresentationSource.replay")}
-            release = REPEAT + ".DetachedRows.release" if root == ROOT else LIST + ".rows.release"
-            tails[DELIVER, self.reset] = under((self.reset,), deepest(release))
+            tail, extra = deepest(REPEAT + ".DetachedRows.release")
+            tails[DELIVER, self.reset] = ((self.reset, *tail), extra)
         return nested, tails
-
-    def measure(self, paths, sites, behind, size, ready):
-        """Follow every consumer of detached rows into a finished copy of the list."""
-        for n in sorted(set(paths) & set(sites)):
-            for site in sites[n]:
-                if site["kind"] not in OPERATIONS or site["mode"] not in ("detached", "sleep"):
-                    continue
-                for task, path in sorted(set(paths[n])):
-                    if site["kind"] == "prepare" and ready(path):
-                        tail, extra = (self.dialogs.prepare,), 0
-                    else:
-                        tail, extra = behind(f"{LIST}.rows.{site['kind']}", None, True)[None]
-                    yield dict(task=task, prefix=path, pc=site["pc"], kind=site["kind"], tail=tail, extra=extra,
-                               total=size(path + tail) + extra)
 
     @staticmethod
     def locks(direct):

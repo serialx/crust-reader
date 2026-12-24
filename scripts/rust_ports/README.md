@@ -281,7 +281,7 @@ slots (`EpubOnce`, `EpubShared` and `EpubRepeat` in `policy.txt`). The keyboard
 moved before it (e1b55c465). `xp_native_sleep_capture` keeps one pair,
 `xp_ui_plan_replay`. After rows 27 to 29 the
 reader toolbar is in Rust too: `rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs`
-publishes `xp_toolbar_replay` and `xp_toolbar_list_replay` (slots `Toolbar*`).
+publishes `xp_toolbar_replay` (slots `Toolbar*`).
 The rest of this section records the state before these moves.
 
 The sleep screen keeps three native nested replay operations:

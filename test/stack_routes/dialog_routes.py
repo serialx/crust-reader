@@ -4,7 +4,7 @@ startup/replay/dialog.rs records the interval dialog over a settings list and th
 percent dialog over the EPUB page. It copies the suspended parent first, then the
 dialog over it. list_frame.py follows the dialog and its own copy (BELOW). This module
 gives the rows of the parent, and the first paint, which copies the parent too.
-A settings list has a native copy (SleepListSource.cpp). The toolbar uses it as well.
+A settings list has a native copy (SleepListSource.cpp).
 """
 
 import re

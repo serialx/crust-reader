@@ -376,7 +376,6 @@ rustslot Xtc.DisplaySource.paint xp_xtc_feed # Feed the page strip only while it
 rustslot Xtc.DisplayPlaneSource.paint_plane xp_xtc_plane # Feed one gray plane only while its transfer runs.
 rustslot Toolbar.PresentationSource.replay xp_toolbar_replay # The render lock pins the receipt in the toolbar command arena until the next draw or close.
 rustslot Toolbar.PresentationRows.paint xp_toolbar_paint # Copy one captured band to the synchronous visitor.
-rustslot ToolbarList.PresentationSource.replay xp_toolbar_list_replay # The render lock pins the list receipt in the toolbar command arena until the next draw or close.
 rustslot ToolbarPending.PresentationRows.paint xp_toolbar_pending_paint # Lend rows of the update that the panel baseline still needs. One reference covers the visitor.
 rustslot ToolbarPending.DeferredBaseline.release xp_toolbar_baseline_release # Give back the panel's one reference when the baseline is written or replaced.
 rustslot Toolbar.DisplaySource.paint xp_toolbar_feed # Feed the prepared page and overlay while the update is installed or pending.
@@ -388,11 +387,9 @@ rustslot ToolbarRepeat.DetachedRows.planBytes xp_toolbar_plan_bytes # Charge the
 rustslot ToolbarOnce.DetachedRows.band xp_toolbar_band # Read a page that cannot be rebuilt.
 rustslot ToolbarOnce.DetachedRows.release xp_toolbar_release # Free the page rows, the overlay plan and their owner once.
 rustslot ToolbarOnce.DetachedRows.planBytes xp_toolbar_plan_bytes # Charge the overlay plan to the composite.
-import xp_native_toolbar_prepare # Freeze the page and toolbar scene before installing the UC8253 source.
+import xp_native_toolbar_prepare # Record the toolbar dialog, or lend the update to the panel baseline.
 callback xp_native_toolbar_prepare # Toolbar bindings last through geometry and glyph capture. The source owns all operands used in the upload.
-physical xp_native_toolbar_prepare xp_display_execute xp_display_execute_source # The SDK owns installation and detachment of the strip producer.
 owned xp_native_toolbar_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned xp_native_toolbar_prepare xp_epub_frozen_rows RUNTIME-READER # Paint the reconstructed text page before its menu.
 owned xp_native_toolbar_prepare xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
 owned xp_native_toolbar_prepare xp_font_lookup font # Read the glyph from the active font.
 owned xp_native_toolbar_prepare xp_font_record_text font_runtime # Observe the text through the renderer font cache.
@@ -400,21 +397,14 @@ owned xp_native_toolbar_prepare xp_font_registry_provider font_registry # Borrow
 owned xp_native_toolbar_prepare xp_font_registry_query font_registry # Resolve font metrics.
 owned xp_native_toolbar_prepare xp_font_registry_source font_registry # Bind the glyph source.
 owned xp_native_toolbar_prepare xp_font_scanning font_runtime # Validate the current glyph target.
-owned xp_native_toolbar_prepare xp_font_screen_end font_runtime # Require complete SD pixels before admitting the toolbar scene.
-owned xp_native_toolbar_prepare xp_font_screen_pin_resident font_runtime # Freeze toolbar text with physical SD misses disabled.
 owned xp_native_toolbar_prepare xp_native_draw_pixels textm # Draw prepared label pixels.
 owned xp_native_toolbar_prepare xp_native_resolve textm # Resolve a label font.
 owned xp_native_toolbar_prepare xp_native_width textm # Measure the label.
 owned xp_native_toolbar_prepare xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
-owned xp_native_toolbar_prepare xp_hal_clock_format clock # Format the visible header clock.
-owned xp_native_toolbar_prepare xp_hal_clock_read clock # Capture the visible header clock.
-owned xp_native_toolbar_prepare xp_hal_power_battery power # Capture the visible header battery value.
 
 import xp_native_dialog_begin # Without a heading, forget the completed dialog receipt before Rust overwrites its utility layout. Otherwise rebuild a confirmation from its heading, body and selected row: for a viewer as an owned frame, for a kept delete question as detached rows with the picture of the receipt.
 import xp_native_dialog_underlay # Move the rows of the displayed screen into the empty rows of the caller, under the render lock. The source is borrowed for the call.
 rustslot Keyboard.PresentationSource.replay xp_keyboard_replay # The render lock pins the keyboard receipt through capture of its last image.
-owned xp_native_toolbar_prepare xp_font_screen_scan_pixels font_runtime # Find SD glyphs before the overlay or header paints.
-owned xp_native_toolbar_prepare xp_font_screen_load_pixels font_runtime # Load missing glyphs after the preflight returns.
 
 
 
@@ -572,25 +562,17 @@ owned xp_native_simple_band_prepare xp_ui_plan_shape ui_plan # The bound rendere
 owned xp_native_simple_band_prepare xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
 owned xp_native_simple_band_prepare xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
 owned xp_native_simple_band_release xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
-owned xp_native_toolbar_prepare xp_ui_plan_bytes ui_plan # The presenter charges nested plan metadata to the composite.
-owned xp_native_toolbar_prepare xp_ui_plan_create ui_plan # The presenter creates its fallible operation before installation.
-owned xp_native_toolbar_prepare xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
 owned xp_native_toolbar_prepare xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
-owned xp_native_toolbar_prepare xp_ui_plan_ready ui_plan # The presenter checks for refusal before installing the source.
-owned xp_native_toolbar_prepare xp_ui_plan_replay ui_plan # The presentation paints its immutable records into the supplied strip.
 owned xp_native_toolbar_prepare xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned xp_native_toolbar_prepare xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
 owned xp_native_toolbar_prepare xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
 owned xp_native_dialog_begin xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_simple_band_prepare xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_simple_band_prepare xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
-owned xp_native_toolbar_prepare xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
-owned xp_native_toolbar_prepare xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_simple_band_prepare xp_ui_plan_page_source ui_plan # Record the first HTML page into the Details display plan.
 import freeink_x3_reverse_columns # X3 transfer copies the requested columns of each borrowed native row before return.
 # Recorded presentations hand their immutable drawing operands to the visit-owned column history.
 owned xp_native_simple_band_prepare xp_app_column_damage app # Resolve the damage window while holding the render lock.
-owned xp_native_toolbar_prepare xp_app_column_damage app # Resolve the damage window while holding the render lock.
 
 # 472021cb. Rust selects the source and owns the visual run. Neither entry accepts callbacks.
 import xp_native_shape # Synchronously shape borrowed text and construct the result in caller storage.
@@ -634,8 +616,6 @@ owned xp_native_definition_band_prepare xp_font_screen_page_pixels font_runtime 
 owned xp_native_dialog_begin xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned xp_native_simple_band_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_native_simple_band_prepare xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
-owned xp_native_toolbar_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
-owned xp_native_toolbar_prepare xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned xp_settings_shell_theme_reload xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_native_dialog_begin xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_dialog_begin xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
@@ -681,10 +661,7 @@ owned xp_native_dialog_underlay xp_ui_plan_text_cursor ui_plan # Record or repla
 owned xp_native_dialog_underlay xp_ui_plan_triangle ui_plan # Record or replay the parent screen below an interval dialog.
 owned xp_native_simple_band_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_simple_band_prepare xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned xp_native_toolbar_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
-owned xp_native_toolbar_prepare xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_simple_band_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
-owned xp_native_toolbar_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_simple_band_prepare xp_wifi_replay_text ui # Paint borrowed Wi-Fi labels during synchronous band preparation.
 import XP_XTC_PHYSICAL # XTC progress read and file release, source identity, display geometry and mapped chapter hints. No Rust targets in the default build.
 
@@ -999,7 +976,6 @@ owned xp_native_simple_band_prepare xp_assets_qr_plan qr # Size the compact QR m
 owned xp_native_simple_band_prepare xp_assets_qr_bitmap qr # Encode the frozen payload into owned module bits before pinning.
 owned xp_native_simple_band_prepare xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
 owned xp_native_simple_band_prepare xp_option_copy ui_plan # Copy the texts of an options popup for a list that outlives its widget. The native owner frees the copy.
-owned xp_native_toolbar_prepare xp_popup_record ui_plan # The Rust popup layer records one label, bar or option list above a native list.
 owned xp_native_toolbar_prepare xp_option_copy ui_plan # Copy the texts of an options popup for a list that outlives its widget. The native owner frees the copy.
 owned xp_settings_shell_theme_reload xp_popup_submit ui_plan # The Rust popup layer owns every label and bar of a C++ caller.
 physical xp_native_list_frame xp_display_execute xp_display_execute_source # A popup is sent with the shared FAST display operation.

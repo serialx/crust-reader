@@ -134,11 +134,7 @@ EXTRA = {
         r"\(operations\.release\)\(|\(operations\.band\)\(|leaves\.source\(",
     ),
     "app/epub/toolbar_bands.rs": (
-        r"pages::borrow\(|xp_native_recorded_source\(|^.*(?:xp_toolbar_replay as|replay: xp_toolbar_replay|replay: list::xp_toolbar_list_replay).*",
-        r"\bprepare\((?=\s*Prepare::)",
-    ),
-    "app/epub/toolbar_bands/list.rs": (
-        r"fn xp_toolbar_\w+\(|xp_epub_page_actions\(|\broot\((?=reader)|pending::borrow\(|\bdeliver\((?=rows)",
+        r"pages::borrow\(|xp_native_recorded_source\(|^.*(?:xp_toolbar_replay as|replay: xp_toolbar_replay).*",
         r"\bprepare\((?=\s*Prepare::)",
     ),
     "app/epub/toolbar_bands/pending.rs": (
@@ -508,8 +504,6 @@ def probes():
          "prepare: Some(xp_toolbar_prepare)", "prepare: None"),
         ("toolbar kept for one read", FFI / "app/epub/toolbar_bands/direct.rs",
          "item.page.can_release_pixels()", "false"),
-        ("wrong list toolbar replay", FFI / "app/epub/toolbar_bands.rs",
-         "replay: list::xp_toolbar_list_replay,", "replay: other,"),
         ("wrong toolbar feed", FFI / "app/epub/toolbar_bands/pending.rs", "paint: Some(xp_toolbar_feed)", "paint: None"),
         ("wrong pending paint", FFI / "app/epub/toolbar_bands/pending.rs",
          "paint: xp_toolbar_pending_paint,", "paint: other,"),

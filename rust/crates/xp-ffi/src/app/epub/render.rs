@@ -1008,16 +1008,6 @@ mod replay {
         super::actions::replay(&source, visit, context, out, repeat)
     }
 
-    #[no_mangle]
-    unsafe extern "C" fn xp_epub_frozen_rows(
-        page: &FrozenPage,
-        dst: *mut u8,
-        first: u16,
-        rows: u16,
-    ) -> bool {
-        page.paint(dst, first, rows)
-    }
-
     // The C3 target uses the compiler atomic runtime for read-modify-write operations.
     fn add_references(page: &FrozenPage, count: u32) -> u32 {
         #[cfg(target_has_atomic = "32")]

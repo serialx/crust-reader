@@ -109,7 +109,6 @@ TextSettings.PresentationSource.replay xp_text_settings_replay
 Toolbar.DisplaySource.paint xp_toolbar_feed
 Toolbar.PresentationRows.paint xp_toolbar_paint
 Toolbar.PresentationSource.replay xp_toolbar_replay
-ToolbarList.PresentationSource.replay xp_toolbar_list_replay
 ToolbarOnce.DetachedRows.band xp_toolbar_band
 ToolbarOnce.DetachedRows.planBytes xp_toolbar_plan_bytes
 ToolbarOnce.DetachedRows.release xp_toolbar_release

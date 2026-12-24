@@ -1,4 +1,4 @@
-//! The direct UC8253 toolbar: its device services, its replay and its detached rows.
+//! The reader toolbar on every band panel: its device services, its replay and its detached rows.
 //!
 //! The render lock covers every call here except the detached tables. The detached rows own
 //! a page and one overlay plan, so they can outlive the toolbar and the reader.
@@ -38,7 +38,7 @@ extern crate alloc;
 
 pub(super) mod handles {
     pub use xp_ui::reader_chrome::{
-        list::{HEADER, PROGRESS, TITLE},
+        list::{PROGRESS, TITLE},
         toolbar::{CONTENTS, NEXT, PAGE},
     };
 }

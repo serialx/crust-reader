@@ -87,7 +87,6 @@ UNPUBLISHED = {  # Frames that keep their popup: a copy, or the viewer.
     "src/components/SleepListSource.cpp": 1,
 }
 RASTERS = {  # Each native owner of a lent raster.
-    "src/activities/reader/RustEpubResources.cpp": 1,
     "src/activities/util/ViewerBands.cpp": 1,
     "src/components/ListBandPresentation.cpp": 1,
     "src/components/SleepListSource.cpp": 1,

@@ -2,9 +2,7 @@
 extern crate alloc;
 use super::{
     children::toolbar_view::Loan,
-    option_popup::dialog,
     page_owner::LoadError,
-    render,
     render_resources::{
         physical::{Physical, Query},
         renderer::FrozenPage,
@@ -28,12 +26,12 @@ use core::{
 };
 use xp_ui::{
     ffi::{Paint, SceneView},
+    reader_chrome::list::{HEADER, PROGRESS, TITLE},
     scene::{Command, Kind},
 };
 
 mod direct;
 pub(super) use direct::deliver;
-mod list;
 pub(super) mod pending;
 use direct::{recipe, xp_toolbar_replay, Device, Layers, Ptr};
 use pending::Frame;
@@ -45,34 +43,11 @@ type Raw = *mut c_void;
 #[derive(Clone, Copy)]
 #[repr(u8)]
 enum Prepare {
-    List,
-    ListRows,
-    ListDone,
-    ListDrop,
     Defer,
-    Capture,
 }
-/// Build the native list in `frame` and lend it to the panel.
-#[repr(C)]
-struct List {
-    frame: Raw,
-    page: *mut FrozenPage,
-    scene: *const SceneView,
-    paint: *const Paint,
-    popup: Raw,
-    labels: *const ActionLabels,
-    history: *mut History,
-    /// Null shows a toolbar that nothing can replay.
-    receipt: *mut list::Receipt,
-    replay: Replay,
-}
-
 extern "C" {
     fn xp_native_toolbar_prepare(operation: Prepare, request: Raw) -> bool;
     fn xp_native_recorded_source() -> *const recipe::Source;
-}
-unsafe fn prepare<T>(operation: Prepare, request: &mut T) -> bool {
-    xp_native_toolbar_prepare(operation, ptr::from_mut(request).cast())
 }
 
 /// Name the receipt on the panel, or none. The toolbar arena keeps it until the next draw.
@@ -371,31 +346,8 @@ impl Frame {
     #[inline(never)]
     unsafe fn prepare(request: &Request<'_>, view: &SceneView, paint: &Paint) -> Option<Self> {
         let mut frame = Self::new(request.deferred)?;
-        let ready = if request.reader.leaves.query(Query::DirectToolbar) != 0 {
-            let (layers, source) = record(request, view, paint)?;
-            frame.direct(layers, source, request.history)
-        } else {
-            let loan = Loan::new(paint);
-            let scene = list::Scene {
-                commands: view.commands,
-                count: view.command_count,
-                end: loan.end().cast(),
-            };
-            let receipt =
-                list::Receipt::save(scene, |h| loan.text(h), request.reader, request.popup);
-            frame.list(&mut List {
-                frame: ptr::null_mut(),
-                page: request.page,
-                scene: view,
-                paint,
-                popup: request.popup,
-                labels: request.labels.map_or(ptr::null(), ptr::from_ref),
-                history: request.history,
-                receipt: receipt.unwrap_or(ptr::null_mut()),
-                replay: list::xp_toolbar_list_replay,
-            })
-        };
-        if !ready {
+        let (layers, source) = record(request, view, paint)?;
+        if !frame.direct(layers, source, request.history) {
             return None;
         }
         frame.ready(
@@ -429,7 +381,30 @@ impl recipe::Resources for Live<'_> {
     }
 }
 
-/// Record the toolbar and compact its scene into the receipt that replays it.
+/// Whether a panel other than the UC8253 can show this toolbar again below a popup or a sleep
+/// picture. These panels keep the limit of their former list receipt: a head, one entry for each
+/// label and three copied strings had to fit behind the full commands.
+#[inline(never)]
+unsafe fn replayable(view: &SceneView, loan: &Loan<'_>) -> bool {
+    const HEAD: usize = 68;
+    const LABEL: usize = 8;
+    let commands = core::slice::from_raw_parts(view.commands, view.command_count.into());
+    let mut used = HEAD;
+    for c in commands.iter().filter(|c| c.kind == Kind::TextHandle as u8) {
+        used += LABEL;
+        if matches!(c.resource, TITLE | PROGRESS | HEADER) {
+            let text = loan.text(c.resource);
+            if text.is_null() {
+                return false;
+            }
+            used += CStr::from_ptr(text.cast()).to_bytes_with_nul().len();
+        }
+    }
+    used <= loan.end() as usize - commands.as_ptr_range().end as usize
+}
+
+/// Record the toolbar and compact its scene into the receipt that replays it. A null source
+/// shows a toolbar that nothing can replay.
 #[inline(never)]
 unsafe fn record(
     request: &Request<'_>,
@@ -437,6 +412,7 @@ unsafe fn record(
     paint: &Paint,
 ) -> Option<(Box<Layers>, *const recipe::Source)> {
     let loan = Loan::new(paint);
+    let kept = request.reader.leaves.query(Query::DirectToolbar) != 0 || replayable(view, &loan);
     let actions = request.labels.map(Actions::from);
     let (Staged(mut layers), receipt) = recipe::prepare(
         &mut Device::new(Staged::new),
@@ -458,7 +434,12 @@ unsafe fn record(
         || (*request.page).toolbar_image_state(),
     )?;
     layers.page = request.page;
-    Some((layers, ptr::addr_of!((*receipt.as_ptr()).source)))
+    let source = if kept {
+        ptr::addr_of!((*receipt.as_ptr()).source)
+    } else {
+        ptr::null()
+    };
+    Some((layers, source))
 }
 
 /// The dialog the reader has open now, or null.

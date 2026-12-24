@@ -487,13 +487,10 @@ hold an image or an error page, so the label operations are charged for both.
 ### The reader toolbar
 
 [toolbar_replay.py](toolbar_replay.py) measures the toolbar when its slots
-are in the policy. An X3 with either panel controller can run the measured
-image, so both receipts are charged everywhere:
+are in the policy. Every panel uses the same receipt:
 
-- `xp_toolbar_replay` is the direct toolbar. It rebuilds the page and never
-  the labels above it. `xp_toolbar_list_replay` copies its list through
-  `captureSleepList`, and the list copies the picture of the reader root.
-- While the panel still owes the baseline of a toolbar, both receipts lend
+- `xp_toolbar_replay` rebuilds the page and never the labels above it.
+- While the panel still owes the baseline of a toolbar, the receipt lends
   the rows of that pending update. The SDK gives its reference back through
   `DeferredBaseline.release`, which is a stored call of its own.
 - The audit reads both row tables from the ELF, checks each function that

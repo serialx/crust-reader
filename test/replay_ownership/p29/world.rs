@@ -1,4 +1,4 @@
-//! The panel, the page, the native list and the renderer are doubles. The update is the live one.
+//! The panel, the page and the renderer are doubles. The update is the live one.
 #![allow(dead_code)]
 extern crate self as xp_core;
 
@@ -30,6 +30,26 @@ type Raw8 = *mut u8;
 #[global_allocator]
 static HEAP: Heap = Heap;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Panel {
+    #[default]
+    Uc8253,
+    /// X3 with the other controller.
+    Uc8279d,
+    /// X4 whose owner closes a refused window itself.
+    Uc8279X4,
+    Ssd1677,
+}
+const PANELS: [Panel; 4] = [
+    Panel::Uc8253,
+    Panel::Uc8279d,
+    Panel::Uc8279X4,
+    Panel::Ssd1677,
+];
+fn wide() -> bool {
+    matches!(world(|w| w.panel.get()), Panel::Uc8279X4 | Panel::Ssd1677)
+}
+
 #[derive(Default)]
 struct World {
     log: RefCell<String>,
@@ -40,11 +60,10 @@ struct World {
     orientation: Cell<u8>,
     refuse_install: Cell<bool>,
     refuse_defer: Cell<bool>,
-    refuse_list: Cell<bool>,
+    panel: Cell<Panel>,
     refuse_strip: Cell<bool>,
     move_fonts: Cell<bool>,
     no_window: Cell<bool>,
-    list_bands: Cell<u32>,
 }
 #[repr(C)]
 struct Baseline {
@@ -123,7 +142,7 @@ mod app {
             impl BandGeometry {
                 pub fn current() -> Self {
                     Self {
-                        width: 792,
+                        width: if crate::wide() { 800 } else { 792 },
                         height: 528,
                         stride: 99,
                     }
@@ -160,14 +179,22 @@ mod app {
             pub mod physical {
                 pub enum Query {
                     Inverted,
+                    DirectToolbar,
+                    IsUc8279,
                 }
                 pub trait Physical {
                     fn query(&self, query: Query) -> u32;
                     fn source(&self, source: *mut crate::display_source::DisplaySource) -> bool;
                 }
                 impl Physical for super::super::abi::XpEpubLeaves {
-                    fn query(&self, _: Query) -> u32 {
-                        crate::world(|w| w.inverted.get().into())
+                    fn query(&self, query: Query) -> u32 {
+                        use crate::Panel::*;
+                        let panel = crate::world(|w| w.panel.get());
+                        u32::from(match query {
+                            Query::Inverted => crate::world(|w| w.inverted.get()),
+                            Query::DirectToolbar => panel == Uc8253,
+                            Query::IsUc8279 => matches!(panel, Uc8279d | Uc8279X4),
+                        })
                     }
                     fn source(&self, source: *mut crate::display_source::DisplaySource) -> bool {
                         unsafe { crate::panel_source(source) }
@@ -263,20 +290,6 @@ mod app {
                     }
                 }
             }
-            pub mod list {
-                use super::super::EpubSession;
-                #[repr(C)]
-                pub struct Receipt {
-                    pub source: super::recipe::Source,
-                    pub pad: [usize; 9],
-                    pub reader: *const EpubSession,
-                }
-                impl Receipt {
-                    pub fn reader(&self) -> *const EpubSession {
-                        self.reader
-                    }
-                }
-            }
             pub mod direct {
                 use super::*;
                 pub struct Plan(pub u8);
@@ -320,15 +333,7 @@ mod app {
             }
             #[derive(Clone, Copy, Debug)]
             pub enum Prepare {
-                List,
-                ListRows,
-                ListDone,
-                ListDrop,
                 Defer,
-            }
-            pub struct List {
-                pub frame: Raw,
-                pub source: *const recipe::Source,
             }
             pub const UPDATE: usize = 280;
             unsafe fn xp_native_recorded_source() -> *const recipe::Source {
@@ -342,61 +347,15 @@ mod app {
                 });
                 world(|w| w.recorded.set(source.cast()));
             }
-            /// The native list keeps its own source pointer in the storage that the update lends.
-            #[repr(C)]
-            struct NativeList(*const recipe::Source, bool);
-            #[repr(C)]
-            struct Rows(*mut NativeList, *mut u8, i32, i32);
-            #[repr(C)]
-            struct Done(*mut NativeList, *const recipe::Source, u32);
-            #[repr(C)]
-            struct Defer(*mut NativeList, *mut Baseline);
-            unsafe fn xp_native_toolbar_prepare(operation: Prepare, request: Raw) -> bool {
-                match operation {
-                    Prepare::List => {
-                        let r = &*request.cast::<List>();
-                        note("list+");
-                        r.frame
-                            .cast::<NativeList>()
-                            .write(NativeList(r.source, true));
-                        !world(|w| w.refuse_list.get())
-                    }
-                    Prepare::ListRows => {
-                        let r = &*request.cast::<Rows>();
-                        r.1.write_bytes(0x4c, (r.3 * 99) as usize);
-                        !(*r.0).0.is_null()
-                    }
-                    Prepare::ListDone => {
-                        let r = &mut *request.cast::<Done>();
-                        r.1 = (*r.0).0;
-                        r.2 = world(|w| w.list_bands.get());
-                        publish_source(r.1);
-                        true
-                    }
-                    Prepare::ListDrop => {
-                        note("list-");
-                        if (*request.cast::<NativeList>()).1 {
-                            note("source-");
-                        }
-                        true
-                    }
-                    Prepare::Defer => {
-                        let r = &*request.cast::<Defer>();
-                        if world(|w| w.refuse_defer.get()) {
-                            note("defer?");
-                            return false;
-                        }
-                        note("defer");
-                        if let Some(list) = r.0.as_mut() {
-                            list.1 = false;
-                        }
-                        world(|w| w.baseline.set(r.1));
-                        true
-                    }
+            unsafe fn xp_native_toolbar_prepare(operation: Prepare, baseline: Raw) -> bool {
+                let Prepare::Defer = operation;
+                if world(|w| w.refuse_defer.get()) {
+                    note("defer?");
+                    return false;
                 }
-            }
-            unsafe fn prepare<T>(operation: Prepare, request: &mut T) -> bool {
-                xp_native_toolbar_prepare(operation, ptr::from_mut(request).cast())
+                note("defer");
+                world(|w| w.baseline.set(baseline.cast()));
+                true
             }
             pub mod pending {
                 include!(env!("PENDING"));
@@ -406,24 +365,15 @@ mod app {
             pub(crate) unsafe fn show(
                 page: &FrozenPage,
                 source: *const recipe::Source,
-                direct: bool,
                 bands: u32,
                 previous: *const recipe::Source,
             ) -> Option<bool> {
                 let mut frame = pending::Frame::new(true)?;
                 let raw = ptr::from_ref(page).cast_mut();
-                let ready = if direct {
-                    let overlay = Some(Box::new(direct::Plan(0x0f)));
-                    let layers = Box::new(direct::Layers { page: raw, overlay });
-                    let mut history = crate::app::column_damage::History;
-                    frame.direct(layers, source, &mut history)
-                } else {
-                    let frame_raw = ptr::null_mut();
-                    frame.list(&mut List {
-                        frame: frame_raw,
-                        source,
-                    })
-                };
+                let overlay = Some(Box::new(direct::Plan(0x0f)));
+                let layers = Box::new(direct::Layers { page: raw, overlay });
+                let mut history = crate::app::column_damage::History;
+                let ready = frame.direct(layers, source, &mut history);
                 if !ready {
                     return None;
                 }
@@ -433,11 +383,7 @@ mod app {
                     NonNull::from(page),
                     ptr::from_mut(&mut 0u8).cast(),
                 );
-                if direct {
-                    crate::upload(page, bands);
-                } else {
-                    world(|w| w.list_bands.set(bands));
-                }
+                crate::upload(page, bands);
                 Some(frame.release(previous))
             }
         }
@@ -529,7 +475,7 @@ unsafe extern "C" fn freeink_x3_abandon_band() {
 
 use app::epub::{
     render_resources::renderer::FrozenPage,
-    toolbar_bands::{list, pending, recipe, show},
+    toolbar_bands::{pending, recipe, show},
     EpubSession,
 };
 
@@ -546,7 +492,11 @@ unsafe fn panel_source(source: *mut display_source::DisplaySource) -> bool {
     note("source+");
     let s = &*source;
     assert!(s.struct_size as usize == size_of::<display_source::DisplaySource>());
-    assert!(s.capacity == 80 * 99 && s.rows == 80 && s.width == 792);
+    assert!(
+        s.capacity == 80 * 99
+            && s.rows == 80
+            && usize::from(s.width) == if wide() { 800 } else { 792 }
+    );
     world(|w| w.installed.set(source));
     if world(|w| w.move_fonts.get()) {
         GENERATION.fetch_add(1, Ordering::Relaxed);
@@ -596,7 +546,6 @@ unsafe fn settle() {
 struct Case {
     page: FrozenPage,
     direct: recipe::Receipt,
-    list: list::Receipt,
     previous: recipe::Source,
 }
 static READER: EpubSession = EpubSession;
@@ -615,32 +564,19 @@ impl Case {
                 source: source(ptr::null_mut()),
                 reader: reader.cast_mut().cast(),
             },
-            list: list::Receipt {
-                source: source(ptr::null_mut()),
-                pad: [0; 9],
-                reader,
-            },
             previous: source(ptr::null_mut()),
         });
         case.direct.source.owner.0 = ptr::from_mut(&mut case.direct).cast();
-        case.list.source.owner.0 = ptr::from_mut(&mut case.list).cast();
         case
     }
-    fn receipt(&self, direct: bool) -> *const recipe::Source {
-        if direct {
-            &self.direct.source
-        } else {
-            &self.list.source
-        }
+    fn receipt(&self) -> *const recipe::Source {
+        &self.direct.source
     }
-    unsafe fn show(&self, direct: bool, bands: u32) -> Option<bool> {
-        show(
-            &self.page,
-            self.receipt(direct),
-            direct,
-            bands,
-            &self.previous,
-        )
+    unsafe fn show(&self, bands: u32) -> Option<bool> {
+        self.show_as(self.receipt(), bands)
+    }
+    unsafe fn show_as(&self, source: *const recipe::Source, bands: u32) -> Option<bool> {
+        show(&self.page, source, bands, &self.previous)
     }
     fn held(&self) -> u32 {
         self.page.0.get() - 1
@@ -666,21 +602,19 @@ unsafe extern "C" fn settle_and_read(raw: Raw, rows: *mut app::scene::list::Rows
     read(raw, rows);
 }
 
-unsafe fn borrow(case: &Case, direct: bool, visit: app::scene::list::Use) -> Option<u8> {
+unsafe fn borrow(case: &Case, visit: app::scene::list::Use) -> Option<u8> {
     let mut first = 0u8;
-    let source = case.receipt(direct).cast();
+    let source = case.receipt().cast();
     pending::borrow(source, visit, ptr::from_mut(&mut first).cast()).then_some(first)
 }
 
-unsafe fn idle(direct: bool) {
+unsafe fn idle() {
     let case = Case::new();
-    assert_eq!(case.show(direct, 7), Some(true));
-    let expected = if direct {
+    assert_eq!(case.show(7), Some(true));
+    assert_eq!(
+        events(),
         "source+ geometry open publish \"Reader toolbar bands=7\" defer"
-    } else {
-        "list+ geometry open publish \"Reader toolbar bands=7\" defer"
-    };
-    assert_eq!(events(), expected);
+    );
     assert_eq!(case.held(), 1);
     // A close, a percent dialog or sleep can still find the page.
     let page = NonNull::from(&case.page);
@@ -688,50 +622,29 @@ unsafe fn idle(direct: bool) {
     assert!(!pending::matches(&READER, page, 1));
     let other = FrozenPage(Cell::new(1), 0);
     assert!(!pending::matches(&READER, NonNull::from(&other), 0));
-    assert_eq!(
-        borrow(&case, direct, Some(read)),
-        Some(if direct { 0x0f } else { 0x4c })
-    );
-    assert!(borrow(&case, !direct, Some(read)).is_none() && borrow(&case, direct, None).is_none());
+    assert_eq!(borrow(&case, Some(read)), Some(0x0f));
+    assert!(borrow(&case, None).is_none());
     assert_eq!((events().as_str(), case.held()), ("", 1));
     // Another screen covers the toolbar, but the panel still needs its rows.
     world(|w| w.recorded.set(&raw const case.previous as _));
     assert!(pending::page().is_none() && !pending::matches(&READER, page, 0));
     settle();
-    let expected = if direct {
-        "close page- plan- strip-"
-    } else {
-        "close page- list-"
-    };
-    assert_eq!((events().as_str(), case.held()), (expected, 0));
-    assert!(pending::page().is_none() && borrow(&case, direct, Some(read)).is_none());
+    assert_eq!(
+        (events().as_str(), case.held()),
+        ("close page- plan- strip-", 0)
+    );
+    assert!(pending::page().is_none() && borrow(&case, Some(read)).is_none());
 }
 
-unsafe fn screenshot(direct: bool) {
+/// A toolbar without room for its receipt is shown, but nothing can find its page.
+unsafe fn unrecorded() {
     let case = Case::new();
-    case.show(direct, 7);
-    events();
-    let ink = if direct { 0x0f } else { 0x4c };
-    assert_eq!(borrow(&case, direct, Some(settle_and_read)), Some(ink));
-    assert_eq!(case.held(), 0);
-    let expected = if direct {
-        "close page- plan- strip-"
-    } else {
-        "close page- list-"
-    };
-    assert_eq!(events(), expected);
-}
-
-unsafe fn interrupted() {
-    let case = Case::new();
-    assert_eq!(case.show(true, 6), Some(false));
-    // The old picture stays the source. The panel can still keep the rows of the failed one.
-    assert_eq!(world(|w| w.recorded.get()), &raw const case.previous as _);
+    assert_eq!(case.show_as(ptr::null(), 7), Some(true));
     assert_eq!(
         events(),
-        "source+ geometry open publish \"Reader toolbar bands=6\" defer"
+        "source+ geometry open forget \"Reader toolbar bands=7\" defer"
     );
-    assert!(pending::page().is_none() && borrow(&case, true, Some(read)).is_none());
+    assert!(pending::page().is_none() && borrow(&case, Some(read)).is_none());
     settle();
     assert_eq!(
         (events().as_str(), case.held()),
@@ -739,30 +652,53 @@ unsafe fn interrupted() {
     );
 }
 
-unsafe fn no_baseline(direct: bool) {
+unsafe fn screenshot() {
+    let case = Case::new();
+    case.show(7);
+    events();
+    assert_eq!(borrow(&case, Some(settle_and_read)), Some(0x0f));
+    assert_eq!(case.held(), 0);
+    assert_eq!(events(), "close page- plan- strip-");
+}
+
+unsafe fn interrupted() {
+    let case = Case::new();
+    // Only the UC8253 has a previous toolbar to go back to.
+    let committed = world(|w| w.panel.get()) != Panel::Uc8253;
+    assert_eq!(case.show(6), Some(committed));
+    // The old picture stays the source. The panel can still keep the rows of the failed one.
+    assert_eq!(world(|w| w.recorded.get()), &raw const case.previous as _);
+    assert_eq!(
+        events(),
+        "source+ geometry open publish \"Reader toolbar bands=6\" defer"
+    );
+    assert!(pending::page().is_none() && borrow(&case, Some(read)).is_none());
+    settle();
+    assert_eq!(
+        (events().as_str(), case.held()),
+        ("close page- plan- strip-", 0)
+    );
+}
+
+unsafe fn no_baseline() {
     let case = Case::new();
     world(|w| w.refuse_defer.set(true));
-    assert_eq!(case.show(direct, 7), Some(true));
-    let expected = if direct {
-        "source+ geometry open publish \"Reader toolbar bands=7\" defer? close page- source- plan- strip-"
-    } else {
-        "list+ geometry open publish \"Reader toolbar bands=7\" defer? close page- list- source-"
-    };
+    assert_eq!(case.show(7), Some(true));
+    let expected = "source+ geometry open publish \"Reader toolbar bands=7\" defer? close page- source- plan- strip-";
     assert_eq!((events().as_str(), case.held()), (expected, 0));
 }
 
 unsafe fn refused() {
-    let set = |f: fn(&World) -> &Cell<bool>, direct: bool, expected: &str| {
+    let set = |f: fn(&World) -> &Cell<bool>, expected: &str| {
         let case = Case::new();
         world(|w| f(w).set(true));
-        assert_eq!(case.show(direct, 7), None);
+        assert_eq!(case.show(7), None);
         assert_eq!((events().as_str(), case.held()), (expected, 0));
         world(|w| f(w).set(false));
     };
-    set(|w| &w.refuse_strip, true, "plan-");
-    set(|w| &w.refuse_install, true, "source? plan- strip-");
-    set(|w| &w.move_fonts, true, "source+ source- plan- strip-");
-    set(|w| &w.refuse_list, false, "list+ list- source-");
+    set(|w| &w.refuse_strip, "plan-");
+    set(|w| &w.refuse_install, "source? plan- strip-");
+    set(|w| &w.move_fonts, "source+ source- plan- strip-");
 }
 
 unsafe fn feed() {
@@ -772,7 +708,7 @@ unsafe fn feed() {
         page: ptr::from_ref(&case.page).cast_mut(),
         overlay: Some(Box::new(app::epub::toolbar_bands::direct::Plan(1))),
     });
-    assert!(frame.direct(layers, case.receipt(true), &mut app::column_damage::History));
+    assert!(frame.direct(layers, case.receipt(), &mut app::column_damage::History));
     let source = &*world(|w| w.installed.get());
     let paint = source.paint.unwrap();
     let mut other = [0u8; 80 * 99];
@@ -786,7 +722,9 @@ unsafe fn feed() {
         (source.scratch, 480, 49),
     ] {
         assert_eq!(paint(source.ctx, out, first, count), 1);
-        assert_eq!(events(), "abandon");
+        // The X4 owner closes a refused window itself.
+        let closed = world(|w| w.panel.get()) == Panel::Uc8279X4;
+        assert_eq!(events(), if closed { "" } else { "abandon" });
     }
     assert_eq!(paint(source.ctx, source.scratch, 480, 48), 0);
     // Only the first band is fixed.
@@ -826,31 +764,34 @@ unsafe fn case(run: impl FnOnce()) {
     run();
 }
 
+/// Inverted, orientation, and whether the screen has no column window.
+const SCREENS: [(bool, u8, bool); 4] = [
+    (false, 0, false),
+    (true, 0, false),
+    (false, 1, false),
+    (true, 0, true),
+];
+
 fn main() {
     let mut cases = 0;
     unsafe {
-        for (inverted, orientation, no_window) in [
-            (false, 0, false),
-            (true, 0, false),
-            (false, 1, false),
-            (true, 0, true),
-        ] {
+        for (panel, (inverted, orientation, no_window)) in
+            PANELS.into_iter().flat_map(|p| SCREENS.map(|s| (p, s)))
+        {
             world(|w| {
+                w.panel.set(panel);
                 w.inverted.set(inverted);
                 w.orientation.set(orientation);
                 w.no_window.set(no_window);
             });
             if orientation == 0 {
-                for direct in [true, false] {
-                    case(|| idle(direct));
-                    cases += 1;
-                }
+                case(|| idle());
+                cases += 1;
             }
-            for direct in [true, false] {
-                case(|| screenshot(direct));
-                case(|| no_baseline(direct));
-                cases += 2;
-            }
+            case(|| unrecorded());
+            case(|| screenshot());
+            case(|| no_baseline());
+            cases += 3;
             case(|| interrupted());
             case(|| refused());
             case(|| feed());

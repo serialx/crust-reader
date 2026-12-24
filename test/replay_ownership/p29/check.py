@@ -1,6 +1,6 @@
 """Run the live toolbar update from install to baseline against a scripted panel.
 
-Every case checks the order of the panel, page and native list calls, and that all blocks are freed.
+Every case checks the order of the panel and page calls, and that all blocks are freed.
 """
 import os
 from pathlib import Path
@@ -17,6 +17,8 @@ FAULTS = (
     ("source kept after a drop", "leaves().source(ptr::null_mut());", ""),
     ("published before a complete upload", "bands as usize >= ", "bands as usize + 1 >= "),
     ("feed without a check", "first == g.first() && count == g.first_rows()", "true"),
+    ("one answer for every panel", "complete || leaves().query(Query::DirectToolbar) == 0", "complete"),
+    ("X4 window closed twice", "g.width != 800 || ", "true || "),
     ("page kept after a drop", "xp_epub_release_page(self.page);", ""),
 )
 

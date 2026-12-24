@@ -14,7 +14,6 @@ import toolbar_replay as toolbar
 
 WRITERS = {
     toolbar.ROOT: (toolbar.MODULE + "record", toolbar.SESSION + "prepare_toolbar"),
-    toolbar.LIST_ROOT: (f"<{toolbar.MODULE}pending::Frame>::prepare",),
     toolbar.PAINT: (toolbar.DELIVER,),
     toolbar.PENDING_PAINT: (toolbar.BORROW,),
     toolbar.FEED: (f"<{toolbar.MODULE}pending::Direct>::new",),
@@ -22,24 +21,13 @@ WRITERS = {
 }
 
 
-class Dialogs:
-    """The names of dialog_routes.py that the toolbar uses."""
-    raster, copy, fresh, prepare = "raster", "copy list", "fresh", "list prepare"
-    own = {kind: "list " + kind for kind in (*toolbar.OPERATIONS, "redrawScratch", "planBytes")}
-
-    @staticmethod
-    def detached(n, kind, base):
-        return base[kind] if n == "use" else None
-
-
 def routes():
     r = toolbar.Routes.__new__(toolbar.Routes)
-    r.direct, r.fixed, r.dialogs = defaultdict(set), defaultdict(set), Dialogs()
+    r.direct, r.fixed, r.fresh = defaultdict(set), defaultdict(set), "fresh"
     r.pages = {kind: {"xp_epub_" + kind, "xp_reader_action_" + kind} for kind in toolbar.OPERATIONS}
     r.page = {kind: {"xp_epub_" + kind} for kind in toolbar.OPERATIONS}
     r.names = {n: "slot " + n for names in r.pages.values() for n in names}
     r.reset, r.scene = popups.RESET, {"valid", "paint"}
-    r.raster, r.labels, r.below, r.free, r.drop = "raster", "labels", "below", "free", "drop"
     return r
 
 
@@ -106,7 +94,9 @@ class ToolbarReplay(unittest.TestCase):
                 with self.subTest(new=name), self.assertRaisesRegex(ConfigError, "Review writers of"):
                     toolbar.evidence(functions, {**blocks, "other": extra}, b"")
             with self.assertRaisesRegex(ConfigError, "Missing toolbar table"):
-                toolbar.evidence(functions, {**blocks, toolbar.ROOT: ""}, b"")
+                # The receipt also holds the inlined writer of the pending rows.
+                kept = "\n".join(line for line in blocks[toolbar.ROOT].splitlines() if toolbar.PENDING_PAINT in line)
+                toolbar.evidence(functions, {**blocks, toolbar.ROOT: kept}, b"")
 
     def test_every_request_is_pinned(self):
         functions, blocks, words = linked(toolbar.REQUESTS)
@@ -120,15 +110,14 @@ class ToolbarReplay(unittest.TestCase):
                             ConfigError, "Review toolbar requests"):
                         toolbar.evidence(functions, {**blocks, caller: block}, b"")
 
-    def test_the_release_may_also_defer(self):
+    def test_the_release_may_defer_the_update_itself(self):
         release = f"<{toolbar.MODULE}pending::Frame>::release"
-        functions, blocks, words = linked({n: op for n, op in toolbar.REQUESTS.items() if n != toolbar.DEFER_REQUEST})
-        both = blocks[release] + blocks[release].replace("li\ta0,2", "li\ta0,4")
+        functions, blocks, words = linked({release: 0})
         with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
-            toolbar.evidence(functions, {**blocks, release: both}, b"")
-            # Neither request may be missing, and no other one may join them.
-            for body in (blocks[release], both.replace("li\ta0,2", "li\ta0,4"), both.replace("li\ta0,4", "li\ta0,3"),
-                         both + blocks[release].replace("li\ta0,2", "li\ta0,1")):
+            toolbar.evidence(functions, blocks, b"")
+            # The request may not be missing, and no other one may take its place or join it.
+            once = blocks[release]
+            for body in ("", once.replace("li\ta0,0", "li\ta0,1"), once + once.replace("li\ta0,0", "li\ta0,1")):
                 with self.subTest(body=body), self.assertRaisesRegex(ConfigError, "Review toolbar requests"):
                     toolbar.evidence(functions, {**blocks, release: body}, b"")
 
@@ -154,33 +143,27 @@ class ToolbarReplay(unittest.TestCase):
         two = {"a": "1: li\ta0,3\n" + call + "1: li\ta0,4\n" + call}
         self.assertEqual(popups.requests(two, "entry"), {("a", 3), ("a", 4)})
 
-    def test_the_arms_of_both_receipts(self):
+    def test_the_arms_of_the_receipt(self):
         r = routes()
         r.direct[toolbar.DELIVER] = {"reset"}
         out = r.outgoing
-        self.assertEqual(out(toolbar.DIRECT, toolbar.DELIVER, "visit"), {"reset", "visit"})
-        self.assertEqual(out(toolbar.DIRECT, toolbar.DELIVER, None), {"reset"})
-        self.assertEqual(out(toolbar.LIST, toolbar.DELIVER, None), {"reset", "list redrawScratch"})
-        self.assertEqual(out(toolbar.PENDING, toolbar.BORROW, "visit"), {"visit"})
-        self.assertEqual(out(toolbar.DIRECT, toolbar.PAINT, None), {"xp_toolbar_band"})
-        self.assertEqual(out(toolbar.LIST, toolbar.PAINT, None), {"list band"})
-        # The direct toolbar rebuilds the page. The list also holds the labels.
-        self.assertEqual(out(toolbar.DIRECT, r.reset, None), {"xp_epub_release"})
-        self.assertEqual(out(toolbar.LIST, r.reset, None), r.pages["release"])
-        self.assertEqual(out(toolbar.DIRECT, toolbar.ROWS + "prepare", None), {"xp_epub_prepare"})
-        self.assertEqual(out(toolbar.DIRECT, "xp_ui_plan_scene", None), {"valid", "paint"})
-        self.assertIsNone(out(toolbar.LIST, "xp_ui_plan_scene", None))
-        self.assertEqual(out(toolbar.LIST, toolbar.PREPARE, None), {"copy list"})
-        self.assertIsNone(out(toolbar.DIRECT, "other", None))
+        self.assertEqual(out(toolbar.DELIVER, "visit"), {"reset", "visit"})
+        self.assertEqual(out(toolbar.DELIVER, None), {"reset"})
+        self.assertEqual(out(toolbar.BORROW, "visit"), {"visit"})
+        self.assertEqual(out(toolbar.PAINT, None), {"xp_toolbar_band"})
+        # The toolbar rebuilds the page, not the labels above it.
+        self.assertEqual(out(r.reset, None), {"xp_epub_release"})
+        self.assertEqual(out(toolbar.ROWS + "prepare", None), {"xp_epub_prepare"})
+        self.assertEqual(out("xp_ui_plan_scene", None), {"valid", "paint"})
+        self.assertEqual(out(toolbar.PREPARE, None), set())
+        self.assertIsNone(out("other", None))
 
     def test_unknown_rows_stop_the_audit(self):
         r = routes()
-        self.assertEqual(r.rows(toolbar.LIST, "any", "PresentationRows.paint"), {toolbar.PAINT, toolbar.PENDING_PAINT})
-        self.assertEqual(r.rows(toolbar.DIRECT, "fresh", "band"), set())
-        self.assertEqual(r.rows(toolbar.LIST, "use", "band"), r.pages["band"])
-        for group, n in ((toolbar.DIRECT, "use"), (toolbar.LIST, "other")):
-            with self.assertRaisesRegex(ConfigError, "Unresolved rows in the toolbar replay"):
-                r.rows(group, n, "band")
+        self.assertEqual(r.rows("any", "PresentationRows.paint"), {toolbar.PAINT, toolbar.PENDING_PAINT})
+        self.assertEqual(r.rows("fresh", "band"), set())
+        with self.assertRaisesRegex(ConfigError, "Unresolved rows in the toolbar replay"):
+            r.rows("other", "band")
 
     def test_only_a_later_sleep_picture_rebuilds_the_strip(self):
         r = routes()
@@ -190,17 +173,15 @@ class ToolbarReplay(unittest.TestCase):
             return {None: ((slot,), 0)}
 
         def below(root):
-            return r.below_receipt(behind, root, lambda n: ((n,), 0), len)
+            return r.below_receipt(behind, root)
 
-        for root, rebuilt in ((toolbar.ROOT, False), (toolbar.LIST_ROOT, False), (toolbar.FEED, False),
-                              (toolbar.OPERATIONS["prepare"], True), ("list prepare", True)):
+        for root, rebuilt in ((toolbar.ROOT, False), (toolbar.FEED, False), (toolbar.OPERATIONS["prepare"], True)):
             nested, tails = below(root)
             for name in r.pages["prepare"]:
                 self.assertEqual(nested[name][None][0], ("slot " + name,) if rebuilt else (name,))
             # A receipt continues into the page. Its finished rows do not.
-            self.assertEqual({toolbar.PAGE, toolbar.READER} <= set(nested), root in toolbar.ROOTS)
+            self.assertEqual(toolbar.PAGE in nested, root in toolbar.ROOTS)
             self.assertEqual((toolbar.DELIVER, r.reset) in tails, root in toolbar.ROOTS)
-        self.assertEqual(tails[toolbar.DROP, toolbar.PREPARE][0], (toolbar.PREPARE, "drop", "free", "drop"))
 
     def test_the_model_lock_is_found_by_its_call(self):
         name = "ActivityManager::begin(int)::{lambda()#%d}::_FUN()"

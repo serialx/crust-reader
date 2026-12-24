@@ -4,7 +4,7 @@
 //! holder started.
 use super::{
     direct::{self, replay_over, Layers},
-    list, publish_source, recipe, xp_native_recorded_source, Prepare, Raw,
+    publish_source, recipe, xp_native_recorded_source, Prepare, Raw,
 };
 use crate::{
     app::{
@@ -53,7 +53,7 @@ pub(super) struct Baseline {
     transfer: *mut c_void,
 }
 
-/// The direct toolbar: the page, one plan above it and the strip that the panel reads.
+/// The page, one plan above it and the strip that the panel reads.
 struct Direct {
     layers: Box<Layers>,
     strip: Strip,
@@ -66,34 +66,24 @@ struct Direct {
 }
 
 const BODY: usize = 248;
-union Body {
-    /// ListBandPresentation, built and dropped by RustEpubResources.cpp.
-    list: MaybeUninit<[u32; BODY / 4]>,
-    direct: ManuallyDrop<Direct>,
-}
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
-    Empty,
-    Direct,
-    List,
-}
+type Reserved = [MaybeUninit<u8>; BODY - size_of::<Option<Direct>>()];
 
 #[repr(C)]
 struct Update {
-    body: Body,
+    body: Option<Direct>,
+    _reserved: Reserved,
     baseline: Baseline,
     page: *mut FrozenPage,
     open: ManuallyDrop<OpenPage>,
     references: u32,
-    /// The receipt that this update put on the panel.
+    /// The receipt that this update put on the panel. Null if nothing can replay it.
     source: *const recipe::Source,
-    kind: Kind,
     deferred: bool,
 }
 #[cfg(target_pointer_width = "32")]
 const _: () = {
     // One heap block of the former native size, so fixed heap marks do not move.
-    assert!(size_of::<Update>() == super::UPDATE && size_of::<Direct>() <= BODY);
+    assert!(size_of::<Update>() == super::UPDATE);
     assert!(core::mem::offset_of!(Update, baseline) == BODY && align_of::<Update>() == 4);
 };
 
@@ -233,7 +223,10 @@ unsafe extern "C" fn xp_toolbar_feed(raw: Raw, dest: *mut u8, y: u16, n: u16) ->
             frame.paint(dest, y.into(), n.into())
         };
     if !valid {
-        freeink_x3_abandon_band();
+        // The X4 owner closes a refused window itself.
+        if g.width != 800 || leaves().query(Query::IsUc8279) == 0 {
+            freeink_x3_abandon_band();
+        }
         return 1;
     }
     if frame.inverted {
@@ -245,27 +238,6 @@ unsafe extern "C" fn xp_toolbar_feed(raw: Raw, dest: *mut u8, y: u16, n: u16) ->
     0
 }
 
-/// Paint rows of the native list, or tell how its upload ended.
-#[repr(C)]
-struct ListRows {
-    frame: *mut Body,
-    out: *mut u8,
-    first: i32,
-    count: i32,
-}
-#[repr(C)]
-struct ListDone {
-    frame: *mut Body,
-    source: *const recipe::Source,
-    bands: u32,
-}
-#[repr(C)]
-struct Defer {
-    /// Null for the direct toolbar.
-    list: *mut Body,
-    baseline: *mut Baseline,
-}
-
 impl Update {
     /// The panel only knows the baseline inside the update.
     unsafe fn of(baseline: *mut Baseline) -> *mut Self {
@@ -274,27 +246,12 @@ impl Update {
             .cast()
     }
     unsafe fn paint(&mut self, out: *mut u8, first: i32, count: i32) -> bool {
-        match self.kind {
-            Kind::Direct => self.body.direct.paint(out, first, count),
-            Kind::List => super::prepare(
-                Prepare::ListRows,
-                &mut ListRows {
-                    frame: &mut self.body,
-                    out,
-                    first,
-                    count,
-                },
-            ),
-            Kind::Empty => false,
-        }
+        self.body
+            .as_ref()
+            .is_some_and(|toolbar| toolbar.paint(out, first, count))
     }
     unsafe fn reader(&self) -> *const c_void {
-        let owner = (*self.source).owner.get();
-        if self.kind == Kind::Direct {
-            (*owner.cast::<recipe::Receipt>()).reader()
-        } else {
-            (*owner.cast::<list::Receipt>()).reader().cast()
-        }
+        (*(*self.source).owner.get().cast::<recipe::Receipt>()).reader()
     }
     /// Give one reference back. The last one frees the update.
     unsafe fn release(this: *mut Self) {
@@ -311,17 +268,8 @@ impl Drop for Update {
             if !self.page.is_null() {
                 xp_epub_release_page(self.page);
             }
-            match self.kind {
-                Kind::Direct => ManuallyDrop::drop(&mut self.body.direct),
-                Kind::List => {
-                    super::xp_native_toolbar_prepare(
-                        Prepare::ListDrop,
-                        ptr::from_mut(&mut self.body).cast(),
-                    );
-                }
-                Kind::Empty => {}
-            }
         }
+        // The body goes last and takes its strip back from the panel.
     }
 }
 
@@ -395,9 +343,8 @@ impl Frame {
     pub(super) unsafe fn new(deferred: bool) -> Option<Self> {
         allocate(|out: *mut Update| {
             out.write(Update {
-                body: Body {
-                    list: MaybeUninit::uninit(),
-                },
+                body: None,
+                _reserved: [MaybeUninit::uninit(); size_of::<Reserved>()],
                 baseline: Baseline {
                     release: xp_toolbar_baseline_release,
                     transfer: ptr::null_mut(),
@@ -406,7 +353,6 @@ impl Frame {
                 open: ManuallyDrop::new(OpenPage::new()),
                 references: 1,
                 source: ptr::null(),
-                kind: Kind::Empty,
                 deferred,
             })
         })
@@ -424,22 +370,13 @@ impl Frame {
         let Some(direct) = Direct::new(layers) else {
             return false;
         };
-        self.0.body.direct = ManuallyDrop::new(direct);
-        self.0.kind = Kind::Direct;
         self.0.source = source;
-        let direct = ptr::from_mut(&mut *self.0.body.direct);
+        let direct: *mut Direct = self.0.body.insert(direct);
         if !Direct::install(direct) {
             return false;
         }
         (*direct).window(history);
         true
-    }
-
-    /// Build the native list in this update and lend it to the panel.
-    pub(super) unsafe fn list(&mut self, request: &mut super::List) -> bool {
-        request.frame = ptr::from_mut(&mut self.0.body).cast();
-        self.0.kind = Kind::List;
-        super::prepare(Prepare::List, request)
     }
 
     /// The panel can start. Touch now meets the new dialog, and a replay can share the page.
@@ -461,25 +398,15 @@ impl Frame {
     #[inline(never)]
     pub(super) unsafe fn release(mut self, previous: *const recipe::Source) -> bool {
         let update = &mut *self.0;
-        let (committed, bands) = if update.kind == Kind::Direct {
-            let bands = update.body.direct.calls;
-            let committed = bands as usize >= BandGeometry::current().height.div_ceil(ROWS);
-            if !committed {
-                // The refresh clears the source even when the upload fails.
-                update.source = ptr::null();
-            }
-            publish_source(if committed { update.source } else { previous });
-            (committed, bands)
-        } else {
-            let mut done = ListDone {
-                frame: &mut update.body,
-                source: ptr::null(),
-                bands: 0,
-            };
-            super::prepare(Prepare::ListDone, &mut done);
-            update.source = done.source;
-            (true, done.bands)
-        };
+        let bands = update.body.as_ref().map_or(0, |toolbar| toolbar.calls);
+        let complete = bands as usize >= BandGeometry::current().height.div_ceil(ROWS);
+        if !complete {
+            // The refresh clears the source even when the upload fails.
+            update.source = ptr::null();
+        }
+        publish_source(if complete { update.source } else { previous });
+        // Only the UC8253 has a previous toolbar to go back to.
+        let committed = complete || leaves().query(Query::DirectToolbar) == 0;
         log::message(
             leaves(),
             2,
@@ -497,24 +424,12 @@ impl Frame {
         // The panel finds the whole update again from its baseline.
         let update: *mut Update = &mut *self.0;
         let baseline = ptr::addr_of_mut!((*update).baseline);
-        let update = &mut *update;
-        let direct = update.kind == Kind::Direct;
-        if direct && !update.body.direct.installed {
+        let Some(toolbar) = (*update).body.as_mut().filter(|t| t.installed) else {
             return false;
-        }
-        let deferred = super::prepare(
-            Prepare::Defer,
-            &mut Defer {
-                list: if direct {
-                    ptr::null_mut()
-                } else {
-                    &mut update.body
-                },
-                baseline,
-            },
-        );
-        if deferred && direct {
-            (*update.body.direct).installed = false;
+        };
+        let deferred = super::xp_native_toolbar_prepare(Prepare::Defer, baseline.cast());
+        if deferred {
+            toolbar.installed = false;
         }
         deferred
     }

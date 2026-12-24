@@ -1,4 +1,4 @@
-//! Compact receipt for the direct UC8253 toolbar.
+//! Compact receipt for the reader toolbar.
 //!
 //! The parent module supplies the target types. `Ptr` and `Replay` are plain 4-byte pointers
 //! on the device. The host test supplies 4-byte handles, so both sides use the device layout.

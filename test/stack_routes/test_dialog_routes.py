@@ -1,4 +1,4 @@
-"""Guard the stored dialog replay: its writers, both parents and its released frame."""
+"""Guard the parent below a floating dialog, the native list copy and the replay of a dialog."""
 
 import unittest
 
@@ -8,7 +8,6 @@ from linked import ConfigError
 import replay
 import replay_owners as owners
 import replay_reader as reader
-from screen_stack import Image
 
 
 def native():
@@ -22,52 +21,28 @@ def native():
     def one(start, end=""):
         return next((n for n in names if n.startswith(start) and n.endswith(end)), start + end)
 
-    deliver, prepare, reset = dialog.ANON + "deliverDialog(", dialog.ANON + "SleepList::prepare(", "DetachedRows::reset("
-    direct[deliver] = {"RustActivityAdapter::captureDialogUnderlay(", "captureRestoredPercentPage(",
-                       "captureSleepList(", "PresentationSource::deliver(", reset}
-    direct[prepare] = {"ListBandPresentation::useDetachedUnderlay(", reset}
-    direct["captureRestoredPercentPage("] = {"page capture"}
-    direct[one(copy, "#1}::_FUN(void*)")] = {"delete list"}
-    direct["delete list"] = {reset}
-    direct[reset] = set()
+    direct[dialog.CAPTURE] = {dialog.UNDERLAY}
+    direct[dialog.UNDERLAY] = {"RustActivityAdapter::captureDialogUnderlay("}
+    direct[dialog.ANON + "SleepList::prepare("] = {"ListBandPresentation::useDetachedUnderlay(", "DetachedRows::reset("}
     return direct, one
 
 
 def routes():
-    direct, one = native()
-    result = dialog.Routes(direct, one)
-    result.base = {kind: {result.own[kind]} | reader.ROWS[kind] for kind in dialog.OPERATIONS}
-    return result
+    return dialog.Routes(*native())
+
+
+def ending(slot, visitor, repeat):
+    assert (visitor, repeat) == (None, True)
+    return {None: ((slot,), 0)}
 
 
 class DialogRoutes(unittest.TestCase):
-    def test_only_the_two_painters_store_the_record(self):
-        functions = {owners.DIALOG: dict(address="10")}
-        store = "4: addi a1,a1,16 # 10 <xp_dialog_replay>"
-        blocks = {**dict.fromkeys(dialog.WRITERS, store), owners.DIALOG: store, "other": "nop"}
-        self.assertEqual(dialog.writers(functions, blocks), sorted(dialog.WRITERS))
-        for changed in ({**blocks, "other": store}, {**blocks, dialog.WRITERS[1]: "nop"}):
-            with self.assertRaisesRegex(ConfigError, "dialog receipt writers"):
-                dialog.writers(functions, changed)
-
-    def test_a_retained_frame_stops_the_audit(self):
-        def image(cfa):
-            result = Image.__new__(Image)
-            result.frame = {dialog.ENTRY: 160, "native": 80}
-            result.proof, result.restored = {}, {}
-            result.blocks = {dialog.ENTRY: f"0 <{dialog.ENTRY}>:\n4:\tj\t10 <native>\n", "native": "10 <native>:\n"}
-            result.cfi = {0: [(0, cfa)]}
-            return result
-        row, = dialog.released(image("sp+0"), lambda _: "native")
-        self.assertEqual((row["caller"], row["callee"]), (dialog.ENTRY, "native"))
-        with self.assertRaisesRegex(ConfigError, "retained dialog preparation frame"):
-            dialog.released(image("sp+160"), lambda _: "native")
-
-    def test_changed_delivery_is_refused(self):
-        for caller, lost, reason in (("deliverDialog(", "captureRestoredPercentPage(", "dialog delivery"),
-                                     ("SleepList::prepare(", "DetachedRows::reset(", "list underlay")):
+    def test_a_changed_parent_is_refused(self):
+        for caller, lost, reason in ((dialog.CAPTURE, dialog.UNDERLAY, "parent of a dialog"),
+                                     (dialog.UNDERLAY, "RustActivityAdapter::captureDialogUnderlay(", "parent of a dialog"),
+                                     (dialog.ANON + "SleepList::prepare(", "DetachedRows::reset(", "list underlay")):
             direct, one = native()
-            direct[dialog.ANON + caller].discard(lost)
+            direct[caller].discard(lost)
             with self.assertRaisesRegex(ConfigError, reason):
                 dialog.Routes(direct, one)
 
@@ -75,28 +50,38 @@ class DialogRoutes(unittest.TestCase):
         found = routes()
         self.assertEqual(reader.ROWS["prepare"], {"xp_epub_rows_prepare", "xp_epub_repeat_prepare",
                                                   "xp_reader_action_prepare"})
-        self.assertEqual(found.detached(found.adapter, "band"), {found.own["band"]})
-        self.assertEqual(found.detached(found.own["band"], "band"), {found.frozen_band})
+        self.assertEqual(found.detached("PresentationSource::deliver(", "band", reader.ROWS), {found.own["band"]})
+        self.assertEqual(found.detached(found.own["band"], "band", reader.ROWS), {found.frozen_band})
         for caller, kind in ((found.prepare, "prepare"), (found.underlay, "band"), (found.frozen_band, "band"),
                              (found.own["releasePixels"], "releasePixels")):
-            self.assertEqual(found.detached(caller, kind), {found.own[kind]} | reader.ROWS[kind])
-        self.assertIn(found.frozen["release"], found.detached(found.reset, "release"))
-        self.assertIsNone(found.detached("other", "band"))
+            self.assertEqual(found.detached(caller, kind, reader.ROWS), reader.ROWS[kind])
+        self.assertIn(found.frozen["release"], found.detached(found.reset, "release", reader.ROWS))
+        self.assertIsNone(found.detached("other", "band", reader.ROWS))
 
     def test_only_a_later_sleep_picture_builds_the_parent_again(self):
         found = routes()
-        def behind(slot, visitor, repeat):
-            self.assertEqual((visitor, repeat), (None, True))
-            return {None: ((slot,), 0)}
-        for root, rebuilt in ((owners.DIALOG, False), (found.prepare, True)):
-            nested, tails = found.parents(behind, root)
+        for rebuilt in (False, True):
+            nested = found.parents(ending, rebuilt)
             self.assertEqual(nested[found.list][None][0], ("RecordedList.parent",))
-            self.assertEqual(nested[found.page][None][0], ("EpubPage.parent",))
-            self.assertEqual(tails[found.prepare, found.prepare][0],
-                             ("RecordedList.rebuild",) if rebuilt else (found.prepare,))
-            for name in reader.ROWS["prepare"]:
-                self.assertEqual(nested[name][None][0] == (name,), not rebuilt)
-            self.assertEqual(tails[found.underlay, found.own["band"]][0], (found.own["band"], "RecordedList.pixels"))
+            self.assertEqual(nested[reader.ROOT][None][0], ("EpubPage.PresentationSource.replay",))
+            self.assertEqual(nested[found.prepare][None][0], ("RecordedList.rebuild",) if rebuilt else (found.prepare,))
+            self.assertEqual(nested[found.own["band"]][None][0], ("RecordedList.band",))
+            for kind, names in reader.ROWS.items():
+                for name in names:
+                    self.assertEqual(nested[name][None][0] == (name,), kind == "prepare" and not rebuilt)
+        self.assertLessEqual({n[0] for row in nested.values() for n in [row[None][0]] if n[0].startswith("RecordedList.")},
+                             set(found.entries()))
+
+    def test_the_first_paint_copies_the_parent(self):
+        page = ("task", dialog.PERCENT + "paint", dialog.CAPTURE)
+        interval = ("task", "settings", dialog.CAPTURE)
+        rows = list(routes().painting([("render", page), ("render", interval)], ending, len))
+        self.assertEqual({r["prefix"][1]: r["tail"] for r in rows},
+                         {page[1]: ("EpubPage.PresentationSource.replay",), "settings": (dialog.UNDERLAY, "RecordedList.parent")})
+        self.assertEqual([r["total"] for r in rows], [len(r["prefix"]) + len(r["tail"]) for r in rows])
+        for one in (page, interval):
+            with self.assertRaisesRegex(ConfigError, "Missing first paint"):
+                list(routes().painting([("render", one)], ending, len))
 
     def test_joined_rows_meet_both_ordinary_limits(self):
         def report(total):

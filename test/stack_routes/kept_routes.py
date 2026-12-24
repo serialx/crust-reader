@@ -14,7 +14,6 @@ import struct
 from linked import _elf_words, require
 import popup_layer as popups
 import toolbar_replay as toolbar
-import viewer_replay as viewer
 
 ROOT = Path(__file__).resolve().parents[2]
 ANON = "(anonymous namespace)::"
@@ -22,7 +21,7 @@ SIGNATURE = "(OwnedPresentation*, void (*)(void*, PresentationRows&), void*, Det
 # Every owner: the rows function, which ports as HomeKept.OwnedPresentation.rows and so on, and
 # the replay group with the same labels and freeze callback.
 RUST = {"xp_home_kept_rows": "Home", "xp_reader_list_kept_rows": "ReaderList", "xp_wifi_kept_rows": "Wifi",
-        "xp_modes_kept_rows": "Menu", "xp_delete_kept_rows": viewer.UNDERLAY}
+        "xp_modes_kept_rows": "Menu", "xp_delete_kept_rows": "Dialog"}
 PORT, RELEASE = "OwnedPresentation.rows", "OwnedPresentation.destroy"
 # The two modules lend the frozen rows with their own function and their own copy of a strip.
 READER = ("xp_ffi::app::epub::toolbar_bands::direct::deliver", toolbar.PAINT, "toolbar_bands/direct.rs:")
@@ -33,7 +32,8 @@ DELIVERY = {name: READER if group in ("Home", "ReaderList") else LIST for name, 
 MEMO = "xp_ffi::app::scene::list::memo::lend::<{}>::{{closure#0}}"
 LEND = "xp_ffi::app::scene::kept_list::lend_recorded"
 # Name of the rows function: the closure (MEMO.format of the operands) and the rebuild function.
-RECORDED = {}
+DIALOG = "xp_ffi::app::startup::replay::dialog::kept::"
+RECORDED = {"xp_delete_kept_rows": (MEMO.format(DIALOG + "Question"), DIALOG + "rebuild")}
 
 
 def lending(name):
@@ -41,13 +41,27 @@ def lending(name):
     return (name, LEND) if name in RECORDED else (name,)
 
 
-def recording(name, n, below):
+def again(name, frames, direct):
+    """The functions from the one that lends the rows to the one that records them.
+
+    The compiler joins the closure with lend_recorded while one list alone uses it.
+    """
+    closure, rebuild = RECORDED[name]
+    if closure in frames:
+        return LEND, closure, rebuild
+    others = {n for n, children in direct.items() if LEND in children} - {name}
+    require(not others, f"Missing {closure}, but {sorted(others)} lend their rows too")
+    return LEND, rebuild
+
+
+def recording(name, n, below, chain=()):
     """The calls of a kept list while it records its rows again, or None outside of its own steps."""
-    closure, rebuild = RECORDED.get(name, (None, None))
-    steps = {LEND: {closure}, closure: {rebuild}} if closure else {name: set()}
+    steps = {a: {b} for a, b in zip(chain, chain[1:])} or {name: set()}
     if n not in steps:
         return None
     return below - {DELIVERY[name][0]} | steps[n]  # The visitor runs after the rebuild.
+
+
 # These callers never find a kept list. A selection popup accepts only the exact
 # menu or list slot (replay_owners.py: exclusion). overlay.rs: submit makes a
 # layer instead when an owned screen is shown.

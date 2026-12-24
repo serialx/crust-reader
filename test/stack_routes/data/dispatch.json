@@ -1143,7 +1143,6 @@
   "ListBandPresentation::stamp(void (*)(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect), void*, XpUiCommand const&, XpUiRect, void (*)(void*))": {
     "source": "src/components/ListBandPresentation.cpp:138",
     "targets": [
-      "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::paint::paint::<xp_ui::keyboard::owner::PaintResources<xp_ffi::app::keyboard::NativeHost>>",
       "ListBandPresentation::footer(XpUiCommand const&, XpUiRect, MappedInputManager::Labels)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
       "freezeLibraryHeader(ListBandPresentation&, XpUiCommand const&, XpUiRect, char const*, XpLibraryHeader&)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
       "UpdateCanvas::rustResources()::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)"
@@ -1928,7 +1927,8 @@
   "xp_ui_plan_scene": {
     "source": "rust/crates/xp-ui/src/scene.rs:326",
     "targets": [
-      "ListBandPresentation::recordList(bool (*)(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect), void*)::{lambda(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)#1}::_FUN(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)"
+      "ListBandPresentation::recordList(bool (*)(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect), void*)::{lambda(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)#1}::_FUN(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)",
+      "xp_ffi::app::keyboard::replay::xp_keyboard_leaf"
     ]
   },
   "textsettings::present(textsettings::Frame const&, XpUiScene const&, XpUiPaint const&)": {
@@ -2089,6 +2089,12 @@
     "source": "rust/crates/xp-ffi/src/app/epub/option_popup.rs, Source::begin",
     "targets": [
       "ReaderOptionAccess::start(ReaderOptionAccess::Source const*, short, XpAppText*, XpUiRect*)"
+    ]
+  },
+  "xp_ffi::app::keyboard::replay::xp_keyboard_leaf": {
+    "source": "rust/crates/xp-ffi/src/app/keyboard/replay.rs, xp_keyboard_leaf",
+    "targets": [
+      "<xp_ui::keyboard::owner::PaintResources<xp_ffi::app::keyboard::NativeHost> as xp_ui::keyboard::owner::Resources>::paint"
     ]
   }
 }

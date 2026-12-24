@@ -82,7 +82,7 @@ OPERATIONS = {"band": "xp_reader_action_band", "release": "xp_reader_action_rele
               "prepare": "xp_reader_action_prepare", "releasePixels": "xp_reader_action_release_pixels"}
 
 # Every stored operation of a captured EPUB page. The percent dialog, the one user, copies
-# only that page (RustEpubResources.cpp: captureRestoredPercentPage), never an XTC page.
+# only that page (epub/children/percent.rs: percent_page), never an XTC page.
 ROWS = defaultdict(set)
 for _slot, _name in SLOTS.items():
     if ".DetachedRows." in _slot and _slot not in xtc.SLOTS:
@@ -196,7 +196,7 @@ class Reader:
         self.release_pixels = "xp_reader_action_release_pixels"
         self.list_action = one("ListBandPresentation::popup(")
         self.raster = one("ListBandPresentation::paintRows(")
-        self.capture = one("captureRestoredPercentPage(")
+        capture = one("xp_ffi::app::startup::replay::dialog::capture_parent")
         require({BODY, "xp_epub_page_actions"} <= direct[ROOT] and BODY in direct[xtc.ROOT]
                 and direct[NOTICE] == {BODY} and BODY in direct[viewer_page.ROOT]
                 and self.detach in direct[BODY] and self.prepare in direct[self.detach]
@@ -224,7 +224,7 @@ class Reader:
             if fixed:
                 self.fixed[caller].add(target)
 
-        call(self.capture, ROOT, "RustEpubResources.cpp:556")
+        call(capture, ROOT, "epub/children/percent.rs:495", False)
         # The page and its rows depend on the stored root, so outgoing() selects these targets.
         for page in PAGES:
             for line in ("717", "726"):  # A live visit, then a page without labels.
@@ -288,10 +288,10 @@ class Reader:
         """Whether only an EPUB page can be behind this root.
 
         The capture below a percent dialog starts the EPUB root itself (bound
-        above: RustEpubResources.cpp:556), and only an EpubSession opens that
+        above: epub/children/percent.rs), and only an EpubSession opens that
         dialog (epub/children/launch.rs: launch_owned_percent).
         """
-        return root in EPUB_ROOTS or root == self.capture
+        return root in EPUB_ROOTS
 
     def rows(self, root, arm=None):
         """The page behind a stored root. The label tables can hold any page."""

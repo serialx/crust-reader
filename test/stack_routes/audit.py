@@ -1455,7 +1455,9 @@ keyboard = "xp_ffi::app::keyboard::"
 launch = keyboard + "launch"
 create = keyboard + "create"
 hardware = "xp_keyboard_launch"
-make, = [n for n in by_name if n.endswith("makeUniqueNoThrow<KeyboardHardware>()")]
+# Empty when the compiler inlines the allocation. linked.routes checks each direct call.
+make = [n for n in by_name if n.endswith("makeUniqueNoThrow<KeyboardHardware>()")]
+assert len(make) <= 1
 assert not any(n.startswith("(anonymous namespace)::createKeyboard(") for n in by_name)
 error = "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::error"
 log, = [slot for slot in leaves if slot["field"] == "log"]
@@ -1470,7 +1472,7 @@ old = routes[base + "1"]["segments"]
 proof["keyboard launch"] = [instruction_edge(a, b) for a, b in
                             ((opds_input[-1], launch), (launch, create))]
 prefix = old[:old.index(launch)+1] + [create]
-physical = prefix + [hardware, make]
+physical = prefix + [hardware, *make]
 mutex = physical + ["xQueueCreateMutexStatic"]
 heap = routes["r3-create-owner-allocate"]["segments"]
 heap = heap[heap.index("heap_caps_malloc"):]

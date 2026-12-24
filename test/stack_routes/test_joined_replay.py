@@ -60,7 +60,6 @@ class JoinedReplay(unittest.TestCase):
                              ("release_pixels", "releasePixels"), ("band", "band")):
             self.assertEqual(replay.classify(detached + method), (slot, "sleep"))
             self.assertEqual(replay.classify("DetachedRows::" + slot + "()"), (slot, "detached"))
-        self.assertEqual(replay.classify("xp_keyboard_band"), ("band", "keyboard"))
         self.assertEqual(replay.classify(popups.ASK), (replay.REPLAY, "visit"))
         self.assertEqual(replay.classify("xp_option_paint"), ("band", "option"))
         self.assertIsNone(replay.classify("xp_option_page_band"))
@@ -350,7 +349,7 @@ class JoinedReplay(unittest.TestCase):
 
     def test_rebuild_is_charged_after_release(self):
         prepare = popups.PREPARE
-        target = "xp_keyboard_prepare"
+        target = "xp_details_prepare"
         self.assertTrue(owners.pixels_ready((popups.CAPTURE, prepare), target))
         self.assertTrue(owners.pixels_ready(("visit",), "xp_sleep_replay"))
         self.assertFalse(owners.pixels_ready(("unknown", prepare), target))

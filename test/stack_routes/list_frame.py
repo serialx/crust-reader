@@ -27,11 +27,31 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = "xp_ffi::app::"
 
 # Policy group of a screen: the functions in Recorder.resource and Recorder.valid.
-SCREENS = {}
+SLOT = APP + "scene::slot::xp_slot_"
+KEYS = APP + "keyboard::replay::xp_keyboard_"
+SCREENS = {
+    **{group: (SLOT + "leaf", SLOT + "valid") for group in ("Message", "Crash", "Qr", "Dialog")},
+    "Keyboard": (KEYS + "leaf", KEYS + "valid"),
+}
+# The functions in Custom.draw of a screen. Another screen has only the common leaves.
+CUSTOM = {"Dialog": ["xp_utility_footer_leaf", "xp_keypad_footer_leaf"], "Qr": ["xp_utility_footer_leaf", "xp_qr_leaf"]}
+CUSTOM["SlotCopy"] = sorted({name for names in CUSTOM.values() for name in names})
+# A picture that is kept while the next screen opens, and recorded again by this function.
+KEPT = {kept_routes.RUST[name]: rebuild for name, (_, rebuild) in kept_routes.RECORDED.items()}
+# Each function of scene/slot.rs that asks a screen for the leaf of a handle.
+ASKS = (SLOT + "leaf", SLOT + "valid", APP + "scene::slot::commands")
+
+# A message is shown when its activity starts, on the loop task, and has no header (app/startup/replay.rs).
+ENTERED = {APP + "startup::replay::message"}
 
 # A function that prepares a list, or one of its callers, and the functions that then ask for the
-# refresh. Only for a list that `refreshers` cannot follow.
-RETURNED = {}
+# refresh. Only for a list that `refreshers` cannot follow: here the recorder returns its loan
+# (scene/slot.rs: Update).
+RETURNED = {
+    APP + "startup::replay::dialog::show": ("<xp_ffi::app::dialog::Target>::render",
+                                            "<xp_ffi::app::epub::children::owned::Percent>::paint"),
+    APP + "epub::children::qr::replay::show": ("<xp_ffi::app::epub::children::owned::Qr>::publish",),
+}
 
 FRAME = APP + "scene::list::layered::"
 SOURCE = "rust/crates/xp-ffi/src/app/scene/list/layered.rs"
@@ -47,6 +67,7 @@ ITEM, FACTS = RECORD + "::{closure#0}", FRAME + "facts"
 SCENE = "xp_ui_plan_scene"
 # From the function that shows a list to the resource function of its screen, and on to its header.
 RECORDING = (PREPARE, f"<{FRAME}Storage>::new", APP + "scene::list::record::list", SCENE)
+DRAW = APP + "scene::list::leaves::draw"
 HEADER = (APP + "scene::list::leaves::header", "xp_native_list_header")
 PAINT, POPUP, FEED = "xp_layered_paint", "xp_layered_popup", "xp_layered_feed"
 TABLE = FRAME + "PREPARED"
@@ -56,10 +77,14 @@ OWNER = "ListFrame"
 
 # Sleep copy: record and destroy of its sleep_copy::Screen, then Recorder.resource and Recorder.valid.
 KIT = "ListCopy"
-COPIES = {KIT: ("xp_list_copy_described", "xp_list_copy_undescribed", "xp_list_copy_leaf", "xp_list_copy_valid")}
+COPIES = {KIT: ("xp_list_copy_described", "xp_list_copy_undescribed", "xp_list_copy_leaf", "xp_list_copy_valid"),
+          "SlotCopy": ("xp_slot_copy_record", "xp_slot_copy_destroy", "xp_list_copy_leaf", "xp_list_copy_valid"),
+          "KeyboardCopy": ("xp_keyboard_copy_record", "xp_keyboard_copy_destroy", *SCREENS["Keyboard"])}
 # The screens and copies with rows of a parent screen below them (Style::below, Copy::below).
 # The parent is a list or an EPUB page. It has no rows below itself.
-BELOW = set()
+BELOW = {"Dialog", "SlotCopy"}
+# The copies that are never below another list. No dialog opens over the keyboard.
+TOP = {"KeyboardCopy"}
 
 SLEEP = APP + "scene::list::sleep_copy::"
 SLEEP_SOURCE = "rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs"
@@ -75,7 +100,7 @@ STORED = {
         "release(owner);": "releasePixels", "XP_APP_TEXT_FACTS.flash)(": None, "= match leaf {": None},
     SOURCE: {
         "(operations.band)(": "band", "bytes(owner)": "planBytes", "popup_facts)(": None, "visit(context,": None,
-        "(request.refresh)(native)": None, "XP_APP_TEXT_FACTS.flash)(": None},
+        "(request.refresh)(native)": None, "XP_APP_TEXT_FACTS.flash)(": None, "match self {": None},
 }
 ROWS = ("band", "release", "prepare", "releasePixels", "planBytes")
 
@@ -161,13 +186,19 @@ def headers(im, render):
         return found
     direct = set(im.outgoing(render[-1])) & set(im.frame)  # Screens that the App calls by name.
     sessions = [n for n in im.blocks if n.endswith(" as xp_ffi::app::Session>::render")] + sorted(direct)
-    for group, (resource, _) in SCREENS.items():
+    for resource in dict.fromkeys(resource for resource, _ in SCREENS.values()):
+        # Screens with one record share their resource function (scene/slot.rs).
+        group = "+".join(name for name, line in SCREENS.items() if line[0] == resource)
         owners = [n for n in im.blocks if f" <{resource}>" in im.blocks[n] and set(im.outgoing(n)) & set(INSTALL)]
         require(owners, f"Missing the recorder of {group}")
         leaf = deepest(resource, HEADER[-1], im.outgoing, im.frame)
         for owner in owners:
+            if owner in ENTERED:
+                continue
             starts = [path for n in sessions if (path := deepest(n, owner, im.outgoing, im.frame))]
-            require(starts, f"No screen shows {owner}")
+            # The renderer calls these screens itself, without a Session.
+            own = deepest(render[-1], owner, im.outgoing, im.frame)
+            require(starts or own, f"No screen shows {owner}")
             install, = set(im.outgoing(owner)) & set(INSTALL)
             for a, b in zip((owner, install, *RECORDING[1:]), (install, *RECORDING[1:])):
                 im.edge(a, b)
@@ -178,6 +209,10 @@ def headers(im, render):
                 else:
                     im.indirect(render[-1], path[0], r"\w+", [f"Session::render of {group}"])
                 found[f"{group}/{path[0]}/{owner}"] = [*render, *path, install, *RECORDING[1:], *leaf]
+            if own and leaf:
+                for a, b in zip(own, own[1:]):
+                    im.edge(a, b)
+                found[f"{group}/{own[1]}/{owner}"] = [*render[:-1], *own, install, *RECORDING[1:], *leaf]
     return found
 
 
@@ -210,6 +245,8 @@ def bind(edge, callback, popup_facts, native_refresh, copies, folded):
     for group, (resource, valid) in recorders.items():
         edge(group, SCENE, resource, "ui_plan.rs:")
         edge(group, SCENE, folded.get(valid, valid), "ui_plan.rs:")
+        for draw in CUSTOM.get(group, ()):
+            edge(group, DRAW, draw, "scene/list/leaves.rs:")
     callback(FACTS, popup_facts, "")
     line, = (i for i, text in enumerate((ROOT / SOURCE).read_text().splitlines(), 1) if "(request.refresh)(native)" in text)
     for refresh in (popups.FAST, native_refresh):
@@ -287,7 +324,7 @@ class Copies:
 
     def single(self):
         """The copies that can be below another list."""
-        return [group for group in self.groups if group not in BELOW]
+        return [group for group in self.groups if group not in BELOW | TOP]
 
     def lent(self, rows):
         """The rows that a page or a list can lend to the dialog above it, by kind."""
@@ -307,6 +344,16 @@ class Copies:
                     found.add(self.names[words[4]])
         return found
 
+    def described(self, root):
+        """The closures that name the leaves of a screen of scene/slot.rs."""
+        found = set()
+        for name in set(reachable(self.direct, [root])) | {root}:
+            for _, _, words in self.words(name, 6):
+                # The table of a `dyn Fn(u32)`: drop, size, alignment, call_once, call_mut, call.
+                if "FnOnce<(u32,)>>::call_once" in self.names.get(words[3], ""):
+                    found.add(self.names[words[5]])
+        return found
+
     def bind(self, edge, callback, turn, roots, parents):
         """Join each stored call. `parents` are the rows that a list or a page can lend."""
         if not self.groups:
@@ -319,6 +366,12 @@ class Copies:
                 require(self.calls[role], f"Missing stored call of a sleep copy: {role}")
                 for name in self.calls[role]:
                     edge(group, name, target, "scene/list/sleep_copy.rs:")
+        for group in (group for group, line in SCREENS.items() if line[0] == ASKS[0]):
+            closures = {name for root in (roots[group], KEPT.get(group)) if root for name in self.described(root)}
+            require(len(closures) == 1 + (group in KEPT), f"Review the leaves of {group}: {sorted(closures)}")
+            for name in ASKS:
+                for target in closures:
+                    edge(group, name, target, "scene/slot.rs:")
         for group, root in roots.items():
             if ADOPT not in reachable(self.direct, [root]):
                 continue
@@ -381,7 +434,8 @@ def stored_calls(traces, blocks):
 def once(root, children, direct):
     """The calls of a replay for a visitor or a one-time capture: no sleep copy.
 
-    The replay takes a copy only for a repeatable capture, which has no visitor.
+    The replay takes a copy only for a repeatable capture, which has no visitor. A replay that
+    ignores `repeat` lends the rows of its copy to a visitor too, so it keeps all its calls.
     """
     copies = {n for n in children if any(c.startswith(CAPTURE) for c in reachable(direct, [n]))}
     if copies:
@@ -389,8 +443,10 @@ def once(root, children, direct):
         body, = (text.split(head)[1].split("\n}\n")[0] for path in (ROOT / "rust/crates/xp-ffi/src/app").rglob("*.rs")
                  if head in (text := path.read_text()))
         body = " ".join(body.split())
+        if re.match(r"[^)]*\b_(repeat)?: bool", body):
+            return children
         require("visit.is_some() != out.is_null()" in body and body.count("copy(") == 1
-                and re.search(r"if repeat && !out\.is_null\(\)[^;]* copy\(", body), f"Review the sleep copy of {root}")
+                and re.search(r"if repeat && !out\.is_null\(\)[^{}]*\{[^}]*\bcopy\(", body), f"Review the sleep copy of {root}")
     return children - copies
 
 
@@ -437,6 +493,8 @@ def check_users(direct, roots):
     """A screen without a line, or a line without a screen, stops the audit."""
     below = {group: set(reachable(direct, [root])) | {root} for group, root in roots.items()}
     found = {group for group, names in below.items() if names & set(ENTRIES)}
+    # A dialog, the QR code and the keyboard lend only copied rows. They record nothing in a replay.
+    found |= {group for group in set(SCREENS) & set(below) if ADOPT in below[group]}
     require(found == set(SCREENS), f"Review the screens of the Rust list frame: no line {sorted(found - set(SCREENS))}, "
             f"no screen {sorted(set(SCREENS) - found)}")
     callers = {n for n, children in direct.items() if children & set(ENTRIES)} - set(ENTRIES)
@@ -494,5 +552,6 @@ def check_copies(root=ROOT):
         if re.search(r"\blayered::(?:\{[^}]*\b)?Below\b", text):
             lines = {group for group, line in {**SCREENS, **COPIES}.items()
                      if any(n.startswith(module(path)) or f"fn {n}(" in text for n in line)}
-            require(lines and lines <= BELOW, f"Add the screens with rows below them to list_frame.BELOW: {name}: {sorted(lines)}")
+            # The screens of scene/slot.rs share one file. Only some of them have rows below.
+            require(lines & BELOW if len(lines) > 2 else lines and lines <= BELOW, f"Add the screens with rows below them to list_frame.BELOW: {name}: {sorted(lines)}")
     require(found == set(COPIES), f"No sleep_copy::Screen for {sorted(set(COPIES) - found)}")

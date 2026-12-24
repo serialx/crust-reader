@@ -849,16 +849,18 @@ def rebind_dialog(spec, by_name, blocks, att, attestations, proof, instruction_e
     old_host = dialog_host + "::<" + dialog_view + ">"
     old_callback = dialog_host + "::paint::<" + dialog_view + ">"
     new_callback = "xp_ffi::app::dialog::paint::<" + dialog_view + ">"
-    if old_host not in by_name and new_callback in by_name:
-        # Both typed branches bind Paint.resource to the same dialog view thunk.
+    if old_callback not in by_name and new_callback in by_name:
+        # Both typed branches bind Paint.resource to the same dialog view thunk,
+        # in their shared fallback painter if that keeps its own frame.
+        painter = old_host if old_host in by_name else dialog_target
         bindings = [
-            line.strip() for line in blocks[dialog_target].splitlines() if "<" + new_callback + ">" in line
+            line.strip() for line in blocks[painter].splitlines() if "<" + new_callback + ">" in line
         ]
         if not bindings:
-            bindings = [line.strip() for line in blocks[dialog_target].splitlines()
+            bindings = [line.strip() for line in blocks[painter].splitlines()
                         if "<OUTLINED_FUNCTION_" in line and
                         f"<{new_callback}>" in blocks[line.split("<")[-1].rstrip(">")]]
-        assert len(bindings) == 2, bindings
+        assert len(bindings) == (1 if painter == old_host else 2), bindings
         proof["dialog view callbacks"] = bindings
         for edge in list(att["edges"]):
             changed = {
@@ -877,7 +879,7 @@ def rebind_dialog(spec, by_name, blocks, att, attestations, proof, instruction_e
                 )
         for name, row in spec["routes"].items():
             steps = row["segments"]
-            if old_host in steps:
+            if painter != old_host and old_host in steps:
                 pos = steps.index(old_host)
                 assert steps[pos - 1] == dialog_target
                 proof.setdefault("folded dialog dispatch", {})[name] = instruction_edge(

@@ -1,58 +1,33 @@
-"""Stored replay of confirmation, interval and percent dialogs on the X3.
+"""The parent below a floating dialog on the X3, and the native copy of a list.
 
-startup/replay/dialog.rs keeps one record for the three dialogs. Native
-deliverDialog copies the suspended parent first, then the dialog over it
-(SimpleScreenPresentation.cpp). So a list copy contains a second list copy
-or an EPUB page. Bind both copies here, and measure their detached rows too:
-a sleep picture asks for them again after their pixels were released.
+startup/replay/dialog.rs records the interval dialog over a settings list and the
+percent dialog over the EPUB page. It copies the suspended parent first, then the
+dialog over it. list_frame.py follows the dialog and its own copy (BELOW). This module
+gives the rows of the parent, and the first paint, which copies the parent too.
+A settings list has a native copy (SleepListSource.cpp). The toolbar uses it as well.
 """
 
 import re
 
 from linked import _elf_words, require
-import replay_owners as owners
+import replay_reader as reader
 
-GROUP = "Dialog"
-SLOT = GROUP + ".PresentationSource.replay"
 ANON = "(anonymous namespace)::"
-RECORD = "xp_ffi::app::startup::replay::dialog::"
-ENTRY = "xp_native_simple_band_prepare"
-# The only constructors of the record: app/dialog.rs and children/percent.rs.
-WRITERS = ("<xp_ffi::app::dialog::Target>::render", "<xp_ffi::app::epub::children::owned::Percent>::paint")
+CAPTURE = "xp_ffi::app::startup::replay::dialog::capture_parent"
+UNDERLAY = "xp_native_dialog_underlay"
+PERCENT = "<xp_ffi::app::epub::children::owned::Percent>::"  # The only dialog over a page.
 OPERATIONS = ("band", "release", "prepare", "releasePixels", "redrawScratch", "planBytes")
-MEASURED = OPERATIONS[:4]  # The other two only return a stored value.
-
-
-def writers(functions, blocks):
-    """Name each function that stores the replay address, and refuse a new one."""
-    ref = f'# {functions[owners.DIALOG]["address"]} <{owners.DIALOG}>'
-    found = {n for n, body in blocks.items() if ref in body} - {owners.DIALOG}
-    require(found == set(WRITERS), f"Review dialog receipt writers: {sorted(found)}")
-    return sorted(found)
-
-
-def released(image, one):
-    """Prove that the shared entry gives its frame back before the delivery."""
-    edge = ENTRY, one(ANON + "deliverDialog(")
-    image.edge(*edge)
-    image.prove_restored(*edge)
-    require(edge in image.restored, "Charge the retained dialog preparation frame")
-    return [dict(caller=edge[0], callee=edge[1], sites=image.restored[edge])]
 
 
 class Routes:
-    """The native copy of a dialog, its parent and their detached rows."""
+    """The native copy of a list and its detached rows, and both parents of a dialog."""
 
     def __init__(self, direct, one):
         self.direct, self.one = direct, one
-        self.deliver = one(ANON + "deliverDialog(")
         self.list = one("RustActivityAdapter::captureDialogUnderlay(")
-        self.page = one("captureRestoredPercentPage(")
         self.copy = one("captureSleepList(")
         self.prepare = one(ANON + "SleepList::prepare(")
         self.reset = one("DetachedRows::reset(")
-        self.adapter = one("PresentationSource::deliver(", "::_FUN(void*, unsigned char*, int, int)")
-        self.rows = one("PresentationSource::deliver(")
         self.raster = one("ListBandPresentation::paintRows(")
         self.use = one("ListBandPresentation::useDetachedUnderlay(")
         self.underlay = one("ListBandPresentation::useDetachedUnderlay(", "::_FUN(void*, XpGlyphTarget const&)")
@@ -65,41 +40,19 @@ class Routes:
             one(ops, "#2}::_FUN(void*)"), one(ops, "#3}::_FUN(void*)"), one(ops, "#4}::_FUN(void*)"))))
         self.frozen = dict(band=self.frozen_band, release=one(table, "#1}::_FUN(void*)"),
                            redrawScratch=one(table, "#2}::_FUN(void*)"), planBytes=one(table, "#3}::_FUN(void*)"))
-        require({self.list, self.page, self.copy, self.rows, self.reset} <= direct[self.deliver],
-                "Changed dialog delivery")
+        require(self.list in direct[UNDERLAY] and UNDERLAY in direct[CAPTURE], "Changed parent of a dialog")
         require({self.use, self.reset} <= direct[self.prepare], "Changed list underlay")
 
-    def bind(self, edge, bind, page, elf, blocks, functions):
-        """Bind the labels and the detached rows of both parents."""
+    def bind(self, edge, page, elf, blocks, functions):
+        """Bind the percent dialog with its page, and collect the rows of both parents."""
         require(page, "A percent dialog needs the EPUB page")
-        one, source = self.one, "SleepListSource.cpp"
-        describe = one(ANON + "describeDialog(")
-        edge(GROUP, one("captureListOperands("), describe, source + ":111")
-        edge(GROUP, describe, one(RECORD + "describe::<"), "SimpleScreenPresentation.cpp:")
-        label = "<" + RECORD + "Device as " + RECORD + "Services>::label"
-        require(label in self.direct[one(RECORD + "describe::<")], "Missing dialog label")
-        footer = one(ANON + "describeDialog(", "SleepListLeaf const&)")
-        edge(GROUP, one("freezeListLeaf("), footer, source + ":188")
-        paint, = (n for n in self.direct if n.startswith(ANON + "describeDialog(")
-                  and "(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)" in n)
-        edge(GROUP, one("ListBandPresentation::stamp("), paint, "ListBandPresentation.cpp:133")
-        hints = one("drawReaderUtilityFooter(")
-        for theme in ("BaseTheme", "LyraTheme", "RoundedRaffTheme"):
-            edge(GROUP, hints, one(theme + "::drawButtonHints("), "RustReaderDrawing.cpp:134")
-        edge(GROUP, self.raster, self.underlay, "ListBandPresentation.cpp:575")
+        edge("Dialog", CAPTURE, reader.ROOT, "epub/children/percent.rs:495")
+        edge("RecordedList", self.raster, self.underlay, "ListBandPresentation.cpp:575")
         # Both tables of a list copy. Only the first can release and rebuild.
         words = self.table(elf, blocks, functions)
         self.base = {kind: {self.own[kind]} for kind in OPERATIONS}
         for kind, names in page.items():
             self.base[kind] |= names
-        for caller, kind, line in (
-            (self.prepare, "prepare", "PresentationSource.h:87"),
-            (self.underlay, "band", "PresentationSource.h:104"),
-            (self.frozen_band, "band", "PresentationSource.h:104"),
-            (self.own["releasePixels"], "releasePixels", "PresentationSource.h:101"),
-        ):
-            for target in sorted(self.base[kind]):
-                bind(caller, target, line)
         return words
 
     def table(self, elf, blocks, functions):
@@ -109,35 +62,34 @@ class Routes:
         found = {}
         for name, want in (("ops", expected), ("once", expected[:2] + [0, 0] + expected[4:])):
             refs = set(re.findall(rf"addi\s+.*?# (\w+) <captureListOperands\(.*::{name}>", blocks[operands]))
-            require(len(refs) == 1, f"Missing dialog copy table {name}")
+            require(len(refs) == 1, f"Missing list copy table {name}")
             words = _elf_words(elf, int(*refs, 16), 7)
-            require(words and words[:6] == want and words[6] & 255 == 0, f"Changed dialog copy table {name}")
+            require(words and words[:6] == want and words[6] & 255 == 0, f"Changed list copy table {name}")
             found[name] = words
         return found
 
-    def detached(self, n, kind, base=None):
-        """Return the rows that one stored call of a list copy can reach. base names its parent's rows."""
-        base = base or self.base
-        if n in (self.adapter, self.rows):
+    def detached(self, n, kind, base):
+        """The rows that one stored call of a list copy can reach. `base` names its parent's rows."""
+        if n.startswith("PresentationSource::deliver("):
             return {self.own[kind]}  # The finished copy.
         if n in (self.own["band"], self.own["redrawScratch"], self.own["planBytes"]):
             return {self.frozen[kind]}  # Its frozen frame.
         if n == self.reset and kind == "release":
             return {self.frozen[kind]} | base[kind]
         if n in (self.prepare, self.underlay, self.use, self.frozen_band, self.own["releasePixels"]):
-            return base[kind]  # The parent below the dialog.
+            return base[kind]  # The parent below the copy.
         if n == self.fresh:
             return set()  # Adopts a fresh output.
         return None
 
-    def entries(self, capture):
+    def entries(self):
         """Direct entries, which are not stored slots, for replay.py: behind."""
         return {"RecordedList.parent": self.list, "RecordedList.rebuild": self.prepare,
-                "RecordedList.pixels": self.frozen_band, "RecordedList.free": self.frozen["release"],
-                "EpubPage.parent": capture,
-                **{GROUP + ".rows." + kind: self.own[kind] for kind in MEASURED}}
+                "RecordedList.pixels": self.frozen_band, "RecordedList.band": self.own["band"], "RecordedList.free": self.own["release"],
+                "RecordedList.drop": self.own["releasePixels"], "RecordedList.size": self.own["planBytes"],
+                "RecordedList.scratch": self.own["redrawScratch"]}
 
-    def parents(self, behind, root):
+    def parents(self, behind, rebuild):
         """Continue below the dialog into its parent, once per kind of row.
 
         A capture takes the parent first and prepares it at once, so its pixels
@@ -147,70 +99,27 @@ class Routes:
         def deepest(slot):
             return behind(slot, None, True)[None]
 
-        nested = {self.list: {None: deepest("RecordedList.parent")}, self.page: {None: deepest("EpubPage.parent")}}
-        rebuild = root == self.prepare
-        pages = sorted(self.base["prepare"] - {self.prepare, "xp_list_copy_prepare"})  # list_frame.py ends the copy.
-        for name in pages:
-            slot = ("EpubRepeat" if name.startswith("xp_epub_repeat") else
-                    "EpubShared" if name.startswith("xp_epub_rows") else "ReaderActionRepeat") + ".DetachedRows.prepare"
-            nested[name] = {None: deepest(slot) if rebuild else ((name,), 0)}
-        band, extra = deepest("RecordedList.pixels")
-        band = (self.own["band"], *band), extra
-        free, spent = deepest("RecordedList.free")
-        # The parent copy frees its own frozen frame through one more reset().
-        path = self.path(self.own["release"], self.reset)
-        tails = {
-            (self.prepare, self.prepare): deepest("RecordedList.rebuild") if rebuild else ((self.prepare,), 0),
-            (self.underlay, self.own["band"]): band,
-            (self.frozen_band, self.own["band"]): band,
-            (self.own["releasePixels"], self.own["releasePixels"]): ((*path[:1], self.reset, *free), spent),
-        }
-        if root != self.own["release"]:
-            tails[self.reset, self.own["release"]] = (*path, *path, *free), spent
-        else:
-            tails[self.reset, self.own["release"]] = (*path, *free), spent
-        return nested, tails
+        kinds = dict(band="band", release="free", releasePixels="drop", planBytes="size", redrawScratch="scratch")
+        nested = {self.own[kind]: {None: deepest("RecordedList." + entry)} for kind, entry in kinds.items()}
+        nested[self.prepare] = {None: deepest("RecordedList.rebuild") if rebuild else ((self.prepare,), 0)}
+        nested[self.list] = {None: deepest("RecordedList.parent")}
+        nested[reader.ROOT] = {None: deepest("EpubPage.PresentationSource.replay")}
+        for name in sorted(set().union(*reader.ROWS.values())):
+            ready = name in reader.ROWS["prepare"] and not rebuild
+            nested[name] = {None: ((name,), 0) if ready else deepest(reader.ROW_SLOTS[name])}
+        return nested
 
-    def path(self, a, b):
-        """The one short way from a release operation to reset()."""
-        def walk(n, seen):
-            if n == b:
-                yield seen
-            elif len(seen) < 5:
-                for child in sorted(self.direct[n] - set(seen)):
-                    yield from walk(child, (*seen, child))
-        found = list(walk(a, (a,)))
-        require(found, f"Missing release path {a} -> {b}")
-        return max(found, key=len)
-
-    def painting(self, writers, to, behind):
-        """The first paint copies the parent too, below the preparation frame."""
-        for writer, slot in zip(WRITERS, ("RecordedList.parent", "EpubPage.parent")):
-            entry = (self.list,) if slot.startswith("Recorded") else (self.page,)
-            tail, extra = behind(slot, None, True)[None]
-            tail = tail if tail[0] == entry[0] else entry + tail
-            require(tail[0] in self.direct[ENTRY], f"Changed dialog recording {tail[0]}")
-            for task, chain in sorted(set(writers[writer])):
-                yield dict(task=task, prefix=chain + to(writer, ENTRY)[1:], pc=None, kind="parent",
-                           tail=tail, extra=extra)
-
-    def measure(self, paths, sites, writers, to, behind, size):
-        """Follow every consumer of detached rows into a finished dialog copy."""
-        result = [dict(r, total=size(r["prefix"] + r["tail"]) + r["extra"]) for r in self.painting(writers, to, behind)]
-        for n in sorted(set(paths) & set(sites)):
-            for site in sites[n]:
-                if site["kind"] not in MEASURED or site["mode"] not in ("detached", "sleep"):
-                    continue
-                for task, path in sorted(set(paths[n])):
-                    if site["kind"] == "prepare" and owners.pixels_ready(path, "xp_details_prepare"):
-                        tail, extra = (self.prepare,), 0
-                    else:
-                        tail, extra = behind(GROUP + ".rows." + site["kind"], None, True)[None]
-                    result.append(dict(task=task, prefix=path, pc=site["pc"], kind=site["kind"], tail=tail, extra=extra,
-                                       total=size(path + tail) + extra))
-        for kind in MEASURED:
-            require(any(r["kind"] == kind for r in result), f"No task route for dialog rows {kind}")
-        return result
+    def painting(self, writers, behind, size):
+        """The first paint copies the parent below the dialog."""
+        found = set()
+        for task, path in sorted(set(writers)):
+            page = any(n.startswith(PERCENT) for n in path)
+            tail, extra = behind("EpubPage.PresentationSource.replay" if page else "RecordedList.parent", None, True)[None]
+            tail = tail if page else (UNDERLAY, *tail)
+            found.add(page)
+            yield dict(task=task, prefix=path, pc=None, kind="parent", tail=tail, extra=extra,
+                       total=size(path + tail) + extra)
+        require(found == {True, False}, "Missing first paint of a floating dialog")
 
 
 def join(report, rows, group="dialog"):

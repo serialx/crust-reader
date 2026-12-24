@@ -1,5 +1,5 @@
-8a5a84be903f7fcfd1ee261602c04adfec18523b4732d0f83003f23d2072d081  rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs
-0e698f907734329f0eeaef47fed738b0f22a42a7a969a743a8ddbb6d45f5dfb6  rust/crates/xp-ffi/src/app/epub/toolbar_bands/direct.rs
+0a3475c7337945f4840be5e6137e716346da6e49ea894740e92544ea7a213ee3  rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs
+8a7a661fe6051f0042bc5aa3dbf42150dab73173cb5a07b0a4ea66aae45184a1  rust/crates/xp-ffi/src/app/epub/toolbar_bands/direct.rs
 113ed27ad6bee2228be18cf3e31b31255d809a4e5fe1da3ac6a4d1e1e34815ef  rust/crates/xp-ffi/src/app/epub/toolbar_bands/list.rs
 a6b05fda16a35c8b9011cd3286a85abd12cb1d767bc3838a3a9a3d26d6b8d920  rust/crates/xp-ffi/src/app/epub/toolbar_bands/pending.rs
 2e3c8f622e601a30d3a93751aec07de177b2e851f1d7a59dde3e03e78846d64e  rust/crates/xp-ffi/src/app/epub/toolbar_bands/recipe.rs
@@ -7,8 +7,8 @@ a6b05fda16a35c8b9011cd3286a85abd12cb1d767bc3838a3a9a3d26d6b8d920  rust/crates/xp
 92689b90b91dc622e014b310e865cf399af35048ddc69988d96c51c754e51738  rust/crates/xp-ffi/src/app/epub/children/toolbar_view.rs
 1a3d13cc4b08c7ad92334e9a93471e0ce5368596cef935b2326e491ebe0aa150  rust/crates/xp-ffi/src/app/epub/children/owned.rs
 cebfe0fbce5b7438378fa21f83ccb637251af33cc56247e8348c2f072bd0cd0f  rust/crates/xp-ffi/src/app/epub/base.rs
-bbf40e26686b4877cb2480743d55505db328972c67ea8ada2a11d2cf87112fe7  src/activities/reader/RustEpubResources.cpp
-a5a2f16fd85d0f1f1fd8b7ae957c240fbdf2c0bad4b32a0e239c6cde659f9df2  src/components/ListBandPresentation.cpp
+207043fd12e8dd5bc02d7f7e5a088828c93107ed9d654dfddd8879155661fb25  src/activities/reader/RustEpubResources.cpp
+036208ee10d08599f79f2c3c26c81011ee89e67dbf89dd5e1d994b765f3085d1  src/components/ListBandPresentation.cpp
 d3973f08cb45b5328517484f7ca21d17c578898b89fa71c988ac3c8433b5750b  src/components/ListBandPresentation.h
 cb58857c484a05180236e16acb7c2b2e0b84e702cf9b09b93b335e30f0b81394  src/components/SleepListSource.cpp
 bda261565ff5247fd210a34a0e5132c6849e79acee26a87ab1b4ae3f83b78606  freeink-sdk/libs/display/FreeInkDisplay/src/FreeInkDisplay.cpp

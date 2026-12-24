@@ -1,6 +1,7 @@
 """Physical successors for the resident X3 inventory. Every inserted hop is checked by linked.routes."""
 
 import json
+import list_frame
 import popup_layer as popups
 import re
 import settings_section
@@ -301,14 +302,13 @@ def qualify(spec, functions, blocks, att, work, proof):
     callback = one("ListBandPresentation::recordList(", "::{lambda(void*, XpUiPlan*")
     record = callback.split("::{lambda")[0]
     owner = record if record in blocks else one("ListBandPresentation::freezeResources(")
-    freeze = one("(anonymous namespace)::SimpleBands::freeze(")
-    prepare = one("(anonymous namespace)::SimpleBands::prepare(")
     stamp = one("ListBandPresentation::stamp(")
-    assert f"<{callback}>" in blocks[owner] and f"<{freeze}>" in blocks[prepare]
+    assert f"<{callback}>" in blocks[owner]
     bind("xp_ui_plan_scene", callback, "rust/crates/xp-ffi/src/ui_plan.rs:1557 and src/components/ListBandPresentation.cpp, recordList")
-    bind(callback, freeze, "src/components/ListBandPresentation.cpp, recordList, and src/components/SimpleScreenPresentation.cpp:344")
-    capture = ["xp_native_simple_band_prepare", prepare, one("ListBandPresentation::prepare("),
-               one("ListBandPresentation::freezeResources("), *([record] if record in blocks else []), "xp_ui_plan_scene", callback, freeze, stamp]
+    # A screen puts its own preparation in place of the second entry and its freeze callback before the last.
+    capture = ["xp_native_simple_band_prepare", None, one("ListBandPresentation::prepare("),
+               one("ListBandPresentation::freezeResources("), *([record] if record in blocks else []), "xp_ui_plan_scene", callback, None, stamp]
+    keys = keyboard_record(one, bind)
     session = "<xp_ffi::app::epub::EpubSession>::"
     engine = "<xp_ui::reader::render::Engine>::"
     direct = split_frames.GLYPHS
@@ -584,10 +584,7 @@ def qualify(spec, functions, blocks, att, work, proof):
             chain.insert(1, trampoline)
         if label.startswith("rust-keyboard-sdk-key-") and "xp_ffi::app::scene::paint" in chain:
             i = chain.index("xp_ffi::app::scene::paint")
-            target = chain[i+4]
-            assert f"<{target}>" in blocks[chain[i-1]], (label,target)
-            bind(stamp, target, "src/components/ListBandPresentation.cpp:138, SimpleScreenPresentation.cpp:337 and rust/crates/xp-ffi/src/app/keyboard.rs:166-180")
-            chain[i:i+4] = capture
+            chain[i:i+5] = keys
             # The row callback now paints each key directly. The same App painter
             # handles the fast width probe, single-line truncation and glyph miss.
             assert "xp_keyboard_draw_key" not in functions
@@ -605,6 +602,12 @@ def qualify(spec, functions, blocks, att, work, proof):
             if old_font in chain:
                 i = chain.index(old_font)
                 chain[i:i+3] = [glyph + "_slot", "xp_ffi::font_sd::metrics::glyph"]
+        if "xp_keyboard_chrome" in chain:
+            # The fallback painter and the recorder share one body for the keys and the footer.
+            i = chain.index("xp_keyboard_chrome")
+            require(chain[i-1].startswith("<" + KEYBOARD + "NativeHost as ") and "::paint::paint::<" in chain[i-1],
+                    f"Changed keyboard footer: {chain[i-1]}")
+            chain.insert(i, keys[-1])
         # textm.rs:661-668,735. The miss callback is inside walk_glyphs.
         draw = "xp_ffi::textm::draw_pixels::{closure#0}"
         if draw in chain:
@@ -1007,6 +1010,18 @@ def rebind_text(chain, label, routes, one, bind):
         chain[i:j] = prefix
 
 
+KEYBOARD = "xp_ffi::app::keyboard::"
+
+
+def keyboard_record(one, bind):
+    """From the function that shows the keyboard to the painter of one key (app/keyboard/replay.rs)."""
+    leaf = KEYBOARD + "replay::xp_keyboard_leaf"
+    keys = one("<xp_ui::keyboard::owner::PaintResources<" + KEYBOARD + "NativeHost> as ", ">::paint")
+    bind(list_frame.SCENE, leaf, "rust/crates/xp-ffi/src/ui_plan.rs, Recorder.resource")
+    bind(leaf, keys, "rust/crates/xp-ffi/src/app/keyboard/replay.rs, Leaves.keys")
+    return [KEYBOARD + "replay::show", *list_frame.RECORDING, leaf, keys]
+
+
 def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof):
     clip = "xp_ffi::app::epub::children::selection_render::render"
     adapter = "RustActivityAdapter::render(RenderLock&&)"
@@ -1050,11 +1065,12 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
             chain[i:] = prepare
         return
     if label == "rust-keyboardentry-header":
-        # SimpleBands freezes resource 1 before the keyboard draws its keys.
-        # Keep the token suffix and follow the same capture prefix as the key routes.
+        # The Rust list records the header before the keys. Keep the token suffix.
         i = chain.index("xp_ffi::app::scene::paint")
         assert "xp_keyboard_chrome" in chain[i:] and one("BaseTheme::drawHeader(") in chain[i:]
-        rebind_chrome(chain, label, one, bind, blocks, stamp, hints, i, capture[:-1], "Keyboard")
+        j = next(j for j, n in enumerate(chain) if n.startswith("refreshSharedUiThemeTokens("))
+        chain[i:j] = [*keyboard_record(one, bind)[:-1], list_frame.DRAW, *list_frame.HEADER,
+                      one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]
         return
     if label.startswith("native-settingsui-") and "SettingsUiActivity::loop()" not in blocks:
         rebound = settings_section.rebind(chain, label, one, bind, blocks, capture)

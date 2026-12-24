@@ -24,7 +24,9 @@ def register(direct, frames=FRAMES, **roots):
     slots["PresentationSource.replay"] = {"Menu.PresentationSource.replay": "xp_menu_replay",
                                           "Home.PresentationSource.replay": "xp_home_replay",
                                           **{f"{k}.PresentationSource.replay": v for k, v in roots.items()}}
-    with mock.patch.object(frame, "check_sources"), mock.patch.object(frame, "check_copies"):
+    copies = {frame.KIT: KIT}  # Not linked here, so it has no slot.
+    with (mock.patch.object(frame, "check_sources"), mock.patch.object(frame, "check_copies"),
+          mock.patch.dict(frame.COPIES, copies, clear=True)):
         return frame.register(slots, frames, direct), slots
 
 
@@ -98,6 +100,16 @@ class ListFrame(unittest.TestCase):
                         with self.assertRaisesRegex(ConfigError, "Add the screen to list_frame.SCREENS: .*app/menu.rs"):
                             frame.check_sources(root)
 
+    def test_a_screen_that_lends_only_copied_rows(self):
+        copied = {"xp_ffi::app::menu::again": {frame.ADOPT}}
+        with mock.patch.dict(frame.SCREENS, SCREEN, clear=True):
+            register(graph(**copied))
+            # A kept picture records the screen again outside its replay.
+            for name in frame.KEPT.values():
+                register(graph(**copied, **{name: {frame.REPRODUCE}}))
+            with self.assertRaisesRegex(ConfigError, "Another caller of the Rust list frame"):
+                register(graph(**copied, unknown={frame.REPRODUCE}))
+
     def test_a_loan_has_the_feed_of_its_installer(self):
         shown = ("task", "show", "refresh")
         for chain, own in ((shown, True), (("task", "refresh"), False), ((*shown, frame.toolbar.FINISH + "bool)"), False)):
@@ -154,6 +166,17 @@ class ListFrame(unittest.TestCase):
             with self.assertRaisesRegex(ConfigError, "Review who refreshes the list of paint: .*'gone'"):
                 frame.refreshers({"paint"}, direct, traces)
 
+    def test_a_returned_loan_is_read_below_the_named_callers(self):
+        dialog, qr = frame.RETURNED
+        publish, = frame.RETURNED[qr]
+        direct = defaultdict(set, {n: {dialog} for n in frame.RETURNED[dialog]})
+        # The recorder of the QR screen is below a function that calls the refreshing one next.
+        direct.update({dialog: {frame.PREPARE}, qr: {frame.PREPARE}, "recorded": {qr, publish}, publish: set()})
+        self.assertEqual(frame.refreshers({dialog, qr}, direct, {}), {publish, *frame.RETURNED[dialog]})
+        direct["new"] = {dialog}
+        with self.assertRaisesRegex(ConfigError, "Review who refreshes the list of .*new"):
+            frame.refreshers({dialog, qr}, direct, {})
+
     def test_a_visitor_never_takes_a_sleep_copy(self):
         direct = defaultdict(set, {"copy": {CAPTURE}})
         self.assertEqual(frame.once("xp_menu_replay", {"again"}, direct), {"again"})
@@ -163,6 +186,9 @@ class ListFrame(unittest.TestCase):
             file.parent.mkdir(parents=True)
             file.write_text(text % "repeat && !out.is_null()")
             self.assertEqual(frame.once("xp_menu_replay", {"again", "copy"}, direct), {"again"})
+            # This one takes its copy for a visitor too.
+            file.write_text(text.replace("(\n)", "(\n    raw: Raw,\n    _: bool,\n)") % "!out.is_null()")
+            self.assertEqual(frame.once("xp_menu_replay", {"again", "copy"}, direct), {"again", "copy"})
             file.write_text(text % "!out.is_null()")
             with self.assertRaisesRegex(ConfigError, "Review the sleep copy of xp_menu_replay"):
                 frame.once("xp_menu_replay", {"again", "copy"}, direct)

@@ -648,7 +648,9 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
     # Ruling 206. BootUiActivity.cpp resident header recording now holds
     # the scene planner across the SDK title callback.
     if mode == "release":
-        result["resident/crash/header"]["base"] = 5984
+        for key, row in result.items():
+            if key.startswith("resident/") and key.endswith("startup::replay::crash/header"):
+                row["base"] = 5984
     failures = [
         k for k, r in result.items()
         if r["total"] > r["base"] and r["margin"] < (0 if k.removeprefix("inherited/") in KEYBOARD else 800)
@@ -737,11 +739,7 @@ def resident_headers(im, routes, names, linked, continuation, record, mode):
         start = settings[:source] + linked(crash, *([view] if view in im.outgoing(crash) else []),
                                            im.one("BootUiActivity::paintCrashView("), into, band, prepare)
     else:
-        into = im.one("(anonymous namespace)::prepareStartupBands(")
-        freeze = "(anonymous namespace)::StartupLabels::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
-        start = settings[:settings.index("xp_app_render")] + linked(
-            "xp_app_render", "<xp_ffi::app::startup::Startup>::render", "xp_ffi::app::startup::present",
-            "xp_native_simple_band_prepare", into, prepare)
+        into = None  # app/startup/replay.rs records it on the Rust frame. list_frame.headers follows it.
     if into:
         im.indirect(callback, freeze, r"\w+", im.initializer(into, freeze))
         im.edge(freeze, header)

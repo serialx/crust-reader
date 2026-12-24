@@ -71,6 +71,23 @@ class KeptRoutes(unittest.TestCase):
         self.assertEqual({r["prefix"][-1] for r in rows if r["kind"] == "visitor"}, {"visit"})
         self.assertEqual({r["tail"][1] for r in rows if r["kind"] == "visitor"}, set(GROUPS))
 
+    def test_a_recorded_picture_is_rebuilt_below_the_shared_lender(self):
+        name, deliver = "xp_delete_kept_rows", kept.LIST[0]
+        closure, rebuild = kept.RECORDED[name]
+        self.assertEqual(kept.lending(name), (name, kept.LEND))
+        self.assertEqual(kept.lending("xp_wifi_kept_rows"), ("xp_wifi_kept_rows",))
+        # The rebuild returns before the rows are delivered.
+        chain = kept.again(name, {closure: 16}, {})
+        self.assertEqual(kept.recording(name, kept.LEND, {deliver, "drop"}, chain), {closure, "drop"})
+        self.assertEqual(kept.recording(name, closure, set(), chain), {rebuild})
+        self.assertIsNone(kept.recording(name, rebuild, {"question"}, chain))
+        self.assertEqual(kept.recording("xp_wifi_kept_rows", "xp_wifi_kept_rows", {deliver, "drop"}), {"drop"})
+        # One list alone: the closure is a part of lend_recorded.
+        alone = {name: {kept.LEND}}
+        self.assertEqual(kept.again(name, {}, alone), (kept.LEND, rebuild))
+        with self.assertRaisesRegex(ConfigError, "lend their rows too"):
+            kept.again(name, {}, {**alone, "xp_other_kept_rows": {kept.LEND}})
+
     def test_an_omitted_group_is_refused(self):
         with self.assertRaisesRegex(ConfigError, "Unmeasured kept lists"):
             self.rows(dict(list(GROUPS.items())[1:]))
@@ -105,7 +122,7 @@ class Closures(unittest.TestCase):
     """The nested functions of replay.qualify read a name when they run, so they see its last value."""
 
     # Each of these is rebound on purpose, or read only while its value is current.
-    KNOWN = {"arms", "clean", "file_edges", "operands", "page", "slots", "startup", "transfer"}
+    KNOWN = {"arms", "clean", "file_edges", "operands", "page", "slots", "transfer"}
 
     @staticmethod
     def rebound(source):

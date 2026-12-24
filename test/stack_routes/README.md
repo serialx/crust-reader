@@ -371,24 +371,15 @@ The XTC page itself is measured with the action labels, see below.
 ### Confirmation, interval and percent dialogs
 
 One Rust record serves the three dialogs, and `xp_dialog_replay` is its named
-policy slot. [dialog_routes.py](dialog_routes.py) follows the native delivery
-below it. An interval copies the suspended settings list first, and a percent
-dialog copies the EPUB page first. The dialog is then copied over that parent.
-The audit charges each copy below the live delivery frame. A new function that
-stores the record's address stops the audit.
-
-The shared entry `xp_native_simple_band_prepare` gives its 160 B frame back
-before it jumps to `deliverDialog`. The audit checks the stack pointer at that
-jump and stops when the frame is retained.
-
-The report prints one `xp_dialog_replay` row for each task that reaches the
-record, and these rows for the parts that have no policy slot:
+policy slot. The Rust list frame draws them ([list_frame.py](list_frame.py)).
+An interval copies the suspended settings list first, and a percent dialog
+copies the EPUB page first. The dialog is then copied over that parent, as its
+sleep copy `SlotCopy`. [dialog_routes.py](dialog_routes.py) gives the rows of
+both parents, and the first paint, which has no policy slot:
 
 | Row | What it measures |
 | --- | --- |
 | `dialog rows: parent` | The first paint of an interval or percent dialog, which also copies the parent |
-| `dialog rows: prepare` | A sleep picture that builds the dialog and its parent again |
-| `dialog rows: band`, `release`, `releasePixels` | The other operations of a finished copy |
 
 They use the two ordinary limits for stored replays. No dialog has a named
 bound.
@@ -407,7 +398,8 @@ stored replay that can show one:
   book. Each list is measured alone, with its own label function.
 - `xp_wifi_kept_rows`, `xp_modes_kept_rows` and `xp_delete_kept_rows` use
   `app/scene/kept_list.rs`: the Wi-Fi list, the network menu and the delete
-  question.
+  question. The delete question is recorded again by the Rust list frame, below
+  the shared function `lend_recorded`.
 - The two modules lend the frozen rows with their own function. The audit
   follows both.
 - No C++ screen has such a table any more. A new one stops the audit.

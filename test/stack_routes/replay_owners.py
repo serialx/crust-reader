@@ -106,8 +106,6 @@ BESIDE_VIEWER = (*(n for n in reader.REPLACED if "::viewer::" not in n), "<xp_ff
 SYNC_PROGRESS = {"<xp_ffi::app::epub::manual_sync::ManualSync>::" + name
                  for name in ("event", "run", "activate")}
 SECTION = "<xp_ffi::app::settings::section::Editor>::render_section"
-KEYBOARD_SLOTS = {"xp_keyboard_" + suffix for suffix in
-                  ("replay", "prepare", "band", "release", "release_pixels", "paint")}
 
 
 DETAILS_PARENTS = {
@@ -182,11 +180,6 @@ def exclusion(chain, mode, target):
         if popups.transient(chain):
             return "single-popup"
         return None
-    if target in KEYBOARD_SLOTS:
-        if target != "xp_keyboard_replay":
-            if not popups.layered(chain):
-                return None  # Detached sleep pixels can outlive the activity.
-            target = "xp_keyboard_replay"
     if target not in KNOWN:
         return None
     # src/main.cpp:397 calls join(false), so the callback at 384-385 is null.
@@ -516,11 +509,6 @@ def check_joined_slots(slots):
         "Popup.PresentationSource.use": popups.POPUP_VISIT,
         "PopupLoan.PresentationSource.use": popups.LOAN_VISIT,
         "Options.PresentationRows.paint": "xp_option_paint",
-        "Keyboard.DetachedRows.prepare": "xp_keyboard_prepare",
-        "Keyboard.DetachedRows.releasePixels": "xp_keyboard_release_pixels",
-        "Keyboard.DetachedRows.release": "xp_keyboard_release",
-        "Keyboard.DetachedRows.band": "xp_keyboard_band",
-        "Keyboard.PresentationRows.paint": "xp_keyboard_paint",
         "Details.DetachedRows.band": "xp_details_band",
         "Details.DetachedRows.prepare": "xp_details_prepare",
         "Details.DetachedRows.release": "xp_details_release",
@@ -541,9 +529,8 @@ def check_joined_sources(root=ROOT):
 
 
 def pixels_ready(chain, target):
-    # keyboard/replay.rs:118-133 prepares before adoption, 175-179
-    # returns immediately while operations is set. Popup capture prepares
-    # synchronously (scene/overlay.rs: capture), serial does not release.
+    # Popup capture prepares synchronously (scene/overlay.rs: capture),
+    # serial does not release.
     # A teardown visit precedes unpublish in sleep.rs:175-181 (xp-ui).
     # release_pixels_into is later, in prepare_artwork:243. A background
     # rebuild after that release MUST keep the complete prepare suffix.
@@ -552,7 +539,7 @@ def pixels_ready(chain, target):
     # Details copies use captureSleepList with deferPixels=false
     # (DetailsSurface.cpp:302-312, SleepListSource.cpp:236,254-258).
     # The outer prepare still calls SleepList::prepare on the ready path.
-    if target not in ("xp_keyboard_prepare", "xp_details_prepare"):
+    if target != "xp_details_prepare":
         return False
     if chain[-1].startswith("SerialScreenshotState writeSerialScreenshot"):
         return True
@@ -572,9 +559,6 @@ def check_joined_sites(sites):
         ("<xp_ui::boot::sleep::rows::Rows<", "sleep", {"prepare", "release", "band"}),
         ("xp_ui::boot::sleep::prepare_artwork", "sleep", {"releasePixels"}),
         ("xp_option_paint", "option", {"band"}),
-        ("xp_keyboard_band", "keyboard", {"band"}),
-        ("xp_keyboard_release_pixels", "keyboard", {"release"}),
-        ("core::ptr::drop_glue::<alloc::boxed::Box<xp_ffi::app::keyboard::replay::Recipe", "keyboard", {"release"}),
     ):
         seen = {s["kind"] for caller, group in sites.items() if caller.startswith(start)
                 for s in group if s["mode"] == mode}

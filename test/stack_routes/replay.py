@@ -40,7 +40,7 @@ FEED = "DisplaySource.paint"
 PLANE = "DisplayPlaneSource.paint_plane"
 FROZEN = ("band", "release", "redrawScratch", "planBytes")
 OPTIONAL = ("prepare", "releasePixels")
-LIST_DELIVERY = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP, xtc.GROUP} | set(owners.KO)
+LIST_DELIVERY = {"TextSettings", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP, xtc.GROUP} | set(owners.KO)
 LIMITS = {"loop": 8192, "render": 6656}
 # Only a kept list lends rows with this copy, so no general site reaches it. kept_routes.py follows it.
 KEPT = {"KeptList." + PAINT: kept_routes.LIST[1]}
@@ -119,10 +119,6 @@ def classify(function):
             return ("release" if method == "reset" else method), "detached"
     if function in (reader.ROOT, reader.ACTION + "replay", reader.ACTION + "detach"):
         return reader.PAGE, "page"
-    if function == "xp_keyboard_band":
-        return "band", "keyboard"
-    if function.startswith("<xp_ffi::app::keyboard::replay::Pixels as ") and function.endswith(">::drop"):
-        return "release", "keyboard"
     if function.startswith("<xp_ffi::app::sleep_device::rows::Detached as "):
         if ">::prepare_existing::" in function:
             return "prepare", "sleep"
@@ -152,7 +148,7 @@ def inventory(slots, traces, native=False):
                     continue  # Older policies have only native recipes, pages and toolbars.
                 if kind == toolbar.RELEASED and not any("FreeInkDisplay.cpp:663" in l for l in locations):
                     continue  # The other calls of the same function go to the panel driver.
-                names = [] if mode in ("keyboard", "option") or (native and kind != REPLAY) else targets(slots, kind)
+                names = [] if mode == "option" or (native and kind != REPLAY) else targets(slots, kind)
                 sites[caller].append(dict(pc=pc, kind=kind, mode=mode, source=locations, targets=names))
     seen = {row["kind"] for group in sites.values() for row in group}
     # Visitors call the popup slot. replay_reader.py binds each of them.
@@ -333,7 +329,7 @@ def measure(paths, sites, slots, visitors, overlay, behind, after, size, exclude
                     for slot, root in slots[kind].items():
                         if exclude and (kind == REPLAY or slot.partition(".")[0]
                                         in reader.GROUPS + dictionary.GROUPS + toolbar.GROUPS
-                                        or root in owners.KEYBOARD_SLOTS | owners.COVER_SLOTS):
+                                        or root in owners.COVER_SLOTS | {"xp_keyboard_replay"}):
                             reason = exclude(chain, site["mode"], root)
                             if reason:
                                 skipped[root] = reason
@@ -588,15 +584,13 @@ def adoption_table(body, name):
 
 
 def joined_bindings(functions, blocks, elf):
-    """Require the actual receipt writers, including the four-word keyboard dispatch prefix."""
+    """Require the actual receipt writers."""
     writers = {
         "xp_recorded_list_replay": "<xp_ffi::app::settings::painted::Frame>::prepare",
         "xp_transfer_replay": "xp_ffi::app::transfer::paint::prepare",
         "xp_home_replay": "<xp_ffi::app::home::Home>::paint_frame",
         "xp_menu_replay": "xp_ffi::app::startup::replay::menu::record",
         "xp_update_replay": "xp_ffi::app::updates::paint::replay::prepare",
-        "xp_keyboard_replay": "<xp_ffi::app::keyboard::NativeHost as xp_ui::keyboard::owner::Host>::paint::<",
-        "xp_keyboard_paint": "xp_keyboard_replay",
         "xp_wifi_replay": "xp_wifi_capture_text",
         owners.CHAPTERS: xtc.OWNER + "present",
         "xp_details_replay": "<xp_ffi::app::catalog::details::page::Page as xp_ffi::app::catalog::details::View>::render",
@@ -606,7 +600,6 @@ def joined_bindings(functions, blocks, elf):
     writers[owners.KO["ManualSync"]] = "<xp_ffi::app::epub::manual_sync::ManualSync>::draw"
     for group, ty in owners.SHELLS.items():
         writers[owners.KO[group]] = f"<xp_ffi::app::catalog::shell::Shell<{ty}> as xp_ffi::app::Session>::render"
-    writers[owners.DIALOG] = dialog_routes.WRITERS[0]
     evidence = {}
     for symbol, writer in writers.items():
         ref = f'# {functions[symbol]["address"]} <{symbol}>'
@@ -621,15 +614,6 @@ def joined_bindings(functions, blocks, elf):
     require(not writers and all(n.startswith(owners.READER_WRITERS) for n in stored),
             f"Review reader list receipt writers: {stored}")
     evidence["ReaderList.writers"] = sorted(stored)
-    evidence["Dialog.writers"] = dialog_routes.writers(functions, blocks)
-    refs = adoption_table(blocks["xp_keyboard_replay"], "xp_ffi::app::keyboard::replay::KEYBOARD")
-    require(len(refs) == 1, "Missing keyboard adoption table")
-    address = int(refs[0], 16)
-    names = ["xp_keyboard_" + op for op in ("band", "release", "prepare", "release_pixels")]
-    words = _elf_words(elf, address, 7)
-    require(words and words[:6] == [int(functions[n]["address"], 16) for n in names] + [0, 0]
-            and words[6] & 255 == 0, "Changed keyboard operations table")
-    evidence["KEYBOARD"] = dict(address=refs[0], words=words)
     refs = adoption_table(blocks["xp_details_replay"], "xp_ffi::app::catalog::details::page::replay::cover::COVER")
     require(len(refs) == 1, "Missing Details adoption table")
     words = _elf_words(elf, int(refs[0], 16), 7)
@@ -719,7 +703,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     if rust_lists:
         receipts[list_frame.KIT] = copies.check(slots[REPLAY])
     chapters = {}  # Direct picker entries, not stored slots.
-    kept_slots, kept_ends = set(), {}
+    kept_slots, kept_ends, recorded_again = set(), {}, {}
     proof = []
 
     @cache
@@ -732,7 +716,6 @@ def qualify(out, prefix, native=False, in_memory=False):
     if joined:
         image = Image(work, prefix)
         data["restored"] += xtc.released(image, one)
-        data["restored"] += dialog_routes.released(image, one)
     restored = {(r["caller"], r["callee"]) for r in data["restored"]}
     size = costs(frames, restored)
 
@@ -759,17 +742,11 @@ def qualify(out, prefix, native=False, in_memory=False):
         receipts["DictionaryPage"] = shown.evidence
         receipts["Toolbar"] = toolbar.evidence(functions, blocks, (work / "firmware.elf").read_bytes())
     if joined:
-        # SimpleScreenPresentation.cpp:668-674 takes the native Frozen
-        # operations, never the outer keyboard recipe or Rust list table.
-        # The keyboard builds a new frame without useDetachedUnderlay.
         frozen_band = one("ListBandPresentation::Frozen::band(")
         frozen_release = one("ListBandPresentation::releaseDetachedRows(", "#1}::_FUN(void*)")
-        inner = {"band": frozen_band, "release": frozen_release}
         for caller, group in sites.items():
             for site in group:
-                if site["mode"] == "keyboard":
-                    site["targets"] = [bind(caller, inner[site["kind"]], "replay.rs:")]
-                elif site["mode"] == "option":
+                if site["mode"] == "option":
                     # white.rs passes only its own two tables to rows::deliver.
                     site["targets"] = [bind(caller, app + "epub::option_popup::white::band", "option_popup/rows.rs:")]
         owners.check_joined_sites(sites)
@@ -996,29 +973,27 @@ def qualify(out, prefix, native=False, in_memory=False):
     # During a live visit the visitor runs below the replay frame. Its paint
     # callback can be called by either the first strip or the resident upload.
     list_delivery = one("ListBandPresentation::deliver(")
-    rows_delivery = one("PresentationSource::deliver(")
+    # Details is the last caller, so the compiler can put this body into it. Its calls are bound there.
+    rows_delivery = next((n for n in frames if n.startswith("PresentationSource::deliver(") and "::{lambda" not in n), None)
     record = one("ListBandPresentation::recordList(", "unsigned char const*, unsigned int)")
     freeze = {
-        "Crash": one(anon + "StartupLabels::freeze("),
         "TextSettings": one("textsettings::(anonymous namespace)::Capture::freeze("),
-        "Qr": one(anon + "SleepList::freeze("),
     }
+    # The native copy of a list, also below a dialog or a toolbar.
+    copied_list = one(anon + "SleepList::freeze(")
     prepare = "xp_native_simple_band_prepare"
     capture_list = one("captureSleepList(")
     bind("xp_ui_plan_scene", record, "ui_plan.rs:1575" if joined else "ui_plan.rs:1556")
     if native:
         end = "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
         freeze["Message"] = one(anon + "MessagePresentation::replay(", end)
+        freeze["Crash"] = one(anon + "StartupLabels::freeze(")
+        freeze["Qr"] = copied_list
         freeze["Splash"] = one("BootSplashPresentation::prepareRows(", end)
         arms = {}
-        startup = None
     else:
-        freeze["Message"] = one(anon + "deliverMessage(", "XpUiCommand const&, XpUiRect)")
-        simple = one(anon + "SimpleDelivery::prepare(")
-        startup = one(anon + "prepareStartupBands(")
         text = one("textsettings::present(")
-        arms = {"Crash": {startup}, "Message": {simple, capture_list}, "Qr": {capture_list, rows_delivery},
-                "TextSettings": {text}}
+        arms = {"TextSettings": {text}}
         if viewer.SLOT in slots[REPLAY]:
             # The base below a viewer popup is an image or the confirmation dialog.
             arms[viewer.UNDERLAY] = {one("viewer::prepare(")}
@@ -1045,7 +1020,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             arms["Details"] = {details}
             freeze["Details"] = one("deliverDetailsBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)")
             arms.update(RecordedList={settings}, Menu={one("deliverMenu(")},
-                        Update={one("deliverUpdateBands(")}, Keyboard={one(anon + "freezeKeyboard(")})
+                        Update={one("deliverUpdateBands(")})
             # ReaderListPresentation.cpp: a borrowed visit or copy, and the
             # percent popup's combined commands through the ordinary resources.
             list_visit = one(anon + "visit(XpReaderListDelivery&")
@@ -1060,12 +1035,9 @@ def qualify(out, prefix, native=False, in_memory=False):
             freeze["Wifi"] = one(anon + "freezeWifi(")
             freeze["Home"] = one(anon + "freezeHome(")
             freeze.update(RecordedList=one(anon + "freezePaintedRow("), Menu=one(anon + "MenuRows::freeze("),
-                          Update=one("deliverUpdateBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"),
-                          Keyboard=one(anon + "SimpleBands::freeze("))
+                          Update=one("deliverUpdateBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"))
             dialogs = dialog_routes.Routes(direct, one)
-            arms[dialog_routes.GROUP] = {dialogs.deliver}
-            freeze[dialog_routes.GROUP] = freeze["Qr"]
-            freeze[toolbar.LIST] = freeze["Qr"]
+            freeze[toolbar.LIST] = copied_list
             picker = xtc.Routes(direct, one)
             arms[xtc.GROUP] = {picker.prepare}
             freeze[xtc.GROUP] = picker.freeze
@@ -1074,7 +1046,6 @@ def qualify(out, prefix, native=False, in_memory=False):
                 freeze[group] = one(anon + "freezeKo(")
         for choices in arms.values():
             require(choices <= direct[prepare], f"Missing replay arm {choices - direct[prepare]}")
-        require(simple in direct[startup], "Missing startup delivery")
         bind("xp_ui_plan_scene", splash_text.RECORD, "ui_plan.rs:1558" if joined else "ui_plan.rs:1556")
     for callback in freeze.values():
         bind(record, callback, "ListBandPresentation.cpp:")
@@ -1134,19 +1105,8 @@ def qualify(out, prefix, native=False, in_memory=False):
         def edge(group, a, b, source):
             joined_edges[group][a].add(bind(a, b, source))
 
-        # The resource callback is a trait object on replay, unlike the
-        # monomorphized live keyboard painter. Keep both frames.
-        rebuild = app + "keyboard::replay::rebuild"
-        resources = "<xp_ui::keyboard::owner::PaintResources<xp_ffi::app::keyboard::replay::Painter> as "
         stamp = one("ListBandPresentation::stamp(")
-        edge("Keyboard", stamp, rebuild + "::draw", "ListBandPresentation.cpp:133")
-        edge("Keyboard", rebuild + "::draw", one(resources, ">::paint"), "replay.rs:211")
-        valid = one(anon + "SimpleBands::valid(")
         validate = one("ListBandPresentation::recordList(", "::_FUN(void*, unsigned long, unsigned long)")
-        edge("Keyboard", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-        edge("Keyboard", validate, valid, "ListBandPresentation.cpp:497")
-        edge("Keyboard", valid, rebuild + "::valid", "SimpleScreenPresentation.cpp:350")
-        edge("Keyboard", rebuild + "::valid", one(resources, ">::valid"), "replay.rs:208")
         leaf = one("freezeListLeaf(")
         for group, start in (("RecordedList", anon + "describePaintedRow("),
                              ("Menu", anon + "MenuRows::describe("), ("Update", "UpdateCanvas::describe(")):
@@ -1281,7 +1241,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         copied_prepare = one(anon + "SleepList::prepare(")
         copied_scratch = one("captureListOperands(", "#3}::_FUN(void*)")
         copied_bytes = one("captureListOperands(", "#4}::_FUN(void*)")
-        require(f'<{freeze["Qr"]}>' in blocks[copied_prepare] and f'<{freeze["Details"]}>' in blocks[details],
+        require(f'<{copied_list}>' in blocks[copied_prepare] and f'<{freeze["Details"]}>' in blocks[details],
                 "Changed Details copy or live recorder")
         # Check the compiler's overload numbering against the installed
         # table. The once table lacks prepare and cannot service a loan.
@@ -1363,7 +1323,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             edge(group, stamp, footer, "ListBandPresentation.cpp:133")
             edge(group, footer, one("BaseTheme::drawButtonHints("), "KOReaderBands.cpp:68")
 
-        receipts["Dialog.tables"] = dialogs.bind(edge, bind, page and copies.lent(reader.ROWS),
+        receipts["Dialog.tables"] = dialogs.bind(edge, page and copies.lent(reader.ROWS),
                                                  (work / "firmware.elf").read_bytes(), blocks, functions)
         picker.bind(edge, refresh[0])
         # RustEpubResources.cpp: ToolbarCapture lends the saved labels and the five icons.
@@ -1412,9 +1372,8 @@ def qualify(out, prefix, native=False, in_memory=False):
         callback("<xp_ui::boot::view::View>::centered", one("BootSplashPresentation::textWidth("), "view.rs:")
     else:
         callback("<xp_ui::boot::view::View>::centered", app + "startup::build::{closure#0}", "view.rs:")
-    describe_qr = anon + ("QrPresentation::describe(" if native else "describeQr(")
     for name in frames:
-        if name.startswith(describe_qr) and name.endswith("SleepListLeaf const&)"):
+        if native and name.startswith(anon + "QrPresentation::describe(") and name.endswith("SleepListLeaf const&)"):
             callback(one("freezeListLeaf("), name, "SleepListSource.cpp:")
     resident = one("ResidentImageFrame::feed(")
     bind(feed, resident, "display.rs:")
@@ -1448,7 +1407,8 @@ def qualify(out, prefix, native=False, in_memory=False):
     clean = dict(zip(clean, clean[1:]))
     for visitor in visitors.values():
         bind(list_delivery, visitor, "ListBandPresentation.cpp:419")
-        bind(rows_delivery, visitor, "PresentationSource.h:133")
+        if rows_delivery:
+            bind(rows_delivery, visitor, "PresentationSource.h:133")
         if visitor.startswith("ScreenshotUtil::"):
             callback(visitor, visit, "ScreenshotUtil.cpp:")
 
@@ -1506,9 +1466,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             group = slot.split(".")[0]
             root = next(values[slot] for values in (*slots.values(), chapters) if slot in values)
 
-        # Sleep can invoke both saved recipes. Keep the Details loan and
-        # its native copied list separate from the keyboard recorder.
-        recorder = "Keyboard" if joined and group == "Sleep" else group
+        recorder = group
         arm = None
         if group == viewer_page.GROUP:
             arm, rows = rows, None
@@ -1518,7 +1476,7 @@ def qualify(out, prefix, native=False, in_memory=False):
 
         def outgoing(n, visitor=visitor, copied=False):
             if root in kept_routes.RUST:
-                known = kept_routes.recording(root, n, direct[n])
+                known = kept_routes.recording(root, n, direct[n], recorded_again.get(root, ()))
                 if known is not None:
                     return known
             if n == root and group in list_frame.SCREENS and (visitor or late):
@@ -1553,8 +1511,6 @@ def qualify(out, prefix, native=False, in_memory=False):
                 return direct[n]  # The list gives its frame away.
             if n == popups.LOAN_VISIT and group in takes:
                 return direct[n]
-            if ready and n == "xp_keyboard_prepare":
-                return set()
             if joined and ready and n == "xp_details_prepare":
                 return {copied_prepare}
             if joined and ready and n == copied_prepare:
@@ -1584,11 +1540,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                     children |= {resident_paint(visitor)}
                 return shown.outgoing(n, children, group, visitor, root, sites.get(n, ()))
             if not native and n == prepare:
-                if group == "Message" and not repeat:
-                    return {simple}  # Repeat capture requires an output, never a visitor.
                 return arms.get(recorder, direct[n])
-            if not native and n == startup:
-                return {simple}
             if group == xtc_page.GROUP and n == "xp_ui_plan_scene":
                 return page.xtc.plan  # The error page records its one label itself.
             if n == "xp_ui_plan_scene":
@@ -1598,16 +1550,16 @@ def qualify(out, prefix, native=False, in_memory=False):
                 return {record} | joined_edges[recorder][n]
             if n == record:
                 if group == "Details":
-                    return {freeze["Qr" if copied or repeat or root != "xp_details_replay" else "Details"]}
-                if repeat and (group in ("RecordedList", "Menu", "Update", "Home", "Message", "ReaderList", xtc.GROUP) or group in owners.KO):
-                    return {freeze[group], freeze["Qr"]}  # Shared SleepList::freeze for an owned label.
+                    return {copied_list if copied or repeat or root != "xp_details_replay" else freeze["Details"]}
+                if repeat and (group in ("RecordedList", "Menu", "Update", "Home", "ReaderList", xtc.GROUP) or group in owners.KO):
+                    return {freeze[group], copied_list}  # Shared SleepList::freeze for an owned label.
                 return {freeze[recorder]} if recorder in freeze else set(freeze.values())
 
             if group == toolbar.LIST and n.startswith("freezeListLeaf("):
                 # ToolbarCapture::describe (RustEpubResources.cpp) knows one custom icon
                 # and labels, whose kind keeps its default Text (SleepListSource.h).
                 return {one("ListBandPresentation::text(")} | joined_edges[group][n]
-            if group == "Message" and n.startswith("freezeListLeaf("):
+            if native and group == "Message" and n.startswith("freezeListLeaf("):
                 return {one("ListBandPresentation::text(")}  # SimpleScreenPresentation.cpp:491-495.
             children = direct[n] | handlers[n] | joined_edges[recorder][n]
             if recorder == viewer.UNDERLAY:
@@ -1657,10 +1609,6 @@ def qualify(out, prefix, native=False, in_memory=False):
                     children.discard(header)
             if joined and group == "Wifi" and not repeat:
                 children.discard(one("captureNetworkSleepList("))
-            if joined and group == "Keyboard" and n == reset:
-                # freezeKeyboard transfers the inner frame with take(),
-                # leaving its local rows empty even on the success path.
-                return set()
             # Release 3 BootSplashPresentation.cpp:54-66 constructs a fresh
             # frame without replay(receipt). With no original it cannot
             # restore popups (ListBandPresentation.h:150,221 and .cpp:401).
@@ -1668,7 +1616,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                 children.discard("ListBandPresentation::restorePopups()")
             if native and n == root and group == "Message" and not repeat:
                 children.discard(capture_list)
-            list_visitor = group not in ("Qr", "Dialog", toolbar.LIST) and not (native and group == "Splash")
+            list_visitor = group not in ("Qr", toolbar.LIST) and not (native and group == "Splash")
             if n == list_delivery and late and group in takes:
                 # The Finish step adds the popups after this route has returned.
                 children.discard(popups.RESTORE)
@@ -1679,7 +1627,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                 children.discard(one("ListBandPresentation::releaseDetachedRows("))
             # Only native list rows supply the popup action. The Rust rows
             # and PresentationSource::deliver both publish null in that slot.
-            if group in ("Qr", "Splash", "Sleep", "Popup", "Keyboard", "Dialog", *toolbar.GROUPS):
+            if group in ("Qr", "Splash", "Sleep", "Popup", *toolbar.GROUPS):
                 children.discard(popup_action)
             if n == raster and visitor:
                 children.add(resident_paint(visitor))
@@ -1688,9 +1636,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                     for _, funcs, _ in traces[n])):
                 children.add(visitor)
             # A new Rust owner can also call the visitor directly.
-            if slot and not native and visitor and n == root and ((group not in arms and group != "Home") or group == "Keyboard"):
-                if group == "Keyboard":
-                    bind(n, visitor, "keyboard/replay.rs:129")
+            if slot and not native and visitor and n == root and group not in arms and group not in {"Home", *list_frame.SCREENS}:
                 if traces[n]:
                     children.add(visitor)
             for site in sites.get(n, ()):
@@ -1698,11 +1644,6 @@ def qualify(out, prefix, native=False, in_memory=False):
                 if group in toolbar.GROUPS:
                     children.update(bars.rows(group, n, kind))
                     continue
-                if group == dialog_routes.GROUP and kind in dialog_routes.OPERATIONS:
-                    rows_below = dialogs.detached(n, kind)
-                    if rows_below is not None:
-                        children.update(rows_below)
-                        continue
                 if group == "Details" and n == details:
                     # The inlined deliver/reset calls are bound above.
                     continue
@@ -1718,11 +1659,9 @@ def qualify(out, prefix, native=False, in_memory=False):
                     children.add(one("ListBandPresentation::releaseDetachedRows(", "#2}::_FUN(void*)"))
                 elif group == "Details" and n == copied_pixels and kind == "releasePixels":
                     continue  # No detached underlay (DetailsSurface.cpp:306).
-                elif kind == PAINT and group == "Keyboard":
-                    children.add("xp_keyboard_paint")
                 elif kind == PAINT and group in LIST_DELIVERY:
                     children.add(paint)
-                elif kind == PAINT and (group in ("Qr", "Popup", "Dialog") or native and group == "Splash"):
+                elif kind == PAINT and (group in ("Qr", "Popup") or native and group == "Splash"):
                     children.add(adapter)
                 elif kind == PAINT and group in ("Splash", "Sleep"):
                     owner = "Detached." if group == "Splash" else "Sleep."
@@ -1751,11 +1690,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                         # 79-99). An unreleased SleepList succeeds without
                         # rebuilding. Keep popup resets and later rebuilds.
                         targets_here.discard("xp_details_release")
-                    if joined and group in LIST_DELIVERY | {"Qr", "Splash", "Details", "Dialog"}:
-                        # None of these frames owns a keyboard underlay
-                        # (SleepListSource.h default, simple and list constructors).
-                        targets_here -= owners.KEYBOARD_SLOTS
-                    if joined and group in LIST_DELIVERY | {"Qr", "Splash", "Keyboard", "Details", "Dialog"}:
+                    if joined and group in LIST_DELIVERY | {"Splash", "Details"}:
                         # Fresh list frames and the inner frozen copy never
                         # install a repeatable detached underlay.
                         targets_here -= owners.COVER_SLOTS | set(list_frame.COPY.values())
@@ -1807,18 +1742,12 @@ def qualify(out, prefix, native=False, in_memory=False):
         if joined and slot in kept_slots:
             nested.update(kept_ends)
         tails = splash_edges if root == "xp_splash_replay" else {}
-        if joined and group == dialog_routes.GROUP:
-            below, tails = dialogs.parents(behind, root)
-            nested.update(below)
         if joined and group in toolbar.GROUPS:
             nested, tails = bars.below_receipt(behind, root, descend, size)
         if rust_lists:
             if group in list_frame.BELOW:
                 # The rows of the parent can be rebuilt, as below a native dialog.
-                below, rebuilt = dialogs.parents(behind, dialogs.prepare)
-                nested.update(below)
-                ends = {target: {None: tail} for (_, target), tail in rebuilt.items()}
-                nested.update({name: tail for name, tail in ends.items() if name != dialogs.reset})
+                nested.update(dialogs.parents(behind, group in list_frame.COPIES))
             stored, own = copies.endings(behind, group, root, size)
             nested, tails = list_frame.Lazy({**nested, **stored}), {**tails, **own}
         # The page level draws messages and progress over the end page, never options.
@@ -1866,7 +1795,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                         paths[finish].append((task, (*path, root, toolbar.BORROW, *to(visitor, finish))))
 
     if joined:
-        chapters.update(dialogs.entries(page.capture))
+        chapters.update(dialogs.entries())
         chapters.update(bars.entries())
         entries = picker.entries()
         chapters.update({xtc.GROUP + "." + name: n for name, n in entries.items()})
@@ -1936,8 +1865,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                       for task, path in sorted(set(paths[caller]))]
         require({kind for kind, _ in layer_tails.values()} == {row["kind"] for row in layer_rows},
                 "Missing prefix of the popup layer")
-        painters = prefixes(rows, callers, set(dialog_routes.WRITERS))
-        dialog_rows = dialogs.measure(paths, sites, painters, to, behind, size)
+        dialog_rows = list(dialogs.painting(prefixes(rows, callers, {dialog_routes.CAPTURE})[dialog_routes.CAPTURE], behind, size))
         toolbar_rows = list(bars.measure(paths, sites, behind, size,
                                          lambda chain: owners.pixels_ready(chain, "xp_details_prepare")))
         # The other kind of owned presentation: a list kept while the next screen opens.
@@ -1951,10 +1879,11 @@ def qualify(out, prefix, native=False, in_memory=False):
             lending = kept_routes.lending(name)
             require(deliver in direct[lending[-1]] and strip in frames, f"Changed delivery of {name}")
             if name in kept_routes.RECORDED:
-                closure, rebuild = kept_routes.RECORDED[name]
                 require(kept_routes.LEND in direct[name], f"Changed rebuild of {name}")
-                callback(kept_routes.LEND, closure, "scene/kept_list.rs:")
-                callback(closure, rebuild, "scene/list/memo.rs:")
+                chain = recorded_again[name] = kept_routes.again(name, frames, direct)
+                if len(chain) == 3:
+                    callback(*chain[:2], "scene/kept_list.rs:")
+                callback(*chain[-2:], "scene/list/memo.rs:")
             for visitor in visitors.values():
                 bind(deliver, visitor, where)
             chapters[group + ".kept.rebuild"] = name

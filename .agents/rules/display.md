@@ -82,7 +82,7 @@ For X3 portrait Home, list, picker, keyboard, menu, toolbar and popup moves send
 80 changed byte columns to the new plane before refresh and to the old plane after BUSY,
 preserving waveform, refresh kind and count. Use full planes on first paint, after sleep,
 wake, power loss, strips, another screen, a wider change or any uncertain baseline.
-See `src/components/ListBandChrome.cpp:195`, `src/components/ListBandChrome.cpp:232`,
+See `src/components/ListBandChrome.cpp:197`, `src/components/ListBandChrome.cpp:234`,
 `rust/crates/xp-display/src/lib.rs:86`, `rust/crates/xp-display/src/tests.rs:413`,
 `rust/crates/xp-display/src/ultrachip/x3.rs:195`.
 

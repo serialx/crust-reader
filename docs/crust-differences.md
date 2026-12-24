@@ -221,6 +221,9 @@ The application slot is 6,553,600 bytes (`partitions.csv`). The images use
 87.4% of the slot for Crust 2.1.0-crust.2, 88.6% for Crust 2.1.0-crust.1
 and 83.1% for CrossPoint 2.1.0.
 
+Later release images are **5,726,992 bytes** for Crust 2.1.0-crust.3 (87.4% of
+the slot) and **5,742,016 bytes** for Crust 2.1.0-crust.4 (87.6%).
+
 ### X3 memory and speed, 2026-12-21
 
 These numbers come from one Xteink X3 with a UC8253 panel, the default UI
@@ -371,6 +374,12 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   a gray 528x792 XTC page, the transparent sleep screen and an SD-card UI font.
   There the messages show, but sleep ends on the logo and not on the
   transparent picture.
+- In 2.1.0-crust.1 to 2.1.0-crust.4, the word selection screen (Create Clipping
+  and Look Up) could leave out letters, digits and signs when an SD-card font
+  was the reading font. It could happen after the page had been open for a few
+  seconds, because the reader then loads the letters of the next page. This is
+  fixed in the next release. By source reading, CrossPoint 2.1.0 does not have
+  this defect.
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

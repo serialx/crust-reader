@@ -13,10 +13,10 @@ completion notification (`src/activities/ActivityManager.h:25-101`).
 | Render task | One task created in `ActivityManager::begin` (`src/activities/ActivityManager.cpp:72-98`) |
 | Render mutex | One `renderingMutex` in `ActivityManager`; use `RenderLock` |
 | Screen stack | `xp-ui::app::Application` current and retained parents (`rust/crates/xp-ui/src/app/mod.rs:71-82`) |
-| Current screen | A Rust owner value chosen by `App::create` (`rust/crates/xp-ffi/src/app/mod.rs:584`) |
+| Current screen | A Rust owner value chosen by `App::create` (`rust/crates/xp-ffi/src/app/mod.rs:586`) |
 | Navigation | Rust `Transition` queue drained by `Application::drain` (`rust/crates/xp-ui/src/app/mod.rs:18-45,262`) |
-| Child results | Typed `ActivityResult` with `with_result` and `deliver_result` (`rust/crates/xp-ffi/src/app/mod.rs:167-195,1308,1412`) |
-| Render request | `ActivityManager::requestUpdate` sends an event; `App::request` notifies or defers (`src/activities/ActivityManager.cpp:227-231`, `rust/crates/xp-ffi/src/app/mod.rs:532-547`) |
+| Child results | Typed `ActivityResult` with `with_result` and `deliver_result` (`rust/crates/xp-ffi/src/app/mod.rs:169-197,1308,1412`) |
+| Render request | `ActivityManager::requestUpdate` sends an event; `App::request` notifies or defers (`src/activities/ActivityManager.cpp:227-231`, `rust/crates/xp-ffi/src/app/mod.rs:534-549`) |
 
 ## Application owner and native facade
 
@@ -54,14 +54,14 @@ cache those results across consumers.
 ## Launching a screen
 
 `App::create` maps a launch kind to a typed Rust owner and returns `None` when
-the owner allocation fails (`rust/crates/xp-ffi/src/app/mod.rs:584`). A native
+the owner allocation fails (`rust/crates/xp-ffi/src/app/mod.rs:586`). A native
 caller reaches that path through an `ActivityManager` method such as
 `goToReader`, `goToSettings` or `goHome`, which sends `xp_app_event`
 (`src/activities/ActivityManager.cpp:136-181`). The application handles the
 event and either queues a replacement or calls `App::navigate`
-(`rust/crates/xp-ffi/src/app/mod.rs:1873-1903`). `App::navigate` creates the
+(`rust/crates/xp-ffi/src/app/mod.rs:1875-1905`). `App::navigate` creates the
 next owner, returns `false` on failure, and otherwise replaces the current
-screen (`rust/crates/xp-ffi/src/app/mod.rs:762-787`).
+screen (`rust/crates/xp-ffi/src/app/mod.rs:764-789`).
 
 There is no native activity factory and no native adoption callback in the
 shipping platform. `XpAppPlatform` contains only the resource, runtime and EPUB
@@ -84,9 +84,9 @@ drops the child, restores and publishes the parent, releases the guard, then
 delivers the result to the parent
 (`rust/crates/xp-ui/src/app/mod.rs:183-215`). The FFI layer implements
 `with_result` and `deliver_result` with typed `ActivityResult` variants
-(`rust/crates/xp-ffi/src/app/mod.rs:1308,1412`). A result-free dismissal is
+(`rust/crates/xp-ffi/src/app/mod.rs:1310,1412`). A result-free dismissal is
 `ActivityResult::Dismissed`, separate from cancellation and from typed child
-data (`rust/crates/xp-ffi/src/app/mod.rs:167-195`).
+data (`rust/crates/xp-ffi/src/app/mod.rs:169-197`).
 
 The continuation holds no navigation borrow across a native callback. Handlers
 may enqueue another pop or replacement. Result storage stays alive until
@@ -275,7 +275,7 @@ requestUpdateAndWait();
 `ActivityManager::requestUpdate` sends `XP_APP_RENDER_REQUESTED`
 (`src/activities/ActivityManager.cpp:227-231`). The Rust application defers a
 non-immediate request until the loop drains, or calls `notify_render` at once
-for an immediate request (`rust/crates/xp-ffi/src/app/mod.rs:532-547`).
+for an immediate request (`rust/crates/xp-ffi/src/app/mod.rs:534-549`).
 
 ### requestUpdate() vs requestUpdateAndWait()
 
@@ -331,7 +331,7 @@ requestUpdateAndWait()
 
 Native `ActivityManager::popActivity` sends `XP_APP_POP`
 (`src/activities/ActivityManager.cpp:136`). The application resets input and
-queues `Transition::Pop` (`rust/crates/xp-ffi/src/app/mod.rs:1873-1876`). The
+queues `Transition::Pop` (`rust/crates/xp-ffi/src/app/mod.rs:1875-1878`). The
 loop drain applies queued transitions, and replacement exits and drops the
 current owner and retained parents under RenderLock before publishing the next
 owner (`rust/crates/xp-ui/src/app/mod.rs:236-258,262-290`).
@@ -358,7 +358,7 @@ Child Rust owner: return typed result or dismiss -> queue Transition::Pop
 A loop pass that returns before its drain (suppressed release, exclusive storage,
 a Home gesture, the frontlight panel) defers the queued transition to a later
 pass. The drain is the last navigation step of `App::activity_loop`
-(`rust/crates/xp-ffi/src/app/mod.rs:824-832`) and `Application::drain` applies
+(`rust/crates/xp-ffi/src/app/mod.rs:826-834`) and `Application::drain` applies
 the transition there (`rust/crates/xp-ui/src/app/mod.rs:262-290`).
 
 ### Common pitfalls
@@ -366,7 +366,7 @@ the transition there (`rust/crates/xp-ui/src/app/mod.rs:262-290`).
 **Calling `finish()` and continuing to access `this`**: `Activity::finish` calls
 `activityManager.popActivity()` (`src/activities/Activity.cpp:24`), which sends
 `XP_APP_POP` (`src/activities/ActivityManager.cpp:136`). The application queues
-`Transition::Pop` (`rust/crates/xp-ffi/src/app/mod.rs:1873-1876`) and destroys
+`Transition::Pop` (`rust/crates/xp-ffi/src/app/mod.rs:1875-1878`) and destroys
 the owner only when `Application::pop` runs (`rust/crates/xp-ui/src/app/mod.rs:183-215`).
 This applies to the remaining C++ adapter and host fixtures. A Rust owner ends
 its visit by queuing a pop; it does not destroy itself during the call.

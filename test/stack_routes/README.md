@@ -136,7 +136,7 @@ have these linked callers on the ordinary X3 at 087f76485.
 | --- | --- | --- |
 | [Popup capture](../../src/components/PopupPresentation.cpp#L84) | Loop and render | Freeze the retained parent for a transient popup |
 | [Popup submission](../../src/components/themes/BaseTheme.cpp#L624) | Loop and render | Submit through the live list visitor |
-| [Popup restore](../../src/components/PopupPresentation.cpp#L238) | Loop and render | Paint the first strip and feed the resident upload |
+| [Popup restore](../../src/components/PopupPresentation.cpp#L240) | Loop and render | Paint the first strip and feed the resident upload |
 | [Reader option](../../rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs#L58) | Render | Submit through the live list visitor |
 | [Gray cleanup](../../src/activities/reader/RustEpubResources.cpp#L216) | Render | Repaint the source and clean up the resident baseline |
 | [Screenshot](../../src/util/ScreenshotUtil.cpp#L54) | Loop and render | Visit the source for file rows and feedback |
@@ -189,7 +189,7 @@ Inspect `splash_text` in `replay-stack.json` for the alternatives from
 [plan walk](../../rust/crates/xp-ffi/src/textm.rs#L784) can ask
 [DrawingFace](../../rust/crates/xp-core/src/textm/native.rs#L699)
 for a nonresident glyph. A cold SD face can open during this lookup.
-The [file metrics scope](../../rust/crates/xp-ffi/src/app/scene/list.rs#L274)
+The [file metrics scope](../../rust/crates/xp-ffi/src/app/scene/list.rs#L255)
 starts after centring, and measurement can fail to populate the cache.
 The audit retains the placement lookup, bitmap, diagnostic and allocation
 alternatives. Other callers of the shared draw function keep their

@@ -160,15 +160,16 @@ change the image, see [repeat less work](../../scripts/gate.md#repeat-less-work)
 **Comparison image, batch tier only.** `scripts/gate.py` does not build this
 image, so a passed gate run says nothing about it. Build `default` with
 `-DXP_FBF_COMPARE=1` in a build directory of its own. Then run its port gate
-and its stack audit. The audit needs the finished audit of the `default`
-image of the same commit.
+and its stack audit. The audit takes its reference from the repository. Do not
+give it `--unit-base-audit` with an audit of the current `default` image: that
+option accepts only an audit of the pinned `5caf54ee9` image and stops on any other.
 
 ```bash
 PLATFORMIO_BUILD_DIR="$PWD/.pio/fbf" PLATFORMIO_BUILD_FLAGS=-DXP_FBF_COMPARE=1 \
   pio run --disable-auto-clean -e default -j 2
 python3 scripts/check_rust_ports.py --ssd1677-resident --fbf-compare --build-dir .pio/fbf/default
 python3 test/stack_routes/audit.py --elf .pio/fbf/default/firmware.elf --out build/stack-compare \
-  --unit-base-audit build/stack-audit --screen-mode compare
+  --screen-mode compare
 ```
 
 Keep generated reports out of commits. Read both stack reports, including the

@@ -33,8 +33,8 @@ and the [chapter pipeline](chapter-pipeline.md) for page ownership and lifetime.
 
 Screens are Rust owners in `rust/crates/xp-ffi/src/app`. `App::create` maps a
 launch kind to a typed owner and returns `None` when its allocation fails
-(`rust/crates/xp-ffi/src/app/mod.rs:584`). `App::navigate` creates the next
-owner and replaces the current screen (`rust/crates/xp-ffi/src/app/mod.rs:762`).
+(`rust/crates/xp-ffi/src/app/mod.rs:586`). `App::navigate` creates the next
+owner and replaces the current screen (`rust/crates/xp-ffi/src/app/mod.rs:764`).
 A native caller reaches the same path through `ActivityManager` methods that
 send `xp_app_event` (`src/activities/ActivityManager.cpp:136-161`). The
 shipping `XpAppPlatform` has only the resource, runtime and EPUB leaves
@@ -51,9 +51,9 @@ loop drain retains the parent and installs the child under RenderLock
 result under the render guard, exits and drops the child, restores and
 publishes the parent, releases the guard, then calls `deliver_result` with a
 typed `ActivityResult` (`rust/crates/xp-ui/src/app/mod.rs:183-215`,
-`rust/crates/xp-ffi/src/app/mod.rs:1308,1412`). A result-free dismissal is the
+`rust/crates/xp-ffi/src/app/mod.rs:1310,1412`). A result-free dismissal is the
 `ActivityResult::Dismissed` variant, separate from cancellation and from typed
-child data (`rust/crates/xp-ffi/src/app/mod.rs:167-195`).
+child data (`rust/crates/xp-ffi/src/app/mod.rs:169-197`).
 
 `RustActivityAdapter` is the remaining C++ `Activity` adapter for host
 fixtures. It supplies the model lock, scene-gate publication, input sampling

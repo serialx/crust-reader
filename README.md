@@ -74,8 +74,8 @@ Regressions:
 - **Home to Library is slower**: 710 ms against 638 ms (72 ms slower, 11.3%).
 - **Opening the keyboard is slower**: 587 ms against 556 ms (31 ms slower, 5.6%).
 - **Opening a BMP is slower**: 4,224 ms against 4,013 ms (211 ms slower, 5.3%).
-- **The firmware image is larger**: the 2.1.0-crust.2 X3/X4 release image is
-  5,726,368 bytes against 5,446,960 bytes for CrossPoint 2.1.0. It uses 87.4%
+- **The firmware image is larger**: the 2.1.0-crust.4 X3/X4 release image is
+  5,742,016 bytes against 5,446,960 bytes for CrossPoint 2.1.0. It uses 87.6%
   of the application slot against 83.1%.
 - **The image viewer could not open PNG and JPEG files**: in
   2.1.0-crust.1 and 2.1.0-crust.2, it showed "Cannot open file" for PNG
@@ -89,6 +89,10 @@ Regressions:
   2.1.0-crust.4, except for
   [one case on the X3](docs/crust-differences.md#known-gaps) that shows the
   logo instead of the transparent sleep picture.
+- **The word selection screen could lose letters**: with an SD-card reading
+  font, letters, digits and signs could be missing after Create Clipping or
+  Look Up. This happens in 2.1.0-crust.1 to 2.1.0-crust.4 and is fixed in the
+  next release.
 
 ## Devices
 

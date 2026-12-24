@@ -96,7 +96,7 @@ bytes for render, its stricter family limits and its named exceptions. Report co
 route changes and require at least 800 bytes of margin on growth except for the listed
 keyboard paths.
 See `test/stack_routes/report.py:69`, `test/stack_routes/budgets.py:30`,
-`test/stack_routes/screen_stack.py:635`, `test/stack_routes/report.py:96`.
+`test/stack_routes/screen_stack.py:641`, `test/stack_routes/report.py:96`.
 
 Include both returning and fatal continuations, distinguishing caught exceptions from
 termination. Prove a removed continuation is absent from the linked image and qualify new
@@ -115,8 +115,8 @@ memory" leaves out three conditions, and "all conditions" charges each of them:
 3. a page picture is read from the book again, because its pixel cache and its picture
    file are both gone.
 
-The deepest routes use 6,592 bytes on loop and 5,680 on render in memory, and 8,080 and
-7,088 bytes with all conditions. That leaves 800 and 432 bytes of room in memory, and 432
+The deepest routes use 6,576 bytes on loop and 5,680 on render in memory, and 8,064 and
+7,088 bytes with all conditions. That leaves 816 and 432 bytes of room in memory, and 448
 and 272 bytes with all conditions. The section popup over the boot splash uses all of its own
 ceiling of 5,872 bytes, so 16 more bytes there fail the audit.
 See `test/stack_routes/budgets.py:41`, `test/stack_routes/budgets.py:42`.
@@ -128,6 +128,6 @@ they cover plugin toasts after a join in the Wi-Fi picker, Transfer return and e
 (including the two inherited labels), manual sync join, and the settings editor return
 popup. On render they cover section popups over splash, Text Settings and recorded Settings
 list options, catalog and KOReader settings options, and Home cover loading.
-See `test/stack_routes/README.md:200`, `test/stack_routes/budgets.py:41`,
+See `test/stack_routes/README.md:198`, `test/stack_routes/budgets.py:41`,
 `freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp:13`,
 `src/activities/ActivityManager.cpp:89`.

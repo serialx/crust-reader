@@ -5,17 +5,17 @@ retained parents, pending transition, Home gestures and screen, and EPUB session
 forwards native callers through `xp_app.h`; it retains the physical render task,
 RenderLock and completion notification. There is one activity stack, owned by
 `xp-ui::app::Application`. Its entries are the Rust screen owners in
-`rust/crates/xp-ffi/src/app/mod.rs:242-280`: Home, Files, Library, Settings and
+`rust/crates/xp-ffi/src/app/mod.rs:244-282`: Home, Files, Library, Settings and
 section visits, the keyboard, Wi-Fi and network mode selection, the frontlight
 panel, KOReader settings and manual sync, updates, the catalog shell and USB,
 EPUB and XTC sessions, reader children, Definition, sleep, startup and dialogs.
 The fixture-only `Legacy` owner is compiled only under `app-test` and `test`
-(`rust/crates/xp-ffi/src/app/mod.rs:270-276`).
+(`rust/crates/xp-ffi/src/app/mod.rs:272-278`).
 
 `xp_app_init`, `xp_app_loop`, `xp_app_render` and `xp_app_event` are the application
 boundary. The shipping `XpAppPlatform` has three tables: `resources`, `runtime` and
 `epub` (`rust/crates/xp-ffi/include/xp_app.h:534-541`); `xp_app_init` rejects a null
-table (`rust/crates/xp-ffi/src/app/mod.rs:1698-1704`). `xp_epub_session.h` supplies
+table (`rust/crates/xp-ffi/src/app/mod.rs:1700-1706`). `xp_epub_session.h` supplies
 the physical leaves for the EPUB session. The `legacy` fixture table is compiled
 only under `XP_APP_TEST` (`rust/crates/xp-ffi/include/xp_app.h:291-307`). Native code supplies resource and
 presentation leaves; screen state and navigation stay in Rust. General button
@@ -120,12 +120,12 @@ result delivery. Destruction of any Pages transferred to the child precedes
 parent delivery.
 
 Rust reader children return an owned `ReaderChildResult` through
-`ActivityResult::Child` (`rust/crates/xp-ffi/src/app/mod.rs:167-195`). The EPUB
+`ActivityResult::Child` (`rust/crates/xp-ffi/src/app/mod.rs:169-197`). The EPUB
 parent's typed receiver consumes it through its pending child intent; a selected
 chapter anchor moves into navigation state (`rust/crates/xp-ffi/src/app/epub/child_result.rs:25-49`).
 All shipping children are Rust owners. `ActivityResult::Legacy` and the `Legacy`
 target exist only under `app-test` and `test`
-(`rust/crates/xp-ffi/src/app/mod.rs:152-153,175-176`). Result
+(`rust/crates/xp-ffi/src/app/mod.rs:154-155,175-176`). Result
 storage stays alive until delivery returns; a handler must copy borrowed text if
 it keeps it beyond that call. Handlers enqueue transitions; the outer driver
 drains them after the result producer returns, so a callback cannot destroy the

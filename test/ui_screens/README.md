@@ -558,7 +558,7 @@ additional local scripts, includes and external runner fixtures separately.
   [xp-ui](../../rust/crates/xp-ui/Cargo.toml#L21) and
   [xp-ffi](../../rust/crates/xp-ffi/Cargo.toml#L54) are example or test
   targets. The additional includes in [usb.rs](../../rust/crates/xp-ffi/src/app/usb.rs#L334),
-  [mod.rs](../../rust/crates/xp-ffi/src/app/mod.rs#L2281) and
+  [mod.rs](../../rust/crates/xp-ffi/src/app/mod.rs#L2283) and
   [xp_app.h](../../rust/crates/xp-ffi/include/xp_app.h#L439) require host flags.
   The build scripts read [translation inputs](../../rust/crates/xp-core/build.rs#L6)
   and [ABI sources](../../rust/crates/xp-ffi/build.rs#L143).
@@ -567,8 +567,8 @@ additional local scripts, includes and external runner fixtures separately.
   the capture driver, and [card fixture inputs](fixtures.py#L71) at lines
   71, 169 and 176 in scope. This includes the generated device fixtures,
   image corpus and XTC generator.
-- [gate.py](../../scripts/gate.py#L210) invokes PlatformIO and
-  [runs captures](../../scripts/gate.py#L347) on a snapshot. The source
+- [gate.py](../../scripts/gate.py#L212) invokes PlatformIO and
+  [runs captures](../../scripts/gate.py#L349) on a snapshot. The source
   filter, build hooks and capture scripts do not read the gate driver.
   The named size and comparison tools inspect artifacts independently.
   [rust_speed.py](../../scripts/rust_speed.py#L83) checks generated attributes

@@ -99,7 +99,7 @@ Three gestures are handled once, for every screen. Screens and native leaves mus
 | Gesture | Trigger | Where it is handled |
 |---|---|---|
 | Back | Right-swipe starting in the left 25% of the screen | Folded into `Button::Back` (`src/MappedInputManager.cpp:319-338,388`), so existing Back handling already fires |
-| Home | Up-swipe starting in the bottom 14% | Rust app dispatch through `ActivityManager::loop()` returns to Home (`rust/crates/xp-ffi/src/app/mod.rs:914-976`) |
+| Home | Up-swipe starting in the bottom 14% | Rust app dispatch through `ActivityManager::loop()` returns to Home (`rust/crates/xp-ffi/src/app/mod.rs:916-978`) |
 | Menu | Down-swipe starting in the top 14% | Screens with a menu ask the shared input query, which maps it with `wasMenuGesture()` (`src/activities/reader/ReaderUtils.h:161-162`); the reader does this |
 
 Because the back gesture arrives as `Button::Back`, existing Back handling gains back-swipe support with no screen change.

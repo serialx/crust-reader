@@ -43,6 +43,10 @@ def policy(path, result=None, *, features=(), comparison=False):
         if comparison:
             if kind in OWNERS or (kind == "release-only" and rest):
                 raise ValueError(f"{path}:{number}: invalid comparison contract")
+            if kind == "release-rustslot":
+                if len(rest) != 1:
+                    raise ValueError(f"{path}:{number}: expected a release-rustslot target")
+                key, rest = (key, rest[0]), []
             if kind == "release-slot":
                 if not key.startswith("_ZTV") or len(rest) != 1 or not rest[0].isdigit():
                     raise ValueError(f"{path}:{number}: expected release-slot vtable index")
@@ -63,7 +67,7 @@ def policy(path, result=None, *, features=(), comparison=False):
                 "dispatch",
                 "rustfill",
                 "rustslot",
-                *({"release-only", "release-slot"} if comparison else ()),
+                *({"release-only", "release-slot", "release-rustslot"} if comparison else ()),
                 *OWNERS,
             }
             or key in result[kind]
@@ -83,8 +87,8 @@ def policy(path, result=None, *, features=(), comparison=False):
     return result
 
 
-def comparison_policy(path, config, imports):
-    """Remove only contracts rooted at explicitly compiled-out direct imports."""
+def comparison_policy(path, config, imports, exports):
+    """Remove only contracts of explicitly compiled-out direct imports and Rust slots."""
     release = set(config["import"])
     policy(path, config, comparison=True)
     excluded = set(config["release-only"])
@@ -99,6 +103,12 @@ def comparison_policy(path, config, imports):
     config["owned"] = {
         pair: owner for pair, owner in config["owned"].items() if pair[0] not in excluded
     }
+    for slot, target in config["release-rustslot"]:
+        if config["rustslot"].get(slot) != [target]:
+            raise ValueError(f"unknown release-only Rust slot: {slot} {target}")
+        if target in exports:
+            raise ValueError(f"release-only Rust slot present in comparison: {slot} {target}")
+        del config["rustslot"][slot]
     return excluded
 
 
@@ -735,7 +745,7 @@ def main():
             native_runtime,
         )
         if args.fbf_compare:
-            excluded = comparison_policy(HERE / "rust_ports/fbf-compare.policy", config, rust[1])
+            excluded = comparison_policy(HERE / "rust_ports/fbf-compare.policy", config, rust[1], rust[0])
         with subprocess.Popen(
             [args.tool_prefix + "readelf", "-SW", "-sW", "-rW", *map(str, files)],
             stdout=subprocess.PIPE,
@@ -787,7 +797,7 @@ def main():
             if overlap := dynamic_lock & extra_slots:
                 errors.append(f"comparison lock duplicates release slots: {sorted(overlap)}")
             dynamic_lock = comparison_dynamic_lock(
-                release_dynamic, dynamic, set(config["release-slot"])
+                release_dynamic, dynamic, set(config["release-slot"]) | set(config["release-rustslot"])
             ) | extra_slots
         errors += compare_dynamic(dynamic, dynamic_lock)
         lock = {

@@ -130,17 +130,16 @@ class PortTests(unittest.TestCase):
     def test_comparison_policy_extends_release_without_duplicates(self):
         directory = ports.HERE / "rust_ports"
         release = ports.policy(directory / "policy.txt", features=("ssd1677-resident",))
-        # Files still transfers and releases a resident list in the comparison build.
-        # A kept Home and a kept list have their screen there too.
+        # A kept Home and a kept list have their screen in the comparison build too.
         ports.comparison_policy(
             directory / "fbf-compare.policy",
             release,
             {
-                "xp_native_simple_band_release",
                 "xp_native_dialog_begin",
                 "xp_native_screen_mark",
                 "xp_native_screen_keep",
             },
+            set(),
         )
 
     def test_comparison_locks_only_add_new_entries(self):
@@ -159,11 +158,35 @@ class PortTests(unittest.TestCase):
         release = ports.policy(directory / "policy.txt")
         with self.assertRaisesRegex(ValueError, "release-only imports present"):
             ports.comparison_policy(
-                directory / "fbf-compare.policy", release, {"xp_native_splash_publish"}
+                directory / "fbf-compare.policy", release, {"xp_native_splash_publish"}, set()
             )
 
+    def absent_slot(self, row, exports):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "compare.policy"
+            path.write_text(f"release-rustslot {row} # compiled out\n")
+            config = defaultdict(dict)
+            config["rustslot"] = {"Test.Source.replay": ["xp_test_replay"], "Other.Source.replay": ["xp_other"]}
+            ports.comparison_policy(path, config, set(), exports)
+            return config["rustslot"]
+
+    def test_absent_rust_slot_leaves_only_its_own_contract(self):
+        self.assertEqual(
+            self.absent_slot("Test.Source.replay xp_test_replay", {"xp_other"}),
+            {"Other.Source.replay": ["xp_other"]},
+        )
+
+    def test_rust_slot_named_absent_but_present_fails(self):
+        with self.assertRaisesRegex(ValueError, "release-only Rust slot present"):
+            self.absent_slot("Test.Source.replay xp_test_replay", {"xp_test_replay", "xp_other"})
+
+    def test_absent_rust_slot_must_name_a_release_slot_and_its_target(self):
+        for row in ("New.Source.replay xp_test_replay", "Test.Source.replay xp_wrong"):
+            with self.subTest(row=row), self.assertRaisesRegex(ValueError, "unknown release-only Rust slot"):
+                self.absent_slot(row, set())
+
     def test_comparison_exclusions_are_not_release_policy(self):
-        for entry in ("release-only xp_test", "release-slot _ZTV4Test 2"):
+        for entry in ("release-only xp_test", "release-slot _ZTV4Test 2", "release-rustslot Test.replay xp_test"):
             with self.subTest(entry=entry), tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "policy.txt"
                 path.write_text(f"{entry} # diagnostic only\n")

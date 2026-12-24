@@ -13,9 +13,6 @@ renderer.endSleepUnderlay(owner)
 [src/activities/boot_sleep/StartupResources.cpp]
 publishPresentation(&renderer, replay)
 out->adopt(owner, *operations)
-[src/activities/library/LibraryPhysical.cpp]
-leaf.custom = librarySleepHeader;
-leaf.custom = librarySleepMark;
 [src/activities/reader/RustEpubResources.cpp]
 source->withPresentationRows( [](void* context, PresentationRows& rows) { ResidentImageFrame frame( *static_cast<GfxRenderer*>(context), [](void* p, const XpGlyphTarget& target, uint8_t) { return static_cast<PresentationRows*>(p)->paintRows(target.buffer, target.originY, target.rows); }, &rows); if (frame.prepare(false, rows.redrawScratch) && frame.installPrepared()) display.cleanupGrayscaleBuffers(nullptr); }, &renderer)
 display.setFrameSource(source)
@@ -116,12 +113,6 @@ PresentationSource::deliver(frozen, use, context, detached)
 handoffPresentation(next)
 [src/components/PopupPresentation.cpp]
 renderer.isDirectPresentation(origin, expectedSplash)
-[src/components/ReaderListPresentation.cpp]
-leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& header) { return frame.screenHeader(c, clip, header.labels[0], nullptr, true, nullptr, nullptr, themeHeader(header.iconId)); }
-leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& help) { return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect) { GUI.drawHelpText(renderer, Rect(c->rect.x, c->rect.y, c->rect.w, c->rect.h), static_cast<const char*>(p)); }, const_cast<char*>(help.labels[0]), c, clip); }
-ListBandPresentation::deliver(std::move(frame), request.visit, request.context, request.out)
-ListBandPresentation::deliver(std::move(owner), nullptr, nullptr, out)
-receipt->source = {receipt, args.replay}
 [src/components/ResidentImageFrame.cpp]
 DetachedRows::Operations ops{ [](void* raw, int, int) -> const uint8_t* { return static_cast<WhitePage*>(raw)->band.get(); }, [](void* raw) { delete static_cast<WhitePage*>(raw); }, WhitePage::prepare, [](void* raw) { static_cast<WhitePage*>(raw)->band.reset(); }}
 detached->adopt(page.release(), ops)
@@ -158,7 +149,6 @@ rows.take(binding.pixels->owner, binding.pixels->operations)
 ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, out)
 RustActivityAdapter::deliverPaintedList(scene, list, rows->visit, rows->context, rows->out, rows->repeat)
 RustActivityAdapter::preparePaintedList(owner->frame, scene, list, binding.replay)
-replayReaderList(*scene, operands)
 deliverDialog(*scene, dialog, screen == XP_SIMPLE_PERCENT)
 deliverTransfer(void*, const XpUiScene&, const void*, PresentationSource::Use, void*, DetachedRows*, bool)
 deliverTransfer(binding->slot, *scene, resources->context, rows->visit, rows->context, rows->out, rows->repeat)
@@ -358,57 +348,61 @@ publication::publish(storage, owner, capture, Some(sample), false)
 publication::publish( ptr::addr_of_mut!((*frame).commands).cast(), ptr::from_ref(drawing.owner).cast(), capture_lookup, Some(&sample), true, )
 publication::publish( ptr::addr_of_mut!((*owner.frame.get()).commands).cast(), ptr::from_ref(owner).cast(), capture_footnote, None, false, )
 [rust/crates/xp-ffi/src/app/epub/children/displayed.rs]
-pub(in crate::app) const REPLAY: Option<Replay> = Some(xp_reader_list_replay);
-(*record).kind).write(kind)
-(*record).flag).write(flag)
-(*record).count).write(count)
-(*record).rows).write(rows)
+xp_native_library_header( c, &clip, text.add(size_of::<HeaderSample>()), &status, ptr::null_mut(), false, )
+valid: Some(valid)
+resource: Some(resource)
+xp_native_library_header(c, &clip, title, &status, self.labels.header, self.first)
+layered::prepare( app, &scene(commands), &recorder, style(recording.labels), window, ptr::null_mut(), )
+replay: xp_reader_list_replay,
+status: self.status,
+xp_native_source_publish(self.slot.cast())
+layered::reproduce( app, &scene(commands), &recorder, style(labels), self.receipt, 0, )
 files::replay_label(&*display, handle)
 library::replay_label(&*window, handle)
 reader_label(labels, handle)
 fn xp_reader_list_replay( slot: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
-percent_rows(slot, visit, context, out, repeat)
-list_rows(slot, visit, context, out, repeat)
-delivery(slot, visit, context, out, repeat)
-scene::xp_native_simple_band_prepare( scene::SimpleScreen::ReaderList, ptr::null(), size_of::<Delivery>(), &view, ptr::null(), ptr::from_mut(&mut request).cast(), )
-Some(label)
-delivery(slot, visit, context, out, repeat)
-replay_percent(&*owner, &*parent, (*record).count, &mut request)
+replay_percent(&*owner, &*parent, count, &mut request)
+list_rows(&mut request)
+list_rows(request: &mut Delivery)
+current_source() !=
+sleep_copy::described( app, commands, &record.receipt, record.status, Underlay::Standard, First::Now, self.out, &mut |c| { if labels.kind == LIBRARY && c.resource == library_view::HEADER { return library_title(labels, c, record.status?, &mut title); } labels.leaf(c) }, )
+layered::replay( app, &scene(commands), &recorder, style(labels), published, self.visit, self.context, self.out, )
 [rust/crates/xp-ffi/src/app/epub/children/end.rs]
-replay: super::displayed::REPLAY,
-menu_underlay::retain( args.storage, list::Screen::End, false, &view, &*drawing.rows, )
+displayed::prepare(slot, shown, &labels, None, ptr::null_mut())
+menu_underlay::retain(&source, list::Screen::End, false, &view, &*drawing.rows)
 [rust/crates/xp-ffi/src/app/epub/children/end_navigation.rs]
 current_source() != slot
 install( slot, Navigation::End(EndNavigation { book, name: folder.len() + 1, selection: *view.next, services, leaves, }), )
 xp_native_next_label_free(name.as_ptr())
 xp_native_next_labels(book, book.add(self.name), names.0.as_mut_ptr().cast())
-deliver_navigation( frame, count, &mut rows, self.services, list::Screen::End, ptr::null(), delivery, )
+deliver_navigation( frame, count, &mut rows, self.services, list::Screen::End, delivery, )
 [rust/crates/xp-ffi/src/app/epub/children/list.rs]
-replay: super::displayed::REPLAY,
-menu_underlay::retain( args.storage, args.kind, args.flags & 1 != 0, &view, &*drawing.rows, )
+displayed::prepare(slot, commands, &labels, None, titles)
+menu_underlay::retain(&source, kind, empty, &view, &*drawing.rows)
 [rust/crates/xp-ffi/src/app/epub/children/list_navigation.rs]
 LOADING.store(ptr::null_mut(), Ordering::Relaxed)
 static OPERATIONS: Operations = Operations { rows: xp_reader_list_kept_rows, destroy: xp_reader_list_kept_destroy, }
 current_source() != slot
-kept_list::copy(&OPERATIONS, slot, || value)
+layered::keep(receipt)
 xp_native_source_forget(slot.cast_mut())
 LOADING.store(operands(screen.source().cast()), Ordering::Relaxed)
 kept::keep(Some(screen))
 kept::keep::<Kept>(None)
-xp_native_reader_list_finish(frame: *mut c_void, rows: *mut c_void)
 fn xp_reader_list_kept_destroy(head: *mut Head)
 LOADING.store(ptr::null_mut(), Ordering::Relaxed)
 kept::destroy::<Kept>(head)
 fn xp_reader_list_kept_rows( head: *mut Head, visit: Use, context: *mut c_void, out: *mut c_void, _: bool, )
-kept_list::rows( head, visit, context, out, |list: &mut Navigation, receipt, rows| { let (ready, frame) = list.rebuild(receipt); let rows = if ready { rows } else { ptr::null_mut() }; !frame.is_null() && xp_native_reader_list_finish(frame, rows) }, )
+kept_list::lend_recorded(screen.orientation, visit, context, out, &mut |rows| { (*screen.list.get()) .rebuild(receipt, screen.status) .is_some_and(|again| again.give(receipt, false, rows).is_ok()) })
 [rust/crates/xp-ffi/src/app/epub/children/lookup_bands.rs]
 DisplaySource { struct_size: core::mem::size_of::<DisplaySource>() as u32, ctx: ptr::from_mut(frame).cast(), scratch: scratch.as_ptr(), capacity: (panel_geometry.stride * ROWS) as u32, rows: ROWS as u16, width: panel_geometry.width as u16, paint: Some(Frame::feed), }
 leaves.source(&mut source)
 leaves.source(ptr::null_mut())
 [rust/crates/xp-ffi/src/app/epub/children/menu_underlay.rs]
-replay: displayed::REPLAY,
-displayed::retain( slot, list::Screen::Menu as u8, false, overlay.command_count, Rows::Percent(owner, parent), )
-displayed::retain( slot, kind as u8, empty, view.command_count, Rows::List(view.commands, rows.replay_labels()), )
+delivery.record(&frame.commands.as_slice()[..usize::from(count)], &labels)
+delivery.deliver(commands, &leaves)
+displayed::prepare(slot, commands, &leaves, Some(saved.header), ptr::null_mut())
+shown.retain( Screen::Menu as u8, false, overlay.command_count, Rows::Percent(owner, parent), )
+shown.retain( kind as u8, empty, view.command_count, Rows::List(view.commands, rows.replay_labels()), )
 [rust/crates/xp-ffi/src/app/epub/children/percent.rs]
 dialog::Operands { kind: dialog::Owner::Percent, owner: core::ptr::from_ref(self).cast_mut().cast(), parent: core::ptr::from_ref(page).cast_mut().cast(), }
 dialog::present::<
@@ -701,9 +695,9 @@ fn detached_release(raw: Raw)
 physical::list_deliver(&scene, label, visit, context, out)
 physical::list_present(&scene, label)
 [rust/crates/xp-ffi/src/app/files/device/paint.rs]
-replay: displayed::REPLAY,
-scene::xp_native_simple_band_prepare( scene::SimpleScreen::ReaderList, ptr::from_ref(&args).cast(), mem::size_of_val(&args), &view, &paint, ptr::null_mut(), )
-displayed::retain( args.storage, args.kind, args.flags != 0, view.command_count, Displayed::Files(view.commands, d), )
+displayed::prepare_shelf( d.slot.get().cast(), loan.commands, &labels, &mut self.pending, )
+self.pending.as_ref()?.retain( displayed::FILES, labels.flag, loan.commands.len() as u16, Displayed::Files(loan.commands.as_ptr(), d), )
+delivery.record(commands, &labels)
 [rust/crates/xp-ffi/src/app/home/bands/navigation.rs]
 static OPERATIONS: Operations = Operations { rows: xp_home_kept_rows, destroy: xp_home_kept_destroy, }
 kept_list::copy(&OPERATIONS, slot.as_ptr().cast(), || { Navigation::take(home, widths, signature) })
@@ -760,9 +754,10 @@ ptr::fn_addr_eq(f, replay)
 Bands::record(view.bands, scene, (*buffer).command_capacity)
 scene::xp_native_simple_band_prepare( scene::SimpleScreen::KoReader, core::ptr::from_ref(&labels).cast(), core::mem::size_of::<bands::Labels>(), scene, &paint, view.bands, )
 [rust/crates/xp-ffi/src/app/library_list/session/paint.rs]
-displayed::retain( self.slot, displayed::LIBRARY, false, frame.view.assume_init_ref().command_count, Rows::Library(frame.commands.as_ptr(), &frame.window, frame.header.get()), )
-replay: displayed::REPLAY,
-scene::xp_native_simple_band_prepare( scene::SimpleScreen::ReaderList, ptr::from_ref(args).cast(), mem::size_of_val(args), view, paint, ptr::null_mut(), )
+displayed::prepare_shelf(self.slot, &frame.commands[..n], labels, &mut self.pending)
+Rows::Library(frame.commands.as_ptr(), &frame.window, frame.header.get())
+shown.retain(displayed::LIBRARY, false, n as u16, rows)
+delivery.record(&self.frame.commands[..n], labels)
 [rust/crates/xp-ffi/src/app/library_list/session.rs]
 xp_native_popup_band( title.data, &mut Default::default(), -1, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
 xp_native_popup_band( ptr::null(), &mut Default::default(), -1, #[cfg(not(feature = "band-only"))] false, ptr::null(), )

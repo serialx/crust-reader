@@ -7,7 +7,6 @@
 #include <Memory.h>
 
 #include "PreparedStatusPreview.h"
-#include "ReaderListPresentation.h"
 #include "UITheme.h"
 
 SimpleScreenPresentation::SimpleScreenPresentation(GfxRenderer& renderer, const XpUiScene& scene, XpUiPaint source,
@@ -450,9 +449,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
                                     const XpUiPaint* resources, void* operands) {
 #ifndef XP_HOME_BAND_TEST
   if (screen == XP_SIMPLE_VIEWER) return viewer::prepare(operands, length) ? operands : nullptr;
-  // The Rust record lends its rows here before any live frame is allocated.
-  if (screen == XP_SIMPLE_READER_LIST && length == sizeof(XpReaderListDelivery))
-    return replayReaderList(*scene, operands);
 #endif
   const auto* title = static_cast<const char*>(value);
 #if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
@@ -550,17 +546,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
                                          : "KOReaderAuth";
     return owner.release();
   }
-  // The end owner supplies stack storage through release. Other lists allocate their frame.
-  if (screen == XP_SIMPLE_READER_LIST && operands && value && length == sizeof(XpReaderListResources)) {
-    const auto& args = *static_cast<const XpReaderListResources*>(value);
-    if (args.kind != XP_UI_READER_END) return nullptr;
-    static_assert(sizeof(SimpleBands) <= 328 && alignof(SimpleBands) <= alignof(uint64_t));
-    auto* end = new (operands) SimpleBands(renderer, *scene, {});
-    end->headerId = XP_UI_READER_TITLE;
-    if (prepareReaderList(end->frame, *scene, *resources, args)) return end;
-    std::destroy_at(end);
-    return nullptr;
-  }
 #endif
   auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, *resources);
   if (!owner) return nullptr;
@@ -610,22 +595,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
       owner->title = tr(STR_WIFI_NETWORKS);
       owner->trailing = title;
       break;
-    case XP_SIMPLE_READER_LIST: {
-#ifndef XP_HOME_BAND_TEST
-      if (!value || length != sizeof(XpReaderListResources)) return nullptr;
-      const auto& args = *static_cast<const XpReaderListResources*>(value);
-      if (args.delivery) {
-        if (!deliverReaderList(*scene, *resources, args)) return nullptr;
-        owner->name = nullptr;
-      } else {
-        if (!prepareReaderList(owner->frame, *scene, *resources, args)) return nullptr;
-        owner->name = args.frozen ? "Menu percent" : "Reader list";
-      }
-      return owner.release();
-#else
-      return nullptr;
-#endif
-    }
     default:
       return nullptr;
   }
@@ -666,12 +635,6 @@ void xp_native_simple_band_release(void* ptr) {
     return;
   }
 #endif
-  if (owner->headerId == XP_UI_READER_TITLE) {
-    owner->frame.publishRecord();
-    LOG_INF("FBF", "End of book bands=%u", owner->frame.bands());
-    std::destroy_at(owner);
-    return;
-  }
   if (owner->headerId == XP_UI_WIFI_HEADER) {
     auto* wifi = static_cast<WifiBands*>(owner);
     LOG_INF("FBF", "Wi-Fi bands=%u", wifi->frame.bands());

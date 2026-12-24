@@ -1,8 +1,8 @@
 use super::{
     bookmark_window, chapters, clipping_window,
-    displayed::{self, Delivery, Rows},
+    displayed::{self, Delivery, Labels as Leaves, Live, Rebuild, Rows, INTERVAL},
     launch::menu_progress,
-    list::{BandResources, Drawing, HeaderSample, Presentation},
+    list::{Drawing, HeaderSample, Presentation},
     list_navigation::{install, Navigation},
     menu::Items,
     menu_view::{MenuRows, Toggles},
@@ -10,21 +10,19 @@ use super::{
     percent::Labels,
     physical::Physical,
 };
-use crate::app::{abi, epub::EpubSession, resources::Text, scene};
+use crate::app::{abi, epub::EpubSession, resources::Text};
 use core::{
     ffi::c_void,
     ptr::{self, NonNull},
 };
-use xp_core::glyph::GlyphTarget;
 use xp_ui::{
-    ffi::{Paint, SceneView},
+    ffi::SceneView,
     reader_chrome::{
         list::{self, Screen},
         menu,
         runtime::ThemeMode,
         ListModel,
     },
-    scene::{Command, Rect, Refresh, Scene},
 };
 
 extern crate alloc;
@@ -207,7 +205,7 @@ pub(super) fn handoff_chapters(parent: &EpubSession, owner: &super::owned::Chapt
     );
 }
 
-pub(super) fn menu_rows(nav: &MenuNavigation, delivery: *mut c_void) -> bool {
+pub(super) fn menu_rows(nav: &MenuNavigation, delivery: &mut Rebuild<'_>) -> bool {
     let mut rows = nav.completed.rows(nav.services, &nav.title, &nav.progress);
     let Some((frame, count)) = nav
         .completed
@@ -224,7 +222,6 @@ pub(super) fn menu_rows(nav: &MenuNavigation, delivery: *mut c_void) -> bool {
         &mut rows,
         nav.services,
         list::Screen::Menu,
-        &nav.completed.header,
         delivery,
     )
 }
@@ -235,62 +232,20 @@ pub(super) fn deliver_navigation(
     rows: &mut dyn super::list::Rows,
     services: &'static abi::Resources,
     kind: list::Screen,
-    header: *const HeaderSample,
-    delivery: *mut c_void,
+    delivery: &mut Rebuild<'_>,
 ) -> bool {
-    let scene = Scene {
-        commands: &frame.commands.as_slice()[..usize::from(count)],
-        text: &[],
-        interactions: &[],
-        generation: 1,
-        refresh: Refresh::None,
-    };
-    let view = SceneView {
-        commands: scene.commands.as_ptr(),
-        text: ptr::null(),
-        interactions: ptr::null(),
-        generation: 1,
-        command_count: count,
-        text_len: 0,
-        interaction_count: 0,
-        refresh: Refresh::None as u8,
-        reserved: 0,
-    };
     let mut drawing = Drawing { rows, services };
-    let paint = Paint {
-        context: ptr::from_mut(&mut drawing).cast(),
-        clear: None,
-        text: None,
-        resource_valid: Some(Drawing::valid),
-        resource: Some(Drawing::paint),
-    };
-    let args = BandResources {
+    let labels = Leaves {
+        kind: kind as u8,
+        flag: false,
+        overlay: false,
         text: Drawing::label,
-        frozen: header,
-        observed: ptr::null_mut(),
-        kind,
-        flags: 0,
-        storage: ptr::null_mut(),
-        replay: None,
-        delivery,
-        overlay_count: 0,
-        cuts: ptr::null_mut(),
+        owner: ptr::from_mut(&mut drawing).cast(),
+        header: ptr::null_mut(),
     };
-    let delivered = unsafe {
-        scene::try_bands(
-            &scene,
-            scene::SimpleScreen::ReaderList,
-            ptr::from_ref(&args).cast(),
-            core::mem::size_of_val(&args),
-            &view,
-            &paint,
-        )
-    }
-    .is_some();
-    delivered
+    // The caller of the kept screen holds the render lock.
+    unsafe { delivery.record(&frame.commands.as_slice()[..usize::from(count)], &labels) }
 }
-
-const INTERVAL: u32 = 0x4000_0000;
 
 struct Layers<'a, 'b> {
     base: Drawing<'a>,
@@ -306,55 +261,14 @@ impl Layers<'_, '_> {
         };
         value.map_or(ptr::null(), |v| v.data)
     }
-    unsafe extern "C" fn valid(ctx: *mut c_void, handle: u32, generation: u32) -> u8 {
-        let layers = unsafe { &*ctx.cast::<Self>() };
-        if handle & INTERVAL != 0 {
-            unsafe {
-                Labels::valid(
-                    ptr::from_ref(layers.labels).cast_mut().cast(),
-                    handle ^ INTERVAL,
-                    generation,
-                )
-            }
-        } else {
-            unsafe {
-                Drawing::valid(
-                    ptr::from_ref(&layers.base).cast_mut().cast(),
-                    handle,
-                    generation,
-                )
-            }
-        }
-    }
-    unsafe extern "C" fn draw(
-        ctx: *mut c_void,
-        target: *const GlyphTarget,
-        c: *const Command,
-        clip: Rect,
-    ) {
-        let layers = unsafe { &*ctx.cast::<Self>() };
-        if unsafe { (*c).resource } & INTERVAL != 0 {
-            let mut command = unsafe { *c };
-            command.resource ^= INTERVAL;
-            unsafe {
-                Labels::paint(
-                    ptr::from_ref(layers.labels).cast_mut().cast(),
-                    target,
-                    &command,
-                    clip,
-                )
-            };
-        } else {
-            unsafe {
-                Drawing::paint(
-                    ptr::from_ref(&layers.base).cast_mut().cast(),
-                    target,
-                    c,
-                    clip,
-                )
-            };
-        }
-    }
+}
+
+/// What to do with the menu and the percent dialog above it.
+pub(super) enum Request<'a> {
+    /// Show it and record it in this slot.
+    Show(*mut c_void),
+    /// Lend the shown picture again.
+    Lend(&'a mut Delivery),
 }
 
 #[inline(never)]
@@ -364,8 +278,7 @@ pub(super) unsafe fn present(
     owner: &Percent,
     labels: &Labels<'_>,
     overlay: &SceneView,
-    slot: *mut c_void,
-    delivery: *mut Delivery,
+    request: Request<'_>,
     refresh: impl FnOnce(),
 ) -> bool {
     let Some(visit) = parent.model(|s| match &s.child {
@@ -420,18 +333,6 @@ pub(super) unsafe fn present(
             dest.resource |= INTERVAL
         }
     }
-    let scene = Scene {
-        commands,
-        text: &[],
-        interactions: &[],
-        generation: 1,
-        refresh: Refresh::None,
-    };
-    let view = SceneView {
-        commands: commands.as_ptr(),
-        command_count: commands.len() as u16,
-        ..*overlay
-    };
     let mut layers = Layers {
         base: Drawing {
             rows: &mut rows,
@@ -439,48 +340,29 @@ pub(super) unsafe fn present(
         },
         labels,
     };
-    let paint = Paint {
-        context: ptr::from_mut(&mut layers).cast(),
-        clear: None,
-        text: None,
-        resource_valid: Some(Layers::valid),
-        resource: Some(Layers::draw),
-    };
-    let args = BandResources {
+    let leaves = Leaves {
+        kind: Screen::Menu as u8,
+        flag: false,
+        overlay: true,
         text: Layers::label,
-        frozen: &saved.header,
-        observed: ptr::null_mut(),
-        kind: list::Screen::Menu,
-        flags: 0,
-        storage: slot,
-        replay: displayed::REPLAY,
-        delivery: delivery.cast(),
-        overlay_count: overlay.command_count,
-        cuts: ptr::null_mut(),
+        owner: ptr::from_mut(&mut layers).cast(),
+        header: ptr::null_mut(),
     };
-    let Some(_source) = (unsafe {
-        scene::try_bands(
-            &scene,
-            scene::SimpleScreen::ReaderList,
-            ptr::from_ref(&args).cast(),
-            core::mem::size_of_val(&args),
-            &view,
-            &paint,
-        )
-    }) else {
+    let slot = match request {
+        Request::Show(slot) => slot,
+        Request::Lend(delivery) => return delivery.deliver(commands, &leaves),
+    };
+    let Some(shown) =
+        displayed::prepare(slot, commands, &leaves, Some(saved.header), ptr::null_mut())
+    else {
         return false;
     };
-    if !slot.is_null() {
-        unsafe {
-            displayed::retain(
-                slot,
-                list::Screen::Menu as u8,
-                false,
-                overlay.command_count,
-                Rows::Percent(owner, parent),
-            )
-        };
-    }
+    shown.retain(
+        Screen::Menu as u8,
+        false,
+        overlay.command_count,
+        Rows::Percent(owner, parent),
+    );
     refresh();
     true
 }
@@ -490,7 +372,7 @@ pub(super) unsafe fn replay_percent(
     owner: &Percent,
     parent: &EpubSession,
     count: u16,
-    delivery: *mut Delivery,
+    delivery: &mut Delivery,
 ) -> bool {
     let frame = unsafe { &*owner.frame.get() };
     if usize::from(count) > frame.commands.len() {
@@ -505,7 +387,7 @@ pub(super) unsafe fn replay_percent(
         generation: 1,
         text_len: 0,
         interaction_count: 0,
-        refresh: Refresh::None as u8,
+        refresh: xp_ui::scene::Refresh::None as u8,
         reserved: 0,
     };
     unsafe {
@@ -515,8 +397,7 @@ pub(super) unsafe fn replay_percent(
             owner,
             &labels,
             &view,
-            ptr::null_mut(),
-            delivery,
+            Request::Lend(delivery),
             || {},
         )
     }
@@ -553,14 +434,13 @@ pub(super) unsafe fn reader_label(labels: RowLabels, handle: u32) -> *const u8 {
 // Labels are collected here so that no painter keeps them on its frame.
 #[inline(never)]
 pub(super) unsafe fn retain(
-    slot: *mut c_void,
+    shown: &Live,
     kind: Screen,
     empty: bool,
     view: &SceneView,
     rows: &dyn super::list::Rows,
 ) {
-    displayed::retain(
-        slot,
+    shown.retain(
         kind as u8,
         empty,
         view.command_count,

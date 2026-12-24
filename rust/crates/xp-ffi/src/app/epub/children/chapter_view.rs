@@ -27,8 +27,12 @@ pub(super) trait ChapterBook {
     fn count(&self) -> Option<i32>;
     fn label(&mut self, index: i32, text: &mut Text) -> bool;
 }
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
-pub(in crate::app) use crate::app::row_presenter::chapter_cuts::Cuts;
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+pub(super) use crate::app::row_presenter::chapter_cuts::Cuts;
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 const _: () = assert!(ROWS == 24);
 /// The cuts that the commands of the shown list hold between two updates.
@@ -173,14 +177,6 @@ impl Rows for ChapterRows<'_> {
     ))]
     fn chapter_cuts(&self) -> *mut Cuts {
         self.cuts
-    }
-    #[cfg(all(
-        feature = "display-uc8253",
-        target_os = "none",
-        not(feature = "simple-band-compare")
-    ))]
-    fn present(&self) -> bool {
-        self.present
     }
     #[cfg(all(
         feature = "display-uc8253",
@@ -360,7 +356,7 @@ impl Chapters {
 ))]
 impl super::menu_underlay::ChapterNavigation {
     #[inline(never)]
-    pub(super) unsafe fn rows(&self, delivery: *mut c_void) -> Option<bool> {
+    pub(super) unsafe fn rows(&self, delivery: &mut super::displayed::Rebuild<'_>) -> Option<bool> {
         use crate::app::{app, Target};
         let Target::Epub(reader) = app()?.navigation.current()? else {
             return None;
@@ -417,7 +413,6 @@ impl super::menu_underlay::ChapterNavigation {
             &mut rows,
             parent.resources,
             list::Screen::Chapters,
-            core::ptr::null(),
             delivery,
         ))
     }

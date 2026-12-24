@@ -24,14 +24,6 @@ pub(super) trait Rows: list::Resources {
     fn chapter_cuts(&self) -> *mut super::chapter_view::Cuts {
         core::ptr::null_mut()
     }
-    #[cfg(all(
-        feature = "display-uc8253",
-        target_os = "none",
-        not(feature = "simple-band-compare")
-    ))]
-    fn present(&self) -> bool {
-        true
-    }
     fn valid(&self, handle: u32) -> bool {
         self.text(handle).is_some()
     }
@@ -58,20 +50,19 @@ pub(in crate::app) struct HeaderSample {
     pub clock: [u8; 10],
 }
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
-#[repr(C)]
-pub(in crate::app) struct BandResources<K = list::Screen> {
-    pub text: unsafe extern "C" fn(*mut c_void, u32) -> *const u8,
-    pub frozen: *const HeaderSample,
-    pub observed: *mut HeaderSample,
-    pub kind: K,
-    pub flags: u8,
-    pub storage: *mut c_void,
-    pub replay: Option<crate::app::scene::list::Replay>,
-    pub delivery: *mut c_void,
-    pub overlay_count: u16,
-    pub cuts: *mut super::chapter_view::Cuts,
-}
+/// The picture of a list. Its drop after the refresh publishes a recorded one.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+pub(super) type Painted = Option<super::displayed::Live>;
+#[cfg(not(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+)))]
+pub(super) type Painted = ();
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",
@@ -211,7 +202,7 @@ pub(super) struct Presentation<'a> {
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    _source: crate::app::scene::Painted<'a>,
+    _source: Painted,
 }
 impl ListFrame {
     /// Exclusive render scratch; rows and callbacks remain borrowed for this paint.
@@ -260,54 +251,30 @@ impl ListFrame {
             not(feature = "simple-band-compare")
         ))]
         if allow_bands {
-            let scene = xp_ui::scene::Scene {
-                commands: &self.commands.as_slice()[..usize::from(view.command_count)],
-                text: &[],
-                interactions: &[],
-                generation: 1,
-                refresh: Refresh::None,
-            };
-            let mut sample = HeaderSample::default();
-            let args = BandResources {
+            use super::displayed::{self, Labels};
+            let empty = count == 0;
+            let labels = Labels {
+                kind: kind as u8,
+                flag: empty,
+                overlay: false,
                 text: Drawing::label,
-                frozen: core::ptr::null(),
-                observed: if kind == list::Screen::Menu {
-                    &raw mut sample
-                } else {
-                    core::ptr::null_mut()
-                },
-                kind,
-                flags: u8::from(count == 0) | (u8::from(drawing.rows.present()) << 1),
-                storage: (&raw mut self.theme).cast(),
-                replay: super::displayed::REPLAY,
-                delivery: core::ptr::null_mut(),
-                overlay_count: 0,
-                cuts: drawing.rows.chapter_cuts(),
+                owner: paint.context,
+                header: core::ptr::null_mut(),
             };
-            if let Some(source) = unsafe {
-                crate::app::scene::try_bands(
-                    &scene,
-                    crate::app::scene::SimpleScreen::ReaderList,
-                    core::ptr::from_ref(&args).cast(),
-                    core::mem::size_of_val(&args),
-                    &view,
-                    &paint,
-                )
-            } {
+            let slot = (&raw mut self.theme).cast();
+            let commands = &self.commands.as_slice()[..usize::from(view.command_count)];
+            let titles = drawing.rows.chapter_cuts();
+            if let Some(source) =
+                unsafe { displayed::prepare(slot, commands, &labels, None, titles) }
+            {
                 unsafe {
-                    super::menu_underlay::retain(
-                        args.storage,
-                        args.kind,
-                        args.flags & 1 != 0,
-                        &view,
-                        &*drawing.rows,
-                    )
+                    super::menu_underlay::retain(&source, kind, empty, &view, &*drawing.rows)
                 };
                 return Ok(Presentation {
                     list: prepared,
                     frame: self,
-                    header: (kind == list::Screen::Menu).then_some(sample),
-                    _source: source,
+                    header: (kind == list::Screen::Menu).then(|| source.status()),
+                    _source: Some(source),
                 });
             };
         }
@@ -329,7 +296,7 @@ impl ListFrame {
                 target_os = "none",
                 not(feature = "simple-band-compare")
             ))]
-            _source: crate::app::scene::Painted::buffered(),
+            _source: None,
         })
     }
 

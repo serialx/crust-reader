@@ -131,13 +131,12 @@ class PortTests(unittest.TestCase):
         directory = ports.HERE / "rust_ports"
         release = ports.policy(directory / "policy.txt", features=("ssd1677-resident",))
         # Files still transfers and releases a resident list in the comparison build.
-        # Home and the reader lists keep their screen there too.
+        # A kept Home and a kept list have their screen there too.
         ports.comparison_policy(
             directory / "fbf-compare.policy",
             release,
             {
                 "xp_native_simple_band_release",
-                "xp_native_reader_list_finish",
                 "xp_native_dialog_begin",
                 "xp_native_screen_mark",
                 "xp_native_screen_keep",

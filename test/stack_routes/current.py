@@ -7,7 +7,7 @@ import re
 import settings_section
 import split_frames
 import updates_rebind
-from files_rebind import DELIVER, PAINT, SCREEN, additional_routes, rebind_files
+from files_rebind import DELIVER, PAINT, SCREEN, additional_routes, rebind_files, rebind_leaf
 from functools import cache
 from library_rebind import rebind_library
 from opds_browser_rebind import rebind_opds_browser
@@ -440,26 +440,23 @@ def qualify(spec, functions, blocks, att, work, proof):
                     bind(begin, start, "src/activities/reader/RustEpubResources.cpp, XP_EPUB_OPTIONS.begin")
                     chain[i+1:i+2] = [*path, begin, start, popups.theme(start, blocks)]
             else:
-                # The reader's lists store the Rust record. Its rows return through the
-                # shared preparation entry, whose frame is gone before the tail call.
+                # The reader's lists store the Rust record. The list is recorded again and draws
+                # the popup while its rows are live (scene/list/layered.rs: Visitor::popup).
                 replay = "xp_reader_list_replay"
-                rows = "xp_ffi::app::epub::children::displayed::list_rows"
-                loan = one("replayReaderList(")
-                lent = one("(anonymous namespace)::visit(XpReaderListDelivery&")
-                deliver = one("ListBandPresentation::deliver(")
-                request = "xp_ffi::app::epub::option_popup::rows::submit"
-                # The list gives its checked frame away and its route returns. The popup is
-                # recorded on that frame (popup_layer.py: Take, then Popup).
+                listed = "xp_ffi::app::epub::children::displayed::"
+                question = [popups.ABOVE, popups.ASK, replay, listed + "list_rows", f"<{listed}Delivery>::deliver",
+                            f"<{listed}Delivery>::visit", list_frame.REPLAY, list_frame.LEND, popups.POPUP_VISIT,
+                            list_frame.POPUP]
                 visited(popups.ASK, popups.POPUP_VISIT)
-                bind(popups.ASK, replay, "src/components/ReaderListPresentation.cpp, recordReaderList: args.replay")
-                bind(deliver, popups.POPUP_VISIT, "rust/crates/xp-ffi/src/app/scene/overlay.rs, ask")
-                bind(popups.RECORD_POPUP, popups.LIST_ITEM, "rust/crates/xp-ffi/src/app/scene/overlay.rs, above_list")
-                painter = one("ListBandPresentation::capturePopup(")
-                proof["popup question"] = [popups.ABOVE, popups.ASK, replay, rows, "xp_native_simple_band_prepare", loan,
-                                           lent, deliver, popups.POPUP_VISIT]
+                bind(popups.ASK, replay, "rust/crates/xp-ffi/src/app/epub/children/displayed.rs, Live::retain")
+                bind(list_frame.LEND, popups.POPUP_VISIT, "rust/crates/xp-ffi/src/app/scene/overlay.rs, ask")
+                bind(popups.POPUP_VISIT, list_frame.POPUP, "rust/crates/xp-ffi/src/app/scene/list/layered.rs, Visitor")
+                bind(popups.RECORD_POPUP, list_frame.ITEM, "rust/crates/xp-ffi/src/app/scene/list/layered.rs, Device::record")
+                proof["popup question"] = question
                 chain[i+1:chain.index(popups.DIALOG)] = [
-                    request, popups.ABOVE, popups.SEND_FRAME, popups.SUBMIT_FRAME, painter, popups.RECORD_LIST,
-                    popups.RECORD_POPUP, popups.LIST_ITEM, popups.ABOVE_LIST]
+                    "xp_ffi::app::epub::option_popup::rows::submit", *question,
+                    list_frame.UPDATE + "raise", list_frame.UPDATE + "capture", list_frame.RECORD,
+                    popups.RECORD_POPUP, list_frame.ITEM]
                 label = "xp_ffi::app::text_paint::paint"
                 if label in chain:
                     # The labels go into the plan of the popup, like those of a reader page.
@@ -868,7 +865,7 @@ def qualify(spec, functions, blocks, att, work, proof):
         rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof)
         rebind_hints(chain, blocks)
     additional_routes(spec["routes"], one, bind, delivery[-1])
-    rebind_library(spec["routes"], one, bind, proof, library_open)
+    rebind_library(spec["routes"], one, bind, proof, library_open, blocks)
 
     def opds_slot(caller, target, table, index, source):
         entry, = [s for s in symbols if s.endswith(" " + table)]
@@ -1097,9 +1094,8 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
             return
     if owner == "FileBrowserActivity":
         i = chain.index("xp_app_render") + 1
-        prefix = [SCREEN + "render", "<" + PAINT + "Display>::render_rows", "<" + PAINT + "Target>::prepare"]
-        prepare = ["xp_native_simple_band_prepare", one("prepareReaderList("), one("prepareShelf(")]
-        freeze = one("(anonymous namespace)::LiveRows::freeze(")
+        rebind_leaf(chain, i, [SCREEN + "render", "<" + PAINT + "Display>::render_rows"], one, bind, hints)
+        return
     elif owner == "TextSettingsActivity":
         prefix = []
         freeze = one("textsettings::(anonymous namespace)::Capture::freeze(")
@@ -1133,9 +1129,6 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
     source = "src/components/ListBandPresentation.cpp, recordList, and " + owner + "::render"
     bind(callback, freeze, source)
     path = prefix + prepare + capture[3:-2] + [freeze]
-    if owner == "FileBrowserActivity" and (hints in chain or any(n.startswith("GfxRenderer::drawUiText(") for n in chain)):
-        # The live callback paints a header itself, without the leaf below it.
-        path += [one("(anonymous namespace)::freezeLeaf("), one("freezeListLeaf(")]
     rebind_chrome(chain, label, one, bind, blocks, stamp, hints, i, path, owner, source)
 
 

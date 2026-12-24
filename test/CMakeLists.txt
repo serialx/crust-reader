@@ -332,7 +332,6 @@ add_test(NAME replay_ownership_details COMMAND ${Python3_EXECUTABLE} ${CMAKE_CUR
 add_test(NAME replay_ownership_update COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p12/check.py)
 add_test(NAME replay_ownership_reader_list COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p15/check.py)
 add_test(NAME replay_ownership_xtc_chapters COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p17/check.py)
-add_test(NAME replay_ownership_shelf_list COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p16/check.py)
 add_test(NAME replay_ownership_home COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p14/check.py)
 add_test(NAME replay_ownership_option_rows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p21/check.py)
 add_test(NAME replay_ownership_epub COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p18/check.py)

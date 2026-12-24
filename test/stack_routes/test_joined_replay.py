@@ -222,7 +222,8 @@ class JoinedReplay(unittest.TestCase):
 
     def test_reader_list_owners(self):
         target = owners.READER_LIST
-        self.assertIn("ReaderList", replay.LIST_DELIVERY)
+        self.assertNotIn("ReaderList", replay.LIST_DELIVERY)
+        self.assertIn("ReaderList", replay.list_frame.SCREENS)
         popup = popups.CAPTURE
         # Every source of a live list or end page stays charged.
         for caller in (owners.BEFORE_SLEEP, "xp_native_sleep_capture", "SerialScreenshotState writeSerialScreenshot",
@@ -246,6 +247,20 @@ class JoinedReplay(unittest.TestCase):
             self.assertIsNone(owners.exclusion(path, "visit", target))
             self.assertEqual(owners.reader_rows(path, target), (rows,))
             self.assertEqual(owners.exclusion(path, "visit", "xp_menu_replay"), "private-option-receipt")
+
+    def test_one_function_fills_the_reader_list_record(self):
+        record, between, screens = owners.READER_RECORD, owners.READER_BETWEEN, owners.READER_WRITERS
+        functions = {owners.READER_LIST: dict(address="42000010"), record: dict(address="42000020"),
+                     between: dict(address="42000030")}
+        store = f"10: 1 addi\ta5,a5,1 # 42000010 <{owners.READER_LIST}>"
+        call = {n: f"20: 2 jal\t{functions[n]['address']} <{n}>" for n in (record, between)}
+        blocks = {record: store, between: call[record],
+                  **{n + "x": call[between if "owned" in n or "end" in n else record] for n in screens}}
+        self.assertEqual(owners.reader_writers(functions, blocks), sorted(n + "x" for n in screens))
+        for changed in ({"another": store}, {"another": call[record]}, {"another": call[between]},
+                        {screens[0] + "x": ""}, {screens[2] + "x": ""}, {record: ""}):
+            with self.assertRaisesRegex(ConfigError, "Review"):
+                owners.reader_writers(functions, {**blocks, **changed})
 
     def test_library_rebuild_popup_covers_the_displayed_list(self):
         target = owners.READER_LIST

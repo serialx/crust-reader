@@ -30,8 +30,11 @@ struct XpFilesPhysical {
   void (*layout)(XpUiFileLayout*, bool*, bool*);
   void (*map)(const char**);
   uint8_t (*icon)(const char*, int16_t*);
-#if !FREEINK_BAND_ONLY
+#if !FREEINK_BAND_ONLY || FREEINK_DEVICE_X3
   const uint8_t* masks[5];
+#endif
+#if FREEINK_DEVICE_X3
+  const uint8_t* masks32[5];
 #endif
 };
 

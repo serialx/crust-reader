@@ -5,15 +5,15 @@ its own routes in replay.py. Every other owner is a Rust screen: Home and the
 reader lists of app/epub/kept_list.rs, or a list of app/scene/kept_list.rs. Each
 rebuilds its list, gives that frame back, and only then hands the frozen rows to
 the visitor. Measure the two halves alone. A reader list also records its popups
-between them.
+between them (layered.rs: Again::give).
 """
 
 from pathlib import Path
 import struct
 
 from linked import _elf_words, require
+import list_frame
 import popup_layer as popups
-import toolbar_replay as toolbar
 
 ROOT = Path(__file__).resolve().parents[2]
 ANON = "(anonymous namespace)::"
@@ -23,22 +23,24 @@ SIGNATURE = "(OwnedPresentation*, void (*)(void*, PresentationRows&), void*, Det
 RUST = {"xp_home_kept_rows": "Home", "xp_reader_list_kept_rows": "ReaderList", "xp_wifi_kept_rows": "Wifi",
         "xp_modes_kept_rows": "Menu", "xp_delete_kept_rows": "Dialog"}
 PORT, RELEASE = "OwnedPresentation.rows", "OwnedPresentation.destroy"
-# The two modules lend the frozen rows with their own function and their own copy of a strip.
-READER = ("xp_ffi::app::epub::toolbar_bands::direct::deliver", toolbar.PAINT, "toolbar_bands/direct.rs:")
+# One function lends the frozen rows, with its own copy of a strip.
 LIST = ("xp_ffi::app::scene::kept_list::deliver", "xp_kept_list_paint", "scene/kept_list.rs:")
-DELIVERY = {name: READER if group == "ReaderList" else LIST for name, group in RUST.items()}
+DELIVERY = dict.fromkeys(RUST, LIST)
 # Lists that the Rust list frame records again. memo.rs: lend gives lend_recorded a closure, which
 # calls the stored rebuild function of the list. The function gives its frame back before the rows are lent.
 MEMO = "xp_ffi::app::scene::list::memo::lend::<{}>::{{closure#0}}"
 LEND = "xp_ffi::app::scene::kept_list::lend_recorded"
-# Name of the rows function: the closure (MEMO.format of the operands) and the rebuild function.
+# Name of the rows function: the closure (MEMO.format of the operands) and the rebuild function. A
+# closure of the screen itself, without memo.rs, records the list alone.
+LISTS = "ReaderList"
 DIALOG = "xp_ffi::app::startup::replay::dialog::kept::"
 NAVIGATION = "xp_ffi::app::home::bands::navigation::"
 RECORDED = {"xp_delete_kept_rows": (MEMO.format(DIALOG + "Question"), DIALOG + "rebuild"),
             "xp_home_kept_rows": (MEMO.format(NAVIGATION + "Navigation"),
                                   f"<{NAVIGATION}xp_home_kept_rows::{{closure#0}} as core::ops::function::FnOnce<"
                                   f"(&xp_ffi::app::scene::list::memo::Kept<{NAVIGATION}Navigation>, "
-                                  "*mut core::ffi::c_void)>>::call_once")}
+                                  "*mut core::ffi::c_void)>>::call_once"),
+            "xp_reader_list_kept_rows": ("xp_reader_list_kept_rows::{closure#0}", None)}
 
 
 def lending(name):
@@ -49,7 +51,7 @@ def lending(name):
 def recording(name, n, below):
     """The calls of a kept list while it records its rows again, or None outside of its own steps."""
     closure, rebuild = RECORDED.get(name, (None, None))
-    steps = {LEND: {closure}, closure: {rebuild}} if closure else {name: set()}
+    steps = {LEND: {closure}, **({closure: {rebuild}} if rebuild else {})} if closure else {name: set()}
     if n not in steps:
         return None
     return below - {DELIVERY[name][0]} | steps[n]  # The visitor runs after the rebuild.
@@ -159,15 +161,21 @@ def card(direct, roots, frames):
 
 
 class ReaderLists:
-    """One saved reader list holds one kind of screen. Follow each kind alone.
+    """One reader list record, shown or kept, holds one kind of screen. Follow each kind alone.
 
-    epub/children/list_navigation.rs chooses the kind. Each arm sends its own
-    label function with the combined commands (BandResources), never a loan.
+    epub/children/displayed.rs draws every kind with the same functions. The kind selects the
+    text function of its labels, the leaves that the screen draws itself, and for a kept list
+    the rebuild (list_navigation.rs). Kind "reader" is any reader child, the end page and the
+    percent dialog, or as a kept list the menu and the contents.
     """
 
     CHILDREN = "xp_ffi::app::epub::children::"
+    SHOWN = CHILDREN + "displayed::"
     ROOT = f"<{CHILDREN}list_navigation::Navigation>::rebuild"
-    VISIT = ANON + "visit(XpReaderListDelivery&"
+    # Every kind: a refused list drops its frame.
+    REFUSED = "core::ptr::drop_glue::<alloc::boxed::Box<xp_ffi::app::scene::list::layered::Storage>>"
+    REPLAY, ROWS, TEXT = "xp_reader_list_replay", SHOWN + "list_rows", SHOWN + "label"
+    RESOURCE, HEADER = SHOWN + "resource", f"<{SHOWN}Recording>::library_header"
     FILES = "xp_ffi::app::files::device::paint::"
     LIBRARY = "xp_ffi::app::library_list::session::paint::"
     MENU = {f"<{CHILDREN}menu_underlay::ChapterNavigation>::rows", f"<{CHILDREN}menu_underlay::Completed>::build",
@@ -179,40 +187,56 @@ class ReaderLists:
         "reader": MENU,
         "finished": {f"<{CHILDREN}end::navigation::EndNavigation>::rows"},
     }
-    DRAWING = f"<{CHILDREN}list::Drawing>::label"
+    DRAWING, LAYERS = f"<{CHILDREN}list::Drawing>::label", f"<{CHILDREN}menu_underlay::Layers>::label"
     LABEL = {"files": FILES + "text", "library": LIBRARY + "text", "reader": DRAWING, "finished": DRAWING}
+    RECORDED = {"files": FILES + "replay_label", "library": LIBRARY + "replay_label"}
     # The rows behind Drawing, a trait object.
-    TEXT = {"reader": ("menu_view::MenuRows", "chapter_view::ChapterRows"), "finished": ("end::EndRows",)}
+    OWNERS = {"reader": ("menu_view::MenuRows", "chapter_view::ChapterRows"), "finished": ("end::EndRows",)}
+    # Only the percent dialog has a key pad, and only Library marks its sorted column.
+    CUSTOM = {"reader": "xp_keypad_footer_leaf", "library": "xp_library_mark_leaf"}
+    CALL = "(self.text)(self.owner, handle)"
 
-    def __init__(self, direct, prepare, delivery, label, bind):
-        self.direct, self.prepare, self.delivery, self.label = direct, prepare, delivery, label
+    def __init__(self, direct, traces, bind):
+        self.direct = direct
         known = set().union(*self.ENTRY.values())
-        found = {n for n in direct[self.ROOT] if not n.startswith("OUTLINED_FUNCTION_")}
+        found = {n for n in direct[self.ROOT] if not n.startswith("OUTLINED_FUNCTION_")} - {self.REFUSED}
         require(found == known, f"Review the kinds of a kept reader list: {sorted(found ^ known)}")
-        for name in self.LABEL.values():
-            bind(label, name, "ReaderListPresentation.cpp:")
+        require(self.ROWS in direct[self.REPLAY] and self.HEADER in direct[self.RESOURCE]
+                and set(self.RECORDED.values()) <= direct[self.TEXT], "Review the replay of a reader list")
+        source = (ROOT / "rust/crates/xp-ffi/src/app/epub/children/displayed.rs").read_text().splitlines()
+        line, = (i for i, text in enumerate(source, 1) if self.CALL in text)
+        place = f"children/displayed.rs:{line}"
+        self.readers = {n for n, calls in traces.items()
+                        if any(where.split(" ")[0].endswith(place) for _, _, places in calls for where in places)}
+        require(self.HEADER in self.readers, "Missing the labels of a reader list")
+        for name in self.readers:
+            for target in (self.TEXT, self.LAYERS, *self.LABEL.values()):
+                bind(name, target, place)
         self.rows = {kind: {bind(self.DRAWING, f"<{self.CHILDREN}{rows} as {self.CHILDREN}list::Rows>::text",
-                                 "children/list.rs:") for rows in names} for kind, names in self.TEXT.items()}
-        # Without a visitor and an output the checked frame leaves this route before its popups.
-        native = " ".join((ROOT / "src/components/ReaderListPresentation.cpp").read_text().split())
-        require("if (!request.visit && !request.out) { // A kept list adds its popups after this deep route has returned. "
-                "*static_cast<ListBandPresentation**>(request.context) = frame.release(); return &request; } "
-                "return ListBandPresentation::deliver(" in native, "Review the delivery of a kept reader list")
-        lent = " ".join((ROOT / "rust/crates/xp-ffi/src/app/epub/children/displayed.rs").read_text().split())
-        lent = lent[lent.index("fn kept("):]
-        require("visit: None, context: ptr::from_mut(frame).cast(), out: ptr::null_mut()," in lent[:lent.index("}")],
-                "Review the loan of a kept reader list")
+                                 "children/list.rs:") for rows in names} for kind, names in self.OWNERS.items()}
 
-    def outgoing(self, n, kind):
-        """The callees that depend on the kind, or None."""
+    def outgoing(self, n, kind, kept):
+        """The callees that depend on the kind, or None. Without a kind follow all of them."""
+        calls = self.direct[n]
+        if kind is None:
+            require(not kept, "Follow one kind of a kept reader list at a time")
+            if n in self.readers:
+                return calls | {self.TEXT, self.LAYERS}
+            if n == self.DRAWING:
+                return calls | set().union(*self.rows.values())
+            return calls | set(self.CUSTOM.values()) if n == list_frame.DRAW else None
         if n == self.ROOT:
-            return self.direct[n] - set().union(*(names for k, names in self.ENTRY.items() if k != kind))
-        if n == self.prepare:
-            return {self.delivery}
-        if n.startswith(self.VISIT) and "::_FUN" not in n:
-            return {c for c in self.direct[n] if not c.startswith("ListBandPresentation::deliver(")}
-        if n == self.label:
-            return self.direct[n] | {self.LABEL[kind]}
+            return calls - set().union(*(names for k, names in self.ENTRY.items() if k != kind))
+        if n == self.REPLAY and kind != "reader":
+            return {self.ROWS}  # Only the percent dialog rebuilds its rows.
+        if n in self.readers:
+            return calls | ({self.LABEL[kind]} if kept else {self.TEXT, self.LAYERS} if kind == "reader" else {self.TEXT})
+        if n == self.TEXT:
+            return calls - {name for k, name in self.RECORDED.items() if k != kind}
         if n == self.DRAWING:
-            return self.direct[n] | self.rows[kind]
+            return calls | self.rows[kind]
+        if n == self.RESOURCE and kind != "library":
+            return calls - {self.HEADER}
+        if n == list_frame.DRAW:
+            return calls | ({self.CUSTOM[kind]} if kind in self.CUSTOM else set())
         return None

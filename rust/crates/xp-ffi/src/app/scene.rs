@@ -54,9 +54,8 @@ pub(super) enum SimpleScreen {
     Wifi,
     Qr,
     Percent,
-    ReaderList,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    Message,
+    Message = 8,
     Splash = 9,
     Crash,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
@@ -118,33 +117,6 @@ impl Drop for Painted<'_> {
         if let Some(native) = self.native {
             unsafe { xp_native_simple_band_release(native.as_ptr()) }
         }
-    }
-}
-
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
-#[inline(always)]
-pub(super) unsafe fn try_bands<'a>(
-    _scene: &xp_ui::scene::Scene<'a>,
-    screen: SimpleScreen,
-    value: *const u8,
-    length: usize,
-    view: &SceneView,
-    resources: &Paint,
-) -> Option<Painted<'a>> {
-    unsafe {
-        try_bands_with_owner(
-            _scene,
-            screen,
-            value,
-            length,
-            view,
-            resources,
-            core::ptr::null_mut(),
-        )
     }
 }
 

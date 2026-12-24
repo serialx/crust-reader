@@ -40,7 +40,7 @@ FEED = "DisplaySource.paint"
 PLANE = "DisplayPlaneSource.paint_plane"
 FROZEN = ("band", "release", "redrawScratch", "planBytes")
 OPTIONAL = ("prepare", "releasePixels")
-LIST_DELIVERY = {"TextSettings", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP} | set(owners.KO)
+LIST_DELIVERY = {"TextSettings", "RecordedList", "Menu", "Update", "Wifi", "Transfer", viewer.UNDERLAY, viewer_page.GROUP} | set(owners.KO)
 LIMITS = {"loop": 8192, "render": 6656}
 # Only a kept list lends rows with this copy, so no general site reaches it. kept_routes.py follows it.
 KEPT = {"KeptList." + PAINT: kept_routes.LIST[1]}
@@ -581,7 +581,7 @@ def joined_bindings(functions, blocks, elf):
         owners.CHAPTERS: xtc.OWNER + "present",
         "xp_details_replay": "<xp_ffi::app::catalog::details::page::Page as xp_ffi::app::catalog::details::View>::render",
     }
-    writers["xp_reader_list_replay"] = "<xp_ffi::app::epub::children::owned::ListFrame>::paint"
+    writers[owners.READER_LIST] = owners.READER_RECORD
     writers.update({name: caller for caller, name in owners.KO_OPTIONS.items()})
     writers[owners.KO["ManualSync"]] = "<xp_ffi::app::epub::manual_sync::ManualSync>::draw"
     for group, ty in owners.SHELLS.items():
@@ -593,13 +593,7 @@ def joined_bindings(functions, blocks, elf):
                 for line in body.splitlines() if ref in line and "addi" in line]
         require(refs, f"Missing linked receipt {writer} -> {symbol}")
         evidence[symbol] = refs
-    # The end page and percent popup build their own resources (end.rs, menu_underlay.rs).
-    ref = f'# {functions["xp_reader_list_replay"]["address"]} <xp_reader_list_replay>'
-    stored = {n for n, body in blocks.items() if ref in body}
-    writers = [one for one in owners.READER_WRITERS if not any(n.startswith(one) for n in stored)]
-    require(not writers and all(n.startswith(owners.READER_WRITERS) for n in stored),
-            f"Review reader list receipt writers: {stored}")
-    evidence["ReaderList.writers"] = sorted(stored)
+    evidence["ReaderList.writers"] = owners.reader_writers(functions, blocks)
     refs = adoption_table(blocks["xp_details_replay"], "xp_ffi::app::catalog::details::page::replay::cover::COVER")
     require(len(refs) == 1, "Missing Details adoption table")
     words = _elf_words(elf, int(refs[0], 16), 7)
@@ -683,7 +677,9 @@ def qualify(out, prefix, native=False, in_memory=False):
         if rust_lists:
             receipts[list_frame.OWNER] = list_frame.check_table(functions, blocks, (work / "firmware.elf").read_bytes())
     traces = indirect_sites(blocks, work / "firmware.elf", prefix)
-    list_refreshers = list_frame.refreshers(rust_lists, direct, traces)
+    # The end of a book is refreshed with the display operation of the reader, below.
+    ends = {n for n in rust_lists if n.endswith(("::present_end", "::render_end"))}
+    list_refreshers = list_frame.refreshers(rust_lists - ends, direct, traces) | ends
     sites = inventory(slots, traces, native)
     copies = None if native else list_frame.Copies(functions, direct, blocks, (work / "firmware.elf").read_bytes(), traces)
     if rust_lists:
@@ -835,7 +831,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     if not native:
         bind(present, refresh[0], "list.rs:317" if joined else "list.rs:378")
         bind(transfer, refresh[0], "sleep_device.rs:222")
-        for refresher in list_refreshers:
+        for refresher in list_refreshers - ends:
             bind(refresher, refresh[0], "")  # The call of show() has no line of its own.
         if page:
             bind(xtc_page.SHOW, refresh[0], "list.rs:317")
@@ -856,7 +852,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             bind(shows, refresh[0], "publication_physical.rs:63")
             for task, path in prefixes(rows, callers, {shows}, immediate)[shows]:
                 paths.setdefault(feed, []).append((task, (*path, *refresh, *display)))
-        for n in sorted(sources):
+        for n in sorted(sources - ends):
             # page.rs base() and the gray pass use the same renderer services.
             tail = max((gray_refresh, gray_direct), key=size) if n == gray else refresh
             if page and n == xtc_page.UPLOAD:
@@ -900,6 +896,11 @@ def qualify(out, prefix, native=False, in_memory=False):
             paths[finish] = above[finish] + [(task, path + settle) for n in drawing for task, path in above[n]]
             for task, path in paths[finish]:
                 paths[feed].append((task, (*path, *to(driver, upload), *display)))
+            for n in sorted(ends):
+                draws = drawing & set(reachable(direct, [n])) - {n}
+                require(draws, f"Missing the display operation of {n}")
+                for ask in [to(n, target)[1:] for target in sorted(draws)]:
+                    paths[feed] += [(task, (*path, *ask, *redraw)) for task, path in paths[n]]
             # A new toolbar installs its feed, then the reader asks for the refresh.
             ask = to(toolbar.SESSION + "prepare_toolbar", toolbar.SESSION + "render_operation")[1:]
             for task, path in above[toolbar.SESSION + "prepare_toolbar"]:
@@ -1006,17 +1007,6 @@ def qualify(out, prefix, native=False, in_memory=False):
             freeze["Details"] = one("deliverDetailsBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)")
             arms.update(RecordedList={settings}, Menu={one("deliverMenu(")},
                         Update={one("deliverUpdateBands(")})
-            # ReaderListPresentation.cpp: a borrowed visit or copy, and the
-            # percent popup's combined commands through the ordinary resources.
-            list_visit = one(anon + "visit(XpReaderListDelivery&")
-            loan = one("replayReaderList(")
-            combined = one("deliverReaderList(")
-            require(list_visit in direct[loan] and list_visit in direct[combined], "Missing reader list delivery")
-            require((prepare, loan) in restored, "Charge the retained preparation frame")
-            arms["ReaderList"] = {loan, combined}
-            list_rows = app + "epub::children::displayed::list_rows"
-            require(list_rows in direct[owners.READER_LIST], "Missing plain reader rows")
-            freeze["ReaderList"] = one(anon + "LiveRows::freeze(")
             freeze["Wifi"] = one(anon + "freezeWifi(")
             freeze.update(RecordedList=one(anon + "freezePaintedRow("), Menu=one(anon + "MenuRows::freeze("),
                           Update=one("deliverUpdateBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"))
@@ -1094,63 +1084,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             edge(group, one("captureListOperands("), one(start), "SleepListSource.cpp:111")
             if group != "RecordedList":
                 edge(group, leaf, one(start, "SleepListLeaf const&)"), "SleepListSource.cpp:188")
-        # The Rust record owns the labels of a plain list. The percent popup
-        # lends the combined menu and popup labels (menu_underlay.rs: Layers).
-        children = app + "epub::children::"
-        reader_label = one(anon + "label(XpReaderListLabels const&")
-        reader_leaf = one(anon + "describe(void*, XpUiCommand const&, SleepListLeaf&)")
-        reader_valid = one(anon + "visit(XpReaderListDelivery&", "::_FUN(void*, unsigned long, unsigned long)")
-        frozen_leaf = one(anon + "freezeLeaf(")
-        require(reader_label in direct[reader_leaf] and reader_leaf in direct[frozen_leaf],
-                "Missing reader list leaf")
-        # The live callback paints each header itself. Every other row, and any row of
-        # a copy, goes through describe.
-        live_list = freeze["ReaderList"]
         header = one("ListBandPresentation::screenHeader(")
-        library_header = one("freezeLibraryHeader(")
-        reader_header = one(anon + "freezeReaderHeader(")
-        library_leaf = one("describeLibraryLeaf(")
-        require({library_header, reader_header, header, frozen_leaf} <= direct[live_list]
-                and library_leaf in direct[reader_leaf], "Changed list headers")
-        for target, text in (("Files", app + "files::device::paint::replay_label"),
-                             ("Library", app + "library_list::session::paint::replay_label")):
-            require(text in direct[children + "displayed::label"], f"Missing {target} labels")
-        edge("ReaderList", reader_label, children + "displayed::label", "ReaderListPresentation.cpp:")
-        edge("ReaderList", reader_label, one("<" + children + "menu_underlay::Layers>::label"),
-             "ReaderListPresentation.cpp:")
-        edge("ReaderList", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-        edge("ReaderList", validate, reader_valid, "ListBandPresentation.cpp:497")
-        edge("ReaderList", operands, reader_leaf, "SleepListSource.cpp:111")
-        customs = [n for n in frames if n.startswith(reader_leaf) and n.endswith("::_FUN(GfxRenderer&, "
-                   "ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)")]
-        require(len(customs) == 2, f"Review reader list leaves: {customs}")
-        copied_header, = [n for n in customs if header in direct[n]]
-        help_leaf, = set(customs) - {copied_header}
-        helps = [n for n in frames if n.startswith(reader_leaf) and
-                 n.endswith("_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")]
-        require(len(helps) == 1, f"Review reader list help: {helps}")
-        library_custom = [one(anon + "librarySleep" + kind + "(GfxRenderer&", "SleepListLeaf const&)") for kind in ("Header", "Mark")]
-        for name in (*customs, *library_custom):
-            bind(leaf, name, "SleepListSource.cpp:188")
-        painters = "::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)"
-        library_paint = {one(n, painters) for n in (library_header, *library_custom)}
-        for name in (helps[0], *library_paint):
-            bind(stamp, name, "ListBandPresentation.cpp:133")
-        # What each kind of record can reach below the shared callbacks. Without a
-        # copy, the live callback has already painted the header.
-        displayed_label = children + "displayed::label"
-        reader_rows = dict(live={reader_header}, leaf={help_leaf}, copy={copied_header}, stamp={helps[0]},
-                      labels=lambda n: "replay_label" not in n or n.startswith(children))
-        list_kinds = {
-            "reader": reader_rows, "list": reader_rows,
-            "end": dict(reader_rows, live=set(), leaf=set(), copy=set(), stamp=set()),
-            "finished": dict(reader_rows, live=set(), leaf=set(), copy=set(), stamp=set()),
-            "files": dict(live={header}, leaf=set(), copy={header}, stamp=set(),
-                          labels=lambda n: n == app + "files::device::paint::replay_label"),
-            "library": dict(live={library_header}, leaf={library_custom[1]}, copy={library_custom[0]},
-                            stamp=library_paint,
-                            labels=lambda n: n == app + "library_list::session::paint::replay_label"),
-        }
         # WifiPresentation.cpp:28-84 uses one label adapter for the
         # original commands and the network copy. SleepListSource.cpp:
         # 259-265 defers the latter's pixel preparation until teardown.
@@ -1402,6 +1336,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     if rust_lists:
         items[list_frame.RECORD] = list_frame.ITEM
         list_frame.bind(edge, callback, popup_facts, native_refresh, copies, aliases(work, functions.values()))
+        reader_lists = kept_routes.ReaderLists(direct, traces, bind)
         copies.bind(edge, callback, reader.leaves(work)["render_orientation"],
                     {slot.partition(".")[0]: name for slot, name in slots[REPLAY].items()}, dialogs.base)
     for painter in items.values():
@@ -1446,35 +1381,17 @@ def qualify(out, prefix, native=False, in_memory=False):
             if root in kept_routes.RUST:
                 known = kept_routes.recording(root, n, direct[n])
                 if known is not None:
-                    return known
-            if n == root and group in list_frame.SCREENS and (visitor or late):
+                    return known | joined_edges[group][n]
+            if n == root and group in list_frame.SCREENS and group != kept_routes.LISTS and (visitor or late):
                 return list_frame.once(root, direct[n], direct)
             if group in list_frame.SCREENS or group in list_frame.COPIES:
                 known = list_frame.outgoing(n, direct[n] | handlers[n], joined_edges[group], visitor)
                 if known is not None:
                     return known
-            if rows and slot in kept_slots:
-                known = kept_readers.outgoing(n, rows)
+            if group == kept_routes.LISTS:
+                known = reader_lists.outgoing(n, rows, slot in kept_slots)
                 if known is not None:
                     return known
-            if rows and rows != "reader" and n == root and slot not in kept_slots:
-                return {list_rows}  # Only the reader's percent popup rebuilds its rows.
-            if rows and rows != "reader" and n == prepare:
-                return {loan}  # list_rows sends the 32-byte loan, never the percent resources.
-            if rows:
-                kind = list_kinds[rows]
-                if n == live_list:
-                    return (direct[n] - {header, reader_header, library_header}) | kind["live"]
-                if n == reader_leaf and rows != "library":
-                    return (direct[n] | joined_edges[group][n]) - {library_leaf}
-                if n == leaf:
-                    return (direct[n] - {header}) | kind["leaf"] | (kind["copy"] if repeat else set())
-                if n == stamp:
-                    return direct[n] | handlers[n] | kind["stamp"]
-                if n == displayed_label:
-                    return {c for c in direct[n] if kind["labels"](c)}
-                if n == reader_label and rows != "reader":
-                    return direct[n] | {displayed_label}
             if n == popups.POPUP_VISIT and group in takes:
                 return direct[n]  # The list gives its frame away.
             if n == popups.LOAN_VISIT and group in takes:
@@ -1519,7 +1436,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             if n == record:
                 if group == "Details":
                     return {copied_list if copied or repeat or root != "xp_details_replay" else freeze["Details"]}
-                if repeat and (group in ("RecordedList", "Menu", "Update", "ReaderList") or group in owners.KO):
+                if repeat and (group in ("RecordedList", "Menu", "Update") or group in owners.KO):
                     return {freeze[group], copied_list}  # Shared SleepList::freeze for an owned label.
                 return {freeze[recorder]} if recorder in freeze else set(freeze.values())
 
@@ -1563,7 +1480,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                     return {frozen_release}
                 if n == details and visitor:
                     children.add(visitor)
-            if joined and not repeat and (group in ("RecordedList", "Menu", "Update", "ReaderList") or group in owners.KO):
+            if joined and not repeat and (group in ("RecordedList", "Menu", "Update") or group in owners.KO):
                 children.discard(capture_list)
                 if group == "RecordedList" and n == leaf:
                     # RustActivityAdapter.cpp:325-333 handles the header
@@ -1721,8 +1638,8 @@ def qualify(out, prefix, native=False, in_memory=False):
         leave = frozenset((popups.DIALOG,)) if rows == "end" else frozenset()
         above = {(popups.RECORD_LIST, popups.RECORD_POPUP): recorded(popups.RECORD_LIST, leave)}
         above = {**above, **list_uploads}
-        if root in kept_routes.RECORDED:
-            # A list with options on it is not kept (scene/list/memo.rs: keep).
+        if kept_routes.RECORDED.get(root, (None, None))[1]:
+            # A list with options on it is not kept (scene/list/memo.rs: keep). A reader list keeps a copy of them.
             above[list_frame.RECORD, popups.RECORD_POPUP] = recorded(list_frame.RECORD, frozenset((popups.DIALOG,)))
         return continuations(root, outgoing, lambda n: None if n in resident_edges else terminal(n),
                              size, symbols if slot else {adapter}, feed, file_edges | above | tails, nested)
@@ -1842,9 +1759,11 @@ def qualify(out, prefix, native=False, in_memory=False):
             lending = kept_routes.lending(name)
             require(deliver in direct[lending[-1]] and strip in frames, f"Changed delivery of {name}")
             if name in kept_routes.RECORDED:
+                closure, rebuild = kept_routes.RECORDED[name]
                 require(kept_routes.LEND in direct[name], f"Changed rebuild of {name}")
                 callback(kept_routes.LEND, closure, "scene/kept_list.rs:")
-                callback(closure, rebuild, "scene/list/memo.rs:")
+                if rebuild:
+                    callback(closure, rebuild, "scene/list/memo.rs:")
             for visitor in visitors.values():
                 bind(deliver, visitor, where)
             chapters[group + ".kept.rebuild"] = name
@@ -1862,10 +1781,8 @@ def qualify(out, prefix, native=False, in_memory=False):
                     path = tuple(paint if n == adapter else n for n in below[adapter][0])
                     yield (*lending, deliver, *path, *pixels), extra
 
-        kept_readers = kept_routes.ReaderLists(direct, prepare, combined, reader_label, bind)
-
         def kept_rebuild(name, group):
-            for kind in kept_routes.ReaderLists.ENTRY if group == "ReaderList" else (None,):
+            for kind in kept_routes.ReaderLists.ENTRY if group == kept_routes.LISTS else (None,):
                 tail, extra = behind(group + ".kept.rebuild", None, False, False, kind)[None]
                 yield kind or group, tail, extra
 

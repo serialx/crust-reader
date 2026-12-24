@@ -117,11 +117,6 @@ pub(in crate::app) unsafe fn copy<T>(
     .ok_or(Refused::Screen)
 }
 
-/// The operands of a screen. They stay at this address until its destruction.
-pub(in crate::app) unsafe fn operands<T>(head: *const Head) -> *mut T {
-    kept::value::<Screen<T>>(head.cast_mut()).operands.get()
-}
-
 /// The body of the `rows` function of an owner. `rebuild` gives the list to native `DetachedRows`.
 #[inline(always)]
 pub(in crate::app) unsafe fn rows<T>(

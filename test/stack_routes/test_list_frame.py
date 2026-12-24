@@ -105,7 +105,7 @@ class ListFrame(unittest.TestCase):
         with mock.patch.dict(frame.SCREENS, SCREEN, clear=True):
             register(graph(**copied))
             # A kept picture records the screen again outside its replay.
-            for name in frame.KEPT.values():
+            for name in filter(None, (again for _, again in frame.kept_routes.RECORDED.values())):
                 register(graph(**copied, **{name: {frame.REPRODUCE}}))
             with self.assertRaisesRegex(ConfigError, "Another caller of the Rust list frame"):
                 register(graph(**copied, unknown={frame.REPRODUCE}))
@@ -123,6 +123,16 @@ class ListFrame(unittest.TestCase):
         self.assertEqual(frame.outgoing(frame.LEND, {"new", frame.GIVE}, {}, None), {"new", frame.GIVE})
         self.assertEqual(frame.outgoing(popups.POPUP_VISIT, {"take", native}, {}, "visitor"), {"take", frame.POPUP})
         self.assertIsNone(frame.outgoing("xp_other", {"a"}, {}, None))
+        # A header of a list has its battery and clock already.
+        reads = {"HalGPIO::isUsbConnected() const", "HalClock::formatTime(char*)", "HalPowerManager::getBatteryPercentage() const"}
+        self.assertEqual(frame.outgoing("BaseTheme::applyHeaderStatus(x)", reads | {"snprintf"}, {}, None), {"snprintf"})
+        with self.assertRaisesRegex(ConfigError, "without a sample"):
+            frame.outgoing("BaseTheme::drawHeader(x)", set(), {}, None)
+
+    def test_the_functions_that_install(self):
+        lent = "<xp_ffi::app::epub::children::owned::ListFrame>::paint"
+        graph = {frame.PREPARE: set(), lent: {frame.PREPARE}, "menu": {lent}, "files": {frame.PREPARE}, "other": {"x"}}
+        self.assertEqual(frame.installers(graph), {"menu", "files"})
 
     def test_the_refresh_can_be_in_another_function(self):
         """The function that prepares a list, its caller, or a function that the caller calls next."""

@@ -1,96 +1,122 @@
-"""Run the stored reader list callback with the production delivery and sleep copier."""
+"""Draw, replay, copy and rebuild the lists of the reader, Files and Library with doubles for the
+list kit and the panel.
+
+Every case checks the leaves, the order of the calls, the saved line cuts, and that all blocks are
+freed. Then seeded defects in the shipping text must fail.
+"""
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
+import re
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(HERE.parent))
-from p03.check import H9, definition, fixture, replace_once
+CRATES = ROOT / "rust/crates"
+UI = CRATES / "xp-ui/src"
+APP = CRATES / "xp-ffi/src/app"
+FAULTS = (
+    ("incomplete picture published", "if shown.complete {", "if true {"),
+    ("header of another update", "status: self.status,\n            kind,", "status: None,\n            kind,"),
+    ("rows and a visitor together", " || visit.is_some() != out.is_null()", ""),
+    ("copy of a covered list", "current_source() != self.record.cast()", "current_source().is_null()"),
+    ("refused copy without frozen rows", "(self.repeat && self.copy(commands, labels)) || self.visit(commands, labels)",
+     "if self.repeat { self.copy(commands, labels) } else { self.visit(commands, labels) }"),
+    ("popups of the panel stay", "popups: true,", "popups: false,"),
+    ("lengths of a partial picture", "if installed.partial() {", "if false {"),
+    ("lengths without file metrics", " && !recording.metrics()", " && false"),
+    ("refused title drawn whole", "Err(_) => Some(false),", "Err(_) => None,"),
+    ("saved cuts not used", "    recording.lines = Lines::Rows(&cuts);\n", ""),
+    ("controls published by a replay", "            sample,\n            first: false,", "            sample,\n            first: true,"),
+    ("copy borrows the header scratch", "            ptr::null_mut(),\n            false,\n        )\n    })",
+     "            1 as *mut library::HeaderHits,\n            false,\n        )\n    })"),
+    ("long folder header drawn", "HEADER_FOLDER if self.flag =>", "HEADER_FOLDER if false =>"),
+    ("empty bookmarks can be opened", "&& self.flag;\n", "&& false;\n"),
+    ("percent words measured in one style", "labels.overlay && file_metrics(fonts)", "false"),
+    ("bookmarks on the standard underlay", "Underlay::Bookmarks\n", "Underlay::Standard\n"),
+    ("window of the end page", "Window::None\n", "Window::ReaderMenu\n"),
+    ("rebuild without the header status", "Recording::repeat(labels, self.status)", "Recording::repeat(labels, None)"),
+)
 
 
-def between(text, start, end):
-    start = text.index(start)
-    return text[start:text.index(end, start)]
+def library(work):
+    strip = lambda text: re.sub(r"^//!.*\n", "", text, flags=re.M)
+    (work / "scene.rs").write_text(strip((UI / "scene.rs").read_text()))
+    root = (UI / "network/wifi_resources/mod.rs").read_text()
+    # The rows of the Wi-Fi list need more of xp-ui, and this test does not use them.
+    root = re.sub(r"^//!.*\n|^#\[cfg\(test\)\]\nmod tests;\n|^(?:pub use|mod) row\b.*\n", "", root, flags=re.M)
+    root = re.sub(r"^((?:pub )?mod (\w+);)$", lambda m: f'#[path = "{UI}/network/wifi_resources/{m[2]}.rs"]\n{m[1]}',
+                  root, flags=re.M)
+    (work / "resources.rs").write_text(root)
+    # The handles of each view.
+    def handles(path):
+        return "".join(re.findall(r"^pub const \w+: u32 = \w+;\n", (UI / path).read_text(), flags=re.M))
+    screens = (UI / "reader_chrome/list.rs").read_text()
+    screen = screens[screens.index("#[repr(u8)]\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Screen"):]
+    screen = screen[:screen.index("}") + 1]
+    (work / "handles.rs").write_text(
+        f"pub mod home {{ pub mod file_view {{ {handles('home/file_view.rs')} }}\n"
+        f"pub mod library_view {{ {handles('home/library_view.rs')} }} }}\n"
+        f"pub mod reader_chrome {{ pub mod list {{ {handles('reader_chrome/list.rs')} {screen} }} }}\n"
+        f"pub mod utility {{ {handles('utility/view.rs')} }}\n")
+    subprocess.run(["rustc", "--edition=2021", "-Awarnings", "--crate-type=rlib", "--crate-name=xp_ui",
+                    HERE / "xp_ui.rs", "-o", work / "libxp_ui.rlib"], check=True, cwd=ROOT / "rust",
+                   env={**os.environ, "WORK": str(work)})
 
 
-def slice_record(children, app):
-    """The displayed record without its RV32 layout checks, and the reader labels."""
-    record = (children / "displayed.rs").read_text()
-    record = record[record.index("type Raw = "):]
-    (app / "record.rs").write_text(record[:record.index("const _: ()")] + record[record.index("pub(in crate::app) const REPLAY"):])
-    labels = (children / "menu_underlay.rs").read_text()
-    (app / "labels.rs").write_text(labels[labels.index("/// The labels of a displayed list."):])
+def run(work, name, displayed, compare=False):
+    out = work / name
+    out.mkdir()
+    public = lambda text: re.sub(r"\bpub\((?:in [\w:]+|super|crate)\)", "pub", text)
+    # The firmware build checks the size of the record. Host pointers are wider.
+    displayed, count = re.subn(r"const _: \(\) = \{\n    assert!\(size_of::<Record>.*?\n\};\n", "", displayed, flags=re.S)
+    if count != 1:
+        raise SystemExit("rebind the record assertion")
+    (out / "displayed.rs").write_text(public(displayed))
+    for cuts in ("cuts.rs", "chapter_cuts.rs"):
+        text = (APP / "row_presenter" / cuts).read_text().replace("#[cfg(test)]\nmod tests;\n", "")
+        text = text.replace('#[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]\n', "")
+        (out / cuts).write_text(public(re.sub(r"^//!.*\n", "", text, flags=re.M)))
+    for source in ("world.rs", "cases.rs"):
+        text = (HERE / source).read_text()
+        (out / source).write_text(re.sub(r'#\[path = "(\w+\.rs)"\]', lambda m: f'#[path = "{out / m[1]}"]', text))
+    exe = out / "lists"
+    built = subprocess.run(["rustc", "--edition=2021", "-Awarnings", "-Cdebug-assertions=on", "-Cpanic=abort",
+                            *(["--cfg", 'feature="simple-band-compare"'] if compare else []),
+                            "--extern", f"xp_ui={work / 'libxp_ui.rlib'}", out / "world.rs", "-o", exe],
+                           cwd=ROOT / "rust", capture_output=True, text=True)
+    if built.returncode:
+        raise SystemExit(name + "\n" + built.stderr)
+    return subprocess.run([exe], capture_output=True, text=True, timeout=30)
 
 
-def build(work, main=HERE / "Lists.cpp", extra=None, compare=False):
-    children = ROOT / "rust/crates/xp-ffi/src/app/epub/children"
-    source = ROOT / "src/components"
-    fake = replace_once(fixture(work), "(scene.command_count == 2 || scene.command_count == 4)", "scene.command_count")
-    fake = replace_once(fake, "bool install() { return true; }", """
-      enum class PopupUnderlay { None, Bookmarks } popupUnderlay{};
-      enum class WindowScreen { ReaderMenu, List };
-      XpChapterCuts* chapterCuts = nullptr;
-      void record(Receipt& r, void*) { history = &r; }
-      bool collect(XpUiPaint, bool) { return scenario != "collect"; }
-      template <class F> bool freezeResources(F freeze, void* context) {
-        for (unsigned i = 0; i < scene.command_count; ++i)
-          if (scene.commands[i].kind != XP_UI_CLEAR && !freeze(context, *this, scene.commands[i], {2, 0, 20, 20})) return false;
-        return true;
-      }
-      bool install() { return permit(); }
-      bool listWindow(WindowScreen) { return true; }
-    """)
-    fake = replace_once(fake, "void measureSpace(int) {}",
-                        "void measureSpace(int, int n) { note(\"space\", n); } bool active() { return false; }")
-    fake = replace_once(fake, "const char* a, const char* b, bool back)",
-                        "const char* a, const char* b, bool back, void* = nullptr, const HeaderSample* = nullptr, "
-                        "bool themeRect = false)")
-    fake = replace_once(fake, "note(a, back);", "note(a, back);\n    if (themeRect) note(\"theme rect\");")
-    # A live list accepts every handle of the current generation.
-    fake = replace_once(fake, "!p.resource_valid(p.context, 0, 1) && (history->source.owner || "
-                        "!p.resource_valid(p.context, 11, 1)) &&", "")
-    fake = replace_once(fake, "bool reproducesOriginal() {",
-                        "bool reproducesOriginal() {\n    if (popupUnderlay == PopupUnderlay::Bookmarks) note(\"bookmarks\");")
-    # Row 16 also refuses the allocation after a refused one.
-    fake = replace_once(fake, "return attempts != deny;", "return attempts != deny && !(denyNext && attempts == deny + 1);")
-    fake = replace_once(fake, "static bool permit() {", "static bool denyNext;\nstatic bool permit() {")
-    if extra:
-        fake = extra(work, fake)
-    (work / "fixture.inc").write_text(fake)
-    native = (source / "ReaderListPresentation.cpp").read_text()
-    native = native[native.index("namespace {"):native.rindex("#endif")]
-    # The build checks these RV32 layouts. Host pointers are wider.
-    native = "\n".join(line for line in native.splitlines() if not line.startswith("static_assert("))
-    (work / "native.inc").write_text(native)
-    simple = (source / "SimpleScreenPresentation.cpp").read_text()
-    (work / "loan.inc").write_text(between(
-        simple, "if (screen == XP_SIMPLE_READER_LIST && length == sizeof(XpReaderListDelivery))",
-        "#endif"))
-
-    (work / "app").mkdir()
-    slice_record(children, work / "app")
-    screens = (ROOT / "rust/crates/xp-ui/src/reader_chrome/list.rs").read_text()
-    (work / "screen.rs").write_text(definition(screens, "#[repr(u8)]\n#[derive(Clone, Copy, PartialEq, Eq)]\npub enum Screen"))
-    screens = (ROOT / "rust/crates/xp-ffi/include/xp_simple_screen.h").read_text()
-    names = [line.strip(" ,") for line in between(screens, "  XP_SIMPLE_KEYBOARD", "}").splitlines()]
-    (work / "ids.rs").write_text(f"pub const READER_LIST: u8 = {names.index('XP_SIMPLE_READER_LIST')};\n")
-    (work / "probe.rs").write_text((HERE / "probe.rs").read_text())
-    lib = work / "probe.a"
-    subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-Cpanic=abort",
-                    *(["--cfg", 'feature="simple-band-compare"'] if compare else []),
-                    work / "probe.rs", "-o", lib], check=True, cwd=ROOT / "rust")
-    exe = work / "probe"
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-DFREEINK_DEVICE_X3=1",
-                    "-DFREEINK_DRIVER_UC8253_X3=1", "-DCONFIG_IDF_TARGET_ESP32C3=1",
-                    "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "rust/crates/xp-ffi/include",
-                    "-I", ROOT / "freeink-sdk/libs/ui/FreeInkUI/include",
-                    "-I", work, "-I", H9, "-I", HERE, main, lib, "-o", exe], check=True)
-    subprocess.run([exe], check=True, timeout=10)
+def main():
+    text = (APP / "epub/children/displayed.rs").read_text()
+    # The menu measures the font that the device draws it with.
+    body = re.search(r"^const BODY_FONT: i32 = (-?\d+);", text, flags=re.M)[1]
+    ids = (ROOT / "lib/EpdFont/BuiltinFontIds.h").read_text()
+    if not re.search(rf"\bUI_10_FONT_ID\b[ =(]*{re.escape(body)}\b", ids):
+        raise SystemExit("BODY_FONT is not UI_10_FONT_ID")
+    with TemporaryDirectory() as directory:
+        work = Path(directory).resolve()
+        library(work)
+        # The records of Files and Library also exist in the simple-band-compare profile.
+        for name, compare in (("release", False), ("compare", True)):
+            result = run(work, name, text, compare)
+            if result.returncode:
+                raise SystemExit(result.stdout + result.stderr)
+        for name, old, new in FAULTS:
+            if text.count(old) != 1:
+                raise SystemExit(f"{name}: rebind the fault")
+        with ThreadPoolExecutor(4) as pool:
+            seeded = pool.map(lambda f: run(work, f[0].replace(" ", "-"), text.replace(*f[1:])), FAULTS)
+            for (name, _, _), done in zip(FAULTS, seeded):
+                if not done.returncode:
+                    raise SystemExit(f"accepted {name}")
+                print("Rejected", name)
+        print(result.stdout, end="")
 
 
 if __name__ == "__main__":
-    with TemporaryDirectory() as directory:
-        build(Path(directory))
+    main()

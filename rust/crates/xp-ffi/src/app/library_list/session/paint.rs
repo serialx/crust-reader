@@ -1,6 +1,8 @@
 //! Render-owned staging and one bounded row loan. The retained renderer
 //! borrows this same frame until the source is forgotten or handed off.
 use super::*;
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+use application::epub::children::displayed::{self, Rebuild, Rows};
 use application::{
     epub::option_popup,
     scene,
@@ -8,8 +10,9 @@ use application::{
 };
 use core::ffi::CStr;
 use row_presenter::{Commands, Cuts, Key, Prepared, Surface};
+#[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+use xp_ui::ffi::{Paint, SceneView};
 use xp_ui::{
-    ffi::{Paint, SceneView},
     home::{
         library_view::{self, Feedback, *},
         rows::{Resources, Row},
@@ -202,13 +205,13 @@ pub(super) struct Frame {
     cuts: Cuts,
     slot: UnsafeCell<[u32; 18]>,
     receipt: Option<(Key<u32>, usize, u64)>,
-    // Keep the synchronous native descriptors off the header layout stack.
+    // Keep the synchronous descriptors off the header layout stack.
+    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
     view: MaybeUninit<SceneView>,
+    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
     paint: MaybeUninit<Paint>,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    bands: MaybeUninit<application::epub::children::list::BandResources<u8>>,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    binding: MaybeUninit<Binding>,
+    labels: MaybeUninit<displayed::Labels>,
 }
 impl Frame {
     pub(super) unsafe fn init(p: *mut Self) {
@@ -335,14 +338,15 @@ impl Frame {
 struct Target {
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     slot: *mut c_void,
+    /// The drop after the refresh publishes the record of this list.
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    pending: *mut c_void,
+    pending: Option<displayed::Live>,
     serial: u32,
 }
 impl Surface<u32> for Target {
     fn source(&self) -> Option<u32> {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        if self.pending.is_null() && unsafe { option_popup::current_source() } != self.slot {
+        if self.pending.is_none() && unsafe { option_popup::current_source() } != self.slot {
             return None;
         }
         Some(self.serial)
@@ -356,7 +360,7 @@ impl Surface<u32> for Target {
     fn forget(&mut self, _: u32) {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         {
-            self.release();
+            drop(self.pending.take());
             scene::forget_command_source((self.slot.cast(), 2));
         }
     }
@@ -367,17 +371,19 @@ impl Surface<u32> for Target {
         unsafe { (current().resources.refresh)(Refresh::Fast as u8) }
     }
 }
+#[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
 #[repr(C)]
 struct Binding {
     header: *mut HeaderHits,
     window: *const Window,
 }
+#[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
 unsafe extern "C" fn valid(_: *mut c_void, _: u32, g: u32) -> u8 {
     (g == 1) as u8
 }
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 unsafe extern "C" fn text(p: *mut c_void, h: u32) -> *const u8 {
-    (*(*p.cast::<Binding>()).window).text(h)
+    (*p.cast::<Window>()).text(h)
 }
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 #[inline(never)]
@@ -422,55 +428,35 @@ impl Target {
             #[cfg(all(feature = "display-uc8253", target_os = "none"))]
             slot: frame.slot.get().cast(),
             #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-            pending: ptr::null_mut(),
+            pending: None,
             serial: frame.receipt.map_or(0, |r| r.0.source),
         }
     }
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    fn release(&mut self) {
-        if !self.pending.is_null() {
-            unsafe {
-                scene::xp_native_simple_band_release(mem::replace(
-                    &mut self.pending,
-                    ptr::null_mut(),
-                ))
-            }
-        }
-    }
-    // Reads the count and the loan back from the descriptors. Keeping them in prepare
-    // would grow its frame, which is on the header route, the deepest of Library.
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     #[inline(never)]
-    fn retain(&self, frame: &Frame) -> bool {
-        use application::epub::children::displayed::{self, Rows};
-        if self.pending.is_null() {
-            return false;
-        }
-        // Navigation lends its rows once and publishes no record.
-        if unsafe { frame.bands.assume_init_ref() }.delivery.is_null() {
-            unsafe {
-                displayed::retain(
-                    self.slot,
-                    displayed::LIBRARY,
-                    false,
-                    frame.view.assume_init_ref().command_count,
-                    Rows::Library(frame.commands.as_ptr(), &frame.window, frame.header.get()),
-                )
-            }
-        }
-        true
+    fn prepare(&mut self, frame: &mut Frame, n: usize) -> Result<(), Error> {
+        self.serial = self.serial.wrapping_add(1);
+        frame.lend();
+        // The render token pins the frame until its source is forgotten.
+        unsafe {
+            let labels = frame.labels.assume_init_ref();
+            displayed::prepare_shelf(self.slot, &frame.commands[..n], labels, &mut self.pending)
+        };
+        let Some(shown) = &self.pending else {
+            return Err(Error::Invalid);
+        };
+        let rows = Rows::Library(frame.commands.as_ptr(), &frame.window, frame.header.get());
+        unsafe { shown.retain(displayed::LIBRARY, false, n as u16, rows) };
+        Ok(())
     }
+    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
     #[inline(never)]
-    fn prepare(&mut self, frame: &mut Frame, n: usize, delivery: *mut c_void) -> Result<(), Error> {
-        let binding = Binding {
+    fn prepare(&mut self, frame: &mut Frame, n: usize) -> Result<(), Error> {
+        let b = &mut Binding {
             header: frame.header.get(),
             window: &frame.window,
         };
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        let b = frame.binding.write(binding);
-        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
-        let b = &mut { binding };
-        let paint = frame.paint.write(Paint {
+        let _paint = frame.paint.write(Paint {
             context: ptr::from_mut(b).cast(),
             clear: None,
             text: None,
@@ -480,7 +466,7 @@ impl Target {
             #[cfg(feature = "band-only")]
             resource: None,
         });
-        let view = frame.view.write(SceneView {
+        let _view = frame.view.write(SceneView {
             commands: frame.commands.as_ptr(),
             command_count: n as u16,
             generation: 1,
@@ -492,46 +478,25 @@ impl Target {
             reserved: 0,
         });
         self.serial = self.serial.wrapping_add(1);
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        {
-            use application::epub::children::{displayed, list::BandResources};
-            let args = frame.bands.write(BandResources {
-                kind: displayed::LIBRARY,
-                flags: 0,
-                storage: self.slot,
-                text,
-                frozen: ptr::null(),
-                observed: ptr::null_mut(),
-                replay: displayed::REPLAY,
-                delivery,
-                overlay_count: 0,
-                cuts: ptr::null_mut(),
-            });
-            self.pending = unsafe {
-                scene::xp_native_simple_band_prepare(
-                    scene::SimpleScreen::ReaderList,
-                    ptr::from_ref(args).cast(),
-                    mem::size_of_val(args),
-                    view,
-                    paint,
-                    ptr::null_mut(),
-                )
-            };
-            if self.retain(frame) {
-                return Ok(());
-            }
-        }
         #[cfg(not(feature = "band-only"))]
-        if delivery.is_null() && unsafe { scene::paint(current().resources, view, paint) } != 0 {
+        if unsafe { scene::paint(current().resources, _view, _paint) } != 0 {
             return Ok(());
         }
         Err(Error::Invalid)
     }
 }
-impl Drop for Target {
-    fn drop(&mut self) {
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        self.release()
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+impl Frame {
+    /// Lend the labels from the owner allocation, off the header route.
+    fn lend(&mut self) {
+        self.labels.write(displayed::Labels {
+            kind: displayed::LIBRARY,
+            flag: false,
+            overlay: false,
+            text,
+            owner: ptr::from_ref(&self.window).cast_mut().cast(),
+            header: self.header.get(),
+        });
     }
 }
 struct Fonts(bool);
@@ -607,7 +572,7 @@ fn present(frame: &mut Frame, shelf: &mut Shelf, mut lock: Locked, staging: &mut
             );
             target.forget(target.serial);
             let count = frame.build(snapshot.state, shelf, false, fonts.0)?;
-            target.prepare(frame, count, ptr::null_mut())?;
+            target.prepare(frame, count)?;
             let header = frame.header.get_mut();
             frame
                 .hits
@@ -646,7 +611,7 @@ pub(in crate::app) struct Navigation {
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 impl Navigation {
     #[inline(never)]
-    pub(in crate::app) fn replay(&mut self, delivery: *mut c_void) -> bool {
+    pub(in crate::app) fn replay(&mut self, delivery: &mut Rebuild<'_>) -> bool {
         let Some(mut visit) = (unsafe {
             application::stable_owner::allocate(|p: *mut Replay| {
                 (&raw mut (*p).shelf).write(Default::default());
@@ -671,7 +636,7 @@ struct Replay {
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 impl Replay {
     #[inline(never)]
-    fn prepare(&mut self, state: State, delivery: *mut c_void) -> bool {
+    fn prepare(&mut self, state: State, delivery: &mut Rebuild<'_>) -> bool {
         let s = &mut self.shelf;
         if !unsafe {
             xp_library_list_open(
@@ -690,9 +655,9 @@ impl Replay {
         let Ok(n) = self.frame.build(&state, s, true, false) else {
             return false;
         };
-        Target::new(&self.frame)
-            .prepare(&mut self.frame, n, delivery)
-            .is_ok()
+        self.frame.lend();
+        let labels = unsafe { self.frame.labels.assume_init_ref() };
+        unsafe { delivery.record(&self.frame.commands[..n], labels) }
     }
 }
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]

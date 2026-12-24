@@ -22,7 +22,7 @@ METRIC = "xp_ffi::font_sd::metrics::glyph"
 
 def check_sources(root=ROOT, manifest=MANIFEST):
     # boot/view.rs:40-77,110-134 emits clear, logo and three centered
-    # TextHandles. scene.rs:78-96 defaults max_lines to zero. Neither the
+    # TextHandles. scene.rs:77-95 defaults max_lines to zero. Neither the
     # wire loan nor draw.rs:131-144 changes anything but the translated rect.
     # list.rs:137-156 retries the same scene. ui_plan.rs:1568-1580 forwards
     # the command to splash.rs:78-137, which paints the logo separately.

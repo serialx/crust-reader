@@ -1,6 +1,7 @@
 """Rebind the frozen Library paths to the shared Session and row presenter."""
 
-from files_rebind import DELIVER
+from files_rebind import DELIVER, HEADER, PREPARE
+import list_frame
 
 MODULE = "xp_ffi::app::library_list::"
 VISIT = MODULE + "session::"
@@ -10,7 +11,7 @@ PAINT = VISIT + "paint::"
 SOURCE = "rust/crates/xp-ffi/src/app/library_list/session.rs: Session for Screen"
 
 
-def rebind_library(routes, one, bind, proof, library_open):
+def rebind_library(routes, one, bind, proof, library_open, blocks):
     # Files and Library go through the same owner, publication, plan recorder,
     # text rasterizer and option popup. Borrow their already rebound tails.
     def files(kind):
@@ -78,14 +79,11 @@ def rebind_library(routes, one, bind, proof, library_open):
             else:
                 path = present + ["<" + PAINT + "Target>::prepare"]
                 if kind.startswith("header"):
-                    head = files("header")
-                    i = head.index(one("(anonymous namespace)::LiveRows::freeze(")) + 1
                     j = next(i for i,n in enumerate(chain) if n.startswith("LibraryListActivity::paintHeader("))
-                    stamp = one("ListBandPresentation::stamp(")
-                    paint = one("freezeLibraryHeader(", "::{lambda(")
-                    bind(stamp, paint, "src/activities/library/LibraryPhysical.cpp: freezeLibraryHeader")
-                    chain[:] = path + head[7:i] + [one("freezeLibraryHeader("),
-                        one("ListBandPresentation::captureHeader("), stamp, paint] + chain[j+1:]
+                    tail = chain[j+1:]
+                    if not any(n.startswith("paintUiHeader(") for n in blocks):
+                        tail = [n for n in tail if not n.startswith("paintUiHeader(")]
+                    chain[:] = path + PREPARE + HEADER + tail
                 else:
                     chain[:] = path + files(kind)[7:]
 
@@ -102,16 +100,15 @@ def rebind_library(routes, one, bind, proof, library_open):
             tail = row["segments"][5:]
             add(label.replace("files-", "library-"), render + tail)
     # Rechecking the list for an option popup uses the same header recorder against
-    # the saved sample, below the same list freeze callback.
+    # the saved sample.
     head = routes["native-librarylist-header-truncate-sd-open"]["segments"]
     popup = routes["library-popup-theme"]["segments"]
     question = proof["popup question"]
-    visit = question.index(one("(anonymous namespace)::visit(XpReaderListDelivery&"))
-    add("library-popup-header-truncate-sd-open", popup[:popup.index(question[0])] + question[:visit+1]
-        + [one("ListBandPresentation::prepare(XpUiPaint")] + head[head.index(one("prepareShelf("))+1:])
+    add("library-popup-header-truncate-sd-open", popup[:popup.index(question[0])] + question[:question.index(list_frame.LEND)]
+        + ["xp_ffi::app::scene::list::layered::reproduce"] + head[head.index(PREPARE[2]):])
     measure = routes["native-librarylist-measure-sd-open"]["segments"]
     fit = "<xp_ffi::app::text_fit::Fit>::"
     add("library-split-sd-open", measure[:10] + [fit + "wrap"] + measure[measure.index(fit + "next_line"):])
-    nav = routes["files-replay-sd-open"]["segments"][:2]
+    nav = routes["files-replay-sd-open"]["segments"][:3]
     add("library-replay-sd-open", nav + ["<" + PAINT + "Navigation>::replay",
         "<" + PAINT + "Replay>::prepare"] + measure[6:])

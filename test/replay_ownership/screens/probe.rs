@@ -13,7 +13,7 @@ extern "C" {
     fn permit() -> bool;
     fn count(blocks: i32);
     fn gone(number: u32);
-    fn lend_frame(number: u32, receipt: *const c_void, frame: *mut Raw) -> bool;
+    fn lend_frame(number: u32) -> bool;
     fn lend_home(number: u32, out: Raw) -> bool;
     fn extra() -> u16;
     fn xp_native_sleep_orientation(value: u8);
@@ -173,10 +173,84 @@ mod app {
                     ready && crate::app::epub::toolbar_bands::deliver(rows, visit, context, out)
                 }
             }
+            pub unsafe fn target() -> crate::page_render::direct::Target {
+                let glyphs = crate::page_render::direct::Glyphs { orientation: crate::angle() };
+                crate::page_render::direct::Target { glyphs }
+            }
             pub mod layers {
+                use super::Raw;
                 pub trait Saved {
                     fn raw(&self) -> *const core::ffi::c_void;
                 }
+                #[repr(C)]
+                #[derive(Clone, Copy)]
+                pub struct Popup {
+                    pub operand: *const core::ffi::c_void,
+                    value: i16,
+                    pub kind: u8,
+                }
+                /// The receipt of the harness.
+                #[repr(C)]
+                #[derive(Clone, Copy)]
+                pub struct Receipt {
+                    source: [Raw; 2],
+                    status: [u8; 14],
+                    digest: u32,
+                    pub commands: u16,
+                    flags: u8,
+                    pub popups: [Popup; 2],
+                    popup_digest: u32,
+                }
+                pub struct Kept<S> {
+                    pub receipt: Receipt,
+                    pub saved: [Option<S>; 2],
+                }
+            }
+            /// p33 and list_frame run the shipping frame.
+            pub mod layered {
+                use super::{
+                    super::super::epub::option_popup::layer::Copy,
+                    layers::{Kept, Receipt, Saved},
+                    Raw,
+                };
+                pub struct Refusal;
+                pub unsafe fn keep(mut receipt: Receipt) -> Result<Kept<Copy>, Refusal> {
+                    let mut saved = [None, None];
+                    for (popup, copy) in receipt.popups.iter_mut().zip(&mut saved) {
+                        if popup.kind == 3 {
+                            let owner = copy.insert(Copy::of(popup.operand).ok_or(Refusal)?);
+                            (popup.operand, popup.kind) = (owner.raw(), 5);
+                        }
+                    }
+                    Ok(Kept { receipt, saved })
+                }
+                pub struct Again(pub u32);
+                impl Again {
+                    pub unsafe fn give(self, receipt: &Receipt, publish: bool, out: Raw) -> Result<(), Refusal> {
+                        assert!(!publish);
+                        let receipt = core::ptr::from_ref(receipt).cast();
+                        crate::lend_rows(self.0, receipt, out).then_some(()).ok_or(Refusal)
+                    }
+                }
+            }
+        }
+        pub mod kept_list {
+            use super::list::Use;
+            type Raw = *mut core::ffi::c_void;
+            pub unsafe fn lend_recorded(
+                orientation: u8,
+                visit: Use,
+                context: Raw,
+                out: Raw,
+                rebuild: &mut dyn FnMut(Raw) -> bool,
+            ) -> bool {
+                use crate::app::epub::{render::actions::DetachedRows, toolbar_bands};
+                let mut rows = DetachedRows::EMPTY;
+                let current = crate::angle();
+                crate::xp_native_sleep_orientation(orientation);
+                let ready = rebuild((&raw mut rows).cast());
+                crate::xp_native_sleep_orientation(current);
+                ready && toolbar_bands::deliver(rows, visit, context, out)
             }
         }
         #[path = "/kept.rs"]
@@ -197,10 +271,13 @@ mod app {
             }
         }
         pub mod device {
-            pub fn replay(nav: &mut super::presentation::Navigation<u32>, delivery: *mut core::ffi::c_void) -> bool {
+            pub fn replay(
+                nav: &mut super::presentation::Navigation<u32>,
+                delivery: &mut crate::app::epub::children::displayed::Rebuild<'_>,
+            ) -> bool {
                 // The loading popup reads the listed rows. Later ones read the folder.
                 let folder = nav.window.is_none() as u32 * 100;
-                unsafe { crate::app::epub::children::displayed::Delivery::lend(delivery, nav.operand.0 + folder) }
+                delivery.lend(nav.operand.0 + folder)
             }
         }
     }
@@ -208,8 +285,8 @@ mod app {
         pub mod session {
             pub struct Navigation(pub crate::Operand);
             impl Navigation {
-                pub fn replay(&mut self, delivery: *mut core::ffi::c_void) -> bool {
-                    unsafe { crate::app::epub::children::displayed::Delivery::lend(delivery, self.0 .0) }
+                pub fn replay(&mut self, delivery: &mut crate::app::epub::children::displayed::Rebuild<'_>) -> bool {
+                    delivery.lend(self.0 .0)
                 }
             }
         }
@@ -449,36 +526,36 @@ mod app {
                 }
             }
             pub mod displayed {
-                use super::c_void;
-                pub const LIBRARY: u8 = 0xfe;
-                pub const FILES: u8 = 0xff;
-                pub struct Delivery {
-                    receipt: *const c_void,
-                    kind: u8,
-                    frame: *mut *mut c_void,
+                use super::list::HeaderSample;
+                use crate::app::scene::list::{layered::Again, layers::Receipt};
+                const STATUS: HeaderSample = [9; 14];
+                pub unsafe fn picture(slot: *const core::ffi::c_void) -> (Receipt, Option<HeaderSample>) {
+                    (*slot.cast::<Receipt>(), Some(STATUS))
                 }
-                impl Delivery {
-                    pub fn kept(receipt: *const c_void, kind: u8, frame: &mut *mut c_void) -> Self {
-                        Self { receipt, kind, frame }
-                    }
-                    /// The native loan of a checked frame. The kind selects the painter there.
-                    pub unsafe fn lend(raw: *mut c_void, number: u32) -> bool {
-                        let request = &*raw.cast::<Self>();
-                        assert_eq!(request.kind, crate::KIND);
-                        crate::lend_frame(number, request.receipt, request.frame)
+                pub struct Rebuild<'a> {
+                    pub receipt: &'a Receipt,
+                    pub status: Option<HeaderSample>,
+                    pub again: Option<Again>,
+                }
+                impl Rebuild<'_> {
+                    /// Record the list `number` again and compare it.
+                    pub fn lend(&mut self, number: u32) -> bool {
+                        assert_eq!(self.status, Some(STATUS));
+                        self.again = unsafe { crate::lend_frame(number) }.then_some(Again(number));
+                        self.again.is_some()
                     }
                 }
             }
             pub mod menu_underlay {
-                use super::{c_void, displayed::Delivery};
+                use super::displayed::Rebuild;
                 pub struct MenuNavigation(pub crate::Operand);
                 pub struct ChapterNavigation(pub crate::Operand);
-                pub fn menu_rows(menu: &MenuNavigation, delivery: *mut c_void) -> bool {
-                    unsafe { Delivery::lend(delivery, menu.0 .0) }
+                pub fn menu_rows(menu: &MenuNavigation, delivery: &mut Rebuild<'_>) -> bool {
+                    delivery.lend(menu.0 .0)
                 }
                 impl ChapterNavigation {
-                    pub fn rows(&self, delivery: *mut c_void) -> Option<bool> {
-                        Some(unsafe { Delivery::lend(delivery, self.0 .0) })
+                    pub fn rows(&self, delivery: &mut Rebuild<'_>) -> Option<bool> {
+                        Some(delivery.lend(self.0 .0))
                     }
                 }
                 pub fn deliver_navigation(
@@ -487,14 +564,13 @@ mod app {
                     rows: &mut super::end::EndRows<'_>,
                     _: &crate::app::abi::Resources,
                     _: xp_ui::reader_chrome::list::Screen,
-                    header: *const super::list::HeaderSample,
-                    delivery: *mut c_void,
+                    delivery: &mut Rebuild<'_>,
                 ) -> bool {
                     // Each row shows its name, so another name gives another picture.
                     let names = rows.frame.labels[..rows.frame.count as usize].iter();
                     let sum: usize = names.map(|l| l.0.iter().map(|&b| b as usize).sum::<usize>()).sum();
-                    assert!(header.is_null() && frame.next.0 == 5 && rows.owner == core::ptr::NonNull::dangling());
-                    unsafe { Delivery::lend(delivery, (usize::from(count) + sum % 90) as u32) }
+                    assert!(frame.next.0 == 5 && rows.owner == core::ptr::NonNull::dangling());
+                    delivery.lend((usize::from(count) + sum % 90) as u32)
                 }
             }
             pub mod end {
@@ -572,8 +648,6 @@ mod app {
     /// The activity closes with its list at `slot`. True if it still has the paths of its books.
     #[no_mangle]
     unsafe extern "C" fn close_screen(kind: u32, number: u32, slot: *const core::ffi::c_void, live: Option<&home::Home>) -> bool {
-        use xp_ui::reader_chrome::list::Screen;
-        crate::KIND = [Screen::Menu as u8, Screen::Chapters as u8, 0xff, 0xfe, Screen::End as u8, 0][kind as usize];
         SLOT = slot;
         match kind {
             0 => install(slot, Navigation::Menu(MenuNavigation(Operand(number)))),
@@ -614,7 +688,6 @@ mod app {
         finish_loading()
     }
 }
-static mut KIND: u8 = 0;
 extern "C" {
     fn moved() -> bool;
 }

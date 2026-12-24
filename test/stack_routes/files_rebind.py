@@ -1,11 +1,43 @@
 """Rebind the frozen Files routes to the shared Session and row presenter."""
 
+import list_frame
 import popup_layer as popups
 
 SCREEN = "<xp_ffi::app::files::device::Screen as xp_ffi::app::Session>::"
 PAINT = "xp_ffi::app::files::device::paint::"
 SESSION = "rust/crates/xp-ffi/src/app/files/device.rs: impl application::Session for Screen"
 DELIVER = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result"
+
+# Files and Library record their rows in the same Rust list (epub/children/displayed.rs).
+LISTS = "xp_ffi::app::epub::children::displayed::"
+RESOURCE = LISTS + "resource"
+PREPARE = [LISTS + "prepare_shelf", *list_frame.RECORDING, RESOURCE]
+# The first picture draws a row from its saved cuts, below one more line buffer.
+LINE = [f"<{LISTS}Recording>::line", f"<{LISTS}Recording>::line::{{closure#0}}", LISTS + "plain"]
+LEAVES = "xp_ffi::app::scene::list::leaves::"
+HEADER = [f"<{LISTS}Recording>::library_header", "xp_native_library_header"]
+
+
+def rebind_leaf(chain, i, path, one, bind, hints):
+    """Draw one leaf of the list below `path`, from chain[i] on."""
+    bind(list_frame.SCENE, RESOURCE, "rust/crates/xp-ffi/src/ui_plan.rs (recorder.resource)")
+    path = [*path, *PREPARE]
+    draw, run, fit = "xp_ffi::app::text_paint::draw", "<xp_ffi::text_run::Run>::", "<xp_ffi::app::text_fit::Fit>::"
+    pixels, width = "xp_native_draw_pixels", "xp_native_width"
+    if hints in chain:
+        canvas = "<xp_ffi::app::hints::Canvas>::"
+        path += [list_frame.DRAW, LEAVES + "footer", "xp_ffi::app::hints::paint_ordered", "xp_ffi::app::hints::compose",
+                 canvas + "groups", canvas + "label", draw, run + "paint_styled"]
+        chain[i:chain.index(pixels)+1] = path
+    elif any(n.startswith("GfxRenderer::drawUiText(") for n in chain):
+        path += [*LINE, "xp_ffi::app::text_paint::paint", draw]
+        if pixels in chain:
+            chain[i:chain.index(pixels)+1] = [*path, run + "paint_styled"]
+        else:
+            chain[i:chain.index(width)+1] = [*path, fit + "wrap", fit + "truncate", fit + "measure", run + "width_styled"]
+    else:
+        j = next(j for j, n in enumerate(chain) if n.startswith("refreshSharedUiThemeTokens("))
+        chain[i:j] = [*path, list_frame.DRAW, *list_frame.HEADER, one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]
 
 
 def rebind_files(chain, label, one, bind, proof, delivery):
@@ -129,7 +161,7 @@ def additional_routes(routes, one, bind, dispatcher):
         menu = routes["owned-menu-popup-" + name]["segments"]
         request = "xp_ffi::app::epub::option_popup::rows::submit"
         # The popup is drawn above the frame of the list, as in a reader list.
-        assert menu[menu.index(request)+1:menu.index(request)+3] == [popups.ABOVE, popups.SEND_FRAME]
+        assert menu[menu.index(request)+1:menu.index(request)+3] == [popups.ABOVE, popups.ASK]
         add("files-popup-" + name, render + ["xp_ffi::app::epub::option_popup::file_options"]
             + menu[menu.index(request):])
 
@@ -139,7 +171,7 @@ def additional_routes(routes, one, bind, dispatcher):
     bind(measure[height-1], split, "rust/crates/xp-ffi/src/app/files/presentation.rs: Labels::height")
     fit = "<xp_ffi::app::text_fit::Fit>::"
     add("files-split-sd-open", measure[:height] + [split, fit + "wrap"] + measure[measure.index(fit + "next_line"):])
-    nav = ["xp_reader_list_kept_rows", "<xp_ffi::app::epub::children::list_navigation::Navigation>::rebuild",
+    nav = ["xp_reader_list_kept_rows", "xp_ffi::app::scene::kept_list::lend_recorded", "<xp_ffi::app::epub::children::list_navigation::Navigation>::rebuild",
            PAINT + "replay"]
     add("files-replay-sd-open", nav + measure[measure.index("xp_ffi::app::files::presentation::build"):])
     returned = "<xp_ffi::app::updates::Screen as xp_ffi::app::Session>::returned"

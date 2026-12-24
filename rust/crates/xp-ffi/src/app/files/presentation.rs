@@ -783,7 +783,8 @@ impl<R: Copy> Navigation<R> {
     pub fn replay(
         &mut self,
         io: &impl Storage,
-        mut layout: Layout,
+        // Lent, because a copy would lie below the whole recording.
+        layout: &mut Layout,
         metrics: &mut impl Metrics,
         current: impl Fn(Key<R>) -> bool,
         mut freeze: impl FnMut(&R, View<'_>, &[Command], &Feedback) -> bool,

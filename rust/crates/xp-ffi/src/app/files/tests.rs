@@ -715,7 +715,7 @@ fn replay_uses_only_visible_rows_then_reopens_once_on_refusal_or_completion() {
         let mut nav = nav.unwrap();
         assert!(nav.replay(
             &card,
-            layout(),
+            &mut layout(),
             &mut fonts,
             |_| true,
             |r, view, commands, _| {
@@ -733,7 +733,7 @@ fn replay_uses_only_visible_rows_then_reopens_once_on_refusal_or_completion() {
         let mut attempts = 0;
         assert!(nav.replay(
             &card,
-            layout(),
+            &mut layout(),
             &mut fonts,
             |_| true,
             |_, view, commands, _| {
@@ -770,7 +770,7 @@ fn oversized_window_falls_back_to_one_scan_and_stale_receipt_is_not_handed_off()
         if let Some(mut nav) = nav {
             assert!(nav.replay(
                 &card,
-                layout(),
+                &mut layout(),
                 &mut fonts,
                 |_| true,
                 |_, view, _, _| view.get(0).is_some()

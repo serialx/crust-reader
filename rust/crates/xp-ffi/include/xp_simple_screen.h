@@ -34,8 +34,7 @@ enum {
   XP_SIMPLE_WIFI,
   XP_SIMPLE_QR,
   XP_SIMPLE_PERCENT,
-  XP_SIMPLE_READER_LIST,
-  XP_SIMPLE_MESSAGE,
+  XP_SIMPLE_MESSAGE = 8,
   XP_SIMPLE_SPLASH,
   XP_SIMPLE_CRASH,
   XP_SIMPLE_KOREADER,
@@ -57,11 +56,6 @@ typedef struct {
 struct HeaderSample;
 struct DetachedRows;
 struct PresentationRows;
-#ifdef __cplusplus
-typedef void (*XpReaderListVisit)(void*, PresentationRows&);
-#else
-typedef void (*XpReaderListVisit)(void*, struct PresentationRows*);
-#endif
 // Update-local scratch. Only cuts in the published chapter handles survive a move.
 typedef struct XpChapterCuts {
   uint32_t generation, first;
@@ -70,42 +64,6 @@ typedef struct XpChapterCuts {
   uint8_t style, stride;
   uint16_t lengths[24];
 } XpChapterCuts;
-typedef struct {
-  const char* (*text)(void*, uint32_t);
-  const struct HeaderSample* frozen;
-  struct HeaderSample* observed;
-  uint8_t kind;
-  uint8_t flags;
-  void* storage;
-  bool (*replay)(void*, XpReaderListVisit, void*, struct DetachedRows*, bool);
-  void* delivery;
-  uint16_t overlay_count;
-  XpChapterCuts* cuts;
-} XpReaderListResources;
-// Labels borrowed for one synchronous visit, copy or preparation.
-typedef struct {
-  const char* (*text)(void*, uint32_t);
-  void* owner;
-  void* header;  // Library only
-  uint8_t kind;
-  uint8_t flags;
-  bool overlay;
-  bool repeat;
-} XpReaderListLabels;
-// One borrowed visit or copy. The receipt starts the retained record. The Rust
-// record itself owns the labels. A direct loan installs no frame.
-// Without visit and out, context receives the checked frame for xp_native_reader_list_finish.
-typedef struct {
-  const void* receipt;
-  XpReaderListVisit visit;
-  void* context;
-  struct DetachedRows* out;
-  XpReaderListLabels labels;
-} XpReaderListDelivery;
-enum { XP_READER_LIST_KIND = 52 };
-// Take the frame of a kept list, add the popups of its receipt and copy the rows. A null out drops it.
-bool xp_native_reader_list_finish(void* frame, struct DetachedRows* out);
-
 // Text Settings supplies its own frame loan in operands and releases it after refresh.
 // Other screens borrow scene arrays through release and freeze their resources.
 void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, size_t length, const XpUiScene* scene,

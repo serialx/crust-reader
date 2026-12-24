@@ -47,8 +47,13 @@ pub(in crate::app) struct Physical {
     layout: unsafe extern "C" fn(*mut Layout, *mut bool, *mut bool),
     pub(in crate::app) map: unsafe extern "C" fn(*mut *const u8),
     icon: unsafe extern "C" fn(*const u8, *mut i16) -> u8,
-    #[cfg(not(feature = "band-only"))]
+    #[cfg(any(
+        not(feature = "band-only"),
+        all(feature = "display-uc8253", target_os = "none")
+    ))]
     masks: [*const u8; 5],
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    masks32: [*const u8; 5],
 }
 extern "C" {
     pub(in crate::app) static XP_FILES_PHYSICAL: Physical;
@@ -289,7 +294,7 @@ impl application::Session for Screen {
     }
 }
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-pub(in crate::app) use paint::{replay, replay_label};
+pub(in crate::app) use paint::{icon_bits, numbered_icon, replay, replay_label};
 
 #[cfg(all(feature = "serial-control", not(feature = "app-test")))]
 impl crate::app::ControlScreen for Screen {

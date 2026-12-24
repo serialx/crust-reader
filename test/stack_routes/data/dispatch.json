@@ -694,10 +694,16 @@
       "KOReaderStorage::assign(unsigned long, unsigned char, XpSyncSpan)"
     ]
   },
-  "ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation, std::default_delete<ListBandPresentation> >, void (*)(void*, PresentationRows&), void*, DetachedRows*)": {
+  "<xp_ffi::app::scene::list::layered::Again>::lend": {
     "source": "rust/crates/xp-ffi/src/app/scene/overlay.rs, ask",
     "targets": [
       "xp_popup_visit"
+    ]
+  },
+  "xp_popup_visit": {
+    "source": "rust/crates/xp-ffi/src/app/scene/list/layered.rs, Visitor",
+    "targets": [
+      "xp_layered_popup"
     ]
   },
   "<xp_ffi::app::epub::EpubSession>::present_list_popup": {
@@ -721,15 +727,15 @@
     ]
   },
   "xp_ffi::app::scene::overlay::ask": {
-    "source": "src/components/ReaderListPresentation.cpp: recordReaderList",
+    "source": "rust/crates/xp-ffi/src/app/epub/children/displayed.rs: Live::retain",
     "targets": [
       "xp_reader_list_replay"
     ]
   },
   "xp_ffi::app::scene::list::record::layer": {
-    "source": "rust/crates/xp-ffi/src/app/scene/overlay.rs, xp_popup_record: above_list",
+    "source": "rust/crates/xp-ffi/src/app/scene/list/layered.rs, Device::record",
     "targets": [
-      "xp_ffi::app::scene::overlay::xp_popup_record::{closure#1}"
+      "<xp_ffi::app::scene::list::layered::Device as xp_ffi::app::scene::list::layers::Ports>::record::{closure#0}"
     ]
   },
   "xp_core::textm::draw::walk_glyphs::<xp_core::textm::native::DrawingFace, xp_core::textm::native::Codepoints, xp_ffi::textm::xp_ui_plan_text::{closure#0}>::{closure#1}": {
@@ -1136,7 +1142,6 @@
       "SettingsUiActivity::render(RenderLock&&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "textsettings::(anonymous namespace)::Capture::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "freezeNetworkModeRow(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
-      "(anonymous namespace)::LiveRows::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "UpdateCanvas::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
     ]
   },
@@ -1144,7 +1149,6 @@
     "source": "src/components/ListBandPresentation.cpp:138",
     "targets": [
       "ListBandPresentation::footer(XpUiCommand const&, XpUiRect, MappedInputManager::Labels)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
-      "freezeLibraryHeader(ListBandPresentation&, XpUiCommand const&, XpUiRect, char const*, XpLibraryHeader&)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)",
       "UpdateCanvas::rustResources()::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)"
     ]
   },
@@ -1928,7 +1932,8 @@
     "source": "rust/crates/xp-ui/src/scene.rs:326",
     "targets": [
       "ListBandPresentation::recordList(bool (*)(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect), void*)::{lambda(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)#1}::_FUN(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)",
-      "xp_ffi::app::keyboard::replay::xp_keyboard_leaf"
+      "xp_ffi::app::keyboard::replay::xp_keyboard_leaf",
+      "xp_ffi::app::epub::children::displayed::resource"
     ]
   },
   "textsettings::present(textsettings::Frame const&, XpUiScene const&, XpUiPaint const&)": {

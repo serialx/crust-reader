@@ -9,7 +9,6 @@
 
 #include "components/NavigationList.h"
 #include "components/RecordingUiTarget.h"
-#include "components/SleepListSource.h"
 #endif
 #include <HalStorage.h>
 #include <LibraryBuilder.h>
@@ -135,11 +134,9 @@ inline __attribute__((always_inline)) void LibraryHeader::drawHeader(fui::Rect b
 
 // End header painter
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-namespace {
-bool librarySleepHeader(GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                        const SleepListLeaf& leaf) {
-  const auto* sample = frame.savedHeader();
-  if (!sample) return false;
+// A sleep copy has no hits to lend its scratch, so the props and the prepared target are allocated.
+[[gnu::noinline]] static bool paintSleepHeader(const XpUiCommand& c, XpUiRect clip, const char* title,
+                                               const HeaderSample& sample) {
   struct Chrome {
     fui::HeaderProps props{};
     fui::Rect band{};
@@ -151,80 +148,33 @@ bool librarySleepHeader(GfxRenderer& renderer, ListBandPresentation& frame, cons
   };
   auto chrome = makeUniqueNoThrow<Chrome>(renderer, uiScaleSpec());
   if (!chrome) return false;
-  chrome->band = libraryHeaderProps(renderer, c, leaf.labels[0], sample, chrome->props);
-  return frame.captureHeader(
-      [](void* raw, const XpGlyphTarget*, const XpUiCommand*, XpUiRect) {
-        auto& chrome = *static_cast<Chrome*>(raw);
-        fui::InteractionBuffer<1> hits;
-        fui::InputSnapshot input{};
-        fui::Frame<1> surface(chrome.target.targetForPass(), chrome.device, input, hits);
-        fui::header(surface, chrome.band, chrome.props);
-      },
-      chrome.get(), c, clip);
-}
-
-bool librarySleepMark(GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                      const SleepListLeaf& leaf) {
-  struct Mark {
-    GfxRenderer& renderer;
-    const SleepListLeaf& leaf;
-  } mark{renderer, leaf};
-
-  return frame.stamp(
-      [](void* raw, const XpGlyphTarget*, const XpUiCommand* cmd, XpUiRect clip) {
-        const auto& mark = *static_cast<Mark*>(raw);
-        const auto r = cmd->rect;
-        if (mark.leaf.labels[0]) {
-          GUI.drawHelpText(mark.renderer, Rect{r.x, r.y, r.w, r.h}, mark.leaf.labels[0]);
-          return;
-        }
-        const auto saved = mark.renderer.getClipRect();
-        mark.renderer.setClipRect(clip.x, clip.y, clip.w, clip.h);
-        auto target = makeUiTarget(mark.renderer);
-        const auto ink = fui::Paint::solid(cmd->paint == 1 ? fui::Color::White : fui::Color::Black);
-        const int16_t right = r.x + 6, mid = r.x + 3, bottom = r.y + 6;
-        if (mark.leaf.back)
-          target.triangle({r.x, r.y}, {right, r.y}, {mid, bottom}, ink);
-        else
-          target.triangle({mid, r.y}, {r.x, bottom}, {right, bottom}, ink);
-        mark.renderer.setClipRect(saved[0], saved[1], saved[2], saved[3]);
-      },
-      &mark, c, clip);
-}
-}  // namespace
-
-bool describeLibraryLeaf(const XpUiCommand& c, const char* text, SleepListLeaf& leaf) {
-  const auto h = c.resource;
-  leaf.labels[0] = text;
-  if (h == XP_UI_LIBRARY_HEADER)
-    leaf.custom = librarySleepHeader;
-  else if (h == XP_UI_LIBRARY_UP || h == XP_UI_LIBRARY_DOWN ||
-           (h > XP_UI_LIBRARY_HELP && h <= XP_UI_LIBRARY_HELP + 4)) {
-    leaf.custom = librarySleepMark;
-    leaf.back = h == XP_UI_LIBRARY_DOWN;
-  } else
-    return false;
-  leaf.kind = SleepListLeaf::Kind::Custom;
+  chrome->band = libraryHeaderProps(renderer, c, title, &sample, chrome->props);
+  renderer.setClipRect(clip.x, clip.y, clip.w, clip.h);
+  fui::InteractionBuffer<1> hits;
+  fui::InputSnapshot input{};
+  fui::Frame<1> surface(chrome->target.targetForPass(), chrome->device, input, hits);
+  fui::header(surface, chrome->band, chrome->props);
   return true;
 }
 
-bool freezeLibraryHeader(ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const char* title,
-                         XpLibraryHeader& hits) {
-  auto* scratch = new (hits.scratch) LibraryHeader(title, hits);
-  struct Header {
-    LibraryHeader& owner;
-    fui::Rect band;
-    bool publish;
-  } header{*scratch, scratch->prepareHeader(c, &frame.headerSample()), !frame.savedHeader()};
-  const bool prepared = frame.captureHeader(
-      [](void* p, const XpGlyphTarget*, const XpUiCommand*, XpUiRect) {
-        auto& header = *static_cast<Header*>(p);
-        RecordingUiTarget target(header.owner.textTarget, header.owner.renderer);
-        header.owner.drawHeader(header.band, target, header.publish);
-      },
-      &header, c, clip);
-  std::destroy_at(scratch);
-  return prepared;
+// Rust opened a recording scope without a clip, because the header is measured before it is clipped.
+// The first picture publishes the controls.
+extern "C" bool xp_native_library_header(const XpUiCommand* command, const XpUiRect* clip, const char* title,
+                                         const HeaderSample* sample, XpLibraryHeader* hits, bool publish) {
+  const auto previous = renderer.getClipRect();
+  bool painted = true;
+  if (hits) {
+    auto* scratch = new (hits->scratch) LibraryHeader(title, *hits);
+    const auto band = scratch->prepareHeader(*command, sample);
+    renderer.setClipRect(clip->x, clip->y, clip->w, clip->h);
+    RecordingUiTarget target(scratch->textTarget, scratch->renderer);
+    scratch->drawHeader(band, target, publish);
+    std::destroy_at(scratch);
+  } else {
+    painted = paintSleepHeader(*command, *clip, title, *sample);
+  }
+  renderer.setClipRect(previous[0], previous[1], previous[2], previous[3]);
+  return painted;
 }
 #endif
 // Side clearance for the footer text in the panel's bottom corners.

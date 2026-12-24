@@ -302,3 +302,17 @@ unsafe fn mask(
 pub(super) unsafe fn file(bits: *const u8, rect: Rect, clip: Rect, paint: u8) {
     current(Icon::File(bits), rect, clip, paint)
 }
+
+pub(super) const BOOKMARK: u32 = 0;
+pub(super) const TRASH: u32 = 1;
+pub(super) const KEY_DELETE: u32 = 3;
+/// The mask of a list icon and its side.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(super) unsafe fn list(id: u32) -> (*const u8, u16) {
+    let icons = &XP_READER_ICONS;
+    match id {
+        BOOKMARK => (icons.bookmark32, 32),
+        TRASH => (icons.trash24, 24),
+        _ => ((icons.key_delete28)(), 28),
+    }
+}

@@ -29,9 +29,6 @@ use xp_ui::{
     scene::{Command, Error, Rect, Refresh},
 };
 
-// SimpleScreenPresentation.cpp checks the size and alignment of SimpleBands.
-type BandStorage = MaybeUninit<[u64; 41]>;
-
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",
@@ -197,10 +194,8 @@ pub(in crate::app::epub) fn present(
         frame,
     };
     let commands = unsafe { &mut *frame.commands.cast::<[Command; 16]>() };
-    // The end screen has always kept its short-lived band frame on the stack.
-    let mut bands = BandStorage::uninit();
-    let result = unsafe { rows.paint(&mut hits, commands, &mut bands) };
-    if let Ok(source) = result {
+    let result = unsafe { rows.paint(&mut hits, commands) };
+    if let Ok(_source) = result {
         unsafe {
             view(owner.as_ptr(), Phase::Lock, frame);
             (*frame.state).list.publish(&(*frame.next).list, 0);
@@ -210,7 +205,6 @@ pub(in crate::app::epub) fn present(
         if frame.uses_bands() {
             display();
         }
-        drop(source);
     } else {
         unsafe { view(owner.as_ptr(), Phase::Reject, frame) };
     }
@@ -228,12 +222,11 @@ fn clear_canvas(theme: &list::Theme) -> Command {
 }
 
 impl EndRows<'_> {
-    unsafe fn paint<'a>(
+    unsafe fn paint(
         &mut self,
         hits: &mut hits::Layout,
-        commands: &'a mut [Command; 16],
-        _bands: &'a mut BandStorage,
-    ) -> Result<scene::Painted<'a>, Error> {
+        commands: &mut [Command; 16],
+    ) -> Result<drawing::Painted, Error> {
         let services = self.services;
         let physical = &self.leaves.child_drawing;
         let frame = self.frame;
@@ -282,47 +275,25 @@ impl EndRows<'_> {
             not(feature = "simple-band-compare")
         ))]
         if frame.uses_bands() {
-            let args = drawing::BandResources {
+            use super::displayed::{self, Labels as Leaves};
+            let labels = Leaves {
+                kind: list::Screen::End as u8,
+                flag: false,
+                overlay: false,
                 text: Drawing::label,
-                frozen: ptr::null(),
-                observed: ptr::null_mut(),
-                kind: list::Screen::End,
-                flags: 0,
-                storage: frame.theme.cast(),
-                replay: super::displayed::REPLAY,
-                delivery: ptr::null_mut(),
-                overlay_count: 0,
-                cuts: ptr::null_mut(),
+                owner: paint.context,
+                header: ptr::null_mut(),
             };
-            let scene = xp_ui::scene::Scene {
-                commands: &commands[..usize::from(view.command_count)],
-                text: &[],
-                interactions: &[],
-                generation: 1,
-                refresh: list.refresh,
-            };
-            let source = scene::try_bands_with_owner(
-                &scene,
-                scene::SimpleScreen::ReaderList,
-                ptr::from_ref(&args).cast(),
-                core::mem::size_of_val(&args),
-                &view,
-                &paint,
-                _bands.as_mut_ptr().cast(),
-            )
-            .ok_or(Error::Invalid)?;
-            super::menu_underlay::retain(
-                args.storage,
-                list::Screen::End,
-                false,
-                &view,
-                &*drawing.rows,
-            );
-            return Ok(source);
+            let slot = frame.theme.cast();
+            let shown = &commands[..usize::from(view.command_count)];
+            let source = displayed::prepare(slot, shown, &labels, None, ptr::null_mut())
+                .ok_or(Error::Invalid)?;
+            super::menu_underlay::retain(&source, list::Screen::End, false, &view, &*drawing.rows);
+            return Ok(Some(source));
         }
         if scene::paint(services, &view, &paint) == 0 {
             return Err(Error::Invalid);
         }
-        Ok(scene::Painted::buffered())
+        Ok(Default::default())
     }
 }

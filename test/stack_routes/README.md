@@ -407,10 +407,10 @@ stored replay that can show one:
 - A rebuild returns before the visitor runs. The rows `kept list rows:`
   measure each rebuild, and `kept list rows: visitor` measures the visitor
   with the frozen rows below it.
-- A kept reader list is rebuilt in two steps. The native list hands its
-  checked frame out and returns; `xp_native_reader_list_finish` then adds the
-  popups of the receipt. The option dialog text is thus never below the list.
-  The audit checks this order in the source.
+- A kept reader list is recorded by the closure that `lend_recorded`
+  (`app/scene/kept_list.rs`) calls. The compiler can join the two; the audit
+  follows both forms. The closure adds the popups of the receipt after the
+  rows (`scene/list/layered.rs`), and the visitor runs after it has returned.
 - A kept list never has the live option popup. Rust paints its saved copy
   (`option_popup/saved.rs`). The audit stops if the live painter is left in
   the ending of such a row.
@@ -664,11 +664,10 @@ displayed Library. A page
 render can still find the end page, but not a child list. Sleep,
 screenshot and direct child routes keep every alternative because the
 percent popup, Files or Library can be current. `reader_rows` names the kinds
-for a caller, and `list_kinds` in `replay.py` the labels, headers and custom
-leaves of each kind, so a route never mixes two kinds. `READER_WRITERS` names each function that may store this record, and
-the audit stops when the linked image shows another one.
-`prepareReaderList` leaves for `prepareShelf` before it opens its own frame, also
-proved from the stack pointer. A copied Library list draws its arrows as polygons.
+for a caller, and `ReaderLists` in `kept_routes.py` the labels, headers and custom
+leaves of each kind, so a route never mixes two kinds. One function fills this
+record (`displayed.rs`, `Live::retain`). `READER_WRITERS` names each screen that
+may call it, and the audit stops when the linked image shows another one. A copied Library list draws its arrows as polygons.
 `polygon_sort` proves that their rows are too short for `std::sort` to recurse.
 The delivery call from `xp_native_simple_band_prepare` is a tail jump. The
 audit removes that caller's frame only after it finds the stack pointer

@@ -13,8 +13,6 @@ GROUPS = kept.RUST
 DESTROY = {n: n.removesuffix("rows") + "destroy" for n in kept.RUST}
 PORTS = {kept.PORT: set(kept.RUST), kept.RELEASE: set(DESTROY.values())}
 
-VISIT = kept.ReaderLists.VISIT + ", XpUiScene const&)"
-
 
 def image(rust=DESTROY, extra=()):
     """One loaded segment with a {rows, destroy} table for each owner."""
@@ -78,7 +76,7 @@ class KeptRoutes(unittest.TestCase):
             self.assertEqual(kept.lending(name), (name, kept.LEND))
             # The rebuild returns before the rows are delivered.
             self.assertEqual(kept.recording(name, kept.LEND, {deliver, "drop"}), {closure, "drop"})
-            self.assertEqual(kept.recording(name, closure, set()), {rebuild})
+            self.assertEqual(kept.recording(name, closure, set()), {rebuild} if rebuild else None)
             self.assertIsNone(kept.recording(name, rebuild, {"question"}))
         self.assertEqual(kept.lending("xp_wifi_kept_rows"), ("xp_wifi_kept_rows",))
         self.assertEqual(kept.recording("xp_wifi_kept_rows", "xp_wifi_kept_rows", {kept.LIST[0], "drop"}), {"drop"})
@@ -98,22 +96,55 @@ class KeptRoutes(unittest.TestCase):
         with self.assertRaisesRegex(ConfigError, "Unmeasured kept lists"):
             self.rows(dict(list(GROUPS.items())[1:]))
 
-    def readers(self, extra=()):
+    def readers(self, extra=(), cut=None):
         lists = kept.ReaderLists
-        direct = {lists.ROOT: set().union(*lists.ENTRY.values(), extra), lists.DRAWING: set(), "label": set(),
-                  VISIT: {"record", "ListBandPresentation::deliver(x)"}}
-        return lists(direct, "prepare", "combined", "label", lambda caller, target, source: target)
+        source = (kept.ROOT / "rust/crates/xp-ffi/src/app/epub/children/displayed.rs").read_text().splitlines()
+        line, = (i for i, text in enumerate(source, 1) if lists.CALL in text)
+        direct = {lists.ROOT: set().union(*lists.ENTRY.values(), extra), lists.REPLAY: {lists.ROWS, "percent"},
+                  lists.RESOURCE: {lists.HEADER, "icon"}, lists.TEXT: {"base", *lists.RECORDED.values()},
+                  "base": set(), lists.DRAWING: set(), lists.HEADER: {"font"}, kept.list_frame.DRAW: {"rect"}}
+        direct.get(cut, set()).clear()
+        place = f"src/app/epub/children/displayed.rs:{line} (discriminator 1)"
+        traces = {lists.HEADER: [("10", "a5", [place])], "other": [("20", "a5", ["src/app/files.rs:1"])]}
+        return lists(direct, traces, lambda caller, target, source: target)
 
     def test_each_kind_of_reader_list_keeps_its_own_rebuild_and_label(self):
         lists = self.readers()
         for kind, entry in lists.ENTRY.items():
-            self.assertEqual(lists.outgoing(lists.ROOT, kind), entry)
-            self.assertEqual(lists.outgoing("label", kind), {lists.LABEL[kind]})
-            self.assertEqual(lists.outgoing("prepare", kind), {"combined"})
-            # The popups of the receipt are recorded after this route.
-            self.assertEqual(lists.outgoing(VISIT, kind), {"record"})
+            self.assertEqual(lists.outgoing(lists.ROOT, kind, True), entry)
+            self.assertEqual(lists.outgoing(lists.HEADER, kind, True), {"font", lists.LABEL[kind]})
+        self.assertIn(lists.REFUSED, self.readers({lists.REFUSED}).outgoing(lists.ROOT, "files", True))
         with self.assertRaisesRegex(ConfigError, "Review the kinds"):
             self.readers({"another list"})
+        for cut in (lists.REPLAY, lists.RESOURCE, lists.TEXT):
+            with self.assertRaisesRegex(ConfigError, "Review the replay"):
+                self.readers(cut=cut)
+
+    def test_a_shown_reader_list_follows_its_own_leaves(self):
+        lists, draw = self.readers(), kept.list_frame.DRAW
+        for kind in ("files", "library", "end", "list"):
+            self.assertEqual(lists.outgoing(lists.REPLAY, kind, False), {lists.ROWS})
+            self.assertEqual(lists.outgoing(lists.HEADER, kind, False), {"font", lists.TEXT})
+            self.assertEqual(lists.outgoing(lists.TEXT, kind, False),
+                             {"base"} | ({lists.RECORDED[kind]} if kind in lists.RECORDED else set()))
+            # Only Library draws its own header. None keeps every linked call.
+            self.assertEqual(lists.outgoing(lists.RESOURCE, kind, False), None if kind == "library" else {"icon"})
+            self.assertEqual(lists.outgoing(draw, kind, False),
+                             {"rect"} | ({lists.CUSTOM[kind]} if kind in lists.CUSTOM else set()))
+        # Only the percent dialog has rows below it.
+        self.assertIsNone(lists.outgoing(lists.REPLAY, "reader", False))
+        self.assertEqual(lists.outgoing(lists.HEADER, "reader", False), {"font", lists.TEXT, lists.LAYERS})
+        self.assertIsNone(lists.outgoing("base", "reader", False))
+
+    def test_an_unknown_kind_follows_every_leaf(self):
+        lists, draw = self.readers(), kept.list_frame.DRAW
+        self.assertEqual(lists.outgoing(draw, None, False), {"rect", *lists.CUSTOM.values()})
+        self.assertEqual(lists.outgoing(lists.HEADER, None, False), {"font", lists.TEXT, lists.LAYERS})
+        self.assertEqual(lists.outgoing(lists.DRAWING, None, False), set().union(*lists.rows.values()))
+        for name in (lists.REPLAY, lists.TEXT, lists.RESOURCE):
+            self.assertIsNone(lists.outgoing(name, None, False))  # Every linked call.
+        with self.assertRaisesRegex(ConfigError, "one kind of a kept"):
+            lists.outgoing(draw, None, True)
 
     def test_the_folder_rewind_may_not_call_more_than_a_seek(self):
         seek, rewind, base = "HalFile::seek(unsigned int)", "HalFile::rewindDirectory()", "FsBaseFile::seekSet(unsigned long long)"

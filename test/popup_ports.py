@@ -8,13 +8,13 @@ ROOTS = dict(zip("CSHNATG", (
     "xp_settings_shell_theme_reload",
 )))
 ROOTS.update(Z="XP_PLUGIN_OUTBOX",
-             L="xp_native_list_frame", F="xp_native_reader_list_finish")
+             L="xp_native_list_frame")
 SITES = {
     # The Rust popup layer measures and draws the labels. A list frame records its popups through xp_popup_record.
-    "AGHTLF": ("_ZN9BaseTheme11popupBounds",),
-    "AHTLF": ("_ZN20ListBandPresentation12capturePopup", "_ZN20ListBandPresentation13restorePopups",
+    "AGHTL": ("_ZN9BaseTheme11popupBounds",),
+    "AHTL": ("_ZN20ListBandPresentation12capturePopup", "_ZN20ListBandPresentation13restorePopups",
                "_ZN20ListBandPresentation11submitPopup"),
-    "AHTF": ("_ZN20ListBandPresentation7deliver",),
+    "AHT": ("_ZN20ListBandPresentation7deliver",),
     # Take, send, lend and finish have one export.
     "L": ("_ZN20ListBandPresentation9sendPopup", "_ZN20ListBandPresentation4lend",
           "_ZN20ListBandPresentation6finish"),

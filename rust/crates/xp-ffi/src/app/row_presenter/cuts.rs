@@ -131,7 +131,7 @@ impl Cuts {
             .then_some((a.len() as u16, tail.len() as u16 | flag))
     }
     /// Resolve both runs before painting either. `false` leaves the row to the ordinary layout.
-    #[cfg(test)]
+    #[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
     pub fn paint(
         &self,
         c: &Command,

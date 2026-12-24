@@ -6,6 +6,7 @@ use crate::app::{
         abi::XpEpubLeaves,
         children::{
             commands::Commands,
+            displayed::Rebuild,
             list_navigation::{forget_kept, install, Navigation},
             menu_underlay::deliver_navigation,
             owned::{allocate, ListFrame},
@@ -98,7 +99,7 @@ impl EndNavigation {
     pub(in crate::app::epub::children) unsafe fn rows(
         &self,
         commands: u16,
-        delivery: *mut c_void,
+        delivery: &mut Rebuild<'_>,
     ) -> Option<bool> {
         let mut scratch = allocate(|out: *mut Scratch| {
             (&raw mut (*out).names).write(Names::default());
@@ -155,7 +156,6 @@ impl EndNavigation {
                     &mut rows,
                     self.services,
                     list::Screen::End,
-                    ptr::null(),
                     delivery,
                 ),
         )

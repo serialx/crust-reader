@@ -33,13 +33,18 @@ SCREENS = {
     **{group: (SLOT + "leaf", SLOT + "valid") for group in ("Message", "Crash", "Qr", "Dialog")},
     "Keyboard": (KEYS + "leaf", KEYS + "valid"),
     "Home": (APP + "home::bands::leaf", APP + "home::bands::known"),
+    "ReaderList": (APP + "epub::children::displayed::resource", APP + "epub::children::displayed::valid"),
     "XtcChapters": (APP + "epub::xtc::chapters::replay::resource", APP + "epub::xtc::chapters::replay::valid"),
 }
-# The functions in Custom.draw of a screen. Another screen has only the common leaves.
-CUSTOM = {"Dialog": ["xp_utility_footer_leaf", "xp_keypad_footer_leaf"], "Qr": ["xp_utility_footer_leaf", "xp_qr_leaf"]}
-CUSTOM["SlotCopy"] = sorted({name for names in CUSTOM.values() for name in names})
-# A picture that is kept while the next screen opens, and recorded again by this function.
-KEPT = {kept_routes.RUST[name]: rebuild for name, (_, rebuild) in kept_routes.RECORDED.items()}
+# The functions in Custom.draw of a screen, and of the copies that keep them. Another screen has
+# only the common leaves.
+CUSTOM = {
+    "Dialog": ["xp_utility_footer_leaf", "xp_keypad_footer_leaf"],
+    "Qr": ["xp_utility_footer_leaf", "xp_qr_leaf"],
+    "SlotCopy": ["xp_utility_footer_leaf", "xp_keypad_footer_leaf", "xp_qr_leaf"],
+    "ReaderList": ["xp_keypad_footer_leaf", "xp_library_mark_leaf"],
+    "ListCopy": ["xp_keypad_footer_leaf", "xp_library_mark_leaf", "xp_library_header_leaf"],
+}
 # Each function of scene/slot.rs that asks a screen for the leaf of a handle.
 ASKS = (SLOT + "leaf", SLOT + "valid", APP + "scene::slot::commands")
 
@@ -97,6 +102,16 @@ CAPTURE, ADOPT, AGAIN = SLEEP + "store::<", SLEEP + "adopt", f"<{SLEEP}Commands>
 COPY = {"band": "xp_list_copy_band", "release": "xp_list_copy_release", "prepare": "xp_list_copy_prepare",
         "releasePixels": "xp_list_copy_drop_pixels", "redrawScratch": "xp_list_copy_scratch",
         "planBytes": "xp_list_copy_bytes"}
+# The battery and clock that a header reads only without a sample, and where each leaf passes one.
+STATUS = ("HalGPIO::isUsbConnected(", "HalPowerManager::getBatteryPercentage(", "HalClock::")
+SAMPLED = {"src/components/ListLeaves.cpp": "r.flags & ListHeader::Back, r.sample);",
+           "rust/crates/xp-ffi/src/app/scene/list/leaves.rs": "sample: &mut status,",
+           "src/components/themes/BaseTheme.cpp": "sample ? sample->charging : gpio.isUsbConnected()"}
+# These record a list and return its loan. Their callers refresh the panel and end the loan.
+LENDERS = (APP + "epub::children::displayed::prepare", f"<{APP}epub::children::end::EndRows>::paint",
+           f"<{APP}epub::children::owned::ListFrame>::paint",
+           f"<{APP}epub::children::bookmark_owned::Bookmarks>::paint::<",
+           f"<{APP}library_list::session::paint::Target>::prepare")
 # The text of each stored call in the two sources, and what it calls.
 STORED = {
     SLEEP_SOURCE: {
@@ -117,7 +132,8 @@ def linked(frames):
 
 def installers(direct):
     """Each function that lends a list to the panel and asks for its refresh."""
-    return {n for n, children in direct.items() if PREPARE in children} | {SHOW} & set(direct)
+    lent = {n for n in direct if n.startswith(LENDERS)}
+    return {n for n, children in direct.items() if children & {PREPARE, *lent}} - lent | {SHOW} & set(direct)
 
 
 def refreshers(installers, direct, traces):
@@ -372,8 +388,9 @@ class Copies:
                 for name in self.calls[role]:
                     edge(group, name, target, "scene/list/sleep_copy.rs:")
         for group in (group for group, line in SCREENS.items() if line[0] == ASKS[0]):
-            closures = {name for root in (roots[group], KEPT.get(group)) if root for name in self.described(root)}
-            require(len(closures) == 1 + (group in KEPT), f"Review the leaves of {group}: {sorted(closures)}")
+            again = [rebuild for name, (_, rebuild) in kept_routes.RECORDED.items() if kept_routes.RUST[name] == group]
+            closures = {name for root in (roots[group], *again) for name in self.described(root)}
+            require(len(closures) == 1 + len(again), f"Review the leaves of {group}: {sorted(closures)}")
             for name in ASKS:
                 for target in closures:
                     edge(group, name, target, "scene/slot.rs:")
@@ -465,6 +482,11 @@ def outgoing(n, children, edges, visitor):
     if n == popups.POPUP_VISIT:
         # The frame refuses to be taken, and gets the request while its rows are live.
         return {c for c in children if not c.startswith("ListBandPresentation::popup(")} | {POPUP}
+    require(not n.startswith("BaseTheme::drawHeader("), "Review a list header without a sample")
+    if n.startswith("BaseTheme::applyHeaderStatus("):
+        # The leaves of the frame always pass a sample (SAMPLED). They take it before, in
+        # xp_native_list_status, which keeps its own route.
+        return {c for c in children if not c.startswith(STATUS)}
     return None
 
 
@@ -504,9 +526,12 @@ def check_users(direct, roots):
             f"no screen {sorted(set(SCREENS) - found)}")
     callers = {n for n, children in direct.items() if children & set(ENTRIES)} - set(ENTRIES)
     # A sleep copy records its list again below the function of its line, a kept list below its table.
-    others = [*(line[0] for line in COPIES.values()), *(rebuild for _, rebuild in kept_routes.RECORDED.values())]
+    others = [*(line[0] for line in COPIES.values()), *filter(None, (again for _, again in kept_routes.RECORDED.values()))]
     copies = set(reachable(direct, others)) | set(others)
-    unknown = callers.difference(copies, *(below[group] for group in found))
+    # A kept list records its picture again in the module of its line.
+    modules = tuple(line[0].rpartition("::")[0] + "::" for line in SCREENS.values())
+    kept = {n for n in callers if n.removeprefix("<").startswith(modules)}
+    unknown = callers.difference(copies, kept, *(below[group] for group in found))
     require(not unknown, f"Another caller of the Rust list frame: {sorted(unknown)}")
 
 
@@ -565,6 +590,8 @@ def module(path):
 
 def check_sources(root=ROOT):
     """Every file that replays through the frame holds the functions of a line in SCREENS."""
+    for path, text in SAMPLED.items() if root == ROOT else ():
+        require(text in (root / path).read_text(), f"Review the sample of a list header: {path}")
     folder = root / "rust/crates/xp-ffi/src"
     named = [n for line in SCREENS.values() for n in line]
     used = set()

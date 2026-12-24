@@ -1,8 +1,7 @@
 use super::*;
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 use crate::app::epub::children::{
-    displayed::{self, Rows as Displayed},
-    list::BandResources,
+    displayed::{self, Labels, Live, Rebuild, Rows as Displayed},
     list_navigation,
 };
 use crate::app::{
@@ -15,8 +14,9 @@ use file_view::*;
 use presentation::{Metrics, View};
 use row_presenter::{Cuts, Lock, Surface};
 use xp_core::i18n::ids::*;
+#[cfg(not(feature = "band-only"))]
+use xp_ui::ffi::{Paint, SceneView};
 use xp_ui::{
-    ffi::{Paint, SceneView},
     reader_chrome::runtime::ThemeMode,
     scene::{Error, Refresh},
 };
@@ -303,87 +303,91 @@ pub(in crate::app) unsafe fn replay_label(d: &Display, h: u32) -> *const u8 {
         .text(View::live(path, &(*raw).rows), h, Some(&f.feedback))
         .unwrap_or(ptr::null())
 }
+#[cfg(not(feature = "band-only"))]
 unsafe extern "C" fn valid(_: *mut c_void, _: u32, g: u32) -> u8 {
     (g == 1) as u8
 }
 struct Target<'a> {
     fonts: &'a Fonts<'a>,
-    pending: *mut c_void,
+    /// The drop after the refresh publishes the record of this list.
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    pending: Option<Live>,
+}
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+impl Binding<'_> {
+    fn labels(&mut self) -> Labels {
+        Labels {
+            kind: displayed::FILES,
+            flag: long_header(&self.loan),
+            overlay: false,
+            text,
+            owner: ptr::from_mut(self).cast(),
+            header: ptr::null_mut(),
+        }
+    }
+}
+/// Preserve the physical plan budget for an untruncated path containing thousands of
+/// combining marks.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+fn long_header(loan: &Loan<'_>) -> bool {
+    loan.feedback.path_truncated == 0 && loan.view.path.len() > 3 * 1024 && {
+        let glyphs = loan.view.path.iter().filter(|&&b| b & 0xc0 != 0x80).count();
+        3 * glyphs + 26 * glyphs.div_ceil(32) > 13 * 1024
+    }
 }
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 impl Target<'_> {
-    fn prepare(&self, loan: Loan<'_>, delivery: *mut c_void) -> *mut c_void {
+    fn prepare(&mut self, loan: Loan<'_>) -> Option<()> {
         let d = self.fonts.display;
-        let mut b = Binding {
+        let mut binding = Binding {
             fonts: self.fonts,
             loan,
         };
-        let paint = Paint {
-            context: ptr::from_mut(&mut b).cast(),
-            clear: None,
-            text: None,
-            resource_valid: Some(valid),
-            resource: None,
-        };
-        let view = SceneView {
-            commands: loan.commands.as_ptr(),
-            command_count: loan.commands.len() as u16,
-            generation: 1,
-            text: ptr::null(),
-            text_len: 0,
-            interactions: ptr::null(),
-            interaction_count: 0,
-            refresh: 0,
-            reserved: 0,
-        };
-        let args = BandResources {
-            kind: displayed::FILES,
-            // Preserve the physical plan budget for an untruncated path
-            // containing thousands of combining marks.
-            flags: u8::from(
-                loan.feedback.path_truncated == 0 && loan.view.path.len() > 3 * 1024 && {
-                    let glyphs = loan.view.path.iter().filter(|&&b| b & 0xc0 != 0x80).count();
-                    3 * glyphs + 26 * glyphs.div_ceil(32) > 13 * 1024
-                },
-            ),
-            storage: d.slot.get().cast(),
-            text,
-            frozen: ptr::null(),
-            observed: ptr::null_mut(),
-            replay: displayed::REPLAY,
-            delivery,
-            overlay_count: 0,
-            cuts: ptr::null_mut(),
-        };
-        let pending = unsafe {
-            scene::xp_native_simple_band_prepare(
-                scene::SimpleScreen::ReaderList,
-                ptr::from_ref(&args).cast(),
-                mem::size_of_val(&args),
-                &view,
-                &paint,
-                ptr::null_mut(),
-            )
-        };
-        // Navigation lends its rows once and publishes no record.
-        if !pending.is_null() && delivery.is_null() {
-            unsafe {
-                displayed::retain(
-                    args.storage,
-                    args.kind,
-                    args.flags != 0,
-                    view.command_count,
-                    Displayed::Files(view.commands, d),
-                )
-            };
+        let labels = binding.labels();
+        // The render token pins the display, its rows and commands.
+        unsafe {
+            displayed::prepare_shelf(
+                d.slot.get().cast(),
+                loan.commands,
+                &labels,
+                &mut self.pending,
+            );
+            self.pending.as_ref()?.retain(
+                displayed::FILES,
+                labels.flag,
+                loan.commands.len() as u16,
+                Displayed::Files(loan.commands.as_ptr(), d),
+            );
+            Some(())
         }
-        pending
     }
+}
+/// The 24-pixel icon of a file name.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(in crate::app) unsafe fn icon_bits(name: *const u8, size: u16) -> *const u8 {
+    numbered_icon((XP_FILES_PHYSICAL.icon)(name, ptr::null_mut()), size)
+}
+/// Folder, text, image, book and file, or null for another number.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(in crate::app) unsafe fn numbered_icon(id: u8, size: u16) -> *const u8 {
+    let masks = if size == 32 {
+        &XP_FILES_PHYSICAL.masks32
+    } else {
+        &XP_FILES_PHYSICAL.masks
+    };
+    masks
+        .get(usize::from(id.wrapping_sub(1)))
+        .copied()
+        .unwrap_or(ptr::null())
 }
 impl Surface<u32> for Target<'_> {
     fn source(&self) -> Option<u32> {
         let d = self.fonts.display;
-        (!self.pending.is_null() || d.current()).then_some(d.serial.get())
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        let pending = self.pending.is_some();
+        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        let pending = false;
+        (pending || d.current()).then_some(d.serial.get())
     }
     fn uses_bands(&self) -> bool {
         cfg!(all(feature = "display-uc8253", target_os = "none"))
@@ -398,26 +402,11 @@ impl Surface<u32> for Target<'_> {
         // Releasing a prepared plan publishes its record. On a stale paint,
         // release first and forget that record before requesting a retry.
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        if !self.pending.is_null() {
-            unsafe {
-                scene::xp_native_simple_band_release(mem::replace(
-                    &mut self.pending,
-                    ptr::null_mut(),
-                ))
-            };
-        }
+        drop(self.pending.take());
         self.fonts.display.forget()
     }
     fn transfer(&mut self) {
         unsafe { (app().resources.refresh)(Refresh::Fast as u8) };
-    }
-}
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
-impl Drop for Target<'_> {
-    fn drop(&mut self) {
-        if !self.pending.is_null() {
-            unsafe { scene::xp_native_simple_band_release(self.pending) }
-        }
     }
 }
 impl presentation::Target<u32> for Target<'_> {
@@ -426,10 +415,7 @@ impl presentation::Target<u32> for Target<'_> {
     }
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     fn band(&mut self, loan: Loan<'_>, _: &mut Cuts) -> Option<u32> {
-        self.pending = self.prepare(loan, ptr::null_mut());
-        if self.pending.is_null() {
-            return None;
-        }
+        self.prepare(loan)?;
         let d = self.fonts.display;
         d.serial.set(d.serial.get().wrapping_add(1));
         Some(d.serial.get())
@@ -558,7 +544,8 @@ impl Display {
         );
         let mut target = Target {
             fonts: &target_fonts,
-            pending: ptr::null_mut(),
+            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            pending: None,
         };
         let result = frame.paint(
             &mut lock,
@@ -590,42 +577,37 @@ impl Display {
 #[inline(never)]
 pub(in crate::app) fn replay(
     nav: &mut presentation::Navigation<u32>,
-    delivery: *mut c_void,
+    delivery: &mut Rebuild<'_>,
 ) -> bool {
     let Some(display) = (unsafe { allocate(|out| Display::init(out)) }) else {
         return false;
     };
-    let Some((mut fonts, layout)) = Fonts::sample(&display) else {
+    // Keep the sample in one place. Its layout is large.
+    let mut sample = Fonts::sample(&display);
+    let Some((fonts, layout)) = &mut sample else {
         return false;
     };
     let owner = unsafe { app().resources.font_owner.get().cast() };
     fonts.measuring = unsafe { crate::ui_plan::files::xp_font_files_begin(owner) };
-    let target_fonts = Fonts { ..fonts };
-    let target = Target {
-        fonts: &target_fonts,
-        pending: ptr::null_mut(),
-    };
+    let target_fonts = Fonts { ..*fonts };
     // The native navigation owner holds the render token for this entire loan.
     let key = nav.key;
     let result = nav.replay(
         &&Card::default(),
         layout,
-        &mut fonts,
+        fonts,
         |k| k == key,
         |_, view, commands, feedback| {
-            let p = target.prepare(
-                Loan {
+            let mut binding = Binding {
+                fonts: &target_fonts,
+                loan: Loan {
                     view,
                     commands,
                     feedback,
                 },
-                delivery,
-            );
-            if p.is_null() {
-                return false;
-            }
-            unsafe { scene::xp_native_simple_band_release(p) };
-            true
+            };
+            let labels = binding.labels();
+            unsafe { delivery.record(commands, &labels) }
         },
     );
     if fonts.measuring {

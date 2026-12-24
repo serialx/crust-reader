@@ -267,11 +267,17 @@ fn navigation_exact_byte_limit_one_rescan_and_changed_name() {
         visit.exit(|_| true, |r| nav = Some(r));
         drop(visit);
         let mut nav = nav.unwrap();
-        assert!(!nav.replay(&card, l, &mut fonts, |_| false, |_, _, _, _| panic!()));
+        assert!(!nav.replay(
+            &card,
+            &mut { l },
+            &mut fonts,
+            |_| false,
+            |_, _, _, _| panic!()
+        ));
         assert!(card.take().is_empty());
         assert!(nav.replay(
             &card,
-            l,
+            &mut { l },
             &mut fonts,
             |k| k.source == 7,
             |_, v, _, _| v.get(24).is_none()
@@ -279,7 +285,13 @@ fn navigation_exact_byte_limit_one_rescan_and_changed_name() {
         assert_eq!(card.take().is_empty(), len == 162);
         nav.finish_loading();
         card.tree.borrow_mut().insert("/00-changed.txt".into());
-        assert!(!nav.replay(&card, l, &mut fonts, |_| true, |_, _, _, _| panic!()));
+        assert!(!nav.replay(
+            &card,
+            &mut { l },
+            &mut fonts,
+            |_| true,
+            |_, _, _, _| panic!()
+        ));
         assert_eq!(card.take().iter().filter(|s| *s == "open /").count(), 1);
     }
 }
@@ -316,7 +328,7 @@ fn kept_list_survives_a_font_load_and_other_saved_cuts() {
     let mut rebuilt = Vec::new();
     assert!(nav.replay(
         &card,
-        l,
+        &mut { l },
         &mut metrics,
         |_| true,
         |_, _, commands, _| {
@@ -335,7 +347,13 @@ fn kept_list_survives_a_font_load_and_other_saved_cuts() {
     let last = card.tree.borrow().iter().next_back().unwrap().clone();
     card.tree.borrow_mut().remove(&last);
     card.tree.borrow_mut().insert("/24-changed.txt".into());
-    assert!(!nav.replay(&card, l, &mut metrics, |_| true, |_, _, _, _| panic!()));
+    assert!(!nav.replay(
+        &card,
+        &mut { l },
+        &mut metrics,
+        |_| true,
+        |_, _, _, _| panic!()
+    ));
 }
 
 #[test]
@@ -373,7 +391,13 @@ fn fallback_and_freeze_allocation_failures() {
         assert_eq!(probe.counts().4, 2);
         let mut nav = nav.unwrap();
         probe.fail_next();
-        assert!(!nav.replay(&card, layout(), &mut fonts, |_| true, |_, _, _, _| panic!()));
+        assert!(!nav.replay(
+            &card,
+            &mut layout(),
+            &mut fonts,
+            |_| true,
+            |_, _, _, _| panic!()
+        ));
     }
 }
 

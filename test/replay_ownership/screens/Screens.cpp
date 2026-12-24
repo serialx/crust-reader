@@ -36,30 +36,18 @@ static int layers(const Receipt& receipt) {
   }
   return sum;
 }
-struct Rebuilt {
-  uint32_t number;
-  const Receipt* receipt;
-};
-static int frames;
-extern "C" bool lend_frame(uint32_t number, const void* receipt, void** frame) {
-  assert(renderer.angle == expectedAngle && !*frame);
-  if (!paints) return false;
-  ++frames;
-  *frame = new Rebuilt{number, static_cast<const Receipt*>(receipt)};
-  return true;
-}
-extern "C" bool lend_rows(uint32_t number, const void* receipt, DetachedRows* out) {
+// The list is recorded again without its popups, and compared with the picture.
+extern "C" bool lend_frame(uint32_t) {
   assert(renderer.angle == expectedAngle);
-  return lend(number + layers(*static_cast<const Receipt*>(receipt)), nullptr, nullptr, out);
+  return paints;
 }
 extern "C" bool lend_home(uint32_t number, DetachedRows* out) {
   assert(renderer.angle == expectedAngle);
   return lend(number, nullptr, nullptr, out);
 }
-extern "C" bool xp_native_reader_list_finish(void* raw, DetachedRows* out) {
-  std::unique_ptr<Rebuilt> frame(static_cast<Rebuilt*>(raw));
-  --frames;
-  return out && lend_rows(frame->number, frame->receipt, out);
+extern "C" bool lend_rows(uint32_t number, const void* receipt, DetachedRows* out) {
+  assert(renderer.angle == expectedAngle);
+  return lend(number + layers(*static_cast<const Receipt*>(receipt)), nullptr, nullptr, out);
 }
 extern "C" void deliver_rows(DetachedRows* rows, PresentationSource::Use use, void* context, DetachedRows* out) {
   PresentationSource::deliver(*rows, use, context, out);
@@ -142,7 +130,7 @@ static int pixel(const PresentationSource* source) {
   DetachedRows frozen;
   assert(source->captureDetachedRows(frozen) == (value >= 0));
   if (value >= 0) assert(frozen.prepare() && frozen.band(5, 1)[0] == value);
-  assert(renderer.angle == before && !frames && !openLabels);
+  assert(renderer.angle == before && !openLabels);
   return value;
 }
 static bool popup(const char* text = "Loading") {

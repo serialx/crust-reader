@@ -1,6 +1,6 @@
 //! Navigation owns the last row source until it is released by the renderer.
 //! Files uses bands in the diagnostic build as well as the release build.
-use super::displayed;
+use super::displayed::{self, Rebuild};
 #[cfg(not(feature = "simple-band-compare"))]
 use super::{
     end::EndNavigation,
@@ -8,17 +8,16 @@ use super::{
 };
 use crate::app::{
     epub::{
-        kept_list::{self, Receipt, Refused},
-        option_popup::current_source,
+        children::list::HeaderSample,
+        option_popup::{current_source, layer as options},
     },
     scene::{
         kept::{self, Head, Operations},
-        list::{xp_native_source_forget, Use},
+        kept_list,
+        list::{layered, layers, target, xp_native_source_forget, Use},
     },
 };
-use core::{ffi::c_void, ptr, sync::atomic::Ordering};
-#[cfg(not(feature = "simple-band-compare"))]
-use xp_ui::reader_chrome::list::Screen;
+use core::{cell::UnsafeCell, ffi::c_void, ptr, sync::atomic::Ordering};
 
 type Files = crate::app::files::presentation::Navigation<u32>;
 pub(super) enum Navigation {
@@ -56,7 +55,14 @@ pub(in crate::app) unsafe fn finish_loading() {
         files.finish_loading();
     }
 }
-type Kept = kept_list::Screen<Navigation>;
+/// A list that stays on the panel while the next screen opens. Its option popups outlive
+/// their widgets as copies.
+struct Kept {
+    picture: layers::Kept<options::Copy>,
+    status: Option<HeaderSample>,
+    orientation: u8,
+    list: UnsafeCell<Navigation>,
+}
 static OPERATIONS: Operations = Operations {
     rows: xp_reader_list_kept_rows,
     destroy: xp_reader_list_kept_destroy,
@@ -73,16 +79,22 @@ pub(super) fn install(slot: *const c_void, value: Navigation) {
         let end = matches!(value, Navigation::End(_));
         #[cfg(feature = "simple-band-compare")]
         let end = false;
-        let screen = match kept_list::copy(&OPERATIONS, slot, || value) {
-            Ok(screen) => screen,
-            Err(refused) => {
-                // A popup above the list goes with it if the screen itself was refused. The popup
-                // above an end page stays.
-                if matches!(refused, Refused::Screen) && !end {
-                    xp_native_source_forget(slot.cast_mut());
-                }
-                return forget_kept();
+        let (receipt, status) = displayed::picture(slot);
+        let Ok(picture) = layered::keep(receipt) else {
+            return forget_kept();
+        };
+        let orientation = target().glyphs.orientation;
+        let Some(screen) = kept::Kept::allocate(&OPERATIONS, || Kept {
+            picture,
+            status,
+            orientation,
+            list: UnsafeCell::new(value),
+        }) else {
+            // A popup above the list goes with it. The popup above an end page stays.
+            if !end {
+                xp_native_source_forget(slot.cast_mut());
             }
+            return forget_kept();
         };
         if files {
             finish_loading();
@@ -98,12 +110,7 @@ pub(super) unsafe fn forget_kept() {
 }
 
 unsafe fn operands(head: *const Head) -> *mut Navigation {
-    kept_list::operands(head)
-}
-
-extern "C" {
-    /// Take the frame, also on a failure. Without `rows` only drop it.
-    fn xp_native_reader_list_finish(frame: *mut c_void, rows: *mut c_void) -> bool;
+    kept::value::<Kept>(head.cast_mut()).list.get()
 }
 
 #[no_mangle]
@@ -122,38 +129,30 @@ unsafe extern "C" fn xp_reader_list_kept_rows(
     out: *mut c_void,
     _: bool,
 ) -> bool {
-    kept_list::rows(
-        head,
-        visit,
-        context,
-        out,
-        |list: &mut Navigation, receipt, rows| {
-            // The popups are recorded after the deep list route has returned.
-            let (ready, frame) = list.rebuild(receipt);
-            let rows = if ready { rows } else { ptr::null_mut() };
-            !frame.is_null() && xp_native_reader_list_finish(frame, rows)
-        },
-    )
+    let screen = kept::value::<Kept>(head);
+    let receipt = &screen.picture.receipt;
+    kept_list::lend_recorded(screen.orientation, visit, context, out, &mut |rows| {
+        // The popups are recorded after the deep list route has returned.
+        (*screen.list.get())
+            .rebuild(receipt, screen.status)
+            .is_some_and(|again| again.give(receipt, false, rows).is_ok())
+    })
 }
 
 impl Navigation {
     // The scratch of each list stays off the frame of the shared entry.
     #[inline(never)]
-    unsafe fn rebuild(&mut self, receipt: &Receipt) -> (bool, *mut c_void) {
-        let kind = match self {
-            Self::Files(_) => displayed::FILES,
-            Self::Library(_) => displayed::LIBRARY,
-            #[cfg(not(feature = "simple-band-compare"))]
-            Self::Menu(_) => Screen::Menu as u8,
-            #[cfg(not(feature = "simple-band-compare"))]
-            Self::Chapters(_) => Screen::Chapters as u8,
-            #[cfg(not(feature = "simple-band-compare"))]
-            Self::End(_) => Screen::End as u8,
+    unsafe fn rebuild(
+        &mut self,
+        receipt: &layers::Receipt,
+        status: Option<HeaderSample>,
+    ) -> Option<layered::Again> {
+        let mut request = Rebuild {
+            receipt,
+            status,
+            again: None,
         };
-        let mut frame = ptr::null_mut();
-        let mut request =
-            displayed::Delivery::kept(ptr::from_ref(receipt).cast(), kind, &mut frame);
-        let delivery = ptr::from_mut(&mut request).cast();
+        let delivery = &mut request;
         let ready = match self {
             Self::Library(list) => list.replay(delivery),
             Self::Files(files) => crate::app::files::device::replay(files, delivery),
@@ -164,6 +163,6 @@ impl Navigation {
             #[cfg(not(feature = "simple-band-compare"))]
             Self::End(end) => end.rows(receipt.commands, delivery).unwrap_or(false),
         };
-        (ready, frame)
+        request.again.filter(|_| ready)
     }
 }

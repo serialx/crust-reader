@@ -1239,7 +1239,6 @@
         "src/components/ListBandPresentation.cpp",
         "src/components/ListBandPresentation.h",
         "src/components/PreparedHeader.cpp",
-        "src/components/ReaderListPresentation.cpp",
         "src/components/ResidentImageFrame.cpp",
         "src/components/ScreenHeaderBands.cpp",
         "src/components/SimpleScreenPresentation.cpp",
@@ -1247,7 +1246,7 @@
         "src/components/themes/BaseTheme.cpp",
         "src/components/themes/BaseTheme.h"
       ],
-      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:753 dispatches shared band resources. ReaderListPresentation.cpp:287-289 serves Files, Library and reader lists. ResidentImageFrame is used by main.cpp:314, RustEpubResources.cpp:209 and the image viewer.",
+      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:753 dispatches shared band resources. epub/children/displayed.rs paints Files, Library and the reader lists through scene/list/layered.rs. ResidentImageFrame is used by main.cpp:321, RustEpubResources.cpp:209 and the image viewer.",
       "full": true
     },
     {

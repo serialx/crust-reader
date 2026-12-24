@@ -73,7 +73,10 @@ const XpFilesPhysical XP_FILES_PHYSICAL{
       if (width) *width = icon >= UIIcon::Folder && icon <= UIIcon::File ? files[icon - UIIcon::Folder]->w : 0;
       return static_cast<uint8_t>(icon);
     },
-#if !FREEINK_BAND_ONLY
+#if !FREEINK_BAND_ONLY || FREEINK_DEVICE_X3
     {icon_folder_24_bits, icon_file_text_24_bits, icon_image_24_bits, icon_book_24_bits, icon_file_24_bits},
+#endif
+#if FREEINK_DEVICE_X3
+    {icon_folder_32_bits, icon_file_text_32_bits, icon_image_32_bits, icon_book_32_bits, icon_file_32_bits},
 #endif
 };

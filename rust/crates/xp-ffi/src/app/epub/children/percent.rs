@@ -297,8 +297,7 @@ impl Percent {
                 self,
                 &labels,
                 &view,
-                (&raw mut frame.layout).cast(),
-                core::ptr::null_mut(),
+                super::menu_underlay::Request::Show((&raw mut frame.layout).cast()),
                 || {
                     self.publish(frame.controls);
                     (services.refresh)(refresh as u8);

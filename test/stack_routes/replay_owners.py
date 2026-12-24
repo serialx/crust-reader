@@ -64,10 +64,12 @@ SHELF_RENDER = {
 LIBRARY = "<xp_ffi::app::library_list::session::Screen"
 LIBRARY_REBUILD = LIBRARY + ">::rebuild"
 LIBRARY_ENTER = LIBRARY + " as xp_ffi::app::Session>::enter"
-# The only constructors of the reader list record. epub/children/list.rs paints
-# the menu, chapters, bookmarks and clippings.
+# One function fills the reader list record (epub/children/displayed.rs), and these are the
+# only screens that call it. The reader children and the end page use the function between.
+READER_RECORD = "<xp_ffi::app::epub::children::displayed::Live>::retain"
+READER_BETWEEN = "xp_ffi::app::epub::children::menu_underlay::retain"
 READER_WRITERS = (
-    "<xp_ffi::app::files::device::paint::Target>::prepare",
+    "<xp_ffi::app::files::device::paint::",
     "<xp_ffi::app::library_list::session::paint::Target>::prepare",
     "<xp_ffi::app::epub::children::owned::ListFrame>::paint",
     "<xp_ffi::app::epub::children::end::EndRows>::paint",
@@ -140,7 +142,7 @@ def check_sources(root=ROOT):
 # 237-330, text/view.rs:218-221). Crash only pops and forgets on exit
 # (startup.rs:98-121, src/activities/boot_sleep/StartupResources.cpp:50).
 # Message has no input and forgets on exit (xp-ui/src/utility/owner/message.rs:
-# 93-110, dialog.rs:189-190,409). scene.rs:114-119, src/components/
+# 93-110, dialog.rs:189-190,409). scene.rs:113-118, src/components/
 # MenuPresentation.cpp:110-116 and lib/GfxRenderer/GfxRenderer.h:257-264,
 # 306-308 forget even the unwrapped root of an overlay. scene/overlay.rs (begin,
 # capture) reuses that root. Splash has no such exit.
@@ -301,7 +303,7 @@ def exclusion(chain, mode, target):
         #
         # Only reader children and the EPUB and XTC end pages publish the rest.
         # A leaving child is dropped, which forgets it (children/owned.rs:123-128,
-        # percent.rs:485-489). end_close hands it to navigation first (end.rs:54,
+        # percent.rs:484-488). end_close hands it to navigation first (end.rs:51,
         # src/activities/reader/RustEpubResources.cpp: end_close). A replacement
         # drops the reader before the next owner enters (xp-ui/src/app/mod.rs:
         # 161-199,218-257), so other activities and a new book load never see it.
@@ -342,7 +344,7 @@ def exclusion(chain, mode, target):
     # result (xp-ui/src/utility/owner.rs:385-399, xp-ui/src/app/mod.rs:190-206).
     # So the restart popup of Transfer after a dialog result never sees it. A
     # percent dialog is a reader child: its Drop forgets the record
-    # (epub/children/percent.rs:485-489) before the page draws again. A retired
+    # (epub/children/percent.rs:484-488) before the page draws again. A retired
     # delete confirmation hands a native copy to navigation, never this record.
     # The rules below therefore hold for it. A toast, a popup of an unknown
     # caller, a screenshot and sleep stay charged.
@@ -502,6 +504,25 @@ def check_option_callers(direct):
     }.items():
         callers = {n for n, calls in direct.items() if target in calls}
         require(callers == expected, f"Review callers of {target}: {callers}")
+
+
+def reader_writers(functions, blocks):
+    """The screens that can store the reader list record."""
+    ref = f'# {functions[READER_LIST]["address"]} <{READER_LIST}>'
+    stored = {n for n, body in blocks.items() if ref in body}
+    require(stored == {READER_RECORD}, f"Review who fills the reader list record: {stored}")
+
+    def callers(name):
+        mark = f'\t{functions[name]["address"]} <{name}>'
+        return {n for n, body in blocks.items() if mark in body}
+
+    found = callers(READER_RECORD)
+    if READER_BETWEEN in found:
+        found = found - {READER_BETWEEN} | callers(READER_BETWEEN)
+    missing = [one for one in READER_WRITERS if not any(n.startswith(one) for n in found)]
+    require(not missing and all(n.startswith(READER_WRITERS) for n in found),
+            f"Review reader list receipt writers: {sorted(found)}")
+    return sorted(found)
 
 
 def check_joined_slots(slots):

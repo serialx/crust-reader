@@ -239,7 +239,9 @@ extern "C" void guard_refresh(uint8_t) {
     memcpy(displayed.data() + y * 99, source->scratch, n * 99);
   }
 }
-extern "C" void xp_native_replay_publish(void* owner, PresentationSource::Replay replay) { published = {owner, replay}; }
+extern "C" void xp_native_replay_publish(void* owner, PresentationSource::Replay replay) {
+  published = {owner, replay};
+}
 extern "C" void xp_native_splash_adopt(DetachedRows* out, void* owner, const DetachedRows::Operations* operations) {
   out->adopt(owner, *operations);
 }

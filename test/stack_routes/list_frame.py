@@ -29,6 +29,10 @@ APP = "xp_ffi::app::"
 # Policy group of a screen: the functions in Recorder.resource and Recorder.valid.
 SCREENS = {}
 
+# A function that prepares a list, or one of its callers, and the functions that then ask for the
+# refresh. Only for a list that `refreshers` cannot follow.
+RETURNED = {}
+
 FRAME = APP + "scene::list::layered::"
 SOURCE = "rust/crates/xp-ffi/src/app/scene/list/layered.rs"
 REPLAY, REPRODUCE, PREPARE, SHOW = (FRAME + n for n in ("replay", "reproduce", "prepare", "show"))
@@ -91,6 +95,8 @@ def refreshers(installers, direct, traces):
 
     A screen can prepare its list in one function and refresh in a caller, or in a function that
     the same caller calls next. The call of show() has no line, so show() counts as one.
+    The search is a guess from the call graph. It stops with an error when it leaves the screen,
+    or when it finds two functions. Then RETURNED must name them.
     """
     @cache
     def lines(path):
@@ -98,21 +104,37 @@ def refreshers(installers, direct, traces):
 
     def asks(n):
         places = [loc[0].split("xp-ffi/src/")[-1].rpartition(":") for _, _, loc in traces.get(n, ()) if loc]
-        return any(path.startswith("app/") and line.isdigit() and "resources.refresh)(" in lines(path)[int(line) - 1]
+        return any(path.startswith("app/") and line.isdigit() and re.search(r"\b(resources|services)\.refresh\)\(", lines(path)[int(line) - 1])
                    for path, _, line in places)
     callers = {n: {a for a, children in direct.items() if n in children} for n in direct}
-    found, seen, waiting = set(), set(), sorted(installers)
+    found, seen, waiting = set(), set(), sorted((n, n) for n in installers)
     while waiting:
-        n = waiting.pop()
-        if n in seen:
+        n, installer = waiting.pop()
+        if (n, installer) in seen:
             continue
-        seen.add(n)
+        seen.add((n, installer))
+        if n in RETURNED:
+            # A new caller needs its line. It can refresh through the named function.
+            named = set(RETURNED[n])
+            above = {c for c in callers[n] if not ({c} | direct[c]) & named}
+            require(not above and named <= set(direct), f"Review who refreshes the list of {n}: {sorted(above | named - set(direct))}")
+            found |= named
+            continue
+        require(not shared(n, direct), f"The refresh of the list of {installer} is not in its screen: "
+                f"{n} calls other screens too. Name it in list_frame.RETURNED")
         here = {n} & {SHOW} or {a for a in {n} | direct[n] if asks(a)}
+        require(len(here) < 2, f"Two functions can refresh the list of {installer} below {n}: {sorted(here)}. "
+                "Name them in list_frame.RETURNED")
         found |= here
         if not here:
             require(callers[n], f"No refresh of the list above {n}")
-            waiting += callers[n]
+            waiting += ((caller, installer) for caller in callers[n])
     return found
+
+
+def shared(n, direct):
+    """A function of the App, or another one that chooses between screens."""
+    return n.startswith(("xp_app_", f"<{APP}App>::")) or sum(child.endswith("::render") for child in direct[n]) > 1
 
 
 def deepest(start, end, outgoing, frame):

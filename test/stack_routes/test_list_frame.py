@@ -124,6 +124,36 @@ class ListFrame(unittest.TestCase):
         with self.assertRaisesRegex(ConfigError, "No refresh of the list above"):
             frame.refreshers({"prepare"}, direct, {})
 
+    def test_the_search_for_a_refresh_stays_in_its_screen(self):
+        """Each case gave the refresh of another screen, or none, without an error."""
+        app = frame.ROOT / "rust/crates/xp-ffi/src/app"
+        place = lambda path, text: [("1", "", [f"{app / path}:{next(i for i, code in enumerate((app / path).read_text().splitlines(), 1) if text in code)}"])]
+        own, other = place("home.rs", "(self.services.refresh)("), place("scene/list/layered.rs", "(app.resources.refresh)(")
+        for top in ("xp_app_render", "<xp_ffi::app::App>::navigate"):
+            direct = defaultdict(set, {top: {"paint", "other"}, "paint": {frame.PREPARE}, "other": set()})
+            self.assertEqual(frame.refreshers({"paint"}, direct, {"paint": own, "other": other}), {"paint"})
+            with self.assertRaisesRegex(ConfigError, f"list of paint is not in its screen: {top}"):
+                frame.refreshers({"paint"}, direct, {"other": other})
+        # Any function that chooses between screens, with one refresh that the search can see.
+        direct = defaultdict(set, {"choose": {"A::render", "B::render"}, "A::render": {frame.PREPARE}, "B::render": set()})
+        with self.assertRaisesRegex(ConfigError, "list of A::render is not in its screen: choose"):
+            frame.refreshers({"A::render"}, direct, {"B::render": other})
+
+        direct = defaultdict(set, {"draw": {"paint", "one", "two"}, "paint": {frame.PREPARE}, "one": set(), "two": set()})
+        traces = {"one": other, "two": own}
+        with self.assertRaisesRegex(ConfigError, r"Two functions can refresh the list of paint below draw: \['one', 'two'\]"):
+            frame.refreshers({"paint"}, direct, traces)
+        for name in ("paint", "draw"):
+            with mock.patch.dict(frame.RETURNED, {name: ("one", "two")}):
+                self.assertEqual(frame.refreshers({"paint"}, direct, traces), {"one", "two"})
+        with mock.patch.dict(frame.RETURNED, {"paint": ("two",)}):
+            direct["new"] = {"paint"}
+            with self.assertRaisesRegex(ConfigError, r"Review who refreshes the list of paint: \['new'\]"):
+                frame.refreshers({"paint"}, direct, traces)
+        with mock.patch.dict(frame.RETURNED, {"paint": ("gone",)}):
+            with self.assertRaisesRegex(ConfigError, "Review who refreshes the list of paint: .*'gone'"):
+                frame.refreshers({"paint"}, direct, traces)
+
     def test_a_visitor_never_takes_a_sleep_copy(self):
         direct = defaultdict(set, {"copy": {CAPTURE}})
         self.assertEqual(frame.once("xp_menu_replay", {"again"}, direct), {"again"})

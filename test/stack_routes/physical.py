@@ -365,10 +365,12 @@ for n in sorted(reached):
                 # Seven Kind variants, including a single entry for both Bool values.
                 from linked import _elf_words
                 switch = re.search(r"slli\s+(\w+),\1,0x2\n[^\n]+lui\s+(\w+),[^\n]+\n"
-                                   r"[^\n]+addi\s+\2,\2,[^#]+# ([0-9a-f]+) [^\n]+\n"
+                                   r"[^\n]+(?:addi\s+\2,\2,[^#]+# ([0-9a-f]+) [^\n]+|mv\s+\2,\2)\n"
                                    r"[^\n]+add\s+\1,\1,\2\n[^\n]+lw\s+\1,0\(\1\)\n[^\n]+jr\s+\1$", b[n], re.M)
                 assert switch and switch[0].endswith(line)
-                entries = _elf_words((a.image / "firmware.elf").read_bytes(), int(switch[3], 16), 7)
+                # A table at a 4 KB boundary has a zero low part, shown as mv.
+                table = switch[3] or re.search(rf"lui\s+{switch[2]},0x([0-9a-f]+)\n", switch[0])[1] + "000"
+                entries = _elf_words((a.image / "firmware.elf").read_bytes(), int(table, 16), 7)
                 assert entries and all(re.search(rf"^{pc:x}:", b[n], re.M) for pc in entries)
                 notes.append(dict(function=n, table=entries, instruction=switch[0]))
                 continue

@@ -62,8 +62,8 @@ def build(work, fault=None):
         # The harness calls the owners from outside their modules.
         return re.sub(r"\bpub\((?:in [\w:]+|super|crate)\)", "pub", text(path))
 
-    for name in ("types.rs", "allocate.rs"):
-        (work / name).write_text(source(work / name))
+    (work / "types.rs").write_text(source(work / "types.rs"))
+    (work / "allocate.rs").write_text(record.definition(source(APP / "stable_owner.rs"), "pub unsafe fn allocate<T>("))
     probe = (HERE / "probe.rs").read_text()
     for name, path in (("kept.rs", record.KEPT), ("kept_list.rs", COPY), ("list_navigation.rs", LISTS),
                        ("end_navigation.rs", END)):

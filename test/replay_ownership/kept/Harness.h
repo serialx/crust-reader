@@ -75,7 +75,7 @@ extern "C" bool lend(uint32_t number, PresentationSource::Use use, void* context
 }
 
 struct HeaderSample {
-  uint8_t bytes[14];
+  uint16_t values[7];
 };
 struct SavedOptionDialog {
   static std::unique_ptr<SavedOptionDialog> capture(const OptionPopup&) {

@@ -81,11 +81,10 @@ def build(work, fault=None):
     (work / "leaves.inc").write_text(definition(
         (ROOT / "src/activities/reader/RustEpubResources.cpp").read_text(), 'extern "C" void xp_native_source_publish('))
     listing = (COMPONENTS / "ListBandPresentation.h").read_text()
-    (work / "receipt.inc").write_text("struct Shipping {\n" + "\n".join(
+    (work / "receipt.inc").write_text("#include \"world.inc\"\nstruct Shipping {\n" + "\n".join(
         definition(listing, name) + ";" for name in ("struct Popup {", "struct Receipt {")) + "\n};\n")
-    # The renderer, popup and list world of the kept screens, up to its scripted owners.
-    world = (HERE.parent / "kept/Kept.cpp").read_text().split("// Each number is one screen.")[0]
-    (work / "world.inc").write_text(world)
+    # The renderer, popup and list world of the kept screens.
+    (work / "world.inc").write_text((HERE.parent / "kept/Harness.h").read_text())
     (work / "allocate.rs").write_text(definition((APP / "stable_owner.rs").read_text(), "pub(crate) unsafe fn allocate<T>("))
     (work / "geometry.rs").write_text((APP / "epub/band_geometry.rs").read_text())
     (work / "source.rs").write_text((APP / "presentation_source.rs").read_text())

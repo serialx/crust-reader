@@ -397,17 +397,20 @@ bound.
 
 `OwnedPresentation::visit` is one stored replay for two kinds of owner. A
 popup layer is measured with its captured parent. The other kind is a kept
-screen: a C++ `NavigationList`, or a Rust record with a constant table
-(`app/scene/kept.rs`). [kept_routes.py](kept_routes.py) measures each of them
-below every caller of a stored replay that can show one:
+screen, a Rust record with a constant table (`app/scene/kept.rs`).
+[kept_routes.py](kept_routes.py) measures each of them below every caller of a
+stored replay that can show one:
 
-- The audit reads every table that holds `NavigationList::rows` from the ELF
-  and takes the rebuild function from it. Three are expected: the network
-  menu, the Wi-Fi list and the delete confirmation.
-- The Rust owners are named by their exported functions:
-  `xp_home_kept_rows`, and `xp_reader_list_kept_rows` for a Files list, a
-  Library list, a reader menu or chapter list, and the end of a book. Each
-  list is measured alone, with its own label function.
+- The owners are named by their exported functions. `xp_home_kept_rows` and
+  `xp_reader_list_kept_rows` use `app/epub/kept_list.rs`. The second one keeps a
+  Files list, a Library list, a reader menu or chapter list, and the end of a
+  book. Each list is measured alone, with its own label function.
+- `xp_wifi_kept_rows`, `xp_modes_kept_rows` and `xp_delete_kept_rows` use
+  `app/scene/kept_list.rs`: the Wi-Fi list, the network menu and the delete
+  question.
+- The two modules lend the frozen rows with their own function. The audit
+  follows both.
+- No C++ screen has such a table any more. A new one stops the audit.
 - An owner that is missing or has no route here stops the audit.
 - A rebuild returns before the visitor runs. The rows `kept list rows:`
   measure each rebuild, and `kept list rows: visitor` measures the visitor
@@ -422,7 +425,7 @@ below every caller of a stored replay that can show one:
   one is left.
 
 They use the two ordinary limits for stored replays. `test_kept_routes.py`
-leaves out each table, owner and group in turn.
+leaves out each owner, table and group in turn.
 
 ### The EPUB page below its action labels
 

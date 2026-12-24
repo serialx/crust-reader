@@ -1,28 +1,27 @@
 """Guard the stack route of a kept list: its owners, its tables and both halves of a replay."""
 
+import ast
+from pathlib import Path
 import struct
 import unittest
 
 import kept_routes as kept
 from linked import ConfigError
 
-ROWS = kept.ROWS[:-1] + kept.SIGNATURE
 POPUP = kept.ANON + "PopupPresentation::rows" + kept.SIGNATURE
-REBUILDS = [start + "NavigationList&, DetachedRows&)" for start in kept.REBUILDS]
-GROUPS = dict(zip(REBUILDS, kept.REBUILDS.values())) | kept.RUST
+GROUPS = kept.RUST
 DESTROY = {n: n.removesuffix("rows") + "destroy" for n in kept.RUST}
 PORTS = {kept.PORT: set(kept.RUST), kept.RELEASE: set(DESTROY.values())}
 
 VISIT = kept.ReaderLists.VISIT + ", XpUiScene const&)"
 
 
-def image(rebuilds=REBUILDS, extra=(), rust=DESTROY):
-    """One loaded segment with a {rows, destroy, rebuild} table for each C++ list and {rows, destroy} for Rust."""
-    names = [ROWS, POPUP, "destroy", *REBUILDS, *DESTROY, *DESTROY.values(), "other", *extra]
+def image(rust=DESTROY, extra=()):
+    """One loaded segment with a {rows, destroy} table for each owner."""
+    names = [POPUP, *DESTROY, *DESTROY.values(), "other", *extra]
     functions = {n: dict(address=f"{0x42000000 + 16 * i:x}") for i, n in enumerate(names)}
     at = lambda n: int(functions[n]["address"], 16)
-    data = b"".join(struct.pack("<III", at(ROWS), at("destroy"), at(n)) for n in rebuilds)
-    data += b"".join(struct.pack("<II", at(rows), at(destroy)) for rows, destroy in rust.items())
+    data = b"".join(struct.pack("<II", at(rows), at(destroy)) for rows, destroy in rust.items())
     head = bytearray(84)
     struct.pack_into("<I", head, 28, 52)
     struct.pack_into("<HH", head, 42, 32, 1)
@@ -34,46 +33,44 @@ class KeptRoutes(unittest.TestCase):
     def test_each_linked_table_gives_one_measured_group(self):
         groups, evidence = kept.owners(*image(), PORTS)
         self.assertEqual(groups, GROUPS)
-        size = 12 * len(REBUILDS)
         self.assertEqual({row["address"] for row in evidence.values()},
-                         {f"{0x3C000000 + at:x}" for at in (*range(0, size, 12), size, size + 8)})
+                         {f"{0x3C000000 + 8 * i:x}" for i in range(len(DESTROY))})
 
-    def test_a_missing_or_unknown_kept_list_is_refused(self):
-        for n in range(len(REBUILDS)):
-            with self.assertRaisesRegex(ConfigError, "Missing kept list route"):
-                kept.owners(*image(REBUILDS[:n] + REBUILDS[n + 1:]), PORTS)
-        with self.assertRaisesRegex(ConfigError, "Unmeasured kept lists"):
-            kept.owners(*image([*REBUILDS, "other"]), PORTS)
+    def test_a_missing_or_doubled_table_is_refused(self):
+        for name in DESTROY:
+            with self.assertRaisesRegex(ConfigError, "Changed kept screen table"):
+                kept.owners(*image({n: d for n, d in DESTROY.items() if n != name}), PORTS)
+            with self.assertRaisesRegex(ConfigError, "Rust kept screen"):
+                kept.owners(*image(), {**PORTS, kept.PORT: PORTS[kept.PORT] - {name}})
 
     def test_a_new_kind_of_owner_is_refused(self):
         with self.assertRaisesRegex(ConfigError, "Review kept screen owners"):
-            kept.owners(*image(extra=["Later::rows" + kept.SIGNATURE]), PORTS)
+            kept.owners(*image(extra=["NavigationList::rows" + kept.SIGNATURE]), PORTS)
         with self.assertRaisesRegex(ConfigError, "Rust kept screen"):
             kept.owners(*image(), {**PORTS, kept.PORT: {*kept.RUST, "xp_later_kept_rows"}})
         with self.assertRaisesRegex(ConfigError, "Missing release"):
             kept.owners(*image(), {**PORTS, kept.RELEASE: set()})
-        for wrong in ({}, dict.fromkeys(DESTROY, "other")):
-            with self.assertRaisesRegex(ConfigError, "Changed kept screen table"):
-                kept.owners(*image(rust=wrong), PORTS)
+        with self.assertRaisesRegex(ConfigError, "Changed kept screen table"):
+            kept.owners(*image(dict.fromkeys(DESTROY, "other")), PORTS)
 
     def rows(self, groups=None):
         groups = groups or GROUPS
         paths = {"capture": [("loop", ("main", "capture"))], "visit": [("render", ("task", "visit"))],
                  kept.NEVER[0]: [("render", ("task", kept.NEVER[0]))]}
-        return list(kept.measure(paths, paths, {"visit": "visitor"}, groups, ("owned", "kept"),
+        return list(kept.measure(paths, paths, {"visit": "visitor"}, groups, ("owned",),
                                  lambda name, group: [(group, (name, group), 16)],
-                                 lambda visitor: [(("kept", "deliver", visitor, "pixels"), 0)], len))
+                                 lambda visitor: [((name, "deliver", visitor, "pixels"), 0) for name in GROUPS], len))
 
     def test_the_rebuild_returns_before_the_visitor_runs(self):
         rows = self.rows()
         self.assertEqual([r["kind"] for r in rows if r["prefix"][-1] == "capture"], [GROUPS[n] for n in sorted(GROUPS)])
         for row in rows:
-            rust = row["kind"] in kept.RUST.values()
-            self.assertEqual(row["tail"][:2], ("owned", next(n for n in kept.RUST if kept.RUST[n] == row["kind"]) if rust else "kept"))
+            self.assertEqual(row["tail"][0], "owned")
+            self.assertIn(row["tail"][1], kept.RUST)
             self.assertEqual("deliver" in row["tail"], row["kind"] == "visitor")
-            self.assertFalse("deliver" in row["tail"] and any(n in row["tail"] for n in GROUPS))
             self.assertEqual(row["total"], len(row["prefix"]) + len(row["tail"]) + row["extra"])
         self.assertEqual({r["prefix"][-1] for r in rows if r["kind"] == "visitor"}, {"visit"})
+        self.assertEqual({r["tail"][1] for r in rows if r["kind"] == "visitor"}, set(GROUPS))
 
     def test_an_omitted_group_is_refused(self):
         with self.assertRaisesRegex(ConfigError, "Unmeasured kept lists"):
@@ -123,6 +120,43 @@ class KeptRoutes(unittest.TestCase):
         self.assertEqual([v[None][1] for v in ends.values()], [1504, 1392])
         with self.assertRaisesRegex(ConfigError, "Changed rewind"):
             kept.card({**direct, rewind: {"set", "write"}}, roots, {seek: 32, rewind: 16})
+
+class Closures(unittest.TestCase):
+    """The nested functions of replay.qualify read a name when they run, so they see its last value."""
+
+    # Each of these is rebound on purpose, or read only while its value is current.
+    KNOWN = {"arms", "clean", "file_edges", "operands", "page", "slots", "startup", "transfer"}
+
+    @staticmethod
+    def rebound(source):
+        """Names that qualify assigns in more than one place and a nested function reads."""
+        qualify, = [n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == "qualify"]
+        nested, places = [], {}
+        scopes = (ast.FunctionDef, ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+        pending = list(qualify.body)
+        while pending:
+            node = pending.pop()
+            if isinstance(node, ast.FunctionDef):
+                nested.append(node)
+            if isinstance(node, scopes):
+                continue
+            if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store):
+                places.setdefault(node.id, set()).add(node.lineno)
+            pending.extend(ast.iter_child_nodes(node))
+        read = set()
+        for function in nested:
+            names = [n for n in ast.walk(function) if isinstance(n, ast.Name)]
+            own = {n.id for n in names if isinstance(n.ctx, ast.Store)}
+            own |= {n.arg for n in ast.walk(function) if isinstance(n, ast.arg)}
+            read |= {n.id for n in names} - own
+        return {name for name, lines in places.items() if len(lines) > 1 and name in read}
+
+    def test_no_name_of_a_followed_function_is_reused(self):
+        source = (Path(__file__).parent / "replay.py").read_text()
+        self.assertEqual(self.rebound(source), self.KNOWN)
+        seeded = source.replace("physical_calls", "leaf")
+        self.assertNotEqual(seeded, source)
+        self.assertEqual(self.rebound(seeded), self.KNOWN | {"leaf"})
 
 
 if __name__ == "__main__":

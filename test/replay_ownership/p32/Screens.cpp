@@ -1,10 +1,6 @@
 // Show, leave and redraw each screen that Rust keeps after its activity.
-#include "world.inc"
-
-struct HeaderSample {
-  uint16_t values[7];
-};
 #include "receipt.inc"
+#include "world.inc"
 using Receipt = Shipping::Receipt;
 using Kind = Shipping::Popup::Kind;
 

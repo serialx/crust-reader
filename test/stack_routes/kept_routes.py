@@ -1,38 +1,38 @@
 """Stack routes of a list that is kept while the next screen opens, on the X3.
 
 OwnedPresentation::visit calls the table of the kept owner. A popup layer has
-its own routes in replay.py. The other owners are NavigationList subclasses and
-the Rust screens of app/epub/kept_list.rs. Both rebuild the list, give that
-frame back, and only then hand the frozen rows to the visitor. Measure the two
-halves alone. A Rust reader list also records its popups between them.
+its own routes in replay.py. Every other owner is a Rust screen: Home and the
+reader lists of app/epub/kept_list.rs, or a list of app/scene/kept_list.rs. Each
+rebuilds its list, gives that frame back, and only then hands the frozen rows to
+the visitor. Measure the two halves alone. A reader list also records its popups
+between them.
 """
 
 from pathlib import Path
 import struct
 
 from linked import _elf_words, require
+import toolbar_replay as toolbar
 import viewer_replay as viewer
 
 ROOT = Path(__file__).resolve().parents[2]
 ANON = "(anonymous namespace)::"
-ROWS = "NavigationList::rows("
 SIGNATURE = "(OwnedPresentation*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool)"
-# Every owner and the replay group with the same labels and freeze callback.
-REBUILDS = {
-    ANON + "JoinNetworkOrigin::rebuild(": "Menu",
-    ANON + "WifiOrigin::rebuild(": "Wifi",
-    ANON + "DeleteConfirmationOrigin::rebuild(": viewer.UNDERLAY,
-}
-# Every Rust owner: the rows function, which ports as HomeKept.OwnedPresentation.rows and so on.
-RUST = {"xp_home_kept_rows": "Home", "xp_reader_list_kept_rows": "ReaderList"}
+# Every owner: the rows function, which ports as HomeKept.OwnedPresentation.rows and so on, and
+# the replay group with the same labels and freeze callback.
+RUST = {"xp_home_kept_rows": "Home", "xp_reader_list_kept_rows": "ReaderList", "xp_wifi_kept_rows": "Wifi",
+        "xp_modes_kept_rows": "Menu", "xp_delete_kept_rows": viewer.UNDERLAY}
 PORT, RELEASE = "OwnedPresentation.rows", "OwnedPresentation.destroy"
-DELIVER = "xp_ffi::app::epub::toolbar_bands::direct::deliver"
+# The two modules lend the frozen rows with their own function and their own copy of a strip.
+READER = ("xp_ffi::app::epub::toolbar_bands::direct::deliver", toolbar.PAINT, "toolbar_bands/direct.rs:")
+LIST = ("xp_ffi::app::scene::kept_list::deliver", "xp_kept_list_paint", "scene/kept_list.rs:")
+DELIVERY = {name: READER if group in ("Home", "ReaderList") else LIST for name, group in RUST.items()}
 # These callers never find a kept list. A selection popup accepts only the exact
 # menu or list slot (replay_owners.py: exclusion). BaseTheme.cpp:621-623 leaves
 # the direct popup for the transient one when an owned screen is shown.
 NEVER = ("xp_ffi::app::epub::option_popup::rows::submit", ANON + "drawSourcePopup(")
 
-# kept_list.rs own_options and NavigationList::ownOptions copy the texts of the live popup.
+# epub/kept_list.rs own_options copies the texts of the live popup. scene/kept_list.rs keeps none.
 LIVE, SAVED = "OptionPopup::paintFrozen(", "SavedOptionDialog::paint("
 RECORD = "ListBandPresentation::recordPopups("
 
@@ -81,18 +81,14 @@ def tables(elf, word):
 
 
 def owners(functions, elf, ports):
-    """Bind each table with its rebuild function, and refuse a new owner."""
+    """Bind the table of each owner with its replay group, and refuse a new or missing owner."""
     entries = {n for n in functions if n.endswith(SIGNATURE) and "::_FUN" not in n and not n.startswith("OwnedPresentation::")}
-    expected = {ANON + "PopupPresentation::rows" + SIGNATURE, ROWS[:-1] + SIGNATURE}
+    expected = {ANON + "PopupPresentation::rows" + SIGNATURE}
     require(entries == expected, f"Review kept screen owners: {sorted(entries ^ expected)}")
     names = {int(row["address"], 16): n for n, row in functions.items()}
-    found = {}
-    for address in tables(elf, int(functions[ROWS[:-1] + SIGNATURE]["address"], 16)):
-        words = _elf_words(elf, address, 3)
-        require(words and words[1] in names and words[2] in names, f"Changed kept list table {address:x}")
-        found[names[words[2]]] = dict(address=f"{address:x}", words=words)
     # The port gate records every table that Rust gives to the renderer.
     require(ports[PORT] == set(RUST), f"Add the stack route of a Rust kept screen: {sorted(ports[PORT] ^ set(RUST))}")
+    found = {}
     for name in RUST:
         destroy = name.removesuffix("rows") + "destroy"
         require(destroy in ports[RELEASE], f"Missing release of {name}")
@@ -100,31 +96,19 @@ def owners(functions, elf, ports):
         words = [_elf_words(elf, at, 2) for at in places]
         require(len(words) == 1 and words[0] and names.get(words[0][1]) == destroy, f"Changed kept screen table of {name}")
         found[name] = dict(address=f"{places[0]:x}", words=words[0])
-    return check(found)
-
-
-def check(found):
-    """Name the replay group of each linked rebuild. An unknown or missing one stops the audit."""
-    groups = {}
-    for start, group in (REBUILDS | RUST).items():
-        matches = [n for n in found if n.startswith(start)]
-        require(len(matches) == 1, f"Missing kept list route {start}: {matches}")
-        groups[matches[0]] = group
-    require(groups.keys() == found.keys(), f"Unmeasured kept lists: {sorted(found.keys() - groups.keys())}")
-    return groups, found
+    return dict(RUST), found
 
 
 def measure(callers, paths, visitors, groups, chain, rebuild, delivery, size):
     """The rebuild and the visitor of one kept list, below every caller that can show it."""
-    require(set(groups.values()) == {*REBUILDS.values(), *RUST.values()}, f"Unmeasured kept lists: {groups}")
+    require(groups == RUST, f"Unmeasured kept lists: {groups}")
     for caller in sorted(callers):
         if caller.startswith(NEVER):
             continue
-        # A Rust owner is itself the entry, so its rebuild tail starts with it.
-        tails = [(kind, ((*chain[:1], *tail) if name in RUST else (*chain, *tail)), extra)
+        tails = [(kind, (*chain, *tail), extra)
                  for name, group in sorted(groups.items()) for kind, tail, extra in rebuild(name, group)]
         if caller in visitors:
-            tails += [("visitor", (*chain[:1], *tail), extra) for tail, extra in delivery(visitors[caller])]
+            tails += [("visitor", (*chain, *tail), extra) for tail, extra in delivery(visitors[caller])]
         for task, path in sorted(set(paths[caller])):
             for kind, tail, extra in tails:
                 yield dict(task=task, prefix=path, pc=None, kind=kind, tail=tail, extra=extra,

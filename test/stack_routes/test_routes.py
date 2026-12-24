@@ -265,8 +265,6 @@ class ReplayRoutes(unittest.TestCase):
             replay.bindings(["rustslot New.PresentationSource.replay gone"], {})
         with self.assertRaisesRegex(linked.ConfigError, "Unknown replay slot"):
             replay.bindings(["rustslot New.Frame.unknown paint"], {"paint": 0})
-        with self.assertRaisesRegex(linked.ConfigError, "Unknown replay slot"):
-            replay.bindings(["rustslot KeptFiles.OwnedPresentation.rows paint"], {"paint": 0})
         for slot, name in replay.KEPT.items():
             for line, frames in ((f"rustslot {slot} paint", {"paint": 0}), (f"rustslot {slot} {name}", {})):
                 with self.assertRaisesRegex(linked.ConfigError, "Changed kept screen slot"):

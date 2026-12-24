@@ -40,12 +40,8 @@ FROZEN = ("band", "release", "redrawScratch", "planBytes")
 OPTIONAL = ("prepare", "releasePixels")
 LIST_DELIVERY = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP, xtc.GROUP} | set(owners.KO)
 LIMITS = {"loop": 8192, "render": 6656}
-# Rust screens that are kept after their activity (app/scene/kept.rs). Only OwnedPresentation::visit reaches them.
-# This audit does not follow a kept screen, also not one that C++ owns, so their slots have no route here.
-KEPT = {"KeptList." + PAINT: "xp_kept_list_paint",
-        **{f"Kept{owner}.OwnedPresentation.{operation}": f"xp_{name}_kept_{operation}"
-           for owner, name in (("Wifi", "wifi"), ("Modes", "modes"), ("Delete", "delete"))
-           for operation in ("rows", "destroy")}}
+# Only a kept list lends rows with this copy, so no general site reaches it. kept_routes.py follows it.
+KEPT = {"KeptList." + PAINT: kept_routes.LIST[1]}
 # app/scene/shown.rs sends a shown screen again, with the border of a screenshot or without it.
 SHOWN = "<xp_ffi::app::scene::shown::Frame>::"
 SHOWN_FEED = "xp_screen_feed"
@@ -1147,12 +1143,12 @@ def qualify(out, prefix, native=False, in_memory=False):
                 "Missing reader list leaf")
         # The live callback paints each header itself. Every other row, and any row of
         # a copy, goes through describe.
-        live = freeze["ReaderList"]
+        live_list = freeze["ReaderList"]
         header = one("ListBandPresentation::screenHeader(")
         library_header = one("freezeLibraryHeader(")
         reader_header = one(anon + "freezeReaderHeader(")
         library_leaf = one("describeLibraryLeaf(")
-        require({library_header, reader_header, header, frozen_leaf} <= direct[live]
+        require({library_header, reader_header, header, frozen_leaf} <= direct[live_list]
                 and library_leaf in direct[reader_leaf], "Changed list headers")
         for target, text in (("Files", app + "files::device::paint::replay_label"),
                              ("Library", app + "library_list::session::paint::replay_label")):
@@ -1411,8 +1407,8 @@ def qualify(out, prefix, native=False, in_memory=False):
     resident_paths = [(*refresh, *display, resident), (cleanup, cleanup_native, cleanup_driver, *refresh[-2:], *display, resident)]
     resident_edges = {a: b for path in resident_paths for a, b in zip(path, path[1:])}
     # Both visitors of app/scene/shown.rs hold its frame while the panel reads it.
-    leaf = reader.leaves(work)
-    operation, lend = leaf["render_physical_operation"], leaf["display_source"]
+    physical_calls = reader.leaves(work)
+    render_operation, lend = physical_calls["render_physical_operation"], physical_calls["display_source"]
     memory = ("::_FUN(unsigned char, unsigned int)", "::_FUN(unsigned char, unsigned char*)")
     reserve, release_strip = (one("rustAppResources(GfxRenderer&, MappedInputManager&)::", end) for end in memory)
     redraw_rows, freed = slots[USE][VISITS[REDRAW]], one("core::ptr::drop_glue::<xp_ffi::app::scene::shown::Frame>")
@@ -1423,13 +1419,13 @@ def qualify(out, prefix, native=False, in_memory=False):
         callback(caller, refresh[0], "scene/shown.rs:")
         callback(caller, reserve, "app/resources.rs:")
     callback(redraw_rows, lend, "epub/render_physical.rs:")
-    callback(border, operation, "epub/render_physical.rs:")
+    callback(border, render_operation, "epub/render_physical.rs:")
     callback(freed, lend, "epub/render_physical.rs:")
     callback(freed, release_strip, "app/resources.rs:")
     # Its value 1 never asks the shown source again (RustEpubResources.cpp: XP_EPUB_RENDER_CLEANUP).
     require("cleanup.value = 1;" in (ROOT / "rust/crates/xp-ffi/src/app/scene/shown.rs").read_text(),
             "Changed cleanup of the screenshot border")
-    clean = to(operation, cleanup)
+    clean = to(render_operation, cleanup)
     clean = dict(zip(clean, clean[1:]))
     for visitor in visitors.values():
         bind(list_delivery, visitor, "ListBandPresentation.cpp:424")
@@ -1464,7 +1460,7 @@ def qualify(out, prefix, native=False, in_memory=False):
 
         def outgoing(n, visitor=visitor, copied=False):
             if n == root and n in kept_routes.RUST:
-                return direct[n] - {kept_routes.DELIVER}  # The visitor runs after the rebuild.
+                return direct[n] - {kept_routes.DELIVERY[n][0]}  # The visitor runs after the rebuild.
             if rows and slot in kept_slots:
                 known = kept_readers.outgoing(n, rows)
                 if known is not None:
@@ -1475,7 +1471,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                 return {loan}  # list_rows sends the 32-byte loan, never the percent resources.
             if rows:
                 kind = list_kinds[rows]
-                if n == live:
+                if n == live_list:
                     return (direct[n] - {header, reader_header, library_header}) | kind["live"]
                 if n == reader_leaf and rows != "library":
                     return (direct[n] | joined_edges[group][n]) - {library_leaf}
@@ -1806,32 +1802,25 @@ def qualify(out, prefix, native=False, in_memory=False):
         kept_ends.update(kept_routes.chunks(direct, descend, size))
         kept_ends.update(kept_routes.card(direct, physical["roots"], frames))
         kept_lists, receipts["KeptList"] = kept_routes.owners(functions, (work / "firmware.elf").read_bytes(), kept_ports)
-        kept = one(kept_routes.ROWS)
-        bind(owned, kept, "PresentationSource.h:")
         for name, group in kept_lists.items():
-            rust = name in kept_routes.RUST
-            bind(owned if rust else kept, name, "PresentationSource.h:" if rust else "NavigationList.cpp:")
-            require(not rust or kept_routes.DELIVER in direct[name], f"Changed delivery of {name}")
+            deliver, strip, where = kept_routes.DELIVERY[name]
+            bind(owned, name, "PresentationSource.h:")
+            require(deliver in direct[name] and strip in frames, f"Changed delivery of {name}")
+            for visitor in visitors.values():
+                bind(deliver, visitor, where)
             chapters[group + ".kept.rebuild"] = name
             kept_slots.add(group + ".kept.rebuild")
-        # The compiler can inline the delivery. Its calls then belong to rows() itself.
-        through = (rows_delivery,) if rows_delivery in direct[kept] else ()
-        for visitor in visitors.values():
-            bind((*through, kept)[0], visitor, "PresentationSource.h:123")
-        bind(kept, frozen_release, "PresentationSource.h:")
 
         def kept_delivery(visitor):
             """The visitor runs after the rebuild has returned, and reads the frozen rows."""
             below = behind(None, visitor)
-            ways = [((kept, *through), adapter)]
-            ways += [((name, kept_routes.DELIVER), toolbar.PAINT) for name in sorted(kept_routes.RUST)]
-            for way, paint in ways:
-                yield (*way, *below[None][0]), below[None][1]
+            for name, (deliver, paint, _) in sorted(kept_routes.DELIVERY.items()):
+                yield (name, deliver, *below[None][0]), below[None][1]
                 if adapter in below:
                     pixels, extra = behind("RecordedList.pixels", None, True)[None]
-                    # The two adapters copy one strip. Only their frames differ.
+                    # The adapters copy one strip. Only their frames differ.
                     path = tuple(paint if n == adapter else n for n in below[adapter][0])
-                    yield (*way, *path, *pixels), extra
+                    yield (name, deliver, *path, *pixels), extra
 
         kept_readers = kept_routes.ReaderLists(direct, prepare, combined, reader_label, bind)
 
@@ -1841,7 +1830,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                 require(not any(n.startswith(kept_routes.LIVE) for n in tail), f"A kept list has no live popup: {name}")
                 yield kind or group, tail, extra
 
-        kept_rows = list(kept_routes.measure(replay, paths, visitors, kept_lists, (owned, kept), kept_rebuild,
+        kept_rows = list(kept_routes.measure(replay, paths, visitors, kept_lists, (owned,), kept_rebuild,
                                              kept_delivery, size))
     raw = measured()
     if native:

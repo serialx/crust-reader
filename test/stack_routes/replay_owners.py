@@ -259,8 +259,8 @@ def exclusion(chain, mode, target):
         # mod.rs:1045-1087,764-788 routes every Home book and menu through
         # replace. xp-ui/app/mod.rs:236-257 exits even suspended parents.
         # mod.rs:1271 and home.rs:245-251 hand off the *unwrapped* root to
-        # NavigationList, including null on failure. GfxRenderer.h:290-298
-        # replaces even a pinned popup underlay. NavigationList.cpp:6-9
+        # the kept Home, including null on failure. GfxRenderer.h:290-298
+        # replaces even a pinned popup underlay. epub/kept_list.rs (copy)
         # clears the copied source. Navigation rebuild has no live binding.
         # In particular the optional Home catalog route replaces Home
         # before catalog/shell.rs:488 can push Wi-Fi. The global sheet
@@ -373,8 +373,8 @@ def exclusion(chain, mode, target):
         # Wi-Fi forgets the hit slot on build and exit (xp-ui/network/
         # wifi_owner/mod.rs:311-314,650-651). app/mod.rs:1285 dispatches
         # exit before the parent resumes. wifi.rs:417-422 can first hand
-        # off a kept list, which replaces the source (NavigationList.cpp:
-        # 6-9). No live Wi-Fi replay survives that pop. A keyboard push
+        # off a kept list, which replaces the source (scene/kept_list.rs:
+        # keep). No live Wi-Fi replay survives that pop. A keyboard push
         # can leave the picker current on the panel. Keep both screenshot
         # consumers, popup capture, the poll toast and pre-exit sleep.
         # mod.rs:1275-1305 dispatches to ko_settings.rs:187-189,

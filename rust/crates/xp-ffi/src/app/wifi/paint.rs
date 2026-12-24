@@ -41,7 +41,7 @@ unsafe fn chrome(host: &NativeHost, c: &Command, clip: Rect, data: &PaintData) {
                 2
             },
         ),
-        // SimpleBands::freeze intercepts the main header on band-only boards.
+        // The Rust list draws the main header on band-only boards.
         #[cfg(not(any(test, feature = "app-test", feature = "band-only")))]
         DrawKind::Header => crate::app::header::with_right_label(
             c.rect,

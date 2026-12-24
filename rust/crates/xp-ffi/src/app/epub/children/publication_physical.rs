@@ -11,7 +11,9 @@ use crate::{
     app::{
         self, abi,
         epub::render_resources::physical::{Physical, Query},
-        presentation_source::{xp_native_replay_publish, xp_native_sleep_displayed},
+        presentation_source::{
+            xp_native_recorded_source, xp_native_replay_publish, xp_native_sleep_displayed,
+        },
         scene::list::{Replay, Use},
     },
     display_source::DisplaySource,
@@ -22,7 +24,6 @@ use xp_core::glyph::GlyphTarget;
 type Raw = *mut c_void;
 
 extern "C" {
-    fn xp_native_recorded_source() -> *const Source;
     fn freeink_x3_abandon_band();
 }
 

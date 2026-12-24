@@ -255,7 +255,8 @@ mod app {
         }
         #[no_mangle]
         unsafe extern "C" fn layer_visit(source: *const presentation_source::Source, visit: list::Use, context: Raw) {
-            overlay::visit(source, visit, context)
+            // app/scene/shown.rs: xp_screen_redraw asks in the same way.
+            ((*source).replay)((*source).owner, visit, context, core::ptr::null_mut(), false);
         }
     }
 }

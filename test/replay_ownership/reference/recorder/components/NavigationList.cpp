@@ -60,14 +60,7 @@ bool NavigationList::rows(OwnedPresentation* kept, Use use, void* context, Detac
   renderer.setOrientation(self.orientation);
   const bool ready = static_cast<const Kind*>(self.operations)->rebuild(self, frozen);
   renderer.setOrientation(current);
-  if (ready) PresentationSource::deliver(frozen, use, context, detached);
+  if (ready) deliverRows(frozen, use, context, detached);
   return ready;
 }
-
-// The calls of a Rust owner (app/scene/kept.rs), under the render lock.
-extern GfxRenderer renderer;
-
-extern "C" PresentationSource::Replay xp_native_screen_mark() { return OwnedPresentation::mark(); }
-extern "C" void xp_native_screen_keep(OwnedPresentation* next) { renderer.handoffPresentation(next); }
-extern "C" bool xp_native_screen_release(const OwnedPresentation* screen) { return renderer.releaseKept(screen); }
 #endif

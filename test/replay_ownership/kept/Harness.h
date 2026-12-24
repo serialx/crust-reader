@@ -15,6 +15,8 @@
 #include <optional>
 #include <random>
 
+#include "../Deliver.h"
+
 // Every allocation of the shipping text is a nothrow new. The countdown refuses one of them.
 static int refuseAt = -1, allocations = 0;
 extern "C" bool permit() { return allocations++ != refuseAt; }
@@ -69,7 +71,7 @@ extern "C" bool lend(uint32_t number, PresentationSource::Use use, void* context
   static constexpr DetachedRows::Operations ops{pictureBand, [](void* p) { delete static_cast<Picture*>(p); }};
   DetachedRows rows;
   rows.adopt(new Picture{{}, uint8_t(number)}, ops);
-  PresentationSource::deliver(rows, use, context, out);
+  deliverRows(rows, use, context, out);
   return true;
 }
 
@@ -172,9 +174,6 @@ void xp_native_splash_adopt(DetachedRows* out, void* owner, const DetachedRows::
   out->adopt(owner, *operations);
 }
 // No list lends its frame here. popup/Sources.cpp has the shipping list.
-bool xp_native_list_frame(XpListFrame step, void* rows, PresentationSource::Use, void*) {
-  return step == XpListFrame::Finish && *static_cast<DetachedRows*>(rows);
-}
 }
 static bool presentTransientPopup(GfxRenderer&, const PopupRequest& request) {
   return xp_popup_submit(&request, nullptr, true);

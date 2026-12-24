@@ -20,8 +20,8 @@ from library import OVERLAY, library  # noqa: E402
 
 SOURCE = ROOT / "lib/GfxRenderer/PresentationSource.h"
 RENDERER = ROOT / "lib/GfxRenderer/GfxRenderer.h"
-LIST_H = ROOT / "src/components/NavigationList.h"
-LIST = ROOT / "src/components/NavigationList.cpp"
+# The last native list stands for a screen that C++ owns.
+LIST = HERE.parent / "reference/recorder/components"
 POPUP = ROOT / "src/components/PopupPresentation.cpp"
 READER = ROOT / "src/activities/reader/RustEpubResources.cpp"
 KEPT = ROOT / "rust/crates/xp-ffi/src/app/scene/kept.rs"
@@ -49,8 +49,6 @@ FAULTS = (
     ("a popup keeps no owner below", OVERLAY, "    layer.replace_root(root);\n", "    let _ = root;\n"),
     ("a refused popup is not tried again", OVERLAY, "if snap.is_none() && outgoing {", "if false {"),
     ("a cleared screen stays below the next popup", OVERLAY, "white: old.is_some_and(|o| o.clear || o.white)", "white: false"),
-    ("refused options are kept", LIST, "  if (next && !next->ownOptions()) {", "  if (next) next->ownOptions();\n  if (false) {"),
-    ("a kept list draws in the wrong orientation", LIST, "renderer.setOrientation(self.orientation);", ""),
     ("Rust has another mark", KEPT, "replay: xp_native_screen_mark(),", "replay: {\n                        unsafe extern \"C\" fn other(_: Raw, _: Use, _: Raw, _: Raw, _: bool) -> bool {\n"
      "                            false\n                        }\n                        other\n                    },"),
     ("Rust drops the kept reference", KEPT, "        core::mem::forget(screen);\n", ""),
@@ -72,7 +70,8 @@ def reader(fault):
 
 def shipping(work, source):
     """Cut the record, the redraw below a popup and the kept owner out of the shipping files."""
-    renderer, header, popup, kept_list = (source(p) for p in (RENDERER, LIST_H, POPUP, LIST))
+    renderer, popup = source(RENDERER), source(POPUP)
+    header, kept_list = ((LIST / f"NavigationList.{kind}").read_text() for kind in ("h", "cpp"))
     (work / "PresentationSource.h").write_text(source(SOURCE))
     start = renderer.index("  const PresentationSource* presentationSource() const {")
     (work / "publication.inc").write_text(renderer[start:renderer.index("#endif", start)])

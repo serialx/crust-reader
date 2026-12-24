@@ -29,7 +29,7 @@ def extract(work):
                            "bool paintRows(uint8_t*, int, int);")
     (work / "fixture.inc").write_text(fixture)
 
-    components = ROOT / "src/components"
+    components = REFERENCE / "recorder/components"
     frame = (components / "ListBandPresentation.cpp").read_text()
     labels = (REFERENCE / "ReaderActionPresentation.h").read_text()
     action = (REFERENCE / "ReaderActionPresentation.cpp").read_text()
@@ -56,7 +56,7 @@ def run(work, target, source):
     obj = work / "native.o"
     binary = work / "rows"
     subprocess.run([*cxx_command(), "-std=c++20", "-DFREEINK_DEVICE_X3=1",
-                    "-I", work, "-I", HERE, "-I", ROOT / "src", "-I", ROOT / "lib/GfxRenderer",
+                    "-I", work, "-I", HERE, "-I", HERE.parent, "-I", ROOT / "src", "-I", ROOT / "lib/GfxRenderer",
                     "-I", ROOT / "rust/crates/xp-ffi/include", "-c", HERE / "RowTrace.cpp",
                     "-o", obj], check=True)
     subprocess.run(["rustc", "--edition=2021", "--cfg", 'feature="display-uc8253"',

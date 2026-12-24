@@ -102,7 +102,7 @@ def trace(exe, *args):
 
 def run(work):
     extract(work)
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-UNDEBUG", "-DFREEINK_DEVICE_X3=1", "-I", work,
+    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-UNDEBUG", "-DFREEINK_DEVICE_X3=1", "-I", work, "-I", HERE,
                     "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "lib/Memory",
                     "-I", ROOT / "rust/crates/xp-ffi/include", "-I", ROOT / "rust/crates/xp-display/include",
                     "-c", work / "Options.cpp", "-o", work / "Options.o"], check=True)

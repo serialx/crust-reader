@@ -1,4 +1,4 @@
-//! The twelve-entry scratch and on-command encoding of ListBandPresentation::RowCuts.
+//! The twelve-entry scratch and on-command encoding of the former ListBandPresentation::RowCuts.
 use xp_ui::scene::{Command, Kind};
 
 #[derive(Clone, Copy, Default)]

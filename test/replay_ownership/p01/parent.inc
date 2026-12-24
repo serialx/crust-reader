@@ -7,7 +7,7 @@ bool BootSplashPresentation::replay(void* owner, PresentationSource::Use use, vo
   renderer.setOrientation(GfxRenderer::Portrait);
   const bool ready = prepareRows(renderer, rows);
   renderer.setOrientation(orientation);
-  if (ready) PresentationSource::deliver(rows, use, context, detached);
+  if (ready) deliverRows(rows, use, context, detached);
   return ready;
 }
 

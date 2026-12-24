@@ -18,4 +18,9 @@ extern "C" bool xp_native_restore_navigation(XpSplashReplay expectedSplash) {
   }
   return restorePopupUnderlay(renderer, origin);
 }
+
+// The calls of a Rust owner (app/scene/kept.rs), under the render lock.
+extern "C" PresentationSource::Replay xp_native_screen_mark() { return OwnedPresentation::mark(); }
+extern "C" void xp_native_screen_keep(OwnedPresentation* next) { renderer.handoffPresentation(next); }
+extern "C" bool xp_native_screen_release(const OwnedPresentation* screen) { return renderer.releaseKept(screen); }
 #endif

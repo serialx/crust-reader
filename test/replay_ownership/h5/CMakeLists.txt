@@ -1,7 +1,7 @@
-set(list_source ${REPO_ROOT}/src/components/ListBandPresentation)
+set(list_source ${REPO_ROOT}/test/replay_ownership/reference/recorder/components/ListBandPresentation)
 add_custom_command(OUTPUT native.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/extract.py
-  DEPENDS extract.py ${list_source}.h ${list_source}.cpp
+  DEPENDS extract.py ${list_source}.h ${list_source}.cpp ${REPO_ROOT}/src/components/UiPlanMetrics.h
     ${REPO_ROOT}/test/reader_lifecycle/test_popup_resource.py VERBATIM)
 add_custom_command(OUTPUT collector.o
   COMMAND ${XP_FFI_RUSTC} --edition=2021 --crate-type=lib --emit=obj -O -C panic=abort

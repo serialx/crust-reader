@@ -299,7 +299,7 @@ unsafe fn pending() -> Option<NonNull<Update>> {
 pub(in crate::app::epub) unsafe fn page() -> Option<NonNull<FrozenPage>> {
     let update = pending()?;
     let update = update.as_ref();
-    (!update.source.is_null() && update.source == xp_native_recorded_source())
+    (!update.source.is_null() && update.source == xp_native_recorded_source().cast())
         .then(|| NonNull::new(update.page))?
 }
 

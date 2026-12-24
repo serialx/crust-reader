@@ -72,7 +72,7 @@ def extract(work, edits):
     renderer = (ROOT / "lib/GfxRenderer/GfxRenderer.h").read_text()
     (work / "publication.inc").write_text(between(renderer, "  const PresentationSource* presentationSource() const {", "#endif"))
 
-    listing = source(COMPONENTS / "ListBandPresentation.cpp")
+    listing = source(HERE.parent / "reference/recorder/components/ListBandPresentation.cpp")
     scope = "ListBandPresentation::"
     (work / "list.cpp.inc").write_text("\n".join(
         ["namespace { constexpr int bandRows = residentpanel::bandRows;", definition(listing, "uint32_t digest("), "}",
@@ -121,7 +121,7 @@ def run(work, edits=()):
     rustc("--crate-type=staticlib", "-Copt-level=1", "-Cpanic=abort", "-Cdebug-assertions=on", work / "probe.rs", "-o", library)
     exe = work / "xtc"
     subprocess.run([os.environ.get("CXX", "c++"), *FLAGS, "-I", work, "-I", HERE, "-I", ROOT / "lib/Memory",
-                    "-I", ROOT / "lib/GfxRenderer", "-I", RUST / "xp-ffi/include", HERE / "Native.cpp",
+                    "-I", HERE.parent / "reference/recorder", "-I", ROOT / "lib/GfxRenderer", "-I", RUST / "xp-ffi/include", HERE / "Native.cpp",
                     library, "-ldl", "-pthread", "-o", exe], check=True)
     result = subprocess.run([exe], capture_output=True, encoding="utf-8", timeout=300)
     if result.returncode:

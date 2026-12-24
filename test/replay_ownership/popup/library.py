@@ -14,13 +14,11 @@ APP = CRATES / "xp-ffi/src/app"
 OVERLAY = APP / "scene/overlay.rs"
 
 
-LIST = "ListBandPresentation::"
-
-
 def lending(listing):
-    """The native text that ListBandPresentation::deliver needs: how a list lends its rows and its popups."""
-    return "\n".join((definition(listing, f"constexpr DetachedRows::Operations {LIST}WITHOUT_POPUPS{{") + ";",
-                      definition(listing, f"bool {LIST}popup("), definition(listing, f"inline void {LIST}lendRows(")))
+    """How the last native list lent its rows and its popups. `listing` is the frozen ListBandPresentation.cpp."""
+    scope = "ListBandPresentation::"
+    return "\n".join((definition(listing, f"constexpr DetachedRows::Operations {scope}WITHOUT_POPUPS{{") + ";",
+                      definition(listing, f"bool {scope}popup("), definition(listing, f"inline void {scope}lendRows(")))
 
 
 def library(work, text=Path.read_text):

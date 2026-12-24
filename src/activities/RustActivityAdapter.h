@@ -3,10 +3,6 @@
 #include <xp_ui.h>
 
 #include "Activity.h"
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-#include "components/SleepListSource.h"
-class ReaderChromeCommands;
-#endif
 
 // ActivityManager still owns navigation, results, and the one render task.
 // Derived facades own Rust state and any bounded scene arena for their visit.
@@ -66,23 +62,6 @@ class RustActivityAdapter : public Activity {
   bool consumeRejectedInput();
   virtual void cancelRejectedInput(const XpUiInput& input);
   bool paintRustScene(const XpUiScene& scene, bool publish = true);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
- public:
-  static bool replayFrame(GfxRenderer&, const XpUiBuffer&, const ListBandPresentation::Receipt&, const XpUiPaint&,
-                          ListBandPresentation::Freeze, PresentationSource::Use, void*, DetachedRows*);
-  static bool captureDialogUnderlay(const PresentationSource*, DetachedRows&);
-
- protected:
-  void renderRowList(ReaderChromeCommands& commands, ListBandPresentation::Receipt& receipt,
-                     ListBandPresentation::Freeze freeze, PresentationSource::Replay replay,
-                     bool (*build)(RustActivityAdapter&, XpUiScene&, RowCuts*));
-  bool tryBandList(const XpUiScene& scene, ListBandPresentation::Freeze freeze);
-  void renderBandList(ListBandPresentation::Freeze, ListBandPresentation::Receipt*, PresentationSource::Replay);
-  using WindowScreen = ListBandPresentation::WindowScreen;
-  bool tryBandList(const XpUiScene& scene, ListBandPresentation::Freeze freeze, ListBandPresentation::Receipt* receipt,
-                   PresentationSource::Replay replay, WindowScreen screen = WindowScreen::None, RowCuts* cuts = nullptr,
-                   XpChapterCuts* chapters = nullptr);
-#endif
   void finishPaintedScene(const XpUiScene& scene, bool publish);
   void publishRustScene(const XpUiScene& scene);
   XpUiInput sampleRustInput() const;

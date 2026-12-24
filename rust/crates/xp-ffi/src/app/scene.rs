@@ -51,77 +51,25 @@ pub(super) enum SimpleScreen {
     SettingsRoot,
     NetworkModes,
     Dialog,
-    Qr = 5,
-    Percent,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    Message = 8,
     Splash = 9,
     Crash,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     KoReader,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    Viewer = 13,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    XtcError = 15,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    XtcChapters,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    Details,
     Transfer = 18,
-    Update = 19,
 }
 pub(super) struct Painted<'a> {
     _scene: core::marker::PhantomData<&'a xp_ui::scene::Scene<'a>>,
-    #[cfg(all(
-        feature = "display-uc8253",
-        target_os = "none",
-        not(feature = "simple-band-compare")
-    ))]
-    native: Option<core::ptr::NonNull<core::ffi::c_void>>,
-}
-
-// Files also records resident lists in the comparison build.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
-extern "C" {
-    pub(super) fn xp_native_simple_band_prepare(
-        screen: SimpleScreen,
-        value: *const u8,
-        length: usize,
-        view: *const SceneView,
-        resources: *const Paint,
-        keyboard: *mut core::ffi::c_void,
-    ) -> *mut core::ffi::c_void;
-    pub(super) fn xp_native_simple_band_release(owner: *mut core::ffi::c_void);
-}
-
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
-impl Drop for Painted<'_> {
-    fn drop(&mut self) {
-        if let Some(native) = self.native {
-            unsafe { xp_native_simple_band_release(native.as_ptr()) }
-        }
-    }
 }
 
 impl Painted<'_> {
     pub(super) fn buffered() -> Self {
         Self {
             _scene: core::marker::PhantomData,
-            #[cfg(all(
-                feature = "display-uc8253",
-                target_os = "none",
-                not(feature = "simple-band-compare")
-            ))]
-            native: None,
         }
     }
 }
 
-/// The prepared native leaves own their pixels. Only the scene arrays are borrowed by the driver.
+/// Paint the scene into the frame buffer. No loan of the scene survives the call.
 #[inline(always)]
 pub(super) unsafe fn present<'a>(
     services: &abi::Resources,
@@ -153,25 +101,6 @@ pub(super) unsafe fn present_with_owner<'a>(
     _keyboard: *mut core::ffi::c_void,
 ) -> Option<Painted<'a>> {
     let view = wire(scene);
-    #[cfg(all(
-        feature = "display-uc8253",
-        target_os = "none",
-        not(feature = "simple-band-compare")
-    ))]
-    if _refresh != xp_ui::scene::Refresh::None {
-        if let Some(native) = core::ptr::NonNull::new(unsafe {
-            xp_native_simple_band_prepare(screen, title, 0, &view, resources, _keyboard)
-        }) {
-            return Some(Painted {
-                _scene: core::marker::PhantomData,
-                native: Some(native),
-            });
-        }
-        #[cfg(feature = "band-only")]
-        if matches!(screen, SimpleScreen::Splash | SimpleScreen::Crash) {
-            return None;
-        }
-    }
     (unsafe { simple_screen(services, screen, title, &view, resources) } != 0)
         .then(Painted::buffered)
 }

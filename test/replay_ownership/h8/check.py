@@ -1,4 +1,4 @@
-"""Compare each transaction to live list methods and the frozen parent trace."""
+"""Compare each transaction to the last native list methods and the frozen parent trace."""
 from difflib import unified_diff
 from hashlib import sha256
 import os
@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-SRC = ROOT / "src/components"
+SRC = HERE.parent / "reference/recorder/components"
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
 from test_popup_resource import definition, replace_once  # noqa: E402
 sys.path.insert(0, str(HERE.parent / "popup"))
@@ -26,7 +26,7 @@ def extract(work, source):
     chrome = (source / "ListBandChrome.cpp").read_text()
     # Expose the working frame for setup and prefix observations.
     frame = definition(header, "class ListBandPresentation {")
-    parts = [definition(header, "class UiPlanMetrics {") + ";",
+    parts = [definition((ROOT / "src/components/UiPlanMetrics.h").read_text(), "class UiPlanMetrics {") + ";",
              replace_once(frame, " private:", " public:") + ";"]
     start = listing.index("constexpr size_t planArrayOverhead")
     parts.append(listing[start:listing.index(";", start) + 1])
@@ -58,7 +58,7 @@ def run(work, harness=HERE, source=SRC):
     native = work / "native"
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-UNDEBUG", "-DFREEINK_DEVICE_X3=1",
                     "-DFREEINK_DEVICE_X4=1", "-DCONFIG_IDF_TARGET_ESP32C3=1", "-DFREEINK_BAND_ONLY=1",
-                    "-I", work, "-I", harness, "-I", source, "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "lib/Memory",
+                    "-I", work, "-I", harness, "-I", source, "-I", source.parent, "-I", ROOT / "src/components", "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "lib/Memory",
                     "-I", ROOT / "rust/crates/xp-ffi/include", harness / "Reference.cpp", loans,
                     "-ldl", "-pthread", "-o", native], check=True)
     rust = work / "rust"

@@ -35,10 +35,12 @@ pub(in crate::app) struct Source {
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(size_of::<Source>() == 8);
 
-// SleepRows.cpp defines both. The caller holds the render lock.
+// The caller holds the render lock. SleepRows.cpp defines them, RustActivityAdapter.cpp the root.
 extern "C" {
     /// Make `replay` with its owner the source of the screen.
     pub(in crate::app) fn xp_native_replay_publish(owner: Raw, replay: Replay);
     /// The source of the screen, or null.
     pub(in crate::app) fn xp_native_sleep_displayed() -> *const Source;
+    /// The source below a popup layer, or the source of the screen. Null if there is none.
+    pub(in crate::app) fn xp_native_recorded_source() -> *const Source;
 }

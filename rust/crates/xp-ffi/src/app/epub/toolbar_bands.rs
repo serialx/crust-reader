@@ -14,6 +14,7 @@ use super::{
 use crate::{
     app::{
         column_damage::History,
+        presentation_source::xp_native_recorded_source,
         scene::list::{xp_native_source_publish, Replay},
         stable_owner::allocate,
     },
@@ -46,7 +47,6 @@ enum Prepare {
 }
 extern "C" {
     fn xp_native_toolbar_prepare(operation: Prepare, request: Raw) -> bool;
-    fn xp_native_recorded_source() -> *const recipe::Source;
 }
 
 /// Name the receipt on the panel, or none. The toolbar arena keeps it until the next draw.
@@ -56,7 +56,7 @@ unsafe fn publish_source(source: *const recipe::Source) {
 
 /// The direct receipt on the panel, if this reader published it.
 unsafe fn previous_receipt(reader: &EpubSession) -> *const recipe::Source {
-    let source = xp_native_recorded_source();
+    let source = xp_native_recorded_source().cast::<recipe::Source>();
     let ours = source.as_ref().is_some_and(|s| {
         s.replay as usize == xp_toolbar_replay as Replay as usize
             && ptr::eq((*s.owner.get().cast::<Receipt>()).reader().cast(), reader)

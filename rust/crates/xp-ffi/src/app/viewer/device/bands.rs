@@ -3,10 +3,14 @@ use crate::app::startup::replay::xp_native_dialog_begin;
 use application::{
     epub::{replay_labels, ActionLabels, LabelledSource},
     popup::{over_bands, Place},
-    scene::{self, SimpleScreen},
 };
 use composed::Composed;
 use core::mem;
+
+extern "C" {
+    /// ViewerBands.cpp. Every operation has its own operands.
+    fn xp_native_viewer_prepare(operation: usize, operands: Raw) -> bool;
+}
 
 type Use = list::Use;
 type ReplayFn = list::Replay;
@@ -88,15 +92,7 @@ pub(super) enum Prepare {
     Drop,
 }
 pub(super) unsafe fn prepare(op: Prepare, args: Raw) -> bool {
-    !scene::xp_native_simple_band_prepare(
-        SimpleScreen::Viewer,
-        ptr::null(),
-        op as usize,
-        ptr::null(),
-        ptr::null(),
-        args,
-    )
-    .is_null()
+    xp_native_viewer_prepare(op as usize, args)
 }
 pub(super) fn raw<T>(item: &mut T) -> Raw {
     ptr::from_mut(item).cast()
@@ -108,7 +104,6 @@ fn confirmation(path: &[u8], selection: u8) -> Option<Composed> {
             tr(STR_SET_SLEEP_COVER_CONFIRM).data,
             split(path).1.as_ptr(),
             selection,
-            ptr::null_mut(),
         );
         Composed::adopt(frame.cast_mut())
     }

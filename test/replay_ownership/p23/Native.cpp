@@ -263,14 +263,12 @@ void p23_notice(const char* text, int32_t progress) {
   const PopupRequest request{text, reinterpret_cast<const Rect&>(box), progress, [](const GfxRenderer&) {}};
   xp_popup_submit(&request, nullptr, false);
 }
-void* xp_native_dialog_begin(void* layout, const char* heading, const char* name, uint8_t selection, void* out) {
-  if (layout || strcmp(heading, "Set?") || out) abort();
+void* xp_native_dialog_begin(void* layout, const char* heading, const char* name, uint8_t selection) {
+  if (layout || strcmp(heading, "Set?")) abort();
   trace << " dialog " << name << ' ' << int(selection);
   return makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{}).release();
 }
-void* xp_native_simple_band_prepare(int, const void*, size_t operation, const void*, const void*, void* operands) {
-  return viewer::prepare(operands, operation) ? operands : nullptr;
-}
+bool xp_native_viewer_prepare(size_t operation, void* operands) { return viewer::prepare(operands, operation); }
 #endif
 bool p23_labels(void* owner, PresentationSource::Replay root, PresentationSource::Replay page,
                 const ReaderActionLabels* labels, bool (*remember)(void*, const ReaderActionLabels&),

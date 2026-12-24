@@ -3,9 +3,8 @@
 //! There are two ways to draw one, and both end the deep route of the screen below before a label
 //! is recorded:
 //! - `show` makes a layer. It copies the rows of the screen below and can outlive its activity.
-//! - `above` adds the popup to a live source. A native list gives its checked frame away for it
-//!   (`Step::Take`). The viewer, a book page and the Rust list keep their frame, because it ends
-//!   with their route. They get the request while their rows are lent.
+//! - `above` adds the popup to a live source. The viewer, a book page and the Rust list get the
+//!   request while their rows are lent, because their frame ends with their route.
 //!
 //! The caller holds the render lock.
 extern crate alloc;
@@ -44,23 +43,8 @@ const NO_BAR: i16 = layers::NO_BAR;
 const ROWS: usize = 80;
 
 extern "C" {
-    /// ListBandPresentation.cpp. `Popup` and `Lend` always drop the frame.
-    fn xp_native_list_frame(step: Step, object: Raw, visit: Use, context: Raw) -> bool;
     fn freeink_x3_abandon_band();
     fn xp_native_screen_replace_pending(source: *mut DisplaySource) -> bool;
-}
-
-/// XpListFrame in PresentationSource.h.
-#[repr(u32)]
-enum Step {
-    /// The object is the lent rows. Only a live native list agrees, and `Rows::owner` is then ours.
-    Take,
-    /// The object is a taken frame, the context is the request.
-    Popup,
-    /// The object is a taken frame.
-    Lend,
-    /// The object is the detached rows of a source that got `Parent::defer`.
-    Finish,
 }
 
 /// Why a popup is not on the panel. A person sees no message, so the log has to tell.
@@ -85,8 +69,6 @@ pub(in crate::app) struct Request {
 struct Parent {
     changed: bool,
     sleep: bool,
-    /// A native list may leave its popups out. `Step::Finish` adds them.
-    defer: bool,
     owner: Raw,
     operations: *const Detach,
 }
@@ -465,7 +447,6 @@ unsafe fn capture(
             parent: Parent {
                 changed,
                 sleep,
-                defer: !repeat && !sleep,
                 owner: ptr::null_mut(),
                 operations: ptr::null(),
             },
@@ -490,13 +471,7 @@ unsafe fn capture(
             ptr::null_mut(),
             ptr::from_mut(&mut snap.parent).cast(),
             repeat,
-        ) && (!snap.parent.defer
-            || xp_native_list_frame(
-                Step::Finish,
-                ptr::from_mut(&mut snap.parent).cast(),
-                None,
-                ptr::null_mut(),
-            )))
+        ) && (repeat || sleep || !snap.parent.operations.is_null()))
     {
         if !white {
             return None;
@@ -707,21 +682,21 @@ unsafe extern "C" fn xp_popup_layer_destroy(head: *mut Head) {
 /// ListBandPresentation::Popup.
 #[repr(C)]
 struct Entry {
-    data: *const c_void,
+    message: *const u8,
     value: i16,
     kind: u8,
 }
-/// How a native list records one popup.
+/// How the viewer records one label.
 #[repr(C)]
 struct Recording {
     entry: *const Entry,
     budget: u32,
     generation: *mut u32,
-    underlay: u8,
+    /// A recorded scene is below, not an image or a white page.
     list: bool,
 }
 
-/// Record one popup above a native list. Null means that the plan or a font was refused.
+/// Record one label above a picture of the viewer. Null means that the plan or a font was refused.
 #[no_mangle]
 unsafe extern "C" fn xp_popup_record(request: *const Recording) -> *mut Plan {
     let request = &*request;
@@ -729,15 +704,7 @@ unsafe extern "C" fn xp_popup_record(request: *const Recording) -> *mut Plan {
     let Some(app) = crate::app::app() else {
         return ptr::null_mut();
     };
-    const STATUS: u8 = 1;
-    const BOOKMARKS: u8 = 2;
-    const SETTINGS: u8 = 3;
-    const OPTIONS: u8 = 3;
-    let header = if request.underlay == STATUS {
-        c"0123456789%: APM"
-    } else {
-        c"0"
-    };
+    const MESSAGE: u8 = 1;
     let page = target();
     let mut partial = false;
     record::popup(
@@ -745,36 +712,19 @@ unsafe extern "C" fn xp_popup_record(request: *const Recording) -> *mut Plan {
         request.budget as usize,
         &record::Below {
             font: ui_font(),
-            keep_list: request.underlay == BOOKMARKS
-                || request.underlay == SETTINGS && entry.kind == OPTIONS,
-            header: request.list.then_some(header),
+            keep_list: false,
+            header: request.list.then_some(c"0"),
         },
         &mut *request.generation,
         &mut partial,
         |message| super::list::log_failure(message),
-        &mut |plan| above_list(app, entry, plan),
+        &mut |plan| {
+            if entry.kind == MESSAGE {
+                popup::label(app, entry.message, entry.value, plan)
+            }
+        },
     )
     .map_or(ptr::null_mut(), Box::into_raw)
-}
-
-#[inline(never)]
-unsafe fn above_list(app: &App, entry: &Entry, plan: &mut Plan) {
-    use crate::app::epub::option_popup::layer;
-    match entry.kind {
-        1 => popup::label(app, entry.data.cast(), entry.value, plan),
-        2 => popup::record_bar(app, *entry.data.cast(), entry.value, plan),
-        3 => layer::live(app.resources, plan, entry.data, entry.value.into()),
-        // The page below a reader dialog has its own hints.
-        4 => layer::reader(app.resources, plan, entry.data, entry.value.into()),
-        5 | 6 => layer::saved(
-            app.resources,
-            plan,
-            entry.data,
-            entry.value.into(),
-            entry.kind == 5,
-        ),
-        _ => {}
-    }
 }
 
 /// How a live source answered a popup.
@@ -790,16 +740,23 @@ pub(in crate::app) enum Answer {
 /// One popup for the rows of a live source.
 struct Above<'a> {
     request: &'a Request,
-    frame: Raw,
     answer: Answer,
 }
-/// Take the frame of a live list, so that its deep route returns before the popup is recorded.
-/// Every other source gets the request while its rows are lent.
+#[no_mangle]
+unsafe extern "C" fn xp_popup_visit(context: Raw, rows: *mut Rows) {
+    let above = &mut *context.cast::<Above<'_>>();
+    above.answer = match (*rows).popup {
+        None => Answer::Unsupported,
+        Some(popup) if popup((*rows).owner, ptr::from_ref(above.request).cast()) => Answer::Drawn,
+        Some(_) => Answer::Refused,
+    };
+}
+
+/// Send one popup above a live source. It gets the request while its rows are lent.
 #[inline(never)]
-unsafe fn ask(source: *const Source, request: &Request) -> (Raw, Answer) {
+pub(in crate::app) unsafe fn above(source: *const Source, request: &Request) -> Answer {
     let mut above = Above {
         request,
-        frame: ptr::null_mut(),
         answer: Answer::Refused,
     };
     ((*source).replay)(
@@ -809,78 +766,7 @@ unsafe fn ask(source: *const Source, request: &Request) -> (Raw, Answer) {
         ptr::null_mut(),
         false,
     );
-    (above.frame, above.answer)
-}
-#[no_mangle]
-unsafe extern "C" fn xp_popup_visit(context: Raw, rows: *mut Rows) {
-    let above = &mut *context.cast::<Above<'_>>();
-    above.frame = taken(rows);
-    if !above.frame.is_null() {
-        return;
-    }
-    above.answer = match (*rows).popup {
-        None => Answer::Unsupported,
-        Some(popup) if popup((*rows).owner, ptr::from_ref(above.request).cast()) => Answer::Drawn,
-        Some(_) => Answer::Refused,
-    };
-}
-/// The frame of a live native list, or null for every other source.
-#[inline(always)]
-unsafe fn taken(rows: *mut Rows) -> Raw {
-    if xp_native_list_frame(Step::Take, rows.cast(), None, ptr::null_mut()) {
-        (*rows).owner
-    } else {
-        ptr::null_mut()
-    }
-}
-
-/// Send one popup above a live source.
-pub(in crate::app) unsafe fn above(source: *const Source, request: &Request) -> Answer {
-    let (frame, answer) = ask(source, request);
-    if frame.is_null() {
-        return answer;
-    }
-    let request = ptr::from_ref(request).cast_mut().cast();
-    if xp_native_list_frame(Step::Popup, frame, None, request) {
-        Answer::Drawn
-    } else {
-        Answer::Refused
-    }
-}
-
-struct Loan {
-    visit: Use,
-    context: Raw,
-    frame: Raw,
-}
-/// Lend the rows of a source. The rows of a live list are lent after its deep route has returned.
-#[inline(never)]
-pub(in crate::app) unsafe fn visit(source: *const Source, visit: Use, context: Raw) {
-    let mut loan = Loan {
-        visit,
-        context,
-        frame: ptr::null_mut(),
-    };
-    ((*source).replay)(
-        (*source).owner,
-        Some(xp_popup_loan_visit),
-        ptr::from_mut(&mut loan).cast(),
-        ptr::null_mut(),
-        false,
-    );
-    if !loan.frame.is_null() {
-        xp_native_list_frame(Step::Lend, loan.frame, visit, context);
-    }
-}
-#[no_mangle]
-unsafe extern "C" fn xp_popup_loan_visit(context: Raw, rows: *mut Rows) {
-    let loan = &mut *context.cast::<Loan>();
-    loan.frame = taken(rows);
-    if loan.frame.is_null() {
-        if let Some(visit) = loan.visit {
-            visit(loan.context, rows)
-        }
-    }
+    above.answer
 }
 
 /// Draw a label or a bar. The only entry for the popups of both languages.
@@ -928,7 +814,7 @@ unsafe fn submit(
     }
     if !canvas {
         let shown = xp_native_sleep_displayed();
-        // A live list keeps only the address of a label. A label in memory needs a copy.
+        // A live source keeps only the address of a label. A label in memory needs a copy.
         let lasting = request.message.is_null() || (XP_APP_TEXT_FACTS.flash)(request.message);
         if !shown.is_null()
             && lasting

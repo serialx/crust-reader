@@ -221,14 +221,13 @@ unsafe extern "C" fn xp_message_replay(
 }
 
 extern "C" {
-    /// Without a heading, forget the receipt in `layout`. Otherwise prepare the confirmation
+    /// Without a heading, forget the record in `layout`. Otherwise prepare the confirmation
     /// of the image viewer, which owns the returned frame. Null reports a refusal.
     pub(in crate::app) fn xp_native_dialog_begin(
         layout: Raw,
         heading: *const u8,
         body: *const u8,
         selection: u8,
-        out: Raw,
     ) -> *const c_void;
 }
 

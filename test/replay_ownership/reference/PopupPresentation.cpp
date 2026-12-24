@@ -117,7 +117,7 @@ class PopupPresentation final : public OwnedPresentation {
     const bool reusable = repeat && (!snap->parentRows || snap->parentRows.canReleasePixels());
     DetachedRows frozen;
     frozen.adopt(snap.release(), reusable ? twice : once);
-    PresentationSource::deliver(frozen, use, context, out);
+    deliverRows(frozen, use, context, out);
     return true;
   }
   static constexpr Operations LAYER{rows, destroy<PopupPresentation>};

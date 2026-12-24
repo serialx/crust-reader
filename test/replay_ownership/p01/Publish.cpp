@@ -7,6 +7,7 @@
 #include <cassert>
 #include <string>
 
+#include "../Deliver.h"
 #include "../h4/Layout.h"
 
 using Source = PresentationSource;

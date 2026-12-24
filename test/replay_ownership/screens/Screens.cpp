@@ -49,7 +49,7 @@ extern "C" bool lend_rows(uint32_t number, const void* receipt, DetachedRows* ou
   return lend(number + layers(*static_cast<const Receipt*>(receipt)), nullptr, nullptr, out);
 }
 extern "C" void deliver_rows(DetachedRows* rows, PresentationSource::Use use, void* context, DetachedRows* out) {
-  PresentationSource::deliver(*rows, use, context, out);
+  deliverRows(*rows, use, context, out);
   rows->~DetachedRows();
 }
 static int openLabels, nextBooks = 2;

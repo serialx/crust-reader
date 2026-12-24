@@ -171,9 +171,6 @@ class ListBandPresentation {
     int16_t value = INT16_MIN;
     Kind kind = Kind::Empty;
   };
-  struct Receipt {
-    mutable Popup popups[2]{};
-  };
   using Raster = bool (*)(void*, const XpGlyphTarget&);
   using Release = void (*)(void*);
   using Freeze = bool (*)(void*, ListBandPresentation&, const XpUiCommand&, XpUiRect);
@@ -193,14 +190,14 @@ class ListBandPresentation {
     trace << " frame-white";
     return !fails(counts.frame, script.frame);
   }
-  bool prepare(const XpUiPaint&, Freeze, bool) {
+  bool prepare(const XpUiPaint&, Freeze) {
     trace << " frame-scene";
     return !fails(counts.frame, script.frame);
   }
   bool stamp(void (*)(void*, const XpGlyphTarget*, const XpUiCommand*, XpUiRect), void*, const XpUiCommand&, XpUiRect) {
     return true;
   }
-  void replay(const Receipt& next, bool) { receipt = &next; }
+  void replay(Popup* labels) { shown = labels; }
   bool install() {
     trace << " frame-install";
     return true;
@@ -242,14 +239,14 @@ class ListBandPresentation {
   bool submit(const PopupRequest& request) {
     trace << " frame-popup " << (request.message ? request.message : "progress") << ' ' << request.progress;
     if (fails(counts.popup, script.popup, script.popups)) return false;
-    const unsigned at = receipt->popups[0].kind == Popup::Kind::Empty ? 0 : 1;
-    if (request.message) receipt->popups[at] = {request.message, INT16_MIN, Popup::Kind::Message};
+    const unsigned at = shown[0].kind == Popup::Kind::Empty ? 0 : 1;
+    if (request.message) shown[at] = {request.message, INT16_MIN, Popup::Kind::Message};
     return true;
   }
   Raster paint = nullptr;
   void* owner = nullptr;
   Release release = nullptr;
-  const Receipt* receipt = nullptr;
+  Popup* shown = nullptr;
 };
 #endif
 

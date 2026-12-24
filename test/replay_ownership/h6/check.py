@@ -1,4 +1,4 @@
-"""Drive H6 and the native list methods with H3's rows and H4's loan view."""
+"""Drive H6 and the last native list methods with H3's rows and H4's loan view."""
 from pathlib import Path
 import runpy
 import subprocess
@@ -13,7 +13,10 @@ from rust_host import cxx_command, rustc_cxx_link_args
 from test_popup_resource import definition
 
 
-def run(work, harness=HERE, source=ROOT / "src/components/ListBandPresentation.cpp"):
+RECORDER = HERE.parent / "reference/recorder/components"
+
+
+def run(work, harness=HERE, source=RECORDER / "ListBandPresentation.cpp"):
     native = source.read_text()
     names = ["uint32_t digest(", "struct ListBandPresentation::Frozen {",
              "size_t ListBandPresentation::planBytes(", "bool ListBandPresentation::releaseDetachedRows(",

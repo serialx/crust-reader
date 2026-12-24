@@ -111,9 +111,15 @@
         true
     }
     /// The settings list is always copied for repeated use.
-    #[no_mangle]
-    unsafe extern "C" fn xp_native_dialog_underlay(source: *const c_void, out: Raw) -> bool {
-        parent("list", source, out, true)
+    pub mod settings {
+        pub mod painted {
+            pub mod recorded {
+                use crate::app::*;
+                pub unsafe fn capture(source: *const c_void, out: Raw) -> bool {
+                    parent("list", source, out, true)
+                }
+            }
+        }
     }
 
     pub mod presentation_source;

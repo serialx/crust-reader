@@ -3,7 +3,7 @@ use super::{home_books, view, Bitmap, Command, Home, PaintContext, Rect, Resourc
 use crate::app::{
     column_damage::History,
     epub::children::list::HeaderSample,
-    presentation_source::Source,
+    presentation_source::{xp_native_recorded_source, Source},
     scene::list::{
         layered::{self, Installed, Published, Style, Underlay, Window},
         leaves::{self, Custom, Header, Leaf},
@@ -40,8 +40,6 @@ const _: () = {
 };
 
 extern "C" {
-    /// The source of the screen, or null.
-    fn xp_native_recorded_source() -> *const Source;
     /// Show a source again without its popups. app/scene/shown.rs.
     fn xp_screen_redraw(shown: *const Source) -> bool;
 }

@@ -86,16 +86,11 @@ impl Services for Device {
         kept::keep(slot, body, selection)
     }
     unsafe fn retire(slot: Raw) -> Raw {
-        super::xp_native_dialog_begin(slot, ptr::null(), ptr::null(), 0, ptr::null_mut()).cast_mut()
+        super::xp_native_dialog_begin(slot, ptr::null(), ptr::null(), 0).cast_mut()
     }
     unsafe fn label(kind: Owner, owner: Raw, handle: u32) -> *const u8 {
         crate::app::dialog::label(kind == Owner::Interval, owner, handle)
     }
-}
-
-extern "C" {
-    /// Copy the suspended settings list `source` into the DetachedRows `out`.
-    fn xp_native_dialog_underlay(source: *const c_void, out: Raw) -> bool;
 }
 
 /// The labels of the four buttons. The painter maps them to the current buttons and turns
@@ -160,7 +155,8 @@ unsafe fn capture_parent(facts: &Operands, out: Raw, repeat: bool) -> bool {
     if facts.kind == Owner::Percent {
         crate::app::epub::percent_page(facts.parent, out, repeat)
     } else {
-        xp_native_dialog_underlay(facts.parent, out)
+        // The suspended settings list below the interval.
+        crate::app::settings::painted::recorded::capture(facts.parent, out)
     }
 }
 

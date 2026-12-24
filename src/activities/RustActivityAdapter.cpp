@@ -1,16 +1,7 @@
 #include "RustActivityAdapter.h"
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-#include <Memory.h>
-#include <xp_ui_reader_chrome.h>
-#include <xp_ui_settings.h>
-
-#include "components/StatusPreviewSample.h"
-#include "components/UITheme.h"
-#include "reader/ReaderChromeListActivity.h"
-
 extern GfxRenderer renderer;
-extern MappedInputManager mappedInputManager;
 #endif
 
 #include "components/RustInputSnapshot.h"
@@ -197,89 +188,5 @@ void RustActivityAdapter::cancelRejectedInput(const XpUiInput& input) {
 }
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-[[gnu::noinline]] bool RustActivityAdapter::tryBandList(const XpUiScene& scene, ListBandPresentation::Freeze freeze) {
-  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
-  if (!frame || !frame->prepare(rustResources(), freeze) || !frame->install()) return false;
-  finishPaintedScene(scene, true);
-  LOG_INF("FBF", "%s bands=%u", name.c_str(), frame->bands());
-  return true;
-}
-
-[[gnu::noinline]] bool RustActivityAdapter::tryBandList(const XpUiScene& scene, ListBandPresentation::Freeze freeze,
-                                                        ListBandPresentation::Receipt* receipt,
-                                                        PresentationSource::Replay replay, WindowScreen screen,
-                                                        RowCuts* cuts, XpChapterCuts* chapters) {
-  if (!receipt) return tryBandList(scene, freeze);
-  ListBandPresentation::Receipt committed{{this, replay}, {}, 0, scene.command_count};
-  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
-  if (!frame) return false;
-  if (receipt) frame->record(committed, cuts);
-  frame->chapterCuts = chapters;
-  if (!frame->prepare(rustResources(), freeze, true) || !frame->install() ||
-      (screen != WindowScreen::None && !frame->listWindow(screen)))
-    return false;
-  finishPaintedScene(scene, true);
-  if (receipt) {
-    ::new (receipt) ListBandPresentation::Receipt(committed);
-    renderer.publishPresentation(&receipt->source);
-  }
-  LOG_INF("FBF", "%s bands=%u", name.c_str(), frame->bands());
-  return true;
-}
-
-bool RustActivityAdapter::replayFrame(GfxRenderer& renderer, const XpUiBuffer& buffer,
-                                      const ListBandPresentation::Receipt& receipt, const XpUiPaint& paint,
-                                      ListBandPresentation::Freeze freeze, PresentationSource::Use use, void* context,
-                                      DetachedRows* serial) {
-  if (renderer.presentationSource() != &receipt.source || !receipt.commands ||
-      receipt.commands > buffer.command_capacity)
-    return false;
-  const XpUiScene scene{buffer.commands, nullptr, nullptr, 1, receipt.commands, 0, 0, XP_UI_NONE, 0};
-  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
-  if (!frame) return false;
-  frame->replay(receipt);
-  if (!frame->prepare(paint, freeze, true) || !frame->reproducesOriginal()) return false;
-  return ListBandPresentation::deliver(std::move(frame), use, context, serial);
-}
-
 extern "C" const PresentationSource* xp_native_recorded_source() { return renderer.presentationSource(); }
-
-extern "C" bool xp_recorded_list_capture(const PresentationSource* source, DetachedRows* out);
-
-bool RustActivityAdapter::captureDialogUnderlay(const PresentationSource* source, DetachedRows& out) {
-  return xp_recorded_list_capture(source, &out);
-}
-
-void RustActivityAdapter::renderRowList(ReaderChromeCommands& commands, ListBandPresentation::Receipt& receipt,
-                                        ListBandPresentation::Freeze freeze, PresentationSource::Replay replay,
-                                        bool (*build)(RustActivityAdapter&, XpUiScene&, RowCuts*)) {
-  UiPlanMetrics metrics(renderer.getFontMap().raw());
-  if (!metrics.active()) {
-    renderBandList(freeze, &receipt, replay);
-    return;
-  }
-  RowCuts cuts;
-  if (renderer.presentationSource() == &receipt.source) cuts.read(commands.buffer().commands, receipt.commands);
-  renderer.forgetPresentation(&receipt.source);
-  XpUiScene scene{};
-  if (!build(*this, scene, &cuts)) {
-    rejectRustScene();
-    return;
-  }
-  if (tryBandList(scene, freeze, &receipt, replay, WindowScreen::List, &cuts))
-    cuts.save(commands.buffer().commands, scene.command_count);
-  else
-    paintRustScene(scene);
-}
-
-void RustActivityAdapter::renderBandList(ListBandPresentation::Freeze freeze, ListBandPresentation::Receipt* receipt,
-                                         PresentationSource::Replay replay) {
-  renderer.forgetPresentation(&receipt->source);
-  XpUiScene scene{};
-  if (!buildRustScene(scene)) {
-    rejectRustScene();
-    return;
-  }
-  if (!tryBandList(scene, freeze, receipt, replay, WindowScreen::List)) paintRustScene(scene);
-}
 #endif

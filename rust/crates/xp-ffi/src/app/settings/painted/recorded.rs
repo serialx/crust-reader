@@ -1,6 +1,7 @@
 //! The painted Settings lists as Rust lists. A list lends the unused end of its command
 //! arena until the activity forgets the source.
 use super::{PaintedList, SceneView};
+use crate::app::presentation_source::xp_native_recorded_source;
 use crate::{
     app::{
         abi, app,
@@ -58,10 +59,6 @@ const _: () = {
     assert!(size_of::<Recorded>() <= SLOTS * size_of::<Command>());
     assert!(align_of::<Recorded>() <= align_of::<Command>());
 };
-
-extern "C" {
-    fn xp_native_recorded_source() -> *const Source;
-}
 
 fn slot(commands: *mut Command, capacity: u16) -> Option<*mut Recorded> {
     if commands.is_null() || capacity as usize <= SLOTS {
@@ -393,8 +390,8 @@ unsafe fn copy(app: &'static App, record: *const Recorded, out: Raw) -> bool {
 
 /// Copy the list below a dialog. The dialog keeps this list suspended while it is
 /// shown, so the list need not be the source of the screen.
-#[no_mangle]
-unsafe extern "C" fn xp_recorded_list_capture(source: *const c_void, out: Raw) -> bool {
+#[inline(never)]
+pub(in crate::app) unsafe fn capture(source: *const c_void, out: Raw) -> bool {
     let source = source.cast::<Source>();
     if source.is_null() {
         return false;
@@ -416,7 +413,7 @@ unsafe extern "C" fn xp_recorded_list_replay(
     if visit.is_some() != out.is_null() {
         return false;
     }
-    let (Some(app), Some(record)) = (app(), loan(xp_native_recorded_source(), owner)) else {
+    let (Some(app), Some(record)) = (app(), loan(xp_native_recorded_source().cast(), owner)) else {
         return false;
     };
     // The repeat copy can fail before adoption. Fall back to a verified

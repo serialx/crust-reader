@@ -60,7 +60,7 @@ pub(in crate::app) enum Window {
     ReaderMenu,
 }
 impl Window {
-    /// WindowScreen in ListBandPresentation.h.
+    /// The former WindowScreen of ListBandPresentation.h.
     fn screen(self) -> Option<u8> {
         match self {
             Self::None => None,

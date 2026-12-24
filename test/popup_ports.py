@@ -2,20 +2,15 @@
 
 # RISC-V text section prefixes. Include data references, such as saved replay functions.
 ROOTS = dict(zip("SNAG", (
-    "Runtime.sleep_enter", "xp_native_restore_navigation", "xp_native_simple_band_prepare",
+    "Runtime.sleep_enter", "xp_native_restore_navigation", "xp_native_viewer_prepare",
     "xp_settings_shell_theme_reload",
 )))
-ROOTS.update(Z="XP_PLUGIN_OUTBOX",
-             L="xp_native_list_frame")
+ROOTS.update(Z="XP_PLUGIN_OUTBOX")
 SITES = {
-    # The Rust popup layer measures and draws the labels. A list frame records its popups through xp_popup_record.
-    "AGL": ("_ZN9BaseTheme11popupBounds",),
-    "AL": ("_ZN20ListBandPresentation12capturePopup", "_ZN20ListBandPresentation13restorePopups",
-           "_ZN20ListBandPresentation11submitPopup"),
-    "A": ("_ZN20ListBandPresentation7deliver",),
-    # Take, send, lend and finish have one export.
-    "L": ("_ZN20ListBandPresentation9sendPopup", "_ZN20ListBandPresentation4lend",
-          "_ZN20ListBandPresentation6finish"),
+    # The Rust popup layer measures and draws the labels. The viewer frame records its labels through xp_popup_record.
+    "AG": ("_ZN9BaseTheme11popupBounds",),
+    "A": ("_ZN20ListBandPresentation12capturePopup", "_ZN20ListBandPresentation13restorePopups",
+          "_ZN20ListBandPresentation11submitPopup", "_ZN20ListBandPresentation7deliver"),
     "G": ("_ZNK9BaseTheme9drawPopup",),
     "N": ("_Z20restorePopupUnderlay",),
     "S": ("_ZZN12SleepNetwork4joinEbENUlvE10_4_FUNEv",),

@@ -1,6 +1,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "../Deliver.h"
 #include "Layout.h"
 
 extern "C" {
@@ -132,7 +133,7 @@ struct Receipt final : OwnedPresentation {
     CHECK(use && !out && !repeat);
     DetachedRows loan;
     loan.adopt(&static_cast<Receipt*>(self)->frame, Frame::REPEAT);
-    deliver(loan, use, context, out);
+    deliverRows(loan, use, context, out);
     return true;
   }
   static constexpr Operations KIND{rows, destroy<Receipt>};

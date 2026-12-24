@@ -76,7 +76,6 @@
 #include "activities/RenderLock.h"
 #include "activities/settings/TextSettingsPreview.h"
 #include "components/HeaderBackTapTarget.h"
-#include "components/ListBandPresentation.h"
 #include "components/OptionPopup.h"
 #include "components/ResidentImageFrame.h"
 #include "components/RustInputSnapshot.h"
@@ -461,9 +460,7 @@ extern GfxRenderer renderer;
 #include <xp_ffi.h>
 
 #include "ReaderSleepPage.h"
-#include "components/ListBandPresentation.h"
 #include "components/ResidentImageFrame.h"
-#include "components/SleepListSource.h"
 // Mirrors ActionLabels in app/epub/render_resources.rs.
 struct ReaderActionLabels {
   static constexpr uint8_t noProgress = UINT8_MAX;
@@ -536,9 +533,9 @@ extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
 struct ReaderOptionAccess {
   struct Source {
     const OptionPopup* live;
-    const class SavedOptionDialog* saved;  // Rust reads the copy itself (option_popup/saved.rs).
-    int16_t selection;                     // Negative values follow the live widget.
-    bool title;                            // Otherwise the body is a centered message.
+    const void* saved;  // Rust reads its own copy (option_popup/saved.rs).
+    int16_t selection;  // Negative values follow the live widget.
+    bool title;         // Otherwise the body is a centered message.
   };
   int32_t (*begin)(const Source*, int16_t, XpAppText*, XpUiRect*);
   int32_t (*window)(const Source*, XpUiRect, int32_t, int32_t*);

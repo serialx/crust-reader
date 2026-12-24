@@ -51,7 +51,7 @@ std::unique_ptr<ListBandPresentation> prepareConfirmationFrame(GfxRenderer& rend
         },
         p, c, clip);
   };
-  if (!frame || !frame->prepare(bindings, freeze, true)) return {};
+  if (!frame || !frame->prepare(bindings, freeze)) return {};
   return frame;
 }
 #endif

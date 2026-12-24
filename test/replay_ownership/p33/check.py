@@ -53,9 +53,9 @@ def same(name, expected, actual):
 
 def layers_native(work, lib):
     h8 = load("h8")
-    h8.extract(work, ROOT / "src/components")
+    h8.extract(work, h8.SRC)
     exe = work / "native"
-    run(*CXX, "-I", work, "-I", h8.HERE, "-I", ROOT / "src/components", "-I", ROOT / "lib/GfxRenderer",
+    run(*CXX, "-I", work, "-I", h8.HERE, "-I", h8.SRC, "-I", h8.SRC.parent, "-I", ROOT / "src/components", "-I", ROOT / "lib/GfxRenderer",
         "-I", ROOT / "lib/Memory", "-I", ROOT / "rust/crates/xp-ffi/include", h8.HERE / "Reference.cpp", lib,
         "-ldl", "-pthread", "-o", exe)
     cases = "".join(line for line in (h8.HERE / "cases.txt").read_text().splitlines(True)
@@ -114,7 +114,7 @@ def saved(work, change=None):
         definition(access, anchor) for anchor in (
             "static int32_t start(const Source*", "static int32_t open(const Source*", "static XpAppText hit(const Source*",
             "static const char* borrow(", "static int32_t viewport(")))
-    popup = (ROOT / "src/components/OptionPopup.h").read_text()
+    popup = (HERE.parent / "reference/recorder/components/OptionPopup.h").read_text()
     copy = popup[popup.index("class SavedOptionDialog;"):]
     copy = copy[:copy.index("#endif")].replace("SavedOptionDialog", "RustCopy")
     (work / "copy.inc").write_text(replace_once(replace_once(
@@ -169,7 +169,7 @@ def frame(work, change=None):
 
 
 def progress(work, change=None):
-    """Compare the progress window with ProgressWindow.h and GfxRenderer::alignedWindow."""
+    """Compare the progress window with the last native ProgressWindow.h and GfxRenderer::alignedWindow."""
     gfx = (ROOT / "lib/GfxRenderer/GfxRenderer.cpp").read_text()
     header = (ROOT / "lib/GfxRenderer/GfxRenderer.h").read_text()
     (work / "window.inc").write_text(
@@ -183,7 +183,7 @@ def progress(work, change=None):
     (work / "progress.rs").write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", text))
     (work / "main.rs").write_text((HERE / "progress.rs").read_text())
     native, exe = work / "native", work / "progress"
-    run(*CXX, "-I", work, "-I", ROOT / "src/components", HERE / "Progress.cpp", "-o", native)
+    run(*CXX, "-I", work, "-I", HERE.parent / "reference/recorder/components", HERE / "Progress.cpp", "-o", native)
     run(*RUSTC, work / "main.rs", "-o", exe, capture_output=bool(change))
     expected, actual = (run(program, text=True, capture_output=True, timeout=60).stdout for program in (native, exe))
     if change and actual != expected:

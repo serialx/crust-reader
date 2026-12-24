@@ -102,6 +102,9 @@ mod app {
             pub owner: Raw,
             pub replay: unsafe extern "C" fn(Raw, Use, Raw, Raw, bool) -> bool,
         }
+        extern "C" {
+            pub fn xp_native_recorded_source() -> *const Source;
+        }
     }
     pub mod scene {
         pub mod shown_list {

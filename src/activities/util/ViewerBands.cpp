@@ -53,7 +53,7 @@ static_assert(sizeof(Compose) == 16 && sizeof(Lend) == 24);
     const auto& paint = *static_cast<const XpUiPaint*>(p);
     return paint.resource_valid(paint.context, h, g);
   };
-  if (!frame || !frame->prepare(bindings, freeze, true)) return false;
+  if (!frame || !frame->prepare(bindings, freeze)) return false;
   c.frame = frame.release();
   return true;
 }
@@ -73,15 +73,8 @@ static_assert(sizeof(Compose) == 16 && sizeof(Lend) == 24);
 [[gnu::noinline]] bool lend(Lend& l) {
   std::unique_ptr<Frame> frame(l.frame);
   const auto& loan = l.loan;
-  if (!l.popups) return Frame::deliver(std::move(frame), loan.use, loan.context, loan.detached);
-  Frame::Receipt receipt{};
-  receipt.popups[0] = l.popups[0];
-  receipt.popups[1] = l.popups[1];
-  frame->replay(receipt, false);
-  const bool ok = Frame::deliver(std::move(frame), loan.use, loan.context, loan.detached);
-  l.popups[0] = receipt.popups[0];
-  l.popups[1] = receipt.popups[1];
-  return ok;
+  frame->replay(l.popups);
+  return Frame::deliver(std::move(frame), loan.use, loan.context, loan.detached);
 }
 }  // namespace
 

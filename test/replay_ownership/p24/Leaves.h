@@ -68,9 +68,23 @@ struct RenderLock {
   bool ownsLock() const { return true; }
 };
 bool esp_ptr_in_drom(const char*) { return true; }
-#include "../reference/PopupRecord.inc"
-static GfxRenderer& popupRenderer(const RustRecording&) { return renderer; }
-static void popupHeaderMetrics() { abort(); }
+// The recorder of app/scene/overlay.rs over the plans of this harness. The viewer has labels only.
+extern "C" XpUiPlan* xp_popup_record(const RustRecording* request) {
+  const auto& popup = *request->entry;
+  CHECK(popup.kind == ListBandPresentation::Popup::Kind::Message);
+  const auto* fonts = renderer.getFontMap().raw();
+  std::unique_ptr<XpUiPlan> plan(xp_ui_plan_create(residentpanel::width(), residentpanel::height(), request->budget));
+  if (!plan || !xp_font_screen_pin_resident(fonts)) return nullptr;
+  const auto generation = fontTableGeneration.load(std::memory_order_acquire);
+  {
+    GfxRenderer::RecordScope record(renderer, *plan);
+    const auto bounds = BaseTheme::popupBounds(renderer, popup.message);
+    BaseTheme::paintPopup(renderer, popup.message, bounds);
+    if (popup.value != INT16_MIN) BaseTheme::paintPopupProgress(renderer, bounds, popup.value);
+  }
+  if (!xp_font_screen_end(fonts) || generation != fontTableGeneration.load(std::memory_order_acquire)) return nullptr;
+  return plan.release();
+}
 // The entry of the popup layer for a source that keeps its frame. popup/Sources.cpp runs the shipping text.
 extern "C" bool xp_popup_submit(const PopupRequest* request, const PresentationSource* provided, bool canvas) {
   const auto* source = provided ? provided : renderer.presentationSource();
@@ -130,8 +144,8 @@ const XpUiPaint* p24_paint() {
   return &paint;
 }
 // Row 25 keeps this entry for the viewer: a null layout, the heading, the file name and the button.
-void* xp_native_dialog_begin(void* layout, const char* heading, const char* name, uint8_t selection, void* out) {
-  CHECK(!layout && !strcmp(heading, "Set?") && !out);
+void* xp_native_dialog_begin(void* layout, const char* heading, const char* name, uint8_t selection) {
+  CHECK(!layout && !strcmp(heading, "Set?"));
   trace << " dialog " << name << ' ' << int(selection);
   uint32_t body = selection;
   for (const char* s = name; *s; ++s) body = hash(body, *s);
@@ -139,9 +153,7 @@ void* xp_native_dialog_begin(void* layout, const char* heading, const char* name
   const auto stamp = [](void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
     return frame.stamp(stampText, p, c, clip);
   };
-  if (!frame || !frame->prepare({nullptr, nullptr, nullptr, known, stampText}, stamp, true)) return nullptr;
+  if (!frame || !frame->prepare({nullptr, nullptr, nullptr, known, stampText}, stamp)) return nullptr;
   return frame.release();
 }
-void* xp_native_simple_band_prepare(int, const void*, size_t operation, const void*, const void*, void* operands) {
-  return viewer::prepare(operands, operation) ? operands : nullptr;
-}
+bool xp_native_viewer_prepare(size_t operation, void* operands) { return viewer::prepare(operands, operation); }

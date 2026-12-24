@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 COMPONENTS = ROOT / "src/components"
+RECORDER = ROOT / "test/replay_ownership/reference/recorder/components"
 REFERENCE = ROOT / "test/replay_ownership/reference"
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
 from test_popup_resource import definition
@@ -20,13 +21,13 @@ from theme_oracle import popup_parent, theme
 
 
 def generate(work):
-    header = (COMPONENTS / "ListBandPresentation.h").read_text()
-    source = (COMPONENTS / "ListBandPresentation.cpp").read_text()
+    header = (RECORDER / "ListBandPresentation.h").read_text()
+    source = (RECORDER / "ListBandPresentation.cpp").read_text()
     theme = (COMPONENTS / "themes/BaseTheme.cpp").read_text()
     (work / "replay_receipt.inc").write_text(definition(header, "void replay(const Receipt&"))
     (work / "popup.inc").write_text(definition(header, "struct Popup {") + ";\n")
     (work / "ko.inc").write_text((REFERENCE / "KOReaderFooter.inc").read_text())
-    parts = [definition(header, "class UiPlanMetrics {") + ";"]
+    parts = [definition((COMPONENTS / "UiPlanMetrics.h").read_text(), "class UiPlanMetrics {") + ";"]
     parts.extend(definition(theme, sig) for sig in (
         "Rect BaseTheme::popupBounds(", "void BaseTheme::paintPopup(", "Rect BaseTheme::paintPopupProgress("))
     start = source.index("constexpr size_t planArrayOverhead")
@@ -102,7 +103,7 @@ def main():
         work = Path(temp)
         generate(work)
         replay_methods(work)
-        listing = (COMPONENTS / "ListBandPresentation.cpp").read_text()
+        listing = (RECORDER / "ListBandPresentation.cpp").read_text()
         (work / "feed.inc").write_text(definition(listing, "uint32_t ListBandPresentation::feed("))
 
         # The native white notice and its entry are gone. Their last text drives the live recorder,
@@ -116,7 +117,7 @@ def main():
             signatures.append("ListBandPresentation::~ListBandPresentation(")
             (work / "white.inc").write_text("\n".join([white, *(definition(source, sig) for sig in signatures)]))
             native = work / "native"
-            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-I", work, "-I", ROOT / "src",
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-I", work, "-I", REFERENCE.parent, "-I", ROOT / "src",
                             "-I", ROOT / "lib/GfxRenderer", "-DFREEINK_DEVICE_X3=1", "-DWHITE_FEED_TEST",
                             "-I", ROOT / "rust/crates/xp-ffi/include", HERE / "PopupRecording.cpp",
                             "-o", native], check=True)

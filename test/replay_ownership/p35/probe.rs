@@ -166,6 +166,9 @@ mod app {
             pub owner: Raw,
             pub replay: Replay,
         }
+        extern "C" {
+            pub fn xp_native_recorded_source() -> *const Source;
+        }
     }
     pub mod network_modes {
         use super::*;
@@ -892,9 +895,9 @@ unsafe fn painted() {
             // The list below a dialog is no longer the source of the screen.
             world(|w| w.source = ptr::null());
             assert!(!replay(owner, Some(visit), context, ptr::null_mut(), false) && calls == 1 && log().is_empty());
-            assert!(recorded::xp_recorded_list_capture(slot.cast(), OUT));
+            assert!(recorded::capture(slot.cast(), OUT));
             assert_eq!(log(), format!("copy {copied} Now|{picture}"));
-            assert!(!recorded::xp_recorded_list_capture(ptr::null(), OUT));
+            assert!(!recorded::capture(ptr::null(), OUT));
         }
     }
 }

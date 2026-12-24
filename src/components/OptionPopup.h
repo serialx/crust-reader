@@ -173,10 +173,6 @@ class OptionPopup {
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   int currentSelection() const { return selectedIndex.load(); }
-  void publishGeometry() const {
-    interactions.publish();
-    uiReady = true;
-  }
 #endif
 
  private:
@@ -255,22 +251,3 @@ class OptionPopup {
   uint8_t paintedOrientation = 0;
 #endif
 };
-
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-// The texts of a widget for a picture that outlives it. Rust makes and draws them
-// (app/epub/option_popup/saved.rs, Dialog). Both blocks come from malloc.
-class SavedOptionDialog;
-extern "C" SavedOptionDialog* xp_option_copy(const OptionPopup* popup);
-class SavedOptionDialog {
- public:
-  static std::unique_ptr<SavedOptionDialog> capture(const OptionPopup& popup) {
-    return std::unique_ptr<SavedOptionDialog>(xp_option_copy(&popup));
-  }
-  SavedOptionDialog() = delete;
-  ~SavedOptionDialog() { free(storage); }
-  static void operator delete(void* copy) { free(copy); }
-
- private:
-  void* storage;
-};
-#endif

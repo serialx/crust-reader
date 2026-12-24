@@ -19,7 +19,7 @@ const ELLIPSIS: &[u8] = "…".as_bytes();
 /// The texts of a widget from the first visible row on.
 #[repr(C)]
 pub(super) struct Dialog {
-    /// The block of all texts. SavedOptionDialog in OptionPopup.h frees it, then the copy.
+    /// The block of all texts. `layer::Copy` frees it, then the copy.
     storage: *mut c_void,
     /// Caption, subject and body, then the rows from `first` on. Null draws nothing.
     texts: [*const u8; 3 + ROWS],

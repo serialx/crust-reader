@@ -13,6 +13,7 @@
 #include <memory>
 #include <sstream>
 
+#include "Deliver.h"
 #include "components/themes/lyra/Lyra3CoversTheme.h"
 #include "components/themes/roundedraff/RoundedRaffTheme.h"
 

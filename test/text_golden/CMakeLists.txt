@@ -87,11 +87,13 @@ target_link_options(BootSplashPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LIN
 target_link_libraries(BootSplashPixels PRIVATE xp_ffi_host)
 add_test(NAME BootSplashPixels COMMAND BootSplashPixels)
 
+# The last native recorder of lists and simple screens, kept as the pixel oracle of the Rust screens.
+set(RECORDER ${REPO_ROOT}/test/replay_ownership/reference/recorder)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/list_leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
   ${CMAKE_CURRENT_BINARY_DIR}/presentation_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/simple_owners.inc ${CMAKE_CURRENT_BINARY_DIR}/app_keyboard.inc ${CMAKE_CURRENT_BINARY_DIR}/splash_owner.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clock_methods.py ${REPO_ROOT}
           ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
-  DEPENDS clock_methods.py ${REPO_ROOT}/src/activities/RustHeader.cpp ${REPO_ROOT}/src/components/ScreenHeaderBands.cpp ${REPO_ROOT}/src/components/ListLeaves.cpp
+  DEPENDS clock_methods.py ${REPO_ROOT}/src/activities/RustHeader.cpp ${RECORDER}/components/ScreenHeaderBands.cpp ${RECORDER}/components/SimpleBands.cpp ${REPO_ROOT}/src/components/ListLeaves.cpp
           ${THEME_ORACLE_INPUTS} ${REPO_ROOT}/test/keyboard_oracle/layout_instrument.py
           ${REPO_ROOT}/src/activities/util/KeyboardEntryActivity.cpp ${REPO_ROOT}/src/activities/util/KeyboardLayoutSet.h ${REPO_ROOT}/src/activities/RustActivityAdapter.cpp
           ${REPO_ROOT}/test/ui_settings/native_oracle/SettingsUiActivity.cpp.txt ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
@@ -170,9 +172,9 @@ foreach(chrome ScreenBandChrome ScreenBandChromeX3)
 endforeach()
 target_sources(ScreenBandChromeX3 PRIVATE
   ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc
-  ${REPO_ROOT}/src/components/ListBandPresentation.cpp ${REPO_ROOT}/src/util/QrUtils.cpp
-  ${REPO_ROOT}/lib/QRCode/src/qrcode.c)
-target_include_directories(ScreenBandChromeX3 PRIVATE ${REPO_ROOT}/lib/QRCode/src)
+  ${RECORDER}/components/ListBandPresentation.cpp ${RECORDER}/util/QrUtils.cpp
+  ${REPO_ROOT}/src/components/UiPlanMetrics.cpp ${REPO_ROOT}/lib/QRCode/src/qrcode.c)
+target_include_directories(ScreenBandChromeX3 BEFORE PRIVATE ${RECORDER} ${REPO_ROOT}/lib/QRCode/src)
 target_compile_definitions(ScreenBandChromeX3 PUBLIC XP_HOME_BAND_TEST TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528 PRIVATE APP_OWNER_PIXELS)
 
 if(NOT APPLE)
@@ -290,11 +292,11 @@ if(TARGET SettingsTarget OR NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_D
 endif()
 
 if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
-  add_executable(HomeListBands HomeListBands.cpp SdGlyphGuard.cpp ${TEXT_GOLDEN_SOURCES} ${REPO_ROOT}/src/components/ListBandPresentation.cpp
+  add_executable(HomeListBands HomeListBands.cpp SdGlyphGuard.cpp ${TEXT_GOLDEN_SOURCES} ${RECORDER}/components/ListBandPresentation.cpp ${REPO_ROOT}/src/components/UiPlanMetrics.cpp
     ${PREPARED_TEXT_SOURCES} ${INSTRUMENTED}/RustUiRenderer.cpp ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
   target_sources(HomeListBands PRIVATE ${REPO_ROOT}/src/components/PreparedHeader.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc)
-  target_include_directories(HomeListBands PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
+  target_include_directories(HomeListBands PRIVATE ${RECORDER} ${CMAKE_CURRENT_BINARY_DIR}
     ${REPO_ROOT}/freeink-sdk/libs/assets/Icons/include $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
   target_compile_definitions(HomeListBands PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_DEFINITIONS>
     XP_FFI_HOST_FAULT_INJECTION XP_FBF_COMPARE=1 XP_HOME_BAND_TEST TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528)

@@ -49,8 +49,9 @@ def between(text, start, end):
 
 def native(work):
     components = ROOT / "src/components"
-    header = (components / "ListBandPresentation.h").read_text()
-    source = (components / "ListBandPresentation.cpp").read_text()
+    recorder = REFERENCE / "recorder/components"
+    header = (recorder / "ListBandPresentation.h").read_text()
+    source = (recorder / "ListBandPresentation.cpp").read_text()
     theme = (components / "themes/BaseTheme.cpp").read_text()
     labels = (REFERENCE / "ReaderActionPresentation.h").read_text()
     action = (REFERENCE / "ReaderActionPresentation.cpp").read_text()
@@ -62,7 +63,7 @@ def native(work):
     overhead = source[source.index("constexpr size_t planArrayOverhead"):]
     (work / "native.inc").write_text("\n".join([
         "#define FREEINK_BAND_ONLY 1",
-        definition(header, "class UiPlanMetrics {") + ";",
+        definition((components / "UiPlanMetrics.h").read_text(), "class UiPlanMetrics {") + ";",
         """struct ListBandPresentation {
   using Release = void (*)(void*);
   using Raster = bool (*)(void*, const XpGlyphTarget&);

@@ -16,6 +16,9 @@ from extract import definition
 from check import steps
 
 
+RECORDER = HERE.parent / "reference/recorder/components"
+
+
 def methods(src):
     components = src / "components"
     for name, signatures in (
@@ -34,7 +37,9 @@ def methods(src):
                                     'extern "C" void xp_native_preview_sample(']),
         ("ListLeaves.cpp", ['extern "C" void xp_native_list_map_labels(']),
     ):
-        source = (components / name).read_text()
+        # The two list files are the last native text. The others are shipping.
+        frozen = RECORDER / name
+        source = (frozen if frozen.exists() else components / name).read_text()
         for signature in signatures:
             body = definition(source, signature)
             if signature.startswith("struct "):

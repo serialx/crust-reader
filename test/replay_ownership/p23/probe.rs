@@ -127,7 +127,6 @@ mod app {
                     heading: *const u8,
                     body: *const u8,
                     selection: u8,
-                    out: Raw,
                 ) -> *const core::ffi::c_void;
             }
         }
@@ -214,20 +213,6 @@ mod app {
     }
     pub mod scene {
         use super::{xp_ui::ffi::*, Raw};
-        #[repr(C)]
-        pub enum SimpleScreen {
-            Viewer,
-        }
-        extern "C" {
-            pub fn xp_native_simple_band_prepare(
-                screen: SimpleScreen,
-                value: *const u8,
-                length: usize,
-                scene: *const SceneView,
-                paint: *const Paint,
-                operands: Raw,
-            ) -> Raw;
-        }
         pub mod list {
             include!("list.inc");
         }

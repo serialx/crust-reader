@@ -22,7 +22,6 @@ XpUiPlan* xp_ui_plan_create(uint16_t, uint16_t, size_t) { return makeUniqueNoThr
 void xp_ui_plan_drop(XpUiPlan* p) { delete p; }
 bool xp_ui_plan_ready(const XpUiPlan*) { return true; }
 size_t xp_ui_plan_bytes(const XpUiPlan*) { return 16; }
-uint32_t xp_ui_plan_signature(const XpUiPlan* p, uint32_t seed) { return hash(seed, p->drawn); }
 bool xp_ui_plan_replay(const XpUiPlan* p, const XpGlyphTarget* t) {
   if (p->clear) memset(t->buffer, 255, t->bufferLen);
   auto* out = t->buffer;
@@ -73,32 +72,5 @@ std::unique_ptr<Plans> planSlots(unsigned length) {
   return makeUniqueNoThrow<Plans>(length);
 }
 
-// The viewer has no option popup, saved dialog, header or chapter cut. popup/Sources.cpp brings its own widget.
-#ifndef POPUP_WIDGET
-class OptionPopup {
- public:
-  void paintFrozen(GfxRenderer&, int) const { abort(); }
-  void paintFrozenDialog(GfxRenderer&, int) const { abort(); }
-  void publishGeometry() const { abort(); }
-};
-#endif
-class SavedOptionDialog {
- public:
-};
-struct XpChapterCuts {
-  uint32_t generation;
-};
-struct RowCuts {
-  void invalidate() { abort(); }
-};
-struct StatusPreviewSample;
-namespace freeink {
-struct Icon;
-}
-namespace MappedInputManager {
-struct Labels;
-}
 #include "frame.inc"
-void ListBandPresentation::includeHeaderMetrics() { abort(); }
 bool ListBandPresentation::text(const XpUiCommand&, XpUiRect, const char*) { abort(); }
-bool ListBandPresentation::listWindow(WindowScreen, void*) { abort(); }

@@ -212,7 +212,7 @@ unsafe impl Host for NativeHost {
     }
     fn chrome(&self, command: &Command, clip: Rect, _title: &CStr, icon: u8) {
         if icon == 0 {
-            // SimpleBands and the comparison presentation intercept the header on C3.
+            // The Rust list and the comparison presentation intercept the header on C3.
             #[cfg(not(any(test, feature = "app-test", feature = "band-only")))]
             unsafe {
                 super::header::with_right_label(

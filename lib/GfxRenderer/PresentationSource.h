@@ -29,14 +29,6 @@ struct PresentationRows {
   bool paintRows(uint8_t* dest, int first, int rows) const { return paint(owner, dest, first, rows); }
 };
 
-// What the Rust popup layer (app/scene/overlay.rs) asks of a native list, see xp_native_list_frame.
-enum class XpListFrame : uint32_t {
-  Take,    // The visitor keeps the lent frame. Every source but a live native list refuses this.
-  Popup,   // Record and send one popup above a taken frame.
-  Lend,    // Lend the rows of a taken frame with its popups.
-  Finish,  // Add the popups to detached rows that a list gave without them.
-};
-
 // Frozen commands and masks can outlive the render lock and their activity.
 struct DetachedRows {
   struct Operations {
@@ -80,8 +72,6 @@ struct DetachedRows {
   bool allowChangedSource = false;
   // Operation input. A sleep loan may own compact redraw operands until power-down.
   bool forSleep = false;
-  // The popup layer adds the popups of a live list after the list route has returned.
-  bool deferPopups = false;
   bool prepare() {
     if (!operations) return false;
     if (!operations->prepare || operations->prepare(owner)) return true;
@@ -118,20 +108,6 @@ struct PresentationSource {
   using Replay = bool (*)(void*, Use, void*, DetachedRows*, bool repeat);
   void* owner;
   Replay replay;
-  static void deliver(DetachedRows& rows, Use use, void* context, DetachedRows* detached) {
-    if (detached) {
-      detached->swap(rows);
-      return;
-    }
-    PresentationRows source{&rows, [](void* p, uint8_t* out, int first, int count) {
-                              const auto* data = static_cast<const DetachedRows*>(p)->band(first, count);
-                              if (!data) return false;
-                              if (out != data) memcpy(out, data, count * residentpanel::stride());
-                              return true;
-                            }};
-    source.redrawScratch = rows.redrawScratch();
-    use(context, source);
-  }
   bool captureDetachedRows(DetachedRows& out, bool repeat = false) const {
     return replay(owner, nullptr, nullptr, &out, repeat);
   }

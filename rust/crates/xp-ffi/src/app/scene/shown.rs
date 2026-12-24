@@ -270,10 +270,12 @@ struct Redraw {
 pub(in crate::app) unsafe extern "C" fn xp_screen_redraw(shown: *const Source) -> bool {
     let mut redraw = Redraw { shown, done: false };
     // The replay holds an owned screen until this returns.
-    super::overlay::visit(
-        shown,
+    ((*shown).replay)(
+        (*shown).owner,
         Some(xp_screen_redraw_rows),
         ptr::from_mut(&mut redraw).cast(),
+        ptr::null_mut(),
+        false,
     );
     redraw.done
 }

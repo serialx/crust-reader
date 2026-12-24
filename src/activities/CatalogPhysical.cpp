@@ -20,7 +20,6 @@
 #if FREEINK_BAND_ONLY && FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include <HalDisplay.h>
 
-#include "components/ListBandPresentation.h"
 #endif
 #include "components/UIScale.h"
 #include "components/UITheme.h"

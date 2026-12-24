@@ -28,7 +28,7 @@ MODULES = {
     "modes": APP / "network_modes/kept.rs",
 }
 COMPONENTS = ROOT / "src/components"
-SCREENS = COMPONENTS / "NavigationList.cpp"
+RECORDER = HERE.parent / "reference/recorder/components"  # The last native list.
 FAULTS = (
     ("lent rows leak", "kept_list", "unsafe { (operations.release)(self.owner) }", ""),
     ("adopted rows are freed", "kept_list", "        rows.operations = ptr::null();\n", ""),
@@ -67,7 +67,7 @@ def build(work, fault=None):
     start = renderer.index("  const PresentationSource* presentationSource() const {")
     (work / "publication.inc").write_text(renderer[start:renderer.index("#endif", start)])
     (work / "PresentationSource.h").write_text((ROOT / "lib/GfxRenderer/PresentationSource.h").read_text())
-    header, screens = (COMPONENTS / "NavigationList.h").read_text(), SCREENS.read_text()
+    header, screens = ((RECORDER / f"NavigationList.{kind}").read_text() for kind in ("h", "cpp"))
     (work / "list.inc").write_text(
         header[header.index("class NavigationList :"):header.rindex("#endif")] +
         screens[screens.index("NavigationList::NavigationList("):screens.rindex("#endif")])
@@ -75,7 +75,7 @@ def build(work, fault=None):
     (work / "popup.inc").write_text(popup[popup.index("extern \"C\" bool xp_screen_redraw("):popup.rindex("#endif")])
     (work / "leaves.inc").write_text(definition(
         (ROOT / "src/activities/reader/RustEpubResources.cpp").read_text(), 'extern "C" void xp_native_source_publish('))
-    listing = (COMPONENTS / "ListBandPresentation.h").read_text()
+    listing = (RECORDER / "ListBandPresentation.h").read_text()
     (work / "receipt.inc").write_text("#include \"world.inc\"\nstruct Shipping {\n" + "\n".join(
         definition(listing, name) + ";" for name in ("struct Popup {", "struct Receipt {")) + "\n};\n")
     # The renderer, popup and list world of the kept screens.
@@ -97,7 +97,7 @@ def build(work, fault=None):
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter",
                     "-Wno-unused-function", "-Wno-unused-variable", "-fsanitize=address,undefined",
                     "-DFREEINK_DEVICE_X3=1", "-DFREEINK_DRIVER_UC8253_X3=1", "-DCONFIG_IDF_TARGET_ESP32C3=1",
-                    "-I", work, "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "lib/Memory",
+                    "-I", work, "-I", HERE, "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "lib/Memory",
                     "-I", ROOT / "rust/crates/xp-ffi/include", HERE / "Screens.cpp", archive, "-ldl", "-pthread",
                     "-o", exe], check=True)
     return subprocess.run([exe], capture_output=True, encoding="utf-8", timeout=60)

@@ -1,11 +1,9 @@
 // The shipping popup layer above each kind of source that can be on the panel.
 //
-// A live native list gives its frame away, so the popup is recorded after the list route has returned.
-// The other three keep their frame and must get the request itself, once, while their rows are lent:
-// the image viewer (the shipping native frame above an image), a book page and the Rust list. The last two are
-// doubles that read the request as render/actions.rs and list/layered.rs read it.
+// Each source keeps its frame and must get the request itself, once, while its rows are lent: the image viewer
+// (the shipping native frame above an image), a book page and the Rust list. The last two are doubles that read
+// the request as render/actions.rs and list/layered.rs read it.
 #define VIEWER_PASSES
-#define POPUP_WIDGET
 #include <functional>
 
 class GfxRenderer;
@@ -13,9 +11,6 @@ class OptionPopup {
  public:
   static constexpr uint32_t MARK = 0x4f505431;
   uint32_t mark = MARK, key = 7;
-  static inline int geometries = 0;
-  void paintFrozenDialog(GfxRenderer&, int) const { __builtin_trap(); }
-  void publishGeometry() const { ++geometries; }
 };
 #include "World.h"
 
@@ -89,7 +84,8 @@ bool xp_popup_submit(const PopupRequest*, const PresentationSource*, bool canvas
 
 extern "C" {
 void layer_draw(XpUiPlan* plan, uint8_t kind, const void* data, int16_t value) {
-  using Kind = ListBandPresentation::Popup::Kind;
+  // The kinds of p24/Leaves.h and popup/layer.rs.
+  enum class Kind { Message = 1, Progress, Options };
   drawDepth = depth;
   renderer.plan = plan;
   switch (Kind(kind)) {
@@ -159,8 +155,8 @@ static uint8_t over(uint8_t below, std::initializer_list<Label> labels) {
   return below;
 }
 
-enum Kind { NATIVE, VIEWER, PAGE, LAYERED };
-static const char* const names[] = {"native list", "image viewer", "book page", "Rust list"};
+enum Kind { VIEWER, PAGE, LAYERED };
+static const char* const names[] = {"image viewer", "book page", "Rust list"};
 static const OptionPopup widget;
 // The request that the caller sent. A source that gets another one stops the test.
 static const PopupRequest* sent;
@@ -169,32 +165,23 @@ static int requests;
 struct Screen {
   Kind kind;
   uint8_t base = 0;
-  ListBandPresentation::Receipt receipt{};
+  PresentationSource shown;
+  ListBandPresentation::Popup popups[2]{};
   bool supported = true, refuses = false;
   std::vector<Label> labels;  // Of the two doubles.
   int choice = -1;
 
   explicit Screen(Kind kind) : kind(kind) {
-    receipt.source = {this, replay};
-    if (kind == NATIVE) {
-      auto frame = list();
-      CHECK(frame);
-      frame->record(receipt);
-      CHECK(frame->install());
-      upload(renderer);
-      CHECK(frame->publishRecord() == source());
-      base = script.inverted ? ~panel[0] : panel[0];
-    } else {
-      base = 40 + kind;
-      memset(panel, script.inverted ? uint8_t(~base) : base, sizeof(panel));
-      renderer.publishPresentation(source());
-    }
+    shown = {this, replay};
+    base = 41 + kind;
+    memset(panel, script.inverted ? uint8_t(~base) : base, sizeof(panel));
+    renderer.publishPresentation(source());
     refreshes = 0;
   }
-  const PresentationSource* source() const { return &receipt.source; }
+  const PresentationSource* source() const { return &shown; }
   uint8_t picture() const {
     uint8_t value = base;
-    for (const auto& popup : receipt.popups)
+    for (const auto& popup : popups)
       if (popup.kind != ListBandPresentation::Popup::Kind::Empty)
         value =
             drawn([&](XpUiPlan* plan) { layer_draw(plan, uint8_t(popup.kind), popup.message, popup.value); }, value);
@@ -204,27 +191,6 @@ struct Screen {
   }
 
  private:
-  static std::unique_ptr<ListBandPresentation> list() {
-    static XpUiCommand commands[2];
-    static XpUiScene scene;
-    commands[0].kind = XP_UI_CLEAR;
-    commands[1].kind = XP_UI_BITMAP;
-    commands[1].resource = commands[1].generation = 1;
-    scene.commands = commands;
-    scene.command_count = 2;
-    static const auto known = [](void*, uint32_t handle, uint32_t generation) -> uint8_t {
-      return handle && generation;
-    };
-    static const auto ink = [](void*, const XpGlyphTarget*, const XpUiCommand*, XpUiRect) {
-      renderer.plan->draw('L', 3);
-    };
-    auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
-    const auto stamp = [](void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
-      return frame.stamp(ink, p, c, clip);
-    };
-    if (!frame || !frame->prepare({nullptr, nullptr, nullptr, known, ink}, stamp, true)) return nullptr;
-    return frame;
-  }
   struct Frozen {
     uint8_t value, strip[residentpanel::maxStride * residentpanel::bandRows];
   };
@@ -248,12 +214,6 @@ struct Screen {
       Route() { ++depth; }
       ~Route() { --depth; }
     } route;
-    if (self.kind == NATIVE) {
-      auto frame = list();
-      if (!frame) return false;
-      frame->replay(self.receipt);
-      return frame->reproducesOriginal() && ListBandPresentation::deliver(std::move(frame), use, context, out);
-    }
     if (out) return freeze(self.picture(), *out);
     uint8_t image[1]{self.base};
     if (self.kind == VIEWER) {
@@ -265,7 +225,7 @@ struct Screen {
         return true;
       };
       if (!frame || !frame->prepareRaster(paint, image, nullptr)) return false;
-      frame->replay(self.receipt, false);
+      frame->replay(self.popups);
       return ListBandPresentation::deliver(std::move(frame), use, context, nullptr);
     }
     PresentationRows rows{&self, [](void* p, uint8_t* out, int, int count) {
@@ -375,15 +335,15 @@ static uint8_t choose(const Screen& screen, const OptionPopup* options, int sele
 static void run(const std::function<void()>& test) {
   renderer.publishPresentation(nullptr);
   const int before = live;
-  OptionPopup::geometries = refreshes = logs = 0;
+  refreshes = logs = 0;
   test();
   renderer.publishPresentation(nullptr);
   renderer.handoffPresentation(nullptr);
   lastLog = {};
   CHECK(live == before && !abandoned);
 }
-// A native list records after its route. The others draw while their rows are lent.
-static void drewAt(Kind kind) { CHECK(drawDepth == (kind == NATIVE ? 0 : 1) && requests == (kind >= PAGE)); }
+// Every source draws while its rows are lent.
+static void drewAt(Kind kind) { CHECK(drawDepth == 1 && requests == (kind >= PAGE)); }
 
 static void inPlace(Kind kind) {
   Screen screen(kind);
@@ -477,9 +437,10 @@ static void provided(Kind kind) {
 static void options(Kind kind) {
   Screen screen(kind);
   const int answer = choose(screen, &widget, 2);
-  CHECK(answer == (kind == PAGE ? 2 : 0) && refreshes == (kind != PAGE));
-  if (kind == PAGE) {
-    CHECK(requests == 1);
+  // No option list opens above the viewer or a page with labels.
+  CHECK(answer == (kind == LAYERED ? 0 : 2) && refreshes == (kind == LAYERED));
+  if (kind != LAYERED) {
+    CHECK(requests == (kind == PAGE));
     return;
   }
   drewAt(kind);
@@ -487,18 +448,10 @@ static void options(Kind kind) {
     return drawn([&](XpUiPlan* plan) { layer_draw(plan, 3, &widget, selection); }, screen.base);
   };
   shows(picture(2));
-  CHECK(OptionPopup::geometries == (kind != LAYERED));
-  if (kind == VIEWER) return;
   // A second paint of the same widget replaces the first.
   CHECK(!choose(screen, &widget, 1));
   shows(picture(1));
   lends(picture(1));
-  // A message above the options.
-  const uint8_t below = screen.picture();
-  if (kind == NATIVE) {
-    CHECK(submit("Loading", 0) && !layer());
-    shows(over(below, {{"Loading", NO_BAR}}));
-  }
 }
 
 static void unsupported(Kind kind) {
@@ -529,7 +482,7 @@ static void loan(Kind kind) {
     read.value = line[0];
   };
   layer_visit(screen.source(), visitor, &read);
-  CHECK(read.visits == 1 && read.at == (kind == NATIVE ? 0 : 1) && read.value == screen.picture());
+  CHECK(read.visits == 1 && read.at == 1 && read.value == screen.picture());
 }
 
 // Refuse each block of a popup. It is on the panel, on the screen or on white, or the log tells why it is not.
@@ -545,7 +498,7 @@ static int refused(Kind kind, Entry entry, bool cover) {
       }
       const uint8_t below = cover ? over(screen.base, {{"First", NO_BAR}}) : screen.base;
       const auto* shown = renderer.displayedSource();
-      const int count = refreshes, popups = int(screen.receipt.popups[0].kind);
+      const int count = refreshes, popups = int(screen.popups[0].kind);
       allocations = 0;
       refuseAt = index;
       const bool ok = submit("New", 0, entry == PROVIDED ? screen.source() : nullptr, entry == CANVAS);
@@ -560,7 +513,7 @@ static int refused(Kind kind, Entry entry, bool cover) {
       if (!ok) {
         ++refusals;
         CHECK(reached && refreshes == count && renderer.displayedSource() == shown && logs == 1);
-        CHECK(int(screen.receipt.popups[0].kind) == popups);
+        CHECK(int(screen.popups[0].kind) == popups);
         shows(below);
       } else {
         CHECK(refreshes == count + 1 && !logs);
@@ -575,7 +528,7 @@ static int refused(Kind kind, Entry entry, bool cover) {
 }
 
 static void locked() {
-  Screen screen(NATIVE);
+  Screen screen(LAYERED);
   held = false;
   CHECK(submit("Loading", 0) && locks == 1 && unlocks == 1);
   CHECK(submit("Canvas", 0, nullptr, true) && locks == 1);  // Its caller has the lock.
@@ -601,7 +554,7 @@ int main() {
   lastLog.reserve(100);
   for (bool inverted : {false, true}) {
     script.inverted = inverted;
-    for (Kind kind : {NATIVE, VIEWER, PAGE, LAYERED}) {
+    for (Kind kind : {VIEWER, PAGE, LAYERED}) {
       run([&] { inPlace(kind); });
       for (bool canvas : {false, true}) run([&] { copied(kind, canvas); });
       run([&] { provided(kind); });

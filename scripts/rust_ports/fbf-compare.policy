@@ -1,19 +1,15 @@
 # The comparison uses buffered screens instead of resident sources.
 # Paths below are relative to rust/crates/xp-ffi/src/app/.
 release-only xp_native_splash_publish # Buffered startup publishes no direct band source.
-# Files uses reader-list navigation and resident band prepare/release in both modes.
-# XTC keeps both simple band imports for the runtime panel choice in comparison builds.
 release-only xp_native_next_labels # epub/children/end.rs:69 buffers the end of a book, so no end list is kept.
 release-only xp_native_next_label_free # The labels above are never read.
-release-only xp_native_dialog_underlay # startup/replay.rs:279 leaves out the dialog, the only caller.
-release-only xp_native_simple_band_release # No screen of this build holds a resident simple band.
 
 # Rust slots that this build leaves out. Each export must be absent.
-release-rustslot Crash.PresentationSource.replay xp_crash_replay # startup/replay.rs:139 leaves the record out. The report is buffered.
-release-rustslot Message.PresentationSource.replay xp_message_replay # startup/replay.rs:218 leaves the record out. The message is buffered.
-release-rustslot Dialog.PresentationSource.replay xp_dialog_replay # startup/replay.rs:279 leaves the module out. The dialog is buffered.
-release-rustslot KeptDelete.OwnedPresentation.rows xp_delete_kept_rows # startup/replay.rs:279 leaves out the dialog that it keeps.
-release-rustslot KeptDelete.OwnedPresentation.destroy xp_delete_kept_destroy # startup/replay.rs:279 leaves out the dialog that it keeps.
+release-rustslot Crash.PresentationSource.replay xp_crash_replay # startup/replay.rs:95 leaves the record out. The report is buffered.
+release-rustslot Message.PresentationSource.replay xp_message_replay # startup/replay.rs:174 leaves the record out. The message is buffered.
+release-rustslot Dialog.PresentationSource.replay xp_dialog_replay # startup/replay.rs:234 leaves the module out. The dialog is buffered.
+release-rustslot KeptDelete.OwnedPresentation.rows xp_delete_kept_rows # startup/replay.rs:234 leaves out the dialog that it keeps.
+release-rustslot KeptDelete.OwnedPresentation.destroy xp_delete_kept_destroy # startup/replay.rs:234 leaves out the dialog that it keeps.
 release-rustslot Qr.PresentationSource.replay xp_qr_replay # epub/children/qr.rs:285 leaves the module out.
 release-rustslot Keyboard.PresentationSource.replay xp_keyboard_replay # keyboard.rs:376 leaves the module out.
 release-rustslot Wifi.PresentationSource.replay xp_wifi_replay # wifi.rs:102 leaves the module out.

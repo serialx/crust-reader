@@ -1,7 +1,3 @@
-[src/activities/RustActivityAdapter.cpp]
-{{this, replay}, {}, 0, scene.command_count}
-publishPresentation(&receipt->source)
-ListBandPresentation::deliver(std::move(frame), use, context, serial)
 [src/activities/boot_sleep/SleepRows.cpp]
 source->captureDetachedRows(rows, repeat)
 rows.take(*owner, *ops)
@@ -27,44 +23,20 @@ XP_EPUB_OPTIONS{ ReaderOptionAccess::start, ReaderOptionAccess::open, ReaderOpti
 renderer.forgetDirectPresentation(storage)
 [src/activities/util/ViewerBands.cpp]
 Frame::deliver(std::move(frame), loan.use, loan.context, loan.detached)
-Frame::deliver(std::move(frame), loan.use, loan.context, loan.detached)
 [src/components/ListBandPresentation.cpp]
 display.setResidentTextSource(nullptr)
-frame.underlay->band(first, rows)
-DetachedRows::Operations ops{Frozen::band, [](void* p) { delete static_cast<Frozen*>(p); }, nullptr, nullptr, [](void* p) { return static_cast<Frozen*>(p)->scratch.get(); }, #ifndef XP_HOME_BAND_TEST [](void* p) -> size_t { return static_cast<Frozen*>(p)->planBytes; } #endif }
-auto prepared = [] { auto value = ops; value.allBandsPrepared = true; return value; }
-out.adopt(frozen.release(), guaranteed ? prepared : ops)
-DetachedRows::Operations ListBandPresentation::WITHOUT_POPUPS{ nullptr, [](void* p) { delete static_cast<ListBandPresentation*>(p); }}
-PresentationRows rows{this, [](void* owner, uint8_t* dst, int first, int count) { auto& frame = *static_cast<ListBandPresentation*>(owner); #ifndef XP_HOME_BAND_TEST if (frame.popupsDeferred && !frame.restorePopups()) return false; #endif return frame.paintRows(dst, first, count); }}
-use(context, rows)
+DetachedRows::Operations ops{Frozen::band, [](void* p) { delete static_cast<Frozen*>(p); }, nullptr, nullptr, [](void* p) { return static_cast<Frozen*>(p)->scratch.get(); }, [](void* p) -> size_t { return static_cast<Frozen*>(p)->planBytes; }, true}
+out.adopt(frozen.release(), ops)
 ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation> frame, PresentationSource::Use use, void* context, DetachedRows* serial)
-serial->adopt(frame.release(), WITHOUT_POPUPS)
-page.planBytes()
-display.deferResidentBaseline(baseline)
+PresentationRows rows{frame.get(), [](void* owner, uint8_t* dst, int first, int count) { auto& frame = *static_cast<ListBandPresentation*>(owner); if (frame.popupsDeferred && !frame.restorePopups()) return false; return frame.paintRows(dst, first, count); }}
+use(context, rows)
 request.refresh(renderer)
-publishPresentation(&original->source)
-publishPresentation(&recording->source)
-source = {sizeof(source), this, strip(), static_cast<uint32_t>(residentpanel::bandBytes()), bandRows, static_cast<uint16_t>(residentpanel::width()), feed}
-display.setResidentTextSource(&source, replacePendingBaseline)
+source = {sizeof(source), this, scratch.get(), static_cast<uint32_t>(residentpanel::bandBytes()), bandRows, static_cast<uint16_t>(residentpanel::width()), feed}
+display.setResidentTextSource(&source)
 display.setResidentTextSource(nullptr)
-rows.popup != popup
-frame.taken = frame.outlivesRoute();
-operations != &WITHOUT_POPUPS
-rows.adopt(owner, *operations)
-XpListFrame::Take
-XpListFrame::Popup
-XpListFrame::Lend
-XpListFrame::Finish
-[src/components/NavigationList.cpp]
-this->receipt.source = {}
-NavigationList::handoff(GfxRenderer& renderer, NavigationList* next)
-handoffPresentation(next)
-ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows)
-rebuild(self, frozen)
-PresentationSource::deliver(frozen, use, context, detached)
-handoffPresentation(next)
 [src/components/PopupPresentation.cpp]
 renderer.isDirectPresentation(origin, expectedSplash)
+handoffPresentation(next)
 [src/components/ResidentImageFrame.cpp]
 DetachedRows::Operations ops{ [](void* raw, int, int) -> const uint8_t* { return static_cast<WhitePage*>(raw)->band.get(); }, [](void* raw) { delete static_cast<WhitePage*>(raw); }, WhitePage::prepare, [](void* raw) { static_cast<WhitePage*>(raw)->band.reset(); }}
 detached->adopt(page.release(), ops)
@@ -76,19 +48,6 @@ planes.paint_plane = feedPlane;
 planes.source = {sizeof(planes), this, sharedStrip ? sharedStrip : scratch.get(), static_cast<uint32_t>(residentpanel::stride() * ROWS), ROWS, static_cast<uint16_t>(residentpanel::width()), feed}
 display.setResidentTextSource(&planes.source, replacePendingBaseline)
 self.paint(self.context, band, plane)
-[src/components/SimpleScreenPresentation.cpp]
-RustActivityAdapter::captureDialogUnderlay(source, *out)
-[src/components/SleepListSource.cpp]
-receipt.source = {}
-underlay.prepare()
-leaf.prepared.release(leaf.prepared.owner)
-leaf.prepared.acquire(renderer, command, leaf)
-ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &pixels)
-leaf.custom(renderer, frame, c, clip, leaf)
-DetachedRows::Operations ops{ [](void* raw, int y, int rows) { return static_cast<SleepList*>(raw)->pixels.band(y, rows); }, [](void* raw) { delete static_cast<SleepList*>(raw); }, SleepList::prepare, [](void* raw) { auto& list = *static_cast<SleepList*>(raw); list.pixels.reset(); if (list.underlay) list.underlay.releasePixels(); }, [](void* raw) { return static_cast<SleepList*>(raw)->pixels.redrawScratch(); }, [](void* raw) { return static_cast<SleepList*>(raw)->pixels.planBytes(); }}
-DetachedRows::Operations once{ops.band, ops.release, nullptr, nullptr, ops.redrawScratch, ops.planBytes}
-underlay.canReleasePixels()
-out.adopt(list.release(), repeat ? ops : once)
 [src/components/themes/BaseTheme.cpp]
 xp_popup_submit(const PopupRequest* request, const PresentationSource* provided, bool canvas)
 xp_popup_submit(&request, nullptr, false)
@@ -159,9 +118,6 @@ operations->band(owner, first, count)
 operations->release(owner)
 void* owner;
 Replay replay;
-PresentationRows source{&rows, [](void* p, uint8_t* out, int first, int count) { const auto* data = static_cast<const DetachedRows*>(p)->band(first, count); if (!data) return false; if (out != data) memcpy(out, data, count * residentpanel::stride()); return true; }}
-rows.redrawScratch()
-use(context, source)
 replay(owner, nullptr, nullptr, &out, repeat)
 replay(owner, use, context, nullptr, false)
 struct Operations { bool (*rows)(OwnedPresentation*, Use, void*, DetachedRows*, bool repeat); void (*destroy)(OwnedPresentation*); }
@@ -343,7 +299,6 @@ physical::publish(page, replay)
 physical::source(ptr::null_mut())
 fn xp_dictionary_feed(raw: Raw, out: *mut u8, first: u16, rows: u16)
 [rust/crates/xp-ffi/src/app/epub/children/publication_physical.rs]
-xp_native_recorded_source()
 xp_native_recorded_source()
 xp_native_sleep_displayed()
 xp_native_replay_publish(owner, replay)
@@ -548,7 +503,6 @@ publish_source(if complete { update.source } else { previous })
 xp_native_toolbar_prepare(Prepare::Defer, baseline.cast())
 [rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs]
 xp_native_toolbar_prepare(operation: Prepare, request: Raw)
-xp_native_recorded_source()
 xp_native_source_publish(source.cast())
 xp_native_recorded_source()
 s.replay as usize == xp_toolbar_replay as Replay as usize
@@ -698,6 +652,7 @@ struct Operations { pub(in crate::app) band: unsafe extern "C" fn(Raw, i32, i32)
 struct Source { pub(in crate::app) owner: Raw, pub(in crate::app) replay: Replay, }
 fn xp_native_replay_publish(owner: Raw, replay: Replay)
 fn xp_native_sleep_displayed()
+fn xp_native_recorded_source()
 [rust/crates/xp-ffi/src/app/scene/kept.rs]
 struct Operations { pub(in crate::app) rows: unsafe extern "C" fn(*mut Head, Use, Raw, Raw, bool) -> bool, pub(in crate::app) destroy: unsafe extern "C" fn(*mut Head), }
 [rust/crates/xp-ffi/src/app/scene/kept_list.rs]
@@ -745,7 +700,6 @@ xp_native_splash_adopt( out, Box::into_raw(frozen).cast(), if guaranteed { &PREP
 let mut rows = Rows { owner: ptr::from_mut(&mut owner.frame.frozen).cast(), paint: xp_detached_paint, popup: None, scratch: ptr::null_mut(), }
 visit(context, &mut rows)
 [rust/crates/xp-ffi/src/app/scene/overlay.rs]
-fn xp_native_list_frame(step: Step, object: Raw, visit: Use, context: Raw)
 fn xp_native_screen_replace_pending(source: *mut DisplaySource)
 (ops.release)(self.owner)
 static LAYER: kept::Operations = kept::Operations { rows: xp_popup_layer_rows, destroy: xp_popup_layer_destroy, }
@@ -755,7 +709,6 @@ xp_native_screen_replace_pending(&mut source)
 (request.refresh)(renderer())
 xp_native_source_publish(self.layer.source())
 .replay)( (*root).owner, None, ptr::null_mut(), ptr::from_mut(&mut snap.parent).cast(), repeat, )
-xp_native_list_frame( Step::Finish, ptr::from_mut(&mut snap.parent).cast(), None, ptr::null_mut(), )
 layer.replace_root(ptr::null())
 layer.replace_root(root)
 fn xp_popup_layer_feed(raw: Raw, out: *mut u8, first: u16, rows: u16)
@@ -770,19 +723,12 @@ static TWICE: Detach = Detach { prepare: Some(xp_popup_layer_prepare), release_p
 fn xp_popup_layer_paint(raw: Raw, out: *mut u8, first: i32, rows: i32)
 fn xp_popup_layer_rows( head: *mut Head, visit: Use, context: Raw, out: Raw, repeat: bool, )
 let mut rows = Rows { owner: ptr::from_mut(&mut *snap).cast(), paint: xp_popup_layer_paint, popup: None, scratch, }
-visit(context
 xp_native_splash_adopt( out, Box::into_raw(snap).cast(), if reusable { &TWICE } else { &ONCE }, )
 fn xp_popup_layer_destroy(head: *mut Head)
 fn xp_popup_record(request: *const Recording)
-.replay)( (*source).owner, Some(xp_popup_visit), ptr::from_mut(&mut above).cast(), ptr::null_mut(), false, )
 fn xp_popup_visit(context: Raw, rows: *mut Rows)
 popup((*rows)
-xp_native_list_frame(Step::Take, rows.cast(), None, ptr::null_mut())
-xp_native_list_frame(Step::Popup, frame, None, request)
-.replay)( (*source).owner, Some(xp_popup_loan_visit), ptr::from_mut(&mut loan).cast(), ptr::null_mut(), false, )
-xp_native_list_frame(Step::Lend, loan.frame, visit, context)
-fn xp_popup_loan_visit(context: Raw, rows: *mut Rows)
-visit(loan
+.replay)( (*source).owner, Some(xp_popup_visit), ptr::from_mut(&mut above).cast(), ptr::null_mut(), false, )
 fn xp_popup_submit( request: *const Request, provided: *const Source, canvas: bool, )
 [rust/crates/xp-ffi/src/app/scene/shown/saved.rs]
 xp_native_screen_seed(pixels: *const u8)
@@ -802,7 +748,7 @@ fn xp_screen_plane(raw: Raw, out: *mut u8, y: u16, rows: u16, _: u8)
 xp_native_screen_replace_pending(source)
 xp_native_source_publish(shown.cast())
 fn xp_screen_redraw(shown: *const Source)
-overlay::visit( shown, Some(xp_screen_redraw_rows), ptr::from_mut(&mut redraw).cast(), )
+((*shown).replay)( (*shown).owner, Some(xp_screen_redraw_rows), ptr::from_mut(&mut redraw).cast(), ptr::null_mut(), false, )
 fn xp_screen_redraw_rows(raw: Raw, rows: *mut Rows)
 epub.source(source)
 xp_native_source_publish(redraw.shown.cast())
@@ -839,7 +785,6 @@ xp_native_simple_current(slot.cast())
 sleep_copy::capture(app, &COPY, receipt, below, First::Now, rows, || { commands(scene, status, describe) })
 kept_list::deliver(rows, visit, context, out)
 [rust/crates/xp-ffi/src/app/settings/painted/recorded.rs]
-xp_native_recorded_source()
 Memo::finish(memo, self.installed, source, self.name)
 replay: Some(xp_recorded_list_replay),
 layered::prepare( app, &painted(slice::from_raw_parts(view.commands, used)), &labels.recorder(), labels.style(), window, ptr::null_mut(), )
@@ -848,11 +793,11 @@ ptr::fn_addr_eq((*source).replay?, xp_recorded_list_replay as Replay)
 loan(source, (*source).owner)
 copy(app: &'static App, record: *const Recorded, out: Raw)
 sleep_copy::described( app, slice::from_raw_parts(record.commands, record.count.into()), &record.memo.receipt, record.memo.sample, underlay, sleep_copy::First::Now, out, &mut |command| labels.leaf(command), )
-fn xp_recorded_list_capture(source: *const c_void, out: Raw)
+fn capture(source: *const c_void, out: Raw)
 loan(source, (*source).owner)
 copy(app, record, out)
 fn xp_recorded_list_replay( owner: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
-loan(xp_native_recorded_source(), owner)
+loan(xp_native_recorded_source().cast(), owner)
 copy(app, record, out)
 layered::reproduce( app, &painted(commands), &labels.recorder(), labels.style(), &memo.receipt, memo.signature, )
 [rust/crates/xp-ffi/src/app/settings/painted.rs]
@@ -918,8 +863,8 @@ S::label((*shown).kind, (*shown).owner, BODY)
 S::keep(layout, body, selection)
 S::retire(layout)
 xp_native_simple_current(slot)
-xp_native_dialog_begin(slot, ptr::null(), ptr::null(), 0, ptr::null_mut())
-xp_native_dialog_underlay(facts.parent, out)
+xp_native_dialog_begin(slot, ptr::null(), ptr::null(), 0)
+recorded::capture(facts.parent, out)
 replay: xp_dialog_replay,
 shown_list::below(|rows| { capture_parent(&facts, rows, false) })
 shown_list::show(app, scene, &describe, below, layout.cast(), screen)
@@ -976,8 +921,10 @@ shown_list::lend(again, shown, visit, context, out)
 shown_list::copy(app, commands, &mut leaves, shown, First::Now, out)
 shown_list::again(app, commands, &mut leaves, shown)
 [rust/crates/xp-ffi/src/app/viewer/device/bands.rs]
+xp_native_viewer_prepare(operation: usize, operands: Raw)
 Source { owner: Raw, replay: ReplayFn, }
 Source { owner: ptr::null_mut(), replay: rows::white, }
+xp_native_viewer_prepare(op as usize, args)
 LabelledSource { owner: p, root: Self::replay, page: Self::bare, labels: *r.labels.get(), remember: Self::remember, }
 replay_labels(&source, use_rows, context, detached, repeat)
 rows::image(page.take(), loan.use_rows, loan.context, loan.detached)

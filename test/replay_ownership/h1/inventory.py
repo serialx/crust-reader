@@ -65,7 +65,7 @@ def locks(root):
     for key in sorted(rustslots.keys() - policy["rustslot"].keys()):
         yield f"release only {key}"
     for key in sorted(callbacks | set(policy["callback"])):
-        if re.search(r"splash_|restore_navigation|sleep_capture|replay_publish|screenshot|display_source|band|keyboard_rows|"
+        if re.search(r"splash_|restore_navigation|sleep_capture|replay_publish|screenshot|display_source|band|viewer_prepare|keyboard_rows|"
                      r"popup_show|toolbar", key):
             yield f"callback {key}"
     for key, targets in sorted(policy["dispatch"].items()):
@@ -84,9 +84,9 @@ NATIVE = (
     r"PresentationSource(?: \w+)?\{|(?:\w+\.|\w+->)*source = \{|directSource = \{",
     r"\{(?=\{(?:owner, replay|&list, replay|this, replay))",
     r"^.*(?:\.replay|->replay|source\.owner|source->owner)\s*=(?!=).*",
-    r"\b(?:publishPresentation|handoffPresentation|NavigationList::handoff|paintPage|(?:\w+\.)?use)\(",
+    r"\b(?:publishPresentation|handoffPresentation|paintPage|(?:\w+\.)?use)\(",
     r"(?:root\(\)|[\w.]+)(?:->|\.)(?:withPresentationRows|captureDetachedRows|adopt|popup|band|releasePixels)\(",
-    r"\b(?:PresentationSource::deliver|request\.refresh|renderer\.forgetDirectPresentation|display\.pendingResidentBaseline)\(",
+    r"\b(?:request\.refresh|renderer\.forgetDirectPresentation|display\.pendingResidentBaseline)\(",
     r"(?:ListBandPresentation|Frame)::deliver\(",
     r"display\.(?:setResidentTextSource|setFrameSource|deferResidentBaseline)\(",
     r"^.*(?:->replay [!=]=|\.paint_plane =|replay = replayRecordedList|->paintRows\(|\.display_source =)[^{\n]*",
@@ -117,16 +117,13 @@ EXTRA = {
     ),
     "GfxRenderer.h": (r"(?:lastSource|navigationOrigin_|directSource\.owner) = [^;]+;|std::exchange\(navigationOrigin_",),
     "PopupPresentation.cpp": (r"renderer\.isDirectPresentation\(",),
-    # The contract of the popup layer with a live list: which frame it takes, and what it does with it.
-    "ListBandPresentation.cpp": (r"XpListFrame::\w+|frame\.taken = [^;]+;|rows\.popup != popup|operations != &WITHOUT_POPUPS",),
     "BaseTheme.cpp": (r"xp_popup_submit\(",),
     "app/scene/overlay.rs": (
         r"static \w+: (?:kept::Operations|Detach) = [^{]+\{|fn xp_\w+\(|let mut rows = Rows \{",
-        r"xp_native_(?:list_frame|splash_adopt|screen_replace_pending)\(|\.replay\)\(|\(request\.refresh\)\(",
-        r"\(ops\.\w+\)\(|\bvisit\((?:context|loan)|popup\(\(\*rows\)|layer\.replace_root\(",
+        r"xp_native_(?:splash_adopt|screen_replace_pending)\(|\.replay\)\(|\(request\.refresh\)\(",
+        r"\(ops\.\w+\)\(|popup\(\(\*rows\)|layer\.replace_root\(",
     ),
     "BaseTheme.h": (r"virtual [^{;\n]+?\(",),
-    "NavigationList.cpp": (r"rebuild\(",),
     "SleepRows.cpp": (r"rows\.take\(|renderer\.endSleepUnderlay\(",),
     "ResidentImageFrame.cpp": (r"(?:paint\((?=context)|self\.paint\()",),
     # The screens on the shown-list adapter: their replay, and the functions of the adapter that they call.
@@ -220,7 +217,7 @@ EXTRA = {
     ),
     "app/settings/painted.rs": (r"recorded::prepare\(",),
     "app/settings/painted/recorded.rs": (
-        r"replay: Some\(xp_recorded_list_replay\),|fn xp_recorded_list_(?:replay|capture)\(|ptr::fn_addr_eq\(",
+        r"replay: Some\(xp_recorded_list_replay\),|fn xp_recorded_list_replay\(|fn capture\(|ptr::fn_addr_eq\(",
         r"xp_native_recorded_source\(|\bloan\((?=source|xp_native)",
         LIST_FRAME,
     ),
@@ -228,7 +225,7 @@ EXTRA = {
     "app/epub/children/percent.rs": (r"dialog::(?:Operands \{|show\()|\broot\((?=reader,)",),
     "app/startup/replay/dialog.rs": (
         r"^.*replay: xp_dialog_replay,|fn xp_dialog_replay\(|shown_list::(?:show|below|copy_above)\(|\bcapture_parent\((?=&facts)",
-        r"S::(?:current|keep|retire|label)\(|xp_native_(?:simple_current|dialog_begin)\((?=slot)|xp_native_dialog_underlay\((?=facts)",
+        r"S::(?:current|keep|retire|label)\(|xp_native_(?:simple_current|dialog_begin)\((?=slot)|recorded::capture\((?=facts)",
     ),
     "app/startup/replay/menu.rs": (
         r"replay: xp_menu_replay,|fn xp_menu_replay\(",
@@ -252,15 +249,12 @@ EXTRA = {
         r"^.*replay: xp_(?:crash|message)_replay,|fn xp_(?:crash|message)_replay\(",
         r"shown_list::(?:show|replay|copy_above)\(|xp_native_simple_current\((?=slot\))",
     ),
-    "SimpleScreenPresentation.cpp": (
-        r"RustActivityAdapter::captureDialogUnderlay\(",
-    ),
     "app/startup/splash.rs": (r"xp_native_splash_publish\(|list::deliver\(|fn xp_splash_replay\(",),
     "app/scene/list.rs": (
         r"xp_native_splash_adopt\(|let mut rows = Rows \{|visit\(|fn xp_(?:list_\w+|detached_paint)\(",
     ),
     "app/scene/shown.rs": (
-        r"fn xp_screen_\w+\(|\(lent\.paint\)\(|overlay::visit\(|xp_native_screen_replace_pending\(",
+        r"fn xp_screen_\w+\(|\(lent\.paint\)\(|\(\(\*shown\)\.replay\)\(|xp_native_screen_replace_pending\(",
         r"epub\.source\(",
     ),
     "app/popup.rs": (r"xp_native_restore_navigation\(|overlay::(?:clear_canvas|xp_popup_submit)\(|xp_screen_redraw\(",),
@@ -288,7 +282,7 @@ EXTRA = {
         r"physical::(?:source|publish|prepare|wrap|actions|forget)\(|paint: Some\(\w+\)",
     ),
     "app/viewer/device/bands.rs": (
-        r"\bSource \{|LabelledSource \{|\breplay_labels\(|xp_native_replay_publish\(|\brows::\w+\((?=page)|\.lend\(",
+        r"\bSource \{|LabelledSource \{|\breplay_labels\(|xp_native_(?:replay_publish|viewer_prepare)\(|\brows::\w+\((?=page)|\.lend\(",
     ),
     "app/viewer/device/rows.rs": (
         r"static \w+: Operations = Operations \{|fn (?:white|image)\w*\(|let mut rows = Rows \{|visit\((?=context)",
@@ -345,9 +339,9 @@ def sources(root):
                 continue
             path = file.relative_to(root)
             code = file.read_text()
-            if not re.search(r"Presentation|DetachedRows|->paintRows\(|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
+            if not re.search(r"Presentation|DetachedRows|->paintRows\(|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"over_bands|shown_list::(?:withdraw|starts_with_source)|xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff|screen_)|toolbar|restore_navigation|splash_)|"
-                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:Live|prepare)|kept_list|kept::|list_navigation::\{|dialog::present|shown_list|recorded::(?:parent|prepare)|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:Live|prepare)|kept_list|kept::|list_navigation::\{|dialog::present|shown_list|recorded::(?:parent|prepare)|ReplayFn|XP_EPUB_OPTIONS|rows::publish|"
                              r"render::pages|kept_list::|publication::publish|xp_dictionary_replay|xp_option_page_band|lookup_bands::(?:submit|forget_options)|super::actions::|self\.display_source|class BaseTheme|Bands::record", code):
                 continue
             rows = list(records(path, code))
@@ -479,8 +473,8 @@ def probes():
         ("wrong keyboard record", FFI / "app/keyboard/replay.rs", "record: xp_keyboard_copy_record,", "record: other,"),
         ("wrong dialog replay", FFI / "app/startup/replay/dialog.rs", "replay: xp_dialog_replay,", "replay: other,"),
         ("dialog kept after exit", FFI / "app/startup/replay/dialog.rs", "    S::retire(layout);\n", ""),
-        ("missing dialog parent", Path("src/components/SimpleScreenPresentation.cpp"),
-         "return RustActivityAdapter::captureDialogUnderlay(source, *out);", "return false;"),
+        ("missing dialog parent", FFI / "app/startup/replay/dialog.rs",
+         "crate::app::settings::painted::recorded::capture(facts.parent, out)", "false"),
         ("unchecked slot copy", FFI / "app/scene/shown_list.rs", "    if !xp_native_simple_current(slot.cast()) {\n        return false;\n    }\n", ""),
         ("wrong slot replay", FFI / "app/scene/shown_list.rs", "replay: screen.replay,", "replay: other,"),
         ("wrong QR replay", FFI / "app/epub/children/qr.rs", "replay: xp_qr_replay,", "replay: other,"),
@@ -578,12 +572,9 @@ def probes():
         ("stale ordinal", Path("src/components/themes/BaseTheme.h"), "virtual Rect drawPopup",
          "virtual bool newMethod() const; virtual Rect drawPopup"),
         ("popup without its rows", FFI / "app/scene/overlay.rs", "rows: xp_popup_layer_rows,", "rows: other,"),
-        ("popup without its last step", FFI / "app/scene/overlay.rs", "Step::Finish,\n", "Step::Take,\n"),
         ("wrong popup feed", FFI / "app/scene/overlay.rs", "paint: Some(xp_popup_layer_feed)", "paint: None"),
-        ("frame taken from every source", Path("src/components/ListBandPresentation.cpp"),
-         "  if (rows.popup != popup) return false;\n", ""),
-        ("taken frame dropped by its route", Path("src/components/ListBandPresentation.cpp"),
-         "  return frame.taken = frame.outlivesRoute();", "  return frame.outlivesRoute();"),
+        ("viewer page without its native frame", FFI / "app/viewer/device/bands.rs",
+         "xp_native_viewer_prepare(op as usize, args)", "true"),
         ("kept screen without its rebuild", FFI / "app/wifi/kept.rs", "rows: xp_wifi_kept_rows,", "rows: other,"),
         ("kept menu without its release", FFI / "app/network_modes/kept.rs",
          "destroy: xp_modes_kept_destroy,", "destroy: other,"),

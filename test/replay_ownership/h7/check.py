@@ -39,7 +39,7 @@ def extract(build):
     methods[1] = methods[1].replace("makeUniqueNoThrow<", "allocate<")
     (build / "saved.inc").write_text("\n".join([saved, *methods]))
     # Isolate the option proposal before any list submission or refresh.
-    listing = ROOT / "src/components/ListBandPresentation"
+    listing = HERE.parent / "reference/recorder/components/ListBandPresentation"
     submit = definition(listing.with_suffix(".cpp").read_text(), "bool ListBandPresentation::submitPopup(")
     (build / "popup.inc").write_text(definition(listing.with_suffix(".h").read_text(), "struct Popup {") + ";")
     (build / "proposal.inc").write_text(definition(submit, "if (request.options) {"))

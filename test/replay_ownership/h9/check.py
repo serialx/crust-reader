@@ -1,4 +1,4 @@
-"""Compare sleep ownership against the live C3 path and the parent trace."""
+"""Compare sleep ownership against the last native C3 path and the parent trace."""
 from difflib import unified_diff
 from hashlib import sha256
 from pathlib import Path
@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-SOURCE = ROOT / "src/components"
+SOURCE = HERE.parent / "reference/recorder/components"
 # Ordered events from SleepListSource at 972dddd05, including allocation refusals.
 PARENT = "165c82747ce2fdf2d367d29e2b34f9418008d66bfa068b09719a8b75cf382678"
 sys.path[:0] = [str(ROOT / "test"), str(ROOT / "test/reader_lifecycle")]
@@ -27,7 +27,7 @@ def build(work, harness=HERE, source=SOURCE):
         body[body.index("namespace {"):body.rindex("#endif")])
     obj = work / "sleep.o"
     subprocess.run([*cxx_command(), "-std=c++20", "-DFREEINK_DEVICE_X3=1",
-                    "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "rust/crates/xp-ffi/include",
+                    "-I", source.parent, "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "rust/crates/xp-ffi/include",
                     "-I", ROOT / "freeink-sdk/libs/ui/FreeInkUI/include", "-I", work,
                     "-c", harness / "Reference.cpp", "-o", obj], check=True)
     exe = work / "probe"

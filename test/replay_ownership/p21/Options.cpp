@@ -10,6 +10,8 @@
 #include <string>
 #include <vector>
 
+#include "../Deliver.h"
+
 static bool rust;
 static int deny, attempts, turned = 3;
 extern "C" {
@@ -225,7 +227,7 @@ static void deliver(bool detach, bool lost) {
   } else {
     DetachedRows rows;
     rows.adopt(u, under);
-    PresentationSource::deliver(rows, use, u, detach ? &out : nullptr);
+    deliverRows(rows, use, u, detach ? &out : nullptr);
   }
   printf("held %d sleep %d\n", bool(out), out.forSleep);
 }

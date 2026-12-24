@@ -1,10 +1,13 @@
 //! The cases of frame.rs, inside the list module.
 use super::layered::{self as frame, Installed, Published, Style, Underlay, Window};
 use super::layers::{Receipt, Refusal};
-use super::{Raw, Rows};
+use super::leaves::{Custom, Header, Leaf};
+use super::sleep_copy::{self, Commands, First};
+use super::{Operations, Raw, Rows};
 use crate::app::{popup::Facts, App, Leaves, Resources};
 use crate::ui_plan::Recorder;
-use crate::xp_ui::scene::{Command, Kind, Refresh, Scene};
+use crate::app::abi::Text;
+use crate::xp_ui::scene::{Command, Kind, Rect, Refresh, Scene};
 use crate::{outside, refresh, world, World, COUNTING, DENY, EVENTS, LIVE};
 use std::ffi::c_void;
 use std::ptr;
@@ -17,13 +20,30 @@ unsafe extern "C" fn refresh_popup(native: Raw) {
     assert_eq!(native as usize, 0x66);
     outside(|| refresh("popup"));
 }
-static LEAVES: Leaves = Leaves;
+unsafe extern "C" fn turn(orientation: u8) {
+    world(|w| w.orientation = orientation);
+}
+static LEAVES: Leaves = Leaves { render_orientation: turn };
 static RESOURCES: Resources = Resources { popup_facts: facts, refresh: refresh_list };
-static APP: App = App { epub: &LEAVES, resources: &RESOURCES };
-const CLEAR: Command = Command { kind: Kind::Clear as u8 };
-const TEXT: Command = Command { kind: Kind::Text as u8 };
+pub static APP: App = App { epub: &LEAVES, resources: &RESOURCES };
+const fn command(kind: Kind, resource: u32) -> Command {
+    let mut c: Command = unsafe { std::mem::zeroed() };
+    c.kind = kind as u8;
+    c.resource = resource;
+    c.rect = Rect { x: 8, y: 8, w: 32, h: 32 };
+    c
+}
+const CLEAR: Command = command(Kind::Clear, 0);
+const TEXT: Command = command(Kind::Text, 0);
+fn scene(commands: &[Command]) -> Scene<'_> {
+    Scene { commands, text: &[], interactions: &[], generation: 1, refresh: Refresh::None }
+}
 const LIST: &[Command] = &[CLEAR, TEXT];
-const PLAIN: Style = Style { underlay: Underlay::Standard, invert: false };
+const PLAIN: Style = Style::PLAIN;
+struct Shared(Recorder);
+unsafe impl Sync for Shared {}
+static SHARED: Shared =
+    Shared(Recorder { context: ptr::null_mut(), valid: None, resource: None, preview: ptr::null_mut() });
 static WIDGET: u8 = b'O';
 
 /// PopupRequest as a caller lays it out.
@@ -80,8 +100,8 @@ unsafe fn counted<R>(f: impl FnOnce() -> R) -> R {
     out
 }
 unsafe fn show(commands: &[Command]) -> Result<Option<Receipt>, Refusal> {
-    let scene = Scene { commands };
-    counted(|| frame::show(&APP, &scene, &Recorder, PLAIN, ptr::null_mut(), Refresh::Fast))
+    let scene = scene(commands);
+    counted(|| frame::show(&APP, &scene, &SHARED.0, PLAIN, ptr::null_mut(), Refresh::Fast))
 }
 unsafe fn replay(
     commands: &[Command],
@@ -90,19 +110,19 @@ unsafe fn replay(
     source: usize,
     visit: Option<&mut Visit<'_>>,
 ) -> Result<Option<Refusal>, Refusal> {
-    let scene = Scene { commands };
+    let scene = scene(commands);
     let published = Published { receipt, source: source as *const c_void, signature: 0, popups: true };
     counted(|| {
         let (visit, context) = match visit {
             Some(v) => (Some(visitor as _), ptr::from_mut(v).cast()),
             None => (None, ptr::null_mut()),
         };
-        frame::replay(&APP, &scene, &Recorder, style, published, visit, context, 0x55 as Raw)
+        frame::replay(&APP, &scene, &SHARED.0, style, published, visit, context, 0x55 as Raw)
     })
 }
 unsafe fn prepare(window: Window) -> Result<Installed, Refusal> {
-    let scene = Scene { commands: LIST };
-    counted(|| frame::prepare(&APP, &scene, &Recorder, PLAIN, window, ptr::null_mut()))
+    let scene = scene(LIST);
+    counted(|| frame::prepare(&APP, &scene, &SHARED.0, PLAIN, window, ptr::null_mut()))
 }
 fn visit(popups: &[Popup]) -> Visit<'_> {
     Visit { popups, rows: Vec::new(), results: Vec::new() }
@@ -183,9 +203,9 @@ unsafe fn in_steps(shown: &Receipt) {
     let mut receipt = *shown;
     let popups = [LABEL];
     replay(LIST, PLAIN, &mut receipt, 9, Some(&mut visit(&popups))).unwrap();
-    let scene = Scene { commands: LIST };
+    let scene = scene(LIST);
     refuse_each(6, || {
-        let again = counted(|| frame::reproduce(&APP, &scene, &Recorder, PLAIN, &receipt, 0))?;
+        let again = counted(|| frame::reproduce(&APP, &scene, &SHARED.0, PLAIN, &receipt, 0))?;
         counted(|| again.give(&receipt, true, 0x55 as Raw))?;
         let (raw, operations) = world(|w| w.adopted);
         assert_eq!(((*operations).bytes.unwrap())(raw), 2 * 16 + 8 + 2 * size_of::<usize>());
@@ -193,7 +213,7 @@ unsafe fn in_steps(shown: &Receipt) {
         Ok(())
     });
     world(|w| w.list = 0x12);
-    assert_eq!(frame::reproduce(&APP, &scene, &Recorder, PLAIN, &receipt, 0).err(), Some(Refusal::Changed));
+    assert_eq!(frame::reproduce(&APP, &scene, &SHARED.0, PLAIN, &receipt, 0).err(), Some(Refusal::Changed));
     reset();
 
     // Rows that take no popup.
@@ -203,7 +223,7 @@ unsafe fn in_steps(shown: &Receipt) {
     let mut lent = false;
     let published = Published { receipt: &mut receipt, source: ptr::null(), signature: 0, popups: false };
     let raw = ptr::from_mut(&mut lent).cast();
-    counted(|| frame::replay(&APP, &scene, &Recorder, PLAIN, published, Some(plain), raw, ptr::null_mut())).unwrap();
+    counted(|| frame::replay(&APP, &scene, &SHARED.0, PLAIN, published, Some(plain), raw, ptr::null_mut())).unwrap();
     assert!(lent);
 
     // The X3 with a UC8279d compares pixels. An equal plan signature is enough for the list.
@@ -215,7 +235,7 @@ unsafe fn in_steps(shown: &Receipt) {
     let mut wrong = after.receipt;
     wrong.digest ^= 1;
     let take = |receipt: &Receipt, signature| {
-        counted(|| frame::reproduce(&APP, &scene, &Recorder, PLAIN, receipt, signature)).map(|a| counted(|| drop(a)))
+        counted(|| frame::reproduce(&APP, &scene, &SHARED.0, PLAIN, receipt, signature)).map(|a| counted(|| drop(a)))
     };
     assert_eq!(take(&after.receipt, 0), Ok(()));
     assert_eq!(take(&wrong, after.signature), Ok(()));
@@ -224,16 +244,252 @@ unsafe fn in_steps(shown: &Receipt) {
     reset();
 }
 
+type Copied = (Commands, Style);
+unsafe extern "C" fn record_copy(copy: *const c_void, again: Raw) {
+    let (copy, (commands, style)) = sleep_copy::value::<Copied>(copy);
+    *again.cast::<Option<frame::Again>>() = commands.reproduce(copy, *style).ok();
+}
+unsafe extern "C" fn destroy_copy(copy: Raw) {
+    sleep_copy::destroy::<Copied>(copy);
+}
+static COPY: sleep_copy::Screen = sleep_copy::Screen { record: record_copy, destroy: destroy_copy };
+unsafe extern "C" fn draw_own(own: *const c_void, _: Raw, _: &Command, _: Rect) -> bool {
+    let own = &*own.cast::<Custom>();
+    outside(|| crate::event(format_args!("own {} {:?}", own.text.text(), own.words)));
+    true
+}
+
+/// DetachedRows as C++ lays it out, with rows that say when they are used.
+#[repr(C)]
+struct Detached {
+    flags: [bool; 2],
+    owner: Raw,
+    operations: *const Operations,
+}
+unsafe extern "C" fn page_band(raw: Raw, _: i32, _: i32) -> *const u8 {
+    raw.cast()
+}
+unsafe extern "C" fn page_release(_: Raw) {
+    crate::event("page released");
+}
+unsafe extern "C" fn page_prepare(_: Raw) -> bool {
+    crate::event("page prepared");
+    true
+}
+unsafe extern "C" fn page_drop(_: Raw) {
+    crate::event("page dropped");
+}
+unsafe extern "C" fn page_bytes(_: Raw) -> usize {
+    1000
+}
+static PAGE: [u8; 99 * 80] = [0x5a; 99 * 80];
+static FIXED: Operations = Operations {
+    band: page_band,
+    release: page_release,
+    prepare: None,
+    release_pixels: None,
+    scratch: None,
+    bytes: Some(page_bytes),
+    all_prepared: true,
+};
+static OPEN: Operations =
+    Operations { prepare: Some(page_prepare), release_pixels: Some(page_drop), all_prepared: false, ..FIXED };
+
+const RICH: &[Command] = &[
+    CLEAR,
+    command(Kind::TextHandle, 900),
+    command(Kind::Fill, 0),
+    command(Kind::Bitmap, 901),
+    command(Kind::HintText, 902),
+    command(Kind::Bitmap, 903),
+    command(Kind::Bitmap, 904),
+    command(Kind::Bitmap, 905),
+    command(Kind::Bitmap, 906),
+];
+const RICH_LEAVES: [&str; 6] = [
+    "text1 Row",
+    "header Red RAM cut0 flags3 77%",
+    "text3 Hint",
+    "footer Rear,,Up,Down mapped1",
+    "image32 mode2 flags1 [0, 0, 528, 792] turn2 flash",
+    "own R\0b [3, 4]",
+];
+
+/// Copy RICH from texts that are gone after this call. `R` marks a text in RAM.
+unsafe fn copy_rich(receipt: &Receipt, first: First, below: Raw, style: Style) -> bool {
+    let row = outside(|| *b"Row");
+    let texts = outside(|| (c"Red".to_owned(), c"RAM".to_owned(), "Rear".to_owned(), b"R\0b".to_vec()));
+    let mut cut = CLEAR;
+    let ok = counted(|| {
+        sleep_copy::capture(&APP, &COPY, receipt, below, first, 0x55 as Raw, || {
+            let mut commands = Commands::copy(RICH, None)?;
+            while let Some(command) = commands.next() {
+                let leaf = match command.resource {
+                    900 => Leaf::Text(Text::from_bytes(&row)),
+                    901 => Leaf::Header(Header {
+                        trailing: texts.1.as_ptr().cast(),
+                        cut: &mut cut,
+                        theme_rect: true,
+                        ..Header::titled(texts.0.as_ptr().cast())
+                    }),
+                    902 => Leaf::label(c"Hint".as_ptr().cast())?,
+                    903 => Leaf::Footer {
+                        labels: ["Rear", "", "Up", "Down"].map(|l| {
+                            Text::from_bytes(if l == "Rear" { texts.2.as_bytes() } else { l.as_bytes() })
+                        }),
+                        mapped: true,
+                    },
+                    904 => Leaf::Icon { bits: b"icon".as_ptr(), size: 32, scene_clip: true },
+                    905 => Leaf::Custom(Custom { draw: draw_own, text: Text::from_bytes(&texts.3), words: [3, 4] }),
+                    906 => Leaf::Nothing,
+                    _ => return None,
+                };
+                commands.push(leaf)?;
+            }
+            Some((commands, style))
+        })
+    });
+    outside(|| drop(texts));
+    ok
+}
+
+/// The leaves of one recording, without the scopes around them, and its status reads.
+fn recorded(status: usize) -> Vec<String> {
+    let all = events();
+    assert_eq!(all.iter().filter(|e| *e == "status").count(), status);
+    all.into_iter().filter(|e| !e.ends_with("scope") && e != "end" && e != "status").collect()
+}
+
+unsafe fn copies(shown: &Receipt) {
+    let mut receipt = *shown;
+    receipt.commands = RICH.len() as u16;
+    let popups = [LABEL];
+    replay(RICH, PLAIN, &mut receipt, 9, Some(&mut visit(&popups))).unwrap();
+    events();
+
+    // The first recording waits. It uses the orientation of the shown picture.
+    world(|w| w.orientation = 2);
+    assert!(copy_rich(&receipt, First::Later, ptr::null_mut(), PLAIN));
+    assert!(events().is_empty());
+    world(|w| w.orientation = 1);
+    let (raw, operations) = world(|w| w.adopted);
+    let operations = &*operations;
+    assert!((operations.band)(raw, 0, 80).is_null() && (operations.bytes.unwrap())(raw) == 0);
+    assert!((operations.scratch.unwrap())(raw).is_null() && !operations.all_prepared);
+    let (prepare, drop_pixels) = (operations.prepare.unwrap(), operations.release_pixels.unwrap());
+    let empty = LIVE.get();
+    // Only the first recording reads the battery and the clock.
+    for status in [1, 0] {
+        assert!(counted(|| prepare(raw)));
+        let mut expected = RICH_LEAVES.map(String::from).to_vec();
+        expected.push("over0 0".into());
+        assert_eq!(recorded(status), expected);
+        assert_eq!(world(|w| w.orientation), 1);
+        // A second request keeps the pixels.
+        assert!(counted(|| prepare(raw)) && events().is_empty());
+        assert!(!(operations.band)(raw, 0, 80).is_null() && !(operations.scratch.unwrap())(raw).is_null());
+        assert_eq!((operations.bytes.unwrap())(raw), 2 * 16 + 8 + 2 * size_of::<usize>());
+        counted(|| drop_pixels(raw));
+        assert_eq!(LIVE.get(), empty);
+    }
+    // The picture must still be the same one.
+    world(|w| w.list = 0x12);
+    assert!(!counted(|| prepare(raw)));
+    assert_eq!(LIVE.get(), empty);
+    counted(|| (operations.release)(raw));
+    reset();
+
+    // Each block in turn: the copy, its commands and leaves, three texts, and the picture.
+    let mut blocks = 0;
+    loop {
+        reset();
+        DENY.set(blocks + 1);
+        world(|w| w.adopted.0 = ptr::null_mut());
+        let copied = copy_rich(&receipt, First::Now, ptr::null_mut(), PLAIN);
+        let raw = world(|w| w.adopted.0);
+        assert_eq!(copied, !raw.is_null());
+        if copied {
+            DENY.set(0);
+            counted(|| (operations.release)(raw));
+            break;
+        }
+        assert_eq!(LIVE.get(), 0, "a refused copy keeps a block");
+        blocks += 1;
+    }
+    println!("Refused each of the {blocks} blocks of a sleep copy");
+    assert!(blocks >= 12);
+    reset();
+
+    // Text of an arena and an unknown leaf are no copy.
+    assert!(counted(|| Commands::copy(&[CLEAR, TEXT], None)).is_none());
+    let other = [CLEAR, command(Kind::Bitmap, 1)];
+    let mut commands = counted(|| Commands::copy(&other, None)).unwrap();
+    assert!(counted(|| commands.push(Leaf::Nothing)).is_some() && commands.next().is_none());
+    assert!(counted(|| commands.push(Leaf::Nothing)).is_none());
+    counted(|| drop(commands));
+    reset();
+
+    // Rows of another screen stay below. They cost budget and pixels are compared.
+    let page = |operations| Detached { flags: [true; 2], owner: PAGE.as_ptr().cast_mut().cast(), operations };
+    let list = &RICH[1..];
+    // A list with this byte is drawn over the page.
+    world(|w| w.list = 0x91);
+    let mixed = 0x5au8.wrapping_mul(3) ^ 0x91;
+    let mut rows = page(&FIXED);
+    let below = frame::Below::new(ptr::from_mut(&mut rows).cast());
+    let style = Style { below, ..PLAIN };
+    let over = scene(list);
+    let installed = counted(|| frame::prepare(&APP, &over, &SHARED.0, style, Window::None, ptr::null_mut())).unwrap();
+    assert_eq!(world(|w| w.budget), 24 * 1024 - 1000);
+    refresh("chosen");
+    let after = counted(|| installed.finish());
+    assert!(after.complete && after.receipt.digest != shown.digest);
+    assert!(counted(|| frame::prepare(&APP, &over, &SHARED.0, PLAIN, Window::None, ptr::null_mut())).is_err());
+    for (operations, prepared) in [(&FIXED, true), (&OPEN, false)] {
+        // The frame reads the rows at their address.
+        (&raw mut rows.operations).write_volatile(operations);
+        let again = counted(|| frame::reproduce(&APP, &over, &SHARED.0, style, &after.receipt, 0)).unwrap();
+        counted(|| again.give(&after.receipt, false, 0x55 as Raw)).unwrap();
+        let (raw, operations) = world(|w| w.adopted);
+        assert_eq!((*operations).all_prepared, prepared);
+        let band = (operations.as_ref().unwrap().band)(raw, 0, 80);
+        assert!(std::slice::from_raw_parts(band, 99 * 80).iter().all(|b| *b == mixed));
+        counted(|| ((*operations).release)(raw));
+    }
+    // The copy takes the rows. It drops their pixels too, if they can come back.
+    let mut receipt = after.receipt;
+    receipt.commands = RICH.len() as u16;
+    for (operations, trace) in [(&FIXED, vec!["page released"]), (&OPEN, vec!["page prepared", "page dropped", "page released"])] {
+        events();
+        let mut rows = page(operations);
+        assert!(copy_rich(&receipt, First::Now, ptr::from_mut(&mut rows).cast(), PLAIN));
+        assert!(rows.operations.is_null() && rows.flags == [true; 2]);
+        let (raw, copy) = world(|w| w.adopted);
+        assert_eq!((*copy).prepare.is_some(), trace.len() == 3);
+        assert_eq!(*((*copy).band)(raw, 0, 80), mixed);
+        assert_eq!(((*copy).bytes.unwrap())(raw), 1000 + 16);
+        if let Some(drop_pixels) = (*copy).release_pixels {
+            counted(|| drop_pixels(raw));
+        }
+        counted(|| ((*copy).release)(raw));
+        let seen: Vec<_> = events().into_iter().filter(|e| e.starts_with("page")).collect();
+        assert_eq!(seen, trace);
+    }
+    assert!(frame::Below::new(ptr::null_mut()).is_none());
+    assert!(frame::Below::new(ptr::from_mut(&mut page(ptr::null())).cast()).is_none());
+    reset();
+}
+
 pub fn run() {
     unsafe {
         reset();
         let shown = show(LIST).unwrap().unwrap();
-        assert_eq!(events(), ["install", "window2 own0", "refresh list3 window1", "detach"]);
+        assert_eq!(events(), ["install", "window2 own0", "refresh list1 window1", "detach"]);
         assert_eq!(shown.commands, 2);
         // The list uses the history of its screen.
         let mut history = crate::app::column_damage::History;
-        let scene = Scene { commands: LIST };
-        frame::show(&APP, &scene, &Recorder, PLAIN, &mut history, Refresh::Fast).unwrap();
+        let scene = scene(LIST);
+        frame::show(&APP, &scene, &SHARED.0, PLAIN, &mut history, Refresh::Fast).unwrap();
         assert_eq!(events()[1], "window2 own1");
 
         // A popup with its progress is published. The next visitor reads the same rows.
@@ -370,6 +626,7 @@ pub fn run() {
         }
         reset();
         in_steps(&shown);
+        copies(&shown);
     }
     println!("Matched the blocks, loans and refusals of the device frame");
 }

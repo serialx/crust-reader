@@ -8,10 +8,7 @@ use crate::{
     app::{abi, epub::children::list::HeaderSample, hints, text_paint},
     ui_plan::{xp_ui_plan_image, xp_ui_plan_ready, Image, Plan},
 };
-use core::{
-    mem::{size_of, MaybeUninit},
-    ptr,
-};
+use core::{ffi::c_void, mem::MaybeUninit, ptr};
 use xp_core::glyph::Clip;
 use xp_ui::scene::{Command, Rect};
 
@@ -42,17 +39,28 @@ impl Header {
     }
 }
 
+/// A leaf that the screen draws itself. A sleep copy owns `text` and keeps `words`.
 #[derive(Clone, Copy)]
-pub(in crate::app) enum Leaf<'a> {
+pub(in crate::app) struct Custom {
+    /// Gets this leaf, the plan and the command with its clip.
+    pub(in crate::app) draw:
+        unsafe extern "C" fn(*const c_void, *mut c_void, &Command, Rect) -> bool,
+    pub(in crate::app) text: abi::Text,
+    pub(in crate::app) words: [u32; 2],
+}
+
+/// The texts belong to the caller. A sleep copy replaces them with its own.
+#[derive(Clone, Copy)]
+pub(in crate::app) enum Leaf {
     /// Draws nothing and succeeds.
     Nothing,
     /// The font, box and paint come from the command.
-    Text(&'a [u8]),
+    Text(abi::Text),
     Header(Header),
     /// Four labels in the order back, confirm, previous, next. `mapped` labels are
     /// in the order of the buttons already.
     Footer {
-        labels: &'a [abi::Text; 4],
+        labels: [abi::Text; 4],
         mapped: bool,
     },
     /// A square one-bit mask, scaled into the box of the command. White if its paint
@@ -62,6 +70,16 @@ pub(in crate::app) enum Leaf<'a> {
         size: u16,
         scene_clip: bool,
     },
+    Custom(Custom),
+}
+impl Leaf {
+    /// A text that ends with a NUL. Null is no leaf.
+    pub(in crate::app) unsafe fn label(text: *const u8) -> Option<Self> {
+        (!text.is_null()).then(|| Self::Text(abi::Text::from_bytes(terminated(text))))
+    }
+}
+pub(super) unsafe fn terminated<'a>(text: *const u8) -> &'a [u8] {
+    core::ffi::CStr::from_ptr(text.cast()).to_bytes()
 }
 
 /// ListHeader in ListLeaves.cpp.
@@ -76,7 +94,9 @@ struct HeaderRequest {
     flags: u8,
 }
 #[cfg(target_pointer_width = "32")]
-const _: () = assert!(size_of::<HeaderRequest>() == 36 && size_of::<HeaderSample>() == 14);
+const _: () = assert!(
+    core::mem::size_of::<HeaderRequest>() == 36 && core::mem::size_of::<HeaderSample>() == 14
+);
 const BACK: u8 = 1;
 const THEME_RECT: u8 = 2;
 const SEARCH: u8 = 4;
@@ -84,7 +104,7 @@ const SAMPLE: u8 = 8;
 
 type Scope = MaybeUninit<[usize; 8]>;
 extern "C" {
-    fn xp_native_list_scope_begin(storage: *mut Scope, plan: *mut Plan, clip: *const Rect);
+    fn xp_native_list_scope_begin(storage: *mut Scope, plan: *mut c_void, clip: *const Rect);
     fn xp_native_list_scope_end(storage: *mut Scope);
     fn xp_native_list_status(out: *mut HeaderSample);
     fn xp_native_list_header(request: *const HeaderRequest) -> bool;
@@ -110,7 +130,7 @@ pub(in crate::app) unsafe fn scoped<R>(
 ) -> R {
     let mut storage = Scope::uninit();
     let clip = clip.map_or(ptr::null(), ptr::from_ref);
-    xp_native_list_scope_begin(&mut storage, plan, clip);
+    xp_native_list_scope_begin(&mut storage, plan.cast(), clip);
     let result = draw();
     xp_native_list_scope_end(&mut storage);
     result
@@ -124,17 +144,17 @@ pub(in crate::app) unsafe fn draw(
     plan: *mut Plan,
     command: &Command,
     clip: Rect,
-    leaf: &Leaf<'_>,
+    leaf: &Leaf,
     sample: &mut Option<HeaderSample>,
 ) -> bool {
     let drawn = match *leaf {
         Leaf::Nothing => return true,
-        Leaf::Text(bytes) => {
-            text(plan, command, clip, bytes);
+        Leaf::Text(value) => {
+            text(plan, command, clip, value);
             true
         }
         Leaf::Header(ref h) => header(plan, command, clip, h, sample),
-        Leaf::Footer { labels, mapped } => {
+        Leaf::Footer { ref labels, mapped } => {
             footer(plan, &clip, labels, mapped);
             true
         }
@@ -151,15 +171,14 @@ pub(in crate::app) unsafe fn draw(
             icon(plan, command, clip, bits, size);
             true
         }
+        Leaf::Custom(ref own) => (own.draw)(ptr::from_ref(own).cast(), plan.cast(), command, clip),
     };
     drawn && xp_ui_plan_ready(&*plan)
 }
 
 #[inline(never)]
-unsafe fn text(plan: *mut Plan, command: &Command, clip: Rect, bytes: &[u8]) {
-    scoped(plan, None, || {
-        text_paint::paint(command, clip, abi::Text::from_bytes(bytes))
-    });
+unsafe fn text(plan: *mut Plan, command: &Command, clip: Rect, value: abi::Text) {
+    scoped(plan, None, || text_paint::paint(command, clip, value));
 }
 
 #[inline(never)]

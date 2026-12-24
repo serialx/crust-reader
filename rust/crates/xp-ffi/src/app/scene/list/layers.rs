@@ -171,6 +171,10 @@ pub(super) trait Ports {
     /// This panel and orientation can refresh a column window.
     fn windowed(&self) -> bool;
     fn strip(&self) -> *mut u8;
+    /// Fill the rows with the page below the list, if there is one.
+    unsafe fn below(&self, _out: *mut u8, _first: usize, _rows: usize) -> bool {
+        true
+    }
     unsafe fn replay(&self, plan: &Self::Plan, out: *mut u8, first: usize, rows: usize) -> bool;
     /// Record one popup. `partial` tells that a glyph was not available.
     unsafe fn record(
@@ -310,12 +314,14 @@ impl<P: Plan> Stack<P> {
         out: *mut u8,
         first: usize,
         rows: usize,
+        below: impl FnOnce(*mut u8, usize, usize) -> bool,
         replay: impl Fn(&P, *mut u8, usize, usize) -> bool,
     ) -> bool {
         if out.is_null() || rows == 0 || rows > panel.height || first > panel.height - rows {
             return false;
         }
-        if !replay(&self.list, out, first, rows)
+        if !below(out, first, rows)
+            || !replay(&self.list, out, first, rows)
             || !self
                 .popups()
                 .all(|plan| plan.is_some_and(|p| replay(p, out, first, rows)))
@@ -389,10 +395,14 @@ impl<P: Ports> Frame<P> {
     }
 
     pub(super) unsafe fn paint(&self, out: *mut u8, first: usize, rows: usize) -> bool {
-        self.stack
-            .paint(self.ports.panel(), out, first, rows, |plan, out, y, n| {
-                self.ports.replay(plan, out, y, n)
-            })
+        self.stack.paint(
+            self.ports.panel(),
+            out,
+            first,
+            rows,
+            |out, y, n| self.ports.below(out, y, n),
+            |plan, out, y, n| self.ports.replay(plan, out, y, n),
+        )
     }
 
     unsafe fn first_band(&self) -> bool {

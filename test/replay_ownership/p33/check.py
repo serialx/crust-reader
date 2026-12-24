@@ -125,15 +125,22 @@ def saved(work, change=None):
 
 def frame(work, change=None):
     """Run the shipping layered.rs with doubles. The host pointers need larger blocks."""
-    text = (LIST / "layered.rs").read_text()
+    shipping = {name: (LIST / name).read_text() for name in ("layered.rs", "leaves.rs", "sleep_copy.rs")}
     if change:
-        text = replace_once(text, *change)
+        name = next(name for name, text in shipping.items() if change[0] in text)
+        shipping[name] = replace_once(shipping[name], *change)
+    text = shipping["layered.rs"]
     for name, value in (("FRAME_BYTES", 248), ("FROZEN_BYTES", 76)):
         text = replace_once(text, f"const {name}: usize = {value};", f"const {name}: usize = 1024;")
     at = work / "app/scene/list"
     at.mkdir(parents=True)
     (at / "layered.rs").write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", text))
     (at / "layers.rs").write_text((LIST / "layers.rs").read_text())
+    rename = lambda text: re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", text)
+    for name in ("leaves.rs", "sleep_copy.rs"):
+        (at / name).write_text(rename(shipping[name]))
+    (work / "xp_ui").mkdir()
+    (work / "xp_ui/scene.rs").write_text((ROOT / "rust/crates/xp-ui/src/scene.rs").read_text())
     (at / "progress.rs").write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", (LIST / "progress.rs").read_text()))
     (at / "tests.rs").write_text((HERE / "frame_tests.rs").read_text())
     (work / "display_source.rs").write_text((SRC / "display/source.rs").read_text())
@@ -188,6 +195,19 @@ FRAME_FAULTS = (
     ("a list that stays on the panel without a refresh", "            self.owner.as_mut().frame.detach();\n", ""),
     ("a full window for a list that has none", "(screen != PAGE_WINDOW).then_some(&**plan)", "Some(&**plan)"),
     ("popups of Home with a window", "window != Window::ListOnly", "true"),
+    ("a page below that is not in the pixels", "ptr::copy_nonoverlapping(pixels, out, rows * BandGeometry::current().stride);", ""),
+    ("a page below that costs no budget", ".checked_sub(below)", ".checked_sub(0)"),
+    ("a page below that is always prepared", "if frozen.picture.all_prepared() {", "if true {"),
+    ("an unknown status that is read twice", "*sample = Some(status);", ""),
+    ("a mask with the clip of its box", "let clip = if scene_clip {", "let clip = if false {"),
+    ("a sleep copy in the present orientation", "turn(copy.orientation);", ""),
+    ("a sleep copy that stays turned", "    turn(current);\n", ""),
+    ("a sleep copy that records twice", "if copy.pixels.is_some() {", "if false {"),
+    ("a sleep copy that keeps its pixels", "    copy.drop_pixels();\n    if let", "    if let"),
+    ("a sleep copy with live texts", "text.data = at;", ""),
+    ("a sleep copy with the live title cut", "h.cut = ptr::null_mut();", ""),
+    ("a sleep copy that records too early", "first == First::Now && !", "!"),
+    ("a sleep copy that promises pixels it cannot repeat", "if repeat { &REPEAT }", "if true { &REPEAT }"),
     ("a popup window with the list history", "screen == LIST_WINDOW", "screen != LIST_WINDOW"),
     ("settings glyphs that a choice drops", "Underlay::Settings => matches!(entry, Entry::Options(..))",
      "Underlay::Settings => false"),

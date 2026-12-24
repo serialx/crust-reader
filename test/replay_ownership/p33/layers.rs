@@ -257,7 +257,7 @@ unsafe fn step(
         frame.restore(receipt, publish)?;
         let (host, stack) = frame.into_parts();
         let strip = host.strip();
-        let painted = stack.paint(host.panel(), strip, 0, 1, |p, out, y, n| {
+        let painted = stack.paint(host.panel(), strip, 0, 1, |_, _, _| true, |p, out, y, n| {
             host.replay(p, out, y, n)
         });
         assert!(painted);

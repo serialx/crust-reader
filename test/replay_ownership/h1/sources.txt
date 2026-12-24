@@ -839,6 +839,10 @@ leaves.source(ptr::from_mut(source).cast())
 leaves.source(ptr::null_mut())
 xp_native_source_publish(*source)
 static PREPARED: Operations = Operations { band: xp_layered_band, release: xp_layered_release, prepare: None, release_pixels: None, scratch: Some(xp_layered_scratch), bytes: Some(xp_layered_bytes), all_prepared: true, }
+static OPEN: Operations = Operations { all_prepared: false, ..PREPARED }
+[rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs]
+static REPEAT: Operations = Operations { band: xp_list_copy_band, release: xp_list_copy_release, prepare: Some(xp_list_copy_prepare), release_pixels: Some(xp_list_copy_drop_pixels), scratch: Some(xp_list_copy_scratch), bytes: Some(xp_list_copy_bytes), all_prepared: false, }
+static ONCE: Operations = Operations { prepare: None, release_pixels: None, ..REPEAT }
 [rust/crates/xp-ffi/src/app/scene/list.rs]
 xp_native_splash_adopt( out: Raw, frame: Raw, operations: *const Operations, )
 xp_native_source_publish(source: *const c_void)

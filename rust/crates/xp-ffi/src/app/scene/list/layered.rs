@@ -10,7 +10,8 @@ extern crate alloc;
 use super::{
     freeink_x3_abandon_band,
     layers::{self, Entry, Kept, Panel, Raw as Shared, Receipt, Refusal, Request, Stack, BUDGET},
-    record::{self, Below},
+    record::{self, Below as Glyphs},
+    sleep_copy::Detached,
     target, xp_native_source_publish, xp_native_splash_adopt, Operations, Rows, Use,
 };
 use crate::{
@@ -88,6 +89,44 @@ pub(in crate::app) struct Style {
     pub(in crate::app) underlay: Underlay,
     /// The scene itself is drawn in white on black.
     pub(in crate::app) invert: bool,
+    /// Another screen that stays visible below this one. Then the scene has no clear.
+    pub(in crate::app) below: Option<Below>,
+}
+impl Style {
+    pub(in crate::app) const PLAIN: Self = Self {
+        underlay: Underlay::Standard,
+        invert: false,
+        below: None,
+    };
+}
+
+/// Borrowed DetachedRows of another screen. The owner prepared them and keeps them at
+/// their address as long as the list, a visitor or the frozen picture reads them.
+#[derive(Clone, Copy)]
+pub(in crate::app) struct Below(NonNull<Detached>);
+impl Below {
+    pub(in crate::app) unsafe fn new(rows: Raw) -> Option<Self> {
+        NonNull::new(rows.cast::<Detached>())
+            .filter(|rows| !rows.as_ref().operations.is_null())
+            .map(Self)
+    }
+    pub(super) unsafe fn rows(&self) -> (Raw, &'static Operations) {
+        let rows = self.0.as_ref();
+        (rows.owner, &*rows.operations)
+    }
+    fn bytes(self) -> usize {
+        let (owner, operations) = unsafe { self.rows() };
+        operations.bytes.map_or(0, |bytes| unsafe { bytes(owner) })
+    }
+    unsafe fn copy(self, out: *mut u8, first: usize, rows: usize) -> bool {
+        let (owner, operations) = self.rows();
+        let pixels = (operations.band)(owner, first as i32, rows as i32);
+        if pixels.is_null() {
+            return false;
+        }
+        ptr::copy_nonoverlapping(pixels, out, rows * BandGeometry::current().stride);
+        true
+    }
 }
 
 /// The published picture of a list. Its owner keeps the address until the
@@ -155,9 +194,10 @@ struct Picture {
     stack: Stack<Box<Plan>>,
     strip: Strip,
     target: GlyphTarget,
+    below: Option<Below>,
 }
 #[repr(C)]
-struct Frozen {
+pub(in crate::app) struct Frozen {
     picture: Picture,
     _reserved: [MaybeUninit<u8>; FROZEN_BYTES - size_of::<Picture>()],
 }
@@ -175,6 +215,13 @@ unsafe fn facts(app: &App) -> Facts {
     let mut facts = Facts::default();
     (app.resources.popup_facts)(&mut facts);
     facts
+}
+
+impl Picture {
+    fn all_prepared(&self) -> bool {
+        self.below
+            .is_none_or(|below| unsafe { below.rows() }.1.all_prepared)
+    }
 }
 
 /// Replay one plan into rows of the caller.
@@ -230,7 +277,7 @@ impl layers::Ports for Device {
         panel()
     }
     fn pixels(&self) -> bool {
-        self.uc8279d()
+        self.style.below.is_some() || self.uc8279d()
     }
     fn windowed(&self) -> bool {
         const PORTRAIT: u8 = 0;
@@ -238,6 +285,11 @@ impl layers::Ports for Device {
     }
     fn strip(&self) -> *mut u8 {
         self.strip.0.as_ptr()
+    }
+    unsafe fn below(&self, out: *mut u8, first: usize, rows: usize) -> bool {
+        self.style
+            .below
+            .is_none_or(|below| below.copy(out, first, rows))
     }
     unsafe fn replay(&self, plan: &Box<Plan>, out: *mut u8, first: usize, rows: usize) -> bool {
         replay_plan(&self.target, plan, out, first, rows)
@@ -255,7 +307,7 @@ impl layers::Ports for Device {
             Underlay::StatusDigits => c"0123456789%: APM",
             _ => c"0",
         };
-        let below = Below {
+        let below = Glyphs {
             font: options::ui_font(),
             keep_list: match self.style.underlay {
                 Underlay::Bookmarks => true,
@@ -394,7 +446,8 @@ impl Storage {
         if app.epub.query(Query::UsesBandPath) == 0 {
             return Err(Refusal::Display);
         }
-        if scene.commands.first().map(|c| c.kind) != Some(Kind::Clear as u8) {
+        let cleared = scene.commands.first().map(|c| c.kind) == Some(Kind::Clear as u8);
+        if scene.commands.is_empty() || (!cleared && style.below.is_none()) {
             return Err(Refusal::Request);
         }
         let g = BandGeometry::current();
@@ -411,7 +464,12 @@ impl Storage {
         }
         let strip = Strip::new().ok_or(Refusal::Memory)?;
         let view = crate::app::scene::wire(scene);
-        let list = record::list(&page, &view, recorder, BUDGET, note)?;
+        let below = style.below.map_or(0, Below::bytes);
+        let budget = BUDGET
+            .checked_sub(below)
+            .filter(|bytes| *bytes != 0)
+            .ok_or(Refusal::Memory)?;
+        let list = record::list(&page, &view, recorder, budget, note)?;
         let device = Device {
             app,
             fonts: page.fonts,
@@ -423,7 +481,7 @@ impl Storage {
             history,
             source: MaybeUninit::uninit(),
         };
-        let stack = Stack::new(list.plan, style.invert, 0);
+        let stack = Stack::new(list.plan, style.invert, below as u16);
         Ok(Box::write(
             slot,
             Self {
@@ -610,30 +668,45 @@ pub(in crate::app) unsafe fn reproduce(
 impl Again {
     /// Add the popups of the receipt and give the rows to `out`. `publish` also
     /// compares the picture with these popups.
-    #[inline(never)]
     pub(in crate::app) unsafe fn give(
-        mut self,
+        self,
         receipt: &Receipt,
         publish: bool,
         out: Raw,
     ) -> Result<(), Refusal> {
+        let frozen = self.freeze(receipt, publish)?;
+        let operations = if frozen.picture.all_prepared() {
+            &PREPARED
+        } else {
+            &OPEN
+        };
+        xp_native_splash_adopt(out, Box::into_raw(frozen).cast(), operations);
+        Ok(())
+    }
+
+    /// Add the popups of the receipt and end the update.
+    #[inline(never)]
+    pub(in crate::app) unsafe fn freeze(
+        mut self,
+        receipt: &Receipt,
+        publish: bool,
+    ) -> Result<Box<Frozen>, Refusal> {
         self.0.frame.restore(receipt, publish)?;
         let slot = allocate(|_: *mut MaybeUninit<Frozen>| {}).ok_or(Refusal::Memory)?;
         let Storage { frame, .. } = *self.0;
         let (device, stack) = frame.into_parts();
-        let frozen = Box::write(
+        Ok(Box::write(
             slot,
             Frozen {
                 picture: Picture {
                     stack,
                     strip: device.strip,
                     target: device.target,
+                    below: device.style.below,
                 },
                 _reserved: [MaybeUninit::uninit(); FROZEN_BYTES - size_of::<Picture>()],
             },
-        );
-        xp_native_splash_adopt(out, Box::into_raw(frozen).cast(), &PREPARED);
-        Ok(())
+        ))
     }
 }
 
@@ -718,7 +791,7 @@ unsafe extern "C" fn xp_layered_feed(raw: Raw, dest: *mut u8, first: u16, rows: 
 }
 
 #[no_mangle]
-unsafe extern "C" fn xp_layered_band(raw: Raw, first: i32, count: i32) -> *const u8 {
+pub(super) unsafe extern "C" fn xp_layered_band(raw: Raw, first: i32, count: i32) -> *const u8 {
     let picture = &(*raw.cast::<Frozen>()).picture;
     let strip = picture.strip.0.as_ptr();
     let (Ok(first), Ok(count @ 1..=layers::ROWS)) =
@@ -726,27 +799,29 @@ unsafe extern "C" fn xp_layered_band(raw: Raw, first: i32, count: i32) -> *const
     else {
         return ptr::null();
     };
-    if picture
-        .stack
-        .paint(panel(), strip, first, count, |plan, out, y, n| {
-            replay_plan(&picture.target, plan, out, y, n)
-        })
-    {
+    if picture.stack.paint(
+        panel(),
+        strip,
+        first,
+        count,
+        |out, y, n| picture.below.is_none_or(|below| below.copy(out, y, n)),
+        |plan, out, y, n| replay_plan(&picture.target, plan, out, y, n),
+    ) {
         strip
     } else {
         ptr::null()
     }
 }
 #[no_mangle]
-unsafe extern "C" fn xp_layered_release(raw: Raw) {
+pub(super) unsafe extern "C" fn xp_layered_release(raw: Raw) {
     drop(Box::from_raw(raw.cast::<Frozen>()));
 }
 #[no_mangle]
-unsafe extern "C" fn xp_layered_scratch(raw: Raw) -> *mut u8 {
+pub(super) unsafe extern "C" fn xp_layered_scratch(raw: Raw) -> *mut u8 {
     (*raw.cast::<Frozen>()).picture.strip.0.as_ptr()
 }
 #[no_mangle]
-unsafe extern "C" fn xp_layered_bytes(raw: Raw) -> usize {
+pub(super) unsafe extern "C" fn xp_layered_bytes(raw: Raw) -> usize {
     (*raw.cast::<Frozen>()).picture.stack.bytes()
 }
 
@@ -758,6 +833,11 @@ static PREPARED: Operations = Operations {
     scratch: Some(xp_layered_scratch),
     bytes: Some(xp_layered_bytes),
     all_prepared: true,
+};
+/// The rows below can still refuse a band.
+static OPEN: Operations = Operations {
+    all_prepared: false,
+    ..PREPARED
 };
 
 /// Copy the live options of a receipt, so that the list can outlive its widgets.

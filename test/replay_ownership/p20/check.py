@@ -90,7 +90,7 @@ def extract(work, edits):
         "#[repr(C)]\n" + derive + definition(glyph, f"pub struct {name} {{") + "\n"
         for derive, name in (("#[derive(Clone, Copy)]\n", "Clip"), ("", "GlyphTarget"))))
     listing = list_source()
-    listing = listing[:listing.index("#[allow(dead_code)]\nmod layered;")]
+    listing = listing[:listing.index("#[allow(dead_code)]\npub(in crate::app) mod layered;")]
     # The C3 fixes the block sizes. A host block has the 512 B of the list frame in World.h.
     listing = replace_once(listing, "const _: () = {", '#[cfg(target_pointer_width = "32")]\nconst _: () = {')
     (work / "list.rs").write_text(replace_once(listing, "Storage<{ 248 -", "Storage<{ 512 -"))

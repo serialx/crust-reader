@@ -68,6 +68,8 @@ struct World {
     bands: usize,
     wrong: bool,
     adopted: (*mut c_void, *const app::scene::list::Operations),
+    orientation: u8,
+    budget: usize,
 }
 impl World {
     const NEW: Self = Self {
@@ -83,6 +85,8 @@ impl World {
         bands: 7,
         wrong: false,
         adopted: (ptr::null_mut(), ptr::null()),
+        orientation: 0,
+        budget: 0,
     };
 }
 
@@ -106,6 +110,12 @@ fn refresh(kind: &str) {
 
 mod xp_core {
     pub mod glyph {
+        pub struct Clip {
+            pub left: i32,
+            pub top: i32,
+            pub right: i32,
+            pub bottom: i32,
+        }
         pub struct GlyphTarget {
             pub buffer: *mut u8,
             pub buffer_len: u32,
@@ -122,31 +132,7 @@ mod xp_core {
     }
 }
 mod xp_ui {
-    pub mod scene {
-        #[derive(Clone, Copy)]
-        #[repr(u8)]
-        pub enum Kind {
-            Clear = 0,
-            Text = 1,
-        }
-        #[derive(Clone, Copy)]
-        pub enum Refresh {
-            Fast = 3,
-        }
-        pub struct Command {
-            pub kind: u8,
-        }
-        #[derive(Clone, Copy)]
-        pub struct Rect {
-            pub x: i16,
-            pub y: i16,
-            pub w: i16,
-            pub h: i16,
-        }
-        pub struct Scene<'a> {
-            pub commands: &'a [Command],
-        }
-    }
+    pub mod scene;
 }
 mod display_source {
     include!("display_source.rs");
@@ -168,7 +154,49 @@ mod ui_plan {
     use crate::xp_core::glyph::GlyphTarget;
     /// A plan inks its rows with one byte.
     pub struct Plan(pub u8);
-    pub struct Recorder;
+    pub struct Recorder {
+        pub context: *mut std::ffi::c_void,
+        pub valid: Option<unsafe extern "C" fn(*mut std::ffi::c_void, u32, u32) -> bool>,
+        pub resource: Option<
+            unsafe extern "C" fn(
+                *mut std::ffi::c_void,
+                *mut Plan,
+                &crate::xp_ui::scene::Command,
+                crate::xp_ui::scene::Rect,
+                *const u8,
+                usize,
+            ) -> bool,
+        >,
+        pub preview: *mut std::ffi::c_void,
+    }
+    pub struct Image {
+        pub bits: *const u8,
+        pub rect: crate::xp_ui::scene::Rect,
+        pub width: u16,
+        pub height: u16,
+        pub mode: u8,
+        pub rotation: u8,
+        pub flags: u8,
+    }
+    pub unsafe fn xp_ui_plan_ready(_: &Plan) -> bool {
+        true
+    }
+    pub unsafe fn xp_ui_plan_image(
+        _: &mut Plan,
+        i: &Image,
+        clip: crate::xp_core::glyph::Clip,
+        turn: u8,
+        borrow: bool,
+    ) {
+        let clip = [clip.left, clip.top, clip.right, clip.bottom];
+        crate::event(format_args!(
+            "image{} mode{} flags{} {clip:?} turn{turn} {}",
+            i.width,
+            i.mode,
+            i.flags,
+            if borrow { "flash" } else { "copy" }
+        ));
+    }
     pub unsafe fn xp_ui_plan_replay(plan: *const Plan, band: &GlyphTarget) -> bool {
         let out = std::slice::from_raw_parts_mut(band.buffer, band.buffer_len as usize);
         assert_eq!(band.buffer_len as i32, band.rows * band.stride);
@@ -189,7 +217,41 @@ mod app {
         pub epub: &'static Leaves,
         pub resources: &'static Resources,
     }
-    pub struct Leaves;
+    pub struct Leaves {
+        pub render_orientation: unsafe extern "C" fn(u8),
+    }
+    pub fn app() -> Option<&'static App> {
+        Some(&scene::list::tests::APP)
+    }
+    pub mod abi {
+        #[derive(Clone, Copy)]
+        pub struct Text {
+            pub data: *const u8,
+            pub len: usize,
+        }
+        impl Text {
+            pub fn from_bytes(bytes: &[u8]) -> Self {
+                Self { data: bytes.as_ptr(), len: bytes.len() }
+            }
+            pub unsafe fn text(&self) -> std::borrow::Cow<'_, str> {
+                String::from_utf8_lossy(std::slice::from_raw_parts(self.data, self.len))
+            }
+        }
+    }
+    pub mod hints {
+        pub unsafe fn paint_ordered(
+            _: &crate::app::Resources,
+            labels: &[crate::app::abi::Text],
+            clip: Option<crate::xp_ui::scene::Rect>,
+            mapped: bool,
+        ) {
+            assert!(clip.is_none());
+            crate::outside(|| {
+                let labels: Vec<_> = labels.iter().map(|l| l.text()).collect();
+                crate::event(format_args!("footer {} mapped{}", labels.join(","), u8::from(mapped)));
+            });
+        }
+    }
     impl Leaves {
         pub fn source(&self, source: *mut std::ffi::c_void) -> bool {
             event(if source.is_null() { "detach" } else { "install" });
@@ -222,6 +284,13 @@ mod app {
         }
         unsafe extern "C" fn flash(text: *const u8) -> bool {
             *text != b'R'
+        }
+        pub unsafe fn paint(
+            command: &crate::xp_ui::scene::Command,
+            _: crate::xp_ui::scene::Rect,
+            text: crate::app::abi::Text,
+        ) {
+            crate::outside(|| crate::event(format_args!("text{} {}", command.resource, text.text())));
         }
         pub static XP_APP_TEXT_FACTS: Facts = Facts { flash };
     }
@@ -271,6 +340,17 @@ mod app {
         }
     }
     pub mod epub {
+        pub mod children {
+            pub mod list {
+                #[repr(C)]
+                #[derive(Clone, Copy, Default, Debug, PartialEq)]
+                pub struct HeaderSample {
+                    pub percentage: u16,
+                    pub charging: u8,
+                    pub clock: [u8; 10],
+                }
+            }
+        }
         pub mod band_geometry {
             pub struct BandGeometry {
                 pub width: usize,
@@ -401,7 +481,7 @@ mod app {
                         width: world(|w| w.width),
                         height: 528,
                         stride: 99,
-                        orientation: 0,
+                        orientation: world(|w| w.orientation),
                         scanning: 0,
                         plane: 0,
                     },
@@ -411,7 +491,9 @@ mod app {
                 }
             }
             pub mod layers;
-            mod layered;
+            pub mod layered;
+            pub mod leaves;
+            pub mod sleep_copy;
             mod progress;
             #[path = "tests.rs"]
             pub mod tests;
@@ -445,13 +527,25 @@ mod app {
                 }
                 pub unsafe fn list(
                     _: &Target,
-                    _: &&crate::xp_ui::scene::Scene<'_>,
-                    _: &Recorder,
-                    _: usize,
+                    scene: &&crate::xp_ui::scene::Scene<'_>,
+                    recorder: &Recorder,
+                    budget: usize,
                     _: fn(&[u8]),
                 ) -> Result<Recorded, Refusal> {
+                    world(|w| w.budget = budget);
+                    let mut plan = plan(world(|w| w.list))?;
+                    if let (Some(valid), Some(paint)) = (recorder.valid, recorder.resource) {
+                        for c in scene.commands.iter().filter(|c| c.resource != 0) {
+                            assert!(valid(recorder.context, c.resource, 1));
+                            assert!(!valid(recorder.context, c.resource, 2));
+                            let clip = crate::xp_ui::scene::Rect { x: 0, y: 0, w: 528, h: 792 };
+                            if !paint(recorder.context, &mut *plan, c, clip, std::ptr::null(), 0) {
+                                return Err(Refusal::Memory);
+                            }
+                        }
+                    }
                     Ok(Recorded {
-                        plan: plan(world(|w| w.list))?,
+                        plan,
                         generation: world(|w| w.generation),
                         partial: false,
                     })
@@ -483,6 +577,53 @@ mod app {
                 }
             }
         }
+    }
+}
+
+/// The renderer and the theme behind ListLeaves.cpp.
+mod native {
+    use crate::{app::epub::children::list::HeaderSample, event};
+    use std::ffi::{c_void, CStr};
+    #[repr(C)]
+    struct Header {
+        title: *const i8,
+        trailing: *const i8,
+        cut: *mut c_void,
+        sample: *mut HeaderSample,
+        rect: [i16; 4],
+        clip: [i16; 4],
+        flags: u8,
+    }
+    #[no_mangle]
+    unsafe extern "C" fn xp_native_list_scope_begin(_: *mut c_void, plan: *mut c_void, clip: *const [i16; 4]) {
+        assert!(!plan.is_null());
+        event(if clip.is_null() { "scope" } else { "clipped scope" });
+    }
+    #[no_mangle]
+    unsafe extern "C" fn xp_native_list_scope_end(_: *mut c_void) {
+        event("end");
+    }
+    #[no_mangle]
+    unsafe extern "C" fn xp_native_list_status(out: *mut HeaderSample) {
+        event("status");
+        (*out).percentage = 77;
+    }
+    #[no_mangle]
+    unsafe extern "C" fn xp_native_list_header(h: *const Header) -> bool {
+        let h = &*h;
+        if h.flags & 8 != 0 {
+            xp_native_list_status(h.sample);
+        }
+        let text = |p| if p == std::ptr::null() { "-" } else { CStr::from_ptr(p).to_str().unwrap() };
+        event(format_args!(
+            "header {} {} cut{} flags{} {}%",
+            text(h.title),
+            text(h.trailing),
+            u8::from(!h.cut.is_null()),
+            h.flags & 7,
+            (*h.sample).percentage
+        ));
+        true
     }
 }
 

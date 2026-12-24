@@ -285,6 +285,60 @@ fn navigation_exact_byte_limit_one_rescan_and_changed_name() {
 }
 
 #[test]
+fn kept_list_survives_a_font_load_and_other_saved_cuts() {
+    let (card, mut visit) = directory(25, 120);
+    let mut l = layout();
+    l.theme.screen.h = 1600;
+    l.theme.safe.h = 1600;
+    let mut metrics = Measured {
+        generation: 6,
+        ..Measured::default()
+    };
+    visit.render(l, &mut metrics, |_, _, _| Some(1)).unwrap();
+    // Following the selection measures row 0 too, so one shown row gets no saved cut.
+    metrics.generation = 7;
+    visit.model.state.list.selected = 24;
+    visit.model.state.list.follow = 1;
+    let mut count = 0;
+    let mut screen = Screen::new(|_: View<'_>, commands: &[Command], _: &Feedback| {
+        count = commands.len();
+        Some(2)
+    });
+    screen.live = Some(1);
+    visit.paint(l, &mut metrics, &mut screen).unwrap();
+    let shown = visit.commands[..count].to_vec();
+    assert_eq!(shown[0].text_start, 7);
+    let mut nav = None;
+    visit.exit(|_| true, |r| nav = Some(r));
+    let mut nav = nav.unwrap();
+    // An SD font loads its glyphs again for each picture.
+    metrics.generation = 0x10008;
+    let mut rebuilt = Vec::new();
+    assert!(nav.replay(
+        &card,
+        l,
+        &mut metrics,
+        |_| true,
+        |_, _, commands, _| {
+            rebuilt = commands.to_vec();
+            true
+        }
+    ));
+    assert_eq!((rebuilt[0].text_start, rebuilt[0].text_len), (8, 1));
+    let cuts = |commands: &[Command]| -> Vec<_> {
+        let rows = commands.iter().filter(|c| c.max_lines == 2);
+        rows.map(|c| c.text_start != 0).collect()
+    };
+    assert_ne!(cuts(&shown), cuts(&rebuilt));
+    // The names still count.
+    nav.finish_loading();
+    let last = card.tree.borrow().iter().next_back().unwrap().clone();
+    card.tree.borrow_mut().remove(&last);
+    card.tree.borrow_mut().insert("/24-changed.txt".into());
+    assert!(!nav.replay(&card, l, &mut metrics, |_| true, |_, _, _, _| panic!()));
+}
+
+#[test]
 fn fallback_and_freeze_allocation_failures() {
     for (skip, deny, success) in [(0, 1, false), (1, 1, true), (1, 2, false)] {
         let probe = Probe::new(Allocation::array::<Command>(36).unwrap());

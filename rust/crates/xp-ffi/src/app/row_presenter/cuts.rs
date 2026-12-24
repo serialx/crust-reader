@@ -208,6 +208,20 @@ impl Cuts {
         true
     }
 
+    /// Hash the commands without the values that `save` adds. They depend on the current load of
+    /// the font and on the rows measured before, so a kept list has others when it is rebuilt.
+    #[inline(never)]
+    pub fn signature(commands: &[Command]) -> u64 {
+        commands.iter().fold(0, |hash, &(mut c)| {
+            if c.kind == Kind::Clear as u8 {
+                (c.text_start, c.text_len) = (0, 0);
+            } else if label(&c) {
+                (c.text_start, c.text_len, c.width, c.radius) = (0, 0, 0, 0);
+            }
+            super::extend(hash, &super::signature(&[c]).to_le_bytes())
+        })
+    }
+
     pub fn save(&self, commands: &mut [Command], generation: Option<u32>) {
         let Some(g) = self
             .generation

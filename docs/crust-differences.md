@@ -366,6 +366,10 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   pixels or could not be decoded, for example an interlaced GIF. This is fixed
   in 2.1.0-crust.4: the picture or an empty frame shows. By source reading,
   CrossPoint 2.1.0 does not restart there.
+- In 2.1.0-crust.2 to 2.1.0-crust.4, opening a book or a picture from Files with
+  an SD-card UI font showed “Indexing” or “Loading” on a white page instead of
+  over the file list. This is fixed after 2.1.0-crust.4. CrossPoint 2.1.0 does
+  not have this defect.
 - In 2.1.0-crust.3, going to sleep could run very low on memory when a gray XTC
   page was open, a plugin posted a message at sleep and a Wi-Fi network was
   saved. Messages could be lost and the sleep screen could be blank white.

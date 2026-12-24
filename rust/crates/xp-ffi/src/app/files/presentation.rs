@@ -258,13 +258,15 @@ impl<R: Copy + Eq> Session<R> {
 
     /// The host freezes any popup labels synchronously while the list is alive.
     pub fn exit(&mut self, current: impl FnOnce(&R) -> bool, handoff: impl FnOnce(Navigation<R>)) {
-        let usable = self.loan(current).is_some();
+        let signature = self
+            .loan(current)
+            .and_then(|loan| loan.view.kept_signature(loan.commands));
         self.model.close();
-        if let Some(frame) = self.completed.take().filter(|_| usable) {
+        if let Some((frame, signature)) = self.completed.take().zip(signature) {
             let window = Window::capture(&self.rows, &self.commands[..frame.count], frame.snapshot);
             handoff(Navigation {
                 key: frame.key,
-                signature: frame.signature,
+                signature,
                 labels: frame.labels,
                 directory: mem::take(&mut self.directory),
                 state: frame.snapshot,
@@ -450,7 +452,14 @@ impl<'a> View<'a> {
         Some(self)
     }
     fn signature(self, commands: &[Command]) -> Option<u64> {
-        let mut hash = presenter::extend(presenter::signature(commands), self.path);
+        self.signed(commands, presenter::signature(commands))
+    }
+    /// A kept list is rebuilt after the fonts may have loaded again, so its receipt has no cuts.
+    fn kept_signature(self, commands: &[Command]) -> Option<u64> {
+        self.signed(commands, Cuts::signature(commands))
+    }
+    fn signed(self, commands: &[Command], hash: u64) -> Option<u64> {
+        let mut hash = presenter::extend(hash, self.path);
         let visible = self.visible(commands)?;
         for i in visible.first..visible.end {
             hash = presenter::extend(hash, visible.get(i)?)
@@ -834,7 +843,7 @@ impl<R: Copy> Navigation<R> {
                         feedback: &built.feedback,
                     };
                     if built.count == self.count
-                        && visible.signature(commands) == Some(self.signature)
+                        && visible.kept_signature(commands) == Some(self.signature)
                         && loan.label_signature(metrics.chrome()) == Some(self.labels)
                         && current(self.key)
                         && freeze(&self.key.source, visible, commands, &built.feedback)

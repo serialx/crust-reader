@@ -79,7 +79,25 @@ FEEDBACK = 'xp_ffi::app::screenshot::feedback'
 INSTALL_CALL = r'^jalr?\b.*<xp_native_screen_replace_pending>'
 PREPARE_PAGE = 'xp_toolbar_prepare'
 RELEASE_PAGE = 'xp_toolbar_release_pixels'
-RESET_PAGE = '<xp_ffi::app::epub::render::actions::DetachedRows>::reset'
+# DetachedRows::reset in render/actions.rs, which the compiler may copy into its callers: release the
+# owner at 4 with the operations at 8, then clear both.
+RESET_PAGE = '''
+ addi sp,sp,-16
+ sw ra,12(sp)
+ sw s0,8(sp)
+ mv s0,a0
+ lw a0,8(a0)
+ beqz a0,1f
+ lw a1,4(a0)
+ lw a0,4(s0)
+ jalr a1
+1: sw zero,4(s0)
+ sw zero,8(s0)
+ lw ra,12(sp)
+ lw s0,8(sp)
+ addi sp,sp,16
+ ret
+'''
 RETURN_ERROR = bytes.fromhex('7d558280')  # li a0,-1 and ret
 RETURN_NOTHING = bytes.fromhex('2320050082800100')  # sw zero,0(a0) and ret and nop: an empty unique_ptr
 REFUSE = bytes.fromhex('01450100')  # li a0,0 and nop, in place of a call
@@ -138,8 +156,17 @@ def patches(elf, case, mode):
     # fault can show in the second picture only. Both functions take the page as their argument.
     prepare, release = table[PREPARE_PAGE][0], table[RELEASE_PAGE][0]
     only(listing(elf, prepare, table[PREPARE_PAGE][1]), r'^j\b.*DetachedRows>::prepare>', PREPARE_PAGE)
-    target = find(table, RESET_PAGE)
-    return {release: recovery.assemble(f' .option norvc\n j {target:#x}\n', release)}
+    fields = [row[2].split()[1] for row in listing(elf, release, table[RELEASE_PAGE][1]) if '(a0)' in row[2]]
+    if fields != ['a1,8(a0)', 'a0,4(a0)']:
+        raise RuntimeError(f'Review the fields of the kept page: {fields}')
+    cave, room = table[recovery.UNUSED]
+    body = recovery.assemble(RESET_PAGE, cave)
+    if len(body) > room:
+        raise RuntimeError(f'The patch does not fit: {len(body)} of {room} bytes')
+    hop = recovery.assemble(f' .option norvc\n lui t1,%hi({cave:#x})\n jr %lo({cave:#x})(t1)\n', release)
+    if len(hop) > table[RELEASE_PAGE][1]:
+        raise RuntimeError(f'The patch does not fit: {len(hop)} of {table[RELEASE_PAGE][1]} bytes')
+    return {cave: body, release: hop}
 
 
 def screens_of(case, suite):

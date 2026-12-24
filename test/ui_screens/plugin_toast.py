@@ -31,6 +31,7 @@ sys.path[:0] = [str(HERE), str(HERE.parent / 'panel_reference')]
 import capture  # noqa: E402
 import fault  # noqa: E402
 import fixtures  # noqa: E402
+import picture_recovery as recovery  # noqa: E402
 import reference  # noqa: E402
 from opds_download import DEFAULT_PORT, resolve_port  # noqa: E402
 
@@ -94,7 +95,8 @@ RESTARTS = ('join-transfer', 'sleep-transfer')
 # queued and beta is still served. refused: the popup cannot get its memory.
 # retry: the drain in the picker delivers nothing, so the next one does.
 VARIANTS = ('all', 'failed', 'refused', 'retry')
-POPUP = 'xp_popup_submit'
+# Takes the memory of a popup above a copy of the screen. A popup inside a live list does not come here.
+POPUP = 'xp_ffi::app::scene::overlay::begin'
 # The X4 has no battery here. It reads 0%, and sleep does not join below 20%.
 BATTERY = '_ZNK15HalPowerManager21readBatteryPercentageERt'
 REFRESH = re.compile(r'\[EPD\] (displayBuffer mode=\d+|displayGrayBuffer|displayWindow.*)')
@@ -175,6 +177,16 @@ def find_group(suite, name):
     return group
 
 
+def symbol(elf, name):
+    """The linker name of a Rust function. It holds a hash that differs between builds."""
+    plain, readable = (subprocess.run([recovery.tool('nm'), *option, '--defined-only', str(elf)], check=True,
+                                      capture_output=True, text=True).stdout.splitlines() for option in ([], ['-C']))
+    found = [a.split()[2] for a, b in zip(plain, readable) if b.split(None, 2)[2] == name]
+    if len(found) != 1:
+        raise RuntimeError(f'{name}: found {len(found)} functions, expected one')
+    return found[0]
+
+
 def steps(group, count, trigger, variant, machine):
     screens = [s for s in group['screens'] if machine in s.get('machines', ['x3', 'x4'])][:count]
     if group['id'] in AFTER_PLUGINS:
@@ -239,12 +251,13 @@ def run(build, identity, out, machine, dark, name, variant, gdb, port):
     try:
         with (out / 'run.log').open('w') as log, (out / 'stderr.log').open('w') as err:
             wanted = 'wifi-scan' if trigger == 'pick' else group.get('fault')
-            denied = [POPUP] * (variant == 'refused') + [BATTERY] * (machine == 'x4' and trigger.endswith('sleep'))
+            popup = [symbol(build / 'firmware.elf', POPUP)] if variant == 'refused' else []
+            denied = popup + [BATTERY] * (machine == 'x4' and trigger.endswith('sleep'))
             if variant == 'refused' and name in RESTARTS:
                 # The restart loads the program again, so refuse the popup only now. The
                 # battery does not matter here: the guest has joined before it sleeps.
                 code = fault.run_with_breakpoint(
-                    cmd, build, out, log, err, gdb, None, env=env, denied=[POPUP],
+                    cmd, build, out, log, err, gdb, None, env=env, denied=popup,
                     after=(out / 'run/console.jsonl', 'Entering activity: WifiSelection', 1))
             elif wanted or denied:
                 code = fault.run_with_breakpoint(cmd, build, out, log, err, gdb, wanted, env=env, denied=denied)

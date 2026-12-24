@@ -432,7 +432,9 @@ impl EpubSession {
                 }
                 state.build_popup
                     || state.manual_turn != 0
-                    || state.deferred.page.is_some()
+                    // Only a chapter load takes the page. Back on "End of book" sets it
+                    // while the last chapter is still loaded, so there it is no work.
+                    || (state.deferred.page.is_some() && state.facts.section.is_none())
                     || state.deferred.offset.is_some()
                     || state.deferred.percent
             })

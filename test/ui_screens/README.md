@@ -320,6 +320,19 @@ the panel is captured. To test sensitivity,
 change one line in an activity's pixel-producing code in a separate scratch
 build and require the corresponding fixture comparison to fail.
 
+### Serial control state
+
+`capture.py` cannot see a reader that serial control calls busy without end: the picture is right, and only
+STATE and PRESS show the fault. [control_state.py](control_state.py) runs a `device_control` build, leaves
+"End of book" for the last page in an EPUB and an XTC book, and then asks for STATE and turns the page over
+serial. It exits 1 if a settled reader reports busy, if the press is refused or if the place is wrong. Hold one
+emulator slot for each of `--jobs`. Each STATE also has a picture and a heap reading in the run folder.
+
+```sh
+python3 test/ui_screens/control_state.py .pio/build/device_control \
+  --emulator-identity EMULATOR_JSON --out OUT
+```
+
 ## Planning a step
 
 Run [select_cases.py](select_cases.py) in the checkout whose harness will

@@ -826,10 +826,10 @@ def qualify(out, prefix, native=False, in_memory=False):
     to = longest_direct(direct, size)
     display = to(upload, feed)[1:]
     if not native:
-        bind(present, refresh[0], "list.rs:336" if joined else "list.rs:378")
+        bind(present, refresh[0], "list.rs:317" if joined else "list.rs:378")
         bind(transfer, refresh[0], "sleep_device.rs:222")
         if page:
-            bind(xtc_page.SHOW, refresh[0], "list.rs:336")
+            bind(xtc_page.SHOW, refresh[0], "list.rs:317")
             bind(xtc_page.UPLOAD, refresh[0], "xtc/page.rs:84")
         dispatch = refresh[refresh.index("xp_hal_display_refresh")+1]
         gray = "xp_native_sleep_gray_base"
@@ -844,7 +844,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         if page:
             # The dialog over a dictionary page uses the same application refresh.
             shows = dictionary.PRESENT
-            bind(shows, refresh[0], "publication_physical.rs:74")
+            bind(shows, refresh[0], "publication_physical.rs:63")
             for task, path in prefixes(rows, callers, {shows}, immediate)[shows]:
                 paths.setdefault(feed, []).append((task, (*path, *refresh, *display)))
         for n in sorted(sources):
@@ -1452,7 +1452,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                 return {painted}
 
             if n == root and group == "Sleep" and slot in slots[REPLAY] and not visitor:
-                return set()  # sleep_device/rows.rs:139-142 rejects detached capture.
+                return set()  # sleep_device/rows.rs:116-119 rejects detached capture.
             if page and (labelled or group == "Lookup") and visitor and n == feed and page.shows_popup(visitor):
                 return {page.feed}  # The label update installs its own feed, not a resident image.
             if n in resident_edges:

@@ -26,7 +26,7 @@ HINTS = f"<{viewer.DEVICE}bands::Page>::hints"
 PREPARE = viewer.DEVICE + "bands::prepare"
 LEND = viewer.DEVICE + "rows::image"
 SCENE = viewer.DEVICE + "diagnostic::"
-PUBLISH = "xp_native_sleep_publish"
+PUBLISH = "xp_native_replay_publish"
 PAINT, BAND, RELEASE = "xp_viewer_image_paint", "xp_viewer_image_band", "xp_viewer_image_release"
 SLOTS = {
     SLOT: ROOT,

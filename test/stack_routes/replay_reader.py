@@ -106,7 +106,7 @@ XTC_ROWS = dict(page={xtc.PAGE + "replay"}, paint=xtc.PAINT, first={xtc.OPERATIO
 NOTICE_ROWS = dict(page={"xp_dictionary_replay"}, paint={"xp_dictionary_paint"}, first=set(),
                    band={"xp_dictionary_page_band"}, prepare={"xp_dictionary_page_prepare"},
                    release={"xp_dictionary_page_release"}, releasePixels={"xp_dictionary_page_release_pixels"})
-PUBLISH = "xp_native_sleep_publish"  # Stores a root in the renderer.
+PUBLISH = "xp_native_replay_publish"  # Stores a root in the renderer.
 PAGES = ("xp_epub_page_replay", xtc.PAGE + "replay", "xp_dictionary_replay", viewer_page.BARE)
 
 

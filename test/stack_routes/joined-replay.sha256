@@ -1,6 +1,7 @@
 9430964ad33840d43e10ed036ab742d8c640fe5200d271f4fbb3fece582214f1  rust/crates/xp-ffi/src/app/keyboard/replay.rs
 7ca1cc7b3b892dc95ee0c090adf7035cfcc45ee4b79e7b7339bd66739ac1107c  rust/crates/xp-ffi/src/app/keyboard.rs
-300a10a51f849504b8aeff2ca4ec7cf5983c277314d5a6935a3aba1ce56f43ae  rust/crates/xp-ffi/src/app/scene/list.rs
+3e8d85c0a1319f3473a9f6053903f42400d9e800ebc4bf0885fc4b2998dd0685  rust/crates/xp-ffi/src/app/scene/list.rs
+dcc72736a3c37f02710845a6e88c9d65521396bee97ad1eb526646b768ac9deb  rust/crates/xp-ffi/src/app/presentation_source.rs
 a94662add780541fdf62ed369cd9977056d6fb55820bd6b69fc07e56e35f951a  rust/crates/xp-ffi/src/app/settings.rs
 b83ca088dd6f225951148b082d097f5d448320d94129277153b7662e68023357  rust/crates/xp-ffi/src/app/settings/painted.rs
 6e3f5d57fb647544732e0d777e2238aefa408987182b3e2be9f97f6fa6a2ce4d  rust/crates/xp-ffi/src/app/settings/painted/recorded.rs
@@ -16,12 +17,12 @@ a3328ec4a08005c51ad3dfd34befc0e16e0317d2efa02e45feced685470140a8  rust/crates/xp
 f65edcb2e0ce6f54c76ab7fcc7a61b0de65b32657b6a8a548d4e6779a07b13f9  rust/crates/xp-ffi/src/app/updates/replay.rs
 0decf970fdc4657eb3cfc041459842a2343483f0853de5e9994f427ff9fee162  rust/crates/xp-ffi/src/app/sleep.rs
 2e05bac7bdec0d2015bab7dd474535b29625349143d63c71083c92045ff2afaf  rust/crates/xp-ffi/src/app/sleep_device.rs
-02d22ba976c853ecb240f34806265b43c88eaca807ac4a66e0d3045b6bc8396a  rust/crates/xp-ffi/src/app/sleep_device/rows.rs
+50aea777753520ca49e6e5f8f656753605d3c0c32317bae4a8b2f40853c8d0fe  rust/crates/xp-ffi/src/app/sleep_device/rows.rs
 0fa1ca9842a2a4a9d7fa2f0dc71a8de3becf67fdf2e19ae810dae61076110999  rust/crates/xp-ui/src/boot/sleep.rs
 ac48fc7e0d34e502a1830d1ab36fd8e7ab19b29e6380ec15fe75283ef8984017  rust/crates/xp-ui/src/boot/sleep_rows.rs
 4b465eb957fdf9fcde123d9e35df6cbdd9a8cf2f0711092db8975ca18cf72edb  src/activities/RustActivityAdapter.cpp
 c784d145a7d0b7e48cd3527b52544174a4846ee0b75ac4e3d6c661b4fed9fa2a  src/activities/settings/UpdateCanvas.cpp
-c42915931c46533e58c5be1709943abd726b7584b10cd83b70e04d276d09345a  src/activities/boot_sleep/SleepRows.cpp
+a89f8e967b84dd58d6449895685c772cc6ffa669c17ee1e2a5ccc46bc827d17b  src/activities/boot_sleep/SleepRows.cpp
 60e795ee6b3b8357acf6c4ce806b216239d9127e04199923ac4a481614a9739a  src/components/SleepListSource.h
 cb58857c484a05180236e16acb7c2b2e0b84e702cf9b09b93b335e30f0b81394  src/components/SleepListSource.cpp
 a9a3e3c5dbab6070e630042b57b9ad20c6a132b88c3e167645dd676b59b0f579  src/components/OptionPopup.cpp

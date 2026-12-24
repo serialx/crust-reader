@@ -47,7 +47,7 @@ OWN = ("epub/xtc/resident.rs", "epub/xtc/rows.rs", "epub/xtc/physical.rs", "/xtc
 def check_sources(root=Path(__file__).resolve().parents[2]):
     """Pin the page owner, its rows, its parser and the status mask."""
     lines = Path(__file__).with_name("xtc-page.sha256").read_text().splitlines()
-    require(len(lines) == len(set(lines)) == 12, "Incomplete XTC page dependencies")
+    require(len(lines) == len(set(lines)) == 13, "Incomplete XTC page dependencies")
     for line in lines:
         digest, path = line.split()
         require(sha256((root / path).read_bytes()).hexdigest() == digest, f"Review XTC page replay: {path}")
@@ -91,8 +91,8 @@ class Routes:
         # The visitor of the labels. outgoing() adds it only to a visit.
         visit = "xp_reader_action_visit"
         edge(lend, visit, "xtc/rows.rs:233", False)
-        edge(self.list, visit, "scene/list.rs:536", False)
-        edge(error, one(ANON + "chapters(XpUiXtcLayout*"), "xtc/physical.rs:84")
+        edge(self.list, visit, "scene/list.rs:517", False)
+        edge(error, one(ANON + "chapters(XpUiXtcLayout*"), "xtc/physical.rs:80")
         for name in ("valid", "record"):
             edge("xp_ui_plan_scene", PAGE + "physical::" + name, "ui_plan.rs:" + dict(valid="1558", record="1575")[name],
                  False)

@@ -87,8 +87,8 @@ class ReaderReplay(unittest.TestCase):
         words = {0x3c000000 + 64 * i: [address(n) for n in row] + [0] * (7 - len(row))
                  for i, (_, _, row) in enumerate(tables)}
         popup = f"<{reader.ACTION}Live>::popup"
-        blocks = {pages + "publish": mention(reader.ROOT) + "jal <xp_native_sleep_publish>\n",
-                  reader.ROOT: mention(reader.ROOT), popup: "jal <xp_native_sleep_publish>\n",
+        blocks = {pages + "publish": mention(reader.ROOT) + "jal <xp_native_replay_publish>\n",
+                  reader.ROOT: mention(reader.ROOT), popup: "jal <xp_native_replay_publish>\n",
                   "xp_epub_page_actions": mention("xp_epub_page_replay") + mention(reader.ROOT)}
         for (caller, table, _), at in zip(tables, words):
             blocks[caller] = blocks.get(caller, "") + f"lui # {at:x} <{table}>\n"

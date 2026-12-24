@@ -1,5 +1,6 @@
 5f474a5d64f0839d81daba55083913a1a8b5be1fc902eb41179f75f74e16d741  rust/crates/xp-ffi/src/app/epub/children/publication.rs
-608a031552fd45b373054801aa2a534909e32e1a7d21bb095ce59cf22f16b934  rust/crates/xp-ffi/src/app/epub/children/publication_physical.rs
+5e9af2e01fcc9ae3cc606500f961f37cdb9647aff16544ae4c4b55cdd56c5f77  rust/crates/xp-ffi/src/app/epub/children/publication_physical.rs
+dcc72736a3c37f02710845a6e88c9d65521396bee97ad1eb526646b768ac9deb  rust/crates/xp-ffi/src/app/presentation_source.rs
 85b2f8b8605f6406cd2c8710dc62df54b615bc1ff5e005e0a8a16894adbc0bf3  rust/crates/xp-ffi/src/app/epub/children/dictionary_redraw.rs
 ac473d66dcacdec4cee7700695e4c0cc271907f6d44247201136c526bd3e0899  rust/crates/xp-ffi/src/app/epub/children/selection_redraw.rs
 438f62e071630ad52fb412bee3b1863cf239ccd046dabe0a6a963f5cd06af448  rust/crates/xp-ffi/src/app/epub/children/definition_bands.rs
@@ -10,5 +11,5 @@ e301268b3459a286ed9f01fb3104b24b88e5afa0e300289173d387505be8a467  rust/crates/xp
 d8b7791afe2a63f95459b740cb05641323b192257ba98dd231c17e5bd2c440e6  rust/crates/xp-ffi/src/app/epub/option_popup/page.rs
 78fdb2b2ddf66bb012a15b5bb5d2e407b74cb7a93c9432730244ef5db222a024  rust/crates/xp-ffi/src/app/epub/option_popup/selection.rs
 924cdc547e23f4019ab3b6079a2a60254f5984ee94705c330899d408acf1ebc7  rust/crates/xp-ffi/src/app/epub/option_popup/white.rs
-c42915931c46533e58c5be1709943abd726b7584b10cd83b70e04d276d09345a  src/activities/boot_sleep/SleepRows.cpp
+a89f8e967b84dd58d6449895685c772cc6ffa669c17ee1e2a5ccc46bc827d17b  src/activities/boot_sleep/SleepRows.cpp
 11607f7fc99250f6570e9c3044e3a9a8690eb1c47e972fc066ad5e4d5dec8be1  src/activities/reader/RustEpubResources.cpp

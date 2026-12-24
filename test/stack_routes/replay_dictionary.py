@@ -76,7 +76,7 @@ ENDINGS = (OPTIONS + "white::oriented", "<xp_ffi::page_render::images::resident:
 def check_sources(root=Path(__file__).resolve().parents[2]):
     """Pin the page owners, their captures and the dialog."""
     lines = Path(__file__).with_name("dictionary-replay.sha256").read_text().splitlines()
-    require(len(lines) == len(set(lines)) == 14, "Incomplete dictionary page dependencies")
+    require(len(lines) == len(set(lines)) == 15, "Incomplete dictionary page dependencies")
     for line in lines:
         digest, path = line.split()
         require(sha256((root / path).read_bytes()).hexdigest() == digest, f"Review dictionary page replay: {path}")

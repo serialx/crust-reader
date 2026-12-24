@@ -402,7 +402,7 @@ replay is called:
 
 - The renderer stores the Rust root `xp_epub_reader_replay`. The audit
   checks each function that names it, the call of
-  `xp_native_sleep_publish` beside it, and the pointer to
+  `xp_native_replay_publish` beside it, and the pointer to
   `xp_epub_page_replay` in the committed receipt.
 - It reads the three page tables (`ONCE`, `SHARED`, `REPEATED`) and the
   two label tables from the ELF.

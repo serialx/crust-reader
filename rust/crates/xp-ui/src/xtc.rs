@@ -314,6 +314,8 @@ fn footer(
                     resource: FOOTER + i as u32,
                     generation,
                     font: layout.hint_font,
+                    // The label is centered and breaks into two lines, as every button hint.
+                    max_lines: 2,
                     ..Command::default()
                 })?;
             }
@@ -351,5 +353,52 @@ mod page_tests {
         assert!(!pages.turn(3, 1, false));
         pages.current.restore(3, true);
         assert_eq!(pages.current.page, 2);
+    }
+}
+
+#[cfg(test)]
+mod footer_tests {
+    use super::*;
+    use crate::scene::Refresh;
+
+    struct Labels;
+    impl Texts for Labels {
+        fn text(&self, _: u32) -> &[u8] {
+            b"Label"
+        }
+    }
+    impl Metrics for Labels {
+        fn width(&mut self, _: i32, _: &[u8], _: u8) -> i32 {
+            40
+        }
+        fn line_height(&mut self, _: i32) -> i32 {
+            20
+        }
+    }
+
+    // The text painter draws a command without lines at the corner of its box.
+    #[test]
+    fn button_hints_are_boxes_of_two_lines() {
+        for (style, hints) in [(0, 4), (1, 4), (2, 0)] {
+            let mut commands = [Command::default(); 32];
+            let mut arena = Arena::new(&mut commands, &mut [], &mut []).unwrap();
+            let layout = Layout {
+                screen: Rect {
+                    x: 0,
+                    y: 0,
+                    w: 528,
+                    h: 792,
+                },
+                footer_style: style,
+                ..Layout::default()
+            };
+            footer(&mut arena, layout, 1, &mut Labels, &Labels).unwrap();
+            let scene = arena.finish(Refresh::Fast, 1).unwrap();
+            let labels = scene.commands.iter().filter(|c| c.resource >= FOOTER);
+            assert_eq!(labels.clone().count(), 4);
+            let boxes = labels.filter(|c| c.kind == Kind::HintText as u8);
+            assert_eq!(boxes.clone().count(), hints);
+            assert!(boxes.clone().all(|c| c.max_lines == 2 && c.rect.w > 0));
+        }
     }
 }

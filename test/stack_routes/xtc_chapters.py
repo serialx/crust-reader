@@ -1,76 +1,44 @@
 """Task routes of the XTC chapter picker on the linked X3 image.
 
 The picker is not in the historical route list. Start from its Rust
-methods, find every task prefix, and join the stored label, paint and
-refresh callbacks. Each binding needs a linked call at the named source
+methods, find every task prefix, and join the stored label and refresh
+callbacks. The frame of the list and its sleep copy are in list_frame.py. Each binding needs a linked call at the named source
 line. A missing one stops the audit.
 """
 
 from linked import require
+import list_frame
 import replay_owners as owners
-from screen_stack import Image
 
 GROUP = "XtcChapters"
-SLOT = GROUP + ".PresentationSource.replay"
 OWNER = "<xp_ffi::app::epub::xtc::chapters::Chapters>::"
 REPLAY = "xp_ffi::app::epub::xtc::chapters::replay::"
+TEXT = "<xp_ffi::app::epub::xtc::chapters::Frame>::text"
 METHODS = ("enter", "input", "render")
 SERVICE = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::"
 ANON = "(anonymous namespace)::"
 
 
-def released(image, one):
-    """Frames given back before the jump to the next step of a delivery.
-
-    The replay export, the shared entry and prepareXtcChapters only pass
-    registers on. Drop such a caller when the CFA is back at sp+0 at every
-    jump, as screen_stack.py does. Otherwise it stays charged.
-    """
-    entry, prepare = "xp_native_simple_band_prepare", one("prepareXtcChapters(")
-    for a, b in ((owners.CHAPTERS, REPLAY + "deliver"), (entry, prepare), (prepare, one("deliverXtcChapters("))):
-        image.edge(a, b)
-        image.prove_restored(a, b)
-    return [dict(caller=a, callee=b, sites=sites) for (a, b), sites in sorted(image.restored.items())]
-
-
 class Routes:
-    """Edges of the native list service, its labels and the Rust frame."""
+    """The label and refresh callbacks of the list. list_frame.py follows its frame and its copy."""
 
     def __init__(self, direct, one):
-        self.one = one
-        self.direct = direct
-        frame = ANON + "ChapterLabels::"
-        end = "::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)"
-        self.freeze = one(frame + "freeze(")
-        self.text = one(frame + "text(")
-        self.valid = one(frame + "paint()", "::_FUN(void*, unsigned long, unsigned long)")
-        self.paint = one(frame + "paint()", end)
-        self.describe = one(frame + "describe(")
-        self.leaf = one(frame + "describe(", "SleepListLeaf const&)")
-        self.hint = one(frame + "describe(", end)
-        self.prepare = one("prepareXtcChapters(")
-        self.install = one("installXtcChapters(")
-        self.deliver = one("deliverXtcChapters(")
-        self.copy = one("captureSleepList(")
-        require({self.install, self.deliver} <= direct[self.prepare], "Missing XTC chapter preparation or delivery")
+        self.direct, self.one = direct, one
+        self.refresh = OWNER + "present"
+        for a, b in ((owners.CHAPTERS, REPLAY + "deliver"), (REPLAY + "deliver", list_frame.REPLAY),
+                     (owners.CHAPTERS, REPLAY + "copy"), (self.refresh, list_frame.PREPARE),
+                     (REPLAY + "valid", TEXT), (REPLAY + "resource", TEXT)):
+            require(b in direct[a], f"Changed XTC chapter list: {a} -> {b}")
+        # The compiler can put described() into its only caller.
+        copies = (list_frame.SLEEP + "described", list_frame.CAPTURE)
+        require(any(n.startswith(copies) for n in direct[REPLAY + "copy"]),
+                "Changed sleep copy of the XTC chapter list")
 
     def bind(self, edge, refresh):
-        one = self.one
-        plan = "ListBandPresentation.cpp"
-        validate = one("ListBandPresentation::recordList(", "::_FUN(void*, unsigned long, unsigned long)")
-        stamp = one("ListBandPresentation::stamp(")
-        edge(GROUP, "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-        edge(GROUP, validate, self.valid, plan + ":497")
-        edge(GROUP, one("captureListOperands("), self.describe, "SleepListSource.cpp:111")
-        edge(GROUP, one("freezeListLeaf("), self.leaf, "SleepListSource.cpp:188")
-        edge(GROUP, stamp, self.paint, plan + ":133")
-        edge(GROUP, stamp, self.hint, plan + ":133")
-        for caller in (self.freeze, self.valid, self.paint, self.describe):
-            require(self.text in self.direct[caller], f"Missing XTC chapter label in {caller}")
-        edge(GROUP, self.text, OWNER + "label", "XtcPhysical.cpp:")
-        self.refresh = OWNER + "present"
+        for caller in (TEXT, REPLAY + "copy::{closure#0}"):
+            edge(GROUP, caller, OWNER + "label", "chapters/replay.rs:")
         edge(GROUP, self.refresh, refresh, "chapters/replay.rs:")
-        edge(GROUP, OWNER + "render", one(ANON + "chapters(XpUiXtcLayout*"), "chapters.rs:")
+        edge(GROUP, OWNER + "render", self.one(ANON + "chapters(XpUiXtcLayout*"), "chapters.rs:")
 
     def entries(self):
         for name in METHODS:
@@ -79,17 +47,6 @@ class Routes:
         leaving = "xp_native_menu_forget"
         require(leaving in self.direct[SERVICE + "exit"], "Missing XTC chapter exit")
         return {**{name: OWNER + name for name in METHODS}, "exit": leaving}
-
-    def outgoing(self, slot, n, children, repeat):
-        """Remove only the arms that one request cannot reach."""
-        if n == self.prepare:
-            # replay.rs:binding leaves delivery null for a draw. Only the
-            # stored export sets it, and then nothing is installed.
-            return {self.deliver} if slot == SLOT else children - {self.deliver}
-        if n == self.deliver:
-            # XtcPhysical.cpp:deliverXtcChapters returns after either form.
-            return {self.copy} if repeat else children - {self.copy}
-        return children
 
 
 def routes(paths, entries, behind, size, feed):

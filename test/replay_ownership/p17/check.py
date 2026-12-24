@@ -1,89 +1,88 @@
-"""Exercise the stored XTC chapter callback, its cuts and both hit banks."""
+"""Draw, replay and copy the XTC chapter list with doubles for the list kit and the panel.
+
+Every case checks the order of the calls, the saved title lengths, both hit banks, and that all
+blocks are freed. Then seeded defects in the shipping text must fail.
+"""
 import os
 from pathlib import Path
+import re
 import subprocess
-import sys
 from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(HERE.parent))
-from p03.check import H9, definition, fixture, replace_once
+CRATES = ROOT / "rust/crates"
+UI = CRATES / "xp-ui/src"
+APP = CRATES / "xp-ffi/src/app"
+CHAPTERS = APP / "epub/xtc/chapters"
+FAULTS = (
+    ("hits published after the refresh", "        self.publish();\n        (app.resources.refresh)(Refresh::Fast as u8);",
+     "        (app.resources.refresh)(Refresh::Fast as u8);\n        self.publish();"),
+    ("receipt in the live hit bank", "frame.hits[bank ^ 1]", "frame.hits[bank]"),
+    ("unfinished transfer not published", "xp_native_source_publish(shown.cast());",
+     "if done.complete { xp_native_source_publish(shown.cast()); }"),
+    ("lengths of a partial picture", "measured && !done.receipt.partial()", "measured"),
+    ("lengths without file metrics", "labels.cuts.is_some() && !labels.metrics()", "false"),
+    ("lengths of an unnamed row", "|id| self.named(id)", "|_| true"),
+    ("cuts of a hidden picture", "!shown.is_null() && xp_native_simple_current(shown.cast())", "!shown.is_null()"),
+    ("old picture kept by a draw", "scene::forget_command_source((shown.cast(), SPAN));", ""),
+    ("replay of a hidden picture", " || !xp_native_simple_current(slot)", ""),
+    ("rows and a visitor together", " || visit.is_some() != out.is_null()", ""),
+    ("refused memory answered with frozen rows", "copied.then_some(captured)", "Some(captured)"),
+    ("failed copy refused", "Some(false) => {}", "Some(false) => return false,"),
+    ("refused title drawn whole", "Err(_) => return false,", "Err(_) => text,"),
+)
 
 
-def cpp(work):
-    fake = replace_once(fixture(work), "bool install() { return true; }", """
-        bool install() {
-          if (scenario == "install") return false;
-          if (chapterCuts) measure(*chapterCuts, scene);
-          return true;
-        }
-        static void measure(XpChapterCuts&, const XpUiScene&);
-        XpChapterCuts* chapterCuts = nullptr;
-        unsigned bands() { return 2; }
-        """)
-    fake = replace_once(fake, "(scene.command_count == 2 || scene.command_count == 4)", "scene.command_count >= 2")
-    fake = replace_once(fake, "void measureSpace(int) {}", 'void measureSpace(int) {} bool active() { return scenario != "metrics"; }')
-    fake = replace_once(fake, "int angle = 1;", """
-        int angle = 1;
-        void drawUiText(const XpUiCommand&, XpUiRect, const char* s) { note(s); note("stamp"); }
-        """)
-    (work / "fixture.inc").write_text(fake)
-    source = ROOT / "src"
-    xtc = (source / "activities/reader/XtcPhysical.cpp").read_text()
-    start = xtc.index("struct ChapterLabels {")
-    labels = xtc[start:xtc.index("#if !FREEINK_BAND_ONLY\nbool list(")]
-    (work / "labels.inc").write_text("\n".join([
-        labels.replace("#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3", "#if 1"),
-        definition(xtc, "bool installXtcChapters("), definition(xtc, "void* deliverXtcChapters(")]))
-    simple = (source / "components/SimpleScreenPresentation.cpp").read_text()
-    menu = (source / "components/MenuPresentation.cpp").read_text()
-    (work / "simple.inc").write_text("\n".join([
-        definition(simple, "struct SimpleDelivery ") + ";", definition(simple, "struct SimpleBinding ") + ";",
-        definition(simple, "struct XtcChapterBands ") + ";", "constexpr uint32_t xtcChapterLoan = UINT32_MAX - 1;",
-        definition(simple, "[[gnu::noinline]] static void* prepareXtcChapters("),
-        definition(simple, 'extern "C" bool xp_native_simple_current('),
-        definition(menu, 'extern "C" void xp_native_menu_forget('),
-        'extern "C" void xp_native_simple_band_release(void* raw) { auto* owner = static_cast<SimpleBands*>(raw);',
-        definition(simple, "if (owner->headerId == xtcChapterLoan)"), "abort(); }"]))
+def library(work):
+    (work / "scene.rs").write_text(re.sub(r"^//!.*\n", "", (UI / "scene.rs").read_text(), flags=re.M))
+    root = (UI / "network/wifi_resources/mod.rs").read_text()
+    # The rows of the Wi-Fi list need more of xp-ui, and this test does not use them.
+    root = re.sub(r"^//!.*\n|^#\[cfg\(test\)\]\nmod tests;\n|^(?:pub use|mod) row\b.*\n", "", root, flags=re.M)
+    root = re.sub(r"^((?:pub )?mod (\w+);)$", lambda m: f'#[path = "{UI}/network/wifi_resources/{m[2]}.rs"]\n{m[1]}',
+                  root, flags=re.M)
+    (work / "resources.rs").write_text(root)
+    subprocess.run(["rustc", "--edition=2021", "-Awarnings", "--crate-type=rlib", "--crate-name=xp_ui",
+                    HERE / "xp_ui.rs", "-o", work / "libxp_ui.rlib"], check=True, cwd=ROOT / "rust",
+                   env={**os.environ, "WORK": str(work)})
 
 
-def rust(work):
-    crates = ROOT / "rust/crates"
-    chapters = crates / "xp-ffi/src/app/epub/xtc/chapters"
-    tree = work / "app/chapters"
-    tree.mkdir(parents=True)
-    (work / "xp_ui").mkdir()
-    replay = (chapters / "replay.rs").read_text()
-    # The host receipt and frame pointer need eight-byte alignment. Firmware checks the RV32 bank.
-    layout = definition(replay, "const _: () =") + ";"
-    replay = replace_once(replay, layout, "").replace("xp_ui::", "crate::xp_ui::").replace("core::{mem::align_of, slice}", "core::slice")
-    (tree / "replay.rs").write_text(replay)
-    (tree / "cuts.rs").write_text((chapters / "cuts.rs").read_text().replace("use xp_ui::", "use crate::xp_ui::"))
-    binding = (crates / "xp-ffi/src/app/startup/replay.rs").read_text()
-    shared = "\n".join(definition(binding, "pub(in crate::app) struct " + name + " ").join(("#[repr(C)]\n", ""))
-                       for name in ("Binding", "Delivery"))
-    deliver = definition(binding, "pub(in crate::app) unsafe fn deliver(")
-    (work / "binding.rs").write_text(shared + "\nimpl Binding {\n" + deliver + "\n}\n")
-    (work / "xp_ui/scene.rs").write_text((crates / "xp-ui/src/scene.rs").read_text())
-    (work / "probe.rs").write_text((HERE / "probe.rs").read_text())
-    lib = work / "probe.a"
-    subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-Cpanic=abort",
-                    work / "probe.rs", "-o", lib], check=True, cwd=ROOT / "rust")
-    return lib
-
-
-def build(work):
-    cpp(work)
-    lib = rust(work)
-    exe = work / "probe"
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-DFREEINK_DEVICE_X3=1",
-                    "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "rust/crates/xp-ffi/include",
-                    "-I", ROOT / "freeink-sdk/libs/ui/FreeInkUI/include", "-I", work, "-I", H9,
-                    HERE / "Chapters.cpp", lib, "-o", exe], check=True)
-    subprocess.run([exe], check=True, timeout=10)
+def run(work, replay):
+    public = lambda text: re.sub(r"\bpub\((?:in [\w:]+|super|crate)\)", "pub", text)
+    # The host pointers need eight-byte alignment. The firmware build checks the real bank.
+    align = " && align_of::<Shown>() <= align_of::<Bank>()"
+    if replay.count(align) != 1:
+        raise SystemExit("rebind the bank assertion")
+    (work / "replay.rs").write_text(public(replay.replace(align, "")))
+    (work / "cuts.rs").write_text(public((CHAPTERS / "cuts.rs").read_text()))
+    cutter = public((APP / "row_presenter/chapter_cuts.rs").read_text())
+    (work / "chapter_cuts.rs").write_text(cutter.replace("#[cfg(test)]\nmod tests;\n", ""))
+    (work / "chapters.rs").write_text((HERE / "chapters.rs").read_text())
+    world = (HERE / "world.rs").read_text()
+    for name in ("chapter_cuts.rs", "../../chapters.rs"):
+        world = world.replace(f'#[path = "{name}"]', f'#[path = "{work / Path(name).name}"]')
+    (work / "world.rs").write_text(world)
+    exe = work / "picker"
+    built = subprocess.run(["rustc", "--edition=2021", "-Awarnings", "-Cdebug-assertions=on", "-Cpanic=abort",
+                            "--extern", f"xp_ui={work / 'libxp_ui.rlib'}", work / "world.rs", "-o", exe],
+                           cwd=ROOT / "rust", capture_output=True, text=True)
+    if built.returncode:
+        raise SystemExit(built.stderr)
+    return subprocess.run([exe], capture_output=True, text=True, timeout=30)
 
 
 if __name__ == "__main__":
+    text = (CHAPTERS / "replay.rs").read_text()
     with TemporaryDirectory() as directory:
-        build(Path(directory))
+        work = Path(directory).resolve()
+        library(work)
+        result = run(work, text)
+        if result.returncode:
+            raise SystemExit(result.stdout + result.stderr)
+        for name, old, new in FAULTS:
+            if text.count(old) != 1:
+                raise SystemExit(f"{name}: rebind the fault")
+            if not run(work, text.replace(old, new)).returncode:
+                raise SystemExit(f"accepted {name}")
+            print("Rejected", name)
+        print(result.stdout, end="")

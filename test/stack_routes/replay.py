@@ -40,7 +40,7 @@ FEED = "DisplaySource.paint"
 PLANE = "DisplayPlaneSource.paint_plane"
 FROZEN = ("band", "release", "redrawScratch", "planBytes")
 OPTIONAL = ("prepare", "releasePixels")
-LIST_DELIVERY = {"TextSettings", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP, xtc.GROUP} | set(owners.KO)
+LIST_DELIVERY = {"TextSettings", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP} | set(owners.KO)
 LIMITS = {"loop": 8192, "render": 6656}
 # Only a kept list lends rows with this copy, so no general site reaches it. kept_routes.py follows it.
 KEPT = {"KeptList." + PAINT: kept_routes.LIST[1]}
@@ -701,7 +701,6 @@ def qualify(out, prefix, native=False, in_memory=False):
 
     if joined:
         image = Image(work, prefix)
-        data["restored"] += xtc.released(image, one)
     restored = {(r["caller"], r["callee"]) for r in data["restored"]}
     size = costs(frames, restored)
 
@@ -1023,8 +1022,6 @@ def qualify(out, prefix, native=False, in_memory=False):
                           Update=one("deliverUpdateBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"))
             dialogs = dialog_routes.Routes(direct, one)
             picker = xtc.Routes(direct, one)
-            arms[xtc.GROUP] = {picker.prepare}
-            freeze[xtc.GROUP] = picker.freeze
             for group in owners.KO:
                 arms[group] = {one("KOReaderBands::deliver(")}
                 freeze[group] = one(anon + "freezeKo(")
@@ -1522,7 +1519,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             if n == record:
                 if group == "Details":
                     return {copied_list if copied or repeat or root != "xp_details_replay" else freeze["Details"]}
-                if repeat and (group in ("RecordedList", "Menu", "Update", "ReaderList", xtc.GROUP) or group in owners.KO):
+                if repeat and (group in ("RecordedList", "Menu", "Update", "ReaderList") or group in owners.KO):
                     return {freeze[group], copied_list}  # Shared SleepList::freeze for an owned label.
                 return {freeze[recorder]} if recorder in freeze else set(freeze.values())
 
@@ -1535,8 +1532,6 @@ def qualify(out, prefix, native=False, in_memory=False):
                 children = viewer_page.outgoing(n, children, arm, page.native, page.visit if visitor else None, viewer_bridge)
                 if n == raster and visitor:
                     children |= {resident_paint(visitor)}
-            if joined and group == xtc.GROUP:
-                children = picker.outgoing(slot, n, children, repeat)
             if page and labelled and slot != "EpubPage." + PAINT:
                 return page.outgoing(n, children, visitor, root, sites.get(n, ()), arm)
             if joined and group == "Transfer":
@@ -1769,11 +1764,11 @@ def qualify(out, prefix, native=False, in_memory=False):
         entries = picker.entries()
         chapters.update({xtc.GROUP + "." + name: n for name, n in entries.items()})
         found = prefixes(rows, callers, set(entries.values()))
-        chapters[xtc.GROUP + ".rows"] = paint_rows
         # The refresh reads the installed list while present() is live.
-        feed_path = (*to(entries["render"], picker.refresh), *refresh, *display, list_feed)
-        live_rows = behind(xtc.GROUP + ".rows", None)[None][0]
-        chapter_routes = xtc.routes(found, entries, behind, size, feed_path + live_rows)
+        live_rows, unlisted = descend(list_frame.FEED)
+        require(not unlisted, "Charge the end of the live chapter rows")
+        feed_path = (*to(entries["render"], picker.refresh), *refresh, *display, *live_rows)
+        chapter_routes = xtc.routes(found, entries, behind, size, feed_path)
         chapter_report = dict(elf=data["elf"], routes=chapter_routes)
         used_names = {n for r in chapter_routes for n in r["chain"]}
         chapter_report["frames"] = {n: frames[n] for n in sorted(used_names)}

@@ -33,10 +33,6 @@ XP_EPUB_OPTIONS{ ReaderOptionAccess::start, ReaderOptionAccess::open, ReaderOpti
 .display_source = physicalDisplaySource,
 [src/activities/reader/SelectionIo.cpp]
 renderer.forgetDirectPresentation(storage)
-[src/activities/reader/XtcPhysical.cpp]
-leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { struct Hint { GfxRenderer& renderer; const char* label; } hint{renderer, leaf.labels[0]}; return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect clip) { const auto& hint = *static_cast<Hint*>(p); const auto old = hint.renderer.getClipRect(); hint.renderer.setClipRect(clip.x, clip.y, clip.w, clip.h); BaseTheme::drawHintLabel(hint.renderer, c->font, hint.label, c->rect.x, c->rect.w, c->rect.y, c->rect.h); hint.renderer.setClipRect(old[0], old[1], old[2], old[3]); }, &hint, c, clip); }
-captureSleepList(renderer, scene.commands, scene.command_count, receipt, labels, ChapterLabels::describe, *detached)
-ListBandPresentation::deliver(std::move(frame), use, data, detached)
 [src/activities/settings/TextSettingsBands.cpp]
 ListBandPresentation::deliver(std::move(frame), delivery->visit, delivery->context, delivery->rows)
 Receipt committed{f.source, {}, 0, scene.command_count}
@@ -160,9 +156,6 @@ PresentationSource::deliver(pixels, rows.visit, rows.context, rows.out)
 freezeKeyboard(SimpleBands& owner, const KeyboardBinding& binding)
 rows.take(binding.pixels->owner, binding.pixels->operations)
 ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, out)
-deliverXtcChapters(const void*, const XpUiScene&, void*, PresentationSource::Use, void*, DetachedRows*, bool, bool&)
-deliverXtcChapters(binding.slot, scene, labels, rows->visit, rows->context, rows->out, rows->repeat, rows->delivered)
-owner->receipt.source = {binding.slot, binding.replay}
 RustActivityAdapter::deliverPaintedList(scene, list, rows->visit, rows->context, rows->out, rows->repeat)
 RustActivityAdapter::preparePaintedList(owner->frame, scene, list, binding.replay)
 replayReaderList(*scene, operands)
@@ -183,7 +176,6 @@ receipt->source = {binding.slot, binding.replay}
 receipt->source = {binding.slot, binding.replay}
 recordDialog(*owner, *scene, *static_cast<const DialogBinding*>(operands), screen == XP_SIMPLE_PERCENT)
 publishPresentation(&shown->receipt.source)
-publishPresentation(&shown->source)
 publishPresentation(&startup->slot->receipt.source)
 [src/components/SleepListSource.cpp]
 receipt.source = {}
@@ -661,17 +653,16 @@ s.replay as usize == xp_toolbar_replay as Replay as usize
 pages::borrow(Some(self))
 replay: xp_toolbar_replay,
 [rust/crates/xp-ffi/src/app/epub/xtc/chapters/replay.rs]
-replay: xp_xtc_chapters_replay,
 scene::forget_command_source((shown.cast(), SPAN))
 xp_native_simple_current(shown.cast())
-scene::xp_native_simple_band_prepare( SimpleScreen::XtcChapters, ptr::from_mut(cuts).cast(), 0, view, &paint(frame), ptr::from_mut(&mut binding(shown.cast())).cast(), )
-scene::xp_native_simple_band_release(installed)
-binding.delivery = &mut rows;
-scene::xp_native_simple_band_prepare( SimpleScreen::XtcChapters, ptr::null(), 0, &view, &paint(frame), ptr::from_mut(&mut binding).cast(), )
-deliver(slot, None, ptr::null_mut(), out, true, to)
+layered::prepare( app, scene, &labels.recorder(), Style::PLAIN, Window::None, ptr::null_mut(), )
+replay: xp_xtc_chapters_replay,
+xp_native_source_publish(shown.cast())
+layered::replay( app, &scene, &labels.recorder(), Style::PLAIN, published, visit, context, out, )
+sleep_copy::described( app::app()?, frame.presented(), &shown.receipt, None, Underlay::Standard, First::Now, out, &mut |c| { copied = true; Leaf::label((frame.label)(&*frame.owner, c.resource)) }, )
 fn xp_xtc_chapters_replay( slot: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
 xp_native_simple_current(slot)
-deliver(slot, visit, context, out, false, commands.cast())
+deliver(slot, visit, context, out)
 [rust/crates/xp-ffi/src/app/epub/xtc/page.rs]
 xp_native_source_forget(self.displayed.get().cast())
 [rust/crates/xp-ffi/src/app/epub/xtc/physical.rs]

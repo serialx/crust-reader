@@ -8,7 +8,6 @@ use core::{
     ptr,
 };
 use xp_ui::{
-    ffi::SceneView,
     model::{self, EffectKind, ListState},
     runtime::SceneGate,
     scene::{Arena, Command, Interaction, Refresh, Scene},
@@ -34,8 +33,6 @@ struct Frame {
     label: unsafe extern "C" fn(&Chapters, u32) -> *const u8,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     shown: Cell<*mut replay::Shown>,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    presented: Cell<u16>,
     commands: UnsafeCell<[Command; 78]>,
     hits: [UnsafeCell<[Interaction; 32]>; 2],
     hints: [*const u8; 4],
@@ -168,10 +165,7 @@ impl Chapters {
                 ptr::addr_of_mut!((*p).owner).write(self);
                 ptr::addr_of_mut!((*p).label).write(Self::label);
                 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-                {
-                    ptr::addr_of_mut!((*p).shown).write(Cell::new(ptr::null_mut()));
-                    ptr::addr_of_mut!((*p).presented).write(Cell::new(0));
-                }
+                ptr::addr_of_mut!((*p).shown).write(Cell::new(ptr::null_mut()));
                 let mut hints = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
                     .map(|id| app.resources.translate(id).data);
                 (page::XP_XTC_PHYSICAL.chapters)(ptr::null_mut(), hints.as_mut_ptr());
@@ -339,21 +333,12 @@ impl Chapters {
         self.scroll.set(snapshot.pending_scroll);
         self.hits.set(scene.interactions.len());
         self.next.set(next);
-        let view = SceneView {
-            commands: scene.commands.as_ptr(),
-            text: ptr::null(),
-            interactions: scene.interactions.as_ptr(),
-            generation: 1,
-            command_count: scene.commands.len() as u16,
-            text_len: 0,
-            interaction_count: scene.interactions.len() as u16,
-            refresh: Refresh::Fast as u8,
-            reserved: 0,
-        };
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         if _bands {
-            return self.present(frame, &view, bank, &mut cuts);
+            return self.present(frame, &scene, bank, &mut cuts);
         }
+        #[cfg(not(feature = "band-only"))]
+        let view = app::scene::wire(&scene);
         #[cfg(not(feature = "band-only"))]
         if (page::XP_XTC_PHYSICAL.list)(&view, ptr::from_ref(frame).cast_mut().cast()) {
             self.publish();

@@ -341,17 +341,17 @@ contents and each kind of failure.
 The historical route list has no chain for this screen.
 [xtc_chapters.py](xtc_chapters.py) starts at the Rust `enter`, `input`,
 `render` and exit calls, follows every task prefix to them, and joins the
-label, paint, copy and refresh callbacks. `refresh` is the panel upload
+label and refresh callbacks. `refresh` is the panel upload
 that reads the prepared list again. A missing symbol, call or source line
 stops the audit. `xtc-chapters.json` holds each chain and its `frames`.
 The report prints `xtc-chapters/` rows. These routes stay on the limits from
 before the correction, 7,392 B on loop and 5,856 B on render.
 
 Rust owns the displayed receipt, and `xp_xtc_chapters_replay` is a named
-policy slot. The replay table measures it behind every live caller. The
-export, the shared entry and `prepareXtcChapters` give their frames back
-before the jump to the next step. The audit checks that restored stack
-pointer at each jump and charges the frame when one check fails.
+policy slot. The replay table measures it behind every live caller. The list
+is drawn by the Rust list frame, so [list_frame.py](list_frame.py) follows its
+rows, its popups and its copy for sleep. `xtc_chapters.py` adds only the
+labels and the refresh.
 
 These values and limits are from before the correction of the text paints. The
 first column is the native source at `e29949b24`. The replay row now has the

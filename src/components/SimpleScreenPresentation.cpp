@@ -422,31 +422,8 @@ extern "C" const void* xp_native_dialog_begin(void* layout, const char* heading,
 
 #if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
 namespace {
-struct XtcChapterBands : SimpleBands {
-  using SimpleBands::SimpleBands;
-  ListBandPresentation::Receipt receipt{};
-};
-constexpr uint32_t xtcChapterLoan = UINT32_MAX - 1;
 constexpr uint32_t updateLoan = UINT32_MAX - 2;
 }  // namespace
-
-// Keep chapter-only storage out of the shared keyboard and list stack.
-[[gnu::noinline]] static void* prepareXtcChapters(const XpUiScene& scene, const SimpleBinding& binding, void* labels,
-                                                  void* cuts) {
-  extern bool installXtcChapters(ListBandPresentation&, ListBandPresentation::Receipt&, XpChapterCuts&, void*);
-  extern void* deliverXtcChapters(const void*, const XpUiScene&, void*, PresentationSource::Use, void*, DetachedRows*,
-                                  bool, bool&);
-  if (auto* rows = binding.delivery)
-    return deliverXtcChapters(binding.slot, scene, labels, rows->visit, rows->context, rows->out, rows->repeat,
-                              rows->delivered);
-  auto owner = makeUniqueNoThrow<XtcChapterBands>(renderer, scene, XpUiPaint{});
-  if (!owner) return nullptr;
-  owner->receipt.source = {binding.slot, binding.replay};
-  owner->receipt.commands = scene.command_count;
-  if (!installXtcChapters(owner->frame, owner->receipt, *static_cast<XpChapterCuts*>(cuts), labels)) return nullptr;
-  owner->headerId = xtcChapterLoan;
-  return owner.release();
-}
 #endif
 
 #ifndef XP_HOME_BAND_TEST
@@ -505,9 +482,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     owner->resources.context = binding->slot;
     return owner.release();
   }
-  if (screen == XP_SIMPLE_XTC_CHAPTERS)
-    return prepareXtcChapters(*scene, *static_cast<const SimpleBinding*>(operands), resources->context,
-                              const_cast<void*>(value));
 #endif
   if (!display.usesBandPath() || !scene->command_count || scene->commands[0].kind != XP_UI_CLEAR) return nullptr;
 #ifndef XP_HOME_BAND_TEST
@@ -689,15 +663,6 @@ void xp_native_simple_band_release(void* ptr) {
     extern void commitUpdateBands(void*, unsigned);
     commitUpdateBands(owner->resources.context, owner->frame.bands());
     delete owner;
-    return;
-  }
-  if (owner->headerId == xtcChapterLoan) {
-    // Rust passed the bank that input stopped reading when it published the hits.
-    auto* chapters = static_cast<XtcChapterBands*>(owner);
-    auto* shown = new (chapters->receipt.source.owner) ListBandPresentation::Receipt(chapters->receipt);
-    renderer.publishPresentation(&shown->source);
-    LOG_INF("FBF", "XtcReaderChapterSelection bands=%u", chapters->frame.bands());
-    delete chapters;
     return;
   }
 #endif

@@ -2,51 +2,62 @@
 //! draw forgets it before it writes hits into that bank. Every call here runs
 //! under the render lock, which also pins the frame and the chapter names.
 use super::{cuts::Cuts, *};
-use crate::app::{
-    resources::Buffer,
-    scene::{self, list::Use, SimpleScreen},
-    startup::replay::{xp_native_simple_current, Binding, Delivery, Receipt},
+use crate::{
+    app::{
+        epub::book_owner::log,
+        row_presenter::chapter_cuts::Cuts as Lengths,
+        scene::{
+            self,
+            list::{
+                layered::{self, Published, Style, Underlay, Window},
+                layers::Receipt,
+                leaves::{self, Leaf},
+                record,
+                sleep_copy::{self, First},
+                target, xp_native_source_publish, Use,
+            },
+        },
+        startup::replay::xp_native_simple_current,
+    },
+    font_registry::Owner as Fonts,
+    ui_plan::{Plan, Recorder},
 };
-use core::{mem::align_of, slice};
-use xp_ui::{ffi::Paint, scene::Kind};
+use core::{ffi::CStr, mem::align_of};
+use xp_ui::{
+    network::wifi_resources::SmallZ,
+    scene::{Kind, Rect, MAX_TEXT_BYTES},
+};
 
 type Raw = *mut c_void;
 
+/// PresentationSource. The renderer keeps the address of this head.
+#[repr(C)]
+struct Source {
+    owner: Raw,
+    replay: scene::list::Replay,
+}
 #[repr(C)]
 pub(super) struct Shown {
+    source: Source,
     receipt: Receipt,
+    signature: u32,
+    count: u16,
     frame: *const Frame,
 }
 type Bank = [Interaction; 32];
 const _: () = {
     assert!(size_of::<Shown>() <= size_of::<Bank>() && align_of::<Shown>() <= align_of::<Bank>());
-    assert!(core::mem::offset_of!(Shown, frame) == size_of::<Receipt>());
 };
 // forget_command_source takes the bank as a range of commands.
 const SPAN: usize = size_of::<Bank>() / size_of::<Command>();
-
-fn binding(slot: Raw) -> Binding {
-    Binding {
-        slot,
-        replay: xp_xtc_chapters_replay,
-        delivery: ptr::null_mut(),
-    }
-}
-
-// Only the label callback reads the context. Native supplies both paint hooks.
-fn paint(frame: &Frame) -> Paint {
-    Paint {
-        context: ptr::from_ref(frame).cast_mut().cast(),
-        clear: None,
-        text: None,
-        resource_valid: None,
-        resource: None,
-    }
-}
-
 impl Frame {
     unsafe fn presented(&self) -> &[Command] {
-        let count = usize::from(self.presented.get());
+        let shown = self.shown.get();
+        let count = if shown.is_null() {
+            0
+        } else {
+            usize::from((*shown).count)
+        };
         (*self.commands.get()).get(..count).unwrap_or_default()
     }
 
@@ -67,6 +78,99 @@ impl Frame {
         }
         self.forget();
     }
+
+    unsafe fn text(&self, handle: u32) -> Option<&[u8]> {
+        let label = (self.label)(&*self.owner, handle);
+        (!label.is_null()).then(|| CStr::from_ptr(label.cast()).to_bytes())
+    }
+}
+
+/// The labels of one recording, and the title lengths of a new picture.
+struct Labels<'a> {
+    frame: &'a Frame,
+    fonts: *const Fonts,
+    cuts: Option<&'a mut Lengths>,
+}
+impl Labels<'_> {
+    fn recorder(&mut self) -> Recorder {
+        Recorder {
+            context: ptr::from_mut(self).cast(),
+            valid: Some(valid),
+            resource: Some(resource),
+            preview: ptr::null_mut(),
+        }
+    }
+    /// The lengths hold only while the font files supply the metrics.
+    unsafe fn metrics(&self) -> bool {
+        (*(*self.fonts).cache.get()).file_metrics()
+    }
+}
+
+unsafe extern "C" fn valid(raw: Raw, handle: u32, generation: u32) -> bool {
+    let labels = &*raw.cast::<Labels<'_>>();
+    generation == 1
+        && labels
+            .frame
+            .text(handle)
+            .is_some_and(|text| text.len() < MAX_TEXT_BYTES)
+}
+unsafe extern "C" fn resource(
+    raw: Raw,
+    plan: *mut Plan,
+    c: &Command,
+    clip: Rect,
+    _: *const u8,
+    _: usize,
+) -> bool {
+    let labels = &mut *raw.cast::<Labels<'_>>();
+    let Some(text) = labels.frame.text(c.resource) else {
+        return false;
+    };
+    if c.kind == Kind::TextHandle as u8 && c.resource < xtc::TITLE {
+        if labels.cuts.is_some() && !labels.metrics() {
+            labels.cuts = None;
+        }
+        if let Some(cuts) = labels.cuts.as_deref_mut() {
+            return title(cuts, labels.fonts, plan, c, clip, text);
+        }
+    }
+    leaves::draw(
+        plan,
+        c,
+        clip,
+        &Leaf::Text(wire::Text::from_bytes(text)),
+        &mut None,
+    )
+}
+
+/// Draw a chapter title from its saved length, or measure it and save the length.
+#[inline(never)]
+unsafe fn title(
+    cuts: &mut Lengths,
+    fonts: *const Fonts,
+    plan: *mut Plan,
+    c: &Command,
+    clip: Rect,
+    text: &[u8],
+) -> bool {
+    let mut line = SmallZ::new();
+    let resources = app::app().unwrap().resources;
+    let fitted = cuts.fit(c, text, record::generation(fonts), &mut line, |z| {
+        resources.text_width(wire::Text::from_bytes(z), c.font, c.style)
+    });
+    let text = match fitted {
+        Ok(true) => line.as_bytes(),
+        Ok(false) => text,
+        // No memory for the line refuses the picture.
+        Err(_) => return false,
+    };
+    leaves::draw(
+        plan,
+        c,
+        clip,
+        &Leaf::Text(wire::Text::from_bytes(text)),
+        &mut None,
+    )
 }
 
 impl Chapters {
@@ -76,97 +180,126 @@ impl Chapters {
     pub(super) unsafe fn present(
         &self,
         frame: &Frame,
-        view: &SceneView,
+        scene: &Scene<'_>,
         bank: usize,
         cuts: &mut Cuts,
     ) -> bool {
-        let count = view.command_count;
-        cuts.begin_at(slice::from_raw_parts(view.commands, count.into()));
-        let shown = frame.hits[bank ^ 1].get().cast::<Shown>();
-        let installed = scene::xp_native_simple_band_prepare(
-            SimpleScreen::XtcChapters,
-            ptr::from_mut(cuts).cast(),
-            0,
-            view,
-            &paint(frame),
-            ptr::from_mut(&mut binding(shown.cast())).cast(),
+        let app = app::app().unwrap();
+        let count = scene.commands.len();
+        cuts.begin_at(scene.commands);
+        let fonts = target().fonts;
+        let mut labels = Labels {
+            frame,
+            fonts,
+            cuts: Some(cuts.lengths()),
+        };
+        let installed = layered::prepare(
+            app,
+            scene,
+            &labels.recorder(),
+            Style::PLAIN,
+            Window::None,
+            ptr::null_mut(),
         );
-        if installed.is_null() {
+        let measured = labels.cuts.is_some();
+        let Ok(installed) = installed else {
             return false;
-        }
+        };
+        // Binding the glyphs moved the font table, but the lengths stay valid.
+        let generation = record::generation(fonts);
         self.publish();
-        (app::app().unwrap().resources.refresh)(Refresh::Fast as u8);
-        ptr::addr_of_mut!((*shown).frame).write(frame);
-        frame.presented.set(count);
+        (app.resources.refresh)(Refresh::Fast as u8);
+        let done = installed.finish();
+        // A picture without all its glyphs has no usable lengths.
+        let valid = measured && !done.receipt.partial();
+        cuts.lengths().generation = if valid { generation } else { 0 };
+        let shown = frame.hits[bank ^ 1].get().cast::<Shown>();
+        shown.write(Shown {
+            source: Source {
+                owner: shown.cast(),
+                replay: xp_xtc_chapters_replay,
+            },
+            receipt: done.receipt,
+            signature: done.signature,
+            count: count as u16,
+            frame,
+        });
         frame.shown.set(shown);
-        scene::xp_native_simple_band_release(installed);
+        // This list is published also if the panel did not take every row.
+        xp_native_source_publish(shown.cast());
+        log::message(
+            app.epub,
+            2,
+            b"FBF",
+            format_args!("XtcReaderChapterSelection bands={}", done.bands),
+        );
         let commands = &mut *frame.commands.get();
-        cuts.save(&mut commands[..count.into()], |id| self.named(id));
+        cuts.save(&mut commands[..count], |id| self.named(id));
         true
     }
 }
 
-// One frame holds every operand that native borrows for a delivery. The list
-// service compares the rebuilt pixels with the receipt before any visitor or
-// detached owner receives them.
+/// Record the shown list again for one synchronous visit, or for one set of frozen rows.
 #[inline(never)]
-unsafe extern "C" fn deliver(
-    slot: Raw,
-    visit: Use,
-    context: Raw,
-    out: Raw,
-    repeat: bool,
-    commands: *const Command,
-) -> bool {
-    let frame = &*(*slot.cast::<Shown>()).frame;
-    let mut rows = Delivery {
+unsafe fn deliver(slot: Raw, visit: Use, context: Raw, out: Raw) -> bool {
+    let shown = &mut *slot.cast::<Shown>();
+    let frame = &*shown.frame;
+    let Some(app) = app::app() else {
+        return false;
+    };
+    let scene = Scene {
+        commands: frame.presented(),
+        text: &[],
+        interactions: &[],
+        refresh: Refresh::None,
+        generation: 1,
+    };
+    let mut labels = Labels {
+        frame,
+        fonts: ptr::null(),
+        cuts: None,
+    };
+    let published = Published {
+        receipt: &mut shown.receipt,
+        source: slot,
+        signature: shown.signature,
+        popups: true,
+    };
+    layered::replay(
+        app,
+        &scene,
+        &labels.recorder(),
+        Style::PLAIN,
+        published,
         visit,
         context,
         out,
-        repeat,
-        delivered: false,
-    };
-    let mut binding = binding(slot);
-    binding.delivery = &mut rows;
-    let view = SceneView {
-        commands,
-        text: ptr::null(),
-        interactions: ptr::null(),
-        generation: 1,
-        command_count: frame.presented.get(),
-        text_len: 0,
-        interaction_count: 0,
-        refresh: Refresh::None as u8,
-        reserved: 0,
-    };
-    // The delivery form never installs or returns an upload.
-    scene::xp_native_simple_band_prepare(
-        SimpleScreen::XtcChapters,
-        ptr::null(),
-        0,
-        &view,
-        &paint(frame),
-        ptr::from_mut(&mut binding).cast(),
-    );
-    rows.delivered
+    )
+    .is_ok()
 }
 
-// A repeatable copy owns its labels and commands. Its hints are ordinary
-// text handles, because the copier rejects the hint kind. None means that
-// there is no memory for the commands.
+/// A repeatable copy owns its labels and commands, so it can outlive the book.
+/// None means that there is no memory for the commands.
 #[inline(never)]
-unsafe fn repeatable(slot: Raw, out: Raw) -> Option<bool> {
-    let commands = (*(*slot.cast::<Shown>()).frame).presented();
-    let bytes = size_of_val(commands);
-    let copy = Buffer::allocate(app::app()?.resources, app::abi::MEMORY_DEFAULT, bytes)?;
-    let to = copy.as_ptr().cast::<Command>();
-    to.copy_from_nonoverlapping(commands.as_ptr(), commands.len());
-    for c in slice::from_raw_parts_mut(to, commands.len()) {
-        if c.kind == Kind::HintText as u8 {
-            c.kind = Kind::TextHandle as u8;
-        }
-    }
-    Some(deliver(slot, None, ptr::null_mut(), out, true, to))
+unsafe fn copy(slot: Raw, out: Raw) -> Option<bool> {
+    let shown = &*slot.cast::<Shown>();
+    let frame = &*shown.frame;
+    // The copy asks for its first label after it has copied the commands.
+    let mut copied = false;
+    let captured = sleep_copy::described(
+        app::app()?,
+        frame.presented(),
+        &shown.receipt,
+        None,
+        Underlay::Standard,
+        First::Now,
+        out,
+        &mut |c| {
+            copied = true;
+            Leaf::label((frame.label)(&*frame.owner, c.resource))
+        },
+    );
+    copied.then_some(captured)
 }
 
 #[no_mangle]
@@ -183,11 +316,10 @@ unsafe extern "C" fn xp_xtc_chapters_replay(
     if repeat && !out.is_null() {
         // No memory for the copy refuses the request. A copy that cannot be
         // captured falls back to one set of frozen rows.
-        match repeatable(slot, out) {
+        match copy(slot, out) {
             Some(false) => {}
             done => return done.is_some(),
         }
     }
-    let commands = (*(*slot.cast::<Shown>()).frame).commands.get();
-    deliver(slot, visit, context, out, false, commands.cast())
+    deliver(slot, visit, context, out)
 }

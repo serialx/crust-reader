@@ -1,23 +1,13 @@
 //! Measured title lengths survive a selection move inside the published
 //! commands. The clear command keeps the font generation they belong to.
+use crate::app::row_presenter::chapter_cuts::Cuts as Lengths;
 use xp_ui::{
     scene::{Command, Kind},
     xtc::TITLE,
 };
 
-/// Same layout as XpChapterCuts in xp_simple_screen.h. It holds no text.
-#[repr(C)]
-#[derive(Default)]
-pub(super) struct Cuts {
-    generation: u32,
-    first: u32,
-    font: i32,
-    width: i16,
-    style: u8,
-    stride: u8,
-    lengths: [u16; 24],
-}
-const _: () = assert!(size_of::<Cuts>() == 64 && align_of::<Cuts>() == 4);
+/// The lengths of the visible titles. They hold no text.
+pub(super) struct Cuts(Lengths);
 
 fn title(c: &Command) -> bool {
     c.kind == Kind::TextHandle as u8 && c.max_lines == 1 && c.align == 0 && c.resource < TITLE
@@ -25,18 +15,22 @@ fn title(c: &Command) -> bool {
 
 impl Cuts {
     pub(super) fn new() -> Self {
-        Self {
+        Self(Lengths {
             stride: 1,
-            ..Self::default()
-        }
+            ..Lengths::default()
+        })
+    }
+
+    pub(super) fn lengths(&mut self) -> &mut Lengths {
+        &mut self.0
     }
 
     fn slot(&self, c: &Command) -> Option<usize> {
-        let slot = c.resource.wrapping_sub(self.first) as usize;
-        (c.font == self.font
-            && c.style == self.style
-            && c.rect.w == self.width
-            && slot < self.lengths.len())
+        let slot = c.resource.wrapping_sub(self.0.first) as usize;
+        (c.font == self.0.font
+            && c.style == self.0.style
+            && c.rect.w == self.0.width
+            && slot < self.0.lengths.len())
         .then_some(slot)
     }
 
@@ -46,19 +40,19 @@ impl Cuts {
         let Some((clear, rows)) = commands.split_first() else {
             return;
         };
-        self.generation = u32::from(clear.text_start) | (u32::from(clear.text_len) << 16);
+        self.0.generation = u32::from(clear.text_start) | (u32::from(clear.text_len) << 16);
         for c in rows {
             if c.text_len == 0 || !title(c) {
                 continue;
             }
-            if self.first == 0 {
-                self.first = c.resource;
-                self.font = c.font;
-                self.width = c.rect.w;
-                self.style = c.style;
+            if self.0.first == 0 {
+                self.0.first = c.resource;
+                self.0.font = c.font;
+                self.0.width = c.rect.w;
+                self.0.style = c.style;
             }
             if let Some(slot) = self.slot(c) {
-                self.lengths[slot] = c.text_len;
+                self.0.lengths[slot] = c.text_len;
             }
         }
     }
@@ -70,9 +64,9 @@ impl Cuts {
             .skip(1)
             .find(|c| c.kind == Kind::TextHandle as u8 && c.resource < TITLE);
         if let Some(c) = first {
-            if self.first != c.resource {
-                self.first = c.resource;
-                self.generation = 0;
+            if self.0.first != c.resource {
+                self.0.first = c.resource;
+                self.0.generation = 0;
             }
         }
     }
@@ -80,18 +74,18 @@ impl Cuts {
     /// Unnamed rows show a translated label, so their length is never kept.
     #[inline(never)]
     pub(super) fn save(&self, commands: &mut [Command], named: impl Fn(u32) -> bool) {
-        if self.generation == 0 {
+        if self.0.generation == 0 {
             return;
         }
         let Some((clear, rows)) = commands.split_first_mut() else {
             return;
         };
-        clear.text_start = self.generation as u16;
-        clear.text_len = (self.generation >> 16) as u16;
+        clear.text_start = self.0.generation as u16;
+        clear.text_len = (self.0.generation >> 16) as u16;
         for c in rows {
             if title(c) && named(c.resource) {
                 if let Some(slot) = self.slot(c) {
-                    c.text_len = self.lengths[slot];
+                    c.text_len = self.0.lengths[slot];
                 }
             }
         }

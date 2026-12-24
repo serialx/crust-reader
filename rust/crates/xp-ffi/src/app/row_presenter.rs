@@ -7,8 +7,7 @@ use xp_ui::{
     scene::{Command, Error},
 };
 
-// The chapter lists take their titles from here when their painters move to Rust.
-#[cfg_attr(not(test), allow(dead_code))]
+// The chapter lists take their titles from here.
 pub(in crate::app) mod chapter_cuts;
 mod cuts;
 pub use cuts::Cuts;

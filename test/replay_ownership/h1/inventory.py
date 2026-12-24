@@ -252,7 +252,7 @@ EXTRA = {
         r"scene::xp_native_simple_band_prepare\(|slot::(?:show|replay|copy)\(|xp_native_simple_current\((?=slot\))",
     ),
     "SimpleScreenPresentation.cpp": (
-        r"deliverXtcChapters\(|recordMenu\(|deliverMenu\(|deliverWifi\(|xp_wifi_capture_text\(|recordTransfer\(|deliverTransfer\(|deliverDetailsBands\(|prepareDetailsBands\(|replayReaderList\(",
+        r"recordMenu\(|deliverMenu\(|deliverWifi\(|xp_wifi_capture_text\(|recordTransfer\(|deliverTransfer\(|deliverDetailsBands\(|prepareDetailsBands\(|replayReaderList\(",
         r"RustActivityAdapter::captureDialogUnderlay\(",
         r"rows(?:->|\.)prepare\(|captureSleepList\(|RustActivityAdapter::(?:prepare|deliver)PaintedList\(",
     ),
@@ -297,11 +297,10 @@ EXTRA = {
     ),
     "app/viewer/device/passes.rs": (r"unsafe extern \"C\" fn feed\w*\(|panel::(?:install|detach|abandon)\(",),
     "app/epub/xtc/chapters/replay.rs": (
-        r"^.*replay: xp_xtc_chapters_replay,|fn xp_xtc_chapters_replay\(|binding\.delivery = [^;]+;|\bdeliver\((?=slot, )",
-        r"xp_native_simple_current\((?:slot|shown.cast\(\))\)|scene::xp_native_simple_band_(?:prepare|release)\(",
-        r"scene::forget_command_source\(",
+        r"^.*replay: xp_xtc_chapters_replay,|fn xp_xtc_chapters_replay\(|\bdeliver\((?=slot, )",
+        r"xp_native_simple_current\((?:slot|shown.cast\(\))\)|layered::(?:prepare|replay)\(|sleep_copy::described\(",
+        r"scene::forget_command_source\(|xp_native_source_publish\(",
     ),
-    "XtcPhysical.cpp": (r"captureSleepList\(",),
     "app/epub/xtc/resident.rs": (r"rows::(?:upload|publish|lend|error|adopt)\(",),
     "app/epub/xtc/rows.rs": (
         r"physical::(?:install|detach|publish|actions|list_deliver|list_present)\(|xp_native_splash_adopt\(",

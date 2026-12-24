@@ -71,10 +71,10 @@ records and replays list bands; `SimpleScreenPresentation`
 (`src/components/SimpleScreenPresentation.h:19`), which paints native chrome
 and resources; the sleep leaves in `SleepDisplay.cpp`, `SleepFiles.cpp` and
 `SleepRows.cpp` (`src/activities/boot_sleep/SleepRows.cpp:7`); and the physical
-leaf tables in `src/activities/RustAppResources.cpp:186`, `src/activities/reader/RustEpubResources.cpp:854`,
+leaf tables in `src/activities/RustAppResources.cpp:186`, `src/activities/reader/RustEpubResources.cpp:708`,
 `src/activities/settings/RustSettingsDrawing.cpp:9`, `src/activities/settings/SettingsActivity.cpp:256`, `src/activities/plugins/PluginPhysical.cpp:53`,
 `src/activities/home/FilesPhysical.cpp:16`, `src/activities/library/LibraryPhysical.cpp:237`, `src/activities/CatalogPhysical.cpp:144`,
-`src/activities/network/WifiSelectionPhysical.cpp:107`, `src/activities/network/UsbPhysical.cpp:45` and `src/activities/reader/XtcPhysical.cpp:296`.
+`src/activities/network/WifiSelectionPhysical.cpp:107`, `src/activities/network/UsbPhysical.cpp:45` and `src/activities/reader/XtcPhysical.cpp:254`.
 
 ## Toolchain and offline setup
 

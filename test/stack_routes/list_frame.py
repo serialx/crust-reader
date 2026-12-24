@@ -33,6 +33,7 @@ SCREENS = {
     **{group: (SLOT + "leaf", SLOT + "valid") for group in ("Message", "Crash", "Qr", "Dialog")},
     "Keyboard": (KEYS + "leaf", KEYS + "valid"),
     "Home": (APP + "home::bands::leaf", APP + "home::bands::known"),
+    "XtcChapters": (APP + "epub::xtc::chapters::replay::resource", APP + "epub::xtc::chapters::replay::valid"),
 }
 # The functions in Custom.draw of a screen. Another screen has only the common leaves.
 CUSTOM = {"Dialog": ["xp_utility_footer_leaf", "xp_keypad_footer_leaf"], "Qr": ["xp_utility_footer_leaf", "xp_qr_leaf"]}

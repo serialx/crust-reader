@@ -1,9 +1,9 @@
 release owners 255 f03b7854d0388f86b54d437ef3ad303dbf59e596e564e9379a9b36b13212b75d
-comparison owners 282 19afc12f04aad1d98e131b514ceae3901b8dbfe398b5111dfddaddae26902235
+comparison owners 280 87ced6d02af3d87bae9451f5d39edac973990a39aed6d24cbe9dff19aa511c48
 release 371 7e5062311a8981045c06bc8a39151028698511df89eabb1b5e1d3e0295350cff
-comparison 398 908508082aee48c980bc8b2702c5555767379298578faad388e43a10f031f02b
+comparison 394 ed935747bdd51cd5e38c0ba1e3d7ebd261d6bcb9a2ae9658e7a87259b4878d3d
 slots 386 76cfa92f44223fba67eaa6106d3f4ab51fece4aa265eb1c9ae5ef3cfe5c4a865
-comparison slots 386 76cfa92f44223fba67eaa6106d3f4ab51fece4aa265eb1c9ae5ef3cfe5c4a865
+comparison slots 375 725ff0ae60edd7107072bdfc6e9518013b349d61424fd90913242cf9c899b2ba
 Catalog.PresentationSource.replay xp_catalog_replay
 Crash.PresentationSource.replay xp_crash_replay
 Detached.PresentationRows.paint xp_detached_paint
@@ -146,6 +146,17 @@ Xtc.DisplaySource.paint xp_xtc_feed
 Xtc.PresentationRows.paint xp_xtc_paint
 Xtc.PresentationSource.replay xp_xtc_replay
 XtcChapters.PresentationSource.replay xp_xtc_chapters_replay
+release only Crash.PresentationSource.replay
+release only Dialog.PresentationSource.replay
+release only KeptDelete.OwnedPresentation.destroy
+release only KeptDelete.OwnedPresentation.rows
+release only KeptWifi.OwnedPresentation.destroy
+release only KeptWifi.OwnedPresentation.rows
+release only Keyboard.PresentationSource.replay
+release only Message.PresentationSource.replay
+release only Qr.PresentationSource.replay
+release only Transfer.PresentationSource.replay
+release only Wifi.PresentationSource.replay
 callback App.screenshot_file
 callback EPUB.display_source
 callback EPUB.popup_show

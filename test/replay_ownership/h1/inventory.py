@@ -35,7 +35,10 @@ def locks(root):
 
     yield ownership("release")
     callbacks = set(policy["callback"])
-    excluded = ports.comparison_policy(directory / "fbf-compare.policy", policy, set())
+    rustslots = dict(policy["rustslot"])
+    # The sources have no list of exports, so the two empty sets skip the "present in comparison"
+    # checks here. The port gate makes them on the objects, also below in compiled() with --fbf-compare.
+    excluded = ports.comparison_policy(directory / "fbf-compare.policy", policy, set(), set())
     yield ownership("comparison")
 
     def read(name):
@@ -49,14 +52,18 @@ def locks(root):
     extra = read("fbf-compare.dynamic.lock")
     if extra & slots:
         raise ValueError("duplicate comparison slot")
-    shared = ports.comparison_dynamic_lock(slots, set(), set(policy["release-slot"]))
+    left_out = set(policy["release-slot"]) | set(policy["release-rustslot"])
+    shared = ports.comparison_dynamic_lock(slots, set(), left_out)
     for label, rows in (("release", pairs), ("comparison", comparison),
                         ("slots", slots), ("comparison slots", shared | extra)):
         yield f"{label} {len(rows)} {fingerprint(rows)}"
-    for key, (symbol,) in sorted(policy["rustslot"].items()):
+    # The release image keeps every slot, also one that the comparison build leaves out.
+    for key, (symbol,) in sorted(rustslots.items()):
         if (key, symbol) not in slots:
             raise ValueError(f"{key}: expected {symbol} in the dynamic lock")
         yield f"{key} {symbol}"
+    for key in sorted(rustslots.keys() - policy["rustslot"].keys()):
+        yield f"release only {key}"
     for key in sorted(callbacks | set(policy["callback"])):
         if re.search(r"splash_|restore_navigation|sleep_capture|replay_publish|screenshot|display_source|band|keyboard_rows|"
                      r"popup_show|toolbar", key):

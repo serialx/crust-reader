@@ -159,7 +159,7 @@ class PortTests(unittest.TestCase):
         release = ports.policy(directory / "policy.txt")
         with self.assertRaisesRegex(ValueError, "release-only imports present"):
             ports.comparison_policy(
-                directory / "fbf-compare.policy", release, {"xp_native_wifi_relocate"}
+                directory / "fbf-compare.policy", release, {"xp_native_splash_publish"}
             )
 
     def test_comparison_exclusions_are_not_release_policy(self):

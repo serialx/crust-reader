@@ -5,15 +5,14 @@ using Receipt = Shipping::Receipt;
 using Kind = Shipping::Popup::Kind;
 
 extern "C" {
-void* p32_open_wifi(uint32_t seed, void** slot, uint16_t* commands);
-uint32_t p32_wifi_picture(const void*);
+void* p32_open_wifi(uint32_t seed, uint8_t popup, void** slot, uint32_t* digest);
 void p32_leave_wifi(const void*);
 void p32_close_wifi(void*);
-uint32_t p32_menu_picture(int selected);
+uint32_t p32_show_menu(void* slot, int selected, uint8_t popup);
+size_t p32_menu_slot();
 void p32_leave_menu(const void* commands, uint8_t recorded, int selected);
 intptr_t p32_blocks();
 
-size_t p32_receipt() { return sizeof(Receipt); }
 uint8_t p32_angle() { return renderer.angle; }
 void p32_turn(uint8_t angle) { renderer.angle = static_cast<GfxRenderer::Orientation>(angle); }
 }
@@ -30,21 +29,7 @@ extern "C" void xp_mode_rows_destroy(void* rows) {
   free(rows);
 }
 extern "C" bool xp_native_simple_current(const void* slot) { return renderer.presentationSource() == slot; }
-extern "C" bool xp_wifi_replay(void*, PresentationSource::Use, void*, DetachedRows*, bool) { return false; }
-extern "C" uint16_t xp_native_wifi_loan(void* owner, PresentationSource::Replay expected, void** slot) {
-  const auto* source = renderer.presentationSource();
-  if (!source || source->owner != owner || source->replay != expected) return 0;
-  *slot = const_cast<PresentationSource*>(source);
-  return reinterpret_cast<const Receipt*>(source)->commands;
-}
 
-// The digest covers what the painter draws from the receipt itself.
-static uint32_t withReceipt(const Receipt& receipt, uint32_t picture) {
-  for (auto value : receipt.status.values) picture = picture * 31 + value;
-  for (auto& popup : receipt.popups)
-    picture = picture * 31 + uint32_t(reinterpret_cast<uintptr_t>(popup.message)) + popup.value * 3 + int(popup.kind);
-  return picture;
-}
 static int number(uint32_t digest) { return digest % 200 + 1; }
 static int liveRows, lastBand;
 static const DetachedRows::Operations rowsOf{[](void* raw, int first, int count) {
@@ -55,49 +40,37 @@ static const DetachedRows::Operations rowsOf{[](void* raw, int first, int count)
                                                --liveRows;
                                                delete static_cast<Picture*>(raw);
                                              }};
-extern "C" bool p32_deliver(void* slot, uint32_t digest, uint16_t commands, PresentationSource::Use use, void* context,
-                            DetachedRows* out) {
-  const auto& receipt = *static_cast<const Receipt*>(slot);
-  if (!permit() || receipt.commands != commands) return false;
-  digest = withReceipt(receipt, digest);
+// The rows of a list that Rust recorded.
+extern "C" bool p32_record(uint32_t digest, uint32_t expected, DetachedRows* out) {
+  if (!permit()) return false;
   turned = renderer.angle;
-  // As in ListBandPresentation, the rows exist before the comparison. A changed picture is not lent.
-  assert(!use && out);
   ++liveRows;
   out->adopt(new Picture{{}, uint8_t(number(digest))}, rowsOf);
-  return receipt.pixelDigest == digest;
+  return digest == expected;
 }
 
-// One activity with a frame on the panel.
+// One activity with a frame on the panel. Rust owns the receipt of the lists.
 struct Activity {
   int kind, seed;
   void* wifi = nullptr;
   std::unique_ptr<uint32_t[]> commands;
-  Receipt* receipt = nullptr;
+  PresentationSource* source = nullptr;
   int shown = 0;
 
   Activity(int kind, int seed, Kind popup = Kind::Empty) : kind(kind), seed(seed) {
+    uint32_t digest;
     void* slot;
-    uint16_t used;
-    uint32_t picture;
-    const void* owner;
-    PresentationSource::Replay replay = ignored;
     if (kind == 0) {
-      owner = wifi = p32_open_wifi(seed, &slot, &used);
-      picture = p32_wifi_picture(wifi);
-      replay = xp_wifi_replay;
+      wifi = p32_open_wifi(seed, uint8_t(popup), &slot, &digest);
     } else {
-      commands.reset(new uint32_t[6 + sizeof(Receipt) / 4]{});
-      owner = slot = commands.get() + (used = 6);
-      picture = p32_menu_picture(seed % 5);
+      commands.reset(new uint32_t[6 + p32_menu_slot() / 4]{});
+      slot = commands.get() + 6;
+      digest = p32_show_menu(slot, seed % 5, uint8_t(popup));
     }
-    receipt = static_cast<Receipt*>(slot);
-    new (receipt) Receipt{{const_cast<void*>(owner), replay}, {{1, 2, uint16_t(seed), 4, 5, 6, 7}}, 0, used};
-    receipt->popups[1].kind = popup;
-    if (popup != Kind::Empty) receipt->popups[1].message = "In flash";
-    receipt->pixelDigest = withReceipt(*receipt, picture);
-    shown = number(receipt->pixelDigest);
-    xp_native_source_publish(&receipt->source);
+    shown = number(digest);
+    source = static_cast<PresentationSource*>(slot);
+    *source = {slot, ignored};
+    xp_native_source_publish(source);
   }
   static bool ignored(void*, PresentationSource::Use, void*, DetachedRows*, bool) { return false; }
 
@@ -108,11 +81,11 @@ struct Activity {
   // Exit: keep the screen, then forget the live source if it is still displayed.
   void leave() {
     keep();
-    if (renderer.presentationSource() == &receipt->source) renderer.forgetPresentation(&receipt->source);
+    if (renderer.presentationSource() == source) renderer.forgetPresentation(source);
   }
   ~Activity() {
     if (wifi) p32_close_wifi(wifi);
-    if (commands) memset(commands.get(), 0xdd, 24 + sizeof(Receipt));
+    if (commands) memset(commands.get(), 0xdd, 24 + p32_menu_slot());
   }
 };
 static int pictures;
@@ -150,8 +123,6 @@ static void reset() {
   assert(!renderer.navigationOrigin() && !renderer.displayedSource() && p32_blocks() == idle && !modeRows && !liveRows);
 }
 static const PresentationSource* kept() { return renderer.navigationOrigin(); }
-// Behind the six words of the head. It names an owner only while its rows are recorded.
-static Receipt& keptReceipt() { return *reinterpret_cast<Receipt*>(renderer.navigationOrigin_ + 1); }
 
 static void keepAndRelease(int kind) {
   for (int seed = 1; seed < 12; ++seed) {
@@ -163,7 +134,7 @@ static void keepAndRelease(int kind) {
     }
     // The activity is gone. The kept screen paints the same picture as often as it is asked.
     assert(kept() && renderer.displayedSource() == kept() && OwnedPresentation::from(kept()));
-    for (int i = 0; i < 3; ++i) assert(!keptReceipt().source.owner && pixel(kept()) == shown);
+    for (int i = 0; i < 3; ++i) assert(pixel(kept()) == shown);
     xp_native_source_publish(nullptr);
     assert(xp_native_restore_navigation(Activity::ignored) && pixel(renderer.displayedSource()) == shown);
     xp_native_source_publish(&list);
@@ -260,7 +231,6 @@ static void changed(int kind) {
     Activity activity(kind, 9);
     activity.leave();
   }
-  if (kind == 0) keptReceipt().status.values[0] ^= 1;
   const auto oldTitle = std::exchange(title, 4);
   assert(pixel(kept()) == -1);
   DetachedRows rows;
@@ -295,7 +265,7 @@ static void hidden(int kind) {
     Receipt foreign{};
     if (kind == 0) {
       // A frame that names this visit, but that is not in its storage.
-      foreign.source = activity.receipt->source;
+      foreign.source = *activity.source;
       foreign.commands = 5;
       renderer.publishPresentation(&foreign.source);
       p32_leave_wifi(activity.wifi);
@@ -315,7 +285,7 @@ int main() {
   for (int kind = 0; kind < 2; ++kind) {
     {
       Activity warm(kind, 1);  // The runtime's own first requests.
-      renderer.forgetPresentation(&warm.receipt->source);
+      renderer.forgetPresentation(warm.source);
     }
     idle = p32_blocks();
     keepAndRelease(kind);

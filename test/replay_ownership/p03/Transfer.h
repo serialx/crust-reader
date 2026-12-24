@@ -1,5 +1,11 @@
 #pragma once
 
+#include <xp_ui_network.h>
+
+static constexpr int UI_10_FONT_ID = 10, UI_12_FONT_ID = 12;
+static constexpr auto STR_FILE_TRANSFER = "Transfer", STR_BACK = "Back", STR_SELECT = "Select";
+static const char* tr(const char* text) { return text; }
+
 namespace QrUtils {
 bool freeze(ListBandPresentation& frame, GfxRenderer& gfx, const char* text, const XpUiCommand& c, XpUiRect clip) {
   return freeze(frame, gfx, reinterpret_cast<const uint8_t*>(text), strlen(text), c, clip);

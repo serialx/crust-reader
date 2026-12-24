@@ -306,15 +306,12 @@ uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
 #include <xp_ui_reader_chrome.h>
 
 #include "ListBandPresentation.h"
-#include "MenuPresentation.h"
 #ifndef XP_HOME_BAND_TEST
 #include <xp_ui_boot.h>
 #include <xp_ui_settings.h>
 
 #include "KOReaderBands.h"
 #include "NavigationList.h"
-#include "WifiPresentation.h"
-#include "activities/settings/TextSettingsBands.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/ViewerBands.h"
 #include "fontIds.h"
@@ -370,34 +367,6 @@ struct SimpleBinding {
 };
 static_assert(sizeof(SimpleBinding) == 12 && sizeof(SimpleDelivery) == 16 && offsetof(SimpleDelivery, repeat) == 12);
 static_assert(sizeof(ListBandPresentation::Receipt) == 52 && alignof(ListBandPresentation::Receipt) == 4);
-
-struct WifiBands : SimpleBands {
-  WifiPresentation next{};
-  WifiPresentation* slot = nullptr;
-  using SimpleBands::SimpleBands;
-};
-
-extern "C" void* xp_wifi_capture_text(void*, XpWifiPresentedText*, PresentationSource::Replay*);
-
-void* prepareWifiBands(const XpUiScene& scene, const XpUiPaint& resources, const char* count) {
-  auto owner = makeUniqueNoThrow<WifiBands>(renderer, scene, resources);
-  if (!owner) return nullptr;
-  owner->name = "Wi-Fi";
-  owner->headerId = XP_UI_WIFI_HEADER;
-  owner->title = tr(STR_WIFI_NETWORKS);
-  owner->trailing = count;
-  owner->slot = static_cast<WifiPresentation*>(
-      xp_wifi_capture_text(resources.context, &owner->next.text, &owner->next.receipt.source.replay));
-  if (owner->slot) {
-    owner->next.receipt.source.owner = resources.context;
-    owner->next.receipt.commands = scene.command_count;
-    owner->frame.record(owner->next.receipt);
-  }
-  const XpUiPaint paint{owner.get(), nullptr, nullptr, SimpleBands::valid, nullptr};
-  if (!owner->frame.prepare(paint, SimpleBands::freeze, true) || !owner->frame.install()) return nullptr;
-  return owner.release();
-}
-
 #endif
 }  // namespace
 
@@ -423,22 +392,6 @@ extern "C" const void* xp_native_dialog_begin(void* layout, const char* heading,
 namespace {
 constexpr uint32_t updateLoan = UINT32_MAX - 2;
 }  // namespace
-#endif
-
-#ifndef XP_HOME_BAND_TEST
-// Drop the dispatcher's other screen temporaries before recording a list.
-static __attribute__((noinline)) void* prepareSettingsBands(const XpUiScene& scene, const SimpleBinding& binding) {
-  auto& list = *static_cast<XpPaintedList*>(binding.slot);
-  if (auto* rows = binding.delivery) {
-    rows->delivered =
-        RustActivityAdapter::deliverPaintedList(scene, list, rows->visit, rows->context, rows->out, rows->repeat);
-    return nullptr;
-  }
-  auto owner = makeUniqueNoThrow<SimpleBands>(renderer, scene, XpUiPaint{});
-  if (!owner || !RustActivityAdapter::preparePaintedList(owner->frame, scene, list, binding.replay)) return nullptr;
-  owner->name = list.preview ? "StatusBarSettings" : list.section ? "Settings" : "BleSettings";
-  return owner.release();
-}
 #endif
 
 #ifndef XP_HOME_BAND_TEST
@@ -500,32 +453,7 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
     return owner.release();
   }
 #endif
-  if (screen == XP_SIMPLE_TEXT_SETTINGS) {
-    if (!operands || !value || length != sizeof(textsettings::Frame)) return nullptr;
-    return textsettings::present(*static_cast<const textsettings::Frame*>(value), *scene, *resources) ? operands
-                                                                                                      : nullptr;
-  }
-  if (screen == XP_SIMPLE_PAINTED_LIST) {
-    const auto* binding = static_cast<SimpleBinding*>(operands);
-    if (!binding || !binding->slot || !binding->replay) return nullptr;
-    return prepareSettingsBands(*scene, *binding);
-  }
   if (screen == XP_SIMPLE_SPLASH) return nullptr;
-  if (operands && (screen == XP_SIMPLE_SETTINGS_ROOT || screen == XP_SIMPLE_NETWORK_MODES)) {
-    const auto& binding = *static_cast<SimpleBinding*>(operands);
-    if (auto* rows = binding.delivery) {
-      rows->delivered =
-          deliverMenu(binding.slot, *scene, resources->context, rows->visit, rows->context, rows->out, rows->repeat);
-      return nullptr;
-    }
-  }
-  if (screen == XP_SIMPLE_WIFI) {
-    if (!operands) return prepareWifiBands(*scene, *resources, title);
-    const auto& binding = *static_cast<SimpleBinding*>(operands);
-    auto& rows = *binding.delivery;
-    rows.delivered = deliverWifi(binding.slot, *scene, rows.visit, rows.context, rows.out, rows.repeat);
-    return nullptr;
-  }
   if (screen == XP_SIMPLE_KOREADER) {
     const auto& labels = *static_cast<const XpKoLabels*>(value);
     const auto& bands = *static_cast<const KOReaderBands*>(operands);
@@ -549,43 +477,16 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
 #endif
   auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, *resources);
   if (!owner) return nullptr;
-  // Network descriptions measure spaces between words before recording the next frame.
-  UiPlanMetrics network(screen == XP_SIMPLE_NETWORK_MODES ? renderer.getFontMap().raw() : nullptr);
-  network.measureSpace(UI_10_FONT_ID);
   switch (screen) {
+#ifdef XP_HOME_BAND_TEST
     case XP_SIMPLE_SETTINGS_ROOT:
-#ifndef XP_HOME_BAND_TEST
-      if (operands) {
-        const auto& binding = *static_cast<SimpleBinding*>(operands);
-        recordMenu(owner->frame, *scene, binding.slot, binding.replay);
-      }
-#endif
       owner->name = "Settings root";
       owner->headerId = 0x80000001u;
       owner->title = tr(STR_SETTINGS_TITLE);
       owner->trailing = CROSSPOINT_VERSION;
       break;
-#if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
-    case XP_SIMPLE_TRANSFER: {
-      extern bool recordTransfer(ListBandPresentation&, const XpUiScene&, void*, PresentationSource::Replay,
-                                 const char*&);
-      const auto& binding = *static_cast<const SimpleBinding*>(operands);
-      if (!recordTransfer(owner->frame, *scene, binding.slot, binding.replay, owner->name)) return nullptr;
-      return owner.release();
-    }
-#endif
     case XP_SIMPLE_NETWORK_MODES:
       owner->name = "Network modes";
-#ifndef XP_HOME_BAND_TEST
-      if (operands) {
-        const auto& binding = *static_cast<SimpleBinding*>(operands);
-        auto* rows = recordMenu(owner->frame, *scene, binding.slot, binding.replay);
-        if (!owner->frame.collect(*resources, true) || !owner->frame.freezeResources(freezeNetworkModeRow, rows) ||
-            !owner->frame.install())
-          return nullptr;
-        return owner.release();
-      }
-#endif
       owner->headerId = XP_UI_NETWORK_HEADER;
       owner->title = tr(STR_FILE_TRANSFER);
       break;
@@ -595,34 +496,22 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
       owner->title = tr(STR_WIFI_NETWORKS);
       owner->trailing = title;
       break;
+#endif
+#if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
+    case XP_SIMPLE_TRANSFER: {
+      extern bool recordTransfer(ListBandPresentation&, const XpUiScene&, void*, PresentationSource::Replay,
+                                 const char*&);
+      const auto& binding = *static_cast<const SimpleBinding*>(operands);
+      if (!recordTransfer(owner->frame, *scene, binding.slot, binding.replay, owner->name)) return nullptr;
+      return owner.release();
+    }
+#endif
     default:
       return nullptr;
   }
   if (!owner->prepare() || !owner->frame.install()) return nullptr;
-#ifndef XP_HOME_BAND_TEST
-  if (screen == XP_SIMPLE_SETTINGS_ROOT && owner->frame.homeTitle) {
-    auto& cut = *owner->frame.homeTitle;
-    cut.resource = reinterpret_cast<uintptr_t>(owner->title);
-    cut.generation = fontTableGeneration.load(std::memory_order_acquire);
-    owner->frame.homeTitle = nullptr;
-  }
-#endif
   return owner.release();
 }
-
-#ifndef XP_HOME_BAND_TEST
-extern "C" void* xp_native_wifi_commit(void* frame, void** slot) {
-  auto* wifi = static_cast<WifiBands*>(frame);
-  *slot = wifi->slot;
-  wifi->frame.publishRecord();
-  return &wifi->next;
-}
-
-extern "C" void xp_native_wifi_relocate(void* slot, const void* next) {
-  auto* shown = new (slot) WifiPresentation(*static_cast<const WifiPresentation*>(next));
-  renderer.publishPresentation(&shown->receipt.source);
-}
-#endif
 
 void xp_native_simple_band_release(void* ptr) {
   auto* owner = static_cast<SimpleBands*>(ptr);
@@ -635,12 +524,6 @@ void xp_native_simple_band_release(void* ptr) {
     return;
   }
 #endif
-  if (owner->headerId == XP_UI_WIFI_HEADER) {
-    auto* wifi = static_cast<WifiBands*>(owner);
-    LOG_INF("FBF", "Wi-Fi bands=%u", wifi->frame.bands());
-    delete wifi;
-    return;
-  }
   owner->frame.publishRecord();
 #endif
   if (owner->name) LOG_INF("FBF", "%s bands=%u", owner->name, owner->frame.bands());

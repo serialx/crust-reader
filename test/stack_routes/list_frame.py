@@ -30,6 +30,10 @@ APP = "xp_ffi::app::"
 SLOT = APP + "scene::slot::xp_slot_"
 KEYS = APP + "keyboard::replay::xp_keyboard_"
 SCREENS = {
+    "RecordedList": ("xp_recorded_list_leaf", "xp_recorded_list_valid"),
+    "Menu": ("xp_menu_leaf", "xp_menu_valid"),
+    "Wifi": ("xp_wifi_leaf", "xp_wifi_valid"),
+    "TextSettings": ("xp_text_settings_leaf", "xp_text_settings_valid"),
     **{group: (SLOT + "leaf", SLOT + "valid") for group in ("Message", "Crash", "Qr", "Dialog")},
     "Keyboard": (KEYS + "leaf", KEYS + "valid"),
     "Home": (APP + "home::bands::leaf", APP + "home::bands::known"),
@@ -39,11 +43,14 @@ SCREENS = {
 # The functions in Custom.draw of a screen, and of the copies that keep them. Another screen has
 # only the common leaves.
 CUSTOM = {
+    "RecordedList": ["xp_recorded_list_preview"],
+    "Wifi": ["xp_wifi_leaf_text"],
     "Dialog": ["xp_utility_footer_leaf", "xp_keypad_footer_leaf"],
     "Qr": ["xp_utility_footer_leaf", "xp_qr_leaf"],
     "SlotCopy": ["xp_utility_footer_leaf", "xp_keypad_footer_leaf", "xp_qr_leaf"],
     "ReaderList": ["xp_keypad_footer_leaf", "xp_library_mark_leaf"],
-    "ListCopy": ["xp_keypad_footer_leaf", "xp_library_mark_leaf", "xp_library_header_leaf"],
+    "ListCopy": ["xp_keypad_footer_leaf", "xp_library_mark_leaf", "xp_library_header_leaf", "xp_recorded_list_preview",
+                 "xp_wifi_leaf_text"],
 }
 # Each function of scene/slot.rs that asks a screen for the leaf of a handle.
 ASKS = (SLOT + "leaf", SLOT + "valid", APP + "scene::slot::commands")

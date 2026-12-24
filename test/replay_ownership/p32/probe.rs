@@ -47,6 +47,7 @@ mod app {
     use super::*;
 
     pub struct Resources;
+    #[derive(Clone, Copy)]
     pub struct Epub {
         pub render_orientation: unsafe extern "C" fn(u8),
     }
@@ -56,7 +57,31 @@ mod app {
     }
     extern "C" {
         fn p32_turn(orientation: u8);
-        fn p32_deliver(slot: Raw, digest: u32, commands: u16, visit: scene::list::Use, context: Raw, out: Raw) -> bool;
+        fn p32_title() -> u32;
+        fn p32_record(digest: u32, expected: u32, out: Raw) -> bool;
+    }
+    use scene::list::memo::Memo;
+    /// The picture of a Rust list. A text of the translation and the popups belong to it.
+    fn picture(memo: &Memo, commands: &[Command], extra: u32) -> u32 {
+        let sum = digest(commands, extra + unsafe { p32_title() });
+        sum.wrapping_mul(31).wrapping_add(memo.receipt.popup.into())
+    }
+    unsafe fn show(memo: &mut Memo, commands: &[Command], extra: u32, popup: u8) -> u32 {
+        memo.receipt.commands = commands.len() as u16;
+        memo.receipt.popup = popup;
+        memo.receipt.digest = picture(memo, commands, extra);
+        memo.receipt.digest
+    }
+    /// A changed picture is refused after its rows were recorded.
+    unsafe fn record(memo: &Memo, commands: &[Command], extra: u32, out: Raw) -> Result<(), ()> {
+        assert_eq!(commands.len(), memo.receipt.commands.into());
+        p32_record(picture(memo, commands, extra), memo.receipt.digest, out).then_some(()).ok_or(())
+    }
+    /// What a screen of this check stores behind its commands or in its visit.
+    #[repr(C)]
+    pub(in crate::app) struct Shown {
+        source: [Raw; 2],
+        memo: Memo,
     }
     static APP: App = App {
         resources: &Resources,
@@ -76,6 +101,19 @@ mod app {
     #[path = "/geometry.rs"]
     mod geometry;
     pub mod epub {
+        pub mod book_owner {
+            pub mod log {
+                pub unsafe fn with_tail(_: crate::app::Epub, _: u8, _: &[u8; 3], _: core::fmt::Arguments<'_>, _: &[u8]) {
+                    unreachable!("An update never runs here")
+                }
+            }
+        }
+        pub mod children {
+            pub mod list {
+                #[derive(Clone, Copy)]
+                pub struct HeaderSample;
+            }
+        }
         pub mod band_geometry {
             pub(in crate::app) use crate::app::geometry::BandGeometry;
         }
@@ -98,7 +136,48 @@ mod app {
             extern "C" {
                 fn p32_angle() -> u8;
                 pub(in crate::app) fn xp_native_splash_adopt(out: Raw, frame: Raw, operations: *const Operations);
+                fn xp_native_source_publish(source: *const c_void);
             }
+            /// The receipt of a list that Rust recorded. p33 runs the shipping one.
+            pub(in crate::app) mod layers {
+                #[derive(Clone, Copy, Default)]
+                pub(in crate::app) struct Receipt {
+                    pub digest: u32,
+                    pub commands: u16,
+                    pub popup: u8,
+                }
+                impl Receipt {
+                    pub fn has_options(&self) -> bool {
+                        self.popup > 1
+                    }
+                }
+            }
+            mod layered {
+                /// An update never runs here.
+                pub(in crate::app) enum Installed {}
+                #[allow(dead_code)] // No picture is lent from a memo here.
+                pub(in crate::app) struct Published<'a> {
+                    pub receipt: &'a mut super::layers::Receipt,
+                    pub source: *const crate::c_void,
+                    pub signature: u32,
+                    pub popups: bool,
+                }
+                pub(in crate::app) struct Shown {
+                    pub receipt: super::layers::Receipt,
+                    pub signature: u32,
+                    pub complete: bool,
+                    pub bands: usize,
+                }
+                impl Installed {
+                    pub fn finish(self) -> Shown {
+                        match self {}
+                    }
+                }
+            }
+            // Its size check is for the C3.
+            #[allow(dead_code, unused_imports)]
+            #[path = "/memo.rs"]
+            pub(in crate::app) mod memo;
             pub(in crate::app) unsafe fn target() -> Target {
                 Target {
                     glyphs: Glyphs {
@@ -114,66 +193,24 @@ mod app {
         #[allow(unused_imports)]
         #[path = "/kept_list.rs"]
         pub(in crate::app) mod kept_list;
-
-        #[derive(PartialEq)]
-        pub(in crate::app) enum SimpleScreen {
-            Wifi,
-        }
-        /// The native painter of the Wi-Fi list. It reads the texts behind the receipt and asks
-        /// the owner of the receipt for the names.
-        pub(in crate::app) unsafe fn xp_native_simple_band_prepare(
-            screen: SimpleScreen,
-            _: *const c_void,
-            _: usize,
-            view: *const xp_ui::ffi::SceneView,
-            _: *const c_void,
-            binding: Raw,
-        ) {
-            assert!(screen == SimpleScreen::Wifi);
-            let binding = &*binding.cast::<startup::replay::Binding>();
-            assert!(ptr::fn_addr_eq(binding.replay, wifi::replay::xp_wifi_replay as list::Replay));
-            let commands = core::slice::from_raw_parts((*view).commands, (*view).command_count.into());
-            let owner = &**binding.slot.cast::<*const wifi::Wifi>();
-            let text = &*binding.slot.byte_add(p32_receipt()).cast::<wifi::wifi_owner::PresentedText>();
-            let rows = &mut *binding.delivery;
-            assert!(!rows.repeat);
-            rows.delivered = p32_deliver(
-                binding.slot,
-                owner.picture(commands, text),
-                commands.len() as u16,
-                rows.visit,
-                rows.context,
-                rows.out,
-            );
-        }
-        extern "C" {
-            pub(in crate::app) fn p32_receipt() -> usize;
-        }
     }
 
     pub mod startup {
         pub mod replay {
             use super::super::*;
-            pub(in crate::app) struct Binding {
-                pub slot: Raw,
-                pub replay: scene::list::Replay,
-                pub delivery: *mut Delivery,
-            }
-            pub(in crate::app) struct Delivery {
-                pub visit: scene::list::Use,
-                pub context: Raw,
-                pub out: Raw,
-                pub repeat: bool,
-                pub delivered: bool,
-            }
             extern "C" {
                 pub(in crate::app) fn xp_native_simple_current(slot: Raw) -> bool;
             }
             pub(in crate::app) mod menu {
                 use super::*;
-                pub(in crate::app) unsafe fn freeze_network(slot: Raw, network: Raw, commands: &[Command], out: Raw) -> bool {
+                pub(in crate::app) unsafe fn memo<'a>(slot: Raw) -> &'a Memo {
+                    &(*slot.cast::<Shown>()).memo
+                }
+                pub(in crate::app) unsafe fn freeze_network(
+                    _: &App, memo: &Memo, network: Raw, commands: &[Command], out: Raw,
+                ) -> Result<(), ()> {
                     assert!(!network.is_null());
-                    p32_deliver(slot, digest(commands, 0), commands.len() as u16, None, ptr::null_mut(), out)
+                    record(memo, commands, 0, out)
                 }
             }
         }
@@ -183,7 +220,6 @@ mod app {
         use super::*;
         use core::cell::{Cell, UnsafeCell};
         use core::marker::PhantomData;
-        use xp_ui::ffi::SceneView;
 
         pub(in crate::app) struct Global;
         pub(in crate::app) enum Child {
@@ -205,9 +241,13 @@ mod app {
         use wifi_owner::{PresentedText, SavedView};
         pub(in crate::app) mod replay {
             use super::*;
-            extern "C" {
-                pub(in crate::app) fn xp_native_wifi_loan(owner: Raw, expected: scene::list::Replay, slot: *mut Raw) -> u16;
-                pub(in crate::app) fn xp_wifi_replay(_: Raw, _: scene::list::Use, _: Raw, _: Raw, _: bool) -> bool;
+            pub(in crate::app) fn slot(wifi: &Wifi) -> *mut Shown {
+                wifi.storage.get()
+            }
+            pub(in crate::app) unsafe fn freeze(
+                wifi: &Wifi, text: &PresentedText, memo: &Memo, commands: &[Command], out: Raw,
+            ) -> Result<(), ()> {
+                record(memo, commands, wifi.extra(text), out)
             }
         }
         #[path = "/wifi.rs"]
@@ -215,17 +255,18 @@ mod app {
 
         /// The receipt and its texts, the rows of the visit, and their names.
         pub(in crate::app) struct Wifi {
-            storage: UnsafeCell<[u64; 12]>,
+            storage: UnsafeCell<Shown>,
+            text: Cell<PresentedText>,
             rows: Cell<Vec<u32>>,
             names: Cell<u32>,
         }
         impl Wifi {
-            pub fn presentation_storage(&self) -> Raw {
-                self.storage.get().cast()
-            }
-            pub fn picture(&self, commands: &[Command], text: &PresentedText) -> u32 {
+            fn extra(&self, text: &PresentedText) -> u32 {
                 assert_ne!(self.names.get(), 0);
-                digest(commands, self.names.get() * 5 + text.ip)
+                self.names.get() * 5 + text.ip
+            }
+            pub fn kept_text(&self) -> PresentedText {
+                self.text.get()
             }
             pub fn take_saved_view(&self, used: usize) -> Option<Box<SavedView<Global>>> {
                 unsafe {
@@ -253,7 +294,11 @@ mod app {
             unsafe {
                 stable_owner::allocate(|p: *mut Wifi| {
                     p.write(Wifi {
-                        storage: UnsafeCell::new([0; 12]),
+                        storage: UnsafeCell::new(Shown {
+                            source: [ptr::null_mut(); 2],
+                            memo: Memo::default(),
+                        }),
+                        text: Cell::default(),
                         rows: Cell::new(Vec::new()),
                         names: Cell::new(0),
                     })
@@ -261,23 +306,17 @@ mod app {
             }
         }
         #[no_mangle]
-        unsafe extern "C" fn p32_open_wifi(seed: u32, slot: *mut Raw, commands: *mut u16) -> *mut Wifi {
+        unsafe extern "C" fn p32_open_wifi(seed: u32, popup: u8, slot: *mut Raw, digest: *mut u32) -> *mut Wifi {
             let wifi = new_picker(Child::Settings).unwrap();
             let rows: Vec<u32> = (0..5).map(|i| seed + i * i).collect();
-            *slot = wifi.presentation_storage();
-            *commands = 5;
+            let commands: Vec<_> = rows.iter().map(|&resource| Command { resource }).collect();
             wifi.names.set(seed + 1);
             wifi.rows.set(rows);
-            slot.read().byte_add(scene::p32_receipt()).cast::<PresentedText>().write(PresentedText { ip: seed });
+            wifi.text.set(PresentedText { ip: seed });
+            let shown = &mut *wifi.storage.get();
+            *digest = show(&mut shown.memo, &commands, wifi.extra(&wifi.kept_text()), popup);
+            *slot = wifi.storage.get().cast();
             Box::into_raw(wifi)
-        }
-        #[no_mangle]
-        unsafe extern "C" fn p32_wifi_picture(wifi: &Wifi) -> u32 {
-            let rows = wifi.rows.take();
-            let commands: Vec<_> = rows.iter().map(|&resource| Command { resource }).collect();
-            wifi.rows.set(rows);
-            let text = &*wifi.presentation_storage().byte_add(scene::p32_receipt()).cast();
-            wifi.picture(&commands, text)
         }
         #[no_mangle]
         unsafe extern "C" fn p32_leave_wifi(wifi: &Wifi) {
@@ -302,7 +341,6 @@ mod app {
             app: &'a Resources,
         }
         extern "C" {
-            fn p32_title() -> u32;
             fn xp_mode_rows_create() -> Raw;
             fn xp_mode_rows_destroy(rows: Raw);
         }
@@ -332,7 +370,7 @@ mod app {
             }
         }
         #[no_mangle]
-        unsafe extern "C" fn p32_menu_picture(selected: i32) -> u32 {
+        unsafe extern "C" fn p32_show_menu(slot: *mut Shown, selected: i32, popup: u8) -> u32 {
             let mut commands = [Command::default(); 24];
             let labels = &mut Labels {
                 rows: &ModeRows { count: 4 },
@@ -340,7 +378,15 @@ mod app {
             };
             let (_, used) = modes::build(&mut commands, &mut Default::default(), state(selected, false),
                 modes::Layout(40), labels, 4).unwrap();
-            digest(&commands[..used], 0)
+            slot.write(Shown {
+                source: [ptr::null_mut(); 2],
+                memo: Memo::default(),
+            });
+            show(&mut (*slot).memo, &commands[..used], 0, popup)
+        }
+        #[no_mangle]
+        extern "C" fn p32_menu_slot() -> usize {
+            size_of::<Shown>()
         }
         #[no_mangle]
         unsafe extern "C" fn p32_leave_menu(commands: *const Command, recorded: u8, selected: i32) {

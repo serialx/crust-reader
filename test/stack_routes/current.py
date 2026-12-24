@@ -17,6 +17,11 @@ from plugin_catalog_rebind import rebind_plugin_catalog
 
 from linked import OUTLINED_LINK, _elf_words, aliases, require
 
+TEXT_VIEW = "xp_ffi::app::epub::children::text::view::"
+TEXT_PAINT = "xp_ffi::app::text_paint::"
+LEAVES = "xp_ffi::app::scene::list::leaves::"
+MENU = ["xp_ffi::app::startup::replay::menu::" + n for n in ("present", "show")]
+
 
 def sd_free_helper(label, blocks):
     """Check the Services.free load in the cache or its resident caller."""
@@ -494,20 +499,11 @@ def qualify(spec, functions, blocks, att, work, proof):
                 assert name not in functions and chain[i+1].startswith("NetworkModeSelectionActivity::paint(")
                 target = chain[i+2]
                 if "::drawHeader(" in target:
-                    # Band-only modes freeze the title with Back before replay. Charge
+                    # The Rust list records the title with Back before its replay. Charge
                     # the same theme token suffix through the linked prepared header.
                     mode = chain.index("<xp_ffi::app::network_modes::NativeHost as xp_ui::network::modes_owner::Host>::paint")
-                    row = one("freezeNetworkModeRow(")
-                    menu = "(anonymous namespace)::MenuRows::"
-                    leaf = one("freezeListLeaf(")
-                    custom = one(menu + "describe(", "::{lambda(GfxRenderer&")
-                    assert f"<{row}>" in blocks[capture[0]]
-                    assert f"<{custom}>" in blocks[one(menu + "describe(")]
-                    bind(callback, row, "src/components/SimpleScreenPresentation.cpp:707-715")
-                    bind(leaf, custom, "src/components/MenuPresentation.cpp:36-44")
-                    chain[mode+1:i+3] = [capture[0], *capture[3:-2], row, one(menu + "freeze("), leaf,
-                                         custom, one("ListBandPresentation::screenHeader("),
-                                         one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]
+                    chain[mode+1:chain.index("refreshSharedUiThemeTokens(freeink::ui::GfxRendererTarget const&)")] = [
+                        *MENU, *rust_leaf("Menu", "header", one, bind)]
                 elif "::drawButtonHints(" in target:
                     # rebind_hints follows the direct Rust call, including text and glyph tails.
                     chain[i:i+2] = ["<xp_ffi::app::abi::Resources>::draw_footer"]
@@ -525,6 +521,9 @@ def qualify(spec, functions, blocks, att, work, proof):
             break
         if "xp_clippings_p17_p18_delete_for_path" in chain:
             chain.insert(chain.index("xp_clippings_p17_p18_delete_for_path")+1, delete_clippings)
+        icon, rows = "listIconFor(UIIcon, int)", "NetworkModeSelectionActivity::visibleRows() const"
+        if chain[-2:] == [rows, icon] and f"<{icon}>" not in blocks[rows]:
+            chain.pop()  # The compiler inlined it into its last caller.
         # The App painter uses the same glyph walk and width engine as the native origin.
         for i, name in enumerate(chain):
             if name.startswith("GfxRenderer::uiPaint()") and "xp_ffi::app::scene::paint" in chain[:i]:
@@ -563,7 +562,7 @@ def qualify(spec, functions, blocks, att, work, proof):
                 i -= 1
                 end = i + 6
                 height = "<xp_ffi::app::network_modes::Labels as xp_ui::settings::view::Resources>::height"
-                bind(chain[i-1], height, "rust/crates/xp-ffi/src/app/network_modes.rs:83")
+                bind(chain[i-1], height, "rust/crates/xp-ffi/src/app/network_modes.rs:98")
                 prefix.append(height)
             elif "XpAppTextLayout" in name:
                 end = i + 4
@@ -688,7 +687,7 @@ def qualify(spec, functions, blocks, att, work, proof):
                 if chain[i+1].startswith("logPrintf(") and n.startswith((
                     "UpdateUiActivity::rustResources()",  # UpdateUiActivity.cpp:512
                     "Activity::onExit()",  # Activity.cpp:12
-                    "XP_NETWORK_MODES_PHYSICAL::{lambda(long, unsigned short)",  # NetworkModeSelectionActivity.cpp:165
+                    "XP_NETWORK_MODES_PHYSICAL::{lambda(long, unsigned short)",  # NetworkModeSelectionActivity.cpp:94
                 )):
                     assert f"<{chain[i+1]}>" not in blocks[n if n in blocks else chain[i-1]]
                     proof.setdefault("release LOG_DBG removed", {})[label] = chain[i:]
@@ -955,6 +954,37 @@ def rebind_hints(chain, blocks):
         chain[i:] = path
 
 
+def rust_leaf(group, kind, one, bind):
+    """From the installation of a list on the Rust frame to one leaf of its first picture."""
+    resource, _ = list_frame.SCREENS[group]
+    bind(list_frame.SCENE, resource, "rust/crates/xp-ffi/src/ui_plan.rs, Recorder.resource")
+    path = [*list_frame.RECORDING, resource, LEAVES + "draw", LEAVES + kind]
+    if kind == "header":
+        return path + [list_frame.HEADER[-1], one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]
+    if kind == "footer":
+        canvas = "<xp_ffi::app::hints::Canvas>::"
+        return path + ["xp_ffi::app::hints::paint_ordered", "xp_ffi::app::hints::compose", canvas + "groups",
+                       canvas + "label", TEXT_PAINT + "draw"]
+    return path + [TEXT_PAINT + "paint", TEXT_PAINT + "draw"]
+
+
+def rebind_rust_list(chain, i, path, group, one, bind):
+    """Join the font or theme suffix of a former native list to the leaves of the Rust list."""
+    run = "<xp_ffi::text_run::Run>::"
+    tail = chain[i:]
+    if "xp_native_draw_pixels" in tail:
+        end, more = "xp_native_draw_pixels", [run + "paint_styled"]
+    elif "xp_native_width" in tail:
+        fit = "<xp_ffi::app::text_fit::Fit>::"
+        end, more = "xp_native_width", [fit + "wrap", fit + "truncate", fit + "measure", run + "width_styled"]
+    else:
+        tokens, = [n for n in tail if n.startswith("refreshSharedUiThemeTokens(")]
+        chain[i:chain.index(tokens, i)] = path + rust_leaf(group, "header", one, bind)
+        return
+    kind = "footer" if any("::drawButtonHints(" in n for n in tail) else "text"
+    chain[i:chain.index(end, i)+1] = path + rust_leaf(group, kind, one, bind) + more
+
+
 def rebind_text(chain, label, routes, one, bind):
     # Both launches dispatch directly from App to the same Rust owner.
     text = "<xp_ffi::app::epub::children::text::Owner>::"
@@ -995,12 +1025,9 @@ def rebind_text(chain, label, routes, one, bind):
     elif label.endswith("-reject"):
         chain[i:] = prefix  # SceneGate::reject_until_input is inlined.
     elif "RustActivityAdapter::publishRustScene(XpUiScene const&)" in chain:
-        present = one("textsettings::present(")
-        publish = "xp_ffi::app::epub::children::text::view::publish"
-        bind(present, publish, "src/activities/settings/TextSettingsBands.cpp:present, Frame.publish")
-        chain[i:] = prefix + ["xp_native_simple_band_prepare", present, publish]
-        if label.endswith("stale-repaint"):
-            chain.append("xp_ffi::app::request_update")
+        # publish_hits() is inlined in the owner's render.
+        chain[i:] = prefix + (["xp_ffi::app::request_update"] if label.endswith("stale-repaint")
+                              else ["<xp_ui::text_settings::State>::publish"])
     else:
         # Keep the frozen paint suffix for the shared band rebinding below.
         j = chain.index("RustActivityAdapter::render(RenderLock&&)")
@@ -1070,10 +1097,10 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
                       one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]
         return
     if label.startswith("native-settingsui-") and "SettingsUiActivity::loop()" not in blocks:
-        rebound = settings_section.rebind(chain, label, one, bind, blocks, capture)
+        rebound = settings_section.rebind(chain, label, one, bind, blocks)
         if rebound is not None:
             i, path = rebound
-            rebind_chrome(chain, label, one, bind, blocks, stamp, hints, i, path, "Settings")
+            rebind_rust_list(chain, i, path, "RecordedList", one, bind)
         return
     if adapter not in chain and update not in chain:
         return
@@ -1087,6 +1114,9 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
             i += 1
         else:
             chain.pop(i)
+        if owner == "TextSettingsActivity":
+            rebind_rust_list(chain, i, [TEXT_VIEW + "replay::prepare"], "TextSettings", one, bind)
+            return
     else:
         owner = "UpdateUiActivity"
         i = chain.index(update) + 1
@@ -1096,11 +1126,6 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
         i = chain.index("xp_app_render") + 1
         rebind_leaf(chain, i, [SCREEN + "render", "<" + PAINT + "Display>::render_rows"], one, bind, hints)
         return
-    elif owner == "TextSettingsActivity":
-        prefix = []
-        freeze = one("textsettings::(anonymous namespace)::Capture::freeze(")
-        prepare = ["xp_native_simple_band_prepare", one("textsettings::present("),
-                   one("textsettings::Bands::prepare(")]
     elif owner == "UpdateUiActivity":
         i = chain.index("xp_app_render") + 1
         prefix = [updates_rebind.SESSION + "render", updates_rebind.OWNER + "draw",

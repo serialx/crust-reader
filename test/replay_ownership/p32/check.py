@@ -1,7 +1,7 @@
 """Keep the Wi-Fi list and the transfer menu after their activity.
 
-The four kept modules, the renderer's record, the popup and the native receipt are the shipping
-text. The two list builders and the native painter are stand-ins: a picture is one number, made
+The five kept modules, the renderer's record, the popup and the native receipt are the shipping
+text. The two list builders and the painters are stand-ins: a picture is one number, made
 from every operand that the painter receives.
 With --faults, also check that seeded defects in the shipping text fail.
 """
@@ -23,34 +23,31 @@ APP = ROOT / "rust/crates/xp-ffi/src/app"
 MODULES = {
     "kept": APP / "scene/kept.rs",
     "kept_list": APP / "scene/kept_list.rs",
+    "memo": APP / "scene/list/memo.rs",
     "wifi": APP / "wifi/kept.rs",
     "modes": APP / "network_modes/kept.rs",
 }
 COMPONENTS = ROOT / "src/components"
 SCREENS = COMPONENTS / "NavigationList.cpp"
 FAULTS = (
-    ("options are kept without their texts", "kept_list", "p.kind > MESSAGE", "p.kind > 9"),
-    ("a message drops the kept screen", "kept_list", "p.kind > MESSAGE", "p.kind >= MESSAGE"),
-    ("a refused kind leaves the live list", "kept_list", "return kept::keep::<Picture<T>>(None);", "return;"),
-    ("the picture loses its popups", "kept_list", "            ..shown.read()\n",
-     "            popups: [Popup { message: ptr::null_mut(), value: 0, kind: 0 }; 2],\n            ..shown.read()\n"),
-    ("the picture keeps the owner of its activity", "kept_list", "owner: Cell::new(ptr::null_mut()),", ""),
-    ("the rebuilt list is not turned", "kept_list", "    (app.epub.render_orientation)(picture.orientation);\n", ""),
-    ("the renderer stays turned", "kept_list",
-     "rebuild(picture, ptr::from_mut(&mut rows).cast());\n    (app.epub.render_orientation)(current);\n",
-     "rebuild(picture, ptr::from_mut(&mut rows).cast());\n    let _ = current;\n"),
-    ("a changed picture is lent", "kept_list", "let ready = rebuild(picture, ptr::from_mut(&mut rows).cast());",
-     "let ready = rebuild(picture, ptr::from_mut(&mut rows).cast()) || true;"),
     ("lent rows leak", "kept_list", "unsafe { (operations.release)(self.owner) }", ""),
     ("adopted rows are freed", "kept_list", "        rows.operations = ptr::null();\n", ""),
     ("the detached rows have another layout", "kept_list",
      "    flags: [bool; 2],\n    owner: Raw,\n    operations: *const Operations,\n",
      "    owner: Raw,\n    operations: *const Operations,\n    flags: [bool; 2],\n"),
     ("rows are painted at the first line", "kept_list", "(rows.owner, first, count)", "(rows.owner, 0, count)"),
-    ("the temporary owner stays in the picture", "kept_list", "        self.receipt.owner.set(ptr::null_mut());\n", ""),
-    ("another screen's receipt is kept", "wifi", "used == 0 || ", "used == 0 && "),
-    ("the Wi-Fi texts of the frame are lost", "wifi", "text: (*text).operands,", "text: Default::default(),"),
-    ("a refused Wi-Fi view keeps a list", "wifi", "        return;\n    };\n    let text", "        return kept_list::keep(slot, &LIST, || ());\n    };\n    let text"),
+    ("options above a Rust list are kept", "memo", "memo.receipt.has_options()", "false"),
+    ("a refused Rust list leaves the live one", "memo", "return kept::keep::<Kept<T>>(None);", "return;"),
+    ("a Rust picture loses its receipt", "memo", "memo: *memo,", "memo: Memo::default(),"),
+    ("a Rust list is recorded in the current orientation", "memo", "kept.orientation, visit", "target().glyphs.orientation, visit"),
+    ("a changed Rust picture is lent", "kept_list", "let ready = rebuild(ptr::from_mut(&mut rows).cast());",
+     "let ready = rebuild(ptr::from_mut(&mut rows).cast()) || true;"),
+    ("a Rust list leaves the renderer turned", "kept_list",
+     "rebuild(ptr::from_mut(&mut rows).cast());\n    (app.epub.render_orientation)(current);\n",
+     "rebuild(ptr::from_mut(&mut rows).cast());\n    let _ = current;\n"),
+    ("another screen's list is kept", "wifi", "!xp_native_simple_current(shown.cast())", "shown.is_null()"),
+    ("the Wi-Fi texts of the frame are lost", "wifi", "text: wifi.kept_text(),", "text: Default::default(),"),
+    ("a refused Wi-Fi view keeps a list", "wifi", "        return;\n    };\n    memo", "        return memo::keep(memo, &LIST, || ());\n    };\n    memo"),
     ("another menu is kept", "modes", "recorded != 0 && xp_native_simple_current(slot)", "recorded != 0"),
     ("a menu without a receipt is kept", "modes", "recorded != 0 && ", ""),
     ("the menu scrolls again", "modes", "    shown.pending_scroll = 0;\n", ""),
@@ -63,9 +60,7 @@ FAULTS = (
 def build(work, fault=None):
     text = {name: path.read_text() for name, path in MODULES.items()}
     if fault:
-        # p25 runs the pictures that Rust recorded.
-        native, *recorded = text[fault[0]].partition("/// `lend` for a picture that Rust recorded.")
-        text[fault[0]] = replace_once(native, *fault[1:]) + "".join(recorded)
+        text[fault[0]] = replace_once(text[fault[0]], *fault[1:])
     for name, module in text.items():
         (work / f"{name}.rs").write_text(module)
     renderer = (ROOT / "lib/GfxRenderer/GfxRenderer.h").read_text()

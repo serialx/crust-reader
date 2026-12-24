@@ -1099,7 +1099,8 @@ fn saved_rows_rebuild_after_teardown_and_survive_a_failed_rebuild() {
         vec![row(b"alpha", -50, false), row(b"zeta", -60, false)],
     );
     let (used, _, _) = owner.build().unwrap();
-    let text = owner.snapshot_text().unwrap();
+    assert!(owner.keep_text());
+    let text = unsafe { owner.kept_text() };
     let mut commands = unsafe { (*owner.frame()).commands.as_slice()[..used].to_vec() };
     let original = commands.clone();
     let saved = owner.take_saved_view(used).unwrap();

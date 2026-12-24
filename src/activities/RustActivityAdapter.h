@@ -6,7 +6,6 @@
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 #include "components/SleepListSource.h"
 class ReaderChromeCommands;
-struct XpPaintedList;
 #endif
 
 // ActivityManager still owns navigation, results, and the one render task.
@@ -72,8 +71,6 @@ class RustActivityAdapter : public Activity {
   static bool replayFrame(GfxRenderer&, const XpUiBuffer&, const ListBandPresentation::Receipt&, const XpUiPaint&,
                           ListBandPresentation::Freeze, PresentationSource::Use, void*, DetachedRows*);
   static bool captureDialogUnderlay(const PresentationSource*, DetachedRows&);
-  static bool preparePaintedList(ListBandPresentation&, const XpUiScene&, XpPaintedList&, PresentationSource::Replay);
-  static bool deliverPaintedList(const XpUiScene&, XpPaintedList&, PresentationSource::Use, void*, DetachedRows*, bool);
 
  protected:
   void renderRowList(ReaderChromeCommands& commands, ListBandPresentation::Receipt& receipt,

@@ -1,11 +1,6 @@
 #include "Fixture.h"
 #include "methods.inc"
 
-extern "C" bool h4_visit(const PresentationSource*, PresentationSource::Use, void*);
-extern "C" void h4_take(DetachedRows* rows, void** owner, const DetachedRows::Operations** ops) {
-  rows->take(*owner, *ops);
-}
-
 static void headers() {
   for (int kind = 0; kind < 4; ++kind) {
     printf("@style %d\n", kind);
@@ -77,40 +72,9 @@ static void titles() {
   fit(45, title);
 }
 
-bool ListBandPresentation::prepare(XpPaintedList* list, int, bool) {
-  auto* s = list->footer;
-  if (!footer({}, {}, {s[0], s[1], s[2], s[3]})) return false;
-  if (!statusPreview({}, {}, 40, list->preview)) return false;
-  // A failed font pass can leave a pending capture. The adapter must not
-  // install the plan or sample the sensors even when that pointer is set.
-  events += 'S';
-  return failure != Failure::Scan;
-}
-
-static bool replay(void* raw, PresentationSource::Use use, void* ctx, DetachedRows*, bool) {
-  auto& sample = *static_cast<StatusPreviewSample*>(raw);
-  ListBandPresentation frame{renderer};
-  SleepListLeaf leaf{{reinterpret_cast<const char*>(&sample)}};
-  if (!freezeStatusPreview(renderer, frame, {}, {}, leaf)) return false;
-  assert(!frame.preview.capture && frame.preview.frozen == &sample);
-  PresentationRows rows{&frame, [](void*, uint8_t*, int, int) -> bool { std::abort(); }};
-  use(ctx, rows);
-  return true;
-}
-
-static void observe(void*, PresentationRows& rows) {
-  const auto& frame = *static_cast<ListBandPresentation*>(rows.owner);
-  const auto& sample = *frame.preview.frozen;
-  const auto& f = sample.facts;
-  printf("saved %s %d %d %d %d %s %d %d\n", frame.preview.title, f.screen_height, f.battery_percent, f.charging,
-         sample.layoutPercent, f.clock_valid ? reinterpret_cast<const char*>(f.clock) : "-", f.clock_available,
-         frame.popupUnderlay == ListBandPresentation::PopupUnderlay::StatusDigits);
-}
-
 using Title = CrossPointSettings::STATUS_BAR_TITLE;
-static void preview(bool physical, bool swapped, Title mode, Failure failure = Failure::None, bool hasClock = false) {
-  printf("@preview %d %d %d %d %d\n", physical, swapped, mode, int(failure), hasClock);
-  events.clear();
+static void preview(bool physical, bool swapped, Title mode, bool hasClock = false) {
+  printf("@preview %d %d %d 0 %d\n", physical, swapped, mode, hasClock);
   available = hasClock;
   percent = 15;
   mappedInputManager.swapped = swapped;
@@ -119,27 +83,22 @@ static void preview(bool physical, bool swapped, Title mode, Failure failure = F
   layout.show_battery_percent = mode == Title::BOOK_TITLE;
   layout.clock_mode = mode != Title::CHAPTER_TITLE;
   layout.clock_12h = true;
-  XpUiCommand command{};
-  XpUiScene scene{&command, nullptr, nullptr, 1, 1};
+  const char* hints[] = {"Back", "OK", "Prev", "Next"};
+  if (!physical) xp_native_list_map_labels(hints);
+  GUI.drawButtonHints(renderer, hints[0], hints[1], hints[2], hints[3]);
   StatusPreviewSample sample{};
-  XpPaintedList list{&command, nullptr, "Status", nullptr, {"Back", "OK", "Prev", "Next"}, 1};
-  const char* captions[] = {"A", "B", "C", "D"};
-  if (physical) list.remap_captions = captions;
-  list.preview = &sample;
-  ListBandPresentation frame{renderer};
-  frame.failure = failure;
-  const bool ok = RustActivityAdapter::preparePaintedList(frame, scene, list);
-  printf("installed %d %d [%s]\n", ok, list.preview_installed, events.c_str());
-  if (!ok) return;
-  StatusPreviewSample saved = sample;
-  sample = {};
-  percent = 4;
-  available = false;
-  layout = {};
+  xp_native_preview_layout(&sample);
+  printf("caption %s %d %d\n", tr(STR_PREVIEW), sample.captionX, sample.captionY);
+  // The layout reads no sensor. They change while the plan is installed.
+  percent = 73;
+  available = true;
   events.clear();
-  PresentationSource source{&saved, replay};
-  assert(h4_visit(&source, observe, nullptr));
-  printf("replay [%s]\n", events.c_str());
+  xp_native_preview_sample(&sample);
+  const auto& f = sample.facts;
+  printf("saved %d %d %d %d %s %d %d\n", f.screen_height, f.battery_percent, f.charging, sample.layoutPercent,
+         f.clock_valid ? reinterpret_cast<const char*>(f.clock) : "-", f.clock_available,
+         f.show_battery_percent || (f.clock_available && f.clock_mode));
+  printf("sampled [%s]\n", events.c_str());
 }
 
 int main(int argc, char**) {
@@ -150,8 +109,5 @@ int main(int argc, char**) {
   preview(false, false, Title::BOOK_TITLE);
   preview(false, true, Title::CHAPTER_TITLE);
   preview(true, true, Title::HIDE_TITLE);
-  preview(true, true, Title::HIDE_TITLE, Failure::None, true);
-  preview(false, true, Title::BOOK_TITLE, Failure::Caption);
-  preview(false, true, Title::BOOK_TITLE, Failure::Scan);
-  preview(false, true, Title::BOOK_TITLE, Failure::Install);
+  preview(true, true, Title::HIDE_TITLE, true);
 }

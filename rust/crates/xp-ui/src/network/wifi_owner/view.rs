@@ -99,7 +99,32 @@ impl<H: Host> Wifi<H> {
         let commands = unsafe { (*self.frame()).commands.as_slice() };
         (usize::from(count) <= commands.len()).then_some(commands.as_ptr())
     }
-    pub fn snapshot_text(&self) -> Option<PresentedText> {
+    /// Keep the texts of the painted view in its MAC line, which only the live painter reads.
+    /// `build` writes the line again. False if there is no snapshot.
+    pub fn keep_text(&self) -> bool {
+        const { assert!(core::mem::size_of::<PresentedText>() <= 64) };
+        let Some(text) = self.snapshot_text() else {
+            return false;
+        };
+        unsafe {
+            ptr::addr_of_mut!((*self.frame()).mac)
+                .cast::<PresentedText>()
+                .write_unaligned(text)
+        };
+        true
+    }
+    /// The texts of the last `keep_text`.
+    ///
+    /// # Safety
+    /// `keep_text` succeeded after the last `build`.
+    pub unsafe fn kept_text(&self) -> PresentedText {
+        unsafe {
+            ptr::addr_of!((*self.frame()).mac)
+                .cast::<PresentedText>()
+                .read_unaligned()
+        }
+    }
+    fn snapshot_text(&self) -> Option<PresentedText> {
         let f = unsafe { &*self.frame() };
         let mut result = PresentedText {
             error: c"".as_ptr(),
@@ -139,6 +164,10 @@ impl<H: Host> Wifi<H> {
             2 if row.status[0] != 0 => row.status.as_ptr().cast(),
             _ => ptr::null(),
         }
+    }
+    /// A painter can draw this handle now.
+    pub fn has_resource(&self, id: u32) -> bool {
+        (wifi_view::HEADER..=wifi_view::PROMPT_FORGET).contains(&id) || !self.row_text(id).is_null()
     }
     fn text(&self, id: u32) -> Result<*const c_char, Error> {
         self.text_with(id, None)
@@ -380,10 +409,7 @@ impl<H: Host> Resources for View<'_, H> {
 pub(super) fn bindings<H: Host>(owner: &Wifi<H>) -> Paint {
     unsafe extern "C" fn valid<H: Host>(context: *mut c_void, id: u32, generation: u32) -> u8 {
         let o = unsafe { &*context.cast::<Wifi<H>>() };
-        (generation == 1
-            && ((wifi_view::HEADER..=wifi_view::PROMPT_FORGET).contains(&id)
-                || !o.row_text(id).is_null()))
-        .into()
+        (generation == 1 && o.has_resource(id)).into()
     }
     unsafe extern "C" fn paint<H: Host>(
         context: *mut c_void,

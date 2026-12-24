@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import budgets
 from linked import ConfigError
+import list_frame
 import popup_layer as popups
 import replay
 import replay_owners as owners
@@ -109,7 +110,7 @@ class JoinedReplay(unittest.TestCase):
 
     def test_wifi_can_be_below_an_overlay_until_exit(self):
         target = "xp_wifi_replay"
-        self.assertIn("Wifi", replay.LIST_DELIVERY)
+        self.assertIn("Wifi", list_frame.SCREENS)
         popup = popups.CAPTURE
         for prefix in ("xp_native_sleep_capture", "ScreenshotUtil::withSource(...)",
                        "SerialScreenshotState writeSerialScreenshot(...)", owners.AFTER_JOIN):

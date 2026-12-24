@@ -463,13 +463,17 @@ rustslot KeptModes.OwnedPresentation.rows xp_modes_kept_rows # Rebuild the kept 
 rustslot KeptModes.OwnedPresentation.destroy xp_modes_kept_destroy # Free the kept transfer menu once, after the last reference.
 rustslot KeptDelete.OwnedPresentation.rows xp_delete_kept_rows # Rebuild the kept delete question from its copied title and selection while a visit holds a reference.
 rustslot KeptDelete.OwnedPresentation.destroy xp_delete_kept_destroy # Free the kept delete question and its title once, after the last reference.
-import xp_native_wifi_loan # Validate the current Wi-Fi source pair and lend its receipt and used count for one replay.
-callback xp_native_wifi_loan # Expected replay identity only. Never invoked or stored.
-import xp_native_wifi_commit # Publish a complete temporary Wi-Fi record and lend its addresses until release.
-import xp_native_wifi_relocate # Construct and publish the verified record in retired hit storage before releasing the upload.
-import xp_native_wifi_forget # Clear the UC8253 Wi-Fi source before Rust reuses its hit storage or exits. No loan survives this call.
-owned xp_native_simple_band_prepare xp_wifi_capture_text ui # The Wi-Fi owner snapshots its presented SSID, address, result count and translated error and supplies the stored replay identity.
-owned xp_native_simple_band_prepare xp_wifi_presented_labels ui # Resolve the last displayed Wi-Fi labels while the owner is live. Sleep copies strings before teardown.
+import xp_native_list_map_labels # Put four footer labels into the order of the buttons. The texts stay with the caller.
+import xp_native_text_preview # Lay out the preview of the reader font in the storage of the text settings, under the render lock.
+import xp_native_preview_layout # Place the caption and the status bar preview for one recording. The sample stays with the caller.
+import xp_native_preview_sample # Read battery and clock once for the status bar preview, after the installation.
+owned xp_native_preview_layout xp_font_registry_provider font_registry # Measure the caption with the registered interface font.
+owned xp_native_preview_layout xp_i18n_get i18n # Translate the caption of the preview.
+owned xp_native_preview_layout xp_native_width textm # Measure the caption to center it.
+owned xp_native_preview_sample xp_hal_clock_format clock # Write the clock text into the sample of the caller.
+owned xp_native_preview_sample xp_hal_clock_read clock # Read the clock once for the preview.
+owned xp_native_preview_sample xp_hal_power_battery power # Read the battery once for the preview.
+owned xp_native_simple_band_prepare xp_recorded_list_capture ui # Copy the suspended Settings list below a dialog for sleep.
 # The shared mask walker reaches this painter only for QR modules owned by a File Transfer sleep operation.
 owned xp_native_dialog_begin xp_book_bidi_should_shape textm # Shape translated dialog labels during reconstruction.
 owned xp_native_dialog_begin xp_display_execute display # The shared presenter references display transport. Only the popup consumer installs the reconstructed rows.
@@ -625,7 +629,6 @@ owned xp_native_dialog_underlay xp_ui_plan_triangle ui_plan # Record or replay t
 owned xp_native_simple_band_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_simple_band_prepare xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_simple_band_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
-owned xp_native_simple_band_prepare xp_wifi_replay_text ui # Paint borrowed Wi-Fi labels during synchronous band preparation.
 import XP_XTC_PHYSICAL # XTC progress read and file release, source identity, display geometry and mapped chapter hints. No Rust targets in the default build.
 # Catalog Details owns the scene and input in Rust. SDK storage stays under the render lock.
 rustslot Details.PresentationSource.replay xp_details_replay # The surface lends the current receipt until forget under the render lock.

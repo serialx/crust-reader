@@ -17,7 +17,7 @@ p.add_argument('--arduinojson', type=Path, required=True)
 p.add_argument('--mbedtls', type=Path, required=True)
 a = p.parse_args()
 header = (ROOT / 'rust/crates/xp-ffi/include/xp_network_owner.h').read_text()
-physical = header.split('} XpWifiPresentedText;', 1)[1].split('} XpWifiPhysical;', 1)[0]
+physical = header.split('} XpWifiDiagnostic;', 1)[1].split('} XpWifiPhysical;', 1)[0]
 fields = re.findall(r'\(\*(\w+)\)', physical)
 assert len(fields) == 21
 addon = Path(__file__).with_name('wifi_saved_loans.cpp.in').read_text()

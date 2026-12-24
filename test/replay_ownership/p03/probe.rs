@@ -91,24 +91,4 @@ mod app {
     ) -> replay::Binding {
         transfer::record(slot, &*labels, core::slice::from_raw_parts(commands, used))
     }
-    #[no_mangle]
-    unsafe extern "C" fn bind_menu(
-        commands: *mut Command,
-        used: usize,
-        spare: *mut Command,
-        count: usize,
-        network: *mut c_void,
-        labels: *const [*const core::ffi::c_char; 6],
-        out: *mut replay::Binding,
-    ) -> bool {
-        let Some(b) = replay::menu::record(commands, used, spare, count, network, *labels) else {
-            return false;
-        };
-        out.write(b);
-        true
-    }
-    #[no_mangle]
-    unsafe extern "C" fn freeze_network(slot: *mut c_void, network: *mut c_void, commands: *const Command, count: usize, out: *mut c_void) -> bool {
-        replay::menu::freeze_network(slot, network, core::slice::from_raw_parts(commands, count), out)
-    }
 }

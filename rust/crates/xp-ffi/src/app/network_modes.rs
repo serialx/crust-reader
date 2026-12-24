@@ -15,19 +15,34 @@ use xp_ui::{
 };
 
 #[repr(C)]
-struct ModeRows {
+pub(super) struct ModeRows {
     icons: [*const u8; 5],
     keys: [[u16; 2]; 5],
     count: u16,
 }
 
-struct Labels<'a> {
+impl ModeRows {
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    pub(super) fn labels<'a>(&'a self, app: &'a App) -> Labels<'a> {
+        Labels {
+            rows: self,
+            app: app.resources,
+        }
+    }
+}
+/// The rows that `object` of a network menu shows.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(super) unsafe fn rows(object: *mut c_void) -> ModeRows {
+    (XP_NETWORK_MODES_PHYSICAL.rows)(object)
+}
+
+pub(super) struct Labels<'a> {
     rows: &'a ModeRows,
     app: &'a abi::Resources,
 }
 
 impl Labels<'_> {
-    fn icon(&self, handle: u32) -> Option<*const u8> {
+    pub(super) fn icon(&self, handle: u32) -> Option<*const u8> {
         let h = handle.checked_sub(1)?;
         if h % 4 != 3 || h / 4 >= u32::from(self.rows.count) {
             return None;
@@ -36,7 +51,7 @@ impl Labels<'_> {
         (!bits.is_null()).then_some(bits)
     }
 
-    fn text(&self, handle: u32) -> Result<abi::Text, Error> {
+    pub(super) fn text(&self, handle: u32) -> Result<abi::Text, Error> {
         let h = handle.checked_sub(1).ok_or(Error::Invalid)?;
         if h / 4 >= u32::from(self.rows.count) {
             return Err(Error::Invalid);
@@ -231,7 +246,18 @@ unsafe impl Host for NativeHost {
             app: self.app.resources,
         })
     }
+    #[cfg(not(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    )))]
     type Painted<'a> = super::scene::Painted<'a>;
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    type Painted<'a> = super::startup::replay::menu::Painted;
     #[inline(never)]
     fn paint<'a>(&self, scene: &'a Scene<'_>, _spare: &mut [Command]) -> Option<Self::Painted<'a>> {
         unsafe extern "C" fn valid(context: *mut c_void, handle: u32, generation: u32) -> u8 {
@@ -304,39 +330,31 @@ unsafe impl Host for NativeHost {
             target_os = "none",
             not(feature = "simple-band-compare")
         ))]
-        let mut storage = unsafe {
-            super::startup::replay::menu::record(
-                scene.commands.as_ptr(),
-                scene.commands.len(),
-                _spare.as_mut_ptr(),
-                _spare.len(),
-                self.object.as_ptr(),
-                [core::ptr::null(); 6],
+        return unsafe {
+            super::startup::replay::menu::present(
+                self.app,
+                scene,
+                super::startup::replay::menu::Operands {
+                    network: self.object.as_ptr(),
+                    labels: [core::ptr::null(); 6],
+                },
+                (_spare.as_mut_ptr(), _spare.len()),
+                &resources,
             )
         };
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "simple-band-compare")
-        ))]
-        let owner = storage.as_mut().map_or(core::ptr::null_mut(), |binding| {
-            core::ptr::from_mut(binding).cast()
-        });
         #[cfg(not(all(
             feature = "display-uc8253",
             target_os = "none",
             not(feature = "simple-band-compare")
         )))]
-        let owner = core::ptr::null_mut();
         unsafe {
-            super::scene::present_with_owner(
+            super::scene::present(
                 self.app.resources,
                 super::scene::SimpleScreen::NetworkModes,
                 core::ptr::null(),
                 scene,
                 &resources,
                 scene.refresh,
-                owner,
             )
         }
     }

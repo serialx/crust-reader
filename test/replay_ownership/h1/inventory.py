@@ -98,6 +98,10 @@ RUST = (
 # A Rust screen that stays shown while the next one opens (app/scene/kept.rs).
 KEPT_SCREEN = (r"current_source\(\) != slot|kept_list::(?:copy|rows)\(|kept::(?:keep|destroy)(?:::<\w+>)?\(|"
                r"fn xp_\w+_kept_\w+\(")
+# A screen whose list lies in a Rust frame: its installation, its replay and its copy.
+LIST_FRAME = (r"Memo::finish\(|xp_native_simple_current\((?!\w+: )|layered::(?:prepare|reproduce|replay)\("
+              r"|sleep_copy::described\(|\b(?:copy|lend)\((?=app|owner)")
+
 EXTRA = {
     "PresentationSource.h": (
         r"void\* owner;|Replay replay;|bool \(\*(?:paint|popup)\)[^;]+;",
@@ -154,10 +158,9 @@ EXTRA = {
     ),
     "display.rs": (r"^.*(?:self\.paint\.ok_or|callback\(self.ctx, self.scratch|\.paint_plane$|uc8179::execute_source).*",),
     "display/uc8179.rs": (r"^.*(?:source\.(?:paint|ctx)|render\(ctx|paint\(ctx).*",),
-    "TextSettingsBands.cpp": (r"Receipt committed\{", r"f\.publish\("),
     "app/epub/children/text/view/replay.rs": (
-        r"^.*replay: xp_text_settings_replay,|fn xp_text_settings_replay\(",
-        r"scene::xp_native_simple_band_prepare\(|xp_native_simple_current\(slot\)|prepare\((?=\s*owner,)",
+        r"replay: xp_text_settings_replay,|fn xp_text_settings_replay\(",
+        LIST_FRAME,
     ),
     "app/epub/children/displayed.rs": (
         r"^.*replay: xp_reader_list_replay,|fn xp_reader_list_replay\(|list_rows\((?=request|&mut)|current_source\(\) != |status: self\.status,",
@@ -170,20 +173,20 @@ EXTRA = {
     "app/files/device/paint.rs": (r"\bself\.pending\.as_ref\(\)\?\.retain\(|displayed::prepare_shelf\(|delivery\.record\(",),
     "app/library_list/session/paint.rs": (r"Rows::Library\(|\bshown\.retain\(|displayed::prepare_shelf\(|delivery\.record\(",),
     "app/wifi/replay.rs": (
-        r"replay.write\(|fn xp_wifi_replay\(|xp_native_wifi_(?:commit|relocate|loan)\(",
-        r"xp_native_simple_current\(next\)|scene::xp_native_simple_band_(?:prepare|release)\(",
+        r"replay: xp_wifi_replay,|fn xp_wifi_replay\(",
+        LIST_FRAME,
     ),
     "app/scene/kept_list.rs": (
-        r"replay: None,|owner: Cell::new\([^;]+?\),|fn xp_kept_list_paint\(|let mut lent = Rows \{|paint: xp_kept_list_paint,",
-        r"kept::keep(?:::<\w+<T>>)?\(|\brebuild\((?=picture)|visit\((?=context)|list::target\(|\(app\.epub\.render_orientation\)\([^)]+\)",
+        r"fn xp_kept_list_paint\(|let mut lent = Rows \{|paint: xp_kept_list_paint,",
+        r"\brebuild\((?=ptr::from_mut)|visit\((?=context)|list::target\(|\(app\.epub\.render_orientation\)\([^)]+\)",
         r"\(operations\.release\)\(|\(\(\*rows\.operations\)\.band\)\(|xp_native_splash_adopt\(|rows\.operations = [^;]+;",
     ),
     "app/wifi/kept.rs": (
-        r"(?:rows|destroy): xp_\w+,|fn xp_wifi_kept_\w+\(|kept_list::(?:keep|lend)\(|kept::destroy::",
-        r"xp_native_wifi_loan\(|replay: xp_wifi_replay,|picture\.with_owner\(|scene::xp_native_simple_band_prepare\(",
+        r"(?:rows|destroy): xp_\w+,|fn xp_wifi_kept_\w+\(|memo::(?:keep|lend)\(|kept::destroy::",
+        r"xp_native_simple_current\(shown.cast\(\)\)|replay::freeze\(",
     ),
     "app/network_modes/kept.rs": (
-        r"(?:rows|destroy): xp_\w+,|fn xp_modes_kept_\w+\(|kept_list::(?:keep|lend)\(|kept::destroy::",
+        r"(?:rows|destroy): xp_\w+,|fn xp_modes_kept_\w+\(|memo::(?:keep|lend)\(|kept::destroy::",
         r"xp_native_simple_current\(slot\)|menu::freeze_network\(",
     ),
     "app/startup/replay/dialog/kept.rs": (
@@ -193,7 +196,6 @@ EXTRA = {
         r"replay: screen\.replay,|layered::(?:prepare|replay|reproduce)\(|sleep_copy::(?:capture|destroy)\b",
         r"xp_native_(?:simple_current|source_publish)\(|(?:record|destroy): xp_\w+,|fn xp_slot_\w+\(|kept_list::deliver\(",
     ),
-    "WifiPresentation.cpp": (r"captureNetworkSleepList\(",),
     "app/catalog/details/page/replay.rs": (
         r"replay: xp_details_replay,|fn xp_details_\w+\(|xp_native_details_\w+\(",
         r"scene::xp_native_simple_band_prepare\(|list::xp_native_splash_adopt\(",
@@ -213,8 +215,9 @@ EXTRA = {
     ),
     "app/settings/painted.rs": (r"recorded::prepare\(",),
     "app/settings/painted/recorded.rs": (
-        r"let mut binding = Binding \{|fn xp_recorded_list_replay\(|ptr::fn_addr_eq\(",
-        r"scene::xp_native_simple_band_prepare\(|xp_native_recorded_source\(|bands\((?=owner,|ptr::from_mut\(list\))",
+        r"replay: Some\(xp_recorded_list_replay\),|fn xp_recorded_list_(?:replay|capture)\(|ptr::fn_addr_eq\(",
+        r"xp_native_recorded_source\(|\bloan\((?=source|xp_native)",
+        LIST_FRAME,
     ),
     "app/dialog.rs": (r"super::settings::painted::recorded::parent\(|dialog::(?:begin::<|show\()",),
     "app/epub/children/percent.rs": (r"dialog::(?:Operands \{|show\()|\broot\((?=reader,)",),
@@ -223,7 +226,8 @@ EXTRA = {
         r"S::(?:current|keep|retire|label)\(|xp_native_(?:simple_current|dialog_begin)\((?=slot)|xp_native_dialog_underlay\((?=facts)",
     ),
     "app/startup/replay/menu.rs": (
-        r"^.*replay: xp_menu_replay,|fn xp_menu_replay\(|binding\(slot\).deliver\(",
+        r"replay: xp_menu_replay,|fn xp_menu_replay\(",
+        LIST_FRAME,
     ),
     "app/transfer/paint/replay.rs": (
         r"^.*replay: xp_transfer_replay,|fn xp_transfer_replay\(|binding\(slot\).deliver\(",
@@ -240,7 +244,6 @@ EXTRA = {
     "app/epub/children/end_navigation.rs": (
         r"current_source\(\) != slot|\binstall\(|xp_native_next_label(?:s|_free)\((?=book|name)|\bdeliver_navigation\(",
     ),
-    "MenuPresentation.cpp": (r"captureSleepList\(",),
     "app/keyboard.rs": (r"\breplay::show\(",),
     "app/keyboard/replay.rs": (
         r"fn xp_keyboard_\w+\(|replay: xp_keyboard_replay,|slot::(?:open|deliver)\(",
@@ -251,9 +254,8 @@ EXTRA = {
         r"scene::xp_native_simple_band_prepare\(|slot::(?:show|replay|copy)\(|xp_native_simple_current\((?=slot\))",
     ),
     "SimpleScreenPresentation.cpp": (
-        r"recordMenu\(|deliverMenu\(|deliverWifi\(|xp_wifi_capture_text\(|recordTransfer\(|deliverTransfer\(|deliverDetailsBands\(|prepareDetailsBands\(",
+        r"recordTransfer\(|deliverTransfer\(|deliverDetailsBands\(|prepareDetailsBands\(",
         r"RustActivityAdapter::captureDialogUnderlay\(",
-        r"rows(?:->|\.)prepare\(|captureSleepList\(|RustActivityAdapter::(?:prepare|deliver)PaintedList\(",
     ),
     "app/startup/splash.rs": (r"xp_native_splash_publish\(|list::deliver\(|fn xp_splash_replay\(",),
     "app/scene/list.rs": (
@@ -438,13 +440,13 @@ def probes():
     bands = FFI / "app/sleep_device/bands.rs"
     children = FFI / "app/epub/children"
     faults = (
-        ("wrong Wi-Fi replay", FFI / "app/wifi/replay.rs", "replay.write(xp_wifi_replay)", "replay.write(other)"),
-        ("unchecked Wi-Fi relocation", FFI / "app/wifi/replay.rs", "xp_native_simple_current(next)", "true"),
+        ("wrong Wi-Fi replay", FFI / "app/wifi/replay.rs", "replay: xp_wifi_replay,", "replay: other,"),
+        ("unchecked Wi-Fi replay", FFI / "app/wifi/replay.rs", "!xp_native_simple_current(shown.cast())", "false"),
         ("wrong KO replay", FFI / "app/ko_settings/paint.rs", "                xp_ko_settings_replay,", "                other,"),
         ("wrong catalog replay", FFI / "app/catalog/opds.rs", "= xp_opds_replay;", "= xp_hub_replay;"),
         ("wrong KO receipt", FFI / "app/koreader_view/replay.rs", "replay: Some(replay)", "replay: None"),
         ("wrong recorded replay", FFI / "app/settings/painted/recorded.rs",
-         "replay: xp_recorded_list_replay,", "replay: other,"),
+         "replay: Some(xp_recorded_list_replay),", "replay: other,"),
         ("wrong XTC chapter replay", FFI / "app/epub/xtc/chapters/replay.rs",
          "replay: xp_xtc_chapters_replay,", "replay: other,"),
         ("unchecked XTC chapter receipt", FFI / "app/epub/xtc/chapters/replay.rs",
@@ -587,7 +589,7 @@ def probes():
         ("kept question without its painter", FFI / "app/startup/replay/dialog/kept.rs",
          "memo::lend(head, visit, context, out, rebuild)", "other(head, visit, context, out, rebuild)"),
         ("kept list without its picture check", FFI / "app/scene/kept_list.rs",
-         "let ready = rebuild(picture,", "let ready = other(picture,"),
+         "let ready = rebuild(ptr::", "let ready = other(ptr::"),
         ("kept screen without its release", Path("lib/GfxRenderer/GfxRenderer.h"),
          "std::exchange(navigationOrigin_, nullptr)->release();", "navigationOrigin_ = nullptr;"),
         ("missing callback", rows, "visit(context, &mut source);", ""),

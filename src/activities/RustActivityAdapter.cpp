@@ -227,33 +227,6 @@ void RustActivityAdapter::cancelRejectedInput(const XpUiInput& input) {
   return true;
 }
 
-namespace {
-bool describeRemapCaption(const XpUiCommand& command, const char* text, SleepListLeaf& leaf) {
-  leaf.kind = SleepListLeaf::Kind::Custom;
-  leaf.labels[0] = text;
-  leaf.iconId = command.resource;
-  leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip,
-                   const SleepListLeaf& leaf) {
-    struct Caption {
-      GfxRenderer& renderer;
-      const SleepListLeaf& leaf;
-    } caption{renderer, leaf};
-    return frame.stamp(
-        [](void* raw, const XpGlyphTarget*, const XpUiCommand* cmd, XpUiRect) {
-          auto& data = *static_cast<Caption*>(raw);
-          const auto r = cmd->rect;
-          const Rect bounds{r.x, r.y, r.w, r.h};
-          if (data.leaf.iconId == 0x80000004u)
-            GUI.drawSubHeader(data.renderer, bounds, data.leaf.labels[0]);
-          else
-            GUI.drawHelpText(data.renderer, bounds, data.leaf.labels[0]);
-        },
-        &caption, c, clip);
-  };
-  return text != nullptr;
-}
-}  // namespace
-
 bool RustActivityAdapter::replayFrame(GfxRenderer& renderer, const XpUiBuffer& buffer,
                                       const ListBandPresentation::Receipt& receipt, const XpUiPaint& paint,
                                       ListBandPresentation::Freeze freeze, PresentationSource::Use use, void* context,
@@ -269,131 +242,12 @@ bool RustActivityAdapter::replayFrame(GfxRenderer& renderer, const XpUiBuffer& b
   return ListBandPresentation::deliver(std::move(frame), use, context, serial);
 }
 
-namespace {
-constexpr unsigned slots = 2;
-
-bool describePaintedRow(void* raw, const XpUiCommand& c, SleepListLeaf& leaf) {
-  const auto& list = *static_cast<const XpPaintedList*>(raw);
-  if (c.resource == 0x80000001u) {
-    leaf.kind = SleepListLeaf::Kind::Header;
-    leaf.labels[0] = list.title;
-    leaf.labels[1] = list.trailing;
-    leaf.back = true;
-    return list.title;
-  }
-  if (c.resource == 0x80000002u) {
-    leaf.kind = SleepListLeaf::Kind::Footer;
-    std::copy_n(list.footer, 4, leaf.labels);
-    return true;
-  }
-  if (list.preview && c.resource == 0x80000003u) {
-    leaf.kind = SleepListLeaf::Kind::Bytes;
-    leaf.labels[0] = reinterpret_cast<const char*>(list.preview);
-    leaf.bytes.size = sizeof(*list.preview);
-    leaf.custom = freezeStatusPreview;
-    return true;
-  }
-  if (list.remap_captions && c.resource >= 0x80000004u && c.resource <= 0x80000007u)
-    return describeRemapCaption(c, list.remap_captions[c.resource - 0x80000004u], leaf);
-  const auto index = (c.resource - 1u) / 4;
-  if (index >= list.count) return false;
-  const auto& row = list.rows[index];
-  switch ((c.resource - 1u) % 4) {
-    case 0:
-      leaf.labels[0] = row.label;
-      break;
-    case 1:
-      leaf.labels[0] = row.subtitle;
-      break;
-    case 2:
-      leaf.labels[0] = row.value;
-      break;
-    case 3:
-      if (!row.icon || row.icon > 6 || c.kind != XP_UI_BITMAP) return false;
-      leaf.kind = SleepListLeaf::Kind::Icon;
-      leaf.icon = {XP_READER_ICONS.settings32[row.icon - 1], 32, 32, freeink::ui::BitmapFormat::Mask1};
-      return true;
-  }
-  return leaf.labels[0];
-}
-
-bool freezePaintedRow(void* raw, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
-  // Replay prepares a fresh frame before recording the popup over this list.
-  const auto& list = *static_cast<const XpPaintedList*>(raw);
-  // The title enters the font loader. Bypass the detached leaf scratch on
-  // this deep path. Replay uses the same frame-owned header sample.
-  if (c.resource == 0x80000001u) {
-    if (list.section) frame.popupUnderlay = ListBandPresentation::PopupUnderlay::Settings;
-    return list.title && frame.screenHeader(c, clip, list.title, list.trailing, true);
-  }
-  if (list.preview && !frame.savedHeader() && c.resource == 0x80000003u)
-    return frame.statusPreview(c, clip, 40, list.preview);
-  if (list.section) frame.popupUnderlay = ListBandPresentation::PopupUnderlay::Settings;
-  SleepListLeaf leaf;
-  return describePaintedRow(raw, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
-}
-
-XpUiPaint paintedResources(void* raw) {
-  return {raw, nullptr, nullptr, [](void*, uint32_t id, uint32_t gen) -> uint8_t { return gen == 1 && id; }, nullptr};
-}
-
-}  // namespace
-
 extern "C" const PresentationSource* xp_native_recorded_source() { return renderer.presentationSource(); }
 
-bool RustActivityAdapter::preparePaintedList(ListBandPresentation& frame, const XpUiScene& scene, XpPaintedList& list,
-                                             PresentationSource::Replay replay) {
-  static_assert(sizeof(XpPaintedList) == 48);
-  using Receipt = ListBandPresentation::Receipt;
-  static_assert(sizeof(Receipt) == 52 && alignof(Receipt) <= alignof(XpUiCommand));
-  if (!list.commands || scene.commands != list.commands || !scene.command_count ||
-      scene.command_count > list.capacity || scene.text_len || !list.title || (list.count && !list.rows))
-    return false;
-  if (!list.remap_captions) {
-    auto* hints = list.footer;
-    const auto mapped = mappedInputManager.mapLabels(hints[0], hints[1], hints[2], hints[3]);
-    list.footer[0] = mapped.btn1;
-    list.footer[1] = mapped.btn2;
-    list.footer[2] = mapped.btn3;
-    list.footer[3] = mapped.btn4;
-  }
-  const bool record = scene.command_count + slots <= list.capacity;
-  if (record) {
-    // Rust owns the command loan after the receipt prefix.
-    if (!replay) return false;
-    auto* saved = ::new (list.commands + list.capacity - slots) Receipt{{&list, replay}, {}, 0, scene.command_count};
-    frame.record(*saved);
-  }
-  if (list.section) frame.popupUnderlay = ListBandPresentation::PopupUnderlay::Settings;
-  if (!frame.prepare(paintedResources(&list), freezePaintedRow, record) || !frame.install()) return false;
-  list.preview_installed = frame.preview.capture != nullptr;
-  if (list.preview_installed) frame.sampleStatus();
-  return list.preview || !record || frame.listWindow(WindowScreen::PopupUnderlay);
-}
+extern "C" bool xp_recorded_list_capture(const PresentationSource* source, DetachedRows* out);
 
 bool RustActivityAdapter::captureDialogUnderlay(const PresentationSource* source, DetachedRows& out) {
-  // Rust admits only recorded parents. The dialog keeps the parent suspended
-  // while the child is current, so this path cannot require the active source.
-  if (!source || !source->owner) return false;
-  const auto& list = *static_cast<const XpPaintedList*>(source->owner);
-  const auto& receipt = *reinterpret_cast<const ListBandPresentation::Receipt*>(source);
-  return list.commands && receipt.commands + slots <= list.capacity &&
-         static_cast<const void*>(source) == list.commands + list.capacity - slots &&
-         captureSuspendedList(::renderer, list.commands, receipt, describePaintedRow, out);
-}
-
-bool RustActivityAdapter::deliverPaintedList(const XpUiScene& scene, XpPaintedList& list, PresentationSource::Use use,
-                                             void* context, DetachedRows* out, bool repeat) {
-  const auto* source = ::renderer.presentationSource();
-  if (!source || source->owner != &list) return false;
-  const auto& receipt = *reinterpret_cast<const ListBandPresentation::Receipt*>(source);
-  if (receipt.commands != scene.command_count) return false;
-  if (repeat)
-    return out &&
-           captureSleepList(::renderer, scene.commands, scene.command_count, receipt, &list, describePaintedRow, *out);
-  const XpUiBuffer arena{list.commands, nullptr, scene.command_count, 0};
-  UiPlanMetrics metrics(::renderer.getFontMap().raw());
-  return replayFrame(::renderer, arena, receipt, paintedResources(&list), freezePaintedRow, use, context, out);
+  return xp_recorded_list_capture(source, &out);
 }
 
 void RustActivityAdapter::renderRowList(ReaderChromeCommands& commands, ListBandPresentation::Receipt& receipt,

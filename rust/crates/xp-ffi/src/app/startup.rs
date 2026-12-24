@@ -37,7 +37,10 @@ extern "C" {
     static XP_STARTUP: Leaves;
 }
 
-#[cfg(not(feature = "band-only"))]
+#[cfg(any(
+    not(feature = "band-only"),
+    all(feature = "display-uc8253", target_os = "none")
+))]
 pub(super) fn version() -> &'static CStr {
     // StartupResources supplies the terminated CROSSPOINT_VERSION literal.
     unsafe { CStr::from_ptr(XP_STARTUP.version.cast()) }

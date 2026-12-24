@@ -93,11 +93,17 @@ impl NativeHost {
         }
     }
 }
-// The comparison build exports the callbacks but keeps no list.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
-#[cfg_attr(feature = "simple-band-compare", allow(dead_code))]
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
 mod kept;
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
 mod replay;
 
 // The scene stays borrowed through refresh and receipt relocation.
@@ -108,7 +114,7 @@ pub(super) struct Painted<'a> {
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    native: Option<NonNull<c_void>>,
+    native: Option<replay::Native>,
 }
 
 unsafe impl Host for NativeHost {
@@ -252,7 +258,9 @@ unsafe impl Host for NativeHost {
             not(feature = "simple-band-compare")
         ))]
         if refresh != Refresh::None {
-            if let Some(native) = NonNull::new(replay::prepare(view, count_text, resources)) {
+            // The bindings belong to the owner that lends them.
+            let owner = &*resources.context.cast::<Wifi>();
+            if let Some(native) = replay::prepare(self.app, owner, view) {
                 return Some(Painted {
                     _view: core::marker::PhantomData,
                     native: Some(native),
@@ -286,37 +294,10 @@ unsafe impl Host for NativeHost {
         not(feature = "simple-band-compare")
     ))]
     fn forget_presented(&self, slot: *mut c_void) {
-        extern "C" {
-            fn xp_native_wifi_forget(slot: *const c_void);
-        }
-        unsafe { xp_native_wifi_forget(slot) };
+        super::scene::forget_command_source((slot.cast(), 0));
     }
     fn refresh(&self, refresh: Refresh) {
         unsafe { (self.app.resources.refresh)(refresh as u8) };
-    }
-}
-// Text Settings still links the shared band presenter in comparison builds.
-// Its Wi-Fi branch references these callbacks even with buffered Wi-Fi screens.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
-mod present {
-    use super::*;
-    use xp_ui::{
-        network::{wifi_owner::PresentedText, wifi_physical::PaintData},
-        scene::Command,
-    };
-
-    #[no_mangle]
-    unsafe extern "C" fn xp_wifi_presented_labels(
-        owner: &Wifi,
-        c: &Command,
-        text: &PresentedText,
-        out: *mut PaintData,
-    ) -> bool {
-        if let Some(data) = owner.labels(c, Some(text)) {
-            unsafe { out.write(data) };
-            return true;
-        }
-        false
     }
 }
 pub(super) fn settings_child() -> Option<super::Owner> {

@@ -571,7 +571,7 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
                     image.prove_restored(NATIVE, target)
                     assert (NATIVE, target) in image.restored
         else:
-            image.edge("<xp_ffi::app::settings::painted::Frame>::prepare", "xp_native_simple_band_prepare")
+            image.edge("<xp_ffi::app::settings::painted::Frame>::prepare", settings_section.SHOW)
     elif mode == "compare":
         target_bindings = bind_prepared(image, indirect, widget_targets, replay_skips)
         best.cache_clear()
@@ -702,15 +702,15 @@ def boot_view_into(image):
 
 
 def resident_headers(im, routes, names, linked, continuation, record, mode):
-    # Both views record a ListBandPresentation header. Only their paths
-    # into prepare and their selected freeze callback differ.
+    # The crash view records a ListBandPresentation header. The keyboard gives
+    # the path from prepare to the recording callback of such a frame.
     settings = names(routes["native-settingsui-header"])
-    plan = settings.index("xp_ui_plan_scene")
-    callback = settings[plan+1]
-    header = next(n for n in settings[plan+2:] if n.startswith("ListBandPresentation::screenHeader("))
-    assert header.startswith("ListBandPresentation::screenHeader(")
-    prepare = next(n for n in settings if n.startswith("ListBandPresentation::prepare("))
-    assert prepare.startswith("ListBandPresentation::prepare(")
+    native = names(routes["rust-keyboardentry-header"])
+    header, = (n for n in im.frame if n.startswith("ListBandPresentation::screenHeader(") and "::{lambda" not in n)
+    if mode != "compare":
+        plan = native.index("xp_ui_plan_scene")
+        callback = native[plan+1]
+        prepare = next(n for n in native if n.startswith("ListBandPresentation::prepare("))
     crash = "CrashActivity::render(RenderLock&&)"
     screens = {}
     if mode == "compare":
@@ -731,7 +731,7 @@ def resident_headers(im, routes, names, linked, continuation, record, mode):
     if into:
         im.indirect(callback, freeze, r"\w+", im.initializer(into, freeze))
         im.edge(freeze, header)
-        screens["crash"] = start + settings[settings.index(prepare)+1:plan+2] + [freeze, header]
+        screens["crash"] = start + native[native.index(prepare)+1:plan+2] + [freeze, header]
     stamp = im.one("ListBandPresentation::stamp(")
     paint = im.one(header + "::{lambda(void*, XpGlyphTarget")
     prepared = [im.one(n) for n in ("PreparedHeader::paint(", "paintRecorded(")
@@ -761,7 +761,6 @@ def resident_headers(im, routes, names, linked, continuation, record, mode):
     engine = "<xp_core::textm::native::Engine>::width"
     linked(text, truncate, width, "xp_native_width", engine)
     first_width = [width, "xp_native_width"] + font[font.index(engine):]
-    screens["settings"] = settings[:settings.index(header)+1]
     for screen, path in screens.items():
         root = path + [stamp] + widget
         continuation("resident/" + screen + "/header", "render", root[:-1], sdk)

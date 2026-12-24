@@ -1,3 +1,9 @@
+// PaintData in xp-ui/src/network/wifi_physical.rs. FlowText lends labels[1] and labels[2] as line buffers.
+struct XpWifiPaintData {
+  const char* labels[4];
+  uint8_t kind;
+};
+constexpr uint8_t XP_WIFI_DRAW_FLOW_TEXT = 2;
 extern "C" void xp_app_test_wifi_flow(const XpAppResources*, const XpUiCommand*, XpUiRect, const XpWifiPaintData*);
 static GfxRenderer* flowRenderer;
 static void rustFlow(GfxRenderer& renderer, const XpUiCommand& c, XpUiRect clip, const networkui::Resource& resource) {

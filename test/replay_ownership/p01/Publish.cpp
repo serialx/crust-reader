@@ -136,7 +136,6 @@ struct Record {
   uint32_t label = 0;
 };
 using CrashRecord = Record;
-using WifiPresentation = Record;
 struct SimpleBands {
   uint32_t headerId;
   struct {
@@ -151,10 +150,6 @@ struct StartupBands : SimpleBands {
     assert(!renderer.displayedSource());
     startupGone = true;
   }
-};
-struct WifiBands : SimpleBands {
-  Record next;
-  Record* slot;
 };
 #define LOG_INF(...) ((void)0)
 
@@ -288,91 +283,6 @@ static bool other(void*, Source::Use, void*, DetachedRows* out, bool) {
   return false;
 }
 
-struct Wifi {
-  Record* slot;
-  const XpUiCommand* commands;
-  size_t capacity;
-  uint32_t label;
-};
-extern "C" void finish(WifiBands*);
-extern "C" void* xp_wifi_capture_text(Wifi*, uint32_t*, Source::Replay*);
-static int deliveries;
-static bool denyCopy;
-extern "C" void* xp_native_simple_band_prepare(uint8_t screen, const void*, size_t, const XpUiScene* view, const void*,
-                                               void* operands) {
-  struct Delivery {
-    Source::Use visit;
-    void* context;
-    DetachedRows* out;
-    bool repeat;
-    bool delivered;
-  };
-  struct Binding {
-    Record* slot;
-    Source::Replay replay;
-    Delivery* delivery;
-  };
-  const auto& b = *static_cast<Binding*>(operands);
-  auto& rows = *b.delivery;
-  const auto& receipt = b.slot->receipt;
-  assert(screen == 4 && receipt.source.replay == b.replay && b.slot->label == 17);
-  assert(view->commands == static_cast<Wifi*>(receipt.source.owner)->commands);
-  assert(view->command_count == receipt.commands && view->generation == 1 && !view->text && !view->interactions);
-  assert(rows.out && rows.repeat && !rows.visit);
-  ++deliveries;
-  rows.delivered = !denyCopy;
-  return nullptr;
-}
-
-static void wifiReplay() {
-  XpUiCommand commands[3]{};
-  Record slot{};
-  Wifi owner{&slot, commands, 3, 0};
-  for (bool labels : {false, true}) {
-    auto frame = makeUniqueNoThrow<WifiBands>();
-    frame->headerId = XP_UI_WIFI_HEADER;
-    auto& next = frame->next;
-    owner.label = labels ? 17 : 0;
-    next.receipt.source.owner = &owner;
-    next.receipt.commands = 2;
-    frame->slot = static_cast<Record*>(xp_wifi_capture_text(&owner, &next.label, &next.receipt.source.replay));
-    assert(frame->slot == (labels ? &slot : nullptr));
-    if (frame->slot) publish(&renderer, &next.receipt.source);
-    finish(frame.release());
-    assert(renderer.presentationSource() == (labels ? &slot.receipt.source : nullptr));
-  }
-  owner.label = 23;
-  auto& source = slot.receipt.source;
-  const auto replay = source.replay;
-  DetachedRows out;
-  deliveries = 0;
-  assert(!replay(nullptr, nullptr, nullptr, &out, true));
-  assert(!replay(&owner, nullptr, nullptr, nullptr, false));
-  assert(!replay(&slot, nullptr, nullptr, &out, true));
-  source.replay = other;
-  assert(!replay(&owner, nullptr, nullptr, &out, true));
-  source.replay = replay;
-  Record wrong = slot;
-  publish(&renderer, &wrong.receipt.source);
-  assert(!replay(&owner, nullptr, nullptr, &out, true));
-  publish(&renderer, &source);
-  for (unsigned count : {0, 4, 65535}) {
-    slot.receipt.commands = count;
-    assert(!replay(&owner, nullptr, nullptr, &out, true));
-  }
-  assert(!deliveries);
-  for (unsigned count : {1, 2, 3}) {
-    slot.receipt.commands = count;
-    denyCopy = false;
-    assert(replay(&owner, nullptr, nullptr, &out, true));
-    denyCopy = true;
-    assert(!replay(&owner, nullptr, nullptr, &out, true));
-  }
-  assert(deliveries == 6);
-  publish(&renderer, nullptr);
-  assert(!replay(&owner, nullptr, nullptr, &out, true));
-}
-
 static void identity(bool rust) {
   boot(rust);
   const auto pair = renderer.directSource;
@@ -401,22 +311,6 @@ static void identity(bool rust) {
   assert(renderer.presentationSource() == tail);
   xp_native_menu_forget(spare, 2);
   assert(!renderer.presentationSource());
-
-  // A successful Wi-Fi receipt moves to its stable slot only on exact identity.
-  for (bool committed : {false, true}) {
-    Record slot{{{&slot, other}}};
-    auto wifi = makeUniqueNoThrow<WifiBands>();
-    assert(wifi);
-    wifi->headerId = XP_UI_WIFI_HEADER;
-    wifi->next.receipt.source = pair;
-    wifi->slot = &slot;
-    publish(&renderer, committed ? &wifi->next.receipt.source : &first);
-    finish(wifi.release());
-    assert(slot.receipt.source.owner == (committed ? pair.owner : &slot));
-    assert(renderer.presentationSource() == (committed ? &slot.receipt.source : &first));
-    publish(&renderer, nullptr);
-  }
-  wifiReplay();
 }
 
 static void navigation(bool rust) {

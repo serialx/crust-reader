@@ -60,9 +60,8 @@ fixtures. It supplies the model lock, scene-gate publication, input sampling
 and loop/render path for those fixtures (`src/activities/RustActivityAdapter.h:14`,
 `src/activities/RustActivityAdapter.cpp:88,100,130`). No shipping screen derives
 from it. Its static band helpers still serve the native presentation code on
-the X3 band path: `replayFrame` (`src/activities/RustActivityAdapter.cpp:257`),
-`preparePaintedList` (`src/activities/RustActivityAdapter.cpp:362`) and
-`captureDialogUnderlay` (`src/activities/RustActivityAdapter.cpp:389`).
+the X3 band path: `replayFrame` (`src/activities/RustActivityAdapter.cpp:230`) and
+`captureDialogUnderlay` (`src/activities/RustActivityAdapter.cpp:249`).
 
 Native presentation helpers are resource and band adapters under Rust owners.
 They do not own navigation or screen state. Examples are
@@ -1239,7 +1238,7 @@ using its decoded arena and a synchronous physical target loan. Footnote and
 lookup page views use the same direct path. The buffered settings preview
 enters that painter through `xp_page_paint`. On C3,
 [Text Settings](../../rust/crates/xp-ffi/src/app/epub/option_popup/text_settings.rs)
-records the caption and borrowed preview page in the list plan. The [band presenter](../../src/activities/settings/TextSettingsBands.cpp)
+records the caption and borrowed preview page in the list plan. The [list presenter](../../rust/crates/xp-ffi/src/app/epub/children/text/view/replay.rs)
 keeps the frame installed while Rust publishes the hit map and
 requests the refresh. Replays borrow the existing commands and receipt.
 An open popup submits its selection through the same row loan as the reader.

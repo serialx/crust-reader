@@ -106,7 +106,6 @@ struct WifiPhysical {
 };
 const XpWifiPhysical XP_WIFI_PHYSICAL = WifiPhysical::table();
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
-static_assert(sizeof(XpWifiPaintData) == 20);
 static_assert(sizeof(XpWifiPhysical) == 84);
 #endif
 

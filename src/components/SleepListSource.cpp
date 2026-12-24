@@ -266,10 +266,4 @@ bool captureNetworkSleepList(GfxRenderer& renderer, const XpUiScene& scene, cons
          captureListOperands(renderer, scene.commands, scene.command_count, receipt, owner, describe, out, nullptr,
                              nullptr, 0, true);
 }
-
-bool captureSuspendedList(GfxRenderer& renderer, const XpUiCommand* commands, const Receipt& receipt,
-                          DescribeSleepLeaf describe, DetachedRows& out) {
-  return captureListOperands(renderer, commands, receipt.commands, receipt, receipt.source.owner, describe, out,
-                             nullptr, nullptr, 0);
-}
 #endif

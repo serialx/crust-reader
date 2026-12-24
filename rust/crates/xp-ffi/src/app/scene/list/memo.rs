@@ -70,7 +70,7 @@ pub(in crate::app) struct Kept<T> {
     pub(in crate::app) memo: Memo,
     pub(in crate::app) operands: T,
     orientation: u8,
-    // Keeps the heap block of `kept_list::Picture`, so fixed heap marks do not move.
+    // Keeps the size of the heap block of the former native receipt, so fixed heap marks do not move.
     _reserved: [MaybeUninit<u32>; 4],
 }
 

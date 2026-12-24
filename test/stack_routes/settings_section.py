@@ -6,6 +6,7 @@ import struct
 
 EDITOR = "<xp_ffi::app::settings::section::Editor"
 CLOCK = "<xp_ffi::app::settings::section::clock::Clock"
+SHOW = "xp_ffi::app::settings::painted::recorded::prepare"  # Installs the Rust list.
 ROWS = "<xp_ffi::app::settings::painted::Frame>::layout_rows"
 VIEW = "xp_ui::settings::settings_ffi::view"
 WRAP = "<xp_ffi::app::abi::Resources>::wrapped_height"
@@ -46,7 +47,7 @@ def qualify(im, work, routes, names, linked, record):
     build = EDITOR + ">::build"
     prepare = "<xp_ffi::app::settings::painted::Frame>::prepare"
     prefix += linked(prefix[-1], EDITOR + ">::render_section", build, prepare)[1:]
-    record("settings-section/prepare", "render", prefix + [im.edge(prepare, "xp_native_simple_band_prepare")])
+    record("settings-section/prepare", "render", prefix + [im.edge(prepare, SHOW)])
     # Same list layout as the native rows, then the same Rust wrapper as the
     # owned menu. The Services::height pointer is installed for this call only.
     layout = names(routes["native-settingsui-measure-sd-open"])
@@ -74,7 +75,7 @@ def qualify(im, work, routes, names, linked, record):
         for word in struct.unpack("<12I", im.bytes_at(int(a, 16), 48)))]
     clock = dispatch(render[:render.index("xp_app_render") + 1], "render", CLOCK, clock_table)
     clock += linked(clock[-1], CLOCK + ">::draw", CLOCK + ">::build", prepare)[1:]
-    record("settings-clock/prepare", "render", clock + [im.edge(prepare, "xp_native_simple_band_prepare")])
+    record("settings-clock/prepare", "render", clock + [im.edge(prepare, SHOW)])
     clock += prefix[prefix.index(prepare) + 1:]
     for suffix in ("open", "read", "error", "error--guarded-emit"):
         path = names(routes["owned-menu-measure-sd-" + suffix])
@@ -107,11 +108,11 @@ def qualify(im, work, routes, names, linked, record):
         record("settings-section/rebuild-" + name, "loop", path + linked(commit, rebuild, reserve)[1:])
     return prefix, [immediate, chosen]
 
-def rebind(chain, label, one, bind, blocks, capture):
+def rebind(chain, label, one, bind, blocks):
     """Follow the former menu paths through the shared section session.
 
     qualify verifies the two Session slots and the height thunk in this ELF.
-    The remaining recording suffix is shared with the other ListBand users.
+    The remaining recording suffix is shared with the other Rust lists.
     """
     name = label.removeprefix("native-settingsui-")
     session = EDITOR + " as xp_ffi::app::Session>::"
@@ -147,7 +148,7 @@ def rebind(chain, label, one, bind, blocks, capture):
             return
         height = one("<xp_ui::settings::settings_ffi::Services as xp_ui::settings::view::Resources>::height")
         thunk = height_callback(blocks, ROWS)
-        bind(height, thunk, "rust/crates/xp-ffi/src/app/settings/painted.rs:102, Services.height",
+        bind(height, thunk, "rust/crates/xp-ffi/src/app/settings/painted.rs:104, Services.height",
              logical_target=PAINTED_HEIGHT)
         host = one("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::height")
         via = [] if f"<{host}>" in blocks[thunk] else [
@@ -158,11 +159,4 @@ def rebind(chain, label, one, bind, blocks, capture):
             thunk, *via, host, WRAP, fit + "next_line", fit + "fits", fit + "measure",
             "<xp_ffi::app::abi::Resources>::text_width"]
     else:
-        painted = one("RustActivityAdapter::preparePaintedList(")
-        freeze = one("(anonymous namespace)::freezePaintedRow(")
-        assert f"<{freeze}>" in blocks[painted]
-        bind(capture[-3], freeze, "src/activities/RustActivityAdapter.cpp: preparePaintedList")
-        path = frame + [capture[0], one("prepareSettingsBands("), painted] + capture[2:-2] + [freeze]
-        if name != "header":
-            path.append(one("freezeListLeaf("))
-        return first, path
+        return first, frame + [SHOW]

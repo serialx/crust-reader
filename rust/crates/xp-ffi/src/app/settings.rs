@@ -49,7 +49,6 @@ pub(in crate::app) struct PaintedList {
     pub count: u16,
     pub section: u8,
     remap_error: u8,
-    preview_installed: u8,
     remap_captions: *const RemapCaptions,
     #[cfg(feature = "display-uc8253")]
     pub(super) preview: *mut super::status_preview::Preview,
@@ -128,7 +127,18 @@ unsafe impl Host for NativeHost {
     fn line(&self, font: i32) -> i32 {
         unsafe { self.app.resources.line_height(font) }
     }
+    #[cfg(not(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    )))]
     type Painted<'a> = super::scene::Painted<'a>;
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    type Painted<'a> = super::startup::replay::menu::Painted;
     #[inline(never)]
     fn paint<'a>(
         &self,
@@ -155,6 +165,29 @@ unsafe impl Host for NativeHost {
                 resource: Some(paint::<R>),
             }
         }
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "simple-band-compare")
+        ))]
+        return unsafe {
+            let (spare, labels) = command_tail(scene)?;
+            super::startup::replay::menu::present(
+                self.app,
+                scene,
+                super::startup::replay::menu::Operands {
+                    network: core::ptr::null_mut(),
+                    labels,
+                },
+                spare,
+                &bindings(resources),
+            )
+        };
+        #[cfg(not(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "simple-band-compare")
+        )))]
         unsafe {
             super::scene::present(
                 self.app.resources,
@@ -312,26 +345,22 @@ pub(super) fn render(root: &Settings) -> bool {
     target_os = "none",
     not(feature = "simple-band-compare")
 ))]
-pub(super) unsafe fn command_tail(
-    view: &xp_ui::ffi::SceneView,
-) -> Option<super::startup::replay::Binding> {
+/// The free commands behind the scene, and the row labels.
+#[inline(never)]
+unsafe fn command_tail(
+    scene: &Scene<'_>,
+) -> Option<((*mut Command, usize), [*const core::ffi::c_char; 6])> {
     let super::Target::Settings(root) = super::app()?.signals.with(|state| state.target)? else {
         return None;
     };
-    let root = unsafe { root.as_ref() };
-    let (commands, capacity) = unsafe { root.command_storage() };
-    let used = usize::from(view.command_count);
-    if commands.is_null() || commands.cast_const() != view.commands || used > capacity {
+    let root = root.as_ref();
+    let (commands, capacity) = root.command_storage();
+    let used = scene.commands.len();
+    if commands.is_null() || commands.cast_const() != scene.commands.as_ptr() || used > capacity {
         return None;
     }
-    super::startup::replay::menu::record(
-        commands,
-        used,
-        commands.add(used),
-        capacity - used,
-        core::ptr::null_mut(),
-        root.label_pointers(),
-    )
+    let spare = (commands.add(used), capacity - used);
+    Some((spare, root.label_pointers()))
 }
 
 pub(super) fn exit(root: &Settings) {

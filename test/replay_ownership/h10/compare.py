@@ -30,10 +30,9 @@ def methods(src):
                                    "bool ListBandPresentation::screenHeader(",
                                    "bool ListBandPresentation::captureHeader("]),
         ("ListBandChrome.cpp", ["bool ListBandPresentation::footer("]),
-        ("StatusPreviewBands.cpp", ["const char* previewTitle(", "XpUiCommand captionCommand(",
-                                    "bool ListBandPresentation::statusPreview(",
-                                    "void ListBandPresentation::sampleStatus(", "bool freezeStatusPreview("]),
-        ("../activities/RustActivityAdapter.cpp", ["bool RustActivityAdapter::preparePaintedList("]),
+        ("StatusPreviewBands.cpp", ['extern "C" void xp_native_preview_layout(',
+                                    'extern "C" void xp_native_preview_sample(']),
+        ("ListLeaves.cpp", ['extern "C" void xp_native_list_map_labels(']),
     ):
         source = (components / name).read_text()
         for signature in signatures:
@@ -45,9 +44,6 @@ def methods(src):
                     "const GfxRenderer& gfx; const char* title; XpUiCommand* saved;\n"
                     "HomeHeaderTarget(const GfxRenderer& g, const char* t, XpUiCommand* s)"
                     " : gfx(g), title(t), saved(s) {}\n") + body + "\n};"
-            if "preparePaintedList" in signature:
-                # Only the target checks the 32-bit receipt and pointer sizes.
-                body = body.replace("static_assert(", "static_assert(sizeof(void*) == 8 || ")
             yield body
 
 
@@ -55,14 +51,9 @@ def capture(build, src=ROOT / "src"):
     types, sample, *bodies = methods(src)
     (build / "samples.inc").write_text(types + "\n" + sample)
     (build / "methods.inc").write_text("\n".join(bodies))
-    rustc = ["rustc", "--edition=2021", "-Dwarnings"]
-    lib = build / "loans.a"
-    run([*rustc, "--crate-type=staticlib", "-Cpanic=abort", HERE.parent / "h4/probe.rs",
-         "-o", lib], check=True)
     native = build / "native"
     run(["c++", "-std=c++20", "-I", ROOT / "rust/crates/xp-ffi/include",
-         "-I", ROOT / "lib/GfxRenderer", "-I", build, HERE / "Capture.cpp", lib,
-         "-o", native], check=True)
+         "-I", ROOT / "lib/GfxRenderer", "-I", build, HERE / "Capture.cpp", "-o", native], check=True)
     run([native, "rectangles"], stdout=DEVNULL, check=True, timeout=15)
     return trace(native)
 
@@ -74,8 +65,29 @@ def trace(exe):
     return path
 
 
-def compare(path):
-    parent = HERE / "parent.txt"
+def native_parent(build):
+    """The parent trace as the native services see it. Rust records the caption, installs the
+    preview and replays it, so p35 checks these steps and the title."""
+    kept, block = [], None
+    for line in (HERE / "parent.txt").read_text(encoding="utf-8").splitlines():
+        if line.startswith("@preview"):
+            block = line.split()
+            if block[4] != "0":
+                break  # A refused capture has no native part.
+        if not block or line.startswith(("@", "hints")):
+            kept.append(line)
+        elif line.startswith("caption") and not kept[-1].startswith("caption"):
+            kept.append(line)
+        elif line.startswith("installed"):
+            sampled = line[line.index("[CLSI") + 5:]
+        elif line.startswith("saved"):
+            kept += ["saved " + line.split(" ", 2)[2], "sampled [" + sampled]
+    path = build / "native.txt"
+    path.write_text("\n".join(kept) + "\n", encoding="utf-8")
+    return path
+
+
+def compare(path, parent=HERE / "parent.txt"):
     expected, actual = list(steps(parent)), list(steps(path))
     if actual != expected:
         # An invalid title cut can split a UTF-8 character. Keep the bad bytes visible.
@@ -133,7 +145,7 @@ def headers(build):
 if __name__ == "__main__":
     with TemporaryDirectory() as tmp:
         build = Path(tmp)
-        compare(capture(build))
+        compare(capture(build), native_parent(build))
         run(["rustc", "--edition=2021", "-Dwarnings", HERE / "probe.rs", "-o", build / "rust"], check=True)
         compare(trace(build / "rust"))
         headers(build)

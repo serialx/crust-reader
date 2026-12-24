@@ -6,7 +6,15 @@
 
 #include "components/themes/BaseTheme.h"
 class GfxRenderer;
+class MappedInputManager;
 namespace textsettings {
+void storage(GfxRenderer&, MappedInputManager&, uint8_t operation, void* storage, void* data);
+struct Buffered {
+  const XpUiCommand* command;
+  XpUiRect clip;
+  const char* label;
+  int16_t padding, gap;
+};
 struct PreviewLayout {
   std::unique_ptr<uint8_t[]> arena;
   size_t size = 0;

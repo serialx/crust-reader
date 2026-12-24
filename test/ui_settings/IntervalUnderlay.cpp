@@ -20,25 +20,21 @@ struct Receipt {
 struct ListBandPresentation {
   using Receipt = ::Receipt;
 };
-struct XpPaintedList {
-  const XpUiCommand* commands;
-  unsigned capacity;
-};
-constexpr unsigned slots = 2;
-constexpr bool describePaintedRow = true;
-constexpr int renderer = 42;
 struct RustActivityAdapter {
   static bool captureDialogUnderlay(const PresentationSource*, DetachedRows&);
 };
 
 bool available = true;
 unsigned captures = 0;
-bool captureSuspendedList(int renderer, const XpUiCommand* commands, const Receipt& receipt, bool describe,
-                          DetachedRows&) {
-  assert(renderer == 42 && commands && receipt.commands == 3 && describe);
+const PresentationSource* recorded = nullptr;
+}  // namespace
+// Rust admits a recorded list and copies it. replay_ownership/p35 runs the shipping one.
+extern "C" bool xp_recorded_list_capture(const PresentationSource* source, DetachedRows*) {
+  if (!source || source != recorded) return false;
   ++captures;
   return available;
 }
+namespace {
 #include "capture.inc"
 
 bool capture(const PresentationSource* source) {
@@ -48,17 +44,12 @@ bool capture(const PresentationSource* source) {
 }  // namespace
 
 int main() {
-  XpUiCommand commands[5]{};
-  XpPaintedList list{commands, 5};
-  auto* receipt = new (commands + 3) Receipt{{nullptr, nullptr}, 3};
-  auto* source = &receipt->source;
+  const PresentationSource list{};
+  const auto* source = &list;
   assert(!capture(nullptr));
   assert(!capture(source));
-  source->owner = &list;
-  list.capacity--;
-  assert(!capture(source));
   assert(captures == 0);
-  list.capacity++;
+  recorded = source;
   assert(capture(source));
   available = false;
   assert(!capture(source));

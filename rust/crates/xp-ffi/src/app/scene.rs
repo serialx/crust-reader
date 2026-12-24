@@ -51,8 +51,7 @@ pub(super) enum SimpleScreen {
     SettingsRoot,
     NetworkModes,
     Dialog,
-    Wifi,
-    Qr,
+    Qr = 5,
     Percent,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     Message = 8,
@@ -61,13 +60,9 @@ pub(super) enum SimpleScreen {
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     KoReader,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    TextSettings,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     Viewer = 13,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    PaintedList = 14,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    XtcError,
+    XtcError = 15,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     XtcChapters,
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
@@ -85,7 +80,7 @@ pub(super) struct Painted<'a> {
     native: Option<core::ptr::NonNull<core::ffi::c_void>>,
 }
 
-// Files and Text Settings also record resident lists in the comparison build.
+// Files also records resident lists in the comparison build.
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 extern "C" {
     pub(super) fn xp_native_simple_band_prepare(
@@ -197,11 +192,7 @@ pub(super) unsafe fn present_with_owner<'a>(
     ))]
     if _refresh != xp_ui::scene::Refresh::None {
         if let Some(native) = core::ptr::NonNull::new(unsafe {
-            if matches!(screen, SimpleScreen::SettingsRoot) {
-                prepare_settings(title, &view, resources)
-            } else {
-                xp_native_simple_band_prepare(screen, title, 0, &view, resources, _keyboard)
-            }
+            xp_native_simple_band_prepare(screen, title, 0, &view, resources, _keyboard)
         }) {
             return Some(Painted {
                 _scene: core::marker::PhantomData,
@@ -215,33 +206,6 @@ pub(super) unsafe fn present_with_owner<'a>(
     }
     (unsafe { simple_screen(services, screen, title, &view, resources) } != 0)
         .then(Painted::buffered)
-}
-
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
-#[inline(never)]
-unsafe fn prepare_settings(
-    title: *const u8,
-    view: &SceneView,
-    resources: &Paint,
-) -> *mut core::ffi::c_void {
-    let mut tail = unsafe { super::settings::command_tail(view) };
-    let record = tail.as_mut().map_or(core::ptr::null_mut(), |tail| {
-        core::ptr::from_mut(tail).cast()
-    });
-    unsafe {
-        xp_native_simple_band_prepare(
-            SimpleScreen::SettingsRoot,
-            title,
-            0,
-            view,
-            resources,
-            record,
-        )
-    }
 }
 
 /// Each owner keeps the scene, text and native resources alive until painting returns.

@@ -766,15 +766,6 @@
       "activity": "TextSettings"
     },
     {
-      "source": "src/activities/settings/TextSettingsBands.cpp",
-      "status": "shared-implementation",
-      "groups": [
-        "reader-settings",
-        "reader-text"
-      ],
-      "reason": "Text Settings records the preview and replays it under option popups."
-    },
-    {
       "source": "src/activities/settings/TextSettingsPreview.cpp",
       "status": "shared-implementation",
       "reason": "No separate activity entry; exercised through its concrete callers."
@@ -1463,9 +1454,9 @@
       "paths": [
         "rust/crates/xp-ffi/src/app/epub/children/text/view.rs",
         "rust/crates/xp-ffi/src/app/epub/children/text/view/replay.rs",
-        "src/activities/settings/TextSettingsBands.h"
+        "rust/crates/xp-ffi/src/app/epub/option_popup/text_settings.rs"
       ],
-      "reason": "app/mod.rs:1816 and epub/children/text/view.rs:224-254 present TextSettings from Settings or the reader. view/replay.rs:96 replays its frame.",
+      "reason": "app/mod.rs:1816 and epub/children/text/view.rs:224-254 present TextSettings from Settings or the reader. view/replay.rs records and replays its list, option_popup/text_settings.rs the preview under option popups.",
       "groups": [
         "launch/", "reader", "reader-popups", "reader-settings", "reader-text", "sleep/", "wake/"
       ]
@@ -1593,7 +1584,7 @@
         "src/components/MenuPresentation.cpp",
         "src/components/MenuPresentation.h"
       ],
-      "reason": "app/mod.rs:1813 dispatches NetworkModes. network_modes.rs:363-371,482 routes the menu and hands off Join Network. MenuPresentation.cpp:90-106 freezes rows and captures sleep lists.",
+      "reason": "app/mod.rs:1813 dispatches NetworkModes. network_modes.rs:363-371,482 routes the menu and hands off Join Network. startup/replay/menu.rs records, replays and copies the rows of the menu.",
       "groups": [
         "calibre", "hotspot", "launch/", "opds", "opds-offline", "opds/", "plugin/", "plugins", "sleep/",
         "transfer", "wake/", "web/", "wifi"
@@ -1664,7 +1655,7 @@
         "rust/crates/xp-ui/src/network/wifi_owner/mod.rs",
         "rust/crates/xp-ui/src/network/wifi_physical.rs",
         "src/activities/network/WifiSelectionActivity.h",
-        "src/components/WifiPresentation.cpp"
+        "rust/crates/xp-ffi/src/app/wifi/replay.rs"
       ],
       "reason": "app/mod.rs:1814 draws Wi-Fi. settings/section.rs:163, settings/section/clock.rs:186, transfer.rs:331, catalog/shell.rs:488 and epub/manual_sync/auth.rs:57 open selection. transfer/paint.rs:291 shares Wi-Fi paint. Include updates and offline gates.",
       "groups": [

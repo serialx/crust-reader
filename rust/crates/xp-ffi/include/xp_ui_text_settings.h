@@ -85,26 +85,17 @@ typedef struct {
   int32_t advance, gap;
   uint8_t caption_visible, text_visible, reserved[2];
 } XpUiTextPreviewGeometry;
-// The renderer borrows these callbacks only during collection and recording.
-// An invisible text area keeps the previous allocation without painting it.
+// What a recorded preview reads from the settings. The arena, its size and its key belong to the
+// visit. Rust replaces the arena when the key changes, and an invisible text area keeps it.
 typedef struct {
-  XpUiTextPreviewKey* key;
-  XpUiTextPreviewGeometry* geometry;
-  XpUiTextPreviewKey* cached;
-  uint8_t* arena;
+  uint8_t** arena;
   size_t* size;
-  const XpLoadedFonts* fonts;
+  XpUiTextPreviewKey* cached;
   const XpParaAllocator* allocator;
-  int32_t language, label_font;
-  int16_t padding, gap;
+  int32_t language;
   uint8_t spacing;
   bool sd, prewarm;
 } XpUiTextSample;
-typedef struct {
-  uint8_t* (*layout)(XpUiTextSample*, XpUiRect);
-  bool (*record)(const XpUiTextPreviewKey*, const XpUiTextPreviewGeometry*, const uint8_t*, size_t, XpUiPlan*, XpUiRect,
-                 uint8_t, void*, bool (*caption)(void*));
-} XpUiTextPreviewOps;
 // Fills the measured dimensions and compression in key. Returns the font height.
 int32_t xp_ui_text_preview_geometry(XpUiRect bounds, int16_t padding, int16_t label_gap, int32_t label_font,
                                     const XpLoadedFonts*, uint8_t spacing, bool sd, XpUiTextPreviewKey* key,

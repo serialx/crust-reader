@@ -40,7 +40,9 @@ RECORDED = {"xp_delete_kept_rows": (MEMO.format(DIALOG + "Question"), DIALOG + "
                                   f"<{NAVIGATION}xp_home_kept_rows::{{closure#0}} as core::ops::function::FnOnce<"
                                   f"(&xp_ffi::app::scene::list::memo::Kept<{NAVIGATION}Navigation>, "
                                   "*mut core::ffi::c_void)>>::call_once"),
-            "xp_reader_list_kept_rows": ("xp_reader_list_kept_rows::{closure#0}", None)}
+            "xp_reader_list_kept_rows": ("xp_reader_list_kept_rows::{closure#0}", None),
+            "xp_wifi_kept_rows": (MEMO.format("xp_ffi::app::wifi::kept::Rows"), "xp_ffi::app::wifi::kept::rebuild"),
+            "xp_modes_kept_rows": (MEMO.format("xp_ui::model::ListState"), "xp_ffi::app::network_modes::kept::rebuild")}
 
 
 def lending(name):

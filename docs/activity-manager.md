@@ -109,9 +109,8 @@ fixtures. It supplies the model lock, scene-gate publication, input sampling
 and loop/render path for those fixtures (`src/activities/RustActivityAdapter.h:14`,
 `src/activities/RustActivityAdapter.cpp:88,100,130`). No shipping screen derives
 from it. Its static band helpers serve the native presentation code on the X3
-band path: `replayFrame` (`src/activities/RustActivityAdapter.cpp:257`),
-`preparePaintedList` (`src/activities/RustActivityAdapter.cpp:362`) and
-`captureDialogUnderlay` (`src/activities/RustActivityAdapter.cpp:389`).
+band path: `replayFrame` (`src/activities/RustActivityAdapter.cpp:230`) and
+`captureDialogUnderlay` (`src/activities/RustActivityAdapter.cpp:249`).
 
 Native presentation helpers are resource and band adapters under Rust owners.
 They do not own navigation or screen state. `ListBandPresentation`

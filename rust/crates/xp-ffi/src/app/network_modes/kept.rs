@@ -4,8 +4,10 @@ use super::{app, xp_mode_rows_create, xp_mode_rows_destroy, Labels, XP_NETWORK_M
 use crate::app::{
     scene::{
         kept::{self, Head},
-        kept_list::{self, Picture},
-        list::Use,
+        list::{
+            memo::{self, Kept},
+            Use,
+        },
     },
     startup::replay::{menu, xp_native_simple_current},
 };
@@ -23,10 +25,10 @@ static MENU: kept::Operations = kept::Operations {
 
 /// Called at exit with the render lock held. A menu that is not displayed keeps nothing.
 pub(super) unsafe fn keep(commands: *const Command, recorded: u8, state: ListState) {
-    // The receipt follows the painted commands (startup/replay/menu.rs).
+    // The menu follows the painted commands (startup/replay/menu.rs).
     let slot = commands.wrapping_add(recorded.into()).cast_mut().cast();
     if recorded != 0 && xp_native_simple_current(slot) {
-        kept_list::keep(slot, &MENU, || state);
+        memo::keep(menu::memo(slot), &MENU, || state);
     }
 }
 
@@ -37,7 +39,7 @@ impl Drop for ModeList {
     }
 }
 
-unsafe fn rebuild(picture: &Picture<ListState>, out: Raw) -> bool {
+unsafe fn rebuild(picture: &Kept<ListState>, out: Raw) -> bool {
     let (Some(app), Some(modes)) = (app(), NonNull::new(xp_mode_rows_create()).map(ModeList))
     else {
         return false;
@@ -51,7 +53,7 @@ unsafe fn rebuild(picture: &Picture<ListState>, out: Raw) -> bool {
         return false;
     };
     commands.truncate(used);
-    menu::freeze_network(picture.slot(), modes.0.as_ptr(), &commands, out)
+    menu::freeze_network(app, &picture.memo, modes.0.as_ptr(), &commands, out).is_ok()
 }
 
 // The layout and the labels leave the stack before the picture is recorded.
@@ -91,10 +93,10 @@ unsafe extern "C" fn xp_modes_kept_rows(
     out: Raw,
     _: bool,
 ) -> bool {
-    kept_list::lend(head, visit, context, out, rebuild)
+    memo::lend(head, visit, context, out, rebuild)
 }
 
 #[no_mangle]
 unsafe extern "C" fn xp_modes_kept_destroy(head: *mut Head) {
-    kept::destroy::<Picture<ListState>>(head)
+    kept::destroy::<Kept<ListState>>(head)
 }

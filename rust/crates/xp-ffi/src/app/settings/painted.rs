@@ -6,6 +6,7 @@ pub(in crate::app) mod recorded;
 #[cfg(not(feature = "band-only"))]
 use super::abi;
 use super::{App, NativeHost, NativeMemory, PaintedList};
+#[cfg(not(feature = "band-only"))]
 use crate::app::scene;
 use core::{
     ffi::{c_char, c_void, CStr},
@@ -60,7 +61,8 @@ unsafe extern "C" fn row(raw: Io, i: u16, out: *mut list::DataRow) -> u8 {
 }
 
 pub(in crate::app) struct Prepared {
-    native: *mut c_void,
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    bands: Option<recorded::Upload>,
     refresh: u8,
 }
 
@@ -70,8 +72,8 @@ impl Prepared {
             (app.resources.refresh)(self.refresh)
         }
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        if !self.native.is_null() {
-            scene::xp_native_simple_band_release(self.native)
+        if let Some(bands) = self.bands {
+            bands.finish()
         }
     }
 }
@@ -173,23 +175,16 @@ impl Frame {
             return None;
         }
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        let native = {
+        let bands = {
             list.commands = arena.pointer();
             list.capacity = arena.capacity();
-
-            recorded::prepare(list, &scene)
+            recorded::prepare(app, list, &scene)
         };
-        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
-        let native = ptr::null_mut::<c_void>();
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        // A truncated list or a second font pass may have discarded the
-        // original plan. Only bind the sample from an installed preview.
-        if !native.is_null() && list.preview_installed != 0 {
-            if let Some(preview) = list.preview.as_mut() {
-                preview.commit();
-            }
-        }
-        if native.is_null() {
+        let shown = bands.is_some();
+        #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
+        let shown = false;
+        if !shown {
             #[cfg(feature = "band-only")]
             return None;
             #[cfg(not(feature = "band-only"))]
@@ -209,7 +204,8 @@ impl Frame {
             }
         }
         Some(Prepared {
-            native,
+            #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+            bands,
             refresh: scene.refresh,
         })
     }

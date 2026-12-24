@@ -1137,11 +1137,8 @@
   "ListBandPresentation::recordList(bool (*)(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect), void*)::{lambda(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)#1}::_FUN(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)": {
     "source": "src/components/ListBandPresentation.cpp:489",
     "targets": [
-      "(anonymous namespace)::freezePaintedRow(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "(anonymous namespace)::SimpleBands::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "SettingsUiActivity::render(RenderLock&&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
-      "textsettings::(anonymous namespace)::Capture::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
-      "freezeNetworkModeRow(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
       "UpdateCanvas::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
     ]
   },
@@ -1276,12 +1273,6 @@
     "source": "src/activities/network/NetworkUiBinding.cpp:14",
     "targets": [
       "freeink::ui::GfxRendererTarget::measureText(unsigned short, char const*, freeink::ui::TextStyle) const"
-    ]
-  },
-  "freezeListLeaf(GfxRenderer&, ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)": {
-    "source": "src/components/MenuPresentation.cpp:40",
-    "targets": [
-      "(anonymous namespace)::MenuRows::describe(void*, XpUiCommand const&, SleepListLeaf&)::{lambda(GfxRenderer&, ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)#1}::_FUN(GfxRenderer&, ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)"
     ]
   },
   "httptransfer::(anonymous namespace)::write(void*, XpHttpBytes)": {
@@ -1931,15 +1922,12 @@
   "xp_ui_plan_scene": {
     "source": "rust/crates/xp-ui/src/scene.rs:326",
     "targets": [
+      "xp_recorded_list_leaf",
+      "xp_menu_leaf",
+      "xp_text_settings_leaf",
       "ListBandPresentation::recordList(bool (*)(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect), void*)::{lambda(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)#1}::_FUN(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)",
       "xp_ffi::app::keyboard::replay::xp_keyboard_leaf",
       "xp_ffi::app::epub::children::displayed::resource"
-    ]
-  },
-  "textsettings::present(textsettings::Frame const&, XpUiScene const&, XpUiPaint const&)": {
-    "source": "src/activities/settings/TextSettingsBands.cpp:present",
-    "targets": [
-      "xp_ffi::app::epub::children::text::view::publish"
     ]
   },
   "xp_wifi_guard_enter_retire_n7_s1_s2_w3b": {

@@ -45,9 +45,6 @@ struct SleepListLeaf {
 
 bool freezeListLeaf(GfxRenderer&, ListBandPresentation&, const XpUiCommand&, XpUiRect, const SleepListLeaf&);
 using DescribeSleepLeaf = bool (*)(void*, const XpUiCommand&, SleepListLeaf&);
-// The dialog's parent stays on the navigation stack under the render lock.
-bool captureSuspendedList(GfxRenderer&, const XpUiCommand*, const ListBandPresentation::Receipt&, DescribeSleepLeaf,
-                          DetachedRows&);
 bool captureNetworkSleepList(GfxRenderer&, const XpUiScene&, const ListBandPresentation::Receipt&, void*,
                              DescribeSleepLeaf, DetachedRows&);
 bool captureSleepList(GfxRenderer&, const XpUiCommand*, unsigned capacity, const ListBandPresentation::Receipt&, void*,

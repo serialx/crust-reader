@@ -374,13 +374,84 @@ pub(crate) struct Draw {
     frozen: *const Sample,
     title: *const core::ffi::c_char,
 }
+// StatusPreviewBands.cpp defines both.
+extern "C" {
+    fn xp_native_preview_layout(sample: *mut Sample);
+    fn xp_native_preview_sample(sample: *mut Sample);
+}
 impl Preview {
+    /// The bytes that a detached list copies. They begin at the address of the preview.
+    pub(crate) const SAMPLE_BYTES: usize = size_of::<Sample>();
+
+    /// The preview shows digits that change with the battery or the clock.
+    pub(crate) fn digits(&self) -> bool {
+        let f = &self.sample.facts;
+        (f.show_battery != 0 && f.show_battery_percent != 0)
+            || (f.clock_available != 0 && f.clock_mode != 0)
+    }
+    /// Forget the preview of an earlier recording.
+    pub(crate) fn reset(&mut self) {
+        self.pending = ptr::null_mut();
+    }
+    /// Choose the position of the caption and the preview for a new picture.
+    #[inline(never)]
+    pub(crate) unsafe fn place(&mut self) -> (i16, i16) {
+        xp_native_preview_layout(&mut self.sample);
+        (self.sample.caption_x, self.sample.caption_y)
+    }
+    pub(crate) unsafe fn caption(sample: *const u8) -> (i16, i16) {
+        let sample = &*sample.cast::<Sample>();
+        (sample.caption_x, sample.caption_y)
+    }
+    /// Record the preview below its caption. `sample` fills it after the installation.
+    #[inline(never)]
+    pub(crate) unsafe fn record(&mut self, plan: &mut Plan) -> bool {
+        Draw {
+            title: title(&self.sample.facts),
+            capture: self,
+            frozen: ptr::null(),
+        }
+        .record(plan)
+    }
+    /// Record a shown preview again from the first bytes of its owner or their copy.
+    #[inline(never)]
+    pub(crate) unsafe fn repeat(sample: *const u8, plan: &mut Plan) -> bool {
+        let frozen = sample.cast::<Sample>();
+        Draw {
+            title: title(&(*frozen).facts),
+            capture: ptr::null_mut(),
+            frozen,
+        }
+        .record(plan)
+    }
+    /// Read the battery and the clock. False means that the plan has no preview.
+    pub(crate) unsafe fn sample(&mut self) -> bool {
+        if self.pending.is_null() {
+            return false;
+        }
+        xp_native_preview_sample(&mut self.sample);
+        self.commit();
+        true
+    }
     pub(crate) unsafe fn commit(&mut self) {
         let pending = core::mem::take(&mut self.pending);
         if let Some(status) = pending.as_mut() {
             status.bind(&self.sample.facts, self.sample.layout_percent);
         }
     }
+}
+
+fn title(facts: &Facts) -> *const core::ffi::c_char {
+    use xp_core::i18n::ids::{STR_EXAMPLE_BOOK, STR_EXAMPLE_CHAPTER};
+    let id = match facts.title_mode {
+        0 => STR_EXAMPLE_BOOK,
+        1 => STR_EXAMPLE_CHAPTER,
+        _ => return c"".as_ptr(),
+    };
+    let Some(app) = crate::app::app() else {
+        return c"".as_ptr();
+    };
+    unsafe { app.resources.translate(id) }.data.cast()
 }
 
 impl Draw {

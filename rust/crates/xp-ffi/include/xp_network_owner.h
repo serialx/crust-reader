@@ -20,32 +20,6 @@ typedef enum {
   XP_WIFI_LOG_SCENE_OOM,
   XP_WIFI_LOG_INVALID_SCENE
 } XpWifiDiagnostic;
-// Drawing kinds select existing SDK/theme operations; Rust supplies all text.
-typedef enum {
-  XP_WIFI_DRAW_TEXT,
-  XP_WIFI_DRAW_CENTERED,
-  XP_WIFI_DRAW_FLOW_TEXT,
-  XP_WIFI_DRAW_WRAPPED,
-  XP_WIFI_DRAW_WRAPPED_BOTTOM,
-  XP_WIFI_DRAW_HEADER,
-  XP_WIFI_DRAW_SUBHEADER,
-  XP_WIFI_DRAW_FOOTER,
-  XP_WIFI_DRAW_HELP
-} XpWifiDrawKind;
-typedef struct {
-  // FlowText loans labels[1] and labels[2] as writable 64-byte buffers for at most two lines.
-  const char* labels[4];
-  uint8_t kind;
-} XpWifiPaintData;
-// Visible SSID, address, translated error and result count from the completed draw.
-typedef struct {
-  const char* error;
-  uint16_t real_count;
-  uint8_t selected[33], ip[16];
-} XpWifiPresentedText;
-bool xp_wifi_presented_labels(void* owner, const XpUiCommand*, const XpWifiPresentedText*, XpWifiPaintData*);
-void xp_wifi_replay_text(const XpUiCommand*, XpUiRect, const XpWifiPaintData*);
-void xp_native_wifi_forget(const void* slot);
 typedef struct {
   void (*resource_lock)(void*, uint8_t acquire);
   // Raw theme, device and language values. Rust resolves touch rows and preview height.

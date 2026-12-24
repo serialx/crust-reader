@@ -182,8 +182,6 @@ class ListBandPresentation {
 #endif
   XpUiPreviewDraw preview{};
 #ifndef XP_HOME_BAND_TEST
-  bool statusPreview(const XpUiCommand&, XpUiRect, int captionPadding, StatusPreviewSample* capture);
-  void sampleStatus();
 #endif
   bool screenHeader(const XpUiCommand&, XpUiRect, const char* title, const char* trailing, bool back,
                     const freeink::Icon* actionIcon = nullptr, const HeaderSample* frozen = nullptr,

@@ -1,135 +1,255 @@
-//! The owner lends the rendered frame and preview storage until forget.
-//! Only the list service reads or changes the native receipt prefix.
+//! Text Settings as a Rust list with a page below it.
+//!
+//! The owner lends the rendered frame and the storage of the preview until `forget`. The
+//! caller holds the render lock.
 use super::*;
-use scene::list::{Replay, Use};
-use text_settings::preview;
+use crate::{
+    app::{
+        epub::children::list::HeaderSample,
+        presentation_source::Source,
+        scene::list::{
+            layered::{self, Again, Installed, Style, Window},
+            leaves::{self, Header, Leaf},
+            memo::Memo,
+            record, Use,
+        },
+        startup::replay::xp_native_simple_current,
+    },
+    ui_plan::{Plan, Recorder},
+};
+use text_settings::preview::Preview;
+use xp_ui::scene::{Command, Rect, Refresh, Scene};
 
 type Raw = *mut c_void;
 
+/// It takes the place of the scratch hits after their publication.
 #[repr(C)]
 struct Saved {
-    receipt: [MaybeUninit<u32>; 13],
-    owner: *const Owner,
+    source: Source,
+    memo: Memo,
     font: i32,
-    count: u16,
 }
-
-#[repr(C)]
-pub(super) struct Delivery {
-    visit: Use,
-    context: Raw,
-    rows: Raw,
-}
-
-#[repr(C)]
-struct Bands {
-    ops: preview::Ops,
-    storage: Raw,
-    slot: Raw,
-    replay: Replay,
-    delivery: *const Delivery,
-    caption: *const u8,
-    label: unsafe extern "C" fn(Raw, u32) -> *const u8,
-    publish: unsafe extern "C" fn(Raw, i32, u16),
-    font: i32,
-    padding: i16,
-    gap: i16,
-}
-
-const _: () = {
-    assert!(size_of::<Saved>() == 64 && core::mem::offset_of!(Saved, owner) == 52);
+#[cfg(target_pointer_width = "32")]
+const _: () =
     assert!(size_of::<Saved>() <= size_of::<Hits>() && align_of::<Saved>() <= align_of::<Hits>());
-    assert!(size_of::<Bands>() == 44 && size_of::<Delivery>() == 12);
-};
 
-extern "C" {
-    fn xp_native_simple_current(slot: Raw) -> bool;
+/// The operands of one recording.
+struct Labels<'a> {
+    owner: &'a Owner,
+    preview: Option<Preview>,
+    sample: Cell<Option<HeaderSample>>,
 }
 
-// The hit map must be consumed before writing any part of the slot.
-pub(super) unsafe fn remember(owner: &Owner, font: i32, count: u16) {
-    let saved = owner.scratch.get().cast::<Saved>();
-    ptr::addr_of_mut!((*saved).owner).write(owner);
-    ptr::addr_of_mut!((*saved).font).write(font);
-    ptr::addr_of_mut!((*saved).count).write(count);
+impl<'a> Labels<'a> {
+    /// Lay the preview out. None if there is no memory for its page.
+    #[inline(never)]
+    unsafe fn new(
+        owner: &'a Owner,
+        font: i32,
+        commands: &[Command],
+        sample: Option<HeaderSample>,
+    ) -> Option<Self> {
+        let layout = &(*owner.frame.get()).layout;
+        let preview = match commands.iter().find(|c| c.resource == PREVIEW) {
+            Some(command) => {
+                let preview = Preview::layout(
+                    owner.native.get().cast(),
+                    font,
+                    command.rect,
+                    layout.preview_padding,
+                    layout.theme.spacing,
+                );
+                if preview.is_none() {
+                    log(b"Cannot build text preview page");
+                }
+                Some(preview?)
+            }
+            None => None,
+        };
+        Some(Self {
+            owner,
+            preview,
+            sample: Cell::new(sample),
+        })
+    }
+
+    fn recorder(&self) -> Recorder {
+        Recorder {
+            context: ptr::from_ref(self).cast_mut().cast(),
+            valid: Some(xp_text_settings_valid),
+            resource: Some(xp_text_settings_leaf),
+            preview: ptr::null_mut(),
+        }
+    }
+
+    #[inline(never)]
+    unsafe fn leaf(&self, handle: u32) -> Option<Leaf> {
+        let text = |id| app().resources.translate(id);
+        match handle {
+            HEADER => Some(Leaf::Header(Header {
+                theme_rect: true,
+                ..Header::titled(text(ids::STR_TEXT_SETTINGS).data)
+            })),
+            FOOTER => Some(Leaf::Footer {
+                labels: [
+                    text(ids::STR_BACK),
+                    self.owner.text(handle)?,
+                    text(ids::STR_DIR_UP),
+                    text(ids::STR_DIR_DOWN),
+                ],
+                mapped: false,
+            }),
+            _ => self.owner.text(handle).map(Leaf::Text),
+        }
+    }
 }
 
+fn log(message: &[u8]) {
+    unsafe {
+        (app().epub.log)(
+            0,
+            abi::Text::from_bytes(b"TXT"),
+            abi::Text::from_bytes(message),
+        )
+    };
+}
+
+fn painted(commands: &[Command]) -> Scene<'_> {
+    Scene {
+        commands,
+        text: &[],
+        interactions: &[],
+        generation: 1,
+        refresh: Refresh::None,
+    }
+}
+
+#[no_mangle]
+unsafe extern "C" fn xp_text_settings_valid(raw: Raw, handle: u32, generation: u32) -> bool {
+    let owner = ptr::from_ref((*raw.cast::<Labels>()).owner);
+    valid(owner.cast_mut().cast(), handle, generation) != 0
+}
+
+#[no_mangle]
+unsafe extern "C" fn xp_text_settings_leaf(
+    raw: Raw,
+    plan: *mut Plan,
+    command: &Command,
+    clip: Rect,
+    _: *const u8,
+    _: usize,
+) -> bool {
+    let labels = &*raw.cast::<Labels>();
+    if command.resource == PREVIEW {
+        return labels.preview.as_ref().is_some_and(|preview| {
+            preview.record(plan, clip, |at| {
+                let bytes = &(*labels.owner.frame.get()).caption;
+                let text = abi::Text::from_bytes(CStr::from_ptr(bytes.as_ptr().cast()).to_bytes());
+                leaves::line(plan, command, clip, at, text)
+            })
+        });
+    }
+    let Some(leaf) = labels.leaf(command.resource) else {
+        return false;
+    };
+    let mut sample = labels.sample.get();
+    let drawn = leaves::draw(plan, command, clip, &leaf, &mut sample);
+    labels.sample.set(sample);
+    drawn
+}
+
+/// Show the built view. The hits are published and the panel is refreshed when this returns.
 #[inline(always)]
-pub(super) unsafe fn prepare(
+pub(super) unsafe fn show(owner: &Owner, font: i32, view: &SceneView) -> bool {
+    let Some((installed, sample)) = prepare(owner, font, view) else {
+        return false;
+    };
+    let raw = ptr::from_ref(owner).cast_mut();
+    publish_hits(raw.cast());
+    // The model has read the scratch hits.
+    let saved = owner.scratch.get().cast::<Saved>();
+    saved.write(Saved {
+        source: Source {
+            owner: raw.cast(),
+            replay: xp_text_settings_replay,
+        },
+        memo: Memo {
+            sample,
+            ..Memo::default()
+        },
+        font,
+    });
+    let memo = ptr::addr_of_mut!((*saved).memo);
+    Memo::finish(memo, installed, saved.cast_const().cast(), "TextSettings");
+    true
+}
+
+#[inline(never)]
+unsafe fn prepare(
     owner: &Owner,
     font: i32,
     view: &SceneView,
-    paint: &Paint,
-    delivery: *const Delivery,
-) -> bool {
-    let f = &*owner.frame.get();
-    let args = Bands {
-        ops: preview::Ops {
-            layout: preview::layout,
-            record: preview::record,
-        },
-        storage: owner.native.get().cast(),
-        slot: owner.scratch.get().cast(),
-        replay: xp_text_settings_replay,
-        delivery,
-        caption: f.caption.as_ptr(),
-        label: band_label,
-        publish,
-        font,
-        padding: f.layout.preview_padding,
-        gap: f.layout.theme.spacing,
-    };
-    !scene::xp_native_simple_band_prepare(
-        scene::SimpleScreen::TextSettings,
-        ptr::from_ref(&args).cast(),
-        size_of::<Bands>(),
-        view,
-        paint,
-        args.storage,
+) -> Option<(Installed, Option<HeaderSample>)> {
+    let commands = core::slice::from_raw_parts(view.commands, view.command_count.into());
+    let labels = Labels::new(owner, font, commands, None)?;
+    let installed = layered::prepare(
+        app(),
+        &painted(commands),
+        &labels.recorder(),
+        Style::PLAIN,
+        Window::None,
+        ptr::null_mut(),
     )
-    .is_null()
+    .ok()?;
+    Some((installed, labels.sample.get()))
 }
 
 // The render lock pins this owner. A popup can change the receipt during
 // the visit. Detached rows own their pixels even for a repeat request.
 #[no_mangle]
 unsafe extern "C" fn xp_text_settings_replay(
-    slot: Raw,
+    raw: Raw,
     visit: Use,
     context: Raw,
     rows: Raw,
     _repeat: bool,
 ) -> bool {
-    if slot.is_null() || visit.is_some() != rows.is_null() || !xp_native_simple_current(slot) {
+    if raw.is_null() || visit.is_some() != rows.is_null() {
         return false;
     }
-    let saved = slot.cast::<Saved>();
-    let owner = &*(*saved).owner;
-    let count = (*saved).count;
+    let owner = &*raw.cast::<Owner>();
+    let saved = owner.scratch.get().cast::<Saved>();
+    if !xp_native_simple_current(saved.cast()) {
+        return false;
+    }
+    let count = usize::from((*saved).memo.receipt.commands);
     let commands = (*owner.frame.get()).commands.as_slice();
-    if count == 0 || usize::from(count) > commands.len() {
-        return false;
+    match commands.get(..count) {
+        Some(commands) if count != 0 => {
+            let Some(again) = again(owner, &*saved, commands) else {
+                return false;
+            };
+            let memo = ptr::addr_of_mut!((*saved).memo);
+            again
+                .lend((*memo).published(saved.cast()), visit, context, rows)
+                .is_ok()
+        }
+        _ => false,
     }
-    let view = SceneView {
-        commands: commands.as_ptr(),
-        text: ptr::null(),
-        interactions: ptr::null(),
-        generation: 1,
-        command_count: count,
-        text_len: 0,
-        interaction_count: 0,
-        refresh: xp_ui::scene::Refresh::None as u8,
-        reserved: 0,
-    };
-    prepare(
-        owner,
-        (*saved).font,
-        &view,
-        &owner.paint(),
-        &Delivery {
-            visit,
-            context,
-            rows,
-        },
+}
+
+#[inline(never)]
+unsafe fn again(owner: &Owner, saved: &Saved, commands: &[Command]) -> Option<Again> {
+    // The preview measures its text before the list is recorded.
+    let _files = record::files();
+    let labels = Labels::new(owner, saved.font, commands, saved.memo.sample)?;
+    layered::reproduce(
+        app(),
+        &painted(commands),
+        &labels.recorder(),
+        Style::PLAIN,
+        &saved.memo.receipt,
+        saved.memo.signature,
     )
+    .ok()
 }

@@ -1,4 +1,4 @@
-"""Exercise the stored callbacks of the transfer screen and the menus and the production sleep copier."""
+"""Exercise the stored callbacks of the transfer screen and the production sleep copier."""
 import os
 from pathlib import Path
 import subprocess
@@ -77,14 +77,6 @@ def build(work):
                             "const SleepListLeaf&) { abort(); }")
     sleep = (source.parent / "activities/boot_sleep/SleepRows.cpp").read_text()
     (work / "transfer.inc").write_text(transfer + definition(sleep, 'extern "C" bool xp_native_sleep_capture('))
-    menu = (source / "MenuPresentation.cpp").read_text()
-    # Title cache keys are RV32 translation pointers.
-    menu = replace_once(menu, "reinterpret_cast<uintptr_t>(tr(STR_SETTINGS_TITLE))",
-                        "static_cast<uint32_t>(reinterpret_cast<uintptr_t>(tr(STR_SETTINGS_TITLE)))")
-    (work / "menu.inc").write_text("\n".join([
-        definition(menu, "struct MenuRows {") + ";",
-        definition(menu, "MenuRows* menuRows("), definition(menu, "void* recordMenu("), definition(menu, "bool deliverMenu("),
-        definition(menu, 'extern "C" void xp_native_menu_forget(')]))
     (work / "simple.inc").write_text("\n".join([
         *(definition(simple, "struct " + name + " ") + ";" for name in
           ("SimpleDelivery", "SimpleBinding")),
@@ -95,7 +87,7 @@ def build(work):
     replay = replace_once(replay, "[MaybeUninit<u32>; 13]", "[MaybeUninit<u64>; 9]")
     replay = replay[:replay.index("const _: ()")] + replay[replay.index('extern "C" {'):]
     (work / "replay.rs").write_text(replay)
-    (work / "menu.rs").write_text((rust / "xp-ffi/src/app/startup/replay/menu.rs").read_text())
+    (work / "menu.rs").write_text("// p35 runs the menu record.\n")
     paint = rust / "xp-ffi/src/app/transfer/paint"
     (work / "transfer.rs").write_text((paint / "replay.rs").read_text())
     labels = (paint.with_suffix(".rs")).read_text()

@@ -1,7 +1,6 @@
 #pragma once
-#include <PresentationSource.h>
 #include <xp_status_preview.h>
-#include <xp_ui_settings.h>
+#include <xp_ui.h>
 
 #include <array>
 #include <cassert>
@@ -10,10 +9,11 @@
 #include <optional>
 #include <string>
 
+class GfxRenderer;
 #include "samples.inc"
 
-// Trace battery, USB, time, measurement, caption, layout, scan and install
-// as B, U, T, M, C, L, S and I. Sensor values change at install and replay.
+// Trace battery, USB, time and measurement
+// as B, U, T, M.
 static std::string events;
 static unsigned percent;
 static bool available;
@@ -163,23 +163,12 @@ struct UITheme {
 #define tr(name) #name
 static XpEpubStatusFacts layout;
 void captureStatusLayout(const GfxRenderer& r, XpEpubStatusFacts* out, const uint8_t*) {
-  events += 'L';
   *out = layout;
   out->screen_height = r.getScreenHeight();
   out->clock_available = available;
 }
 
-struct SleepListLeaf {
-  const char* labels[4];
-};
-enum class WindowScreen { PopupUnderlay };
-enum class Failure { None, Scan, Install, Caption };
 struct ListBandPresentation {
-  struct Receipt {
-    PresentationSource source;
-    int status, digest;
-    uint16_t count;
-  };
   GfxRenderer& renderer;
   using Paint = void (*)(void*, const XpGlyphTarget*, const XpUiCommand*, XpUiRect);
   using Release = void (*)(void*);
@@ -197,33 +186,4 @@ struct ListBandPresentation {
                     const HeaderSample* = nullptr, bool = false);
   bool captureHeader(Paint, void*, const XpUiCommand&, XpUiRect, Release);
   bool footer(const XpUiCommand&, XpUiRect, MappedInputManager::Labels);
-  enum class PopupUnderlay { None, Settings, StatusDigits } popupUnderlay{};
-  XpUiPreviewDraw preview{};
-  bool statusPreview(const XpUiCommand&, XpUiRect, int, StatusPreviewSample*);
-  void sampleStatus();
-  Failure failure{};
-  bool text(const XpUiCommand& c, XpUiRect, const char* label) {
-    printf("caption %s %d %d\n", label, c.rect.x, c.rect.y);
-    events += 'C';
-    return failure != Failure::Caption;
-  }
-  template <class T>
-  void record(T&) {
-    std::abort();
-  }
-  bool prepare(XpPaintedList*, int, bool);
-  bool install() {
-    events += 'I';
-    percent = 73;
-    available = true;
-    return failure != Failure::Install;
-  }
-  bool listWindow(WindowScreen) { std::abort(); }
-};
-// Use the no-receipt branch of the adapter. Exercise frozen operands separately.
-constexpr int slots = 2, freezePaintedRow = 0;
-XpPaintedList* paintedResources(XpPaintedList* list) { return list; }
-struct RustActivityAdapter {
-  static bool preparePaintedList(ListBandPresentation&, const XpUiScene&, XpPaintedList&,
-                                 PresentationSource::Replay = nullptr);
 };

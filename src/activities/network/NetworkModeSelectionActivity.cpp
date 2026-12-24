@@ -7,7 +7,6 @@
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "OpdsServerStore.h"
-#include "components/SleepListSource.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 namespace {
@@ -80,33 +79,6 @@ void NetworkModeSelectionActivity::physicalLayout(XpUiSettingsLayout& layout) {
   layout.spacing = m.verticalSpacing;
   layout.touch = mappedInput.hasTouch();
 }
-
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-const char* NetworkModeSelectionActivity::text(uint32_t handle) const {
-  if (handle == 0 || (handle - 1) / 4 >= rowCount) return nullptr;
-  const auto& row = MODE_ROWS[rows[(handle - 1) / 4]];
-  switch ((handle - 1) % 4) {
-    case 0:
-      return I18N.get(row.label);
-    case 1:
-      return I18N.get(row.desc);
-    default:
-      return nullptr;
-  }
-}
-
-bool NetworkModeSelectionActivity::describeSleepRow(const XpUiCommand& command, SleepListLeaf& leaf) const {
-  if (command.kind != XP_UI_BITMAP) {
-    leaf.labels[0] = text(command.resource);
-    return leaf.labels[0] != nullptr;
-  }
-  const unsigned row = (command.resource - 1) / 4;
-  if (row >= rowCount || command.resource % 4 != 0) return false;
-  leaf.kind = SleepListLeaf::Kind::Icon;
-  leaf.icon = listIconFor(MODE_ROWS[rows[row]].icon, 32);
-  return true;
-}
-#endif
 
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;

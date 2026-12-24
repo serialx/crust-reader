@@ -277,7 +277,8 @@ extern "C" DetachedRows* capture(const XpUiCommand* commands, uint16_t count, ui
       (scenario == "stale" || scenario == "network-stale" || scenario == "suspended") ? &other : &receipt.source;
   bool ok;
   if (scenario == "suspended")
-    ok = captureSuspendedList(renderer, commands, receipt, describe, output);
+    ok = captureListOperands(renderer, commands, receipt.commands, receipt, receipt.source.owner, describe, output,
+                             nullptr, nullptr, 0);
   else if (scenario.starts_with("network")) {
     XpUiScene scene{commands, nullptr, nullptr, 1, capacity, 0, 0, XP_UI_NONE, 0};
     ok = captureNetworkSleepList(renderer, scene, receipt, &activity, describe, output);

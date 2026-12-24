@@ -2,9 +2,9 @@
 80d9aaa6de83a0c800e81aaffe13b0ae546fd749f1655d213cc9c757d446692a  rust/crates/xp-ui/src/scene.rs
 d93b6a42410200f09cd243542bd03186489a2402a8bfe71aa7a2ad3f978c6303  rust/crates/xp-ui/src/ffi.rs
 1c2aacf1f3e63417264ceb66f5b08be936915475b93706b7bf6cffdea72eab48  rust/crates/xp-ui/src/draw.rs
-a7c179b71e98eb5046fe7dce37cf4dff98dde6bfa7988fec644738058e43936a  rust/crates/xp-ffi/src/app/startup.rs
+1e91f53789f04ea2b3c66ad4c5ce2e72f88ffc9ffa754c1d70dfcc8b1dfce575  rust/crates/xp-ffi/src/app/startup.rs
 ed19d12e29f47091731df358d9b28676de5bc50d25b0cbc086011c5be10e3781  rust/crates/xp-ffi/src/app/startup/splash.rs
-d868b4c0219b58b26e8615c102ac3fe383f037c56c82d9add8d6cf5a7cf28809  rust/crates/xp-ffi/src/app/scene.rs
+968cfe5a25e5ed7b25a2440f9c6e84de4c8502b56d832273569306c28e0d3cf9  rust/crates/xp-ffi/src/app/scene.rs
 fcab4fe308b51ced9de988557dbb39816e88ca8a405ab50765c3f3dc33f377e7  rust/crates/xp-ffi/src/app/scene/list.rs
 9270d8a5a414a95a93907b1d7680cb46318ac7e05b4dc3c291a8fdbf35556ed0  rust/crates/xp-ffi/src/ui_plan.rs
 41cb555bc7f3b7e3f334b851972f0bf82743f1b6ee6faeca96d116d71a536f23  rust/crates/xp-ffi/src/app/text_paint.rs

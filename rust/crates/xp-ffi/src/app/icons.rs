@@ -49,6 +49,13 @@ pub(super) unsafe fn draw(id: u32, rect: Rect, clip: Rect, paint: u8) {
     current(Icon::Reader(id), rect, clip, paint);
 }
 
+/// The 32x32 mask of a row in the Settings root.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(super) unsafe fn settings_bits(row: usize) -> *const u8 {
+    let icons = &XP_READER_ICONS.settings32;
+    icons.get(row).copied().unwrap_or(core::ptr::null())
+}
+
 pub(super) unsafe fn settings(id: u8, rect: Rect, clip: Rect, paint: u8) {
     current(Icon::Settings(u32::from(id)), rect, clip, paint);
 }

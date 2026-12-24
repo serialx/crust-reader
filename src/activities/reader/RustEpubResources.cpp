@@ -74,7 +74,7 @@
 #include "SilentRestart.h"
 #include "activities/ActivityManager.h"
 #include "activities/RenderLock.h"
-#include "activities/settings/TextSettingsBands.h"
+#include "activities/settings/TextSettingsPreview.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/ListBandPresentation.h"
 #include "components/OptionPopup.h"

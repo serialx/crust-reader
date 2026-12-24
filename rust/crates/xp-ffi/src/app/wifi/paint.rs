@@ -326,15 +326,46 @@ unsafe fn status(services: &abi::Resources, c: &Command, clip: Rect, data: &Pain
     }
 }
 
-// Match the shared band presenter in wifi::present.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
-#[no_mangle]
+/// Paint one terminated text of a recorded view. FlowText gets its two line buffers here.
+///
 /// # Safety
-/// The saved presentation lends the command, terminated label and FlowText scratch under the render lock.
-unsafe extern "C" fn xp_wifi_replay_text(c: &Command, clip: Rect, data: &PaintData) {
-    if let Some(app) = super::app() {
-        text(app.resources, c, clip, data);
+/// `label` ends with a NUL. The renderer records into the plan of the caller.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+pub(super) unsafe fn recorded(
+    services: &abi::Resources,
+    c: &Command,
+    clip: Rect,
+    label: *const c_char,
+    kind: DrawKind,
+) {
+    let empty = c"".as_ptr();
+    let mut data = PaintData {
+        labels: [label, empty, empty, empty],
+        kind,
+    };
+    if matches!(kind, DrawKind::FlowText) {
+        flow_recorded(services, c, clip, &mut data);
+    } else {
+        text(services, c, clip, &data);
     }
+}
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+#[inline(never)]
+unsafe fn flow_recorded(services: &abi::Resources, c: &Command, clip: Rect, data: &mut PaintData) {
+    let mut lines = [[0u8; 64]; 2];
+    let [first, second] = &mut lines;
+    data.labels[1] = first.as_mut_ptr().cast();
+    data.labels[2] = second.as_mut_ptr().cast();
+    flow(services, c, clip, data);
 }
 
 #[cfg(feature = "app-test")]

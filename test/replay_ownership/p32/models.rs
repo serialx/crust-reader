@@ -1,15 +1,6 @@
 //! Stand-ins for the parts of xp-ui and xp-core that the kept modules name.
 #[cfg(xp_ui)]
 mod ui {
-    pub mod ffi {
-        #[repr(C)]
-        pub struct SceneView {
-            pub commands: *const super::scene::Command,
-            pub generation: u32,
-            pub command_count: u16,
-            pub reserved: u8,
-        }
-    }
     pub mod model {
         #[derive(Clone, Copy)]
         pub struct ListState {

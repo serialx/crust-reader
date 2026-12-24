@@ -39,6 +39,7 @@ pub(in crate::app) unsafe fn popup(services: &Resources, live: *mut c_void, sour
     }
 }
 
+/// The preview of the screen as a page below its caption.
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 pub(in crate::app::epub) mod preview {
     use super::*;
@@ -46,58 +47,48 @@ pub(in crate::app::epub) mod preview {
         app::{
             epub::text_preview::{xp_ui_text_preview_geometry, xp_ui_text_preview_pack},
             preview_page::xp_ui_plan_page_source,
+            scene::list::target,
         },
-        font_registry::Owner,
         ui_plan::Plan,
     };
+    use core::{ffi::c_char, mem::MaybeUninit, ptr, slice};
     use xp_core::{glyph::Clip, i18n::ids};
     use xp_layout::para::Allocator;
     use xp_ui::text_settings::preview::{Geometry, Key};
 
+    type Raw = *mut c_void;
+
+    /// UI_10_FONT_ID in BuiltinFontIds.h.
+    const LABEL_FONT: i32 = 1322569422;
+
+    /// XpUiTextSample. The arena, its size and its key belong to the visit.
     #[repr(C)]
-    pub(in crate::app::epub) struct Sample {
-        key: *mut Key,
-        geometry: *mut Geometry,
-        cached: *mut Key,
-        arena: *mut u8,
+    struct Sample {
+        arena: *mut *mut u8,
         size: *mut usize,
-        fonts: *const Owner,
+        cached: *mut Key,
         allocator: *const Allocator,
         language: i32,
-        label_font: i32,
-        padding: i16,
-        gap: i16,
         spacing: u8,
         sd: bool,
         prewarm: bool,
     }
-    #[repr(C)]
-    pub(in crate::app::epub) struct Ops {
-        pub layout: unsafe extern "C" fn(&mut Sample, Rect) -> *mut u8,
-        pub record: unsafe extern "C" fn(
-            &Key,
-            &Geometry,
-            *const u8,
-            usize,
-            *mut Plan,
-            Rect,
-            u8,
-            *mut c_void,
-            unsafe extern "C" fn(*mut c_void) -> bool,
-        ) -> bool,
+    #[cfg(target_pointer_width = "32")]
+    const _: () = assert!(size_of::<Sample>() == 24);
+
+    extern "C" {
+        /// Read the settings of the preview. `storage` is the native part of the visit.
+        fn xp_native_text_preview(storage: Raw, font: i32, key: *mut Key, out: *mut Sample);
     }
 
-    const _: () = {
-        use core::mem::{offset_of, size_of};
-        let fields = 7 * size_of::<usize>();
-        assert!(size_of::<Sample>() == fields + 16);
-        assert!(offset_of!(Sample, language) == fields);
-        assert!(offset_of!(Sample, padding) == fields + 8);
-        assert!(offset_of!(Sample, prewarm) == fields + 14);
-        assert!(size_of::<Ops>() == 2 * size_of::<usize>());
-    };
+    /// The laid-out page. The visit keeps its bytes.
+    pub(in crate::app::epub) struct Preview {
+        key: Key,
+        geometry: Geometry,
+        page: *const [u8],
+    }
 
-    unsafe fn sample() -> *const core::ffi::c_char {
+    unsafe fn sample() -> *const c_char {
         crate::app::app()
             .unwrap()
             .resources
@@ -107,61 +98,82 @@ pub(in crate::app::epub) mod preview {
             .cast()
     }
 
-    pub(in crate::app::epub) unsafe extern "C" fn layout(s: &mut Sample, bounds: Rect) -> *mut u8 {
-        let height = xp_ui_text_preview_geometry(
-            bounds,
-            s.padding,
-            s.gap,
-            s.label_font,
-            s.fonts,
-            s.spacing,
-            s.sd,
-            &mut *s.key,
-            &mut *s.geometry,
-        );
-        if (*s.geometry).text_visible == 0 {
-            return s.arena;
-        }
-        let arena = xp_ui_text_preview_pack(
-            &*s.key,
-            &*s.geometry,
-            height,
-            s.fonts,
-            &*s.allocator,
-            sample(),
-            s.language,
-            s.prewarm,
-            &*s.cached,
-            s.arena,
-            &mut *s.size,
-        );
-        if !arena.is_null() {
-            *s.cached = *s.key;
-        }
-        arena
-    }
-
-    pub(in crate::app::epub) unsafe extern "C" fn record(
-        key: &Key,
-        geometry: &Geometry,
-        data: *const u8,
-        size: usize,
-        plan: *mut Plan,
-        clip: Rect,
-        orientation: u8,
-        ctx: *mut c_void,
-        caption: unsafe extern "C" fn(*mut c_void) -> bool,
-    ) -> bool {
-        if geometry.text_visible != 0 {
-            let fonts = crate::app::app()
-                .unwrap()
-                .resources
-                .font_owner
-                .get()
-                .cast::<Owner>();
-            if crate::font_sd::control(fonts).face(key.font_id).is_some()
-                && !crate::font_runtime::screen::xp_font_screen_page_pixels(
+    impl Preview {
+        /// Lay the page out before the list is recorded. An unchanged page stays.
+        #[inline(never)]
+        pub(in crate::app::epub) unsafe fn layout(
+            storage: Raw,
+            font: i32,
+            bounds: Rect,
+            padding: i16,
+            gap: i16,
+        ) -> Option<Self> {
+            let mut key = Key::default();
+            let mut s = MaybeUninit::uninit();
+            xp_native_text_preview(storage, font, &mut key, s.as_mut_ptr());
+            let s: Sample = s.assume_init();
+            let fonts = target().fonts;
+            let mut geometry = Geometry::default();
+            let height = xp_ui_text_preview_geometry(
+                bounds,
+                padding,
+                gap,
+                LABEL_FONT,
+                fonts,
+                s.spacing,
+                s.sd,
+                &mut key,
+                &mut geometry,
+            );
+            if geometry.text_visible != 0 {
+                let previous = s.arena.replace(ptr::null_mut());
+                let arena = xp_ui_text_preview_pack(
+                    &key,
+                    &geometry,
+                    height,
                     fonts,
+                    &*s.allocator,
+                    sample(),
+                    s.language,
+                    s.prewarm,
+                    &*s.cached,
+                    previous,
+                    &mut *s.size,
+                );
+                s.arena.write(arena);
+                if arena.is_null() {
+                    return None;
+                }
+                s.cached.write(key);
+            }
+            Some(Self {
+                key,
+                geometry,
+                page: ptr::slice_from_raw_parts(*s.arena, *s.size),
+            })
+        }
+
+        /// The place of the caption, if there is room for it.
+        fn caption(&self) -> Option<(i16, i16)> {
+            let at = &self.geometry.caption;
+            (self.geometry.caption_visible != 0).then_some((at.x, at.y))
+        }
+
+        /// Record the page below the caption that `caption` draws at its place.
+        pub(in crate::app::epub) unsafe fn record(
+            &self,
+            plan: *mut Plan,
+            clip: Rect,
+            caption: impl FnOnce((i16, i16)) -> bool,
+        ) -> bool {
+            let (key, geometry) = (&self.key, &self.geometry);
+            let page = target();
+            if geometry.text_visible != 0
+                && crate::font_sd::control(page.fonts)
+                    .face(key.font_id)
+                    .is_some()
+                && !crate::font_runtime::screen::xp_font_screen_page_pixels(
+                    page.fonts,
                     key.font_id,
                     sample(),
                     if key.focus != 0 { 3 } else { 1 },
@@ -170,30 +182,31 @@ pub(in crate::app::epub) mod preview {
                 // The second capture follows the shallow SD glyph load.
                 return true;
             }
+            if self.caption().is_some_and(|at| !caption(at)) {
+                return false;
+            }
+            if geometry.text_visible == 0 {
+                return true;
+            }
+            let bytes = slice::from_raw_parts(self.page.cast::<u8>(), self.page.len());
+            let left = i32::from(clip.x);
+            let top = i32::from(clip.y);
+            xp_ui_plan_page_source(
+                &mut *plan,
+                bytes.as_ptr(),
+                bytes.len(),
+                key.font_id,
+                geometry.text.x.into(),
+                geometry.text.y.into(),
+                clip,
+                Clip {
+                    left,
+                    top,
+                    right: left + i32::from(clip.w),
+                    bottom: top + i32::from(clip.h),
+                },
+                page.glyphs.orientation,
+            )
         }
-        if !caption(ctx) {
-            return false;
-        }
-        if geometry.text_visible == 0 {
-            return true;
-        }
-        let left = i32::from(clip.x);
-        let top = i32::from(clip.y);
-        xp_ui_plan_page_source(
-            &mut *plan,
-            data,
-            size,
-            key.font_id,
-            geometry.text.x.into(),
-            geometry.text.y.into(),
-            clip,
-            Clip {
-                left,
-                top,
-                right: left + i32::from(clip.w),
-                bottom: top + i32::from(clip.h),
-            },
-            orientation,
-        )
     }
 }

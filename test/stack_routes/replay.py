@@ -40,7 +40,7 @@ FEED = "DisplaySource.paint"
 PLANE = "DisplayPlaneSource.paint_plane"
 FROZEN = ("band", "release", "redrawScratch", "planBytes")
 OPTIONAL = ("prepare", "releasePixels")
-LIST_DELIVERY = {"TextSettings", "RecordedList", "Menu", "Update", "Wifi", "Transfer", viewer.UNDERLAY, viewer_page.GROUP} | set(owners.KO)
+LIST_DELIVERY = {"Update", "Transfer", viewer.UNDERLAY, viewer_page.GROUP} | set(owners.KO)
 LIMITS = {"loop": 8192, "render": 6656}
 # Only a kept list lends rows with this copy, so no general site reaches it. kept_routes.py follows it.
 KEPT = {"KeptList." + PAINT: kept_routes.LIST[1]}
@@ -572,12 +572,9 @@ def adoption_table(body, name):
 def joined_bindings(functions, blocks, elf):
     """Require the actual receipt writers."""
     writers = {
-        "xp_recorded_list_replay": "<xp_ffi::app::settings::painted::Frame>::prepare",
         "xp_transfer_replay": "xp_ffi::app::transfer::paint::prepare",
         "xp_home_replay": "<xp_ffi::app::home::Home>::paint_frame",
-        "xp_menu_replay": "xp_ffi::app::startup::replay::menu::record",
         "xp_update_replay": "xp_ffi::app::updates::paint::replay::prepare",
-        "xp_wifi_replay": "xp_wifi_capture_text",
         owners.CHAPTERS: xtc.OWNER + "present",
         "xp_details_replay": "<xp_ffi::app::catalog::details::page::Page as xp_ffi::app::catalog::details::View>::render",
     }
@@ -614,7 +611,6 @@ def native_bindings(functions, blocks):
         "Message": anon + "MessagePresentation::replay",
         "Qr": anon + "QrPresentation::replay",
         "Splash": "BootSplashPresentation::replay",
-        "TextSettings": "textsettings::" + anon + "Replay::deliver",
     }
     slots = {}
     evidence = {}
@@ -624,8 +620,7 @@ def native_bindings(functions, blocks):
         ref = f'# {functions[symbol]["address"]} <{symbol}>'
         refs = [(n, line) for n, body in blocks.items() if ref in body
                 for line in body.splitlines() if ref in line and "addi" in line]
-        initializer = {"Crash": anon + "prepareStartupBands(", "Splash": anon + "prepareStartupBands(",
-                       "TextSettings": "textsettings::present("}.get(group, "xp_native_simple_band_prepare")
+        initializer = {"Crash": anon + "prepareStartupBands(", "Splash": anon + "prepareStartupBands("}.get(group, "xp_native_simple_band_prepare")
         refs = [(n, line) for n, line in refs if n.startswith(initializer)]
         require(refs, f"No linked receipt for {group}")
         evidence[group] = refs
@@ -858,7 +853,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             if page and n == xtc_page.UPLOAD:
                 tail = max((refresh, gray_refresh[1:], gray_direct[1:]), key=size)
             for task, path in paths[n]:
-                # startup.rs:78-94,120-133. Only synchronous splash entry
+                # startup.rs:81-97,123-136. Only synchronous splash entry
                 # installs the list feed. Crash rendering shares present().
                 if n != present or task == "loop":
                     paths.setdefault(feed, []).append((task, (*path, *tail, *display)))
@@ -963,7 +958,6 @@ def qualify(out, prefix, native=False, in_memory=False):
     rows_delivery = next((n for n in frames if n.startswith("PresentationSource::deliver(") and "::{lambda" not in n), None)
     record = one("ListBandPresentation::recordList(", "unsigned char const*, unsigned int)")
     freeze = {
-        "TextSettings": one("textsettings::(anonymous namespace)::Capture::freeze("),
     }
     # The native copy of a list, also below a dialog or a toolbar.
     copied_list = one(anon + "SleepList::freeze(")
@@ -978,8 +972,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         freeze["Splash"] = one("BootSplashPresentation::prepareRows(", end)
         arms = {}
     else:
-        text = one("textsettings::present(")
-        arms = {"TextSettings": {text}}
+        arms = {}
         if viewer.SLOT in slots[REPLAY]:
             # The base below a viewer popup is an image or the confirmation dialog.
             arms[viewer.UNDERLAY] = {one("viewer::prepare(")}
@@ -989,10 +982,6 @@ def qualify(out, prefix, native=False, in_memory=False):
                 arms[viewer_page.ERROR] = arms[viewer.UNDERLAY]
                 freeze[viewer_page.ERROR] = one(scene, viewer.FRAME)
         if joined:
-            settings = one("prepareSettingsBands(")
-            painted = one("RustActivityAdapter::deliverPaintedList(")
-            require(painted in direct[settings], "Missing painted list delivery")
-            arms["Wifi"] = {one("deliverWifi(")}
             transfer = one("deliverTransfer(")
             transfer_prepare = one(anon + "prepare(ListBandPresentation&, " + anon + "Operands&)")
             deferred = one("captureNetworkSleepList(")
@@ -1005,11 +994,8 @@ def qualify(out, prefix, native=False, in_memory=False):
             details = one("deliverDetailsBands(")
             arms["Details"] = {details}
             freeze["Details"] = one("deliverDetailsBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)")
-            arms.update(RecordedList={settings}, Menu={one("deliverMenu(")},
-                        Update={one("deliverUpdateBands(")})
-            freeze["Wifi"] = one(anon + "freezeWifi(")
-            freeze.update(RecordedList=one(anon + "freezePaintedRow("), Menu=one(anon + "MenuRows::freeze("),
-                          Update=one("deliverUpdateBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"))
+            arms["Update"] = {one("deliverUpdateBands(")}
+            freeze["Update"] = one("deliverUpdateBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)")
             dialogs = dialog_routes.Routes(direct, one)
             picker = xtc.Routes(direct, one)
             for group in owners.KO:
@@ -1079,30 +1065,9 @@ def qualify(out, prefix, native=False, in_memory=False):
         stamp = one("ListBandPresentation::stamp(")
         validate = one("ListBandPresentation::recordList(", "::_FUN(void*, unsigned long, unsigned long)")
         leaf = one("freezeListLeaf(")
-        for group, start in (("RecordedList", anon + "describePaintedRow("),
-                             ("Menu", anon + "MenuRows::describe("), ("Update", "UpdateCanvas::describe(")):
-            edge(group, one("captureListOperands("), one(start), "SleepListSource.cpp:111")
-            if group != "RecordedList":
-                edge(group, leaf, one(start, "SleepListLeaf const&)"), "SleepListSource.cpp:188")
+        edge("Update", one("captureListOperands("), one("UpdateCanvas::describe("), "SleepListSource.cpp:111")
+        edge("Update", leaf, one("UpdateCanvas::describe(", "SleepListLeaf const&)"), "SleepListSource.cpp:188")
         header = one("ListBandPresentation::screenHeader(")
-        # WifiPresentation.cpp:28-84 uses one label adapter for the
-        # original commands and the network copy. SleepListSource.cpp:
-        # 259-265 defers the latter's pixel preparation until teardown.
-        wifi_valid = one("deliverWifi(", "::_FUN(void*, unsigned long, unsigned long)")
-        edge("Wifi", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-        edge("Wifi", validate, wifi_valid, "ListBandPresentation.cpp:497")
-        require("xp_native_wifi_loan" in direct["xp_wifi_replay"] and prepare in direct["xp_wifi_replay"],
-                "Missing Wi-Fi receipt loan or delivery")
-        require("xp_wifi_presented_labels" in direct[one(anon + "describeWifi(")], "Missing Wi-Fi label adapter")
-        wifi_stamp = anon + "stampWifi("
-        wifi_draw = one(wifi_stamp, "::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")
-        edge("Wifi", one("captureListOperands("), one(anon + "describeWifi("),
-             "SleepListSource.cpp:111")
-        edge("Wifi", leaf, one(wifi_stamp), "SleepListSource.cpp:188")
-        edge("Wifi", stamp, wifi_draw, "ListBandPresentation.cpp:133")
-        for method in ("drawSubHeader", "drawHelpText"):
-            edge("Wifi", wifi_draw, one("BaseTheme::" + method + "("), "WifiPresentation.cpp:")
-        require("xp_wifi_replay_text" in direct[wifi_draw], "Missing Wi-Fi text adapter")
         # Transfer supplies two custom leaves. Sleep copies modules instead
         # of a QR painter, and can reconstruct the stamp after teardown.
         transfer_valid = one(anon + "prepare(ListBandPresentation&, " + anon + "Operands&)",
@@ -1137,13 +1102,6 @@ def qualify(out, prefix, native=False, in_memory=False):
         proof.append(dict(caller=art, target=services["icon_draw"], source="bands/art.rs:", pcs=icon))
         bound = {pc for r in proof if r["caller"] == art for pc in r["pcs"]}
         require({pc for pc, _, _ in traces[art]} == bound, "Unbound Home art callback")
-        edge("RecordedList", leaf, one("freezeStatusPreview("), "SleepListSource.cpp:188")
-        remap = anon + "describeRemapCaption("
-        edge("RecordedList", leaf, one(remap, "SleepListLeaf const&)"), "SleepListSource.cpp:188")
-        caption = one(remap, "::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")
-        edge("RecordedList", stamp, caption, "ListBandPresentation.cpp:133")
-        for method in ("drawSubHeader", "drawHelpText"):
-            edge("RecordedList", caption, one("BaseTheme::" + method + "("), "RustActivityAdapter.cpp:")
         # The temporary file loan can only wrap captureSleepList's full
         # operations. It has no detached underlay. The copied list installs
         # native Frozen pixels on each successful prepare.
@@ -1266,10 +1224,6 @@ def qualify(out, prefix, native=False, in_memory=False):
     callback(visit, file, "app/screenshot.rs:")
     callback(file, encode, "ScreenshotUtil.cpp:")
     callback(encode, one("ScreenshotUtil::chunk("), "app/screenshot.rs:")
-    callback(one("textsettings::Bands::prepare("), one(app + "epub::option_popup::text_settings::preview::layout"),
-             "TextSettingsBands.cpp:")
-    callback(freeze["TextSettings"], one(app + "epub::option_popup::text_settings::preview::record"),
-             "TextSettingsBands.cpp:")
     if native:
         callback("<xp_ui::boot::view::View>::centered", one("BootSplashPresentation::textWidth("), "view.rs:")
     else:
@@ -1400,8 +1354,6 @@ def qualify(out, prefix, native=False, in_memory=False):
                 return {copied_prepare}
             if joined and ready and n == copied_prepare:
                 return set()  # Already has pixels (SleepListSource.cpp:168).
-            if joined and n == settings and group == "RecordedList":
-                return {painted}
 
             if n == root and group == "Sleep" and slot in slots[REPLAY] and not visitor:
                 return set()  # sleep_device/rows.rs:116-119 rejects detached capture.
@@ -1436,7 +1388,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             if n == record:
                 if group == "Details":
                     return {copied_list if copied or repeat or root != "xp_details_replay" else freeze["Details"]}
-                if repeat and (group in ("RecordedList", "Menu", "Update") or group in owners.KO):
+                if repeat and (group in ("Update",) or group in owners.KO):
                     return {freeze[group], copied_list}  # Shared SleepList::freeze for an owned label.
                 return {freeze[recorder]} if recorder in freeze else set(freeze.values())
 
@@ -1480,14 +1432,8 @@ def qualify(out, prefix, native=False, in_memory=False):
                     return {frozen_release}
                 if n == details and visitor:
                     children.add(visitor)
-            if joined and not repeat and (group in ("RecordedList", "Menu", "Update") or group in owners.KO):
+            if joined and not repeat and (group in ("Update",) or group in owners.KO):
                 children.discard(capture_list)
-                if group == "RecordedList" and n == leaf:
-                    # RustActivityAdapter.cpp:325-333 handles the header
-                    # before the generic leaf. A repeat copy uses both.
-                    children.discard(header)
-            if joined and group == "Wifi" and not repeat:
-                children.discard(one("captureNetworkSleepList("))
             # Release 3 BootSplashPresentation.cpp:54-66 constructs a fresh
             # frame without replay(receipt). With no original it cannot
             # restore popups (ListBandPresentation.h:150,221 and .cpp:401).
@@ -1586,7 +1532,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             pass  # Only a copy with rows below it reaches the tables of another owner.
         elif joined and root == "xp_details_replay" and not repeat:
             # A single request may take either route. The live recorder
-            # goes through replayFrame (RustActivityAdapter.cpp:257-269).
+            # goes through replayFrame (RustActivityAdapter.cpp:230-269).
             # SleepList::build always binds SleepList::freeze and a null
             # visitor (SleepListSource.cpp:159-163). The adapter calls the
             # visitor only after the copy returns (DetailsSurface.cpp:317).

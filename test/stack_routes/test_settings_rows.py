@@ -28,7 +28,7 @@ def omissions(image):
         (section.EDITOR + ">::render_section", build, "section build"),
         (build, PREPARE, "section preparation"),
         (clock, PREPARE, "clock preparation"),
-        (PREPARE, "xp_native_simple_band_prepare", "recorded bands"),
+        (PREPARE, section.SHOW, "recorded list"),
         (rows, section.VIEW, "row layout"),
         (rows, height, "row height callback"),
         (section.EDITOR + ">::poll", section.EDITOR + ">::activate", "activation"),

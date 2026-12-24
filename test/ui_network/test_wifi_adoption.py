@@ -11,7 +11,7 @@ sys.path.insert(0, str(ROOT / 'test'))
 from rust_host import rust_link_flags
 
 header = (ROOT / 'rust/crates/xp-ffi/include/xp_network_owner.h').read_text()
-physical = header.split('} XpWifiPresentedText;', 1)[1].split('} XpWifiPhysical;', 1)[0]
+physical = header.split('} XpWifiDiagnostic;', 1)[1].split('} XpWifiPhysical;', 1)[0]
 fields = re.findall(r'\(\*(\w+)\)', physical)
 assert len(fields) == 21
 source = Path(__file__).with_name('wifi_adoption.cpp.in').read_text()

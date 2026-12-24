@@ -3,7 +3,7 @@
 
 #include "CrossPointSettings.h"
 #include "SdCardFontSystem.h"
-#include "TextSettingsBands.h"
+#include "TextSettingsPreview.h"
 #include "components/OptionPopup.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
@@ -174,7 +174,26 @@ void storage(GfxRenderer& renderer, MappedInputManager& input, uint8_t operation
   }
 }
 
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-PreviewLayout& previewLayout(void* raw) { return static_cast<TextStorage*>(raw)->preview; }
-#endif
 }  // namespace textsettings
+
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+#include <Epub/hyphenation/Hyphenator.h>
+const XpParaAllocator* paragraphPhysicalAllocator();
+extern GfxRenderer renderer;
+
+// Rust lays the preview out and records it (option_popup/text_settings.rs).
+extern "C" void xp_native_text_preview(void* raw, int32_t font, XpUiTextPreviewKey* key, XpUiTextSample* out) {
+  static_assert(sizeof(std::unique_ptr<uint8_t[]>) == sizeof(uint8_t*));
+  static_assert(sizeof(XpUiTextSample) == 24);
+  auto& page = static_cast<textsettings::TextStorage*>(raw)->preview;
+  *key = textsettings::Preview(font).key;
+  *out = {reinterpret_cast<uint8_t**>(&page.arena),
+          &page.size,
+          &page.key,
+          paragraphPhysicalAllocator(),
+          Hyphenator::preferredLanguageId(),
+          SETTINGS.lineSpacing,
+          SETTINGS.sdFontFamilyName[0] != 0,
+          renderer.getFontCacheManager() != nullptr};
+}
+#endif

@@ -1,7 +1,7 @@
 use super::*;
 use crate::app::{epub::option_popup::text_settings, scene};
 use xp_ui::{
-    ffi::{Buffer, Paint, SceneView},
+    ffi::{Buffer, SceneView},
     reader_chrome::{
         list::{Row, FOOTER, HEADER},
         runtime::ThemeMode,
@@ -254,32 +254,32 @@ impl Owner {
         painted
     }
 
-    fn paint(&self) -> Paint {
-        Paint {
+    #[cfg(not(feature = "band-only"))]
+    fn paint(&self) -> xp_ui::ffi::Paint {
+        xp_ui::ffi::Paint {
             context: ptr::from_ref(self).cast_mut().cast(),
             clear: None,
             text: None,
             resource_valid: Some(valid),
-            #[cfg(feature = "band-only")]
-            resource: None,
-            #[cfg(not(feature = "band-only"))]
             resource: Some(draw),
         }
     }
 
     unsafe fn present(&self, view: &SceneView) -> bool {
-        let paint = self.paint();
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         {
             let font = app().epub.settings(app().resources.font_owner, true).font;
-            if replay::prepare(self, font, view, &paint, ptr::null()) {
+            if replay::show(self, font, view) {
                 return true;
             }
         }
         #[cfg(not(feature = "band-only"))]
-        if scene::paint(app().resources, view, &paint) != 0 {
-            publish_hits(paint.context);
-            return true;
+        {
+            let paint = self.paint();
+            if scene::paint(app().resources, view, &paint) != 0 {
+                publish_hits(paint.context);
+                return true;
+            }
         }
         false
     }
@@ -287,12 +287,6 @@ impl Owner {
 
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 mod replay;
-
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
-unsafe extern "C" fn publish(raw: *mut c_void, font: i32, count: u16) {
-    publish_hits(raw);
-    replay::remember(&*raw.cast::<Owner>(), font, count);
-}
 
 #[inline(always)]
 unsafe fn publish_hits(raw: *mut c_void) {
@@ -321,6 +315,7 @@ unsafe extern "C" fn valid(raw: *mut c_void, h: u32, g: u32) -> u8 {
             && (matches!(h, HEADER | FOOTER | PREVIEW) || owner.text(h).is_some()),
     )
 }
+#[cfg(not(feature = "band-only"))]
 unsafe extern "C" fn band_label(raw: *mut c_void, h: u32) -> *const u8 {
     (*raw.cast::<Owner>())
         .text(h)

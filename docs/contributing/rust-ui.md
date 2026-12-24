@@ -5,19 +5,19 @@ retained parents, pending transition, Home gestures and screen, and EPUB session
 forwards native callers through `xp_app.h`; it retains the physical render task,
 RenderLock and completion notification. There is one activity stack, owned by
 `xp-ui::app::Application`. Its entries are the Rust screen owners in
-`rust/crates/xp-ffi/src/app/mod.rs:244-282`: Home, Files, Library, Settings and
+`rust/crates/xp-ffi/src/app/mod.rs:250-288`: Home, Files, Library, Settings and
 section visits, the keyboard, Wi-Fi and network mode selection, the frontlight
 panel, KOReader settings and manual sync, updates, the catalog shell and USB,
 EPUB and XTC sessions, reader children, Definition, sleep, startup and dialogs.
 The fixture-only `Legacy` owner is compiled only under `app-test` and `test`
-(`rust/crates/xp-ffi/src/app/mod.rs:272-278`).
+(`rust/crates/xp-ffi/src/app/mod.rs:278-284`).
 
 `xp_app_init`, `xp_app_loop`, `xp_app_render` and `xp_app_event` are the application
 boundary. The shipping `XpAppPlatform` has three tables: `resources`, `runtime` and
-`epub` (`rust/crates/xp-ffi/include/xp_app.h:534-541`); `xp_app_init` rejects a null
-table (`rust/crates/xp-ffi/src/app/mod.rs:1700-1706`). `xp_epub_session.h` supplies
+`epub` (`rust/crates/xp-ffi/include/xp_app.h:503-510`); `xp_app_init` rejects a null
+table (`rust/crates/xp-ffi/src/app/mod.rs:1717-1723`). `xp_epub_session.h` supplies
 the physical leaves for the EPUB session. The `legacy` fixture table is compiled
-only under `XP_APP_TEST` (`rust/crates/xp-ffi/include/xp_app.h:291-307`). Native code supplies resource and
+only under `XP_APP_TEST` (`rust/crates/xp-ffi/include/xp_app.h:258-274`). Native code supplies resource and
 presentation leaves; screen state and navigation stay in Rust. General button
 remapping stays in `MappedInputManager`; Rust owns Home timing, deferred actions,
 global navigation and loop dispatch.
@@ -51,7 +51,7 @@ in `xp_network_owner.h` supply layout, rows and diagnostics. Rust maps the
 selected translation key to the child or action. The native row source still
 describes the saved rows for sleep replay.
 The shared `xp_ui_settings_list_*`, `xp_ui_settings_hit` and
-`xp_ui_settings_view` exports (`rust/crates/xp-ffi/include/xp_ui_settings.h:153-162`)
+`xp_ui_settings_view` exports (`rust/crates/xp-ffi/include/xp_ui_settings.h:141-150`)
 have no shipping native caller; only host fixtures such as
 `test/ui_settings/SettingsTarget.cpp:54-59` call them.
 
@@ -120,12 +120,12 @@ result delivery. Destruction of any Pages transferred to the child precedes
 parent delivery.
 
 Rust reader children return an owned `ReaderChildResult` through
-`ActivityResult::Child` (`rust/crates/xp-ffi/src/app/mod.rs:169-197`). The EPUB
+`ActivityResult::Child` (`rust/crates/xp-ffi/src/app/mod.rs:175-203`). The EPUB
 parent's typed receiver consumes it through its pending child intent; a selected
 chapter anchor moves into navigation state (`rust/crates/xp-ffi/src/app/epub/child_result.rs:25-49`).
 All shipping children are Rust owners. `ActivityResult::Legacy` and the `Legacy`
 target exist only under `app-test` and `test`
-(`rust/crates/xp-ffi/src/app/mod.rs:154-155,175-176`). Result
+(`rust/crates/xp-ffi/src/app/mod.rs:160-161,181-182`). Result
 storage stays alive until delivery returns; a handler must copy borrowed text if
 it keeps it beyond that call. Handlers enqueue transitions; the outer driver
 drains them after the result producer returns, so a callback cannot destroy the
@@ -525,12 +525,12 @@ theme in portrait. Both immediate and prepared labels fit within the box width
 minus eight pixels. They center within its width minus one pixel and use the
 font ascender plus two pixels for line spacing. Native presentation helpers still
 use their theme's button painter
-(`src/components/SimpleScreenPresentation.cpp:100-104`).
+(`src/components/SimpleScreenPresentation.cpp:95-99`).
 Menu, Chapters, Clippings and Bookmarks use the typed `RowSlot` codec;
 the native Bookmarks row-resource codec is removed. Physical refresh timing and resource-release order stay at each
 caller, including the update session's release-text-before-publication sequence
-(`rust/crates/xp-ffi/src/app/updates/paint.rs:117-125`,
-`src/activities/settings/UpdateCanvas.cpp:620`).
+(`rust/crates/xp-ffi/src/app/updates/paint.rs:133-141`,
+`src/activities/settings/UpdateCanvas.cpp:506`).
 
 On non-touch screens, nonempty Bookmarks and Clippings lists reserve a help
 line. The Rust list painter uses the App theme snapshot for the fixed tiny
@@ -544,7 +544,7 @@ Native callers still use these bridges.
 `xp_ui_reader_theme_compose` retire only when their last actual native callers
 retire. Rust owners already call the typed functions directly. Keep the common
 theme sampler for native presentation helpers including EndOfBookOptions
-(`src/activities/reader/EndOfBookOptions.cpp:70`). Retiring
+(`src/activities/reader/EndOfBookOptions.cpp:71`). Retiring
 native Bookmarks alone does not remove those consumers. Keep reader/XTC
 exports and physical drawing services for as long as their callers remain.
 

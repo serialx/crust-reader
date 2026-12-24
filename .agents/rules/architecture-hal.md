@@ -100,7 +100,7 @@ Preserve the allocation sequence for each screen. For fixed inline storage, test
 exhaustively and report overflow.
 See `rust/crates/xp-ffi/src/app/epub/children/commands.rs:16`,
 `rust/crates/xp-ffi/src/app/epub/children/commands.rs:53`,
-`rust/crates/xp-ffi/src/app/row_presenter.rs:238`,
+`rust/crates/xp-ffi/src/app/row_presenter.rs:240`,
 `src/activities/reader/ReaderChromeListActivity.cpp:29`.
 
 Allocate an owner once, fallibly and in place. When a raw target must survive moves,
@@ -116,21 +116,21 @@ In a completed port Rust owns policy, data and file formats. Keep C++ callbacks 
 hardware, SDK or third-party services and document any new return from Rust through C++ to
 Rust with its necessity, owner, frequency, ABI, stack, heap, flash cost and removal
 condition.
-See `scripts/check_rust_ports.py:804`.
+See `scripts/check_rust_ports.py:805`.
 
 Allow port lock additions for renamed or split roots with existing targets, justified
 physical or one-way calls, or conservative references proved unreachable from that root.
 Name the method and reason in policy and treat slot renumbering as a rename.
-See `scripts/check_rust_ports.py:804`.
+See `scripts/check_rust_ports.py:805`.
 
 For a required upstream crossing prefer the existing data owner, then name each
 unavoidable crossing and upstream commit in policy before regenerating both locks. Trace
 sleep-entry, fatal Wi-Fi and rendering crossings in the stack audit.
-See `scripts/rust_ports/policy.txt:1`, `scripts/check_rust_ports.py:806`.
+See `scripts/rust_ports/policy.txt:1`, `scripts/check_rust_ports.py:807`.
 
 Preserve the synchronous order of inherited return calls across the language boundary and
 track their removal conditions. Count unused callable slots as ABI growth.
-See `scripts/check_rust_ports.py:804`.
+See `scripts/check_rust_ports.py:805`.
 
 Preserve the reader list starting counts of 48, 32, 4 or 24 commands depending on the
 owner. Commands occupy 32 bytes. Growable lists add 16 up to 128 commands. Files starts at
@@ -141,6 +141,6 @@ See `rust/crates/xp-ffi/src/app/epub/children/owned.rs:214`,
 `rust/crates/xp-ffi/src/app/epub/children/owned.rs:418`,
 `rust/crates/xp-ffi/src/app/epub/children/owned.rs:469`,
 `rust/crates/xp-ffi/src/app/epub/children/commands.rs:53`,
-`rust/crates/xp-ui/src/scene.rs:107`, `rust/crates/xp-ffi/src/app/files/presentation.rs:654`,
-`rust/crates/xp-ffi/src/app/row_presenter.rs:238`,
+`rust/crates/xp-ui/src/scene.rs:107`, `rust/crates/xp-ffi/src/app/files/presentation.rs:663`,
+`rust/crates/xp-ffi/src/app/row_presenter.rs:240`,
 `src/activities/reader/ReaderChromeListActivity.cpp:29`.

@@ -33,31 +33,31 @@ and the [chapter pipeline](chapter-pipeline.md) for page ownership and lifetime.
 
 Screens are Rust owners in `rust/crates/xp-ffi/src/app`. `App::create` maps a
 launch kind to a typed owner and returns `None` when its allocation fails
-(`rust/crates/xp-ffi/src/app/mod.rs:586`). `App::navigate` creates the next
-owner and replaces the current screen (`rust/crates/xp-ffi/src/app/mod.rs:764`).
+(`rust/crates/xp-ffi/src/app/mod.rs:603`). `App::navigate` creates the next
+owner and replaces the current screen (`rust/crates/xp-ffi/src/app/mod.rs:781`).
 A native caller reaches the same path through `ActivityManager` methods that
 send `xp_app_event` (`src/activities/ActivityManager.cpp:136-161`). The
 shipping `XpAppPlatform` has only the resource, runtime and EPUB leaves
-(`rust/crates/xp-ffi/include/xp_app.h:534-541`); there is no native activity
+(`rust/crates/xp-ffi/include/xp_app.h:503-510`); there is no native activity
 factory or adoption callback. The legacy fixture table is compiled only under
-`XP_APP_TEST` (`rust/crates/xp-ffi/include/xp_app.h:291-307`).
+`XP_APP_TEST` (`rust/crates/xp-ffi/include/xp_app.h:258-274`).
 
 A Rust owner starts a child by constructing the typed child owner first. For a
 launch ID it calls `App::create` and returns on `None` before resetting input or
 changing navigation. It then resets input and queues `Transition::Push(owner)`
-on the application (`rust/crates/xp-ffi/src/app/settings.rs:205-214`). The
+on the application (`rust/crates/xp-ffi/src/app/settings.rs:238-247`). The
 loop drain retains the parent and installs the child under RenderLock
 (`rust/crates/xp-ui/src/app/mod.rs:236-258`). On pop, the application takes the
 result under the render guard, exits and drops the child, restores and
 publishes the parent, releases the guard, then calls `deliver_result` with a
 typed `ActivityResult` (`rust/crates/xp-ui/src/app/mod.rs:183-215`,
-`rust/crates/xp-ffi/src/app/mod.rs:1310,1412`). A result-free dismissal is the
+`rust/crates/xp-ffi/src/app/mod.rs:1327,1429`). A result-free dismissal is the
 `ActivityResult::Dismissed` variant, separate from cancellation and from typed
-child data (`rust/crates/xp-ffi/src/app/mod.rs:169-197`).
+child data (`rust/crates/xp-ffi/src/app/mod.rs:175-203`).
 
 `RustActivityAdapter` is the remaining C++ `Activity` adapter for host
 fixtures. It supplies the model lock, scene-gate publication, input sampling
-and loop/render path for those fixtures (`src/activities/RustActivityAdapter.h:14`,
+and loop/render path for those fixtures (`src/activities/RustActivityAdapter.h:13`,
 `src/activities/RustActivityAdapter.cpp:88,100,130`). No shipping screen derives
 from it. Its static band helpers still serve the native presentation code on
 the X3 band path: `replayFrame` (`src/activities/RustActivityAdapter.cpp:230`) and
@@ -70,9 +70,9 @@ records and replays list bands; `SimpleScreenPresentation`
 (`src/components/SimpleScreenPresentation.h:19`), which paints native chrome
 and resources; the sleep leaves in `SleepDisplay.cpp`, `SleepFiles.cpp` and
 `SleepRows.cpp` (`src/activities/boot_sleep/SleepRows.cpp:7`); and the physical
-leaf tables in `src/activities/RustAppResources.cpp:186`, `src/activities/reader/RustEpubResources.cpp:708`,
+leaf tables in `src/activities/RustAppResources.cpp:182`, `src/activities/reader/RustEpubResources.cpp:680`,
 `src/activities/settings/RustSettingsDrawing.cpp:9`, `src/activities/settings/SettingsActivity.cpp:256`, `src/activities/plugins/PluginPhysical.cpp:53`,
-`src/activities/home/FilesPhysical.cpp:16`, `src/activities/library/LibraryPhysical.cpp:237`, `src/activities/CatalogPhysical.cpp:144`,
+`src/activities/home/FilesPhysical.cpp:16`, `src/activities/library/LibraryPhysical.cpp:187`, `src/activities/CatalogPhysical.cpp:152`,
 `src/activities/network/WifiSelectionPhysical.cpp:107`, `src/activities/network/UsbPhysical.cpp:45` and `src/activities/reader/XtcPhysical.cpp:254`.
 
 ## Toolchain and offline setup
@@ -1416,7 +1416,7 @@ When both stream probes fail, the fallback extracts once in 4,096-byte chunks, t
 tries the cached dimension probe up to three times with 50 ms between failures.
 Native image converters and `ImageDecoderFactory::getDecoder` remain for native
 cover and parser adapters (`lib/Epub/Epub/converters/ImageDecoderFactory.cpp:18`,
-`src/activities/util/DetailsSurface.cpp:59,176`,
+`src/activities/util/DetailsSurface.cpp:62,165`,
 `lib/Epub/Epub/parsers/ChapterPlatform.cpp:271`).
 QR bitmap callers own the output storage and must supply a non-null
 pointer with the capacity returned by the plan call.
@@ -1461,7 +1461,7 @@ boards are not covered.
 Roots are the Rust archive's undefined symbols defined by native objects and
 all slots in six shipped tables: EPUB, App, Wi-Fi, network modes, CatalogWindow
 and Runtime. The legacy fixture table exists only under `app-test`
-(`rust/crates/xp-ffi/include/xp_app.h:291-307`).
+(`rust/crates/xp-ffi/include/xp_app.h:258-274`).
 `XpAppRuntime` has 27 static relocations and seven explicitly declared patches;
 the size, header field count, relocations and patches must agree. Native
 function/data-section relocations form a reference graph. Rust is only an archive
@@ -1800,8 +1800,8 @@ current theme constants and screen dimensions without measuring or painting.
 The existing FAST refresh service submits each popup/progress update, including
 an empty progress rectangle. Library rebuild and thumbnail callers share this
 path. Native presentation helpers still call the active theme painter
-(`src/components/SimpleScreenPresentation.cpp:100-104`,
-`src/components/themes/BaseTheme.cpp:226`).
+(`src/components/SimpleScreenPresentation.cpp:95-99`,
+`src/components/themes/BaseTheme.cpp:221`).
 
 Protected-open retry prepares the native restart first. Sleep cancellation
 skips the popup and reset; otherwise Rust paints before native delay/reset.

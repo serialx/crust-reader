@@ -196,8 +196,8 @@ must be true before a later unit ports it.
 `Runtime.sleep_enter` is the only native part of sleep entry. Rust runs the
 phases in `rust/crates/xp-ffi/src/app/driver.rs:96-121` and the upload phase in
 `rust/crates/xp-ffi/src/app/exchange.rs:445-461`. The native function is
-`enterDeepSleep` in `src/main.cpp:460-543`, exposed as `sleep_enter` at
-`src/main.cpp:797`. Policy lines are `deferred Runtime.sleep_enter RUNTIME-SLEEP`
+`enterDeepSleep` in `src/main.cpp:453-536`, exposed as `sleep_enter` at
+`src/main.cpp:790`. Policy lines are `deferred Runtime.sleep_enter RUNTIME-SLEEP`
 (`policy.txt:178`), the two exact page owners (`policy.txt:378,380`) and the
 resident-source physical line (`policy.txt:209`). Targets are
 `ports.lock:101-114`.
@@ -205,24 +205,24 @@ resident-source physical line (`policy.txt:209`). Targets are
 The phase order is part of the behaviour:
 
 - Begin constructs `SleepEntry` with `HalPowerManager::Lock`
-  (`src/main.cpp:453-458,462-476`), reads whether a reader is active
-  (`src/main.cpp:464`), notes the trusted time (`src/main.cpp:468`), stops
-  Bluetooth (`src/main.cpp:472`), begins the reader sleep page
-  (`src/main.cpp:474`, implemented at
-  `src/activities/reader/RustEpubResources.cpp:1138-1147`) and builds the
-  `SleepNetwork` attempt (`src/main.cpp:475`).
-- Join calls `SleepNetwork::join` (`src/main.cpp:478-479`, `src/main.cpp:365-393`),
+  (`src/main.cpp:446-451,455-469`), reads whether a reader is active
+  (`src/main.cpp:457`), notes the trusted time (`src/main.cpp:461`), stops
+  Bluetooth (`src/main.cpp:465`), begins the reader sleep page
+  (`src/main.cpp:467`, implemented at
+  `src/activities/reader/RustEpubResources.cpp:964-973`) and builds the
+  `SleepNetwork` attempt (`src/main.cpp:468`).
+- Join calls `SleepNetwork::join` (`src/main.cpp:471-472`, `src/main.cpp:358-386`),
   which drives the Rust network policy through `xp_sleep_network_join`
-  (`src/main.cpp:392`). BeforeSync calls `activityManager.goToSleep`
-  (`src/main.cpp:493`), ends the reader sleep page (`src/main.cpp:494`,
-  `src/activities/reader/RustEpubResources.cpp:1158-1169`), saves or removes the
-  Quick Resume frame (`src/main.cpp:496-506`) and optionally joins for sync
-  (`src/main.cpp:508`, `src/main.cpp:396-409`).
-- Finish tears down Wi-Fi (`src/main.cpp:523-526`), puts tilt to sleep
-  (`src/main.cpp:534`), puts the display to sleep (`src/main.cpp:535`), prepares
-  storage for deep sleep (`src/main.cpp:536`) and calls `startDeepSleep`
-  (`src/main.cpp:540`). `std::destroy_at(&entry)` releases the power lock and
-  network after wake preparation (`src/main.cpp:541`).
+  (`src/main.cpp:385`). BeforeSync calls `activityManager.goToSleep`
+  (`src/main.cpp:486`), ends the reader sleep page (`src/main.cpp:487`,
+  `src/activities/reader/RustEpubResources.cpp:984-995`), saves or removes the
+  Quick Resume frame (`src/main.cpp:489-499`) and optionally joins for sync
+  (`src/main.cpp:501`, `src/main.cpp:389-402`).
+- Finish tears down Wi-Fi (`src/main.cpp:516-519`), puts tilt to sleep
+  (`src/main.cpp:527`), puts the display to sleep (`src/main.cpp:528`), prepares
+  storage for deep sleep (`src/main.cpp:529`) and calls `startDeepSleep`
+  (`src/main.cpp:533`). `std::destroy_at(&entry)` releases the power lock and
+  network after wake preparation (`src/main.cpp:534`).
 
 This sequence must keep the native order. It cannot be tested without a real
 deep sleep. Before porting it, an owner would need a hardware pass on X3 and X4
@@ -240,7 +240,7 @@ sleep.
 Theme reload stays native. Rust calls `xp_settings_shell_theme_reload` on the
 first exit from each Settings visit
 (`rust/crates/xp-ui/src/settings/root.rs:169-174,372-382`,
-`rust/crates/xp-ffi/src/app/settings.rs:228-229`) and when the theme changes
+`rust/crates/xp-ffi/src/app/settings.rs:261-262`) and when the theme changes
 (`rust/crates/xp-ffi/src/app/settings/section/edits.rs:77-81`). The C++ entry
 is `src/activities/settings/RustSettingsDrawing.cpp:30-36`, which calls
 `UITheme::changeTheme` or `UITheme::reload` (`src/components/UITheme.cpp:29-40`).
@@ -256,7 +256,7 @@ Each of the four vtables reaches all 41 pairs through seven hot slots, indexes
 5 to 11 (`dynamic.lock:47-53,54-60,98-104,105-111`). The seven methods are
 `fillBatteryIcon`, `drawButtonHints`, `drawSideButtonHints`, `drawHeader`,
 `drawSubHeader`, `drawPopup` and `fillPopupProgress`
-(`src/components/themes/BaseTheme.cpp:96,226,270,527,543,668,681`,
+(`src/components/themes/BaseTheme.cpp:91,221,265,522,538,617,631`,
 `src/components/themes/lyra/LyraTheme.cpp:42,74,109,46`,
 `src/components/themes/roundedraff/RoundedRaffTheme.cpp:32`). These slots are
 vtable references during theme installation; they do not mean every theme
@@ -288,17 +288,17 @@ The sleep screen keeps three native nested replay operations:
 `xp_ui_plan_replay` for lists (`rust/crates/xp-ffi/src/ui_plan.rs:820`),
 `xp_epub_frozen_rows` for reader pages
 (`rust/crates/xp-ffi/src/app/epub/render.rs:973`) and `xp_keyboard_image_rows`
-for the keyboard (`rust/crates/xp-ffi/src/app/keyboard.rs:395`). The sleep
+for the keyboard (`rust/crates/xp-ffi/src/app/keyboard.rs:411`). The sleep
 capture transfer is `src/activities/boot_sleep/SleepRows.cpp:7-15`. The three
 pairs are `ports.lock:651-653`; their policy lines are
 `policy.txt:1231-1233`, with callback and import at `policy.txt:1192,1199` and
 dispatch at `policy.txt:362,389,452`.
 
 These operations are shared outside sleep: list bands replay through
-`src/components/ListBandPresentation.cpp:354,356,560,562`, reader pages and
+`src/components/ListBandPresentation.cpp:354,356,578,580`, reader pages and
 toolbar overlays through
 `rust/crates/xp-ffi/src/app/epub/render/pages.rs:270,413` and
-`src/activities/reader/RustEpubResources.cpp:906,1071,1207-1208`, and
+`src/activities/reader/RustEpubResources.cpp:732,897,1033-1034`, and
 keyboard images and dialogs through
 `rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs`. The
 toolbar, dialogs and keyboard use them on their ordinary screens too.

@@ -562,9 +562,9 @@ additional local scripts, includes and external runner fixtures separately.
   [xp-core](../../rust/crates/xp-core/Cargo.toml#L31),
   [xp-ui](../../rust/crates/xp-ui/Cargo.toml#L21) and
   [xp-ffi](../../rust/crates/xp-ffi/Cargo.toml#L54) are example or test
-  targets. The additional includes in [usb.rs](../../rust/crates/xp-ffi/src/app/usb.rs#L334),
-  [mod.rs](../../rust/crates/xp-ffi/src/app/mod.rs#L2283) and
-  [xp_app.h](../../rust/crates/xp-ffi/include/xp_app.h#L439) require host flags.
+  targets. The additional includes in [usb.rs](../../rust/crates/xp-ffi/src/app/usb.rs#L342),
+  [mod.rs](../../rust/crates/xp-ffi/src/app/mod.rs#L2300) and
+  [xp_app.h](../../rust/crates/xp-ffi/include/xp_app.h#L406) require host flags.
   The build scripts read [translation inputs](../../rust/crates/xp-core/build.rs#L6)
   and [ABI sources](../../rust/crates/xp-ffi/build.rs#L143).
 - The oracle includes UiUpdateOracle.cpp and oracle_flags.py from
@@ -1116,11 +1116,11 @@ or the X4 SSD1677 refresh log before taking the shot with zero settle and
 panel-idle delays. The initial blank display event cannot establish readiness.
 SD error ejects only that case's emulated `sd-card` before mount. It waits for
 the FullScreenMessage band log and holds the guest at the start of `loop()`
-(`src/main.cpp:1250`). The SD failure return at `src/main.cpp:1021` skips
+(`src/main.cpp:1195`). The SD failure return at `src/main.cpp:1002` skips
 normal power input suppression. The emulated held power key can then send
 the device to Sleep. This fixture checks the error paint only.
 Crash forces the **second** `HalSystem::isRebootFromPanic()` result to true, then
-detaches. The second call is the boot routing decision in `src/main.cpp:924`;
+detaches. The second call is the boot routing decision in `src/main.cpp:905`;
 the first is HAL initialization. This renders Crash without causing a real
 panic, writing a panic record, opening a TCP port, or touching hardware. If that
 call ordering or symbol changes, update and revalidate the fixture explicitly.

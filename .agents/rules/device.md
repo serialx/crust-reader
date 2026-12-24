@@ -14,9 +14,9 @@ See `rust/crates/xp-ffi/src/app/runtime_ports.rs:13`,
 Keep sleep sync opt-in, allow an existing connection but block a new join below 20% known
 charge, and never log network names. Try up to two networks for 10,000 ms each and allow
 four plugin drain attempts within 15,000 ms without adding an overall deadline.
-See `src/activities/reader/RustEpubResources.cpp:1564`, `src/main.cpp:398`,
-`src/main.cpp:390`, `rust/crates/xp-ffi/src/settings/sleep_network.rs:132`, `rust/crates/xp-ffi/src/app/driver.rs:186`,
-`rust/crates/xp-ffi/src/plugin/drain.rs:60`.
+See `src/activities/reader/RustEpubResources.cpp:1390`, `src/main.cpp:379`,
+`src/main.cpp:371`, `rust/crates/xp-ffi/src/settings/sleep_network.rs:132`, `rust/crates/xp-ffi/src/app/driver.rs:186`,
+`rust/crates/xp-ffi/src/plugin/drain.rs:61`.
 
 Exclude synchronous activity time from the idle timeout. Keep the 30,000 ms panel idle
 threshold.
@@ -29,22 +29,22 @@ Reserve the plain built-in screen before the sleep message. If Quick Resume cann
 use the plain dark screen and ordinary wake, removing stale or partial files even when the
 fallback also fails.
 See `rust/crates/xp-ui/src/boot/sleep.rs:292`,
-`rust/crates/xp-ui/src/boot/sleep.rs:279`, `src/main.cpp:1120`.
+`rust/crates/xp-ui/src/boot/sleep.rs:279`, `src/main.cpp:1101`.
 
 Stream Quick Resume writes in bands. On X3 UC8253 and UC8279d only, allow one successful
 52,272-byte wake allocation for both seed planes, release it before the next paint and use
 ordinary wake if it fails.
-See `rust/crates/xp-ui/src/boot/sleep.rs:70`, `src/main.cpp:309`,
+See `rust/crates/xp-ui/src/boot/sleep.rs:70`, `src/main.cpp:300`,
 `rust/crates/xp-display/src/tests.rs:546`.
 
 On the C3 band path, a failed boot splash band paint calls the fatal boot handler. Do not
 try to draw another status screen.
 See `src/activities/boot_sleep/StartupResources.cpp:54`,
-`rust/crates/xp-ffi/src/app/startup.rs:275`.
+`rust/crates/xp-ffi/src/app/startup.rs:308`.
 
 On the C3 X4, read the saved frame in chunks and retain the picture on the panel without
 seeding controller memory.
-See `src/main.cpp:338`.
+See `src/main.cpp:319`.
 
 ## Storage, progress and sync
 

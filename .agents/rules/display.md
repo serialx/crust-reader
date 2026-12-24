@@ -69,8 +69,9 @@ Rebuild the outgoing screen under the first Loading or Indexing popup, including
 subfolders. Use white for an unavailable or incomplete canvas, for chapter Indexing after
 the successful book index clears the canvas, and for popups before the first replacement
 after Quick Resume.
-See `src/components/NavigationList.h:8`,
-`rust/crates/xp-ffi/src/app/files/presentation.rs:766`, `src/main.cpp:329`.
+See `rust/crates/xp-ffi/src/app/scene/kept.rs:167`,
+`rust/crates/xp-ffi/src/app/files/presentation.rs:805`,
+`rust/crates/xp-ffi/src/app/scene/shown/saved.rs:21`.
 
 For X4 SSD1677 use whole-plane gray framing when an overlap-eligible text page and replay
 fit and strip framing for image pages. Do not allocate a dummy lease to reproduce a former
@@ -82,7 +83,8 @@ For X3 portrait Home, list, picker, keyboard, menu, toolbar and popup moves send
 80 changed byte columns to the new plane before refresh and to the old plane after BUSY,
 preserving waveform, refresh kind and count. Use full planes on first paint, after sleep,
 wake, power loss, strips, another screen, a wider change or any uncertain baseline.
-See `src/components/ListBandChrome.cpp:197`, `src/components/ListBandChrome.cpp:234`,
+See `src/components/ListBandChrome.cpp:50`,
+`rust/crates/xp-ffi/src/app/scene/list/layers.rs:492`,
 `rust/crates/xp-display/src/lib.rs:86`, `rust/crates/xp-display/src/tests.rs:413`,
 `rust/crates/xp-display/src/ultrachip/x3.rs:195`.
 
@@ -108,7 +110,7 @@ Keep normal performance and output on reachable workloads. Only demonstrably syn
 failures may simplify output to a partial drawing, omission or existing error. Even then,
 keep leases valid and prevent crashes and hangs.
 See `test/simple_screen_wire/verify.py:151`,
-`src/components/ListBandPresentation.cpp:556`.
+`src/components/ListBandPresentation.cpp:574`.
 
 For caller-selected C3 X4 UC8279 windows compare the aligned bounds and outside pixels
 with a 32-bit checksum in the existing four-byte popup slot, leaving the whole-scene
@@ -116,17 +118,17 @@ digest unchanged. Use full FAST on a popup, mismatch, absent receipt or differen
 and leave the X3 detector unchanged.
 See `lib/hal/HalDisplay.h:12`, `src/components/ProgressWindow.h:9`,
 `src/components/ListBandPresentation.h:129`,
-`src/components/ListBandPresentation.cpp:821`,
-`src/activities/settings/UpdateCanvas.cpp:103`,
+`src/components/ListBandPresentation.cpp:776`,
+`rust/crates/xp-ffi/src/app/updates/replay.rs:110`,
 `test/progress_window/ProgressWindowTest.cpp:26`.
 
 Preserve split start and finish on the asynchronous toolbar and picker path. Defer the
 old-plane write to normal completion. A pending toolbar update can hold the prepared
 drawing and frozen page through idle until the display releases the pending baseline.
-See `rust/crates/xp-ffi/src/app/epub/toolbar_bands/pending.rs:82`,
-`rust/crates/xp-ffi/src/app/epub/toolbar_bands/pending.rs:300`,
-`rust/crates/xp-ffi/src/app/epub/toolbar_bands/pending.rs:496`,
-`src/components/ListBandPresentation.cpp:786`.
+See `rust/crates/xp-ffi/src/app/epub/toolbar_bands/pending.rs:72`,
+`rust/crates/xp-ffi/src/app/epub/toolbar_bands/pending.rs:257`,
+`rust/crates/xp-ffi/src/app/epub/toolbar_bands/pending.rs:423`,
+`src/components/ListBandPresentation.cpp:741`.
 
 Keep column history for a visit as a generation and an optional array of 99 column
 signatures. Reset it when the screen changes.
@@ -149,7 +151,7 @@ See `rust/crates/xp-ffi/src/app/epub/render_resources/renderer.rs:290`.
 Count worst-case status shapes and placements inside the composite plan limit of 24,576
 bytes. Prepare possible digits and symbols before transfer. Keep final drawing free of
 allocation and card reads.
-See `rust/crates/xp-ffi/src/ui_plan.rs:31`, `src/components/ListBandPresentation.cpp:686`,
+See `rust/crates/xp-ffi/src/ui_plan.rs:31`, `src/components/ListBandPresentation.cpp:706`,
 `src/components/ScreenHeaderBands.cpp:20`.
 
 Record keyboard icons as images within the 24,576-byte plan cap. Only former overflows and
@@ -176,7 +178,7 @@ independent paint state. Release at last use, before a committed replacement cov
 before deep sleep. Only a pending split update may extend the drawing lifetime through
 idle.
 See `rust/crates/xp-ffi/src/app/epub/render/pages.rs:146`,
-`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:121`,
+`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:89`,
 `rust/crates/xp-ui/src/boot/sleep.rs:261`.
 
 Until page replacement or reader exit, keep one 32-bit fingerprint per displayed
@@ -198,8 +200,8 @@ See `rust/crates/xp-ffi/src/app/epub/render/pages.rs:36`,
 During one Loading sequence cache only visible file names, flags and navigation inputs,
 falling back to a scan if allocation fails. Keep within the 4,096-byte target and release
 on the first complete destination screen or failure.
-See `rust/crates/xp-ffi/src/app/files/presentation.rs:704`,
-`rust/crates/xp-ffi/src/app/files/presentation.rs:766`.
+See `rust/crates/xp-ffi/src/app/files/presentation.rs:713`,
+`rust/crates/xp-ffi/src/app/files/presentation.rs:805`.
 
 Across all C3 detections Home may cache one-bit cover masks and dimensions for a visit
 with at most 24,576 bytes of pixels in total. Release on exit, before sleep, on reload or
@@ -294,25 +296,24 @@ Stream a band-path serial screenshot as framed chunks of one complete logical fr
 report an error. Freeze the source under the render lock, release the lock for
 transmission and avoid a full payload allocation.
 See `src/util/SerialScreenshot.h:48`, `src/util/SerialScreenshot.h:80`,
-`src/main.cpp:663`.
+`src/main.cpp:644`.
 
 Hold the power lock only during host-requested band capture, leaving sleep and idle policy
 unchanged.
-See `src/main.cpp:662`, `src/main.cpp:666`.
+See `src/main.cpp:643`, `src/main.cpp:647`.
 
 Keep the reader toolbar’s last committed descriptor until a replacement commits so a
 refused replacement still yields the visible screenshot. Fit long titles in the existing
 allocation.
-See `rust/crates/xp-ffi/src/app/epub/toolbar_bands/list.rs:93`,
-`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:86`,
-`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:330`.
+See `rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:54`,
+`rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs:298`.
 
 Text Settings and Details forget the old presentation before rebuilding. A refused build
 can leave the old picture visible without a capture source. A failed band preparation can
 fall back to scene painting. Check capture against the actual published source after
 successful replacement. Do not require a particular screenshot for injected failures.
 See `rust/crates/xp-ffi/src/app/epub/children/text/view.rs:234`,
-`rust/crates/xp-ffi/src/app/catalog/details/page.rs:321`.
+`rust/crates/xp-ffi/src/app/catalog/details/page.rs:339`.
 
 Keep the serial console limited to `CMD:SCREENSHOT`.
-See `src/main.cpp:655`.
+See `src/main.cpp:636`.

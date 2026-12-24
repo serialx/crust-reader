@@ -77,31 +77,31 @@ frames, targets and totals. For indirect calls charge the deepest reachable targ
 See `test/stack_routes/linked.py:688`.
 
 Cap dictionary forward and recovery metric routes at 7,008 and 7,072 bytes respectively.
-See `test/stack_routes/report.py:96`, `test/stack_routes/report.py:97`.
+See `test/stack_routes/report.py:97`, `test/stack_routes/report.py:98`.
 
 The growth margin exemption applies only to these keyboard routes. Keep all below or at
 6,656 bytes. The references are `rust-keyboard-sdk-key-truncate-sd-open` (6,576),
 `rust-keyboard-sdk-key-measure-sd-open` (6,448), `rust-keyboard-sdk-key-truncate-sd-read`
 (6,000) and `rust-keyboard-sdk-key-measure-sd-read` (5,872).
-See `test/stack_routes/budgets.py:12`, `test/stack_routes/report.py:162`,
+See `test/stack_routes/budgets.py:13`, `test/stack_routes/report.py:163`,
 `src/activities/ActivityManager.cpp:89`.
 
 Allow at most 8,384 bytes on the inherited fatal sleep-cover bitmap failure log under
 either recorded name. Keep the ordinary loop ceiling everywhere else in the audited loop
 set.
-See `test/stack_routes/budgets.py:24`, `test/stack_routes/budgets.py:235`.
+See `test/stack_routes/budgets.py:25`, `test/stack_routes/budgets.py:236`.
 
 For recorded routes use the linked X3 audit’s ceilings of 8,192 bytes for loop and 6,656
 bytes for render, its stricter family limits and its named exceptions. Report complete
 route changes and require at least 800 bytes of margin on growth except for the listed
 keyboard paths.
-See `test/stack_routes/report.py:69`, `test/stack_routes/budgets.py:30`,
-`test/stack_routes/screen_stack.py:641`, `test/stack_routes/report.py:96`.
+See `test/stack_routes/report.py:70`, `test/stack_routes/budgets.py:31`,
+`test/stack_routes/screen_stack.py:630`, `test/stack_routes/report.py:97`.
 
 Include both returning and fatal continuations, distinguishing caught exceptions from
 termination. Prove a removed continuation is absent from the linked image and qualify new
 rejection and band paths separately.
-See `test/stack_routes/report.py:78`, `test/stack_routes/linked.py:688`.
+See `test/stack_routes/report.py:79`, `test/stack_routes/linked.py:688`.
 
 Keep at least 2,048 bytes of physical reserve on the 16,384-byte X3 loop stack and 1,536
 bytes on the 10,240-byte render stack. The physical render limit is 8,704 bytes.
@@ -115,11 +115,11 @@ memory" leaves out three conditions, and "all conditions" charges each of them:
 3. a page picture is read from the book again, because its pixel cache and its picture
    file are both gone.
 
-The deepest routes use 6,576 bytes on loop and 5,680 on render in memory, and 8,064 and
-7,088 bytes with all conditions. That leaves 816 and 432 bytes of room in memory, and 448
-and 272 bytes with all conditions. The section popup over the boot splash uses all of its own
-ceiling of 5,872 bytes, so 16 more bytes there fail the audit.
-See `test/stack_routes/budgets.py:41`, `test/stack_routes/budgets.py:42`.
+The deepest routes use 6,928 bytes on loop and 5,952 on render in memory, and 8,000 and
+7,040 bytes with all conditions. That leaves 464 and 160 bytes of room in memory, and 512
+and 320 bytes with all conditions. The section popup over the boot splash uses 5,840 bytes
+of its own ceiling of 5,872, so 48 more bytes there fail the audit.
+See `test/stack_routes/budgets.py:42`, `test/stack_routes/budgets.py:43`.
 
 Some [named paths in the audit](../../test/stack_routes/README.md#replay-ceilings) have a
 ceiling of their own. Each is the measured size of that path, so the path may not grow. All
@@ -128,6 +128,6 @@ they cover plugin toasts after a join in the Wi-Fi picker, Transfer return and e
 (including the two inherited labels), manual sync join, and the settings editor return
 popup. On render they cover section popups over splash, Text Settings and recorded Settings
 list options, catalog and KOReader settings options, and Home cover loading.
-See `test/stack_routes/README.md:198`, `test/stack_routes/budgets.py:41`,
+See `test/stack_routes/README.md:198`, `test/stack_routes/budgets.py:42`,
 `freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp:13`,
 `src/activities/ActivityManager.cpp:89`.

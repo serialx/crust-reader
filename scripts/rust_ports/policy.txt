@@ -995,3 +995,7 @@ owned xp_native_library_header xp_ui_plan_image ui_plan # The bitmap target reco
 owned xp_native_library_header xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned xp_native_library_header xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
 owned xp_native_library_header xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
+import xp_native_list_status # Sample the battery and the clock for the header of a Rust list, under the render lock.
+owned xp_native_list_status xp_hal_clock_format clock # Format the visible header clock.
+owned xp_native_list_status xp_hal_clock_read clock # Capture the visible header clock.
+owned xp_native_list_status xp_hal_power_battery power # Capture the visible header battery value.

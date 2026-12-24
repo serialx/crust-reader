@@ -286,6 +286,7 @@ class GfxRenderer {
   void forgetDirectPresentation(const void* owner) const {
     if (directSource.owner == owner) forgetPresentation(&directSource);
   }
+  // Keep `next` while the next screen opens. Null, after a refused allocation, keeps no screen.
   void handoffPresentation(OwnedPresentation* next) const {
     auto* current = OwnedPresentation::from(lastSource);
     if (current && current->isOverlay())
@@ -294,6 +295,13 @@ class GfxRenderer {
       publishPresentation(next);
     if (navigationOrigin_) navigationOrigin_->release();
     navigationOrigin_ = next;  // Transfer the caller's reference through the first complete replacement.
+  }
+  // The owner releases its kept screen early. The address is only compared, so another owner's screen
+  // stays and a second release does nothing. A popup above still holds its own reference.
+  bool releaseKept(const OwnedPresentation* screen) const {
+    if (!screen || navigationOrigin_ != screen) return false;
+    std::exchange(navigationOrigin_, nullptr)->release();
+    return true;
   }
   void forgetPresentation(const PresentationSource* source) const {
     if (presentationSource() == source) publishPresentation(nullptr);

@@ -90,8 +90,9 @@ class PopupPresentation final : public OwnedPresentation {
     return snap;
   }
 
-  bool rows(Use use, void* context, DetachedRows* out, bool repeat) override {
-    auto snap = capture(repeat, out && out->allowChangedSource, false, out && out->forSleep);
+  static bool rows(OwnedPresentation* overlay, Use use, void* context, DetachedRows* out, bool repeat) {
+    auto snap = static_cast<PopupPresentation*>(overlay)->capture(repeat, out && out->allowChangedSource, false,
+                                                                  out && out->forSleep);
     if (!snap) return false;
     static constexpr DetachedRows::Operations once{
         Snapshot::band,
@@ -119,6 +120,7 @@ class PopupPresentation final : public OwnedPresentation {
     PresentationSource::deliver(frozen, use, context, out);
     return true;
   }
+  static constexpr Operations LAYER{rows, destroy<PopupPresentation>};
 
   __attribute__((noinline)) bool setMessages(const PopupPresentation* old, const PopupRequest& request) {
     const bool progress = !request.message;
@@ -183,7 +185,7 @@ class PopupPresentation final : public OwnedPresentation {
 
  public:
   PopupPresentation(GfxRenderer& renderer, const PresentationSource* parent)
-      : OwnedPresentation(parent), renderer(renderer), orientation(renderer.getOrientation()) {}
+      : OwnedPresentation(LAYER, parent), renderer(renderer), orientation(renderer.getOrientation()) {}
 
   static PopupPresentation* current(GfxRenderer& renderer) {
     auto* owned = OwnedPresentation::from(renderer.displayedSource());

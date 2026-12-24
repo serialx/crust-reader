@@ -126,15 +126,16 @@ void detached(bool quick, bool sleep, bool repeat) {
 struct Receipt final : OwnedPresentation {
   Frame& frame;
   bool& destroyed;
-  Receipt(Frame& frame, bool& destroyed) : frame(frame), destroyed(destroyed) {}
-  ~Receipt() override { destroyed = true; }
-  bool rows(Use use, void* context, DetachedRows* out, bool repeat) override {
+  Receipt(Frame& frame, bool& destroyed) : OwnedPresentation(KIND), frame(frame), destroyed(destroyed) {}
+  ~Receipt() { destroyed = true; }
+  static bool rows(OwnedPresentation* self, Use use, void* context, DetachedRows* out, bool repeat) {
     CHECK(use && !out && !repeat);
     DetachedRows loan;
-    loan.adopt(&frame, Frame::REPEAT);
+    loan.adopt(&static_cast<Receipt*>(self)->frame, Frame::REPEAT);
     deliver(loan, use, context, out);
     return true;
   }
+  static constexpr Operations KIND{rows, destroy<Receipt>};
 };
 
 struct Replacement {

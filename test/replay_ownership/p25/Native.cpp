@@ -65,13 +65,28 @@ struct NavigationList {
   GfxRenderer& renderer;
   ListBandPresentation::Receipt receipt;
   PresentationSource source{};
-  static std::unique_ptr<NavigationList> origin;
-  NavigationList(GfxRenderer& r, const ListBandPresentation::Receipt& shown) : renderer(r), receipt(shown) {
+  struct Kind {
+    bool (*rebuild)(NavigationList&, DetachedRows&);
+    void (*destroy)(NavigationList*);
+  };
+  struct Destroy {
+    void operator()(NavigationList* kept) const { kept->kind.destroy(kept); }
+  };
+  template <class Origin>
+  static void destroy(NavigationList* kept) {
+    delete static_cast<Origin*>(kept);
+  }
+  template <class Origin>
+  static constexpr Kind kindOf(bool (*rebuild)(NavigationList&, DetachedRows&)) {
+    return {rebuild, destroy<Origin>};
+  }
+  const Kind& kind;
+  static std::unique_ptr<NavigationList, Destroy> origin;
+  NavigationList(const Kind& kind, GfxRenderer& r, const ListBandPresentation::Receipt& shown)
+      : renderer(r), receipt(shown), kind(kind) {
     note("origin commands", shown.commands);
     note("battery", shown.status.battery);
   }
-  virtual ~NavigationList() = default;
-  virtual bool rebuild(DetachedRows&) = 0;
   static void* operator new(size_t size, const std::nothrow_t&) noexcept { return permit() ? malloc(size) : nullptr; }
   static void operator delete(void* p) { free(p); }
   static void operator delete(void* p, const std::nothrow_t&) { free(p); }
@@ -80,10 +95,10 @@ struct NavigationList {
     origin.reset(next);
     r.publishPresentation(next ? &next->source : nullptr);
     DetachedRows rows;
-    if (next) next->rebuild(rows);
+    if (next) next->kind.rebuild(*next, rows);
   }
 };
-std::unique_ptr<NavigationList> NavigationList::origin;
+std::unique_ptr<NavigationList, NavigationList::Destroy> NavigationList::origin;
 static std::unique_ptr<ListBandPresentation> prepareConfirmationFrame(GfxRenderer&, const MappedInputManager&,
                                                                       const char* heading, const char* body,
                                                                       uint8_t selection) {

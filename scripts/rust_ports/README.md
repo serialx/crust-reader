@@ -299,7 +299,7 @@ These operations are shared outside sleep: list bands replay through
 toolbar overlays through
 `rust/crates/xp-ffi/src/app/epub/render/pages.rs:270,413` and
 `src/activities/reader/RustEpubResources.cpp:906,1071,1207-1208`, and
-keyboard images through `src/components/SimpleScreenPresentation.cpp:749`. The
+keyboard images through `src/components/SimpleScreenPresentation.cpp:751`. The
 toolbar, dialogs and keyboard use them on their ordinary screens too.
 
 Decision: documented, not ported. The SL3 estimate is three separately testable

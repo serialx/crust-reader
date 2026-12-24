@@ -431,6 +431,14 @@ mod simple;
     not(feature = "app-test")
 ))]
 pub(super) mod list;
+// No screen has a Rust owner of this kind yet.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+#[allow(dead_code)]
+pub(super) mod kept;
 
 pub(super) fn wire(scene: &xp_ui::scene::Scene<'_>) -> SceneView {
     SceneView {

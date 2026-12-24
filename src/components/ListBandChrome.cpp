@@ -127,17 +127,19 @@ namespace {
 class HomeNavigation final : public NavigationList {
  public:
   HomeNavigation(const Receipt& home, const void* widths, uint32_t signature)
-      : NavigationList(::renderer, home),
+      : NavigationList(KIND, ::renderer, home),
         navigation(xp_app_home_navigation_take(home.source.owner, widths)),
         signature(signature) {}
-  ~HomeNavigation() override { xp_app_home_navigation_drop(navigation); }
+  ~HomeNavigation() { xp_app_home_navigation_drop(navigation); }
 
  private:
   void* navigation;
   const uint32_t signature;
-  bool rebuild(DetachedRows& rows) override {
-    return navigation && xp_app_home_navigation_replay(navigation, &receipt, signature, &rows);
+  static bool rebuild(NavigationList& kept, DetachedRows& rows) {
+    auto& self = static_cast<HomeNavigation&>(kept);
+    return self.navigation && xp_app_home_navigation_replay(self.navigation, &self.receipt, self.signature, &rows);
   }
+  static constexpr Kind KIND = kindOf<HomeNavigation>(rebuild);
 };
 }  // namespace
 

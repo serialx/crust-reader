@@ -3,8 +3,8 @@
 #include <Memory.h>
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-NavigationList::NavigationList(GfxRenderer& renderer, const ListBandPresentation::Receipt& receipt)
-    : renderer(renderer), receipt(receipt), orientation(renderer.getOrientation()) {
+NavigationList::NavigationList(const Kind& kind, GfxRenderer& renderer, const ListBandPresentation::Receipt& receipt)
+    : OwnedPresentation(kind), renderer(renderer), receipt(receipt), orientation(renderer.getOrientation()) {
   this->receipt.source = {};
 }
 
@@ -42,13 +42,22 @@ bool NavigationList::freeze(const XpUiScene& scene, const XpUiPaint& paint, List
          ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows);
 }
 
-bool NavigationList::rows(Use use, void* context, DetachedRows* detached, bool) {
+bool NavigationList::rows(OwnedPresentation* kept, Use use, void* context, DetachedRows* detached, bool) {
+  auto& self = static_cast<NavigationList&>(*kept);
+  auto& renderer = self.renderer;
   DetachedRows frozen;
   const auto current = renderer.getOrientation();
-  renderer.setOrientation(orientation);
-  const bool ready = rebuild(frozen);
+  renderer.setOrientation(self.orientation);
+  const bool ready = static_cast<const Kind*>(self.operations)->rebuild(self, frozen);
   renderer.setOrientation(current);
   if (ready) PresentationSource::deliver(frozen, use, context, detached);
   return ready;
 }
+
+// The calls of a Rust owner (app/scene/kept.rs), under the render lock.
+extern GfxRenderer renderer;
+
+extern "C" PresentationSource::Replay xp_native_screen_mark() { return OwnedPresentation::mark(); }
+extern "C" void xp_native_screen_keep(OwnedPresentation* next) { renderer.handoffPresentation(next); }
+extern "C" bool xp_native_screen_release(const OwnedPresentation* screen) { return renderer.releaseKept(screen); }
 #endif

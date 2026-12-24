@@ -89,24 +89,26 @@ class WifiOrigin final : public NavigationList {
 
  public:
   WifiOrigin(const WifiPresentation& shown, void* view)
-      : NavigationList(::renderer, shown.receipt), view(view), text(shown.text) {}
-  ~WifiOrigin() override { xp_wifi_release_origin(view); }
+      : NavigationList(KIND, ::renderer, shown.receipt), view(view), text(shown.text) {}
+  ~WifiOrigin() { xp_wifi_release_origin(view); }
 
  private:
-  bool rebuild(DetachedRows& rows) override {
-    auto commands = makeUniqueNoThrow<XpUiCommand[]>(receipt.commands);
+  static bool rebuild(NavigationList& kept, DetachedRows& rows) {
+    auto& self = static_cast<WifiOrigin&>(kept);
+    auto commands = makeUniqueNoThrow<XpUiCommand[]>(self.receipt.commands);
     if (!commands) return false;
-    uint16_t used = receipt.commands;
-    void* viewOwner = xp_wifi_rebuild_origin(view, &text, commands.get(), &used);
+    uint16_t used = self.receipt.commands;
+    void* viewOwner = xp_wifi_rebuild_origin(self.view, &self.text, commands.get(), &used);
     if (!viewOwner) return false;
-    Labels labels{viewOwner, text};
+    Labels labels{viewOwner, self.text};
     const XpUiPaint bindings{&labels, nullptr, nullptr,
                              [](void*, uint32_t, uint32_t gen) -> uint8_t { return gen == 1; }, nullptr};
     const XpUiScene scene{commands.get(), nullptr, nullptr, 1, used, 0, 0, XP_UI_NONE, 0};
-    const bool rebuilt = freeze(scene, bindings, freezeWifi, rows);
+    const bool rebuilt = self.freeze(scene, bindings, freezeWifi, rows);
     xp_wifi_release_restored(viewOwner);
     return rebuilt;
   }
+  static constexpr Kind KIND = kindOf<WifiOrigin>(rebuild);
 };
 }  // namespace
 

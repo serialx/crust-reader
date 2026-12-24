@@ -107,11 +107,13 @@ struct Client {
 // A popup above any client. It holds a direct source by address, as PopupPresentation does.
 struct Popup final : OwnedPresentation {
   static inline int live = 0;
-  explicit Popup(const PresentationSource* parent) : OwnedPresentation(parent) { ++live; }
-  ~Popup() override { --live; }
-  bool rows(Use use, void* context, DetachedRows* out, bool repeat) override {
-    return root() && root()->replay(root()->owner, use, context, out, repeat);
+  explicit Popup(const PresentationSource* parent) : OwnedPresentation(LAYER, parent) { ++live; }
+  ~Popup() { --live; }
+  static bool rows(OwnedPresentation* self, Use use, void* context, DetachedRows* out, bool repeat) {
+    const auto* root = self->root();
+    return root && root->replay(root->owner, use, context, out, repeat);
   }
+  static constexpr Operations LAYER{rows, destroy<Popup>};
 };
 static void cover() {
   auto* popup = new Popup(xp_native_recorded_source());

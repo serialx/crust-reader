@@ -81,22 +81,24 @@ class JoinNetworkOrigin final : public NavigationList {
 
  public:
   JoinNetworkOrigin(GfxRenderer& renderer, const ListBandPresentation::Receipt& receipt, const XpUiListState& state)
-      : NavigationList(renderer, receipt), state(state) {}
+      : NavigationList(KIND, renderer, receipt), state(state) {}
 
  private:
-  bool rebuild(DetachedRows& out) override {
-    auto activity = makeUniqueNoThrow<NetworkModeSelectionActivity>(renderer, mappedInputManager);
+  static bool rebuild(NavigationList& kept, DetachedRows& out) {
+    auto& self = static_cast<JoinNetworkOrigin&>(kept);
+    auto activity = makeUniqueNoThrow<NetworkModeSelectionActivity>(self.renderer, mappedInputManager);
     auto commands = makeUniqueNoThrow<XpUiCommand[]>(24);
     if (!activity || !commands) return false;
     XpUiSettingsLayout layout{};
     activity->physicalLayout(layout);
     const auto visible = activity->visibleRows();
-    const auto used = xp_join_network_commands(commands.get(), &state, &layout, &visible);
+    const auto used = xp_join_network_commands(commands.get(), &self.state, &layout, &visible);
     if (!used) return false;
     const XpUiScene scene{commands.get(), nullptr, nullptr, 1, used, 0, 0, XP_UI_NONE, 0};
     MenuRows rows{activity.get(), {}, nullptr};
-    return freeze(scene, rows.bindings(), MenuRows::freeze, out);
+    return self.freeze(scene, rows.bindings(), MenuRows::freeze, out);
   }
+  static constexpr Kind KIND = kindOf<JoinNetworkOrigin>(rebuild);
 };
 }  // namespace
 

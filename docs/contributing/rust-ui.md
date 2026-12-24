@@ -542,7 +542,7 @@ Native callers still use these bridges.
 `xp_ui_reader_theme_compose` retire only when their last actual native callers
 retire. Rust owners already call the typed functions directly. Keep the common
 theme sampler for native presentation helpers including EndOfBookOptions
-(`src/activities/reader/EndOfBookOptions.cpp:47`). Retiring
+(`src/activities/reader/EndOfBookOptions.cpp:52`). Retiring
 native Bookmarks alone does not remove those consumers. Keep reader/XTC
 exports and physical drawing services for as long as their callers remain.
 

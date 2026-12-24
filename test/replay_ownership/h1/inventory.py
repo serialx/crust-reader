@@ -69,6 +69,7 @@ def locks(root):
 # Capture whole initializers and calls, including inline lambdas, in source
 # order. Keep duplicates so removing one writer cannot hide behind another.
 NATIVE = (
+    r"static constexpr (?:Operations LAYER\{|Kind KIND = )[^;]+;",
     r"DetachedRows::Operations [\w:]+\s*\{|auto prepared = \[\] \{",
     r"leaf\.(?:custom|prepared) = (?:\[\][^{]+\{|\{|\w+;)|leaf\.(?:custom|prepared\.(?:acquire|release))\(",
     r"(?:rows|page|parentRows|underlay|pixels)\.(?:prepare|redrawScratch|planBytes|canReleasePixels)\(",
@@ -97,10 +98,10 @@ RUST = (
 EXTRA = {
     "PresentationSource.h": (
         r"void\* owner;|Replay replay;|bool \(\*(?:paint|popup)\)[^;]+;",
-        r"struct Operations \{|operations->\w+\(|(?:replay|paint)\((?=owner)|self->rows\(",
+        r"struct Operations \{|operations->\w+\(|(?:replay|paint)\((?=owner)",
         r"^.*(?:owner = frame|operations = &ops|std::exchange|std::swap).*",
     ),
-    "GfxRenderer.h": (r"(?:lastSource|navigationOrigin_|directSource\.owner) = [^;]+;",),
+    "GfxRenderer.h": (r"(?:lastSource|navigationOrigin_|directSource\.owner) = [^;]+;|std::exchange\(navigationOrigin_",),
     "PopupPresentation.cpp": (r"renderer\.isDirectPresentation\(",),
     "BaseTheme.h": (r"virtual [^{;\n]+?\(",),
     "NavigationList.cpp": (r"rebuild\(",),
@@ -522,6 +523,12 @@ def probes():
          "xp_native_replay_publish(ptr::null_mut(), replay)"),
         ("stale ordinal", Path("src/components/themes/BaseTheme.h"), "virtual Rect drawPopup",
          "virtual bool newMethod() const; virtual Rect drawPopup"),
+        ("popup without its rows", Path("src/components/PopupPresentation.cpp"),
+         "LAYER{rows, destroy<PopupPresentation>}", "LAYER{other, destroy<PopupPresentation>}"),
+        ("kept screen without its rebuild", Path("src/components/WifiPresentation.cpp"),
+         "kindOf<WifiOrigin>(rebuild)", "kindOf<WifiOrigin>(other)"),
+        ("kept screen without its release", Path("lib/GfxRenderer/GfxRenderer.h"),
+         "std::exchange(navigationOrigin_, nullptr)->release();", "navigationOrigin_ = nullptr;"),
         ("missing callback", rows, "visit(context, &mut source);", ""),
         ("missing native call", Path("lib/GfxRenderer/PresentationSource.h"),
          "operations->release(owner);", ""),

@@ -719,7 +719,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         receipts["DictionaryPage"] = shown.evidence
         receipts["Toolbar"] = toolbar.evidence(functions, blocks, (work / "firmware.elf").read_bytes())
     if joined:
-        # SimpleScreenPresentation.cpp:685-691 takes the native Frozen
+        # SimpleScreenPresentation.cpp:687-693 takes the native Frozen
         # operations, never the outer keyboard recipe or Rust list table.
         # The keyboard builds a new frame without useDetachedUnderlay.
         frozen_band = one("ListBandPresentation::Frozen::band(")
@@ -900,7 +900,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         list_feed = one("ListBandPresentation::feed(")
         paint_rows = one("ListBandPresentation::paintRows(")
         underlay = one(snapshot, "::_FUN(void*, XpGlyphTarget const&)")
-        bind(show, popup_refresh, "PopupPresentation.cpp:208")
+        bind(show, popup_refresh, "PopupPresentation.cpp:210")
         bind(feed, list_feed, "display.rs:")
         bind(paint_rows, underlay, "ListBandPresentation.cpp:557")
         require(refresh[1] in direct[popup_refresh] and paint_rows in direct[list_feed], "Popup upload changed")

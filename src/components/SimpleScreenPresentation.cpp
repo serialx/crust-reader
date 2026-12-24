@@ -600,16 +600,18 @@ class DeleteConfirmationOrigin final : public NavigationList {
 
  public:
   DeleteConfirmationOrigin(const ListBandPresentation::Receipt& shown, uint8_t selection, std::unique_ptr<char[]> title)
-      : NavigationList(::renderer, shown), selection(selection), title(std::move(title)) {}
+      : NavigationList(KIND, ::renderer, shown), selection(selection), title(std::move(title)) {}
 
  private:
-  bool rebuild(DetachedRows& rows) override {
-    auto frame =
-        prepareConfirmationFrame(renderer, mappedInputManager, tr(STR_DELETE_ITEM_CONFIRM), title.get(), selection);
+  static bool rebuild(NavigationList& kept, DetachedRows& rows) {
+    auto& self = static_cast<DeleteConfirmationOrigin&>(kept);
+    auto frame = prepareConfirmationFrame(self.renderer, mappedInputManager, tr(STR_DELETE_ITEM_CONFIRM),
+                                          self.title.get(), self.selection);
     if (!frame) return false;
-    frame->replay(receipt);
+    frame->replay(self.receipt);
     return frame->reproducesOriginal() && ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows);
   }
+  static constexpr Kind KIND = kindOf<DeleteConfirmationOrigin>(rebuild);
 };
 struct QrLabels {
   const char* title;

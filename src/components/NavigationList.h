@@ -10,9 +10,15 @@ class NavigationList : public OwnedPresentation {
  protected:
   GfxRenderer& renderer;
   ListBandPresentation::Receipt receipt;
-  NavigationList(GfxRenderer& renderer, const ListBandPresentation::Receipt& receipt);
+  struct Kind : Operations {
+    bool (*rebuild)(NavigationList&, DetachedRows&);
+  };
+  template <class Origin>
+  static constexpr Kind kindOf(bool (*rebuild)(NavigationList&, DetachedRows&)) {
+    return {{rows, destroy<Origin>}, rebuild};
+  }
+  NavigationList(const Kind& kind, GfxRenderer& renderer, const ListBandPresentation::Receipt& receipt);
   bool freeze(const XpUiScene&, const XpUiPaint&, ListBandPresentation::Freeze, DetachedRows&);
-  virtual bool rebuild(DetachedRows&) = 0;
 
  public:
   static void handoff(GfxRenderer&, NavigationList*);
@@ -21,6 +27,6 @@ class NavigationList : public OwnedPresentation {
   const GfxRenderer::Orientation orientation;
   std::unique_ptr<SavedOptionDialog> options[2];
   bool ownOptions();
-  bool rows(Use, void*, DetachedRows*, bool) final;
+  static bool rows(OwnedPresentation*, Use, void*, DetachedRows*, bool);
 };
 #endif

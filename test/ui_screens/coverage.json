@@ -1243,7 +1243,7 @@
         "src/components/themes/BaseTheme.cpp",
         "src/components/themes/BaseTheme.h"
       ],
-      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:778 dispatches shared band resources. ReaderListPresentation.cpp:285-287 serves Files, Library and reader lists. ResidentImageFrame is used by main.cpp:321, RustEpubResources.cpp:209, the image viewer, popups and ScreenshotBands.cpp:55.",
+      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:780 dispatches shared band resources. ReaderListPresentation.cpp:287-289 serves Files, Library and reader lists. ResidentImageFrame is used by main.cpp:321, RustEpubResources.cpp:209, the image viewer, popups and ScreenshotBands.cpp:55.",
       "full": true
     },
     {
@@ -1266,6 +1266,7 @@
         "rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs",
         "rust/crates/xp-ffi/src/app/epub/option_popup/white.rs",
         "rust/crates/xp-ffi/src/app/popup.rs",
+        "rust/crates/xp-ffi/src/app/scene/kept.rs",
         "src/activities/util/ConfirmationActivity.h",
         "src/activities/util/DialogActivity.h",
         "src/activities/util/IntervalSelectionActivity.h",
@@ -1556,7 +1557,7 @@
         "src/components/MenuPresentation.cpp",
         "src/components/MenuPresentation.h"
       ],
-      "reason": "app/mod.rs:1813 dispatches NetworkModes. network_modes.rs:350-358,458 routes the menu and hands off Join Network. MenuPresentation.cpp:117-133 freezes rows and captures sleep lists.",
+      "reason": "app/mod.rs:1813 dispatches NetworkModes. network_modes.rs:350-358,458 routes the menu and hands off Join Network. MenuPresentation.cpp:119-135 freezes rows and captures sleep lists.",
       "groups": [
         "calibre", "hotspot", "launch/", "opds", "opds-offline", "opds/", "plugin/", "plugins", "sleep/",
         "transfer", "wake/", "web/", "wifi"
@@ -1567,7 +1568,7 @@
       "paths": [
         "src/components/KOReaderBands.cpp"
       ],
-      "reason": "SimpleScreenPresentation.cpp:882 prepares and delivers these bands. app/koreader_view.rs, app/ko_settings.rs and app/catalog/shell/paint.rs:9 present KOReader, plugin hub, OPDS and plugin catalog frames with them.",
+      "reason": "SimpleScreenPresentation.cpp:884 prepares and delivers these bands. app/koreader_view.rs, app/ko_settings.rs and app/catalog/shell/paint.rs:9 present KOReader, plugin hub, OPDS and plugin catalog frames with them.",
       "groups": [
         "fixture-details-*",
         "fixture-hub-*",
@@ -1594,7 +1595,7 @@
       "paths": [
         "src/components/TransferPresentation.cpp"
       ],
-      "reason": "SimpleScreenPresentation.cpp:788,951 records and delivers the Transfer frame of app/transfer/paint.rs:362. A plugin message and sleep replay it.",
+      "reason": "SimpleScreenPresentation.cpp:790,953 records and delivers the Transfer frame of app/transfer/paint.rs:362. A plugin message and sleep replay it.",
       "groups": [
         "calibre",
         "hotspot",

@@ -267,13 +267,15 @@ void p20_operation(uint8_t kind, uint32_t value, bool half) {
 // A popup over the page, holding its source by address.
 class Overlay final : public OwnedPresentation {
  public:
-  explicit Overlay(const PresentationSource* parent) : OwnedPresentation(parent) {}
+  explicit Overlay(const PresentationSource* parent) : OwnedPresentation(LAYER, parent) {}
+  ~Overlay() { trace << " drop-overlay"; }
 
  private:
-  ~Overlay() override { trace << " drop-overlay"; }
-  bool rows(Use use, void* context, DetachedRows* detached, bool repeat) override {
-    return root() && root()->replay(root()->owner, use, context, detached, repeat);
+  static bool rows(OwnedPresentation* self, Use use, void* context, DetachedRows* detached, bool repeat) {
+    const auto* root = self->root();
+    return root && root->replay(root->owner, use, context, detached, repeat);
   }
+  static constexpr Operations LAYER{rows, destroy<Overlay>};
 };
 static int foreign;
 static bool foreignReplay(void*, PresentationSource::Use, void*, DetachedRows*, bool) {

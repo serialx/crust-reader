@@ -128,9 +128,16 @@ struct PresentationSource {
   bool withPresentationRows(Use use, void* context) const { return replay(owner, use, context, nullptr, false); }
 };
 
-// The renderer owns an overlay or a navigation receipt until the next presentation.
+// A shown screen that can outlive its activity: a popup layer, or a screen kept while the next one opens.
+// Whoever holds one has a counted reference. All of them share one replay function, so one comparison
+// recognises them. The owner is C++ (a subclass) or Rust (app/scene/kept.rs has the same layout).
 class OwnedPresentation : public PresentationSource {
  public:
+  // One constant table per kind of owner.
+  struct Operations {
+    bool (*rows)(OwnedPresentation*, Use, void*, DetachedRows*, bool repeat);
+    void (*destroy)(OwnedPresentation*);  // Runs once, after the last release.
+  };
   const PresentationSource* root() const { return underlying; }
   bool isOverlay() const { return underlying != this; }
   void replaceUnderlay(const PresentationSource* source) {
@@ -143,20 +150,28 @@ class OwnedPresentation : public PresentationSource {
   static OwnedPresentation* from(const PresentationSource* source) {
     return source && source->replay == visit ? static_cast<OwnedPresentation*>(source->owner) : nullptr;
   }
+  // The mark that a Rust owner stores as its replay function.
+  static constexpr Replay mark() { return visit; }
   void retain() { references.fetch_add(1, std::memory_order_relaxed); }
   void release() {
-    if (references.fetch_sub(1, std::memory_order_acq_rel) == 1) delete this;
+    if (references.fetch_sub(1, std::memory_order_acq_rel) == 1) operations->destroy(this);
   }
 
  protected:
-  OwnedPresentation() : PresentationSource{this, visit}, underlying(this) {}
-  explicit OwnedPresentation(const PresentationSource* parent) : PresentationSource{this, visit} {
+  explicit OwnedPresentation(const Operations& kind)
+      : PresentationSource{this, visit}, operations(&kind), underlying(this) {}
+  OwnedPresentation(const Operations& kind, const PresentationSource* parent)
+      : PresentationSource{this, visit}, operations(&kind) {
     replaceUnderlay(parent);
   }
-  virtual ~OwnedPresentation() {
+  ~OwnedPresentation() {
     if (pinned) pinned->release();
   }
-  virtual bool rows(Use, void*, DetachedRows*, bool) = 0;
+  template <class Owner>
+  static void destroy(OwnedPresentation* screen) {
+    delete static_cast<Owner*>(screen);
+  }
+  const Operations* const operations;
 
  private:
   const PresentationSource* underlying;
@@ -165,8 +180,9 @@ class OwnedPresentation : public PresentationSource {
   static bool visit(void* raw, Use use, void* context, DetachedRows* detached, bool repeat) {
     auto* self = static_cast<OwnedPresentation*>(raw);
     self->retain();
-    const bool ok = self->rows(use, context, detached, repeat);
+    const bool ok = self->operations->rows(self, use, context, detached, repeat);
     self->release();
     return ok;
   }
 };
+static_assert(sizeof(OwnedPresentation) == 6 * sizeof(void*));

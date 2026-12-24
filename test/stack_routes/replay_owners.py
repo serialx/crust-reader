@@ -139,8 +139,8 @@ def check_sources(root=ROOT):
 # (startup.rs:98-121, src/activities/boot_sleep/StartupResources.cpp:50).
 # Message has no input and forgets on exit (xp-ui/src/utility/owner/message.rs:
 # 93-110, dialog.rs:189-190,409). scene.rs:114-119, src/components/
-# MenuPresentation.cpp:173-179 and lib/GfxRenderer/GfxRenderer.h:257-264,
-# 298-300 forget even the unwrapped root of an overlay. PopupPresentation.cpp:
+# MenuPresentation.cpp:151-157 and lib/GfxRenderer/GfxRenderer.h:257-264,
+# 306-308 forget even the unwrapped root of an overlay. PopupPresentation.cpp:
 # 75-89,196-219 and popup.rs:155-203 reuse that root. Splash has no such exit.
 FOREIGN = {
     EPUB + "render": "epub-render",
@@ -201,7 +201,7 @@ def exclusion(chain, mode, target):
         # ListBandChrome.cpp requires that exact root again before restore.
         return "home-receipt"
     if "xp_native_restore_navigation" in chain and target != "xp_splash_replay":
-        # popup.rs:56-69, PopupPresentation.cpp:258-264, GfxRenderer.h:266-296.
+        # popup.rs:56-69, PopupPresentation.cpp:260-266, GfxRenderer.h:266-298.
         # Only OwnedPresentation::visit or the exact renderer splash.
         return "navigation-origin"
     # epub/children/owned.rs:129-141, files/device/paint.rs:514-521,
@@ -259,7 +259,7 @@ def exclusion(chain, mode, target):
         # mod.rs:1045-1087,764-788 routes every Home book and menu through
         # replace. xp-ui/app/mod.rs:236-257 exits even suspended parents.
         # mod.rs:1271 and home.rs:245-251 hand off the *unwrapped* root to
-        # NavigationList, including null on failure. GfxRenderer.h:289-300
+        # NavigationList, including null on failure. GfxRenderer.h:290-298
         # replaces even a pinned popup underlay. NavigationList.cpp:6-9
         # clears the copied source. Navigation rebuild has no live binding.
         # In particular the optional Home catalog route replaces Home
@@ -273,7 +273,7 @@ def exclusion(chain, mode, target):
         if home + "enter" in chain and "<xp_ffi::app::home_books::Collection>::fill_library" in chain:
             return "home-before-entry"
         # The only paint_frame call forgets even an overlay root first
-        # (home.rs:288-294, ListBandChrome.cpp:164-167, GfxRenderer.h:298).
+        # (home.rs:288-294, ListBandChrome.cpp:166-169, GfxRenderer.h:306).
         # Its grid popups at home.rs:462-477 precede preparation and
         # publication. load_covers runs afterwards or on a retry. Keep
         # those popups, restoration, frontlight, screenshots and sleep.

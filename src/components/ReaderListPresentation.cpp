@@ -210,19 +210,21 @@ extern "C" bool xp_app_reader_list_navigation_rows(const void*, void*);
 class ReaderListNavigation final : public NavigationList {
  public:
   ReaderListNavigation(const ReaderRecord& record, void* navigation)
-      : NavigationList(::renderer, record.receipt), navigation(navigation), kind(record.kind) {}
-  ~ReaderListNavigation() override { xp_app_reader_list_navigation_drop(navigation); }
+      : NavigationList(KIND, ::renderer, record.receipt), navigation(navigation), kind(record.kind) {}
+  ~ReaderListNavigation() { xp_app_reader_list_navigation_drop(navigation); }
 
  private:
   void* navigation;
   uint8_t kind;
-  bool rebuild(DetachedRows& rows) override {
+  static bool rebuild(NavigationList& kept, DetachedRows& rows) {
+    auto& self = static_cast<ReaderListNavigation&>(kept);
     Delivery request{};
-    request.receipt = &receipt;
+    request.receipt = &self.receipt;
     request.out = &rows;
-    request.labels.kind = kind;
-    return xp_app_reader_list_navigation_rows(navigation, &request);
+    request.labels.kind = self.kind;
+    return xp_app_reader_list_navigation_rows(self.navigation, &request);
   }
+  static constexpr Kind KIND = kindOf<ReaderListNavigation>(rebuild);
 };
 }  // namespace
 

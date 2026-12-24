@@ -60,13 +60,28 @@ struct RowCuts {
 class NavigationList {
  public:
   using Receipt = ListBandPresentation::Receipt;
-  NavigationList(GfxRenderer&, const Receipt& receipt) : receipt(receipt) {}
-  virtual ~NavigationList() = default;
-  virtual bool rebuild(DetachedRows&) = 0;
+  struct Kind {
+    bool (*rebuild)(NavigationList&, DetachedRows&);
+    void (*destroy)(NavigationList*);
+  };
+  struct Destroy {
+    void operator()(NavigationList* kept) const { kept->kind.destroy(kept); }
+  };
+  NavigationList(const Kind& kind, GfxRenderer&, const Receipt& receipt) : kind(kind), receipt(receipt) {}
+  bool rebuild(DetachedRows& rows) { return kind.rebuild(*this, rows); }
   static void handoff(GfxRenderer&, NavigationList* next) { held.reset(next); }
-  static inline std::unique_ptr<NavigationList> held;
+  static inline std::unique_ptr<NavigationList, Destroy> held;
 
  protected:
+  template <class Origin>
+  static void destroy(NavigationList* kept) {
+    delete static_cast<Origin*>(kept);
+  }
+  template <class Origin>
+  static constexpr Kind kindOf(bool (*rebuild)(NavigationList&, DetachedRows&)) {
+    return {rebuild, destroy<Origin>};
+  }
+  const Kind& kind;
   Receipt receipt;
 };
 bool describeLibraryLeaf(const XpUiCommand&, const char*, SleepListLeaf&);

@@ -24,13 +24,18 @@ class EndOfBookOptions::Navigation final : public NavigationList {
 
  public:
   Navigation(EndOfBookOptions& owner, const ListBandPresentation::Receipt& receipt)
-      : NavigationList(owner.renderer, receipt),
+      : NavigationList(KIND, owner.renderer, receipt),
         book(std::move(owner.sourcePath)),
         selection(owner.next),
         input(owner.renderingInput) {}
 
  private:
-  bool rebuild(DetachedRows& pixels) override {
+  static bool rebuild(NavigationList& kept, DetachedRows& pixels) {
+    auto& self = static_cast<Navigation&>(kept);
+    auto& renderer = self.renderer;
+    auto& book = self.book;
+    const auto& selection = self.selection;
+    const auto* input = self.input;
     auto end = makeUniqueNoThrow<EndOfBookOptions>(renderer, selection);
     if (!end || !input) return false;
     const auto slash = book.rfind('/');
@@ -58,8 +63,9 @@ class EndOfBookOptions::Navigation final : public NavigationList {
                                    (h == XP_UI_READER_FOOTER || static_cast<EndOfBookOptions*>(raw)->text(h));
                           },
                           nullptr};
-    return freeze(scene, paint, freezeResource, pixels);
+    return self.freeze(scene, paint, freezeResource, pixels);
   }
+  static constexpr Kind KIND = kindOf<Navigation>(rebuild);
 };
 
 EndOfBookOptions::~EndOfBookOptions() {

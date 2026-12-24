@@ -227,12 +227,13 @@ static void checkRows(PresentationRows& rows) {
 
 struct Origin final : OwnedPresentation {
   bool& gone;
-  explicit Origin(bool& gone) : gone(gone) {}
-  ~Origin() override { gone = true; }
-  bool rows(Use use, void* context, DetachedRows* out, bool repeat) override {
+  explicit Origin(bool& gone) : OwnedPresentation(KIND), gone(gone) {}
+  ~Origin() { gone = true; }
+  static bool rows(OwnedPresentation*, Use use, void* context, DetachedRows* out, bool repeat) {
     events += "origin ";
     return BootSplashPresentation::replay(&renderer, use, context, out, repeat);
   }
+  static constexpr Operations KIND{rows, destroy<Origin>};
 };
 
 static void splashCases(bool rust, int angle) {

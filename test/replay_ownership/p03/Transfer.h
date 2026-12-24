@@ -11,11 +11,12 @@ extern "C" SimpleBinding bind_transfer(uint64_t*, const Labels*, const XpUiComma
 // Model the active sleep subscriber's transient toast. The native sleep
 // bridge must reach the root through it, even on a non-repeat capture.
 struct SubscriberToast final : OwnedPresentation {
-  explicit SubscriberToast(const PresentationSource* source) : OwnedPresentation(source) {}
-  bool rows(Use, void*, DetachedRows* out, bool repeat) override {
+  explicit SubscriberToast(const PresentationSource* source) : OwnedPresentation(LAYER, source) {}
+  static bool rows(OwnedPresentation* self, Use, void*, DetachedRows* out, bool repeat) {
     assert(out && out->forSleep);
-    return root()->captureDetachedRows(*out, repeat);
+    return self->root()->captureDetachedRows(*out, repeat);
   }
+  static constexpr Operations LAYER{rows, destroy<SubscriberToast>};
 };
 
 static void checkTransfer() {

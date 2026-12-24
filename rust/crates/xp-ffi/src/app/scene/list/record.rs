@@ -72,12 +72,14 @@ impl Drop for Files {
 }
 
 /// Keep the font files open for a layout that comes before its list.
+#[cfg(not(feature = "app-test"))]
 pub(in crate::app) unsafe fn files() -> Files {
     Files::begin(super::target().fonts)
 }
 
 /// Page the space of `font` before a list that measures between words is recorded.
 /// The caller holds the result until the list is on the panel or its visit has ended.
+#[cfg(not(feature = "app-test"))]
 #[inline(never)]
 pub(in crate::app) unsafe fn space(font: i32) -> Files {
     let fonts = super::target().fonts;

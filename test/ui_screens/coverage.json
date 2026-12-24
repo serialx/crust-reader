@@ -1235,19 +1235,18 @@
         "rust/crates/xp-ffi/src/app/scene/shown_list.rs",
         "rust/crates/xp-ui/src/header.rs",
         "src/components/HeaderPaint.h",
-        "src/components/ListBandChrome.cpp",
         "src/components/ListBandPresentation.cpp",
         "src/components/ListBandPresentation.h",
         "src/components/ListLeaves.cpp",
         "src/components/PreparedHeader.cpp",
         "src/components/ResidentImageFrame.cpp",
-        "src/components/ScreenHeaderBands.cpp",
         "src/components/SimpleScreenPresentation.cpp",
-        "src/components/SleepListSource.cpp",
+        "src/components/UiPlanMetrics.cpp",
+        "src/components/UiPlanMetrics.h",
         "src/components/themes/BaseTheme.cpp",
         "src/components/themes/BaseTheme.h"
       ],
-      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. scene/list/ and scene/shown_list.rs record the lists and keep them for a replay. Home, Files, Transfer and reader children call the shared header (app/home.rs:877, files/device/paint.rs:645, transfer/paint.rs:306, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:371-388 holds the native part of shared dialogs. epub/children/displayed.rs paints Files, Library and the reader lists through scene/list/layered.rs. ResidentImageFrame is used by RustEpubResources.cpp:209 and the image viewer.",
+      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. scene/list/ and scene/shown_list.rs record the lists and keep them for a replay. Home, Files, Transfer and reader children call the shared header (app/home.rs:877, files/device/paint.rs:645, transfer/paint.rs:306, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:309-315 holds the native part of the viewer question. epub/children/displayed.rs paints Files, Library and the reader lists through scene/list/layered.rs. ResidentImageFrame is used by RustEpubResources.cpp:209 and the image viewer.",
       "full": true
     },
     {
@@ -1277,10 +1276,9 @@
         "src/activities/util/ConfirmationActivity.h",
         "src/activities/util/DialogActivity.h",
         "src/activities/util/IntervalSelectionActivity.h",
-        "src/components/NavigationList.cpp",
         "src/components/PopupPresentation.cpp"
       ],
-      "reason": "app/mod.rs:1829 dispatches dialogs. app/files/device/paint.rs:506, ko_settings/paint.rs:190, catalog/device/paint.rs:188 and epub/children/selection_render.rs:114 use the popup code. app/popup.rs:107 routes white notices. Shared underlay restoration spans parents. The former Activity.cpp:4 and SettingsActivity.cpp:29 at 1cafa5365 include the dialog and interval owners. NavigationList and scene/kept.rs keep a closed list below the next popup (EndOfBookOptions.cpp:20).",
+      "reason": "app/mod.rs:1829 dispatches dialogs. app/files/device/paint.rs:506, ko_settings/paint.rs:190, catalog/device/paint.rs:188 and epub/children/selection_render.rs:114 use the popup code. app/popup.rs:107 routes white notices. Shared underlay restoration spans parents. The former Activity.cpp:4 and SettingsActivity.cpp:29 at 1cafa5365 include the dialog and interval owners. scene/kept.rs keeps a closed list below the next popup.",
       "full": true
     },
     {

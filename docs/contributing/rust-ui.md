@@ -453,7 +453,7 @@ render lock; a frozen overlay parent requires separate retained storage.
 `xp_ui::runtime::SceneGate` stores four bytes in each participating owner
 (`rust/crates/xp-ui/src/runtime.rs:18-22`). The host-fixture `RustActivityAdapter`
 calls the checked `xp_ui_scene_gate_*` bridge
-(`src/activities/RustActivityAdapter.cpp:134,156,159,185`); shipping Rust owners,
+(`src/activities/RustActivityAdapter.cpp:125,147,150,176`); shipping Rust owners,
 including Menu and Chapters, call the typed methods directly
 (`rust/crates/xp-ui/src/runtime.rs:40-93`). Rejection suppresses activation, including when
 painting recovers before the next input frame. Current publication clears failure

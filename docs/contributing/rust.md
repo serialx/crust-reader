@@ -57,22 +57,20 @@ child data (`rust/crates/xp-ffi/src/app/mod.rs:175-203`).
 
 `RustActivityAdapter` is the remaining C++ `Activity` adapter for host
 fixtures. It supplies the model lock, scene-gate publication, input sampling
-and loop/render path for those fixtures (`src/activities/RustActivityAdapter.h:13`,
-`src/activities/RustActivityAdapter.cpp:88,100,130`). No shipping screen derives
-from it. Its static band helpers still serve the native presentation code on
-the X3 band path: `replayFrame` (`src/activities/RustActivityAdapter.cpp:230`) and
-`captureDialogUnderlay` (`src/activities/RustActivityAdapter.cpp:249`).
+and loop/render path for those fixtures (`src/activities/RustActivityAdapter.h:9`,
+`src/activities/RustActivityAdapter.cpp:79,91,121`). No shipping screen derives
+from it.
 
 Native presentation helpers are resource and band adapters under Rust owners.
 They do not own navigation or screen state. Examples are
-`ListBandPresentation` (`src/components/ListBandPresentation.h:80`), which
-records and replays list bands; `SimpleScreenPresentation`
+`ListBandPresentation` (`src/components/ListBandPresentation.h:14`), which
+records the frames of the image viewer; `SimpleScreenPresentation`
 (`src/components/SimpleScreenPresentation.h:19`), which paints native chrome
 and resources; the sleep leaves in `SleepDisplay.cpp`, `SleepFiles.cpp` and
 `SleepRows.cpp` (`src/activities/boot_sleep/SleepRows.cpp:7`); and the physical
-leaf tables in `src/activities/RustAppResources.cpp:182`, `src/activities/reader/RustEpubResources.cpp:680`,
+leaf tables in `src/activities/RustAppResources.cpp:182`, `src/activities/reader/RustEpubResources.cpp:677`,
 `src/activities/settings/RustSettingsDrawing.cpp:9`, `src/activities/settings/SettingsActivity.cpp:256`, `src/activities/plugins/PluginPhysical.cpp:53`,
-`src/activities/home/FilesPhysical.cpp:16`, `src/activities/library/LibraryPhysical.cpp:187`, `src/activities/CatalogPhysical.cpp:152`,
+`src/activities/home/FilesPhysical.cpp:16`, `src/activities/library/LibraryPhysical.cpp:186`, `src/activities/CatalogPhysical.cpp:151`,
 `src/activities/network/WifiSelectionPhysical.cpp:107`, `src/activities/network/UsbPhysical.cpp:45` and `src/activities/reader/XtcPhysical.cpp:254`.
 
 ## Toolchain and offline setup
@@ -1658,7 +1656,7 @@ and consume pending tilt events directly in Rust, only when reader policy asks
 for them. No frame, Home result, or tilt result is cached. The native query must
 not retain that context or drain navigation. The C++ `RustActivityAdapter`
 input sampling uses the no-Home snapshot overload
-(`src/activities/RustActivityAdapter.cpp:98`), while Rust reader and XTC owners
+(`src/activities/RustActivityAdapter.cpp:89`), while Rust reader and XTC owners
 pass the current Home action explicitly. Both call the shared Rust Home/tilt
 policy.
 

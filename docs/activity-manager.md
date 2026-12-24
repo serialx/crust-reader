@@ -106,22 +106,20 @@ the resource and result lifetimes.
 
 `RustActivityAdapter` is the remaining C++ `Activity` adapter for host
 fixtures. It supplies the model lock, scene-gate publication, input sampling
-and loop/render path for those fixtures (`src/activities/RustActivityAdapter.h:13`,
-`src/activities/RustActivityAdapter.cpp:88,100,130`). No shipping screen derives
-from it. Its static band helpers serve the native presentation code on the X3
-band path: `replayFrame` (`src/activities/RustActivityAdapter.cpp:230`) and
-`captureDialogUnderlay` (`src/activities/RustActivityAdapter.cpp:249`).
+and loop/render path for those fixtures (`src/activities/RustActivityAdapter.h:9`,
+`src/activities/RustActivityAdapter.cpp:79,91,121`). No shipping screen derives
+from it.
 
 Native presentation helpers are resource and band adapters under Rust owners.
 They do not own navigation or screen state. `ListBandPresentation`
-(`src/components/ListBandPresentation.h:80`) records and replays list bands.
+(`src/components/ListBandPresentation.h:14`) records the frames of the image viewer.
 `SimpleScreenPresentation` (`src/components/SimpleScreenPresentation.h:19`)
 paints native chrome and resources. Sleep leaves live in `SleepDisplay.cpp`,
 `SleepFiles.cpp` and `SleepRows.cpp` (`src/activities/boot_sleep/SleepRows.cpp:7`).
 Physical leaf tables live in `src/activities/RustAppResources.cpp:182`,
-`src/activities/reader/RustEpubResources.cpp:680`, `src/activities/settings/RustSettingsDrawing.cpp:9`,
+`src/activities/reader/RustEpubResources.cpp:677`, `src/activities/settings/RustSettingsDrawing.cpp:9`,
 `src/activities/settings/SettingsActivity.cpp:256`, `src/activities/plugins/PluginPhysical.cpp:53`, `src/activities/home/FilesPhysical.cpp:16`,
-`src/activities/library/LibraryPhysical.cpp:187`, `src/activities/CatalogPhysical.cpp:152`,
+`src/activities/library/LibraryPhysical.cpp:186`, `src/activities/CatalogPhysical.cpp:151`,
 `src/activities/network/WifiSelectionPhysical.cpp:107`, `src/activities/network/UsbPhysical.cpp:45` and `src/activities/reader/XtcPhysical.cpp:254`.
 
 ## Scene admission and list preparation
@@ -129,7 +127,7 @@ Physical leaf tables live in `src/activities/RustAppResources.cpp:182`,
 Reader-list owners share admission and list preparation through
 `xp_ui::runtime::SceneGate`, `next_capacity` and
 `reader_chrome::runtime::ListRequest`. `RustActivityAdapter` calls the checked
-`xp_ui_scene_gate_*` bridge (`src/activities/RustActivityAdapter.cpp:134,156,159,185`);
+`xp_ui_scene_gate_*` bridge (`src/activities/RustActivityAdapter.cpp:125,147,150,176`);
 Rust owners call the typed functions directly. Keep the four-byte gate in the
 owner and command/hit buffers in its render storage. A failed scene suppresses
 activation until recovery and held-input release; a stale successful scene

@@ -962,7 +962,7 @@ python3 test/ui_screens/presentation_faults.py --build .pio/ui/ui_oracle \
 Hold one emulator slot for each job. All 62 runs take about three minutes. Each
 case also runs with a seeded fault and passes only if the judge rejects that
 run for the expected reason. Run the script in a unit that changes
-`PresentationSource`, `NavigationList`, `app/scene/shown.rs`,
+`PresentationSource`, `app/scene/kept.rs`, `app/scene/shown.rs`,
 `ScreenshotBands.cpp` or the sleep rows.
 
 ### Screenshots of the dictionary screens

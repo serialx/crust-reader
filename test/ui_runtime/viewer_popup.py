@@ -218,7 +218,7 @@ extern "C" void clear_canvas() {
             (work / "popup.rs").write_text("\n".join(definition(popup, "pub(super) fn " + name + "(")
                                                       for name in ("book_index_complete", "restore_navigation")))
             (work / "over_bands.rs").write_text("\n".join(definition(popup, signature) for signature in (
-                "pub(super) enum Place {", "pub(super) unsafe fn over_bands(")))
+                "pub(super) enum Place {", "unsafe fn place_label(", "pub(super) unsafe fn over_bands(")))
         fixture = Path(__file__).with_name("popup_guards.rs").read_text()
         (work / "guards.rs").write_text(fixture)
         obj = work / "guards.o"

@@ -326,6 +326,28 @@ pub(super) enum Place {
     Lent(*const super::presentation_source::Source),
 }
 
+/// Write the box of a label to `bounds`. False means that the panel does not take bands.
+/// It returns before the popup is drawn, so its frame is not below a replay.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(any(test, feature = "app-test"))
+))]
+#[inline(never)]
+unsafe fn place_label(message: *const u8, bounds: &mut [i32; 4]) -> bool {
+    use super::epub::display::{Physical, Query};
+    let Some(app) = super::app() else {
+        return false;
+    };
+    if app.epub.query(Query::UsesBandPath) == 0 {
+        return false;
+    }
+    if !message.is_null() {
+        *bounds = super::scene::overlay::bounds(app, message);
+    }
+    true
+}
+
 /// Draw a label, or without a `message` a bar in `bounds`. A label writes its box to `bounds`.
 /// None means that the panel does not take bands. A refused popup keeps the last picture.
 #[cfg(all(
@@ -340,14 +362,10 @@ pub(super) unsafe fn over_bands(
     percent: i32,
     place: Place,
 ) -> Option<bool> {
-    use super::epub::display::{Physical, Query};
     use super::scene::overlay;
-    let app = super::app()?;
-    if app.epub.query(Query::UsesBandPath) == 0 {
+    if !place_label(message, bounds) {
         return None;
     }
-    let bounds: *mut [i32; 4] = bounds;
-    // Filled before the label is measured: fewer values stay in the frame below a replay.
     let request = overlay::Request {
         message,
         bounds,
@@ -355,9 +373,6 @@ pub(super) unsafe fn over_bands(
         refresh: fast,
         options: ptr::null(),
     };
-    if !message.is_null() {
-        *bounds = overlay::bounds(app, message);
-    }
     let source = match place {
         Place::Lent(source) => source,
         Place::Shown | Place::Copied => ptr::null(),

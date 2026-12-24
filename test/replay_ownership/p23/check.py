@@ -79,7 +79,7 @@ def extract(work, edits):
                                    definition(visit, "struct Progress {") + "\n" + definition(visit, "impl Progress {"))
     popup = source(APP / "popup.rs")
     (work / "over_bands.inc").write_text("\n".join(definition(popup, signature) for signature in (
-        "pub(super) enum Place {", "pub(super) unsafe fn over_bands(")).replace("pub(super)", "pub"))
+        "pub(super) enum Place {", "unsafe fn place_label(", "pub(super) unsafe fn over_bands(")).replace("pub(super)", "pub"))
     device = APP / "viewer/device"
     (app / "viewer.rs").write_text((HERE / "device.rs").read_text() +
                                    "use crate::{app::scene::list, panel, physical};\n" +

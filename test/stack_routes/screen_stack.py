@@ -12,6 +12,7 @@ import struct
 
 from widget_selectors import prove as prove_widget_selectors
 from compare_routes import RETIRED
+import list_frame
 import settings_rows
 import settings_theme
 import settings_section
@@ -777,6 +778,12 @@ def resident_headers(im, routes, names, linked, continuation, record, mode):
     screens["settings"] = settings[:settings.index(header)+1]
     for screen, path in screens.items():
         root = path + [stamp] + widget
+        continuation("resident/" + screen + "/header", "render", root[:-1], sdk)
+        record("resident/" + screen + "/title-SD", "render", root + [text, truncate] + first_width)
+    # A list on the Rust frame calls the same header without a stamp.
+    session = names(routes["mode-painted-text-0"])
+    for screen, path in list_frame.headers(im, session[:session.index("xp_app_render") + 1]).items():
+        root = path + linked(list_frame.HEADER[-1], *prepared, sdk)[1:]
         continuation("resident/" + screen + "/header", "render", root[:-1], sdk)
         record("resident/" + screen + "/title-SD", "render", root + [text, truncate] + first_width)
 

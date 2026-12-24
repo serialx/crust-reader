@@ -12,6 +12,7 @@ from graph_inventory import graph, reachable
 from linked import ConfigError, _elf_words, digest, require
 import dialog_routes
 import kept_routes
+import list_frame
 import replay_dictionary as dictionary
 import page_scan
 import resident_decode
@@ -263,7 +264,9 @@ def continuations(root, outgoing, terminal, size, symbols, upload=None, edge_tai
             for child in sorted(outgoing(n)):
                 # prepare() rasterizes the first band before install. That
                 # read clears popupsDeferred (ListBandPresentation.cpp: lendRows, prepare).
-                if uploaded and child == "ListBandPresentation::restorePopups()":
+                # app/scene/shown.rs prepares its frame in the same way, and layers.rs: read
+                # clears the mark of the Rust frame before it restores the popups.
+                if uploaded and child in ("ListBandPresentation::restorePopups()", list_frame.RESTORE):
                     continue
                 # Only the exact recorder edge can use a command-specific bound.
                 if edge_tails and (n, child) in edge_tails:
@@ -310,7 +313,7 @@ def polygon_sort(blocks, direct, sources):
     direct[loop] = set()
 
 
-def measure(paths, sites, slots, visitors, overlay, behind, after, size, exclude=None):
+def measure(paths, sites, slots, visitors, overlay, behind, after, size, exclude=None, shows=frozenset()):
     """Expand all prefixes and retain evidence for each distinct continuation."""
     excluded = []
     tails = {}
@@ -340,6 +343,8 @@ def measure(paths, sites, slots, visitors, overlay, behind, after, size, exclude
                                 skipped[root] = reason
                                 continue
                         if kind == FEED:
+                            if list_frame.foreign_feed(slot, chain, shows):
+                                continue
                             if "xp_ffi::app::scene::list::present" in chain and slot.startswith("Sleep"):
                                 continue
                             if any("sleep_device" in v for v in chain) and slot.startswith("List."):
@@ -692,6 +697,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         popups.check_takes()
         # OwnedPresentation::visit dispatches these through their own table.
         kept_ports = {kind: set(slots.pop(kind, {}).values()) for kind in (kept_routes.PORT, kept_routes.RELEASE)}
+    rust_lists = frozenset() if native else list_frame.register(slots, frames, direct)
     page = "xp_epub_page_replay" in frames and not native
     if page:
         reader.check_sources()
@@ -711,6 +717,8 @@ def qualify(out, prefix, native=False, in_memory=False):
         owners.check_sources()
         owners.check_joined_sources()
         receipts |= joined_bindings(functions, blocks, (work / "firmware.elf").read_bytes())
+        if rust_lists:
+            receipts[list_frame.OWNER] = list_frame.check_table(functions, blocks, (work / "firmware.elf").read_bytes())
     traces = indirect_sites(blocks, work / "firmware.elf", prefix)
     sites = inventory(slots, traces, native)
     chapters = {}  # Direct picker entries, not stored slots.
@@ -802,6 +810,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     sources = {present, transfer, "xp_native_sleep_gray_base"}
     if page:
         sources |= {xtc_page.UPLOAD, xtc_page.SHOW}  # A drawn XTC page and its error page.
+    sources |= rust_lists
     entries = replay | sources | {n for n in sites if any(s["mode"] == "sleep" for s in sites[n])}
     # Also extend every selected route already crossing a frozen operation,
     # including native dictionary and option popup routes.
@@ -867,6 +876,8 @@ def qualify(out, prefix, native=False, in_memory=False):
     if not native:
         bind(present, refresh[0], "list.rs:317" if joined else "list.rs:378")
         bind(transfer, refresh[0], "sleep_device.rs:222")
+        for installer in rust_lists:
+            bind(installer, refresh[0], "")  # The call has no line of its own.
         if page:
             bind(xtc_page.SHOW, refresh[0], "list.rs:317")
             bind(xtc_page.UPLOAD, refresh[0], "xtc/page.rs:84")
@@ -1446,7 +1457,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         if visitor.startswith("ScreenshotUtil::"):
             callback(visitor, visit, "ScreenshotUtil.cpp:")
 
-    takes = popups.TAKES | set(owners.KO)
+    takes = (popups.TAKES | set(owners.KO)) - set(list_frame.SCREENS)
     # A list that keeps its frame draws the popup below its own route. A list that
     # gives the frame away draws it, or lends its rows, after that route (popup_layer.py).
     callback(popups.POPUP_VISIT, popup_action, "overlay.rs:")
@@ -1460,6 +1471,10 @@ def qualify(out, prefix, native=False, in_memory=False):
     callback(popups.SAVED_PAINT, one("rustAppResources(", "{lambda(XpAppTheme*, XpUiUtilityFacts*)#1}::_FUN(XpAppTheme*, XpUiUtilityFacts*)"),
              "option_popup/saved.rs:")
     items = {popups.LABELS: popups.LAYER_ITEMS, popups.RECORD_LIST: popups.LIST_ITEM}
+    list_uploads = {}
+    if rust_lists:
+        items[list_frame.RECORD] = list_frame.ITEM
+        list_frame.bind(edge, callback, popup_facts, native_refresh)
     for painter in items.values():
         bind(popups.RECORD_POPUP, painter, "record.rs:")
     dialog_request = one(popups.DIALOG)
@@ -1476,6 +1491,11 @@ def qualify(out, prefix, native=False, in_memory=False):
         return continuations(popups.RECORD_POPUP, outgoing, terminal, size, set())[None]
 
     adapter = one("PresentationSource::deliver(", "::_FUN(void*, unsigned char*, int, int)")
+    if rust_lists:
+        rows_again = descend(list_frame.FEED)
+        for target, tail in ((popups.FAST, refresh), (native_refresh, refresh[1:])):
+            list_uploads[list_frame.SUBMIT, target] = ((target, *tail, *display, *rows_again[0]), rows_again[1])
+        list_uploads[list_frame.RECORD, popups.RECORD_POPUP] = recorded(list_frame.RECORD)
 
     def resident_paint(visitor):
         return one(visitor.split("::{lambda")[0], "::_FUN(void*, XpGlyphTarget const&, unsigned char)")
@@ -1499,6 +1519,10 @@ def qualify(out, prefix, native=False, in_memory=False):
         labelled = group in reader.GROUPS or arm in (viewer_page.IMAGE, viewer_page.ERROR)
 
         def outgoing(n, visitor=visitor, copied=False):
+            if group in list_frame.SCREENS:
+                known = list_frame.outgoing(n, direct[n] | handlers[n], joined_edges[group], visitor)
+                if known is not None:
+                    return known
             if n == root and n in kept_routes.RUST:
                 return direct[n] - {kept_routes.DELIVERY[n][0]}  # The visitor runs after the rebuild.
             if rows and slot in kept_slots:
@@ -1680,7 +1704,9 @@ def qualify(out, prefix, native=False, in_memory=False):
                 if group == "Details" and n == details:
                     # The inlined deliver/reset calls are bound above.
                     continue
-                if kind == PAINT and group == "Details":
+                if kind == PAINT and group in list_frame.SCREENS:
+                    children.add(list_frame.PAINT)
+                elif kind == PAINT and group == "Details":
                     children.update((paint, adapter))
                 elif group == "Details" and kind == "band" and n == copied_band:
                     children.add(frozen_band)
@@ -1787,7 +1813,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                  frozenset((popups.LIVE,)) if slot in kept_slots else frozenset())
         above = {(popups.RECORD_LIST, popups.RECORD_POPUP): recorded(popups.RECORD_LIST, leave)}
         return continuations(root, outgoing, lambda n: None if n in resident_edges else terminal(n),
-                             size, symbols if slot else {adapter}, feed, file_edges | above | tails, nested)
+                             size, symbols if slot else {adapter}, feed, file_edges | above | list_uploads | tails, nested)
 
     # displayedSource() can point to an owned popup. presentationSource()
     # already unwraps it (GfxRenderer.h:257-264).
@@ -1879,7 +1905,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         return start, endings
 
     def measured(exclude=None):
-        return measure(paths, sites, slots, visitors, overlay, behind, after, size, exclude)
+        return measure(paths, sites, slots, visitors, overlay, behind, after, size, exclude, rust_lists)
 
     dialog_rows = ()
     if joined:

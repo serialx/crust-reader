@@ -4,9 +4,11 @@
 #include <Epub.h>
 #include <Epub/converters/PngToFramebufferConverter.h>
 #include <HalStorage.h>
+#include <Logging.h>
 #include <Memory.h>
 
 #include <cstddef>
+#include <iterator>
 
 #include "CrossPointState.h"
 
@@ -71,6 +73,18 @@ extern "C" bool xp_native_sleep_complete(const Bitmap* bitmap) { return bitmap->
 extern "C" bool xp_native_sleep_seek_row(const Bitmap* bitmap, int row) { return bitmap->seekUnditheredRow(row); }
 extern "C" bool xp_native_sleep_read_row(const Bitmap* bitmap, uint8_t* dest, uint8_t* scratch) {
   return bitmap->readNextRow(dest, scratch) == BmpReaderError::Ok;
+}
+// Rust passes sleep_art::Reason. A null path: no picture was found.
+extern "C" void xp_native_sleep_left_out(const char* path, uint8_t why) {
+  static constexpr const char* REASONS[] = {"not found", "damaged or unsupported file", "out of memory",
+                                            "the page behind it is not available", "the panel refused it"};
+  if (!path) {
+    LOG_ERR("SLP", "No valid transparent sleep overlay found");
+    return;
+  }
+  LOG_ERR("SLP", "Sleep picture %s left out: %s (free %u, largest %u)", path,
+          REASONS[why < std::size(REASONS) ? why : 0], static_cast<unsigned>(ESP.getFreeHeap()),
+          static_cast<unsigned>(ESP.getMaxAllocHeap()));
 }
 extern "C" bool xp_native_sleep_convert(HalFile* in, HalFile* out, bool crop, bool original) {
   return BmpToBmpConverter::bmpFileToBmpStream(*in, *out, crop, original);

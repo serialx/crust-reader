@@ -16,10 +16,10 @@ faa5963b6506bfa96a1f5d6aa0bee63365e014363a2ce79c53e132f7bc53f7ac  rust/crates/xp
 88f99ed1110053b372eabd254629f90ace358c5d2a5061d935a47e297f7a4956  rust/crates/xp-ffi/src/app/network_modes.rs
 2918bca94711088bec9e6a8162852e504b18dd7f7c5afe31559a4815b4cf1b6d  rust/crates/xp-ffi/src/app/updates/replay.rs
 0decf970fdc4657eb3cfc041459842a2343483f0853de5e9994f427ff9fee162  rust/crates/xp-ffi/src/app/sleep.rs
-2e05bac7bdec0d2015bab7dd474535b29625349143d63c71083c92045ff2afaf  rust/crates/xp-ffi/src/app/sleep_device.rs
+015ca6b8c9cf2aafa7521605107949e1d48cf3e4d4659d1e6dacd19e8be51906  rust/crates/xp-ffi/src/app/sleep_device.rs
 50aea777753520ca49e6e5f8f656753605d3c0c32317bae4a8b2f40853c8d0fe  rust/crates/xp-ffi/src/app/sleep_device/rows.rs
 0fa1ca9842a2a4a9d7fa2f0dc71a8de3becf67fdf2e19ae810dae61076110999  rust/crates/xp-ui/src/boot/sleep.rs
-ac48fc7e0d34e502a1830d1ab36fd8e7ab19b29e6380ec15fe75283ef8984017  rust/crates/xp-ui/src/boot/sleep_rows.rs
+185c69aea71b7e6a83c7738bd57d28a13813be10ce9651307d04b01b785e22cd  rust/crates/xp-ui/src/boot/sleep_rows.rs
 c5e9e8faec496f9aa7dead25d7b65db6781ca2592e6f406f6eaddf152f83c159  src/activities/RustActivityAdapter.cpp
 06843ee9c7b9304614f28c59c7414f0857b5be7f25732daee2eec8221346a724  src/activities/settings/UpdateCanvas.cpp
 a89f8e967b84dd58d6449895685c772cc6ffa669c17ee1e2a5ccc46bc827d17b  src/activities/boot_sleep/SleepRows.cpp

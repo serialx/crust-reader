@@ -1,4 +1,4 @@
-use super::{Bitmap, Filter, Frame, Header, Paint, Png, Refused, Scratch, Screen};
+use super::{Bitmap, Filter, Frame, Header, Paint, Png, Reason, Refused, Scratch, Screen};
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Plane {
@@ -63,6 +63,8 @@ pub trait Bands: Transfer {
     fn blank(&mut self);
     fn prepare_background(&mut self) -> Paint;
     fn reset_background(&mut self);
+    /// Copy the page into the frame and give its pixels back before the decode.
+    fn copy_background(&mut self, frame: &mut Frame, invert: bool) -> Paint;
     fn pass(&mut self, plane: Plane);
     // The source is lent only until uninstall. Its first band can be requested immediately.
     fn install(&mut self, frame: &Frame, absolute: bool, invert: bool) -> Paint;
@@ -118,17 +120,30 @@ pub fn composite<B: Bitmap, S: Scratch>(
     art: Overlay<'_>,
     scratch: &mut S,
     out: &mut impl Bands,
-    paint: impl FnOnce(&mut Frame, &mut S) -> Paint,
+    mut paint: impl FnMut(&mut Frame, &mut S) -> Paint,
 ) -> Paint {
     let gray = !matches!(art, Overlay::Regular { gray: false });
     // Borrow each frame in its result slot to keep a second copy off the sleep stack.
     match background {
         Background::Page { invert } => {
-            let Ok(ref mut frame) = Frame::overlay(screen) else {
+            if !matches!(art, Overlay::Png(png) if png.dense(screen)) {
+                let Ok(ref mut frame) = Frame::overlay(screen) else {
+                    return Err(Refused);
+                };
+                let drawn = paint(frame, scratch);
+                if !frame.failed {
+                    drawn?;
+                    return frame.show(panel, gray, invert, scratch, out);
+                }
+                // The blocks go back. The whole panel needs less than they would.
+            }
+            let Ok(ref mut frame) = Frame::page(screen, scratch) else {
                 return Err(Refused);
             };
+            scratch.because(Reason::Page);
+            out.copy_background(frame, invert)?;
             paint(frame, scratch)?;
-            frame.show(panel, gray, invert, out)
+            frame.show(panel, gray, false, scratch, out)
         }
         Background::Cover { original, reopen } => {
             // Allocation checks on the composite path follow the second open
@@ -140,6 +155,9 @@ pub fn composite<B: Bitmap, S: Scratch>(
                 }
                 Ok(source)
             };
+            if panel.inverted {
+                scratch.because(Reason::Panel);
+            }
             let supported = panel.direct || panel.absolute;
             let gray = gray || (original.gray && screen.original(supported));
             let Ok(ref frame) = Frame::cover(
@@ -157,7 +175,7 @@ pub fn composite<B: Bitmap, S: Scratch>(
             ) else {
                 return Err(Refused);
             };
-            frame.show(panel, gray, false, out)
+            frame.show(panel, gray, false, scratch, out)
         }
     }
 }
@@ -174,27 +192,38 @@ pub fn bitmap<B: Bitmap>(
     if pass == BitmapPass::Standalone {
         out.blank();
     }
+    scratch.because(Reason::Panel);
     if panel.inverted {
         return Err(Refused);
     }
+    scratch.because(Reason::Unreadable);
     let frame = Frame::plain(screen, original, scratch, reopen)?;
     frame.show(
         panel,
         original.gray && screen.filter == Filter::None,
         screen.filter == Filter::Inverted,
+        scratch,
         out,
     )
 }
 
 impl Frame {
-    pub fn show(&self, panel: &Panel, gray: bool, invert: bool, out: &mut impl Bands) -> Paint {
+    pub fn show(
+        &self,
+        panel: &Panel,
+        gray: bool,
+        invert: bool,
+        scratch: &mut impl Scratch,
+        out: &mut impl Bands,
+    ) -> Paint {
+        scratch.because(Reason::Panel);
         let mode = if panel.ssd {
             Base::Absolute
         } else {
             Base::Direct
         };
         let supported = panel.supports(mode);
-        let overlay = self.mask != 0;
+        let overlay = self.mask != 0 || self.page;
         let relative = gray
             && !(if overlay { supported } else { panel.absolute })
             && panel.ultra_x4
@@ -202,9 +231,12 @@ impl Frame {
         if self.failed || (gray && !relative && !supported) {
             return Err(Refused);
         }
-        if overlay {
+        if self.mask != 0 {
+            scratch.because(Reason::Page);
             out.prepare_background()?;
         }
+        // The band source needs one band of memory.
+        scratch.because(Reason::Memory);
         if gray && !relative {
             out.pass(Plane::Lsb);
         }
@@ -217,6 +249,7 @@ impl Frame {
             },
             invert,
         )?;
+        scratch.because(Reason::Panel);
         let result = if !gray {
             out.half();
             Ok(())

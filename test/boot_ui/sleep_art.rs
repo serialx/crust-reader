@@ -395,6 +395,9 @@ impl Bands for Display {
     fn reset_background(&mut self) {
         self.events.push_str("reset ");
     }
+    fn copy_background(&mut self, _: &mut Frame, _: bool) -> Paint {
+        self.record("copy")
+    }
     fn pass(&mut self, p: Plane) {
         self.events.push_str(match p {
             Plane::Lsb => "pass1 ",
@@ -426,6 +429,34 @@ fn band_traces() -> Vec<String> {
     })
     .unwrap();
     let art = Frame::overlay(screen).unwrap();
+    let page = Frame::page(screen, &mut Heap::default()).unwrap();
+    for board in 0..3 {
+        for gray in [false, true] {
+            let panel = Panel {
+                ssd: board == 0,
+                ultra_x4: board == 2,
+                inverted: false,
+                absolute: board == 0,
+                direct: board == 1,
+            };
+            // The same transfers as a sparse overlay. The page is already in the frame.
+            let events = |frame: &Frame| {
+                let mut out = Display::default();
+                frame
+                    .show(&panel, gray, false, &mut Heap::default(), &mut out)
+                    .unwrap();
+                (out.events, out.installed)
+            };
+            let (sparse, installed) = events(&art);
+            assert_eq!(
+                events(&page),
+                (
+                    sparse.strip_prefix("prepare ").unwrap().to_owned(),
+                    installed
+                )
+            );
+        }
+    }
     for source in [&frame, &art] {
         for gray in [false, true] {
             for board in 0..3 {
@@ -444,7 +475,9 @@ fn band_traces() -> Vec<String> {
                                 fail,
                                 ..Display::default()
                             };
-                            let ok = source.show(&panel, gray, false, &mut out).is_ok();
+                            let ok = source
+                                .show(&panel, gray, false, &mut Heap::default(), &mut out)
+                                .is_ok();
                             result.push(out.events + if ok { "ok" } else { "err" });
                         }
                     }
@@ -704,6 +737,186 @@ fn png_planes_match_direct_decoder_and_progress() {
                 unsafe { png.decode(&io.services(), &mut frame, &mut Heap::default()) }.is_err()
             );
         }
+    }
+}
+
+/// Physical rows of a page, and a sparse overlay and a whole panel over them.
+#[test]
+fn whole_panel_equals_sparse_blocks() {
+    for (w, h) in [(528, 792), (480, 800), (792, 528), (800, 480)] {
+        let screen = screen(w, h, false);
+        for orientation in 0..4u8 {
+            let (pw, ph) = if orientation & 1 == 0 { (h, w) } else { (w, h) };
+            let stride = pw as usize / 8;
+            let page: Vec<u8> = (0..stride * ph as usize)
+                .map(|i| (i * i / 7 + i * 13) as u8)
+                .collect();
+            let draw = |frame: &mut Frame, heap: &mut Heap| {
+                for y in h / 4..h * 3 / 4 {
+                    for x in (y % 5..w).step_by(3) {
+                        frame.pixel(x, y, ((x + y) / 3 % 4) as u8, heap);
+                    }
+                }
+            };
+            let mut heap = Heap::default();
+            let mut sparse = Frame::overlay(screen).unwrap();
+            draw(&mut sparse, &mut heap);
+            // The blocks never cost more than the largest panel.
+            let mut tall = Frame::overlay(screen).unwrap();
+            let mut heap = Heap::default();
+            for y in 0..h {
+                tall.pixel(0, y, 0, &mut heap);
+            }
+            let block = heap.sizes[0];
+            let blocks: usize = heap.sizes.iter().sum();
+            assert!(blocks <= 528 / 4 * 792 && blocks + block > 528 / 4 * 792);
+            for invert in [false, true] {
+                let mut heap = Heap::default();
+                let mut whole = Frame::page(screen, &mut heap).unwrap();
+                // In pieces of at most 8 KiB.
+                assert_eq!(heap.sizes.iter().sum::<usize>(), (w * h / 4) as usize);
+                assert!(heap.sizes.iter().all(|&n| n <= 8192));
+                for (i, rows) in page.chunks(stride * 80).enumerate() {
+                    whole.background(orientation, i as i32 * 80, stride, rows, invert);
+                }
+                draw(&mut whole, &mut heap);
+                for (mode, absolute) in [
+                    (0, false),
+                    (0, true),
+                    (1, true),
+                    (2, true),
+                    (1, false),
+                    (2, false),
+                ] {
+                    let paint = |frame: &Frame, background, invert| {
+                        let mut bytes = vec![0x33; page.len()];
+                        let target = Target {
+                            orientation,
+                            ..target(&mut bytes, pw, ph, mode)
+                        };
+                        unsafe { frame.paint(target, background, invert, absolute) }.unwrap();
+                        bytes
+                    };
+                    assert!(
+                        paint(&sparse, Some(&page[..]), invert) == paint(&whole, None, false),
+                        "{w}x{h} orientation {orientation} mode {mode} absolute {absolute}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn tall_overlays_use_the_whole_panel() {
+    for (w, h, limit) in [(528, 792, 528), (480, 800, 533)] {
+        let screen = screen(w, h, false);
+        let dense = |w, h| Png::new(screen, w, h).unwrap().dense(screen);
+        assert!(!dense(96, 128));
+        assert!(!dense(300, limit - 32));
+        assert!(dense(300, limit + 32));
+        assert!(dense(w, h));
+        assert!(dense(2 * w, 2 * h));
+        assert!(!dense(2 * w, h / 2));
+    }
+}
+
+/// Refuse each allocation once. The overlay is shown in the smaller frame, or
+/// the reason is memory. A damaged file and a lost page have their own reasons.
+#[test]
+fn refused_overlays_name_the_reason() {
+    #[derive(Default)]
+    struct Why {
+        heap: Heap,
+        limit: usize,
+        why: Reason,
+    }
+    impl Scratch for Why {
+        fn admit(&mut self, len: usize) -> Paint {
+            if self.limit != 0 && self.heap.sizes.iter().sum::<usize>() + len > self.limit {
+                return Err(Refused);
+            }
+            self.heap.admit(len)
+        }
+        fn because(&mut self, why: Reason) {
+            self.why = why;
+        }
+    }
+    let screen = screen(528, 792, false);
+    let panel = Panel {
+        ssd: false,
+        ultra_x4: false,
+        inverted: false,
+        absolute: true,
+        direct: true,
+    };
+    let run = |scratch: &mut Why, fail: &'static str, damaged: bool| {
+        let mut out = Display {
+            fail,
+            ..Display::default()
+        };
+        let mut background = Background::Page { invert: false };
+        if false {
+            // Name the type of the cover that this test does not have.
+            background = Background::Cover {
+                original: header(1, 1, 1, false),
+                reopen: || Err::<Rows, _>(Refused),
+            };
+        }
+        let result = composite(
+            screen,
+            &panel,
+            background,
+            Overlay::Alpha,
+            scratch,
+            &mut out,
+            |frame, scratch| {
+                scratch.because(Reason::Unreadable);
+                for y in 0..792 {
+                    frame.pixel(0, y, 0, scratch);
+                }
+                if damaged {
+                    Err(Refused)
+                } else {
+                    Ok(())
+                }
+            },
+        );
+        (result, out.events)
+    };
+    let shown = "pass1 install direct lsb pass2 msb gray drop ";
+    let mut plenty = Why::default();
+    assert_eq!(
+        run(&mut plenty, "", false),
+        (Ok(()), format!("copy {shown}"))
+    );
+    // 33 blocks fit in the memory of the whole panel. The next one does not.
+    assert_eq!(
+        plenty.heap.sizes.iter().sum::<usize>(),
+        33 * 16 * 198 + 528 / 4 * 792
+    );
+    // One block is refused: the whole panel is tried after the blocks are free.
+    let mut short = Why::default();
+    short.heap.fail = 20;
+    assert_eq!(
+        run(&mut short, "", false),
+        (Ok(()), format!("copy {shown}"))
+    );
+    let mut none = Why {
+        limit: 3000,
+        ..Why::default()
+    };
+    assert_eq!(run(&mut none, "", false), (Err(Refused), String::new()));
+    assert_eq!(none.why, Reason::Memory);
+    for (fail, damaged, why) in [
+        ("", true, Reason::Unreadable),
+        ("copy", false, Reason::Page),
+        ("install", false, Reason::Memory),
+        ("direct", false, Reason::Panel),
+    ] {
+        let mut scratch = Why::default();
+        assert!(run(&mut scratch, fail, damaged).0.is_err());
+        assert_eq!(scratch.why, why);
     }
 }
 

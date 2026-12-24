@@ -216,7 +216,7 @@ impl Buffered for Pass<'_, '_, '_> {
 pub(super) fn wallpaper(device: &Device, screen: art::Screen, panel: &art::Panel) -> bool {
     art::Artwork {
         card: &Card(device.app),
-        scratch: &mut Scratch,
+        scratch: &mut Scratch::default(),
         out: &mut Canvas { device, screen },
         screen,
         panel,
@@ -226,7 +226,7 @@ pub(super) fn wallpaper(device: &Device, screen: art::Screen, panel: &art::Panel
 pub(super) fn overlay(device: &Device, screen: art::Screen, panel: &art::Panel) -> bool {
     art::Artwork {
         card: &Card(device.app),
-        scratch: &mut Scratch,
+        scratch: &mut Scratch::default(),
         out: &mut Canvas { device, screen },
         screen,
         panel,
@@ -242,7 +242,7 @@ pub(super) fn cover(
 ) -> art::Cover {
     art::Artwork {
         card: &Card(device.app),
-        scratch: &mut Scratch,
+        scratch: &mut Scratch::default(),
         out: &mut Canvas { device, screen },
         screen,
         panel,

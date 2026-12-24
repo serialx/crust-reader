@@ -44,15 +44,37 @@ impl Screen {
 pub struct Refused;
 pub type Paint<T = ()> = Result<T, Refused>;
 
+/// Why a picture was left out. xp_native_sleep_left_out has the same order.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Reason {
+    /// There is no such file. This alone is not worth a message.
+    #[default]
+    Missing,
+    /// The file is damaged or has an unsupported format.
+    Unreadable,
+    Memory,
+    /// The page behind the picture cannot be drawn again.
+    Page,
+    /// The panel, its polarity or its band source did not accept the picture.
+    Panel,
+}
+
 // Allocation is injectable so the host can refuse individual row windows.
 pub trait Scratch {
     fn admit(&mut self, len: usize) -> Paint;
+    /// The last reason before a failure is the one that counts.
+    fn because(&mut self, _: Reason) {}
+    /// The picture at this path is not shown. No path: there was none to try.
+    fn left_out(&mut self, _: Option<&core::ffi::CStr>) {}
 }
 
 fn zeroed(scratch: &mut impl Scratch, len: usize) -> Paint<Vec<u8>> {
-    scratch.admit(len)?;
     let mut data = Vec::new();
-    data.try_reserve_exact(len).map_err(|_| Refused)?;
+    if scratch.admit(len).is_err() || data.try_reserve_exact(len).is_err() {
+        scratch.because(Reason::Memory);
+        return Err(Refused);
+    }
     data.resize(len, 0);
     Ok(data)
 }

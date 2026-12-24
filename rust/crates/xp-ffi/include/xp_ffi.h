@@ -1594,8 +1594,9 @@ typedef struct {
 bool xp_png_dimensions(void*, XpPngRead, uint32_t size, uint32_t* width, uint32_t* height);
 bool xp_png_render(const XpPngServices*, const XpImageConfig*, bool cache);
 // The callback lends one packed 2-bit logical row for the duration of a decoder scanline.
-bool xp_png_overlay(const XpPngServices*, const XpImageConfig*, void* owner, uint8_t* (*row)(void*, int32_t),
-                    uint8_t* (*coverage)(void*, int32_t));
+// Returns 0 when the picture is complete, 1 for a file it cannot decode, 2 without memory.
+uint8_t xp_png_overlay(const XpPngServices*, const XpImageConfig*, void* owner, uint8_t* (*row)(void*, int32_t),
+                       uint8_t* (*coverage)(void*, int32_t));
 // Optional exclusive framebuffer scratch loan, aligned to sizeof(uintptr_t).
 size_t xp_png_scratch_size(void);
 bool xp_png_bmp(const XpPngServices*, const XpPngBmpConfig*, uint8_t* scratch, size_t scratch_len);

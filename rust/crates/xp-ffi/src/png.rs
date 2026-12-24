@@ -144,7 +144,16 @@ pub unsafe extern "C" fn xp_png_render(
         return false;
     }
     let mut sink = *services;
-    render(*services, *config, cache, &mut sink)
+    render(*services, *config, cache, &mut sink).is_ok()
+}
+
+/// The result of xp_png_overlay. Zero is success.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Fault {
+    None,
+    Data,
+    Memory,
 }
 
 unsafe fn render(
@@ -152,10 +161,10 @@ unsafe fn render(
     config: image::Config,
     cache: bool,
     sink: &mut impl Sink,
-) -> bool {
+) -> Result<(), Fault> {
     let Some(info) = png::info(&mut input, Mode::Frame) else {
         input.diagnostic(Diagnostic::Open, 0, 0, 0, 0);
-        return false;
+        return Err(Fault::Data);
     };
     if info.width == 0
         || info.height == 0
@@ -164,7 +173,7 @@ unsafe fn render(
         || u64::from(info.width) * u64::from(info.height) > 8388608
     {
         input.diagnostic(Diagnostic::FrameDimensions, info.width, info.height, 0, 0);
-        return false;
+        return Err(Fault::Data);
     }
     input.diagnostic(
         Diagnostic::FrameFormat,
@@ -176,13 +185,17 @@ unsafe fn render(
     let Some(mut pipeline) =
         Pipeline::new(config, info.width as i32, info.height as i32, false, sink)
     else {
-        return false;
+        return Err(Fault::Data);
     };
     let Some(mut decoder) = png::Decoder::new(info, Mode::Frame, &mut input) else {
-        return false;
+        return Err(if info.frame_supported() {
+            Fault::Memory
+        } else {
+            Fault::Data
+        });
     };
     if !pipeline.prepare(sink) {
-        return false;
+        return Err(Fault::Memory);
     }
     if cache && config.alpha == 0 && !pipeline.start_cache(sink) {
         input.diagnostic(Diagnostic::Cache, 0, 0, 0, 0);
@@ -209,7 +222,11 @@ unsafe fn render(
     }
     let success = ok && pipeline.success();
     pipeline.abort(sink);
-    success
+    if success {
+        Ok(())
+    } else {
+        Err(Fault::Data)
+    }
 }
 
 // The panel and packed cover share one decoder. The pixel loop stays specialized per output.
@@ -293,16 +310,16 @@ pub(crate) mod overlay {
         owner: *mut c_void,
         row: Option<Row>,
         coverage: Option<Row>,
-    ) -> bool {
+    ) -> Fault {
         let (Some(io), Some(config), Some(row)) = (services.as_ref(), config.as_ref(), row) else {
-            return false;
+            return Fault::Data;
         };
         if io.target.is_some()
             || config.alpha == 0
             || config.screen_width <= 0
             || config.screen_height <= 0
         {
-            return false;
+            return Fault::Data;
         }
         let mut dest = Packed {
             io: *io,
@@ -314,7 +331,11 @@ pub(crate) mod overlay {
             stride: (config.screen_width as usize).div_ceil(4),
             failed: false,
         };
-        render(*io, *config, false, &mut dest) && !dest.failed
+        let drawn = render(*io, *config, false, &mut dest);
+        if dest.failed {
+            return Fault::Memory;
+        }
+        drawn.err().unwrap_or(Fault::None)
     }
 }
 

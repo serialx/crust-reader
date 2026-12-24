@@ -570,6 +570,36 @@ impl art::Bands for Output<'_, '_> {
             p.reset()
         }
     }
+    #[inline(never)]
+    fn copy_background(&mut self, frame: &mut art::Frame, invert: bool) -> Paint {
+        let Some(rows) = self.previous.as_deref_mut() else {
+            return Ok(());
+        };
+        if matches!(rows, Rows::Empty) {
+            return Ok(());
+        }
+        let (page, _) = target().ok_or(Refused)?;
+        if !rows.prepare() {
+            return Err(Refused);
+        }
+        let g = geometry();
+        for first in (0..g.height).step_by(80) {
+            let count = 80.min(g.height - first) as i32;
+            let band = rows.band(first as i32, count).ok_or(Refused)?;
+            frame.background(
+                page.glyphs.orientation,
+                first as i32,
+                g.stride,
+                band,
+                invert,
+            );
+        }
+        // The decoder needs this memory in one piece, also what the glyphs of the
+        // status bar hold. Another picture can ask for the page again.
+        rows.park();
+        sleep::Host::release_fonts(self.device);
+        Ok(())
+    }
     fn pass(&mut self, plane: Plane) {
         self.pass = plane as u8;
         if let Some(owner) = self.installed.as_ref().and_then(|i| i.0.as_ref()) {
@@ -586,6 +616,7 @@ impl art::Bands for Output<'_, '_> {
         let previous = self
             .previous
             .as_deref_mut()
+            .filter(|_| frame.sparse())
             .map_or(ptr::null_mut(), ptr::from_mut);
         let content = Image {
             frame,
@@ -634,7 +665,7 @@ pub(super) fn artwork<'a, 'b>(
     previous: Option<&'a mut Previous>,
 ) -> Artwork<'a, 'b> {
     Artwork {
-        scratch: Scratch,
+        scratch: Scratch::default(),
         card: card::Card(device.app),
         out: Output {
             device,

@@ -819,6 +819,7 @@ import xp_native_sleep_facts # Sample live settings, orientation, dimensions and
 import xp_native_sleep_gray_base # Start the selected direct or absolute gray pass.
 import xp_native_sleep_gray_tag # Borrow the panel levels tag for the existing cache key.
 import xp_native_sleep_is_directory # Read the open entry kind.
+import xp_native_sleep_left_out # Log the path and the reason of a sleep picture that is not shown. The path is borrowed for the call.
 import xp_native_sleep_log # Keep the native activity enter and exit diagnostics.
 import xp_native_sleep_logo # Borrow the resident logo bitmap.
 import xp_native_sleep_modified # Read the HAL modification time for the wallpaper key.

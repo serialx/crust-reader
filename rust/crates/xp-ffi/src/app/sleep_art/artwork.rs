@@ -160,12 +160,38 @@ fn wallpaper<C: Storage>(
     })
 }
 
-fn probe<C: Storage>(card: &C, screen: Screen, path: &CStr) -> Paint<Png> {
+fn probe<C: Storage>(
+    card: &C,
+    screen: Screen,
+    path: &CStr,
+    scratch: &mut impl Scratch,
+) -> Paint<Png> {
     if !card.exists(path) {
         return Err(Refused);
     }
+    scratch.because(Reason::Unreadable);
     let mut file = card.open(path).ok_or(Refused)?;
     unsafe { Png::probe(screen, &card.png(&mut file)?) }
+}
+
+/// Try each overlay. A picture that is there but not shown leaves a message.
+fn overlays<C: Storage, S: Scratch>(
+    card: &C,
+    scratch: &mut S,
+    mut draw: impl FnMut(&CStr, &mut S) -> Paint,
+) -> bool {
+    scratch.because(Reason::Missing);
+    let shown = files::paint(card, Kind::Overlay, |path| {
+        let shown = draw(path, scratch).is_ok();
+        if !shown {
+            scratch.left_out(Some(path));
+        }
+        shown
+    });
+    if !shown {
+        scratch.left_out(None);
+    }
+    shown
 }
 
 #[cfg(feature = "display-uc8253")]
@@ -179,7 +205,7 @@ impl<C: Storage, S: Scratch, D: Bands> Artwork<'_, C, S, D> {
 
     #[inline(never)]
     fn plain(&mut self, path: &CStr, h: Header, source: Source, pass: BitmapPass) -> Paint {
-        bitmap(
+        let shown = bitmap(
             pass,
             self.screen,
             self.panel,
@@ -187,7 +213,11 @@ impl<C: Storage, S: Scratch, D: Bands> Artwork<'_, C, S, D> {
             self.scratch,
             || open(self.card, path, source),
             self.out,
-        )
+        );
+        if shown.is_err() {
+            self.scratch.left_out(Some(path));
+        }
+        shown
     }
 
     /// Call after book_owner::sleep::lookup returns and its codec loan closes.
@@ -215,8 +245,17 @@ impl<C: Storage, S: Scratch, D: Bands> Artwork<'_, C, S, D> {
 
     #[inline(never)]
     fn overlay(&mut self, cover: Option<&(&CStr, Header)>, invert: bool) -> bool {
-        files::paint(self.card, Kind::Overlay, |path| {
-            self.layer(path, cover, invert).is_ok()
+        let (card, screen, panel) = (self.card, self.screen, self.panel);
+        let out = &mut *self.out;
+        overlays(card, self.scratch, |path, scratch| {
+            Artwork {
+                card,
+                scratch,
+                out: &mut *out,
+                panel,
+                screen,
+            }
+            .layer(path, cover, invert)
         })
     }
 
@@ -232,7 +271,7 @@ impl<C: Storage, S: Scratch, D: Bands> Artwork<'_, C, S, D> {
             },
         };
         if files::png(path.to_bytes()) {
-            let png = probe(card, screen, path)?;
+            let png = probe(card, screen, path, self.scratch)?;
             return composite(
                 screen,
                 self.panel,
@@ -247,6 +286,7 @@ impl<C: Storage, S: Scratch, D: Bands> Artwork<'_, C, S, D> {
             );
         }
         let mut file = card.open(path).ok_or(Refused)?;
+        self.scratch.because(Reason::Unreadable);
         if let Some(mut pixels) = alpha(&mut file, self.scratch)? {
             return composite(
                 screen,
@@ -311,39 +351,29 @@ fn on_buffer<C: Storage>(
     over_cover: bool,
     gray_cover: bool,
 ) -> Paint {
-    files::paint(card, Kind::Overlay, |path| {
+    overlays(card, scratch, |path, scratch| {
         if files::png(path.to_bytes()) {
-            return probe(card, screen, path).is_ok_and(|png| {
-                buffered(
-                    &mut out.foreground(Foreground::Png(path, png), gray_cover),
-                    screen,
-                    Layer::Png { over_cover },
-                    gray_cover,
-                    base,
-                )
-                .is_ok()
-            });
+            let png = probe(card, screen, path, scratch)?;
+            return buffered(
+                &mut out.foreground(Foreground::Png(path, png), gray_cover),
+                screen,
+                Layer::Png { over_cover },
+                gray_cover,
+                base,
+            );
         }
-        let Some(mut file) = card.open(path) else {
-            return false;
-        };
-        match alpha(&mut file, scratch) {
-            Err(_) => return false,
-            Ok(Some(pixels)) => {
-                return buffered(
-                    &mut out.foreground(Foreground::Alpha(pixels), gray_cover),
-                    screen,
-                    Layer::Alpha,
-                    gray_cover,
-                    base,
-                )
-                .is_ok()
-            }
-            Ok(None) => {}
+        let mut file = card.open(path).ok_or(Refused)?;
+        scratch.because(Reason::Unreadable);
+        if let Some(pixels) = alpha(&mut file, scratch)? {
+            return buffered(
+                &mut out.foreground(Foreground::Alpha(pixels), gray_cover),
+                screen,
+                Layer::Alpha,
+                gray_cover,
+                base,
+            );
         }
-        if file.parse(Source::Ready).is_err() {
-            return false;
-        }
+        file.parse(Source::Ready)?;
         let gray = file.header().gray;
         let mut bound = out.foreground(Foreground::Regular(&mut file), gray_cover);
         buffered(
@@ -353,7 +383,6 @@ fn on_buffer<C: Storage>(
             gray_cover,
             base,
         )
-        .is_ok()
     })
     .then_some(())
     .ok_or(Refused)

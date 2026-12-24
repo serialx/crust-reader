@@ -134,6 +134,15 @@ impl<R: Recipe> Rows<R> {
         *self = Self::Empty;
     }
 
+    /// Give the pixels back, but keep the recipe for another picture.
+    pub fn park(&mut self) {
+        if let Self::Repeatable { pixels, recipe } = self {
+            if let Some(old) = pixels.take() {
+                recipe.release_pixels(old);
+            }
+        }
+    }
+
     pub fn release_pixels_into(&mut self, background: &mut Self) {
         if let Self::Repeatable { pixels, recipe } = self {
             if let Some(old) = pixels.take() {

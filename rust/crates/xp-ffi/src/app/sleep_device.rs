@@ -52,6 +52,7 @@ extern "C" {
     fn xp_native_sleep_normalize();
     fn xp_native_sleep_vcom();
     fn xp_native_sleep_log(enter: bool);
+    fn xp_native_sleep_left_out(path: *const core::ffi::c_char, why: u8);
     fn xp_native_sleep_product() -> *const core::ffi::c_char;
     fn xp_native_sleep_gray_base(direct: bool) -> bool;
 }
@@ -101,10 +102,28 @@ struct Device<'a> {
     app: &'a App,
     screen: &'a Screen,
 }
-struct Scratch;
+#[derive(Default)]
+struct Scratch {
+    why: art::Reason,
+    said: bool,
+}
 impl art::Scratch for Scratch {
     fn admit(&mut self, _: usize) -> art::Paint {
         Ok(())
+    }
+    fn because(&mut self, why: art::Reason) {
+        self.why = why;
+    }
+    #[inline(never)]
+    fn left_out(&mut self, path: Option<&CStr>) {
+        let why = core::mem::take(&mut self.why);
+        let path = match path {
+            Some(_) if why == art::Reason::Missing => return,
+            None if self.said => return,
+            path => path.map_or(core::ptr::null(), CStr::as_ptr),
+        };
+        self.said = true;
+        unsafe { xp_native_sleep_left_out(path, why as u8) }
     }
 }
 impl Device<'_> {

@@ -221,6 +221,12 @@ impl Bands for PanelTrace {
     fn reset_background(&mut self) {
         self.trace.borrow_mut().push_str("reset ");
     }
+    fn copy_background(&mut self, frame: &mut Frame, invert: bool) -> Paint {
+        // The page that install() lends to a sparse frame.
+        let page = vec![0x5a; (W * H / 8) as usize];
+        frame.background(3, 0, W as usize / 8, &page, invert);
+        Ok(())
+    }
     fn pass(&mut self, _: Plane) {}
     fn install(&mut self, f: &Frame, absolute: bool, invert: bool) -> Paint {
         assert!(self.bytes.is_empty());
@@ -239,6 +245,7 @@ impl Bands for PanelTrace {
 
 pub fn compare<'a>(lines: &mut impl Iterator<Item = &'a str>, overlay: Vec<u8>, hash: u64) {
     let mut plain = String::new();
+    let mut overlaid = String::new();
     for case in [
         "custom", "hit", "write", "cover", "overlay", "both", "plain", "broken", "missing", "fault",
     ] {
@@ -288,6 +295,9 @@ pub fn compare<'a>(lines: &mut impl Iterator<Item = &'a str>, overlay: Vec<u8>, 
                 if case == "cover" {
                     plain = out.bytes.clone();
                 }
+                if case == "overlay" {
+                    overlaid = out.bytes.clone();
+                }
                 allocations = heap.sizes.len();
                 assert!(allocations <= 32);
                 let report = format!(
@@ -312,6 +322,9 @@ pub fn compare<'a>(lines: &mut impl Iterator<Item = &'a str>, overlay: Vec<u8>, 
                             .map(|s| s.chars().take(90).collect::<String>())
                     );
                 }
+            } else if ok && case == "overlay" {
+                // A refused block moves the overlay to the whole panel, with the same bytes.
+                assert_eq!(out.bytes, overlaid);
             } else if ok {
                 assert_eq!(case, "both");
                 assert_eq!(out.bytes, plain);

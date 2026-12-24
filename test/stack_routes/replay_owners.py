@@ -552,7 +552,9 @@ def check_joined_sites(sites):
         (popups.OPERATIONS["releasePixels"], "detached", {"releasePixels"}),
         ("SerialScreenshotState writeSerialScreenshot", "detached", {"prepare", "release", "band"}),
         ("<xp_ui::boot::sleep::rows::Rows<", "sleep", {"prepare", "release", "band"}),
-        ("xp_ui::boot::sleep::prepare_artwork", "sleep", {"releasePixels"}),
+        # prepare_artwork and copy_background can share one release_pixels.
+        (("xp_ui::boot::sleep::prepare_artwork", "<xp_ffi::app::sleep_device::rows::Detached"),
+         "sleep", {"releasePixels"}),
         ("xp_option_paint", "option", {"band"}),
     ):
         seen = {s["kind"] for caller, group in sites.items() if caller.startswith(start)

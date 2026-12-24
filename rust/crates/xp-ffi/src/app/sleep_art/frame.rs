@@ -1,4 +1,4 @@
-use super::{bmp::Placed, Bitmap, Filter, Header, Paint, Refused, Scratch, Screen, Vec};
+use super::{bmp::Placed, Bitmap, Filter, Header, Paint, Reason, Refused, Scratch, Screen, Vec};
 #[cfg(feature = "display-uc8253")]
 use crate::image;
 use crate::png;
@@ -9,8 +9,13 @@ use core::{ffi::c_void, ptr};
 use xp_core::image::frame::Target;
 use xp_core::image::Config;
 
+/// All levels of the largest panel, 528 by 792 pixels of two bits.
+const SPARSE_LIMIT: usize = 528 / 4 * 792;
+
 /// A cover owns packed levels. An overlay owns sparse blocks with a separate
 /// coverage bit so an explicitly white pixel can erase the previous page.
+/// Over most of the panel that costs more than the panel itself, so there the
+/// frame starts as a copy of the page and the overlay replaces its levels.
 pub struct Frame {
     blocks: Vec<Vec<u8>>,
     x: i32,
@@ -20,6 +25,7 @@ pub struct Frame {
     lines: usize,
     stride: usize,
     pub(super) mask: usize,
+    pub(super) page: bool,
     pub(super) failed: bool,
 }
 
@@ -54,12 +60,63 @@ impl Frame {
             lines,
             stride,
             mask,
+            page: false,
             failed: false,
         })
     }
 
     pub fn overlay(screen: Screen) -> Paint<Self> {
         Self::new(0, 0, screen.width, screen.height, true)
+    }
+
+    /// All levels of the panel, white until `background` copies the page.
+    pub fn page(screen: Screen, scratch: &mut impl Scratch) -> Paint<Self> {
+        let mut frame = Self::new(0, 0, screen.width, screen.height, false)?;
+        frame.page = true;
+        frame.allocate(0..frame.height, scratch)?;
+        for block in &mut frame.blocks {
+            block.fill(255);
+        }
+        Ok(frame)
+    }
+
+    /// The panel source must add the page only below a sparse overlay.
+    #[cfg(feature = "display-uc8253")]
+    pub fn sparse(&self) -> bool {
+        self.mask != 0
+    }
+
+    /// Copy the black pixels of physical rows from `first` on. The rows hold
+    /// one bit per pixel, in the orientation of the panel target.
+    #[cfg(feature = "display-uc8253")]
+    pub fn background(
+        &mut self,
+        orientation: u8,
+        first: i32,
+        stride: usize,
+        rows: &[u8],
+        invert: bool,
+    ) {
+        let (width, height) = (self.width, self.height);
+        for (row, bytes) in (first..).zip(rows.chunks_exact(stride)) {
+            for (column, &byte) in (0..).step_by(8).zip(bytes) {
+                let mut black = if invert { byte } else { !byte };
+                while black != 0 {
+                    let bit = black.leading_zeros();
+                    black &= !(0x80 >> bit);
+                    let px = column + bit as i32;
+                    let (x, y) = match orientation {
+                        0 => (width - 1 - row, px),
+                        1 => (width - 1 - px, height - 1 - row),
+                        2 => (row, height - 1 - px),
+                        _ => (px, row),
+                    };
+                    if (0..width).contains(&x) && (0..height).contains(&y) {
+                        self.set(x, y, 0);
+                    }
+                }
+            }
+        }
     }
 
     fn allocate(&mut self, window: Range<i32>, scratch: &mut impl Scratch) -> Paint {
@@ -82,6 +139,12 @@ impl Frame {
         Ok(())
     }
 
+    /// One more sparse block would take more than the whole panel does.
+    fn full(&self) -> bool {
+        let used = self.blocks.iter().filter(|b| !b.is_empty()).count();
+        (used + 1) * self.lines * (self.stride + self.mask) > SPARSE_LIMIT
+    }
+
     fn row(&mut self, y: i32) -> &mut [u8] {
         let at = (y as usize % self.lines) * self.stride;
         &mut self.blocks[y as usize / self.lines][at..at + self.stride]
@@ -92,7 +155,7 @@ impl Frame {
             return Err(Refused);
         }
         if self.blocks[y as usize / self.lines].is_empty()
-            && (self.mask == 0 || self.allocate(y..y + 1, scratch).is_err())
+            && (self.mask == 0 || self.full() || self.allocate(y..y + 1, scratch).is_err())
         {
             self.failed = true;
             return Err(Refused);
@@ -366,6 +429,15 @@ impl Png {
             .ok_or(Refused)
     }
 
+    /// True when sparse blocks with coverage need more memory than the panel.
+    /// The picture is centered, and one that was scaled down fills the gap.
+    pub fn dense(&self, screen: Screen) -> bool {
+        let first = self.config.y.clamp(0, screen.height);
+        let blocks = (screen.height - first + 15) / 16 - first / 16;
+        let (width, height) = (screen.width as usize, screen.height as usize);
+        blocks as usize * 16 * (width.div_ceil(4) + width.div_ceil(8)) > width.div_ceil(4) * height
+    }
+
     pub fn new(screen: Screen, w: i32, h: i32) -> Paint<Self> {
         if !(1..=32767).contains(&w) || !(1..=32767).contains(&h) || w * h > 8388608 {
             return Err(Refused);
@@ -417,12 +489,13 @@ impl Png {
             let at = f.lines * f.stride + (y as usize % f.lines) * f.mask;
             unsafe { f.blocks[y as usize / f.lines].as_mut_ptr().add(at) }
         }
+        scratch.because(Reason::Unreadable);
         if (frame.width, frame.height) != (self.config.screen_width, self.config.screen_height) {
             return Err(Refused);
         }
         let coverage = (frame.mask != 0).then_some(mask::<S> as unsafe extern "C" fn(_, _) -> _);
         let mut loan = Loan { frame, scratch };
-        let ok = unsafe {
+        let drawn = unsafe {
             png::overlay::xp_png_overlay(
                 io,
                 &self.config,
@@ -431,6 +504,11 @@ impl Png {
                 coverage,
             )
         };
-        ok.then_some(()).ok_or(Refused)
+        match drawn {
+            png::Fault::None => return Ok(()),
+            png::Fault::Data => {}
+            png::Fault::Memory => scratch.because(Reason::Memory),
+        }
+        Err(Refused)
     }
 }

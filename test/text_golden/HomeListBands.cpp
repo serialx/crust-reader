@@ -28,6 +28,7 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 #include "../panel_reference/BandPaint.h"
 #include "../reader_lifecycle/legacy_reader_chrome_wire.h"
@@ -85,6 +86,8 @@ struct RustFacts {
 };
 extern "C" uint8_t xp_app_test_list_frame(const RustUpdate*, RustFacts*);
 extern "C" uint32_t xp_ui_plan_signature(const XpUiPlan*, uint32_t seed);
+extern "C" void xp_test_fail_allocation_after(size_t);
+extern "C" size_t xp_test_allocation_attempts();
 
 namespace {
 struct Fixture {
@@ -257,7 +260,8 @@ struct Fixture {
     renderer.pageTarget(page);
     std::vector<uint8_t> strip(residentpanel::bandBytes());
     auto shown = std::make_unique<std::array<decltype(display.pixels), 3>>();
-    const auto run = [&](bool pixels, size_t denied, RustFacts& facts) {
+    // `denied` is one request of the fixture. Rust requests fail from `exhausted` on.
+    const auto run = [&](bool pixels, size_t denied, size_t exhausted, RustFacts& facts) {
       resetClock();
       Lent lent{*this, {renderer, scene}};
       assert(lent.frame.collect(source, false));
@@ -282,32 +286,39 @@ struct Fixture {
                               strip.data(),
                               {(*shown)[0].data(), (*shown)[1].data(), (*shown)[2].data()}};
       screenHeap::beginSource(denied);
+      xp_test_fail_allocation_after(exhausted);
       const auto result = xp_app_test_list_frame(&update, &facts);
-      return std::pair{result, screenHeap::endSource()};
+      const auto blocks = xp_test_allocation_attempts();
+      xp_test_fail_allocation_after(SIZE_MAX);
+      return std::tuple{result, screenHeap::endSource(), blocks};
     };
     ++rustScenes;
     for (bool pixels : {false, true}) {
       RustFacts facts{};
-      const auto [result, attempts] = run(pixels, SIZE_MAX, facts);
+      const auto [result, attempts, blocks] = run(pixels, SIZE_MAX, SIZE_MAX, facts);
       if (result) std::fprintf(stderr, "Rust frame: %u\n", result);
       assert(!result && !facts.partial && display.pixels == untouched);
       assert(facts.signature == xp_ui_plan_signature(native.listPlan.get(), 2166136261u));
       assert(facts.bytes == xp_ui_plan_bytes(native.listPlan.get()) && facts.generation == native.fontGeneration);
       assert((*shown)[0] == list && (*shown)[1] == layered && (*shown)[2] == layered);
       if (!faults) continue;
-      assert(attempts >= 3);
-      for (size_t denied = 0; denied < attempts; ++denied) {
-        const auto [refused, reached] = run(pixels, denied, facts);
+      assert(attempts >= 3 && blocks >= 6);
+      for (size_t request = 0; request < attempts + blocks; ++request) {
+        const bool rust = request >= attempts;
+        const size_t denied = rust ? request - attempts : request;
+        const auto [refused, reached, asked] = run(pixels, rust ? SIZE_MAX : denied, rust ? denied : SIZE_MAX, facts);
         screenHeap::requireReleased();
-        // The memory error of any step, or a run whose first list was short and says so.
+        // The memory error of any step.
         const bool memory = refused && refused % 10 == 1;
-        if (!memory) std::fprintf(stderr, "Rust frame, request %zu of %zu: %u\n", denied, attempts, refused);
-        assert(memory && reached > denied && display.pixels == untouched);
-        ++rustRefusals;
+        if (!memory)
+          std::fprintf(stderr, "%s request %zu of %zu: %u\n", rust ? "Rust" : "Native", denied,
+                       rust ? blocks : attempts, refused);
+        assert(memory && (rust ? asked : reached) > denied && display.pixels == untouched);
+        ++(rust ? rustRefusals : nativeRefusals);
       }
     }
   }
-  unsigned rustScenes = 0, rustRefusals = 0;
+  unsigned rustScenes = 0, rustRefusals = 0, nativeRefusals = 0;
   void compare(const XpUiScene& scene, bool faults) {
     const auto bindings = this->bindings();
     assert(renderer.drawUiScene(scene, &bindings));
@@ -1545,5 +1556,6 @@ int main(int argc, char** argv) {
       settings(f);
     }
   }
-  printf("Matched %u lists with the Rust recorder and refused %u of its blocks\n", f.rustScenes, f.rustRefusals);
+  printf("Matched %u lists with the Rust recorder, refused at %u of its blocks and %u of the fixture\n", f.rustScenes,
+         f.rustRefusals, f.nativeRefusals);
 }

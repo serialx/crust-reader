@@ -501,8 +501,9 @@ def reader_writers(functions, blocks):
     require(stored == {READER_RECORD}, f"Review who fills the reader list record: {stored}")
 
     def callers(name):
-        mark = f'\t{functions[name]["address"]} <{name}>'
-        return {n for n, body in blocks.items() if mark in body}
+        # A caller more than 1 MiB away uses auipc and jalr. There the target is a comment.
+        mark = f'{functions[name]["address"]} <{name}>'
+        return {n for n, body in blocks.items() if "\t" + mark in body or "# " + mark in body}
 
     found = callers(READER_RECORD)
     if READER_BETWEEN in found:

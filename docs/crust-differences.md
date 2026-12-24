@@ -389,11 +389,14 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   counterclockwise landscape orientation. When memory was tight it was not saved
   in either landscape orientation, on the X3 and the X4. This is fixed after
   2.1.0-crust.4. CrossPoint 2.1.0 does not have this defect.
-- Up to 2.1.0-crust.4, going to sleep from the File Transfer page or the Calibre
-  page after a Wi-Fi join showed the "Going to sleep" message over an empty page
-  on the X3. After 2.1.0-crust.4 the page stays visible behind the message when
-  memory allows it, as in CrossPoint 2.1.0. If there is not enough memory to copy
-  the page, the background is white as before.
+- Up to 2.1.0-crust.4, going to sleep from the server page, the Calibre page or
+  the Hotspot page of File Transfer lost the page on the X3. The "Going to sleep"
+  message was over an empty page. After 2.1.0-crust.4 the page stays visible
+  behind the message when memory allows it, as in CrossPoint 2.1.0. If there is
+  not enough memory to copy the page, the background is white as before. The
+  refreshes of a kept Hotspot page changed with this. With Quick Resume there is
+  now one refresh at sleep and one fast refresh at wake, as in CrossPoint 2.1.0.
+  Before, there were three each time, and the first was a half refresh.
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

@@ -485,7 +485,6 @@ extern "C" bool xp_native_reader_white(PresentationSource::Use use, void* contex
   return ResidentImageFrame::replayWhite(nullptr, use, context, detached, false);
 }
 
-
 // The caller holds the render lock. A toolbar receipt stays in its arena and the blank viewer page is static.
 extern "C" void xp_native_source_publish(const PresentationSource* source) { renderer.publishPresentation(source); }
 extern "C" void xp_native_source_forget(const void* owner) { renderer.forgetDirectPresentation(owner); }

@@ -130,6 +130,13 @@ pub(super) struct NativeHost {
         not(feature = "simple-band-compare")
     ))]
     handoff_on_exit: Cell<bool>,
+    /// The command count of the last recorded frame. Its receipt follows the commands.
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    recorded: Cell<u8>,
 }
 impl Drop for NativeHost {
     fn drop(&mut self) {
@@ -291,6 +298,12 @@ unsafe impl Host for NativeHost {
             target_os = "none",
             not(feature = "simple-band-compare")
         ))]
+        self.recorded.set(scene.commands.len() as u8);
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "simple-band-compare")
+        ))]
         let mut storage = unsafe {
             super::startup::replay::menu::record(
                 scene.commands.as_ptr(),
@@ -394,6 +407,12 @@ pub(super) fn select() -> Option<super::Owner> {
             not(feature = "simple-band-compare")
         ))]
         handoff_on_exit: Cell::new(false),
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "simple-band-compare")
+        ))]
+        recorded: Cell::new(0),
     };
     Modes::try_new(host).map(|m| super::Owner::NetworkModes(StableOwner::from(m)))
 }
@@ -415,6 +434,12 @@ pub(super) fn create(object: NonNull<c_void>) -> Option<StableOwner<Modes>> {
             not(feature = "simple-band-compare")
         ))]
         handoff_on_exit: Cell::new(false),
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "simple-band-compare")
+        ))]
+        recorded: Cell::new(0),
     })?;
     let owner = StableOwner::from(owner);
     owner.host().adopted.set(true);
@@ -453,9 +478,12 @@ pub(super) fn exit(target: NonNull<Modes>) {
     ))]
     {
         if modes.host().handoff_on_exit.get() {
-            let (commands, capacity) = modes.command_range();
             unsafe {
-                super::startup::replay::menu::handoff(commands, capacity, &modes.rendered_state())
+                kept::keep(
+                    modes.command_range().0,
+                    modes.host().recorded.get(),
+                    modes.rendered_state(),
+                )
             };
         }
         super::scene::forget_command_source(modes.command_range());
@@ -484,34 +512,7 @@ mod tests;
 #[cfg(feature = "app-test")]
 mod capture;
 
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(feature = "simple-band-compare")
-))]
-/// # Safety
-/// The caller supplies a private array of 24 commands and synchronous layout and row services.
-#[no_mangle]
-unsafe extern "C" fn xp_join_network_commands(
-    commands: &mut [Command; 24],
-    state: &xp_ui::model::ListState,
-    layout: &Layout,
-    rows: &ModeRows,
-) -> u16 {
-    let mut shown = *state;
-    shown.pending_scroll = 0;
-    shown.follow = 0;
-    let Some(app) = app() else { return 0 };
-    xp_ui::network::modes::build(
-        commands,
-        &mut Default::default(),
-        shown,
-        *layout,
-        &mut Labels {
-            rows,
-            app: app.resources,
-        },
-        rows.count,
-    )
-    .map_or(0, |(_, used)| used as u16)
-}
+// The comparison build exports the callbacks but keeps no list.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg_attr(feature = "simple-band-compare", allow(dead_code))]
+mod kept;

@@ -84,7 +84,6 @@ def build(work):
     (work / "menu.inc").write_text("\n".join([
         definition(menu, "struct MenuRows {") + ";",
         definition(menu, "MenuRows* menuRows("), definition(menu, "void* recordMenu("), definition(menu, "bool deliverMenu("),
-        definition(menu, 'extern "C" void xp_native_join_network_handoff('),
         definition(menu, 'extern "C" void xp_native_menu_forget(')]))
     (work / "simple.inc").write_text("\n".join([
         *(definition(simple, "struct " + name + " ") + ";" for name in

@@ -208,8 +208,8 @@ mod app {
         true
     }
     #[no_mangle]
-    unsafe extern "C" fn handoff(commands: *const Command, count: usize, selected: i32) {
-        replay::menu::handoff(commands, count, &crate::model::ListState { selected });
+    unsafe extern "C" fn freeze_network(slot: *mut c_void, network: *mut c_void, commands: *const Command, count: usize, out: *mut c_void) -> bool {
+        replay::menu::freeze_network(slot, network, core::slice::from_raw_parts(commands, count), out)
     }
     #[no_mangle]
     unsafe extern "C" fn bind_qr(

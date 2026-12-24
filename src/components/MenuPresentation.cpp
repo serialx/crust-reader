@@ -5,7 +5,6 @@
 #include <Memory.h>
 #include <xp_ui_reader_chrome.h>
 
-#include "NavigationList.h"
 #include "SleepListSource.h"
 #include "activities/network/NetworkModeSelectionActivity.h"
 #include "fontIds.h"
@@ -72,34 +71,6 @@ MenuRows* menuRows(void* slot) {
   return reinterpret_cast<MenuRows*>(static_cast<uint8_t*>(slot) + sizeof(ListBandPresentation::Receipt));
 }
 
-// Rebuild the outgoing selector after its Rust owner and command storage have been released.
-extern "C" uint16_t xp_join_network_commands(XpUiCommand*, const XpUiListState*, const XpUiSettingsLayout*,
-                                             const XpNetworkModeRows*);
-
-class JoinNetworkOrigin final : public NavigationList {
-  const XpUiListState state;
-
- public:
-  JoinNetworkOrigin(GfxRenderer& renderer, const ListBandPresentation::Receipt& receipt, const XpUiListState& state)
-      : NavigationList(KIND, renderer, receipt), state(state) {}
-
- private:
-  static bool rebuild(NavigationList& kept, DetachedRows& out) {
-    auto& self = static_cast<JoinNetworkOrigin&>(kept);
-    auto activity = makeUniqueNoThrow<NetworkModeSelectionActivity>(self.renderer, mappedInputManager);
-    auto commands = makeUniqueNoThrow<XpUiCommand[]>(24);
-    if (!activity || !commands) return false;
-    XpUiSettingsLayout layout{};
-    activity->physicalLayout(layout);
-    const auto visible = activity->visibleRows();
-    const auto used = xp_join_network_commands(commands.get(), &self.state, &layout, &visible);
-    if (!used) return false;
-    const XpUiScene scene{commands.get(), nullptr, nullptr, 1, used, 0, 0, XP_UI_NONE, 0};
-    MenuRows rows{activity.get(), {}, nullptr};
-    return self.freeze(scene, rows.bindings(), MenuRows::freeze, out);
-  }
-  static constexpr Kind KIND = kindOf<JoinNetworkOrigin>(rebuild);
-};
 }  // namespace
 
 void* recordMenu(ListBandPresentation& frame, const XpUiScene& scene, void* slot, PresentationSource::Replay replay) {
@@ -134,18 +105,6 @@ bool deliverMenu(void* slot, const XpUiScene& scene, void* operands, Presentatio
   frame->replay(receipt);
   return frame->prepare(rows.bindings(), MenuRows::freeze, true) && frame->reproducesOriginal() &&
          ListBandPresentation::deliver(std::move(frame), visit, context, out);
-}
-
-extern "C" void xp_native_join_network_handoff(const XpUiCommand* commands, size_t count, const XpUiListState* state,
-                                               PresentationSource::Replay expected) {
-  const auto* source = renderer.presentationSource();
-  if (!source || source->replay != expected || source->owner != source || !commands) return;
-  const auto& receipt = *static_cast<const ListBandPresentation::Receipt*>(source->owner);
-  // Only the departing selector's own command tail may supply its origin.
-  if (receipt.commands > count || static_cast<const void*>(commands + receipt.commands) != source ||
-      !menuRows(source->owner)->network)
-    return;
-  NavigationList::handoff(renderer, new (std::nothrow) JoinNetworkOrigin(renderer, receipt, *state));
 }
 
 extern "C" void xp_native_menu_forget(const XpUiCommand* commands, size_t count) {

@@ -102,7 +102,7 @@ def main():
     }
     rows, other = theme_matrix(native, rust[0] | set(config["rustfill"]), slots, expected)
     from popup_ports import probe
-    probe(ports, theme_matrix, analyse.call_args.args, compare.call_args.args, slots, expected, "--fbf-compare" in sys.argv)
+    probe(ports, theme_matrix, analyse.call_args.args, compare.call_args.args, slots, expected)
     for (name, index), endpoints in rows.items():
         print(name, index, *sorted(endpoints))
     print("outside", *sorted(other))

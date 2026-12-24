@@ -19,20 +19,10 @@ struct NetworkModeSelectionActivity {
     return true;
   }
 };
-static int origin;
-struct JoinNetworkOrigin {
-  JoinNetworkOrigin(GfxRenderer&, const ListBandPresentation::Receipt& receipt, const XpUiListState& state) {
-    assert(receipt.commands == 4);
-    origin = state.selected;
-  }
-};
-struct NavigationList {
-  static void handoff(GfxRenderer&, JoinNetworkOrigin* next) { delete next; }
-};
 
 #include "menu.inc"
 extern "C" bool bind_menu(XpUiCommand*, size_t, XpUiCommand*, size_t, void*, const char* const*, SimpleBinding*);
-extern "C" void handoff(const XpUiCommand*, size_t, int);
+extern "C" bool freeze_network(void*, void*, const XpUiCommand*, size_t, DetachedRows*);
 
 static void checkMenu() {
   // A 72-byte native prefix plus ten host words. The RV32 assertions cover the three-slot target.
@@ -85,16 +75,26 @@ static void checkMenu() {
       xp_native_menu_forget(commands, 4);
       assert(renderer.current == &source);
       if (network) {
-        origin = -1;
-        handoff(commands + 1, 4, 7);
-        handoff(commands, 3, 8);
-        assert(origin == -1);
-        handoff(commands, 4 + spare, 2);
-        assert(origin == 2);
-      } else {
-        origin = -1;
-        handoff(commands, 4 + spare, 2);
-        assert(origin == -1);
+        // A kept menu lends a copy of the receipt with a new selector and rebuilt commands.
+        auto copy = *frame.history;
+        copy.source = {&copy, nullptr};
+        XpUiCommand rebuilt[4];
+        std::copy_n(commands, 4, rebuilt);
+        renderer.current = nullptr;
+        seen.clear();
+        assert(freeze_network(&copy, network, rebuilt, 4, &output) && output);
+        for (auto* text : {"Transfer", "Join", "S"}) assert(std::count(seen.begin(), seen.end(), text) == 1);
+        output.reset();
+        assert(!freeze_network(&copy, network, rebuilt, 3, &output) && !output);
+        for (auto fault : {"digest", "frame"}) {
+          scenario = fault;
+          attempts = 0;
+          deny = scenario == "frame";
+          assert(!freeze_network(&copy, network, rebuilt, 4, &output) && !output);
+          scenario.clear();
+          deny = 0;
+        }
+        renderer.current = &source;
       }
       labels[5] = "Edited";
       int calls = 0;

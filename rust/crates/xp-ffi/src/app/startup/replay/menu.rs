@@ -69,23 +69,42 @@ fn binding(slot: Raw) -> Binding {
     }
 }
 
-// Compare the supplied function as an identity only. The native origin owns
-// a copy of the viewport and never borrows the selector after handoff.
-#[cfg(not(feature = "simple-band-compare"))]
-pub(in crate::app) unsafe fn handoff(
-    commands: *const Command,
-    count: usize,
-    state: &xp_ui::model::ListState,
-) {
-    extern "C" {
-        fn xp_native_join_network_handoff(
-            commands: *const Command,
-            count: usize,
-            state: *const xp_ui::model::ListState,
-            expected: Replay,
-        );
-    }
-    xp_native_join_network_handoff(commands, count, state, xp_menu_replay);
+/// Freeze a rebuilt network menu into `out` if it still has the picture of the receipt in `slot`.
+pub(in crate::app) unsafe fn freeze_network(
+    slot: Raw,
+    network: Raw,
+    commands: &[Command],
+    out: Raw,
+) -> bool {
+    let mut rows = MenuRows {
+        network,
+        labels: [ptr::null(); 6],
+        cut: ptr::null_mut(),
+    };
+    binding(slot).deliver(
+        SimpleScreen::NetworkModes,
+        &Scene {
+            commands,
+            text: &[],
+            interactions: &[],
+            generation: 1,
+            refresh: Refresh::None,
+        },
+        &Paint {
+            context: ptr::from_mut(&mut rows).cast(),
+            clear: None,
+            text: None,
+            resource_valid: None,
+            resource: None,
+        },
+        Delivery {
+            visit: None,
+            context: ptr::null_mut(),
+            out,
+            repeat: false,
+            delivered: false,
+        },
+    )
 }
 
 // Overlays can visit a menu that is no longer the top source. Only the repeat

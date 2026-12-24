@@ -1,18 +1,18 @@
 """Fault probes on the compiled popup paths. Use the same arguments as theme_ports.py."""
 
 # RISC-V text section prefixes. Include data references, such as saved replay functions.
-ROOTS = dict(zip("CSDHJPNATG", (
+ROOTS = dict(zip("CSDHPNATG", (
     "EPUB.end_close", "Runtime.sleep_enter", "xp_native_dialog_begin",
-    "xp_native_home_band_replay", "xp_native_join_network_handoff", "xp_native_popup_band",
+    "xp_native_home_band_replay", "xp_native_popup_band",
     "xp_native_restore_navigation", "xp_native_simple_band_prepare",
     "xp_native_toolbar_prepare",
     "xp_settings_shell_theme_reload",
 )))
 ROOTS.update(U="xp_native_home_restore_cover_underlay", Z="XP_PLUGIN_OUTBOX")
 SITES = {
-    "CDHJPATG": ("_ZN20ListBandPresentation12recordPopups", "_ZN9BaseTheme11popupBounds",
+    "CDHPATG": ("_ZN20ListBandPresentation12recordPopups", "_ZN9BaseTheme11popupBounds",
                      "_ZN9BaseTheme10paintPopup", "_ZN9BaseTheme18paintPopupProgress"),
-    "CDHJAT": ("_ZN20ListBandPresentation7deliver", "_ZN20ListBandPresentation13restorePopups",
+    "CDHAT": ("_ZN20ListBandPresentation7deliver", "_ZN20ListBandPresentation13restorePopups",
                  "_ZN20ListBandPresentation11submitPopup"),
     "A": ("_ZZZN12_GLOBAL__N_110describeKoEPvRK11XpUiCommandR13SleepListLeaf",),
     # Every reader page and the viewer record their labels in Rust. Only the page below a list toolbar uses this.
@@ -26,7 +26,7 @@ SITES = {
 }
 
 
-def probe(ports, theme_matrix, args, comparison, slots, expected, fbf):
+def probe(ports, theme_matrix, args, comparison, slots, expected):
     native, rust, config, headers = args
     graph, definitions, symbols, tables, functions, data = native
     exports = rust[0] | set(config["rustfill"])
@@ -57,7 +57,7 @@ def probe(ports, theme_matrix, args, comparison, slots, expected, fbf):
             node, = matches
             target = "xp_probe" + site
             changed[node] = graph[node] | {target}
-            probes[target] = {ROOTS[key] for key in keys if not (fbf and key in "J")}
+            probes[target] = {ROOTS[key] for key in keys}
     faults = (changed, definitions, symbols, tables, functions, data)
     paths, _, _ = ports.analyse(faults, (rust[0] | probes.keys(), rust[1]), config, headers)
     errors, _ = ports.compare(paths, *comparison[1:])

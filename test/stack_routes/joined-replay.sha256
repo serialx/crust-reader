@@ -12,8 +12,8 @@ a3328ec4a08005c51ad3dfd34befc0e16e0317d2efa02e45feced685470140a8  rust/crates/xp
 3faf02372a4fbad66cdf868a83a707e98a42dc968e86382e4237bf0f24cc5676  rust/crates/xp-ffi/src/app/settings/section/clock/paint.rs
 09a3b8e0432bd717ecaec142b64543f6cfb1243d41cbda02a2c24b467eb7c9f8  rust/crates/xp-ffi/src/app/ble_settings.rs
 95d5197aca7d5e7d5f43a7ebb99cdc493332a2125c98e4cba661d48929ea891a  rust/crates/xp-ffi/src/app/ble_settings/paint.rs
-1febdc5a420a78c0bfa2c1ba4b3a3d547601045e1ef3b6e6254fa93a5d6e3d19  rust/crates/xp-ffi/src/app/startup/replay/menu.rs
-925fd599dfa881b09301e7392bc5bd3772f11b6117146d85bdf5750e8062f5e8  rust/crates/xp-ffi/src/app/network_modes.rs
+f848badde1331cfcccfa5c21143f1d32862bf6b14c760c07e7e6ebf2620acc5f  rust/crates/xp-ffi/src/app/startup/replay/menu.rs
+8c21466cd94c787ae4d7f15ea6926f91ebc74749569db833152f419dfb2cddc5  rust/crates/xp-ffi/src/app/network_modes.rs
 f65edcb2e0ce6f54c76ab7fcc7a61b0de65b32657b6a8a548d4e6779a07b13f9  rust/crates/xp-ffi/src/app/updates/replay.rs
 0decf970fdc4657eb3cfc041459842a2343483f0853de5e9994f427ff9fee162  rust/crates/xp-ffi/src/app/sleep.rs
 2e05bac7bdec0d2015bab7dd474535b29625349143d63c71083c92045ff2afaf  rust/crates/xp-ffi/src/app/sleep_device.rs

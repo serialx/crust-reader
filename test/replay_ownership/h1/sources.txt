@@ -101,12 +101,9 @@ display.setResidentTextSource(&source, replacePendingBaseline)
 display.setResidentTextSource(nullptr)
 [src/components/MenuPresentation.cpp]
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& header) { return frame.screenHeader(c, clip, header.labels[0], header.labels[1], true); }
-static constexpr Kind KIND = kindOf<JoinNetworkOrigin>(rebuild);
 receipt->source = {slot, replay}
 captureSleepList(renderer, scene.commands, scene.command_count, receipt, &rows, MenuRows::describe, *out)
 ListBandPresentation::deliver(std::move(frame), visit, context, out)
-if (!source || source->replay != expected || source->owner != source || !commands) return;
-NavigationList::handoff(renderer, new (std::nothrow) JoinNetworkOrigin(renderer, receipt, *state))
 [src/components/NavigationList.cpp]
 this->receipt.source = {}
 NavigationList::handoff(GfxRenderer& renderer, NavigationList* next)
@@ -804,6 +801,16 @@ scene::xp_native_simple_band_prepare( scene::SimpleScreen::ReaderList, ptr::from
 [rust/crates/xp-ffi/src/app/library_list/session.rs]
 xp_native_popup_band( title.data, &mut Default::default(), -1, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
 xp_native_popup_band( ptr::null(), &mut Default::default(), -1, #[cfg(not(feature = "band-only"))] false, ptr::null(), )
+[rust/crates/xp-ffi/src/app/network_modes/kept.rs]
+rows: xp_modes_kept_rows,
+destroy: xp_modes_kept_destroy,
+xp_native_simple_current(slot)
+kept_list::keep(slot, &MENU, || state)
+menu::freeze_network(picture.slot(), modes.0.as_ptr(), &commands, out)
+fn xp_modes_kept_rows( head: *mut Head, visit: Use, context: Raw, out: Raw, _: bool, )
+kept_list::lend(head, visit, context, out, rebuild)
+fn xp_modes_kept_destroy(head: *mut Head)
+kept::destroy::
 [rust/crates/xp-ffi/src/app/popup.rs]
 xp_native_restore_navigation(expected: super::scene::list::Replay)
 xp_native_restore_navigation(super::startup::splash::xp_splash_replay)
@@ -929,8 +936,7 @@ xp_native_dialog_begin(slot.cast(), body.cast_mut().cast(), selection)
 fn xp_dialog_replay( slot: Raw, visit: Use, context: Raw, out: Raw, _: bool, )
 [rust/crates/xp-ffi/src/app/startup/replay/menu.rs]
 replay: xp_menu_replay,
-xp_native_join_network_handoff( commands: *const Command, count: usize, state: *const xp_ui::model::ListState, expected: Replay, )
-xp_native_join_network_handoff(commands, count, state, xp_menu_replay)
+binding(slot).deliver( SimpleScreen::NetworkModes, &Scene { commands, text: &[], interactions: &[], generation: 1, refresh: Refresh::None, }, &Paint { context: ptr::from_mut(&mut rows).cast(), clear: None, text: None, resource_valid: None, resource: None, }, Delivery { visit: None, context: ptr::null_mut(), out, repeat: false, delivered: false, }, )
 fn xp_menu_replay( slot: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
 binding(slot).deliver( screen, &scene, &paint, Delivery { visit, context, out, repeat, delivered: false, }, )
 [rust/crates/xp-ffi/src/app/startup/replay.rs]

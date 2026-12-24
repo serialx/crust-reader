@@ -179,6 +179,10 @@ EXTRA = {
         r"(?:rows|destroy): xp_\w+,|fn xp_wifi_kept_\w+\(|kept_list::(?:keep|lend)\(|kept::destroy::",
         r"xp_native_wifi_loan\(|replay: xp_wifi_replay,|picture\.with_owner\(|scene::xp_native_simple_band_prepare\(",
     ),
+    "app/network_modes/kept.rs": (
+        r"(?:rows|destroy): xp_\w+,|fn xp_modes_kept_\w+\(|kept_list::(?:keep|lend)\(|kept::destroy::",
+        r"xp_native_simple_current\(slot\)|menu::freeze_network\(",
+    ),
     "WifiPresentation.cpp": (r"captureNetworkSleepList\(",),
     "app/catalog/details/page/replay.rs": (
         r"replay: xp_details_replay,|fn xp_details_\w+\(|xp_native_details_\w+\(",
@@ -207,7 +211,6 @@ EXTRA = {
     ),
     "app/startup/replay/menu.rs": (
         r"^.*replay: xp_menu_replay,|fn xp_menu_replay\(|binding\(slot\).deliver\(",
-        r"xp_native_join_network_handoff\(",
     ),
     "app/transfer/paint/replay.rs": (
         r"^.*replay: xp_transfer_replay,|fn xp_transfer_replay\(|binding\(slot\).deliver\(",
@@ -547,6 +550,8 @@ def probes():
         ("popup without its rows", Path("src/components/PopupPresentation.cpp"),
          "LAYER{rows, destroy<PopupPresentation>}", "LAYER{other, destroy<PopupPresentation>}"),
         ("kept screen without its rebuild", FFI / "app/wifi/kept.rs", "rows: xp_wifi_kept_rows,", "rows: other,"),
+        ("kept menu without its release", FFI / "app/network_modes/kept.rs",
+         "destroy: xp_modes_kept_destroy,", "destroy: other,"),
         ("kept list without its picture check", FFI / "app/scene/kept_list.rs",
          "let ready = rebuild(picture,", "let ready = other(picture,"),
         ("kept screen without its release", Path("lib/GfxRenderer/GfxRenderer.h"),

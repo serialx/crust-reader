@@ -352,9 +352,11 @@ The `ReaderChromeListActivity` base and its final Bookmarks subclass are removed
 EPUB, TXT and XTC use the [Rust end view](../../rust/crates/xp-ffi/src/app/epub/children/end.rs).
 The end owner lends up to four labels and storage for 16 commands. Rust prepares
 the list, publishes the selection and hit layout under the input lock, then
-refreshes while the band source is installed. On teardown, `EndOfBookOptions`
-hands the receipt and book path to navigation, which reopens the labels.
-Navigation replay samples the native theme and uses the same single-line
+refreshes while the band source is installed. Before teardown the reader keeps
+the receipt and the book path in Rust
+([end navigation](../../rust/crates/xp-ffi/src/app/epub/children/end_navigation.rs)).
+A popup of the next load reads the folder again for the labels, samples the native
+theme and uses the same single-line
 [end rows](../../rust/crates/xp-ui/src/reader_chrome/list.rs) as the initial view. XTC and
 EPUB each sample one mapped frame and run the Rust end-menu update under the
 widget lock. Feedback and path construction follow unlock.
@@ -542,7 +544,7 @@ Native callers still use these bridges.
 `xp_ui_reader_theme_compose` retire only when their last actual native callers
 retire. Rust owners already call the typed functions directly. Keep the common
 theme sampler for native presentation helpers including EndOfBookOptions
-(`src/activities/reader/EndOfBookOptions.cpp:52`). Retiring
+(`src/activities/reader/EndOfBookOptions.cpp:70`). Retiring
 native Bookmarks alone does not remove those consumers. Keep reader/XTC
 exports and physical drawing services for as long as their callers remain.
 

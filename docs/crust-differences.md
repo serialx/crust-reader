@@ -397,6 +397,12 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   refreshes of a kept Hotspot page changed with this. With Quick Resume there is
   now one refresh at sleep and one fast refresh at wake, as in CrossPoint 2.1.0.
   Before, there were three each time, and the first was a half refresh.
+- Up to 2.1.0-crust.4, the Transparent sleep screen on the X3 and X4 showed the
+  default sleep screen instead of a PNG picture that covers more than about
+  three quarters of the panel height. A BMP picture of the full panel was also
+  left out over a book page. No log line gave the reason. After
+  2.1.0-crust.4 the picture shows as in CrossPoint 2.1.0. If memory is still too
+  short, or the file is damaged, the log names the picture and the reason.
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

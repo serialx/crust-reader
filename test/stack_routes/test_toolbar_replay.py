@@ -119,6 +119,19 @@ class ToolbarReplay(unittest.TestCase):
                             ConfigError, "Review toolbar requests"):
                         toolbar.evidence(functions, {**blocks, caller: block}, b"")
 
+    def test_the_release_may_also_defer(self):
+        release = f"<{toolbar.MODULE}pending::Frame>::release"
+        for table in (toolbar.REQUESTS, toolbar.INLINED_REQUESTS):
+            functions, blocks, words = linked({n: op for n, op in table.items() if n != toolbar.DEFER_REQUEST})
+            both = blocks[release] + blocks[release].replace("li\ta0,3", "li\ta0,5")
+            with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
+                toolbar.evidence(functions, {**blocks, release: both}, b"")
+                # Neither request may be missing, and no other one may join them.
+                for body in (blocks[release], both.replace("li\ta0,3", "li\ta0,5"), both.replace("li\ta0,5", "li\ta0,4"),
+                             both + blocks[release].replace("li\ta0,3", "li\ta0,1")):
+                    with self.subTest(body=body), self.assertRaisesRegex(ConfigError, "Review toolbar requests"):
+                        toolbar.evidence(functions, {**blocks, release: body}, b"")
+
     def test_each_request_is_one_known_constant(self):
         functions, blocks, words = linked()
         with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
@@ -134,12 +147,12 @@ class ToolbarReplay(unittest.TestCase):
                 with self.subTest(change), self.assertRaisesRegex(ConfigError, "Review toolbar baseline query"):
                     toolbar.evidence(functions, {**blocks, **change}, b"")
         call = "2: jal\t10 <entry>\n"
-        self.assertEqual(toolbar.requests({"a": "1: li\ta0,3\n" + call, "entry": call}, "entry"), {"a": 3})
+        self.assertEqual(toolbar.requests({"a": "1: li\ta0,3\n" + call, "entry": call}, "entry"), {("a", 3)})
         for body in (call, "1: li\ta0,3\n1: mv\ta0,s1\n" + call):
             with self.subTest(body), self.assertRaisesRegex(ConfigError, "Unknown request"):
                 toolbar.requests({"a": body}, "entry")
-        with self.assertRaisesRegex(ConfigError, "Two requests"):
-            toolbar.requests({"a": "1: li\ta0,3\n" + call + "1: li\ta0,4\n" + call}, "entry")
+        two = {"a": "1: li\ta0,3\n" + call + "1: li\ta0,4\n" + call}
+        self.assertEqual(toolbar.requests(two, "entry"), {("a", 3), ("a", 4)})
 
     def test_the_arms_of_both_receipts(self):
         r = routes()

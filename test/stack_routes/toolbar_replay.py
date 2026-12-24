@@ -59,13 +59,14 @@ FINISH = "freeink::FreeInkDisplay::finishResidentBaseline("
 PAGE, READER = "xp_epub_page_replay", "xp_epub_reader_replay"
 # toolbar_bands.rs: Prepare, and ToolbarOp in RustEpubResources.cpp. Each caller passes one constant.
 DIALOG_REQUEST = MODULE + "prepare::<" + MODULE + "Dialog>"
+DEFER_REQUEST = MODULE + "prepare::<" + MODULE + "pending::Defer>"
 REQUESTS = {
     DIALOG_REQUEST: 0,
     f"<{MODULE}pending::Frame>::prepare": 1,
     PENDING_PAINT: 2,
     f"<{MODULE}pending::Frame>::release": 3,
     DROP: 4,
-    MODULE + "prepare::<" + MODULE + "pending::Defer>": 5,
+    DEFER_REQUEST: 5,
     CAPTURE: 6,
 }
 # The compiler can inline the dialog helper into both of its callers. They pass the same constant.
@@ -73,6 +74,11 @@ INLINED_REQUESTS = {n: op for n, op in REQUESTS.items() if n != DIALOG_REQUEST} 
     MODULE + "record": 0,
     f"<{LIVE}recipe::Receipt>::record::<{LIVE}Device<{LIVE}Unstaged>>::{{closure#0}}": 0,
 }
+# It can also inline the helper that defers the update into the release, which then makes both requests.
+KNOWN_REQUESTS = [known for table in (REQUESTS, INLINED_REQUESTS) for known in (
+    set(table.items()),
+    set(table.items()) - {(DEFER_REQUEST, 5)} | {(f"<{MODULE}pending::Frame>::release", 5)},
+)]
 # Stored calls below the chapter title and the receipt. The left side ends the innermost source line.
 LEAVES = {
     "epub/book_owner.rs:135": "cache_lock", "epub/book_owner.rs:145": "cache_unlock",
@@ -126,7 +132,8 @@ def evidence(functions, blocks, elf):
                 f"Changed toolbar table {table}")
         found[table] = words
     found["requests"] = requests(blocks, PREPARE)
-    require(found["requests"] in (REQUESTS, INLINED_REQUESTS), f"Review toolbar requests: {found['requests']}")
+    require(found["requests"] in KNOWN_REQUESTS, f"Review toolbar requests: {sorted(found['requests'])}")
+    found["requests"] = sorted(found["requests"])  # The report is JSON.
     # RustEpubResources.cpp: this leaf only reads the pending baseline of the display.
     found["query"] = sorted(n for n, body in blocks.items() if f"<{QUERY}>" in body and n != QUERY)
     require(found["query"] == [MODULE + "pending::pending"] and not re.search(r"\s(?:jalr?|call|tail)\s", blocks[QUERY]),
@@ -135,8 +142,8 @@ def evidence(functions, blocks, elf):
 
 
 def requests(blocks, entry):
-    """The constant operation that each caller passes to one native entry."""
-    found = {}
+    """Each caller of one native entry with each constant operation that it passes."""
+    found = set()
     for caller, body in blocks.items():
         lines = body.splitlines()
         for i, line in enumerate(lines):
@@ -144,7 +151,7 @@ def requests(blocks, entry):
                 continue
             values = re.findall(r"\s(?:li\s+a0,(\d+)|\w+\s+a0,.*)$", "\n".join(lines[max(0, i - 8):i]), re.M)
             require(values and values[-1], f"Unknown request to {entry} in {caller}")
-            require(found.setdefault(caller, int(values[-1])) == int(values[-1]), f"Two requests to {entry} in {caller}")
+            found.add((caller, int(values[-1])))
     return found
 
 

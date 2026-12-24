@@ -43,10 +43,16 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
         ("sleep_device::card::File>::finish", "file_close"),
         ("::show_moon::<xp_ffi::app::sleep_device::Device>", "file_write"),
         ("sleep_art::files::valid::<", "file_read"),
-        ("sleep_art::bmp::Alpha<xp_ffi::app::sleep_device::card::File>>::read", "file_read"),
         ("sleep_art::cache::Paths>::make::<", "native_path_hash"),
     ]:
         file(one(part), field)
+    # The compiler may inline Alpha::read into the closure of `layer` that reads the rows. Its call decides.
+    index = 4 * fields["file_read"]["index"]
+    alpha = [n for n in f if "sleep_art::bmp::Alpha<xp_ffi::app::sleep_device::card::File>>::read" in n] or [
+        n for n in f if ">>::layer::{closure#" in n and "sleep_device" in n and indirect[n]
+        and re.search(rf"\blw\s+\w+,{index}\(", body[n])]
+    assert len(alpha) == 1, alpha
+    file(alpha[0], "file_read")
     paper, = [n for n in f if n.startswith("xp_ffi::app::sleep_art::artwork::wallpaper::<")]
     layer, = [n for n in f if n.endswith(">>::layer") and "sleep_device" in n]
     file(paper, "file_size")

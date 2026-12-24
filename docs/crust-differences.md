@@ -403,6 +403,9 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   left out over a book page. No log line gave the reason. After
   2.1.0-crust.4 the picture shows as in CrossPoint 2.1.0. If memory is still too
   short, or the file is damaged, the log names the picture and the reason.
+  One case is known: on an X3 with a gray 528x792 XTC page and an SD-card UI
+  font, a PNG of the full panel is left out and the default sleep screen shows.
+  A BMP of the full panel shows there.
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

@@ -388,6 +388,70 @@ fn png_reopens_after_dimensions_and_matches_three_native_passes() {
     assert_eq!(trace.borrow().as_str(),"open /sleep-overlay.bmp exists /sleep-overlay.png open /sleep-overlay.png close /sleep-overlay.png open /sleep-overlay.png close /sleep-overlay.png ");
 }
 
+/// The page or an allocation is refused after a full-panel picture filled its
+/// blocks. Then nothing reaches the panel, and the message names the picture.
+#[test]
+fn refusals_after_settling_leave_the_picture_out() {
+    #[derive(Default)]
+    struct Log {
+        heap: Heap,
+        why: Reason,
+        lines: Vec<(Option<String>, Reason)>,
+    }
+    impl Scratch for Log {
+        fn admit(&mut self, len: usize) -> Paint {
+            self.heap.admit(len)
+        }
+        fn because(&mut self, why: Reason) {
+            self.why = why;
+        }
+        fn left_out(&mut self, path: Option<&CStr>) {
+            // As sleep_device::Scratch: a missing file and a second summary write no line.
+            let why = std::mem::take(&mut self.why);
+            let path: Option<String> = path.map(|p| p.to_str().unwrap().into());
+            if path.is_some() && why != Reason::Missing || path.is_none() && self.lines.is_empty() {
+                self.lines.push((path, why));
+            }
+        }
+    }
+    let card = Sd {
+        trace: Rc::default(),
+        case: "overlay",
+        overlay: bgra(528, 792, 1),
+        hash: 0,
+        cached: Cell::new(false),
+    };
+    let run = |refused: &'static str, fail: usize| {
+        let mut out = Display {
+            fail: refused,
+            ..Display::default()
+        };
+        let mut log = Log::default();
+        log.heap.fail = fail;
+        let shown = Artwork {
+            card: &card,
+            screen: screen(528, 792, false),
+            panel: &ABSOLUTE,
+            out: &mut out,
+            scratch: &mut log,
+        }
+        .page_overlay(false);
+        (shown, out.events, log)
+    };
+    let (shown, events, log) = run("", 0);
+    assert!(shown && log.lines.is_empty());
+    assert!(events.starts_with("copy pass1 install "), "{events}");
+    // The last allocation is the row buffer, after the page was copied.
+    let last = log.heap.sizes.len();
+    assert_eq!(log.heap.sizes[last - 1], 528 * 4);
+    for (refused, fail, why) in [("copy", 0, Reason::Page), ("", last, Reason::Memory)] {
+        let (shown, events, log) = run(refused, fail);
+        assert!(!shown);
+        assert_eq!(events, "copy ");
+        assert_eq!(log.lines, [(Some("/sleep-overlay.bmp".into()), why)]);
+    }
+}
+
 impl Surface<Handle> for Display {
     fn foreground<'a>(
         &'a mut self,

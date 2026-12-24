@@ -248,7 +248,7 @@ impl Qr {
         snapshot: &utility::State,
     ) -> bool {
         let commands = core::slice::from_raw_parts(view.commands, view.command_count.into());
-        let scene = crate::app::scene::slot::scene(commands);
+        let scene = crate::app::scene::shown_list::scene(commands);
         let Some(_update) = replay::show(layout, &scene, self.payload.wire()) else {
             return false;
         };
@@ -265,10 +265,8 @@ impl Qr {
 impl Qr {
     fn forget_layout(layout: &utility::Layout) {
         // After the commands are built, their layout storage holds the picture record.
-        const {
-            assert!(core::mem::size_of::<utility::Layout>() >= core::mem::size_of::<Command>());
-        }
-        crate::app::scene::forget_command_source((core::ptr::from_ref(layout).cast(), 1));
+        let record = core::ptr::from_ref(layout).cast::<replay::Shown>();
+        crate::app::scene::shown_list::withdraw(record);
     }
 }
 #[cfg(all(
@@ -297,7 +295,7 @@ mod replay {
                 leaves::{Custom, Header, Leaf},
                 Use,
             },
-            slot::{self, Publish, Slot, Update},
+            shown_list::{self, Loan, Publish, Slot},
         },
         startup::replay::{dialog::Hints, xp_native_simple_current},
         App,
@@ -310,17 +308,18 @@ mod replay {
 
     /// The activity lends all four commands and the payload until it forgets the layout.
     #[repr(C)]
-    struct Shown {
+    pub(super) struct Shown {
         slot: Slot,
         commands: *const [Command; 4],
         payload: abi::Text,
     }
+    shown_list::starts_with_source!(Shown: slot);
     const _: () = {
         assert!(size_of::<Shown>() <= size_of::<utility::Layout>());
         assert!(align_of::<Shown>() <= align_of::<utility::Layout>());
     };
 
-    static SCREEN: slot::Screen = slot::Screen {
+    static SCREEN: shown_list::Screen = shown_list::Screen {
         name: "QR",
         replay: xp_qr_replay,
         window: Window::None,
@@ -362,14 +361,14 @@ mod replay {
         layout: *mut utility::Layout,
         scene: &'a Scene<'_>,
         payload: abi::Text,
-    ) -> Option<Update<'a>> {
+    ) -> Option<Loan<'a>> {
         let app = crate::app::app()?;
         let commands: &[Command; 4] = scene.commands.try_into().ok()?;
         let shown = layout.cast::<Shown>();
         ptr::addr_of_mut!((*shown).commands).write(commands);
         ptr::addr_of_mut!((*shown).payload).write(payload);
         let describe = |handle| leaf(app, payload, handle);
-        slot::show(app, scene, &describe, None, layout.cast(), &SCREEN)
+        shown_list::show(app, scene, &describe, None, layout.cast(), &SCREEN)
     }
 
     // Both live and detached reads require the displayed record. The copy owns the exact
@@ -404,7 +403,7 @@ mod replay {
         };
         let describe = |handle| leaf(app, payload, handle);
         let below = ptr::null_mut();
-        slot::copy(
+        shown_list::copy_above(
             app,
             commands,
             &describe,

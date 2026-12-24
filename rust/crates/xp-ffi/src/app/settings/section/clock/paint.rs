@@ -51,10 +51,7 @@ impl Paint {
 
     fn forget(&self) {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        app::scene::forget_command_source((
-            self.commands.pointer(),
-            self.commands.capacity().into(),
-        ));
+        app::scene::shown_list::withdraw(&self.commands);
     }
 
     pub(super) fn release(&mut self) {

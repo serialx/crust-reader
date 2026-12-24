@@ -360,9 +360,8 @@ impl<H: Host> Root<H> {
         true
     }
     /// The render or teardown caller keeps this command arena alive.
-    pub unsafe fn command_storage(&self) -> (*mut Command, usize) {
-        let commands = unsafe { &*self.commands.get() };
-        (commands.pointer(), usize::from(commands.capacity()))
+    pub fn commands(&self) -> *const Commands<H::Memory> {
+        self.commands.get()
     }
 
     pub fn label_pointers(&self) -> [*const core::ffi::c_char; 6] {

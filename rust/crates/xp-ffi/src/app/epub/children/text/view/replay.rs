@@ -24,11 +24,12 @@ type Raw = *mut c_void;
 
 /// It takes the place of the scratch hits after their publication.
 #[repr(C)]
-struct Saved {
+pub(super) struct Saved {
     source: Source,
     memo: Memo,
     font: i32,
 }
+crate::app::scene::shown_list::starts_with_source!(Saved: source);
 #[cfg(target_pointer_width = "32")]
 const _: () =
     assert!(size_of::<Saved>() <= size_of::<Hits>() && align_of::<Saved>() <= align_of::<Hits>());

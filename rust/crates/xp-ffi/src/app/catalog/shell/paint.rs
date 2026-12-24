@@ -383,13 +383,13 @@ pub(super) fn render<S: Screen>(s: &Shell<S>) -> bool {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         {
             // The same owner can publish another source, for example its keyboard.
-            let shown = Bands::matches(source, raw, S::REPLAY)
-                .then(|| (*source.cast::<ShownList>()).memo());
+            let shown =
+                Bands::matches(source, raw, S::REPLAY).then(|| &(*source.cast::<ShownList>()).slot);
             let f = &mut *s.frame.get();
-            f.header = shown.and_then(|memo| memo.sample);
+            f.header = shown.and_then(|slot| slot.status);
             f.previous = shown
                 .filter(|_| xp_native_sleep_displayed().cast() == source)
-                .map_or(0, |memo| memo.receipt.outside());
+                .map_or(0, |slot| slot.receipt.outside());
         }
         let visit = s.render_visit();
         // renderCatalogPopup reads the presented receipt before

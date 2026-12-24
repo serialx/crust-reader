@@ -231,7 +231,7 @@ unsafe impl Host for NativeHost {
         target_os = "none",
         not(any(feature = "app-test", feature = "simple-band-compare"))
     ))]
-    type Painted<'a> = super::scene::slot::Painted<'a>;
+    type Painted<'a> = super::scene::shown_list::Painted<'a>;
     #[inline(never)]
     fn paint<'a>(
         &self,
@@ -271,7 +271,7 @@ unsafe impl Host for NativeHost {
         if let Some(update) =
             unsafe { replay::show(self.app, scene, title, resources, self.object.as_ptr()) }
         {
-            return Some(super::scene::slot::Painted::Recorded { _update: update });
+            return Some(super::scene::shown_list::Painted::Recorded { _loan: update });
         }
         let painted = unsafe {
             super::scene::present(
@@ -289,8 +289,8 @@ unsafe impl Host for NativeHost {
             target_os = "none",
             not(any(feature = "app-test", feature = "simple-band-compare"))
         ))]
-        let painted =
-            painted.map(|painted| super::scene::slot::Painted::Buffered { _painted: painted });
+        let painted = painted
+            .map(|painted| super::scene::shown_list::Painted::Buffered { _painted: painted });
         painted
     }
     fn chrome(&self, command: &Command, clip: Rect, title: &[u8]) {

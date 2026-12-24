@@ -104,10 +104,12 @@ mod app {
         }
     }
     pub mod scene {
-        /// p36 runs the shipping function.
-        pub fn forget_record(record: *const std::ffi::c_void) {
-            if super::super::SHOWN.get().cast() == record {
-                super::super::SHOWN.set(std::ptr::null());
+        pub mod shown_list {
+            /// p36 runs the shipping function.
+            pub fn withdraw<T>(record: *const T) {
+                if super::super::super::SHOWN.get().cast() == record {
+                    super::super::super::SHOWN.set(std::ptr::null());
+                }
             }
         }
         pub mod list {

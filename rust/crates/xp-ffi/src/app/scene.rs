@@ -94,20 +94,6 @@ extern "C" {
     pub(super) fn xp_native_simple_band_release(owner: *mut core::ffi::c_void);
 }
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
-pub(super) fn forget_command_source((commands, count): (*const xp_ui::scene::Command, usize)) {
-    extern "C" {
-        fn xp_native_menu_forget(commands: *const xp_ui::scene::Command, count: usize);
-    }
-    unsafe { xp_native_menu_forget(commands, count) };
-}
-/// End the shown picture of a record that its screen published by address. Call this before
-/// the record is written again and before its memory is freed. Another shown screen stays.
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
-pub(super) fn forget_record(record: *const core::ffi::c_void) {
-    forget_command_source((record.cast(), 1));
-}
-
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",
@@ -373,12 +359,6 @@ pub(super) mod shown;
 ))]
 #[cfg_attr(feature = "simple-band-compare", allow(dead_code))]
 pub(super) mod shown_list;
-#[cfg(all(
-    feature = "display-uc8253",
-    target_os = "none",
-    not(any(feature = "app-test", feature = "simple-band-compare"))
-))]
-pub(super) mod slot;
 
 pub(super) fn wire(scene: &xp_ui::scene::Scene<'_>) -> SceneView {
     SceneView {

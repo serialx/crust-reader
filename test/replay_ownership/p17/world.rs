@@ -145,14 +145,22 @@ mod app {
     }
     pub mod scene {
         use super::*;
-        /// Like xp_native_menu_forget: only a source inside the range is dropped.
-        pub unsafe fn forget_command_source((first, count): (*const Command, usize)) {
-            world(|w| {
-                let at = w.current.get().cast::<Command>();
-                if at >= first && at < first.add(count) {
-                    w.current.set(ptr::null());
-                }
-            });
+        pub mod shown_list {
+            use super::*;
+            macro_rules! starts_with_source {
+                ($record:ty: $first:ident) => {
+                    const _: () = assert!(std::mem::offset_of!($record, $first) == 0);
+                };
+            }
+            pub(crate) use starts_with_source;
+            /// Like xp_native_menu_forget: only a source inside the record is dropped.
+            pub unsafe fn withdraw<T>(record: *const T) {
+                world(|w| {
+                    if (record..record.add(1)).contains(&w.current.get().cast()) {
+                        w.current.set(ptr::null());
+                    }
+                });
+            }
         }
         pub mod list {
             use super::*;

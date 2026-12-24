@@ -28,14 +28,14 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = "xp_ffi::app::"
 
 # A screen on scene/shown_list.rs has its own copy of the resource function.
-LEAF = APP + "scene::shown_list::leaf::<{}>"
+LEAF = APP + "scene::shown_list::leaf::<" + APP + "scene::shown_list::Listed<{}>>"
 KNOWN = APP + "scene::shown_list::known"
 KO = APP + "koreader_view::paint::bands::"
 SHELL = APP + "catalog::shell::paint::"
 DETAILS = APP + "catalog::details::page::replay::"
 
 # Policy group of a screen: the functions in Recorder.resource and Recorder.valid.
-SLOT = APP + "scene::slot::xp_slot_"
+BY_HANDLE = APP + "scene::shown_list::leaf::<" + APP + "scene::shown_list::ByHandle>"
 KEYS = APP + "keyboard::replay::xp_keyboard_"
 SCREENS = {
     "Transfer": (LEAF.format(APP + "transfer::paint::bands::Operands"), KNOWN),
@@ -47,7 +47,7 @@ SCREENS = {
     "Menu": ("xp_menu_leaf", "xp_menu_valid"),
     "Wifi": ("xp_wifi_leaf", "xp_wifi_valid"),
     "TextSettings": ("xp_text_settings_leaf", "xp_text_settings_valid"),
-    **{group: (SLOT + "leaf", SLOT + "valid") for group in ("Message", "Crash", "Qr", "Dialog")},
+    **{group: (BY_HANDLE, KNOWN) for group in ("Message", "Crash", "Qr", "Dialog")},
     "Keyboard": (KEYS + "leaf", KEYS + "valid"),
     "Home": (APP + "home::bands::leaf", APP + "home::bands::known"),
     "ReaderList": (APP + "epub::children::displayed::resource", APP + "epub::children::displayed::valid"),
@@ -70,15 +70,15 @@ CUSTOM = {
                  "xp_wifi_leaf_text", APP + "transfer::paint::bands::line", APP + "transfer::paint::bands::bar",
                  SHELL + "qr_draw", KO + "centered", KO + "failed"],
 }
-# Each function of scene/slot.rs that asks a screen for the leaf of a handle.
-ASKS = (SLOT + "leaf", SLOT + "valid", APP + "scene::slot::commands")
+# Each function of scene/shown_list.rs that asks a screen of a Slot for the leaf of a handle.
+ASKS = (BY_HANDLE, APP + "scene::shown_list::commands")
 
 # A message is shown when its activity starts, on the loop task, and has no header (app/startup/replay.rs).
 ENTERED = {APP + "startup::replay::message"}
 
 # A function that prepares a list, or one of its callers, and the functions that then ask for the
 # refresh. Only for a list that `refreshers` cannot follow: here the recorder returns its loan
-# (scene/slot.rs: Update).
+# (scene/shown_list.rs: Loan).
 RETURNED = {
     APP + "startup::replay::dialog::show": ("<xp_ffi::app::dialog::Target>::render",
                                             "<xp_ffi::app::epub::children::owned::Percent>::paint"),
@@ -240,7 +240,7 @@ def headers(im, render, absent=frozenset()):
     require(not absent or unlinked == absent,
             f"Screens without a recorder: new {sorted(unlinked - absent)}, gone {sorted(absent - unlinked)}")
     for resource in dict.fromkeys(resource for name, (resource, _) in SCREENS.items() if name not in absent):
-        # Screens with one record share their resource function (scene/slot.rs).
+        # Screens with one record share their resource function (scene/shown_list.rs).
         group = "+".join(name for name, line in SCREENS.items() if line[0] == resource)
         owners = [n for n in im.blocks if f" <{resource}>" in im.blocks[n] and set(im.outgoing(n)) & set(INSTALL)]
         require(owners, f"Missing the recorder of {group}")
@@ -398,7 +398,7 @@ class Copies:
         return found
 
     def described(self, root):
-        """The closures that name the leaves of a screen of scene/slot.rs."""
+        """The closures that name the leaves of a screen of scene/shown_list.rs."""
         found = set()
         for name in set(reachable(self.direct, [root])) | {root}:
             for _, _, words in self.words(name, 6):
@@ -425,7 +425,7 @@ class Copies:
             require(len(closures) == 1 + len(again), f"Review the leaves of {group}: {sorted(closures)}")
             for name in ASKS:
                 for target in closures:
-                    edge(group, name, target, "scene/slot.rs:")
+                    edge(group, name, target, "scene/shown_list.rs:")
         for group, root in roots.items():
             if ADOPT not in reachable(self.direct, [root]):
                 continue
@@ -499,8 +499,8 @@ def once(root, children, direct):
         body = " ".join(body.split())
         if re.match(r"[^)]*\b_(repeat)?: bool", body):
             return children
-        require("visit.is_some() != out.is_null()" in body and body.count("copy(") == 1
-                and re.search(r"if repeat && !out\.is_null\(\)(?:[^;]*|[^{}]*\{[^}]*)\bcopy\(", body), f"Review the sleep copy of {root}")
+        require("visit.is_some() != out.is_null()" in body and len(re.findall(r"copy(?:_above)?\(", body)) == 1
+                and re.search(r"if repeat && !out\.is_null\(\)(?:[^;]*|[^{}]*\{[^}]*)\bcopy(?:_above)?\(", body), f"Review the sleep copy of {root}")
     return children - copies
 
 
@@ -514,7 +514,7 @@ GUARDS = {
                                    "if !out.is_null() && (repeat || shown_list::for_sleep(out)) { return keep(")],
     "xp_update_replay": [SHOWN, ("updates/replay.rs", "if repeat && !out.is_null() { return keep(")],
     "xp_details_replay": [SHOWN, ("catalog/details/page/replay.rs",
-                                  "if repeat && !out.is_null() { let memo = shown.memo(); return sleep_copy::capture(")],
+                                  "if repeat && !out.is_null() { let own = &shown.slot; return sleep_copy::capture(")],
     **dict.fromkeys(("xp_ko_settings_replay", "xp_catalog_replay", "xp_manual_sync_replay", "xp_hub_replay",
                      "xp_opds_replay", "xp_plugin_catalog_replay"), KO_GUARD),
 }
@@ -691,6 +691,6 @@ def check_copies(root=ROOT):
         if re.search(r"\blayered::(?:\{[^}]*\b)?Below\b", text):
             lines = {group for group, line in {**SCREENS, **COPIES}.items()
                      if any(n.startswith(module(path)) or f"fn {n}(" in text for n in line)}
-            # The screens of scene/slot.rs share one file. Only some of them have rows below.
+            # The screens of scene/shown_list.rs share one file. Only some of them have rows below.
             require(lines & BELOW if len(lines) > 2 else lines and lines <= BELOW, f"Add the screens with rows below them to list_frame.BELOW: {name}: {sorted(lines)}")
     require(found == set(COPIES), f"No sleep_copy::Screen for {sorted(set(COPIES) - found)}")

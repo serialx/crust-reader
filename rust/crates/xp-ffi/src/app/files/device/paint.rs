@@ -480,7 +480,7 @@ impl Display {
     }
     pub(super) fn forget(&self) {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        scene::forget_command_source((self.slot.get().cast(), 2))
+        scene::shown_list::withdraw(self.slot.get().cast::<displayed::Record>())
     }
     pub(super) fn forget_before_load(&self, e: Effect) {
         if matches!(e.kind, file::ROOT | file::PARENT | file::DIRECTORY) {

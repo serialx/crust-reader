@@ -330,7 +330,7 @@ impl Frame {
                     );
                 }
             }
-            scene::forget_command_source((slot.cast(), 2));
+            scene::shown_list::withdraw(slot.cast::<displayed::Record>());
         }
         s.close()
     }
@@ -361,7 +361,7 @@ impl Surface<u32> for Target {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         {
             drop(self.pending.take());
-            scene::forget_command_source((self.slot.cast(), 2));
+            scene::shown_list::withdraw(self.slot.cast::<displayed::Record>());
         }
     }
     fn requeue(&mut self) {

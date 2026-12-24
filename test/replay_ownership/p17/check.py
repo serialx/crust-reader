@@ -25,7 +25,7 @@ FAULTS = (
     ("lengths without file metrics", "labels.cuts.is_some() && !labels.metrics()", "false"),
     ("lengths of an unnamed row", "|id| self.named(id)", "|_| true"),
     ("cuts of a hidden picture", "!shown.is_null() && xp_native_simple_current(shown.cast())", "!shown.is_null()"),
-    ("old picture kept by a draw", "scene::forget_command_source((shown.cast(), SPAN));", ""),
+    ("old picture kept by a draw", "scene::shown_list::withdraw(shown);", ""),
     ("replay of a hidden picture", " || !xp_native_simple_current(slot)", ""),
     ("rows and a visitor together", " || visit.is_some() != out.is_null()", ""),
     ("refused memory answered with frozen rows", "copied.then_some(captured)", "Some(captured)"),

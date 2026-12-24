@@ -1931,8 +1931,8 @@
       "ListBandPresentation::recordList(bool (*)(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect), void*)::{lambda(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)#1}::_FUN(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)",
       "xp_ffi::app::keyboard::replay::xp_keyboard_leaf",
       "xp_ffi::app::epub::children::displayed::resource",
-      "xp_ffi::app::scene::shown_list::leaf::<xp_ffi::app::catalog::shell::paint::Leaves<xp_ffi::app::catalog::opds::Opds>>",
-      "xp_ffi::app::scene::shown_list::leaf::<xp_ffi::app::updates::paint::replay::Leaves>"
+      "xp_ffi::app::scene::shown_list::leaf::<xp_ffi::app::scene::shown_list::Listed<xp_ffi::app::catalog::shell::paint::Leaves<xp_ffi::app::catalog::opds::Opds>>>",
+      "xp_ffi::app::scene::shown_list::leaf::<xp_ffi::app::scene::shown_list::Listed<xp_ffi::app::updates::paint::replay::Leaves>>"
     ]
   },
   "xp_wifi_guard_enter_retire_n7_s1_s2_w3b": {

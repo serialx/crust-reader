@@ -72,10 +72,17 @@ mod app {
     }
     pub struct App {
         pub resources: Resources,
+        pub epub: (),
     }
     static APP: App = App {
         resources: Resources,
+        epub: (),
     };
+    pub mod stable_owner {
+        pub unsafe fn allocate<T>(_: impl FnOnce(*mut T)) -> Option<Box<T>> {
+            unreachable!()
+        }
+    }
     pub fn app() -> Option<&'static App> {
         Some(&APP)
     }
@@ -95,6 +102,9 @@ mod app {
         }
     }
     pub mod epub {
+        pub mod book_owner {
+            pub use crate::app::scene::list::log;
+        }
         pub mod children {
             pub mod list {
                 #[derive(Clone, Copy, Default, Debug, PartialEq)]
@@ -129,6 +139,8 @@ mod app {
         pub mod list;
         #[path = "../../shown_list.rs"]
         pub mod shown_list;
+        pub use list::kept_list;
+        pub struct Painted<'a>(&'a ());
     }
     pub mod updates {
         use super::{abi, app, App};

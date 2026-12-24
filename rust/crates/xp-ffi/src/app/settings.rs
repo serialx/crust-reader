@@ -59,6 +59,14 @@ pub(in crate::app) struct PaintedList {
 const _: () = assert!(size_of::<PaintedList>() == 48);
 
 pub(super) struct NativeMemory;
+/// The record of a settings screen lies behind the commands of its picture.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+unsafe impl super::scene::shown_list::Record for xp_ui::settings::root::Commands<NativeMemory> {
+    unsafe fn extent(this: *const Self) -> (*const u8, usize) {
+        let bytes = usize::from((*this).capacity()) * size_of::<xp_ui::scene::Command>();
+        ((*this).pointer().cast_const().cast(), bytes)
+    }
+}
 unsafe impl Memory for NativeMemory {
     #[cfg(test)]
     fn owner(layout: Allocation) -> *mut u8 {
@@ -333,10 +341,7 @@ pub(super) fn render(root: &Settings) -> bool {
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    {
-        let (commands, count) = unsafe { root.command_storage() };
-        super::scene::forget_command_source((commands, count));
-    }
+    super::scene::shown_list::withdraw(root.commands());
     root.render()
 }
 
@@ -354,7 +359,8 @@ unsafe fn command_tail(
         return None;
     };
     let root = root.as_ref();
-    let (commands, capacity) = root.command_storage();
+    let arena = &*root.commands();
+    let (commands, capacity) = (arena.pointer(), usize::from(arena.capacity()));
     let used = scene.commands.len();
     if commands.is_null() || commands.cast_const() != scene.commands.as_ptr() || used > capacity {
         return None;
@@ -369,10 +375,7 @@ pub(super) fn exit(root: &Settings) {
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    {
-        let (commands, count) = unsafe { root.command_storage() };
-        super::scene::forget_command_source((commands, count));
-    }
+    super::scene::shown_list::withdraw(root.commands());
     root.exit();
 }
 

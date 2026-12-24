@@ -226,6 +226,15 @@ mod app {
     pub mod scene {
         pub use super::super::app::startup::SimpleScreen;
         use super::*;
+        /// Every record starts with its source. p36 runs the shipping function.
+        pub mod shown_list {
+            macro_rules! starts_with_source {
+                ($record:ty: $first:ident) => {
+                    const _: () = assert!(std::mem::offset_of!($record, $first) == 0);
+                };
+            }
+            pub(crate) use starts_with_source;
+        }
         pub fn wire(_: &xp_ui::scene::Scene<'_>) {}
         pub unsafe fn simple_screen(_: &Resources, _: SimpleScreen, _: *const u8, _: &(), _: &xp_ui::ffi::Paint) -> u8 {
             note("buffered");

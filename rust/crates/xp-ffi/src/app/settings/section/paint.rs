@@ -12,10 +12,7 @@ pub(super) type Frame = SharedFrame;
 impl Editor {
     pub(super) fn forget(&self) {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        unsafe {
-            let arena = &*self.commands.get();
-            scene::forget_command_source((arena.pointer(), arena.capacity().into()));
-        }
+        scene::shown_list::withdraw(self.commands.get());
     }
     #[inline(never)]
     pub(super) fn render_section(&self) {

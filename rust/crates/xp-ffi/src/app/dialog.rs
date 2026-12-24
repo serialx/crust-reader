@@ -146,7 +146,7 @@ unsafe impl Host for NativeHost {
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    type Painted<'a> = super::scene::slot::Painted<'a>;
+    type Painted<'a> = super::scene::shown_list::Painted<'a>;
     #[cfg(all(
         feature = "display-uc8253",
         target_os = "none",
@@ -169,7 +169,7 @@ unsafe impl Host for NativeHost {
                 Refresh::None,
             )
         }
-        .map(|painted| super::scene::slot::Painted::Buffered { _painted: painted })
+        .map(|painted| super::scene::shown_list::Painted::Buffered { _painted: painted })
     }
     #[cfg(not(all(
         feature = "display-uc8253",
@@ -217,7 +217,7 @@ unsafe impl Host for NativeHost {
         not(feature = "simple-band-compare")
     ))]
     fn forget_message(&self, storage: *mut [Command; 2]) {
-        super::scene::forget_command_source((storage.cast(), 2));
+        super::scene::shown_list::withdraw(storage);
     }
     #[cfg(all(
         feature = "display-uc8253",
@@ -258,7 +258,7 @@ unsafe impl Host for NativeHost {
             parent: unsafe { super::settings::painted::recorded::parent(parent) }.cast_mut(),
         };
         let painted = unsafe { dialog::show(layout.cast(), scene, facts) }
-            .map(|update| super::scene::slot::Painted::Recorded { _update: update })
+            .map(|loan| super::scene::shown_list::Painted::Recorded { _loan: loan })
             .or_else(|| self.paint(scene, resources));
         if painted.is_some() {
             self.painted_selection

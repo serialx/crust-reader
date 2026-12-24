@@ -14,7 +14,7 @@ use crate::app::{
             sleep_copy::{self, First},
             Use,
         },
-        slot::{self, Publish, Slot, Update},
+        shown_list::{self, Loan, Publish, Slot},
     },
     Target,
 };
@@ -28,7 +28,7 @@ use xp_ui::{
 type Raw = *mut c_void;
 const HEADER: u32 = 1;
 
-static SCREEN: slot::Screen = slot::Screen {
+static SCREEN: shown_list::Screen = shown_list::Screen {
     name: "Keyboard",
     replay: xp_keyboard_replay,
     window: Window::Keyboard,
@@ -84,7 +84,7 @@ pub(super) unsafe fn show<'a>(
     title: &[u8],
     keys: &mut dyn Resources,
     hardware: Raw,
-) -> Option<Update<'a>> {
+) -> Option<Loan<'a>> {
     // Tips measure spaces before their glyphs are bound.
     let _files = record::space(paint::small_font());
     let mut leaves = Leaves {
@@ -94,7 +94,7 @@ pub(super) unsafe fn show<'a>(
     };
     let recorder = leaves.recorder();
     let slot = hardware.cast::<Slot>();
-    let update = slot::open(app, scene, &recorder, None, slot, &SCREEN)?;
+    let update = shown_list::open(app, scene, &recorder, None, slot, &SCREEN)?;
     (*slot).status = leaves.status;
     Some(update)
 }
@@ -130,7 +130,7 @@ unsafe extern "C" fn xp_keyboard_replay(
         return false;
     }
     let shown = &*raw.cast::<Slot>();
-    slot::deliver(visit, context, out, |rows| {
+    shown_list::deliver(visit, context, out, |rows| {
         let image = || {
             Some(Image {
                 keys: keyboard.last_image()?,

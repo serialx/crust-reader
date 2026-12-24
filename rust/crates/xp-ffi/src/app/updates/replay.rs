@@ -95,7 +95,7 @@ pub(super) unsafe fn previous(canvas: Raw) -> u32 {
     if xp_native_sleep_displayed().cast() != record.cast_const() {
         return 0;
     }
-    (*record).shown.memo().receipt.outside()
+    (*record).shown.slot.receipt.outside()
 }
 
 #[inline(never)]

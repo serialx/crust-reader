@@ -155,7 +155,9 @@ impl ListFrame {
             target_os = "none",
             not(feature = "simple-band-compare")
         ))]
-        crate::app::scene::forget_command_source((core::ptr::from_ref(&self.theme).cast(), 1));
+        crate::app::scene::shown_list::withdraw(
+            ptr::from_ref(&self.theme).cast::<super::displayed::Record>(),
+        );
     }
     pub(super) unsafe fn initialize(out: *mut Self, start: u16) {
         ptr::addr_of_mut!((*out).commands).write(Commands::new(start));

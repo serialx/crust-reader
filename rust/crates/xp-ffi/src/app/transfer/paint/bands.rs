@@ -27,7 +27,7 @@ pub(super) struct Record {
     commands: *const Command,
     used: usize,
 }
-const _: () = assert!(mem::offset_of!(Record, shown) == 0);
+shown_list::starts_with_source!(Record: shown);
 
 /// What the leaves of one recording read.
 struct Operands<'a> {

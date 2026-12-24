@@ -48,8 +48,7 @@ type Bank = [Interaction; 32];
 const _: () = {
     assert!(size_of::<Shown>() <= size_of::<Bank>() && align_of::<Shown>() <= align_of::<Bank>());
 };
-// forget_command_source takes the bank as a range of commands.
-const SPAN: usize = size_of::<Bank>() / size_of::<Command>();
+scene::shown_list::starts_with_source!(Shown: source);
 impl Frame {
     unsafe fn presented(&self) -> &[Command] {
         let shown = self.shown.get();
@@ -65,7 +64,7 @@ impl Frame {
     pub(super) unsafe fn forget(&self) {
         let shown = self.shown.replace(ptr::null_mut());
         if !shown.is_null() {
-            scene::forget_command_source((shown.cast(), SPAN));
+            scene::shown_list::withdraw(shown);
         }
     }
 

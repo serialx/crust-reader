@@ -39,6 +39,7 @@ pub(super) struct Shown {
     source: Source,
     pub(super) memo: Memo,
 }
+crate::app::scene::shown_list::starts_with_source!(Shown: source);
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(
     size_of::<Shown>() <= size_of::<xp_ui::network::wifi_view::Hits>()

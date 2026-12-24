@@ -10,7 +10,7 @@ use crate::app::{
             leaves::Leaf,
             memo::{self, Kept},
         },
-        slot,
+        shown_list,
     },
 };
 use alloc::alloc::{alloc, dealloc, Layout};
@@ -78,7 +78,7 @@ unsafe fn rebuild(kept: &Kept<Question>, out: Raw) -> bool {
         Leaf::label(*labels.get(handle.wrapping_sub(TITLE) as usize)?)
     };
     question(app, shown.selection, &labels, |scene| {
-        slot::repeat(app, scene, &describe, &kept.memo, out)
+        shown_list::repeat(app, scene, &describe, &kept.memo, out)
     })
     .unwrap_or(false)
 }

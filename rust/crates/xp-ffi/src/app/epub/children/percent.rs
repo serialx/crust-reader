@@ -501,7 +501,8 @@ unsafe fn keypad_labels(services: &abi::Resources) -> [abi::Text; 6] {
 ))]
 impl Percent {
     fn forget_source(layout: &utility::Layout) {
-        crate::app::scene::forget_command_source((core::ptr::from_ref(layout).cast(), 1));
+        use crate::app::{scene::shown_list, startup::replay::dialog::Shown};
+        shown_list::withdraw(core::ptr::from_ref(layout).cast::<Shown>());
     }
 }
 #[cfg(all(

@@ -217,7 +217,7 @@ impl Owner {
 
     pub(super) fn forget(&self) {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        scene::forget_command_source((self.scratch.get().cast(), 1));
+        scene::shown_list::withdraw(self.scratch.get().cast::<replay::Saved>());
     }
 
     #[inline(never)]

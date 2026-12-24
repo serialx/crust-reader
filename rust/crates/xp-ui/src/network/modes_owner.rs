@@ -83,12 +83,9 @@ impl<H: Host> Modes<H> {
     pub fn host(&self) -> &H {
         &self.host
     }
-    /// The render lock protects this address range through rendering and exit.
-    pub fn command_range(&self) -> (*const Command, usize) {
-        (
-            unsafe { ptr::addr_of!((*self.frame.get()).commands).cast() },
-            24,
-        )
+    /// The render lock protects this storage through rendering and exit.
+    pub fn commands(&self) -> *const [Command; 24] {
+        unsafe { ptr::addr_of!((*self.frame.get()).commands) }
     }
     /// Exit holds the render lock, so the last built viewport cannot change.
     pub fn rendered_state(&self) -> ListState {

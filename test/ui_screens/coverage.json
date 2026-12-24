@@ -1232,7 +1232,7 @@
         "rust/crates/xp-ffi/src/app/scene/list/progress.rs",
         "rust/crates/xp-ffi/src/app/scene/list/record.rs",
         "rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs",
-        "rust/crates/xp-ffi/src/app/scene/slot.rs",
+        "rust/crates/xp-ffi/src/app/scene/shown_list.rs",
         "rust/crates/xp-ui/src/header.rs",
         "src/components/HeaderPaint.h",
         "src/components/ListBandChrome.cpp",
@@ -1247,7 +1247,7 @@
         "src/components/themes/BaseTheme.cpp",
         "src/components/themes/BaseTheme.h"
       ],
-      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. scene/list/ and scene/slot.rs record the lists and keep them for a replay. Home, Files, Transfer and reader children call the shared header (app/home.rs:877, files/device/paint.rs:645, transfer/paint.rs:306, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:371-388 holds the native part of shared dialogs. epub/children/displayed.rs paints Files, Library and the reader lists through scene/list/layered.rs. ResidentImageFrame is used by RustEpubResources.cpp:209 and the image viewer.",
+      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. scene/list/ and scene/shown_list.rs record the lists and keep them for a replay. Home, Files, Transfer and reader children call the shared header (app/home.rs:877, files/device/paint.rs:645, transfer/paint.rs:306, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:371-388 holds the native part of shared dialogs. epub/children/displayed.rs paints Files, Library and the reader lists through scene/list/layered.rs. ResidentImageFrame is used by RustEpubResources.cpp:209 and the image viewer.",
       "full": true
     },
     {
@@ -1656,10 +1656,9 @@
     {
       "module": "Shared Rust list of the service screens",
       "paths": [
-        "rust/crates/xp-ffi/src/app/catalog/details/page/replay.rs",
-        "rust/crates/xp-ffi/src/app/scene/shown_list.rs"
+        "rust/crates/xp-ffi/src/app/catalog/details/page/replay.rs"
       ],
-      "reason": "app/koreader_view/replay.rs:151, app/transfer/paint/bands.rs:140, app/updates/replay.rs:110 and app/catalog/details/page/replay.rs install and replay their lists through this module.",
+      "reason": "app/koreader_view/replay.rs:151, app/transfer/paint/bands.rs:140, app/updates/replay.rs:110 and app/catalog/details/page/replay.rs install and replay their lists through scene/shown_list.rs, which the shared paint module of this file lists.",
       "groups": [
         "calibre",
         "firmware-error",

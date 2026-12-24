@@ -356,6 +356,15 @@ mod app {
     }
     pub mod scene {
         use super::*;
+        /// Every record starts with its source. p36 runs the shipping function.
+        pub mod shown_list {
+            macro_rules! starts_with_source {
+                ($record:ty: $first:ident) => {
+                    const _: () = assert!(std::mem::offset_of!($record, $first) == 0);
+                };
+            }
+            pub(crate) use starts_with_source;
+        }
         pub mod list {
             use super::*;
             pub type Use = Option<unsafe extern "C" fn(Raw, Raw)>;

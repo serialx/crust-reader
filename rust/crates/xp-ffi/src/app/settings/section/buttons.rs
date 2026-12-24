@@ -70,10 +70,7 @@ impl Child {
     }
     fn forget(&self) {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        unsafe {
-            let arena = &*self.commands.get();
-            app::scene::forget_command_source((arena.pointer(), arena.capacity().into()));
-        }
+        app::scene::shown_list::withdraw(self.commands.get());
     }
     #[inline(never)]
     unsafe fn build(&self) -> bool {

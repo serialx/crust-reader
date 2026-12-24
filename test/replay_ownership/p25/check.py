@@ -1,6 +1,6 @@
 """Run the pictures that crash, message, dialogs and keyboard keep in their own storage.
 
-The records, the shared slot, the kept question and the whole Rust list frame are the
+The records, the shared record module, the kept question and the whole Rust list frame are the
 shipping texts. world.rs of this folder adds the activities to the doubles of p33: a plan
 is one byte made from the commands, and every leaf is one event. With --faults, also check
 that seeded defects in the shipping texts fail.
@@ -21,7 +21,7 @@ APP = ROOT / "rust/crates/xp-ffi/src/app"
 UI = ROOT / "rust/crates/xp-ui/src"
 FRAME = HERE.parent / "p33/frame.rs"
 # Shipping modules by their place in the crate `app`.
-MODULES = ("scene/slot", "scene/kept", "scene/kept_list", "scene/list/layered", "scene/list/layers",
+MODULES = ("scene/shown_list", "scene/kept", "scene/kept_list", "scene/list/layered", "scene/list/layers",
            "scene/list/leaves", "scene/list/memo", "scene/list/sleep_copy", "presentation_source",
            "startup/replay", "startup/replay/dialog", "startup/replay/dialog/kept", "keyboard/replay")
 # Host pointers need larger blocks. The firmware build checks the real sizes.
@@ -45,7 +45,7 @@ WORLD = (
      "                clip: Option<crate::xp_ui::scene::Rect>) {\n            assert!(clip.is_some());\n"
      "            paint_ordered(r, labels, None, false)\n        }\n"),
     ("        pub mod children {\n", "        pub use super::percent::{percent_leaf, percent_page};\n        pub mod children {\n"),
-    ("    pub mod scene {\n", "    pub mod scene {\n        pub mod kept;\n        pub mod kept_list;\n        pub mod slot;\n        pub struct Painted<'a>(&'a ());\n"),
+    ("    pub mod scene {\n", "    pub mod scene {\n        pub mod kept;\n        pub mod kept_list;\n        pub mod shown_list;\n        pub struct Painted<'a>(&'a ());\n"),
     ("            pub mod layers;\n", "            pub use crate::app::presentation_source::{Operations, Replay, Rows, Use};\n"
      "            pub mod memo;\n            pub mod layers;\n"),
     ("            unsafe fn xp_native_source_publish(source: *const c_void) {\n",
@@ -69,18 +69,17 @@ WORLD = (
      "if !paint(recorder.context, &mut *plan, c, clip, text.as_ptr(), text.len()) {"),
 )
 FAULTS = (
-    ("a record that is not empty before the end", "scene/slot", "        receipt: Receipt::default(),\n        status: None,\n    });\n    let style",
+    ("a record that is not empty before the end", "scene/shown_list", "        receipt: Receipt::default(),\n        status: None,\n    });\n    let style",
      "        receipt: slot.read().receipt,\n        status: None,\n    });\n    let style"),
     ("a message that is published after a part", "startup/replay", "publish: Publish::Complete,", "publish: Publish::Always,"),
     ("a crash that is not published after a part", "startup/replay", "publish: Publish::Always,", "publish: Publish::Complete,"),
-    ("a published record without its receipt", "scene/slot", "            (*self.slot).receipt = shown.receipt;\n", ""),
-    ("a parent that ends before the panel", "scene/slot", "        _below: below,\n",
+    ("a published record without its receipt", "scene/shown_list", "        (*slot).receipt = shown.receipt;\n", ""),
+    ("a parent that ends before the panel", "scene/shown_list", "        _below: below,\n",
      "        _below: { drop(below); None },\n"),
-    ("a dialog without its parent", "scene/slot", "        below: below\n            .as_mut()\n            .and_then(|rows| Below::new(ptr::from_mut(&mut **rows).cast())),\n",
+    ("a dialog without its parent", "scene/shown_list", "        below: below\n            .as_mut()\n            .and_then(|rows| Below::new(ptr::from_mut(&mut **rows).cast())),\n",
      "        below: None,\n"),
-    ("a copy of another screen", "scene/slot", "    if !xp_native_simple_current(slot.cast()) {\n        return false;\n    }\n", ""),
-    ("a header that samples its status again", "scene/slot", "        status: (*slot).status,\n    };\n    let published",
-     "        status: None,\n    };\n    let published"),
+    ("a copy of another screen", "scene/shown_list", "    if !xp_native_simple_current(slot.cast()) {\n        return false;\n    }\n", ""),
+    ("a header that samples its status again", "scene/shown_list", "        sample: (*slot).status,\n", "        sample: None,\n"),
     ("a crash report of another screen", "startup/replay", "out.is_null() || !xp_native_simple_current(slot)", "out.is_null()"),
     ("a message that lends its live text to sleep", "startup/replay", "if repeat && !out.is_null() {", "if false {"),
     ("a message at another line", "startup/replay", "                y: label.y,\n", "                y: 0,\n"),

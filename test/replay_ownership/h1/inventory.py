@@ -94,7 +94,7 @@ NATIVE = (
 RUST = (
     r"(?<!for )Display(?:Plane)?Source \{|(?:static \w+: Operations = |struct )Operations \{",
     r"^.*\.(?:paint_plane|replay|source\.paint|source\.owner)\s*=(?!=).*",
-    r"\bover_bands\(|xp_native_(?:home_band_replay|toolbar_prepare|pending_baseline)\(|\bxp_native_source_(?:publish|forget)\(|\bforget_record\(",
+    r"\bover_bands\(|xp_native_(?:home_band_replay|toolbar_prepare|pending_baseline)\(|\bxp_native_source_(?:publish|forget)\(|\bwithdraw(?:::<[^(]+>)?\(",
     r"(?:leaves|physical)\.source\(|\(self\.display_source\)\(",
     r"\(XP_READER_SYNC\.(?:bands|source|forget)\)\(|\bpublication::publish\(",
     r"Bands::(?:new|record|save_error|matches)\(|binding\.borrow\(|fn xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub)_replay\(",
@@ -131,7 +131,9 @@ EXTRA = {
     "ResidentImageFrame.cpp": (r"(?:paint\((?=context)|self\.paint\()",),
     # The screens on the shown-list adapter: their replay, and the functions of the adapter that they call.
     "app/scene/shown_list.rs": (
-        r"(?:sleep_copy|layered)::\w+\(|xp_native_simple_current\(|\.write\((?=source\))|Memo::finish\(",
+        r"(?:sleep_copy|layered)::(?:prepare|replay|reproduce|capture|described|destroy|value)(?:::<\w+>)?\(|\brecord\((?=app|copy)",
+        r"replay: screen\.replay,|xp_native_(?:simple_current|source_publish|menu_forget)\(|shown\.write\(|\bend\(",
+        r"(?:record|destroy): xp_\w+,|fn xp_slot_\w+\(|kept_list::deliver\(|starts_with_source!\(|Record for [^{]+",
     ),
     "app/koreader_view/replay.rs": (
         r"source: Source \{|bands\.slot = [^;]+;|shown_list::\w+\(",
@@ -202,11 +204,7 @@ EXTRA = {
         r"xp_native_simple_current\(slot\)|menu::freeze_network\(",
     ),
     "app/startup/replay/dialog/kept.rs": (
-        r"(?:rows|destroy): xp_\w+,|fn xp_delete_kept_\w+\(|memo::(?:keep|lend)\(|slot::repeat\(|kept::destroy::",
-    ),
-    "app/scene/slot.rs": (
-        r"replay: screen\.replay,|layered::(?:prepare|replay|reproduce)\(|sleep_copy::(?:capture|destroy)\b",
-        r"xp_native_(?:simple_current|source_publish)\(|(?:record|destroy): xp_\w+,|fn xp_slot_\w+\(|kept_list::deliver\(",
+        r"(?:rows|destroy): xp_\w+,|fn xp_delete_kept_\w+\(|memo::(?:keep|lend)\(|shown_list::repeat\(|kept::destroy::",
     ),
     "app/catalog/details/page/replay.rs": (
         r"replay: xp_details_replay,|fn xp_details_\w+\(|xp_native_details_\w+\(",
@@ -218,7 +216,7 @@ EXTRA = {
     ),
     "app/catalog/shell/paint.rs": (r"shown_list::\w+\(|\(PHYSICAL.progress\)\(",),
     "app/epub/children/qr.rs": (
-        r"^.*replay: xp_qr_replay,|fn xp_qr_replay\(|slot::(?:show|replay|copy)\(|xp_native_simple_current\(",
+        r"^.*replay: xp_qr_replay,|fn xp_qr_replay\(|shown_list::(?:show|replay|copy_above)\(|xp_native_simple_current\(",
     ),
     "app/settings/painted.rs": (r"recorded::prepare\(",),
     "app/settings/painted/recorded.rs": (
@@ -229,7 +227,7 @@ EXTRA = {
     "app/dialog.rs": (r"super::settings::painted::recorded::parent\(|dialog::(?:begin::<|show\()",),
     "app/epub/children/percent.rs": (r"dialog::(?:Operands \{|show\()|\broot\((?=reader,)",),
     "app/startup/replay/dialog.rs": (
-        r"^.*replay: xp_dialog_replay,|fn xp_dialog_replay\(|slot::(?:show|below|copy)\(|\bcapture_parent\((?=&facts)",
+        r"^.*replay: xp_dialog_replay,|fn xp_dialog_replay\(|shown_list::(?:show|below|copy_above)\(|\bcapture_parent\((?=&facts)",
         r"S::(?:current|keep|retire|label)\(|xp_native_(?:simple_current|dialog_begin)\((?=slot)|xp_native_dialog_underlay\((?=facts)",
     ),
     "app/startup/replay/menu.rs": (
@@ -247,12 +245,12 @@ EXTRA = {
     ),
     "app/keyboard.rs": (r"\breplay::show\(",),
     "app/keyboard/replay.rs": (
-        r"fn xp_keyboard_\w+\(|replay: xp_keyboard_replay,|slot::(?:open|deliver)\(",
+        r"fn xp_keyboard_\w+\(|replay: xp_keyboard_replay,|shown_list::(?:open|deliver)\(",
         r"(?:record|destroy): xp_\w+,|sleep_copy::(?:capture|destroy)\b|layered::reproduce\(",
     ),
     "app/startup/replay.rs": (
         r"^.*replay: xp_(?:crash|message)_replay,|fn xp_(?:crash|message)_replay\(",
-        r"slot::(?:show|replay|copy)\(|xp_native_simple_current\((?=slot\))",
+        r"shown_list::(?:show|replay|copy_above)\(|xp_native_simple_current\((?=slot\))",
     ),
     "SimpleScreenPresentation.cpp": (
         r"RustActivityAdapter::captureDialogUnderlay\(",
@@ -300,7 +298,7 @@ EXTRA = {
     "app/epub/xtc/chapters/replay.rs": (
         r"^.*replay: xp_xtc_chapters_replay,|fn xp_xtc_chapters_replay\(|\bdeliver\((?=slot, )",
         r"xp_native_simple_current\((?:slot|shown.cast\(\))\)|layered::(?:prepare|replay)\(|sleep_copy::described\(",
-        r"scene::forget_command_source\(|xp_native_source_publish\(",
+        r"xp_native_source_publish\(",
     ),
     "app/epub/xtc/resident.rs": (r"rows::(?:upload|publish|lend|error|adopt)\(",),
     "app/epub/xtc/rows.rs": (
@@ -348,7 +346,7 @@ def sources(root):
             path = file.relative_to(root)
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|->paintRows\(|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
-                             r"over_bands|forget_record|xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff|screen_)|toolbar|restore_navigation|splash_)|"
+                             r"over_bands|shown_list::(?:withdraw|starts_with_source)|xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff|screen_)|toolbar|restore_navigation|splash_)|"
                              r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:Live|prepare)|kept_list|kept::|list_navigation::\{|dialog::present|shown_list|recorded::(?:parent|prepare)|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"render::pages|kept_list::|publication::publish|xp_dictionary_replay|xp_option_page_band|lookup_bands::(?:submit|forget_options)|super::actions::|self\.display_source|class BaseTheme|Bands::record", code):
                 continue
@@ -483,8 +481,8 @@ def probes():
         ("dialog kept after exit", FFI / "app/startup/replay/dialog.rs", "    S::retire(layout);\n", ""),
         ("missing dialog parent", Path("src/components/SimpleScreenPresentation.cpp"),
          "return RustActivityAdapter::captureDialogUnderlay(source, *out);", "return false;"),
-        ("unchecked slot copy", FFI / "app/scene/slot.rs", "    if !xp_native_simple_current(slot.cast()) {\n        return false;\n    }\n", ""),
-        ("wrong slot replay", FFI / "app/scene/slot.rs", "replay: screen.replay,", "replay: other,"),
+        ("unchecked slot copy", FFI / "app/scene/shown_list.rs", "    if !xp_native_simple_current(slot.cast()) {\n        return false;\n    }\n", ""),
+        ("wrong slot replay", FFI / "app/scene/shown_list.rs", "replay: screen.replay,", "replay: other,"),
         ("wrong QR replay", FFI / "app/epub/children/qr.rs", "replay: xp_qr_replay,", "replay: other,"),
         ("wrong message replay", FFI / "app/startup/replay.rs", "replay: xp_message_replay,", "replay: other,"),
         ("wrong EPUB page replay", FFI / "app/epub/render.rs", "Some(xp_epub_page_replay)", "Some(other)"),
@@ -546,8 +544,8 @@ def probes():
          "xp_native_source_forget(ptr::from_ref(reader).cast_mut().cast());", ""),
         ("XTC page kept after exit", FFI / "app/epub/xtc/page.rs",
          "crate::app::scene::list::xp_native_source_forget(self.displayed.get().cast());", ""),
-        ("Wi-Fi kept after exit", FFI / "app/wifi.rs", "super::scene::forget_record(slot);", ""),
-        ("Transfer kept after exit", FFI / "app/transfer/paint.rs", "    scene::forget_record(unsafe", "    drop(unsafe"),
+        ("Wi-Fi kept after exit", FFI / "app/wifi.rs", "super::scene::shown_list::withdraw(slot.cast::<replay::Shown>());", ""),
+        ("Transfer kept after exit", FFI / "app/transfer/paint.rs", "    scene::shown_list::withdraw(unsafe", "    drop(unsafe"),
         ("lookup kept after exit", FFI / "app/epub/children/selection_owned.rs", *LOOKUP),
         ("definition kept after exit", FFI / "app/epub/children/definition_owned.rs",
          "xp_native_source_forget(", "xp_native_source_keep("),

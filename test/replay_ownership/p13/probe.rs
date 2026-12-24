@@ -109,10 +109,17 @@ mod app {
     }
     pub struct App {
         pub resources: Resources,
+        pub epub: (),
     }
     static APP: App = App {
         resources: Resources,
+        epub: (),
     };
+    pub mod stable_owner {
+        pub unsafe fn allocate<T>(_: impl FnOnce(*mut T)) -> Option<Box<T>> {
+            unreachable!()
+        }
+    }
     pub fn app() -> Option<&'static App> {
         Some(&APP)
     }
@@ -152,6 +159,9 @@ mod app {
         }
     }
     pub mod epub {
+        pub mod book_owner {
+            pub use crate::app::scene::list::log;
+        }
         pub mod details {
             use crate::{font_registry::Owner, note, scene::Rect, WORLD};
             pub unsafe fn xp_details_paint(
@@ -206,14 +216,8 @@ mod app {
         pub mod list;
         #[path = "../../shown_list.rs"]
         pub mod shown_list;
-        /// p36 runs the shipping function.
-        pub fn forget_record(record: *const core::ffi::c_void) {
-            unsafe {
-                if crate::WORLD.current == record {
-                    crate::WORLD.current = core::ptr::null();
-                }
-            }
-        }
+        pub use list::kept_list;
+        pub struct Painted<'a>(&'a ());
     }
     pub mod page {
         use super::alloc;
@@ -243,6 +247,13 @@ extern "C" {
     fn cover_taken() -> bool;
 }
 unsafe extern "C" fn visit(_: Raw, _: Raw) {}
+/// p36 runs the shipping function.
+#[no_mangle]
+unsafe extern "C" fn xp_native_menu_forget(commands: *const scene::Command, count: usize) {
+    if (commands..commands.add(count)).contains(&WORLD.current.cast()) {
+        WORLD.current = core::ptr::null();
+    }
+}
 
 /// One page of the activity: header, cover or HTML, two labels and the footer.
 struct Page {

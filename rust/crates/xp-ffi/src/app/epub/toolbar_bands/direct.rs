@@ -473,7 +473,7 @@ pub(super) unsafe extern "C" fn xp_toolbar_replay(
 }
 
 /// Give captured rows to `out`, or lend them for one visit.
-unsafe fn deliver(
+pub(in crate::app::epub) unsafe fn deliver(
     mut rows: DetachedRows,
     visit: Use,
     context: Raw,

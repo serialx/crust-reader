@@ -8,7 +8,7 @@ use scene::{
         layered::Window,
         leaves::{self, Custom, Header, Leaf},
     },
-    slot::{self, Publish, Slot},
+    shown_list::{self, Publish, Slot},
 };
 use xp_ui::scene::Scene;
 #[cfg(not(feature = "simple-band-compare"))]
@@ -45,7 +45,7 @@ extern "C" {
 }
 
 #[cfg(not(feature = "simple-band-compare"))]
-static CRASH: slot::Screen = slot::Screen {
+static CRASH: shown_list::Screen = shown_list::Screen {
     name: "Crash",
     replay: xp_crash_replay,
     window: Window::None,
@@ -83,7 +83,7 @@ pub(super) unsafe fn crash(scene: &Scene<'_>, labels: &Labels, storage: Raw) {
     };
     let record = storage.cast::<Crash>();
     let describe = |handle| crash_leaf(app.resources, labels, handle);
-    let Some(update) = slot::show(app, scene, &describe, None, storage.cast(), &CRASH) else {
+    let Some(update) = shown_list::show(app, scene, &describe, None, storage.cast(), &CRASH) else {
         (XP_STARTUP.failed)()
     };
     (*record).panic = labels.panic;
@@ -119,7 +119,7 @@ unsafe extern "C" fn xp_crash_replay(
         return false;
     };
     let describe = |handle| crash_leaf(app.resources, &report.labels, handle);
-    slot::replay(app, &scene, &describe, slot.cast(), visit, context, out)
+    shown_list::replay(app, &scene, &describe, slot.cast(), visit, context, out)
 }
 
 // The record takes the place of the two commands of the message.
@@ -130,7 +130,7 @@ const _: () = {
 };
 
 #[cfg(not(feature = "simple-band-compare"))]
-static MESSAGE: slot::Screen = slot::Screen {
+static MESSAGE: shown_list::Screen = shown_list::Screen {
     name: "FullScreenMessage",
     replay: xp_message_replay,
     window: Window::None,
@@ -145,7 +145,7 @@ pub(in crate::app) unsafe fn message<'a>(
     app: &'static App,
     scene: &'a Scene<'_>,
     storage: *mut [Command; 2],
-) -> Option<slot::Painted<'a>> {
+) -> Option<shown_list::Painted<'a>> {
     let [_, label] = scene.commands else {
         return None;
     };
@@ -161,14 +161,14 @@ pub(in crate::app) unsafe fn message<'a>(
     let text = scene.text.as_ptr().add(label.text_start.into());
     // The live scene has its text in the arena and no handle.
     let describe = |_| Leaf::label(text);
-    let update = slot::show(app, scene, &describe, None, storage.cast(), &MESSAGE)?;
+    let loan = shown_list::show(app, scene, &describe, None, storage.cast(), &MESSAGE)?;
     ptr::addr_of_mut!((*storage.cast::<Message>()).label).write(Label {
         text,
         x: label.rect.x,
         y: label.rect.y,
         style: label.style,
     });
-    Some(slot::Painted::Recorded { _update: update })
+    Some(shown_list::Painted::Recorded { _loan: loan })
 }
 
 #[cfg(not(feature = "simple-band-compare"))]
@@ -214,10 +214,10 @@ unsafe extern "C" fn xp_message_replay(
     let slot = slot.cast::<Slot>();
     if repeat && !out.is_null() {
         let below = ptr::null_mut();
-        return slot::copy(app, &commands, &describe, below, slot, None, context, out);
+        return shown_list::copy_above(app, &commands, &describe, below, slot, None, context, out);
     }
-    let scene = slot::scene(&commands);
-    slot::replay(app, &scene, &describe, slot, visit, context, out)
+    let scene = shown_list::scene(&commands);
+    shown_list::replay(app, &scene, &describe, slot, visit, context, out)
 }
 
 extern "C" {

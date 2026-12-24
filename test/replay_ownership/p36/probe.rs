@@ -10,9 +10,24 @@ pub mod xp_ui {
     }
 }
 mod app {
+    /// The two words that the renderer reads.
+    type Source = [usize; 2];
     pub mod scene {
-        use crate::xp_ui;
-        /* scene */
+        pub mod shown_list {
+            use crate::{app::Source, xp_ui::scene::Command};
+            use std::mem::{size_of, MaybeUninit};
+            #[repr(C)]
+            pub struct Slot {
+                source: Source,
+                rest: [usize; 13],
+            }
+            #[repr(C)]
+            pub struct ShownList {
+                slot: Slot,
+                signature: usize,
+            }
+            /* scene */
+        }
         pub mod list {
             extern "C" {
                 pub fn xp_native_source_forget(owner: *mut core::ffi::c_void);
@@ -29,6 +44,14 @@ mod app {
     }
     pub mod wifi {
         use super::super::*;
+        mod replay {
+            #[repr(C)]
+            pub struct Shown {
+                source: super::super::Source,
+                memo: [usize; 6],
+            }
+            crate::app::scene::shown_list::starts_with_source!(Shown: source);
+        }
         pub struct NativeHost;
         impl NativeHost {
             /* wifi */
@@ -39,11 +62,11 @@ mod app {
     }
     pub mod transfer {
         use super::{super::*, scene};
-        use std::cell::UnsafeCell;
+        use std::{cell::UnsafeCell, mem::MaybeUninit};
         #[repr(C)]
         pub struct Frame {
             before: [usize; 4],
-            shown: [usize; 16],
+            shown: MaybeUninit<scene::shown_list::ShownList>,
         }
         pub struct Transfer {
             pub frame: UnsafeCell<Frame>,
@@ -54,18 +77,20 @@ mod app {
         }
     }
     pub mod details {
-        type Record = [usize; 16];
+        use super::scene::shown_list;
+        type Record = shown_list::ShownList;
         /* details */
         pub unsafe fn leave(owner: &super::storage::Owner) {
-            forget(owner.record.get());
+            forget(owner.record.get().cast());
         }
     }
     pub mod home {
         use super::super::*;
+        use std::{cell::UnsafeCell, mem::MaybeUninit};
         #[repr(C)]
         pub struct Home {
             before: [usize; 4],
-            receipt: std::cell::UnsafeCell<[usize; 16]>,
+            receipt: UnsafeCell<MaybeUninit<[xp_ui::scene::Command; 2]>>,
         }
         /* home */
         pub unsafe fn leave(owner: &super::storage::Owner) {

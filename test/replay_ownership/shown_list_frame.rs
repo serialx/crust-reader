@@ -1,5 +1,13 @@
 //! The list frame for the probes of screens on shown_list.rs. It records into a log.
-pub use crate::app::presentation_source::Use;
+pub use crate::app::presentation_source::{Replay, Use};
+/// The picture of `source` is on the panel now.
+pub unsafe fn xp_native_source_publish(source: *const core::ffi::c_void) {
+    crate::WORLD.current = source;
+    crate::WORLD.displayed = source;
+}
+pub mod layers {
+    pub use super::layered::Receipt;
+}
 pub mod layered {
     use super::Use;
     use crate::{app::App, note, ui_plan::Recorder, WORLD};
@@ -11,14 +19,42 @@ pub mod layered {
     }
     #[derive(Clone, Copy)]
     pub struct Style {
+        pub below: Option<Below>,
         pub underlay: Underlay,
         pub invert: bool,
     }
     impl Style {
         pub const PLAIN: Self = Self {
+            below: None,
             underlay: Underlay::Standard,
             invert: false,
         };
+    }
+    /// The screens of these probes have no rows below them.
+    #[derive(Clone, Copy)]
+    pub struct Below;
+    impl Below {
+        pub unsafe fn new(_: *mut c_void) -> Option<Self> {
+            unreachable!()
+        }
+    }
+    pub unsafe fn replay(
+        _: &'static App,
+        _: &Scene<'_>,
+        _: &Recorder,
+        _: Style,
+        _: Published<'_>,
+        _: Use,
+        _: *mut c_void,
+        _: *mut c_void,
+    ) -> Result<(), ()> {
+        unreachable!()
+    }
+    pub struct Shown {
+        pub receipt: Receipt,
+        pub complete: bool,
+        pub bands: u16,
+        pub signature: u32,
     }
     #[derive(Clone, Copy)]
     pub enum Window {
@@ -46,11 +82,14 @@ pub mod layered {
             out: *mut c_void,
         ) -> Result<(), ()> {
             assert!(published.popups && published.signature == 5);
-            assert_eq!(published.source, WORLD.current);
+            assert_eq!(published.source.cast_const(), WORLD.current);
             assert_eq!(published.receipt.commands, self.0);
             assert_eq!(visit.is_some(), out.is_null());
             note("lend".into());
             Ok(())
+        }
+        pub unsafe fn give(self, _: &Receipt, _: bool, _: *mut c_void) -> Result<(), ()> {
+            unreachable!()
         }
     }
     pub unsafe fn reproduce(
@@ -74,10 +113,18 @@ pub mod layered {
             self.0.around = 7;
             WORLD.window
         }
+        pub unsafe fn finish(self) -> Shown {
+            Shown {
+                receipt: self.0,
+                complete: true,
+                bands: 1,
+                signature: 5,
+            }
+        }
     }
     pub struct Published<'a> {
         pub receipt: &'a mut Receipt,
-        pub source: *const c_void,
+        pub source: *mut c_void,
         pub signature: u32,
         pub popups: bool,
     }
@@ -211,36 +258,31 @@ pub mod leaves {
     }
 }
 pub mod memo {
-    use super::layered::{Installed, Published, Receipt};
-    use crate::{app::epub::children::list::HeaderSample, note, WORLD};
-    #[derive(Clone, Copy, Default)]
+    use super::layered::Receipt;
+    use crate::app::epub::children::list::HeaderSample;
     pub struct Memo {
         pub receipt: Receipt,
         pub signature: u32,
         pub sample: Option<HeaderSample>,
     }
-    impl Memo {
-        pub fn published(&mut self, source: *mut core::ffi::c_void) -> Published<'_> {
-            Published {
-                receipt: &mut self.receipt,
-                source,
-                signature: self.signature,
-                popups: true,
-            }
-        }
-        pub unsafe fn finish(
-            memo: *mut Self,
-            installed: Installed,
-            source: *const core::ffi::c_void,
-            name: &str,
-        ) {
-            assert_eq!((*memo).sample, Some(HeaderSample(3)));
-            (*memo).receipt = installed.0;
-            (*memo).signature = 5;
-            WORLD.current = source;
-            WORLD.displayed = source;
-            note(format!("shown({name})"));
-        }
+}
+/// `scene::kept_list` for the screens that lend a copy to a visitor. These probes have none.
+pub mod kept_list {
+    use super::Use;
+    use core::ffi::c_void;
+    pub struct Detached;
+    impl Detached {
+        pub const EMPTY: Self = Self;
+    }
+    pub unsafe fn deliver(_: Detached, _: Use, _: *mut c_void, _: *mut c_void) -> bool {
+        unreachable!()
+    }
+}
+/// `epub::book_owner::log`.
+pub mod log {
+    pub fn with_tail(_: (), _: u8, _: &[u8], text: core::fmt::Arguments<'_>, _: &[u8]) {
+        let text = text.to_string();
+        crate::note(format!("shown({})", text.strip_suffix(" bands=1").unwrap()));
     }
 }
 pub mod sleep_copy {
@@ -274,6 +316,21 @@ pub mod sleep_copy {
             .all(|command| leaf(command).map(|leaf| leaf.log()).is_some())
     }
 
+    pub struct Commands;
+    impl Commands {
+        pub unsafe fn copy(_: &[Command], _: Option<HeaderSample>) -> Option<Self> {
+            unreachable!()
+        }
+        pub fn next(&self) -> Option<&Command> {
+            unreachable!()
+        }
+        pub unsafe fn push(&mut self, _: Leaf) -> Option<()> {
+            unreachable!()
+        }
+        pub unsafe fn reproduce(&self, _: &Copy, _: layered::Style) -> Result<layered::Again, ()> {
+            unreachable!()
+        }
+    }
     pub struct Screen {
         pub record: unsafe extern "C" fn(*const c_void, *mut c_void),
         pub destroy: unsafe extern "C" fn(*mut c_void),

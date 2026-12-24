@@ -80,7 +80,7 @@ pub(in crate::app) enum Rows {
 }
 
 #[repr(C)]
-struct Record {
+pub(in crate::app) struct Record {
     source: Source,
     receipt: Receipt,
     /// The battery and the clock in the header of the picture.
@@ -92,6 +92,7 @@ struct Record {
     count: u16,
     rows: Rows,
 }
+crate::app::scene::shown_list::starts_with_source!(Record: source);
 const _: () = {
     assert!(size_of::<Record>() <= size_of::<[u32; 18]>());
     assert!(size_of::<Record>() <= size_of::<list::Theme>());

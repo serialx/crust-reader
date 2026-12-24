@@ -1,7 +1,7 @@
 //! The Settings root and the File Transfer menu as Rust lists.
 //!
 //! The command arena holds `Menu` immediately after the painted commands. The render lock
-//! keeps the commands, labels and optional title cut alive until `forget_command_source`
+//! keeps the commands, labels and optional title cut alive until `withdraw`
 //! before rebuild or exit. The spare region is exclusive.
 use super::*;
 use crate::{

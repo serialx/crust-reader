@@ -626,11 +626,7 @@ fn plugin_session_picker_list_search_xml_details_and_return() {
     assert_eq!(p.directory(&s, text("child")), Fetch(1));
     assert_eq!(p.back(&mut s, false), Fetch(1));
     assert_eq!(p.xml_path.bytes(), b"root");
-    for (cancel, n, expected) in [
-        (true, 2, None),
-        (false, 1, None),
-        (false, 2, Some(1)),
-    ] {
+    for (cancel, n, expected) in [(true, 2, None), (false, 1, None), (false, 2, Some(1))] {
         assert!(!p.details(1, 2, || false));
         assert!(p.details(1, 2, || true));
         assert_eq!(p.returned(cancel, n), expected);

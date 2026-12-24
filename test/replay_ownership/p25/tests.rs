@@ -4,7 +4,7 @@ use crate::app::{
     dialog::{self, commands},
     keyboard::{self, Keyboard},
     popup::Facts,
-    scene::{list::layers::Receipt, slot::Slot},
+    scene::{list::layers::Receipt, shown_list::Slot},
     startup::{
         self,
         replay::dialog::{begin, show, Device, Operands, Owner},
@@ -185,7 +185,7 @@ unsafe fn message() {
     let label = Command { rect, font: 17, style: 1, text_start: 1, text_len: 7, ..command(Kind::Text) };
     let commands = [clear, label];
     let present = |commands: &[Command], end: usize| {
-        let scene = Scene { text: &text[..end], ..crate::app::scene::slot::scene(commands) };
+        let scene = Scene { text: &text[..end], ..crate::app::scene::shown_list::scene(commands) };
         let Some(update) = counted(|| startup::replay::message(&APP, &scene, slot)) else {
             return false;
         };
@@ -240,7 +240,7 @@ unsafe fn dialogs() {
         let mut scene_commands = commands(parent.is_none(), 1);
         let refuses = false;
         let below: Raw = ptr::from_ref(&refuses).cast_mut().cast();
-        let scene = crate::app::scene::slot::scene(&scene_commands);
+        let scene = crate::app::scene::shown_list::scene(&scene_commands);
         let present = |parent: Raw| counted(|| show(slot, &scene, Operands { kind, owner, parent }));
         if parent.is_some() {
             assert!(present(ptr::null_mut()).is_none(), "a floating dialog without its parent");
@@ -290,7 +290,7 @@ unsafe fn turns() {
     let parent: Raw = ptr::from_ref(&refuses).cast_mut().cast();
     let present = |kind, parent, selected| {
         let commands = commands(kind == Owner::Confirmation, selected);
-        let scene = crate::app::scene::slot::scene(&commands);
+        let scene = crate::app::scene::shown_list::scene(&commands);
         let update = counted(|| show(slot, &scene, Operands { kind, owner, parent })).unwrap();
         refresh("chosen");
         counted(|| drop(update));
@@ -332,7 +332,7 @@ unsafe fn turns() {
         let labels = [c"Delete?".as_ptr().cast(), title.as_ptr(), c"No".as_ptr().cast(), c"Yes".as_ptr().cast()];
         let owner: Raw = ptr::from_ref(&labels).cast_mut().cast();
         let frame = commands(true, selected);
-        let scene = crate::app::scene::slot::scene(&frame);
+        let scene = crate::app::scene::shown_list::scene(&frame);
         let facts = Operands { kind: Owner::Confirmation, owner, parent: ptr::null_mut() };
         let update = counted(|| show(slot, &scene, facts)).unwrap();
         refresh("chosen");

@@ -355,7 +355,7 @@ impl Toolbar {
             not(feature = "app-test")
         ))]
         unsafe {
-            self.forget_command_source()
+            self.withdraw()
         };
         let result = unsafe { self.paint(services, physical, content, fill, paint_scene, None) };
         if result.is_err() {
@@ -437,9 +437,9 @@ mod tests;
     not(feature = "app-test")
 ))]
 impl Toolbar {
-    unsafe fn forget_command_source(&self) {
+    unsafe fn withdraw(&self) {
         let commands = (&mut *self.frame.get()).commands.as_mut_slice();
-        crate::app::scene::forget_command_source((commands.as_ptr(), commands.len()));
+        crate::app::scene::shown_list::withdraw(core::ptr::from_ref(commands));
     }
 }
 
@@ -451,6 +451,6 @@ impl Toolbar {
 ))]
 impl Drop for Toolbar {
     fn drop(&mut self) {
-        unsafe { self.forget_command_source() };
+        unsafe { self.withdraw() };
     }
 }

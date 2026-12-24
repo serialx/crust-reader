@@ -26,6 +26,7 @@ pub(in crate::app) struct Shown {
     count: u16,
     kind: Owner,
 }
+shown_list::starts_with_source!(Shown: slot);
 
 /// Imports that already exist on the device: `xp_native_simple_current` and
 /// `xp_native_dialog_begin`.
@@ -163,17 +164,17 @@ unsafe fn capture_parent(facts: &Operands, out: Raw, repeat: bool) -> bool {
     }
 }
 
-static DIALOG: slot::Screen = slot::Screen {
+static DIALOG: shown_list::Screen = shown_list::Screen {
     name: "Dialog",
     replay: xp_dialog_replay,
     window: Window::None,
     publish: Publish::Complete,
 };
-static PERCENT: slot::Screen = slot::Screen {
+static PERCENT: shown_list::Screen = shown_list::Screen {
     name: "Reader percent",
     ..DIALOG
 };
-static INTERVAL: slot::Screen = slot::Screen {
+static INTERVAL: shown_list::Screen = shown_list::Screen {
     name: "Floating interval",
     ..DIALOG
 };
@@ -189,7 +190,7 @@ pub(in crate::app) unsafe fn show<'a>(
     layout: Raw,
     scene: &'a Scene<'_>,
     mut facts: Operands,
-) -> Option<slot::Update<'a>> {
+) -> Option<shown_list::Loan<'a>> {
     let app = crate::app::app()?;
     let floating = scene.commands.first()?.kind != Kind::Clear as u8;
     let mut below = None;
@@ -199,7 +200,9 @@ pub(in crate::app) unsafe fn show<'a>(
     } else if facts.parent.is_null() {
         return None;
     } else {
-        below = Some(slot::below(|rows| capture_parent(&facts, rows, false))?);
+        below = Some(shown_list::below(|rows| {
+            capture_parent(&facts, rows, false)
+        })?);
         screen = if facts.kind == Owner::Percent {
             &PERCENT
         } else {
@@ -213,7 +216,7 @@ pub(in crate::app) unsafe fn show<'a>(
     ptr::addr_of_mut!((*shown).count).write(scene.commands.len() as u16);
     ptr::addr_of_mut!((*shown).kind).write(facts.kind);
     let describe = |handle| leaf(&facts, handle);
-    slot::show(app, scene, &describe, below, layout.cast(), screen)
+    shown_list::show(app, scene, &describe, below, layout.cast(), screen)
 }
 
 // The parent is captured for repeated use whatever the caller asks.
@@ -244,7 +247,7 @@ unsafe extern "C" fn xp_dialog_replay(
     }
     let commands = core::slice::from_raw_parts((*shown).commands, (*shown).count.into());
     let describe = |handle| leaf(&facts, handle);
-    slot::copy(
+    shown_list::copy_above(
         app,
         commands,
         &describe,

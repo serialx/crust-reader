@@ -498,13 +498,13 @@ pub(super) fn exit(target: NonNull<Modes>) {
         if modes.host().handoff_on_exit.get() {
             unsafe {
                 kept::keep(
-                    modes.command_range().0,
+                    modes.commands().cast(),
                     modes.host().recorded.get(),
                     modes.rendered_state(),
                 )
             };
         }
-        super::scene::forget_command_source(modes.command_range());
+        super::scene::shown_list::withdraw(modes.commands());
     }
     modes.exit();
 }
@@ -520,7 +520,7 @@ pub(super) fn render(target: NonNull<Modes>) -> bool {
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    super::scene::forget_command_source(modes.command_range());
+    super::scene::shown_list::withdraw(modes.commands());
     modes.render()
 }
 

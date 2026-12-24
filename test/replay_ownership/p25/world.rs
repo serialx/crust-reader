@@ -150,7 +150,7 @@
                 _: &[*const u8; 4],
                 consume: impl FnOnce(&crate::xp_ui::scene::Scene<'_>) -> R,
             ) -> Option<R> {
-                Some(consume(&crate::app::scene::slot::scene(&commands(true, selected))))
+                Some(consume(&crate::app::scene::shown_list::scene(&commands(true, selected))))
             }
         }
         /// Heading, body, two rows and the button hints.
@@ -232,7 +232,7 @@
             for (i, (c, kind)) in commands.iter_mut().zip([Kind::Clear, Kind::TextHandle, Kind::Bitmap, Kind::Bitmap]).enumerate() {
                 *c = Command { kind: kind as u8, resource: i as u32, generation: 1, ..Command::default() };
             }
-            Some(scene::slot::scene(commands))
+            Some(scene::shown_list::scene(commands))
         }
         unsafe extern "C" fn valid(_: *mut c_void, h: u32, generation: u32) -> u8 {
             (generation == 1 && (1..=3).contains(&h)).into()
@@ -309,7 +309,7 @@
         mod replay;
         pub unsafe fn show(app: &'static App, keyboard: &Keyboard, refresh: impl FnOnce()) -> bool {
             let commands = crate::xp_ui::keyboard::owner::commands(keyboard.typed.len());
-            let scene = Scene { text: keyboard.typed, ..scene::slot::scene(&commands) };
+            let scene = Scene { text: keyboard.typed, ..scene::shown_list::scene(&commands) };
             let update = replay::show(app, &scene, b"Name\0", &mut Keys(&Live), keyboard.object.as_ptr());
             let shown = update.is_some();
             if shown {

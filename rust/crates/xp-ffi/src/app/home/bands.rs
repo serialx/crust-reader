@@ -181,7 +181,7 @@ pub(super) fn restore_cover_underlay(home: &Home) {
 }
 
 pub(super) fn forget(home: &Home) {
-    crate::app::scene::forget_record(home.receipt.get().cast_const().cast());
+    crate::app::scene::shown_list::withdraw(home.receipt.get());
 }
 
 pub(super) unsafe fn prepare(

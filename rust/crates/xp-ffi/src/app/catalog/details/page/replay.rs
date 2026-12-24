@@ -235,8 +235,7 @@ pub(super) struct Record {
     commands: *const Command,
     operands: Operands,
 }
-#[cfg(target_pointer_width = "32")]
-const _: () = assert!(core::mem::offset_of!(Record, shown) == 0);
+shown_list::starts_with_source!(Record: shown);
 
 /// A page on the loan of the panel.
 pub(super) struct Shown<'a> {
@@ -281,7 +280,7 @@ impl Shown<'_> {
     }
 }
 pub(super) unsafe fn forget(record: *mut Record) {
-    crate::app::scene::forget_record(record.cast_const().cast());
+    shown_list::withdraw(record);
 }
 
 #[no_mangle]
@@ -304,15 +303,15 @@ unsafe extern "C" fn xp_details_replay(
     let commands = core::slice::from_raw_parts((*record).commands, count.into());
     let operands = (*record).operands;
     if repeat && !out.is_null() {
-        let memo = shown.memo();
+        let own = &shown.slot;
         return sleep_copy::capture(
             app,
             &COPY,
-            &memo.receipt,
+            &own.receipt,
             ptr::null_mut(),
             First::Now,
             out,
-            || Kept::new((*record).surface, &operands, commands, memo.sample),
+            || Kept::new((*record).surface, &operands, commands, own.status),
         );
     }
     let Some(mut leaves) = Leaves::new(&operands, commands) else {

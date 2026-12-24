@@ -5274,6 +5274,64 @@
       ]
     },
     {
+      "id": "sleep-png-x3",
+      "fixture": "reader+overlay-png:rgba-528x792",
+      "machines": [
+        "x3"
+      ],
+      "rotates": false,
+      "settings": {
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "sleep-png-x3-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "sleep-png-x3",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sleep-png-x4",
+      "fixture": "reader+overlay-png:rgba-480x800",
+      "machines": [
+        "x4"
+      ],
+      "rotates": false,
+      "settings": {
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "sleep-png-x4-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "sleep-png-x4",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
       "id": "table-book",
       "fixture": "reader+book:test_tables",
       "rotates": false,

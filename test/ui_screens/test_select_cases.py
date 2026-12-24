@@ -29,7 +29,7 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(len(self.guards), 40)
         self.assertTrue(all(self.guards.values()))
         self.assertTrue(self.guards.keys() <= self.all)
-        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 90 + 1 + 4 + 4 + 4 + 32 - REPEATS)
+        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 90 + 1 + 4 + 4 + 4 + 32 + 4 - REPEATS)
         for family, count in [('launch/', 150), ('complete/', 4), ('update/', 312), ('sleep/', 152), ('wake/', 216)]:
             self.assertEqual(len(self.index[family]), count)
         for orientation in range(4):

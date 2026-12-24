@@ -54,9 +54,9 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 228 groups. Clock runs only on X3 because X4 lacks
-the RTC settings entry. The default matrix has 980 board and polarity cases,
-expanding to 1,376 runs and 2,870 screenshots with orientation variants.
+The current suite has 230 groups. Clock runs only on X3 because X4 lacks
+the RTC settings entry. The default matrix has 984 board and polarity cases,
+expanding to 1,380 runs and 2,878 screenshots with orientation variants.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -421,10 +421,9 @@ case executes on one `ui_oracle` image with a small QEMU plugin
 
 The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts. The first set, for step 39,
-had 501 of 1,893 cases and 22 % of the recorded time. The set for step 44 comes
-from a new recording and has 547 of 1,681 cases and 20 %. After five groups were
-added it has 564 of 1,713 cases. The four `popup-bar-only` cases are `unmeasured`,
-because the image of step 44 cannot run them.
+had 501 of 1,893 cases and 22 % of the recorded time. The set for step 46 comes
+from a new recording and has 561 of 1,717 cases and 21 %. No case is
+`unmeasured`.
 
 **What is weaker.** The set repeats code, not states. A fault that needs a rare
 combination of theme, orientation, polarity and data, and no other code block,
@@ -504,9 +503,9 @@ The list has limits.
 
 The prefixed supplement families (launch, update, sleep, wake, web and the
 others) are captured by other runners, so the core set cannot hold them.
-[lane_set.json](lane_set.json) lists the 47 supplement cases that a `core` plan
+[lane_set.json](lane_set.json) lists the 51 supplement cases that a `core` plan
 runs as its `lane` section. They were chosen from one recording of all
-supplement families on the image of step 38. Together with that step's
+supplement families on the image of step 46. Together with that step's
 capture.py cases they execute every function that the whole recording executed.
 The file keeps the functions that each case adds and a digest of each family.
 
@@ -767,7 +766,7 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 6,300 runs.
+expands each selected group. Without a group filter it requests 6,320 runs.
 `matrix.py` and `assemble.py` also accept `--themes`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 

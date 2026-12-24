@@ -30,8 +30,6 @@ typedef struct {
   uint8_t kind;
 } XpHomeSleepArt;
 uint8_t xp_app_home_sleep_operand(void*, const XpUiCommand*, XpAppHomeBandLeaf*, XpHomeSleepArt*);
-void* xp_app_home_navigation_take(const void* home, const void* widths);
-void xp_app_home_navigation_drop(void* navigation);
 void xp_native_home_band_forget(const void* home);
 void xp_native_home_band_release(void*);
 // Both operations require the band path and the current task's render lock.
@@ -49,9 +47,6 @@ void* xp_native_home_band_prepare(const XpUiScene*, const XpUiPaint*, void* home
 const void* xp_native_home_current(const void* home, XpSplashReplay expected);
 bool xp_native_home_band_replay(const void* slot, uint32_t signature, const XpUiScene*, const XpUiPaint*, XpSplashUse,
                                 void* context, struct DetachedRows*, bool repeat);
-void xp_native_home_band_handoff(const void* slot, const void* widths, uint32_t signature);
-uint8_t xp_app_home_navigation_replay(const void* navigation, const void* slot, uint32_t signature,
-                                      struct DetachedRows*);
 // Comparison only. The guarded source supplies the callable and its owner.
 bool xp_native_restore_navigation(XpSplashReplay expectedSplash);
 void xp_native_splash_publish(XpSplashReplay replay);

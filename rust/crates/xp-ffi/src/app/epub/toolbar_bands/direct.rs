@@ -478,7 +478,12 @@ pub(super) unsafe extern "C" fn xp_toolbar_replay(
 }
 
 /// Give captured rows to `out`, or lend them for one visit.
-pub(super) unsafe fn deliver(mut rows: DetachedRows, visit: Use, context: Raw, out: Raw) -> bool {
+pub(in crate::app::epub) unsafe fn deliver(
+    mut rows: DetachedRows,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+) -> bool {
     if !out.is_null() {
         let (owner, operations) = rows.take();
         xp_native_splash_adopt(out, owner, operations);

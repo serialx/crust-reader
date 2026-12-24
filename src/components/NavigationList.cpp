@@ -3,6 +3,16 @@
 #include <Memory.h>
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+using Receipt = ListBandPresentation::Receipt;
+using Popup = ListBandPresentation::Popup;
+// Rust copies the receipt of a list that it keeps (app/epub/kept_list.rs).
+static_assert(sizeof(Receipt) == 52 && offsetof(Receipt, status) == 8 && offsetof(Receipt, pixelDigest) == 24);
+static_assert(offsetof(Receipt, commands) == 28 && offsetof(Receipt, popups) == 32);
+static_assert(sizeof(HeaderSample) == 14 && sizeof(Popup) == 8);
+static_assert(offsetof(Popup, value) == 4 && offsetof(Popup, kind) == 6);
+static_assert(static_cast<int>(Popup::Kind::Message) == 1 && static_cast<int>(Popup::Kind::Options) == 3 &&
+              static_cast<int>(Popup::Kind::SavedOptions) == 5);
+
 NavigationList::NavigationList(const Kind& kind, GfxRenderer& renderer, const ListBandPresentation::Receipt& receipt)
     : OwnedPresentation(kind), renderer(renderer), receipt(receipt), orientation(renderer.getOrientation()) {
   this->receipt.source = {};

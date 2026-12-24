@@ -5,7 +5,6 @@
 #include <xp_app.h>
 
 #include "CrossPointSettings.h"
-#include "components/NavigationList.h"
 #include "components/PopupPresentation.h"
 #include "components/SleepListSource.h"
 #include "components/UITheme.h"
@@ -121,31 +120,6 @@ extern "C" bool xp_native_home_band_replay(const void* slot, uint32_t signature,
   const bool samePlan = signature && signature == frame->homePlanSignature();
   if (!samePlan && !frame->reproducesOriginal()) return false;
   return ListBandPresentation::deliver(std::move(frame), use, context, serial);
-}
-
-namespace {
-class HomeNavigation final : public NavigationList {
- public:
-  HomeNavigation(const Receipt& home, const void* widths, uint32_t signature)
-      : NavigationList(KIND, ::renderer, home),
-        navigation(xp_app_home_navigation_take(home.source.owner, widths)),
-        signature(signature) {}
-  ~HomeNavigation() { xp_app_home_navigation_drop(navigation); }
-
- private:
-  void* navigation;
-  const uint32_t signature;
-  static bool rebuild(NavigationList& kept, DetachedRows& rows) {
-    auto& self = static_cast<HomeNavigation&>(kept);
-    return self.navigation && xp_app_home_navigation_replay(self.navigation, &self.receipt, self.signature, &rows);
-  }
-  static constexpr Kind KIND = kindOf<HomeNavigation>(rebuild);
-};
-}  // namespace
-
-extern "C" void xp_native_home_band_handoff(const void* slot, const void* widths, uint32_t signature) {
-  const auto& home = *static_cast<const Receipt*>(slot);
-  NavigationList::handoff(renderer, new (std::nothrow) HomeNavigation(home, widths, signature));
 }
 
 extern "C" void xp_native_home_restore_cover_underlay(const void* slot) {

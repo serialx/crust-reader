@@ -30,6 +30,8 @@ EpubShared.DetachedRows.prepare xp_epub_rows_prepare
 EpubShared.DetachedRows.release xp_epub_rows_release
 EpubShared.DetachedRows.releasePixels xp_epub_rows_release_pixels
 Home.PresentationSource.replay xp_home_replay
+HomeKept.OwnedPresentation.destroy xp_home_kept_destroy
+HomeKept.OwnedPresentation.rows xp_home_kept_rows
 Hub.PresentationSource.replay xp_hub_replay
 Keyboard.DetachedRows.band xp_keyboard_band
 Keyboard.DetachedRows.prepare xp_keyboard_prepare
@@ -137,8 +139,6 @@ Xtc.PresentationSource.replay xp_xtc_replay
 XtcChapters.PresentationSource.replay xp_xtc_chapters_replay
 _ZN12_GLOBAL__N_110WifiOrigin4KINDE@src/components/WifiPresentation.cpp.o 1
 _ZN12_GLOBAL__N_110WifiOrigin4KINDE@src/components/WifiPresentation.cpp.o 2
-_ZN12_GLOBAL__N_114HomeNavigation4KINDE@src/components/ListBandChrome.cpp.o 1
-_ZN12_GLOBAL__N_114HomeNavigation4KINDE@src/components/ListBandChrome.cpp.o 2
 _ZN12_GLOBAL__N_117JoinNetworkOrigin4KINDE@src/components/MenuPresentation.cpp.o 2
 _ZN12_GLOBAL__N_117PopupPresentation5LAYERE@src/components/PopupPresentation.cpp.o 0
 _ZN12_GLOBAL__N_120ReaderListNavigation4KINDE@src/components/ReaderListPresentation.cpp.o 1

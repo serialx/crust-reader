@@ -1,16 +1,16 @@
-extern crate alloc;
-
 use super::*;
 use crate::app::{
     abi,
+    epub::kept_list,
     resources::{Recent, Text},
+    scene::kept::{self, Head, Operations},
     stable_owner,
 };
-use alloc::boxed::Box;
 use xp_ui::home::{activity::Geometry, HomeState};
 
 // Only book paths cross the visit boundary. Look up titles, authors and covers when a popup needs them.
 struct Navigation {
+    signature: u32,
     state: HomeState,
     widths: view::Widths,
     paths: [Text; 3],
@@ -18,56 +18,63 @@ struct Navigation {
     runtime: &'static abi::Runtime,
 }
 
-extern "C" {
-    fn xp_native_home_band_handoff(slot: *const c_void, widths: *const c_void, signature: u32);
-}
+type Screen = kept_list::Screen<Navigation>;
+static OPERATIONS: Operations = Operations {
+    rows: xp_home_kept_rows,
+    destroy: xp_home_kept_destroy,
+};
 
+/// Keep the shown Home for the popups of the next screen. A refusal keeps no screen and leaves
+/// the paths to this visit. Its frame must not count for the other exits.
+#[inline(never)]
 pub(in crate::app::home) fn handoff(home: &Home, widths: &view::Widths) {
     unsafe {
-        if let Some(slot) = current(home) {
-            xp_native_home_band_handoff(
-                slot.as_ptr().cast(),
-                ptr::from_ref(widths).cast(),
-                (*slot.as_ptr()).signature,
-            );
-        }
+        let Some(slot) = current(home) else {
+            return;
+        };
+        let signature = (*slot.as_ptr()).signature;
+        let screen = kept_list::copy(&OPERATIONS, slot.as_ptr().cast(), || {
+            Navigation::take(home, widths, signature)
+        });
+        kept::keep(screen.ok())
     }
 }
 
 #[no_mangle]
-unsafe extern "C" fn xp_app_home_navigation_take(
-    owner: *const Home,
-    widths: *const view::Widths,
-) -> *mut Navigation {
-    let home = unsafe { &*owner };
-    let state = unsafe { (*home.render.get()).paint.snapshot };
-    if state.grid || state.books > 3 {
-        return ptr::null_mut();
-    }
-    let books = unsafe { &mut *home.identities.get() };
-    let nav = unsafe {
-        stable_owner::allocate(|nav: *mut Navigation| {
-            nav.write(Navigation {
-                state,
-                widths: *widths,
-                paths: core::array::from_fn(|i| {
-                    books
-                        .get_mut(i)
-                        .map_or_else(Text::default, |b| core::mem::take(&mut b.path))
-                }),
-                services: home.services,
-                runtime: home.runtime,
-            });
-        })
-    };
-    nav.map_or(ptr::null_mut(), Box::into_raw)
+unsafe extern "C" fn xp_home_kept_rows(
+    head: *mut Head,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+    _: bool,
+) -> bool {
+    kept_list::rows(
+        head,
+        visit,
+        context,
+        out,
+        |home: &mut Navigation, receipt, rows| {
+            home.replay(Delivery {
+                slot: ptr::from_ref(receipt).cast(),
+                signature: home.signature,
+                visit: None,
+                context: ptr::null_mut(),
+                out: rows,
+                repeat: false,
+            })
+            .unwrap_or(false)
+        },
+    )
 }
 
 #[no_mangle]
-unsafe extern "C" fn xp_app_home_navigation_drop(nav: *mut Navigation) {
-    if !nav.is_null() {
-        unsafe { drop(Box::from_raw(nav)) };
-    }
+unsafe extern "C" fn xp_home_kept_destroy(head: *mut Head) {
+    kept::destroy::<Screen>(head)
+}
+
+/// A grid or a longer list has no copy of its covers. It stays the kept screen without rows.
+fn usable(state: &HomeState) -> bool {
+    !state.grid && state.books <= 3
 }
 
 struct Find<'a> {
@@ -86,7 +93,29 @@ unsafe extern "C" fn find(ctx: *mut c_void, raw: *const abi::Book) -> u8 {
 }
 
 impl Navigation {
-    fn replay(&self, delivery: Delivery) -> Option<u8> {
+    unsafe fn take(home: &Home, widths: &view::Widths, signature: u32) -> Self {
+        let state = (*home.render.get()).paint.snapshot;
+        let books = &mut *home.identities.get();
+        let mut paths = <[Text; 3]>::default();
+        if usable(&state) {
+            for (path, book) in paths.iter_mut().zip(books) {
+                *path = core::mem::take(&mut book.path);
+            }
+        }
+        Self {
+            signature,
+            state,
+            widths: *widths,
+            paths,
+            services: home.services,
+            runtime: home.runtime,
+        }
+    }
+
+    fn replay(&self, delivery: Delivery) -> Option<bool> {
+        if !usable(&self.state) {
+            return None;
+        }
         let home = unsafe {
             stable_owner::allocate(|out| {
                 Home::initialize(out, self.services, self.runtime, || {}, 0, false)
@@ -125,24 +154,6 @@ impl Navigation {
         if !redraw {
             return None;
         }
-        Some(unsafe { delivery.replay(&home, count) as u8 })
+        Some(unsafe { delivery.replay(&home, count) })
     }
-}
-
-#[no_mangle]
-unsafe extern "C" fn xp_app_home_navigation_replay(
-    nav: *const Navigation,
-    slot: *const c_void,
-    signature: u32,
-    out: Raw,
-) -> u8 {
-    let delivery = Delivery {
-        slot,
-        signature,
-        visit: None,
-        context: ptr::null_mut(),
-        out,
-        repeat: false,
-    };
-    unsafe { &*nav }.replay(delivery).unwrap_or(0)
 }

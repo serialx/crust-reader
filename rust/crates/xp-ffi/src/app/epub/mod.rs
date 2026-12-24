@@ -59,6 +59,13 @@ mod render_physical;
 mod render_resources;
 #[cfg(not(feature = "app-test"))]
 pub(super) use render_resources::physical as display;
+#[cfg(all(
+    feature = "display-uc8253",
+    not(feature = "reader-strips"),
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(super) mod kept_list;
 mod render_scope;
 mod section_owner;
 mod selection_metadata;

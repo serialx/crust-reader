@@ -497,11 +497,10 @@ owned xp_settings_shell_theme_reload xp_font_screen_end font_runtime # Theme pop
 owned xp_settings_shell_theme_reload xp_font_screen_load_pixels font_runtime # Load missing SD glyphs after the popup painter returns.
 owned xp_settings_shell_theme_reload xp_font_screen_pin_resident font_runtime # Theme popup methods use the same source painter.
 owned xp_settings_shell_theme_reload xp_i18n_get i18n # Theme popup methods use the same source painter.
-import xp_native_home_band_handoff # End the Home visit after taking the last screen's book paths and navigation state.
-callback xp_native_home_band_handoff # Home exposes its fallible snapshot synchronously under the activity render lock.
-owned xp_native_home_band_handoff xp_app_home_navigation_take home # Move the outgoing Home book paths out of the retiring owner.
-owned xp_native_home_band_handoff xp_app_home_navigation_drop home # Release the Home navigation inputs at the replacement presentation.
-owned xp_native_home_band_handoff xp_app_home_navigation_replay home # Rebuild the former Home list for a transition popup.
+import xp_native_screen_mark # Read the shared replay mark of a kept screen when Rust creates its owner.
+import xp_native_screen_keep # Give the renderer one counted Rust screen, or none after a refusal, under the render lock.
+rustslot HomeKept.OwnedPresentation.rows xp_home_kept_rows # The renderer or a popup holds a reference while the outgoing Home list is built again.
+rustslot HomeKept.OwnedPresentation.destroy xp_home_kept_destroy # The last release drops the Home navigation inputs and the saved options once.
 owned xp_native_popup_band xp_font_cache_release font_runtime # Release optional SD glyph caches before retrying a refused list reconstruction.
 owned xp_settings_shell_theme_reload xp_font_cache_release font_runtime # Release optional glyphs when replaying a transition popup during a theme change.
 owned EPUB.end_close xp_book_bidi_should_shape textm # The outgoing end menu supplies its list reconstruction callback for the next presentation.

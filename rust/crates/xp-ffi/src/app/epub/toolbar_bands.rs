@@ -32,6 +32,7 @@ use xp_ui::{
 };
 
 mod direct;
+pub(super) use direct::deliver;
 mod list;
 pub(super) mod pending;
 use direct::{recipe, xp_toolbar_replay, Device, Layers, Ptr};

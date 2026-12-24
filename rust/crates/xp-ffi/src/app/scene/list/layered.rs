@@ -99,6 +99,8 @@ pub(in crate::app) struct Published<'a> {
     pub(in crate::app) source: *const c_void,
     /// The plan signature of the shown list, to skip a comparison of pixels, or zero.
     pub(in crate::app) signature: u32,
+    /// The visitor may show popups above these rows.
+    pub(in crate::app) popups: bool,
 }
 
 /// PopupRequest in PresentationSource.h.
@@ -565,6 +567,7 @@ pub(in crate::app) unsafe fn replay(
         again.give(published.receipt, !published.source.is_null(), out)?;
         return Ok(None);
     };
+    let popups = published.popups;
     let mut visitor = Visitor {
         frame: &mut again.0.frame,
         published,
@@ -573,7 +576,7 @@ pub(in crate::app) unsafe fn replay(
     let mut rows = Rows {
         owner: ptr::from_mut(&mut visitor).cast(),
         paint: xp_layered_paint,
-        popup: Some(xp_layered_popup),
+        popup: if popups { Some(xp_layered_popup) } else { None },
         scratch: ptr::null_mut(),
     };
     visit(context, &mut rows);

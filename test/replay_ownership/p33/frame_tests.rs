@@ -91,7 +91,7 @@ unsafe fn replay(
     visit: Option<&mut Visit<'_>>,
 ) -> Result<Option<Refusal>, Refusal> {
     let scene = Scene { commands };
-    let published = Published { receipt, source: source as *const c_void, signature: 0 };
+    let published = Published { receipt, source: source as *const c_void, signature: 0, popups: true };
     counted(|| {
         let (visit, context) = match visit {
             Some(v) => (Some(visitor as _), ptr::from_mut(v).cast()),
@@ -195,6 +195,16 @@ unsafe fn in_steps(shown: &Receipt) {
     world(|w| w.list = 0x12);
     assert_eq!(frame::reproduce(&APP, &scene, &Recorder, PLAIN, &receipt, 0).err(), Some(Refusal::Changed));
     reset();
+
+    // Rows that take no popup.
+    unsafe extern "C" fn plain(lent: Raw, rows: *mut Rows) {
+        *lent.cast::<bool>() = (*rows).popup.is_none();
+    }
+    let mut lent = false;
+    let published = Published { receipt: &mut receipt, source: ptr::null(), signature: 0, popups: false };
+    let raw = ptr::from_mut(&mut lent).cast();
+    counted(|| frame::replay(&APP, &scene, &Recorder, PLAIN, published, Some(plain), raw, ptr::null_mut())).unwrap();
+    assert!(lent);
 
     // The X3 with a UC8279d compares pixels. An equal plan signature is enough for the list.
     world(|w| w.uc8279 = true);

@@ -834,11 +834,11 @@ xp_native_splash_adopt(out, owner, operations)
 fn xp_kept_list_paint(raw: Raw, out: *mut u8, first: i32, count: i32)
 ((*rows.operations).band)(rows.owner, first, count)
 [rust/crates/xp-ffi/src/app/scene/list/layered.rs]
-DisplaySource { struct_size: size_of::<DisplaySource>() as u32, ctx: frame.cast(), scratch: self.strip.0.as_ptr(), capacity: (g.stride * layers::ROWS) as u32, rows: layers::ROWS as u16, width: g.width as u16, paint: Some(feed), }
+DisplaySource { struct_size: size_of::<DisplaySource>() as u32, ctx: frame.cast(), scratch: self.strip.0.as_ptr(), capacity: (g.stride * layers::ROWS) as u32, rows: layers::ROWS as u16, width: g.width as u16, paint: Some(xp_layered_feed), }
 leaves.source(ptr::from_mut(source).cast())
 leaves.source(ptr::null_mut())
 xp_native_source_publish(*source)
-static PREPARED: Operations = Operations { band: frozen_band, release: frozen_release, prepare: None, release_pixels: None, scratch: Some(frozen_scratch), bytes: Some(frozen_bytes), all_prepared: true, }
+static PREPARED: Operations = Operations { band: xp_layered_band, release: xp_layered_release, prepare: None, release_pixels: None, scratch: Some(xp_layered_scratch), bytes: Some(xp_layered_bytes), all_prepared: true, }
 [rust/crates/xp-ffi/src/app/scene/list.rs]
 xp_native_splash_adopt( out: Raw, frame: Raw, operations: *const Operations, )
 xp_native_source_publish(source: *const c_void)

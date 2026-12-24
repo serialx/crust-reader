@@ -138,8 +138,8 @@ def additional_routes(routes, one, bind, dispatcher):
     bind(measure[height-1], split, "rust/crates/xp-ffi/src/app/files/presentation.rs: Labels::height")
     fit = "<xp_ffi::app::text_fit::Fit>::"
     add("files-split-sd-open", measure[:height] + [split, fit + "wrap"] + measure[measure.index(fit + "next_line"):])
-    nav = [one("(anonymous namespace)::ReaderListNavigation::rebuild("),
-           "xp_app_reader_list_navigation_rows", PAINT + "replay"]
+    nav = ["xp_reader_list_kept_rows", "<xp_ffi::app::epub::children::list_navigation::Navigation>::rebuild",
+           PAINT + "replay"]
     add("files-replay-sd-open", nav + measure[measure.index("xp_ffi::app::files::presentation::build"):])
     returned = "<xp_ffi::app::updates::Screen as xp_ffi::app::Session>::returned"
     bind(dispatcher, returned, "rust/crates/xp-ffi/src/app/updates/mod.rs: Session::returned", via=DELIVER)

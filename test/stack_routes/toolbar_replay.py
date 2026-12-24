@@ -191,7 +191,7 @@ class Routes:
         call(OPERATIONS["releasePixels"], rows + "154", self.page["releasePixels"], True)
         call(PAINT, rows + "126", {OPERATIONS["band"], dialogs.own["band"]})
         call(DELIVER, rows + "131", {dialogs.own["redrawScratch"]})  # The direct rows have none.
-        for caller, line in ((DELIVER, "direct.rs:497"), (BORROW, "pending.rs:386")):
+        for caller, line in ((DELIVER, "direct.rs:502"), (BORROW, "pending.rs:386")):
             call(caller, line, set(visitors))
 
         # The chapter title: cache reads, then the recorder inside the text loan.

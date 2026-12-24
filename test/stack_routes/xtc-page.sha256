@@ -1,7 +1,7 @@
 7e11b4d55167438a595b9824f437cbc66bdd8e9f035f644cd0cb997ec8caf85d  lib/Xtc/Xtc/RustXtcParser.cpp
 9660b8a9fbe18ed72165c9c7c0f2cd74401587aad51944e62230c9da237783f4  rust/crates/xp-core/src/book_io/xtc_reader.rs
 4bf7bed20a261bfba04eb72b7900ef5b85963a4bc9d5d537b8b854700e9ceb0e  rust/crates/xp-ffi/src/app/epub/render_resources/xtc_status.rs
-6e553e033a03cb754130aed7d8da0112dc4cf7ef0015c940f5271954b7ff41df  rust/crates/xp-ffi/src/app/epub/xtc.rs
+c26ae1979829af9d6b1d1f2175129ed9da2d5b3239a7b840a42dd822493c4094  rust/crates/xp-ffi/src/app/epub/xtc.rs
 6bd0ea5484e096a6cda14d4452ff502f58922876e6a28431332bea50953a5eca  rust/crates/xp-ffi/src/app/epub/xtc/page.rs
 0d734d5e5d0c1c50d15661d9f24e2499428343c91ba465f9386595d4a44d8c49  rust/crates/xp-ffi/src/app/epub/xtc/physical.rs
 301a351e4185755a7caea290f301b6dbfb4729514526d8550145a5f40aa537d9  rust/crates/xp-ffi/src/app/epub/xtc/resident.rs

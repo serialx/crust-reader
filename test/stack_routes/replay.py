@@ -38,8 +38,7 @@ FEED = "DisplaySource.paint"
 PLANE = "DisplayPlaneSource.paint_plane"
 FROZEN = ("band", "release", "redrawScratch", "planBytes")
 OPTIONAL = ("prepare", "releasePixels")
-LIST_DELIVERY = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP, xtc.GROUP,
-                 kept_routes.END} | set(owners.KO)
+LIST_DELIVERY = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP, xtc.GROUP} | set(owners.KO)
 LIMITS = {"loop": 8192, "render": 6656}
 
 
@@ -59,7 +58,8 @@ def bindings(lines, frames):
             require(operation in allowed, f"Unknown replay slot {slot}")
             kind = operation
         else:
-            require(kind in (REPLAY, USE, PAINT, FEED, PLANE, reader.PAGE, reader.POPUP, toolbar.RELEASED), f"Unknown replay slot {slot}")
+            require(kind in (REPLAY, USE, PAINT, FEED, PLANE, reader.PAGE, reader.POPUP, toolbar.RELEASED,
+                             kept_routes.PORT, kept_routes.RELEASE), f"Unknown replay slot {slot}")
         require(name in frames, f"Unlinked rustslot {slot}: {name}")
         require(slot not in slots[kind], f"Duplicate rustslot {slot}")
         slots[kind][slot] = name
@@ -660,6 +660,8 @@ def qualify(out, prefix, native=False, in_memory=False):
         slots, native_refs = native_bindings(functions, blocks)
     else:
         slots = bindings(POLICY.read_text().splitlines(), frames)
+        # OwnedPresentation::visit dispatches these through their own table.
+        kept_ports = {kind: set(slots.pop(kind, {}).values()) for kind in (kept_routes.PORT, kept_routes.RELEASE)}
     page = "xp_epub_page_replay" in frames and not native
     if page:
         reader.check_sources()
@@ -1027,7 +1029,6 @@ def qualify(out, prefix, native=False, in_memory=False):
             picker = xtc.Routes(direct, one)
             arms[xtc.GROUP] = {picker.prepare}
             freeze[xtc.GROUP] = picker.freeze
-            freeze[kept_routes.END] = one("EndOfBookOptions::freezeResource(")
             for group in owners.KO:
                 arms[group] = {one("KOReaderBands::deliver(")}
                 freeze[group] = one(anon + "freezeKo(")
@@ -1164,6 +1165,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         list_kinds = {
             "reader": reader_rows, "list": reader_rows,
             "end": dict(reader_rows, live=set(), leaf=set(), copy=set(), stamp=set()),
+            "finished": dict(reader_rows, live=set(), leaf=set(), copy=set(), stamp=set()),
             "files": dict(live={header}, leaf=set(), copy={header}, stamp=set(),
                           labels=lambda n: n == app + "files::device::paint::replay_label"),
             "library": dict(live={library_header}, leaf={library_custom[1]}, copy={library_custom[0]},
@@ -1425,6 +1427,8 @@ def qualify(out, prefix, native=False, in_memory=False):
         labelled = group in reader.GROUPS or arm in (viewer_page.IMAGE, viewer_page.ERROR)
 
         def outgoing(n, visitor=visitor, copied=False):
+            if n == root and n in kept_routes.RUST:
+                return direct[n] - {kept_routes.DELIVER}  # The visitor runs after the rebuild.
             if rows and slot in kept_slots:
                 known = kept_readers.outgoing(n, rows)
                 if known is not None:
@@ -1760,11 +1764,13 @@ def qualify(out, prefix, native=False, in_memory=False):
         # The other kind of owned presentation: a list kept while the next screen opens.
         kept_ends.update(kept_routes.chunks(direct, descend, size))
         kept_ends.update(kept_routes.card(direct, physical["roots"], frames))
-        kept_lists, receipts["KeptList"] = kept_routes.owners(functions, (work / "firmware.elf").read_bytes())
+        kept_lists, receipts["KeptList"] = kept_routes.owners(functions, (work / "firmware.elf").read_bytes(), kept_ports)
         kept = one(kept_routes.ROWS)
         bind(owned, kept, "PresentationSource.h:")
         for name, group in kept_lists.items():
-            bind(kept, name, "NavigationList.cpp:")
+            rust = name in kept_routes.RUST
+            bind(owned if rust else kept, name, "PresentationSource.h:" if rust else "NavigationList.cpp:")
+            require(not rust or kept_routes.DELIVER in direct[name], f"Changed delivery of {name}")
             chapters[group + ".kept.rebuild"] = name
             kept_slots.add(group + ".kept.rebuild")
         # The compiler can inline the delivery. Its calls then belong to rows() itself.
@@ -1776,10 +1782,15 @@ def qualify(out, prefix, native=False, in_memory=False):
         def kept_delivery(visitor):
             """The visitor runs after the rebuild has returned, and reads the frozen rows."""
             below = behind(None, visitor)
-            yield (*through, *below[None][0]), below[None][1]
-            if adapter in below:
-                pixels, extra = behind("RecordedList.pixels", None, True)[None]
-                yield (*through, *below[adapter][0], *pixels), extra
+            ways = [((kept, *through), adapter)]
+            ways += [((name, kept_routes.DELIVER), toolbar.PAINT) for name in sorted(kept_routes.RUST)]
+            for way, paint in ways:
+                yield (*way, *below[None][0]), below[None][1]
+                if adapter in below:
+                    pixels, extra = behind("RecordedList.pixels", None, True)[None]
+                    # The two adapters copy one strip. Only their frames differ.
+                    path = tuple(paint if n == adapter else n for n in below[adapter][0])
+                    yield (*way, *path, *pixels), extra
 
         kept_readers = kept_routes.ReaderLists(direct, prepare, combined, reader_label, bind)
 

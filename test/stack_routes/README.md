@@ -396,24 +396,29 @@ bound.
 ### A list that is kept while the next screen opens
 
 `OwnedPresentation::visit` is one stored replay for two kinds of owner. A
-popup layer is measured with its captured parent. The other kind is a
-`NavigationList`. [kept_routes.py](kept_routes.py) measures it below every
-caller of a stored replay that can show one:
+popup layer is measured with its captured parent. The other kind is a kept
+screen: a C++ `NavigationList`, or a Rust record with a constant table
+(`app/scene/kept.rs`). [kept_routes.py](kept_routes.py) measures each of them
+below every caller of a stored replay that can show one:
 
 - The audit reads every table that holds `NavigationList::rows` from the ELF
-  and takes the rebuild function from it. Six are expected: the network menu,
-  the Wi-Fi list, Home, the delete confirmation, the end of a book, and the
-  reader lists. A missing or an additional one stops the audit.
-- A reader list is a Files list, a Library list, or a reader menu or chapter
-  list. Each is measured alone, with its own label function.
-- A new C++ owner of a kept screen stops the audit. So does the first Rust
-  owner (`app/scene/kept.rs`): give it a route here first.
-- The rebuild returns before the visitor runs. The rows `kept list rows:`
+  and takes the rebuild function from it. Three are expected: the network
+  menu, the Wi-Fi list and the delete confirmation.
+- The Rust owners are named by their exported functions:
+  `xp_home_kept_rows`, and `xp_reader_list_kept_rows` for a Files list, a
+  Library list, a reader menu or chapter list, and the end of a book. Each
+  list is measured alone, with its own label function.
+- An owner that is missing or has no route here stops the audit.
+- A rebuild returns before the visitor runs. The rows `kept list rows:`
   measure each rebuild, and `kept list rows: visitor` measures the visitor
   with the frozen rows below it.
+- A kept reader list is rebuilt in two steps. The native list hands its
+  checked frame out and returns; `xp_native_reader_list_finish` then adds the
+  popups of the receipt. The option dialog text is thus never below the list.
+  The audit checks this order in the source.
 
 They use the two ordinary limits for stored replays. `test_kept_routes.py`
-leaves out each table and each group in turn.
+leaves out each table, owner and group in turn.
 
 ### The EPUB page below its action labels
 

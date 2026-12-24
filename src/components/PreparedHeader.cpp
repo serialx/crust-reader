@@ -24,9 +24,6 @@ void PreparedHeader::capture(const GfxRenderer& renderer, Rect rect, const char*
   target.setFont(fui::GfxRendererTarget::FONT_BODY, fonts.bodyFontId);
   target.setFont(fui::GfxRendererTarget::FONT_TITLE, fonts.titleFontId);
   target.setFont(fui::GfxRendererTarget::FONT_LABEL, SMALL_FONT_ID);
-#if XP_UI_PREPARED_TEXT
-  device = target.deviceContext();
-#endif
   band = BaseTheme::prepareHeader(renderer, rect, title, subtitle, backButton, target, props, sample);
   if (props.status.battery.label) {
     snprintf(percentage, sizeof(percentage), "%s", props.status.battery.label);

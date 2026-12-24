@@ -7,22 +7,17 @@ struct GfxRenderer {
   Orientation orientation;
   PresentationSource source;
   std::vector<uint8_t> stored;
-  bool strip = false;
-  const PresentationSource* displayedSource() { return fault == Fault::Missing ? nullptr : &source; }
-  void publishPresentation(const PresentationSource* p) {
-    assert(p == &source);
-    events.emplace_back("publish");
-  }
+  const PresentationSource* displayedSource() const { return fault == Fault::Missing ? nullptr : &source; }
   uint8_t* getFrameBuffer() {
     assert(!bands);
     return fault == Fault::Missing ? nullptr : plane.data();
   }
-  int getDisplayWidth() { return residentpanel::width(); }
-  int getDisplayHeight() { return residentpanel::height(); }
-  int getScreenWidth() { return orientation % 2 ? getDisplayWidth() : getDisplayHeight(); }
-  int getScreenHeight() { return orientation % 2 ? getDisplayHeight() : getDisplayWidth(); }
-  Orientation getOrientation() { return orientation; }
-  void getOrientedViewableTRBL(int* t, int* r, int* b, int* l) {
+  int getDisplayWidth() const { return residentpanel::width(); }
+  int getDisplayHeight() const { return residentpanel::height(); }
+  int getScreenWidth() const { return orientation % 2 ? getDisplayWidth() : getDisplayHeight(); }
+  int getScreenHeight() const { return orientation % 2 ? getDisplayHeight() : getDisplayWidth(); }
+  Orientation getOrientation() const { return orientation; }
+  void getOrientedViewableTRBL(int* t, int* r, int* b, int* l) const {
     *t = 2;
     *r = 3;
     *b = 4;
@@ -41,20 +36,10 @@ struct GfxRenderer {
     plane = stored;
     stored.clear();
   }
-  void beginStripTarget(uint8_t*, int, int) { strip = true; }
-  void endStripTarget() { strip = false; }
   void drawRect(int x, int y, int w, int h, int thickness, bool black) {
-    assert(!openFile && strip == bands && x == 6 && y == 3 && w == getScreenWidth() - 11 &&
-           h == getScreenHeight() - 9 && thickness == 2 && black);
+    assert(!openFile && !bands && x == 6 && y == 3 && w == getScreenWidth() - 11 && h == getScreenHeight() - 9 &&
+           thickness == 2 && black);
     events.emplace_back("border");
-    if (!bands) plane[0] ^= 1;
+    plane[0] ^= 1;
   }
 };
-struct FakeDisplay {
-  bool isInverted() { return false; }
-  void cleanupGrayscaleBuffers(const uint8_t* p) {
-    assert(!p);
-    events.emplace_back("cleanup");
-  }
-};
-inline FakeDisplay display;

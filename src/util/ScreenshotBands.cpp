@@ -8,76 +8,27 @@
 
 #include "ScreenshotRows.h"
 #include "ScreenshotUtil.h"
-#include "components/ResidentImageFrame.h"
 
-namespace {
-struct Feedback {
-  GfxRenderer& renderer;
-  int left, top, width, height;
-  void draw() const { renderer.drawRect(left, top, width, height, 2, true); }
-
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  PresentationRows* rows = nullptr;
-  ResidentImageFrame* frame = nullptr;
-  bool border = true;
-
-  static bool paint(void* raw, const XpGlyphTarget& band, uint8_t) {
-    auto& self = *static_cast<Feedback*>(raw);
-    if (!self.rows->paintRows(band.buffer, band.originY, band.rows)) return false;
-    if (self.border) {
-      self.renderer.beginStripTarget(band.buffer, band.originY, band.rows);
-      self.draw();
-      self.renderer.endStripTarget();
-    }
-    return true;
-  }
-#endif
-};
-}  // namespace
-
-bool ScreenshotUtil::withFeedback(void* raw, void* context, XpScreenshotFlash flash) {
-  auto& source = *static_cast<screenshot::Source*>(raw);
-  LOG_DBG("SCR", "Screenshot saved to %s", source.filename);
-  auto& renderer = source.renderer;
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if (!source.rows)
-#endif
-  {
-    if (!renderer.storeBwBuffer()) return true;  // Saved, no feedback possible.
-  }
+XpUiRect screenshot::border(const GfxRenderer& renderer) {
   int top, right, bottom, left;
   renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
-  Feedback feedback{renderer, left + 1, top + 1, renderer.getScreenWidth() - left - right - 3,
-                    renderer.getScreenHeight() - top - bottom - 3};
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if (source.rows) {
-    feedback.rows = source.rows;
-    ResidentImageFrame frame(renderer, Feedback::paint, &feedback);
-    feedback.frame = &frame;
-    if (!frame.prepare(display.isInverted()) || !frame.installPrepared(true)) return false;
-    flash(context, &feedback);
-    renderer.publishPresentation(source.presentation);
-    LOG_INF("FBF", "Screenshot feedback bands=%u", frame.bands());
-    return true;
-  }
-#endif
-  feedback.draw();
-  flash(context, &feedback);
+  return {static_cast<int16_t>(left + 1), static_cast<int16_t>(top + 1),
+          static_cast<int16_t>(renderer.getScreenWidth() - left - right - 3),
+          static_cast<int16_t>(renderer.getScreenHeight() - top - bottom - 3)};
+}
+
+#if !FREEINK_BAND_ONLY
+bool ScreenshotUtil::withFeedback(void* raw, void* context, XpScreenshotFlash flash) {
+  auto& renderer = static_cast<screenshot::Source*>(raw)->renderer;
+  if (!renderer.storeBwBuffer()) return true;  // Saved, no feedback possible.
+  const auto box = screenshot::border(renderer);
+  renderer.drawRect(box.x, box.y, box.w, box.h, 2, true);
+  flash(context, &renderer);
   return true;
 }
 
-void ScreenshotUtil::restore(void* raw) {
-  auto& feedback = *static_cast<Feedback*>(raw);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  if (feedback.frame) {
-    feedback.border = false;
-    feedback.frame->repaintFirstBand();
-    display.cleanupGrayscaleBuffers(nullptr);
-    return;
-  }
+void ScreenshotUtil::restore(void* raw) { static_cast<GfxRenderer*>(raw)->restoreBwBuffer(); }
 #endif
-  feedback.renderer.restoreBwBuffer();
-}
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 namespace {

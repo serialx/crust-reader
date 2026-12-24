@@ -47,7 +47,7 @@ void run(Fault failure, const std::vector<std::string>& expected) {
   };
   XpAppScreenshot info{1, "A/B C", 3, 12, 100, 35, 36};
   xp_test_screenshot(&runtime, &resources, &info);
-  assert(!openFile && !renderer.strip && renderer.stored.empty() && plane == original);
+  assert(!openFile && renderer.stored.empty() && plane == original);
   assert(events == expected);
   if (failure == Fault::Missing) {
     assert(path.empty() && writes.empty());
@@ -92,9 +92,7 @@ int main() {
     run(Fault::Open, {"borrow", "mkdir", "open", "release"});
     for (auto failure : {Fault::Header, Fault::Body, Fault::Paint, Fault::Close})
       run(failure, {"borrow", "mkdir", "open", "close", "remove", "release"});
-    run(Fault::Prepare, {"borrow", "mkdir", "open", "close", "prepare", "drop", "release"});
-    run(Fault::Install, {"borrow", "mkdir", "open", "close", "prepare", "border", "install", "drop", "release"});
-    run(Fault::None, {"borrow", "mkdir", "open", "close", "prepare", "border", "install", "FAST", "delay", "repaint",
-                      "cleanup", "HALF", "publish", "drop", "release"});
+    // The rows stay lent for the border. replay_ownership/p34 runs it.
+    run(Fault::None, {"borrow", "mkdir", "open", "close", "release"});
   }
 }

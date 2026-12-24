@@ -252,6 +252,10 @@ EXTRA = {
     "app/scene/list.rs": (
         r"xp_native_splash_adopt\(|let mut rows = Rows \{|visit\(|fn xp_(?:list_\w+|detached_paint)\(",
     ),
+    "app/scene/shown.rs": (
+        r"fn xp_screen_\w+\(|\(lent\.paint\)\(|\(\(\*shown\)\.replay\)\(|xp_native_screen_replace_pending\(",
+        r"epub\.source\(",
+    ),
     "app/popup.rs": (r"xp_native_restore_navigation\(",),
     "app/sleep_device.rs": (r"rows::(?:capture|publish|unpublish|displayed|identity)\(",),
     "app/epub/option_popup.rs": (r"\((?:XP_EPUB_OPTIONS\.)?rows\.source\)\(",),
@@ -332,7 +336,7 @@ def sources(root):
                 continue
             path = file.relative_to(root)
             code = file.read_text()
-            if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
+            if not re.search(r"Presentation|DetachedRows|->paintRows\(|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff|screen_)|popup_band|toolbar|restore_navigation|splash_)|"
                              r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:REPLAY|retain)|kept_list|kept::|list_navigation::\{|dialog::present|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"render::pages|kept_list::|publication::publish|xp_dictionary_replay|xp_option_page_band|lookup_bands::(?:submit|forget_options)|super::actions::|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
@@ -506,6 +510,11 @@ def probes():
         ("lost XTC error visit", FFI / "app/epub/xtc/resident.rs", "rows::error(use_rows, context, detached)",
          "rows::error(None, context, detached)"),
         ("missing sleep reference", FFI / "app/epub/render/pages.rs", "self.sleep.set(page.as_ptr());", ""),
+        ("wrong screen feed", FFI / "app/scene/shown.rs", "paint: Some(xp_screen_feed)", "paint: None"),
+        ("missing screen plane", FFI / "app/scene/shown.rs", "paint_plane: Some(xp_screen_plane)", "paint_plane: None"),
+        ("wrong screen visitor", FFI / "app/scene/shown.rs", "Some(xp_screen_redraw_rows)", "None"),
+        ("screenshot keeps the pending baseline", FFI / "app/scene/shown.rs",
+         "        xp_native_screen_replace_pending(source)\n", "        app.epub.source(source)\n"),
         ("wrong splash feed", FFI / "app/scene/list.rs", "paint: Some(xp_list_feed)", "paint: None"),
         ("wrong splash replay", FFI / "app/startup/splash.rs", "xp_native_splash_publish(xp_splash_replay)",
          "xp_native_splash_publish(other)"),

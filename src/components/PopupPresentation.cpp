@@ -11,8 +11,6 @@
 #include <algorithm>
 #include <cstring>
 
-#include "ResidentImageFrame.h"
-
 namespace {
 using Frame = ListBandPresentation;
 using Popup = Frame::Popup;
@@ -228,34 +226,9 @@ extern "C" void xp_native_book_index_complete() {
   if (auto* popup = PopupPresentation::current(renderer)) popup->clearWorkingCanvas();
 }
 
-bool restorePopupUnderlay(GfxRenderer& renderer, const PresentationSource* origin) {
-  if (!origin) return false;
-  struct Recovery {
-    GfxRenderer& renderer;
-    const PresentationSource* origin;
-    bool restored = false;
-  } recovery{renderer, origin};
-  auto* owned = OwnedPresentation::from(origin);
-  if (owned) owned->retain();
-  origin->withPresentationRows(
-      [](void* raw, PresentationRows& rows) {
-        auto& recovery = *static_cast<Recovery*>(raw);
-        auto& renderer = recovery.renderer;
-        ResidentImageFrame frame(
-            renderer,
-            [](void* p, const XpGlyphTarget& band, uint8_t) {
-              return static_cast<PresentationRows*>(p)->paintRows(band.buffer, band.originY, band.rows);
-            },
-            &rows);
-        if (!frame.install(display.isInverted())) return;
-        renderer.displayBuffer();
-        renderer.publishPresentation(recovery.origin);
-        recovery.restored = true;
-      },
-      &recovery);
-  if (owned) owned->release();
-  return recovery.restored;
-}
+extern "C" bool xp_screen_redraw(const PresentationSource* shown);  // app/scene/shown.rs
+
+bool restorePopupUnderlay(GfxRenderer&, const PresentationSource* origin) { return origin && xp_screen_redraw(origin); }
 
 extern "C" bool xp_native_restore_navigation(XpSplashReplay expectedSplash) {
   const auto* origin = renderer.navigationOrigin();

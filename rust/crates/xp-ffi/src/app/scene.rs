@@ -446,6 +446,12 @@ pub(super) mod kept;
 ))]
 #[cfg_attr(feature = "simple-band-compare", allow(dead_code))]
 pub(super) mod kept_list;
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+pub(super) mod shown;
 
 pub(super) fn wire(scene: &xp_ui::scene::Scene<'_>) -> SceneView {
     SceneView {

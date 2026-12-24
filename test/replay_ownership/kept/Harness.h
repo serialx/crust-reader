@@ -48,9 +48,6 @@ class GfxRenderer {
   FontCacheManager* getFontCacheManager() const { return &fonts; }
   void displayBuffer() const { ++refreshes; }
 } renderer;
-struct {
-  bool isInverted() const { return false; }
-} display;
 struct BaseTheme {
   static Rect popupBounds(GfxRenderer&, const char* text) { return {0, 0, int(strlen(text)), 20}; }
 };
@@ -143,18 +140,19 @@ struct ListBandPresentation {
   uint8_t* redrawRasterStrip() { return picture.pixels; }
   size_t planBytes() const { return 0; }
 };
-struct ResidentImageFrame {
-  bool (*paint)(void*, const XpGlyphTarget&, uint8_t);
-  void* context;
-  ResidentImageFrame(GfxRenderer&, decltype(paint) paint, void* context) : paint(paint), context(context) {}
-  bool install(bool) {
-    Picture picture{};
-    XpGlyphTarget band{};
-    band.buffer = picture.pixels;
-    band.rows = 1;
-    return installs && paint(context, band, 0);
-  }
-};
 #include "leaves.inc"
+// p34 checks the owner of this redraw, app/scene/shown.rs.
+extern "C" bool xp_screen_redraw(const PresentationSource* source) {
+  bool done = false;
+  source->withPresentationRows(
+      [](void* out, PresentationRows& rows) {
+        *static_cast<bool*>(out) = rows.paintRows(Picture{}.pixels, 0, 1) && installs;
+      },
+      &done);
+  if (!done) return false;
+  renderer.displayBuffer();
+  xp_native_source_publish(source);
+  return true;
+}
 #include "list.inc"
 #include "popup.inc"

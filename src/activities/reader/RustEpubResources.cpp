@@ -559,6 +559,10 @@ bool captureRestoredPercentPage(const void* reader, DetachedRows& rows, bool rep
 // The caller holds the render lock. A toolbar receipt stays in its arena and the blank viewer page is static.
 extern "C" void xp_native_source_publish(const PresentationSource* source) { renderer.publishPresentation(source); }
 extern "C" void xp_native_source_forget(const void* owner) { renderer.forgetDirectPresentation(owner); }
+// Unlike the reader's display source, this one takes the place of an update that still waits for its baseline.
+extern "C" bool xp_native_screen_replace_pending(XpDisplaySource* source) {
+  return display.setResidentTextSource(source, true);
+}
 // The update that still owns the settled rows of the panel, or null. Any screen may own it.
 extern "C" HalDisplay::DeferredBaseline* xp_native_pending_baseline() { return display.pendingResidentBaseline(); }
 

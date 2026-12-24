@@ -278,9 +278,13 @@ typedef struct {
 } XpAppScreenshot;
 // All screenshot loans are synchronous under the render lock. The source
 // outlives both the file (including row scratch) and the later feedback frame.
+// rows is PresentationRows of the PresentationSource shown. A board with a buffer has neither.
 typedef struct {
   void* native;
+  void* rows;
+  const void* shown;
   const uint8_t* buffer;
+  XpUiRect border;
   uint16_t width, height;
   uint8_t orientation;
 } XpScreenshotPixels;
@@ -441,8 +445,10 @@ typedef struct {
   bool (*screenshot_file)(const void* source, void* context, XpScreenshotEncode encode);
   bool (*screenshot_write)(void* file, const uint8_t* bytes, size_t size);
   const uint8_t* (*screenshot_chunk)(const void* file, uint16_t first, uint16_t count);
+#if !FREEINK_BAND_ONLY
   bool (*screenshot_feedback)(void* source, void* context, XpScreenshotFlash flash);
   void (*screenshot_restore)(void* frame);
+#endif
 #endif
   uint8_t* (*buffer_allocate)(XpAppMemoryDomain domain, size_t bytes);
   void (*buffer_release)(XpAppMemoryDomain domain, uint8_t* data);
@@ -578,6 +584,8 @@ static_assert(sizeof(XpAppLegacy) == 13 * sizeof(void*));
 static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
 static_assert(sizeof(XpAppResources) == 39 * sizeof(void*));
+#elif FREEINK_BAND_ONLY
+static_assert(sizeof(XpAppResources) == 33 * sizeof(void*));
 #else
 static_assert(sizeof(XpAppResources) == 35 * sizeof(void*));
 #endif

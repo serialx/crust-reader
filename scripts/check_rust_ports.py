@@ -759,6 +759,7 @@ def main():
                 "-x",
                 "c++",
                 "-DXP_SD_FONT_CATALOG",
+                "-DFREEINK_BAND_ONLY=1",  # Every C3 image. See platformio.ini.
                 *[
                     part
                     for header in sorted(required_headers)

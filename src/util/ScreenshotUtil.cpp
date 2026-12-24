@@ -55,9 +55,15 @@ void ScreenshotUtil::withSource(GfxRenderer& renderer, const XpAppScreenshot& in
           [](void* raw, PresentationRows& rows) {
             auto& v = *static_cast<Visit*>(raw);
             v.source.rows = &rows;
-            const XpScreenshotPixels pixels{&v.source, nullptr, static_cast<uint16_t>(residentpanel::width()),
+            const auto& renderer = v.source.renderer;
+            const XpScreenshotPixels pixels{&v.source,
+                                            &rows,
+                                            v.source.presentation,
+                                            nullptr,
+                                            screenshot::border(renderer),
+                                            static_cast<uint16_t>(residentpanel::width()),
                                             static_cast<uint16_t>(residentpanel::height()),
-                                            static_cast<uint8_t>(v.source.renderer.getOrientation())};
+                                            static_cast<uint8_t>(renderer.getOrientation())};
             v.complete = v.capture(v.context, &pixels);
             v.source.rows = nullptr;
           },
@@ -70,7 +76,12 @@ void ScreenshotUtil::withSource(GfxRenderer& renderer, const XpAppScreenshot& in
       LOG_ERR("SCR", "Framebuffer not available");
       return;
     }
-    const XpScreenshotPixels pixels{&source, fb, static_cast<uint16_t>(renderer.getDisplayWidth()),
+    const XpScreenshotPixels pixels{&source,
+                                    nullptr,
+                                    nullptr,
+                                    fb,
+                                    {},
+                                    static_cast<uint16_t>(renderer.getDisplayWidth()),
                                     static_cast<uint16_t>(renderer.getDisplayHeight()),
                                     static_cast<uint8_t>(renderer.getOrientation())};
     complete = capture(context, &pixels);
@@ -116,6 +127,7 @@ bool ScreenshotUtil::withFile(const void* raw, void* context, XpScreenshotEncode
     Storage.remove(source.filename);
     return false;
   }
+  LOG_DBG("SCR", "Screenshot saved to %s", source.filename);
   return true;
 }
 

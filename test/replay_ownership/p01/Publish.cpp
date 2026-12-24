@@ -107,26 +107,26 @@ struct BootSplashPresentation {
   }
 };
 
-struct ResidentImageFrame {
-  GfxRenderer& gfx;
-  bool (*paint)(void*, const XpGlyphTarget&, uint8_t);
-  void* context;
-  bool install(bool) {
-    assert(held && gfx.angle == expectedAngle);
-    beforeRefresh = gfx.displayedSource();
-    auto& rows = *static_cast<PresentationRows*>(context);
-    assert(!rows.popup && rows.redrawScratch);
-    Strip dst{};
-    XpGlyphTarget target{};
-    target.originY = 480;
-    target.rows = 48;
-    target.buffer = dst.data();
-    assert(paint(context, target, 0));
-    assert(dst.front() == uint8_t(480) && dst[48 * 99 - 1] == uint8_t(527));
-    events += "install ";
-    return !refused;
-  }
-};
+// p34 checks the owner of this redraw, app/scene/shown.rs.
+extern "C" bool xp_screen_redraw(const Source* source) {
+  bool done = false;
+  source->withPresentationRows(
+      [](void* out, PresentationRows& rows) {
+        assert(held && renderer.angle == expectedAngle);
+        beforeRefresh = renderer.displayedSource();
+        assert(!rows.popup && rows.redrawScratch);
+        Strip dst{};
+        assert(rows.paintRows(dst.data(), 480, 48));
+        assert(dst.front() == uint8_t(480) && dst[48 * 99 - 1] == uint8_t(527));
+        events += "install ";
+        if (refused) return;
+        renderer.displayBuffer();
+        *static_cast<bool*>(out) = true;
+      },
+      &done);
+  if (done) renderer.publishPresentation(source);
+  return done;
+}
 
 struct Record {
   struct {

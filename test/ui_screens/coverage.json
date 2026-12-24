@@ -1246,7 +1246,7 @@
         "src/components/themes/BaseTheme.cpp",
         "src/components/themes/BaseTheme.h"
       ],
-      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:753 dispatches shared band resources. ReaderListPresentation.cpp:287-289 serves Files, Library and reader lists. ResidentImageFrame is used by main.cpp:321, RustEpubResources.cpp:209, the image viewer, popups and ScreenshotBands.cpp:55.",
+      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:753 dispatches shared band resources. ReaderListPresentation.cpp:287-289 serves Files, Library and reader lists. ResidentImageFrame is used by main.cpp:321, RustEpubResources.cpp:209 and the image viewer.",
       "full": true
     },
     {
@@ -1554,9 +1554,11 @@
     {
       "module": "Screenshot feedback",
       "paths": [
+        "rust/crates/xp-ffi/src/app/scene/shown.rs",
+        "rust/crates/xp-ffi/src/app/screenshot.rs",
         "src/util/ScreenshotBands.cpp"
       ],
-      "reason": "ScreenshotUtil.cpp:38 lends the shown frame to the screenshot. ScreenshotBands.cpp:38,68 draws and removes the border. Only menu-screenshot takes one from the menu. presentation_faults.py refuses the frame.",
+      "reason": "ScreenshotUtil.cpp:47 lends the shown screen to the screenshot. app/scene/shown.rs draws and removes the border, and sends a kept screen again for popups (PopupPresentation.cpp:231). Only menu-screenshot takes a screenshot from the menu. presentation_faults.py takes one of each kind of screen and refuses the frame.",
       "groups": [
         "menu-screenshot"
       ]

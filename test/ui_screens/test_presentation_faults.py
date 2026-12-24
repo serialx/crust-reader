@@ -21,9 +21,10 @@ def result(case, mode):
                crash=[], moved=mode == 'moved', wire_sha256='bytes')
     if mode in ('unread', 'refused'):
         run['wire_sha256'] = 'white under the popup'
-    if case == 'screenshot':
+    if case.startswith('screenshot'):
         run.update(files=['file'], refreshes=PAGE + (BORDER if mode == 'plain' else []))
-        run['shots']['end'] = 'black and white page' if mode == 'plain' else 'page'
+        kept = 'page' if case == 'screenshot' else 'list'
+        run['shots']['end'] = 'black and white page' if mode == 'plain' else kept
     if case == 'second-sleep':
         run.update(kept=True)
         run['activities']['end'] = 'Sleep'
@@ -39,7 +40,7 @@ class JudgeTests(unittest.TestCase):
 
     def test_good_runs_pass(self):
         for case, mode in (('moved-book', 'moved'), ('folder-read', 'unread'), ('options-copy', 'refused'),
-                           ('screenshot', 'refused'), ('second-sleep', 'plain')):
+                           ('screenshot', 'refused'), ('screenshot-gray', 'refused'), ('second-sleep', 'plain')):
             with self.subTest(case=case):
                 self.assertEqual(self.judge(case, mode), [])
 
@@ -69,6 +70,10 @@ class JudgeTests(unittest.TestCase):
                 "screenshot files ['short']": lambda run: run.update(files=['short']),
                 'refreshes [': lambda run: run['refreshes'].extend(BORDER),
                 'is not the page': lambda run: run['shots'].update(end='border'),
+            },
+            ('screenshot-list', 'refused'): {
+                'refreshes [': lambda run: run['refreshes'].extend(BORDER),
+                'is not the page': lambda run: run['shots'].update(end='page'),
             },
             ('second-sleep', 'plain'): {
                 'lost the page': lambda run: run.update(kept=False),
@@ -157,8 +162,11 @@ class StepTests(unittest.TestCase):
                 lines = faults.steps(case, faults.screens_of(case, suite), 'x3')
                 mark = lines.index('mark:ready')
                 self.assertEqual(lines[mark - 1:mark + 2], ['shot:before', 'mark:ready', 'wait:3'])
-                self.assertTrue(lines[mark + 2].startswith('press:'))
+                self.assertTrue(lines[mark + 2].startswith(('press:', 'hmp:')))
                 self.assertFalse(any(line.startswith('press:') for line in lines[mark + 3:]))
+        # Down is held while Power is, and Power is released last. Another order turns the page.
+        self.assertEqual([line.split()[-2:] for line in faults.CHORD if line.startswith('hmp:')],
+                         [['power', 'true'], ['down', 'true'], ['down', 'false'], ['power', 'false']])
         self.assertIn('shot:' + faults.PAGE, faults.steps('screenshot', faults.screens_of('screenshot', suite), 'x3'))
 
 

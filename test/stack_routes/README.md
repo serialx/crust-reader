@@ -136,10 +136,10 @@ have these linked callers on the ordinary X3 at 087f76485.
 | --- | --- | --- |
 | [Popup capture](../../src/components/PopupPresentation.cpp#L84) | Loop and render | Freeze the retained parent for a transient popup |
 | [Popup submission](../../src/components/themes/BaseTheme.cpp#L624) | Loop and render | Submit through the live list visitor |
-| [Popup restore](../../src/components/PopupPresentation.cpp#L240) | Loop and render | Paint the first strip and feed the resident upload |
+| [Shown screen](../../rust/crates/xp-ffi/src/app/scene/shown.rs) | Loop and render | Paint the first strip and feed it again to the panel |
 | [Reader option](../../rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs#L58) | Render | Submit through the live list visitor |
 | [Gray cleanup](../../src/activities/reader/RustEpubResources.cpp#L216) | Render | Repaint the source and clean up the resident baseline |
-| [Screenshot](../../src/util/ScreenshotUtil.cpp#L54) | Loop and render | Visit the source for file rows and feedback |
+| [Screenshot](../../src/util/ScreenshotUtil.cpp#L54) | Loop and render | Visit the source for file rows and the border |
 | [Serial screenshot](../../src/main.cpp#L668) | Loop | Detach under the lock, then stream after unlocking |
 | [Sleep](../../src/activities/boot_sleep/SleepRows.cpp#L12) | Loop | Freeze before exit or recapture on the entry recheck |
 

@@ -428,8 +428,10 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
       .screenshot_file = ScreenshotUtil::withFile,
       .screenshot_write = ScreenshotUtil::write,
       .screenshot_chunk = ScreenshotUtil::chunk,
+#if !FREEINK_BAND_ONLY
       .screenshot_feedback = ScreenshotUtil::withFeedback,
       .screenshot_restore = ScreenshotUtil::restore,
+#endif
 #endif
       .buffer_allocate = [](XpAppMemoryDomain domain, size_t bytes) -> uint8_t* {
         switch (domain) {

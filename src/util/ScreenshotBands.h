@@ -10,6 +10,9 @@
 #endif
 
 namespace screenshot {
+// The box that confirms a saved screenshot, inside the visible part of the screen.
+XpUiRect border(const GfxRenderer& renderer);
+
 struct Source {
   GfxRenderer& renderer;
   const char* filename;

@@ -147,6 +147,7 @@ PROGRESS = ("<xp_ffi::app::abi::Resources>::popup_progress", "xp_native_popup_ba
 RESTORE = (
     "xp_native_home_restore_cover_underlay",
     "restorePopupUnderlay(GfxRenderer&, PresentationSource const*)",
+    "xp_screen_redraw",
 )
 
 # Each entry names one exact prefix. The two D1 paths also have labels

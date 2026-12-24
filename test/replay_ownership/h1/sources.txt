@@ -26,6 +26,7 @@ xp_epub_page_actions(owner, nullptr)
 root(owner, nullptr, nullptr, &rows, repeat)
 publishPresentation(source)
 renderer.forgetDirectPresentation(owner)
+display.setResidentTextSource(source, true)
 display.pendingResidentBaseline()
 return static_cast<ListBandPresentation*>(p)->paintRows(band.buffer, band.originY, band.rows);
 list->source = {r.receipt, r.replay}
@@ -126,7 +127,6 @@ PresentationSource::deliver(frozen, use, context, out)
 static constexpr Operations LAYER{rows, destroy<PopupPresentation>};
 request.refresh(renderer)
 publishPresentation(this)
-origin->withPresentationRows( [](void* raw, PresentationRows& rows) { auto& recovery = *static_cast<Recovery*>(raw); auto& renderer = recovery.renderer; ResidentImageFrame frame( renderer, [](void* p, const XpGlyphTarget& band, uint8_t) { return static_cast<PresentationRows*>(p)->paintRows(band.buffer, band.originY, band.rows); }, &rows); if (!frame.install(display.isInverted())) return; renderer.displayBuffer(); renderer.publishPresentation(recovery.origin); recovery.restored = true; }, &recovery)
 renderer.isDirectPresentation(origin, expectedSplash)
 [src/components/ReaderListPresentation.cpp]
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& header) { return frame.screenHeader(c, clip, header.labels[0], nullptr, true, nullptr, nullptr, themeHeader(header.iconId)); }
@@ -234,12 +234,10 @@ virtual uint8_t batteryFillStyle()
 publishPresentation(nullptr)
 source->captureDetachedRows(rows)
 [src/util/ScreenshotBands.cpp]
-if (!self.rows->paintRows(band.buffer, band.originY, band.rows)) return false;
-publishPresentation(source.presentation)
 if (!file.rows->paintRows(strip, cw ? firstFile : height - firstFile - count, count)) return nullptr;
 if (!file.rows->paintRows(strip, first, rows)) return nullptr;
 [src/util/ScreenshotUtil.cpp]
-source.presentation->withPresentationRows( [](void* raw, PresentationRows& rows) { auto& v = *static_cast<Visit*>(raw); v.source.rows = &rows; const XpScreenshotPixels pixels{&v.source, nullptr, static_cast<uint16_t>(residentpanel::width()), static_cast<uint16_t>(residentpanel::height()), static_cast<uint8_t>(v.source.renderer.getOrientation())}; v.complete = v.capture(v.context, &pixels); v.source.rows = nullptr; }, &visit)
+source.presentation->withPresentationRows( [](void* raw, PresentationRows& rows) { auto& v = *static_cast<Visit*>(raw); v.source.rows = &rows; const auto& renderer = v.source.renderer; const XpScreenshotPixels pixels{&v.source, &rows, v.source.presentation, nullptr, screenshot::border(renderer), static_cast<uint16_t>(residentpanel::width()), static_cast<uint16_t>(residentpanel::height()), static_cast<uint8_t>(renderer.getOrientation())}; v.complete = v.capture(v.context, &pixels); v.source.rows = nullptr; }, &visit)
 [src/util/SerialScreenshot.h]
 rows.prepare()
 rows.band(y, std::min(rows.bandHeight, residentpanel::height() - y))
@@ -865,6 +863,20 @@ visit(context, &mut rows)
 xp_native_splash_adopt( out, Box::into_raw(frozen).cast(), if guaranteed { &PREPARED } else { &BASIC }, )
 let mut rows = Rows { owner: ptr::from_mut(&mut owner.frame.frozen).cast(), paint: xp_detached_paint, popup: None, scratch: ptr::null_mut(), }
 visit(context, &mut rows)
+[rust/crates/xp-ffi/src/app/scene/shown.rs]
+xp_native_screen_replace_pending(source: *mut DisplaySource)
+DisplayPlaneSource { source: DisplaySource { struct_size: size_of::<DisplayPlaneSource>() as u32, ctx: ptr::from_mut(self).cast(), scratch: self.strip.as_ptr(), capacity: self.strip.len() as u32, rows: ROWS, width: self.target.width as u16, paint: Some(xp_screen_feed), }, paint_plane: Some(xp_screen_plane), }
+(lent.paint)(lent.owner, out, y.into(), rows.into())
+epub.source(ptr::null_mut())
+fn xp_screen_feed(raw: Raw, out: *mut u8, y: u16, rows: u16)
+fn xp_screen_plane(raw: Raw, out: *mut u8, y: u16, rows: u16, _: u8)
+xp_native_screen_replace_pending(source)
+xp_native_source_publish(shown.cast())
+fn xp_screen_redraw(shown: *const Source)
+((*shown).replay)( (*shown).owner, Some(xp_screen_redraw_rows), ptr::from_mut(&mut redraw).cast(), ptr::null_mut(), false, )
+fn xp_screen_redraw_rows(raw: Raw, rows: *mut Rows)
+epub.source(source)
+xp_native_source_publish(redraw.shown.cast())
 [rust/crates/xp-ffi/src/app/settings/painted/recorded.rs]
 xp_native_recorded_source()
 let mut binding = Binding { slot: list, replay: xp_recorded_list_replay, delivery, }

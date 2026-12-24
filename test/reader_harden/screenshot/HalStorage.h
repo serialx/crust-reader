@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-enum class Fault { None, Missing, Open, Header, Body, Paint, Close, Store, Prepare, Install };
+enum class Fault { None, Missing, Open, Header, Body, Paint, Close, Store };
 inline Fault fault;
 inline std::vector<std::string> events;
 inline std::vector<uint8_t> bytes;

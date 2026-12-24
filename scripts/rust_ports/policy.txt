@@ -15,11 +15,6 @@ physical CatalogWindow.window xp_display_abort xp_display_capabilities xp_displa
 physical XP_CATALOG_WINDOW xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason xp_display_execute_source # The same renderer.displayWindow slot reached through the directly imported catalog window table; the same targets as App.refresh.
 callback Runtime.screenshot_source # Lend the locked presentation rows or framebuffer to one synchronous Rust capture. No retained context.
 callback App.screenshot_file # Lend the HAL file and row scratch to the Rust encoder until return. Close before feedback or removal.
-callback App.screenshot_feedback # Lend the installed frame or stored BW buffer through both synchronous Rust refreshes and restore.
-physical App.screenshot_feedback xp_display_execute xp_display_execute_source # ResidentImageFrame::installPrepared replaces a pending baseline. The SDK can finish the previous panel operation through RustPanelDriver.
-owned App.screenshot_feedback xp_font_scanning font_runtime # ResidentImageFrame constructs its non-scanning target via GfxRenderer::pageTarget(false), which also has a scanning branch.
-owned App.screenshot_feedback xp_ui_plan_shape ui_plan # GfxRenderer::drawRect draws the border on live pixels. Its shared recording branch references recordShape.
-physical App.screenshot_restore xp_display_execute xp_display_execute_source # HalDisplay::cleanupGrayscaleBuffers resynchronizes the restored BW plane through RustPanelDriver before HALF.
 physical WiFi.clock_sync xp_hal_clock_sync # Clock HAL synchronization.
 physical XP_WIFI_PHYSICAL xp_hal_clock_sync # Same clock HAL slot reached through the directly imported Wi-Fi table.
 physical EPUB.protection_index xp_inflate_init xp_inflate_state_align xp_inflate_state_size xp_inflate_step # SDK ProtectedBook index scans encryption XML through MinizCompat; named physical byte stream, no reader policy callback.
@@ -393,6 +388,13 @@ owned Runtime.sleep_enter xp_epub_sleep_begin RUNTIME-SLEEP # Mark sleep entry a
 owned Runtime.sleep_enter xp_epub_sleep_end RUNTIME-SLEEP # Give up the page kept for sleep once the sleep picture has its rows.
 import xp_native_pending_baseline # Read which update still owns the settled rows of the panel under the render lock.
 import xp_native_source_forget # Clear the source of a closed reader, page record or dictionary screen under the render lock.
+import xp_native_screen_replace_pending # Lend the screenshot border to the panel in place of an update that still waits for its baseline.
+callback xp_native_screen_replace_pending # RustPanelDriver borrows the frame, its painter and its strip until the synchronous detach under the render lock.
+physical xp_native_screen_replace_pending xp_display_execute xp_display_execute_source # The SDK can finish the previous panel operation through RustPanelDriver.
+owned xp_native_popup_band xp_screen_redraw SHOWN-SCREEN # A refused popup sends the screen below it again.
+rustslot Screen.DisplaySource.paint xp_screen_feed # Feed a shown screen, with or without its border, while the frame is installed.
+rustslot Screen.DisplayPlaneSource.paint_plane xp_screen_plane # Give the same black and white rows for each plane while the frame is installed.
+rustslot Screen.PresentationSource.use xp_screen_redraw_rows # Borrow the rows of a shown screen once under the render lock to send it again.
 import xp_native_source_publish # Name a toolbar receipt in its arena, the static blank page, or no source, under the render lock.
 rustslot EpubPage.ReaderAction.page xp_epub_page_replay # The committed receipt names the bare page callback. Borrow the live reader under the render lock.
 rustslot EpubPage.PresentationRows.paint xp_epub_page_paint # Paint rows of the pinned page only during the live visitor.
@@ -543,12 +545,9 @@ import xp_native_splash_adopt # Move a frozen strip and plan into a native detac
 callback xp_native_splash_adopt # The immutable operations table outlives the loan. Release consumes the frame once.
 import xp_native_restore_navigation # Prefer the navigation origin, otherwise restore only the renderer's direct splash.
 callback xp_native_restore_navigation # Compare the supplied replay only in this call. Invoke the guarded stored pair.
-physical xp_native_restore_navigation xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_execute_source xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # Present the previous navigation screen through its synchronous band update.
-owned xp_native_restore_navigation xp_font_scanning font_runtime # Check that the physical row target is ready before recovery.
+owned xp_native_restore_navigation xp_screen_redraw SHOWN-SCREEN # Send the previous navigation screen again. Rust owns the frame, the refresh and the publication.
 
 import xp_native_home_restore_cover_underlay # Repaint the committed Home selection after thumbnail generation runs out of memory.
-owned xp_native_home_restore_cover_underlay xp_font_scanning font_runtime # Check the physical row target before sending recovery bands.
-physical xp_native_home_restore_cover_underlay xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_execute_source xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # Send the restored selection using the stock synchronous Home update.
 import xp_native_next_labels # Read the names of the next books again for a kept end page. The caller owns each label.
 import xp_native_next_label_free # Free one label of xp_native_next_labels.
 import xp_native_reader_list_finish # Take the checked frame of a kept list, add the popups of its receipt and move the rows into the caller-owned handle.
@@ -586,6 +585,7 @@ owned xp_native_reader_list_finish xp_ui_plan_text ui_plan # The font owner reso
 owned xp_native_reader_list_finish xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
 rustslot ReaderListKept.OwnedPresentation.rows xp_reader_list_kept_rows # Rebuild the kept Files, Library, menu or chapter list under the render lock from its own operands.
 rustslot ReaderListKept.OwnedPresentation.destroy xp_reader_list_kept_destroy # The renderer releases the kept list once, on replacement or forget.
+owned xp_native_home_restore_cover_underlay xp_screen_redraw SHOWN-SCREEN # Send the committed Home selection again.
 rustslot Wifi.PresentationSource.replay xp_wifi_replay # Borrow the displayed commands and saved text under the render lock until reuse or exit. Repeat capture copies before teardown.
 rustslot KeptList.PresentationRows.paint xp_kept_list_paint # Copy a band of a rebuilt kept list only during its live visitor.
 rustslot KeptWifi.OwnedPresentation.rows xp_wifi_kept_rows # Rebuild the kept Wi-Fi list from its saved rows and texts while a visit holds a reference.

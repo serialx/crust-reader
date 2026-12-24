@@ -25,19 +25,21 @@ struct Display {
   bool usesBandPath() const { return true; }
   bool isInverted() const { return whiteFault == WhiteFault::Inversion; }
 } display;
-struct ResidentImageFrame {
-  GfxRenderer& target;
-  bool (*paint)(void*, const XpGlyphTarget&, uint8_t);
-  void* context;
-  bool install(bool) {
-    if (!installOk) return false;
-    uint8_t strip[residentpanel::maxStride]{};
-    XpGlyphTarget band{};
-    band.buffer = strip;
-    band.rows = 1;
-    return paint(context, band, 0);
-  }
-};
+static GfxRenderer* panel;
+// replay_ownership/p34 checks the owner of this redraw, app/scene/shown.rs.
+extern "C" bool xp_screen_redraw(const PresentationSource* source) {
+  bool done = false;
+  source->withPresentationRows(
+      [](void* out, PresentationRows& rows) {
+        uint8_t strip[residentpanel::maxStride]{};
+        *static_cast<bool*>(out) = installOk && rows.paintRows(strip, 0, 1);
+      },
+      &done);
+  if (!done) return false;
+  panel->displayBuffer();
+  panel->publishPresentation(source);
+  return true;
+}
 
 #define XP_HOME_BAND_TEST
 #include "white.inc"
@@ -192,6 +194,7 @@ static void transientReplay() {
   }
   refreshes = publications = 0;
   installOk = false;
+  panel = &target;
   assert(!restorePopupUnderlay(target, &updated));
   assert(!refreshes && !publications);
   installOk = true;

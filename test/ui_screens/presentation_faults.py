@@ -14,9 +14,11 @@ options-copy: a book is opened from the options of a file. The kept copy of
 these options cannot get its memory, so the loading popup shows over an empty
 background. The rest is as in folder-read.
 
-screenshot: the frame that shows the border around a saved screenshot cannot
-get its memory. The file must be saved with the same bytes, and the page must
-stay as it was, without another refresh.
+screenshot: the panel refuses the frame that shows the border around a saved
+screenshot. The file must be saved with the same bytes, and the page must stay
+as it was, without another refresh. The first case saves an image page from the
+menu. The others press Power+Down over each other kind of kept screen: a list, a
+book page, an open toolbar, a gray XTC page, a picture and a dictionary page.
 
 second-sleep: the reader sleeps with a transparent picture over its open
 toolbar. The page is painted once under the popup and again under the picture.
@@ -44,6 +46,10 @@ import fixtures  # noqa: E402
 import picture_recovery as recovery  # noqa: E402
 import reference  # noqa: E402
 
+# Power+Down, with the keys of the emulated board. Both C3 machines have the same ones.
+CHORD = [f'hmp:qom-set /machine/x3-keys {key} {down}'
+         for down, keys in (('true', ('power', 'down')), ('false', ('down', 'power'))) for key in keys]
+CHORD.insert(2, 'wait:0.7')
 # case: (group in screens.json, screens to open, extra fixture, settings, runs besides the seeded one)
 CASES = {
     'moved-book': ('end-book-next', 2, '', {}, ('plain', 'moved')),
@@ -52,6 +58,10 @@ CASES = {
     'screenshot': ('menu-screenshot', 2, '', {}, ('plain', 'refused')),
     'second-sleep': ('toolbar', 2, '+overlay', {'sleepScreen': 7}, ('plain',)),
 }
+# Each other kind of kept screen: the group and the screens to open.
+KEPT = {'list': ('library', 1), 'page': ('toolbar', 1), 'toolbar': ('toolbar', 2), 'gray': ('xtc-gray', 1),
+        'picture': ('image', 1), 'dictionary': ('dictionary', 2)}
+CASES.update({f'screenshot-{kind}': (group, count, '', {}, ('plain', 'refused')) for kind, (group, count) in KEPT.items()})
 MACHINES = {'second-sleep': ['x3']}
 TRIGGERS = {
     'moved-book': ['press:confirm', 'wait:5', 'wait-quiet:2'],
@@ -60,12 +70,12 @@ TRIGGERS = {
     'screenshot': ['press:confirm', 'wait:6', 'wait-quiet:2'],
     'second-sleep': ['press:power:1600', 'wait-log:Entering deep sleep', 'wait-quiet:2'],
 }
-PAGE = 'screenshot-image-page'  # The first screen of menu-screenshot.
+TRIGGERS.update({f'screenshot-{kind}': [*CHORD, 'wait:6', 'wait-quiet:2'] for kind in KEPT})
+PAGE = 'screenshot-image-page'  # The first screen of menu-screenshot, below its menu.
 READ_LABELS = 'NextBookFinder::readNextLabels('
 COPY_OPTIONS = 'SavedOptionDialog::capture('
-FEEDBACK = 'ScreenshotUtil::withFeedback('
-PREPARE_FRAME = 'ResidentImageFrame::prepare('
-INSTALL_FRAME = 'ResidentImageFrame::installPrepared('
+FEEDBACK = 'xp_ffi::app::screenshot::feedback'
+INSTALL_FRAME = 'xp_native_screen_replace_pending'
 PREPARE_PAGE = 'xp_toolbar_prepare'
 RELEASE_PAGE = 'xp_toolbar_release_pixels'
 RESET_PAGE = '<xp_ffi::app::epub::render::actions::DetachedRows>::reset'
@@ -76,8 +86,8 @@ IGNORE = bytes.fromhex('05450100')  # li a0,1 and nop: the refusal is lost
 PICTURE = (96, 128)  # sleep-overlay.bmp, in the middle of the panel
 # What the judge must say about the seeded run. Any other reason would hide a broken case.
 SEEDED = {'moved-book': 'the panel bytes differ', 'folder-read': 'the panel bytes are those',
-          'options-copy': 'the panel bytes are those', 'screenshot': 'refreshes [',
-          'second-sleep': 'the last picture lost the page'}
+          'options-copy': 'the panel bytes are those', 'second-sleep': 'the last picture lost the page',
+          **{case: 'refreshes [' for case in CASES if case.startswith('screenshot')}}
 CRASH = re.compile(r'assert|Guru|abort')
 
 
@@ -117,14 +127,13 @@ def patches(elf, case, mode):
         return {find(table, READ_LABELS): RETURN_ERROR}
     if case == 'options-copy':
         return {find(table, COPY_OPTIONS): RETURN_NOTHING}
-    if case == 'screenshot':
+    if case.startswith('screenshot'):
         start = find(table, FEEDBACK)
         size = next(size for place, size in table.values() if place == start)
         rows = listing(elf, start, size)
-        prepare, install = (only(rows, r'^jal\b.*' + re.escape(f'<{name}'), FEEDBACK)
-                            for name in (PREPARE_FRAME, INSTALL_FRAME))
-        # The panel driver refuses an unprepared frame too, so the fault must pass both checks.
-        return {prepare: REFUSE} if mode == 'refused' else {prepare: IGNORE, install: IGNORE}
+        # The panel never gets the frame. The fault loses that answer.
+        return {only(rows, r'^jal\b.*' + re.escape(f'<{INSTALL_FRAME}>'), FEEDBACK):
+                REFUSE if mode == 'refused' else IGNORE}
     # Drop the page where only its pixels should go. The popup already has its page then, so the
     # fault can show in the second picture only. Both functions take the page as their argument.
     prepare, release = table[PREPARE_PAGE][0], table[RELEASE_PAGE][0]
@@ -221,7 +230,7 @@ def observe(out, cli, case, machine):
         boots=sum('Entering activity: Boot' in row['line'] for row in console),
         crash=[line for line in later if CRASH.search(line)],
         moved=any('Moving finished epub: ' in line for line in later), wire_sha256=wire)
-    if case == 'screenshot':
+    if case.startswith('screenshot'):
         result['files'] = saved(out, cli, later)
     if case == 'second-sleep' and 'end' in result['shots']:
         result['kept'] = page_kept(out / 'run/shots/before.png', out / 'run/shots/end.png')
@@ -293,7 +302,7 @@ def judge(case, plain, result):
         return bad
     if len(result['files']) != 1 or result['files'] != plain['files']:
         bad.append(f"screenshot files {result['files']}, expected {plain['files']}")
-    if result['shots']['end'] != result['shots'][PAGE]:
+    if result['shots']['end'] != result['shots'][PAGE if case == 'screenshot' else 'before']:
         bad.append('the last picture is not the page that the screenshot shows')
     # The border and the page without it are the last two refreshes of the plain run.
     if result['refreshes'] != plain['refreshes'][:-2]:

@@ -46,6 +46,11 @@ KEPT = {"KeptList." + PAINT: "xp_kept_list_paint",
         **{f"Kept{owner}.OwnedPresentation.{operation}": f"xp_{name}_kept_{operation}"
            for owner, name in (("Wifi", "wifi"), ("Modes", "modes"), ("Delete", "delete"))
            for operation in ("rows", "destroy")}}
+# app/scene/shown.rs sends a shown screen again, with the border of a screenshot or without it.
+SHOWN = "<xp_ffi::app::scene::shown::Frame>::"
+SHOWN_FEED = "xp_screen_feed"
+REDRAW = "xp_screen_redraw"
+VISITS = {owners.OPTION: "Options." + USE, REDRAW: "Screen." + USE}
 
 
 def bindings(lines, frames):
@@ -100,8 +105,10 @@ def classify(function):
         return REPLAY, "capture"
     if function.startswith("PresentationSource::withPresentationRows("):
         return REPLAY, "visit"
-    if function == owners.OPTION:
+    if function in VISITS:
         return REPLAY, "visit"
+    if function == SHOWN + "paint":
+        return PAINT, "paint"
     if function == "xp_option_paint":
         return "band", "option"
     if function.startswith(toolbar.FINISH):
@@ -424,7 +431,7 @@ def task_callers(direct, traces, one, bind):
     service = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::"
     drain = one("<xp_ui::app::Application<xp_ffi::app::Owner>>::drain::", "App>")
     connect(app + "driver::prepare", one(anon + "serviceConsole("), "driver.rs:266")
-    connect(app + "take_screenshot", one(anon + "appRuntime()::{lambda(XpAppScreenshot", "*))"), "screenshot.rs:43")
+    connect(app + "take_screenshot", one(anon + "appRuntime()::{lambda(XpAppScreenshot", "*))"), "screenshot.rs:44")
     # GUI.drawPopup is virtual. The linked X3 image has one implementation
     # and two live native dispatchers (the plugin toast and the sleep join).
     theme = one("BaseTheme::drawPopup(")
@@ -756,7 +763,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     # actual set can grow without changing this floor or the target set.
     for start in ("xp_native_sleep_capture", "SerialScreenshotState writeSerialScreenshot",
                   "rustEpubResources(", owners.OPTION, "ScreenshotUtil::withSource(",
-                  "restorePopupUnderlay(", anon + "PopupPresentation::capture(", anon + "drawSourcePopup("):
+                  REDRAW, anon + "PopupPresentation::capture(", anon + "drawSourcePopup("):
         require(any(n.startswith(start) for n in replay), f"Missing stored replay in {start}")
     capture = one(anon + "PopupPresentation::capture(")
     # A transient popup can retain the original source, not another popup (PopupPresentation.cpp).
@@ -767,8 +774,8 @@ def qualify(out, prefix, native=False, in_memory=False):
     live = {n for n in replay if any(s["mode"] == "visit" for s in sites[n])}
     visitors = {}
     for n in sorted(live):
-        if n == owners.OPTION:
-            visitors[n], = slots[USE].values()
+        if n in VISITS:
+            visitors[n] = slots[USE][VISITS[n]]
             ref = f'# {functions[visitors[n]]["address"]} <{visitors[n]}>'
             require(ref in blocks[n], f"Missing visitor argument in {n}")
             continue
@@ -891,12 +898,15 @@ def qualify(out, prefix, native=False, in_memory=False):
             drawing = {n for n, calls in traces.items() if any("epub/render_physical.rs:40" in l for _, _, loc in calls for l in loc)}
             for n in drawing:
                 bind(n, operation, "epub/render_physical.rs:40")
-            # Two more callers sit below another stored call, so no direct prefix
-            # leads to them. Neither shows a toolbar, and the check of the release
-            # below covers the bytes that they could add to their own refresh.
+            # Three more callers sit below another stored call, so no direct prefix
+            # leads to them. Two never show a toolbar, and the check of the release
+            # below covers the bytes that they could add to their own refresh. The
+            # screenshot settles the baseline when it installs its border, before
+            # its cleanup (app/scene/shown.rs: flash).
             unlinked = {n for n in drawing if n.startswith((app + "viewer::device::operation",
-                                                            app + "epub::render_resources::renderer::bands::paint::<"))}
-            require(len(unlinked) == 2, f"Review unlinked display calls: {unlinked}")
+                                                            app + "epub::render_resources::renderer::bands::paint::<",
+                                                            app + "screenshot::feedback"))}
+            require(len(unlinked) == 3, f"Review unlinked display calls: {unlinked}")
             drawing -= unlinked
             above = prefixes(rows, callers, drawing | {finish, toolbar.SESSION + "prepare_toolbar"})
             settle = to(operation, finish)
@@ -917,7 +927,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         list_feed = one("ListBandPresentation::feed(")
         paint_rows = one("ListBandPresentation::paintRows(")
         underlay = one(snapshot, "::_FUN(void*, XpGlyphTarget const&)")
-        bind(show, popup_refresh, "PopupPresentation.cpp:210")
+        bind(show, popup_refresh, "PopupPresentation.cpp:208")
         bind(feed, list_feed, "display.rs:")
         bind(paint_rows, underlay, "ListBandPresentation.cpp:557")
         require(refresh[1] in direct[popup_refresh] and paint_rows in direct[list_feed], "Popup upload changed")
@@ -1093,9 +1103,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     screenshot = app + "screenshot::"
     visit = screenshot + "visit"
     encode = screenshot + "encode"
-    flash = screenshot + "flash"
     file = one("ScreenshotUtil::withFile(")
-    feedback = one("ScreenshotUtil::withFeedback(")
     raster = one("ResidentImageFrame::raster(")
     paint = one("ListBandPresentation::deliver(", "::_FUN(void*, unsigned char*, int, int)")
     popup_action = one("ListBandPresentation::deliver(", "::_FUN(void*, PopupRequest const&)")
@@ -1378,12 +1386,9 @@ def qualify(out, prefix, native=False, in_memory=False):
             edge(viewer_page.ERROR, validate, scene_valid, "ListBandPresentation.cpp:479")
             edge(viewer_page.ERROR, scene_valid, viewer_page.SCENE + "valid", "ViewerBands.cpp:55")
             edge(viewer_page.ERROR, stamp, viewer_page.SCENE + "resource", "ListBandPresentation.cpp:133")
-    callback(visit, file, "screenshot.rs:53")
-    callback(visit, feedback, "screenshot.rs:60")
+    callback(visit, file, "app/screenshot.rs:")
     callback(file, encode, "ScreenshotUtil.cpp:")
-    callback(encode, one("ScreenshotUtil::chunk("), "screenshot.rs:100")
-    callback(feedback, flash, "ScreenshotBands.cpp:")
-    callback(flash, one("ScreenshotUtil::restore("), "screenshot.rs:115")
+    callback(encode, one("ScreenshotUtil::chunk("), "app/screenshot.rs:")
     callback(one("textsettings::Bands::prepare("), one(app + "epub::option_popup::text_settings::preview::layout"),
              "TextSettingsBands.cpp:")
     callback(freeze["TextSettings"], one(app + "epub::option_popup::text_settings::preview::record"),
@@ -1396,7 +1401,6 @@ def qualify(out, prefix, native=False, in_memory=False):
     for name in frames:
         if name.startswith(describe_qr) and name.endswith("SleepListLeaf const&)"):
             callback(one("freezeListLeaf("), name, "SleepListSource.cpp:")
-    callback(flash, refresh[0], "screenshot.rs:113")
     resident = one("ResidentImageFrame::feed(")
     bind(feed, resident, "display.rs:")
     cleanup = one("HalDisplay::cleanupGrayscaleBuffers(")
@@ -1406,6 +1410,27 @@ def qualify(out, prefix, native=False, in_memory=False):
     require(cleanup_native in direct[cleanup] and refresh[-2] in direct[cleanup_driver], "Changed cleanup")
     resident_paths = [(*refresh, *display, resident), (cleanup, cleanup_native, cleanup_driver, *refresh[-2:], *display, resident)]
     resident_edges = {a: b for path in resident_paths for a, b in zip(path, path[1:])}
+    # Both visitors of app/scene/shown.rs hold its frame while the panel reads it.
+    leaf = reader.leaves(work)
+    operation, lend = leaf["render_physical_operation"], leaf["display_source"]
+    memory = ("::_FUN(unsigned char, unsigned int)", "::_FUN(unsigned char, unsigned char*)")
+    reserve, release_strip = (one("rustAppResources(GfxRenderer&, MappedInputManager&)::", end) for end in memory)
+    redraw_rows, freed = slots[USE][VISITS[REDRAW]], one("core::ptr::drop_glue::<xp_ffi::app::scene::shown::Frame>")
+    shown_visits = {redraw_rows} | {v for v in visitors.values() if v.startswith("ScreenshotUtil::")}
+    bind(feed, SHOWN_FEED, "display.rs:")
+    border = screenshot + "feedback"
+    for caller in (border, redraw_rows):
+        callback(caller, refresh[0], "scene/shown.rs:")
+        callback(caller, reserve, "app/resources.rs:")
+    callback(redraw_rows, lend, "epub/render_physical.rs:")
+    callback(border, operation, "epub/render_physical.rs:")
+    callback(freed, lend, "epub/render_physical.rs:")
+    callback(freed, release_strip, "app/resources.rs:")
+    # Its value 1 never asks the shown source again (RustEpubResources.cpp: XP_EPUB_RENDER_CLEANUP).
+    require("cleanup.value = 1;" in (ROOT / "rust/crates/xp-ffi/src/app/scene/shown.rs").read_text(),
+            "Changed cleanup of the screenshot border")
+    clean = to(operation, cleanup)
+    clean = dict(zip(clean, clean[1:]))
     for visitor in visitors.values():
         bind(list_delivery, visitor, "ListBandPresentation.cpp:424")
         bind(rows_delivery, visitor, "PresentationSource.h:123")
@@ -1417,8 +1442,6 @@ def qualify(out, prefix, native=False, in_memory=False):
     adapter = one("PresentationSource::deliver(", "::_FUN(void*, unsigned char*, int, int)")
 
     def resident_paint(visitor):
-        if visitor.startswith("ScreenshotUtil::"):
-            return one(anon + "Feedback::paint(")
         return one(visitor.split("::{lambda")[0], "::_FUN(void*, XpGlyphTarget const&, unsigned char)")
 
     @cache
@@ -1480,6 +1503,10 @@ def qualify(out, prefix, native=False, in_memory=False):
                 return set()  # sleep_device/rows.rs:116-119 rejects detached capture.
             if page and (labelled or group == "Lookup") and visitor and n == feed and page.shows_popup(visitor):
                 return {page.feed}  # The label update installs its own feed, not a resident image.
+            if n == feed and visitor in shown_visits:
+                return {SHOWN_FEED}
+            if n in clean and visitor in shown_visits:
+                return {clean[n]}
             if n in resident_edges:
                 return {resident_edges[n]}
             if joined and group in toolbar.GROUPS:

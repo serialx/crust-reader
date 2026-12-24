@@ -365,13 +365,17 @@ pub struct Screenshot {
 type Handle = *mut core::ffi::c_void;
 #[cfg(not(feature = "app-test"))]
 pub type ScreenshotEncode = unsafe extern "C" fn(Handle, Handle, u16) -> bool;
-#[cfg(not(feature = "app-test"))]
+#[cfg(not(any(feature = "app-test", feature = "band-only")))]
 pub type ScreenshotFlash = unsafe extern "C" fn(Handle, Handle);
 #[cfg(not(feature = "app-test"))]
 #[repr(C)]
 pub struct ScreenshotPixels {
     pub native: Handle,
+    /// PresentationRows of the shown screen and its PresentationSource, or null with a buffer.
+    pub rows: Handle,
+    pub shown: *const core::ffi::c_void,
     pub buffer: *const u8,
+    pub border: xp_ui::scene::Rect,
     pub width: u16,
     pub height: u16,
     pub orientation: u8,
@@ -669,9 +673,9 @@ pub struct Resources {
     pub screenshot_write: unsafe extern "C" fn(Handle, *const u8, usize) -> bool,
     #[cfg(not(feature = "app-test"))]
     pub screenshot_chunk: unsafe extern "C" fn(*const core::ffi::c_void, u16, u16) -> *const u8,
-    #[cfg(not(feature = "app-test"))]
+    #[cfg(not(any(feature = "app-test", feature = "band-only")))]
     pub screenshot_feedback: unsafe extern "C" fn(Handle, Handle, ScreenshotFlash) -> bool,
-    #[cfg(not(feature = "app-test"))]
+    #[cfg(not(any(feature = "app-test", feature = "band-only")))]
     pub screenshot_restore: unsafe extern "C" fn(Handle),
     pub buffer_allocate: unsafe extern "C" fn(MemoryDomain, usize) -> *mut u8,
     pub buffer_release: unsafe extern "C" fn(MemoryDomain, *mut u8),
@@ -682,7 +686,8 @@ const _: () = assert!(
     core::mem::size_of::<Resources>()
         == (30
             + 9 * cfg!(any(test, feature = "app-test")) as usize
-            + 5 * cfg!(not(feature = "app-test")) as usize)
+            + 3 * cfg!(not(feature = "app-test")) as usize
+            + 2 * cfg!(not(any(feature = "app-test", feature = "band-only"))) as usize)
             * core::mem::size_of::<usize>()
 );
 

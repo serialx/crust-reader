@@ -75,7 +75,8 @@ PAGE = 'screenshot-image-page'  # The first screen of menu-screenshot, below its
 READ_LABELS = 'NextBookFinder::readNextLabels('
 COPY_OPTIONS = 'SavedOptionDialog::capture('
 FEEDBACK = 'xp_ffi::app::screenshot::feedback'
-INSTALL_FRAME = 'xp_native_screen_replace_pending'
+# A far call is auipc and jalr. The jalr alone is replaced: ra is free there.
+INSTALL_CALL = r'^jalr?\b.*<xp_native_screen_replace_pending>'
 PREPARE_PAGE = 'xp_toolbar_prepare'
 RELEASE_PAGE = 'xp_toolbar_release_pixels'
 RESET_PAGE = '<xp_ffi::app::epub::render::actions::DetachedRows>::reset'
@@ -132,8 +133,7 @@ def patches(elf, case, mode):
         size = next(size for place, size in table.values() if place == start)
         rows = listing(elf, start, size)
         # The panel never gets the frame. The fault loses that answer.
-        return {only(rows, r'^jal\b.*' + re.escape(f'<{INSTALL_FRAME}>'), FEEDBACK):
-                REFUSE if mode == 'refused' else IGNORE}
+        return {only(rows, INSTALL_CALL, FEEDBACK): REFUSE if mode == 'refused' else IGNORE}
     # Drop the page where only its pixels should go. The popup already has its page then, so the
     # fault can show in the second picture only. Both functions take the page as their argument.
     prepare, release = table[PREPARE_PAGE][0], table[RELEASE_PAGE][0]

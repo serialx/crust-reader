@@ -124,6 +124,12 @@ class PatchTests(unittest.TestCase):
             with self.subTest(pattern=pattern), self.assertRaises(RuntimeError):
                 faults.only(rows, pattern, 'test')
 
+    def test_near_and_far_calls_of_the_frame_are_found(self):
+        name = '<xp_native_screen_replace_pending>'
+        for rows in ([(8, 4, f'jal 420aff42 {name}')],
+                     [(4, 4, 'auipc ra,0xffde0'), (8, 4, f'jalr 1606(ra) # 420aff42 {name}')]):
+            self.assertEqual(faults.only(rows, faults.INSTALL_CALL, 'test'), 8)
+
     def test_runs_without_a_fault_have_no_patch(self):
         for case, mode in (('moved-book', 'plain'), ('moved-book', 'moved'), ('second-sleep', 'plain'),
                            ('folder-read', 'plain'), ('folder-read', 'seeded'), ('options-copy', 'seeded')):

@@ -101,6 +101,14 @@ class DictionaryReplay(unittest.TestCase):
                 with self.subTest(name), self.assertRaisesRegex(ConfigError, "Review the owner"):
                     dictionary.tables(functions, {**blocks, "another": mention(name)}, b"")
 
+    def test_table_on_a_page_start(self):
+        named = "421d7204:\tlui\ts3,0x3c53a\n421d7208:\taddi\ts3,s3,28 # 3c53a01c <page::REPEAT>\n421d720c:\tj\t421d7228\n"
+        page = "421d7246:\tlui\ts3,0x3c53a\n421d724a:\tmv\ts3,s3\n421d724e:\tj\t421d7228\n"
+        self.assertEqual({"3c53a01c"}, dictionary.table_addresses(named + page, "page::REPEAT"))
+        self.assertEqual({"3c53a000"}, dictionary.table_addresses(named + page, "page::ONCE"))
+        self.assertEqual(set(), dictionary.table_addresses(named, "page::ONCE"))
+        self.assertEqual(set(), dictionary.table_addresses(page.replace("mv\ts3,s3", "mv\ts3,s4"), "page::ONCE"))
+
     def test_every_stored_call_is_bound(self):
         names = (dictionary.ROOT, dictionary.ROWS, dictionary.COPY, dictionary.WRAP, dictionary.DIALOG_DROP,
                  *dictionary.DETACHED)

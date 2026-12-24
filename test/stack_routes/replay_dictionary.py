@@ -94,12 +94,21 @@ def references(functions, blocks, name):
     return {n for n, body in blocks.items() if ref in body}
 
 
+def table_addresses(block, table):
+    """Addresses of the table in one function. The caller checks the words stored there.
+    objdump gives no name when the table starts a 4 KiB page: lui, then mv of the same register.
+    """
+    refs = set(re.findall(r"# (\w+) <" + table + ">", block))
+    pages = re.findall(r"lui\s+(\w+),0x(\w+)\n[^\n]*\smv\s+\1,\1(?=\n|$)", block)
+    return refs or {page + "000" for _, page in pages}
+
+
 def tables(functions, blocks, elf):
     """Read the four tables from the image, and who stores each root and capture."""
     address = lambda name: int(functions[name]["address"], 16) if name else 0
     evidence = {}
     for table, names in TABLES.items():
-        refs = set(re.findall(r"# (\w+) <" + table + ">", blocks[ROWS]))
+        refs = table_addresses(blocks[ROWS], table)
         require(len(refs) == 1, f"Missing dictionary page table {table}")
         ref, = refs
         words = _elf_words(elf, int(ref, 16), 7)

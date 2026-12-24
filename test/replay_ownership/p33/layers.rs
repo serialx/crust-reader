@@ -287,7 +287,9 @@ unsafe fn step(
         _ => panic!("unknown operation {op}"),
     };
     let raw = ptr::from_mut(&mut frame);
-    let shown = frame.submit(receipt, &request, publish, || refresh(raw));
+    let shown = frame
+        .raise(receipt, &request, publish)
+        .and_then(|next| frame.submit(receipt, &next, || refresh(raw)));
     if shown == Ok(true) && publish {
         event!(" publish");
     }

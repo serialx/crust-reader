@@ -9,7 +9,7 @@ import subprocess
 import sys
 
 from graph_inventory import graph, reachable
-from linked import ConfigError, _elf_words, digest, require
+from linked import ConfigError, _elf_words, aliases, digest, require
 import dialog_routes
 import kept_routes
 import list_frame
@@ -720,6 +720,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         if rust_lists:
             receipts[list_frame.OWNER] = list_frame.check_table(functions, blocks, (work / "firmware.elf").read_bytes())
     traces = indirect_sites(blocks, work / "firmware.elf", prefix)
+    list_refreshers = list_frame.refreshers(rust_lists, direct, traces)
     sites = inventory(slots, traces, native)
     copies = None if native else list_frame.Copies(functions, direct, blocks, (work / "firmware.elf").read_bytes(), traces)
     if rust_lists:
@@ -813,7 +814,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     sources = {present, transfer, "xp_native_sleep_gray_base"}
     if page:
         sources |= {xtc_page.UPLOAD, xtc_page.SHOW}  # A drawn XTC page and its error page.
-    sources |= rust_lists
+    sources |= list_refreshers
     entries = replay | sources | {n for n in sites if any(s["mode"] == "sleep" for s in sites[n])}
     # Also extend every selected route already crossing a frozen operation,
     # including native dictionary and option popup routes.
@@ -879,8 +880,8 @@ def qualify(out, prefix, native=False, in_memory=False):
     if not native:
         bind(present, refresh[0], "list.rs:317" if joined else "list.rs:378")
         bind(transfer, refresh[0], "sleep_device.rs:222")
-        for installer in rust_lists:
-            bind(installer, refresh[0], "")  # The call has no line of its own.
+        for refresher in list_refreshers:
+            bind(refresher, refresh[0], "")  # The call of show() has no line of its own.
         if page:
             bind(xtc_page.SHOW, refresh[0], "list.rs:317")
             bind(xtc_page.UPLOAD, refresh[0], "xtc/page.rs:84")
@@ -1477,7 +1478,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     list_uploads = {}
     if rust_lists:
         items[list_frame.RECORD] = list_frame.ITEM
-        list_frame.bind(edge, callback, popup_facts, native_refresh, copies)
+        list_frame.bind(edge, callback, popup_facts, native_refresh, copies, aliases(work, functions.values()))
         copies.bind(edge, callback, reader.leaves(work)["render_orientation"],
                     {slot.partition(".")[0]: name for slot, name in slots[REPLAY].items()}, dialogs.base)
     for painter in items.values():
@@ -1524,12 +1525,16 @@ def qualify(out, prefix, native=False, in_memory=False):
         labelled = group in reader.GROUPS or arm in (viewer_page.IMAGE, viewer_page.ERROR)
 
         def outgoing(n, visitor=visitor, copied=False):
+            if root in kept_routes.RUST:
+                known = kept_routes.recording(root, n, direct[n])
+                if known is not None:
+                    return known
+            if n == root and group in list_frame.SCREENS and (visitor or late):
+                return list_frame.once(root, direct[n], direct)
             if group in list_frame.SCREENS or group in list_frame.COPIES:
                 known = list_frame.outgoing(n, direct[n] | handlers[n], joined_edges[group], visitor)
                 if known is not None:
                     return known
-            if n == root and n in kept_routes.RUST:
-                return direct[n] - {kept_routes.DELIVERY[n][0]}  # The visitor runs after the rebuild.
             if rows and slot in kept_slots:
                 known = kept_readers.outgoing(n, rows)
                 if known is not None:
@@ -1829,8 +1834,12 @@ def qualify(out, prefix, native=False, in_memory=False):
         leave = (frozenset((popups.LIVE, popups.SAVED)) if rows == "end" else
                  frozenset((popups.LIVE,)) if slot in kept_slots else frozenset())
         above = {(popups.RECORD_LIST, popups.RECORD_POPUP): recorded(popups.RECORD_LIST, leave)}
+        above = {**above, **list_uploads}
+        if root in kept_routes.RECORDED:
+            # A list with options on it is not kept (scene/list/memo.rs: keep).
+            above[list_frame.RECORD, popups.RECORD_POPUP] = recorded(list_frame.RECORD, frozenset((popups.LIVE, popups.SAVED)))
         return continuations(root, outgoing, lambda n: None if n in resident_edges else terminal(n),
-                             size, symbols if slot else {adapter}, feed, file_edges | above | list_uploads | tails, nested)
+                             size, symbols if slot else {adapter}, feed, file_edges | above | tails, nested)
 
     # displayedSource() can point to an owned popup. presentationSource()
     # already unwraps it (GfxRenderer.h:257-264).
@@ -1922,7 +1931,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         return start, endings
 
     def measured(exclude=None):
-        return measure(paths, sites, slots, visitors, overlay, behind, after, size, exclude, rust_lists)
+        return measure(paths, sites, slots, visitors, overlay, behind, after, size, exclude, list_refreshers)
 
     dialog_rows = ()
     if joined:
@@ -1947,7 +1956,13 @@ def qualify(out, prefix, native=False, in_memory=False):
         for name, group in kept_lists.items():
             deliver, strip, where = kept_routes.DELIVERY[name]
             bind(owned, name, "PresentationSource.h:")
-            require(deliver in direct[name] and strip in frames, f"Changed delivery of {name}")
+            lending = kept_routes.lending(name)
+            require(deliver in direct[lending[-1]] and strip in frames, f"Changed delivery of {name}")
+            if name in kept_routes.RECORDED:
+                closure, rebuild = kept_routes.RECORDED[name]
+                require(kept_routes.LEND in direct[name], f"Changed rebuild of {name}")
+                callback(kept_routes.LEND, closure, "scene/kept_list.rs:")
+                callback(closure, rebuild, "scene/list/memo.rs:")
             for visitor in visitors.values():
                 bind(deliver, visitor, where)
             chapters[group + ".kept.rebuild"] = name
@@ -1957,12 +1972,13 @@ def qualify(out, prefix, native=False, in_memory=False):
             """The visitor runs after the rebuild has returned, and reads the frozen rows."""
             below = behind(None, visitor)
             for name, (deliver, paint, _) in sorted(kept_routes.DELIVERY.items()):
-                yield (name, deliver, *below[None][0]), below[None][1]
+                lending = kept_routes.lending(name)
+                yield (*lending, deliver, *below[None][0]), below[None][1]
                 if adapter in below:
                     pixels, extra = behind("RecordedList.pixels", None, True)[None]
                     # The adapters copy one strip. Only their frames differ.
                     path = tuple(paint if n == adapter else n for n in below[adapter][0])
-                    yield (name, deliver, *path, *pixels), extra
+                    yield (*lending, deliver, *path, *pixels), extra
 
         kept_readers = kept_routes.ReaderLists(direct, prepare, combined, reader_label, bind)
 

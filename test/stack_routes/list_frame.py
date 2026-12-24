@@ -13,10 +13,12 @@ The frame keeps its popups while its route is live. It is never taken by the pop
 layer (popup_layer.py: TAKES), so a popup above it is charged on top of the replay.
 """
 
+from functools import cache
 from pathlib import Path
 import re
 
 from graph_inventory import reachable
+import kept_routes
 from linked import _elf_words, require
 import popup_layer as popups
 import toolbar_replay as toolbar
@@ -32,7 +34,7 @@ SOURCE = "rust/crates/xp-ffi/src/app/scene/list/layered.rs"
 REPLAY, REPRODUCE, PREPARE, SHOW = (FRAME + n for n in ("replay", "reproduce", "prepare", "show"))
 ENTRIES = (REPLAY, REPRODUCE)
 INSTALL = (PREPARE, SHOW)
-GIVE = f"<{FRAME}Again>::give"
+GIVE, LEND = f"<{FRAME}Again>::give", f"<{FRAME}Again>::lend"
 UPDATE = f"<{APP}scene::list::layers::Frame<{FRAME}Device>>::"
 RESTORE = UPDATE + "restore"
 SUBMIT = UPDATE + f"submit::<<{FRAME}Visitor>::popup::{{closure#0}}>"
@@ -57,7 +59,7 @@ BELOW = set()
 
 SLEEP = APP + "scene::list::sleep_copy::"
 SLEEP_SOURCE = "rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs"
-CAPTURE, FINISH, AGAIN = SLEEP + "capture::<", SLEEP + "finish", f"<{SLEEP}Commands>::reproduce"
+CAPTURE, ADOPT, AGAIN = SLEEP + "store::<", SLEEP + "adopt", f"<{SLEEP}Commands>::reproduce"
 COPY = {"band": "xp_list_copy_band", "release": "xp_list_copy_release", "prepare": "xp_list_copy_prepare",
         "releasePixels": "xp_list_copy_drop_pixels", "redrawScratch": "xp_list_copy_scratch",
         "planBytes": "xp_list_copy_bytes"}
@@ -84,6 +86,35 @@ def installers(direct):
     return {n for n, children in direct.items() if PREPARE in children} | {SHOW} & set(direct)
 
 
+def refreshers(installers, direct, traces):
+    """Each function that asks for the refresh while the list of an installer is on the panel.
+
+    A screen can prepare its list in one function and refresh in a caller, or in a function that
+    the same caller calls next. The call of show() has no line, so show() counts as one.
+    """
+    @cache
+    def lines(path):
+        return (ROOT / "rust/crates/xp-ffi/src" / path).read_text().splitlines()
+
+    def asks(n):
+        places = [loc[0].split("xp-ffi/src/")[-1].rpartition(":") for _, _, loc in traces.get(n, ()) if loc]
+        return any(path.startswith("app/") and line.isdigit() and "resources.refresh)(" in lines(path)[int(line) - 1]
+                   for path, _, line in places)
+    callers = {n: {a for a, children in direct.items() if n in children} for n in direct}
+    found, seen, waiting = set(), set(), sorted(installers)
+    while waiting:
+        n = waiting.pop()
+        if n in seen:
+            continue
+        seen.add(n)
+        here = {n} & {SHOW} or {a for a in {n} | direct[n] if asks(a)}
+        found |= here
+        if not here:
+            require(callers[n], f"No refresh of the list above {n}")
+            waiting += callers[n]
+    return found
+
+
 def deepest(start, end, outgoing, frame):
     """The direct path with the most stack, or None."""
     best = {}
@@ -106,7 +137,8 @@ def headers(im, render):
     found = {}
     if not linked(im.frame):
         return found
-    sessions = [n for n in im.blocks if n.endswith(" as xp_ffi::app::Session>::render")]
+    direct = set(im.outgoing(render[-1])) & set(im.frame)  # Screens that the App calls by name.
+    sessions = [n for n in im.blocks if n.endswith(" as xp_ffi::app::Session>::render")] + sorted(direct)
     for group, (resource, _) in SCREENS.items():
         owners = [n for n in im.blocks if f" <{resource}>" in im.blocks[n] and set(im.outgoing(n)) & set(INSTALL)]
         require(owners, f"Missing the recorder of {group}")
@@ -119,7 +151,10 @@ def headers(im, render):
                 im.edge(a, b)
             im.indirect(SCENE, resource, r"\w+", im.initializer(owner, resource))
             for path in starts if leaf else ():
-                im.indirect(render[-1], path[0], r"\w+", [f"Session::render of {group}"])
+                if path[0] in direct:
+                    im.edge(render[-1], path[0])
+                else:
+                    im.indirect(render[-1], path[0], r"\w+", [f"Session::render of {group}"])
                 found[f"{group}/{path[0]}/{owner}"] = [*render, *path, install, *RECORDING[1:], *leaf]
     return found
 
@@ -144,12 +179,15 @@ def foreign_feed(slot, chain, shows):
     return installed != slot.startswith(OWNER + ".")
 
 
-def bind(edge, callback, popup_facts, native_refresh, copies):
-    """The stored calls of the frame. `edge` belongs to one screen, `callback` to every route."""
+def bind(edge, callback, popup_facts, native_refresh, copies, folded):
+    """The stored calls of the frame. `edge` belongs to one screen, `callback` to every route.
+
+    The linker can keep one body for the equal functions of two screens (`folded`, linked.py: aliases).
+    """
     recorders = {**SCREENS, **{group: COPIES[group][2:] for group in copies.groups}}
     for group, (resource, valid) in recorders.items():
         edge(group, SCENE, resource, "ui_plan.rs:")
-        edge(group, SCENE, valid, "ui_plan.rs:")
+        edge(group, SCENE, folded.get(valid, valid), "ui_plan.rs:")
     callback(FACTS, popup_facts, "")
     line, = (i for i, text in enumerate((ROOT / SOURCE).read_text().splitlines(), 1) if "(request.refresh)(native)" in text)
     for refresh in (popups.FAST, native_refresh):
@@ -205,7 +243,7 @@ class Copies:
         """The copies that one replay can capture."""
         below = set(reachable(self.direct, [root])) | {root}
         found = [group for group, (_, users) in self.tables.items() if users & below]
-        require(bool(found) == (FINISH in below), f"Capture without a line in list_frame.COPIES: {root}")
+        require(bool(found) == (ADOPT in below), f"Capture without a line in list_frame.COPIES: {root}")
         return found
 
     def check(self, slots):
@@ -216,7 +254,7 @@ class Copies:
         full = [COPY[kind] for kind in ("band", "release", "prepare", "releasePixels", "redrawScratch", "planBytes")]
         want = {"REPEAT": full, "ONCE": [*full[:2], None, None, *full[4:]]}
         found = {symbol.removeprefix(SLEEP): dict(address=address, words=words)
-                 for address, symbol, words in self.words(FINISH, 7) if symbol.startswith(SLEEP)}
+                 for address, symbol, words in self.words(ADOPT, 7) if symbol.startswith(SLEEP)}
         require(found and set(found) <= set(want), f"Changed tables of the sleep copy: {sorted(found)}")
         for name, row in found.items():
             require([at.get(word) for word in row["words"][:6]] == want[name] and row["words"][6] & 255 == 0,
@@ -236,10 +274,11 @@ class Copies:
     def leaves(self, root):
         """The closures that describe the commands of the ready-made copy."""
         below = set(reachable(self.direct, [root])) | {root}
-        if SLEEP + "described" not in below:
+        made = {n for n in below if n.startswith(CAPTURE) and SLEEP + "described" in n}
+        if not made:
             return set()
         found = set()
-        for name in [n for n in below if SLEEP + "described" in self.direct[n]] + [SLEEP + "described"]:
+        for name in [n for n in below if made & self.direct[n]] + sorted(made):
             for _, _, words in self.words(name, 5):
                 # The table of a `dyn FnMut`: drop, size, alignment, call_once, call_mut.
                 if words[2] in (1, 2, 4, 8) and words[1] < 256 and "call_once" in self.names.get(words[3], ""):
@@ -259,7 +298,7 @@ class Copies:
                 for name in self.calls[role]:
                     edge(group, name, target, "scene/list/sleep_copy.rs:")
         for group, root in roots.items():
-            if FINISH not in reachable(self.direct, [root]):
+            if ADOPT not in reachable(self.direct, [root]):
                 continue
             leaves = self.leaves(root)
             require(bool(leaves) == (KIT in self.owned(root)), f"Missing the leaves of the sleep copy of {group}")
@@ -291,9 +330,11 @@ class Copies:
         if group in BELOW and self.single():
             tails = {(name, COPY[role]): deepest(role, self.single()) for role in ROWS for name in self.calls[role]}
         if group in SCREENS and (own := self.owned(root)):
-            # The capture prepares its own copy at once and drops it after a refusal.
-            tails.update({(FINISH, COPY[kind]): deepest(kind, own) for kind in ("prepare", "release")
-                          if COPY[kind] in self.direct[FINISH]})
+            # The function that captures prepares its own copy at once and drops it after a refusal.
+            # With First::Later it calls neither.
+            tails.update({(name, COPY[kind]): deepest(kind, own) for kind in ("prepare", "release")
+                          for name in {root, *reachable(self.direct, [root])}
+                          if {ADOPT, COPY[kind]} <= self.direct[name]})
         return nested, tails
 
 
@@ -315,11 +356,27 @@ def stored_calls(traces, blocks):
     return found
 
 
+def once(root, children, direct):
+    """The calls of a replay for a visitor or a one-time capture: no sleep copy.
+
+    The replay takes a copy only for a repeatable capture, which has no visitor.
+    """
+    copies = {n for n in children if any(c.startswith(CAPTURE) for c in reachable(direct, [n]))}
+    if copies:
+        head = f'extern "C" fn {root}('
+        body, = (text.split(head)[1].split("\n}\n")[0] for path in (ROOT / "rust/crates/xp-ffi/src/app").rglob("*.rs")
+                 if head in (text := path.read_text()))
+        body = " ".join(body.split())
+        require("visit.is_some() != out.is_null()" in body and body.count("copy(") == 1
+                and re.search(r"if repeat && !out\.is_null\(\)[^;]* copy\(", body), f"Review the sleep copy of {root}")
+    return children - copies
+
+
 def outgoing(n, children, edges, visitor):
     """The calls of one function on the route of a screen. None leaves it to the general rules."""
     if n == SCENE:
         return set(edges[n])
-    if n == REPLAY:
+    if n == LEND:
         # A visitor reads the rows of the live frame. A copy never calls one.
         return children - {GIVE} | {visitor} if visitor else children - {PAINT, POPUP}
     if n == popups.POPUP_VISIT:
@@ -361,8 +418,9 @@ def check_users(direct, roots):
     require(found == set(SCREENS), f"Review the screens of the Rust list frame: no line {sorted(found - set(SCREENS))}, "
             f"no screen {sorted(set(SCREENS) - found)}")
     callers = {n for n, children in direct.items() if children & set(ENTRIES)} - set(ENTRIES)
-    # A sleep copy records its list again below the function of its line.
-    copies = set(reachable(direct, [line[0] for line in COPIES.values()])) | {line[0] for line in COPIES.values()}
+    # A sleep copy records its list again below the function of its line, a kept list below its table.
+    others = [*(line[0] for line in COPIES.values()), *(rebuild for _, rebuild in kept_routes.RECORDED.values())]
+    copies = set(reachable(direct, others)) | set(others)
     unknown = callers.difference(copies, *(below[group] for group in found))
     require(not unknown, f"Another caller of the Rust list frame: {sorted(unknown)}")
 

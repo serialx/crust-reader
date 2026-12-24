@@ -28,6 +28,26 @@ PORT, RELEASE = "OwnedPresentation.rows", "OwnedPresentation.destroy"
 READER = ("xp_ffi::app::epub::toolbar_bands::direct::deliver", toolbar.PAINT, "toolbar_bands/direct.rs:")
 LIST = ("xp_ffi::app::scene::kept_list::deliver", "xp_kept_list_paint", "scene/kept_list.rs:")
 DELIVERY = {name: READER if group in ("Home", "ReaderList") else LIST for name, group in RUST.items()}
+# Lists that the Rust list frame records again. memo.rs: lend gives lend_recorded a closure, which
+# calls the stored rebuild function of the list. The function gives its frame back before the rows are lent.
+MEMO = "xp_ffi::app::scene::list::memo::lend::<{}>::{{closure#0}}"
+LEND = "xp_ffi::app::scene::kept_list::lend_recorded"
+# Name of the rows function: the closure (MEMO.format of the operands) and the rebuild function.
+RECORDED = {}
+
+
+def lending(name):
+    """The functions of one kept list from its table to the function that lends the rows."""
+    return (name, LEND) if name in RECORDED else (name,)
+
+
+def recording(name, n, below):
+    """The calls of a kept list while it records its rows again, or None outside of its own steps."""
+    closure, rebuild = RECORDED.get(name, (None, None))
+    steps = {LEND: {closure}, closure: {rebuild}} if closure else {name: set()}
+    if n not in steps:
+        return None
+    return below - {DELIVERY[name][0]} | steps[n]  # The visitor runs after the rebuild.
 # These callers never find a kept list. A selection popup accepts only the exact
 # menu or list slot (replay_owners.py: exclusion). overlay.rs: submit makes a
 # layer instead when an owned screen is shown.

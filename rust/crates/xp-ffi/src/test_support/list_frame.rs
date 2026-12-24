@@ -167,9 +167,9 @@ unsafe fn run(update: &Update, facts: &mut Facts, step: &mut u8) -> Result<(), R
         kept.reproduce(&receipt)?;
         let raw = ptr::from_mut(&mut kept);
         let request = Request::Message(c"popup".as_ptr().cast());
-        let shown = kept.submit(&mut receipt, &request, true, || {
-            refresh(raw, update.shown[1])
-        });
+        let shown = kept
+            .raise(&receipt, &request, true)
+            .and_then(|next| kept.submit(&mut receipt, &next, || refresh(raw, update.shown[1])));
         kept.detach();
         assert!(shown?);
     }

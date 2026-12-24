@@ -146,7 +146,7 @@ pub(in crate::app) enum First {
 /// Copy the picture of `receipt` into `out`, a DetachedRows. The caller checked that this
 /// is the shown picture. `below` is a DetachedRows whose rows move into the copy, or null.
 /// `value` copies the operands. A refusal leaves `out` as it was, but not `below`.
-#[inline(never)]
+#[inline(always)]
 pub(in crate::app) unsafe fn capture<T>(
     app: &'static App,
     screen: &'static Screen,
@@ -156,17 +156,27 @@ pub(in crate::app) unsafe fn capture<T>(
     out: Raw,
     value: impl FnOnce() -> Option<T>,
 ) -> bool {
-    let Some(slot) = NonNull::new(alloc::alloc::alloc(Layout::new::<Stored<T>>())) else {
-        return false;
-    };
+    // The operands leave the stack before the popups are recorded.
+    match store(app, screen, receipt, below, value) {
+        Some(copy) => finish(copy.as_ptr(), first, out),
+        None => false,
+    }
+}
+
+#[inline(never)]
+unsafe fn store<T>(
+    app: &'static App,
+    screen: &'static Screen,
+    receipt: &Receipt,
+    below: Raw,
+    value: impl FnOnce() -> Option<T>,
+) -> Option<NonNull<Copy>> {
+    let slot = NonNull::new(alloc::alloc::alloc(Layout::new::<Stored<T>>()))?;
     let mut slot = Box::from_raw(slot.cast::<MaybeUninit<Stored<T>>>().as_ptr());
-    let Some(copy) = head(app, screen, receipt, below) else {
-        return false;
-    };
-    let Some(value) = value() else { return false };
+    let copy = head(app, screen, receipt, below)?;
+    let value = value()?;
     slot.write(Stored { copy, value });
-    let copy = Box::into_raw(slot).cast::<Copy>();
-    finish(copy, first, out)
+    Some(NonNull::new_unchecked(Box::into_raw(slot).cast()))
 }
 
 #[inline(never)]
@@ -187,19 +197,24 @@ unsafe fn head(
     })
 }
 
-#[inline(never)]
+// Each caller names a constant `First`, so a later copy does not reach the recorder here.
+#[inline(always)]
 unsafe fn finish(copy: *mut Copy, first: First, out: Raw) -> bool {
-    let raw = copy.cast();
-    if first == First::Now && !xp_list_copy_prepare(raw) {
-        xp_list_copy_release(raw);
+    if first == First::Now && !xp_list_copy_prepare(copy.cast()) {
+        xp_list_copy_release(copy.cast());
         return false;
     }
+    adopt(copy, out);
+    true
+}
+
+#[inline(never)]
+unsafe fn adopt(copy: *mut Copy, out: Raw) {
     // Pixels that the rows below keep cannot be recorded again either.
     let repeat = (*copy)
         .below()
         .is_none_or(|below| below.rows().1.release_pixels.is_some());
-    xp_native_splash_adopt(out, raw, if repeat { &REPEAT } else { &ONCE });
-    true
+    xp_native_splash_adopt(out, copy.cast(), if repeat { &REPEAT } else { &ONCE });
 }
 
 /// The operands that `capture` got, for the functions of the screen.
@@ -216,6 +231,7 @@ pub(in crate::app) unsafe fn destroy<T>(copy: Raw) {
 }
 
 #[no_mangle]
+#[inline(never)]
 unsafe extern "C" fn xp_list_copy_prepare(raw: Raw) -> bool {
     let copy = &mut *raw.cast::<Copy>();
     if copy.pixels.is_some() {
@@ -412,7 +428,7 @@ static DESCRIBED: Screen = Screen {
 };
 
 /// `capture` for a list that `leaf` describes completely, without rows below it.
-#[inline(never)]
+#[inline(always)]
 pub(in crate::app) unsafe fn described(
     app: &'static App,
     commands: &[Command],

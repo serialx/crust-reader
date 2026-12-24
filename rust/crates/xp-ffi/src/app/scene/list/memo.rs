@@ -1,6 +1,10 @@
 //! What a screen remembers of the list that it shows, and a list that stays on the panel
 //! while the next screen opens. The caller holds the render lock.
-use super::{layered::Installed, layers::Receipt, target, xp_native_source_publish, Use};
+use super::{
+    layered::{Installed, Published},
+    layers::Receipt,
+    target, xp_native_source_publish, Use,
+};
 use crate::app::{
     epub::{book_owner::log, children::list::HeaderSample},
     scene::{
@@ -27,6 +31,17 @@ pub(in crate::app) struct Memo {
 const _: () = assert!(size_of::<Memo>() == 48);
 
 impl Memo {
+    /// The picture that a replay lends, with the popups that lie above it. `source` is
+    /// the PresentationSource of the screen.
+    pub(in crate::app) fn published(&mut self, source: Raw) -> Published<'_> {
+        Published {
+            receipt: &mut self.receipt,
+            source,
+            signature: self.signature,
+            popups: true,
+        }
+    }
+
     /// End an update after its refresh. A completed list makes `source` the source of
     /// the screen, if there is one. The panel is free before that.
     #[inline(never)]

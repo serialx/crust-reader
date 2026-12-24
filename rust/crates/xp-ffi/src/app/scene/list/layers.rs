@@ -140,6 +140,13 @@ impl Receipt {
     }
 }
 
+/// A popup that is recorded above the list and not yet on the panel.
+pub(super) struct Raised {
+    next: Entry,
+    /// It takes the place of the popup that is on the panel.
+    replaced: bool,
+}
+
 /// The owner of copied option texts. Its drop releases them.
 pub(in crate::app) trait Saved {
     fn raw(&self) -> Raw;
@@ -650,16 +657,14 @@ impl<P: Ports> Frame<P> {
         self.meter.calls
     }
 
-    /// Show one more popup, or the next state of the top one. True means that the
-    /// receipt describes the new picture. A refusal never changes the receipt.
+    /// Record one more popup, or the next state of the top one, for `submit`.
     #[inline(never)]
-    pub(super) unsafe fn submit(
+    pub(super) unsafe fn raise(
         &mut self,
-        receipt: &mut Receipt,
+        receipt: &Receipt,
         request: &Request<'_>,
         publish: bool,
-        refresh: impl FnOnce(),
-    ) -> Result<bool, Refusal> {
+    ) -> Result<Raised, Refusal> {
         let count = if self.deferred {
             receipt.count()
         } else {
@@ -676,6 +681,23 @@ impl<P: Ports> Frame<P> {
         }
         self.capture(index, &next)?;
         self.stack.count = index as u8 + 1;
+        Ok(Raised {
+            next,
+            replaced: index != count,
+        })
+    }
+
+    /// Show the popup that `raise` recorded. True means that the receipt describes
+    /// the new picture. A refusal never changes the receipt.
+    #[inline(never)]
+    pub(super) unsafe fn submit(
+        &mut self,
+        receipt: &mut Receipt,
+        raised: &Raised,
+        refresh: impl FnOnce(),
+    ) -> Result<bool, Refusal> {
+        let Raised { next, replaced } = *raised;
+        let index = usize::from(self.stack.count) - 1;
         self.install(Some(receipt))?;
         if receipt.windows && self.ports.windowed() && index == 0 && self.checked == Some(0) {
             let seed = self.seed(receipt.digest);
@@ -683,7 +705,7 @@ impl<P: Ports> Frame<P> {
                 self.ports.window(POPUP_WINDOW, plan, seed);
             }
         }
-        if index == count {
+        if !replaced {
             self.ports.forget_window();
         }
         if let Entry::Options(widget, _) = next {

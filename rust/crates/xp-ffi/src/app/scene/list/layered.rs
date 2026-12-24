@@ -625,7 +625,7 @@ pub(in crate::app) unsafe fn replay(
     context: Raw,
     out: Raw,
 ) -> Result<Option<Refusal>, Refusal> {
-    let mut again = reproduce(
+    let again = reproduce(
         app,
         scene,
         recorder,
@@ -633,26 +633,7 @@ pub(in crate::app) unsafe fn replay(
         published.receipt,
         published.signature,
     )?;
-    let Some(visit) = visit else {
-        again.give(published.receipt, !published.source.is_null(), out)?;
-        return Ok(None);
-    };
-    let popups = published.popups;
-    let mut visitor = Visitor {
-        frame: &mut again.0.frame,
-        published,
-        refused: None,
-    };
-    let mut rows = Rows {
-        owner: ptr::from_mut(&mut visitor).cast(),
-        paint: xp_layered_paint,
-        popup: if popups { Some(xp_layered_popup) } else { None },
-        scratch: ptr::null_mut(),
-    };
-    visit(context, &mut rows);
-    let refused = visitor.refused;
-    again.0.frame.detach();
-    Ok(refused)
+    again.lend(published, visit, context, out)
 }
 
 /// A shown list that was recorded again and is still the same picture.
@@ -678,6 +659,38 @@ pub(in crate::app) unsafe fn reproduce(
 }
 
 impl Again {
+    /// The second half of `replay`. A screen that calls the halves itself has no
+    /// labels on the stack while the visitor draws a popup.
+    #[inline(never)]
+    pub(in crate::app) unsafe fn lend(
+        mut self,
+        published: Published<'_>,
+        visit: Use,
+        context: Raw,
+        out: Raw,
+    ) -> Result<Option<Refusal>, Refusal> {
+        let Some(visit) = visit else {
+            self.give(published.receipt, !published.source.is_null(), out)?;
+            return Ok(None);
+        };
+        let popups = published.popups;
+        let mut visitor = Visitor {
+            frame: &mut self.0.frame,
+            published,
+            refused: None,
+        };
+        let mut rows = Rows {
+            owner: ptr::from_mut(&mut visitor).cast(),
+            paint: xp_layered_paint,
+            popup: if popups { Some(xp_layered_popup) } else { None },
+            scratch: ptr::null_mut(),
+        };
+        visit(context, &mut rows);
+        let refused = visitor.refused;
+        self.0.frame.detach();
+        Ok(refused)
+    }
+
     /// Add the popups of the receipt and give the rows to `out`. `publish` also
     /// compares the picture with these popups.
     pub(in crate::app) unsafe fn give(
@@ -742,9 +755,11 @@ impl Visitor<'_> {
             Request::Progress(&*request.bounds, request.progress)
         };
         let native = self.frame.ports.native;
-        let lasting = self.frame.submit(receipt, &next, !source.is_null(), || {
-            (request.refresh)(native)
-        })?;
+        // The frame of the refresh is not on the stack while the popup is recorded.
+        let next = self.frame.raise(receipt, &next, !source.is_null())?;
+        let lasting = self
+            .frame
+            .submit(receipt, &next, || (request.refresh)(native))?;
         if lasting && !source.is_null() {
             xp_native_source_publish(*source);
         }

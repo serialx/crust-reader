@@ -36,15 +36,15 @@ CAPTURE = frame.CAPTURE + "Rows>"
 
 def image(record=OWN[0], replay=(CAPTURE,)):
     """A linked image whose menu captures one copy with its own pair of functions."""
-    names = [*frame.COPY.values(), *KIT, *OWN, "xp_menu_replay", frame.REPLAY, frame.FINISH, CAPTURE, "xp_other"]
+    names = [*frame.COPY.values(), *KIT, *OWN, "xp_menu_replay", frame.REPLAY, frame.ADOPT, CAPTURE, "xp_other"]
     functions = {n: dict(address=hex(0x1000 + 16 * i)[2:], frame=16) for i, n in enumerate(names)}
     at = lambda n: int(functions[n]["address"], 16)
     row = {kind: at(name) for kind, name in frame.COPY.items()}
     words = {0x10: [at(record), at(OWN[1])], 0x20: [at(KIT[0]), at(KIT[1])],
              0x40: [row[k] for k in ("band", "release", "prepare", "releasePixels", "redrawScratch", "planBytes")] + [0]}
     blocks = defaultdict(str, {"xp_menu_replay": "# 10 <COPY>\n", "xp_other": "# 20 <DESCRIBED>\n",
-                               frame.FINISH: f"# 40 <{frame.SLEEP}REPEAT>\n"})
-    direct = defaultdict(set, {"xp_menu_replay": set(replay), CAPTURE: {frame.FINISH}, "xp_other": set(), frame.FINISH: set()})
+                               frame.ADOPT: f"# 40 <{frame.SLEEP}REPEAT>\n"})
+    direct = defaultdict(set, {"xp_menu_replay": set(replay), CAPTURE: {frame.ADOPT}, "xp_other": set(), frame.ADOPT: set()})
     return functions, direct, blocks, words
 
 
@@ -107,10 +107,35 @@ class ListFrame(unittest.TestCase):
     def test_the_calls_of_a_screen(self):
         native = "ListBandPresentation::popup(void*, PopupRequest const&)"
         self.assertEqual(frame.outgoing(frame.SCENE, {"native record"}, {frame.SCENE: {"leaf"}}, None), {"leaf"})
-        self.assertEqual(frame.outgoing(frame.REPLAY, {"new", frame.GIVE}, {}, "visitor"), {"new", "visitor"})
-        self.assertEqual(frame.outgoing(frame.REPLAY, {"new", frame.GIVE}, {}, None), {"new", frame.GIVE})
+        self.assertEqual(frame.outgoing(frame.LEND, {"new", frame.GIVE}, {}, "visitor"), {"new", "visitor"})
+        self.assertEqual(frame.outgoing(frame.LEND, {"new", frame.GIVE}, {}, None), {"new", frame.GIVE})
         self.assertEqual(frame.outgoing(popups.POPUP_VISIT, {"take", native}, {}, "visitor"), {"take", frame.POPUP})
         self.assertIsNone(frame.outgoing("xp_other", {"a"}, {}, None))
+
+    def test_the_refresh_can_be_in_another_function(self):
+        """The function that prepares a list, its caller, or a function that the caller calls next."""
+        app = frame.ROOT / "rust/crates/xp-ffi/src/app/scene/list/layered.rs"
+        line, = (i for i, text in enumerate(app.read_text().splitlines(), 1) if "(app.resources.refresh)(" in text)
+        site = [("1", "", [f"{app}:{line}"])]
+        direct = defaultdict(set, {"render": {"prepare", "finish"}, "prepare": {frame.PREPARE}, "loop": {"render"}})
+        for caller in ("prepare", "render", "finish"):
+            self.assertEqual(frame.refreshers({"prepare"}, direct, {caller: site}), {caller})
+        self.assertEqual(frame.refreshers({frame.SHOW}, direct, {}), {frame.SHOW})
+        with self.assertRaisesRegex(ConfigError, "No refresh of the list above"):
+            frame.refreshers({"prepare"}, direct, {})
+
+    def test_a_visitor_never_takes_a_sleep_copy(self):
+        direct = defaultdict(set, {"copy": {CAPTURE}})
+        self.assertEqual(frame.once("xp_menu_replay", {"again"}, direct), {"again"})
+        text = 'extern "C" fn xp_menu_replay(\n) {\n    if visit.is_some() != out.is_null() {\n        return false;\n    }\n    if %s {\n        return copy(app);\n    }\n}\n'
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(frame, "ROOT", Path(folder)):
+            file = Path(folder) / "rust/crates/xp-ffi/src/app/menu.rs"
+            file.parent.mkdir(parents=True)
+            file.write_text(text % "repeat && !out.is_null()")
+            self.assertEqual(frame.once("xp_menu_replay", {"again", "copy"}, direct), {"again"})
+            file.write_text(text % "!out.is_null()")
+            with self.assertRaisesRegex(ConfigError, "Review the sleep copy of xp_menu_replay"):
+                frame.once("xp_menu_replay", {"again", "copy"}, direct)
 
     def test_every_sleep_copy_has_a_line(self):
         only = {"MenuCopy": OWN}
@@ -160,7 +185,7 @@ class ListFrame(unittest.TestCase):
             root = Path(folder)
             file = root / "rust/crates/xp-ffi/src/app/menu.rs"
             file.parent.mkdir(parents=True)
-            with mock.patch.dict(frame.COPIES, {"MenuCopy": OWN}, clear=True):
+            with mock.patch.dict(frame.COPIES, {"MenuCopy": OWN}, clear=True), mock.patch.dict(frame.SCREENS, clear=True):
                 file.write_text(table.format(*OWN) + capture.format("ptr::null_mut()"))
                 frame.check_copies(root)
                 file.write_text(table.format("xp_other", OWN[1]))
@@ -198,15 +223,18 @@ class ListFrame(unittest.TestCase):
             found, _ = copies({"MenuCopy": OWN})
         found.groups = [frame.KIT, "MenuCopy"]
         found.calls = {role: {"holder"} if role == "prepare" else set() for role in frame.ROWS}
-        found.direct[frame.FINISH] = {frame.COPY["prepare"]}
+        found.direct["xp_menu_replay"] = {CAPTURE, frame.ADOPT}
         behind = lambda slot, *_: {None: ((slot,), 100 if slot.startswith("MenuCopy") else 0)}
         size = len
         with mock.patch.dict(frame.COPIES, LINES, clear=True), mock.patch.dict(frame.SCREENS, SCREEN, clear=True):
             nested, tails = found.endings(behind, "Popup", "xp_popup", size)
             self.assertEqual(frame.Lazy(nested)["xp_list_copy_band"], {None: (("MenuCopy.DetachedRows.band",), 100)})
             self.assertEqual(tails, {})
+            # A copy with First::Later records nothing at once.
+            self.assertEqual(found.endings(behind, "Menu", "xp_menu_replay", size)[1], {})
+            found.direct["xp_menu_replay"].add(frame.COPY["prepare"])
             _, tails = found.endings(behind, "Menu", "xp_menu_replay", size)
-            self.assertEqual(tails, {(frame.FINISH, "xp_list_copy_prepare"): (("MenuCopy.DetachedRows.prepare",), 100)})
+            self.assertEqual(tails, {("xp_menu_replay", "xp_list_copy_prepare"): (("MenuCopy.DetachedRows.prepare",), 100)})
             self.assertEqual(found.endings(behind, "MenuCopy", "xp_list_copy_prepare", size), ({}, {}))
             with mock.patch.object(frame, "BELOW", {"MenuCopy"}):
                 _, tails = found.endings(behind, "MenuCopy", "xp_list_copy_prepare", size)

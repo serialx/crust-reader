@@ -491,8 +491,8 @@ def qualify(spec, functions, blocks, att, work, proof):
                     custom = one(menu + "describe(", "::{lambda(GfxRenderer&")
                     assert f"<{row}>" in blocks[capture[0]]
                     assert f"<{custom}>" in blocks[one(menu + "describe(")]
-                    bind(callback, row, "src/components/SimpleScreenPresentation.cpp:734-742")
-                    bind(leaf, custom, "src/components/MenuPresentation.cpp:37-45")
+                    bind(callback, row, "src/components/SimpleScreenPresentation.cpp:707-715")
+                    bind(leaf, custom, "src/components/MenuPresentation.cpp:36-44")
                     chain[mode+1:i+3] = [capture[0], *capture[3:-2], row, one(menu + "freeze("), leaf,
                                          custom, one("ListBandPresentation::screenHeader("),
                                          one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]

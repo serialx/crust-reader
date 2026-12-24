@@ -73,8 +73,6 @@ def shipping():
         definition(simple, "struct DialogBinding {") + ";",
         definition(simple, "bool captureDialogParent("), definition(simple, "bool describeDialog("),
         definition(simple, "void* deliverDialog("), definition(simple, "bool recordDialog("),
-        definition(simple, "class DeleteConfirmationOrigin final") + ";",
-        definition(simple, "const void* retireDialog("),
         definition(simple, 'extern "C" const void* xp_native_dialog_begin('),
     ])
 

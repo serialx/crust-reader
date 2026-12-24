@@ -161,17 +161,13 @@ captureSleepList(renderer, scene.commands, scene.command_count, receipt, &dialog
 PresentationSource::deliver(result, rows.visit, rows.context, rows.out)
 recordDialog(SimpleBands& bands, const XpUiScene& scene, const DialogBinding& dialog, bool reader)
 receipt->source = {dialog.source.slot, dialog.source.replay}
-ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows)
-static constexpr Kind KIND = kindOf<DeleteConfirmationOrigin>(rebuild);
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& footer) { return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) { const auto* back = static_cast<const char*>(p); const XpAppText labels[] = {{reinterpret_cast<const uint8_t*>(back), strlen(back)}, {}, {}, {}}; drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels); }, const_cast<char*>(footer.labels[0]), c, clip); }
 leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& qr) { return QrUtils::freezeForReplay(frame, renderer, reinterpret_cast<const uint8_t*>(qr.labels[0]), qr.bytes.size, c, clip); }
 captureSleepList(renderer, scene.commands, scene.command_count, receipt, labels, describeQr, pixels)
 PresentationSource::deliver(pixels, rows.visit, rows.context, rows.out)
 freezeKeyboard(SimpleBands& owner, const KeyboardBinding& binding)
 rows.take(binding.pixels->owner, binding.pixels->operations)
-retireDialog(void* layout, const char* body, uint8_t selection)
-NavigationList::handoff( renderer, new (std::nothrow) DeleteConfirmationOrigin( *static_cast<const ListBandPresentation::Receipt*>(layout), selection, std::move(copy)))
-retireDialog(layout, static_cast<const char*>(object), selection)
+ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, out)
 deliverXtcChapters(const void*, const XpUiScene&, void*, PresentationSource::Use, void*, DetachedRows*, bool, bool&)
 deliverXtcChapters(binding.slot, scene, labels, rows->visit, rows->context, rows->out, rows->repeat, rows->delivered)
 owner->receipt.source = {binding.slot, binding.replay}
@@ -917,6 +913,15 @@ rows::publish(self.screen.entry.get().cast())
 rows::displayed()
 rows::identity(self.screen.entry.get().cast())
 rows::unpublish(self.screen.entry.get().cast())
+[rust/crates/xp-ffi/src/app/startup/replay/dialog/kept.rs]
+rows: xp_delete_kept_rows,
+destroy: xp_delete_kept_destroy,
+kept_list::keep(slot, &QUESTION, || Question { title, selection })
+xp_native_dialog_begin( picture.slot(), app.resources.translate(STR_DELETE_ITEM_CONFIRM).data, question.title.0.as_ptr(), question.selection, out, )
+fn xp_delete_kept_rows( head: *mut Head, visit: Use, context: Raw, out: Raw, _: bool, )
+kept_list::lend(head, visit, context, out, rebuild)
+fn xp_delete_kept_destroy(head: *mut Head)
+kept::destroy::
 [rust/crates/xp-ffi/src/app/startup/replay/dialog.rs]
 replay: S::REPLAY,
 describe: describe::<S>
@@ -926,13 +931,14 @@ S::deliver( (*shown).kind == Owner::Percent, (*shown).commands, (*shown).count, 
 S::label(kind, owner, parent, resource)
 S::label(kind, owner, parent, hint)
 S::current(layout)
-S::retire(layout, ptr::null(), selection)
+S::retire(layout)
 S::label((*shown).kind, (*shown).owner, ptr::null_mut(), BODY)
-S::retire(layout, body, selection)
+S::keep(layout, body, selection)
+S::retire(layout)
 const REPLAY: Replay = xp_dialog_replay;
 scene::xp_native_simple_band_prepare( if percent { SimpleScreen::Percent } else { SimpleScreen::Dialog }, ptr::null(), 0, &view, ptr::null(), ptr::from_mut(args).cast(), )
 xp_native_simple_current(slot)
-xp_native_dialog_begin(slot.cast(), body.cast_mut().cast(), selection)
+xp_native_dialog_begin(slot, ptr::null(), ptr::null(), 0, ptr::null_mut())
 fn xp_dialog_replay( slot: Raw, visit: Use, context: Raw, out: Raw, _: bool, )
 [rust/crates/xp-ffi/src/app/startup/replay/menu.rs]
 replay: xp_menu_replay,

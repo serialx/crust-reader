@@ -106,12 +106,12 @@ const XpUiPaint* p24_paint() {
   static const XpUiPaint paint{reinterpret_cast<void*>(3), nullptr, nullptr, known, stampText};
   return &paint;
 }
-// Row 25 keeps this entry for the viewer: a null layout, the file name and the button.
-void* xp_native_dialog_begin(void* layout, void* name, uint8_t selection) {
-  CHECK(!layout);
-  trace << " dialog " << static_cast<const char*>(name) << ' ' << int(selection);
+// Row 25 keeps this entry for the viewer: a null layout, the heading, the file name and the button.
+void* xp_native_dialog_begin(void* layout, const char* heading, const char* name, uint8_t selection, void* out) {
+  CHECK(!layout && !strcmp(heading, "Set?") && !out);
+  trace << " dialog " << name << ' ' << int(selection);
   uint32_t body = selection;
-  for (const char* s = static_cast<const char*>(name); *s; ++s) body = hash(body, *s);
+  for (const char* s = name; *s; ++s) body = hash(body, *s);
   auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, *textScene(body | 1));
   const auto stamp = [](void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
     return frame.stamp(stampText, p, c, clip);

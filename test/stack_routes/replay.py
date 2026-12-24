@@ -736,7 +736,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         receipts["DictionaryPage"] = shown.evidence
         receipts["Toolbar"] = toolbar.evidence(functions, blocks, (work / "firmware.elf").read_bytes())
     if joined:
-        # SimpleScreenPresentation.cpp:687-693 takes the native Frozen
+        # SimpleScreenPresentation.cpp:668-674 takes the native Frozen
         # operations, never the outer keyboard recipe or Rust list table.
         # The keyboard builds a new frame without useDetachedUnderlay.
         frozen_band = one("ListBandPresentation::Frozen::band(")
@@ -1185,7 +1185,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                             stamp=library_paint,
                             labels=lambda n: n == app + "library_list::session::paint::replay_label"),
         }
-        # WifiPresentation.cpp:23-79 uses one label adapter for the
+        # WifiPresentation.cpp:28-84 uses one label adapter for the
         # original commands and the network copy. SleepListSource.cpp:
         # 259-265 defers the latter's pixel preparation until teardown.
         wifi_valid = one("deliverWifi(", "::_FUN(void*, unsigned long, unsigned long)")

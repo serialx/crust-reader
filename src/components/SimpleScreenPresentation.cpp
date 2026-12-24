@@ -594,25 +594,6 @@ static bool recordDialog(SimpleBands& bands, const XpUiScene& scene, const Dialo
   return true;
 }
 
-class DeleteConfirmationOrigin final : public NavigationList {
-  const uint8_t selection;
-  std::unique_ptr<char[]> title;
-
- public:
-  DeleteConfirmationOrigin(const ListBandPresentation::Receipt& shown, uint8_t selection, std::unique_ptr<char[]> title)
-      : NavigationList(KIND, ::renderer, shown), selection(selection), title(std::move(title)) {}
-
- private:
-  static bool rebuild(NavigationList& kept, DetachedRows& rows) {
-    auto& self = static_cast<DeleteConfirmationOrigin&>(kept);
-    auto frame = prepareConfirmationFrame(self.renderer, mappedInputManager, tr(STR_DELETE_ITEM_CONFIRM),
-                                          self.title.get(), self.selection);
-    if (!frame) return false;
-    frame->replay(self.receipt);
-    return frame->reproducesOriginal() && ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, &rows);
-  }
-  static constexpr Kind KIND = kindOf<DeleteConfirmationOrigin>(rebuild);
-};
 struct QrLabels {
   const char* title;
   const char* back;
@@ -695,30 +676,22 @@ static_assert(std::is_trivially_copyable_v<ListBandPresentation::Receipt>);
 }  // namespace
 
 #ifndef XP_HOME_BAND_TEST
-// Rust passes a body only when a delete confirmation leaves the screen.
-static const void* retireDialog(void* layout, const char* body, uint8_t selection) {
-  const auto* source = renderer.presentationSource();
-  if (!source || static_cast<const void*>(source) != layout) return source;
-  if (body) {
-    const size_t length = strlen(body) + 1;
-    if (auto copy = makeUniqueNoThrow<char[]>(length)) {
-      memcpy(copy.get(), body, length);
-      NavigationList::handoff(
-          renderer, new (std::nothrow) DeleteConfirmationOrigin(
-                        *static_cast<const ListBandPresentation::Receipt*>(layout), selection, std::move(copy)));
-    }
+// Without a heading, forget the receipt in `layout`. A viewer without a layout owns the returned frame until
+// delivery or installation. A kept delete question must still have the picture of its receipt.
+extern "C" const void* xp_native_dialog_begin(void* layout, const char* heading, const char* body, uint8_t selection,
+                                              DetachedRows* out) {
+  if (!heading) {
+    const auto* source = renderer.presentationSource();
+    if (!source || static_cast<const void*>(source) != layout) return source;
+    renderer.forgetPresentation(source);
+    return nullptr;
   }
-  renderer.forgetPresentation(source);
-  return nullptr;
-}
-
-extern "C" const void* xp_native_dialog_begin(void* layout, void* object, uint8_t selection) {
-  // A viewer owns the rebuilt underlay until delivery or installation.
-  if (!layout)
-    return prepareConfirmationFrame(renderer, mappedInputManager, tr(STR_SET_SLEEP_COVER_CONFIRM),
-                                    static_cast<const char*>(object), selection)
-        .release();
-  return retireDialog(layout, static_cast<const char*>(object), selection);
+  auto frame = prepareConfirmationFrame(renderer, mappedInputManager, heading, body, selection);
+  if (!frame || !layout) return frame.release();
+  frame->replay(*static_cast<const ListBandPresentation::Receipt*>(layout));
+  return frame->reproducesOriginal() && ListBandPresentation::deliver(std::move(frame), nullptr, nullptr, out)
+             ? out
+             : nullptr;
 }
 #endif
 

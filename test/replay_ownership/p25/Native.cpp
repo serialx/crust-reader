@@ -165,9 +165,30 @@ void* p25_bands(bool percent, const XpUiCommand* commands, uint16_t count, Dialo
   return prepare(percent ? XP_SIMPLE_PERCENT : XP_SIMPLE_DIALOG, &scene, args);
 }
 bool p25_current(const void* slot) { return renderer.presentationSource() == slot; }
-const void* p25_retire(void* slot, const char* body, uint8_t selection) {
-  return xp_native_dialog_begin(slot, const_cast<char*>(body), selection);
+// What the retired C++ code kept. p32 checks the Rust owner that replaced it.
+struct DeleteQuestion final : NavigationList {
+  std::unique_ptr<char[]> title;
+  uint8_t selection;
+  DeleteQuestion(const ListBandPresentation::Receipt& shown, uint8_t selection, std::unique_ptr<char[]> title)
+      : NavigationList(KIND, ::renderer, shown), title(std::move(title)), selection(selection) {}
+  static bool rebuild(NavigationList& kept, DetachedRows& rows) {
+    auto& self = static_cast<DeleteQuestion&>(kept);
+    return xp_native_dialog_begin(&self.receipt, tr(STR_DELETE_ITEM_CONFIRM), self.title.get(), self.selection, &rows);
+  }
+  static constexpr Kind KIND = kindOf<DeleteQuestion>(rebuild);
+};
+void p25_keep(void* slot, const char* body, uint8_t selection) {
+  CHECK(body && selection <= 1 && renderer.presentationSource() == slot);
+  const size_t length = strlen(body) + 1;
+  if (auto copy = makeUniqueNoThrow<char[]>(length)) {
+    memcpy(copy.get(), body, length);
+    NavigationList::handoff(
+        renderer, new (std::nothrow) DeleteQuestion(*static_cast<const ListBandPresentation::Receipt*>(slot), selection,
+                                                    std::move(copy)));
+    renderer.forgetPresentation(static_cast<const PresentationSource*>(slot));
+  }
 }
+const void* p25_retire(void* slot) { return xp_native_dialog_begin(slot, nullptr, nullptr, 0, nullptr); }
 bool p25_replay(void*, PresentationSource::Use, void*, DetachedRows*, bool);
 void* p25_present(void* layout, const XpUiCommand*, uint16_t count, uint8_t kind, void* owner, const void* parent);
 const void* p25_begin(void* layout, bool erase, int retiring);
@@ -496,11 +517,27 @@ int main() {
     attempts = 0;
     deny = refused;
     std::unique_ptr<ListBandPresentation> frame(static_cast<ListBandPresentation*>(
-        const_cast<void*>(xp_native_dialog_begin(nullptr, const_cast<char*>("cover.bmp"), 1))));
+        const_cast<void*>(xp_native_dialog_begin(nullptr, "Delete?", "cover.bmp", 1, nullptr))));
     CHECK(bool(frame) == !refused);
     printf("viewer confirmation%s\n", trace.c_str());
   }
   deny = 0;
+
+  // A kept delete question lends the receipt of its picture and gets detached rows.
+  for (const char* fault : {"", "digest", "frame"}) {
+    alignas(void*) uint8_t layout[sizeof(ListBandPresentation::Receipt)]{};
+    trace.clear();
+    scenario = fault;
+    attempts = 0;
+    deny = scenario == "frame";
+    DetachedRows rows;
+    const void* lent = xp_native_dialog_begin(layout, "Heading", "A book", 1, &rows);
+    CHECK(lent == (*fault ? nullptr : &rows) && !!rows == !*fault);
+    CHECK(trace.find(" Heading 1 A book") == 0);
+    rows.reset();
+    scenario.clear();
+    deny = 0;
+  }
 
   // Rust also refuses the calls that the native callback never received.
   {

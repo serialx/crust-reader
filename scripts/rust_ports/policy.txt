@@ -462,7 +462,7 @@ owned xp_native_toolbar_prepare xp_hal_clock_format clock # Format the visible h
 owned xp_native_toolbar_prepare xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_toolbar_prepare xp_hal_power_battery power # Capture the visible header battery value.
 
-import xp_native_dialog_begin # With no layout, rebuild the viewer confirmation from its selected row and filename. Otherwise retire the completed dialog receipt before Rust overwrites its utility layout. The object is then the body of a delete confirmation, copied into its origin.
+import xp_native_dialog_begin # Without a heading, forget the completed dialog receipt before Rust overwrites its utility layout. Otherwise rebuild a confirmation from its heading, body and selected row: for a viewer as an owned frame, for a kept delete question as detached rows with the picture of the receipt.
 rustslot Keyboard.DetachedRows.band xp_keyboard_band # Return one logical band of the verified frozen keyboard until pixel release.
 rustslot Keyboard.DetachedRows.prepare xp_keyboard_prepare # Rebuild the detached list from the immutable image after pixel release.
 rustslot Keyboard.DetachedRows.release xp_keyboard_release # Consume the detached recipe, remaining pixels and saved image once.
@@ -592,6 +592,8 @@ rustslot KeptWifi.OwnedPresentation.rows xp_wifi_kept_rows # Rebuild the kept Wi
 rustslot KeptWifi.OwnedPresentation.destroy xp_wifi_kept_destroy # Free the saved rows and the kept list once, after the last reference.
 rustslot KeptModes.OwnedPresentation.rows xp_modes_kept_rows # Rebuild the kept transfer menu from its viewport while a visit holds a reference.
 rustslot KeptModes.OwnedPresentation.destroy xp_modes_kept_destroy # Free the kept transfer menu once, after the last reference.
+rustslot KeptDelete.OwnedPresentation.rows xp_delete_kept_rows # Rebuild the kept delete question from its copied title and selection while a visit holds a reference.
+rustslot KeptDelete.OwnedPresentation.destroy xp_delete_kept_destroy # Free the kept delete question and its title once, after the last reference.
 import xp_native_wifi_loan # Validate the current Wi-Fi source pair and lend its receipt and used count for one replay.
 callback xp_native_wifi_loan # Expected replay identity only. Never invoked or stored.
 import xp_native_wifi_commit # Publish a complete temporary Wi-Fi record and lend its addresses until release.

@@ -263,8 +263,9 @@ bool xp_native_popup_band(const uint8_t* message, XpUiRect*, int32_t percent, bo
   if (!update.drawn && !viewer) trace << " transient";
   return viewer ? update.drawn : true;
 }
-void* xp_native_dialog_begin(void*, void* name, uint8_t selection) {
-  trace << " dialog " << static_cast<const char*>(name) << ' ' << int(selection);
+void* xp_native_dialog_begin(void* layout, const char* heading, const char* name, uint8_t selection, void* out) {
+  if (layout || strcmp(heading, "Set?") || out) abort();
+  trace << " dialog " << name << ' ' << int(selection);
   return makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{}).release();
 }
 void* xp_native_simple_band_prepare(int, const void*, size_t operation, const void*, const void*, void* operands) {

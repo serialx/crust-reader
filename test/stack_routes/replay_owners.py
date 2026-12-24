@@ -139,7 +139,7 @@ def check_sources(root=ROOT):
 # (startup.rs:98-121, src/activities/boot_sleep/StartupResources.cpp:50).
 # Message has no input and forgets on exit (xp-ui/src/utility/owner/message.rs:
 # 93-110, dialog.rs:189-190,409). scene.rs:114-119, src/components/
-# MenuPresentation.cpp:151-157 and lib/GfxRenderer/GfxRenderer.h:257-264,
+# MenuPresentation.cpp:110-116 and lib/GfxRenderer/GfxRenderer.h:257-264,
 # 306-308 forget even the unwrapped root of an overlay. PopupPresentation.cpp:
 # 75-89,196-219 and popup.rs:155-203 reuse that root. Splash has no such exit.
 FOREIGN = {
@@ -155,7 +155,7 @@ FOREIGN = {
     "<xp_ffi::app::transfer::Run>::restart": "transfer",
     "<xp_ffi::app::transfer::Transfer>::failure": "transfer",
     # Wi-Fi poll, manual sync or transfer. None of the terminal owners
-    # launches these. wifi.rs:99, transfer.rs:363, epub/progress_sync.rs:297.
+    # launches these. wifi.rs:103, transfer.rs:363, epub/progress_sync.rs:297.
     AFTER_JOIN: "ordinary-join",
 }
 
@@ -354,11 +354,11 @@ def exclusion(chain, mode, target):
         # create calls are the frontlight, sleep and settings section.
         # Transfer's SelectModes push (transfer.rs:328) can suspend
         # Transfer, but the selector pops before the result and forgets
-        # even after a handoff (network_modes.rs:374,447-463).
+        # even after a handoff (network_modes.rs:387,472-491).
         #
         # xp-ui/app/mod.rs:161-210,236-257 exits current AND parents
         # before entering a replacement. mod.rs:1269-1305 dispatches:
-        # settings.rs:337-347 and network_modes.rs:447-463 forget menus.
+        # settings.rs:337-347 and network_modes.rs:472-491 forget menus.
         # settings/section.rs:307-309, section/buttons.rs:229-240,
         # section/clock.rs:218-221 + clock/paint.rs:52-61 and
         # ble_settings.rs:106-109 forget the recorded command range.
@@ -372,8 +372,8 @@ def exclusion(chain, mode, target):
         # The pushed account form uses Login or SignUp (auth.rs:6-35).
         # Wi-Fi forgets the hit slot on build and exit (xp-ui/network/
         # wifi_owner/mod.rs:311-314,650-651). app/mod.rs:1285 dispatches
-        # exit before the parent resumes. wifi.rs:451-461 can first hand
-        # off a WifiOrigin, whose copy clears the source (NavigationList.cpp:
+        # exit before the parent resumes. wifi.rs:417-422 can first hand
+        # off a kept list, which replaces the source (NavigationList.cpp:
         # 6-9). No live Wi-Fi replay survives that pop. A keyboard push
         # can leave the picker current on the panel. Keep both screenshot
         # consumers, popup capture, the poll toast and pre-exit sleep.

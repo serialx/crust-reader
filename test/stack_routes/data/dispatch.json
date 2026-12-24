@@ -812,7 +812,7 @@
     ]
   },
   "<xp_ffi::app::network_modes::NativeHost as xp_ui::network::modes_owner::Host>::complete": {
-    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:359",
+    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:372",
     "targets": [
       "XP_NETWORK_MODES_PHYSICAL::{lambda(void*)#2}::_FUN(XP_NETWORK_MODES_PHYSICAL)"
     ]
@@ -1282,7 +1282,7 @@
     ]
   },
   "freezeListLeaf(GfxRenderer&, ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)": {
-    "source": "src/components/MenuPresentation.cpp:41",
+    "source": "src/components/MenuPresentation.cpp:40",
     "targets": [
       "(anonymous namespace)::MenuRows::describe(void*, XpUiCommand const&, SleepListLeaf&)::{lambda(GfxRenderer&, ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)#1}::_FUN(GfxRenderer&, ListBandPresentation&, XpUiCommand const&, XpUiRect, SleepListLeaf const&)"
     ]
@@ -1669,7 +1669,7 @@
     ]
   },
   "xp_ffi::app::network_modes::enter": {
-    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:209",
+    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:216",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
@@ -1677,7 +1677,7 @@
     ]
   },
   "xp_ffi::app::network_modes::exit": {
-    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:217",
+    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:224",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",

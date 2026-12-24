@@ -74,9 +74,10 @@ pub(in crate::app) trait Services {
     /// Rebuild the saved commands for the consumer in `args.delivery`.
     unsafe fn deliver(percent: bool, commands: *const Command, count: u16, args: &mut Binding);
     unsafe fn current(slot: Raw) -> bool;
-    /// Forget `slot` if it is displayed. A body first hands the screen to the delete origin.
-    /// Returns the displayed source when it is not `slot`.
-    unsafe fn retire(slot: Raw, body: *const u8, selection: u8) -> Raw;
+    /// Keep the displayed delete question while the next screen opens. The body is copied.
+    unsafe fn keep(slot: Raw, body: *const u8, selection: u8);
+    /// Forget `slot` if it is displayed. Returns the displayed source when it is not `slot`.
+    unsafe fn retire(slot: Raw) -> Raw;
     unsafe fn label(kind: Owner, owner: Raw, parent: Raw, handle: u32) -> *const u8;
 }
 
@@ -193,17 +194,18 @@ unsafe extern "C" fn describe<S: Services>(
 /// # Safety
 /// The render lock is held. Only this dialog publishes `layout`.
 pub(in crate::app) unsafe fn begin<S: Services>(layout: Raw, retiring: Option<u8>) -> Raw {
-    let selection = retiring.unwrap_or(u8::MAX);
     if !S::current(layout) {
-        return S::retire(layout, ptr::null(), selection);
+        return S::retire(layout);
     }
     let shown = layout.cast::<Shown>();
     let parent = (*shown).parent;
-    let mut body = ptr::null();
-    if selection <= 1 && parent.is_null() {
-        body = S::label((*shown).kind, (*shown).owner, ptr::null_mut(), BODY);
+    if let Some(selection @ 0..=1) = retiring.filter(|_| parent.is_null()) {
+        let body = S::label((*shown).kind, (*shown).owner, ptr::null_mut(), BODY);
+        if !body.is_null() {
+            S::keep(layout, body, selection);
+        }
     }
-    S::retire(layout, body, selection);
+    S::retire(layout);
     parent
 }
 
@@ -219,6 +221,21 @@ const _: () = {
 const _: () = assert!(offset_of!(Shown, receipt) == 0 && offset_of!(Binding, parent) == 24);
 
 pub(in crate::app) struct Device;
+mod kept;
+
+extern "C" {
+    /// Without a heading, forget the receipt in `layout`. Otherwise prepare a confirmation: without
+    /// a layout the caller owns the returned frame. With one, the frame must have the picture of
+    /// that receipt and moves to the DetachedRows in `out`. Null reports a refusal.
+    pub(in crate::app) fn xp_native_dialog_begin(
+        layout: Raw,
+        heading: *const u8,
+        body: *const u8,
+        selection: u8,
+        out: Raw,
+    ) -> *const c_void;
+}
+
 #[cfg(target_pointer_width = "32")]
 const _: () = {
     assert!(size_of::<Shown>() <= size_of::<xp_ui::utility::Layout>());
@@ -255,15 +272,11 @@ impl Services for Device {
     unsafe fn current(slot: Raw) -> bool {
         xp_native_simple_current(slot)
     }
-    unsafe fn retire(slot: Raw, body: *const u8, selection: u8) -> Raw {
-        extern "C" {
-            fn xp_native_dialog_begin(
-                layout: *mut xp_ui::utility::Layout,
-                object: Raw,
-                selection: u8,
-            ) -> *const c_void;
-        }
-        xp_native_dialog_begin(slot.cast(), body.cast_mut().cast(), selection).cast_mut()
+    unsafe fn keep(slot: Raw, body: *const u8, selection: u8) {
+        kept::keep(slot, body, selection)
+    }
+    unsafe fn retire(slot: Raw) -> Raw {
+        xp_native_dialog_begin(slot, ptr::null(), ptr::null(), 0, ptr::null_mut()).cast_mut()
     }
     unsafe fn label(kind: Owner, owner: Raw, parent: Raw, handle: u32) -> *const u8 {
         match kind {

@@ -52,13 +52,15 @@ const STR_FILE_OPEN_FAILED: u16 = 1;
 const STR_INVALID_BMP_FILE: u16 = 2;
 const STR_DONE: u16 = 3;
 const STR_FAILED_LOWER: u16 = 4;
+const STR_SET_SLEEP_COVER_CONFIRM: u16 = 5;
 fn tr(id: u16) -> abi::Text {
-    const LABELS: [&[u8]; 5] = [
+    const LABELS: [&[u8]; 6] = [
         b"Loading\0",
         b"Open\0",
         b"Invalid\0",
         b"Done\0",
         b"Failed\0",
+        b"Set?\0",
     ];
     let label = LABELS[id as usize];
     abi::Text::from_bytes(&label[..label.len() - 1])

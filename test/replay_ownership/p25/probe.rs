@@ -26,7 +26,8 @@ struct Delivery {
 extern "C" {
     fn p25_bands(percent: bool, commands: *const Command, count: u16, args: &mut Binding) -> Raw;
     fn p25_current(slot: Raw) -> bool;
-    fn p25_retire(slot: Raw, body: *const u8, selection: u8) -> Raw;
+    fn p25_keep(slot: Raw, body: *const u8, selection: u8);
+    fn p25_retire(slot: Raw) -> Raw;
     fn p25_label(kind: Owner, owner: Raw, parent: Raw, handle: u32) -> *const u8;
 }
 struct World;
@@ -38,8 +39,11 @@ impl Services for World {
     unsafe fn current(slot: Raw) -> bool {
         p25_current(slot)
     }
-    unsafe fn retire(slot: Raw, body: *const u8, selection: u8) -> Raw {
-        p25_retire(slot, body, selection)
+    unsafe fn keep(slot: Raw, body: *const u8, selection: u8) {
+        p25_keep(slot, body, selection)
+    }
+    unsafe fn retire(slot: Raw) -> Raw {
+        p25_retire(slot)
     }
     unsafe fn label(kind: Owner, owner: Raw, parent: Raw, handle: u32) -> *const u8 {
         p25_label(kind, owner, parent, handle)

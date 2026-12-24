@@ -183,6 +183,10 @@ EXTRA = {
         r"(?:rows|destroy): xp_\w+,|fn xp_modes_kept_\w+\(|kept_list::(?:keep|lend)\(|kept::destroy::",
         r"xp_native_simple_current\(slot\)|menu::freeze_network\(",
     ),
+    "app/startup/replay/dialog/kept.rs": (
+        r"(?:rows|destroy): xp_\w+,|fn xp_delete_kept_\w+\(|kept_list::(?:keep|lend)\(|kept::destroy::",
+        r"xp_native_dialog_begin\(",
+    ),
     "WifiPresentation.cpp": (r"captureNetworkSleepList\(",),
     "app/catalog/details/page/replay.rs": (
         r"replay: xp_details_replay,|fn xp_details_\w+\(|xp_native_details_\w+\(",
@@ -207,7 +211,7 @@ EXTRA = {
     "app/epub/children/percent.rs": (r"dialog::(?:Operands \{|present::<)",),
     "app/startup/replay/dialog.rs": (
         r"const REPLAY: Replay = \w+;|^.*replay: S::REPLAY,|describe: \w+::<S>|fn xp_dialog_replay\(",
-        r"S::(?:deliver|current|retire|label)\(|scene::xp_native_simple_band_prepare\(|xp_native_(?:simple_current|dialog_begin)\((?=slot)",
+        r"S::(?:deliver|current|keep|retire|label)\(|scene::xp_native_simple_band_prepare\(|xp_native_(?:simple_current|dialog_begin)\((?=slot)",
     ),
     "app/startup/replay/menu.rs": (
         r"^.*replay: xp_menu_replay,|fn xp_menu_replay\(|binding\(slot\).deliver\(",
@@ -240,7 +244,7 @@ EXTRA = {
     ),
     "SimpleScreenPresentation.cpp": (
         r"deliverXtcChapters\(|recordMenu\(|deliverMenu\(|deliverWifi\(|xp_wifi_capture_text\(|recordTransfer\(|deliverTransfer\(|deliverDetailsBands\(|prepareDetailsBands\(|replayReaderList\(",
-        r"\b(?:deliver|record|retire)Dialog\(|dialog\.describe\(",
+        r"\b(?:deliver|record)Dialog\(|dialog\.describe\(",
         r"rows\.take\(|freezeKeyboard\(",
         r"rows(?:->|\.)prepare\(|captureSleepList\(|RustActivityAdapter::(?:prepare|deliver)PaintedList\(",
     ),
@@ -456,7 +460,7 @@ def probes():
         ("wrong keyboard replay", FFI / "app/keyboard/replay.rs", "replay: xp_keyboard_replay,", "replay: other,"),
         ("missing keyboard prepare", FFI / "app/keyboard/replay.rs", "prepare: Some(xp_keyboard_prepare)", "prepare: None"),
         ("wrong dialog replay", FFI / "app/startup/replay/dialog.rs", "= xp_dialog_replay;", "= xp_qr_replay;"),
-        ("dialog kept after exit", FFI / "app/startup/replay/dialog.rs", "    S::retire(layout, body, selection);\n", ""),
+        ("dialog kept after exit", FFI / "app/startup/replay/dialog.rs", "    S::retire(layout);\n", ""),
         ("missing dialog delivery", Path("src/components/SimpleScreenPresentation.cpp"),
          "return deliverDialog(*scene, dialog, screen == XP_SIMPLE_PERCENT);", "return nullptr;"),
         ("wrong QR replay", FFI / "app/startup/replay.rs", "replay: xp_qr_replay,", "replay: other,"),
@@ -552,6 +556,8 @@ def probes():
         ("kept screen without its rebuild", FFI / "app/wifi/kept.rs", "rows: xp_wifi_kept_rows,", "rows: other,"),
         ("kept menu without its release", FFI / "app/network_modes/kept.rs",
          "destroy: xp_modes_kept_destroy,", "destroy: other,"),
+        ("kept question without its painter", FFI / "app/startup/replay/dialog/kept.rs",
+         "    !xp_native_dialog_begin(", "    !other("),
         ("kept list without its picture check", FFI / "app/scene/kept_list.rs",
          "let ready = rebuild(picture,", "let ready = other(picture,"),
         ("kept screen without its release", Path("lib/GfxRenderer/GfxRenderer.h"),

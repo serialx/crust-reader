@@ -1,4 +1,5 @@
 use super::*;
+use crate::app::startup::replay::dialog::xp_native_dialog_begin;
 use application::{
     epub::{replay_labels, ActionLabels, LabelledSource},
     popup::xp_native_popup_band,
@@ -78,13 +79,6 @@ pub(super) struct Popup {
     progress: i16,
     kind: u8,
 }
-extern "C" {
-    fn xp_native_dialog_begin(
-        layout: *mut xp_ui::utility::Layout,
-        object: Raw,
-        selection: u8,
-    ) -> *const c_void;
-}
 #[repr(usize)]
 pub(super) enum Prepare {
     Capture,
@@ -111,8 +105,10 @@ fn confirmation(path: &[u8], selection: u8) -> Option<Composed> {
     unsafe {
         let frame = xp_native_dialog_begin(
             ptr::null_mut(),
-            split(path).1.as_ptr().cast_mut().cast(),
+            tr(STR_SET_SLEEP_COVER_CONFIRM).data,
+            split(path).1.as_ptr(),
             selection,
+            ptr::null_mut(),
         );
         Composed::adopt(frame.cast_mut())
     }

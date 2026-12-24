@@ -33,6 +33,8 @@ Home.PresentationSource.replay xp_home_replay
 HomeKept.OwnedPresentation.destroy xp_home_kept_destroy
 HomeKept.OwnedPresentation.rows xp_home_kept_rows
 Hub.PresentationSource.replay xp_hub_replay
+KeptDelete.OwnedPresentation.destroy xp_delete_kept_destroy
+KeptDelete.OwnedPresentation.rows xp_delete_kept_rows
 KeptList.PresentationRows.paint xp_kept_list_paint
 KeptModes.OwnedPresentation.destroy xp_modes_kept_destroy
 KeptModes.OwnedPresentation.rows xp_modes_kept_rows
@@ -145,7 +147,6 @@ Xtc.PresentationRows.paint xp_xtc_paint
 Xtc.PresentationSource.replay xp_xtc_replay
 XtcChapters.PresentationSource.replay xp_xtc_chapters_replay
 _ZN12_GLOBAL__N_117PopupPresentation5LAYERE@src/components/PopupPresentation.cpp.o 0
-_ZN12_GLOBAL__N_124DeleteConfirmationOrigin4KINDE@src/components/SimpleScreenPresentation.cpp.o 2
 _ZN12_GLOBAL__N_1L9ALLOCATORE@Epub/Epub/Paragraph.cpp.o 3
 _ZN20ChapterPageAssembler5sink_E 0
 _ZN20ChapterPageAssembler5sink_E 10

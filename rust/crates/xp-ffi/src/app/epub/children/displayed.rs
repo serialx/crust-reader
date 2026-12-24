@@ -313,8 +313,9 @@ fn help(label: *const u8) -> Leaf {
     }
 }
 
+/// The keypad maps its four directions to the buttons, like the reader lists.
 #[no_mangle]
-unsafe extern "C" fn xp_keypad_footer_leaf(
+pub(super) unsafe extern "C" fn xp_keypad_footer_leaf(
     _: *const c_void,
     plan: Raw,
     _: &Command,

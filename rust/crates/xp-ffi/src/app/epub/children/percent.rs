@@ -421,8 +421,8 @@ mod recorded {
     use super::*;
     use crate::app::{
         epub::{render::xp_epub_page_actions, EpubSession},
-        hints, icons,
-        scene::list::leaves::{self, Custom, Leaf},
+        icons,
+        scene::list::leaves::{Custom, Leaf},
     };
     use core::ptr;
 
@@ -442,7 +442,7 @@ mod recorded {
                 scene_clip: false,
             },
             utility::KEY_FOOTER => Leaf::Custom(Custom {
-                draw: xp_keypad_footer_leaf,
+                draw: super::super::displayed::xp_keypad_footer_leaf,
                 text: abi::Text::from_bytes(&[]),
                 words: [0; 2],
             }),
@@ -464,24 +464,6 @@ mod recorded {
                 Leaf::Text(labels.text(handle)?)
             }
         })
-    }
-
-    /// The keypad maps its four directions to the buttons.
-    #[no_mangle]
-    unsafe extern "C" fn xp_keypad_footer_leaf(
-        _: *const c_void,
-        plan: *mut c_void,
-        _: &Command,
-        clip: Rect,
-    ) -> bool {
-        let Some(app) = crate::app::app() else {
-            return false;
-        };
-        let labels = keypad_labels(app.resources);
-        leaves::scoped(plan.cast(), Some(&clip), || {
-            hints::paint(app.resources, &labels, None)
-        });
-        true
     }
 
     /// Copy the page of the open reader into the DetachedRows `out`.

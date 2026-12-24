@@ -963,6 +963,24 @@ run for the expected reason. Run the script in a unit that changes
 `PresentationSource`, `NavigationList`, `app/scene/shown.rs`,
 `ScreenshotBands.cpp` or the sleep rows.
 
+### Screenshots of the dictionary screens
+
+A definition, a word selection and a footnote selection give their rows only in
+whole bands of 80. `screenshot_rows.py` presses Power+Down on them, the
+definition in all orientations and the others in both landscape ones, on X3 and
+X4. The file must equal the screen, and the border and the screen again must be
+the only refreshes. In `tight` runs the normal scratch gets no memory, so the
+file is made from 64 rows at a time. In `refused` runs there is no memory at
+all: no file, a message in the log and an unchanged screen.
+
+```sh
+python3 test/ui_screens/screenshot_rows.py --build .pio/ui/ui_oracle \
+  --emulator-identity EMULATOR_JSON --out OUT --jobs 4
+```
+
+Hold one emulator slot for each job. All 36 runs take about two minutes. Run the
+script in a unit that changes `ScreenshotBands.cpp` or `dictionary_redraw.rs`.
+
 ## Special fixtures
 
 All books, dictionary definitions, plugin help, BMP patterns, and settings are

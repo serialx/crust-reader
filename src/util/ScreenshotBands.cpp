@@ -67,8 +67,20 @@ const uint8_t* ScreenshotUtil::chunk(const void* raw, uint16_t firstFile, uint16
   memset(rotated, 0, count * fileStride);
   if (!portrait) {
     const bool cw = file.orientation == GfxRenderer::LandscapeClockwise;
-    if (!file.rows->paintRows(strip, cw ? firstFile : height - firstFile - count, count)) return nullptr;
-    screenshot::landscape(strip, stride, count, rotated, fileStride, cw);
+    // Rows may accept only whole bands, and a chunk can lie across two. Keep the last band for the next chunk.
+    for (int done = 0; done < count;) {
+      const int y = cw ? firstFile + done : height - 1 - firstFile - done;
+      const int first = y / bandRows * bandRows, rows = std::min(bandRows, height - first);
+      if (first != file.stripFirst) {
+        file.stripFirst = -1;
+        if (!file.rows->paintRows(strip, first, rows)) return nullptr;
+        file.stripFirst = first;
+      }
+      const int copied = std::min(count - done, cw ? first + rows - y : y - first + 1);
+      screenshot::landscape(strip + (cw ? y - first : y - first + 1 - copied) * stride, stride, copied,
+                            rotated + done * fileStride, fileStride, cw);
+      done += copied;
+    }
   } else {
     for (int first = 0; first < height; first += bandRows) {
       const int rows = std::min(bandRows, height - first);

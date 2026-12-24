@@ -380,6 +380,11 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   seconds, because the reader then loads the letters of the next page. This is
   fixed in the next release. By source reading, CrossPoint 2.1.0 does not have
   this defect.
+- In 2.1.0-crust.1 to 2.1.0-crust.4, a screenshot (Power+Down) of a dictionary
+  page, a word selection or a footnote selection was not saved on the X3 in the
+  counterclockwise landscape orientation. When memory was tight it was not saved
+  in either landscape orientation, on the X3 and the X4. This is fixed after
+  2.1.0-crust.4. CrossPoint 2.1.0 does not have this defect.
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

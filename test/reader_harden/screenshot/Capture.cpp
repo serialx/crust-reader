@@ -2,11 +2,30 @@
 #include <xp_ffi.h>
 
 #include <cstdio>
+#include <cstdlib>
+#include <new>
 
 extern "C" void xp_test_screenshot(const XpAppRuntime*, const XpAppResources*, XpAppScreenshot*);
 
 namespace {
 GfxRenderer renderer;
+size_t refusedBytes;  // The no-throw array of this size gets no memory.
+int refusals;
+}  // namespace
+
+void* operator new[](size_t size, const std::nothrow_t&) noexcept {
+  if (!size || size != refusedBytes) return malloc(size);
+  ++refusals;
+  return nullptr;
+}
+void* operator new[](size_t size) {
+  if (auto* p = malloc(size)) return p;
+  abort();
+}
+void operator delete[](void* p) noexcept { free(p); }
+void operator delete[](void* p, size_t) noexcept { free(p); }
+
+namespace {
 
 // Unused ABI fields must be valid function pointers in Rust.
 template <typename T>
@@ -19,12 +38,14 @@ T unexpected() {
   return value;
 }
 
-void run(Fault failure, const std::vector<std::string>& expected) {
+// With tight, the first choice of file rows gets no memory and the file is made from 64 rows at a time.
+void run(Fault failure, const std::vector<std::string>& expected, bool tight = false) {
   bytes.clear();
   writes.clear();
   path.clear();
   events.clear();
   fault = failure;
+  paints = refusals = 0;
   const auto original = plane;
   auto runtime = unexpected<XpAppRuntime>();
   runtime.display_geometry = [] { return XpAppDisplayGeometry{.uc8253 = static_cast<uint8_t>(bands)}; };
@@ -69,10 +90,13 @@ void run(Fault failure, const std::vector<std::string>& expected) {
                               }) == 0);
   assert(bytes == bmp);
   std::vector<size_t> sizes{62};
-  const int chunk = !bands ? 1 : renderer.orientation % 2 ? 80 : 198;
+  const int chunk = !bands ? 1 : tight ? 64 : renderer.orientation % 2 ? 80 : 198;
   for (int y = 0; y < renderer.getScreenHeight(); y += chunk)
     sizes.push_back(std::min(chunk, renderer.getScreenHeight() - y) * ((renderer.getScreenWidth() + 31) / 32 * 4));
   assert(sizes == writes);
+  assert(refusals == tight);
+  // A landscape file reads each of the seven bands once, also when a chunk lies across two.
+  if (bands && renderer.orientation % 2) assert(paints == 7);
 }
 }  // namespace
 
@@ -94,5 +118,8 @@ int main() {
       run(failure, {"borrow", "mkdir", "open", "close", "remove", "release"});
     // The rows stay lent for the border. replay_ownership/p34 runs it.
     run(Fault::None, {"borrow", "mkdir", "open", "close", "release"});
+    refusedBytes = (orientation % 2 ? 80 : 198) * ((renderer.getScreenWidth() + 31) / 32 * 4);
+    run(Fault::None, {"borrow", "mkdir", "open", "close", "release"}, true);
+    refusedBytes = 0;
   }
 }

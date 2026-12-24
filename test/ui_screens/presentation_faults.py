@@ -155,12 +155,13 @@ def steps(case, group, machine):
             'shot:end', 'mark:end', 'heap:end']
 
 
-def run(args, identity, case, machine, mode):
+def run(args, identity, case, machine, mode, group=None, found=None):
+    """screenshot_rows.py gives its own screens and patches."""
     out = args.out / f'{case}-{machine}-{mode}'
     out.mkdir()
     suite = json.loads((HERE / 'screens.json').read_text())
-    group = screens_of(case, suite)
-    settings = dict(suite['settings'], orientation=0, screenInverted=0, **group['settings'])
+    group = group or screens_of(case, suite)
+    settings = dict(suite['settings'], **{'orientation': 0, 'screenInverted': 0, **group['settings']})
     if case == 'moved-book' and mode != 'plain':
         settings['moveFinishedToReadFolder'] = 1
     capture.save(out / 'settings.json', settings)
@@ -175,7 +176,8 @@ def run(args, identity, case, machine, mode):
            '--qemu-arg=-plugin', f"--qemu-arg={identity['wire_plugin']},out={out / 'wire'}"]
     for path, target in assets:
         cmd += ['--put', f'{path}={target}']
-    found = patches(args.build / 'firmware.elf', case, mode)
+    if found is None:
+        found = patches(args.build / 'firmware.elf', case, mode)
     with tempfile.TemporaryDirectory(prefix='ui-oracle-gdb-') as temporary, \
             (out / 'stdout.jsonl').open('w') as stdout, (out / 'stderr.log').open('w') as stderr:
         socket = Path(temporary) / 'qemu.sock'

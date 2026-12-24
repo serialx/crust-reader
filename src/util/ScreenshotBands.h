@@ -28,7 +28,8 @@ struct File {
   PresentationRows* rows = nullptr;
   GfxRenderer::Orientation orientation{};
   std::unique_ptr<uint8_t[]> strip, rotated;
-  int chunkRows = 0;
+  int16_t chunkRows = 0;
+  mutable int16_t stripFirst = -1;  // The band that strip holds for a landscape file.
   bool prepare(const Source& source);
 #endif
 };

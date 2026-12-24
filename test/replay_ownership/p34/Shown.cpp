@@ -29,6 +29,7 @@ static Fault fault;
 static int rowsLeft;  // Bands that the rows still give before they fail.
 static bool inverted, wantPending, recording;
 static int livePages;
+static const uint8_t* saved;  // The picture that quick resume saved.
 
 void* operator new[](size_t size, const std::nothrow_t&) noexcept {
   note("strip", long(size));
@@ -117,7 +118,7 @@ struct Display {
     abandoned = true;
   }
   void cleanupGrayscaleBuffers(const uint8_t* buffer) {
-    CHECK(!buffer);
+    CHECK(buffer == saved);  // The driver sends these pixels if the source stops.
     note("cleanup");
     if (source) planes(false);
   }
@@ -171,6 +172,7 @@ namespace retired {
 extern "C" {
 bool p34_flash(PresentationRows*, const PresentationSource*, XpUiRect);
 bool xp_screen_redraw(const PresentationSource*);
+bool xp_screen_restore(uint8_t*);
 uint8_t* p34_allocate(size_t size) { return new (std::nothrow) uint8_t[size]; }
 void p34_free(uint8_t* data) { delete[] data; }
 void p34_geometry(size_t* out) {
@@ -285,8 +287,29 @@ static std::string run(bool rust, bool screenshot, bool owned) {
   return trace;
 }
 
+// The wake lends the saved picture. The panel is upright then: only the render task turns it over.
+static std::string wake(bool rust) {
+  trace.clear();
+  std::vector<uint8_t> pixels(residentpanel::stride() * residentpanel::height());
+  for (size_t i = 0; i < pixels.size(); ++i) pixels[i] = uint8_t(i * 7 + i / 251);
+  const PresentationSource before{&renderer, lend};
+  renderer.publishPresentation(&before);
+  saved = pixels.data();
+  const bool done = rust ? xp_screen_restore(pixels.data()) : retired::showSaved(pixels.data());
+  saved = nullptr;
+  note("done", done);
+  CHECK(!display.source && trace.find("refresh") == std::string::npos);
+  // The first popup lies on white. A refusal changes nothing.
+  CHECK(renderer.displayedSource() == (done ? nullptr : &before));
+  CHECK(done == (trace.find("cleanup") != std::string::npos));
+  const bool refused = fault == Fault::Memory || fault == Fault::Install || fault == Fault::Target;
+  CHECK(done != refused);
+  renderer.publishPresentation(nullptr);
+  return trace;
+}
+
 int main() {
-  int cases = 0, sent = 0;
+  int cases = 0, sent = 0, wakes = 0;
   for (const auto controller : {BoardConfig::DisplayController::UC8253, BoardConfig::DisplayController::SSD1677,
                                 BoardConfig::DisplayController::UC8179}) {
     const bool x3 = controller == BoardConfig::DisplayController::UC8253;
@@ -318,9 +341,27 @@ int main() {
             }
           }
   }
+  inverted = wantPending = false;
+  for (const auto controller : {BoardConfig::DisplayController::UC8253, BoardConfig::DisplayController::UC8179}) {
+    const bool x3 = controller == BoardConfig::DisplayController::UC8253;
+    BoardConfig::ACTIVE = {x3 ? 792 : 800, x3 ? 528 : 480, controller};
+    for (int turn = 0; turn < 4; ++turn)
+      for (int f = 0; f < int(Fault::Count); ++f) {
+        renderer.orientation = GfxRenderer::Orientation(turn);
+        fault = Fault(f);
+        const auto native = wake(false), rust = wake(true);
+        if (native != rust) {
+          fprintf(stderr, "saved picture, orientation %d, fault %d: native\n%s\nRust\n%s\n", turn, f, native.c_str(),
+                  rust.c_str());
+          return 1;
+        }
+        ++wakes;
+      }
+  }
+  fault = Fault::None;
   recording = true;
   const PresentationSource refused{&renderer, lend};
   CHECK(!xp_screen_redraw(&refused));
   CHECK(sent > cases / 4 && sent < cases);
-  printf("%d equal traces, %d with a picture\n", cases, sent);
+  printf("%d equal traces, %d with a picture. %d of a saved picture\n", cases, sent, wakes);
 }

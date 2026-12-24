@@ -864,7 +864,7 @@
         "image-cover"
       ],
       "activity": "FullScreenMessage",
-      "reason": "SD error paint only. The early return at src/main.cpp:1021 skips power suppression. The emulator stops before loop handles the held power key."
+      "reason": "SD error paint only. The early return at src/main.cpp:1014 skips power suppression. The emulator stops before loop handles the held power key."
     },
     {
       "source": "rust/crates/xp-ffi/src/app/settings.rs",
@@ -1219,7 +1219,7 @@
         "src/CrossPointSettings.cpp",
         "src/CrossPointSettings.h"
       ],
-      "reason": "src/main.cpp:1007 loads settings before navigation. xp-ffi/src/saved_json.rs:2 and sync/protocol.rs:2 share the JSON reader. Translated labels span the application.",
+      "reason": "src/main.cpp:1000 loads settings before navigation. xp-ffi/src/saved_json.rs:2 and sync/protocol.rs:2 share the JSON reader. Translated labels span the application.",
       "full": true
     },
     {
@@ -1247,7 +1247,7 @@
         "src/components/themes/BaseTheme.cpp",
         "src/components/themes/BaseTheme.h"
       ],
-      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:753 dispatches shared band resources. ReaderListPresentation.cpp:287-289 serves Files, Library and reader lists. ResidentImageFrame is used by main.cpp:321, RustEpubResources.cpp:209 and the image viewer.",
+      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:753 dispatches shared band resources. ReaderListPresentation.cpp:287-289 serves Files, Library and reader lists. ResidentImageFrame is used by main.cpp:314, RustEpubResources.cpp:209 and the image viewer.",
       "full": true
     },
     {
@@ -1260,7 +1260,7 @@
         "src/components/BootSplashPresentation.cpp",
         "src/components/BootSplashPresentation.h"
       ],
-      "reason": "src/main.cpp:1136-1174 routes normal starts through Boot and Home. app/startup.rs:261 paints the splash. app/home.rs:201,573 reads recents and covers. app/home_books.rs:5,410 uses book_owner, whose source_cover.rs:451 also uses PNG. These can precede navigation to any group.",
+      "reason": "src/main.cpp:1129-1167 routes normal starts through Boot and Home. app/startup.rs:261 paints the splash. app/home.rs:201,573 reads recents and covers. app/home_books.rs:5,410 uses book_owner, whose source_cover.rs:451 also uses PNG. These can precede navigation to any group.",
       "full": true
     },
     {
@@ -1423,7 +1423,7 @@
         "src/util/PluginEvents.cpp",
         "src/util/PluginHttp.cpp"
       ],
-      "reason": "app/catalog/plugins/binding/mod.rs:13-28 binds the catalog and installer. src/util/PluginHttp.cpp:227-237 calls credential and token handling. web/server/device.rs:140-147 scans plugins and sync/protocol.rs:159 reads sidecars. src/util/PluginEvents.cpp:75 reads the manifests for plugin.rs:1048. main.cpp:1019 and SettingsActivity.cpp:295 refresh the subscriptions, and RustEpubResources.cpp:427 queues reader events. plugin_toast.py covers the messages of a drain.",
+      "reason": "app/catalog/plugins/binding/mod.rs:13-28 binds the catalog and installer. src/util/PluginHttp.cpp:227-237 calls credential and token handling. web/server/device.rs:140-147 scans plugins and sync/protocol.rs:159 reads sidecars. src/util/PluginEvents.cpp:75 reads the manifests for plugin.rs:1048. main.cpp:1012 and SettingsActivity.cpp:295 refresh the subscriptions, and RustEpubResources.cpp:427 queues reader events. plugin_toast.py covers the messages of a drain.",
       "groups": [
         "fixture-details-*",
         "fixture-hub-*",
@@ -1549,9 +1549,19 @@
       "paths": [
         "rust/crates/xp-ffi/src/app/startup/replay.rs"
       ],
-      "reason": "app/startup/replay.rs:149,187,252 replays crash, full-screen messages and QR. src/main.cpp:1153 opens crash reporting. Include startup errors and overlay sleep.",
+      "reason": "app/startup/replay.rs:149,187,252 replays crash, full-screen messages and QR. src/main.cpp:1146 opens crash reporting. Include startup errors and overlay sleep.",
       "groups": [
         "broken-book", "crash", "custom/", "launch/", "park/", "qr", "sd-error", "wake/"
+      ]
+    },
+    {
+      "module": "Saved picture after sleep",
+      "paths": [
+        "rust/crates/xp-ffi/src/app/scene/shown/saved.rs"
+      ],
+      "reason": "src/main.cpp:324 lends the picture that quick resume saved to the X3 panel. test/replay_ownership/p34 compares it with the C++ owner and covers refusals.",
+      "groups": [
+        "wake/"
       ]
     },
     {

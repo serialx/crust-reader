@@ -99,6 +99,7 @@ ReaderList.PresentationSource.replay xp_reader_list_replay
 ReaderListKept.OwnedPresentation.destroy xp_reader_list_kept_destroy
 ReaderListKept.OwnedPresentation.rows xp_reader_list_kept_rows
 RecordedList.PresentationSource.replay xp_recorded_list_replay
+SavedPicture.PresentationRows.paint xp_screen_saved_rows
 Screen.DisplayPlaneSource.paint_plane xp_screen_plane
 Screen.DisplaySource.paint xp_screen_feed
 Screen.PresentationSource.use xp_screen_redraw_rows

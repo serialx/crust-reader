@@ -27,6 +27,8 @@ use core::{
 use xp_core::glyph::{GlyphTarget, Surface};
 use xp_ui::scene::{Rect, Refresh};
 
+mod saved;
+
 type Raw = *mut c_void;
 const ROWS: u16 = 80;
 

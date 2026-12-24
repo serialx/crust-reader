@@ -65,7 +65,6 @@
 #include "activities/reader/ReaderSleepPage.h"
 extern "C" void xp_app_sd_recovery();
 #include "components/HeaderBackTapTarget.h"
-#include "components/ResidentImageFrame.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
@@ -303,6 +302,10 @@ static void saveSleepFrameBuffer() {
 
 #endif
 
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+extern "C" bool xp_screen_restore(uint8_t* pixels);  // app/scene/shown/saved.rs
+#endif
+
 static bool loadSleepFrameBuffer() {
   HalFile file;
   if (!Storage.openFileForRead("SLP", SLEEP_FRAME_FILE, file)) return false;
@@ -318,17 +321,7 @@ static bool loadSleepFrameBuffer() {
     file.close();
     Storage.remove(SLEEP_FRAME_FILE);
     if (!read) return false;
-    ResidentImageFrame frame(
-        renderer,
-        [](void* raw, const XpGlyphTarget& strip, uint8_t) {
-          memcpy(strip.buffer, static_cast<const uint8_t*>(raw) + strip.originY * strip.stride, strip.bufferLen);
-          return true;
-        },
-        pixels.get());
-    if (!frame.install()) return false;
-    display.cleanupGrayscaleBuffers(pixels.get());
-    renderer.publishPresentation(nullptr);
-    return true;
+    return xp_screen_restore(pixels.get());
   }
 #endif
 #if FREEINK_DEVICE_X4 && CONFIG_IDF_TARGET_ESP32C3

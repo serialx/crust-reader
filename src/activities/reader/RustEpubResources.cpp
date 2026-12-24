@@ -563,6 +563,8 @@ extern "C" void xp_native_source_forget(const void* owner) { renderer.forgetDire
 extern "C" bool xp_native_screen_replace_pending(XpDisplaySource* source) {
   return display.setResidentTextSource(source, true);
 }
+// Send the installed screen to both planes of the panel, without a refresh. The pixels replace a source that stops.
+extern "C" void xp_native_screen_seed(const uint8_t* pixels) { display.cleanupGrayscaleBuffers(pixels); }
 // The update that still owns the settled rows of the panel, or null. Any screen may own it.
 extern "C" HalDisplay::DeferredBaseline* xp_native_pending_baseline() { return display.pendingResidentBaseline(); }
 

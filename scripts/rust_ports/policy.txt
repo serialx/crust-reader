@@ -390,10 +390,13 @@ import xp_native_source_forget # Clear the source of a closed reader, page recor
 import xp_native_screen_replace_pending # Lend the screenshot border to the panel in place of an update that still waits for its baseline.
 callback xp_native_screen_replace_pending # RustPanelDriver borrows the frame, its painter and its strip until the synchronous detach under the render lock.
 physical xp_native_screen_replace_pending xp_display_execute xp_display_execute_source # The SDK can finish the previous panel operation through RustPanelDriver.
+import xp_native_screen_seed # Send the saved picture to both planes of the panel after a quick wake, without a refresh. The driver takes the pixels if the source stops.
+physical xp_native_screen_seed xp_display_execute xp_display_execute_source # RustPanelDriver writes the planes from the installed frame.
 owned xp_native_popup_band xp_screen_redraw SHOWN-SCREEN # A refused popup sends the screen below it again.
 rustslot Screen.DisplaySource.paint xp_screen_feed # Feed a shown screen, with or without its border, while the frame is installed.
 rustslot Screen.DisplayPlaneSource.paint_plane xp_screen_plane # Give the same black and white rows for each plane while the frame is installed.
 rustslot Screen.PresentationSource.use xp_screen_redraw_rows # Borrow the rows of a shown screen once under the render lock to send it again.
+rustslot SavedPicture.PresentationRows.paint xp_screen_saved_rows # Copy rows of the saved picture while loadSleepFrameBuffer holds its pixels.
 import xp_native_source_publish # Name a toolbar receipt in its arena, the static blank page, or no source, under the render lock.
 rustslot EpubPage.ReaderAction.page xp_epub_page_replay # The committed receipt names the bare page callback. Borrow the live reader under the render lock.
 rustslot EpubPage.PresentationRows.paint xp_epub_page_paint # Paint rows of the pinned page only during the live visitor.

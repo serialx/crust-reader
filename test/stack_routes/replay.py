@@ -454,12 +454,12 @@ def task_callers(direct, traces, one, bind):
     theme = one("BaseTheme::drawPopup(")
     toast = owners.TOAST
     joining, = [n for n, calls in traces.items() if n.startswith("SleepNetwork::join(")
-                and any("main.cpp:403" in l for _, _, loc in calls for l in loc)]
+                and any("main.cpp:396" in l for _, _, loc in calls for l in loc)]
     connect("xp_plugin_drain_all", toast, "drain.rs:101")
     connect(toast, theme, "PluginEvents.cpp:550")
     connect(app + "driver::sleep_events", one("enterDeepSleep("), "driver.rs:89")
     connect("xp_sleep_network_join", joining, "sleep_network.rs:116")
-    connect(joining, theme, "main.cpp:403")
+    connect(joining, theme, "main.cpp:396")
     for n in direct:
         if " as xp_ffi::app::Session>::" in n:
             method = n.split("::")[-1]

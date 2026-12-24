@@ -1,6 +1,7 @@
 """Compare app/scene/shown.rs with the C++ text that it replaced.
 
-It shows the border of a saved screenshot and sends a kept screen again. Both owners run in one
+It shows the border of a saved screenshot, sends a kept screen again and gives the panel the picture
+that quick resume saved (scene/shown/saved.rs). Both owners run in one
 scripted world: each kind of screen, panel, orientation and polarity, a refused strip, target or
 install, rows that fail, a wrong panel request and an update whose baseline is still pending.
 The traces hold every band with its bytes, the refreshes, the publication and the detach.
@@ -44,6 +45,9 @@ FAULTS = (
     ("a wrong address is accepted", "    if out != frame.strip.as_ptr()\n        || ", "    if "),
     ("the border is one pixel wide", "const WIDTH: i32 = 2;", "const WIDTH: i32 = 1;"),
     ("a page in another target is accepted", "            || t.strip != 0\n", ""),
+    ("the saved picture has no fallback", "xp_native_screen_seed(pixels);", "xp_native_screen_seed(ptr::null());"),
+    ("the saved picture stays the source", "    xp_native_source_publish(ptr::null());\n", ""),
+    ("the saved picture repeats its first band", ".add(y as usize * stride)", ".add(y as usize * 0)"),
     ("gray planes do not count", "    frame.first = false;\n    frame.calls += 1;\n    if !frame.paint", "    frame.first = false;\n    if !frame.paint"),
 )
 
@@ -62,7 +66,7 @@ def common(work):
         definition((ROOT / "src/util/ScreenshotBands.cpp").read_text(), "XpUiRect screenshot::border(") + "\n")
     reader = (ROOT / "src/activities/reader/RustEpubResources.cpp").read_text()
     (work / "leaves.inc").write_text("\n".join(definition(reader, f'extern "C" {name}(') for name in (
-        "void xp_native_source_publish", "bool xp_native_screen_replace_pending")) + "\n")
+        "void xp_native_source_publish", "bool xp_native_screen_replace_pending", "void xp_native_screen_seed")) + "\n")
     (work / "ShownScreen.inc").write_text((HERE.parent / "reference/ShownScreen.inc").read_text())
     (work / "GfxRenderer.h").write_text("#pragma once\n")
     (work / "BoardConfig.h").write_text(BOARD)
@@ -89,12 +93,16 @@ def common(work):
 
 
 def run(work, name, fault=None):
-    """Build the file under test and run all cases. A fault edits its text first."""
-    text = (APP / "scene/shown.rs").read_text()
+    """Build the files under test and run all cases. A fault edits the text of one file first."""
+    texts = {"shown.rs": (APP / "scene/shown.rs").read_text(), "saved.rs": (APP / "scene/shown/saved.rs").read_text()}
     if fault:
-        text = replace_once(text, *fault)
-    source, probe = work / f"{name}.shown.rs", work / f"{name}.rs"
-    source.write_text(text)
+        key = "shown.rs" if fault[0] in texts["shown.rs"] else "saved.rs"
+        texts[key] = replace_once(texts[key], *fault)
+    sources, probe = work / f"{name}.sources", work / f"{name}.rs"
+    sources.mkdir()
+    for key, text in texts.items():
+        (sources / key).write_text(text)
+    source = sources / "shown.rs"
     probe.write_text((work / "probe.rs").read_text().replace(str(work / "shown.rs"), str(source)))
     archive, exe = work / f"{name}.a", work / name
     subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-Cpanic=abort", "-Copt-level=1",

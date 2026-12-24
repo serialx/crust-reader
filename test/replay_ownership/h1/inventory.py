@@ -265,6 +265,9 @@ EXTRA = {
         r"epub\.source\(",
     ),
     "app/popup.rs": (r"xp_native_restore_navigation\(|overlay::(?:clear_canvas|xp_popup_submit)\(",),
+    "app/scene/shown/saved.rs": (
+        r"let mut rows = Rows \{|fn xp_screen_\w+\(|xp_native_screen_seed\(|epub\.source\(",
+    ),
     "app/sleep_device.rs": (r"rows::(?:capture|publish|unpublish|displayed|identity)\(",),
     "app/epub/option_popup.rs": (r"\((?:XP_EPUB_OPTIONS\.)?rows\.source\)\(",),
     "app/epub/option_popup/rows.rs": (
@@ -523,6 +526,7 @@ def probes():
         ("wrong screen visitor", FFI / "app/scene/shown.rs", "Some(xp_screen_redraw_rows)", "None"),
         ("screenshot keeps the pending baseline", FFI / "app/scene/shown.rs",
          "        xp_native_screen_replace_pending(source)\n", "        app.epub.source(source)\n"),
+        ("wrong saved rows", FFI / "app/scene/shown/saved.rs", "paint: xp_screen_saved_rows", "paint: other"),
         ("wrong splash feed", FFI / "app/scene/list.rs", "paint: Some(xp_list_feed)", "paint: None"),
         ("wrong splash replay", FFI / "app/startup/splash.rs", "xp_native_splash_publish(xp_splash_replay)",
          "xp_native_splash_publish(other)"),

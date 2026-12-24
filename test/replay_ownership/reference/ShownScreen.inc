@@ -1,5 +1,6 @@
 // The native owner of the screenshot border and of the redrawn screen, on its last revision, 9b3ebb9dc.
 // ScreenshotBands.cpp and PopupPresentation.cpp held this text. p34 compares app/scene/shown.rs with it.
+// showSaved is from loadSleepFrameBuffer in main.cpp on d1875a40a.
 struct Feedback {
   GfxRenderer& renderer;
   int left, top, width, height;
@@ -71,4 +72,18 @@ bool restorePopupUnderlay(GfxRenderer& renderer, const PresentationSource* origi
       &recovery);
   if (owned) owned->release();
   return recovery.restored;
+}
+
+bool showSaved(uint8_t* pixels) {
+  ResidentImageFrame frame(
+      renderer,
+      [](void* raw, const XpGlyphTarget& strip, uint8_t) {
+        memcpy(strip.buffer, static_cast<const uint8_t*>(raw) + strip.originY * strip.stride, strip.bufferLen);
+        return true;
+      },
+      pixels);
+  if (!frame.install()) return false;
+  display.cleanupGrayscaleBuffers(pixels);
+  renderer.publishPresentation(nullptr);
+  return true;
 }

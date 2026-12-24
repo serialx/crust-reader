@@ -1,4 +1,4 @@
-"""Guard the parent below a floating dialog, the native list copy and the replay of a dialog."""
+"""Guard the parent below a floating dialog and the replay of a dialog."""
 
 import unittest
 
@@ -10,25 +10,17 @@ import replay_owners as owners
 import replay_reader as reader
 
 
-def native():
+GLUE = "RustActivityAdapter::captureDialogUnderlay("
+
+
+def graph():
     """A graph with the names that dialog_routes.py looks up."""
-    copy, once = "captureListOperands(", "ListBandPresentation::releaseDetachedRows("
-    names = [copy + end for end in ("#1}::_FUN(void*, int, int)", "#1}::_FUN(void*)", "#2}::_FUN(void*)",
-                                    "#3}::_FUN(void*)", "#4}::_FUN(void*)")]
-    names += [once + f"#{i}}}::_FUN(void*)" for i in (1, 2, 3)]
-    direct = {n: set() for n in names}
-
-    def one(start, end=""):
-        return next((n for n in names if n.startswith(start) and n.endswith(end)), start + end)
-
-    direct[dialog.CAPTURE] = {dialog.UNDERLAY}
-    direct[dialog.UNDERLAY] = {"RustActivityAdapter::captureDialogUnderlay("}
-    direct[dialog.ANON + "SleepList::prepare("] = {"ListBandPresentation::useDetachedUnderlay(", "DetachedRows::reset("}
-    return direct, one
+    direct = {dialog.CAPTURE: {dialog.UNDERLAY}, dialog.UNDERLAY: {GLUE}, GLUE: {dialog.LIST}}
+    return direct, lambda start, end="": start + end
 
 
 def routes():
-    return dialog.Routes(*native())
+    return dialog.Routes(*graph())
 
 
 def ending(slot, visitor, repeat):
@@ -38,46 +30,39 @@ def ending(slot, visitor, repeat):
 
 class DialogRoutes(unittest.TestCase):
     def test_a_changed_parent_is_refused(self):
-        for caller, lost, reason in ((dialog.CAPTURE, dialog.UNDERLAY, "parent of a dialog"),
-                                     (dialog.UNDERLAY, "RustActivityAdapter::captureDialogUnderlay(", "parent of a dialog"),
-                                     (dialog.ANON + "SleepList::prepare(", "DetachedRows::reset(", "list underlay")):
-            direct, one = native()
+        for caller, lost in ((dialog.CAPTURE, dialog.UNDERLAY), (dialog.UNDERLAY, GLUE), (GLUE, dialog.LIST)):
+            direct, one = graph()
             direct[caller].discard(lost)
-            with self.assertRaisesRegex(ConfigError, reason):
+            with self.subTest(caller), self.assertRaisesRegex(ConfigError, "parent of a dialog"):
                 dialog.Routes(direct, one)
 
-    def test_each_stored_call_reaches_its_own_rows(self):
-        found = routes()
-        self.assertEqual(reader.ROWS["prepare"], {"xp_epub_rows_prepare", "xp_epub_repeat_prepare",
-                                                  "xp_reader_action_prepare"})
-        self.assertEqual(found.detached("PresentationSource::deliver(", "band", reader.ROWS), {found.own["band"]})
-        self.assertEqual(found.detached(found.own["band"], "band", reader.ROWS), {found.frozen_band})
-        for caller, kind in ((found.prepare, "prepare"), (found.underlay, "band"), (found.frozen_band, "band"),
-                             (found.own["releasePixels"], "releasePixels")):
-            self.assertEqual(found.detached(caller, kind, reader.ROWS), reader.ROWS[kind])
-        self.assertIn(found.frozen["release"], found.detached(found.reset, "release", reader.ROWS))
-        self.assertIsNone(found.detached("other", "band", reader.ROWS))
+    def test_a_percent_dialog_needs_the_page(self):
+        found, edges = routes(), []
+        with self.assertRaisesRegex(ConfigError, "needs the EPUB page"):
+            found.bind(lambda *edge: edges.append(edge), False)
+        found.bind(lambda *edge: edges.append(edge), reader.ROWS)
+        self.assertEqual([edge[:3] for edge in edges], [("Dialog", dialog.CAPTURE, reader.ROOT)])
+        self.assertEqual(found.base, reader.ROWS)
 
     def test_only_a_later_sleep_picture_builds_the_parent_again(self):
         found = routes()
+        self.assertEqual(reader.ROWS["prepare"], {"xp_epub_rows_prepare", "xp_epub_repeat_prepare",
+                                                  "xp_reader_action_prepare"})
         for rebuilt in (False, True):
             nested = found.parents(ending, rebuilt)
-            self.assertEqual(nested[found.list][None][0], ("RecordedList.parent",))
+            self.assertEqual(nested[dialog.LIST][None][0], ("RecordedList.parent",))
             self.assertEqual(nested[reader.ROOT][None][0], ("EpubPage.PresentationSource.replay",))
-            self.assertEqual(nested[found.prepare][None][0], ("RecordedList.rebuild",) if rebuilt else (found.prepare,))
-            self.assertEqual(nested[found.own["band"]][None][0], ("RecordedList.band",))
             for kind, names in reader.ROWS.items():
                 for name in names:
                     self.assertEqual(nested[name][None][0] == (name,), kind == "prepare" and not rebuilt)
-        self.assertLessEqual({n[0] for row in nested.values() for n in [row[None][0]] if n[0].startswith("RecordedList.")},
-                             set(found.entries()))
+        self.assertEqual(found.entries(), {"RecordedList.parent": dialog.LIST})
 
     def test_the_first_paint_copies_the_parent(self):
         page = ("task", dialog.PERCENT + "paint", dialog.CAPTURE)
         interval = ("task", "settings", dialog.CAPTURE)
         rows = list(routes().painting([("render", page), ("render", interval)], ending, len))
         self.assertEqual({r["prefix"][1]: r["tail"] for r in rows},
-                         {page[1]: ("EpubPage.PresentationSource.replay",), "settings": (dialog.UNDERLAY, "RecordedList.parent")})
+                         {page[1]: ("EpubPage.PresentationSource.replay",), "settings": (dialog.UNDERLAY, GLUE, "RecordedList.parent")})
         self.assertEqual([r["total"] for r in rows], [len(r["prefix"]) + len(r["tail"]) for r in rows])
         for one in (page, interval):
             with self.assertRaisesRegex(ConfigError, "Missing first paint"):

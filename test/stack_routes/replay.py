@@ -359,7 +359,7 @@ def measure(paths, sites, slots, visitors, overlay, behind, after, size, exclude
                                 continue
                         args = (slot, use, "xp_native_sleep_capture" in chain)
                         variants = [args + (False, None, True) if late else args]
-                        if exclude and owners.pixels_ready(chain, root):
+                        if exclude and owners.pixels_ready(root):
                             variants = [args + (True,)]
                         elif root == viewer_page.ROOT:
                             variants = [args + (False, arm) for arm in (viewer_page.arms(chain) if exclude else viewer_page.ARMS)]

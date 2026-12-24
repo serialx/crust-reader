@@ -291,7 +291,7 @@ def exclusion(chain, mode, target):
         #
         # Only reader children and the EPUB and XTC end pages publish the rest.
         # A leaving child is dropped, which forgets it (children/owned.rs:123-128,
-        # percent.rs:484-488). end_close hands it to navigation first (end.rs:51,
+        # percent.rs:512-516). end_close hands it to navigation first (end.rs:51,
         # src/activities/reader/RustEpubResources.cpp: end_close). A replacement
         # drops the reader before the next owner enters (xp-ui/src/app/mod.rs:
         # 161-199,218-257), so other activities and a new book load never see it.
@@ -332,7 +332,7 @@ def exclusion(chain, mode, target):
     # result (xp-ui/src/utility/owner.rs:385-399, xp-ui/src/app/mod.rs:190-206).
     # So the restart popup of Transfer after a dialog result never sees it. A
     # percent dialog is a reader child: its Drop forgets the record
-    # (epub/children/percent.rs:484-488) before the page draws again. A retired
+    # (epub/children/percent.rs:512-516) before the page draws again. A retired
     # delete confirmation hands a native copy to navigation, never this record.
     # The rules below therefore hold for it. A toast, a popup of an unknown
     # caller, a screenshot and sleep stay charged.
@@ -350,8 +350,8 @@ def exclusion(chain, mode, target):
         # settings/section.rs:307-309, section/buttons.rs:229-240,
         # section/clock.rs:218-221 + clock/paint.rs:52-61 and
         # ble_settings.rs:106-109 forget the recorded command range.
-        # updates/mod.rs:306-308 calls xp_update_forget in UpdateCanvas.cpp.
-        # keyboard/replay.rs:80-88 independently requires current identity.
+        # updates/mod.rs:306-308 calls xp_update_detach, which forgets it.
+        # keyboard/replay.rs:114-133 independently requires current identity.
         # Never generalize this to pushes. Settings can push Wi-Fi,
         # KO sync or updates, and updates can push Wi-Fi (section.rs:
         # 119-165, ko_settings.rs:302, updates/mod.rs:187-198).
@@ -534,19 +534,13 @@ def check_joined_sources(root=ROOT):
                 f"Review joined replay before narrowing: {path}")
 
 
-def pixels_ready(chain, target):
-    # Popup capture prepares synchronously (scene/overlay.rs: capture),
-    # serial does not release.
-    # A teardown visit precedes unpublish in sleep.rs:175-181 (xp-ui).
-    # release_pixels_into is later, in prepare_artwork:243. A background
-    # rebuild after that release MUST keep the complete prepare suffix.
-    if target == "xp_sleep_replay":
-        return True
-    if target != "xp_keyboard_prepare":
-        return False
-    if chain[-1].startswith("SerialScreenshotState writeSerialScreenshot"):
-        return True
-    return tuple(chain[-2:]) == (popups.CAPTURE, popups.PREPARE)
+def pixels_ready(target):
+    """Whether the first capture of a source still holds its strip when a visitor asks for it.
+
+    A teardown visit precedes unpublish in sleep.rs (xp-ui), and release_pixels_into is later,
+    in prepare_artwork. A copy of a Rust list rebuilds in its own route (list_frame.py: Copies).
+    """
+    return target == "xp_sleep_replay"
 
 
 def check_joined_sites(sites):

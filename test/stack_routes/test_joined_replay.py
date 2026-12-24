@@ -85,8 +85,6 @@ class JoinedReplay(unittest.TestCase):
             self.assertTrue(owners.exclusion((n,), "capture", "xp_details_replay"))
             self.assertIsNone(owners.exclusion((n,), "capture", "xp_new_owner"))
         prepare = popups.PREPARE
-        self.assertTrue(owners.pixels_ready((popups.CAPTURE, prepare), "xp_keyboard_prepare"))
-        self.assertFalse(owners.pixels_ready(("sleep", "rebuild", prepare), "xp_keyboard_prepare"))
         self.assertIsNone(owners.exclusion((owners.AFTER_JOIN,), "capture", "xp_details_replay"))
         self.assertIsNone(owners.exclusion((popups.SHOW,), "capture", "xp_details_replay"))
 
@@ -192,15 +190,6 @@ class JoinedReplay(unittest.TestCase):
         self.assertEqual(owners.exclusion((home + "paint_frame", popup), "visit", target), "home-before-publish")
         for caller in (home + "load_covers", fill, "new-owner"):
             self.assertIsNone(owners.exclusion((caller, popup), "capture", target))
-
-    def test_adoption_table_on_a_page_start(self):
-        name = "cover::COVER"
-        named = "421e:\tlui\ta2,0x3c537\n4220:\taddi\ta2,a2,-1104 # 3c536bb0 <cover::COVER>\n4224:\tmv\ta0,s3\n"
-        page = "4220:\tlui\ta2,0x3c4c0\n4224:\tmv\ta2,a2\n4226:\tmv\ta0,s3\n"
-        self.assertEqual(["3c536bb0"], replay.adoption_table(named, name))
-        self.assertEqual(["3c4c0000"], replay.adoption_table(page, name))
-        self.assertEqual([], replay.adoption_table(named, "cover::OTHER"))
-        self.assertEqual([], replay.adoption_table(page.replace("mv\ta2,a2", "mv\ta2,s3"), name))
 
     def test_home_icon_target_is_loaded_from_the_reviewed_table_word(self):
         block = "10: 1234 lw a3,80(s8)\n12: 400c lw a1,0(s0)\n14: 2345 zext.b a0,s7\n18: 9682 jalr a3\n"
@@ -331,15 +320,11 @@ class JoinedReplay(unittest.TestCase):
         self.assertEqual(budgets.replay_budgets([row], budgets.ALL)[1],
                          [("replay/render/" + target, 7376, 7360)])
 
-    def test_rebuild_is_charged_after_release(self):
-        prepare = popups.PREPARE
-        target = "xp_details_prepare"
-        self.assertTrue(owners.pixels_ready((popups.CAPTURE, prepare), target))
-        self.assertTrue(owners.pixels_ready(("visit",), "xp_sleep_replay"))
-        self.assertFalse(owners.pixels_ready(("unknown", prepare), target))
-        self.assertFalse(owners.pixels_ready(("sleep", "rebuild", prepare), target))
-        self.assertFalse(owners.pixels_ready(("xp_native_sleep_capture",), "xp_keyboard_replay"))
-        self.assertIsNone(owners.exclusion(("future",), "detached", target))
+    def test_only_a_sleep_visit_finds_the_first_strip(self):
+        self.assertTrue(owners.pixels_ready("xp_sleep_replay"))
+        for target in ("xp_list_copy_prepare", "xp_keyboard_replay", "future"):
+            self.assertFalse(owners.pixels_ready(target))
+        self.assertIsNone(owners.exclusion(("future",), "detached", "xp_list_copy_prepare"))
 
 
 if __name__ == "__main__":

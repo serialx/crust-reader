@@ -78,8 +78,23 @@ class KeptRoutes(unittest.TestCase):
             self.assertEqual(kept.recording(name, kept.LEND, {deliver, "drop"}), {closure, "drop"})
             self.assertEqual(kept.recording(name, closure, set()), {rebuild} if rebuild else None)
             self.assertIsNone(kept.recording(name, rebuild, {"question"}))
-        self.assertEqual(kept.lending("xp_wifi_kept_rows"), ("xp_wifi_kept_rows",))
-        self.assertEqual(kept.recording("xp_wifi_kept_rows", "xp_wifi_kept_rows", {kept.LIST[0], "drop"}), {"drop"})
+        # Every owner records its list again. A list without a record stops the audit.
+        self.assertEqual(set(kept.RECORDED), set(kept.RUST))
+        with self.assertRaisesRegex(ConfigError, "without a record"):
+            kept.lending("xp_new_kept_rows")
+
+    def test_the_closures_can_share_one_outlined_body(self):
+        memos = [memo for memo, rebuild in kept.RECORDED.values() if rebuild]
+        shared = "OUTLINED_FUNCTION_802"
+        direct = {**{memo: {shared} for memo in memos}, shared: set()}
+        body = "10:\t4110\tlw\ta2,0(a0)\n12:\t4148\tlw\ta0,4(a0)\n14:\t421c\tlw\ta5,0(a2)\n16:\t8782\tjr\ta5\n"
+        found = lambda graph=direct, text=body, frame=0: kept.outlined(memos[0], graph, {shared: text}, {shared: frame})
+        self.assertEqual(found(), shared)
+        self.assertIsNone(found({**direct, memos[0]: set()}))
+        for change in (dict(graph={**direct, "other": {shared}}), dict(frame=16), dict(graph={**direct, memos[0]: {shared, "more"}}),
+                       dict(text=body.replace("lw\ta5,0", "lw\ta5,4")), dict(text=body + "18:\t8082\tret\n")):
+            with self.subTest(change), self.assertRaisesRegex(ConfigError, "closure of a kept list"):
+                found(**change)
 
     def test_a_recorded_list_is_never_kept_with_options(self):
         kept.check_options()
@@ -189,9 +204,9 @@ class Closures(unittest.TestCase):
     def test_no_name_of_a_followed_function_is_reused(self):
         source = (Path(__file__).parent / "replay.py").read_text()
         self.assertEqual(self.rebound(source), self.KNOWN)
-        seeded = source.replace("physical_calls", "leaf")
+        seeded = source.replace("physical_calls", "adapter")
         self.assertNotEqual(seeded, source)
-        self.assertEqual(self.rebound(seeded), self.KNOWN | {"leaf"})
+        self.assertEqual(self.rebound(seeded), self.KNOWN | {"adapter"})
 
 
 if __name__ == "__main__":

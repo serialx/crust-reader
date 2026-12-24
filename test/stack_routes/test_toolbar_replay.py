@@ -21,6 +21,10 @@ WRITERS = {
 }
 
 
+# The compiler can inline deliver into the receipt, with the drops of its rows.
+INLINED = {**WRITERS, toolbar.PAINT: (toolbar.ROOT,)}
+
+
 def routes():
     r = toolbar.Routes.__new__(toolbar.Routes)
     r.direct, r.fixed, r.fresh = defaultdict(set), defaultdict(set), "fresh"
@@ -28,14 +32,15 @@ def routes():
     r.page = {kind: {"xp_epub_" + kind} for kind in toolbar.OPERATIONS}
     r.names = {n: "slot " + n for names in r.pages.values() for n in names}
     r.reset, r.scene = popups.RESET, {"valid", "paint"}
+    r.deliver, r.dropped = toolbar.DELIVER, popups.RESET
     return r
 
 
-def linked(requests=toolbar.REQUESTS):
+def linked(requests=toolbar.REQUESTS, writers_of=WRITERS):
     names = [*WRITERS, *toolbar.OPERATIONS.values(), toolbar.BYTES]
     functions = {n: dict(address=f"{0x42000000 + 16 * i:x}") for i, n in enumerate(names)}
     blocks = defaultdict(str)
-    for name, writers in WRITERS.items():
+    for name, writers in writers_of.items():
         for writer in writers:
             blocks[writer] += f'1: addi a0,a0,2 # {functions[name]["address"]} <{name}>\n'
     blocks[toolbar.ROOT] += "".join(f"1: addi a0,a0,2 # {at} <{toolbar.LIVE}{table}>\n"
@@ -43,6 +48,8 @@ def linked(requests=toolbar.REQUESTS):
     for caller, op in requests.items():
         blocks[caller] += f"1: li\ta0,{op}\n2: jal\t42001000 <{toolbar.PREPARE}>\n"
     blocks[toolbar.MODULE + "pending::pending"] += f"2: jal\t42002000 <{toolbar.QUERY}>\n"
+    if writers_of is WRITERS:
+        functions[toolbar.DELIVER] = dict(address="42000900")
     blocks[toolbar.QUERY] = "1: lw\ta0,56(a5)\n2: ret\n"
     at = lambda n: int(functions[n]["address"], 16)
     band, release, prepare, pixels = (at(toolbar.OPERATIONS[k]) for k in ("band", "release", "prepare", "releasePixels"))
@@ -97,6 +104,21 @@ class ToolbarReplay(unittest.TestCase):
                 # The receipt also holds the inlined writer of the pending rows.
                 kept = "\n".join(line for line in blocks[toolbar.ROOT].splitlines() if toolbar.PENDING_PAINT in line)
                 toolbar.evidence(functions, {**blocks, toolbar.ROOT: kept}, b"")
+
+    def test_the_receipt_can_hold_the_delivery(self):
+        functions, blocks, words = linked(writers_of=INLINED)
+        with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
+            toolbar.evidence(functions, blocks, b"")
+            with self.assertRaisesRegex(ConfigError, "Review writers of"):
+                toolbar.evidence({**functions, toolbar.DELIVER: dict(address="42000900")}, blocks, b"")
+        drop = "10:\t4250\tlw\ta2,4(a2)\n12:\t852e\tmv\ta0,a1\n14:\t9602\tjalr\ta2\n"
+        self.assertEqual(toolbar.drops(drop), {"14"})
+        self.assertEqual(toolbar.drops(drop.replace("4(a2)", "16(a2)")), set())
+        self.assertEqual(toolbar.drops(drop.replace("jalr\ta2", "jalr\ts3")), set())
+        r = routes()
+        r.deliver, r.dropped = toolbar.ROOT, toolbar.OPERATIONS["release"]
+        _, tails = r.below_receipt(lambda slot, *_: {None: ((slot,), 8)}, toolbar.ROOT)
+        self.assertEqual(tails, {(toolbar.ROOT, r.dropped): (("ToolbarRepeat.DetachedRows.release",), 8)})
 
     def test_every_request_is_pinned(self):
         functions, blocks, words = linked(toolbar.REQUESTS)

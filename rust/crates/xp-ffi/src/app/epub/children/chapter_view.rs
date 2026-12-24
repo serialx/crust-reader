@@ -28,49 +28,45 @@ pub(super) trait ChapterBook {
     fn label(&mut self, index: i32, text: &mut Text) -> bool;
 }
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-#[repr(C)]
-#[derive(Default)]
-pub(in crate::app) struct Cuts {
-    generation: u32,
-    first: u32,
-    font: i32,
-    width: i16,
-    style: u8,
-    stride: u8,
-    lengths: [u16; ROWS],
-}
+pub(in crate::app) use crate::app::row_presenter::chapter_cuts::Cuts;
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+const _: () = assert!(ROWS == 24);
+/// The cuts that the commands of the shown list hold between two updates.
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",
     not(feature = "simple-band-compare")
 ))]
-impl Cuts {
-    fn reset(&mut self, window: &Window) {
-        self.first = RowSlot::Label.encode(window.first().unwrap_or_default() as u16);
-        self.stride = 4;
-        self.generation = 0;
-        self.lengths.fill(0);
+mod saved {
+    use super::{Cuts, RowSlot, Window, ROWS};
+    use xp_ui::scene::{Command, Kind};
+
+    pub(super) fn reset(cuts: &mut Cuts, window: &Window) {
+        cuts.first = RowSlot::Label.encode(window.first().unwrap_or_default() as u16);
+        cuts.stride = 4;
+        cuts.generation = 0;
+        cuts.lengths.fill(0);
     }
-    fn slot(&self, c: &xp_ui::scene::Command) -> Option<usize> {
-        let offset = c.resource.checked_sub(self.first)?;
-        (c.kind == xp_ui::scene::Kind::TextHandle as u8
+    fn slot(cuts: &Cuts, c: &Command) -> Option<usize> {
+        let offset = c.resource.checked_sub(cuts.first)?;
+        (c.kind == Kind::TextHandle as u8
             && c.max_lines == 1
             && c.align == 0
             && offset % 4 == 0
             && offset / 4 < ROWS as u32)
             .then_some((offset / 4) as usize)
     }
-    fn same(&self, c: &xp_ui::scene::Command) -> bool {
-        self.font == c.font && self.style == c.style && self.width == c.rect.w
+    fn same(cuts: &Cuts, c: &Command) -> bool {
+        cuts.font == c.font && cuts.style == c.style && cuts.width == c.rect.w
     }
     #[inline(never)]
-    fn read(&mut self, commands: &mut [xp_ui::scene::Command], window: &Window) {
-        self.reset(window);
+    pub(super) fn read(cuts: &mut Cuts, commands: &mut [Command], window: &Window) {
+        reset(cuts, window);
         let Some(clear) = commands.first_mut() else {
             return;
         };
         let count = core::mem::take(&mut clear.resource) as usize;
-        self.generation = u32::from(clear.text_start) | (u32::from(clear.text_len) << 16);
+        cuts.generation = u32::from(clear.text_start) | (u32::from(clear.text_len) << 16);
         let Some(rows) = commands.get(1..count) else {
             return;
         };
@@ -78,31 +74,31 @@ impl Cuts {
             if c.text_len == 0 {
                 continue;
             }
-            if let Some(i) = self.slot(c) {
-                if self.width == 0 {
-                    self.font = c.font;
-                    self.style = c.style;
-                    self.width = c.rect.w;
+            if let Some(i) = slot(cuts, c) {
+                if cuts.width == 0 {
+                    cuts.font = c.font;
+                    cuts.style = c.style;
+                    cuts.width = c.rect.w;
                 }
-                if self.same(c) {
-                    self.lengths[i] = c.text_len;
+                if same(cuts, c) {
+                    cuts.lengths[i] = c.text_len;
                 }
             }
         }
     }
     #[inline(never)]
-    fn save(&self, commands: &mut [xp_ui::scene::Command], count: u16) {
-        if self.generation == 0 || count == 0 {
+    pub(super) fn save(cuts: &Cuts, commands: &mut [Command], count: u16) {
+        if cuts.generation == 0 || count == 0 {
             return;
         }
         let clear = &mut commands[0];
         clear.resource = u32::from(count);
-        clear.text_start = self.generation as u16;
-        clear.text_len = (self.generation >> 16) as u16;
+        clear.text_start = cuts.generation as u16;
+        clear.text_len = (cuts.generation >> 16) as u16;
         for c in &mut commands[1..usize::from(count)] {
-            if let Some(i) = self.slot(c) {
-                if self.same(c) {
-                    c.text_len = self.lengths[i];
+            if let Some(i) = slot(cuts, c) {
+                if same(cuts, c) {
+                    c.text_len = cuts.lengths[i];
                 }
             }
         }
@@ -218,7 +214,7 @@ impl list::Resources for ChapterRows<'_> {
                 not(feature = "simple-band-compare")
             ))]
             if let Some(cuts) = unsafe { self.cuts.as_mut() } {
-                cuts.reset(self.window);
+                saved::reset(cuts, self.window);
             }
             #[cfg(feature = "app-test")]
             unsafe {
@@ -312,7 +308,7 @@ impl Chapters {
             target_os = "none",
             not(feature = "simple-band-compare")
         ))]
-        cuts.read(frame.list.commands.as_mut_slice(), &frame.window);
+        saved::read(&mut cuts, frame.list.commands.as_mut_slice(), &frame.window);
         let mut rows = ChapterRows {
             #[cfg(all(
                 feature = "display-uc8253",
@@ -352,7 +348,7 @@ impl Chapters {
             target_os = "none",
             not(feature = "simple-band-compare")
         ))]
-        cuts.save(frame.list.commands.as_mut_slice(), n);
+        saved::save(&cuts, frame.list.commands.as_mut_slice(), n);
         Ok(n)
     }
 }

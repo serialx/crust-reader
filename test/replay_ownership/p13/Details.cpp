@@ -1,16 +1,39 @@
-#include <xp_simple_screen.h>
+// The real DetailsSurface.cpp with fakes for the SDK, the card and the decoder.
+#include <xp_app.h>
+#include <xp_ui.h>
 
-#include <optional>
+#include <cassert>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "DetailsSurface.h"
-#include "fixture.inc"
 
-static int visits, removed, drops, decodes, placeholders;
-extern "C" void note(const char* name, int) {
-  if (!strcmp(name, "drop-pixels")) ++drops;
+extern "C" {
+int deny = 0, attempts = 0, removed = 0, placeholders = 0;
+bool brokenImage = false;
 }
+template <class T>
+std::unique_ptr<T> makeUniqueNoThrow(size_t count = 1) {
+  if (++attempts == deny) return nullptr;
+  if constexpr (std::is_array_v<T>)
+    return std::unique_ptr<T>(new std::remove_extent_t<T>[count]);
+  else
+    return std::make_unique<T>();
+}
+#define LOG_ERR(...) (void)0
+
+struct Page {
+  std::span<const uint8_t> sourceBytes() const { return {reinterpret_cast<const uint8_t*>("body"), 4}; }
+};
+struct PageOwner {
+  Page page;
+  const Page* operator->() const { return &page; }
+};
+using HtmlPages = std::vector<PageOwner>;
 struct {
   bool exists(const char* path) { return !strcmp(path, "/public.png"); }
   void remove(const char* path) {
@@ -18,140 +41,44 @@ struct {
     ++removed;
   }
 } Storage;
-struct SimpleBands {
-  ListBandPresentation frame;
-  const char* name{};
-  SimpleBands(GfxRenderer& r, const XpUiScene& s, XpUiPaint) : frame(r, s) {}
-};
-struct RustActivityAdapter {
-  static bool replayFrame(GfxRenderer&, const XpUiBuffer&, const ListBandPresentation::Receipt&, const XpUiPaint&,
-                          ListBandPresentation::Freeze, PresentationSource::Use, void*, DetachedRows*);
-};
-struct Page {
-  std::span<const uint8_t> sourceBytes() { return {reinterpret_cast<const uint8_t*>("body"), 4}; }
-  uint32_t visibleTextOffset = 0;
-};
-using HtmlPages = std::vector<Page*>;
-struct PageFonts {
-  const XpLoadedFonts* owner{};
-};
-bool xp_details_paint(const uint8_t*, size_t, XpUiRect, int32_t, const XpLoadedFonts**) { return true; }
-struct DetailsCover {
-  bool prepare(GfxRenderer&, const std::string& path, XpUiRect) {
-    assert(path == "/public.png");
-    ++decodes;
-    return scenario != "decode";
-  }
-  bool record(void*) { return true; }
-};
 struct Rect {
   int x, y, w, h;
 };
+// The screen has the coordinates of the panel, with rows of 99 bytes.
+struct GfxRenderer {
+  uint8_t* plane = nullptr;
+  int top = 0;
+  bool physicalBounds(XpUiRect r, int& x0, int& y0, int& x1, int& y1) const {
+    x0 = r.x, y0 = r.y, x1 = r.x + r.w - 1, y1 = r.y + r.h - 1;
+    return true;
+  }
+  int getDisplayWidthBytes() const { return 99; }
+  int getRenderMode() const { return 0; }
+  bool grayPlanesAreAbsolute() const { return false; }
+  struct PreparedPlane {
+    GfxRenderer& r;
+    PreparedPlane(GfxRenderer& r, uint8_t* data, int top, int, int, bool) : r(r) { r.plane = data, r.top = top; }
+    ~PreparedPlane() { r.plane = nullptr; }
+  };
+} renderer;
+struct MappedInputManager {
+} mappedInputManager;
 struct {
   void drawCoverPlaceholder(GfxRenderer&, Rect) { ++placeholders; }
 } GUI;
-enum { STR_BACK, STR_DETAILS };
-const char* tr(int) { return ""; }
-struct Hints {
-  const char *btn1, *btn2, *btn3, *btn4;
+struct RenderConfig {
+  int x, y, w, h;
 };
-struct {
-  Hints mapLabels(const char* a, const char* b, const char* c, const char* d) { return {a, b, c, d}; }
-} mappedInputManager;
-#include "details.inc"
-void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, size_t length, const XpUiScene* scene,
-                                    const XpUiPaint*, void* operands) {
-#include "prepare.inc"
-  abort();
-}
-extern "C" void xp_native_splash_adopt(DetachedRows* out, void* owner, const DetachedRows::Operations* ops) {
-  out->adopt(owner, *ops);
-}
-extern "C" SimpleBands* record(void*, const XpUiScene*, const DetailsFrame*);
-static void visit(void*, PresentationRows&) { ++visits; }
-
-int main() {
-  XpUiCommand commands[2]{};
-  commands[0].kind = XP_UI_CLEAR;
-  commands[1].kind = XP_UI_TEXT_HANDLE;
-  commands[1].generation = 1;
-  XpUiScene scene{commands, nullptr, nullptr, 1, 2};
-  const char* labels[12]{"", "Header"};
-  DetailsFrame args{labels};
-  auto page = std::make_unique<Surface>();
-  const auto publish = [&] {
-    xp_native_details_forget(page.get());
-    std::unique_ptr<SimpleBands> frame(record(page.get(), &scene, &args));
-    if (!frame) return false;
-    renderer.publishPresentation(&page->detailReceipt->source);
-    return true;
-  };
-  commands[1].resource = 1;
-  assert(publish());
-  auto source = *renderer.current;
-  assert(!source.replay(nullptr, visit, nullptr, nullptr, false));
-  assert(!source.replay(page.get(), visit, nullptr, &output, false));
-  assert(!source.replay(page.get(), nullptr, nullptr, nullptr, false));
-  assert(source.withPresentationRows(visit, nullptr) && visits == 1);
-  assert(source.captureDetachedRows(output) && !output.canReleasePixels());
-  output.reset();
-  page->detailReceipt->commands = 24;
-  assert(!source.captureDetachedRows(output));
-  for (auto failure : {"collect", "install"}) {
-    scenario = failure;
-    assert(!publish() && !renderer.current && !source.captureDetachedRows(output));
-    xp_native_details_forget(page.get());
-    assert(!source.withPresentationRows(visit, nullptr));
+// Each byte of the picture has the number of its row.
+struct Decoder {
+  bool decodeToFramebuffer(const std::string& path, GfxRenderer& r, RenderConfig& c) {
+    assert(path == "/public.png" && r.plane);
+    for (int y = c.y; y < c.y + c.h; ++y)
+      for (int x = c.x / 8; x <= (c.x + c.w - 1) / 8; ++x) r.plane[(y - r.top) * 99 + x] = y;
+    return !brokenImage;
   }
-  scenario.clear();
-  labels[0] = nullptr;
-  assert(publish() && !source.withPresentationRows(visit, nullptr));
-  assert(!source.captureDetachedRows(output, true));
-  commands[1].resource = Cover;
-  assert(publish() && source.withPresentationRows(visit, nullptr) && placeholders == 1);
-  assert(source.captureDetachedRows(output, true) && output.canReleasePixels());
-  output.reset();
-  Page html;
-  page->pages.push_back(&html);
-  commands[1].resource = Html;
-  assert(publish() && source.captureDetachedRows(output) && output.canReleasePixels());
-  page->pages.clear();
-  assert(output.releasePixels() && output.prepare());
-  output.reset();
-  assert(!source.captureDetachedRows(output));
-  commands[1].resource = Cover;
-  page->temporary = true;
-  page->cover = "/public.png";
-  assert(publish());
-  assert(source.withPresentationRows(visit, nullptr) && decodes == 1);
-  assert(source.captureDetachedRows(output) && !page->coverLoan && output.planBytes() == 192);
-  output.reset();
-  for (auto failure : {"decode", "digest"}) {
-    scenario = failure;
-    assert(!source.captureDetachedRows(output, true) && !output && !page->coverLoan);
-  }
-  scenario.clear();
-  attempts = 0;
-  assert(source.captureDetachedRows(output, true));
-  const int allocations = attempts;
-  output.reset();
-  assert(!page->coverLoan && !removed);
-  for (deny = 1; deny <= allocations; ++deny) {
-    attempts = 0;
-    assert(!source.captureDetachedRows(output, true) && !output && !page->coverLoan);
-  }
-  deny = 0;
-  assert(source.captureDetachedRows(output, true));
-  assert(!source.captureDetachedRows(parent, true) && !parent);
-  assert(!output.planBytes() && !output.redrawScratch() && !output.allBandsPrepared());
-  assert(*output.band(7, 1) == 73 && output.releasePixels());
-  xp_native_details_forget(page.get());
-  xp_native_details_drop(page.release());
-  assert(takeDetailsCover() && !removed);
-  commands[1] = {};
-  assert(output.prepare() && *output.band(7, 1) == 73 && output.releasePixels());
-  scenario = "decode";
-  assert(!output.prepare() && !output && removed == 1);
-  output.reset();
-  assert(removed == 1 && drops > 0);
-}
+} decoder;
+struct ImageDecoderFactory {
+  static Decoder* getDecoder(const std::string&) { return &decoder; }
+};
+#include "surface.inc"

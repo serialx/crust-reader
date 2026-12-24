@@ -287,7 +287,7 @@ rustslot RecordedList.PresentationSource.replay xp_recorded_list_replay # Settin
 rustslot ReaderList.PresentationSource.replay xp_reader_list_replay # The menu, chapter, bookmark, clipping, end and percent children, Files and Library pin their live operands in the frame until forget. Library lends its mutable header scratch for one row loan. Repeat copy failure retries with one frozen plan.
 import xp_native_recorded_source # Borrow the current source prefix under the render lock before reading the recorded list.
 import xp_native_simple_band_prepare # Freeze the full-screen presentation before publication on the UC8253.
-callback xp_native_simple_band_prepare # Crash, message, recorded lists, menus, keyboard, Details, XTC chapters, QR, dialogs and the reader lists retain their Rust replay in the activity slot. Delivery borrows the visitor and rebuilt scene synchronously. Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation. A dialog lends its label callback for one record or delivery. The XTC chapter frame lends its labels through receipt teardown.
+callback xp_native_simple_band_prepare # Crash, message, recorded lists, menus, keyboard, XTC chapters, QR, dialogs and the reader lists retain their Rust replay in the activity slot. Delivery borrows the visitor and rebuilt scene synchronously. Viewer hint capture and row replay borrow the locked frame until detach. Borrow scene arrays through detach. Text Settings lends its frame through refresh. Its layout and record callbacks run only during preparation. A dialog lends its label callback for one record or delivery. The XTC chapter frame lends its labels through receipt teardown.
 import xp_native_simple_band_release # Detach the source after the synchronous refresh.
 owned xp_native_simple_band_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 physical xp_native_simple_band_prepare xp_display_execute xp_display_execute_source # Bind or detach the existing UC8253 source.
@@ -311,7 +311,6 @@ owned xp_native_simple_band_prepare xp_hal_clock_format clock # Format the visib
 owned xp_native_simple_band_prepare xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_simple_band_prepare xp_hal_power_battery power # Capture the visible header battery value.
 owned xp_native_simple_band_prepare xp_i18n_get i18n # Resolve the frozen screen title before transfer.
-owned xp_native_simple_band_prepare xp_details_paint page_render # Check the borrowed preview page and scan it for band recording or paint both buffered passes.
 owned xp_native_definition_band_battery xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
 owned xp_native_definition_band_prepare xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
 owned xp_native_definition_band_title xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
@@ -540,7 +539,6 @@ owned xp_native_toolbar_prepare xp_ui_plan_triangle ui_plan # The SDK polygon ta
 owned xp_native_dialog_begin xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_simple_band_prepare xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_simple_band_prepare xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
-owned xp_native_simple_band_prepare xp_ui_plan_page_source ui_plan # Record the first HTML page into the Details display plan.
 import freeink_x3_reverse_columns # X3 transfer copies the requested columns of each borrowed native row before return.
 # Recorded presentations hand their immutable drawing operands to the visit-owned column history.
 owned xp_native_simple_band_prepare xp_app_column_damage app # Resolve the damage window while holding the render lock.
@@ -631,36 +629,36 @@ owned xp_native_simple_band_prepare xp_font_files_cancel ui_plan # Release unbou
 owned xp_native_simple_band_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 import XP_XTC_PHYSICAL # XTC progress read and file release, source identity, display geometry and mapped chapter hints. No Rust targets in the default build.
 # Catalog Details owns the scene and input in Rust. SDK storage stays under the render lock.
-rustslot Details.PresentationSource.replay xp_details_replay # The surface lends the current receipt until forget under the render lock.
-rustslot Details.DetachedRows.band xp_details_band # Borrow one logical strip from the captured cover list until the next operation.
-rustslot Details.DetachedRows.prepare xp_details_prepare # Rebuild the copied list while the temporary file is pinned.
-rustslot Details.DetachedRows.releasePixels xp_details_release_pixels # Keep the temporary file and recipe for a repeated sleep preparation.
-rustslot Details.DetachedRows.release xp_details_release # Return the file loan, release the list and free the loan storage once.
-import xp_native_details_loan # Borrow only the current Details commands and resource facts under the render lock.
-import xp_native_details_unlink # Return the temporary file to its live owner or remove the transferred file before list release.
-import xp_native_details_release # Free the native path storage after the detached list has been released.
+rustslot Details.PresentationSource.replay xp_details_replay # The page lends the current receipt until forget under the render lock.
+import xp_native_details_operands # Borrow the cover path and the first preview page of the surface under the render lock.
+import xp_native_details_cover # Decode one bounded cover into an owned crop, or refuse.
+import xp_native_details_cover_free # Free the decoded crop of one cover.
+import xp_native_details_placeholder # Draw the placeholder of a missing cover into the recording plan.
+owned xp_native_details_placeholder xp_font_scanning font_runtime # Validate the current glyph target.
+owned xp_native_details_placeholder xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
+owned xp_native_details_placeholder xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
+import xp_native_details_lend # Pin the file of a temporary cover for one sleep copy.
+import xp_native_details_unlend # Return the file to its live page, or remove the file of a page that is gone.
 import xp_native_details_surface # Construct the SDK cover path and empty HtmlPages. The page owns the result.
 import xp_native_details_pages # Clear and borrow the preview page storage for synchronous layout.
 import xp_native_details_first # Release all but the first styled preview page.
-import xp_native_details_forget # Withdraw the X3 receipt before rebuilding or exiting.
 import xp_native_details_drop # Release the SDK resources, moving a loaned cover to detached sleep rows.
 # Details uses the same decoder factory for a live cover and its detached sleep image.
 # The decoder vtables include dimension checks even though the preview has a fixed crop.
-owned xp_native_simple_band_prepare xp_book_image_decoder book # Select the decoder for the cover path.
-owned xp_native_simple_band_prepare xp_book_image_dimensions book # Validate dimensions in the decoder vtable.
-owned xp_native_simple_band_prepare xp_book_image_yield book # Yield while decoding the cover.
-owned xp_native_simple_band_prepare xp_book_jpeg book # Decode the borrowed JPEG cover.
-owned xp_native_simple_band_prepare xp_gif_frame gif # Decode the GIF cover into the crop.
-owned xp_native_simple_band_prepare xp_gif_inspect gif # Read the GIF header before rendering.
-owned xp_native_simple_band_prepare xp_image_cache_begin image # Start the cover cache write.
-owned xp_native_simple_band_prepare xp_image_destroy image # Drop the decoder workspace.
-owned xp_native_simple_band_prepare xp_image_finish image # Finish the scaled cover.
-owned xp_native_simple_band_prepare xp_image_init image # Initialize the cover converter.
-owned xp_native_simple_band_prepare xp_image_prepare image # Prepare the converter for the crop.
-owned xp_native_simple_band_prepare xp_image_row image # Process each decoded cover row.
-owned xp_native_simple_band_prepare xp_png_dimensions image # Read PNG dimensions through the decoder vtable.
-owned xp_native_simple_band_prepare xp_png_render image # Decode the PNG cover.
-owned xp_native_simple_band_prepare xp_font_frame_end font_runtime # Release the detached preview scan after sleep replay.
+owned xp_native_details_cover xp_book_image_decoder book # Select the decoder for the cover path.
+owned xp_native_details_cover xp_book_image_dimensions book # Validate dimensions in the decoder vtable.
+owned xp_native_details_cover xp_book_image_yield book # Yield while decoding the cover.
+owned xp_native_details_cover xp_book_jpeg book # Decode the borrowed JPEG cover.
+owned xp_native_details_cover xp_gif_frame gif # Decode the GIF cover into the crop.
+owned xp_native_details_cover xp_gif_inspect gif # Read the GIF header before rendering.
+owned xp_native_details_cover xp_image_cache_begin image # Start the cover cache write.
+owned xp_native_details_cover xp_image_destroy image # Drop the decoder workspace.
+owned xp_native_details_cover xp_image_finish image # Finish the scaled cover.
+owned xp_native_details_cover xp_image_init image # Initialize the cover converter.
+owned xp_native_details_cover xp_image_prepare image # Prepare the converter for the crop.
+owned xp_native_details_cover xp_image_row image # Process each decoded cover row.
+owned xp_native_details_cover xp_png_dimensions image # Read PNG dimensions through the decoder vtable.
+owned xp_native_details_cover xp_png_render image # Decode the PNG cover.
 # W3 inbound server. All buffer loans end on return.
 import XP_WEB_PAGES # Immutable compressed asset spans and tags. No functions.
 import hal_web_accept # lwIP socket operation. No Rust callback.

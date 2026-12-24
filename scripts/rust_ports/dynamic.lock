@@ -1,10 +1,6 @@
 Catalog.PresentationSource.replay xp_catalog_replay
 Crash.PresentationSource.replay xp_crash_replay
 Detached.PresentationRows.paint xp_detached_paint
-Details.DetachedRows.band xp_details_band
-Details.DetachedRows.prepare xp_details_prepare
-Details.DetachedRows.release xp_details_release
-Details.DetachedRows.releasePixels xp_details_release_pixels
 Details.PresentationSource.replay xp_details_replay
 Dialog.PresentationSource.replay xp_dialog_replay
 Dictionary.DisplaySource.paint xp_dictionary_feed

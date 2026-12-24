@@ -20,7 +20,11 @@ use xp_ui::{
     utility::{self as ui, Feedback, State},
 };
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
 mod replay;
 
 const COMMANDS: u16 = 23;
@@ -49,7 +53,6 @@ extern "C" {
     fn xp_native_details_drop(surface: *mut c_void);
     fn xp_native_details_pages(surface: *mut c_void) -> *mut c_void;
     fn xp_native_details_first(surface: *mut c_void);
-    fn xp_native_details_forget(surface: *mut c_void);
     #[cfg(not(feature = "band-only"))]
     fn xp_native_details_buffered(
         surface: *mut c_void,
@@ -145,6 +148,12 @@ struct Page {
     labels: UnsafeCell<Labels>,
     arena: Buffer,
     show_cover: bool,
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "app-test")
+    ))]
+    record: UnsafeCell<MaybeUninit<replay::Record>>,
 }
 
 #[inline(never)]
@@ -218,7 +227,7 @@ impl View for Page {
     }
     fn exit(&self) {
         unsafe {
-            xp_native_details_forget(self.surface.0);
+            self.forget();
             (self.app.epub.log)(
                 0,
                 abi::Text::from_bytes(b"ACT"),
@@ -311,9 +320,18 @@ impl View for Page {
 }
 
 impl Page {
+    /// Before the labels or the commands change.
+    unsafe fn forget(&self) {
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "app-test")
+        ))]
+        replay::forget(self.record.get().cast());
+    }
     unsafe fn paint(&self) -> bool {
         let surface = self.surface.0;
-        xp_native_details_forget(surface);
+        self.forget();
         let labels = &*self.labels.get();
         let commands = self.arena.as_ptr().cast::<Command>();
         let first = commands.add(COMMANDS as usize).cast::<Interaction>();
@@ -377,35 +395,28 @@ impl Page {
             });
             (self.app.resources.refresh)(scene.refresh);
         };
-        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "app-test")
+        ))]
         {
-            use crate::app::scene;
-            // The scan must outlive the installed band frame, even on refusal.
-            #[repr(C)]
-            struct Bands {
-                labels: *const *const u8,
-                fonts: *mut *const crate::font_registry::Owner,
-                font: i32,
+            let operands = replay::Operands::new(surface, strings);
+            let commands = core::slice::from_raw_parts_mut(commands, scene.command_count.into());
+            if operands.has_page() {
+                let font = crate::app::epub::details::preview_font(self.app);
+                for command in commands.iter_mut().filter(|c| c.resource == replay::HTML) {
+                    command.font = font;
+                }
             }
-            let mut fonts = ptr::null();
-            let args = Bands {
-                labels: strings.as_ptr(),
-                fonts: &mut fonts,
-                font: if labels.html {
-                    crate::app::epub::details::preview_font(self.app)
-                } else {
-                    0
-                },
-            };
-            let frame = replay::prepare(surface, &args, &scene, ptr::null_mut());
-            if !frame.is_null() {
+            if let Some(shown) = replay::show(self.app, &operands, commands) {
                 publish();
-                scene::xp_native_simple_band_release(frame);
-            }
-            if !fonts.is_null() {
-                crate::font_runtime::end(fonts)
-            }
-            if !frame.is_null() {
+                shown.finish(
+                    self.record.get().cast(),
+                    surface,
+                    operands,
+                    commands.as_ptr(),
+                );
                 return true;
             }
         }

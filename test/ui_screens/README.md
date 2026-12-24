@@ -405,8 +405,8 @@ case executes on one `ui_oracle` image with a small QEMU plugin
 
 The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts. The first set, for step 39,
-had 501 of 1,893 cases and 22 % of the recorded time. With the groups that were
-added since then it has 563 of 1,681 and 27 %.
+had 501 of 1,893 cases and 22 % of the recorded time. The set for step 44 comes
+from a new recording and has 547 of 1,681 cases and 20 %.
 
 **What is weaker.** The set repeats code, not states. A fault that needs a rare
 combination of theme, orientation, polarity and data, and no other code block,
@@ -422,7 +422,7 @@ until the next recording.
 ```sh
 python3 test/ui_screens/core_set.py record --build BUILD --emulator-identity EMULATOR_JSON --out OUT --jobs 4
 python3 test/ui_screens/core_set.py derive OUT/records --elf BUILD/firmware.elf \
-  --emulator-identity EMULATOR_JSON --step 39 --revision COMMIT
+  --emulator-identity EMULATOR_JSON --step 44 --revision COMMIT
 ```
 
 - The selector refuses a set that is more than eight steps older than the

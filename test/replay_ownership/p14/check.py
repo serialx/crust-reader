@@ -1,5 +1,9 @@
-"""Exercise the stored Home callback with native recording and real repeat capture."""
-import os
+"""Exercise the first paint, the replay, the sleep copy and the restore of Home in home/bands.rs.
+
+The file is the shipping text. The list frame, its leaves and the artwork are stand-ins. The frame has
+its own tests in p33. With --faults, also check that seeded defects in the shipping text fail.
+"""
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 import subprocess
 import sys
@@ -8,52 +12,59 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE.parent))
-from p03.check import H9, definition, fixture, replace_once
+from kept.check import replace_once  # noqa: E402
+
+BANDS = ROOT / "rust/crates/xp-ffi/src/app/home/bands.rs"
+MODULES = "mod art;\nmod navigation;\npub(super) use navigation::handoff;\n"
+FAULTS = (
+    ("another replay is current", "source.replay as usize != xp_home_replay as *const () as usize", "false"),
+    ("a refused restore drops the popups", "            receipt.write(shown);\n", ""),
+    ("the restore shows the popups", "shown.without_popups()", "shown"),
+    ("a copy keeps the masks of the visit", "        home.release_masks();\n", ""),
+    ("a failed sleep copy has no other plan", "if repeat && !out.is_null() && copy(home, memo, out) {\n        return true;\n    }",
+     "if repeat && !out.is_null() {\n        return copy(home, memo, out);\n    }"),
+    ("a copy without a repeat can repeat", "if repeat && !out.is_null() && copy(", "if !out.is_null() && copy("),
+    ("a missing glyph keeps the title", "            cut.write(Command::default());\n", ""),
+    ("the title has no font table", "        (*cut).generation = fonts.epoch();\n", ""),
+    ("a replay cuts the title again", "        cut: ptr::null_mut(),\n    };", "        cut: ptr::dangling_mut(),\n    };"),
+    ("the next update shows the old clock", "        memo: Memo::default(),", "        memo: ptr::read(ptr::addr_of!((*slot).memo)),"),
+    ("popups cannot open above Home", "popups: true,", "popups: false,"),
+)
 
 
-def build(work):
-    fake = replace_once(fixture(work), "bool install() { return true; }", """
-        bool install() { return scenario != "install"; }
-        void publishRecord() { renderer.current = &history->source; }
-        uint32_t homePlanSignature() const { return scenario == "digest" ? 42 : 41; }
-        void homeWindow(void*) {}
-        XpUiPlan* recordingList() { return nullptr; }
-        """)
-    fake = replace_once(fake, "int angle = 1;", """
-        int angle = 1;
-        int getScreenWidth() { return 32; }
-        int getScreenHeight() { return 24; }
-        """)
-    (work / "fixture.inc").write_text(fake)
-    chrome = (ROOT / "src/components/ListBandChrome.cpp").read_text()
-    (work / "home.inc").write_text("\n".join([
-        chrome[chrome.index("bool recordHomeArt("):chrome.index("}  // namespace")],
-        *(definition(chrome, 'extern "C" ' + name + '(') for name in (
-            "const void* xp_native_home_current", "void* xp_native_home_band_prepare",
-            "bool xp_native_home_band_replay", "void xp_native_home_band_release",
-            "void xp_native_home_restore_cover_underlay", "void xp_native_home_band_forget"))]))
-    rust = ROOT / "rust/crates"
-    bands = (rust / "xp-ffi/src/app/home/bands.rs").read_text()
-    # H9 has a shorter status sample and 64-bit pointers. Check its prefix in Home.cpp.
-    bands = bands[bands.index("type Raw"):bands.index("pub(super) struct Metrics")] + \
-        bands[bands.index("struct Bindings"):bands.index("fn ribbon_spans")]
-    bands = replace_once(bands, "MaybeUninit<u32>; 13", "MaybeUninit<u64>; 9")
-    bands = replace_once(bands, "[Command; 2]", "[u64; 10]")
-    bands = replace_once(bands, "align_of::<Command>()", "align_of::<u64>()")
-    (work / "bands.rs").write_text(bands)
-    (work / "scene.rs").write_text((rust / "xp-ui/src/scene.rs").read_text())
-    (work / "probe.rs").write_text((HERE / "probe.rs").read_text())
-    lib = work / "probe.a"
-    subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-Cpanic=abort",
-                    work / "probe.rs", "-o", lib], check=True, cwd=ROOT / "rust")
-    exe = work / "probe"
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-DFREEINK_DEVICE_X3=1",
-                    "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "rust/crates/xp-ffi/include",
-                    "-I", ROOT / "freeink-sdk/libs/ui/FreeInkUI/include", "-I", work, "-I", H9,
-                    HERE / "Home.cpp", lib, "-o", exe], check=True)
-    subprocess.run([exe], check=True, timeout=10)
+def run(library, work, fault=None):
+    text = replace_once(BANDS.read_text(), MODULES, "use crate::art;\n")
+    # The host has 64-bit pointers.
+    text = replace_once(text, "size_of::<[Command; 2]>()", "size_of::<[u64; 10]>()")
+    text = replace_once(text, "align_of::<Command>()", "align_of::<u64>()")
+    if fault:
+        text = replace_once(text, *fault)
+    (work / "bands.rs").write_text(text)
+    rustc = ["rustc", "--edition=2021", "-Awarnings", "-Copt-level=0"]
+    (work / "probe.rs").write_text((HERE / "probe.rs").read_text().replace("/bands.rs", str(work / "bands.rs")))
+    subprocess.run([*rustc, work / "probe.rs", "--extern", f"xp_ui={library}", "-o", work / "probe"],
+                   check=True, cwd=ROOT / "rust")
+    return subprocess.run([work / "probe"], timeout=20, capture_output=bool(fault)).returncode
+
+
+def detects(library, directory, index):
+    name, *fault = FAULTS[index]
+    work = Path(directory) / str(index)
+    work.mkdir()
+    return None if run(library, work, fault) else name
 
 
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
-        build(Path(directory))
+        work = Path(directory)
+        library = work / "libxp_ui.rlib"
+        (work / "ui.rs").write_text(f'#[path = "{ROOT / "rust/crates/xp-ui/src/scene.rs"}"]\npub mod scene;\n')
+        subprocess.run(["rustc", "--edition=2021", "-Awarnings", "--crate-type=rlib", "--crate-name=xp_ui", work / "ui.rs",
+                        "-o", library], check=True, cwd=ROOT / "rust")
+        if run(library, work):
+            raise SystemExit("Home failed")
+        faults = range(len(FAULTS)) if "--faults" in sys.argv else ()
+        with ThreadPoolExecutor(4) as pool:
+            missed = [name for name in pool.map(lambda index: detects(library, directory, index), faults) if name]
+        if missed:
+            raise SystemExit(f"Undetected: {missed}")

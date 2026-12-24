@@ -475,36 +475,17 @@ impl Home {
                 frame.paint.refresh_paths(self.services);
             }
         }
-        let scene = SceneView {
-            commands: frame.commands.as_ptr(),
-            text: core::ptr::null(),
-            interactions: core::ptr::null(),
-            generation: 1,
-            command_count,
-            text_len: 0,
-            interaction_count: 0,
-            refresh: 0,
-            reserved: 0,
-        };
         let mut context = PaintContext {
             state: &mut frame.paint,
             identities,
             services: self.services,
         };
-        let resources = Paint {
-            context: (&mut context as *mut PaintContext<'_>).cast(),
-            clear: None,
-            text: None,
-            resource_valid: Some(PaintContext::valid),
-            resource: Some(PaintContext::paint),
-        };
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         let band = if _redraw_cover {
-            let slot = cut
-                .as_mut()
-                .map_or(core::ptr::null_mut(), core::ptr::from_mut);
+            let fit = cut.as_mut().zip(metrics.as_ref());
+            let commands = &frame.commands[..usize::from(command_count)];
             let Some(band) =
-                (unsafe { bands::prepare(&scene, &resources, self, &mut frame.history, slot) })
+                (unsafe { bands::prepare(commands, &mut context, self, &mut frame.history, fit) })
             else {
                 self.reject();
                 return None;
@@ -528,7 +509,7 @@ impl Home {
         let buffered = band.is_none();
         #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
         let buffered = true;
-        if buffered && unsafe { crate::app::scene::paint(self.services, &scene, &resources) } == 0 {
+        if buffered && !paint_buffered(&frame.commands, command_count, &mut context) {
             self.reject();
             return None;
         }
@@ -542,8 +523,8 @@ impl Home {
         };
         unsafe { (self.services.refresh)(refresh as u8) };
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-        if band.is_some() {
-            drop(band);
+        if let Some(band) = band {
+            band.finish();
             frame.paint.buffer = None;
             frame.paint.buffer_stored = false;
             frame.paint.cover_rendered = false;
@@ -743,6 +724,35 @@ impl PaintState {
         }
         prepared
     }
+}
+
+/// Draw the scene into the framebuffer.
+#[inline(never)]
+fn paint_buffered(
+    commands: &[Command],
+    command_count: u16,
+    context: &mut PaintContext<'_>,
+) -> bool {
+    let scene = SceneView {
+        commands: commands.as_ptr(),
+        text: core::ptr::null(),
+        interactions: core::ptr::null(),
+        generation: 1,
+        command_count,
+        text_len: 0,
+        interaction_count: 0,
+        refresh: 0,
+        reserved: 0,
+    };
+    let services = context.services;
+    let resources = Paint {
+        context: core::ptr::from_mut(context).cast(),
+        clear: None,
+        text: None,
+        resource_valid: Some(PaintContext::valid),
+        resource: Some(PaintContext::paint),
+    };
+    unsafe { crate::app::scene::paint(services, &scene, &resources) != 0 }
 }
 
 struct PaintContext<'a> {

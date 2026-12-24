@@ -270,21 +270,9 @@ impl Host<'_> {
                 };
                 return Some(());
             }
-            "clear" => {
-                if mode != "wrong" {
-                    r.clear(|empty| {
-                        assert!(empty.layers.iter().all(Option::is_none));
-                        print!(" restore");
-                        mode != "fail"
-                    });
-                }
-                return Some(());
-            }
             "window" => {
                 if self.can_window() {
-                    if mode != "home" {
-                        r.windows = true;
-                    }
+                    r.windows = true;
                     match mode {
                         "underlay" => {
                             self.columns(Screen::Underlay, false, 0, 0);
@@ -311,15 +299,6 @@ impl Host<'_> {
                         }
                     }
                 }
-                let f = &replay.feed.frame;
-                print!(
-                    " home{}",
-                    if self.pixel() {
-                        f.plans.list.signature(OFFSET ^ u32::from(f.plans.invert))
-                    } else {
-                        0
-                    }
-                );
                 return Some(());
             }
             "outside" => {

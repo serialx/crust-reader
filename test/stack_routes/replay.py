@@ -40,7 +40,7 @@ FEED = "DisplaySource.paint"
 PLANE = "DisplayPlaneSource.paint_plane"
 FROZEN = ("band", "release", "redrawScratch", "planBytes")
 OPTIONAL = ("prepare", "releasePixels")
-LIST_DELIVERY = {"TextSettings", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP, xtc.GROUP} | set(owners.KO)
+LIST_DELIVERY = {"TextSettings", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP, xtc.GROUP} | set(owners.KO)
 LIMITS = {"loop": 8192, "render": 6656}
 # Only a kept list lends rows with this copy, so no general site reaches it. kept_routes.py follows it.
 KEPT = {"KeptList." + PAINT: kept_routes.LIST[1]}
@@ -550,29 +550,15 @@ def home_services(functions, work):
 
 
 def home_icon_site(block, sites):
-    # bands/sleep.rs:96 inlines without a line number in the X3 ELF.
-    # The resource pointer loads word 20. Only the icon byte load can
-    # intervene between the target load and the register call. objdump can
+    # bands/art.rs: record. The resource pointer loads word 20, and only the
+    # operands of the icon load between that and the register call. objdump can
     # append an address that it guessed from an earlier lui.
     pattern = (r"\blw\s+(\w+),80\(\w+\)(?:\s+# [^\n]*)?\n"
-               r"(?:\w+:\s+\w+\s+lbu\s+a0,4\(\w+\)\n)?"
+               r"(?:\w+:\s+\w+\s+(?:lw\s+(?!\1,)a[0-7],\d+\(\w+\)|(?:zext\.b|mv)\s+(?!\1,)a[0-7],\w+)\n){0,4}"
                r"(\w+):\s+\w+\s+jalr\s+\1$")
     pcs = [pc for _, pc in re.findall(pattern, block, re.M)]
     require(len(pcs) == 1 and pcs[0] in {pc for pc, _, _ in sites}, "Missing Home icon draw")
     return pcs
-
-
-def home_kind_site(block, elf):
-    # The other register jump in the recorder is the local five-way Kind
-    # match (bands/sleep.rs:7-13). Verify all destinations in this function.
-    matches = re.findall(r"\blbu\s+a1,8\(a1\)\n.*slli\s+a1,a1,0x2\n.*\n"
-                         r".*addi\s+a2,a2,.* # (\w+) <.*\n.*add\s+a1,a1,a2\n.*\n"
-                         r".*lw\s+a1,0\(a1\)\n.*\n.*\n(\w+):\s+\w+\s+jr\s+a1$", block, re.M)
-    require(len(matches) == 1, "Missing Home art switch")
-    address, pc = matches[0]
-    words = _elf_words(elf, int(address, 16), 5)
-    require(words and all(f"\n{word:x}:" in block for word in words), "Nonlocal Home art switch")
-    return pc
 
 
 def adoption_table(body, name):
@@ -703,7 +689,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     if rust_lists:
         receipts[list_frame.KIT] = copies.check(slots[REPLAY])
     chapters = {}  # Direct picker entries, not stored slots.
-    kept_slots, kept_ends, recorded_again = set(), {}, {}
+    kept_slots, kept_ends = set(), {}
     proof = []
 
     @cache
@@ -1033,7 +1019,6 @@ def qualify(out, prefix, native=False, in_memory=False):
             require(list_rows in direct[owners.READER_LIST], "Missing plain reader rows")
             freeze["ReaderList"] = one(anon + "LiveRows::freeze(")
             freeze["Wifi"] = one(anon + "freezeWifi(")
-            freeze["Home"] = one(anon + "freezeHome(")
             freeze.update(RecordedList=one(anon + "freezePaintedRow("), Menu=one(anon + "MenuRows::freeze("),
                           Update=one("deliverUpdateBands(", "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"))
             dialogs = dialog_routes.Routes(direct, one)
@@ -1204,26 +1189,24 @@ def qualify(out, prefix, native=False, in_memory=False):
         for theme in ("BaseTheme", "LyraTheme"):
             edge("Transfer", draw, one(theme + "::drawSubHeader("), "TransferPresentation.cpp:69")
         edge("Transfer", "xp_assets_qr_bitmap", one(anon + "encode(void*, unsigned char const*"), "assets.rs:162")
-        edge("Home", "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-        edge("Home", validate, one(app + "home::bands::valid"), "ListBandPresentation.cpp:497")
-        edge("Home", one("captureListOperands("), one(anon + "homeSleepLeaf("), "SleepListSource.cpp:111")
-        edge("Home", leaf, one(anon + "freezeHomeArt("), "SleepListSource.cpp:188")
-        edge("Home", "xp_native_home_thumbnail_rows", one(app + "home_thumbnail::decode_cover_row"),
-             "RustAppResources.cpp:121")
+        # The live Home and its sleep copy record the same artwork.
         services = home_services(functions, work)
-        edge("Home", app + "home_books::thumbnail", services["thumbnail_path"], "home_books.rs:442")
-        edge("Home", services["thumbnail_path"], "<xp_ffi::app::resources::Text>::receive::sink",
-             "RustAppResources.cpp:247")
-        edge("Home", "<xp_ffi::app::resources::Bitmap>::open", services["bitmap_open"], "resources.rs:267")
-        art = "xp_app_home_record_art"
-        edge("Home", art, services["bitmap_info"], "resources.rs:273")
-        edge("Home", art, services["bitmap_close"], "resources.rs:279")
-        pcs = home_icon_site(blocks[art], traces[art])
-        joined_edges["Home"][art].add(services["icon_draw"])
-        proof.append(dict(caller=art, target=services["icon_draw"], source="bands/sleep.rs:96", pcs=pcs))
-        switch = home_kind_site(blocks[art], (work / "firmware.elf").read_bytes())
+        art, own_leaf = app + "home::bands::art::record", app + "scene::list::leaves::draw"
+        icon = home_icon_site(blocks[art], traces[art])
+        for group in ("Home", list_frame.KIT):
+            edge(group, "xp_native_home_thumbnail_rows", one(app + "home_thumbnail::decode_cover_row"),
+                 "RustAppResources.cpp:121")
+            edge(group, app + "home_books::thumbnail", services["thumbnail_path"], "home_books.rs:442")
+            edge(group, services["thumbnail_path"], "<xp_ffi::app::resources::Text>::receive::sink",
+                 "RustAppResources.cpp:247")
+            edge(group, "<xp_ffi::app::resources::Bitmap>::open", services["bitmap_open"], "resources.rs:267")
+            edge(group, art, services["bitmap_info"], "resources.rs:273")
+            edge(group, art, services["bitmap_close"], "resources.rs:279")
+            joined_edges[group][art].add(services["icon_draw"])
+            edge(group, own_leaf, app + "home::bands::art::detached", "scene/list/leaves.rs:")
+        proof.append(dict(caller=art, target=services["icon_draw"], source="bands/art.rs:", pcs=icon))
         bound = {pc for r in proof if r["caller"] == art for pc in r["pcs"]}
-        require({pc for pc, _, _ in traces[art]} == bound | {switch}, "Unbound Home art callback")
+        require({pc for pc, _, _ in traces[art]} == bound, "Unbound Home art callback")
         edge("RecordedList", leaf, one("freezeStatusPreview("), "SleepListSource.cpp:188")
         remap = anon + "describeRemapCaption("
         edge("RecordedList", leaf, one(remap, "SleepListLeaf const&)"), "SleepListSource.cpp:188")
@@ -1476,7 +1459,7 @@ def qualify(out, prefix, native=False, in_memory=False):
 
         def outgoing(n, visitor=visitor, copied=False):
             if root in kept_routes.RUST:
-                known = kept_routes.recording(root, n, direct[n], recorded_again.get(root, ()))
+                known = kept_routes.recording(root, n, direct[n])
                 if known is not None:
                     return known
             if n == root and group in list_frame.SCREENS and (visitor or late):
@@ -1551,7 +1534,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             if n == record:
                 if group == "Details":
                     return {copied_list if copied or repeat or root != "xp_details_replay" else freeze["Details"]}
-                if repeat and (group in ("RecordedList", "Menu", "Update", "Home", "ReaderList", xtc.GROUP) or group in owners.KO):
+                if repeat and (group in ("RecordedList", "Menu", "Update", "ReaderList", xtc.GROUP) or group in owners.KO):
                     return {freeze[group], copied_list}  # Shared SleepList::freeze for an owned label.
                 return {freeze[recorder]} if recorder in freeze else set(freeze.values())
 
@@ -1601,7 +1584,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                     return {frozen_release}
                 if n == details and visitor:
                     children.add(visitor)
-            if joined and not repeat and (group in ("RecordedList", "Menu", "Update", "Home", "ReaderList") or group in owners.KO):
+            if joined and not repeat and (group in ("RecordedList", "Menu", "Update", "ReaderList") or group in owners.KO):
                 children.discard(capture_list)
                 if group == "RecordedList" and n == leaf:
                     # RustActivityAdapter.cpp:325-333 handles the header
@@ -1636,7 +1619,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                     for _, funcs, _ in traces[n])):
                 children.add(visitor)
             # A new Rust owner can also call the visitor directly.
-            if slot and not native and visitor and n == root and group not in arms and group not in {"Home", *list_frame.SCREENS}:
+            if slot and not native and visitor and n == root and group not in arms and group not in list_frame.SCREENS:
                 if traces[n]:
                     children.add(visitor)
             for site in sites.get(n, ()):
@@ -1750,6 +1733,9 @@ def qualify(out, prefix, native=False, in_memory=False):
                 nested.update(dialogs.parents(behind, group in list_frame.COPIES))
             stored, own = copies.endings(behind, group, root, size)
             nested, tails = list_frame.Lazy({**nested, **stored}), {**tails, **own}
+            if group in list_frame.PLAIN:
+                tails[list_frame.RECORD, popups.RECORD_POPUP] = recorded(
+                    list_frame.RECORD, frozenset((popups.DIALOG,)))
         # The page level draws messages and progress over the end page, never options.
         # A kept list holds a copy of its options (kept_list.rs: own_options). The same
         # painter draws it, so it is charged like the options of a live list.
@@ -1758,7 +1744,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         above = {**above, **list_uploads}
         if root in kept_routes.RECORDED:
             # A list with options on it is not kept (scene/list/memo.rs: keep).
-            above[list_frame.RECORD, popups.RECORD_POPUP] = recorded(list_frame.RECORD, frozenset((popups.LIVE, popups.SAVED)))
+            above[list_frame.RECORD, popups.RECORD_POPUP] = recorded(list_frame.RECORD, frozenset((popups.DIALOG,)))
         return continuations(root, outgoing, lambda n: None if n in resident_edges else terminal(n),
                              size, symbols if slot else {adapter}, feed, file_edges | above | tails, nested)
 
@@ -1872,6 +1858,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         kept_ports = {kind: names - set(receipts["popup"].values()) for kind, names in kept_ports.items()}
         kept_ends.update(kept_routes.chunks(direct, descend, size))
         kept_ends.update(kept_routes.card(direct, physical["roots"], frames))
+        kept_routes.check_options()
         kept_lists, receipts["KeptList"] = kept_routes.owners(functions, (work / "firmware.elf").read_bytes(), kept_ports)
         for name, group in kept_lists.items():
             deliver, strip, where = kept_routes.DELIVERY[name]
@@ -1880,10 +1867,8 @@ def qualify(out, prefix, native=False, in_memory=False):
             require(deliver in direct[lending[-1]] and strip in frames, f"Changed delivery of {name}")
             if name in kept_routes.RECORDED:
                 require(kept_routes.LEND in direct[name], f"Changed rebuild of {name}")
-                chain = recorded_again[name] = kept_routes.again(name, frames, direct)
-                if len(chain) == 3:
-                    callback(*chain[:2], "scene/kept_list.rs:")
-                callback(*chain[-2:], "scene/list/memo.rs:")
+                callback(kept_routes.LEND, closure, "scene/kept_list.rs:")
+                callback(closure, rebuild, "scene/list/memo.rs:")
             for visitor in visitors.values():
                 bind(deliver, visitor, where)
             chapters[group + ".kept.rebuild"] = name
@@ -1910,6 +1895,10 @@ def qualify(out, prefix, native=False, in_memory=False):
 
         kept_rows = list(kept_routes.measure(replay, paths, visitors, kept_lists, (owned,), kept_rebuild,
                                              kept_delivery, size))
+    if rust_lists:
+        list_frame.check_repeat()
+        list_frame.check_plain(paths, direct, {slot.partition(".")[0]: name for slot, name in slots[REPLAY].items()},
+                               owners.OPTION, owners.OPTION_SUBMITTERS, owners.exclusion)
     raw = measured()
     if native:
         report = raw

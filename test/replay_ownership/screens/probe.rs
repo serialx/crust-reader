@@ -14,6 +14,9 @@ extern "C" {
     fn count(blocks: i32);
     fn gone(number: u32);
     fn lend_frame(number: u32, receipt: *const c_void, frame: *mut Raw) -> bool;
+    fn lend_home(number: u32, out: Raw) -> bool;
+    fn extra() -> u16;
+    fn xp_native_sleep_orientation(value: u8);
     fn lend_rows(number: u32, receipt: *const c_void, out: Raw) -> bool;
     fn deliver_rows(rows: Raw, visit: app::scene::list::Use, context: Raw, out: Raw);
     fn shown_source() -> *const c_void;
@@ -136,6 +139,40 @@ mod app {
             extern "C" {
                 pub fn xp_native_source_forget(slot: Raw);
             }
+            /// Home has no option popup. p33 runs the shipping frame that it uses.
+            pub mod memo {
+                use super::{super::kept::{self, Head, Operations}, Raw, Use};
+                #[derive(Clone, Copy)]
+                pub struct Receipt {
+                    pub commands: u16,
+                }
+                #[derive(Clone, Copy)]
+                pub struct Memo {
+                    pub receipt: Receipt,
+                    pub signature: u32,
+                    pub sample: Option<u8>,
+                }
+                pub struct Kept<T> {
+                    pub memo: Memo,
+                    pub operands: T,
+                    orientation: u8,
+                }
+                pub unsafe fn keep<T>(memo: &Memo, operations: &'static Operations, operands: impl FnOnce() -> T) {
+                    let orientation = crate::angle();
+                    kept::keep(kept::Kept::allocate(operations, || Kept { memo: *memo, operands: operands(), orientation }))
+                }
+                pub unsafe fn lend<T>(
+                    head: *mut Head, visit: Use, context: Raw, out: Raw, rebuild: unsafe fn(&Kept<T>, Raw) -> bool,
+                ) -> bool {
+                    let kept = kept::value::<Kept<T>>(head);
+                    let current = crate::angle();
+                    let mut rows = crate::app::epub::render::actions::DetachedRows::EMPTY;
+                    crate::xp_native_sleep_orientation(kept.orientation);
+                    let ready = rebuild(kept, (&raw mut rows).cast());
+                    crate::xp_native_sleep_orientation(current);
+                    ready && crate::app::epub::toolbar_bands::deliver(rows, visit, context, out)
+                }
+            }
             pub mod layers {
                 pub trait Saved {
                     fn raw(&self) -> *const core::ffi::c_void;
@@ -210,6 +247,8 @@ mod app {
         }
         pub struct Home {
             pub slot: *const core::ffi::c_void,
+            pub shown: bands::Slot,
+            pub released: core::cell::Cell<bool>,
             pub services: &'static abi::Resources,
             pub runtime: &'static abi::Runtime,
             pub render: UnsafeCell<Frame>,
@@ -226,11 +265,16 @@ mod app {
             ) {
                 out.write(Self {
                     slot: core::ptr::null(),
+                    shown: bands::Slot::new(0),
+                    released: false.into(),
                     services,
                     runtime,
                     render: Default::default(),
                     identities: Default::default(),
                 })
+            }
+            pub fn release_masks(&self) {
+                self.released.set(true)
             }
             pub fn prepare_scene(
                 &self,
@@ -258,47 +302,30 @@ mod app {
                 #[derive(Clone, Copy)]
                 pub struct Widths;
             }
-            pub struct Receipt {
-                pub signature: u32,
+            use crate::app::scene::list::memo::{Memo, Receipt};
+            pub struct Slot {
+                pub memo: Memo,
             }
-            pub static SIGNATURE: Receipt = Receipt { signature: 77 };
-            /// The receipt of the harness has the place of the signature elsewhere.
-            pub struct Slot(*const c_void);
             impl Slot {
-                fn as_ptr(&self) -> Pointer {
-                    Pointer(self.0)
+                pub fn new(commands: u16) -> Self {
+                    Self { memo: Memo { receipt: Receipt { commands }, signature: 77, sample: Some(5) } }
                 }
             }
-            #[derive(Clone, Copy)]
-            pub struct Pointer(*const c_void);
-            impl Pointer {
-                fn cast(self) -> *const c_void {
-                    self.0
-                }
-            }
-            impl core::ops::Deref for Pointer {
-                type Target = Receipt;
-                fn deref(&self) -> &Receipt {
-                    &SIGNATURE
-                }
-            }
-            unsafe fn current(home: &Home) -> Option<Slot> {
-                (crate::shown_source() == home.slot).then_some(Slot(home.slot))
-            }
-            struct Delivery {
-                slot: *const c_void,
+            struct Published<'a> {
+                receipt: &'a mut Receipt,
+                source: *const c_void,
                 signature: u32,
-                visit: Use,
-                context: Raw,
-                out: Raw,
-                repeat: bool,
+                popups: bool,
             }
-            impl Delivery {
-                unsafe fn replay(self, home: &Home, count: u16) -> bool {
-                    assert!(self.signature == 77 && !self.out.is_null() && !self.repeat);
-                    let _ = home;
-                    crate::lend_rows(u32::from(count) + 60, self.slot, self.out)
-                }
+            unsafe fn current(home: &Home) -> Option<NonNull<Slot>> {
+                (crate::shown_source() == home.slot).then_some(NonNull::from(&home.shown))
+            }
+            unsafe fn replay(
+                home: &Home, published: Published<'_>, sample: &mut Option<u8>, visit: Use, _: Raw, out: Raw,
+            ) -> bool {
+                assert!(published.signature == 77 && published.source.is_null() && !published.popups);
+                assert!(*sample == Some(5) && visit.is_none() && !out.is_null() && home.released.get());
+                crate::lend_home(u32::from(published.receipt.commands) + 60, out)
             }
             include!(concat!(env!("WORK"), "/home.rs"));
         }
@@ -570,6 +597,8 @@ mod app {
         let paths = home::BOOKS.iter().take(books.into()).map(|b| home::Identity { path: resources::Text::copy(b) });
         Box::into_raw(Box::new(home::Home {
             slot,
+            shown: home::bands::Slot::new(u16::from(books) + crate::extra()),
+            released: false.into(),
             services: &SERVICES,
             runtime: &abi::Runtime,
             render: frame.into(),

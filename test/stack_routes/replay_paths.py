@@ -144,8 +144,7 @@ KO_SETTINGS = (
 LOAD_COVERS = RENDER + ("<xp_ffi::app::home::Home>::load_covers",)
 PROGRESS = ("<xp_ffi::app::abi::Resources>::popup_progress",) + OVER_BANDS
 RESTORE = (
-    "xp_native_home_restore_cover_underlay",
-    "restorePopupUnderlay(GfxRenderer&, PresentationSource const*)",
+    owners.HOME_RESTORE,
     "xp_screen_redraw",
     popups.VISIT,
 )

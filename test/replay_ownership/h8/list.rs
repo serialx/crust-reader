@@ -34,13 +34,6 @@ pub struct Receipt {
 }
 
 impl Receipt {
-    pub fn clear(&mut self, restore: impl FnOnce(&Self) -> bool) {
-        let saved = std::mem::take(&mut self.layers);
-        if !restore(self) {
-            self.layers = saved;
-        }
-    }
-
     fn propose(&self, request: Request, host: &Host) -> Option<(usize, Entry)> {
         let count = self.layers.iter().take_while(|p| p.is_some()).count();
         let last = count.checked_sub(1).and_then(|i| self.layers[i]);

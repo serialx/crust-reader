@@ -13,7 +13,6 @@ struct SleepListLeaf {
   const char* labels[4]{};
   union {
     freeink::ui::BitmapRef icon{};
-    XpHomeSleepArt home;
     uint32_t iconId;
     struct {
       void* (*acquire)(GfxRenderer&, const XpUiCommand&, const SleepListLeaf&);

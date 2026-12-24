@@ -80,7 +80,7 @@ BYTES = (RECORD + "::{closure#", OVER + OPERATIONS["planBytes"] + "::{closure#")
 
 # Every live visit of these lists replays a receipt that publishes its popup and
 # has no lent raster below it, so Take always succeeds. check_takes() proves it.
-TAKES = {"TextSettings", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList",
+TAKES = {"TextSettings", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "ReaderList",
          "XtcChapters"}
 UNPUBLISHED = {  # Frames that keep their popup: a copy, or the viewer.
     "src/activities/util/ViewerBands.cpp": 1,

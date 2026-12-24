@@ -26,14 +26,19 @@ PORT, RELEASE = "OwnedPresentation.rows", "OwnedPresentation.destroy"
 # The two modules lend the frozen rows with their own function and their own copy of a strip.
 READER = ("xp_ffi::app::epub::toolbar_bands::direct::deliver", toolbar.PAINT, "toolbar_bands/direct.rs:")
 LIST = ("xp_ffi::app::scene::kept_list::deliver", "xp_kept_list_paint", "scene/kept_list.rs:")
-DELIVERY = {name: READER if group in ("Home", "ReaderList") else LIST for name, group in RUST.items()}
+DELIVERY = {name: READER if group == "ReaderList" else LIST for name, group in RUST.items()}
 # Lists that the Rust list frame records again. memo.rs: lend gives lend_recorded a closure, which
 # calls the stored rebuild function of the list. The function gives its frame back before the rows are lent.
 MEMO = "xp_ffi::app::scene::list::memo::lend::<{}>::{{closure#0}}"
 LEND = "xp_ffi::app::scene::kept_list::lend_recorded"
 # Name of the rows function: the closure (MEMO.format of the operands) and the rebuild function.
 DIALOG = "xp_ffi::app::startup::replay::dialog::kept::"
-RECORDED = {"xp_delete_kept_rows": (MEMO.format(DIALOG + "Question"), DIALOG + "rebuild")}
+NAVIGATION = "xp_ffi::app::home::bands::navigation::"
+RECORDED = {"xp_delete_kept_rows": (MEMO.format(DIALOG + "Question"), DIALOG + "rebuild"),
+            "xp_home_kept_rows": (MEMO.format(NAVIGATION + "Navigation"),
+                                  f"<{NAVIGATION}xp_home_kept_rows::{{closure#0}} as core::ops::function::FnOnce<"
+                                  f"(&xp_ffi::app::scene::list::memo::Kept<{NAVIGATION}Navigation>, "
+                                  "*mut core::ffi::c_void)>>::call_once")}
 
 
 def lending(name):
@@ -41,22 +46,10 @@ def lending(name):
     return (name, LEND) if name in RECORDED else (name,)
 
 
-def again(name, frames, direct):
-    """The functions from the one that lends the rows to the one that records them.
-
-    The compiler joins the closure with lend_recorded while one list alone uses it.
-    """
-    closure, rebuild = RECORDED[name]
-    if closure in frames:
-        return LEND, closure, rebuild
-    others = {n for n, children in direct.items() if LEND in children} - {name}
-    require(not others, f"Missing {closure}, but {sorted(others)} lend their rows too")
-    return LEND, rebuild
-
-
-def recording(name, n, below, chain=()):
+def recording(name, n, below):
     """The calls of a kept list while it records its rows again, or None outside of its own steps."""
-    steps = {a: {b} for a, b in zip(chain, chain[1:])} or {name: set()}
+    closure, rebuild = RECORDED.get(name, (None, None))
+    steps = {LEND: {closure}, closure: {rebuild}} if closure else {name: set()}
     if n not in steps:
         return None
     return below - {DELIVERY[name][0]} | steps[n]  # The visitor runs after the rebuild.
@@ -66,6 +59,15 @@ def recording(name, n, below, chain=()):
 # menu or list slot (replay_owners.py: exclusion). overlay.rs: submit makes a
 # layer instead when an owned screen is shown.
 NEVER = (popups.ASK,)
+
+
+def check_options(root=ROOT):
+    """A list of the Rust frame is never kept with options above it, only with messages."""
+    memo, layers = (" ".join((root / "rust/crates/xp-ffi/src/app/scene/list" / name).read_text().split())
+                    for name in ("memo.rs", "layers.rs"))
+    keep = memo[memo.index("unsafe fn keep<T>("):]
+    require("if memo.receipt.has_options() { return kept::keep::<Kept<T>>(None); }" in keep[:keep.index("operands: operands()")]
+            and "popups.any(|p| !matches!(p, Entry::Message(..)))" in layers, "Review the options above a kept list")
 
 
 def tables(elf, word):

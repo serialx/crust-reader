@@ -176,6 +176,17 @@ class ListFrame(unittest.TestCase):
         direct["new"] = {dialog}
         with self.assertRaisesRegex(ConfigError, "Review who refreshes the list of .*new"):
             frame.refreshers({dialog, qr}, direct, {})
+    def test_home_asks_for_its_own_refresh(self):
+        """Home writes services.refresh. Without it the search would end at another screen of the App."""
+        home = frame.ROOT / "rust/crates/xp-ffi/src/app/home.rs"
+        line, = (i for i, text in enumerate(home.read_text().splitlines(), 1) if "(self.services.refresh)(" in text)
+        paint, other = "Home::paint_frame", "dialog::Target::render"
+        site = lambda place: [("1", "", [place])]
+        direct = defaultdict(set, {"xp_app_render": {paint, other}, paint: {frame.PREPARE}, other: set()})
+        app = frame.ROOT / "rust/crates/xp-ffi/src/app/scene/list/layered.rs"
+        show, = (i for i, text in enumerate(app.read_text().splitlines(), 1) if "(app.resources.refresh)(" in text)
+        traces = {paint: site(f"{home}:{line}"), other: site(f"{app}:{show}")}
+        self.assertEqual(frame.refreshers({paint}, direct, traces), {paint})
 
     def test_a_visitor_never_takes_a_sleep_copy(self):
         direct = defaultdict(set, {"copy": {CAPTURE}})
@@ -295,6 +306,72 @@ class ListFrame(unittest.TestCase):
             with mock.patch.object(frame, "BELOW", {"MenuCopy"}):
                 _, tails = found.endings(behind, "MenuCopy", "xp_list_copy_prepare", size)
                 self.assertEqual(tails, {("holder", "xp_list_copy_prepare"): (("ListCopy.DetachedRows.prepare",), 0)})
+
+
+class HomeLimits(unittest.TestCase):
+    """The two reasons why a popup over Home needs no sleep copy and no option painter."""
+
+    FILES = ("rust/crates/xp-ffi/src/app/home/bands.rs", "rust/crates/xp-ffi/src/app/popup.rs",
+             "src/components/themes/BaseTheme.cpp", "lib/GfxRenderer/PresentationSource.h", "src/main.cpp",
+             "src/activities/boot_sleep/SleepRows.cpp", "rust/crates/xp-ffi/src/app/scene/overlay.rs")
+
+    def changed(self, name, old, new):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        for path in self.FILES:
+            text = (frame.ROOT / path).read_text()
+            if path.endswith(name):
+                self.assertIn(old, text)
+                text = text.replace(old, new)
+            (Path(folder.name) / path).parent.mkdir(parents=True, exist_ok=True)
+            (Path(folder.name) / path).write_text(text)
+        return Path(folder.name)
+
+    def test_a_popup_or_a_screenshot_makes_no_sleep_copy(self):
+        copy = frame.APP + "home::bands::copy"
+        direct = defaultdict(set, {copy: {CAPTURE}})
+        self.assertEqual(frame.once("xp_home_replay", {copy, "replay"}, direct), {"replay"})
+        changed = self.changed("bands.rs", "if repeat && !out.is_null() && copy(", "if !out.is_null() && copy(")
+        with mock.patch.object(frame, "ROOT", changed), self.assertRaisesRegex(ConfigError, "Review the sleep copy of xp_home_replay"):
+            frame.once("xp_home_replay", {copy, "replay"}, direct)
+
+    def test_no_other_request_is_repeatable(self):
+        frame.check_repeat()
+        overlay = (frame.ROOT / "rust/crates/xp-ffi/src/app/scene/overlay.rs").read_text()
+        frame.check_repeat(self.changed("overlay.rs", overlay, overlay))
+        ask = "ptr::from_mut(&mut above).cast(),\n        ptr::null_mut(),\n        "
+        visit = "ptr::from_mut(&mut loan).cast(),\n        ptr::null_mut(),\n        "
+        for name, old, new, reason in (
+            ("main.cpp", "captureDetachedRows(rows)", "captureDetachedRows(rows, true)", "captures of a shown source"),
+            ("PresentationSource.h", "bool repeat = false", "bool repeat = true", "requests of PresentationSource"),
+            ("PresentationSource.h", "context, nullptr, false)", "context, nullptr, true)", "requests of PresentationSource"),
+            ("overlay.rs", ask + "false,", ask + "true,", "requests of the popup layer"),
+            ("overlay.rs", visit + "false,", visit + "true,", "requests of the popup layer"),
+            ("overlay.rs", "capture(&layer, false, false, false, true, true)", "capture(&layer, true, false, false, true, true)",
+             "requests of the popup layer"),
+        ):
+            with self.subTest(old=old), self.assertRaisesRegex(ConfigError, reason):
+                frame.check_repeat(self.changed(name, old, new))
+
+    def test_every_submitter_of_options_is_excluded_from_home(self):
+        option, submitters, roots = "options", ("files", "text"), {"Home": "home"}
+        paths = {frame.popups.ASK: [("render", (name, option, "ask")) for name in submitters]}
+        direct = {"files": {option}, "text": {option}, option: {frame.popups.ABOVE}}
+        excluded = lambda path, mode, target: "own list"
+        check = lambda **k: frame.check_plain(*({**dict(paths=paths, direct=direct, roots=roots, option=option,
+                                                       submitters=submitters, excluded=excluded, root=frame.ROOT), **k}).values())
+        check()
+        for change, reason in (
+            (dict(excluded=lambda path, mode, target: "own list" if "files" in path else None), "Options can reach Home"),
+            (dict(direct={**direct, "later": {option}}), "submitters of options"),
+            (dict(direct={**direct, "later": {frame.popups.ABOVE}}), "requests to a shown screen"),
+            (dict(direct={**direct, "later": {frame.popups.SUBMIT}}), "callers of the popup entry"),
+            (dict(paths={frame.popups.ASK: paths[frame.popups.ASK][:1]}), "Unmeasured submitter"),
+            (dict(root=self.changed("popup.rs", "options: ptr::null(),", "options: other,")), "popups without options"),
+            (dict(root=self.changed("BaseTheme.cpp", "bounds, 0, refreshPopup};", "bounds, 0, refreshPopup, other};")), "popups without options"),
+        ):
+            with self.assertRaisesRegex(ConfigError, reason):
+                check(**change)
 
 
 if __name__ == "__main__":

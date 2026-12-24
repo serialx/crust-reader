@@ -18,10 +18,12 @@ class ReplayOwnership(unittest.TestCase):
                 _, path = line.split()
                 (root / path).parent.mkdir(parents=True, exist_ok=True)
                 (root / path).write_bytes((owners.ROOT / path).read_bytes())
-            home = root / "src/components/ListBandChrome.cpp"
+            home = root / "rust/crates/xp-ffi/src/app/home/bands.rs"
             original = home.read_text()
-            home.write_text(original.replace(" || source != slot", ""))
-            with self.assertRaisesRegex(ConfigError, "ListBandChrome.cpp"):
+            mutated = original.replace("(shown.as_ptr().cast() == (*owner).receipt.get()).then(", "true.then(")
+            self.assertNotEqual(mutated, original)
+            home.write_text(mutated)
+            with self.assertRaisesRegex(ConfigError, "home/bands.rs"):
                 owners.check_sources(root)
             home.write_text(original)
             qr = root / "rust/crates/xp-ffi/src/app/epub/children/qr.rs"
@@ -68,7 +70,7 @@ class ReplayOwnership(unittest.TestCase):
 
     def test_specific_sources(self):
         for n, reason in [
-            ("xp_native_home_restore_cover_underlay", "home-receipt"),
+            (owners.HOME_RESTORE, "home-receipt"),
             ("<xp_ffi::app::viewer::device::bands::Underlay>::popup", "viewer-private-source"),
             ("xp_native_restore_navigation", "navigation-origin"),
         ]:

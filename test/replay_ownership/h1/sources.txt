@@ -73,13 +73,6 @@ leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiC
 leaf.custom = [](GfxRenderer& renderer, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& leaf) { auto placed = c; placed.rect.x += (c.rect.w - renderer.getTextWidth(c.font, leaf.labels[0], static_cast<EpdFontFamily::Style>(c.style))) / 2; return frame.text(placed, clip, leaf.labels[0]); }
 ListBandPresentation::deliver(std::move(copy), use, context, rows)
 Receipt{source, header, 0, scene.command_count}
-[src/components/ListBandChrome.cpp]
-leaf.custom = freezeHomeArt;
-xp_native_home_current(const void* owner, XpSplashReplay expected)
-return source && source->owner == owner && source->replay == expected ? source : nullptr;
-captureSleepList(renderer, scene->commands, scene->command_count, receipt, resources->context, homeSleepLeaf, *serial)
-ListBandPresentation::deliver(std::move(frame), use, context, serial)
-{{owner, replay}, {}, 0, scene->command_count}
 [src/components/ListBandPresentation.cpp]
 display.setResidentTextSource(nullptr)
 frame.underlay->band(first, rows)
@@ -704,22 +697,19 @@ scene::xp_native_simple_band_prepare( scene::SimpleScreen::ReaderList, ptr::from
 displayed::retain( args.storage, args.kind, args.flags != 0, view.command_count, Displayed::Files(view.commands, d), )
 [rust/crates/xp-ffi/src/app/home/bands/navigation.rs]
 static OPERATIONS: Operations = Operations { rows: xp_home_kept_rows, destroy: xp_home_kept_destroy, }
-kept_list::copy(&OPERATIONS, slot.as_ptr().cast(), || { Navigation::take(home, widths, signature) })
-kept::keep(screen.ok())
+memo::keep(&(*slot.as_ptr()).memo, &OPERATIONS, || { Navigation::take(home, widths) })
 fn xp_home_kept_rows( head: *mut Head, visit: Use, context: Raw, out: Raw, _: bool, )
-kept_list::rows( head, visit, context, out, |home: &mut Navigation, receipt, rows| { home.replay(Delivery { slot: ptr::from_ref(receipt).cast(), signature: home.signature, visit: None, context: ptr::null_mut(), out: rows, repeat: false, }) .unwrap_or(false) }, )
+memo::lend::<Navigation>(head, visit, context, out, |kept, rows| { kept.operands.replay(&kept.memo, rows).unwrap_or(false) })
 fn xp_home_kept_destroy(head: *mut Head)
-kept::destroy::<Screen>(head)
 [rust/crates/xp-ffi/src/app/home/bands.rs]
-xp_native_home_band_prepare( scene: *const SceneView, resources: *const Paint, owner: *const c_void, slot: Raw, history: Raw, cut: *mut Command, replay: Replay, signature: *mut u32, )
-xp_native_home_current(owner: *const c_void, expected: Replay)
-xp_native_home_restore_cover_underlay(slot: *const c_void)
-xp_native_home_band_replay( slot: *const c_void, signature: u32, scene: *const SceneView, resources: *const Paint, visit: Use, context: Raw, out: Raw, repeat: bool, )
-xp_native_home_current(owner.cast(), xp_home_replay)
-xp_native_home_restore_cover_underlay(slot.as_ptr().cast())
-xp_native_home_band_prepare( scene, &resources(&mut bindings), ptr::from_ref(home).cast(), slot.cast(), ptr::from_mut(history).cast(), cut, xp_home_replay, ptr::addr_of_mut!((*slot).signature), )
+xp_screen_redraw(shown: *const Source)
+xp_screen_redraw(slot.as_ptr().cast())
+xp_native_source_forget(ptr::from_ref(home).cast_mut().cast())
+replay: xp_home_replay,
+layered::prepare( crate::app::app()?, &scene(commands), &recording.recorder(), Style::PLAIN, Window::ListOnly, history, )
 fn xp_home_replay( owner: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
-xp_native_home_band_replay( self.slot, self.signature, &scene, &paint, self.visit, self.context, self.out, repeat, )
+sleep_copy::described( app, commands, &memo.receipt, memo.sample, Underlay::Standard, First::Now, out, &mut |c| art::leaf(&mut frame, c.resource, ptr::null_mut()), )
+layered::replay( app, &scene(commands), &recording.recorder(), Style::PLAIN, published, visit, context, out, )
 [rust/crates/xp-ffi/src/app/keyboard/replay.rs]
 replay: xp_keyboard_replay,
 fn xp_keyboard_valid(context: Raw, handle: u32, generation: u32)

@@ -34,15 +34,17 @@ FAULTS = (
      "matches!(refused, Refused::Screen)"),
     ("a refusal leaves the kept screen before", LISTS, "return forget_kept();", "return;"),
     ("a refused book path is ignored", END, "return forget_kept();", "return;"),
-    ("a refused Home takes the paths", HOME, "        let screen = kept_list::copy(&OPERATIONS, slot.as_ptr().cast(), || {\n"
-     "            Navigation::take(home, widths, signature)\n        });",
-     "        let value = Navigation::take(home, widths, signature);\n"
-     "        let screen = kept_list::copy(&OPERATIONS, slot.as_ptr().cast(), || value);"),
+    ("a refused Home takes the paths", HOME, "            memo::keep(&(*slot.as_ptr()).memo, &OPERATIONS, || {\n"
+     "                Navigation::take(home, widths)\n            })",
+     "            let value = Navigation::take(home, widths);\n"
+     "            memo::keep(&(*slot.as_ptr()).memo, &OPERATIONS, || value)"),
+    ("a kept Home keeps masks", HOME, "        home.release_masks();\n", ""),
+    ("another number of commands is lent", HOME, "count != receipt.commands", "false"),
     ("a released Files list is still found", LISTS, "    if LOADING.load(Ordering::Relaxed) == operands(head) {",
      "    if false {"),
     ("Files reads its old rows for ever", LISTS, "LOADING.store(operands(screen.source().cast()), Ordering::Relaxed);", ""),
     ("the kept list leaks", LISTS, "    kept::destroy::<Kept>(head)", "    let _ = head;"),
-    ("the kept Home leaks", HOME, "    kept::destroy::<Screen>(head)", "    let _ = head;"),
+    ("the kept Home leaks", HOME, "    kept::destroy::<Kept<Navigation>>(head)", "    let _ = head;"),
     ("the list draws in the wrong orientation", COPY, "    xp_native_sleep_orientation(screen.orientation);\n", ""),
     ("the orientation stays changed", COPY, "    xp_native_sleep_orientation(current);\n", ""),
     ("a failed folder read shows no books", END, "usize::try_from(count).ok()?", "usize::try_from(count).unwrap_or(0)"),

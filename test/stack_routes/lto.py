@@ -16,10 +16,10 @@ HOME = "unchanged-home-header"
 
 
 def direct_home(steps):
-    """scene.rs:5-16,298-311. Production calls Rust render directly."""
+    """scene.rs:5-16,298-311 and home.rs: paint_buffered. Production calls Rust render directly."""
     i = steps.index("<xp_ffi::app::home::Home>::paint_frame")
     assert steps[i+2:i+4] == ["xp_ui_render", "xp_ui::ffi::render"]
-    steps[i+1:i+3] = ["xp_ffi::app::scene::paint"]
+    steps[i+1:i+3] = ["xp_ffi::app::home::paint_buffered", "xp_ffi::app::scene::paint"]
 
 
 def constant_false(body):

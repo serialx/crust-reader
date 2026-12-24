@@ -32,6 +32,7 @@ KEYS = APP + "keyboard::replay::xp_keyboard_"
 SCREENS = {
     **{group: (SLOT + "leaf", SLOT + "valid") for group in ("Message", "Crash", "Qr", "Dialog")},
     "Keyboard": (KEYS + "leaf", KEYS + "valid"),
+    "Home": (APP + "home::bands::leaf", APP + "home::bands::known"),
 }
 # The functions in Custom.draw of a screen. Another screen has only the common leaves.
 CUSTOM = {"Dialog": ["xp_utility_footer_leaf", "xp_keypad_footer_leaf"], "Qr": ["xp_utility_footer_leaf", "xp_qr_leaf"]}
@@ -52,6 +53,9 @@ RETURNED = {
                                             "<xp_ffi::app::epub::children::owned::Percent>::paint"),
     APP + "epub::children::qr::replay::show": ("<xp_ffi::app::epub::children::owned::Qr>::publish",),
 }
+
+# The screens that never have options above their list. check_plain() proves it for each submitter.
+PLAIN = {"Home"}
 
 FRAME = APP + "scene::list::layered::"
 SOURCE = "rust/crates/xp-ffi/src/app/scene/list/layered.rs"
@@ -446,7 +450,7 @@ def once(root, children, direct):
         if re.match(r"[^)]*\b_(repeat)?: bool", body):
             return children
         require("visit.is_some() != out.is_null()" in body and body.count("copy(") == 1
-                and re.search(r"if repeat && !out\.is_null\(\)[^{}]*\{[^}]*\bcopy\(", body), f"Review the sleep copy of {root}")
+                and re.search(r"if repeat && !out\.is_null\(\)(?:[^;]*|[^{}]*\{[^}]*)\bcopy\(", body), f"Review the sleep copy of {root}")
     return children - copies
 
 
@@ -503,6 +507,53 @@ def check_users(direct, roots):
     copies = set(reachable(direct, others)) | set(others)
     unknown = callers.difference(copies, *(below[group] for group in found))
     require(not unknown, f"Another caller of the Rust list frame: {sorted(unknown)}")
+
+
+def check_repeat(root=ROOT):
+    """Only xp_native_sleep_capture passes repeat = true to the replay of a shown source."""
+    text = lambda path: " ".join((root / path).read_text().split())
+    source, overlay = text("lib/GfxRenderer/PresentationSource.h"), text("rust/crates/xp-ffi/src/app/scene/overlay.rs")
+    require("bool captureDetachedRows(DetachedRows& out, bool repeat = false) const" in source
+            and "{ return replay(owner, use, context, nullptr, false); }" in source, "Review the requests of PresentationSource")
+    calls = {}
+    for folder in ("src", "lib"):
+        for path in sorted((root / folder).rglob("*")):
+            if path.suffix in (".cpp", ".h") and (found := re.findall(r"(?:->|\.)captureDetachedRows\(([^)]*)\)", path.read_text())):
+                calls[str(path.relative_to(root))] = found
+    require(calls == {"src/main.cpp": ["rows"], "src/activities/boot_sleep/SleepRows.cpp": ["rows, repeat"]},
+            f"Review the captures of a shown source: {calls}")
+    # The layer: ask and visit pass false, capture hands on its own flag. show passes false,
+    # and xp_popup_layer_rows the flag of the capture that reads the layer.
+    asked = re.findall(r"\.replay\)\((.*?)\)(?=[ ;&])", overlay)
+    require([re.split(r",\s*", call.rstrip(", "))[-1] for call in asked] == ["repeat", "false", "false"]
+            and sorted(re.findall(r"= capture\(&layer, (\w+),", overlay)) == ["false", "false", "repeat"],
+            f"Review the requests of the popup layer: {asked}")
+
+
+def check_plain(paths, direct, roots, option, submitters, excluded, root=ROOT):
+    """No request with options reaches a screen of PLAIN, so its receipt holds only messages.
+
+    One function builds a request with options. Each route through it must be excluded
+    from the list of the screen, because the submitter accepts only its own list.
+    """
+    callers = lambda name: {n for n, children in direct.items() if name in children}
+    entries = {n.partition("(")[0] for n in callers(popups.SUBMIT)}
+    require(entries <= {"BaseTheme::drawPopup", APP + "popup::over_bands"},
+            f"Review the callers of the popup entry: {sorted(entries)}")
+    require(callers(popups.ABOVE) <= {popups.SUBMIT, option}, f"Review the requests to a shown screen: {sorted(callers(popups.ABOVE))}")
+    require(callers(option) == set(submitters), f"Review the submitters of options: {sorted(callers(option))}")
+    text = lambda path: " ".join((root / path).read_text().split())
+    label = text("rust/crates/xp-ffi/src/app/popup.rs")
+    native = text("src/components/themes/BaseTheme.cpp")
+    require(label.count("overlay::Request {") == label.count("options: ptr::null(),") == 1
+            and native.count("PopupRequest request{message, bounds, 0, refreshPopup};") == len(re.findall(r"PopupRequest \w+\{", native)) == 1,
+            "Review the popups without options")
+    routes = [tuple(path) for _, path in paths[popups.ASK] if option in path]
+    require({name for name in submitters if any(name in path for path in routes)} == set(submitters),
+            "Unmeasured submitter of options")
+    for group in sorted(PLAIN):
+        reached = [path for path in routes if not excluded(path, "visit", roots[group])]
+        require(not reached, f"Options can reach {group}: {reached[:1]}")
 
 
 def module(path):

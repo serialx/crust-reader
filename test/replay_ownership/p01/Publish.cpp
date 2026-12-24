@@ -288,15 +288,6 @@ static bool other(void*, Source::Use, void*, DetachedRows* out, bool) {
   return false;
 }
 
-static void handoffs() {
-  Source home{&renderer, other};
-  publish(&renderer, &home);
-  assert(xp_native_home_current(&renderer, other) == &home);
-  assert(!xp_native_home_current(&home, other));
-  assert(!xp_native_home_current(&renderer, nullptr));
-  publish(&renderer, nullptr);
-}
-
 struct Wifi {
   Record* slot;
   const XpUiCommand* commands;
@@ -538,7 +529,6 @@ int main() {
     splashCases(rust, GfxRenderer::Clockwise);
     navigation(rust);
   }
-  handoffs();
   nativeUnderlay(false);
   nativeUnderlay(true);
 }

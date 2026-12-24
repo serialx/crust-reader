@@ -9,10 +9,6 @@ progress 20 normal
 progress 19 normal
 B 0 normal
 O 1 normal
-clear 0 wrong
-clear 0 fail
-read 0 normal
-clear 0 normal
 read 0 normal
 reset 1 normal
 A 0 normal
@@ -111,14 +107,12 @@ progress 2 normal
 O 3 normal
 read 0 normal
 detach 0 bad
-window 0 home
 window 0 underlay
 window 0 direct
 window 0 actions
 window 0 dialog
 window 0 raster
 reset 0 normal
-window 0 home
 window 0 normal
 window 0 wire
 window 0 invert

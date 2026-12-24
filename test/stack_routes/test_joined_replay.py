@@ -182,7 +182,7 @@ class JoinedReplay(unittest.TestCase):
 
     def test_home_survives_cover_recovery_and_sleep_but_not_navigation(self):
         target = "xp_home_replay"
-        for caller in ("xp_native_home_restore_cover_underlay", "<xp_ffi::app::home::Home>::load_covers",
+        for caller in (owners.HOME_RESTORE, "<xp_ffi::app::home::Home>::load_covers",
                        "ScreenshotUtil::withSource(...)", "xp_native_sleep_capture", owners.BEFORE_SLEEP):
             for mode in ("visit", "capture"):
                 self.assertIsNone(owners.exclusion((caller,), mode, target))
@@ -210,39 +210,15 @@ class JoinedReplay(unittest.TestCase):
         self.assertEqual([], replay.adoption_table(page.replace("mv\ta2,a2", "mv\ta2,s3"), name))
 
     def test_home_icon_target_is_loaded_from_the_reviewed_table_word(self):
-        block = "10: 1234 lw a3,80(s8)\n14: 2345 lbu a0,4(s1)\n18: 9682 jalr a3\n"
+        block = "10: 1234 lw a3,80(s8)\n12: 400c lw a1,0(s0)\n14: 2345 zext.b a0,s7\n18: 9682 jalr a3\n"
         sites = [("18", [], [])]
         self.assertEqual(replay.home_icon_site(block, sites), ["18"])
         guessed = block.replace("80(s8)", "80(s8) # bf800050 <SYSTEM+0x5f740050>")
         self.assertEqual(replay.home_icon_site(guessed, sites), ["18"])
         for other in (guessed.replace("80(", "84("), block.replace("80(", "84("), block.replace("jalr a3", "jalr a2"),
-                      block.replace("lbu a0", "lbu a3"), block + block):
+                      block.replace("zext.b a0", "zext.b a3"), block + block):
             with self.assertRaisesRegex(ConfigError, "Home icon"):
                 replay.home_icon_site(other, sites)
-
-    def test_home_art_switch_stays_in_the_recorder(self):
-        block = """10: 11 lbu a1,8(a1)
-12: 11 slli a1,a1,0x2
-14: 11 lui a2,0x1
-16: 11 addi a2,a2,32 # 1020 <table>
-18: 11 add a1,a1,a2
-1a: 11 lw s8,0(s1)
-1c: 11 lw a1,0(a1)
-1e: 11 lw s7,256(sp)
-20: 11 slli s6,a6,0x10
-22: 11 jr a1
-24: 11 ret
-26: 11 ret
-28: 11 ret
-2a: 11 ret
-2c: 11 ret"""
-        with patch.object(replay, "_elf_words", return_value=list(range(0x24, 0x2e, 2))) as read:
-            self.assertEqual(replay.home_kind_site(block, b""), "22")
-            read.assert_called_once_with(b"", 0x1020, 5)
-            with self.assertRaisesRegex(ConfigError, "Nonlocal Home"):
-                replay.home_kind_site(block.replace("2c:", "30:"), b"")
-            with self.assertRaisesRegex(ConfigError, "Missing Home"):
-                replay.home_kind_site(block.replace("8(a1)", "4(a1)"), b"")
 
     def test_reader_list_owners(self):
         target = owners.READER_LIST

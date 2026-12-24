@@ -3,6 +3,7 @@
 import ast
 from pathlib import Path
 import struct
+import tempfile
 import unittest
 
 import kept_routes as kept
@@ -71,22 +72,27 @@ class KeptRoutes(unittest.TestCase):
         self.assertEqual({r["prefix"][-1] for r in rows if r["kind"] == "visitor"}, {"visit"})
         self.assertEqual({r["tail"][1] for r in rows if r["kind"] == "visitor"}, set(GROUPS))
 
-    def test_a_recorded_picture_is_rebuilt_below_the_shared_lender(self):
-        name, deliver = "xp_delete_kept_rows", kept.LIST[0]
-        closure, rebuild = kept.RECORDED[name]
-        self.assertEqual(kept.lending(name), (name, kept.LEND))
+    def test_a_recorded_list_is_rebuilt_below_the_shared_lender(self):
+        for name, (closure, rebuild) in kept.RECORDED.items():
+            deliver = kept.DELIVERY[name][0]
+            self.assertEqual(kept.lending(name), (name, kept.LEND))
+            # The rebuild returns before the rows are delivered.
+            self.assertEqual(kept.recording(name, kept.LEND, {deliver, "drop"}), {closure, "drop"})
+            self.assertEqual(kept.recording(name, closure, set()), {rebuild})
+            self.assertIsNone(kept.recording(name, rebuild, {"question"}))
         self.assertEqual(kept.lending("xp_wifi_kept_rows"), ("xp_wifi_kept_rows",))
-        # The rebuild returns before the rows are delivered.
-        chain = kept.again(name, {closure: 16}, {})
-        self.assertEqual(kept.recording(name, kept.LEND, {deliver, "drop"}, chain), {closure, "drop"})
-        self.assertEqual(kept.recording(name, closure, set(), chain), {rebuild})
-        self.assertIsNone(kept.recording(name, rebuild, {"question"}, chain))
-        self.assertEqual(kept.recording("xp_wifi_kept_rows", "xp_wifi_kept_rows", {deliver, "drop"}), {"drop"})
-        # One list alone: the closure is a part of lend_recorded.
-        alone = {name: {kept.LEND}}
-        self.assertEqual(kept.again(name, {}, alone), (kept.LEND, rebuild))
-        with self.assertRaisesRegex(ConfigError, "lend their rows too"):
-            kept.again(name, {}, {**alone, "xp_other_kept_rows": {kept.LEND}})
+        self.assertEqual(kept.recording("xp_wifi_kept_rows", "xp_wifi_kept_rows", {kept.LIST[0], "drop"}), {"drop"})
+
+    def test_a_recorded_list_is_never_kept_with_options(self):
+        kept.check_options()
+        with tempfile.TemporaryDirectory() as folder:
+            place = Path(folder) / "rust/crates/xp-ffi/src/app/scene/list"
+            place.mkdir(parents=True)
+            for name in ("memo.rs", "layers.rs"):
+                text = (kept.ROOT / "rust/crates/xp-ffi/src/app/scene/list" / name).read_text()
+                (place / name).write_text(text.replace("memo.receipt.has_options()", "false"))
+            with self.assertRaisesRegex(ConfigError, "options above a kept list"):
+                kept.check_options(Path(folder))
 
     def test_an_omitted_group_is_refused(self):
         with self.assertRaisesRegex(ConfigError, "Unmeasured kept lists"):

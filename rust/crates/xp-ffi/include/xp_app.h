@@ -12,26 +12,6 @@ extern "C" {
 #endif
 
 // The Home owner retains the scene, labels and each resident resource until release.
-enum {
-  XP_APP_HOME_BAND_REFUSED,
-  XP_APP_HOME_BAND_TEXT,
-  XP_APP_HOME_BAND_HEADER,
-  XP_APP_HOME_BAND_RESIDENT,
-  XP_APP_HOME_BAND_FOOTER
-};
-typedef struct {
-  const char* text;
-  const char* labels[4];
-} XpAppHomeBandLeaf;
-// Home's static service table and logical artwork operands survive activity exit.
-typedef struct {
-  const void* services;
-  int32_t value;
-  uint8_t kind;
-} XpHomeSleepArt;
-uint8_t xp_app_home_sleep_operand(void*, const XpUiCommand*, XpAppHomeBandLeaf*, XpHomeSleepArt*);
-void xp_native_home_band_forget(const void* home);
-void xp_native_home_band_release(void*);
 struct PresentationRows;
 struct DetachedRows;
 #ifdef __cplusplus
@@ -40,11 +20,6 @@ typedef void (*XpSplashUse)(void*, PresentationRows&);
 typedef void (*XpSplashUse)(void*, struct PresentationRows*);
 #endif
 typedef bool (*XpSplashReplay)(void*, XpSplashUse, void*, struct DetachedRows*, bool);
-void* xp_native_home_band_prepare(const XpUiScene*, const XpUiPaint*, void* home, void* slot, void* history,
-                                  XpUiCommand* cut, XpSplashReplay, uint32_t* signature);
-const void* xp_native_home_current(const void* home, XpSplashReplay expected);
-bool xp_native_home_band_replay(const void* slot, uint32_t signature, const XpUiScene*, const XpUiPaint*, XpSplashUse,
-                                void* context, struct DetachedRows*, bool repeat);
 // Comparison only. The guarded source supplies the callable and its owner.
 // Requires the band path and the current task's render lock.
 bool xp_native_restore_navigation(XpSplashReplay expectedSplash);

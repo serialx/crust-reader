@@ -1,16 +1,17 @@
 use super::*;
 use crate::app::{
     abi,
-    epub::kept_list,
     resources::{Recent, Text},
-    scene::kept::{self, Head, Operations},
+    scene::{
+        kept::{self, Head, Operations},
+        list::memo::{self, Kept},
+    },
     stable_owner,
 };
 use xp_ui::home::{activity::Geometry, HomeState};
 
 // Only book paths cross the visit boundary. Look up titles, authors and covers when a popup needs them.
 struct Navigation {
-    signature: u32,
     state: HomeState,
     widths: view::Widths,
     paths: [Text; 3],
@@ -18,7 +19,6 @@ struct Navigation {
     runtime: &'static abi::Runtime,
 }
 
-type Screen = kept_list::Screen<Navigation>;
 static OPERATIONS: Operations = Operations {
     rows: xp_home_kept_rows,
     destroy: xp_home_kept_destroy,
@@ -29,14 +29,11 @@ static OPERATIONS: Operations = Operations {
 #[inline(never)]
 pub(in crate::app::home) fn handoff(home: &Home, widths: &view::Widths) {
     unsafe {
-        let Some(slot) = current(home) else {
-            return;
-        };
-        let signature = (*slot.as_ptr()).signature;
-        let screen = kept_list::copy(&OPERATIONS, slot.as_ptr().cast(), || {
-            Navigation::take(home, widths, signature)
-        });
-        kept::keep(screen.ok())
+        if let Some(slot) = current(home) {
+            memo::keep(&(*slot.as_ptr()).memo, &OPERATIONS, || {
+                Navigation::take(home, widths)
+            })
+        }
     }
 }
 
@@ -48,28 +45,14 @@ unsafe extern "C" fn xp_home_kept_rows(
     out: Raw,
     _: bool,
 ) -> bool {
-    kept_list::rows(
-        head,
-        visit,
-        context,
-        out,
-        |home: &mut Navigation, receipt, rows| {
-            home.replay(Delivery {
-                slot: ptr::from_ref(receipt).cast(),
-                signature: home.signature,
-                visit: None,
-                context: ptr::null_mut(),
-                out: rows,
-                repeat: false,
-            })
-            .unwrap_or(false)
-        },
-    )
+    memo::lend::<Navigation>(head, visit, context, out, |kept, rows| {
+        kept.operands.replay(&kept.memo, rows).unwrap_or(false)
+    })
 }
 
 #[no_mangle]
 unsafe extern "C" fn xp_home_kept_destroy(head: *mut Head) {
-    kept::destroy::<Screen>(head)
+    kept::destroy::<Kept<Navigation>>(head)
 }
 
 /// A grid or a longer list has no copy of its covers. It stays the kept screen without rows.
@@ -93,7 +76,7 @@ unsafe extern "C" fn find(ctx: *mut c_void, raw: *const abi::Book) -> u8 {
 }
 
 impl Navigation {
-    unsafe fn take(home: &Home, widths: &view::Widths, signature: u32) -> Self {
+    unsafe fn take(home: &Home, widths: &view::Widths) -> Self {
         let state = (*home.render.get()).paint.snapshot;
         let books = &mut *home.identities.get();
         let mut paths = <[Text; 3]>::default();
@@ -103,7 +86,6 @@ impl Navigation {
             }
         }
         Self {
-            signature,
             state,
             widths: *widths,
             paths,
@@ -112,7 +94,7 @@ impl Navigation {
         }
     }
 
-    fn replay(&self, delivery: Delivery) -> Option<bool> {
+    fn replay(&self, memo: &Memo, rows: Raw) -> Option<bool> {
         if !usable(&self.state) {
             return None;
         }
@@ -154,6 +136,18 @@ impl Navigation {
         if !redraw {
             return None;
         }
-        Some(unsafe { delivery.replay(&home, count) })
+        home.release_masks();
+        let mut receipt = memo.receipt;
+        if count != receipt.commands {
+            return None;
+        }
+        let published = Published {
+            receipt: &mut receipt,
+            source: ptr::null(),
+            signature: memo.signature,
+            popups: false,
+        };
+        let mut sample = memo.sample;
+        Some(unsafe { replay(&home, published, &mut sample, None, ptr::null_mut(), rows) })
     }
 }

@@ -233,12 +233,6 @@ static bool replayHome(void*, PresentationSource::Use use, void* ctx, DetachedRo
   if (mode != "unchecked" && !f->reproducesOriginal()) return false;
   return Frame::deliver(std::move(f), use, ctx, out);
 }
-static bool restorePopupUnderlay(GfxRenderer&, const PresentationSource*) {
-  assert(receipt.popups[0].kind == Popup::Kind::Empty && receipt.popups[1].kind == Popup::Kind::Empty);
-  events << " restore";
-  return mode != "fail";
-}
-#include "rollback.inc"
 
 static bool run() {
   using Screen = Frame::WindowScreen;
@@ -259,10 +253,6 @@ static bool run() {
         receipt.pixelDigest = digest(receipt.pixelDigest, f->preparedBand(y, n), n * residentpanel::stride());
       }
     }
-    return true;
-  }
-  if (op == "clear") {
-    xp_native_home_restore_cover_underlay(mode == "wrong" ? nullptr : &receipt);
     return true;
   }
   if (op == "outside") {
@@ -291,9 +281,7 @@ static bool run() {
   if (op == "window") {
     auto f = makeFrame();
     f->record(receipt);
-    if (mode == "home") {
-      f->homeWindow(&receipt);
-    } else if (mode == "direct") {
+    if (mode == "direct") {
       XpUiPlan toolbar{42};
       f->setWindow(Screen::Toolbar, &receipt, &toolbar);
     } else if (mode == "actions" || mode == "dialog" || mode == "raster") {
@@ -321,7 +309,6 @@ static bool run() {
     } else {
       f->listWindow(mode == "underlay" ? Screen::PopupUnderlay : Screen::List, &receipt);
     }
-    events << " home" << f->homePlanSignature();
     return true;
   }
   if (mode == "bad") receipt.popupOrOutsideDigest ^= 1;

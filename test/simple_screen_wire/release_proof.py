@@ -19,7 +19,7 @@ capture = ('SimpleScreenPresentation::nextComparisonBand()', 'xp_native_simple_n
            'PreparedTextLines::emit(', 'PreparedUiLabel::draw(', 'PreparedScreenText::widgetMetric(',
            'GfxRenderer::glyphBaseline(', 'GfxRenderer::drawPositionedGlyphRun(',
            'xp_native_simple_screen', 'xp_native_simple_chrome', 'xp_native_simple_release', owners[1])
-# These painters are also used by the production X3 Home and list band source.
+# These painters are also used by the production X3 list band source.
 shared_paint = ('PreparedScreenText::beginPreparation()', 'PreparedTextLines::emit(', 'PreparedUiLabel::draw(',
                 'PreparedScreenText::widgetMetric(', 'GfxRenderer::glyphBaseline(', 'GfxRenderer::drawPositionedGlyphRun(')
 release_owners = ('<xp_ffi::app::settings::painted::Frame>::prepare', 'xp_ffi::app::scene::paint')
@@ -51,7 +51,7 @@ for image, enabled in [(a.release,False),(a.comparison,True)]:
     required[startup] = owners[1] if enabled else 'xp_native_simple_band_prepare'
     for prefix in capture:
         names = [n for n in found if n.startswith(prefix)]
-        if bool(names) != (enabled or prefix in shared_paint and 'xp_native_home_band_prepare' in found):
+        if bool(names) != (enabled or prefix in shared_paint and 'xp_native_simple_band_prepare' in found):
             raise ValueError((image, prefix, names))
         print(prefix, len(names))
     paths = (section, render_section, build_section, enter, crash, startup)

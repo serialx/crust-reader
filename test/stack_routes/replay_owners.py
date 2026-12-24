@@ -22,6 +22,7 @@ TEXT = "<xp_ffi::app::epub::children::text::Owner>::render"
 TEXT_POPUP = "xp_ffi::app::epub::option_popup::text_settings::popup"
 OPTION = "xp_ffi::app::epub::option_popup::rows::submit"
 FILE_OPTIONS = "xp_ffi::app::epub::option_popup::file_options"
+OPTION_SUBMITTERS = ("<xp_ffi::app::epub::EpubSession>::present_list_popup", FILE_OPTIONS, TEXT_POPUP)
 AFTER_JOIN = "xp_ffi::plugin::drain::after_join"
 BEFORE_SLEEP = "xp_ffi::plugin::drain::before_sleep"
 # Every popup below the drain is a plugin toast.
@@ -51,6 +52,7 @@ JOINED = {
     "XtcChapters": "xp_xtc_chapters_replay",
     "Dialog": "xp_dialog_replay",
 }
+HOME_RESTORE = "xp_ffi::app::home::bands::restore_cover_underlay"
 DIALOG = JOINED["Dialog"]
 READER_LIST = "xp_reader_list_replay"
 # Files and Library share the reader list record. Their option popup asks for
@@ -193,9 +195,8 @@ def exclusion(chain, mode, target):
         # viewer/device/bands.rs, Underlay::popup, passes its own local source.
         # scene/overlay.rs, submit, has no fallback for a provided source.
         return "viewer-private-source"
-    if "xp_native_home_restore_cover_underlay" in chain and target != "xp_home_replay":
-        # home/bands.rs:123-133 checks owner, replay and embedded address.
-        # ListBandChrome.cpp requires that exact root again before restore.
+    if HOME_RESTORE in chain and target != "xp_home_replay":
+        # home/bands.rs (current) checks owner, replay and embedded address.
         return "home-receipt"
     if "xp_native_restore_navigation" in chain and target != "xp_splash_replay":
         # popup.rs, PopupPresentation.cpp and GfxRenderer.h:266-298.
@@ -257,8 +258,8 @@ def exclusion(chain, mode, target):
         # replace. xp-ui/app/mod.rs:236-257 exits even suspended parents.
         # mod.rs:1271 and home.rs:245-251 hand off the *unwrapped* root to
         # the kept Home, including null on failure. GfxRenderer.h:290-298
-        # replaces even a pinned popup underlay. epub/kept_list.rs (copy)
-        # clears the copied source. Navigation rebuild has no live binding.
+        # replaces even a pinned popup underlay. scene/list/memo.rs (keep)
+        # copies no source. Navigation rebuild has no live binding.
         # In particular the optional Home catalog route replaces Home
         # before catalog/shell.rs:488 can push Wi-Fi. The global sheet
         # (frontlight.rs:116-136) only pops. No ordinary join can keep Home.
@@ -270,7 +271,7 @@ def exclusion(chain, mode, target):
         if home + "enter" in chain and "<xp_ffi::app::home_books::Collection>::fill_library" in chain:
             return "home-before-entry"
         # The only paint_frame call forgets even an overlay root first
-        # (home.rs:288-294, ListBandChrome.cpp:166-169, GfxRenderer.h:306).
+        # (home.rs: render, home/bands.rs: forget, GfxRenderer.h:306).
         # Its grid popups at home.rs:462-477 precede preparation and
         # publication. load_covers runs afterwards or on a retry. Keep
         # those popups, restoration, frontlight, screenshots and sleep.

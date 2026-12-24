@@ -1,77 +1,59 @@
-extern crate alloc;
-use super::{
-    home_books, view, Bitmap, Command, GlyphTarget, Home, Paint, PaintContext, Rect, Resource,
-    SceneView,
-};
+//! The bands of Home on the X3: its first paint, its replay and the copy for sleep.
+use super::{home_books, view, Bitmap, Command, Home, PaintContext, Rect, Resource};
 use crate::app::{
     column_damage::History,
-    scene::list::{Replay, Use},
+    epub::children::list::HeaderSample,
+    presentation_source::Source,
+    scene::list::{
+        layered::{self, Installed, Published, Style, Underlay, Window},
+        leaves::{self, Custom, Header, Leaf},
+        memo::Memo,
+        sleep_copy::{self, First},
+        xp_native_source_forget, Use,
+    },
 };
-use crate::{font_registry::Owner, ui_plan::files};
+use crate::{
+    font_registry::Owner,
+    ui_plan::{files, Plan, Recorder},
+};
 use core::{
-    ffi::{c_char, c_void},
+    ffi::c_void,
     ptr::{self, NonNull},
 };
+use xp_ui::scene::{Refresh, Scene};
 
+mod art;
 mod navigation;
-mod sleep;
 pub(super) use navigation::handoff;
-
-#[repr(C)]
-struct Leaf {
-    text: *const c_char,
-    labels: [*const c_char; 4],
-}
 
 type Raw = *mut c_void;
 
-// Only the native list service constructs and reads the prefix, including
-// its mutable popup slots. The render lock pins both parts until forget.
+/// The shown Home. The render lock pins it in the arena of Home until `forget`.
 #[repr(C)]
-struct Receipt {
-    list: [core::mem::MaybeUninit<u32>; 13],
-    signature: u32,
-    count: u16,
+struct Slot {
+    source: Source,
+    memo: Memo,
 }
-
 const _: () = {
-    assert!(size_of::<Receipt>() <= size_of::<[Command; 2]>());
-    assert!(align_of::<Receipt>() <= align_of::<Command>());
+    assert!(size_of::<Slot>() <= size_of::<[Command; 2]>());
+    assert!(align_of::<Slot>() <= align_of::<Command>());
 };
 
 extern "C" {
-    fn xp_native_home_band_prepare(
-        scene: *const SceneView,
-        resources: *const Paint,
-        owner: *const c_void,
-        slot: Raw,
-        history: Raw,
-        cut: *mut Command,
-        replay: Replay,
-        signature: *mut u32,
-    ) -> Raw;
-    fn xp_native_home_current(owner: *const c_void, expected: Replay) -> *const c_void;
-    fn xp_native_home_restore_cover_underlay(slot: *const c_void);
-    fn xp_native_home_band_forget(owner: *const c_void);
-    fn xp_native_home_band_replay(
-        slot: *const c_void,
-        signature: u32,
-        scene: *const SceneView,
-        resources: *const Paint,
-        visit: Use,
-        context: Raw,
-        out: Raw,
-        repeat: bool,
-    ) -> bool;
-    fn xp_native_home_band_release(owner: *mut c_void);
+    /// The source of the screen, or null.
+    fn xp_native_recorded_source() -> *const Source;
+    /// Show a source again without its popups. app/scene/shown.rs.
+    fn xp_screen_redraw(shown: *const Source) -> bool;
 }
 
 pub(super) struct Metrics(*const Owner);
 
 impl Metrics {
+    fn epoch(&self) -> u32 {
+        unsafe { (*(*self.0).registry.generation).load(core::sync::atomic::Ordering::Acquire) }
+    }
     pub(super) fn previous(&self, commands: &[Command]) -> Command {
-        let epoch =
-            unsafe { (*(*self.0).registry.generation).load(core::sync::atomic::Ordering::Acquire) };
+        let epoch = self.epoch();
         commands
             .first()
             .filter(|c| c.generation != 0 && c.generation == epoch)
@@ -93,78 +75,155 @@ impl Drop for Metrics {
     }
 }
 
-struct Bindings {
-    live: bool,
-    source: *mut c_void,
+/// What the recorder of Home reads. Every resource is resolved before the recording returns.
+struct Recording<'a, 'b> {
+    frame: &'a mut PaintContext<'b>,
+    sample: &'a mut Option<HeaderSample>,
+    cut: *mut Command,
 }
 
-pub(super) struct Presentation {
-    native: NonNull<c_void>,
-}
-
-impl Drop for Presentation {
-    fn drop(&mut self) {
-        unsafe { xp_native_home_band_release(self.native.as_ptr()) };
+impl Recording<'_, '_> {
+    fn recorder(&mut self) -> Recorder {
+        Recorder {
+            context: ptr::from_mut(self).cast(),
+            valid: Some(known),
+            resource: Some(leaf),
+            preview: ptr::null_mut(),
+        }
     }
 }
 
-// Native recording resolves every resource before returning.
-fn resources(bindings: &mut Bindings) -> Paint {
-    Paint {
-        context: ptr::from_mut(bindings).cast(),
-        resource_valid: Some(valid),
-        resource: None,
-        text: None,
-        clear: None,
+unsafe extern "C" fn known(raw: Raw, handle: u32, generation: u32) -> bool {
+    let recording = &mut *raw.cast::<Recording>();
+    PaintContext::valid(
+        ptr::from_mut(&mut *recording.frame).cast(),
+        handle,
+        generation,
+    ) != 0
+}
+
+unsafe extern "C" fn leaf(
+    raw: Raw,
+    plan: *mut Plan,
+    c: &Command,
+    clip: Rect,
+    _: *const u8,
+    _: usize,
+) -> bool {
+    let r = &mut *raw.cast::<Recording>();
+    let Some(leaf) = art::leaf(r.frame, c.resource, r.cut) else {
+        return false;
+    };
+    match &leaf {
+        // A copy has released the masks of the visit, so it reads its covers again.
+        Leaf::Custom(own) => art::record(Some(&mut r.frame.state.masks), own, &mut *plan, c, clip),
+        _ => leaves::draw(plan, c, clip, &leaf, r.sample),
+    }
+}
+
+fn scene(commands: &[Command]) -> Scene<'_> {
+    Scene {
+        commands,
+        text: &[],
+        interactions: &[],
+        generation: 1,
+        refresh: Refresh::None,
+    }
+}
+
+/// Home on the panel before its refresh. A drop shows nothing.
+pub(super) struct Presentation {
+    installed: Installed,
+    slot: *mut Slot,
+}
+
+impl Presentation {
+    /// Publish Home after its refresh, if the panel took every row.
+    pub(super) fn finish(self) {
+        unsafe {
+            let source = ptr::addr_of!((*self.slot).source).cast();
+            Memo::finish(
+                ptr::addr_of_mut!((*self.slot).memo),
+                self.installed,
+                source,
+                "Home",
+            )
+        }
     }
 }
 
 // Check renderer identity before reading even the Home arena address.
 // Inlining this guard keeps the linked X3 Wi-Fi toast routes at their ceilings.
 #[inline(always)]
-unsafe fn current(owner: *const Home) -> Option<NonNull<Receipt>> {
-    let slot = NonNull::new(xp_native_home_current(owner.cast(), xp_home_replay).cast_mut())?;
-    (slot.as_ptr() == (*owner).receipt.get().cast()).then(|| slot.cast())
+unsafe fn current(owner: *const Home) -> Option<NonNull<Slot>> {
+    let shown = NonNull::new(xp_native_recorded_source().cast_mut())?;
+    let source = shown.as_ref();
+    if source.owner.cast_const() != owner.cast()
+        || source.replay as usize != xp_home_replay as *const () as usize
+    {
+        return None;
+    }
+    (shown.as_ptr().cast() == (*owner).receipt.get()).then(|| shown.cast())
 }
 
+/// Remove the progress popup of a cover that did not load.
+#[inline(never)]
 pub(super) fn restore_cover_underlay(home: &Home) {
     unsafe {
-        if let Some(slot) = current(home) {
-            xp_native_home_restore_cover_underlay(slot.as_ptr().cast());
+        let Some(slot) = current(home) else { return };
+        let receipt = ptr::addr_of_mut!((*slot.as_ptr()).memo.receipt);
+        let shown = receipt.read();
+        receipt.write(shown.without_popups());
+        if !xp_screen_redraw(slot.as_ptr().cast()) {
+            receipt.write(shown);
         }
     }
 }
 
 pub(super) fn forget(home: &Home) {
-    unsafe { xp_native_home_band_forget(ptr::from_ref(home).cast()) };
+    unsafe { xp_native_source_forget(ptr::from_ref(home).cast_mut().cast()) };
 }
 
 pub(super) unsafe fn prepare(
-    scene: &SceneView,
-    original: &Paint,
+    commands: &[Command],
+    frame: &mut PaintContext<'_>,
     home: &Home,
     history: &mut History,
-    cut: *mut Command,
+    cut: Option<(&mut Command, &Metrics)>,
 ) -> Option<Presentation> {
-    let mut bindings = Bindings {
-        source: original.context,
-        live: true,
+    let slot = home.receipt.get().cast::<Slot>();
+    slot.write(Slot {
+        source: Source {
+            owner: ptr::from_ref(home).cast_mut().cast(),
+            replay: xp_home_replay,
+        },
+        memo: Memo::default(),
+    });
+    let (cut, fonts) = cut.map_or((ptr::null_mut(), None), |(cut, fonts)| {
+        (ptr::from_mut(cut), Some(fonts))
+    });
+    let mut recording = Recording {
+        frame,
+        sample: &mut (*slot).memo.sample,
+        cut,
     };
-    let slot = home.receipt.get().cast::<Receipt>();
-    let native = NonNull::new(unsafe {
-        xp_native_home_band_prepare(
-            scene,
-            &resources(&mut bindings),
-            ptr::from_ref(home).cast(),
-            slot.cast(),
-            ptr::from_mut(history).cast(),
-            cut,
-            xp_home_replay,
-            ptr::addr_of_mut!((*slot).signature),
-        )
-    })?;
-    ptr::addr_of_mut!((*slot).count).write(scene.command_count);
-    Some(Presentation { native })
+    let installed = layered::prepare(
+        crate::app::app()?,
+        &scene(commands),
+        &recording.recorder(),
+        Style::PLAIN,
+        Window::ListOnly,
+        history,
+    )
+    .ok()?;
+    if let Some(fonts) = fonts {
+        // A title measured with a missing glyph is fitted again.
+        if installed.partial() {
+            cut.write(Command::default());
+        }
+        (*cut).generation = fonts.epoch();
+    }
+    Some(Presentation { installed, slot })
 }
 
 #[no_mangle]
@@ -181,108 +240,87 @@ unsafe extern "C" fn xp_home_replay(
     let Some(slot) = current(owner.cast()) else {
         return false;
     };
-    let receipt = slot.as_ptr();
-    let delivery = Delivery {
-        slot: receipt.cast(),
-        signature: (*receipt).signature,
-        visit,
-        context,
-        out,
-        repeat,
+    let Slot { source, memo } = &mut *slot.as_ptr();
+    let home = &*owner.cast::<Home>();
+    if !out.is_null() {
+        home.release_masks();
+    }
+    // A failed sleep copy can still supply one frozen plan.
+    if repeat && !out.is_null() && copy(home, memo, out) {
+        return true;
+    }
+    let published = Published {
+        receipt: &mut memo.receipt,
+        source: ptr::from_ref(source).cast(),
+        signature: memo.signature,
+        popups: true,
     };
-    delivery.replay(&*owner.cast(), (*receipt).count)
+    replay(home, published, &mut memo.sample, visit, context, out)
 }
 
-struct Delivery {
-    slot: *const c_void,
-    signature: u32,
+impl Home {
+    /// The commands of the shown frame with the operands behind them.
+    unsafe fn shown(&self, count: u16) -> Option<(&[Command], PaintContext<'_>)> {
+        let frame = &mut *self.render.get();
+        let commands = frame.commands.get(..usize::from(count))?;
+        let context = PaintContext {
+            state: &mut frame.paint,
+            identities: &*self.identities.get(),
+            services: self.services,
+        };
+        (!commands.is_empty()).then_some((commands, context))
+    }
+}
+
+#[inline(never)]
+unsafe fn copy(home: &Home, memo: &Memo, out: Raw) -> bool {
+    let Some((commands, mut frame)) = home.shown(memo.receipt.commands) else {
+        return false;
+    };
+    let Some(app) = crate::app::app() else {
+        return false;
+    };
+    sleep_copy::described(
+        app,
+        commands,
+        &memo.receipt,
+        memo.sample,
+        Underlay::Standard,
+        First::Now,
+        out,
+        &mut |c| art::leaf(&mut frame, c.resource, ptr::null_mut()),
+    )
+}
+
+#[inline(never)]
+unsafe fn replay(
+    home: &Home,
+    published: Published<'_>,
+    sample: &mut Option<HeaderSample>,
     visit: Use,
     context: Raw,
     out: Raw,
-    repeat: bool,
-}
-
-impl Delivery {
-    unsafe fn replay(self, home: &Home, count: u16) -> bool {
-        let detached = !self.out.is_null();
-        if detached {
-            home.release_masks();
-        }
-        let frame = unsafe { &mut *home.render.get() };
-        if count == 0 || usize::from(count) > frame.commands.len() {
-            return false;
-        }
-        let scene = SceneView {
-            commands: frame.commands.as_ptr(),
-            text: ptr::null(),
-            interactions: ptr::null(),
-            generation: 1,
-            command_count: count,
-            text_len: 0,
-            interaction_count: 0,
-            refresh: 0,
-            reserved: 0,
-        };
-        let mut context = PaintContext {
-            state: &mut frame.paint,
-            identities: unsafe { &*home.identities.get() },
-            services: home.services,
-        };
-        let mut bindings = Bindings {
-            source: ptr::from_mut(&mut context).cast(),
-            live: !detached,
-        };
-        // A failed sleep copy can still supply one frozen plan. Both attempts
-        // resolve art from the same detached bindings, never the visit cache.
-        let paint = resources(&mut bindings);
-        let deliver = |repeat| {
-            xp_native_home_band_replay(
-                self.slot,
-                self.signature,
-                &scene,
-                &paint,
-                self.visit,
-                self.context,
-                self.out,
-                repeat,
-            )
-        };
-        (detached && self.repeat && deliver(true)) || deliver(false)
-    }
-}
-
-unsafe extern "C" fn valid(ctx: *mut c_void, handle: u32, generation: u32) -> u8 {
-    unsafe { PaintContext::valid((*ctx.cast::<Bindings>()).source, handle, generation) }
-}
-
-fn ribbon_spans(r: Rect, mut emit: impl FnMut(i32, i32, i32)) {
-    let (x, y, w, h) = (
-        i32::from(r.x),
-        i32::from(r.y),
-        i32::from(r.w),
-        i32::from(r.h),
-    );
-    let points = [
-        (x, y),
-        (x + w, y),
-        (x + w, y + h),
-        (x + w / 2, y + h - h / 3),
-        (x, y + h),
-    ];
-    for row in y + 1..=y + h {
-        let mut cross = [0; 5];
-        let mut used = 0;
-        let mut prior = points[4];
-        for here in points {
-            if (here.1 < row && prior.1 >= row) || (prior.1 < row && here.1 >= row) {
-                cross[used] = here.0 + (row - here.1) * (prior.0 - here.0) / (prior.1 - here.1);
-                used += 1;
-            }
-            prior = here;
-        }
-        cross[..used].sort_unstable();
-        for pair in cross[..used].chunks_exact(2) {
-            emit(pair[0], row, pair[1] - pair[0] + 1);
-        }
-    }
+) -> bool {
+    let Some((commands, mut frame)) = home.shown(published.receipt.commands) else {
+        return false;
+    };
+    let Some(app) = crate::app::app() else {
+        return false;
+    };
+    let mut recording = Recording {
+        frame: &mut frame,
+        sample,
+        cut: ptr::null_mut(),
+    };
+    layered::replay(
+        app,
+        &scene(commands),
+        &recording.recorder(),
+        Style::PLAIN,
+        published,
+        visit,
+        context,
+        out,
+    )
+    .is_ok()
 }

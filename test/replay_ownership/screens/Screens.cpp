@@ -13,6 +13,8 @@ void close_home(HomeOwner*);
 void end_loading();
 static bool bookMoved;
 bool moved() { return bookMoved; }
+static uint16_t extraCommands;
+uint16_t extra() { return extraCommands; }
 static int live;
 void count(int32_t blocks) { live += blocks; }
 const void* shown_source() { return renderer.presentationSource(); }
@@ -49,6 +51,10 @@ extern "C" bool lend_frame(uint32_t number, const void* receipt, void** frame) {
 extern "C" bool lend_rows(uint32_t number, const void* receipt, DetachedRows* out) {
   assert(renderer.angle == expectedAngle);
   return lend(number + layers(*static_cast<const Receipt*>(receipt)), nullptr, nullptr, out);
+}
+extern "C" bool lend_home(uint32_t number, DetachedRows* out) {
+  assert(renderer.angle == expectedAngle);
+  return lend(number, nullptr, nullptr, out);
 }
 extern "C" bool xp_native_reader_list_finish(void* raw, DetachedRows* out) {
   std::unique_ptr<Rebuilt> frame(static_cast<Rebuilt*>(raw));
@@ -236,7 +242,7 @@ static void hidden(Screen screen) {
 // A next kept screen ends the visit of the one before it.
 static void replaced(Screen screen) {
   const int before = live;
-  Activity first(screen, true);
+  Activity first(screen, screen != HOME);
   first.close();
   Activity second(screen, false);
   assert(first.dead() && !renderer.navigationOrigin());
@@ -248,6 +254,7 @@ static void replaced(Screen screen) {
 int main() {
   for (Screen screen : {MENU, CHAPTERS, FILES, LIBRARY, END, HOME}) {
     for (bool options : {false, true}) {
+      if (options && screen == HOME) continue;  // It opens no dialog.
       kept(screen, options);
       for (bool cover : {false, true}) refused(screen, options, cover);
     }
@@ -260,6 +267,15 @@ int main() {
     const int before = live;
     Activity activity(HOME, false, grid ? 2 : 4, grid);
     assert(activity.close() && renderer.navigationOrigin() && pixel(renderer.navigationOrigin()) == -1);
+    ended(activity, before);
+  }
+  {
+    const int before = live;
+    extraCommands = 1;
+    Activity activity(HOME, false);
+    extraCommands = 0;
+    activity.close();
+    assert(pixel(renderer.navigationOrigin()) == -1);  // Another length is another Home.
     ended(activity, before);
   }
   // An end page without next books. A folder that cannot be read must not look like one.

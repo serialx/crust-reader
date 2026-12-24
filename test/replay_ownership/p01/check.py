@@ -21,12 +21,10 @@ def extract(work, root=ROOT):
     popup = (components / "PopupPresentation.cpp").read_text()
     restore = definition(popup, 'extern "C" bool xp_native_restore_navigation(')
     startup = (root / "src/activities/boot_sleep/StartupResources.cpp").read_text()
-    home = definition((components / "ListBandChrome.cpp").read_text(), 'extern "C" const void* xp_native_home_current(')
     (work / "native.inc").write_text("\n".join([
         definition(startup, 'extern "C" void xp_native_splash_publish('),
         definition(popup, "bool restorePopupUnderlay("), restore,
         definition((components / "MenuPresentation.cpp").read_text(), 'extern "C" void xp_native_menu_forget('),
-        home,
         definition(simple, 'extern "C" void* xp_native_wifi_commit('),
         definition(simple, 'extern "C" void xp_native_wifi_relocate('),
         definition(simple, 'extern "C" bool xp_native_simple_current('),

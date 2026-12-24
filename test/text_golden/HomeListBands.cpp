@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <fstream>
@@ -57,9 +58,19 @@ namespace fui = freeink::ui;
 constexpr int cornerRadius = 6, hPaddingInSelection = 8, kBottomRadius = 15, kGuideFontId = SMALL_FONT_ID;
 #include "theme_footers.inc"
 
+// Captions and button labels are not drawn here. The panel captures compare them.
+[[noreturn]] static void unusedLeaf() { std::abort(); }
 static const struct {
   int homeThemeKind() const { return 0; }
+  void drawHelpText(const GfxRenderer&, Rect, const char*) const { unusedLeaf(); }
+  void drawSubHeader(const GfxRenderer&, Rect, const char*, const char*) const { unusedLeaf(); }
 } headerTheme;
+static const struct {
+  struct Labels {
+    const char *btn1, *btn2, *btn3, *btn4;
+  };
+  Labels mapLabels(const char*, const char*, const char*, const char*) const { unusedLeaf(); }
+} mappedInputManager;
 #define GUI headerTheme
 #include "screen_header.inc"
 // The leaves of the Rust frame use the global renderer.

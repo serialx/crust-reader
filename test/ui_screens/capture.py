@@ -152,6 +152,17 @@ def check_viewer_png(path):
             raise RuntimeError(f'{path}: expected centered pattern.png')
 
 
+def check_selection_text(page_path, selection_path):
+    """The selection screen repaints the page. Its lines above the first selected word must be equal."""
+    from PIL import Image
+
+    with Image.open(page_path) as page, Image.open(selection_path) as selection:
+        # Two and a half lines of the sd-font-clip fixture. The first selected word is below them.
+        box = (0, 0, page.width, 100)
+        if page.crop(box).convert('L').tobytes() != selection.crop(box).convert('L').tobytes():
+            raise RuntimeError(f'{selection_path}: the text differs from the page {page_path.name}')
+
+
 def check_bookmark_save(console):
     # The first page opens the book. Count only paints between the save and the next menu.
     pages = None
@@ -212,6 +223,8 @@ def summarize(run, group, machine, probe=None):
         before, shot, after = (by_name[k] for k in ('before-' + sid, sid, 'after-' + sid))
         if sid == 'png-viewer':
             check_viewer_png(run / shot['file'])
+        if sid.startswith('sd-font-clip-select'):
+            check_selection_text(run / by_name[sid.replace('select', 'page')]['file'], run / shot['file'])
         if screen['activity'] == 'Sleep' and not any(
                 before['t'] <= r['t'] <= shot['t'] and 'Entering deep sleep' in r['line'] for r in console):
             raise RuntimeError(f'{run}/{sid}: sleep completion missing before capture')

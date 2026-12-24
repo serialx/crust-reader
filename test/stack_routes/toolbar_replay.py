@@ -58,14 +58,20 @@ CAPTURE = f"<{MODULE}list::Receipt>::capture"
 FINISH = "freeink::FreeInkDisplay::finishResidentBaseline("
 PAGE, READER = "xp_epub_page_replay", "xp_epub_reader_replay"
 # toolbar_bands.rs: Prepare, and ToolbarOp in RustEpubResources.cpp. Each caller passes one constant.
+DIALOG_REQUEST = MODULE + "prepare::<" + MODULE + "Dialog>"
 REQUESTS = {
-    MODULE + "prepare::<" + MODULE + "Dialog>": 0,
+    DIALOG_REQUEST: 0,
     f"<{MODULE}pending::Frame>::prepare": 1,
     PENDING_PAINT: 2,
     f"<{MODULE}pending::Frame>::release": 3,
     DROP: 4,
     MODULE + "prepare::<" + MODULE + "pending::Defer>": 5,
     CAPTURE: 6,
+}
+# The compiler can inline the dialog helper into both of its callers. They pass the same constant.
+INLINED_REQUESTS = {n: op for n, op in REQUESTS.items() if n != DIALOG_REQUEST} | {
+    MODULE + "record": 0,
+    f"<{LIVE}recipe::Receipt>::record::<{LIVE}Device<{LIVE}Unstaged>>::{{closure#0}}": 0,
 }
 # Stored calls below the chapter title and the receipt. The left side ends the innermost source line.
 LEAVES = {
@@ -120,7 +126,7 @@ def evidence(functions, blocks, elf):
                 f"Changed toolbar table {table}")
         found[table] = words
     found["requests"] = requests(blocks, PREPARE)
-    require(found["requests"] == REQUESTS, f"Review toolbar requests: {found['requests']}")
+    require(found["requests"] in (REQUESTS, INLINED_REQUESTS), f"Review toolbar requests: {found['requests']}")
     # RustEpubResources.cpp: this leaf only reads the pending baseline of the display.
     found["query"] = sorted(n for n, body in blocks.items() if f"<{QUERY}>" in body and n != QUERY)
     require(found["query"] == [MODULE + "pending::pending"] and not re.search(r"\s(?:jalr?|call|tail)\s", blocks[QUERY]),
@@ -265,8 +271,10 @@ class Routes:
         tails = {
             (PENDING_PAINT, PREPARE): under((PREPARE, self.raster, self.labels), inner),
             (DROP, PREPARE): ((PREPARE, self.drop, self.free, self.drop), 0),
-            (MODULE + "prepare::<" + MODULE + "Dialog>", PREPARE): under((PREPARE, self.dialog), dialog),
         }
+        for caller, operation in (REQUESTS | INLINED_REQUESTS).items():
+            if operation == 0 and PREPARE in self.direct.get(caller, ()):
+                tails[caller, PREPARE] = under((PREPARE, self.dialog), dialog)
         if root in ROOTS:
             nested[PAGE] = {None: deepest("EpubPage.ReaderAction.page")}
             nested[READER] = {None: deepest("EpubPage.PresentationSource.replay")}

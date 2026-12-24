@@ -108,6 +108,16 @@ def gif_cover(files):
         b'</manifest>', b'<item id="image" properties="cover-image" href="cover.gif" media-type="image/gif"/></manifest>')
 
 
+def uneven_pages(files):
+    """Pages 1 and 3 need digits, brackets and capitals that the pages after them do not have."""
+    dense = '<p>In 1984 the reader [Q7] found 23 items (30, 45, 56, 67, 78, 89) at KM 12; see WXYZ and BJV.</p>' * 3
+    plain = '<p>a footnote and the second note text for dictionary lookup, all in lower case words.</p>' * 4
+    head = files['one.xhtml'].split(b'<body>')[0]
+    files['one.xhtml'] = head + b'<body>' + dense.encode() + b''.join(
+        b'<div style="page-break-before:always">' + page.encode() + b'</div>' for page in (plain, dense, plain)
+    ) + b'</body></html>'
+
+
 def extend(root, assets, extra):
     """One `+extra` of a fixture name: change a staged file or add one."""
     name, _, value = extra.partition(':')
@@ -118,6 +128,8 @@ def extend(root, assets, extra):
         edit_epub(book, protect)
     elif name == 'gif-cover':
         edit_epub(book, gif_cover)
+    elif name == 'uneven-pages':
+        edit_epub(book, uneven_pages)
     elif name == 'damaged':  # the end of the file is missing
         path = root / value
         data = path.read_bytes()

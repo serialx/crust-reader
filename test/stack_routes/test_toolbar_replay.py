@@ -42,7 +42,7 @@ def routes():
     return r
 
 
-def linked():
+def linked(requests=toolbar.REQUESTS):
     names = [*WRITERS, *toolbar.OPERATIONS.values(), toolbar.BYTES]
     functions = {n: dict(address=f"{0x42000000 + 16 * i:x}") for i, n in enumerate(names)}
     blocks = defaultdict(str)
@@ -51,7 +51,7 @@ def linked():
             blocks[writer] += f'1: addi a0,a0,2 # {functions[name]["address"]} <{name}>\n'
     blocks[toolbar.ROOT] += "".join(f"1: addi a0,a0,2 # {at} <{toolbar.LIVE}{table}>\n"
                                     for at, table in (("3c000000", "ONCE"), ("3c000020", "REPEATED")))
-    for caller, op in toolbar.REQUESTS.items():
+    for caller, op in requests.items():
         blocks[caller] += f"1: li\ta0,{op}\n2: jal\t42001000 <{toolbar.PREPARE}>\n"
     blocks[toolbar.MODULE + "pending::pending"] += f"2: jal\t42002000 <{toolbar.QUERY}>\n"
     blocks[toolbar.QUERY] = "1: lw\ta0,56(a5)\n2: ret\n"
@@ -106,6 +106,18 @@ class ToolbarReplay(unittest.TestCase):
                     toolbar.evidence(functions, {**blocks, "other": extra}, b"")
             with self.assertRaisesRegex(ConfigError, "Missing toolbar table"):
                 toolbar.evidence(functions, {**blocks, toolbar.ROOT: ""}, b"")
+
+    def test_dialog_request_may_be_inlined_into_its_callers(self):
+        functions, blocks, words = linked(toolbar.INLINED_REQUESTS)
+        with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
+            toolbar.evidence(functions, blocks, b"")
+            for caller, op in toolbar.INLINED_REQUESTS.items():
+                changed = blocks[caller].replace(f"li\ta0,{op}", f"li\ta0,{op + 1}")
+                missing = blocks[caller].replace(f"<{toolbar.PREPARE}>", "<other>")
+                for block in (changed, missing):
+                    with self.subTest(caller, block=block), self.assertRaisesRegex(
+                            ConfigError, "Review toolbar requests"):
+                        toolbar.evidence(functions, {**blocks, caller: block}, b"")
 
     def test_each_request_is_one_known_constant(self):
         functions, blocks, words = linked()
@@ -175,9 +187,18 @@ class ToolbarReplay(unittest.TestCase):
             # A receipt continues into the page. Its finished rows do not.
             self.assertEqual({toolbar.PAGE, toolbar.READER} <= set(nested), root in toolbar.ROOTS)
             self.assertEqual((toolbar.DELIVER, r.reset) in tails, root in toolbar.ROOTS)
-        self.assertEqual(tails[toolbar.MODULE + "prepare::<" + toolbar.MODULE + "Dialog>", toolbar.PREPARE],
-                         ((toolbar.PREPARE, "dialog", "dialog paint"), 8))
         self.assertEqual(tails[toolbar.DROP, toolbar.PREPARE][0], (toolbar.PREPARE, "drop", "free", "drop"))
+        # The dialog tail starts at each caller that this image has, inlined or not.
+        self.assertNotIn((toolbar.DIALOG_REQUEST, toolbar.PREPARE), tails)
+        inlined = toolbar.INLINED_REQUESTS.keys() - toolbar.REQUESTS.keys()
+        self.assertEqual(len(inlined), 2)
+        for callers in ({toolbar.DIALOG_REQUEST}, inlined):
+            r = routes()
+            r.direct.update({caller: {toolbar.PREPARE} for caller in callers})
+            _, tails = below(toolbar.ROOT)
+            for caller in {toolbar.DIALOG_REQUEST} | inlined:
+                expected = ((toolbar.PREPARE, "dialog", "dialog paint"), 8) if caller in callers else None
+                self.assertEqual(tails.get((caller, toolbar.PREPARE)), expected)
 
     def test_the_model_lock_is_found_by_its_call(self):
         name = "ActivityManager::begin(int)::{lambda()#%d}::_FUN()"

@@ -5185,6 +5185,67 @@
       ]
     },
     {
+      "id": "sd-font-clip",
+      "fixture": "reader+sd-font+uneven-pages",
+      "rotates": false,
+      "settings": {
+        "sdFontFamilyName": "NotoSans",
+        "fontSize": 14,
+        "dictionaryName": "Oracle",
+        "textAntiAliasing": 0
+      },
+      "screens": [
+        {
+          "id": "sd-font-clip-page-1",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Idle prewarm: page 1"
+          ]
+        },
+        {
+          "id": "sd-font-clip-select-1",
+          "activity": "ClipSelection",
+          "steps": [
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "sd-font-clip-move",
+          "activity": "ClipSelection",
+          "steps": [
+            "press:right"
+          ]
+        },
+        {
+          "id": "sd-font-clip-page-3",
+          "activity": "EpubReader",
+          "steps": [
+            "press:back",
+            "wait-log:Rendered page in",
+            "press:right",
+            "wait-log:Idle prewarm: page 2",
+            "press:right",
+            "wait-log:Idle prewarm: page 3"
+          ]
+        },
+        {
+          "id": "sd-font-clip-select-3",
+          "activity": "ClipSelection",
+          "steps": [
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
       "id": "sd-font-sleep",
       "fixture": "reader+sd-font+overlay",
       "rotates": false,

@@ -27,7 +27,12 @@
     "core": 2863.7,
     "recorded": 10600.9
   },
-  "unmeasured": [],
+  "unmeasured": [
+    "x3-o0-d0-sd-font-clip",
+    "x3-o0-d1-sd-font-clip",
+    "x4-o0-d0-sd-font-clip",
+    "x4-o0-d1-sd-font-clip"
+  ],
   "groups": {
     "bluetooth": "70b0ec6c5eba2a3d",
     "bookmarks": "d6797a373009bb60",
@@ -218,6 +223,7 @@
     "reader-sync": "584181f8c7fcd16f",
     "reader-text": "13d7a95253651613",
     "sd-error": "166b58274202c778",
+    "sd-font-clip": "09ddabc470cdcc46",
     "sd-font-dictionary": "098995c8eb09dbcc",
     "sd-font-reader": "84b0b71e7ebb241d",
     "sd-font-sleep": "f1b7465941a06d57",
@@ -361,6 +367,7 @@
     "x3-o0-d0-reader-settings-t3",
     "x3-o0-d0-reader-text-t3",
     "x3-o0-d0-sd-error",
+    "x3-o0-d0-sd-font-clip",
     "x3-o0-d0-sleep-0",
     "x3-o0-d0-sleep-2",
     "x3-o0-d0-sleep-3",
@@ -491,6 +498,7 @@
     "x3-o0-d1-reader-settings",
     "x3-o0-d1-reader-settings-t2",
     "x3-o0-d1-reader-text-t3",
+    "x3-o0-d1-sd-font-clip",
     "x3-o0-d1-sd-font-dictionary",
     "x3-o0-d1-sd-font-reader",
     "x3-o0-d1-sd-font-sleep",
@@ -639,6 +647,7 @@
     "x4-o0-d0-protected-book-sleep",
     "x4-o0-d0-reader-settings",
     "x4-o0-d0-sd-error",
+    "x4-o0-d0-sd-font-clip",
     "x4-o0-d0-sd-font-dictionary",
     "x4-o0-d0-sd-font-reader",
     "x4-o0-d0-sd-font-sleep",
@@ -751,6 +760,7 @@
     "x4-o0-d1-protected-book",
     "x4-o0-d1-protected-book-sleep",
     "x4-o0-d1-sd-error",
+    "x4-o0-d1-sd-font-clip",
     "x4-o0-d1-sd-font-dictionary",
     "x4-o0-d1-sd-font-reader",
     "x4-o0-d1-sd-font-sleep",

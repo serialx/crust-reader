@@ -53,8 +53,18 @@ pub(in crate::app::epub) struct PageFontScan<'a> {
 }
 #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
 impl<'a> PageFontScan<'a> {
-    pub(in crate::app::epub) fn active(&self) -> bool {
-        self.scan.active
+    /// Whether an SD font holds glyph pixels now, possibly those of another page.
+    pub(in crate::app::epub) unsafe fn sd_pixels(
+        owner: *const crate::font_registry::Owner,
+        font: i32,
+    ) -> Option<bool> {
+        crate::font_sd::control(owner).face(font).map(|face| {
+            (0..4).any(|style| {
+                face.parsed()
+                    .style(style)
+                    .is_some_and(|s| !s.metadata_only && s.bitmap_used != 0)
+            })
+        })
     }
 
     pub(in crate::app::epub) unsafe fn reader(
@@ -70,21 +80,11 @@ impl<'a> PageFontScan<'a> {
         let Some((bytes, font, x, y)) = body else {
             return Some(empty());
         };
-        // Returning from a definition can leave only the reader's metrics. Preserve a resident
-        // page mini, but rebuild missing pixels before taking the read lease.
+        // A resident mini can belong to another page: the idle prewarm fills it for the next one.
+        // Always scan this page. A mini that covers it already is kept without a card read.
+        // Without a mini (return from a definition) the refill ends with the pixel copy.
         let owner = resources.font_owner.get().cast();
-        let temporary_sd = if let Some(face) = crate::font_sd::control(owner).face(font) {
-            if (0..4).any(|style| {
-                face.parsed()
-                    .style(style)
-                    .is_some_and(|s| !s.metadata_only && s.bitmap_used != 0)
-            }) {
-                return Some(empty());
-            }
-            Some(font)
-        } else {
-            None
-        };
+        let temporary_sd = (Self::sd_pixels(owner, font) == Some(false)).then_some(font);
         Self::scan_body(leaves, resources, bytes, font, x, y, temporary_sd)
     }
 

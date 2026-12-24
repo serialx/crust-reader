@@ -346,6 +346,7 @@
         "clip",
         "dictionary",
         "dictionary-pages",
+        "sd-font-clip",
         "sd-font-dictionary",
         "overlay-lookup"
       ],
@@ -1003,6 +1004,7 @@
         "toolbar",
         "dictionary",
         "sd-font-reader",
+        "sd-font-clip",
         "sd-font-dictionary"
       ],
       "reason": "Native drawing resources used by Rust reader scenes."

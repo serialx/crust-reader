@@ -393,6 +393,28 @@ record, and these rows for the parts that have no policy slot:
 They use the two ordinary limits for stored replays. No dialog has a named
 bound.
 
+### A list that is kept while the next screen opens
+
+`OwnedPresentation::visit` is one stored replay for two kinds of owner. A
+popup layer is measured with its captured parent. The other kind is a
+`NavigationList`. [kept_routes.py](kept_routes.py) measures it below every
+caller of a stored replay that can show one:
+
+- The audit reads every table that holds `NavigationList::rows` from the ELF
+  and takes the rebuild function from it. Six are expected: the network menu,
+  the Wi-Fi list, Home, the delete confirmation, the end of a book, and the
+  reader lists. A missing or an additional one stops the audit.
+- A reader list is a Files list, a Library list, or a reader menu or chapter
+  list. Each is measured alone, with its own label function.
+- A new C++ owner of a kept screen stops the audit. So does the first Rust
+  owner (`app/scene/kept.rs`): give it a route here first.
+- The rebuild returns before the visitor runs. The rows `kept list rows:`
+  measure each rebuild, and `kept list rows: visitor` measures the visitor
+  with the frozen rows below it.
+
+They use the two ordinary limits for stored replays. `test_kept_routes.py`
+leaves out each table and each group in turn.
+
 ### The EPUB page below its action labels
 
 Before row 18 the port gate had no slot for the EPUB page, so the audit

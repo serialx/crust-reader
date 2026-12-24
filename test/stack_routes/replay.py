@@ -11,6 +11,7 @@ import sys
 from graph_inventory import graph, reachable
 from linked import ConfigError, _elf_words, digest, require
 import dialog_routes
+import kept_routes
 import replay_dictionary as dictionary
 import page_scan
 import resident_decode
@@ -37,7 +38,8 @@ FEED = "DisplaySource.paint"
 PLANE = "DisplayPlaneSource.paint_plane"
 FROZEN = ("band", "release", "redrawScratch", "planBytes")
 OPTIONAL = ("prepare", "releasePixels")
-LIST_DELIVERY = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP, xtc.GROUP} | set(owners.KO)
+LIST_DELIVERY = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP, xtc.GROUP,
+                 kept_routes.END} | set(owners.KO)
 LIMITS = {"loop": 8192, "render": 6656}
 
 
@@ -680,6 +682,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     traces = indirect_sites(blocks, work / "firmware.elf", prefix)
     sites = inventory(slots, traces, native)
     chapters = {}  # Direct picker entries, not stored slots.
+    kept_slots, kept_ends = set(), {}
     proof = []
 
     @cache
@@ -1024,6 +1027,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             picker = xtc.Routes(direct, one)
             arms[xtc.GROUP] = {picker.prepare}
             freeze[xtc.GROUP] = picker.freeze
+            freeze[kept_routes.END] = one("EndOfBookOptions::freezeResource(")
             for group in owners.KO:
                 arms[group] = {one("KOReaderBands::deliver(")}
                 freeze[group] = one(anon + "freezeKo(")
@@ -1421,7 +1425,11 @@ def qualify(out, prefix, native=False, in_memory=False):
         labelled = group in reader.GROUPS or arm in (viewer_page.IMAGE, viewer_page.ERROR)
 
         def outgoing(n, visitor=visitor, copied=False):
-            if rows and rows != "reader" and n == root:
+            if rows and slot in kept_slots:
+                known = kept_readers.outgoing(n, rows)
+                if known is not None:
+                    return known
+            if rows and rows != "reader" and n == root and slot not in kept_slots:
                 return {list_rows}  # Only the reader's percent popup rebuilds its rows.
             if rows and rows != "reader" and n == prepare:
                 return {loan}  # list_rows sends the 32-byte loan, never the percent resources.
@@ -1680,6 +1688,8 @@ def qualify(out, prefix, native=False, in_memory=False):
                            for kind, name in xtc_page.OPERATIONS.items()})
             nested.update({name: behind(f"{toolbar.REPEAT}.DetachedRows.{kind}", None, True, ready)
                            for kind, name in toolbar.OPERATIONS.items()})
+        if joined and slot in kept_slots:
+            nested.update(kept_ends)
         tails = splash_edges if root == "xp_splash_replay" else {}
         if joined and group == dialog_routes.GROUP:
             below, tails = dialogs.parents(behind, root)
@@ -1747,6 +1757,39 @@ def qualify(out, prefix, native=False, in_memory=False):
         dialog_rows = dialogs.measure(paths, sites, painters, to, behind, size)
         toolbar_rows = list(bars.measure(paths, sites, behind, size,
                                          lambda chain: owners.pixels_ready(chain, "xp_details_prepare")))
+        # The other kind of owned presentation: a list kept while the next screen opens.
+        kept_ends.update(kept_routes.chunks(direct, descend, size))
+        kept_ends.update(kept_routes.card(direct, physical["roots"], frames))
+        kept_lists, receipts["KeptList"] = kept_routes.owners(functions, (work / "firmware.elf").read_bytes())
+        kept = one(kept_routes.ROWS)
+        bind(owned, kept, "PresentationSource.h:")
+        for name, group in kept_lists.items():
+            bind(kept, name, "NavigationList.cpp:")
+            chapters[group + ".kept.rebuild"] = name
+            kept_slots.add(group + ".kept.rebuild")
+        # The compiler can inline the delivery. Its calls then belong to rows() itself.
+        through = (rows_delivery,) if rows_delivery in direct[kept] else ()
+        for visitor in visitors.values():
+            bind((*through, kept)[0], visitor, "PresentationSource.h:123")
+        bind(kept, frozen_release, "PresentationSource.h:")
+
+        def kept_delivery(visitor):
+            """The visitor runs after the rebuild has returned, and reads the frozen rows."""
+            below = behind(None, visitor)
+            yield (*through, *below[None][0]), below[None][1]
+            if adapter in below:
+                pixels, extra = behind("RecordedList.pixels", None, True)[None]
+                yield (*through, *below[adapter][0], *pixels), extra
+
+        kept_readers = kept_routes.ReaderLists(direct, prepare, combined, reader_label, bind)
+
+        def kept_rebuild(name, group):
+            for kind in kept_routes.ReaderLists.ENTRY if group == "ReaderList" else (None,):
+                tail, extra = behind(group + ".kept.rebuild", None, False, False, kind)[None]
+                yield kind or group, tail, extra
+
+        kept_rows = list(kept_routes.measure(replay, paths, visitors, kept_lists, (owned, kept), kept_rebuild,
+                                             kept_delivery, size))
     raw = measured()
     if native:
         report = raw
@@ -1768,6 +1811,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         report["joined_refs"] = receipts
         dialog_routes.join(report, dialog_rows)
         dialog_routes.join(report, toolbar_rows, "toolbar")
+        dialog_routes.join(report, kept_rows, "kept list")
     if in_memory:
         # The full run writes the evidence. This one only needs the totals.
         (out / "replay-resident.json").write_text(json.dumps(dict(elf=data["elf"], routes=report["routes"],

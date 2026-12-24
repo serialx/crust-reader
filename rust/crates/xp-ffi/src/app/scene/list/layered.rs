@@ -562,6 +562,12 @@ pub(in crate::app) unsafe fn prepare(
 }
 
 impl Installed {
+    /// Paint the first band again and renew the signature, after a change of a sample
+    /// that the plan reads. No band was transferred yet. False refuses the update.
+    pub(in crate::app) unsafe fn renew(&mut self) -> bool {
+        self.owner.as_mut().frame.renew()
+    }
+
     /// Glyphs or items are missing in the recorded list.
     pub(in crate::app) fn partial(&self) -> bool {
         unsafe { self.owner.as_ref() }.frame.is_partial()

@@ -626,6 +626,14 @@ impl<P: Ports> Frame<P> {
         usize::from(self.meter.completed) == self.ports.panel().height
     }
 
+    /// The plan reads a sample that has changed since the installation.
+    pub(super) unsafe fn renew(&mut self) -> bool {
+        if self.meter.operations {
+            self.meter.digest = self.signature(None).unwrap_or(0);
+        }
+        self.first_band()
+    }
+
     /// Glyphs or items are missing in the recorded list.
     pub(super) fn is_partial(&self) -> bool {
         self.partial

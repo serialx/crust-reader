@@ -186,6 +186,19 @@ unsafe fn in_steps(shown: &Receipt) {
     assert_eq!(events(), ["install", "window2 own0", "detach"]);
     reset();
 
+    // A sample that the plan reads can change until the first band is transferred.
+    let mut installed = prepare(Window::None).unwrap();
+    crate::SAMPLE.set(1);
+    assert!(counted(|| installed.renew()));
+    refresh("sampled");
+    let after = counted(|| installed.finish());
+    assert!(after.complete && after.receipt.digest != shown.digest);
+    let mut receipt = after.receipt;
+    replay(LIST, PLAIN, &mut receipt, 9, Some(&mut visit(&[]))).unwrap();
+    crate::SAMPLE.set(0);
+    assert!(replay(LIST, PLAIN, &mut receipt, 9, Some(&mut visit(&[]))).is_err());
+    reset();
+
     // The panel did not take every row. The receipt is still there for a caller that wants it.
     let installed = prepare(Window::None).unwrap();
     world(|w| w.bands = 3);
@@ -305,14 +318,16 @@ const RICH: &[Command] = &[
     command(Kind::Bitmap, 904),
     command(Kind::Bitmap, 905),
     command(Kind::Bitmap, 906),
+    command(Kind::Bitmap, 907),
 ];
-const RICH_LEAVES: [&str; 6] = [
+const RICH_LEAVES: [&str; 7] = [
     "text1 Row",
     "header Red RAM cut0 flags3 77%",
     "text3 Hint",
     "footer Rear,,Up,Down mapped1",
     "image32 mode2 flags1 [0, 0, 528, 792] turn2 flash",
     "own R\0b [3, 4]",
+    "caption Red - help1",
 ];
 
 /// Copy RICH from texts that are gone after this call. `R` marks a text in RAM.
@@ -342,6 +357,9 @@ unsafe fn copy_rich(receipt: &Receipt, first: First, below: Raw, style: Style) -
                     904 => Leaf::Icon { bits: b"icon".as_ptr(), size: 32, scene_clip: true },
                     905 => Leaf::Custom(Custom { draw: draw_own, text: Text::from_bytes(&texts.3), words: [3, 4] }),
                     906 => Leaf::Nothing,
+                    907 => {
+                        Leaf::Caption { label: texts.0.as_ptr().cast(), trailing: ptr::null(), help: true }
+                    }
                     _ => return None,
                 };
                 commands.push(leaf)?;

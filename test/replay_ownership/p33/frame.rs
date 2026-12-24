@@ -12,6 +12,8 @@ thread_local! {
     static LIVE: Cell<i32> = const { Cell::new(0) };
     // Blocks until the refused one. Zero refuses none.
     static DENY: Cell<usize> = const { Cell::new(0) };
+    // What a plan reads after it was recorded.
+    static SAMPLE: Cell<u8> = const { Cell::new(0) };
     static EVENTS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     static WORLD: RefCell<World> = const { RefCell::new(World::NEW) };
 }
@@ -203,7 +205,7 @@ mod ui_plan {
         for b in out {
             // The list clears its rows. A popup is drawn over them.
             *b = if (*plan).0 < 0x80 {
-                (*plan).0 ^ (band.origin_y / 80) as u8
+                (*plan).0 ^ crate::SAMPLE.get() ^ (band.origin_y / 80) as u8
             } else {
                 b.wrapping_mul(3) ^ (*plan).0
             };
@@ -505,7 +507,7 @@ mod app {
                         16
                     }
                     fn signature(&self, seed: u32) -> u32 {
-                        (seed ^ u32::from(self.0)).wrapping_mul(16777619)
+                        (seed ^ u32::from(self.0 ^ crate::SAMPLE.get())).wrapping_mul(16777619)
                     }
                 }
                 pub struct Recorded {
@@ -607,6 +609,11 @@ mod native {
     unsafe extern "C" fn xp_native_list_status(out: *mut HeaderSample) {
         event("status");
         (*out).percentage = 77;
+    }
+    #[no_mangle]
+    unsafe extern "C" fn xp_native_list_caption(_: &[i16; 4], label: *const std::ffi::c_char, trailing: *const std::ffi::c_char, help: bool) {
+        let trailing = if trailing.is_null() { "-" } else { CStr::from_ptr(trailing).to_str().unwrap() };
+        event(format_args!("caption {} {trailing} help{}", CStr::from_ptr(label).to_str().unwrap(), u8::from(help)));
     }
     #[no_mangle]
     unsafe extern "C" fn xp_native_list_header(h: *const Header) -> bool {

@@ -181,6 +181,8 @@ def fonts():
 
 
 FRAME_FAULTS = (
+    ("a late sample with the signature of the old one", "self.owner.as_mut().frame.renew()", "true"),
+    ("a sleep copy with a live caption", "        } => [label, trailing],\n", "        } => return Some(block),\n"),
     ("a refused frame that is no memory error", "allocate(|_: *mut MaybeUninit<Self>| {}).ok_or(Refusal::Memory)",
      "allocate(|_: *mut MaybeUninit<Self>| {}).ok_or(Refusal::Display)"),
     ("a refused strip that is no memory error", "Strip::new().ok_or(Refusal::Memory)", "Strip::new().ok_or(Refusal::Stale)"),

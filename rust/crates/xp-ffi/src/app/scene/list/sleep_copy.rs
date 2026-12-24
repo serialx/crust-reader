@@ -475,6 +475,16 @@ unsafe fn own(leaf: &mut Leaf) -> Option<Option<Box<[u8]>>> {
             }
             &mut header
         }
+        Leaf::Caption {
+            label, trailing, ..
+        } => {
+            for (text, from) in header.iter_mut().zip([*label, *trailing]) {
+                if !from.is_null() {
+                    *text = abi::Text::from_bytes(leaves::terminated(from));
+                }
+            }
+            &mut header
+        }
         Leaf::Nothing | Leaf::Icon { .. } => return Some(None),
     };
     for text in texts.iter_mut().filter(|t| t.len == 0) {
@@ -494,11 +504,16 @@ unsafe fn own(leaf: &mut Leaf) -> Option<Option<Box<[u8]>>> {
         }
         block = Some(Box::from_raw(Box::into_raw(store) as *mut [u8]));
     }
-    if let Leaf::Header(h) = leaf {
-        for (to, text) in [&mut h.title, &mut h.trailing].into_iter().zip(&header) {
-            if !to.is_null() {
-                *to = text.data;
-            }
+    let pair = match leaf {
+        Leaf::Header(h) => [&mut h.title, &mut h.trailing],
+        Leaf::Caption {
+            label, trailing, ..
+        } => [label, trailing],
+        _ => return Some(block),
+    };
+    for (to, text) in pair.into_iter().zip(&header) {
+        if !to.is_null() {
+            *to = text.data;
         }
     }
     Some(block)

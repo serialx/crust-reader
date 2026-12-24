@@ -10,11 +10,13 @@
 #include <Memory.h>
 
 #include "CrossPointSettings.h"
+#include "MappedInputManager.h"
 #include "PreparedHeader.h"
 #include "UITheme.h"
 #include "icons/search32.h"
 
 extern GfxRenderer renderer;
+extern MappedInputManager mappedInputManager;
 
 namespace {
 struct ListScope {
@@ -80,5 +82,24 @@ extern "C" bool xp_native_list_header(const ListHeader* request) {
   header->paint(renderer, r.title ? r.cut : nullptr);
   renderer.setClipRect(previous[0], previous[1], previous[2], previous[3]);
   return true;
+}
+
+// A sub-header with an optional label at its right side, or a line of help text.
+// Called inside a scope with the clip of the scene.
+extern "C" void xp_native_list_caption(const XpUiRect* r, const char* label, const char* trailing, bool help) {
+  const Rect rect{r->x, r->y, r->w, r->h};
+  if (help)
+    GUI.drawHelpText(renderer, rect, label);
+  else
+    GUI.drawSubHeader(renderer, rect, label, trailing);
+}
+
+// Put back, confirm, previous and next into the order of the buttons.
+extern "C" void xp_native_list_map_labels(const char* labels[4]) {
+  const auto mapped = mappedInputManager.mapLabels(labels[0], labels[1], labels[2], labels[3]);
+  labels[0] = mapped.btn1;
+  labels[1] = mapped.btn2;
+  labels[2] = mapped.btn3;
+  labels[3] = mapped.btn4;
 }
 #endif

@@ -70,6 +70,13 @@ pub(in crate::app) enum Leaf {
         size: u16,
         scene_clip: bool,
     },
+    /// A sub-header of the theme, or help text without a trailing label. The label
+    /// at the right side can be null.
+    Caption {
+        label: *const u8,
+        trailing: *const u8,
+        help: bool,
+    },
     Custom(Custom),
 }
 impl Leaf {
@@ -108,6 +115,10 @@ extern "C" {
     fn xp_native_list_scope_end(storage: *mut Scope);
     fn xp_native_list_status(out: *mut HeaderSample);
     fn xp_native_list_header(request: *const HeaderRequest) -> bool;
+    fn xp_native_list_caption(rect: &Rect, label: *const u8, trailing: *const u8, help: bool);
+    /// Put the labels back, confirm, previous and next into the order of the buttons.
+    /// All are terminated texts.
+    pub(in crate::app) fn xp_native_list_map_labels(labels: *mut *const u8);
 }
 
 /// The status of this update, for a header that a screen draws itself.
@@ -169,6 +180,16 @@ pub(in crate::app) unsafe fn draw(
                 inside(clip, command.rect)
             };
             icon(plan, command, clip, bits, size);
+            true
+        }
+        Leaf::Caption {
+            label,
+            trailing,
+            help,
+        } => {
+            scoped(plan, Some(&clip), || {
+                xp_native_list_caption(&command.rect, label, trailing, help)
+            });
             true
         }
         Leaf::Custom(ref own) => (own.draw)(ptr::from_ref(own).cast(), plan.cast(), command, clip),

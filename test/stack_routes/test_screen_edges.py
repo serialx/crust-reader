@@ -13,8 +13,11 @@ def check(audit, base):
     image = stack.Image(audit / "stack/candidate/default")
     chrome = image.one(stack.P + "paintChrome(")
     fallback = "<" + re.escape(stack.SCENE_PAINT) + ">$"
-    body = next(n for n in image.outgoing("xp_ffi::textm::draw_pixels")
-                if n.startswith("<xp_ffi::textm::native_draw<true, ") and " as core::ops::function::FnOnce<" in n)
+    def closure(name):
+        return name.startswith("<xp_ffi::textm::native_draw<true, ") and " as core::ops::function::FnOnce<" in name
+    # The compiler keeps with_shaping, its FnOnce body or both, as in screen_stack.py.
+    shaping, = [n for n in image.outgoing("xp_ffi::textm::draw_pixels") if "::with_shaping::" in n or closure(n)]
+    body = next((n for n in image.outgoing(shaping) if closure(n)), shaping)
     startup, koreader = "xp_ffi::app::startup::present", stack.KO_PRESENT
     cases = [
         (stack.RESOURCE, r"\sjr\s+a5$", "forward source"),

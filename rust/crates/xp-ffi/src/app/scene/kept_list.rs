@@ -177,3 +177,25 @@ unsafe extern "C" fn xp_kept_list_paint(raw: Raw, out: *mut u8, first: i32, coun
     }
     true
 }
+
+/// `lend` for a picture that Rust recorded. `rebuild` fills the detached rows that it gets.
+#[inline(never)]
+pub(in crate::app) unsafe fn lend_recorded(
+    orientation: u8,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+    rebuild: &mut dyn FnMut(Raw) -> bool,
+) -> bool {
+    let Some(app) = app() else { return false };
+    let mut rows = Detached {
+        flags: [false; 2],
+        owner: ptr::null_mut(),
+        operations: ptr::null(),
+    };
+    let current = list::target().glyphs.orientation;
+    (app.epub.render_orientation)(orientation);
+    let ready = rebuild(ptr::from_mut(&mut rows).cast());
+    (app.epub.render_orientation)(current);
+    ready && deliver(rows, visit, context, out)
+}

@@ -71,6 +71,12 @@ impl Receipt {
         self.partial
     }
 
+    /// An option dialog lies above the list. Its texts belong to the screen.
+    pub(in crate::app) fn has_options(&self) -> bool {
+        let mut popups = self.popups.iter().flatten();
+        popups.any(|p| !matches!(p, Entry::Message(..)))
+    }
+
     /// Copy the live options, so that the picture can outlive its widgets.
     /// A refused copy returns no receipt, because half of one cannot be replayed.
     pub(in crate::app) fn keep<S: Saved>(
@@ -618,6 +624,11 @@ impl<P: Ports> Frame<P> {
 
     fn completed(&self) -> bool {
         usize::from(self.meter.completed) == self.ports.panel().height
+    }
+
+    /// Glyphs or items are missing in the recorded list.
+    pub(super) fn is_partial(&self) -> bool {
+        self.partial
     }
 
     pub(super) fn bands(&self) -> u16 {

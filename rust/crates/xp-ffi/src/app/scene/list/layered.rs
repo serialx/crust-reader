@@ -469,7 +469,8 @@ impl Storage {
             .checked_sub(below)
             .filter(|bytes| *bytes != 0)
             .ok_or(Refusal::Memory)?;
-        let list = record::list(&page, &view, recorder, budget, note)?;
+        let list = record::list(&page, &view, recorder, budget, note)
+            .inspect_err(|_| note(b"Cannot record list"))?;
         let device = Device {
             app,
             fonts: page.fonts,
@@ -561,6 +562,11 @@ pub(in crate::app) unsafe fn prepare(
 }
 
 impl Installed {
+    /// Glyphs or items are missing in the recorded list.
+    pub(in crate::app) fn partial(&self) -> bool {
+        unsafe { self.owner.as_ref() }.frame.is_partial()
+    }
+
     /// True means that a refresh of `region` is enough. `previous` is
     /// `Receipt::outside` of the shown picture.
     pub(in crate::app) unsafe fn progress(

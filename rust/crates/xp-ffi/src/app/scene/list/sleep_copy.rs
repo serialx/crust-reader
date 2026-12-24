@@ -401,6 +401,63 @@ impl Commands {
     }
 }
 
+/// The operands of a screen that needs nothing but its commands.
+struct Described {
+    commands: Commands,
+    underlay: layered::Underlay,
+}
+static DESCRIBED: Screen = Screen {
+    record: xp_list_copy_described,
+    destroy: xp_list_copy_undescribed,
+};
+
+/// `capture` for a list that `leaf` describes completely, without rows below it.
+#[inline(never)]
+pub(in crate::app) unsafe fn described(
+    app: &'static App,
+    commands: &[Command],
+    receipt: &Receipt,
+    sample: Option<HeaderSample>,
+    underlay: layered::Underlay,
+    first: First,
+    out: Raw,
+    leaf: &mut dyn FnMut(&Command) -> Option<Leaf>,
+) -> bool {
+    capture(
+        app,
+        &DESCRIBED,
+        receipt,
+        ptr::null_mut(),
+        first,
+        out,
+        || {
+            let mut copy = Commands::copy(commands, sample)?;
+            while let Some(command) = copy.next() {
+                let leaf = leaf(command)?;
+                copy.push(leaf)?;
+            }
+            Some(Described {
+                commands: copy,
+                underlay,
+            })
+        },
+    )
+}
+
+#[no_mangle]
+unsafe extern "C" fn xp_list_copy_described(raw: *const c_void, out: Raw) {
+    let (copy, own) = value::<Described>(raw);
+    let style = Style {
+        underlay: own.underlay,
+        ..Style::PLAIN
+    };
+    *out.cast::<Option<Again>>() = own.commands.reproduce(copy, style).ok();
+}
+#[no_mangle]
+unsafe extern "C" fn xp_list_copy_undescribed(raw: Raw) {
+    destroy::<Described>(raw);
+}
+
 /// Copy the texts of a leaf into one block. Each copy ends with a NUL.
 unsafe fn own(leaf: &mut Leaf) -> Option<Option<Box<[u8]>>> {
     let mut header = [abi::Text::from_bytes(&[]); 2];

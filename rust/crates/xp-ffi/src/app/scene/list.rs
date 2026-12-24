@@ -526,6 +526,8 @@ pub(in crate::app) mod layers;
 #[allow(dead_code)]
 pub(in crate::app) mod leaves;
 #[allow(dead_code)]
+pub(in crate::app) mod memo;
+#[allow(dead_code)]
 mod progress;
 #[allow(dead_code)]
 pub(in crate::app) mod record;

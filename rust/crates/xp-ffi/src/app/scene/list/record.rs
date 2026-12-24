@@ -57,7 +57,7 @@ unsafe fn create(page: &Target, budget: usize) -> Option<Box<Plan>> {
 }
 
 /// The font files stay open between measurement and binding.
-struct Files(Option<*const Owner>);
+pub(in crate::app) struct Files(Option<*const Owner>);
 impl Files {
     unsafe fn begin(fonts: *const Owner) -> Self {
         Self(files::xp_font_files_begin(fonts).then_some(fonts))
@@ -69,6 +69,18 @@ impl Drop for Files {
             unsafe { files::xp_font_files_cancel(fonts) }
         }
     }
+}
+
+/// Page the space of `font` before a list that measures between words is recorded.
+/// The caller holds the result until the list is on the panel or its visit has ended.
+#[inline(never)]
+pub(in crate::app) unsafe fn space(font: i32) -> Files {
+    let fonts = super::target().fonts;
+    let files = Files::begin(fonts);
+    if files.0.is_some() {
+        xp_font_screen_page_pixels(fonts, font, c" ".as_ptr(), 1);
+    }
+    files
 }
 
 /// Record a scene that starts with a clear. The recorder and its labels are not

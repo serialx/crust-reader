@@ -294,6 +294,11 @@ viewer on both sides. The failure was a defect in the viewer, fixed in
 | Reader minimum | 56,436 (56,436–56,436) | 90,408 (90,408–90,408) | 33,972 | +60.2% | more |
 | Reader largest block | 102,388 (102,388–102,388) | 114,676 (114,676–114,676) | 12,288 | +12.0% | more |
 
+Since 2.1.0-crust.4, the render task stack on ESP32-C3 boards is 10,240 bytes
+instead of 8,192. About 2 KB less heap is therefore free than in 2.1.0-crust.3
+(usually 2,032 bytes, measured in the emulator). The table above does not
+include this change.
+
 ### Change from 2.1.0-crust.1 to 2.1.0-crust.2
 
 The 21 December run also compared Crust 2.1.0-crust.1 with Crust
@@ -353,6 +358,19 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
 - The image viewer could not open PNG and JPEG files in 2.1.0-crust.1 and
   2.1.0-crust.2. It showed "Cannot open file" for PNG and JPEG files while
   BMP files opened. This is fixed in 2.1.0-crust.3.
+- In 2.1.0-crust.3, selecting a word on a book page with a PNG or GIF picture
+  could restart the reader. This happened when the picture had no cached
+  pixels or could not be decoded, for example an interlaced GIF. This is fixed
+  in 2.1.0-crust.4: the picture or an empty frame shows. By source reading,
+  CrossPoint 2.1.0 does not restart there.
+- In 2.1.0-crust.3, going to sleep could run very low on memory when a gray XTC
+  page was open, a plugin posted a message at sleep and a Wi-Fi network was
+  saved. Messages could be lost and the sleep screen could be blank white.
+  This is fixed in 2.1.0-crust.4, except for one case: the messages show and
+  sleep ends on the sleep picture or the logo. The remaining case is an X3 with
+  a gray 528x792 XTC page, the transparent sleep screen and an SD-card UI font.
+  There the messages show, but sleep ends on the logo and not on the
+  transparent picture.
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

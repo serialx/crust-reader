@@ -80,6 +80,15 @@ Regressions:
 - **The image viewer could not open PNG and JPEG files**: in
   2.1.0-crust.1 and 2.1.0-crust.2, it showed "Cannot open file" for PNG
   and JPEG files. BMP files opened. This is fixed in 2.1.0-crust.3.
+- **Selecting a word could restart the reader**: in 2.1.0-crust.3, this could
+  happen on a book page with a PNG or GIF picture that had no cached pixels or
+  could not be decoded. This is fixed in 2.1.0-crust.4.
+- **Going to sleep could lose messages or show a white screen**: in
+  2.1.0-crust.3, this could happen with a gray XTC page open, a plugin that
+  posts a message at sleep and a saved Wi-Fi network. This is fixed in
+  2.1.0-crust.4, except for
+  [one case on the X3](docs/crust-differences.md#known-gaps) that shows the
+  logo instead of the transparent sleep picture.
 
 ## Devices
 

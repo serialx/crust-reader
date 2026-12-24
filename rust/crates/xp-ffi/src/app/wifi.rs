@@ -294,7 +294,7 @@ unsafe impl Host for NativeHost {
         not(feature = "simple-band-compare")
     ))]
     fn forget_presented(&self, slot: *mut c_void) {
-        super::scene::forget_command_source((slot.cast(), 0));
+        super::scene::forget_record(slot);
     }
     fn refresh(&self, refresh: Refresh) {
         unsafe { (self.app.resources.refresh)(refresh as u8) };

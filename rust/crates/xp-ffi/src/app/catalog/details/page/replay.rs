@@ -281,7 +281,7 @@ impl Shown<'_> {
     }
 }
 pub(super) unsafe fn forget(record: *mut Record) {
-    list::xp_native_source_forget(record.cast());
+    crate::app::scene::forget_record(record.cast_const().cast());
 }
 
 #[no_mangle]

@@ -339,12 +339,6 @@ pub mod sleep_copy {
     }
 }
 
-/// The source of the screen is gone if `owner` published it.
-pub unsafe fn xp_native_source_forget(owner: *mut core::ffi::c_void) {
-    if crate::WORLD.current == owner.cast_const() {
-        crate::WORLD.current = core::ptr::null();
-    }
-}
 /// A portrait X3 panel.
 pub struct Glyphs {
     pub width: i32,

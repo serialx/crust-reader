@@ -20,7 +20,6 @@ void count(int32_t blocks) { live += blocks; }
 const void* shown_source() { return renderer.presentationSource(); }
 uint8_t angle() { return renderer.angle; }
 void xp_native_sleep_orientation(uint8_t value) { renderer.angle = GfxRenderer::Orientation(value); }
-void xp_native_source_forget(void* slot) { renderer.forgetPresentation(static_cast<PresentationSource*>(slot)); }
 }
 
 // Every number is one screen, and its operand leaves once.
@@ -195,8 +194,7 @@ static void refused(Screen screen, bool options, bool cover) {
     // The memory error of today: nothing is kept, and Home still has its paths.
     assert(paths && !renderer.navigationOrigin() && !renderer.presentationSource());
     assert(activity.dead());
-    const bool block = screen < END && index == options;
-    assert(!!renderer.displayedSource() == (cover && !block));
+    assert(!!renderer.displayedSource() == cover);
     xp_native_source_publish(nullptr);
     assert(live == before);
   }

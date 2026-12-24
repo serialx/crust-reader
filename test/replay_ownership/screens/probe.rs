@@ -136,9 +136,6 @@ mod app {
             type Raw = *mut core::ffi::c_void;
             pub type Rows = core::ffi::c_void;
             include!(concat!(env!("WORK"), "/types.rs"));
-            extern "C" {
-                pub fn xp_native_source_forget(slot: Raw);
-            }
             /// Home has no option popup. p33 runs the shipping frame that it uses.
             pub mod memo {
                 use super::{super::kept::{self, Head, Operations}, Raw, Use};

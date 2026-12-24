@@ -183,7 +183,7 @@ xp_native_details_cover(operands.cover, &c.rect, pixels.as_mut_ptr())
 xp_native_details_placeholder(&c.rect)
 shown_list::install(app, commands, &mut leaves, None, Window::None)
 replay: xp_details_replay,
-xp_native_source_forget(record.cast())
+forget_record(record.cast_const().cast())
 fn xp_details_replay( slot: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
 shown_list::current(slot, visit, out)
 sleep_copy::capture( app, &COPY, &memo.receipt, ptr::null_mut(), First::Now, out, || Kept::new((*record).surface, &operands, commands, memo.sample), )
@@ -284,7 +284,6 @@ LOADING.store(ptr::null_mut(), Ordering::Relaxed)
 static OPERATIONS: Operations = Operations { rows: xp_reader_list_kept_rows, destroy: xp_reader_list_kept_destroy, }
 current_source() != slot
 layered::keep(receipt)
-xp_native_source_forget(slot.cast_mut())
 LOADING.store(operands(screen.source().cast()), Ordering::Relaxed)
 kept::keep(Some(screen))
 kept::keep::<Kept>(None)
@@ -608,7 +607,7 @@ fn xp_home_kept_destroy(head: *mut Head)
 [rust/crates/xp-ffi/src/app/home/bands.rs]
 xp_screen_redraw(shown: *const Source)
 xp_screen_redraw(slot.as_ptr().cast())
-xp_native_source_forget(ptr::from_ref(home).cast_mut().cast())
+forget_record(home.receipt.get().cast_const().cast())
 replay: xp_home_replay,
 layered::prepare( crate::app::app()?, &scene(commands), &recording.recorder(), Style::PLAIN, Window::ListOnly, history, )
 fn xp_home_replay( owner: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
@@ -815,6 +814,8 @@ sleep_copy::destroy
 xp_native_simple_current(slot.cast())
 sleep_copy::capture
 kept_list::deliver(rows, visit, context, out)
+[rust/crates/xp-ffi/src/app/scene.rs]
+forget_record(record: *const core::ffi::c_void)
 [rust/crates/xp-ffi/src/app/settings/painted/recorded.rs]
 xp_native_recorded_source()
 Memo::finish(memo, self.installed, source, self.name)
@@ -931,7 +932,7 @@ shown_list::lend(again, shown, visit, context, out)
 shown_list::copy(app, commands(record), &mut leaves, shown, First::Later, out)
 shown_list::again(app, commands(record), &mut leaves, shown)
 [rust/crates/xp-ffi/src/app/transfer/paint.rs]
-xp_native_source_forget(ptr::addr_of_mut!((*_owner.frame.get()).shown).cast())
+forget_record(unsafe { ptr::addr_of!((*_owner.frame.get()).shown) }.cast())
 [rust/crates/xp-ffi/src/app/updates/replay.rs]
 xp_update_loan(canvas: Raw, bank: *mut Buffer, replay: bool)
 xp_update_loan(canvas, bank.as_mut_ptr(), false)
@@ -1002,6 +1003,8 @@ xp_native_simple_current(shown.cast())
 copy(app, wifi, &(*shown).memo, commands, out)
 sleep_copy::described( app, commands, &memo.receipt, memo.sample, Underlay::Standard, sleep_copy::First::Later, out, &mut |command| labels.leaf(command), )
 layered::reproduce( app, &painted(commands), &labels.recorder(), Style::PLAIN, &memo.receipt, memo.signature, )
+[rust/crates/xp-ffi/src/app/wifi.rs]
+forget_record(slot)
 [rust/crates/xp-ffi/src/display/source.rs]
 DisplaySource { pub struct_size: u32, pub ctx: *mut c_void, pub scratch: *mut u8, pub capacity: u32, pub rows: u16, pub width: u16, pub paint: Option<unsafe extern "C" fn(*mut c_void, *mut u8, u16, u16) -> u32>, }
 DisplayPlaneSource { pub source: DisplaySource, pub paint_plane: Option<PaintPlane>, }

@@ -87,7 +87,7 @@ NATIVE = (
 RUST = (
     r"(?<!for )Display(?:Plane)?Source \{|(?:static \w+: Operations = |struct )Operations \{",
     r"^.*\.(?:paint_plane|replay|source\.paint|source\.owner)\s*=(?!=).*",
-    r"\bover_bands\(|xp_native_(?:home_band_replay|toolbar_prepare|pending_baseline)\(|\bxp_native_source_(?:publish|forget)\(",
+    r"\bover_bands\(|xp_native_(?:home_band_replay|toolbar_prepare|pending_baseline)\(|\bxp_native_source_(?:publish|forget)\(|\bforget_record\(",
     r"(?:leaves|physical)\.source\(|\(self\.display_source\)\(",
     r"\(XP_READER_SYNC\.(?:bands|source|forget)\)\(|\bpublication::publish\(",
     r"Bands::(?:new|record|save_error|matches)\(|binding\.borrow\(|fn xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub)_replay\(",
@@ -345,7 +345,7 @@ def sources(root):
             path = file.relative_to(root)
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|->paintRows\(|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
-                             r"over_bands|xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff|screen_)|toolbar|restore_navigation|splash_)|"
+                             r"over_bands|forget_record|xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff|screen_)|toolbar|restore_navigation|splash_)|"
                              r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:Live|prepare)|kept_list|kept::|list_navigation::\{|dialog::present|shown_list|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"render::pages|kept_list::|publication::publish|xp_dictionary_replay|xp_option_page_band|lookup_bands::(?:submit|forget_options)|super::actions::|self\.display_source|class BaseTheme|Bands::record", code):
                 continue
@@ -544,6 +544,8 @@ def probes():
          "xp_native_source_forget(ptr::from_ref(reader).cast_mut().cast());", ""),
         ("XTC page kept after exit", FFI / "app/epub/xtc/page.rs",
          "crate::app::scene::list::xp_native_source_forget(self.displayed.get().cast());", ""),
+        ("Wi-Fi kept after exit", FFI / "app/wifi.rs", "super::scene::forget_record(slot);", ""),
+        ("Transfer kept after exit", FFI / "app/transfer/paint.rs", "    scene::forget_record(unsafe", "    drop(unsafe"),
         ("lookup kept after exit", FFI / "app/epub/children/selection_owned.rs", *LOOKUP),
         ("definition kept after exit", FFI / "app/epub/children/definition_owned.rs",
          "xp_native_source_forget(", "xp_native_source_keep("),

@@ -101,6 +101,12 @@ pub(super) fn forget_command_source((commands, count): (*const xp_ui::scene::Com
     }
     unsafe { xp_native_menu_forget(commands, count) };
 }
+/// End the shown picture of a record that its screen published by address. Call this before
+/// the record is written again and before its memory is freed. Another shown screen stays.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(super) fn forget_record(record: *const core::ffi::c_void) {
+    forget_command_source((record.cast(), 1));
+}
 
 #[cfg(all(
     feature = "display-uc8253",

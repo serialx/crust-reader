@@ -14,7 +14,7 @@ use crate::app::{
     scene::{
         kept::{self, Head, Operations},
         kept_list,
-        list::{layered, layers, target, xp_native_source_forget, Use},
+        list::{layered, layers, target, Use},
     },
 };
 use core::{cell::UnsafeCell, ffi::c_void, ptr, sync::atomic::Ordering};
@@ -75,10 +75,6 @@ pub(super) fn install(slot: *const c_void, value: Navigation) {
             return;
         }
         let files = matches!(value, Navigation::Files(_));
-        #[cfg(not(feature = "simple-band-compare"))]
-        let end = matches!(value, Navigation::End(_));
-        #[cfg(feature = "simple-band-compare")]
-        let end = false;
         let (receipt, status) = displayed::picture(slot);
         let Ok(picture) = layered::keep(receipt) else {
             return forget_kept();
@@ -90,10 +86,7 @@ pub(super) fn install(slot: *const c_void, value: Navigation) {
             orientation,
             list: UnsafeCell::new(value),
         }) else {
-            // A popup above the list goes with it. The popup above an end page stays.
-            if !end {
-                xp_native_source_forget(slot.cast_mut());
-            }
+            // A popup above the list stays, over white rows.
             return forget_kept();
         };
         if files {

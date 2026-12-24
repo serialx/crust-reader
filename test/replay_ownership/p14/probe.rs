@@ -104,14 +104,15 @@ mod app {
         }
     }
     pub mod scene {
+        /// p36 runs the shipping function.
+        pub fn forget_record(record: *const std::ffi::c_void) {
+            if super::super::SHOWN.get().cast() == record {
+                super::super::SHOWN.set(std::ptr::null());
+            }
+        }
         pub mod list {
             use super::super::*;
             pub use presentation_source::Use;
-            pub unsafe fn xp_native_source_forget(owner: Raw) {
-                if SHOWN.get().as_ref().is_some_and(|s| s.owner == owner) {
-                    SHOWN.set(std::ptr::null());
-                }
-            }
             pub mod layers {
                 #[derive(Clone, Copy, Default)]
                 pub struct Receipt {

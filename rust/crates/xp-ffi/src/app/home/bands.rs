@@ -9,7 +9,7 @@ use crate::app::{
         leaves::{self, Custom, Header, Leaf},
         memo::Memo,
         sleep_copy::{self, First},
-        xp_native_source_forget, Use,
+        Use,
     },
 };
 use crate::{
@@ -181,7 +181,7 @@ pub(super) fn restore_cover_underlay(home: &Home) {
 }
 
 pub(super) fn forget(home: &Home) {
-    unsafe { xp_native_source_forget(ptr::from_ref(home).cast_mut().cast()) };
+    crate::app::scene::forget_record(home.receipt.get().cast_const().cast());
 }
 
 pub(super) unsafe fn prepare(

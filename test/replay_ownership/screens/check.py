@@ -28,10 +28,6 @@ FAULTS = (
     ("refused options are shown live", COPY, "SavedOptions::of(popup.operand)?", "match SavedOptions::of(popup.operand) {\n"
      "                    Some(copy) => copy,\n                    None => continue,\n                }"),
     ("the widget is not copied", COPY, "popup.operand = options.raw();", "let _ = options.raw();"),
-    ("a refused screen keeps the popup above it", LISTS, "if !end {", "if false {"),
-    ("refused options drop the popup above", LISTS, "layered::keep(receipt) else {\n",
-     "layered::keep(receipt) else {\n            xp_native_source_forget(slot.cast_mut());\n"),
-    ("a refused end page drops the popup above", LISTS, "if !end {", "if true {"),
     ("refused options leave the kept screen before", LISTS, "layered::keep(receipt) else {\n            return forget_kept();",
      "layered::keep(receipt) else {\n            return;"),
     ("a refusal leaves the kept screen before", LISTS, "            return forget_kept();\n        };\n        if files",

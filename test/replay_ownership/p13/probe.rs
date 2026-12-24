@@ -206,6 +206,14 @@ mod app {
         pub mod list;
         #[path = "../../shown_list.rs"]
         pub mod shown_list;
+        /// p36 runs the shipping function.
+        pub fn forget_record(record: *const core::ffi::c_void) {
+            unsafe {
+                if crate::WORLD.current == record {
+                    crate::WORLD.current = core::ptr::null();
+                }
+            }
+        }
     }
     pub mod page {
         use super::alloc;

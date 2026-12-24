@@ -64,9 +64,7 @@ pub(super) fn forget(_owner: &Transfer) {
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    unsafe {
-        scene::list::xp_native_source_forget(ptr::addr_of_mut!((*_owner.frame.get()).shown).cast())
-    }
+    scene::forget_record(unsafe { ptr::addr_of!((*_owner.frame.get()).shown) }.cast())
 }
 fn tr(id: u16) -> *const c_char {
     application::web_services::tr(id)

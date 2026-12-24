@@ -430,6 +430,13 @@ mod simple;
     target_os = "none",
     not(feature = "app-test")
 ))]
+pub(super) mod list;
+// The comparison build keeps no screen of these. No owner ends its hold early yet.
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
 #[allow(dead_code)]
 pub(super) mod kept;
 #[cfg(all(
@@ -437,7 +444,8 @@ pub(super) mod kept;
     target_os = "none",
     not(feature = "app-test")
 ))]
-pub(super) mod list;
+#[cfg_attr(feature = "simple-band-compare", allow(dead_code))]
+pub(super) mod kept_list;
 
 pub(super) fn wire(scene: &xp_ui::scene::Scene<'_>) -> SceneView {
     SceneView {

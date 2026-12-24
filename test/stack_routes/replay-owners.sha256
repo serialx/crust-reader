@@ -26,6 +26,7 @@ b0cae3250241d39ea4c0ba32ca5c18b254f46f36e5b3841ed89dca6cd2d30d1f  rust/crates/xp
 b731947b384f0a54ca271dbd324fabeb9e9d3e21269f221ee0e50af6c013afa9  rust/crates/xp-ffi/src/app/mod.rs
 6635770780c0a3cfd3d8b0b021924679327e41e618dd001015e6d9c889975764  rust/crates/xp-ffi/src/app/popup.rs
 d246603ed7bb88b1f8ad708fc88f99a4239f9d6a884cd479367d46de0dee658a  rust/crates/xp-ffi/src/app/scene.rs
+d63f055d2411f2018527885495f3d770f890fe8f8204493c61f4413060fdd08b  rust/crates/xp-ffi/src/app/scene.rs
 c3a0a66e7a6f324c6e57398482bfe099c08477a141417df52466af90109f02a7  rust/crates/xp-ffi/src/app/stable_owner.rs
 a7c179b71e98eb5046fe7dce37cf4dff98dde6bfa7988fec644738058e43936a  rust/crates/xp-ffi/src/app/startup.rs
 727db0896b593275445bb8aa658ac6307573eff511defe191b3a5e0e4265ad51  rust/crates/xp-ffi/src/app/startup/replay.rs
@@ -33,7 +34,7 @@ b3cf8da82c11c0761224c3e68761377e2a002ed83ced47ce948b231fbf2cf4be  rust/crates/xp
 ed7598d9531d2bfff9574052d2722b8dbd4e07ca2b7e369c5bb7f5fee50eb9ed  rust/crates/xp-ffi/src/app/updates/mod.rs
 0b7e3d5112c3d868505631f34f9f5723db2b636462a1962d457ebd2d31417253  rust/crates/xp-ffi/src/app/viewer/device/bands.rs
 cc03294bb14adc55b21a3a7a6519720bbeb1ff60fb619ea994852ec88a07e960  rust/crates/xp-ffi/src/app/viewer/mod.rs
-a5578fdb155ba79efe0767a5650bb2a551cefb3ccf26b1d20fe5b5e149308bc5  rust/crates/xp-ffi/src/app/wifi.rs
+df65d3257ef703101c4267a35e6e3d00bd0de338f50b03ec5502d5f67d9299f7  rust/crates/xp-ffi/src/app/wifi.rs
 e0691454aa28668cb3689bfa34bc93d6a9f646d9c584289492c6c8fb2143a021  rust/crates/xp-ffi/src/plugin.rs
 e9f1be7b4128718f423f85dd847ced2f0390fd2b228aaf26e54c848d01f79589  rust/crates/xp-ffi/src/plugin/drain.rs
 845a08fe23d584f10a9aa54d0941d7a434a86ff3c2427cc7dd7afdf29bc3a237  rust/crates/xp-ffi/src/settings/sleep_network.rs

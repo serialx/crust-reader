@@ -93,6 +93,10 @@ impl NativeHost {
         }
     }
 }
+// The comparison build exports the callbacks but keeps no list.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[cfg_attr(feature = "simple-band-compare", allow(dead_code))]
+mod kept;
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 mod replay;
 
@@ -295,49 +299,11 @@ unsafe impl Host for NativeHost {
 // Its Wi-Fi branch references these callbacks even with buffered Wi-Fi screens.
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 mod present {
-    use super::super::alloc::boxed::Box;
     use super::*;
     use xp_ui::{
         network::{wifi_owner::PresentedText, wifi_physical::PaintData},
         scene::Command,
     };
-    type Origin = wifi_owner::SavedView<Global>;
-
-    #[no_mangle]
-    extern "C" fn xp_wifi_take_origin(owner: &Wifi, used: u16) -> *mut Origin {
-        owner
-            .take_saved_view(usize::from(used))
-            .map_or(core::ptr::null_mut(), Box::into_raw)
-    }
-
-    #[no_mangle]
-    unsafe extern "C" fn xp_wifi_release_origin(origin: *mut Origin) {
-        unsafe { drop(Box::from_raw(origin)) };
-    }
-
-    #[no_mangle]
-    unsafe extern "C" fn xp_wifi_rebuild_origin(
-        origin: &Origin,
-        text: &PresentedText,
-        commands: *mut Command,
-        count: &mut u16,
-    ) -> *mut Wifi {
-        // The temporary owner never enters Wi-Fi. It lends labels until freeze returns.
-        let Some(view) = new_picker(Child::Settings) else {
-            return core::ptr::null_mut();
-        };
-        let commands = unsafe { core::slice::from_raw_parts_mut(commands, usize::from(*count)) };
-        let Some(used) = view.rebuild_saved_view(origin, text, commands) else {
-            return core::ptr::null_mut();
-        };
-        *count = used as u16;
-        Box::into_raw(view)
-    }
-
-    #[no_mangle]
-    unsafe extern "C" fn xp_wifi_release_restored(view: *mut Wifi) {
-        unsafe { drop(Box::from_raw(view)) };
-    }
 
     #[no_mangle]
     unsafe extern "C" fn xp_wifi_presented_labels(
@@ -450,13 +416,8 @@ pub(super) fn exit(target: NonNull<Wifi>) {
         target_os = "none",
         not(feature = "simple-band-compare")
     ))]
-    {
-        extern "C" {
-            fn xp_native_wifi_handoff(slot: *mut c_void, expected: super::scene::list::Replay);
-        }
-        if wifi.host().handoff() {
-            unsafe { xp_native_wifi_handoff(wifi.presentation_storage(), replay::xp_wifi_replay) };
-        }
+    if wifi.host().handoff() {
+        unsafe { kept::keep(wifi) };
     }
     wifi.exit();
 }

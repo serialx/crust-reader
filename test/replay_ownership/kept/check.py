@@ -23,7 +23,6 @@ LIST = ROOT / "src/components/NavigationList.cpp"
 POPUP = ROOT / "src/components/PopupPresentation.cpp"
 READER = ROOT / "src/activities/reader/RustEpubResources.cpp"
 KEPT = ROOT / "rust/crates/xp-ffi/src/app/scene/kept.rs"
-OWNER = ROOT / "rust/crates/xp-ffi/src/app/stable_owner.rs"
 FAULTS = (
     ("a wrong owner releases the kept screen", RENDERER,
      "if (!screen || navigationOrigin_ != screen) return false;", "if (!navigationOrigin_) return false;"),
@@ -49,9 +48,9 @@ FAULTS = (
     ("Rust drops the kept reference", KEPT, "        core::mem::forget(screen);\n", ""),
     ("a Rust copy has no reference", KEPT, "        unsafe { add(ptr::addr_of!((*self.0.as_ptr()).head.references), 1) };\n", ""),
     ("a Rust handle leaks its reference", KEPT, "        unsafe { release_reference(self.0.as_ptr().cast()) }", ""),
-    ("a Rust screen is a layer", KEPT, "underlying: p.cast(),", "underlying: ptr::null(),"),
-    ("a refused Rust screen takes the operands", KEPT, "        let screen = Box::into_raw(",
-     "        let taken = value();\n        let value = move || taken;\n        let screen = Box::into_raw("),
+    ("a Rust screen is a layer", KEPT, "underlying: owner.cast(),", "underlying: ptr::null(),"),
+    ("a refused Rust screen takes the operands", KEPT, "        let screen = head(",
+     "        let taken = value();\n        let value = move || taken;\n        let screen = head("),
 )
 
 
@@ -74,8 +73,8 @@ def shipping(work, source):
         kept_list[kept_list.index("NavigationList::NavigationList("):kept_list.rindex("#endif")])
     (work / "popup.inc").write_text(popup[popup.index("namespace {\nusing Frame"):popup.rindex("#endif")])
     (work / "leaves.inc").write_text(definition(source(READER), 'extern "C" void xp_native_source_publish('))
-    (work / "allocate.rs").write_text(definition(source(OWNER), "pub(crate) unsafe fn allocate<T>("))
-    (work / "kept.rs").write_text(source(KEPT))
+    (work / "kept.rs").write_text(
+        replace_once(source(KEPT), "alloc::alloc::alloc(layout)", "crate::app::heap::alloc(layout)"))
     listing = (ROOT / "rust/crates/xp-ffi/src/app/presentation_source.rs")
     if not listing.exists():
         listing = ROOT / "rust/crates/xp-ffi/src/app/scene/list.rs"

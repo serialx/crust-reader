@@ -33,6 +33,9 @@ Home.PresentationSource.replay xp_home_replay
 HomeKept.OwnedPresentation.destroy xp_home_kept_destroy
 HomeKept.OwnedPresentation.rows xp_home_kept_rows
 Hub.PresentationSource.replay xp_hub_replay
+KeptList.PresentationRows.paint xp_kept_list_paint
+KeptWifi.OwnedPresentation.destroy xp_wifi_kept_destroy
+KeptWifi.OwnedPresentation.rows xp_wifi_kept_rows
 Keyboard.DetachedRows.band xp_keyboard_band
 Keyboard.DetachedRows.prepare xp_keyboard_prepare
 Keyboard.DetachedRows.release xp_keyboard_release
@@ -139,8 +142,6 @@ Xtc.DisplaySource.paint xp_xtc_feed
 Xtc.PresentationRows.paint xp_xtc_paint
 Xtc.PresentationSource.replay xp_xtc_replay
 XtcChapters.PresentationSource.replay xp_xtc_chapters_replay
-_ZN12_GLOBAL__N_110WifiOrigin4KINDE@src/components/WifiPresentation.cpp.o 1
-_ZN12_GLOBAL__N_110WifiOrigin4KINDE@src/components/WifiPresentation.cpp.o 2
 _ZN12_GLOBAL__N_117JoinNetworkOrigin4KINDE@src/components/MenuPresentation.cpp.o 2
 _ZN12_GLOBAL__N_117PopupPresentation5LAYERE@src/components/PopupPresentation.cpp.o 0
 _ZN12_GLOBAL__N_124DeleteConfirmationOrigin4KINDE@src/components/SimpleScreenPresentation.cpp.o 2

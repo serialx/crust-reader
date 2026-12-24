@@ -3,9 +3,9 @@
 //! `Head` has the layout of `OwnedPresentation` in PresentationSource.h, so the renderer and a
 //! popup treat a Rust owner like a C++ one. Every function here needs the render lock.
 use super::list::{Replay, Use};
-use crate::app::stable_owner::allocate;
 use alloc::boxed::Box;
 use core::{
+    alloc::Layout,
     ffi::c_void,
     mem::{offset_of, size_of},
     ptr::{self, NonNull},
@@ -84,6 +84,24 @@ unsafe fn release_reference(head: *mut Head) {
     }
 }
 
+/// The memory of a whole screen with only its head written. All kinds share it: with one copy of
+/// the allocation per kind the compiler splits the crate in another way, and the frame of the
+/// unrelated `lookup_bands::redraw::Rows::prepare` grows by 64 bytes.
+#[inline(never)]
+unsafe fn head(layout: Layout, operations: &'static Operations) -> Option<NonNull<Head>> {
+    let screen = NonNull::new(alloc::alloc::alloc(layout).cast::<Head>())?;
+    let owner = screen.as_ptr();
+    owner.write(Head {
+        owner: owner.cast(),
+        replay: xp_native_screen_mark(),
+        operations,
+        underlying: owner.cast(),
+        pinned: ptr::null_mut(),
+        references: AtomicU32::new(1),
+    });
+    Some(screen)
+}
+
 /// One counted reference to a screen with the operands `T`. Drop gives it back.
 pub(in crate::app) struct Kept<T>(NonNull<Stored<T>>);
 
@@ -96,20 +114,9 @@ impl<T> Kept<T> {
         operations: &'static Operations,
         value: impl FnOnce() -> T,
     ) -> Option<Self> {
-        let screen = Box::into_raw(allocate::<Stored<T>>(|p| {
-            p.write(Stored {
-                head: Head {
-                    owner: p.cast(),
-                    replay: xp_native_screen_mark(),
-                    operations,
-                    underlying: p.cast(),
-                    pinned: ptr::null_mut(),
-                    references: AtomicU32::new(1),
-                },
-                value: value(),
-            })
-        })?);
-        Some(Self(NonNull::new_unchecked(screen)))
+        let screen = head(Layout::new::<Stored<T>>(), operations)?.cast::<Stored<T>>();
+        ptr::addr_of_mut!((*screen.as_ptr()).value).write(value());
+        Some(Self(screen))
     }
 
     /// The screen's source, for a comparison with the displayed one.

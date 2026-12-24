@@ -2,24 +2,19 @@
 #![allow(dead_code)]
 
 mod app {
-    pub mod stable_owner {
-        extern crate alloc;
-        use std::{
-            alloc::{alloc as system, Layout},
-            boxed::Box,
-            ptr::NonNull,
-        };
+    /// check.py lets kept.rs allocate here, so that Kept.cpp can refuse the memory.
+    pub mod heap {
+        use std::alloc::{alloc as system, Layout};
         extern "C" {
             fn permit() -> bool;
         }
-        unsafe fn alloc(layout: Layout) -> *mut u8 {
+        pub unsafe fn alloc(layout: Layout) -> *mut u8 {
             if permit() {
                 system(layout)
             } else {
                 std::ptr::null_mut()
             }
         }
-        include!(concat!(env!("WORK"), "/allocate.rs"));
     }
     pub mod scene {
         pub mod list {

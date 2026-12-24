@@ -14,7 +14,8 @@ use core::{ffi::c_void, ptr};
 type Raw = *mut c_void;
 
 extern "C" {
-    fn xp_native_wifi_loan(owner: Raw, expected: Replay, slot: *mut Raw) -> u16;
+    /// The command count and the receipt of the displayed frame of `owner`. Zero if it shows none.
+    pub(super) fn xp_native_wifi_loan(owner: Raw, expected: Replay, slot: *mut Raw) -> u16;
 }
 
 #[cfg(not(feature = "simple-band-compare"))]

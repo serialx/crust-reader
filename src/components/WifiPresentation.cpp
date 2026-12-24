@@ -5,7 +5,6 @@
 #include <xp_network_owner.h>
 
 #include "MappedInputManager.h"
-#include "NavigationList.h"
 #include "UITheme.h"
 #include "WifiPresentation.h"
 
@@ -15,6 +14,12 @@ extern MappedInputManager mappedInputManager;
 namespace {
 static_assert(sizeof(WifiPresentation) <= 108);  // Rust's retired wifi_view::Hits.
 static_assert(alignof(WifiPresentation) <= 4);
+// Rust copies both parts for the list that it keeps (wifi/kept.rs, scene/kept_list.rs).
+static_assert(sizeof(ListBandPresentation::Receipt) == 52 && offsetof(WifiPresentation, text) == 52);
+static_assert(offsetof(ListBandPresentation::Receipt, commands) == 28);
+static_assert(offsetof(ListBandPresentation::Receipt, popups) == 32);
+static_assert(static_cast<int>(ListBandPresentation::Popup::Kind::Message) == 1);
+static_assert(sizeof(DetachedRows) == 12);
 
 struct Labels {
   void* owner;
@@ -77,51 +82,7 @@ bool freezeWifi(void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUi
   SleepListLeaf leaf;
   return describeWifi(p, c, leaf) && freezeListLeaf(renderer, frame, c, clip, leaf);
 }
-
-extern "C" void* xp_wifi_take_origin(void*, uint16_t);
-extern "C" void xp_wifi_release_origin(void*);
-extern "C" void* xp_wifi_rebuild_origin(void*, const XpWifiPresentedText*, XpUiCommand*, uint16_t*);
-extern "C" void xp_wifi_release_restored(void*);
-
-class WifiOrigin final : public NavigationList {
-  void* view;
-  const XpWifiPresentedText text;
-
- public:
-  WifiOrigin(const WifiPresentation& shown, void* view)
-      : NavigationList(KIND, ::renderer, shown.receipt), view(view), text(shown.text) {}
-  ~WifiOrigin() { xp_wifi_release_origin(view); }
-
- private:
-  static bool rebuild(NavigationList& kept, DetachedRows& rows) {
-    auto& self = static_cast<WifiOrigin&>(kept);
-    auto commands = makeUniqueNoThrow<XpUiCommand[]>(self.receipt.commands);
-    if (!commands) return false;
-    uint16_t used = self.receipt.commands;
-    void* viewOwner = xp_wifi_rebuild_origin(self.view, &self.text, commands.get(), &used);
-    if (!viewOwner) return false;
-    Labels labels{viewOwner, self.text};
-    const XpUiPaint bindings{&labels, nullptr, nullptr,
-                             [](void*, uint32_t, uint32_t gen) -> uint8_t { return gen == 1; }, nullptr};
-    const XpUiScene scene{commands.get(), nullptr, nullptr, 1, used, 0, 0, XP_UI_NONE, 0};
-    const bool rebuilt = self.freeze(scene, bindings, freezeWifi, rows);
-    xp_wifi_release_restored(viewOwner);
-    return rebuilt;
-  }
-  static constexpr Kind KIND = kindOf<WifiOrigin>(rebuild);
-};
 }  // namespace
-
-extern "C" void xp_native_wifi_handoff(void* slot, PresentationSource::Replay expected) {
-  const auto* source = renderer.presentationSource();
-  if (!source || source != slot || source->replay != expected) return;
-  const auto& shown = *static_cast<const WifiPresentation*>(slot);
-  if (void* view = xp_wifi_take_origin(source->owner, shown.receipt.commands)) {
-    auto* origin = new (std::nothrow) WifiOrigin(shown, view);
-    if (!origin) xp_wifi_release_origin(view);
-    NavigationList::handoff(renderer, origin);
-  }
-}
 
 extern "C" void xp_native_wifi_forget(const void* slot) {
   renderer.forgetPresentation(static_cast<const PresentationSource*>(slot));

@@ -40,6 +40,12 @@ FROZEN = ("band", "release", "redrawScratch", "planBytes")
 OPTIONAL = ("prepare", "releasePixels")
 LIST_DELIVERY = {"Message", "TextSettings", "Crash", "RecordedList", "Menu", "Update", "Wifi", "Transfer", "Home", "ReaderList", viewer.UNDERLAY, viewer_page.GROUP, xtc.GROUP} | set(owners.KO)
 LIMITS = {"loop": 8192, "render": 6656}
+# Rust screens that are kept after their activity (app/scene/kept.rs). Only OwnedPresentation::visit reaches them.
+# This audit does not follow a kept screen, also not one that C++ owns, so their slots have no route here.
+KEPT = {"KeptList." + PAINT: "xp_kept_list_paint",
+        **{f"Kept{owner}.OwnedPresentation.{operation}": f"xp_{name}_kept_{operation}"
+           for owner, name in (("Wifi", "wifi"), ("Modes", "modes"), ("Delete", "delete"))
+           for operation in ("rows", "destroy")}}
 
 
 def bindings(lines, frames):
@@ -52,6 +58,9 @@ def bindings(lines, frames):
         _, slot, name = fields
         owner, _, kind = slot.partition(".")
         require(owner, f"Missing replay owner {slot}")
+        if slot in KEPT:
+            require(name == KEPT[slot] and name in frames, f"Changed kept screen slot {slot}: {name}")
+            continue
         table, _, operation = kind.partition(".")
         if table in ("Basic", "Prepared", "DetachedRows"):
             allowed = (*FROZEN, *OPTIONAL) if table == "DetachedRows" else FROZEN

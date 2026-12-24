@@ -6,10 +6,11 @@ release-only xp_native_join_network_handoff # network_modes.rs:469 skips freezin
 # XTC keeps both simple band imports for the runtime panel choice in comparison builds.
 release-only xp_native_wifi_commit # Buffered Wi-Fi has no temporary band receipt.
 release-only xp_native_wifi_relocate # Buffered Wi-Fi has no published band receipt.
-release-only xp_native_wifi_forget # wifi.rs:288 skips clearing a resident Wi-Fi source.
-release-only xp_native_wifi_handoff # wifi.rs:457 skips transferring Wi-Fi operands on exit.
 release-only xp_native_next_labels # epub/children/end.rs:69 buffers the end of a book, so no end list is kept.
 release-only xp_native_next_label_free # The labels above are never read.
+release-only xp_native_wifi_forget # wifi.rs:292 skips clearing a resident Wi-Fi source.
+release-only xp_native_screen_mark # Buffered screens have no receipt, so their exit keeps none.
+release-only xp_native_screen_keep # Buffered screens have no receipt, so their exit keeps none.
 
 
 # Diagnostic-only X3 contracts.

@@ -587,6 +587,9 @@ owned xp_native_reader_list_finish xp_ui_plan_triangle ui_plan # The SDK polygon
 rustslot ReaderListKept.OwnedPresentation.rows xp_reader_list_kept_rows # Rebuild the kept Files, Library, menu or chapter list under the render lock from its own operands.
 rustslot ReaderListKept.OwnedPresentation.destroy xp_reader_list_kept_destroy # The renderer releases the kept list once, on replacement or forget.
 rustslot Wifi.PresentationSource.replay xp_wifi_replay # Borrow the displayed commands and saved text under the render lock until reuse or exit. Repeat capture copies before teardown.
+rustslot KeptList.PresentationRows.paint xp_kept_list_paint # Copy a band of a rebuilt kept list only during its live visitor.
+rustslot KeptWifi.OwnedPresentation.rows xp_wifi_kept_rows # Rebuild the kept Wi-Fi list from its saved rows and texts while a visit holds a reference.
+rustslot KeptWifi.OwnedPresentation.destroy xp_wifi_kept_destroy # Free the saved rows and the kept list once, after the last reference.
 import xp_native_wifi_loan # Validate the current Wi-Fi source pair and lend its receipt and used count for one replay.
 callback xp_native_wifi_loan # Expected replay identity only. Never invoked or stored.
 import xp_native_wifi_commit # Publish a complete temporary Wi-Fi record and lend its addresses until release.
@@ -623,35 +626,6 @@ owned xp_native_join_network_handoff xp_native_resolve textm # Resolve glyphs fo
 owned xp_native_join_network_handoff xp_native_width textm # Resolve glyphs for the rebuilt selector.
 owned xp_native_join_network_handoff xp_sd_font_prewarm font_sd # Prepare fonts for the saved selector.
 
-import xp_native_wifi_handoff # Transfer the displayed Wi-Fi operands before Settings restarts. The replay argument is compared only.
-callback xp_native_wifi_handoff # Expected replay identity only. Never invoked or stored.
-owned xp_native_wifi_handoff xp_book_bidi_should_shape textm # Shape translated selector labels during reconstruction.
-owned xp_native_wifi_handoff xp_display_execute display # The shared presenter references display transport. Only the popup consumer installs the reconstructed rows.
-owned xp_native_wifi_handoff xp_display_execute_source display # The shared presenter references source transport. Only the popup consumer installs the reconstructed rows.
-owned xp_native_wifi_handoff xp_font_glyph_miss font_runtime # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_font_lookup font # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_font_record_text font_runtime # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_font_registry_provider font_registry # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_font_registry_query font_registry # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_font_registry_source font_registry # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_font_scanning font_runtime # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_font_screen_end font_runtime # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_font_screen_load_pixels font_runtime # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_font_screen_pin_resident font_runtime # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_font_screen_scan_pixels font_runtime # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_hal_clock_format clock # Format the previously sampled header.
-owned xp_native_wifi_handoff xp_hal_clock_read clock # The common header path reuses the saved header readings.
-owned xp_native_wifi_handoff xp_hal_power_battery power # The shared header supports the saved battery sample.
-owned xp_native_wifi_handoff xp_i18n_get i18n # Resolve the static selector labels in the active language.
-owned xp_native_wifi_handoff xp_native_draw_pixels textm # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_native_resolve textm # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_native_width textm # Resolve glyphs for the rebuilt selector.
-owned xp_native_wifi_handoff xp_sd_font_prewarm font_sd # Prepare fonts for the saved selector.
-owned xp_native_wifi_handoff xp_wifi_presented_labels ui # Resolve the saved network labels for the displayed frame.
-owned xp_native_wifi_handoff xp_wifi_rebuild_origin ui # Rebuild the Wi-Fi view without entering the radio activity.
-owned xp_native_wifi_handoff xp_wifi_release_origin ui # Release the saved viewport at replacement.
-owned xp_native_wifi_handoff xp_wifi_release_restored ui # Release the temporary view after freezing its resources.
-owned xp_native_wifi_handoff xp_wifi_take_origin ui # Take the last displayed state and visible row labels under the render lock.
 
 owned xp_native_dialog_begin xp_book_bidi_should_shape textm # Shape translated dialog labels during reconstruction.
 owned xp_native_dialog_begin xp_display_execute display # The shared presenter references display transport. Only the popup consumer installs the reconstructed rows.
@@ -756,15 +730,6 @@ owned xp_native_toolbar_prepare xp_ui_plan_replay ui_plan # The presentation pai
 owned xp_native_toolbar_prepare xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned xp_native_toolbar_prepare xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
 owned xp_native_toolbar_prepare xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
-owned xp_native_wifi_handoff xp_ui_plan_bytes ui_plan # The presenter charges nested plan metadata to the composite.
-owned xp_native_wifi_handoff xp_ui_plan_create ui_plan # The presenter creates its fallible operation before installation.
-owned xp_native_wifi_handoff xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
-owned xp_native_wifi_handoff xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
-owned xp_native_wifi_handoff xp_ui_plan_ready ui_plan # The presenter checks for refusal before installing the source.
-owned xp_native_wifi_handoff xp_ui_plan_replay ui_plan # The presentation paints its immutable records into the supplied strip.
-owned xp_native_wifi_handoff xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned xp_native_wifi_handoff xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
-owned xp_native_wifi_handoff xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
 owned xp_native_dialog_begin xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_dialog_begin xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_home_band_prepare xp_app_home_record_art home # Home resolves its committed cover, icon or decoration into the presentation.
@@ -784,8 +749,6 @@ owned xp_native_simple_band_prepare xp_ui_plan_scene ui_plan # The presenter rec
 owned xp_native_simple_band_prepare xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_toolbar_prepare xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
 owned xp_native_toolbar_prepare xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
-owned xp_native_wifi_handoff xp_ui_plan_scene ui_plan # The presenter records its scoped scene with the active resource bindings.
-owned xp_native_wifi_handoff xp_ui_plan_signature ui_plan # The receipt owner verifies the values of resolved operations.
 owned xp_native_simple_band_prepare xp_ui_plan_page_source ui_plan # Record the first HTML page into the Details display plan.
 import freeink_x3_reverse_columns # X3 transfer copies the requested columns of each borrowed native row before return.
 # Recorded presentations hand their immutable drawing operands to the visit-owned column history.
@@ -795,7 +758,6 @@ owned xp_native_home_band_replay xp_app_column_damage app # Resolve the damage w
 owned xp_native_join_network_handoff xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_simple_band_prepare xp_app_column_damage app # Resolve the damage window while holding the render lock.
 owned xp_native_toolbar_prepare xp_app_column_damage app # Resolve the damage window while holding the render lock.
-owned xp_native_wifi_handoff xp_app_column_damage app # Resolve the damage window while holding the render lock.
 
 # 472021cb. Rust selects the source and owns the visual run. Neither entry accepts callbacks.
 import xp_native_shape # Synchronously shape borrowed text and construct the result in caller storage.
@@ -847,8 +809,6 @@ owned xp_native_simple_band_prepare xp_font_screen_page_pixels font_runtime # He
 owned xp_native_simple_band_prepare xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned xp_native_toolbar_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_native_toolbar_prepare xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
-owned xp_native_wifi_handoff xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
-owned xp_native_wifi_handoff xp_ui_plan_text_cursor ui_plan # List recording checks for a fully clipped second line without retaining the plan.
 owned xp_settings_shell_theme_reload xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_native_home_band_replay xp_font_files_begin ui_plan # Home lends its fonts through synchronous list recording and clipped glyph binding.
 owned xp_native_home_band_replay xp_font_files_cancel ui_plan # Home lends its fonts through synchronous list recording and clipped glyph binding.
@@ -862,8 +822,6 @@ owned xp_native_simple_band_prepare xp_font_files_begin ui_plan # Lend the scree
 owned xp_native_simple_band_prepare xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_toolbar_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_toolbar_prepare xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-owned xp_native_wifi_handoff xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
-owned xp_native_wifi_handoff xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_settings_shell_theme_reload xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_settings_shell_theme_reload xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_dialog_begin xp_font_screen_page_pixels font_runtime # Include header alignment metrics when binding options above a captured list.
@@ -873,11 +831,9 @@ owned xp_native_home_band_replay xp_native_title_width textm # Measure a synchro
 owned xp_native_join_network_handoff xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_simple_band_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_toolbar_prepare xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
-owned xp_native_wifi_handoff xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
 owned xp_native_home_band_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_home_band_prepare xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_simple_band_prepare xp_wifi_replay_text ui # Paint borrowed Wi-Fi labels during synchronous band preparation.
-owned xp_native_wifi_handoff xp_wifi_replay_text ui # Replay borrowed selector labels before releasing the saved view.
 import XP_XTC_PHYSICAL # XTC progress read and file release, source identity, display geometry and mapped chapter hints. No Rust targets in the default build.
 
 # Catalog Details owns the scene and input in Rust. SDK storage stays under the render lock.

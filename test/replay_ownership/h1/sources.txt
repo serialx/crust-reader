@@ -221,9 +221,6 @@ ListBandPresentation::deliver(std::move(frame), use, context, rows)
 receipt->source = {slot, replay}
 [src/components/WifiPresentation.cpp]
 leaf.custom = stampWifi;
-static constexpr Kind KIND = kindOf<WifiOrigin>(rebuild);
-if (!source || source != slot || source->replay != expected) return;
-NavigationList::handoff(renderer, origin)
 if (!source || source->owner != owner || source->replay != expected) return 0;
 captureNetworkSleepList(renderer, scene, shown.receipt, &labels, describeWifi, *out)
 ListBandPresentation::deliver(std::move(frame), visit, context, out)
@@ -824,6 +821,21 @@ fn xp_native_replay_publish(owner: Raw, replay: Replay)
 fn xp_native_sleep_displayed()
 [rust/crates/xp-ffi/src/app/scene/kept.rs]
 struct Operations { pub(in crate::app) rows: unsafe extern "C" fn(*mut Head, Use, Raw, Raw, bool) -> bool, pub(in crate::app) destroy: unsafe extern "C" fn(*mut Head), }
+[rust/crates/xp-ffi/src/app/scene/kept_list.rs]
+kept::keep::<Picture<T>>(None)
+list::target()
+kept::keep(Kept::allocate(operations, || Picture { receipt: Receipt { owner: Cell::new(ptr::null_mut()), replay: None, ..shown.read() }, operands: operands(), orientation, _reserved: [MaybeUninit::uninit(); 3], }))
+(operations.release)(self.owner)
+list::target()
+(app.epub.render_orientation)(picture.orientation)
+rebuild(picture, ptr::from_mut(&mut rows).cast())
+(app.epub.render_orientation)(current)
+let mut lent = Rows { owner: ptr::from_mut(&mut rows).cast(), paint: xp_kept_list_paint, popup: None, scratch: operations .scratch .map_or(ptr::null_mut(), |scratch| scratch(rows.owner)), }
+visit(context, &mut lent)
+rows.operations = ptr::null();
+xp_native_splash_adopt(out, owner, operations)
+fn xp_kept_list_paint(raw: Raw, out: *mut u8, first: i32, count: i32)
+((*rows.operations).band)(rows.owner, first, count)
 [rust/crates/xp-ffi/src/app/scene/list/layered.rs]
 DisplaySource { struct_size: size_of::<DisplaySource>() as u32, ctx: frame.cast(), scratch: self.strip.0.as_ptr(), capacity: (g.stride * layers::ROWS) as u32, rows: layers::ROWS as u16, width: g.width as u16, paint: Some(feed), }
 leaves.source(ptr::from_mut(source).cast())
@@ -991,6 +1003,16 @@ xp_native_splash_adopt(out, owner.as_ptr().cast(), &IMAGE_ROWS)
 fn image_paint(raw: Raw, out: *mut u8, first: i32, count: i32)
 fn image_band(raw: Raw, first: i32, count: i32)
 fn image_release(raw: Raw)
+[rust/crates/xp-ffi/src/app/wifi/kept.rs]
+rows: xp_wifi_kept_rows,
+destroy: xp_wifi_kept_destroy,
+xp_native_wifi_loan(owner, xp_wifi_replay, &mut slot)
+kept_list::keep(slot, &LIST, || Shown { text: (*text).operands, view, })
+picture.with_owner(ptr::from_ref(&*owner).cast_mut().cast(), || { let mut rows = Delivery { visit: None, context: ptr::null_mut(), out, repeat: false, delivered: false, }; let mut binding = Binding { slot: picture.slot(), replay: xp_wifi_replay, delivery: &mut rows, }; scene::xp_native_simple_band_prepare( SimpleScreen::Wifi, ptr::null(), 0, &view, ptr::null(), ptr::from_mut(&mut binding).cast(), ); rows.delivered })
+fn xp_wifi_kept_rows( head: *mut Head, visit: Use, context: Raw, out: Raw, _: bool, )
+kept_list::lend(head, visit, context, out, rebuild)
+fn xp_wifi_kept_destroy(head: *mut Head)
+kept::destroy::
 [rust/crates/xp-ffi/src/app/wifi/replay.rs]
 xp_native_wifi_loan(owner: Raw, expected: Replay, slot: *mut Raw)
 scene::xp_native_simple_band_prepare( SimpleScreen::Wifi, count, 0, view, resources, ptr::null_mut(), )
@@ -1004,9 +1026,6 @@ scene::xp_native_simple_band_release(frame.as_ptr())
 fn xp_wifi_replay( owner: Raw, visit: Use, context: Raw, out: Raw, repeat: bool, )
 xp_native_wifi_loan(owner, xp_wifi_replay, &mut slot)
 scene::xp_native_simple_band_prepare( SimpleScreen::Wifi, ptr::null(), 0, &view, ptr::null(), ptr::from_mut(&mut binding).cast(), )
-[rust/crates/xp-ffi/src/app/wifi.rs]
-xp_native_wifi_handoff(slot: *mut c_void, expected: super::scene::list::Replay)
-xp_native_wifi_handoff(wifi.presentation_storage(), replay::xp_wifi_replay)
 [rust/crates/xp-ffi/src/display/source.rs]
 DisplaySource { pub struct_size: u32, pub ctx: *mut c_void, pub scratch: *mut u8, pub capacity: u32, pub rows: u16, pub width: u16, pub paint: Option<unsafe extern "C" fn(*mut c_void, *mut u8, u16, u16) -> u32>, }
 DisplayPlaneSource { pub source: DisplaySource, pub paint_plane: Option<PaintPlane>, }

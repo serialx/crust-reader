@@ -170,7 +170,15 @@ EXTRA = {
         r"replay.write\(|fn xp_wifi_replay\(|xp_native_wifi_(?:commit|relocate|loan)\(",
         r"xp_native_simple_current\(next\)|scene::xp_native_simple_band_(?:prepare|release)\(",
     ),
-    "app/wifi.rs": (r"xp_native_wifi_handoff\(",),
+    "app/scene/kept_list.rs": (
+        r"replay: None,|owner: Cell::new\([^;]+?\),|fn xp_kept_list_paint\(|let mut lent = Rows \{|paint: xp_kept_list_paint,",
+        r"kept::keep(?:::<\w+<T>>)?\(|\brebuild\((?=picture)|visit\((?=context)|list::target\(|\(app\.epub\.render_orientation\)\([^)]+\)",
+        r"\(operations\.release\)\(|\(\(\*rows\.operations\)\.band\)\(|xp_native_splash_adopt\(|rows\.operations = [^;]+;",
+    ),
+    "app/wifi/kept.rs": (
+        r"(?:rows|destroy): xp_\w+,|fn xp_wifi_kept_\w+\(|kept_list::(?:keep|lend)\(|kept::destroy::",
+        r"xp_native_wifi_loan\(|replay: xp_wifi_replay,|picture\.with_owner\(|scene::xp_native_simple_band_prepare\(",
+    ),
     "WifiPresentation.cpp": (r"captureNetworkSleepList\(",),
     "app/catalog/details/page/replay.rs": (
         r"replay: xp_details_replay,|fn xp_details_\w+\(|xp_native_details_\w+\(",
@@ -320,7 +328,7 @@ def sources(root):
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
                              r"xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff|screen_)|popup_band|toolbar|restore_navigation|splash_)|"
                              r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:REPLAY|retain)|kept_list|kept::|list_navigation::\{|dialog::present|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
-                             r"render::pages|publication::publish|xp_dictionary_replay|xp_option_page_band|lookup_bands::(?:submit|forget_options)|super::actions::|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
+                             r"render::pages|kept_list::|publication::publish|xp_dictionary_replay|xp_option_page_band|lookup_bands::(?:submit|forget_options)|super::actions::|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
                 continue
             rows = list(records(path, code))
             if rows:
@@ -538,8 +546,9 @@ def probes():
          "virtual bool newMethod() const; virtual Rect drawPopup"),
         ("popup without its rows", Path("src/components/PopupPresentation.cpp"),
          "LAYER{rows, destroy<PopupPresentation>}", "LAYER{other, destroy<PopupPresentation>}"),
-        ("kept screen without its rebuild", Path("src/components/WifiPresentation.cpp"),
-         "kindOf<WifiOrigin>(rebuild)", "kindOf<WifiOrigin>(other)"),
+        ("kept screen without its rebuild", FFI / "app/wifi/kept.rs", "rows: xp_wifi_kept_rows,", "rows: other,"),
+        ("kept list without its picture check", FFI / "app/scene/kept_list.rs",
+         "let ready = rebuild(picture,", "let ready = other(picture,"),
         ("kept screen without its release", Path("lib/GfxRenderer/GfxRenderer.h"),
          "std::exchange(navigationOrigin_, nullptr)->release();", "navigationOrigin_ = nullptr;"),
         ("missing callback", rows, "visit(context, &mut source);", ""),

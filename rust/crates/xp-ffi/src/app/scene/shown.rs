@@ -267,7 +267,7 @@ struct Redraw {
 /// Send the screen behind `shown` again and make it the source of the panel. False if its rows,
 /// its strip or the panel is refused: the old picture and source then stay.
 #[no_mangle]
-unsafe extern "C" fn xp_screen_redraw(shown: *const Source) -> bool {
+pub(in crate::app) unsafe extern "C" fn xp_screen_redraw(shown: *const Source) -> bool {
     let mut redraw = Redraw { shown, done: false };
     // The replay holds an owned screen until this returns.
     super::overlay::visit(

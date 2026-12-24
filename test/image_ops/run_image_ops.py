@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """Exercise the portable and S3-wrapper paths without Arduino or a device."""
 from pathlib import Path
-import os
-import shlex
 import subprocess
+import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))
+from rust_host import cxx_command, rustc_cxx_link_args
+
 LIB = HERE.parents[1] / "lib/ImageOps"
 SRC = LIB / "src"
 INCLUDE = LIB / "include"
-CXX = [os.environ.get("CXX", "c++"), *shlex.split(os.environ.get("CXX_COMPILER_ARG1", ""))]
+CXX = cxx_command()
 with tempfile.TemporaryDirectory(prefix="crosspoint-image-ops-") as directory:
     for mode, enabled, defines in (
         ("portable", False, []),
@@ -74,10 +76,8 @@ with tempfile.TemporaryDirectory(prefix="crosspoint-image-ops-") as directory:
         subprocess.run([*CXX, "-std=c++20", "-Os", "-DCONFIG_IDF_TARGET_ESP32S3=1",
                         "-DXP_IMAGE_KERNEL_TEST", *("-I" + str(path) for path in includes),
                         "-c", str(source), "-o", str(obj)], check=True)
-        objects.append("-Clink-arg=" + str(obj))
+        objects.append(obj)
     binary = Path(directory) / "bands"
-    # Let the C++ driver link the runtime selected when compiling the objects.
     subprocess.run(["rustc", "--edition=2021", "--cfg", 'feature="s3-images"', str(HERE / "bands.rs"), "-O",
-                    "-Clinker=" + CXX[0], "-Cdefault-linker-libraries=yes",
-                    *("-Clink-arg=" + arg for arg in CXX[1:]), *objects, "-o", str(binary)], check=True)
+                    *rustc_cxx_link_args(*objects), "-o", str(binary)], check=True)
     subprocess.run([str(binary)], check=True)

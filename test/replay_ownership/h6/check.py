@@ -1,5 +1,4 @@
 """Drive H6 and the native list methods with H3's rows and H4's loan view."""
-import os
 from pathlib import Path
 import runpy
 import subprocess
@@ -9,7 +8,8 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 H3 = HERE.parent / "h3"
-sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
+sys.path[:0] = [str(ROOT / "test"), str(ROOT / "test/reader_lifecycle")]
+from rust_host import cxx_command, rustc_cxx_link_args
 from test_popup_resource import definition
 
 
@@ -21,9 +21,8 @@ def run(work, harness=HERE, source=ROOT / "src/components/ListBandPresentation.c
              "bool ListBandPresentation::operationSignature(", "bool ListBandPresentation::checkPixels("]
     (work / "methods.inc").write_text("\n".join(
         definition(native, name) + (";" if name.startswith("struct") else "") for name in names))
-    cxx = os.environ.get("CXX", "c++")
     obj = work / "reference.o"
-    subprocess.run([cxx, "-std=c++20", "-DFREEINK_DEVICE_X3=1", "-I", ROOT / "lib/GfxRenderer",
+    subprocess.run([*cxx_command(), "-std=c++20", "-DFREEINK_DEVICE_X3=1", "-I", ROOT / "lib/GfxRenderer",
                     "-I", ROOT / "rust/crates/xp-ffi/include", "-I", work, "-c", harness / "Reference.cpp",
                     "-o", obj], check=True)
 
@@ -39,8 +38,7 @@ def run(work, harness=HERE, source=ROOT / "src/components/ListBandPresentation.c
                                   f'\n#[path = "{harness / "tests.rs"}"] mod tests;\n')
     exe = work / "test"
     subprocess.run([*rustc, "--test", "--cfg", "x3", work / "wire.rs", "--extern", f"xp_display={lib}",
-                    "-C", f"link-arg={obj}", "-C", "link-arg=-lc++" if sys.platform == "darwin" else "link-arg=-lstdc++",
-                    "-o", exe], cwd=ROOT / "rust", check=True)
+                    *rustc_cxx_link_args(obj), "-o", exe], cwd=ROOT / "rust", check=True)
     subprocess.run([exe, "--test-threads=1"], check=True, timeout=30)
 
 

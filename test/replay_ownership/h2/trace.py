@@ -1,7 +1,6 @@
 """Link the native reader action owner to the Rust sleep consumer and compare with 3de103838."""
 import argparse
 import difflib
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -12,8 +11,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 FIXTURE = ROOT / "test/dictionary_ui"
 REFERENCE = HERE.parent / "reference"
-sys.path.insert(0, str(FIXTURE))
+sys.path[:0] = [str(ROOT / "test"), str(FIXTURE)]
 import popup_recording
+from rust_host import cxx_command, rustc_cxx_link_args
 from test_popup_resource import definition, replace_once
 
 
@@ -55,14 +55,13 @@ def run(work, target, source):
     (work / "native.inc").write_text(source)
     obj = work / "native.o"
     binary = work / "rows"
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-DFREEINK_DEVICE_X3=1",
+    subprocess.run([*cxx_command(), "-std=c++20", "-DFREEINK_DEVICE_X3=1",
                     "-I", work, "-I", HERE, "-I", ROOT / "src", "-I", ROOT / "lib/GfxRenderer",
                     "-I", ROOT / "rust/crates/xp-ffi/include", "-c", HERE / "RowTrace.cpp",
                     "-o", obj], check=True)
     subprocess.run(["rustc", "--edition=2021", "--cfg", 'feature="display-uc8253"',
                     HERE / "rows.rs", "-L", target / "deps", "--extern", f"xp_ui={target / 'libxp_ui.rlib'}",
-                    "-C", f"link-arg={obj}", "-C", "link-arg=-lc++" if sys.platform == "darwin"
-                    else "link-arg=-lstdc++", "-o", binary], check=True)
+                    *rustc_cxx_link_args(obj), "-o", binary], check=True)
     result = subprocess.run([binary], capture_output=True, text=True, timeout=10)
     # The host ABI changes allocation sizes. Keep allocation kind and order.
     tokens = {"O": "owner", "A": "array", "P": "plan", "U": "publish", "H": "height"}

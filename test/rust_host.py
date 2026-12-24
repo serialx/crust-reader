@@ -1,9 +1,27 @@
-"""Link standalone C++ regression harnesses to the production Rust facade."""
+"""Link C++ and Rust in standalone regression harnesses, in either direction."""
 import os
 from pathlib import Path
+import shlex
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def cxx_command():
+    """The host C++ compiler with its fixed arguments, as an argument list."""
+    return [os.environ.get('CXX', 'c++'), *shlex.split(os.environ.get('CXX_COMPILER_ARG1', ''))]
+
+
+def rustc_cxx_link_args(*objects):
+    """rustc arguments that link C++ objects built with cxx_command() into a Rust binary.
+
+    Only the C++ driver knows whether its objects need libc++ or libstdc++, so it does
+    the link. rustc passes -nodefaultlibs unless told otherwise, which would drop that
+    library. Never name the library here: CI uses clang with libc++ on Linux.
+    """
+    compiler, *arguments = cxx_command()
+    return [f'-Clinker={compiler}', '-Cdefault-linker-libraries=yes',
+            *(f'-Clink-arg={argument}' for argument in (*arguments, *objects))]
 
 
 def rust_archive(*, catalog=True):

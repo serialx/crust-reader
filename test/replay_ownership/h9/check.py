@@ -1,7 +1,6 @@
 """Compare sleep ownership against the live C3 path and the parent trace."""
 from difflib import unified_diff
 from hashlib import sha256
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -12,7 +11,8 @@ ROOT = HERE.parents[2]
 SOURCE = ROOT / "src/components"
 # Ordered events from SleepListSource at 972dddd05, including allocation refusals.
 PARENT = "165c82747ce2fdf2d367d29e2b34f9418008d66bfa068b09719a8b75cf382678"
-sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
+sys.path[:0] = [str(ROOT / "test"), str(ROOT / "test/reader_lifecycle")]
+from rust_host import cxx_command, rustc_cxx_link_args
 from test_popup_resource import definition
 
 
@@ -26,14 +26,13 @@ def build(work, harness=HERE, source=SOURCE):
         header[header.index("struct SleepListLeaf {"):header.rindex("#endif")] +
         body[body.index("namespace {"):body.rindex("#endif")])
     obj = work / "sleep.o"
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-DFREEINK_DEVICE_X3=1",
+    subprocess.run([*cxx_command(), "-std=c++20", "-DFREEINK_DEVICE_X3=1",
                     "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "rust/crates/xp-ffi/include",
                     "-I", ROOT / "freeink-sdk/libs/ui/FreeInkUI/include", "-I", work,
                     "-c", harness / "Reference.cpp", "-o", obj], check=True)
     exe = work / "probe"
     subprocess.run(["rustc", "--edition=2021", "--cfg", "x3", "-Dwarnings", harness / "probe.rs",
-                    "-C", f"link-arg={obj}", "-C", "link-arg=-lc++" if sys.platform == "darwin"
-                    else "link-arg=-lstdc++", "-o", exe], check=True)
+                    *rustc_cxx_link_args(obj), "-o", exe], check=True)
     return exe
 
 

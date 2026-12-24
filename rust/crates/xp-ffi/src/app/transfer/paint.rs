@@ -17,13 +17,15 @@ use xp_ui::{
     scene::{Arena, Command, Refresh},
 };
 
-#[cfg(all(feature = "display-uc8253", target_os = "none"))]
-mod replay;
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
+mod bands;
 
 unsafe extern "C" {
     fn xp_transfer_layout(out: *mut cv::Layout) -> u8;
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    fn xp_transfer_forget(slot: *mut u64);
 }
 
 #[repr(C)]
@@ -42,8 +44,12 @@ pub(super) struct Frame {
     second: Text,
     third: Text,
     network: Network,
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    receipt: [u64; 32],
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    shown: MaybeUninit<bands::Record>,
 }
 pub(super) unsafe fn init(p: *mut Frame) {
     ptr::addr_of_mut!((*p).commands).write_bytes(0, 1);
@@ -51,13 +57,15 @@ pub(super) unsafe fn init(p: *mut Frame) {
     ptr::addr_of_mut!((*p).first).write(Text::default());
     ptr::addr_of_mut!((*p).second).write(Text::default());
     ptr::addr_of_mut!((*p).third).write(Text::default());
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    ptr::addr_of_mut!((*p).receipt).write_bytes(0, 1);
 }
 pub(super) fn forget(_owner: &Transfer) {
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
     unsafe {
-        xp_transfer_forget(ptr::addr_of_mut!((*_owner.frame.get()).receipt).cast())
+        scene::list::xp_native_source_forget(ptr::addr_of_mut!((*_owner.frame.get()).shown).cast())
     }
 }
 fn tr(id: u16) -> *const c_char {
@@ -203,7 +211,6 @@ fn labels(
 struct Capture {
     labels: Labels,
     layout: cv::Layout,
-    theme: u8,
 }
 unsafe extern "C" fn valid(_: *mut c_void, h: u32, g: u32) -> u8 {
     (g == 1
@@ -213,7 +220,7 @@ unsafe extern "C" fn valid(_: *mut c_void, h: u32, g: u32) -> u8 {
     .into()
 }
 
-#[cfg(not(feature = "band-only"))]
+#[cfg(not(all(feature = "band-only", feature = "simple-band-compare")))]
 unsafe fn draw_text(r: &abi::Resources, c: &Command, clip: xp_ui::scene::Rect, p: *const c_char) {
     if p.is_null() {
         return;
@@ -229,18 +236,20 @@ unsafe fn draw_text(r: &abi::Resources, c: &Command, clip: xp_ui::scene::Rect, p
 }
 #[cfg(not(feature = "band-only"))]
 #[inline(never)]
-unsafe fn subheader(r: &abi::Resources, cap: &Capture, c: &Command, clip: xp_ui::scene::Rect) {
-    let pad = cap.layout.side_padding;
-    let lyra = matches!(cap.theme, 1 | 2);
+unsafe fn subheader(r: &abi::Resources, labels: &Labels, c: &Command, clip: xp_ui::scene::Rect) {
+    let mut layout = cv::Layout::default();
+    let theme = xp_transfer_layout(&mut layout);
+    let pad = layout.side_padding;
+    let lyra = matches!(theme, 1 | 2);
     let rect = c.rect;
     let mut width = rect.w - 2 * pad;
     let mut text = Text::default();
-    if !cap.labels.address.is_null() {
-        let font = cap.layout.small_font;
+    if !labels.address.is_null() {
+        let font = layout.small_font;
         if fit(
             r,
             font,
-            CStr::from_ptr(cap.labels.address).to_bytes(),
+            CStr::from_ptr(labels.address).to_bytes(),
             width,
             &mut text,
         )
@@ -262,15 +271,11 @@ unsafe fn subheader(r: &abi::Resources, cap: &Capture, c: &Command, clip: xp_ui:
         width -= w + if lyra { 8 } else { 10 };
     }
     if width > 0 {
-        let font = if lyra {
-            cap.layout.font10
-        } else {
-            cap.layout.font12
-        };
+        let font = if lyra { layout.font10 } else { layout.font12 };
         if fit(
             r,
             font,
-            CStr::from_ptr(cap.labels.ssid).to_bytes(),
+            CStr::from_ptr(labels.ssid).to_bytes(),
             width,
             &mut text,
         )
@@ -294,6 +299,57 @@ unsafe fn subheader(r: &abi::Resources, cap: &Capture, c: &Command, clip: xp_ui:
     }
 }
 
+/// Paint a leaf that is not a header, a footer or a QR code.
+#[cfg(not(feature = "band-only"))]
+unsafe fn label(r: &abi::Resources, l: &Labels, cmd: &Command, clip: xp_ui::scene::Rect) {
+    match cmd.resource {
+        cv::SUBHEADER | wv::SUBHEADER => subheader(r, l, cmd, clip),
+        cv::PROGRESS if l.bar.label[0] == 0 => {}
+        cv::PROGRESS => {
+            let (bar, label) = (&l.bar, l.bar.label.as_ptr().cast());
+            progress(r, bar.outline, bar.fill, bar.label_y, label, clip)
+        }
+        h => draw_text(r, cmd, clip, l.text[(h % 100) as usize]),
+    }
+}
+#[cfg(not(all(feature = "band-only", feature = "simple-band-compare")))]
+unsafe fn progress(
+    r: &abi::Resources,
+    outline: xp_ui::scene::Rect,
+    fill: xp_ui::scene::Rect,
+    label_y: i16,
+    label: *const c_char,
+    clip: xp_ui::scene::Rect,
+) {
+    use xp_ui::scene::Kind;
+    scene::shape(&Command {
+        kind: Kind::Stroke as u8,
+        rect: outline,
+        width: 1,
+        ..Default::default()
+    });
+    if fill.w > 0 {
+        scene::shape(&Command {
+            kind: Kind::Fill as u8,
+            rect: fill,
+            ..Default::default()
+        })
+    }
+    let mut layout = cv::Layout::default();
+    xp_transfer_layout(&mut layout);
+    let command = Command {
+        font: layout.font10,
+        rect: xp_ui::scene::Rect {
+            w: layout.screen.w,
+            y: label_y,
+            ..Default::default()
+        },
+        align: 1,
+        ..Default::default()
+    };
+    draw_text(r, &command, clip, label)
+}
+
 #[cfg(not(feature = "band-only"))]
 unsafe extern "C" fn draw(
     raw: *mut c_void,
@@ -301,8 +357,7 @@ unsafe extern "C" fn draw(
     c: *const Command,
     clip: xp_ui::scene::Rect,
 ) {
-    let cap = &*raw.cast::<Capture>();
-    let l = &cap.labels;
+    let l = &(*raw.cast::<Capture>()).labels;
     let Some(app) = app() else { return };
     let r = app.resources;
     let cmd = &*c;
@@ -316,45 +371,13 @@ unsafe extern "C" fn draw(
             let empty = abi::TerminatedText::from_cstr(c"");
             r.draw_footer(&[r.translate_terminated(STR_EXIT), empty, empty, empty])
         }
-        cv::SUBHEADER | wv::SUBHEADER => subheader(r, cap, cmd, clip),
         wv::WIFI_QR | wv::URL_QR => application::catalog::shell::paint::qr(
             r,
             target,
             cmd.rect,
             l.text[(cmd.resource - wv::SUBHEADER) as usize],
         ),
-        cv::PROGRESS => {
-            let bar = &l.bar;
-            if bar.label[0] == 0 {
-                return;
-            }
-            use xp_ui::scene::Kind;
-            scene::shape(&Command {
-                kind: Kind::Stroke as u8,
-                rect: bar.outline,
-                width: 1,
-                ..Default::default()
-            });
-            if bar.fill.w > 0 {
-                scene::shape(&Command {
-                    kind: Kind::Fill as u8,
-                    rect: bar.fill,
-                    ..Default::default()
-                })
-            }
-            let label = Command {
-                font: cap.layout.font10,
-                rect: xp_ui::scene::Rect {
-                    w: cap.layout.screen.w,
-                    y: bar.label_y,
-                    ..Default::default()
-                },
-                align: 1,
-                ..Default::default()
-            };
-            draw_text(r, &label, clip, bar.label.as_ptr().cast())
-        }
-        h => draw_text(r, cmd, clip, l.text[(h % 100) as usize]),
+        _ => label(r, l, cmd, clip),
     }
 }
 
@@ -374,7 +397,7 @@ unsafe fn prepare(owner: &Transfer) -> Option<Refresh> {
         let frame = &mut *owner.frame.get();
 
         let layout = &mut cap.layout;
-        cap.theme = xp_transfer_layout(layout);
+        xp_transfer_layout(layout);
         layout.line10 = r.line_height(layout.font10) as i16;
         let count = if owner.calibre { 14 } else { 16 };
         frame.commands.fill(Command::default());
@@ -441,6 +464,18 @@ unsafe fn prepare(owner: &Transfer) -> Option<Refresh> {
         generation: 1,
         refresh,
     };
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    {
+        let slot = ptr::addr_of_mut!((*owner.frame.get()).shown);
+        let shown = bands::show(owner.app, slot, &cap.labels, scene.commands, refresh);
+        if shown.is_some() || cfg!(feature = "band-only") {
+            return shown.map(|()| refresh);
+        }
+    }
     let bindings = Paint {
         context: ptr::from_mut(&mut cap).cast(),
         clear: None,
@@ -451,24 +486,14 @@ unsafe fn prepare(owner: &Transfer) -> Option<Refresh> {
         #[cfg(feature = "band-only")]
         resource: None,
     };
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    let mut binding = replay::record(
-        ptr::addr_of_mut!((*owner.frame.get()).receipt),
-        &cap.labels,
-        scene.commands,
-    );
-    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
-    let operands = ptr::from_mut(&mut binding).cast();
-    #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
-    let operands = bindings.context;
-    let painted = scene::present_with_owner(
+    // No refresh kind: the bands above were the only list on the panel.
+    let painted = scene::present(
         r,
         scene::SimpleScreen::Transfer,
         ptr::null(),
         &scene,
         &bindings,
-        refresh,
-        operands,
+        Refresh::None,
     )?;
     if refresh == Refresh::Fast {
         (r.refresh)(refresh as u8)

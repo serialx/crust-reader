@@ -405,17 +405,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
 #endif
   const auto* title = static_cast<const char*>(value);
 #if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
-  if (screen == XP_SIMPLE_TRANSFER) {
-    extern bool deliverTransfer(void*, const XpUiScene&, const void*, PresentationSource::Use, void*, DetachedRows*,
-                                bool);
-    const auto* binding = static_cast<const SimpleBinding*>(operands);
-    if (!binding || !binding->slot || !binding->replay || !scene || !resources) return nullptr;
-    if (auto* rows = binding->delivery) {
-      rows->delivered = deliverTransfer(binding->slot, *scene, resources->context, rows->visit, rows->context,
-                                        rows->out, rows->repeat);
-      return nullptr;
-    }
-  }
   if (screen == XP_SIMPLE_UPDATE) {
     extern bool prepareUpdateBands(void*, ListBandPresentation&, const XpUiScene&, PresentationSource::Replay);
     extern bool deliverUpdateBands(void*, const XpUiScene&, PresentationSource::Use, void*, DetachedRows*, bool);
@@ -496,15 +485,6 @@ void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value, si
       owner->title = tr(STR_WIFI_NETWORKS);
       owner->trailing = title;
       break;
-#endif
-#if !defined(XP_HOME_BAND_TEST) && !defined(XP_APP_TEST)
-    case XP_SIMPLE_TRANSFER: {
-      extern bool recordTransfer(ListBandPresentation&, const XpUiScene&, void*, PresentationSource::Replay,
-                                 const char*&);
-      const auto& binding = *static_cast<const SimpleBinding*>(operands);
-      if (!recordTransfer(owner->frame, *scene, binding.slot, binding.replay, owner->name)) return nullptr;
-      return owner.release();
-    }
 #endif
     default:
       return nullptr;

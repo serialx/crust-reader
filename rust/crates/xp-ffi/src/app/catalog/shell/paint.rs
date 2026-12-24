@@ -216,6 +216,89 @@ pub(in crate::app) unsafe fn qr(
     );
 }
 
+/// Encode a text. The modules are packed without padding between the rows.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(in crate::app) unsafe fn qr_modules(
+    services: &'static crate::app::abi::Resources,
+    text: &[u8],
+) -> Option<(crate::app::resources::Buffer, u8)> {
+    use xp_core::assets;
+    let (payload, version, bytes) = assets::qr_bitmap_plan(text);
+    let bits =
+        crate::app::resources::Buffer::allocate(services, crate::app::abi::MEMORY_DEFAULT, bytes)?;
+    (PHYSICAL.qr)(
+        payload.as_ptr(),
+        payload.len(),
+        version,
+        bits.as_ptr(),
+        bytes,
+    )
+    .then_some((bits, version * 4 + 17))
+}
+
+/// Record encoded modules as one image in the middle of `bounds`. The plan copies them.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(in crate::app) unsafe fn qr_image(
+    plan: *mut crate::ui_plan::Plan,
+    bounds: Rect,
+    clip: Rect,
+    bits: *const u8,
+    modules: u8,
+) -> bool {
+    use crate::ui_plan::{xp_ui_plan_image, xp_ui_plan_ready, Image};
+    const STRETCH: u8 = 1;
+    const PACKED: u8 = 8;
+    let count = i16::from(modules);
+    let size = count * (bounds.w.min(bounds.h) / count).max(1);
+    let image = Image {
+        bits,
+        rect: Rect {
+            x: bounds.x + (bounds.w - size) / 2,
+            y: bounds.y + (bounds.h - size) / 2,
+            w: size,
+            h: size,
+        },
+        width: count as u16,
+        height: count as u16,
+        mode: STRETCH,
+        rotation: 0,
+        flags: PACKED,
+    };
+    let clip = xp_core::glyph::Clip {
+        left: clip.x.into(),
+        top: clip.y.into(),
+        right: i32::from(clip.x) + i32::from(clip.w),
+        bottom: i32::from(clip.y) + i32::from(clip.h),
+    };
+    let orientation = crate::app::scene::list::target().glyphs.orientation;
+    xp_ui_plan_image(&mut *plan, &image, clip, orientation, false);
+    xp_ui_plan_ready(&*plan)
+}
+
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+use crate::app::scene::list::leaves::{Custom, Leaf};
+/// `modules` is the count of the encoded modules in `data`, or zero for the text itself.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(in crate::app) fn qr_leaf(data: crate::app::abi::Text, modules: u8) -> Leaf {
+    Leaf::Custom(Custom {
+        draw: qr_draw,
+        text: data,
+        words: [modules.into(), 0],
+    })
+}
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+unsafe extern "C" fn qr_draw(own: *const c_void, plan: Raw, c: &Command, clip: Rect) -> bool {
+    let own = &*own.cast::<Custom>();
+    let image = |bits, size| qr_image(plan.cast(), c.rect, clip, bits, size);
+    if own.words[0] != 0 {
+        return image(own.text.data, own.words[0] as u8);
+    }
+    let (Some(app), Some(content)) = (crate::app::app(), own.text.bytes()) else {
+        return false;
+    };
+    qr_modules(app.resources, content).is_some_and(|(bits, size)| image(bits.as_ptr(), size))
+}
+
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 mod bands {
     use super::*;

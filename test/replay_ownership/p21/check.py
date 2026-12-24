@@ -10,9 +10,9 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(HERE.parent))
+sys.path[:0] = [str(HERE.parent), str(ROOT / "test/reader_lifecycle")]
 from list_source import list_source
-from p03.check import definition, replace_once
+from test_popup_resource import definition, replace_once
 
 # The parent's ReaderOptionAccess::request, removed from RustEpubResources.cpp by row 21.
 REQUEST = """

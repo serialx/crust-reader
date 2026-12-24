@@ -389,6 +389,10 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   counterclockwise landscape orientation. When memory was tight it was not saved
   in either landscape orientation, on the X3 and the X4. This is fixed after
   2.1.0-crust.4. CrossPoint 2.1.0 does not have this defect.
+- Up to 2.1.0-crust.4, going to sleep from the File Transfer page or the Calibre
+  page after a Wi-Fi join showed the "Going to sleep" message over an empty page
+  on the X3. This is fixed after 2.1.0-crust.4: the page stays visible behind the
+  message, as in CrossPoint 2.1.0.
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

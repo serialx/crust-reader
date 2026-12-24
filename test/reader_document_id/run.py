@@ -46,7 +46,6 @@ with traps.open('w') as out:
     void xp_mode_rows_destroy(void*) { std::abort(); }
     bool xp_prepare_join_network() { std::abort(); }
     uint8_t xp_transfer_layout(XpUiCalibreLayout*) { std::abort(); }
-    void xp_transfer_forget(uint64_t*) { std::abort(); }
     """, file=out)
     radio = (ROOT / 'src/network/TransferRadio.cpp').read_text()
     for signature in re.findall(r'^[\w *]+xp_web_\w+\([^)]*\) \{', radio, re.M):

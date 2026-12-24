@@ -798,7 +798,6 @@ import xp_web_usb_supported # Physical transfer resource. No re-entry.
 import xp_web_font_released # Physical transfer resource. No re-entry.
 import xp_web_activity_log # Physical transfer resource. No re-entry.
 import xp_transfer_layout # Physical screen geometry and theme metrics.
-import xp_transfer_forget # Clear the panel replay source before command storage is reused.
 import xp_update_active # Update display or service resource. No Rust re-entry.
 import xp_update_all_missing # Update display or service resource. No Rust re-entry.
 import xp_update_all_newer # Update display or service resource. No Rust re-entry.

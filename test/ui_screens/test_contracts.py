@@ -82,6 +82,13 @@ class ContractTests(unittest.TestCase):
                          (HERE.parent / 'epubs/test_tables.epub').read_bytes())
         whole = staged('image', 'image')['/Image.bmp']
         self.assertEqual(staged('cut', 'image+damaged:Image.bmp')['/Image.bmp'], whole[:len(whole) // 3])
+        from io import BytesIO
+        from PIL import Image
+        for kind, mode in (('gray1', '1'), ('gray8', 'L'), ('graya', 'LA'), ('rgb', 'RGB'), ('rgba', 'RGBA')):
+            picture = staged(kind, f'reader+overlay-png:{kind}-40x24')['/sleep-overlay.png']
+            with Image.open(BytesIO(picture)) as image:
+                image.load()
+                self.assertEqual((image.size, image.mode), ((40, 24), mode))
         with self.assertRaisesRegex(ValueError, 'Unknown fixture part'):
             staged('wrong', 'reader+books')
 

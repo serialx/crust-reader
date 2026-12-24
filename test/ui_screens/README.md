@@ -993,7 +993,8 @@ Only `wifi-populated` enables virtual access points.
 
 A fixture name can have extras after a plus sign: `reader+book:test_tables+overlay`
 stages the reader card, replaces the book with `test/epubs/test_tables.epub` and
-adds a sleep overlay. `extend` in [fixtures.py](fixtures.py) lists the extras. The
+adds a sleep overlay. `overlay-png:rgba-528x792` adds a generated PNG overlay of that
+kind and size. `extend` in [fixtures.py](fixtures.py) lists the extras. The
 SD font is the public Noto Sans file of `test/text_golden/fonts`. The protected
 book has an encryption record for its first chapter and no license, key or
 protected text.

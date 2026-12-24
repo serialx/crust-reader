@@ -71,6 +71,38 @@ def cover_png(path):
                      + chunk(b'IDAT', zlib.compress(rows)) + chunk(b'IEND', b''))
 
 
+PNG_KINDS = {'gray1': (0, 1), 'gray8': (0, 8), 'rgb': (2, 8), 'graya': (4, 8), 'rgba': (6, 8)}
+
+
+def overlay_png(path, kind, width, height):
+    """A sleep overlay of any size. `graya` and `rgba` have clear, half clear and solid parts.
+
+    The noise in the gray levels keeps the file from being a few repeated bytes, as in a photo.
+    """
+    def chunk(name, data):
+        return struct.pack('>I', len(data)) + name + data + struct.pack('>I', zlib.crc32(name + data))
+    color, depth = PNG_KINDS[kind]
+    rows, noise = bytearray(), 1
+    for y in range(height):
+        gray, alpha = bytearray(), bytearray()
+        for x in range(width):
+            noise = (noise * 1103515245 + 12345) & 0x7fffffff
+            tile = (x * 8 // width + y * 8 // height) % 4
+            gray.append(min(255, tile * 80 + (noise >> 16) % 24))
+            # Columns of the picture: clear, solid, half clear, solid.
+            alpha.append((0, 255, 128, 255)[x * 4 // width])
+        rows.append(0)
+        if kind == 'gray1':
+            bits = int(''.join('1' if g >= 128 else '0' for g in gray).ljust(-(-width // 8) * 8, '0'), 2)
+            rows += bits.to_bytes(-(-width // 8), 'big')
+        else:
+            samples = [gray] * (3 if kind.startswith('rgb') else 1) + [alpha] * kind.endswith('a')
+            rows += bytes(v for pixel in zip(*samples) for v in pixel)
+    path.write_bytes(b'\x89PNG\r\n\x1a\n'
+                     + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, depth, color, 0, 0, 0))
+                     + chunk(b'IDAT', zlib.compress(bytes(rows))) + chunk(b'IEND', b''))
+
+
 def viewer_pattern():
     script = Path(__file__).resolve().parents[2] / 'scripts/generate_device_control_fixtures.py'
     spec = importlib.util.spec_from_file_location('device_fixtures', script)
@@ -137,6 +169,10 @@ def extend(root, assets, extra):
     elif name == 'overlay':
         bitmap(root / 'sleep-overlay.bmp', overlay=True)
         return [(root / 'sleep-overlay.bmp', '/')]
+    elif name == 'overlay-png':  # overlay-png:KIND-WIDTHxHEIGHT
+        kind, _, size = value.partition('-')
+        overlay_png(root / 'sleep-overlay.png', kind, *map(int, size.split('x')))
+        return [(root / 'sleep-overlay.png', '/')]
     elif name in ('sd-font', 'sd-ui-font'):
         folder = root / 'NotoSans'
         folder.mkdir()

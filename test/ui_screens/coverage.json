@@ -298,7 +298,7 @@
     {
       "source": "src/activities/network/UsbPhysical.cpp",
       "status": "unsupported-profile",
-      "reason": "X3/X4 ESP32-C3 profiles compile FREEINK_CAP_USB_MSC=0; network/NetworkModeSelectionActivity.cpp:26."
+      "reason": "X3/X4 ESP32-C3 profiles compile FREEINK_CAP_USB_MSC=0; network/NetworkModeSelectionActivity.cpp:25."
     },
     {
       "source": "rust/crates/xp-ffi/src/app/wifi.rs",
@@ -855,7 +855,7 @@
         "image-cover"
       ],
       "activity": "FullScreenMessage",
-      "reason": "SD error paint only. The early return at src/main.cpp:1014 skips power suppression. The emulator stops before loop handles the held power key."
+      "reason": "SD error paint only. The early return at src/main.cpp:967 skips power suppression. The emulator stops before loop handles the held power key."
     },
     {
       "source": "rust/crates/xp-ffi/src/app/settings.rs",
@@ -1199,7 +1199,7 @@
         "src/activities/RustActivityAdapter.h",
         "src/main.cpp"
       ],
-      "reason": "src/activities/ActivityManager.cpp:48-162 binds the runtime, render task and app loop. app/mod.rs:1794-1825 dispatches frames and app/session_name.rs:30-56 names sessions across families.",
+      "reason": "src/activities/ActivityManager.cpp:48-162 binds the runtime, render task and app loop. app/mod.rs:1811-1842 dispatches frames and app/session_name.rs:30-56 names sessions across families.",
       "full": true
     },
     {
@@ -1210,7 +1210,7 @@
         "src/CrossPointSettings.cpp",
         "src/CrossPointSettings.h"
       ],
-      "reason": "src/main.cpp:1000 loads settings before navigation. xp-ffi/src/saved_json.rs:2 and sync/protocol.rs:2 share the JSON reader. Translated labels span the application.",
+      "reason": "src/main.cpp:988 loads settings before navigation. xp-ffi/src/saved_json.rs:2 and sync/protocol.rs:2 share the JSON reader. Translated labels span the application.",
       "full": true
     },
     {
@@ -1220,15 +1220,25 @@
         "lib/GfxRenderer/GfxRenderer.h",
         "lib/GfxRenderer/PresentationSource.h",
         "rust/crates/xp-ffi/include/xp_simple_screen.h",
+        "rust/crates/xp-ffi/src/app/epub/children/displayed.rs",
         "rust/crates/xp-ffi/src/app/header.rs",
         "rust/crates/xp-ffi/src/app/presentation_source.rs",
         "rust/crates/xp-ffi/src/app/scene.rs",
         "rust/crates/xp-ffi/src/app/scene/list.rs",
+        "rust/crates/xp-ffi/src/app/scene/list/layered.rs",
+        "rust/crates/xp-ffi/src/app/scene/list/layers.rs",
+        "rust/crates/xp-ffi/src/app/scene/list/leaves.rs",
+        "rust/crates/xp-ffi/src/app/scene/list/memo.rs",
+        "rust/crates/xp-ffi/src/app/scene/list/progress.rs",
+        "rust/crates/xp-ffi/src/app/scene/list/record.rs",
+        "rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs",
+        "rust/crates/xp-ffi/src/app/scene/slot.rs",
         "rust/crates/xp-ui/src/header.rs",
         "src/components/HeaderPaint.h",
         "src/components/ListBandChrome.cpp",
         "src/components/ListBandPresentation.cpp",
         "src/components/ListBandPresentation.h",
+        "src/components/ListLeaves.cpp",
         "src/components/PreparedHeader.cpp",
         "src/components/ResidentImageFrame.cpp",
         "src/components/ScreenHeaderBands.cpp",
@@ -1237,7 +1247,7 @@
         "src/components/themes/BaseTheme.cpp",
         "src/components/themes/BaseTheme.h"
       ],
-      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. Home, Files, Transfer and reader children call the shared header (app/home.rs:867, files/device/paint.rs:663, transfer/paint.rs:308, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:753 dispatches shared band resources. epub/children/displayed.rs paints Files, Library and the reader lists through scene/list/layered.rs. ResidentImageFrame is used by main.cpp:321, RustEpubResources.cpp:209 and the image viewer.",
+      "reason": "app/scene.rs:5 and scene/list.rs:378-406 paint and freeze frames. scene/list/ and scene/slot.rs record the lists and keep them for a replay. Home, Files, Transfer and reader children call the shared header (app/home.rs:877, files/device/paint.rs:645, transfer/paint.rs:306, epub/children/qr.rs:77). SimpleScreenPresentation.cpp:371-388 holds the native part of shared dialogs. epub/children/displayed.rs paints Files, Library and the reader lists through scene/list/layered.rs. ResidentImageFrame is used by RustEpubResources.cpp:209 and the image viewer.",
       "full": true
     },
     {
@@ -1250,7 +1260,7 @@
         "src/components/BootSplashPresentation.cpp",
         "src/components/BootSplashPresentation.h"
       ],
-      "reason": "src/main.cpp:1129-1167 routes normal starts through Boot and Home. app/startup.rs:261 paints the splash. app/home.rs:201,573 reads recents and covers. app/home_books.rs:5,410 uses book_owner, whose source_cover.rs:451 also uses PNG. These can precede navigation to any group.",
+      "reason": "src/main.cpp:1117-1155 routes normal starts through Boot and Home. app/startup.rs:265 paints the splash. app/home.rs:201,554 reads recents and covers. app/home_books.rs:5,410 uses book_owner, whose source_cover.rs:451 also uses PNG. These can precede navigation to any group.",
       "full": true
     },
     {
@@ -1258,7 +1268,9 @@
       "paths": [
         "rust/crates/xp-ffi/src/app/epub/kept_list.rs",
         "rust/crates/xp-ffi/src/app/epub/option_popup.rs",
+        "rust/crates/xp-ffi/src/app/epub/option_popup/layer.rs",
         "rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs",
+        "rust/crates/xp-ffi/src/app/epub/option_popup/saved.rs",
         "rust/crates/xp-ffi/src/app/epub/option_popup/white.rs",
         "rust/crates/xp-ffi/src/app/popup.rs",
         "rust/crates/xp-ffi/src/app/scene/kept.rs",
@@ -1269,15 +1281,17 @@
         "src/components/NavigationList.cpp",
         "src/components/PopupPresentation.cpp"
       ],
-      "reason": "app/mod.rs:1812 dispatches dialogs. app/files/device/paint.rs:520, ko_settings/paint.rs:190, catalog/device/paint.rs:188 and epub/children/selection_render.rs:114 use the popup code. app/popup.rs:103 routes white notices. Shared underlay restoration spans parents. The former Activity.cpp:4 and SettingsActivity.cpp:29 at 1cafa5365 include the dialog and interval owners. NavigationList and scene/kept.rs keep a closed list below the next popup (EndOfBookOptions.cpp:20).",
+      "reason": "app/mod.rs:1829 dispatches dialogs. app/files/device/paint.rs:506, ko_settings/paint.rs:190, catalog/device/paint.rs:188 and epub/children/selection_render.rs:114 use the popup code. app/popup.rs:107 routes white notices. Shared underlay restoration spans parents. The former Activity.cpp:4 and SettingsActivity.cpp:29 at 1cafa5365 include the dialog and interval owners. NavigationList and scene/kept.rs keep a closed list below the next popup (EndOfBookOptions.cpp:20).",
       "full": true
     },
     {
-      "module": "Home kept while the next screen opens",
+      "module": "Home bands, covers and Home kept while the next screen opens",
       "paths": [
+        "rust/crates/xp-ffi/src/app/home/bands.rs",
+        "rust/crates/xp-ffi/src/app/home/bands/art.rs",
         "rust/crates/xp-ffi/src/app/home/bands/navigation.rs"
       ],
-      "reason": "app/home.rs:250 hands Home over, and ListBandPresentation replays it below a popup of the next load.",
+      "reason": "app/home.rs:250 hands Home over. home.rs records and shows Home, home/bands/art.rs paints its covers. A popup of the next load replays it through navigation.rs. Sleep and a screenshot draw it again.",
       "groups": [
         "boot",
         "broken-book",
@@ -1295,7 +1309,8 @@
         "return/",
         "transfer",
         "wake/",
-        "xtc"
+        "xtc",
+        "sleep/"
       ]
     },
     {
@@ -1306,9 +1321,29 @@
         "rust/crates/xp-ffi/src/app/startup/replay/dialog/kept.rs",
         "rust/crates/xp-ffi/src/app/wifi/kept.rs"
       ],
-      "reason": "app/wifi.rs:420, app/network_modes.rs:482 and startup/replay/dialog.rs:205 keep their picture at exit. A popup of the next screen draws it again.",
+      "reason": "app/wifi.rs:401, app/network_modes.rs:500 and startup/replay/dialog.rs:56 keep their picture at exit. A popup of the next screen draws it again.",
       "groups": [
         "calibre", "hotspot", "launch/", "library-remove", "return/", "sleep/", "transfer", "wake/", "wifi", "wifi-*"
+      ]
+    },
+    {
+      "module": "Chapter lists of EPUB and XTC books",
+      "paths": [
+        "rust/crates/xp-ffi/src/app/epub/xtc/chapters/cuts.rs",
+        "rust/crates/xp-ffi/src/app/epub/xtc/chapters/replay.rs",
+        "rust/crates/xp-ffi/src/app/row_presenter/chapter_cuts.rs",
+        "rust/crates/xp-ffi/src/app/row_presenter/cuts.rs"
+      ],
+      "reason": "epub/children/chapter_view.rs and epub/xtc/chapters.rs record their rows (chapters/replay.rs:180) with these title cuts. A popup, a screenshot and sleep draw them again.",
+      "groups": [
+        "menu-screenshot",
+        "reader",
+        "reader-*",
+        "sleep/",
+        "toolbar",
+        "wake/",
+        "xtc",
+        "xtc-*"
       ]
     },
     {
@@ -1317,7 +1352,7 @@
         "rust/crates/xp-ffi/src/app/epub/children/end_navigation.rs",
         "rust/crates/xp-ffi/src/app/epub/children/list_navigation.rs"
       ],
-      "reason": "app/files/device/paint.rs:583, library_list/session/paint.rs:321 and epub/children/menu_underlay.rs:6 hand their list over, so that a popup during the next load can show it. epub/base.rs and epub/xtc.rs do the same for the list at the end of a book. app/mod.rs:1173 ends the load.",
+      "reason": "app/files/device/paint.rs:570, library_list/session/paint.rs:324 and epub/children/menu_underlay.rs:6 hand their list over, so that a popup during the next load can show it. epub/base.rs and epub/xtc.rs do the same for the list at the end of a book. app/mod.rs:1190 ends the load.",
       "groups": [
         "bookmarks",
         "broken-book",
@@ -1391,7 +1426,7 @@
         "src/activities/CatalogActivity.h",
         "src/activities/CatalogUiActivity.h"
       ],
-      "reason": "app/catalog/shell.rs:1-6,488-512,1061 serves OPDS, plugin catalog and Hub, including Wi-Fi and search. shell/transfer.rs:176,206 also fetches fonts and OTA. app/transfer/paint.rs:318 reuses the QR painter.",
+      "reason": "app/catalog/shell.rs:1-6,488-512,1061 serves OPDS, plugin catalog and Hub, including Wi-Fi and search. shell/transfer.rs:176,206 also fetches fonts and OTA. app/transfer/paint.rs:373 reuses the QR painter.",
       "groups": [
         "calibre", "fixture-details-*", "fixture-hub-*", "fixture-opds-*", "fixture-plugin-*",
         "fixture-upd-*", "font-download", "hotspot", "launch/", "opds", "opds-offline", "opds/", "ota",
@@ -1413,7 +1448,7 @@
         "src/util/PluginEvents.cpp",
         "src/util/PluginHttp.cpp"
       ],
-      "reason": "app/catalog/plugins/binding/mod.rs:13-28 binds the catalog and installer. src/util/PluginHttp.cpp:227-237 calls credential and token handling. web/server/device.rs:140-147 scans plugins and sync/protocol.rs:159 reads sidecars. src/util/PluginEvents.cpp:75 reads the manifests for plugin.rs:1048. main.cpp:1012 and SettingsActivity.cpp:295 refresh the subscriptions, and RustEpubResources.cpp:427 queues reader events. plugin_toast.py covers the messages of a drain.",
+      "reason": "app/catalog/plugins/binding/mod.rs:13-28 binds the catalog and installer. src/util/PluginHttp.cpp:227-237 calls credential and token handling. web/server/device.rs:140-147 scans plugins and sync/protocol.rs:159 reads sidecars. src/util/PluginEvents.cpp:75 reads the manifests for plugin.rs:1048. main.cpp:1000 and SettingsActivity.cpp:295 refresh the subscriptions, and RustEpubResources.cpp:427 queues reader events. plugin_toast.py covers the messages of a drain.",
       "groups": [
         "fixture-details-*",
         "fixture-hub-*",
@@ -1456,7 +1491,7 @@
         "rust/crates/xp-ffi/src/app/epub/children/text/view/replay.rs",
         "rust/crates/xp-ffi/src/app/epub/option_popup/text_settings.rs"
       ],
-      "reason": "app/mod.rs:1816 and epub/children/text/view.rs:224-254 present TextSettings from Settings or the reader. view/replay.rs records and replays its list, option_popup/text_settings.rs the preview under option popups.",
+      "reason": "app/mod.rs:1833 and epub/children/text/view.rs:224-254 present TextSettings from Settings or the reader. view/replay.rs records and replays its list, option_popup/text_settings.rs the preview under option popups.",
       "groups": [
         "launch/", "reader", "reader-popups", "reader-settings", "reader-text", "sleep/", "wake/"
       ]
@@ -1489,7 +1524,7 @@
         "rust/crates/xp-ffi/src/app/keyboard/replay.rs",
         "src/activities/util/KeyboardEntryActivity.h"
       ],
-      "reason": "app/mod.rs:1794 dispatches Keyboard. app/files/mod.rs:54, library_list/session.rs:381, epub/children/bookmark_actions.rs:127, ko_settings.rs:332, catalog/shell.rs:512 and keyboard.rs:485 cover rename, search, bookmarks, credentials and Wi-Fi. Include overlay sleep and restart.",
+      "reason": "app/mod.rs:1811 dispatches Keyboard. app/files/mod.rs:54, library_list/session.rs:369, epub/children/bookmark_actions.rs:127, ko_settings.rs:332, catalog/shell.rs:512 and keyboard.rs:501 cover rename, search, bookmarks, credentials and Wi-Fi. Include overlay sleep and restart.",
       "groups": [
         "bluetooth", "bookmarks", "calibre", "clock", "controls", "files", "fixture-opds-*",
         "fixture-plugin-*", "fixture-wifi-*", "font-download", "keyboard-layers", "koreader",
@@ -1505,7 +1540,7 @@
         "rust/crates/xp-ffi/src/app/settings/painted/recorded.rs",
         "src/activities/settings/SettingsActivity.h"
       ],
-      "reason": "app/mod.rs:1817 and settings/painted.rs:121 draw settings lists. dialog.rs:244 restores the parent and ble_settings/paint.rs:6 shares the frame. Include navigation through Settings to services, updates and input children.",
+      "reason": "app/mod.rs:1834 and settings/painted.rs:123 draw settings lists. dialog.rs:244 restores the parent and ble_settings/paint.rs:6 shares the frame. Include navigation through Settings to services, updates and input children.",
       "groups": [
         "bluetooth", "clock", "controls", "display", "firmware-error", "fixture-frontlight-*",
         "fixture-settings-home-button", "fixture-wifi-*", "font-download", "general", "keyboard-layers",
@@ -1528,7 +1563,7 @@
         "rust/crates/xp-ui/src/boot/sleep_cycle.rs",
         "rust/crates/xp-ui/src/boot/sleep_files.rs"
       ],
-      "reason": "app/mod.rs:1218 enters sleep. sleep_device.rs:7 and sleep_device/card.rs:7 use artwork and book cover lookup. xp-ui/src/boot/sleep_files.rs:7-9 advances the cycle. Include cold, cached, overlay, failure and restart cases.",
+      "reason": "app/mod.rs:1235 enters sleep. sleep_device.rs:7 and sleep_device/card.rs:7 use artwork and book cover lookup. xp-ui/src/boot/sleep_files.rs:7-9 advances the cycle. Include cold, cached, overlay, failure and restart cases.",
       "groups": [
         "custom/", "sleep-*", "sleep/", "wake/", "warm/",
         "overlay-*", "protected-book-sleep", "sd-font-sleep", "xtc-status"
@@ -1537,9 +1572,10 @@
     {
       "module": "Crash, message and QR",
       "paths": [
+        "rust/crates/xp-ffi/src/app/qr_plan.rs",
         "rust/crates/xp-ffi/src/app/startup/replay.rs"
       ],
-      "reason": "app/startup/replay.rs:149,187,252 replays crash, full-screen messages and QR. src/main.cpp:1146 opens crash reporting. Include startup errors and overlay sleep.",
+      "reason": "app/startup/replay.rs:141,188,220 replays crash, full-screen messages and QR. src/main.cpp:1134 opens crash reporting. Include startup errors and overlay sleep. qr_plan.rs records the QR picture.",
       "groups": [
         "broken-book", "crash", "custom/", "launch/", "park/", "qr", "sd-error", "wake/"
       ]
@@ -1549,7 +1585,7 @@
       "paths": [
         "rust/crates/xp-ffi/src/app/scene/shown/saved.rs"
       ],
-      "reason": "src/main.cpp:324 lends the picture that quick resume saved to the X3 panel. test/replay_ownership/p34 compares it with the C++ owner and covers refusals.",
+      "reason": "src/main.cpp:312 lends the picture that quick resume saved to the X3 panel. test/replay_ownership/p34 compares it with the C++ owner and covers refusals.",
       "groups": [
         "wake/"
       ]
@@ -1571,7 +1607,7 @@
       "paths": [
         "rust/crates/xp-ffi/src/app/startup/replay/dialog.rs"
       ],
-      "reason": "app/dialog.rs:232 and epub/children/percent.rs:346 record confirmation, interval and percent frames. A plugin message before sleep, sleep and the sleep timeout replay them over their parent.",
+      "reason": "app/dialog.rs:163 and epub/children/percent.rs:294 record confirmation, interval and percent frames. A plugin message before sleep, sleep and the sleep timeout replay them over their parent.",
       "groups": [
         "display", "image-cover", "library-remove", "percent", "sleep/", "timeout/"
       ]
@@ -1584,7 +1620,7 @@
         "src/components/MenuPresentation.cpp",
         "src/components/MenuPresentation.h"
       ],
-      "reason": "app/mod.rs:1813 dispatches NetworkModes. network_modes.rs:363-371,482 routes the menu and hands off Join Network. startup/replay/menu.rs records, replays and copies the rows of the menu.",
+      "reason": "app/mod.rs:1830 dispatches NetworkModes. network_modes.rs:381-389,500 routes the menu and hands off Join Network. startup/replay/menu.rs records, replays and copies the rows of the menu.",
       "groups": [
         "calibre", "hotspot", "launch/", "opds", "opds-offline", "opds/", "plugin/", "plugins", "sleep/",
         "transfer", "wake/", "web/", "wifi"
@@ -1596,7 +1632,7 @@
         "rust/crates/xp-ffi/src/app/koreader_view.rs",
         "rust/crates/xp-ffi/src/app/koreader_view/replay.rs"
       ],
-      "reason": "app/koreader_view/replay.rs:139,160 shows and replays these bands. app/koreader_view.rs, app/ko_settings.rs and app/catalog/shell/paint.rs present KOReader, plugin hub, OPDS and plugin catalog frames with them.",
+      "reason": "app/koreader_view/replay.rs:151 shows and replays these bands. app/koreader_view.rs, app/ko_settings.rs and app/catalog/shell/paint.rs present KOReader, plugin hub, OPDS and plugin catalog frames with them.",
       "groups": [
         "fixture-details-*",
         "fixture-hub-*",
@@ -1621,6 +1657,7 @@
     {
       "module": "Shared Rust list of the service screens",
       "paths": [
+        "rust/crates/xp-ffi/src/app/catalog/details/page/replay.rs",
         "rust/crates/xp-ffi/src/app/scene/shown_list.rs"
       ],
       "reason": "app/koreader_view/replay.rs:151, app/transfer/paint/bands.rs:140, app/updates/replay.rs:110 and app/catalog/details/page/replay.rs install and replay their lists through this module.",
@@ -1680,7 +1717,7 @@
         "src/activities/network/UsbDriveActivity.h",
         "src/activities/network/UsbPhysical.cpp"
       ],
-      "reason": "app/mod.rs:588-589 creates USB Drive and network_modes.rs:363-371 gates its row. UsbPhysical.cpp:2 requires FREEINK_CAP_USB_MSC. Exercise Transfer and restart controls. No stock C3 host-storage transaction is claimed.",
+      "reason": "app/mod.rs:605-606 creates USB Drive and network_modes.rs:381-389 gates its row. UsbPhysical.cpp:2 requires FREEINK_CAP_USB_MSC. Exercise Transfer and restart controls. No stock C3 host-storage transaction is claimed.",
       "groups": [
         "custom/", "launch/", "sleep/", "transfer", "wake/", "warm/"
       ]
@@ -1696,7 +1733,7 @@
         "src/activities/network/WifiSelectionActivity.h",
         "rust/crates/xp-ffi/src/app/wifi/replay.rs"
       ],
-      "reason": "app/mod.rs:1814 draws Wi-Fi. settings/section.rs:163, settings/section/clock.rs:186, transfer.rs:331, catalog/shell.rs:488 and epub/manual_sync/auth.rs:57 open selection. transfer/paint.rs:291 shares Wi-Fi paint. Include updates and offline gates.",
+      "reason": "app/mod.rs:1831 draws Wi-Fi. settings/section.rs:163, settings/section/clock.rs:186, transfer.rs:331, catalog/shell.rs:488 and epub/manual_sync/auth.rs:57 open selection. transfer/paint.rs:296 shares Wi-Fi paint. Include updates and offline gates.",
       "groups": [
         "calibre", "clock", "clock/", "fixture-hub-*", "fixture-ko*", "fixture-opds-*", "fixture-plugin-*",
         "fixture-upd-*", "fixture-wifi-*", "font-download", "hotspot", "koreader", "koreader-auth",

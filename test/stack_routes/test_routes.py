@@ -21,7 +21,7 @@ class ReplayBudgets(unittest.TestCase):
     def setUp(self):
         capture = popups.CAPTURE
         section = [owners.EPUB + "book_initial_section", owners.EPUB + "book_popup", capture]
-        option = [owners.TEXT_POPUP, owners.OPTION, popups.ABOVE, popups.ASK]
+        option = [owners.TEXT_POPUP, owners.OPTION, popups.ABOVE]
         self.rows = [
             dict(task="render", prefix=section, total=5872, targets={"xp_splash_replay": dict(total=5872)}),
             dict(task="render", prefix=option, total=5936, targets={"xp_text_settings_replay": dict(total=5936)}),
@@ -242,7 +242,7 @@ class ReplayRoutes(unittest.TestCase):
             children = {"new": [visitor, "other"], visitor: sites[visitor][0]["targets"], "paint": ["deeper"]}
             return replay.continuations(root, lambda n: children.get(n, []), lambda n: None, size, {root, "paint"})
 
-        result = replay.measure(paths, sites, slots, {"site": "visit"}, {}, behind, lambda *_: ((), ()), size)
+        result = replay.measure(paths, sites, slots, {"site": "visit"}, {}, behind, size)
         return result, replay.matched_totals(rows, result["routes"])
 
     def test_new_slot_includes_nested_visitor_and_trips_reserve(self):
@@ -287,7 +287,7 @@ class ReplayRoutes(unittest.TestCase):
             self.assertIsNone(visitor)
             return {"target": (("target",), 0)}
 
-        result = replay.measure(paths, sites, slots, {}, {"site": ("popup", "parent")}, behind, lambda *_: ((), ()),
+        result = replay.measure(paths, sites, slots, {}, {"site": ("popup", "parent")}, behind,
                                 replay.costs(frames, set()))
         self.assertEqual([r["total"] for r in result["routes"]], [240, 352])
         self.assertEqual(replay.matched_totals(rows, result["routes"])["sleep"]["total"], 352)

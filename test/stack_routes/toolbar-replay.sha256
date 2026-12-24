@@ -1,10 +1,10 @@
-f0691260f2351141fbaee8946643c1144e6d3844ddeb0cf1764f1d8b8ca0c3c0  rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs
+367cfaf143adc0cab4c95cf3b913135b42fe63a6c64b9a7ddffbd10c5f281f5a  rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs
 e5d0eeb929ab7ae30f9f714494bbfb831f7c13abc1d0ff7b467733cad8cb379e  rust/crates/xp-ffi/src/app/epub/toolbar_bands/direct.rs
-6010ef03f660cdffa409653dd863710e0607ea00110dbf40f3d604fa8a30b729  rust/crates/xp-ffi/src/app/epub/toolbar_bands/pending.rs
+1b2083079b691b8796e07fc5c3a52efadf4e9b16e25af132211f16198918f7c3  rust/crates/xp-ffi/src/app/epub/toolbar_bands/pending.rs
 eb79a17109fa7df87ba3f0e0904bf3855c8f28af5d040cf760e18e9595b02ba0  rust/crates/xp-ffi/src/app/epub/toolbar_bands/recipe.rs
 67ec57345332ddcb8e487baf826d3656fe47ac3f6c1a8758db8e3017f0ddc882  rust/crates/xp-ffi/src/app/epub/view_values.rs
 3bba0752723eb285dde14d083545b2f36deba7e03fed38673afdb1cc51baccb5  rust/crates/xp-ffi/src/app/epub/children/toolbar_view.rs
 9266294aaaa10ac2095d85ced2e1e5d74fa04f4160d7c1e9dbc2e6255419816e  rust/crates/xp-ffi/src/app/epub/children/owned.rs
 cebfe0fbce5b7438378fa21f83ccb637251af33cc56247e8348c2f072bd0cd0f  rust/crates/xp-ffi/src/app/epub/base.rs
-401e4a131185201836d5c3e3c1188e6d219b23c15c942055e5e419ce91f64f0e  src/activities/reader/RustEpubResources.cpp
+a4709644b1bb721f797cd6cc896c7426716ac6ee6f5c0e5e052dfd202fbec6e4  src/activities/reader/RustEpubResources.cpp
 bda261565ff5247fd210a34a0e5132c6849e79acee26a87ab1b4ae3f83b78606  freeink-sdk/libs/display/FreeInkDisplay/src/FreeInkDisplay.cpp

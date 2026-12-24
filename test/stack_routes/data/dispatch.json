@@ -695,7 +695,7 @@
     ]
   },
   "<xp_ffi::app::scene::list::layered::Again>::lend": {
-    "source": "rust/crates/xp-ffi/src/app/scene/overlay.rs, ask",
+    "source": "rust/crates/xp-ffi/src/app/scene/overlay.rs, above",
     "targets": [
       "xp_popup_visit"
     ]
@@ -726,7 +726,7 @@
       "XP_CLIP_SELECTION::{lambda(void const*)#1}::_FUN(void const)"
     ]
   },
-  "xp_ffi::app::scene::overlay::ask": {
+  "xp_ffi::app::scene::overlay::above": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/displayed.rs: Live::retain",
     "targets": [
       "xp_reader_list_replay"
@@ -1133,25 +1133,6 @@
       "RoundedRaffTheme::drawButtonHints(GfxRenderer&, char const*, char const*, char const*, char const*) const"
     ]
   },
-  "ListBandPresentation::footer(XpUiCommand const&, XpUiRect, MappedInputManager::Labels)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)": {
-    "source": "src/components/ListBandChrome.cpp:23",
-    "targets": [
-      "RoundedRaffTheme::drawButtonHints(GfxRenderer&, char const*, char const*, char const*, char const*) const"
-    ]
-  },
-  "ListBandPresentation::recordList(bool (*)(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect), void*)::{lambda(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)#1}::_FUN(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)": {
-    "source": "src/components/ListBandPresentation.cpp:489",
-    "targets": [
-      "(anonymous namespace)::SimpleBands::freeze(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)",
-      "SettingsUiActivity::render(RenderLock&&)::{lambda(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)#1}::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
-    ]
-  },
-  "ListBandPresentation::stamp(void (*)(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect), void*, XpUiCommand const&, XpUiRect, void (*)(void*))": {
-    "source": "src/components/ListBandPresentation.cpp:138",
-    "targets": [
-      "ListBandPresentation::footer(XpUiCommand const&, XpUiRect, MappedInputManager::Labels)::{lambda(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)#1}::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)"
-    ]
-  },
   "OptionPopup::confirmSelection()": {
     "source": "src/components/OptionPopup.h:376",
     "targets": [
@@ -1171,12 +1152,6 @@
       "Activity::requestUpdate(bool)",
       "RustActivityAdapter::rustSceneCurrent() const",
       "SettingsUiActivity::rustSceneCurrent() const"
-    ]
-  },
-  "RustActivityAdapter::renderBandList(bool (*)(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect), ListBandPresentation::Receipt*, bool (*)(void*, void (*)(void*, PresentationRows&), void*, DetachedRows*, bool), std::unique_ptr<XpUiCommand [], std::default_delete<XpUiCommand []> > const*, unsigned short const*, bool (*)(void*, XpUiCommand const&, SleepListLeaf&))": {
-    "source": "src/activities/RustActivityAdapter.cpp:289",
-    "targets": [
-      "SettingsUiActivity::buildRustScene(XpUiScene&)"
     ]
   },
   "XP_HTML_STORAGE::{lambda(void*, unsigned char const*, unsigned int)#2}::_FUN(XP_HTML_STORAGE, unsigned char const, unsigned int)": {
@@ -1928,7 +1903,6 @@
       "xp_recorded_list_leaf",
       "xp_menu_leaf",
       "xp_text_settings_leaf",
-      "ListBandPresentation::recordList(bool (*)(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect), void*)::{lambda(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)#1}::_FUN(void*, XpUiPlan*, XpUiCommand const*, XpUiRect, unsigned char const*, unsigned int)",
       "xp_ffi::app::keyboard::replay::xp_keyboard_leaf",
       "xp_ffi::app::epub::children::displayed::resource",
       "xp_ffi::app::scene::shown_list::leaf::<xp_ffi::app::scene::shown_list::Listed<xp_ffi::app::catalog::shell::paint::Leaves<xp_ffi::app::catalog::opds::Opds>>>",

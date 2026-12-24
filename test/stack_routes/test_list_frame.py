@@ -323,7 +323,8 @@ class HomeLimits(unittest.TestCase):
 
     FILES = ("rust/crates/xp-ffi/src/app/home/bands.rs", "rust/crates/xp-ffi/src/app/popup.rs",
              "src/components/themes/BaseTheme.cpp", "lib/GfxRenderer/PresentationSource.h", "src/main.cpp",
-             "src/activities/boot_sleep/SleepRows.cpp", "rust/crates/xp-ffi/src/app/scene/overlay.rs")
+             "src/activities/boot_sleep/SleepRows.cpp", "rust/crates/xp-ffi/src/app/scene/overlay.rs",
+             "rust/crates/xp-ffi/src/app/scene/shown.rs")
 
     def changed(self, name, old, new):
         folder = tempfile.TemporaryDirectory()
@@ -350,13 +351,13 @@ class HomeLimits(unittest.TestCase):
         overlay = (frame.ROOT / "rust/crates/xp-ffi/src/app/scene/overlay.rs").read_text()
         frame.check_repeat(self.changed("overlay.rs", overlay, overlay))
         ask = "ptr::from_mut(&mut above).cast(),\n        ptr::null_mut(),\n        "
-        visit = "ptr::from_mut(&mut loan).cast(),\n        ptr::null_mut(),\n        "
+        again = "ptr::from_mut(&mut redraw).cast(),\n        ptr::null_mut(),\n        "
         for name, old, new, reason in (
             ("main.cpp", "captureDetachedRows(rows)", "captureDetachedRows(rows, true)", "captures of a shown source"),
             ("PresentationSource.h", "bool repeat = false", "bool repeat = true", "requests of PresentationSource"),
             ("PresentationSource.h", "context, nullptr, false)", "context, nullptr, true)", "requests of PresentationSource"),
             ("overlay.rs", ask + "false,", ask + "true,", "requests of the popup layer"),
-            ("overlay.rs", visit + "false,", visit + "true,", "requests of the popup layer"),
+            ("shown.rs", again + "false,", again + "true,", "request to send a screen again"),
             ("overlay.rs", "capture(&layer, false, false, false, true, true)", "capture(&layer, true, false, false, true, true)",
              "requests of the popup layer"),
         ):
@@ -365,7 +366,7 @@ class HomeLimits(unittest.TestCase):
 
     def test_every_submitter_of_options_is_excluded_from_home(self):
         option, submitters, roots = "options", ("files", "text"), {"Home": "home"}
-        paths = {frame.popups.ASK: [("render", (name, option, "ask")) for name in submitters]}
+        paths = {frame.popups.ABOVE: [("render", (name, option, "ask")) for name in submitters]}
         direct = {"files": {option}, "text": {option}, option: {frame.popups.ABOVE}}
         excluded = lambda path, mode, target: "own list"
         check = lambda **k: frame.check_plain(*({**dict(paths=paths, direct=direct, roots=roots, option=option,
@@ -376,7 +377,7 @@ class HomeLimits(unittest.TestCase):
             (dict(direct={**direct, "later": {option}}), "submitters of options"),
             (dict(direct={**direct, "later": {frame.popups.ABOVE}}), "requests to a shown screen"),
             (dict(direct={**direct, "later": {frame.popups.SUBMIT}}), "callers of the popup entry"),
-            (dict(paths={frame.popups.ASK: paths[frame.popups.ASK][:1]}), "Unmeasured submitter"),
+            (dict(paths={frame.popups.ABOVE: paths[frame.popups.ABOVE][:1]}), "Unmeasured submitter"),
             (dict(root=self.changed("popup.rs", "options: ptr::null(),", "options: other,")), "popups without options"),
             (dict(root=self.changed("BaseTheme.cpp", "bounds, 0, refreshPopup};", "bounds, 0, refreshPopup, other};")), "popups without options"),
         ):

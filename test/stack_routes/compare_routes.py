@@ -10,7 +10,6 @@ import json
 import re
 
 POPUP = "<xp_ffi::app::epub::EpubSession>::present_list_popup"
-BAND = "xp_native_simple_band_prepare"
 MODES = "<xp_ffi::app::network_modes::NativeHost as xp_ui::network::modes_owner::Host>::paint"
 MODES_CPP = "NetworkModeSelectionActivity::paint(XpUiCommand const&, XpUiRect)"
 MODES_RECORDER = "xp_ffi::app::startup::replay::menu::present"
@@ -77,7 +76,7 @@ def simple_caller(caller, blocks):
     for target in (TRY, PAINT):
         if f"<{target}>" not in code:
             raise ValueError(f"{caller} does not call {target}")
-    if any(f"<{name}>" in code for name in (BAND, MODES_RECORDER)) or RECORDER in code:
+    if f"<{MODES_RECORDER}>" in code or RECORDER in code:
         raise ValueError(f"{caller} records bands in the comparison image")
     return [line.strip() for line in code.splitlines() if line.endswith((f"<{TRY}>", f"<{PAINT}>"))]
 

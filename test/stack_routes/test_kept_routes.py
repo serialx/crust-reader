@@ -43,7 +43,7 @@ class KeptRoutes(unittest.TestCase):
 
     def test_a_new_kind_of_owner_is_refused(self):
         with self.assertRaisesRegex(ConfigError, "Review native owners"):
-            kept.owners(*image(extra=["NavigationList::rows" + kept.SIGNATURE]), PORTS)
+            kept.owners(*image(extra=["OtherList::rows" + kept.SIGNATURE]), PORTS)
         with self.assertRaisesRegex(ConfigError, "Rust kept screen"):
             kept.owners(*image(), {**PORTS, kept.PORT: {*kept.RUST, "xp_later_kept_rows"}})
         with self.assertRaisesRegex(ConfigError, "Missing release"):

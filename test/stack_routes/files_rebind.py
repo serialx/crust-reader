@@ -162,7 +162,7 @@ def additional_routes(routes, one, bind, dispatcher):
         menu = routes["owned-menu-popup-" + name]["segments"]
         request = "xp_ffi::app::epub::option_popup::rows::submit"
         # The popup is drawn above the frame of the list, as in a reader list.
-        assert menu[menu.index(request)+1:menu.index(request)+3] == [popups.ABOVE, popups.ASK]
+        assert menu[menu.index(request)+1] == popups.ABOVE
         add("files-popup-" + name, render + ["xp_ffi::app::epub::option_popup::file_options"]
             + menu[menu.index(request):])
 

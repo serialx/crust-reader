@@ -126,7 +126,7 @@ for export, prefix, peak in paths.OPTIONS:
 
 def replay_route(row, target):
     """Match both ends of the named route. Other callers keep the reserve."""
-    path = popups.question(row)
+    path = row["prefix"]
     named = JOINED.get((row["task"], tuple(path), target))
     if named:
         return named

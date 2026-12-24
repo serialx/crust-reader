@@ -702,48 +702,10 @@ def boot_view_into(image):
 
 
 def resident_headers(im, routes, names, linked, continuation, record, mode):
-    # The crash view records a ListBandPresentation header. The keyboard gives
-    # the path from prepare to the recording callback of such a frame. The comparison
-    # image has no such path, and compare_routes.retire proves its keyboard header absent.
-    settings = names(routes["native-settingsui-header"])
-    native = names(routes["rust-keyboardentry-header"]) if mode != "compare" else None
-    # No screen of the joined release image records such a header. All are on the Rust frame.
-    header = next((n for n in im.frame if n.startswith("ListBandPresentation::screenHeader(") and "::{lambda" not in n), None)
-    crash = "CrashActivity::render(RenderLock&&)"
-    screens = {}
-    if mode == "compare":
-        into = None  # startup::present calls the comparison capture. capture() has its header.
-    elif crash in im.frame:
-        plan = native.index("xp_ui_plan_scene")
-        callback = native[plan+1]
-        prepare = next(n for n in native if n.startswith("ListBandPresentation::prepare("))
-        band = next(n for n in settings if n.startswith("RustActivityAdapter::tryBandList("))
-        source = settings.index(NATIVE)
-        view = "BootUiActivity::paintBootView(XpUiBootView, XpUiRefresh, BootUiActivity::ViewData const&, unsigned short)"
-        into = boot_view_into(im)
-        assert im.slot("CrashActivity", 28)[0] == crash
-        im.indirect(settings[source-1], crash, r"\w+", [im.slot("CrashActivity", 28)[1]])
-        freeze, = [n for n in im.frame if n.startswith(into + "::{lambda") and
-                   any(t.startswith("ListBandPresentation::screenHeader(") for t in im.outgoing(n))]
-        start = settings[:source] + linked(crash, *([view] if view in im.outgoing(crash) else []),
-                                           im.one("BootUiActivity::paintCrashView("), into, band, prepare)
-    else:
-        into = None  # app/startup/replay.rs records it on the Rust frame. list_frame.headers follows it.
-    if into:
-        im.indirect(callback, freeze, r"\w+", im.initializer(into, freeze))
-        im.edge(freeze, header)
-        screens["crash"] = start + native[native.index(prepare)+1:plan+2] + [freeze, header]
+    # Every screen with a resident header is on the Rust frame. list_frame.headers follows them.
     prepared = [im.one(n) for n in ("PreparedHeader::paint(", "paintRecorded(")
                 if any(f.startswith(n) for f in im.frame)]
     sdk = header_painter(im)
-    if header:
-        stamp = im.one("ListBandPresentation::stamp(")
-        paint = im.one(header + "::{lambda(void*, XpGlyphTarget")
-        im.indirect(stamp, paint, r"\w+", im.initializer(header, paint))
-        im.edge(header, stamp)
-        widget = linked(paint, *prepared, sdk)
-    else:
-        assert not screens, f"Missing resident header of {sorted(screens)}"
     text = im.one("(anonymous namespace)::HomeHeaderTarget::text(")
     target, slot = im.slot("(anonymous namespace)::HomeHeaderTarget", 44)
     assert target == text
@@ -765,11 +727,6 @@ def resident_headers(im, routes, names, linked, continuation, record, mode):
     engine = "<xp_core::textm::native::Engine>::width"
     linked(text, truncate, width, "xp_native_width", engine)
     first_width = [width, "xp_native_width"] + font[font.index(engine):]
-    for screen, path in screens.items():
-        root = path + [stamp] + widget
-        continuation("resident/" + screen + "/header", "render", root[:-1], sdk)
-        record("resident/" + screen + "/title-SD", "render", root + [text, truncate] + first_width)
-    # A list on the Rust frame calls the same header without a stamp.
     session = names(routes["mode-painted-text-0"])
     absent = UNRECORDED if mode == "compare" else frozenset()
     for screen, path in list_frame.headers(im, session[:session.index("xp_app_render") + 1], absent).items():

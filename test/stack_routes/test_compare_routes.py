@@ -67,7 +67,7 @@ class CompareRoutes(unittest.TestCase):
         self.assertFalse(compare.absent_header(chain, {}))
 
     def test_painter_that_records_bands(self):
-        for name in (compare.BAND, compare.MODES_RECORDER, compare.RECORDER + "show"):
+        for name in (compare.MODES_RECORDER, compare.RECORDER + "show"):
             self.blocks[compare.MODES] = painter(compare.TRY, compare.PAINT, name)
             with self.subTest(name), self.assertRaisesRegex(ValueError, "records bands"):
                 self.retire()

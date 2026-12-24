@@ -9,8 +9,8 @@ A copy for sleep (app/scene/list/sleep_copy.rs) records the picture again in a f
 of the screen. Such a pair of functions is one line of COPIES. The copy is measured with
 its own recorder, below the screen that captures it and below each reader of its rows.
 
-The frame keeps its popups while its route is live. It is never taken by the popup
-layer (popup_layer.py: TAKES), so a popup above it is charged on top of the replay.
+The frame keeps its popups while its route is live, so a popup above it is charged on
+top of the replay.
 """
 
 from functools import cache
@@ -540,7 +540,7 @@ def outgoing(n, children, edges, visitor):
         # A visitor reads the rows of the live frame. A copy never calls one.
         return children - {GIVE} | {visitor} if visitor else children - {PAINT, POPUP}
     if n == popups.POPUP_VISIT:
-        # The frame refuses to be taken, and gets the request while its rows are live.
+        # The frame gets the request while its rows are live.
         return {c for c in children if not c.startswith("ListBandPresentation::popup(")} | {POPUP}
     require(not n.startswith("BaseTheme::drawHeader("), "Review a list header without a sample")
     if n.startswith("BaseTheme::applyHeaderStatus("):
@@ -608,12 +608,15 @@ def check_repeat(root=ROOT):
                 calls[str(path.relative_to(root))] = found
     require(calls == {"src/main.cpp": ["rows"], "src/activities/boot_sleep/SleepRows.cpp": ["rows, repeat"]},
             f"Review the captures of a shown source: {calls}")
-    # The layer: ask and visit pass false, capture hands on its own flag. show passes false,
+    # The layer: above passes false, capture hands on its own flag. show passes false,
     # and xp_popup_layer_rows the flag of the capture that reads the layer.
     asked = re.findall(r"\.replay\)\((.*?)\)(?=[ ;&])", overlay)
-    require([re.split(r",\s*", call.rstrip(", "))[-1] for call in asked] == ["repeat", "false", "false"]
+    require([re.split(r",\s*", call.rstrip(", "))[-1] for call in asked] == ["repeat", "false"]
             and sorted(re.findall(r"= capture\(&layer, (\w+),", overlay)) == ["false", "false", "repeat"],
             f"Review the requests of the popup layer: {asked}")
+    again = re.findall(r"\.replay\)\((.*?)\)(?=[ ;&])", text("rust/crates/xp-ffi/src/app/scene/shown.rs"))
+    require([re.split(r",\s*", call.rstrip(", "))[-1] for call in again] == ["false"],
+            f"Review the request to send a screen again: {again}")
 
 
 def check_plain(paths, direct, roots, option, submitters, excluded, root=ROOT):
@@ -634,7 +637,7 @@ def check_plain(paths, direct, roots, option, submitters, excluded, root=ROOT):
     require(label.count("overlay::Request {") == label.count("options: ptr::null(),") == 1
             and native.count("PopupRequest request{message, bounds, 0, refreshPopup};") == len(re.findall(r"PopupRequest \w+\{", native)) == 1,
             "Review the popups without options")
-    routes = [tuple(path) for _, path in paths[popups.ASK] if option in path]
+    routes = [tuple(path) for _, path in paths[popups.ABOVE] if option in path]
     require({name for name in submitters if any(name in path for path in routes)} == set(submitters),
             "Unmeasured submitter of options")
     for group in sorted(PLAIN):

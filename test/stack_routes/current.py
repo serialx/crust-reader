@@ -305,15 +305,6 @@ def qualify(spec, functions, blocks, att, work, proof):
     bind("vPortTaskWrapper", trampoline, "src/activities/ActivityManager.cpp:304")
     bind(trampoline, loop, "src/activities/ActivityManager.cpp:314, vtable +0")
 
-    callback = one("ListBandPresentation::recordList(", "::{lambda(void*, XpUiPlan*")
-    record = callback.split("::{lambda")[0]
-    owner = record if record in blocks else one("ListBandPresentation::freezeResources(")
-    stamp = one("ListBandPresentation::stamp(")
-    assert f"<{callback}>" in blocks[owner]
-    bind("xp_ui_plan_scene", callback, "rust/crates/xp-ffi/src/ui_plan.rs:1557 and src/components/ListBandPresentation.cpp, recordList")
-    # A screen puts its own preparation in place of the second entry and its freeze callback before the last.
-    capture = ["xp_native_simple_band_prepare", None, one("ListBandPresentation::prepare("),
-               one("ListBandPresentation::freezeResources("), *([record] if record in blocks else []), "xp_ui_plan_scene", callback, None, stamp]
     keys = keyboard_record(one, bind, functions, blocks)
     session = "<xp_ffi::app::epub::EpubSession>::"
     engine = "<xp_ui::reader::render::Engine>::"
@@ -453,11 +444,11 @@ def qualify(spec, functions, blocks, att, work, proof):
                 rows, visit = listed + "list_rows", f"<{listed}Delivery>::visit"
                 deliver = [name for name in (f"<{listed}Delivery>::deliver",) if name in functions]
                 require(deliver or f"<{visit}>" in blocks[rows], f"{rows} delivers no rows")
-                question = [popups.ABOVE, popups.ASK, replay, rows, *deliver, visit, list_frame.REPLAY, list_frame.LEND,
+                question = [popups.ABOVE, replay, rows, *deliver, visit, list_frame.REPLAY, list_frame.LEND,
                             popups.POPUP_VISIT, list_frame.POPUP]
-                visited(popups.ASK, popups.POPUP_VISIT)
-                bind(popups.ASK, replay, "rust/crates/xp-ffi/src/app/epub/children/displayed.rs, Live::retain")
-                bind(list_frame.LEND, popups.POPUP_VISIT, "rust/crates/xp-ffi/src/app/scene/overlay.rs, ask")
+                visited(popups.ABOVE, popups.POPUP_VISIT)
+                bind(popups.ABOVE, replay, "rust/crates/xp-ffi/src/app/epub/children/displayed.rs, Live::retain")
+                bind(list_frame.LEND, popups.POPUP_VISIT, "rust/crates/xp-ffi/src/app/scene/overlay.rs, above")
                 bind(popups.POPUP_VISIT, list_frame.POPUP, "rust/crates/xp-ffi/src/app/scene/list/layered.rs, Visitor")
                 bind(popups.RECORD_POPUP, list_frame.ITEM, "rust/crates/xp-ffi/src/app/scene/list/layered.rs, Device::record")
                 proof["popup question"] = question
@@ -870,7 +861,7 @@ def qualify(spec, functions, blocks, att, work, proof):
             continue
         if updates_rebind.screen(chain, label, spec["routes"], one, bind, blocks, functions):
             continue
-        rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof, keys)
+        rebind_screen(chain, label, one, bind, blocks, proof, keys)
         rebind_hints(chain, blocks)
     additional_routes(spec["routes"], one, bind, delivery[-1])
     rebind_library(spec["routes"], one, bind, proof, library_open, blocks)
@@ -1061,7 +1052,7 @@ def keyboard_record(one, bind, functions, blocks):
     return [KEYBOARD + "replay::show", *list_frame.RECORDING, leaf, keys]
 
 
-def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, proof, keys):
+def rebind_screen(chain, label, one, bind, blocks, proof, keys):
     clip = "xp_ffi::app::epub::children::selection_render::render"
     adapter = "RustActivityAdapter::render(RenderLock&&)"
     original = "RustActivityAdapter::paintRustScene(XpUiScene const&, bool)"
@@ -1134,44 +1125,4 @@ def rebind_screen(chain, label, one, bind, blocks, callback, capture, stamp, pro
         i = chain.index("xp_app_render") + 1
         rebind_leaf(chain, i, [SCREEN + "render", "<" + PAINT + "Display>::render_rows"], one, bind, hints)
         return
-    else:
-        if owner == "SettingsUiActivity":
-            prefix = [one("RustActivityAdapter::renderBandList(")]
-            freeze = one(owner+"::render(RenderLock&&)::{lambda(void*, ListBandPresentation&")
-        else:
-            prefix = [one("RustActivityAdapter::renderRowList(")]
-            freeze = one(owner+"::freezeResource(")
-        prepare = [one("RustActivityAdapter::tryBandList(", "Receipt*"), capture[2]]
-    if chain[i] == "RustActivityAdapter::rejectRustScene()":
-        chain[i:i] = prefix
-        return
-    if chain[i].startswith(owner+"::buildRustScene("):
-        if owner == "SettingsUiActivity":
-            bind(prefix[-1], chain[i], "src/activities/settings/SettingsUiActivity.cpp:428, virtual builder")
-        chain[i:i] = prefix
-        return
-    if original in chain and chain[chain.index(original)+1].startswith("RustActivityAdapter::publishRustScene("):
-        chain[i:chain.index(original)+1] = prefix + prepare[:1] + [one("RustActivityAdapter::finishPaintedScene(")]
-        return
-    source = "src/components/ListBandPresentation.cpp, recordList, and " + owner + "::render"
-    bind(callback, freeze, source)
-    path = prefix + prepare + capture[3:-2] + [freeze]
-    rebind_chrome(chain, label, one, bind, blocks, stamp, hints, i, path, owner, source)
-
-
-def rebind_chrome(chain, label, one, bind, blocks, stamp, hints, i, path, owner, source=None):
-    if hints in chain:
-        footer = one("ListBandPresentation::footer(")
-        paint = one(footer+"::{lambda(")
-        bind(stamp, paint, "src/components/ListBandChrome.cpp:15-26")
-        bind(paint, hints, "src/components/ListBandChrome.cpp:22")
-        path += [footer, stamp, paint]
-        chain[i:chain.index(hints)] = path
-    elif any(n.startswith("GfxRenderer::drawUiText(") for n in chain):
-        j = next(j for j,n in enumerate(chain) if n.startswith("GfxRenderer::drawUiText("))
-        chain[i:j] = path + [one("ListBandPresentation::text(")]
-    else:
-        assert any(n.startswith("refreshSharedUiThemeTokens(") for n in chain), (label,owner,chain[i][:55])
-        j = next(j for j,n in enumerate(chain) if n.startswith("refreshSharedUiThemeTokens("))
-        chain[i:j] = path + [one("ListBandPresentation::screenHeader("), *([one("PreparedHeader::capture(")] if any(n.startswith("PreparedHeader::capture(") for n in blocks) else []),
-                            one("BaseTheme::prepareHeader(")]
+    raise ValueError(f"{label}: no native list painter is left for {owner}")

@@ -61,7 +61,7 @@ class JoinedReplay(unittest.TestCase):
                              ("release_pixels", "releasePixels"), ("band", "band")):
             self.assertEqual(replay.classify(detached + method), (slot, "sleep"))
             self.assertEqual(replay.classify("DetachedRows::" + slot + "()"), (slot, "detached"))
-        self.assertEqual(replay.classify(popups.ASK), (replay.REPLAY, "visit"))
+        self.assertEqual(replay.classify(popups.ABOVE), (replay.REPLAY, "visit"))
         self.assertEqual(replay.classify("xp_option_paint"), ("band", "option"))
         self.assertIsNone(replay.classify("xp_option_page_band"))
         with self.assertRaisesRegex(ConfigError, "Missing joined dispatch"):
@@ -145,7 +145,7 @@ class JoinedReplay(unittest.TestCase):
 
     def test_ko_options_progress_and_overlays(self):
         for caller, receipt in owners.KO_OPTIONS.items():
-            path = [caller, owners.TEXT_POPUP, owners.OPTION, popups.ABOVE, popups.ASK]
+            path = [caller, owners.TEXT_POPUP, owners.OPTION, popups.ABOVE]
             for target in owners.KNOWN:
                 self.assertEqual(bool(owners.exclusion(path, "visit", target)), target != receipt)
             self.assertIsNone(owners.exclusion(path, "visit", "future"))
@@ -220,12 +220,12 @@ class JoinedReplay(unittest.TestCase):
                                ("xp_native_restore_navigation", "navigation-origin")):
             self.assertEqual(owners.exclusion((caller, popup), "capture", target), reason)
         # The option popup reads exactly its own list. Files and Library lend theirs too.
-        path = (owners.EPUB + "present_list_popup", owners.OPTION, popups.ABOVE, popups.ASK)
+        path = (owners.EPUB + "present_list_popup", owners.OPTION, popups.ABOVE)
         self.assertIsNone(owners.exclusion(path, "visit", target))
         self.assertTrue(owners.exclusion(path, "visit", "xp_menu_replay"))
         for owner, rows in (("files::device", "files"), ("library_list::session", "library")):
             path = (f"<xp_ffi::app::{owner}::Screen as xp_ffi::app::Session>::render", owners.FILE_OPTIONS,
-                    owners.OPTION, popups.ABOVE, popups.ASK)
+                    owners.OPTION, popups.ABOVE)
             self.assertIsNone(owners.exclusion(path, "visit", target))
             self.assertEqual(owners.reader_rows(path, target), (rows,))
             self.assertEqual(owners.exclusion(path, "visit", "xp_menu_replay"), "private-option-receipt")
@@ -266,7 +266,7 @@ class JoinedReplay(unittest.TestCase):
         self.assertEqual(rows((owners.EPUB + "present_list_popup", "x"), target), ("list",))
         for owner, kind in (("files::device", "files"), ("library_list::session", "library")):
             path = (f"<xp_ffi::app::{owner}::Screen as xp_ffi::app::Session>::render",
-                    owners.FILE_OPTIONS, owners.OPTION, popups.ABOVE, popups.ASK)
+                    owners.FILE_OPTIONS, owners.OPTION, popups.ABOVE)
             self.assertEqual(rows(path, target), (kind,))
         # Every list can be current under each of these, one kind at a time.
         for caller in (owners.BEFORE_SLEEP, "xp_native_sleep_capture", "SerialScreenshotState writeSerialScreenshot",
@@ -311,7 +311,7 @@ class JoinedReplay(unittest.TestCase):
                 check(**case)
 
     def test_shared_submit_does_not_share_receipt_or_budget(self):
-        path = [owners.SECTION, owners.TEXT_POPUP, owners.OPTION, popups.ABOVE, popups.ASK]
+        path = [owners.SECTION, owners.TEXT_POPUP, owners.OPTION, popups.ABOVE]
         target = "xp_recorded_list_replay"
         self.assertIsNone(owners.exclusion(path, "visit", target))
         self.assertTrue(owners.exclusion(path, "visit", "xp_text_settings_replay"))

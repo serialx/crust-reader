@@ -421,22 +421,15 @@ leaves out each owner, table and group in turn.
 
 ### The Rust popup layer
 
-`scene/overlay.rs` draws every label, bar and option popup. A route has two
-parts, because the deep route of the screen below returns before the label is
-recorded ([popup_layer.py](popup_layer.py)):
+`scene/overlay.rs` draws every label, bar and option popup
+([popup_layer.py](popup_layer.py)):
 
-- A new popup over the shown screen asks that screen for detached rows. A
-  native list leaves its saved popups out and adds them after its route has
-  returned (`Finish`).
-- A popup above a live native list takes the checked frame of that list
-  (`Take`), and is drawn after the route has returned (`Popup`). A redraw lends
-  the rows in the same way (`Lend`). The rows with `"step": "after"` measure
-  the second part. It has the limit of the first part.
-- The viewer, a book page and a kept list refuse the take. Their popup is
-  charged below their live route.
+- A new popup over the shown screen asks that screen for detached rows. The
+  label is recorded after that route has returned.
+- A popup above a live source is drawn while the rows of that source are lent,
+  so it is charged below the live route.
 
-The audit reads the step of each caller from the image. It proves in the source
-which list frames can be taken, and stops when that code changes. The rows
+The rows
 `popup layer rows:` measure the label text, the copy of the text and the log
 line of a refusal. The report also prints the popups on the way to sleep on
 lines of their own.
@@ -670,7 +663,7 @@ leaves of each kind, so a route never mixes two kinds. One function fills this
 record (`displayed.rs`, `Live::retain`). `READER_WRITERS` names each screen that
 may call it, and the audit stops when the linked image shows another one. A copied Library list draws its arrows as polygons.
 `polygon_sort` proves that their rows are too short for `std::sort` to recurse.
-The delivery call from `xp_native_simple_band_prepare` is a tail jump. The
+The delivery call from `xp_native_viewer_prepare` is a tail jump. The
 audit removes that caller's frame only after it finds the stack pointer
 restored before the jump.
 

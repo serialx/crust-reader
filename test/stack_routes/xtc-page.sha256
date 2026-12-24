@@ -7,7 +7,7 @@ c26ae1979829af9d6b1d1f2175129ed9da2d5b3239a7b840a42dd822493c4094  rust/crates/xp
 301a351e4185755a7caea290f301b6dbfb4729514526d8550145a5f40aa537d9  rust/crates/xp-ffi/src/app/epub/xtc/resident.rs
 a41637dd9bbc39862a93c70856b005ee3244897bf84f6eb316411fb14c409861  rust/crates/xp-ffi/src/app/epub/xtc/rows.rs
 fcab4fe308b51ced9de988557dbb39816e88ca8a405ab50765c3f3dc33f377e7  rust/crates/xp-ffi/src/app/scene/list.rs
-dcc72736a3c37f02710845a6e88c9d65521396bee97ad1eb526646b768ac9deb  rust/crates/xp-ffi/src/app/presentation_source.rs
+fbd45d5b703734908cacf41de968c08be2590f1e5f7976d2e2f37a7ce8c24802  rust/crates/xp-ffi/src/app/presentation_source.rs
 226fbfe58b33ebd84e7f90b581700f39b95ba3366c3a703cef098e1bfefb74c6  rust/crates/xp-ffi/src/xtc_owner/mod.rs
 89fae334c7cda2425b2fb48fcb26ba66b53fb549da405368c6402cf1e0bb7649  rust/crates/xp-ffi/src/xtc_owner/resident.rs
 fb37932978cc9b00c179e26550b2ad86285833364297d9b2835232b35bc20721  src/activities/RustAppResources.cpp

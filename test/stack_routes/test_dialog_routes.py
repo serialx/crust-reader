@@ -10,17 +10,9 @@ import replay_owners as owners
 import replay_reader as reader
 
 
-GLUE = "RustActivityAdapter::captureDialogUnderlay("
-
-
-def graph():
-    """A graph with the names that dialog_routes.py looks up."""
-    direct = {dialog.CAPTURE: {dialog.UNDERLAY}, dialog.UNDERLAY: {GLUE}, GLUE: {dialog.LIST}}
-    return direct, lambda start, end="": start + end
-
 
 def routes():
-    return dialog.Routes(*graph())
+    return dialog.Routes({dialog.CAPTURE: {dialog.LIST}})
 
 
 def ending(slot, visitor, repeat):
@@ -30,11 +22,8 @@ def ending(slot, visitor, repeat):
 
 class DialogRoutes(unittest.TestCase):
     def test_a_changed_parent_is_refused(self):
-        for caller, lost in ((dialog.CAPTURE, dialog.UNDERLAY), (dialog.UNDERLAY, GLUE), (GLUE, dialog.LIST)):
-            direct, one = graph()
-            direct[caller].discard(lost)
-            with self.subTest(caller), self.assertRaisesRegex(ConfigError, "parent of a dialog"):
-                dialog.Routes(direct, one)
+        with self.assertRaisesRegex(ConfigError, "parent of a dialog"):
+            dialog.Routes({dialog.CAPTURE: set()})
 
     def test_a_percent_dialog_needs_the_page(self):
         found, edges = routes(), []
@@ -62,7 +51,7 @@ class DialogRoutes(unittest.TestCase):
         interval = ("task", "settings", dialog.CAPTURE)
         rows = list(routes().painting([("render", page), ("render", interval)], ending, len))
         self.assertEqual({r["prefix"][1]: r["tail"] for r in rows},
-                         {page[1]: ("EpubPage.PresentationSource.replay",), "settings": (dialog.UNDERLAY, GLUE, "RecordedList.parent")})
+                         {page[1]: ("EpubPage.PresentationSource.replay",), "settings": ("RecordedList.parent",)})
         self.assertEqual([r["total"] for r in rows], [len(r["prefix"]) + len(r["tail"]) for r in rows])
         for one in (page, interval):
             with self.assertRaisesRegex(ConfigError, "Missing first paint"):

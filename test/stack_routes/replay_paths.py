@@ -35,12 +35,11 @@ SETTINGS_OPTION = (
     owners.TEXT_POPUP,
     owners.OPTION,
     popups.ABOVE,
-    popups.ASK,
 )
 
-# A lasting label first asks the shown source. It is drawn on the frame that the source gives away.
+# A lasting label first asks the shown source, which draws it below its own route.
 OVER_BANDS = (popups.DRAWN,)
-ASK = (popups.SUBMIT, popups.ABOVE, popups.ASK)
+ASK = (popups.SUBMIT, popups.ABOVE)
 DRAW = (owners.POPUP_DRAW,) + OVER_BANDS
 POPUP = DRAW + CAPTURE
 JOIN_TOAST = (owners.AFTER_JOIN,) + TOAST_CAPTURE
@@ -133,7 +132,7 @@ CHILD = CHILD_RETURN + TRANSFER_RETURN
 CHILD_EXIT = POP_ACTIVITY + CHILD_RESULT + EXIT
 
 RENDER = SETTINGS_OPTION[:4]
-OPTION = SETTINGS_OPTION[-4:]
+OPTION = SETTINGS_OPTION[-3:]
 CATALOG = (
     "<xp_ffi::app::catalog::device::Screen as xp_ffi::app::Session>::render",
 )
@@ -145,8 +144,7 @@ LOAD_COVERS = RENDER + ("<xp_ffi::app::home::Home>::load_covers",)
 PROGRESS = ("<xp_ffi::app::abi::Resources>::popup_progress",) + OVER_BANDS
 RESTORE = (
     owners.HOME_RESTORE,
-    "xp_screen_redraw",
-    popups.VISIT,
+    popups.REDRAW,
 )
 
 # Each entry names one exact prefix. The two D1 paths also have labels

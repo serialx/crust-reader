@@ -87,7 +87,7 @@ def recording(name, n, below):
 # These callers never find a kept list. A selection popup accepts only the exact
 # menu or list slot (replay_owners.py: exclusion). overlay.rs: submit makes a
 # layer instead when an owned screen is shown.
-NEVER = (popups.ASK,)
+NEVER = (popups.ABOVE,)
 
 
 def check_options(root=ROOT):

@@ -189,8 +189,8 @@ class ReaderReplay(unittest.TestCase):
         page = labels()
         visitor = popups.POPUP_VISIT
         self.assertEqual(page.outgoing(visitor, {page.list_action}, visitor, reader.ROOT, ()), {page.request})
-        # A loan of the rows never asks for a popup.
-        self.assertEqual(page.outgoing(popups.LOAN_VISIT, {page.list_action}, popups.LOAN_VISIT, reader.ROOT, ()), set())
+        # A screen that is sent again never asks for a popup.
+        self.assertEqual(page.outgoing("redraw", {page.list_action}, "redraw", reader.ROOT, ()), set())
         self.assertEqual(page.outgoing("ScreenshotUtil::f", {page.list_action}, "ScreenshotUtil::f", reader.ROOT, ()), set())
         self.assertEqual(page.outgoing(page.request, {page.popup}, visitor, reader.ROOT, ()), {page.popup})
 

@@ -23,7 +23,7 @@ RECORD = f"<{viewer.DEVICE}bands::Record>::"
 BARE, REMEMBER = RECORD + "bare", RECORD + "remember"
 DELIVER = f"<{viewer.DEVICE}bands::Underlay>::deliver"
 HINTS = f"<{viewer.DEVICE}bands::Page>::hints"
-PREPARE = viewer.DEVICE + "bands::prepare"
+PREPARE = "xp_native_viewer_prepare"
 LEND = viewer.DEVICE + "rows::image"
 SCENE = viewer.DEVICE + "diagnostic::"
 PUBLISH = "xp_native_replay_publish"
@@ -41,7 +41,7 @@ def native(one):
     """The list frame of an error page, and its operations after a capture."""
     deliver = "ListBandPresentation::deliver("
     return Native(
-        deliver=one(deliver), paint=one("ListBandPresentation::lendRows(", "::_FUN(void*, unsigned char*, int, int)"),
+        deliver=one(deliver), paint=one(deliver, "::_FUN(void*, unsigned char*, int, int)"),
         band=one("ListBandPresentation::Frozen::band("),
         release=one("ListBandPresentation::releaseDetachedRows(", "#1}::_FUN(void*)"),
         bytes=one("ListBandPresentation::releaseDetachedRows(", "#3}::_FUN(void*)"),
@@ -73,7 +73,7 @@ def evidence(functions, blocks, elf):
     require(words and words[:6] == expected and words[6] & 255 == 0, "Changed viewer image table")
     found["IMAGE_ROWS"] = words
     # bands.rs: Page::hints passes the constant Prepare::Capture.
-    call = re.search(r"\bli\s+a0,0\n[^\n]*<" + re.escape(PREPARE) + ">", blocks[HINTS])
+    call = re.search(r"\bli\s+a0,0\n(?:[^\n]*\bauipc\b[^\n]*\n)?[^\n]*<" + re.escape(PREPARE) + ">", blocks[HINTS])
     require(call and blocks[HINTS].count(f"<{PREPARE}>") == 1, "Changed viewer hint capture")
     return found
 

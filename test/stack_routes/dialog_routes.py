@@ -10,18 +10,15 @@ from linked import require
 import replay_reader as reader
 
 CAPTURE = "xp_ffi::app::startup::replay::dialog::capture_parent"
-UNDERLAY = "xp_native_dialog_underlay"
-LIST = "xp_recorded_list_capture"  # settings/painted/recorded.rs. It takes the same copy as the replay.
+LIST = "xp_ffi::app::settings::painted::recorded::capture"  # It takes the same copy as the replay.
 PERCENT = "<xp_ffi::app::epub::children::owned::Percent>::"  # The only dialog over a page.
 
 
 class Routes:
     """Both parents of a dialog."""
 
-    def __init__(self, direct, one):
-        self.glue = one("RustActivityAdapter::captureDialogUnderlay(")
-        require(self.glue in direct[UNDERLAY] and UNDERLAY in direct[CAPTURE] and direct[self.glue] == {LIST},
-                "Changed parent of a dialog")
+    def __init__(self, direct):
+        require(LIST in direct[CAPTURE], "Changed parent of a dialog")
 
     def bind(self, edge, page):
         """Bind the percent dialog with its page, and collect the rows of both parents."""
@@ -57,7 +54,6 @@ class Routes:
         for task, path in sorted(set(writers)):
             page = any(n.startswith(PERCENT) for n in path)
             tail, extra = behind("EpubPage.PresentationSource.replay" if page else "RecordedList.parent", None, True)[None]
-            tail = tail if page else (UNDERLAY, self.glue, *tail)
             found.add(page)
             yield dict(task=task, prefix=path, pc=None, kind="parent", tail=tail, extra=extra,
                        total=size(path + tail) + extra)

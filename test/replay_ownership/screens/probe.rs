@@ -175,80 +175,101 @@ mod app {
                 crate::page_render::direct::Target { glyphs }
             }
             pub mod layers {
-                use super::Raw;
+                pub type Raw = *const core::ffi::c_void;
                 pub trait Saved {
                     fn raw(&self) -> *const core::ffi::c_void;
                 }
+                pub enum Refusal {
+                    Memory,
+                }
+                include!(concat!(env!("WORK"), "/layers.rs"));
                 #[repr(C)]
                 #[derive(Clone, Copy)]
                 pub struct Popup {
-                    pub operand: *const core::ffi::c_void,
+                    operand: *const core::ffi::c_void,
                     value: i16,
-                    pub kind: u8,
+                    kind: u8,
                 }
-                /// The receipt of the harness.
+                /// The receipt of the C++ part of the harness.
                 #[repr(C)]
                 #[derive(Clone, Copy)]
-                pub struct Receipt {
+                pub struct Native {
                     source: [Raw; 2],
                     status: [u8; 14],
                     digest: u32,
                     pub commands: u16,
                     flags: u8,
-                    pub popups: [Popup; 2],
+                    popups: [Popup; 2],
                     popup_digest: u32,
+                }
+                /// The popups as the shipping copy reads them.
+                #[derive(Clone, Copy)]
+                pub struct Receipt {
+                    native: Native,
+                    pub commands: u16,
+                    popups: [Option<Entry>; 2],
+                }
+                impl Receipt {
+                    pub fn of(native: Native) -> Self {
+                        let popups = native.popups.map(|p| match p.kind {
+                            0 => None,
+                            1 => Some(Entry::Message(p.operand.cast(), p.value)),
+                            3 => Some(Entry::Options(p.operand, p.value)),
+                            _ => unreachable!(),
+                        });
+                        Self { native, commands: native.commands, popups }
+                    }
+                    pub fn native(&self) -> Native {
+                        let mut native = self.native;
+                        for (popup, entry) in native.popups.iter_mut().zip(&self.popups) {
+                            (popup.kind, popup.operand) = match *entry {
+                                None => continue,
+                                Some(Entry::Message(text, _)) => (1, text.cast()),
+                                Some(Entry::Options(widget, _)) => (3, widget),
+                                Some(Entry::Saved(copy, _)) => (5, copy),
+                            };
+                        }
+                        native
+                    }
                 }
                 pub struct Kept<S> {
                     pub receipt: Receipt,
-                    pub saved: [Option<S>; 2],
+                    _saved: [Option<S>; 2],
                 }
             }
             /// p33 and list_frame run the shipping frame.
             pub mod layered {
                 use super::{
-                    super::super::epub::option_popup::layer::Copy,
-                    layers::{Kept, Receipt, Saved},
+                    super::super::epub::option_popup::layer as options,
+                    layers::{Kept, Receipt, Refusal},
                     Raw,
                 };
-                pub struct Refusal;
-                pub unsafe fn keep(mut receipt: Receipt) -> Result<Kept<Copy>, Refusal> {
-                    let mut saved = [None, None];
-                    for (popup, copy) in receipt.popups.iter_mut().zip(&mut saved) {
-                        if popup.kind == 3 {
-                            let owner = copy.insert(Copy::of(popup.operand).ok_or(Refusal)?);
-                            (popup.operand, popup.kind) = (owner.raw(), 5);
-                        }
-                    }
-                    Ok(Kept { receipt, saved })
-                }
+                include!(concat!(env!("WORK"), "/layered_keep.rs"));
                 pub struct Again(pub u32);
                 impl Again {
                     pub unsafe fn give(self, receipt: &Receipt, publish: bool, out: Raw) -> Result<(), Refusal> {
                         assert!(!publish);
-                        let receipt = core::ptr::from_ref(receipt).cast();
-                        crate::lend_rows(self.0, receipt, out).then_some(()).ok_or(Refusal)
+                        let receipt = receipt.native();
+                        crate::lend_rows(self.0, (&raw const receipt).cast(), out).then_some(()).ok_or(Refusal::Memory)
                     }
                 }
             }
         }
         pub mod kept_list {
-            use super::list::Use;
+            use super::list::{self, Use};
+            use crate::app::epub::{render::actions::DetachedRows as Detached, toolbar_bands::deliver};
+            use core::ptr;
             type Raw = *mut core::ffi::c_void;
-            pub unsafe fn lend_recorded(
-                orientation: u8,
-                visit: Use,
-                context: Raw,
-                out: Raw,
-                rebuild: &mut dyn FnMut(Raw) -> bool,
-            ) -> bool {
-                use crate::app::epub::{render::actions::DetachedRows, toolbar_bands};
-                let mut rows = DetachedRows::EMPTY;
-                let current = crate::angle();
-                crate::xp_native_sleep_orientation(orientation);
-                let ready = rebuild((&raw mut rows).cast());
-                crate::xp_native_sleep_orientation(current);
-                ready && toolbar_bands::deliver(rows, visit, context, out)
+            struct Epub {
+                render_orientation: unsafe extern "C" fn(u8),
             }
+            struct App {
+                epub: Epub,
+            }
+            fn app() -> Option<App> {
+                Some(App { epub: Epub { render_orientation: crate::xp_native_sleep_orientation } })
+            }
+            include!(concat!(env!("WORK"), "/lend.rs"));
         }
         #[path = "/kept.rs"]
         pub mod kept;
@@ -407,8 +428,6 @@ mod app {
     pub mod epub {
         use core::ffi::c_void;
         type Raw = *mut c_void;
-        #[path = "/kept_list.rs"]
-        pub mod kept_list;
         pub mod render {
             pub mod actions {
                 /// DetachedRows of the harness, whose destructor belongs to C++.
@@ -524,10 +543,10 @@ mod app {
             }
             pub mod displayed {
                 use super::list::HeaderSample;
-                use crate::app::scene::list::{layered::Again, layers::Receipt};
+                use crate::app::scene::list::{layered::Again, layers::{Native, Receipt}};
                 const STATUS: HeaderSample = [9; 14];
                 pub unsafe fn picture(slot: *const core::ffi::c_void) -> (Receipt, Option<HeaderSample>) {
-                    (*slot.cast::<Receipt>(), Some(STATUS))
+                    (Receipt::of(*slot.cast::<Native>()), Some(STATUS))
                 }
                 pub struct Rebuild<'a> {
                     pub receipt: &'a Receipt,

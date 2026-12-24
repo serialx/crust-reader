@@ -2,7 +2,7 @@
 
 OwnedPresentation::visit calls the table of the kept owner. A popup layer has
 its own routes in replay.py. Every other owner is a Rust screen: Home and the
-reader lists of app/epub/kept_list.rs, or a list of app/scene/kept_list.rs. Each
+reader lists of epub/children/list_navigation.rs, or a list of one screen. Each
 rebuilds its list, gives that frame back, and only then hands the frozen rows to
 the visitor. Measure the two halves alone. A reader list also records its popups
 between them (layered.rs: Again::give).

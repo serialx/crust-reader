@@ -1382,7 +1382,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                 tails[list_frame.RECORD, popups.RECORD_POPUP] = recorded(
                     list_frame.RECORD, frozenset((popups.DIALOG,)))
         # The page level draws messages and progress over the end page, never options.
-        # A kept list holds a copy of its options (kept_list.rs: own_options). The same
+        # A kept list holds a copy of its options (layers.rs: Receipt::keep). The same
         # painter draws it, so it is charged like the options of a live list.
         leave = frozenset((popups.DIALOG,)) if rows == "end" else frozenset()
         above = {(popups.RECORD_LIST, popups.RECORD_POPUP): recorded(popups.RECORD_LIST, leave)}

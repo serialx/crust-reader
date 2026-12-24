@@ -1,7 +1,7 @@
 """Keep Home, the reader menu, the contents, Files, Library and the end page while the next screen opens.
 
-The four Rust files that own the kept screens, the renderer's record and the popup are the shipping
-text. The list builders and the band painter are stand-ins: a list paints its number, and each popup
+The three Rust files that own the kept screens, the copy of the option popups, the turn of a kept list,
+the renderer's record and the popup are the shipping text. The list builders and the band painter are stand-ins: a list paints its number, and each popup
 of its receipt adds one. Every allocation of a handoff is refused in turn.
 With --faults, also check that seeded defects in the shipping text fail.
 """
@@ -18,16 +18,19 @@ from kept import check as record  # noqa: E402
 from kept.check import library, replace_once  # noqa: E402
 
 APP = ROOT / "rust/crates/xp-ffi/src/app"
-COPY = APP / "epub/kept_list.rs"
+LEND = APP / "scene/kept_list.rs"
+LAYERS = APP / "scene/list/layers.rs"
+LAYERED = APP / "scene/list/layered.rs"
 LISTS = APP / "epub/children/list_navigation.rs"
 END = APP / "epub/children/end_navigation.rs"
 HOME = APP / "home/bands/navigation.rs"
 FAULTS = (
     ("a hidden list is kept", LISTS, "if current_source() != slot {", "if false {"),
     ("a hidden end page is kept", END, "if current_source() != slot {", "if false {"),
-    ("refused options are shown live", COPY, "SavedOptions::of(popup.operand)?", "match SavedOptions::of(popup.operand) {\n"
+    ("refused options are shown live", LAYERS, "save(widget).ok_or(Refusal::Memory)?", "match save(widget) {\n"
      "                    Some(copy) => copy,\n                    None => continue,\n                }"),
-    ("the widget is not copied", COPY, "popup.operand = options.raw();", "let _ = options.raw();"),
+    ("the widget is not copied", LAYERS, "*popup = Some(Entry::Saved(owner.raw(), selection));",
+     "let _ = (owner.raw(), selection);"),
     ("refused options leave the kept screen before", LISTS, "layered::keep(receipt) else {\n            return forget_kept();",
      "layered::keep(receipt) else {\n            return;"),
     ("a refusal leaves the kept screen before", LISTS, "            return forget_kept();\n        };\n        if files",
@@ -47,8 +50,8 @@ FAULTS = (
     ("Files reads its old rows for ever", LISTS, "LOADING.store(operands(screen.source().cast()), Ordering::Relaxed);", ""),
     ("the kept list leaks", LISTS, "    kept::destroy::<Kept>(head)", "    let _ = head;"),
     ("the kept Home leaks", HOME, "    kept::destroy::<Kept<Navigation>>(head)", "    let _ = head;"),
-    ("the list draws in the wrong orientation", COPY, "    xp_native_sleep_orientation(screen.orientation);\n", ""),
-    ("the orientation stays changed", COPY, "    xp_native_sleep_orientation(current);\n", ""),
+    ("the list draws in the wrong orientation", LEND, "    (app.epub.render_orientation)(orientation);\n", ""),
+    ("the orientation stays changed", LEND, "    (app.epub.render_orientation)(current);\n", ""),
     ("a failed folder read shows no books", END, "usize::try_from(count).ok()?", "usize::try_from(count).unwrap_or(0)"),
     ("an end page of another length is lent", END, "count == commands\n", "commands != 0\n"),
     ("the end page forgets the home row", END, "view.count = count as u16 + 1;", "view.count = count as u16;"),
@@ -68,8 +71,14 @@ def build(work, fault=None):
 
     (work / "types.rs").write_text(source(work / "types.rs"))
     (work / "allocate.rs").write_text(record.definition(source(APP / "stable_owner.rs"), "pub unsafe fn allocate<T>("))
+    layers = source(LAYERS)
+    (work / "layers.rs").write_text(
+        "#[derive(Clone, Copy)]\n" + record.definition(layers, "pub enum Entry ") +
+        "\nimpl Receipt {\n" + record.definition(layers, "pub fn keep<S: Saved>(") + "\n}\n")
+    (work / "layered_keep.rs").write_text(record.definition(source(LAYERED), "pub unsafe fn keep(receipt: Receipt)"))
+    (work / "lend.rs").write_text(record.definition(source(LEND), "pub unsafe fn lend_recorded("))
     probe = (HERE / "probe.rs").read_text()
-    for name, path in (("kept.rs", record.KEPT), ("kept_list.rs", COPY), ("list_navigation.rs", LISTS),
+    for name, path in (("kept.rs", record.KEPT), ("list_navigation.rs", LISTS),
                        ("end_navigation.rs", END)):
         (work / name).write_text(source(path))
         probe = replace_once(probe, f'#[path = "/{name}"]', f'#[path = "{work / name}"]')

@@ -393,16 +393,15 @@ screen, a Rust record with a constant table (`app/scene/kept.rs`).
 [kept_routes.py](kept_routes.py) measures each of them below every caller of a
 stored replay that can show one:
 
-- The owners are named by their exported functions. `xp_home_kept_rows` and
-  `xp_reader_list_kept_rows` use `app/epub/kept_list.rs`. The second one keeps a
-  Files list, a Library list, a reader menu or chapter list, and the end of a
+- The owners are named by their exported functions. `xp_home_kept_rows` is in
+  `app/home/bands/navigation.rs` and `xp_reader_list_kept_rows` in
+  `app/epub/children/list_navigation.rs`. The second one keeps a Files list, a Library list, a reader menu or chapter list, and the end of a
   book. Each list is measured alone, with its own label function.
 - `xp_wifi_kept_rows`, `xp_modes_kept_rows` and `xp_delete_kept_rows` use
   `app/scene/kept_list.rs`: the Wi-Fi list, the network menu and the delete
   question. The delete question is recorded again by the Rust list frame, below
   the shared function `lend_recorded`.
-- The two modules lend the frozen rows with their own function. The audit
-  follows both.
+- All five lend the frozen rows with `deliver` of `app/scene/kept_list.rs`.
 - No C++ screen has such a table any more. A new one stops the audit.
 - An owner that is missing or has no route here stops the audit.
 - A rebuild returns before the visitor runs. The rows `kept list rows:`

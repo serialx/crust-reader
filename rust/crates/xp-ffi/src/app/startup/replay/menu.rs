@@ -26,6 +26,7 @@ use xp_core::i18n::ids::{STR_BACK, STR_DIR_DOWN, STR_DIR_UP, STR_FILE_TRANSFER, 
 use xp_ui::{
     network::usb_view as network_view,
     reader_chrome::runtime::RowSlot,
+    scene::Kind,
     settings::view::{FOOTER, HEADER},
 };
 

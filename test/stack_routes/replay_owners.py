@@ -141,7 +141,7 @@ def check_sources(root=ROOT):
 # 237-330, text/view.rs:218-221). Crash only pops and forgets on exit
 # (startup.rs:101-124, src/activities/boot_sleep/StartupResources.cpp:50).
 # Message has no input and forgets on exit (xp-ui/src/utility/owner/message.rs:
-# 93-110, dialog.rs:189-190,409). scene.rs:109-114, src/components/
+# 93-110, dialog.rs:189-190,409). scene.rs:98-109, src/components/
 # MenuPresentation.cpp:9-15 and lib/GfxRenderer/GfxRenderer.h:257-264,
 # 306-308 forget even the unwrapped root of an overlay. scene/overlay.rs (begin,
 # capture) reuses that root. Splash has no such exit.

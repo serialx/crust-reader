@@ -1061,7 +1061,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         viewer.private(blocks)
         viewer_bridge, = arms[viewer.UNDERLAY]
         viewer_unused = viewer.packed(direct, viewer_edges)
-        edge(viewer.UNDERLAY, paint_rows, one("ViewerPage::logical("), "ListBandPresentation.cpp:218")
+        edge(viewer.UNDERLAY, paint_rows, one("ViewerPage::logical("), "ListBandPresentation.cpp:217")
         for painter in [n for n in frames if n.startswith("prepareConfirmationFrame(")
                         and n.endswith("::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")]:
             edge(viewer.UNDERLAY, stamp, painter, "ListBandPresentation.cpp:44")
@@ -1070,7 +1070,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             # viewer/device/diagnostic.rs lends its two callbacks for one record.
             scene_valid = one(scene, "::_FUN(void*, unsigned long, unsigned long)")
             edge(viewer_page.ERROR, "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-            edge(viewer_page.ERROR, validate, scene_valid, "ListBandPresentation.cpp:163")
+            edge(viewer_page.ERROR, validate, scene_valid, "ListBandPresentation.cpp:162")
             edge(viewer_page.ERROR, scene_valid, viewer_page.SCENE + "valid", "ViewerBands.cpp:54")
             edge(viewer_page.ERROR, stamp, viewer_page.SCENE + "resource", "ListBandPresentation.cpp:44")
     callback(visit, file, "app/screenshot.rs:")
@@ -1114,7 +1114,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     clean = to(render_operation, cleanup)
     clean = dict(zip(clean, clean[1:]))
     for visitor in visitors.values():
-        bind(list_delivery, visitor, "ListBandPresentation.cpp:120" if not native else "ListBandPresentation.cpp:419")
+        bind(list_delivery, visitor, "ListBandPresentation.cpp:119" if not native else "ListBandPresentation.cpp:419")
         if rows_delivery:
             bind(rows_delivery, visitor, "PresentationSource.h:133")
         if visitor.startswith("ScreenshotUtil::"):

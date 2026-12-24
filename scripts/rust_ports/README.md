@@ -183,24 +183,24 @@ open entries as follows:
 | 35 candidate | 829 | 326 | 0 |
 
 Two roots and the physical leaves cover 169 of the 829 pairs.
-`Runtime.sleep_enter` has 14 pairs (`ports.lock:101-114`),
-`xp_settings_shell_theme_reload` has 41 pairs (`ports.lock:784-824`), and the
-36 `physical` policy lines cover 116 pairs. Two physical pairs are already
+At step 35 `Runtime.sleep_enter` had 14 pairs (now 13, `ports.lock:57-69`),
+`xp_settings_shell_theme_reload` had 41 pairs (now 28, `ports.lock:339-366`), and
+the 36 `physical` policy lines covered 116 pairs. Two physical pairs are already
 inside the two roots, so the distinct total is `14 + 41 + 114 = 169`. The other
 660 pairs are exact owned or deferred contracts outside these groups. The
 subsections below list what stays native on purpose, why it stays, and what
 must be true before a later unit ports it.
 
-### Sleep power sequence (`Runtime.sleep_enter`, 14 pairs)
+### Sleep power sequence (`Runtime.sleep_enter`, 13 pairs)
 
 `Runtime.sleep_enter` is the only native part of sleep entry. Rust runs the
 phases in `rust/crates/xp-ffi/src/app/driver.rs:96-121` and the upload phase in
 `rust/crates/xp-ffi/src/app/exchange.rs:445-461`. The native function is
 `enterDeepSleep` in `src/main.cpp:453-536`, exposed as `sleep_enter` at
 `src/main.cpp:790`. Policy lines are `deferred Runtime.sleep_enter RUNTIME-SLEEP`
-(`policy.txt:178`), the two exact page owners (`policy.txt:378,380`) and the
-resident-source physical line (`policy.txt:209`). Targets are
-`ports.lock:101-114`.
+(`policy.txt:171`), the two exact page owners (`policy.txt:319-320`) and the
+resident-source physical line (`policy.txt:199`). Targets are
+`ports.lock:57-69`.
 
 The phase order is part of the behaviour:
 
@@ -247,10 +247,10 @@ is `src/activities/settings/RustSettingsDrawing.cpp:30-36`, which calls
 `UITheme::setTheme` installs one of four concrete classes: `BaseTheme`,
 `LyraTheme`, `Lyra3CoversTheme` and `RoundedRaffTheme`
 (`src/components/UITheme.cpp:46-80`). Policy lines are the `THEME-CHROME`
-provisional exception (`policy.txt:203-204`), the deferred R5 line
-(`policy.txt:41`), the import (`policy.txt:175`), the resident-source physical
-line (`policy.txt:210`) and exact owners such as
-`policy.txt:303,527-530,538,924,947-948`.
+provisional exception (`policy.txt:194-195`), the deferred R5 line
+(`policy.txt:36`), the import (`policy.txt:168`), the resident-source physical
+line (`policy.txt:200`) and exact owners such as
+`policy.txt:268,563,874`.
 
 Each of the four vtables reaches all 41 pairs through seven hot slots, indexes
 5 to 11 (`dynamic.lock:47-53,54-60,98-104,105-111`). The seven methods are
@@ -270,7 +270,7 @@ cursor, battery icon, header and footer layout, built-in, SD and vector fonts,
 both polarities and panel refresh kinds and counts. Hardware checks on X3 and X4
 would then compare the panel output and refresh order. A reader-only port would
 duplicate the composition still used by Home, Settings, keyboard and dialogs
-(`policy.txt:203-204`).
+(`policy.txt:194-195`).
 
 ### Shared nested replay (`xp_native_sleep_capture`, 3 pairs)
 
@@ -351,7 +351,7 @@ actual native operation is replaced. Before porting a group:
   protected-book error behavior and cache bytes, pass the protection,
   image-golden, malformed-input and allocation-failure tests, and check JPEG
   output on hardware when JPEGDEC is replaced by a Rust decoder or another HAL.
-- Sleep display leaves (`policy.txt:1238-1241`) need the sleep gray base,
+- Sleep display leaves (`policy.txt:830,839,850,857-859`) need the sleep gray base,
   normalization and VCOM refresh moved into the display HAL, followed by the
   physical sleep and wake checks on both panels, including USB VCOM and inverted
   modes.

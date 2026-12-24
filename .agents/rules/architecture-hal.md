@@ -116,21 +116,21 @@ In a completed port Rust owns policy, data and file formats. Keep C++ callbacks 
 hardware, SDK or third-party services and document any new return from Rust through C++ to
 Rust with its necessity, owner, frequency, ABI, stack, heap, flash cost and removal
 condition.
-See `scripts/check_rust_ports.py:805`.
+See `scripts/check_rust_ports.py:815`.
 
 Allow port lock additions for renamed or split roots with existing targets, justified
 physical or one-way calls, or conservative references proved unreachable from that root.
 Name the method and reason in policy and treat slot renumbering as a rename.
-See `scripts/check_rust_ports.py:805`.
+See `scripts/check_rust_ports.py:815`.
 
 For a required upstream crossing prefer the existing data owner, then name each
 unavoidable crossing and upstream commit in policy before regenerating both locks. Trace
 sleep-entry, fatal Wi-Fi and rendering crossings in the stack audit.
-See `scripts/rust_ports/policy.txt:1`, `scripts/check_rust_ports.py:807`.
+See `scripts/rust_ports/policy.txt:1`, `scripts/check_rust_ports.py:817`.
 
 Preserve the synchronous order of inherited return calls across the language boundary and
 track their removal conditions. Count unused callable slots as ABI growth.
-See `scripts/check_rust_ports.py:805`.
+See `scripts/check_rust_ports.py:815`.
 
 Preserve the reader list starting counts of 48, 32, 4 or 24 commands depending on the
 owner. Commands occupy 32 bytes. Growable lists add 16 up to 128 commands. Files starts at

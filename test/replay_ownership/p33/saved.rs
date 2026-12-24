@@ -1,0 +1,118 @@
+//! Doubles for the shipping option_popup/saved.rs. Saved.cpp draws and compares.
+#![allow(dead_code)]
+mod xp_core {
+    #[path = "utf8.rs"]
+    pub mod utf8;
+}
+mod xp_ui {
+    #[path = "scene.rs"]
+    pub mod scene;
+}
+mod app {
+    pub mod abi {
+        use crate::xp_ui::scene::{Command, Rect};
+        use std::ffi::{c_void, CString};
+        extern "C" {
+            fn p33_text(r: *const Rect, paint: i32, bold: bool, centered: bool, n: i32, s: *const i8);
+            fn p33_measure(s: *const i8, bold: i32) -> i32;
+        }
+        #[derive(Clone, Copy)]
+        pub struct Text(*const u8, usize);
+        impl Text {
+            pub fn from_bytes(s: &[u8]) -> Self {
+                Self(s.as_ptr(), s.len())
+            }
+            /// Prepared labels read the terminator.
+            pub fn from_terminated(s: &[u8]) -> Self {
+                assert_eq!(s.last(), Some(&0));
+                Self(s.as_ptr(), s.len() - 1)
+            }
+            pub unsafe fn bytes(&self) -> Option<&[u8]> {
+                Some(std::slice::from_raw_parts(self.0, self.1))
+            }
+        }
+        #[derive(Default)]
+        pub struct Metrics {
+            pub body_font: i32,
+            pub popup_padding: i16,
+            pub popup_gap: i16,
+            pub popup_side_margin: i16,
+            pub selection_padding: i16,
+            pub popup_radius: u8,
+            pub popup_border: u8,
+            pub selection: u8,
+            pub row_radius: u8,
+        }
+        pub struct Facts {
+            pub metrics: Metrics,
+            pub width: i16,
+            pub height: i16,
+        }
+        pub struct Resources {
+            pub theme_snapshot: unsafe extern "C" fn(*mut c_void, *mut Facts),
+        }
+        impl Resources {
+            pub unsafe fn line_height(&self, font: i32) -> i32 {
+                assert_eq!(font, 1);
+                16
+            }
+            pub unsafe fn text_width(&self, text: Text, font: i32, style: u8) -> i32 {
+                assert_eq!(font, 1);
+                let text = CString::new(text.bytes().unwrap()).unwrap();
+                p33_measure(text.as_ptr().cast(), style.into())
+            }
+            pub unsafe fn draw_text(&self, cmd: &Command, _: Rect, text: Text) {
+                assert_eq!(*text.0.add(text.1), 0);
+                let (bold, centered) = (cmd.style == 1, cmd.align == 1);
+                p33_text(&cmd.rect, cmd.paint.into(), bold, centered, cmd.max_lines.into(), text.0.cast());
+            }
+        }
+    }
+    #[path = "text_fit.rs"]
+    pub mod text_fit;
+    pub mod option_popup {
+        use crate::xp_ui::scene::Rect;
+        extern "C" {
+            fn p33_shape(r: *const Rect, paint: i32, radius: i32, width: i32);
+        }
+        unsafe fn shape(rect: Rect, paint: u8, radius: u8, width: u8) {
+            p33_shape(&rect, paint.into(), radius.into(), width.into());
+        }
+        #[path = "saved.rs"]
+        mod saved;
+
+        #[repr(C)]
+        struct Case {
+            safe: Rect,
+            radius: i32,
+            invert_fill: i32,
+            border: i32,
+        }
+        thread_local!(static CASE: std::cell::Cell<*const Case> = const { std::cell::Cell::new(std::ptr::null()) });
+        // The numbers of UITheme in Saved.cpp.
+        unsafe extern "C" fn theme(_: *mut std::ffi::c_void, out: *mut super::abi::Facts) {
+            let case = &*CASE.get();
+            out.write(super::abi::Facts {
+                metrics: super::abi::Metrics {
+                    body_font: 1,
+                    popup_padding: 11,
+                    popup_gap: 5,
+                    popup_side_margin: 9,
+                    selection_padding: 6,
+                    popup_radius: 10,
+                    popup_border: case.border as u8,
+                    selection: u8::from(case.invert_fill == 0),
+                    row_radius: case.radius as u8,
+                },
+                width: 480,
+                height: 800,
+            });
+        }
+        #[no_mangle]
+        unsafe extern "C" fn p33_paint(dialog: *const saved::Dialog, n: i32, case: *const Case) -> bool {
+            CASE.set(case);
+            let services = super::abi::Resources { theme_snapshot: theme };
+            saved::paint(&services, &*dialog, n, (*case).safe)
+        }
+    }
+}

@@ -50,4 +50,7 @@ void SavedOptionDialog::paint(GfxRenderer& renderer, int selection, bool hints) 
   freeink::ui::InteractionBuffer<1> hits;
   OptionPopup::paintContent<true>(renderer, selection, *this, hits, nullptr);
 }
+
+// Rust paints a copy itself (app/epub/option_popup/saved.rs).
+static_assert(sizeof(SavedOptionDialog) == 88 && alignof(SavedOptionDialog) == 4);
 #endif

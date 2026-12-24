@@ -543,3 +543,21 @@ pub(in crate::app) unsafe fn file_plain(popup: *mut c_void) -> bool {
     (services.refresh)(xp_ui::scene::Refresh::Fast as u8);
     true
 }
+
+// Only the popup layers of app/scene/list use these. No screen has them yet.
+#[cfg(all(
+    feature = "display-uc8253",
+    feature = "band-only",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+#[allow(dead_code)]
+pub(in crate::app) mod layer;
+#[cfg(all(
+    feature = "display-uc8253",
+    feature = "band-only",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+#[allow(dead_code)]
+mod saved;

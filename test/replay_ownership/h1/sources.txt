@@ -490,6 +490,9 @@ Bands::new( raw, xp_manual_sync_replay, arena.capacity(), ptr::null_mut(), false
 binding.borrow(live, take, context, rows, repeat)
 [rust/crates/xp-ffi/src/app/epub/manual_sync.rs]
 (XP_READER_SYNC.forget)(self.raw())
+[rust/crates/xp-ffi/src/app/epub/option_popup/layer.rs]
+xp_native_toolbar_prepare(operation: u8, request: *mut c_void)
+xp_native_toolbar_prepare(0, ptr::from_mut(&mut request).cast())
 [rust/crates/xp-ffi/src/app/epub/option_popup/page.rs]
 page.prepare()
 white::oriented( self.orientation, &Source { live, saved: self.saved, selection: self.selection, title: true, }, page.plan_bytes(), )
@@ -796,6 +799,12 @@ fn xp_native_replay_publish(owner: Raw, replay: Replay)
 fn xp_native_sleep_displayed()
 [rust/crates/xp-ffi/src/app/scene/kept.rs]
 struct Operations { pub(in crate::app) rows: unsafe extern "C" fn(*mut Head, Use, Raw, Raw, bool) -> bool, pub(in crate::app) destroy: unsafe extern "C" fn(*mut Head), }
+[rust/crates/xp-ffi/src/app/scene/list/layered.rs]
+DisplaySource { struct_size: size_of::<DisplaySource>() as u32, ctx: frame.cast(), scratch: self.strip.0.as_ptr(), capacity: (g.stride * layers::ROWS) as u32, rows: layers::ROWS as u16, width: g.width as u16, paint: Some(feed), }
+leaves.source(ptr::from_mut(source).cast())
+leaves.source(ptr::null_mut())
+xp_native_source_publish(*source)
+static PREPARED: Operations = Operations { band: frozen_band, release: frozen_release, prepare: None, release_pixels: None, scratch: Some(frozen_scratch), bytes: Some(frozen_bytes), all_prepared: true, }
 [rust/crates/xp-ffi/src/app/scene/list.rs]
 xp_native_splash_adopt( out: Raw, frame: Raw, operations: *const Operations, )
 xp_native_source_publish(source: *const c_void)

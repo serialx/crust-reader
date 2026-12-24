@@ -17,6 +17,7 @@
 #include <xp_ui_dictionary.h>
 #include <xp_ui_home.h>
 #include <xp_ui_network.h>
+#include <xp_ui_settings.h>
 
 #include <algorithm>
 #include <cassert>
@@ -35,7 +36,10 @@
 #include "SdGlyphGuard.h"
 #include "Trace.h"
 #include "components/HeaderBackTapTarget.h"
+// The callbacks of a scene record through a native frame. The Rust recorder lends it its plan.
+#define private public
 #include "components/ListBandPresentation.h"
+#undef private
 #include "components/PreparedHeader.h"
 #include "components/UIScale.h"
 #include "components/icons/headerIcons.h"
@@ -61,6 +65,26 @@ static const struct {
 HalDisplay display;
 void textGoldenGlyph(const EpdFontFamily&, uint32_t, int, int, EpdFontFamily::Style) {}
 void textGoldenScaled(int, uint32_t, int, int, EpdFontFamily::Style) {}
+
+// xp-ffi/src/test_support/list_frame.rs
+struct RustUpdate {
+  const XpPageTarget* page;
+  const XpUiScene* scene;
+  const XpUiRecorder* recorder;
+  void (*draw)(void*, XpUiPlan*);
+  void* context;
+  int32_t font;
+  bool pixels, forward;
+  uint8_t* strip;
+  uint8_t* shown[3];
+};
+struct RustFacts {
+  uint32_t signature, generation;
+  size_t bytes;
+  bool partial;
+};
+extern "C" uint8_t xp_app_test_list_frame(const RustUpdate*, RustFacts*);
+extern "C" uint32_t xp_ui_plan_signature(const XpUiPlan*, uint32_t seed);
 
 namespace {
 struct Fixture {
@@ -191,6 +215,99 @@ struct Fixture {
     display.inverted = false;
     assert(!stale.install() && !display.source);
   }
+  void popup() {
+    const int w = renderer.getScreenWidth(), h = renderer.getScreenHeight();
+    renderer.fillRect(w / 8, h / 3, w * 3 / 4, 60, false);
+    renderer.drawRect(w / 8, h / 3, w * 3 / 4, 60);
+    renderer.drawText(UI_12_FONT_ID, w / 8 + 12, h / 3 + 20, "Opening the book…");
+  }
+  // The Rust recorder and its popup layers against the native frame and a direct popup.
+  void compareRust(const XpUiScene& scene, bool faults) {
+    const auto source = bindings();
+    resetClock();
+    assert(renderer.drawUiScene(scene, &source));
+    const auto list = display.pixels;
+    popup();
+    const auto layered = display.pixels;
+    assert(list != layered);
+    display.pixels.fill(0x3c);
+    const auto untouched = display.pixels;
+    resetClock();
+    ListBandPresentation native(renderer, scene);
+    assert(native.prepare(source, freeze));
+
+    struct Lent {
+      Fixture& fixture;
+      ListBandPresentation frame;
+      static bool resource(void* raw, XpUiPlan* plan, const XpUiCommand* c, XpUiRect clip, const uint8_t* text,
+                           size_t) {
+        auto& self = *static_cast<Lent*>(raw);
+        self.frame.listPlan.reset(plan);
+        bool ready;
+        {
+          GfxRenderer::RecordScope scope(self.fixture.renderer, *plan);
+          ready = c->kind == XP_UI_TEXT ? self.frame.text(*c, clip, reinterpret_cast<const char*>(text))
+                                        : freeze(&self.fixture, self.frame, *c, clip);
+        }
+        self.frame.listPlan.release();
+        return ready;
+      }
+    };
+    XpPageTarget page{};
+    renderer.pageTarget(page);
+    std::vector<uint8_t> strip(residentpanel::bandBytes());
+    auto shown = std::make_unique<std::array<decltype(display.pixels), 3>>();
+    const auto run = [&](bool pixels, size_t denied, RustFacts& facts) {
+      resetClock();
+      Lent lent{*this, {renderer, scene}};
+      assert(lent.frame.collect(source, false));
+      const XpUiRecorder recorder{&lent,
+                                  [](void* raw, uint32_t, uint32_t generation) {
+                                    return generation == 1 && static_cast<Lent*>(raw)->fixture.valid;
+                                  },
+                                  Lent::resource, nullptr};
+      for (auto& picture : *shown) picture.fill(0x77);
+      const RustUpdate update{&page,
+                              &scene,
+                              &recorder,
+                              [](void* raw, XpUiPlan* plan) {
+                                auto& self = *static_cast<Fixture*>(raw);
+                                GfxRenderer::RecordScope scope(self.renderer, *plan);
+                                self.popup();
+                              },
+                              this,
+                              UI_12_FONT_ID,
+                              pixels,
+                              residentpanel::first() == 0,
+                              strip.data(),
+                              {(*shown)[0].data(), (*shown)[1].data(), (*shown)[2].data()}};
+      screenHeap::beginSource(denied);
+      const auto result = xp_app_test_list_frame(&update, &facts);
+      return std::pair{result, screenHeap::endSource()};
+    };
+    ++rustScenes;
+    for (bool pixels : {false, true}) {
+      RustFacts facts{};
+      const auto [result, attempts] = run(pixels, SIZE_MAX, facts);
+      if (result) std::fprintf(stderr, "Rust frame: %u\n", result);
+      assert(!result && !facts.partial && display.pixels == untouched);
+      assert(facts.signature == xp_ui_plan_signature(native.listPlan.get(), 2166136261u));
+      assert(facts.bytes == xp_ui_plan_bytes(native.listPlan.get()) && facts.generation == native.fontGeneration);
+      assert((*shown)[0] == list && (*shown)[1] == layered && (*shown)[2] == layered);
+      if (!faults) continue;
+      assert(attempts >= 3);
+      for (size_t denied = 0; denied < attempts; ++denied) {
+        const auto [refused, reached] = run(pixels, denied, facts);
+        screenHeap::requireReleased();
+        // The memory error of any step, or a run whose first list was short and says so.
+        const bool memory = refused && refused % 10 == 1;
+        if (!memory) std::fprintf(stderr, "Rust frame, request %zu of %zu: %u\n", denied, attempts, refused);
+        assert(memory && reached > denied && display.pixels == untouched);
+        ++rustRefusals;
+      }
+    }
+  }
+  unsigned rustScenes = 0, rustRefusals = 0;
   void compare(const XpUiScene& scene, bool faults) {
     const auto bindings = this->bindings();
     assert(renderer.drawUiScene(scene, &bindings));
@@ -643,6 +760,7 @@ void home(Fixture& f, const char* file, int w) {
       f.check(scene, theme == 4 ? "Cover Grid" : "Home");
     } else {
       f.compare(scene, !theme && !books);
+      f.compareRust(scene, !theme && !books);
     }
     ++matched;
   }
@@ -695,6 +813,7 @@ void lists(Fixture& f) {
         continue;
       }
       f.compare(scene, !books);
+      f.compareRust(scene, !books);
       f.compareInvertedList(scene);
     }
   for (unsigned variant = 0; variant < 6; ++variant) {
@@ -720,6 +839,67 @@ void lists(Fixture& f) {
     }
     f.compare(scene, !facts.books);
     f.compareInvertedList(scene);
+  }
+}
+// The root and one section page with the rows of ../ui_settings.
+void settings(Fixture& f) {
+  f.theme = 0;
+  setHeaderTheme(BaseMetrics::values);
+  const auto w = static_cast<int16_t>(f.renderer.getScreenWidth()),
+             h = static_cast<int16_t>(f.renderer.getScreenHeight());
+  XpUiSettingsLayout layout{};
+  layout.list.screen = layout.list.area = layout.safe = {0, 0, w, h};
+  layout.list.font = layout.fixed_font = UI_12_FONT_ID;
+  layout.small_font = layout.help_font = UI_10_FONT_ID;
+  layout.list.row_height = 48;
+  layout.list.row_gap = 3;
+  layout.list.padding = layout.spacing = 8;
+  layout.list.scroll_width = 3;
+  layout.header_height = 84;
+  layout.hints_height = 40;
+  const XpUiSettingsResources rows{
+      &f,
+      [](void* raw, uint16_t i, XpUiSettingsRow* row) -> uint8_t {
+        auto& labels = static_cast<Fixture*>(raw)->labels;
+        const uint32_t id = 1 + i * 4;
+        *row = {labels[id].c_str(),
+                i % 3 ? nullptr : labels[id + 1].c_str(),
+                i % 2 ? labels[id + 2].c_str() : nullptr,
+                0,
+                uint8_t(i % 2 == 0),
+                uint8_t(i % 4 == 0),
+                uint8_t(i != 5),
+                0};
+        return 1;
+      },
+      [](void* raw, const char* text, int32_t font, uint8_t bold) -> int32_t {
+        return static_cast<Fixture*>(raw)->renderer.getTextWidth(font, text, EpdFontFamily::Style(bold));
+      },
+      [](void* raw, const char*, int32_t font, uint8_t, uint8_t lines, int16_t) -> int32_t {
+        return static_cast<Fixture*>(raw)->renderer.getLineHeight(font) * std::min<int>(lines, 2);
+      },
+      [](void* raw, int32_t font) -> int32_t { return static_cast<Fixture*>(raw)->renderer.getLineHeight(font); },
+      12,
+      0};
+  for (uint8_t kind : {XP_UI_SETTINGS_ROOT, XP_UI_SETTINGS_SECTION}) {
+    f.labels.clear();
+    for (unsigned i = 0; i < 12; ++i) {
+      f.labels[1 + i * 4] =
+          i == 4 ? "Automatic refresh after a long setting name that wraps" : "Setting " + std::to_string(i);
+      f.labels[2 + i * 4] = "Its explanation";
+      f.labels[3 + i * 4] = "Value " + std::to_string(i);
+    }
+    layout.kind = kind;
+    XpUiListState state{}, next{};
+    xp_ui_settings_list_init(&state, 1);
+    XpUiCommand commands[128]{};
+    const XpUiBuffer buffer{commands, nullptr, 128, 0};
+    XpUiScene scene{};
+    XpUiSettingsHits hits{};
+    assert(xp_ui_settings_view(&state, &layout, &rows, &buffer, &next, &scene, &hits) == 1);
+    assert(scene.command_count > 12);
+    f.compare(scene, false);
+    f.compareRust(scene, true);
   }
 }
 void homeTitleCuts(Fixture& f) {
@@ -1362,6 +1542,8 @@ int main(int argc, char** argv) {
       gpio.charging = charging;
       home(f, argv[1], f.renderer.getScreenWidth());
       lists(f);
+      settings(f);
     }
   }
+  printf("Matched %u lists with the Rust recorder and refused %u of its blocks\n", f.rustScenes, f.rustRefusals);
 }

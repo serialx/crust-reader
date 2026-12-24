@@ -453,3 +453,17 @@ pub(super) fn wire(scene: &xp_ui::scene::Scene<'_>) -> SceneView {
         reserved: 0,
     }
 }
+
+/// The recorder and the layers of the Rust list frame against the native frame.
+#[cfg(all(
+    feature = "app-test",
+    feature = "simple-band-compare",
+    feature = "display-uc8253"
+))]
+#[allow(dead_code)]
+mod list {
+    #[path = "../../../test_support/list_frame.rs"]
+    mod frame;
+    pub(in crate::app) mod layers;
+    mod record;
+}

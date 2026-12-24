@@ -517,3 +517,11 @@ pub(in crate::app) unsafe fn replay(
     visit(context, &mut rows);
     true
 }
+
+// No screen uses the popup layers yet. The list screens move to them one by one.
+#[allow(dead_code)]
+mod layered;
+#[allow(dead_code)]
+pub(in crate::app) mod layers;
+#[allow(dead_code)]
+mod record;

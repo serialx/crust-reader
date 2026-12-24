@@ -1,0 +1,236 @@
+"""Check the popup layers of the Rust list frame. No screen uses them yet.
+
+layers.rs and saved.rs are the shipping texts. The first runs against the native
+list methods, the second against the native dialog. frame.rs runs the shipping
+device frame and recorder with doubles for fonts, plans, heap and panel.
+"""
+from concurrent.futures import ThreadPoolExecutor
+from difflib import unified_diff
+import importlib.util
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[2]
+SRC = ROOT / "rust/crates/xp-ffi/src"
+LIST = SRC / "app/scene/list"
+SDK = ROOT / "freeink-sdk/libs/ui/FreeInkUI"
+sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
+from test_popup_resource import definition, replace_once
+
+CXX = [os.environ.get("CXX", "c++"), "-std=c++20", "-UNDEBUG", "-DFREEINK_DEVICE_X3=1", "-DFREEINK_DEVICE_X4=1",
+       "-DCONFIG_IDF_TARGET_ESP32C3=1", "-DFREEINK_BAND_ONLY=1"]
+RUSTC = ["rustc", "--edition=2021", "-Cdebug-assertions=on"]
+# The page below, the progress window and the cover of Home stay native.
+OUTSIDE = {"clear", "bar", "window", "outside"}
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, HERE.parent / name / "check.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def run(*command, **options):
+    return subprocess.run(command, check=True, **options)
+
+
+def loans(work):
+    lib = work / "libloans.a"
+    run(*RUSTC, "--cfg", "x3", "--crate-type=staticlib", "-Cpanic=abort", HERE.parent / "h4/probe.rs", "-o", lib)
+    return lib
+
+
+def same(name, expected, actual):
+    if expected != actual:
+        raise SystemExit("".join(unified_diff(expected.splitlines(True), actual.splitlines(True), name, "Rust")))
+
+
+def layers_native(work, lib):
+    h8 = load("h8")
+    h8.extract(work, ROOT / "src/components")
+    exe = work / "native"
+    run(*CXX, "-I", work, "-I", h8.HERE, "-I", ROOT / "src/components", "-I", ROOT / "lib/GfxRenderer",
+        "-I", ROOT / "lib/Memory", "-I", ROOT / "rust/crates/xp-ffi/include", h8.HERE / "Reference.cpp", lib,
+        "-ldl", "-pthread", "-o", exe)
+    cases = "".join(line for line in (h8.HERE / "cases.txt").read_text().splitlines(True)
+                    if line.split()[0] not in OUTSIDE)
+    assert len(cases.splitlines()) > 100
+    return cases, run(exe, input=cases, text=True, capture_output=True, timeout=30).stdout
+
+
+def layers(work, reference, change=None):
+    text = (LIST / "layers.rs").read_text()
+    if change:
+        text = replace_once(text, *change)
+    (work / "app").mkdir()
+    (work / "app/layers.rs").write_text(text + '\n#[path = "host.rs"]\npub mod host;\n')
+    (work / "app/host.rs").write_text((HERE / "layers.rs").read_text())
+    (work / "main.rs").write_text("""#![allow(dead_code)]
+mod app {
+    pub mod stable_owner {
+        pub unsafe fn allocate<T>(initialize: impl FnOnce(*mut T)) -> Option<Box<T>> {
+            if super::layers::host::array(size_of::<T>()) {
+                return None;
+            }
+            let mut slot = Box::<T>::new_uninit();
+            initialize(slot.as_mut_ptr());
+            Some(slot.assume_init())
+        }
+    }
+    pub mod layers;
+}
+fn main() {
+    app::layers::host::run()
+}
+""")
+    exe = work / "layers"
+    run(*RUSTC, work / "main.rs", "-o", exe, capture_output=bool(change))
+    cases, expected = reference
+    actual = run(exe, input=cases, text=True, capture_output=True, timeout=30).stdout
+    if change and actual != expected:
+        raise subprocess.CalledProcessError(1, (exe,))
+    same("ListBandPresentation", expected, actual)
+    print(run(exe, "own", text=True, capture_output=bool(change) or None, timeout=30).stdout or "", end="")
+    return len(expected.splitlines())
+
+
+def saved(work, change=None):
+    """Paint native copies with the shipping saved.rs and text_fit.rs."""
+    load("h7").extract(work)
+    main = (HERE / "saved.rs").read_text()
+    # A module inside `mod app` looks for its file in the directory `app`.
+    for file, at in ((SRC / "app/epub/option_popup/saved.rs", "app/option_popup"), (SRC / "app/text_fit.rs", "app"),
+                     (ROOT / "rust/crates/xp-ui/src/scene.rs", "xp_ui"), (ROOT / "rust/crates/xp-core/src/utf8.rs", "xp_core")):
+        text = file.read_text()
+        if file.stem == "utf8":
+            text = definition(text, "pub fn fitting_prefix(")
+        if change and at == "app/option_popup":
+            text = replace_once(text, *change)
+        (work / at).mkdir(parents=True, exist_ok=True)
+        (work / at / file.name).write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", text))
+    (work / "main.rs").write_text(main)
+    lib, exe = work / "libsaved.a", work / "saved"
+    run(*RUSTC, "--cfg", 'feature="app-test"', "--crate-type=staticlib", "-Cpanic=abort", work / "main.rs", "-o", lib,
+        capture_output=bool(change))
+    run(*CXX, "-O1", "-I", work, "-I", ROOT / "lib/Memory", "-I", SDK / "include", HERE / "Saved.cpp",
+        SDK / "src/FreeInkUI.cpp", lib, "-ldl", "-pthread", "-o", exe)
+    run(exe, stdout=subprocess.DEVNULL if change else None, timeout=60)
+
+
+def frame(work, change=None):
+    """Run the shipping layered.rs with doubles. The host pointers need larger blocks."""
+    text = (LIST / "layered.rs").read_text()
+    if change:
+        text = replace_once(text, *change)
+    for name, value in (("FRAME_BYTES", 248), ("FROZEN_BYTES", 76)):
+        text = replace_once(text, f"const {name}: usize = {value};", f"const {name}: usize = 1024;")
+    at = work / "app/scene/list"
+    at.mkdir(parents=True)
+    (at / "layered.rs").write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", text))
+    (at / "layers.rs").write_text((LIST / "layers.rs").read_text())
+    (at / "tests.rs").write_text((HERE / "frame_tests.rs").read_text())
+    (work / "display_source.rs").write_text((SRC / "display/source.rs").read_text())
+    (work / "main.rs").write_text((HERE / "frame.rs").read_text())
+    exe = work / "frame"
+    run(*RUSTC, work / "main.rs", "-o", exe, capture_output=bool(change))
+    run(exe, capture_output=bool(change), timeout=30)
+
+
+def fonts():
+    """The recorder names a font of the C++ headers by its value."""
+    value = re.search(r"#define SMALL_FONT_ID \((-?\d+)\)", (ROOT / "lib/EpdFont/BuiltinFontIds.h").read_text())[1]
+    assert f"const SMALL_FONT: i32 = {value};" in (LIST / "record.rs").read_text(), "SMALL_FONT_ID differs"
+
+
+FRAME_FAULTS = (
+    ("a refused frame that is no memory error", "allocate(|_: *mut MaybeUninit<Self>| {}).ok_or(Refusal::Memory)",
+     "allocate(|_: *mut MaybeUninit<Self>| {}).ok_or(Refusal::Display)"),
+    ("a refused strip that is no memory error", "Strip::new().ok_or(Refusal::Memory)", "Strip::new().ok_or(Refusal::Stale)"),
+    ("a refused frozen owner that is no memory error", "allocate(|_: *mut MaybeUninit<Frozen>| {}).ok_or(Refusal::Memory)",
+     "allocate(|_: *mut MaybeUninit<Frozen>| {}).ok_or(Refusal::Request)"),
+    ("a panel that keeps a released source", "    let refused = visitor.refused;\n    owner.frame.detach();",
+     "    let refused = visitor.refused;"),
+    ("an unchecked list", "    owner.frame.reproduce(published.receipt)?;\n", ""),
+    ("a published label in RAM", "if lasting && !source.is_null()", "if !source.is_null()"),
+    ("a moved font table", "if record::generation(self.fonts) != self.generation {", "if false {"),
+    ("a refused band that stays open", "        freeink_x3_abandon_band();\n", ""),
+    ("a popup window with the list history", "screen == LIST_WINDOW", "screen != LIST_WINDOW"),
+    ("settings glyphs that a choice drops", "Underlay::Settings => matches!(entry, Entry::Options(..))",
+     "Underlay::Settings => false"),
+)
+SAVED_FAULTS = (
+    ("a caption of three lines", "&mut cmd, caption, 2)", "&mut cmd, caption, 3)"),
+    ("a line at the left edge", "cmd.rect.x = left + (cmd.rect.w - width).max(0) / 2;", ""),
+    ("a lost ellipsis", "index == limit && !next.is_empty()", "false"),
+    ("a split code point", "while n > 0 && buffer[n] & 0xc0 == 0x80 {", "while false {"),
+    ("a selection below the first row", "index == selection", "index == selection - first"),
+    ("a bar without its offset", "track.y + offset as i16", "track.y"),
+    ("a border that is always drawn", "if l.popup_border != 0 {", "{"),
+    ("a refused window", "first > count - visible", "first >= count - visible"),
+)
+LAYER_FAULTS = (
+    ("a dropped upper layer", ".take(self.count.into())", ".take(1)"),
+    ("a changed picture that is accepted", "if value != expected {", "if false {"),
+    ("a refused array that is no memory error", ".ok_or(Refusal::Memory)?;\n            new.plans[0]",
+     ".ok_or(Refusal::Request)?;\n            new.plans[0]"),
+    ("a refused copy that is no memory error", "save(widget).ok_or(Refusal::Memory)?", "save(widget).ok_or(Refusal::Changed)?"),
+    ("a copy that nobody owns", "_saved: saved,", "_saved: { drop(saved); [None, None] },"),
+    ("a full budget that is no memory error", "> BUDGET {\n                return Err(Refusal::Memory);",
+     "> BUDGET {\n                return Err(Refusal::Display);"),
+    ("a short recording that blames the source", "return Err(if self.partial ||", "return Err(if"),
+    ("a short picture that blames the source", "self.partial || receipt.partial {", "self.partial {"),
+    ("a short popup that is forgotten", "receipt.partial |= self.partial;", ""),
+    ("a receipt after a partial transfer", "if !self.completed() || !lasting {", "if !lasting {"),
+    ("a kept label in RAM", "if !self.completed() || !lasting {", "if !self.completed() {"),
+    ("a wire that keeps the polarity of the picture", "if self.wire_inverted {\n            invert(dest, bytes);\n        }\n        self.meter.calls += 1;",
+     "self.meter.calls += 1;"),
+    ("a digest of the wire", "if !self.meter.operations {\n                self.meter.digest =",
+     "if !self.meter.operations {\n                if self.wire_inverted { invert(dest, bytes) };\n                self.meter.digest ="),
+    ("a second layer for the same widget", "(same.unwrap_or(count), Entry", "(count, Entry"),
+    ("a bar that runs backwards", "|| value < old", ""),
+    ("unchecked popups below a new one", "self.restore(receipt, publish)?;\n            }\n        }\n        self.capture(",
+     "self.restore(receipt, false)?;\n            }\n        }\n        self.capture("),
+)
+
+
+def main():
+    with TemporaryDirectory() as directory, ThreadPoolExecutor(6) as pool:
+        work = Path(directory)
+        lib = loans(work)
+        reference = layers_native(work, lib)
+        print(f"Matched {layers(work, reference)} steps with the native list")
+        saved(work)
+        (work / "frame").mkdir()
+        frame(work / "frame")
+        fonts()
+        if "--faults" not in sys.argv[1:]:
+            return
+
+        def reject(job):
+            index, (function, (name, *change)) = job
+            copy = work / f"fault{index}"
+            copy.mkdir()
+            try:
+                function(copy, change)
+            except subprocess.CalledProcessError as error:
+                # A probe that does not compile proves nothing.
+                return name, error.cmd[0] != "rustc"
+            return name, False
+
+        jobs = [(lambda copy, change: layers(copy, reference, change), fault) for fault in LAYER_FAULTS]
+        jobs += [(saved, fault) for fault in SAVED_FAULTS] + [(frame, fault) for fault in FRAME_FAULTS]
+        results = list(pool.map(reject, enumerate(jobs)))
+        for name, rejected in results:
+            print("Rejected:" if rejected else "ACCEPTED:", name)
+        if not all(rejected for _, rejected in results):
+            raise SystemExit(1)
+
+
+if __name__ == "__main__":
+    main()

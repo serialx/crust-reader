@@ -345,6 +345,7 @@ add_test(NAME replay_ownership_dialog COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURR
 add_test(NAME replay_ownership_viewer_rows COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p23/check.py)
 add_test(NAME replay_ownership_dictionary COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p22/check.py)
 add_test(NAME replay_ownership_viewer_passes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p24/check.py)
+add_test(NAME replay_ownership_layers COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p33/check.py --faults)
 add_test(NAME replay_ownership_xtc COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p20/check.py)
 
 xp_test_lanes()

@@ -833,6 +833,9 @@ rows.operations = ptr::null();
 xp_native_splash_adopt(out, owner, operations)
 fn xp_kept_list_paint(raw: Raw, out: *mut u8, first: i32, count: i32)
 ((*rows.operations).band)(rows.owner, first, count)
+list::target()
+(app.epub.render_orientation)(orientation)
+(app.epub.render_orientation)(current)
 [rust/crates/xp-ffi/src/app/scene/list/layered.rs]
 DisplaySource { struct_size: size_of::<DisplaySource>() as u32, ctx: frame.cast(), scratch: self.strip.0.as_ptr(), capacity: (g.stride * layers::ROWS) as u32, rows: layers::ROWS as u16, width: g.width as u16, paint: Some(xp_layered_feed), }
 leaves.source(ptr::from_mut(source).cast())
@@ -840,6 +843,8 @@ leaves.source(ptr::null_mut())
 xp_native_source_publish(*source)
 static PREPARED: Operations = Operations { band: xp_layered_band, release: xp_layered_release, prepare: None, release_pixels: None, scratch: Some(xp_layered_scratch), bytes: Some(xp_layered_bytes), all_prepared: true, }
 static OPEN: Operations = Operations { all_prepared: false, ..PREPARED }
+[rust/crates/xp-ffi/src/app/scene/list/memo.rs]
+xp_native_source_publish(source)
 [rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs]
 static REPEAT: Operations = Operations { band: xp_list_copy_band, release: xp_list_copy_release, prepare: Some(xp_list_copy_prepare), release_pixels: Some(xp_list_copy_drop_pixels), scratch: Some(xp_list_copy_scratch), bytes: Some(xp_list_copy_bytes), all_prepared: false, }
 static ONCE: Operations = Operations { prepare: None, release_pixels: None, ..REPEAT }

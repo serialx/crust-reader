@@ -179,6 +179,7 @@ unsafe extern "C" fn xp_kept_list_paint(raw: Raw, out: *mut u8, first: i32, coun
 }
 
 /// `lend` for a picture that Rust recorded. `rebuild` fills the detached rows that it gets.
+#[allow(dead_code)]
 #[inline(never)]
 pub(in crate::app) unsafe fn lend_recorded(
     orientation: u8,

@@ -57,33 +57,6 @@ struct {
 struct RowCuts {
   void read(const XpUiCommand*, unsigned) {}
 };
-class NavigationList {
- public:
-  using Receipt = ListBandPresentation::Receipt;
-  struct Kind {
-    bool (*rebuild)(NavigationList&, DetachedRows&);
-    void (*destroy)(NavigationList*);
-  };
-  struct Destroy {
-    void operator()(NavigationList* kept) const { kept->kind.destroy(kept); }
-  };
-  NavigationList(const Kind& kind, GfxRenderer&, const Receipt& receipt) : kind(kind), receipt(receipt) {}
-  bool rebuild(DetachedRows& rows) { return kind.rebuild(*this, rows); }
-  static void handoff(GfxRenderer&, NavigationList* next) { held.reset(next); }
-  static inline std::unique_ptr<NavigationList, Destroy> held;
-
- protected:
-  template <class Origin>
-  static void destroy(NavigationList* kept) {
-    delete static_cast<Origin*>(kept);
-  }
-  template <class Origin>
-  static constexpr Kind kindOf(bool (*rebuild)(NavigationList&, DetachedRows&)) {
-    return {rebuild, destroy<Origin>};
-  }
-  const Kind& kind;
-  Receipt receipt;
-};
 bool describeLibraryLeaf(const XpUiCommand&, const char*, SleepListLeaf&);
 bool freezeLibraryHeader(ListBandPresentation&, const XpUiCommand&, XpUiRect, const char*, XpLibraryHeader&);
 
@@ -99,12 +72,34 @@ extern "C" Replay stored();
 
 static const char* labels[64];
 static XpUiCommand commands[4];
-static uint8_t navigationKind;
-extern "C" void xp_app_reader_list_navigation_drop(void*) { note("navigation-drop"); }
-extern "C" bool xp_app_reader_list_navigation_rows(const void*, void* request) {
-  navigationKind = static_cast<XpReaderListDelivery*>(request)->labels.kind;
-  assert(!static_cast<XpReaderListDelivery*>(request)->labels.repeat);
-  return true;
+
+// A kept list takes its checked frame from the loan. It adds the popups when that has returned.
+static void keepList(const void* receipt, uint8_t kind, void* owner, DetachedRows& output) {
+  XpUiScene scene{};
+  scene.commands = commands;
+  scene.command_count = 4;
+  scene.generation = 1;
+  const auto lend = [&](void** frame) {
+    XpReaderListDelivery request{};
+    request.receipt = receipt;
+    request.context = frame;
+    request.labels = {[](void*, uint32_t handle) -> const char* { return labels[handle & 0xff]; }, owner, owner, kind};
+    return xp_native_simple_band_prepare(XP_SIMPLE_READER_LIST, nullptr, sizeof(request), &scene, nullptr, &request);
+  };
+  void* frame = nullptr;
+  assert(!output && lend(&frame) && frame && !output);
+  assert(xp_native_reader_list_finish(frame, &output) && output);
+  output.reset();
+  frame = nullptr;
+  assert(lend(&frame) && frame && !xp_native_reader_list_finish(frame, nullptr));
+  attempts = 0;
+  deny = 1;
+  frame = nullptr;
+  assert(!lend(&frame) && !frame);
+  deny = 0;
+  scenario = "digest";
+  assert(!lend(&frame) && !frame);
+  scenario.clear();
 }
 
 static XpReaderListResources resources(uint8_t kind, void* slot) {

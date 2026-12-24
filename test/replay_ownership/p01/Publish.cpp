@@ -163,18 +163,6 @@ struct ListBandPresentation {
     Source source;
   };
 };
-struct NavigationList {
-  static void handoff(GfxRenderer& gfx, OwnedPresentation* next) { gfx.handoffPresentation(next); }
-};
-struct EndOfBookOptions {
-  ListBandPresentation::Receipt theme;
-  bool& attempted;
-  OwnedPresentation* next() {
-    attempted = true;
-    return nullptr;
-  }
-  ~EndOfBookOptions();
-};
 #include "native.inc"
 #include "parent.inc"
 
@@ -306,15 +294,6 @@ static void handoffs() {
   assert(xp_native_home_current(&renderer, other) == &home);
   assert(!xp_native_home_current(&home, other));
   assert(!xp_native_home_current(&renderer, nullptr));
-  for (bool current : {false, true}) {
-    bool attempted = false;
-    {
-      EndOfBookOptions end{{home}, attempted};
-      publish(&renderer, current ? &end.theme.source : &home);
-    }
-    assert(attempted == current);
-    assert(renderer.displayedSource() == (current ? nullptr : &home));
-  }
   publish(&renderer, nullptr);
 }
 

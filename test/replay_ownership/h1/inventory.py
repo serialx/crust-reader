@@ -80,7 +80,7 @@ NATIVE = (
     r"\b(?:publishPresentation|handoffPresentation|NavigationList::handoff|paintPage|(?:\w+\.)?use)\(",
     r"(?:root\(\)|[\w.]+)(?:->|\.)(?:withPresentationRows|captureDetachedRows|adopt|popup|band|releasePixels)\(",
     r"\b(?:PresentationSource::deliver|request\.refresh|renderer\.forgetDirectPresentation|display\.pendingResidentBaseline)\(",
-    r"(?:ListBandPresentation|Frame)::deliver\(|xp_app_home_navigation_replay\(",
+    r"(?:ListBandPresentation|Frame)::deliver\(",
     r"display\.(?:setResidentTextSource|setFrameSource|deferResidentBaseline)\(",
     r"^.*(?:->replay [!=]=|\.paint_plane =|replay = replayRecordedList|->paintRows\(|\.display_source =)[^{\n]*",
 )
@@ -95,6 +95,9 @@ RUST = (
     r"\(access\.white\.commit\)\(|\brows::(?:submit|deliver)\(",
     r'#\[export_name = "xp_sleep_[^"]+"\]\s*unsafe extern "C" fn \w+',
 )
+# A Rust screen that stays shown while the next one opens (app/scene/kept.rs).
+KEPT_SCREEN = (r"current_source\(\) != slot|kept_list::(?:copy|rows)\(|kept::(?:keep|destroy)(?:::<\w+>)?\(|"
+               r"fn xp_\w+_kept_\w+\(")
 EXTRA = {
     "PresentationSource.h": (
         r"void\* owner;|Replay replay;|bool \(\*(?:paint|popup)\)[^;]+;",
@@ -206,7 +209,14 @@ EXTRA = {
     "TransferPresentation.cpp": (r"captureNetworkSleepList\(",),
     "ListBandChrome.cpp": (r"captureSleepList\(|xp_native_home_current\(",),
     "app/home/bands.rs": (r"fn xp_home_replay\(|xp_native_home_(?:current|band_prepare|restore_cover_underlay)\(",),
-    "app/home/bands/navigation.rs": (r"xp_native_home_band_handoff\(",),
+    "app/home/bands/navigation.rs": (KEPT_SCREEN,),
+    "app/epub/kept_list.rs": (
+        r"receipt\.source = [^;]+;|popup\.(?:operand|kind) = [^;]+;|Kept::allocate\(|toolbar_bands::deliver\(",
+    ),
+    "app/epub/children/list_navigation.rs": (KEPT_SCREEN, r"xp_native_reader_list_finish\((?=frame)|LOADING\.store\("),
+    "app/epub/children/end_navigation.rs": (
+        r"current_source\(\) != slot|\binstall\(|xp_native_next_label(?:s|_free)\((?=book|name)|\bdeliver_navigation\(",
+    ),
     "MenuPresentation.cpp": (r"captureSleepList\(",),
     "app/keyboard.rs": (r"replay::Binding::new\(",),
     "app/keyboard/replay.rs": (
@@ -308,8 +318,8 @@ def sources(root):
             path = file.relative_to(root)
             code = file.read_text()
             if not re.search(r"Presentation|DetachedRows|SleepListLeaf|Display(?:Plane)?Source|XP_READER_SYNC|"
-                             r"xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff)|popup_band|toolbar|restore_navigation|splash_)|"
-                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:REPLAY|retain)|dialog::present|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
+                             r"xp_native_(?:source_|pending_baseline|home_band_(?:replay|handoff|screen_)|popup_band|toolbar|restore_navigation|splash_)|"
+                             r"xp_(?:ko_settings|manual_sync|catalog|opds|plugin_catalog|hub|sleep|crash|message|dialog|qr|text_settings|recorded_list|menu|update|keyboard|wifi|transfer|details|xtc_chapters|reader_list)_replay|list_navigation::(?:Record|\{)|displayed::(?:REPLAY|retain)|kept_list|kept::|list_navigation::\{|dialog::present|xp_transfer_forget|recorded::(?:parent|prepare)|replay::Binding::new|Binding::qr|ReplayFn|NavigationList|XP_EPUB_OPTIONS|rows::publish|"
                              r"render::pages|publication::publish|xp_dictionary_replay|xp_option_page_band|lookup_bands::(?:submit|forget_options)|super::actions::|self\.display_source|class BaseTheme|KOReaderBands|Bands::record", code):
                 continue
             rows = list(records(path, code))
@@ -329,10 +339,9 @@ def check(name, rows):
 def destinations(native, slots):
     """A hot key alone cannot distinguish a shifted method or swapped operations."""
     _, _, symbols, tables, _, local = native
-    # Include every numeric application-local key plus the shared theme and
-    # end-of-book vtables. Fields named by the ABI are checked by the gate.
+    # Include every numeric application-local key plus the shared theme vtables. Fields named by the ABI are checked by the gate.
     wanted = {(table, index) for table, index in slots if index.isdigit()
-              and ("@src/" in table or "Theme" in table or "EndOfBookOptions10Navigation" in table)}
+              and ("@src/" in table or "Theme" in table)}
     names = {name for name, _ in wanted}
     result = {}
     for key, (node, start, size) in symbols.items():
@@ -413,6 +422,10 @@ def probes():
         ("unchecked XTC chapter receipt", FFI / "app/epub/xtc/chapters/replay.rs",
          "|| !xp_native_simple_current(slot)", ""),
         ("wrong transfer replay", FFI / "app/transfer/paint/replay.rs", "replay: xp_transfer_replay,", "replay: other,"),
+        ("wrong kept Home rows", FFI / "app/home/bands/navigation.rs", "rows: xp_home_kept_rows,", "rows: other,"),
+        ("wrong kept list release", children / "list_navigation.rs", "destroy: xp_reader_list_kept_destroy,", "destroy: other,"),
+        ("unchecked kept list", children / "list_navigation.rs", "if current_source() != slot {", "if false {"),
+        ("live popup of a kept list", FFI / "app/epub/kept_list.rs", "popup.operand = options.raw();", ""),
         ("wrong Home replay", FFI / "app/home/bands.rs", "            xp_home_replay,", "            other,"),
         ("wrong menu replay", FFI / "app/startup/replay/menu.rs", "replay: xp_menu_replay,", "replay: other,"),
         ("wrong crash replay", FFI / "app/startup/replay.rs", "replay: xp_crash_replay,", "replay: other,"),

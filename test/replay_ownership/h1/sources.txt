@@ -16,9 +16,6 @@ out->adopt(owner, *operations)
 [src/activities/library/LibraryPhysical.cpp]
 leaf.custom = librarySleepHeader;
 leaf.custom = librarySleepMark;
-[src/activities/reader/EndOfBookOptions.cpp]
-static constexpr Kind KIND = kindOf<Navigation>(rebuild);
-NavigationList::handoff(renderer, new (std::nothrow) Navigation(*this, *receipt))
 [src/activities/reader/RustEpubResources.cpp]
 source->withPresentationRows( [](void* context, PresentationRows& rows) { ResidentImageFrame frame( *static_cast<GfxRenderer*>(context), [](void* p, const XpGlyphTarget& target, uint8_t) { return static_cast<PresentationRows*>(p)->paintRows(target.buffer, target.originY, target.rows); }, &rows); if (frame.prepare(false, rows.redrawScratch) && frame.installPrepared()) display.cleanupGrayscaleBuffers(nullptr); }, &renderer)
 display.setFrameSource(source)
@@ -83,9 +80,6 @@ xp_native_home_current(const void* owner, XpSplashReplay expected)
 return source && source->owner == owner && source->replay == expected ? source : nullptr;
 captureSleepList(renderer, scene->commands, scene->command_count, receipt, resources->context, homeSleepLeaf, *serial)
 ListBandPresentation::deliver(std::move(frame), use, context, serial)
-xp_app_home_navigation_replay(self.navigation, &self.receipt, self.signature, &rows)
-static constexpr Kind KIND = kindOf<HomeNavigation>(rebuild);
-NavigationList::handoff(renderer, new (std::nothrow) HomeNavigation(home, widths, signature))
 {{owner, replay}, {}, 0, scene->command_count}
 [src/components/ListBandPresentation.cpp]
 display.setResidentTextSource(nullptr)
@@ -141,8 +135,7 @@ renderer.isDirectPresentation(origin, expectedSplash)
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& header) { return frame.screenHeader(c, clip, header.labels[0], nullptr, true, nullptr, nullptr, themeHeader(header.iconId)); }
 leaf.custom = [](GfxRenderer&, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip, const SleepListLeaf& help) { return frame.stamp( [](void* p, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect) { GUI.drawHelpText(renderer, Rect(c->rect.x, c->rect.y, c->rect.w, c->rect.h), static_cast<const char*>(p)); }, const_cast<char*>(help.labels[0]), c, clip); }
 ListBandPresentation::deliver(std::move(frame), request.visit, request.context, request.out)
-static constexpr Kind KIND = kindOf<ReaderListNavigation>(rebuild);
-NavigationList::handoff(renderer, next)
+ListBandPresentation::deliver(std::move(owner), nullptr, nullptr, out)
 receipt->source = {receipt, args.replay}
 [src/components/ResidentImageFrame.cpp]
 DetachedRows::Operations ops{ [](void* raw, int, int) -> const uint8_t* { return static_cast<WhitePage*>(raw)->band.get(); }, [](void* raw) { delete static_cast<WhitePage*>(raw); }, WhitePage::prepare, [](void* raw) { static_cast<WhitePage*>(raw)->band.reset(); }}
@@ -410,9 +403,30 @@ replay_percent(&*owner, &*parent, (*record).count, &mut request)
 [rust/crates/xp-ffi/src/app/epub/children/end.rs]
 replay: super::displayed::REPLAY,
 menu_underlay::retain( args.storage, list::Screen::End, false, &view, &*drawing.rows, )
+[rust/crates/xp-ffi/src/app/epub/children/end_navigation.rs]
+current_source() != slot
+install( slot, Navigation::End(EndNavigation { book, name: folder.len() + 1, selection: *view.next, services, leaves, }), )
+xp_native_next_label_free(name.as_ptr())
+xp_native_next_labels(book, book.add(self.name), names.0.as_mut_ptr().cast())
+deliver_navigation( frame, count, &mut rows, self.services, list::Screen::End, ptr::null(), delivery, )
 [rust/crates/xp-ffi/src/app/epub/children/list.rs]
 replay: super::displayed::REPLAY,
 menu_underlay::retain( args.storage, args.kind, args.flags & 1 != 0, &view, &*drawing.rows, )
+[rust/crates/xp-ffi/src/app/epub/children/list_navigation.rs]
+LOADING.store(ptr::null_mut(), Ordering::Relaxed)
+static OPERATIONS: Operations = Operations { rows: xp_reader_list_kept_rows, destroy: xp_reader_list_kept_destroy, }
+current_source() != slot
+kept_list::copy(&OPERATIONS, slot, || value)
+xp_native_source_forget(slot.cast_mut())
+LOADING.store(operands(screen.source().cast()), Ordering::Relaxed)
+kept::keep(Some(screen))
+kept::keep::<Kept>(None)
+xp_native_reader_list_finish(frame: *mut c_void, rows: *mut c_void)
+fn xp_reader_list_kept_destroy(head: *mut Head)
+LOADING.store(ptr::null_mut(), Ordering::Relaxed)
+kept::destroy::<Kept>(head)
+fn xp_reader_list_kept_rows( head: *mut Head, visit: Use, context: *mut c_void, out: *mut c_void, _: bool, )
+kept_list::rows( head, visit, context, out, |list: &mut Navigation, receipt, rows| { let (ready, frame) = list.rebuild(receipt); let rows = if ready { rows } else { ptr::null_mut() }; !frame.is_null() && xp_native_reader_list_finish(frame, rows) }, )
 [rust/crates/xp-ffi/src/app/epub/children/lookup_bands.rs]
 DisplaySource { struct_size: core::mem::size_of::<DisplaySource>() as u32, ctx: ptr::from_mut(frame).cast(), scratch: scratch.as_ptr(), capacity: (panel_geometry.stride * ROWS) as u32, rows: ROWS as u16, width: panel_geometry.width as u16, paint: Some(Frame::feed), }
 leaves.source(&mut source)
@@ -479,6 +493,12 @@ scene::xp_native_simple_band_prepare( scene::SimpleScreen::TextSettings, ptr::fr
 fn xp_text_settings_replay( slot: Raw, visit: Use, context: Raw, rows: Raw, _repeat: bool, )
 xp_native_simple_current(slot)
 prepare( owner, (*saved).font, &view, &owner.paint(), &Delivery { visit, context, rows, }, )
+[rust/crates/xp-ffi/src/app/epub/kept_list.rs]
+popup.operand = options.raw();
+popup.kind = SAVED_OPTIONS;
+receipt.source = [ptr::null();
+Kept::allocate(operations, || Screen { receipt, orientation, _options: options, operands: UnsafeCell::new(operands()), })
+toolbar_bands::deliver(frozen, visit, context, out)
 [rust/crates/xp-ffi/src/app/epub/manual_sync/paint.rs]
 (XP_READER_SYNC.forget)(self.raw())
 (XP_READER_SYNC.bands)()
@@ -726,8 +746,13 @@ replay: displayed::REPLAY,
 scene::xp_native_simple_band_prepare( scene::SimpleScreen::ReaderList, ptr::from_ref(&args).cast(), mem::size_of_val(&args), &view, &paint, ptr::null_mut(), )
 displayed::retain( args.storage, args.kind, args.flags != 0, view.command_count, Displayed::Files(view.commands, d), )
 [rust/crates/xp-ffi/src/app/home/bands/navigation.rs]
-xp_native_home_band_handoff(slot: *const c_void, widths: *const c_void, signature: u32)
-xp_native_home_band_handoff( slot.as_ptr().cast(), ptr::from_ref(widths).cast(), (*slot.as_ptr()).signature, )
+static OPERATIONS: Operations = Operations { rows: xp_home_kept_rows, destroy: xp_home_kept_destroy, }
+kept_list::copy(&OPERATIONS, slot.as_ptr().cast(), || { Navigation::take(home, widths, signature) })
+kept::keep(screen.ok())
+fn xp_home_kept_rows( head: *mut Head, visit: Use, context: Raw, out: Raw, _: bool, )
+kept_list::rows( head, visit, context, out, |home: &mut Navigation, receipt, rows| { home.replay(Delivery { slot: ptr::from_ref(receipt).cast(), signature: home.signature, visit: None, context: ptr::null_mut(), out: rows, repeat: false, }) .unwrap_or(false) }, )
+fn xp_home_kept_destroy(head: *mut Head)
+kept::destroy::<Screen>(head)
 [rust/crates/xp-ffi/src/app/home/bands.rs]
 xp_native_home_band_prepare( scene: *const SceneView, resources: *const Paint, owner: *const c_void, slot: Raw, history: Raw, cut: *mut Command, replay: Replay, signature: *mut u32, )
 xp_native_home_current(owner: *const c_void, expected: Replay)

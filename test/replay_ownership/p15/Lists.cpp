@@ -103,11 +103,7 @@ static void check(uint8_t kind, bool percent, bool empty) {
   assert(!source.withPresentationRows(use, nullptr) && !source.captureDetachedRows(output));
   scenario.clear();
 
-  // Native navigation reads the receipt and the kind of the same record.
-  assert(!xp_native_reader_list_handoff(commands, nullptr));
-  assert(xp_native_reader_list_handoff(slot, nullptr) && NavigationList::held->rebuild(output));
-  assert(navigationKind == kind);
-  NavigationList::held.reset();
+  keepList(slot, kind, nullptr, output);
 }
 
 int main() {

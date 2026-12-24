@@ -339,6 +339,7 @@ add_test(NAME replay_ownership_keyboard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CU
 add_test(NAME replay_ownership_epub COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p18/check.py)
 add_test(NAME replay_ownership_clients COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p30/check.py)
 add_test(NAME replay_ownership_kept COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/kept/check.py)
+add_test(NAME replay_ownership_screens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/screens/check.py)
 add_test(NAME replay_ownership_toolbar COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p26/check.py)
 add_test(NAME replay_ownership_toolbar_update COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p29/check.py)
 add_test(NAME replay_ownership_dialog COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/p25/check.py)

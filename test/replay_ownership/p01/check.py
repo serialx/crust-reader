@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
-from test_popup_resource import definition, replace_once
+from test_popup_resource import definition
 
 
 def extract(work, root=ROOT):
@@ -21,16 +21,12 @@ def extract(work, root=ROOT):
     popup = (components / "PopupPresentation.cpp").read_text()
     restore = definition(popup, 'extern "C" bool xp_native_restore_navigation(')
     startup = (root / "src/activities/boot_sleep/StartupResources.cpp").read_text()
-    reader = root / "src/activities/reader"
     home = definition((components / "ListBandChrome.cpp").read_text(), 'extern "C" const void* xp_native_home_current(')
-    end = (reader / "EndOfBookOptions.cpp").read_text()
-    destructor = definition(end, "EndOfBookOptions::~EndOfBookOptions()")
-    destructor = replace_once(destructor, "new (std::nothrow) Navigation(*this, *receipt)", "next()")
     (work / "native.inc").write_text("\n".join([
         definition(startup, 'extern "C" void xp_native_splash_publish('),
         definition(popup, "bool restorePopupUnderlay("), restore,
         definition((components / "MenuPresentation.cpp").read_text(), 'extern "C" void xp_native_menu_forget('),
-        home, destructor,
+        home,
         definition(simple, 'extern "C" void* xp_native_wifi_commit('),
         definition(simple, 'extern "C" void xp_native_wifi_relocate('),
         definition(simple, 'extern "C" bool xp_native_simple_current('),

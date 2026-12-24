@@ -146,9 +146,7 @@ static void check(uint8_t kind) {
   scenario.clear();
   assert(publish(kind));
 
-  assert(xp_native_reader_list_handoff(slot, nullptr) && NavigationList::held->rebuild(output));
-  assert(navigationKind == kind);
-  NavigationList::held.reset();
+  keepList(slot, kind, &header, output);
 }
 
 // The painter already omitted this header from the plan. Replay omits it too.

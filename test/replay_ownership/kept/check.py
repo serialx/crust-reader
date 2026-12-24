@@ -55,11 +55,16 @@ FAULTS = (
 )
 
 
-def build(work, fault=None):
+def reader(fault):
+    """Read a shipping file, with the seeded defect if it belongs there."""
     def source(path):
         text = path.read_text()
         return replace_once(text, *fault[1:]) if fault and fault[0] == path else text
+    return source
 
+
+def shipping(work, source):
+    """Cut the record, the popup and the kept owner out of the shipping files."""
     renderer, header, popup, kept_list = (source(p) for p in (RENDERER, LIST_H, POPUP, LIST))
     (work / "PresentationSource.h").write_text(source(SOURCE))
     start = renderer.index("  const PresentationSource* presentationSource() const {")
@@ -78,6 +83,20 @@ def build(work, fault=None):
     (work / "types.rs").write_text("\n".join(
         next(line for line in types.splitlines() if line.startswith(f"pub(in crate::app) type {name} "))
         for name in ("Use", "Replay")))
+
+
+def run(work, main, archive):
+    exe = work / "kept"
+    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter",
+                    "-fsanitize=address,undefined", "-DFREEINK_DEVICE_X3=1", "-DFREEINK_DRIVER_UC8253_X3=1",
+                    "-DCONFIG_IDF_TARGET_ESP32C3=1", "-I", work, "-I", HERE, "-I", ROOT / "lib/GfxRenderer",
+                    "-I", ROOT / "lib/Memory", "-I", ROOT / "rust/crates/xp-ffi/include",
+                    main, archive, "-ldl", "-pthread", "-o", exe], check=True)
+    return subprocess.run([exe], capture_output=True, encoding="utf-8", timeout=60)
+
+
+def build(work, fault=None):
+    shipping(work, reader(fault))
     (work / "probe.rs").write_text(replace_once(
         (HERE / "probe.rs").read_text(), '#[path = "/kept.rs"]', f'#[path = "{work / "kept.rs"}"]'))
     archive = work / "probe.a"
@@ -85,16 +104,10 @@ def build(work, fault=None):
     subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-Cpanic=abort", *warnings,
                     work / "probe.rs", "-o", archive], check=True, cwd=ROOT / "rust",
                    env={**os.environ, "WORK": str(work)})
-    exe = work / "kept"
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-O1", "-Wall", "-Wextra", "-Wno-unused-parameter",
-                    "-fsanitize=address,undefined", "-DFREEINK_DEVICE_X3=1", "-DFREEINK_DRIVER_UC8253_X3=1",
-                    "-DCONFIG_IDF_TARGET_ESP32C3=1", "-I", work, "-I", ROOT / "lib/GfxRenderer",
-                    "-I", ROOT / "lib/Memory", "-I", ROOT / "rust/crates/xp-ffi/include",
-                    HERE / "Kept.cpp", archive, "-ldl", "-pthread", "-o", exe], check=True)
-    return subprocess.run([exe], capture_output=True, encoding="utf-8", timeout=60)
+    return run(work, HERE / "Kept.cpp", archive)
 
 
-if __name__ == "__main__":
+def main(build, faults):
     with TemporaryDirectory() as directory:
         result = build(Path(directory))
         if result.returncode:
@@ -104,9 +117,13 @@ if __name__ == "__main__":
             def reject(index):
                 copy = Path(directory) / str(index)
                 copy.mkdir()
-                return build(copy, FAULTS[index][1:]).returncode
+                return build(copy, faults[index][1:]).returncode
 
             with ThreadPoolExecutor(4) as pool:
-                for fault, code in zip(FAULTS, pool.map(reject, range(len(FAULTS)))):
+                for fault, code in zip(faults, pool.map(reject, range(len(faults)))):
                     assert code, f"accepted: {fault[0]}"
                     print(f"Rejected: {fault[0]}")
+
+
+if __name__ == "__main__":
+    main(build, FAULTS)

@@ -134,7 +134,7 @@ class PortTests(unittest.TestCase):
         ports.comparison_policy(
             directory / "fbf-compare.policy",
             release,
-            {"xp_native_simple_band_release", "xp_native_reader_list_handoff", "xp_native_dialog_begin"},
+            {"xp_native_simple_band_release", "xp_native_reader_list_finish", "xp_native_dialog_begin"},
         )
 
     def test_comparison_locks_only_add_new_entries(self):

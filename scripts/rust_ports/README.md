@@ -235,7 +235,7 @@ value and failure path and an emulator comparison of screen, panel bytes and
 stored files. None of these exists as a deterministic substitute for real deep
 sleep.
 
-### Themes (`xp_settings_shell_theme_reload`, 41 pairs)
+### Themes (`xp_settings_shell_theme_reload`, 28 pairs)
 
 Theme reload stays native. Rust calls `xp_settings_shell_theme_reload` on the
 first exit from each Settings visit
@@ -252,11 +252,11 @@ provisional exception (`policy.txt:194-195`), the deferred R5 line
 line (`policy.txt:200`) and exact owners such as
 `policy.txt:268,563,874`.
 
-Each of the four vtables reaches all 41 pairs through seven hot slots, indexes
-5 to 11 (`dynamic.lock:47-53,54-60,98-104,105-111`). The seven methods are
+Each of the four vtables reaches all 28 pairs through six hot slots, indexes
+5 to 10 (`dynamic.lock:184-189,190-195,233-238,239-244`). The six methods are
 `fillBatteryIcon`, `drawButtonHints`, `drawSideButtonHints`, `drawHeader`,
-`drawSubHeader`, `drawPopup` and `fillPopupProgress`
-(`src/components/themes/BaseTheme.cpp:91,221,265,522,538,617,631`,
+`drawSubHeader` and `drawPopup`
+(`src/components/themes/BaseTheme.cpp:92,222,266,528,544,617`,
 `src/components/themes/lyra/LyraTheme.cpp:42,74,109,46`,
 `src/components/themes/roundedraff/RoundedRaffTheme.cpp:32`). These slots are
 vtable references during theme installation; they do not mean every theme
@@ -264,7 +264,7 @@ change redraws every control.
 
 A port would have to move all four theme classes and their shared text, header,
 footer and popup drawing to Rust, not one screen at a time. Before removing the
-41 pairs or the 28 hot slots, tests would need to cover every screen family,
+28 pairs or the 24 hot slots, tests would need to cover every screen family,
 theme change during render, popup progress and transition replay, text-field
 cursor, battery icon, header and footer layout, built-in, SD and vector fonts,
 both polarities and panel refresh kinds and counts. Hardware checks on X3 and X4
@@ -287,18 +287,18 @@ The rest of this section records the state before these moves.
 The sleep screen keeps three native nested replay operations:
 `xp_ui_plan_replay` for lists (`rust/crates/xp-ffi/src/ui_plan.rs:820`),
 `xp_epub_frozen_rows` for reader pages
-(`rust/crates/xp-ffi/src/app/epub/render.rs:973`) and `xp_keyboard_image_rows`
-for the keyboard (`rust/crates/xp-ffi/src/app/keyboard.rs:411`). The sleep
+(then in `rust/crates/xp-ffi/src/app/epub/render.rs`) and `xp_keyboard_image_rows`
+for the keyboard (then in `rust/crates/xp-ffi/src/app/keyboard.rs`). The sleep
 capture transfer is `src/activities/boot_sleep/SleepRows.cpp:7-15`. The three
-pairs are `ports.lock:651-653`; their policy lines are
-`policy.txt:1231-1233`, with callback and import at `policy.txt:1192,1199` and
-dispatch at `policy.txt:362,389,452`.
+pairs were in `ports.lock`; the one that is left is `ports.lock:314`. Its policy line is
+`policy.txt:851`, with callback and import at `policy.txt:813,821` and
+dispatch at `policy.txt:314`.
 
 These operations are shared outside sleep: list bands replay through
 `src/components/ListBandPresentation.cpp:354,356,578,580`, reader pages and
 toolbar overlays through
-`rust/crates/xp-ffi/src/app/epub/render/pages.rs:270,413` and
-`src/activities/reader/RustEpubResources.cpp:732,897,1033-1034`, and
+`rust/crates/xp-ffi/src/app/epub/render/pages.rs:312,455` and
+`rust/crates/xp-ffi/src/app/epub/toolbar_bands/direct.rs:545`, and
 keyboard images and dialogs through
 `rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs`. The
 toolbar, dialogs and keyboard use them on their ordinary screens too.
@@ -318,22 +318,22 @@ including screenshots and popup teardown, the four sleep replay probes, a fresh
 linked audit and an X3 and X4 emulator comparison with heap numbers. Hardware
 checks would repeat the sleep and wake matrix.
 
-### Physical leaves (`physical`, 36 lines, 116 pairs)
+### Physical leaves (`physical`, 28 lines, 82 pairs)
 
 Physical policy lines name display, HAL, storage and codec operations that the
 native SDK still implements. The counts below are re-counted from `ports.lock`
-on this parent:
+at step 45:
 
 | `policy.txt` lines | Physical roots retained | Pairs |
 | --- | --- | ---: |
-| 12-15, 367, 563, 586 | `EPUB.render_physical_operation`, `App.refresh`, `CatalogWindow.window`, `XP_CATALOG_WINDOW`, `xp_native_popup_band`, `xp_native_restore_navigation`, `xp_native_home_restore_cover_underlay` | 56 |
-| 19, 22, 180, 208, 286-287, 312, 328, 343, 394-395, 430, 905 | `App.screenshot_feedback`, `App.screenshot_restore`, `EPUB.render_restore_bw`, `EPUB.display_source`, `xp_native_home_band_release`, `xp_native_home_band_prepare`, `xp_native_home_band_replay`, `xp_native_simple_band_prepare`, `xp_native_simple_band_release`, `xp_native_toolbar_prepare`, `xp_native_toolbar_release`, `xp_native_keyboard_rows`, `Runtime.display_poll` | 26 |
-| 179 | `EPUB.render_physical_query` | 1 |
-| 9-10, 23-24, 39, 897 | `EPUB.input_raw_contact`, `EPUB.local_calendar`, `WiFi.clock_sync`, `XP_WIFI_PHYSICAL`, `EPUB.status_facts`, `xp_reader_clock` | 9 |
-| 25, 181, 195 | `EPUB.protection_index`, `EPUB.protection_stream`, `xp_native_page_jpeg` | 9 |
-| 1238-1241 | `xp_native_sleep_facts`, `xp_native_sleep_gray_base`, `xp_native_sleep_normalize`, `xp_native_sleep_vcom` | 13 |
-| 209-210 | `Runtime.sleep_enter` and `xp_settings_shell_theme_reload`, already counted above | 2 |
-| Total | | 116 |
+| 12-15 | `EPUB.render_physical_operation`, `App.refresh`, `CatalogWindow.window`, `XP_CATALOG_WINDOW` | 32 |
+| 173, 198, 293, 309, 325, 327, 559, 875 | `EPUB.render_restore_bw`, `EPUB.display_source`, `xp_native_simple_band_prepare`, `xp_native_simple_band_release`, `xp_native_screen_replace_pending`, `xp_native_screen_seed`, `Runtime.display_poll`, `xp_native_list_frame` | 16 |
+| 172 | `EPUB.render_physical_query` | 1 |
+| 9-10, 18-19, 34, 551 | `EPUB.input_raw_contact`, `EPUB.local_calendar`, `WiFi.clock_sync`, `XP_WIFI_PHYSICAL`, `EPUB.status_facts`, `xp_reader_clock` | 9 |
+| 20, 174, 188 | `EPUB.protection_index`, `EPUB.protection_stream`, `xp_native_page_jpeg` | 9 |
+| 856-859 | `xp_native_sleep_facts`, `xp_native_sleep_gray_base`, `xp_native_sleep_normalize`, `xp_native_sleep_vcom` | 13 |
+| 199-200 | `Runtime.sleep_enter` and `xp_settings_shell_theme_reload`, already counted above | 2 |
+| Total | | 82 |
 
 These are not a refactoring order. A port removes a physical line only when the
 actual native operation is replaced. Before porting a group:

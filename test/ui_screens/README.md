@@ -562,18 +562,18 @@ additional local scripts, includes and external runner fixtures separately.
 
 - Root, docs, .agents and scripts Markdown files are outside the native
   source filter and build hooks in [platformio.ini](../../platformio.ini#L11)
-  lines 11, 144–159 and 820–893. [HTML generation](../../scripts/build_html.py#L15)
-  lines 15–18 and 190–198 takes web assets from src. The
+  lines 11, 144–159 and 820–893. [HTML generation](../../scripts/build_html.py#L16)
+  lines 16–19 and 204–212 takes web assets from src. The
   [translation scan](../../scripts/gen_i18n.py#L284) lines 284–301 takes
   C, C++, headers and Rust under src, lib and rust/crates. It can read
   Rust tests even when Cargo excludes them. Keep those paths shared because
-  [the firmware build](../../scripts/build_rust.py#L102) enables unused-key
+  [the firmware build](../../scripts/build_rust.py#L104) enables unused-key
   stripping. A new reference can retain a translation. Compare fixed version text
-  because [git_branch.py](../../scripts/git_branch.py#L50) reads Git metadata.
+  because [git_branch.py](../../scripts/git_branch.py#L54) reads Git metadata.
 - Only the named host suites and individual test files qualify.
   [The unit-tests target](../../scripts/register_unit_tests_target.py#L18)
-  invokes CMake separately. [build_rust.py](../../scripts/build_rust.py#L43)
-  lines 43–93, 126, 166 and 180 compile the locked xp-ffi library and
+  invokes CMake separately. [build_rust.py](../../scripts/build_rust.py#L44)
+  lines 44–95, 133, 173 and 187 compile the locked xp-ffi library and
   add its include directory. The [workspace](../../rust/Cargo.toml#L2)
   and [xp-ffi](../../rust/crates/xp-ffi/Cargo.toml#L12) lines 12–18 select
   library dependencies. References into test/ in
@@ -587,8 +587,8 @@ additional local scripts, includes and external runner fixtures separately.
   and [ABI sources](../../rust/crates/xp-ffi/build.rs#L143).
 - The oracle includes UiUpdateOracle.cpp and oracle_flags.py from
   test/ui_updates. Keep both, all of test/ui_screens and test/panel_reference,
-  the capture driver, and [card fixture inputs](fixtures.py#L71) at lines
-  71, 169 and 176 in scope. This includes the generated device fixtures,
+  the capture driver, and [card fixture inputs](fixtures.py#L75) at lines
+  75, 259 and 266 in scope. This includes the generated device fixtures,
   image corpus and XTC generator.
 - [gate.py](../../scripts/gate.py#L212) invokes PlatformIO and
   [runs captures](../../scripts/gate.py#L349) on a snapshot. The source
@@ -596,14 +596,14 @@ additional local scripts, includes and external runner fixtures separately.
   The named size and comparison tools inspect artifacts independently.
   [rust_speed.py](../../scripts/rust_speed.py#L83) checks generated attributes
   separately. Any edits to Rust sources still count. The hook list above
-  excludes those tools. In contrast, build_rust.py lines 44–46 import
+  excludes those tools. In contrast, build_rust.py lines 46–48 import
   rust_display_features and rust_sysroot, so a general scripts exemption
   would be unsafe.
 - The port locks and policy.txt affect which results the gate accepts.
   [check_rust_ports_build.py](../../scripts/check_rust_ports_build.py#L53)
   lines 53–77 attach them to the checker and order it before linking.
-  [check_rust_ports.py](../../scripts/check_rust_ports.py#L738) lines
-  738 and 780–805 compare the observed calls and slots with those rules.
+  [check_rust_ports.py](../../scripts/check_rust_ports.py#L748) lines
+  748 and 791–816 compare the observed calls and slots with those rules.
   Keep the port gate. Cargo.lock remains a compiler input.
 
 Run `python3 -m unittest discover -s test/ui_screens -p test_reach.py`
@@ -828,7 +828,7 @@ every board, polarity, and home theme, even when the start wait finishes after i
 For groups that navigate before their first shot, startup includes that navigation.
 `refresh_requests` records the ordered
 SDK calls (`full`, `half`, `fast`, `grayscale`, or `window`), not merely the last
-paint. These come from `FreeInkDisplay.cpp:661,858,878` with the probe flag.
+paint. These come from `FreeInkDisplay.cpp:730,947,1004` with the probe flag.
 
 `controller_refreshes` independently records actual waveform evidence:
 
@@ -838,7 +838,7 @@ paint. These come from `FreeInkDisplay.cpp:661,858,878` with the probe flag.
   display calls that lack an SDK API-entry log. Despite the emulator trace name,
   this pinned machine's probe selects the firmware's **UC8253** driver. Its B/W
   full, half, and fast banks have 62, 25, and 19 frames respectively; first paints
-  and resyncs may promote the requested mode (`Uc8253X3Driver.cpp:204–235`). Other
+  and resyncs may promote the requested mode (`uc8253.rs:358–383`). Other
   frame counts belong to grayscale preparation/development. Retain both API
   requests and actual controller signatures; neither substitutes for the other.
 - X4: SDK SSD1677 logs record full/half/fast and the controller `0x22` sequence.

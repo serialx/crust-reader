@@ -43,7 +43,7 @@ remains included. Consult [i18n.md](../../docs/i18n.md) for metadata/build seman
 
 The converter reads `lib/EpdFont/builtinFonts/source/`
 (`lib/EpdFont/scripts/convert-builtin-fonts.sh:13`). Keep built-in definitions,
-registration and IDs aligned (`src/main.cpp:102`, `src/fontIds.h:3`).
+registration and IDs aligned (`src/main.cpp:101`, `src/fontIds.h:3`).
 
 SD fonts use [sd-card-fonts.md](../../docs/sd-card-fonts.md). Catalog
 `scriptGroups` and family `scripts` belong in `lib/EpdFont/scripts/sd-fonts.yaml`;

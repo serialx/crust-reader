@@ -520,7 +520,7 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
         ):
             linked(*path)
             linked(*ending)
-            # textm.rs:477 passes the shaped visual run to prepare.
+            # textm.rs:479 passes the shaped visual run to prepare.
             shaping, = [n for n in image.outgoing(draw)
                         if "::with_shaping::" in n or
                         (n.startswith("<xp_ffi::textm::native_draw<true, ") and
@@ -1090,7 +1090,7 @@ def simple_owners(im):
             pair = {
                 "xp_ffi::app::startup": (module + "::resource", module + "::valid"),
                 "xp_ffi::app::koreader_view::paint": (module + "::draw", module + "::valid"),
-                # transfer/paint.rs:452 binds no resource callback in a band-only build.
+                # transfer/paint.rs:485 binds no resource callback in a band-only build.
                 "xp_ffi::app::transfer::paint": (None, module + "::valid"),
             }[module]
         found[owner] = pair

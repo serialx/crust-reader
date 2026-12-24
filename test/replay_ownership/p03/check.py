@@ -1,4 +1,4 @@
-"""Exercise the stored Rust callbacks and the production sleep copier."""
+"""Exercise the stored callbacks of the transfer screen and the menus and the production sleep copier."""
 import os
 from pathlib import Path
 import subprocess
@@ -66,7 +66,7 @@ def build(work):
     qr = (source.parent / "util/QrUtils.cpp").read_text()
     (work / "qr.inc").write_text("\n".join(
         definition(qr, "bool QrUtils::" + name + "(").replace("bool QrUtils::", "bool ")
-        for name in ("makeModules", "freeze", "freezeForReplay")))
+        for name in ("makeModules", "freeze")))
     (work / "fixture.inc").write_text(fixture_text)
     transfer = (source / "TransferPresentation.cpp").read_text()
     # Keep the real QR and text freeze paths. The display double does not rasterize custom stamps.
@@ -87,11 +87,8 @@ def build(work):
         definition(menu, 'extern "C" void xp_native_menu_forget(')]))
     (work / "simple.inc").write_text("\n".join([
         *(definition(simple, "struct " + name + " ") + ";" for name in
-          ("SimpleDelivery", "SimpleBinding", "CrashRecord", "StartupBands", "QrLabels")),
-        definition(simple, "void* prepareStartupBands("), definition(simple, "void deliverMessage("),
-        definition(simple, "bool describeQr("), definition(simple, "void deliverQr("),
-        definition(simple, 'extern "C" bool xp_native_simple_current('),
-        "void finishCrash(SimpleBands* owner) {", definition(simple, "if (owner->headerId == XP_UI_BOOT_HEADER)"), "}"]))
+          ("SimpleDelivery", "SimpleBinding")),
+        definition(simple, 'extern "C" bool xp_native_simple_current(')]))
     rust = ROOT / "rust/crates"
     replay = (rust / "xp-ffi/src/app/startup/replay.rs").read_text()
     # The host receipt has 64-bit pointers. Firmware checks both RV32 layouts.
@@ -99,7 +96,6 @@ def build(work):
     replay = replay[:replay.index("const _: ()")] + replay[replay.index('extern "C" {'):]
     (work / "replay.rs").write_text(replay)
     (work / "menu.rs").write_text((rust / "xp-ffi/src/app/startup/replay/menu.rs").read_text())
-    (work / "dialog.rs").write_text("// p25 runs the dialog record.\n")
     paint = rust / "xp-ffi/src/app/transfer/paint"
     (work / "transfer.rs").write_text((paint / "replay.rs").read_text())
     labels = (paint.with_suffix(".rs")).read_text()
@@ -110,7 +106,8 @@ def build(work):
     (work / "probe.rs").write_text((HERE / "probe.rs").read_text())
     lib = work / "probe.a"
     subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-C", "panic=abort",
-                    work / "probe.rs", "-o", lib], check=True, cwd=ROOT / "rust")
+                    # Without the records of p25.
+                    "--cfg", 'feature="simple-band-compare"', work / "probe.rs", "-o", lib], check=True, cwd=ROOT / "rust")
     exe = work / "probe"
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-DFREEINK_DEVICE_X3=1",
                     "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "rust/crates/xp-ffi/include",

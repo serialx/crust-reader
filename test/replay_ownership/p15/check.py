@@ -68,7 +68,7 @@ def build(work, main=HERE / "Lists.cpp", extra=None, compare=False):
     simple = (source / "SimpleScreenPresentation.cpp").read_text()
     (work / "loan.inc").write_text(between(
         simple, "if (screen == XP_SIMPLE_READER_LIST && length == sizeof(XpReaderListDelivery))",
-        "  // The frame of this function is gone before a dialog"))
+        "#endif"))
 
     (work / "app").mkdir()
     slice_record(children, work / "app")

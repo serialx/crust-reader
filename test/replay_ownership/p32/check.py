@@ -1,6 +1,6 @@
-"""Keep the Wi-Fi list, the transfer menu and the delete question after their activity.
+"""Keep the Wi-Fi list and the transfer menu after their activity.
 
-The five kept modules, the renderer's record, the popup and the native receipt are the shipping
+The four kept modules, the renderer's record, the popup and the native receipt are the shipping
 text. The two list builders and the native painter are stand-ins: a picture is one number, made
 from every operand that the painter receives.
 With --faults, also check that seeded defects in the shipping text fail.
@@ -25,7 +25,6 @@ MODULES = {
     "kept_list": APP / "scene/kept_list.rs",
     "wifi": APP / "wifi/kept.rs",
     "modes": APP / "network_modes/kept.rs",
-    "question": APP / "startup/replay/dialog/kept.rs",
 }
 COMPONENTS = ROOT / "src/components"
 SCREENS = COMPONENTS / "NavigationList.cpp"
@@ -58,19 +57,15 @@ FAULTS = (
     ("the menu follows its selection again", "modes", "    shown.follow = 0;\n", ""),
     ("unused menu commands are painted", "modes", "    commands.truncate(used);\n", ""),
     ("the menu's list leaks", "modes", "unsafe { xp_mode_rows_destroy(self.0.as_ptr()) }", ""),
-    ("the title is borrowed", "question", "        ptr::copy_nonoverlapping(bytes.as_ptr(), copy.as_ptr(), bytes.len());\n        Some(Self(copy))",
-     "        dealloc(copy.as_ptr(), Layout::for_value(bytes));\n        Some(Self(NonNull::new_unchecked(text.cast_mut())))"),
-    ("the title leaks", "question", "            dealloc(self.0.as_ptr(), layout);\n", "            let _ = layout;\n"),
-    ("another button is selected", "question", "question.selection,", "1 - question.selection,"),
-    ("a refused title is an empty question", "question", "    if let Some(title) = Title::copy(body) {",
-     "    let title = Title::copy(body).or_else(|| Title::copy(c\"\".as_ptr().cast()));\n    if let Some(title) = title {"),
 )
 
 
 def build(work, fault=None):
     text = {name: path.read_text() for name, path in MODULES.items()}
     if fault:
-        text[fault[0]] = replace_once(text[fault[0]], *fault[1:])
+        # p25 runs the pictures that Rust recorded.
+        native, *recorded = text[fault[0]].partition("/// `lend` for a picture that Rust recorded.")
+        text[fault[0]] = replace_once(native, *fault[1:]) + "".join(recorded)
     for name, module in text.items():
         (work / f"{name}.rs").write_text(module)
     renderer = (ROOT / "lib/GfxRenderer/GfxRenderer.h").read_text()

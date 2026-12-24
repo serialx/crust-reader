@@ -46,18 +46,7 @@ fn digest(commands: &[Command], extra: u32) -> u32 {
 mod app {
     use super::*;
 
-    pub struct Text {
-        pub data: *const u8,
-    }
     pub struct Resources;
-    impl Resources {
-        pub unsafe fn translate(&self, id: u16) -> Text {
-            assert_eq!(id, xp_core::i18n::ids::STR_DELETE_ITEM_CONFIRM);
-            Text {
-                data: p32_heading(),
-            }
-        }
-    }
     pub struct Epub {
         pub render_orientation: unsafe extern "C" fn(u8),
     }
@@ -66,7 +55,6 @@ mod app {
         pub epub: Epub,
     }
     extern "C" {
-        fn p32_heading() -> *const u8;
         fn p32_turn(orientation: u8);
         fn p32_deliver(slot: Raw, digest: u32, commands: u16, visit: scene::list::Use, context: Raw, out: Raw) -> bool;
     }
@@ -186,30 +174,6 @@ mod app {
                 pub(in crate::app) unsafe fn freeze_network(slot: Raw, network: Raw, commands: &[Command], out: Raw) -> bool {
                     assert!(!network.is_null());
                     p32_deliver(slot, digest(commands, 0), commands.len() as u16, None, ptr::null_mut(), out)
-                }
-            }
-            pub(in crate::app) mod dialog {
-                use super::*;
-                pub(in crate::app) type Use = scene::list::Use;
-                pub(in crate::app) type Raw = *mut c_void;
-                extern "C" {
-                    fn p32_question(heading: *const u8, body: *const u8, selection: u8) -> u32;
-                }
-                /// p25 runs the shipping one.
-                pub(in crate::app) unsafe fn xp_native_dialog_begin(
-                    layout: Raw, heading: *const u8, body: *const u8, selection: u8, out: Raw,
-                ) -> *const c_void {
-                    if p32_deliver(layout, p32_question(heading, body, selection), 9, None, ptr::null_mut(), out) {
-                        out
-                    } else {
-                        ptr::null()
-                    }
-                }
-                #[path = "/question.rs"]
-                pub(in crate::app) mod kept;
-                #[no_mangle]
-                unsafe extern "C" fn p32_leave_question(slot: Raw, body: *const u8, selection: u8) {
-                    kept::keep(slot, body, selection)
                 }
             }
         }

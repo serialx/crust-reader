@@ -1,145 +1,193 @@
-"""Compare the Rust dialog record with the trace of the C++ presentation it replaced.
+"""Run the pictures that crash, message, dialogs and keyboard keep in their own storage.
 
-The record is startup/replay/dialog.rs without its device bindings. Its native services are
-extracted from SimpleScreenPresentation.cpp and RustActivityAdapter.cpp and copy lists with the
-shipping SleepListSource.cpp. native.golden was written by the retired DialogPresentation:
-the traces of the named cases, and one digest over the traces of all cases.
+The records, the shared slot, the kept question and the whole Rust list frame are the
+shipping texts. world.rs of this folder adds the activities to the doubles of p33: a plan
+is one byte made from the commands, and every leaf is one event. With --faults, also check
+that seeded defects in the shipping texts fail.
 """
-from difflib import unified_diff
-import os
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-sys.path.insert(0, str(HERE.parent))
-from p03.check import H9, definition, fixture, replace_once
+sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
+from test_popup_resource import replace_once  # noqa: E402
 
-SIMPLE = ROOT / "src/components/SimpleScreenPresentation.cpp"
-RECORD = ROOT / "rust/crates/xp-ffi/src/app/startup/replay/dialog.rs"
-
-
-def between(source, start, end):
-    at = source.index(start)
-    return source[at:source.index(end, at)]
-
-
-def world(work):
-    """H9's allocator, renderer, list double and copied pixels, with this row's faults."""
-    fake = fixture(work)
-    fake = replace_once(fake, "static std::string scenario;",
-                        "#define CHECK(ok) ((ok) ? (void)0 : (fprintf(stderr, \"%s:%d: %s\\n\", __FILE__, __LINE__, #ok), abort()))\n"
-                        "static std::string scenario;")
-    fake = replace_once(fake, "assert(p == current); current = nullptr;",
-                        'if (p == current) current = nullptr; note("forget");')
-    fake = replace_once(fake, "bool install() { return true; }", """
-      const DetachedRows* below = nullptr;
-      bool install() {
-        note("install", history ? history->commands : -1);
-        CHECK(!history || (history->source.owner == history && history->source.replay));
-        return scenario != "install";
-      }
-      unsigned bands() const { return 7; }
-      void publishRecord() {
-        if (history && scenario != "interrupted") renderer.publishPresentation(&history->source);
-      }
-      bool screenHeader(const XpUiCommand&, XpUiRect, const char*, const char*, bool) { abort(); }""")
-    # The band callback copies whole rows, so one byte is not enough.
-    fake = replace_once(fake, "static uint8_t strip;", "static uint8_t strip[1024];")
-    fake = replace_once(fake, "strip = 73;", "strip[0] = 73;")
-    fake = fake.replace("return &strip;", "return strip;")
-    # One header overload is enough here: dialogs have none.
-    fake = replace_once(fake, definition(fake, "bool screenHeader(const XpUiCommand&, XpUiRect, const char* a"), "")
-    fake = replace_once(fake, "(scene.command_count == 2 || scene.command_count == 4)", "scene.command_count > 0")
-    # Shapes and clips reach the recorder without a resource.
-    fake = replace_once(fake, "if (c.kind == XP_UI_CLEAR) continue;",
-                        "if (c.kind != XP_UI_TEXT_HANDLE && c.kind != XP_UI_BITMAP && c.kind != XP_UI_PAGE) continue;")
-    fake = replace_once(fake, "(history->source.owner || !p.resource_valid(p.context, 11, 1)) &&", "")
-    fake = replace_once(fake, "for (auto& popup : history->popups) {",
-                        'if (scenario == "record-fail") return false;\n    if (history) for (auto& popup : history->popups) {')
-    return fake
-
-
-def shipping():
-    """The native services of the record, as the firmware compiles them."""
-    simple = SIMPLE.read_text()
-    adapter = (ROOT / "src/activities/RustActivityAdapter.cpp").read_text()
-    return "\n".join([
-        definition(simple, "struct SimpleBands {") + ";",
-        definition(simple, "struct SimpleDelivery {") + ";", definition(simple, "struct SimpleBinding {") + ";",
-        definition(adapter, "bool RustActivityAdapter::captureDialogUnderlay("),
-        definition(simple, "struct DialogBinding {") + ";",
-        definition(simple, "bool captureDialogParent("), definition(simple, "bool describeDialog("),
-        definition(simple, "void* deliverDialog("), definition(simple, "bool recordDialog("),
-        definition(simple, 'extern "C" const void* xp_native_dialog_begin('),
-    ])
-
-
-def recipe():
-    """The record without xp_dialog_replay and its device services."""
-    text = RECORD.read_text()
-    return text[:text.index("pub(in crate::app) struct Device;")].replace("pub(in crate::app) ", "pub ")
-
-
-def extract(work, services):
-    simple = SIMPLE.read_text()
-    (work / "fixture.inc").write_text(world(work))
-    presenter = definition(simple, "void* xp_native_simple_band_prepare(XpSimpleScreen screen, const void* value")
-    delivery = between(presenter, "  if ((screen == XP_SIMPLE_DIALOG || screen == XP_SIMPLE_PERCENT) && operands) {", "#endif")
-    guard = between(presenter, "  if (!display.usesBandPath()", "#ifndef XP_HOME_BAND_TEST")
-    owner = between(presenter, "  auto owner = makeUniqueNoThrow<SimpleBands>(renderer, *scene, *resources);\n  if (!owner) return nullptr;\n",
-                    "  // Network descriptions measure")
-    arm = between(presenter, "    case XP_SIMPLE_PERCENT:\n", "    default:")
-    finish = "  if (!owner->prepare(screen) || !owner->frame.install()) return nullptr;\n"
-    if presenter.count(finish) != 1:
-        raise ValueError("The shared install moved")
-    release = definition(simple, "void xp_native_simple_band_release(void* ptr)")
-    tail = release[release.rindex("  owner->frame.publishRecord();"):release.rindex("}")]
-    (work / "native.inc").write_text("\n".join([
-        services,
-        """static uint8_t paintedValid(void*, uint32_t handle, uint32_t generation) { return handle && generation == 1; }
-static void paintedResource(void*, const XpGlyphTarget*, const XpUiCommand* c, XpUiRect) { note("paint", c->resource); }
-static void* prepare(XpSimpleScreen screen, const XpUiScene* scene, void* operands) {
-  const XpUiPaint paint{nullptr, nullptr, nullptr, paintedValid, paintedResource};
-  const auto* resources = &paint;""",
-        delivery + guard + owner + "  switch (screen) {\n" + arm + "    default:\n      abort();\n  }\n" +
-        finish + "  return owner.release();\n}",
-        "static void releaseFrame(SimpleBands* owner) {\n" + tail.replace("#endif\n", "") + "}\n"]))
-    view = (ROOT / "rust/crates/xp-ui/src/utility/view.rs").read_text()
-    (work / "layout.rs").write_text(definition(view, "pub struct Layout {").replace("pub struct", "#[repr(C)]\npub struct"))
+APP = ROOT / "rust/crates/xp-ffi/src/app"
+UI = ROOT / "rust/crates/xp-ui/src"
+FRAME = HERE.parent / "p33/frame.rs"
+# Shipping modules by their place in the crate `app`.
+MODULES = ("scene/slot", "scene/kept", "scene/kept_list", "scene/list/layered", "scene/list/layers",
+           "scene/list/leaves", "scene/list/memo", "scene/list/sleep_copy", "presentation_source",
+           "startup/replay", "startup/replay/dialog", "startup/replay/dialog/kept", "keyboard/replay")
+# Host pointers need larger blocks. The firmware build checks the real sizes.
+SIZES = {
+    "scene/list/layered": (("const FRAME_BYTES: usize = 248;", "const FRAME_BYTES: usize = 1024;"),
+                           ("const FROZEN_BYTES: usize = 76;", "const FROZEN_BYTES: usize = 1024;")),
+    "startup/replay": (("const _: () = assert!(size_of::<Binding>() == 12 && size_of::<Delivery>() == 16);\n", ""),
+                       ("    assert!(size_of::<Message>() == size_of::<[Command; 2]>());\n    assert!(align_of::<Message>() == align_of::<Command>());\n", "")),
+}
+WORLD = (
+    ("mod xp_core {\n", "mod xp_core {\n    pub mod i18n {\n        pub mod ids {\n" + "".join(
+        f"            pub const {name}: u16 = {i + 1};\n" for i, name in enumerate(
+            ("STR_CRASH_TITLE", "STR_BACK", "STR_SELECT", "STR_DIR_UP", "STR_DIR_DOWN", "STR_DELETE_ITEM_CONFIRM",
+             "STR_CANCEL", "STR_CONFIRM"))) + "        }\n    }\n"),
+    ("pub mod scene;\n}", "pub mod scene;\n    pub mod utility {\n        pub const TITLE: u32 = 1;\n"
+     "        pub const FOOTER: u32 = 9;\n    }\n    include!(\"keys.rs\");\n}"),
+    ("    pub struct App {\n", "    include!(\"world.rs\");\n    pub struct App {\n        pub navigation: Navigation,\n"),
+    ("    pub mod abi {\n", "    pub mod abi {\n        pub use super::Resources;\n"),
+    ("            pub unsafe fn text(&self)", "            pub fn from_terminated(bytes: &[u8]) -> Self {\n"
+     "                Self::from_bytes(&bytes[..bytes.len() - 1])\n            }\n            pub unsafe fn text(&self)"),
+    ("    pub mod hints {\n", "    pub mod hints {\n        pub unsafe fn paint(r: &crate::app::Resources, labels: &[crate::app::abi::Text],\n"
+     "                clip: Option<crate::xp_ui::scene::Rect>) {\n            assert!(clip.is_some());\n"
+     "            paint_ordered(r, labels, None, false)\n        }\n"),
+    ("        pub mod children {\n", "        pub use super::percent::{percent_leaf, percent_page};\n        pub mod children {\n"),
+    ("    pub mod scene {\n", "    pub mod scene {\n        pub mod kept;\n        pub mod kept_list;\n        pub mod slot;\n        pub struct Painted<'a>(&'a ());\n"
+     "        pub unsafe fn xp_native_simple_band_prepare<A, B, C>(_: super::SimpleScreen, _: *const u8, _: A, _: B, _: C, _: *mut std::ffi::c_void) {\n"
+     "            unreachable!()\n        }\n"),
+    ("            pub mod layers;\n", "            pub use crate::app::presentation_source::{Operations, Replay, Rows, Use};\n"
+     "            pub mod memo;\n            pub mod layers;\n"),
+    ("            unsafe fn xp_native_source_publish(source: *const c_void) {\n",
+     "            pub unsafe fn xp_native_source_publish(source: *const c_void) {\n                crate::app::publish(source);\n"),
+    ("event(format_args!(\"publish{}\", source as usize));", "event(\"publish\");"),
+    ("            unsafe fn xp_native_splash_adopt(", "            pub unsafe fn xp_native_splash_adopt("),
+    ("                assert_eq!(out as usize, 0x55);\n                world(|w| w.adopted = (frame, operations));\n",
+     "                crate::app::adopt(out, frame, operations);\n"),
+    ("            unsafe fn target() -> Target {", "            pub unsafe fn target() -> Target {"),
+    ("            mod record {\n", "            pub mod record {\n                pub unsafe fn space(font: i32) {\n"
+     "                    event(format_args!(\"space{font}\"));\n                }\n"),
+    ("let mut plan = plan(world(|w| w.list))?;", "let mut plan = plan(crate::app::ink(scene.commands))?;"),
+    ("                        for c in scene.commands.iter().filter(|c| c.resource != 0) {\n"
+     "                            assert!(valid(recorder.context, c.resource, 1));\n"
+     "                            assert!(!valid(recorder.context, c.resource, 2));\n",
+     "                        for c in scene.commands.iter().filter(|c| c.resource != 0 || c.kind == 3) {\n"
+     "                            if c.resource != 0 && !valid(recorder.context, c.resource, c.generation) {\n"
+     "                                return Err(Refusal::Request);\n                            }\n"
+     "                            let text = &scene.text[usize::from(c.text_start)..][..usize::from(c.text_len)];\n"),
+    ("if !paint(recorder.context, &mut *plan, c, clip, std::ptr::null(), 0) {",
+     "if !paint(recorder.context, &mut *plan, c, clip, text.as_ptr(), text.len()) {"),
+)
+FAULTS = (
+    ("a record that is not empty before the end", "scene/slot", "        receipt: Receipt::default(),\n        status: None,\n    });\n    let style",
+     "        receipt: slot.read().receipt,\n        status: None,\n    });\n    let style"),
+    ("a message that is published after a part", "startup/replay", "publish: Publish::Complete,", "publish: Publish::Always,"),
+    ("a crash that is not published after a part", "startup/replay", "publish: Publish::Always,", "publish: Publish::Complete,"),
+    ("a published record without its receipt", "scene/slot", "            (*self.slot).receipt = shown.receipt;\n", ""),
+    ("a parent that ends before the panel", "scene/slot", "        _below: below,\n",
+     "        _below: { drop(below); None },\n"),
+    ("a dialog without its parent", "scene/slot", "        below: below\n            .as_mut()\n            .and_then(|rows| Below::new(ptr::from_mut(&mut **rows).cast())),\n",
+     "        below: None,\n"),
+    ("a copy of another screen", "scene/slot", "    if !xp_native_simple_current(slot.cast()) {\n        return false;\n    }\n", ""),
+    ("a header that samples its status again", "scene/slot", "        status: (*slot).status,\n    };\n    let published",
+     "        status: None,\n    };\n    let published"),
+    ("a crash report of another screen", "startup/replay", "out.is_null() || !xp_native_simple_current(slot)", "out.is_null()"),
+    ("a message that lends its live text to sleep", "startup/replay", "if repeat && !out.is_null() {", "if false {"),
+    ("a message at another line", "startup/replay", "                y: label.y,\n", "                y: 0,\n"),
+    ("a parent below a full dialog", "startup/replay/dialog", "        facts.parent = ptr::null_mut();\n", ""),
+    ("a parent that sleep cannot repeat", "startup/replay/dialog", "capture_parent(&facts, rows, true)", "capture_parent(&facts, rows, false)"),
+    ("a kept question without the painted row", "startup/replay/dialog", "S::keep(layout, body, selection);", "S::keep(layout, body, 0);"),
+    ("an interval that is kept", "startup/replay/dialog", "retiring.filter(|_| parent.is_null())", "retiring"),
+    ("a dialog that is not forgotten", "startup/replay/dialog", "    S::retire(layout);\n    parent", "    parent"),
+    ("the title is borrowed", "startup/replay/dialog/kept", "        ptr::copy_nonoverlapping(bytes.as_ptr(), copy.as_ptr(), bytes.len());\n        Some(Self(copy))",
+     "        dealloc(copy.as_ptr(), Layout::for_value(bytes));\n        Some(Self(NonNull::new_unchecked(text.cast_mut())))"),
+    ("the title leaks", "startup/replay/dialog/kept", "            dealloc(self.0.as_ptr(), layout);\n", "            let _ = layout;\n"),
+    ("another button is selected", "startup/replay/dialog/kept", "shown.selection,", "1 - shown.selection,"),
+    ("a refused title is an empty question", "startup/replay/dialog/kept", "    if let Some(title) = Title::copy(body) {",
+     "    let title = Title::copy(body).or_else(|| Title::copy(c\"\".as_ptr().cast()));\n    if let Some(title) = title {"),
+    ("the picture of another keyboard", "keyboard/replay", "keyboard.host().object.as_ptr() != raw", "false"),
+    ("a keyboard with a new header", "keyboard/replay", "                status: image.status,\n", "                status: None,\n"),
+    ("keys without the font of their tips", "keyboard/replay", "            let _files = record::space(paint::small_font());\n", ""),
+)
 
 
-def rustc(*args, lints="-Dwarnings"):
-    subprocess.run(["rustc", "--edition=2021", lints, *args], check=True, cwd=ROOT / "rust")
+def write(work, fault=None):
+    texts = {name: (APP / f"{name}.rs").read_text() for name in MODULES}
+    for name, changes in SIZES.items():
+        for change in changes:
+            texts[name] = replace_once(texts[name], *change)
+    if fault:
+        texts[fault[0]] = replace_once(texts[fault[0]], *fault[1:])
+    texts["startup/replay/menu"] = ""
+    # The doubles are more visible than the shipping types.
+    texts["presentation_source"] = texts["presentation_source"].replace("pub(in crate::app)", "pub")
+    texts["scene/list/tests"] = (HERE / "tests.rs").read_text()
+    for name, text in texts.items():
+        at = work / "app" / f"{name}.rs"
+        at.parent.mkdir(parents=True, exist_ok=True)
+        at.write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", text))
+    (work / "xp_ui").mkdir()
+    (work / "xp_ui/scene.rs").write_text((UI / "scene.rs").read_text())
+    (work / "app/scene/list/progress.rs").write_text(
+        re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", (APP / "scene/list/progress.rs").read_text()))
+    (work / "display_source.rs").write_text((ROOT / "rust/crates/xp-ffi/src/display/source.rs").read_text())
+    main = FRAME.read_text()
+    listing = main.index("            type Raw = *mut c_void;\n            pub type Use")
+    main = main[:listing] + "            type Raw = *mut c_void;\n" + main[main.index("            unsafe fn freeink_x3_abandon_band"):]
+    for change in WORLD:
+        main = replace_once(main, *change)
+    for name in ("world.rs", "keys.rs"):
+        main = main.replace(f'include!("{name}");', (HERE / name).read_text())
+    (work / "main.rs").write_text(main)
 
 
-def run(work, record=None, services=None):
-    extract(work, services or shipping())
-    # Native.cpp includes its neighbours first, so it must stand next to the generated files.
-    for name in ("probe.rs", "device.rs", "Native.cpp"):
-        (work / name).write_text((HERE / name).read_text().replace("../../../rust", str(ROOT / "rust")))
-    (work / "recipe.rs").write_text(record or recipe())
-    rustc("--target", "riscv32imc-unknown-none-elf", "--crate-type=lib", "--emit=metadata",
-          work / "device.rs", "-o", work / "libdevice.rmeta")
-    library = work / "libprobe.a"
-    rustc("--crate-type=staticlib", "-Cpanic=abort", "-Cdebug-assertions=on", work / "probe.rs", "-o", library)
-    exe = work / "dialog"
-    subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-UNDEBUG", "-DFREEINK_DEVICE_X3=1",
-                    "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "rust/crates/xp-ffi/include",
-                    "-I", ROOT / "freeink-sdk/libs/ui/FreeInkUI/include", "-I", work, "-I", H9,
-                    work / "Native.cpp", library, "-ldl", "-pthread", "-o", exe], check=True)
-    result = subprocess.run([exe], capture_output=True, encoding="utf-8", timeout=120)
-    if result.returncode:
-        raise SystemExit(f"exit {result.returncode}\n{result.stderr}")
-    expected = (HERE / "native.golden").read_text().splitlines(True)
-    actual = result.stdout.splitlines(True)
-    if expected != actual:
-        raise SystemExit("".join(unified_diff(expected, actual, "native.golden", "Rust")))
-    return result.stdout
+QR_FAULTS = (
+    ("a QR bitmap that ends before the plan", "    let image = Image {\n        bits: bits.as_ptr(),",
+     "    let raw = bits.as_ptr();\n    drop(bits);\n    let image = Image {\n        bits: raw,"),
+    ("an encoder that fails", "    ) {\n        return false;\n    }\n", "    ) {}\n"),
+)
+
+
+def codes(work, *changes):
+    """The recorder of the QR code has its own small world, qr.rs."""
+    text = (APP / "qr_plan.rs").read_text()
+    for old, new in zip(changes[::2], changes[1::2]):
+        text = replace_once(text, old, new)
+    text = text.replace("pub(super)", "pub")
+    (work / "app").mkdir(parents=True)
+    (work / "app/qr_plan.rs").write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", text))
+    (work / "main.rs").write_text((HERE / "qr.rs").read_text())
+    subprocess.run(["rustc", "--edition=2021", "-Cdebug-assertions=on", "-Awarnings", work / "main.rs", "-o",
+                    work / "codes"], check=True)
+    return subprocess.run([work / "codes"], capture_output=True, encoding="utf-8", timeout=30)
+
+
+def run(work, fault=None):
+    write(work, fault)
+    exe = work / "records"
+    subprocess.run(["rustc", "--edition=2021", "-Cdebug-assertions=on", "-Awarnings", '--cfg=feature="display-uc8253"',
+                    work / "main.rs", "-o", exe], check=True, capture_output=bool(fault))
+    return subprocess.run([exe], capture_output=True, encoding="utf-8", timeout=30)
 
 
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
-        print(run(Path(directory).resolve()).splitlines()[-1])
+        work = Path(directory)
+        (work / "shipping").mkdir()
+        result = run(work / "shipping")
+        if result.returncode:
+            raise SystemExit(result.stdout + result.stderr)
+        print(result.stdout, end="")
+        result = codes(work / "qr")
+        if result.returncode:
+            raise SystemExit(result.stdout + result.stderr)
+        print(result.stdout, end="")
+        if "--faults" in sys.argv[1:]:
+            def reject(index):
+                copy = work / str(index)
+                copy.mkdir()
+                return run(copy, FAULTS[index][1:]).returncode
+
+            with ThreadPoolExecutor(4) as pool:
+                accepted = 0
+                for fault, code in zip(FAULTS, pool.map(reject, range(len(FAULTS)))):
+                    print("Rejected:" if code else "ACCEPTED:", fault[0])
+                    accepted += not code
+                for index, (name, *changes) in enumerate(QR_FAULTS):
+                    code = codes(work / f"qr{index}", *changes).returncode
+                    print("Rejected:" if code else "ACCEPTED:", name)
+                    accepted += not code
+            raise SystemExit(bool(accepted))

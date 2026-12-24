@@ -1,4 +1,7 @@
-"""Exercise the X3 floating interval's admission of a suspended settings list."""
+"""Exercise the X3 floating interval's admission of a suspended settings list.
+
+replay_ownership/p25 runs the dialog above it.
+"""
 import os
 from pathlib import Path
 import subprocess
@@ -13,14 +16,10 @@ from extract import definition
 
 def main():
     adapter = (ROOT / "src/activities/RustActivityAdapter.cpp").read_text()
-    chrome = (ROOT / "src/components/SimpleScreenPresentation.cpp").read_text()
     with TemporaryDirectory() as directory:
         work = Path(directory)
         (work / "capture.inc").write_text(
             definition(adapter, "bool RustActivityAdapter::captureDialogUnderlay("))
-        (work / "dialog.inc").write_text(
-            definition(chrome, "static bool captureDialogParent(") + "\n" +
-            definition(chrome, "static bool recordDialog("))
         exe = work / "interval"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-I", work,
                         HERE / "IntervalUnderlay.cpp", "-o", exe], check=True)

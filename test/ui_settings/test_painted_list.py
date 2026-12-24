@@ -32,8 +32,7 @@ def main(root):
         subprocess.run(['rustc', '--edition=2021', '--crate-type=staticlib', '-Cpanic=abort',
                         out / 'probe.rs', '-o', lib], cwd=root / 'rust', check=True)
         simple = (root / 'src/components/SimpleScreenPresentation.cpp').read_text()
-        (out / 'binding.inc').write_text(simple[simple.index('struct SimpleDelivery {'):simple.index('  bool prepare(const ListBandPresentation::Receipt&')] +
-                                          '};\n' + simple[simple.index('struct SimpleBinding {'):simple.index('static_assert(sizeof(SimpleBinding)')])
+        (out / 'binding.inc').write_text(simple[simple.index('struct SimpleDelivery {'):simple.index('static_assert(sizeof(SimpleBinding)')])
         subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-I', root / 'rust/crates/xp-ffi/include', '-I', tmp,
                         here / 'PaintedList.cpp', lib, '-ldl', '-pthread', '-o', out / 'test'], check=True)
         subprocess.run([out / 'test'], check=True)

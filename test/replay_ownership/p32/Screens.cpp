@@ -11,17 +11,14 @@ void p32_leave_wifi(const void*);
 void p32_close_wifi(void*);
 uint32_t p32_menu_picture(int selected);
 void p32_leave_menu(const void* commands, uint8_t recorded, int selected);
-void p32_leave_question(void* slot, const char* body, uint8_t selection);
 intptr_t p32_blocks();
 
 size_t p32_receipt() { return sizeof(Receipt); }
 uint8_t p32_angle() { return renderer.angle; }
 void p32_turn(uint8_t angle) { renderer.angle = static_cast<GfxRenderer::Orientation>(angle); }
 }
-static std::string heading = "Delete?";
 static uint32_t title = 3;
 static int modeRows, turned;
-extern "C" const char* p32_heading() { return heading.c_str(); }
 extern "C" uint32_t p32_title() { return title; }
 extern "C" void* xp_mode_rows_create() {
   if (!permit()) return nullptr;
@@ -31,12 +28,6 @@ extern "C" void* xp_mode_rows_create() {
 extern "C" void xp_mode_rows_destroy(void* rows) {
   --modeRows;
   free(rows);
-}
-extern "C" uint32_t p32_question(const char* heading, const char* body, uint8_t selection) {
-  uint32_t sum = selection;
-  for (auto* text : {heading, body})
-    for (; *text; ++text) sum = sum * 31 + uint8_t(*text);
-  return sum;
 }
 extern "C" bool xp_native_simple_current(const void* slot) { return renderer.presentationSource() == slot; }
 extern "C" bool xp_wifi_replay(void*, PresentationSource::Use, void*, DetachedRows*, bool) { return false; }
@@ -82,8 +73,6 @@ struct Activity {
   int kind, seed;
   void* wifi = nullptr;
   std::unique_ptr<uint32_t[]> commands;
-  std::unique_ptr<uint64_t[]> layout;
-  std::string body;
   Receipt* receipt = nullptr;
   int shown = 0;
 
@@ -97,16 +86,10 @@ struct Activity {
       owner = wifi = p32_open_wifi(seed, &slot, &used);
       picture = p32_wifi_picture(wifi);
       replay = xp_wifi_replay;
-    } else if (kind == 1) {
+    } else {
       commands.reset(new uint32_t[6 + sizeof(Receipt) / 4]{});
       owner = slot = commands.get() + (used = 6);
       picture = p32_menu_picture(seed % 5);
-    } else {
-      layout.reset(new uint64_t[sizeof(Receipt) / 8]{});
-      owner = slot = layout.get();
-      used = 9;
-      body = "A book with a long name " + std::to_string(seed);
-      picture = p32_question(heading.c_str(), body.c_str(), seed % 2);
     }
     receipt = static_cast<Receipt*>(slot);
     new (receipt) Receipt{{const_cast<void*>(owner), replay}, {{1, 2, uint16_t(seed), 4, 5, 6, 7}}, 0, used};
@@ -121,7 +104,6 @@ struct Activity {
   void keep() {
     if (kind == 0) p32_leave_wifi(wifi);
     if (kind == 1) p32_leave_menu(commands.get(), 6, seed % 5);
-    if (kind == 2) p32_leave_question(receipt, body.c_str(), seed % 2);
   }
   // Exit: keep the screen, then forget the live source if it is still displayed.
   void leave() {
@@ -131,8 +113,6 @@ struct Activity {
   ~Activity() {
     if (wifi) p32_close_wifi(wifi);
     if (commands) memset(commands.get(), 0xdd, 24 + sizeof(Receipt));
-    if (layout) memset(layout.get(), 0xdd, sizeof(Receipt));
-    std::fill(body.begin(), body.end(), '#');
   }
 };
 static int pictures;
@@ -244,7 +224,7 @@ static void refusedKeep(int kind) {
     reset();
     if (!reached) break;
   }
-  // The Wi-Fi view or the title, and the kept screen itself.
+  // The Wi-Fi view and the kept screen itself.
   assert(refusals == (kind == 1 ? 1 : 2));
 }
 
@@ -270,7 +250,7 @@ static void refusedRedraw(int kind) {
     ++refusals;
   }
   // The owner of the labels and the commands, where the kept screen makes them. Then the frame.
-  assert(refusals == (kind == 2 ? 1 : 3) && pixel(kept()) == shown);
+  assert(refusals == 3 && pixel(kept()) == shown);
   reset();
 }
 
@@ -281,12 +261,10 @@ static void changed(int kind) {
     activity.leave();
   }
   if (kind == 0) keptReceipt().status.values[0] ^= 1;
-  const auto oldHeading = std::exchange(heading, "Remove?");
   const auto oldTitle = std::exchange(title, 4);
   assert(pixel(kept()) == -1);
   DetachedRows rows;
   assert(!kept()->captureDetachedRows(rows) && !rows);
-  heading = oldHeading;
   title = oldTitle;
   reset();
 }
@@ -311,7 +289,7 @@ static void hidden(int kind) {
   {
     Activity activity(kind, 2);
     xp_native_source_publish(&list);
-    if (kind < 2) activity.leave();  // The dialog's own caller compares its layout, see p25.
+    activity.leave();
     assert(!kept() && renderer.displayedSource() == &list);
     xp_native_source_publish(nullptr);
     Receipt foreign{};
@@ -334,7 +312,7 @@ static void hidden(int kind) {
 }
 
 int main() {
-  for (int kind = 0; kind < 3; ++kind) {
+  for (int kind = 0; kind < 2; ++kind) {
     {
       Activity warm(kind, 1);  // The runtime's own first requests.
       renderer.forgetPresentation(&warm.receipt->source);
@@ -349,5 +327,5 @@ int main() {
     popups(kind);
     hidden(kind);
   }
-  puts("Kept Wi-Fi list, transfer menu and delete question: 8 groups each passed");
+  puts("Kept Wi-Fi list and transfer menu: 8 groups each passed");
 }

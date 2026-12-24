@@ -120,17 +120,15 @@ mod app {
     }
     pub mod startup {
         pub mod replay {
-            pub mod dialog {
-                use crate::Raw;
-                extern "C" {
-                    pub fn xp_native_dialog_begin(
-                        layout: Raw,
-                        heading: *const u8,
-                        body: *const u8,
-                        selection: u8,
-                        out: Raw,
-                    ) -> *const core::ffi::c_void;
-                }
+            use crate::Raw;
+            extern "C" {
+                pub fn xp_native_dialog_begin(
+                    layout: Raw,
+                    heading: *const u8,
+                    body: *const u8,
+                    selection: u8,
+                    out: Raw,
+                ) -> *const core::ffi::c_void;
             }
         }
     }

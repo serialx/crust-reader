@@ -227,10 +227,7 @@ int main(int argc, char** argv) {
   resources.buffer_release = [](XpAppMemoryDomain, uint8_t* data) { free(data); };
   resources.paint_scene = [](const XpUiScene* s, const XpUiPaint* p) -> uint8_t {
     if (!releaseBands) return paintAppFallback(s, p);
-    const XpSimpleScreen kind = screen == Screen::Message    ? XP_SIMPLE_MESSAGE
-                                : screen == Screen::Interval ? XP_SIMPLE_DIALOG
-                                                             : static_cast<XpSimpleScreen>(screen);
-    return paintReleaseOwner(kind, s, p, guard);
+    return paintReleaseOwner(static_cast<XpSimpleScreen>(screen), s, p, guard);
   };
   resources.refresh = [](uint8_t) {
     checkAppPublicationBeforeRefresh();
@@ -291,12 +288,7 @@ int main(int argc, char** argv) {
   if (releaseBands) {
     if (guard) {
       runReleaseOwner(renderer, [&] {
-        const char* name = screen == Screen::Keyboard   ? "Keyboard"
-                           : screen == Screen::Settings ? "Settings"
-                           : screen == Screen::Network  ? "Network"
-                           : screen == Screen::Message  ? "StartupMessage"
-                                                        : "Confirmation";
-        sdGuard::begin(renderer, name, renderer.getScreenWidth());
+        sdGuard::begin(renderer, screen == Screen::Settings ? "Settings" : "Network", renderer.getScreenWidth());
         render();
         sdGuard::finish();
       });

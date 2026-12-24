@@ -4,14 +4,9 @@
 #include <new>
 
 namespace {
-enum { XP_UI_CLEAR, XP_UI_FILL };
 struct XpUiCommand {
   alignas(void*) int kind;
   int reserved[7];
-};
-struct XpUiScene {
-  const XpUiCommand* commands;
-  unsigned command_count;
 };
 struct DetachedRows {};
 struct PresentationSource {
@@ -44,40 +39,11 @@ bool captureSuspendedList(int renderer, const XpUiCommand* commands, const Recei
   ++captures;
   return available;
 }
-bool captureRestoredPercentPage(const void*, DetachedRows&, bool) {
-  assert(false);
-  return false;
-}
-
 #include "capture.inc"
 
-struct SimpleBands {
-  struct Frame {
-    bool installed = false;
-    bool floating = false;
-    void record(const Receipt&) { installed = true; }
-    void useDetachedUnderlay(DetachedRows&) { floating = true; }
-  } frame;
-  DetachedRows underlay;
-  const char* name = nullptr;
-};
-struct DialogBinding {
-  struct {
-    void* slot;
-    void (*replay)();
-  } source;
-  const void* parent;
-};
-#include "dialog.inc"
-
-bool record(const PresentationSource* source, int kind = XP_UI_FILL) {
-  SimpleBands bands;
-  XpUiCommand first{kind};
-  alignas(Receipt) unsigned char storage[sizeof(Receipt)];
-  const bool ok = recordDialog(bands, {&first, 1}, {{storage, [] {}}, source}, false);
-  assert(bands.frame.installed == ok);
-  assert(bands.frame.floating == (ok && kind != XP_UI_CLEAR));
-  return ok;
+bool capture(const PresentationSource* source) {
+  DetachedRows rows;
+  return RustActivityAdapter::captureDialogUnderlay(source, rows);
 }
 }  // namespace
 
@@ -86,19 +52,15 @@ int main() {
   XpPaintedList list{commands, 5};
   auto* receipt = new (commands + 3) Receipt{{nullptr, nullptr}, 3};
   auto* source = &receipt->source;
-  assert(!record(nullptr));
-  assert(!record(source));
+  assert(!capture(nullptr));
+  assert(!capture(source));
   source->owner = &list;
   list.capacity--;
-  assert(!record(source));
+  assert(!capture(source));
   assert(captures == 0);
   list.capacity++;
-  assert(record(source));
-  DetachedRows repeat;
-  assert(captureDialogParent(false, source, repeat, true));
+  assert(capture(source));
   available = false;
-  assert(!record(source));
-  assert(!captureDialogParent(false, source, repeat, true));
-  assert(record(nullptr, XP_UI_CLEAR));
-  assert(captures == 4);
+  assert(!capture(source));
+  assert(captures == 2);
 }

@@ -194,10 +194,9 @@ uint8_t paintReleaseOwner(unsigned screen, const XpUiScene* scene, const XpUiPai
   display.pixels.fill(0xa7);
   const auto prior = display.pixels;
   const auto kind = XpSimpleScreen(screen);
-  const char* title = kind == XP_SIMPLE_KEYBOARD ? "Keyboard" : nullptr;
   freezingReleaseResources = true;
   auto* owner = static_cast<release_fixture::SimpleBands*>(
-      release_fixture::xp_native_simple_band_prepare(kind, title, 0, scene, resources, nullptr));
+      release_fixture::xp_native_simple_band_prepare(kind, nullptr, 0, scene, resources, nullptr));
   freezingReleaseResources = false;
   assert(owner && display.source && display.pixels == prior);
   if (!guard)

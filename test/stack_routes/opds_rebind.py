@@ -17,7 +17,7 @@ def rebind_opds(routes, one, bind, proof, slot):
     failed = one("OpdsStorage::make()::{lambda(int, bool)", "::_FUN(")
     status = one("XP_SETTINGS_STORAGE::{lambda(void*, bool)", "::_FUN(")
     slot(editor[-1], failed, "XP_OPDS_STORAGE", 20, "src/OpdsServerStore.cpp: OpdsStorage.failed")
-    slot(folder[-1], status, "XP_SETTINGS_STORAGE", 2, "src/CrossPointSettings.cpp: XP_SETTINGS_STORAGE.end")
+    slot(folder[-1], status, "XP_SETTINGS_STORAGE", 1, "src/CrossPointSettings.cpp: XP_SETTINGS_STORAGE.end")
     seen = []
     for label, route in routes.items():
         chain = route["segments"]
@@ -41,7 +41,7 @@ def rebind_opds(routes, one, bind, proof, slot):
                 # first-use settings mutex allocation instead.
                 init = one("XP_SETTINGS_STORAGE::{lambda(void*, XpStoreSink*", "::_FUN(")
                 slot(folder[-1], init, "XP_SETTINGS_STORAGE", 0, "src/CrossPointSettings.cpp: XP_SETTINGS_STORAGE.begin")
-                path.extend([init, "PersistableStore<CrossPointSettings>::getInstance()", "pthread_mutex_init"])
+                path.extend([init, "pthread_mutex_init"])
                 path.extend(chain[chain.index("malloc"):])
         elif settings:
             path.extend([save, "xp_store_rows_save"])

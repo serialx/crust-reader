@@ -47,7 +47,16 @@ mod dictionary {
         if build { request.code } else { u8::from(request.needs_index) }
     }
     pub unsafe fn xp_dictionary_lookup(request: &Request) -> u8 { request.code }
+    // Home does not list the dictionary folders.
+    pub mod registry {
+        pub enum Registry {}
+        pub unsafe fn xp_dictionary_registry(_: *const Registry, _: *const u8, _: usize, _: bool) -> bool {
+            panic!("unexpected dictionary scan in Home")
+        }
+    }
 }
+#[path = "../../../rust/crates/xp-ffi/src/i18n.rs"]
+mod i18n;
 #[path = "../../../rust/crates/xp-ffi/src/section_cache.rs"]
 mod section_cache;
 #[path = "../../../rust/crates/xp-ffi/src/library.rs"]
@@ -118,6 +127,14 @@ mod plugin {
         pub(crate) fn after_join() {
             panic!("unexpected plugin drain in Home")
         }
+    }
+    // Home does not load the settings, which can look for plugins.
+    pub enum Locations {}
+    pub struct Roots;
+    #[allow(non_upper_case_globals)]
+    pub static xp_plugin_roots: Roots = Roots;
+    pub unsafe fn xp_plugin_scan(_: *const Locations, _: bool) -> bool {
+        panic!("unexpected plugin scan in Home")
     }
     // This fixture traps plugin queries; the reader-menu composition supplies the live table.
     pub enum Subscriber {}

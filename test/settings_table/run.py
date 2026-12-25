@@ -5,6 +5,7 @@ golden.txt holds what the C++ table of the parent printed: for each row the
 name, key, group, kind, choices, limits, field offset, flags and the effect of
 each choice, for loading, saving, the settings screens and the web page. The
 Rust table prints the same text in rust/crates/xp-ui/tests/settings_table.rs.
+Board.cpp checks that src/SettingsBoard.cpp reports the facts of each board.
 Lines that start with "=" or "+" carry a hash: "=" is a real board, "+" stands
 for 64 combinations of the run-time facts.
 """
@@ -122,8 +123,28 @@ def flags(include, family):
               'freeink-sdk/libs/hardware/BoardConfig/include', 'rust/crates/xp-ffi/include'])]
 
 
+def live_board(include):
+    """The current SettingsBoard.cpp, with the hardware of Stubs.h."""
+    live = include.parent / 'live'
+    (live / 'util').mkdir(parents=True, exist_ok=True)
+    (live / 'CrossPointSettings.h').write_text((ROOT / 'src/CrossPointSettings.h').read_text())
+    (live / 'util/PluginLocations.h').write_text(
+        '#pragma once\n#include <xp_plugin.h>\n#include <vector>\nnamespace PluginLocations {\nstruct Entry {};\n'
+        'inline void beginScan(void*, const char* const*, XpPluginLocationOps*) {}\n'
+        'inline size_t finishScan(void*) { return 0; }\n}\n')
+    settings = (ROOT / 'src/CrossPointSettings.cpp').read_text()
+    facts = [re.search(rf'^\w+ CrossPointSettings::{name}\(\) {{.*?^}}\n', settings, re.M | re.S).group()
+             for name in ['fadingFixSupported', 'hasPowerDoubleClick', 'defaultDoublePwrBtn']]
+    (live / 'SettingsBoard.inc').write_text((ROOT / 'src/SettingsBoard.cpp').read_text() + ''.join(facts))
+    return live
+
+
 def golden(build):
     include = prepare(build)
+    live = live_board(include)
+    boards = [(build / f'board-{family}', subprocess.Popen(
+        [*cxx_command(), f'-I{live}', *flags(include, family), str(HERE / 'Board.cpp'), '-o',
+         str(build / f'board-{family}')])) for family in FAMILIES]
     jobs = []
     for family in FAMILIES:
         exe = build / f'oracle-{family}'
@@ -135,7 +156,14 @@ def golden(build):
     with ThreadPoolExecutor(4) as pool:
         text = pool.map(lambda job: subprocess.run(
             [job[1], job[0], *(['full'] if job[0] in FULL else [])], check=True, capture_output=True, text=True).stdout, jobs)
-    return ''.join(text)
+    text = ''.join(text)
+    expected = re.findall(r'^= (\S+ \w+) files=0', text, re.M)
+    for (exe, job), family in zip(boards, FAMILIES):
+        assert job.wait() == 0, f'{family}: SettingsBoard.cpp does not compile'
+        for row in subprocess.run([exe, family], check=True, capture_output=True, text=True).stdout.splitlines():
+            assert row == expected.pop(0), f'SettingsBoard.cpp: {row}'
+    assert not expected
+    return text
 
 
 def main():

@@ -129,7 +129,6 @@ extern "C" const XpSettingsStorage XP_SETTINGS_STORAGE = {
       *sink = {nullptr, [](void*, const uint8_t*, size_t) { return true; }};
       *file = {nullptr, [](void*, uint32_t) { return false; }};
     },
-    [](XpSettingsValue*, size_t, XpStoreSettings*, const uint8_t**, const void**) { return SIZE_MAX; },
     [](void*, bool ok) { assert(!ok); }};
 
 #include "I18nKeys.h"

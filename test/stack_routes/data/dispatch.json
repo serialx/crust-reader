@@ -1758,7 +1758,7 @@
     "source": "src/CrossPointSettings.cpp: XP_SETTINGS_STORAGE.begin and end",
     "targets": [
       "XP_SETTINGS_STORAGE::{lambda(void*, XpStoreSink*, XpStorePersistOps*)#1}::_FUN(void*, XpStoreSink*, XpStorePersistOps*)",
-      "XP_SETTINGS_STORAGE::{lambda(void*, bool)#3}::_FUN(XP_SETTINGS_STORAGE, bool)"
+      "XP_SETTINGS_STORAGE::{lambda(void*, bool)#2}::_FUN(XP_SETTINGS_STORAGE, bool)"
     ]
   },
   "xp_ffi::settings::sync::editor::save": {

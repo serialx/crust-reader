@@ -131,11 +131,6 @@ std::vector<Entry> scanPlugins() {
                 plugins.end());
   return plugins;
 }
-bool anyPluginInstalledOnDisk() {
-  Scan scan(ROOTS);
-  const auto ops = scan.api();
-  return xp_plugin_scan(&ops, true);
-}
 std::string findPluginDirOnDisk(const char* name) { return find(name, true, false); }
 bool isPluginQuarantined(const std::string& dir) { return Storage.exists((dir + "/" + INSTALL_MARKER).c_str()); }
 std::string findPluginDir(const char* name) { return find(name, SETTINGS.pluginsEnabled, true); }

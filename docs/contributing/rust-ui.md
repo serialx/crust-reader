@@ -232,11 +232,19 @@ font correction before resuming the continuation under that lock. A failed
 write leaves the edit active. Returning to the reader overlay still has its
 own save. The runtime and clock slots apply the native values first.
 `XP_SETTINGS_STORAGE` holds the existing store mutex while
-Rust borrows the field offsets and BLE config and streams JSON to the native
-file buffer. Only the initialized prefix of 96 descriptors is used. Overflow
-or an unsupported direct secret field fails the save before the file write.
-KOReader credentials have their own store. Their web accessors have no
-settings field and are excluded from this walk.
+Rust streams JSON to the native file buffer.
+
+The list of all settings is one constant table,
+`rust/crates/xp-ui/src/settings/table.rs`. A row has the key in
+`settings.json`, the name, group, choices or limits, the field and the
+conditions for the file, the screens and the web page. The row order is the
+order in the file. The values stay in the C++ `CrossPointSettings`, because
+much C++ code still reads them. `xp_settings_table.h` lists each field with its
+offset and size. `src/SettingsBoard.cpp` checks them against the class, and
+`settings/table/record.rs` checks them against the Rust offsets, both when
+compiling. `src/SettingsBoard.cpp` also reports what the board has.
+KOReader credentials have their own store. Their rows have no field and are
+excluded from the file.
 
 A disabled BLE tick still records the scene/visit, consumes connect and paint
 requests, cancels pending starts, and attempts radio shutdown. It then clears

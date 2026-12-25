@@ -71,7 +71,6 @@ void keepPlugin(void*, size_t, size_t);
 // global Plugin System switch and installation quarantine so recovery can still
 // detect pre-existing or interrupted plugin directories.
 std::vector<Entry> scanPluginsOnDisk();
-bool anyPluginInstalledOnDisk();
 std::string findPluginDirOnDisk(const char* name);
 bool isPluginQuarantined(const std::string& dir);
 

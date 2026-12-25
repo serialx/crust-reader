@@ -17,9 +17,8 @@ static unsigned saves;
 extern "C" const XpSettingsStorage XP_SETTINGS_STORAGE = {
     [](void*, XpStoreSink* sink, XpStorePersistOps* file) {
       *sink = {nullptr, [](void*, const uint8_t*, size_t) { return true; }};
-      *file = {nullptr, [](void*, uint32_t) { return true; }};
+      *file = {nullptr, [](void*, uint32_t) { return false; }};
     },
-    [](XpSettingsValue*, size_t limit, XpStoreSettings*, const uint8_t**, const void**) { return limit + 1; },
     [](void*, bool ok) {
       assert(!ok);
       ++saves;

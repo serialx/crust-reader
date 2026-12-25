@@ -114,7 +114,12 @@ import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O
 import XP_FRONTLIGHT_PANEL # Borrow live settings fields and static masks, sample capabilities, set warmth, promote refresh and log. No callback into Rust.
 import XP_KO_STORAGE # Borrow credential fields, apply validated edits, lock and lend the existing file sink until end. No Rust targets.
 import XP_SECTION_PHYSICAL # Borrow settings and schema labels, read dictionary and plugin directories, update UI font bookkeeping, disconnect Wi-Fi and prepare restart. No Rust targets.
-import XP_SETTINGS_STORAGE # Borrow settings fields, lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.
+import XP_SETTINGS_STORAGE # Lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.
+import xp_settings_record # Address of the first field of the live settings. No callbacks.
+import xp_settings_board # Sample the build flags and hardware facts of the settings table. No callbacks.
+import xp_settings_plugins_begin # Native directory services for one plugin scan. No Rust function is passed in.
+callback xp_settings_plugins_begin # Writes a native plugin scan descriptor. No Rust function is passed in.
+import xp_settings_plugins_end # Close the folders and free the names of a plugin scan. No callbacks.
 import XP_SOURCE_COVER # Lend display band status, HAL files, GIF lock and limit, JPEGDEC, PNG scratch, image I/O and diagnostics. No Rust targets.
 import XP_WIFI_STORAGE # Wi-Fi file buffer, HAL I/O, blocking locks, diagnostics, eFuse MAC and mbedTLS. No callback into Rust.
 import XP_WIFI_MUTEX # Allocate and release a private static FreeRTOS mutex for the reader Wi-Fi owner. No Rust callbacks.

@@ -168,7 +168,7 @@ def main():
     if args.record_settings_parent:
         return
     sources = [HERE/'Oracle.cpp', *[args.source/'src'/f'{name}.cpp' for name in ['CrossPointState', 'LcpPassphraseStore', 'RecentBooksStore', 'WifiCredentialStore', 'OpdsServerStore', 'OpdsTokenStore']], args.source/'lib/KOReaderSync/KOReaderCredentialStore.cpp', args.source/'lib/KOReaderSync/KOReaderStorage.cpp', args.source/'lib/Serialization/PersistableStore.cpp', args.source/'lib/Serialization/ObfuscationUtils.cpp']
-    settings = (args.source/'src/CrossPointSettings.cpp').read_text().replace('\"SettingsList.h\"', '\"StoreTestSettings.h\"').replace('\"ReaderFontSizes.h\"', '\"StoreTestFontSizes.h\"')
+    settings = (args.source/'src/CrossPointSettings.cpp').read_text().replace('\"ReaderFontSizes.h\"', '\"StoreTestFontSizes.h\"')
     settings_source = args.build/'CrossPointSettings.cpp'
     settings_source.write_text(settings)
     # The Rust credential stores (settings/browser.rs) borrow the native
@@ -244,6 +244,12 @@ def main():
                     reference['state'] = state
                     if reference['ok']:
                         reference['file'] = state
+                    # The golden list held a few rows. Save.cpp compares complete files.
+                    rows, file = json.loads(state), result['file']
+                    result['file'] = state if file == result['state'] else file
+                    saved = json.loads(result['state'])
+                    assert rows == {k: saved.get(k) for k in rows}, (kind, i, state, saved)
+                    result['state'] = state
                 if before is not None and not result.get('ok', True) and not reference.get('ok', True):
                     # Syntax errors can be detected earlier by the strict grammar.
                     def normalize(row):

@@ -16,10 +16,12 @@ failure fallback. They compare serialized bytes, state, diagnostic text, storage
 call order, and the JSON
 allocator's allocation sequence and peak during store serialization.
 
-Settings tests use a fixed descriptor list containing each persistence metadata
-shape. They compile the actual settings migrations and BLE JSON helpers, with both
-home-button capability values. Full board-specific SettingsList and settings-screen coverage must run in the
-firmware/O2 checks; these synthetic descriptors do not replace them.
+Settings tests run the table and the migrations in Rust over the live
+`CrossPointSettings`, with both home-button capability values. The golden file
+was captured with a short list of settings, so these cases compare the values
+of those keys only. `Save.cpp` compares complete files.
+[`test/settings_table`](../settings_table/README.md) compares the table for
+every board.
 
 The `opds-credentials` and `lcp-device` modes compare the stores the OPDS
 browser writes. `settings/browser.rs` (compiled for app-test) and
@@ -32,13 +34,19 @@ failing SD write. Device loads also cover missing, empty and malformed
 files. `test/opds_client/compare.py --store-oracle` replays the token
 writes of each OPDS client case through the same mode.
 
-The separate `Save.cpp` oracle uses the production base list with synthetic
-button and touch capabilities. It compares settings and KOReader bytes and
+The separate `Save.cpp` oracle uses a synthetic board with every option that can
+exist together. It compares settings and KOReader bytes and
 storage calls against `settings-parent.json` from `d2d3e5f7`. To reproduce it,
 use the parent source and its app-test archive with `--source` and
 `--record-settings-parent`. The fixture is written under `--build`. The
-candidate also checks every descriptor capacity through 96 and injects
-append and write failures.
+candidate also injects append and write failures.
+
+`load-parent.json.gz` holds what loading does with 7,192 small files: every key
+of the board, and the old keys, each with 37 values, plus the rules that read
+two keys. It was recorded from `6d07ff598` in the same way, with `Save.cpp`,
+`save.py` and `xp_settings_table.h` copied into the parent source. Each row has
+the result, the log lines, whether the file was written again, a hash of the
+file that a save writes afterwards, and the values that differ from the defaults.
 
 The runner links the generated translation unit and exported language metadata;
 it does not parse generated C++ definitions. After the i18n port, the Rust archive

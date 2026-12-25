@@ -1,21 +1,38 @@
+#include <BoardConfig.h>
 #include <HalStorage.h>
+#include <I18n.h>
 
 #include <cstring>
 #include <iostream>
 
-#include "SaveList.h"
-#ifndef SAVE_PARENT
+#include "KOReaderCredentialStore.h"
+#include "Logging.h"
+#ifdef SAVE_PARENT
+#include "CrossPointSettings.h"
+#else
 #include <xp_ui_settings.h>
+
+#include "StoreTestBoard.h"
 #endif
+#include <xp_settings_table.h>
 
 extern "C" {
 volatile uint64_t mbedtls_ct_zero = 0;
 bool xp_test_settings_save();
 }
 
+#ifdef SAVE_PARENT
 namespace PluginLocations {
 bool anyPluginInstalledOnDisk() { return false; }
 }  // namespace PluginLocations
+#endif
+
+#ifndef SAVE_PARENT
+// The build flags that save.py gave the parent.
+constexpr uint32_t SAVE_FACTS = store_test::bit(XP_SETTINGS_FADING_FIX) | store_test::bit(XP_SETTINGS_LIGHT_BUILD) |
+                                store_test::bit(XP_SETTINGS_WARM_BUILD) | store_test::bit(XP_SETTINGS_HAPTIC_BUILD) |
+                                store_test::bit(XP_SETTINGS_SLIDE_BUILD) | store_test::bit(XP_SETTINGS_LIGHT);
+#endif
 
 static bool save() {
 #ifdef SAVE_PARENT
@@ -25,16 +42,29 @@ static bool save() {
 #endif
 }
 
+// Every single-byte field gets another value that loading accepts.
 static void changeAll() {
-  auto change = [](const SettingInfo& field) {
-    if (field.valuePtr) {
-      auto& value = SETTINGS.*field.valuePtr;
-      value = field.type == SettingType::VALUE
-                  ? (value == field.valueRange.min ? field.valueRange.max : field.valueRange.min)
-                  : !value;
-    }
+  struct Range {
+    const char* field;
+    uint8_t min, max;
   };
-  forEachBaseSetting(change);
+  static constexpr Range ranges[] = {{"wordSpacing", 50, 200},         {"screenMargin", 5, 40},
+                                     {"paragraphIndentSpaces", 0, 5},  {"sleepTimeoutMinutes", 1, 31},
+                                     {"frontlightBrightness", 0, 100}, {"frontlightWarmth", 0, 100},
+                                     {"clockUtcOffsetQ", 0, 104},      {"clockTimezone", 0, 255}};
+  auto change = [](const char* field, uint8_t& value) {
+    for (const auto& range : ranges) {
+      if (!strcmp(field, range.field)) {
+        value = value == range.min ? range.max : range.min;
+        return;
+      }
+    }
+    value = !value;
+  };
+#define CHANGE(field, offset, size) \
+  if constexpr (size == 1) change(#field, reinterpret_cast<uint8_t&>(SETTINGS.field));
+  XP_SETTINGS_FIELDS(CHANGE)
+#undef CHANGE
   auto& s = SETTINGS;
   strcpy(s.opdsDownloadFolder, "Books/한글\"");
   strcpy(s.sdFontFamilyName, "Test");
@@ -63,10 +93,39 @@ static void changeAll() {
   remote.bindings[0] = 1;
 }
 
+// Load each input line over the defaults. Print the result, the log and the
+// complete file that a save writes afterwards.
+static int loads() {
+  const size_t size = &SETTINGS.quickResumeSleepScreen + 1 - &SETTINGS.vibration;
+  std::string defaults(reinterpret_cast<const char*>(&SETTINGS.vibration), size);
+  const auto path = SETTINGS.getFilePath();
+  for (std::string line; std::getline(std::cin, line);) {
+    memcpy(&SETTINGS.vibration, defaults.data(), size);
+    store_test::logs.clear();
+    store_test::files[path] = line;
+    std::cout << SETTINGS.loadFromFile();
+    for (const auto& log : store_test::logs) std::cout << '|' << log;
+    std::cout << (store_test::files[path] == line ? "|kept\n" : "|rewritten\n");
+    if (!save()) return 20;
+    std::cout << store_test::files[path] << '\n';
+  }
+  return 0;
+}
+
 int main(int argc, char** argv) {
   if (argc != 2) return 1;
   const std::string mode = argv[1];
+  if (mode == "load" || mode == "load-touch") {
+    store_test::hasHome = mode == "load-touch";
+#ifndef SAVE_PARENT
+    store_test::facts = SAVE_FACTS;
+#endif
+    return loads();
+  }
   store_test::hasHome = mode == "touch";
+#ifndef SAVE_PARENT
+  store_test::facts = SAVE_FACTS;
+#endif
   auto& sync = KOREADER_STORE;
   auto& files = store_test::files;
   const auto settingsPath = SETTINGS.getFilePath();
@@ -90,23 +149,6 @@ int main(int argc, char** argv) {
     sync.setSyncClippings(true);
     sync.setSyncOnSleep(true);
   }
-#ifndef SAVE_PARENT
-  // Probe every smaller capacity as well as the shipping bound. No partial view is valid.
-  uintptr_t storage[12];
-  XpStoreSink sink;
-  XpStorePersistOps file;
-  XP_SETTINGS_STORAGE.begin(storage, &sink, &file);
-  XpStoreSettings tail;
-  XpSettingsValue values[96];
-  const uint8_t* base;
-  const void* ble;
-  const auto count = XP_SETTINGS_STORAGE.fields(values, 96, &tail, &base, &ble);
-  if (!count || count > 96) return 6;
-  for (size_t n = 0; n <= 96; ++n) {
-    if (XP_SETTINGS_STORAGE.fields(values, n, &tail, &base, &ble) != (n < count ? SIZE_MAX : count)) return 7;
-  }
-  XP_SETTINGS_STORAGE.end(storage, true);
-#endif
   store_test::io.clear();
   if (!sync.saveToFile()) return 2;
   for (const auto& op : store_test::io) std::cout << op << '\n';

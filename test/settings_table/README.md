@@ -9,6 +9,8 @@ flags, and what each choice stores. It has the four lists: loading and saving
 
 - `run.py` compiles the pinned parent (`native_oracle/`) with the flags of each
   board family in `platformio.ini` and compares its output with `golden.txt`.
+  It also compiles the current `src/SettingsBoard.cpp` for each family and
+  compares the board facts with the numbers after each board name.
 - `rust/crates/xp-ui/tests/settings_table.rs` prints the same text from the
   Rust table and compares it with the same file.
 

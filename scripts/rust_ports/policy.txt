@@ -910,3 +910,4 @@ import xp_native_list_status # Sample the battery and the clock for the header o
 owned xp_native_list_status xp_hal_clock_format clock # Format the visible header clock.
 owned xp_native_list_status xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_list_status xp_hal_power_battery power # Capture the visible header battery value.
+import xp_native_shape_language # Reads the terminated book language during the call and selects the OpenType language system. No callbacks or retention.

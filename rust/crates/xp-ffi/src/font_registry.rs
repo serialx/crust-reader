@@ -751,6 +751,14 @@ unsafe fn query_descriptor(
 #[cfg(feature = "complex-shaping")]
 extern "C" {
     fn xp_native_shape_scope(begin: bool);
+    fn xp_native_shape_language(bcp47: *const u8);
+}
+/// Shape Indic text in the language of the book, as fonts can draw a script
+/// differently per language. It stays set until the next section layout.
+#[cfg(feature = "complex-shaping")]
+pub(crate) fn shape_language(language: &crate::app::resources::Text) {
+    // Owned text ends with a NUL. The shaper keeps no pointer to it.
+    unsafe { xp_native_shape_language(language.wire().data) };
 }
 #[cfg(feature = "complex-shaping")]
 pub(crate) struct ShapeScope(());

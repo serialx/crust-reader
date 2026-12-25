@@ -140,6 +140,45 @@ keep a full framebuffer in external RAM.
 - **Text Settings.** The X3 preview now prepares the sample in display order.
   This restores missing preview text in Arabic, Persian, Hebrew and Kazakh.
 
+## Indic text
+
+Indic text can look worse in Crust than in CrossPoint 2.1.0. The first item is
+in every Crust release since 2.1.0-crust.1. A repair is planned, without a date.
+
+- **Letters are not joined with most Indic fonts.** This happens on boards
+  without external RAM, such as the X3 and X4, when the shaping table of a
+  `.cpfont` file is larger than 16 KB. The download fonts for Devanagari,
+  Bengali, Gujarati, Odia, Telugu and Kannada have larger tables. Consonants
+  then stay apart with a visible virama, and marks are not placed by the font.
+  Vowel signs still move to the correct side of their consonant. CrossPoint
+  copies a large table to the "spiffs" flash partition and reads it there.
+  Crust does not build that code (`lib/EpdFont/library.json` line 5) and
+  refuses the table (`src/FontShaping.cpp` lines 40 and 85; the limit is in
+  `lib/EpdFont/ComplexShaper.cpp` line 54). Fonts with smaller tables, such as
+  Noto Sans Tamil, are shaped as in CrossPoint.
+- **Pages that an older Crust stored keep the default letter forms.** Up to
+  2.1.0-crust.5, Crust did not use the language of the book for shaping. This is
+  repaired after 2.1.0-crust.5, but a chapter that was laid out before the update
+  is read from its stored pages. A Marathi or Nepali book can therefore still
+  show the default Devanagari forms of the font. **Delete Book Cache** in the
+  Reader Menu lays the book out again. The stored pages do not record the
+  language, as in CrossPoint (`rust/crates/xp-core/src/section/mod.rs` lines 8
+  to 14).
+
+Two other differences are repaired after 2.1.0-crust.5:
+
+- **Indic titles and file names showed as question marks (�)** when **UI Font**
+  was **Default** and the reading font was an Indic `.cpfont` family. Crust now
+  loads the 8, 10 and 12 pt files of that family for interface text, as
+  CrossPoint does (`FALLBACK_PROBES` in
+  `rust/crates/xp-core/src/sdfont/control.rs` line 418).
+- **The language of the book was not used for shaping.** Crust now gives it to
+  the shaper before it lays out a chapter, as CrossPoint does
+  (`rust/crates/xp-ffi/src/app/epub/section_owner/lifecycle.rs` line 546).
+
+The emulator cases `indic-font` compare both repairs: a file list and two pages
+of a Marathi book have the same pixels as in CrossPoint 2.1.0 on the X3 and X4.
+
 ## Plugin catalog when memory runs out
 
 CrossPoint restarts the device when it runs out of memory while it copies
@@ -412,6 +451,10 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   One case is known: on an X3 with a gray 528x792 XTC page and an SD-card UI
   font, a PNG of the full panel is left out and the default sleep screen shows.
   A BMP of the full panel shows there.
+- Most Indic fonts are not fully shaped on the X3 and X4. Marathi and Nepali
+  pages stored by 2.1.0-crust.5 or older can keep the default letter forms until
+  **Delete Book Cache**. Question marks in Indic titles and the unused book
+  language are repaired after 2.1.0-crust.5. See [Indic text](#indic-text).
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

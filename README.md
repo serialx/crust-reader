@@ -107,6 +107,10 @@ Regressions:
   2.1.0-crust.4, the default sleep screen showed instead. In 2.1.0-crust.5 a PNG
   or BMP picture as large as the panel shows, except for
   [a PNG in one case on the X3](docs/crust-differences.md#known-gaps).
+- **Indic text can look worse than in CrossPoint**: most Indic fonts do not join
+  letters on the X3 and X4. Question marks in Indic titles and file names, and the
+  unused book language, are repaired after 2.1.0-crust.5. See the
+  [known differences](docs/crust-differences.md#indic-text).
 
 ## Devices
 

@@ -376,9 +376,9 @@ unsafe fn load(
 }
 unsafe fn setup_bitmap_fallbacks(owner: *const Owner, family: &Family, id: i32, ids: &[i32; 3]) {
     let wanted = family.name();
-    let coverage = control::FALLBACK_PROBES.iter().any(|cp| {
+    let coverage = control::has_fallback_script(|cp| {
         let slot = (*owner).registry.slot(id, 0);
-        !slot.is_null() && crate::font::xp_font_coverage(slot.read(), *cp)
+        !slot.is_null() && crate::font::xp_font_coverage(slot.read(), cp)
     });
     if coverage {
         for (primary, points) in ids.iter().zip(control::UI_POINTS) {

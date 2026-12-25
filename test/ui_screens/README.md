@@ -137,10 +137,11 @@ joins Indic letters.
 - `indic-builtin` has no card font. The built-in font has no Indic letters, so the pages
   show question-mark boxes.
 
-These pictures record the text as it is, not as it should be. CrossPoint 2.1.0 joins the
-letters with the large tables too, uses the Marathi forms of two letters, and shows the
-names of the file and the chapter instead of boxes. A repair of one of these must change
-the pictures.
+The pages use the Marathi forms of the letters U+0932 and U+0936, and the card font also
+draws the names of the file and the chapter. The pictures of `indic-font` and
+`indic-builtin` are as in CrossPoint 2.1.0. Those of `indic-large-font` record the text as
+it is, not as it should be: CrossPoint 2.1.0 joins the letters with the large tables too.
+A repair of this must change the pictures.
 
 `sd-font-clip` selects words with an SD font on pages whose glyphs the next page
 does not have, after the idle prewarm of that next page. `capture.py` also

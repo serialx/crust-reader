@@ -9,7 +9,7 @@ import linked
 import popup_layer as popups
 import replay
 from graph_inventory import png_read_thunk
-from current import CHILD_RESULT, DELIVER, POP_RESULT, bind_reader_record, result_path
+from current import CHILD_RESULT, DELIVER, POP_RESULT, bind_reader_record, result_path, slot_call
 from overlay_rebind import DIALOG_CREATE, DIALOG_OWNER, dialog_lifetimes, inline_binding
 from budgets import check, KEYBOARD, OVERRUN, replay_alias, replay_budgets
 import replay_owners as owners
@@ -512,6 +512,25 @@ class Routes(unittest.TestCase):
             check(name, before, 6656, 6656)
             with self.assertRaises(ValueError):
                 check(name, before, 6657, 6656)
+
+
+class SlotCall(unittest.TestCase):
+    LOAD = "421acd54:\t0d852583          \tlw\ta1,216(a0)\n"
+    ARGUMENT = "421acd58:\t2c442503          \tlw\ta0,708(s0)\n"
+    CALL = "421acd5c:\t9582                \tjalr\ta1\n"
+
+    def test_an_argument_may_load_between_the_slot_and_the_call(self):
+        self.assertTrue(slot_call(self.LOAD + self.CALL, 216))
+        self.assertTrue(slot_call(self.LOAD + self.ARGUMENT + self.CALL, 216))
+
+    def test_another_target_or_a_longer_gap_is_rejected(self):
+        replaced = self.ARGUMENT.replace("a0,", "a1,")
+        moved = "421acd58:\t85aa                \tmv\ta1,a0\n"
+        for code in (self.LOAD + replaced + self.CALL, self.LOAD + moved + self.CALL,
+                     self.LOAD + 2 * self.ARGUMENT + self.CALL, self.LOAD + self.ARGUMENT,
+                     self.LOAD + self.ARGUMENT + self.CALL.replace("a1", "a5")):
+            self.assertFalse(slot_call(code, 216), code)
+        self.assertFalse(slot_call(self.LOAD + self.ARGUMENT + self.CALL, 212))
 
 
 if __name__ == "__main__":

@@ -17,8 +17,23 @@ CTest runs the first three as `ShapeDiff`, `ShapeDiffTwoLevels` and `ShapeNoPani
 | Variable | Use |
 | --- | --- |
 | `XP_SHAPE_FONTS` | A folder with more `.ttf` and `.otf` files, for example the Noto Indic fonts |
+| `XP_SHAPE_TEXTS` | A folder of text files with one text per line, for `tests/lookup.rs`. `test/ot_shaper/generate_corpus.py <folder>` writes one |
+| `XP_SHAPE_RANDOM_FONTS` | How many random fonts `tests/lookup.rs` makes; 3000 by default |
 | `OT_SHAPER_DIR` | Another copy of the reference. Plant a difference in a copy to see a test fail |
 | `CXX`, `CXXFLAGS` | Compiler and extra flags for the reference |
+
+## Lookups
+
+`tests/lookup.rs` compares the whole buffer after each lookup. `bridge/lookup.cpp` compiles the
+C++ main sequence a second time with a hook in place of each lookup, so real text brings the
+buffers. Other tests apply every lookup of a font to random buffers. `tests/random_font` makes
+fonts with every lookup type and format, which nest up to and past the limit.
+
+This compares the speed of the lookups alone, on this computer:
+
+```sh
+cargo test --release --test lookup -- --ignored --nocapture lookup_speed
+```
 
 ## Adding tests
 

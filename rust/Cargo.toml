@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/xp-layout", "crates/xp-ui", "crates/xp-core", "crates/xp-ffi", "crates/xp-display", "crates/xp-core/src/gif/decoder"]
+members = ["crates/xp-layout", "crates/xp-ui", "crates/xp-core", "crates/xp-ffi", "crates/xp-display", "crates/xp-shape", "crates/xp-core/src/gif/decoder"]
 default-members = ["crates/xp-core", "crates/xp-layout"]
 resolver = "2"
 exclude = ["vendor/hifijson-0.5.1", "vendor/embedded-graphics-core-0.4.0", "vendor/az-1.2.1", "vendor/byteorder-1.5.0", "vendor/lexical-parse-float-1.0.6", "vendor/lexical-parse-integer-1.0.6", "vendor/lexical-util-1.0.7"]

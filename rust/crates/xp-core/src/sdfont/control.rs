@@ -414,7 +414,7 @@ fn snap(sizes: &[u8], points: u8) -> u8 {
         .unwrap_or(points)
 }
 /// One letter per script, in the order of 2.1.0. The second group is letter KA
-/// of each Indic script: `probe` of indic::SCRIPTS in lib/Utf8/IndicScripts.h.
+/// of each Indic script: `probe` of `xp_shape::scripts`.
 const FALLBACK_PROBES: [u32; 24] = [
     0x4E00, 0x3042, 0x30A2, 0xAC00, 0x03B1, 0x0430, 0x05D0, 0x0627, 0x0531, 0x10D0, 0x1200, 0x13A0,
     0x2D30, 0x0259, //
@@ -496,23 +496,15 @@ mod tests {
 
     #[test]
     fn each_indic_script_accepts_the_ui_fallback() {
-        // The C++ table names the scripts and the letter that proves each one.
-        let header = include_str!("../../../../../lib/Utf8/IndicScripts.h");
-        let mut scripts = 0;
-        for row in header.lines().filter(|row| row.contains("isoTag(\"")) {
-            let hex = |field: &str| {
-                let digits = field.trim().trim_end_matches(|c| "},".contains(c));
-                u32::from_str_radix(digits.strip_prefix("0x").unwrap(), 16).unwrap()
-            };
-            let fields: Vec<_> = row.split("//").next().unwrap().trim().split(',').collect();
-            let (first, probe) = (hex(fields[1]), hex(fields[3]));
-            assert!(accepted(first, first + 0x7F), "{row}");
-            assert!(accepted(probe, probe), "{row}");
-            assert!(!accepted(probe + 1, first + 0x7F), "{row}");
-            assert_eq!(PROBES[14 + scripts], probe, "{row}");
-            scripts += 1;
+        for (i, script) in xp_shape::scripts::SCRIPTS.into_iter().enumerate() {
+            let first = 0x0900 + 0x80 * i as u32;
+            let probe = xp_shape::scripts::probe(script);
+            assert!(accepted(first, first + 0x7F), "{script:?}");
+            assert!(accepted(probe, probe), "{script:?}");
+            assert!(!accepted(probe + 1, first + 0x7F), "{script:?}");
+            assert_eq!(PROBES[14 + i], probe, "{script:?}");
         }
-        assert_eq!(scripts, 10);
+        assert_eq!(PROBES.len(), 14 + 10);
     }
 
     #[test]

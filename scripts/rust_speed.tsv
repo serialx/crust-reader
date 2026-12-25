@@ -170,7 +170,7 @@ xp-ffi/src/font_registry.rs	0.1379026	0.1354022	0.06397953	0		pub unsafe extern 
 xp-ffi/src/font_registry.rs	0.1464133	0.2893104	0.1364662	0		pub(crate) unsafe fn slot(owner: *const Self, id: i32, style: u8) -> *const *const FontData {
 xp-ffi/src/font_registry.rs	0.1916476	0.1630796	0.2052278	0		pub unsafe extern "C" fn xp_font_registry_query(
 xp-ffi/src/font_registry.rs	0.9535106	0.5792402	0	0		pub(crate) unsafe fn glyph_slot(
-xp-ffi/src/font_registry.rs	1.180233	1.268233	0.1752767	0		unsafe extern "C" fn family(context: *mut c_void, id: i32, out: *mut Family) {
+xp-ffi/src/font_registry.rs	1.180233	1.268233	0.1752767	0		pub(crate) unsafe extern "C" fn family(context: *mut c_void, id: i32, out: *mut Family) {
 xp-ffi/src/font_runtime.rs	0.3155295	0.2503594	0.005436498	0		pub(crate) unsafe fn scanning(owner: *const Owner) -> u8 {
 xp-ffi/src/font_sd.rs	0.3089566	0.1006421	0	0		pub unsafe extern "C" fn xp_sd_font_prepare_spans(
 xp-ffi/src/font_sd.rs	0.3282943	0.1590634	0	0		unsafe extern "C" fn miss(context: *mut c_void, cp: u32) -> *const Glyph {

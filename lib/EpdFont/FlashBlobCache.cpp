@@ -70,7 +70,7 @@ namespace {
 constexpr uint32_t kMagic = 0x32465043;  // "CPF2": 128 KB slots (a "CPFB" directory had 64 KB slots)
 constexpr uint32_t kSlotSize = MAX_BLOB_BYTES;
 constexpr uint32_t kSlots = 8;  // at most this many slots; the directory always has this many entries
-// ComplexShaper keeps two faces live (regular and bold) without PSRAM; fewer
+// The shaper keeps two faces live (regular and bold) without PSRAM; fewer
 // slots would rewrite flash on every style change.
 constexpr uint32_t kMinSlots = 2;
 constexpr uint32_t kDirSector = 4096;  // directory at offset 0; slot i at (i + 1) * kSlotSize

@@ -533,12 +533,11 @@ owned xp_native_viewer_prepare xp_ui_plan_scene ui_plan # The presenter records 
 import freeink_x3_reverse_columns # X3 transfer copies the requested columns of each borrowed native row before return.
 # Recorded presentations hand their immutable drawing operands to the visit-owned column history.
 # 472021cb. Rust selects the source and owns the visual run. Neither entry accepts callbacks.
-import xp_native_shape # Synchronously shape borrowed text and construct the result in caller storage.
-import xp_native_shape_drop # Destroy that result before returning the visual run loan.
-owned xp_native_shape xp_book_utf8_next textm # 472021cb uses the existing UTF-8 decoder for Indic syllables.
-owned xp_native_shape xp_utf8_encode textm # 472021cb encodes visual-order characters and position tokens.
-import xp_native_shape_scope # 472021cb scopes the last SD shaping face to incremental chapter or frame work. SCOPE1 keeps up to eight fonts after the scope and frees them here when memory is short. No callbacks.
-import xp_native_shape_release # SCOPE1 frees every kept SD shaping font. Font unload, the resident cache release and memory pressure call it. No parameters, no callbacks, no Rust calls.
+import xp_native_shape_lock # Takes or gives back the recursive lock over shaping and the font file opens below it. Both tasks take it in this order. No callbacks.
+import xp_native_shape_can_map # Whether a flash copy of a shaping table with this key and length could exist. Reads the slot directory state only.
+import xp_native_shape_map # Opens the font file, copies its shaping table to the flash slots when it is not there and maps it. The path is read during the call. The pointer stays valid until xp_native_shape_unmap.
+import xp_native_shape_unmap # Unmaps that table.
+import xp_native_shape_log # Prints one of five shaping log lines from up to five borrowed numbers. No retention.
 import xp_vocabulary_enabled # Reads the current setting on the loop task without callbacks or retention.
 import xp_vocabulary_append # Borrows the successful root lookup and metadata synchronously before moving the definition. No callbacks or retained pointers.
 owned xp_native_definition_band_prepare xp_setting_line_compression DICTIONARY-RESULT # Use reader line spacing for plain definitions and selection.
@@ -915,4 +914,3 @@ import xp_native_list_status # Sample the battery and the clock for the header o
 owned xp_native_list_status xp_hal_clock_format clock # Format the visible header clock.
 owned xp_native_list_status xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_list_status xp_hal_power_battery power # Capture the visible header battery value.
-import xp_native_shape_language # Reads the terminated book language during the call and selects the OpenType language system. No callbacks or retention.

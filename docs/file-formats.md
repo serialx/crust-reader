@@ -126,12 +126,12 @@ source path inside the EPUB.
 Version 75 shapes Indic text (Devanagari, Bengali, Gurmukhi, Gujarati, Oriya,
 Tamil, Telugu, Kannada, Malayalam, Sinhala) in the book's language. Fonts with
 shaping data form conjuncts, reph and positioned marks from the font's
-OpenType tables (lib/OtShaper), and other fonts reorder pre-base vowel signs;
+OpenType tables (rust/crates/xp-shape), and other fonts reorder pre-base vowel signs;
 both change word widths, so cached word positions from version 73 no longer
 match. TextBlock's former `hasFocus` byte became a flags byte: bit 1 adds a
 `displayBytes` count (after `paragraphStartWord`), a `displayOff[]` table and
 a `display[]` blob that hold each complex-script word in the form layout
-measured it in (ShapingTokens.h glyph, advance and offset tokens, or reordered
+measured it in (xp-shape tokens.rs glyph, advance and offset tokens, or reordered
 vowel signs from a font without shaping data), so page renders draw exactly
 that without running the shaper. A word a shaping font could not shape while
 memory was short keeps the unshaped form it was measured in. Words without a
@@ -836,7 +836,7 @@ The layout font that follows is an OpenType font holding only `head`, `hhea`,
 
 ### `CPac`: lookup filters
 
-`CPac` lets `lib/OtShaper` skip lookups and subtables that cannot match
+`CPac` lets `rust/crates/xp-shape` skip lookups and subtables that cannot match
 without computing filters on the device. A font without it (or whose counts
 do not match its lookups) has them computed on the heap instead.
 
@@ -861,8 +861,8 @@ so the device can copy them into memory as they are.
 
 ### `CPpl`: shaping plans
 
-`CPpl` holds the plans `lib/OtShaper` would otherwise build from `GSUB` and
-`GPOS` on the device (`ot::Plan`): which lookups run, in which stages, with
+`CPpl` holds the plans `rust/crates/xp-shape` would otherwise build from `GSUB` and
+`GPOS` on the device (`plan::Plan`): which lookups run, in which stages, with
 which masks. The converter (`shaping_blob.py`) stores one per script and pair
 of language systems a request of up to three language tags can select;
 identical plans are stored once. Firmware without TTF support reads plans

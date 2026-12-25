@@ -70,7 +70,7 @@ def paint_paths(direct, blocks, traces, terminal, descend, files=True):
         for a, b in zip(chain, chain[1:]):
             require(b in direct[a], f"Missing splash edge {a} -> {b}")
 
-    # text_run.rs:357 supplies the provider (font_registry.rs:493-500).
+    # text_run.rs:357 supplies the provider (font_registry.rs:438-445).
     # DrawingFace::glyph calls slot 12 on NotResident (native.rs:685-704).
     initializers = [RUN, *(n for n in direct[RUN] if n.startswith("OUTLINED_FUNCTION_"))]
     require(any(f"<{GLYPH}>" in blocks[n] for n in initializers), "Missing splash provider glyph")
@@ -88,7 +88,7 @@ def paint_paths(direct, blocks, traces, terminal, descend, files=True):
     # bitmap diagnostics and inflate. Also follow the plan's actual callbacks
     # and allocations. Width measurement need not leave the glyph resident.
     # list.rs:251 starts file metrics only after layout. font_registry.rs:
-    # 258-284 can open a cold face both during lookup and at placement.
+    # 195-221 can open a cold face both during lookup and at placement.
     metric = terminal(METRIC)
     require(metric and ("xp_native_sd_file_open" in metric[0]) == files, "Review SD metric open suffix")
     paths = {

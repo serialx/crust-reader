@@ -134,6 +134,16 @@ class TextLogs(unittest.TestCase):
         for chain in ((DRAW, "xp_ffi::page_render::images::decode", logs.OPEN), ("screen", logs.OPEN)):
             self.assertEqual(walk.in_memory(chain, 5000), (chain, 5000))
 
+    def test_a_recorded_log_below_the_shaper_is_a_queued_line(self):
+        calls = {DRAW: (100, [logs.SHAPER]), logs.SHAPER: (60, [logs.LOG])}
+        blocks = {logs.SHAPER: "# 3c000000 <x>"}
+        recorded = (DRAW, logs.SHAPER, logs.LOG, "snprintf"), 900
+        for line, ending in (("%u bytes\n", ((DRAW, logs.SHAPER, logs.LOG), 276 - 96)), ("%5.1f ms\n", recorded)):
+            with self.subTest(line=line):
+                walk = self.walk({**calls, "snprintf": (2000, [])}, text=lambda _: line, blocks={**dict.fromkeys(
+                    [DRAW, logs.LOG, logs.OPEN_LINE, "snprintf"], ""), **blocks})
+                self.assertEqual(walk.deepen(*recorded), ending)
+
     def test_recursion_needs_a_level_count(self):
         calls = {DRAW: (100, ["loop"]), "loop": (32, ["loop"])}
         with self.assertRaisesRegex(ConfigError, "Unbounded text recursion"):
@@ -143,6 +153,19 @@ class TextLogs(unittest.TestCase):
         calls = {DRAW: (100, ["a"]), "a": (1, ["b"]), "b": (1, ["a"])}
         with self.assertRaisesRegex(ConfigError, "Recursive text route"):
             self.walk(calls).tail(DRAW)
+
+    def test_the_shaper_neither_recurses_nor_panics(self):
+        rule = "xp_shape::lookup::context::apply"
+        calls = {logs.SHAPER: (100, [logs.LOOKUP]), logs.LOOKUP: (50, [rule, "memcpy"]), rule: (30, []),
+                 "memcpy": (0, []), "other": (8, ["core::panicking::panic"]), "core::panicking::panic": (16, [])}
+        self.assertEqual(self.walk(calls).shaper(), {logs.SHAPER: 100, logs.LOOKUP: 50, rule: 30})
+        for callee, error in ((rule, "Recursion"), (logs.LOOKUP, "Recursion"), ("core::panicking::panic", "panic")):
+            with self.subTest(callee=callee), self.assertRaisesRegex(ConfigError, error):
+                self.walk({**calls, rule: (30, [callee])}).shaper()
+        # A shared body can hold the call.
+        shared = {**calls, rule: (30, ["OUTLINED_FUNCTION_1"]), "OUTLINED_FUNCTION_1": (0, ["core::panicking::panic"])}
+        with self.assertRaisesRegex(ConfigError, "panic"):
+            self.walk(shared).shaper()
 
     def test_deepen_never_shortens_a_recorded_route(self):
         walk = self.walk({"screen": (10, [DRAW]), DRAW: (100, [logs.LOG])})

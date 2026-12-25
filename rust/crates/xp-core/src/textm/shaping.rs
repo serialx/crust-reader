@@ -1,4 +1,4 @@
-//! Visual stream encoded by EpdFont/ShapingTokens.h. Only the next glyph
+//! Visual stream encoded by `xp_shape::tokens`. Only the next glyph
 //! inherits a position. Source text in these planes is escaped before shaping.
 // Without the visual rewriter, raw input can contain any scalar value.
 pub fn glyph(cp: u32) -> Option<u32> {
@@ -45,31 +45,19 @@ pub(super) fn rewrite<T>(
     text: &[u8],
     f: impl FnOnce(&[u8]) -> T,
 ) -> T {
-    use core::mem::MaybeUninit;
+    use xp_shape::text::Bytes;
     extern "Rust" {
-        fn xp_shape_visual(
+        fn xp_shape_visual<'a>(
             provider: &super::native::Provider,
             id: i32,
             style: u8,
-            text: &[u8],
-            storage: *mut usize,
-            length: &mut usize,
-        ) -> *const u8;
+            text: &'a [u8],
+            out: &'a mut Bytes,
+        ) -> &'a [u8];
     }
-    extern "C" {
-        fn xp_native_shape_drop(storage: *mut usize);
-    }
-    let mut storage = [MaybeUninit::<usize>::uninit(); 8];
-    let raw = storage.as_mut_ptr().cast();
-    let mut len = 0;
-    // The native string is constructed in aligned storage, stays pinned through
-    // the callback, and is destroyed before the visual workspace is returned.
-    unsafe {
-        let data = xp_shape_visual(provider, id, style, text, raw, &mut len);
-        let result = f(core::slice::from_raw_parts(data, len));
-        xp_native_shape_drop(raw);
-        result
-    }
+    let mut out = Bytes::new();
+    // SAFETY: xp-ffi's font_shape.rs defines it with this signature. The provider is live.
+    f(unsafe { xp_shape_visual(provider, id, style, text, &mut out) })
 }
 
 #[cfg(test)]

@@ -173,8 +173,8 @@ With **UI Font** set to **Default**:
 Indic scripts need shaping: vowel signs move around their consonants,
 consonant clusters join into conjuncts (क्ष, ক্ষ, ஸ்ரீ), ra + virama becomes
 a reph above the next letter, and marks sit where the font places them.
-CrossPoint shapes these scripts with its own OpenType shaper (`lib/OtShaper`),
-which follows HarfBuzz's Indic and Universal Shaping Engine rules and is tested
+CrossPoint shapes these scripts with its own OpenType shaper, which Crust has
+in Rust (`rust/crates/xp-shape`). It follows HarfBuzz's Indic and Universal Shaping Engine rules and is tested
 to produce identical glyphs, using the font's own OpenType tables, on every
 device:
 
@@ -215,9 +215,6 @@ device:
   (`--intervals devanagari,bengali,latin-ext`); its shaping data then covers
   all of them. Pass `--no-shaping` to leave the shaping data out. Older
   firmware ignores it, so the same files work everywhere.
-  On the X3 and X4, Crust draws text with letters that are not joined when the
-  lookups of your font nest deeper than two levels; see the
-  [known difference](crust-differences.md#indic-text).
 - **Direct TTF/OTF/TTC fonts** (devices with external RAM) shape straight from
   the font file.
 - **Fonts without shaping data** still get their vowel signs in the right

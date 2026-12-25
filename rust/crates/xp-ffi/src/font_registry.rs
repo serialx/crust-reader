@@ -127,71 +127,8 @@ impl Owner {
     }
 }
 
-#[cfg(feature = "complex-shaping")]
-#[no_mangle]
-unsafe fn xp_shape_visual(
-    provider: &Provider,
-    id: i32,
-    style: u8,
-    text: &[u8],
-    storage: *mut usize,
-    length: &mut usize,
-) -> *const u8 {
-    #[repr(C)]
-    struct Source {
-        path: *const core::ffi::c_char,
-        style: u32,
-        #[cfg(feature = "vector-fonts")]
-        scale: u32,
-        #[cfg(feature = "vector-fonts")]
-        mode: u8,
-        #[cfg(feature = "vector-fonts")]
-        data: *const u8,
-        #[cfg(feature = "vector-fonts")]
-        len: u32,
-        #[cfg(feature = "vector-fonts")]
-        file: *mut c_void,
-        #[cfg(feature = "vector-fonts")]
-        size: u32,
-    }
-    extern "C" {
-        fn xp_native_shape(
-            storage: *mut usize,
-            source: *mut Source,
-            bytes: *const u8,
-            len: usize,
-            size: &mut usize,
-        ) -> *const u8;
-    }
-    #[cfg(feature = "display-uc8253")]
-    let provider = crate::page_render::gray::shaping_provider(provider);
-    let mut source: Source = core::mem::zeroed();
-    if core::ptr::fn_addr_eq(
-        provider.family,
-        family as unsafe extern "C" fn(*mut c_void, i32, *mut Family),
-    ) {
-        let owner = provider.context.cast::<Owner>();
-        if let Some(actual) = crate::font_sd::resolve(owner, id, style & 3) {
-            source.style = u32::from(actual);
-            if let Some(face) = crate::font_sd::control(owner).face(id) {
-                source.path = face.path().as_ptr();
-            }
-        }
-        #[cfg(feature = "vector-fonts")]
-        if let Some((font, scale)) = crate::font_vector::shape_source(owner, id, style) {
-            source.scale = scale;
-            source.mode = font.mode;
-            source.data = font.data;
-            source.len = font.length;
-            source.file = font.file;
-            source.size = font.size;
-        }
-    }
-    xp_native_shape(storage, &mut source, text.as_ptr(), text.len(), length)
-}
-
 #[optimize(speed)]
-unsafe extern "C" fn family(context: *mut c_void, id: i32, out: *mut Family) {
+pub(crate) unsafe extern "C" fn family(context: *mut c_void, id: i32, out: *mut Family) {
     let owner = context.cast::<Owner>();
     let Some(entry) = (*owner).registry.find(id) else {
         return;
@@ -748,41 +685,8 @@ unsafe fn query_descriptor(
     }
 }
 
-#[cfg(feature = "complex-shaping")]
-extern "C" {
-    fn xp_native_shape_release();
-    fn xp_native_shape_scope(begin: bool);
-    fn xp_native_shape_language(bcp47: *const u8);
-}
-/// Shape Indic text in the language of the book, as fonts can draw a script
-/// differently per language. It stays set until the next section layout.
-#[cfg(feature = "complex-shaping")]
-pub(crate) fn shape_language(language: &crate::app::resources::Text) {
-    // Owned text ends with a NUL. The shaper keeps no pointer to it.
-    unsafe { xp_native_shape_language(language.wire().data) };
-}
-/// Free the kept shapers with their tables, plans and shaped runs. They must go
-/// before a font file changes. The next Indic text builds what it needs.
+/// `font_shape::release`, where there is a shaper.
 pub(crate) fn release_shaping() {
     #[cfg(feature = "complex-shaping")]
-    unsafe {
-        xp_native_shape_release()
-    };
-}
-/// While a scope is live, a font that failed to load for lack of memory waits
-/// before it loads again. Shapers can outlive the scope, see FontShaping.cpp.
-#[cfg(feature = "complex-shaping")]
-pub(crate) struct ShapeScope(());
-#[cfg(feature = "complex-shaping")]
-impl ShapeScope {
-    pub(crate) fn begin() -> Self {
-        unsafe { xp_native_shape_scope(true) };
-        Self(())
-    }
-}
-#[cfg(feature = "complex-shaping")]
-impl Drop for ShapeScope {
-    fn drop(&mut self) {
-        unsafe { xp_native_shape_scope(false) };
-    }
+    crate::font_shape::release();
 }

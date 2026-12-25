@@ -14,6 +14,7 @@ xp-ui = { path = "../xp-ui" }
 embedded-graphics-core = { workspace = true, optional = true }
 xp-core = { path = "../xp-core", features = ["web-wire"] }
 xp-layout = { path = "../xp-layout" }
+xp-shape = { path = "../xp-shape", optional = true }
 
 xp-display = { path = "../xp-display", optional = true, default-features = false }
 
@@ -21,7 +22,9 @@ xp-display = { path = "../xp-display", optional = true, default-features = false
 serial-control = []
 paired-gray = ["xp-core/paired-gray", "xp-ui/paired-gray"]
 s3-images = ["xp-core/s3-images"]
-complex-shaping = ["sd-font-catalog", "xp-core/complex-shaping"]
+complex-shaping = ["sd-font-catalog", "xp-core/complex-shaping", "dep:xp-shape"]
+# The shaping limits of a board with PSRAM.
+psram = []
 band-only = ["display-uc8253"]
 simple-band-compare = []
 sd-font-catalog = ["xp-layout/sd-font-catalog", "xp-core/sd-font-catalog", "xp-ui/sd-font-catalog"]

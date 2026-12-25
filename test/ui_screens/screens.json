@@ -6469,6 +6469,45 @@
       ]
     },
     {
+      "id": "indic-deep",
+      "fixture": "reader+nested-book+deep-font",
+      "rotates": false,
+      "settings": {
+        "sdFontFamilyName": "IndicDeep",
+        "fontSize": 14,
+        "dictionaryName": "Oracle"
+      },
+      "screens": [
+        {
+          "id": "indic-deep-list",
+          "activity": "FileBrowser",
+          "steps": [
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "indic-deep-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "indic-deep-select",
+          "activity": "ClipSelection",
+          "steps": [
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
       "id": "indic-list",
       "fixture": "reader+indic-files+indic-large-font+overlay",
       "rotates": false,

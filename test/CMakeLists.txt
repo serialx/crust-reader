@@ -308,9 +308,12 @@ add_test(NAME PanelReferenceReaders
 add_test(NAME ui_theme_repeats
   COMMAND ${Python3_EXECUTABLE} -m unittest discover -s ${CMAKE_CURRENT_SOURCE_DIR}/ui_screens -p test_theme_repeats.py)
 
-file(GLOB OT_SHAPER_SOURCES ${REPO_ROOT}/lib/OtShaper/*.cpp)
-set(OT_SHAPER_INCLUDE_DIR ${REPO_ROOT}/lib/OtShaper)
+# The C++ shaper of CrossPoint, frozen as the reference of the Rust one.
+set(SHAPER_REFERENCE ${CMAKE_CURRENT_SOURCE_DIR}/shaper_reference)
+file(GLOB OT_SHAPER_SOURCES ${SHAPER_REFERENCE}/OtShaper/*.cpp)
+set(OT_SHAPER_INCLUDE_DIR ${SHAPER_REFERENCE}/OtShaper)
 add_subdirectory(ot_shaper)
+add_subdirectory(shape_diff)
 add_subdirectory(indic_text)
 add_subdirectory(complex_shaper)
 add_subdirectory(scaled_glyph)

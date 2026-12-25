@@ -1,35 +1,54 @@
 #include <Arduino.h>
+#include <FontAlloc.h>
 #include <HalStorage.h>
 #include <Logging.h>
-#include <VectorFontSupport.h>
 #include <gtest/gtest.h>
-#include <xp_vector_physical.h>
+#include <xp_sd_physical.h>
 
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <new>
 #include <string>
 #include <vector>
 
 #include "ComplexShaper.h"
 #include "Fnv1a.h"
 
-// Mirrors Source in FontShaping.cpp and font_registry.rs.
-struct Source {
-  const char* path;
-  uint32_t style;
-#if CROSSPOINT_VECTOR_FONTS
-  uint32_t scale;
-  XpFtSource vector;
-#endif
-};
+// rust/lib.rs: the shaping service of the firmware.
 extern "C" {
-const char* xp_native_shape(void* storage, Source* source, const char* bytes, size_t length, size_t* size);
-void xp_native_shape_drop(void* storage);
-void xp_native_shape_scope(bool begin);
-void xp_native_shape_release();
+void shaping_visual(const char* path, const char* text, void (*take)(const uint8_t* bytes, size_t length));
+void shaping_scope(bool begin);
+void shaping_release();
+void shaping_stats(size_t* out);
+}
+
+// The device calls of the service, in the terms of the stubs. ESP counts the heap requests.
+extern "C" {
+size_t heap_caps_get_free_size(uint32_t) { return ESP.getFreeHeap(); }
+size_t heap_caps_get_largest_free_block(uint32_t) { return ESP.getMaxAllocHeap(); }
+int64_t esp_timer_get_time() { return static_cast<int64_t>(hostMillis) * 1000; }
+
+// The file calls of lib/hal/SdFontPhysical.cpp.
+static_assert(sizeof(HalFile) <= sizeof(XpSdFileSlot));
+static HalFile& file(XpSdFileSlot* slot) { return *std::launder(reinterpret_cast<HalFile*>(slot)); }
+void xp_native_sd_handle_init(XpSdFileSlot* slot) { new (slot) HalFile(); }
+void xp_native_sd_handle_destroy(XpSdFileSlot* slot) { file(slot).~HalFile(); }
+uint8_t xp_native_sd_file_open(XpSdFileSlot* slot, const char* path, uint32_t* size) {
+  if (!Storage.openFontFile(path, file(slot))) return 0;
+  *size = static_cast<uint32_t>(file(slot).size());
+  return 1;
+}
+int32_t xp_native_sd_file_read(XpSdFileSlot* slot, uint8_t* bytes, size_t length) {
+  return file(slot).read(bytes, length);
+}
+uint8_t xp_native_sd_file_seek(XpSdFileSlot* slot, uint32_t offset) { return file(slot).seek(offset); }
+
+// The Rust archive links these.
+[[gnu::used]] static void* const fontMemory[] = {reinterpret_cast<void*>(&fiFontMalloc),
+                                                 reinterpret_cast<void*>(&fiFontFree)};
 }
 
 // NOR flash: an erase sets bits, a write only clears them.
@@ -116,15 +135,22 @@ void addFont(const char* path, std::vector<uint8_t> table, const uint8_t salt = 
   card::files[path] = std::move(file);
 }
 
+std::string visual;
+
 std::string shape(const char* path, const char* text) {
-  Source source{};
-  source.path = path;
-  alignas(std::string) unsigned char storage[8 * sizeof(uintptr_t)];
-  size_t size = 0;
-  const char* shaped = xp_native_shape(storage, &source, text, std::strlen(text), &size);
-  std::string out(shaped, size);
-  xp_native_shape_drop(storage);
+  shaping_visual(path, text, [](const uint8_t* bytes, const size_t length) {
+    visual.assign(reinterpret_cast<const char*>(bytes), length);
+  });
   EXPECT_EQ(card::open, 0) << "a font file stayed open";
+  return visual;
+}
+
+struct Stats {
+  size_t current, shapedRuns, reusedRuns;
+};
+Stats stats() {
+  Stats out;
+  shaping_stats(&out.current);
   return out;
 }
 
@@ -137,7 +163,7 @@ bool loadHeap(void* ctx, ComplexShaper::Blob* out) {
   return true;
 }
 
-// The same text shaped with the whole table in memory.
+// The same text from the C++ reference shaper, with the whole table in memory.
 std::string reference(const std::vector<uint8_t>& table, const char* text) {
   const size_t budget = ComplexShaper::memoryStats().budget;
   ComplexShaper::setMemoryBudget(1024 * 1024);
@@ -176,9 +202,9 @@ class FontShapingTest : public testing::Test {
   }
   void TearDown() override {
     ESP.freeHeap = UINT32_MAX;
-    xp_native_shape_release();
+    shaping_release();
     EXPECT_TRUE(flash::maps.empty()) << "a slot stayed mapped";
-    EXPECT_EQ(ComplexShaper::memoryStats().current, 0u);
+    EXPECT_EQ(stats().current, 0u);
   }
 };
 
@@ -218,7 +244,7 @@ TEST_F(FontShapingTest, CopiesATableOnceAndReusesTheSlot) {
   EXPECT_EQ(flash::erases, 2);  // slot, directory
   const int writes = flash::writes;
   // After a release, as after a restart, the slot is mapped again.
-  xp_native_shape_release();
+  shaping_release();
   EXPECT_TRUE(flash::maps.empty());
   EXPECT_EQ(shape("/b", kBengali), expected);
   EXPECT_EQ(count(kCopy), 1);
@@ -253,9 +279,9 @@ TEST_F(FontShapingTest, ListDrawsPrepareEachTableOnce) {
 
 TEST_F(FontShapingTest, KeepsShapersAfterAScope) {
   addFont("/b", bengali());
-  xp_native_shape_scope(true);
+  shaping_scope(true);
   shape("/b", kBengali);
-  xp_native_shape_scope(false);
+  shaping_scope(false);
   const int opens = card::opens;
   shape("/b", "\xE0\xA6\x95\xE0\xA6\xBF");
   EXPECT_EQ(card::opens, opens);
@@ -264,14 +290,14 @@ TEST_F(FontShapingTest, KeepsShapersAfterAScope) {
 
 TEST_F(FontShapingTest, KeepsRunsButNoPlanBetweenTexts) {
   addFont("/b", bengali());
-  xp_native_shape_scope(true);
+  shaping_scope(true);
   const std::string expected = shape("/b", kBengali);
-  const size_t working = ComplexShaper::memoryStats().current;
-  xp_native_shape_scope(false);
-  const auto between = ComplexShaper::memoryStats();
+  const size_t working = stats().current;
+  shaping_scope(false);
+  const auto between = stats();
   EXPECT_LT(between.current, working);
   EXPECT_EQ(shape("/b", kBengali), expected);
-  const auto after = ComplexShaper::memoryStats();
+  const auto after = stats();
   EXPECT_EQ(after.shapedRuns, between.shapedRuns);
   EXPECT_GT(after.reusedRuns, between.reusedRuns);
 }
@@ -284,13 +310,13 @@ TEST_F(FontShapingTest, KeepsNoShaperOnATightHeap) {
   ESP.freeHeap = 47 * 1024;
   EXPECT_EQ(shape("/b", kBengali), expected);
   EXPECT_TRUE(flash::maps.empty());
-  EXPECT_EQ(ComplexShaper::memoryStats().current, 0u);
+  EXPECT_EQ(stats().current, 0u);
   // A scope keeps the last one until it ends.
-  xp_native_shape_scope(true);
+  shaping_scope(true);
   shape("/a", kBengali);
   EXPECT_EQ(shape("/b", kBengali), expected);
   EXPECT_EQ(flash::maps.size(), 1u);
-  xp_native_shape_scope(false);
+  shaping_scope(false);
   EXPECT_TRUE(flash::maps.empty());
 }
 
@@ -303,7 +329,7 @@ TEST_F(FontShapingTest, FreesKeptShapersWhenATextNeedsTheMemory) {
   int64_t calls = 1;
   int freed = 0;
   for (int64_t refused = 0; refused < calls; refused++) {
-    xp_native_shape_release();
+    shaping_release();
     ASSERT_EQ(shape("/a", kBengali), expected);
     ESP.freeHeapCalls = 0;
     ESP.emptyAtCall = refused;
@@ -319,7 +345,7 @@ TEST_F(FontShapingTest, FreesKeptShapersWhenATextNeedsTheMemory) {
 TEST_F(FontShapingTest, ReadsAChangedFileAfterARelease) {
   addFont("/f", bengali());
   shape("/f", kBengali);
-  xp_native_shape_release();
+  shaping_release();
   addFont("/f", tamil());
   EXPECT_EQ(shape("/f", kTamil), reference(tamil(), kTamil));
 }
@@ -347,12 +373,12 @@ TEST_F(FontShapingTest, CopiesADamagedSlotAgain) {
   addFont("/b", bengali());
   const std::string expected = reference(bengali(), kBengali);
   shape("/b", kBengali);
-  xp_native_shape_release();
+  shaping_release();
   flash::bytes[kSlot + 1000] ^= 0x55;  // table; the new copy takes the next empty slot
   EXPECT_EQ(shape("/b", kBengali), expected);
   EXPECT_EQ(count("to flash slot 1"), 1);
   EXPECT_EQ(count(kCopy), 2);
-  xp_native_shape_release();
+  shaping_release();
   flash::bytes[0] ^= 0x55;  // both directory entries
   flash::bytes[16] ^= 0x55;
   EXPECT_EQ(shape("/b", kBengali), expected);

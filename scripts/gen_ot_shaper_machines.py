@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate lib/OtShaper/OtSyllableMachines.h: the syllable grammars of
+"""Generate test/shaper_reference/OtShaper/OtSyllableMachines.h: the syllable grammars of
 HarfBuzz's Indic and USE shapers (hb-ot-shaper-indic-machine.rl,
 hb-ot-shaper-use-machine.rl) compiled to DFA tables.
 
@@ -14,7 +14,7 @@ firmware segments syllables with one table lookup per character.
 import hashlib
 from pathlib import Path
 
-OUTPUT = Path(__file__).resolve().parent.parent / "lib" / "OtShaper" / "OtSyllableMachines.h"
+OUTPUT = Path(__file__).resolve().parent.parent / "test" / "shaper_reference" / "OtShaper" / "OtSyllableMachines.h"
 
 
 # --- Regular expressions over category sets -------------------------------------

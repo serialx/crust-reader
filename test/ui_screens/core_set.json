@@ -20,12 +20,12 @@
     "rom_sha256": "0de1e65020e803bea0d7443dca149d61895e01fca3bb9c82d073234eebd73f99"
   },
   "recorder_sha256": "e41f0b70c80e5134fe0049aa8c9ddd8c903aa07ce9af1871f2eae91df2b49761",
-  "recorded": 1745,
+  "recorded": 1749,
   "functions": 11525,
   "blocks": 100075,
   "seconds": {
-    "core": 4564.7,
-    "recorded": 21534.9
+    "core": 4572.5,
+    "recorded": 21551.8
   },
   "unmeasured": [],
   "groups": {
@@ -185,6 +185,7 @@
     "image-navigation": "563ed8837bb1aaaa",
     "image-png": "1e0228b138e13658",
     "indic-builtin": "75a960b2ff14ab29",
+    "indic-deep": "4529d693a667e14f",
     "indic-font": "a2ebeecbe219deef",
     "indic-large-font": "f809abd2375e16a2",
     "indic-list": "d6d17a345af58dd0",
@@ -461,6 +462,7 @@
     "x3-o0-d1-image-damaged",
     "x3-o0-d1-image-large",
     "x3-o0-d1-image-navigation",
+    "x3-o0-d1-indic-deep",
     "x3-o0-d1-indic-font",
     "x3-o0-d1-indic-list",
     "x3-o0-d1-keyboard-layers-t2",
@@ -599,6 +601,7 @@
     "x4-o0-d0-image-large",
     "x4-o0-d0-image-navigation",
     "x4-o0-d0-indic-builtin",
+    "x4-o0-d0-indic-deep",
     "x4-o0-d0-indic-font",
     "x4-o0-d0-indic-large-font",
     "x4-o0-d0-indic-list",

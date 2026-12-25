@@ -833,7 +833,7 @@ impl PageResources {
         self.frame.strips.committed_rows.set(0);
         FrameLease {
             #[cfg(feature = "complex-shaping")]
-            _shape: crate::font_registry::ShapeScope::begin(),
+            _shape: crate::font_shape::Scope::begin(),
             owner: self,
             arena,
             physical,
@@ -849,7 +849,7 @@ impl PageResources {
             .begin(physical, owner)
             .then_some(PrewarmLease {
                 #[cfg(feature = "complex-shaping")]
-                _shape: crate::font_registry::ShapeScope::begin(),
+                _shape: crate::font_shape::Scope::begin(),
                 owner: self,
                 physical,
             })
@@ -889,7 +889,7 @@ impl Drop for PageResources {
 
 pub(crate) struct PrewarmLease<'a> {
     #[cfg(feature = "complex-shaping")]
-    _shape: crate::font_registry::ShapeScope,
+    _shape: crate::font_shape::Scope,
     owner: Pin<&'a PageResources>,
     physical: &'a dyn PhysicalResources,
 }
@@ -906,7 +906,7 @@ impl Drop for PrewarmLease<'_> {
 
 pub(crate) struct FrameLease<'a> {
     #[cfg(feature = "complex-shaping")]
-    _shape: crate::font_registry::ShapeScope,
+    _shape: crate::font_shape::Scope,
     owner: Pin<&'a PageResources>,
     arena: &'a [u8],
     physical: &'a dyn PhysicalResources,

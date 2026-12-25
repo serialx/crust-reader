@@ -1,7 +1,7 @@
 """OpenType shaping data for complex scripts in .cpfont files.
 
 The firmware shapes complex-script runs (the Indic scripts in SCRIPTS) with
-lib/OtShaper at runtime. The shaper needs the font's layout tables, and the renderer needs a
+rust/crates/xp-shape at runtime. The shaper needs the font's layout tables, and the renderer needs a
 bitmap for every glyph those tables can produce — conjuncts, reph, below-base
 forms — most of which have no Unicode codepoint at all.
 
@@ -23,7 +23,7 @@ import io
 import struct
 from typing import NamedTuple
 
-# Mirrors lib/EpdFont/ShapingTokens.h.
+# Mirrors rust/crates/xp-shape/src/tokens.rs.
 GLYPH_TOKEN_BASE = 0xF0000
 GLYPH_TOKEN_MAX_GID = 0xDFFF
 
@@ -46,7 +46,7 @@ class Script(NamedTuple):
         return range(self.first, self.first + 0x80)
 
 
-# Mirrors indic::SCRIPTS in lib/Utf8/IndicScripts.h.
+# Mirrors SCRIPTS in rust/crates/xp-shape/src/scripts.rs.
 SCRIPTS = {
     "devanagari": Script(0x0900, ("deva", "dev2"), 0x0915),
     "bengali":    Script(0x0980, ("beng", "bng2"), 0x0995),
@@ -145,8 +145,8 @@ def _strip_to_layout(font):
 # glyphs it can start at (HarfBuzz's three-mask set digest). The firmware
 # skips lookups and subtables whose digest rules the current glyphs out;
 # fonts without CPac have it computed on the device, costing heap. These
-# functions read the compiled table bytes exactly as lib/OtShaper does
-# (OtLayout.cpp subtableCoverage/collectCoverage, OtFace.cpp initFilters).
+# functions read the compiled table bytes exactly as rust/crates/xp-shape does
+# (subtable_coverage and collect_coverage in plan/filters.rs).
 
 _DIGEST_SHIFTS = (4, 0, 6)
 _ALL = (1 << 64) - 1
@@ -296,9 +296,9 @@ def lookup_filters(layout_bytes):
 # --- Shaping plans (the CPpl table) -------------------------------------------
 #
 # For every script and language system the blob can be shaped in, the plan
-# lib/OtShaper would otherwise build on the device: which lookups run, in
-# which stages, with which masks. These functions mirror OtPlanBuild.cpp and
-# the language-system selection in OtPlan.cpp line for line; the complex_shaper
+# rust/crates/xp-shape would otherwise build on the device: which lookups run, in
+# which stages, with which masks. These functions mirror plan/build.rs and
+# the language-system selection in plan/mod.rs line for line; the complex_shaper
 # host test checks that loading these plans equals building them.
 
 def _tag(t):
@@ -326,7 +326,7 @@ _SHAPER_DEFAULT, _SHAPER_INDIC, _SHAPER_USE = 0, 1, 2
 (_P_NONE, _P_INDIC_SETUP, _P_INDIC_INITIAL, _P_INDIC_FINAL, _P_USE_SETUP, _P_USE_CLEAR,
  _P_USE_RPHF, _P_USE_PREF, _P_USE_REORDER) = range(9)
 
-# Mirrors SCRIPT_TAGS in lib/OtShaper/OtPlan.cpp (v3, v2, v1), in SCRIPTS order.
+# Mirrors script_tags in rust/crates/xp-shape/src/plan/mod.rs (v3, v2, v1), in SCRIPTS order.
 _PLAN_SCRIPT_TAGS = {
     "devanagari": ("dev3", "dev2", "deva"), "bengali": ("bng3", "bng2", "beng"),
     "gurmukhi": ("gur3", "gur2", "guru"), "gujarati": ("gjr3", "gjr2", "gujr"),

@@ -16,4 +16,4 @@ add_executable(ot_shape_cli
   OtShapeCli.cpp
   ${OT_SHAPER_SOURCES}
 )
-target_include_directories(ot_shape_cli PRIVATE ${OT_SHAPER_INCLUDE_DIR} ${REPO_ROOT}/lib/Utf8)
+target_include_directories(ot_shape_cli PRIVATE ${OT_SHAPER_INCLUDE_DIR} ${SHAPER_REFERENCE} ${REPO_ROOT}/lib/Utf8)

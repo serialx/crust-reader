@@ -45,7 +45,7 @@ ROM |= dict.fromkeys(("esprv_int_enable", "esprv_int_disable", "__bswapdi2", "__
 
 # Calls that these partition calls cannot take, with the reason.
 NEVER = {
-    # FontShaping.cpp mapBlob() returns before the driver without a free 256-byte
+    # FontShaping.cpp xp_native_shape_map() returns before the driver without a free 256-byte
     # block. The other lines need wrong arguments, an unmapped address or all 128
     # MMU pages. A full app slot takes 100 and two faces take 4.
     "esp_log", "esp_log_timestamp",

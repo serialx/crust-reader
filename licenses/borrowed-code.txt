@@ -345,7 +345,7 @@ Source: https://github.com/nodeca/pako/blob/1.0.11/lib/zlib/deflate.js
 HarfBuzz 14.5.0
 Source: https://github.com/harfbuzz/harfbuzz/tree/14.5.0
 Notice: https://raw.githubusercontent.com/harfbuzz/harfbuzz/14.5.0/COPYING
-Applies to: lib/OtShaper/ and scripts/gen_ot_shaper_*
+Applies to: rust/crates/xp-shape/, test/shaper_reference/OtShaper/ and scripts/gen_ot_shaper_*
 CrossPoint ports the shaping code and generates Unicode and syllable tables.
 ========================================================================
 

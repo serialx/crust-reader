@@ -29,8 +29,8 @@ using Reader = bool (*)(void* ctx, uint32_t offset, uint8_t* buf, uint32_t lengt
 // through `read` first when flash does not already hold it.
 const uint8_t* acquire(uint32_t key, uint32_t length, Reader read, void* ctx);
 
-// Unmaps a pointer returned by acquire(). Signature matches
-// ComplexShaper::Blob::release.
+// Unmaps a pointer returned by acquire(). src/FontShaping.cpp calls it for
+// the Rust shaper.
 void release(void* data);
 
 // Whether acquire() could ever map this blob: the partition is usable, the

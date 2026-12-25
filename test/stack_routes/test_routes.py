@@ -111,7 +111,7 @@ class ReplayBudgets(unittest.TestCase):
         names = {"loop/" + n for n in budgets.LOOP} | {"render/" + n for n in budgets.RENDER}
         self.assertEqual(len(names), 67)
         self.assertEqual(budgets.CONDITIONS.keys(), names | {"combined/" + n for n in budgets.COMBINED})
-        tails = [dict(chain=c) for c in (["glyph"], ["HalStorage::openFontFile(x)"], ["xp_native_shape"])]
+        tails = [dict(chain=c) for c in (["glyph"], ["HalStorage::openFontFile(x)"], ["xp_shape_visual"])]
         rows = [dict(self.rows[0], targets={"xp_splash_replay": dict(total=total, tail=tail)})
                 for tail, total in enumerate((5000, 7000, 6000))]
         self.assertEqual(budgets.named_conditions(rows, tails, {"d1-transfer-nonselection-noop": 2}),

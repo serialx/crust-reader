@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerate lib/OtShaper/OtUnicodeData.h.
+"""Regenerate test/shaper_reference/OtShaper/OtUnicodeData.h.
 
 The shaper classifies characters (general category, combining class, Indic
 and USE categories, decompositions, language tags) exactly as HarfBuzz does,
@@ -26,7 +26,7 @@ URL = f"https://github.com/harfbuzz/harfbuzz/releases/download/{VERSION}/harfbuz
 SHA256 = "b7132e148358a45185c9feafd049dbaf243649d3c44414b3534d9c95d18592b9"
 
 HERE = Path(__file__).resolve().parent
-OUTPUT = HERE.parent / "lib" / "OtShaper" / "OtUnicodeData.h"
+OUTPUT = HERE.parent / "test" / "shaper_reference" / "OtShaper" / "OtUnicodeData.h"
 
 
 def harfbuzz_src(workdir):

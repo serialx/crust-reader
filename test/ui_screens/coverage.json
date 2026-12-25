@@ -1216,8 +1216,15 @@
       "paths": [
         "lib/I18n/I18n.cpp",
         "rust/crates/xp-ffi/src/json.rs",
+        "rust/crates/xp-ffi/include/xp_settings_table.h",
+        "rust/crates/xp-ffi/src/settings/folders.rs",
+        "rust/crates/xp-ffi/src/settings/table.rs",
+        "rust/crates/xp-ui/src/settings/table.rs",
+        "rust/crates/xp-ui/src/settings/table/files.rs",
+        "rust/crates/xp-ui/src/settings/table/record.rs",
         "src/CrossPointSettings.cpp",
-        "src/CrossPointSettings.h"
+        "src/CrossPointSettings.h",
+        "src/SettingsBoard.cpp"
       ],
       "reason": "src/main.cpp:988 loads settings before navigation. xp-ffi/src/saved_json.rs:2 and sync/protocol.rs:2 share the JSON reader. Translated labels span the application.",
       "full": true
@@ -1458,7 +1465,7 @@
         "src/util/PluginEvents.cpp",
         "src/util/PluginHttp.cpp"
       ],
-      "reason": "app/catalog/plugins/binding/mod.rs:13-28 binds the catalog and installer. src/util/PluginHttp.cpp:227-237 calls credential and token handling. web/server/device.rs:140-147 scans plugins and sync/protocol.rs:159 reads sidecars. src/util/PluginEvents.cpp:75 reads the manifests for plugin.rs:1048. main.cpp:1000 and SettingsActivity.cpp:295 refresh the subscriptions, and RustEpubResources.cpp:426 queues reader events. plugin_toast.py covers the messages of a drain.",
+      "reason": "app/catalog/plugins/binding/mod.rs:13-28 binds the catalog and installer. src/util/PluginHttp.cpp:227-237 calls credential and token handling. web/server/device.rs:140-147 scans plugins and sync/protocol.rs:159 reads sidecars. src/util/PluginEvents.cpp:75 reads the manifests for plugin.rs:1048. main.cpp:1000 and SettingsActivity.cpp:74 refresh the subscriptions, and RustEpubResources.cpp:426 queues reader events. plugin_toast.py covers the messages of a drain.",
       "groups": [
         "fixture-details-*",
         "fixture-hub-*",
@@ -1582,8 +1589,7 @@
       "paths": [
         "rust/crates/xp-ffi/include/xp_settings_shell.h",
         "rust/crates/xp-ffi/src/app/settings/painted.rs",
-        "rust/crates/xp-ffi/src/app/settings/painted/recorded.rs",
-        "src/activities/settings/SettingsActivity.h"
+        "rust/crates/xp-ffi/src/app/settings/painted/recorded.rs"
       ],
       "reason": "app/mod.rs:1834 and settings/painted.rs:123 draw settings lists. dialog.rs:244 restores the parent and ble_settings/paint.rs:6 shares the frame. Include navigation through Settings to services, updates and input children.",
       "groups": [

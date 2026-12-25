@@ -422,6 +422,53 @@ fn every_action_and_section_keeps_its_label() {
 }
 
 #[test]
+fn a_long_dictionary_folder_is_stored_whole() {
+    struct Folders([Vec<u8>; 3]);
+    impl Files for Folders {
+        fn families(&self) -> usize {
+            0
+        }
+        fn family(&self, _: usize) -> &[u8] {
+            unreachable!()
+        }
+        fn sizes(&self) -> &[u32; 8] {
+            &[0; 8]
+        }
+        fn dictionaries(&self) -> usize {
+            3
+        }
+        fn dictionary(&self, i: usize) -> &[u8] {
+            &self.0[i]
+        }
+    }
+    // Two folders that differ only after byte 31, the old field's last byte.
+    let shared = [b'a'; 31];
+    let folders = Folders([
+        [&shared[..], b"-one"].concat(),
+        [&shared[..], b"-two"].concat(),
+        vec![b'b'; 127],
+    ]);
+    let row = TABLE.iter().find(|r| r.key == c"dictionaryName").unwrap();
+    let board = Board::new(0, 0, true);
+    let mut test = Test::new();
+    let record = test.record();
+    assert_eq!(row.choices(board, &folders), 4);
+    for choice in 1..=3 {
+        row.write(board, &folders, record, choice, b"");
+        let name = folders.dictionary(usize::from(choice) - 1);
+        assert_eq!(record.text(row.at, 128), name);
+        assert_eq!(row.read(board, &folders, record), choice);
+        let label = row.choice(board, &folders, choice.into());
+        assert_eq!(label, Some(Label::Text(name)));
+    }
+    // A stored name that matches no folder shows as None.
+    record.put_text(row.at, 128, &shared);
+    assert_eq!(row.read(board, &folders, record), 0);
+    row.write(board, &folders, record, 0, b"");
+    assert_eq!(record.get(row.at), 0);
+}
+
+#[test]
 fn text_stops_at_its_capacity_and_at_a_nul() {
     let mut test = Test::new();
     let record = test.record();

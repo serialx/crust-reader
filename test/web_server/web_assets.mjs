@@ -152,10 +152,9 @@ for (const row of [edit.renderWifiNetwork({ssid: 'saved'}, 1),
   assert.equal(save.disabled, false);
 }
 
-const descriptors = readFileSync(new URL('../../src/SettingsList.cpp', import.meta.url), 'utf8').split('emit(');
+const rows = readFileSync(new URL('../../rust/crates/xp-ui/src/settings/table.rs', import.meta.url), 'utf8').split('    row(');
 for (const key of ['clockUtcOffsetQ', 'clockTimezone']) {
-  const entry = descriptors.find(d => d.split(';')[0].includes('"' + key + '"'));
-  assert.match(entry?.split(';')[0] ?? '', /\.withWebHidden\(\)/);
+  assert.match(rows.find(row => row.startsWith('c"' + key + '"')) ?? '', /\.web\(NEVER\)/);
 }
 
 let uploaded;

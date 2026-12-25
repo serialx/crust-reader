@@ -811,7 +811,7 @@ theme installations and display requests, including window coordinates and
 the display power-off flag.
 
 A saved 4 loads as 1 on C3 because the enum has four entries
-(`src/SettingsList.h:322–327`, `rust/crates/xp-ffi/src/settings.rs:812–819`).
+(`rust/crates/xp-ui/src/settings/table.rs:234`, `rust/crates/xp-ffi/src/settings/table.rs:125–147`).
 The ordinary `home-theme-4` checks that path. To exercise the fallback in
 `src/components/UITheme.cpp:46–47`, each `-t4` case restores 4 in guest RAM at
 boot reload and requires stored 4 with Lyra metrics. SD failure occurs before

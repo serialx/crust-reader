@@ -413,10 +413,17 @@ fn snap(sizes: &[u8], points: u8) -> u8 {
         .min_by_key(|size| size.abs_diff(points))
         .unwrap_or(points)
 }
-pub const FALLBACK_PROBES: [u32; 14] = [
+/// One letter per script, in the order of 2.1.0. The second group is letter KA
+/// of each Indic script: `probe` of indic::SCRIPTS in lib/Utf8/IndicScripts.h.
+const FALLBACK_PROBES: [u32; 24] = [
     0x4E00, 0x3042, 0x30A2, 0xAC00, 0x03B1, 0x0430, 0x05D0, 0x0627, 0x0531, 0x10D0, 0x1200, 0x13A0,
-    0x2D30, 0x0259,
+    0x2D30, 0x0259, //
+    0x0915, 0x0995, 0x0A15, 0x0A95, 0x0B15, 0x0B95, 0x0C15, 0x0C95, 0x0D15, 0x0D9A,
 ];
+/// Whether a reader face draws a script that the built-in UI fonts may lack.
+pub fn has_fallback_script(mut covers: impl FnMut(u32) -> bool) -> bool {
+    FALLBACK_PROBES.iter().any(|&cp| covers(cp))
+}
 pub const UI_POINTS: [u8; 3] = [8, 10, 12];
 const _: () = {
     assert!(mem::size_of::<Variant>() == 8);
@@ -452,5 +459,84 @@ pub fn reader_font(ids: &[i32; 4], points: u8, loaded: i32) -> i32 {
         16 => ids[2],
         18 => ids[3],
         _ => ids[1],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+    use super::*;
+    use crate::font::{
+        raw::{FontData, Interval},
+        Font,
+    };
+    use std::vec::Vec;
+
+    /// The probes of 2.1.0 in its order: SdCardFontSystem.cpp, then indic::SCRIPTS.
+    const PROBES: [u32; 24] = [
+        0x4E00, 0x3042, 0x30A2, 0xAC00, 0x03B1, 0x0430, 0x05D0, 0x0627, 0x0531, 0x10D0, 0x1200,
+        0x13A0, 0x2D30, 0x0259, 0x0915, 0x0995, 0x0A15, 0x0A95, 0x0B15, 0x0B95, 0x0C15, 0x0C95,
+        0x0D15, 0x0D9A,
+    ];
+
+    /// The decision for a font that maps ASCII and the given range.
+    fn accepted(first: u32, last: u32) -> bool {
+        let intervals =
+            [(0x20, 0x7E, 0), (first, last, 95)].map(|(first, last, offset)| Interval {
+                first,
+                last,
+                offset,
+            });
+        let mut data: FontData = unsafe { mem::MaybeUninit::zeroed().assume_init() };
+        data.intervals = intervals.as_ptr();
+        data.interval_count = 2;
+        let font = unsafe { Font::new(&data) };
+        has_fallback_script(|cp| font.has_codepoint(cp) == Some(true))
+    }
+
+    #[test]
+    fn each_indic_script_accepts_the_ui_fallback() {
+        // The C++ table names the scripts and the letter that proves each one.
+        let header = include_str!("../../../../../lib/Utf8/IndicScripts.h");
+        let mut scripts = 0;
+        for row in header.lines().filter(|row| row.contains("isoTag(\"")) {
+            let hex = |field: &str| {
+                let digits = field.trim().trim_end_matches(|c| "},".contains(c));
+                u32::from_str_radix(digits.strip_prefix("0x").unwrap(), 16).unwrap()
+            };
+            let fields: Vec<_> = row.split("//").next().unwrap().trim().split(',').collect();
+            let (first, probe) = (hex(fields[1]), hex(fields[3]));
+            assert!(accepted(first, first + 0x7F), "{row}");
+            assert!(accepted(probe, probe), "{row}");
+            assert!(!accepted(probe + 1, first + 0x7F), "{row}");
+            assert_eq!(PROBES[14 + scripts], probe, "{row}");
+            scripts += 1;
+        }
+        assert_eq!(scripts, 10);
+    }
+
+    #[test]
+    fn a_font_without_a_fallback_script_is_refused() {
+        assert!(!accepted(0xA0, 0x17F)); // Latin
+        assert!(!accepted(0x0E00, 0x0E7F)); // Thai
+        assert!(!accepted(0x0964, 0x0965)); // The dandas alone
+    }
+
+    #[test]
+    fn probes_run_in_order_and_stop_at_the_first_hit() {
+        let mut seen = Vec::new();
+        assert!(!has_fallback_script(|cp| {
+            seen.push(cp);
+            false
+        }));
+        assert_eq!(seen, PROBES);
+        for (index, &wanted) in PROBES.iter().enumerate() {
+            let mut calls = 0;
+            assert!(has_fallback_script(|cp| {
+                calls += 1;
+                cp == wanted
+            }));
+            assert_eq!(calls, index + 1);
+        }
     }
 }

@@ -6,7 +6,7 @@ use shape_diff::{
     table_range, CxxBuffer, CxxBufferData, CxxFace, CxxFaceData, CxxPlan, CxxPlanData, Rng,
     Snapshot, State, SCRIPTS,
 };
-use std::cell::RefCell;
+use std::{cell::RefCell, env};
 use xp_shape::{
     buffer::{gc, Buffer, GlyphInfo, RunContext},
     categories::icat,
@@ -535,4 +535,9 @@ pub fn random_context(rng: &Rng, length: usize) -> RunContext {
         after: rng.below(length + 2) / (1 + rng.below(3)),
         partial: rng.one_in(2),
     }
+}
+
+/// `XP_SHAPE_ROUNDS` multiplies the number of random texts and fonts.
+pub fn rounds() -> usize {
+    env::var("XP_SHAPE_ROUNDS").map_or(1, |n| n.parse().expect("XP_SHAPE_ROUNDS"))
 }

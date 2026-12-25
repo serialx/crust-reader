@@ -1,5 +1,5 @@
 //! The shaping sequence and the script shapers against C++, phase by phase and as a whole.
-//! The lookups between the phases are the C++ ones.
+//! The lookups between the phases are the C++ ones; whole runs use the Rust lookups too.
 //!
 //! `XP_SHAPE_ROUNDS` multiplies the number of random texts and fonts.
 
@@ -11,7 +11,6 @@ use shape_diff::{
 };
 use shaper_support::*;
 use std::{
-    env,
     ffi::CString,
     slice,
     sync::atomic::{AtomicUsize, Ordering},
@@ -43,10 +42,6 @@ extern "C" {
     fn shaper_table(i: usize, out: *mut Bytes) -> bool;
     fn shaper_char_data(cp: u32, out: *mut CharData);
     fn shaper_language_tags(bcp47: *const std::ffi::c_char) -> *const u32;
-}
-
-fn rounds() -> usize {
-    env::var("XP_SHAPE_ROUNDS").map_or(1, |n| n.parse().expect("XP_SHAPE_ROUNDS"))
 }
 
 /// Runs `f` for 0..count on a few threads.
@@ -174,6 +169,8 @@ fn language_tags_are_the_same() {
 /// Both shapers' buffers in the same state.
 struct Buffers {
     rust: Buffer,
+    /// For the run with the Rust lookups.
+    joined: Buffer,
     cxx: CxxBuffer,
 }
 
@@ -181,6 +178,7 @@ impl Buffers {
     fn new() -> Self {
         Self {
             rust: Buffer::new(),
+            joined: Buffer::new(),
             cxx: CxxBuffer::new(),
         }
     }
@@ -429,6 +427,17 @@ impl<'a> Subject<'a> {
         assert_eq!(max_run_length(&both.rust), unsafe {
             shaper_max_run_length(both.cxx.as_ptr()) as usize
         });
+        let joined = shaper::shape(
+            &self.faces.rust,
+            &self.scale,
+            &self.plan,
+            text,
+            &mut both.joined,
+            context,
+        );
+        let what = format_args!("{what} {text:04X?} {context:?}: Rust lookups");
+        assert_eq!(joined, cxx, "{what}");
+        Snapshot::from(&both.joined).assert_same(&both.cxx.snapshot(), what);
         rust
     }
 

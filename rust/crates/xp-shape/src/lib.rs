@@ -9,14 +9,22 @@
 extern crate alloc;
 
 pub mod buffer;
+pub mod cache;
 pub mod categories;
 pub mod digest;
 pub mod face;
 pub mod heap;
+pub mod host;
 pub mod list;
 pub mod lookup;
 pub mod lookup_type;
+pub mod memory;
 pub mod plan;
+pub mod scripts;
+pub mod service;
 pub mod shaper;
+pub mod shared;
 pub mod sort;
 pub mod table;
+pub mod text;
+pub mod tokens;

@@ -18,9 +18,10 @@ CTest runs the first three as `ShapeDiff`, `ShapeDiffTwoLevels` and `ShapeNoPani
 | Variable | Use |
 | --- | --- |
 | `XP_SHAPE_FONTS` | A folder with more `.ttf` and `.otf` files, for example the Noto Indic fonts |
-| `XP_SHAPE_TEXTS` | A folder of text files with one text per line, for `tests/lookup.rs`. `test/ot_shaper/generate_corpus.py <folder>` writes one |
-| `XP_SHAPE_RANDOM_FONTS` | How many random fonts `tests/lookup.rs` makes; 3000 by default |
-| `OT_SHAPER_DIR` | Another copy of the reference. Plant a difference in a copy to see a test fail |
+| `XP_SHAPE_TEXTS` | A folder of text files with one text per line, for `tests/lookup.rs` and `tests/service.rs`. `test/ot_shaper/generate_corpus.py <folder>` writes one |
+| `XP_SHAPE_RANDOM_FONTS` | How many random fonts `tests/lookup.rs` (3000 by default) and `tests/service.rs` (600) make |
+| `XP_SHAPE_ROUNDS` | Multiplies the texts of `tests/shaper.rs` and `tests/service.rs` |
+| `OT_SHAPER_DIR`, `COMPLEX_SHAPER_DIR` | Another copy of the reference, for `lib/OtShaper` and `lib/EpdFont/ComplexShaper.cpp`. Plant a difference in a copy to see a test fail |
 | `CXX`, `CXXFLAGS` | Compiler and extra flags for the reference |
 
 | Test file | Compares |
@@ -30,11 +31,14 @@ CTest runs the first three as `ShapeDiff`, `ShapeDiffTwoLevels` and `ShapeNoPani
 | `tests/face.rs` | Character map in each format, metrics, glyph classes, lookups, lookup filters, scaling |
 | `tests/plan.rs` | Every field of a plan: all fonts, scripts and languages, damaged fonts, made-up tables |
 | `tests/lookup.rs` | The whole buffer after each lookup, and "would substitute" |
+| `tests/shaper.rs` | The shaping sequence after each phase, and whole runs with the Rust lookups |
+| `tests/shaper_heap.rs` | Whole runs when memory is refused |
+| `tests/service.rs` | Text in, tokens out, against `ComplexShaper`: card fonts and font files, languages, caches, texts in pieces on a tight heap, the memo |
 | `tests/heap.rs` | The sizes asked for, and plans and buffers when memory is refused |
 
 One result differs on purpose. For a character map with exactly 2^31 groups the C++ search
 computes `INT_MIN - 1`, which is undefined, and may never end: `c++ -O0` gives an endless
-search. The port finds no glyph.
+search. The port finds no glyph, so the text stays unshaped (`tests/service.rs`).
 
 ## Lookups
 

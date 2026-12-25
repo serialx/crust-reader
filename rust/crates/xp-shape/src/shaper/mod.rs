@@ -18,6 +18,7 @@ use crate::{
     buffer::{gc, props, uprops, Buffer, GlyphInfo, GlyphPosition, RunContext, CONTEXT_MASK},
     digest::Digest,
     face::{Face, Scale},
+    lookup,
     lookup_type::{Gpos, Gsub, LayoutTable},
     plan::{filters::LookupSettings, Pause, Plan, ShaperKind},
 };
@@ -32,8 +33,8 @@ const MAX_LENGTH_EXTRA: usize = 16;
 const MAX_OPS_FACTOR: usize = 64;
 const MAX_OPS_MIN: usize = 1024;
 
-/// What the shaping sequence needs from the layout engine (`crate::lookup`). The tests of
-/// `test/shape_diff` give it the C++ engine, to compare the sequence on its own.
+/// What the shaping sequence needs from the layout engine: `Engine`, or in the tests of
+/// `test/shape_diff` the C++ one, to compare the sequence on its own.
 pub trait Lookups {
     /// Applies one lookup across the buffer. GPOS needs a position for each glyph.
     fn apply_lookup(
@@ -324,11 +325,39 @@ fn retain(buffer: &mut Buffer, keep: fn(&GlyphInfo) -> bool) {
     buffer.pos.truncate(kept);
 }
 
-/// `shape_with` for any layout engine. Compiled with the crate, so `no_panic.py` sees the whole
-/// sequence. To be replaced by `shape` over `crate::lookup`.
+/// The layout engine of `crate::lookup`.
+pub struct Engine;
+
+impl Lookups for Engine {
+    fn apply_lookup(
+        &self,
+        face: &Face,
+        scale: &Scale,
+        buffer: &mut Buffer,
+        table: LayoutTable,
+        index: u16,
+        settings: &LookupSettings,
+    ) {
+        lookup::apply_lookup(face, scale, buffer, table, index, settings);
+    }
+    fn would_substitute(
+        &self,
+        face: &Face,
+        index: u16,
+        digest: &Digest,
+        glyphs: &[u32],
+        zero_context: bool,
+    ) -> bool {
+        lookup::would_substitute(face, index, digest, glyphs, zero_context)
+    }
+    fn propagate_attachment_offsets(&self, buffer: &mut Buffer) {
+        lookup::propagate_attachment_offsets(buffer);
+    }
+}
+
+/// `shape_with` over `crate::lookup`.
 #[must_use]
-pub fn shape_dyn(
-    lookups: &dyn Lookups,
+pub fn shape(
     face: &Face,
     scale: &Scale,
     plan: &Plan,
@@ -336,5 +365,5 @@ pub fn shape_dyn(
     buffer: &mut Buffer,
     context: RunContext,
 ) -> bool {
-    shape_with(lookups, face, scale, plan, codepoints, buffer, context)
+    shape_with(&Engine, face, scale, plan, codepoints, buffer, context)
 }

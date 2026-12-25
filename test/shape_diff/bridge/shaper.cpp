@@ -39,9 +39,14 @@ uint32_t utf8NextCodepoint(const unsigned char** string) {
   return valid ? cp : 0xFFFD;
 }
 
-// Reordering writes characters of the Indic blocks only, all of three bytes.
+// What xp_core::utf8::encode writes. Only characters of three bytes and tokens come here.
 void utf8AppendCodepoint(const uint32_t cp, std::string& out) {
-  out += static_cast<char>(0xE0 | (cp >> 12));
+  if (cp < 0x10000) {
+    out += static_cast<char>(0xE0 | (cp >> 12));
+  } else {
+    out += static_cast<char>(0xF0 | (cp >> 18));
+    out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+  }
   out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
   out += static_cast<char>(0x80 | (cp & 0x3F));
 }

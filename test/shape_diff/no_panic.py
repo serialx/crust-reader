@@ -21,6 +21,8 @@ RUST = Path(__file__).resolve().parents[2] / 'rust'
 TARGET = 'riscv32imc-unknown-none-elf'
 ALLOWED = re.compile(
     r'mem(cpy|move|set|cmp)|_R\w*___rustc\d+___rust_(alloc|realloc|dealloc|no_alloc_shim_is_unstable_v2)|'
+    # A search for the NUL, without a panic.
+    r'_R\w*4core3ffi5c_strNt\w*4CStr20from_bytes_until_nul|'
     # Compiler helpers: 64-bit arithmetic and floats, which the C3 has no instructions for.
     r'__(ashl|ashr|lshr|mul|div|udiv|mod|umod)di3|'
     r'__(add|sub|mul|div)[sd]f3|__(lt|le|gt|ge|eq|ne|unord)[sd]f2|'

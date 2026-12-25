@@ -271,6 +271,7 @@ impl Default for Buffer {
 }
 
 impl Buffer {
+    /// For tests: this returns some 1.6 KB by value. The service makes its buffer with `init`.
     pub const fn new() -> Self {
         const RULE: NestedRule = NestedRule {
             records: 0,
@@ -302,6 +303,19 @@ impl Buffer {
             match_stack: [[0; MAX_CONTEXT_LENGTH]; MAX_NESTING_LEVEL + 1],
             nested: [RULE; MAX_NESTING_LEVEL + 1],
         }
+    }
+
+    /// Makes zeroed memory the buffer that `new` returns.
+    ///
+    /// # Safety
+    /// `place` is aligned and holds zeros.
+    pub unsafe fn init(place: *mut Self) {
+        (&raw mut (*place).info).write(List::new());
+        (&raw mut (*place).pos).write(List::new());
+        (&raw mut (*place).scratch).write(List::new());
+        (&raw mut (*place).indices).write(List::new());
+        (&raw mut (*place).successful).write(true);
+        (&raw mut (*place).random_state).write(1);
     }
 
     pub fn len(&self) -> usize {

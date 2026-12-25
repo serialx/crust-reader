@@ -141,7 +141,9 @@ first three open a Marathi book.
   selection.
 - `indic-deep` has the same screens and the same font with more lookups between the
   nested ones, so they use all eight levels that Crust and CrossPoint allow. A shaper that
-  allows fewer levels shows letters that are not joined.
+  allows fewer levels shows letters that are not joined. The pictures are those of
+  `indic-nested`. CrossPoint 2.1.0 restarts with this font, because its render stack is
+  too small for eight levels. With three, four and five levels it draws the same pictures.
 - `indic-list` has a file list with nine Marathi names and the font of `indic-large-font`.
   It moves down, opens the options of a file, goes Home and sleeps on the list. Each
   screen in the manifest has `shaping_loads`, the number of times the shaper prepared a

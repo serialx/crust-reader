@@ -163,6 +163,12 @@ keep a full framebuffer in external RAM.
 
 ## Indic text
 
+- **A font whose lookups nest eight levels deep is drawn.** In an OpenType font one
+  lookup can start another one, and both firmwares allow eight levels. In the
+  emulator CrossPoint 2.1.0 restarts on the X3 and X4 with a font that uses all of
+  them, because each level needs stack. Crust needs no stack for them and joins the
+  letters (`indic-deep` in `test/ui_screens/screens.json`). The Noto download fonts
+  use two levels at most.
 - **A font with a damaged character map does not stop the reader.** With exactly
   2,147,483,648 groups in a character map of format 12 or 13, the search in
   CrossPoint 2.1.0 (`Face::nominalGlyph` in `lib/OtShaper/OtFace.cpp`) computes a

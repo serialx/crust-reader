@@ -61,19 +61,16 @@ part of the old file name on a FAT32 card. When a file with a short name such as
 `cover.bmp` later takes the next place in the folder, CrossPoint 2.1.0 stops
 listing the folder there. Files, the Library, the web page and WebDAV then miss
 every later file, and saving a file under the old long name fails. Deleting the
-folder removes the files that are still listed and then fails. If the leftover
-name is the last entry of the folder and you save the same name again, the file
-is listed but does not open, and saving it once more makes a second file with
-the same name.
+folder removes the files that are still listed and then fails.
 
-After 2.1.0-crust.6, Crust lists the whole folder, deletes it, and saves and opens the file.
+After 2.1.0-crust.6, Crust lists the whole folder, deletes it and saves the file.
 Crust writes nothing to the card for this, and the leftover name stays. A file
 whose own long name is damaged appears under its short name, for example
 `THE_LO~1.EPU`. To remove the leftover name, check the card for errors on a computer.
 
 This is an upstream defect in SdFat 2.3.1 (`FatFile.cpp:673` and
-`FatFileLFN.cpp:335` and `:345`). Crust repairs its copy with
-[three patches](../scripts/sdfat_patches/). exFAT cards do not have the defect.
+`FatFileLFN.cpp:345`). Crust repairs its copy with
+[two patches](../scripts/sdfat_patches/). exFAT cards do not have the defect.
 
 ## LCP-protected books
 

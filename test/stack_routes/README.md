@@ -584,8 +584,29 @@ format, and the full legacy cost otherwise. That is the cost of a queued line.
 [LogHeadroom.h](../../lib/Logging/LogHeadroom.h) lets the logger write to the
 serial port only from a shallow call, and the audit checks that such a line
 stays below 7,392 B on loop and 5,856 B on render. Nested OpenType lookups are
-charged once. Each further level of a font adds about 880 B, up to eight.
+charged once. Each further level of a font adds up to 880 B.
 Sort functions keep their own frame only.
+
+A board without PSRAM allows two nested levels (`MAX_NESTING_LEVEL` in
+[OtBuffer.h](../../lib/OtShaper/OtBuffer.h)). The audit does not count the second one,
+and no limit was raised for it. Noto Sans Bengali, Gujarati and Telugu and Noto Serif
+Telugu have lookups that nest two levels. With both levels counted, 23 all-conditions
+totals are above 8,512 B on loop or 7,360 B on render. The maintainer accepted that on
+2026-12-25, because all stay below 14,336 B and 8,704 B:
+
+- loop, `kept list rows`: files 9,008, library and reader 8,704, Dialog and finished
+  8,592, Home 8,528;
+- render, `kept list rows`: files 8,016, library and reader 7,712, Dialog and finished
+  7,600, Home 7,536, Menu 7,520, Wifi 7,376;
+- render, other: `xp_xtc_replay` 7,568, `xp_reader_list_replay` 7,552,
+  `xp_dictionary_replay` and `xp_dictionary_lookup_replay` 7,520, `xp_list_copy_prepare`
+  7,504, `xp_sleep_replay` 7,472;
+- combined: `resource-physical-operation` 7,952, `resource-physical-store-log` with and
+  without `--guarded-emit` 7,728.
+
+A font whose position lookups nest two levels can add 192 B to these totals. The case
+`indic-nested` runs two levels. In the emulator it used 5,512 B of the render stack and
+7,884 B of the loop stack at most.
 
 A board without PSRAM maps a shaping table from the `spiffs` flash partition and
 copies it there first. [flash_driver.py](flash_driver.py) bounds the ESP-IDF calls

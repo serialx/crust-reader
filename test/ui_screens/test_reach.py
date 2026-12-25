@@ -208,6 +208,10 @@ class BuildInputTests(unittest.TestCase):
                 # It judges heap marks that it already read, and may ask for more runs. No case depends on it.
                 self.assertEqual(sorted(re.findall(r'network_heap\.(\w+)', text)), ['is_network', 'judge', 'read', 'report'])
                 text = text.replace('import network_heap\n', '')
+            if path.name == 'settings_pair.py':
+                # It asks only whether to judge or record the heap marks of a case. No case depends on it.
+                self.assertEqual(re.findall(r'network_heap\.(\w+)', text), ['is_network'])
+                text = text.replace('import network_heap\n', '')
             if path.name == 'fixtures.py':
                 for name in ('text_golden/fonts/NotoSans_14.cpfont.gz', 'page_image_pin/fixtures/tiny.gif'):
                     self.assertEqual(text.count(name), 1)

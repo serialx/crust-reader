@@ -158,6 +158,27 @@ keep a full framebuffer in external RAM.
   the font. **Delete Book Cache** in the Reader Menu lays the book out again.
   The stored pages do not record the language, as in CrossPoint
   (`rust/crates/xp-core/src/section/mod.rs` lines 8 to 14).
+- **The first use of an Indic `.cpfont` font overwrites the "spiffs" flash
+  partition** on boards without external RAM. This is as in CrossPoint 2.1.0,
+  but 2.1.0-crust.5 and older never used that partition. Crust and CrossPoint keep
+  no other data there. If another firmware left a SPIFFS file system in it, that
+  file system is lost. The reader does not ask first: a slot without the
+  mark of the font copy counts as empty (`lib/EpdFont/FlashBlobCache.cpp`
+  line 190). Without an Indic text in such a font, nothing is written.
+- **Lists and chapter layout are slower with an Indic `.cpfont` font** than in
+  CrossPoint 2.1.0. Measured on one X3 on 2026-12-25:
+
+  | Step | CrossPoint 2.1.0 | Crust |
+  | --- | ---: | ---: |
+  | One move in a list of 8 Hindi names (Noto Sans Devanagari) | 482 ms | 1,352 ms |
+  | One move in a list with Telugu names | not measured | 978 ms |
+  | One move in a list with Latin names | not measured | 462 ms |
+  | First page of a Hindi test chapter that is not laid out yet | 4,592 ms | 6,046 ms |
+
+  In lists, Crust prepares the shaping font again for each text, because it
+  keeps the font only while it lays out or draws a book page
+  (`src/FontShaping.cpp` line 162). The cause of the slower chapter layout is
+  not known yet. A repair is planned.
 
 Three defects of 2.1.0-crust.1 to 2.1.0-crust.5 are repaired in 2.1.0-crust.6:
 
@@ -266,8 +287,9 @@ The application slot is 6,553,600 bytes (`partitions.csv`). The images use
 and 83.1% for CrossPoint 2.1.0.
 
 Later release images are **5,726,992 bytes** for Crust 2.1.0-crust.3 (87.4% of
-the slot), **5,742,016 bytes** for Crust 2.1.0-crust.4 (87.6%) and
-**5,747,056 bytes** for Crust 2.1.0-crust.5 (87.7%).
+the slot), **5,742,016 bytes** for Crust 2.1.0-crust.4 (87.6%),
+**5,747,056 bytes** for Crust 2.1.0-crust.5 (87.7%) and
+**5,750,288 bytes** for Crust 2.1.0-crust.6 (87.7%).
 
 ### X3 memory and speed, 2026-12-21
 
@@ -453,7 +475,10 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   A BMP of the full panel shows there.
 - Indic pages stored by 2.1.0-crust.5 or older keep their old letter forms until
   **Delete Book Cache**. Own Indic fonts whose lookups nest deeper than two
-  levels are not shaped on the X3 and X4. See [Indic text](#indic-text).
+  levels are not shaped on the X3 and X4. A SPIFFS file system of another
+  firmware in the "spiffs" flash partition is overwritten, as in CrossPoint 2.1.0.
+  With an Indic `.cpfont` font, moving in a list with Indic names and laying out
+  a chapter are slower than in CrossPoint 2.1.0. See [Indic text](#indic-text).
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

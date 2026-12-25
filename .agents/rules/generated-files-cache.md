@@ -128,8 +128,20 @@ See `rust/crates/xp-ffi/src/plugin/sidecar.rs:54`,
 
 ## Differences from upstream
 
-Document upstream panel differences and keep traces with the measurements. Leave raw
-SPIFFS font-cache reuse disabled. Preserve legacy progress and use `/vocabulary.jsonl`
-without migrating `/Vocabulary.txt`.
-See `lib/EpdFont/library.json:5`, `src/vocabulary/VocabularyStore.h:20`,
-`lib/Epub/Epub.cpp:58`.
+Document upstream panel differences and keep traces with the measurements. Preserve
+legacy progress and use `/vocabulary.jsonl` without migrating `/Vocabulary.txt`.
+See `src/vocabulary/VocabularyStore.h:20`, `lib/Epub/Epub.cpp:58`.
+
+## Shaping tables in the "spiffs" partition
+
+Boards without PSRAM copy the shaping tables of a `.cpfont` file to raw slots in the
+`spiffs` flash partition and map them. Boards with PSRAM keep them in memory. The
+maintainer approved the flash copy on 2026-12-25.
+See `src/FontShaping.cpp:69`, `lib/EpdFont/FlashBlobCache.cpp:4`,
+`lib/EpdFont/FlashBlobCache.cpp:171`.
+
+The directory and the slots have the format of CrossPoint 2.1.0, so each firmware can use
+what the other one stored. Do not change this format, the slot size or the partition, and
+do not put other data there.
+See `lib/EpdFont/FlashBlobCache.cpp:70`, `lib/EpdFont/FlashBlobCache.cpp:79`,
+`lib/EpdFont/FlashBlobCache.h:23`, `partitions.csv:6`.

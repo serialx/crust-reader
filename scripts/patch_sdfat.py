@@ -10,7 +10,7 @@ Unlike JPEGDEC, SdFat is a registry dependency of the SDK, so the script
 patches only the copy that the current environment actually builds:
   * the target must live under this project's `.pio/libdeps/<env>/`
   * `library.properties` must say version 2.3.1
-  * each target file must hash to reviewed bytes: upstream or after one of its patches
+  * each target file must hash to the reviewed upstream or patched bytes
 Any mismatch fails the build instead of compiling an unreviewed cache.
 Upgrading SdFat therefore requires re-reviewing the patches and hashes.
 
@@ -24,8 +24,7 @@ from pathlib import Path
 import subprocess
 
 
-# Reviewed bytes before and after each patch. A dependency upgrade requires re-review.
-# Patches of one file follow each other: the bytes after one are the bytes before the next.
+# Reviewed upstream and patched bytes. A dependency upgrade requires re-review.
 PATCHES = (
     ("0001-invalidate-failed-cache-fill.patch", "src/common/FsCache.cpp",
      "ba4f99dd660c7c6a747b20abcf11354379aa689115d1ee1ad1cf9577706a67bb",
@@ -42,9 +41,6 @@ PATCHES = (
     ("0005-find-names-past-leftover-long-name.patch", "src/FatLib/FatFileLFN.cpp",
      "e7a13328625505c5f2c18279087a36d90b308bc7c97513371a6ce14884026be2",
      "2e859e097f87f73b777378206ff84510b6cbe0828e4c7b0ccc6727767bc259a2"),
-    ("0006-find-names-directly-behind-leftover.patch", "src/FatLib/FatFileLFN.cpp",
-     "2e859e097f87f73b777378206ff84510b6cbe0828e4c7b0ccc6727767bc259a2",
-     "dad7a1f8655bb1fa4f25401f042991a7e603931adfdd69fec0997b5ae0e5791c"),
 )
 
 
@@ -80,25 +76,22 @@ def apply_patches(project_dir, dependency_dir):
     process_env.update(GIT_CEILING_DIRECTORIES=str(dependency.parent),
                        GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
     pending = []
-    for name, relative, _, after in PATCHES:
+    for name, relative, upstream, patched in PATCHES:
         target = dependency / relative
         current = digest(target)
-        same_file = [entry for entry in PATCHES if entry[1] == relative]
-        states = [same_file[0][2]] + [entry[3] for entry in same_file]
-        if current not in states:
+        if current not in (upstream, patched):
             raise RuntimeError("Unrecognized SdFat source: " + relative)
-        applied = states.index(current) >= states.index(after)
         patch = project / "scripts" / "sdfat_patches" / name
         # Validate the entire set before changing any dependency files.
         command = ["git", "apply", "--check"]
-        if applied:
+        if current == patched:
             command.append("--reverse")
         result = subprocess.run(command + [str(patch)], cwd=dependency,
                                 env=process_env, capture_output=True, text=True)
         if result.returncode:
             raise RuntimeError("SdFat patch does not apply: " + name + "\n" + result.stderr)
-        if not applied:
-            pending.append((patch, target, after))
+        if current == upstream:
+            pending.append((patch, target, patched))
     for patch, target, expected in pending:
         subprocess.run(["git", "apply", str(patch)], cwd=dependency, env=process_env, check=True)
         if digest(target) != expected:

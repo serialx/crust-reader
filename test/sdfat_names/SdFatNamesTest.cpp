@@ -1,7 +1,7 @@
 // Lists, lookups and saves on a FAT32 card in memory, with the SdFat that the firmware builds.
 // A cut-off delete or rename can leave the long-name slots of a file without its short entry. The cases
 // are the directory layouts and cut points of that investigation, and random complete operations.
-// SDFAT_NAMES_BEFORE is the same test against SdFat without the name patches: it expects the short lists.
+// SDFAT_NAMES_BEFORE is the same test against SdFat without the two name patches: it expects the short lists.
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -21,12 +21,6 @@ namespace {
 constexpr bool PATCHED = false;
 #else
 constexpr bool PATCHED = true;
-#endif
-// The lookup starts again with the entry that breaks a long name (patch 0006).
-#if defined(SDFAT_NAMES_BEFORE) || defined(SDFAT_NAMES_WITHOUT_RESTART)
-constexpr bool RESTARTS = false;
-#else
-constexpr bool RESTARTS = true;
 #endif
 
 uint32_t clockMs;
@@ -380,33 +374,6 @@ TEST(SdFatNames, SavesAgainUnderTheLeftoverName) {
   EXPECT_TRUE(save(card, FIRST + ".part", 900));
   EXPECT_EQ(renameFile(card, FIRST + ".part", FIRST), PATCHED);
   EXPECT_EQ(opens(card, FIRST), PATCHED);
-}
-
-// The leftover name is the last entry of the folder, so the same name lands directly behind it.
-TEST(SdFatNames, OpensANameSavedDirectlyBehindItsLeftover) {
-  for (const std::string name : {"/One part.txt", "/A name in 2 parts.epub", "/Third book with a name.epub"}) {
-    SCOPED_TRACE(name);
-    Card card = base();
-    if (name != THIRD) ASSERT_TRUE(removeFile(card, THIRD) && save(card, name));
-    Card whole = card;
-    whole.writes = 0;
-    ASSERT_TRUE(removeFile(whole, name));
-    card.writes = 0, card.cut = whole.writes - 1;
-    removeFile(card, name);
-    card.cut = -1;
-    ASSERT_GT(card.raw().orphans, 0);
-    ASSERT_EQ(list(card).size(), 7u);
-
-    EXPECT_TRUE(save(card, name, 900));
-    EXPECT_EQ(list(card).size(), 8u);
-    EXPECT_EQ(opens(card, name), RESTARTS);
-    EXPECT_TRUE(save(card, name, 5));
-    EXPECT_EQ(list(card).size(), RESTARTS ? 8u : 9u);  // a second file with the same name
-    EXPECT_TRUE(removeFile(card, name));
-    EXPECT_FALSE(removeFile(card, name));
-    EXPECT_EQ(list(card).size(), RESTARTS ? 7u : 8u);  // the first file can no longer be reached
-    card.expectSoundFat();
-  }
 }
 
 TEST(SdFatNames, FindsNamesWithAsManyPartsAsTheLeftover) {

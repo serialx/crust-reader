@@ -1,6 +1,6 @@
 # Folder lists and lookups past a leftover long-name entry: the firmware's patched SdFat on a card in memory.
-# The other builds leave name patches out. They prove that the cases fail without them
-# and that all builds write the same sectors to a clean card.
+# The second build leaves the two name patches out. It proves that the cases fail without them
+# and that both builds write the same sectors to a clean card.
 include(FetchContent)
 FetchContent_Declare(sdfat_names_source
   GIT_REPOSITORY https://github.com/greiman/SdFat.git
@@ -42,12 +42,7 @@ endfunction()
 
 add_sdfat_names(SdFatNamesTest)
 add_sdfat_names(SdFatNamesBefore
-  0004-list-past-leftover-long-name.patch 0005-find-names-past-leftover-long-name.patch
-  0006-find-names-directly-behind-leftover.patch)
+  0004-list-past-leftover-long-name.patch 0005-find-names-past-leftover-long-name.patch)
 target_compile_definitions(SdFatNamesBefore PRIVATE SDFAT_NAMES_BEFORE)
 gtest_discover_tests(SdFatNamesTest TEST_PREFIX "SdFatNamesPatched.")
 gtest_discover_tests(SdFatNamesBefore TEST_PREFIX "SdFatNamesWithoutPatch.")
-
-add_sdfat_names(SdFatNamesNoRestart 0006-find-names-directly-behind-leftover.patch)
-target_compile_definitions(SdFatNamesNoRestart PRIVATE SDFAT_NAMES_WITHOUT_RESTART)
-gtest_discover_tests(SdFatNamesNoRestart TEST_PREFIX "SdFatNamesWithoutRestart.")

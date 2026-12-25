@@ -19,7 +19,7 @@ pub(super) unsafe fn home_gesture() -> bool {
 pub(crate) unsafe fn sample_back(input: *mut xp_ui::model::Input) -> bool {
     let Some(a) = app() else { return false };
     a.poll_deferred();
-    if a.runtime.contacts().any() {
+    if a.runtime.contact() {
         (a.runtime.delay_ms)(6);
         a.poll_deferred();
     }

@@ -309,7 +309,7 @@ impl Run<'_> {
         unsafe {
             self.look.due(xp_web_ticks())
                 && leave::gives_way(
-                    app.runtime.contacts().other,
+                    app.runtime.contact(),
                     app.snapshot(false, true, false).input.held,
                 )
         }

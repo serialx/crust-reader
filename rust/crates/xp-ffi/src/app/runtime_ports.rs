@@ -1,34 +1,16 @@
 use super::abi::Runtime;
 
-/// Raw contacts, read without an input update.
-#[cfg(not(feature = "app-test"))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Contacts {
-    pub power: bool,
-    /// Any other contact. Not known while power is down: the sample stops there.
-    pub other: bool,
-}
-#[cfg(not(feature = "app-test"))]
-impl Contacts {
-    pub fn any(self) -> bool {
-        self.power || self.other
-    }
-}
-
 impl Runtime {
+    /// Whether a button or the screen is touched, read without an input update.
     /// On touch boards this takes the latched touch edge.
     #[cfg(not(feature = "app-test"))]
-    pub(super) unsafe fn contacts(&self) -> Contacts {
+    pub(super) unsafe fn contact(&self) -> bool {
         let mut sample = core::mem::MaybeUninit::uninit();
         (self.raw_input_sample)(sample.as_mut_ptr());
         let sample = sample.assume_init();
-        let power = sample.power != 0;
-        Contacts {
-            power,
-            other: !power
-                && (sample.auxiliary != 0
-                    || crate::hal::gpio::xp_hal_input_adc(sample.first, sample.second)),
-        }
+        sample.power != 0
+            || sample.auxiliary != 0
+            || crate::hal::gpio::xp_hal_input_adc(sample.first, sample.second)
     }
 
     pub(super) unsafe fn idle_wait(&self, duration: u32, slice: u32) {
@@ -39,7 +21,7 @@ impl Runtime {
             let started = (self.now_ms)();
             while (self.now_ms)().wrapping_sub(started) < duration {
                 (self.delay_ms)(slice);
-                if self.contacts().any() {
+                if self.contact() {
                     self.power_saving(0);
                     break;
                 }

@@ -1,6 +1,6 @@
-//! A press of Back always leaves the File Transfer and Calibre pages, and an action
-//! that a poll inside a pass finds is kept. This runs the page loops and the power and
-//! Home key classifiers with a model of the driver, the SDK debounce and a clock.
+//! A press of Back always leaves the File Transfer and Calibre pages, and the power
+//! button works there as on every other page. This runs the page loops and the power
+//! and Home key classifiers with a model of the driver, the SDK debounce and a clock.
 use xp_ui::{
     app::{
         input::{HomeAction, HomeBindings, HomeContact, HomeInput},
@@ -206,12 +206,10 @@ impl Device {
         self.exits += 1;
         self.home.reset();
     }
-    /// The binding in transfer.rs. A raw sample names no other button while power is down.
+    /// The binding in transfer.rs.
     fn give_way(&mut self) -> u32 {
-        let raw = self.raw();
-        (self.look.due(self.ms() as u32)
-            && gives_way(raw & POWER == 0 && raw != 0, self.input.frame.held))
-        .into()
+        (self.look.due(self.ms() as u32) && gives_way(self.raw() != 0, self.input.frame.held))
+            .into()
     }
 }
 impl web::Effects for Device {
@@ -437,6 +435,89 @@ fn the_back_that_closed_a_child_does_not_leave_the_page() {
     }
 }
 
+/// Every start time in a pass, on every page.
+fn power_sweep(
+    settings: Settings,
+    lengths: &[u64],
+    presses: impl Fn(u64, u64) -> Vec<(u32, u64, u64)>,
+    right: impl Fn(&Device) -> bool,
+) {
+    let mut failed = Vec::new();
+    for page in PAGES {
+        for driver in [1000, 1500, 6000] {
+            let pass = page.steps() + driver / 1000;
+            for &length in lengths {
+                let wrong = |&phase: &u64| {
+                    let case = Case {
+                        presses: presses(700 + phase, length),
+                        settings,
+                        driver,
+                        ..Case::new(page, POWER, 0, 0)
+                    };
+                    let device = run(case);
+                    !(right(&device) && device.exits == 0)
+                };
+                let wrong = (0..=pass).filter(wrong).count();
+                if wrong != 0 {
+                    failed.push(format!(
+                        "{page:?} {length} ms, driver {driver} us: {wrong} of {}",
+                        pass + 1
+                    ));
+                }
+            }
+        }
+    }
+    assert!(failed.is_empty(), "wrong runs:\n{}", failed.join("\n"));
+}
+fn one(start: u64, length: u64) -> Vec<(u32, u64, u64)> {
+    vec![(POWER, start, length)]
+}
+fn sleeps(device: &Device) -> bool {
+    device.sleeps == 1 && device.actions.is_empty()
+}
+fn nothing(device: &Device) -> bool {
+    device.sleeps == 0 && device.actions.is_empty()
+}
+
+#[test]
+fn every_short_press_sleeps_when_that_is_its_action() {
+    let settings = Settings {
+        short: 1,
+        ..Settings::DEFAULT
+    };
+    power_sweep(settings, &[60, 80, 150, 250, 400], one, sleeps);
+}
+#[test]
+fn every_hold_sleeps_and_no_shorter_press_does() {
+    power_sweep(Settings::DEFAULT, &[430, 500, 600, 1000], one, sleeps);
+    power_sweep(Settings::DEFAULT, &[60, 150, 340, 370], one, nothing);
+}
+const DOUBLE: Settings = Settings {
+    short: 3,
+    double: HomeAction::ToggleFrontlight as u8,
+    home: None,
+};
+#[test]
+fn a_double_click_gives_its_action_once() {
+    let twice = |start, length| {
+        vec![
+            (POWER, start, length),
+            (POWER, start + length + 150, length),
+        ]
+    };
+    power_sweep(DOUBLE, &[60, 100, 150], twice, |device| {
+        device.sleeps == 0 && device.actions == [HomeAction::ToggleFrontlight]
+    });
+}
+#[test]
+fn a_single_press_gives_its_action_once_beside_a_double_click() {
+    power_sweep(DOUBLE, &[60, 100, 250], one, |device| {
+        device.sleeps == 0 && device.actions == [HomeAction::Refresh]
+    });
+    let sleep = Settings { short: 1, ..DOUBLE };
+    power_sweep(sleep, &[60, 100, 250], one, sleeps);
+}
+
 /// The tap counts 350 ms later, which is often in the update inside a pass.
 #[test]
 fn a_single_tap_of_the_home_key_is_kept_and_acts_once() {
@@ -466,12 +547,19 @@ fn a_single_tap_of_the_home_key_is_kept_and_acts_once() {
     }
 }
 
-/// Power alone must not change when the input is polled.
 #[test]
-fn power_keeps_the_pass_length() {
+fn no_press_gives_no_action() {
+    for settings in [Settings::DEFAULT, DOUBLE, Settings { short: 1, ..DOUBLE }] {
+        power_sweep(settings, &[0], one, nothing);
+    }
+}
+
+/// While power is down the driver polls every 16 ms and a step.
+#[test]
+fn power_ends_the_pass() {
     for page in PAGES {
         let polls = |length| run(Case::new(page, POWER, 700, length)).polls;
-        // The run with the hold is 380 ms longer.
-        assert!(polls(380) - polls(0) < 10);
+        let more = polls(380) - polls(0);
+        assert!((15..=30).contains(&more), "{page:?}: {more} more polls");
     }
 }

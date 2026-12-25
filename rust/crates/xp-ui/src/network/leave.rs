@@ -3,7 +3,7 @@
 //! The debounce needs two polls of the input to accept a press and two more for
 //! the release. The driver polls once per pass, so a pass that goes on while a
 //! button is down can lose the press. The driver stays the only owner of the edges.
-use crate::model::{Input, BACK, POWER};
+use crate::model::{Input, BACK};
 
 /// Time between two looks at the raw contacts. Measured with the clock,
 /// because one pump step can take long during a transfer.
@@ -24,10 +24,10 @@ impl Look {
     }
 }
 
-/// The buttons that end a pass: every button except power. `other_down` is a raw
-/// contact other than power, `held` the accepted buttons of the current frame.
-pub fn gives_way(other_down: bool, held: u32) -> bool {
-    other_down || held & !POWER != 0
+/// Any button ends the pass, power too: its hold time decides about sleep. `contact`
+/// is the raw look, `held` the accepted buttons of the current frame.
+pub fn gives_way(contact: bool, held: u32) -> bool {
+    contact || held != 0
 }
 
 /// A Back that was already down when the server started closed a child. Its
@@ -48,7 +48,7 @@ impl Inherited {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::CONFIRM;
+    use crate::model::{CONFIRM, POWER};
 
     #[test]
     fn looks_every_16_ms_across_the_clock_wrap() {
@@ -61,11 +61,10 @@ mod tests {
         assert!(!look.due(515));
     }
     #[test]
-    fn power_alone_keeps_the_pass() {
+    fn every_button_ends_the_pass() {
         assert!(!gives_way(false, 0));
-        assert!(!gives_way(false, POWER));
-        assert!(gives_way(false, POWER | BACK));
-        assert!(gives_way(false, CONFIRM));
+        assert!(gives_way(false, POWER));
+        assert!(gives_way(false, BACK));
         assert!(gives_way(true, 0));
     }
     #[test]

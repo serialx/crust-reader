@@ -391,11 +391,12 @@ impl web::Effects for Run<'_> {
                 }
                 WifiStatus => return xp_web_station_connected().into(),
                 InputUpdate => {
-                    app.poll_input(true);
+                    app.poll_deferred();
                 }
                 ExitInput => {
                     let f = app.snapshot(false, true, false);
-                    return (self.io.back.leaves(&f.input) || f.home_gesture != 0).into();
+                    return (self.io.back.leaves(&f.input) || super::web_services::home_gesture())
+                        .into();
                 }
                 Watchdog => xp_web_watchdog(),
                 Yield => xp_web_yield(),

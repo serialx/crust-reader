@@ -1,6 +1,11 @@
-//! A press of Back always leaves the File Transfer and Calibre pages. This runs
-//! the page loops with a model of the driver poll, the SDK debounce and a clock.
+//! A press of Back always leaves the File Transfer and Calibre pages, and an action
+//! that a poll inside a pass finds is kept. This runs the page loops and the power and
+//! Home key classifiers with a model of the driver, the SDK debounce and a clock.
 use xp_ui::{
+    app::{
+        input::{HomeAction, HomeBindings, HomeContact, HomeInput},
+        power::Sample,
+    },
     model::{Input, BACK, CONFIRM, POWER},
     network::{
         calibre,
@@ -32,6 +37,8 @@ impl Page {
 struct Debounce {
     last: u32,
     since: u64,
+    pressed_at: u64,
+    released_at: u64,
     frame: Input,
 }
 impl Debounce {
@@ -50,8 +57,51 @@ impl Debounce {
             self.frame.pressed = raw & !held;
             self.frame.released = held & !raw;
             self.frame.held = raw;
+            if self.frame.pressed != 0 {
+                self.pressed_at = now;
+            } else {
+                self.released_at = now;
+            }
         }
     }
+    fn held_ms(&self, now: u64) -> u32 {
+        let until = if self.frame.held != 0 {
+            now
+        } else {
+            self.released_at
+        };
+        (until - self.pressed_at) as u32
+    }
+}
+
+/// The settings that input_polled and the sleep decision read.
+#[derive(Clone, Copy)]
+struct Settings {
+    short: u8,
+    double: u8,
+    /// None on a board without a Home key.
+    home: Option<HomeBindings>,
+}
+impl Settings {
+    const DEFAULT: Self = Self {
+        short: 0,
+        double: 0,
+        home: None,
+    };
+    fn hold_limit(self) -> u32 {
+        if self.short == 1 {
+            10
+        } else {
+            400
+        }
+    }
+}
+/// What the driver does after its poll.
+#[derive(PartialEq)]
+enum Dispatch {
+    Done,
+    Sleep,
+    Page,
 }
 
 struct Device {
@@ -60,8 +110,15 @@ struct Device {
     now: u64,
     step: u64,
     /// Button, first and last moment.
-    press: (u32, u64, u64),
+    presses: Vec<(u32, u64, u64)>,
+    /// Taps of the Home key. The raw look does not see them.
+    taps: Vec<u64>,
+    settings: Settings,
     input: Debounce,
+    home: HomeInput,
+    /// Actions that reached the driver, and sleeps.
+    actions: Vec<HomeAction>,
+    sleeps: u32,
     look: Look,
     back: Inherited,
     exits: u32,
@@ -72,16 +129,82 @@ impl Device {
         self.now / 1000
     }
     fn raw(&self) -> u32 {
-        let (button, down, up) = self.press;
-        if (down..up).contains(&self.now) {
-            button
-        } else {
-            0
-        }
+        let down = |press: &&(u32, u64, u64)| (press.1..press.2).contains(&self.now);
+        self.presses.iter().filter(down).fold(0, |all, p| all | p.0)
     }
-    fn poll(&mut self) {
+    /// App::poll_input, or App::poll_deferred inside a pass.
+    fn poll(&mut self, defer: bool) {
         self.polls += 1;
-        self.input.update(self.ms(), self.raw());
+        let now = self.ms();
+        self.input.update(now, self.raw());
+        let taps = self.taps.len();
+        self.taps.retain(|&at| at > self.now);
+        let frame = &self.input.frame;
+        let settings = self.settings;
+        let held = frame.held & POWER != 0;
+        let sample = Sample {
+            now: now as u32,
+            held,
+            physical: held,
+            released: frame.released & POWER != 0,
+            shared_release: false,
+            duration: self.input.held_ms(now),
+            down: false,
+        };
+        self.home.sample_contact(
+            now as u32,
+            settings.home.map(|_| HomeContact {
+                tapped: self.taps.len() != taps,
+                ..HomeContact::default()
+            }),
+            settings.home.unwrap_or(HomeBindings {
+                tap: HomeAction::Ignore,
+                double_tap: HomeAction::Ignore,
+                long_press: HomeAction::Ignore,
+            }),
+        );
+        let action = self.home.power.update(
+            sample,
+            settings.hold_limit(),
+            settings.short,
+            settings.double,
+            defer,
+        );
+        if settings.double != 0 {
+            self.home.classified_action(action);
+        }
+        self.home.finish_frame(action, defer);
+    }
+    /// The decision of driver.rs after its poll.
+    fn dispatch(&mut self) -> Dispatch {
+        let power = self.home.power.frame;
+        if power.consumed && !power.hold_sleep {
+            return Dispatch::Done;
+        }
+        let awaiting_click = self.settings.double != 0
+            && self.settings.short == 1
+            && self.input.held_ms(self.ms()) <= 300;
+        if power.click_sleep || !awaiting_click && power.hold_sleep {
+            self.sleeps += 1;
+            return Dispatch::Sleep;
+        }
+        if power.consumed {
+            return Dispatch::Done;
+        }
+        match self.home.action() {
+            HomeAction::Ignore => {}
+            HomeAction::Home => {
+                self.leave();
+                return Dispatch::Done;
+            }
+            action => self.actions.push(action),
+        }
+        Dispatch::Page
+    }
+    /// Navigation drops the kept actions.
+    fn leave(&mut self) {
+        self.exits += 1;
+        self.home.reset();
     }
     /// The binding in transfer.rs. A raw sample names no other button while power is down.
     fn give_way(&mut self) -> u32 {
@@ -97,16 +220,17 @@ impl web::Effects for Device {
         match operation as u32 {
             0 => self.ms() as u32,
             15 => {
-                self.exits += 1;
+                self.leave();
                 0
             }
             28 | 35 => 1,
             32 => -50_i32 as u32,
             36 => {
-                self.poll();
+                self.poll(true);
                 0
             }
-            37 => self.back.leaves(&self.input.frame).into(),
+            37 => (self.back.leaves(&self.input.frame) || self.home.action() == HomeAction::Home)
+                .into(),
             40 => {
                 self.now += self.step;
                 0
@@ -128,7 +252,7 @@ impl calibre::Effects for Device {
             }
             15 => u32::from(self.input.frame.pressed & BACK != 0),
             17 => {
-                self.exits += 1;
+                self.leave();
                 0
             }
             21 => self.give_way(),
@@ -141,32 +265,68 @@ impl calibre::Effects for Device {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Case {
     page: Page,
-    button: u32,
-    /// Milliseconds.
-    down: u64,
-    length: u64,
+    /// Button, start and length in milliseconds.
+    presses: Vec<(u32, u64, u64)>,
+    /// Taps of the Home key in milliseconds.
+    taps: Vec<u64>,
+    settings: Settings,
     /// Microseconds of one pump step and of the driver outside the page.
     step: u64,
     driver: u64,
     /// The button was accepted before the server started.
     inherited: bool,
 }
-/// Runs until two passes after the press and returns the exits.
+impl Case {
+    fn new(page: Page, button: u32, down: u64, length: u64) -> Self {
+        Self {
+            page,
+            presses: vec![(button, down, length)],
+            taps: Vec::new(),
+            settings: Settings::DEFAULT,
+            step: 1000,
+            driver: 1500,
+            inherited: false,
+        }
+    }
+}
+/// Runs until two passes after the last contact, or until the reader sleeps. A click can
+/// count 500 ms later. After a Home tap that left the page only the driver goes on.
 fn run(case: Case) -> Device {
-    let up = (case.down + case.length) * 1000;
-    let held = if case.inherited { case.button } else { 0 };
+    let held = if case.inherited { case.presses[0].0 } else { 0 };
+    let presses = case.presses.iter();
+    let presses: Vec<_> = presses
+        .map(|&(button, down, length)| (button, down * 1000, (down + length) * 1000))
+        .collect();
+    let taps: Vec<_> = case.taps.iter().map(|at| at * 1000).collect();
+    let last = presses
+        .iter()
+        .map(|p| p.2)
+        .chain(taps.iter().copied())
+        .max();
+    let end = last.unwrap_or(0)
+        + 2 * case.page.steps() * case.step
+        + if case.settings.double != 0 || !case.taps.is_empty() {
+            600_000
+        } else {
+            100_000
+        };
     let mut device = Device {
         page: case.page,
         now: 0,
         step: case.step,
-        press: (case.button, case.down * 1000, up),
+        presses,
+        taps,
+        settings: case.settings,
         input: Debounce {
             last: held,
             ..Debounce::default()
         },
+        home: HomeInput::default(),
+        actions: Vec::new(),
+        sleeps: 0,
         look: Look::new(0),
         back: Inherited::new(held),
         exits: 0,
@@ -182,16 +342,21 @@ fn run(case: Case) -> Device {
         phase: calibre::Phase::Running as u8,
         ..Default::default()
     };
-    let end = up + 2 * case.page.steps() * case.step + 100_000;
-    while device.now < end && device.exits == 0 {
+    while device.now < end && (device.exits == 0 || !case.taps.is_empty()) {
         device.now += case.driver / 3;
-        device.poll();
+        device.poll(false);
+        let dispatch = device.dispatch();
+        if dispatch == Dispatch::Sleep {
+            break;
+        }
         device.look = Look::new(device.ms() as u32);
-        if case.page == Page::Calibre {
-            let input = device.input.frame;
-            calibre.run(&mut device, 2, input, false);
-        } else {
-            web.run(&mut device, 2, 0);
+        if dispatch == Dispatch::Page && device.exits == 0 {
+            if case.page == Page::Calibre {
+                let input = device.input.frame;
+                calibre.run(&mut device, 2, input, false);
+            } else {
+                web.run(&mut device, 2, 0);
+            }
         }
         device.now += case.driver - case.driver / 3;
     }
@@ -203,13 +368,9 @@ fn sweep(page: Page, length: u64, step: u64, driver: u64) -> (u32, u32) {
     let mut lost = 0;
     for phase in 0..=pass {
         let device = run(Case {
-            page,
-            button: BACK,
-            down: phase,
-            length,
             step,
             driver,
-            inherited: false,
+            ..Case::new(page, BACK, phase, length)
         });
         assert!(device.exits <= 1);
         lost += u32::from(device.exits == 0);
@@ -254,17 +415,9 @@ fn slow_pump_steps_need_a_longer_press() {
 #[test]
 fn nothing_else_leaves_the_page() {
     for page in PAGES {
-        for (button, length) in [(BACK, 0), (CONFIRM, 100), (CONFIRM, 900), (POWER, 900)] {
+        for (button, length) in [(BACK, 0), (CONFIRM, 100), (CONFIRM, 900), (POWER, 380)] {
             for down in 600..700 {
-                let device = run(Case {
-                    page,
-                    button,
-                    down,
-                    length,
-                    step: 1000,
-                    driver: 1500,
-                    inherited: false,
-                });
+                let device = run(Case::new(page, button, down, length));
                 assert_eq!(device.exits, 0, "{page:?} button {button}");
             }
         }
@@ -276,15 +429,39 @@ fn the_back_that_closed_a_child_does_not_leave_the_page() {
     for page in PAGES {
         for length in 0..700 {
             let device = run(Case {
-                page,
-                button: BACK,
-                down: 0,
-                length,
-                step: 1000,
-                driver: 1500,
                 inherited: true,
+                ..Case::new(page, BACK, 0, length)
             });
             assert_eq!(device.exits, 0, "{page:?} {length} ms");
+        }
+    }
+}
+
+/// The tap counts 350 ms later, which is often in the update inside a pass.
+#[test]
+fn a_single_tap_of_the_home_key_is_kept_and_acts_once() {
+    for page in PAGES {
+        for (tap, actions, exits) in [
+            (HomeAction::Refresh, &[HomeAction::Refresh][..], 0),
+            (HomeAction::Home, &[][..], 1),
+        ] {
+            for at in 700..=1210 {
+                let device = run(Case {
+                    presses: Vec::new(),
+                    taps: vec![at],
+                    settings: Settings {
+                        home: Some(HomeBindings {
+                            tap,
+                            double_tap: HomeAction::Bookmark,
+                            long_press: HomeAction::Ignore,
+                        }),
+                        ..Settings::DEFAULT
+                    },
+                    ..Case::new(page, POWER, 0, 0)
+                });
+                assert_eq!(device.actions, actions, "{page:?} at {at} ms");
+                assert_eq!((device.exits, device.sleeps), (exits, 0));
+            }
         }
     }
 }
@@ -293,20 +470,8 @@ fn the_back_that_closed_a_child_does_not_leave_the_page() {
 #[test]
 fn power_keeps_the_pass_length() {
     for page in PAGES {
-        let polls = |length| {
-            run(Case {
-                page,
-                button: POWER,
-                down: 700,
-                length,
-                step: 1000,
-                driver: 1500,
-                inherited: false,
-            })
-        };
-        let (held, idle) = (polls(600), polls(0));
-        // The run with the hold is 600 ms longer.
-        let per_second = |d: &Device| f64::from(d.polls) * 1e6 / d.now as f64;
-        assert!((per_second(&held) / per_second(&idle) - 1.0).abs() < 0.1);
+        let polls = |length| run(Case::new(page, POWER, 700, length)).polls;
+        // The run with the hold is 380 ms longer.
+        assert!(polls(380) - polls(0) < 10);
     }
 }

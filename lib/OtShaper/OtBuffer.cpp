@@ -64,6 +64,7 @@ bool Buffer::prepare(const unsigned maxGlyphs) {
   idx = 0;
   maxLength = maxGlyphs;
   successful = true;
+  nestedTooDeep = false;
   serial = 0;
   randomState = 1;
   partialContext = false;

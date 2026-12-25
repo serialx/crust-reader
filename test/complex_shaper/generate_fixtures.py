@@ -6,7 +6,8 @@ layout blob the .cpfont converter embeds, built by
 lib/EpdFont/scripts/shaping_blob.py) and, into ExpectedShaping.h, HarfBuzz's
 own output for that blob (via uharfbuzz), so the test checks that the
 firmware's shaper (lib/OtShaper) and token encoding reproduce HarfBuzz's shaping
-exactly.
+exactly. data/Nested.layout is a made-up font: the lookup for KHA starts
+others two levels deep and the lookup for KA three levels deep.
 
     pip install fonttools uharfbuzz
     python3 test/complex_shaper/generate_fixtures.py <dir with NotoSans<Script>-Regular.ttf>
@@ -16,12 +17,16 @@ https://github.com/notofonts (SIL OFL 1.1, see data/OFL.txt).
 """
 
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1] / "lib" / "EpdFont" / "scripts"))
 
 import shaping_blob  # noqa: E402
+from fontTools.feaLib.builder import addOpenTypeFeaturesFromString  # noqa: E402
+from fontTools.fontBuilder import FontBuilder  # noqa: E402
+from fontTools.ttLib.tables._g_l_y_f import Glyph  # noqa: E402
 import uharfbuzz as hb  # noqa: E402
 
 # 16 pt at 150 DPI in 26.6, as the converter and TtfEpdFont compute it.
@@ -94,6 +99,26 @@ def c_string(text):
     return "".join(c if ord(c) < 0x80 else "".join(f"\\x{b:02X}" for b in c.encode()) for c in text)
 
 
+def nested_font(path):
+    letters = {0x25CC: "circle", 0x0915: "ka", 0x0916: "kha", 0x094D: "virama"}
+    names = [".notdef", *letters.values(), "ka.done", "kha.done"]
+    font = FontBuilder(1000, isTTF=True)
+    font.setupGlyphOrder(names)
+    font.setupCharacterMap(letters)
+    font.setupGlyf({name: Glyph() for name in names})
+    font.setupHorizontalMetrics({name: (600, 0) for name in names})
+    font.setupHorizontalHeader()
+    font.setupPost()
+    addOpenTypeFeaturesFromString(font.font, """
+        languagesystem dev2 dflt;
+        lookup last { sub ka by ka.done; sub kha by kha.done; } last;
+        lookup second { sub [ka kha]' lookup last; } second;
+        lookup first { sub ka' lookup second; } first;
+        feature abvs { sub ka' lookup first; sub kha' lookup second; } abvs;
+    """)
+    font.save(path)
+
+
 def main():
     font_dir = Path(sys.argv[1])
     lines = [
@@ -158,6 +183,12 @@ def main():
         lines += ["", f"constexpr ExpectedShaping k{name}Shaping[] = {{", *table, "};", ""]
         fixtures.append(f'    {{"{name}", "{layout_file}", k{name}Shaping, sizeof(k{name}Shaping) / sizeof(k{name}Shaping[0])}},')
         print(f"{layout_file}: {len(layout)} bytes, {len(words)} expected words")
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "Nested.ttf"
+        nested_font(path)
+        _, layout, _ = shaping_blob.build(str(path), ["devanagari"])
+        (HERE / "data/Nested.layout").write_bytes(layout)
+        print(f"Nested.layout: {len(layout)} bytes")
     lines += ["constexpr ShapingFixture kShapingFixtures[] = {", *fixtures, "};", ""]
     (HERE / "ExpectedShaping.h").write_text("\n".join(lines))
 

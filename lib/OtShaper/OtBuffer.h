@@ -135,8 +135,16 @@ constexpr uint8_t ATTACH_TYPE_CURSIVE = 2;
 
 // Lookups nested inside context lookups. HarfBuzz allows 64 levels; each
 // level costs a few hundred bytes of stack here and real fonts nest two or
-// three deep, so fewer are allowed.
-constexpr unsigned MAX_NESTING_LEVEL = 8;
+// three deep, so fewer are allowed. A board without PSRAM draws on a 10 KB
+// stack with room for two levels, the most that a Noto font uses.
+#ifndef OT_MAX_NESTING_LEVEL
+#if defined(ESP_PLATFORM) && !defined(BOARD_HAS_PSRAM)
+#define OT_MAX_NESTING_LEVEL 2
+#else
+#define OT_MAX_NESTING_LEVEL 8
+#endif
+#endif
+constexpr unsigned MAX_NESTING_LEVEL = OT_MAX_NESTING_LEVEL;
 // Glyphs one context rule may match (HB_MAX_CONTEXT_LENGTH).
 constexpr unsigned MAX_CONTEXT_LENGTH = 64;
 
@@ -163,6 +171,7 @@ struct Buffer {
   // recurse without end.
   int maxOps = 0;
   bool successful = true;
+  bool nestedTooDeep = false;   // the run failed at a lookup below MAX_NESTING_LEVEL
   uint8_t serial = 0;           // allocates ligature IDs (HarfBuzz's next_serial)
   uint32_t randomState = 1;     // the 'rand' feature's generator
   bool partialContext = false;  // see RunContext::partial

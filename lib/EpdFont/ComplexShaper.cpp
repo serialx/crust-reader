@@ -713,6 +713,14 @@ __attribute__((noinline)) bool ComplexShaper::appendKnownRun(const char* run, co
   return false;
 }
 
+// Each text of such a font fails, so the line is limited to one per font here.
+static void reportTooDeep(const uint32_t key) {
+  static uint32_t reported = 0;
+  if (reported == key) return;
+  reported = key;
+  LOG_ERR("SHAPE", "Font lookups nest deeper than %u levels; text is not shaped", ot::MAX_NESTING_LEVEL);
+}
+
 __attribute__((noinline)) bool ComplexShaper::shapeRun(const char* run, const size_t length, const uint32_t hash,
                                                        const indic::ScriptInfo& script, std::string& out) {
   const ot::Plan* plan = planFor(face_, script);
@@ -774,7 +782,10 @@ __attribute__((noinline)) bool ComplexShaper::shapeRun(const char* run, const si
     // not fit, with one codepoint on either side, before, after, then none.
     // The cache does not keep the pieces, so the word shapes whole once
     // memory is back.
-    if (!buffer.successful) return false;
+    if (!buffer.successful) {
+      if (buffer.nestedTooDeep) reportTooDeep(face_->key);
+      return false;
+    }
     const auto breakAt = [&](const unsigned i) {
       return i == 0 || i == count || indic::syllableBreakAllowed(codepoints[i - 1], codepoints[i]);
     };
@@ -811,6 +822,7 @@ __attribute__((noinline)) bool ComplexShaper::shapeRun(const char* run, const si
         if (!buffer.successful) break;
       }
       if (!shaped) {
+        if (buffer.nestedTooDeep) reportTooDeep(face_->key);
         out.resize(start);
         return false;
       }

@@ -223,6 +223,7 @@ bool ApplyContext::applyLookupSubtables(const Table& lookup, const uint8_t* dige
 // and glyph-property check the top-level loop makes.
 bool ApplyContext::recurse(const uint32_t subLookupIndex) {
   if (nestingLeft == 0 || --buffer.maxOps < 0) {
+    buffer.nestedTooDeep = nestingLeft == 0;
     buffer.successful = false;
     return false;
   }

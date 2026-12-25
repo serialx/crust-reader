@@ -10,6 +10,8 @@
 
 #include "ComplexShaper.h"
 #include "ExpectedShaping.h"
+#include "Logging.h"
+#include "OtBuffer.h"
 #include "OtFace.h"
 #include "ShapingTokens.h"
 #include "Utf8.h"
@@ -515,4 +517,39 @@ TEST_F(ComplexShaperTest, ReleaseFreesEverythingAndRebuilds) {
   std::string again;
   ASSERT_TRUE(shaper.shape(kBengaliShaping[2].utf8, again));
   EXPECT_EQ(out, again);
+}
+
+// Nested.layout: the lookup for KHA starts others two levels deep, the one for KA three levels deep.
+TEST_F(ComplexShaperTest, RefusesTextWhoseLookupsNestDeeperThanTheLimit) {
+  static const std::vector<uint8_t> nested = readLayout("Nested.layout");
+  ASSERT_FALSE(nested.empty());
+  shaper.setBlobSource(loadFixture, const_cast<std::vector<uint8_t>*>(&nested), 0x7654321u);
+  const auto refusals = [] {
+    size_t count = 0;
+    for (const std::string& line : logLines) count += line.find("Font lookups nest deeper than 2 levels") != line.npos;
+    return count;
+  };
+  logLines.clear();
+  constexpr uint32_t kKaDone = 5, kKhaDone = 6;
+  std::string two, three;
+  ASSERT_TRUE(shaper.shape("\xE0\xA4\x96", two));
+  ASSERT_EQ(decode(two).size(), 1u);
+  EXPECT_EQ(decode(two)[0].gid, kKhaDone);
+  EXPECT_EQ(refusals(), 0u);
+
+  const bool shaped = shaper.shape("\xE0\xA4\x95", three);
+  if (ot::MAX_NESTING_LEVEL >= 3) {
+    ASSERT_TRUE(shaped);
+    ASSERT_EQ(decode(three).size(), 1u);
+    EXPECT_EQ(decode(three)[0].gid, kKaDone);
+    EXPECT_EQ(refusals(), 0u);
+    return;
+  }
+  EXPECT_FALSE(shaped);
+  EXPECT_FALSE(shaper.shape("\xE0\xA4\x95\xE0\xA4\x95", three));
+  EXPECT_EQ(refusals(), 1u) << "one line per font";
+  // The font stays in use for the text that it can shape.
+  std::string again;
+  EXPECT_TRUE(shaper.shape("\xE0\xA4\x96", again));
+  EXPECT_EQ(again, two);
 }

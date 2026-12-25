@@ -157,7 +157,7 @@ See `rust/crates/xp-ffi/src/ui_plan/files.rs:22`,
 Admit missed image-hint and confirmed dictionary overlay glyphs in the chosen SD font.
 Limit corrected pixels to the overlay strip, keep built-in output, refreshes, commands and
 warm reads unchanged and record cold reads and before-and-after strips.
-See `src/activities/util/ViewerImagePresentation.cpp:284`,
+See `src/activities/util/ViewerHints.cpp:46`,
 `rust/crates/xp-ffi/src/app/epub/children/lookup_bands.rs:64`,
 `rust/crates/xp-ffi/src/app/epub/children/lookup_bands.rs:87`.
 

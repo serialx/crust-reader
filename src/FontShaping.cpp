@@ -204,7 +204,8 @@ __attribute__((noinline)) bool selectSource(const Source& source) {
     added->next = kept;
     kept = added;
     BlobSource** last = &kept;
-    for (unsigned i = 0; i < kMaxKept && *last; ++i) last = &(*last)->next;
+    // cppcheck-suppress knownConditionTrueFalse // Only the first link is known to be set.
+    for (unsigned n = 0; n < kMaxKept && *last; ++n) last = &(*last)->next;
     dropKept(last);
     return true;
   }

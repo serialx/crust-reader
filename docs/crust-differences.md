@@ -126,8 +126,8 @@ keep a full framebuffer in external RAM.
 - **Home.** Crust keeps decoded covers in RAM while Home is open so that
   moving the selection can reuse them without reading the card again.
 - **SD-card fonts.** Crust collects the characters it needs from the final
-  visible text. It leaves the raw SPIFFS font cache disabled. A missing glyph
-  can appear in the built-in font without changing your saved choice.
+  visible text. A missing glyph can appear in the built-in font without
+  changing your saved choice.
 
 ## Pictures that differ on purpose
 

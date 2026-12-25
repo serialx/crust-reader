@@ -11,6 +11,7 @@ from collections import defaultdict
 from functools import cache
 from pathlib import Path
 
+import flash_driver
 from linked import require
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -74,6 +75,7 @@ FREE = ("xp_native_sd_free",)
 STYLES = (SD + "allocate_internal",)
 FREE_STYLES = (SD + "free_internal",)
 CALLBACK = "glyph_miss_ctx"
+UNMAP = "FlashBlobCache::release(void*)"
 
 # (source file, statement at the call, possible targets). An empty target
 # list needs the reason why the callback adds no logging call.
@@ -135,8 +137,9 @@ BINDINGS = (
     ("font/cache.rs", r"\(io\.free\)\(", (RUNTIME + "free",)),
     # FontShaping.cpp lends one SD blob source on this board.
     ("ComplexShaper.cpp", r"loader\(ctx, &source\)", (ANON + "loadBlob(void*, ComplexShaper::Blob*)",)),
-    ("ComplexShaper.cpp", r"source\.release\(", ()),  # loadBlob stores null.
-    ("ComplexShaper.cpp", r"blob\.release\(", ()),  # loadBlob stores null.
+    ("ComplexShaper.cpp", r"source\.release\(", (UNMAP,)),  # loadBlob stores it for a mapped table.
+    ("ComplexShaper.cpp", r"blob\.release\(", (UNMAP,)),
+    ("FlashBlobCache.cpp", r"read\(ctx, done, chunk, n\)", (ANON + "readChunk(void*, unsigned long, unsigned char*, unsigned long)",)),
     ("ComplexShaper.cpp", r"buildTableFace_\(", ()),  # Vector faces only.
     ("ComplexShaper.cpp", r"->makePlan\(", (ANON + "loadCompiledPlan(",)),
     ("ComplexShaper.cpp", r"advanceSource_\(", ()),  # FontShaping.cpp never installs one.
@@ -202,6 +205,7 @@ class Walk:
         self.physical = {r["name"]: r for r in physical["functions"]}
         self.roots = physical["roots"]
         self.logger, self.text = logger, text
+        self.flash = flash_driver.Driver(functions, direct, traces) if flash_driver.CALLS[0] in functions else None
         self.sources, self.formats = {}, defaultdict(set)
         self.bound, self.active = {}, []
         self.never = self.premises()
@@ -345,6 +349,8 @@ class Walk:
             return (n,), self.physical_tail(n) - self.frames.get(n, 0)
         if n.startswith(SORT):
             return (n,), 0
+        if n in flash_driver.CALLS:
+            return (n,), self.flash.tail(n)[0] - self.frames[n]
         require(n not in self.active, f"Recursive text route at {n}: {self.active}")
         kern, gray = kern or n == SD + "prewarm", gray or n == GRAY
         self.active.append(n)

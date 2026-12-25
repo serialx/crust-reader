@@ -311,6 +311,7 @@ add_subdirectory(indic_text)
 add_subdirectory(complex_shaper)
 add_subdirectory(scaled_glyph)
 add_subdirectory(flash_blob_cache)
+add_subdirectory(font_shaping)
 add_subdirectory(bmp_stream_writer)
 add_subdirectory(queued_turns)
 add_test(NAME ImageOps COMMAND ${CMAKE_COMMAND} -E env "CXX=${CMAKE_CXX_COMPILER}"

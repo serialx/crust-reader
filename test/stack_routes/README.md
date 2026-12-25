@@ -587,6 +587,15 @@ stays below 7,392 B on loop and 5,856 B on render. Nested OpenType lookups are
 charged once. Each further level of a font adds about 880 B, up to eight.
 Sort functions keep their own frame only.
 
+A board without PSRAM maps a shaping table from the `spiffs` flash partition and
+copies it there first. [flash_driver.py](flash_driver.py) bounds the ESP-IDF calls
+of that copy. It reads the ESP-IDF source that the image was built from, binds
+each call through a driver table by its field name and charges the deepest chip
+function. The file open before the copy is deeper than the copy. The error line of
+ESP-IDF for a failed allocation would be deeper still, so
+[FontShaping.cpp](../../src/FontShaping.cpp) returns before the mapping when no
+small heap block is free. A premise checks that line.
+
 A frozen page record (`gray::prepare`) answers glyph requests from memory and
 refuses a text that needs a font file. Below it the walk leaves out font
 misses and companion fonts. The shaper can still open its font there, so that

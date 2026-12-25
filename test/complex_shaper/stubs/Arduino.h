@@ -9,8 +9,9 @@ struct EspHostStub {
   int64_t emptyAtCall = -1;
   int64_t freeHeapCalls = 0;
   bool empty = false;
+  uint32_t largestBlock = UINT32_MAX;
   uint32_t getFreeHeap() { return freeHeapCalls++ == emptyAtCall || empty ? 0 : UINT32_MAX; }
-  uint32_t getMaxAllocHeap() const { return UINT32_MAX; }
+  uint32_t getMaxAllocHeap() const { return largestBlock; }
 };
 
 inline EspHostStub ESP;

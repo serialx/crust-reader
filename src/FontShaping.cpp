@@ -1,6 +1,9 @@
+#include <Arduino.h>
 #include <ComplexShaper.h>
+#include <FlashBlobCache.h>
 #include <HalStorage.h>
 #include <IndicReorder.h>
+#include <Logging.h>
 #include <OtTable.h>
 #include <ShapingTokens.h>
 #include <Utf8.h>
@@ -27,6 +30,7 @@ struct BlobSource {
   uint32_t style = 0;
   uint32_t offset = 0;
   uint32_t length = 0;
+  uint32_t key = 0;
   ComplexShaper shaper;
 };
 
@@ -40,9 +44,52 @@ __attribute__((noinline)) bool fitsHeap(const uint32_t length) {
   return length <= ComplexShaper::memoryStats().maxHeapSource;
 }
 
+// Without a live scope each text builds its own shaper, so the line is
+// limited to one per table here.
+void reportRefused(const uint32_t key, const uint32_t length) {
+  static uint32_t reported = 0;
+  if (reported == key) return;
+  reported = key;
+  LOG_ERR("SDCF", "%u-byte shaping data fits neither the heap nor a flash cache here; text is not shaped",
+          static_cast<unsigned>(length));
+}
+
+struct BlobFile {
+  HalFile file;
+  uint32_t base;
+};
+
+bool readChunk(void* context, const uint32_t offset, uint8_t* bytes, const uint32_t length) {
+  auto& source = *static_cast<BlobFile*>(context);
+  return source.file.seek(source.base + offset) && source.file.read(bytes, length) == static_cast<int>(length);
+}
+
+// Boards without PSRAM map the table from internal flash. FlashBlobCache
+// copies it there on first use. The file closes before the shaper reads it.
+__attribute__((noinline)) const uint8_t* mapBlob(const BlobSource& source) {
+  if (!FlashBlobCache::canHold(source.key, source.length)) return nullptr;
+  // Without a small free block the mapping fails, and ESP-IDF prints that from
+  // a depth that the render stack has no room for. Fail here instead.
+  if (ESP.getMaxAllocHeap() < 256) return nullptr;
+  BlobFile input{{}, source.offset};
+  if (!Storage.openFontFile(source.path, input.file)) return nullptr;
+  return FlashBlobCache::acquire(source.key, source.length, readChunk, &input);
+}
+
 bool loadBlob(void* context, ComplexShaper::Blob* out) {
   auto& source = *static_cast<BlobSource*>(context);
-  if (!fitsHeap(source.length)) return false;
+  if (const uint8_t* mapped = mapBlob(source)) {
+    *out = {mapped, source.length, &FlashBlobCache::release};
+    return true;
+  }
+  if (!fitsHeap(source.length)) {
+    if (FlashBlobCache::canHold(source.key, source.length)) {
+      ComplexShaper::noteSourceUnavailable();  // The flash copy may succeed later.
+    } else {
+      reportRefused(source.key, source.length);
+    }
+    return false;
+  }
   auto* data = static_cast<uint8_t*>(ComplexShaper::allocate(source.length));
   if (!data) return false;
   HalFile file;
@@ -82,10 +129,14 @@ __attribute__((noinline)) bool selectSource(const Source& source) {
       return false;
     const uint32_t scale = little32(header + 8);
     const uint32_t length = little32(header + 12);
-    if (!scale || !length || length > ComplexShaper::memoryStats().maxHeapSource || length > size - offset - 20 ||
-        strlen(source.path) >= sizeof(BlobSource::path))
+    const uint32_t key = little32(header + 16) | 1u;
+    if (!scale || !length || length > size - offset - 20 || strlen(source.path) >= sizeof(BlobSource::path))
       return false;
     file.close();
+    if (!FlashBlobCache::canHold(key, length) && !fitsHeap(length)) {
+      reportRefused(key, length);
+      return false;
+    }
     delete current;
     current = new (std::nothrow) BlobSource();
     if (!current) return false;
@@ -93,7 +144,8 @@ __attribute__((noinline)) bool selectSource(const Source& source) {
     current->style = source.style;
     current->offset = offset + 20;
     current->length = length;
-    current->shaper.setBlobSource(loadBlob, current, little32(header + 16) | 1u);
+    current->key = key;
+    current->shaper.setBlobSource(loadBlob, current, key);
     current->shaper.setScale(scale);
     return true;
   }

@@ -1,0 +1,2366 @@
+= default-x3 3080c files=0 811f753b4b502a2e
+= default-x3 3080c files=1 a2dc65a1650bea3d
+= default 3080c files=0 811f753b4b502a2e
+= default 3080c files=1 a2dc65a1650bea3d
+store sleepScreen 2 enum 0 9
+store sleepScreenCoverMode 4 enum 0 2
+store sleepScreenCoverFilter 5 enum 0 3
+store quickResumeSleepScreen 703 enum 0 2
+store hideBatteryPercentage 112 enum 0 3
+store refreshFrequency 44 enum 0 6
+store uiTheme 115 enum 0 4
+store fadingFix 116 toggle 0 2
+store screenInverted 3 toggle 0 2
+store fontFamily 39 enum 0 1
+store lineHeight 41 enum 0 7
+store wordSpacing 22 value 50 200
+store characterSpacing 23 enum 0 5
+store screenMargin 46 value 5 40
+store paragraphAlignment 42 enum 0 5
+store embeddedStyle 117 toggle 0 2
+store focusReadingEnabled 118 toggle 0 2
+store hyphenationEnabled 45 toggle 0 2
+store orientation 30 enum 0 4
+store extraParagraphSpacing 20 toggle 0 2
+store paragraphIndentSpaces 21 value 0 5
+store textAntiAliasing 24 toggle 0 2
+store imageRendering 419 enum 0 4
+store readerMenuStyle 119 enum 0 2
+store vocabularyHistoryEnabled 409 toggle 0 2
+store sideButtonLayout 32 enum 0 5
+store frontButtonFollowOrientation 33 toggle 0 2
+store sideButtonFollowOrientation 34 toggle 0 2
+store longPressButtonBehavior 113 enum 0 3
+store tiltPageTurn 420 enum 0 3
+store backShortToFileBrowser 418 toggle 0 2
+store pluginsEnabled 410 toggle 0 2
+store pluginHubPromptHidden 411 toggle 0 2
+store sleepTimeoutMinutes 43 value 1 31
+store showHiddenFiles 412 toggle 0 2
+store showFileExtensions 415 toggle 0 2
+store libraryUseMetadata 413 toggle 0 2
+store libraryRecentOpenedOnly 414 toggle 0 2
+store removeReadBooksFromRecents 416 toggle 0 2
+store moveFinishedToReadFolder 417 toggle 0 2
+store opdsDownloadFolder 47 text 0 64
+store opdsFilenameFormat 111 enum 0 4
+store frontlightBrightness 425 value 0 100
+store frontlightOn 427 toggle 0 2
+store statusBarChapterPageCount 6 toggle 0 2
+store statusBarBookProgressPercentage 7 toggle 0 2
+store statusBarProgressBar 8 enum 0 3
+store statusBarProgressBarThickness 9 enum 0 3
+store statusBarTitle 10 enum 0 3
+store statusBarBattery 11 toggle 0 2
+store xtcStatusBarMode 12 enum 0 3
+store statusBarClock 13 enum 0 3
+store clockUtcOffsetQ 14 value 0 104
+store clockFormat 15 enum 0 2
+store clockTimezone 16 value 0 255
+store clockDst 17 enum 0 3
+store clockShowHeader 18 toggle 0 2
+store clockHasBeenSynced 19 toggle 0 2
+caps 2
+screen STR_SLEEP_SCREEN 1 0 0 0 0 1 2 0 0 0 STR_DARK=0 STR_LIGHT=1 STR_CUSTOM=2 STR_COVER=3 STR_COVER_CUSTOM=4 STR_NONE_OPT=5 STR_QUICK_RESUME=6 STR_TRANSPARENT=7 STR_COVER_TRANSPARENT=8
+screen STR_SLEEP_COVER_MODE 1 0 0 0 0 1 4 0 0 0 STR_FIT=0 STR_CROP=1
+screen STR_SLEEP_COVER_FILTER 1 0 0 0 0 1 5 0 0 0 STR_NONE_OPT=0 STR_FILTER_CONTRAST=1 STR_INVERTED=2
+screen STR_QUICK_RESUME_TIMEOUT 1 0 0 0 0 1 703 0 0 0 STR_STATE_OFF=0 STR_STATE_ON=1
+screen STR_HIDE_BATTERY 1 0 0 0 0 1 112 0 0 0 STR_NEVER=0 STR_IN_READER=1 STR_ALWAYS=2
+screen STR_REFRESH_FREQ 1 0 0 0 0 1 44 0 0 0 STR_PAGES_1=0 STR_PAGES_5=1 STR_PAGES_10=2 STR_PAGES_15=3 STR_PAGES_30=4 STR_NEVER=5
+screen STR_UI_THEME 1 0 0 0 1 1 115 0 0 0 STR_THEME_CLASSIC=0 STR_THEME_LYRA=1 STR_THEME_LYRA_EXTENDED=2 STR_THEME_ROUNDEDRAFF=3
+screen STR_SUNLIGHT_FADING_FIX 1 3 0 0 0 0 116 0 0 0
+screen STR_NIGHT_MODE 1 0 0 0 0 0 3 0 0 0
+screen STR_FONT_FAMILY 2 0 1 0 0 1 39 0 0 0 STR_NOTO_SANS=0
+screen STR_FONT_SIZE 2 0 1 0 0 1 -1 0 0 0
+screen STR_LINE_SPACING 2 0 1 0 0 1 41 0 0 0 STR_SPACING_0_PERCENT=0 STR_SPACING_PLUS_10_PERCENT=1 STR_SPACING_PLUS_20_PERCENT_DEFAULT=2 STR_SPACING_PLUS_30_PERCENT=3 STR_SPACING_PLUS_45_PERCENT=4 STR_SPACING_PLUS_60_PERCENT=5 STR_SPACING_PLUS_75_PERCENT=6
+screen STR_WORD_SPACING 2 0 1 0 0 3 22 50 200 25
+screen STR_CHARACTER_SPACING 2 0 1 0 0 1 23 0 0 0 STR_SPACING_MINUS_2=0 STR_SPACING_MINUS_1=1 STR_SPACING_ZERO=2 STR_SPACING_PLUS_1=3 STR_SPACING_PLUS_2=4
+screen STR_SCREEN_MARGIN 2 0 1 0 0 3 46 5 40 5
+screen STR_PARA_ALIGNMENT 2 0 1 0 0 1 42 0 0 0 STR_JUSTIFY=0 STR_ALIGN_LEFT=1 STR_CENTER=2 STR_ALIGN_RIGHT=3 STR_BOOK_S_STYLE=4
+screen STR_EMBEDDED_STYLE 2 0 1 0 0 0 117 0 0 0
+screen STR_FOCUS_READING 2 0 1 0 0 0 118 0 0 0
+screen STR_HYPHENATION 2 0 1 0 0 0 45 0 0 0
+screen STR_ORIENTATION 2 0 0 0 0 1 30 0 0 0 STR_PORTRAIT=0 STR_LANDSCAPE_CW=1 STR_ORIENTATION_INVERTED=2 STR_LANDSCAPE_CCW=3
+screen STR_EXTRA_SPACING 2 0 1 0 0 0 20 0 0 0
+screen STR_PARAGRAPH_INDENTATION 2 0 1 0 0 3 21 0 5 1
+screen STR_TEXT_AA 2 0 1 0 0 0 24 0 0 0
+screen STR_IMAGES 2 0 0 0 0 1 419 0 0 0 STR_IMAGES_DISPLAY=0 STR_IMAGES_PLACEHOLDER=1 STR_IMAGES_SUPPRESS=2 STR_IMAGES_DISPLAY_BW=3
+screen STR_READER_MENU_STYLE 2 0 0 0 0 1 119 0 0 0 STR_MENU_STYLE_LIST=0 STR_MENU_STYLE_TOOLBAR=1
+screen STR_DICTIONARY 2 0 0 0 0 1 -1 0 0 0
+screen STR_SAVE_VOCABULARY_LOOKUPS 2 0 0 0 0 0 409 0 0 0
+screen STR_SIDE_BTN_LAYOUT 3 0 0 3 0 1 32 0 0 0 STR_PREV_NEXT=0 STR_NEXT_PREV=1 STR_DISABLED=2 STR_NEXT_NEXT=3 STR_PREV_PREV=4
+screen STR_FRONT_BTN_FOLLOW_ORIENTATION 3 0 0 2 0 0 33 0 0 0
+screen STR_SIDE_BTN_FOLLOW_ORIENTATION 3 0 0 3 0 0 34 0 0 0
+screen STR_LONG_PRESS_BEHAVIOR 3 0 0 5 0 1 113 0 0 0 STR_LONG_PRESS_BEHAVIOR_OFF=0 STR_LONG_PRESS_BEHAVIOR_SKIP=1 STR_LONG_PRESS_BEHAVIOR_ORIENTATION=2
+screen STR_LONG_PRESS_MENU 3 0 0 6 0 1 114 0 0 0 STR_KOSYNC=0 STR_DISABLED=1 STR_BOOKMARK_OPTION=2 STR_DICTIONARY=3 STR_SAVE_CLIPPING=5 STR_FOOTNOTES=6
+screen STR_POWER_DOUBLE_CLICK 3 0 0 1 0 1 26 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_SAVE_CLIPPING=6
+screen STR_SHORT_PWR_BTN 3 0 0 1 0 1 25 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_SAVE_CLIPPING=6
+screen STR_TILT_PAGE_TURN 3 0 0 0 0 1 420 0 0 0 STR_STATE_OFF=0 STR_NORMAL=1 STR_INVERTED=2
+screen STR_BACK_SHORT_TO_FILE_BROWSER 3 0 0 2 0 0 418 0 0 0
+screen STR_PLUGINS 4 0 0 0 0 0 410 0 0 0
+screen STR_PLUGIN_HUB 4 0 0 0 0 0 411 0 0 0
+screen STR_TIME_TO_SLEEP 0 2 0 0 0 3 43 1 31 1
+screen STR_SHOW_HIDDEN_FILES 0 0 0 0 0 0 412 0 0 0
+screen STR_SHOW_FILE_EXTENSIONS 0 0 0 0 0 0 415 0 0 0
+screen STR_LIBRARY_USE_METADATA 0 1 0 0 0 0 413 0 0 0
+screen STR_LIBRARY_RECENT_OPENED_ONLY 0 1 0 0 0 0 414 0 0 0
+screen STR_REMOVE_READ_FROM_RECENTS 0 1 0 0 0 0 416 0 0 0
+screen STR_MOVE_FINISHED_TO_READ 0 1 0 0 0 0 417 0 0 0
+screen STR_OPDS_DOWNLOAD_FOLDER 4 0 0 0 0 4 -1 0 0 0
+screen STR_OPDS_FILENAME_FORMAT 4 0 0 0 0 1 111 0 0 0 STR_FMT_AUTHOR_TITLE=0 STR_FMT_TITLE_AUTHOR=1 STR_FMT_TITLE=2 STR_FMT_SERVER_FILENAME=3
+screen STR_CHAPTER_PAGE_COUNT 4 0 0 0 0 0 6 0 0 0
+screen STR_BOOK_PROGRESS_PERCENTAGE 4 0 0 0 0 0 7 0 0 0
+screen STR_PROGRESS_BAR 4 0 0 0 0 1 8 0 0 0 STR_BOOK=0 STR_CHAPTER=1 STR_HIDE=2
+screen STR_PROGRESS_BAR_THICKNESS 4 0 0 0 0 1 9 0 0 0 STR_PROGRESS_BAR_THIN=0 STR_PROGRESS_BAR_MEDIUM=1 STR_PROGRESS_BAR_THICK=2
+screen STR_TITLE 4 0 0 0 0 1 10 0 0 0 STR_BOOK=0 STR_CHAPTER=1 STR_HIDE=2
+screen STR_BATTERY 4 0 0 0 0 0 11 0 0 0
+screen STR_XTC_STATUS_BAR 4 0 0 0 0 1 12 0 0 0 STR_HIDE=0 STR_BOTTOM=1 STR_TOP=2
+screen STR_CLOCK 4 0 0 0 0 1 13 0 0 0 STR_HIDE=0 STR_DIR_RIGHT=1 STR_DIR_LEFT=2
+screen STR_CLOCK 4 0 0 0 0 3 14 0 104 1
+screen STR_CLOCK_FORMAT 4 0 0 0 0 1 15 0 0 0 STR_CLOCK_FORMAT_24H=0 STR_CLOCK_FORMAT_12H=1
+screen STR_TIMEZONE 4 0 0 0 0 3 16 0 255 1
+screen STR_CLOCK_DST 4 0 0 0 0 1 17 0 0 0 STR_CLOCK_DST_AUTO=0 STR_STATE_ON=1 STR_STATE_OFF=2
+screen STR_CLOCK_IN_HEADER 4 0 0 0 0 0 18 0 0 0
+screen STR_CLOCK_SYNCED 4 0 0 0 0 0 19 0 0 0
+web sleepScreen STR_SLEEP_SCREEN STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_DARK STR_LIGHT STR_CUSTOM STR_COVER STR_COVER_CUSTOM STR_NONE_OPT STR_QUICK_RESUME STR_TRANSPARENT STR_COVER_TRANSPARENT
+set 34d791282f9d44e5 bda4380cc04cca50 dd3392445735ca83 69fe795e84ed7dce 2308848c78c4a0a9 8adaa0fafc52ee64 762aadb175a6f847 81f77e06c346cfc2 5b7c75c03f09697d
+web sleepScreenCoverMode STR_SLEEP_COVER_MODE STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_FIT STR_CROP
+set 34d791282f9d44e5 00258e7c4d7ed898
+web sleepScreenCoverFilter STR_SLEEP_COVER_FILTER STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_NONE_OPT STR_FILTER_CONTRAST STR_INVERTED
+set 34d791282f9d44e5 a8a69a4519ada3c2 a27b958433d9f27b
+web quickResumeSleepScreen STR_QUICK_RESUME_TIMEOUT STR_CAT_DISPLAY 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+set 34d791282f9d44e5 34d790282f9d4332
+web hideBatteryPercentage STR_HIDE_BATTERY STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_NEVER STR_IN_READER STR_ALWAYS
+set 34d791282f9d44e5 df24de20440a2898 ca79add4b539b0b7
+web refreshFrequency STR_REFRESH_FREQ STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_PAGES_1 STR_PAGES_5 STR_PAGES_10 STR_PAGES_15 STR_PAGES_30 STR_NEVER
+set 34d791282f9d44e5 ff42681e81883728 da02a59a7ce9adb7 d3ac1994421c04fa f179b10bba0b8e39 0691ce59db20576c
+web uiTheme STR_UI_THEME STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_THEME_CLASSIC STR_THEME_LYRA STR_THEME_LYRA_EXTENDED STR_THEME_ROUNDEDRAFF
+set 34d791282f9d44e5 cf582b0358b09a9a 539863d83ecdf31b d61a073a988795d0
+web fadingFix STR_SUNLIGHT_FADING_FIX STR_CAT_DISPLAY 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 974582cd48f75508
+web screenInverted STR_NIGHT_MODE STR_CAT_DISPLAY 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 b52cedaa5a34982a
+web fontFamily STR_FONT_FAMILY STR_CAT_READER 1 0 0 0 0 0 0 0 "Noto" "Alpha" "Beta Font" "ffffffffffffffffffffffffffffffffffffffff"
+shown 0 0 0 1 1 1 2 2 2 0 0 0 0 0 0
+set 937764c0d46e08d9 e4182e2334cc63bb 6e75089b2f7ef686 e3f94b48d7cecfa5
+web fontSize STR_FONT_SIZE STR_CAT_READER 1 0 0 0 0 0 0 0 "10 pt" "12 pt" "15 pt"
+shown 0 0 0 1 1 2 2 2 2
+set 5e79254dcf4a0e79 3e6d491382b0bcd7 39bb595b96e27f38
+web lineHeight STR_LINE_SPACING STR_CAT_READER 1 0 0 0 0 0 0 0 STR_SPACING_0_PERCENT STR_SPACING_PLUS_10_PERCENT STR_SPACING_PLUS_20_PERCENT_DEFAULT STR_SPACING_PLUS_30_PERCENT STR_SPACING_PLUS_45_PERCENT STR_SPACING_PLUS_60_PERCENT STR_SPACING_PLUS_75_PERCENT
+set 34d791282f9d44e5 dca8c08d8557785e 408e585305e5e1db 2b1a0160afe83354 09cd663461408669 cade0568f0689182 2ea5265f5649919f
+web wordSpacing STR_WORD_SPACING STR_CAT_READER 2 0 0 0 0 50 200 25
+set 410f826a0f93d433 161008592f2569bd
+web characterSpacing STR_CHARACTER_SPACING STR_CAT_READER 1 0 0 0 0 0 0 0 STR_SPACING_MINUS_2 STR_SPACING_MINUS_1 STR_SPACING_ZERO STR_SPACING_PLUS_1 STR_SPACING_PLUS_2
+set 34d791282f9d44e5 41c3344f355c9b1a a17b40b6d1373aeb d8347193c9afc070 3d0edd1109eb2f61
+web screenMargin STR_SCREEN_MARGIN STR_CAT_READER 2 0 0 0 0 5 40 5
+set 8cf4106b0797d7f4 47738dc6070ff16d
+web paragraphAlignment STR_PARA_ALIGNMENT STR_CAT_READER 1 0 0 0 0 0 0 0 STR_JUSTIFY STR_ALIGN_LEFT STR_CENTER STR_ALIGN_RIGHT STR_BOOK_S_STYLE
+set 34d791282f9d44e5 2b480979ae9a3700 58d91f584dc7eae7 de257bbec3c18d02 273d66b33e3bcb59
+web embeddedStyle STR_EMBEDDED_STYLE STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 53602d85b3bb6d52
+web focusReadingEnabled STR_FOCUS_READING STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 f18aa25643dcb9d0
+web hyphenationEnabled STR_HYPHENATION STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 1f3bc54ad819a7ae
+web orientation STR_ORIENTATION STR_CAT_READER 1 0 0 0 0 0 0 0 STR_PORTRAIT STR_LANDSCAPE_CW STR_ORIENTATION_INVERTED STR_LANDSCAPE_CCW
+set 34d791282f9d44e5 f78467c47c402140 6fa7814c387a4363 5d836b43163c1d9e
+web extraParagraphSpacing STR_EXTRA_SPACING STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 f6335f5037b1c258
+web paragraphIndentSpaces STR_PARAGRAPH_INDENTATION STR_CAT_READER 2 0 0 0 0 0 5 1
+set 34d791282f9d44e5 9a09e0ec6278ca7e
+web textAntiAliasing STR_TEXT_AA STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 955f58263ffcb4a8
+web imageRendering STR_IMAGES STR_CAT_READER 1 0 0 0 0 0 0 0 STR_IMAGES_DISPLAY STR_IMAGES_PLACEHOLDER STR_IMAGES_SUPPRESS STR_IMAGES_DISPLAY_BW
+set 34d791282f9d44e5 0d83a6b795cb6b62 e62fbc46fbf991df bedbd1d66227b85c
+web readerMenuStyle STR_READER_MENU_STYLE STR_CAT_READER 1 0 0 0 0 0 0 0 STR_MENU_STYLE_LIST STR_MENU_STYLE_TOOLBAR
+set 34d791282f9d44e5 400597249b57acaa
+web dictionaryName STR_DICTIONARY STR_CAT_READER 1 0 0 0 0 0 0 0 "None" "de" "english" "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+shown 0 1 2 0
+set 8b7d32994de4045e 722a1ddeddc412ef 9ef0f95aca1fb752 a3b08069e7f2ca02
+web vocabularyHistoryEnabled STR_SAVE_VOCABULARY_LOOKUPS STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a2f1df3371f2d88a
+web sideButtonLayout STR_SIDE_BTN_LAYOUT STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_PREV_NEXT STR_NEXT_PREV STR_DISABLED STR_NEXT_NEXT STR_PREV_PREV
+set 34d791282f9d44e5 74863ea983005e08 cdca566f0f0d4713 1043e50261108836 490d92a9b5c51249
+web frontButtonFollowOrientation STR_FRONT_BTN_FOLLOW_ORIENTATION STR_CAT_CONTROLS 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 333d5e2b156ca252
+web sideButtonFollowOrientation STR_SIDE_BTN_FOLLOW_ORIENTATION STR_CAT_CONTROLS 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 51e4a06d0a10d6d0
+web longPressButtonBehavior STR_LONG_PRESS_BEHAVIOR STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_LONG_PRESS_BEHAVIOR_OFF STR_LONG_PRESS_BEHAVIOR_SKIP STR_LONG_PRESS_BEHAVIOR_ORIENTATION
+set 34d791282f9d44e5 cbae4d1ffd067882 bb8d70fdea4c288b
+web longPressMenuFunction STR_LONG_PRESS_MENU STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_KOSYNC=0 STR_DISABLED=1 STR_BOOKMARK_OPTION=2 STR_DICTIONARY=3 STR_SAVE_CLIPPING=5 STR_FOOTNOTES=6
+shown 0 1 2 3 1 4 5 1 1 1 1 1 1 1
+set 34d791282f9d44e5 0cb089aa3337dae0 bf380aafb4038367 5de49d81920f4152 90103c74b1865bdc 82f7b390c58ba373
+web doublePwrBtn STR_POWER_DOUBLE_CLICK STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_SAVE_CLIPPING=6
+shown 0 1 2 3 4 0 5 0 0 0 0 0 0 0
+set 34d791282f9d44e5 73c068b0d934dc70 24dc51738e524243 7fa8458f4b63b8ae 78453cda56981e29 e9739b5e5f7e3687
+web shortPwrBtn STR_SHORT_PWR_BTN STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_SAVE_CLIPPING=6
+shown 0 1 2 3 4 0 5 0 0 0 0 0 0 0
+set 34d791282f9d44e5 20d73d7f21767fb2 413138b86bb19a9b de174e7145d524b8 4480960a91f8ca01 8725333ee09607d7
+web tiltPageTurn STR_TILT_PAGE_TURN STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_STATE_OFF STR_NORMAL STR_INVERTED
+set 34d791282f9d44e5 7fac44aa934e83f4 9f2e2a23683ac6c7
+web backShortToFileBrowser STR_BACK_SHORT_TO_FILE_BROWSER STR_CAT_CONTROLS 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 8f66b0d2d008ab4c
+web pluginsEnabled STR_PLUGINS STR_NONE_OPT 0 1 0 0 0 0 0 0
+web pluginHubPromptHidden STR_PLUGIN_HUB STR_NONE_OPT 0 1 0 0 0 0 0 0
+web sleepTimeoutMinutes STR_TIME_TO_SLEEP STR_CAT_SYSTEM 2 0 0 0 0 1 31 1
+set 1cfd2df8655f9936 e81784a98e44f078
+web showHiddenFiles STR_SHOW_HIDDEN_FILES STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a4ac453fbab1bbd4
+web showFileExtensions STR_SHOW_FILE_EXTENSIONS STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 5d87eecee9e5ddb2
+web libraryUseMetadata STR_LIBRARY_USE_METADATA STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 8eb78a9b965584ba
+web libraryRecentOpenedOnly STR_LIBRARY_RECENT_OPENED_ONLY STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a11f8076b8f8e93c
+web removeReadBooksFromRecents STR_REMOVE_READ_FROM_RECENTS STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 dc2f3a91e96c0064
+web moveFinishedToReadFolder STR_MOVE_FINISHED_TO_READ STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 8170c716c61c45ea
+web opdsDownloadFolder STR_OPDS_DOWNLOAD_FOLDER STR_NONE_OPT 3 0 0 0 64 0 0 0
+set 4d1fe30739c37eb7 4541dc57ce921e98 313ac56b8e99be5c
+web opdsFilenameFormat STR_OPDS_FILENAME_FORMAT STR_NONE_OPT 1 0 0 0 0 0 0 0 STR_FMT_AUTHOR_TITLE STR_FMT_TITLE_AUTHOR STR_FMT_TITLE STR_FMT_SERVER_FILENAME
+set 34d791282f9d44e5 25358de532987a8a 9426e177444283fb b0de2a732d8e76e0
+web koUsername STR_KOREADER_USERNAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koPassword STR_KOREADER_PASSWORD STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koServerUrl STR_SYNC_SERVER_URL STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader1Name STR_KOREADER_CUSTOM_HEADER_1_NAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader1Value STR_KOREADER_CUSTOM_HEADER_1_VALUE STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koHeader2Name STR_KOREADER_CUSTOM_HEADER_2_NAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader2Value STR_KOREADER_CUSTOM_HEADER_2_VALUE STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koServerType STR_SERVER_TYPE STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_CROSSPOINT STR_KOSYNC_SERVER STR_OTHER
+web koMatchMethod STR_DOCUMENT_MATCHING STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_FILENAME STR_BINARY
+web koSendMetadata STR_SEND_METADATA STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web koSyncBehavior STR_SYNC_BEHAVIOR STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_ASK_EVERY_TIME STR_SMART_SYNC
+web koSyncClippings STR_SYNC_CLIPPINGS STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web koSyncOnSleep STR_SYNC_ON_SLEEP STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web statusBarChapterPageCount STR_CHAPTER_PAGE_COUNT STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 03192ebfac0f1d20
+web statusBarBookProgressPercentage STR_BOOK_PROGRESS_PERCENTAGE STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 7c3d5b9d3c9949da
+web statusBarProgressBar STR_PROGRESS_BAR STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_BOOK STR_CHAPTER STR_HIDE
+set 34d791282f9d44e5 4af91b457c8eb4e8 5f522ed002f39653
+web statusBarProgressBarThickness STR_PROGRESS_BAR_THICKNESS STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_PROGRESS_BAR_THIN STR_PROGRESS_BAR_MEDIUM STR_PROGRESS_BAR_THICK
+set 34d791282f9d44e5 8743dc4bd7d50d72 1a91a5043e8b5d1b
+web statusBarTitle STR_TITLE STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_BOOK STR_CHAPTER STR_HIDE
+set 34d791282f9d44e5 d3204c3b2878a7b0 02b794961a7d4ec3
+web statusBarBattery STR_BATTERY STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 68757919c65002ca
+web xtcStatusBarMode STR_XTC_STATUS_BAR STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_HIDE STR_BOTTOM STR_TOP
+set 34d791282f9d44e5 5d77239f354d89f8 3bd64ede4130fe73
+web statusBarClock STR_CLOCK STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_HIDE STR_DIR_RIGHT STR_DIR_LEFT
+set 34d791282f9d44e5 a3fdb3c510675762 fe3830848626aabb
+web clockUtcOffsetQ STR_CLOCK STR_CUSTOMISE_STATUS_BAR 2 1 0 0 0 0 104 1
+web clockFormat STR_CLOCK_FORMAT STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_CLOCK_FORMAT_24H STR_CLOCK_FORMAT_12H
+set 34d791282f9d44e5 8f8eabd43b7e29fa
+web clockTimezone STR_TIMEZONE STR_CUSTOMISE_STATUS_BAR 2 1 0 0 0 0 255 1
+web clockDst STR_CLOCK_DST STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_CLOCK_DST_AUTO STR_STATE_ON STR_STATE_OFF
+set 34d791282f9d44e5 d841c33bda43e412 e42a29823ea2605b
+web clockShowHeader STR_CLOCK_IN_HEADER STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 d0d01cccf0efe210
+web clockHasBeenSynced STR_CLOCK_SYNCED STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 4a7e055e1bf4856a
++ default 3e808 files=0 7d1cfe04f0578df5
++ default 3e809 files=0 eaa3abfe57e4fb95
++ default 3e80a files=0 3c25b7fe644e3bcd
++ default 3e80b files=0 441a88399d35bead
++ default 3e80c files=0 41504a32c67be30d
++ default 3e80d files=0 11f6dab4f23d60cd
++ default 3e80e files=0 233b1fca2781d62d
++ default 3e80f files=0 f0e4669f1b415d7d
++ default 3e818 files=0 2002ecf46e991cf5
++ default 3e819 files=0 e503cf826cb8104d
++ default 3e81a files=0 baee50de1b0c8695
++ default 3e81b files=0 6c2017d1ff2361f5
++ default 3e81c files=0 49b55cbf3d7355c5
++ default 3e81d files=0 0d69ec54b99e1a2d
++ default 3e81e files=0 c324447d60547235
++ default 3e81f files=0 b84a919f4a4b1505
++ default 3e808 files=1 e414d2bdf440fd15
++ default 3e809 files=1 e692fe6013b14175
++ default 3e80a files=1 9567f3c57fafc2dd
++ default 3e80b files=1 d0b315edbe549c8d
++ default 3e80c files=1 2d31207372d87975
++ default 3e80d files=1 b4f5ff44bfca1e8d
++ default 3e80e files=1 7aceab2f7cd04f05
++ default 3e80f files=1 7ee5f3321ed3dd65
++ default 3e818 files=1 b3374e77b26210e5
++ default 3e819 files=1 b11efaf5e54ab11d
++ default 3e81a files=1 f8da2ae846bf85d5
++ default 3e81b files=1 db667829e0242f15
++ default 3e81c files=1 af25ad5494958ebd
++ default 3e81d files=1 4fe17710749be41d
++ default 3e81e files=1 d1590fc488d610cd
++ default 3e81f files=1 22fdc5d90c8df71d
++ default 3f820 files=0 2aa83e584896c429
++ default 3f821 files=0 ed60d07776a33749
++ default 3f822 files=0 000f301f2bf94e95
++ default 3f823 files=0 9f0d69ad86392371
++ default 3f824 files=0 1963713434110799
++ default 3f825 files=0 6c473d00f1c75c79
++ default 3f826 files=0 13335f92093e0d1d
++ default 3f827 files=0 bbbd13710440b0b9
++ default 3f830 files=0 e7eecfaad30ce4c9
++ default 3f831 files=0 d0dbf5ff58e35341
++ default 3f832 files=0 98ee826f2913f4b5
++ default 3f833 files=0 6b384abfdf85dac1
++ default 3f834 files=0 5fc5c796fefa33d1
++ default 3f835 files=0 75311430f4c4aca1
++ default 3f836 files=0 08751246e8fbe20d
++ default 3f837 files=0 68d4cc10b78c5149
++ default 3f820 files=1 4c0b3367fd632321
++ default 3f821 files=1 cd14ee71d5122401
++ default 3f822 files=1 b301180dd9867b85
++ default 3f823 files=1 d2e549d0b3970271
++ default 3f824 files=1 20d6585d839c84d1
++ default 3f825 files=1 4f73f4d49cd40b01
++ default 3f826 files=1 f9c8da9c502b762d
++ default 3f827 files=1 c368fde512594eb9
++ default 3f830 files=1 f0811609d54c7db1
++ default 3f831 files=1 570e55c36991b8b9
++ default 3f832 files=1 c079964850850345
++ default 3f833 files=1 df4511656cf48321
++ default 3f834 files=1 41d16707d2d9e379
++ default 3f835 files=1 03a6f538f7daa899
++ default 3f836 files=1 2ba1e5d73706e30d
++ default 3f837 files=1 fe88a44c7abebd19
++ default 3e800 files=0 b28772f0db68f115
++ default 3e801 files=0 0235b2b5f8029f0d
++ default 3e802 files=0 0455dc2d0191593d
++ default 3e803 files=0 b119df4d4c25d8c5
++ default 3e804 files=0 7c85b2277f8aab8d
++ default 3e805 files=0 f559b9189710ff45
++ default 3e806 files=0 497a8dd72251dd45
++ default 3e807 files=0 eb2a9e6c7ffd3e25
++ default 3e810 files=0 770b219c41e369f5
++ default 3e811 files=0 e6d7d677ac4691cd
++ default 3e812 files=0 ba1838ac9ce3a40d
++ default 3e813 files=0 5e34d0c5896f4b25
++ default 3e814 files=0 230c09512edc4ea5
++ default 3e815 files=0 2beeb32a34d5c4ed
++ default 3e816 files=0 5a6b506589ceeaf5
++ default 3e817 files=0 4294513a583193a5
++ default 3e800 files=1 d6c06d180d7d832d
++ default 3e801 files=1 191fa43bedb43745
++ default 3e802 files=1 6b5fc548f29e89cd
++ default 3e803 files=1 c0930a38ab7c743d
++ default 3e804 files=1 70d219b6e55183ad
++ default 3e805 files=1 8bb7a3ae9edc845d
++ default 3e806 files=1 5d13ed93d7618b4d
++ default 3e807 files=1 dee51a8afc53df15
++ default 3e810 files=1 2f5df0c93a0f251d
++ default 3e811 files=1 74cdd235f61ccd55
++ default 3e812 files=1 1db0741754e53bfd
++ default 3e813 files=1 53a982bbf04b633d
++ default 3e814 files=1 811bd6d333d41f45
++ default 3e815 files=1 2ee1b6acd51cc615
++ default 3e816 files=1 263fe2071657f30d
++ default 3e817 files=1 87f5ff9dcd216945
+= sticky 30001 files=0 e741e1e1ad7ba7ac
+= sticky 30001 files=1 a8e3a61a751e9537
++ sticky 3e008 files=0 85b86e17cb31a1a5
++ sticky 3e009 files=0 741223ade1770fd5
++ sticky 3e00a files=0 7d544d92d6f2b825
++ sticky 3e00b files=0 2e07fa234ead463d
++ sticky 3e00c files=0 eeb6b2f470381ecd
++ sticky 3e00d files=0 de826f42fb4bea9d
++ sticky 3e00e files=0 37519597811ce25d
++ sticky 3e00f files=0 0993b0decb1c676d
++ sticky 3e018 files=0 bbf741424cacc4ad
++ sticky 3e019 files=0 766eab90d0519e2d
++ sticky 3e01a files=0 3d2c7ee92048ad7d
++ sticky 3e01b files=0 5b5646ac6c724595
++ sticky 3e01c files=0 c236621489ef53dd
++ sticky 3e01d files=0 276842b0698fa14d
++ sticky 3e01e files=0 313f226336cc1f4d
++ sticky 3e01f files=0 f922a91d5d808665
++ sticky 3e008 files=1 b4b7241187fed075
++ sticky 3e009 files=1 2994566de9183305
++ sticky 3e00a files=1 e941e39d5326f4e5
++ sticky 3e00b files=1 744b5348b6e48b3d
++ sticky 3e00c files=1 9e1e178594b49af5
++ sticky 3e00d files=1 6b08ff0e23e40edd
++ sticky 3e00e files=1 54f12e8afd467aa5
++ sticky 3e00f files=1 a3740bc00e7e4bb5
++ sticky 3e018 files=1 512a02495d40343d
++ sticky 3e019 files=1 0c0ae32e83c8251d
++ sticky 3e01a files=1 d2a02ed904c6229d
++ sticky 3e01b files=1 59ba05677a1fae55
++ sticky 3e01c files=1 ea61cddd64ae9515
++ sticky 3e01d files=1 f521f7c6f3c9457d
++ sticky 3e01e files=1 dfaed1869b817ab5
++ sticky 3e01f files=1 4d822da15949551d
++ sticky 3f020 files=0 a5dfe611d07ad271
++ sticky 3f021 files=0 9fd5810b6abbe519
++ sticky 3f022 files=0 2ae1f2079954aca1
++ sticky 3f023 files=0 1ce6aed3c256c401
++ sticky 3f024 files=0 304bc8da6822f2d9
++ sticky 3f025 files=0 7eb7b7496f2ffb29
++ sticky 3f026 files=0 5f3bb0a92d585309
++ sticky 3f027 files=0 9734ff0c1931a5b9
++ sticky 3f030 files=0 4703901b9a2a8c99
++ sticky 3f031 files=0 5117afa6dd460351
++ sticky 3f032 files=0 3d6c556d02d2a2c9
++ sticky 3f033 files=0 4cd42497085fb971
++ sticky 3f034 files=0 0ede1c45ec39d619
++ sticky 3f035 files=0 9c6327d0baa52721
++ sticky 3f036 files=0 6d6b8778e877c189
++ sticky 3f037 files=0 ba1ce5cd4dae3fb9
++ sticky 3f020 files=1 861ab874cb96ab21
++ sticky 3f021 files=1 1c7e818617712471
++ sticky 3f022 files=1 d3d9a230a68fe789
++ sticky 3f023 files=1 befe4c20512316b1
++ sticky 3f024 files=1 681609fb44e57f99
++ sticky 3f025 files=1 b0978c0a6606d131
++ sticky 3f026 files=1 68ca07bc3ee571e1
++ sticky 3f027 files=1 be4ea657b04a4329
++ sticky 3f030 files=1 1a113c635f16e7c9
++ sticky 3f031 files=1 602cd66bc0239779
++ sticky 3f032 files=1 b8b0ec9e1fdc0b91
++ sticky 3f033 files=1 2fe42d08ab87e431
++ sticky 3f034 files=1 5b0c163c111e58c9
++ sticky 3f035 files=1 ca83547ad3987579
++ sticky 3f036 files=1 9d0ea2856aec3dd1
++ sticky 3f037 files=1 65954cb78da3e3b9
++ sticky 3e000 files=0 728dbf62d7cbd50d
++ sticky 3e001 files=0 e85bc503a2123b6d
++ sticky 3e002 files=0 4f9bfec0f65e7c3d
++ sticky 3e003 files=0 e89ad4317e246cf5
++ sticky 3e004 files=0 7db7e2d87712ddb5
++ sticky 3e005 files=0 da098bf842b54715
++ sticky 3e006 files=0 a41b16cbabbd88b5
++ sticky 3e007 files=0 ec88c76f401706a5
++ sticky 3e010 files=0 70703356fe199cd5
++ sticky 3e011 files=0 2c1edab14da3850d
++ sticky 3e012 files=0 3e709cbb74b76e15
++ sticky 3e013 files=0 5b93ec85c5804245
++ sticky 3e014 files=0 9f1adbee7c580b65
++ sticky 3e015 files=0 a4f252f96bfc7add
++ sticky 3e016 files=0 e0ee005b350f23c5
++ sticky 3e017 files=0 3e2186adcc4a38e5
++ sticky 3e000 files=1 fe1fb5f77fa7ef25
++ sticky 3e001 files=1 e321b81828d2f255
++ sticky 3e002 files=1 97e40cb73dc21de5
++ sticky 3e003 files=1 c18559fcb739212d
++ sticky 3e004 files=1 3c264ab97ddb3425
++ sticky 3e005 files=1 afc7e005658db54d
++ sticky 3e006 files=1 b1677f5d3c388cb5
++ sticky 3e007 files=1 66241aecf17afda5
++ sticky 3e010 files=1 8659270f2012f57d
++ sticky 3e011 files=1 f5b8075916e6ad85
++ sticky 3e012 files=1 633898db8971ad1d
++ sticky 3e013 files=1 4c219767f6db237d
++ sticky 3e014 files=1 d88a42f621462d75
++ sticky 3e015 files=1 45a74212515926a5
++ sticky 3e016 files=1 b870f62f6f052ad5
++ sticky 3e017 files=1 f0b609978872f4c5
+= ws397 30214 files=0 4a6ac53bb9d0ec8a
+= ws397 30214 files=1 3842e3eed53556dd
++ ws397 3e208 files=0 59a038118822fb65
++ ws397 3e209 files=0 e30e30b8259d3cad
++ ws397 3e20a files=0 a66858f06923463d
++ ws397 3e20b files=0 b1350091d54ebfd5
++ ws397 3e20c files=0 4d57ac615b7a9ed5
++ ws397 3e20d files=0 a3afcd0daa4142c5
++ ws397 3e20e files=0 b5be20605cf661dd
++ ws397 3e20f files=0 952a4c154ee3792d
++ ws397 3e218 files=0 dcb70ec150d88ad5
++ ws397 3e219 files=0 397c233872b94ea5
++ ws397 3e21a files=0 e5a847fa2f36cd9d
++ ws397 3e21b files=0 353dcfe3fbbed05d
++ ws397 3e21c files=0 6fb4fb19c283210d
++ ws397 3e21d files=0 3a9201b6bc1f7705
++ ws397 3e21e files=0 18bcd2a466e7e6f5
++ ws397 3e21f files=0 bbe39b9f926a7085
++ ws397 3e208 files=1 1d9b579002ec14ed
++ ws397 3e209 files=1 628cfb2b326deccd
++ ws397 3e20a files=1 0f3b78d0aac04ed5
++ ws397 3e20b files=1 5ccf9acdd50dd7dd
++ ws397 3e20c files=1 709542ba225f70d5
++ ws397 3e20d files=1 3b01358c56ff72e5
++ ws397 3e20e files=1 118e7b3aa5599e9d
++ ws397 3e20f files=1 a47d5b0b6826c2bd
++ ws397 3e218 files=1 db8d8aaa7546ee7d
++ ws397 3e219 files=1 b15d0c47820fe285
++ ws397 3e21a files=1 bf0c29df12e3fbf5
++ ws397 3e21b files=1 16d07c86ebb09715
++ ws397 3e21c files=1 a08ed7182092c25d
++ ws397 3e21d files=1 d922ca391bea3bc5
++ ws397 3e21e files=1 be0cc1ca66ecfe75
++ ws397 3e21f files=1 ff43af355635cd15
++ ws397 3f220 files=0 c8ab19f880cdb521
++ ws397 3f221 files=0 b370ce46a8a41c79
++ ws397 3f222 files=0 b16c89983c9a9fb9
++ ws397 3f223 files=0 49b28e90e5757459
++ ws397 3f224 files=0 dc9e00081e872249
++ ws397 3f225 files=0 48acdda12c929eb9
++ ws397 3f226 files=0 996f9f313c70dba1
++ ws397 3f227 files=0 de1d52571ed415d9
++ ws397 3f230 files=0 033405e762fd9ef1
++ ws397 3f231 files=0 6fdd72a7806ecd21
++ ws397 3f232 files=0 ad10f343b7787d79
++ ws397 3f233 files=0 3f950745ca8902a9
++ ws397 3f234 files=0 728ae531c7acc871
++ ws397 3f235 files=0 db3deddb1dc6eb91
++ ws397 3f236 files=0 85631afca1bc8af9
++ ws397 3f237 files=0 3618d4684c496c69
++ ws397 3f220 files=1 fa6538c724f6a5d9
++ ws397 3f221 files=1 8afd023a3503c511
++ ws397 3f222 files=1 d250101d30655019
++ ws397 3f223 files=1 e1109e7913865141
++ ws397 3f224 files=1 457ce9fa48887541
++ ws397 3f225 files=1 4801d8fc331f36d1
++ ws397 3f226 files=1 875756a7757f4771
++ ws397 3f227 files=1 ae03828df4e4e271
++ ws397 3f230 files=1 5b39211cc7ecff99
++ ws397 3f231 files=1 02f3923e46470449
++ ws397 3f232 files=1 8513e40293cfe299
++ ws397 3f233 files=1 0dcbba7822045e41
++ ws397 3f234 files=1 459f98b793608879
++ ws397 3f235 files=1 e24ba4c39acef069
++ ws397 3f236 files=1 ea6c3f801c14bb49
++ ws397 3f237 files=1 0fe414411189d921
++ ws397 3e200 files=0 49ebc4465d6f3b35
++ ws397 3e201 files=0 b820f3d691e8665d
++ ws397 3e202 files=0 8d9a4fb61932a3cd
++ ws397 3e203 files=0 4f18f89f80dc443d
++ ws397 3e204 files=0 0403c4d1ddafee45
++ ws397 3e205 files=0 d54a579eb81013ed
++ ws397 3e206 files=0 5bc4050bbbdefb6d
++ ws397 3e207 files=0 4e865ae05358a425
++ ws397 3e210 files=0 62a54206a10c2865
++ ws397 3e211 files=0 aa67c5b9d2f249fd
++ ws397 3e212 files=0 94ec40164431080d
++ ws397 3e213 files=0 ecc2c0c45dbcb47d
++ ws397 3e214 files=0 06268ab54ac06bcd
++ ws397 3e215 files=0 3f2914bec8147625
++ ws397 3e216 files=0 1dd5b24a1aebab75
++ ws397 3e217 files=0 4bc7572dc7ad0775
++ ws397 3e200 files=1 3da2a2e791aa28e5
++ ws397 3e201 files=1 e5611813a2a40895
++ ws397 3e202 files=1 a84a331f7ad81efd
++ ws397 3e203 files=1 ee7f6a34a423cd2d
++ ws397 3e204 files=1 87428c200f89888d
++ ws397 3e205 files=1 dc1c7149f248a545
++ ws397 3e206 files=1 5552409663edf855
++ ws397 3e207 files=1 8dafd80f690a17cd
++ ws397 3e210 files=1 bed3b49c36064bc5
++ ws397 3e211 files=1 7297cdd61fd82d05
++ ws397 3e212 files=1 938065ea8ed3944d
++ ws397 3e213 files=1 dc7e38209aaa41bd
++ ws397 3e214 files=1 33c38f35ec87ec05
++ ws397 3e215 files=1 7bc229f66168774d
++ ws397 3e216 files=1 1b539865d6ec983d
++ ws397 3e217 files=1 19fd907846adcb3d
+= x4pro 372d7 files=0 bceef8e27c19f174
+= x4pro 372d7 files=1 28a73cbacf3f4fb9
+store sleepScreen 2 enum 0 9
+store sleepScreenCoverMode 4 enum 0 2
+store sleepScreenCoverFilter 5 enum 0 3
+store quickResumeSleepScreen 703 enum 0 2
+store hideBatteryPercentage 112 enum 0 3
+store refreshFrequency 44 enum 0 6
+store uiTheme 115 enum 0 5
+store frontlightRestoreOnWake 428 toggle 0 2
+store screenInverted 3 toggle 0 2
+store fontFamily 39 enum 0 1
+store lineHeight 41 enum 0 7
+store wordSpacing 22 value 50 200
+store characterSpacing 23 enum 0 5
+store screenMargin 46 value 5 40
+store paragraphAlignment 42 enum 0 5
+store embeddedStyle 117 toggle 0 2
+store publisherFonts 152 enum 0 3
+store focusReadingEnabled 118 toggle 0 2
+store hyphenationEnabled 45 toggle 0 2
+store orientation 30 enum 0 4
+store extraParagraphSpacing 20 toggle 0 2
+store paragraphIndentSpaces 21 value 0 5
+store textAntiAliasing 24 toggle 0 2
+store imageRendering 419 enum 0 4
+store readerMenuStyle 119 enum 0 2
+store vocabularyHistoryEnabled 409 toggle 0 2
+store sideButtonLayout 32 enum 0 5
+store touchReaderControls 421 toggle 0 2
+store pageTurnGesture 422 enum 0 5
+store previousPageGesture 423 enum 0 5
+store tapForReaderMenu 424 enum 0 3
+store sideButtonFollowOrientation 34 toggle 0 2
+store longPressButtonBehavior 113 enum 0 3
+store tiltPageTurn 420 enum 0 3
+store pluginsEnabled 410 toggle 0 2
+store pluginHubPromptHidden 411 toggle 0 2
+store sleepTimeoutMinutes 43 value 1 31
+store showHiddenFiles 412 toggle 0 2
+store showFileExtensions 415 toggle 0 2
+store libraryUseMetadata 413 toggle 0 2
+store libraryRecentOpenedOnly 414 toggle 0 2
+store removeReadBooksFromRecents 416 toggle 0 2
+store moveFinishedToReadFolder 417 toggle 0 2
+store opdsDownloadFolder 47 text 0 64
+store opdsFilenameFormat 111 enum 0 4
+store frontlightBrightness 425 value 0 100
+store frontlightWarmth 426 value 0 100
+store frontlightOn 427 toggle 0 2
+store statusBarChapterPageCount 6 toggle 0 2
+store statusBarBookProgressPercentage 7 toggle 0 2
+store statusBarProgressBar 8 enum 0 3
+store statusBarProgressBarThickness 9 enum 0 3
+store statusBarTitle 10 enum 0 3
+store statusBarBattery 11 toggle 0 2
+store xtcStatusBarMode 12 enum 0 3
+store statusBarClock 13 enum 0 3
+store clockUtcOffsetQ 14 value 0 104
+store clockFormat 15 enum 0 2
+store clockTimezone 16 value 0 255
+store clockDst 17 enum 0 3
+store clockShowHeader 18 toggle 0 2
+store clockHasBeenSynced 19 toggle 0 2
+store homeButtonTapAction 27 enum 0 13
+store homeButtonDoubleTapAction 28 enum 0 13
+store homeButtonLongPressAction 29 enum 0 13
+caps 27
+screen STR_SLEEP_SCREEN 1 0 0 0 0 1 2 0 0 0 STR_DARK=0 STR_LIGHT=1 STR_CUSTOM=2 STR_COVER=3 STR_COVER_CUSTOM=4 STR_NONE_OPT=5 STR_QUICK_RESUME=6 STR_TRANSPARENT=7 STR_COVER_TRANSPARENT=8
+screen STR_SLEEP_COVER_MODE 1 0 0 0 0 1 4 0 0 0 STR_FIT=0 STR_CROP=1
+screen STR_SLEEP_COVER_FILTER 1 0 0 0 0 1 5 0 0 0 STR_NONE_OPT=0 STR_FILTER_CONTRAST=1 STR_INVERTED=2
+screen STR_QUICK_RESUME_TIMEOUT 1 0 0 0 0 1 703 0 0 0 STR_STATE_OFF=0 STR_STATE_ON=1
+screen STR_HIDE_BATTERY 1 0 0 0 0 1 112 0 0 0 STR_NEVER=0 STR_IN_READER=1 STR_ALWAYS=2
+screen STR_REFRESH_FREQ 1 0 0 0 0 1 44 0 0 0 STR_PAGES_1=0 STR_PAGES_5=1 STR_PAGES_10=2 STR_PAGES_15=3 STR_PAGES_30=4 STR_NEVER=5
+screen STR_UI_THEME 1 0 0 0 1 1 115 0 0 0 STR_THEME_CLASSIC=0 STR_THEME_LYRA=1 STR_THEME_LYRA_EXTENDED=2 STR_THEME_ROUNDEDRAFF=3 STR_THEME_COVER_GRID=4
+screen STR_RESTORE_LIGHT_ON_WAKE 1 0 0 0 0 0 428 0 0 0
+screen STR_NIGHT_MODE 1 0 0 0 0 0 3 0 0 0
+screen STR_FONT_FAMILY 2 0 1 0 0 1 39 0 0 0 STR_NOTO_SANS=0
+screen STR_FONT_SIZE 2 0 1 0 0 1 -1 0 0 0
+screen STR_LINE_SPACING 2 0 1 0 0 1 41 0 0 0 STR_SPACING_0_PERCENT=0 STR_SPACING_PLUS_10_PERCENT=1 STR_SPACING_PLUS_20_PERCENT_DEFAULT=2 STR_SPACING_PLUS_30_PERCENT=3 STR_SPACING_PLUS_45_PERCENT=4 STR_SPACING_PLUS_60_PERCENT=5 STR_SPACING_PLUS_75_PERCENT=6
+screen STR_WORD_SPACING 2 0 1 0 0 3 22 50 200 25
+screen STR_CHARACTER_SPACING 2 0 1 0 0 1 23 0 0 0 STR_SPACING_MINUS_2=0 STR_SPACING_MINUS_1=1 STR_SPACING_ZERO=2 STR_SPACING_PLUS_1=3 STR_SPACING_PLUS_2=4
+screen STR_SCREEN_MARGIN 2 0 1 0 0 3 46 5 40 5
+screen STR_PARA_ALIGNMENT 2 0 1 0 0 1 42 0 0 0 STR_JUSTIFY=0 STR_ALIGN_LEFT=1 STR_CENTER=2 STR_ALIGN_RIGHT=3 STR_BOOK_S_STYLE=4
+screen STR_EMBEDDED_STYLE 2 0 1 0 0 0 117 0 0 0
+screen STR_PUBLISHER_FONTS 2 0 1 0 0 1 152 0 0 0 STR_STATE_OFF=0 STR_PUBLISHER_FONTS_ACCENTS=1 STR_PUBLISHER_FONTS_ALL=2
+screen STR_FOCUS_READING 2 0 1 0 0 0 118 0 0 0
+screen STR_HYPHENATION 2 0 1 0 0 0 45 0 0 0
+screen STR_ORIENTATION 2 0 0 0 0 1 30 0 0 0 STR_PORTRAIT=0 STR_LANDSCAPE_CW=1 STR_ORIENTATION_INVERTED=2 STR_LANDSCAPE_CCW=3
+screen STR_EXTRA_SPACING 2 0 1 0 0 0 20 0 0 0
+screen STR_PARAGRAPH_INDENTATION 2 0 1 0 0 3 21 0 5 1
+screen STR_TEXT_AA 2 0 1 0 0 0 24 0 0 0
+screen STR_IMAGES 2 0 0 0 0 1 419 0 0 0 STR_IMAGES_DISPLAY=0 STR_IMAGES_PLACEHOLDER=1 STR_IMAGES_SUPPRESS=2 STR_IMAGES_DISPLAY_BW=3
+screen STR_READER_MENU_STYLE 2 0 0 0 0 1 119 0 0 0 STR_MENU_STYLE_LIST=0 STR_MENU_STYLE_TOOLBAR=1
+screen STR_DICTIONARY 2 0 0 0 0 1 -1 0 0 0
+screen STR_SAVE_VOCABULARY_LOOKUPS 2 0 0 0 0 0 409 0 0 0
+screen STR_SIDE_BTN_LAYOUT 3 0 0 3 0 1 32 0 0 0 STR_PREV_NEXT=0 STR_NEXT_PREV=1 STR_DISABLED=2 STR_NEXT_NEXT=3 STR_PREV_PREV=4
+screen STR_TOUCH_READER_CONTROLS 3 0 0 4 0 0 421 0 0 0
+screen STR_NEXT_PAGE_GESTURE 3 0 0 4 0 1 422 0 0 0 STR_TAP_AND_SWIPE=0 STR_TAP_ONLY=1 STR_SWIPE_ONLY=2 STR_INVERTED_TAP=3 STR_DISABLED=4
+screen STR_PREV_PAGE_GESTURE 3 0 0 4 0 1 423 0 0 0 STR_TAP_AND_SWIPE=0 STR_TAP_ONLY=1 STR_SWIPE_ONLY=2 STR_INVERTED_TAP=3 STR_DISABLED=4
+screen STR_SHOW_READER_MENU 3 0 0 4 0 1 424 0 0 0 STR_STATE_OFF=0 STR_STATE_TAP=1 STR_STATE_SWIPE_UP=2
+screen STR_SIDE_BTN_FOLLOW_ORIENTATION 3 0 0 3 0 0 34 0 0 0
+screen STR_LONG_PRESS_BEHAVIOR 3 0 0 5 0 1 113 0 0 0 STR_LONG_PRESS_BEHAVIOR_OFF=0 STR_LONG_PRESS_BEHAVIOR_SKIP=1 STR_LONG_PRESS_BEHAVIOR_ORIENTATION=2
+screen STR_POWER_DOUBLE_CLICK 3 0 0 1 0 1 26 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_FRONTLIGHT=10
+screen STR_SHORT_PWR_BTN 3 0 0 1 0 1 25 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5
+screen STR_TILT_PAGE_TURN 3 0 0 0 0 1 420 0 0 0 STR_STATE_OFF=0 STR_NORMAL=1 STR_INVERTED=2
+screen STR_PLUGINS 4 0 0 0 0 0 410 0 0 0
+screen STR_PLUGIN_HUB 4 0 0 0 0 0 411 0 0 0
+screen STR_TIME_TO_SLEEP 0 2 0 0 0 3 43 1 31 1
+screen STR_SHOW_HIDDEN_FILES 0 0 0 0 0 0 412 0 0 0
+screen STR_SHOW_FILE_EXTENSIONS 0 0 0 0 0 0 415 0 0 0
+screen STR_LIBRARY_USE_METADATA 0 1 0 0 0 0 413 0 0 0
+screen STR_LIBRARY_RECENT_OPENED_ONLY 0 1 0 0 0 0 414 0 0 0
+screen STR_REMOVE_READ_FROM_RECENTS 0 1 0 0 0 0 416 0 0 0
+screen STR_MOVE_FINISHED_TO_READ 0 1 0 0 0 0 417 0 0 0
+screen STR_OPDS_DOWNLOAD_FOLDER 4 0 0 0 0 4 -1 0 0 0
+screen STR_OPDS_FILENAME_FORMAT 4 0 0 0 0 1 111 0 0 0 STR_FMT_AUTHOR_TITLE=0 STR_FMT_TITLE_AUTHOR=1 STR_FMT_TITLE=2 STR_FMT_SERVER_FILENAME=3
+screen STR_BRIGHTNESS 4 0 0 0 0 3 425 0 100 5
+screen STR_WARMTH 4 0 0 0 0 3 426 0 100 5
+screen STR_FRONTLIGHT 4 0 0 0 0 0 427 0 0 0
+screen STR_CHAPTER_PAGE_COUNT 4 0 0 0 0 0 6 0 0 0
+screen STR_BOOK_PROGRESS_PERCENTAGE 4 0 0 0 0 0 7 0 0 0
+screen STR_PROGRESS_BAR 4 0 0 0 0 1 8 0 0 0 STR_BOOK=0 STR_CHAPTER=1 STR_HIDE=2
+screen STR_PROGRESS_BAR_THICKNESS 4 0 0 0 0 1 9 0 0 0 STR_PROGRESS_BAR_THIN=0 STR_PROGRESS_BAR_MEDIUM=1 STR_PROGRESS_BAR_THICK=2
+screen STR_TITLE 4 0 0 0 0 1 10 0 0 0 STR_BOOK=0 STR_CHAPTER=1 STR_HIDE=2
+screen STR_BATTERY 4 0 0 0 0 0 11 0 0 0
+screen STR_XTC_STATUS_BAR 4 0 0 0 0 1 12 0 0 0 STR_HIDE=0 STR_BOTTOM=1 STR_TOP=2
+screen STR_CLOCK 4 0 0 0 0 1 13 0 0 0 STR_HIDE=0 STR_DIR_RIGHT=1 STR_DIR_LEFT=2
+screen STR_CLOCK 4 0 0 0 0 3 14 0 104 1
+screen STR_CLOCK_FORMAT 4 0 0 0 0 1 15 0 0 0 STR_CLOCK_FORMAT_24H=0 STR_CLOCK_FORMAT_12H=1
+screen STR_TIMEZONE 4 0 0 0 0 3 16 0 255 1
+screen STR_CLOCK_DST 4 0 0 0 0 1 17 0 0 0 STR_CLOCK_DST_AUTO=0 STR_STATE_ON=1 STR_STATE_OFF=2
+screen STR_CLOCK_IN_HEADER 4 0 0 0 0 0 18 0 0 0
+screen STR_CLOCK_SYNCED 4 0 0 0 0 0 19 0 0 0
+screen STR_HOME_BUTTON_TAP 3 5 0 0 0 1 27 0 0 0 STR_HOME_SHORTCUT=0 STR_IGNORE=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_KOSYNC=6 STR_BOOKMARK_OPTION=7 STR_DICTIONARY=8 STR_READER_MENU=9 STR_TOGGLE_FRONTLIGHT=10 STR_SAVE_CLIPPING=11 STR_BROWSE_FILES=12
+screen STR_HOME_BUTTON_DOUBLE_TAP 3 5 0 0 0 1 28 0 0 0 STR_HOME_SHORTCUT=0 STR_IGNORE=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_KOSYNC=6 STR_BOOKMARK_OPTION=7 STR_DICTIONARY=8 STR_READER_MENU=9 STR_TOGGLE_FRONTLIGHT=10 STR_SAVE_CLIPPING=11 STR_BROWSE_FILES=12
+screen STR_HOME_BUTTON_LONG_PRESS 3 5 0 0 0 1 29 0 0 0 STR_HOME_SHORTCUT=0 STR_IGNORE=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_KOSYNC=6 STR_BOOKMARK_OPTION=7 STR_DICTIONARY=8 STR_READER_MENU=9 STR_TOGGLE_FRONTLIGHT=10 STR_SAVE_CLIPPING=11 STR_BROWSE_FILES=12
+web sleepScreen STR_SLEEP_SCREEN STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_DARK STR_LIGHT STR_CUSTOM STR_COVER STR_COVER_CUSTOM STR_NONE_OPT STR_QUICK_RESUME STR_TRANSPARENT STR_COVER_TRANSPARENT
+set 34d791282f9d44e5 bda4380cc04cca50 dd3392445735ca83 69fe795e84ed7dce 2308848c78c4a0a9 8adaa0fafc52ee64 762aadb175a6f847 81f77e06c346cfc2 5b7c75c03f09697d
+web sleepScreenCoverMode STR_SLEEP_COVER_MODE STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_FIT STR_CROP
+set 34d791282f9d44e5 00258e7c4d7ed898
+web sleepScreenCoverFilter STR_SLEEP_COVER_FILTER STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_NONE_OPT STR_FILTER_CONTRAST STR_INVERTED
+set 34d791282f9d44e5 a8a69a4519ada3c2 a27b958433d9f27b
+web quickResumeSleepScreen STR_QUICK_RESUME_TIMEOUT STR_CAT_DISPLAY 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+set 34d791282f9d44e5 34d790282f9d4332
+web hideBatteryPercentage STR_HIDE_BATTERY STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_NEVER STR_IN_READER STR_ALWAYS
+set 34d791282f9d44e5 df24de20440a2898 ca79add4b539b0b7
+web refreshFrequency STR_REFRESH_FREQ STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_PAGES_1 STR_PAGES_5 STR_PAGES_10 STR_PAGES_15 STR_PAGES_30 STR_NEVER
+set 34d791282f9d44e5 ff42681e81883728 da02a59a7ce9adb7 d3ac1994421c04fa f179b10bba0b8e39 0691ce59db20576c
+web uiTheme STR_UI_THEME STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_THEME_CLASSIC STR_THEME_LYRA STR_THEME_LYRA_EXTENDED STR_THEME_ROUNDEDRAFF STR_THEME_COVER_GRID
+set 34d791282f9d44e5 cf582b0358b09a9a 539863d83ecdf31b d61a073a988795d0 4f8e67b2d2fc9ff9
+web frontlightRestoreOnWake STR_RESTORE_LIGHT_ON_WAKE STR_CAT_DISPLAY 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 fd40c4d19d798814
+web screenInverted STR_NIGHT_MODE STR_CAT_DISPLAY 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 b52cedaa5a34982a
+web fontFamily STR_FONT_FAMILY STR_CAT_READER 1 0 0 0 0 0 0 0 "Noto" "Alpha" "Beta Font" "ffffffffffffffffffffffffffffffffffffffff"
+shown 0 0 0 1 1 1 2 2 2 0 0 0 0 0 0
+set 937764c0d46e08d9 e4182e2334cc63bb 6e75089b2f7ef686 e3f94b48d7cecfa5
+web fontSize STR_FONT_SIZE STR_CAT_READER 1 0 0 0 0 0 0 0 "10 pt" "12 pt" "15 pt"
+shown 0 0 0 1 1 2 2 2 2
+set 5e79254dcf4a0e79 3e6d491382b0bcd7 39bb595b96e27f38
+web lineHeight STR_LINE_SPACING STR_CAT_READER 1 0 0 0 0 0 0 0 STR_SPACING_0_PERCENT STR_SPACING_PLUS_10_PERCENT STR_SPACING_PLUS_20_PERCENT_DEFAULT STR_SPACING_PLUS_30_PERCENT STR_SPACING_PLUS_45_PERCENT STR_SPACING_PLUS_60_PERCENT STR_SPACING_PLUS_75_PERCENT
+set 34d791282f9d44e5 dca8c08d8557785e 408e585305e5e1db 2b1a0160afe83354 09cd663461408669 cade0568f0689182 2ea5265f5649919f
+web wordSpacing STR_WORD_SPACING STR_CAT_READER 2 0 0 0 0 50 200 25
+set 410f826a0f93d433 161008592f2569bd
+web characterSpacing STR_CHARACTER_SPACING STR_CAT_READER 1 0 0 0 0 0 0 0 STR_SPACING_MINUS_2 STR_SPACING_MINUS_1 STR_SPACING_ZERO STR_SPACING_PLUS_1 STR_SPACING_PLUS_2
+set 34d791282f9d44e5 41c3344f355c9b1a a17b40b6d1373aeb d8347193c9afc070 3d0edd1109eb2f61
+web screenMargin STR_SCREEN_MARGIN STR_CAT_READER 2 0 0 0 0 5 40 5
+set 8cf4106b0797d7f4 47738dc6070ff16d
+web paragraphAlignment STR_PARA_ALIGNMENT STR_CAT_READER 1 0 0 0 0 0 0 0 STR_JUSTIFY STR_ALIGN_LEFT STR_CENTER STR_ALIGN_RIGHT STR_BOOK_S_STYLE
+set 34d791282f9d44e5 2b480979ae9a3700 58d91f584dc7eae7 de257bbec3c18d02 273d66b33e3bcb59
+web embeddedStyle STR_EMBEDDED_STYLE STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 53602d85b3bb6d52
+web publisherFonts STR_PUBLISHER_FONTS STR_CAT_READER 1 0 0 0 0 0 0 0 STR_STATE_OFF STR_PUBLISHER_FONTS_ACCENTS STR_PUBLISHER_FONTS_ALL
+set 34d791282f9d44e5 f9233e90490dff20 829b2abf61a4d207
+web focusReadingEnabled STR_FOCUS_READING STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 f18aa25643dcb9d0
+web hyphenationEnabled STR_HYPHENATION STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 1f3bc54ad819a7ae
+web orientation STR_ORIENTATION STR_CAT_READER 1 0 0 0 0 0 0 0 STR_PORTRAIT STR_LANDSCAPE_CW STR_ORIENTATION_INVERTED STR_LANDSCAPE_CCW
+set 34d791282f9d44e5 f78467c47c402140 6fa7814c387a4363 5d836b43163c1d9e
+web extraParagraphSpacing STR_EXTRA_SPACING STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 f6335f5037b1c258
+web paragraphIndentSpaces STR_PARAGRAPH_INDENTATION STR_CAT_READER 2 0 0 0 0 0 5 1
+set 34d791282f9d44e5 9a09e0ec6278ca7e
+web textAntiAliasing STR_TEXT_AA STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 955f58263ffcb4a8
+web imageRendering STR_IMAGES STR_CAT_READER 1 0 0 0 0 0 0 0 STR_IMAGES_DISPLAY STR_IMAGES_PLACEHOLDER STR_IMAGES_SUPPRESS STR_IMAGES_DISPLAY_BW
+set 34d791282f9d44e5 0d83a6b795cb6b62 e62fbc46fbf991df bedbd1d66227b85c
+web readerMenuStyle STR_READER_MENU_STYLE STR_CAT_READER 1 0 0 0 0 0 0 0 STR_MENU_STYLE_LIST STR_MENU_STYLE_TOOLBAR
+set 34d791282f9d44e5 400597249b57acaa
+web dictionaryName STR_DICTIONARY STR_CAT_READER 1 0 0 0 0 0 0 0 "None" "de" "english" "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+shown 0 1 2 0
+set 8b7d32994de4045e 722a1ddeddc412ef 9ef0f95aca1fb752 a3b08069e7f2ca02
+web vocabularyHistoryEnabled STR_SAVE_VOCABULARY_LOOKUPS STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a2f1df3371f2d88a
+web sideButtonLayout STR_SIDE_BTN_LAYOUT STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_PREV_NEXT STR_NEXT_PREV STR_DISABLED STR_NEXT_NEXT STR_PREV_PREV
+set 34d791282f9d44e5 74863ea983005e08 cdca566f0f0d4713 1043e50261108836 490d92a9b5c51249
+web touchReaderControls STR_TOUCH_READER_CONTROLS STR_CAT_CONTROLS 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 e0b1c95b18e44c1a
+web pageTurnGesture STR_NEXT_PAGE_GESTURE STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_TAP_AND_SWIPE STR_TAP_ONLY STR_SWIPE_ONLY STR_INVERTED_TAP STR_DISABLED
+set 34d791282f9d44e5 f03bee95c3dd945c be0ed64d071ca5f7 797333ba9b5cf56e 226906de809e82c1
+web previousPageGesture STR_PREV_PAGE_GESTURE STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_TAP_AND_SWIPE STR_TAP_ONLY STR_SWIPE_ONLY STR_INVERTED_TAP STR_DISABLED
+set 34d791282f9d44e5 247fd9a78e1db612 14282226ec9e273f 03d06aa64b1e986c f378b325a99f0999
+web tapForReaderMenu STR_SHOW_READER_MENU STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_STATE_OFF STR_STATE_TAP STR_STATE_SWIPE_UP
+set 34d791282f9d44e5 d045ab70dd70d684 fdfb5c96d3f621a7
+web sideButtonFollowOrientation STR_SIDE_BTN_FOLLOW_ORIENTATION STR_CAT_CONTROLS 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 51e4a06d0a10d6d0
+web longPressButtonBehavior STR_LONG_PRESS_BEHAVIOR STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_LONG_PRESS_BEHAVIOR_OFF STR_LONG_PRESS_BEHAVIOR_SKIP STR_LONG_PRESS_BEHAVIOR_ORIENTATION
+set 34d791282f9d44e5 cbae4d1ffd067882 bb8d70fdea4c288b
+web doublePwrBtn STR_POWER_DOUBLE_CLICK STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_FRONTLIGHT=10
+shown 0 1 2 3 4 5 0 0 0 0 6 0 0 0
+set 34d791282f9d44e5 73c068b0d934dc70 24dc51738e524243 7fa8458f4b63b8ae 78453cda56981e29 0b76884e686a0084 c68dde9bfb7f283b
+web shortPwrBtn STR_SHORT_PWR_BTN STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5
+shown 0 1 2 3 4 5 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 20d73d7f21767fb2 413138b86bb19a9b de174e7145d524b8 4480960a91f8ca01 1ec54a216e0f942e
+web tiltPageTurn STR_TILT_PAGE_TURN STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_STATE_OFF STR_NORMAL STR_INVERTED
+set 34d791282f9d44e5 7fac44aa934e83f4 9f2e2a23683ac6c7
+web pluginsEnabled STR_PLUGINS STR_NONE_OPT 0 1 0 0 0 0 0 0
+web pluginHubPromptHidden STR_PLUGIN_HUB STR_NONE_OPT 0 1 0 0 0 0 0 0
+web sleepTimeoutMinutes STR_TIME_TO_SLEEP STR_CAT_SYSTEM 2 0 0 0 0 1 31 1
+set 1cfd2df8655f9936 e81784a98e44f078
+web showHiddenFiles STR_SHOW_HIDDEN_FILES STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a4ac453fbab1bbd4
+web showFileExtensions STR_SHOW_FILE_EXTENSIONS STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 5d87eecee9e5ddb2
+web libraryUseMetadata STR_LIBRARY_USE_METADATA STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 8eb78a9b965584ba
+web libraryRecentOpenedOnly STR_LIBRARY_RECENT_OPENED_ONLY STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a11f8076b8f8e93c
+web removeReadBooksFromRecents STR_REMOVE_READ_FROM_RECENTS STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 dc2f3a91e96c0064
+web moveFinishedToReadFolder STR_MOVE_FINISHED_TO_READ STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 8170c716c61c45ea
+web opdsDownloadFolder STR_OPDS_DOWNLOAD_FOLDER STR_NONE_OPT 3 0 0 0 64 0 0 0
+set 4d1fe30739c37eb7 4541dc57ce921e98 313ac56b8e99be5c
+web opdsFilenameFormat STR_OPDS_FILENAME_FORMAT STR_NONE_OPT 1 0 0 0 0 0 0 0 STR_FMT_AUTHOR_TITLE STR_FMT_TITLE_AUTHOR STR_FMT_TITLE STR_FMT_SERVER_FILENAME
+set 34d791282f9d44e5 25358de532987a8a 9426e177444283fb b0de2a732d8e76e0
+web frontlightBrightness STR_BRIGHTNESS STR_FRONTLIGHT 2 0 0 0 0 0 100 5
+set 34d791282f9d44e5 648082ec63583459
+web frontlightWarmth STR_WARMTH STR_FRONTLIGHT 2 0 0 0 0 0 100 5
+set 34d791282f9d44e5 33aefaebaf68f3e1
+web frontlightOn STR_FRONTLIGHT STR_FRONTLIGHT 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 9bdd890ddce36dc2
+web koUsername STR_KOREADER_USERNAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koPassword STR_KOREADER_PASSWORD STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koServerUrl STR_SYNC_SERVER_URL STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader1Name STR_KOREADER_CUSTOM_HEADER_1_NAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader1Value STR_KOREADER_CUSTOM_HEADER_1_VALUE STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koHeader2Name STR_KOREADER_CUSTOM_HEADER_2_NAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader2Value STR_KOREADER_CUSTOM_HEADER_2_VALUE STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koServerType STR_SERVER_TYPE STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_CROSSPOINT STR_KOSYNC_SERVER STR_OTHER
+web koMatchMethod STR_DOCUMENT_MATCHING STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_FILENAME STR_BINARY
+web koSendMetadata STR_SEND_METADATA STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web koSyncBehavior STR_SYNC_BEHAVIOR STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_ASK_EVERY_TIME STR_SMART_SYNC
+web koSyncClippings STR_SYNC_CLIPPINGS STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web koSyncOnSleep STR_SYNC_ON_SLEEP STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web statusBarChapterPageCount STR_CHAPTER_PAGE_COUNT STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 03192ebfac0f1d20
+web statusBarBookProgressPercentage STR_BOOK_PROGRESS_PERCENTAGE STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 7c3d5b9d3c9949da
+web statusBarProgressBar STR_PROGRESS_BAR STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_BOOK STR_CHAPTER STR_HIDE
+set 34d791282f9d44e5 4af91b457c8eb4e8 5f522ed002f39653
+web statusBarProgressBarThickness STR_PROGRESS_BAR_THICKNESS STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_PROGRESS_BAR_THIN STR_PROGRESS_BAR_MEDIUM STR_PROGRESS_BAR_THICK
+set 34d791282f9d44e5 8743dc4bd7d50d72 1a91a5043e8b5d1b
+web statusBarTitle STR_TITLE STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_BOOK STR_CHAPTER STR_HIDE
+set 34d791282f9d44e5 d3204c3b2878a7b0 02b794961a7d4ec3
+web statusBarBattery STR_BATTERY STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 68757919c65002ca
+web xtcStatusBarMode STR_XTC_STATUS_BAR STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_HIDE STR_BOTTOM STR_TOP
+set 34d791282f9d44e5 5d77239f354d89f8 3bd64ede4130fe73
+web statusBarClock STR_CLOCK STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_HIDE STR_DIR_RIGHT STR_DIR_LEFT
+set 34d791282f9d44e5 a3fdb3c510675762 fe3830848626aabb
+web clockUtcOffsetQ STR_CLOCK STR_CUSTOMISE_STATUS_BAR 2 1 0 0 0 0 104 1
+web clockFormat STR_CLOCK_FORMAT STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_CLOCK_FORMAT_24H STR_CLOCK_FORMAT_12H
+set 34d791282f9d44e5 8f8eabd43b7e29fa
+web clockTimezone STR_TIMEZONE STR_CUSTOMISE_STATUS_BAR 2 1 0 0 0 0 255 1
+web clockDst STR_CLOCK_DST STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_CLOCK_DST_AUTO STR_STATE_ON STR_STATE_OFF
+set 34d791282f9d44e5 d841c33bda43e412 e42a29823ea2605b
+web clockShowHeader STR_CLOCK_IN_HEADER STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 d0d01cccf0efe210
+web clockHasBeenSynced STR_CLOCK_SYNCED STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 4a7e055e1bf4856a
+web homeButtonTapAction STR_HOME_BUTTON_TAP STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_HOME_SHORTCUT STR_IGNORE STR_PAGE_TURN STR_FORCE_REFRESH STR_FOOTNOTES STR_CONFIRM STR_KOSYNC STR_BOOKMARK_OPTION STR_DICTIONARY STR_READER_MENU STR_TOGGLE_FRONTLIGHT STR_SAVE_CLIPPING STR_BROWSE_FILES
+set 34d791282f9d44e5 743326406f28730a b3949e1cd756930b 3b7fc282540ec540 1b743ae0e234a1a1 6b1e42a276d1e4c6 28ef5412ec4294e7 4f4d7b0572050aac 4dec0f5b4b265e1d c213a524c5be1942 e7b0cbd088dcfb63 bb9b2c435880f138 c5202fdb9bbcb059
+web homeButtonDoubleTapAction STR_HOME_BUTTON_DOUBLE_TAP STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_HOME_SHORTCUT STR_IGNORE STR_PAGE_TURN STR_FORCE_REFRESH STR_FOOTNOTES STR_CONFIRM STR_KOSYNC STR_BOOKMARK_OPTION STR_DICTIONARY STR_READER_MENU STR_TOGGLE_FRONTLIGHT STR_SAVE_CLIPPING STR_BROWSE_FILES
+set 34d791282f9d44e5 228bc0103250e0b8 f0d919c402dc45f3 042daed59d01f546 1ac95e3c3a883c89 c2fcdd05562630cc 100e167cb98d7fd7 aef1b186c91edc3a d6a8fef3ddbfc40d 82b01e00555b11a0 5f5352f9eea2ab3b ca093a85af2ca94e f336c6e3a014de71
+web homeButtonLongPressAction STR_HOME_BUTTON_LONG_PRESS STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_HOME_SHORTCUT STR_IGNORE STR_PAGE_TURN STR_FORCE_REFRESH STR_FOOTNOTES STR_CONFIRM STR_KOSYNC STR_BOOKMARK_OPTION STR_DICTIONARY STR_READER_MENU STR_TOGGLE_FRONTLIGHT STR_SAVE_CLIPPING STR_BROWSE_FILES
+set 34d791282f9d44e5 76f2ce46a96d80a2 210f7d70933dd03b 730d025187726208 1fc53d99974f4a41 abfc0cdb0ec6011e b0b534c281f19eb7 5e1bc82f72eb8974 8392d1a98d2f826d 5602c451fc8931aa 0c98c47c298e0a63 a5e0c55cf60cf810 4328a149c78d2249
++ x4pro 3e2c8 files=0 ec42b99ae460e131
++ x4pro 3e2c9 files=0 931af3e3dd8ca481
++ x4pro 3e2ca files=0 aeb6dd3990a46b89
++ x4pro 3e2cb files=0 cdbec06b322ed1a9
++ x4pro 3e2cc files=0 da295e6cc49c7b69
++ x4pro 3e2cd files=0 57f7c29533e99ec9
++ x4pro 3e2ce files=0 91326251388efdf9
++ x4pro 3e2cf files=0 8493f7aa24a4e7a9
++ x4pro 3e2d8 files=0 b2851e682d5261d1
++ x4pro 3e2d9 files=0 876e4527b41c2a51
++ x4pro 3e2da files=0 2a17c2d1301f98b9
++ x4pro 3e2db files=0 b28e78a17bf27269
++ x4pro 3e2dc files=0 4e2c99861dab60f9
++ x4pro 3e2dd files=0 98f64d29fe496871
++ x4pro 3e2de files=0 37c9d209111e4231
++ x4pro 3e2df files=0 93932c22cea88421
++ x4pro 3e2c8 files=1 7c3e2f4a6f16c209
++ x4pro 3e2c9 files=1 f8df175098dbbb71
++ x4pro 3e2ca files=1 46976f77b4477a31
++ x4pro 3e2cb files=1 0f9e0788b1788211
++ x4pro 3e2cc files=1 6e4399fac6eec401
++ x4pro 3e2cd files=1 aa4ddd5fbd938961
++ x4pro 3e2ce files=1 47312bbd0dd54fa9
++ x4pro 3e2cf files=1 7a4c7003b7abae61
++ x4pro 3e2d8 files=1 dd1e8896810f8df1
++ x4pro 3e2d9 files=1 576aa3c2ce9e9de9
++ x4pro 3e2da files=1 01c7e2130411a7c9
++ x4pro 3e2db files=1 fca892372de6a0d9
++ x4pro 3e2dc files=1 0add0c9b5a4a1409
++ x4pro 3e2dd files=1 a8a5cfd21691def1
++ x4pro 3e2de files=1 f1d9c543e8bcf829
++ x4pro 3e2df files=1 52bac0d01d1e6961
++ x4pro 3f2e0 files=0 feb2a470c6730cdd
++ x4pro 3f2e1 files=0 2426c0d13a628225
++ x4pro 3f2e2 files=0 006695ff41c096e5
++ x4pro 3f2e3 files=0 3258ca48a62a72d5
++ x4pro 3f2e4 files=0 5af240d5f227a66d
++ x4pro 3f2e5 files=0 6609859b12db7385
++ x4pro 3f2e6 files=0 869cdcd6d3af0165
++ x4pro 3f2e7 files=0 6dfb28b8f50c1a2d
++ x4pro 3f2f0 files=0 527c67a46b738e4d
++ x4pro 3f2f1 files=0 366abedb29a3b5b5
++ x4pro 3f2f2 files=0 ccf4d3adcdf02e0d
++ x4pro 3f2f3 files=0 19469019b3e326c5
++ x4pro 3f2f4 files=0 fa8f401f80443015
++ x4pro 3f2f5 files=0 c7d504627c3d4635
++ x4pro 3f2f6 files=0 27285c8d058e055d
++ x4pro 3f2f7 files=0 4693d07b770830f5
++ x4pro 3f2e0 files=1 3bdb00e14365b20d
++ x4pro 3f2e1 files=1 e20ada288660b4bd
++ x4pro 3f2e2 files=1 5098b5a1dda49525
++ x4pro 3f2e3 files=1 7ce0673f21d78d0d
++ x4pro 3f2e4 files=1 d86bf1d841bb744d
++ x4pro 3f2e5 files=1 be1842fb85aff815
++ x4pro 3f2e6 files=1 95c274b4febbc3a5
++ x4pro 3f2e7 files=1 1d2093275e557825
++ x4pro 3f2f0 files=1 a481657fda891815
++ x4pro 3f2f1 files=1 69fd05fa54115fed
++ x4pro 3f2f2 files=1 7283f2da3c92aa35
++ x4pro 3f2f3 files=1 c7d2412ee03ae07d
++ x4pro 3f2f4 files=1 62aac2324798a95d
++ x4pro 3f2f5 files=1 ec693de7abebe4a5
++ x4pro 3f2f6 files=1 c048330863327f25
++ x4pro 3f2f7 files=1 94613c723cc530ed
++ x4pro 3e2c0 files=0 6510b4e9fabc2ab9
++ x4pro 3e2c1 files=0 84cb3597ab7c0889
++ x4pro 3e2c2 files=0 fbba9bb5c0493221
++ x4pro 3e2c3 files=0 86477aee839821f1
++ x4pro 3e2c4 files=0 62cf11a8a756b0d9
++ x4pro 3e2c5 files=0 98f098b72a230af9
++ x4pro 3e2c6 files=0 4b66292b6b8d95b9
++ x4pro 3e2c7 files=0 04fdda1507e5bc39
++ x4pro 3e2d0 files=0 4875ac7f8aca1fd9
++ x4pro 3e2d1 files=0 d21ddd0914cda7e9
++ x4pro 3e2d2 files=0 a3ec6109152e7681
++ x4pro 3e2d3 files=0 cba879eaf8d6f351
++ x4pro 3e2d4 files=0 f2b6602c878d69e9
++ x4pro 3e2d5 files=0 a0c3c19856b9d031
++ x4pro 3e2d6 files=0 6bcf3bae69ad1ef1
++ x4pro 3e2d7 files=0 ff97a314f4d9e891
++ x4pro 3e2c0 files=1 6ad677bb3fd68689
++ x4pro 3e2c1 files=1 890dca7b2d1235e1
++ x4pro 3e2c2 files=1 cbf71ca3e12772a9
++ x4pro 3e2c3 files=1 c6ab16cd1f9d7409
++ x4pro 3e2c4 files=1 b864d5b3183a9b71
++ x4pro 3e2c5 files=1 cb6cc589b275ff81
++ x4pro 3e2c6 files=1 df9b4df88fc975d9
++ x4pro 3e2c7 files=1 35cf5b107499b7c1
++ x4pro 3e2d0 files=1 5b042049e9a3c0f1
++ x4pro 3e2d1 files=1 c5193975bff3db19
++ x4pro 3e2d2 files=1 eefe05284d24b9f1
++ x4pro 3e2d3 files=1 253dbe5851e8dbc1
++ x4pro 3e2d4 files=1 bd907c1ea60f8bf9
++ x4pro 3e2d5 files=1 5f128566997c1011
++ x4pro 3e2d6 files=1 2a9744cb3e3f14b9
++ x4pro 3e2d7 files=1 62cd1490feca34c1
+= metalio_eink4 30317 files=0 bcc48861024fe58c
+= metalio_eink4 30317 files=1 e1b31902dc95821b
+store sleepScreen 2 enum 0 9
+store sleepScreenCoverMode 4 enum 0 2
+store sleepScreenCoverFilter 5 enum 0 3
+store quickResumeSleepScreen 703 enum 0 2
+store hideBatteryPercentage 112 enum 0 3
+store refreshFrequency 44 enum 0 6
+store uiTheme 115 enum 0 5
+store screenInverted 3 toggle 0 2
+store fontFamily 39 enum 0 1
+store lineHeight 41 enum 0 7
+store wordSpacing 22 value 50 200
+store characterSpacing 23 enum 0 5
+store screenMargin 46 value 5 40
+store paragraphAlignment 42 enum 0 5
+store embeddedStyle 117 toggle 0 2
+store publisherFonts 152 enum 0 3
+store focusReadingEnabled 118 toggle 0 2
+store hyphenationEnabled 45 toggle 0 2
+store orientation 30 enum 0 4
+store extraParagraphSpacing 20 toggle 0 2
+store paragraphIndentSpaces 21 value 0 5
+store textAntiAliasing 24 toggle 0 2
+store imageRendering 419 enum 0 4
+store readerMenuStyle 119 enum 0 2
+store vocabularyHistoryEnabled 409 toggle 0 2
+store vibration 0 enum 0 3
+store hapticIntensity 1 enum 0 3
+store sideButtonLayout 32 enum 0 5
+store touchReaderControls 421 toggle 0 2
+store pageTurnGesture 422 enum 0 5
+store previousPageGesture 423 enum 0 5
+store tapForReaderMenu 424 enum 0 3
+store sideButtonFollowOrientation 34 toggle 0 2
+store longPressButtonBehavior 113 enum 0 3
+store tiltPageTurn 420 enum 0 3
+store pluginsEnabled 410 toggle 0 2
+store pluginHubPromptHidden 411 toggle 0 2
+store sleepTimeoutMinutes 43 value 1 31
+store showHiddenFiles 412 toggle 0 2
+store showFileExtensions 415 toggle 0 2
+store libraryUseMetadata 413 toggle 0 2
+store libraryRecentOpenedOnly 414 toggle 0 2
+store removeReadBooksFromRecents 416 toggle 0 2
+store moveFinishedToReadFolder 417 toggle 0 2
+store opdsDownloadFolder 47 text 0 64
+store opdsFilenameFormat 111 enum 0 4
+store frontlightBrightness 425 value 0 100
+store frontlightOn 427 toggle 0 2
+store statusBarChapterPageCount 6 toggle 0 2
+store statusBarBookProgressPercentage 7 toggle 0 2
+store statusBarProgressBar 8 enum 0 3
+store statusBarProgressBarThickness 9 enum 0 3
+store statusBarTitle 10 enum 0 3
+store statusBarBattery 11 toggle 0 2
+store xtcStatusBarMode 12 enum 0 3
+store statusBarClock 13 enum 0 3
+store clockUtcOffsetQ 14 value 0 104
+store clockFormat 15 enum 0 2
+store clockTimezone 16 value 0 255
+store clockDst 17 enum 0 3
+store clockShowHeader 18 toggle 0 2
+store clockHasBeenSynced 19 toggle 0 2
+store homeButtonTapAction 27 enum 0 13
+store homeButtonDoubleTapAction 28 enum 0 13
+store homeButtonLongPressAction 29 enum 0 13
+caps 27
+screen STR_SLEEP_SCREEN 1 0 0 0 0 1 2 0 0 0 STR_DARK=0 STR_LIGHT=1 STR_CUSTOM=2 STR_COVER=3 STR_COVER_CUSTOM=4 STR_NONE_OPT=5 STR_QUICK_RESUME=6 STR_TRANSPARENT=7 STR_COVER_TRANSPARENT=8
+screen STR_SLEEP_COVER_MODE 1 0 0 0 0 1 4 0 0 0 STR_FIT=0 STR_CROP=1
+screen STR_SLEEP_COVER_FILTER 1 0 0 0 0 1 5 0 0 0 STR_NONE_OPT=0 STR_FILTER_CONTRAST=1 STR_INVERTED=2
+screen STR_QUICK_RESUME_TIMEOUT 1 0 0 0 0 1 703 0 0 0 STR_STATE_OFF=0 STR_STATE_ON=1
+screen STR_HIDE_BATTERY 1 0 0 0 0 1 112 0 0 0 STR_NEVER=0 STR_IN_READER=1 STR_ALWAYS=2
+screen STR_REFRESH_FREQ 1 0 0 0 0 1 44 0 0 0 STR_PAGES_1=0 STR_PAGES_5=1 STR_PAGES_10=2 STR_PAGES_15=3 STR_PAGES_30=4 STR_NEVER=5
+screen STR_UI_THEME 1 0 0 0 1 1 115 0 0 0 STR_THEME_CLASSIC=0 STR_THEME_LYRA=1 STR_THEME_LYRA_EXTENDED=2 STR_THEME_ROUNDEDRAFF=3 STR_THEME_COVER_GRID=4
+screen STR_NIGHT_MODE 1 0 0 0 0 0 3 0 0 0
+screen STR_FONT_FAMILY 2 0 1 0 0 1 39 0 0 0 STR_NOTO_SANS=0
+screen STR_FONT_SIZE 2 0 1 0 0 1 -1 0 0 0
+screen STR_LINE_SPACING 2 0 1 0 0 1 41 0 0 0 STR_SPACING_0_PERCENT=0 STR_SPACING_PLUS_10_PERCENT=1 STR_SPACING_PLUS_20_PERCENT_DEFAULT=2 STR_SPACING_PLUS_30_PERCENT=3 STR_SPACING_PLUS_45_PERCENT=4 STR_SPACING_PLUS_60_PERCENT=5 STR_SPACING_PLUS_75_PERCENT=6
+screen STR_WORD_SPACING 2 0 1 0 0 3 22 50 200 25
+screen STR_CHARACTER_SPACING 2 0 1 0 0 1 23 0 0 0 STR_SPACING_MINUS_2=0 STR_SPACING_MINUS_1=1 STR_SPACING_ZERO=2 STR_SPACING_PLUS_1=3 STR_SPACING_PLUS_2=4
+screen STR_SCREEN_MARGIN 2 0 1 0 0 3 46 5 40 5
+screen STR_PARA_ALIGNMENT 2 0 1 0 0 1 42 0 0 0 STR_JUSTIFY=0 STR_ALIGN_LEFT=1 STR_CENTER=2 STR_ALIGN_RIGHT=3 STR_BOOK_S_STYLE=4
+screen STR_EMBEDDED_STYLE 2 0 1 0 0 0 117 0 0 0
+screen STR_PUBLISHER_FONTS 2 0 1 0 0 1 152 0 0 0 STR_STATE_OFF=0 STR_PUBLISHER_FONTS_ACCENTS=1 STR_PUBLISHER_FONTS_ALL=2
+screen STR_FOCUS_READING 2 0 1 0 0 0 118 0 0 0
+screen STR_HYPHENATION 2 0 1 0 0 0 45 0 0 0
+screen STR_ORIENTATION 2 0 0 0 0 1 30 0 0 0 STR_PORTRAIT=0 STR_LANDSCAPE_CW=1 STR_ORIENTATION_INVERTED=2 STR_LANDSCAPE_CCW=3
+screen STR_EXTRA_SPACING 2 0 1 0 0 0 20 0 0 0
+screen STR_PARAGRAPH_INDENTATION 2 0 1 0 0 3 21 0 5 1
+screen STR_TEXT_AA 2 0 1 0 0 0 24 0 0 0
+screen STR_IMAGES 2 0 0 0 0 1 419 0 0 0 STR_IMAGES_DISPLAY=0 STR_IMAGES_PLACEHOLDER=1 STR_IMAGES_SUPPRESS=2 STR_IMAGES_DISPLAY_BW=3
+screen STR_READER_MENU_STYLE 2 0 0 0 0 1 119 0 0 0 STR_MENU_STYLE_LIST=0 STR_MENU_STYLE_TOOLBAR=1
+screen STR_DICTIONARY 2 0 0 0 0 1 -1 0 0 0
+screen STR_SAVE_VOCABULARY_LOOKUPS 2 0 0 0 0 0 409 0 0 0
+screen STR_VIBRATION 3 0 0 0 0 1 0 0 0 0 STR_VIBRATION_TOUCH=0 STR_VIBRATION_TOUCH_PAGE=1 STR_STATE_OFF=2
+screen STR_HAPTIC_INTENSITY 3 0 0 0 0 1 1 0 0 0 STR_HAPTIC_LOW=0 STR_HAPTIC_MEDIUM=1 STR_HAPTIC_HIGH=2
+screen STR_SIDE_BTN_LAYOUT 3 0 0 3 0 1 32 0 0 0 STR_PREV_NEXT=0 STR_NEXT_PREV=1 STR_DISABLED=2 STR_NEXT_NEXT=3 STR_PREV_PREV=4
+screen STR_TOUCH_READER_CONTROLS 3 0 0 4 0 0 421 0 0 0
+screen STR_NEXT_PAGE_GESTURE 3 0 0 4 0 1 422 0 0 0 STR_TAP_AND_SWIPE=0 STR_TAP_ONLY=1 STR_SWIPE_ONLY=2 STR_INVERTED_TAP=3 STR_DISABLED=4
+screen STR_PREV_PAGE_GESTURE 3 0 0 4 0 1 423 0 0 0 STR_TAP_AND_SWIPE=0 STR_TAP_ONLY=1 STR_SWIPE_ONLY=2 STR_INVERTED_TAP=3 STR_DISABLED=4
+screen STR_SHOW_READER_MENU 3 0 0 4 0 1 424 0 0 0 STR_STATE_OFF=0 STR_STATE_TAP=1 STR_STATE_SWIPE_UP=2
+screen STR_SIDE_BTN_FOLLOW_ORIENTATION 3 0 0 3 0 0 34 0 0 0
+screen STR_LONG_PRESS_BEHAVIOR 3 0 0 5 0 1 113 0 0 0 STR_LONG_PRESS_BEHAVIOR_OFF=0 STR_LONG_PRESS_BEHAVIOR_SKIP=1 STR_LONG_PRESS_BEHAVIOR_ORIENTATION=2
+screen STR_POWER_DOUBLE_CLICK 3 0 0 1 0 1 26 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5
+screen STR_SHORT_PWR_BTN 3 0 0 1 0 1 25 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5
+screen STR_TILT_PAGE_TURN 3 0 0 0 0 1 420 0 0 0 STR_STATE_OFF=0 STR_NORMAL=1 STR_INVERTED=2
+screen STR_PLUGINS 4 0 0 0 0 0 410 0 0 0
+screen STR_PLUGIN_HUB 4 0 0 0 0 0 411 0 0 0
+screen STR_TIME_TO_SLEEP 0 2 0 0 0 3 43 1 31 1
+screen STR_SHOW_HIDDEN_FILES 0 0 0 0 0 0 412 0 0 0
+screen STR_SHOW_FILE_EXTENSIONS 0 0 0 0 0 0 415 0 0 0
+screen STR_LIBRARY_USE_METADATA 0 1 0 0 0 0 413 0 0 0
+screen STR_LIBRARY_RECENT_OPENED_ONLY 0 1 0 0 0 0 414 0 0 0
+screen STR_REMOVE_READ_FROM_RECENTS 0 1 0 0 0 0 416 0 0 0
+screen STR_MOVE_FINISHED_TO_READ 0 1 0 0 0 0 417 0 0 0
+screen STR_OPDS_DOWNLOAD_FOLDER 4 0 0 0 0 4 -1 0 0 0
+screen STR_OPDS_FILENAME_FORMAT 4 0 0 0 0 1 111 0 0 0 STR_FMT_AUTHOR_TITLE=0 STR_FMT_TITLE_AUTHOR=1 STR_FMT_TITLE=2 STR_FMT_SERVER_FILENAME=3
+screen STR_CHAPTER_PAGE_COUNT 4 0 0 0 0 0 6 0 0 0
+screen STR_BOOK_PROGRESS_PERCENTAGE 4 0 0 0 0 0 7 0 0 0
+screen STR_PROGRESS_BAR 4 0 0 0 0 1 8 0 0 0 STR_BOOK=0 STR_CHAPTER=1 STR_HIDE=2
+screen STR_PROGRESS_BAR_THICKNESS 4 0 0 0 0 1 9 0 0 0 STR_PROGRESS_BAR_THIN=0 STR_PROGRESS_BAR_MEDIUM=1 STR_PROGRESS_BAR_THICK=2
+screen STR_TITLE 4 0 0 0 0 1 10 0 0 0 STR_BOOK=0 STR_CHAPTER=1 STR_HIDE=2
+screen STR_BATTERY 4 0 0 0 0 0 11 0 0 0
+screen STR_XTC_STATUS_BAR 4 0 0 0 0 1 12 0 0 0 STR_HIDE=0 STR_BOTTOM=1 STR_TOP=2
+screen STR_CLOCK 4 0 0 0 0 1 13 0 0 0 STR_HIDE=0 STR_DIR_RIGHT=1 STR_DIR_LEFT=2
+screen STR_CLOCK 4 0 0 0 0 3 14 0 104 1
+screen STR_CLOCK_FORMAT 4 0 0 0 0 1 15 0 0 0 STR_CLOCK_FORMAT_24H=0 STR_CLOCK_FORMAT_12H=1
+screen STR_TIMEZONE 4 0 0 0 0 3 16 0 255 1
+screen STR_CLOCK_DST 4 0 0 0 0 1 17 0 0 0 STR_CLOCK_DST_AUTO=0 STR_STATE_ON=1 STR_STATE_OFF=2
+screen STR_CLOCK_IN_HEADER 4 0 0 0 0 0 18 0 0 0
+screen STR_CLOCK_SYNCED 4 0 0 0 0 0 19 0 0 0
+screen STR_HOME_BUTTON_TAP 3 5 0 0 0 1 27 0 0 0 STR_HOME_SHORTCUT=0 STR_IGNORE=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_KOSYNC=6 STR_BOOKMARK_OPTION=7 STR_DICTIONARY=8 STR_READER_MENU=9 STR_TOGGLE_FRONTLIGHT=10 STR_SAVE_CLIPPING=11 STR_BROWSE_FILES=12
+screen STR_HOME_BUTTON_DOUBLE_TAP 3 5 0 0 0 1 28 0 0 0 STR_HOME_SHORTCUT=0 STR_IGNORE=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_KOSYNC=6 STR_BOOKMARK_OPTION=7 STR_DICTIONARY=8 STR_READER_MENU=9 STR_TOGGLE_FRONTLIGHT=10 STR_SAVE_CLIPPING=11 STR_BROWSE_FILES=12
+screen STR_HOME_BUTTON_LONG_PRESS 3 5 0 0 0 1 29 0 0 0 STR_HOME_SHORTCUT=0 STR_IGNORE=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_KOSYNC=6 STR_BOOKMARK_OPTION=7 STR_DICTIONARY=8 STR_READER_MENU=9 STR_TOGGLE_FRONTLIGHT=10 STR_SAVE_CLIPPING=11 STR_BROWSE_FILES=12
+web sleepScreen STR_SLEEP_SCREEN STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_DARK STR_LIGHT STR_CUSTOM STR_COVER STR_COVER_CUSTOM STR_NONE_OPT STR_QUICK_RESUME STR_TRANSPARENT STR_COVER_TRANSPARENT
+set 34d791282f9d44e5 bda4380cc04cca50 dd3392445735ca83 69fe795e84ed7dce 2308848c78c4a0a9 8adaa0fafc52ee64 762aadb175a6f847 81f77e06c346cfc2 5b7c75c03f09697d
+web sleepScreenCoverMode STR_SLEEP_COVER_MODE STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_FIT STR_CROP
+set 34d791282f9d44e5 00258e7c4d7ed898
+web sleepScreenCoverFilter STR_SLEEP_COVER_FILTER STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_NONE_OPT STR_FILTER_CONTRAST STR_INVERTED
+set 34d791282f9d44e5 a8a69a4519ada3c2 a27b958433d9f27b
+web quickResumeSleepScreen STR_QUICK_RESUME_TIMEOUT STR_CAT_DISPLAY 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+set 34d791282f9d44e5 34d790282f9d4332
+web hideBatteryPercentage STR_HIDE_BATTERY STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_NEVER STR_IN_READER STR_ALWAYS
+set 34d791282f9d44e5 df24de20440a2898 ca79add4b539b0b7
+web refreshFrequency STR_REFRESH_FREQ STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_PAGES_1 STR_PAGES_5 STR_PAGES_10 STR_PAGES_15 STR_PAGES_30 STR_NEVER
+set 34d791282f9d44e5 ff42681e81883728 da02a59a7ce9adb7 d3ac1994421c04fa f179b10bba0b8e39 0691ce59db20576c
+web uiTheme STR_UI_THEME STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_THEME_CLASSIC STR_THEME_LYRA STR_THEME_LYRA_EXTENDED STR_THEME_ROUNDEDRAFF STR_THEME_COVER_GRID
+set 34d791282f9d44e5 cf582b0358b09a9a 539863d83ecdf31b d61a073a988795d0 4f8e67b2d2fc9ff9
+web screenInverted STR_NIGHT_MODE STR_CAT_DISPLAY 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 b52cedaa5a34982a
+web fontFamily STR_FONT_FAMILY STR_CAT_READER 1 0 0 0 0 0 0 0 "Noto" "Alpha" "Beta Font" "ffffffffffffffffffffffffffffffffffffffff"
+shown 0 0 0 1 1 1 2 2 2 0 0 0 0 0 0
+set 937764c0d46e08d9 e4182e2334cc63bb 6e75089b2f7ef686 e3f94b48d7cecfa5
+web fontSize STR_FONT_SIZE STR_CAT_READER 1 0 0 0 0 0 0 0 "10 pt" "12 pt" "15 pt"
+shown 0 0 0 1 1 2 2 2 2
+set 5e79254dcf4a0e79 3e6d491382b0bcd7 39bb595b96e27f38
+web lineHeight STR_LINE_SPACING STR_CAT_READER 1 0 0 0 0 0 0 0 STR_SPACING_0_PERCENT STR_SPACING_PLUS_10_PERCENT STR_SPACING_PLUS_20_PERCENT_DEFAULT STR_SPACING_PLUS_30_PERCENT STR_SPACING_PLUS_45_PERCENT STR_SPACING_PLUS_60_PERCENT STR_SPACING_PLUS_75_PERCENT
+set 34d791282f9d44e5 dca8c08d8557785e 408e585305e5e1db 2b1a0160afe83354 09cd663461408669 cade0568f0689182 2ea5265f5649919f
+web wordSpacing STR_WORD_SPACING STR_CAT_READER 2 0 0 0 0 50 200 25
+set 410f826a0f93d433 161008592f2569bd
+web characterSpacing STR_CHARACTER_SPACING STR_CAT_READER 1 0 0 0 0 0 0 0 STR_SPACING_MINUS_2 STR_SPACING_MINUS_1 STR_SPACING_ZERO STR_SPACING_PLUS_1 STR_SPACING_PLUS_2
+set 34d791282f9d44e5 41c3344f355c9b1a a17b40b6d1373aeb d8347193c9afc070 3d0edd1109eb2f61
+web screenMargin STR_SCREEN_MARGIN STR_CAT_READER 2 0 0 0 0 5 40 5
+set 8cf4106b0797d7f4 47738dc6070ff16d
+web paragraphAlignment STR_PARA_ALIGNMENT STR_CAT_READER 1 0 0 0 0 0 0 0 STR_JUSTIFY STR_ALIGN_LEFT STR_CENTER STR_ALIGN_RIGHT STR_BOOK_S_STYLE
+set 34d791282f9d44e5 2b480979ae9a3700 58d91f584dc7eae7 de257bbec3c18d02 273d66b33e3bcb59
+web embeddedStyle STR_EMBEDDED_STYLE STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 53602d85b3bb6d52
+web publisherFonts STR_PUBLISHER_FONTS STR_CAT_READER 1 0 0 0 0 0 0 0 STR_STATE_OFF STR_PUBLISHER_FONTS_ACCENTS STR_PUBLISHER_FONTS_ALL
+set 34d791282f9d44e5 f9233e90490dff20 829b2abf61a4d207
+web focusReadingEnabled STR_FOCUS_READING STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 f18aa25643dcb9d0
+web hyphenationEnabled STR_HYPHENATION STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 1f3bc54ad819a7ae
+web orientation STR_ORIENTATION STR_CAT_READER 1 0 0 0 0 0 0 0 STR_PORTRAIT STR_LANDSCAPE_CW STR_ORIENTATION_INVERTED STR_LANDSCAPE_CCW
+set 34d791282f9d44e5 f78467c47c402140 6fa7814c387a4363 5d836b43163c1d9e
+web extraParagraphSpacing STR_EXTRA_SPACING STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 f6335f5037b1c258
+web paragraphIndentSpaces STR_PARAGRAPH_INDENTATION STR_CAT_READER 2 0 0 0 0 0 5 1
+set 34d791282f9d44e5 9a09e0ec6278ca7e
+web textAntiAliasing STR_TEXT_AA STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 955f58263ffcb4a8
+web imageRendering STR_IMAGES STR_CAT_READER 1 0 0 0 0 0 0 0 STR_IMAGES_DISPLAY STR_IMAGES_PLACEHOLDER STR_IMAGES_SUPPRESS STR_IMAGES_DISPLAY_BW
+set 34d791282f9d44e5 0d83a6b795cb6b62 e62fbc46fbf991df bedbd1d66227b85c
+web readerMenuStyle STR_READER_MENU_STYLE STR_CAT_READER 1 0 0 0 0 0 0 0 STR_MENU_STYLE_LIST STR_MENU_STYLE_TOOLBAR
+set 34d791282f9d44e5 400597249b57acaa
+web dictionaryName STR_DICTIONARY STR_CAT_READER 1 0 0 0 0 0 0 0 "None" "de" "english" "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+shown 0 1 2 0
+set 8b7d32994de4045e 722a1ddeddc412ef 9ef0f95aca1fb752 a3b08069e7f2ca02
+web vocabularyHistoryEnabled STR_SAVE_VOCABULARY_LOOKUPS STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a2f1df3371f2d88a
+web vibration STR_VIBRATION STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_VIBRATION_TOUCH STR_VIBRATION_TOUCH_PAGE STR_STATE_OFF
+set 34d791282f9d44e5 866c924cc284dd88 a9fdaf2890044813
+web hapticIntensity STR_HAPTIC_INTENSITY STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_HAPTIC_LOW STR_HAPTIC_MEDIUM STR_HAPTIC_HIGH
+set 34d791282f9d44e5 85bf828dbd4b64d2 7ac5bba0f46d72db
+web sideButtonLayout STR_SIDE_BTN_LAYOUT STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_PREV_NEXT STR_NEXT_PREV STR_DISABLED STR_NEXT_NEXT STR_PREV_PREV
+set 34d791282f9d44e5 74863ea983005e08 cdca566f0f0d4713 1043e50261108836 490d92a9b5c51249
+web touchReaderControls STR_TOUCH_READER_CONTROLS STR_CAT_CONTROLS 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 e0b1c95b18e44c1a
+web pageTurnGesture STR_NEXT_PAGE_GESTURE STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_TAP_AND_SWIPE STR_TAP_ONLY STR_SWIPE_ONLY STR_INVERTED_TAP STR_DISABLED
+set 34d791282f9d44e5 f03bee95c3dd945c be0ed64d071ca5f7 797333ba9b5cf56e 226906de809e82c1
+web previousPageGesture STR_PREV_PAGE_GESTURE STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_TAP_AND_SWIPE STR_TAP_ONLY STR_SWIPE_ONLY STR_INVERTED_TAP STR_DISABLED
+set 34d791282f9d44e5 247fd9a78e1db612 14282226ec9e273f 03d06aa64b1e986c f378b325a99f0999
+web tapForReaderMenu STR_SHOW_READER_MENU STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_STATE_OFF STR_STATE_TAP STR_STATE_SWIPE_UP
+set 34d791282f9d44e5 d045ab70dd70d684 fdfb5c96d3f621a7
+web sideButtonFollowOrientation STR_SIDE_BTN_FOLLOW_ORIENTATION STR_CAT_CONTROLS 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 51e4a06d0a10d6d0
+web longPressButtonBehavior STR_LONG_PRESS_BEHAVIOR STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_LONG_PRESS_BEHAVIOR_OFF STR_LONG_PRESS_BEHAVIOR_SKIP STR_LONG_PRESS_BEHAVIOR_ORIENTATION
+set 34d791282f9d44e5 cbae4d1ffd067882 bb8d70fdea4c288b
+web doublePwrBtn STR_POWER_DOUBLE_CLICK STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5
+shown 0 1 2 3 4 5 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 73c068b0d934dc70 24dc51738e524243 7fa8458f4b63b8ae 78453cda56981e29 0b76884e686a0084
+web shortPwrBtn STR_SHORT_PWR_BTN STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5
+shown 0 1 2 3 4 5 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 20d73d7f21767fb2 413138b86bb19a9b de174e7145d524b8 4480960a91f8ca01 1ec54a216e0f942e
+web tiltPageTurn STR_TILT_PAGE_TURN STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_STATE_OFF STR_NORMAL STR_INVERTED
+set 34d791282f9d44e5 7fac44aa934e83f4 9f2e2a23683ac6c7
+web pluginsEnabled STR_PLUGINS STR_NONE_OPT 0 1 0 0 0 0 0 0
+web pluginHubPromptHidden STR_PLUGIN_HUB STR_NONE_OPT 0 1 0 0 0 0 0 0
+web sleepTimeoutMinutes STR_TIME_TO_SLEEP STR_CAT_SYSTEM 2 0 0 0 0 1 31 1
+set 1cfd2df8655f9936 e81784a98e44f078
+web showHiddenFiles STR_SHOW_HIDDEN_FILES STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a4ac453fbab1bbd4
+web showFileExtensions STR_SHOW_FILE_EXTENSIONS STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 5d87eecee9e5ddb2
+web libraryUseMetadata STR_LIBRARY_USE_METADATA STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 8eb78a9b965584ba
+web libraryRecentOpenedOnly STR_LIBRARY_RECENT_OPENED_ONLY STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a11f8076b8f8e93c
+web removeReadBooksFromRecents STR_REMOVE_READ_FROM_RECENTS STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 dc2f3a91e96c0064
+web moveFinishedToReadFolder STR_MOVE_FINISHED_TO_READ STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 8170c716c61c45ea
+web opdsDownloadFolder STR_OPDS_DOWNLOAD_FOLDER STR_NONE_OPT 3 0 0 0 64 0 0 0
+set 4d1fe30739c37eb7 4541dc57ce921e98 313ac56b8e99be5c
+web opdsFilenameFormat STR_OPDS_FILENAME_FORMAT STR_NONE_OPT 1 0 0 0 0 0 0 0 STR_FMT_AUTHOR_TITLE STR_FMT_TITLE_AUTHOR STR_FMT_TITLE STR_FMT_SERVER_FILENAME
+set 34d791282f9d44e5 25358de532987a8a 9426e177444283fb b0de2a732d8e76e0
+web koUsername STR_KOREADER_USERNAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koPassword STR_KOREADER_PASSWORD STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koServerUrl STR_SYNC_SERVER_URL STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader1Name STR_KOREADER_CUSTOM_HEADER_1_NAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader1Value STR_KOREADER_CUSTOM_HEADER_1_VALUE STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koHeader2Name STR_KOREADER_CUSTOM_HEADER_2_NAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader2Value STR_KOREADER_CUSTOM_HEADER_2_VALUE STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koServerType STR_SERVER_TYPE STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_CROSSPOINT STR_KOSYNC_SERVER STR_OTHER
+web koMatchMethod STR_DOCUMENT_MATCHING STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_FILENAME STR_BINARY
+web koSendMetadata STR_SEND_METADATA STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web koSyncBehavior STR_SYNC_BEHAVIOR STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_ASK_EVERY_TIME STR_SMART_SYNC
+web koSyncClippings STR_SYNC_CLIPPINGS STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web koSyncOnSleep STR_SYNC_ON_SLEEP STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web statusBarChapterPageCount STR_CHAPTER_PAGE_COUNT STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 03192ebfac0f1d20
+web statusBarBookProgressPercentage STR_BOOK_PROGRESS_PERCENTAGE STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 7c3d5b9d3c9949da
+web statusBarProgressBar STR_PROGRESS_BAR STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_BOOK STR_CHAPTER STR_HIDE
+set 34d791282f9d44e5 4af91b457c8eb4e8 5f522ed002f39653
+web statusBarProgressBarThickness STR_PROGRESS_BAR_THICKNESS STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_PROGRESS_BAR_THIN STR_PROGRESS_BAR_MEDIUM STR_PROGRESS_BAR_THICK
+set 34d791282f9d44e5 8743dc4bd7d50d72 1a91a5043e8b5d1b
+web statusBarTitle STR_TITLE STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_BOOK STR_CHAPTER STR_HIDE
+set 34d791282f9d44e5 d3204c3b2878a7b0 02b794961a7d4ec3
+web statusBarBattery STR_BATTERY STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 68757919c65002ca
+web xtcStatusBarMode STR_XTC_STATUS_BAR STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_HIDE STR_BOTTOM STR_TOP
+set 34d791282f9d44e5 5d77239f354d89f8 3bd64ede4130fe73
+web statusBarClock STR_CLOCK STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_HIDE STR_DIR_RIGHT STR_DIR_LEFT
+set 34d791282f9d44e5 a3fdb3c510675762 fe3830848626aabb
+web clockUtcOffsetQ STR_CLOCK STR_CUSTOMISE_STATUS_BAR 2 1 0 0 0 0 104 1
+web clockFormat STR_CLOCK_FORMAT STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_CLOCK_FORMAT_24H STR_CLOCK_FORMAT_12H
+set 34d791282f9d44e5 8f8eabd43b7e29fa
+web clockTimezone STR_TIMEZONE STR_CUSTOMISE_STATUS_BAR 2 1 0 0 0 0 255 1
+web clockDst STR_CLOCK_DST STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_CLOCK_DST_AUTO STR_STATE_ON STR_STATE_OFF
+set 34d791282f9d44e5 d841c33bda43e412 e42a29823ea2605b
+web clockShowHeader STR_CLOCK_IN_HEADER STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 d0d01cccf0efe210
+web clockHasBeenSynced STR_CLOCK_SYNCED STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 4a7e055e1bf4856a
+web homeButtonTapAction STR_HOME_BUTTON_TAP STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_HOME_SHORTCUT STR_IGNORE STR_PAGE_TURN STR_FORCE_REFRESH STR_FOOTNOTES STR_CONFIRM STR_KOSYNC STR_BOOKMARK_OPTION STR_DICTIONARY STR_READER_MENU STR_TOGGLE_FRONTLIGHT STR_SAVE_CLIPPING STR_BROWSE_FILES
+set 34d791282f9d44e5 743326406f28730a b3949e1cd756930b 3b7fc282540ec540 1b743ae0e234a1a1 6b1e42a276d1e4c6 28ef5412ec4294e7 4f4d7b0572050aac 4dec0f5b4b265e1d c213a524c5be1942 e7b0cbd088dcfb63 bb9b2c435880f138 c5202fdb9bbcb059
+web homeButtonDoubleTapAction STR_HOME_BUTTON_DOUBLE_TAP STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_HOME_SHORTCUT STR_IGNORE STR_PAGE_TURN STR_FORCE_REFRESH STR_FOOTNOTES STR_CONFIRM STR_KOSYNC STR_BOOKMARK_OPTION STR_DICTIONARY STR_READER_MENU STR_TOGGLE_FRONTLIGHT STR_SAVE_CLIPPING STR_BROWSE_FILES
+set 34d791282f9d44e5 228bc0103250e0b8 f0d919c402dc45f3 042daed59d01f546 1ac95e3c3a883c89 c2fcdd05562630cc 100e167cb98d7fd7 aef1b186c91edc3a d6a8fef3ddbfc40d 82b01e00555b11a0 5f5352f9eea2ab3b ca093a85af2ca94e f336c6e3a014de71
+web homeButtonLongPressAction STR_HOME_BUTTON_LONG_PRESS STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_HOME_SHORTCUT STR_IGNORE STR_PAGE_TURN STR_FORCE_REFRESH STR_FOOTNOTES STR_CONFIRM STR_KOSYNC STR_BOOKMARK_OPTION STR_DICTIONARY STR_READER_MENU STR_TOGGLE_FRONTLIGHT STR_SAVE_CLIPPING STR_BROWSE_FILES
+set 34d791282f9d44e5 76f2ce46a96d80a2 210f7d70933dd03b 730d025187726208 1fc53d99974f4a41 abfc0cdb0ec6011e b0b534c281f19eb7 5e1bc82f72eb8974 8392d1a98d2f826d 5602c451fc8931aa 0c98c47c298e0a63 a5e0c55cf60cf810 4328a149c78d2249
++ metalio_eink4 3e308 files=0 1596c4b3e2dd1105
++ metalio_eink4 3e309 files=0 1f49dd8dfea81075
++ metalio_eink4 3e30a files=0 d1a3a4c22b0bb985
++ metalio_eink4 3e30b files=0 3479d085bf712f1d
++ metalio_eink4 3e30c files=0 c772fc7a27af6725
++ metalio_eink4 3e30d files=0 07a935ded58d8755
++ metalio_eink4 3e30e files=0 f8a63ada694297ad
++ metalio_eink4 3e30f files=0 7f2536eeeca7bd0d
++ metalio_eink4 3e318 files=0 1620a6a792c01245
++ metalio_eink4 3e319 files=0 e69a12c0222876ad
++ metalio_eink4 3e31a files=0 943af36c34d54a75
++ metalio_eink4 3e31b files=0 53d41f943519d94d
++ metalio_eink4 3e31c files=0 c5187b61cb132bfd
++ metalio_eink4 3e31d files=0 77f8586a762f34c5
++ metalio_eink4 3e31e files=0 94c6d80907d1dca5
++ metalio_eink4 3e31f files=0 4ad42e5d2d516f3d
++ metalio_eink4 3e308 files=1 7a66aedd16c40f45
++ metalio_eink4 3e309 files=1 9e3f6f7da357b03d
++ metalio_eink4 3e30a files=1 4759eb9ac65661f5
++ metalio_eink4 3e30b files=1 3f75e986820bada5
++ metalio_eink4 3e30c files=1 60c6956726a7008d
++ metalio_eink4 3e30d files=1 6973b3b4f6bd668d
++ metalio_eink4 3e30e files=1 bbf4c7733cf55535
++ metalio_eink4 3e30f files=1 21160ce776cd4add
++ metalio_eink4 3e318 files=1 20da6e92d9d9ccd5
++ metalio_eink4 3e319 files=1 af818b4ba52ee0a5
++ metalio_eink4 3e31a files=1 3c0c451702cb0b75
++ metalio_eink4 3e31b files=1 43b6bc4ff8003cd5
++ metalio_eink4 3e31c files=1 36862813a4f52055
++ metalio_eink4 3e31d files=1 6a6f26c36244226d
++ metalio_eink4 3e31e files=1 80605c072d55b8cd
++ metalio_eink4 3e31f files=1 0d0f0266790425fd
++ metalio_eink4 3f320 files=0 ea9da730aea5e0f9
++ metalio_eink4 3f321 files=0 a0fcfb60d2feb661
++ metalio_eink4 3f322 files=0 d00983f214a166e1
++ metalio_eink4 3f323 files=0 f42ffd79c62d1bb9
++ metalio_eink4 3f324 files=0 023bbac829cbc7d9
++ metalio_eink4 3f325 files=0 eabfb3adc4875449
++ metalio_eink4 3f326 files=0 79e2ebaaede4c1a1
++ metalio_eink4 3f327 files=0 6e400e2b35478259
++ metalio_eink4 3f330 files=0 6d374b2bd6872899
++ metalio_eink4 3f331 files=0 c02cd4bcbbbdf5e9
++ metalio_eink4 3f332 files=0 435ae70fff101ff1
++ metalio_eink4 3f333 files=0 d5d8644095f4fe21
++ metalio_eink4 3f334 files=0 157eb630110523c1
++ metalio_eink4 3f335 files=0 bdbeb92be534c3a1
++ metalio_eink4 3f336 files=0 e78cdd92751bf819
++ metalio_eink4 3f337 files=0 60c0d75698e70dd1
++ metalio_eink4 3f320 files=1 f3089e2adce486b9
++ metalio_eink4 3f321 files=1 e2396c003023f351
++ metalio_eink4 3f322 files=1 8a37506ce08e2479
++ metalio_eink4 3f323 files=1 d52e29de8c97bb51
++ metalio_eink4 3f324 files=1 7f408eea543b13f9
++ metalio_eink4 3f325 files=1 df7cf7a8db3d0ca9
++ metalio_eink4 3f326 files=1 c73c0e0b6db7a249
++ metalio_eink4 3f327 files=1 d26b810e6a095881
++ metalio_eink4 3f330 files=1 0882ddd6e3c53a59
++ metalio_eink4 3f331 files=1 d6b9030d09c2e119
++ metalio_eink4 3f332 files=1 0f90ebfb5ebd9299
++ metalio_eink4 3f333 files=1 9e28668bcc244419
++ metalio_eink4 3f334 files=1 3b19d391197c3d41
++ metalio_eink4 3f335 files=1 7db6a1b4e7a3e7b1
++ metalio_eink4 3f336 files=1 2a86f8e57e822e01
++ metalio_eink4 3f337 files=1 912f89980ffa74f9
++ metalio_eink4 3e300 files=0 9495d5fca162968d
++ metalio_eink4 3e301 files=0 6fe5c3a871c9d4ed
++ metalio_eink4 3e302 files=0 c1e4af0145b0a525
++ metalio_eink4 3e303 files=0 5ce289f5f3d3a5b5
++ metalio_eink4 3e304 files=0 31f8c3fafe44a365
++ metalio_eink4 3e305 files=0 1ec4204429f13f9d
++ metalio_eink4 3e306 files=0 98cb3061520d47fd
++ metalio_eink4 3e307 files=0 c27bb5a540d945e5
++ metalio_eink4 3e310 files=0 ffa0b6a80be7df4d
++ metalio_eink4 3e311 files=0 0ffefe623591c0ad
++ metalio_eink4 3e312 files=0 03493fedc67f9e75
++ metalio_eink4 3e313 files=0 046385290a89303d
++ metalio_eink4 3e314 files=0 41e804d660953abd
++ metalio_eink4 3e315 files=0 bd78ed1b2e9be8b5
++ metalio_eink4 3e316 files=0 c1bdcc064325b565
++ metalio_eink4 3e317 files=0 366cc6a8944a681d
++ metalio_eink4 3e300 files=1 bb55ef6c871f0f85
++ metalio_eink4 3e301 files=1 cc94232ce47f57fd
++ metalio_eink4 3e302 files=1 64ce3b9dfc02efdd
++ metalio_eink4 3e303 files=1 606c8223c46dd545
++ metalio_eink4 3e304 files=1 6fe09d7e991da895
++ metalio_eink4 3e305 files=1 28f5984e66297afd
++ metalio_eink4 3e306 files=1 03e0d575f171259d
++ metalio_eink4 3e307 files=1 5c4dfd73f40785dd
++ metalio_eink4 3e310 files=1 f25185ba83e084a5
++ metalio_eink4 3e311 files=1 1854e4050a3f3bed
++ metalio_eink4 3e312 files=1 3779afad31d9e94d
++ metalio_eink4 3e313 files=1 3173d374e0570bed
++ metalio_eink4 3e314 files=1 b5147ca64f88305d
++ metalio_eink4 3e315 files=1 f32b384113815005
++ metalio_eink4 3e316 files=1 49d4cf8b1049a795
++ metalio_eink4 3e317 files=1 9cced017ddeef955
+= x4c 30a14 files=0 ffd150e0f96224e5
+= x4c 30a14 files=1 ec993193157c80d4
++ x4c 3ea08 files=0 a58c0d9889e3068d
++ x4c 3ea09 files=0 7aaefbf197bc006d
++ x4c 3ea0a files=0 ddab8fd165035215
++ x4c 3ea0b files=0 5853290c870aaa75
++ x4c 3ea0c files=0 6846c3e694d99ae5
++ x4c 3ea0d files=0 ba6007d7ded2518d
++ x4c 3ea0e files=0 ff7a37307572413d
++ x4c 3ea0f files=0 aacb7e1d3c538895
++ x4c 3ea18 files=0 1822aa1e2a624635
++ x4c 3ea19 files=0 8bc1e28e95b900dd
++ x4c 3ea1a files=0 547fd997f69c9f05
++ x4c 3ea1b files=0 719af5dfbc061105
++ x4c 3ea1c files=0 130c33cb7718f6b5
++ x4c 3ea1d files=0 b98ec655fd8946d5
++ x4c 3ea1e files=0 9539cb783ffd71ad
++ x4c 3ea1f files=0 8ac62781828ab665
++ x4c 3ea08 files=1 85ec035db6386f95
++ x4c 3ea09 files=1 b1fe19a8048ae4d5
++ x4c 3ea0a files=1 a501c6481e380535
++ x4c 3ea0b files=1 1dfdf365d9f93cb5
++ x4c 3ea0c files=1 c58422f5fc217485
++ x4c 3ea0d files=1 c652bb0b41733f15
++ x4c 3ea0e files=1 c3679bebf6abfc05
++ x4c 3ea0f files=1 9b06b477e80ffc3d
++ x4c 3ea18 files=1 aff18a9e32537e0d
++ x4c 3ea19 files=1 f1328d624f46b355
++ x4c 3ea1a files=1 931973267eee5f05
++ x4c 3ea1b files=1 600c88cf76cbaa25
++ x4c 3ea1c files=1 5b49f5de97a9c835
++ x4c 3ea1d files=1 1b1050cfe63947fd
++ x4c 3ea1e files=1 e5d102a0c00e2475
++ x4c 3ea1f files=1 d9f615d59ee7b30d
++ x4c 3fa20 files=0 fedf001286bb3959
++ x4c 3fa21 files=0 90944d5e9f39d321
++ x4c 3fa22 files=0 55e45b0f92489ac5
++ x4c 3fa23 files=0 1a7570c030dd50f1
++ x4c 3fa24 files=0 d4d06f04ebf98899
++ x4c 3fa25 files=0 3fda677cf0821771
++ x4c 3fa26 files=0 d135e01cdf76b165
++ x4c 3fa27 files=0 fa40fb935ba49fb1
++ x4c 3fa30 files=0 98de939851e04041
++ x4c 3fa31 files=0 80982bcdd7159c11
++ x4c 3fa32 files=0 2f7b8e07ebfad7fd
++ x4c 3fa33 files=0 32d53ea0c5c14dc9
++ x4c 3fa34 files=0 38c94713a17ac989
++ x4c 3fa35 files=0 90efb2518147a0b1
++ x4c 3fa36 files=0 d8c3c0108ba6b21d
++ x4c 3fa37 files=0 7bf030356ea09099
++ x4c 3fa20 files=1 243316ef6b718e19
++ x4c 3fa21 files=1 10bb6a534f5c3ad1
++ x4c 3fa22 files=1 0bbc79d4bf0320c5
++ x4c 3fa23 files=1 901882813869a941
++ x4c 3fa24 files=1 439719342e9e2009
++ x4c 3fa25 files=1 0e9a4bb8bbdc66d1
++ x4c 3fa26 files=1 9c85186bebc05515
++ x4c 3fa27 files=1 ed1be4db8ef9a4c1
++ x4c 3fa30 files=1 9c19f70d4e6f4531
++ x4c 3fa31 files=1 b27b1a50d68665d1
++ x4c 3fa32 files=1 55e865ce37c154fd
++ x4c 3fa33 files=1 2033709dd447bbe9
++ x4c 3fa34 files=1 e2a84e23aa1a0249
++ x4c 3fa35 files=1 3ad3f76c5fd64de1
++ x4c 3fa36 files=1 a52d90c468dc059d
++ x4c 3fa37 files=1 e02089f9958ac699
++ x4c 3ea00 files=0 2a447b14e8db9ead
++ x4c 3ea01 files=0 2264269b0c0eab15
++ x4c 3ea02 files=0 ae934ad98c4c80e5
++ x4c 3ea03 files=0 bfa44cf5f5f62a7d
++ x4c 3ea04 files=0 ea7b938f2fce9aa5
++ x4c 3ea05 files=0 5a365f92c8247e95
++ x4c 3ea06 files=0 d945d87ffb5c0ed5
++ x4c 3ea07 files=0 fdad01580ebb6a1d
++ x4c 3ea10 files=0 3dd83b6e37e1fbf5
++ x4c 3ea11 files=0 73cbe10b00fe396d
++ x4c 3ea12 files=0 edea6b0666c3247d
++ x4c 3ea13 files=0 139cf942836a3095
++ x4c 3ea14 files=0 740ba5d7252dcb25
++ x4c 3ea15 files=0 a5b35c91e92e1af5
++ x4c 3ea16 files=0 f999c9027f708ced
++ x4c 3ea17 files=0 3f2b7546757f2585
++ x4c 3ea00 files=1 5b47b1c968f00afd
++ x4c 3ea01 files=1 88f9eccd19b93535
++ x4c 3ea02 files=1 d7ad4e0d21f40aa5
++ x4c 3ea03 files=1 293aaff70ef9e9c5
++ x4c 3ea04 files=1 c9ffe8fd5308ea6d
++ x4c 3ea05 files=1 81bd62e9560ddb65
++ x4c 3ea06 files=1 22b5aaf8df4506dd
++ x4c 3ea07 files=1 951f31d8135e4f8d
++ x4c 3ea10 files=1 c6285c89800feff5
++ x4c 3ea11 files=1 6a44ae636f9590fd
++ x4c 3ea12 files=1 9000c8ae0885f6dd
++ x4c 3ea13 files=1 c108d3683480113d
++ x4c 3ea14 files=1 00b02df48ccfe72d
++ x4c 3ea15 files=1 9c5b97e079662ce5
++ x4c 3ea16 files=1 f404d99fd05d49d5
++ x4c 3ea17 files=1 567b3792ee829895
+= papermono 32255 files=0 dc5e2292ada48422
+= papermono 32255 files=1 513c66e84f82749f
++ papermono 3e248 files=0 1d520d73b339cb81
++ papermono 3e249 files=0 c50d1f4e7f73af49
++ papermono 3e24a files=0 cd7122dc26053409
++ papermono 3e24b files=0 3b574914d6262c71
++ papermono 3e24c files=0 d25164c81a97bfe9
++ papermono 3e24d files=0 d217cc03d6336f31
++ papermono 3e24e files=0 25522b3ef9e25039
++ papermono 3e24f files=0 3c6010cbc7fb8761
++ papermono 3e258 files=0 3752d281bec24351
++ papermono 3e259 files=0 df0830d8cdd0c231
++ papermono 3e25a files=0 844d4b318f626f71
++ papermono 3e25b files=0 0fd829336ff51701
++ papermono 3e25c files=0 e9cd79d4db018779
++ papermono 3e25d files=0 4a8c3da8e32665b1
++ papermono 3e25e files=0 a219066b0a4f42f9
++ papermono 3e25f files=0 ea830e113ed7f7c9
++ papermono 3e248 files=1 f6be6442615a76b9
++ papermono 3e249 files=1 d81a2ac360241079
++ papermono 3e24a files=1 7e60124ed31fb6a1
++ papermono 3e24b files=1 17fe756c95b0c969
++ papermono 3e24c files=1 bce5b5f27429f8f1
++ papermono 3e24d files=1 99920b7ecb373bb9
++ papermono 3e24e files=1 ad1cd9f8902b4889
++ papermono 3e24f files=1 737eac847a578f69
++ papermono 3e258 files=1 27d95bf854c13661
++ papermono 3e259 files=1 6eb28faa1650bbb9
++ papermono 3e25a files=1 c63e97e763fc3a11
++ papermono 3e25b files=1 bdf4f4b7cb82be71
++ papermono 3e25c files=1 1ac31dde7f8657d9
++ papermono 3e25d files=1 dcdff612dba793f1
++ papermono 3e25e files=1 4bc39a0070452a71
++ papermono 3e25f files=1 dfdb27880810a4e9
++ papermono 3f260 files=0 b42ef05d683ce9cd
++ papermono 3f261 files=0 129659cf8652acf5
++ papermono 3f262 files=0 8abe3b536fa9998d
++ papermono 3f263 files=0 4fcd0d13a2d90f65
++ papermono 3f264 files=0 7378a6a97d3aed5d
++ papermono 3f265 files=0 52abcad4071de00d
++ papermono 3f266 files=0 eb667a80d1e2f0cd
++ papermono 3f267 files=0 e46afbc04070caf5
++ papermono 3f270 files=0 4f48f4088a24344d
++ papermono 3f271 files=0 ce6feeb615696ec5
++ papermono 3f272 files=0 9367b84fdbda1ba5
++ papermono 3f273 files=0 d1adf9533a7f0a6d
++ papermono 3f274 files=0 8e9b3c6faf881c8d
++ papermono 3f275 files=0 eb5e3e3bfddd882d
++ papermono 3f276 files=0 221b5dbf83c3da8d
++ papermono 3f277 files=0 8b40a7cbed815375
++ papermono 3f260 files=1 34903841397545c5
++ papermono 3f261 files=1 9d24d6d6bf2578ed
++ papermono 3f262 files=1 d3c40337822ba1b5
++ papermono 3f263 files=1 8a3e0726d86fcdfd
++ papermono 3f264 files=1 14b7998b7fdac865
++ papermono 3f265 files=1 f055244761d7b26d
++ papermono 3f266 files=1 1d543bbe732b8665
++ papermono 3f267 files=1 0653b8a704c735cd
++ papermono 3f270 files=1 94619031b17e368d
++ papermono 3f271 files=1 b4e3dcaac99b8405
++ papermono 3f272 files=1 965d20f54af2ce05
++ papermono 3f273 files=1 0ebf16bd3ded323d
++ papermono 3f274 files=1 3f89089ec1ab4e2d
++ papermono 3f275 files=1 db1218b808986915
++ papermono 3f276 files=1 c9b905d9f743033d
++ papermono 3f277 files=1 b14645b9dc7af9e5
++ papermono 3e240 files=0 fb0f9372e31d6491
++ papermono 3e241 files=0 0b015075007c59d9
++ papermono 3e242 files=0 d785b6144811e509
++ papermono 3e243 files=0 c54605c062373bd1
++ papermono 3e244 files=0 641492b2c3cb8281
++ papermono 3e245 files=0 095c9d46e2a430f9
++ papermono 3e246 files=0 efaa6fd373d60d91
++ papermono 3e247 files=0 0cbe677afb9f89a9
++ papermono 3e250 files=0 35b480ac7eefe231
++ papermono 3e251 files=0 aa9810ce2445dc01
++ papermono 3e252 files=0 42f4efe2d41459a1
++ papermono 3e253 files=0 4611e21c6866e241
++ papermono 3e254 files=0 f8fbcf5e8c35f711
++ papermono 3e255 files=0 c4d957b125ae4629
++ papermono 3e256 files=0 adcbf22d95a5e181
++ papermono 3e257 files=0 4295affb62c88001
++ papermono 3e240 files=1 48b211abed848291
++ papermono 3e241 files=1 0bd4be10b0ade531
++ papermono 3e242 files=1 b2f6b395dd63d4e1
++ papermono 3e243 files=1 b30e6df54665c439
++ papermono 3e244 files=1 c87df85d9726fc59
++ papermono 3e245 files=1 8d538f0a54e35311
++ papermono 3e246 files=1 8738b0b9a7ea3271
++ papermono 3e247 files=1 3ff27de37c6be921
++ papermono 3e250 files=1 72667f621ee2a2f9
++ papermono 3e251 files=1 c47f112677a6f371
++ papermono 3e252 files=1 1b419726fc46d4d1
++ papermono 3e253 files=1 523349076b898191
++ papermono 3e254 files=1 fbbe16c4fcdfe6e1
++ papermono 3e255 files=1 9706a25d09dc84d9
++ papermono 3e256 files=1 1553e31a2fbc1e79
++ papermono 3e257 files=1 6e3394bc31c95111
+= eego_a4 372f7 files=0 97fd8ae51eb3f43c
+= eego_a4 372f7 files=1 78d5cbf335f74001
+store sleepScreen 2 enum 0 9
+store sleepScreenCoverMode 4 enum 0 2
+store sleepScreenCoverFilter 5 enum 0 3
+store quickResumeSleepScreen 703 enum 0 2
+store hideBatteryPercentage 112 enum 0 3
+store refreshFrequency 44 enum 0 6
+store uiTheme 115 enum 0 5
+store frontlightRestoreOnWake 428 toggle 0 2
+store screenInverted 3 toggle 0 2
+store fontFamily 39 enum 0 1
+store lineHeight 41 enum 0 7
+store wordSpacing 22 value 50 200
+store characterSpacing 23 enum 0 5
+store screenMargin 46 value 5 40
+store paragraphAlignment 42 enum 0 5
+store embeddedStyle 117 toggle 0 2
+store publisherFonts 152 enum 0 3
+store focusReadingEnabled 118 toggle 0 2
+store hyphenationEnabled 45 toggle 0 2
+store orientation 30 enum 0 4
+store extraParagraphSpacing 20 toggle 0 2
+store paragraphIndentSpaces 21 value 0 5
+store textAntiAliasing 24 toggle 0 2
+store imageRendering 419 enum 0 4
+store readerMenuStyle 119 enum 0 2
+store vocabularyHistoryEnabled 409 toggle 0 2
+store sideButtonLayout 32 enum 0 5
+store touchReaderControls 421 toggle 0 2
+store pageTurnGesture 422 enum 0 5
+store previousPageGesture 423 enum 0 5
+store tapForReaderMenu 424 enum 0 3
+store sideButtonFollowOrientation 34 toggle 0 2
+store longPressButtonBehavior 113 enum 0 3
+store tiltPageTurn 420 enum 0 3
+store pluginsEnabled 410 toggle 0 2
+store pluginHubPromptHidden 411 toggle 0 2
+store sleepTimeoutMinutes 43 value 1 31
+store showHiddenFiles 412 toggle 0 2
+store showFileExtensions 415 toggle 0 2
+store libraryUseMetadata 413 toggle 0 2
+store libraryRecentOpenedOnly 414 toggle 0 2
+store removeReadBooksFromRecents 416 toggle 0 2
+store moveFinishedToReadFolder 417 toggle 0 2
+store opdsDownloadFolder 47 text 0 64
+store opdsFilenameFormat 111 enum 0 4
+store frontlightBrightness 425 value 0 100
+store frontlightWarmth 426 value 0 100
+store frontlightOn 427 toggle 0 2
+store statusBarChapterPageCount 6 toggle 0 2
+store statusBarBookProgressPercentage 7 toggle 0 2
+store statusBarProgressBar 8 enum 0 3
+store statusBarProgressBarThickness 9 enum 0 3
+store statusBarTitle 10 enum 0 3
+store statusBarBattery 11 toggle 0 2
+store xtcStatusBarMode 12 enum 0 3
+store statusBarClock 13 enum 0 3
+store clockUtcOffsetQ 14 value 0 104
+store clockFormat 15 enum 0 2
+store clockTimezone 16 value 0 255
+store clockDst 17 enum 0 3
+store clockShowHeader 18 toggle 0 2
+store clockHasBeenSynced 19 toggle 0 2
+store homeButtonTapAction 27 enum 0 13
+store homeButtonDoubleTapAction 28 enum 0 13
+store homeButtonLongPressAction 29 enum 0 13
+caps 27
+screen STR_SLEEP_SCREEN 1 0 0 0 0 1 2 0 0 0 STR_DARK=0 STR_LIGHT=1 STR_CUSTOM=2 STR_COVER=3 STR_COVER_CUSTOM=4 STR_NONE_OPT=5 STR_QUICK_RESUME=6 STR_TRANSPARENT=7 STR_COVER_TRANSPARENT=8
+screen STR_SLEEP_COVER_MODE 1 0 0 0 0 1 4 0 0 0 STR_FIT=0 STR_CROP=1
+screen STR_SLEEP_COVER_FILTER 1 0 0 0 0 1 5 0 0 0 STR_NONE_OPT=0 STR_FILTER_CONTRAST=1 STR_INVERTED=2
+screen STR_QUICK_RESUME_TIMEOUT 1 0 0 0 0 1 703 0 0 0 STR_STATE_OFF=0 STR_STATE_ON=1
+screen STR_HIDE_BATTERY 1 0 0 0 0 1 112 0 0 0 STR_NEVER=0 STR_IN_READER=1 STR_ALWAYS=2
+screen STR_REFRESH_FREQ 1 0 0 0 0 1 44 0 0 0 STR_PAGES_1=0 STR_PAGES_5=1 STR_PAGES_10=2 STR_PAGES_15=3 STR_PAGES_30=4 STR_NEVER=5
+screen STR_UI_THEME 1 0 0 0 1 1 115 0 0 0 STR_THEME_CLASSIC=0 STR_THEME_LYRA=1 STR_THEME_LYRA_EXTENDED=2 STR_THEME_ROUNDEDRAFF=3 STR_THEME_COVER_GRID=4
+screen STR_RESTORE_LIGHT_ON_WAKE 1 0 0 0 0 0 428 0 0 0
+screen STR_NIGHT_MODE 1 0 0 0 0 0 3 0 0 0
+screen STR_FONT_FAMILY 2 0 1 0 0 1 39 0 0 0 STR_NOTO_SANS=0
+screen STR_FONT_SIZE 2 0 1 0 0 1 -1 0 0 0
+screen STR_LINE_SPACING 2 0 1 0 0 1 41 0 0 0 STR_SPACING_0_PERCENT=0 STR_SPACING_PLUS_10_PERCENT=1 STR_SPACING_PLUS_20_PERCENT_DEFAULT=2 STR_SPACING_PLUS_30_PERCENT=3 STR_SPACING_PLUS_45_PERCENT=4 STR_SPACING_PLUS_60_PERCENT=5 STR_SPACING_PLUS_75_PERCENT=6
+screen STR_WORD_SPACING 2 0 1 0 0 3 22 50 200 25
+screen STR_CHARACTER_SPACING 2 0 1 0 0 1 23 0 0 0 STR_SPACING_MINUS_2=0 STR_SPACING_MINUS_1=1 STR_SPACING_ZERO=2 STR_SPACING_PLUS_1=3 STR_SPACING_PLUS_2=4
+screen STR_SCREEN_MARGIN 2 0 1 0 0 3 46 5 40 5
+screen STR_PARA_ALIGNMENT 2 0 1 0 0 1 42 0 0 0 STR_JUSTIFY=0 STR_ALIGN_LEFT=1 STR_CENTER=2 STR_ALIGN_RIGHT=3 STR_BOOK_S_STYLE=4
+screen STR_EMBEDDED_STYLE 2 0 1 0 0 0 117 0 0 0
+screen STR_PUBLISHER_FONTS 2 0 1 0 0 1 152 0 0 0 STR_STATE_OFF=0 STR_PUBLISHER_FONTS_ACCENTS=1 STR_PUBLISHER_FONTS_ALL=2
+screen STR_FOCUS_READING 2 0 1 0 0 0 118 0 0 0
+screen STR_HYPHENATION 2 0 1 0 0 0 45 0 0 0
+screen STR_ORIENTATION 2 0 0 0 0 1 30 0 0 0 STR_PORTRAIT=0 STR_LANDSCAPE_CW=1 STR_ORIENTATION_INVERTED=2 STR_LANDSCAPE_CCW=3
+screen STR_EXTRA_SPACING 2 0 1 0 0 0 20 0 0 0
+screen STR_PARAGRAPH_INDENTATION 2 0 1 0 0 3 21 0 5 1
+screen STR_TEXT_AA 2 0 1 0 0 0 24 0 0 0
+screen STR_IMAGES 2 0 0 0 0 1 419 0 0 0 STR_IMAGES_DISPLAY=0 STR_IMAGES_PLACEHOLDER=1 STR_IMAGES_SUPPRESS=2 STR_IMAGES_DISPLAY_BW=3
+screen STR_READER_MENU_STYLE 2 0 0 0 0 1 119 0 0 0 STR_MENU_STYLE_LIST=0 STR_MENU_STYLE_TOOLBAR=1
+screen STR_DICTIONARY 2 0 0 0 0 1 -1 0 0 0
+screen STR_SAVE_VOCABULARY_LOOKUPS 2 0 0 0 0 0 409 0 0 0
+screen STR_SIDE_BTN_LAYOUT 3 0 0 3 0 1 32 0 0 0 STR_PREV_NEXT=0 STR_NEXT_PREV=1 STR_DISABLED=2 STR_NEXT_NEXT=3 STR_PREV_PREV=4
+screen STR_TOUCH_READER_CONTROLS 3 0 0 4 0 0 421 0 0 0
+screen STR_NEXT_PAGE_GESTURE 3 0 0 4 0 1 422 0 0 0 STR_TAP_AND_SWIPE=0 STR_TAP_ONLY=1 STR_SWIPE_ONLY=2 STR_INVERTED_TAP=3 STR_DISABLED=4
+screen STR_PREV_PAGE_GESTURE 3 0 0 4 0 1 423 0 0 0 STR_TAP_AND_SWIPE=0 STR_TAP_ONLY=1 STR_SWIPE_ONLY=2 STR_INVERTED_TAP=3 STR_DISABLED=4
+screen STR_SHOW_READER_MENU 3 0 0 4 0 1 424 0 0 0 STR_STATE_OFF=0 STR_STATE_TAP=1 STR_STATE_SWIPE_UP=2
+screen STR_SIDE_BTN_FOLLOW_ORIENTATION 3 0 0 3 0 0 34 0 0 0
+screen STR_LONG_PRESS_BEHAVIOR 3 0 0 5 0 1 113 0 0 0 STR_LONG_PRESS_BEHAVIOR_OFF=0 STR_LONG_PRESS_BEHAVIOR_SKIP=1 STR_LONG_PRESS_BEHAVIOR_ORIENTATION=2
+screen STR_POWER_DOUBLE_CLICK 3 0 0 1 0 1 26 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_BOOKMARK_OPTION=7 STR_KOSYNC=8 STR_READER_MENU=9 STR_FRONTLIGHT=10
+screen STR_SHORT_PWR_BTN 3 0 0 1 0 1 25 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_BOOKMARK_OPTION=7 STR_KOSYNC=8 STR_READER_MENU=9
+screen STR_TILT_PAGE_TURN 3 0 0 0 0 1 420 0 0 0 STR_STATE_OFF=0 STR_NORMAL=1 STR_INVERTED=2
+screen STR_PLUGINS 4 0 0 0 0 0 410 0 0 0
+screen STR_PLUGIN_HUB 4 0 0 0 0 0 411 0 0 0
+screen STR_TIME_TO_SLEEP 0 2 0 0 0 3 43 1 31 1
+screen STR_SHOW_HIDDEN_FILES 0 0 0 0 0 0 412 0 0 0
+screen STR_SHOW_FILE_EXTENSIONS 0 0 0 0 0 0 415 0 0 0
+screen STR_LIBRARY_USE_METADATA 0 1 0 0 0 0 413 0 0 0
+screen STR_LIBRARY_RECENT_OPENED_ONLY 0 1 0 0 0 0 414 0 0 0
+screen STR_REMOVE_READ_FROM_RECENTS 0 1 0 0 0 0 416 0 0 0
+screen STR_MOVE_FINISHED_TO_READ 0 1 0 0 0 0 417 0 0 0
+screen STR_OPDS_DOWNLOAD_FOLDER 4 0 0 0 0 4 -1 0 0 0
+screen STR_OPDS_FILENAME_FORMAT 4 0 0 0 0 1 111 0 0 0 STR_FMT_AUTHOR_TITLE=0 STR_FMT_TITLE_AUTHOR=1 STR_FMT_TITLE=2 STR_FMT_SERVER_FILENAME=3
+screen STR_BRIGHTNESS 4 0 0 0 0 3 425 0 100 5
+screen STR_WARMTH 4 0 0 0 0 3 426 0 100 5
+screen STR_FRONTLIGHT 4 0 0 0 0 0 427 0 0 0
+screen STR_CHAPTER_PAGE_COUNT 4 0 0 0 0 0 6 0 0 0
+screen STR_BOOK_PROGRESS_PERCENTAGE 4 0 0 0 0 0 7 0 0 0
+screen STR_PROGRESS_BAR 4 0 0 0 0 1 8 0 0 0 STR_BOOK=0 STR_CHAPTER=1 STR_HIDE=2
+screen STR_PROGRESS_BAR_THICKNESS 4 0 0 0 0 1 9 0 0 0 STR_PROGRESS_BAR_THIN=0 STR_PROGRESS_BAR_MEDIUM=1 STR_PROGRESS_BAR_THICK=2
+screen STR_TITLE 4 0 0 0 0 1 10 0 0 0 STR_BOOK=0 STR_CHAPTER=1 STR_HIDE=2
+screen STR_BATTERY 4 0 0 0 0 0 11 0 0 0
+screen STR_XTC_STATUS_BAR 4 0 0 0 0 1 12 0 0 0 STR_HIDE=0 STR_BOTTOM=1 STR_TOP=2
+screen STR_CLOCK 4 0 0 0 0 1 13 0 0 0 STR_HIDE=0 STR_DIR_RIGHT=1 STR_DIR_LEFT=2
+screen STR_CLOCK 4 0 0 0 0 3 14 0 104 1
+screen STR_CLOCK_FORMAT 4 0 0 0 0 1 15 0 0 0 STR_CLOCK_FORMAT_24H=0 STR_CLOCK_FORMAT_12H=1
+screen STR_TIMEZONE 4 0 0 0 0 3 16 0 255 1
+screen STR_CLOCK_DST 4 0 0 0 0 1 17 0 0 0 STR_CLOCK_DST_AUTO=0 STR_STATE_ON=1 STR_STATE_OFF=2
+screen STR_CLOCK_IN_HEADER 4 0 0 0 0 0 18 0 0 0
+screen STR_CLOCK_SYNCED 4 0 0 0 0 0 19 0 0 0
+screen STR_HOME_BUTTON_TAP 3 5 0 0 0 1 27 0 0 0 STR_HOME_SHORTCUT=0 STR_IGNORE=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_KOSYNC=6 STR_BOOKMARK_OPTION=7 STR_DICTIONARY=8 STR_READER_MENU=9 STR_TOGGLE_FRONTLIGHT=10 STR_SAVE_CLIPPING=11 STR_BROWSE_FILES=12
+screen STR_HOME_BUTTON_DOUBLE_TAP 3 5 0 0 0 1 28 0 0 0 STR_HOME_SHORTCUT=0 STR_IGNORE=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_KOSYNC=6 STR_BOOKMARK_OPTION=7 STR_DICTIONARY=8 STR_READER_MENU=9 STR_TOGGLE_FRONTLIGHT=10 STR_SAVE_CLIPPING=11 STR_BROWSE_FILES=12
+screen STR_HOME_BUTTON_LONG_PRESS 3 5 0 0 0 1 29 0 0 0 STR_HOME_SHORTCUT=0 STR_IGNORE=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_KOSYNC=6 STR_BOOKMARK_OPTION=7 STR_DICTIONARY=8 STR_READER_MENU=9 STR_TOGGLE_FRONTLIGHT=10 STR_SAVE_CLIPPING=11 STR_BROWSE_FILES=12
+web sleepScreen STR_SLEEP_SCREEN STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_DARK STR_LIGHT STR_CUSTOM STR_COVER STR_COVER_CUSTOM STR_NONE_OPT STR_QUICK_RESUME STR_TRANSPARENT STR_COVER_TRANSPARENT
+set 34d791282f9d44e5 bda4380cc04cca50 dd3392445735ca83 69fe795e84ed7dce 2308848c78c4a0a9 8adaa0fafc52ee64 762aadb175a6f847 81f77e06c346cfc2 5b7c75c03f09697d
+web sleepScreenCoverMode STR_SLEEP_COVER_MODE STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_FIT STR_CROP
+set 34d791282f9d44e5 00258e7c4d7ed898
+web sleepScreenCoverFilter STR_SLEEP_COVER_FILTER STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_NONE_OPT STR_FILTER_CONTRAST STR_INVERTED
+set 34d791282f9d44e5 a8a69a4519ada3c2 a27b958433d9f27b
+web quickResumeSleepScreen STR_QUICK_RESUME_TIMEOUT STR_CAT_DISPLAY 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+set 34d791282f9d44e5 34d790282f9d4332
+web hideBatteryPercentage STR_HIDE_BATTERY STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_NEVER STR_IN_READER STR_ALWAYS
+set 34d791282f9d44e5 df24de20440a2898 ca79add4b539b0b7
+web refreshFrequency STR_REFRESH_FREQ STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_PAGES_1 STR_PAGES_5 STR_PAGES_10 STR_PAGES_15 STR_PAGES_30 STR_NEVER
+set 34d791282f9d44e5 ff42681e81883728 da02a59a7ce9adb7 d3ac1994421c04fa f179b10bba0b8e39 0691ce59db20576c
+web uiTheme STR_UI_THEME STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_THEME_CLASSIC STR_THEME_LYRA STR_THEME_LYRA_EXTENDED STR_THEME_ROUNDEDRAFF STR_THEME_COVER_GRID
+set 34d791282f9d44e5 cf582b0358b09a9a 539863d83ecdf31b d61a073a988795d0 4f8e67b2d2fc9ff9
+web frontlightRestoreOnWake STR_RESTORE_LIGHT_ON_WAKE STR_CAT_DISPLAY 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 fd40c4d19d798814
+web screenInverted STR_NIGHT_MODE STR_CAT_DISPLAY 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 b52cedaa5a34982a
+web fontFamily STR_FONT_FAMILY STR_CAT_READER 1 0 0 0 0 0 0 0 "Noto" "Alpha" "Beta Font" "ffffffffffffffffffffffffffffffffffffffff"
+shown 0 0 0 1 1 1 2 2 2 0 0 0 0 0 0
+set 937764c0d46e08d9 e4182e2334cc63bb 6e75089b2f7ef686 e3f94b48d7cecfa5
+web fontSize STR_FONT_SIZE STR_CAT_READER 1 0 0 0 0 0 0 0 "10 pt" "12 pt" "15 pt"
+shown 0 0 0 1 1 2 2 2 2
+set 5e79254dcf4a0e79 3e6d491382b0bcd7 39bb595b96e27f38
+web lineHeight STR_LINE_SPACING STR_CAT_READER 1 0 0 0 0 0 0 0 STR_SPACING_0_PERCENT STR_SPACING_PLUS_10_PERCENT STR_SPACING_PLUS_20_PERCENT_DEFAULT STR_SPACING_PLUS_30_PERCENT STR_SPACING_PLUS_45_PERCENT STR_SPACING_PLUS_60_PERCENT STR_SPACING_PLUS_75_PERCENT
+set 34d791282f9d44e5 dca8c08d8557785e 408e585305e5e1db 2b1a0160afe83354 09cd663461408669 cade0568f0689182 2ea5265f5649919f
+web wordSpacing STR_WORD_SPACING STR_CAT_READER 2 0 0 0 0 50 200 25
+set 410f826a0f93d433 161008592f2569bd
+web characterSpacing STR_CHARACTER_SPACING STR_CAT_READER 1 0 0 0 0 0 0 0 STR_SPACING_MINUS_2 STR_SPACING_MINUS_1 STR_SPACING_ZERO STR_SPACING_PLUS_1 STR_SPACING_PLUS_2
+set 34d791282f9d44e5 41c3344f355c9b1a a17b40b6d1373aeb d8347193c9afc070 3d0edd1109eb2f61
+web screenMargin STR_SCREEN_MARGIN STR_CAT_READER 2 0 0 0 0 5 40 5
+set 8cf4106b0797d7f4 47738dc6070ff16d
+web paragraphAlignment STR_PARA_ALIGNMENT STR_CAT_READER 1 0 0 0 0 0 0 0 STR_JUSTIFY STR_ALIGN_LEFT STR_CENTER STR_ALIGN_RIGHT STR_BOOK_S_STYLE
+set 34d791282f9d44e5 2b480979ae9a3700 58d91f584dc7eae7 de257bbec3c18d02 273d66b33e3bcb59
+web embeddedStyle STR_EMBEDDED_STYLE STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 53602d85b3bb6d52
+web publisherFonts STR_PUBLISHER_FONTS STR_CAT_READER 1 0 0 0 0 0 0 0 STR_STATE_OFF STR_PUBLISHER_FONTS_ACCENTS STR_PUBLISHER_FONTS_ALL
+set 34d791282f9d44e5 f9233e90490dff20 829b2abf61a4d207
+web focusReadingEnabled STR_FOCUS_READING STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 f18aa25643dcb9d0
+web hyphenationEnabled STR_HYPHENATION STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 1f3bc54ad819a7ae
+web orientation STR_ORIENTATION STR_CAT_READER 1 0 0 0 0 0 0 0 STR_PORTRAIT STR_LANDSCAPE_CW STR_ORIENTATION_INVERTED STR_LANDSCAPE_CCW
+set 34d791282f9d44e5 f78467c47c402140 6fa7814c387a4363 5d836b43163c1d9e
+web extraParagraphSpacing STR_EXTRA_SPACING STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 f6335f5037b1c258
+web paragraphIndentSpaces STR_PARAGRAPH_INDENTATION STR_CAT_READER 2 0 0 0 0 0 5 1
+set 34d791282f9d44e5 9a09e0ec6278ca7e
+web textAntiAliasing STR_TEXT_AA STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 955f58263ffcb4a8
+web imageRendering STR_IMAGES STR_CAT_READER 1 0 0 0 0 0 0 0 STR_IMAGES_DISPLAY STR_IMAGES_PLACEHOLDER STR_IMAGES_SUPPRESS STR_IMAGES_DISPLAY_BW
+set 34d791282f9d44e5 0d83a6b795cb6b62 e62fbc46fbf991df bedbd1d66227b85c
+web readerMenuStyle STR_READER_MENU_STYLE STR_CAT_READER 1 0 0 0 0 0 0 0 STR_MENU_STYLE_LIST STR_MENU_STYLE_TOOLBAR
+set 34d791282f9d44e5 400597249b57acaa
+web dictionaryName STR_DICTIONARY STR_CAT_READER 1 0 0 0 0 0 0 0 "None" "de" "english" "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+shown 0 1 2 0
+set 8b7d32994de4045e 722a1ddeddc412ef 9ef0f95aca1fb752 a3b08069e7f2ca02
+web vocabularyHistoryEnabled STR_SAVE_VOCABULARY_LOOKUPS STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a2f1df3371f2d88a
+web sideButtonLayout STR_SIDE_BTN_LAYOUT STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_PREV_NEXT STR_NEXT_PREV STR_DISABLED STR_NEXT_NEXT STR_PREV_PREV
+set 34d791282f9d44e5 74863ea983005e08 cdca566f0f0d4713 1043e50261108836 490d92a9b5c51249
+web touchReaderControls STR_TOUCH_READER_CONTROLS STR_CAT_CONTROLS 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 e0b1c95b18e44c1a
+web pageTurnGesture STR_NEXT_PAGE_GESTURE STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_TAP_AND_SWIPE STR_TAP_ONLY STR_SWIPE_ONLY STR_INVERTED_TAP STR_DISABLED
+set 34d791282f9d44e5 f03bee95c3dd945c be0ed64d071ca5f7 797333ba9b5cf56e 226906de809e82c1
+web previousPageGesture STR_PREV_PAGE_GESTURE STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_TAP_AND_SWIPE STR_TAP_ONLY STR_SWIPE_ONLY STR_INVERTED_TAP STR_DISABLED
+set 34d791282f9d44e5 247fd9a78e1db612 14282226ec9e273f 03d06aa64b1e986c f378b325a99f0999
+web tapForReaderMenu STR_SHOW_READER_MENU STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_STATE_OFF STR_STATE_TAP STR_STATE_SWIPE_UP
+set 34d791282f9d44e5 d045ab70dd70d684 fdfb5c96d3f621a7
+web sideButtonFollowOrientation STR_SIDE_BTN_FOLLOW_ORIENTATION STR_CAT_CONTROLS 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 51e4a06d0a10d6d0
+web longPressButtonBehavior STR_LONG_PRESS_BEHAVIOR STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_LONG_PRESS_BEHAVIOR_OFF STR_LONG_PRESS_BEHAVIOR_SKIP STR_LONG_PRESS_BEHAVIOR_ORIENTATION
+set 34d791282f9d44e5 cbae4d1ffd067882 bb8d70fdea4c288b
+web doublePwrBtn STR_POWER_DOUBLE_CLICK STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_BOOKMARK_OPTION=7 STR_KOSYNC=8 STR_READER_MENU=9 STR_FRONTLIGHT=10
+shown 0 1 2 3 4 5 0 6 7 8 9 0 0 0
+set 34d791282f9d44e5 73c068b0d934dc70 24dc51738e524243 7fa8458f4b63b8ae 78453cda56981e29 0b76884e686a0084 c9b1fedc5d8e2ca2 05f5e65bfab0647d 6b4a9412a3d46608 c68dde9bfb7f283b
+web shortPwrBtn STR_SHORT_PWR_BTN STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_BOOKMARK_OPTION=7 STR_KOSYNC=8 STR_READER_MENU=9
+shown 0 1 2 3 4 5 0 6 7 8 0 0 0 0
+set 34d791282f9d44e5 20d73d7f21767fb2 413138b86bb19a9b de174e7145d524b8 4480960a91f8ca01 1ec54a216e0f942e 9b808742d4de3664 358043a8b09120ed e1945caa03aba83a
+web tiltPageTurn STR_TILT_PAGE_TURN STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_STATE_OFF STR_NORMAL STR_INVERTED
+set 34d791282f9d44e5 7fac44aa934e83f4 9f2e2a23683ac6c7
+web pluginsEnabled STR_PLUGINS STR_NONE_OPT 0 1 0 0 0 0 0 0
+web pluginHubPromptHidden STR_PLUGIN_HUB STR_NONE_OPT 0 1 0 0 0 0 0 0
+web sleepTimeoutMinutes STR_TIME_TO_SLEEP STR_CAT_SYSTEM 2 0 0 0 0 1 31 1
+set 1cfd2df8655f9936 e81784a98e44f078
+web showHiddenFiles STR_SHOW_HIDDEN_FILES STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a4ac453fbab1bbd4
+web showFileExtensions STR_SHOW_FILE_EXTENSIONS STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 5d87eecee9e5ddb2
+web libraryUseMetadata STR_LIBRARY_USE_METADATA STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 8eb78a9b965584ba
+web libraryRecentOpenedOnly STR_LIBRARY_RECENT_OPENED_ONLY STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a11f8076b8f8e93c
+web removeReadBooksFromRecents STR_REMOVE_READ_FROM_RECENTS STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 dc2f3a91e96c0064
+web moveFinishedToReadFolder STR_MOVE_FINISHED_TO_READ STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 8170c716c61c45ea
+web opdsDownloadFolder STR_OPDS_DOWNLOAD_FOLDER STR_NONE_OPT 3 0 0 0 64 0 0 0
+set 4d1fe30739c37eb7 4541dc57ce921e98 313ac56b8e99be5c
+web opdsFilenameFormat STR_OPDS_FILENAME_FORMAT STR_NONE_OPT 1 0 0 0 0 0 0 0 STR_FMT_AUTHOR_TITLE STR_FMT_TITLE_AUTHOR STR_FMT_TITLE STR_FMT_SERVER_FILENAME
+set 34d791282f9d44e5 25358de532987a8a 9426e177444283fb b0de2a732d8e76e0
+web frontlightBrightness STR_BRIGHTNESS STR_FRONTLIGHT 2 0 0 0 0 0 100 5
+set 34d791282f9d44e5 648082ec63583459
+web frontlightWarmth STR_WARMTH STR_FRONTLIGHT 2 0 0 0 0 0 100 5
+set 34d791282f9d44e5 33aefaebaf68f3e1
+web frontlightOn STR_FRONTLIGHT STR_FRONTLIGHT 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 9bdd890ddce36dc2
+web koUsername STR_KOREADER_USERNAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koPassword STR_KOREADER_PASSWORD STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koServerUrl STR_SYNC_SERVER_URL STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader1Name STR_KOREADER_CUSTOM_HEADER_1_NAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader1Value STR_KOREADER_CUSTOM_HEADER_1_VALUE STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koHeader2Name STR_KOREADER_CUSTOM_HEADER_2_NAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader2Value STR_KOREADER_CUSTOM_HEADER_2_VALUE STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koServerType STR_SERVER_TYPE STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_CROSSPOINT STR_KOSYNC_SERVER STR_OTHER
+web koMatchMethod STR_DOCUMENT_MATCHING STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_FILENAME STR_BINARY
+web koSendMetadata STR_SEND_METADATA STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web koSyncBehavior STR_SYNC_BEHAVIOR STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_ASK_EVERY_TIME STR_SMART_SYNC
+web koSyncClippings STR_SYNC_CLIPPINGS STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web koSyncOnSleep STR_SYNC_ON_SLEEP STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web statusBarChapterPageCount STR_CHAPTER_PAGE_COUNT STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 03192ebfac0f1d20
+web statusBarBookProgressPercentage STR_BOOK_PROGRESS_PERCENTAGE STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 7c3d5b9d3c9949da
+web statusBarProgressBar STR_PROGRESS_BAR STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_BOOK STR_CHAPTER STR_HIDE
+set 34d791282f9d44e5 4af91b457c8eb4e8 5f522ed002f39653
+web statusBarProgressBarThickness STR_PROGRESS_BAR_THICKNESS STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_PROGRESS_BAR_THIN STR_PROGRESS_BAR_MEDIUM STR_PROGRESS_BAR_THICK
+set 34d791282f9d44e5 8743dc4bd7d50d72 1a91a5043e8b5d1b
+web statusBarTitle STR_TITLE STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_BOOK STR_CHAPTER STR_HIDE
+set 34d791282f9d44e5 d3204c3b2878a7b0 02b794961a7d4ec3
+web statusBarBattery STR_BATTERY STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 68757919c65002ca
+web xtcStatusBarMode STR_XTC_STATUS_BAR STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_HIDE STR_BOTTOM STR_TOP
+set 34d791282f9d44e5 5d77239f354d89f8 3bd64ede4130fe73
+web statusBarClock STR_CLOCK STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_HIDE STR_DIR_RIGHT STR_DIR_LEFT
+set 34d791282f9d44e5 a3fdb3c510675762 fe3830848626aabb
+web clockUtcOffsetQ STR_CLOCK STR_CUSTOMISE_STATUS_BAR 2 1 0 0 0 0 104 1
+web clockFormat STR_CLOCK_FORMAT STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_CLOCK_FORMAT_24H STR_CLOCK_FORMAT_12H
+set 34d791282f9d44e5 8f8eabd43b7e29fa
+web clockTimezone STR_TIMEZONE STR_CUSTOMISE_STATUS_BAR 2 1 0 0 0 0 255 1
+web clockDst STR_CLOCK_DST STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_CLOCK_DST_AUTO STR_STATE_ON STR_STATE_OFF
+set 34d791282f9d44e5 d841c33bda43e412 e42a29823ea2605b
+web clockShowHeader STR_CLOCK_IN_HEADER STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 d0d01cccf0efe210
+web clockHasBeenSynced STR_CLOCK_SYNCED STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 4a7e055e1bf4856a
+web homeButtonTapAction STR_HOME_BUTTON_TAP STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_HOME_SHORTCUT STR_IGNORE STR_PAGE_TURN STR_FORCE_REFRESH STR_FOOTNOTES STR_CONFIRM STR_KOSYNC STR_BOOKMARK_OPTION STR_DICTIONARY STR_READER_MENU STR_TOGGLE_FRONTLIGHT STR_SAVE_CLIPPING STR_BROWSE_FILES
+set 34d791282f9d44e5 743326406f28730a b3949e1cd756930b 3b7fc282540ec540 1b743ae0e234a1a1 6b1e42a276d1e4c6 28ef5412ec4294e7 4f4d7b0572050aac 4dec0f5b4b265e1d c213a524c5be1942 e7b0cbd088dcfb63 bb9b2c435880f138 c5202fdb9bbcb059
+web homeButtonDoubleTapAction STR_HOME_BUTTON_DOUBLE_TAP STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_HOME_SHORTCUT STR_IGNORE STR_PAGE_TURN STR_FORCE_REFRESH STR_FOOTNOTES STR_CONFIRM STR_KOSYNC STR_BOOKMARK_OPTION STR_DICTIONARY STR_READER_MENU STR_TOGGLE_FRONTLIGHT STR_SAVE_CLIPPING STR_BROWSE_FILES
+set 34d791282f9d44e5 228bc0103250e0b8 f0d919c402dc45f3 042daed59d01f546 1ac95e3c3a883c89 c2fcdd05562630cc 100e167cb98d7fd7 aef1b186c91edc3a d6a8fef3ddbfc40d 82b01e00555b11a0 5f5352f9eea2ab3b ca093a85af2ca94e f336c6e3a014de71
+web homeButtonLongPressAction STR_HOME_BUTTON_LONG_PRESS STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_HOME_SHORTCUT STR_IGNORE STR_PAGE_TURN STR_FORCE_REFRESH STR_FOOTNOTES STR_CONFIRM STR_KOSYNC STR_BOOKMARK_OPTION STR_DICTIONARY STR_READER_MENU STR_TOGGLE_FRONTLIGHT STR_SAVE_CLIPPING STR_BROWSE_FILES
+set 34d791282f9d44e5 76f2ce46a96d80a2 210f7d70933dd03b 730d025187726208 1fc53d99974f4a41 abfc0cdb0ec6011e b0b534c281f19eb7 5e1bc82f72eb8974 8392d1a98d2f826d 5602c451fc8931aa 0c98c47c298e0a63 a5e0c55cf60cf810 4328a149c78d2249
++ eego_a4 3e2c8 files=0 ec42b99ae460e131
++ eego_a4 3e2c9 files=0 931af3e3dd8ca481
++ eego_a4 3e2ca files=0 aeb6dd3990a46b89
++ eego_a4 3e2cb files=0 cdbec06b322ed1a9
++ eego_a4 3e2cc files=0 da295e6cc49c7b69
++ eego_a4 3e2cd files=0 57f7c29533e99ec9
++ eego_a4 3e2ce files=0 91326251388efdf9
++ eego_a4 3e2cf files=0 8493f7aa24a4e7a9
++ eego_a4 3e2d8 files=0 b2851e682d5261d1
++ eego_a4 3e2d9 files=0 876e4527b41c2a51
++ eego_a4 3e2da files=0 2a17c2d1301f98b9
++ eego_a4 3e2db files=0 b28e78a17bf27269
++ eego_a4 3e2dc files=0 4e2c99861dab60f9
++ eego_a4 3e2dd files=0 98f64d29fe496871
++ eego_a4 3e2de files=0 37c9d209111e4231
++ eego_a4 3e2df files=0 93932c22cea88421
++ eego_a4 3e2c8 files=1 7c3e2f4a6f16c209
++ eego_a4 3e2c9 files=1 f8df175098dbbb71
++ eego_a4 3e2ca files=1 46976f77b4477a31
++ eego_a4 3e2cb files=1 0f9e0788b1788211
++ eego_a4 3e2cc files=1 6e4399fac6eec401
++ eego_a4 3e2cd files=1 aa4ddd5fbd938961
++ eego_a4 3e2ce files=1 47312bbd0dd54fa9
++ eego_a4 3e2cf files=1 7a4c7003b7abae61
++ eego_a4 3e2d8 files=1 dd1e8896810f8df1
++ eego_a4 3e2d9 files=1 576aa3c2ce9e9de9
++ eego_a4 3e2da files=1 01c7e2130411a7c9
++ eego_a4 3e2db files=1 fca892372de6a0d9
++ eego_a4 3e2dc files=1 0add0c9b5a4a1409
++ eego_a4 3e2dd files=1 a8a5cfd21691def1
++ eego_a4 3e2de files=1 f1d9c543e8bcf829
++ eego_a4 3e2df files=1 52bac0d01d1e6961
++ eego_a4 3f2e0 files=0 feb2a470c6730cdd
++ eego_a4 3f2e1 files=0 2426c0d13a628225
++ eego_a4 3f2e2 files=0 006695ff41c096e5
++ eego_a4 3f2e3 files=0 3258ca48a62a72d5
++ eego_a4 3f2e4 files=0 5af240d5f227a66d
++ eego_a4 3f2e5 files=0 6609859b12db7385
++ eego_a4 3f2e6 files=0 869cdcd6d3af0165
++ eego_a4 3f2e7 files=0 6dfb28b8f50c1a2d
++ eego_a4 3f2f0 files=0 527c67a46b738e4d
++ eego_a4 3f2f1 files=0 366abedb29a3b5b5
++ eego_a4 3f2f2 files=0 ccf4d3adcdf02e0d
++ eego_a4 3f2f3 files=0 19469019b3e326c5
++ eego_a4 3f2f4 files=0 fa8f401f80443015
++ eego_a4 3f2f5 files=0 c7d504627c3d4635
++ eego_a4 3f2f6 files=0 27285c8d058e055d
++ eego_a4 3f2f7 files=0 4693d07b770830f5
++ eego_a4 3f2e0 files=1 3bdb00e14365b20d
++ eego_a4 3f2e1 files=1 e20ada288660b4bd
++ eego_a4 3f2e2 files=1 5098b5a1dda49525
++ eego_a4 3f2e3 files=1 7ce0673f21d78d0d
++ eego_a4 3f2e4 files=1 d86bf1d841bb744d
++ eego_a4 3f2e5 files=1 be1842fb85aff815
++ eego_a4 3f2e6 files=1 95c274b4febbc3a5
++ eego_a4 3f2e7 files=1 1d2093275e557825
++ eego_a4 3f2f0 files=1 a481657fda891815
++ eego_a4 3f2f1 files=1 69fd05fa54115fed
++ eego_a4 3f2f2 files=1 7283f2da3c92aa35
++ eego_a4 3f2f3 files=1 c7d2412ee03ae07d
++ eego_a4 3f2f4 files=1 62aac2324798a95d
++ eego_a4 3f2f5 files=1 ec693de7abebe4a5
++ eego_a4 3f2f6 files=1 c048330863327f25
++ eego_a4 3f2f7 files=1 94613c723cc530ed
++ eego_a4 3e2c0 files=0 6510b4e9fabc2ab9
++ eego_a4 3e2c1 files=0 84cb3597ab7c0889
++ eego_a4 3e2c2 files=0 fbba9bb5c0493221
++ eego_a4 3e2c3 files=0 86477aee839821f1
++ eego_a4 3e2c4 files=0 62cf11a8a756b0d9
++ eego_a4 3e2c5 files=0 98f098b72a230af9
++ eego_a4 3e2c6 files=0 4b66292b6b8d95b9
++ eego_a4 3e2c7 files=0 04fdda1507e5bc39
++ eego_a4 3e2d0 files=0 4875ac7f8aca1fd9
++ eego_a4 3e2d1 files=0 d21ddd0914cda7e9
++ eego_a4 3e2d2 files=0 a3ec6109152e7681
++ eego_a4 3e2d3 files=0 cba879eaf8d6f351
++ eego_a4 3e2d4 files=0 f2b6602c878d69e9
++ eego_a4 3e2d5 files=0 a0c3c19856b9d031
++ eego_a4 3e2d6 files=0 6bcf3bae69ad1ef1
++ eego_a4 3e2d7 files=0 ff97a314f4d9e891
++ eego_a4 3e2c0 files=1 6ad677bb3fd68689
++ eego_a4 3e2c1 files=1 890dca7b2d1235e1
++ eego_a4 3e2c2 files=1 cbf71ca3e12772a9
++ eego_a4 3e2c3 files=1 c6ab16cd1f9d7409
++ eego_a4 3e2c4 files=1 b864d5b3183a9b71
++ eego_a4 3e2c5 files=1 cb6cc589b275ff81
++ eego_a4 3e2c6 files=1 df9b4df88fc975d9
++ eego_a4 3e2c7 files=1 35cf5b107499b7c1
++ eego_a4 3e2d0 files=1 5b042049e9a3c0f1
++ eego_a4 3e2d1 files=1 c5193975bff3db19
++ eego_a4 3e2d2 files=1 eefe05284d24b9f1
++ eego_a4 3e2d3 files=1 253dbe5851e8dbc1
++ eego_a4 3e2d4 files=1 bd907c1ea60f8bf9
++ eego_a4 3e2d5 files=1 5f128566997c1011
++ eego_a4 3e2d6 files=1 2a9744cb3e3f14b9
++ eego_a4 3e2d7 files=1 62cd1490feca34c1
+= picco 3e6d5 files=0 bef284bcf47ddfc3
+= picco 3e6d5 files=1 b1f0fcc2f553244e
+store sleepScreen 2 enum 0 9
+store sleepScreenCoverMode 4 enum 0 2
+store sleepScreenCoverFilter 5 enum 0 3
+store quickResumeSleepScreen 703 enum 0 2
+store hideBatteryPercentage 112 enum 0 3
+store refreshFrequency 44 enum 0 6
+store uiTheme 115 enum 0 5
+store frontlightRestoreOnWake 428 toggle 0 2
+store screenInverted 3 toggle 0 2
+store fontFamily 39 enum 0 1
+store lineHeight 41 enum 0 7
+store wordSpacing 22 value 50 200
+store characterSpacing 23 enum 0 5
+store screenMargin 46 value 5 40
+store paragraphAlignment 42 enum 0 5
+store embeddedStyle 117 toggle 0 2
+store publisherFonts 152 enum 0 3
+store focusReadingEnabled 118 toggle 0 2
+store hyphenationEnabled 45 toggle 0 2
+store orientation 30 enum 0 4
+store extraParagraphSpacing 20 toggle 0 2
+store paragraphIndentSpaces 21 value 0 5
+store textAntiAliasing 24 toggle 0 2
+store imageRendering 419 enum 0 4
+store readerMenuStyle 119 enum 0 2
+store vocabularyHistoryEnabled 409 toggle 0 2
+store sideButtonLayout 32 enum 0 5
+store slideSwitchAction 429 enum 0 3
+store touchReaderControls 421 toggle 0 2
+store pageTurnGesture 422 enum 0 5
+store previousPageGesture 423 enum 0 5
+store sideButtonFollowOrientation 34 toggle 0 2
+store longPressButtonBehavior 113 enum 0 3
+store tiltPageTurn 420 enum 0 3
+store pluginsEnabled 410 toggle 0 2
+store pluginHubPromptHidden 411 toggle 0 2
+store sleepTimeoutMinutes 43 value 1 31
+store showHiddenFiles 412 toggle 0 2
+store showFileExtensions 415 toggle 0 2
+store libraryUseMetadata 413 toggle 0 2
+store libraryRecentOpenedOnly 414 toggle 0 2
+store removeReadBooksFromRecents 416 toggle 0 2
+store moveFinishedToReadFolder 417 toggle 0 2
+store opdsDownloadFolder 47 text 0 64
+store opdsFilenameFormat 111 enum 0 4
+store frontlightBrightness 425 value 0 100
+store frontlightWarmth 426 value 0 100
+store frontlightOn 427 toggle 0 2
+store statusBarChapterPageCount 6 toggle 0 2
+store statusBarBookProgressPercentage 7 toggle 0 2
+store statusBarProgressBar 8 enum 0 3
+store statusBarProgressBarThickness 9 enum 0 3
+store statusBarTitle 10 enum 0 3
+store statusBarBattery 11 toggle 0 2
+store xtcStatusBarMode 12 enum 0 3
+store statusBarClock 13 enum 0 3
+store clockUtcOffsetQ 14 value 0 104
+store clockFormat 15 enum 0 2
+store clockTimezone 16 value 0 255
+store clockDst 17 enum 0 3
+store clockShowHeader 18 toggle 0 2
+store clockHasBeenSynced 19 toggle 0 2
+caps 23
+screen STR_SLEEP_SCREEN 1 0 0 0 0 1 2 0 0 0 STR_DARK=0 STR_LIGHT=1 STR_CUSTOM=2 STR_COVER=3 STR_COVER_CUSTOM=4 STR_NONE_OPT=5 STR_QUICK_RESUME=6 STR_TRANSPARENT=7 STR_COVER_TRANSPARENT=8
+screen STR_SLEEP_COVER_MODE 1 0 0 0 0 1 4 0 0 0 STR_FIT=0 STR_CROP=1
+screen STR_SLEEP_COVER_FILTER 1 0 0 0 0 1 5 0 0 0 STR_NONE_OPT=0 STR_FILTER_CONTRAST=1 STR_INVERTED=2
+screen STR_QUICK_RESUME_TIMEOUT 1 0 0 0 0 1 703 0 0 0 STR_STATE_OFF=0 STR_STATE_ON=1
+screen STR_HIDE_BATTERY 1 0 0 0 0 1 112 0 0 0 STR_NEVER=0 STR_IN_READER=1 STR_ALWAYS=2
+screen STR_REFRESH_FREQ 1 0 0 0 0 1 44 0 0 0 STR_PAGES_1=0 STR_PAGES_5=1 STR_PAGES_10=2 STR_PAGES_15=3 STR_PAGES_30=4 STR_NEVER=5
+screen STR_UI_THEME 1 0 0 0 1 1 115 0 0 0 STR_THEME_CLASSIC=0 STR_THEME_LYRA=1 STR_THEME_LYRA_EXTENDED=2 STR_THEME_ROUNDEDRAFF=3 STR_THEME_COVER_GRID=4
+screen STR_NIGHT_MODE 1 0 0 0 0 0 3 0 0 0
+screen STR_FONT_FAMILY 2 0 1 0 0 1 39 0 0 0 STR_NOTO_SANS=0
+screen STR_FONT_SIZE 2 0 1 0 0 1 -1 0 0 0
+screen STR_LINE_SPACING 2 0 1 0 0 1 41 0 0 0 STR_SPACING_0_PERCENT=0 STR_SPACING_PLUS_10_PERCENT=1 STR_SPACING_PLUS_20_PERCENT_DEFAULT=2 STR_SPACING_PLUS_30_PERCENT=3 STR_SPACING_PLUS_45_PERCENT=4 STR_SPACING_PLUS_60_PERCENT=5 STR_SPACING_PLUS_75_PERCENT=6
+screen STR_WORD_SPACING 2 0 1 0 0 3 22 50 200 25
+screen STR_CHARACTER_SPACING 2 0 1 0 0 1 23 0 0 0 STR_SPACING_MINUS_2=0 STR_SPACING_MINUS_1=1 STR_SPACING_ZERO=2 STR_SPACING_PLUS_1=3 STR_SPACING_PLUS_2=4
+screen STR_SCREEN_MARGIN 2 0 1 0 0 3 46 5 40 5
+screen STR_PARA_ALIGNMENT 2 0 1 0 0 1 42 0 0 0 STR_JUSTIFY=0 STR_ALIGN_LEFT=1 STR_CENTER=2 STR_ALIGN_RIGHT=3 STR_BOOK_S_STYLE=4
+screen STR_EMBEDDED_STYLE 2 0 1 0 0 0 117 0 0 0
+screen STR_PUBLISHER_FONTS 2 0 1 0 0 1 152 0 0 0 STR_STATE_OFF=0 STR_PUBLISHER_FONTS_ACCENTS=1 STR_PUBLISHER_FONTS_ALL=2
+screen STR_FOCUS_READING 2 0 1 0 0 0 118 0 0 0
+screen STR_HYPHENATION 2 0 1 0 0 0 45 0 0 0
+screen STR_ORIENTATION 2 0 0 0 0 1 30 0 0 0 STR_PORTRAIT=0 STR_LANDSCAPE_CW=1 STR_ORIENTATION_INVERTED=2 STR_LANDSCAPE_CCW=3
+screen STR_EXTRA_SPACING 2 0 1 0 0 0 20 0 0 0
+screen STR_PARAGRAPH_INDENTATION 2 0 1 0 0 3 21 0 5 1
+screen STR_TEXT_AA 2 0 1 0 0 0 24 0 0 0
+screen STR_IMAGES 2 0 0 0 0 1 419 0 0 0 STR_IMAGES_DISPLAY=0 STR_IMAGES_PLACEHOLDER=1 STR_IMAGES_SUPPRESS=2 STR_IMAGES_DISPLAY_BW=3
+screen STR_READER_MENU_STYLE 2 0 0 0 0 1 119 0 0 0 STR_MENU_STYLE_LIST=0 STR_MENU_STYLE_TOOLBAR=1
+screen STR_DICTIONARY 2 0 0 0 0 1 -1 0 0 0
+screen STR_SAVE_VOCABULARY_LOOKUPS 2 0 0 0 0 0 409 0 0 0
+screen STR_SIDE_BTN_LAYOUT 3 0 0 3 0 1 32 0 0 0 STR_PREV_NEXT=0 STR_NEXT_PREV=1 STR_DISABLED=2 STR_NEXT_NEXT=3 STR_PREV_PREV=4
+screen STR_SLIDE_SWITCH 3 0 0 0 0 1 429 0 0 0 STR_FRONTLIGHT=0 STR_NIGHT_MODE=1 STR_TOUCH_READER_CONTROLS=2
+screen STR_TOUCH_READER_CONTROLS 3 0 0 4 0 0 421 0 0 0
+screen STR_NEXT_PAGE_GESTURE 3 0 0 4 0 1 422 0 0 0 STR_TAP_AND_SWIPE=0 STR_TAP_ONLY=1 STR_SWIPE_ONLY=2 STR_INVERTED_TAP=3 STR_DISABLED=4
+screen STR_PREV_PAGE_GESTURE 3 0 0 4 0 1 423 0 0 0 STR_TAP_AND_SWIPE=0 STR_TAP_ONLY=1 STR_SWIPE_ONLY=2 STR_INVERTED_TAP=3 STR_DISABLED=4
+screen STR_SIDE_BTN_FOLLOW_ORIENTATION 3 0 0 3 0 0 34 0 0 0
+screen STR_LONG_PRESS_BEHAVIOR 3 0 0 5 0 1 113 0 0 0 STR_LONG_PRESS_BEHAVIOR_OFF=0 STR_LONG_PRESS_BEHAVIOR_SKIP=1 STR_LONG_PRESS_BEHAVIOR_ORIENTATION=2
+screen STR_POWER_DOUBLE_CLICK 3 0 0 1 0 1 26 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_BOOKMARK_OPTION=7 STR_KOSYNC=8 STR_READER_MENU=9 STR_FRONTLIGHT=10
+screen STR_SHORT_PWR_BTN 3 0 0 1 0 1 25 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_BOOKMARK_OPTION=7 STR_KOSYNC=8 STR_READER_MENU=9
+screen STR_TILT_PAGE_TURN 3 0 0 0 0 1 420 0 0 0 STR_STATE_OFF=0 STR_NORMAL=1 STR_INVERTED=2
+screen STR_PLUGINS 4 0 0 0 0 0 410 0 0 0
+screen STR_PLUGIN_HUB 4 0 0 0 0 0 411 0 0 0
+screen STR_TIME_TO_SLEEP 0 2 0 0 0 3 43 1 31 1
+screen STR_SHOW_HIDDEN_FILES 0 0 0 0 0 0 412 0 0 0
+screen STR_SHOW_FILE_EXTENSIONS 0 0 0 0 0 0 415 0 0 0
+screen STR_LIBRARY_USE_METADATA 0 1 0 0 0 0 413 0 0 0
+screen STR_LIBRARY_RECENT_OPENED_ONLY 0 1 0 0 0 0 414 0 0 0
+screen STR_REMOVE_READ_FROM_RECENTS 0 1 0 0 0 0 416 0 0 0
+screen STR_MOVE_FINISHED_TO_READ 0 1 0 0 0 0 417 0 0 0
+screen STR_OPDS_DOWNLOAD_FOLDER 4 0 0 0 0 4 -1 0 0 0
+screen STR_OPDS_FILENAME_FORMAT 4 0 0 0 0 1 111 0 0 0 STR_FMT_AUTHOR_TITLE=0 STR_FMT_TITLE_AUTHOR=1 STR_FMT_TITLE=2 STR_FMT_SERVER_FILENAME=3
+screen STR_BRIGHTNESS 4 0 0 0 0 3 425 0 100 5
+screen STR_WARMTH 4 0 0 0 0 3 426 0 100 5
+screen STR_FRONTLIGHT 4 0 0 0 0 0 427 0 0 0
+screen STR_CHAPTER_PAGE_COUNT 4 0 0 0 0 0 6 0 0 0
+screen STR_BOOK_PROGRESS_PERCENTAGE 4 0 0 0 0 0 7 0 0 0
+screen STR_PROGRESS_BAR 4 0 0 0 0 1 8 0 0 0 STR_BOOK=0 STR_CHAPTER=1 STR_HIDE=2
+screen STR_PROGRESS_BAR_THICKNESS 4 0 0 0 0 1 9 0 0 0 STR_PROGRESS_BAR_THIN=0 STR_PROGRESS_BAR_MEDIUM=1 STR_PROGRESS_BAR_THICK=2
+screen STR_TITLE 4 0 0 0 0 1 10 0 0 0 STR_BOOK=0 STR_CHAPTER=1 STR_HIDE=2
+screen STR_BATTERY 4 0 0 0 0 0 11 0 0 0
+screen STR_XTC_STATUS_BAR 4 0 0 0 0 1 12 0 0 0 STR_HIDE=0 STR_BOTTOM=1 STR_TOP=2
+screen STR_CLOCK 4 0 0 0 0 1 13 0 0 0 STR_HIDE=0 STR_DIR_RIGHT=1 STR_DIR_LEFT=2
+screen STR_CLOCK 4 0 0 0 0 3 14 0 104 1
+screen STR_CLOCK_FORMAT 4 0 0 0 0 1 15 0 0 0 STR_CLOCK_FORMAT_24H=0 STR_CLOCK_FORMAT_12H=1
+screen STR_TIMEZONE 4 0 0 0 0 3 16 0 255 1
+screen STR_CLOCK_DST 4 0 0 0 0 1 17 0 0 0 STR_CLOCK_DST_AUTO=0 STR_STATE_ON=1 STR_STATE_OFF=2
+screen STR_CLOCK_IN_HEADER 4 0 0 0 0 0 18 0 0 0
+screen STR_CLOCK_SYNCED 4 0 0 0 0 0 19 0 0 0
+web sleepScreen STR_SLEEP_SCREEN STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_DARK STR_LIGHT STR_CUSTOM STR_COVER STR_COVER_CUSTOM STR_NONE_OPT STR_QUICK_RESUME STR_TRANSPARENT STR_COVER_TRANSPARENT
+set 34d791282f9d44e5 bda4380cc04cca50 dd3392445735ca83 69fe795e84ed7dce 2308848c78c4a0a9 8adaa0fafc52ee64 762aadb175a6f847 81f77e06c346cfc2 5b7c75c03f09697d
+web sleepScreenCoverMode STR_SLEEP_COVER_MODE STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_FIT STR_CROP
+set 34d791282f9d44e5 00258e7c4d7ed898
+web sleepScreenCoverFilter STR_SLEEP_COVER_FILTER STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_NONE_OPT STR_FILTER_CONTRAST STR_INVERTED
+set 34d791282f9d44e5 a8a69a4519ada3c2 a27b958433d9f27b
+web quickResumeSleepScreen STR_QUICK_RESUME_TIMEOUT STR_CAT_DISPLAY 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+set 34d791282f9d44e5 34d790282f9d4332
+web hideBatteryPercentage STR_HIDE_BATTERY STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_NEVER STR_IN_READER STR_ALWAYS
+set 34d791282f9d44e5 df24de20440a2898 ca79add4b539b0b7
+web refreshFrequency STR_REFRESH_FREQ STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_PAGES_1 STR_PAGES_5 STR_PAGES_10 STR_PAGES_15 STR_PAGES_30 STR_NEVER
+set 34d791282f9d44e5 ff42681e81883728 da02a59a7ce9adb7 d3ac1994421c04fa f179b10bba0b8e39 0691ce59db20576c
+web uiTheme STR_UI_THEME STR_CAT_DISPLAY 1 0 0 0 0 0 0 0 STR_THEME_CLASSIC STR_THEME_LYRA STR_THEME_LYRA_EXTENDED STR_THEME_ROUNDEDRAFF STR_THEME_COVER_GRID
+set 34d791282f9d44e5 cf582b0358b09a9a 539863d83ecdf31b d61a073a988795d0 4f8e67b2d2fc9ff9
+web screenInverted STR_NIGHT_MODE STR_CAT_DISPLAY 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 b52cedaa5a34982a
+web fontFamily STR_FONT_FAMILY STR_CAT_READER 1 0 0 0 0 0 0 0 "Noto" "Alpha" "Beta Font" "ffffffffffffffffffffffffffffffffffffffff"
+shown 0 0 0 1 1 1 2 2 2 0 0 0 0 0 0
+set 937764c0d46e08d9 e4182e2334cc63bb 6e75089b2f7ef686 e3f94b48d7cecfa5
+web fontSize STR_FONT_SIZE STR_CAT_READER 1 0 0 0 0 0 0 0 "10 pt" "12 pt" "15 pt"
+shown 0 0 0 1 1 2 2 2 2
+set 5e79254dcf4a0e79 3e6d491382b0bcd7 39bb595b96e27f38
+web lineHeight STR_LINE_SPACING STR_CAT_READER 1 0 0 0 0 0 0 0 STR_SPACING_0_PERCENT STR_SPACING_PLUS_10_PERCENT STR_SPACING_PLUS_20_PERCENT_DEFAULT STR_SPACING_PLUS_30_PERCENT STR_SPACING_PLUS_45_PERCENT STR_SPACING_PLUS_60_PERCENT STR_SPACING_PLUS_75_PERCENT
+set 34d791282f9d44e5 dca8c08d8557785e 408e585305e5e1db 2b1a0160afe83354 09cd663461408669 cade0568f0689182 2ea5265f5649919f
+web wordSpacing STR_WORD_SPACING STR_CAT_READER 2 0 0 0 0 50 200 25
+set 410f826a0f93d433 161008592f2569bd
+web characterSpacing STR_CHARACTER_SPACING STR_CAT_READER 1 0 0 0 0 0 0 0 STR_SPACING_MINUS_2 STR_SPACING_MINUS_1 STR_SPACING_ZERO STR_SPACING_PLUS_1 STR_SPACING_PLUS_2
+set 34d791282f9d44e5 41c3344f355c9b1a a17b40b6d1373aeb d8347193c9afc070 3d0edd1109eb2f61
+web screenMargin STR_SCREEN_MARGIN STR_CAT_READER 2 0 0 0 0 5 40 5
+set 8cf4106b0797d7f4 47738dc6070ff16d
+web paragraphAlignment STR_PARA_ALIGNMENT STR_CAT_READER 1 0 0 0 0 0 0 0 STR_JUSTIFY STR_ALIGN_LEFT STR_CENTER STR_ALIGN_RIGHT STR_BOOK_S_STYLE
+set 34d791282f9d44e5 2b480979ae9a3700 58d91f584dc7eae7 de257bbec3c18d02 273d66b33e3bcb59
+web embeddedStyle STR_EMBEDDED_STYLE STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 53602d85b3bb6d52
+web publisherFonts STR_PUBLISHER_FONTS STR_CAT_READER 1 0 0 0 0 0 0 0 STR_STATE_OFF STR_PUBLISHER_FONTS_ACCENTS STR_PUBLISHER_FONTS_ALL
+set 34d791282f9d44e5 f9233e90490dff20 829b2abf61a4d207
+web focusReadingEnabled STR_FOCUS_READING STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 f18aa25643dcb9d0
+web hyphenationEnabled STR_HYPHENATION STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 1f3bc54ad819a7ae
+web orientation STR_ORIENTATION STR_CAT_READER 1 0 0 0 0 0 0 0 STR_PORTRAIT STR_LANDSCAPE_CW STR_ORIENTATION_INVERTED STR_LANDSCAPE_CCW
+set 34d791282f9d44e5 f78467c47c402140 6fa7814c387a4363 5d836b43163c1d9e
+web extraParagraphSpacing STR_EXTRA_SPACING STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 f6335f5037b1c258
+web paragraphIndentSpaces STR_PARAGRAPH_INDENTATION STR_CAT_READER 2 0 0 0 0 0 5 1
+set 34d791282f9d44e5 9a09e0ec6278ca7e
+web textAntiAliasing STR_TEXT_AA STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 955f58263ffcb4a8
+web imageRendering STR_IMAGES STR_CAT_READER 1 0 0 0 0 0 0 0 STR_IMAGES_DISPLAY STR_IMAGES_PLACEHOLDER STR_IMAGES_SUPPRESS STR_IMAGES_DISPLAY_BW
+set 34d791282f9d44e5 0d83a6b795cb6b62 e62fbc46fbf991df bedbd1d66227b85c
+web readerMenuStyle STR_READER_MENU_STYLE STR_CAT_READER 1 0 0 0 0 0 0 0 STR_MENU_STYLE_LIST STR_MENU_STYLE_TOOLBAR
+set 34d791282f9d44e5 400597249b57acaa
+web dictionaryName STR_DICTIONARY STR_CAT_READER 1 0 0 0 0 0 0 0 "None" "de" "english" "ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+shown 0 1 2 0
+set 8b7d32994de4045e 722a1ddeddc412ef 9ef0f95aca1fb752 a3b08069e7f2ca02
+web vocabularyHistoryEnabled STR_SAVE_VOCABULARY_LOOKUPS STR_CAT_READER 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a2f1df3371f2d88a
+web sideButtonLayout STR_SIDE_BTN_LAYOUT STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_PREV_NEXT STR_NEXT_PREV STR_DISABLED STR_NEXT_NEXT STR_PREV_PREV
+set 34d791282f9d44e5 74863ea983005e08 cdca566f0f0d4713 1043e50261108836 490d92a9b5c51249
+web slideSwitchAction STR_SLIDE_SWITCH STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_FRONTLIGHT STR_NIGHT_MODE STR_TOUCH_READER_CONTROLS
+set 34d791282f9d44e5 8bc1a90fdbb5e77a e2abc0f787ce8a0f
+web touchReaderControls STR_TOUCH_READER_CONTROLS STR_CAT_CONTROLS 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 e0b1c95b18e44c1a
+web pageTurnGesture STR_NEXT_PAGE_GESTURE STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_TAP_AND_SWIPE STR_TAP_ONLY STR_SWIPE_ONLY STR_INVERTED_TAP STR_DISABLED
+set 34d791282f9d44e5 f03bee95c3dd945c be0ed64d071ca5f7 797333ba9b5cf56e 226906de809e82c1
+web previousPageGesture STR_PREV_PAGE_GESTURE STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_TAP_AND_SWIPE STR_TAP_ONLY STR_SWIPE_ONLY STR_INVERTED_TAP STR_DISABLED
+set 34d791282f9d44e5 247fd9a78e1db612 14282226ec9e273f 03d06aa64b1e986c f378b325a99f0999
+web sideButtonFollowOrientation STR_SIDE_BTN_FOLLOW_ORIENTATION STR_CAT_CONTROLS 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 51e4a06d0a10d6d0
+web longPressButtonBehavior STR_LONG_PRESS_BEHAVIOR STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_LONG_PRESS_BEHAVIOR_OFF STR_LONG_PRESS_BEHAVIOR_SKIP STR_LONG_PRESS_BEHAVIOR_ORIENTATION
+set 34d791282f9d44e5 cbae4d1ffd067882 bb8d70fdea4c288b
+web doublePwrBtn STR_POWER_DOUBLE_CLICK STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_BOOKMARK_OPTION=7 STR_KOSYNC=8 STR_READER_MENU=9 STR_FRONTLIGHT=10
+shown 0 1 2 3 4 5 0 6 7 8 9 0 0 0
+set 34d791282f9d44e5 73c068b0d934dc70 24dc51738e524243 7fa8458f4b63b8ae 78453cda56981e29 0b76884e686a0084 c9b1fedc5d8e2ca2 05f5e65bfab0647d 6b4a9412a3d46608 c68dde9bfb7f283b
+web shortPwrBtn STR_SHORT_PWR_BTN STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_IGNORE=0 STR_SLEEP=1 STR_PAGE_TURN=2 STR_FORCE_REFRESH=3 STR_FOOTNOTES=4 STR_CONFIRM=5 STR_BOOKMARK_OPTION=7 STR_KOSYNC=8 STR_READER_MENU=9
+shown 0 1 2 3 4 5 0 6 7 8 0 0 0 0
+set 34d791282f9d44e5 20d73d7f21767fb2 413138b86bb19a9b de174e7145d524b8 4480960a91f8ca01 1ec54a216e0f942e 9b808742d4de3664 358043a8b09120ed e1945caa03aba83a
+web tiltPageTurn STR_TILT_PAGE_TURN STR_CAT_CONTROLS 1 0 0 0 0 0 0 0 STR_STATE_OFF STR_NORMAL STR_INVERTED
+set 34d791282f9d44e5 7fac44aa934e83f4 9f2e2a23683ac6c7
+web pluginsEnabled STR_PLUGINS STR_NONE_OPT 0 1 0 0 0 0 0 0
+web pluginHubPromptHidden STR_PLUGIN_HUB STR_NONE_OPT 0 1 0 0 0 0 0 0
+web sleepTimeoutMinutes STR_TIME_TO_SLEEP STR_CAT_SYSTEM 2 0 0 0 0 1 31 1
+set 1cfd2df8655f9936 e81784a98e44f078
+web showHiddenFiles STR_SHOW_HIDDEN_FILES STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a4ac453fbab1bbd4
+web showFileExtensions STR_SHOW_FILE_EXTENSIONS STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 5d87eecee9e5ddb2
+web libraryUseMetadata STR_LIBRARY_USE_METADATA STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 8eb78a9b965584ba
+web libraryRecentOpenedOnly STR_LIBRARY_RECENT_OPENED_ONLY STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 a11f8076b8f8e93c
+web removeReadBooksFromRecents STR_REMOVE_READ_FROM_RECENTS STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 dc2f3a91e96c0064
+web moveFinishedToReadFolder STR_MOVE_FINISHED_TO_READ STR_CAT_SYSTEM 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 8170c716c61c45ea
+web opdsDownloadFolder STR_OPDS_DOWNLOAD_FOLDER STR_NONE_OPT 3 0 0 0 64 0 0 0
+set 4d1fe30739c37eb7 4541dc57ce921e98 313ac56b8e99be5c
+web opdsFilenameFormat STR_OPDS_FILENAME_FORMAT STR_NONE_OPT 1 0 0 0 0 0 0 0 STR_FMT_AUTHOR_TITLE STR_FMT_TITLE_AUTHOR STR_FMT_TITLE STR_FMT_SERVER_FILENAME
+set 34d791282f9d44e5 25358de532987a8a 9426e177444283fb b0de2a732d8e76e0
+web frontlightBrightness STR_BRIGHTNESS STR_FRONTLIGHT 2 0 0 0 0 0 100 5
+set 34d791282f9d44e5 648082ec63583459
+web frontlightWarmth STR_WARMTH STR_FRONTLIGHT 2 0 0 0 0 0 100 5
+set 34d791282f9d44e5 33aefaebaf68f3e1
+web frontlightOn STR_FRONTLIGHT STR_FRONTLIGHT 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 9bdd890ddce36dc2
+web koUsername STR_KOREADER_USERNAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koPassword STR_KOREADER_PASSWORD STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koServerUrl STR_SYNC_SERVER_URL STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader1Name STR_KOREADER_CUSTOM_HEADER_1_NAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader1Value STR_KOREADER_CUSTOM_HEADER_1_VALUE STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koHeader2Name STR_KOREADER_CUSTOM_HEADER_2_NAME STR_KOREADER_SYNC 3 0 0 0 0 0 0 0
+web koHeader2Value STR_KOREADER_CUSTOM_HEADER_2_VALUE STR_KOREADER_SYNC 3 0 1 0 0 0 0 0
+web koServerType STR_SERVER_TYPE STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_CROSSPOINT STR_KOSYNC_SERVER STR_OTHER
+web koMatchMethod STR_DOCUMENT_MATCHING STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_FILENAME STR_BINARY
+web koSendMetadata STR_SEND_METADATA STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web koSyncBehavior STR_SYNC_BEHAVIOR STR_KOREADER_SYNC 1 0 0 0 0 0 0 0 STR_ASK_EVERY_TIME STR_SMART_SYNC
+web koSyncClippings STR_SYNC_CLIPPINGS STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web koSyncOnSleep STR_SYNC_ON_SLEEP STR_KOREADER_SYNC 1 0 0 1 0 0 0 0 STR_STATE_OFF STR_STATE_ON
+web statusBarChapterPageCount STR_CHAPTER_PAGE_COUNT STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 03192ebfac0f1d20
+web statusBarBookProgressPercentage STR_BOOK_PROGRESS_PERCENTAGE STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 7c3d5b9d3c9949da
+web statusBarProgressBar STR_PROGRESS_BAR STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_BOOK STR_CHAPTER STR_HIDE
+set 34d791282f9d44e5 4af91b457c8eb4e8 5f522ed002f39653
+web statusBarProgressBarThickness STR_PROGRESS_BAR_THICKNESS STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_PROGRESS_BAR_THIN STR_PROGRESS_BAR_MEDIUM STR_PROGRESS_BAR_THICK
+set 34d791282f9d44e5 8743dc4bd7d50d72 1a91a5043e8b5d1b
+web statusBarTitle STR_TITLE STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_BOOK STR_CHAPTER STR_HIDE
+set 34d791282f9d44e5 d3204c3b2878a7b0 02b794961a7d4ec3
+web statusBarBattery STR_BATTERY STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 68757919c65002ca
+web xtcStatusBarMode STR_XTC_STATUS_BAR STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_HIDE STR_BOTTOM STR_TOP
+set 34d791282f9d44e5 5d77239f354d89f8 3bd64ede4130fe73
+web statusBarClock STR_CLOCK STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_HIDE STR_DIR_RIGHT STR_DIR_LEFT
+set 34d791282f9d44e5 a3fdb3c510675762 fe3830848626aabb
+web clockUtcOffsetQ STR_CLOCK STR_CUSTOMISE_STATUS_BAR 2 1 0 0 0 0 104 1
+web clockFormat STR_CLOCK_FORMAT STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_CLOCK_FORMAT_24H STR_CLOCK_FORMAT_12H
+set 34d791282f9d44e5 8f8eabd43b7e29fa
+web clockTimezone STR_TIMEZONE STR_CUSTOMISE_STATUS_BAR 2 1 0 0 0 0 255 1
+web clockDst STR_CLOCK_DST STR_CUSTOMISE_STATUS_BAR 1 0 0 0 0 0 0 0 STR_CLOCK_DST_AUTO STR_STATE_ON STR_STATE_OFF
+set 34d791282f9d44e5 d841c33bda43e412 e42a29823ea2605b
+web clockShowHeader STR_CLOCK_IN_HEADER STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 d0d01cccf0efe210
+web clockHasBeenSynced STR_CLOCK_SYNCED STR_CUSTOMISE_STATUS_BAR 0 0 0 0 0 0 0 0
+set 34d791282f9d44e5 4a7e055e1bf4856a
++ picco 3e6c8 files=0 ecf5bfb423f66ad9
++ picco 3e6c9 files=0 a96c2ea8ece39869
++ picco 3e6ca files=0 eb6fbeb5252daef9
++ picco 3e6cb files=0 e90d8634aa3ba0a9
++ picco 3e6cc files=0 0e39346bf4dd3cf9
++ picco 3e6cd files=0 a8d39ecafd7e85e9
++ picco 3e6ce files=0 2580201f3c117de1
++ picco 3e6cf files=0 38648115b20932e9
++ picco 3e6d8 files=0 794e00bf5f74c4f9
++ picco 3e6d9 files=0 c46639fbeeae1ae1
++ picco 3e6da files=0 7cda6d50fe214599
++ picco 3e6db files=0 d3944b853a386799
++ picco 3e6dc files=0 cdf97ec567e20141
++ picco 3e6dd files=0 c8e98d976ae02d11
++ picco 3e6de files=0 786e0ec6a7664581
++ picco 3e6df files=0 956da09bb7963209
++ picco 3e6c8 files=1 bbf8a26172577551
++ picco 3e6c9 files=1 1825fdc73bf88c09
++ picco 3e6ca files=1 d30b137dfd677241
++ picco 3e6cb files=1 4ef2a2511b63f9a9
++ picco 3e6cc files=1 600dea60561f1c71
++ picco 3e6cd files=1 bf2fa8d0f5643ba9
++ picco 3e6ce files=1 2b51816b58d73e19
++ picco 3e6cf files=1 271b4dbe7ba3a619
++ picco 3e6d8 files=1 045b7182e1921849
++ picco 3e6d9 files=1 ebf1fad05c80a0c9
++ picco 3e6da files=1 236061e3a4efdf31
++ picco 3e6db files=1 8ab9830c188674c9
++ picco 3e6dc files=1 a12994cc3f41d8c1
++ picco 3e6dd files=1 92698a54b7bad0e9
++ picco 3e6de files=1 c00969a1578326f9
++ picco 3e6df files=1 b52b1647548c1b99
++ picco 3f6e0 files=0 7238da23c945e715
++ picco 3f6e1 files=0 0620b800d2c42365
++ picco 3f6e2 files=0 304551b383928999
++ picco 3f6e3 files=0 c4d8acf3b98e74b9
++ picco 3f6e4 files=0 77a4622597bced8d
++ picco 3f6e5 files=0 43362b84502713cd
++ picco 3f6e6 files=0 f445f1524c85d601
++ picco 3f6e7 files=0 66f0e4f97a4d0c21
++ picco 3f6f0 files=0 40ef3784300a31f5
++ picco 3f6f1 files=0 1db69c9ef73d8e7d
++ picco 3f6f2 files=0 b4eb74f5f1d90961
++ picco 3f6f3 files=0 7971fa3f95bd9169
++ picco 3f6f4 files=0 2c21cda38fbedc2d
++ picco 3f6f5 files=0 7dcee7e23cd693ad
++ picco 3f6f6 files=0 b38e3af8ece3f151
++ picco 3f6f7 files=0 497905b9c5e500b9
++ picco 3f6e0 files=1 c370d5f72cd907bd
++ picco 3f6e1 files=1 03721b056ec26d25
++ picco 3f6e2 files=1 226fa9a463d01f41
++ picco 3f6e3 files=1 6b230101de558401
++ picco 3f6e4 files=1 e6d6f9e4eaa358d5
++ picco 3f6e5 files=1 23802ec9ecfb9d6d
++ picco 3f6e6 files=1 9fca7d71738681c9
++ picco 3f6e7 files=1 7bbefb8679361f89
++ picco 3f6f0 files=1 76c594e80831b695
++ picco 3f6f1 files=1 36ba23a6592ccc6d
++ picco 3f6f2 files=1 1c63943cd0f80b19
++ picco 3f6f3 files=1 eab7e84c9df9e799
++ picco 3f6f4 files=1 9beafdc74c775e4d
++ picco 3f6f5 files=1 331a37e60f4f81ed
++ picco 3f6f6 files=1 ace05b7e6bbf06a9
++ picco 3f6f7 files=1 68e871b6baffc539
++ picco 3e6c0 files=0 5fc6936d51c095a1
++ picco 3e6c1 files=0 463c9ae8cd15b0c1
++ picco 3e6c2 files=0 a5abbec150515a71
++ picco 3e6c3 files=0 bd61e400c27e32a1
++ picco 3e6c4 files=0 e5bad25894c09ae1
++ picco 3e6c5 files=0 1a97e7f377c39401
++ picco 3e6c6 files=0 50913614091d8909
++ picco 3e6c7 files=0 444cb92cf23538d9
++ picco 3e6d0 files=0 ff7f53ac00505d61
++ picco 3e6d1 files=0 8e7ce44bb96143b9
++ picco 3e6d2 files=0 487e00fc8160b071
++ picco 3e6d3 files=0 01099ffbcd447fd9
++ picco 3e6d4 files=0 44cb34b475b31a69
++ picco 3e6d5 files=0 4c69b1dc5ac27839
++ picco 3e6d6 files=0 a15a33c29c525929
++ picco 3e6d7 files=0 a409cf541f853ac1
++ picco 3e6c0 files=1 b2960df31ff16071
++ picco 3e6c1 files=1 01309ebada6d4fc9
++ picco 3e6c2 files=1 296470b33f7ae969
++ picco 3e6c3 files=1 e2f9c3c981d4e579
++ picco 3e6c4 files=1 1ba1835b2e1294c9
++ picco 3e6c5 files=1 d8d4f18240f58a91
++ picco 3e6c6 files=1 06c03332a9c1da71
++ picco 3e6c7 files=1 56653c11c4cd4831
++ picco 3e6d0 files=1 88937d440c786319
++ picco 3e6d1 files=1 1db7f1470d911a79
++ picco 3e6d2 files=1 4f1bb2dafcb899e9
++ picco 3e6d3 files=1 bd64a55287bbbe21
++ picco 3e6d4 files=1 36dc8faa4bf37879
++ picco 3e6d5 files=1 68a4c1f0549c68b1
++ picco 3e6d6 files=1 65001519bd1866e1
++ picco 3e6d7 files=1 6e600b2e6fda4339
+= onepage 30804 files=0 fa11b92a35552d9a
+= onepage 30804 files=1 5e02f6f6cf0cdd65
++ onepage 3e808 files=0 7d1cfe04f0578df5
++ onepage 3e809 files=0 eaa3abfe57e4fb95
++ onepage 3e80a files=0 3c25b7fe644e3bcd
++ onepage 3e80b files=0 441a88399d35bead
++ onepage 3e80c files=0 41504a32c67be30d
++ onepage 3e80d files=0 11f6dab4f23d60cd
++ onepage 3e80e files=0 233b1fca2781d62d
++ onepage 3e80f files=0 f0e4669f1b415d7d
++ onepage 3e818 files=0 2002ecf46e991cf5
++ onepage 3e819 files=0 e503cf826cb8104d
++ onepage 3e81a files=0 baee50de1b0c8695
++ onepage 3e81b files=0 6c2017d1ff2361f5
++ onepage 3e81c files=0 49b55cbf3d7355c5
++ onepage 3e81d files=0 0d69ec54b99e1a2d
++ onepage 3e81e files=0 c324447d60547235
++ onepage 3e81f files=0 b84a919f4a4b1505
++ onepage 3e808 files=1 e414d2bdf440fd15
++ onepage 3e809 files=1 e692fe6013b14175
++ onepage 3e80a files=1 9567f3c57fafc2dd
++ onepage 3e80b files=1 d0b315edbe549c8d
++ onepage 3e80c files=1 2d31207372d87975
++ onepage 3e80d files=1 b4f5ff44bfca1e8d
++ onepage 3e80e files=1 7aceab2f7cd04f05
++ onepage 3e80f files=1 7ee5f3321ed3dd65
++ onepage 3e818 files=1 b3374e77b26210e5
++ onepage 3e819 files=1 b11efaf5e54ab11d
++ onepage 3e81a files=1 f8da2ae846bf85d5
++ onepage 3e81b files=1 db667829e0242f15
++ onepage 3e81c files=1 af25ad5494958ebd
++ onepage 3e81d files=1 4fe17710749be41d
++ onepage 3e81e files=1 d1590fc488d610cd
++ onepage 3e81f files=1 22fdc5d90c8df71d
++ onepage 3f820 files=0 2aa83e584896c429
++ onepage 3f821 files=0 ed60d07776a33749
++ onepage 3f822 files=0 000f301f2bf94e95
++ onepage 3f823 files=0 9f0d69ad86392371
++ onepage 3f824 files=0 1963713434110799
++ onepage 3f825 files=0 6c473d00f1c75c79
++ onepage 3f826 files=0 13335f92093e0d1d
++ onepage 3f827 files=0 bbbd13710440b0b9
++ onepage 3f830 files=0 e7eecfaad30ce4c9
++ onepage 3f831 files=0 d0dbf5ff58e35341
++ onepage 3f832 files=0 98ee826f2913f4b5
++ onepage 3f833 files=0 6b384abfdf85dac1
++ onepage 3f834 files=0 5fc5c796fefa33d1
++ onepage 3f835 files=0 75311430f4c4aca1
++ onepage 3f836 files=0 08751246e8fbe20d
++ onepage 3f837 files=0 68d4cc10b78c5149
++ onepage 3f820 files=1 4c0b3367fd632321
++ onepage 3f821 files=1 cd14ee71d5122401
++ onepage 3f822 files=1 b301180dd9867b85
++ onepage 3f823 files=1 d2e549d0b3970271
++ onepage 3f824 files=1 20d6585d839c84d1
++ onepage 3f825 files=1 4f73f4d49cd40b01
++ onepage 3f826 files=1 f9c8da9c502b762d
++ onepage 3f827 files=1 c368fde512594eb9
++ onepage 3f830 files=1 f0811609d54c7db1
++ onepage 3f831 files=1 570e55c36991b8b9
++ onepage 3f832 files=1 c079964850850345
++ onepage 3f833 files=1 df4511656cf48321
++ onepage 3f834 files=1 41d16707d2d9e379
++ onepage 3f835 files=1 03a6f538f7daa899
++ onepage 3f836 files=1 2ba1e5d73706e30d
++ onepage 3f837 files=1 fe88a44c7abebd19
++ onepage 3e800 files=0 b28772f0db68f115
++ onepage 3e801 files=0 0235b2b5f8029f0d
++ onepage 3e802 files=0 0455dc2d0191593d
++ onepage 3e803 files=0 b119df4d4c25d8c5
++ onepage 3e804 files=0 7c85b2277f8aab8d
++ onepage 3e805 files=0 f559b9189710ff45
++ onepage 3e806 files=0 497a8dd72251dd45
++ onepage 3e807 files=0 eb2a9e6c7ffd3e25
++ onepage 3e810 files=0 770b219c41e369f5
++ onepage 3e811 files=0 e6d7d677ac4691cd
++ onepage 3e812 files=0 ba1838ac9ce3a40d
++ onepage 3e813 files=0 5e34d0c5896f4b25
++ onepage 3e814 files=0 230c09512edc4ea5
++ onepage 3e815 files=0 2beeb32a34d5c4ed
++ onepage 3e816 files=0 5a6b506589ceeaf5
++ onepage 3e817 files=0 4294513a583193a5
++ onepage 3e800 files=1 d6c06d180d7d832d
++ onepage 3e801 files=1 191fa43bedb43745
++ onepage 3e802 files=1 6b5fc548f29e89cd
++ onepage 3e803 files=1 c0930a38ab7c743d
++ onepage 3e804 files=1 70d219b6e55183ad
++ onepage 3e805 files=1 8bb7a3ae9edc845d
++ onepage 3e806 files=1 5d13ed93d7618b4d
++ onepage 3e807 files=1 dee51a8afc53df15
++ onepage 3e810 files=1 2f5df0c93a0f251d
++ onepage 3e811 files=1 74cdd235f61ccd55
++ onepage 3e812 files=1 1db0741754e53bfd
++ onepage 3e813 files=1 53a982bbf04b633d
++ onepage 3e814 files=1 811bd6d333d41f45
++ onepage 3e815 files=1 2ee1b6acd51cc615
++ onepage 3e816 files=1 263fe2071657f30d
++ onepage 3e817 files=1 87f5ff9dcd216945

@@ -1,0 +1,136 @@
+{
+  "files": [
+    {
+      "file": "CrossPointSettings.cpp.txt",
+      "source": "src/CrossPointSettings.cpp",
+      "revision": "6d07ff598d3313bc2b78b4d09414ccc3e03ff583",
+      "sha256": "b50a4fea7b29b1b314b1cdc9036f9bd91bc789f84492e338d2d75257a383489c",
+      "bytes": 11976,
+      "consumers": [
+        "test/settings_table/run.py"
+      ],
+      "retirement": "Remove when the settings table is retired or deliberately changed against this parent."
+    },
+    {
+      "file": "CrossPointSettings.h.txt",
+      "source": "src/CrossPointSettings.h",
+      "revision": "6d07ff598d3313bc2b78b4d09414ccc3e03ff583",
+      "sha256": "5c531c0c35eff9b8b2f341ef109efecfb59e42672217beb312d312daa11478f1",
+      "bytes": 21445,
+      "consumers": [
+        "test/settings_table/run.py"
+      ],
+      "retirement": "Remove when the settings table is retired or deliberately changed against this parent."
+    },
+    {
+      "file": "HomeButtonSettings.h.txt",
+      "source": "src/HomeButtonSettings.h",
+      "revision": "6d07ff598d3313bc2b78b4d09414ccc3e03ff583",
+      "sha256": "35563c4ae71c38885004cb3e63e74e88278703689e3cef840271ada4fabf3a1d",
+      "bytes": 1848,
+      "consumers": [
+        "test/settings_table/run.py"
+      ],
+      "retirement": "Remove when the settings table is retired or deliberately changed against this parent."
+    },
+    {
+      "file": "ReaderFontSizes.cpp.txt",
+      "source": "src/ReaderFontSizes.cpp",
+      "revision": "6d07ff598d3313bc2b78b4d09414ccc3e03ff583",
+      "sha256": "29e49b9a7a7453e3be08b40bf16fd488216627397279a6d0a68b8634f077cf5f",
+      "bytes": 1943,
+      "consumers": [
+        "test/settings_table/run.py"
+      ],
+      "retirement": "Remove when the settings table is retired or deliberately changed against this parent."
+    },
+    {
+      "file": "SettingsActivity.cpp.txt",
+      "source": "src/activities/settings/SettingsActivity.cpp",
+      "revision": "6d07ff598d3313bc2b78b4d09414ccc3e03ff583",
+      "sha256": "4ab8d497891abc776fca20a8376f1f198acdc911b70653025abbb4d9dee11105",
+      "bytes": 14163,
+      "consumers": [
+        "test/settings_table/run.py"
+      ],
+      "retirement": "Remove when the settings table is retired or deliberately changed against this parent."
+    },
+    {
+      "file": "SettingsActivity.h.txt",
+      "source": "src/activities/settings/SettingsActivity.h",
+      "revision": "6d07ff598d3313bc2b78b4d09414ccc3e03ff583",
+      "sha256": "9943c24e7de6693b33c1b9335c5d81bcfc6a23b6e35f68f8fa4e1ac1d53e6828",
+      "bytes": 5559,
+      "consumers": [
+        "test/settings_table/run.py"
+      ],
+      "retirement": "Remove when the settings table is retired or deliberately changed against this parent."
+    },
+    {
+      "file": "SettingsList.cpp.txt",
+      "source": "src/SettingsList.cpp",
+      "revision": "6d07ff598d3313bc2b78b4d09414ccc3e03ff583",
+      "sha256": "3023aca2da0daf7debcc339a157d39fd924bff3a55750c7061ef7c95a8a10333",
+      "bytes": 27693,
+      "consumers": [
+        "test/settings_table/run.py"
+      ],
+      "retirement": "Remove when the settings table is retired or deliberately changed against this parent."
+    },
+    {
+      "file": "SettingsList.h.txt",
+      "source": "src/SettingsList.h",
+      "revision": "6d07ff598d3313bc2b78b4d09414ccc3e03ff583",
+      "sha256": "82cb3173b7c41d06b19b5b5bed2b2bbf2f479d227114f0e60548ab5781f8b87f",
+      "bytes": 20090,
+      "consumers": [
+        "test/settings_table/run.py"
+      ],
+      "retirement": "Remove when the settings table is retired or deliberately changed against this parent."
+    },
+    {
+      "file": "SettingsSection.h.txt",
+      "source": "src/activities/settings/SettingsSection.h",
+      "revision": "6d07ff598d3313bc2b78b4d09414ccc3e03ff583",
+      "sha256": "26da062a005064bdabcf7639d03a9acb22e8282f97793ecd8f7ba0de6e44e3f8",
+      "bytes": 626,
+      "consumers": [
+        "test/settings_table/run.py"
+      ],
+      "retirement": "Remove when the settings table is retired or deliberately changed against this parent."
+    },
+    {
+      "file": "SlideSwitch.h.txt",
+      "source": "src/util/SlideSwitch.h",
+      "revision": "6d07ff598d3313bc2b78b4d09414ccc3e03ff583",
+      "sha256": "1bad7d1a97477ef9a8b19c710e56e1cc4b65a139c15ad5cfd96de7a4154c79aa",
+      "bytes": 391,
+      "consumers": [
+        "test/settings_table/run.py"
+      ],
+      "retirement": "Remove when the settings table is retired or deliberately changed against this parent."
+    },
+    {
+      "file": "WebPhysical.cpp.txt",
+      "source": "src/network/WebPhysical.cpp",
+      "revision": "6d07ff598d3313bc2b78b4d09414ccc3e03ff583",
+      "sha256": "349be9ee2ec064c85c35814254cc5e4cb2c257a0522bcd52471776e2254d9239",
+      "bytes": 35670,
+      "consumers": [
+        "test/settings_table/run.py"
+      ],
+      "retirement": "Remove when the settings table is retired or deliberately changed against this parent."
+    },
+    {
+      "file": "xp_section.h.txt",
+      "source": "rust/crates/xp-ffi/include/xp_section.h",
+      "revision": "6d07ff598d3313bc2b78b4d09414ccc3e03ff583",
+      "sha256": "5a3f1c07d85c7788eb96b25c78b98c2eb17dd576cc84c93abe15a75255c9200e",
+      "bytes": 2890,
+      "consumers": [
+        "test/settings_table/run.py"
+      ],
+      "retirement": "Remove when the settings table is retired or deliberately changed against this parent."
+    }
+  ]
+}

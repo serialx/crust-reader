@@ -27,7 +27,12 @@
     "core": 4490.3,
     "recorded": 21389.0
   },
-  "unmeasured": [],
+  "unmeasured": [
+    "x3-o0-d0-indic-nested",
+    "x3-o0-d1-indic-nested",
+    "x4-o0-d0-indic-nested",
+    "x4-o0-d1-indic-nested"
+  ],
   "groups": {
     "bluetooth": "70b0ec6c5eba2a3d",
     "bookmarks": "d6797a373009bb60",
@@ -185,6 +190,7 @@
     "indic-builtin": "75a960b2ff14ab29",
     "indic-font": "a2ebeecbe219deef",
     "indic-large-font": "f809abd2375e16a2",
+    "indic-nested": "858f642e09c8f14c",
     "keyboard-layers": "208aefa4ada19f2e",
     "koreader": "79222f45f035b328",
     "koreader-auth": "7680989e769918d3",
@@ -320,6 +326,7 @@
     "x3-o0-d0-image-cover",
     "x3-o0-d0-image-png",
     "x3-o0-d0-indic-font",
+    "x3-o0-d0-indic-nested",
     "x3-o0-d0-koreader-auth",
     "x3-o0-d0-koreader-t2",
     "x3-o0-d0-library",
@@ -456,6 +463,7 @@
     "x3-o0-d1-image-png",
     "x3-o0-d1-indic-builtin",
     "x3-o0-d1-indic-large-font",
+    "x3-o0-d1-indic-nested",
     "x3-o0-d1-keyboard-layers-t2",
     "x3-o0-d1-koreader-t3",
     "x3-o0-d1-library-open",
@@ -591,6 +599,7 @@
     "x4-o0-d0-image-navigation",
     "x4-o0-d0-indic-builtin",
     "x4-o0-d0-indic-font",
+    "x4-o0-d0-indic-nested",
     "x4-o0-d0-koreader-t0",
     "x4-o0-d0-library",
     "x4-o0-d0-library-remove",
@@ -741,6 +750,7 @@
     "x4-o0-d1-indic-builtin",
     "x4-o0-d1-indic-font",
     "x4-o0-d1-indic-large-font",
+    "x4-o0-d1-indic-nested",
     "x4-o0-d1-keyboard-layers",
     "x4-o0-d1-koreader-auth",
     "x4-o0-d1-library",

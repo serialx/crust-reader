@@ -10,7 +10,7 @@ import zlib
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parents[1]
-HEAP_TABLES = 16 * 1024  # kMaxHeapSource in lib/EpdFont/ComplexShaper.cpp: a C3 board refuses larger shaping tables.
+HEAP_TABLES = 16 * 1024  # kMaxHeapSource in lib/EpdFont/ComplexShaper.cpp: a C3 board needs its flash slots for larger shaping tables.
 INDIC_FONT = Path(__file__).resolve().parent / 'fonts/IndicTest_14.cpfont.gz'
 INDIC_LANGUAGE = 'mr'  # Marathi has its own forms of two letters in this text, U+0932 and U+0936.
 INDIC_FILE, INDIC_CHAPTER = 'मराठी पुस्तक', 'प्रार्थना'
@@ -36,6 +36,12 @@ INDIC_PAGES = [
      [('b i', 'ක්\u200dෂ, කි, කූ')],
      [('', 'निरन्तरान्धकारितदिगन्तरकन्दलदमन्दसुधारसबिन्दुसान्द्रतरघनाघनवृन्द')]],
 ]
+# A Telugu book. Its font has a lookup that starts a lookup that starts another one, for the sign below a letter
+# in the first word of the file name and in most other words. After a change make a new font with indic_font.py.
+NESTED_FONT = Path(__file__).resolve().parent / 'fonts/IndicNested_14.cpfont.gz'
+NESTED_FILE, NESTED_CHAPTER = 'ప్రేమ శ్రీ ఆంధ్రప్రదేశ్', 'ప్రార్థన'
+NESTED_PAGE = ['ఇది ఒక చిన్న తెలుగు పుస్తకం.', 'శ్రీ కృష్ణ ప్రార్థన, క్షేత్రం, రాష్ట్రం, స్త్రీ.',
+               'ముఖ్యమంత్రి కార్యక్రమం ఆంధ్రప్రదేశ్ స్వాతంత్ర్యం.', 'బ్రహ్మ, ప్రేమ, కైలాసం, సౌందర్యం.']
 
 
 def epub(path, title="UI Oracle", chapter="First chapter", *, cover=None):
@@ -182,6 +188,17 @@ def indic_text(tags):
     return ' '.join(text for style, text in [('', INDIC_FILE), ('', INDIC_CHAPTER), *runs] if style == tags)
 
 
+def nested_text():
+    return ' '.join([NESTED_FILE, NESTED_CHAPTER, *NESTED_PAGE])
+
+
+def nested_book(files):
+    head = files['one.xhtml'].split(b'<body>')[0]
+    files['one.xhtml'] = head + ('<body>' + ''.join(f'<p>{text}</p>' for text in NESTED_PAGE) + '</body></html>').encode()
+    files['nav.xhtml'] = files['nav.xhtml'].replace(b'First chapter', NESTED_CHAPTER.encode())
+    files['book.opf'] = files['book.opf'].replace(b'>en</dc:language>', b'>te</dc:language>')
+
+
 def indic_book(files):
     def styled(tags, text):
         for tag in tags.split():
@@ -252,19 +269,21 @@ def extend(root, assets, extra):
         for size in (14,) if name == 'sd-font' else (8, 10, 12):
             (folder / f'NotoSans_{size}.cpfont').write_bytes(data)
         return [(folder, '/.fonts')]
-    elif name == 'indic-book':
-        edit_epub(book, indic_book)
-        assets[assets.index((book, '/'))] = (book.rename(root / (INDIC_FILE + '.epub')), '/')
-    elif name in ('indic-font', 'indic-large-font'):
-        folder = root / 'IndicTest'
+    elif name in ('indic-book', 'nested-book'):
+        edit, title = (indic_book, INDIC_FILE) if name == 'indic-book' else (nested_book, NESTED_FILE)
+        edit_epub(book, edit)
+        assets[assets.index((book, '/'))] = (book.rename(root / (title + '.epub')), '/')
+    elif name in ('indic-font', 'indic-large-font', 'nested-font'):
+        source, family = (NESTED_FONT, 'IndicNested') if name == 'nested-font' else (INDIC_FONT, 'IndicTest')
+        folder = root / family
         folder.mkdir()
-        with gzip.open(INDIC_FONT) as font:
+        with gzip.open(source) as font:
             data = font.read()
         if name == 'indic-large-font':
             data = large_tables(data)
         # The interface asks for its three sizes by file name.
         for size in (8, 10, 12, 14):
-            (folder / f'IndicTest_{size}.cpfont').write_bytes(data)
+            (folder / f'{family}_{size}.cpfont').write_bytes(data)
         return [(folder, '/.fonts')]
     elif name == 'blocked':  # a save of this settings file fails: a folder has the name of its temporary file
         folder = root / (value + '.tmp')

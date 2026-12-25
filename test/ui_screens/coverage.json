@@ -212,7 +212,8 @@
         "files-open",
         "files-open-sd-ui-font",
         "firmware-error",
-        "indic-font"
+        "indic-font",
+        "indic-nested"
       ],
       "activity": "FileBrowser"
     },
@@ -351,7 +352,8 @@
         "dictionary-pages",
         "sd-font-clip",
         "sd-font-dictionary",
-        "overlay-lookup"
+        "overlay-lookup",
+        "indic-nested"
       ],
       "activity": "ClipSelection"
     },
@@ -415,7 +417,8 @@
         "overlay-end-book",
         "indic-builtin",
         "indic-font",
-        "indic-large-font"
+        "indic-large-font",
+        "indic-nested"
       ],
       "activity": "EpubReader"
     },

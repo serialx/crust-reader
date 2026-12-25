@@ -2,9 +2,11 @@ Copyright 2022 The Noto Project Authors (https://github.com/notofonts/devanagari
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/malayalam)
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tamil)
 Copyright 2022 The Noto Project Authors (https://github.com/notofonts/sinhala)
+Copyright 2022 The Noto Project Authors (https://github.com/notofonts/telugu)
 
 IndicTest_14.cpfont.gz holds subsets of Noto Sans Devanagari, Malayalam, Tamil
-and Sinhala (Regular), built by ../indic_font.py.
+and Sinhala (Regular), built by ../indic_font.py. IndicNested_14.cpfont.gz holds a
+subset of Noto Sans Telugu (Regular), built by the same script.
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

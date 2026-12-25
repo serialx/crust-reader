@@ -607,7 +607,8 @@ class StoreTests(unittest.TestCase):
         self.gdb.write_text("#!/bin/sh\necho GDB 2\n")
         misses("gdb")
         # The fonts that fixtures.py puts on the card. It must name each file in one string.
-        for name in ("test/text_golden/fonts/NotoSans_14.cpfont.gz", "test/ui_screens/fonts/IndicTest_14.cpfont.gz"):
+        for name in ("test/text_golden/fonts/NotoSans_14.cpfont.gz", "test/ui_screens/fonts/IndicTest_14.cpfont.gz",
+                     "test/ui_screens/fonts/IndicNested_14.cpfont.gz"):
             self.assertIn(name, gate_store.harness_files())
         for name in gate_store.harness_files():
             path = self.tree / name

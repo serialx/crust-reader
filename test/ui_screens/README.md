@@ -54,9 +54,9 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 233 groups. Clock runs only on X3 because X4 lacks
-the RTC settings entry. The default matrix has 996 board and polarity cases,
-expanding to 1,392 runs and 2,906 screenshots with orientation variants.
+The current suite has 234 groups. Clock runs only on X3 because X4 lacks
+the RTC settings entry. The default matrix has 1,000 board and polarity cases,
+expanding to 1,396 runs and 2,918 screenshots with orientation variants.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -125,23 +125,25 @@ Five groups reach painters that no case executed in step 45.
   compare the panel bytes too. Images before step 45 do not have the function that
   the debugger stops at.
 
-Three groups open a Marathi book. No other case has Indic text or runs the code that
-joins Indic letters.
+Four groups open a book with Indic text. No other case runs the code that joins Indic
+letters. The first three open a Marathi book.
 
-- `indic-font` has a card font whose shaping tables are small enough for a C3 board, at
+- `indic-font` has a card font whose shaping tables also fit the heap of a C3 board, at
   most 16 KB for each style. It shows the file list and two pages with joined letters in
   Devanagari, Malayalam, Tamil and Sinhala.
-- `indic-large-font` has the same font with tables of a little more than 16 KB. The board
-  does not load them. It moves vowel signs to the correct side of their letters, but
-  joins no letters and lets some marks stand beside their letters.
+- `indic-large-font` has the same font with tables of a little more than 16 KB. A C3
+  board can use them only from its flash slots. A refused table shows as letters that
+  are not joined.
 - `indic-builtin` has no card font. The built-in font has no Indic letters, so the pages
   show question-mark boxes.
+- `indic-nested` has a Telugu book and a font whose lookups start each other two levels
+  deep, the deepest use of the stack by a Noto font. It shows the file list, a page and
+  the word selection.
 
-The pages use the Marathi forms of the letters U+0932 and U+0936, and the card font also
-draws the names of the file and the chapter. The pictures of `indic-font` and
-`indic-builtin` are as in CrossPoint 2.1.0. Those of `indic-large-font` record the text as
-it is, not as it should be: CrossPoint 2.1.0 joins the letters with the large tables too.
-A repair of this must change the pictures.
+The pages of the Marathi book use the Marathi forms of the letters U+0932 and U+0936, and the card font also
+draws the names of the file and the chapter. The pictures of all four groups are as in
+CrossPoint 2.1.0. Each run starts with an empty flash, so the font is copied to flash
+slots first. No case restarts the board and reuses a slot.
 
 `sd-font-clip` selects words with an SD font on pages whose glyphs the next page
 does not have, after the idle prewarm of that next page. `capture.py` also
@@ -171,7 +173,7 @@ every combination of settings. In particular:
 - Dictionary lookup/index busy paints are traversed but are not separate settled
   goldens. Misses, allocation failures, corrupted caches, failed writes, every
   intermediate loading paint, and all touch/remapping paths are not exhaustively
-  injected. English text, synthetic content and one Indic book define the text scope.
+  injected. English text, synthetic content and two Indic books define the text scope.
 
 Use the inventory before treating a passing comparison as coverage of a new UI
 path. Add a named state and repeat both complete captures when extending it.
@@ -453,8 +455,9 @@ case executes on one `ui_oracle` image with a small QEMU plugin
 The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts. The first set, for step 39,
 had 501 of 1,893 cases and 22 % of the recorded time. The set for step 46 comes
-from a new recording and has 567 of 1,729 cases and 21 %. The three `indic-*`
-groups were recorded later on the same image. No case is `unmeasured`.
+from a new recording and has 567 of 1,729 cases and 21 %. Three `indic-*`
+groups were recorded later on the same image. The four cases of `indic-nested` are
+`unmeasured`, so the set now has 571 of 1,733 cases.
 
 **What is weaker.** The set repeats code, not states. A fault that needs a rare
 combination of theme, orientation, polarity and data, and no other code block,
@@ -617,8 +620,8 @@ additional local scripts, includes and external runner fixtures separately.
   and [ABI sources](../../rust/crates/xp-ffi/build.rs#L143).
 - The oracle includes UiUpdateOracle.cpp and oracle_flags.py from
   test/ui_updates. Keep both, all of test/ui_screens and test/panel_reference,
-  the capture driver, and [card fixture inputs](fixtures.py#L133) at lines
-  133, 379 and 386 in scope. This includes the generated device fixtures,
+  the capture driver, and [card fixture inputs](fixtures.py#L139) at lines
+  139, 398 and 405 in scope. This includes the generated device fixtures,
   image corpus and XTC generator.
 - [gate.py](../../scripts/gate.py#L212) invokes PlatformIO and
   [runs captures](../../scripts/gate.py#L349) on a snapshot. The source
@@ -797,7 +800,7 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 6,380 runs.
+expands each selected group. Without a group filter it requests 6,400 runs.
 `matrix.py` and `assemble.py` also accept `--themes`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 
@@ -1065,8 +1068,9 @@ protected text.
 
 The card font of the `indic-*` groups is `fonts/IndicTest_14.cpfont.gz`. Its four styles are
 Noto Sans Devanagari 2.007, Malayalam 2.104, Tamil 2.004 and Sinhala 3.000, cut down to the
-text in [fixtures.py](fixtures.py). After a change of that text make the font again. Copy
-the four files `fonts/NotoSans*/hinted/ttf/NotoSans*-Regular.ttf` of
+text in [fixtures.py](fixtures.py). `fonts/IndicNested_14.cpfont.gz` is Noto Sans Telugu 2.005,
+cut down in the same way. After a change of a text make the fonts again. Copy
+the five files `fonts/NotoSans*/hinted/ttf/NotoSans*-Regular.ttf` of
 [notofonts.github.io](https://github.com/notofonts/notofonts.github.io/tree/1409e184a48efb0d93ce4513f9ae5b4e07716afd)
 to one folder and run [indic_font.py](indic_font.py):
 
@@ -1075,7 +1079,7 @@ pip install fonttools uharfbuzz freetype-py
 python3 test/ui_screens/indic_font.py FOLDER_WITH_THE_TTF_FILES
 ```
 
-The file in the repository was made with FreeType 2.13.2, fontTools 4.69.1 and uharfbuzz
+The files in the repository were made with FreeType 2.13.2, fontTools 4.69.1 and uharfbuzz
 0.57.0. With these versions the result has the same bytes.
 
 A group with `panel` runs on another production panel of its one board: `uc8179`

@@ -7,8 +7,9 @@ Today Crust uses both Rust and C++.
 Crust code does not go to CrossPoint as it is. Fixes and ideas from here may
 reach CrossPoint as separate contributions.
 
-The [Crust pre-release](https://github.com/serialx/crust-reader/releases) is for testing.
-**There is no stable release yet.** The updater does not offer pre-releases.
+The [Crust releases](https://github.com/serialx/crust-reader/releases) are normal
+GitHub releases, and the updater on the reader offers them. They are still part
+of the experiment. The updater does not offer pre-releases (tags that end in `rc`).
 There is no fixed schedule for following a new CrossPoint release.
 
 ## What this project is for
@@ -74,8 +75,8 @@ Regressions:
 - **Home to Library is slower**: 710 ms against 638 ms (72 ms slower, 11.3%).
 - **Opening the keyboard is slower**: 587 ms against 556 ms (31 ms slower, 5.6%).
 - **Opening a BMP is slower**: 4,224 ms against 4,013 ms (211 ms slower, 5.3%).
-- **The firmware image is larger**: the 2.1.0-crust.7 X3/X4 release image is
-  5,751,792 bytes against 5,446,960 bytes for CrossPoint 2.1.0. It uses 87.8%
+- **The firmware image is larger**: the 2.1.0-crust.8 X3/X4 release image is
+  5,744,624 bytes against 5,446,960 bytes for CrossPoint 2.1.0. It uses 87.7%
   of the application slot against 83.1%.
 - **The image viewer could not open PNG and JPEG files**: in
   2.1.0-crust.1 and 2.1.0-crust.2, it showed "Cannot open file" for PNG
@@ -115,6 +116,10 @@ Regressions:
 - **Lists with Indic names and Indic chapters were slower than in CrossPoint**:
   up to 2.1.0-crust.6, one move in a list of Hindi names took 1,330.5 ms on one
   X3. This is repaired in 2.1.0-crust.7: the same move takes 483.5 ms.
+- **Some Indic fonts did not join letters**: in 2.1.0-crust.6 and 2.1.0-crust.7,
+  the X3 and X4 did not join letters with fonts whose lookups nest three to eight
+  levels deep. This is repaired in 2.1.0-crust.8. The Noto download fonts were
+  not affected.
 
 ## Devices
 
@@ -125,7 +130,7 @@ has passed a short smoke test; the others have not been checked on hardware.
 ## Installing
 
 For an X3 or X4, download the file ending in `-x3-x4.bin` from the
-[pre-release](https://github.com/serialx/crust-reader/releases) or
+[latest release](https://github.com/serialx/crust-reader/releases/latest) or
 [build it from source](#development-quick-start).
 CrossPoint's web installer installs CrossPoint.
 

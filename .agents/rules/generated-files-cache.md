@@ -137,7 +137,7 @@ See `src/vocabulary/VocabularyStore.h:20`, `lib/Epub/Epub.cpp:58`.
 Boards without PSRAM copy the shaping tables of a `.cpfont` file to raw slots in the
 `spiffs` flash partition and map them. Boards with PSRAM keep them in memory. The
 maintainer approved the flash copy on 2026-12-25.
-See `src/FontShaping.cpp:121`, `lib/EpdFont/FlashBlobCache.cpp:4`,
+See `src/FontShaping.cpp:42`, `lib/EpdFont/FlashBlobCache.cpp:4`,
 `lib/EpdFont/FlashBlobCache.cpp:171`.
 
 The directory and the slots have the format of CrossPoint 2.1.0, so each firmware can use

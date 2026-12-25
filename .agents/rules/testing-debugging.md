@@ -348,7 +348,7 @@ at least once, and each group at least once on each board.
 - **This is weaker than the full matrix.** A fault that needs a rare
   combination of state and no new code can pass the step and appear only at
   the release. The supplement families (launch, update, sleep, wake, web and
-  the others) have only 47 lane cases, which reach each recorded function once.
+  the others) have only 51 lane cases, which reach each recorded function once.
   If you do not name a family, only its guards, lane cases and slice run. The
   selector prints the runner of each case. Do not skip the lane cases. The rules above for service, session,
   timing, sleep, power and storage changes still apply: name those families.

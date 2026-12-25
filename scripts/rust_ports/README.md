@@ -315,7 +315,7 @@ across toolbar and nested reader menu and percentage dialogs; and keyboard
 composition over lists, deferred pixel release and rebuilding on input screens
 outside sleep. Tests would need to recheck every named non-sleep consumer,
 including screenshots and popup teardown, the four sleep replay probes, a fresh
-linked audit and an X3 and X4 emulator comparison with heap numbers. Hardware
+linked audit and an X3 emulator comparison with heap numbers. Hardware
 checks would repeat the sleep and wake matrix.
 
 ### Physical leaves (`physical`, 28 lines, 82 pairs)

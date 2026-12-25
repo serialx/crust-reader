@@ -1,8 +1,9 @@
 # How Crust differs from CrossPoint
 
 Compare a Crust release with the CrossPoint version before `-crust` in its tag.
-The Crust pre-release is for testing. There is no stable release yet.
-The updater does not offer pre-releases.
+Crust releases are normal GitHub releases, and the updater offers them.
+They are still part of an experiment. The updater does not offer pre-releases
+(tags that end in `rc`).
 The [compatibility goal](../README.md#compatibility-goal) covers
 books, reading positions, settings and the SD-card layout.
 
@@ -99,6 +100,18 @@ soon after one is pressed. A press of Back of 60 ms or longer always leaves the
 page, and the power button works as on every other page. While the reader is busy
 with a request, for example a download, it can still miss a press.
 
+This is a difference from CrossPoint 2.1.0 since 2.1.0-crust.8. Lost presses in
+the emulator on the X3, both pages together:
+
+| Press | 2.1.0-crust.7 | 2.1.0-crust.8 |
+| --- | ---: | ---: |
+| Back, 80 ms | 18 of 20 | 0 of 40 |
+| Power button, 150 ms and 600 ms | 27 of 80 | 0 of 80 |
+
+The host tests in
+[`rust/crates/xp-ui/tests/transfer_back.rs`](../rust/crates/xp-ui/tests/transfer_back.rs)
+run the loops of both pages.
+
 If you answer “Save password for next time?” with Back, the page opens and stays
 open. By source reading, the release of that press can close it in CrossPoint 2.1.0.
 
@@ -150,7 +163,18 @@ The rewrite is gradual. The [Rust crates](../rust/crates/) divide the work as fo
 C++ still handles hardware access through the FreeInk SDK, physical file reads
 and writes, the render task and parts of image and font handling.
 Since 2.1.0-crust.5 Rust also draws the lists, option popups, keyboard, messages
-and update screens. The old C++ code for lists is removed. The
+and update screens. The old C++ code for lists is removed.
+Since 2.1.0-crust.8 three more parts are in Rust, and their C++ code is no longer
+in the firmware:
+
+- the table of all settings, with loading, saving and the web settings page
+  ([`settings/table.rs`](../rust/crates/xp-ui/src/settings/table.rs));
+- reading and converting BMP pictures, and the page memory of the picture viewer
+  ([`image/bmp.rs`](../rust/crates/xp-core/src/image/bmp.rs),
+  [`viewer/page.rs`](../rust/crates/xp-ffi/src/app/viewer/page.rs));
+- the shaper for Indic text ([`xp-shape`](../rust/crates/xp-shape/)).
+
+The
 [image viewer](../src/activities/util/ViewerBands.cpp) and its
 [question](../src/activities/util/ConfirmationActivity.cpp) still draw through
 a small C++ recorder.
@@ -195,11 +219,14 @@ keep a full framebuffer in external RAM.
   emulator CrossPoint 2.1.0 restarts on the X3 and X4 with a font that uses all of
   them, because each level needs stack. Crust needs no stack for them and joins the
   letters (`indic-deep` in `test/ui_screens/screens.json`). The Noto download fonts
-  use two levels at most.
+  use two levels at most. This is so since 2.1.0-crust.8. In 2.1.0-crust.6 and
+  2.1.0-crust.7, Crust on the X3 and X4 did not join letters with a font that
+  nests three to eight levels deep.
 - **A font with a damaged character map does not stop the reader.** With exactly
   2,147,483,648 groups in a character map of format 12 or 13, the search in
   CrossPoint 2.1.0 (`Face::nominalGlyph` in `lib/OtShaper/OtFace.cpp`) computes a
-  number that does not fit, and the reader can hang. Crust finds no letter in such
+  number that does not fit, and the reader can hang. 2.1.0-crust.7 had the same
+  code. Since 2.1.0-crust.8, Crust finds no letter in such
   a map and draws the text with letters that are not joined
   (`a_font_with_two_to_the_31_groups_returns` in `test/shape_diff/tests/service.rs`).
 - **Pages that an older Crust stored are not shaped again.** Up to
@@ -321,7 +348,10 @@ CrossPoint restarts the device when it runs out of memory while it prepares
 the list of settings for the web settings page. Crust answers with the error
 "Out of memory" (status 503), and the page shows it. This is the same when
 the page loads the settings and when it saves them. No setting is changed or
-saved, and the device keeps running.
+saved, and the device keeps running (`rust/crates/xp-ffi/src/web/config.rs`; the
+test is in [`test/settings_table`](../test/settings_table/)). This is so since
+2.1.0-crust.8. Before, the page was empty, or a save changed nothing and still
+reported success.
 
 ## Opening catalog details when memory runs out
 
@@ -363,8 +393,11 @@ and 83.1% for CrossPoint 2.1.0.
 Later release images are **5,726,992 bytes** for Crust 2.1.0-crust.3 (87.4% of
 the slot), **5,742,016 bytes** for Crust 2.1.0-crust.4 (87.6%),
 **5,747,056 bytes** for Crust 2.1.0-crust.5 (87.7%),
-**5,750,288 bytes** for Crust 2.1.0-crust.6 (87.7%) and
-**5,751,792 bytes** for Crust 2.1.0-crust.7 (87.8%).
+**5,750,288 bytes** for Crust 2.1.0-crust.6 (87.7%),
+**5,751,792 bytes** for Crust 2.1.0-crust.7 (87.8%) and
+**5,744,624 bytes** for Crust 2.1.0-crust.8 (87.7%). The sizes since 2.1.0-crust.5
+are of builds on a Mac. A published file is built on Linux and can differ by a few
+hundred bytes: for 2.1.0-crust.7 it has 5,751,616 bytes.
 
 ### X3 memory and speed, 2026-12-21
 
@@ -553,6 +586,16 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   firmware in the "spiffs" flash partition is overwritten, as in CrossPoint 2.1.0.
   A book that mixes three or more styles with large shaping tables prepares its
   fonts more often than in CrossPoint 2.1.0. See [Indic text](#indic-text).
+- When the reading font changes, Crust keeps the prepared Indic fonts of the old
+  one, up to about 7.6 KB, until memory is short, the interface font changes or a
+  file transfer starts. No wrong letters were seen.
+- In the emulator, the X4 with its usual SSD1677 panel shows gray pictures with
+  light and dark swapped. With the UC8179 panel of the X4, the same firmware shows
+  them right, and so does the X3. This is older than 2.1.0-crust.8. An earlier
+  check found the cause in the panel model of the emulator. It was not checked on
+  a real X4.
+- Since 2.1.0-crust.8, releases are compared with the previous release in the
+  emulator on the X3 only. The X4 uses the same image; its cases are run on request.
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

@@ -222,7 +222,9 @@ def qualify(spec, functions, blocks, att, work, proof):
         dispatch = stable if via else owner
         assert re.search(r"lw\s+(\w+),0\(\w+\)\n(?:[^\n]*\n){0,4}[^\n]*jalr\s+\1\b", blocks[dispatch])
         offset = close_popup["index"] * 4
-        assert re.search(rf"lw\s+(\w+),{offset}\(\w+\)\n[^\n]*jalr\s+\1\b", blocks[drop])
+        # The compiler may load the argument, another register, between the slot and the call.
+        assert re.search(rf"lw\s+(\w+),{offset}\(\w+\)\n(?:[^\n]*\slw\s+(?!\1,)\w+,[^\n]*\n)?[^\n]*jalr\s+\1\b",
+                         blocks[drop])
         bind(dispatch, drop, "rust/crates/xp-ffi/src/app/settings/section.rs: Owner::session", via=owner)
         bind(drop, close_popup["function"], "rust/crates/xp-ffi/src/app/settings/section.rs: Editor::drop")
         att["edges"] = [e for e in att["edges"] if e["callee"] != "SettingsActivity::~SettingsActivity()"]

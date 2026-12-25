@@ -57,6 +57,7 @@ pub enum Call {
     ConnectedDetails = 18,
     SelectWifi = 19,
     LogGap = 20,
+    GiveWay = 21,
 }
 pub const CLEAR_ALL: u32 = 1;
 pub const COPY_UPLOAD: u32 = 2;
@@ -170,6 +171,10 @@ impl State {
                     break;
                 }
                 leaves.call(Call::HandleClient, 0);
+                // The driver polls right after this pass.
+                if leaves.call(Call::GiveWay, 0) != 0 {
+                    break;
+                }
                 if i & 7 == 7 {
                     leaves.call(Call::Watchdog, 0);
                 }
@@ -249,6 +254,7 @@ const _: () = {
     assert!(Call::ConnectedDetails as u32 == 18);
     assert!(Call::SelectWifi as u32 == 19);
     assert!(Call::LogGap as u32 == 20);
+    assert!(Call::GiveWay as u32 == 21);
     assert!(CLEAR_ALL == 1);
     assert!(COPY_UPLOAD == 2);
     assert!(CLEAR_UPLOAD == 4);

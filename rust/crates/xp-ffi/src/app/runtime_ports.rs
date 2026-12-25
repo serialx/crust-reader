@@ -1,6 +1,18 @@
 use super::abi::Runtime;
 
 impl Runtime {
+    /// Whether a button or the screen is touched, read without an input update.
+    /// On touch boards this takes the latched touch edge.
+    #[cfg(not(feature = "app-test"))]
+    pub(super) unsafe fn contact(&self) -> bool {
+        let mut sample = core::mem::MaybeUninit::uninit();
+        (self.raw_input_sample)(sample.as_mut_ptr());
+        let sample = sample.assume_init();
+        sample.power != 0
+            || sample.auxiliary != 0
+            || crate::hal::gpio::xp_hal_input_adc(sample.first, sample.second)
+    }
+
     pub(super) unsafe fn idle_wait(&self, duration: u32, slice: u32) {
         #[cfg(feature = "app-test")]
         (self.idle_wait)(duration, slice);
@@ -9,13 +21,7 @@ impl Runtime {
             let started = (self.now_ms)();
             while (self.now_ms)().wrapping_sub(started) < duration {
                 (self.delay_ms)(slice);
-                let mut sample = core::mem::MaybeUninit::uninit();
-                (self.raw_input_sample)(sample.as_mut_ptr());
-                let sample = sample.assume_init();
-                if sample.power != 0
-                    || sample.auxiliary != 0
-                    || crate::hal::gpio::xp_hal_input_adc(sample.first, sample.second)
-                {
+                if self.contact() {
                     self.power_saving(0);
                     break;
                 }

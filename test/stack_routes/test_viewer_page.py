@@ -75,6 +75,20 @@ class ViewerPage(unittest.TestCase):
                 fails("Changed viewer image table")
                 words[i] = original
 
+    def test_callback_on_a_page_start(self):
+        functions, blocks, words = linked()
+        old, new = functions[page.BARE]["address"], "421c1000"
+        functions[page.BARE]["address"] = new
+        pair = "1:\t421c1337\tlui\tt1,0x421c1\n2:\t00030313\tmv\tt1,t1\n"
+        blocks[page.ROOT] = blocks[page.ROOT].replace(f"addi # {old} <{page.BARE}>\n", pair)
+        with patch.object(page, "_elf_words", lambda elf, at, count: words):
+            self.assertEqual(len(page.evidence(functions, blocks, b"")[page.BARE][page.ROOT]), 1)
+            root = blocks[page.ROOT]
+            for change in ({page.ROOT: root.replace("mv\tt1,t1", "mv\tt1,t2")},
+                           {page.ROOT: root.replace("0x421c1", "0x421c2")}, {"other": pair}):
+                with self.assertRaisesRegex(ConfigError, "Review users of"):
+                    page.evidence(functions, {**blocks, **change}, b"")
+
     def test_each_base_keeps_its_own_calls(self):
         out = lambda n, children, arm, visit=None: page.outgoing(n, set(children), arm, NATIVE, visit, "bridge")
         root = {reader.BODY, page.DELIVER, TR}

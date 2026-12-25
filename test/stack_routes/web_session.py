@@ -428,7 +428,7 @@ def qualify(work, routes, functions, blocks, edge):
             http_path
             + parser
             + upload
-            + [methods + "cancel", "<xp_ffi::app::App>::poll_input"],
+            + [methods + "cancel", "<xp_ffi::app::App>::poll_deferred"],
         )
         path(mode + "-request-oom", loop, http_path + [SERVER + "xp_web_memory_error"])
         startup = one("<xp_ui::network::" + mode + "::State>::start::<" + TRANSFER)

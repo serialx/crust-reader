@@ -87,6 +87,21 @@ the leftover name is the last entry of the folder, the file is listed but does
 not open. Saving it once more makes a second file with the same name
 (`FatFileLFN.cpp:335`).
 
+## Back and the power button on the server pages
+
+On the File Transfer page (Join Network and Create Hotspot) and on the Calibre
+page, CrossPoint 2.1.0 sometimes ignores a press of Back or of the power button.
+It reads the buttons too rarely while it waits for requests. The shorter the
+press, the more often this happens. A hold of the power button that is a little
+longer than the sleep limit can be ignored, and on the Calibre page a hold a
+little below the limit can put the reader to sleep. Crust reads the buttons again
+soon after one is pressed. A press of Back of 60 ms or longer always leaves the
+page, and the power button works as on every other page. While the reader is busy
+with a request, for example a download, it can still miss a press.
+
+If you answer “Save password for next time?” with Back, the page opens and stays
+open. By source reading, the release of that press can close it in CrossPoint 2.1.0.
+
 ## LCP-protected books
 
 Crust has no release key to enrol a device for LCP. On a fresh device you

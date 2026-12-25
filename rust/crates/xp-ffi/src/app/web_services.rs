@@ -9,21 +9,19 @@ pub(crate) fn tr(id: u16) -> *const c_char {
 pub(crate) fn cache(path: &[u8]) -> Option<resources::Text> {
     files::device::cache_path(path)
 }
+unsafe extern "C" {
+    fn xp_web_sample_back(input: *mut xp_ui::model::Input, home: u8) -> bool;
+}
+/// The Home gesture of the last poll, also of a poll inside a pass.
+pub(super) unsafe fn home_gesture() -> bool {
+    xp_web_sample_back(&mut xp_ui::model::Input::default(), home_action())
+}
 pub(crate) unsafe fn sample_back(input: *mut xp_ui::model::Input) -> bool {
-    unsafe extern "C" {
-        fn xp_web_sample_back(input: *mut xp_ui::model::Input, home: u8) -> bool;
-    }
     let Some(a) = app() else { return false };
-    a.poll_input(true);
-    let mut raw = core::mem::MaybeUninit::uninit();
-    (a.runtime.raw_input_sample)(raw.as_mut_ptr());
-    let raw = raw.assume_init();
-    if raw.power != 0
-        || raw.auxiliary != 0
-        || crate::hal::gpio::xp_hal_input_adc(raw.first, raw.second)
-    {
+    a.poll_deferred();
+    if a.runtime.contact() {
         (a.runtime.delay_ms)(6);
-        a.poll_input(true);
+        a.poll_deferred();
     }
     xp_web_sample_back(input, home_action())
 }

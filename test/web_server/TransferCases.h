@@ -82,8 +82,9 @@ void run(Scenario scenario) {
           app.suspendTransferServices();
           app.resumeTransferServices();
           multipart(app, scenario == Scenario::CancelUpload);
+          // The next update inside the pass sees this release.
+          if (scenario == Scenario::CompleteUpload) input.released = 1u << unsigned(MappedInputManager::Button::Back);
         };
-        if (scenario == Scenario::CompleteUpload) input.released = 1u << unsigned(MappedInputManager::Button::Back);
         activity.loop();
         assert(!host::httpDispatch && activity.cancelLatch == (scenario == Scenario::CancelUpload));
       }

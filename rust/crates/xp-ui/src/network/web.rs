@@ -81,6 +81,7 @@ pub enum Call {
     ApErrorLog = 50,
     ClearConnection = 51,
     OpdsActivity = 52,
+    GiveWay = 53,
 }
 #[repr(C)]
 pub struct Services {
@@ -259,6 +260,11 @@ impl State {
         if self.phase != Phase::Running as u8 {
             return;
         }
+        // The driver has polled since the last pass. The updates below clear its edges.
+        if c.call(Call::ExitInput, 0) != 0 {
+            c.call(Call::Home, 0);
+            return;
+        }
         if self.is_ap != 0 {
             c.call(Call::DnsNext, 0);
         }
@@ -324,6 +330,11 @@ impl State {
                 if c.call(Call::ReadCancel, 0) != 0 {
                     c.call(Call::Home, 0);
                     return;
+                }
+                // The driver polls right after this pass. Always look before the update
+                // below: it must not take the edge of a button.
+                if c.call(Call::GiveWay, u32::from(i & 63 == 63)) != 0 {
+                    break;
                 }
                 if i & 31 == 31 {
                     c.call(Call::Watchdog, 0);
@@ -429,6 +440,7 @@ const _: () = {
     assert!(Call::ApErrorLog as u32 == 50);
     assert!(Call::ClearConnection as u32 == 51);
     assert!(Call::OpdsActivity as u32 == 52);
+    assert!(Call::GiveWay as u32 == 53);
     assert!(core::mem::offset_of!(State, last_handle) == 0);
     assert!(core::mem::offset_of!(State, first_disconnect) == 4);
     assert!(core::mem::offset_of!(State, disconnects) == 8);

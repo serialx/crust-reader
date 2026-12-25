@@ -14,7 +14,11 @@ use core::{
 };
 use xp_ui::{
     model::{Input, BACK},
-    network::{calibre, web},
+    network::{
+        calibre,
+        leave::{self, Inherited, Look},
+        web,
+    },
 };
 mod paint;
 
@@ -72,6 +76,7 @@ struct Transport {
     server: Option<Box<Server>>,
     dns: *mut c_void,
     fonts_released: bool,
+    back: Inherited,
 }
 struct Transfer {
     app: &'static App,
@@ -102,6 +107,7 @@ pub(super) fn create(calibre: bool, join: bool) -> Option<Owner> {
                 server: None,
                 dns: ptr::null_mut(),
                 fonts_released: false,
+                back: Inherited::default(),
             }));
             (LOCK.init_visit)(ptr::addr_of_mut!((*p).mutex).cast());
             ptr::addr_of_mut!((*p).names).write(UnsafeCell::new(Names::default()));
@@ -117,6 +123,7 @@ impl Drop for Transfer {
 struct Run<'a> {
     owner: &'a Transfer,
     io: &'a mut Transport,
+    look: Look,
 }
 impl Transfer {
     fn names<R>(&self, f: impl FnOnce(&mut Names) -> R) -> R {
@@ -136,6 +143,7 @@ impl Transfer {
         let mut effects = Run {
             owner: self,
             io: unsafe { &mut *self.transport.get() },
+            look: Look::new(unsafe { xp_web_ticks() }),
         };
         if self.calibre {
             let mut state = self.model.with(|m| m.calibre);
@@ -261,6 +269,8 @@ impl Run<'_> {
     }
     #[inline(never)]
     fn start(&mut self) {
+        let held = self.owner.app.snapshot(false, true, false).input.held;
+        self.io.back = Inherited::new(held);
         self.io.server = Server::begin(!self.owner.calibre).ok();
         self.owner
             .model
@@ -289,6 +299,20 @@ impl Run<'_> {
     fn pump(&mut self) {
         if let Some(s) = self.io.server.as_mut() {
             s.pump()
+        }
+    }
+    /// True when a button needs the driver before the pass is over. This is a look
+    /// only: an update here would make a second owner of the edges. `now` does not
+    /// wait for the interval.
+    #[inline(never)]
+    fn give_way(&mut self, now: bool) -> bool {
+        let app = self.owner.app;
+        unsafe {
+            (self.look.due(xp_web_ticks()) || now)
+                && leave::gives_way(
+                    app.runtime.contact(),
+                    app.snapshot(false, true, false).input.held,
+                )
         }
     }
 }
@@ -368,11 +392,12 @@ impl web::Effects for Run<'_> {
                 }
                 WifiStatus => return xp_web_station_connected().into(),
                 InputUpdate => {
-                    app.poll_input(true);
+                    app.poll_deferred();
                 }
                 ExitInput => {
                     let f = app.snapshot(false, true, false);
-                    return (f.input.released & BACK != 0 || f.home_gesture != 0).into();
+                    return (self.io.back.leaves(&f.input) || super::web_services::home_gesture())
+                        .into();
                 }
                 Watchdog => xp_web_watchdog(),
                 Yield => xp_web_yield(),
@@ -409,6 +434,7 @@ impl web::Effects for Run<'_> {
                 LogWifiResult => xp_web_activity_log(c"Wi-Fi result".as_ptr(), value),
                 UsbSupported => return xp_web_usb_supported().into(),
                 ApErrorLog => xp_web_activity_log(c"AP failed".as_ptr(), 0),
+                GiveWay => return self.give_way(value != 0).into(),
                 ClearConnection => self.owner.model.with(|m| m.network = Network::default()),
             }
         }
@@ -503,6 +529,7 @@ impl calibre::Effects for Run<'_> {
                 ConnectedDetails => self.details(false),
                 SelectWifi => self.push(wifi::transfer(true)),
                 LogGap => xp_web_activity_log(c"Calibre pump gap".as_ptr(), value),
+                GiveWay => return self.give_way(false).into(),
             }
         }
         0

@@ -16,14 +16,27 @@ impl App {
             (self.runtime.input_shared_power_mode)(u8::from(shared_power));
         }
         #[cfg(not(feature = "app-test"))]
+        self.poll_edges(shared_power, false);
+        self.snapshot(true, false, false)
+    }
+
+    /// mappedInput.update(true): a poll inside a transfer. The configured action
+    /// of this frame stays visible and is also kept for the next driver poll.
+    #[cfg(not(feature = "app-test"))]
+    #[inline(never)]
+    pub(super) fn poll_deferred(&self) {
+        self.poll_edges(self.settings().short_power == 1, true);
+    }
+
+    #[cfg(not(feature = "app-test"))]
+    fn poll_edges(&self, shared_power: bool, defer: bool) {
         unsafe {
             let sample = (self.runtime.input_poll)(PollPhase::Poll as u8, u8::from(shared_power));
             crate::hal::gpio::xp_hal_input_update(sample.state, sample.buttons, sample.usb);
             (self.runtime.input_poll)(PollPhase::Feedback as u8, 0);
-            self.input_polled(false);
+            self.input_polled(defer);
             (self.runtime.input_poll)(PollPhase::Finish as u8, 0);
         }
-        self.snapshot(true, false, false)
     }
 
     pub(super) fn snapshot(

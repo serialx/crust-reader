@@ -57,12 +57,23 @@ def check_slots(slots):
     require(actual == SLOTS, f"Review viewer page bindings: {actual}")
 
 
+def mentions(body, address, name):
+    """Lines of a function that take this address.
+    objdump gives no name when the target starts a 4 KiB page: lui, then mv of the same register.
+    """
+    found = [line for line in body.splitlines() if f"# {address} <{name}>" in line]
+    if address.endswith("000"):
+        pair = r"lui\s+(\w+),0x" + address[:-3] + r"\n([^\n]*\smv\s+\1,\1)(?=\n|$)"
+        found += [line for _, line in re.findall(pair, body)]
+    return found
+
+
 def evidence(functions, blocks, elf):
     """The writers of the stored root and of its two callbacks, and the row table of an image."""
     found = {}
     for name, users in {ROOT: {SCREEN + "publish", ROOT}, BARE: {ROOT}, REMEMBER: {ROOT}, PAINT: {LEND}}.items():
-        ref = f'# {functions[name]["address"]} <{name}>'
-        actual = {n: [line for line in body.splitlines() if ref in line] for n, body in blocks.items() if ref in body}
+        address = functions[name]["address"]
+        actual = {n: lines for n, body in blocks.items() if (lines := mentions(body, address, name))}
         require(set(actual) == users, f"Review users of {name}: {sorted(actual)}")
         found[name] = actual
     require(f"<{PUBLISH}>" in blocks[SCREEN + "publish"], "Changed viewer publication")

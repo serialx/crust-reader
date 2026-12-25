@@ -55,7 +55,7 @@ impl App {
             home_tap: 0,
             home_double: 10,
             home_long: 9,
-            short_power: 7,
+            short_power: SHORT.get(),
             double_power: 0,
             can_double_power: 1,
             power_duration: 400,
@@ -70,12 +70,17 @@ thread_local! {
     static LONG_HOME: RefCell<bool> = const { RefCell::new(false) };
     static EXPECTED_ACTION: RefCell<u8> = const { RefCell::new(7) };
     static ACTION: RefCell<u8> = const { RefCell::new(1) };
+    static SHORT: std::cell::Cell<u8> = const { std::cell::Cell::new(7) };
+    static SHARED: std::cell::Cell<u8> = const { std::cell::Cell::new(1) };
 }
 unsafe extern "C" fn poll(phase: u8, shared: u8) -> hal::gpio::Poll {
     match phase {
         0 => {
-            assert_eq!(shared, 1);
-            TRACE.with_borrow_mut(|trace| trace.push("sdk"));
+            assert_eq!(shared, SHARED.get());
+            TRACE.with_borrow_mut(|trace| {
+                trace.retain(|entry| *entry != "settings"); // poll_deferred reads the shared mode first.
+                trace.push("sdk")
+            });
             hal::gpio::Poll {
                 state: STATE.with(|state| state.as_ptr().cast()),
                 buttons: 2,
@@ -94,7 +99,7 @@ unsafe extern "C" fn poll(phase: u8, shared: u8) -> hal::gpio::Poll {
         }
         2 => {
             TRACE.with_borrow(|trace| {
-                assert_eq!(*trace, ["sdk", "haptic", "home-snapshot", "settings"])
+                assert_eq!(trace[..4], ["sdk", "haptic", "home-snapshot", "settings"])
             });
             TRACE.with_borrow_mut(|trace| trace.push("finish"));
             hal::gpio::Poll {
@@ -354,4 +359,39 @@ fn native_transfer_defers_home_until_next_poll_without_repeating_feedback() {
             ]
         )
     });
+}
+
+#[test]
+fn transfer_poll_follows_the_shared_mode_and_keeps_its_action_once() {
+    let app = test_app();
+    let poll = |deferred: bool, shared: u8, expected: HomeAction| {
+        TRACE.with_borrow_mut(Vec::clear);
+        STATE.with_borrow_mut(|state| *state = [0; 4]);
+        SHARED.set(shared);
+        EXPECTED_ACTION.with_borrow_mut(|value| *value = expected as u8);
+        if deferred {
+            app.poll_deferred();
+        } else {
+            app.poll_input(shared != 0);
+        }
+        assert_eq!(app.input.borrow().action(), expected);
+    };
+    let long_home = |value| LONG_HOME.with_borrow_mut(|long| *long = value);
+
+    SHORT.set(1); // Short press: sleep. Only then a power click is shared.
+    poll(true, 1, HomeAction::Ignore);
+    SHORT.set(7);
+    long_home(true);
+    poll(true, 0, HomeAction::ReaderMenu); // Visible in its own frame,
+    long_home(false);
+    poll(true, 0, HomeAction::Bookmark);
+    poll(false, 1, HomeAction::ReaderMenu); // and again for the driver, once.
+    poll(false, 1, HomeAction::Bookmark);
+
+    // Navigation drops the kept action.
+    long_home(true);
+    poll(true, 0, HomeAction::ReaderMenu);
+    app.input.borrow_mut().reset();
+    long_home(false);
+    poll(false, 1, HomeAction::Bookmark);
 }

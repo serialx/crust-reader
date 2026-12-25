@@ -344,6 +344,22 @@ mod tests {
     }
 
     #[test]
+    fn raw_look_sees_every_button() {
+        let r = runtime();
+        // A sample ends at the power button, so the ladders read 0 there.
+        for (sample, contact) in [
+            ((1, 0, 0, 0), true),
+            ((0, 1, -1, -1), true),
+            ((0, 0, 3999, 4095), true),
+            ((0, 0, 4095, 4095), false),
+            ((0, 0, -1, -1), false),
+        ] {
+            with(|s| s.samples = vec![sample]);
+            assert_eq!(unsafe { r.contact() }, contact);
+        }
+    }
+
+    #[test]
     fn idle_wait_stops_for_raw_auxiliary_contact() {
         with(|s| {
             s.power.low = true;

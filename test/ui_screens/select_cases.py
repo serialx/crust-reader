@@ -7,7 +7,7 @@ import json
 import subprocess
 
 import core_set
-from capture import HERE
+from capture import DEFAULT_MACHINES, HERE, MACHINES
 from contracts import declared_cases
 import guard_pair
 import themes
@@ -87,6 +87,7 @@ def supplements(groups):
 
 
 def inventory():
+    """Every case of both machines. select() leaves out the machines that nobody asked for."""
     suite = json.loads((HERE / 'screens.json').read_text())
     cases = declared_cases(suite)
     # Plan each run once: a theme case that repeats an ordinary case or another theme case is left out.
@@ -198,17 +199,21 @@ def bucket(name):
     return hashlib.sha256(name.encode('utf-8')).digest()[-1] % 8
 
 
-def select(changed, maps, step, reviews=(), include=(), full=None):
+def select(changed, maps, step, reviews=(), include=(), full=None, machines=DEFAULT_MACHINES):
     """Mode, reason, cases, and under 'core' the groups of changed files that run only in part.
 
     'core' replaces 'full' when the reach is shared or unknown. It runs the groups named by a
     review or an include completely. The mapped groups get only guards, core, lane and slice cases.
+    A mapped group without a case on these machines is there in each mode, with the count 0.
     """
     index = inventory()
     universe = set().union(*index.values())
     guards = set(json.loads((HERE / 'guards.json').read_text()))
     if guards - universe:
         raise ValueError(f'undeclared guards: {sorted(guards - universe)}')
+    declared = index
+    index = {group: core_set.on(cases, machines) for group, cases in declared.items()}
+    universe, guards = core_set.on(universe, machines), core_set.on(guards, machines)
     reviewed = set()
     mapped = set()
     requested = set(include)
@@ -221,6 +226,8 @@ def select(changed, maps, step, reviews=(), include=(), full=None):
             requested.update(groups.split(','))
     if requested - index.keys():
         raise ValueError(f'unknown groups or families: {sorted(requested - index.keys())}')
+    if absent := sorted(g for g in requested if not index[g]):
+        raise ValueError(f'no case on {" ".join(machines)}: {absent}. Add its machine with --machines')
     reasons = []
     if None in maps:
         reasons.append('coverage map unavailable')
@@ -256,8 +263,10 @@ def select(changed, maps, step, reviews=(), include=(), full=None):
                     if group.startswith(prefixes):
                         groups.update(families)
     reachable = universe - guards if full else set().union(*(index[g] for g in requested)) - guards
-    core = set(core_set.load(index, step)) - guards - reachable if mode == 'core' else set()
-    lanes = set(core_set.load_lanes(index, step)) - guards - reachable if mode == 'core' else set()
+    core, lanes = set(), set()
+    if mode == 'core':
+        core = core_set.on(core_set.load(declared, step, machines), machines) - guards - reachable
+        lanes = core_set.on(core_set.load_lanes(declared, step, machines), machines) - guards - reachable
     rotating = {n for n in universe - guards - reachable - core - lanes if bucket(n) == step % 8}
     parts = {'guard': sorted(guards), 'reachable': sorted(reachable), 'core': sorted(core), 'lane': sorted(lanes),
              'slice': sorted(rotating)}
@@ -265,6 +274,7 @@ def select(changed, maps, step, reviews=(), include=(), full=None):
     # The lane set has a few cases of each supplement family, so report those too.
     partial = {g: (len(index[g] & chosen), len(index[g]), g in mapped) for g in sorted(index)
                if index[g] - chosen and (g in mapped or g.endswith('/'))} if mode == 'core' else {}
+    partial.update({g: (0, 0, True) for g in sorted(mapped) if not index[g]})
     return mode, full or ', '.join(reasons), parts, partial
 
 
@@ -275,6 +285,8 @@ def main():
     parser.add_argument('step', type=int)
     parser.add_argument('--review', action='append', default=[], metavar='PATH=GROUP[,GROUP...]')
     parser.add_argument('--include', action='append', default=[], metavar='GROUP_OR_FAMILY')
+    parser.add_argument('--machines', nargs='+', choices=MACHINES, default=DEFAULT_MACHINES,
+                        help='plan the cases of these machines (default: x3)')
     parser.add_argument('--full', metavar='REASON', help='force the real full matrix. Required before a release or RC')
     args = parser.parse_args()
     if args.step < 0 or args.full == '':
@@ -286,14 +298,20 @@ def main():
         # The planning checkout can supply new caller evidence for older revisions.
         local = mapped_groups(json.loads((HERE / 'coverage.json').read_text()))
         mode, reason, parts, partial = select(changed, [coverage(parent), coverage(candidate), local],
-                                              args.step, args.review, args.include, args.full)
+                                              args.step, args.review, args.include, args.full, args.machines)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     if mode != 'cases':
         print(mode, reason)
     if mode == 'core':
         print('# Not the full matrix. Name each group below with --review or --include, or accept it in the hand-back.')
+    named = ' '.join(args.machines)
+    if set(args.machines) != set(MACHINES):
+        print(f'# Cases of {named} only. Use --machines {" ".join(MACHINES)} for both.')
     for group, (some, count, mapped) in partial.items():
+        if not count:
+            print(f'# changed file, no case on {named}: {group}')
+            continue
         print(f'# {"changed file, in part" if mapped else "supplement, in part"}: {group} {some} of {count}')
     for label, names in parts.items():
         print(f'[{label}] {len(names)}')
@@ -303,12 +321,15 @@ def main():
                 print(f'# runner: {script} for the next {len(some)}')
             print(*some, sep='\n')
     # Not in the inventory yet: a new member of web/ would invalidate the lane set.
-    print('# In every step also run, each as a parent and candidate pair: guard_pair.py', *guard_pair.BARS)
-    print('# After a change of picture decoding, the pixel cache or a dictionary screen: picture_recovery.py')
-    print('# After a change of a page kept for a popup, screenshot feedback or sleep: presentation_faults.py')
+    print('# In every step also run, each as a parent and candidate pair: guard_pair.py',
+          *(n for n in guard_pair.BARS if core_set.on([n], args.machines)))
+    # These scripts have the same default.
+    option = [] if args.machines == DEFAULT_MACHINES else ['--machines', *args.machines]
+    print('# After a change of picture decoding, the pixel cache or a dictionary screen: picture_recovery.py', *option)
+    print('# After a change of a page kept for a popup, screenshot feedback or sleep: presentation_faults.py', *option)
     # These have a golden file. As a supplement family they would invalidate the lane set.
     toasts = sorted({name.split('-all-')[0] for name in json.loads((HERE / 'plugin_toast.golden.json').read_text())})
-    print('# In every step also run on the candidate: plugin_toast.py --cases', *toasts)
+    print('# In every step also run on the candidate: plugin_toast.py', *option, '--cases', *toasts)
 
 
 if __name__ == '__main__':

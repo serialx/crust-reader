@@ -489,11 +489,13 @@ class Capture:
         self.lock = threading.Lock()
         self.headers = []
         sys.path.insert(0, str(UI))
+        from capture import DEFAULT_MACHINES
         from contracts import declared_cases, expected_contract
         self.suite = json.loads((UI / "screens.json").read_bytes())
         selection = {key: getattr(args, key) for key in ("machines", "orientations", "dark", "themes", "groups")
                      if getattr(args, key)}
-        self.cases = declared_cases(self.suite, selection)
+        # Exact names can be of either machine. A selection has the default of capture.py.
+        self.cases = declared_cases(self.suite, {"machines": DEFAULT_MACHINES, **selection})
         if args.cases:
             # Exact names from a plan. Each name also selects its theme.
             self.cases = declared_cases(self.suite) | declared_cases(self.suite, {"themes": list(range(5))})
@@ -696,7 +698,7 @@ def main():
     capture.add_argument("--emulator-identity", type=Path, required=True)
     capture.add_argument("--out", type=Path, required=True)
     capture.add_argument("--jobs", type=int, choices=range(1, 9), default=1)
-    capture.add_argument("--machines", nargs="+", choices=["x3", "x4"])
+    capture.add_argument("--machines", nargs="+", choices=["x3", "x4"], help="default: x3")
     capture.add_argument("--orientations", nargs="+", type=int, choices=range(4))
     capture.add_argument("--dark", nargs="+", type=int, choices=[0, 1])
     capture.add_argument("--themes", nargs="+", type=int, choices=range(5))

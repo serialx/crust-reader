@@ -51,6 +51,11 @@ def split(name, groups):
     return machine, int(orientation), int(dark), group, None if theme is None else int(theme)
 
 
+def on(names, machines):
+    """The cases of these machines. The machine starts the name, after the prefix of a family."""
+    return {n for n in names if n.rsplit('/', 1)[-1][:2] in machines}
+
+
 def suite():
     return json.loads((HERE / 'screens.json').read_text())
 
@@ -88,8 +93,8 @@ def aged(chosen, step):
     return []
 
 
-def problems(core, index, step=None, declared=None):
-    """Why this core set cannot be used for a step. Empty when it can."""
+def problems(core, index, step=None, declared=None, machines=capture.MACHINES):
+    """Why this core set cannot be used for a step on these machines. Empty when it can."""
     declared = declared or suite()
     found = aged(core, step)
     now = matrix(index, declared)
@@ -100,14 +105,14 @@ def problems(core, index, step=None, declared=None):
     if gone := sorted(set(core['cases']) - names):
         found.append(f'undeclared cases: {some(gone)}')
     places = lambda cases: {(n[:2], split(n, now)[3]) for n in cases}
-    if missing := sorted(places(names) - places(set(core['cases']) & names)):
+    if missing := sorted(places(on(names, machines)) - places(set(core['cases']) & names)):
         found.append(f'groups without a case: {some(map("/".join, missing))}')
     return found
 
 
-def load(index, step):
+def load(index, step, machines=capture.MACHINES):
     core = json.loads(CORE.read_text())
-    if found := problems(core, index, step):
+    if found := problems(core, index, step, machines=machines):
         raise ValueError('core set refused: ' + '. '.join(found) +
                          '. Derive it again (README, "Coverage core set") or force the full matrix with --full REASON')
     return core['cases']
@@ -120,8 +125,12 @@ def families(index):
     return {name: digest(sorted(cases)) for name, cases in sorted(index.items()) if name.endswith('/')}
 
 
-def lane_problems(lanes, index, step=None):
-    """Why this lane set cannot be used for a step. Empty when it can."""
+def lane_problems(lanes, index, step=None, machines=capture.MACHINES):
+    """Why this lane set cannot be used for a step. Empty when it can.
+
+    One case of a family is enough, on X3 if only that machine is asked for. X4 has no lane cases of its own.
+    """
+    chosen = on(lanes['cases'], machines if 'x3' in machines else capture.MACHINES)
     found = aged(lanes, step)
     now = families(index)
     changed = sorted(f for f in now.keys() | lanes['families'].keys() if now.get(f) != lanes['families'].get(f))
@@ -130,27 +139,31 @@ def lane_problems(lanes, index, step=None):
     names = set().union(*(cases for g, cases in index.items() if g.endswith('/')))
     if gone := sorted(set(lanes['cases']) - names):
         found.append(f'undeclared cases: {some(gone)}')
-    if absent := sorted(f for f in lanes['recorded'] if not any(n.startswith(f) for n in lanes['cases'])):
+    if absent := sorted(f for f in lanes['recorded'] if not any(n.startswith(f) for n in chosen)):
         found.append(f'recorded families without a case: {some(absent)}')
     return found
 
 
-def load_lanes(index, step):
+def load_lanes(index, step, machines=capture.MACHINES):
     lanes = json.loads(LANES.read_text())
-    if found := lane_problems(lanes, index, step):
+    if found := lane_problems(lanes, index, step, machines):
         raise ValueError('lane set refused: ' + '. '.join(found) +
                          '. Derive it again (README, "Lane cases") or force the full matrix with --full REASON')
     return lanes['cases']
 
 
 def choose_lanes(reached, known):
-    """Greedy cover of the functions that no capture.py case executes. Returns each case with its gain."""
-    left = set().union(*reached.values()) - known
+    """Greedy cover of the functions that no capture.py case executes. Returns each case with its gain.
+
+    The X3 cases come first and cover all that X3 reaches, because a plan has only those by default.
+    """
     picked = {}
-    while left:
-        name = max(sorted(reached), key=lambda n: len(reached[n] & left))
-        picked[name] = len(reached[name] & left)
-        left -= reached[name]
+    for names in (on(reached, capture.DEFAULT_MACHINES), set(reached)):
+        left = set().union(*(reached[n] for n in names)) - known - set().union(*(reached[n] for n in picked))
+        while left:
+            name = max(sorted(names), key=lambda n: len(reached[n] & left))
+            picked[name] = len(reached[name] & left)
+            left -= reached[name]
     return picked
 
 
@@ -182,7 +195,8 @@ def derive_lanes(args):
     if not known or not reached:
         raise ValueError('Pass the records of the capture.py matrix and of the supplement cases')
     recorded = Counter(name.split('/')[0] + '/' for name in reached)
-    if partly := [f for f in sorted(recorded) if index[f] - reached.keys()]:
+    machines = {*capture.DEFAULT_MACHINES, *(m for m in capture.MACHINES if on(reached, m))}
+    if partly := [f for f in sorted(recorded) if on(index[f], machines) - reached.keys()]:
         print('Recorded in part:', *partly)
     picked = choose_lanes(reached, known)
     for family in recorded:
@@ -308,7 +322,7 @@ def batches(names, groups, jobs):
 def record(args):
     from select_cases import inventory
     index, declared = inventory(), suite()
-    names = planned(args.plan, index) if args.plan else set().union(*index.values())
+    names = planned(args.plan, index) if args.plan else on(set().union(*index.values()), args.machines)
     skipped = sorted(n for n in names if '/' in n)
     names = {n for n in names if '/' not in n}
     if not names:
@@ -695,13 +709,16 @@ def compact(items):
 
 
 def choose(rows, table, groups):
+    """The X3 cases alone reach the goals for all that X3 executes. X4 cases then add the rest."""
     data = {name: marks(row) for name, row in rows.items()}
     seconds = {name: row['seconds'] for name, row in rows.items()}
     executed = finder(table)
     by_function, function_count = compact({n: executed(d) for n, d in data.items()})
     by_block, block_count = compact({n: blocks(d) for n, d in data.items()})
-    picked = cover(by_function, seconds, REPEATS, [])
-    picked = cover(by_block, seconds, 1, picked)
+    picked = []
+    for names in (on(rows, capture.DEFAULT_MACHINES), rows):
+        for items, repeats in ((by_function, REPEATS), (by_block, 1)):
+            picked = cover({n: items[n] for n in items if n in names}, seconds, repeats, picked)
     place = lambda name: (name[:2], split(name, groups)[3])
     have = {place(n) for n in picked}
     for name in sorted(rows, key=lambda n: (seconds[n], n)):
@@ -734,7 +751,9 @@ def derive(args):
     if found := problems(core, index, args.step, declared):
         raise ValueError(f'Derived set is not usable: {found}')
     capture.save(args.out, core)
-    print(f'{len(core["cases"])} of {len(names)} cases, {len(unmeasured)} unmeasured. {function_count} functions, '
+    default = len(on(core['cases'], capture.DEFAULT_MACHINES))
+    print(f'{len(core["cases"])} of {len(names)} cases ({default} on X3), {len(unmeasured)} unmeasured. '
+          f'{function_count} functions, '
           f'{block_count} blocks. {chosen:.0f} of {total:.0f} s = {100 * chosen / total:.1f} %')
 
 
@@ -833,7 +852,9 @@ def main():
         command.set_defaults(run=run)
         return command
     c = add('record', record, 'Capture planned cases of one image and keep their coverage. compare.py reads the result.')
-    c.add_argument('--plan', type=Path, help='select_cases.py output (default: every capture.py case)')
+    c.add_argument('--plan', type=Path, help='select_cases.py output (default: every capture.py case of --machines)')
+    c.add_argument('--machines', nargs='+', choices=capture.MACHINES, default=capture.DEFAULT_MACHINES,
+                   help='machines of a recording without --plan')
     c.add_argument('--jobs', type=int, choices=range(1, 11), default=4)
     c.add_argument('--no-coverage', action='store_true', help='capture only, for the parent side')
     w = add('_capture', capture_cases, 'Internal worker of record.')

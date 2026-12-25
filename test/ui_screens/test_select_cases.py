@@ -6,6 +6,7 @@ import subprocess
 import sys
 import unittest
 from contextlib import redirect_stdout
+from functools import partial
 from unittest.mock import patch
 
 import core_set
@@ -17,6 +18,8 @@ import themes
 
 # 226 theme cases stage the same card as another planned case; 88 more inject Grid where it acts as Lyra.
 REPEATS = 226 + 88
+# The rules of a plan do not depend on the machines. These tests take every case.
+select_both = partial(plan.select, machines=plan.MACHINES)
 
 
 class SelectionTests(unittest.TestCase):
@@ -42,17 +45,17 @@ class SelectionTests(unittest.TestCase):
 
     def test_maps_are_additive_with_callers_and_supplements(self):
         maps = [{'source': ['files']}, {'source': ['opds']}]
-        mode, _, parts, partial = plan.select({'source', 'other'}, maps, 12, ['other=clock'], ['custom/'])
+        mode, _, parts, partial = select_both({'source', 'other'}, maps, 12, ['other=clock'], ['custom/'])
         self.assertEqual(mode, 'cases')
         self.assertFalse(partial)
         reached = set(parts['reachable'])
         for group in ['files', 'opds', 'opds/', 'clock', 'clock/', 'custom/', 'rename/']:
             self.assertTrue(self.index[group] - self.guards.keys() <= reached)
         with self.assertRaises(ValueError):
-            plan.select({'source'}, maps, 12, ['source=typo'])
+            select_both({'source'}, maps, 12, ['source=typo'])
 
     def test_review_cannot_remove_mapped_cases(self):
-        mode, _, parts, _ = plan.select({'docs', 'source'}, [{'source': ['files']}, {}], 3,
+        mode, _, parts, _ = select_both({'docs', 'source'}, [{'source': ['files']}, {}], 3,
                                         ['docs=none', 'source=none'])
         self.assertEqual(mode, 'cases')
         self.assertTrue(self.index['files'] - self.guards.keys() <= set(parts['reachable']))
@@ -65,7 +68,7 @@ class SelectionTests(unittest.TestCase):
                              ([{'f': ['obsolete']}, {}], 'unavailable group: obsolete'),
                              ([{'f': ['*', 'clock']}, {}], 'shared inputs')]:
             with self.subTest(reason=reason):
-                mode, why, parts, partial = plan.select({'f'}, maps, step)
+                mode, why, parts, partial = select_both({'f'}, maps, step)
                 self.assertEqual(mode, 'core')
                 self.assertIn(reason, why)
                 names = [n for part in parts.values() for n in part]
@@ -85,20 +88,20 @@ class SelectionTests(unittest.TestCase):
         maps = [{'wifi.rs': ['wifi', 'files'], 'shared': ['*']}, {}]
         changed = {'wifi.rs', 'shared'}
         for named in (dict(reviews=['wifi.rs=wifi']), dict(include=['wifi'])):
-            _, _, parts, partial = plan.select(changed, maps, step, **named)
+            _, _, parts, partial = select_both(changed, maps, step, **named)
             names = {n for part in parts.values() for n in part}
             self.assertTrue((self.index['wifi'] | self.index['opds/']) <= names)
             self.assertNotIn('wifi', partial)
             self.assertIn('files', partial)
             self.assertTrue(self.index['files'] - names)
         # Without the shared file the mapped groups run completely, as before.
-        mode, _, parts, partial = plan.select({'wifi.rs'}, maps, step)
+        mode, _, parts, partial = select_both({'wifi.rs'}, maps, step)
         self.assertEqual((mode, partial), ('cases', {}))
         self.assertTrue(self.index['wifi'] | self.index['files'] <= {n for p in parts.values() for n in p})
 
     def test_forced_full_is_the_real_matrix(self):
         for maps in ([{'f': ['files']}, {}], [{}, {}], [None, {}]):
-            mode, why, parts, partial = plan.select({'f'}, maps, 3, full='RC')
+            mode, why, parts, partial = select_both({'f'}, maps, 3, full='RC')
             self.assertEqual((mode, why, partial), ('full', 'RC', {}))
             self.assertEqual(set(parts['reachable']) | set(parts['guard']), self.all)
             self.assertFalse(parts['slice'] or parts['core'] or parts['lane'])
@@ -106,17 +109,17 @@ class SelectionTests(unittest.TestCase):
     def test_old_core_set_is_refused_but_full_still_works(self):
         step = json.loads(core_set.CORE.read_text())['step'] + core_set.MAX_AGE + 1
         with self.assertRaisesRegex(ValueError, 'core set refused: derived at step .*--full REASON'):
-            plan.select({'f'}, [{}, {}], step)
+            select_both({'f'}, [{}, {}], step)
         step = json.loads(core_set.LANES.read_text())['step'] + core_set.MAX_AGE + 1
         with patch.object(core_set, 'load', return_value=[]), \
                 self.assertRaisesRegex(ValueError, 'lane set refused: derived at step .*--full REASON'):
-            plan.select({'f'}, [{}, {}], step)
-        self.assertEqual(plan.select({'f'}, [{}, {}], step, full='RC')[0], 'full')
+            select_both({'f'}, [{}, {}], step)
+        self.assertEqual(select_both({'f'}, [{}, {}], step, full='RC')[0], 'full')
 
     def test_rotation_exactly_once_in_eight_steps(self):
         seen = set()
         for step in range(35, 43):
-            mode, reason, parts, partial = plan.select(set(), [{}, {}], step)
+            mode, reason, parts, partial = select_both(set(), [{}, {}], step)
             self.assertEqual((mode, reason, partial), ('cases', '', {}))
             self.assertEqual(parts['guard'], sorted(self.guards))
             self.assertFalse(parts['reachable'])
@@ -130,15 +133,16 @@ class SelectionTests(unittest.TestCase):
     def test_plan_names_the_runner_of_each_prefixed_case(self):
         step = json.loads(core_set.CORE.read_text())['step']
         out = io.StringIO()
-        with patch.object(sys, 'argv', ['select_cases.py', 'HEAD', 'HEAD', str(step), '--include', 'opds/']), \
+        with patch.object(sys, 'argv', ['select_cases.py', 'HEAD', 'HEAD', str(step), '--include', 'opds/',
+                                        '--machines', 'x3', 'x4']), \
                 patch.object(plan, 'git', side_effect=lambda command, *_: 'f\0' if command == 'diff' else '{}'), \
                 patch.object(plan, 'coverage', return_value={}), redirect_stdout(out):
             plan.main()
-        toasts = '# In every step also run on the candidate: plugin_toast.py --cases '
+        toasts = '# In every step also run on the candidate: plugin_toast.py --machines x3 x4 --cases '
         self.assertEqual(out.getvalue().splitlines()[-1],
                          toasts + 'sleep-xtc-gray sleep-xtc-gray-font sleep-xtc-gray-full')
-        self.assertTrue(out.getvalue().splitlines()[-3].endswith(': picture_recovery.py'))
-        self.assertTrue(out.getvalue().splitlines()[-2].endswith(': presentation_faults.py'))
+        self.assertTrue(out.getvalue().splitlines()[-3].endswith(': picture_recovery.py --machines x3 x4'))
+        self.assertTrue(out.getvalue().splitlines()[-2].endswith(': presentation_faults.py --machines x3 x4'))
         self.assertEqual(out.getvalue().splitlines()[-4].partition(': ')[2].split(),
                          ['guard_pair.py', *plan.guard_pair.BARS])
         self.assertFalse(self.all.intersection(plan.guard_pair.BARS))
@@ -157,6 +161,43 @@ class SelectionTests(unittest.TestCase):
                              ('web/x3-transfer-abort-chunk', 'guard_pair.py'), ('wake/x3-o0-d0-vcom0', plan.KIT),
                              ('x3-o0-d0-files', 'capture.py')]:
             self.assertEqual(plan.runner(name), script)
+
+    def test_default_plan_has_no_x4_case_and_the_option_brings_them_back(self):
+        step = json.loads(core_set.CORE.read_text())['step']
+        for mode, maps, options in [('cases', [{'f': ['files']}, {}], {}), ('core', [{}, {}], {}),
+                                    ('full', [{}, {}], dict(full='RC'))]:
+            with self.subTest(mode=mode):
+                found, _, default, _ = plan.select({'f'}, maps, step, **options)
+                _, _, both, _ = select_both({'f'}, maps, step, **options)
+                self.assertEqual(found, mode)
+                names = {n for part in default.values() for n in part}
+                self.assertTrue(names)
+                self.assertFalse([n for n in names if 'x4-' in n])
+                # The same plan, less X4: each section keeps its X3 cases.
+                self.assertEqual(default, {k: [n for n in v if 'x3-' in n] for k, v in both.items()})
+                self.assertTrue({n for n in self.guards if 'x4-' in n} <= {n for part in both.values() for n in part})
+        # The last mode is full, so nothing of X3 or X4 is missing.
+        self.assertEqual(names, core_set.on(self.all, ['x3']))
+        self.assertEqual({n for part in both.values() for n in part}, self.all)
+
+    def test_group_without_an_x3_case_is_reported(self):
+        maps = [{'f': ['sleep-png-x4', 'files']}, {}]
+        _, _, parts, partial = plan.select({'f'}, maps, 3)
+        self.assertEqual(partial, {'sleep-png-x4': (0, 0, True)})
+        self.assertIn('x3-o0-d1-files', parts['reachable'])
+        self.assertEqual(select_both({'f'}, maps, 3)[3], {})
+        with self.assertRaisesRegex(ValueError, 'no case on x3: .*sleep-png-x4.*--machines'):
+            plan.select({'f'}, maps, 3, include=['sleep-png-x4'])
+
+    def test_default_plan_names_the_option(self):
+        out = io.StringIO()
+        with patch.object(sys, 'argv', ['select_cases.py', 'HEAD', 'HEAD', '46']), \
+                patch.object(plan, 'git', side_effect=lambda command, *_: '' if command == 'diff' else '{}'), \
+                patch.object(plan, 'coverage', return_value={}), redirect_stdout(out):
+            plan.main()
+        lines = out.getvalue().splitlines()
+        self.assertEqual(lines[0], '# Cases of x3 only. Use --machines x3 x4 for both.')
+        self.assertFalse([line for line in lines[1:] if 'x4' in line])
 
     def test_cli_failures(self):
         for rev, step in [('no-such-cut2-revision', '1'), ('HEAD', '-1'), ('HEAD', 'oops')]:

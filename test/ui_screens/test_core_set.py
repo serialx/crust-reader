@@ -86,11 +86,25 @@ class CheckedInSet(unittest.TestCase):
     def test_missing_group_on_one_board_is_refused(self):
         core = dict(self.core, cases=[n for n in self.core['cases'] if not n.startswith('x4') or '-xtc' not in n])
         self.problem('groups without a case: x4/xtc', core=core)
+        # An X3 step does not need the X4 case, but it needs its own.
+        self.assertEqual(core_set.problems(core, self.index, machines=['x3']), [])
+        less = dict(self.core, cases=[n for n in self.core['cases'] if not n.startswith('x3') or '-xtc' not in n])
+        self.assertIn('groups without a case: x3/xtc', core_set.problems(less, self.index, machines=['x3'])[0])
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'core.json'
-            path.write_text(json.dumps(core))
-            with patch.object(core_set, 'CORE', path), self.assertRaisesRegex(ValueError, 'core set refused'):
-                core_set.load(self.index, core['step'])
+            with patch.object(core_set, 'CORE', path):
+                path.write_text(json.dumps(core))
+                core_set.load(self.index, core['step'], ['x3'])
+                with self.assertRaisesRegex(ValueError, 'core set refused'):
+                    core_set.load(self.index, core['step'])
+                path.write_text(json.dumps(less))
+                with self.assertRaisesRegex(ValueError, 'core set refused.*x3/xtc'):
+                    core_set.load(self.index, core['step'], ['x3'])
+
+    def test_set_of_an_x3_recording_is_complete_for_x3(self):
+        core = dict(self.core, cases=sorted(core_set.on(self.core['cases'], ['x3'])))
+        self.assertEqual(core_set.problems(core, self.index, machines=['x3']), [])
+        self.problem('groups without a case: x4/', core=core)
 
 
 class LaneSet(unittest.TestCase):
@@ -120,14 +134,19 @@ class LaneSet(unittest.TestCase):
                 (f'undeclared cases: {name}', self.lanes, fewer, step),
                 ('families changed: new/', self.lanes, dict(self.index, **{'new/': {'new/x3'}}), step),
                 (f'without a case: {family}', dict(self.lanes, cases=rest), self.index, step)]:
-            found = core_set.lane_problems(lanes, index, at)
-            self.assertTrue(any(text in p for p in found), (text, found))
+            for machines in (['x3'], ['x3', 'x4']):
+                found = core_set.lane_problems(lanes, index, at, machines)
+                self.assertTrue(any(text in p for p in found), (text, found))
+        # An X4 case does not stand for the family in an X3 plan.
+        other = dict(self.lanes, cases={**rest, next(n for n in sorted(self.index[family]) if '/x4-' in n): 1})
+        self.assertEqual(core_set.lane_problems(other, self.index, step), [])
+        self.assertIn(f'without a case: {family}', core_set.lane_problems(other, self.index, step, ['x3'])[0])
 
     def test_derive_adds_what_the_matrix_does_not_execute(self):
         A, B, C = core_set.FLASH, core_set.FLASH + 0x20, core_set.IRAM
         # The second image has the same functions in another order and one that the first image lacks.
         tables = {b'ui': {A: (32, 'a'), B: (32, 'b'), C: (32, 'c')}, b'clock': {A: (32, 'c'), B: (32, 'a'), C: (32, 'd')}}
-        index = {'files': {'x3-o0-d0-files'}, 'clock/': {'clock/one', 'clock/two'}, 'web/': {'web/one', 'web/two'}}
+        index = {'files': {'x3-o0-d0-files'}, 'clock/': {'clock/x3-one', 'clock/x3-two'}, 'web/': {'web/x3-one', 'web/x3-two'}}
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for name in tables:
@@ -139,11 +158,11 @@ class LaneSet(unittest.TestCase):
                 (root / (case.replace('/', '+') + '.json')).write_text(json.dumps(dict(
                     case=case, image=core_set.image(root / image), marks=packed(mask(*code)))))
             write('x3-o0-d0-files', 'ui', A)
-            write('web/one+0', 'ui', A)
-            write('web/one+1', 'ui', B)
-            write('web/two+0', 'ui', B, C)
-            write('clock/one+0', 'clock', A, C)
-            write('clock/two+0', 'clock', B)
+            write('web/x3-one+0', 'ui', A)
+            write('web/x3-one+1', 'ui', B)
+            write('web/x3-two+0', 'ui', B, C)
+            write('clock/x3-one+0', 'clock', A, C)
+            write('clock/x3-two+0', 'clock', B)
             args = core_set.argparse.Namespace(records=[root], elf=[root / 'ui/firmware.elf', root / 'clock/firmware.elf'],
                                                step=40, revision='r', out=root / 'lanes')
 
@@ -151,19 +170,24 @@ class LaneSet(unittest.TestCase):
                 with patch.object(core_set, 'functions', side_effect=lambda elf: tables[elf.read_bytes()]), \
                         patch.object(select_cases, 'inventory', return_value=index), redirect_stdout(io.StringIO()):
                     core_set.derive_lanes(args)
-            # `web/two` reaches both functions. Each recorded family still keeps one case.
+            # `web/x3-two` reaches both functions. Each recorded family still keeps one case.
             derive()
-            self.assertEqual(json.loads(args.out.read_text())['cases'], {'web/two': 2, 'clock/one': 0})
-            write('web/two+0', 'ui', B)
+            self.assertEqual(json.loads(args.out.read_text())['cases'], {'web/x3-two': 2, 'clock/x3-one': 0})
+            write('web/x3-two+0', 'ui', B)
             derive()
             lanes = json.loads(args.out.read_text())
-            self.assertEqual((lanes['cases'], lanes['functions']), ({'clock/one': 1, 'web/one': 1}, 2))
+            self.assertEqual((lanes['cases'], lanes['functions']), ({'clock/x3-one': 1, 'web/x3-one': 1}, 2))
             self.assertEqual(lanes['recorded'], {'clock/': 2, 'web/': 2})
-            write('web/three+0', 'ui', B)
-            with self.assertRaisesRegex(ValueError, 'Undeclared case: web/three'):
+            # X4 alone would do with one case here. An X3 plan still gets all that X3 reaches.
+            index['web/'].add('web/x4-all')
+            write('web/x4-all+0', 'ui', B, C)
+            derive()
+            self.assertEqual(json.loads(args.out.read_text())['cases'], {'clock/x3-one': 1, 'web/x3-one': 1})
+            write('web/x3-three+0', 'ui', B)
+            with self.assertRaisesRegex(ValueError, 'Undeclared case: web/x3-three'):
                 derive()
             args.elf.pop()
-            with self.assertRaisesRegex(ValueError, 'No --elf for the image of clock/one'):
+            with self.assertRaisesRegex(ValueError, 'No --elf for the image of clock/x3-one'):
                 derive()
 
 
@@ -183,6 +207,11 @@ class Derivation(unittest.TestCase):
         rows = self.rows()
         picked, functions, blocks = core_set.choose(rows, self.TABLE, {'files', 'xtc'})
         self.assertEqual((functions, blocks), (3, 4))
+        # X3 comes first and reaches the same goals without X4.
+        x3 = [n for n in picked if n.startswith('x3')]
+        self.assertEqual(picked[:len(x3)], x3)
+        self.assertEqual(set(x3), set(core_set.choose({n: r for n, r in rows.items() if n in core_set.on(rows, ['x3'])},
+                                                      self.TABLE, {'files', 'xtc'})[0]))
         self.assertEqual(len(picked), len(set(picked)))
         data = {n: core_set.marks(r) for n, r in rows.items()}
         executed = core_set.finder(self.TABLE)

@@ -150,6 +150,26 @@ class ContractTests(unittest.TestCase):
             assemble([self.source], out)
         self.assertFalse(out.exists())
 
+    def test_assembly_needs_every_x3_case_and_takes_x4_on_request(self):
+        for machines, case in [({}, 'x3-o0-d0-boot'), (dict(machines=['x3', 'x4']), 'x4-o0-d0-boot')]:
+            with patch('assemble.json.loads', side_effect=self.manifest(case)), \
+                    self.assertRaises(ValueError) as error:
+                assemble([self.source], self.root / 'out', **machines)
+            self.assertIn('Missing cases', str(error.exception))
+            self.assertEqual('x4-' in str(error.exception), bool(machines))
+        with patch('assemble.json.loads', side_effect=self.manifest('x4-o0-d0-boot')), \
+                self.assertRaisesRegex(ValueError, 'Undeclared case for --machines x3: x4-o0-d0-boot'):
+            assemble([self.source], self.root / 'out')
+
+    def manifest(self, name):
+        suite = json.loads((HERE / 'screens.json').read_text())
+        save(self.source / 'manifest.json', {})
+        return [suite, {'schema': 2, 'status': 'passed', 'executable_identity': {}, 'artifacts': {}, 'rtc': 'fixed',
+                        'sleep': 'off', 'turbo': False, 'ghosting': False, 'input_quiet_ms': 200,
+                        'xtc_fixture_sha256': sha(HERE.parent / 'xtc_diff/generate.py'),
+                        'harness_sha256': {n: sha(HERE / n) for n in ['fixtures.py', 'fault.py']},
+                        'host_seconds': 1, 'runs': [{'name': name}]}]
+
     def test_empty_custom_sleep_fixture_rejected_by_assembly(self):
         self.run['contract'] = dict(self.contract, fixture='empty')
         shutil.rmtree(self.case / 'assets')
@@ -335,6 +355,24 @@ class SelectionTests(unittest.TestCase):
         save(self.b / 'manifest.json', self.meta)
         with self.assertRaisesRegex(ValueError, 'Incomplete selected'):
             compare(self.a, self.b, self.selection)
+
+    def test_selection_without_machines_needs_x3_and_each_recorded_x4_case(self):
+        groups = {k: v for k, v in self.selection.items() if k != 'machines'}
+        self.assertTrue(compare(self.a, self.b, groups)['passed'])
+        # X4 on one side is never dropped without a word.
+        both = copy.deepcopy(self.meta)
+        both['runs'].append(dict(copy.deepcopy(self.meta['runs'][0]), name='x4-o0-d0-home-theme-0'))
+        save(self.a / 'manifest.json', both)
+        with self.assertRaisesRegex(ValueError, 'Incomplete selected.*x4-o0-d0-home-theme-0'):
+            compare(self.a, self.b, groups)
+        self.assertTrue(compare(self.a, self.b, self.selection)['passed'])
+        save(self.b / 'manifest.json', both)
+        self.assertEqual(compare(self.a, self.b, groups)['screens'], 4)
+        # X4 alone does not stand for X3.
+        for root in (self.a, self.b):
+            save(root / 'manifest.json', dict(both, runs=both['runs'][1:]))
+        with self.assertRaisesRegex(ValueError, 'Incomplete selected.*x3-o0-d0-home-theme-0'):
+            compare(self.a, self.b, groups)
 
     def test_unknown_selection(self):
         with self.assertRaisesRegex(ValueError, 'Invalid selection'):

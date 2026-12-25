@@ -54,9 +54,18 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 238 groups. Clock runs only on X3 because X4 lacks
-the RTC settings entry. The default matrix has 1,016 board and polarity cases,
-expanding to 1,412 runs and 2,970 screenshots with orientation variants.
+Every tool here with a `--machines` option takes the X3 cases by default. The emulator comparison is required
+on X3 only. `--machines x3 x4` adds the X4 cases, under the same names as before,
+and `--machines x4` takes them alone. Use the same option on both sides.
+
+The current suite has 238 groups, and 236 of them have an X3 case. Clock runs only
+on X3 because X4 lacks the RTC settings entry. With orientation variants the matrix has:
+
+| Machines | Portrait cases with both polarities | Runs | Screenshots |
+| --- | --- | --- | --- |
+| X3 (default) | 510 | 708 | 1,494 |
+| X3 and X4 | 1,016 | 1,412 | 2,970 |
+
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -85,7 +94,7 @@ required font files. Pass `--font-dir PATH` to `capture.py` for those assets;
 the manifest records their hashes in `font_files`, and `assemble.py` rejects
 captures with different font inputs.
 
-Both X3 and X4 run in normal and inverted mode. EPUB reader groups run with all
+Each machine runs in normal and inverted mode. EPUB reader groups run with all
 four orientation settings: portrait, clockwise landscape, inverted portrait, and
 counterclockwise landscape. Other activities use portrait. This follows
 the [XTC session](../../rust/crates/xp-ffi/src/app/epub/xtc.rs), which forces portrait.
@@ -386,7 +395,21 @@ python3 test/ui_screens/select_cases.py PARENT CANDIDATE 39 \
   --review rust/crates/xp-ffi/src/app/keyboard.rs=keyboard-layers,files \
   --include rename/ --include wifi
 python3 test/ui_screens/select_cases.py BASE_RELEASE CANDIDATE 39 --full RC
+python3 test/ui_screens/select_cases.py PARENT CANDIDATE 39 --machines x3 x4
 ```
+
+A plan has only X3 cases, also under `core` and `--full`, unless `--machines` names X4.
+Each section of an X3 plan is the X3 part of the same section with both machines:
+
+| Planned from | X3 (default) | X3 and X4 |
+| --- | --- | --- |
+| Inventory, all of it under `--full` | 1,384 | 2,759 |
+| Guards, in every plan | 21 | 40 |
+| Core set | 269 | 578 |
+| Lane set | 51 | 51 |
+
+A line `# changed file, no case on x3` names a mapped group that has only X4 cases.
+Naming such a group with `--review` or `--include` fails without `--machines x3 x4`.
 
 Substitute the step number and actual changed paths. A review adds groups
 for one path. For a reviewed path with no emulator consumers, record the
@@ -420,8 +443,8 @@ N IDs. IDs without such a line belong to `capture.py`.
   Without a theme suffix omit `--themes`. Keep additional captures.
 - For the OPDS guards run [the transfer script](#opds-transfers-on-a-loopback-server)
   on both builds with the same `--slot N --port 18739`. Run
-  `--dark 0 --machines x3 --cases book cancel`, then
-  `--dark 0 --machines x4 --cases book`, each in a fresh directory.
+  `--dark 0 --machines x3 --cases book cancel` in a fresh directory. If the plan has
+  X4 cases, also run `--dark 0 --machines x4 --cases book` in another one.
   Keep both count checks enabled.
 - Run the remaining prefixed guards with [guard_pair.py](guard_pair.py).
   Use each timeout, wake and web ID in turn. Pass the two build directories
@@ -432,7 +455,7 @@ N IDs. IDs without such a line belong to `capture.py`.
   and in a join, `--release` before a release or RC and `--heap-shift` for
   an explained constant heap change. Pass `--slot N` with the reserved slot,
   so that parallel web actions use different host ports.
-- Run the four `web/*-calibre-bar` pairs with the same script. They send a book to Calibre
+- Run the `web/*-calibre-bar` pairs that the plan names with the same script. They send a book to Calibre
   and stop at 0 %, 40 % and 80 %. The plan names them in a comment line: as members of
   `web/` they would invalidate the lane set. The next recording of the lane set can add them.
 
@@ -471,6 +494,15 @@ case executes on one `ui_oracle` image with a small QEMU plugin
 - each 16-byte code block that any case executes runs in at least one;
 - each group has at least one case on each board that it supports.
 
+`derive` first reaches these goals with the X3 cases alone, for all that X3 executes,
+and then adds X4 cases for the rest. The selector takes the part of the planned
+machines. It refuses a set that lacks a group on one of them, and it does not ask for X4
+in an X3 plan. A recording of X3 alone is enough: the X4 cases are then `unmeasured`, so an X3
+plan does not have them and a plan with X4 has them all.
+
+The set for step 46 is older than this order. Its X3 part executes 98,702 of the 98,836
+blocks that all X3 cases execute. The next `derive` closes this gap.
+
 The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts. The first set, for step 39,
 had 501 of 1,893 cases and 22 % of the recorded time. The set for step 46 comes
@@ -485,7 +517,7 @@ families have their own short list, the [lane cases](#lane-cases). Release and R
 qualification runs the full matrix.
 
 **Record and derive.** Use the image of the last confirmed step. The recording
-is one run of the capture.py matrix. Keep the records folder (about 60 MB)
+is one run of the capture.py matrix, on X3 unless `--machines` names X4. Keep the records folder (about 60 MB)
 until the next recording.
 
 ```sh
@@ -648,8 +680,8 @@ additional local scripts, includes and external runner fixtures separately.
   the capture driver, and [card fixture inputs](fixtures.py#L164) at lines
   164, 415, 432 and 439 in scope. This includes the generated device fixtures,
   image corpus and XTC generator.
-- [gate.py](../../scripts/gate.py#L212) invokes PlatformIO and
-  [runs captures](../../scripts/gate.py#L349) on a snapshot. The source
+- [gate.py](../../scripts/gate.py#L213) invokes PlatformIO and
+  [runs captures](../../scripts/gate.py#L350) on a snapshot. The source
   filter, build hooks and capture scripts do not read the gate driver.
   The named size and comparison tools inspect artifacts independently.
   [rust_speed.py](../../scripts/rust_speed.py#L83) checks generated attributes
@@ -682,7 +714,7 @@ wire, ordered file effects and paired heap where required.
 
 The `reader-sync` group uses the same synthetic KOReader account as
 `koreader-auth` to expose the Sync menu entry and reach the offline Wi-Fi gate.
-The full current matrix requires the activity-entry environment above; the
+The full matrix requires the activity-entry environment above; the
 refresh-only build lacks the entry hooks for the 116 `fixture-*` groups.
 Set `CAPTURE_DIR` to a directory outside the repository. The two capture
 subdirectories must be fresh:
@@ -706,8 +738,8 @@ same image, harness and fixtures and writes the same output. See
 [the store](../../scripts/gate.md#the-store) for its key, for the groups that
 it never stores and for repeats, which need `--fresh`.
 
-`matrix.py` runs four independent board/polarity shards with one to four concurrent
-emulators. Use `capture.py` directly for a focused run, for example
+`matrix.py` runs one shard for each machine and polarity, so two by default and four
+with `--machines x3 x4`. `--jobs` allows one to four concurrent emulators. Use `capture.py` directly for a focused run, for example
 `--machines x3 --orientations 0 --dark 0 --groups reader toolbar`. It accepts the
 same required build, identity, and output arguments. A selection without any
 declared cases, such as `--machines x4 --groups clock`, fails. A focused run is not the
@@ -725,7 +757,8 @@ python3 test/ui_screens/compare.py BASELINE CANDIDATE \
 Every declared screen in that selection must exist on both sides. Unknown groups,
 missing selected cases, and missing selected screens fail; comparison never uses
 the intersection of available screens. Omitted selectors cover all values on
-that axis. Without any selectors, the original strict whole-manifest comparison
+that axis. Without `--machines` a selection needs its X3 cases, and its X4 cases as soon as
+one side has any X4 case. Without any selectors, the original strict whole-manifest comparison
 remains the default. The Python API accepts the same selection as a dictionary:
 `compare(baseline, candidate, {"machines": ["x3"], "orientations": [0],
 "dark": [0], "groups": ["reader", "toolbar"]})`.
@@ -816,17 +849,19 @@ Ignore an X4 logged panel duration difference of 1-2 ms with identical
 bytes. This is a known emulator measurement artefact because the BUSY
 deadline floors to whole milliseconds.
 
-### Theme checks on X3 and X4
+### Theme checks
 
-The default run adds 116 cases across the families in
+The default run adds 58 cases across the families in
 [coverage.json](coverage.json), without [repeats](#theme-cases-that-repeat-another-case).
+With both machines it adds 116.
 The extra cases use the same public fixtures,
 steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 6,480 runs.
-`matrix.py` and `assemble.py` also accept `--themes`. Use `--gdb PATH` on
+expands each selected group. Without a group filter it requests 3,250 runs,
+or 6,480 with both machines.
+`matrix.py` and `assemble.py` also accept `--themes` and `--machines`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 
 Each `-tN` case stages `uiTheme=N`. After each shot, the runner uses the
@@ -929,7 +964,7 @@ length can affect heap readings.
 
 The runner counts the panel refreshes while Details opens and from Confirm on Details
 until the transfer has ended. It compares both counts with the step 31 native
-browser (`cf3fec430`), on X3 and X4 in both polarities:
+browser (`cf3fec430`), on X3 in both polarities, and on X4 with `--machines x3 x4`:
 
 ```sh
 python3 test/ui_screens/opds_download.py --build .pio/build/default \
@@ -1019,7 +1054,7 @@ python3 test/ui_screens/picture_recovery.py --build .pio/ui/ui_oracle \
   --emulator-identity EMULATOR_JSON --out OUT --jobs 4
 ```
 
-Hold one emulator slot for each job. All jobs take about two minutes. The
+Hold one emulator slot for each job. There are 16 runs on X3. The 32 runs on both machines take about two minutes. The
 screens, refreshes and activities must equal those of a run with all files, and
 the log must show which file was missing and that the decoder ran. Each case
 also runs with a seeded fault, in which the recovery refuses the decoded bytes;
@@ -1051,7 +1086,8 @@ python3 test/ui_screens/presentation_faults.py --build .pio/ui/ui_oracle \
   --emulator-identity EMULATOR_JSON --out OUT --jobs 4
 ```
 
-Hold one emulator slot for each job. All 62 runs take about three minutes. Each
+Hold one emulator slot for each job. There are 32 runs on X3. The 62 runs on both
+machines take about three minutes. Each
 case also runs with a seeded fault and passes only if the judge rejects that
 run for the expected reason. Run the script in a unit that changes
 `PresentationSource`, `app/scene/kept.rs`, `app/scene/shown.rs`,
@@ -1061,8 +1097,8 @@ run for the expected reason. Run the script in a unit that changes
 
 A definition, a word selection and a footnote selection give their rows only in
 whole bands of 80. `screenshot_rows.py` presses Power+Down on them, the
-definition in all orientations and the others in both landscape ones, on X3 and
-X4. The file must equal the screen, and the border and the screen again must be
+definition in all orientations and the others in both landscape ones, on X3
+or with `--machines x3 x4` on both. The file must equal the screen, and the border and the screen again must be
 the only refreshes. In `tight` runs the normal scratch gets no memory, so the
 file is made from 64 rows at a time. In `refused` runs there is no memory at
 all: no file, a message in the log and an unchanged screen.
@@ -1072,7 +1108,8 @@ python3 test/ui_screens/screenshot_rows.py --build .pio/ui/ui_oracle \
   --emulator-identity EMULATOR_JSON --out OUT --jobs 4
 ```
 
-Hold one emulator slot for each job. All 36 runs take about two minutes. Run the
+Hold one emulator slot for each job. There are 18 runs on X3. The 36 runs on both
+machines take about two minutes. Run the
 script in a unit that changes `ScreenshotBands.cpp` or `dictionary_redraw.rs`.
 
 ## Special fixtures

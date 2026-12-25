@@ -13,6 +13,8 @@ import themes
 
 HERE = Path(__file__).resolve().parent
 RTC = '2026-01-01T09:00:00'
+MACHINES = ['x3', 'x4']
+DEFAULT_MACHINES = ['x3']  # The required comparison. `--machines x3 x4` adds the X4 cases.
 LOW_POWER = 'Going to low-power mode'  # HalPowerManager.cpp, after three idle guest seconds.
 FIRST_REPORT = '[MEM] Free'  # The periodic memory report, first at ten guest seconds.
 # The panels of other production runs. A group with `panel` has one board, and its driver logs no
@@ -303,7 +305,7 @@ def main():
     p.add_argument('--build', type=Path, required=True)
     p.add_argument('--emulator-identity', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
-    p.add_argument('--machines', nargs='+', choices=['x3', 'x4'], default=['x3', 'x4'])
+    p.add_argument('--machines', nargs='+', choices=MACHINES, default=DEFAULT_MACHINES)
     p.add_argument('--orientations', nargs='+', type=int, choices=range(4), default=list(range(4)))
     p.add_argument('--dark', nargs='+', type=int, choices=[0, 1], default=[0, 1])
     p.add_argument('--themes', nargs='+', type=int, choices=range(5))

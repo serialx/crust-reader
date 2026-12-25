@@ -86,7 +86,8 @@ class Gate:
         self.env = dict.fromkeys(("CARGO_BUILD_JOBS", "CMAKE_BUILD_PARALLEL_LEVEL",
                                   "CTEST_PARALLEL_LEVEL", "RUST_TEST_THREADS"), str(args.jobs))
         self.env["RUSTC_BOOTSTRAP"] = "1"
-        self.summary = dict(cwd=str(Path.cwd()), stages={}, environment=self.env, groups=args.groups)
+        self.summary = dict(cwd=str(Path.cwd()), stages={}, environment=self.env, groups=args.groups,
+                            machines=args.machines)
 
     def save(self):
         tmp = self.out / "summary.tmp"
@@ -354,17 +355,22 @@ class Gate:
                 self.screens(self.base / "capture-build", self.base / "before", "capture-parent.log")
         self.stage["manifest_sha256"] = evidence.digest(self.out / "before/manifest.json")
 
+    def selection(self):
+        """Options for capture and comparison. Without --machines the tools take X3."""
+        return [*(["--machines", *self.args.machines] if self.args.machines else []),
+                *(["--groups", *self.args.groups] if self.args.groups else [])]
+
     def screens(self, build, out, log):
         """Capture one side. With a store, run only the cases that it lacks."""
-        selection = ["--groups", *self.args.groups] if self.args.groups else []
+        selection = self.selection()
         jobs = min(4, self.args.jobs)
         if self.args.store:
             argv = [Path(gate_store.__file__), "capture", "--store", self.args.store, "--jobs", jobs,
                     "--recheck", self.args.recheck, *selection]
-        elif selection:
+        elif self.args.groups:
             argv = [UI / "capture.py", *selection]
         else:
-            argv = [UI / "matrix.py", "--jobs", jobs]
+            argv = [UI / "matrix.py", "--jobs", jobs, *selection]
         if self.args.gdb:
             argv += ["--gdb", self.args.gdb]
         self.command(sys.executable, *argv, "--build", build, "--emulator-identity", self.args.identity,
@@ -387,7 +393,7 @@ class Gate:
                 raise FileNotFoundError("Supply --identity pointing to emulator-identity.json")
             with slot(self.args.slots):
                 self.screens(self.base / "capture-build", self.base / "before", "capture-parent.log")
-        selection = ["--groups", *self.args.groups] if self.args.groups else []
+        selection = self.selection()
         result = self.out / "comparison.json"
         self.command(sys.executable, UI / "compare.py", self.base / "before", self.candidate(),
                      "--json", result, *selection)
@@ -415,6 +421,7 @@ def main():
     parser.add_argument("--cores", type=Path, default=Path.home() / ".platformio/crust-gate")
     parser.add_argument("--board-dir", type=Path)
     parser.add_argument("--groups", nargs="+")
+    parser.add_argument("--machines", choices=("x3", "x4"), nargs="+", help="emulated boards (default: x3)")
     parser.add_argument("--store", type=Path, help="shared store of parent images and captures")
     parser.add_argument("--recheck", type=float, default=2, help="percent of stored captures to repeat")
     parser.add_argument("--gdb", type=Path, help="GDB with Python support for the captures")
@@ -425,7 +432,7 @@ def main():
     args = parser.parse_args()
     names = [name for name in STAGES if name in args.stages]
     if args.publish:
-        if args.stages is not STAGES or args.groups or args.source:
+        if args.stages is not STAGES or args.groups or args.machines or args.source:
             parser.error("publication takes no stage selection")
         names = ["publish"]
     elif args.store:

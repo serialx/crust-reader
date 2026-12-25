@@ -346,7 +346,7 @@ def main():
     p.add_argument('--build', type=Path, required=True)
     p.add_argument('--emulator-identity', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
-    p.add_argument('--machines', nargs='+', choices=['x3', 'x4'], default=['x3', 'x4'])
+    p.add_argument('--machines', nargs='+', choices=capture.MACHINES, default=capture.DEFAULT_MACHINES)
     p.add_argument('--dark', nargs='+', type=int, choices=[0, 1], default=[0, 1])
     p.add_argument('--cases', nargs='+', choices=list(CASES), default=list(CASES))
     p.add_argument('--report', action='store_true', help='print the counts without comparing them')

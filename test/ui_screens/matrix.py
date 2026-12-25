@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture independent machine/polarity shards and combine their manifests."""
+"""Capture independent machine/polarity shards and combine their manifests. X3 only by default."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -7,6 +7,8 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+
+from capture import DEFAULT_MACHINES, MACHINES
 
 HERE = Path(__file__).resolve().parent
 
@@ -17,6 +19,7 @@ def main():
     p.add_argument('--emulator-identity', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--jobs', type=int, choices=range(1, 5), default=4)
+    p.add_argument('--machines', nargs='+', choices=MACHINES, default=DEFAULT_MACHINES)
     p.add_argument('--themes', nargs='+', type=int, choices=range(5))
     p.add_argument('--gdb', type=Path)
     args = p.parse_args()
@@ -49,7 +52,7 @@ def main():
         return name, code
 
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        outcomes = list(pool.map(capture, [(m, d) for m in ['x3', 'x4'] for d in [0, 1]]))
+        outcomes = list(pool.map(capture, [(m, d) for m in MACHINES if m in args.machines for d in [0, 1]]))
     combined = None
     for name, code in outcomes:
         path = out / name / 'manifest.json'

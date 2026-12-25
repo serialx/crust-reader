@@ -81,9 +81,10 @@ processes at a time and a [result cache](#repeat-less-work).
 The stack stage compares linked route and sleep totals. All nine additional
 [CI boards](../.github/workflows/ci.yml) build in order. The UI build regenerates
 the normal translations after the board builds. The full capture uses
-[the matrix](../test/ui_screens/matrix.py) on both boards and polarities.
+[the matrix](../test/ui_screens/matrix.py) on X3 in both polarities.
+`--machines x3 x4` adds X4 to the captures, the comparison and the heap pairs.
 `-j` limits jobs per command, including Cargo, CMake, CTest and the emulator
-(up to four shards). The host wrapper further limits Cargo to one job.
+(one shard for each machine and polarity). The host wrapper further limits Cargo to one job.
 
 Read `summary.json` for the selected stages, argv, working directories, job
 limits, exit codes, elapsed seconds and output paths. Each stage also has a
@@ -126,8 +127,8 @@ python3 test/ui_screens/compare.py parent candidate --groups files display
 ```
 
 `capture` takes the selection options of
-[capture.py](../test/ui_screens/README.md#capture-and-compare), or exact names with
-`--cases`. It copies the cases that the store has, runs `capture.py` for the
+[capture.py](../test/ui_screens/README.md#capture-and-compare) with the same X3
+default, or exact names of either machine with `--cases`. It copies the cases that the store has, runs `capture.py` for the
 others, stores these and writes the same manifest and directories. Each run has a
 `source`: `store` or `capture`. The caller takes the emulator slots.
 

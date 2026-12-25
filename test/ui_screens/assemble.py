@@ -6,15 +6,15 @@ import json
 import os
 from pathlib import Path
 
-from capture import HERE, save, sha, summarize
+from capture import DEFAULT_MACHINES, HERE, MACHINES, save, sha, summarize
 from contracts import case_directory, declared_cases, expected_contract, validate_recording
 
 
-def assemble(sources, out, allow_partial=False, themes=None):
+def assemble(sources, out, allow_partial=False, themes=None, machines=DEFAULT_MACHINES):
     if out.exists():
         raise ValueError(f'Output already exists: {out}')
     suite = json.loads((HERE / 'screens.json').read_text())
-    expected = declared_cases(suite, {'themes': themes} if themes else None)
+    expected = declared_cases(suite, dict(machines=machines, **({'themes': themes} if themes else {})))
     chosen, recordings, replaced = {}, [], []
     common = ['schema', 'executable_identity', 'artifacts', 'rtc', 'sleep', 'turbo', 'ghosting', 'input_quiet_ms',
               'xtc_fixture_sha256']
@@ -45,7 +45,7 @@ def assemble(sources, out, allow_partial=False, themes=None):
         for run in meta['runs']:
             name = run['name']
             if name not in expected:
-                raise ValueError(f'Undeclared case: {name}')
+                raise ValueError(f'Undeclared case for --machines {" ".join(machines)}: {name}')
             if name in chosen:
                 replaced.append({'case': name, 'old_source': str(chosen[name][0]), 'new_source': str(root)})
             chosen[name] = (root, copy.deepcopy(run))
@@ -99,9 +99,10 @@ def main():
     parser.add_argument('sources', nargs='+', type=Path, help='Later sources replace duplicate case IDs explicitly')
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--allow-partial', action='store_true', help='Allow failed source manifests; selected cases must pass')
+    parser.add_argument('--machines', nargs='+', choices=MACHINES, default=DEFAULT_MACHINES)
     parser.add_argument('--themes', nargs='+', type=int, choices=range(5))
     args = parser.parse_args()
-    meta = assemble([p.resolve() for p in args.sources], args.out.resolve(), args.allow_partial, args.themes)
+    meta = assemble([p.resolve() for p in args.sources], args.out.resolve(), args.allow_partial, args.themes, args.machines)
     print(f"Validated {len(meta['runs'])} cases and {sum(len(r['screens']) for r in meta['runs'])} screenshots")
 
 

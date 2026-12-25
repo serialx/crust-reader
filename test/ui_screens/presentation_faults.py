@@ -339,12 +339,20 @@ def judge(case, plain, result):
     return bad
 
 
+def cases(machines, names=CASES):
+    for case in names:
+        for machine in machines:
+            if machine in MACHINES.get(case, [machine]):
+                for mode in (*CASES[case][4], 'seeded'):
+                    yield case, machine, mode
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--build', type=Path, required=True)
     p.add_argument('--emulator-identity', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
-    p.add_argument('--machines', nargs='+', choices=['x3', 'x4'], default=['x3', 'x4'])
+    p.add_argument('--machines', nargs='+', choices=capture.MACHINES, default=capture.DEFAULT_MACHINES)
     p.add_argument('--cases', nargs='+', choices=list(CASES), default=list(CASES))
     p.add_argument('--jobs', type=int, default=1, help='emulators at the same time; hold one slot for each')
     p.add_argument('--gdb', type=Path,
@@ -358,9 +366,7 @@ def main():
     args.out.mkdir(parents=True, exist_ok=False)
     failed = 0
     with ThreadPoolExecutor(args.jobs) as pool:
-        runs = {(case, machine, mode): pool.submit(run, args, identity, case, machine, mode)
-                for case in args.cases for machine in args.machines if machine in MACHINES.get(case, [machine])
-                for mode in (*CASES[case][4], 'seeded')}
+        runs = {case: pool.submit(run, args, identity, *case) for case in cases(args.machines, args.cases)}
         for (case, machine, mode), future in runs.items():
             plain = runs[case, machine, 'plain'].result()
             if mode == 'plain' and case != 'second-sleep':

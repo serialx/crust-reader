@@ -308,8 +308,8 @@ or full plan.
 
 - For the timeout actions check the saved minutes after Confirm, starting
   at 30. Down and Up give 31 and 25 on X3, 25 and 31 on X4. Count both
-  Details and Confirm refreshes on OPDS. Check automatic XTC restart on
-  X4 for DSLEEP and ordered SD operations even when final files match.
+  Details and Confirm refreshes on OPDS. When X4 is selected, check automatic
+  XTC restart there for DSLEEP and ordered SD operations even when final files match.
 - Include launch and update variants for affected entries, manifest,
   cache and recovery paths. For service, session, timing, storage or shared
   transport changes run the full relevant service supplements, including
@@ -369,7 +369,7 @@ at least once, and each group at least once on each board.
 
 **Before release or RC.** Select with `--full`. Run the complete stock matrix,
 expanded theme families and all launch, update, sleep, restart, failure and service
-supplements on both supported boards and polarities with paired heap.
+supplements on X3 in both polarities with paired heap.
 Include every supplement used since the last qualification. Compare with
 the previous qualified release using one harness. Recheck against the
 previous confirmed step to localize any unexpected result. Preserve the

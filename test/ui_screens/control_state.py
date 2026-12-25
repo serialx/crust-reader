@@ -143,7 +143,7 @@ def main():
     p.add_argument('build', type=Path)
     p.add_argument('--emulator-identity', type=Path, required=True)
     p.add_argument('--out', type=Path, required=True)
-    p.add_argument('--machines', nargs='+', choices=['x3', 'x4'], default=['x3', 'x4'])
+    p.add_argument('--machines', nargs='+', choices=capture.MACHINES, default=capture.DEFAULT_MACHINES)
     p.add_argument('--cases', nargs='+', choices=CASES, default=list(CASES))
     p.add_argument('--jobs', type=int, default=1, help='emulators at the same time; the caller holds a slot for each')
     args = p.parse_args()

@@ -73,7 +73,8 @@ class ReachTests(unittest.TestCase):
 
     def test_local_module_supplements_old_maps(self):
         path = 'rust/crates/xp-ffi/src/app/updates/manifest.rs'
-        mode, _, parts, _ = plan.select({path}, [{path: ['bookmarks']}, {}, plan.mapped_groups(COVERAGE)], 38)
+        mode, _, parts, _ = plan.select({path}, [{path: ['bookmarks']}, {}, plan.mapped_groups(COVERAGE)], 38,
+                                        machines=plan.MACHINES)
         self.assertEqual(mode, 'cases')
         names = set(parts['reachable'] + parts['guard'])
         for group in ['bookmarks', 'fixture-upd-font-2-theme3', 'update/', 'web/']:

@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 from PIL import Image, ImageChops
-from capture import HERE
+from capture import DEFAULT_MACHINES, HERE, MACHINES
 from contracts import declared_cases
 
 
@@ -47,7 +47,17 @@ def read_capture(root, selected=None):
     return manifest, screens
 
 
+def with_machines(old, new, selection):
+    """Without `machines` a selection needs X3, and X4 as soon as one side has a case of it."""
+    if selection is None or 'machines' in selection:
+        return selection
+    recorded = {run['name'].split('-')[0] for root in (old, new)
+                for run in json.loads((root / 'manifest.json').read_text())['runs']}
+    return dict(selection, machines=[m for m in MACHINES if m in DEFAULT_MACHINES or m in recorded])
+
+
 def compare(old, new, selection=None):
+    selection = with_machines(old, new, selection)
     selected = declared_cases(json.loads((HERE / 'screens.json').read_text()), selection) if selection is not None else None
     a, aa = read_capture(old, selected)
     b, bb = read_capture(new, selected)
@@ -125,7 +135,8 @@ def main():
     p.add_argument('baseline', type=Path)
     p.add_argument('candidate', type=Path)
     p.add_argument('--json', type=Path)
-    p.add_argument('--machines', nargs='+', choices=['x3', 'x4'])
+    p.add_argument('--machines', nargs='+', choices=MACHINES,
+                   help='default for a selection: x3, and x4 if one side has a case of it')
     p.add_argument('--orientations', nargs='+', type=int, choices=range(4))
     p.add_argument('--dark', nargs='+', type=int, choices=[0, 1])
     p.add_argument('--themes', nargs='+', type=int, choices=range(5))

@@ -168,7 +168,7 @@ class GateTests(unittest.TestCase):
         self.assertEqual(stages["default"]["result"], "not_run")
 
     def gate(self, **changes):
-        args = dict(out=self.out, source=None, store=self.store, publish=None, groups=["files"], jobs=1,
+        args = dict(out=self.out, source=None, store=self.store, publish=None, groups=["files"], machines=None, jobs=1,
                     stages=["default", "stack", "capture"], recheck=0, gdb=None)
         self.out.mkdir(exist_ok=True)
         result = gate.Gate(SimpleNamespace(**{**args, **changes}))
@@ -212,6 +212,18 @@ class GateTests(unittest.TestCase):
         with patch.dict(os.environ), self.assertRaisesRegex(ValueError, "Set CRUST_CHECK_BUILD"):
             os.environ.pop("CRUST_CHECK_BUILD", None)
             self.gate().baseline()
+
+    def test_capture_and_comparison_name_the_machines_only_on_request(self):
+        for machines, option in ((None, []), (["x3", "x4"], ["--machines", "x3", "x4"])):
+            for groups, script in ((None, "matrix.py"), (["files"], "capture.py")):
+                run = self.gate(store=None, groups=groups, machines=machines, identity="i")
+                selection = option + (["--groups", "files"] if groups else [])
+                self.assertEqual(run.selection(), selection)
+                with patch.object(run, "command") as command, patch.object(evidence, "read", return_value={}):
+                    run.screens("b", self.out / "x", "log")
+                argv = list(map(str, command.call_args.args))
+                self.assertIn(script, argv[1])
+                self.assertEqual([a for a in argv if a in ("--machines", "x3", "x4")], option)
 
     def test_publication_refuses_changed_or_partial_runs(self):
         run = self.passed_run()
@@ -554,6 +566,15 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
         self.stderr = result.stderr
         return self.calls.read_text().split()
+
+    def test_selection_without_machines_captures_x3_only(self):
+        rest = ["--orientations", "0", "--dark", "0", "--groups", "files"]
+        default = self.run_store(*rest)
+        self.assertEqual({name[:2] for name in default}, {"x3"})
+        both = self.run_store("--machines", "x3", "x4", *rest)
+        # The X3 cases come from the store.
+        self.assertEqual(sorted(both), sorted("x4" + name[2:] for name in default))
+        self.assertEqual(self.run_store("--cases", "x4-o0-d0-files"), [])
 
     def test_second_run_uses_the_store_and_gives_the_same_capture(self):
         first = self.run_store()

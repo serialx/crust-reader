@@ -1,14 +1,20 @@
-//! Rebuild the ordered schema on the loop task, then lend it to the renderer.
+//! Rebuild the list of rows on the loop task, then lend it to the renderer.
 //! A repaint resamples values. A replay reads the already painted copies only.
 use super::*;
 use crate::app::settings::PaintedList;
-use physical::{FieldRef, Loan, Schema};
+use crate::settings::folders::Folders;
+use xp_ui::settings::{
+    section::rows::{ACTION_LABELS, TITLES},
+    table::{self, fact, record::at, Board, Kind, TABLE},
+};
 
 pub(super) struct Bank {
     entries: Vec<Entry>,
     fixed_count: u16,
     pub about: Vec<about::About>,
-    owner: Option<(Loan, Schema)>,
+    // In the Reader section only.
+    folders: Option<Folders>,
+    board: Board,
     // The loop may still inspect the projection while rendering. Only the
     // render task borrows these mutable copies until the next locked rebuild.
     pub paint: UnsafeCell<Paint>,
@@ -28,7 +34,8 @@ impl Bank {
         ptr::addr_of_mut!((*p).fixed_count).write(0);
         ptr::addr_of_mut!((*p).about).write(Vec::new());
         ptr::addr_of_mut!((*p).entries).write(Vec::new());
-        ptr::addr_of_mut!((*p).owner).write(None);
+        ptr::addr_of_mut!((*p).folders).write(None);
+        ptr::addr_of_mut!((*p).board).write(Board::new(0, 0, false));
         let p = ptr::addr_of_mut!((*p).paint).cast::<Paint>();
         ptr::addr_of_mut!((*p).list).write_bytes(0, 1);
         #[cfg(feature = "display-uc8253")]
@@ -64,20 +71,29 @@ impl Bank {
         paint.rows.clear();
     }
 
-    pub unsafe fn rebuild(&mut self, visit: &Visit, f: &Facts, host: &NativeHost) -> bool {
-        let Some((loan, schema)) = Loan::open(visit.section == Section::Reader) else {
-            return false;
+    pub unsafe fn rebuild(&mut self, visit: &Visit, host: &NativeHost) -> bool {
+        let folders = if visit.section == Section::Reader {
+            let Some(folders) = Folders::scan() else {
+                return false;
+            };
+            Some(folders)
+        } else {
+            None
         };
-        let all = core::slice::from_raw_parts(schema.descriptors, schema.count);
+        let board = board(folders.as_ref().is_some_and(|f| f.count() != 0));
         let device = Device {
-            caps: f.caps | u8::from((crate::ble_runtime::svc().compiled_in)()) * 32,
-            touch: f.touch,
-            footnotes: f.footnotes,
-            calibrate: f.calibration != 0,
+            caps: board.caps() | u8::from((crate::ble_runtime::svc().compiled_in)()) * 32,
+            touch: board.has(fact::TOUCH),
+            calibrate: board.has(fact::EEGO_A4),
         };
+        let all = TABLE
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.on_screens(board))
+            .map(|(i, row)| (i, row.descriptor()));
         self.clear();
         let mut count = 0;
-        visit.project(all, &device, |_| count += 1);
+        visit.project(all.clone(), &device, |_| count += 1);
         if self.entries.try_reserve_exact(count).is_err() {
             return false;
         }
@@ -91,15 +107,16 @@ impl Bank {
         {
             return false;
         }
-        self.owner = Some((loan, schema));
-        for &entry in &self.entries {
-            let label = match entry {
-                Entry::Setting(i) => self.field(i).name,
+        self.folders = folders;
+        self.board = board;
+        for entry in &self.entries {
+            let label = match *entry {
+                Entry::Setting(i) => name(&TABLE[i]),
                 Entry::Group(g) => group_label(g),
-                Entry::Action(a) => *f.actions.add(a as usize),
+                Entry::Action(a) => ACTION_LABELS[usize::from(a)],
                 Entry::UiFont => STR_UI_FONT,
                 Entry::RebuildLibrary => STR_LIBRARY_REBUILD,
-                Entry::Calibrate => f.calibration,
+                Entry::Calibrate => physical::facts().calibration[0],
             };
             self.paint.get_mut().rows.push(list::DataRow {
                 label: host.translate(label).as_ptr(),
@@ -114,93 +131,55 @@ impl Bank {
         true
     }
 
-    unsafe fn field(&self, i: usize) -> FieldRef {
-        let schema = &self.owner.as_ref().unwrap().1;
-        let mut field = *schema.fields.add(i);
-        if (*schema.descriptors.add(i)).control == Control::LongPress {
-            field.name = STR_PAGE_TURN_LONG_PRESS;
-        }
-        field
-    }
-    unsafe fn codes(&self, field: FieldRef) -> &[u8] {
-        let schema = &self.owner.as_ref().unwrap().1;
-        core::slice::from_raw_parts(
-            schema.codes.add(field.code_offset.into()),
-            field.count.into(),
-        )
-    }
-    unsafe fn display(&self, field: FieldRef) -> u8 {
-        let stored = *field.value;
-        if field.code_offset == 0 {
-            return stored;
-        }
-        self.codes(field)
-            .iter()
-            .position(|&v| v == stored)
-            .map_or(u8::from(field.name == STR_LONG_PRESS_MENU), |i| i as u8)
-    }
-    pub unsafe fn set(&self, i: u16, v: u8) {
-        if let Some(field) = self.setting(i) {
-            *field.value = if field.code_offset == 0 {
-                v
-            } else {
-                self.codes(field)[v as usize]
-            };
+    pub fn set(&self, i: u16, v: u8) {
+        if let Some(row) = self.setting(i) {
+            record().set(row.at, row.store(self.board, v));
         }
     }
-    unsafe fn dictionary(&self, i: usize) -> *const c_char {
-        let loan = &self.owner.as_ref().unwrap().0;
-        (IO.folder)(loan.0, i - 1)
-    }
-    unsafe fn dictionary_value(&self, f: &Facts) -> (u8, usize) {
-        let n = self.owner.as_ref().unwrap().1.dictionaries;
-        let name = CStr::from_ptr(f.dictionary);
-        let selected = (1..=n)
-            .find(|&i| CStr::from_ptr(self.dictionary(i)) == name)
-            .unwrap_or(0);
-        (selected as u8, n + 1)
+    /// The value of the dictionary row and its number of choices.
+    unsafe fn dictionary_value(&self) -> (u8, usize) {
+        let Some(folders) = &self.folders else {
+            return (0, 1);
+        };
+        let name = CStr::from_ptr(text(at::dictionaryName));
+        let selected = (0..folders.count())
+            .find(|&i| folders.name(i) == name)
+            .map_or(0, |i| i + 1);
+        (selected as u8, folders.count() + 1)
     }
 
-    pub unsafe fn live(&self, i: u16, f: &Facts) -> Option<Row> {
+    pub unsafe fn live(&self, i: u16) -> Option<Row> {
         Some(match *self.entries.get(i as usize)? {
-            Entry::Action(ACTION_PLUGINS) => Row::Plugins(*f.plugins != 0),
+            Entry::Action(ACTION_PLUGINS) => Row::Plugins(record().get(at::pluginsEnabled) != 0),
             Entry::Action(a) => Row::Action(a),
             Entry::Group(g) => Row::Group(g),
             Entry::RebuildLibrary => Row::RebuildLibrary,
             Entry::UiFont => Row::UiFont,
             Entry::Calibrate => Row::ReadOnly,
             Entry::Setting(j) => {
-                let field = self.field(j);
-                if field.name == STR_DICTIONARY {
-                    let (v, n) = self.dictionary_value(f);
-                    return Some(Row::Choice(Field::Dictionary, v, n));
-                }
-                if field.name == STR_TIME_TO_SLEEP {
-                    return Some(Row::Interval);
-                }
-                if field.value.is_null() {
-                    return Some(Row::ReadOnly);
-                }
-                let value = self.display(field);
-                match field.kind {
-                    0 => Row::Toggle(value),
-                    1 => {
-                        let which = if field.value == f.screen {
-                            Field::SleepScreen
-                        } else if field.value == f.resume {
-                            Field::ResumeTimeout
-                        } else if field.name == STR_UI_THEME {
-                            Field::Theme
-                        } else {
-                            Field::Ordinary
-                        };
-                        Row::Choice(which, value, field.count.into())
+                let row = &TABLE[j];
+                match row.kind {
+                    Kind::Dictionary => {
+                        let (v, n) = self.dictionary_value();
+                        Row::Choice(Field::Dictionary, v, n)
                     }
-                    3 => Row::Range {
-                        value,
-                        min: field.min,
-                        max: field.max,
-                        step: field.step,
+                    Kind::Toggle => Row::Toggle(row.value(self.board, record())),
+                    Kind::Choice(_) | Kind::Theme(_) | Kind::Coded(_) => {
+                        let which = match row.at {
+                            at::sleepScreen => Field::SleepScreen,
+                            at::quickResumeSleepScreen => Field::ResumeTimeout,
+                            at::uiTheme => Field::Theme,
+                            _ => Field::Ordinary,
+                        };
+                        let value = row.value(self.board, record());
+                        Row::Choice(which, value, row.count(self.board).into())
+                    }
+                    Kind::Range(..) if row.at == at::sleepTimeoutMinutes => Row::Interval,
+                    Kind::Range(min, max, step) => Row::Range {
+                        value: record().get(row.at),
+                        min,
+                        max,
+                        step,
                     },
                     _ => Row::ReadOnly,
                 }
@@ -208,49 +187,49 @@ impl Bank {
         })
     }
 
-    pub unsafe fn setting(&self, i: u16) -> Option<FieldRef> {
+    /// The setting of this row and its title.
+    pub fn title(&self, i: u16) -> Option<u16> {
+        self.setting(i).map(name)
+    }
+    fn setting(&self, i: u16) -> Option<&'static table::Row> {
         let Entry::Setting(j) = *self.entries.get(i as usize)? else {
             return None;
         };
-        Some(self.field(j))
+        TABLE.get(j)
     }
     pub fn calibration(&self, i: u16) -> bool {
         self.entries.get(i as usize) == Some(&Entry::Calibrate)
     }
     pub unsafe fn option(&self, i: u16, index: usize, host: &NativeHost) -> *const c_char {
-        if let Some(field) = self.setting(i) {
-            if field.name == STR_DICTIONARY {
-                return if index == 0 {
-                    host.translate(STR_NONE_OPT).as_ptr()
-                } else {
-                    self.dictionary(index)
-                };
+        let label = match self.setting(i) {
+            Some(row) if matches!(row.kind, Kind::Dictionary) => {
+                match (&self.folders, index.checked_sub(1)) {
+                    (Some(folders), Some(i)) => return folders.name(i).as_ptr(),
+                    _ => STR_NONE_OPT,
+                }
             }
-            return host.translate(*field.labels.add(index)).as_ptr();
-        }
-        host.translate([STR_ENABLED, STR_DISABLED, STR_CANCEL][index])
-            .as_ptr()
+            Some(row) => row.label(self.board, index).unwrap_or(STR_NONE_OPT),
+            None => [STR_ENABLED, STR_DISABLED, STR_CANCEL][index],
+        };
+        host.translate(label).as_ptr()
     }
-    pub unsafe fn select_label(&self, i: i32) -> u16 {
-        if let Some(Entry::Setting(j)) = self.entries.get(i as usize) {
-            if self.field(*j).name != STR_TIME_TO_SLEEP {
-                return STR_TOGGLE;
-            }
+    pub fn select_label(&self, i: i32) -> u16 {
+        match self.setting(i as u16) {
+            Some(row) if row.at != at::sleepTimeoutMinutes => STR_TOGGLE,
+            _ => STR_SELECT,
         }
-        STR_SELECT
     }
 
     pub unsafe fn sample(
         &self,
         paint: &mut Paint,
         host: &NativeHost,
-        f: &Facts,
         section: Section,
         group: Group,
     ) {
         let tr = |id| host.translate(id).as_ptr();
         let title = if group == Group::Root {
-            *f.titles.add(section as usize)
+            TITLES[section as usize]
         } else {
             group_label(group)
         };
@@ -260,41 +239,39 @@ impl Bank {
             row.toggle = 0;
             row.checked = 0;
             row.value = match self.entries[i] {
-                Entry::Action(ACTION_PLUGINS) => tr(if *f.plugins != 0 {
+                Entry::Action(ACTION_PLUGINS) => tr(if record().get(at::pluginsEnabled) != 0 {
                     STR_ENABLED
                 } else {
                     STR_DISABLED
                 }),
-                Entry::UiFont if *f.ui_font == 0 => tr(STR_DEFAULT_VALUE),
+                Entry::UiFont if record().get(at::uiFontFamilyName) == 0 => tr(STR_DEFAULT_VALUE),
                 Entry::UiFont => {
-                    ptr::copy_nonoverlapping(f.ui_font, paint.ui_font.as_mut_ptr(), 128);
+                    ptr::copy_nonoverlapping(
+                        text(at::uiFontFamilyName),
+                        paint.ui_font.as_mut_ptr(),
+                        128,
+                    );
                     paint.ui_font.as_ptr()
                 }
                 Entry::Setting(j) => {
-                    let field = self.field(j);
-                    if field.name == STR_DICTIONARY {
-                        self.option(i as u16, self.dictionary_value(f).0.into(), host)
-                    } else if field.value.is_null() {
-                        ptr::null()
-                    } else {
-                        let value = self.display(field);
-                        match field.kind {
-                            0 | 1
-                                if field.kind == 0
-                                    || (field.count == 2
-                                        && *field.labels == STR_STATE_OFF
-                                        && *field.labels.add(1) == STR_STATE_ON) =>
-                            {
-                                row.toggle = 1;
-                                row.checked = u8::from(value != 0);
-                                ptr::null()
-                            }
-                            1 if value < field.count => tr(*field.labels.add(value as usize)),
-                            3 if field.name == STR_TIME_TO_SLEEP && value >= 31 => {
+                    let setting = &TABLE[j];
+                    let value = || setting.value(self.board, record());
+                    match setting.kind {
+                        Kind::Dictionary => {
+                            self.option(i as u16, self.dictionary_value().0.into(), host)
+                        }
+                        _ if setting.is_switch() => {
+                            row.toggle = 1;
+                            row.checked = u8::from(value() != 0);
+                            ptr::null()
+                        }
+                        Kind::Range(..) => {
+                            let value = value();
+                            let sleep = setting.at == at::sleepTimeoutMinutes;
+                            if sleep && value >= 31 {
                                 tr(STR_SLEEP_NEVER)
-                            }
-                            3 => {
-                                let format = if field.name == STR_TIME_TO_SLEEP {
+                            } else {
+                                let format = if sleep {
                                     tr(STR_SLEEP_TIMER_VALUE_FORMAT)
                                 } else {
                                     c"%u".as_ptr()
@@ -302,14 +279,24 @@ impl Bank {
                                 (IO.number)(paint.number.as_mut_ptr(), format, value.into());
                                 paint.number.as_ptr()
                             }
-                            _ => ptr::null(),
                         }
+                        _ => setting
+                            .label(self.board, value().into())
+                            .map_or(ptr::null(), tr),
                     }
                 }
                 _ => ptr::null(),
             };
             paint.rows[i] = row;
         }
+    }
+}
+/// Both button groups show the long press of the page buttons under its own title.
+fn name(row: &'static table::Row) -> u16 {
+    if row.control == Control::LongPress {
+        STR_PAGE_TURN_LONG_PRESS
+    } else {
+        row.name
     }
 }
 fn group_label(group: Group) -> u16 {

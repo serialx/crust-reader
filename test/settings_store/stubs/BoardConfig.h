@@ -1,7 +1,6 @@
 #pragma once
 namespace store_test {
 inline bool hasHome = false;
-inline bool readerLayout = false;
 }  // namespace store_test
 namespace BoardConfig {
 enum class Board { XteinkX4, XteinkX3, XteinkX3Uc8279 };

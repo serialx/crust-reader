@@ -1,39 +1,25 @@
-//! The schema borrows the same native presentation labels as Settings.
-//! OPDS and sync edits use the existing Rust stores on the loop task.
+//! The device side of the web configuration routes. The rows come from the
+//! table of all settings. OPDS and sync edits use their stores on the loop task.
 use super::*;
 use crate::app::web_services::tr;
 use crate::{
-    dictionary::registry,
-    font_sd::catalog::ChoiceView,
+    font_sd::catalog::{self, ChoiceView},
     settings::{
+        folders::Folders,
         opds::device::{with_store, XP_OPDS_STORAGE as OPDS},
         sync::editor,
+        table::record,
     },
 };
 use config::{FontChoicesStage, Opds, Setting};
-use core::mem::MaybeUninit;
-use xp_core::i18n::ids::{STR_NONE_OPT, STR_NOTO_SANS};
+use settings_rows::Rows;
+use xp_ui::settings::table::record::at;
 
 unsafe extern "C" {
-    fn xp_web_schema_new(io: *mut registry::Registry) -> *mut c_void;
-    fn xp_web_schema_delete(schema: *mut c_void);
-    fn xp_web_choices(choices: *mut ChoiceView);
-    fn xp_web_schema_collect(
-        schema: *mut c_void,
-        choices: *const ChoiceView,
-        noto: *const c_char,
-        none: *const c_char,
-    ) -> usize;
-    fn xp_web_setting(
-        schema: *mut c_void,
-        i: usize,
-        read: bool,
-        out: *mut Setting,
-        labels: *mut u16,
-    );
-    fn xp_web_option(schema: *mut c_void, i: usize, j: usize, label: *mut u16) -> Span;
-    fn xp_web_set_setting(schema: *mut c_void, i: usize, value: i32, s: Span);
     fn xp_web_config_log(p: *mut c_void, event: u32, n: usize, s: Span);
+}
+unsafe fn rows<'a>(p: *mut c_void) -> &'a mut Rows {
+    &mut *context(p).physical.cast()
 }
 unsafe extern "C" fn count(
     p: *mut c_void,
@@ -44,15 +30,21 @@ unsafe extern "C" fn count(
     match route {
         0 | 1 => match stage {
             FontChoicesStage::Borrow => {
-                xp_web_choices(choices);
+                let family = record().text(at::sdFontFamilyName, 32);
+                (*choices).owner = device::font_owner(p);
+                (*choices).family = family.as_ptr();
+                (*choices).length = family.len();
                 0
             }
-            FontChoicesStage::Copy => xp_web_schema_collect(
-                context(p).physical,
-                choices,
-                tr(STR_NOTO_SANS),
-                tr(STR_NONE_OPT),
-            ),
+            FontChoicesStage::Copy => {
+                let choices = &*choices;
+                let families = if choices.owner.is_null() {
+                    &[]
+                } else {
+                    catalog::catalog(choices.owner).families()
+                };
+                rows(p).fonts(families.iter().map(|f| f.name()), choices.sizes)
+            }
         },
         2..=4 => (OPDS.count)(),
         _ => 0,
@@ -77,16 +69,11 @@ fn sync_field(key: &[u8]) -> Option<u32> {
     })
 }
 unsafe extern "C" fn setting(p: *mut c_void, i: usize, read: bool, out: *mut Setting) {
-    let mut ids = [0; 2];
-    xp_web_setting(context(p).physical, i, read, out, ids.as_mut_ptr());
-    (*out).name = Span::new(CStr::from_ptr(tr(ids[0])).to_bytes());
-    if ids[1] != STR_NONE_OPT {
-        (*out).category = Span::new(CStr::from_ptr(tr(ids[1])).to_bytes());
-    }
+    let s = &mut *out;
+    rows(p).describe(i, read, tr, s);
     if !read {
         return;
     }
-    let s = &mut *out;
     if let Some(field) = sync_field(s.key.bytes()) {
         if s.kind == 3 {
             s.text = Span::new(editor::text(field))
@@ -97,20 +84,13 @@ unsafe extern "C" fn setting(p: *mut c_void, i: usize, read: bool, out: *mut Set
     }
 }
 unsafe extern "C" fn option(p: *mut c_void, i: usize, j: usize) -> Span {
-    let mut id = 0;
-    let value = xp_web_option(context(p).physical, i, j, &mut id);
-    if value.data.is_null() {
-        Span::new(CStr::from_ptr(tr(id)).to_bytes())
-    } else {
-        value
-    }
+    rows(p).option(i, j, tr)
 }
 unsafe extern "C" fn set(p: *mut c_void, i: usize, value: i32, text: Span) {
-    let schema = context(p).physical;
-    let mut s = MaybeUninit::uninit();
-    xp_web_setting(schema, i, false, s.as_mut_ptr(), [0; 2].as_mut_ptr());
-    let Some(field) = sync_field(s.assume_init().key.bytes()) else {
-        xp_web_set_setting(schema, i, value, text);
+    let rows = rows(p);
+    let Some(row) = rows.row(i) else { return };
+    let Some(field) = sync_field(row.key.to_bytes()) else {
+        rows.set(i, value, text.bytes());
         return;
     };
     let v = value as u8;
@@ -177,13 +157,13 @@ unsafe extern "C" fn remove(_: *mut c_void, i: usize) {
 
 impl Context<'_> {
     pub(super) unsafe fn config(&mut self, route: u32) -> Result<()> {
-        if route <= 1 {
-            let mut io = MaybeUninit::uninit();
-            self.physical = xp_web_schema_new(io.as_mut_ptr());
-            if self.physical.is_null() {
-                return Err(());
-            }
-            registry::xp_dictionary_registry(io.as_ptr(), ptr::null(), 0, true);
+        let mut rows = if route <= 1 {
+            Some(Rows::new(Folders::scan().ok_or(())?))
+        } else {
+            None
+        };
+        if let Some(rows) = &mut rows {
+            self.physical = ptr::from_mut(rows).cast();
         }
         let config = config::Config {
             files: &FILES,
@@ -199,8 +179,7 @@ impl Context<'_> {
             diagnostic: xp_web_config_log,
         };
         config::xp_web_config(self.ptr(), &config, route);
-        if route <= 1 {
-            xp_web_schema_delete(self.physical);
+        if rows.is_some() {
             self.physical = ptr::null_mut();
         }
         Ok(())

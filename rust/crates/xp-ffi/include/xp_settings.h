@@ -166,52 +166,9 @@ typedef struct {
   int32_t (*decode)(uint8_t*, size_t, size_t*, const uint8_t*, size_t);
 } XpStoreDecodeOps;
 uint32_t xp_store_decode(const uint8_t*, size_t, size_t, const XpStoreDecodeOps*, int32_t*);
-typedef struct {
-  const char* key;
-  uint8_t *value, *text;
-  size_t capacity;
-  uint32_t kind;
-  uint8_t min, max;
-  bool obfuscated;
-} XpSettingField;
-typedef struct {
-  void* ctx;
-  XpStoreBytes (*decode)(void*, XpStoreBytes, size_t, uint32_t*);
-  XpStoreBytes (*encode)(void*, const uint8_t*);
-  void (*diagnostic)(void*, uint32_t, const char*);
-} XpSettingCodec;
-bool xp_setting_field(const XpSettingField*, const XpStoreJsonOps*, const XpSettingCodec*, bool);
-typedef struct {
-  uint8_t* front[4];
-  uint8_t *font_family, *font_size, *long_press, *short_power, *language;
-  uint16_t* layouts;
-  uint8_t *plugins, *indent, *extra_spacing, *touch, *next, *previous, *sleep, *home;
-  uint8_t* sd_font;
-  size_t sd_capacity;
-  uint8_t* dictionary;
-  size_t dictionary_capacity;
-  bool (*plugins_installed)();
-  XpStoreBytes (*language_code)(uint8_t);
-  uint8_t (*language_from_code)(const uint8_t*);
-  bool has_home;
-  uint8_t long_press_count, short_power_count;
-  uint8_t* double_power;
-  uint8_t double_default;
-  uint8_t* side_orientation;
-  bool horizontal_keys;
-  uint8_t* ui_font;
-  size_t ui_capacity;
-} XpStoreSettings;
-// Keys and values are borrowed only between begin and end under storeMutex.
-// The save view leaves all three load/native callbacks null.
-typedef struct {
-  const char* key;
-  uint16_t offset;
-  bool text;
-} XpSettingsValue;
+// The sink and the file are borrowed between begin and end, under storeMutex.
 typedef struct {
   void (*begin)(void*, XpStoreSink*, XpStorePersistOps*);
-  size_t (*fields)(XpSettingsValue*, size_t, XpStoreSettings*, const uint8_t** base, const void** ble);
   void (*end)(void*, bool);
 } XpSettingsStorage;
 extern const XpSettingsStorage XP_SETTINGS_STORAGE;
@@ -221,8 +178,10 @@ typedef struct {
   void (*end)(void*, bool);
 } XpStateStorage;
 extern const XpStateStorage XP_STATE_STORAGE;
-bool xp_settings_tail(const XpStoreSettings*, const XpStoreJsonOps*, bool save, bool familyWritten);
-void xp_setting_front(uint8_t* const*);
+// Read settings.json into the live settings, or write them, through the table of
+// all settings. Reading returns true when the file has an old form.
+bool xp_settings_read(const XpStoreJsonOps*);
+void xp_settings_write(const XpStoreJsonOps*);
 float xp_setting_line_compression(bool, uint8_t);
 uint32_t xp_setting_sleep_ms(uint8_t);
 int32_t xp_setting_refresh(uint8_t);

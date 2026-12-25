@@ -247,6 +247,7 @@ typedef enum { XP_WEB_FONT_CHOICES_BORROW, XP_WEB_FONT_CHOICES_COPY } XpWebFontC
 typedef struct {
   const XpWebServices* files;
   // Catalog builds borrow first, then copy the choices prepared by Rust.
+  // SIZE_MAX when memory was refused.
   size_t (*count)(void*, uint32_t route
 #ifdef XP_SD_FONT_CATALOG
                   ,

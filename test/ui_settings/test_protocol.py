@@ -14,31 +14,16 @@ def block(source, pattern):
 
 
 def run(archive, mutate=False):
-    native = block((SETTINGS / 'SettingsActivity.h').read_text(), r'enum class SettingAction \{.*?\};')
+    section = (SETTINGS / 'SettingsSection.h').read_text()
     if mutate:
-        native = native.replace('  Language,', '  InsertedAction,\n  Language,')
-    section = block((SETTINGS / 'SettingsSection.h').read_text(), r'enum class SettingsSection.*?\};')
-    activity = (SETTINGS / 'SettingsActivity.cpp').read_text()
-    assertions = '\n'.join(re.findall(r'static_assert\(.*?\);', activity.split('uint8_t categoryIdentity')[0], re.S))
-    labels = block(activity, r'static constexpr StrId actionLabels\[\] = \{.*?\};')
-    label_names = re.findall(r'StrId::(\w+)', labels)
-    source = '#include <cassert>\n#include <cstdint>\n#include <vector>\n#include <string>\n#include "xp_ui_settings.h"\n'
-    source += native + section + assertions
-    source += 'enum class StrId {' + ','.join(label_names) + '};\n' + labels
+        section = section.replace('Display, ', 'InsertedSection, Display, ')
+    source = '#include <cassert>\n#include <vector>\n#include <string>\n' + section
     for file, namespace in [('StatusBarSettingsActivity.cpp', 'status_menu')]:
         text = (ROOT / "test/ui_settings/native_oracle" / (file + ".txt")).read_text()
         source += '\nnamespace ' + namespace + '{\n' + block(text, r'enum MenuItem \{.*?\};')
         source += '\n'.join(re.findall(r'static_assert\(static_cast<int>\(ITEM_.*?\);', text, re.S)) + '\n}\n'
-    # Expected action/label pairs and order frozen from bcdfb338 rebuildSettings.
-    names = ['None','RemapFrontButtons','CustomiseStatusBar','ClockSettings','KOReaderSync','OPDSBrowser',
-             'Network','Bluetooth','ClearCache','CheckForUpdates','SdFirmwareUpdate','Language','DownloadFonts',
-             'TextSettings','Plugins','KeyboardLayouts','HomeButton','About']
-    expected_labels = ['NONE_OPT','REMAP_FRONT_BUTTONS','CUSTOMISE_STATUS_BAR','CLOCK','KOREADER_SYNC','OPDS_SERVERS',
-                       'WIFI_NETWORKS','BT_PAGE_TURNER','CLEAR_READING_CACHE','CHECK_UPDATES','SD_FIRMWARE_UPDATE',
-                       'LANGUAGE','MANAGE_FONTS','TEXT_SETTINGS','PLUGINS','KEYBOARD_LAYOUTS','HOME_BUTTON','ABOUT']
+    # settings_table.rs of xp-ui checks the action labels and the section titles.
     source += '\nint main() {\n'
-    for i, (name, label) in enumerate(zip(names, expected_labels)):
-        source += f'assert(static_cast<int>(SettingAction::{name}) == {i}); assert(actionLabels[{i}] == StrId::STR_{label});\n'
     source += r'''
     for (int caps = 0; caps < 64; ++caps) {
       std::vector<int> general{11, 15, 255};

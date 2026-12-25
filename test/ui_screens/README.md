@@ -539,6 +539,13 @@ The list has limits.
 - Only lines in Git count. A change of a build flag, a generated file, a constant
   table or the compiler can change code without a line in this list.
 
+### Settings files
+
+[settings_pair.py](settings_pair.py) starts an image with an old, damaged, missing
+or out-of-range `settings.json` and walks through the settings. It also runs
+groups of `screens.json`. For each case it keeps the pictures, the panel bytes,
+`settings.json` from the card and heap marks, and compares two such runs.
+
 ### Lane cases
 
 The prefixed supplement families (launch, update, sleep, wake, web and the
@@ -820,7 +827,7 @@ theme installations and display requests, including window coordinates and
 the display power-off flag.
 
 A saved 4 loads as 1 on C3 because the enum has four entries
-(`src/SettingsList.h:322–327`, `rust/crates/xp-ffi/src/settings.rs:812–819`).
+(`rust/crates/xp-ui/src/settings/table.rs:234`, `rust/crates/xp-ffi/src/settings/table.rs:125–147`).
 The ordinary `home-theme-4` checks that path. To exercise the fallback in
 `src/components/UITheme.cpp:46–47`, each `-t4` case restores 4 in guest RAM at
 boot reload and requires stored 4 with Lyra metrics. SD failure occurs before

@@ -5,14 +5,11 @@
 #include <cstring>
 
 #include "../text_settings/Owner.h"
-#include "SaveList.h"
+#include "StoreTestBoard.h"
 
 extern "C" {
 volatile uint64_t mbedtls_ct_zero = 0;
 }
-namespace PluginLocations {
-bool anyPluginInstalledOnDisk() { return false; }
-}  // namespace PluginLocations
 
 namespace {
 using store_test::io;

@@ -1,4 +1,5 @@
 // The same app as in firmware with scripted HAL sockets, files and device facts.
+#include <lib/KOReaderSync/KOReaderStorage.h>
 #include <xp_http_transfer.h>
 #include <xp_web_physical.h>
 
@@ -142,7 +143,9 @@ XpWebText xp_web_manifest(void*, const char*, size_t) { std::abort(); }
 #include "Physical.inc"
 extern "C" {
 extern const OpdsStorage XP_OPDS_STORAGE = {.count = []() { return size_t{0}; }};
-void* xp_web_schema_new(XpDictionaryRegistry* io) {
+// A card without dictionary folders.
+void* xp_settings_folders_new(XpDictionaryRegistry* io) {
+  static int folders;
   *io = {nullptr,
          [](void*, uint8_t, const uint8_t*) { return false; },
          [](void*, uint8_t, uint8_t*) { return uint8_t{0}; },
@@ -150,13 +153,14 @@ void* xp_web_schema_new(XpDictionaryRegistry* io) {
          [](void*, const uint8_t*) { return false; },
          [](void*, const uint8_t*, size_t, const uint8_t*, size_t) {},
          [](void*, uint8_t, const uint8_t*) {}};
-  return new Schema;
+  return &folders;
 }
-size_t xp_web_schema_collect(void* p, const XpSdChoices* choices, const char*, const char*) {
-  auto& b = config(p);
-  b.settings = getSettingsList(&sdFontSystem.registry(), &b.dictionaries, choices);
-  return b.settings.size();
-}
+size_t xp_settings_folders_sort(void*) { return 0; }
+const char* xp_settings_folder(const void*, size_t) { return ""; }
+void xp_settings_folders_delete(void*) {}
+// The sync rows of the settings page, with nothing set.
+const KOReaderStorage XP_KO_STORAGE{[](void*, uint32_t) { return XpSyncValue{}; }, [](uint32_t, uint8_t, XpSyncSpan) {},
+                                    nullptr, nullptr};
 }
 static std::string unhex(const std::string& in) {
   if (in == "-") return {};

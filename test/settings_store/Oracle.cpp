@@ -2,7 +2,6 @@
 #include <CredentialIntegrity.h>
 #include <ObfuscationUtils.h>
 #include <Serialization.h>
-#include <StoreTestSettings.h>
 
 #include <cstdint>
 #include <iostream>
@@ -18,6 +17,7 @@
 #include "LcpPassphraseStore.h"
 #include "OpdsServerStore.h"
 #include "OpdsTokenStore.h"
+#include "StoreTestBoard.h"
 #include "Strings.h"
 #include "WifiCredentialStore.h"
 #include "network/LcpDeviceStore.h"
@@ -26,10 +26,6 @@ extern "C" {
 // The host base64 object reads a full 64-bit mbedtls_ct_uint_t.
 volatile uint64_t mbedtls_ct_zero = 0;
 }
-
-namespace PluginLocations {
-bool anyPluginInstalledOnDisk() { return false; }
-}  // namespace PluginLocations
 
 extern "C" void xp_test_fail_allocation_after(size_t);
 extern "C" size_t xp_test_allocation_attempts();
@@ -641,6 +637,8 @@ static void checkLcpDevice(const std::string& line, JsonDocument& result) {
 }
 
 int main(int argc, char** argv) {
+  // Rows of the golden list that some boards do not have.
+  store_test::facts = store_test::bit(XP_SETTINGS_TOUCH) | store_test::bit(XP_SETTINGS_VECTOR_BUILD);
   if (argc != 2) return 2;
   const std::string kind = argv[1];
   std::string input;
@@ -690,7 +688,6 @@ int main(int argc, char** argv) {
     } else if (kind.starts_with("scaling-")) {
       scaling(result, kind, std::stoul(input));
     } else if (kind == "reader-layout") {
-      store_test::readerLayout = true;
       auto& settings = CrossPointSettings::getInstance();
       settings.lineSpacing = CrossPointSettings::LINE_SPACING_120;
       roundTrip<CrossPointSettings>(input, result);

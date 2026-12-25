@@ -1,4 +1,6 @@
-"""Compile the board-dependent base list without pulling in rendering activities."""
+"""Save and load the complete settings list of a board with every option."""
+import gzip
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -6,12 +8,49 @@ import subprocess
 HERE = Path(__file__).resolve().parent
 
 
-def check(args, flags, parent=False):
-    src = args.source / 'src'
-    build = args.build
+def corpus():
+    """One file for each key and value, with the old keys that loading still knows."""
+    fixture = json.loads((HERE/'settings-parent.json').read_text())
+    keys = {}
+    for mode in ['touch', 'changed']:
+        keys.update(json.loads(fixture[mode][-2]))
+    keys.update(dict.fromkeys(['sleepTimeout', 'lineSpacing', 'doubleClickPwrLight', 'bleRemotes']))
+    values = [None, True, False, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 50, 100, 101, 199, 201, 254, 255, 256,
+              65535, 65536, 1.5, '1', '', 'KO', 'a\0b', 'x'*200, [], {}, [1]]
+    cases = [{}] + [{key: value} for key in keys for value in values]
+    # Rules that read more than one key.
+    cases += [{'touchReaderControls': a, 'pageTurnGesture': b} for a in range(5) for b in [None, 0, 4]]
+    cases += [{'touchReaderControls': a, 'previousPageGesture': b} for a in range(5) for b in [None, 0, 4]]
+    cases += [{'sleepTimeout': a, 'sleepTimeoutMinutes': b} for a in range(6) for b in [None, 0, 7, 40]]
+    cases += [{'lineSpacing': a, 'lineHeight': b} for a in range(8) for b in [None, 0, 6, 7]]
+    cases += [{'doubleClickPwrLight': a, 'doublePwrBtn': b} for a in [None, 0, 1] for b in [None, 0, 6, 10, 11]]
+    cases += [{'longPressMenuFunction': a, 'homeButtonLongPressAction': b} for a in range(8) for b in [None, 3, 13]]
+    cases += [{'fontFamily': a, 'sdFontFamilyName': b} for a in range(4) for b in ['', 'Alpha', 'y'*31, 'y'*32]]
+    cases += [{'extraParagraphSpacing': a, 'paragraphIndentSpaces': b} for a in [0, 1] for b in [None, -1, 3, 6]]
+    fronts = ['frontButtonBack', 'frontButtonConfirm', 'frontButtonLeft', 'frontButtonRight']
+    cases += [dict(zip(fronts, roles)) for roles in [(3, 2, 1, 0), (1, 1, 2, 3), (0, 1, 2, 2), (4, 1, 2, 3), (1, 0)]]
+    return [json.dumps(case) for case in cases]
+
+
+def loads(exe, mode):
+    """The effect of each file: result and log, hash of the saved bytes, and values that differ from the defaults."""
+    lines = subprocess.run([exe, mode], input='\n'.join(corpus())+'\n', text=True, capture_output=True, check=True)
+    lines = lines.stdout.splitlines()
+    assert len(lines) == 2*len(corpus())
+    defaults = json.loads(lines[1])
+    rows = []
+    for head, saved in zip(lines[::2], lines[1::2]):
+        state = json.loads(saved)
+        rows.append([head, hashlib.sha256(saved.encode()).hexdigest()[:12],
+                     {k: state.get(k) for k in {**defaults, **state} if state.get(k) != defaults.get(k)}])
+    return rows
+
+
+def native_list(args):
+    """The base list of a parent that still has it, without the rendering activities."""
+    src, build = args.source/'src', args.build
     info = (src/'activities/settings/SettingsActivity.h').read_text()
     header = (src/'SettingsList.h').read_text()
-    # Use production descriptor constructors and board conditions. Omit UI-only helpers.
     (build/'SaveList.h').write_text('''#pragma once
 #include <algorithm>
 #include <functional>
@@ -25,8 +64,14 @@ namespace UITheme { inline bool supportsCoverGrid() { return true; } }
 inline struct { bool present() const { return true; } } Frontlight;
 ''' + info[info.index('enum class SettingType'):]
         + header[header.index('inline std::vector<StrId> buildLongPressMenuValues'):header.index('// True if this board')])
+    return ['SettingsList.cpp', 'CrossPointSettings.cpp']
+
+
+def check(args, flags, parent=False):
+    src = args.source / 'src'
+    build = args.build
     sources = [HERE/'Save.cpp']
-    for name in ['SettingsList.cpp', 'CrossPointSettings.cpp']:
+    for name in native_list(args) if parent else ['CrossPointSettings.cpp']:
         text = (src/name).read_text().replace('"SettingsList.h"', '"SaveList.h"').replace('"ReaderFontSizes.h"', '"StoreTestFontSizes.h"')
         (build/name).write_text(text)
         sources.append(build/name)
@@ -56,11 +101,20 @@ inline struct { bool present() const { return true; } } Frontlight;
         actual[mode+'-reload'] = subprocess.check_output([exe,mode], input=data, text=True).splitlines()
         assert actual[mode+'-reload'][0] == '11'
     fixture = HERE/'settings-parent.json'
+    effects = {mode: loads(exe, mode) for mode in ['load', 'load-touch']}
     if parent:
+        with gzip.GzipFile(build/'load-parent.json.gz', 'wb', mtime=0) as out:
+            out.write(json.dumps(effects, ensure_ascii=False, separators=(',', ':')).encode())
         (build/fixture.name).write_text(json.dumps(actual,indent=2,ensure_ascii=False)+'\n')
     else:
         assert actual == json.loads(fixture.read_text())
         print('Settings and KOReader parent bytes and write sequences passed',flush=True)
+        expected = json.loads(gzip.decompress((HERE/'load-parent.json.gz').read_bytes()))
+        for mode, rows in effects.items():
+            assert len(rows) == len(expected[mode])
+            for source, row, reference in zip(corpus(), rows, expected[mode]):
+                assert row == reference, f'{mode} {source}\nexpected {reference}\nactual {row}'
+        print(f'{sum(map(len, effects.values()))} settings files load as in the parent', flush=True)
         # Use the firmware mapping and the Rust owner with instrumented panel and storage leaves.
         text = (src/'activities/settings/TextSettingsStorage.cpp').read_text()
         (build/'TextRows.inc').write_text(

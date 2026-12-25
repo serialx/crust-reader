@@ -9,6 +9,7 @@ pub mod protocol;
 pub mod root;
 pub mod settings_ffi;
 pub mod state;
+pub mod table;
 #[cfg(test)]
 mod tests;
 pub mod view;

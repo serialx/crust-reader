@@ -226,7 +226,7 @@ extern "C" __attribute__((weak)) const HostOptionAccess XP_EPUB_OPTIONS = {
 extern "C" __attribute__((weak)) const XpLibraryPhysical XP_LIBRARY_PHYSICAL = {};
 #include <xp_network_owner.h>
 #include <xp_section.h>
-__attribute__((weak)) void xp_settings_menu_fields(XpMenuFields*) { std::abort(); }
+__attribute__((weak)) void xp_settings_languages(XpLanguages*) { std::abort(); }
 __attribute__((weak)) void xp_settings_apply_language(uint8_t) { std::abort(); }
 __attribute__((weak)) void xp_settings_hardware(XpAboutHardware*) { std::abort(); }
 __attribute__((weak)) bool xp_settings_sd_usage(uint64_t*, uint64_t*) { std::abort(); }
@@ -239,11 +239,24 @@ extern "C" __attribute__((weak)) const XpFilesPhysical XP_FILES_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpViewerPhysical XP_VIEWER_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpLibraryStorage XP_LIBRARY_STORAGE = {};
 #include <xp_recent_store.h>
+#include <xp_settings_table.h>
 #include <xp_source_cover.h>
 extern "C" __attribute__((weak)) const XpSourceCover XP_SOURCE_COVER = {};
 extern "C" __attribute__((weak)) const XpRecentStorage XP_RECENT_STORAGE = {};
 #include <xp_wifi_store.h>
 extern "C" __attribute__((weak)) const XpSettingsStorage XP_SETTINGS_STORAGE = {};
+alignas(4) static uint8_t settingsRecord[704];
+extern "C" __attribute__((weak)) uint8_t* xp_settings_record() { return settingsRecord; }
+extern "C" __attribute__((weak)) uint32_t xp_settings_board() { return 0; }
+extern "C" __attribute__((weak)) void xp_settings_plugins_begin(void*, const char* const*, XpPluginLocationOps*) {
+  std::abort();
+}
+extern "C" __attribute__((weak)) void xp_settings_plugins_end(void*) { std::abort(); }
+extern "C" __attribute__((weak)) void* xp_settings_folders_new(XpDictionaryRegistry*) { std::abort(); }
+extern "C" __attribute__((weak)) size_t xp_settings_folders_sort(void*) { std::abort(); }
+extern "C" __attribute__((weak)) const char* xp_settings_folder(const void*, size_t) { std::abort(); }
+extern "C" __attribute__((weak)) void xp_settings_folders_delete(void*) { std::abort(); }
+extern "C" __attribute__((weak)) const char* xp_test_label(uint16_t) { std::abort(); }
 extern "C" __attribute__((weak)) const XpStateStorage XP_STATE_STORAGE = {};
 extern "C" __attribute__((weak)) const XpWifiStorage XP_WIFI_STORAGE = {};
 extern "C" __attribute__((weak)) const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {

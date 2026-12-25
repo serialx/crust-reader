@@ -19,38 +19,33 @@ impl Edits for Store<'_> {
         self.0.model.with(|m| m.select(i, n))
     }
     fn set(&mut self, i: u16, _: Field, value: u8) {
-        unsafe {
-            (*self.0.bank.get()).set(i, value);
-        }
+        unsafe { (*self.0.bank.get()).set(i, value) }
     }
     fn sleep(&self) -> (u8, bool) {
-        unsafe { (*self.0.facts.resume, *self.0.facts.screen == 6) }
+        const QUICK_RESUME: u8 = 6;
+        let r = record();
+        (
+            r.get(at::quickResumeSleepScreen),
+            r.get(at::sleepScreen) == QUICK_RESUME,
+        )
     }
     fn timeout(&mut self, v: u8) {
-        unsafe {
-            *self.0.facts.resume = v;
-        }
+        record().set(at::quickResumeSleepScreen, v);
     }
     fn interval(&mut self, v: u8) {
-        unsafe {
-            *self.0.facts.minutes = v;
-        }
+        record().set(at::sleepTimeoutMinutes, v);
     }
     fn plugins(&mut self, enabled: bool) {
-        unsafe {
-            *self.0.facts.plugins = u8::from(enabled);
-            if enabled {
-                *self.0.facts.prompt_hidden = 0;
-            }
+        record().set(at::pluginsEnabled, enabled.into());
+        if enabled {
+            record().set(at::pluginHubPromptHidden, 0);
         }
     }
     fn subscriptions(&mut self) {
-        unsafe { physical::subscriptions(*self.0.facts.plugins != 0) }
+        unsafe { physical::subscriptions(record().get(at::pluginsEnabled) != 0) }
     }
     fn dictionary(&mut self, name: &[u8]) {
-        unsafe {
-            copy(self.0.facts.dictionary, name);
-        }
+        unsafe { copy(text(at::dictionaryName), name) }
     }
     fn save(&mut self) {
         crate::settings::save::save();
@@ -68,7 +63,7 @@ impl Edits for Store<'_> {
             );
             let visit = Visit::new(owner.section as u8, owner.group).unwrap();
             let bank = &mut *owner.bank.get();
-            if !bank.rebuild(&visit, &physical::facts(), &owner.host()) {
+            if !bank.rebuild(&visit, &owner.host()) {
                 bank.clear();
             }
             bank.count()
@@ -82,7 +77,7 @@ impl Edits for Store<'_> {
     #[inline(never)]
     fn apply_font(&mut self, family: &[u8]) -> FontResult {
         unsafe {
-            let saved = self.0.facts.ui_font;
+            let saved = text(at::uiFontFamilyName);
             {
                 let _guard = self.0.app.render_lock();
                 let previous = CStr::from_ptr((IO.active_font)()).to_bytes();
@@ -138,7 +133,7 @@ impl Editor {
         let result = super::super::actions::xp_ui_settings_menu_edit(
             xp_ui::settings::actions::REBUILD_LIBRARY,
             0,
-            *self.facts.metadata,
+            record().get(at::libraryUseMetadata),
             ptr::null(),
         );
         if result.kind != COMMIT {
@@ -153,12 +148,12 @@ impl Editor {
     }
 
     unsafe fn bind_font(&self, name: *const c_char) -> bool {
-        bind_ui(self.app, &self.facts, name)
+        bind_ui(self.app, &self.facts.fonts, name)
     }
 
     #[inline(never)]
     pub(super) unsafe fn font_picker(&self) {
-        let saved = CStr::from_ptr(self.facts.ui_font);
+        let saved = CStr::from_ptr(text(at::uiFontFamilyName));
         let fonts = catalog::catalog(self.app.resources.font_owner.get().cast()).families();
         let mut labels = Vec::new();
         if labels.try_reserve_exact(fonts.len() + 1).is_err() {
@@ -216,7 +211,7 @@ impl Editor {
         unsafe extern "C" fn choose(p: *mut c_void, i: i32) {
             (*p.cast::<Editor>()).choose(i);
         }
-        let text = |id| {
+        let label_text = |id| {
             if id == 0 {
                 abi::Text::from_bytes(b"")
             } else {
@@ -225,8 +220,8 @@ impl Editor {
         };
         (self.app.epub.popup_show)(
             self.popup,
-            text(title),
-            text(message),
+            label_text(title),
+            label_text(message),
             count as u32,
             current,
             label::<F>,
@@ -246,13 +241,14 @@ impl Editor {
                 let _guard = self.app.render_lock();
                 (IO.clear)();
                 let r = self.app.resources;
-                r.popup_draw(r.translate(self.facts.measuring));
+                let [title, _, measuring] = physical::facts().calibration;
+                r.popup_draw(r.translate(measuring));
                 let done = if (IO.calibrate)() {
                     STR_DONE
                 } else {
                     STR_ERROR_GENERAL_FAILURE
                 };
-                self.message(self.facts.calibration, done, &[STR_OK_BUTTON]);
+                self.message(title, done, &[STR_OK_BUTTON]);
                 #[cfg(not(feature = "band-only"))]
                 self.redraw.store(true, Ordering::Release);
             }
@@ -265,9 +261,9 @@ impl Editor {
     }
 }
 
-pub(super) unsafe fn bind_ui(app: &App, facts: &Facts, name: *const c_char) -> bool {
+pub(super) unsafe fn bind_ui(app: &App, fonts: &[i32; 3], name: *const c_char) -> bool {
     let owner = app.resources.font_owner.get().cast();
-    let ok = catalog::xp_sd_bind_ui(owner, name, &facts.fonts);
+    let ok = catalog::xp_sd_bind_ui(owner, name, fonts);
     let vector = cfg!(feature = "vector-fonts")
         && ok
         && catalog::catalog(owner)

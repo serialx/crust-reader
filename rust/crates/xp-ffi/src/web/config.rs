@@ -5,6 +5,8 @@ use crate::settings::wifi as networks;
 use core::ffi::{c_char, c_void};
 use xp_core::json::reader::Kind;
 
+/// `Config::count` when memory was refused.
+pub(super) const REFUSED: usize = usize::MAX;
 const EMPTY: Span = Span {
     data: core::ptr::null(),
     len: 0,
@@ -28,7 +30,7 @@ pub(super) struct Setting {
     pub(super) string_capacity: usize,
 }
 impl Setting {
-    const EMPTY: Self = Self {
+    pub(super) const EMPTY: Self = Self {
         key: EMPTY,
         name: EMPTY,
         category: EMPTY,
@@ -222,6 +224,16 @@ impl ConfigRequest<'_> {
             (self.c.count)(self.r.ctx, route)
         }
     }
+    /// The rows of the settings page. None when memory was refused: the answer is
+    /// then an error, because an empty list would look like a normal result.
+    fn settings_count(&self, route: u32) -> Option<usize> {
+        let count = self.count(route);
+        if count == REFUSED {
+            self.r.send(503, b"Out of memory");
+            return None;
+        }
+        Some(count)
+    }
     fn begin_array(&self) {
         unsafe {
             (self.r.services.length)(self.r.ctx, usize::MAX);
@@ -246,7 +258,9 @@ impl ConfigRequest<'_> {
     }
     #[inline(never)]
     fn settings_get(&self) {
-        let count = self.count(0);
+        let Some(count) = self.settings_count(0) else {
+            return;
+        };
         let Ok(keys) = self.r.arg(b"keys\0") else {
             self.r.send(503, b"Out of memory");
             return;
@@ -330,7 +344,9 @@ impl ConfigRequest<'_> {
         let Some(root) = self.parse() else {
             return;
         };
-        let count = self.count(1);
+        let Some(count) = self.settings_count(1) else {
+            return;
+        };
         // Validate fixed buffers before any setter can change a setting.
         for index in 0..count {
             let mut s = Setting::EMPTY;

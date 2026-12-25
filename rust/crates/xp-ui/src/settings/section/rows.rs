@@ -1,5 +1,37 @@
-//! Project borrowed schema facts in display order without cloning descriptors.
+//! Project the settings of this board in display order.
 use super::*;
+use xp_core::i18n::ids::*;
+
+/// The labels of the ACTION_ constants.
+pub const ACTION_LABELS: [u16; ACTION_ABOUT as usize + 1] = [
+    STR_NONE_OPT,
+    STR_REMAP_FRONT_BUTTONS,
+    STR_CUSTOMISE_STATUS_BAR,
+    STR_CLOCK,
+    STR_KOREADER_SYNC,
+    STR_OPDS_SERVERS,
+    STR_WIFI_NETWORKS,
+    STR_BT_PAGE_TURNER,
+    STR_CLEAR_READING_CACHE,
+    STR_CHECK_UPDATES,
+    STR_SD_FIRMWARE_UPDATE,
+    STR_LANGUAGE,
+    STR_MANAGE_FONTS,
+    STR_TEXT_SETTINGS,
+    STR_PLUGINS,
+    STR_KEYBOARD_LAYOUTS,
+    STR_HOME_BUTTON,
+    STR_ABOUT,
+];
+/// The titles of the sections.
+pub const TITLES: [u16; SECTION_COUNT as usize] = [
+    STR_SETTINGS_GENERAL,
+    STR_CAT_DISPLAY,
+    STR_CAT_READER,
+    STR_CAT_CONTROLS,
+    STR_LIBRARY,
+    STR_SETTINGS_NETWORK,
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Group {
@@ -36,7 +68,6 @@ impl Control {
 }
 
 #[derive(Clone, Copy)]
-#[repr(C)]
 pub struct Descriptor {
     pub category: u8,
     pub field: u8,
@@ -59,22 +90,21 @@ pub enum Entry {
 pub struct Device {
     pub caps: u8,
     pub touch: bool,
-    pub footnotes: bool,
     pub calibrate: bool,
 }
 
 impl Visit {
-    pub fn project(&self, all: &[Descriptor], device: &Device, mut add: impl FnMut(Entry)) {
+    /// `all` has each setting of the board with its index.
+    pub fn project(
+        &self,
+        all: impl Iterator<Item = (usize, Descriptor)> + Clone,
+        device: &Device,
+        mut add: impl FnMut(Entry),
+    ) {
         let section = self.section as u8;
         let visible = |d: &Descriptor| {
             state::section(d.category, d.field) == section
-                && state::visible(
-                    d.category,
-                    d.field,
-                    d.text.into(),
-                    device.caps,
-                    device.footnotes.into(),
-                )
+                && state::visible(d.category, d.field, d.text.into(), device.caps, 0)
         };
         let controls = self.section == Section::Controls;
         for i in 0..=u8::MAX {
@@ -95,7 +125,9 @@ impl Visit {
                             continue;
                         }
                         if (group == Group::Front && remap)
-                            || all.iter().any(|d| visible(d) && d.control.belongs(group))
+                            || all
+                                .clone()
+                                .any(|(_, d)| visible(&d) && d.control.belongs(group))
                         {
                             add(Entry::Group(group));
                         }
@@ -106,8 +138,8 @@ impl Visit {
             }
             // Front ends with page-turn long press, then the menu function.
             let mut tail = [None; 2];
-            for (index, d) in all.iter().enumerate() {
-                if !visible(d) || controls && !d.control.belongs(self.group) {
+            for (index, d) in all.clone() {
+                if !visible(&d) || controls && !d.control.belongs(self.group) {
                     continue;
                 }
                 if self.group == Group::Front {

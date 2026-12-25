@@ -10,6 +10,26 @@ mod json_value;
 mod saved_json;
 #[path = "../../../rust/crates/xp-ffi/src/settings.rs"]
 mod settings;
+#[path = "../../../rust/crates/xp-ffi/src/i18n.rs"]
+mod i18n;
+// Settings can look for dictionary and plugin folders. The stores never do.
+mod dictionary {
+    pub mod registry {
+        pub enum Registry {}
+        pub unsafe fn xp_dictionary_registry(_: *const Registry, _: *const u8, _: usize, _: bool) -> bool {
+            panic!("unexpected dictionary scan")
+        }
+    }
+}
+mod plugin {
+    pub enum Locations {}
+    pub struct Roots;
+    #[allow(non_upper_case_globals)]
+    pub static xp_plugin_roots: Roots = Roots;
+    pub unsafe fn xp_plugin_scan(_: *const Locations, _: bool) -> bool {
+        panic!("unexpected plugin scan")
+    }
+}
 mod sleep_files;
 #[no_mangle]
 pub unsafe extern "C" fn xp_crc32(bytes: *const u8, len: usize) -> u32 {

@@ -2,25 +2,41 @@
 //! The loop owns edits. The renderer samples only live values and never writes
 //! a setting. Popup choices refer to the selected row until dismissal.
 use super::*;
-use xp_ui::settings::{menu::*, state};
+use xp_ui::settings::{
+    menu::*,
+    state,
+    table::record::{at, At},
+};
 
 #[repr(C)]
-struct Fields {
-    gestures: [*mut u8; 3],
-    status: [*mut u8; 8],
-    stored_language: *mut u8,
+struct Languages {
     languages: *const u8,
     count: u8,
     current: u8,
 }
 extern "C" {
-    fn xp_settings_menu_fields(out: *mut Fields);
+    fn xp_settings_languages(out: *mut Languages);
     fn xp_settings_apply_language(value: u8);
 }
-fn fields() -> Fields {
+const GESTURE_FIELDS: [At; 3] = [
+    at::homeButtonTapAction,
+    at::homeButtonDoubleTapAction,
+    at::homeButtonLongPressAction,
+];
+const STATUS_FIELDS: [At; 8] = [
+    at::statusBarChapterPageCount,
+    at::statusBarBookProgressPercentage,
+    at::statusBarProgressBar,
+    at::statusBarProgressBarThickness,
+    at::statusBarTitle,
+    at::statusBarBattery,
+    at::xtcStatusBarMode,
+    at::statusBarClock,
+];
+fn languages() -> Languages {
     unsafe {
         let mut out = MaybeUninit::uninit();
-        xp_settings_menu_fields(out.as_mut_ptr());
+        xp_settings_languages(out.as_mut_ptr());
         out.assume_init()
     }
 }
@@ -35,11 +51,10 @@ impl Editor {
     #[inline(never)]
     pub(super) unsafe fn enter_menu(&self, menu: Menu) -> bool {
         let bank = &mut *self.bank.get();
-        let f = fields();
         let count = match menu {
             Menu::Home => GESTURES.len(),
-            Menu::Status => 7 + usize::from(self.facts.caps & 2 != 0),
-            Menu::Language => usize::from(f.count),
+            Menu::Status => 7 + usize::from(board(false).has(fact::CLOCK)),
+            Menu::Language => usize::from(languages().count),
             Menu::About => return super::about::enter(self, bank),
         };
         let Some(rows) = bank.fixed(count) else {
@@ -48,6 +63,7 @@ impl Editor {
         let tr = |id| self.host().translate(id).as_ptr();
         match menu {
             Menu::Language => {
+                let f = languages();
                 for (i, row) in rows.iter_mut().enumerate() {
                     let lang = *f.languages.add(i);
                     row.label = xp_core::i18n::language_name(lang);
@@ -59,8 +75,8 @@ impl Editor {
             }
             Menu::Status => {
                 // Normalize even the hidden clock row. This alone does not save.
-                for (i, field) in f.status.iter().enumerate() {
-                    **field = state::status_value(i as u8, **field);
+                for (i, field) in STATUS_FIELDS.into_iter().enumerate() {
+                    record().set(field, state::status_value(i as u8, record().get(field)));
                 }
                 for (row, id) in rows.iter_mut().zip(STATUS_ROWS) {
                     row.label = tr(id)
@@ -96,13 +112,13 @@ impl Editor {
         let tr = |id| self.host().translate(id).as_ptr();
         match menu {
             Menu::Home => {
-                for (row, field) in paint.rows.iter_mut().zip(fields().gestures) {
-                    row.value = tr(ACTIONS[home_index(*field)]);
+                for (row, field) in paint.rows.iter_mut().zip(GESTURE_FIELDS) {
+                    row.value = tr(ACTIONS[home_index(record().get(field))]);
                 }
             }
             Menu::Status => {
-                for (i, (row, field)) in paint.rows.iter_mut().zip(fields().status).enumerate() {
-                    let value = *field;
+                for (i, (row, field)) in paint.rows.iter_mut().zip(STATUS_FIELDS).enumerate() {
+                    let value = record().get(field);
                     if let Some(options) = status_options(i as u8) {
                         row.value = tr(options[usize::from(state::status_value(i as u8, value))]);
                     } else {
@@ -117,10 +133,10 @@ impl Editor {
 
     #[inline(never)]
     pub(super) unsafe fn activate_menu(&self, menu: Menu, index: usize) {
-        let f = fields();
         let (title, options, current): (u16, &[u16], usize) = match menu {
             Menu::About => return,
             Menu::Language => {
+                let f = languages();
                 let lang = *f.languages.add(index);
                 {
                     let _guard = self.app.render_lock();
@@ -130,19 +146,23 @@ impl Editor {
                     }
                     xp_settings_apply_language(xp_core::i18n::select_language(f.current, lang));
                 }
-                *f.stored_language = lang;
+                record().set(at::language, lang);
                 crate::settings::save::save();
                 return self.back();
             }
             Menu::Home => {
                 self.app.input.borrow_mut().reset();
-                (GESTURES[index], &ACTIONS, home_index(*f.gestures[index]))
+                (
+                    GESTURES[index],
+                    &ACTIONS,
+                    home_index(record().get(GESTURE_FIELDS[index])),
+                )
             }
             Menu::Status => {
-                let field = f.status[index];
-                let edit = state::menu_edit(STATUS_BAR, index as i32, *field);
+                let field = STATUS_FIELDS[index];
+                let edit = state::menu_edit(STATUS_BAR, index as i32, record().get(field));
                 if edit.kind == SAVE_VALUE {
-                    *field = edit.value as u8;
+                    record().set(field, edit.value as u8);
                     crate::settings::save::save();
                     return self.app.request(false);
                 }
@@ -158,14 +178,13 @@ impl Editor {
     }
     pub(super) unsafe fn choose_menu(&self, menu: Menu, choice: i32) {
         let index = self.model.with(|m| m.state.selected) as usize;
-        let f = fields();
         let field = match menu {
-            Menu::Home if (choice as usize) < ACTIONS.len() => f.gestures.get(index),
-            Menu::Status if (0..3).contains(&choice) => f.status.get(index),
+            Menu::Home if (choice as usize) < ACTIONS.len() => GESTURE_FIELDS.get(index),
+            Menu::Status if (0..3).contains(&choice) => STATUS_FIELDS.get(index),
             _ => None,
         };
-        if let Some(field) = field {
-            **field = choice as u8;
+        if let Some(&field) = field {
+            record().set(field, choice as u8);
             crate::settings::save::save();
         }
     }

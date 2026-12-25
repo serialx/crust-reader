@@ -1,6 +1,9 @@
 #pragma once
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
+#include "xp_ffi.h"
 #include "xp_plugin.h"
 
 // The fields of CrossPointSettings that Rust reads and writes: name, offset from
@@ -131,6 +134,12 @@ uint32_t xp_settings_board();
 // 96 pointers and belongs to C++ until the scan ends.
 void xp_settings_plugins_begin(void* storage, const char* const* roots, XpPluginLocationOps*);
 void xp_settings_plugins_end(void* storage);
+// The dictionary folders of the card. Rust runs the scan with the given
+// services, then sorts the names. A name lives until the delete call.
+void* xp_settings_folders_new(XpDictionaryRegistry* io);
+size_t xp_settings_folders_sort(void* folders);
+const char* xp_settings_folder(const void* folders, size_t index);
+void xp_settings_folders_delete(void* folders);
 #ifdef __cplusplus
 }
 #endif

@@ -72,7 +72,7 @@ impl Editor {
                 },
             )
         } else {
-            bank.sample(paint, &self.host(), &self.facts, self.section, self.group);
+            bank.sample(paint, &self.host(), self.section, self.group);
             (SECTION, bank.select_label(frame.snapshot.selected))
         }
     }

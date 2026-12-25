@@ -16,6 +16,7 @@ use crate::app::{
     Services, Session,
 };
 use crate::font_sd::catalog;
+use crate::settings::table::{board, record};
 use core::{
     cell::{Cell, UnsafeCell},
     ffi::{c_char, c_void, CStr},
@@ -32,12 +33,21 @@ use xp_ui::{
         protocol::*,
         root::{Commands, Host, Section},
         section::{
-            rows::{Control, Descriptor, Device, Entry, Group},
+            rows::{Control, Device, Entry, Group},
             Action, Edits, Field, FontResult, InputResult, Navigation, Row, Visit,
         },
         settings_ffi as list,
+        table::{
+            fact,
+            record::{at, At},
+        },
     },
 };
+
+/// A text field of the settings object. It always ends with a NUL.
+fn text(at: At) -> *mut c_char {
+    record().field(at).cast()
+}
 
 struct Editor {
     app: &'static App,
@@ -128,17 +138,17 @@ impl Editor {
             Action::Child(ACTION_DOWNLOAD_FONTS) => update(self.app, Launch::Fonts),
             Action::Child(ACTION_REMAP_FRONT_BUTTONS) => buttons::create(
                 self.app,
-                physical::buttons(),
+                physical::facts().buttons,
                 self.facts.fonts,
                 Choice::Remap(Default::default()),
             ),
             Action::Child(ACTION_KEYBOARD_LAYOUTS) => {
-                let fields = physical::buttons();
+                let fields = physical::facts().buttons;
                 buttons::create(
                     self.app,
                     fields,
                     self.facts.fonts,
-                    Choice::layouts(unsafe { *fields.layouts }, fields.language),
+                    Choice::layouts(buttons::layouts(), fields.language),
                 )
             }
             Action::Group(group) => create(self.app, SECTION_CONTROLS, group, None),
@@ -146,9 +156,10 @@ impl Editor {
             Action::Child(ACTION_CUSTOMISE_STATUS_BAR) => self.child(Menu::Status),
             Action::Child(ACTION_LANGUAGE) => self.child(Menu::Language),
             Action::Child(ACTION_ABOUT) => self.child(Menu::About),
-            Action::Interval => {
-                super::sleep_timeout(unsafe { *self.facts.minutes }, self.facts.edge_buttons)
-            }
+            Action::Interval => super::sleep_timeout(
+                record().get(at::sleepTimeoutMinutes),
+                self.facts.edge_buttons,
+            ),
             Action::Child(ACTION_OPDS_BROWSER) => {
                 return app::catalog::device::push_settings(self.app)
             }
@@ -182,14 +193,11 @@ impl Editor {
         if bank.calibration(index) {
             self.app.input.borrow_mut().reset();
             self.calibration.set(true);
-            self.message(
-                self.facts.calibration,
-                self.facts.prompt,
-                &[STR_CANCEL, STR_CONFIRM],
-            );
+            let [title, prompt, _] = physical::facts().calibration;
+            self.message(title, prompt, &[STR_CANCEL, STR_CONFIRM]);
             return;
         }
-        let row = bank.live(index, &self.facts);
+        let row = bank.live(index);
         let folder = if matches!(row, Some(Row::Choice(Field::Dictionary, 0, 2))) {
             Some(CStr::from_ptr(bank.option(index, 1, &self.host())).to_bytes())
         } else {
@@ -204,7 +212,7 @@ impl Editor {
                     Some(Row::Choice(_, _, n)) => n,
                     _ => 3,
                 };
-                let title = bank.setting(index).map_or(STR_PLUGINS, |s| s.name);
+                let title = bank.title(index).unwrap_or(STR_PLUGINS);
                 self.show(title, 0, n, selected.into(), |i| {
                     bank.option(index, i, &self.host())
                 });
@@ -350,16 +358,15 @@ impl crate::app::ControlScreen for Editor {
 }
 
 pub(in crate::app) unsafe fn refresh_plugins() {
-    physical::subscriptions(*physical::facts().plugins != 0);
+    physical::subscriptions(record().get(at::pluginsEnabled) != 0);
 }
 pub(in crate::app) unsafe fn restore_ui_font(app: &App) {
-    let facts = physical::facts();
     catalog::xp_sd_catalog_dirty(
         app.resources.font_owner.get().cast(),
         1,
         cfg!(feature = "vector-fonts"),
     );
-    edits::bind_ui(app, &facts, facts.ui_font);
+    edits::bind_ui(app, &physical::facts().fonts, text(at::uiFontFamilyName));
 }
 
 pub(in crate::app) fn disconnect_update() -> bool {

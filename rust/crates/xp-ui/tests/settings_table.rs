@@ -96,11 +96,7 @@ impl Test {
     }
 
     fn screen(&mut self, board: Board) {
-        let caps = u8::from(!board.has(fact::FADING_FIX))
-            | u8::from(board.has(fact::CLOCK)) * 2
-            | u8::from(board.has(fact::SLIDE_BUILD)) * 4
-            | u8::from(board.has(fact::HOME_KEY)) * 8
-            | u8::from(board.has(fact::TOUCH) || !board.has(fact::FRONT_KEYS)) * 16;
+        let caps = board.caps();
         writeln!(self.out, "caps {caps}").unwrap();
         for row in TABLE.iter().filter(|r| r.on_screens(board)) {
             let (kind, (min, max, step)) = match row.kind {
@@ -113,15 +109,16 @@ impl Test {
                 Kind::Text(_) | Kind::Size | Kind::Dictionary => -1,
                 _ => i32::from(row.at),
             };
+            let d = row.descriptor();
             write!(
                 self.out,
                 "screen {} {} {} {} {} {} {kind} {at} {min} {max} {step}",
                 self.name(row.name),
-                row.category(),
-                row.area,
-                u8::from(row.text),
-                row.control as u8,
-                u8::from(matches!(row.kind, Kind::Theme(_))),
+                d.category,
+                d.field,
+                u8::from(d.text),
+                d.control as u8,
+                u8::from(d.theme),
             )
             .unwrap();
             for choice in 0..row.count(board) {
@@ -375,6 +372,52 @@ fn the_header_names_the_same_facts() {
     assert_eq!(names.len(), usize::from(fact::NATIVE));
     for (i, (name, value)) in facts.into_iter().enumerate() {
         assert_eq!((names[i], usize::from(value)), (name, i));
+    }
+}
+
+// The pairs of rebuildSettings() at bcdfb338.
+#[test]
+fn every_action_and_section_keeps_its_label() {
+    use xp_core::i18n::ids::*;
+    use xp_ui::settings::{
+        protocol::*,
+        section::rows::{ACTION_LABELS, TITLES},
+    };
+    let actions = [
+        (ACTION_NONE, STR_NONE_OPT),
+        (ACTION_REMAP_FRONT_BUTTONS, STR_REMAP_FRONT_BUTTONS),
+        (ACTION_CUSTOMISE_STATUS_BAR, STR_CUSTOMISE_STATUS_BAR),
+        (ACTION_CLOCK_SETTINGS, STR_CLOCK),
+        (ACTION_KOREADER_SYNC, STR_KOREADER_SYNC),
+        (ACTION_OPDS_BROWSER, STR_OPDS_SERVERS),
+        (ACTION_NETWORK, STR_WIFI_NETWORKS),
+        (ACTION_BLUETOOTH, STR_BT_PAGE_TURNER),
+        (ACTION_CLEAR_CACHE, STR_CLEAR_READING_CACHE),
+        (ACTION_CHECK_FOR_UPDATES, STR_CHECK_UPDATES),
+        (ACTION_SD_FIRMWARE_UPDATE, STR_SD_FIRMWARE_UPDATE),
+        (ACTION_LANGUAGE, STR_LANGUAGE),
+        (ACTION_DOWNLOAD_FONTS, STR_MANAGE_FONTS),
+        (ACTION_TEXT_SETTINGS, STR_TEXT_SETTINGS),
+        (ACTION_PLUGINS, STR_PLUGINS),
+        (ACTION_KEYBOARD_LAYOUTS, STR_KEYBOARD_LAYOUTS),
+        (ACTION_HOME_BUTTON, STR_HOME_BUTTON),
+        (ACTION_ABOUT, STR_ABOUT),
+    ];
+    assert_eq!(actions.len(), ACTION_LABELS.len());
+    for (i, (action, label)) in actions.into_iter().enumerate() {
+        assert_eq!((usize::from(action), ACTION_LABELS[i]), (i, label));
+    }
+    let sections = [
+        (SECTION_GENERAL, STR_SETTINGS_GENERAL),
+        (SECTION_DISPLAY, STR_CAT_DISPLAY),
+        (SECTION_READER, STR_CAT_READER),
+        (SECTION_CONTROLS, STR_CAT_CONTROLS),
+        (SECTION_LIBRARY, STR_LIBRARY),
+        (SECTION_NETWORK, STR_SETTINGS_NETWORK),
+    ];
+    assert_eq!(sections.len(), TITLES.len());
+    for (section, title) in sections {
+        assert_eq!(TITLES[usize::from(section)], title);
     }
 }
 

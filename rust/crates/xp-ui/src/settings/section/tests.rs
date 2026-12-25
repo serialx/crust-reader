@@ -166,7 +166,7 @@ fn control_groups_share_long_press_and_keep_the_front_tail_order() {
     let project = |group, touch| {
         let mut result = Vec::new();
         visit(SECTION_CONTROLS, group).0.project(
-            &all,
+            all.iter().copied().enumerate(),
             &Device {
                 caps: if touch { 24 } else { 8 },
                 touch,
@@ -246,7 +246,7 @@ fn shared_row_filters_insertions_and_capabilities() {
     let rows = |id| {
         let mut result = Vec::new();
         visit(id, super::Group::Root).0.project(
-            &all,
+            all.iter().copied().enumerate(),
             &Device {
                 caps: 1 | 2 | 32,
                 calibrate: true,
@@ -643,7 +643,9 @@ fn rejected_launch_and_child_back_have_distinct_save_policies() {
 fn language_from_projected_row_keeps_both_saves_before_rebuilding() {
     let (mut v, mut s) = visit(SECTION_GENERAL, Group::Root);
     let mut entries = Vec::new();
-    v.project(&[], &Device::default(), |row| entries.push(row));
+    v.project(core::iter::empty(), &Device::default(), |row| {
+        entries.push(row)
+    });
     let Entry::Action(child) = entries[0] else {
         panic!()
     };

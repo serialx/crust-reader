@@ -113,10 +113,15 @@ import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffe
 import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_FRONTLIGHT_PANEL # Borrow live settings fields and static masks, sample capabilities, set warmth, promote refresh and log. No callback into Rust.
 import XP_KO_STORAGE # Borrow credential fields, apply validated edits, lock and lend the existing file sink until end. No Rust targets.
-import XP_SECTION_PHYSICAL # Borrow settings and schema labels, read dictionary and plugin directories, update UI font bookkeeping, disconnect Wi-Fi and prepare restart. No Rust targets.
+import XP_SECTION_PHYSICAL # Sample fonts, buttons and theme metrics, read plugin directories, update UI font bookkeeping, disconnect Wi-Fi and prepare restart. No Rust targets.
 import XP_SETTINGS_STORAGE # Lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import xp_settings_record # Address of the first field of the live settings. No callbacks.
 import xp_settings_board # Sample the build flags and hardware facts of the settings table. No callbacks.
+import xp_settings_folders_new # Storage and file services for one scan of the dictionary folders. No Rust function is passed in.
+callback xp_settings_folders_new # Writes a native dictionary scan descriptor. No Rust function is passed in.
+import xp_settings_folders_sort # Sort the found names. No callbacks.
+import xp_settings_folder # Borrow a name until the delete call. No callbacks.
+import xp_settings_folders_delete # Free the names. No callbacks.
 import xp_settings_plugins_begin # Native directory services for one plugin scan. No Rust function is passed in.
 callback xp_settings_plugins_begin # Writes a native plugin scan descriptor. No Rust function is passed in.
 import xp_settings_plugins_end # Close the folders and free the names of a plugin scan. No callbacks.
@@ -163,7 +168,7 @@ import xp_native_sd_free # Existing direct native ABI at 5ff7aa05; review its he
 import xp_native_sd_handle_destroy # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_native_sd_handle_init # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_native_sd_path_exists # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-import xp_settings_menu_fields # Borrow the settings fields and immutable compiled language order. No callbacks.
+import xp_settings_languages # Borrow the immutable compiled language order and read the current language. No callbacks.
 import xp_settings_apply_language # Publish the validated language byte under the render lock.
 import xp_settings_hardware # Live board, chip, display, RTC, sensor and MAC identity.
 import xp_settings_sd_usage # Read total bytes then walk FAT for used space. No callbacks.

@@ -5,7 +5,7 @@
 //! Stored numbers never change their meaning. The labels of a choice are in the
 //! order of the stored number, except on the web page and the screens for a
 //! [Kind::Coded] row, which leaves out the choices that a board does not have.
-use super::section::rows::Control;
+use super::section::rows::{Control, Descriptor};
 use core::ffi::CStr;
 use xp_core::i18n::ids::*;
 
@@ -80,6 +80,14 @@ impl Board {
     }
     pub const fn has(self, fact: Fact) -> bool {
         self.0 >> fact & 1 != 0
+    }
+    /// The facts that decide the rows of [super::state::extra].
+    pub const fn caps(self) -> u8 {
+        !self.has(FADING_FIX) as u8
+            | (self.has(CLOCK) as u8) << 1
+            | (self.has(SLIDE_BUILD) as u8) << 2
+            | (self.has(HOME_KEY) as u8) << 3
+            | ((self.has(TOUCH) || !self.has(FRONT_KEYS)) as u8) << 4
     }
 }
 
@@ -208,6 +216,16 @@ impl Row {
         }
     }
 
+    pub fn descriptor(&self) -> Descriptor {
+        Descriptor {
+            category: self.category(),
+            field: self.area,
+            text: self.text,
+            control: self.control,
+            theme: matches!(self.kind, Kind::Theme(_)),
+        }
+    }
+
     /// The number of labels in the table itself. The choices from files are in
     /// [files].
     pub fn count(&self, board: Board) -> u8 {
@@ -236,6 +254,10 @@ impl Row {
     pub fn off_on(&self) -> bool {
         matches!(self.kind, Kind::Choice(&[STR_STATE_OFF, STR_STATE_ON]))
             || matches!(self.kind, Kind::SyncChoice(&[STR_STATE_OFF, STR_STATE_ON]))
+    }
+    /// The screens show a switch without a label.
+    pub fn is_switch(&self) -> bool {
+        matches!(self.kind, Kind::Toggle) || self.off_on()
     }
     /// The number that stands for a stored byte on the screens and the web page.
     pub fn display(&self, board: Board, stored: u8) -> u8 {

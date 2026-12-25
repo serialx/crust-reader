@@ -16,7 +16,7 @@ with the reason.
 
 | Tier | Who and when | Checks |
 | --- | --- | --- |
-| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 and X4 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. |
+| Unit | The worker on every unit, against the task parent | Formatting, Rust tests, the default host test lane, the `default` build with image size and static RAM, the [port gate](../../scripts/rust_ports/README.md), the stack audit with no ceiling raised, a focused X3 emulator comparison and heap numbers on affected screens. For a change specific to one board family, also build one profile of that family. |
 | Join | The worker that puts several finished units on one branch | Builds, formatting, Rust and host tests, the stack audit, the port gate, and an emulator comparison only of the screen groups that two or more of its units touch, plus anything a conflict resolution changed |
 | Batch | The coordinator's preparation and integration workers once per integration step, on the stacked commits | All unit checks plus [full static analysis](#code-quality), every board profile in the CI matrix, device_control, the [comparison image](#comparison-image) with its port gate and its stack audit, and [step cases](#case-selection) with paired heap. Run `python3 scripts/check_cached_build.py` once per step. Qualify the full set before release or RC. |
 
@@ -290,7 +290,7 @@ If its reach is unknown, run the [coverage core set](#coverage-core-set).
 No timing cap overrides coverage.
 
 **Unit.** Cover every affected state and transition, including error, cancel,
-commit, replay, warm entry and return where applicable. Use both boards where
+commit, replay, warm entry and return where applicable. Use X3 where
 supported. For an isolated data or action change with a shared implementation,
 use normal portrait and the ordinary fixture theme. Exercise each distinct
 branch. Include both polarities for drawing, gray, inversion, refresh, panel

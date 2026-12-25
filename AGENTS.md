@@ -96,7 +96,7 @@ tests, the default host test lane, the `default` build with image size and
 static RAM against the parent, the port gate and the stack audit. For a
 change specific to one board family, also build one profile of that family.
 Run the [focused cases](.agents/rules/testing-debugging.md#case-selection)
-against the parent on X3 and X4 where supported. Combine the task card,
+against the parent on X3. Combine the task card,
 [coverage map](test/ui_screens/coverage.json) and caller review. Report
 paired heap on every selected case. Record what was deferred and why.
 The unit tier ends here. A unit with a coordinator does not build

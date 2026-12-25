@@ -234,6 +234,12 @@ def rebind_lookup(spec, leaves, by_name, att):
     return changes
 
 
+FONT_RELEASE = "<xp_ffi::app::epub::abi::XpEpubLeaves>::font_release"
+FONT_WRAPPER = "xp_ffi::font_runtime::release"
+FONT_PRESENTATION = "xp_ffi::font_runtime::presentation::release"
+FONT_RELEASE_NOW = "xp_ffi::font_runtime::release_now"
+
+
 def rebind_plain(spec, by_name, att, instruction_edge, blocks):
     """After replaying the historical patch, split plain paths from the styled leaf."""
     plain = PLAIN_PREPARE
@@ -263,8 +269,17 @@ def rebind_plain(spec, by_name, att, instruction_edge, blocks):
         assert steps[i - 3].endswith("DefinitionSession>::prepare")
         path = [plain]
         if steps[i + 1] == "xp_font_cache_release":
-            path.append("<xp_ffi::app::epub::abi::XpEpubLeaves>::font_release")
+            path.append(FONT_RELEASE)
             end = i + 2
+            linked = blocks[FONT_RELEASE]
+            if steps[end:end + 1] == [FONT_WRAPPER] and f"<{FONT_WRAPPER}>" not in linked:
+                # LTO can fold the wrapper into this caller and keep it for others.
+                folded = [FONT_PRESENTATION, FONT_RELEASE_NOW]
+                chain = [FONT_RELEASE, *folded, steps[end + 1]]
+                for edge in zip(chain, chain[1:]):
+                    instruction_edge(*edge)
+                path.extend(folded)
+                end += 1
         elif steps[i + 1] == reserve:
             path.append(largest)
             end = i + 1

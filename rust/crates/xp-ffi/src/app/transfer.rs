@@ -302,12 +302,13 @@ impl Run<'_> {
         }
     }
     /// True when a button needs the driver before the pass is over. This is a look
-    /// only: an update here would make a second owner of the edges.
+    /// only: an update here would make a second owner of the edges. `now` does not
+    /// wait for the interval.
     #[inline(never)]
-    fn give_way(&mut self) -> bool {
+    fn give_way(&mut self, now: bool) -> bool {
         let app = self.owner.app;
         unsafe {
-            self.look.due(xp_web_ticks())
+            (self.look.due(xp_web_ticks()) || now)
                 && leave::gives_way(
                     app.runtime.contact(),
                     app.snapshot(false, true, false).input.held,
@@ -433,7 +434,7 @@ impl web::Effects for Run<'_> {
                 LogWifiResult => xp_web_activity_log(c"Wi-Fi result".as_ptr(), value),
                 UsbSupported => return xp_web_usb_supported().into(),
                 ApErrorLog => xp_web_activity_log(c"AP failed".as_ptr(), 0),
-                GiveWay => return self.give_way().into(),
+                GiveWay => return self.give_way(value != 0).into(),
                 ClearConnection => self.owner.model.with(|m| m.network = Network::default()),
             }
         }
@@ -528,7 +529,7 @@ impl calibre::Effects for Run<'_> {
                 ConnectedDetails => self.details(false),
                 SelectWifi => self.push(wifi::transfer(true)),
                 LogGap => xp_web_activity_log(c"Calibre pump gap".as_ptr(), value),
-                GiveWay => return self.give_way().into(),
+                GiveWay => return self.give_way(false).into(),
             }
         }
         0

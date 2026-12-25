@@ -192,6 +192,10 @@ impl Device {
             return Dispatch::Done;
         }
         match self.home.action() {
+            // driver.rs reads this flag of one frame, no action keeps it.
+            HomeAction::Ignore if self.settings.short == 3 && power.single => {
+                self.actions.push(HomeAction::Refresh)
+            }
             HomeAction::Ignore => {}
             HomeAction::Home => {
                 self.leave();
@@ -207,13 +211,14 @@ impl Device {
         self.home.reset();
     }
     /// The binding in transfer.rs.
-    fn give_way(&mut self) -> u32 {
-        (self.look.due(self.ms() as u32) && gives_way(self.raw() != 0, self.input.frame.held))
-            .into()
+    fn give_way(&mut self, now: bool) -> u32 {
+        ((self.look.due(self.ms() as u32) || now)
+            && gives_way(self.raw() != 0, self.input.frame.held))
+        .into()
     }
 }
 impl web::Effects for Device {
-    fn call(&mut self, operation: web::Call, _: u32) -> u32 {
+    fn call(&mut self, operation: web::Call, value: u32) -> u32 {
         // Numbers, so that this file also builds with an older page loop.
         match operation as u32 {
             0 => self.ms() as u32,
@@ -233,7 +238,7 @@ impl web::Effects for Device {
                 self.now += self.step;
                 0
             }
-            53 => self.give_way(),
+            53 => self.give_way(value != 0),
             _ => 0,
         }
     }
@@ -253,7 +258,7 @@ impl calibre::Effects for Device {
                 self.leave();
                 0
             }
-            21 => self.give_way(),
+            21 => self.give_way(false),
             _ => 0,
         }
     }
@@ -360,9 +365,13 @@ fn run(case: Case) -> Device {
     }
     device
 }
+/// Microseconds of one pump step. A client that is connected and sends nothing takes
+/// the 1 ms wait away.
+const STEPS: [u64; 5] = [50, 100, 200, 500, 1000];
+
 /// Presses lost and tried, with the start moved over a whole pass.
 fn sweep(page: Page, length: u64, step: u64, driver: u64) -> (u32, u32) {
-    let pass = (page.steps() * step + driver) / 1000;
+    let pass = ((page.steps() * step + driver) / 1000).max(60);
     let mut lost = 0;
     for phase in 0..=pass {
         let device = run(Case {
@@ -382,11 +391,13 @@ fn every_press_of_back_leaves_the_page_once() {
     for page in PAGES {
         for driver in [1000, 1500, 6000] {
             for length in [60, 70, 80, 100, 150, 250, 400] {
-                let (lost, all) = sweep(page, length, 1000, driver);
-                if lost != 0 {
-                    failed.push(format!(
-                        "{page:?} {length} ms, driver {driver} us: {lost} of {all}"
-                    ));
+                for step in STEPS {
+                    let (lost, all) = sweep(page, length, step, driver);
+                    if lost != 0 {
+                        failed.push(format!(
+                            "{page:?} {length} ms, step {step} us, driver {driver} us: {lost} of {all}"
+                        ));
+                    }
                 }
             }
         }
@@ -435,6 +446,22 @@ fn the_back_that_closed_a_child_does_not_leave_the_page() {
     }
 }
 
+/// A second button ends the pass early, so the page asks twice about the frame with
+/// the release of the inherited Back.
+#[test]
+fn another_button_does_not_let_the_inherited_back_leave() {
+    for page in PAGES {
+        for length in 20..100 {
+            for gap in 0..80 {
+                let mut case = Case::new(page, BACK, 0, length);
+                case.inherited = true;
+                case.presses.push((CONFIRM, length + gap, 100));
+                assert_eq!(run(case).exits, 0, "{page:?} {length} ms, {gap} ms later");
+            }
+        }
+    }
+}
+
 /// Every start time in a pass, on every page.
 fn power_sweep(
     settings: Settings,
@@ -445,12 +472,13 @@ fn power_sweep(
     let mut failed = Vec::new();
     for page in PAGES {
         for driver in [1000, 1500, 6000] {
-            let pass = page.steps() + driver / 1000;
-            for &length in lengths {
+            for (&length, step) in lengths.iter().flat_map(|l| STEPS.map(|step| (l, step))) {
+                let pass = ((page.steps() * step + driver) / 1000).max(60);
                 let wrong = |&phase: &u64| {
                     let case = Case {
                         presses: presses(700 + phase, length),
                         settings,
+                        step,
                         driver,
                         ..Case::new(page, POWER, 0, 0)
                     };
@@ -460,7 +488,7 @@ fn power_sweep(
                 let wrong = (0..=pass).filter(wrong).count();
                 if wrong != 0 {
                     failed.push(format!(
-                        "{page:?} {length} ms, driver {driver} us: {wrong} of {}",
+                        "{page:?} {length} ms, step {step} us, driver {driver} us: {wrong} of {}",
                         pass + 1
                     ));
                 }
@@ -486,6 +514,17 @@ fn every_short_press_sleeps_when_that_is_its_action() {
         ..Settings::DEFAULT
     };
     power_sweep(settings, &[60, 80, 150, 250, 400], one, sleeps);
+}
+/// The driver finds this click in one frame only.
+#[test]
+fn every_short_press_refreshes_when_that_is_its_action() {
+    let settings = Settings {
+        short: 3,
+        ..Settings::DEFAULT
+    };
+    power_sweep(settings, &[60, 100, 250], one, |device| {
+        device.sleeps == 0 && device.actions == [HomeAction::Refresh]
+    });
 }
 #[test]
 fn every_hold_sleeps_and_no_shorter_press_does() {

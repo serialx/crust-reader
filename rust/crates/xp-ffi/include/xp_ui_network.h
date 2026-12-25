@@ -261,7 +261,7 @@ typedef enum {
   XP_UI_WEB_AP_ERROR_LOG = 50,     // value ignored; logs AP start failure; return ignored.
   XP_UI_WEB_CLEAR_CONNECTION = 51,  // value ignored; clears owned IP/SSID on enter; return ignored.
   XP_UI_WEB_OPDS_ACTIVITY = 52,     // Stop Wi-Fi before handing off to the browser.
-  XP_UI_WEB_GIVE_WAY = 53           // value ignored; returns whether a button needs a driver poll.
+  XP_UI_WEB_GIVE_WAY = 53           // value 1 looks at once; returns whether a button needs a driver poll.
 } XpUiWebCall;
 typedef struct {
   void* context;

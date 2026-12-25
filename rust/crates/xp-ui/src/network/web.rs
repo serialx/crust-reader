@@ -331,8 +331,9 @@ impl State {
                     c.call(Call::Home, 0);
                     return;
                 }
-                // The driver polls right after this pass.
-                if c.call(Call::GiveWay, 0) != 0 {
+                // The driver polls right after this pass. Always look before the update
+                // below: it must not take the edge of a button.
+                if c.call(Call::GiveWay, u32::from(i & 63 == 63)) != 0 {
                     break;
                 }
                 if i & 31 == 31 {

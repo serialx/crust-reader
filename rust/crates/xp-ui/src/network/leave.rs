@@ -31,7 +31,7 @@ pub fn gives_way(contact: bool, held: u32) -> bool {
 }
 
 /// A Back that was already down when the server started closed a child. Its
-/// release does not leave the page.
+/// release does not leave the page, however often the page asks about that frame.
 #[derive(Default)]
 pub struct Inherited(bool);
 impl Inherited {
@@ -40,7 +40,7 @@ impl Inherited {
     }
     pub fn leaves(&mut self, input: &Input) -> bool {
         let inherited = self.0;
-        self.0 &= input.held & BACK != 0;
+        self.0 &= (input.held | input.released) & BACK != 0;
         input.released & BACK != 0 && !inherited
     }
 }
@@ -80,6 +80,8 @@ mod tests {
         let mut child = Inherited::new(BACK);
         assert!(!child.leaves(&frame(BACK, 0)));
         assert!(!child.leaves(&frame(0, BACK)));
+        assert!(!child.leaves(&frame(0, BACK))); // The same frame again.
+        assert!(!child.leaves(&frame(0, 0)));
         assert!(!child.leaves(&frame(BACK, 0)));
         assert!(child.leaves(&frame(0, BACK)));
         // Another poll can take the release first. The next press counts again.

@@ -308,6 +308,7 @@ add_test(NAME ui_theme_repeats
 file(GLOB OT_SHAPER_SOURCES ${REPO_ROOT}/lib/OtShaper/*.cpp)
 set(OT_SHAPER_INCLUDE_DIR ${REPO_ROOT}/lib/OtShaper)
 add_subdirectory(ot_shaper)
+add_subdirectory(shape_diff)
 add_subdirectory(indic_text)
 add_subdirectory(complex_shaper)
 add_subdirectory(scaled_glyph)

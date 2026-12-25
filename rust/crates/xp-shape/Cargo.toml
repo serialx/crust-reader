@@ -1,0 +1,9 @@
+[package]
+name = "xp-shape"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+# Two nested lookup levels instead of eight, for boards without PSRAM (MAX_NESTING_LEVEL).
+two-level-nesting = []

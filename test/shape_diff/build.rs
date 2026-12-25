@@ -41,8 +41,8 @@ fn main() {
         println!("cargo:rerun-if-env-changed={name}");
     }
     let here = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
-    let shaper =
-        env::var_os("OT_SHAPER_DIR").map_or_else(|| here.join("../shaper_reference/OtShaper"), PathBuf::from);
+    let shaper = env::var_os("OT_SHAPER_DIR")
+        .map_or_else(|| here.join("../shaper_reference/OtShaper"), PathBuf::from);
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let internal = env::var_os("CARGO_FEATURE_INTERNAL_MEMORY").is_some();
 

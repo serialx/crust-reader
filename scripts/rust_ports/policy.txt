@@ -615,7 +615,6 @@ import hal_web_udp # lwIP socket operation. No Rust callback.
 import xp_web_api # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_board # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_capabilities # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_choices # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_clear_cache # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_config_log # Native diagnostic only.
 import xp_web_cpfont_valid # Loop-task hardware or SDK operation. No re-entry.
@@ -652,7 +651,6 @@ import xp_web_ip # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_life_log # Server lifecycle and heap diagnostics only.
 import xp_web_job_log # Native diagnostic only.
 import xp_web_manifest # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_option # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_plugin_log # Native diagnostic only.
 import xp_web_plugins_delete # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_plugins_enabled # Loop-task hardware or SDK operation. No re-entry.
@@ -667,9 +665,6 @@ import xp_web_scan_begin # Native output storage for the existing scan operation
 import xp_web_scan_finish # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_scan_keep # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_scan_sample # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_schema_collect # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_schema_delete # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_schema_new # Native output storage for the existing scan operations.
 import xp_web_sd_append # Physical storage operation on a pinned HAL file or path.
 import xp_web_sd_available # Physical storage operation on a pinned HAL file or path.
 import xp_web_sd_close # Physical storage operation on a pinned HAL file or path.
@@ -692,8 +687,6 @@ import xp_web_sd_rmdir # Physical storage operation on a pinned HAL file or path
 import xp_web_sd_size # Physical storage operation on a pinned HAL file or path.
 import xp_web_sd_write # Physical storage operation on a pinned HAL file or path.
 import xp_web_serial # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_set_setting # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_setting # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_sha1 # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_sha256 # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_show_hidden # Loop-task hardware or SDK operation. No re-entry.
@@ -711,7 +704,6 @@ import xp_web_version # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_watchdog # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_wifi_awake # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_yield # Loop-task hardware or SDK operation. No re-entry.
-callback xp_web_schema_new # Writes a native dictionary scan descriptor. No Rust function is passed in.
 callback xp_web_scan_begin # Writes a native plugin scan descriptor. No Rust function is passed in.
 callback xp_web_relay_stream # Existing XpRelayPush loan. The status and headers are valid only during the first call. No retained sink.
 callback xp_web_fetch_run # Existing XpWebFetchSink loan for this synchronous resumable download. No retained client or context.

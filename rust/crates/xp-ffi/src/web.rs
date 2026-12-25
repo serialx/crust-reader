@@ -28,6 +28,9 @@ mod rpc;
 ))]
 #[path = "web/server/mod.rs"]
 pub(crate) mod server;
+#[cfg(not(test))]
+#[path = "web/settings_rows.rs"]
+mod settings_rows;
 #[path = "web/status.rs"]
 mod status;
 extern crate alloc;

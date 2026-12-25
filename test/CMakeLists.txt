@@ -227,7 +227,7 @@ add_test(NAME i18n_oracle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_D
   --archives ${XP_READER_ARCHIVE_i18n_all} ${XP_READER_ARCHIVE_i18n_en_fr} ${XP_READER_ARCHIVE_i18n_stripped})
 add_subdirectory(settings_store)
 add_test(NAME settings_table COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/settings_table/run.py
-  --build ${CMAKE_CURRENT_BINARY_DIR}/settings_table)
+  --build ${CMAKE_CURRENT_BINARY_DIR}/settings_table --archive ${XP_FFI_HOST_ARCHIVE})
 add_subdirectory(bookmark_bytes)
 add_subdirectory(clipping_bytes)
 add_subdirectory(library_oracle)

@@ -34,9 +34,8 @@
 #include "CrossPointSettings.h"
 #include "FontInstaller.h"
 #include "MappedInputManager.h"
+#include "ReaderFontSizes.h"
 #include "SdCardFontSystem.h"
-#include "SettingsList.h"
-#include "util/DictionaryRegistry.h"
 #include "util/FirmwareIdentity.h"
 #include "util/PluginHttp.h"
 #include "util/PluginLocations.h"
@@ -47,15 +46,8 @@ namespace {
 XpWebText span(const std::string& value) { return {reinterpret_cast<const uint8_t*>(value.data()), value.size()}; }
 XpWebText span(const String& value) { return {reinterpret_cast<const uint8_t*>(value.c_str()), value.length()}; }
 XpWebText view(const char* value) { return {reinterpret_cast<const uint8_t*>(value), value ? strlen(value) : 0}; }
-XpWebText view(const std::string& value) { return span(value); }
 std::string copy(XpWebText v) { return {v.len ? reinterpret_cast<const char*>(v.data) : "", v.len}; }
 
-struct Schema {
-  DictionaryRegistry::Context registry;
-  std::vector<DictionaryEntry> dictionaries;
-  std::vector<SettingInfo> settings;
-};
-Schema& config(void* p) { return *static_cast<Schema*>(p); }
 struct Tls {
   std::string url, method, body, dest, part;
   pluginhttp::Headers headers;
@@ -234,32 +226,6 @@ bool xp_web_file_digest(XpSdFileSlot* slot, char* etag) {
   etag[34] = 0;
 
   return true;
-}
-void* xp_web_schema_new(XpDictionaryRegistry* io) {
-  auto* b = new (std::nothrow) Schema;
-  if (b) {
-    b->dictionaries.reserve(8);
-    b->registry.output = &b->dictionaries;
-    *io = DictionaryRegistry::services(b->registry);
-  }
-  return b;
-}
-void xp_web_schema_delete(void* p) { delete static_cast<Schema*>(p); }
-void xp_web_choices(XpSdChoices* choices) {
-  choices->owner = sdFontSystem.registry().raw();
-  choices->family = reinterpret_cast<const uint8_t*>(SETTINGS.sdFontFamilyName);
-  choices->length = strlen(SETTINGS.sdFontFamilyName);
-}
-size_t xp_web_schema_collect(void* p, const XpSdChoices* choices, const char* noto, const char* none) {
-  auto& b = config(p);
-  DictionaryRegistry::sortByName(b.dictionaries);
-  size_t count = 0;
-  forEachWebSetting([](void* p, SettingInfo&) { ++*static_cast<size_t*>(p); }, &count);
-  b.settings.reserve(count + !b.dictionaries.empty());
-  forEachSetting<false>(
-      noto, none, nullptr, &b.dictionaries, [](const char*) { return true; },
-      [&](SettingInfo& s) { b.settings.push_back(std::move(s)); }, choices);
-  return b.settings.size();
 }
 void* xp_web_tls_new() { return new (std::nothrow) Tls; }
 void xp_web_tls_delete(void* p) { delete static_cast<Tls*>(p); }
@@ -672,77 +638,6 @@ bool xp_web_serial(void*, uint8_t* bytes) {
 }
 int32_t xp_web_decode(XpWebText text, uint8_t* out, size_t capacity) {
   return freeink::content::base64Decode(reinterpret_cast<const char*>(text.data), text.len, out, capacity);
-}
-void xp_web_setting(void* ctx, size_t index, bool readValue, XpWebSetting* out, uint16_t* labels) {
-  const auto& b = config(ctx);
-  const auto& s = b.settings[index];
-  *out = {};
-  out->key = view(s.key);
-  out->hidden = s.webHidden;
-  labels[0] = static_cast<uint16_t>(s.nameId);
-  labels[1] = static_cast<uint16_t>(s.category);
-  out->obfuscated = s.obfuscated;
-  switch (s.type) {
-    case SettingType::TOGGLE:
-      out->kind = XP_WEB_TOGGLE;
-      break;
-    case SettingType::ENUM:
-      out->kind = XP_WEB_ENUM;
-      break;
-    case SettingType::VALUE:
-      out->kind = XP_WEB_VALUE;
-      break;
-    case SettingType::STRING:
-      out->kind = XP_WEB_STRING;
-      if (!s.stringSetter) out->string_capacity = s.stringMaxLen;
-      break;
-    default:
-      out->kind = XP_WEB_ACTION;
-      break;
-  }
-  if (s.type == SettingType::ENUM) {
-    const auto enumLabels = s.enumLabels();
-    out->options = s.enumStringValues.empty() ? enumLabels.size() : s.enumStringValues.size();
-    out->off_on = s.enumStringValues.empty() && enumLabels.size() == 2 && enumLabels[0] == StrId::STR_STATE_OFF &&
-                  enumLabels[1] == StrId::STR_STATE_ON;
-  }
-  out->min = s.valueRange.min;
-  out->max = s.valueRange.max;
-  out->step = s.valueRange.step;
-  if (!readValue) return;
-  if (s.type == SettingType::STRING) {
-    if (!s.stringGetter && s.stringMaxLen > 0) {
-      out->text = view(reinterpret_cast<const char*>(&SETTINGS) + s.stringOffset);
-      out->has_value = true;
-    }
-  } else if (s.valuePtr) {
-    out->value = SETTINGS.*(s.valuePtr);
-    out->has_value = true;
-  } else if (s.type == SettingType::ENUM && s.valueGetter) {
-    out->value = s.valueGetter();
-    out->has_value = true;
-  }
-}
-XpWebText xp_web_option(void* ctx, size_t index, size_t option, uint16_t* label) {
-  const auto& s = config(ctx).settings[index];
-  if (!s.enumStringValues.empty()) return view(s.enumStringValues[option]);
-  *label = static_cast<uint16_t>(s.enumLabels()[option]);
-  return {nullptr, 0};
-}
-void xp_web_set_setting(void* ctx, size_t index, int32_t value, XpWebText text) {
-  const auto& b = config(ctx);
-  const auto& s = b.settings[index];
-  if (s.type == SettingType::STRING) {
-    const std::string str = copy(text);
-    if (!s.stringSetter && s.stringMaxLen > 0) {
-      char* ptr = reinterpret_cast<char*>(&SETTINGS) + s.stringOffset;
-      strncpy(ptr, str.c_str(), s.stringMaxLen - 1);
-      ptr[s.stringMaxLen - 1] = '\0';
-    }
-  } else if (s.valuePtr)
-    SETTINGS.*(s.valuePtr) = static_cast<uint8_t>(value);
-  else if (s.type == SettingType::ENUM && s.valueSetter)
-    s.valueSetter(static_cast<uint8_t>(value));
 }
 void xp_web_relay_prepare(void* ctx, XpWebText url, XpWebText method, XpWebText body) {
   auto& b = tls(ctx);

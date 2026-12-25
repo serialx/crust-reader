@@ -122,6 +122,9 @@ unsafe extern "C" fn install(
         _ => false,
     }
 }
+pub(super) unsafe fn font_owner(p: *mut c_void) -> *const crate::font_registry::Owner {
+    xp_web_font_registry(p, &mut false)
+}
 fn fonts() -> fonts::Fonts {
     fonts::Fonts {
         transfers: &transfers::TRANSFERS,

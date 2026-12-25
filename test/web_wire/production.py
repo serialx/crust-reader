@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import subprocess as sp
+import json
 import os
 import re
 import sys
@@ -63,19 +64,16 @@ def build(out, archive):
     source.append(SERVER[SERVER.index("struct WebPageBytes") :])
     (out / "Fixtures.inc").write_text("\n".join(source))
     sdk = (WEB / "WebPhysical.cpp").read_text()
-    body = span(sdk, "namespace {", "struct PluginScanStorage").replace(
-        "DictionaryRegistry::Context registry;", ""
-    )
+    body = span(sdk, "namespace {", "struct PluginScanStorage")
     body += '} // namespace\nextern "C" {\n'
     for first, last in [
         ("uint32_t xp_web_ticks", "void xp_web_sha1"),
         ("const char* xp_web_hostname", "size_t xp_web_ip"),
         ("uint32_t xp_web_radio_mode", "bool xp_web_sample_back"),
         ("XpWebText xp_web_version", "bool xp_web_family_remove"),
-        ("bool xp_web_file_digest", "void* xp_web_schema_new"),
+        ("bool xp_web_file_digest", "void* xp_web_tls_new"),
     ]:
         body += span(sdk, first, last)
-    body += span(sdk, "void xp_web_schema_delete", "size_t xp_web_schema_collect")
     body += sdk[sdk.index("void* xp_web_tls_new") :]
     body = body.replace(
         "pluginhttp::requestStreamAwake(", "pluginhttp::requestStream("
@@ -281,6 +279,12 @@ def check(out):
         else:
             status, body, headers = expected(events)
             code, actual, fields = decoded(bytes.fromhex(h))
+            if inputs[i][3].split()[5].startswith(b"GET /api/settings ".hex()):
+                # The parent application has a small stand-in table here.
+                # test/settings_table compares this answer for the real table.
+                rows = json.loads(actual)
+                assert len(rows) > 50 and all(r["key"] and r["name"] for r in rows)
+                actual = body
             assert code == status and actual == body, (
                 i,
                 group,

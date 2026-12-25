@@ -28,7 +28,7 @@ pub(super) struct Setting {
     pub(super) string_capacity: usize,
 }
 impl Setting {
-    const EMPTY: Self = Self {
+    pub(super) const EMPTY: Self = Self {
         key: EMPTY,
         name: EMPTY,
         category: EMPTY,

@@ -13,6 +13,11 @@ flags, and what each choice stores. It has the four lists: loading and saving
   compares the board facts with the numbers after each board name.
 - `rust/crates/xp-ui/tests/settings_table.rs` prints the same text from the
   Rust table and compares it with the same file.
+- `Web.cpp` sends the same requests to the settings web page of the pinned
+  parent and to the page of the Rust table (`xp_test_web_*`): reads with and
+  without a list of keys, and for each row good, bad and out-of-range values.
+  It compares the whole answers, all bytes of the settings and the edits of the
+  sync rows. The sync store itself is not in this test.
 
 A line that starts with `=` is one real board. A line that starts with `+`
 stands for 64 combinations of the run-time facts. Both end with a hash of the

@@ -6,6 +6,7 @@ name, key, group, kind, choices, limits, field offset, flags and the effect of
 each choice, for loading, saving, the settings screens and the web page. The
 Rust table prints the same text in rust/crates/xp-ui/tests/settings_table.rs.
 Board.cpp checks that src/SettingsBoard.cpp reports the facts of each board.
+Web.cpp sends the same web requests to the parent and to the Rust table.
 Lines that start with "=" or "+" carry a hash: "=" is a real board, "+" stands
 for 64 combinations of the run-time facts.
 """
@@ -166,9 +167,30 @@ def golden(build):
     return text
 
 
+def web(build, archive):
+    """The settings page: the pinned parent and the Rust table answer the same requests."""
+    include = build / 'include'
+    host = build / 'host.o'
+    subprocess.run([*cxx_command(), '-std=c++20', '-O1', '-w', '-DXP_SD_FONT_CATALOG',
+                    f"-I{ROOT / 'rust/crates/xp-ffi/include'}", '-c', str(ROOT / 'test/cmake/xp_ffi_host.cpp'),
+                    '-o', str(host)], check=True)
+
+    def run(family):
+        exe = build / f'web-{family}'
+        subprocess.run([*cxx_command(), *flags(include, family), str(HERE / 'Web.cpp'), str(include / 'SettingsList.cpp'),
+                        str(include / 'ReaderFontSizes.cpp'), str(host), str(archive), '-o', str(exe)], check=True)
+        done = subprocess.run([exe, family], capture_output=True, text=True)
+        assert done.returncode == 0, f'{family}: {done.stdout}{done.stderr}'
+        return done.stdout
+
+    with ThreadPoolExecutor(4) as pool:
+        print(''.join(pool.map(run, FAMILIES)), end='')
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--build', type=Path, required=True)
+    parser.add_argument('--archive', type=Path, help='host archive of xp-ffi, for the web page')
     parser.add_argument('--record', action='store_true')
     args = parser.parse_args()
     args.build.mkdir(parents=True, exist_ok=True)
@@ -183,6 +205,8 @@ def main():
         assert a == b, f'golden.txt:{number}\n  golden {a}\n  parent {b}'
     assert len(expected) == len(actual)
     print(f'{len(actual)} golden lines match the pinned parent for {len(FAMILIES)} board families')
+    if args.archive:
+        web(args.build.resolve(), args.archive.resolve())
 
 
 if __name__ == '__main__':

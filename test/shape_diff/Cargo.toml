@@ -1,0 +1,28 @@
+[package]
+name = "shape-diff"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[lib]
+path = "src/lib.rs"
+doctest = false
+
+[features]
+# Both shapers with the nesting limit of boards without PSRAM.
+two-level-nesting = ["xp-shape/two-level-nesting"]
+
+[dependencies]
+xp-shape = { path = "../../rust/crates/xp-shape" }
+
+# Damaged fonts run through every path: optimise, but keep the overflow and bounds checks.
+[profile.dev]
+opt-level = 2
+
+# As the firmware compiles the two shapers (rust/Cargo.toml, -Os), for examples/speed.rs.
+[profile.release]
+opt-level = "s"
+lto = "fat"
+panic = "abort"

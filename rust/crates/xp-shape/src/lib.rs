@@ -1,0 +1,22 @@
+//! OpenType shaping of the Indic scripts, a port of `lib/OtShaper`.
+//!
+//! Results are the same as those of the C++ shaper for every font and text, damaged fonts
+//! included (`test/shape_diff` compares the two). A font can never make this crate panic or
+//! abort: reads outside a table give zero, lists never grow past what was reserved, and each
+//! allocation can fail. `test/shape_diff/no_panic.py` checks the compiled code for that.
+#![no_std]
+
+extern crate alloc;
+
+pub mod buffer;
+pub mod categories;
+pub mod digest;
+pub mod face;
+pub mod heap;
+pub mod list;
+pub mod lookup;
+pub mod lookup_type;
+pub mod plan;
+pub mod shaper;
+pub mod sort;
+pub mod table;

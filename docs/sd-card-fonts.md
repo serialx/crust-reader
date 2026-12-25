@@ -132,7 +132,7 @@ the correct `.cpfont` sizes present.
 
 > **Crust:** up to 2.1.0-crust.5 the Indic probes were missing, so an Indic
 > `.cpfont` family gave no UI fallback. This is
-> [repaired after 2.1.0-crust.5](crust-differences.md#indic-text).
+> [repaired in 2.1.0-crust.6](crust-differences.md#indic-text).
 
 For `.cpfont` families, **Settings > Reader > Font Size** lists every size the family ships,
 so a family built at 8,10,12,14,16,18 offers all six as reading sizes — the UI
@@ -197,7 +197,7 @@ device:
 - **Language.** Text is shaped in the book's language (its `dc:language`), so
   fonts that draw a script differently per language get it right: Marathi and
   Nepali use their own Devanagari letterforms and digits.
-  Crust does this after 2.1.0-crust.5. Pages stored by an older Crust need
+  Crust does this from 2.1.0-crust.6. Pages stored by an older Crust need
   **Delete Book Cache**; see the [known difference](crust-differences.md#indic-text).
 - **Your own `.cpfont`.** Converting with a script's preset embeds the shaping
   data automatically when the font has an OpenType `GSUB` table. Indic fonts
@@ -215,6 +215,9 @@ device:
   (`--intervals devanagari,bengali,latin-ext`); its shaping data then covers
   all of them. Pass `--no-shaping` to leave the shaping data out. Older
   firmware ignores it, so the same files work everywhere.
+  On the X3 and X4, Crust draws text with letters that are not joined when the
+  lookups of your font nest deeper than two levels; see the
+  [known difference](crust-differences.md#indic-text).
 - **Direct TTF/OTF/TTC fonts** (devices with external RAM) shape straight from
   the font file.
 - **Fonts without shaping data** still get their vowel signs in the right
@@ -224,7 +227,7 @@ With **UI Font** set to **Default**, book titles and other interface text in
 these scripts can use the selected reader family as a size-matched fallback.
 That is why these families include 8 and 10 pt files.
 Crust does this for `.cpfont` families
-[after 2.1.0-crust.5](crust-differences.md#indic-text).
+[from 2.1.0-crust.6](crust-differences.md#indic-text).
 
 On the X3 and X4, the first time an Indic font is used its shaping tables
 (5-80 KB per style, depending on the script) are copied once into a reserved
@@ -240,8 +243,9 @@ shaped words are stored with the chapter's cached layout. If the device runs
 short of memory while a chapter is laid out, some of its words may stay
 unshaped; **Delete Book Cache** lays the chapter out again.
 
-> **Crust:** the copy to internal flash is not in Crust yet. On the X3 and X4,
-> only fonts whose tables are 16 KB or less are shaped. See the
+> **Crust:** the copy to internal flash is in Crust from 2.1.0-crust.6. Older
+> versions shaped only fonts whose tables are 16 KB or less. Books that they
+> opened need **Delete Book Cache** once; see the
 > [known difference](crust-differences.md#indic-text).
 
 ## Available Pre-Built Fonts

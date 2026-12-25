@@ -38,8 +38,8 @@ aebab8143a03ce1fe18d176e19ba502e02ae5332cc7e33978dd4be1dfaa151d0  src/components
 5d159793f29b6a2b600c5cd2183ac90755fb2758137a9ee1e5fc91d54f3a8ffe  rust/crates/xp-ui/src/network/wifi_owner/mod.rs
 68bfd66362e6d13fb0d517bf2a3cd5725b5380309d33e1c6b5e13546932de716  rust/crates/xp-ui/src/network/wifi_owner/view.rs
 6f1b00a32bd4727b80f7befb6be6a9a9728f44a3cf10426abaa462c3c0db4de3  rust/crates/xp-ffi/src/app/transfer/paint.rs
-139864ec443cbb6a2034174dc0b1993b7712acaf1be022b7afbc25b8c328395b  rust/crates/xp-ui/src/network/web.rs
-9df858ba1aa86e137227356188b143223a60879b65c18885a0caff6cf8649727  rust/crates/xp-ui/src/network/calibre.rs
+1e788b0d05cc6c6fec4b851d8732dfce99446b27d497ed5348b85bc1f13e90b6  rust/crates/xp-ui/src/network/web.rs
+f00f68b17fd1c1c3b2b00df6c7379cabae5ea5401ef3fae756fd8eb569b290b2  rust/crates/xp-ui/src/network/calibre.rs
 a398dfc50600e38e61206a36ae28804a71673142a6332f0315a3c94249d83bd0  src/components/TransferPresentation.cpp
 255afb2e196d0d88584b34c4c8cbb95377e6de7e63487e97758b30c88a90dc1c  src/util/QrUtils.cpp
 f365d1e27a2cfc38fee68876d4b83fffba117bfff6b5d85531021503c42c89fa  rust/crates/xp-ffi/src/assets.rs

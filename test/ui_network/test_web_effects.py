@@ -25,7 +25,17 @@ for method in prepare.METHODS['CrossPointWebServerActivity']:
 code=(repo/'test/web_wire/legacy/src/activities/network/CrossPointWebServerActivity.cpp').read_text()
 a=code.index('struct CrossPointWebServerActivity::CallContext');b=code.index('\n};',a)+3
 methods=re.search(r'constexpr uint8_t CALIBRE_RESULT = 5;',code).group()+'\n'+code[a:b]+'\n'+'\n'.join(prepare.extract(code,'CrossPointWebServerActivity',m) for m in ['onEnter','onExit','loop','onNetworkModeSelected','onWifiSelectionComplete','run','service'])
+methods=methods.replace('    case XP_UI_WEB_WATCHDOG:','''    case XP_UI_WEB_GIVE_WAY:
+      return 0;  // The clock of this fixture stands still.
+    case XP_UI_WEB_WATCHDOG:''')
 s=s.replace('static void start(',methods+'\nstatic void start(')
+# The page looks at the driver's frame before it pumps, so the gesture of the
+# upload case must come during the upload.
+for old,new in [('if (edge == 3) input.home = true;','a.webServer->homeDuring = edge == 3;'),
+                ('callCancel = false;','callCancel = false, homeDuring = false;'),
+                ('    if (callCancel && exitCallback)','    if (homeDuring) input.home = true;\n    if (callCancel && exitCallback)')]:
+ assert s.count(old)==1,old
+ s=s.replace(old,new)
 s=s.replace('static void record(const std::string& s) {','static int modelDepth=0;\nstatic void record(const std::string& s) {assert(modelDepth==0);')
 s=s.replace('int main() {', '''int main() {
   for (int radio : {0, WIFI_STA}) {

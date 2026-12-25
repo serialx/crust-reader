@@ -344,6 +344,24 @@ mod tests {
     }
 
     #[test]
+    fn contacts_split_power_from_the_other_buttons() {
+        let r = runtime();
+        // A sample ends at the power button, so the ladders read 0 there.
+        for (sample, power, other) in [
+            ((1, 0, 0, 0), true, false),
+            ((0, 1, -1, -1), false, true),
+            ((0, 0, 3999, 4095), false, true),
+            ((0, 0, 4095, 4095), false, false),
+            ((0, 0, -1, -1), false, false),
+        ] {
+            with(|s| s.samples = vec![sample]);
+            let contacts = unsafe { r.contacts() };
+            assert_eq!((contacts.power, contacts.other), (power, other));
+            assert_eq!(contacts.any(), power || other);
+        }
+    }
+
+    #[test]
     fn idle_wait_stops_for_raw_auxiliary_contact() {
         with(|s| {
             s.power.low = true;

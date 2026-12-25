@@ -29,6 +29,10 @@ def generate_activity():
     # Use the actual DNS helpers, cancel callback, child continuations and
     # server reset. The render adapter is covered by ui_network_web_input.
     methods = source[source.index("namespace {"):source.index("bool CrossPointWebServerActivity::rustSceneCurrent")]
+    watchdog = "    case XP_UI_WEB_WATCHDOG:"
+    assert methods.count(watchdog) == 1
+    # The clock of this fixture stands still, so a pass never looks at the contacts.
+    methods = methods.replace(watchdog, "    case XP_UI_WEB_GIVE_WAY:\n      return 0;\n" + watchdog)
     leaves = leaves[:leaves.index("constexpr const char* AP_SSID")] + leaves[leaves.index("enum class DNSReplyCode"):]
     leaves = leaves[:leaves.index("DNSServer* dnsServer")]
     header = path.with_suffix(".h").read_text()

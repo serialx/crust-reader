@@ -15,13 +15,7 @@ pub(crate) unsafe fn sample_back(input: *mut xp_ui::model::Input) -> bool {
     }
     let Some(a) = app() else { return false };
     a.poll_input(true);
-    let mut raw = core::mem::MaybeUninit::uninit();
-    (a.runtime.raw_input_sample)(raw.as_mut_ptr());
-    let raw = raw.assume_init();
-    if raw.power != 0
-        || raw.auxiliary != 0
-        || crate::hal::gpio::xp_hal_input_adc(raw.first, raw.second)
-    {
+    if a.runtime.contacts().any() {
         (a.runtime.delay_ms)(6);
         a.poll_input(true);
     }

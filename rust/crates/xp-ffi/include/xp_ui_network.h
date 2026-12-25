@@ -126,7 +126,8 @@ typedef enum {
   XP_UI_CALIBRE_FINISH = 17,             // value ignored; finishes activity; return ignored.
   XP_UI_CALIBRE_CONNECTED_DETAILS = 18,  // value ignored; copies current WiFi IP/SSID; return ignored.
   XP_UI_CALIBRE_SELECT_WIFI = 19,        // value ignored; starts WiFi child activity; return ignored.
-  XP_UI_CALIBRE_LOG_GAP = 20             // value is milliseconds since last client pump; return ignored.
+  XP_UI_CALIBRE_LOG_GAP = 20,            // value is milliseconds since last client pump; return ignored.
+  XP_UI_CALIBRE_GIVE_WAY = 21            // value ignored; returns whether a button needs a driver poll.
 } XpUiCalibreCall;
 enum {
   XP_UI_CALIBRE_CLEAR_ALL = 1,
@@ -259,7 +260,8 @@ typedef enum {
   XP_UI_WEB_USB_SUPPORTED = 49,    // value ignored; returns compile-time USB MSC capability.
   XP_UI_WEB_AP_ERROR_LOG = 50,     // value ignored; logs AP start failure; return ignored.
   XP_UI_WEB_CLEAR_CONNECTION = 51,  // value ignored; clears owned IP/SSID on enter; return ignored.
-  XP_UI_WEB_OPDS_ACTIVITY = 52      // Stop Wi-Fi before handing off to the browser.
+  XP_UI_WEB_OPDS_ACTIVITY = 52,     // Stop Wi-Fi before handing off to the browser.
+  XP_UI_WEB_GIVE_WAY = 53           // value ignored; returns whether a button needs a driver poll.
 } XpUiWebCall;
 typedef struct {
   void* context;

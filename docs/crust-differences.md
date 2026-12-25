@@ -142,9 +142,8 @@ keep a full framebuffer in external RAM.
 
 ## Indic text
 
-Three things draw worse in Crust than in CrossPoint 2.1.0. They are in every
-Crust release since 2.1.0-crust.1, and 2.1.0-crust.5 does not change them.
-A repair is planned, without a date.
+Indic text can look worse in Crust than in CrossPoint 2.1.0. The first item is
+in every Crust release since 2.1.0-crust.1. A repair is planned, without a date.
 
 - **Letters are not joined with most Indic fonts.** This happens on boards
   without external RAM, such as the X3 and X4, when the shaping table of a
@@ -157,21 +156,28 @@ A repair is planned, without a date.
   refuses the table (`src/FontShaping.cpp` lines 40 and 85; the limit is in
   `lib/EpdFont/ComplexShaper.cpp` line 54). Fonts with smaller tables, such as
   Noto Sans Tamil, are shaped as in CrossPoint.
-- **Indic titles and file names show as question marks (�).** This happens
-  when **UI Font** is **Default** and the reading font is an Indic `.cpfont`
-  family. CrossPoint loads the 8, 10 and 12 pt files of that family for titles
-  and other interface text. Crust loads them only if the font also has a letter
-  from its list of 14 other scripts, such as Greek or Cyrillic
-  (`FALLBACK_PROBES` in `rust/crates/xp-core/src/sdfont/control.rs` line 416).
-  The list has no Indic script, and the Indic download fonts have none of
-  the 14 letters.
-- **The language of the book is not used for shaping.** Some fonts have
-  different letter forms for each language of a script. A Marathi or Nepali
-  book can therefore show the default Devanagari forms of the font and not the
-  forms for its language. CrossPoint passes the book language to the shaper
-  before it lays out a chapter. In Crust only tests call
-  `ComplexShaper::setDocumentLanguage` (`lib/EpdFont/ComplexShaper.cpp`
-  line 934). This item comes from source reading only; no page was compared.
+- **Pages that an older Crust stored keep the default letter forms.** Up to
+  2.1.0-crust.5, Crust did not use the language of the book for shaping. This is
+  repaired after 2.1.0-crust.5, but a chapter that was laid out before the update
+  is read from its stored pages. A Marathi or Nepali book can therefore still
+  show the default Devanagari forms of the font. **Delete Book Cache** in the
+  Reader Menu lays the book out again. The stored pages do not record the
+  language, as in CrossPoint (`rust/crates/xp-core/src/section/mod.rs` lines 8
+  to 14).
+
+Two other differences are repaired after 2.1.0-crust.5:
+
+- **Indic titles and file names showed as question marks (�)** when **UI Font**
+  was **Default** and the reading font was an Indic `.cpfont` family. Crust now
+  loads the 8, 10 and 12 pt files of that family for interface text, as
+  CrossPoint does (`FALLBACK_PROBES` in
+  `rust/crates/xp-core/src/sdfont/control.rs` line 418).
+- **The language of the book was not used for shaping.** Crust now gives it to
+  the shaper before it lays out a chapter, as CrossPoint does
+  (`rust/crates/xp-ffi/src/app/epub/section_owner/lifecycle.rs` line 546).
+
+The emulator cases `indic-font` compare both repairs: a file list and two pages
+of a Marathi book have the same pixels as in CrossPoint 2.1.0 on the X3 and X4.
 
 ## Plugin catalog when memory runs out
 
@@ -445,9 +451,10 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   One case is known: on an X3 with a gray 528x792 XTC page and an SD-card UI
   font, a PNG of the full panel is left out and the default sleep screen shows.
   A BMP of the full panel shows there.
-- Most Indic fonts are not fully shaped on the X3 and X4, Indic titles can show
-  as question marks, and the book language is not used for shaping. See
-  [Indic text](#indic-text).
+- Most Indic fonts are not fully shaped on the X3 and X4. Marathi and Nepali
+  pages stored by 2.1.0-crust.5 or older can keep the default letter forms until
+  **Delete Book Cache**. Question marks in Indic titles and the unused book
+  language are repaired after 2.1.0-crust.5. See [Indic text](#indic-text).
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

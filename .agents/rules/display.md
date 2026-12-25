@@ -242,7 +242,7 @@ See `rust/crates/xp-ffi/src/app/epub/section_owner/lifecycle.rs:178`,
 On known chapter allocation failure retain the partial section file and committed offset
 for redraw, without publishing a completed section. Do not add another recovery layer if a
 retry has already replaced that source.
-See `rust/crates/xp-ffi/src/app/epub/section_owner/lifecycle.rs:684`.
+See `rust/crates/xp-ffi/src/app/epub/section_owner/lifecycle.rs:686`.
 
 Build up to eight pages in the foreground on cold open.
 See `rust/crates/xp-ffi/src/app/epub/book_render.rs:18`.

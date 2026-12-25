@@ -130,8 +130,9 @@ CrossPoint's built-in fallback-detection codepoints — see `kFallbackProbes` in
 script (`indic::SCRIPTS`). A script outside those gets no UI fallback even with
 the correct `.cpfont` sizes present.
 
-> **Crust:** the Indic probes are not in Crust yet, so an Indic `.cpfont`
-> family gives no UI fallback. See the [known difference](crust-differences.md#indic-text).
+> **Crust:** up to 2.1.0-crust.5 the Indic probes were missing, so an Indic
+> `.cpfont` family gave no UI fallback. This is
+> [repaired after 2.1.0-crust.5](crust-differences.md#indic-text).
 
 For `.cpfont` families, **Settings > Reader > Font Size** lists every size the family ships,
 so a family built at 8,10,12,14,16,18 offers all six as reading sizes — the UI
@@ -196,7 +197,8 @@ device:
 - **Language.** Text is shaped in the book's language (its `dc:language`), so
   fonts that draw a script differently per language get it right: Marathi and
   Nepali use their own Devanagari letterforms and digits.
-  Crust does not do this yet; see the [known difference](crust-differences.md#indic-text).
+  Crust does this after 2.1.0-crust.5. Pages stored by an older Crust need
+  **Delete Book Cache**; see the [known difference](crust-differences.md#indic-text).
 - **Your own `.cpfont`.** Converting with a script's preset embeds the shaping
   data automatically when the font has an OpenType `GSUB` table. Indic fonts
   rarely include Latin letters, so add a Latin fallback, and build the UI
@@ -221,8 +223,8 @@ device:
 With **UI Font** set to **Default**, book titles and other interface text in
 these scripts can use the selected reader family as a size-matched fallback.
 That is why these families include 8 and 10 pt files.
-Crust does not do this yet for `.cpfont` families; see the
-[known difference](crust-differences.md#indic-text).
+Crust does this for `.cpfont` families
+[after 2.1.0-crust.5](crust-differences.md#indic-text).
 
 On the X3 and X4, the first time an Indic font is used its shaping tables
 (5-80 KB per style, depending on the script) are copied once into a reserved

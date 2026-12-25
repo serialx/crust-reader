@@ -60,7 +60,7 @@ fn shared_types_have_the_same_layout() {
     assert_eq!(rust.map(|v| v as u32).to_vec(), cxx_layouts());
 }
 
-fn random_glyph(rng: &mut Rng) -> GlyphInfo {
+fn random_glyph(rng: &Rng) -> GlyphInfo {
     let random = rng.next();
     GlyphInfo {
         codepoint: rng.below(70_000) as u32,
@@ -77,7 +77,7 @@ fn random_glyph(rng: &mut Rng) -> GlyphInfo {
 
 #[test]
 fn buffer_operations_match() {
-    let mut rng = Rng(1);
+    let rng = Rng::new(1);
     let mut rust = Buffer::new();
     let mut cxx = CxxBuffer::new();
     Snapshot::from(&rust).assert_same(&cxx.snapshot(), "new buffer");
@@ -86,7 +86,7 @@ fn buffer_operations_match() {
         assert!(rust.prepare(max) && unsafe { ot_buffer_prepare(cxx.as_ptr(), max as u32) });
         Snapshot::from(&rust).assert_same(&cxx.snapshot(), format!("run {run}, prepared"));
         for _ in 0..rng.below(max + 1) {
-            assert!(rust.info.push(random_glyph(&mut rng)));
+            assert!(rust.info.push(random_glyph(&rng)));
         }
         rust.serial = rng.next() as u8;
         rust.idx = rng.below(rust.len() + 1);
@@ -148,7 +148,7 @@ fn a_full_list_refuses_more() {
 
 #[test]
 fn digests_match() {
-    let mut rng = Rng(2);
+    let rng = Rng::new(2);
     let mut others = [Digest::default(); 8];
     for run in 0..20_000 {
         let mut rust = Digest::default();
@@ -188,9 +188,9 @@ fn digests_match() {
 
 #[test]
 fn glyph_values_match() {
-    let mut rng = Rng(3);
+    let rng = Rng::new(3);
     for _ in 0..100_000 {
-        let mut g = random_glyph(&mut rng);
+        let mut g = random_glyph(&rng);
         // Few categories have rules of their own; make them common.
         if rng.one_in(2) {
             g.unicode_props = g.unicode_props & !0x1F | rng.pick(&[1, 9, 10, 11, 12, 13]);

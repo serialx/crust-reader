@@ -240,6 +240,85 @@ fn format12_glyph(t: Table, cp: u32, constant: bool) -> Option<u32> {
     Some(glyph).filter(|&glyph| glyph != 0)
 }
 
+/// CPac (docs/file-formats.md): u16 version (1), u16 reserved, u16 lookup count per table
+/// (GSUB, GPOS), u32 subtable count per table, then per table the lookup digests, the u32
+/// first-subtable index per lookup and the subtable digests. Used only when every count
+/// and index matches the font's own lookups, so no stored value can point outside the
+/// table.
+fn read_filters<'a>(
+    layout: &PerTable<Table<'a>>,
+    cpac: Table<'a>,
+) -> Option<PerTable<FilterRecords<'a>>> {
+    if cpac.u16(0) != 1 {
+        return None;
+    }
+    let mut rest = cpac.data().get(16..)?;
+    let mut take = |count: u32, size: usize| {
+        let (part, tail) = rest.split_at_checked((count as usize).checked_mul(size)?)?;
+        rest = tail;
+        Some(part)
+    };
+    let mut found = PerTable::default();
+    for (i, table) in (0u32..).zip(LAYOUT_TABLES) {
+        let lookups = u32::from(cpac.u16(4 + 2 * i));
+        let subtables = cpac.u32(8 + 4 * i);
+        if lookups != u32::from(lookup_count(layout[table])) {
+            return None;
+        }
+        let records = FilterRecords {
+            lookup_digests: take(lookups, DIGEST_BYTES)?,
+            subtable_starts: Table::new(take(lookups, 4)?),
+            subtable_digests: take(subtables, DIGEST_BYTES)?,
+        };
+        let mut total = 0u32;
+        for index in 0..lookups {
+            if records.first_subtable(index) != total {
+                return None;
+            }
+            total = total.wrapping_add(u32::from(subtable_count(lookup(
+                layout[table],
+                table,
+                index,
+            ))));
+        }
+        if total != subtables {
+            return None;
+        }
+        found[table] = records;
+    }
+    Some(found)
+}
+
+fn lookup_count(layout: Table) -> u16 {
+    layout.offset16(8).u16(0)
+}
+
+fn lookup<'a>(layout: Table<'a>, table: LayoutTable, index: u32) -> Table<'a> {
+    let list = layout.offset16(8);
+    if index >= u32::from(list.u16(0)) {
+        return Table::EMPTY;
+    }
+    let lookup = list.offset16(2 + 2 * index);
+    // Every subtable of an Extension lookup must extend the same type, or HarfBuzz's
+    // Lookup::sanitize drops the lookup: a reverse chaining subtable applied in a forward pass
+    // (or the reverse) would never move past its glyph.
+    if lookup.u16(0) == extension_type(table) {
+        let extended_type = |i| {
+            let st = subtable(lookup, i);
+            if st.u16(0) == 1 {
+                st.u16(2)
+            } else {
+                0
+            }
+        };
+        let first = extended_type(0);
+        if (1..subtable_count(lookup)).any(|i| extended_type(i) != first) {
+            return Table::EMPTY;
+        }
+    }
+    lookup
+}
+
 impl<'a> Face<'a> {
     /// `None` when a required table is missing.
     pub fn new(tables: &FaceTables<'a>) -> Option<Self> {
@@ -288,7 +367,11 @@ impl<'a> Face<'a> {
                 Table::EMPTY
             }
         };
-        let mut face = Self {
+        let layout = PerTable {
+            gsub: version1(tables.gsub),
+            gpos: version1(tables.gpos),
+        };
+        Some(Self {
             cmap_subtable,
             cmap_format: cmap_subtable.u16(0),
             hmtx,
@@ -303,57 +386,10 @@ impl<'a> Face<'a> {
             mark_attach_class_def: gdef.offset16(10),
             mark_glyph_sets,
             mark_glyph_set_count,
-            layout: PerTable {
-                gsub: version1(tables.gsub),
-                gpos: version1(tables.gpos),
-            },
-            filters: None,
+            layout,
+            filters: read_filters(&layout, tables.cpac),
             compiled_plans: tables.cppl,
-        };
-        face.filters = face.read_filters(tables.cpac);
-        Some(face)
-    }
-
-    /// CPac (docs/file-formats.md): u16 version (1), u16 reserved, u16 lookup count per table
-    /// (GSUB, GPOS), u32 subtable count per table, then per table the lookup digests, the u32
-    /// first-subtable index per lookup and the subtable digests. Used only when every count
-    /// and index matches the font's own lookups, so no stored value can point outside the
-    /// table.
-    fn read_filters(&self, cpac: Table<'a>) -> Option<PerTable<FilterRecords<'a>>> {
-        if cpac.u16(0) != 1 {
-            return None;
-        }
-        let mut rest = cpac.data().get(16..)?;
-        let mut take = |count: u32, size: usize| {
-            let (part, tail) = rest.split_at_checked((count as usize).checked_mul(size)?)?;
-            rest = tail;
-            Some(part)
-        };
-        let mut found = PerTable::default();
-        for (i, table) in (0u32..).zip(LAYOUT_TABLES) {
-            let lookups = u32::from(cpac.u16(4 + 2 * i));
-            let subtables = cpac.u32(8 + 4 * i);
-            if lookups != u32::from(self.lookup_count(table)) {
-                return None;
-            }
-            let records = FilterRecords {
-                lookup_digests: take(lookups, DIGEST_BYTES)?,
-                subtable_starts: Table::new(take(lookups, 4)?),
-                subtable_digests: take(subtables, DIGEST_BYTES)?,
-            };
-            let mut total = 0u32;
-            for lookup in 0..lookups {
-                if records.first_subtable(lookup) != total {
-                    return None;
-                }
-                total = total.wrapping_add(u32::from(subtable_count(self.lookup(table, lookup))));
-            }
-            if total != subtables {
-                return None;
-            }
-            found[table] = records;
-        }
-        Some(found)
+        })
     }
 
     pub fn upem(&self) -> u16 {
@@ -426,34 +462,12 @@ impl<'a> Face<'a> {
     }
 
     pub fn lookup_count(&self, table: LayoutTable) -> u16 {
-        self.layout(table).offset16(8).u16(0)
+        lookup_count(self.layout(table))
     }
 
     /// Lookup `index`; empty when the table has none, or a damaged one.
     pub fn lookup(&self, table: LayoutTable, index: u32) -> Table<'a> {
-        let list = self.layout(table).offset16(8);
-        if index >= u32::from(list.u16(0)) {
-            return Table::EMPTY;
-        }
-        let lookup = list.offset16(2 + 2 * index);
-        // Every subtable of an Extension lookup must extend the same type, or HarfBuzz's
-        // Lookup::sanitize drops the lookup: a reverse chaining subtable applied in a forward
-        // pass (or the reverse) would never move past its glyph.
-        if lookup.u16(0) == extension_type(table) {
-            let extended_type = |i: u32| {
-                let st = lookup.offset16(6 + 2 * i);
-                if st.u16(0) == 1 {
-                    st.u16(2)
-                } else {
-                    0
-                }
-            };
-            let first = extended_type(0);
-            if (1..u32::from(subtable_count(lookup))).any(|i| extended_type(i) != first) {
-                return Table::EMPTY;
-            }
-        }
-        lookup
+        lookup(self.layout(table), table, index)
     }
 
     /// Precomputed lookup filters of a table; `None` when the font has none or they do not

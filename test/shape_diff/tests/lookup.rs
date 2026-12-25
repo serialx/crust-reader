@@ -102,10 +102,6 @@ const SCRIPTS: [Script; 10] = [
     Script::Sinhala,
 ];
 
-fn random(seed: u64) -> Rng {
-    Rng(seed)
-}
-
 /// How often each case came up, so a test can tell that it is not empty.
 #[derive(Default, Debug)]
 struct Seen(BTreeMap<String, u64>);
@@ -438,7 +434,7 @@ fn named_letters(rng: &mut Rng, face: &Face, letters: &Letters) -> Vec<Vec<u32>>
 
 /// Texts for one font and script.
 fn texts(face: &Face, script: Script, count: usize, extra: &[Vec<u32>]) -> Vec<Vec<u32>> {
-    let mut rng = random(script as u64);
+    let mut rng = Rng::new(script as u64);
     let letters = Letters::new(face, script);
     if !letters.consonants.is_empty() && !letters.signs.is_empty() {
         let block = 0x0900 + 0x80 * script as u32..0x0980 + 0x80 * script as u32;
@@ -663,7 +659,7 @@ fn compare_lookups(name: &str, bytes: &[u8], rounds: usize, rng: &mut Rng, seen:
 fn lookups_of_fonts_match_on_random_buffers() {
     let fonts: Vec<_> = all_fonts().into_iter().zip(100..).collect();
     let seen = parallel(&fonts, |(font, seed), seen| {
-        compare_lookups(&font.name, &font.bytes, 200, &mut random(*seed), seen)
+        compare_lookups(&font.name, &font.bytes, 200, &mut Rng::new(*seed), seen)
     });
     println!("{seen:#?}");
     for what in [
@@ -680,7 +676,7 @@ fn damaged_fonts_match() {
     let fonts = layout_fonts();
     let seeds: Vec<u64> = (0..600).collect();
     let seen = parallel(&seeds, |&seed, seen| {
-        let mut rng = random(seed);
+        let mut rng = Rng::new(seed);
         let font = &fonts[seed as usize % fonts.len()];
         let mut bytes = font.bytes.clone();
         damage(&mut bytes, &mut rng, &DAMAGED_TABLES);
@@ -698,7 +694,7 @@ fn damaged_fonts_match() {
 fn random_fonts_match() {
     let seeds: Vec<u64> = (0..env_count("XP_SHAPE_RANDOM_FONTS", 3_000)).collect();
     let seen = parallel(&seeds, |&seed, seen| {
-        let mut rng = random(seed ^ 0xF0_4715);
+        let mut rng = Rng::new(seed ^ 0xF0_4715);
         let Some(mut font) = random_font(&mut rng, seed % 2 == 0) else {
             seen.add("font too large");
             return;
@@ -892,7 +888,7 @@ fn plans_answer_the_same() {
 fn plans_of_random_fonts_answer_the_same() {
     let seeds: Vec<u64> = (0..1_000).collect();
     let seen = parallel(&seeds, |&seed, seen| {
-        let mut rng = random(seed ^ 0x9_1A25);
+        let mut rng = Rng::new(seed ^ 0x9_1A25);
         let Some(font) = random_font(&mut rng, true) else {
             return;
         };

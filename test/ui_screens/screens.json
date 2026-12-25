@@ -6075,6 +6075,69 @@
       ]
     },
     {
+      "id": "image-large",
+      "fixture": "image-large",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "image-large-gray",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait:4",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "image-large-mono",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:right",
+            "wait:18",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "image-cover-jpeg",
+      "fixture": "image-jpeg",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "image-cover-jpeg-action",
+          "activity": "Confirmation",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait:2",
+            "wait-quiet:2",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "image-cover-jpeg-set",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:right",
+            "press:confirm",
+            "wait:8",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "image-cover-jpeg-sleep",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
       "id": "percent-keypad",
       "fixture": "reader",
       "rotates": true,

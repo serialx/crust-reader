@@ -70,6 +70,21 @@ class FixtureEntryTests(unittest.TestCase):
                              '{"credentials":[{"ssid":"1","password":"fixture-password"}]}\n')
             self.assertTrue(all(destination == '/.crosspoint' for _, destination in assets))
 
+    def test_large_pictures_are_complete_and_larger_than_both_screens(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            assets = prepare(Path(temporary), 'image-large')
+            shapes = {}
+            for path, _ in assets:
+                data = path.read_bytes()
+                size, offset = struct.unpack_from('<I4xI', data, 2)
+                width, height, bits = struct.unpack_from('<ii2xH', data, 18)
+                self.assertEqual(len(data), size)
+                self.assertEqual(size, offset + (width * bits + 31) // 32 * 4 * abs(height))
+                self.assertTrue(width > 528 and abs(height) > 800)
+                shapes[path.name] = bits, height < 0
+            # The viewer opens the first name first.
+            self.assertEqual(shapes, {'Image.bmp': (24, False), 'Mono.bmp': (1, True)})
+
     def test_indic_book_has_indic_names_its_language_and_all_pages(self):
         with tempfile.TemporaryDirectory() as temporary:
             assets = prepare(Path(temporary), 'reader+indic-book')

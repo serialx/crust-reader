@@ -793,20 +793,22 @@
         "image",
         "image-navigation",
         "image-png",
-        "image-cover"
+        "image-cover",
+        "image-cover-jpeg",
+        "image-large"
       ],
       "reason": "Freezes the image rows and button hints used by the standalone viewer."
     },
     {
       "source": "src/activities/util/ViewerPhysical.cpp",
       "status": "shared-implementation",
-      "groups": ["image", "image-navigation", "image-png", "image-cover"],
+      "groups": ["image", "image-navigation", "image-png", "image-cover", "image-cover-jpeg", "image-large"],
       "reason": "Supplies bitmap input, packed pixels and cover output."
     },
     {
       "source": "src/activities/util/ViewerBands.cpp",
       "status": "shared-implementation",
-      "groups": ["image", "image-navigation", "image-png", "image-damaged"],
+      "groups": ["image", "image-navigation", "image-png", "image-damaged", "image-cover-jpeg", "image-large"],
       "reason": "Binds the viewer's hint masks, its replay sources and the composed list frame that app/viewer/device/composed.rs owns."
     },
     {
@@ -816,7 +818,9 @@
         "image",
         "image-navigation",
         "image-png",
-        "image-cover"
+        "image-cover",
+        "image-cover-jpeg",
+        "image-large"
       ],
       "activity": "BmpViewer"
     },

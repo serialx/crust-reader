@@ -63,14 +63,29 @@ listing the folder there. Files, the Library, the web page and WebDAV then miss
 every later file, and saving a file under the old long name fails. Deleting the
 folder removes the files that are still listed and then fails.
 
-After 2.1.0-crust.6, Crust lists the whole folder, deletes it and saves the file.
-Crust writes nothing to the card for this, and the leftover name stays. A file
-whose own long name is damaged appears under its short name, for example
-`THE_LO~1.EPU`. To remove the leftover name, check the card for errors on a computer.
+This is a difference from CrossPoint 2.1.0 since 2.1.0-crust.7: Crust lists the
+whole folder, deletes it and saves the file. 2.1.0-crust.6 and older have the
+same defect as CrossPoint. Crust writes nothing to the card for this, and the
+leftover name stays. A file whose own long name is damaged appears under its
+short name, for example `THE_LO~1.EPU`. To remove the leftover name, check the
+card for errors on a computer.
 
-This is an upstream defect in SdFat 2.3.1 (`FatFile.cpp:673` and
-`FatFileLFN.cpp:345`). Crust repairs its copy with
-[two patches](../scripts/sdfat_patches/). exFAT cards do not have the defect.
+This is an upstream defect in SdFat 2.3.1. Crust repairs its copy in two places
+with one patch for each (0004 and 0005 in
+[`scripts/sdfat_patches`](../scripts/sdfat_patches/)):
+
+- listing a folder (`FatFile.cpp:673`);
+- finding a file, or saving it, after a leftover name (`FatFileLFN.cpp:345`).
+
+The host tests in
+[`test/sdfat_names/SdFatNamesTest.cpp`](../test/sdfat_names/SdFatNamesTest.cpp)
+check both. exFAT cards do not have the defect.
+
+**Known gap:** one case stays the same as in CrossPoint 2.1.0. When a file is
+saved and its long name comes directly behind a leftover one, for example because
+the leftover name is the last entry of the folder, the file is listed but does
+not open. Saving it once more makes a second file with the same name
+(`FatFileLFN.cpp:335`).
 
 ## LCP-protected books
 
@@ -183,20 +198,11 @@ keep a full framebuffer in external RAM.
   file system is lost. The reader does not ask first: a slot without the
   mark of the font copy counts as empty (`lib/EpdFont/FlashBlobCache.cpp`
   line 190). Without an Indic text in such a font, nothing is written.
-- **Lists and chapter layout are slower with an Indic `.cpfont` font** than in
-  CrossPoint 2.1.0. Measured on one X3 on 2026-12-25:
-
-  | Step | CrossPoint 2.1.0 | Crust |
-  | --- | ---: | ---: |
-  | One move in a list of 8 Hindi names (Noto Sans Devanagari) | 482 ms | 1,352 ms |
-  | One move in a list with Telugu names | not measured | 978 ms |
-  | One move in a list with Latin names | not measured | 462 ms |
-  | First page of a Hindi test chapter that is not laid out yet | 4,592 ms | 6,046 ms |
-
-  In lists, Crust prepares the shaping font again for each text, because it
-  keeps the font only while it lays out or draws a book page
-  (`src/FontShaping.cpp` line 162). The cause of the slower chapter layout is
-  not known yet. A repair is planned.
+- **A book that mixes three or more styles with large shaping tables prepares
+  its fonts more often** than in CrossPoint 2.1.0: 19 times against 15 for the
+  first page of the emulator case `indic-large-font`. Both keep the tables of at
+  most two fonts. CrossPoint also keeps the shaped words of a paragraph while it
+  lays the paragraph out, and Crust does not. The time was not measured.
 
 Three defects of 2.1.0-crust.1 to 2.1.0-crust.5 are repaired in 2.1.0-crust.6:
 
@@ -215,8 +221,31 @@ Three defects of 2.1.0-crust.1 to 2.1.0-crust.5 are repaired in 2.1.0-crust.6:
   the shaper before it lays out a chapter, as CrossPoint does
   (`rust/crates/xp-ffi/src/app/epub/section_owner/lifecycle.rs` line 546).
 
+One more is repaired in 2.1.0-crust.7:
+
+- **Lists and chapter layout were slower with an Indic `.cpfont` font.** Crust
+  prepared the font again for each text in a list, and at each change between
+  regular and bold in a chapter. It now keeps up to eight prepared fonts between
+  texts (`src/FontShaping.cpp` lines 37 to 48), about 7.6 KB of memory in total.
+  It frees them when memory is short, when the interface font changes and before
+  a file transfer. Measured on one X3 on 2026-12-25:
+
+  | Step | 2.1.0-crust.6 | 2.1.0-crust.7 |
+  | --- | ---: | ---: |
+  | One move in a list of Hindi names (Noto Sans Devanagari) | 1,330.5 ms | 483.5 ms |
+  | One move in a list of Telugu names | 935 ms | 479 ms |
+  | One move in a list of Latin names | 461.5 ms | 462 ms |
+  | First page of a Hindi test chapter without a book cache | 6,877 ms | 5,628 ms |
+
+  The columns are development builds with the font code of these releases.
+  CrossPoint 2.1.0 took 482 ms for the Hindi list on the same day. Its chapter
+  time was measured in another way, so it is not in the table. In the emulator,
+  the layout of a six-page Hindi chapter takes 533 ms in Crust and 546 ms in
+  CrossPoint 2.1.0 on the X3.
+
 The emulator cases `indic-*` have the same pixels as CrossPoint 2.1.0 on the X3
-and X4: file lists, pages and a word selection in five scripts.
+and X4: file lists, pages and a word selection in five scripts. The case
+`indic-list` also fails when a move in the list prepares a font again.
 
 ## Plugin catalog when memory runs out
 
@@ -306,8 +335,9 @@ and 83.1% for CrossPoint 2.1.0.
 
 Later release images are **5,726,992 bytes** for Crust 2.1.0-crust.3 (87.4% of
 the slot), **5,742,016 bytes** for Crust 2.1.0-crust.4 (87.6%),
-**5,747,056 bytes** for Crust 2.1.0-crust.5 (87.7%) and
-**5,750,288 bytes** for Crust 2.1.0-crust.6 (87.7%).
+**5,747,056 bytes** for Crust 2.1.0-crust.5 (87.7%),
+**5,750,288 bytes** for Crust 2.1.0-crust.6 (87.7%) and
+**5,751,792 bytes** for Crust 2.1.0-crust.7 (87.8%).
 
 ### X3 memory and speed, 2026-12-21
 
@@ -495,8 +525,8 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   **Delete Book Cache**. Own Indic fonts whose lookups nest deeper than two
   levels are not shaped on the X3 and X4. A SPIFFS file system of another
   firmware in the "spiffs" flash partition is overwritten, as in CrossPoint 2.1.0.
-  With an Indic `.cpfont` font, moving in a list with Indic names and laying out
-  a chapter are slower than in CrossPoint 2.1.0. See [Indic text](#indic-text).
+  A book that mixes three or more styles with large shaping tables prepares its
+  fonts more often than in CrossPoint 2.1.0. See [Indic text](#indic-text).
 - On screens with more than 512 distinct visible glyphs, the built-in UI
   font can supply the excess. A tall UI font can push the second image hint
   off the screen, as in CrossPoint.

@@ -1,6 +1,10 @@
 //! The rows of the settings web page: the table of all settings, with the
 //! fonts and dictionaries of the card as they were when the request started.
-use super::{alloc::vec::Vec, config::Setting, Span};
+use super::{
+    alloc::vec::Vec,
+    config::{Setting, REFUSED},
+    Span,
+};
 use crate::settings::{
     folders::Folders,
     table::{board, record},
@@ -75,18 +79,18 @@ impl Rows {
         }
     }
     /// Copy the font names, because the catalog can change while a slow client
-    /// reads the answer. False when memory is short.
+    /// reads the answer. Returns the number of rows, or `REFUSED`.
     pub fn fonts<'a>(
         &mut self,
         names: impl Iterator<Item = &'a CStr> + Clone,
         sizes: [u32; 8],
-    ) -> bool {
+    ) -> usize {
         let Some(families) = Names::copy(names) else {
-            return false;
+            return REFUSED;
         };
         self.families = families;
         self.sizes = sizes;
-        true
+        TABLE.len()
     }
     pub fn row(&self, index: usize) -> Option<&'static Row> {
         TABLE.get(index).filter(|row| row.on_web(self.board))
@@ -178,14 +182,8 @@ mod host {
         &mut *p.cast()
     }
     #[no_mangle]
-    unsafe extern "C" fn xp_test_web_settings_new(
-        names: *const *const c_char,
-        count: usize,
-        sizes: &[u32; 8],
-    ) -> *mut c_void {
-        let names = core::slice::from_raw_parts(names, count);
-        let mut rows = super::super::alloc::boxed::Box::new(Rows::new(Folders::scan().unwrap()));
-        assert!(rows.fonts(names.iter().map(|&n| CStr::from_ptr(n)), *sizes));
+    unsafe extern "C" fn xp_test_web_settings_new() -> *mut c_void {
+        let rows = super::super::alloc::boxed::Box::new(Rows::new(Folders::scan().unwrap()));
         super::super::alloc::boxed::Box::into_raw(rows).cast()
     }
     #[no_mangle]
@@ -193,8 +191,14 @@ mod host {
         drop(super::super::alloc::boxed::Box::from_raw(p.cast::<Rows>()));
     }
     #[no_mangle]
-    unsafe extern "C" fn xp_test_web_settings_count() -> usize {
-        TABLE.len()
+    unsafe extern "C" fn xp_test_web_settings_fonts(
+        p: *mut c_void,
+        names: *const *const c_char,
+        count: usize,
+        sizes: &[u32; 8],
+    ) -> usize {
+        let names = core::slice::from_raw_parts(names, count);
+        rows(p).fonts(names.iter().map(|&n| CStr::from_ptr(n)), *sizes)
     }
     #[no_mangle]
     unsafe extern "C" fn xp_test_web_setting(

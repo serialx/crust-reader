@@ -228,6 +228,14 @@ The Rust places, under `rust/crates/xp-ffi/src/`:
   The C++ `pluginhttp::saveTokenToFile` still returns true only for a
   saved token.
 
+## Settings web page when memory runs out
+
+CrossPoint restarts the device when it runs out of memory while it prepares
+the list of settings for the web settings page. Crust answers with the error
+"Out of memory" (status 503), and the page shows it. This is the same when
+the page loads the settings and when it saves them. No setting is changed or
+saved, and the device keeps running.
+
 ## Opening catalog details when memory runs out
 
 On both OPDS and plugin catalogs, Crust shows "Memory error" if it cannot

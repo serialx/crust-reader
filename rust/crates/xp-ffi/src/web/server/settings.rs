@@ -13,7 +13,7 @@ use crate::{
 };
 use config::{FontChoicesStage, Opds, Setting};
 use settings_rows::Rows;
-use xp_ui::settings::table::{record::at, TABLE};
+use xp_ui::settings::table::record::at;
 
 unsafe extern "C" {
     fn xp_web_config_log(p: *mut c_void, event: u32, n: usize, s: Span);
@@ -43,12 +43,7 @@ unsafe extern "C" fn count(
                 } else {
                     catalog::catalog(choices.owner).families()
                 };
-                // Without memory for the names, show nothing and change nothing.
-                if rows(p).fonts(families.iter().map(|f| f.name()), choices.sizes) {
-                    TABLE.len()
-                } else {
-                    0
-                }
+                rows(p).fonts(families.iter().map(|f| f.name()), choices.sizes)
             }
         },
         2..=4 => (OPDS.count)(),

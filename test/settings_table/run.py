@@ -171,7 +171,7 @@ def web(build, archive):
     """The settings page: the pinned parent and the Rust table answer the same requests."""
     include = build / 'include'
     host = build / 'host.o'
-    subprocess.run([*cxx_command(), '-std=c++20', '-O1', '-w', '-DXP_SD_FONT_CATALOG',
+    subprocess.run([*cxx_command(), '-std=c++20', '-O1', '-w', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_FAULT_INJECTION',
                     f"-I{ROOT / 'rust/crates/xp-ffi/include'}", '-c', str(ROOT / 'test/cmake/xp_ffi_host.cpp'),
                     '-o', str(host)], check=True)
 

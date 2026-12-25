@@ -13,12 +13,14 @@
 #include <random>
 
 static const std::vector<std::string> DICTIONARIES{"de", "english", std::string(127, 'd')};
+static bool refuse;
 static const char* const FAMILY_NAMES[] = {"Alpha", "Beta Font", LONG_FAMILY.c_str()};
 
 extern "C" {
-void* xp_test_web_settings_new(const char* const* names, size_t count, const uint32_t* sizes);
+void* xp_test_web_settings_new();
 void xp_test_web_settings_delete(void*);
-size_t xp_test_web_settings_count();
+size_t xp_test_web_settings_fonts(void*, const char* const* names, size_t count, const uint32_t* sizes);
+void xp_test_fail_allocation_after(size_t);
 void xp_test_web_setting(void*, size_t, bool, XpWebSetting*);
 XpWebText xp_test_web_option(void*, size_t, size_t);
 void xp_test_web_set(void*, size_t, int32_t, XpWebText);
@@ -49,12 +51,13 @@ struct Page {
   std::string trace, keys, post;
   bool hasKeys = false, hasPost = false;
 
+  uint32_t sizes[8]{};
+
   explicit Page(bool rust) : rust(rust) {
-    uint32_t sizes[8]{};
     for (int size : files ? std::vector<int>{8, 10, 12, 15, 100, 255} : std::vector<int>{12, 14, 16, 18})
       sizes[size / 32] |= 1u << size % 32;
     if (rust) {
-      rows = xp_test_web_settings_new(FAMILY_NAMES, files ? 3 : 0, sizes);
+      rows = xp_test_web_settings_new();
       return;
     }
     XpSdName names[3]{};
@@ -80,7 +83,13 @@ struct Page {
   }
   Page(const Page&) = delete;
 
-  size_t count() const { return rust ? xp_test_web_settings_count() : schema.settings.size(); }
+  size_t count() {
+    if (!rust) return schema.settings.size();
+    xp_test_fail_allocation_after(refuse ? 0 : SIZE_MAX);
+    const size_t rowCount = xp_test_web_settings_fonts(rows, FAMILY_NAMES, files ? 3 : 0, sizes);
+    xp_test_fail_allocation_after(SIZE_MAX);
+    return rowCount;
+  }
   void setting(size_t i, bool read, XpWebSetting* out) {
     if (rust) {
       xp_test_web_setting(rows, i, read, out);
@@ -239,6 +248,24 @@ static void posts() {
   }
 }
 
+// Memory is refused for the font names. The parent restarted the device here.
+// Both routes must answer with the error, and must not change, save or log.
+static void refused() {
+  files = refuse = true;
+  bool failed = false;
+  scramble();
+  uint8_t before[RECORD];
+  memcpy(before, record(), RECORD);
+  for (const char* post : {static_cast<const char*>(nullptr), "{\"sleepTimeoutMinutes\":7,\"koUsername\":\"new\"}"}) {
+    const auto answer = request(true, post, nullptr);
+    if (answer == "<503 text/plain>Out of memory" && !memcmp(before, record(), RECORD)) continue;
+    printf("board %05x %s without memory for the font names: %.200s\n", board(), post ? "POST" : "GET", answer.c_str());
+    failed = true;
+  }
+  if (failed) exit(1);
+  refuse = false;
+}
+
 int main(int, char** argv) {
   using namespace BoardConfig;
   // The two sync rows with a password must never answer with their text.
@@ -262,6 +289,7 @@ int main(int, char** argv) {
   selectDevice(Board::XteinkX4);
 #endif
   natural();
+  refused();
   if (!requests || !changes) abort();
   printf("%s: %zu requests, %zu of them change a setting\n", argv[1], requests, changes);
 }

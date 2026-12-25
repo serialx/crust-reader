@@ -11,8 +11,8 @@ path = "src/lib.rs"
 doctest = false
 
 [features]
-# Both shapers with the nesting limit of boards without PSRAM.
-two-level-nesting = ["xp-shape/two-level-nesting"]
+# Both shapers with the memory limits of boards without PSRAM.
+internal-memory = []
 
 [dependencies]
 xp-shape = { path = "../../rust/crates/xp-shape" }

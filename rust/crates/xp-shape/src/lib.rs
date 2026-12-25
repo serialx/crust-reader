@@ -1,4 +1,5 @@
-//! OpenType shaping of the Indic scripts, a port of `lib/OtShaper`.
+//! OpenType shaping of the Indic scripts. `service` is what the firmware uses. It is a port of
+//! CrossPoint's shaper, whose C++ sources are in `test/shaper_reference`.
 //!
 //! Results are the same as those of the C++ shaper for every font and text, damaged fonts
 //! included (`test/shape_diff` compares the two). A font can never make this crate panic or

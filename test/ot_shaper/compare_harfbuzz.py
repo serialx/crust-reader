@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Diff lib/OtShaper against HarfBuzz, glyph for glyph.
+"""Diff test/shaper_reference/OtShaper against HarfBuzz, glyph for glyph.
 
 Shapes every line of the given text files with HarfBuzz (uharfbuzz) and with
 ot_shape_cli (built from test/ot_shaper/OtShapeCli.cpp), and reports every

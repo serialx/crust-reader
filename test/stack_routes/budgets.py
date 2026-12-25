@@ -57,7 +57,7 @@ def condition(chain):
     """Name the condition that the ending of a route needs."""
     if BOOK_PICTURE in chain:
         return "picture read from the book again"
-    if "xp_native_shape" in chain:
+    if "xp_shape_visual" in chain:
         return "Indic text"
     if any(n.startswith(("HalStorage::", "HalFile::", "xp_native_sd_file")) for n in chain):
         return "card font file opened"

@@ -189,12 +189,8 @@ pub const ATTACH_TYPE_CURSIVE: u8 = 2;
 
 /// Lookups nested inside context lookups. HarfBuzz allows 64 levels; real fonts nest two or
 /// three deep. A deeper font fails the run, so the limit is part of the result and must be
-/// the one of the C++ shaper (`OT_MAX_NESTING_LEVEL`): two on a board without PSRAM.
-pub const MAX_NESTING_LEVEL: usize = if cfg!(feature = "two-level-nesting") {
-    2
-} else {
-    8
-};
+/// the one of CrossPoint. A level costs heap in `Buffer` and no stack.
+pub const MAX_NESTING_LEVEL: usize = 8;
 /// Glyphs one context rule may match (HB_MAX_CONTEXT_LENGTH).
 pub const MAX_CONTEXT_LENGTH: usize = 64;
 

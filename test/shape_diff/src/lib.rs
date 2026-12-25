@@ -1,4 +1,4 @@
-//! Links the C++ reference shaper (`lib/OtShaper`) into Rust tests of `xp-shape`.
+//! Links the C++ reference shaper (`test/shaper_reference/OtShaper`) into Rust tests of `xp-shape`.
 //!
 //! Each unit adds its own `bridge/<name>.cpp` with C functions around the reference, declares
 //! them in its own `tests/<name>.rs`, and shares what is here: fonts, faces, buffers and a

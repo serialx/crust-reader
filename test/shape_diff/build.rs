@@ -42,24 +42,24 @@ fn main() {
     }
     let here = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let shaper =
-        env::var_os("OT_SHAPER_DIR").map_or_else(|| here.join("../../lib/OtShaper"), PathBuf::from);
+        env::var_os("OT_SHAPER_DIR").map_or_else(|| here.join("../shaper_reference/OtShaper"), PathBuf::from);
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    let two_levels = env::var_os("CARGO_FEATURE_TWO_LEVEL_NESTING").is_some();
-    let nesting = if two_levels { 2 } else { 8 };
+    let internal = env::var_os("CARGO_FEATURE_INTERNAL_MEMORY").is_some();
 
     let mut files = sources(&shaper);
     files.extend(sources(&here.join("bridge")));
     let service = env::var_os("COMPLEX_SHAPER_DIR")
-        .map_or_else(|| here.join("../../lib/EpdFont"), PathBuf::from);
+        .map_or_else(|| here.join("../shaper_reference"), PathBuf::from);
     println!("cargo:rerun-if-changed={}", service.display());
     files.push(service.join("ComplexShaper.cpp"));
+    files.push(here.join("../shaper_reference/Utf8Host.cpp"));
+    println!("cargo:rerun-if-changed=../shaper_reference");
     let builds: Vec<_> = files
         .iter()
         .map(|file| {
             let object = out.join(file.file_name().unwrap()).with_extension("o");
             let child = compiler()
                 .args(["-Os", "-g", "-Wall", "-Wextra", "-fPIC", "-c"])
-                .arg(format!("-DOT_MAX_NESTING_LEVEL={nesting}"))
                 .arg("-I")
                 .arg(&shaper)
                 .arg("-I")
@@ -69,10 +69,12 @@ fn main() {
                 .arg("-I")
                 .arg(&service)
                 .arg("-I")
+                .arg(here.join("../shaper_reference"))
+                .arg("-I")
                 .arg(here.join("../../lib/EpdFont"))
                 .arg("-I")
                 .arg(here.join("../../lib/Utf8"))
-                .args((!two_levels).then_some("-DBOARD_HAS_PSRAM"))
+                .args((!internal).then_some("-DBOARD_HAS_PSRAM"))
                 .arg(file)
                 .arg("-o")
                 .arg(&object)

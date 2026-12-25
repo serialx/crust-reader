@@ -400,7 +400,7 @@ families:
   # ── Indic ──────────────────────────────────────────────────────────────
   # Each Indic preset (devanagari, bengali, ..., sinhala) also embeds each
   # style's OpenType layout tables, so the reader forms conjuncts, reph and
-  # positioned vowel signs (lib/OtShaper). Sizes include 8/10 so UI text in these
+  # positioned vowel signs (rust/crates/xp-shape). Sizes include 8/10 so UI text in these
   # scripts has a same-size fallback.
 
   - name: NotoSansBengali

@@ -108,7 +108,7 @@ impl Drop for CxxService {
     }
 }
 
-const LIMITS: Limits = if cfg!(feature = "two-level-nesting") {
+const LIMITS: Limits = if cfg!(feature = "internal-memory") {
     Limits::INTERNAL
 } else {
     Limits::PSRAM
@@ -146,6 +146,7 @@ impl FontFile for Memory<'_> {
 struct Device;
 unsafe impl Host for Device {
     const LIMITS: Limits = LIMITS;
+    const FONT_FILES: bool = true;
     type File<'a> = Memory<'a>;
 
     fn allocate(bytes: usize) -> *mut u8 {

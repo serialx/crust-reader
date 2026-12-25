@@ -189,7 +189,7 @@ impl SharedFace {
             };
             if let Some(plan) = &mut made {
                 let whole = match self.blocks {
-                    Blocks::Tables(_) => plan.build(&self.face, script, language),
+                    Blocks::Tables(_) if H::FONT_FILES => plan.build(&self.face, script, language),
                     _ => plan.load(&self.face, script, language),
                 };
                 if !whole {

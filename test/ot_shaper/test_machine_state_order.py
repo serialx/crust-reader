@@ -25,7 +25,7 @@ def header_array(text, name):
 
 class MachineStateOrderTest(unittest.TestCase):
     def test_generated_scanners(self):
-        header = (ROOT / "lib/OtShaper/OtSyllableMachines.h").read_text()
+        header = (ROOT / "test/shaper_reference/OtShaper/OtSyllableMachines.h").read_text()
         for name, grammar, shift, extra in (
             ("INDIC", machines.indic_grammar, 13, (11,)),
             ("USE", machines.use_grammar, 23, (1, 18, 22)),

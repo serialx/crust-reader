@@ -82,7 +82,7 @@ if any((d[0] if isinstance(d, (tuple, list)) else d) == "CROSSPOINT_UI_ORACLE" f
 if any((d[0] if isinstance(d, (tuple, list)) else d) == "ENABLE_SERIAL_CONTROL" for d in board_defines):
     features.append("serial-control")
 if has_psram:
-    features.append("paired-gray")
+    features += ["paired-gray", "psram"]
 if mcu == "esp32c61" or has_psram:
     features.append("vector-fonts")
 if mcu == "esp32s3":

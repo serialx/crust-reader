@@ -74,7 +74,6 @@ struct CardTable {
 }
 
 struct CardFont {
-    next: Option<Box<CardFont>>,
     path: [u8; MAX_PATH],
     style: u32,
     table: CardTable,
@@ -129,7 +128,8 @@ pub struct Shaping<H: Host> {
     workspace: Option<Box<Workspace>>,
     /// OpenType language systems that every run is shaped in.
     language: &'static [u32],
-    kept: Option<Box<CardFont>>,
+    /// The last used font first, then no gap.
+    kept: [Option<Box<CardFont>>; MAX_KEPT],
     /// Open scopes.
     depth: u32,
     /// Fonts that were reported, to log one line for each.
@@ -160,7 +160,7 @@ impl<H: Host> Shaping<H> {
             memo: Memo::new(),
             workspace: None,
             language: &[],
-            kept: None,
+            kept: [const { None }; MAX_KEPT],
             depth: 0,
             too_deep: 0,
             too_large: 0,
@@ -195,7 +195,7 @@ impl<H: Host> Shaping<H> {
         let failures = self.memory.failures;
         let mut shaped = self.shape_with(&mut font, text, out);
         let short = self.memory.failures != failures || font.shaper.retry_texts != 0;
-        if !shaped && short && (self.kept.is_some() || (!added && self.depth == 0)) {
+        if !shaped && short && (self.first_kept().is_some() || (!added && self.depth == 0)) {
             // Free what is kept and try again with this font alone.
             self.retire(&mut font.shaper);
             drop(font);
@@ -206,8 +206,10 @@ impl<H: Host> Shaping<H> {
             font = alone;
             shaped = self.shape_with(&mut font, text, out);
         }
-        font.next = self.kept.take();
-        self.kept = Some(font);
+        let mut moved = Some(font);
+        for slot in &mut self.kept {
+            core::mem::swap(slot, &mut moved);
+        }
         self.trim_kept();
         shaped
     }
@@ -272,39 +274,35 @@ impl<H: Host> Shaping<H> {
 
     // --- Kept card fonts ---
 
+    fn first_kept(&self) -> Option<&CardFont> {
+        self.kept.iter().flatten().next().map(|font| &**font)
+    }
+
     fn take_kept(&mut self, path: &CStr, style: u32) -> Option<Box<CardFont>> {
-        let mut link = &mut self.kept;
-        while link
-            .as_ref()
-            .is_some_and(|font| font.style != style || font.path() != path)
-        {
-            link = &mut link.as_mut()?.next;
+        let found = self.kept.iter().position(|font| {
+            font.as_ref()
+                .is_some_and(|font| font.style == style && font.path() == path)
+        })?;
+        let mut moved = None;
+        for slot in self.kept.iter_mut().skip(found).rev() {
+            core::mem::swap(slot, &mut moved);
         }
-        let mut found = link.take()?;
-        *link = found.next.take();
-        Some(found)
+        moved
     }
 
     /// Drops the kept fonts but the first `count`.
     fn drop_kept(&mut self, count: usize) {
-        let mut link = &mut self.kept;
-        for _ in 0..count {
-            match link {
-                Some(font) => link = &mut font.next,
-                None => return,
+        for index in count..MAX_KEPT {
+            if let Some(mut font) = self.kept.get_mut(index).and_then(Option::take) {
+                self.retire(&mut font.shaper);
             }
-        }
-        let mut rest = link.take();
-        while let Some(mut font) = rest {
-            rest = font.next.take();
-            self.retire(&mut font.shaper);
         }
     }
 
     /// Runs after each text and each scope. A failed load waits before the next try, and only a
     /// scope keeps that wait.
     fn trim_kept(&mut self) {
-        let Some(first) = &self.kept else {
+        let Some(first) = self.first_kept() else {
             return;
         };
         let waits = first.shaper.retry_texts != 0;
@@ -449,6 +447,13 @@ impl<H: Host> Shaping<H> {
             }
             Attach::Ready => {}
         }
+        self.report_ready(shaper);
+        true
+    }
+
+    /// Not inlined: its frame would lie above the open font file.
+    #[inline(never)]
+    fn report_ready(&self, shaper: &Shaper) {
         if let Some(face) = self.face(shaper) {
             // SAFETY: a face of the current epoch is live.
             let face = unsafe { face.as_ref() };
@@ -459,7 +464,6 @@ impl<H: Host> Shaping<H> {
                 in_use: self.memory.current(),
             });
         }
-        true
     }
 
     #[inline(never)]
@@ -513,7 +517,7 @@ impl<H: Host> Shaping<H> {
     ) -> Option<NonNull<SharedFace>> {
         match source {
             Source::Card { path, table } => {
-                let blocks = self.load_card(path, *table)?;
+                let blocks = self.load_card(path, table)?;
                 SharedFace::from_layout_font(&mut self.memory, key, blocks, table.length)
             }
             Source::File(file) => {
@@ -525,13 +529,13 @@ impl<H: Host> Shaping<H> {
 
     /// The layout font of a card font: mapped from flash where the board can, else in the heap.
     #[inline(never)]
-    fn load_card(&mut self, path: &CStr, table: CardTable) -> Option<Blocks> {
+    fn load_card(&mut self, path: &CStr, table: &CardTable) -> Option<Blocks> {
         let CardTable {
             offset,
             length,
             key,
             ..
-        } = table;
+        } = *table;
         if H::can_map(key, length) {
             let mapped = H::map(path, offset, key, length);
             if !mapped.is_null() {
@@ -542,7 +546,7 @@ impl<H: Host> Shaping<H> {
             if H::can_map(key, length) {
                 self.note_unavailable(); // the flash copy may succeed later
             } else {
-                self.report_too_large(table);
+                self.report_too_large(*table);
             }
             return None;
         }
@@ -813,7 +817,6 @@ fn fits<H: Host>(bytes: usize) -> bool {
 
 fn new_card_font(path: &[u8], style: u32, table: CardTable) -> Option<Box<CardFont>> {
     let mut font = try_box(|| CardFont {
-        next: None,
         path: [0; MAX_PATH],
         style,
         table,

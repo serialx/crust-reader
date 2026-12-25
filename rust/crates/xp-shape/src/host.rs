@@ -91,6 +91,9 @@ pub trait FontFile {
 /// `free`. `map` returns null or `length` bytes that do not change until `unmap`.
 pub unsafe trait Host {
     const LIMITS: Limits;
+    /// Whether `Shaping::shape_file` is used. Without it the code that plans a font from its own
+    /// tables is not linked.
+    const FONT_FILES: bool;
     type File<'a>: FontFile;
 
     /// Memory for tables and shaped runs: PSRAM first where there is some.

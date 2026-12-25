@@ -462,7 +462,7 @@ def shared_terminals(data, physical, frames, size, direct, walk=None):
                              "GfxRenderer::", "xp_native_sd_", "xp_font_", "xp_ffi::font", "heap_caps_",
                              "<xp_ffi::app::abi::Resources>::text_width",
                              "<xp_layout::para::paragraph::Metrics>::", "xp_ffi::page_render::direct::record",
-                             "xp_shape_visual", "xp_ui_plan_text", "<xp_ffi::app::text_fit::Fit>::",
+                             "xp_ui_plan_text", "<xp_ffi::app::text_fit::Fit>::",
                              "<xp_ffi::text_run::Run>::", "<xp_core::textm::native::Engine>::")):
                 shared[n].append((tuple(chain[i:]), row.get("terminal_extra", 0)))
 
@@ -474,8 +474,8 @@ def shared_terminals(data, physical, frames, size, direct, walk=None):
         if n in shared:
             endings = [walk.deepen(*pair) for pair in set(shared[n])] if walk else shared[n]
             return max(endings, key=lambda pair: size(pair[0]) + pair[1])
-        if walk and n == "xp_native_shape":
-            # Its caller xp_shape_visual can be inlined. No recorded route names the shaper.
+        if walk and n == text_logs.SHAPER:
+            # No recorded route names the Rust shaper.
             return ((n,), 0) if walk.resident else walk.tail(n)
         if n == "HalFile::~HalFile()":
             return (n,), physical["roots"]["HalFile::close()"]["returning"]["bytes"]
@@ -965,6 +965,8 @@ def qualify(out, prefix, native=False, in_memory=False):
                               text_logs.reader((work / "firmware.elf").read_bytes()), resident=in_memory)
         selected = json.loads((work / "selected-production-chains.json").read_bytes())
         require(selected["elf_sha256"] == data["elf"], "Mixed text paint images")
+        (out / "shaper-functions.json").write_text(json.dumps(dict(elf=data["elf"], frames=walk.shaper()),
+                                                              sort_keys=True) + "\n")
         deeper = text_logs.screens(walk, selected["routes"], rows, size)
         name = "text-paint-resident.json" if in_memory else "text-paint-stack.json"
         (out / name).write_text(json.dumps(dict(elf=data["elf"], routes=deeper), sort_keys=True) + "\n")

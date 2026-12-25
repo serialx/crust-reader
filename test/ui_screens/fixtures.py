@@ -10,7 +10,7 @@ import zlib
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parents[1]
-HEAP_TABLES = 16 * 1024  # kMaxHeapSource in lib/EpdFont/ComplexShaper.cpp: a C3 board needs its flash slots for larger shaping tables.
+HEAP_TABLES = 16 * 1024  # heap_source of Limits::INTERNAL in rust/crates/xp-shape/src/host.rs: a C3 board needs its flash slots for larger shaping tables.
 INDIC_FONT = Path(__file__).resolve().parent / 'fonts/IndicTest_14.cpfont.gz'
 INDIC_LANGUAGE = 'mr'  # Marathi has its own forms of two letters in this text, U+0932 and U+0936.
 INDIC_FILE, INDIC_CHAPTER = 'मराठी पुस्तक', 'प्रार्थना'
@@ -42,6 +42,7 @@ INDIC_PAGES = [
 # A Telugu book. Its font has a lookup that starts a lookup that starts another one, for the sign below a letter
 # in the first word of the file name and in most other words. After a change make a new font with indic_font.py.
 NESTED_FONT = Path(__file__).resolve().parent / 'fonts/IndicNested_14.cpfont.gz'
+DEEP_FONT = Path(__file__).resolve().parent / 'fonts/IndicDeep_14.cpfont.gz'
 NESTED_FILE, NESTED_CHAPTER = 'ప్రేమ శ్రీ ఆంధ్రప్రదేశ్', 'ప్రార్థన'
 NESTED_PAGE = ['ఇది ఒక చిన్న తెలుగు పుస్తకం.', 'శ్రీ కృష్ణ ప్రార్థన, క్షేత్రం, రాష్ట్రం, స్త్రీ.',
                'ముఖ్యమంత్రి కార్యక్రమం ఆంధ్రప్రదేశ్ స్వాతంత్ర్యం.', 'బ్రహ్మ, ప్రేమ, కైలాసం, సౌందర్యం.']
@@ -278,8 +279,9 @@ def extend(root, assets, extra):
         assets[assets.index((book, '/'))] = (book.rename(root / (title + '.epub')), '/')
     elif name == 'indic-files':
         return [(Path(shutil.copy(book, root / (title + '.epub'))), '/') for title in INDIC_NAMES]
-    elif name in ('indic-font', 'indic-large-font', 'nested-font'):
-        source, family = (NESTED_FONT, 'IndicNested') if name == 'nested-font' else (INDIC_FONT, 'IndicTest')
+    elif name in ('indic-font', 'indic-large-font', 'nested-font', 'deep-font'):
+        source, family = {'nested-font': (NESTED_FONT, 'IndicNested'), 'deep-font': (DEEP_FONT, 'IndicDeep')}.get(
+            name, (INDIC_FONT, 'IndicTest'))
         folder = root / family
         folder.mkdir()
         with gzip.open(source) as font:

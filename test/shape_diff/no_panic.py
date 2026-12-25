@@ -20,7 +20,7 @@ import tempfile
 RUST = Path(__file__).resolve().parents[2] / 'rust'
 TARGET = 'riscv32imc-unknown-none-elf'
 ALLOWED = re.compile(
-    r'mem(cpy|move|set|cmp)|_R\w*___rustc\d+___rust_(alloc|realloc|dealloc|no_alloc_shim_is_unstable_v2)|'
+    r'mem(cpy|move|set|cmp)|_R\w*___rustc\d+___rust_(alloc|alloc_zeroed|realloc|dealloc|no_alloc_shim_is_unstable_v2)|'
     # A search for the NUL, without a panic.
     r'_R\w*4core3ffi5c_strNt\w*4CStr20from_bytes_until_nul|'
     # Compiler helpers: 64-bit arithmetic and floats, which the C3 has no instructions for.
@@ -62,12 +62,11 @@ def symbols(obj):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--frames', action='store_true')
-    parser.add_argument('--features', default='two-level-nesting')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
         obj = Path(directory) / 'xp_shape.o'
         run('cargo', 'rustc', '--quiet', '--locked', '--offline', '--release', '-p', 'xp-shape', '--lib',
-            '--features', args.features, '--target', TARGET, '--target-dir', directory + '/target',
+            '--target', TARGET, '--target-dir', directory + '/target',
             '--config', 'profile.release.lto=false', '--config', 'profile.release.codegen-units=1',
             '--', f'--emit=obj={obj}', '-Zemit-stack-sizes', '-Cpanic=abort')
         defined, outside = symbols(obj)

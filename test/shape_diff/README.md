@@ -1,19 +1,19 @@
 # Rust shaper against the C++ shaper
 
-`rust/crates/xp-shape` is a port of [`lib/OtShaper`](../../lib/OtShaper). This crate links the
+`rust/crates/xp-shape` is a port of CrossPoint's shaper in [`test/shaper_reference`](../shaper_reference). This crate links the
 C++ shaper into Rust tests and compares the two: results must be the same for every font and
 text, also for damaged fonts.
 
 ```sh
 cd test/shape_diff
-cargo test                                # nesting limit of boards with PSRAM (8)
-cargo test --features two-level-nesting   # limit of boards without PSRAM (2)
-python3 no_panic.py                       # no call that can panic or abort
-python3 no_panic.py --frames              # also each stack frame on the ESP32-C3
-cargo run --release --example speed       # host time of both shapers
+cargo test                              # memory limits of boards with PSRAM
+cargo test --features internal-memory   # memory limits of boards without PSRAM
+python3 no_panic.py                     # no call that can panic or abort
+python3 no_panic.py --frames            # also each stack frame on the ESP32-C3
+cargo run --release --example speed     # host time of both shapers
 ```
 
-CTest runs the first three as `ShapeDiff`, `ShapeDiffTwoLevels` and `ShapeNoPanic`.
+CTest runs the first three as `ShapeDiff`, `ShapeDiffInternalMemory` and `ShapeNoPanic`.
 
 | Variable | Use |
 | --- | --- |
@@ -21,7 +21,7 @@ CTest runs the first three as `ShapeDiff`, `ShapeDiffTwoLevels` and `ShapeNoPani
 | `XP_SHAPE_TEXTS` | A folder of text files with one text per line, for `tests/lookup.rs` and `tests/service.rs`. `test/ot_shaper/generate_corpus.py <folder>` writes one |
 | `XP_SHAPE_RANDOM_FONTS` | How many random fonts `tests/lookup.rs` (3000 by default) and `tests/service.rs` (600) make |
 | `XP_SHAPE_ROUNDS` | Multiplies the texts of `tests/shaper.rs` and `tests/service.rs` |
-| `OT_SHAPER_DIR`, `COMPLEX_SHAPER_DIR` | Another copy of the reference, for `lib/OtShaper` and `lib/EpdFont/ComplexShaper.cpp`. Plant a difference in a copy to see a test fail |
+| `OT_SHAPER_DIR`, `COMPLEX_SHAPER_DIR` | Another copy of the reference, for `test/shaper_reference/OtShaper` and `test/shaper_reference/ComplexShaper.cpp`. Plant a difference in a copy to see a test fail |
 | `CXX`, `CXXFLAGS` | Compiler and extra flags for the reference |
 
 | Test file | Compares |

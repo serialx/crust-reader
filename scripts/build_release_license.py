@@ -26,7 +26,6 @@ VENDORED_LIB_NOTICES = {
     "EpdFont": ("licenses/borrowed-code.txt", "licenses/fonts.txt"),
     "Epub": ("licenses/borrowed-code.txt", "licenses/hyphenation.txt"),
     "MiniBidi": ("licenses/borrowed-code.txt",),
-    "OtShaper": ("licenses/borrowed-code.txt",),
     "QRCode": ("lib/QRCode/LICENSE.txt",),
     "expat": ("lib/expat/ExpatErrors.cpp", "lib/expat/expat.h", "lib/expat/expat_external.h"),
     "miniz": ("lib/miniz/third_party/miniz.h",),

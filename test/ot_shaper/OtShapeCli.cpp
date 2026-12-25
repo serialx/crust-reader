@@ -1,4 +1,4 @@
-// Shapes lines of text with lib/OtShaper and prints glyphs and positions, for
+// Shapes lines of text with test/shaper_reference/OtShaper and prints glyphs and positions, for
 // test/ot_shaper/compare_harfbuzz.py to diff against HarfBuzz.
 //
 //   ot_shape_cli <font.ttf|layout blob> <scale> <ppem> <bcp47 or -> < lines

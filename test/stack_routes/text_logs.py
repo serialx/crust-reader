@@ -65,7 +65,6 @@ PREMISES = (
 # Functions that call themselves, with the extra levels one call can take.
 REPEATS = {
     STYLE: 1,  # pool.rs: the retry finds the reserved bitmap.
-    "ot::(anonymous namespace)::Normalizer::decompose(": 3,  # Longest canonical chain in Unicode.
     "HalFile::~HalFile()": 0,  # The deleting form of the same destructor.
     "<xp_layout::para::paragraph::Metrics>::width": 1,  # paragraph_layout.rs: the rest of a word after its focus part.
 }
@@ -75,7 +74,8 @@ FREE = ("xp_native_sd_free",)
 STYLES = (SD + "allocate_internal",)
 FREE_STYLES = (SD + "free_internal",)
 CALLBACK = "glyph_miss_ctx"
-UNMAP = "FlashBlobCache::release(void*)"
+GPOS = "xp_shape::lookup::gpos::"
+FITS = "xp_shape::service::fits::<xp_ffi::font_shape::device::Device>"
 
 # (source file, statement at the call, possible targets). An empty target
 # list needs the reason why the callback adds no logging call.
@@ -135,34 +135,27 @@ BINDINGS = (
     ("font/runtime.rs", r"log\(self\.context, font", (RUNTIME + "diagnostic",)),
     ("font/cache.rs", r"\(io\.alloc\)\(", (RUNTIME + "allocate",)),
     ("font/cache.rs", r"\(io\.free\)\(", (RUNTIME + "free",)),
-    # FontShaping.cpp lends one SD blob source on this board.
-    ("ComplexShaper.cpp", r"loader\(ctx, &source\)", (ANON + "loadBlob(void*, ComplexShaper::Blob*)",)),
-    ("ComplexShaper.cpp", r"source\.release\(", (UNMAP,)),  # loadBlob stores it for a mapped table.
-    ("ComplexShaper.cpp", r"blob\.release\(", (UNMAP,)),
+    # font_shape/device.rs is the one Host of the shaper.
+    ("xp-shape/src/heap.rs", r"fits\(", (FITS,)),
+    ("xp-shape/src/lookup/gpos.rs", r"accept\(glyphs, j\)", (GPOS + "accept_base", GPOS + "accept_ligature")),
     ("FlashBlobCache.cpp", r"read\(ctx, done, chunk, n\)", (ANON + "readChunk(void*, unsigned long, unsigned char*, unsigned long)",)),
-    ("ComplexShaper.cpp", r"buildTableFace_\(", ()),  # Vector faces only.
-    ("ComplexShaper.cpp", r"->makePlan\(", (ANON + "loadCompiledPlan(",)),
-    ("ComplexShaper.cpp", r"advanceSource_\(", ()),  # FontShaping.cpp never installs one.
-    ("OtBuffer.cpp", r"gHeapCheck\(bytes\)", (ANON + "filtersFit(",)),
     ("SdFontPhysical.cpp", r"~HalFile\(\)", ("HalFile::~HalFile()",)),
     # Compiler switch tables inside one function.
     ("src/ui_plan.rs", r"^match Kind::from_byte", ()),
     ("bidi/algorithm.rs", r"", ()),
+    ("font_shape/device.rs", r"^let kind = match event", ()),
+    ("xp-shape/src/shaper/mod.rs", r"^match pause", ()),
+    ("xp-shape/src/shaper/use_shaper.rs", r"^matches!\(glyph\.category,", ()),
     ("inflate/core.rs", r"^match state", ()),
-    ("OtGpos.cpp", r"accept\(buffer", ()),  # Two leaf predicates in the same file.
     ("section/mod.rs", r"^let failure = match", ()),
 )
 
 # Every painter, measurement and font call that can reach the shaper or a face.
 TEXT = ("xp_ffi::page_render::direct::record", "xp_ffi::app::text_paint::draw", "<xp_ffi::text_run::Run>::",
         "<xp_core::textm::native::Engine>::", "xp_core::textm::", "<xp_core::textm::", "xp_shape_visual",
-        "xp_native_shape", "xp_ui_plan_text", "xp_ffi::textm::", "ComplexShaper::", REGISTRY, RUNTIME, SD,
+        "xp_ui_plan_text", "xp_ffi::textm::", REGISTRY, RUNTIME, SD,
         "xp_font_", "<xp_ffi::page_render::Renderer", "xp_core::page::render::", "xp_ffi::page_render::render",
         "xp_sd_font_", "xp_native_width")
-
-# OtLayout.cpp recurse(): the layout tables of a font choose this depth, up to
-# MAX_NESTING_LEVEL. The walk charges the first level. NESTED reports one more.
-NESTED = ("ot::layout::(anonymous namespace)::applyNestedLookups(", "ot::layout::ApplyContext::recurse(")
 
 # Page pictures have their own recorded routes. This walk is about text.
 PICTURES = ("xp_ffi::image", "xp_ffi::png", "xp_ffi::gif", "xp_png", "xp_gif", "xp_book_", "JPEG", "DecodeJPEG",
@@ -189,8 +182,10 @@ ORDINARY = dict(loop=7392, render=5856)
 
 # A second measurement with a smaller condition. Every glyph and table is in
 # memory, and no text needs the Indic shaper.
-SHAPER = "xp_native_shape"
-FILES = ("HalStorage::", "HalFile::", "xp_native_sd_file", "ComplexShaper::attachFace")
+SHAPER = "xp_shape_visual"  # font_shape.rs, never inlined.
+SHAPER_CODE = ("xp_shape::", "xp_ffi::font_shape::", SHAPER)
+LOOKUP = "<xp_shape::lookup::ApplyContext>::apply_subtables"  # Applies one lookup at one position.
+FILES = ("HalStorage::", "HalFile::", "xp_native_sd_file")
 
 
 def supported(text):
@@ -276,8 +271,6 @@ class Walk:
         out = {c for c in out if not {(None, c), (n, c)} & never}
         if self.resident:
             out = {c for c in out if c != SHAPER and not c.startswith(FILES)}
-        if n.startswith(NESTED[0]):
-            out = {c for c in out if not c.startswith(NESTED[1])}
         return {c for c in out if not c.startswith(PICTURES + FATAL)}
 
     def again(self, n):
@@ -287,6 +280,32 @@ class Walk:
         levels = [count for name, count in REPEATS.items() if n.startswith(name)]
         require(len(levels) == 1, f"Unbounded text recursion: {n}")
         return levels[0] * self.frames[n]
+
+    def shaper(self):
+        """Prove two rules of the Rust shaper on the linked image and return its functions.
+
+        No function reaches itself, so nested lookups of a font add no stack. No
+        function reaches a panic, so damaged font data cannot restart the device.
+        """
+        rust = {n for n in self.frames if any(s in n for s in SHAPER_CODE)}
+        require({LOOKUP, SHAPER} <= rust, "Review the names of the shaper functions")
+        ours = lambda n: {c for c in self.direct[n] | {t for ts in self.callbacks(n).values() for t in ts or ()}
+                          if c in rust or c.startswith("OUTLINED_FUNCTION_")}
+        done = {}
+
+        def visit(n, above):
+            require(n not in above, f"Recursion in the shaper: {[*above, n]}")
+            if n in done:
+                return
+            fatal = sorted(c for c in self.direct[n] if c.startswith(FATAL))
+            require(not fatal, f"The shaper can panic: {n} -> {fatal}")
+            for c in sorted(ours(n)):
+                visit(c, (*above, n))
+            done[n] = self.frames[n]
+
+        for n in sorted(rust):
+            visit(n, ())
+        return done
 
     def queued_line(self):
         """Measure a line that finishLine() only stores. Check the headroom rule."""
@@ -384,6 +403,9 @@ class Walk:
 
     def deepen(self, chain, extra):
         """Replace the recorded ending where a text call has a deeper one."""
+        if SHAPER in chain:
+            # Recorded through its direct calls only, with a log line at its full cost.
+            chain, extra = self.settled(chain, extra)
         if self.resident:
             chain, extra = self.in_memory(chain, extra)
         best = tuple(chain), extra

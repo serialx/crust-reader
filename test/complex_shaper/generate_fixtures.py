@@ -5,7 +5,7 @@ For each fixture script, writes data/NotoSans<Script>-Regular.layout (the
 layout blob the .cpfont converter embeds, built by
 lib/EpdFont/scripts/shaping_blob.py) and, into ExpectedShaping.h, HarfBuzz's
 own output for that blob (via uharfbuzz), so the test checks that the
-firmware's shaper (lib/OtShaper) and token encoding reproduce HarfBuzz's shaping
+firmware's shaper (rust/crates/xp-shape) and token encoding reproduce HarfBuzz's shaping
 exactly. data/Nested.layout is a made-up font: the lookup for KHA starts
 others two levels deep and the lookup for KA three levels deep.
 

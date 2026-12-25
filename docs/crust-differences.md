@@ -160,15 +160,12 @@ keep a full framebuffer in external RAM.
 
 ## Indic text
 
-- **Own fonts with deeply nested lookups are drawn with letters that are not
-  joined.** In an OpenType font one lookup can start another one. On boards
-  without external RAM, such as the X3 and X4, Crust allows two nested levels
-  and CrossPoint 2.1.0 allows eight (`MAX_NESTING_LEVEL` in
-  `lib/OtShaper/OtBuffer.h` line 147). Each level needs stack, and the task that
-  draws the screen has 10 KB. Text that needs a third level keeps its letters
-  apart, and the log says `Font lookups nest deeper than 2 levels`. The Noto
-  download fonts need two levels at most, so this is only about fonts that you
-  convert yourself. Boards with external RAM allow eight levels.
+- **A font with a damaged character map does not stop the reader.** With exactly
+  2,147,483,648 groups in a character map of format 12 or 13, the search in
+  CrossPoint 2.1.0 (`Face::nominalGlyph` in `lib/OtShaper/OtFace.cpp`) computes a
+  number that does not fit, and the reader can hang. Crust finds no letter in such
+  a map and draws the text with letters that are not joined
+  (`a_font_with_two_to_the_31_groups_returns` in `test/shape_diff/tests/service.rs`).
 - **Pages that an older Crust stored are not shaped again.** Up to
   2.1.0-crust.5, Crust had the three defects below. A chapter that was laid out
   before the update is read from its stored pages, so its letters can still stay
@@ -195,7 +192,7 @@ keep a full framebuffer in external RAM.
 
   In lists, Crust prepares the shaping font again for each text, because it
   keeps the font only while it lays out or draws a book page
-  (`src/FontShaping.cpp` line 162). The cause of the slower chapter layout is
+  (`src/FontShaping.cpp` line 162 in 2.1.0-crust.6). The cause of the slower chapter layout is
   not known yet. A repair is planned.
 
 Three defects of 2.1.0-crust.1 to 2.1.0-crust.5 are repaired in 2.1.0-crust.6:
@@ -204,7 +201,7 @@ Three defects of 2.1.0-crust.1 to 2.1.0-crust.5 are repaired in 2.1.0-crust.6:
   RAM, because Crust refused a shaping table larger than 16 KB. Crust now copies
   the shaping tables of a `.cpfont` file to the "spiffs" flash partition and
   reads them there, as CrossPoint does (`lib/EpdFont/FlashBlobCache.cpp`,
-  `src/FontShaping.cpp` line 121). The partition has the same format, so each
+  `src/FontShaping.cpp`). The partition has the same format, so each
   firmware can use what the other one stored.
 - **Indic titles and file names showed as question marks (�)** when **UI Font**
   was **Default** and the reading font was an Indic `.cpfont` family. Crust now

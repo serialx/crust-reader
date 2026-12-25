@@ -543,7 +543,7 @@ impl ReaderSection {
         };
         build.configure(toc, unsafe { leaves.hyphen_language(language.wire()) });
         #[cfg(feature = "complex-shaping")]
-        crate::font_registry::shape_language(&language);
+        crate::font_shape::set_language(language.bytes());
         drop(language);
         // Publish ownership before begin: begin failure follows abandon, including old-cache removal.
         unsafe {
@@ -587,7 +587,7 @@ impl ReaderSection {
             return false;
         };
         #[cfg(feature = "complex-shaping")]
-        let _scope = crate::font_registry::ShapeScope::begin();
+        let _scope = crate::font_shape::Scope::begin();
         loop {
             match unsafe { (*owner).build.as_mut().unwrap().step() } {
                 Step::Error => {

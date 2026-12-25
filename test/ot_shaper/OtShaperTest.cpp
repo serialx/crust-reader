@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-// lib/OtShaper on the .cpfont layout fonts in test/complex_shaper/data. Its
+// test/shaper_reference/OtShaper on the .cpfont layout fonts in test/complex_shaper/data. Its
 // output is checked against HarfBuzz glyph for glyph by ComplexShaperTest
 // (and at scale by compare_harfbuzz.py); these tests cover the parts that
 // test cannot see: the precomputed lookup filters and plans, and hostile fonts.

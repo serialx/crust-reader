@@ -1,0 +1,20 @@
+[package]
+name = "font-shaping-test"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+path = "lib.rs"
+crate-type = ["staticlib"]
+
+[workspace]
+
+[features]
+psram = []
+vector-fonts = []
+two-level-nesting = ["xp-shape/two-level-nesting"]
+
+[dependencies]
+xp-core = { path = "../../../rust/crates/xp-core" }
+xp-shape = { path = "../../../rust/crates/xp-shape" }

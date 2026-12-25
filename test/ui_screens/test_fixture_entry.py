@@ -8,7 +8,7 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from fixtures import (HEAP_TABLES, INDIC_CHAPTER, INDIC_FILE, INDIC_FONT, INDIC_NAMES, INDIC_PAGES, NESTED_CHAPTER,
+from fixtures import (DEEP_FONT, HEAP_TABLES, INDIC_CHAPTER, INDIC_FILE, INDIC_FONT, INDIC_NAMES, INDIC_PAGES, NESTED_CHAPTER,
                       NESTED_FILE, NESTED_FONT, NESTED_PAGE, indic_text, nested_text, prepare, shaping_sections)
 
 
@@ -88,8 +88,8 @@ class FixtureEntryTests(unittest.TestCase):
                         self.assertIn(text, chapter)
 
     def test_indic_fonts_are_on_both_sides_of_the_limit_for_shaping_tables(self):
-        shaper = (Path(__file__).parents[2] / 'lib/EpdFont/ComplexShaper.cpp').read_text()
-        self.assertEqual(re.findall(r'kMaxHeapSource = (\d+) \* 1024;', shaper), [str(HEAP_TABLES // 1024)])
+        shaper = (Path(__file__).parents[2] / 'rust/crates/xp-shape/src/host.rs').read_text()
+        self.assertEqual(re.findall(r'heap_source: (\d+) \* 1024,', shaper), [str(HEAP_TABLES // 1024)])
         for name, large in [('indic-font', False), ('indic-large-font', True)]:
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
                 (folder, destination), = prepare(Path(temporary), 'empty+' + name)
@@ -103,19 +103,20 @@ class FixtureEntryTests(unittest.TestCase):
                     tables = font[offset + 20:offset + 20 + size]
                     self.assertEqual((len(tables), struct.unpack_from('<I', font, offset + 16)[0]), (size, fnv1a(tables)))
 
-    def test_nested_book_and_font_belong_together(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            assets = prepare(Path(temporary), 'reader+nested-book+nested-font')
-            self.assertIn(NESTED_FILE + '.epub', [path.name for path, _ in assets])
-            self.assertEqual({path.name for path in assets[-1][0].iterdir()},
-                             {f'IndicNested_{size}.cpfont' for size in (8, 10, 12, 14)})
-            with zipfile.ZipFile(Path(temporary) / 'assets' / (NESTED_FILE + '.epub')) as book:
-                self.assertIn('<dc:language>te</dc:language>', book.read('book.opf').decode())
-                self.assertIn(NESTED_CHAPTER, book.read('nav.xhtml').decode())
-                self.assertTrue(all(text in book.read('one.xhtml').decode() for text in NESTED_PAGE))
-        # A failure here means that the text changed: make a new font with indic_font.py.
-        with gzip.open(NESTED_FONT) as file:
-            self.assertEqual(set(nested_text()) - set(map(chr, letters(file.read(), 0))), set())
+    def test_nested_book_and_fonts_belong_together(self):
+        for extra, family, source in (('nested-font', 'IndicNested', NESTED_FONT), ('deep-font', 'IndicDeep', DEEP_FONT)):
+            with self.subTest(family=family), tempfile.TemporaryDirectory() as temporary:
+                assets = prepare(Path(temporary), 'reader+nested-book+' + extra)
+                self.assertIn(NESTED_FILE + '.epub', [path.name for path, _ in assets])
+                self.assertEqual({path.name for path in assets[-1][0].iterdir()},
+                                 {f'{family}_{size}.cpfont' for size in (8, 10, 12, 14)})
+                with zipfile.ZipFile(Path(temporary) / 'assets' / (NESTED_FILE + '.epub')) as book:
+                    self.assertIn('<dc:language>te</dc:language>', book.read('book.opf').decode())
+                    self.assertIn(NESTED_CHAPTER, book.read('nav.xhtml').decode())
+                    self.assertTrue(all(text in book.read('one.xhtml').decode() for text in NESTED_PAGE))
+                # A failure here means that the text changed: make new fonts with indic_font.py.
+                with gzip.open(source) as file:
+                    self.assertEqual(set(nested_text()) - set(map(chr, letters(file.read(), 0))), set())
 
     def test_indic_font_has_the_letters_of_the_book(self):
         # A failure here means that the text changed: make a new font with indic_font.py.

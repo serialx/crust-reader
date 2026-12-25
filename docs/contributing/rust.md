@@ -2,7 +2,8 @@
 
 The firmware links a Rust static library. `rust/crates/xp-core` contains
 portable `no_std` code and host tests. `rust/crates/xp-layout` contains EPUB
-paragraph/chapter layout and page construction.
+paragraph/chapter layout and page construction. `rust/crates/xp-shape` contains
+the shaper for Indic text.
 `rust/crates/xp-ffi` owns the C ABI,
 ESP-IDF allocator, and panic handler. Its public header is
 `rust/crates/xp-ffi/include/xp_ffi.h`.

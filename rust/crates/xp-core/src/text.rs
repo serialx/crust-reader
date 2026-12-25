@@ -137,7 +137,7 @@ pub fn contains_indic(bytes: &[u8]) -> bool {
 }
 
 pub fn syllable_break(prev: u32, cur: u32) -> bool {
-    // Dependent signs and viramas mirror lib/Utf8/IndicScripts.h.
+    // Dependent signs and viramas mirror `xp_shape::scripts`.
     const SIGNS: &[(u16, u16)] = &[
         (0x0900, 0x0903),
         (0x093A, 0x093C),

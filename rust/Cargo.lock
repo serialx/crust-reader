@@ -335,6 +335,7 @@ dependencies = [
  "lexical-parse-float",
  "miniz_oxide",
  "xp-gif",
+ "xp-shape",
 ]
 
 [[package]]
@@ -349,6 +350,7 @@ dependencies = [
  "xp-core",
  "xp-display",
  "xp-layout",
+ "xp-shape",
  "xp-ui",
 ]
 

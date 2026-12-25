@@ -1,4 +1,4 @@
-// Writes lib/OtShaper/OtUnicodeData.h from HarfBuzz's own Unicode and shaper
+// Writes test/shaper_reference/OtShaper/OtUnicodeData.h from HarfBuzz's own Unicode and shaper
 // tables, so the shaper classifies characters exactly as HarfBuzz does.
 // Built and run by gen_ot_shaper_tables.py against a pinned HarfBuzz release; never
 // part of the firmware.

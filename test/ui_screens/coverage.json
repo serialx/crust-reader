@@ -211,7 +211,8 @@
         "files",
         "files-open",
         "files-open-sd-ui-font",
-        "firmware-error"
+        "firmware-error",
+        "indic-font"
       ],
       "activity": "FileBrowser"
     },
@@ -411,7 +412,10 @@
         "panel-uc8179-images",
         "panel-uc8279d-images",
         "menu-screenshot",
-        "overlay-end-book"
+        "overlay-end-book",
+        "indic-builtin",
+        "indic-font",
+        "indic-large-font"
       ],
       "activity": "EpubReader"
     },
@@ -1002,7 +1006,8 @@
         "dictionary",
         "sd-font-reader",
         "sd-font-clip",
-        "sd-font-dictionary"
+        "sd-font-dictionary",
+        "indic-font"
       ],
       "reason": "Native drawing resources used by Rust reader scenes."
     },
@@ -1486,8 +1491,43 @@
         "bookmarks", "broken-book", "clip", "clippings", "custom/", "dictionary", "dictionary-pages",
         "end-book", "end-book-next", "footnotes", "launch/", "park/", "percent", "qr", "reader",
         "reader-*", "sleep-cover-*", "sleep/", "toolbar", "wake/", "warm/",
-        "sd-font-reader", "table-book", "panel-uc8179-images", "panel-uc8279d-images", "menu-screenshot"
+        "sd-font-reader", "table-book", "panel-uc8179-images", "panel-uc8279d-images", "menu-screenshot",
+        "indic-*"
       ]
+    },
+    {
+      "module": "Indic shaping",
+      "paths": [
+        "lib/OtShaper/OtBuffer.cpp",
+        "lib/OtShaper/OtBuffer.h",
+        "lib/OtShaper/OtCategories.h",
+        "lib/OtShaper/OtContext.cpp",
+        "lib/OtShaper/OtFace.cpp",
+        "lib/OtShaper/OtFace.h",
+        "lib/OtShaper/OtGpos.cpp",
+        "lib/OtShaper/OtGsub.cpp",
+        "lib/OtShaper/OtIndic.cpp",
+        "lib/OtShaper/OtLayout.cpp",
+        "lib/OtShaper/OtLayout.h",
+        "lib/OtShaper/OtLayoutInternal.h",
+        "lib/OtShaper/OtNormalize.cpp",
+        "lib/OtShaper/OtPlan.cpp",
+        "lib/OtShaper/OtPlan.h",
+        "lib/OtShaper/OtPlanBuild.cpp",
+        "lib/OtShaper/OtShaper.cpp",
+        "lib/OtShaper/OtShaper.h",
+        "lib/OtShaper/OtShaperInternal.h",
+        "lib/OtShaper/OtSort.h",
+        "lib/OtShaper/OtSyllableMachines.h",
+        "lib/OtShaper/OtTable.cpp",
+        "lib/OtShaper/OtTable.h",
+        "lib/OtShaper/OtUnicodeData.h",
+        "lib/OtShaper/OtUse.cpp",
+        "lib/Utf8/IndicReorder.cpp",
+        "lib/Utf8/IndicReorder.h"
+      ],
+      "reason": "rust/crates/xp-core/src/textm/native.rs:603 sends only text with Indic letters to src/FontShaping.cpp:177, the one caller of this code. ComplexShaper.cpp and FontShaping.cpp are not here, because each page takes their lock.",
+      "groups": ["indic-*"]
     },
     {
       "module": "Reader text settings",

@@ -10,6 +10,32 @@ import zlib
 from pathlib import Path
 
 TESTS = Path(__file__).resolve().parents[1]
+HEAP_TABLES = 16 * 1024  # kMaxHeapSource in lib/EpdFont/ComplexShaper.cpp: a C3 board refuses larger shaping tables.
+INDIC_FONT = Path(__file__).resolve().parent / 'fonts/IndicTest_14.cpfont.gz'
+INDIC_LANGUAGE = 'mr'  # Marathi has its own forms of two letters in this text, U+0932 and U+0936.
+INDIC_FILE, INDIC_CHAPTER = 'मराठी पुस्तक', 'प्रार्थना'
+# The pages of the Indic book: paragraphs of (style tags, text). Each style has another script, because each
+# style of a card font has its own shaping tables. After a change make a new font with indic_font.py.
+INDIC_PAGES = [
+    [[('', 'हे एक छोटे मराठी पुस्तक आहे.')],
+     [('b', 'ഇത് ഒരു മലയാളം പുസ്തകമാണ്.')],
+     [('i', 'இது ஒரு தமிழ் நூல்.')],
+     [('b i', 'මෙය සිංහල පොතකි.')],
+     # The style changes inside a line. Two-part vowels stand around their letter.
+     [('', 'विद्यार्थी प्रार्थनेनंतर पत्रिका वाचतात.'),
+      ('b', 'കൊടി, കോഴി, കൌതുകം, സ്ത്രീ, പ്രേമം, ക്രമം.'),
+      ('i', 'கொடி, கோயில், கௌரி, பொன்னியின் செல்வன்.'),
+      ('b i', 'ශ්\u200dරී ලංකාව, කෝටිය, කෞතුක, ධර්\u200dම ක්\u200dරම.'),
+      ('', 'श्री कृष्णाने संस्कृतमध्ये क्षेत्राचे ज्ञान मिळवले.')]],
+    # Joiners, a nukta, digits, signs without a letter, a word that the font has no letters for (Bengali),
+    # and a word that is wider than the page.
+    [[('', 'त्यांनी वर्षानुवर्षे कीर्ती आणि शक्ती मिळवली.')],
+     [('', 'शक्\u200cतिशाली, दर्\u200dया, क़िला, ९८५, ि, ्र, বাংলা')],
+     [('b', 'കർമ്മം, ചക്ക, ൎക')],
+     [('i', 'க்ஷமா, ஸ்ரீ, கை')],
+     [('b i', 'ක්\u200dෂ, කි, කූ')],
+     [('', 'निरन्तरान्धकारितदिगन्तरकन्दलदमन्दसुधारसबिन्दुसान्द्रतरघनाघनवृन्द')]],
+]
 
 
 def epub(path, title="UI Oracle", chapter="First chapter", *, cover=None):
@@ -150,6 +176,50 @@ def uneven_pages(files):
     ) + b'</body></html>'
 
 
+def indic_text(tags):
+    """The words of the Indic book in one style. The names of the file and the chapter have no style."""
+    runs = [run for page in INDIC_PAGES for paragraph in page for run in paragraph]
+    return ' '.join(text for style, text in [('', INDIC_FILE), ('', INDIC_CHAPTER), *runs] if style == tags)
+
+
+def indic_book(files):
+    def styled(tags, text):
+        for tag in tags.split():
+            text = f'<{tag}>{text}</{tag}>'
+        return text
+
+    pages = [''.join('<p>' + ' '.join(styled(*run) for run in paragraph) + '</p>' for paragraph in page)
+             for page in INDIC_PAGES]
+    head = files['one.xhtml'].split(b'<body>')[0]
+    files['one.xhtml'] = head + b'<body>' + ''.join(
+        [pages[0]] + [f'<div style="page-break-before:always">{page}</div>' for page in pages[1:]]).encode() + b'</body></html>'
+    files['nav.xhtml'] = files['nav.xhtml'].replace(b'First chapter', INDIC_CHAPTER.encode())
+    files['book.opf'] = files['book.opf'].replace(b'>en</dc:language>', f'>{INDIC_LANGUAGE}</dc:language>'.encode())
+
+
+def shaping_sections(font):
+    """(style record, offset, size of the tables) for each style of a .cpfont that has shaping tables."""
+    records = [32 * (style + 1) for style in range(font[12])]
+    offsets = [(record, struct.unpack_from('<I', font, record + 28)[0]) for record in records]
+    return [(record, offset, struct.unpack_from('<I', font, offset + 12)[0]) for record, offset in offsets if offset]
+
+
+def large_tables(font):
+    """The same font, but zeros after the tables of each style make them too large for a C3 board.
+
+    The Noto fonts of most Indic scripts have such tables.
+    """
+    font = bytearray(font)
+    for record, offset, size in shaping_sections(font):
+        tables = font[offset + 20:offset + 20 + size].ljust(HEAP_TABLES + 4, b'\0')
+        checksum = 0x811c9dc5  # FNV-1a, as in fnv1a32() of lib/EpdFont/scripts/shaping_blob.py
+        for byte in tables:
+            checksum = (checksum ^ byte) * 0x01000193 & 0xffffffff
+        struct.pack_into('<I', font, record + 28, len(font))
+        font += font[offset:offset + 12] + struct.pack('<II', len(tables), checksum) + tables
+    return bytes(font)
+
+
 def extend(root, assets, extra):
     """One `+extra` of a fixture name: change a staged file or add one."""
     name, _, value = extra.partition(':')
@@ -181,6 +251,20 @@ def extend(root, assets, extra):
         # The interface asks for its three sizes by file name.
         for size in (14,) if name == 'sd-font' else (8, 10, 12):
             (folder / f'NotoSans_{size}.cpfont').write_bytes(data)
+        return [(folder, '/.fonts')]
+    elif name == 'indic-book':
+        edit_epub(book, indic_book)
+        assets[assets.index((book, '/'))] = (book.rename(root / (INDIC_FILE + '.epub')), '/')
+    elif name in ('indic-font', 'indic-large-font'):
+        folder = root / 'IndicTest'
+        folder.mkdir()
+        with gzip.open(INDIC_FONT) as font:
+            data = font.read()
+        if name == 'indic-large-font':
+            data = large_tables(data)
+        # The interface asks for its three sizes by file name.
+        for size in (8, 10, 12, 14):
+            (folder / f'IndicTest_{size}.cpfont').write_bytes(data)
         return [(folder, '/.fonts')]
     elif name == 'blocked':  # a save of this settings file fails: a folder has the name of its temporary file
         folder = root / (value + '.tmp')

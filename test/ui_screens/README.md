@@ -54,9 +54,9 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 230 groups. Clock runs only on X3 because X4 lacks
-the RTC settings entry. The default matrix has 984 board and polarity cases,
-expanding to 1,380 runs and 2,878 screenshots with orientation variants.
+The current suite has 233 groups. Clock runs only on X3 because X4 lacks
+the RTC settings entry. The default matrix has 996 board and polarity cases,
+expanding to 1,392 runs and 2,906 screenshots with orientation variants.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -125,6 +125,23 @@ Five groups reach painters that no case executed in step 45.
   compare the panel bytes too. Images before step 45 do not have the function that
   the debugger stops at.
 
+Three groups open a Marathi book. No other case has Indic text or runs the code that
+joins Indic letters.
+
+- `indic-font` has a card font whose shaping tables are small enough for a C3 board, at
+  most 16 KB for each style. It shows the file list and two pages with joined letters in
+  Devanagari, Malayalam, Tamil and Sinhala.
+- `indic-large-font` has the same font with tables of a little more than 16 KB. The board
+  does not load them. It moves vowel signs to the correct side of their letters, but
+  joins no letters and lets some marks stand beside their letters.
+- `indic-builtin` has no card font. The built-in font has no Indic letters, so the pages
+  show question-mark boxes.
+
+These pictures record the text as it is, not as it should be. CrossPoint 2.1.0 joins the
+letters with the large tables too, uses the Marathi forms of two letters, and shows the
+names of the file and the chapter instead of boxes. A repair of one of these must change
+the pictures.
+
 `sd-font-clip` selects words with an SD font on pages whose glyphs the next page
 does not have, after the idle prewarm of that next page. `capture.py` also
 compares the first lines with the normal page, so a missing glyph fails the
@@ -153,7 +170,7 @@ every combination of settings. In particular:
 - Dictionary lookup/index busy paints are traversed but are not separate settled
   goldens. Misses, allocation failures, corrupted caches, failed writes, every
   intermediate loading paint, and all touch/remapping paths are not exhaustively
-  injected. English built-in fonts and synthetic content define the text scope.
+  injected. English text, synthetic content and one Indic book define the text scope.
 
 Use the inventory before treating a passing comparison as coverage of a new UI
 path. Add a named state and repeat both complete captures when extending it.
@@ -435,8 +452,8 @@ case executes on one `ui_oracle` image with a small QEMU plugin
 The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts. The first set, for step 39,
 had 501 of 1,893 cases and 22 % of the recorded time. The set for step 46 comes
-from a new recording and has 561 of 1,717 cases and 21 %. No case is
-`unmeasured`.
+from a new recording and has 567 of 1,729 cases and 21 %. The three `indic-*`
+groups were recorded later on the same image. No case is `unmeasured`.
 
 **What is weaker.** The set repeats code, not states. A fault that needs a rare
 combination of theme, orientation, polarity and data, and no other code block,
@@ -599,8 +616,8 @@ additional local scripts, includes and external runner fixtures separately.
   and [ABI sources](../../rust/crates/xp-ffi/build.rs#L143).
 - The oracle includes UiUpdateOracle.cpp and oracle_flags.py from
   test/ui_updates. Keep both, all of test/ui_screens and test/panel_reference,
-  the capture driver, and [card fixture inputs](fixtures.py#L75) at lines
-  75, 259 and 266 in scope. This includes the generated device fixtures,
+  the capture driver, and [card fixture inputs](fixtures.py#L133) at lines
+  133, 379 and 386 in scope. This includes the generated device fixtures,
   image corpus and XTC generator.
 - [gate.py](../../scripts/gate.py#L212) invokes PlatformIO and
   [runs captures](../../scripts/gate.py#L349) on a snapshot. The source
@@ -779,7 +796,7 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 6,320 runs.
+expands each selected group. Without a group filter it requests 6,380 runs.
 `matrix.py` and `assemble.py` also accept `--themes`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 
@@ -1044,6 +1061,21 @@ kind and size. `extend` in [fixtures.py](fixtures.py) lists the extras. The
 SD font is the public Noto Sans file of `test/text_golden/fonts`. The protected
 book has an encryption record for its first chapter and no license, key or
 protected text.
+
+The card font of the `indic-*` groups is `fonts/IndicTest_14.cpfont.gz`. Its four styles are
+Noto Sans Devanagari 2.007, Malayalam 2.104, Tamil 2.004 and Sinhala 3.000, cut down to the
+text in [fixtures.py](fixtures.py). After a change of that text make the font again. Copy
+the four files `fonts/NotoSans*/hinted/ttf/NotoSans*-Regular.ttf` of
+[notofonts.github.io](https://github.com/notofonts/notofonts.github.io/tree/1409e184a48efb0d93ce4513f9ae5b4e07716afd)
+to one folder and run [indic_font.py](indic_font.py):
+
+```sh
+pip install fonttools uharfbuzz freetype-py
+python3 test/ui_screens/indic_font.py FOLDER_WITH_THE_TTF_FILES
+```
+
+The file in the repository was made with FreeType 2.13.2, fontTools 4.69.1 and uharfbuzz
+0.57.0. With these versions the result has the same bytes.
 
 A group with `panel` runs on another production panel of its one board: `uc8179`
 on X4 or `uc8279d` on X3 (`PANELS` in [capture.py](capture.py)). Its controller

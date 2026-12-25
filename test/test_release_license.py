@@ -29,7 +29,7 @@ FIRST_PARTY_LIBS = set("""
 
 # CrossPoint crates use the root LICENSE. Ported code has independent notices
 # (RUST_PORT_NOTICES and licenses/borrowed-code.txt).
-FIRST_PARTY_CRATES = {"xp-core", "xp-display", "xp-ffi", "xp-gif", "xp-layout", "xp-ui"}
+FIRST_PARTY_CRATES = {"xp-core", "xp-display", "xp-ffi", "xp-gif", "xp-layout", "xp-shape", "xp-ui"}
 
 
 def lib_deps(config, section):

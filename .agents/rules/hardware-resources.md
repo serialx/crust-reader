@@ -116,8 +116,8 @@ memory" leaves out three conditions, and "all conditions" charges each of them:
    file are both gone.
 
 The deepest routes use 6,944 bytes on loop and 5,952 on render in memory, and 8,016 and
-7,040 bytes with all conditions. That leaves 448 and 160 bytes of room in memory, and 496
-and 320 bytes with all conditions. The section popup over the boot splash uses 5,840 bytes
+7,024 bytes with all conditions. That leaves 448 and 160 bytes of room in memory, and 496
+and 336 bytes with all conditions. The section popup over the boot splash uses 5,840 bytes
 of its own ceiling of 5,872, so 48 more bytes there fail the audit.
 See `test/stack_routes/budgets.py:42`, `test/stack_routes/budgets.py:43`.
 

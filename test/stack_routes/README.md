@@ -228,15 +228,11 @@ definition got their own painters and the image viewer got its own replay
 | --- | --- | ---: | ---: |
 | Loop, all conditions | Popup of a book that opens, over the kept file browser list | 8,016 | 496 |
 | Loop, in memory | Popup of a book that opens, over the kept file browser list | 6,944 | 448 |
-| Render, all conditions | Popup of a reader page, over a lookup notice | 7,040 | 320 |
+| Render, all conditions | Popup of the first section build, over the kept file browser list | 7,024 | 336 |
 | Render, in memory | Popup of the first section build, over the kept file browser list | 5,952 | 160 |
 
-On render with all conditions the route ends in the book file: the page below has a
-picture, its pixels and its picture file are gone, and the decoder reads the
-picture from the book again, see [Page pictures](#page-pictures). The other three
-routes draw the kept list again, and with all conditions on loop its text opens
-a card font. The audit counts kept lists since
-24 Dec 2026.
+All four routes draw the kept list again, and with all conditions its text opens
+a card font. The audit counts kept lists since 24 Dec 2026.
 Before you add a frame to the text painters,
 the font file open, the popup capture or the plugin toast, plan where the bytes
 come from.

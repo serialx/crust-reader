@@ -101,6 +101,11 @@ The rewrite is gradual. The [Rust crates](../rust/crates/) divide the work as fo
 
 C++ still handles hardware access through the FreeInk SDK, physical file reads
 and writes, the render task and parts of image and font handling.
+Since 2.1.0-crust.5 Rust also draws the lists, option popups, keyboard, messages
+and update screens. The old C++ code for lists is removed. The
+[image viewer](../src/activities/util/ViewerBands.cpp) and its
+[question](../src/activities/util/ConfirmationActivity.cpp) still draw through
+a small C++ recorder.
 The language split requires no book conversion or new settings.
 
 ## Drawing without a framebuffer
@@ -222,7 +227,8 @@ The application slot is 6,553,600 bytes (`partitions.csv`). The images use
 and 83.1% for CrossPoint 2.1.0.
 
 Later release images are **5,726,992 bytes** for Crust 2.1.0-crust.3 (87.4% of
-the slot) and **5,742,016 bytes** for Crust 2.1.0-crust.4 (87.6%).
+the slot), **5,742,016 bytes** for Crust 2.1.0-crust.4 (87.6%) and
+**5,747,056 bytes** for Crust 2.1.0-crust.5 (87.7%).
 
 ### X3 memory and speed, 2026-12-21
 
@@ -368,7 +374,7 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   CrossPoint 2.1.0 does not restart there.
 - In 2.1.0-crust.2 to 2.1.0-crust.4, opening a book or a picture from Files with
   an SD-card UI font showed “Indexing” or “Loading” on a white page instead of
-  over the file list. This is fixed after 2.1.0-crust.4. CrossPoint 2.1.0 does
+  over the file list. This is fixed in 2.1.0-crust.5. CrossPoint 2.1.0 does
   not have this defect.
 - In 2.1.0-crust.3, going to sleep could run very low on memory when a gray XTC
   page was open, a plugin posted a message at sleep and a Wi-Fi network was
@@ -382,16 +388,16 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   and Look Up) could leave out letters, digits and signs when an SD-card font
   was the reading font. It could happen after the page had been open for a few
   seconds, because the reader then loads the letters of the next page. This is
-  fixed in the next release. By source reading, CrossPoint 2.1.0 does not have
+  fixed in 2.1.0-crust.5. By source reading, CrossPoint 2.1.0 does not have
   this defect.
 - In 2.1.0-crust.1 to 2.1.0-crust.4, a screenshot (Power+Down) of a dictionary
   page, a word selection or a footnote selection was not saved on the X3 in the
   counterclockwise landscape orientation. When memory was tight it was not saved
-  in either landscape orientation, on the X3 and the X4. This is fixed after
-  2.1.0-crust.4. CrossPoint 2.1.0 does not have this defect.
+  in either landscape orientation, on the X3 and the X4. This is fixed in
+  2.1.0-crust.5. CrossPoint 2.1.0 does not have this defect.
 - Up to 2.1.0-crust.4, going to sleep from the server page, the Calibre page or
   the Hotspot page of File Transfer lost the page on the X3. The "Going to sleep"
-  message was over an empty page. After 2.1.0-crust.4 the page stays visible
+  message was over an empty page. Since 2.1.0-crust.5 the page stays visible
   behind the message when memory allows it, as in CrossPoint 2.1.0. If there is
   not enough memory to copy the page, the background is white as before. The
   refreshes of a kept Hotspot page changed with this. With Quick Resume there is
@@ -400,8 +406,8 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
 - Up to 2.1.0-crust.4, the Transparent sleep screen on the X3 and X4 showed the
   default sleep screen instead of a PNG picture that covers more than about
   three quarters of the panel height. A BMP picture of the full panel was also
-  left out over a book page. No log line gave the reason. After
-  2.1.0-crust.4 the picture shows as in CrossPoint 2.1.0. If memory is still too
+  left out over a book page. No log line gave the reason. Since
+  2.1.0-crust.5 the picture shows as in CrossPoint 2.1.0. If memory is still too
   short, or the file is damaged, the log names the picture and the reason.
   One case is known: on an X3 with a gray 528x792 XTC page and an SD-card UI
   font, a PNG of the full panel is left out and the default sleep screen shows.

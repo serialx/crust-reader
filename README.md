@@ -74,8 +74,8 @@ Regressions:
 - **Home to Library is slower**: 710 ms against 638 ms (72 ms slower, 11.3%).
 - **Opening the keyboard is slower**: 587 ms against 556 ms (31 ms slower, 5.6%).
 - **Opening a BMP is slower**: 4,224 ms against 4,013 ms (211 ms slower, 5.3%).
-- **The firmware image is larger**: the 2.1.0-crust.6 X3/X4 release image is
-  5,750,288 bytes against 5,446,960 bytes for CrossPoint 2.1.0. It uses 87.7%
+- **The firmware image is larger**: the 2.1.0-crust.7 X3/X4 release image is
+  5,751,792 bytes against 5,446,960 bytes for CrossPoint 2.1.0. It uses 87.8%
   of the application slot against 83.1%.
 - **The image viewer could not open PNG and JPEG files**: in
   2.1.0-crust.1 and 2.1.0-crust.2, it showed "Cannot open file" for PNG
@@ -110,9 +110,11 @@ Regressions:
 - **Indic text looked worse than in CrossPoint**: up to 2.1.0-crust.5, most Indic
   fonts did not join letters on the X3 and X4, Indic titles and file names showed
   as question marks, and the book language was not used. All three are repaired in
-  2.1.0-crust.6. Lists with Indic names are still slower than in CrossPoint. This
-  and what else is left is in the
+  2.1.0-crust.6. What is left is in the
   [known differences](docs/crust-differences.md#indic-text).
+- **Lists with Indic names and Indic chapters were slower than in CrossPoint**:
+  up to 2.1.0-crust.6, one move in a list of Hindi names took 1,330.5 ms on one
+  X3. This is repaired in 2.1.0-crust.7: the same move takes 483.5 ms.
 
 ## Devices
 

@@ -125,7 +125,7 @@ Five groups reach painters that no case executed in step 45.
   compare the panel bytes too. Images before step 45 do not have the function that
   the debugger stops at.
 
-Five groups have Indic text. No other case runs the code that joins Indic letters. The
+Six groups have Indic text. No other case runs the code that joins Indic letters. The
 first three open a Marathi book.
 
 - `indic-font` has a card font whose shaping tables also fit the heap of a C3 board, at

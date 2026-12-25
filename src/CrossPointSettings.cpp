@@ -40,7 +40,7 @@ const XpSettingsStorage XP_SETTINGS_STORAGE = {
     }};
 
 // The only instance is the one that xp_settings_record() lends.
-void CrossPointSettings::toJson(const XpStoreJsonOps& doc) const { xp_settings_write(&doc); }
+void CrossPointSettings::toJson(const XpStoreJsonOps& doc) { xp_settings_write(&doc); }
 bool CrossPointSettings::fromJson(const XpStoreJsonOps& doc) {
   if (xp_settings_read(&doc)) {
     LOG_DBG("CPS", "Resaving settings to update format");

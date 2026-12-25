@@ -494,7 +494,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   ReaderRenderSpec readerRenderSpec(uint16_t viewportWidth, uint16_t viewportHeight) const;
 
   static const char* getFilePath() { return "/.crosspoint/settings.json"; }
-  void toJson(const XpStoreJsonOps& doc) const;
+  static void toJson(const XpStoreJsonOps& doc);
   bool fromJson(const XpStoreJsonOps& doc);
 
   float getReaderLineCompression() const;

@@ -61,6 +61,8 @@ fn main() {
                 .arg(format!("-DOT_MAX_NESTING_LEVEL={nesting}"))
                 .arg("-I")
                 .arg(&shaper)
+                .arg("-I")
+                .arg(here.join("../../rust/crates/xp-ffi/include"))
                 .arg(file)
                 .arg("-o")
                 .arg(&object)

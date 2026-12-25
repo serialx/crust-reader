@@ -7,6 +7,9 @@ from tempfile import TemporaryDirectory
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "test"))
+from rust_host import cxx_command, rustc_cxx_link_args  # noqa: E402
+
 APP = ROOT / "rust/crates/xp-ffi/src/app"
 
 
@@ -22,14 +25,13 @@ def build(work):
     (work / "surface.inc").write_text(native[native.index("extern GfxRenderer renderer;"):])
     surface = work / "surface.o"
     subprocess.run([
-        os.environ.get("CXX", "c++"), "-std=c++20", "-DFREEINK_BAND_ONLY=1", "-DFREEINK_DRIVER_UC8253_X3=1",
+        *cxx_command(), "-std=c++20", "-DFREEINK_BAND_ONLY=1", "-DFREEINK_DRIVER_UC8253_X3=1",
         "-DCONFIG_IDF_TARGET_ESP32C3=1", "-I", ROOT / "rust/crates/xp-ffi/include",
         "-I", ROOT / "freeink-sdk/libs/ui/FreeInkUI/include", "-I", ROOT / "src/activities/util", "-I", work,
         "-c", HERE / "Details.cpp", "-o", surface], check=True)
     probe = work / "probe"
-    library = "c++" if sys.platform == "darwin" else "stdc++"
     subprocess.run([os.environ.get("RUSTC", "rustc"), "--edition=2021", work / "probe.rs", "-o", probe,
-                    f"-Clink-arg={surface}", "-l", library], check=True, cwd=ROOT / "rust")
+                    *rustc_cxx_link_args(surface)], check=True, cwd=ROOT / "rust")
     subprocess.run([probe], check=True, timeout=10)
 
 

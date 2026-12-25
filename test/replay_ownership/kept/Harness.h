@@ -23,6 +23,7 @@ extern "C" bool permit() { return allocations++ != refuseAt; }
 void* operator new(size_t size, const std::nothrow_t&) noexcept { return permit() ? malloc(size) : nullptr; }
 void* operator new[](size_t size, const std::nothrow_t&) noexcept { return permit() ? malloc(size) : nullptr; }
 void* operator new(size_t size) { return malloc(size); }
+void* operator new[](size_t size) { return malloc(size); }
 void operator delete(void* p) noexcept { free(p); }
 void operator delete[](void* p) noexcept { free(p); }
 void operator delete(void* p, size_t) noexcept { free(p); }

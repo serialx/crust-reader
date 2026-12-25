@@ -178,6 +178,8 @@ struct Screen {
     renderer.publishPresentation(source());
     refreshes = 0;
   }
+  // As in the firmware, a screen withdraws its source, also below a popup, before its memory goes.
+  ~Screen() { renderer.forgetPresentation(source()); }
   const PresentationSource* source() const { return &shown; }
   uint8_t picture() const {
     uint8_t value = base;

@@ -130,6 +130,9 @@ CrossPoint's built-in fallback-detection codepoints — see `kFallbackProbes` in
 script (`indic::SCRIPTS`). A script outside those gets no UI fallback even with
 the correct `.cpfont` sizes present.
 
+> **Crust:** the Indic probes are not in Crust yet, so an Indic `.cpfont`
+> family gives no UI fallback. See the [known difference](crust-differences.md#indic-text).
+
 For `.cpfont` families, **Settings > Reader > Font Size** lists every size the family ships,
 so a family built at 8,10,12,14,16,18 offers all six as reading sizes — the UI
 sizes are not hidden from the list. Reading at 8 pt is your call; if you would
@@ -193,6 +196,7 @@ device:
 - **Language.** Text is shaped in the book's language (its `dc:language`), so
   fonts that draw a script differently per language get it right: Marathi and
   Nepali use their own Devanagari letterforms and digits.
+  Crust does not do this yet; see the [known difference](crust-differences.md#indic-text).
 - **Your own `.cpfont`.** Converting with a script's preset embeds the shaping
   data automatically when the font has an OpenType `GSUB` table. Indic fonts
   rarely include Latin letters, so add a Latin fallback, and build the UI
@@ -217,6 +221,8 @@ device:
 With **UI Font** set to **Default**, book titles and other interface text in
 these scripts can use the selected reader family as a size-matched fallback.
 That is why these families include 8 and 10 pt files.
+Crust does not do this yet for `.cpfont` families; see the
+[known difference](crust-differences.md#indic-text).
 
 On the X3 and X4, the first time an Indic font is used its shaping tables
 (5-80 KB per style, depending on the script) are copied once into a reserved
@@ -231,6 +237,10 @@ word is shaped while the chapter is laid out. Page turns do no shaping: the
 shaped words are stored with the chapter's cached layout. If the device runs
 short of memory while a chapter is laid out, some of its words may stay
 unshaped; **Delete Book Cache** lays the chapter out again.
+
+> **Crust:** the copy to internal flash is not in Crust yet. On the X3 and X4,
+> only fonts whose tables are 16 KB or less are shaped. See the
+> [known difference](crust-differences.md#indic-text).
 
 ## Available Pre-Built Fonts
 

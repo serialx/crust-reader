@@ -107,6 +107,8 @@ Regressions:
   2.1.0-crust.4, the default sleep screen showed instead. In 2.1.0-crust.5 a PNG
   or BMP picture as large as the panel shows, except for
   [a PNG in one case on the X3](docs/crust-differences.md#known-gaps).
+- **Indic text can look worse than in CrossPoint**: this is not new in
+  2.1.0-crust.5. See the [three known differences](docs/crust-differences.md#indic-text).
 
 ## Devices
 

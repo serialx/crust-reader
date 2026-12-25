@@ -1,10 +1,29 @@
 """Fixture selectors must be bounded and staged as part of the recording contract."""
+import gzip
+import re
+import struct
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
-from fixtures import prepare
+from fixtures import HEAP_TABLES, INDIC_CHAPTER, INDIC_FILE, INDIC_FONT, INDIC_PAGES, indic_text, prepare, shaping_sections
+
+
+def letters(font, style):
+    """The code points of one style of a .cpfont. Its data starts with (first, last, first glyph) of each range."""
+    count, = struct.unpack_from('<I', font, 32 * (style + 1) + 4)
+    start, = struct.unpack_from('<I', font, 32 * (style + 1) + 24)
+    ranges = (struct.unpack_from('<II', font, start + 12 * i) for i in range(count))
+    return {cp for first, last in ranges for cp in range(first, last + 1)}
+
+
+def fnv1a(data):
+    checksum = 0x811c9dc5
+    for byte in data:
+        checksum = (checksum ^ byte) * 0x01000193 % 2 ** 32
+    return checksum
 
 
 class FixtureEntryTests(unittest.TestCase):
@@ -50,3 +69,45 @@ class FixtureEntryTests(unittest.TestCase):
             self.assertEqual(assets[1][0].read_text(),
                              '{"credentials":[{"ssid":"1","password":"fixture-password"}]}\n')
             self.assertTrue(all(destination == '/.crosspoint' for _, destination in assets))
+
+    def test_indic_book_has_indic_names_its_language_and_all_pages(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            assets = prepare(Path(temporary), 'reader+indic-book')
+            books = [(path.name, destination) for path, destination in assets if path.suffix == '.epub']
+            self.assertEqual(books, [(INDIC_FILE + '.epub', '/')])
+            self.assertTrue(all(path.exists() for path, _ in assets))
+            with zipfile.ZipFile(Path(temporary) / 'assets' / books[0][0]) as book:
+                self.assertIn('<dc:language>mr</dc:language>', book.read('book.opf').decode())
+                self.assertIn(INDIC_CHAPTER, book.read('nav.xhtml').decode())
+                chapter = book.read('one.xhtml').decode()
+            self.assertEqual(chapter.count('page-break-before'), len(INDIC_PAGES) - 1)
+            for page in INDIC_PAGES:
+                for paragraph in page:
+                    for _, text in paragraph:
+                        self.assertIn(text, chapter)
+
+    def test_indic_fonts_are_on_both_sides_of_the_limit_for_shaping_tables(self):
+        shaper = (Path(__file__).parents[2] / 'lib/EpdFont/ComplexShaper.cpp').read_text()
+        self.assertEqual(re.findall(r'kMaxHeapSource = (\d+) \* 1024;', shaper), [str(HEAP_TABLES // 1024)])
+        for name, large in [('indic-font', False), ('indic-large-font', True)]:
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
+                (folder, destination), = prepare(Path(temporary), 'empty+' + name)
+                self.assertEqual(destination, '/.fonts')
+                self.assertEqual({path.name for path in folder.iterdir()},
+                                 {f'IndicTest_{size}.cpfont' for size in (8, 10, 12, 14)})
+                font, = {path.read_bytes() for path in folder.iterdir()}
+                self.assertEqual(len(shaping_sections(font)), 4)
+                for _, offset, size in shaping_sections(font):
+                    self.assertEqual(size > HEAP_TABLES, large)
+                    tables = font[offset + 20:offset + 20 + size]
+                    self.assertEqual((len(tables), struct.unpack_from('<I', font, offset + 16)[0]), (size, fnv1a(tables)))
+
+    def test_indic_font_has_the_letters_of_the_book(self):
+        # A failure here means that the text changed: make a new font with indic_font.py.
+        with gzip.open(INDIC_FONT) as file:
+            font = file.read()
+        for style, tags in enumerate(['', 'b', 'i', 'b i']):
+            with self.subTest(tags=tags):
+                # One word is in a script that the font does not have.
+                missing = set() if tags else set('বাংলা')
+                self.assertEqual(set(indic_text(tags)) - set(map(chr, letters(font, style))), missing)

@@ -6273,6 +6273,98 @@
         }
       },
       "fault": "popup-label"
+    },
+    {
+      "id": "indic-font",
+      "fixture": "reader+indic-book+indic-font",
+      "rotates": false,
+      "settings": {
+        "sdFontFamilyName": "IndicTest",
+        "fontSize": 14
+      },
+      "screens": [
+        {
+          "id": "indic-font-list",
+          "activity": "FileBrowser",
+          "steps": [
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "indic-font-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "indic-font-next",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "indic-large-font",
+      "fixture": "reader+indic-book+indic-large-font",
+      "rotates": false,
+      "settings": {
+        "sdFontFamilyName": "IndicTest",
+        "fontSize": 14
+      },
+      "screens": [
+        {
+          "id": "indic-large-font-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "indic-large-font-next",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "indic-builtin",
+      "fixture": "reader+indic-book",
+      "rotates": false,
+      "settings": {
+        "fontSize": 14
+      },
+      "screens": [
+        {
+          "id": "indic-builtin-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "indic-builtin-next",
+          "activity": "EpubReader",
+          "steps": [
+            "press:right",
+            "wait-log:Rendered page in",
+            "wait-quiet:2"
+          ]
+        }
+      ]
     }
   ]
 }

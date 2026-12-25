@@ -376,7 +376,7 @@ previous confirmed step to localize any unexpected result. Preserve the
 firmware-identical exception only with proof against the relevant base.
 
 For a difference retain the first pair, repeat as described below and expand
-the whole implicated family on both boards, polarities and supported
+the whole implicated family on X3, both polarities and supported
 orientations and styles before clearing it. Apply all existing evidence
 and stop rules. Report unsupported states and outstanding hardware checks.
 

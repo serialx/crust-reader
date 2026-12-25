@@ -127,6 +127,12 @@ enum Retry {
     Entry,
     Scan,
 }
+/// The arguments of the `run` that a loop pass asks for.
+struct Pass {
+    event: u8,
+    value: u32,
+    input: Option<Input>,
+}
 #[repr(C)]
 struct Model {
     state: wifi::State,
@@ -354,18 +360,39 @@ impl<H: Host> Wifi<H> {
         }
     }
     pub fn poll(&self) {
+        if let Some(Pass {
+            event,
+            value,
+            input,
+        }) = self.sample()
+        {
+            self.run(event, value, input);
+        }
+    }
+    /// Read one loop pass. Out of line: a join can end in a plugin toast, the
+    /// deepest call of the loop task, and the samples must not stay on the stack
+    /// under it.
+    #[inline(never)]
+    fn sample(&self) -> Option<Pass> {
         if self.model(|m| m.exited) {
-            return;
+            return None;
         }
         let retry = self.model(|m| core::mem::replace(&mut m.retry, Retry::None));
         if retry != Retry::None {
             let (input, _) = self.host.sample_input(false);
-            if input.pressed & model::BACK != 0 {
-                self.run(2, 0, Some(input));
+            return Some(if input.pressed & model::BACK != 0 {
+                Pass {
+                    event: 2,
+                    value: 0,
+                    input: Some(input),
+                }
             } else {
-                self.run(if retry == Retry::Entry { 0 } else { 4 }, 0, None);
-            }
-            return;
+                Pass {
+                    event: if retry == Retry::Entry { 0 } else { 4 },
+                    value: 0,
+                    input: None,
+                }
+            });
         }
         let demand = {
             let _guard = self.resource();
@@ -419,11 +446,11 @@ impl<H: Host> Wifi<H> {
             }
             routed
         });
-        self.run(
-            2,
-            u32::from(!blocked && long) | (u32::from(routed) << 1),
-            Some(input),
-        );
+        Some(Pass {
+            event: 2,
+            value: u32::from(!blocked && long) | (u32::from(routed) << 1),
+            input: Some(input),
+        })
     }
     pub fn keyboard_returned(&self, bytes: Option<&[u8]>) {
         let mut cancelled = bytes.is_none();

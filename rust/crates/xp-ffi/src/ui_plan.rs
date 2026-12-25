@@ -1605,6 +1605,30 @@ impl xp_ui::draw::Sink for RecordScene<'_> {
         }
     }
 }
+/// Only a standalone list can display a prefix. Drop the entire unfinished
+/// command, including any open group, and keep ownership until plan drop.
+/// Out of line: this runs after the recording, so its copies must not lie under it.
+#[inline(never)]
+unsafe fn keep_prefix(p: &mut Plan, complete: u16, pending: u16, last_run_count: u16) -> bool {
+    if !p.failed || complete == END || p.arena.get::<Header>(p.first).kind != CLEAR {
+        return false;
+    }
+    let mut last = p.arena.get::<Header>(complete);
+    // A refused Files command may have extended the previous text run.
+    if p.arena.pending != END {
+        p.arena.pending = pending;
+        if last.kind == TEXT && last_run_count != 0 {
+            let mut run = p.arena.get::<Run>(last.payload);
+            run.count = last_run_count;
+            p.arena.change(last.payload, run);
+        }
+    }
+    last.next = END;
+    p.arena.change(complete, last);
+    p.last = complete;
+    p.failed = false;
+    true
+}
 #[no_mangle]
 #[optimize(speed)]
 pub unsafe extern "C" fn xp_ui_plan_scene(
@@ -1636,24 +1660,7 @@ pub unsafe extern "C" fn xp_ui_plan_scene(
         return false;
     }
     if let Some(truncated) = truncated {
-        let p = &mut *plan;
-        // Only a standalone list can display a prefix. Drop the entire unfinished
-        // command, including any open group, and keep ownership until plan drop.
-        if p.failed && sink.complete != END && p.arena.get::<Header>(p.first).kind == CLEAR {
-            let mut last = p.arena.get::<Header>(sink.complete);
-            // A refused Files command may have extended the previous text run.
-            if p.arena.pending != END {
-                p.arena.pending = sink.pending;
-                if last.kind == TEXT && sink.last_run_count != 0 {
-                    let mut run = p.arena.get::<Run>(last.payload);
-                    run.count = sink.last_run_count;
-                    p.arena.change(last.payload, run);
-                }
-            }
-            last.next = END;
-            p.arena.change(sink.complete, last);
-            p.last = sink.complete;
-            p.failed = false;
+        if keep_prefix(&mut *plan, sink.complete, sink.pending, sink.last_run_count) {
             *truncated = true;
         }
     }

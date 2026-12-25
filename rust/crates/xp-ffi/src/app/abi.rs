@@ -629,9 +629,6 @@ pub struct Resources {
     pub book_close: unsafe extern "C" fn(*mut core::ffi::c_void),
     pub path_exists: unsafe extern "C" fn(Text) -> u8,
     pub thumbnail_path: unsafe extern "C" fn(Text, i32, TextSink, *mut core::ffi::c_void) -> u8,
-    pub bitmap_open: unsafe extern "C" fn(Text) -> *mut core::ffi::c_void,
-    pub bitmap_info: unsafe extern "C" fn(*mut core::ffi::c_void) -> BitmapInfo,
-    pub bitmap_close: unsafe extern "C" fn(*mut core::ffi::c_void),
     pub theme_snapshot: unsafe extern "C" fn(*mut Theme, *mut xp_ui::utility::Facts),
     #[cfg(any(test, feature = "app-test"))]
     pub translate: unsafe extern "C" fn(u16) -> Text,
@@ -681,7 +678,7 @@ pub struct Resources {
 
 const _: () = assert!(
     core::mem::size_of::<Resources>()
-        == (30
+        == (27
             + 9 * cfg!(any(test, feature = "app-test")) as usize
             + 3 * cfg!(not(feature = "app-test")) as usize
             + 2 * cfg!(not(any(feature = "app-test", feature = "band-only"))) as usize)

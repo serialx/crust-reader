@@ -4,16 +4,15 @@
 
 #include "xp_ffi.h"
 
-struct ViewerBitmap;
-struct ViewerPage;
+class HalFile;
+struct XpBitmap;
 struct XpViewerSize {
   int32_t x, y, width, height;
   float cropX, cropY;
   bool gray, absolute;
 };
 
-// HAL ownership only. The caller holds the bitmap at a fixed address
-// through close and owns each packed page until release or transfer.
+// HAL steps of the picture viewer. Rust owns the open BMP and the packed page.
 struct XpViewerPhysical {
   bool (*overlay)();
   bool (*held)();
@@ -23,14 +22,9 @@ struct XpViewerPhysical {
   bool (*publish)(const XpViewerSize*, bool*, bool*);
   void (*cleanup)(bool);
   void (*fit)(XpViewerSize*, bool);
-  uint8_t (*open)(ViewerBitmap*, const char*, XpViewerSize*, bool);
-  void (*close)(ViewerBitmap*);
-  bool (*rewind)(ViewerBitmap*);
-  bool (*draw)(ViewerBitmap*, const XpViewerSize*);
-  ViewerPage* (*pack)(ViewerBitmap*, const XpViewerSize*, bool, bool*);
-  bool (*write)(void*, uint32_t, const uint8_t*, size_t);
-  uint32_t (*generation)(const ViewerPage*);
-  void (*release)(ViewerPage*);
-  bool (*paint)(ViewerPage*, const XpGlyphTarget*, uint8_t pass);
+  // The panel has measured gray levels for absolute pictures.
+  bool (*measured)();
+  // Null on boards without a frame buffer. The file and its reader are borrowed for the call.
+  bool (*draw)(HalFile*, XpBitmap*, const XpViewerSize*);
 };
 extern "C" const XpViewerPhysical XP_VIEWER_PHYSICAL;

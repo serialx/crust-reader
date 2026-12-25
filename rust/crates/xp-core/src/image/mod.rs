@@ -3,6 +3,7 @@ extern crate alloc;
 use alloc::vec::Vec;
 #[cfg(feature = "s3-images")]
 pub(crate) mod accelerated;
+pub mod bmp;
 pub mod cache;
 pub mod frame;
 pub mod probe;

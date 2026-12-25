@@ -1,8 +1,8 @@
-#include <Bitmap.h>
 #include <ImagePackedWriter.h>
 
 #include "Epub/converters/DirectPixelWriter.h"
 #include "ImageTest.h"
+#include "test/bmp_to_bmp/OwnedBitmap.h"
 
 namespace {
 class ImagePackedWriterTest : public ImageTest {
@@ -68,7 +68,7 @@ class ImagePackedWriterTest : public ImageTest {
     FileTest::files["writer.bmp"] = makeBmp(width, topDown, completeRows);
     HalFile file;
     ASSERT_TRUE(Storage.openFileForRead("BMP", "writer.bmp", file));
-    Bitmap bitmap(file);
+    OwnedBitmap bitmap(file);
     ASSERT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
     const auto expected = expectedFrame([&](int x, int y) {
       const int fileRow = topDown ? y : BMP_HEIGHT - 1 - y;

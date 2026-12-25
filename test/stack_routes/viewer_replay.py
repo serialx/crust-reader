@@ -21,19 +21,16 @@ DEVICE = "xp_ffi::app::viewer::device::"
 POPUP = f"<{DEVICE}bands::Underlay>::popup"
 LOAD = DEVICE + "bands::load"
 ANON = "(anonymous namespace)::"
-LEAF = "XP_VIEWER_PHYSICAL::{lambda("
 DECODE = "<xp_ffi::page_render::images::decode::Decode>::"
 JPEG = "<xp_ffi::page_render::images::jpeg::Jpeg>::"
 PROBE = "<xp_ffi::page_render::images::jpeg::Probe>::"
 FRAME = "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
-STREAM = LEAF + "void*, unsigned long, unsigned char const*, unsigned int)"
+STREAM = "xp_viewer_page_write"
 
-# viewer/device.rs (Leaves) and src/activities/util/ViewerPhysical.cpp.
+# src/activities/util/ViewerHints.cpp borrows the Rust page (viewer/page.rs).
+HINTS = ANON + "rasterHints(viewer::HintPage const&)"
 PAINTERS = (
-    (f"<{DEVICE}rows::Image>::paint", (LEAF + "ViewerPage*, XpGlyphTarget const*",), "device.rs:"),
-    (f"<{DEVICE}passes::Passes>::paint", (LEAF + "ViewerPage*, XpGlyphTarget const*",), "device.rs:"),
-    (f"core::ptr::drop_glue::<{DEVICE}rows::Image>", (LEAF + "ViewerPage*)",), "device.rs:"),
-    ("ViewerImagePresentation::paintImage(", ("xp_viewer_packed_rows",), "ViewerImagePresentation.cpp:"),
+    (HINTS, ("xp_viewer_page_image", "xp_viewer_page_edge"), "ViewerHints.cpp:"),
 )
 READ, WRITE, LOG = DECODE + "read", DECODE + "write", DECODE + "diagnostic"
 SERVICES = (READ, WRITE, LOG, DECODE + "target", DECODE + "progress")
@@ -41,18 +38,10 @@ SERVICES = (READ, WRITE, LOG, DECODE + "target", DECODE + "progress")
 # JpegToFramebufferConverter.cpp (xp_native_page_jpeg). One entry gets every
 # pointer that its callers store in the same record.
 LOADERS = (
-    (f"<{DEVICE}Bitmap>::open", (ANON + "openBitmap(",), "device.rs:"),
+    (f"<{DEVICE}Bitmap>::open", ("XP_VIEWER_PHYSICAL::{lambda()#3}",), "device.rs:"),
     (DEVICE + "probe", (ANON + "fitImage(",), "device.rs:"),
-    (DEVICE + "bands::reopen", (LEAF + "ViewerBitmap*)#4}",), "device.rs:"),
-    (f"<{DEVICE}bands::Page>::allocate", (ANON + "pack(",), "bands.rs:"),
-    (f"<{DEVICE}bands::Page>::generation", (LEAF + "ViewerPage const*)",), "bands.rs:"),
-    (f"core::ptr::drop_glue::<{DEVICE}bands::Page>", (LEAF + "ViewerPage*)",), "bands.rs:"),
-    ("PlacedSleepBitmap::read(",
-     ("ViewerImagePresentation::readPlacedBitmap(Bitmap&, PlacedSleepBitmap const&)::{lambda",),
-     "ViewerImagePresentation.cpp:"),
     # The viewer stores no reader (images.rs, viewer), so read uses the file.
     (WRITE, (STREAM,), "decode.rs:"),
-    (STREAM, ("ViewerImagePresentation::writeStream(",), "ViewerPhysical.cpp:"),
     ("xp_book_jpeg", (JPEG + "operation", JPEG + "diagnostic", PROBE + "operation", PROBE + "diagnostic"),
      "book_parser.rs:"),
     ("JPEGDEC::open(char const*, void* (*)(char", (ANON + "jpegOpen(", ANON + "pageJpegOpen("), "JPEGDEC.cpp:"),
@@ -85,7 +74,7 @@ RUST = Path(__file__).resolve().parents[2] / "rust"
 GENERIC = re.compile(r"<?xp_core::(?:png|image)::.*::<xp_ffi::(?:png::Services|image::Callbacks)>$"
                      r"|xp_ffi::png::render::<xp_ffi::png::Services>::\{closure#0\}$")
 CHECKED = re.compile(r"<?xp_core::(?:png|image)::|<?xp_gif|xp_gif|xp_png|<?xp_ffi::(?:png|gif|image)::|xp_book_jpeg"
-                     r"|JPEG|DecodeJPEG|<xp_ffi::app::viewer::|ViewerImagePresentation::|ViewerPage::")
+                     r"|JPEG|DecodeJPEG|<xp_ffi::app::viewer::|<?xp_ffi::app::viewer_page::|<?xp_core::image::bmp::|xp_viewer_page_|\(anonymous namespace\)::rasterHints\(")
 # A viewer load decodes to its Packed page or only probes the size. The
 # Packed output lends its stream, so write returns before the cache file.
 VIEWER = "xp_ffi::page_render::images::viewer"

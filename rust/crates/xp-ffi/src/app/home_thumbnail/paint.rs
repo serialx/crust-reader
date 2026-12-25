@@ -1,5 +1,5 @@
 //! Immediate Home and grid covers, including draws into a recording renderer.
-use super::{origin, xp_native_home_thumbnail_rows, Bitmap, BitmapInfo, Rect};
+use super::{origin, Bitmap, BitmapInfo, Consume, Rect, Source};
 use crate::page_render::direct::{xp_native_render_target, Target};
 use core::{ffi::c_void, ptr, slice};
 use xp_core::strip::Strip;
@@ -21,7 +21,7 @@ impl Bitmap {
                 return false;
             }
             paint(
-                self.handle(),
+                self,
                 info,
                 slot,
                 shift,
@@ -32,22 +32,22 @@ impl Bitmap {
     }
 }
 
-struct Rows {
-    bitmap: *mut c_void,
+struct Rows<'a> {
+    source: &'a mut dyn Source,
     x: i32,
     y: i32,
     width: u16,
     screen_height: i32,
 }
 
-impl Rows {
-    unsafe fn read(&self, context: *mut c_void, consume: super::RowSink) -> bool {
-        xp_native_home_thumbnail_rows(self.bitmap, self.y, self.screen_height, context, consume)
+impl Rows<'_> {
+    fn read(&mut self, consume: Consume) -> bool {
+        self.source.rows(self.y, self.screen_height, consume)
     }
 }
 
 unsafe fn paint(
-    bitmap: *mut c_void,
+    source: &mut dyn Source,
     info: BitmapInfo,
     slot: Rect,
     shift: i32,
@@ -61,8 +61,8 @@ unsafe fn paint(
         (g.width, g.height)
     };
     let (x, y) = origin(info, slot, shift);
-    let rows = Rows {
-        bitmap,
+    let mut rows = Rows {
+        source,
         x,
         y,
         width: info.width as u16,
@@ -89,7 +89,7 @@ unsafe fn paint(
     }
     #[cfg(feature = "display-uc8253")]
     if let Some(plan) = _plan.cast::<crate::ui_plan::Plan>().as_mut() {
-        let ok = stage(&rows, g, plan, info.row_bytes);
+        let ok = stage(&mut rows, g, plan, info.row_bytes);
         if !ok {
             plan.refuse();
         }
@@ -99,11 +99,13 @@ unsafe fn paint(
         return false;
     }
     let bytes = slice::from_raw_parts_mut(g.buffer, g.buffer_len as usize);
-    let Some(strip) = Strip::new(ptr::read(g), bytes) else {
+    let Some(mut strip) = Strip::new(ptr::read(g), bytes) else {
         return false;
     };
-    let mut direct = Direct { rows: &rows, strip };
-    if !rows.read(ptr::from_mut(&mut direct).cast(), direct_row) {
+    let width = rows.width;
+    if !rows.read(&mut |y, packed| {
+        strip.packed_row(x, y, width, packed);
+    }) {
         return false;
     }
     g.plane = plane;
@@ -112,17 +114,6 @@ unsafe fn paint(
         crate::page_render::images::preserve_polarity(target, x, y, info.width, info.height);
     }
     true
-}
-
-struct Direct<'a> {
-    rows: &'a Rows,
-    strip: Strip<'a>,
-}
-
-unsafe extern "C" fn direct_row(context: *mut c_void, y: i32, packed: *const u8) {
-    let d = &mut *context.cast::<Direct>();
-    let row = slice::from_raw_parts(packed, usize::from(d.rows.width).div_ceil(4));
-    d.strip.packed_row(d.rows.x, y, d.rows.width, row);
 }
 
 #[cfg(feature = "display-uc8253")]
@@ -135,7 +126,7 @@ struct Masks<'a> {
 
 #[cfg(feature = "display-uc8253")]
 unsafe fn stage(
-    rows: &Rows,
+    rows: &mut Rows,
     g: &xp_core::glyph::GlyphTarget,
     plan: &mut crate::ui_plan::Plan,
     row_bytes: u16,
@@ -168,44 +159,80 @@ unsafe fn stage(
     }
     // Even a fully clipped recording checked scratch and consumed the file.
     let scratch = usize::from(rows.width).div_ceil(4) + usize::from(row_bytes);
-    xp_ui_plan_workspace(plan, scratch + 8)
-        && rows.read(ptr::from_mut(&mut masks).cast(), stage_row)
+    xp_ui_plan_workspace(plan, scratch + 8) && rows.read(&mut |y, packed| masks.row(y, packed))
 }
 
 #[cfg(feature = "display-uc8253")]
-unsafe extern "C" fn stage_row(context: *mut c_void, y: i32, packed: *const u8) {
-    let d = &*context.cast::<Masks>();
-    let g = d.target;
-    let c = g.clip;
-    if d.black.is_null() || !(c.top..c.bottom).contains(&y) {
-        return;
-    }
-    let stride = ((c.right - c.left) as usize).div_ceil(8);
-    let start = (y - c.top) as usize * stride;
-    for x in c.left..c.right {
-        let sx = (x - d.x) as usize;
-        let level = (*packed.add(sx / 4) >> (6 - 2 * (sx % 4))) & 3;
-        let mask = match g.plane {
-            0 if level < 3 => d.black,
-            0 => continue,
-            _ if g.absolute != 0 && level != 3 && level != g.plane => d.black,
-            _ if g.absolute != 0 || level == 1 || (g.plane == 2 && level == 2) => d.white,
-            _ => continue,
-        };
-        let dx = (x - c.left) as usize;
-        *mask.add(start + dx / 8) |= 0x80 >> (dx % 8);
+impl Masks<'_> {
+    /// The plan keeps both masks for the clip of `target` while its workspace is lent.
+    fn row(&self, y: i32, packed: &[u8]) {
+        let d = self;
+        let g = d.target;
+        let c = g.clip;
+        if d.black.is_null() || !(c.top..c.bottom).contains(&y) {
+            return;
+        }
+        let stride = ((c.right - c.left) as usize).div_ceil(8);
+        let start = (y - c.top) as usize * stride;
+        for x in c.left..c.right {
+            let sx = (x - d.x) as usize;
+            let level = (packed[sx / 4] >> (6 - 2 * (sx % 4))) & 3;
+            let mask = match g.plane {
+                0 if level < 3 => d.black,
+                0 => continue,
+                _ if g.absolute != 0 && level != 3 && level != g.plane => d.black,
+                _ if g.absolute != 0 || level == 1 || (g.plane == 2 && level == 2) => d.white,
+                _ => continue,
+            };
+            let dx = (x - c.left) as usize;
+            unsafe { *mask.add(start + dx / 8) |= 0x80 >> (dx % 8) };
+        }
     }
 }
 
 #[cfg(feature = "app-test")]
-#[no_mangle]
-unsafe extern "C" fn xp_app_test_thumbnail(
-    bitmap: *mut c_void,
-    info: BitmapInfo,
-    slot: Rect,
-    shift: i32,
-    target: &Target,
-    plan: *mut c_void,
-) -> bool {
-    paint(bitmap, info, slot, shift, &mut ptr::read(target), plan)
+mod test_support {
+    use super::*;
+
+    extern "C" {
+        fn xp_test_thumbnail_rows(
+            bitmap: *mut c_void,
+            top: i32,
+            screen_height: i32,
+            context: *mut c_void,
+            row: unsafe extern "C" fn(*mut c_void, i32, *const u8),
+        ) -> bool;
+    }
+    struct Fixture(*mut c_void, usize);
+    struct Sink<'a, 'b>(&'a mut Consume<'b>, usize);
+    unsafe extern "C" fn row(context: *mut c_void, y: i32, packed: *const u8) {
+        let sink = &mut *context.cast::<Sink>();
+        (sink.0)(y, slice::from_raw_parts(packed, sink.1));
+    }
+    impl Source for Fixture {
+        fn rows(&mut self, top: i32, screen_height: i32, mut consume: Consume) -> bool {
+            let mut sink = Sink(&mut consume, self.1);
+            unsafe {
+                xp_test_thumbnail_rows(
+                    self.0,
+                    top,
+                    screen_height,
+                    ptr::from_mut(&mut sink).cast(),
+                    row,
+                )
+            }
+        }
+    }
+    #[no_mangle]
+    unsafe extern "C" fn xp_app_test_thumbnail(
+        bitmap: *mut c_void,
+        info: BitmapInfo,
+        slot: Rect,
+        shift: i32,
+        target: &Target,
+        plan: *mut c_void,
+    ) -> bool {
+        let mut source = Fixture(bitmap, (info.width as usize).div_ceil(4));
+        paint(&mut source, info, slot, shift, &mut ptr::read(target), plan)
+    }
 }

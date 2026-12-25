@@ -20,7 +20,7 @@ ROOT = release_license.PROJECT_DIR
 
 # Each of these libraries contains CrossPoint code covered by the root LICENSE.
 FIRST_PARTY_LIBS = set("""
-    AsciiText BlePageTurner BmpToBmpConverter Branding DeviceSecret FsHelpers GfxRenderer
+    AsciiText BlePageTurner Branding DeviceSecret FsHelpers GfxRenderer
     GifSupport GifToBmpConverter hal HttpHeader I18n ImageOps InflateReader
     JpegToBmpConverter JsonParser KOReaderSync LibraryIndex Logging Memory
     PngDiagnostics PngToBmpConverter Serialization SerialInput TrustedTime Txt Utf8

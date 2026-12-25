@@ -1,4 +1,3 @@
-#include <Bitmap.h>
 #include <ImageOpsConfig.h>
 #include <gtest/gtest.h>
 
@@ -9,6 +8,9 @@
 #include <memory>
 #include <string>
 #include <vector>
+
+#include "OwnedBitmap.h"
+#include "reference/Ditherers.h"
 
 #if USE_SIMD_S3_PIE
 namespace IndexedModel {
@@ -96,7 +98,7 @@ class BitmapGrayRowTest : public ::testing::Test {
 
   void check(int bits, int width, bool topDown, const Palette& palette, int height = 3) {
     save(image(bits, width, height, topDown, palette));
-    Bitmap bitmap(file, true);
+    OwnedBitmap bitmap(file, true);
     ASSERT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
     for (int phase = 0; phase < 16; ++phase) {
       std::vector<uint8_t> raw(bitmap.getRowBytes() + 48, 0xa5);
@@ -149,7 +151,7 @@ TEST_F(BitmapGrayRowTest, ExactSizeBuffers) {
     for (int width : {1, 7, 33, 65, 129, 2048}) {
       const Palette palette = makePalette(bits, false);
       save(image(bits, width, 1, true, palette));
-      Bitmap bitmap(file);
+      OwnedBitmap bitmap(file);
       ASSERT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
       auto raw = std::make_unique<uint8_t[]>(bitmap.getRowBytes());
       auto gray = std::make_unique<uint8_t[]>(width);
@@ -164,7 +166,7 @@ TEST_F(BitmapGrayRowTest, FailuresLeaveGrayUntouched) {
     auto bytes = image(bits, 129, 1, true, makePalette(bits, false));
     bytes.pop_back();
     save(bytes);
-    Bitmap bitmap(file);
+    OwnedBitmap bitmap(file);
     ASSERT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
     std::vector<uint8_t> raw(bitmap.getRowBytes()), gray(129, 0xa5);
     const auto before = gray;
@@ -180,7 +182,7 @@ TEST_F(BitmapGrayRowTest, LeavesSequentialDitherStateAlone) {
   constexpr int bits = 4, width = 129, height = 3;
   const Palette palette = makePalette(bits, false);
   save(image(bits, width, height, true, palette));
-  Bitmap bitmap(file, true);
+  OwnedBitmap bitmap(file, true);
   ASSERT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
   AtkinsonDitherer reference(width, false);
   ASSERT_TRUE(reference.isValid());

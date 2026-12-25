@@ -2278,6 +2278,12 @@ mod files;
 mod row_presenter;
 #[cfg(any(test, not(feature = "app-test")))]
 mod viewer;
+#[cfg(any(
+    feature = "app-test",
+    all(feature = "display-uc8253", target_os = "none")
+))]
+#[path = "viewer/page.rs"]
+mod viewer_page;
 
 #[cfg(feature = "serial-control")]
 mod serial_control;
@@ -2322,7 +2328,10 @@ fn network_log(app: &App, message: &[u8]) {
 #[allow(dead_code)]
 mod sleep;
 
-#[cfg(not(feature = "app-test"))]
+#[cfg_attr(feature = "app-test", allow(dead_code, unused_imports))]
 mod sleep_art;
 #[cfg(not(feature = "app-test"))]
 mod sleep_device;
+#[cfg(feature = "app-test")]
+#[path = "viewer/test_pack.rs"]
+mod viewer_pack_test;

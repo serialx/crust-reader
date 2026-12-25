@@ -23,6 +23,7 @@
 #include "SdGlyphGuard.h"
 #include "Trace.h"
 #include "activities/reader/DefinitionBand.h"
+#include "activities/util/ViewerHints.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/HeaderPaint.h"
 #include "components/PreparedHeader.h"
@@ -74,12 +75,41 @@ struct {
   }
 } GUI;
 }  // namespace
-struct RenderConfig;
-struct PlacedSleepBitmap;
-using ViewerRows = decltype(&xp_viewer_packed_rows);
 #define tr(key) (StrId::key == StrId::STR_BACK ? label : title)
 #include "owners.inc"
 #undef tr
+
+// The page of app/viewer/page.rs with the hints of ViewerHints.cpp.
+extern "C" {
+void* xp_test_viewer_page(const XpGlyphTarget*, const int32_t* area, bool gray, bool absolute, uint8_t packing);
+bool xp_test_viewer_page_paint(void*, const XpGlyphTarget*, uint8_t pass);
+bool xp_viewer_page_write(void*, uint32_t, const uint8_t*, size_t);
+void xp_viewer_page_image(const void*, const XpGlyphTarget&, uint8_t pass);
+uint8_t* xp_viewer_page_edge(void*, uint8_t pass);
+void xp_viewer_page_release(void*);
+}
+class ViewerImage {
+ public:
+  // The host HAL has no absolute grayscale.
+  ViewerImage(int x, int y, int width, int height, bool gray) : gray(gray) {
+    XpPageTarget target{};
+    renderer.pageTarget(target, false);
+    const int32_t area[] = {x, y, width, height};
+    page = xp_test_viewer_page(&target.glyphs, area, gray, false, !gray);
+    assert(page);
+  }
+  ~ViewerImage() { xp_viewer_page_release(page); }
+  bool write(uint32_t op, const uint8_t* bytes, size_t len) { return xp_viewer_page_write(page, op, bytes, len); }
+  bool captureHints(uint8_t flags) {
+    return viewer::captureHints({page, xp_viewer_page_image, xp_viewer_page_edge, flags, !gray, false});
+  }
+  // False if the page is not complete.
+  bool paint(const XpGlyphTarget& target) { return xp_test_viewer_page_paint(page, &target, 0); }
+
+ private:
+  void* page;
+  bool gray;
+};
 
 extern "C" {
 void guard_init(const XpLoadedFonts* const*, int32_t, int32_t);
@@ -300,7 +330,7 @@ bool viewerPng(const char* path) {
   std::ifstream file(path, std::ios::binary);
   struct Context {
     Bytes png;
-    ResidentPixelOutput* out;
+    ViewerImage* out;
   } context{Bytes(std::istreambuf_iterator<char>(file), {}), nullptr};
   auto read = [](void* raw, uint32_t offset, uint8_t* dest, size_t len) -> size_t {
     const auto& data = static_cast<Context*>(raw)->png;
@@ -313,43 +343,40 @@ bool viewerPng(const char* path) {
   assert(xp_png_dimensions(&context, read, context.png.size(), &w, &h));
   const float scale = std::min({528.f / w, 792.f / h, 1.f});
   const int width = w * scale, height = h * scale;
-  ViewerImagePresentation image(renderer, 0, 0, width, height, false, ViewerImagePresentation::Packing::Monochrome);
-  assert(image.allocate());
-  context.out = &image.output;
+  ViewerImage image(0, 0, width, height, false);
+  context.out = &image;
   XpPngServices io{};
   io.context = &context;
   io.size = context.png.size();
   io.read = read;
   io.write = [](void* raw, uint32_t op, const uint8_t* bytes, size_t len) {
-    auto& out = *static_cast<Context*>(raw)->out;
-    return out.io(out.context, op, bytes, len);
+    return static_cast<Context*>(raw)->out->write(op, bytes, len);
   };
   io.target = [](void*, XpImageTarget*) {};
   io.progress = [](void*) {};
   const XpImageConfig config{0, 0, width, height, 528, 792, 0, 0, 1, 1, 0, 0};
-  return xp_png_render(&io, &config, true) && image.complete;
+  XpPageTarget target{};
+  renderer.pageTarget(target, false);
+  return xp_png_render(&io, &config, true) && image.paint(target.glyphs);
 }
 
 void imageCase() {
-  using Packing = ViewerImagePresentation::Packing;
-  ViewerImagePresentation image(renderer, 12, 12, 16, 16, warm, warm ? Packing::TwoBit : Packing::Monochrome);
-  assert(image.allocate());
-  auto& out = image.output;
+  ViewerImage image(12, 12, 16, 16, warm);
   const uint8_t dimension[] = {16, 0};
-  assert(out.io(out.context, 0, nullptr, 0));
-  for (int i = 0; i < 2; ++i) assert(out.io(out.context, 1, dimension, 2));
+  assert(image.write(0, nullptr, 0));
+  for (int i = 0; i < 2; ++i) assert(image.write(1, dimension, 2));
   Bytes pixels;
   for (int y = 0; y < 16; ++y) {
     pixels.insert(pixels.end(), {0x1b, 0xe4, 0x1b, static_cast<uint8_t>(y)});
-    assert(out.io(out.context, 1, pixels.data() + y * 4, 4));
+    assert(image.write(1, pixels.data() + y * 4, 4));
   }
-  assert(out.io(out.context, 2, nullptr, 0));
-  assert(image.captureHints(xp_viewer_packed_rows, 7));
+  assert(image.write(2, nullptr, 0));
+  assert(image.captureHints(7));
   assert(admitted.count({UI_10_FONT_ID, 0, 0x2026}) == (std::string_view(phase) == "Image"));
   check();
   XpPageTarget target{};
   renderer.pageTarget(target, false);
-  assert(image.paintViewer(target.glyphs, 0, xp_viewer_packed_rows));
+  assert(image.paint(target.glyphs));
   auto before = display.pixels;
   bool body = false, edge = false;
   for (size_t i = 0; i < before.size(); ++i) {
@@ -363,19 +390,19 @@ void imageCase() {
   rebind();
   sdGuard::forbidReads(true);
   display.pixels.fill(0);
-  assert(image.paintViewer(target.glyphs, 0, xp_viewer_packed_rows));
+  assert(image.paint(target.glyphs));
   assert(before == display.pixels);
 
   // Repack the same rows, splitting a monochrome byte between calls.
-  assert(out.io(out.context, 0, nullptr, 0));
-  for (int i = 0; i < 2; ++i) assert(out.io(out.context, 1, dimension, 2));
-  assert(out.io(out.context, 1, pixels.data(), 13));
-  assert(!out.io(out.context, 2, nullptr, 0));
-  assert(!out.io(out.context, 1, pixels.data(), pixels.size()));
-  assert(out.io(out.context, 1, pixels.data() + 13, pixels.size() - 13));
-  assert(out.io(out.context, 2, nullptr, 0));
+  assert(image.write(0, nullptr, 0));
+  for (int i = 0; i < 2; ++i) assert(image.write(1, dimension, 2));
+  assert(image.write(1, pixels.data(), 13));
+  assert(!image.write(2, nullptr, 0));
+  assert(!image.write(1, pixels.data(), pixels.size()));
+  assert(image.write(1, pixels.data() + 13, pixels.size() - 13));
+  assert(image.write(2, nullptr, 0));
   display.pixels.fill(0);
-  assert(image.paintViewer(target.glyphs, 0, xp_viewer_packed_rows));
+  assert(image.paint(target.glyphs));
   assert(before == display.pixels);
   sdGuard::forbidReads(false);
 }

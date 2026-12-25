@@ -100,7 +100,7 @@ pub(super) fn show(v: &mut Visit) {
         }
         return;
     }
-    let mut file = Bitmap([MaybeUninit::uninit(); 104]);
+    let mut file = Bitmap::new();
     let mut size = size();
     match unsafe { file.open(v.path.bytes(), &mut size, true) } {
         0 => {}
@@ -111,8 +111,7 @@ pub(super) fn show(v: &mut Visit) {
         app().resources.popup_progress(bounds, 50);
     }
     operation(Kind::Clear, 0, 255);
-    let draw = io().draw.unwrap();
-    if !unsafe { draw(file.raw(), &size) } {
+    if !file.draw(&size) {
         return fail(v, STR_FILE_OPEN_FAILED, 1);
     }
     hints(v);
@@ -120,7 +119,7 @@ pub(super) fn show(v: &mut Visit) {
         return refresh(Refresh::Fast);
     }
     let ready = planes(size.absolute, |pass| {
-        let rewound = unsafe { (io().rewind)(file.raw()) };
+        let rewound = file.rewind();
         if pass != 0 {
             if !rewound {
                 return false;
@@ -128,7 +127,7 @@ pub(super) fn show(v: &mut Visit) {
             operation(Kind::Clear, 0, if size.absolute { 255 } else { 0 });
             operation(Kind::Mode, pass, 0);
         }
-        let ok = rewound && unsafe { draw(file.raw(), &size) };
+        let ok = rewound && file.draw(&size);
         if !ok {
             if pass != 0 {
                 return false;

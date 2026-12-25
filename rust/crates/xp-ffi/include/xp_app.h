@@ -375,9 +375,6 @@ typedef struct {
   void (*book_close)(void* book);
   uint8_t (*path_exists)(XpAppText path);
   uint8_t (*thumbnail_path)(XpAppText base, int32_t height, XpAppTextSink sink, void* context);
-  void* (*bitmap_open)(XpAppText path);
-  XpAppBitmapInfo (*bitmap_info)(void* bitmap);
-  void (*bitmap_close)(void* bitmap);
   // Exactly one output is non-null and writable for this call.
   void (*theme_snapshot)(XpAppTheme* theme, XpUiUtilityFacts* utility);
 #ifdef XP_APP_TEST
@@ -551,11 +548,11 @@ static_assert(sizeof(XpAppLegacy) == 13 * sizeof(void*));
 #endif
 static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
-static_assert(sizeof(XpAppResources) == 39 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 36 * sizeof(void*));
 #elif FREEINK_BAND_ONLY
-static_assert(sizeof(XpAppResources) == 33 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 30 * sizeof(void*));
 #else
-static_assert(sizeof(XpAppResources) == 35 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 32 * sizeof(void*));
 #endif
 static_assert(sizeof(XpHalRawInput) == 12);
 static_assert(offsetof(XpHalRawInput, auxiliary) == 1);

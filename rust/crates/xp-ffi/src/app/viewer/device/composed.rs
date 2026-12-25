@@ -2,7 +2,10 @@
 //!
 //! `ListBandPresentation` keeps popup text, plans and refresh until rows 39 to 41. This
 //! owner decides what is below the popups and when the frame dies.
-use super::bands::{prepare, raw, Loan, Popup, Prepare};
+use super::{
+    bands::{prepare, raw, Loan, Popup, Prepare},
+    pages, physical,
+};
 use core::{ffi::c_void, mem, ptr, ptr::NonNull};
 
 type Raw = *mut c_void;
@@ -11,6 +14,8 @@ type Raw = *mut c_void;
 #[repr(C)]
 struct Compose {
     image: Raw,
+    paint_image: unsafe extern "C" fn(Raw, &physical::GlyphTarget) -> bool,
+    release_image: unsafe extern "C" fn(Raw),
     scene: *const xp_ui::ffi::SceneView,
     paint: *const xp_ui::ffi::Paint,
     frame: Raw,
@@ -44,6 +49,8 @@ impl Composed {
     pub(super) unsafe fn over(image: Raw) -> Option<Self> {
         Self::compose(Compose {
             image,
+            paint_image: pages::logical,
+            release_image: pages::release,
             scene: ptr::null(),
             paint: ptr::null(),
             frame: ptr::null_mut(),
@@ -56,6 +63,8 @@ impl Composed {
     ) -> Option<Self> {
         Self::compose(Compose {
             image: ptr::null_mut(),
+            paint_image: pages::logical,
+            release_image: pages::release,
             scene,
             paint,
             frame: ptr::null_mut(),

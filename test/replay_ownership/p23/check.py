@@ -52,11 +52,14 @@ def extract(work, edits):
         raise ValueError("The size checks of ViewerBands.cpp moved")
     (work / "ViewerBands.cpp").write_text(native)
     (work / "ViewerBands.h").write_text((UTIL / "ViewerBands.h").read_text())
+    # ViewerHints.cpp needs the fonts. The page double draws no hints.
+    (work / "ViewerHints.h").write_text('#include "World.h"\n' + (UTIL / "ViewerHints.h").read_text())
     for name in ("ResidentImageFrame.cpp", "ResidentImageFrame.h"):
         (components / name).write_text(source(COMPONENTS / name))
-    for name in ("GfxRenderer.h", "ViewerImagePresentation.h", "components/ListBandPresentation.h"):
+    for name in ("GfxRenderer.h", "components/ListBandPresentation.h"):
         (work / name).write_text('#pragma once\n#include "World.h"\n')
     (work / "BoardConfig.h").write_text(BOARD)
+    (work / "PanelDrivers.h").write_text('#pragma once\n#include "BoardConfig.h"\n')
     renderer = (ROOT / "lib/GfxRenderer/GfxRenderer.h").read_text()
     start = renderer.index("  const PresentationSource* presentationSource() const {")
     (work / "publication.inc").write_text(renderer[start:renderer.index("#endif", start)])

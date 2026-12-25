@@ -97,20 +97,10 @@ write(out / children / "guard.rs", (here / "guard.rs").read_text() + "\n" + help
 
 # Use the same extraction helper as the other chrome fixtures. The host HAL
 # only supplies relative grayscale, so the absolute capability is always off.
-sys.path.insert(0, str(root / "test/reader_lifecycle"))
-from extract import definition
-
 util = root / "src/activities/util"
 reader = root / "src/activities/reader"
-viewer = (util / "ViewerImagePresentation.cpp").read_text()
-header = (util / "ViewerImagePresentation.h").read_text()
-decoder = (root / "lib/Epub/Epub/converters/ImageToFramebufferDecoder.h").read_text()
+hints = (util / "ViewerHints.cpp").read_text()
 band = (reader / "DefinitionBand.cpp").read_text()
-parts = [definition(decoder, "struct ResidentPixelOutput {") + ";",
-         definition(header, "class ViewerImagePresentation {") + ";",
-         definition(viewer, "static void drawImageHints(").replace("mappedInputManager", "mappedInput"),
-         viewer[viewer.index("namespace {"):viewer.index("bool ViewerImagePresentation::readBitmap")].replace(
-             "renderer.grayscaleCapabilities(HalDisplay::GrayscaleMode::Absolute).supported()", "false"),
-         viewer[viewer.index("bool ViewerImagePresentation::captureHints"):viewer.index("uint32_t ViewerImagePresentation::imageGeneration")],
+parts = [hints[hints.index("namespace {"):hints.rindex("#endif")].replace("mappedInputManager", "mappedInput"),
          band[band.index("struct DefinitionBand {"):band.rindex("#endif")]]
 write(out / "owners.inc", "\n".join(parts))

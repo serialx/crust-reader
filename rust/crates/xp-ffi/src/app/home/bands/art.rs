@@ -158,7 +158,7 @@ unsafe fn cover(
         }
         let path = masks.path(index);
         if !path.is_empty() {
-            let Some(mut bitmap) = Bitmap::open(services, path) else {
+            let Some(mut bitmap) = Bitmap::open(path) else {
                 return false;
             };
             return home_thumbnail::record(
@@ -178,7 +178,7 @@ unsafe fn cover(
     let Some(path) = home_books::thumbnail(services, &base, height) else {
         return false;
     };
-    let Some(mut bitmap) = Bitmap::open(services, &path) else {
+    let Some(mut bitmap) = Bitmap::open(&path) else {
         return false;
     };
     home_thumbnail::record(

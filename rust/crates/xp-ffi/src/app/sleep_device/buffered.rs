@@ -9,9 +9,9 @@ extern "C" {
     fn xp_native_sleep_invert();
     fn xp_native_sleep_popup(preserve: bool);
     fn xp_native_sleep_icon(moon: bool, x: i32, y: i32);
-    fn xp_native_sleep_rewind(bitmap: Raw) -> bool;
     fn xp_native_sleep_draw(
-        bitmap: Raw,
+        file: Raw,
+        bitmap: *mut crate::bitmap::Reader,
         x: i32,
         y: i32,
         crop_x: f32,
@@ -132,15 +132,11 @@ impl art::Transfer for Pass<'_, '_, '_> {
         self.canvas.device.physical(Kind::GrayDisplay, 0, 0);
     }
 }
-fn draw(screen: art::Screen, file: &File, preserve: bool) -> Paint {
+fn draw(screen: art::Screen, file: &mut File, preserve: bool) -> Paint {
     let h = file.header();
     let p = xp_ui::boot::placement(h.width, h.height, screen.width, screen.height, screen.crop);
-    unsafe { xp_native_sleep_draw(file.bitmap, p.x, p.y, p.crop_x, p.crop_y, preserve) }
-        .then_some(())
-        .ok_or(Refused)
-}
-fn rewind(file: &File) -> Paint {
-    unsafe { xp_native_sleep_rewind(file.bitmap) }
+    let (reader, file) = file.lend()?;
+    unsafe { xp_native_sleep_draw(file, reader, p.x, p.y, p.crop_x, p.crop_y, preserve) }
         .then_some(())
         .ok_or(Refused)
 }
@@ -178,19 +174,19 @@ impl Buffered for Pass<'_, '_, '_> {
         self.canvas.device.physical(Kind::Mode, plane as u8, 0);
     }
     fn rewind_bitmap(&mut self) -> Paint {
-        if let Foreground::Regular(file) = &self.layer {
-            rewind(file)
+        if let Foreground::Regular(file) = &mut self.layer {
+            file.rewind()
         } else {
             Err(Refused)
         }
     }
     fn rewind_cover(&mut self) -> Paint {
-        rewind(self.cover.as_deref().ok_or(Refused)?)
+        self.cover.as_deref_mut().ok_or(Refused)?.rewind()
     }
     fn draw_cover(&mut self) -> Paint {
         draw(
             self.canvas.screen,
-            self.cover.as_deref().ok_or(Refused)?,
+            self.cover.as_deref_mut().ok_or(Refused)?,
             false,
         )
     }

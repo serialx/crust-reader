@@ -1,4 +1,3 @@
-#include <Bitmap.h>
 #include <ImageOpsConfig.h>
 #include <gtest/gtest.h>
 
@@ -9,6 +8,9 @@
 #include <memory>
 #include <string>
 #include <vector>
+
+#include "OwnedBitmap.h"
+#include "reference/Ditherers.h"
 
 #if USE_SIMD_S3_PIE
 namespace Rgb24Model {
@@ -85,7 +87,7 @@ class BitmapBgrRowTest : public ::testing::Test {
     constexpr int HEIGHT = 5;
     const auto bytes = image(bits, width, HEIGHT, topDown);
     save(bytes);
-    Bitmap bitmap(file, dithering, originalThresholds);
+    OwnedBitmap bitmap(file, dithering, originalThresholds);
     ASSERT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
     AtkinsonDitherer reference(width, originalThresholds);
     ASSERT_TRUE(reference.isValid());
@@ -163,7 +165,7 @@ TEST_F(BitmapBgrRowTest, FailuresLeaveOutputUntouched) {
     auto bytes = image(bits, 129, 1, true);
     bytes.pop_back();
     save(bytes);
-    Bitmap bitmap(file, true);
+    OwnedBitmap bitmap(file, true);
     ASSERT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
     std::vector<uint8_t> raw(bitmap.getRowBytes()), gray(129, 0xa5), packed((129 + 3) / 4, 0xa5);
     const auto beforeGray = gray, beforePacked = packed;

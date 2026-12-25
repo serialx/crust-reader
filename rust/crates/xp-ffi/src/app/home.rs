@@ -3,7 +3,8 @@ extern crate alloc;
 use super::{
     abi, home_books,
     home_text::{PreparedTexts, Texts},
-    resources::{Bitmap, Buffer, Identity, Text},
+    home_thumbnail::Bitmap,
+    resources::{Buffer, Identity, Text},
     sync::ModelCell,
 };
 use alloc::vec::Vec;
@@ -692,7 +693,7 @@ impl PaintState {
                         continue;
                     }
                 }
-                if let Some(bitmap) = Bitmap::open(services, &path) {
+                if let Some(bitmap) = Bitmap::open(&path) {
                     let info = bitmap.info();
                     prepared.covers[index] = view::Cover {
                         width: info.width,
@@ -851,7 +852,7 @@ impl PaintContext<'_> {
                 &this.state.covers[index],
                 view::thumbnail_height(this.state.layout),
             ) {
-                if let Some(mut bitmap) = Bitmap::open(this.services, &path) {
+                if let Some(mut bitmap) = Bitmap::open(&path) {
                     bitmap.draw(rect, 0);
                 }
             }

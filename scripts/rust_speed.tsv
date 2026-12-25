@@ -44,6 +44,13 @@ xp-core/src/glyph/mod.rs	3.078248	3.029893	1.928799	0		pub fn shade(&mut self, x
 xp-core/src/glyph/mod.rs	31.80028	31.38183	27.78099	0		fn bitmap<const PACKED: bool, const PLACED: bool>(
 xp-core/src/glyph/mod.rs	9.678709	9.270755	5.562645	0		pub fn fill(&mut self, x: i32, y: i32, width: i32, height: i32, state: bool) {
 xp-core/src/glyph/source.rs	0.9943455	0.5895852	1.042233	0		pub unsafe fn resolve_record(&self, glyph: *const core::ffi::c_void) -> Option<Bitmap> {
+xp-core/src/image/bmp.rs	0	0	0	0	yes	pub fn span(
+xp-core/src/image/bmp.rs	0	0	0	0	yes	fn gray_span(&self, row: &[u8], first: usize, gray: &mut [u8]) {
+xp-core/src/image/bmp.rs	0	0	0	0	yes	pub fn next_row(&mut self, file: &mut impl File, packed: &mut [u8], row: &mut [u8]) -> Result {
+xp-core/src/image/bmp.rs	0	0	0	0	yes	fn quantize(&mut self, packed: &mut [u8], row: &[u8]) {
+xp-core/src/image/bmp.rs	0	0	0	0	yes	fn expand(&self, packed: &mut [u8], row: &[u8]) -> bool {
+xp-core/src/image/bmp/convert.rs	0	0	0	0	yes	fn blend(sums: &mut [u32], first: &[u8], second: &[u8], wy: u32) {
+xp-core/src/image/bmp/convert.rs	0	0	0	0	yes	fn gather(sums: &mut [u32], source: &[u8]) {
 xp-core/src/image/cache.rs	0.5364603	0.5139337	0.5363495	0		pub fn pack_row(out: &mut [u8], x0: i32, x1: i32, mut level: impl FnMut(usize) -> u8) {
 xp-core/src/image/mod.rs	0.1218459	0.1201891	0.1212946	0		fn quantize(gray: u8, delta: i32, dither: bool) -> u8 {
 xp-core/src/image/mod.rs	0.6202293	0.5836267	0.6294262	0		fn cache_line(&mut self, y: i32, out_y: i32, width: i32) {

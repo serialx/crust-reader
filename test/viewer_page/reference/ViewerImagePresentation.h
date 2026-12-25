@@ -1,3 +1,4 @@
+// The page of 6d07ff598. Only the hint painter is left out.
 #pragma once
 
 #include <Epub/converters/ImageToFramebufferDecoder.h>
@@ -5,8 +6,6 @@
 #include <Memory.h>
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-#include "components/ResidentImageFrame.h"
-
 using ViewerRows = decltype(&xp_viewer_packed_rows);
 
 struct PlacedSleepBitmap {
@@ -38,11 +37,11 @@ class ViewerImagePresentation {
   bool readPlacedBitmap(Bitmap&, const PlacedSleepBitmap&);
   void flattenCover(bool invert, int first, int end);
   void setPackedPixel(int x, int y, uint8_t level);
-  bool captureHints(ViewerRows rows, uint8_t flags, bool monoOnly = false);
   uint32_t imageGeneration() const;
   bool paintViewer(const XpGlyphTarget& target, uint8_t pass, ViewerRows rows) const;
   ResidentPixelOutput output;
   bool complete = false;
+  std::unique_ptr<uint8_t[]> hints[3];  // The test fills them.
 
  private:
   static constexpr int CHUNK = 8192, CHUNKS = 16, EDGE = 8;
@@ -54,8 +53,6 @@ class ViewerImagePresentation {
   bool invertPixels = false;
   int pixelBytes = 0, headerBytes = 0;
   std::unique_ptr<uint8_t[]> pixels[CHUNKS];
-  std::unique_ptr<uint8_t[]> hints[3];
-  bool rasterHints(ViewerRows rows, uint8_t flags, bool monoOnly);
   uint8_t* row(int y) const;
   static bool writeStream(void*, uint32_t, const uint8_t*, size_t);
   void paintImage(const XpGlyphTarget&, uint8_t pass, ViewerRows rows) const;

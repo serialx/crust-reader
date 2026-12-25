@@ -69,14 +69,6 @@ pub(super) struct Record {
     _reserved: [MaybeUninit<u32>; 3],
 }
 #[repr(C)]
-struct Image {
-    page: Raw,
-    rows: unsafe extern "C" fn(&xp_core::image::frame::Target, i32, i32, i32, i32, *const u8, u8),
-    hints: u8,
-    mono: bool,
-    mask: bool,
-}
-#[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub(super) struct Popup {
     message: *const u8,
@@ -218,42 +210,26 @@ struct Page {
 impl Drop for Page {
     fn drop(&mut self) {
         if !self.pixels.is_null() {
-            unsafe { (io().release.unwrap())(self.pixels) }
+            unsafe { pages::release(self.pixels) }
         }
     }
 }
 impl Page {
-    fn allocate(bitmap: Raw, size: &Size, enable: bool) -> Result<Self> {
-        let mut shortage = false;
-        let pixels = unsafe { (io().pack.unwrap())(bitmap, size, enable, &mut shortage) };
-        if pixels.is_null() {
-            return Err(error(shortage));
-        }
-        Ok(Self {
+    fn own(pixels: Raw, size: &Size) -> Self {
+        Self {
             pixels,
             gray: size.gray,
             absolute: size.absolute,
-        })
+        }
     }
     fn generation(&self) -> u32 {
-        unsafe { (io().generation.unwrap())(self.pixels) }
+        unsafe { pages::generation(self.pixels) }
     }
     fn take(&mut self) -> Raw {
         mem::replace(&mut self.pixels, ptr::null_mut())
     }
     fn hints(&mut self, hints: u8, mono: bool) -> bool {
-        unsafe {
-            prepare(
-                Prepare::Capture,
-                raw(&mut Image {
-                    page: self.pixels,
-                    rows: crate::image::xp_viewer_packed_rows,
-                    hints,
-                    mono,
-                    mask: true,
-                }),
-            )
-        }
+        unsafe { pages::hints(self.pixels, hints, mono) }
     }
 }
 #[inline(never)]
@@ -262,12 +238,12 @@ fn load(path: &[u8], cover: bool) -> Result<Page> {
         return reopen(path);
     }
     let mut size = probe(path, cover)?;
-    let page = Page::allocate(ptr::null_mut(), &size, false)?;
+    let page = Page::own(pages::empty(&size)?, &size);
     unsafe {
         images::viewer(
             path,
             &mut size,
-            ViewerOutput::Packed(page.pixels, io().write.unwrap()),
+            ViewerOutput::Packed(page.pixels, pages::write),
         )
         .map_err(error)?;
     }
@@ -275,13 +251,13 @@ fn load(path: &[u8], cover: bool) -> Result<Page> {
 }
 #[inline(never)]
 fn reopen(path: &[u8]) -> Result<Page> {
-    let mut file = Bitmap([MaybeUninit::uninit(); 104]);
+    let mut file = Bitmap::new();
     let mut size = size();
     let status = unsafe { file.open(path, &mut size, true) };
     if status != 0 {
         return Err(error(status == 3));
     }
-    Page::allocate(file.raw(), &size, false)
+    Ok(Page::own(pages::bitmap(&mut file, &size, false)?, &size))
 }
 
 #[inline(never)]
@@ -366,19 +342,6 @@ impl<'a> Underlay<'a> {
                         if !page.hints(self.flags, true) {
                             return false;
                         }
-                    } else {
-                        unsafe {
-                            prepare(
-                                Prepare::Capture,
-                                raw(&mut Image {
-                                    page: page.pixels,
-                                    rows: crate::image::xp_viewer_packed_rows,
-                                    hints: 0,
-                                    mono: true,
-                                    mask: false,
-                                }),
-                            );
-                        }
                     }
                     unsafe { Composed::over(page.take()) }
                 }
@@ -447,7 +410,7 @@ impl Screen {
     fn draw(&self, v: &mut Visit, mut parsed: Option<(&mut Bitmap, &Size)>) -> Result<()> {
         let mut attempt = |file: Option<(&mut Bitmap, &Size)>| -> Result<()> {
             let mut page = if let Some((file, size)) = file {
-                Page::allocate(file.raw(), size, true)?
+                Page::own(pages::bitmap(file, size, true)?, size)
             } else {
                 load(v.path.bytes(), false)?
             };
@@ -475,7 +438,7 @@ impl Screen {
         }
         release();
         if let Some((file, _)) = &mut parsed {
-            if !unsafe { (io().rewind)(file.raw()) } {
+            if !file.rewind() {
                 return Err(Error::Io);
             }
         }
@@ -558,7 +521,7 @@ impl Screen {
         if !bmp(v.path.bytes()) {
             return self.finish(v, None);
         }
-        let mut file = Bitmap([MaybeUninit::uninit(); 104]);
+        let mut file = Bitmap::new();
         let mut size = size();
         match unsafe { file.open(v.path.bytes(), &mut size, false) } {
             0 => {

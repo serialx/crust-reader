@@ -20,6 +20,14 @@ extern "C" void xp_image_rgb_span(const uint8_t* rgb, uint8_t* gray, size_t coun
   imageops::rgb24ToGraySpan(rgb, gray, count);
 }
 
+extern "C" void xp_image_bgr_span(const uint8_t* bgr, uint8_t* gray, size_t count) {
+  imageops::bgr24ToGraySpan(bgr, gray, count);
+}
+
+extern "C" void xp_image_index_span(const uint8_t* packed, uint8_t* indices, size_t count, uint8_t bits) {
+  imageops::unpackIndexSpan(packed, indices, count, static_cast<imageops::IndexDepth>(bits));
+}
+
 extern "C" void xp_image_level_band(const XpImageTarget* target, int x, int byte, int width, const uint8_t* rows,
                                     uint8_t valid) {
   const int step = target->orientation == 0 ? -target->stride : target->stride;

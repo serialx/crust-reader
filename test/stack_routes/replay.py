@@ -518,15 +518,12 @@ def home_services(functions, work):
     addresses = [int(line.split()[0], 16) for line in (work / "symbols.txt").read_text().splitlines()
                  if line.endswith(" " + root + "resources")]
     require(len(addresses) == 1, "Missing Home resources table")
-    words = _elf_words((work / "firmware.elf").read_bytes(), addresses[0], 21)
+    words = _elf_words((work / "firmware.elf").read_bytes(), addresses[0], 18)
     require(words, "Unreadable Home resources table")
     result = {}
     for field, index, signature, ordinal in (
         ("thumbnail_path", 13, "XpAppText, long, unsigned char (*)(void*, XpAppText), void*", 1),
-        ("bitmap_open", 14, "XpAppText", 3),
-        ("bitmap_info", 15, "void*", 1),
-        ("bitmap_close", 16, "void*", 2),
-        ("icon_draw", 20, "unsigned char, XpUiRect", 1),
+        ("icon_draw", 17, "unsigned char, XpUiRect", 1),
     ):
         target = root + f"{{lambda({signature})#{ordinal}}}::_FUN({signature})"
         require(target in functions and int(functions[target]["address"], 16) == words[index],
@@ -536,10 +533,10 @@ def home_services(functions, work):
 
 
 def home_icon_site(block, sites):
-    # bands/art.rs: record. The resource pointer loads word 20, and only the
+    # bands/art.rs: record. The resource pointer loads word 17, and only the
     # operands of the icon load between that and the register call. objdump can
     # append an address that it guessed from an earlier lui.
-    pattern = (r"\blw\s+(\w+),80\(\w+\)(?:\s+# [^\n]*)?\n"
+    pattern = (r"\blw\s+(\w+),68\(\w+\)(?:\s+# [^\n]*)?\n"
                r"(?:\w+:\s+\w+\s+(?:lw\s+(?!\1,)a[0-7],\d+\(\w+\)|(?:zext\.b|mv)\s+(?!\1,)a[0-7],\w+)\n){0,4}"
                r"(\w+):\s+\w+\s+jalr\s+\1$")
     pcs = [pc for _, pc in re.findall(pattern, block, re.M)]
@@ -1022,14 +1019,11 @@ def qualify(out, prefix, native=False, in_memory=False):
         art, own_leaf = app + "home::bands::art::record", app + "scene::list::leaves::draw"
         icon = home_icon_site(blocks[art], traces[art])
         for group in ("Home", list_frame.KIT):
-            edge(group, "xp_native_home_thumbnail_rows", one(app + "home_thumbnail::decode_cover_row"),
-                 "RustAppResources.cpp:121")
+            edge(group, one("<" + app + "home_thumbnail::Bitmap as ", "::rows"),
+                 one(app + "home_thumbnail::record::<", "{closure#0}"), "home_thumbnail.rs:")
             edge(group, app + "home_books::thumbnail", services["thumbnail_path"], "home_books.rs:442")
             edge(group, services["thumbnail_path"], "<xp_ffi::app::resources::Text>::receive::sink",
-                 "RustAppResources.cpp:247")
-            edge(group, "<xp_ffi::app::resources::Bitmap>::open", services["bitmap_open"], "resources.rs:267")
-            edge(group, art, services["bitmap_info"], "resources.rs:273")
-            edge(group, art, services["bitmap_close"], "resources.rs:279")
+                 "RustAppResources.cpp:223")
             joined_edges[group][art].add(services["icon_draw"])
             edge(group, own_leaf, app + "home::bands::art::detached", "scene/list/leaves.rs:")
         proof.append(dict(caller=art, target=services["icon_draw"], source="bands/art.rs:", pcs=icon))
@@ -1061,7 +1055,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         viewer.private(blocks)
         viewer_bridge, = arms[viewer.UNDERLAY]
         viewer_unused = viewer.packed(direct, viewer_edges)
-        edge(viewer.UNDERLAY, paint_rows, one("ViewerPage::logical("), "ListBandPresentation.cpp:217")
+        edge(viewer.UNDERLAY, paint_rows, "xp_viewer_page_logical", "ListBandPresentation.cpp:217")
         for painter in [n for n in frames if n.startswith("prepareConfirmationFrame(")
                         and n.endswith("::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")]:
             edge(viewer.UNDERLAY, stamp, painter, "ListBandPresentation.cpp:44")

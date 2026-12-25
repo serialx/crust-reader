@@ -1,4 +1,4 @@
-//! Home thumbnails use the native BMP decoder and a synchronous packed row loan.
+//! Home thumbnails take packed rows from the BMP reader one at a time.
 #[cfg(not(test))]
 mod paint;
 #[cfg(test)]
@@ -10,22 +10,93 @@ impl Bitmap {
 extern crate alloc;
 #[cfg(test)]
 use alloc::vec::Vec;
+#[cfg(test)]
 use core::ffi::c_void;
 #[cfg(test)]
 use xp_core::glyph::{GlyphTarget, Surface};
 use xp_ui::scene::Rect;
 
-use super::{abi::BitmapInfo, resources::Bitmap};
+use super::{abi::BitmapInfo, resources::Text};
+#[cfg(test)]
 type RowSink = unsafe extern "C" fn(*mut c_void, i32, *const u8);
+/// Screen line and packed two-bit pixels of one picture row.
+type Consume<'a> = &'a mut dyn FnMut(i32, &[u8]);
 
-extern "C" {
-    fn xp_native_home_thumbnail_rows(
-        bitmap: *mut c_void,
-        top: i32,
-        screen_height: i32,
-        context: *mut c_void,
-        row: RowSink,
-    ) -> bool;
+/// A cover file and its reader in one block.
+pub struct Bitmap {
+    owner: alloc::vec::Vec<crate::bitmap::OpenBitmap>,
+    parsed: bool,
+}
+
+impl Bitmap {
+    pub fn open(path: &Text) -> Option<Self> {
+        let name = if path.is_empty() {
+            c"".as_ptr().cast()
+        } else {
+            path.wire().data // Text keeps a NUL after its bytes.
+        };
+        let mut owner = alloc::vec::Vec::new();
+        owner.try_reserve_exact(1).ok()?;
+        // The block is reserved; it counts as filled only when the file is open.
+        unsafe {
+            if !crate::bitmap::OpenBitmap::open(owner.as_mut_ptr(), c"HOME", name, false, None) {
+                return None;
+            }
+            owner.set_len(1);
+        }
+        let parsed = owner[0].parse().is_ok();
+        Some(Self { owner, parsed })
+    }
+
+    pub fn info(&self) -> BitmapInfo {
+        let reader = &self.owner[0].reader;
+        BitmapInfo {
+            width: reader.width,
+            height: reader.height,
+            valid: self.parsed.into(),
+            one_bit: reader.one_bit().into(),
+            row_bytes: reader.file_bytes() as u16,
+        }
+    }
+
+    pub(super) fn file(&mut self) -> &mut crate::bitmap::OpenBitmap {
+        &mut self.owner[0]
+    }
+}
+
+trait Source {
+    fn rows(&mut self, top: i32, screen_height: i32, consume: Consume) -> bool;
+}
+
+impl Source for Bitmap {
+    fn rows(&mut self, top: i32, screen_height: i32, consume: Consume) -> bool {
+        let (reader, mut file) = self.file().split();
+        let (packed, bytes) = (reader.packed_bytes(), reader.file_bytes());
+        let Some(mut row) = xp_core::image::bmp::zeros(packed + bytes) else {
+            return false;
+        };
+        let (packed, bytes) = row.split_at_mut(packed);
+        for i in 0..reader.height {
+            let line = if reader.top_down {
+                i
+            } else {
+                reader.height - 1 - i
+            };
+            let y = top + line;
+            let below = y >= screen_height;
+            // A one-bit cover is always read to its end.
+            if below && reader.top_down && !reader.one_bit() {
+                break;
+            }
+            if reader.next_row(&mut file, packed, bytes).is_err() {
+                return false;
+            }
+            if !below || reader.one_bit() {
+                consume(y, packed);
+            }
+        }
+        true
+    }
 }
 
 #[cfg(test)]
@@ -176,15 +247,10 @@ pub(super) unsafe fn record(
         stride: (stride * 8) as i32,
         prefix: i32::from(prefix),
         orientation,
-        source_width: width,
     };
-    let ok = xp_native_home_thumbnail_rows(
-        bitmap.handle(),
-        decode.crop.y,
-        i32::from(screen.h),
-        core::ptr::from_mut(&mut decode).cast(),
-        decode_cover_row,
-    );
+    let ok = bitmap.rows(decode.crop.y, i32::from(screen.h), &mut |y, packed| {
+        decode.row(y, packed)
+    });
     if ok {
         save(native, decode.ink);
     }
@@ -198,32 +264,32 @@ struct CoverRows<'a> {
     stride: i32,
     prefix: i32,
     orientation: u8,
-    source_width: usize,
 }
 
 #[cfg(feature = "display-uc8253")]
-unsafe extern "C" fn decode_cover_row(context: *mut c_void, y: i32, packed: *const u8) {
-    let d = &mut *context.cast::<CoverRows>();
-    let w = d.crop.width as i32;
-    let h = (d.crop.size / d.crop.stride) as i32;
-    let y = y - d.crop.top;
-    if !(0..h).contains(&y) {
-        return;
-    }
-    // Walk one logical BMP row in the final native mask. Stride is in bits.
-    let (start, step) = match d.orientation {
-        0 => ((w - 1) * d.stride + y, -d.stride),
-        1 => ((h - 1 - y) * d.stride + w - 1, -1),
-        2 => (h - 1 - y, d.stride),
-        _ => (y * d.stride, 1),
-    };
-    let mut bit = start + d.prefix;
-    let row = core::slice::from_raw_parts(packed, d.source_width.div_ceil(4));
-    for sx in d.crop.source_x..d.crop.source_x + d.crop.width {
-        if (row[sx / 4] >> (6 - 2 * (sx % 4))) & 3 != 3 {
-            d.ink[bit as usize / 8] |= 0x80 >> (bit & 7);
+impl CoverRows<'_> {
+    fn row(&mut self, y: i32, row: &[u8]) {
+        let d = self;
+        let w = d.crop.width as i32;
+        let h = (d.crop.size / d.crop.stride) as i32;
+        let y = y - d.crop.top;
+        if !(0..h).contains(&y) {
+            return;
         }
-        bit += step;
+        // Walk one logical BMP row in the final native mask. Stride is in bits.
+        let (start, step) = match d.orientation {
+            0 => ((w - 1) * d.stride + y, -d.stride),
+            1 => ((h - 1 - y) * d.stride + w - 1, -1),
+            2 => (h - 1 - y, d.stride),
+            _ => (y * d.stride, 1),
+        };
+        let mut bit = start + d.prefix;
+        for sx in d.crop.source_x..d.crop.source_x + d.crop.width {
+            if (row[sx / 4] >> (6 - 2 * (sx % 4))) & 3 != 3 {
+                d.ink[bit as usize / 8] |= 0x80 >> (bit & 7);
+            }
+            bit += step;
+        }
     }
 }
 

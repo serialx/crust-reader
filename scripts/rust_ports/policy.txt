@@ -99,7 +99,7 @@ import XP_NETWORK_MODES_PHYSICAL # Layout, visible translation keys and masks an
 # Buffered builds only: XP_HEADER_SERVICES lends theme geometry, HAL state and device callbacks, converts local time and records the back hit.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
-import XP_VIEWER_PHYSICAL # Inline BMP file, bitmap reader, packed pixels, sleep-image file writes, mode and gesture facts. No Rust targets.
+import XP_VIEWER_PHYSICAL # Inline sleep-image file writes, page size, buffered drawing, mode and gesture facts. No Rust targets.
 import XP_FILES_PHYSICAL # Inline HAL directory handles, native sort, gesture and popup widget state, icon and layout facts. No Rust targets.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open and stat, sleep image cache invalidation and diagnostics. No Rust targets.
@@ -263,8 +263,17 @@ owned xp_native_definition_band_sample xp_hal_power_battery DICTIONARY-RESULT # 
 import xp_native_definition_band_drop # Drops the temporary header and any owned plain line page.
 # X3 Home and list presentation.
 rustslot Home.PresentationSource.replay xp_home_replay # Home lends the current receipt for each visit or capture under the render lock until forget or navigation handoff.
-import xp_native_home_thumbnail_rows # The native Bitmap owns BMP row conversion and lends one packed row at a time.
-callback xp_native_home_thumbnail_rows # Home consumes each borrowed decoded BMP row synchronously during preparation.
+import xp_native_bitmap_byte # Read one header byte of the BMP file with EOF preserved.
+import xp_native_bitmap_close # Close and destroy the BMP file inside the Rust record.
+import xp_native_bitmap_is_open # The BMP file is open.
+import xp_native_bitmap_levels # Borrow the gray levels of the active panel for one conversion.
+import xp_native_bitmap_log # Write a diagnostic of the BMP reader or converter.
+import xp_native_bitmap_open # Construct and open the BMP file inside the Rust record.
+import xp_native_bitmap_read # Read BMP bytes through HalFile.
+import xp_native_bitmap_seek # Move in the BMP file.
+import xp_native_bitmap_size # Length of the BMP file.
+import xp_native_bitmap_skip # Move forward in the BMP file.
+import xp_native_bitmap_write # Write converted BMP bytes through HalFile.
 owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 import xp_native_menu_forget # Drop the menu source before its command arena is reused or freed.
 import XP_STARTUP # Static branding, geometry, RTC panic reason, logs, render wait and receipt release. No Rust targets.
@@ -804,14 +813,9 @@ callback xp_native_sleep_png # Lend the existing PNG decoder services for one pr
 import xp_native_replay_publish # Make the sleep owner, a reader page or the viewer record the source of the screen under the render guard.
 import xp_native_sleep_abandon # Abort a rejected resident transfer through the existing display HAL.
 import xp_native_sleep_bezel # Read the oriented visible insets and active corner radius.
-import xp_native_sleep_bitmap # Parse an open HAL bitmap with the requested thresholds and report its header.
-import xp_native_sleep_bitmap_drop # Release bitmap row windows before closing the file.
-import xp_native_sleep_byte # Read one byte with EOF preserved.
 import xp_native_sleep_capture # Freeze the current source under the existing render guard. Transfer ownership once.
 import xp_native_sleep_codec # Open the source-cover codec on the already resolved book and cache paths.
 import xp_native_sleep_codec_drop # Close the temporary book codec before opening the cover image.
-import xp_native_sleep_complete # Check the cached bitmap has all advertised rows.
-import xp_native_sleep_convert # Use the original BMP converter on two borrowed files.
 import xp_native_sleep_cycle # Borrow the selected cycle words in APP_STATE for synchronous history updates.
 import xp_native_sleep_directory # Open a directory with Storage.open.
 import xp_native_sleep_displayed # Read the source identity under the render guard after exit.
@@ -828,13 +832,11 @@ import xp_native_sleep_name # Copy the current directory entry name into a bound
 import xp_native_sleep_next # Open the next directory entry with an independent file lifetime.
 import xp_native_sleep_normalize # Set display inversion off.
 import xp_native_sleep_orientation # Set the renderer orientation without translating a reader setting.
+import xp_native_sleep_panel # Panel size in its own orientation, for the cover converter.
 import xp_native_sleep_png # Borrow the PNG converter read, target and yield functions through one decode.
 import xp_native_sleep_png_drop # Return the borrowed PNG file before closing it.
 import xp_native_sleep_product # Borrow the build-time product title.
 import xp_native_sleep_random # Use the Arduino exclusive upper bound for the sleep cycle.
-import xp_native_sleep_read_row # Read the next packed row using the HAL bitmap decoder.
-import xp_native_sleep_seek_row # Reposition an undithered cover decoder.
-import xp_native_sleep_skip # Advance by the overlay header padding.
 import xp_native_sleep_swap # Park or restore the idle resident transfer without submitting it.
 import xp_native_sleep_unpublish # Clear only the direct presentation loan belonging to this entry.
 import xp_native_sleep_vcom # Refresh VCOM on USB after the popup.

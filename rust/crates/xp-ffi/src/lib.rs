@@ -9,6 +9,7 @@ mod display_source;
 mod display;
 
 mod bidi;
+mod bitmap;
 mod ble;
 #[cfg(not(target_has_atomic = "ptr"))]
 mod ble_atomic;

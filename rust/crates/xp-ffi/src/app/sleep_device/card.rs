@@ -2,6 +2,7 @@
 //! EPUB file leaves own the same HAL handles used by the bitmap decoder.
 use super::super::alloc::vec::Vec;
 use super::*;
+use crate::bitmap::{panel_levels, Hal, Reader};
 use app::{
     abi,
     epub::{abi::XpEpubLeaves, book_owner::sleep as book},
@@ -16,30 +17,18 @@ use core::{
     mem::MaybeUninit,
     ptr::{self, NonNull},
 };
+use xp_core::image::bmp::File as _;
 
 extern "C" {
     fn xp_native_sleep_directory(path: *const u8) -> Raw;
     fn xp_native_sleep_next(dir: Raw) -> Raw;
     fn xp_native_sleep_is_directory(file: Raw) -> bool;
     fn xp_native_sleep_name(file: Raw, name: *mut u8, size: usize);
-    fn xp_native_sleep_skip(file: Raw, bytes: u32);
-    fn xp_native_sleep_byte(file: Raw) -> i32;
     fn xp_native_sleep_modified(file: Raw) -> u32;
     fn xp_native_sleep_random(bound: u32) -> u32;
     fn xp_native_sleep_cycle(overlay: bool) -> *mut Cycle;
     fn xp_native_sleep_gray_tag() -> *const core::ffi::c_char;
-    fn xp_native_sleep_bitmap(
-        file: Raw,
-        dither: bool,
-        thresholds: bool,
-        h: *mut art::Header,
-        native: *mut bool,
-    ) -> Raw;
-    fn xp_native_sleep_bitmap_drop(bitmap: Raw);
-    fn xp_native_sleep_complete(bitmap: Raw) -> bool;
-    fn xp_native_sleep_seek_row(bitmap: Raw, row: i32) -> bool;
-    fn xp_native_sleep_read_row(bitmap: Raw, dest: *mut u8, scratch: *mut u8) -> bool;
-    fn xp_native_sleep_convert(file: Raw, out: Raw, crop: bool, original: bool) -> bool;
+    fn xp_native_sleep_panel(width: *mut u16, height: *mut u16);
     fn xp_native_sleep_codec(path: *const u8, cache: *const u8) -> Raw;
     fn xp_native_sleep_codec_drop(codec: Raw);
     fn xp_native_sleep_png(file: Raw, out: *mut crate::png::Services) -> Raw;
@@ -52,7 +41,8 @@ fn text(path: &CStr) -> abi::Text {
 pub(super) struct File {
     leaves: &'static XpEpubLeaves,
     raw: Raw,
-    pub(super) bitmap: Raw,
+    /// One reader, or none before `parse` and after `release_probe`.
+    bitmap: Vec<Reader>,
     png: Raw,
     header: art::Header,
 }
@@ -61,10 +51,28 @@ impl File {
         (!raw.is_null()).then_some(raw).map(|raw| Self {
             leaves,
             raw,
-            bitmap: ptr::null_mut(),
+            bitmap: Vec::new(),
             png: ptr::null_mut(),
             header: Default::default(),
         })
+    }
+    fn hal(&self) -> Hal {
+        // SAFETY: this record owns the handle; each call ends before the next use.
+        unsafe { Hal::new(self.raw) }
+    }
+    fn reader(&mut self) -> Paint<(&mut Reader, Hal)> {
+        let file = self.hal();
+        Ok((self.bitmap.first_mut().ok_or(Refused)?, file))
+    }
+    #[cfg(not(feature = "band-only"))]
+    pub(super) fn lend(&mut self) -> Paint<(*mut Reader, Raw)> {
+        let file = self.raw;
+        Ok((ptr::from_mut(self.reader()?.0), file))
+    }
+    #[cfg(not(feature = "band-only"))]
+    pub(super) fn rewind(&mut self) -> Paint {
+        let (reader, mut file) = self.reader()?;
+        reader.rewind(&mut file).map_err(|_| Refused)
     }
     fn finish(&mut self) -> bool {
         self.release_probe();
@@ -118,10 +126,10 @@ impl Input for File {
         unsafe { (self.leaves.file_seek)(self.raw, at) != 0 }
     }
     fn skip(&mut self, bytes: u32) {
-        unsafe { xp_native_sleep_skip(self.raw, bytes) }
+        self.hal().skip(bytes)
     }
     fn byte(&mut self) -> Option<u8> {
-        unsafe { xp_native_sleep_byte(self.raw) }.try_into().ok()
+        self.hal().byte()
     }
     fn read(&mut self, dest: &mut [u8]) -> usize {
         unsafe { (self.leaves.file_read)(self.raw, dest.as_mut_ptr(), dest.len() as u32) }.max(0)
@@ -131,26 +139,32 @@ impl Input for File {
 impl Picture for File {
     fn parse(&mut self, source: art::Source) -> Paint<bool> {
         self.release_probe();
-        let mut native = false;
-        self.bitmap = unsafe {
-            xp_native_sleep_bitmap(
-                self.raw,
-                matches!(source, art::Source::Original { .. }),
-                source == art::Source::Original { thresholds: true },
-                &mut self.header,
-                &mut native,
-            )
+        let panel = (source == art::Source::Original { thresholds: true }).then(panel_levels);
+        let dithering = matches!(source, art::Source::Original { .. });
+        self.bitmap = Reader::owned(dithering, panel).ok_or(Refused)?;
+        let (reader, mut file) = self.reader()?;
+        if reader.parse(&mut file).is_err() {
+            self.release_probe();
+            return Err(Refused);
+        }
+        let native = reader.native;
+        self.header = art::Header {
+            width: reader.width,
+            height: reader.height,
+            bpp: reader.bpp,
+            top_down: reader.top_down,
+            row_bytes: reader.file_bytes(),
+            gray: reader.gray(),
         };
-        (!self.bitmap.is_null()).then_some(native).ok_or(Refused)
+        Ok(native)
     }
     fn complete(&self) -> bool {
-        unsafe { xp_native_sleep_complete(self.bitmap) }
+        self.bitmap
+            .first()
+            .is_some_and(|reader| reader.complete(&mut self.hal()))
     }
     fn release_probe(&mut self) {
-        if !self.bitmap.is_null() {
-            unsafe { xp_native_sleep_bitmap_drop(self.bitmap) }
-            self.bitmap = ptr::null_mut()
-        }
+        self.bitmap = Vec::new();
     }
     fn identity(&self) -> (usize, u32) {
         unsafe {
@@ -166,19 +180,14 @@ impl Bitmap for File {
         self.header
     }
     fn seek_undithered(&mut self, row: i32) -> Paint {
-        unsafe { xp_native_sleep_seek_row(self.bitmap, row) }
-            .then_some(())
-            .ok_or(Refused)
+        let (reader, mut file) = self.reader()?;
+        reader.seek_row(&mut file, row).then_some(()).ok_or(Refused)
     }
     fn next(&mut self, packed: &mut [u8], scratch: &mut [u8]) -> Paint {
-        if packed.len() < (self.header.width as usize).div_ceil(4)
-            || scratch.len() < self.header.row_bytes
-        {
-            return Err(Refused);
-        }
-        unsafe { xp_native_sleep_read_row(self.bitmap, packed.as_mut_ptr(), scratch.as_mut_ptr()) }
-            .then_some(())
-            .ok_or(Refused)
+        let (reader, mut file) = self.reader()?;
+        reader
+            .next_row(&mut file, packed, scratch)
+            .map_err(|_| Refused)
     }
 }
 pub(super) struct Card<'a>(pub(super) &'a App);
@@ -238,7 +247,17 @@ unsafe impl Storage for Card<'_> {
         })
     }
     fn convert(&self, file: &mut File, out: &mut File, crop: bool, original: bool) -> bool {
-        unsafe { xp_native_sleep_convert(file.raw, out.raw, crop, original) }
+        let (mut width, mut height) = (0, 0);
+        unsafe { xp_native_sleep_panel(&mut width, &mut height) };
+        // Portrait, as for book covers.
+        crate::bitmap::convert(
+            file.hal(),
+            out.hal(),
+            (height, width),
+            crop,
+            original.then(panel_levels),
+            self.0.runtime.delay_ms,
+        )
     }
     fn close(&self, mut file: File) -> bool {
         file.finish()

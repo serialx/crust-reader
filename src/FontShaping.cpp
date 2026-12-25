@@ -198,6 +198,8 @@ extern "C" const char* xp_native_shape(void* storage, Source* source, const char
 
 extern "C" void xp_native_shape_drop(void* storage) { std::destroy_at(static_cast<std::string*>(storage)); }
 
+extern "C" void xp_native_shape_language(const char* bcp47) { ComplexShaper::setDocumentLanguage(bcp47); }
+
 extern "C" void xp_native_shape_scope(bool begin) {
   std::lock_guard<std::recursive_mutex> lock(ComplexShaper::mutex());
   if (begin) {

@@ -542,6 +542,8 @@ impl ReaderSection {
             return false;
         };
         build.configure(toc, unsafe { leaves.hyphen_language(language.wire()) });
+        #[cfg(feature = "complex-shaping")]
+        crate::font_registry::shape_language(&language);
         drop(language);
         // Publish ownership before begin: begin failure follows abandon, including old-cache removal.
         unsafe {

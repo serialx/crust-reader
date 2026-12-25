@@ -13,7 +13,6 @@ crate-type = ["staticlib"]
 [features]
 psram = []
 vector-fonts = []
-two-level-nesting = ["xp-shape/two-level-nesting"]
 
 [dependencies]
 xp-core = { path = "../../../rust/crates/xp-core" }

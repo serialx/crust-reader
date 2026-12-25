@@ -68,8 +68,9 @@ with tempfile.TemporaryDirectory(prefix="crosspoint-image-ops-") as directory:
     root = HERE.parents[1]
     objects = []
     for source in [root / "lib/GfxRenderer/ImagePackedWriter.cpp", SRC / "TilePlanes.cpp",
-                   SRC / "BayerDither.cpp", SRC / "Rgb24.cpp", HERE / "tile_planes_model.cpp",
-                   HERE / "image_ops_model.cpp", HERE / "rgb24_model.cpp"]:
+                   SRC / "BayerDither.cpp", SRC / "Rgb24.cpp", SRC / "Indexed.cpp",
+                   HERE / "tile_planes_model.cpp", HERE / "image_ops_model.cpp", HERE / "rgb24_model.cpp",
+                   HERE / "indexed_model.cpp"]:
         obj = Path(directory) / (source.stem + ".o")
         includes = [INCLUDE, root / "test/chapter_html_slim_parser/stubs", root / "lib/Memory",
                     root / "rust/crates/xp-ffi/include"]

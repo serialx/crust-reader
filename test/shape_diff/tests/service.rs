@@ -16,7 +16,10 @@ use std::{
     ptr::NonNull,
     rc::Rc,
     slice,
-    sync::{Mutex, MutexGuard},
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Mutex, MutexGuard,
+    },
 };
 use xp_shape::{
     cache::hash,
@@ -46,8 +49,11 @@ extern "C" {
 }
 
 static LOCK: Mutex<()> = Mutex::new(());
+/// C++ shapers alive in all tests. They share one glyph buffer, one run cache and their faces.
+static SERVICES: AtomicUsize = AtomicUsize::new(0);
 
-/// The global C++ state in its first condition.
+/// The global C++ state in its first condition. Declare it before every `CxxService`, so that it
+/// is dropped after them: a shaper that is left gives its large buffer to the next test.
 struct Cxx(#[allow(dead_code)] MutexGuard<'static, ()>);
 
 impl Cxx {
@@ -63,6 +69,15 @@ impl Cxx {
         clock(0);
         flash(true);
         unsafe { service_budget(LIMITS.budget) };
+    }
+}
+
+impl Drop for Cxx {
+    fn drop(&mut self) {
+        if !std::thread::panicking() {
+            let left = SERVICES.load(Ordering::SeqCst);
+            assert_eq!(left, 0, "C++ shapers outlive the lock");
+        }
     }
 }
 
@@ -92,6 +107,7 @@ struct CxxService(NonNull<ServiceData>);
 impl CxxService {
     fn new(font: &[u8], key: u32, scale: u32) -> Self {
         let service = unsafe { service_new(font.as_ptr(), font.len() as u32, key, scale) };
+        SERVICES.fetch_add(1, Ordering::SeqCst);
         Self(NonNull::new(service).unwrap())
     }
     fn shape(&self, text: &CStr) -> Option<Vec<u8>> {
@@ -105,6 +121,7 @@ impl CxxService {
 impl Drop for CxxService {
     fn drop(&mut self) {
         unsafe { service_free(self.0.as_ptr()) };
+        SERVICES.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -462,7 +479,7 @@ fn corpus_matches() {
 /// Three fonts in turn, where two or eight faces fit, and repeated texts from the cache.
 #[test]
 fn fonts_in_turn_match() {
-    let cxx = Cxx::lock();
+    let _cxx = Cxx::lock();
     let fonts = layout_fonts();
     let mut rust = Shaping::<Device>::new();
     let mut out = Bytes::new();
@@ -503,7 +520,6 @@ fn fonts_in_turn_match() {
     drop(rust);
     assert_eq!(BLOCKS.get(), 0, "a block was not freed");
     assert!(MAPPED.with_borrow(Vec::is_empty), "a table stayed mapped");
-    drop(cxx);
 }
 
 /// A run longer than the glyph buffer, when the heap refuses a larger one: both shape it in the

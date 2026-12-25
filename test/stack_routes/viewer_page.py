@@ -46,7 +46,7 @@ def native(one):
         release=one("ListBandPresentation::releaseDetachedRows(", "#1}::_FUN(void*)"),
         bytes=one("ListBandPresentation::releaseDetachedRows(", "#3}::_FUN(void*)"),
         detach=one("ListBandPresentation::releaseDetachedRows("), restore="ListBandPresentation::restorePopups()",
-        capture=one("ViewerImagePresentation::captureHints("),
+        capture=one("viewer::captureHints("),
         scene=one("viewer::(anonymous namespace)::composeScene("),
         list=one("viewer::(anonymous namespace)::compose("))
 

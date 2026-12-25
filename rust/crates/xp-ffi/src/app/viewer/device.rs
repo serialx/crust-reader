@@ -11,6 +11,7 @@ use crate::{
         files::device::Card,
         ActivityResult, Owner,
     },
+    bitmap::{panel_levels, OpenBitmap, Reader},
     page_render::images::{self, ViewerOutput, ViewerSize as Size},
 };
 use core::{
@@ -26,6 +27,13 @@ use xp_ui::scene::{Rect, Refresh};
 mod bands;
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 mod composed;
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+use super::super::{sleep_art, viewer_page as page};
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+#[path = "pack.rs"]
+mod pack;
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+mod pages;
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 mod passes;
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
@@ -66,7 +74,8 @@ mod panel {
         freeink_x3_abandon_band()
     }
     pub(super) unsafe fn raster(page: Raw, target: &GlyphTarget, pass: u8) -> bool {
-        (io().paint.unwrap())(page, target, pass)
+        (*page.cast::<page::Page>()).paint(target, pass);
+        true
     }
 }
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
@@ -90,18 +99,17 @@ mod physical {
         page.assume_init().glyphs
     }
     pub(super) unsafe fn raster(page: Raw, target: &GlyphTarget) -> bool {
-        (io().paint.unwrap())(page, target, 0)
+        page::logical(page, target)
     }
     pub(super) unsafe fn release(page: Raw) {
-        (io().release.unwrap())(page)
+        page::release(page)
     }
 }
 #[cfg(not(feature = "band-only"))]
 mod buffered;
 mod diagnostic;
 type Raw = *mut c_void;
-type Result<T> = core::result::Result<T, Error>;
-type Write = unsafe extern "C" fn(Raw, u32, *const u8, usize) -> bool;
+type Result<T, E = Error> = core::result::Result<T, E>;
 #[repr(C)]
 struct Leaves {
     overlay: unsafe extern "C" fn() -> bool,
@@ -112,15 +120,8 @@ struct Leaves {
     publish: unsafe extern "C" fn(&Size, *mut bool, *mut bool) -> bool,
     cleanup: unsafe extern "C" fn(bool),
     fit: unsafe extern "C" fn(&mut Size, bool),
-    open: unsafe extern "C" fn(Raw, *const u8, &mut Size, bool) -> u8,
-    close: unsafe extern "C" fn(Raw),
-    rewind: unsafe extern "C" fn(Raw) -> bool,
-    draw: Option<unsafe extern "C" fn(Raw, &Size) -> bool>,
-    pack: Option<unsafe extern "C" fn(Raw, &Size, bool, *mut bool) -> Raw>,
-    write: Option<Write>,
-    generation: Option<unsafe extern "C" fn(Raw) -> u32>,
-    release: Option<unsafe extern "C" fn(Raw)>,
-    paint: Option<unsafe extern "C" fn(Raw, &xp_core::glyph::GlyphTarget, u8) -> bool>,
+    measured: unsafe extern "C" fn() -> bool,
+    draw: Option<unsafe extern "C" fn(Raw, *mut Reader, &Size) -> bool>,
 }
 extern "C" {
     static XP_VIEWER_PHYSICAL: Leaves;
@@ -163,32 +164,72 @@ fn error(shortage: bool) -> Error {
     }
 }
 
-#[repr(align(8))]
-struct Bitmap([MaybeUninit<usize>; 104]);
+/// One BMP with its file. It opens in place, so it needs no second block.
+struct Bitmap {
+    slot: MaybeUninit<OpenBitmap>,
+    open: bool,
+}
 impl Bitmap {
-    fn raw(&mut self) -> Raw {
-        self.0.as_mut_ptr().cast()
-    }
-    unsafe fn open(&mut self, path: &[u8], size: &mut Size, dither: bool) -> u8 {
-        let status = (io().open)(self.raw(), path.as_ptr(), size, dither);
-        if status == 0 {
-            let screen = application::startup::layout(app(), 5).screen;
-            let pos = boot::placement(
-                size.width,
-                size.height,
-                screen.w.into(),
-                screen.h.into(),
-                false,
-            );
-            size.x = pos.x;
-            size.y = pos.y;
+    fn new() -> Self {
+        Self {
+            slot: MaybeUninit::uninit(),
+            open: false,
         }
-        status
+    }
+    fn get(&mut self) -> Option<&mut OpenBitmap> {
+        // SAFETY: `open` is set only after the slot is complete.
+        self.open.then(|| unsafe { self.slot.assume_init_mut() })
+    }
+    fn load(&mut self, path: &[u8], size: &mut Size, dither: bool) -> Result<(), u8> {
+        let panel = (size.absolute && unsafe { (io().measured)() }).then(panel_levels);
+        self.open = unsafe {
+            OpenBitmap::open(self.slot.as_mut_ptr(), c"BMP", path.as_ptr(), dither, panel)
+        };
+        let file = self.get().ok_or(1)?;
+        file.parse()
+            .map_err(|e| if e.is_memory() { 3 } else { 2 })?;
+        size.width = file.reader.width;
+        size.height = file.reader.height;
+        size.gray = file.reader.gray();
+        Ok(())
+    }
+    /// 0 open, 1 no file, 2 invalid, 3 shortage. `path` ends with a zero byte.
+    unsafe fn open(&mut self, path: &[u8], size: &mut Size, dither: bool) -> u8 {
+        if let Err(status) = self.load(path, size, dither) {
+            return status;
+        }
+        let screen = application::startup::layout(app(), 5).screen;
+        let pos = boot::placement(
+            size.width,
+            size.height,
+            screen.w.into(),
+            screen.h.into(),
+            false,
+        );
+        size.x = pos.x;
+        size.y = pos.y;
+        0
+    }
+    fn rewind(&mut self) -> bool {
+        self.get().is_some_and(|file| {
+            let (reader, mut file) = file.split();
+            reader.rewind(&mut file).is_ok()
+        })
+    }
+    #[cfg(not(feature = "band-only"))]
+    fn draw(&mut self, size: &Size) -> bool {
+        let (Some(file), Some(draw)) = (self.get(), io().draw) else {
+            return false;
+        };
+        let (reader, file) = file.lend();
+        unsafe { draw(file, reader, size) }
     }
 }
 impl Drop for Bitmap {
     fn drop(&mut self) {
-        unsafe { (io().close)(self.raw()) }
+        if self.open {
+            unsafe { self.slot.assume_init_drop() }
+        }
     }
 }
 fn size() -> Size {

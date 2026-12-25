@@ -2,6 +2,7 @@
 
 #include "lib/GfxRenderer/BitmapHelpers.h"
 #include "lib/GfxRenderer/ImagePlane.h"
+#include "test/bmp_to_bmp/reference/Ditherers.h"
 
 namespace {
 thread_local int rowAllocationToFail = -1;

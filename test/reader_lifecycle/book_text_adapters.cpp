@@ -121,14 +121,6 @@ void emit(Event, const Var* vars, size_t size) {
     if (std::string_view(vars[i].name) == "book" || std::string_view(vars[i].name) == "document") read(vars[i].value);
 }
 }  // namespace pluginevents
-enum class BmpReaderError { Ok };
-struct BitmapReader {
-  HalFile file;
-  struct Bitmap {
-    BmpReaderError parseHeaders() { return BmpReaderError::Ok; }
-  } bitmap;
-  bool parsed;
-};
 // ACTUAL_TEXT_ADAPTERS
 static void verify(XpAppText value, const std::string& bytes) {
   const auto expected = bytes.substr(0, bytes.find('\0'));
@@ -171,9 +163,6 @@ static void verify(XpAppText value, const std::string& bytes) {
       1);
   check([&] { app_recent_missing(value); }, 1);
   check([&] { app_path_exists(value); }, 1);
-  reads.clear();
-  delete static_cast<BitmapReader*>(app_bitmap_open(value));
-  assert(reads == std::vector<std::string>({"HOME", expected}));
   check([&] { app_header_draw({}, value, {}, 0); }, 1);
   check([&] { app_popup_draw(value); }, 1);
   check(

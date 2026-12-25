@@ -9,6 +9,23 @@ mod protocol;
 mod sync {
     pub(crate) use super::protocol;
 }
+#[path = "../../../rust/crates/xp-ffi/src/bitmap.rs"]
+mod bitmap;
+#[path = "../../../rust/crates/xp-ffi/src/image.rs"]
+mod image;
+#[path = "../../../rust/crates/xp-ffi/src/png.rs"]
+mod png;
+/// This fixture opens no BMP file.
+mod bitmap_file {
+    macro_rules! absent {
+        ($($name:ident)*) => { $(
+            #[no_mangle]
+            extern "C" fn $name() { panic!(concat!("unexpected ", stringify!($name), " in Home")) }
+        )* };
+    }
+    absent!(xp_native_bitmap_byte xp_native_bitmap_close xp_native_bitmap_is_open xp_native_bitmap_log
+        xp_native_bitmap_open xp_native_bitmap_read xp_native_bitmap_seek xp_native_bitmap_skip);
+}
 #[path = "../../../rust/crates/xp-ffi/src/ble.rs"]
 mod ble;
 #[path = "../../../rust/crates/xp-ffi/src/ble_runtime.rs"]

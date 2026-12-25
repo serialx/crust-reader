@@ -1,4 +1,3 @@
-#include <Bitmap.h>
 #include <ImageOpsConfig.h>
 #include <gtest/gtest.h>
 
@@ -8,6 +7,9 @@
 #include <memory>
 #include <string>
 #include <vector>
+
+#include "OwnedBitmap.h"
+#include "reference/Ditherers.h"
 
 #if defined(BMP_ROW_TEST_FULL) || CONFIG_IDF_TARGET_ESP32S3
 static_assert(CROSSPOINT_ACCELERATED_IMAGES == 1);
@@ -76,7 +78,7 @@ class BitmapPackedRowTest : public ::testing::Test {
   void check(int bits, int width, int height, bool topDown, const Palette& palette, bool dithering) {
     const auto bytes = image(bits, width, height, topDown, palette);
     save(bytes);
-    Bitmap bitmap(file, dithering);
+    OwnedBitmap bitmap(file, dithering);
     ASSERT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
     const int outputBytes = (width + 3) / 4;
     const int offset = 54 + palette.size() * 4;
@@ -111,7 +113,7 @@ class BitmapPackedRowTest : public ::testing::Test {
     const auto& palette = NON_NATIVE_PALETTE;
     const auto bytes = image(bits, width, HEIGHT, topDown, palette);
     save(bytes);
-    Bitmap bitmap(file, dithering, originalThresholds);
+    OwnedBitmap bitmap(file, dithering, originalThresholds);
     ASSERT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
     AtkinsonDitherer reference(width, originalThresholds);
     ASSERT_TRUE(reference.isValid());
@@ -217,7 +219,7 @@ TEST_F(BitmapPackedRowTest, ShortReadDoesNotAdvanceDithering) {
   auto truncated = image(4, width, height, true, palette);
   truncated.pop_back();
   save(truncated);
-  Bitmap bitmap(file, true);
+  OwnedBitmap bitmap(file, true);
   ASSERT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
   AtkinsonDitherer reference(width, false);
   ASSERT_TRUE(reference.isValid());

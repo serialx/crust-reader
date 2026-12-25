@@ -85,6 +85,38 @@ impl Placed {
         self.width != h.width || self.height != h.height || self.cropped
     }
 
+    /// Bit `i` is set if source column `i` starts a new screen column.
+    #[inline(never)]
+    fn advances(&self, columns: usize, bits: &mut [u8; 256]) {
+        let mut last = 0;
+        for i in 1..columns {
+            let x = (i as f32 * self.scale) as i32;
+            if x != last {
+                bits[i / 8] |= 1 << (i % 8);
+            }
+            last = x;
+        }
+    }
+
+    /// Screen row of file row `i`, before `y` is added. None ends the read.
+    #[inline(never)]
+    fn line(&self, h: &Header, i: i32) -> Option<i32> {
+        let logical = if h.top_down { i } else { h.height - 1 - i };
+        let dy = floor((logical - self.top) as f32 * self.scale);
+        (self.fast(h) || !h.top_down || dy < self.end).then_some(dy)
+    }
+
+    /// An uncropped one-bit picture is read to its end.
+    fn fast(&self, h: &Header) -> bool {
+        h.bpp == 1 && !self.cropped
+    }
+
+    /// The row has pixels on the screen.
+    #[inline(never)]
+    fn shown(&self, h: &Header, i: i32, dy: i32) -> bool {
+        i >= self.top && dy >= 0 && dy < self.height && (self.fast(h) || dy < self.end)
+    }
+
     // Starts at file row `next`. If `put` stops the read, that row is in `next`.
     // Keep the 256-byte column map off the file open and panel transfer routes.
     #[inline(never)]
@@ -104,22 +136,12 @@ impl Placed {
         let (pixels, file) = bytes.split_at_mut(packed);
         let columns = (h.width - 2 * self.left) as usize;
         let mut advances = [0u8; 256];
-        let mut last = 0;
-        for i in 1..columns {
-            let x = (i as f32 * self.scale) as i32;
-            if x != last {
-                advances[i / 8] |= 1 << (i % 8);
-            }
-            last = x;
-        }
-        let fast = h.bpp == 1 && !self.cropped;
+        self.advances(columns, &mut advances);
         let mut seek = window.is_some() || *next > 0;
         for i in *next..h.height - self.top {
-            let logical = if h.top_down { i } else { h.height - 1 - i };
-            let dy = floor((logical - self.top) as f32 * self.scale);
-            if !fast && h.top_down && dy >= self.end {
+            let Some(dy) = self.line(&h, i) else {
                 break;
-            }
+            };
             if window.as_ref().is_some_and(|r| !r.contains(&(self.y + dy))) {
                 continue;
             }
@@ -128,7 +150,7 @@ impl Placed {
                 seek = false;
             }
             source.next(pixels, file)?;
-            if i < self.top || dy < 0 || dy >= self.height || (!fast && dy >= self.end) {
+            if !self.shown(&h, i, dy) {
                 continue;
             }
             let (row, mut dx) = (i, 0);

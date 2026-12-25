@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "BitmapHelpers.h"
+#include "Ditherers.h"
 
 namespace {
 

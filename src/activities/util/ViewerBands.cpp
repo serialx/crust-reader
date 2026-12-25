@@ -1,5 +1,9 @@
-#include "ViewerImagePresentation.h"
+#include <PanelDrivers.h>
+
+#include "ViewerHints.h"
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+#include <Memory.h>
+
 #include "ViewerBands.h"
 #include "components/ListBandPresentation.h"
 
@@ -18,17 +22,13 @@ struct Loan {
   DetachedRows* detached;
   bool repeat;
 };
-struct Image {
-  ViewerPage* page;
-  ViewerRows rows;
-  uint8_t hints;
-  bool monoOnly, mask;
-};
-static_assert(sizeof(Loan) == 16 && sizeof(Image) == 12 && sizeof(Frame::Popup) == 8);
+static_assert(sizeof(Loan) == 16 && sizeof(HintPage) == 16 && sizeof(Frame::Popup) == 8);
 
 // One native list frame that composed.rs owns between these calls.
 struct Compose {
-  ViewerPage* image;
+  void* image;  // Rust page. The frame releases it.
+  Frame::Raster paintImage;
+  void (*releaseImage)(void*);
   const XpUiScene* scene;
   const XpUiPaint* bindings;
   Frame* frame;
@@ -38,7 +38,7 @@ struct Lend {
   Frame* frame;
   Frame::Popup* popups;
 };
-static_assert(sizeof(Compose) == 16 && sizeof(Lend) == 24);
+static_assert(sizeof(Compose) == 24 && sizeof(Lend) == 24);
 
 // Keep the scene copy and its bindings out of the popup path.
 [[gnu::noinline]] bool composeScene(Compose& c) {
@@ -59,12 +59,10 @@ static_assert(sizeof(Compose) == 16 && sizeof(Lend) == 24);
 }
 
 [[gnu::noinline]] bool compose(Compose& c) {
-  std::unique_ptr<ViewerPage> image(c.image);
+  std::unique_ptr<void, void (*)(void*)> image(c.image, c.releaseImage);
   auto frame = makeUniqueNoThrow<Frame>(renderer, XpUiScene{});
   if (!frame) return false;
-  if (!(image ? frame->prepareRaster(ViewerPage::logical, image.release(),
-                                     [](void* p) { delete static_cast<ViewerPage*>(p); })
-              : frame->prepareWhite()))
+  if (!(image ? frame->prepareRaster(c.paintImage, image.release(), c.releaseImage) : frame->prepareWhite()))
     return false;
   c.frame = frame.release();
   return true;
@@ -82,11 +80,8 @@ static_assert(sizeof(Compose) == 16 && sizeof(Lend) == 24);
 // until the synchronous transfer finishes. It also owns the pass sequence.
 bool prepare(void* ptr, size_t operation) {
   switch (static_cast<Prepare>(operation)) {
-    case Prepare::Capture: {
-      const auto& image = *static_cast<Image*>(ptr);
-      image.page->rows = image.rows;
-      return !image.mask || image.page->captureHints(image.rows, image.hints, image.monoOnly);
-    }
+    case Prepare::Capture:
+      return captureHints(*static_cast<HintPage*>(ptr));
     case Prepare::Compose: {
       auto& request = *static_cast<Compose*>(ptr);
       return request.scene ? composeScene(request) : compose(request);

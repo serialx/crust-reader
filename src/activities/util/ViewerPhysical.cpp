@@ -1,5 +1,6 @@
 #include <Bitmap.h>
 #include <BitmapHelpers.h>
+#include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -9,17 +10,9 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
-#include "ViewerImagePresentation.h"
 
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
-
-struct ViewerBitmap {
-  HalFile file;
-  Bitmap source;
-  ViewerBitmap(bool dither, bool original) : source(file, dither, original) {}
-};
-static_assert(sizeof(ViewerBitmap) <= 104 * sizeof(uintptr_t) && alignof(ViewerBitmap) <= alignof(uint64_t));
 
 namespace {
 constexpr char CUSTOM_SLEEP_ROOT_BMP[] = "/sleep.bmp";
@@ -144,100 +137,30 @@ bool copyCover(const char* filePath, const char* destination, const char* tmp, b
   }
   return success;
 }
-
-uint8_t openBitmap(ViewerBitmap* out, const char* path, XpViewerSize* size, bool dither) {
-  new (out) ViewerBitmap(dither, size->absolute && display.getController() == HalDisplay::Controller::SSD1677);
-  if (!Storage.openFileForRead("BMP", path, out->file)) return 1;
-  auto& source = out->source;
-  const auto result = source.parseHeaders();
-  if (result != BmpReaderError::Ok)
-    return result == BmpReaderError::OomRowBuffer || result == BmpReaderError::OomDitherer ? 3 : 2;
-  size->width = source.getWidth();
-  size->height = source.getHeight();
-  size->gray = source.hasGreyscale();
-  return 0;
-}
-
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-ViewerPage* pack(ViewerBitmap* file, const XpViewerSize* size, bool enable, bool* shortage) {
-  using Packing = ViewerImagePresentation::Packing;
-  const auto& s = *size;
-  if (!file) {
-    auto page = makeUniqueNoThrow<ViewerPage>(renderer, s.x, s.y, s.width, s.height, s.gray,
-                                              s.gray ? Packing::TwoBit : Packing::Monochrome, s.absolute);
-    if (page && page->allocate(true)) return page.release();
-    *shortage = true;
-    return nullptr;
-  }
-  auto& source = file->source;
-  if (enable && source.setDithering(true) != BmpReaderError::Ok) {
-    *shortage = true;
-    return nullptr;
-  }
-  const ScopedCleanup cleanup{[&] {
-    if (enable) source.setDithering(false);
-  }};
-  const int x = s.x, y = s.y;
-  const PlacedSleepBitmap placement(source, renderer, x, y, 0, 0);
-  const bool scaled = placement.width != source.getWidth() || placement.height != source.getHeight();
-
-  const bool invertBitmap = display.isInverted();
-  const auto packing = scaled && source.hasGreyscale() && !invertBitmap ? Packing::ScaledGray : Packing::TwoBit;
-  auto page = makeUniqueNoThrow<ViewerPage>(renderer, x, y, placement.width, placement.height, source.hasGreyscale(),
-                                            packing, s.absolute);
-  if (!page || !page->allocate(true)) {
-    *shortage = true;
-    return {};
-  }
-  if (!(scaled ? page->readPlacedBitmap(source, placement) : page->readBitmap(source))) {
-    *shortage = page->output.shortage;
-    return {};
-  }
-  if (invertBitmap) page->flattenCover(true, 0, placement.height);
-  return page.release();
-}
-#endif
 }  // namespace
 
-const XpViewerPhysical XP_VIEWER_PHYSICAL{
-    overlaySleepMode,
-    [] {
-      int x, y;
-      return mappedInputManager.wasScreenLongPress(x, y);
-    },
-    [] { SETTINGS.sleepScreen = CrossPointSettings::SLEEP_SCREEN_MODE::CUSTOM; },
-    copyCover,
-    beginCover,
-    publishCover,
-    [](bool keep) {
-      Storage.remove(JPEG_SLEEP_TMP_PXC);
-      if (!keep) Storage.remove(CUSTOM_SLEEP_TMP_BMP);
-    },
-    fitImage,
-    openBitmap,
-    [](ViewerBitmap* slot) { std::destroy_at(slot); },
-    [](ViewerBitmap* slot) { return slot->source.rewindToData() == BmpReaderError::Ok; },
+const XpViewerPhysical XP_VIEWER_PHYSICAL{overlaySleepMode,
+                                          [] {
+                                            int x, y;
+                                            return mappedInputManager.wasScreenLongPress(x, y);
+                                          },
+                                          [] { SETTINGS.sleepScreen = CrossPointSettings::SLEEP_SCREEN_MODE::CUSTOM; },
+                                          copyCover,
+                                          beginCover,
+                                          publishCover,
+                                          [](bool keep) {
+                                            Storage.remove(JPEG_SLEEP_TMP_PXC);
+                                            if (!keep) Storage.remove(CUSTOM_SLEEP_TMP_BMP);
+                                          },
+                                          fitImage,
+                                          [] { return display.getController() == HalDisplay::Controller::SSD1677; },
 #if FREEINK_BAND_ONLY
-    nullptr,
+                                          nullptr
 #else
-    [](ViewerBitmap* slot, const XpViewerSize* s) {
-      return renderer.drawBitmap(slot->source, s->x, s->y, renderer.getScreenWidth(), renderer.getScreenHeight(), 0, 0);
-    },
-#endif
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-    pack,
-    [](void* p, uint32_t op, const uint8_t* bytes, size_t len) {
-      auto& out = static_cast<ViewerPage*>(p)->output;
-      return out.io(out.context, op, bytes, len);
-    },
-    [](const ViewerPage* page) { return page->imageGeneration(); },
-    [](ViewerPage* page) { delete page; },
-    [](ViewerPage* page, const XpGlyphTarget* target, uint8_t pass) { return ViewerPage::raster(page, *target, pass); }
-#else
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr,
-    nullptr
+                                          [](HalFile* file, XpBitmap* reader, const XpViewerSize* s) {
+                                            Bitmap bitmap(*file, *reader);
+                                            return renderer.drawBitmap(bitmap, s->x, s->y, renderer.getScreenWidth(),
+                                                                       renderer.getScreenHeight(), 0, 0);
+                                          }
 #endif
 };

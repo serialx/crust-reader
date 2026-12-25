@@ -251,10 +251,11 @@ fn probe(path: &[u8], _: bool) -> Result<Size> {
         code => Err(error(code == 2)),
     }
 }
-struct Bitmap([MaybeUninit<usize>; 104]);
+#[derive(Default)]
+struct Bitmap(());
 impl Bitmap {
-    fn raw(&mut self) -> Raw {
-        self.0.as_mut_ptr().cast()
+    fn new() -> Self {
+        Self::default()
     }
     unsafe fn open(&mut self, path: &[u8], size: &mut Size, dither: bool) -> u8 {
         note!("open {dither}");
@@ -266,46 +267,71 @@ impl Bitmap {
             code => code,
         }
     }
+    fn rewind(&mut self) -> bool {
+        note!("rewind");
+        true
+    }
 }
 impl Drop for Bitmap {
     fn drop(&mut self) {
         note!("close")
     }
 }
-type Write = unsafe fn();
-struct Leaves {
-    pack: Option<unsafe fn(Raw, &Size, bool, &mut bool) -> Raw>,
-    generation: Option<unsafe extern "C" fn(Raw) -> u32>,
-    release: Option<unsafe extern "C" fn(Raw)>,
-    write: Option<Write>,
-    rewind: unsafe fn(Raw) -> bool,
-}
-unsafe fn pack(file: Raw, size: &Size, _: bool, shortage: &mut bool) -> Raw {
-    let page = p23_pack(size.path.as_ptr(), size.path.len(), shortage);
-    if page.is_null() || file.is_null() {
-        return page;
+/// The interface of viewer/device/pages.rs over the scripted pages of Native.cpp.
+mod pages {
+    use super::{physical::GlyphTarget, *};
+    pub unsafe extern "C" fn write(_: Raw, _: u32, _: *const u8, _: usize) -> bool {
+        true
     }
-    match p23_fill(page, size.path.as_ptr(), size.path.len()) {
-        0 => page,
-        code => {
-            *shortage = code == 2;
-            p23_release(page);
-            ptr::null_mut()
+    pub unsafe extern "C" fn logical(page: Raw, target: &GlyphTarget) -> bool {
+        physical::raster(page, target)
+    }
+    pub unsafe extern "C" fn release(page: Raw) {
+        p23_release(page)
+    }
+    pub unsafe fn generation(page: Raw) -> u32 {
+        p23_generation(page)
+    }
+    pub fn empty(size: &Size) -> Result<Raw> {
+        let mut shortage = false;
+        let page = unsafe { p23_pack(size.path.as_ptr(), size.path.len(), &mut shortage) };
+        if page.is_null() {
+            return Err(error(shortage));
+        }
+        Ok(page)
+    }
+    pub fn bitmap(_: &mut Bitmap, size: &Size, _: bool) -> Result<Raw> {
+        let page = empty(size)?;
+        match unsafe { p23_fill(page, size.path.as_ptr(), size.path.len()) } {
+            0 => Ok(page),
+            code => {
+                unsafe { p23_release(page) };
+                Err(error(code == 2))
+            }
         }
     }
-}
-fn io() -> &'static Leaves {
-    static LEAVES: Leaves = Leaves {
-        pack: Some(pack),
-        generation: Some(p23_generation),
-        release: Some(p23_release),
-        write: Some(|| ()),
-        rewind: |_| {
-            note!("rewind");
-            true
-        },
-    };
-    &LEAVES
+    #[repr(C)]
+    struct Hints {
+        page: Raw,
+        image: usize,
+        edge: usize,
+        flags: u8,
+        mono: bool,
+        absolute: bool,
+    }
+    pub unsafe fn hints(page: Raw, flags: u8, mono: bool) -> bool {
+        bands::prepare(
+            bands::Prepare::Capture,
+            bands::raw(&mut Hints {
+                page,
+                image: 0,
+                edge: 0,
+                flags,
+                mono,
+                absolute: false,
+            }),
+        )
+    }
 }
 mod images {
     use super::*;
@@ -322,7 +348,10 @@ mod images {
     }
 }
 enum ViewerOutput {
-    Packed(Raw, Write),
+    Packed(
+        Raw,
+        unsafe extern "C" fn(Raw, u32, *const u8, usize) -> bool,
+    ),
 }
 
 mod diagnostic {

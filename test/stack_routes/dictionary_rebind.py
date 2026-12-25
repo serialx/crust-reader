@@ -596,7 +596,9 @@ def rebind_clip(spec, leaves, by_name, att, work):
             elif any(n.startswith("logPrintf(") for n in old):
                 path.append(error)
             elif any("buildSelectedText(" in n for n in old):
-                path.append("<alloc::vec::Vec<u16>>::try_reserve_exact")
+                # The BMP reader reserves 16-bit rows too. The linker keeps one name.
+                reserve, = [n for t in ("u16", "i16") if (n := f"<alloc::vec::Vec<{t}>>::try_reserve_exact") in by_name]
+                path.append(reserve)
             else:
                 path.append(clip + "finish")
         elif any(n.startswith("logPrintf(") for n in old):

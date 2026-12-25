@@ -10,6 +10,12 @@ import re
 from graph_inventory import png_read_thunk
 
 
+# The BMP reader and converter (xp-core/src/image/bmp.rs) and their HAL calls (xp-ffi/src/bitmap.rs, Bitmap.cpp).
+HAL = "::<xp_ffi::bitmap::Hal>"
+READER = "<xp_core::image::bmp::Reader>::"
+BMP = ("xp_core::image::bmp::", "<xp_core::image::bmp::", "xp_ffi::bitmap::", "<xp_ffi::bitmap::", "xp_native_bitmap_")
+
+
 def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, report, rows, edges, out):
     def one(part):
         if part in f:
@@ -78,25 +84,18 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
     for caller in ["xp_core::png::info::<xp_ffi::png::Services>", "<xp_core::png::Decoder>::input::<xp_ffi::png::Services>"]:
         bind(caller, thunk, "PngToFramebufferConverter::lendOverlay installs XpPngServices.read", 4)
 
-    converter, = [n for n in f if n.startswith("BmpToBmpConverter::bmpFileToBmpStream") and "lambda" not in n]
-    byte = one("::writeLE(Print&")
-    bind(converter, "HalFile::write(unsigned char const*, unsigned int)", "Output is a HalFile, Print::write(buffer)")
-    bind(byte, "HalFile::write(unsigned char)", "Output is a HalFile, Print::write(byte)")
     save = "xp_ffi::settings::save::save_sleep_state"
     ends = {"xp_xtc_owner_open", "xp_xtc_owner_generate", save,
             one("HomeCover>::load_cover"), one("HomeCover>::generate")}
     log = "logPrintf(char const*, char const*, char const*, ...)"
-    readrow = one("Bitmap::readNextRow(unsigned char*, unsigned char*) const")
     physical = set(phys["roots"])
-    special = {converter, byte, one("Bitmap::readRowGray("), "Bitmap::hasCompletePixelData() const",
-               thunk, read, "xp_png_overlay", "xp_ffi::png::decode_rows", readrow,
-               "Bitmap::parseHeaders()", "Bitmap::setDithering(bool)", "Bitmap::seekUnditheredRow(int)",
+    special = {thunk, read, "xp_png_overlay", "xp_ffi::png::decode_rows", READER + "next_row" + HAL, READER + "parse" + HAL,
                "<xp_ffi::app::home_books::Xtc>::open", "xp_ffi::app::epub::book_owner::load::sleep_book_load"}
     for targets in dynamic.values():
         special.update(targets)
     def follow(n):
         return n in special or n in physical or n in ends or n.startswith((
-            converter + "::{lambda", "xp_ui::boot::sleep::", "xp_native_sleep_", "Bitmap::readLE", "xp_core::png::info::",
+            "xp_ui::boot::sleep::", "xp_native_sleep_", *BMP, "xp_core::png::info::",
             "<xp_core::png::Decoder>::", "xp_ffi::app::sleep_art::", "xp_ffi::app::sleep_device::",
             "xp_ffi::app::epub::book_owner::sleep::lookup::",
         )) or ("xp_ffi::app::sleep_device::" in n and "drop_glue" not in n)
@@ -145,7 +144,7 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
         selected[label] = chain
         if key == "custom" and target.startswith("HalStorage::openFileForRead") and paper in chain:
             report("cover -> custom/source open", chain)
-        if key == "cover drawn + overlay" and target == log and readrow in chain and any("bmp::Placed>::read" in n for n in chain):
+        if key == "cover drawn + overlay" and target == log and READER + "next_row" + HAL in chain and any("bmp::Placed>::read" in n for n in chain):
             prefix = "gray cover regular BMP LSB and MSB image rows" if any("::cover_rows" in n for n in chain) else "regular BMP row"
             for failure in ("draw failure log", "1-bit allocation or read failure log"):
                 label = key + "/" + prefix + " " + failure
@@ -190,13 +189,13 @@ def references(sleep, baseline, reserves):
     assert all(k in rows for k in baseline if k.startswith(("boot/", "pre-dispatch/")))
     roots = {r["root"] for kinds in rows.values() for r in kinds.values()}
     required = {"HalFile::read(void*, unsigned int)", "HalFile::write(unsigned char const*, unsigned int)",
-                "HalFile::write(unsigned char)", "HalFile::openNextFile()", "HalFile::fileSize64()",
+                "HalFile::openNextFile()", "HalFile::fileSize64()",
                 "HalFile::getName(char*, unsigned int)", "HalFile::modificationTime()",
                 "HalStorage::openFileForRead(char const*, char const*, HalFile&)",
                 "HalStorage::openFileForWrite(char const*, char const*, HalFile&)",
                 "HalStorage::remove(char const*)", "HalStorage::rename(char const*, char const*)",
                 "HalStorage::exists(char const*)", "xp_xtc_owner_open", "xp_xtc_owner_generate",
-                "xp_store_state_save", "xp_store_output_finish", "Bitmap::parseHeaders()",
+                "xp_store_state_save", "xp_store_output_finish", READER + "parse" + HAL,
                 "PNG Context input callback from PngToFramebufferConverter.cpp"}
     assert required <= roots, required - roots
     for name, kinds in rows.items():
@@ -207,7 +206,7 @@ def references(sleep, baseline, reserves):
         if not fatal or not fatal["root"].startswith("logPrintf("):
             continue
         chain = fatal["chain"]
-        if not any("bmp::Placed>::read" in n for n in chain) or "xp_native_sleep_read_row" not in chain:
+        if not any("bmp::Placed>::read" in n for n in chain) or READER + "next_row" + HAL not in chain:
             continue
         family = name.split("/")[0]
         if family in ("custom", "cover -> custom"):

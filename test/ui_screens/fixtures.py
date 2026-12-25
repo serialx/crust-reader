@@ -138,6 +138,27 @@ def overlay_png(path, kind, width, height):
                      + chunk(b'IDAT', zlib.compress(bytes(rows))) + chunk(b'IEND', b''))
 
 
+def large_bitmaps(root):
+    """Two pictures that the viewer must make smaller: colors, stored bottom-up, and black and white, stored top-down."""
+    def header(width, height, bits, palette=b''):
+        row = (width * bits + 31) // 32 * 4
+        return struct.pack('<2sIHHIIiiHHIIiiII', b'BM', 54 + len(palette) + row * abs(height), 0, 0, 54 + len(palette),
+                           40, width, height, 1, bits, 0, row * abs(height), 2835, 2835, len(palette) // 4, 0) + palette
+    # Blocks of the four gray levels and slopes of blue, green and red between them.
+    rows = []
+    for y in range(900):
+        row = bytearray()
+        for x in range(600):
+            block = ((x // 50 + y // 75) % 4) * 85
+            row += bytes([block] * 3 if (x // 100 + y // 150) % 2 else [x * 255 // 599, y * 255 // 899, (x + y) % 256])
+        rows.append(bytes(row))
+    (root / 'Image.bmp').write_bytes(header(600, 900, 24) + b''.join(rows))
+    # Stripes of one to eight pixels. A smaller picture must join or drop some of them.
+    rows = [bytes(sum(0x80 >> bit for bit in range(8) if (x * 8 + bit + y) // (1 + y // 163) % 2)
+                  for x in range(125)) + bytes(3) for y in range(1300)]
+    (root / 'Mono.bmp').write_bytes(header(1000, -1300, 1, bytes(4) + b'\xff\xff\xff\0') + b''.join(rows))
+
+
 def viewer_pattern():
     script = Path(__file__).resolve().parents[2] / 'scripts/generate_device_control_fixtures.py'
     spec = importlib.util.spec_from_file_location('device_fixtures', script)
@@ -385,6 +406,12 @@ def prepare_base(case, kind):
     if kind == 'image-png':
         bitmap(root / 'pattern.bmp')
         (root / 'pattern.png').write_bytes(viewer_pattern())
+    if kind == 'image-large':
+        large_bitmaps(root)
+    if kind == 'image-jpeg':
+        # A public test cover, 536x800, so it is larger than both screens.
+        with tarfile.open(Path(__file__).resolve().parents[1] / 'image_golden/corpus.tar.gz') as archive:
+            (root / 'Image.jpg').write_bytes(archive.extractfile('epub-0d75d3cbd648a691.jpg').read())
     if kind in ('image', 'image-siblings', 'sleep-custom'):
         if kind == 'sleep-custom':
             bitmap(root / 'sleep.bmp')

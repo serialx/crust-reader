@@ -46,15 +46,6 @@ unsafe extern "C" fn thumbnail_path(
 ) -> u8 {
     panic!("unexpected resource callback: thumbnail_path")
 }
-unsafe extern "C" fn bitmap_open(_arg0: Text) -> *mut core::ffi::c_void {
-    panic!("unexpected resource callback: bitmap_open")
-}
-unsafe extern "C" fn bitmap_info(_arg0: *mut core::ffi::c_void) -> BitmapInfo {
-    panic!("unexpected resource callback: bitmap_info")
-}
-unsafe extern "C" fn bitmap_close(_arg0: *mut core::ffi::c_void) {
-    panic!("unexpected resource callback: bitmap_close")
-}
 unsafe extern "C" fn theme_snapshot(_arg0: *mut Theme, _: *mut xp_ui::utility::Facts) {
     panic!("unexpected resource callback: theme_snapshot")
 }
@@ -138,9 +129,6 @@ pub fn resources() -> Resources {
         book_close,
         path_exists,
         thumbnail_path,
-        bitmap_open,
-        bitmap_info,
-        bitmap_close,
         theme_snapshot,
         translate,
         header_draw,

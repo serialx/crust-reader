@@ -114,10 +114,12 @@ fn bgra(w: i32, h: i32, alpha: u8) -> Vec<u8> {
 
 fn native(input: &str) -> String {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../..");
-    let source = |name: &str| fs::read_to_string(root.join("src/activities").join(name)).unwrap();
+    let source = |name: &str| {
+        fs::read_to_string(root.join("test/viewer_page/reference").join(name)).unwrap()
+    };
     let sleep = fs::read_to_string(root.join("test/boot_ui/parent/SleepActivity.inc")).unwrap();
-    let viewer = source("util/ViewerImagePresentation.cpp");
-    let header = source("util/ViewerImagePresentation.h");
+    let viewer = source("ViewerImagePresentation.cpp");
+    let header = source("ViewerImagePresentation.h");
     let mut methods = String::new();
     for (text, start, end) in [
         (&sleep, "struct OverlayBmpInfo", "bool isValidPngHeader"),

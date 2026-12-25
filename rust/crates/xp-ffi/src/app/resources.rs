@@ -252,34 +252,6 @@ impl Drop for Buffer {
     }
 }
 
-pub struct Bitmap {
-    object: NonNull<c_void>,
-    services: &'static abi::Resources,
-}
-
-impl Bitmap {
-    pub(super) fn handle(&self) -> *mut c_void {
-        self.object.as_ptr()
-    }
-
-    pub fn open(services: &'static abi::Resources, path: &Text) -> Option<Self> {
-        Some(Self {
-            object: NonNull::new(unsafe { (services.bitmap_open)(path.wire()) })?,
-            services,
-        })
-    }
-
-    pub fn info(&self) -> abi::BitmapInfo {
-        unsafe { (self.services.bitmap_info)(self.object.as_ptr()) }
-    }
-}
-
-impl Drop for Bitmap {
-    fn drop(&mut self) {
-        unsafe { (self.services.bitmap_close)(self.object.as_ptr()) };
-    }
-}
-
 impl abi::Resources {
     /// Nonempty labels include a trailing NUL outside their published length.
     pub unsafe fn draw_footer(&self, labels: &[abi::TerminatedText; 4]) {

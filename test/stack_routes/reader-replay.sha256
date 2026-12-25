@@ -4,7 +4,7 @@ cebfe0fbce5b7438378fa21f83ccb637251af33cc56247e8348c2f072bd0cd0f  rust/crates/xp
 367cfaf143adc0cab4c95cf3b913135b42fe63a6c64b9a7ddffbd10c5f281f5a  rust/crates/xp-ffi/src/app/epub/toolbar_bands.rs
 06c6b0e7c78425f375c121a540deccf5602c5b5c10d0d6453a6e595eb5187873  rust/crates/xp-ffi/src/app/epub/render/pages.rs
 600752d2466d2c7bde3dd114a95339c9f14085e67c51aa426f23d7acbac59b8d  rust/crates/xp-ffi/src/app/epub/render_resources/bands.rs
-e70025d5e2d3f20be671b2e511a5f4c73e8e9ab0da4ec55c0b1212a1b3b16bc6  rust/crates/xp-ffi/src/app/mod.rs
+01ea0a2feb49bd5f7e0a5d6d910786bbbb80871386ba578207eee76365c6e84d  rust/crates/xp-ffi/src/app/mod.rs
 17cd1b5fa4ed5985f432c3716e8b23ea520ac426f40412942e3b18814a0ac180  rust/crates/xp-ui/src/app/mod.rs
 f919b1245e0f71417bdaefa1e39a47c2ae02e66851b90aa83968a17037669510  rust/crates/xp-ffi/src/app/epub/render/actions.rs
 afd0212f83580c94fc5ae236581deb27a56cf5a081f904219a93ee8eab529464  rust/crates/xp-ffi/src/app/popup.rs

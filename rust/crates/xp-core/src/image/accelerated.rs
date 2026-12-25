@@ -3,6 +3,8 @@ use super::frame::{Target, Writer};
 extern "C" {
     fn xp_image_dither_span(gray: *mut u8, count: usize, x: i32, y: i32);
     fn xp_image_rgb_span(rgb: *const u8, gray: *mut u8, count: usize);
+    fn xp_image_bgr_span(bgr: *const u8, gray: *mut u8, count: usize);
+    fn xp_image_index_span(packed: *const u8, indices: *mut u8, count: usize, bits: u8);
     fn xp_image_level_band(
         target: *const Target,
         x: i32,
@@ -23,6 +25,18 @@ extern "C" {
 pub(crate) fn rgb(rgb: &[u8], gray: &mut [u8]) {
     assert_eq!(rgb.len(), gray.len() * 3);
     unsafe { xp_image_rgb_span(rgb.as_ptr(), gray.as_mut_ptr(), gray.len()) }
+}
+
+pub(super) fn bgr(bgr: &[u8], gray: &mut [u8]) {
+    assert!(bgr.len() >= gray.len() * 3);
+    unsafe { xp_image_bgr_span(bgr.as_ptr(), gray.as_mut_ptr(), gray.len()) }
+}
+
+/// Most significant pixel first, for one, two and four bits.
+pub(super) fn indices(packed: &[u8], indices: &mut [u8], bits: u8) {
+    assert!(matches!(bits, 1 | 2 | 4));
+    assert!(packed.len() * 8 >= indices.len() * usize::from(bits));
+    unsafe { xp_image_index_span(packed.as_ptr(), indices.as_mut_ptr(), indices.len(), bits) }
 }
 
 fn fits(t: &Target, x: i32, y: i32, width: usize, count: usize) -> bool {

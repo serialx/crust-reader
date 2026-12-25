@@ -62,6 +62,14 @@ static bool failAllocation() {
 static bool failAllocation() { return false; }
 #endif
 
+#ifdef XP_FFI_HOST_BLOCK_HOOK
+// Records that need more than word alignment report no size.
+extern "C" bool xp_test_heap_block(size_t size);
+static bool refuseBlock(size_t size) { return !xp_test_heap_block(size) || failAllocation(); }
+#else
+static bool refuseBlock(size_t) { return failAllocation(); }
+#endif
+
 static void* recordAllocation(void* ptr, size_t size) {
 #ifdef XP_CHAPTER_SINK_FAULT_INJECTION
   if (ptr) liveSizes[ptr] = size;
@@ -75,10 +83,10 @@ static void* recordAllocation(void* ptr, size_t size) {
 }
 
 extern "C" void* heap_caps_malloc(size_t size, uint32_t) {
-  return failAllocation() ? nullptr : recordAllocation(std::malloc(size), size);
+  return refuseBlock(size) ? nullptr : recordAllocation(std::malloc(size), size);
 }
 extern "C" void* heap_caps_aligned_alloc(size_t alignment, size_t size, uint32_t) {
-  if (failAllocation()) return nullptr;
+  if (refuseBlock(0)) return nullptr;
   void* result = nullptr;
   return posix_memalign(&result, alignment, size) == 0 ? recordAllocation(result, size) : nullptr;
 }
@@ -150,6 +158,22 @@ extern "C" {
 __attribute__((weak)) void xp_dialog_footer(XpUiRect, const XpAppText*) { std::abort(); }
 __attribute__((weak)) void xp_dialog_log(const char*, uint8_t, uint32_t) { std::abort(); }
 __attribute__((weak)) void xp_dialog_deliver(const XpAppLegacy*, void*, uint8_t, uint32_t) { std::abort(); }
+}
+
+// Suites without BMP files link the Rust reader but must never open one.
+class HalFile;
+extern "C" {
+__attribute__((weak)) bool xp_native_bitmap_open(HalFile*, const char*, const char*) { std::abort(); }
+__attribute__((weak)) void xp_native_bitmap_close(HalFile*) { std::abort(); }
+__attribute__((weak)) bool xp_native_bitmap_is_open(const HalFile*) { std::abort(); }
+__attribute__((weak)) bool xp_native_bitmap_seek(HalFile*, uint64_t) { std::abort(); }
+__attribute__((weak)) void xp_native_bitmap_skip(HalFile*, uint32_t) { std::abort(); }
+__attribute__((weak)) int xp_native_bitmap_byte(HalFile*) { std::abort(); }
+__attribute__((weak)) int xp_native_bitmap_read(HalFile*, uint8_t*, size_t) { std::abort(); }
+__attribute__((weak)) size_t xp_native_bitmap_write(HalFile*, const uint8_t*, size_t) { std::abort(); }
+__attribute__((weak)) uint64_t xp_native_bitmap_size(HalFile*) { std::abort(); }
+__attribute__((weak)) const uint8_t* xp_native_bitmap_levels() { std::abort(); }
+__attribute__((weak)) void xp_native_bitmap_log(uint8_t, uint32_t) { std::abort(); }
 }
 
 // Shipping archives use the SDK surface only on a live catalog visit.
@@ -369,8 +393,8 @@ const XpButtonHints XP_BUTTON_HINTS = {[](const void*, XpButtonHintFacts*) { std
 #include <xp_page_paint.h>
 extern "C" {
 __attribute__((weak)) void xp_native_page_test_glyph(const void*, const XpGlyphPlacement*, int32_t, int32_t, uint8_t) {}
-__attribute__((weak)) bool xp_native_home_thumbnail_rows(void*, int32_t, int32_t, void*,
-                                                         void (*)(void*, int32_t, const uint8_t*)) {
+__attribute__((weak)) bool xp_test_thumbnail_rows(void*, int32_t, int32_t, void*,
+                                                  void (*)(void*, int32_t, const uint8_t*)) {
   std::abort();
 }
 __attribute__((weak)) uint8_t xp_native_render_target(XpPageTarget*) { std::abort(); }

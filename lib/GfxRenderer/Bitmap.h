@@ -5,7 +5,7 @@
 #include <cstdint>
 
 #include "BitmapHelpers.h"
-#include "RowWindow.h"
+#include "xp_bitmap.h"
 
 #pragma pack(push, 1)
 struct BmpHeader {
@@ -62,54 +62,25 @@ enum class BmpReaderError : uint8_t {
   OomDitherer,
 };
 
+// A Rust screen opens and parses the file (xp-ffi/src/bitmap.rs) and lends both
+// parts to GfxRenderer::drawBitmap() on boards with a full frame buffer.
 class Bitmap {
  public:
-  static const char* errorToString(BmpReaderError err);
+  Bitmap(HalFile& file, XpBitmap& state) : file(file), state(state) {}
+  // Packed 2bpp output, 0 = black, 1 = dark gray, 2 = light gray, 3 = white. rowBuffer holds getRowBytes().
+  BmpReaderError readNextRow(uint8_t* data, uint8_t* rowBuffer) const {
+    return static_cast<BmpReaderError>(xp_bitmap_next_row(&state, &file, data, rowBuffer));
+  }
+  int getWidth() const { return state.width; }
+  int getHeight() const { return state.height; }
+  bool isTopDown() const { return state.topDown; }
+  bool hasGreyscale() const { return state.bpp > 1; }
+  int getRowBytes() const { return state.rowBytes; }
+  uint16_t getBpp() const { return state.bpp; }
+  bool hasNativePalette() const { return state.native; }
+  bool is1Bit() const { return state.bpp == 1; }
 
-  explicit Bitmap(HalFile& file, bool dithering = false, bool originalThresholds = false)
-      : file(file), dithering(dithering), originalThresholds(originalThresholds) {}
-  ~Bitmap();
-  BmpReaderError parseHeaders();
-  BmpReaderError setDithering(bool enabled);
-  BmpReaderError readNextRow(uint8_t* data, uint8_t* rowBuffer) const;
-  BmpReaderError rewindToData() const;
-  bool seekUnditheredRow(int fileRow) const;
-  // Unprocessed luminance of display-order row y (0 = top); leaves readNextRow()'s dither state alone.
-  BmpReaderError readRowGray(int y, uint8_t* gray, uint8_t* rowBuffer) const;
-  bool hasCompletePixelData() const;
-  int getWidth() const { return width; }
-  int getHeight() const { return height; }
-  bool isTopDown() const { return topDown; }
-  bool hasGreyscale() const { return bpp > 1; }
-  int getRowBytes() const { return rowBytes; }
-  uint16_t getBpp() const { return bpp; }
-  bool hasNativePalette() const { return nativePalette; }
-  bool is1Bit() const { return bpp == 1; }
-
- private:
-  static uint16_t readLE16(HalFile& f);
-  static uint32_t readLE32(HalFile& f);
-
+ protected:
   HalFile& file;
-  bool dithering = false;
-  bool originalThresholds = false;
-  int width = 0;
-  int height = 0;
-  bool topDown = false;
-  uint32_t bfOffBits = 0;
-  uint16_t bpp = 0;
-  uint32_t colorsUsed = 0;
-  bool nativePalette = false;  // true if all palette entries map to native gray levels
-  int rowBytes = 0;
-  uint8_t paletteLum[256] = {};
-
-  // Dithering state (mutable for const methods)
-  mutable int16_t* errorCurRow = nullptr;
-  mutable int16_t* errorNextRow = nullptr;
-  mutable RowWindow rowWindow_;
-  mutable bool rowWindowFailed = false;
-  mutable int prevRowY = -1;  // Track row progression for error propagation
-
-  mutable AtkinsonDitherer* atkinsonDitherer = nullptr;
-  mutable FloydSteinbergDitherer* fsDitherer = nullptr;
+  XpBitmap& state;
 };

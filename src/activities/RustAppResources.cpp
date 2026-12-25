@@ -1,6 +1,5 @@
 #include "RustAppResources.h"
 
-#include <Bitmap.h>
 #include <BoardConfig.h>
 #include <Epub.h>
 #include <GfxRenderer.h>
@@ -92,11 +91,6 @@ XpUiRect rect(Rect r) {
 }
 
 using BookReader = std::variant<Epub, Xtc>;
-struct BitmapReader {
-  HalFile file;
-  Bitmap bitmap{file};
-  bool parsed = false;
-};
 struct AppTarget {
   GfxRenderer& renderer;
   const void* const fonts;
@@ -104,24 +98,6 @@ struct AppTarget {
   GfxRenderer& operator*() const { return renderer; }
 };
 }  // namespace
-
-extern "C" bool xp_native_home_thumbnail_rows(void* object, int32_t top, int32_t screenHeight, void* context,
-                                              void (*consume)(void*, int32_t, const uint8_t*)) {
-  const Bitmap& bitmap = static_cast<BitmapReader*>(object)->bitmap;
-  const size_t packed = (static_cast<size_t>(bitmap.getWidth()) + 3) / 4;
-  const size_t rowBytes = bitmap.getRowBytes();
-  if (rowBytes > SIZE_MAX - packed) return false;
-  auto row = makeUniqueNoThrow<uint8_t[]>(packed + rowBytes);
-  if (!row) return false;
-  for (int i = 0; i < bitmap.getHeight(); ++i) {
-    const int y = top + (bitmap.isTopDown() ? i : bitmap.getHeight() - 1 - i);
-    // Match drawBitmap's bottom-up clipping and drawBitmap1Bit's sequential scan.
-    if (y >= screenHeight && bitmap.isTopDown() && !bitmap.is1Bit()) break;
-    if (bitmap.readNextRow(row.get(), row.get() + packed) != BmpReaderError::Ok) return false;
-    if (y < screenHeight || bitmap.is1Bit()) consume(context, y, row.get());
-  }
-  return true;
-}
 
 Epub& sourcecover::book(void* object) { return std::get<Epub>(*static_cast<BookReader*>(object)); }
 
@@ -246,18 +222,6 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
         const auto path = UITheme::getCoverThumbPath(owned(base), height);
         return sink(context, text(path));
       },
-      .bitmap_open = [](XpAppText path) -> void* {
-        auto reader = makeUniqueNoThrow<BitmapReader>();
-        if (!reader || !Storage.openFileForRead("HOME", cstr(path), reader->file)) return nullptr;
-        reader->parsed = reader->bitmap.parseHeaders() == BmpReaderError::Ok;
-        return reader.release();
-      },
-      .bitmap_info = [](void* object) -> XpAppBitmapInfo {
-        const auto& reader = *static_cast<BitmapReader*>(object);
-        return {reader.bitmap.getWidth(), reader.bitmap.getHeight(), static_cast<uint8_t>(reader.parsed),
-                static_cast<uint8_t>(reader.bitmap.is1Bit()), static_cast<uint16_t>(reader.bitmap.getRowBytes())};
-      },
-      .bitmap_close = [](void* object) { delete static_cast<BitmapReader*>(object); },
       .theme_snapshot =
           [](XpAppTheme* theme, XpUiUtilityFacts* utility) {
             if (utility) {

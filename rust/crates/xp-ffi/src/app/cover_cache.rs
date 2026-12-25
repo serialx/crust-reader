@@ -1,6 +1,7 @@
 use super::{
     abi,
-    resources::{Bitmap, Buffer, Text},
+    home_thumbnail::Bitmap,
+    resources::{Buffer, Text},
 };
 use xp_ui::{
     home::cache,
@@ -58,7 +59,7 @@ impl CoverCache {
         self.state.invalidate_slot(index);
         let mut drawn = false;
         if !path.is_empty() {
-            if let Some(mut bitmap) = Bitmap::open(self.services, path) {
+            if let Some(mut bitmap) = Bitmap::open(path) {
                 let info = bitmap.info();
                 if info.valid != 0 && info.width > 0 && info.height > 0 {
                     drawn = bitmap.draw(rect, 3);

@@ -122,10 +122,9 @@ class GfxRenderer {
 };
 extern GfxRenderer renderer;
 
-using ViewerRows = decltype(&xp_viewer_packed_rows);
 struct ViewerPage {
   static inline int live = 0;
-  ViewerRows rows = nullptr;
+  void* unused = nullptr;  // The recorded trace has the block size of the former page.
   uint32_t content = 0, orientation = script.orientation, mask = 0;
   bool complete = false;
   ViewerPage() { ++live; }
@@ -133,8 +132,8 @@ struct ViewerPage {
     trace << " drop-image";
     --live;
   }
-  bool captureHints(ViewerRows next, uint8_t flags, bool mono) {
-    CHECK(next && complete);
+  bool captureHints(uint8_t flags, bool mono) {
+    CHECK(complete);
     trace << " hints " << int(flags) << (mono ? " mono" : "");
     if (fails(counts.hints, script.hints)) return false;
     mask = 1 + flags + 256 * mono;
@@ -142,7 +141,7 @@ struct ViewerPage {
   }
   static bool raster(void* raw, const XpGlyphTarget& t, uint8_t pass) {
     const auto& page = *static_cast<ViewerPage*>(raw);
-    CHECK(page.complete && page.rows);
+    CHECK(page.complete);
     CHECK(t.strip == 1 && t.bufferLen == uint32_t(t.rows * t.stride) && t.stride == residentpanel::stride());
     CHECK(t.width == residentpanel::width() && t.height == residentpanel::height() && !t.plane);
     if (fails(counts.raster, script.raster)) return false;

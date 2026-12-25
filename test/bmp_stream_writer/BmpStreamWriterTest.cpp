@@ -6,6 +6,7 @@
 
 #include "BitmapHelpers.h"
 #include "BmpStreamWriter.h"
+#include "Ditherers.h"
 
 int adjustPixel(const int gray) { return gray; }
 

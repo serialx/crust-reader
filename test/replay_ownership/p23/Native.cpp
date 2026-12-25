@@ -45,6 +45,9 @@ void operator delete[](void* data) noexcept { operator delete(data); }
 void operator delete[](void* data, size_t) noexcept { operator delete(data); }
 
 #include "ViewerBands.cpp"
+bool viewer::captureHints(const HintPage& hints) {
+  return static_cast<ViewerPage*>(hints.page)->captureHints(hints.flags, hints.monoOnly);
+}
 #include "components/ResidentImageFrame.cpp"
 
 // The files on the card. A rewrite changes every one of them.
@@ -174,7 +177,6 @@ void* p23_owner(void*);
 void p23_step(void*, uint8_t operation, int32_t argument);
 void p23_close(void*);
 
-void xp_viewer_packed_rows(const XpImageTarget*, int32_t, int32_t, int32_t, int32_t, const uint8_t*, uint8_t) {}
 uint8_t* p23_allocate(size_t bytes) { return static_cast<uint8_t*>(operator new(bytes, std::nothrow)); }
 void p23_free(uint8_t* data) { operator delete(data); }
 int32_t p23_stride() { return residentpanel::stride(); }

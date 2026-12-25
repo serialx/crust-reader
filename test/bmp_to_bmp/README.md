@@ -1,5 +1,15 @@
 # BMP correctness tests
 
+The BMP reader (`rust/crates/xp-core/src/image/bmp.rs`) and the sleep-picture
+converter (`bmp/convert.rs`) are Rust. `reference/` holds the C++ of 6d07ff598
+that they replaced. Do not repair it: it is the expected behaviour.
+
+`BitmapReaderDiff` (`diff/`) gives both sides the same files and compares rows,
+output files, errors, file reads and allocations. It covers all depths, row
+orders, palettes, dithering, thresholds, gray levels, widths, crop and fit, each
+refused allocation and randomly damaged files. `diff/faults.py BUILD_DIR -j 4`
+changes the reference in one place at a time and requires a difference each time.
+
 Build with the existing host-test CMake configuration:
 
 ```sh
@@ -12,7 +22,7 @@ ctest --test-dir build/test --output-on-failure -R 'BmpToBmpTest|BitmapPackedRow
 non-S3 paths. `BitmapRowS3ModelTest` runs only the representative rows and checks
 which kernels dispatch. Host models do not execute hardware SIMD instructions.
 
-`BitmapPackedRowTest.cpp` compares `Bitmap::readNextRow()` against independent
+`BitmapPackedRowTest.cpp` compares `readNextRow()` against independent
 per-pixel palette mapping and packing. It covers all input byte values and all
 1/2-bit palette-to-level mappings, identity/reversed/noncanonical/partial palettes,
 odd widths, zeroed tails, BMP padding, both row orders, rewinds, and output

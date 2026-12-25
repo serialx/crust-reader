@@ -101,9 +101,6 @@ static const XpAppResources& physicalResources() {
     UNUSED_LEAF(book_close);
     UNUSED_LEAF(path_exists);
     UNUSED_LEAF(thumbnail_path);
-    UNUSED_LEAF(bitmap_open);
-    UNUSED_LEAF(bitmap_info);
-    UNUSED_LEAF(bitmap_close);
     UNUSED_LEAF(theme_snapshot);
     UNUSED_LEAF(translate);
     UNUSED_LEAF(header_draw);

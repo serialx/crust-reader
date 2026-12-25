@@ -135,10 +135,10 @@ extern "C" void xp_native_sleep_icon(bool moon, int x, int y) {
   else
     renderer.drawImage(Logo120, x, y, 120, 120);
 }
-extern "C" bool xp_native_sleep_rewind(Bitmap* bitmap) { return bitmap->rewindToData() == BmpReaderError::Ok; }
-extern "C" bool xp_native_sleep_draw(Bitmap* bitmap, int x, int y, float cropX, float cropY, bool preserve) {
-  return renderer.drawBitmap(*bitmap, x, y, renderer.getScreenWidth(), renderer.getScreenHeight(), cropX, cropY,
-                             preserve);
+extern "C" bool xp_native_sleep_draw(HalFile* file, XpBitmap* bitmap, int x, int y, float cropX, float cropY,
+                                     bool preserve) {
+  return renderer.drawBitmap(Bitmap(*file, *bitmap), x, y, renderer.getScreenWidth(), renderer.getScreenHeight(), cropX,
+                             cropY, preserve);
 }
 extern "C" void xp_native_sleep_pixel(int x, int y, bool black) { renderer.drawPixel(x, y, black); }
 extern "C" bool xp_native_sleep_absolute() { return renderer.grayPlanesAreAbsolute(); }

@@ -31,6 +31,42 @@ pub fn bmp_header(width: u32, height: i32, bits: u8, output: &mut [u8; 70]) -> u
     len as usize
 }
 
+/// The source part and output size of a cropped or fitted picture. All sizes are 1..=3072.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Layout {
+    pub source_x: usize,
+    pub source_y: usize,
+    pub source_width: usize,
+    pub source_height: usize,
+    pub width: usize,
+    pub height: usize,
+}
+
+pub fn layout(sw: usize, sh: usize, width: usize, height: usize, crop: bool) -> Layout {
+    let mut out = Layout {
+        source_x: 0,
+        source_y: 0,
+        source_width: sw,
+        source_height: sh,
+        width,
+        height,
+    };
+    if crop {
+        if sw * height > sh * width {
+            out.source_width = (sh * width / height).max(1);
+            out.source_x = (sw - out.source_width) / 2;
+        } else {
+            out.source_height = (sw * height / width).max(1);
+            out.source_y = (sh - out.source_height) / 2;
+        }
+    } else if sw * height > sh * width {
+        out.height = (sh * width / sw).max(1);
+    } else {
+        out.width = (sw * height / sh).max(1);
+    }
+    out
+}
+
 /// Pack one top-down BMP row with the converter's existing three Atkinson error rows.
 pub fn pack_row(
     row: &mut [u8],
@@ -42,13 +78,54 @@ pub fn pack_row(
     pixel: impl Fn(usize) -> u8,
 ) {
     row.fill(0);
+    pack_span(
+        row,
+        errors,
+        *error_row,
+        width,
+        0..width,
+        one_bit,
+        panel,
+        pixel,
+    );
+    finish_row(errors, error_row, width);
+}
+
+/// The error row just used becomes the empty row two lines down.
+pub fn finish_row(errors: &mut [i16], error_row: &mut usize, width: usize) {
     let stride = width + 4;
-    let r0 = *error_row * stride;
-    let r1 = ((*error_row + 1) % 3) * stride;
-    let r2 = ((*error_row + 2) % 3) * stride;
-    for x in 0..width {
+    errors[*error_row * stride..][..stride].fill(0);
+    *error_row = (*error_row + 1) % 3;
+}
+
+/// Add the pixels `span` to a cleared row, for sources that decode a row in parts.
+/// The parts must come from left to right; `finish_row` ends the row.
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+pub fn pack_span(
+    row: &mut [u8],
+    errors: &mut [i16],
+    error_row: usize,
+    width: usize,
+    span: core::ops::Range<usize>,
+    one_bit: bool,
+    panel: Option<[u8; 4]>,
+    mut pixel: impl FnMut(usize) -> u8,
+) {
+    let stride = width + 4;
+    let (a, rest) = errors.split_at_mut(stride);
+    let (b, c) = rest.split_at_mut(stride);
+    let c = &mut c[..stride];
+    let (r0, r1, r2) = match error_row {
+        0 => (a, b, c),
+        1 => (b, c, a),
+        _ => (c, a, b),
+    };
+    // One check here instead of one for each access below.
+    assert!(span.end <= width && r0.len() == stride && r1.len() == stride && r2.len() == stride);
+    for x in span {
         let gray = pixel(x);
-        let adjusted = (i32::from(gray) + errors[r0 + x + 2] as i32).clamp(0, 255);
+        let adjusted = (i32::from(gray) + i32::from(r0[x + 2])).clamp(0, 255);
         let (quantized, level) = if one_bit {
             if adjusted < 128 {
                 (0, 0)
@@ -71,24 +148,18 @@ pub fn pack_row(
             (3, 210)
         };
         let error = ((adjusted - level) >> 3) as i16;
-        for i in [
-            r0 + x + 3,
-            r0 + x + 4,
-            r1 + x + 1,
-            r1 + x + 2,
-            r1 + x + 3,
-            r2 + x + 2,
-        ] {
-            errors[i] += error;
-        }
+        r0[x + 3] += error;
+        r0[x + 4] += error;
+        r1[x + 1] += error;
+        r1[x + 2] += error;
+        r1[x + 3] += error;
+        r2[x + 2] += error;
         if one_bit {
             row[x / 8] |= quantized << (7 - x % 8);
         } else {
             row[x / 4] |= quantized << (6 - (x % 4) * 2);
         }
     }
-    errors[r0..r0 + stride].fill(0);
-    *error_row = (*error_row + 1) % 3;
 }
 
 #[test]
@@ -185,22 +256,20 @@ impl<'a> Bmp<'a> {
             }
             return Err(Error::Format);
         }
-        let (mut width, mut height) = (config.width as usize, config.height as usize);
-        let (mut source_width, mut source_height) = (sw, sh);
-        let (mut source_x, mut source_y) = (0, 0);
-        if config.crop != 0 {
-            if sw * height > sh * width {
-                source_width = (sh * width / height).max(1);
-                source_x = (sw - source_width) / 2;
-            } else {
-                source_height = (sw * height / width).max(1);
-                source_y = (sh - source_height) / 2;
-            }
-        } else if sw * height > sh * width {
-            height = (sh * width / sw).max(1);
-        } else {
-            width = (sw * height / sh).max(1);
-        }
+        let Layout {
+            source_x,
+            source_y,
+            source_width,
+            source_height,
+            width,
+            height,
+        } = layout(
+            sw,
+            sh,
+            config.width as usize,
+            config.height as usize,
+            config.crop != 0,
+        );
         let bits = if config.one_bit != 0 { 1 } else { 2 };
         let row_bytes = (width * bits).div_ceil(32) * 4;
         let colors = 1 << bits;

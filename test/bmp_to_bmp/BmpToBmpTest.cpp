@@ -1,5 +1,4 @@
-#include <Bitmap.h>
-#include <BmpToBmpConverter.h>
+#include <HalDisplay.h>
 #include <HalStorage.h>
 #include <Print.h>
 #include <gtest/gtest.h>
@@ -14,13 +13,30 @@
 #include <vector>
 
 #include "../../src/activities/boot_sleep/SleepCoverCache.h"
+#include "OwnedBitmap.h"
 
 static int failArrayAllocation = 0;
 
+// Blocks of the Rust reader and converter. The ditherer record reports zero bytes.
+// The cache key (C++) and the picture blocks (Rust) share one counter.
 void* operator new[](size_t bytes, const std::nothrow_t&) noexcept {
   if (failArrayAllocation > 0 && --failArrayAllocation == 0) return nullptr;
   return ::operator new[](bytes);
 }
+
+extern "C" bool xp_test_heap_block(size_t bytes) {
+  return !bytes || failArrayAllocation <= 0 || --failArrayAllocation != 0;
+}
+
+struct BmpToBmpConverter {
+  static bool bmpFileToBmpStream(HalFile& file, Print& out, bool crop, bool originalThresholds) {
+    return xp_test_bitmap_convert(&file, display.getDisplayHeight(), display.getDisplayWidth(), crop,
+                                  originalThresholds ? g_panelGrayLevels : nullptr, &out,
+                                  [](void* out, const uint8_t* bytes, size_t count) {
+                                    return !bytes || static_cast<Print*>(out)->write(bytes, count) == count;
+                                  });
+  }
+};
 
 namespace {
 
@@ -203,7 +219,7 @@ TEST_F(BmpToBmpTest, BitmapDetectsNativeAndNonNativePalettes) {
       out.write(reinterpret_cast<const char*>(bmp.data()), bmp.size());
     }
     EXPECT_TRUE(file.open(path.c_str(), "rb"));
-    Bitmap bitmap(file);
+    OwnedBitmap bitmap(file);
     EXPECT_EQ(bitmap.parseHeaders(), BmpReaderError::Ok);
     const bool native = bitmap.hasNativePalette();
     file.close();
@@ -235,7 +251,7 @@ TEST_F(BmpToBmpTest, BitmapDetectsNativeAndNonNativePalettes) {
 TEST_F(BmpToBmpTest, ReusedBitmapReadsAWiderImageAfterANarrowOne) {
   // Home's cover cache parses every cover through one Bitmap: a narrow 1bpp
   // cover sizes the row window first, then a 24bpp cover has wider rows.
-  Bitmap bitmap(file);
+  OwnedBitmap bitmap(file);
   for (const auto& bmp : {splitBmp(32, 16, false, true), splitBmp(226, 20, false, false)}) {
     {
       std::ofstream out(path, std::ios::binary);
@@ -311,7 +327,7 @@ TEST_F(BmpToBmpTest, RejectsCacheWithOneOfTwoRows) {
   auto bmp = splitBmp(8, 2, false, true);
   bmp.resize(bmp.size() - 4);
   openBmp(bmp);
-  Bitmap cached(file);
+  OwnedBitmap cached(file);
   ASSERT_EQ(cached.parseHeaders(), BmpReaderError::Ok);
   EXPECT_FALSE(cached.hasCompletePixelData());
   Output out;
@@ -330,7 +346,7 @@ TEST_F(BmpToBmpTest, ReadsRowsAcrossFourGiB) {
   sink.close();
   ASSERT_TRUE(sink);
   ASSERT_TRUE(file.open(path.c_str(), "rb"));
-  Bitmap image(file);
+  OwnedBitmap image(file);
   ASSERT_EQ(image.parseHeaders(), BmpReaderError::Ok);
   uint8_t gray[8], raw[24];
   ASSERT_EQ(image.readRowGray(1, gray, raw), BmpReaderError::Ok);

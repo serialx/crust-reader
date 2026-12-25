@@ -19,8 +19,8 @@ int level(int x, int y) { return (3 * x + y / 2) % 4; }
 }  // namespace
 
 // The decoder lends 29 pixels packed into eight bytes. Poison the unused bits with ink.
-extern "C" bool xp_native_home_thumbnail_rows(void* raw, int32_t top, int32_t, void* ctx,
-                                              void (*consume)(void*, int32_t, const uint8_t*)) {
+extern "C" bool xp_test_thumbnail_rows(void* raw, int32_t top, int32_t, void* ctx,
+                                       void (*consume)(void*, int32_t, const uint8_t*)) {
   auto& source = *static_cast<Source*>(raw);
   for (int i = 0; i < 23; ++i) {
     if (source.reads++ >= source.available) return false;

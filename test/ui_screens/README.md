@@ -530,6 +530,13 @@ The list has limits.
 - Only lines in Git count. A change of a build flag, a generated file, a constant
   table or the compiler can change code without a line in this list.
 
+### Settings files
+
+[settings_pair.py](settings_pair.py) starts an image with an old, damaged, missing
+or out-of-range `settings.json` and walks through the settings. It also runs
+groups of `screens.json`. For each case it keeps the pictures, the panel bytes,
+`settings.json` from the card and heap marks, and compares two such runs.
+
 ### Lane cases
 
 The prefixed supplement families (launch, update, sleep, wake, web and the

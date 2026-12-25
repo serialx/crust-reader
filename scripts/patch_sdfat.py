@@ -2,9 +2,9 @@
 PlatformIO post: script: apply CrossPoint's SdFat patches via `git apply`.
 
 The patches in `scripts/sdfat_patches/` make USE_SEPARATE_FAT_CACHE
-overridable, invalidate the sector cache after a failed read, and write the
-FAT cache before the data cache on sync (see the file headers). They target
-SdFat 2.3.1 only.
+overridable, invalidate the sector cache after a failed read, write the FAT
+cache before the data cache on sync, and list a folder and find names past a
+leftover long-name entry (see the file headers). They target SdFat 2.3.1 only.
 
 Unlike JPEGDEC, SdFat is a registry dependency of the SDK, so the script
 patches only the copy that the current environment actually builds:
@@ -35,6 +35,12 @@ PATCHES = (
     ("0003-sync-fat-before-data-cache.patch", "src/FatLib/FatPartition.h",
      "fb91c81beac2779a0d4b08e886a5fefdf8062b8ad422ccec4e178ae4e88b72e5",
      "10d66a5d2424ed9c6919a9dc65305ebd5854170bdeea29f4b7c70f57bee929af"),
+    ("0004-list-past-leftover-long-name.patch", "src/FatLib/FatFile.cpp",
+     "c1757a57ea134df2aab650d2db109b7d731f66cf309e5a070a9b50667c258948",
+     "aa5557809c373e8af90d8fa586a98951e9baa816127b2377638d04d3d5cc4d9f"),
+    ("0005-find-names-past-leftover-long-name.patch", "src/FatLib/FatFileLFN.cpp",
+     "e7a13328625505c5f2c18279087a36d90b308bc7c97513371a6ce14884026be2",
+     "2e859e097f87f73b777378206ff84510b6cbe0828e4c7b0ccc6727767bc259a2"),
 )
 
 

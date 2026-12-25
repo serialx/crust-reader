@@ -766,7 +766,7 @@
       {
         "frame": 96,
         "targets": {
-          "FatFile::seekSet(unsigned long)": 1,
+          "FatFile::seekSet(unsigned long)": 2,
           "FatFile::readDirCache()": 2,
           "FatFile::cmpName(unsigned short, FatLfn_t*, unsigned char)": 1,
           "FatFile::lfnChecksum(unsigned char const*) [clone .isra.0]": 1,

@@ -1,0 +1,30 @@
+Subject: [PATCH] FatFileLFN: find a name past a leftover long-name entry
+
+The lookup by name has the same early stop as openNext(). When the text
+of a leftover long name (or the parts that are left) fits the wanted
+name and a short name follows, open() fails. The old name can then not
+be saved again.
+
+Drop the long name and read the short entry again without it. It is still
+in the cache, and the function needs no more stack this way. A new file
+still gets its own free slots. This change writes nothing by itself.
+
+---
+--- a/src/FatLib/FatFileLFN.cpp
++++ b/src/FatLib/FatFileLFN.cpp
+@@ -346,8 +346,13 @@ bool FatFile::open(FatFile* dirFile, FatLfn_t* fname, oflag_t oflag) {
+         if (1 == order && lfnChecksum(dir->name) == checksum) {
+           goto found;
+         }
+-        DBG_FAIL_MACRO;
+-        goto fail;
++        // Leftover long name of another file: read this entry again without it.
++        lfnOrd = 0;
++        if (!dirFile->seekSet(FS_DIR_SIZE * curIndex)) {
++          DBG_FAIL_MACRO;
++          goto fail;
++        }
++        continue;
+       }
+       if (!memcmp(dir->name, fname->sfn, sizeof(fname->sfn))) {
+         if (!(fname->flags & FNAME_FLAG_LOST_CHARS)) {

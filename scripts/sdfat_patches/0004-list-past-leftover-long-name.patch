@@ -1,0 +1,26 @@
+Subject: [PATCH] FatFile: list a folder past a leftover long-name entry
+
+A cut-off delete or rename can leave the long-name entry of a file
+without its short entry. When a new file with a short name takes the
+next slot, openNext() finds a checksum that does not match and fails.
+It sets no read error, so a caller takes the failure for the end of the
+folder and misses every later file.
+
+Ignore the long name and open the entry under its short name. A file
+whose own long name is damaged appears the same way, for example as
+NAME~1.TXT. Nothing is written to the card.
+
+---
+--- a/src/FatLib/FatFile.cpp
++++ b/src/FatLib/FatFile.cpp
+@@ -671,8 +671,8 @@ bool FatFile::openNext(FatFile* dirFile, oflag_t oflag) {
+       lfnOrd = 0;
+     } else if (isFatFileOrSubdir(dir)) {
+       if (lfnOrd && checksum != lfnChecksum(dir->name)) {
+-        DBG_FAIL_MACRO;
+-        goto fail;
++        // Leftover long name of another file: use the short name.
++        lfnOrd = 0;
+       }
+       if (!openCachedEntry(dirFile, index, oflag, lfnOrd)) {
+         DBG_FAIL_MACRO;

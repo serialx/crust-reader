@@ -295,6 +295,7 @@ add_subdirectory(runtime_ble)
 
 add_subdirectory(image_probe)
 add_subdirectory(jpeg_header_guard)
+add_subdirectory(sdfat_names)
 add_subdirectory(reader_document_id)
 
 add_test(NAME PanelReferenceReaders

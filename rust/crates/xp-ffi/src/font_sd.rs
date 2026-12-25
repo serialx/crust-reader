@@ -458,6 +458,13 @@ pub(crate) unsafe fn control<'a>(owner: *const Owner) -> &'a mut Control<'static
     &mut *(*owner).sd.get()
 }
 /// # Safety
+/// Owner is serialized; no loan of a removed face survives. None removes every
+/// reader face. Shapers keep the path of a font file, so they go first.
+pub(crate) unsafe fn unload(owner: *const Owner, id: Option<i32>) {
+    crate::font_registry::release_shaping();
+    control(owner).unload(ptr::addr_of_mut!((*owner.cast_mut()).registry), id);
+}
+/// # Safety
 /// Context lends an initialized owner; request and fallback are synchronous and
 /// serialized. Fallback handles builtin/vector fonts only and cannot reenter SD.
 #[cfg(any(test, feature = "sd-font-catalog"))]
@@ -613,10 +620,7 @@ pub unsafe extern "C" fn xp_sd_font_load(
 #[cfg(any(test, feature = "app-test"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_sd_font_unload(owner: *mut Owner, id: i32, all: u8) {
-    control(owner).unload(
-        ptr::addr_of_mut!((*owner).registry),
-        if all != 0 { None } else { Some(id) },
-    );
+    unload(owner, if all != 0 { None } else { Some(id) });
 }
 /// # Safety
 /// Name is borrowed until replacement, full unload or drop; size is writable.

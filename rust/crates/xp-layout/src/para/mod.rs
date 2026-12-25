@@ -39,7 +39,7 @@ pub fn reclaim_caches(
     }
     let target = bytes - have;
     let mut freed = 0usize;
-    for (index, enabled) in [render, true, vector].into_iter().enumerate() {
+    for (index, enabled) in [render, true, vector, true].into_iter().enumerate() {
         if freed >= target {
             break;
         }

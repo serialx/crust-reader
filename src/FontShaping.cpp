@@ -26,7 +26,8 @@ struct Source {
 };
 
 struct BlobSource {
-  char path[160]{};
+  BlobSource* next = nullptr;
+  char path[128]{};  // The length limit of a loaded face, sdfont/owner.rs.
   uint32_t style = 0;
   uint32_t offset = 0;
   uint32_t length = 0;
@@ -34,18 +35,68 @@ struct BlobSource {
   ComplexShaper shaper;
 };
 
-// The shared lock serializes changes to the last used face with shaping.
-// Only the path is retained. No SD handle or borrowed source crosses calls.
-BlobSource* current = nullptr;
+// One shaper for each font file and style in use, the last used one first.
+// CrossPoint 2.1.0 has one for each style of a loaded font. They hold their
+// tables and the shaped runs, about 7 KB, until the fonts are unloaded or their
+// caches are released (xp_native_shape_release). ComplexShaper shares the
+// tables of equal fonts and keeps at most two without PSRAM. The shared lock
+// serializes changes to this list with shaping. Only the path of a font is
+// retained. No SD handle or borrowed source crosses calls.
+BlobSource* kept = nullptr;
 unsigned depth = 0;
+// The three interface sizes and the reader font, regular and bold.
+constexpr unsigned kMaxKept = 8;
+// Below this much free heap a text keeps no shaper, and a scope only one.
+#ifdef BOARD_HAS_PSRAM
+constexpr uint32_t kKeepFreeHeap = 0;
+#else
+constexpr uint32_t kKeepFreeHeap = 48 * 1024;
+#endif
+
+void dropKept(BlobSource** link) {
+  while (BlobSource* source = *link) {
+    *link = source->next;
+    delete source;
+  }
+}
+
+// Runs after each text and each scope. A failed load waits before it is tried
+// again, and only a scope keeps that wait.
+void trimKept() {
+  if (!kept) return;
+  const bool tight = ESP.getFreeHeap() < kKeepFreeHeap;
+  if (!depth && (tight || kept->shaper.waitsForRetry())) {
+    dropKept(&kept);
+  } else if (tight) {
+    dropKept(&kept->next);
+  }
+  // The kept runs serve the next draw. Only new words need a plan again.
+  if (!depth) ComplexShaper::releaseWorkspace();
+}
+
+// Moves the shaper of this source to the front.
+bool findKept(const Source& source) {
+  for (BlobSource** link = &kept; *link; link = &(*link)->next) {
+    BlobSource* found = *link;
+    if (found->style != source.style || strcmp(found->path, source.path) != 0) continue;
+    *link = found->next;
+    found->next = kept;
+    kept = found;
+    return true;
+  }
+  return false;
+}
+
+// The copied statistics end before a font file opens.
+__attribute__((noinline)) uint32_t failedAllocations() { return ComplexShaper::memoryStats().failures; }
 
 // The copied statistics end before the font file opens.
 __attribute__((noinline)) bool fitsHeap(const uint32_t length) {
   return length <= ComplexShaper::memoryStats().maxHeapSource;
 }
 
-// Without a live scope each text builds its own shaper, so the line is
-// limited to one per table here.
+// On a tight heap each text builds its own shaper, so the line is limited to
+// one per table here.
 void reportRefused(const uint32_t key, const uint32_t length) {
   static uint32_t reported = 0;
   if (reported == key) return;
@@ -109,7 +160,7 @@ uint32_t little32(const uint8_t* bytes) {
   return value;
 }
 
-// Finds the shaping table of a card font and makes it current. The file and
+// Finds the shaping table of a card font and adds its shaper. The file and
 // its header end before the shaper loads the table.
 __attribute__((noinline)) bool selectSource(const Source& source) {
   HalFile file;
@@ -137,16 +188,24 @@ __attribute__((noinline)) bool selectSource(const Source& source) {
       reportRefused(key, length);
       return false;
     }
-    delete current;
-    current = new (std::nothrow) BlobSource();
-    if (!current) return false;
-    memcpy(current->path, source.path, strlen(source.path) + 1);
-    current->style = source.style;
-    current->offset = offset + 20;
-    current->length = length;
-    current->key = key;
-    current->shaper.setBlobSource(loadBlob, current, key);
-    current->shaper.setScale(scale);
+    auto* added = new (std::nothrow) BlobSource();
+    if (!added) {
+      dropKept(&kept);
+      added = new (std::nothrow) BlobSource();
+    }
+    if (!added) return false;
+    memcpy(added->path, source.path, strlen(source.path) + 1);
+    added->style = source.style;
+    added->offset = offset + 20;
+    added->length = length;
+    added->key = key;
+    added->shaper.setBlobSource(loadBlob, added, key);
+    added->shaper.setScale(scale);
+    added->next = kept;
+    kept = added;
+    BlobSource** last = &kept;
+    for (unsigned i = 0; i < kMaxKept && *last; ++i) last = &(*last)->next;
+    dropKept(last);
     return true;
   }
   return false;
@@ -154,15 +213,18 @@ __attribute__((noinline)) bool selectSource(const Source& source) {
 
 bool shapeBitmap(const Source& source, const char* text, std::string& out) {
   std::lock_guard<std::recursive_mutex> lock(ComplexShaper::mutex());
-  if (current && current->style == source.style && strcmp(current->path, source.path) == 0) {
-    return current->shaper.shape(text, out);
+  const bool added = !findKept(source);
+  if (added && !selectSource(source)) return false;
+  const uint32_t failures = failedAllocations();
+  bool shaped = kept->shaper.shape(text, out);
+  if (!shaped && (failedAllocations() != failures || kept->shaper.waitsForRetry()) &&
+      (kept->next || (!added && !depth))) {
+    // Memory is short. Free what is kept and try again with this font alone.
+    dropKept(&kept);
+    if (!selectSource(source)) return false;
+    shaped = kept->shaper.shape(text, out);
   }
-  if (!selectSource(source)) return false;
-  const bool shaped = current->shaper.shape(text, out);
-  if (!depth) {
-    delete current;
-    current = nullptr;
-  }
+  trimKept();
   return shaped;
 }
 
@@ -256,8 +318,15 @@ extern "C" void xp_native_shape_scope(bool begin) {
   std::lock_guard<std::recursive_mutex> lock(ComplexShaper::mutex());
   if (begin) {
     ++depth;
-  } else if (--depth == 0) {
-    delete current;
-    current = nullptr;
+  } else {
+    --depth;
+    trimKept();
   }
+}
+
+// Frees every shaper with its tables, plans and shaped runs. The next text
+// builds what it needs. A font file must not change before this call.
+extern "C" void xp_native_shape_release() {
+  std::lock_guard<std::recursive_mutex> lock(ComplexShaper::mutex());
+  dropKept(&kept);
 }

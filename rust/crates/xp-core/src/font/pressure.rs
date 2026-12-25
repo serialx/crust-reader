@@ -4,6 +4,10 @@ pub trait Pressure {
     fn render(&mut self) -> usize;
     fn sd(&mut self) -> usize;
     fn vector(&mut self) -> usize;
+    /// The last sink: shapers cost a read of their tables when they come back.
+    fn shaping(&mut self) -> usize {
+        0
+    }
     /// The render sink deferred clearing this active family until its callback returned.
     fn clear_active_frame(&mut self) -> bool {
         false
@@ -30,6 +34,9 @@ fn evict(pressure: &mut (impl Pressure + ?Sized), target: Option<usize>) {
         freed += pressure.sd();
     }
     if target.is_none_or(|target| freed < target) {
-        pressure.vector();
+        freed += pressure.vector();
+    }
+    if target.is_none_or(|target| freed < target) {
+        pressure.shaping();
     }
 }

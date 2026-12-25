@@ -56,6 +56,9 @@ impl Pressure for Caches {
         #[cfg(not(feature = "vector-fonts"))]
         0
     }
+    fn shaping(&mut self) -> usize {
+        unsafe { crate::font_runtime::release(self.0.cast(), 5) }
+    }
 }
 fn reclaim(resources: &app_abi::Resources, leaves: &XpEpubLeaves) {
     unsafe extern "C" {

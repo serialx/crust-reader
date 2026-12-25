@@ -54,9 +54,9 @@ boards and polarities. These are a separate generation from the original
 
 ## Coverage
 
-The current suite has 234 groups. Clock runs only on X3 because X4 lacks
-the RTC settings entry. The default matrix has 1,000 board and polarity cases,
-expanding to 1,396 runs and 2,918 screenshots with orientation variants.
+The current suite has 235 groups. Clock runs only on X3 because X4 lacks
+the RTC settings entry. The default matrix has 1,004 board and polarity cases,
+expanding to 1,400 runs and 2,938 screenshots with orientation variants.
 Historical counts below describe archived generations.
 
 `screens.json` declares each group, settings, fixture, ordered button sequence,
@@ -125,8 +125,8 @@ Five groups reach painters that no case executed in step 45.
   compare the panel bytes too. Images before step 45 do not have the function that
   the debugger stops at.
 
-Four groups open a book with Indic text. No other case runs the code that joins Indic
-letters. The first three open a Marathi book.
+Five groups have Indic text. No other case runs the code that joins Indic letters. The
+first three open a Marathi book.
 
 - `indic-font` has a card font whose shaping tables also fit the heap of a C3 board, at
   most 16 KB for each style. It shows the file list and two pages with joined letters in
@@ -139,9 +139,15 @@ letters. The first three open a Marathi book.
 - `indic-nested` has a Telugu book and a font whose lookups start each other two levels
   deep, the deepest use of the stack by a Noto font. It shows the file list, a page and
   the word selection.
+- `indic-list` has a file list with nine Marathi names and the font of `indic-large-font`.
+  It moves down, opens the options of a file, goes Home and sleeps on the list. Each
+  screen in the manifest has `shaping_loads`, the number of times the shaper prepared a
+  card font. Pictures do not show this cost, about 28 ms each on X3. A screen with
+  `max_shaping_loads` in `screens.json` fails in `compare.py` when the candidate has
+  more. A move and an open popup allow none.
 
 The pages of the Marathi book use the Marathi forms of the letters U+0932 and U+0936, and the card font also
-draws the names of the file and the chapter. The pictures of all four groups are as in
+draws the names of the file and the chapter. The pictures of the first four groups are as in
 CrossPoint 2.1.0. Each run starts with an empty flash, so the font is copied to flash
 slots first. No case restarts the board and reuses a slot.
 
@@ -456,8 +462,8 @@ The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts. The first set, for step 39,
 had 501 of 1,893 cases and 22 % of the recorded time. The set for step 46 comes
 from a new recording and has 567 of 1,729 cases and 21 %. Three `indic-*`
-groups were recorded later on the same image. The four cases of `indic-nested` are
-`unmeasured`, so the set now has 571 of 1,733 cases.
+groups were recorded later on the same image. The eight cases of
+`indic-nested` and `indic-list` are `unmeasured`, so the set now has 575 of 1,737 cases.
 
 **What is weaker.** The set repeats code, not states. A fault that needs a rare
 combination of theme, orientation, polarity and data, and no other code block,
@@ -620,8 +626,8 @@ additional local scripts, includes and external runner fixtures separately.
   and [ABI sources](../../rust/crates/xp-ffi/build.rs#L143).
 - The oracle includes UiUpdateOracle.cpp and oracle_flags.py from
   test/ui_updates. Keep both, all of test/ui_screens and test/panel_reference,
-  the capture driver, and [card fixture inputs](fixtures.py#L139) at lines
-  139, 398 and 405 in scope. This includes the generated device fixtures,
+  the capture driver, and [card fixture inputs](fixtures.py#L142) at lines
+  142, 403 and 410 in scope. This includes the generated device fixtures,
   image corpus and XTC generator.
 - [gate.py](../../scripts/gate.py#L212) invokes PlatformIO and
   [runs captures](../../scripts/gate.py#L349) on a snapshot. The source
@@ -800,7 +806,7 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 6,400 runs.
+expands each selected group. Without a group filter it requests 6,420 runs.
 `matrix.py` and `assemble.py` also accept `--themes`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 

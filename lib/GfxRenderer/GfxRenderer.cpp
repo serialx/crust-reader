@@ -179,6 +179,10 @@ void GfxRenderer::begin() {
                                 return xp_font_cache_release(fontMap.raw(), XP_FONT_EVICT_VECTOR);
                               }});
 #endif
+  // Last, as in CrossPoint 2.1.0: shapers read or map their tables again.
+  memoryManager.registerSink({"gfx.complexShaping", 80, [this](size_t) -> size_t {
+                                return xp_font_cache_release(fontMap.raw(), XP_FONT_EVICT_SHAPING);
+                              }});
 }
 
 void GfxRenderer::releaseFrameBufferForBuild() {

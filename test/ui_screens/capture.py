@@ -254,6 +254,8 @@ def summarize(run, group, machine, probe=None):
         if machine == 'x4' and screen['activity'] == 'Boot':
             if len(controller_modes) != after['panel_refreshes'] - before['panel_refreshes']:
                 raise RuntimeError(f'{run}: boot controller log/count mismatch')
+        # The shaper logs each preparation of a card font. compare.py holds the count to `max_shaping_loads`.
+        shaping_loads = sum('[SHAPE] Face ready' in line for line in logs)
         result.append({'id': sid, 'activity_observed': activity, 'activity_expected': screen['activity'],
                        'image': str((run / shot['file']).relative_to(run.parent.parent)),
                        'png_sha256': sha(run / shot['file']), 'pixels_sha256': shot['pixels_sha256'],
@@ -262,6 +264,7 @@ def summarize(run, group, machine, probe=None):
                        'refresh_source': 'SDK API logs plus ' + (
                            f'{group["panel"].upper()} panel trace' if 'panel' in group else
                            'UC8279 panel trace' if machine == 'x3' else 'SSD1677 driver logs'),
+                       'shaping_loads': shaping_loads,
                        'panel_refreshes': after['panel_refreshes'] - before['panel_refreshes'],
                        'panel_refresh_ms': round(after['panel_refresh_ms'] - before['panel_refresh_ms'], 3),
                        'host_seconds': round(after['t'] - before['t'], 3),

@@ -672,15 +672,27 @@ pub(crate) use presentation::{FontReadLease, PresentationFonts};
 /// Owner and its registered faces remain live. Cache mutations outside a
 /// resident presentation retain the caller's existing serialization contract.
 pub(crate) unsafe fn release(owner: *const Owner, operation: u8) -> usize {
+    // Shapers lend nothing to a presentation and have their own lock.
+    if operation == EVICT_SHAPING {
+        let before = heap_caps_get_free_size(1 << 12);
+        crate::font_registry::release_shaping();
+        return heap_caps_get_free_size(1 << 12).saturating_sub(before);
+    }
     #[cfg(any(test, feature = "display-uc8253"))]
     return presentation::release(owner, operation);
     #[cfg(not(any(test, feature = "display-uc8253")))]
     release_now(owner, operation)
 }
+/// XP_FONT_EVICT_SHAPING
+pub(crate) const EVICT_SHAPING: u8 = 5;
+
 unsafe fn release_now(owner: *const Owner, operation: u8) -> usize {
     let cache = &*(*owner).cache.get();
     let registry = ptr::addr_of!((*owner).registry);
     if operation <= 1 {
+        if operation == 1 {
+            crate::font_registry::release_shaping();
+        }
         cache.clear(
             registry,
             if operation == 0 {

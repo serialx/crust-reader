@@ -213,6 +213,7 @@
         "files-open-sd-ui-font",
         "firmware-error",
         "indic-font",
+        "indic-list",
         "indic-nested"
       ],
       "activity": "FileBrowser"
@@ -1529,7 +1530,7 @@
         "lib/Utf8/IndicReorder.cpp",
         "lib/Utf8/IndicReorder.h"
       ],
-      "reason": "rust/crates/xp-core/src/textm/native.rs:603 sends only text with Indic letters to src/FontShaping.cpp:177, the one caller of this code. ComplexShaper.cpp and FontShaping.cpp are not here, because each page takes their lock.",
+      "reason": "rust/crates/xp-core/src/textm/native.rs:603 sends only text with Indic letters to src/FontShaping.cpp:297, the one caller of this code. ComplexShaper.cpp and FontShaping.cpp are not here, because each page takes their lock.",
       "groups": ["indic-*"]
     },
     {

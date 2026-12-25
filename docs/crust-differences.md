@@ -186,7 +186,7 @@ Three defects of 2.1.0-crust.1 to 2.1.0-crust.5 are repaired in 2.1.0-crust.6:
   RAM, because Crust refused a shaping table larger than 16 KB. Crust now copies
   the shaping tables of a `.cpfont` file to the "spiffs" flash partition and
   reads them there, as CrossPoint does (`lib/EpdFont/FlashBlobCache.cpp`,
-  `src/FontShaping.cpp` line 69). The partition has the same format, so each
+  `src/FontShaping.cpp` line 121). The partition has the same format, so each
   firmware can use what the other one stored.
 - **Indic titles and file names showed as question marks (�)** when **UI Font**
   was **Default** and the reading font was an Indic `.cpfont` family. Crust now

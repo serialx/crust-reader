@@ -86,6 +86,9 @@ impl Pressure for Evict {
             freed
         }
     }
+    fn shaping(&mut self) -> usize {
+        unsafe { crate::font_runtime::release(self.owner, crate::font_runtime::EVICT_SHAPING) }
+    }
 }
 #[repr(C)]
 struct SourceSlot {

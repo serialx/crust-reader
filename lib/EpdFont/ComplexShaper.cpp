@@ -933,6 +933,12 @@ void ComplexShaper::releaseCache() {
   gArenaHead = 0;
 }
 
+void ComplexShaper::releaseWorkspace() {
+  std::lock_guard<std::recursive_mutex> lock(shaperMutex());
+  releasePlansEverywhere();
+  releaseBuffer();
+}
+
 size_t ComplexShaper::releaseAll() {
   std::lock_guard<std::recursive_mutex> lock(shaperMutex());
   const size_t before = gCurrent + gPlanBytes;

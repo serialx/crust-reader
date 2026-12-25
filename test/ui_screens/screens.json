@@ -6404,6 +6404,58 @@
           ]
         }
       ]
+    },
+    {
+      "id": "indic-list",
+      "fixture": "reader+indic-files+indic-large-font+overlay",
+      "rotates": false,
+      "settings": {
+        "sdFontFamilyName": "IndicTest",
+        "fontSize": 14,
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "indic-list",
+          "activity": "FileBrowser",
+          "steps": [
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "indic-list-move",
+          "activity": "FileBrowser",
+          "steps": [
+            "press:down"
+          ],
+          "max_shaping_loads": 0
+        },
+        {
+          "id": "indic-list-options",
+          "activity": "FileBrowser",
+          "steps": [
+            "press:confirm:1200"
+          ],
+          "max_shaping_loads": 0
+        },
+        {
+          "id": "indic-list-home",
+          "activity": "Home",
+          "steps": [
+            "press:back",
+            "press:back"
+          ]
+        },
+        {
+          "id": "indic-list-sleep",
+          "activity": "Sleep",
+          "steps": [
+            "press:confirm",
+            "press:down",
+            "press:power:1600"
+          ]
+        }
+      ]
     }
   ]
 }

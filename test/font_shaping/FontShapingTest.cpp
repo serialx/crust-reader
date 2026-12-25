@@ -29,6 +29,7 @@ extern "C" {
 const char* xp_native_shape(void* storage, Source* source, const char* bytes, size_t length, size_t* size);
 void xp_native_shape_drop(void* storage);
 void xp_native_shape_scope(bool begin);
+void xp_native_shape_release();
 }
 
 // NOR flash: an erase sets bits, a write only clears them.
@@ -157,10 +158,12 @@ int count(const char* part) {
 }
 [[maybe_unused]] constexpr uint32_t kSlot = 128 * 1024;
 [[maybe_unused]] constexpr char kCopy[] = "[FBC] Copying ";
+[[maybe_unused]] constexpr char kReady[] = "[SHAPE] Face ready";
 [[maybe_unused]] constexpr char kRefused[] = "fits neither the heap nor a flash cache here";
 
 class FontShapingTest : public testing::Test {
  protected:
+  uint32_t firstHandle = 0;
   void SetUp() override {
     card::files.clear();
     card::opens = 0;
@@ -168,9 +171,15 @@ class FontShapingTest : public testing::Test {
     std::fill(flash::bytes.begin(), flash::bytes.end(), 0xFF);
     flash::erases = flash::writes = 0;
     flash::failWrites = false;
+    firstHandle = flash::nextHandle;
     logLines.clear();
   }
-  void TearDown() override { EXPECT_TRUE(flash::maps.empty()) << "a slot stayed mapped"; }
+  void TearDown() override {
+    ESP.freeHeap = UINT32_MAX;
+    xp_native_shape_release();
+    EXPECT_TRUE(flash::maps.empty()) << "a slot stayed mapped";
+    EXPECT_EQ(ComplexShaper::memoryStats().current, 0u);
+  }
 };
 
 #if defined(BOARD_HAS_PSRAM)
@@ -208,23 +217,124 @@ TEST_F(FontShapingTest, CopiesATableOnceAndReusesTheSlot) {
   EXPECT_EQ(count(kCopy), 1);
   EXPECT_EQ(flash::erases, 2);  // slot, directory
   const int writes = flash::writes;
-  // Each text outside a scope maps the slot again, as after a restart.
+  // After a release, as after a restart, the slot is mapped again.
+  xp_native_shape_release();
+  EXPECT_TRUE(flash::maps.empty());
   EXPECT_EQ(shape("/b", kBengali), expected);
   EXPECT_EQ(count(kCopy), 1);
   EXPECT_EQ(flash::erases, 2);
   EXPECT_EQ(flash::writes, writes);
 }
 
-TEST_F(FontShapingTest, MapsATableOncePerScope) {
+// The guard for lists: rows are texts outside a scope, in two styles and two
+// sizes of a family. Only the first text of a table may prepare it.
+TEST_F(FontShapingTest, ListDrawsPrepareEachTableOnce) {
+  const std::string expected = reference(bengali(), kBengali);
+  addFont("/regular10", bengali(), 31);
+  addFont("/regular12", bengali(), 31);
+  addFont("/bold10", bengali(), 32);
+  const auto draw = [&] {
+    for (int row = 0; row < 8; row++) {
+      for (const char* path : {"/regular10", "/regular12", "/bold10"}) EXPECT_EQ(shape(path, kBengali), expected);
+      shape("/regular10", ("\xE0\xA6\x95\xE0\xA6\xBF" + std::string(row, 'x')).c_str());
+    }
+  };
+  draw();
+  EXPECT_EQ(flash::maps.size(), 2u);
+  const int ready = count(kReady);
+  const int opens = card::opens;
+  const uint32_t handles = flash::nextHandle;
+  EXPECT_EQ(handles - firstHandle, 2u);
+  for (int move = 0; move < 10; move++) draw();
+  EXPECT_EQ(count(kReady), ready);
+  EXPECT_EQ(card::opens, opens);
+  EXPECT_EQ(flash::nextHandle, handles);
+}
+
+TEST_F(FontShapingTest, KeepsShapersAfterAScope) {
   addFont("/b", bengali());
   xp_native_shape_scope(true);
   shape("/b", kBengali);
-  EXPECT_EQ(flash::maps.size(), 1u);
+  xp_native_shape_scope(false);
   const int opens = card::opens;
   shape("/b", "\xE0\xA6\x95\xE0\xA6\xBF");
   EXPECT_EQ(card::opens, opens);
+  EXPECT_EQ(count(kReady), 1);
+}
+
+TEST_F(FontShapingTest, KeepsRunsButNoPlanBetweenTexts) {
+  addFont("/b", bengali());
+  xp_native_shape_scope(true);
+  const std::string expected = shape("/b", kBengali);
+  const size_t working = ComplexShaper::memoryStats().current;
+  xp_native_shape_scope(false);
+  const auto between = ComplexShaper::memoryStats();
+  EXPECT_LT(between.current, working);
+  EXPECT_EQ(shape("/b", kBengali), expected);
+  const auto after = ComplexShaper::memoryStats();
+  EXPECT_EQ(after.shapedRuns, between.shapedRuns);
+  EXPECT_GT(after.reusedRuns, between.reusedRuns);
+}
+
+TEST_F(FontShapingTest, KeepsNoShaperOnATightHeap) {
+  const std::string expected = reference(bengali(), kBengali);
+  addFont("/a", bengali(), 33);
+  addFont("/b", bengali(), 34);
+  shape("/a", kBengali);
+  ESP.freeHeap = 47 * 1024;
+  EXPECT_EQ(shape("/b", kBengali), expected);
+  EXPECT_TRUE(flash::maps.empty());
+  EXPECT_EQ(ComplexShaper::memoryStats().current, 0u);
+  // A scope keeps the last one until it ends.
+  xp_native_shape_scope(true);
+  shape("/a", kBengali);
+  EXPECT_EQ(shape("/b", kBengali), expected);
+  EXPECT_EQ(flash::maps.size(), 1u);
   xp_native_shape_scope(false);
   EXPECT_TRUE(flash::maps.empty());
+}
+
+// What is kept must not make a text fail that the heap could shape alone. Each
+// round refuses another allocation once, as a heap does that what is kept fills.
+TEST_F(FontShapingTest, FreesKeptShapersWhenATextNeedsTheMemory) {
+  const std::string expected = reference(bengali(), kBengali);
+  addFont("/a", bengali(), 35);
+  addFont("/b", bengali(), 36);
+  int64_t calls = 1;
+  int freed = 0;
+  for (int64_t refused = 0; refused < calls; refused++) {
+    xp_native_shape_release();
+    ASSERT_EQ(shape("/a", kBengali), expected);
+    ESP.freeHeapCalls = 0;
+    ESP.emptyAtCall = refused;
+    EXPECT_EQ(shape("/b", kBengali), expected) << "call " << refused;
+    ESP.emptyAtCall = -1;
+    calls = std::max(calls, ESP.freeHeapCalls);
+    if (flash::maps.size() == 1) freed++;
+  }
+  EXPECT_GT(calls, 3);
+  EXPECT_GT(freed, 0);
+}
+
+TEST_F(FontShapingTest, ReadsAChangedFileAfterARelease) {
+  addFont("/f", bengali());
+  shape("/f", kBengali);
+  xp_native_shape_release();
+  addFont("/f", tamil());
+  EXPECT_EQ(shape("/f", kTamil), reference(tamil(), kTamil));
+}
+
+TEST_F(FontShapingTest, KeepsAtMostEightShapers) {
+  const auto name = [](const int i) { return "/b" + std::to_string(i); };
+  for (int i = 0; i < 9; i++) addFont(name(i).c_str(), bengali());  // one table, nine files
+  for (int i = 0; i < 9; i++) shape(name(i).c_str(), kBengali);
+  EXPECT_EQ(flash::nextHandle - firstHandle, 1u);
+  const int opens = card::opens;
+  shape(name(8).c_str(), kBengali);
+  shape(name(1).c_str(), kBengali);
+  EXPECT_EQ(card::opens, opens);
+  shape(name(0).c_str(), kBengali);  // the least recently used one is gone
+  EXPECT_GT(card::opens, opens);
 }
 
 TEST_F(FontShapingTest, MapsASmallTableToo) {
@@ -237,10 +347,12 @@ TEST_F(FontShapingTest, CopiesADamagedSlotAgain) {
   addFont("/b", bengali());
   const std::string expected = reference(bengali(), kBengali);
   shape("/b", kBengali);
+  xp_native_shape_release();
   flash::bytes[kSlot + 1000] ^= 0x55;  // table; the new copy takes the next empty slot
   EXPECT_EQ(shape("/b", kBengali), expected);
   EXPECT_EQ(count("to flash slot 1"), 1);
   EXPECT_EQ(count(kCopy), 2);
+  xp_native_shape_release();
   flash::bytes[0] ^= 0x55;  // both directory entries
   flash::bytes[16] ^= 0x55;
   EXPECT_EQ(shape("/b", kBengali), expected);

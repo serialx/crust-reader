@@ -518,7 +518,8 @@ import xp_native_shape # Synchronously shape borrowed text and construct the res
 import xp_native_shape_drop # Destroy that result before returning the visual run loan.
 owned xp_native_shape xp_book_utf8_next textm # 472021cb uses the existing UTF-8 decoder for Indic syllables.
 owned xp_native_shape xp_utf8_encode textm # 472021cb encodes visual-order characters and position tokens.
-import xp_native_shape_scope # 472021cb scopes the last SD shaping face to incremental chapter or frame work. No callbacks.
+import xp_native_shape_scope # 472021cb scopes the last SD shaping face to incremental chapter or frame work. SCOPE1 keeps up to eight fonts after the scope and frees them here when memory is short. No callbacks.
+import xp_native_shape_release # SCOPE1 frees every kept SD shaping font. Font unload, the resident cache release and memory pressure call it. No parameters, no callbacks, no Rust calls.
 import xp_vocabulary_enabled # Reads the current setting on the loop task without callbacks or retention.
 import xp_vocabulary_append # Borrows the successful root lookup and metadata synchronously before moving the definition. No callbacks or retained pointers.
 owned xp_native_definition_band_prepare xp_setting_line_compression DICTIONARY-RESULT # Use reader line spacing for plain definitions and selection.

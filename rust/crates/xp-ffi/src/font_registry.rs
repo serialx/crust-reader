@@ -642,7 +642,7 @@ pub unsafe extern "C" fn xp_font_registry_init(
 pub unsafe extern "C" fn xp_font_registry_drop(owner: *mut Owner) {
     #[cfg(feature = "vector-fonts")]
     crate::font_vector::destroy(owner);
-    crate::font_sd::control(owner).unload(ptr::addr_of_mut!((*owner).registry), None);
+    crate::font_sd::unload(owner, None);
     ptr::drop_in_place((*owner).sd.get());
     #[cfg(any(test, feature = "sd-font-catalog"))]
     ptr::drop_in_place(ptr::addr_of_mut!((*owner).catalog));
@@ -750,6 +750,7 @@ unsafe fn query_descriptor(
 
 #[cfg(feature = "complex-shaping")]
 extern "C" {
+    fn xp_native_shape_release();
     fn xp_native_shape_scope(begin: bool);
     fn xp_native_shape_language(bcp47: *const u8);
 }
@@ -760,6 +761,16 @@ pub(crate) fn shape_language(language: &crate::app::resources::Text) {
     // Owned text ends with a NUL. The shaper keeps no pointer to it.
     unsafe { xp_native_shape_language(language.wire().data) };
 }
+/// Free the kept shapers with their tables, plans and shaped runs. They must go
+/// before a font file changes. The next Indic text builds what it needs.
+pub(crate) fn release_shaping() {
+    #[cfg(feature = "complex-shaping")]
+    unsafe {
+        xp_native_shape_release()
+    };
+}
+/// While a scope is live, a font that failed to load for lack of memory waits
+/// before it loads again. Shapers can outlive the scope, see FontShaping.cpp.
 #[cfg(feature = "complex-shaping")]
 pub(crate) struct ShapeScope(());
 #[cfg(feature = "complex-shaping")]

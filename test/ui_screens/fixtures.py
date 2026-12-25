@@ -14,6 +14,9 @@ HEAP_TABLES = 16 * 1024  # kMaxHeapSource in lib/EpdFont/ComplexShaper.cpp: a C3
 INDIC_FONT = Path(__file__).resolve().parent / 'fonts/IndicTest_14.cpfont.gz'
 INDIC_LANGUAGE = 'mr'  # Marathi has its own forms of two letters in this text, U+0932 and U+0936.
 INDIC_FILE, INDIC_CHAPTER = 'मराठी पुस्तक', 'प्रार्थना'
+# Eight more names for a file list, from words of the pages below that the card font has.
+INDIC_NAMES = ['एक छोटे पुस्तक', 'विद्यार्थी पत्रिका', 'श्री कृष्णाने', 'संस्कृतमध्ये ज्ञान', 'क्षेत्राचे पुस्तक',
+               'कीर्ती आणि शक्ती', 'वर्षानुवर्षे', 'प्रार्थनेनंतर वाचतात']
 # The pages of the Indic book: paragraphs of (style tags, text). Each style has another script, because each
 # style of a card font has its own shaping tables. After a change make a new font with indic_font.py.
 INDIC_PAGES = [
@@ -273,6 +276,8 @@ def extend(root, assets, extra):
         edit, title = (indic_book, INDIC_FILE) if name == 'indic-book' else (nested_book, NESTED_FILE)
         edit_epub(book, edit)
         assets[assets.index((book, '/'))] = (book.rename(root / (title + '.epub')), '/')
+    elif name == 'indic-files':
+        return [(Path(shutil.copy(book, root / (title + '.epub'))), '/') for title in INDIC_NAMES]
     elif name in ('indic-font', 'indic-large-font', 'nested-font'):
         source, family = (NESTED_FONT, 'IndicNested') if name == 'nested-font' else (INDIC_FONT, 'IndicTest')
         folder = root / family

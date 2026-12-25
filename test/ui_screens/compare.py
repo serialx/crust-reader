@@ -75,6 +75,9 @@ def compare(old, new, selection=None):
         for field in ['input_sha256', 'script_sha256', 'contract']:
             if left_runs[run['name']].get(field) != run.get(field):
                 raise ValueError(f'Input mismatch: {run["name"]}/{field}')
+    # Pictures do not show a font that is prepared again for each text. Only the candidate has to obey.
+    limits = {s['id']: s['max_shaping_loads'] for g in json.loads((HERE / 'screens.json').read_text())['groups']
+              for s in g['screens'] if 'max_shaping_loads' in s}
     results = []
     for key in sorted(aa):
         left, right = aa[key], bb[key]
@@ -104,9 +107,12 @@ def compare(old, new, selection=None):
         results.append({'screen': key, 'pixels_equal': pixels_equal, 'different_pixels': count,
                         'bbox': box, 'refresh_equal': refresh_equal,
                         'old_refresh': left['refresh_requests'], 'new_refresh': right['refresh_requests'],
+                        'shaping_loads': [left.get('shaping_loads'), right.get('shaping_loads')],
+                        'shaping_loads_ok': right.get('shaping_loads', 0) <= limits.get(right['id'], float('inf')),
                         'startup_equal': left.get('startup') == right.get('startup'),
                         'panel_count_equal': left['panel_refreshes'] == right['panel_refreshes']})
-    passed = all(r['pixels_equal'] and r['refresh_equal'] and r['panel_count_equal'] and r['startup_equal'] for r in results)
+    passed = all(r['pixels_equal'] and r['refresh_equal'] and r['panel_count_equal'] and r['startup_equal']
+                 and r['shaping_loads_ok'] for r in results)
     return {'passed': passed, 'screens': len(results), 'equal_pixels': sum(r['pixels_equal'] for r in results),
             'equal_refresh': sum(r['refresh_equal'] for r in results),
             'startup_intervals': sum('startup' in s for s in aa.values()),
@@ -132,7 +138,8 @@ def main():
         args.json.write_text(json.dumps(result, indent=2) + '\n')
     print(f"{result['equal_pixels']}/{result['screens']} pixel-identical; {result['equal_refresh']}/{result['screens']} refresh-identical")
     for row in result['results']:
-        if not row['pixels_equal'] or not row['refresh_equal'] or not row['panel_count_equal'] or not row['startup_equal']:
+        if not row['pixels_equal'] or not row['refresh_equal'] or not row['panel_count_equal'] or not row['startup_equal'] \
+                or not row['shaping_loads_ok']:
             print(json.dumps(row))
     raise SystemExit(0 if result['passed'] else 1)
 

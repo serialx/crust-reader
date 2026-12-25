@@ -409,7 +409,7 @@ pub unsafe extern "C" fn xp_sd_release_for_storage(owner: *const Owner) {
     restore_ui(owner);
     #[cfg(feature = "vector-fonts")]
     crate::font_vector::unload(owner);
-    control(owner).unload(ptr::addr_of_mut!((*owner.cast_mut()).registry), None);
+    super::unload(owner, None);
 }
 
 unsafe fn restore_ui(owner: *const Owner) {
@@ -419,7 +419,7 @@ unsafe fn restore_ui(owner: *const Owner) {
     for i in 0..3 {
         let entry = (*owner).builtin_ui[i];
         if entry.id != 0 {
-            control(owner).unload(registry, Some(entry.id));
+            super::unload(owner, Some(entry.id));
             (*registry).insert(entry);
             (*owner.cast_mut()).builtin_ui[i].id = 0;
         }
@@ -440,7 +440,7 @@ unsafe fn bind_custom_ui(owner: *const Owner, family: &Family, ids: &[i32; 3]) -
     for &id in ids {
         let fallback = (*registry).fallback(id);
         if fallback != 0 && fallback != reader {
-            control(owner).unload(registry, Some(fallback));
+            super::unload(owner, Some(fallback));
         }
     }
     #[cfg(feature = "vector-fonts")]
@@ -851,8 +851,7 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
                 {
                     if t.dirty || crate::font_vector::loaded_id(owner, wanted.to_bytes()) == 0 {
                         crate::font_vector::unload(owner);
-                        control(owner)
-                            .unload(ptr::addr_of_mut!((*owner.cast_mut()).registry), None);
+                        super::unload(owner, None);
                     }
                     t.step = DONE;
                     continue;
@@ -872,8 +871,7 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
                 match update {
                     Update::Vector { unload } => {
                         if unload {
-                            control(owner)
-                                .unload(ptr::addr_of_mut!((*owner.cast_mut()).registry), None);
+                            super::unload(owner, None);
                         }
                         #[cfg(feature = "vector-fonts")]
                         {
@@ -904,8 +902,7 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
                     }
                     Update::Builtin { unload, points } => {
                         if unload {
-                            control(owner)
-                                .unload(ptr::addr_of_mut!((*owner.cast_mut()).registry), None);
+                            super::unload(owner, None);
                         }
                         if snap(s, points) {
                             return emit(owner, t, DONE, Action::PersistSettings);
@@ -928,14 +925,12 @@ unsafe fn resume(owner: *const Owner, settings: *const Settings, t: &mut Continu
                     }
                     Update::Disappeared => {
                         log(Event::Disappeared, wanted, 0, 0, false);
-                        control(owner)
-                            .unload(ptr::addr_of_mut!((*owner.cast_mut()).registry), None);
+                        super::unload(owner, None);
                         return clear(owner, s, t);
                     }
                     Update::Missing { unload } => {
                         if unload {
-                            control(owner)
-                                .unload(ptr::addr_of_mut!((*owner.cast_mut()).registry), None);
+                            super::unload(owner, None);
                         }
                         log(
                             if t.boot {

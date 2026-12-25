@@ -63,6 +63,9 @@ class ComplexShaper {
   void setAdvanceSource(AdvanceSource source, void* ctx);
 
   bool hasSource() const { return blobLoader_ != nullptr || tableLoader_ != nullptr; }
+  // The last load failed for a reason that may pass; shape() waits before it
+  // loads again. The caller holds mutex().
+  bool waitsForRetry() const { return retryBackoff_ != 0; }
 
   // Rewrites every complex-script run in `utf8` as tokens and copies other
   // text unchanged. A run is one script's text plus the shared codepoints
@@ -111,6 +114,10 @@ class ComplexShaper {
 
   // Drops the shared shaped-run cache (rebuilt on demand).
   static void releaseCache();
+
+  // Drops the plans and the glyph buffer (rebuilt on demand). Faces and
+  // shaped runs stay.
+  static void releaseWorkspace();
 
   // release() on every live shaper plus releaseCache() and the shared glyph
   // buffer: the memory-pressure sink and SdCardFont::releaseResidentCaches().

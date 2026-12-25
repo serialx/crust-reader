@@ -104,10 +104,12 @@ typedef enum {
   XP_FONT_CLEAR_RESIDENT,
   XP_FONT_EVICT_RENDER,
   XP_FONT_EVICT_SD,
-  XP_FONT_EVICT_VECTOR
+  XP_FONT_EVICT_VECTOR,
+  XP_FONT_EVICT_SHAPING
 } XpFontRelease;
 // operation is an XpFontRelease value. CLEAR_* return 0; EVICT_* report default-heap bytes freed.
-// CLEAR_RESIDENT also releases SD mini/kerning/ligature/overflow/advance tables and vector arenas.
+// CLEAR_RESIDENT also releases SD mini/kerning/ligature/overflow/advance tables and vector arenas,
+// and the shapers of Indic text.
 // Faces remain registered; cache data reloads on demand.
 size_t xp_font_cache_release(const XpLoadedFonts*, uint8_t operation);
 void xp_font_prewarm_text(const XpLoadedFonts*, int32_t font, const char* text, uint8_t styles, uint8_t accumulate);

@@ -8,8 +8,8 @@ import unittest
 import zipfile
 from pathlib import Path
 
-from fixtures import (HEAP_TABLES, INDIC_CHAPTER, INDIC_FILE, INDIC_FONT, INDIC_PAGES, NESTED_CHAPTER, NESTED_FILE, NESTED_FONT,
-                      NESTED_PAGE, indic_text, nested_text, prepare, shaping_sections)
+from fixtures import (HEAP_TABLES, INDIC_CHAPTER, INDIC_FILE, INDIC_FONT, INDIC_NAMES, INDIC_PAGES, NESTED_CHAPTER,
+                      NESTED_FILE, NESTED_FONT, NESTED_PAGE, indic_text, nested_text, prepare, shaping_sections)
 
 
 def letters(font, style):
@@ -125,4 +125,5 @@ class FixtureEntryTests(unittest.TestCase):
             with self.subTest(tags=tags):
                 # One word is in a script that the font does not have.
                 missing = set() if tags else set('বাংলা')
-                self.assertEqual(set(indic_text(tags)) - set(map(chr, letters(font, style))), missing)
+                names = '' if tags else ''.join(INDIC_NAMES)
+                self.assertEqual(set(indic_text(tags) + names) - set(map(chr, letters(font, style))), missing)

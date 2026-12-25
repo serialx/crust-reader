@@ -20,14 +20,15 @@ fn reader_font_preserves_all_point_sizes_and_loaded_family_precedence() {
 #[test]
 fn reclaim_preserves_sink_priority_and_stops_on_reported_bytes() {
     for (have, render, vector, returns, expected) in [
-        (100, true, true, [0, 0, 0], vec![]),
-        (101, true, true, [0, 0, 0], vec![]),
-        (80, true, true, [20, 99, 99], vec![2]),
-        (80, true, true, [19, 1, 99], vec![2, 3]),
-        (80, true, true, [0, 0, 20], vec![2, 3, 4]),
-        (80, true, false, [0, 0, 20], vec![2, 3]),
-        (80, false, true, [99, 20, 0], vec![3]),
-        (80, false, false, [99, 0, 99], vec![3]),
+        (100, true, true, [0, 0, 0, 0], vec![]),
+        (101, true, true, [0, 0, 0, 0], vec![]),
+        (80, true, true, [20, 99, 99, 99], vec![2]),
+        (80, true, true, [19, 1, 99, 99], vec![2, 3]),
+        (80, true, true, [0, 0, 20, 99], vec![2, 3, 4]),
+        (80, true, true, [0, 0, 19, 0], vec![2, 3, 4, 5]),
+        (80, true, false, [0, 0, 20, 0], vec![2, 3, 5]),
+        (80, false, true, [99, 20, 0, 99], vec![3]),
+        (80, false, false, [99, 0, 99, 0], vec![3, 5]),
     ] {
         let mut seen = Vec::new();
         reclaim_caches(100, have, render, vector, |operation| {
@@ -49,5 +50,5 @@ fn reclaim_wraps_reported_totals_like_sdk_size_t() {
             2
         }
     });
-    assert_eq!(seen, [2, 3, 4]);
+    assert_eq!(seen, [2, 3, 4, 5]);
 }

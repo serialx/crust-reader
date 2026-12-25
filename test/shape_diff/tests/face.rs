@@ -447,7 +447,8 @@ fn scales_match() {
         assert_eq!(rust, cxx);
         for _ in 0..4 {
             // Font units are 16-bit; sums of a few of them reach the shaper.
-            let v = rng.next() as i32 >> rng.pick(&[8, 16, 20]);
+            // With 20 bits the 64-bit product of the reference never overflows.
+            let v = rng.next() as i32 >> rng.pick(&[12, 16, 20]);
             let mut fscale = 0.0;
             let em = unsafe { ot_scale_em(&cxx, v, &mut fscale) };
             assert_eq!((rust.em_scale_x(v), rust.em_scale_y(v)), (em, em));

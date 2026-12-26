@@ -35,7 +35,6 @@ import xp_home_is_open # Inspect a borrowed HalFile.
 import xp_home_size # Query a borrowed HalFile after reading its header.
 import xp_home_seek # Seek a borrowed HalFile.
 import xp_home_read # Read into a call-scoped output buffer.
-import xp_home_rejected # Log the CLIX validation result.
 import xp_home_close # Destroy the owned Home index file.
 import xp_home_ribbon # Consume two arrays of five coordinates before returning.
 import xp_home_mask # Pass the Home corner mask to the locked renderer.
@@ -957,7 +956,6 @@ import xp_card_zeroed # Synchronous Library HAL or diagnostic leaf. No Rust call
 import xp_card_free # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_error # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_number # Synchronous Library HAL or diagnostic leaf. No Rust callback.
-import xp_card_rejected # Native Library readers and the card share one CLX1 rejection name. No Rust targets.
 import xp_card_info # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_debug # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_sort # Synchronous Library HAL or diagnostic leaf. No Rust callback.
@@ -992,3 +990,19 @@ rustslot ViewerFrame.PresentationRows.popup xp_viewer_popup # Capture a popup wh
 rustslot ViewerFrame.DisplaySource.paint xp_viewer_composed_feed # The display borrows a composed strip until detach.
 rustslot ViewerFrame.DetachedRows.band xp_viewer_recorded_band # Only the recorded viewer lends these complete bands.
 rustslot ViewerFrame.DetachedRows.release xp_viewer_release_rows # Drop the compact detached scene exactly once.
+import xp_end_new # End-page string storage, lock and display services.
+import xp_end_delete # End-page string storage, lock and display services.
+import xp_end_search # End-page string storage, lock and display services.
+import xp_end_error # End-page string storage, lock and display services.
+import xp_end_reserve # End-page string storage, lock and display services.
+import xp_end_name # End-page string storage, lock and display services.
+import xp_end_insert # End-page string storage, lock and display services.
+import xp_end_labels # End-page string storage, lock and display services.
+import xp_end_rows # End-page string storage, lock and display services.
+import xp_end_source # End-page string storage, lock and display services.
+import xp_end_forget # End-page string storage, lock and display services.
+import xp_end_lock # End-page string storage, lock and display services.
+import xp_end_unlock # End-page string storage, lock and display services.
+import xp_end_keys # End-page string storage, lock and display services.
+import xp_end_target # End-page string storage, lock and display services.
+import xp_end_release # End-page string storage, lock and display services.

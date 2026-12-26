@@ -38,7 +38,7 @@ pub(in crate::app::epub) fn handoff(
 ) {
     unsafe {
         let mut view = MaybeUninit::<XpEpubEndView>::zeroed();
-        (leaves.end_view)(owner.as_ptr(), Phase::Keep, view.as_mut_ptr());
+        leaves.end_view(owner.as_ptr(), Phase::Keep, view.as_mut_ptr());
         let view = view.assume_init_ref();
         let slot = view.theme.cast_const().cast();
         if current_source() != slot {

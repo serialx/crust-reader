@@ -567,7 +567,6 @@ typedef struct XpEpubLeaves {
   void (*popup_input)(void* popup, uint8_t home, XpEpubPopupInput* out);
 #ifdef XP_APP_TEST
   void (*popup_paint)(void* popup);
-#endif
   // Copy initial during the call. A non-null result belongs to end_close.
   void* (*end_open)(const XpUiReaderListState* initial);
   void (*end_close)(void* end);
@@ -576,7 +575,6 @@ typedef struct XpEpubLeaves {
   void (*end_input)(void* end, uint8_t phase, XpEpubEndInput* frame);
   void (*end_view)(void* end, uint8_t phase, XpEpubEndView* frame);
   // Fixture-only fields/signatures (HOST-RETIRE); absent from firmware.
-#ifdef XP_APP_TEST
   uint8_t (*recents_remove)(XpAppText path);
   void (*recents_add)(const XpAppBook* book);
   void (*recents_update_path)(XpAppText from, XpAppText to, XpAppText old_cache, XpAppText new_cache);
@@ -811,8 +809,9 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 110 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) -  \
    ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) -      \
    ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0) -  \
-   ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0) - ((index) > 13 ? 4 : 0) - ((index) > 163))
-#define XP_EPUB_LEAF_COUNT 118
+   ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0) - ((index) > 13 ? 4 : 0) -    \
+   ((index) > 163) - ((index) > 82 ? 6 : 0))
+#define XP_EPUB_LEAF_COUNT 112
 #endif
 #else
 #ifdef XP_APP_TEST
@@ -827,8 +826,9 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 98 ? 1 : 0) - ((index) > 109 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) -   \
    ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) -     \
    ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) -   \
-   ((index) > 128 ? 1 : 0) - ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0) - ((index) > 13 ? 4 : 0) - ((index) > 163))
-#define XP_EPUB_LEAF_COUNT 121
+   ((index) > 128 ? 1 : 0) - ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0) -   \
+   ((index) > 13 ? 4 : 0) - ((index) > 163) - ((index) > 82 ? 6 : 0))
+#define XP_EPUB_LEAF_COUNT 115
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
@@ -963,12 +963,14 @@ XP_EPUB_LEAF_OFFSET(popup_input, 74);
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(popup_paint, 75);
 #endif
+#ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(end_open, 77);
 XP_EPUB_LEAF_OFFSET(end_close, 78);
 XP_EPUB_LEAF_OFFSET(end_load, 79);
 XP_EPUB_LEAF_OFFSET(end_menu_active, 80);
 XP_EPUB_LEAF_OFFSET(end_input, 81);
 XP_EPUB_LEAF_OFFSET(end_view, 82);
+#endif
 
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(recents_remove, 83);
@@ -1113,9 +1115,9 @@ XP_EPUB_ASSERT(sizeof(XpDefinitionPayloadView) == 8, "payload view size");
 #undef XP_EPUB_ASSERT
 
 #ifndef __cplusplus
+#ifdef XP_APP_TEST
 _Static_assert(_Generic(((XpEpubLeaves*)0)->end_input, void (*)(void*, uint8_t, XpEpubEndInput*): 1, default: 0),
                "XpEpubLeaves.end_input signature");
-#ifdef XP_APP_TEST
 _Static_assert(_Generic(((XpEpubLeaves*)0)->recents_add, void (*)(const XpAppBook*): 1, default: 0),
                "XpEpubLeaves.recents_add signature");
 #endif

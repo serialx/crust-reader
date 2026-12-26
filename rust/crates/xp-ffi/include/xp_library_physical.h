@@ -16,7 +16,7 @@ struct XpLibraryBinding {
 };
 struct XpLibraryPhysical {
   void (*init)(HalFile*);
-  void (*close)(HalFile*, uint8_t);
+  void (*close)(HalFile*);
   void (*destroy)(HalFile*);
   bool (*metadata)();
   bool (*enter)(int16_t);

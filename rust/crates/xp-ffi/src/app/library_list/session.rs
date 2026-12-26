@@ -33,7 +33,7 @@ use rows::{Book, Shelf};
 #[repr(C)]
 struct Physical {
     init: unsafe extern "C" fn(*mut c_void),
-    close: unsafe extern "C" fn(*mut c_void, u8),
+    close: unsafe extern "C" fn(*mut c_void),
     destroy: unsafe extern "C" fn(*mut c_void),
     metadata: unsafe extern "C" fn() -> bool,
     enter: unsafe extern "C" fn(i16) -> bool,
@@ -157,7 +157,6 @@ impl Screen {
     #[inline(never)]
     fn open(&self, s: &mut Shelf, entry: bool) -> bool {
         s.close();
-        let mut reason = 0;
         let file = self.file.get().cast();
         unsafe {
             if xp_library_list_open(
@@ -165,11 +164,11 @@ impl Screen {
                 file,
                 entry,
                 entry && (physical().metadata)(),
-                &mut reason,
+                true,
             ) {
                 return true;
             }
-            (physical().close)(file, reason);
+            (physical().close)(file);
         }
         false
     }

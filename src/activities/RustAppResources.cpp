@@ -192,9 +192,6 @@ extern "C" bool xp_home_is_open(HalFile* file) { return file->isOpen(); }
 extern "C" uint64_t xp_home_size(HalFile* file) { return file->fileSize64(); }
 extern "C" bool xp_home_seek(HalFile* file, uint32_t at) { return file->seekSet(at); }
 extern "C" int xp_home_read(HalFile* file, uint8_t* bytes, size_t len) { return file->read(bytes, len); }
-extern "C" void xp_home_rejected(uint8_t rejection) {
-  LOG_INF("LIBIDX", "index rejected: %s", library::clixValidityName(static_cast<library::ClixValidity>(rejection)));
-}
 extern "C" void xp_home_close(HalFile* file) { delete file; }
 
 const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager& input) {

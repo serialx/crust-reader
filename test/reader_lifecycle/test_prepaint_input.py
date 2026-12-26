@@ -25,11 +25,11 @@ def digest(data):
 
 
 def main():
-    end_source = ROOT / 'src/activities/reader/EndOfBookOptions.cpp'
+    end_source = ROOT / 'test/bookn/frozen/EndOfBookOptions.cpp'
     end_bytes = end_source.read_bytes()
     end_method = '\n'.join(method(end_bytes.decode(), sig) for sig in (
         'XpUiReaderEndInput EndOfBookOptions::lockInput(', 'void EndOfBookOptions::finishInput('))
-    end_method += '\n' + method(native_text(end_source), 'XpUiReaderEndInput EndOfBookOptions::lockXtcInput(')
+    end_method += '\n' + method(native_text('src/activities/reader/EndOfBookOptions.cpp'), 'XpUiReaderEndInput EndOfBookOptions::lockXtcInput(')
     template = (HERE / 'prepaint_input.cpp').read_text()
     assert template.count('// PREPAINT_METHODS') == 1
     fixture = template.replace('// PREPAINT_METHODS', end_method)

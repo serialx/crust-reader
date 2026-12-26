@@ -131,6 +131,7 @@ def run(work, old, deps, faults=False):
     fs = (ROOT / "lib/FsHelpers/FsHelpers.cpp").read_text()
     inc = '#include <FsHelpers.h>\nnamespace FsHelpers {\n' + fs[fs.index("bool naturalLess("):fs.index("std::string getFileNameWithoutExtension(")] + '}\n'
     if old:
+        common[1:1] = ["-I", ROOT / "test/bookn/frozen"]
         finder = (OLD / "NextBookFinder.cpp").read_text()
         cache = (OLD / "BookCacheUtils.cpp").read_text()
         inc += finder[finder.index("namespace {"):finder.index("int32_t xp_native_next_labels")]

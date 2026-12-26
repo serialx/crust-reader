@@ -24,6 +24,6 @@ names = (
 )
 output.write_text("\n".join(definition(source, name) for name in names))
 
-header = (repo / "src/activities/reader/EndOfBookOptions.h").read_text()
+header = (repo / "test/bookn/frozen/EndOfBookOptions.h").read_text()
 action = re.search(r"enum class Action \{[^}]+\};", header).group(0)
 output.with_name("base_action.inc").write_text(action + "\n")

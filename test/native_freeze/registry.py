@@ -1,4 +1,4 @@
-"""Exercise the shipping Settings and clip borrowers of the directory service."""
+"""Link the host dictionary, registry and definition page probes."""
 import os
 from pathlib import Path
 import subprocess
@@ -11,6 +11,42 @@ FFI = ROOT / 'rust/crates/xp-ffi/src'
 def part(source, first, end):
     i = source.index(first)
     return source[i:source.index(end, i)]
+
+
+def pages():
+    root = FFI / 'app/epub'
+    owner = (root / 'section_owner/definition.rs').read_text()
+    validate = (root / 'page_owner.rs').read_text()
+    native = (ROOT / 'src/util/DictHtmlPages.cpp').read_text()
+    return {
+        'page-storage.inc': part(native, '    .reserve =', '\n};') + '\n',
+        'page-owner.inc': part(owner, '#[repr(C)]', 'const PATH:'),
+        'page-validate.inc': part(validate, '    pub(super) fn validate_arena', '    pub(super) fn load('),
+        'page-reserve.inc': part(owner, '    if !(XP_HTML_STORAGE.reserve)', '    let path = Text::copy('),
+        'page-clear.inc': part(owner, '    if count == 0 {', '        log::message('),
+    }
+
+
+def page_probe(tmp, source):
+    core = FFI.parent.parent / 'xp-core/src'
+    codec = (core / 'page/mod.rs').read_text()
+    # Only the decoder is used. Keep the full wire scanner and record checks.
+    imports = 'pub mod probe;\npub mod render;'
+    assert codec.count(imports) == 1
+    (tmp / 'page.rs').write_text(codec.replace(imports, ''))
+    owner = (source / 'page-owner.inc').read_text().replace('pub(in crate::app::epub)', 'pub(super)')
+    validate = (source / 'page-validate.inc').read_text()
+    boundary = 'Page::validate_arena(arena)'
+    assert owner.count(boundary) == 1
+    owner = owner.replace(boundary, '''{
+        if !page_appended(pages, visible) { return Err(page::Error::Invalid); }
+        Page::validate_arena(arena)
+    }''')
+    probe = (HERE / 'dict/pages.in').read_text()
+    return (probe.replace('@SECTION@', str(core / 'section/mod.rs'))
+            .replace('@OWNER@', owner + 'struct Page; impl Page {\n' + validate + '}')
+            .replace('@RESERVE@', (source / 'page-reserve.inc').read_text())
+            .replace('@CLEAR@', (source / 'page-clear.inc').read_text()))
 
 
 def borrowers():
@@ -95,7 +131,9 @@ def build(directory, source, side, archive):
     extra = []
     if side == 'old':
         text, extra = reference(tmp, source, text, archive)
-    (tmp / 'rows.rs').write_text(text)
+    if side == 'new':
+        text = '#![feature(optimize_attribute)]\n' + text
+    (tmp / 'rows.rs').write_text(text + page_probe(tmp, source))
     obj = tmp / 'librows.a'
     subprocess.run(['rustc', '--edition=2021', '--crate-type=staticlib', '-Clto=fat', '-O',
                     '-Cpanic=abort', *extra, tmp / 'rows.rs', '-o', obj], check=True, cwd=ROOT,

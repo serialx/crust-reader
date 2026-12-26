@@ -13,3 +13,19 @@ std::enable_if_t<std::is_array_v<T>, std::unique_ptr<T>> makeUniqueNoThrow(size_
   if (fail("array", sizeof(std::remove_extent_t<T>) * n)) return {};
   return std::unique_ptr<T>(new (std::nothrow) std::remove_extent_t<T>[n]());
 }
+
+// Observe the ordinary array release while the selected payload is still live.
+// This empty deleter preserves both the allocation and the unique_ptr size.
+struct DefinitionRelease : std::default_delete<char[]> {
+  static inline const char* watched = nullptr;
+  DefinitionRelease() = default;
+  DefinitionRelease(std::default_delete<char[]>) {}
+  void operator()(char* data) const {
+    if (data == watched) {
+      puts("release definition");
+      watched = nullptr;
+    }
+    std::default_delete<char[]>::operator()(data);
+  }
+};
+static_assert(sizeof(std::unique_ptr<char[], DefinitionRelease>) == sizeof(char*));

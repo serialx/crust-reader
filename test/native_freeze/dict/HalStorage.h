@@ -18,6 +18,7 @@ inline std::map<int, string> handles;
 inline int serial, countOps, failAt, yields;
 inline string fault;
 inline bool refuseCleanup;
+inline bool batchActive;
 inline void dump(string_view tag, string_view data) {
   printf("%.*s %zu ", int(tag.size()), tag.data(), data.size());
   static const char digits[] = "0123456789abcdef";

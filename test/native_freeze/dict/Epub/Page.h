@@ -7,10 +7,11 @@ struct Page {
   uint32_t visibleTextOffset = 0;
   size_t arenaSize = 0;
   uint8_t* arena = nullptr;
+  static inline unsigned releases;
   ~Page() {
     printf("release page %u\n", visibleTextOffset);
     dump("arena", {reinterpret_cast<char*>(arena), arenaSize});
-    memset(arena, 0xdd, arenaSize);
+    ++releases;
   }
   static void operator delete(void* p) { ::operator delete(p); }
 };

@@ -57,7 +57,14 @@ def screen(chain, label, routes, one, bind, blocks, functions):
     draw = chain[:chain.index("xp_app_render")+1] + [SESSION + "render", OWNER + "draw"]
     build = draw + [OWNER + "build"]
     if "xp_ui_updates_view" in chain:
-        chain[:] = build + ["xp_ui::updates::ffi::build"] + chain[chain.index("xp_ui_updates_view")+1:]
+        # The generic builder can be inlined into Screen::build. In that
+        # case the list call and its frame belong directly to Screen::build.
+        builder = "xp_ui::updates::ffi::build"
+        if builder in blocks:
+            build.append(builder)
+        else:
+            assert "<xp_ui::list::view_rows>" in blocks[build[-1]]
+        chain[:] = build + chain[chain.index("xp_ui_updates_view")+1:]
         if "xp_native_width" in chain:
             height = PAINT + "height"
             host = one("<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::height")

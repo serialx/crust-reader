@@ -13,7 +13,7 @@ from rust_host import generated_i18n_headers
 
 OUT = ROOT / 'build/store_oracle'
 BASE = 'fd624d61dc3694c5e9004650f9540a8cfacf8c9a'
-SDK = '91af3399f451dc582971cf36d05b59ba607b3a84'
+SDK = '40e1c30a4242be3ca51f6fe2da7bddd5a01ed52a'
 TLS = 'c765c831e5c2a0971410692f92f7a81d6ec65ec2'
 
 

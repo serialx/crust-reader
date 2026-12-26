@@ -1,5 +1,5 @@
 {
-  "sdk_pin": "91af3399f451dc582971cf36d05b59ba607b3a84",
+  "sdk_pin": "40e1c30a4242be3ca51f6fe2da7bddd5a01ed52a",
   "startup": "src/activities/ActivityManager.cpp",
   "root_tables": {
     "EPUB": {

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/../../rust"
-export CARGO_BUILD_JOBS=4 RUSTC_BOOTSTRAP=1
+export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-3} RUSTC_BOOTSTRAP=1
 root=../test/dlg_legacy
 out=$(mktemp -d)
 trap 'rm -rf "$out"' EXIT

@@ -40,6 +40,7 @@ pub(super) enum LoadFailure {
     #[default]
     None,
     Protected,
+    Memory,
     Expired,
     Unverified,
     #[cfg(all(

@@ -108,6 +108,7 @@ add_executable(qr_bitmap qr/Bitmap.cpp ${REPO_ROOT}/test/dlg_legacy/QrUtils.cpp
 target_include_directories(qr_bitmap PRIVATE ${ASSET_INCLUDES})
 target_compile_options(qr_bitmap PRIVATE -UNDEBUG)
 target_link_libraries(qr_bitmap PRIVATE xp_ffi_host)
+add_dependencies(assets_oracle qr_bitmap)
 add_test(NAME QrModuleGoldens COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/qr/check.py $<TARGET_FILE:qr_bitmap>)
 

@@ -25,6 +25,12 @@ When you open “Forget Network?” from the Wi-Fi list and cancel, Crust
 returns to the same row without scanning again. CrossPoint 2.1.0 scans
 again on cancel. Both scan again when you confirm removal.
 
+## QR codes for longer text
+
+CrossPoint 2.1.0 sometimes puts more text in a QR code than it can hold.
+A phone may then fail to read the code. Crust uses the next larger size
+for those texts and keeps the same limit of 2,953 bytes.
+
 ## Book covers on Home
 
 On a cold start with several missing thumbnails, you may see one fewer

@@ -27,6 +27,19 @@ def screenshot(w, h, orientation):
     return struct.pack("<2s6I2H8I", b"BM", len(pixels)+62, 0, 62, 40, width, height,
                        1, 1, 0, len(pixels), 2835, 2835, 2, 2, 0, 0xffffff) + pixels
 
+def promoted_rectangles(binary, text, version, bounds):
+    # Derive the new trace from the frozen C encoder at an explicit version.
+    bitmap = subprocess.run([binary.with_name('qr_bitmap'), 'raw', str(version)],
+                            input=text.encode(), capture_output=True, check=True).stdout
+    x, y, w, h = bounds
+    n = 4 * version + 17
+    scale = max(1, min(w, h) // n)
+    x += int((w - n * scale) / 2)
+    y += int((h - n * scale) / 2)
+    return ''.join(f'{x + i % n * scale},{y + i // n * scale},{scale},{scale},1,'
+                   for i in range(n * n) if bitmap[i // 8] & (128 >> (i % 8))).encode()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('binary', type=Path)
@@ -85,7 +98,13 @@ def main():
             path = root/'qr.txt'
             path.write_text(text)
             for bounds in [(3,7,200,240),(0,0,1,1),(-7,13,527,792)]:
-                run(f'qr/{i}/{bounds}', 'qr',path,*bounds)
+                key = f'qr/{i}/{bounds}'
+                trace = run(key, 'qr', path, *bounds)
+                version = {114: 10, 395: 20, 1066: 30, 2110: 40}.get(len(text))
+                if version and not args.capture:
+                    assert trace == promoted_rectangles(binary, text, version, bounds), key
+                    checked_prefixes.add(key)
+                    del results[key]
     golden = HERE/'goldens.json.gz'
     if args.capture:
         with gzip.open(golden,'wt') as stream:

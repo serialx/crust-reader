@@ -70,14 +70,17 @@ fn alpha(c: u8) -> Option<usize> {
     }
 }
 
+pub(super) fn byte_mode(text: &[u8]) -> bool {
+    text.iter().any(|&c| alpha(c).is_none())
+}
+
 fn pack(text: &[u8], version: usize, data: &mut [u8]) {
     data.fill(0);
     let range = usize::from(version > 9) + usize::from(version > 26);
     let mut offset = 0;
     let mut append = |value: usize, bits: usize| {
         for shift in (0..bits).rev() {
-            // qr_plan can choose a version too small for byte mode. Only the
-            // data prefix enters the legacy parity calculation in that case.
+            // A full symbol can have fewer than four terminator bits.
             let Some(byte) = data.get_mut(offset / 8) else {
                 return;
             };
@@ -94,7 +97,7 @@ fn pack(text: &[u8], version: usize, data: &mut [u8]) {
                 group.len() * 3 + 1,
             );
         }
-    } else if text.iter().all(|&c| alpha(c).is_some()) {
+    } else if !byte_mode(text) {
         append(2, 4);
         append(text.len(), 9 + 2 * range);
         for group in text.chunks(2) {

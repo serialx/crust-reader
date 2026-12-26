@@ -183,6 +183,9 @@ impl EpubSession {
                     _ => b"",
                 };
                 let failure = match bytes {
+                    b"" if matches!(error, LoadError::Protection(OpenError::ScanMemory)) => {
+                        LoadFailure::Memory
+                    }
                     b"" => LoadFailure::None,
                     b"access expired" => LoadFailure::Expired,
                     b"loan date unverified" => LoadFailure::Unverified,

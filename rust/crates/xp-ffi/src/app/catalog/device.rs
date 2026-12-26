@@ -10,7 +10,7 @@ use crate::app::{
     Owner, Session, Transition,
 };
 use crate::settings::{
-    opds::device::{with_store, XP_OPDS_STORAGE as IO},
+    opds::device::{self as servers, with_store},
     save,
 };
 use core::{
@@ -66,7 +66,7 @@ pub(in crate::app) fn create(picker: bool, edit: Option<i32>) -> Option<Owner> {
         let owner = Owner::session(|p: *mut Screen| {
             (&raw mut (*p).app).write(app);
             (&raw mut (*p).popup).write(popup);
-            (IO.init_visit)((&raw mut (*p).mutex).cast());
+            servers::xp_servers_init_visit((&raw mut (*p).mutex).cast());
             (&raw mut (*p).editor).write(UnsafeCell::new(Editor::default()));
             (&raw mut (*p).commands).write(UnsafeCell::new(Commands::new()));
             (&raw mut (*p).model).write(ModelCell::new(
@@ -102,7 +102,7 @@ fn push(app: &App, owner: Option<Owner>) -> bool {
 }
 impl Drop for Screen {
     fn drop(&mut self) {
-        unsafe { (IO.destroy_visit)(self.mutex.get().cast()) }
+        unsafe { servers::xp_servers_destroy_visit(self.mutex.get().cast()) }
         if !self.popup.is_null() {
             unsafe { (self.app.epub.popup_close)(self.popup) }
         }
@@ -116,11 +116,11 @@ impl Drop for Visit<'_> {
 }
 impl Screen {
     fn lock(&self) -> Visit<'_> {
-        unsafe { (IO.lock_visit)(self.mutex.get().cast(), true) }
+        unsafe { servers::xp_servers_lock_visit(self.mutex.get().cast(), true) }
         Visit(self)
     }
     unsafe fn release(&self) {
-        (IO.lock_visit)(self.mutex.get().cast(), false);
+        servers::xp_servers_lock_visit(self.mutex.get().cast(), false);
     }
     fn raw(&self) -> Raw {
         ptr::from_ref(self).cast_mut().cast()
@@ -191,7 +191,7 @@ impl Screen {
         }
         if effect == Effect::SaveError {
             let index = self.model.with(|m| m.state.server_index);
-            unsafe { (IO.failed)(index, delete) }
+            servers::xp_servers_failed(index, delete);
             self.app.request(false)
         }
         if !delete && result.is_some() {
@@ -200,7 +200,7 @@ impl Screen {
     }
     #[inline(never)]
     fn activate(&self, index: i32) {
-        let count = unsafe { (IO.count)() as i32 };
+        let count = servers::xp_servers_count() as i32;
         let (action, value) = self.model.with(|m| {
             m.failure = Failure::None;
             m.state.select(index, false);
@@ -234,7 +234,7 @@ impl Screen {
                 let launch = keyboard::Launch {
                     title: self.app.resources.translate(STR_OPDS_DOWNLOAD_FOLDER),
                     initial: abi::Text::from_terminated(
-                        CStr::from_ptr((IO.folder)().cast()).to_bytes_with_nul(),
+                        CStr::from_ptr(servers::xp_servers_folder().cast()).to_bytes_with_nul(),
                     ),
                     maximum: 63,
                     input_type: 0,
@@ -249,7 +249,7 @@ impl Screen {
                     self.app.resources.translate(STR_OPDS_FILENAME_FORMAT),
                     abi::Text::from_bytes(b""),
                     4,
-                    (*(IO.format)()).into(),
+                    (*servers::xp_servers_format()).into(),
                     label,
                     self.raw(),
                     choose,
@@ -272,7 +272,7 @@ unsafe extern "C" fn choose(raw: Raw, i: i32) {
     if (0..4).contains(&i) {
         {
             let _guard = (*raw.cast::<Screen>()).lock();
-            *(IO.format)() = i as u8;
+            *servers::xp_servers_format() = i as u8;
         }
         save::save();
     }
@@ -322,7 +322,7 @@ impl Session for Screen {
                 return;
             }
         }
-        let servers = unsafe { (IO.count)() as u16 };
+        let servers = servers::xp_servers_count() as u16;
         let (retry, effect) = self.model.with(|m| {
             let a = m.gate.input(&input);
             let event = if m.gate.failed() {
@@ -391,7 +391,7 @@ impl Session for Screen {
                 } else if let Some(text) = text {
                     {
                         let _guard = self.lock();
-                        editor::folder(text, unsafe { &mut *(IO.folder)() });
+                        editor::folder(text, unsafe { &mut *servers::xp_servers_folder() });
                     }
                     save::save();
                     app.request(false)

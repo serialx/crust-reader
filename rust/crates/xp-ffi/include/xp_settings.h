@@ -156,6 +156,8 @@ typedef struct {
   void* ctx;
   bool (*call)(void*, uint32_t);
 } XpStorePersistOps;
+bool xp_store_read_document(const char*, void*, XpStoreInputStorage*, XpStoreJsonOps*);
+bool xp_store_write_document(const char*, void*, const XpStoreJsonOps*);
 uint32_t xp_store_document(const XpStorePersistOps*, bool);
 uint32_t xp_store_password_action(bool, bool, size_t, size_t);
 bool xp_store_load(void*, uint32_t (*)(void*), bool (*)(void*), void (*)(void*));
@@ -182,7 +184,6 @@ extern const XpStateStorage XP_STATE_STORAGE;
 bool xp_settings_read(const XpStoreJsonOps*);
 void xp_settings_write(const XpStoreJsonOps*);
 float xp_setting_line_compression(bool, uint8_t);
-uint32_t xp_setting_sleep_ms(uint8_t);
 int32_t xp_setting_refresh(uint8_t);
 size_t xp_store_find(const XpStoreRows*, uint32_t, XpStoreBytes);
 uint32_t xp_store_mutate(const XpStoreRows*, uint32_t, const XpStoreBytes*);

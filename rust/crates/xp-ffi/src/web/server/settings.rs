@@ -6,7 +6,7 @@ use crate::{
     font_sd::catalog::{self, ChoiceView},
     settings::{
         folders::Folders,
-        opds::device::{with_store, XP_OPDS_STORAGE as OPDS},
+        opds::device::{self as servers, with_store},
         sync::editor,
         table::record,
     },
@@ -46,7 +46,7 @@ unsafe extern "C" fn count(
                 rows(p).fonts(families.iter().map(|f| f.name()), choices.sizes)
             }
         },
-        2..=4 => (OPDS.count)(),
+        2..=4 => servers::xp_servers_count(),
         _ => 0,
     }
 }
@@ -107,11 +107,11 @@ unsafe extern "C" fn save(_: *mut c_void) {
     crate::settings::save::save();
 }
 unsafe extern "C" fn opds(_: *mut c_void, i: usize, out: *mut Opds) -> bool {
-    if i >= (OPDS.count)() {
+    if i >= servers::xp_servers_count() {
         return false;
     }
     let field = |j| {
-        let v = (OPDS.field)(i, j);
+        let v = servers::xp_servers_field(i, j);
         Span {
             data: v.data,
             len: v.len,

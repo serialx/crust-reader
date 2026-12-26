@@ -267,14 +267,9 @@ pub unsafe extern "C" fn xp_store_buffer_seek(
     true
 }
 
-/// # Safety
-/// Data covers len writable bytes; key covers key_len bytes and does not alias data.
-pub(crate) unsafe fn xp_store_xor(data: *mut u8, len: usize, key: *const u8, key_len: usize) {
-    if key.is_null() || key_len == 0 {
-        return;
-    }
-    for i in 0..len {
-        *data.add(i) ^= *key.add(i % key_len);
+pub(crate) fn transform(data: &mut [u8], key: &[u8; 6]) {
+    for (i, byte) in data.iter_mut().enumerate() {
+        *byte ^= key[i % key.len()];
     }
 }
 
@@ -322,7 +317,7 @@ pub unsafe extern "C" fn xp_store_encode(output: *mut c_void, plain: Bytes) -> b
     let mut encoded = [0; 65];
     for part in core::slice::from_raw_parts(plain.data, plain.len).chunks(block.len()) {
         block[..part.len()].copy_from_slice(part);
-        xp_store_xor(block.as_mut_ptr(), part.len(), xp_store_key(), 6);
+        transform(&mut block[..part.len()], &*xp_store_key().cast());
         let mut n = 0;
         if xp_store_encode_base64(
             encoded.as_mut_ptr(),
@@ -659,12 +654,36 @@ pub struct State {
 }
 
 impl State {
-    unsafe fn cycles(&self) -> [(&'static core::ffi::CStr, *mut u32); 4] {
+    fn cycles(&self) -> [(&'static core::ffi::CStr, *mut u32); 4] {
         [
-            (c"sleepLcgCount", &raw mut (*self.sleep).count),
-            (c"sleepLcgState", &raw mut (*self.sleep).state),
-            (c"sleepOverlayLcgCount", &raw mut (*self.overlay).count),
-            (c"sleepOverlayLcgState", &raw mut (*self.overlay).state),
+            (
+                c"sleepLcgCount",
+                self.sleep
+                    .cast::<u8>()
+                    .wrapping_add(core::mem::offset_of!(Cycle, count))
+                    .cast(),
+            ),
+            (
+                c"sleepLcgState",
+                self.sleep
+                    .cast::<u8>()
+                    .wrapping_add(core::mem::offset_of!(Cycle, state))
+                    .cast(),
+            ),
+            (
+                c"sleepOverlayLcgCount",
+                self.overlay
+                    .cast::<u8>()
+                    .wrapping_add(core::mem::offset_of!(Cycle, count))
+                    .cast(),
+            ),
+            (
+                c"sleepOverlayLcgState",
+                self.overlay
+                    .cast::<u8>()
+                    .wrapping_add(core::mem::offset_of!(Cycle, state))
+                    .cast(),
+            ),
         ]
     }
 }
@@ -709,6 +728,44 @@ pub unsafe extern "C" fn xp_store_state_save(state: *const State, json: *const J
         *state.from_reader as u64,
     );
     json.root_put(c"showBootScreen", JsonWrite::Bool, *state.boot as u64);
+}
+
+/// # Safety
+/// Path is terminated and data is a native String. The input and its model
+/// borrow this String until the caller closes the parsed document.
+#[no_mangle]
+pub unsafe extern "C" fn xp_store_read_document(
+    path: *const core::ffi::c_char,
+    data: *mut c_void,
+    storage: *mut wire::Storage,
+    ops: *mut JsonOps,
+) -> bool {
+    if !xp_store_exists(path) {
+        return false;
+    }
+    let bytes = xp_store_read(path, data);
+    if bytes.len == 0 {
+        xp_store_log(3, path, 0);
+        return false;
+    }
+    let error = wire::xp_store_input(storage, path, bytes, ops);
+    if error != 0 {
+        xp_store_log(4, path, error as i32);
+    }
+    error == 0
+}
+
+/// # Safety
+/// The output owns the final append to the same native String. The calling
+/// store keeps its mutex through mkdir, finalization and synchronous write.
+#[no_mangle]
+pub unsafe extern "C" fn xp_store_write_document(
+    path: *const core::ffi::c_char,
+    data: *mut c_void,
+    ops: &JsonOps,
+) -> bool {
+    xp_store_mkdir();
+    wire::xp_store_output_finish(ops) && xp_store_write(path, data)
 }
 
 #[repr(C)]
@@ -817,7 +874,14 @@ pub unsafe extern "C" fn xp_store_decode(
         return 4;
     }
     let result = (ops.resize)(ops.ctx, size);
-    xp_store_xor(result, size, xp_store_key(), 6);
+    if size != 0 {
+        transform(
+            core::slice::from_raw_parts_mut(result, size),
+            &*xp_store_key().cast(),
+        );
+    } else {
+        xp_store_key();
+    }
     0
 }
 
@@ -851,8 +915,7 @@ pub extern "C" fn xp_setting_line_compression(_sd: bool, spacing: u8) -> f32 {
         .copied()
         .unwrap_or(1.2)
 }
-#[no_mangle]
-pub extern "C" fn xp_setting_sleep_ms(minutes: u8) -> u32 {
+pub(crate) fn xp_setting_sleep_ms(minutes: u8) -> u32 {
     if minutes >= 31 {
         0
     } else {

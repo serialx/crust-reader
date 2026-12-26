@@ -575,8 +575,16 @@ __attribute__((weak)) void xp_ko_end(void*) { std::abort(); }
 __attribute__((weak)) bool xp_bookmark_digest(XpAppText, uint8_t*) { std::abort(); }
 __attribute__((weak)) bool xp_test_web_move(const uint8_t*, size_t, const uint8_t*, size_t) { std::abort(); }
 // Historical hosts never open the firmware's manual-sync transports.
-extern __attribute__((weak)) const uintptr_t XP_OPDS_STORAGE[8] = {};
-extern __attribute__((weak)) const uintptr_t XP_KO_STORAGE[4] = {};
+struct HostKoStorage {
+  XpSyncValue (*read)(void*, uint32_t);
+  void (*write)(uint32_t, uint8_t, XpSyncSpan);
+  void (*begin)(void*, XpStoreSink*, XpStorePersistOps*);
+  void (*end)(void*, bool);
+};
+extern __attribute__((weak)) const HostKoStorage XP_KO_STORAGE = {};
+__attribute__((weak)) XpSyncValue xp_ko_store_read(void* p, uint32_t field) { return XP_KO_STORAGE.read(p, field); }
+__attribute__((weak)) void xp_ko_store_assign(uint32_t f, uint8_t n, XpSyncSpan s) { XP_KO_STORAGE.write(f, n, s); }
+
 extern __attribute__((weak)) const uintptr_t XP_READER_SYNC[32] = {};
 // Hosts never open the OPDS book browser or the catalog shell it runs in.
 extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[9] = {};
@@ -762,4 +770,27 @@ __attribute__((weak)) void xp_servers_reserve(size_t) { std::abort(); }
 __attribute__((weak)) void xp_servers_append(void*) { std::abort(); }
 __attribute__((weak)) void xp_servers_erase(size_t) { std::abort(); }
 __attribute__((weak)) void xp_servers_resave_failed() { std::abort(); }
+__attribute__((weak)) size_t xp_servers_count() { std::abort(); }
+__attribute__((weak)) XpStoreBytes xp_servers_field(size_t, uint32_t) { std::abort(); }
+__attribute__((weak)) char* xp_servers_folder() { std::abort(); }
+__attribute__((weak)) uint8_t* xp_servers_format() { std::abort(); }
+__attribute__((weak)) void xp_servers_init_visit(void*) { std::abort(); }
+__attribute__((weak)) void xp_servers_destroy_visit(void*) { std::abort(); }
+__attribute__((weak)) void xp_servers_lock_visit(void*, bool) { std::abort(); }
+__attribute__((weak)) void xp_servers_failed(int, bool) { std::abort(); }
 }
+
+extern "C" __attribute__((weak)) void xp_settings_save_begin(void* p, XpStoreSink* sink, XpStorePersistOps* file) {
+  XP_SETTINGS_STORAGE.begin(p, sink, file);
+}
+extern "C" __attribute__((weak)) void xp_settings_save_end(void* p, bool ok) { XP_SETTINGS_STORAGE.end(p, ok); }
+
+extern "C" __attribute__((weak)) void xp_state_save_begin(void* p, XpStoreSink* sink, XpStorePersistOps* file, XpStoreState* state) {
+  XP_STATE_STORAGE.begin(p, sink, file, state);
+}
+extern "C" __attribute__((weak)) void xp_state_save_end(void* p, bool ok) { XP_STATE_STORAGE.end(p, ok); }
+
+extern "C" __attribute__((weak)) void xp_ko_save_begin(void* p, XpStoreSink* sink, XpStorePersistOps* file) {
+  XP_KO_STORAGE.begin(p, sink, file);
+}
+extern "C" __attribute__((weak)) void xp_ko_save_end(void* p, bool ok) { XP_KO_STORAGE.end(p, ok); }

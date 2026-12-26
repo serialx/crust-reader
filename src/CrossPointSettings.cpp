@@ -30,14 +30,15 @@ uint16_t CrossPointSettings::getPowerButtonDuration() const {
   return PowerButtonInput::LONG_PRESS_MS + (BoardConfig::isEegoA4() ? 400 : 0);
 }
 
-const XpSettingsStorage XP_SETTINGS_STORAGE = {
-    [](void* storage, XpStoreSink* sink, XpStorePersistOps* file) {
-      SETTINGS.beginReaderSave(CrossPointSettings::getFilePath(), storage, sink, file);
-    },
-    [](void* storage, bool ok) {
-      if (!ok) LOG_ERR("PERSIST", "Failed to write %s", CrossPointSettings::getFilePath());
-      PersistableStoreBase::endReaderSave(storage);
-    }};
+extern "C" {
+void xp_settings_save_begin(void* slot, XpStoreSink* sink, XpStorePersistOps* file) {
+  SETTINGS.beginReaderSave(CrossPointSettings::getFilePath(), slot, sink, file);
+}
+void xp_settings_save_end(void* slot, bool ok) {
+  if (!ok) LOG_ERR("PERSIST", "Failed to write %s", CrossPointSettings::getFilePath());
+  PersistableStoreBase::endReaderSave(slot);
+}
+}
 
 // The only instance is the one that xp_settings_record() lends.
 void CrossPointSettings::toJson(const XpStoreJsonOps& doc) { xp_settings_write(&doc); }

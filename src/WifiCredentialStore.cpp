@@ -91,9 +91,6 @@ void xp_wifi_lock(bool file, bool acquire) {
   else
     mutex.unlock();
 }
-void xp_store_init(void* p) { new (p) String(); }
-void xp_store_destroy(String* p) { p->~String(); }
-void xp_store_mkdir() { Storage.mkdir("/.crosspoint"); }
 bool xp_wifi_exists() { return Storage.exists(wifi_store::path); }
 XpStoreBytes xp_wifi_read(String* data) {
   *data = Storage.readFile(wifi_store::path);

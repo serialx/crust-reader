@@ -115,7 +115,23 @@ import XP_VIEWER_PHYSICAL # Inline sleep-image file writes, page size, buffered 
 import XP_FILES_PHYSICAL # Inline HAL directory handles, native sort, gesture and popup widget state, icon and layout facts. No Rust targets.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Rust targets.
-import XP_OPDS_STORAGE # Borrow OPDS rows, lock visits and the file, perform SD operations and sample folder and format and log failures. No Rust targets.
+import xp_servers_append # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_clear # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_count # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_destroy # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_destroy_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_erase # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_failed # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_field # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_folder # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_format # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_init # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_init_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_lock # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_lock_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_resave_failed # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_reserve # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_set # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import XP_CATALOG_PHYSICAL # Catalog shell: theme layout and tokens, search button and margins, radio and heap facts, transfer storage, Home gesture, buffered header and page icon paint, clip and QR modules. No Rust targets.
 import XP_CATALOG_WINDOW # Catalog shell download progress window: one renderer.displayWindow slot; its display HAL continuation is bound by the physical XP_CATALOG_WINDOW line. No other callback into Rust.
 import XP_OPDS_BROWSER # LCP keys and enrolment only. No Rust targets.
@@ -136,8 +152,23 @@ import xp_opds_tokens_failed # Synchronous browser diagnostic.
 import xp_opds_cache_failed # Synchronous browser diagnostic.
 import xp_opds_cache_checked # Synchronous browser diagnostic.
 import XP_OPDS_HTTP # One caller-owned HTTP client block: init lends the existing synchronous HTTP leaves; auth challenge, response headers, close and the download HalFile. No callback into Rust.
-import XP_OPDS_STORES # Lock and lend OPDS token and passphrase rows, edit them in place, HAL exists/read/write and log lines. No callback into Rust.
-import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
+import xp_passphrases_count # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_passphrases_erase # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_passphrases_field # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_passphrases_lock # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_passphrases_put # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_store_tokens_append # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_store_tokens_clear # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_store_tokens_count # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_store_tokens_destroy # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_store_tokens_erase # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_store_tokens_field # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_store_tokens_init # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_store_tokens_lock # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_store_tokens_reserve # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_store_tokens_set # Borrow and edit native rows under the existing file lock. No Rust callback.
+import xp_state_save_begin # Lend the locked state fields and sink until end. No Rust callback.
+import xp_state_save_end # Lend the locked state fields and sink until end. No Rust callback.
 import xp_panel_toggle # Read the slide switch capability.
 import xp_panel_brightness # Read brightness.
 import xp_panel_warmth # Read warmth.
@@ -147,7 +178,10 @@ import xp_panel_orientation # Sample the renderer orientation.
 import xp_panel_set_warmth # Write the clamped warmth once.
 import xp_panel_promote # Promote the next parent refresh to full.
 import xp_panel_log # Log panel entry and exit.
-import XP_KO_STORAGE # Borrow credential fields, apply validated edits, lock and lend the existing file sink until end. No Rust targets.
+import xp_ko_save_begin # Read and edit fields or lend the locked sink until end. No Rust callback.
+import xp_ko_save_end # Read and edit fields or lend the locked sink until end. No Rust callback.
+import xp_ko_store_assign # Read and edit fields or lend the locked sink until end. No Rust callback.
+import xp_ko_store_read # Read and edit fields or lend the locked sink until end. No Rust callback.
 import xp_settings_facts # Sample font IDs, buttons, theme and calibration labels.
 import xp_settings_active_font # Borrow the active font name under the render lock.
 import xp_settings_font_bound # Notify the native font system of a completed bind.
@@ -164,7 +198,8 @@ import xp_settings_keep # Move a retained entry within the native vector.
 import xp_settings_subscriptions # Borrow the native subscriber table during a refresh.
 import xp_settings_release_plugins # Release the refresh context after the scan.
 callback xp_settings_subscriptions # C++ writes its own manifest operations, with no Rust callback.
-import XP_SETTINGS_STORAGE # Lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.
+import xp_settings_save_begin # Lend the locked settings sink until end. No Rust callback.
+import xp_settings_save_end # Lend the locked settings sink until end. No Rust callback.
 import xp_settings_record # Address of the first field of the live settings. No callbacks.
 import xp_settings_board # Sample the build flags and hardware facts of the settings table. No callbacks.
 import xp_settings_folders_new # Storage and file services for one scan of the dictionary folders. No Rust function is passed in.
@@ -176,7 +211,23 @@ import xp_settings_plugins_begin # Native directory services for one plugin scan
 callback xp_settings_plugins_begin # Writes a native plugin scan descriptor. No Rust function is passed in.
 import xp_settings_plugins_end # Close the folders and free the names of a plugin scan. No callbacks.
 import XP_SOURCE_COVER # Lend display band status, HAL files, GIF lock and limit, JPEGDEC, PNG scratch, image I/O and diagnostics. No Rust targets.
-import XP_WIFI_STORAGE # Wi-Fi file buffer, HAL I/O, blocking locks, diagnostics, eFuse MAC and mbedTLS. No callback into Rust.
+import xp_store_append # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_store_decode_base64 # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_store_destroy # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_store_encode_base64 # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_store_exists # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_store_init # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_store_key # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_store_log # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_store_mkdir # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_store_read # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_store_reserve # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_store_write # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_wifi_exists # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
+import xp_wifi_lock # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
+import xp_wifi_log # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
+import xp_wifi_read # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
+import xp_wifi_write # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
 import XP_WIFI_MUTEX # Allocate and release a private static FreeRTOS mutex for the reader Wi-Fi owner. No Rust callbacks.
 import xp_event_now # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_table # Synchronous plugin HAL or SDK leaf. No Rust target.

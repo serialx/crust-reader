@@ -35,8 +35,6 @@ enum Log {
     WriteFailed = 0,
     DecodeQuery = 1,
     DecodeFailed = 2,
-    ReadEmpty = 3,
-    Parse = 4,
 }
 
 // One String for a document, constructed in this block for one operation.
@@ -331,20 +329,9 @@ impl Device {
     /// is missing, empty or not JSON.
     pub fn load(&mut self) -> bool {
         Text::with(|p| unsafe {
-            if !xp_store_exists(DEVICE.as_ptr()) {
-                return false;
-            }
-            let raw = xp_store_read(DEVICE.as_ptr(), p);
-            if raw.len == 0 {
-                xp_store_log(Log::ReadEmpty as u32, DEVICE.as_ptr(), 0);
-                return false;
-            }
             let mut storage = MaybeUninit::uninit();
             let mut ops = MaybeUninit::uninit();
-            let error =
-                wire::xp_store_input(storage.as_mut_ptr(), DEVICE.as_ptr(), raw, ops.as_mut_ptr());
-            if error != 0 {
-                xp_store_log(Log::Parse as u32, DEVICE.as_ptr(), error as i32);
+            if !xp_store_read_document(DEVICE.as_ptr(), p, storage.as_mut_ptr(), ops.as_mut_ptr()) {
                 return false;
             }
             let json = ops.assume_init_ref();

@@ -14,10 +14,8 @@ def rebind_opds(routes, one, bind, proof, slot):
     editor = [returned, SCREEN + "edit"]
     folder = [returned, "xp_ffi::settings::save::save"]
     save = one("<xp_ffi::settings::opds::Store<", ">::save")
-    failed = one("OpdsStorage::make()::{lambda(int, bool)", "::_FUN(")
-    status = one("XP_SETTINGS_STORAGE::{lambda(void*, bool)", "::_FUN(")
-    slot(editor[-1], failed, "XP_OPDS_STORAGE", 7, "src/OpdsServerStore.cpp: OpdsStorage.failed")
-    slot(folder[-1], status, "XP_SETTINGS_STORAGE", 1, "src/CrossPointSettings.cpp: XP_SETTINGS_STORAGE.end")
+    failed = one("xp_servers_failed")
+    status = one("xp_settings_save_end")
     seen = []
     for label, route in routes.items():
         chain = route["segments"]
@@ -39,8 +37,7 @@ def rebind_opds(routes, one, bind, proof, slot):
             else:
                 # Folder normalization is fixed-size now. Charge the writer's
                 # first-use settings mutex allocation instead.
-                init = one("XP_SETTINGS_STORAGE::{lambda(void*, XpStoreSink*", "::_FUN(")
-                slot(folder[-1], init, "XP_SETTINGS_STORAGE", 0, "src/CrossPointSettings.cpp: XP_SETTINGS_STORAGE.begin")
+                init = one("xp_settings_save_begin")
                 path.extend([init, "pthread_mutex_init"])
                 path.extend(chain[chain.index("malloc"):])
         elif settings:

@@ -77,33 +77,4 @@ void xp_passphrases_put(size_t i, XpStoreBytes provider, XpStoreBytes key) {
   rows.push_back({std::string(reinterpret_cast<const char*>(provider.data), provider.len), hash});
 }
 void xp_passphrases_erase(size_t i) { Stores::hashes().erase(Stores::hashes().begin() + static_cast<ptrdiff_t>(i)); }
-bool xp_store_exists(const char* path) { return Storage.exists(path); }
-XpStoreBytes xp_store_read(const char* path, String* data) {
-  *data = Storage.readFile(path);
-  return {reinterpret_cast<const uint8_t*>(data->c_str()), data->length()};
-}
-bool xp_store_write(const char* path, String* data) { return Storage.writeFile(path, *data); }
-void xp_store_log(uint32_t event, const char* path, int32_t n) {
-  switch (event) {
-    case 0:
-      LOG_ERR("PERSIST", "Failed to write %s", path);
-      break;
-    case 1:
-      LOG_ERR("OBF", "Base64 decode size query failed (ret=%d)", static_cast<int>(n));
-      break;
-    case 2:
-      LOG_ERR("OBF", "Base64 decode failed (ret=%d)", static_cast<int>(n));
-      break;
-    case 3:
-      LOG_ERR("PERSIST", "Failed to read %s (empty)", path);
-      break;
-    case 4: {
-      constexpr const char* names[] = {"Ok", "EmptyInput", "IncompleteInput", "InvalidInput", "NoMemory", "TooDeep"};
-      LOG_ERR("PERSIST", "JSON parse error in %s: %s", path, n >= 0 && n < 6 ? names[n] : "?");
-      break;
-    }
-    default:
-      break;
-  }
-}
 }

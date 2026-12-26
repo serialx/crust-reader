@@ -246,7 +246,7 @@ unsafe fn password(
             let status = decode(out.as_mut_ptr(), n, &mut n, input.data, input.len);
             if status == 0 {
                 out.set_len(n);
-                xp_store_xor(out.as_mut_ptr(), n, xp_store_key(), 6);
+                transform(&mut out, &*xp_store_key().cast());
                 return Ok(Some(out));
             }
             log(Event::Decode, status as usize, 0);
@@ -356,7 +356,7 @@ pub(super) unsafe fn encode(pass: &[u8], out: &mut Vec<u8>) -> bool {
     let mut block = [0u8; 48];
     for part in pass.chunks(block.len()) {
         block[..part.len()].copy_from_slice(part);
-        xp_store_xor(block.as_mut_ptr(), part.len(), xp_store_key(), 6);
+        transform(&mut block[..part.len()], &*xp_store_key().cast());
         let mut written = 0;
         if xp_store_encode_base64(
             out.as_mut_ptr().add(out.len()),

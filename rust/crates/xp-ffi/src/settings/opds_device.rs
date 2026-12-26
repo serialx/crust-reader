@@ -6,17 +6,6 @@ extern crate alloc;
 use alloc::vec::Vec;
 
 type Ptr = *mut c_void;
-#[repr(C)]
-pub(crate) struct Physical {
-    pub(crate) count: unsafe extern "C" fn() -> usize,
-    pub(crate) field: unsafe extern "C" fn(usize, u32) -> Bytes,
-    pub(crate) folder: unsafe extern "C" fn() -> *mut [u8; 64],
-    pub(crate) format: unsafe extern "C" fn() -> *mut u8,
-    pub(crate) init_visit: unsafe extern "C" fn(Ptr),
-    pub(crate) destroy_visit: unsafe extern "C" fn(Ptr),
-    pub(crate) lock_visit: unsafe extern "C" fn(Ptr, bool),
-    pub(crate) failed: unsafe extern "C" fn(i32, bool),
-}
 unsafe extern "C" {
     safe fn xp_servers_lock(take: bool);
     fn xp_servers_init(p: Ptr);
@@ -27,9 +16,15 @@ unsafe extern "C" {
     fn xp_servers_append(p: Ptr);
     fn xp_servers_erase(i: usize);
     safe fn xp_servers_resave_failed();
-    pub(crate) static XP_OPDS_STORAGE: Physical;
+    pub(crate) safe fn xp_servers_count() -> usize;
+    pub(crate) fn xp_servers_field(i: usize, f: u32) -> Bytes;
+    pub(crate) fn xp_servers_folder() -> *mut [u8; 64];
+    pub(crate) fn xp_servers_format() -> *mut u8;
+    pub(crate) fn xp_servers_init_visit(p: Ptr);
+    pub(crate) fn xp_servers_destroy_visit(p: Ptr);
+    pub(crate) fn xp_servers_lock_visit(p: Ptr, take: bool);
+    pub(crate) safe fn xp_servers_failed(index: i32, remove: bool);
 }
-use XP_OPDS_STORAGE as IO;
 pub(crate) struct Servers(Ptr);
 pub(crate) struct Buffer(Ptr);
 #[derive(Default)]
@@ -53,10 +48,10 @@ pub(crate) fn with_store<T>(f: impl FnOnce(&mut Device) -> T) -> T {
 }
 impl Vector for Servers {
     fn count(&self) -> usize {
-        unsafe { (IO.count)() }
+        xp_servers_count()
     }
     fn field(&self, i: usize, f: usize) -> &[u8] {
-        unsafe { slice((IO.field)(i, f as u32)) }
+        unsafe { slice(xp_servers_field(i, f as u32)) }
     }
     fn set(&mut self, i: usize, f: usize, s: &[u8]) {
         unsafe { xp_servers_set(self.0, i, f as u32, span(s)) }
@@ -83,11 +78,10 @@ impl Vector for Servers {
 }
 impl File for Buffer {
     fn lock(&mut self, take: bool) {
-        unsafe {
-            xp_servers_lock(take);
-            if take {
-                xp_store_init(self.0)
-            }
+        xp_servers_lock(take);
+        if take {
+            // SAFETY: with_store lends the slot until the paired close.
+            unsafe { xp_store_init(self.0) }
         }
     }
     fn exists(&self) -> bool {

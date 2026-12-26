@@ -125,24 +125,22 @@ extern "C" void feedback(uint8_t longPress) {
 extern "C" void on_paint() {
   if (stale) stale->input({.released = XP_UI_CONFIRM});
 }
+extern "C" uint8_t* xp_settings_record() {
+  static uint8_t record[704]{};
+  static bool first = true;
+  if (first) {
+    record[38] = 18;  // fontPointSize, xp_settings_table.h
+    first = false;
+  }
+  return record;
+}
 extern "C" void storage(uint8_t op, void* slot, void* data) {
-  static uint8_t fields[11]{}, builtin = 0, points = 18, publisher;
-  static char family[32]{};
   switch (op) {
     case 0:
       *static_cast<void**>(data) = slot;
       break;
     case 1:
       break;
-    case 2: {
-      auto** out = static_cast<uint8_t**>(data);
-      for (auto& f : fields) *out++ = &f;
-      *out++ = &builtin;
-      *out++ = &points;
-      *out++ = reinterpret_cast<uint8_t*>(family);
-      *out = &publisher;
-      break;
-    }
     case 3: {
       auto& l = *static_cast<XpUiTextLayout*>(data);
       auto& t = l.theme;

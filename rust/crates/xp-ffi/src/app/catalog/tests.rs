@@ -65,9 +65,7 @@ impl Codec for Codes {
         self.bytes.clear();
         let key = self.key();
         let mut block = s.to_vec();
-        unsafe {
-            crate::settings::xp_store_xor(block.as_mut_ptr(), block.len(), key.as_ptr(), key.len())
-        };
+        crate::settings::transform(&mut block, &key);
         self.bytes.extend_from_slice(match block.as_slice() {
             b"ugpp" => b"dWdwcA==",
             b"`8a" => b"YDhh",

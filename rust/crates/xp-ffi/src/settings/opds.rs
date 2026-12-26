@@ -39,10 +39,6 @@ pub trait Codec {
     fn encode(&mut self, plain: &[u8]) -> Option<&[u8]>;
 }
 
-fn transform(data: &mut [u8], key: &[u8; 6]) {
-    unsafe { xp_store_xor(data.as_mut_ptr(), data.len(), key.as_ptr(), key.len()) }
-}
-
 pub trait File {
     fn lock(&mut self, acquire: bool);
     fn exists(&self) -> bool;

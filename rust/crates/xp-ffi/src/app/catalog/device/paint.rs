@@ -70,11 +70,11 @@ impl Frame {
             self.rows[6].label = tr(STR_DELETE_SERVER);
         } else {
             self.title = tr(STR_OPDS_SERVERS);
-            let n = (IO.count)();
+            let n = servers::xp_servers_count();
             for i in 0..n {
                 let row = &mut self.rows[i];
                 for f in 0..2 {
-                    let field = (IO.field)(i, f);
+                    let field = servers::xp_servers_field(i, f);
                     let text = &mut self.strings[2 * i + f as usize];
                     text.assign(core::slice::from_raw_parts(field.data, field.len))
                         .ok()?;
@@ -93,7 +93,7 @@ impl Frame {
             self.rows[n].label = tr(STR_ADD_SERVER);
             if state.picker == 0 {
                 self.rows[n + 1].label = tr(STR_OPDS_DOWNLOAD_FOLDER);
-                let folder = CStr::from_ptr((IO.folder)().cast());
+                let folder = CStr::from_ptr(servers::xp_servers_folder().cast());
                 self.rows[n + 1].subtitle = if folder.is_empty() {
                     tr(STR_OPDS_SD_ROOT)
                 } else {
@@ -103,8 +103,9 @@ impl Frame {
                     saved.wire().data.cast()
                 };
                 self.rows[n + 2].label = tr(STR_OPDS_FILENAME_FORMAT);
-                self.rows[n + 2].subtitle =
-                    tr(*FORMATS.get(*(IO.format)() as usize).unwrap_or(&FORMATS[0]));
+                self.rows[n + 2].subtitle = tr(*FORMATS
+                    .get(*servers::xp_servers_format() as usize)
+                    .unwrap_or(&FORMATS[0]));
             }
         }
         Some(())
@@ -261,7 +262,7 @@ impl Screen {
             width: Some(width),
             height: Some(height),
             line: Some(line),
-            count: Self::count(&(*p).snapshot, (IO.count)() as u16),
+            count: Self::count(&(*p).snapshot, servers::xp_servers_count() as u16),
             reserved: 0,
         };
         let arena = &mut *self.commands.get();

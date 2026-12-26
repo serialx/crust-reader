@@ -93,7 +93,7 @@ impl Opds {
             shell.fail(STR_MEMORY_ERROR, b"");
             return None;
         };
-        let format = browse::FilenameFormat::from_setting(unsafe { *(SERVERS.format)() });
+        let format = browse::FilenameFormat::from_setting(unsafe { *servers::xp_servers_format() });
         let server_name =
             format == browse::FilenameFormat::ServerFilename && sd::ensure(STAGING_DIR);
         let Ok(path) = Text::copy(if server_name {

@@ -257,9 +257,9 @@ extern "C" __attribute__((weak)) uint8_t xp_panel_warmth() { std::abort(); }
 extern "C" __attribute__((weak)) bool xp_panel_has_warmth() { std::abort(); }
 extern "C" __attribute__((weak)) bool xp_panel_has_touch() { std::abort(); }
 extern "C" __attribute__((weak)) uint8_t xp_panel_orientation() { std::abort(); }
-extern "C" __attribute__((weak)) void xp_panel_set_warmth(uint8_t value) { std::abort(); }
+extern "C" __attribute__((weak)) void xp_panel_set_warmth(uint8_t) { std::abort(); }
 extern "C" __attribute__((weak)) void xp_panel_promote() { std::abort(); }
-extern "C" __attribute__((weak)) void xp_panel_log(bool entering) { std::abort(); }
+extern "C" __attribute__((weak)) void xp_panel_log(bool) { std::abort(); }
 extern "C" __attribute__((weak)) const uint8_t* const XP_PANEL_ICONS[8] = {};
 
 // Production archives used by the translation oracle have no live option widget.
@@ -389,24 +389,21 @@ extern "C" __attribute__((weak)) const XpPluginSubscriber* xp_event_table() {
   static const XpPluginSubscriber empty[XP_PLUGIN_MAX_EVENT_PLUGINS]{};
   return empty;
 }
-extern "C" __attribute__((weak)) XpPluginSpan xp_event_file(void* storage, const char* path, size_t limit) { abort(); }
-extern "C" __attribute__((weak)) bool xp_event_write(const char* path, XpPluginSpan data) { abort(); }
-extern "C" __attribute__((weak)) bool xp_event_exists(const char* path) { abort(); }
-extern "C" __attribute__((weak)) void xp_event_remove(const char* path) { abort(); }
-extern "C" __attribute__((weak)) bool xp_event_rename(const char* from, const char* to) { abort(); }
-extern "C" __attribute__((weak)) void xp_event_denied(const char* path, bool manifest) { abort(); }
-extern "C" __attribute__((weak)) void xp_event_restore_error(const char* path) { abort(); }
-extern "C" __attribute__((weak)) void xp_event_finished(const XpPluginSubscriber* sub, bool failed, bool stalled) {
+extern "C" __attribute__((weak)) XpPluginSpan xp_event_file(void*, const char*, size_t) { abort(); }
+extern "C" __attribute__((weak)) bool xp_event_write(const char*, XpPluginSpan) { abort(); }
+extern "C" __attribute__((weak)) bool xp_event_exists(const char*) { abort(); }
+extern "C" __attribute__((weak)) void xp_event_remove(const char*) { abort(); }
+extern "C" __attribute__((weak)) bool xp_event_rename(const char*, const char*) { abort(); }
+extern "C" __attribute__((weak)) void xp_event_denied(const char*, bool) { abort(); }
+extern "C" __attribute__((weak)) void xp_event_restore_error(const char*) { abort(); }
+extern "C" __attribute__((weak)) void xp_event_finished(const XpPluginSubscriber*, bool, bool) { abort(); }
+extern "C" __attribute__((weak)) void xp_event_request(void*, size_t) { abort(); }
+extern "C" __attribute__((weak)) void xp_event_header(void*, XpPluginSpan, XpPluginSpan) { abort(); }
+extern "C" __attribute__((weak)) bool xp_event_prepare(void*, XpPluginSpan, const char*, XpPluginSpan, const char*,
+                                                       uint32_t, uint32_t, XpPluginTransport*) {
   abort();
 }
-extern "C" __attribute__((weak)) void xp_event_request(void* storage, size_t count) { abort(); }
-extern "C" __attribute__((weak)) void xp_event_header(void* storage, XpPluginSpan key, XpPluginSpan value) { abort(); }
-extern "C" __attribute__((weak)) bool xp_event_prepare(void* storage, XpPluginSpan url, const char* method,
-                                                       XpPluginSpan body, const char* dest, uint32_t start,
-                                                       uint32_t limit, XpPluginTransport* ops) {
-  abort();
-}
-extern "C" __attribute__((weak)) void xp_event_release(void* storage) { abort(); }
+extern "C" __attribute__((weak)) void xp_event_release(void*) { abort(); }
 #include <xp_sd_physical.h>
 extern "C" {
 __attribute__((weak)) const XpLoadedFonts* xp_native_chapter_font_owner(void*) { std::abort(); }
@@ -510,9 +507,9 @@ __attribute__((weak)) void* xp_extension_open(void) { std::abort(); }
 __attribute__((weak)) void xp_extension_close(void*) { std::abort(); }
 __attribute__((weak)) void xp_extension_heap(size_t*, size_t*) { std::abort(); }
 __attribute__((weak)) bool xp_extension_begin(void*, XpSyncSpan) { std::abort(); }
-__attribute__((weak)) XpSyncSpan xp_extension_custom(size_t index, bool value) { std::abort(); }
+__attribute__((weak)) XpSyncSpan xp_extension_custom(size_t, bool) { std::abort(); }
 __attribute__((weak)) void xp_extension_header(void*, XpSyncSpan, XpSyncSpan) { std::abort(); }
-__attribute__((weak)) void xp_extension_credential(void*, XpSyncSpan, bool basic) { std::abort(); }
+__attribute__((weak)) void xp_extension_credential(void*, XpSyncSpan, bool) { std::abort(); }
 __attribute__((weak)) XpSyncReply xp_extension_send(void*, const char*, uint8_t*, size_t, size_t) { std::abort(); }
 __attribute__((weak)) bool xp_exchange_exists(const char*) { std::abort(); }
 __attribute__((weak)) XpSyncSpan xp_exchange_read(void*, const char*, const char*, size_t) { std::abort(); }
@@ -534,24 +531,20 @@ __attribute__((weak)) void xp_exchange_log(uint8_t, int) { std::abort(); }
 }
 extern "C" {
 __attribute__((weak)) bool xp_sleep_sync_lend() { std::abort(); }
-__attribute__((weak)) void xp_sleep_sync_stage(bool pending) { std::abort(); }
-__attribute__((weak)) void xp_sleep_sync_options(XpSleepSnapshot* out) { std::abort(); }
-__attribute__((weak)) void xp_sleep_sync_write(XpSyncSpan xpath, float percentage, const XpSyncRich* rich,
-                                               const XpSyncSpan* filename, XpSyncSpan title, XpSyncSpan author) {
+__attribute__((weak)) void xp_sleep_sync_stage(bool) { std::abort(); }
+__attribute__((weak)) void xp_sleep_sync_options(XpSleepSnapshot*) { std::abort(); }
+__attribute__((weak)) void xp_sleep_sync_write(XpSyncSpan, float, const XpSyncRich*, const XpSyncSpan*, XpSyncSpan,
+                                               XpSyncSpan) {
   std::abort();
 }
-__attribute__((weak)) void xp_sleep_sync_extended(const XpKoMetadata* fields) { std::abort(); }
-__attribute__((weak)) void xp_sleep_sync_sidecar(const char* path, size_t cap) { std::abort(); }
+__attribute__((weak)) void xp_sleep_sync_extended(const XpKoMetadata*) { std::abort(); }
+__attribute__((weak)) void xp_sleep_sync_sidecar(const char*, size_t) { std::abort(); }
 __attribute__((weak)) void xp_sleep_sync_failed() { std::abort(); }
 __attribute__((weak)) bool xp_sleep_sync_filename() { std::abort(); }
-__attribute__((weak)) void* xp_sleep_sync_document(XpSleepUpload* upload, XpSyncSpan hash, XpSyncLoan* get) {
-  std::abort();
-}
+__attribute__((weak)) void* xp_sleep_sync_document(XpSleepUpload*, XpSyncSpan, XpSyncLoan*) { std::abort(); }
 __attribute__((weak)) bool xp_sleep_sync_clippings() { std::abort(); }
-__attribute__((weak)) const XpClippingTransport* xp_sleep_sync_clip_open(void* slot, const void* document) {
-  std::abort();
-}
-__attribute__((weak)) void xp_sleep_sync_clip_close(void* slot) { std::abort(); }
+__attribute__((weak)) const XpClippingTransport* xp_sleep_sync_clip_open(void*, const void*) { std::abort(); }
+__attribute__((weak)) void xp_sleep_sync_clip_close(void*) { std::abort(); }
 }
 extern "C" __attribute__((weak)) const XpDefinitionStorage XP_DEFINITION_STORAGE = {};
 extern "C" __attribute__((weak)) const XpHtmlStorage XP_HTML_STORAGE = {};
@@ -596,22 +589,22 @@ __attribute__((weak)) void xp_ko_store_assign(uint32_t f, uint8_t n, XpSyncSpan 
 extern __attribute__((weak)) const uintptr_t XP_READER_SYNC[32] = {};
 // Hosts never open the OPDS book browser or the catalog shell it runs in.
 extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[9] = {};
-__attribute__((weak)) bool xp_opds_open(void* slot, const char* path) { std::abort(); }
-__attribute__((weak)) bool xp_opds_ensure(const char* path) { std::abort(); }
-__attribute__((weak)) bool xp_opds_clear_directory(const char* path) { std::abort(); }
+__attribute__((weak)) bool xp_opds_open(void*, const char*) { std::abort(); }
+__attribute__((weak)) bool xp_opds_ensure(const char*) { std::abort(); }
+__attribute__((weak)) bool xp_opds_clear_directory(const char*) { std::abort(); }
 __attribute__((weak)) const char* xp_opds_version() { std::abort(); }
 __attribute__((weak)) bool xp_opds_cover_taken() { std::abort(); }
 __attribute__((weak)) void xp_opds_truncated() { std::abort(); }
-__attribute__((weak)) void xp_opds_mkdir_failed(const char* folder) { std::abort(); }
-__attribute__((weak)) void xp_opds_not_epub(uint32_t m) { std::abort(); }
-__attribute__((weak)) void xp_opds_downloading(const char* url, const char* path) { std::abort(); }
-__attribute__((weak)) void xp_opds_move_failed(const char* path) { std::abort(); }
+__attribute__((weak)) void xp_opds_mkdir_failed(const char*) { std::abort(); }
+__attribute__((weak)) void xp_opds_not_epub(uint32_t) { std::abort(); }
+__attribute__((weak)) void xp_opds_downloading(const char*, const char*) { std::abort(); }
+__attribute__((weak)) void xp_opds_move_failed(const char*) { std::abort(); }
 __attribute__((weak)) void xp_opds_details_memory() { std::abort(); }
 __attribute__((weak)) void xp_opds_cover_heap() { std::abort(); }
-__attribute__((weak)) void xp_opds_cover_failed(int32_t code) { std::abort(); }
-__attribute__((weak)) void xp_opds_tokens_failed(const char* url) { std::abort(); }
-__attribute__((weak)) void xp_opds_cache_failed(const char* path) { std::abort(); }
-__attribute__((weak)) void xp_opds_cache_checked(const char* path) { std::abort(); }
+__attribute__((weak)) void xp_opds_cover_failed(int32_t) { std::abort(); }
+__attribute__((weak)) void xp_opds_tokens_failed(const char*) { std::abort(); }
+__attribute__((weak)) void xp_opds_cache_failed(const char*) { std::abort(); }
+__attribute__((weak)) void xp_opds_cache_checked(const char*) { std::abort(); }
 extern __attribute__((weak)) const uintptr_t XP_OPDS_HTTP[6] = {};
 __attribute__((weak)) uint32_t xp_reader_sync_request(void*, uint8_t, bool) { std::abort(); }
 __attribute__((weak)) bool xp_history_filename() { std::abort(); }

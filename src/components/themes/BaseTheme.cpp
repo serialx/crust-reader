@@ -89,10 +89,6 @@ void BaseTheme::drawBatteryLightningBolt(const GfxRenderer& renderer, int boltX,
   renderer.drawLine(boltX + 1, boltY + 7, boltX + 2, boltY + 7, false);
 }
 
-void BaseTheme::fillBatteryIcon(const GfxRenderer& renderer, Rect rect, uint16_t percentage) const {
-  paintBatteryFill(renderer, rect, percentage, gpio.isUsbConnected(), 0);
-}
-
 void BaseTheme::paintBatteryFill(const GfxRenderer& renderer, Rect rect, uint16_t percentage, bool charging,
                                  uint8_t style) {
   if (style == 1) {
@@ -140,7 +136,7 @@ void BaseTheme::paintBatteryFill(const GfxRenderer& renderer, Rect rect, uint16_
 void BaseTheme::drawBatteryLeft(const GfxRenderer& renderer, Rect rect, const bool showPercentage) const {
   const uint16_t percentage = powerManager.getBatteryPercentage();
   const Rect iconRect = drawBatteryLabelAndOutline(renderer, rect, showPercentage, percentage);
-  fillBatteryIcon(renderer, iconRect, percentage);
+  paintBatteryFill(renderer, iconRect, percentage, gpio.isUsbConnected(), batteryFillStyle());
 }
 
 Rect BaseTheme::drawBatteryLabelAndOutline(const GfxRenderer& renderer, Rect rect, bool showPercentage,
@@ -540,31 +536,6 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
   fui::HeaderProps props;
   const auto band = configureHeader(renderer, rect, title, subtitle, backButton, ui.target, tokens, props);
   header_paint::paint(ui.target, band, props);
-}
-
-void BaseTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {
-  constexpr int labelGap = 10;
-  const int contentWidth = std::max(0, rect.width - BaseMetrics::values.contentSidePadding * 2);
-
-  int labelWidth = contentWidth;
-  if (rightLabel) {
-    auto truncatedRightLabel = renderer.truncatedText(SMALL_FONT_ID, rightLabel, contentWidth, EpdFontFamily::REGULAR);
-    const int rightLabelWidth = renderer.getTextWidth(SMALL_FONT_ID, truncatedRightLabel.c_str());
-    renderer.drawText(SMALL_FONT_ID, rect.x + rect.width - BaseMetrics::values.contentSidePadding - rightLabelWidth,
-                      rect.y + 7, truncatedRightLabel.c_str());
-    labelWidth = std::max(0, contentWidth - rightLabelWidth - labelGap);
-  }
-
-  if (labelWidth > 0) {
-#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
-    if (PreparedScreenText::native(renderer, UI_12_FONT_ID, label, labelWidth,
-                                   {rect.x + BaseMetrics::values.contentSidePadding, rect.y, 0, 0}))
-      return;
-#endif
-    auto truncatedLabel = renderer.truncatedText(UI_12_FONT_ID, label, labelWidth, EpdFontFamily::REGULAR);
-    renderer.drawText(UI_12_FONT_ID, rect.x + BaseMetrics::values.contentSidePadding, rect.y, truncatedLabel.c_str(),
-                      true, EpdFontFamily::REGULAR);
-  }
 }
 
 // Draw the "Recent Book" cover card on the home screen

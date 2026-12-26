@@ -7,9 +7,9 @@ ROOTS = {
     "G": "xp_settings_shell_theme_reload",
     "Z": "xp_event_finished",
 }
-CAPTION = "_ZNK9BaseTheme13drawSubHeader"
+STYLE = "_ZNK9BaseTheme16batteryFillStyle"
 SITES = {
-    "G": (CAPTION,),
+    "G": (STYLE,),
     "N": ("_Z20restorePopupUnderlay",),
     "S": ("_ZN12SleepNetwork4joinEb",),
     "Z": ("xp_event_finished",),
@@ -26,25 +26,23 @@ def probe(ports, theme_matrix, args, comparison, slots, expected):
         if section.startswith(".text._ZN20ListBandPresentation") and any(site in section for site in retired):
             raise ValueError(f"retired viewer popup path: {section}")
 
-    # The last C3 popup slot has gone. Check both that cut and the remaining caption.
-    if any("_ZNK9BaseTheme9drawPopup" in str(target) for rows in tables.values() for _, target, _ in rows):
-        raise ValueError("native popup dispatch returned")
-    name = "_ZTV9BaseTheme"
-    altered = tables.copy()
-    for (_, symbol), (node, start, size) in symbols.items():
-        if symbol == name and size:
-            offset, = [at for at, target, kind in tables[node]
-                       if start <= at < start + size and kind == "R_RISCV_32" and target.startswith(CAPTION)]
-            if (name, (offset - start) // 4) not in slots:
-                raise ValueError("untracked caption slot")
-            altered[node] = [row for row in tables[node] if row[0] != offset]
+    # Cold selector slots still have a binding in H1. Returning a painter
+    # or reaching an export from a selector must fail the ordinary gate.
+    retired = ("9drawPopup", "13drawSubHeader", "15fillBatteryIcon")
+    for (_, name), (node, start, size) in symbols.items():
+        if "Theme" in name and name.startswith("_ZTV"):
+            for offset, target, kind in tables[node]:
+                if start <= offset < start + size and any(part in str(target) for part in retired):
+                    raise ValueError(f"native theme painter returned: {target}")
+    if slots:
+        raise ValueError(f"unexpected hot theme slots: {slots}")
     try:
-        theme_matrix((graph, definitions, symbols, altered, functions, data), exports, slots, expected)
+        theme_matrix(native, exports, {("_ZTV9BaseTheme", 5)}, expected)
     except ValueError as error:
-        if "missing theme slots" not in str(error):
+        if "cold theme slot" not in str(error):
             raise
     else:
-        raise AssertionError("missing caption slot accepted")
+        raise AssertionError("cold style accepted as a hot slot")
 
     # The real gate has already expanded dispatch. Repeat its traversal with distinct
     # exports so no two sites can hide behind a shared pair.
@@ -70,4 +68,4 @@ def probe(ports, theme_matrix, args, comparison, slots, expected):
         for root in roots:
             if f"new {root} -> {target}" not in rejected:
                 raise AssertionError(f"accepted {root} -> {target}")
-    print(f"Rejected missing caption slot and {len(probes)} fresh targets")
+    print(f"Rejected false hot slot and {len(probes)} fresh targets")

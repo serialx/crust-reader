@@ -31,6 +31,9 @@ def trace(source, metrics=False, family=None):
             headers[Path(name).stem] = header
             (work / path).parent.mkdir(parents=True, exist_ok=True)
             (work / path).write_text(header)
+        if source is not parent:
+            view = "components/themes/Installed.h"
+            (work / view).write_text(source(view))
         (work / "UITheme.h").write_text(source("components/UITheme.h").replace(" private:", " public:"))
         (work / "EpdFontFamily.h").write_text("namespace EpdFontFamily { enum Style { REGULAR }; }")
         enum = definition((ROOT / "src/CrossPointSettings.h").read_text(), "enum UI_THEME ")
@@ -108,6 +111,11 @@ def main():
         def current(path):
             return (ROOT / "src" / path).read_text()
 
+        with TemporaryDirectory() as temp:
+            writer = Path(temp) / "theme-view"
+            subprocess.run(["rustc", "--edition=2021", ROOT / "scripts/theme_view.rs", "-o", writer], check=True)
+            header = subprocess.check_output([writer]).decode()
+            assert header == current("components/themes/Installed.h"), "Regenerate with scripts/theme_view.rs"
         check_facts(current)
 
         def fault(path):

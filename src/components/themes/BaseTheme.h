@@ -157,84 +157,7 @@ enum UIIcon {
   Blocks
 };
 
-// Default theme implementation (Classic Theme)
-// Additional themes can inherit from this and override methods as needed
-
-namespace BaseMetrics {
-constexpr ThemeMetrics values = {.batteryWidth = 15,
-                                 .batteryHeight = 12,
-                                 .topPadding = 5,
-                                 .batteryBarHeight = 20,
-                                 .headerHeight = 84,
-                                 .verticalSpacing = 10,
-                                 .previewPadding = 12,
-                                 .previewHeightPercent = 30,
-                                 .contentSidePadding = 20,
-                                 .listRowHeight = 30,
-                                 .listWithSubtitleRowHeight = 50,
-                                 .listRowGap = 0,
-                                 .listRowRadius = 0,
-                                 .listInset = 0,
-                                 .listSidePadding = 20,
-                                 .listSelectionStyle = 0,  // invert fill
-                                 .listScrollWidth = 4,
-                                 .listScrollSide = 0,
-                                 .listTitleBold = false,
-                                 .headerSidePadding = 18,
-                                 .headerUnderlineSize = 0,
-                                 .headerTitleAlign = 1,  // centered
-                                 .headerBatterySide = 0,
-                                 // Corner clock: a centered clock would collide with the centered title.
-                                 .headerClockCentered = false,
-                                 .menuRowHeight = 45,
-                                 .menuSpacing = 8,
-                                 .tabSpacing = 10,
-                                 .tabBarHeight = 50,
-                                 .scrollBarWidth = 4,
-                                 .scrollBarRightOffset = 5,
-                                 .homeTopPadding = 40,
-                                 .homeCoverHeight = 400,
-                                 .homeCoverTileHeight = 400,
-                                 .homeRecentBooksCount = 1,
-                                 .homeContinueReadingInMenu = false,
-                                 .homeMenuTopOffset = 10,
-                                 .buttonHintsHeight = 40,
-                                 .sideButtonHintsWidth = 30,
-                                 .progressBarHeight = 16,
-                                 .progressBarMarginTop = 1,
-                                 .statusBarHorizontalMargin = 5,
-                                 .statusBarVerticalMargin = 19,
-                                 .keyboardKeyHeight = 56,
-                                 .keyboardKeySpacing = 0,
-                                 .keyboardCenteredText = false,
-                                 .keyboardVerticalOffset = -13,
-                                 .keyboardTextFieldWidthPercent = 85,
-                                 .keyboardWidthPercent = 94,
-                                 .popupTopOffsetRatio = 0.075f,
-                                 .popupMarginX = 15,
-                                 .popupMarginY = 15,
-                                 .popupFrameThickness = 2,
-                                 .popupCornerRadius = 0,
-                                 .popupTextBold = true,
-                                 .popupTextInverted = true,
-                                 .popupTextBaselineOffsetY = -2,
-                                 .popupProgressBarHeight = 4,
-                                 .popupProgressDrawOutline = false,
-                                 .popupProgressClampPercent = false,
-                                 .popupProgressFillInverted = true,
-                                 .popupProgressOutlineInverted = true,
-                                 .optionPopupItemSpacing = 6,
-                                 .optionPopupInnerPadding = 16,
-                                 .optionPopupSelectionVPadding = 4,
-                                 .optionPopupDialogSideMargin = 20,
-                                 .textFieldHorizontalPadding = 6,
-                                 .textFieldNormalThickness = 1,
-                                 .textFieldCursorThickness = 3,
-                                 .textFieldLineEndOffset = 0,
-                                 .controlRadius = 0,
-                                 .sheetRadius = 0,
-                                 .capsuleRadius = 0};
-}
+#include "Installed.h"
 
 class BaseTheme {
  public:
@@ -250,7 +173,8 @@ class BaseTheme {
                        bool showPercentage = true) const;  // Left aligned (reader mode)
   static Rect drawBatteryLabelAndOutline(const GfxRenderer&, Rect, bool showPercentage, uint16_t percentage);
   static void paintBatteryFill(const GfxRenderer&, Rect, uint16_t percentage, bool charging, uint8_t style);
-  virtual void fillBatteryIcon(const GfxRenderer& renderer, Rect rect, uint16_t percentage) const;
+  // 0: proportional fill; 1: Lyra bars, solid while charging.
+  virtual uint8_t batteryFillStyle() const { return 0; }
   static bool buttonHintsHidden();
 #if !FREEINK_BAND_ONLY || XP_FBF_COMPARE || defined(XP_APP_TEST)
   virtual void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
@@ -260,10 +184,6 @@ class BaseTheme {
   static void drawHintLabel(const GfxRenderer& renderer, int fontId, const char* label, int x, int boxWidth, int boxTop,
                             int boxHeight);
   virtual void drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn) const;
-#else
-  // Reserve slots 6 and 7. The band-only build paints both guides in Rust.
-  virtual void drawButtonHints(GfxRenderer&, const char*, const char*, const char*, const char*) const = delete;
-  virtual void drawSideButtonHints(const GfxRenderer&, const char*, const char*) const = delete;
 #endif
 
   // Also draws the wall clock opposite the battery when the user enabled
@@ -298,9 +218,6 @@ class BaseTheme {
   static constexpr int HEADER_STATUS_HEIGHT = 20;
   static constexpr int HEADER_STATUS_EDGE_INSET = 22;
   static int headerStatusInset();
-  virtual void drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label,
-                             const char* rightLabel = nullptr) const;
-
   static void drawSelectionHandle(const GfxRenderer& renderer, Rect rect, bool left);
   static void drawSelectionActions(const GfxRenderer& renderer, Rect rect, int count = 3);
   static Rect popupBounds(const GfxRenderer& renderer, const char* message);
@@ -313,8 +230,6 @@ class BaseTheme {
                             const bool pageCountEstimated = false);
   static void drawHelpText(const GfxRenderer& renderer, Rect rect, const char* label);
   virtual bool showsFileIcons() const { return false; }
-  // 0: proportional fill; 1: Lyra bars, solid while charging.
-  virtual uint8_t batteryFillStyle() const { return 0; }
 
   // Shared constants and helpers for battery drawing (used by all themes)
   static constexpr int batteryPercentSpacing = 4;

@@ -39,7 +39,7 @@ pub unsafe trait Storage: Files<File: Picture> {
     fn close(&self, out: Self::Output) -> bool;
     fn rename(&self, from: &CStr, to: &CStr) -> bool;
     fn remove(&self, path: &CStr);
-    fn png(&self, file: &mut Self::File) -> Paint<crate::png::Services>;
+    fn png(&self, file: &mut Self::File) -> Paint<crate::png::Callbacks>;
 }
 
 fn open<C: Storage>(card: &C, path: &CStr, source: Source) -> Paint<C::File> {

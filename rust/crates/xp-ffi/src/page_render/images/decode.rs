@@ -340,7 +340,7 @@ pub(super) fn render_bitmap(
     // SAFETY: the cache string lives for the full decode, even when empty.
     let cache = unsafe { *context.log.cache != 0 };
     if format == Format::Png {
-        let services = crate::png::Services {
+        let services = crate::png::Callbacks {
             context: raw,
             read: Decode::read,
             target: Some(Decode::target),

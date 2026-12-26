@@ -133,7 +133,9 @@ def write(work, fault=None):
 QR_FAULTS = (
     ("a QR bitmap that ends before the plan", "    let image = Image {\n        bits: bits.as_ptr(),",
      "    let raw = bits.as_ptr();\n    drop(bits);\n    let image = Image {\n        bits: raw,"),
-    ("an encoder that fails", "    ) {\n        return false;\n    }\n", "    ) {}\n"),
+    ("an encoder that fails",
+     "    if !super::qr::fill(services, payload, version, Some(&mut bits), bytes) {\n        return false;\n    }\n",
+     "    super::qr::fill(services, payload, version, Some(&mut bits), bytes);\n"),
 )
 
 

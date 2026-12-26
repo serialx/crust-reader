@@ -1,7 +1,30 @@
+mod qr_host;
+use qr_host as abi;
+use qr_host as resources;
+use qr_host::*;
+use std::sync::atomic::Ordering::Relaxed;
+#[path = "../../rust/crates/xp-ffi/src/app/qr.rs"]
+mod qr;
+struct App {
+    resources: &'static Resources,
+}
+fn app() -> Option<App> {
+    Some(App {
+        resources: &RESOURCES,
+    })
+}
+#[no_mangle]
+extern "C" fn xp_qr_bitmap_failure(n: usize) {
+    LOGGED.store(n, Relaxed);
+}
+#[no_mangle]
+extern "C" fn xp_qr_scratch_failure(n: usize) {
+    LOGGED.store(n, Relaxed);
+}
 use xp_core::assets::{qr::Version, qr_bitmap_plan};
 
 extern "C" {
-    fn reference(data: *const u8, n: u32, version: u8, bitmap: *mut u8) -> u32;
+    fn reference(data: *const u8, n: u32, version: u8, bitmap: *mut u8) -> usize;
 }
 
 fn compare(text: &[u8], version: u8) {
@@ -26,7 +49,18 @@ fn compare(text: &[u8], version: u8) {
         .encode(payload, &mut actual[..n - 1], &mut work)
         .is_none());
     assert!(code.encode(payload, &mut actual, &mut work[1..]).is_none());
-    code.encode(payload, &mut actual, &mut work).unwrap();
+    REQUEST.store(0, Relaxed);
+    assert!(!qr::fill(&RESOURCES, payload, v, None, n));
+    assert_eq!(LOGGED.load(Relaxed), n);
+    assert_eq!(REQUEST.load(Relaxed), 0);
+    let mut bitmap = Buffer::new(n);
+    REFUSE.store(true, Relaxed);
+    assert!(!qr::fill(&RESOURCES, payload, v, Some(&mut bitmap), n));
+    assert_eq!(LOGGED.load(Relaxed), used);
+    REFUSE.store(false, Relaxed);
+    assert!(qr::fill(&RESOURCES, payload, v, Some(&mut bitmap), n));
+    assert_eq!(REQUEST.load(Relaxed), used);
+    let mut actual = bitmap.take();
     assert!(
         expected == actual,
         "matrix mismatch at length {} version {v}",

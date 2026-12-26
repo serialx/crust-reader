@@ -1,4 +1,5 @@
 """Compare the field metrics and all keyboard label IDs with the old snapshot."""
+from contextlib import chdir
 from pathlib import Path
 import subprocess
 import sys
@@ -12,7 +13,8 @@ from rust_host import generated_i18n_directory, rust_archive
 old = (HERE / 'KeyboardEntryActivity.cpp').read_text()
 fields = old[old.index('  if (SETTINGS.uiTheme'):old.index('  out.centered')]
 labels = old[old.index('  const StrId ids'):old.index('  return out;')]
-archive = Path(rust_archive())
+with chdir(ROOT / 'rust'):
+    archive = Path(rust_archive()).resolve()
 with tempfile.TemporaryDirectory() as tmp:
     work = Path(tmp)
     source = work / 'test.cpp'

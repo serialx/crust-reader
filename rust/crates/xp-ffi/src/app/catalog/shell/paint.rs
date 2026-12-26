@@ -55,7 +55,7 @@ pub(in crate::app) struct Frame {
     hits: Hits,
     title: *const c_char,
     search: bool,
-    screen: Rect,
+    content: Rect,
     // The digest around the progress window of the shown list, or zero.
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     previous: u32,
@@ -79,7 +79,7 @@ impl Frame {
         (&raw mut (*p).hits).write(Hits::default());
         (&raw mut (*p).title).write(ptr::null());
         (&raw mut (*p).search).write(false);
-        (&raw mut (*p).screen).write(Rect::default());
+        (&raw mut (*p).content).write(Rect::default());
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         {
             (&raw mut (*p).previous).write(0);
@@ -167,7 +167,7 @@ unsafe extern "C" fn draw<S: Screen>(
     match c.resource {
         handle::HEADER => {
             if let Some(header) = PHYSICAL.header {
-                header(f.title, u8::from(f.search))
+                header(f.title, u8::from(f.search), f.content)
             }
         }
         handle::FOOTER => s.app.resources.draw_footer(&s.footer(&f.snapshot)),
@@ -468,13 +468,13 @@ unsafe fn build<S: Screen>(
         .text(state, view::TRUNCATION)
         .is_some_and(|p| !p.is_null());
     let mut layout = MaybeUninit::<Layout>::zeroed();
-    (PHYSICAL.layout)(layout.as_mut_ptr(), S::UI_KIND, u8::from(notice));
+    let kind = (PHYSICAL.layout)(layout.as_mut_ptr(), S::UI_KIND, u8::from(notice));
     let mut layout = layout.assume_init();
+    f.content = content(&mut layout, kind);
     // GfxRendererTarget::lineHeight(FONT_BODY) for the shared theme tokens.
     let body = s.app.resources.line_height(layout.list.font) as i16;
     (PHYSICAL.tokens)(&mut layout, body);
     layout.search_button = (PHYSICAL.search_button)(optical_drop(layout.title_font), body);
-    f.screen = layout.list.screen;
     layout.search = u8::from(rows.search());
     layout.pages = rows.page_links(state);
     (layout.page_current, layout.page_total) = rows.page_numbers(state);
@@ -648,7 +648,7 @@ unsafe fn present<S: Screen>(
         let window = download && current != 0 && current == f.download_visit;
         let mut region = Rect::default();
         if window {
-            region = content(f.screen);
+            region = f.content;
         }
         f.download_visit = 0;
         let painted = if region.h != 0 {
@@ -674,6 +674,26 @@ unsafe fn present<S: Screen>(
     }
 }
 
+/// One layout calculation for Hub, OPDS and plugin catalogs.
+#[inline(never)]
+fn content(layout: &mut Layout, kind: u8) -> Rect {
+    let theme = xp_ui::theme::Theme::installed(kind);
+    layout.top_padding = theme.top_padding();
+    layout.header_height = theme.header_height();
+    layout.spacing = theme.vertical_spacing();
+    layout.tab_height = theme.tab_bar_height();
+    // Capture the window before releasing the render token. The native layout
+    // already reflects hidden hints, including the late settings adjustment.
+    let screen = layout.list.screen;
+    let top = layout.top_padding + layout.header_height + layout.spacing;
+    Rect {
+        x: 0,
+        y: top,
+        w: screen.w,
+        h: screen.h.wrapping_sub(top).wrapping_sub(layout.hints_height),
+    }
+}
+
 // RustActivityAdapter::drawProgressWindow
 #[cfg(not(feature = "band-only"))]
 unsafe fn draw_window(scene: &SceneView, paint: &Paint, region: Rect) -> bool {
@@ -691,18 +711,6 @@ unsafe fn draw_window(scene: &SceneView, paint: &Paint, region: Rect) -> bool {
     ok
 }
 
-/// The part of the screen between the header and the footer.
-unsafe fn content(screen: Rect) -> Rect {
-    let (mut top, mut bottom) = (0i16, 0i16);
-    (PHYSICAL.margin)(&mut top, &mut bottom);
-    Rect {
-        x: 0,
-        y: top,
-        w: screen.w,
-        h: screen.h.wrapping_sub(top).wrapping_sub(bottom),
-    }
-}
-
 // `visit` is the render's visit lock. Bands record every label into their own
 // plans while preparing, so the transfer reads no screen state.
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
@@ -718,7 +726,7 @@ unsafe fn freeze<S: Screen>(
         return false;
     };
     // A download asks for the content window.
-    let region = content(f.screen);
+    let region = f.content;
     let windowed = f.snapshot.mode == xp_ui::catalog::state::DOWNLOADING
         && region.h != 0
         && list.progress(region, f.previous);

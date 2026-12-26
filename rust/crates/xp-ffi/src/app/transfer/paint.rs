@@ -25,7 +25,20 @@ use xp_ui::{
 mod bands;
 
 unsafe extern "C" {
-    fn xp_transfer_layout(out: *mut cv::Layout) -> u8;
+    // SAFETY: the native leaf writes only screen and font IDs and retains no borrow.
+    safe fn xp_transfer_layout(out: &mut cv::Layout) -> u8;
+}
+
+/// All callers start with a zeroed layout and hold the render lock.
+fn transfer_layout(out: &mut cv::Layout) -> xp_ui::theme::Theme {
+    let theme = xp_ui::theme::Theme::installed(xp_transfer_layout(out));
+    out.top_padding = theme.top_padding();
+    out.header_height = theme.header_height();
+    out.tab_height = theme.tab_bar_height();
+    out.spacing = theme.vertical_spacing();
+    out.side_padding = theme.content_side_padding();
+    out.progress_height = theme.progress_bar_height();
+    theme
 }
 
 #[repr(C)]
@@ -236,9 +249,9 @@ unsafe fn draw_text(r: &abi::Resources, c: &Command, clip: xp_ui::scene::Rect, p
 #[inline(never)]
 unsafe fn subheader(r: &abi::Resources, labels: &Labels, c: &Command, clip: xp_ui::scene::Rect) {
     let mut layout = cv::Layout::default();
-    let theme = xp_transfer_layout(&mut layout);
+    let theme = transfer_layout(&mut layout);
     let pad = layout.side_padding;
-    let lyra = matches!(theme, 1 | 2);
+    let lyra = theme.is_lyra();
     let rect = c.rect;
     let mut width = rect.w - 2 * pad;
     let mut text = Text::default();
@@ -334,7 +347,7 @@ unsafe fn progress(
         })
     }
     let mut layout = cv::Layout::default();
-    xp_transfer_layout(&mut layout);
+    transfer_layout(&mut layout);
     let command = Command {
         font: layout.font10,
         rect: xp_ui::scene::Rect {
@@ -395,7 +408,7 @@ unsafe fn prepare(owner: &Transfer) -> Option<Refresh> {
         let frame = &mut *owner.frame.get();
 
         let layout = &mut cap.layout;
-        xp_transfer_layout(layout);
+        transfer_layout(layout);
         layout.line10 = r.line_height(layout.font10) as i16;
         let count = if owner.calibre { 14 } else { 16 };
         frame.commands.fill(Command::default());

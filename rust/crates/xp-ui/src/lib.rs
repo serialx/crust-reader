@@ -5,6 +5,7 @@
 pub mod app;
 pub mod draw;
 pub mod scene;
+pub mod theme;
 
 #[cfg(test)]
 mod tests;

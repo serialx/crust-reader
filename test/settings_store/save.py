@@ -118,15 +118,14 @@ def check(args, flags, parent=False):
         # Use the firmware mapping and the Rust owner with instrumented panel and storage leaves.
         text = (src/'activities/settings/TextSettingsStorage.cpp').read_text()
         (build/'TextRows.inc').write_text(
-            text[text.index('constexpr uint8_t CrossPointSettings::* FIELDS'):text.index('static_assert(std::size(FIELDS)')]
-            + text[text.index('enum class Operation'):text.index('static_assert(sizeof(Fields)')]
+            text[text.index('enum class Operation'):text.index('static_assert(sizeof(SETTINGS.sdFontFamilyName)')]
             + '''extern "C" void storage(uint8_t op, void* slot, void* data) {
                 switch (static_cast<Operation>(op)) {
                 case Operation::Construct: *static_cast<void**>(data) = slot; return;
                 case Operation::Release: return;
                 case Operation::VectorFont: io.emplace_back("load"); return;
                 default: assert(false);
-            ''' + text[text.index('case Operation::Fields:'):text.index('case Operation::Layout:')] + '}}')
+            }}''')
         import os
         archive = os.environ.get('XP_TEST_TEXT_ARCHIVE')
         if not archive:

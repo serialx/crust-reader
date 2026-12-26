@@ -2,8 +2,6 @@
 
 #include <HalStorage.h>
 #include <Logging.h>
-#include <ObfuscationUtils.h>
-#include <mbedtls/base64.h>
 
 #include <mutex>
 
@@ -84,29 +82,20 @@ void diagnostic(uint32_t event, size_t a, size_t b) {
 }
 }  // namespace
 static_assert(sizeof(String) <= 8 * sizeof(uintptr_t) && alignof(String) <= alignof(uintptr_t));
-const XpWifiStorage XP_WIFI_STORAGE{
-    [](bool file, bool acquire) {
-      static std::mutex locks[2];
-      auto& mutex = locks[file];
-      if (acquire)
-        mutex.lock();
-      else
-        mutex.unlock();
-    },
-    [](void* p) { new (p) String(); },
-    [](void* p) { static_cast<String*>(p)->~String(); },
-    [] { return Storage.exists(wifi_store::path); },
-    [](void* p) {
-      auto& data = *static_cast<String*>(p);
-      data = Storage.readFile(wifi_store::path);
-      return wifi_store::bytes({data.c_str(), data.length()});
-    },
-    [] { Storage.mkdir("/.crosspoint"); },
-    [](void* p, const uint8_t* data, size_t n) {
-      return static_cast<String*>(p)->concat(reinterpret_cast<const char*>(data), n) != 0;
-    },
-    [](void* p) { return Storage.writeFile(wifi_store::path, *static_cast<String*>(p)); },
-    obfuscation::getHwKey,
-    mbedtls_base64_encode,
-    mbedtls_base64_decode,
-    diagnostic};
+extern "C" {
+void xp_wifi_lock(bool file, bool acquire) {
+  static std::mutex locks[2];
+  auto& mutex = locks[file];
+  if (acquire)
+    mutex.lock();
+  else
+    mutex.unlock();
+}
+bool xp_wifi_exists() { return Storage.exists(wifi_store::path); }
+XpStoreBytes xp_wifi_read(String* data) {
+  *data = Storage.readFile(wifi_store::path);
+  return wifi_store::bytes({data->c_str(), data->length()});
+}
+bool xp_wifi_write(String* data) { return Storage.writeFile(wifi_store::path, *data); }
+void xp_wifi_log(uint32_t event, size_t a, size_t b) { diagnostic(event, a, b); }
+}

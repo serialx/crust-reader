@@ -4,9 +4,17 @@ pub extern "C" fn oracle_state_save() {
     settings::save::save_sleep_state()
 }
 
+#[repr(u8)]
+pub enum StoreProbe {
+    SaveIdentity,
+    LoadIdentity,
+    EnsureIdentity,
+    VisitServers,
+}
+
 #[no_mangle]
-pub extern "C" fn oracle_identity(load: bool) -> bool {
-    settings::opds::browser::device(|d| if load { d.load() } else { d.save() })
+pub extern "C" fn oracle_probe(op: StoreProbe) -> u8 {
+    oracle_driver::probe(op)
 }
 
 #[no_mangle]

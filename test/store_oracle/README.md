@@ -1,5 +1,9 @@
 # Store byte oracle for STORE1
 
+The candidate build takes tracked files from the worktree, including local edits.
+Stage new files first. It uses JOIN3 board probes and RecentPhysical, with the
+same generated profiles and card as the reference.
+
 The reference is `fd624d61dc3694c5e9004650f9540a8cfacf8c9a`. Keep that Git
 object available. [build.py](build.py) exports its C++ **and** Rust into a
 temporary directory. A checkout after STORE1 can therefore still build the
@@ -35,13 +39,24 @@ Do not refresh the golden from a candidate.
 
 ```sh
 python3 test/store_oracle/run.py --generate build/store_oracle/commands
-python3 test/store_oracle/run.py --commands build/store_oracle/commands --candidate build/store_oracle/oracle
+python3 test/store_oracle/build.py --candidate
+python3 test/store_oracle/run.py --commands build/store_oracle/commands --candidate build/store_oracle/candidate --repair
 ```
 
-That is a smoke test using the reference twice. Replace the second executable
-with the STORE1 driver. It reads the same file on stdin and returns one line
-per operation. It needs no generator or counter mode. Keep the fixture setup,
-storage leaves and observations shared where possible. [run.py](run.py)
+The live driver links the current stores. [legacy.rs](legacy.rs) and
+[repair.rs](repair.rs) implement the shared host probe. The candidate also
+accepts `ensure` for testing lazy identity loading before enrollment.
+When the command digest matches the captured ABI, `--repair` first checks
+every reference record against the original golden. Without `--repair`, comparison
+requires the exact old results. With it, [repair.json](repair.json) specifies
+only the three command lines (SHA-256 including LF) for refused LCP identity,
+OPDS password and OPDS header decodes. In the arm64 corpus these are 14768,
+16285 and 16286. Each pair expects `memory`, then a rejected save without I/O.
+`{input}` stands for the original file bytes from that command. A successful
+retry releases the write block. The failed upgrade save on 16277 keeps its
+old result. The immutable reference and golden still reproduce the loss.
+
+[run.py](run.py)
 checks every byte, including record count and order. It reports the input
 line, operation and first differing output offset without printing the data.
 [test_oracle.py](test_oracle.py) changes a byte, exchanges the two write

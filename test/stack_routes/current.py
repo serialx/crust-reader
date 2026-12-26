@@ -358,21 +358,13 @@ def qualify(spec, functions, blocks, att, work, proof):
             editor = "<xp_ffi::app::ko_settings::Editor>::returned"
             chain[i:i+4] = [editor]
             if label.endswith("-tlsf_malloc"):
-                caller, target, index = editor, one("KOReaderStorage::assign("), 1
-                chain.insert(i+1, target)
+                # Direct save and assignment calls are verified by linked.routes.
+                chain.insert(i+1, one("xp_ko_store_assign"))
+                if "KOReaderStorage::assign(" in blocks[chain[i+1]]:
+                    chain.insert(i+2, one("KOReaderStorage::assign("))
             elif "__ssprint_r" in label:
                 assert chain[i+1].startswith("KOReaderCredentialStore::setCustomHeader(")
-                caller = "xp_ffi::settings::sync::editor::save"
-                target, index = one("XP_KO_STORAGE::{lambda(void*, bool)", "::_FUN("), 3
-                chain[i+1:i+2] = [caller, target]
-            else:
-                caller = None
-            if caller:
-                table, = [line for line in symbols if line.endswith(" XP_KO_STORAGE")]
-                slot = int(table.split()[0], 16) + 4 * index
-                assert _elf_words(image, slot, 1) == [int(functions[target]["address"], 16)]
-                bind(caller, target, "lib/KOReaderSync/KOReaderStorage.cpp, XP_KO_STORAGE")
-                proof.setdefault("sync editor slots", {})[caller] = (hex(slot), target)
+                chain[i+1:i+2] = ["xp_ffi::settings::sync::editor::save", one("xp_ko_save_end")]
         if label.startswith(("sync-enter-", "sync-wifi-return-")):
             # The picker now passes cancellation straight to its Rust parent.
             sync = "<xp_ffi::app::epub::manual_sync::ManualSync>::"

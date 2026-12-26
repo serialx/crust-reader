@@ -1,43 +1,49 @@
 //! Borrow the existing native server vector and file mutex for one operation.
 //! No row loan crosses a mutation. The file and scratch objects are constructed
 //! in their final storage and destroyed before it leaves scope.
-use super::{wifi::XP_WIFI_STORAGE, *};
+use super::*;
 extern crate alloc;
 use alloc::vec::Vec;
 
 type Ptr = *mut c_void;
-#[repr(C)]
-pub(crate) struct Physical {
-    lock: unsafe extern "C" fn(bool),
-    exists: unsafe extern "C" fn() -> bool,
-    read: unsafe extern "C" fn(Ptr) -> Bytes,
-    write: unsafe extern "C" fn(Ptr) -> bool,
-    init: unsafe extern "C" fn(Ptr),
-    destroy: unsafe extern "C" fn(Ptr),
-    pub(crate) count: unsafe extern "C" fn() -> usize,
-    pub(crate) field: unsafe extern "C" fn(usize, u32) -> Bytes,
-    set: unsafe extern "C" fn(Ptr, usize, u32, Bytes),
-    clear: unsafe extern "C" fn(),
-    reserve: unsafe extern "C" fn(usize),
-    reset: unsafe extern "C" fn(Ptr),
-    append: unsafe extern "C" fn(Ptr),
-    erase: unsafe extern "C" fn(usize),
-    pub(crate) folder: unsafe extern "C" fn() -> *mut [u8; 64],
-    pub(crate) format: unsafe extern "C" fn() -> *mut u8,
-    resave_failed: unsafe extern "C" fn(),
-    pub(crate) init_visit: unsafe extern "C" fn(Ptr),
-    pub(crate) destroy_visit: unsafe extern "C" fn(Ptr),
-    pub(crate) lock_visit: unsafe extern "C" fn(Ptr, bool),
-    pub(crate) failed: unsafe extern "C" fn(i32, bool),
+unsafe extern "C" {
+    safe fn xp_servers_decoded(valid: bool);
+    safe fn xp_servers_writable() -> bool;
+    safe fn xp_servers_lock(take: bool);
+    fn xp_servers_init(p: Ptr);
+    fn xp_servers_destroy(p: Ptr);
+    fn xp_servers_set(p: Ptr, i: usize, f: u32, value: Bytes);
+    safe fn xp_servers_clear();
+    safe fn xp_servers_reserve(n: usize);
+    fn xp_servers_append(p: Ptr);
+    fn xp_servers_erase(i: usize);
+    safe fn xp_servers_resave_failed();
+    pub(crate) safe fn xp_servers_count() -> usize;
+    pub(crate) fn xp_servers_field(i: usize, f: u32) -> Bytes;
+    pub(crate) fn xp_servers_folder() -> *mut [u8; 64];
+    pub(crate) fn xp_servers_format() -> *mut u8;
+    pub(crate) fn xp_servers_init_visit(p: Ptr);
+    pub(crate) fn xp_servers_destroy_visit(p: Ptr);
+    pub(crate) fn xp_servers_lock_visit(p: Ptr, take: bool);
+    pub(crate) safe fn xp_servers_failed(index: i32, remove: bool);
 }
-extern "C" {
-    pub(crate) static XP_OPDS_STORAGE: Physical;
-}
-use XP_OPDS_STORAGE as IO;
 pub(crate) struct Servers(Ptr);
 pub(crate) struct Buffer(Ptr);
 #[derive(Default)]
-pub(crate) struct Scratch(Vec<u8>);
+pub(crate) struct Scratch(Vec<u8>, bool);
+
+pub(crate) struct MemoryError;
+
+pub(crate) fn reload() -> Result<bool, MemoryError> {
+    with_store(|s| {
+        let ok = s.reload();
+        if s.codec.refused() {
+            Err(MemoryError)
+        } else {
+            Ok(ok)
+        }
+    })
+}
 
 pub(crate) type Device = Store<Servers, Scratch, Buffer>;
 pub(crate) fn with_store<T>(f: impl FnOnce(&mut Device) -> T) -> T {
@@ -45,92 +51,114 @@ pub(crate) fn with_store<T>(f: impl FnOnce(&mut Device) -> T) -> T {
     let mut bytes = MaybeUninit::<[usize; 8]>::uninit();
     let p = row.as_mut_ptr().cast();
     unsafe {
-        (IO.init)(p);
+        xp_servers_init(p);
         let result = f(&mut Store {
             vector: Servers(p),
-            codec: Scratch(Vec::new()),
+            codec: Scratch::default(),
             file: Buffer(bytes.as_mut_ptr().cast()),
         });
-        (IO.destroy)(p);
+        xp_servers_destroy(p);
         result
     }
 }
 impl Vector for Servers {
     fn count(&self) -> usize {
-        unsafe { (IO.count)() }
+        xp_servers_count()
     }
     fn field(&self, i: usize, f: usize) -> &[u8] {
-        unsafe { slice((IO.field)(i, f as u32)) }
+        unsafe { slice(xp_servers_field(i, f as u32)) }
     }
     fn set(&mut self, i: usize, f: usize, s: &[u8]) {
-        unsafe { (IO.set)(self.0, i, f as u32, span(s)) }
+        unsafe { xp_servers_set(self.0, i, f as u32, span(s)) }
     }
     fn clear(&mut self) {
-        unsafe { (IO.clear)() }
+        xp_servers_clear()
     }
     fn reserve(&mut self, n: usize) {
-        unsafe { (IO.reserve)(n) }
+        xp_servers_reserve(n)
     }
     fn reset(&mut self) {
-        unsafe { (IO.reset)(self.0) }
+        unsafe {
+            xp_servers_destroy(self.0);
+            xp_servers_init(self.0)
+        }
     }
     fn append(&mut self) {
-        unsafe { (IO.append)(self.0) }
+        unsafe { xp_servers_append(self.0) }
     }
     fn erase(&mut self, i: usize) {
-        unsafe { (IO.erase)(i) }
+        unsafe { xp_servers_erase(i) }
     }
     fn diagnostic(&mut self, _: u32, _: usize) {}
 }
 impl File for Buffer {
+    fn decoded(&mut self, valid: bool) {
+        xp_servers_decoded(valid)
+    }
+    fn writable(&self) -> bool {
+        xp_servers_writable()
+    }
     fn lock(&mut self, take: bool) {
-        unsafe {
-            (IO.lock)(take);
-            if take {
-                (XP_WIFI_STORAGE.init)(self.0)
-            }
+        xp_servers_lock(take);
+        if take {
+            // SAFETY: with_store lends the slot until the paired close.
+            unsafe { xp_store_init(self.0) }
         }
     }
     fn exists(&self) -> bool {
-        unsafe { (IO.exists)() }
+        unsafe { xp_store_exists(PATH.as_ptr()) }
     }
     fn read(&mut self) -> &[u8] {
-        unsafe { slice((IO.read)(self.0)) }
+        unsafe { slice(xp_store_read(PATH.as_ptr(), self.0)) }
     }
     fn begin_output(&mut self) {}
     fn append(&mut self, b: &[u8]) -> bool {
-        unsafe { (XP_WIFI_STORAGE.append)(self.0, b.as_ptr(), b.len()) }
+        unsafe { xp_store_append(self.0, b.as_ptr(), b.len()) }
     }
     fn mkdir(&mut self) {
-        unsafe { (XP_WIFI_STORAGE.mkdir)() }
+        xp_store_mkdir()
     }
     fn write(&mut self) -> bool {
-        unsafe { (IO.write)(self.0) }
+        unsafe { xp_store_write(PATH.as_ptr(), self.0) }
     }
     fn close(&mut self) {
-        unsafe { (XP_WIFI_STORAGE.destroy)(self.0) }
+        unsafe { xp_store_destroy(self.0) }
     }
     fn failed_resave(&mut self) {
-        unsafe { (IO.resave_failed)() }
+        xp_servers_resave_failed()
     }
 }
+impl Scratch {
+    fn reserve_decode(&mut self, status: i32, n: usize) -> Option<()> {
+        if !matches!(status, 0 | -42) {
+            return None;
+        }
+        if self.0.try_reserve_exact(n).is_err() {
+            self.1 = true;
+            return None;
+        }
+        Some(())
+    }
+}
+
 impl Codec for Scratch {
+    fn refused(&self) -> bool {
+        self.1
+    }
     fn key(&self) -> [u8; 6] {
-        unsafe { *(XP_WIFI_STORAGE.key)().cast() }
+        unsafe { *xp_store_key().cast() }
     }
     fn base64_decode(&mut self, b: &[u8]) -> Option<&mut [u8]> {
         self.0.clear();
         let mut n = 0;
+        // SAFETY: query with null output first. Only publish initialized
+        // bytes after reserving the full size and decoding successfully.
         unsafe {
-            let decode = XP_WIFI_STORAGE.decode;
-            if !matches!(
-                decode(ptr::null_mut(), 0, &mut n, b.as_ptr(), b.len()),
-                0 | -42
-            ) || self.0.try_reserve_exact(n).is_err()
-            {
-                return None;
-            }
-            if decode(self.0.as_mut_ptr(), n, &mut n, b.as_ptr(), b.len()) != 0 {
+            self.reserve_decode(
+                xp_store_decode_base64(ptr::null_mut(), 0, &mut n, b.as_ptr(), b.len()),
+                n,
+            )?;
+            if xp_store_decode_base64(self.0.as_mut_ptr(), n, &mut n, b.as_ptr(), b.len()) != 0 {
                 return None;
             }
             self.0.set_len(n);

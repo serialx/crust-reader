@@ -2,27 +2,29 @@
 use super::{table, wire, PersistOps};
 use core::mem::MaybeUninit;
 
-#[repr(C)]
-struct Storage {
-    begin: unsafe extern "C" fn(*mut usize, *mut wire::OutputSink, *mut PersistOps),
-    end: unsafe extern "C" fn(*mut usize, bool),
-}
-extern "C" {
-    static XP_SETTINGS_STORAGE: Storage;
+unsafe extern "C" {
+    fn xp_settings_save_begin(p: *mut usize, sink: *mut wire::OutputSink, file: *mut PersistOps);
+    fn xp_settings_save_end(p: *mut usize, ok: bool);
+    fn xp_state_save_begin(
+        p: *mut usize,
+        sink: *mut wire::OutputSink,
+        file: *mut PersistOps,
+        state: *mut super::State,
+    );
+    fn xp_state_save_end(p: *mut usize, ok: bool);
 }
 
 // Keep the save buffers off the xp_app_loop stack on unrelated sleep and dictionary paths.
 #[inline(never)]
 pub(crate) fn save() -> bool {
-    // beginReaderSave constructs the lock and byte sink in place. All loans
+    // SAFETY: beginReaderSave constructs the lock and byte sink in place. All loans
     // expire at endReaderSave, including on a short append or failed write.
     unsafe {
-        let io = &XP_SETTINGS_STORAGE;
         let mut storage = MaybeUninit::<[usize; 12]>::uninit();
         let p = storage.as_mut_ptr().cast();
         let mut sink = MaybeUninit::uninit();
         let mut file = MaybeUninit::uninit();
-        (io.begin)(p, sink.as_mut_ptr(), file.as_mut_ptr());
+        xp_settings_save_begin(p, sink.as_mut_ptr(), file.as_mut_ptr());
         let mut out = MaybeUninit::uninit();
         let mut ops = MaybeUninit::uninit();
         let sink = sink.assume_init_ref();
@@ -32,34 +34,23 @@ pub(crate) fn save() -> bool {
         let ok = file
             .assume_init_ref()
             .save(|| wire::xp_store_output_finish(json));
-        (io.end)(p, ok);
+        xp_settings_save_end(p, ok);
         ok
     }
-}
-
-#[repr(C)]
-struct StateStorage {
-    begin:
-        unsafe extern "C" fn(*mut usize, *mut wire::OutputSink, *mut PersistOps, *mut super::State),
-    end: unsafe extern "C" fn(*mut usize, bool),
-}
-extern "C" {
-    static XP_STATE_STORAGE: StateStorage;
 }
 
 // Keep the locked save and its buffers off the rest of the sleep path.
 #[inline(never)]
 pub(crate) fn save_sleep_state() {
-    // beginReaderSave checks the in-place owner's size and alignment. The
+    // SAFETY: beginReaderSave checks the in-place owner's size and alignment. The
     // sink, file and field pointers are initialized and valid until end.
     unsafe {
-        let io = &XP_STATE_STORAGE;
         let mut storage = MaybeUninit::<[usize; 12]>::uninit();
         let p = storage.as_mut_ptr().cast();
         let mut sink = MaybeUninit::uninit();
         let mut file = MaybeUninit::uninit();
         let mut state = MaybeUninit::uninit();
-        (io.begin)(p, sink.as_mut_ptr(), file.as_mut_ptr(), state.as_mut_ptr());
+        xp_state_save_begin(p, sink.as_mut_ptr(), file.as_mut_ptr(), state.as_mut_ptr());
         let mut out = MaybeUninit::uninit();
         let mut ops = MaybeUninit::uninit();
         let sink = sink.assume_init_ref();
@@ -70,7 +61,7 @@ pub(crate) fn save_sleep_state() {
         let ok = file
             .assume_init_ref()
             .save(|| wire::xp_store_output_finish(json));
-        (io.end)(p, ok);
+        xp_state_save_end(p, ok);
     }
 }
 

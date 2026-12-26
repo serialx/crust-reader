@@ -50,12 +50,16 @@ void KOReaderStorage::assign(uint32_t field, uint8_t value, XpSyncSpan bytes) {
   }
 }
 
-const KOReaderStorage XP_KO_STORAGE{
-    [](void*, uint32_t field) { return KOReaderStorage::storedField(KOREADER_STORE, field); }, KOReaderStorage::assign,
-    [](void* slot, XpStoreSink* sink, XpStorePersistOps* file) {
-      KOREADER_STORE.beginReaderSave(KOREADER_STORE.getFilePath(), slot, sink, file);
-    },
-    [](void* slot, bool ok) {
-      if (!ok) LOG_ERR("PERSIST", "Failed to write %s", KOREADER_STORE.getFilePath());
-      PersistableStoreBase::endReaderSave(slot);
-    }};
+extern "C" {
+XpSyncValue xp_ko_store_read(void*, uint32_t field) { return KOReaderStorage::storedField(KOREADER_STORE, field); }
+void xp_ko_store_assign(uint32_t field, uint8_t value, XpSyncSpan bytes) {
+  KOReaderStorage::assign(field, value, bytes);
+}
+void xp_ko_save_begin(void* slot, XpStoreSink* sink, XpStorePersistOps* file) {
+  KOREADER_STORE.beginReaderSave(KOReaderCredentialStore::getFilePath(), slot, sink, file);
+}
+void xp_ko_save_end(void* slot, bool ok) {
+  if (!ok) LOG_ERR("PERSIST", "Failed to write %s", KOReaderCredentialStore::getFilePath());
+  PersistableStoreBase::endReaderSave(slot);
+}
+}

@@ -14,7 +14,7 @@ use super::super::{
     abi, app, keyboard, resources::Text, settings::NativeMemory, ActivityResult, App, ModelCell,
     Owner, Session, Transition,
 };
-use crate::settings::opds::device::XP_OPDS_STORAGE as VISIT;
+use crate::settings::opds::device as servers;
 use core::{
     cell::{Cell, UnsafeCell},
     ffi::{c_char, c_void, CStr},
@@ -289,19 +289,19 @@ impl<S: Screen> Drop for Visit<'_, S> {
             return;
         }
         self.shell.depth.set(0);
-        unsafe { (VISIT.lock_visit)(self.shell.mutex.get().cast(), false) }
+        unsafe { servers::xp_servers_lock_visit(self.shell.mutex.get().cast(), false) }
     }
 }
 struct RenderVisit<'a>(*mut c_void, core::marker::PhantomData<&'a ()>);
 impl Drop for RenderVisit<'_> {
     fn drop(&mut self) {
-        unsafe { (VISIT.lock_visit)(self.0, false) }
+        unsafe { servers::xp_servers_lock_visit(self.0, false) }
     }
 }
 
 impl<S: Screen> Drop for Shell<S> {
     fn drop(&mut self) {
-        unsafe { (VISIT.destroy_visit)(self.mutex.get().cast()) }
+        unsafe { servers::xp_servers_destroy_visit(self.mutex.get().cast()) }
     }
 }
 
@@ -328,7 +328,7 @@ impl<S: Screen> Shell<S> {
                     },
                     app.runtime,
                 ));
-                (VISIT.init_visit)((&raw mut (*p).mutex).cast());
+                servers::xp_servers_init_visit((&raw mut (*p).mutex).cast());
                 (&raw mut (*p).depth).write(Cell::new(0));
                 (&raw mut (*p).texts).write(UnsafeCell::new(Texts::default()));
                 (&raw mut (*p).screen).write(UnsafeCell::new(screen));
@@ -362,7 +362,7 @@ impl<S: Screen> Shell<S> {
                 nested: true,
             };
         }
-        unsafe { (VISIT.lock_visit)(self.mutex.get().cast(), true) }
+        unsafe { servers::xp_servers_lock_visit(self.mutex.get().cast(), true) }
         self.depth.set(1);
         Visit {
             shell: self,
@@ -371,7 +371,7 @@ impl<S: Screen> Shell<S> {
     }
     fn render_visit(&self) -> RenderVisit<'_> {
         let p = self.mutex.get().cast();
-        unsafe { (VISIT.lock_visit)(p, true) }
+        unsafe { servers::xp_servers_lock_visit(p, true) }
         RenderVisit(p, core::marker::PhantomData)
     }
 

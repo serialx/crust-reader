@@ -79,25 +79,11 @@ struct Rows : RowStrings {
                   std::construct_at(self.scratch);
                   break;
                 case XP_ROWEDIT_APPENDSCRATCH:
-                  if constexpr (Kind == XP_STOREKIND_OPDS || Kind == XP_STOREKIND_TOKENS)
-                    self.values.push_back(std::move(*self.scratch));
-                  else
-                    self.values.push_back(*self.scratch);
+                  self.values.push_back(std::move(*self.scratch));
                   break;
                 case XP_ROWEDIT_ERASE:
                   if constexpr (Kind != XP_STOREKIND_OPDS)
                     self.values.erase(self.values.begin() + static_cast<ptrdiff_t>(index));
-                  break;
-                case XP_ROWEDIT_MOVETOFRONT:
-                  if constexpr (Kind == XP_STOREKIND_RECENT)
-                    std::rotate(self.values.begin(), self.values.begin() + index, self.values.begin() + index + 1);
-                  break;
-                case XP_ROWEDIT_INSERTFRONT:
-                  if constexpr (Kind == XP_STOREKIND_RECENT)
-                    self.values.insert(self.values.begin(), std::move(*self.scratch));
-                  break;
-                case XP_ROWEDIT_RESIZE:
-                  if constexpr (Kind == XP_STOREKIND_RECENT) self.values.resize(index);
                   break;
                 case XP_ROWEDIT_APPENDMOVE:
                   if constexpr (Kind == XP_STOREKIND_TOKENS) self.values.push_back(std::move(*self.scratch));

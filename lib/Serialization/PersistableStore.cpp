@@ -9,39 +9,45 @@
 #include <cstring>
 #include <limits>
 
-namespace {
-struct DocumentIo {
-  const char* path;
-  store_bridge::Output* output = nullptr;
-  store_bridge::Input* input = nullptr;
-  String* json = nullptr;
-  uint32_t error = 0;
-
-  XpStorePersistOps ops() {
-    return {this, [](void* ctx, uint32_t op) {
-              auto& self = *static_cast<DocumentIo*>(ctx);
-              switch (op) {
-                case XP_PERSISTLEAF_EXISTS:
-                  return Storage.exists(self.path);
-                case XP_PERSISTLEAF_READ:
-                  *self.json = Storage.readFile(self.path);
-                  return !self.json->isEmpty();
-                case XP_PERSISTLEAF_PARSE:
-                  self.error = self.input->parse(self.path, {self.json->c_str(), self.json->length()});
-                  return !self.error;
-                case XP_PERSISTLEAF_MKDIR:
-                  Storage.mkdir("/.crosspoint");
-                  return true;
-                case XP_PERSISTLEAF_SERIALIZE:
-                  return self.output->finish();
-                case XP_PERSISTLEAF_WRITE:
-                  return Storage.writeFile(self.path, self.output->bytes);
-                default:
-                  return false;
-              }
-            }};
+// Arduino String is address-sensitive. All operations borrow the caller's
+// slot, including when a load fails before parsing.
+static_assert(sizeof(String) <= 8 * sizeof(uintptr_t) && alignof(String) <= alignof(uintptr_t));
+extern "C" {
+bool xp_store_exists(const char* path) { return Storage.exists(path); }
+XpStoreBytes xp_store_read(const char* path, String* data) {
+  *data = Storage.readFile(path);
+  return {reinterpret_cast<const uint8_t*>(data->c_str()), data->length()};
+}
+bool xp_store_write(const char* path, String* data) { return Storage.writeFile(path, *data); }
+void xp_store_log(uint32_t event, const char* path, int32_t n) {
+  switch (event) {
+    case 0:
+      LOG_ERR("PERSIST", "Failed to write %s", path);
+      break;
+    case 1:
+      LOG_ERR("OBF", "Base64 decode size query failed (ret=%d)", static_cast<int>(n));
+      break;
+    case 2:
+      LOG_ERR("OBF", "Base64 decode failed (ret=%d)", static_cast<int>(n));
+      break;
+    case 3:
+      LOG_ERR("PERSIST", "Failed to read %s (empty)", path);
+      break;
+    case 4: {
+      constexpr const char* names[] = {"Ok", "EmptyInput", "IncompleteInput", "InvalidInput", "NoMemory", "TooDeep"};
+      LOG_ERR("PERSIST", "JSON parse error in %s: %s", path, n >= 0 && n < 6 ? names[n] : "?");
+      break;
+    }
+    default:
+      break;
   }
-};
+}
+void xp_store_init(void* p) { new (p) String(); }
+void xp_store_destroy(String* p) { p->~String(); }
+void xp_store_mkdir() { Storage.mkdir("/.crosspoint"); }
+}
+
+namespace {
 struct ReaderSave {
   std::unique_lock<std::mutex> lock;
   const char* path;
@@ -64,25 +70,13 @@ void PersistableStoreBase::beginReaderSave(const char* path, void* storage, XpSt
 void PersistableStoreBase::endReaderSave(void* storage) { std::destroy_at(static_cast<ReaderSave*>(storage)); }
 
 bool PersistableStoreBase::writeDocToFile(const char* path, store_bridge::Output& doc) {
-  DocumentIo io{path, &doc};
-  const auto ops = io.ops();
-  if (xp_store_document(&ops, true) != 0) {
-    LOG_ERR("PERSIST", "Failed to write %s", path);
-    return false;
-  }
-  return true;
+  if (xp_store_write_document(path, &doc.bytes, &doc.ops)) return true;
+  LOG_ERR("PERSIST", "Failed to write %s", path);
+  return false;
 }
 
 bool PersistableStoreBase::readDocFromFile(const char* path, String& bytes, store_bridge::Input& doc) {
-  DocumentIo io{path, nullptr, &doc, &bytes};
-  const auto ops = io.ops();
-  const auto status = xp_store_document(&ops, false);
-  if (status == 2) LOG_ERR("PERSIST", "Failed to read %s (empty)", path);
-  if (status == 3) {
-    constexpr const char* names[] = {"Ok", "EmptyInput", "IncompleteInput", "InvalidInput", "NoMemory", "TooDeep"};
-    LOG_ERR("PERSIST", "JSON parse error in %s: %s", path, names[io.error]);
-  }
-  return status == 0;
+  return xp_store_read_document(path, &bytes, &doc.storage, &doc.ops);
 }
 
 std::string PersistableStoreBase::extractPassword(const XpStoreJsonOps& doc, bool& needsResave) {

@@ -142,7 +142,7 @@ XpWebText xp_web_manifest(void*, const char*, size_t) { std::abort(); }
 }
 #include "Physical.inc"
 extern "C" {
-extern const OpdsStorage XP_OPDS_STORAGE = {.count = []() { return size_t{0}; }};
+size_t xp_servers_count() { return 0; }
 // A card without dictionary folders.
 void* xp_settings_folders_new(XpDictionaryRegistry* io) {
   static int folders;

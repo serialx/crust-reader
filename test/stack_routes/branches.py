@@ -206,8 +206,13 @@ def connect(chain, end, via=()):
 
 
 get = match("PersistableStoreBase::readDocFromFile(")
-ops = match("::DocumentIo::ops()::{lambda")
-binding("xp_store_document", ops, "DocumentIo::ops single persist callback for op 0..5")
+if "xp_store_read_document" in f:
+    read_document = ["xp_store_read_document"]
+    write_document = ["xp_store_write_document"]
+else:
+    ops = match("::DocumentIo::ops()::{lambda")
+    binding("xp_store_document", ops, "DocumentIo::ops single persist callback for op 0..5")
+    read_document = write_document = ["xp_store_document", ops]
 bootstrap = match("PersistableStore<CrossPointState>::loadFromFile()::{lambda(void*)#1}")
 binding(
     "xp_store_load",
@@ -219,7 +224,7 @@ for label, r in [
     ("exists", "HalStorage::exists(char const*)"),
     ("read", "HalStorage::readFile(char const*)"),
 ]:
-    report("boot/shuffle state " + label, boot + [get, "xp_store_document", ops, r])
+    report("boot/shuffle state " + label, connect(boot, r, [get, *read_document, "xp_store_exists", "xp_store_read"]))
 report("boot/decode state fields", boot + [match("CrossPointState::fromJson("), "xp_store_state_load"])
 rootnum = match("<xp_ffi::settings::JsonOps>::root_num")
 rootput = match("<xp_ffi::settings::JsonOps>::root_put")
@@ -243,7 +248,7 @@ else:
     serialize = next(n for n in g[ops] if "::JsonSerializer<" in n)
 load = boot + [match("CrossPointState::fromJson("), "xp_store_state_load"]
 report("boot/JSON scalar or missing field", load + [rootnum, jsonget])
-report("boot/parse state document", boot + [get, "xp_store_document", ops, parse])
+report("boot/parse state document", connect(boot, parse, [get, *read_document]))
 log = "logPrintf(char const*, char const*, char const*, ...)"
 save = match("xp_ffi::settings::save::save_sleep_state")
 pre = entry[: entry.index(sleep)] + [save]
@@ -251,14 +256,17 @@ sf = pre + ["xp_store_state_save"]
 report("pre-dispatch/state fields", sf)
 report("pre-dispatch/JSON scalar write", sf + [rootput, jsonput])
 report("pre-dispatch/serialize flat state document", pre + [serialize])
-state_end = ptr("XP_STATE_STORAGE", 4)
-binding(save, state_end, "XP_STATE_STORAGE.end logs a failed save before unlocking")
-site_filter[save, state_end] = lambda reg, lines: any(
-    re.search(r"\blw\s+" + reg + r",.*<XP_STATE_STORAGE\+0x4>", line) for line in lines
-)
+if "xp_state_save_end" in f:
+    state_end = "xp_state_save_end"
+else:
+    state_end = ptr("XP_STATE_STORAGE", 4)
+    binding(save, state_end, "XP_STATE_STORAGE.end logs a failed save before unlocking")
+    site_filter[save, state_end] = lambda reg, lines: any(
+        re.search(r"\blw\s+" + reg + r",.*<XP_STATE_STORAGE\+0x4>", line) for line in lines
+    )
 report("pre-dispatch/state write failure log", pre + [state_end, log])
 state_io = match("PersistableStoreBase::beginReaderSave(char const*, void*, XpStoreSink*, XpStorePersistOps*) const::{lambda")
-binding(save, state_io, "XP_STATE_STORAGE.begin installs beginReaderSave file operations")
+binding(save, state_io, "CrossPointState.cpp installs beginReaderSave file operations")
 site_filter[save, state_io] = lambda reg, lines: any(
     re.search(r"\bli\s+a1,[35]$", line) for line in lines[-3:]
 )
@@ -387,10 +395,10 @@ def selector(label, chain):
     sf = chain + [select, match("CrossPointState::toJson("), "xp_store_state_save"]
     report(label + "/JSON scalar write", sf + [rootput, jsonput])
     report(
-        label + "/serialize flat state document", chain + [select, put, "xp_store_document", ops, serialize]
+        label + "/serialize flat state document", connect(chain + [select, put], serialize, write_document)
     )
     for op in ["HalStorage::mkdir(char const*, bool)", "HalStorage::writeFile(char const*, String const&)"]:
-        report(label + "/state save " + op, chain + [select, put, "xp_store_document", ops, op])
+        report(label + "/state save " + op, connect(chain + [select, put], op, [*write_document, "xp_store_mkdir", "xp_store_write"]))
     cycle = "SleepImageCycle::next(unsigned short)"
     if cycle in f:
         report(label + "/shuffle next", chain + [select, cycle])

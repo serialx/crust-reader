@@ -1,40 +1,27 @@
 #include "LcpPassphraseStore.h"
 
 #include <Logging.h>
-#include <ObfuscationUtils.h>
+#include <StoreBridge.h>
 
 #include <algorithm>
 
 namespace {
-// A hex sha256 is exactly 64 chars; anything longer is a malformed file.
-constexpr size_t MAX_HASH_CHARS = 64;
+template <class T>
+std::string& field(T& row, uint32_t id) {
+  return id ? row.userKeyHex : row.provider;
+}
 }  // namespace
 
 void LcpPassphraseStore::toJson(const XpStoreJsonOps& doc) const {
-  const auto array = store_bridge::rootKey("passphrases");
-  doc.put(doc.ctx, &array, XP_JSONWRITE_ARRAY, 0, {});
-  for (size_t i = 0; i < entries.size(); ++i) {
-    store_bridge::put(doc, store_bridge::rowField("passphrases", i, "provider"), entries[i].provider);
-    const String encoded = obfuscation::obfuscateToBase64(entries[i].userKeyHex);
-    store_bridge::putEncoded(doc, store_bridge::rowField("passphrases", i, "key_obf"), entries[i].userKeyHex.size(),
-                             encoded);
-  }
+  store_bridge::Rows<Entry, XP_STOREKIND_PASSPHRASES> rows{const_cast<std::vector<Entry>&>(entries), nullptr,
+                                                           field<Entry>};
+  store_bridge::save(XP_STOREKIND_PASSPHRASES, doc, rows);
 }
 
 bool LcpPassphraseStore::fromJson(const XpStoreJsonOps& doc) {
-  entries.clear();
-  const auto array = store_bridge::rootKey("passphrases");
-  const auto count = static_cast<size_t>(doc.number(doc.ctx, &array, XP_JSONQUERY_ARRAYSIZE, 0));
-  entries.reserve(std::min(count, MAX_PROVIDERS));
-  for (size_t i = 0; i < count && entries.size() < MAX_PROVIDERS; ++i) {
-    Entry entry;
-    entry.provider = store_bridge::text(doc, store_bridge::rowField("passphrases", i, "provider"));
-    if (entry.provider.empty()) continue;
-    bool ok = false, tooLong = false;
-    entry.userKeyHex = obfuscation::deobfuscateFromBase64(
-        store_bridge::text(doc, store_bridge::rowField("passphrases", i, "key_obf")), MAX_HASH_CHARS, &ok, &tooLong);
-    if (!entry.userKeyHex.empty()) entries.push_back(std::move(entry));
-  }
+  Entry scratch;
+  store_bridge::Rows<Entry, XP_STOREKIND_PASSPHRASES> rows{entries, &scratch, field<Entry>};
+  store_bridge::load(XP_STOREKIND_PASSPHRASES, doc, rows, nullptr);
   LOG_DBG("LCPPASS", "Loaded %zu LCP passphrase entries", entries.size());
   return true;
 }

@@ -1,5 +1,6 @@
 """Independent assertions and four negative controls on actual oracle records."""
 from io import BytesIO
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -100,6 +101,46 @@ class Oracle(unittest.TestCase):
             self.assertTrue(row.startswith(b'1\t'))
             self.assertNotIn(b'field ' + before.hex().encode(), row.rstrip(b'\n').split(b'\t'))
             self.assertIn(f'"{key}":""'.encode(), next(iter(files(saved).values())))
+
+    @unittest.skipUnless((OUT / 'candidate').exists(), 'build the STORE1 driver first')
+    def test_decode_refusals_and_retry(self):
+        changes = json.loads(Path(__file__).with_name('repair.json').read_text())
+        for name, op in [('device', 'load@rust2'), ('opds', 'reload@rust1'), ('opds', 'reload@rust2')]:
+            retry = op.split('@')[0]
+            line = case(name, seeds()[name], op + ' save')
+            key = hashlib.sha256((line + '\n').encode()).hexdigest()
+            expected = [r.encode().replace(b'{input}', line.split()[2].encode()) for r in changes.pop(key)]
+            commands = (line + ' ' + retry + ' save\n').encode()
+            rows = subprocess.check_output([OUT / 'candidate'], input=commands).splitlines()
+            # Compare without a diff containing any credential bytes.
+            self.assertTrue(rows[:2] == expected)
+            self.assertTrue(rows[2:] == [r.rstrip(b'\n') for r in records(case(name, seeds()[name], retry + ' save'))])
+            with tempfile.TemporaryDirectory(dir=OUT) as temp:
+                path = Path(temp) / 'commands'
+                path.write_text(line + '\n')
+                original = BytesIO(b''.join(records(line)))
+                with self.assertRaises(Difference):
+                    compare(path, original, BytesIO(original.getvalue()), {key: [r.decode() for r in expected]})
+        self.assertFalse(changes)
+
+    @unittest.skipUnless((OUT / 'candidate').exists(), 'build the STORE1 driver first')
+    def test_enrollment_and_browser_saves(self):
+        def live(name, payload, ops):
+            line = (case(name, payload, ops) + '\n').encode()
+            return subprocess.check_output([OUT / 'candidate'], input=line).splitlines()
+
+        first, blocked, retry, cached = live('device', seeds()['device'], 'ensure@rust2 save ensure ensure')
+        self.assertTrue(first.startswith(b'memory\t') and blocked.startswith(b'0\tfile '))
+        self.assertTrue(files(first) == files(blocked) == files(retry))
+        self.assertTrue(retry.startswith(b'1\tio ') and cached.startswith(b'1\tfile '))
+        # Neither a missing file nor a damaged document should block enrollment.
+        for original in (None, b'{', {}):
+            first, cached = live('device', original, 'ensure ensure')
+            self.assertTrue(first.startswith(b'1\t') and b'io ' not in cached)
+        first, blocked, retry = live('opds', seeds()['opds'], 'reload@rust1 browser-put reload')
+        self.assertTrue(first.startswith(b'memory\t') and blocked.startswith(b'0\tfile '))
+        self.assertTrue(files(first) == files(blocked) == files(retry))
+        self.assertTrue(retry.startswith(b'1\tio '))
 
     def test_live_mutation_survives_failed_save(self):
         for name, op, result in [('ko', 'erase', b'void'), ('recent', 'erase', b'1'),

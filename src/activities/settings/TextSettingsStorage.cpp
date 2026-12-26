@@ -65,25 +65,6 @@ static_assert(static_cast<int>(XP_UI_TEXT_FAMILY) > static_cast<int>(XP_UI_SCROL
               XP_UI_TEXT_SIZE == XP_UI_TEXT_FAMILY + 1 && XP_UI_TEXT_SAVE == XP_UI_TEXT_SIZE + 1 &&
               XP_UI_TEXT_OPTIONS == XP_UI_TEXT_SAVE + 1);
 
-constexpr uint8_t CrossPointSettings::* FIELDS[] = {
-    &CrossPointSettings::lineSpacing,           &CrossPointSettings::wordSpacing,
-    &CrossPointSettings::characterSpacing,      &CrossPointSettings::extraParagraphSpacing,
-    &CrossPointSettings::paragraphIndentSpaces, &CrossPointSettings::paragraphAlignment,
-    &CrossPointSettings::screenMargin,          &CrossPointSettings::focusReadingEnabled,
-    &CrossPointSettings::hyphenationEnabled,    &CrossPointSettings::embeddedStyle,
-    &CrossPointSettings::textAntiAliasing};
-static_assert(std::size(FIELDS) == XP_UI_TEXT_FIELD_COUNT);
-static_assert(FIELDS[XP_UI_TEXT_LINE] == &CrossPointSettings::lineSpacing);
-static_assert(FIELDS[XP_UI_TEXT_WORD] == &CrossPointSettings::wordSpacing);
-static_assert(FIELDS[XP_UI_TEXT_CHARACTER] == &CrossPointSettings::characterSpacing);
-static_assert(FIELDS[XP_UI_TEXT_PARAGRAPH_GAP] == &CrossPointSettings::extraParagraphSpacing);
-static_assert(FIELDS[XP_UI_TEXT_INDENT] == &CrossPointSettings::paragraphIndentSpaces);
-static_assert(FIELDS[XP_UI_TEXT_ALIGNMENT] == &CrossPointSettings::paragraphAlignment);
-static_assert(FIELDS[XP_UI_TEXT_MARGIN] == &CrossPointSettings::screenMargin);
-static_assert(FIELDS[XP_UI_TEXT_FOCUS] == &CrossPointSettings::focusReadingEnabled);
-static_assert(FIELDS[XP_UI_TEXT_HYPHENATION] == &CrossPointSettings::hyphenationEnabled);
-static_assert(FIELDS[XP_UI_TEXT_EMBEDDED] == &CrossPointSettings::embeddedStyle);
-static_assert(FIELDS[XP_UI_TEXT_ANTIALIASING] == &CrossPointSettings::textAntiAliasing);
 static_assert(CrossPointSettings::WORD_SPACING_MIN == 50 && CrossPointSettings::WORD_SPACING_MAX == 200 &&
               CrossPointSettings::WORD_SPACING_STEP == 25);
 static_assert(CrossPointSettings::SCREEN_MARGIN_MIN == 5 && CrossPointSettings::SCREEN_MARGIN_MAX == 40 &&
@@ -92,14 +73,7 @@ static_assert(CrossPointSettings::SCREEN_MARGIN_MIN == 5 && CrossPointSettings::
 
 namespace textsettings {
 namespace {
-enum class Operation : uint8_t { Construct, Release, Fields, Layout, Paint, VectorFont };
-struct Fields {
-  uint8_t* values[XP_UI_TEXT_FIELD_COUNT];
-  uint8_t *builtin, *points;
-  char* family;
-  uint8_t* publisher;
-};
-static_assert(sizeof(Fields) == 15 * sizeof(void*));
+enum class Operation : uint8_t { Construct, Release, Layout = 3, Paint, VectorFont };
 static_assert(sizeof(SETTINGS.sdFontFamilyName) == 32 && CrossPointSettings::BUILTIN_FONT_COUNT == 1 &&
               CrossPointSettings::NOTOSANS == 0);
 struct TextStorage {
@@ -119,19 +93,6 @@ void storage(GfxRenderer& renderer, MappedInputManager& input, uint8_t operation
     case Operation::Release:
       std::destroy_at(slot);
       return;
-    case Operation::Fields: {
-      auto& fields = *static_cast<Fields*>(data);
-      for (size_t i = 0; i < std::size(FIELDS); ++i) fields.values[i] = &(SETTINGS.*FIELDS[i]);
-      fields.builtin = &SETTINGS.fontFamily;
-      fields.points = &SETTINGS.fontPointSize;
-      fields.family = SETTINGS.sdFontFamilyName;
-#if CROSSPOINT_VECTOR_FONTS
-      fields.publisher = &SETTINGS.publisherFonts;
-#else
-      fields.publisher = nullptr;
-#endif
-      return;
-    }
     case Operation::Layout: {
       auto& layout = *static_cast<XpUiTextLayout*>(data);
       const auto safe = makeUiTarget(renderer).deviceContext().safeRect();

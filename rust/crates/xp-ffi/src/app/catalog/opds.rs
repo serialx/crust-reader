@@ -14,7 +14,7 @@ use crate::opds::{
     client::{Auth, Client, Failure, Phase},
     Blocks, Draft, Entry, Feed, Kind, MAX_ENTRIES,
 };
-use crate::settings::opds::{browser as stores, device::XP_OPDS_STORAGE as SERVERS};
+use crate::settings::opds::{browser as stores, device as servers};
 use alloc::{boxed::Box, vec::Vec};
 use core::{
     ffi::{c_char, CStr},
@@ -288,7 +288,7 @@ pub(in crate::app) struct Opds {
 }
 
 fn copy_field(index: usize, field: u32) -> Option<Text> {
-    let bytes = unsafe { (SERVERS.field)(index, field) };
+    let bytes = unsafe { servers::xp_servers_field(index, field) };
     Text::copy(unsafe { crate::settings::opds::slice(bytes) }).ok()
 }
 
@@ -296,7 +296,7 @@ fn copy_field(index: usize, field: u32) -> Option<Text> {
 #[inline(never)]
 pub(in crate::app) fn create(index: u32) -> Option<Owner> {
     let index = index as usize;
-    if index >= unsafe { (SERVERS.count)() } {
+    if index >= servers::xp_servers_count() {
         return None;
     }
     let field = |f| copy_field(index, f);
@@ -582,7 +582,7 @@ impl Opds {
 
     /// downloadDestination.
     fn destination(&self, author: &[u8], title: &[u8]) -> Option<Text> {
-        let folder = unsafe { &*(SERVERS.folder)() };
+        let folder = unsafe { &*servers::xp_servers_folder() };
         let folder_len = folder.iter().position(|&c| c == 0).unwrap_or(folder.len());
         let folder = &folder[..folder_len];
         let mut have_folder = !folder.is_empty();
@@ -595,7 +595,7 @@ impl Opds {
                 have_folder = false;
             }
         }
-        let format = browse::FilenameFormat::from_setting(unsafe { *(SERVERS.format)() });
+        let format = browse::FilenameFormat::from_setting(unsafe { *servers::xp_servers_format() });
         let mut name = Vec::new();
         browse::book_filename(author, title, format, &mut name).ok()?;
         let mut out = Text::default();

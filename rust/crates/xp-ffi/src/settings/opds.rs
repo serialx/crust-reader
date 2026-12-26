@@ -34,16 +34,19 @@ pub trait Vector {
 // The device lends its key and its existing mbedTLS scratch for a field.
 // Do not call ObfuscationUtils, which enters Rust for the transform.
 pub trait Codec {
+    fn refused(&self) -> bool {
+        false
+    }
     fn key(&self) -> [u8; 6];
     fn base64_decode(&mut self, encoded: &[u8]) -> Option<&mut [u8]>;
     fn encode(&mut self, plain: &[u8]) -> Option<&[u8]>;
 }
 
-fn transform(data: &mut [u8], key: &[u8; 6]) {
-    unsafe { xp_store_xor(data.as_mut_ptr(), data.len(), key.as_ptr(), key.len()) }
-}
-
 pub trait File {
+    fn decoded(&mut self, _valid: bool) {}
+    fn writable(&self) -> bool {
+        true
+    }
     fn lock(&mut self, acquire: bool);
     fn exists(&self) -> bool;
     fn read(&mut self) -> &[u8];
@@ -174,7 +177,7 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
             vector: &mut self.vector,
             codec: &mut self.codec,
         };
-        unsafe {
+        let resave = unsafe {
             if wire::xp_store_input(
                 storage.as_mut_ptr(),
                 V::PATH.as_ptr(),
@@ -186,8 +189,15 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
             }
             let resave = xp_store_rows_load(V::KIND as u32, json.as_ptr(), &bridge.ops());
             wire::xp_store_input_close(storage.as_mut_ptr());
-            Some(resave)
+            resave
+        };
+        // Never publish a partial row or let legacy fields trigger a rewrite.
+        let valid = !self.codec.refused();
+        self.file.decoded(valid);
+        if !valid {
+            self.vector.clear();
         }
+        valid.then_some(resave)
     }
     pub fn reload(&mut self) -> bool {
         self.file.lock(true);
@@ -206,6 +216,11 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
         };
         let file = &mut self.file;
         file.lock(true);
+        if !file.writable() {
+            file.close();
+            file.lock(false);
+            return false;
+        }
         file.begin_output();
         let mut storage = MaybeUninit::uninit();
         let mut json = MaybeUninit::uninit();

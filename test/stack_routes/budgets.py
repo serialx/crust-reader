@@ -208,22 +208,42 @@ def replay_budgets(routes, limits):
 
 
 def named_conditions(routes, tails, joined):
-    """Return the condition at the maximum of each named bound."""
-    best = {}
+    """Collect every row and target at each named maximum, independent of order."""
+    peaks = {}
 
-    def reach(name, value):
-        found = (value["total"], condition(tails[value["tail"]]["chain"]))
-        best[name] = max(best.get(name, (0, "")), found)
+    def reach(name, index, target, value):
+        total = value["total"]
+        if name not in peaks or total > peaks[name][0]["total"]:
+            peaks[name] = []
+        if not peaks[name] or total == peaks[name][0]["total"]:
+            peaks[name].append(dict(row=index, target=target, total=total,
+                                    condition=condition(tails[value["tail"]]["chain"])))
 
-    for row in routes:
+    for index, row in enumerate(routes):
         for target, value in row["targets"].items():
             route = replay_route(row, target)
             if route:
-                reach(row["task"] + "/" + route, value)
+                reach(row["task"] + "/" + route, index, target, value)
     for name in COMBINED.keys() & joined.keys():
-        for value in routes[joined[name]]["targets"].values():
-            reach("combined/" + name, value)
-    return {name: reached for name, (_, reached) in best.items()}
+        match = joined[name]
+        for index in match.get("ties", [match["replay"]]):
+            for target, value in routes[index]["targets"].items():
+                reach("combined/" + name, index, target, value)
+    return peaks
+
+
+def check_conditions(peaks):
+    """A pinned condition must still reach the peak, even when other rows tie."""
+    conditions, failures = {}, []
+    for name, rows in peaks.items():
+        actual = sorted({row["condition"] for row in rows})
+        expected = CONDITIONS.get(name)
+        if expected in actual:
+            conditions[name] = expected
+        else:
+            conditions[name] = actual[0]
+            failures.append((name + " condition", actual, expected))
+    return conditions, failures
 
 
 def check(name, before, after, ceiling):

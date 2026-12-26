@@ -395,8 +395,10 @@ def matched_totals(rows, results):
         # sleep recheck. Also fold the owned-popup alternative into the
         # original dispatch instead of losing its nested capture.
         def keep(table, anchor):
-            if anchor not in table or r["total"] > results[table[anchor]]["total"]:
-                table[anchor] = i
+            if anchor not in table or r["total"] > results[table[anchor][0]]["total"]:
+                table[anchor] = [i]
+            elif r["total"] == results[table[anchor][0]]["total"]:
+                table[anchor].append(i)
         keep(dispatch, path[:r["dispatch_depth"]])
         for j in range(1, len(path)+1):
             if path[:j] in endpoints:
@@ -408,8 +410,14 @@ def matched_totals(rows, results):
         if chain in endings:
             variants.append(endings[chain])
         if variants:
-            i = max(variants, key=lambda i: results[i]["total"])
-            matched[label] = dict(before=row["total"], replay=i, total=max(row["total"], results[i]["total"]))
+            # The same row can match both a dispatch prefix and an ending.
+            # Keep the original first winner for the numeric and alias checks.
+            peak = max(results[group[0]]["total"] for group in variants)
+            winners = list(dict.fromkeys(i for group in variants if results[group[0]]["total"] == peak
+                                         for i in group))
+            matched[label] = dict(before=row["total"], replay=winners[0], total=max(row["total"], peak))
+            if len(winners) > 1:
+                matched[label]["ties"] = winners
     return matched
 
 

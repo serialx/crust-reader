@@ -44,6 +44,7 @@ typedef enum {
   XP_STOREKIND_RECENT = 0,
   XP_STOREKIND_OPDS = 2,
   XP_STOREKIND_TOKENS = 3,
+  XP_STOREKIND_PASSPHRASES = 4,
 } XpStoreStoreKind;
 typedef enum {
   XP_ROWEVENT_INVALIDLENGTH = 1,
@@ -95,7 +96,6 @@ void xp_store_buffer_write(XpStoreWriter*, uint8_t*, size_t, const XpStoreFileOp
 bool xp_store_buffer_flush(XpStoreWriter*, const uint8_t*, const XpStoreFileOps*);
 size_t xp_store_buffer_read(XpStoreReader*, uint8_t*, size_t, const XpStoreFileOps*, uint8_t*, size_t);
 bool xp_store_buffer_seek(XpStoreReader*, size_t, const XpStoreFileOps*, size_t);
-void xp_store_xor(uint8_t*, size_t, const uint8_t*, size_t);
 
 typedef struct {
   const uint8_t* data;
@@ -146,7 +146,7 @@ typedef struct {
   void* ctx;
   XpStoreBytes (*path_get)(void*);
   void (*path_set)(void*, XpStoreBytes);
-  uint32_t *sleep_count, *sleep_state, *overlay_count, *overlay_state;
+  void *sleep, *overlay;  // Two SleepImageCycle loans, checked in CrossPointState.cpp.
   uint8_t* load_count;
   bool *from_reader, *boot;
 } XpStoreState;
@@ -156,15 +156,16 @@ typedef struct {
   void* ctx;
   bool (*call)(void*, uint32_t);
 } XpStorePersistOps;
+bool xp_store_read_document(const char*, void*, XpStoreInputStorage*, XpStoreJsonOps*);
+bool xp_store_write_document(const char*, void*, const XpStoreJsonOps*);
 uint32_t xp_store_document(const XpStorePersistOps*, bool);
 uint32_t xp_store_password_action(bool, bool, size_t, size_t);
 bool xp_store_load(void*, uint32_t (*)(void*), bool (*)(void*), void (*)(void*));
 typedef struct {
   void* ctx;
-  const uint8_t* (*key)();
   uint8_t* (*resize)(void*, size_t);
-  int32_t (*decode)(uint8_t*, size_t, size_t*, const uint8_t*, size_t);
 } XpStoreDecodeOps;
+bool xp_store_encode(void*, XpStoreBytes);
 uint32_t xp_store_decode(const uint8_t*, size_t, size_t, const XpStoreDecodeOps*, int32_t*);
 // The sink and the file are borrowed between begin and end, under storeMutex.
 typedef struct {
@@ -183,12 +184,9 @@ extern const XpStateStorage XP_STATE_STORAGE;
 bool xp_settings_read(const XpStoreJsonOps*);
 void xp_settings_write(const XpStoreJsonOps*);
 float xp_setting_line_compression(bool, uint8_t);
-uint32_t xp_setting_sleep_ms(uint8_t);
 int32_t xp_setting_refresh(uint8_t);
 size_t xp_store_find(const XpStoreRows*, uint32_t, XpStoreBytes);
 uint32_t xp_store_mutate(const XpStoreRows*, uint32_t, const XpStoreBytes*);
-bool xp_store_prune(const XpStoreRows*, bool (*)(void*, size_t), void (*)(void*, size_t, size_t));
-bool xp_store_prefix(XpStoreBytes, XpStoreBytes);
 bool xp_store_index_action(size_t, size_t, bool);
 bool xp_store_string_length(uint32_t, size_t, size_t, int32_t);
 #ifdef __cplusplus

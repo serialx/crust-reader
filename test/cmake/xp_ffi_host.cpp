@@ -583,8 +583,16 @@ __attribute__((weak)) void xp_ko_end(void*) { std::abort(); }
 __attribute__((weak)) bool xp_bookmark_digest(XpAppText, uint8_t*) { std::abort(); }
 __attribute__((weak)) bool xp_test_web_move(const uint8_t*, size_t, const uint8_t*, size_t) { std::abort(); }
 // Historical hosts never open the firmware's manual-sync transports.
-extern __attribute__((weak)) const uintptr_t XP_OPDS_STORAGE[21] = {};
-extern __attribute__((weak)) const uintptr_t XP_KO_STORAGE[4] = {};
+struct HostKoStorage {
+  XpSyncValue (*read)(void*, uint32_t);
+  void (*write)(uint32_t, uint8_t, XpSyncSpan);
+  void (*begin)(void*, XpStoreSink*, XpStorePersistOps*);
+  void (*end)(void*, bool);
+};
+extern __attribute__((weak)) const HostKoStorage XP_KO_STORAGE = {};
+__attribute__((weak)) XpSyncValue xp_ko_store_read(void* p, uint32_t field) { return XP_KO_STORAGE.read(p, field); }
+__attribute__((weak)) void xp_ko_store_assign(uint32_t f, uint8_t n, XpSyncSpan s) { XP_KO_STORAGE.write(f, n, s); }
+
 extern __attribute__((weak)) const uintptr_t XP_READER_SYNC[32] = {};
 // Hosts never open the OPDS book browser or the catalog shell it runs in.
 extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[9] = {};
@@ -605,7 +613,6 @@ __attribute__((weak)) void xp_opds_tokens_failed(const char* url) { std::abort()
 __attribute__((weak)) void xp_opds_cache_failed(const char* path) { std::abort(); }
 __attribute__((weak)) void xp_opds_cache_checked(const char* path) { std::abort(); }
 extern __attribute__((weak)) const uintptr_t XP_OPDS_HTTP[6] = {};
-extern __attribute__((weak)) const uintptr_t XP_OPDS_STORES[15] = {};
 __attribute__((weak)) uint32_t xp_reader_sync_request(void*, uint8_t, bool) { std::abort(); }
 __attribute__((weak)) bool xp_history_filename() { std::abort(); }
 __attribute__((weak)) int32_t xp_history_zone(int64_t) { std::abort(); }
@@ -716,3 +723,85 @@ __attribute__((weak)) bool xp_content_decrypt(const uint8_t*, bool, const uint8_
 }
 __attribute__((weak)) void xp_content_failure(XpAppText, const char*, bool) { std::abort(); }
 }
+
+// Older standalone tests supply only their own Wi-Fi leaves. Firmware and
+// the full store oracle link the real String, MAC and SD operations instead.
+extern "C" {
+__attribute__((weak)) void xp_wifi_lock(bool file, bool take) { XP_WIFI_STORAGE.lock(file, take); }
+__attribute__((weak)) bool xp_wifi_exists() { return XP_WIFI_STORAGE.exists(); }
+__attribute__((weak)) XpStoreBytes xp_wifi_read(void* p) { return XP_WIFI_STORAGE.read(p); }
+__attribute__((weak)) bool xp_wifi_write(void* p) { return XP_WIFI_STORAGE.write(p); }
+__attribute__((weak)) void xp_wifi_log(uint32_t e, size_t a, size_t b) { XP_WIFI_STORAGE.log(e, a, b); }
+__attribute__((weak)) void xp_store_init(void* p) { XP_WIFI_STORAGE.init(p); }
+__attribute__((weak)) void xp_store_destroy(void* p) { XP_WIFI_STORAGE.destroy(p); }
+__attribute__((weak)) void xp_store_mkdir() { XP_WIFI_STORAGE.mkdir(); }
+__attribute__((weak)) bool xp_store_reserve(void*, size_t) { std::abort(); }
+__attribute__((weak)) bool xp_store_append(void* p, const uint8_t* data, size_t n) {
+  return XP_WIFI_STORAGE.append(p, data, n);
+}
+__attribute__((weak)) const uint8_t* xp_store_key() { return XP_WIFI_STORAGE.key(); }
+__attribute__((weak)) int xp_store_encode_base64(uint8_t* dst, size_t cap, size_t* n, const uint8_t* src, size_t size) {
+  return XP_WIFI_STORAGE.encode(dst, cap, n, src, size);
+}
+__attribute__((weak)) int xp_store_decode_base64(uint8_t* dst, size_t cap, size_t* n, const uint8_t* src, size_t size) {
+  return XP_WIFI_STORAGE.decode(dst, cap, n, src, size);
+}
+}
+
+// Standalone hosts without native OPDS vectors must never access them.
+extern "C" {
+__attribute__((weak)) void xp_store_tokens_lock(bool) { std::abort(); }
+__attribute__((weak)) size_t xp_store_tokens_count() { std::abort(); }
+__attribute__((weak)) XpStoreBytes xp_store_tokens_field(size_t, uint32_t) { std::abort(); }
+__attribute__((weak)) void xp_store_tokens_set(void*, size_t, uint32_t, XpStoreBytes) { std::abort(); }
+__attribute__((weak)) void xp_store_tokens_init(void*) { std::abort(); }
+__attribute__((weak)) void xp_store_tokens_destroy(void*) { std::abort(); }
+__attribute__((weak)) void xp_store_tokens_clear() { std::abort(); }
+__attribute__((weak)) void xp_store_tokens_reserve(size_t) { std::abort(); }
+__attribute__((weak)) void xp_store_tokens_erase(size_t) { std::abort(); }
+__attribute__((weak)) void xp_store_tokens_append(void*) { std::abort(); }
+__attribute__((weak)) void xp_passphrases_lock(bool) { std::abort(); }
+__attribute__((weak)) size_t xp_passphrases_count() { std::abort(); }
+__attribute__((weak)) XpStoreBytes xp_passphrases_field(size_t, uint32_t) { std::abort(); }
+__attribute__((weak)) void xp_passphrases_put(size_t, XpStoreBytes, XpStoreBytes) { std::abort(); }
+__attribute__((weak)) void xp_passphrases_erase(size_t) { std::abort(); }
+__attribute__((weak)) bool xp_store_exists(const char*) { std::abort(); }
+__attribute__((weak)) XpStoreBytes xp_store_read(const char*, void*) { std::abort(); }
+__attribute__((weak)) bool xp_store_write(const char*, void*) { std::abort(); }
+__attribute__((weak)) void xp_store_log(uint32_t, const char*, int32_t) { std::abort(); }
+__attribute__((weak)) void xp_servers_decoded(bool) { std::abort(); }
+__attribute__((weak)) bool xp_servers_writable() { std::abort(); }
+__attribute__((weak)) void xp_servers_lock(bool) { std::abort(); }
+__attribute__((weak)) void xp_servers_init(void*) { std::abort(); }
+__attribute__((weak)) void xp_servers_destroy(void*) { std::abort(); }
+__attribute__((weak)) void xp_servers_set(void*, size_t, uint32_t, XpStoreBytes) { std::abort(); }
+__attribute__((weak)) void xp_servers_clear() { std::abort(); }
+__attribute__((weak)) void xp_servers_reserve(size_t) { std::abort(); }
+__attribute__((weak)) void xp_servers_append(void*) { std::abort(); }
+__attribute__((weak)) void xp_servers_erase(size_t) { std::abort(); }
+__attribute__((weak)) void xp_servers_resave_failed() { std::abort(); }
+__attribute__((weak)) size_t xp_servers_count() { std::abort(); }
+__attribute__((weak)) XpStoreBytes xp_servers_field(size_t, uint32_t) { std::abort(); }
+__attribute__((weak)) char* xp_servers_folder() { std::abort(); }
+__attribute__((weak)) uint8_t* xp_servers_format() { std::abort(); }
+__attribute__((weak)) void xp_servers_init_visit(void*) { std::abort(); }
+__attribute__((weak)) void xp_servers_destroy_visit(void*) { std::abort(); }
+__attribute__((weak)) void xp_servers_lock_visit(void*, bool) { std::abort(); }
+__attribute__((weak)) void xp_servers_failed(int, bool) { std::abort(); }
+}
+
+extern "C" __attribute__((weak)) void xp_settings_save_begin(void* p, XpStoreSink* sink, XpStorePersistOps* file) {
+  XP_SETTINGS_STORAGE.begin(p, sink, file);
+}
+extern "C" __attribute__((weak)) void xp_settings_save_end(void* p, bool ok) { XP_SETTINGS_STORAGE.end(p, ok); }
+
+extern "C" __attribute__((weak)) void xp_state_save_begin(void* p, XpStoreSink* sink, XpStorePersistOps* file,
+                                                          XpStoreState* state) {
+  XP_STATE_STORAGE.begin(p, sink, file, state);
+}
+extern "C" __attribute__((weak)) void xp_state_save_end(void* p, bool ok) { XP_STATE_STORAGE.end(p, ok); }
+
+extern "C" __attribute__((weak)) void xp_ko_save_begin(void* p, XpStoreSink* sink, XpStorePersistOps* file) {
+  XP_KO_STORAGE.begin(p, sink, file);
+}
+extern "C" __attribute__((weak)) void xp_ko_save_end(void* p, bool ok) { XP_KO_STORAGE.end(p, ok); }

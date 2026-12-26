@@ -14,9 +14,6 @@ struct Input {
   ~Input() {
     if (ops.ctx) xp_store_input_close(&storage);
   }
-  uint32_t parse(const char* path, std::string_view bytes) {
-    return xp_store_input(&storage, path, {reinterpret_cast<const uint8_t*>(bytes.data()), bytes.size()}, &ops);
-  }
 };
 
 inline bool append(void* ctx, const uint8_t* data, size_t size) {
@@ -28,7 +25,6 @@ struct Output {
   String bytes;
   Output() { xp_store_output(&storage, &bytes, append, &ops); }
   Output(const Output&) = delete;
-  bool finish() { return xp_store_output_finish(&ops); }
 };
 inline XpStoreJsonPath rootKey(const char* key) { return {key, SIZE_MAX, nullptr, SIZE_MAX, nullptr, false}; }
 inline XpStoreJsonPath rowField(const char* key, size_t i, const char* field) {

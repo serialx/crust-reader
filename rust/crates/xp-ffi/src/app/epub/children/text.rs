@@ -33,38 +33,51 @@ fn app() -> &'static app::App {
 enum Operation {
     Construct,
     Release,
-    Fields,
-    Layout,
+    Layout = 3,
     #[cfg(not(feature = "band-only"))]
     Paint = 4,
     #[cfg(feature = "vector-fonts")]
     VectorFont = 5,
 }
 
-#[repr(C)]
+use xp_ui::settings::table::record::{at, At, Record};
+
+// In xp_ui::text_settings field order. The firmware checks these offsets
+// against CrossPointSettings in SettingsBoard.cpp.
+const TEXT_FIELDS: [At; 11] = [
+    at::lineSpacing,
+    at::wordSpacing,
+    at::characterSpacing,
+    at::extraParagraphSpacing,
+    at::paragraphIndentSpaces,
+    at::paragraphAlignment,
+    at::screenMargin,
+    at::focusReadingEnabled,
+    at::hyphenationEnabled,
+    at::embeddedStyle,
+    at::textAntiAliasing,
+];
+
 struct Fields {
-    values: [*mut u8; 11],
-    builtin: *mut u8,
-    points: *mut u8,
-    family: *mut u8,
+    record: Record,
     publisher: *mut u8,
 }
 impl Fields {
-    unsafe fn sample(&self) -> Values {
+    fn sample(&self) -> Values {
         Values {
-            fields: self.values.map(|p| *p),
+            fields: TEXT_FIELDS.map(|at| self.record.get(at)),
         }
     }
-    unsafe fn family(&self) -> &[u8] {
-        CStr::from_ptr(self.family.cast()).to_bytes()
+    fn family(&self) -> &[u8] {
+        self.record.text(at::sdFontFamilyName, 32)
     }
-    unsafe fn setting(&self, edit: Edit) -> *mut u8 {
+    fn setting(&self, edit: Edit) -> *mut u8 {
         if matches!(edit.kind, policy::FAMILY | policy::SIZE) {
             ptr::null_mut()
         } else if edit.kind == policy::PUBLISHER {
             self.publisher
         } else {
-            self.values[usize::from(edit.field)]
+            self.record.field(TEXT_FIELDS[usize::from(edit.field)])
         }
     }
 }
@@ -110,7 +123,7 @@ struct Size {
 
 #[cfg(target_pointer_width = "32")]
 const _: () = {
-    assert!(size_of::<Fields>() == 15 * 4);
+    assert!(size_of::<Fields>() == 2 * 4);
 };
 
 impl Owner {
@@ -144,10 +157,14 @@ impl Owner {
     unsafe fn storage(&self, op: Operation, data: *mut c_void) {
         (app().epub.text_storage)(op as u8, self.native.get().cast(), data)
     }
-    unsafe fn fields(&self) -> Fields {
-        let mut out = MaybeUninit::<Fields>::uninit();
-        self.storage(Operation::Fields, out.as_mut_ptr().cast());
-        out.assume_init()
+    fn fields(&self) -> Fields {
+        let record = crate::settings::table::record();
+        let publisher = if cfg!(feature = "vector-fonts") {
+            record.field(at::publisherFonts)
+        } else {
+            ptr::null_mut()
+        };
+        Fields { record, publisher }
     }
 
     #[inline(never)]
@@ -221,7 +238,10 @@ impl Owner {
                 continue;
             }
             if sizes.is_empty()
-                || point.abs_diff(*fields.points) < sizes[best].points.abs_diff(*fields.points)
+                || point.abs_diff(fields.record.get(at::fontPointSize))
+                    < sizes[best]
+                        .points
+                        .abs_diff(fields.record.get(at::fontPointSize))
             {
                 best = sizes.len();
             }
@@ -332,13 +352,15 @@ impl Owner {
         let index = edit.value as usize;
         let owner = app().resources.font_owner.get().cast();
         if edit.kind == policy::SIZE {
-            *fields.points = (&*self.sizes.get())[index].points;
+            fields
+                .record
+                .set(at::fontPointSize, (&*self.sizes.get())[index].points);
         } else if index == 0 {
             if self.reserve_sizes(&[]).is_none() {
                 return false;
             }
-            *fields.builtin = 0;
-            *fields.family = 0;
+            fields.record.set(at::fontFamily, 0);
+            fields.record.set(at::sdFontFamilyName, 0);
         } else {
             let name = (&*self.families.get())[index].bytes();
             if !crate::font_sd::catalog::catalog(owner)
@@ -352,8 +374,7 @@ impl Owner {
             if self.reserve_sizes(&name[..n]).is_none() {
                 return false;
             }
-            ptr::copy_nonoverlapping(name.as_ptr(), fields.family, n);
-            fields.family.add(n).write_bytes(0, 32 - n);
+            fields.record.put_text(at::sdFontFamilyName, 32, &name[..n]);
         }
         #[cfg(feature = "vector-fonts")]
         self.storage(Operation::VectorFont, ptr::null_mut());

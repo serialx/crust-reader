@@ -115,86 +115,58 @@ std::vector<HttpDownloader::Header> OpdsServer::activeCustomHeaders() const {
 // The existing store mutex separately serializes SD operations.
 
 struct OpdsStorage {
-  void (*lock)(bool);
-  bool (*exists)();
-  XpStoreBytes (*read)(void*);
-  bool (*write)(void*);
-  void (*init)(OpdsServer*);
-  void (*destroy)(OpdsServer*);
-  size_t (*count)();
-  XpStoreBytes (*field)(size_t, uint32_t);
-  void (*set)(OpdsServer*, size_t, uint32_t, XpStoreBytes);
-  void (*clear)();
-  void (*reserve)(size_t);
-  void (*reset)(OpdsServer*);
-  void (*append)(OpdsServer*);
-  void (*erase)(size_t);
-  char* (*folder)();
-  uint8_t* (*format)();
-  void (*resaveFailed)();
-  void (*initVisit)(std::mutex*);
-  void (*destroyVisit)(std::mutex*);
-  void (*lockVisit)(std::mutex*, bool);
-  void (*failed)(int, bool);
-  static constexpr OpdsStorage make();
+  static auto& rows() { return OPDS_STORE.servers; }
+  static bool blocked() { return OPDS_STORE.writeBlocked; }
+  static void decoded(bool valid) { OPDS_STORE.writeBlocked = !valid; }
+  static auto& mutex() { return OPDS_STORE.storeMutex; }
 };
 
 static_assert(sizeof(std::mutex) <= 8 * sizeof(uintptr_t) && alignof(std::mutex) <= alignof(uintptr_t));
 static_assert(sizeof(OpdsServer) <= 48 * sizeof(uintptr_t) && alignof(OpdsServer) <= alignof(uintptr_t));
 static_assert(sizeof(SETTINGS.opdsDownloadFolder) == 64);
-constexpr OpdsStorage OpdsStorage::make() {
-  return {[](bool take) {
-            auto& lock = OPDS_STORE.storeMutex;
-            if (take)
-              lock.lock();
-            else
-              lock.unlock();
-          },
-          [] { return Storage.exists(OpdsServerStore::getFilePath()); },
-          [](void* p) {
-            auto& data = *static_cast<String*>(p);
-            data = Storage.readFile(OpdsServerStore::getFilePath());
-            return XpStoreBytes{reinterpret_cast<const uint8_t*>(data.c_str()), data.length()};
-          },
-          [](void* p) { return Storage.writeFile(OpdsServerStore::getFilePath(), *static_cast<String*>(p)); },
-          [](OpdsServer* p) { new (p) OpdsServer{}; },
-          [](OpdsServer* p) { std::destroy_at(p); },
-          [] { return OPDS_STORE.servers.size(); },
-          [](size_t i, uint32_t f) {
-            const auto& value = rowField(OPDS_STORE.servers[i], f);
-            return XpStoreBytes{reinterpret_cast<const uint8_t*>(value.c_str()), value.size()};
-          },
-          [](OpdsServer* scratch, size_t i, uint32_t f, XpStoreBytes bytes) {
-            auto& value = rowField(i == SIZE_MAX ? *scratch : OPDS_STORE.servers[i], f);
-            value.assign(reinterpret_cast<const char*>(bytes.data), bytes.len);
-          },
-          [] { OPDS_STORE.servers.clear(); },
-          [](size_t n) { OPDS_STORE.servers.reserve(n); },
-          [](OpdsServer* p) {
-            std::destroy_at(p);
-            new (p) OpdsServer{};
-          },
-          [](OpdsServer* p) { OPDS_STORE.servers.push_back(std::move(*p)); },
-          [](size_t i) { OPDS_STORE.servers.erase(OPDS_STORE.servers.begin() + i); },
-          [] { return SETTINGS.opdsDownloadFolder; },
-          [] { return &SETTINGS.opdsFilenameFormat; },
-          [] { LOG_ERR("PERSIST", "Failed to resave %s after format update", OpdsServerStore::getFilePath()); },
-          [](std::mutex* p) { new (p) std::mutex; },
-          [](std::mutex* p) { std::destroy_at(p); },
-          [](std::mutex* p, bool take) {
-            if (take)
-              p->lock();
-            else
-              p->unlock();
-          },
-          [](int index, bool remove) {
-            if (remove) {
-              LOG_ERR("OPS", "Failed to remove OPDS server at index %d", index);
-            } else if (index < 0) {
-              LOG_ERR("OPS", "Failed to add OPDS server");
-            } else {
-              LOG_ERR("OPS", "Failed to update OPDS server at index %d", index);
-            }
-          }};
+extern "C" {
+// Both calls run under the same mutex as PersistableStore::saveToFile.
+void xp_servers_decoded(bool valid) { OpdsStorage::decoded(valid); }
+bool xp_servers_writable() { return !OpdsStorage::blocked(); }
+void xp_servers_lock(bool take) {
+  auto& lock = OpdsStorage::mutex();
+  if (take)
+    lock.lock();
+  else
+    lock.unlock();
 }
-extern "C" const OpdsStorage XP_OPDS_STORAGE = OpdsStorage::make();
+void xp_servers_init(OpdsServer* p) { new (p) OpdsServer{}; }
+void xp_servers_destroy(OpdsServer* p) { std::destroy_at(p); }
+void xp_servers_set(OpdsServer* scratch, size_t i, uint32_t f, XpStoreBytes bytes) {
+  auto& value = rowField(i == SIZE_MAX ? *scratch : OpdsStorage::rows()[i], f);
+  value.assign(reinterpret_cast<const char*>(bytes.data), bytes.len);
+}
+void xp_servers_clear() { OpdsStorage::rows().clear(); }
+void xp_servers_reserve(size_t n) { OpdsStorage::rows().reserve(n); }
+void xp_servers_append(OpdsServer* p) { OpdsStorage::rows().push_back(std::move(*p)); }
+void xp_servers_erase(size_t i) { OpdsStorage::rows().erase(OpdsStorage::rows().begin() + i); }
+void xp_servers_resave_failed() {
+  LOG_ERR("PERSIST", "Failed to resave %s after format update", OpdsServerStore::getFilePath());
+}
+size_t xp_servers_count() { return OpdsStorage::rows().size(); }
+XpStoreBytes xp_servers_field(size_t i, uint32_t f) { return store_bridge::bytes(rowField(OpdsStorage::rows()[i], f)); }
+char* xp_servers_folder() { return SETTINGS.opdsDownloadFolder; }
+uint8_t* xp_servers_format() { return &SETTINGS.opdsFilenameFormat; }
+void xp_servers_init_visit(std::mutex* p) { new (p) std::mutex; }
+void xp_servers_destroy_visit(std::mutex* p) { std::destroy_at(p); }
+void xp_servers_lock_visit(std::mutex* p, bool take) {
+  if (take)
+    p->lock();
+  else
+    p->unlock();
+}
+void xp_servers_failed(int index, bool remove) {
+  if (remove) {
+    LOG_ERR("OPS", "Failed to remove OPDS server at index %d", index);
+  } else if (index < 0) {
+    LOG_ERR("OPS", "Failed to add OPDS server");
+  } else {
+    LOG_ERR("OPS", "Failed to update OPDS server at index %d", index);
+  }
+}
+}

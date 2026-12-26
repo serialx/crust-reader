@@ -244,7 +244,10 @@ route on that image. **Before** is the ceiling from
 before the correction, when the audit missed the font file open. The last
 column is physical stack minus the named ceiling. All values are bytes.
 [bound-conditions.json](data/bound-conditions.json) names the condition of that
-value, and the report fails if the condition changes. In both checks a named
+value. The pinned condition must reach the maximum. If several rows tie,
+the report lists each row, target and condition under `replay_ties` in
+`summary.json` and prints the row indices in `replay-stack.json`. A condition
+that only appears below the peak fails the check. In both checks a named
 route is compared with its ceiling only.
 
 | Task and route | Before | Ceiling | Physical margin |

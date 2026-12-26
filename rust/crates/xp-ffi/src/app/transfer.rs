@@ -5,7 +5,7 @@ use super::{
     Owner, Session, Transition,
 };
 use super::{alloc::boxed::Box, Services};
-use crate::{settings::opds::device::XP_OPDS_STORAGE as LOCK, web::server::Server};
+use crate::{settings::opds::device as servers, web::server::Server};
 use core::{
     cell::UnsafeCell,
     ffi::c_void,
@@ -110,7 +110,7 @@ pub(super) fn create(calibre: bool, join: bool) -> Option<Owner> {
                 fonts_released: false,
                 back: Inherited::default(),
             }));
-            (LOCK.init_visit)(ptr::addr_of_mut!((*p).mutex).cast());
+            servers::xp_servers_init_visit(ptr::addr_of_mut!((*p).mutex).cast());
             ptr::addr_of_mut!((*p).names).write(UnsafeCell::new(Names::default()));
             paint::init(ptr::addr_of_mut!((*p).frame).cast());
         })
@@ -118,7 +118,7 @@ pub(super) fn create(calibre: bool, join: bool) -> Option<Owner> {
 }
 impl Drop for Transfer {
     fn drop(&mut self) {
-        unsafe { (LOCK.destroy_visit)(self.mutex.get().cast()) }
+        unsafe { servers::xp_servers_destroy_visit(self.mutex.get().cast()) }
     }
 }
 struct Run<'a> {
@@ -131,11 +131,11 @@ impl Transfer {
         struct Guard(*mut c_void);
         impl Drop for Guard {
             fn drop(&mut self) {
-                unsafe { (LOCK.lock_visit)(self.0.cast(), false) }
+                unsafe { servers::xp_servers_lock_visit(self.0.cast(), false) }
             }
         }
         let p = self.mutex.get().cast();
-        unsafe { (LOCK.lock_visit)(p, true) };
+        unsafe { servers::xp_servers_lock_visit(p, true) };
         let _guard = Guard(p.cast());
         f(unsafe { &mut *self.names.get() })
     }

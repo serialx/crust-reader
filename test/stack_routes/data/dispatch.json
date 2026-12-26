@@ -692,12 +692,6 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#13}::_FUN(unsigned char)"
     ]
   },
-  "<xp_ffi::app::ko_settings::Editor>::returned": {
-    "source": "rust/crates/xp-ffi/src/app/ko_settings.rs, Editor::returned and XP_KO_STORAGE.write",
-    "targets": [
-      "KOReaderStorage::assign(unsigned long, unsigned char, XpSyncSpan)"
-    ]
-  },
   "<xp_ffi::app::scene::list::layered::Again>::lend": {
     "source": "rust/crates/xp-ffi/src/app/scene/overlay.rs, above",
     "targets": [
@@ -1720,25 +1714,6 @@
     "source": "rust/crates/xp-ffi/src/png.rs:30",
     "targets": [
       "xp_ffi::png::render::<xp_ffi::png::Services>::{closure#0}"
-    ]
-  },
-  "<xp_ffi::app::catalog::device::Screen>::edit": {
-    "source": "src/OpdsServerStore.cpp: OpdsStorage.failed",
-    "targets": [
-      "OpdsStorage::make()::{lambda(int, bool)#21}::_FUN(int, bool)"
-    ]
-  },
-  "xp_ffi::settings::save::save": {
-    "source": "src/CrossPointSettings.cpp: XP_SETTINGS_STORAGE.begin and end",
-    "targets": [
-      "XP_SETTINGS_STORAGE::{lambda(void*, XpStoreSink*, XpStorePersistOps*)#1}::_FUN(void*, XpStoreSink*, XpStorePersistOps*)",
-      "XP_SETTINGS_STORAGE::{lambda(void*, bool)#2}::_FUN(XP_SETTINGS_STORAGE, bool)"
-    ]
-  },
-  "xp_ffi::settings::sync::editor::save": {
-    "source": "rust/crates/xp-ffi/src/settings/sync.rs, editor::save and XP_KO_STORAGE.end",
-    "targets": [
-      "XP_KO_STORAGE::{lambda(void*, bool)#3}::_FUN(XP_KO_STORAGE, bool)"
     ]
   },
   "xp_font_lookup": {

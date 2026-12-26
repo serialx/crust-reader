@@ -1,6 +1,7 @@
 """Generate commands, verify the frozen program or compare a second executable."""
 import argparse
 import hashlib
+import json
 import lzma
 from pathlib import Path
 import subprocess
@@ -33,7 +34,7 @@ def invoke(executable, commands, output):
     output.seek(0)
 
 
-def compare(commands, expected, actual):
+def compare(commands, expected, actual, repairs=None):
     """Compare whole records, including field order, bytes, results and I/O order."""
     total = 0
     with commands.open('rb') as source:
@@ -41,8 +42,11 @@ def compare(commands, expected, actual):
             words = line.split()
             if len(words) < 5:
                 raise Difference(f'invalid command line {number}')
-            for op in words[4:]:
+            changes = (repairs or {}).get(hashlib.sha256(line).hexdigest())
+            for index, op in enumerate(words[4:]):
                 left, right = expected.readline(), actual.readline()
+                if changes and left:
+                    left = changes[index].encode().replace(b'{input}', words[2]) + b'\n'
                 if not left or left != right:
                     offset = next((i for i, (a, b) in enumerate(zip(left, right)) if a != b),
                                   min(len(left), len(right)))
@@ -61,13 +65,19 @@ def digest(commands):
     return value.hexdigest().encode() + b'\n'
 
 
-def verify(commands, candidate):
+def verify(commands, candidate, repairs=None):
     with tempfile.TemporaryFile(dir=OUT) as baseline:
         invoke(ORACLE, commands, baseline)
         if candidate:
+            if repairs:
+                # Validate the old records too when replaying the captured ABI.
+                with lzma.open(GOLDEN) as golden:
+                    if golden.readline() == digest(commands):
+                        compare(commands, golden, baseline)
+                        baseline.seek(0)
             with tempfile.TemporaryFile(dir=OUT) as second:
                 invoke(candidate, commands, second)
-                return compare(commands, baseline, second)
+                return compare(commands, baseline, second, repairs)
         with lzma.open(GOLDEN) as golden:
             if golden.readline() != digest(commands):
                 raise Difference('commands differ from the captured corpus (see README for host ABI)')
@@ -80,7 +90,10 @@ def main():
     files.add_argument('--generate', type=Path, help='write the full command file and exit')
     files.add_argument('--commands', type=Path, help='use this command file for the two implementations')
     parser.add_argument('--candidate', type=Path, help='candidate program to compare with the pinned oracle')
+    parser.add_argument('--repair', action='store_true', help='expect STORE1 decode refusals in the candidate')
     args = parser.parse_args()
+    if args.repair and not args.candidate:
+        parser.error('--repair requires --candidate')
     if args.generate:
         if args.candidate:
             parser.error('--generate is separate from comparison')
@@ -93,7 +106,8 @@ def main():
         if not args.commands:
             generate(commands)
         try:
-            n = verify(commands, args.candidate)
+            repairs = json.loads((HERE / 'repair.json').read_text()) if args.repair else None
+            n = verify(commands, args.candidate, repairs)
         except Difference as error:
             parser.exit(1, f'store mismatch at {error}\n')
         print(f'{n} command results matched byte for byte')

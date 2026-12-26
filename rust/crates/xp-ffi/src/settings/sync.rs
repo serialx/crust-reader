@@ -152,22 +152,18 @@ pub(crate) mod editor {
     use super::*;
     use alloc::vec::Vec;
     use core::mem::MaybeUninit;
-    #[repr(C)]
-    struct Storage {
-        read: unsafe extern "C" fn(*mut c_void, u32) -> Value,
-        write: unsafe extern "C" fn(u32, u8, Span),
-        begin: unsafe extern "C" fn(*mut usize, *mut wire::OutputSink, *mut PersistOps),
-        end: unsafe extern "C" fn(*mut usize, bool),
-    }
-    extern "C" {
-        static XP_KO_STORAGE: Storage;
+    unsafe extern "C" {
+        fn xp_ko_store_read(ctx: *mut c_void, field: u32) -> Value;
+        fn xp_ko_store_assign(field: u32, value: u8, bytes: Span);
+        fn xp_ko_save_begin(p: *mut usize, sink: *mut wire::OutputSink, file: *mut PersistOps);
+        fn xp_ko_save_end(p: *mut usize, ok: bool);
     }
     pub(crate) fn number(field: u32) -> u8 {
-        unsafe { (XP_KO_STORAGE.read)(ptr::null_mut(), field).number as u8 }
+        unsafe { xp_ko_store_read(ptr::null_mut(), field).number as u8 }
     }
     // The caller must finish copying before the next edit of the singleton.
     pub(crate) unsafe fn text<'a>(field: u32) -> &'a [u8] {
-        let s = (XP_KO_STORAGE.read)(ptr::null_mut(), field).text;
+        let s = xp_ko_store_read(ptr::null_mut(), field).text;
         if s.len == 0 {
             &[]
         } else {
@@ -175,7 +171,7 @@ pub(crate) mod editor {
         }
     }
     pub(crate) fn set(field: u32, value: u8, bytes: &[u8]) {
-        unsafe { (XP_KO_STORAGE.write)(field, value, Span::new(bytes)) }
+        unsafe { xp_ko_store_assign(field, value, Span::new(bytes)) }
     }
     unsafe extern "C" fn encode(raw: *mut c_void, plain: Span) -> Span {
         let out = &mut *raw.cast::<Vec<u8>>();
@@ -199,12 +195,11 @@ pub(crate) mod editor {
     #[inline(never)]
     pub(crate) fn save() {
         unsafe {
-            let io = &XP_KO_STORAGE;
             let mut slot = MaybeUninit::<[usize; 12]>::uninit();
             let p = slot.as_mut_ptr().cast();
             let mut sink = MaybeUninit::uninit();
             let mut file = MaybeUninit::uninit();
-            (io.begin)(p, sink.as_mut_ptr(), file.as_mut_ptr());
+            xp_ko_save_begin(p, sink.as_mut_ptr(), file.as_mut_ptr());
             let mut output = MaybeUninit::uninit();
             let mut ops = MaybeUninit::uninit();
             let sink = sink.assume_init_ref();
@@ -214,7 +209,7 @@ pub(crate) mod editor {
                 let mut encoded = Vec::<u8>::new();
                 let model = Model {
                     ctx: ptr::from_mut(&mut encoded).cast(),
-                    get: io.read,
+                    get: xp_ko_store_read,
                     set: unused,
                 };
                 xp_sync_store_save(json, &model, encode);
@@ -222,7 +217,7 @@ pub(crate) mod editor {
             let ok = file
                 .assume_init_ref()
                 .save(|| wire::xp_store_output_finish(json));
-            (io.end)(p, ok);
+            xp_ko_save_end(p, ok);
         }
     }
 

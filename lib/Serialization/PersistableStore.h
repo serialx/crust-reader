@@ -31,7 +31,10 @@ class PersistableStoreBase {
   // saveToFile() from inside fromJson() would deadlock on storeMutex.
   void requestResave() { resaveRequested = true; }
 
-  bool resaveRequested = false;
+  // Derived settings use the tail padding. Keep both states in the original byte.
+  bool resaveRequested : 1 = false;
+  // A failed visit must also block a concurrent web save until a good reload.
+  bool writeBlocked : 1 = false;
 
  public:
   static bool writeDocToFile(const char* path, store_bridge::Output& doc);
@@ -63,6 +66,7 @@ class PersistableStore : public PersistableStoreBase {
 
   bool saveToFile() const {
     std::lock_guard<std::mutex> lock(storeMutex);
+    if (writeBlocked) return false;
     store_bridge::Output doc;
     static_cast<const T*>(this)->toJson(doc.ops);
     return writeDocToFile(T::getFilePath(), doc);
@@ -86,6 +90,7 @@ class PersistableStore : public PersistableStoreBase {
 
  private:
   uint32_t loadResult(bool ok) {
+    if (ok) writeBlocked = false;
     const bool resave = resaveRequested;
     resaveRequested = false;
     return static_cast<uint32_t>(ok) | (static_cast<uint32_t>(resave) << 1);

@@ -53,14 +53,7 @@ def build(out, archive):
         '#include "src/network/' + h + '"'
         for h in re.findall(r'^#include "(html/[^"]+)"', SERVER, re.M)
     )
-    source.append(
-        "#include <mutex>\n"
-        + span(
-            (ROOT / "src/OpdsServerStore.cpp").read_text(),
-            "struct OpdsStorage {",
-            "static_assert(sizeof(std::mutex)",
-        )
-    )
+    source.append("#include <mutex>\n")
     source.append(SERVER[SERVER.index("struct WebPageBytes") :])
     (out / "Fixtures.inc").write_text("\n".join(source))
     sdk = (WEB / "WebPhysical.cpp").read_text()

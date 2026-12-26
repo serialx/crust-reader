@@ -194,6 +194,9 @@ extern "C" bool xp_home_seek(HalFile* file, uint32_t at) { return file->seekSet(
 extern "C" int xp_home_read(HalFile* file, uint8_t* bytes, size_t len) { return file->read(bytes, len); }
 extern "C" void xp_home_close(HalFile* file) { delete file; }
 
+// Files and the end-page scans share the settings store with Home.
+extern "C" bool xp_book_show_hidden() { return SETTINGS.showHiddenFiles; }
+
 const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager& input) {
   static const AppTarget target{renderer, renderer.getFontMap().raw()};
   static MappedInputManager* const mapped = &input;

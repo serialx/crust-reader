@@ -5,7 +5,6 @@
 #include <cstring>
 
 #include "BookCacheUtils.h"
-#include "CrossPointSettings.h"
 #include "NextBookFinder.h"
 
 // Book adapter
@@ -24,7 +23,6 @@ bool isBookCacheDirectoryName(const char* name) {
 }
 
 extern "C" {
-bool xp_book_show_hidden() { return SETTINGS.showHiddenFiles; }
 bool xp_book_less(const char* a, const char* b) { return FsHelpers::naturalLess(a, b); }
 bool xp_book_remove_dir(const char* path) { return Storage.removeDir(path); }
 void xp_book_cache_failure(const char* prefix, const char* path) { LOG_ERR("BookCache", "%s%s", prefix, path); }

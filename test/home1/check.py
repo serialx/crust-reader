@@ -142,6 +142,8 @@ def run(work, old, deps, faults=False):
         flags.append("-DCANDIDATE")
         physical = (ROOT / "src/util/BookPhysical.cpp").read_text().split("// Book adapter")[1]
         inc += physical
+        app = (ROOT / "src/activities/RustAppResources.cpp").read_text()
+        inc += app[app.index('extern "C" bool xp_book_show_hidden('):app.index("const XpAppResources& rustAppResources(")]
         inc += '\nextern "C" void home_test_clear(const char*, const char*, bool);\n#define xp_web_clear_cache home_test_clear\n'
     (work / "book.inc").write_text(inc)
     books = probe("Books", [] if old else [LIB / "LibraryCard.cpp"], flags)

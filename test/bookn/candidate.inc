@@ -15,7 +15,6 @@ void test_dispatch(uint32_t action, int selected, XpAppText path) {
 void test_reason(uint8_t);
 void xp_card_info(const char* a, const char* b) { trace("%s%s", a, b); }
 bool xp_book_less(const char* a, const char* b) { return FsHelpers::naturalLess(a, b); }
-bool xp_book_show_hidden() { return SETTINGS.showHiddenFiles; }
 }
 static void reason(unsigned code) { test_reason(code); }
 static void exercise(const char* path) {

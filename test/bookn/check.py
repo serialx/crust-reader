@@ -77,6 +77,8 @@ def candidate(work):
         section(card, "bool xp_card_open", "bool xp_card_read_open"),
         section(card, "bool xp_card_next", "uint32_t xp_card_time"),
         section(card, "uint8_t* xp_card_zeroed", "void xp_card_error"), "}\n",
+        section((ROOT / "src/activities/RustAppResources.cpp").read_text(),
+                'extern "C" bool xp_book_show_hidden(', "const XpAppResources& rustAppResources("),
         (HERE / "candidate.inc").read_text(),
     ))
     return menu + (HERE / "bridge.rs.in").read_text(), log, cpp

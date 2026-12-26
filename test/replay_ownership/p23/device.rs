@@ -313,8 +313,8 @@ mod pages {
     #[repr(C)]
     struct Hints {
         page: Raw,
-        image: usize,
-        edge: usize,
+        stride: i32,
+        height: i32,
         flags: u8,
         mono: bool,
         absolute: bool,
@@ -324,8 +324,8 @@ mod pages {
             bands::Prepare::Capture,
             bands::raw(&mut Hints {
                 page,
-                image: 0,
-                edge: 0,
+                stride: 99,
+                height: 528,
                 flags,
                 mono,
                 absolute: false,

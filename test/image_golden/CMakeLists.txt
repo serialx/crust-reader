@@ -178,3 +178,7 @@ foreach(target picture_old picture_new)
 endforeach()
 add_test(NAME PictureComparison COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/pictures.py
   $<TARGET_FILE:picture_old> $<TARGET_FILE:picture_new>)
+
+add_executable(picture_hints hints.cpp)
+target_link_libraries(picture_hints PRIVATE xp_ffi_host)
+add_test(NAME PictureHints COMMAND picture_hints)

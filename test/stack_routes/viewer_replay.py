@@ -27,11 +27,7 @@ PROBE = "<xp_ffi::page_render::images::jpeg::Probe>::"
 FRAME = "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
 STREAM = "xp_viewer_page_write"
 
-# src/activities/util/ViewerHints.cpp borrows the Rust page (viewer/page.rs).
-HINTS = ANON + "rasterHints(viewer::HintPage const&)"
-PAINTERS = (
-    (HINTS, ("xp_viewer_page_image", "xp_viewer_page_edge"), "ViewerHints.cpp:"),
-)
+# ViewerHints now calls xp_viewer_hint_next directly. No stored painter slots.
 READ, WRITE, LOG = DECODE + "read", DECODE + "write", DECODE + "diagnostic"
 SERVICES = (READ, WRITE, LOG, DECODE + "target", DECODE + "progress")
 # decode.rs (render_bitmap, probe_context), jpeg.rs and
@@ -122,9 +118,6 @@ def bindings(names, traces):
         require(len(found) == 1, f"Expected one viewer leaf {start}: {found}")
         return found[0]
 
-    for caller, targets, source in PAINTERS:
-        for target in targets:
-            yield None, one(caller), one(target), source
     for caller, targets, source in LOADERS:
         for target in targets:
             yield UNDERLAY, one(caller), one(target), source

@@ -61,8 +61,8 @@ pub(super) unsafe fn generation(page: Raw) -> u32 {
 #[repr(C)]
 struct Hints {
     page: Raw,
-    image: unsafe extern "C" fn(*const c_void, &GlyphTarget, u8),
-    edge: unsafe extern "C" fn(Raw, u8) -> *mut u8,
+    stride: i32,
+    height: i32,
     flags: u8,
     /// Without the two gray planes.
     mono: bool,
@@ -75,8 +75,8 @@ pub(super) unsafe fn hints(page: Raw, flags: u8, mono: bool) -> bool {
             Prepare::Capture,
             raw(&mut Hints {
                 page,
-                image: page::image,
-                edge: page::edge,
+                stride: physical::stride() as i32,
+                height: panel::height(),
                 flags,
                 mono: mono || !p.gray,
                 absolute: p.absolute,

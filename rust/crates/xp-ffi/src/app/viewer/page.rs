@@ -401,12 +401,17 @@ pub(crate) unsafe extern "C" fn write(page: Raw, op: u32, bytes: *const u8, len:
     };
     (*page.cast::<Page>()).stream(op, bytes)
 }
-/// The picture below the hints, for the native hint painter.
+#[path = "hints.rs"]
+mod hints;
+
+/// Frozen hint painter used by the host differential test.
+#[cfg(feature = "app-test")]
 #[export_name = "xp_viewer_page_image"]
 pub(crate) unsafe extern "C" fn image(page: *const c_void, target: &GlyphTarget, pass: u8) {
     (*page.cast::<Page>()).image(target, pass)
 }
 /// Null: no memory.
+#[cfg(feature = "app-test")]
 #[export_name = "xp_viewer_page_edge"]
 pub(crate) unsafe extern "C" fn edge(page: Raw, pass: u8) -> *mut u8 {
     (*page.cast::<Page>())

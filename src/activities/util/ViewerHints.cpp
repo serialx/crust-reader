@@ -19,8 +19,6 @@ extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
 
 namespace {
-constexpr int EDGE = 8;
-
 void drawImageHints(GfxRenderer& renderer, uint8_t flags) {
   const auto labels = mappedInputManager.mapLabels(tr(STR_BACK), flags & 1 ? tr(STR_SET_SLEEP_COVER) : "",
                                                    flags & 2 ? "<" : "", flags & 4 ? ">" : "");
@@ -30,12 +28,14 @@ void drawImageHints(GfxRenderer& renderer, uint8_t flags) {
 // Draw the hints over the picture and keep the end of each panel row. Refuse if a hint reaches further.
 bool rasterHints(const viewer::HintPage& page) {
   constexpr int bandRows = 16;
-  const int panelStride = residentpanel::stride();
+  const int panelStride = page.stride;
+  if (panelStride != residentpanel::stride() || page.height != residentpanel::height()) return false;
   auto scratch = makeUniqueNoThrow<uint8_t[]>(2 * bandRows * panelStride);
   if (!scratch) return false;
   XpPageTarget panel{};
   renderer.pageTarget(panel, false);
   auto band = panel.glyphs;
+  if (band.stride != panelStride || band.height != page.height) return false;
   band.buffer = scratch.get();
   band.strip = 1;
   const auto clip = renderer.getClipRect();
@@ -71,30 +71,19 @@ bool rasterHints(const viewer::HintPage& page) {
       drawHints(0, bandRows);
       if (!labels.finishPass()) return false;
     }
-    uint8_t* edge = page.edge(page.page, pass);
-    if (!edge) return false;
-    for (int first = 0; first < residentpanel::height(); first += bandRows) {
-      const int count = std::min(bandRows, residentpanel::height() - first);
-      band.originY = first;
-      band.rows = count;
-      band.bufferLen = count * panelStride;
-      page.image(page.page, band, pass);
-      auto* before = scratch.get() + bandRows * panelStride;
-      memcpy(before, band.buffer, band.bufferLen);
+    band.rows = 0;
+    band.originY = 0;
+    for (;;) {
+      if (!xp_viewer_hint_next(page.page, &band, pass)) return false;
+      if (!band.rows) break;
       if (recorded) {
         band.plane = pass;
         band.absolute = page.absolute && pass != 0;
         if (!xp_ui_plan_replay(plan.get(), &band)) return false;
       } else {
         if (!labels.beginBand()) return false;
-        drawHints(first, count);
+        drawHints(band.originY, band.rows);
         if (!labels.finishPass()) return false;
-      }
-      for (int r = 0; r < count; ++r) {
-        const int offset = panelStride * r;
-        const uint8_t* after = band.buffer + offset;
-        if (memcmp(before + offset, after, panelStride - EDGE) != 0) return false;
-        memcpy(edge + (first + r) * EDGE, after + panelStride - EDGE, EDGE);
       }
     }
   }

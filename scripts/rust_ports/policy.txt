@@ -307,6 +307,7 @@ rustslot ReaderList.PresentationSource.replay xp_reader_list_replay # The menu, 
 import xp_native_recorded_source # Borrow the current source prefix under the render lock before reading the recorded list.
 import xp_native_viewer_prepare # Record, replay or detach one picture viewer page on the UC8253.
 callback xp_native_viewer_prepare # The viewer keeps its scene, hints and image rows in the activity. The operands and their callbacks are borrowed for the call, the frame until detach under the render lock.
+owned xp_native_viewer_prepare xp_viewer_hint_next image # Borrow the viewer page and the two scratch bands during native label painting.
 owned xp_native_viewer_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 physical xp_native_viewer_prepare xp_display_execute xp_display_execute_source # Bind or detach the existing UC8253 source.
 owned xp_native_viewer_prepare xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.

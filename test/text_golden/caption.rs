@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The frozen C++ test lends valid terminated strings and callbacks for one synchronous call.
 //! Host-only adapter. The ordinary firmware has no Rust export for captions.
 #![allow(dead_code)]
 use core::ffi::{c_char, c_void, CStr};

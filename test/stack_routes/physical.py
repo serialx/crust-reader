@@ -67,6 +67,9 @@ else:
             "HalStorage::exists(char const*)",
             "HalStorage::mkdir(char const*, bool)",
             "HalStorage::open(char const*, int)",
+            # Protected reads move the lazily opened file into the session.
+            # Measure the old handle's reset and SD close in the physical graph.
+            "HalFile::operator=(HalFile&&)",
             "HalFile::openNextFile()",
             "HalFile::seek(unsigned int)",
             "HalFile::seekCur(long long)",

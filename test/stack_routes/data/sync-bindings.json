@@ -164,13 +164,6 @@
     "mechanism": "Matched HTTP action calls the corresponding file operation."
   },
   {
-    "caller": "<xp_ffi::app::epub::book_owner::Protection>::stream",
-    "callee": "freeink::content::readerProtectionStream(void*, void*, unsigned char, XpAppText, unsigned char (*)(void*, unsigned char const*, unsigned int), void*)",
-    "kind": "R3b prepared stream callback",
-    "source": "book_owner/protection.rs:348-381 and ContentProtection.cpp:163-188",
-    "mechanism": "Protection::stream invokes the prepared Read operation through the unchanged typed leaf; the source-selected R4 extraction prefix is charged in full."
-  },
-  {
     "caller": "(anonymous namespace)::progress(void*, unsigned int, unsigned int)",
     "callee": "std::_Function_handler<void (unsigned int, unsigned int), CatalogActivity::downloadFile(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::vector<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::pair<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const*, char const*)::{lambda(unsigned int, unsigned int)#2}>::_M_invoke(std::_Any_data const&, unsigned int&&, unsigned int&&)",
     "kind": "typed synchronous callback; full frames charged",

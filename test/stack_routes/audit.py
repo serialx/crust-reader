@@ -438,10 +438,10 @@ if dtor not in by_name:
     caller, target = steps[i - 1], steps[i + 1]
 
     block = (work / "all-disassembly.txt").read_text().split(f"<{caller}>:\n", 1)[1].split("\n\n", 1)[0]
-    match = re.search(r"([0-9a-f]+):.*lw\s+a1,152\(a1\)\n([0-9a-f]+):.*jalr\s+a1", block)
+    match = re.search(r"([0-9a-f]+):.*lw\s+a1,136\(a1\)\n([0-9a-f]+):.*jalr\s+a1", block)
     assert match, block
     leaf = next(row for row in leaves if row["field"] == "file_close")
-    assert leaf["function"] == target and leaf["index"] * 4 == 152
+    assert leaf["function"] == target and leaf["index"] * 4 == 136
     dealloc = call_edge(caller, "<alloc::raw_vec::RawVecInner>::deallocate")
     proof["teardown"]["session-teardown-cache-close"] = dict(
         caller=caller,
@@ -457,29 +457,14 @@ if dtor not in by_name:
             callee=target,
             kind="linked callback table and field offset",
             source="RustEpubResources.cpp XpEpubLeaves file_close",
-            mechanism=f"jalr at {match[2]} through sole shipping XpEpubLeaves field file_close at 152",
+            mechanism=f"jalr at {match[2]} through sole shipping XpEpubLeaves field file_close at 136",
         )
     )
 old_build = "core::ptr::drop_glue::<xp_ffi::app::epub::section_owner::driver::BuildOwner>"
 new_build = "<xp_ffi::app::epub::section_owner::driver::BuildOwner as core::ops::drop::Drop>::drop"
-old_stream = "<xp_ffi::app::epub::book_owner::Protection>::stream"
-new_stream = "xp_ffi::app::epub::book_owner::protection::stream"
 items_stream = "<xp_ffi::app::epub::book_owner::items::Items>::stream"
 reserved_stream = items_stream + "_reserved"
-def protection_callback_register(body):
-    load, = re.finditer(r"lw\s+(s[01]),40\(s[01]\)", body)
-    register = load[1]
-    tail = body[load.end():]
-    calls = list(re.finditer(rf"jalr\s+{register}\n", tail))
-    assert len(calls) == 2
-    assert not re.search(rf"\b(?:lw|mv|li|addi?)\s+{register},", tail[:calls[-1].start()])
-    return register
-
-
-def stream_caller(name):
-    return reserved_stream if name == items_stream and items_stream not in by_name else name
 proof["build_drop"] = {}
-proof["protection_stream"] = {}
 input_close_edges = {}
 
 
@@ -515,13 +500,13 @@ def rebind_build_drop(steps):
     input_drop = "<xp_ffi::app::epub::section_owner::input::Input as core::ops::drop::Drop>::drop"
     edge = call_edge(selection, input_drop)
     leaf = next(row for row in leaves if row["field"] == "file_close")
-    assert steps[i + 2] == leaf["function"] and leaf["index"] * 4 == 152
+    assert steps[i + 2] == leaf["function"] and leaf["index"] * 4 == 136
     block = (work / "all-disassembly.txt").read_text().split(f"<{input_drop}>:\n", 1)[1].split("\n\n", 1)[0]
-    hit = re.search(r"([0-9a-f]+):[^\n]*lw\s+(\w+),152\(\w+\)\n([0-9a-f]+):[^\n]*jalr\s+\2\b", block)
+    hit = re.search(r"([0-9a-f]+):[^\n]*lw\s+(\w+),136\(\w+\)\n([0-9a-f]+):[^\n]*jalr\s+\2\b", block)
     assert hit, block
     input_close_edges[input_drop] = dict(caller=input_drop, callee=leaf["function"],
         kind="linked callback table and field offset", source="XpEpubLeaves.file_close",
-        mechanism=f"lw at {hit[1]}, jalr at {hit[3]} through file_close offset 152")
+        mechanism=f"lw at {hit[1]}, jalr at {hit[3]} through file_close offset 136")
     steps[i + 1] = input_drop
     return incoming + [edge, dict(instructions=hit[0], target=leaf)]
 
@@ -530,31 +515,6 @@ for name, row in spec["routes"].items():
     steps = row["segments"]
     if old_build in steps and old_build not in by_name:
         proof["build_drop"][name] = rebind_build_drop(steps)
-    if old_stream in steps and old_stream not in by_name:
-        i = steps.index(old_stream)
-        leaf = next(l for l in leaves if l["field"] == "protection_stream")
-        assert leaf["index"] == 10 and leaf["function"] == steps[i + 1]
-        fun = by_name[new_stream]
-        body = (
-            (work / "all-disassembly.txt")
-            .read_text()
-            .split("\n" + fun["address"] + " <", 1)[1]
-            .split("\n\n", 1)[0]
-        )
-        register = protection_callback_register(body)
-        proof["protection_stream"][name] = dict(
-            incoming=call_edge(stream_caller(steps[i - 1]), new_stream), body=body, target=leaf
-        )
-        att["edges"].append(
-            dict(
-                caller=new_stream,
-                callee=leaf["function"],
-                kind="linked callback table and field offset",
-                source="rustEpubResources protection_stream, XpEpubLeaves slot 10",
-                mechanism=f"Both jalr {register} instructions dispatch through the single table entry at byte offset 40.",
-            )
-        )
-        steps[i] = new_stream
 proof["clippings"] = {}
 
 for name, row in spec["routes"].items():
@@ -654,13 +614,8 @@ for original, checked, patch in (
         current, = [n.encode() for n in by_name if n.startswith(prefix.decode()) and n.endswith(extra.decode() + ")")]
         renames[(current[:-len(extra)-1] + b")").decode()] = current.decode()
     expected = json.loads(result)
-    # The compiler may fold BookCache's destructor or outline Protection::stream.
+    # The compiler may fold BookCache's destructor.
     # Verify each altered edge before normalizing these two reference differences.
-    if old_stream not in by_name:
-        body = blocks[new_stream]
-        protection_callback_register(body)
-        stream_leaf = next(l for l in leaves if l["field"] == "protection_stream")
-        assert stream_leaf["index"] == 10
     if patch == "x3-default.patch":
         bookmark = expected["routes"][outline_route]["segments"]
         assert bookmark[-1] == before["helper"]["name"]
@@ -743,11 +698,6 @@ for original, checked, patch in (
                         incoming=incoming, tail=free_tail(target), target_frame=by_name["heap_caps_free"]["frame"]
                     )
                     chain[i] = target
-            if old_stream not in by_name and old_stream in chain:
-                i = chain.index(old_stream)
-                call_edge(stream_caller(chain[i-1]), new_stream)
-                assert chain[i+1] == stream_leaf["function"]
-                chain[i] = new_stream
     else:
         actual = json.loads(checked.read_text())
         if stable_definition in by_name:
@@ -758,10 +708,6 @@ for original, checked, patch in (
             edge = next(r for r in actual["edges"] if r["caller"] == proof["teardown"][route]["caller"]
                         and r["callee"] == proof["teardown"][route]["only_target"]["function"])
             actual["edges"].remove(edge)
-        if old_stream not in by_name:
-            stream_edge = next(r for r in actual["edges"] if r["caller"] == new_stream and
-                            r["callee"] == stream_leaf["function"] and r["kind"] == "current typed callback")
-            actual["edges"].remove(stream_edge)
         for table in (expected, actual):
             table["edges"] = [e for e in table["edges"] if "registerRoutes()::{lambda()" not in e["callee"]]
         if native_catalog:
@@ -809,6 +755,10 @@ for label, drop in proof.get("folded definition drop", {}).items():
             assert load, body
             proof["definition payload destruction"] = load.group()
             att["edges"].append(dict(old, caller=payload))
+# Keep the frozen route and attestation checks above independent of the new
+# direct Rust calls. Bind every protected path to the linked owners below.
+from protection_rebind import rebind_protection
+rebind_protection(spec, by_name, blocks, att, proof, leaves)
 # The chapter passes its reserved scratch. Other callers enter the same owner with None.
 if items_stream not in by_name:
     for label, row in spec["routes"].items():

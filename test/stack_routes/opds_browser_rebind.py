@@ -7,6 +7,7 @@ the same HTTP engine, so the engine and TLS tails stay as recorded.
 
 import re
 import struct
+from pathlib import Path
 
 from files_rebind import DELIVER
 
@@ -223,10 +224,13 @@ def rebind_opds_browser(routes, one, bind, proof, slot, functions, blocks, image
                      "<alloc::raw_vec::RawVecInner>::try_reserve", "<alloc::raw_vec::RawVecInner>::grow_amortized",
                      *REALLOC, "tlsf_malloc"]
         elif label.endswith("-__ssprint_r"):
-            # The hex user key is now a table loop (acquire.rs:369-374), not
-            # snprintf. Charge the passphrase hash leaf it follows.
-            key = one("XP_OPDS_BROWSER::{lambda(unsigned char const*, unsigned int, unsigned char*)#8}")
-            slot(path[-1], key, "XP_OPDS_BROWSER", 8, "src/activities/browser/OpdsBrowserNative.cpp: XP_OPDS_BROWSER.user_key")
+            # Charge the hash leaf before the hex loop. All fields through user_key
+            # are function pointers. Verify its current position against the ELF.
+            header = Path(__file__).resolve().parents[2] / "src/activities/browser/OpdsBrowserNative.h"
+            fields = header.read_text().split("struct XpOpdsBrowser {", 1)[1].split("};", 1)[0]
+            index = re.findall(r"\(\*(\w+)\)", fields).index("user_key")
+            key = one("XP_OPDS_BROWSER::{lambda(unsigned char const*, unsigned int, unsigned char*)#")
+            slot(path[-1], key, "XP_OPDS_BROWSER", index, "src/activities/browser/OpdsBrowserNative.cpp: XP_OPDS_BROWSER.user_key")
             proof.setdefault("retired OPDS passphrase printf", {})[label] = chain[chain.index("snprintf"):]
             path += [key, one("freeink::content::lcpUserKey(")]
         else:

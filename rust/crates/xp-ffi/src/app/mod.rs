@@ -40,6 +40,8 @@ pub(crate) use epub::xtc_fixture::XtcEffects;
 #[cfg(not(feature = "app-test"))]
 mod frontlight;
 #[cfg(not(feature = "app-test"))]
+mod reader_layout;
+#[cfg(not(feature = "app-test"))]
 mod startup;
 #[cfg(all(
     feature = "display-uc8253",

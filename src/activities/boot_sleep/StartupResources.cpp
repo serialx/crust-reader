@@ -12,18 +12,18 @@ extern GfxRenderer renderer;
 extern "C" const char* const XP_BOOT_VERSION = CROSSPOINT_VERSION;
 extern "C" const char* const XP_BOOT_PRODUCT = CRUST_PRODUCT_NAME;
 
-struct BootMetrics {
-  // cppcheck-suppress unusedStructMember // Read by Rust through xp_boot_metrics in app/startup.rs:46-60.
-  int16_t width, height, side, top, header, spacing;
+struct ReaderView {
+  int16_t width, height, hints;
+  int16_t top, spacing, header, side, menu, row;
+  uint8_t radius;
 };
-extern "C" BootMetrics xp_boot_metrics() {
+extern "C" ReaderView xp_reader_view() {
   const auto& m = UITheme::getInstance().getMetrics();
-  return {static_cast<int16_t>(renderer.getScreenWidth()),
-          static_cast<int16_t>(renderer.getScreenHeight()),
-          static_cast<int16_t>(m.contentSidePadding),
-          static_cast<int16_t>(m.topPadding),
-          static_cast<int16_t>(m.headerHeight),
-          static_cast<int16_t>(m.verticalSpacing)};
+  return {int16_t(renderer.getScreenWidth()), int16_t(renderer.getScreenHeight()),
+          int16_t(m.buttonHintsHeight),       int16_t(m.topPadding),
+          int16_t(m.verticalSpacing),         int16_t(m.headerHeight),
+          int16_t(m.contentSidePadding),      int16_t(m.menuSpacing),
+          int16_t(m.listRowHeight),           uint8_t(m.controlRadius)};
 }
 
 extern "C" const char* xp_boot_panic() { return HalSystem::panicReason(); }

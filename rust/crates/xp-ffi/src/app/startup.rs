@@ -22,45 +22,16 @@ use xp_ui::{
     scene::{Arena, Command, Refresh},
 };
 
-#[repr(C)]
-struct BootMetrics {
-    width: i16,
-    height: i16,
-    side: i16,
-    top: i16,
-    header: i16,
-    spacing: i16,
-}
-
 unsafe extern "C" {
     static XP_BOOT_VERSION: *const u8;
     static XP_BOOT_PRODUCT: *const u8;
-    safe fn xp_boot_metrics() -> BootMetrics;
     safe fn xp_boot_panic() -> *const u8;
     safe fn logStartupActivity(crash: bool, entering: bool);
     fn xp_boot_forget(slot: *mut c_void);
     safe fn xp_boot_failed() -> !;
 }
 
-fn screen_layout() -> view::Layout {
-    let m = xp_boot_metrics();
-    view::Layout {
-        screen: xp_ui::scene::Rect {
-            x: 0,
-            y: 0,
-            w: m.width,
-            h: m.height,
-        },
-        // UI_10_FONT_ID and SMALL_FONT_ID in BuiltinFontIds.h.
-        title_font: 1322569422,
-        small_font: -1769521860,
-        side_padding: m.side,
-        top_padding: m.top,
-        header_height: m.header,
-        spacing: m.spacing,
-        ..view::Layout::default()
-    }
-}
+use super::reader_layout::boot as screen_layout;
 
 #[cfg(any(
     not(feature = "band-only"),

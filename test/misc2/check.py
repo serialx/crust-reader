@@ -110,7 +110,7 @@ fn main() { app::show() }
 def startup(work):
     original = (HERE / "legacy/StartupResources.cpp").read_text()
     sampler = (ROOT / "src/activities/boot_sleep/StartupResources.cpp").read_text()
-    rust = (APP / "startup.rs").read_text()
+    rust = (APP / "reader_layout.rs").read_text()
     spec = (ROOT / "test/ui_network/modes_geometry.golden").read_text()
     sizes = set()
     for row in spec.splitlines():
@@ -130,6 +130,7 @@ struct Renderer {
 } renderer;
 struct UITheme {
   int contentSidePadding, topPadding, headerHeight, verticalSpacing;
+  int buttonHintsHeight, menuSpacing, listRowHeight, controlRadius;
   static UITheme& getInstance() { static UITheme t; return t; }
   const UITheme& getMetrics() { return *this; }
 };
@@ -137,7 +138,7 @@ struct UITheme {
         + original[original.index("void startupLayout") : original.index("}  // namespace")]
         + """
 """
-        + sampler[sampler.index("struct BootMetrics") : sampler.index('extern "C" const char* xp_boot_panic')]
+        + sampler[sampler.index("struct ReaderView {") : sampler.index('extern "C" const char* xp_boot_panic')]
         + """
 extern "C" void set(int w, int h, int i) {
   renderer = {w, h};
@@ -181,15 +182,17 @@ mod view {
         + """
 }
 """
-        + rust[rust.index("#[repr(C)]") : rust.index("unsafe extern")]
+        + rust[rust.index("const SMALL:") : rust.index("fn scale()")]
+        + "use scene::Rect;\n"
+        + rust[rust.index("#[repr(C)]") : rust.index("\n}", rust.index("impl View")) + 2]
         + """
 unsafe extern "C" {
-    safe fn xp_boot_metrics() -> BootMetrics;
+    safe fn xp_reader_view() -> View;
     safe fn set(w: i32, h: i32, i: i32);
     safe fn oldLayout(out: &mut view::Layout);
 }
 """
-        + rust[rust.index("fn screen_layout") : rust.index("#[cfg(any(")]
+        + rust[rust.index("fn boot()") : rust.index("\n}", rust.index("fn boot()")) + 2]
         + """
 fn main() {
     for (w,h) in SIZES {
@@ -197,14 +200,14 @@ fn main() {
             set(w,h,i);
             let mut expected = view::Layout::default();
             oldLayout(&mut expected);
-            if expected != screen_layout() { println!("different"); }
+            if expected != boot() { println!("different"); }
         }
     }
 }
 """.replace("SIZES", str(sorted(sizes)))
     )
     for fault in (False, True):
-        source = probe.replace("m.header", "m.top") if fault else probe
+        source = probe.replace("view.header", "view.top") if fault else probe
         difference = run(work, "boot.rs", source, ["-C", f"link-arg={obj}"])
         assert bool(difference) == fault
     print("Boot layout agrees across orientations and 32 metric sets. Rejected a swapped header.")

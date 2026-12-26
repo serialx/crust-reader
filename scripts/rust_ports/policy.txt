@@ -347,7 +347,7 @@ import xp_native_bitmap_write # Write converted BMP bytes through HalFile.
 import xp_native_menu_forget # Drop the menu source before its command arena is reused or freed.
 import XP_BOOT_VERSION # Static firmware version.
 import XP_BOOT_PRODUCT # Static product name.
-import xp_boot_metrics # Current renderer dimensions and theme spacing.
+import xp_reader_view # Installed scalar metrics and screen size by value. No retained pointers.
 import xp_boot_panic # Borrow the boot-lifetime RTC reason.
 import logStartupActivity # Activity log and splash exit breakpoint.
 import xp_boot_forget # Withdraw the current crash receipt under the render lock.

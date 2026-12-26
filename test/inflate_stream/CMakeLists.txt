@@ -26,7 +26,7 @@ add_custom_command(OUTPUT "${MINIZ_COMPAT_GOLDEN}"
   DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/mz-golden.bin.gz"
   VERBATIM)
 add_custom_target(miniz_compat_golden DEPENDS "${MINIZ_COMPAT_GOLDEN}")
-add_executable(MinizCompatTest MinizCompatTest.cpp SdkMinizAbi.cpp ${REPO_ROOT}/lib/miniz/src/MinizCompat.cpp
+add_executable(MinizCompatTest MinizCompatTest.cpp SdkMinizAbi.cpp MinizDiff.cpp
   ${REPO_ROOT}/lib/miniz/src/miniz_impl.c)
 target_include_directories(MinizCompatTest PRIVATE ${REPO_ROOT}/lib/miniz/src)
 target_compile_definitions(MinizCompatTest PRIVATE INFLATE_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
@@ -52,7 +52,7 @@ endfunction()
 expand_inflate_fixture(InflateStreamTest golden.bin.gz golden.bin)
 target_compile_definitions(InflateStreamTest PRIVATE INFLATE_GOLDEN="${CMAKE_CURRENT_BINARY_DIR}/golden.bin")
 add_executable(PngInflateTest PngInflateTest.cpp
-  ${REPO_ROOT}/lib/miniz/src/MinizCompat.cpp ${REPO_ROOT}/lib/miniz/src/miniz_impl.c)
+  ${REPO_ROOT}/lib/miniz/src/miniz_impl.c)
 target_include_directories(PngInflateTest PRIVATE ${REPO_ROOT}/lib/miniz/src)
 target_link_libraries(PngInflateTest PRIVATE crosspoint_test_common GTest::gtest_main xp_ffi_host)
 expand_inflate_fixture(PngInflateTest png-idat.bin.gz png-idat.bin)
@@ -75,7 +75,7 @@ target_link_libraries(ZipInflateTest PRIVATE crosspoint_test_common GTest::gtest
 gtest_discover_tests(ZipInflateTest)
 
 add_executable(InflateMutationProbe MutationProbe.cpp
-  ${REPO_ROOT}/lib/miniz/src/MinizCompat.cpp ${REPO_ROOT}/lib/miniz/src/miniz_impl.c)
+  ${REPO_ROOT}/lib/miniz/src/miniz_impl.c)
 target_include_directories(InflateMutationProbe PRIVATE ${REPO_ROOT}/lib/miniz/src)
 target_link_libraries(InflateMutationProbe PRIVATE xp_ffi_host)
 add_test(NAME InflateMutations COMMAND ${Python3_EXECUTABLE}

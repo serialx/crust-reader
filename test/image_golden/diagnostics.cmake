@@ -19,7 +19,6 @@ if(IMAGE_DIAGNOSTIC_REFERENCE AND PNGDEC_REFERENCE_DIR AND ANIMATEDGIF_SOURCE_DI
     ${REPO_ROOT}/lib/miniz/src/InflateStream.cpp
     ${REF}/lib/PngZlib/PngZlib.cpp
     ${REPO_ROOT}/lib/miniz/src/miniz_impl.c
-    ${REPO_ROOT}/lib/miniz/src/MinizCompat.cpp
     ${PNGDEC}/PNGdec.cpp ${PNG_REF_C}
     ${ANIMATEDGIF_SOURCE_DIR}/src/AnimatedGIF.cpp
     ${DECODER_SOURCE_DIR}/JPEGDEC/src/JPEGDEC.cpp)

@@ -1,5 +1,5 @@
 /* The pinned SDK uses only mz_inflateInit2, mz_inflate(NO_FLUSH), and
- * mz_inflateEnd. MinizCompat.cpp supplies that subset through Rust; retain
+ * mz_inflateEnd. Rust supplies that subset; retain
  * the public mz_stream declarations for ABI compatibility. */
 #pragma once
 

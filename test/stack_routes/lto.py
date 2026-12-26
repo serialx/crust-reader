@@ -44,6 +44,14 @@ def callback_slot(image, symbols, addresses, name):
 
 
 def qualify(spec, functions, blocks, att, work, proof, prefix):
+    # Both build profiles enter the decoder directly through the SDK ABI.
+    for row in spec["routes"].values():
+        steps = row["segments"]
+        if "mz_inflate" in steps:
+            i = steps.index("mz_inflate")
+            assert steps[i+1:i+3] == ["mz_inflate_ex", "xp_inflate_step"]
+            assert f"<{steps[i+3]}>" in blocks["mz_inflate"]
+            del steps[i+1:i+3]
     if not any("[clone .lto_priv." in n for n in functions):
         return
     image = (work / "firmware.elf").read_bytes()
@@ -62,7 +70,7 @@ def qualify(spec, functions, blocks, att, work, proof, prefix):
     def physical(n):
         if n.startswith(("CLIPPING_PHYSICAL::", "XP_NETWORK_MODES_PHYSICAL::")):
             return callback_slot(image, symbols, addresses, n)
-        if n in ("mz_inflate_ex", "XML_ParserCreate") and n not in functions:
+        if n == "XML_ParserCreate" and n not in functions:
             clone, = [x for x in functions if re.fullmatch(n + r"\.(?:part|constprop)\.\d+", x)]
             return clone
         if n in functions:
@@ -228,9 +236,6 @@ def prove_inlining(work, prefix, blocks, evidence):
         if a.startswith("MappedInputManager::decodeSwipe(") and not b:
             assert len(missing) == 1 and missing[0].startswith("GfxRenderer::tapToLogical(")
             assert constant_false(blocks[a])
-            continue
-        if missing == ("mz_inflate",):
-            assert b.startswith("mz_inflate_ex.constprop.") and f"<{b}>" in blocks[a]
             continue
         matches = [pc for pc in sites[a] if inline_trace(missing, traces[pc])]
         require(matches, f"no linked inline trace: {a}, {missing}, {b}")

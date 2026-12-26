@@ -6,11 +6,39 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 import plugin_service as service
 
 
 class ServiceTests(unittest.TestCase):
+    def test_forwards_by_service(self):
+        nic = '-nic user,model=esp32_wifi'
+        restricted = nic + ',restrict=on'
+        http = restricted + ',guestfwd=tcp:10.0.2.2:19310-guest-http'
+        expected = dict.fromkeys(('reader', 'budget', 'catalog', 'password', 'login'), nic)
+        expected.update(dict.fromkeys(('offline', 'download', 'replace', 'cut', 'error', 'timeout', 'lists'), http))
+        expected['jobs'] = (restricted + ',hostfwd=tcp:127.0.0.1:19310-:80,'
+                            'guestfwd=tcp:10.0.2.2:19410-cmd:RELAY')
+        self.assertEqual(set(expected), set(service.CASES))
+        identity = dict(cli='cli', qemu='qemu', wire_plugin='wire')
+        for name, network in expected.items():
+            seen = []
+
+            def capture_network(*args, env, **kwargs):
+                prefix, sep, relay = env['X4NET'].partition('-cmd:')
+                seen.append((prefix + sep + ('RELAY' if sep else ''), Path(relay).read_text() if sep else None))
+                raise RuntimeError('Stop before launch')
+
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(service, 'fixture', return_value=([], [])), patch.object(service, 'HTTPServer'), \
+                    patch.object(service.subprocess, 'run', capture_network), \
+                    patch.object(service.subprocess, 'call', capture_network):
+                with self.assertRaisesRegex(RuntimeError, 'Stop before launch|Web server did not start'):
+                    service.run(identity, Path(tmp), Path(tmp) / 'out', 19310, name)
+                script = '#!/bin/sh\nexec nc 127.0.0.1 19410\n' if name == 'jobs' else None
+                self.assertEqual(seen, [(network, script)])
+
     def test_all_cards_are_local(self):
         seen, roots = set(), set()
         for name in service.CASES:

@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -275,6 +276,28 @@ class PairTests(unittest.TestCase):
         self.assertTrue(all(',restrict=on,' in net for net in ports))
         self.assertIn('127.0.0.1:18080-:80', ports[0])
         self.assertIn('127.0.0.1:18081-:80', ports[1])
+
+    def test_guard_forwards_by_lane(self):
+        guards = json.loads((guard_pair.capture.HERE / 'guards.json').read_text())
+        cases = [n for n in guards if n.startswith(('timeout/', 'wake/', 'web/'))]
+        http = '-nic user,model=esp32_wifi,restrict=on,hostfwd=tcp:127.0.0.1:18080-:80'
+        identity = dict(cli='cli', qemu='qemu', wire_plugin='wire')
+        for case in [*cases, *guard_pair.BARS]:
+            expected = None
+            if case.startswith('web/'):
+                expected = http
+                if case in guard_pair.BARS:
+                    expected += ',hostfwd=tcp:127.0.0.1:18180-:81'
+            args = SimpleNamespace(case=case, gdb=None, port=18080)
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(guard_pair.fixtures, 'prepare', return_value=[]), \
+                    patch.object(guard_pair.fault, 'run_with_breakpoint', side_effect=RuntimeError) as web, \
+                    patch.object(subprocess, 'run', side_effect=RuntimeError) as direct:
+                with self.assertRaises(RuntimeError):
+                    guard_pair.run(args, Path(tmp), Path(tmp) / 'out', identity)
+                self.assertEqual(web.call_count + direct.call_count, 1)
+                call = web.call_args or direct.call_args
+                self.assertEqual(call.kwargs.get('env', {}).get('X4NET'), expected)
 
     def test_bar_cases_open_calibre_and_forward_the_upload_port(self):
         suite = json.loads((guard_pair.capture.HERE / 'screens.json').read_text())

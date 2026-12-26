@@ -147,7 +147,7 @@ def held_upload(port, pause):
             pause(stop)
 
 
-def run_web(cmd, build, root, out, err, gdb, port, bar=False, operation=None):
+def run_web(cmd, build, root, out, err, gdb, port, bar=False, operation=None, *, relay_port=None):
     cmd += ['--wifi', '--hold', '--hold-timeout', '85']
     # The next slots use the next HTTP ports. Keep the WebSocket ports away from them.
     forward = [(port, 80)] + [(port + 100, 81)] * bar
@@ -157,7 +157,13 @@ def run_web(cmd, build, root, out, err, gdb, port, bar=False, operation=None):
     def control(action, *items):
         subprocess.run([cmd[0], action, '--session', root / 'run', *items], check=True, timeout=35)
 
-    with concurrent.futures.ThreadPoolExecutor(1) as pool:
+    with ExitStack() as stack, concurrent.futures.ThreadPoolExecutor(1) as pool:
+        if relay_port is not None:
+            # Only the jobs fixture calls back out. Its request body can follow the headers.
+            relay = Path(stack.enter_context(tempfile.TemporaryDirectory(dir='/tmp'))) / 'relay'
+            relay.write_text(f'#!/bin/sh\nexec nc 127.0.0.1 {int(relay_port)}\n')
+            relay.chmod(0o700)
+            env['X4NET'] += f',guestfwd=tcp:10.0.2.2:{relay_port}-cmd:{relay}'
         if operation:
             worker = pool.submit(subprocess.call, cmd, stdout=out, stderr=err, env=env, timeout=240)
         else:

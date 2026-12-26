@@ -1162,7 +1162,9 @@ python3 test/ui_screens/plugin_service.py PARENT_BUILD CANDIDATE_BUILD \
 
 The host listens on `127.0.0.1` only. The guest uses its loopback alias
 `10.0.2.2`. Each slot uses 19300 plus the slot number and, for jobs, a second
-port 100 higher. Requests with a separate body write use ordinary emulator NAT.
+port 100 higher. The jobs case keeps `restrict=on` and uses a TCP relay
+(`nc` on PATH) only to that second loopback port. Other cases with a
+separate body write use ordinary emulator NAT.
 The guest-http forwarder pauses the CPU when it receives the headers.
 
 Each `result.json` compares screenshot hashes, refresh order and counts,

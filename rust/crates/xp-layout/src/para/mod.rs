@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Fallible paragraph storage. Text handles retain a single release obligation.
 
 macro_rules! para_trace {

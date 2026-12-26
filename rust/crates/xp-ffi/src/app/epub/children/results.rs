@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use crate::app::resources::Text;
 use xp_ui::reader::menu_parent::Action;
 

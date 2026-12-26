@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! Text settings policy and placement over the shared reader text/page engines.
 mod abi;
 pub mod ffi;

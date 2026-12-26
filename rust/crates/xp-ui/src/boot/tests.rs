@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 extern crate std;
 use super::*;
 use crate::scene::{Arena, Command, Kind, Rect, Refresh};

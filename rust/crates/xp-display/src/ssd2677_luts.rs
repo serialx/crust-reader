@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // Byte-identical to FreeInk SDK ebbd3f59a Ssd2677Luts.h.
 // Onyx Picco SE0400NQW47 stock firmware build 2912, slots 3/1/5.
 pub static FULL: [u8; 535] = [

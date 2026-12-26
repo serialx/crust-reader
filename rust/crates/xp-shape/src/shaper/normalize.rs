@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Character-level preparation before glyphs exist: dotted circles between vowels that look
 //! like another vowel (hb-ot-shaper-vowel-constraints.cc), and normalization
 //! (hb-ot-shape-normalize.cc). Passes that rebuild the string write into `Buffer::scratch` and

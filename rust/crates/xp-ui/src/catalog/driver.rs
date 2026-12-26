@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Catalog policy while the host holds the model lock. The adapter samples
 //! mapped input and delivers the returned effect only after dropping the lock.
 use super::{hits::Hits, state::*};

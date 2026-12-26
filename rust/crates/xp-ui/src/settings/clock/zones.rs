@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Append only. The saved clockTimezone byte indexes this list.
 #![forbid(unsafe_code)]
 use core::ffi::CStr;

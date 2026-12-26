@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! Library index collation and CLX1 persistence.
 pub mod format;
 pub mod reader;

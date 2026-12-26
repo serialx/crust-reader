@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Classify physical power contacts before activity input is dispatched.
 use super::input::HomeAction;
 

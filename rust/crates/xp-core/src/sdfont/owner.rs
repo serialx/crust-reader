@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Stable SD face storage over the streaming loader and resident pool.
 use super::{
     io,

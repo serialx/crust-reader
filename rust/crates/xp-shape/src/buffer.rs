@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! The glyph string being shaped.
 
 use crate::{digest::Digest, heap::heap_available, list::List};

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use crate::model::{self, Effect, Input, Interest, ListState};
 pub const SERVERS: u8 = 0;
 pub const EDITOR: u8 = 1;

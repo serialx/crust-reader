@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // SDK 08effe64 Uc8279cA4Luts.h; EEGO A4 stock V1.0.3 / V1.3.0.
 // Full SHA256 1ed90690ea30f78caf3e89c96693314e60023dcb9bc0257099d56fadc0ae1ed0.
 // Fast SHA256 8787387877ad955c642dca962efa9f4e792b52e668fa4efb8dcf729f191b632d.

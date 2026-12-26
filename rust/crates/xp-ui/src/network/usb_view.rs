@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::usb::{Phase, State};
 use super::view::resource;
 use crate::scene::{Arena, Command, Error, Kind, Rect};

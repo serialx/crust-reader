@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Reader menu decisions; platform bindings apply effects after the model lock.
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]

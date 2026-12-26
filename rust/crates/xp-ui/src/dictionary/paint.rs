@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Allocation-free selection spans. Keep the original shaped glyphs intact.
 use super::selection::{Layout, Painted, State, Word};
 use crate::{

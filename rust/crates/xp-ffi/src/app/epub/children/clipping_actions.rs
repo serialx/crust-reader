@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     child_result::{ClippingPosition, ReaderChildResult},
     clipping_activity::log_index,

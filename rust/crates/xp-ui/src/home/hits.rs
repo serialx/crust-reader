@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Published list geometry: uniform rows are arithmetic, section rows store only vertical offsets.
 use crate::reader_chrome::hits::Control;
 use crate::scene::{Error, HitSink, Interaction, Rect};

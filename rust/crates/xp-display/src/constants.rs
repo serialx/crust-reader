@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // Values shared with include/xp_display.h.
 pub const ABI_VERSION: u32 = 1;
 pub const BUS_VERSION: u32 = 2;

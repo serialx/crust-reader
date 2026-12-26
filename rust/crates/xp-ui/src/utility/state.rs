@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use crate::{
     model::{self, Effect, EffectKind, Input, Interest},
     scene::{Interaction, Rect},

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Allocation-free readers for resident C++ font tables.
 //!
 //! C++ owns preparation, storage and cache mutation. A view is borrowed for one

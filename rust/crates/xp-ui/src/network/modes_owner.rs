@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Visit ownership for File Transfer; physical services retain native drawing.
 extern crate alloc;
 use crate::{

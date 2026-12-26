@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 pub mod cache_key;
 pub mod cover;
 pub mod css;

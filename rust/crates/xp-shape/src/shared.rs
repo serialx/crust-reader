@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! One font's tables and shaping plans, shared by every shaper whose source carries that font.
 
 use crate::{

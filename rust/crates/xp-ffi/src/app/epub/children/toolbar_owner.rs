@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 #[cfg(feature = "app-test")]
 use core::ffi::c_void;
 extern crate alloc;

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     owned::{Clippings, Fixed},
     physical::Physical,

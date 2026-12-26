@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! ZIP extraction sequencing; allocation and the existing inflater loan stay with C++.
 use super::zip_index;
 use crate::book::{residual::Span, residual_abi::XP_BOOK_ZIP_INDEX_OPEN};

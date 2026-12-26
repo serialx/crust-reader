@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Freeze the lookup's borrowed Page and its popup before the synchronous FAST refresh.
 extern crate alloc;
 

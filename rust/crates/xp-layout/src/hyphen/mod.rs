@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Allocation-free Liang hyphenation with firmware-compatible byte offsets.
 //! Pattern licenses and copyright notices are in licenses/hyphenation.txt.
 mod data;

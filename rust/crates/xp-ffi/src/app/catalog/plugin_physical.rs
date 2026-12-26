@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! XP_PLUGIN_PHYSICAL (include/xp_plugin_physical.h): named native storage
 //! and radio leaves for the plugin owners. No Rust targets.
 use crate::{

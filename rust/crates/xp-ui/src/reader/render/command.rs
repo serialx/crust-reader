@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{Buffer, Kind, Log, Op};
 use crate::scene::Refresh;
 

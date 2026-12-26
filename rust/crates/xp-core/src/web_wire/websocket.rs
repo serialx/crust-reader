@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 use embedded_websocket::{WebSocketSendMessageType as Message, WebSocketServer, WebSocketState};
 pub const CLIENTS: usize = 2;

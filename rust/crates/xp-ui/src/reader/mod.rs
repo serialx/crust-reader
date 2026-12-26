@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Reader lifecycle policy. Storage, clocks, locking and panel I/O remain borrowed leaves.
 pub mod idle;
 mod session;

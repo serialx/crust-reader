@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{selection_owned::LookupData, selection_scene};
 use crate::app::{
     abi,

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 // Host-only physical adapter for the independent native export corpus.
 use super::super::clippings::io::{DirectoryError, File, Io, Mode};
 use super::{

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Borrowed glyph rasterization. Coordinates and packed pixels follow GfxRenderer.
 mod source;
 use crate::font::raw::Glyph;

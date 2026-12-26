@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::super::clippings::io::{File, Io, Mode};
 use super::{alloc::vec::Vec, Error};
 use core::fmt::{self, Write};

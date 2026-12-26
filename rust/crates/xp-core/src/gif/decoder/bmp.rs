@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Streaming cover/thumbnail conversion with the existing integer box filter and Atkinson thresholds.
 use super::alloc::vec::Vec;
 use super::{zeros, Diagnostic, Error, Info, Read, Result, Rows};

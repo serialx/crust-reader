@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 pub const CLIENTS: usize = 2;
 pub const IDLE_MS: u32 = 120000;

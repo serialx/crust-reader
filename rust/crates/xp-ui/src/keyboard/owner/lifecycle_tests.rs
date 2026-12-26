@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Real Application ordering with host ID targets; no retained raw owner target.
 use super::tests::{owner, press_value, url_owner, Heap, Platform};
 use super::{Keyboard, Result};

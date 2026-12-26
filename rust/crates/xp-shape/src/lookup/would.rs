@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Whether a lookup would substitute a glyph sequence (hb_ot_layout_lookup_would_substitute),
 //! which the Indic shaper uses to find base consonants and reph.
 

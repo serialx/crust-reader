@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! The reader owns the pending window until the child and its popup both exist.
 //! Definitions retain their own pages. In either case the words borrow terminated
 //! strings from immutable packed pages until the child is dropped.

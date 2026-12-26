@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::renderer::Context;
 use core::fmt::{self, Write};
 use xp_ui::reader::render::Log;

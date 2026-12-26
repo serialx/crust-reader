@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     driver,
     hits::Hits,

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! The SDK scans tag-sized byte windows. It does not parse a DOM, reject
 //! incomplete documents, or interpret arbitrary HTML entities.
 use super::{extend, Error, Vec};

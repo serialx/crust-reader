@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Ordinary dialog owners; native services supply drawing and launch compatibility.
 extern crate alloc;
 mod labels;

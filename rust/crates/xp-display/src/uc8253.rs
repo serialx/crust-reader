@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 // MIT: Copyright (c) 2026 FreeInk. See LICENSE.freeink.
 // Port of FreeInk SDK Uc8253X3Driver.cpp.
 use crate::constants::*;

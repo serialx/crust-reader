@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Publication metadata and acquisition target retained by the OPDS browser.
 use super::*;
 use crate::opds::{json::Publication, Arena, Error};

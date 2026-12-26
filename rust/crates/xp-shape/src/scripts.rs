@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! The Indic scripts in text: where a run starts and ends, and where a run may be split.
 
 use crate::{

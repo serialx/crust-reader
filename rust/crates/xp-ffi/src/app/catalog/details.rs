@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Shared Details child. The retained parent owns the acquisition target.
 //! A missing confirmation reports a failed description launch.
 use super::super::{abi, dialog, ActivityResult, App, Owner, Session};

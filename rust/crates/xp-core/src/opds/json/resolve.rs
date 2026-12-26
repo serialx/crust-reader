@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! The download resolver prefers any direct EPUB over every other type,
 //! regardless of rank. It also accepts unknown types as fallbacks.
 use super::*;

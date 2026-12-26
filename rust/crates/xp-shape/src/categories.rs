@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Character categories, visual positions, syllable types and per-script settings of the Indic
 //! shaper and the Universal Shaping Engine, with HarfBuzz's names and values
 //! (hb-ot-shaper-indic*.hh, hb-ot-shaper-use*.hh). The category names keep HarfBuzz's mixed

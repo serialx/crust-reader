@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Streaming XML events with original byte locations and fallible storage.
 #![deny(clippy::indexing_slicing)]
 extern crate alloc;

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::view::resource;
 use super::{
     usb_view::{FOOTER, HEADER},

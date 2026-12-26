@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! CSS cache and resident-store limits shared by the codec and book I/O.
 pub const READ_BUFFER_BYTES: usize = 512;
 pub const CACHE_VERSION: u8 = 22;

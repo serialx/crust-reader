@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use crate::model::{self, Effect, EffectKind, Input, Interest};
 #[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq)]

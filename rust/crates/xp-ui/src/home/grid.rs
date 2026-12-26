@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Cover-grid geometry and arithmetic hit routing; bitmap storage stays in the binding.
 use super::{
     resource::{Resource, Text},

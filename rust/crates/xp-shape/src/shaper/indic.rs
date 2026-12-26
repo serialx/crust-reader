@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! The Indic shaper: syllables, then the initial and final reordering around the basic-shaping
 //! GSUB features. A port of HarfBuzz's hb-ot-shaper-indic.cc; see there for the history behind
 //! each rule (Uniscribe compatibility notes, bug links).

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Compare native card names with the Rust book helpers and the candidate numeric ordering.
 #![forbid(unsafe_code)]
 

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Accents mode uses the root family, or the family with the most prose.
 use super::{non_visible, start::fields, whitespace, Ancestor, Store, Vec};
 use crate::{

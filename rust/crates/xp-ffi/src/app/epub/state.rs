@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 extern crate alloc;
 
 pub(super) use xp_ui::reader::SessionAccounting;

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Walking the buffer from a position past the glyphs that a lookup ignores (matcher_t and
 //! skipping_iterator_t).
 

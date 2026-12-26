@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 #![feature(optimize_attribute)]
 #![no_std]
 

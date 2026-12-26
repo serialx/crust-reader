@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Bookmark replication. Only the final atomic replacement publishes a merged page set.
 extern crate alloc;
 use super::bookmarks::{

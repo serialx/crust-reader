@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Applying GSUB and GPOS lookups (`OtLayout`, `OtContext`, `OtGsub`, `OtGpos`).
 //!
 //! The matching rules (which glyphs a lookup skips, how ligatures track their components, how

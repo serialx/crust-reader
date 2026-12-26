@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::owned::ListPublication;
 use xp_ui::{
     model::{Effect, EffectKind, Input, BACK, TOUCH_RELEASED},

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::*;
 use crate::settings::opds::{Codec, File, Store, Vector};
 use xp_core::i18n::ids::*;

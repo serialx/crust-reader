@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     hits::Layout as Hits,
     state::{LayoutSelection, QuickResume},

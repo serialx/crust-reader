@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! STATE uses the original activity names. Legacy facts cannot distinguish
 //! Bluetooth and the two OPDS visits, which all publish the same kind.
 use core::ffi::CStr;

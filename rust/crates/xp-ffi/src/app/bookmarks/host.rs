@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 // Host-only boundary: the real record/persistence code uses extracted SDK I/O.
 use super::{
     alloc::{boxed::Box, vec::Vec},

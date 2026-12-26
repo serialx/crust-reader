@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Device-wrapped book key format and transaction ordering. Crypto is a platform leaf.
 use core::ffi::c_void;
 

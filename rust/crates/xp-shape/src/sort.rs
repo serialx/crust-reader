@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 /// Stable insertion sort. Everything the shaper sorts is short (a syllable, a cluster's marks,
 /// a plan's features or one stage's lookups), and the sorts of `core` cost far more code.
 pub fn stable_sort<T>(items: &mut [T], less: impl Fn(&T, &T) -> bool) {

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Physical display boundary; ownership and logical rendering stay in Rust.
 use super::PhysicalResources;
 

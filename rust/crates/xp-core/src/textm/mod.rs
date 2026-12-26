@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Allocation-free measurement of already-shaped, visual codepoints.
 //!
 //! Resolve the font on logical text before bidi/shaping. The caller owns both

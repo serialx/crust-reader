@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 pub(in crate::app::epub) type ToolbarPaint<'a> =
     dyn FnMut(&xp_ui::ffi::SceneView, &xp_ui::ffi::Paint) -> bool + 'a;
 

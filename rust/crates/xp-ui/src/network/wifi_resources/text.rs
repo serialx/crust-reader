@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{Error, Memory, SmallZ};
 
 pub fn truncate<M: Memory>(

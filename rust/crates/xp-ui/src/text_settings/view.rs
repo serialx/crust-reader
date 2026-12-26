@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::State;
 use crate::{
     list,

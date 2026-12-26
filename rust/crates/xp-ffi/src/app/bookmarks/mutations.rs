@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{alloc::vec::Vec, Error, Record};
 
 pub fn insert_front<N>(rows: &mut Vec<Record<N>>, row: Record<N>) -> Result<(), Error> {

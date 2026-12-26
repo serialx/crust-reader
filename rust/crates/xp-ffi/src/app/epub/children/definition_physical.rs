@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::selection_physical::{DefinitionFill as Fill, LookupStorage};
 use crate::app::abi::{Text, TextSink};
 use core::ffi::c_void;

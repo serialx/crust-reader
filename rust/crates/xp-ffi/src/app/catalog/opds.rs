@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! OPDS book browser on the catalog shell: the Rust owner of what
 //! OpdsBookBrowserActivity did. Each step follows the native function named
 //! in its comment. The shell owns the model, Wi-Fi, search keyboard,

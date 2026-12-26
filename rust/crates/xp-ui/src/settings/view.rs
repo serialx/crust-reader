@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::protocol;
 use crate::{
     list::{self, Style},

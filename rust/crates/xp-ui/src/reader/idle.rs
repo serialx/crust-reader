@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Conservative idle admission while the renderer owns the framebuffer.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]

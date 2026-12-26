@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     hits,
     settings_ffi::{self, DataRow, Services},

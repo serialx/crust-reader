@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::reverse::{self, Reverse, Step};
 use core::ffi::c_void;
 #[repr(C)]

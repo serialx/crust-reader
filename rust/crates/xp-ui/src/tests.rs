@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use crate::{
     draw::{self, Sink},
     scene::*,

@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 pub mod core;
 mod output_buffer;
 const TINFL_STATUS_FAILED_CANNOT_MAKE_PROGRESS: i32 = -4;

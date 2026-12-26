@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! A synchronous plane source. The caller freezes content through all replays.
 use crate::constants::INVALID;
 

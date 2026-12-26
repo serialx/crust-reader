@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Sleep owns one detached recipe across the outgoing activity's teardown.
 //! The second paint may need to reopen a page after its first pixels are gone.
 use super::{SleepPlan, SleepRoute};

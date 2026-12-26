@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 pub mod zones;
 
 use super::protocol::{CLOCK, SYNC, TIMEZONE};

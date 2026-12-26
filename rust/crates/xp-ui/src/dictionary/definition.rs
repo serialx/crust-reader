@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::view::{BODY, FOOTER, HEADER};
 use crate::{
     model::{self, Effect, Input},

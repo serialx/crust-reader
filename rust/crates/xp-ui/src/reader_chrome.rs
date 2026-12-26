@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Reader screen policy and placement. Resource callbacks borrow existing book
 //! windows and font services; no screen data is allocated by this module.
 use crate::{

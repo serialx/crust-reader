@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{Error, Name};
 use xp_ui::keyboard::owner::{
     storage::{Block, Memory},

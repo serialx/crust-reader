@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! SSD1677 controller policy, ported from FreeInk SDK ebbd3f59a Ssd1677Driver.
 //! C3 uses controller RED RAM. Picco and buffered X4 Pro/Classic keep PSRAM history.
 use crate::{constants::*, frame::Frame, ssd1677_luts::*, Bus};

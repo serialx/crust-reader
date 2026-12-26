@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Home resources are typed until they cross the shared scene callback boundary.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Text {

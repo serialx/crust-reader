@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Checked private wire entries. Owners serialize borrowed records and output storage.
 use super::{definition, paint, popup, selection, view};
 use crate::{

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::super::{atom::Atom, Consumer, Format, Sniffer};
 use super::*;
 

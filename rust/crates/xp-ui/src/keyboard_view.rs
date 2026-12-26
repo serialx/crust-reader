@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Keyboard placement and text-field geometry over the shared UI scene.
 #[cfg(any(test, feature = "legacy-keyboard-oracles"))]
 use crate::{ffi::SceneView, scene::Refresh};

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Project the settings of this board in display order.
 use super::*;
 use xp_core::i18n::ids::*;

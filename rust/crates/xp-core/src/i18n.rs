@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Immutable translations generated from the firmware YAML sources.
 use core::ffi::{c_char, CStr};
 

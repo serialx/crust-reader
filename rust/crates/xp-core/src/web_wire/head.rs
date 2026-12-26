@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Bounded HTTP/1 request head. Only the owned fields below cross into body
 //! parsing. No request or transport borrow survives dispatch.
 use super::*;

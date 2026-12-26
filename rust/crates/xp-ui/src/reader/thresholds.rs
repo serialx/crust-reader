@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Reader policy thresholds, shared by input and build/render consumers.
 pub const GO_HOME_MS: u32 = 1000;
 pub const SKIP_HOLD_MS: u32 = 700;

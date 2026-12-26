@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{ffi::Services, state::*};
 use crate::{
     list::{self, Rows, Style},

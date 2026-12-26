@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Card and wire codecs. All spans are borrowed for one synchronous call.
 use crate::json::Value;
 use core::fmt::{self, Write};

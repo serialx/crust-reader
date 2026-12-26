@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Integer image processing; codecs and storage handles remain with the caller.
 extern crate alloc;
 use alloc::vec::Vec;

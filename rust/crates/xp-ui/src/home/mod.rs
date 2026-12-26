@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! Home navigation uses the same mapped snapshot as the Activity owner.
 use crate::{
     model::{self, Input, Interest},

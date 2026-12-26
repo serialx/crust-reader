@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use crate::scene::Rect;
 use core::ops::Range;
 pub const SLOTS: usize = 7;

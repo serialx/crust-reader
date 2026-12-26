@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Push adapter for JsonSax. The SDK reports container edges even for
 //! mismatched closers and accepts loose punctuation, so reader::document
 //! (a strict pull reader) cannot supply the same events.

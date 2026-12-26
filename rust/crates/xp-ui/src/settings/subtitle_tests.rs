@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 extern crate std;
 use self::std::vec::Vec;
 use super::view::{Content, Resources, Row};

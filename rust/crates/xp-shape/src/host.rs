@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! What the shaping service needs from the device around it.
 
 use core::ffi::CStr;

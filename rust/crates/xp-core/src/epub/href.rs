@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 extern crate alloc;
 use super::{append, Result};
 use alloc::vec::Vec;

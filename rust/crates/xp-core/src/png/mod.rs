@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Bounded PNG decoding over caller-owned file I/O.
 extern crate alloc;
 use crate::{image::Row, inflate::InflateState};

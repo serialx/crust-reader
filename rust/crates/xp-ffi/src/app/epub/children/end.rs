@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! The end owner keeps the four labels and the commands through replay. Only
 //! selection and hit publication share the input lock.
 #[cfg(all(

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::hits::Hits;
 use super::list::{text, Content, Resources, Screen, Theme};
 use crate::{

@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! OPDS protocol owner. Transport borrows a request only until its response
 //! has been consumed. The implicit request is deliberately a separate path.
 use super::{

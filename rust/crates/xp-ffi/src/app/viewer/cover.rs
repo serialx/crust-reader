@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Cover publication is synchronous. A failed allocation may be retried,
 //! while an I/O error must leave the previous cover and setting in place.
 use core::ffi::CStr;

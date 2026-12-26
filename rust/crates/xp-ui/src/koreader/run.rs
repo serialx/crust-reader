@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{Message, Phase};
 use core::ffi::c_void;
 #[repr(u32)]

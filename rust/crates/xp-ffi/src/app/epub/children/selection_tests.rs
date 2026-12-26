@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     selection_owned::Lookup,
     selection_physical::LookupStorage,

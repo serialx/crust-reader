@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use core::ptr;
 
 /// Platform allocation must return a unique, writable PSRAM block or null.

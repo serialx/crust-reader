@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Measured title lengths survive a selection move inside the published
 //! commands. The clear command keeps the font generation they belong to.
 use crate::app::row_presenter::chapter_cuts::Cuts as Lengths;

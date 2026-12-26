@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Loaded-family ownership, reader selection and variant policy.
 use super::{
     catalog::{Allocation, Catalog, Family},

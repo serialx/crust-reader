@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::rows::Resources;
 use crate::{
     reader_chrome::list::text,

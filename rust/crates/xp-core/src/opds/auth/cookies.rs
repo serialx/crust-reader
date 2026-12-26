@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{extend, Error, Vec, LIMIT};
 
 struct Cookie {

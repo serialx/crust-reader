@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::format::{self, Header, Record};
 
 pub trait Read {

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! OpdsAuthDoc consumes JSON events even if a later token fails. The client
 //! reads the completed fields independently of the parser's return value.
 use super::super::{assign, contains, MAX_HREF};

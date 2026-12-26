@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 extern crate std;
 use super::*;
 use core::fmt::Write;

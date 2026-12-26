@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 const _: () = assert!(super::super::MAX_ENTRIES <= u64::BITS as usize);
 

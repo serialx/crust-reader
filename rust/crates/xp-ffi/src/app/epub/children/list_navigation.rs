@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Navigation owns the last row source until it is released by the renderer.
 //! Files uses bands in the diagnostic build as well as the release build.
 use super::displayed::{self, Rebuild};

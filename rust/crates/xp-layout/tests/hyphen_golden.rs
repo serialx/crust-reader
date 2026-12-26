@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use std::io::{BufRead, BufReader};
 use std::process::{Command, Stdio};
 use xp_layout::hyphen::{self, Break};

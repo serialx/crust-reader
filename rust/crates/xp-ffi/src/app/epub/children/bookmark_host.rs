@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Pixel fixture: one decoded record list, the real child, and borrowed drawing/TOC callbacks.
 extern crate alloc;
 use super::{bookmark_owned::Bookmarks, bookmark_window::Toc};

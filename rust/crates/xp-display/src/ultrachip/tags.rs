@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // Shared with xp_display.h and the SDK wait-tag mapping.
 #[cfg(feature = "uc8279-x3")]
 pub const TAG_UC8279_X3_PON: u32 = 30;

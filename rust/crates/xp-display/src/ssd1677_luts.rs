@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // SSD1677 tables copied verbatim from FreeInk SDK ebbd3f59a,
 // src/lut/Ssd1677Luts.h. X4 factory/OEM, Sticky, Metalio and Picco
 // provenance and module voltage calibration are documented in that source.

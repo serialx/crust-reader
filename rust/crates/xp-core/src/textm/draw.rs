@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Streaming glyph placements. Bitmap ownership and rasterization stay with the caller.
 use super::{
     apply_ligatures, glyph_metrics, scaled, to_pixel, tracking_between, FontFace, Glyph,

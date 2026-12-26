@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::super::alloc::vec::Vec;
 use super::*;
 use core::mem;

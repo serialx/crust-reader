@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 #![allow(clippy::indexing_slicing)]
 extern crate std;
 use super::*;

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use std::cell::RefCell;
 use xp_ui::reader::render::{self, Buffer, Command, Log, Query, Renderer};
 

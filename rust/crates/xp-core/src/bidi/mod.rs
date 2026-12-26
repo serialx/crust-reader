@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Allocation-free compatibility with CrossPoint's pinned MiniBidi and BidiUtils.
 //! MiniBidi and Unicode notices are in licenses/borrowed-code.txt.
 //! The caller owns and reuses the workspace; no global state or pointers survive a call.

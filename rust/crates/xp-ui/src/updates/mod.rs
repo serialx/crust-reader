@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Download/update screen models and bounded scenes; services retain I/O ownership.
 pub mod ffi;
 pub mod state;

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{
     paint,
     selection::{action_button, Layout, Painted, State, Word},

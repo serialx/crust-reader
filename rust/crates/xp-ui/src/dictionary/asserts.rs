@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{definition, popup, selection};
 use core::mem::{align_of, offset_of, size_of};
 const _: () = {

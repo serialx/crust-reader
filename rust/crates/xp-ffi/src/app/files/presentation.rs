@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{file, hits, mem, storage, utf8, Facts, Rows, Session, State, Storage, Text, Vec};
 #[cfg(test)]
 use crate::app::row_presenter::Frozen;

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Loop-owned editing and child delivery. A visit mutex protects rows through
 //! publication and is released before the panel transfer. RenderLock protects
 //! the replay arena and popup lifetime. Only publication uses ModelCell.

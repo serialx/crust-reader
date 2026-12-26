@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::Feedback;
 use crate::model::{
     EffectKind, Input, Interest, ListState, BACK, CONFIRM, NAV_NEXT, NAV_PREVIOUS, TOUCH_HELD,

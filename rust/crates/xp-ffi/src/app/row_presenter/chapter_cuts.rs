@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! The ellipsis cuts of one-line chapter titles. A list saves where each title was cut, so the
 //! next selection move draws the same lines without measuring them again.
 use xp_ui::{

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Selection policy over immutable word records borrowed from retained pages.
 use crate::{model, scene::Rect};
 use core::ffi::c_char;

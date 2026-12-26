@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Shared Section cache reads over a synchronous, exclusively owned cursor.
 use xp_core::section::{self, Kind, Record, HEADER_SIZE, PARTIAL_VERSION, VERSION};
 

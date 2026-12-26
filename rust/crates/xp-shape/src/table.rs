@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Bounds-checked big-endian views over OpenType table bytes.
 //!
 //! Fonts come from users, so every read is checked: a read past the end yields zero and an

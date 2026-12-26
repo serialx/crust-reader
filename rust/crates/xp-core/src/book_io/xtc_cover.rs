@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Cover transaction over caller-owned files and pixel buffers.
 #![forbid(unsafe_code)]
 

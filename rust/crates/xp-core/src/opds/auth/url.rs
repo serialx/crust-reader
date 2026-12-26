@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! SecureHttpClient::begin and resolveUrl. In particular, a reference is
 //! joined to the path's parent without normalizing dot segments.
 use super::{extend, Error, Vec};

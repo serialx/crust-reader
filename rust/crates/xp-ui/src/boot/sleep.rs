@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Synchronous sleep presentation. The application owns the render guard and
 //! outgoing activities. Only the detached rows survive across their teardown.
 use super::{sleep_plan, SleepPlan, SleepRoute};

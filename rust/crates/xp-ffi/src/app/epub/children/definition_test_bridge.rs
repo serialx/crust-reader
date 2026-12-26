@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 extern crate alloc;
 use super::{definition_owned::DefinitionOwner, selection_physical::LookupStorage};
 use crate::app::{abi, epub::abi::XpEpubLeaves};

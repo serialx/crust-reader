@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{alloc::vec::Vec, decode, encode, Error, Name, Record};
 
 pub use super::path::{path, DIRECTORY};

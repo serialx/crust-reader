@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! The two persisted words of one SleepImageCycle. Standard and overlay
 //! selections advance independently. Random draws use Arduino's exclusive bound.
 use core::num::NonZeroU16;

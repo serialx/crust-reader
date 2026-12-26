@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! The check that the shaper asks before it takes heap memory that depends on the font or
 //! the text (plan filters, buffer growth).
 

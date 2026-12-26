@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Home-key timing and transfer deferral; physical mapping stays in the platform.
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

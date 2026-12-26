@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! The list of all settings. Loading and saving settings.json, the settings
 //! screens and the settings web page all walk this one table. The order is the
 //! order of the keys in the file and of the rows on the screens.

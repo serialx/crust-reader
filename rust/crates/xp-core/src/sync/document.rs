@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! KOReader's twelve partial-MD5 samples; hashing and I/O are platform leaves.
 use core::ffi::c_void;
 pub fn filename(path: &[u8]) -> &[u8] {

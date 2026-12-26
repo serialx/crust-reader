@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! OTA policy without allocation or platform access.
 
 type Version = (i32, i32, i32, i32);

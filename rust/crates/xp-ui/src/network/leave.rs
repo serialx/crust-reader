@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! When a server page ends its pump pass early, and which Back leaves it.
 //!
 //! The debounce needs two polls of the input to accept a press and two more for

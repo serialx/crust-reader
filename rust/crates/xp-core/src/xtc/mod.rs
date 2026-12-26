@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Allocation-free XTC byte interpretation. File I/O and owned strings stay with the caller.
 
 pub const OK: i32 = 0;

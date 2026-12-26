@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 use crate::json::Value;
 use xp_core::json::reader::MAX_DEPTH;

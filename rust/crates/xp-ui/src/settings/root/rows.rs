@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{Host, Resources};
 use crate::{
     reader_chrome::runtime::RowSlot,

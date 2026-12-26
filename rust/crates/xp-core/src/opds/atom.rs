@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! OPDS 1.x. The SDK accepts a prefixed tag by substring, but uses exact
 //! attribute names except for the two namespace-independent facet fields.
 use super::{

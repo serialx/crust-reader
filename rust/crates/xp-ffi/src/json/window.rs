@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! One optional SD sector, shared by the two passes and any interleaved
 //! string comparisons. A failed allocation leaves direct reads available.
 #![forbid(unsafe_code)]

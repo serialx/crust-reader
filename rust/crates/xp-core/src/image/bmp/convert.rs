@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Scale a BMP for the portrait display the way book covers are converted: crop
 //! or fit, then one Atkinson pass into a two-bit BMP. One-bit sources stay one-bit,
 //! so black and white pictures keep their refresh path.

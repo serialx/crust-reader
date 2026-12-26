@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{ble, hits, settings_ffi, state, view};
 const _: () = {
     assert!((crate::model::EffectKind::Scroll as u8) < 4);

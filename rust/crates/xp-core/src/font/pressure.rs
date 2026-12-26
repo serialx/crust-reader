@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 /// Only disjoint caches may be evicted; the caller excludes this entire family.
 pub trait Pressure {
     fn free_default(&mut self) -> usize;

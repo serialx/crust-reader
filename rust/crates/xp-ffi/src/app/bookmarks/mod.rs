@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 extern crate alloc;
 
 use super::resources::Text;

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Scene admission policy. Callers hold their model lock and own cancellation.
 use crate::model::{Input, TOUCH_HELD, TOUCH_PRESSED};
 

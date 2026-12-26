@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Consume loans synchronously. Only the XML parser owns unfinished tokens.
 use super::Error;
 use crate::xml::{Event, Kind, Parser};

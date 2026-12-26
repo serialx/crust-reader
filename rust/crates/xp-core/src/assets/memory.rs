@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Default-platform allocation for the buffers that previously used C++ new[].
 use core::{
     alloc::Layout,

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use crate::app::{abi, resources::Buffer};
 use xp_ui::scene::Command;
 

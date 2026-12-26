@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{Error, Global, Memory, SmallZ};
 
 const ENCRYPTED: u8 = 1;

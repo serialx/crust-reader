@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Streaming package semantics. Storage and cache writes remain with the caller.
 #![deny(clippy::indexing_slicing)]
 extern crate alloc;

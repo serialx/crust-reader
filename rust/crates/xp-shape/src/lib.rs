@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! OpenType shaping of the Indic scripts. `service` is what the firmware uses. It is a port of
 //! CrossPoint's shaper, whose C++ sources are in `test/shaper_reference`.
 //!

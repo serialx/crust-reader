@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! The growable array of the shaper: room is reserved first, which can fail, and nothing
 //! grows past the reservation.
 

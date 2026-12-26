@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Ordered effects of the frontlight sheet. Slider values persist only on exit.
 use super::{
     State, CLEAN_PARENT, WRITE_BLE, WRITE_BRIGHTNESS, WRITE_LIGHT, WRITE_SETTINGS, WRITE_WARMTH,

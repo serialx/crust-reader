@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use xp_core::text::parse_f32;
 
 #[test]

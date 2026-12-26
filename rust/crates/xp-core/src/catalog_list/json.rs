@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! CatalogList/JsonListParser. Each pass can supply a different set of six
 //! paths for compatibility filtering, ranking, display or Details.
 use super::*;

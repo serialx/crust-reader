@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Blocking transport for a single loop task. No borrowed span survives its callback.
 //! Historical W1 transport oracle.
 extern crate alloc;

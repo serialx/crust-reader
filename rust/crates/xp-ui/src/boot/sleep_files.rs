@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Sleep artwork selection. The painter decides whether a path actually drew.
 //! A missing overlay leaves the plain-cover retry to the admitted cover owner.
 extern crate alloc;

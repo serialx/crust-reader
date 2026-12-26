@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Match the existing C++ short-string storage for ruby and synthetic alt text.
 use super::Vec;
 use core::ops::{Deref, DerefMut};

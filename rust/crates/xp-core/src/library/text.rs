@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Library collation over caller-owned byte buffers; no allocations.
 use crate::{text, utf8};
 const LETTER_RANGES: &[(u32, u32)] = &[

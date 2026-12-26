@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 mod activity;
 mod bookmark_actions;
 mod bookmark_activity;

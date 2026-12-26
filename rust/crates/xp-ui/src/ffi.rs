@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Checked C wire descriptors. Allocation and framebuffer ownership stay outside.
 use crate::{
     draw::{self, Sink},

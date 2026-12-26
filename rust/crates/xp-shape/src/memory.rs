@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Budgeted memory for tables, faces and shaped runs.
 
 use crate::host::{Event, Host};

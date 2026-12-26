@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! TXT/Markdown cache writer; preserves the original chunk and failure ordering.
 use core::ffi::c_void;
 

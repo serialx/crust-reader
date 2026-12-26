@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Streaming image dimensions without retaining compressed input.
 #[derive(Default)]
 enum State {

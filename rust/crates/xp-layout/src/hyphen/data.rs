@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // Hypher: https://github.com/typst/hypher; code is MIT/Apache-2.0.
 // Tries retain the individual pattern licenses; see docs/hyphenation-trie-format.md.
 #[repr(align(4))]

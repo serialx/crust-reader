@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // Persisted setting/action IDs checked against the C++ providers at the resource boundary.
 pub const HOME_FOOTNOTES: u32 = 4;
 pub const HOME_SYNC: u32 = 6;

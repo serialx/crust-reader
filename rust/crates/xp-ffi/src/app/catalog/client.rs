@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Host-only bridge for the catalog visit. The row presenter, token store
 //! and temporary cover belong to the visit, outside the protocol client.
 use super::{browser, Text};

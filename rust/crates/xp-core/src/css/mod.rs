@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Bounded CSS parser and cache, with no storage or renderer dependencies.
 extern crate alloc;
 mod faces;

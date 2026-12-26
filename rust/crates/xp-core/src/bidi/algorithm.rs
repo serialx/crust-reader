@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Pinned MiniBidi rules, including its simplified isolate and bracket handling.
 //! Derived from Ahmad Khalifa / Thomas Wolff's MIT-licensed MiniBidi.
 use super::*;

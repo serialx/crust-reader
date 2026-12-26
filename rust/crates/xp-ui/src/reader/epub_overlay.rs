@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Shared toolbar event values and input thresholds.
 #[repr(u8)]
 #[derive(Clone, Copy)]

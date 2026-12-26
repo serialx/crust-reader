@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use crate::scene::{Arena, Command, Error, Kind, Rect};
 
 #[inline(never)]

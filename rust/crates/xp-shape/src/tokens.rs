@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Shaped text as UTF-8 of private-use characters. `xp_core::textm::shaping` reads it.
 //!
 //! * Glyph: U+F0000 + glyph ID.

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use core::fmt;
 
 // The native diagnostic promotes f32 to double and prints %.2f, ties to even.

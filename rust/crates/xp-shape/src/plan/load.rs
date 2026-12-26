@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Reads a compiled plan (docs/file-formats.md, CPpl).
 
 use super::{

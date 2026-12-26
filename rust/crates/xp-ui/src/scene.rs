@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use core::mem::size_of;
 
 pub const MAX_COMMAND_BYTES: usize = 8192;

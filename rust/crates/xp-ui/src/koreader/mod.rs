@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! KOReader activity policy and bounded views; I/O and book resources are borrowed.
 pub mod abi;
 mod run;

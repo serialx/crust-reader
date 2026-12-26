@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Wi-Fi selection state. Scan/credential strings remain borrowed facade resources.
 use crate::model::{self, Input, ListState};
 #[repr(u8)]

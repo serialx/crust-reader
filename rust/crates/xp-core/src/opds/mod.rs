@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! Shared OPDS document storage and streaming boundary. Text limits are byte
 //! limits, including when truncation cuts a multibyte character.
 extern crate alloc;

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! A press of Back always leaves the File Transfer and Calibre pages, and the power
 //! button works there as on every other page. This runs the page loops and the power
 //! and Home key classifiers with a model of the driver, the SDK debounce and a clock.

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Classify tag spelling once, then branch on its semantic role.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Tag {

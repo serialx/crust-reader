@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Defaults for the pinned SDK's BleRemoteProfiles.h. KeyBindingTest compares
 //! these slots, including unused entries, with the SDK's logical keys.
 #![forbid(unsafe_code)]

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! How one font shapes one script in one language: which lookups run, in which stages, with
 //! which masks, and which shaper reorders between them. Mirrors HarfBuzz's
 //! hb_ot_map_builder_t / hb_ot_shape_plan_t.

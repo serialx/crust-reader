@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 pub mod calibre;
 pub mod calibre_view;
 pub mod ffi;

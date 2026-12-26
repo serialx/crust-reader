@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use core::slice;
 pub(super) fn alias(s: &[u8]) -> bool {
     let Some(tilde) = s.iter().position(|&b| b == b'~') else {

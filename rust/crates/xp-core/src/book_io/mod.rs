@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! Format adapters. Buffers and platform resources remain caller-owned.
 pub mod key;
 pub mod txt;

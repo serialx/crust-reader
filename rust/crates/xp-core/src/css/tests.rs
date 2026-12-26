@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 extern crate std;
 use super::*;
 use std::{format, fs, path::PathBuf, process::Command, string::String};

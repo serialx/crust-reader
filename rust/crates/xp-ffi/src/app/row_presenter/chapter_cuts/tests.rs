@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 use xp_ui::scene::Rect;
 

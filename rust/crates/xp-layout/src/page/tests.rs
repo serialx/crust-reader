@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 use builder::{Builder, Content, PackedLine};
 #[test]

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 extern crate std;
 
 use super::*;

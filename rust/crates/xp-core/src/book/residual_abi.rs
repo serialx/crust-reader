@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Numeric contracts mirrored by xp_book_residual.h; checked by book_io/abi.py.
 
 // XpBookDocumentOp

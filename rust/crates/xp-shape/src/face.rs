@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! One font's shaping tables, read in place (nothing is copied).
 
 use crate::{

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Byte-preserving JSON string output for streaming and bounded destinations.
 
 /// Write quotes and escapes, lending ordinary input spans directly to the sink.

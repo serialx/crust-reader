@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! ZIP lookup/cache sequencing over the facade's retained map and names.
 use crate::book::residual_abi::*;
 use crate::{

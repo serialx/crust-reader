@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use crate::model::{self, Effect, Input, ListState};
 
 pub const ROOT: u8 = 4;

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // SDK 08effe64 Uc8179Driver.cpp / Uc8279X4Driver.cpp and UltraChipDirectGrayLuts.h.
 // Stock X4 Pro Factory.bin AA/pre-BW tables; direct-gray vendor packet.
 // Dark-gray table retains the SDK VDL/GND frame adjustment.

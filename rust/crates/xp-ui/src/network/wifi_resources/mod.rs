@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Wi-Fi-owned storage. Growth is fallible and kept outside rendering.
 extern crate alloc;
 mod buffer;

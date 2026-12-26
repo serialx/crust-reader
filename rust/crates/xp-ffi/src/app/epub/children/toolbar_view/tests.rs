@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 use core::cell::Cell;
 use xp_ui::reader_chrome::list::Resources as _;

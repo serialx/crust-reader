@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Host-only composition of real session/book/child owners and physical leaves.
 extern crate alloc;
 use super::{

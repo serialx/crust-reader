@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{Paint, Plane, Refused, Scratch, Screen};
 use core::ops::Range;
 

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Pure OPDS authentication helpers. The caller owns the 401 handshake,
 //! response buffers and transport. Never log a request or callback URL.
 use super::{Error, Vec};

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Packed panel-native row bands. The caller owns and reuses all storage.
 use crate::glyph::{Clip, GlyphTarget, Surface};
 use core::convert::Infallible;

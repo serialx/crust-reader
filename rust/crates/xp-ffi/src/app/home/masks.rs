@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Decoded artwork owned by a live Home visit. Plans always receive their own copy.
 use super::{view, Command, Rect, Resource, Text, Vec};
 

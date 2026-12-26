@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{definition_owned::DefinitionSession, selection_scene};
 use crate::app::{
     abi,

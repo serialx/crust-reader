@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::view::MESSAGE;
 use crate::{
     model::Metrics,

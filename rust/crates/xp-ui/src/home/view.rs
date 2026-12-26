@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::resource::{Resource, Text};
 use super::{HomeState, HomeTouch};
 use crate::scene::{Arena, Command, Error, Kind, Rect};

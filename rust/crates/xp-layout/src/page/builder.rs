@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! A bounded page writer for the chapter sink. Append methods validate and size
 //! before writing, so an error preserves both the cursor and existing records.
 use super::{c_len, Error, Result};

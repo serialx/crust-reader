@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 #[cfg(all(
     feature = "display-uc8253",
     target_os = "none",

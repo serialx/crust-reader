@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! The visit borrows a single physical host. No callbacks into a second
 //! catalog, and no references into the request or response survive a pass.
 use super::super::super::alloc::vec::Vec;

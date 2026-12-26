@@ -10,7 +10,6 @@ typedef struct {
   bool (*open)(void*);
   uint32_t (*size)(const uint8_t*);
   uint8_t* (*resize)(void*, size_t);  // Host oracle only.
-  void (*sleep_image_changed)(const char*);
   void (*cache_error)(const uint8_t*);
   void (*finish_delete)(void* cache, const uint8_t* failed_path);
   void (*lookup_oom)(void);

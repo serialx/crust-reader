@@ -413,7 +413,7 @@ impl<'a> Index<'a> {
         }
         let status = format::validate(&v.head, v.file.size(), stale);
         if status != 0 {
-            log::info(c"index rejected: ", log::validity(status));
+            log::rejected(status);
             v.file.close();
             return v;
         }

@@ -1,6 +1,8 @@
 # The comparison uses buffered screens instead of resident sources.
 # Paths below are relative to rust/crates/xp-ffi/src/app/.
 release-only xp_native_splash_publish # Buffered startup publishes no direct band source.
+release-only xp_book_show_hidden # Buffered end pages do not scan the folder for replay.
+release-only xp_book_less # Natural comparison for retained next labels only.
 
 # Rust slots that this build leaves out. Each export must be absent.
 release-rustslot Crash.PresentationSource.replay xp_crash_replay # startup/replay.rs:95 leaves the record out. The report is buffered.

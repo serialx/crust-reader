@@ -497,6 +497,7 @@ __attribute__((weak)) uint8_t* xp_card_zeroed(size_t) { std::abort(); }
 __attribute__((weak)) void xp_card_free(uint8_t*) { std::abort(); }
 __attribute__((weak)) void xp_card_error(const char*) { std::abort(); }
 __attribute__((weak)) void xp_card_number(const char*, unsigned, const char*) { std::abort(); }
+__attribute__((weak)) void xp_card_rejected(uint8_t) { std::abort(); }
 __attribute__((weak)) void xp_card_info(const char*, const char*) { std::abort(); }
 __attribute__((weak)) void xp_card_debug(const char*, unsigned) { std::abort(); }
 __attribute__((weak)) void xp_card_sort(const char*, unsigned) { std::abort(); }
@@ -515,12 +516,7 @@ __attribute__((weak)) bool xp_test_card_metadata(const uint8_t*, const uint8_t**
 extern "C" {
 __attribute__((weak)) bool xp_book_show_hidden() { std::abort(); }
 __attribute__((weak)) bool xp_book_less(const char*, const char*) { std::abort(); }
-__attribute__((weak)) void xp_book_folder_error(const char*) { std::abort(); }
-__attribute__((weak)) void xp_book_name_oom(int) { std::abort(); }
-__attribute__((weak)) void xp_book_names_reserve(void*, size_t) { std::abort(); }
-__attribute__((weak)) const char* xp_book_name_at(const void*, size_t) { std::abort(); }
-__attribute__((weak)) void xp_book_name_insert(void*, size_t, const char*) { std::abort(); }
-__attribute__((weak)) void xp_book_name_pop(void*) { std::abort(); }
+__attribute__((weak)) void xp_book_sleep_changed(const uint8_t*, size_t) { std::abort(); }
 __attribute__((weak)) bool xp_book_remove_dir(const char*) { std::abort(); }
 __attribute__((weak)) void xp_book_cache_failure(const char*, const char*) { std::abort(); }
 __attribute__((weak)) void xp_book_cache_checked(const char*) { std::abort(); }

@@ -10,6 +10,7 @@ use core::ffi::CStr;
 unsafe extern "C" {
     safe fn xp_card_error(text: Name);
     safe fn xp_card_number(prefix: Name, value: u32, suffix: Name);
+    safe fn xp_card_rejected(status: u8);
     safe fn xp_card_info(text: Name, tail: Name);
     safe fn xp_card_debug(phase: Name, ms: u32);
     safe fn xp_card_sort(order: Name, bytes: u32);
@@ -57,15 +58,6 @@ pub(super) fn missing(path: &[u8]) {
 pub(super) fn stage_failed(path: &[u8]) {
     xp_card_stage_failed(terminated(path).into())
 }
-pub(super) fn validity(code: u8) -> &'static CStr {
-    match code {
-        0 => c"ok",
-        1 => c"bad magic",
-        2 => c"unknown format version",
-        3 => c"stale fold version",
-        4 => c"size mismatch (truncated?)",
-        5 => c"book count out of range",
-        6 => c"section offsets inconsistent",
-        _ => c"unknown",
-    }
+pub(super) fn rejected(code: u8) {
+    xp_card_rejected(code)
 }

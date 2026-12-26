@@ -59,7 +59,6 @@ def archive(work, old, deps, faults):
         for module, needle, replacement in (
             ("library/builder.rs", 'b"/.crosspoint/library.stage.f', 'b"/.crosspoint/wrong.stage.f'),
             ("settings/recent.rs", 'c"/.crosspoint/recent.json"', 'c"/.crosspoint/other.json"'),
-            ("library/cache.rs", 'b"sleep_"', 'b"Sleep_"'),
         ):
             file = source / module
             text = file.read_text()
@@ -81,6 +80,10 @@ mod app {
 """
     if not old:
         code += """
+#[no_mangle]
+unsafe extern "C" fn home_test_sleep(path:*const i8) {
+    library::cache::sleep_image_changed(std::ffi::CStr::from_ptr(path.cast()).to_bytes())
+}
 #[no_mangle]
 unsafe extern "C" fn home_test_clear(path:*const i8, cache:*const i8, deleted:bool) {
     use std::ffi::CStr;
@@ -129,7 +132,11 @@ def run(work, old, deps, faults=False):
         inc += cache[cache.index("void xp_web_clear_cache"):cache.index("void xp_web_sleep_image_changed")]
     else:
         flags.append("-DCANDIDATE")
-        inc += (ROOT / "src/util/BookPhysical.cpp").read_text().split("// Book adapter")[1]
+        physical = (ROOT / "src/util/BookPhysical.cpp").read_text().split("// Book adapter")[1]
+        if faults:
+            assert physical.count('"sleep_"') == 1
+            physical = physical.replace('"sleep_"', '"Sleep_"')
+        inc += physical
         inc += '\nextern "C" void home_test_clear(const char*, const char*, bool);\n#define xp_web_clear_cache home_test_clear\n'
     (work / "book.inc").write_text(inc)
     books = probe("Books", [] if old else [LIB / "LibraryCard.cpp"], flags)

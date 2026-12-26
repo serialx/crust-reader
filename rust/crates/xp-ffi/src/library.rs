@@ -217,11 +217,6 @@ pub(crate) mod card;
 #[path = "library/log.rs"]
 mod log;
 
-#[no_mangle]
-pub extern "C" fn xp_clix_validity(code: u8) -> *const core::ffi::c_char {
-    log::validity(code).as_ptr()
-}
-
 #[path = "library/cache.rs"]
 pub(crate) mod cache;
 #[path = "library/next.rs"]

@@ -55,6 +55,8 @@ class LibraryListData : public testing::Test {
 };
 }  // namespace
 
+extern "C" void xp_book_sleep_changed(const uint8_t*, size_t) { effects.emplace_back("sleep"); }
+
 const XpLibraryStorage XP_LIBRARY_STORAGE{
     [](void* f) { return Storage.openFileForRead("LIBIDX", library::libraryIndexPath(), *static_cast<HalFile*>(f)); },
     [](const uint8_t*) -> uint32_t { return 0; },
@@ -63,7 +65,6 @@ const XpLibraryStorage XP_LIBRARY_STORAGE{
       out.resize(n);
       return reinterpret_cast<uint8_t*>(out.data());
     },
-    [](const char*) { effects.emplace_back("sleep"); },
     [](const uint8_t*) { effects.emplace_back("cache error"); },
     [](void* cache, const uint8_t* failed) {
       std::string().swap(*static_cast<std::string*>(cache));

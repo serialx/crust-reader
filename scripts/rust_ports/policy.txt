@@ -100,17 +100,9 @@ import XP_NETWORK_MODES_PHYSICAL # Layout, visible translation keys and masks an
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
 import XP_VIEWER_PHYSICAL # Inline sleep-image file writes, page size, buffered drawing, mode and gesture facts. No Rust targets.
-# Native owners still hold these ABI entries. Rust Files, Library and end replay use direct methods.
-owned App.library_close xp_clix_validity library # RustAppResources logs the static rejection text while closing the index.
-owned XP_LIBRARY_PHYSICAL xp_clix_validity library # LibraryPhysical logs the same static rejection text.
-owned EPUB.end_load xp_book_find library # EndOfBookOptions lends its live vector and both paths only for the directory scan.
-owned XP_FILES_PHYSICAL sleepImageChanged library # FilesPhysical retains the original invalidation slot. No Rust caller uses it.
-owned XP_LIBRARY_STORAGE sleepImageChanged library # LibraryPhysical retains the same slot. No shipping Rust caller uses it.
-owned XP_PLUGIN_OUTBOX sleepImageChanged library # PluginEvents borrows the installed destination until invalidation returns.
-owned xp_update_cache_next isBookCacheDirectoryName library # UpdateStorage checks the prefix of its current directory entry.
-import XP_FILES_PHYSICAL # Inline HAL directory handles, native sort, gesture and popup widget state, icon and layout facts.
-import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics.
-import XP_LIBRARY_STORAGE # Library inline HAL open and stat, sleep image cache invalidation and diagnostics.
+import XP_FILES_PHYSICAL # Inline HAL directory handles, native sort, gesture and popup widget state, icon and layout facts. No Rust targets.
+import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
+import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Rust targets.
 import XP_OPDS_STORAGE # Borrow OPDS rows, lock visits and the file, perform SD operations and sample folder and format and log failures. No Rust targets.
 import XP_CATALOG_PHYSICAL # Catalog shell: theme layout and tokens, search button and margins, radio and heap facts, transfer storage, Home gesture, buffered header and page icon paint, clip and QR modules. No Rust targets.
 import XP_CATALOG_WINDOW # Catalog shell download progress window: one renderer.displayWindow slot; its display HAL continuation is bound by the physical XP_CATALOG_WINDOW line. No other callback into Rust.
@@ -135,7 +127,7 @@ import xp_settings_plugins_end # Close the folders and free the names of a plugi
 import XP_SOURCE_COVER # Lend display band status, HAL files, GIF lock and limit, JPEGDEC, PNG scratch, image I/O and diagnostics. No Rust targets.
 import XP_WIFI_STORAGE # Wi-Fi file buffer, HAL I/O, blocking locks, diagnostics, eFuse MAC and mbedTLS. No callback into Rust.
 import XP_WIFI_MUTEX # Allocate and release a private static FreeRTOS mutex for the reader Wi-Fi owner. No Rust callbacks.
-import XP_PLUGIN_OUTBOX # Subscriber and renderer loans, bounded HAL reads, native string and file scratch, SDK transport and diagnostics.
+import XP_PLUGIN_OUTBOX # Subscriber and renderer loans, bounded HAL reads, native string and file scratch, SDK transport and diagnostics. No Rust target.
 import XP_PLUGIN_PHYSICAL # Plugin catalog leaves: SD files and plugin roots, settings flags and the Hub prompt field, MD5, the library dirty loan, the plugin event codec and append loans and subscription view, catalog TLS session, the pluginhttp request exchange (run by xp_plugin_exchange, as the event outbox does), README read services and its log lines, firmware identity strings. No Rust targets.
 import XP_WIFI_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontFree # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
@@ -743,7 +735,7 @@ import xp_update_all_newer # Update display or service resource. No Rust re-entr
 import xp_update_allocate # Update display or service resource. No Rust re-entry.
 import xp_update_bands # Update display or service resource. No Rust re-entry.
 import xp_update_cache_close # Update display or service resource. No Rust re-entry.
-import xp_update_cache_next # Update display or service resource.
+import xp_update_cache_next # Update display or service resource. No Rust re-entry.
 import xp_update_cache_open # Update display or service resource. No Rust re-entry.
 import xp_update_cache_remove # Update display or service resource. No Rust re-entry.
 import xp_update_canvas # Update display or service resource. No Rust re-entry.
@@ -952,6 +944,7 @@ import xp_card_zeroed # Synchronous Library HAL or diagnostic leaf. No Rust call
 import xp_card_free # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_error # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_number # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_rejected # Native Library readers and the card share one CLX1 rejection name. No Rust targets.
 import xp_card_info # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_debug # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_sort # Synchronous Library HAL or diagnostic leaf. No Rust callback.
@@ -962,14 +955,9 @@ import xp_card_unsorted # Synchronous Library HAL or diagnostic leaf. No Rust ca
 import xp_card_incomplete # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_unchanged # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_summary # Synchronous Library HAL or diagnostic leaf. No Rust callback.
-import xp_book_show_hidden # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
-import xp_book_less # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
-import xp_book_folder_error # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
-import xp_book_name_oom # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
-import xp_book_names_reserve # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
-import xp_book_name_at # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
-import xp_book_name_insert # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
-import xp_book_name_pop # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
-import xp_book_remove_dir # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
-import xp_book_cache_failure # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
-import xp_book_cache_checked # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
+import xp_book_show_hidden # Read the setting for next-label replay. No Rust targets.
+import xp_book_less # Native Files comparator for next-label replay. No Rust targets.
+import xp_book_sleep_changed # One synchronous HAL cleanup shared with the native plugin outbox. No Rust targets.
+import xp_book_remove_dir # Book cache HAL or synchronous logging. No Rust callback.
+import xp_book_cache_failure # Book cache HAL or synchronous logging. No Rust callback.
+import xp_book_cache_checked # Book cache HAL or synchronous logging. No Rust callback.

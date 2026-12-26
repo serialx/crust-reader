@@ -95,7 +95,7 @@ mod library {
         pub fn read_labels(folder:&CStr,current:&CStr,names:&mut Names)->i32 {
             unsafe { xp_native_next_labels(folder.as_ptr(),current.as_ptr(),names.as_mut_ptr()) }
         }
-    """ + card[card.index("#[repr(transparent)]\npub struct Block"):card.index("const WORDS")] + labels[labels.index("#[repr(transparent)]"):labels.index("enum Rows")] + "}}"
+    """ + card[card.index("#[repr(transparent)]\npub struct Block"):card.index("const WORDS")] + labels[labels.index("#[repr(transparent)]"):labels.index("fn scan(")] + "}}"
     for name, path in (("kept.rs", record.KEPT), ("list_navigation.rs", LISTS),
                        ("end_navigation.rs", END)):
         (work / name).write_text(source(path))

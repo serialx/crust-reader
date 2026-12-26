@@ -27,7 +27,7 @@ mod bitmap_file {
     absent!(
         xp_card_close xp_card_debug xp_card_directory xp_card_drop
         xp_card_error xp_card_exists xp_card_free xp_card_incomplete
-        xp_card_info xp_card_missing xp_card_mkdir xp_card_name
+        xp_card_info xp_card_rejected xp_card_missing xp_card_mkdir xp_card_name
         xp_card_next xp_card_now xp_card_number xp_card_open
         xp_card_position xp_card_read xp_card_read_open xp_card_remove
         xp_card_rename xp_card_rewind xp_card_seek xp_card_short

@@ -20,7 +20,6 @@ struct Storage {
     open: unsafe extern "C" fn(*mut c_void) -> bool,
     size: unsafe extern "C" fn(*const u8) -> u32,
     resize: Option<unsafe extern "C" fn(*mut c_void, usize) -> *mut u8>,
-    sleep_image_changed: unsafe extern "C" fn(*const u8),
     cache_error: unsafe extern "C" fn(*const u8),
     finish_delete: unsafe extern "C" fn(*mut c_void, *const u8),
     lookup_oom: unsafe extern "C" fn(),
@@ -327,11 +326,8 @@ unsafe extern "C" fn xp_library_list_remove(
     let Some(app) = app() else { return false };
     let removed = unsafe { (app.epub.path_remove)(path) } != 0;
     let ok = removed && {
-        #[cfg(not(feature = "app-test"))]
         crate::library::cache::sleep_image_changed(bytes);
         unsafe {
-            #[cfg(feature = "app-test")]
-            (XP_LIBRARY_STORAGE.sleep_image_changed)(path.data);
             if cache.len != 0
                 && (app.resources.path_exists)(cache) != 0
                 && (app.epub.path_remove_tree)(cache) == 0

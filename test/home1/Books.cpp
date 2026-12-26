@@ -5,12 +5,7 @@
 #include <cstring>
 #include <iostream>
 
-#ifdef CANDIDATE
-extern "C" void sleepImageChanged(const char*);
-extern "C" bool isBookCacheDirectoryName(const char*);
-#else
 #include "BookCacheUtils.h"
-#endif
 #include "NextBookFinder.h"
 
 struct {
@@ -18,6 +13,12 @@ struct {
 } SETTINGS;
 
 #include "book.inc"
+
+#ifdef CANDIDATE
+extern "C" void home_test_sleep(const char*);
+#else
+static void home_test_sleep(const char* path) { sleepImageChanged(path); }
+#endif
 
 int main() {
   for (int hidden = 0; hidden <= 1; ++hidden) {
@@ -38,16 +39,18 @@ int main() {
       fake::failAlloc = -1;
     }
   }
-  for (auto path : {"///SLEEP.bmp", "/.SLeep/a", "/sleep/a", "/sleep", "/foo/sleep.bmp", "/sleep.bmp.tmp"}) {
-    fake::reset();
-    for (auto name : {"sleep_1.bmp", "sleep_2.bmp", "sleep_.bmp", "sleep_frame.bin", "Sleep_1.bmp", "sleep_1.BMP",
-                      "epub_", "xtc_1", "txt_2", "other", "epub"}) {
-      fake::add(std::string("/.crosspoint/") + name);
-      std::cout << isBookCacheDirectoryName(name);
+  for (auto changed : {sleepImageChanged, home_test_sleep}) {
+    for (auto path : {"///SLEEP.bmp", "/.SLeep/a", "/sleep/a", "/sleep", "/foo/sleep.bmp", "/sleep.bmp.tmp"}) {
+      fake::reset();
+      for (auto name : {"sleep_1.bmp", "sleep_2.bmp", "sleep_.bmp", "sleep_frame.bin", "Sleep_1.bmp", "sleep_1.BMP",
+                        "epub_", "xtc_1", "txt_2", "other", "epub"}) {
+        fake::add(std::string("/.crosspoint/") + name);
+        std::cout << isBookCacheDirectoryName(name);
+      }
+      changed(path);
+      for (bool deleted : {false, true}) xp_web_clear_cache(path, "/.crosspoint/epub_", deleted);
+      for (const auto& event : fake::trace) std::cout << event << '\n';
+      for (const auto& [name, file] : fake::files) std::cout << name << '\n';
     }
-    sleepImageChanged(path);
-    for (bool deleted : {false, true}) xp_web_clear_cache(path, "/.crosspoint/epub_", deleted);
-    for (const auto& event : fake::trace) std::cout << event << '\n';
-    for (const auto& [name, file] : fake::files) std::cout << name << '\n';
   }
 }

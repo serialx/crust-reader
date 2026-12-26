@@ -1,24 +1,13 @@
-// SAFETY(unsafe_code): The native reader owns its vector and each label is one bounded native byte array.
-//! One directory pass for both the reader's native list and its retained popup.
-//! The live list keeps extensions and rejects ties at the full-list cutoff.
-//! Replay inserts before a tied row and strips extensions only after sorting.
+// SAFETY(unsafe_code): Retained end-page labels own bounded native arrays and borrow the Files comparator.
+//! Re-read the three labels of a retained end page without allocating STL strings.
+//! Tied names insert before an existing row. Strip extensions only after sorting.
 use super::card::{Block, Card, Name};
-use core::{
-    ffi::{c_char, c_void, CStr},
-    slice,
-};
+use core::{ffi::CStr, slice};
 
 const LIMIT: usize = 500;
-type Native = *mut c_void;
 unsafe extern "C" {
     safe fn xp_book_show_hidden() -> bool;
     safe fn xp_book_less(a: Name, b: Name) -> bool;
-    safe fn xp_book_folder_error(path: Name);
-    safe fn xp_book_name_oom(n: i32);
-    fn xp_book_names_reserve(names: Native, count: usize);
-    fn xp_book_name_at(names: Native, i: usize) -> *const c_char;
-    fn xp_book_name_insert(names: Native, at: usize, name: *const c_char);
-    fn xp_book_name_pop(names: Native);
 }
 
 fn less(a: &CStr, b: &CStr) -> bool {
@@ -56,68 +45,16 @@ impl Label {
 }
 pub(crate) type Names = [Option<Label>; 3];
 
-enum Rows<'a> {
-    Live(Native),
-    Replay(&'a mut Names),
-}
-impl Rows<'_> {
-    fn at(&self, i: usize) -> Option<&CStr> {
-        match self {
-            // SAFETY: The scan only visits indices below its inserted count, before mutation.
-            Self::Live(v) => Some(unsafe { CStr::from_ptr(xp_book_name_at(*v, i)) }),
-            Self::Replay(rows) => Some(rows.get(i)?.as_ref()?.text()),
-        }
-    }
-    fn insert(&mut self, at: usize, name: &CStr, full: bool) -> Option<()> {
-        match self {
-            Self::Live(v) => {
-                // SAFETY: at is at most the current length. The caller reserved one extra row.
-                unsafe {
-                    xp_book_name_insert(*v, at, name.as_ptr());
-                    if full {
-                        xp_book_name_pop(*v);
-                    }
-                }
-            }
-            Self::Replay(rows) => {
-                let next = Label::copy(name)?;
-                let tail = rows.get_mut(at..)?;
-                tail.rotate_right(1);
-                *tail.first_mut()? = Some(next);
-            }
-        }
-        Some(())
-    }
-}
-
-fn scan(folder: &CStr, current: &CStr, limit: usize, mut rows: Rows<'_>) -> Option<usize> {
+fn scan(folder: &CStr, current: &CStr, rows: &mut Names) -> Option<usize> {
     let card = Card::<2>::new();
     let dir = card.open(folder);
-    let live = matches!(rows, Rows::Live(_));
     if !dir.directory() {
-        if live {
-            xp_book_folder_error(folder.into());
-        }
         return None;
     }
-    if live {
-        dir.rewind();
-    }
-    let Some(buffer) = Label::allocate(LIMIT) else {
-        if live {
-            xp_book_name_oom(LIMIT as i32);
-        }
-        return None;
-    };
-    // SAFETY: The zeroed array is owned for the scan and no other handle reads it.
+    let buffer = Label::allocate(LIMIT)?;
+    // SAFETY: The zeroed array is exclusively owned for this scan.
     let buf = unsafe { slice::from_raw_parts_mut(buffer.0.as_ptr(), LIMIT) };
-    if let Rows::Live(v) = rows {
-        let n = limit.checked_add(1)?;
-        // SAFETY: The native reader lends a fresh vector for the whole scan.
-        unsafe { xp_book_names_reserve(v, n) }
-    } else {
-        dir.rewind();
-    }
+    dir.rewind();
     let mut count = 0;
     loop {
         let entry = dir.next();
@@ -127,7 +64,7 @@ fn scan(folder: &CStr, current: &CStr, limit: usize, mut rows: Rows<'_>) -> Opti
         if entry.directory() {
             continue;
         }
-        if entry.name(buf) == 0 && !live {
+        if entry.name(buf) == 0 {
             return None;
         }
         let name = CStr::from_bytes_until_nul(buf).ok()?;
@@ -138,42 +75,26 @@ fn scan(folder: &CStr, current: &CStr, limit: usize, mut rows: Rows<'_>) -> Opti
         {
             continue;
         }
-        if live && count == limit && !less(name, rows.at(count.checked_sub(1)?)?) {
-            continue;
-        }
         let mut at = 0;
-        while at < count && less(rows.at(at)?, name) {
+        while at < count && less(rows.get(at)?.as_ref()?.text(), name) {
             at += 1;
         }
-        if at == limit {
+        if at == rows.len() {
             continue;
         }
-        rows.insert(at, name, count == limit)?;
-        count = limit.min(count + 1);
+        let next = Label::copy(name)?;
+        let tail = rows.get_mut(at..)?;
+        tail.rotate_right(1);
+        *tail.first_mut()? = Some(next);
+        count = rows.len().min(count + 1);
     }
-    if let Rows::Replay(names) = rows {
-        for name in names.iter_mut().flatten() {
-            name.strip_extension();
-        }
+    for name in rows.iter_mut().flatten() {
+        name.strip_extension();
     }
     Some(count)
 }
 
 #[inline(never)]
 pub(crate) fn read_labels(folder: &CStr, current: &CStr, out: &mut Names) -> i32 {
-    scan(folder, current, out.len(), Rows::Replay(out)).map_or(-1, |n| n as i32)
-}
-
-/// # Safety
-/// The C++ reader lends two C strings and an empty vector through return.
-#[no_mangle]
-pub unsafe extern "C" fn xp_book_find(
-    folder: *const c_char,
-    current: *const c_char,
-    limit: usize,
-    out: Native,
-) {
-    // SAFETY: Both inputs are the native reader's live strings.
-    let (folder, current) = unsafe { (CStr::from_ptr(folder), CStr::from_ptr(current)) };
-    let _ = scan(folder, current, limit, Rows::Live(out));
+    scan(folder, current, out).map_or(-1, |n| n as i32)
 }

@@ -1,7 +1,6 @@
 App.book_open xp_book_epub_key
 App.icon_draw xp_ui_plan_image
 App.icon_draw xp_ui_plan_shape
-App.library_close xp_clix_validity
 App.polygon_draw xp_ui_plan_shape
 App.polygon_draw xp_ui_plan_triangle
 App.refresh xp_display_abort
@@ -23,7 +22,6 @@ CatalogWindow.window xp_hal_display_refresh
 CatalogWindow.window xp_hal_wake_reason
 EPUB.display_source xp_display_execute
 EPUB.display_source xp_display_execute_source
-EPUB.end_load xp_book_find
 EPUB.input_raw_contact xp_hal_input_adc
 EPUB.local_calendar xp_hal_clock_read
 EPUB.paint_pixel xp_ui_plan_shape
@@ -78,10 +76,6 @@ XP_CATALOG_WINDOW xp_display_execute_source
 XP_CATALOG_WINDOW xp_display_init_v2
 XP_CATALOG_WINDOW xp_hal_display_refresh
 XP_CATALOG_WINDOW xp_hal_wake_reason
-XP_FILES_PHYSICAL sleepImageChanged
-XP_LIBRARY_PHYSICAL xp_clix_validity
-XP_LIBRARY_STORAGE sleepImageChanged
-XP_PLUGIN_OUTBOX sleepImageChanged
 XP_WIFI_PHYSICAL xp_hal_clock_sync
 xp_native_definition_band_battery xp_book_bidi_should_shape
 xp_native_definition_band_battery xp_font_glyph_miss
@@ -346,7 +340,6 @@ xp_settings_shell_theme_reload xp_sd_font_prewarm
 xp_settings_shell_theme_reload xp_ui_plan_shape
 xp_settings_shell_theme_reload xp_ui_plan_text
 xp_settings_shell_theme_reload xp_ui_plan_triangle
-xp_update_cache_next isBookCacheDirectoryName
 xp_vocabulary_append xp_book_entity
 xp_vocabulary_append xp_book_utf8_next
 xp_vocabulary_append xp_hal_clock_read

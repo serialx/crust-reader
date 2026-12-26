@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): Both frozen and live viewer fixtures borrow a terminated path and bounded buffers from the native driver only for synchronous calls.
 // No product archive. The modules below are generated in the build directory.
 #![allow(dead_code)]
 use std::alloc::{GlobalAlloc, Layout, System};

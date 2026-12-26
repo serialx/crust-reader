@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host driver gives the extracted product methods matching C records with writable outputs and borrows font bytes only during lookup.
 // Host bindings for the shipping methods emitted by test_reader_records.py.
 #![allow(dead_code)]
 use probe::settings;

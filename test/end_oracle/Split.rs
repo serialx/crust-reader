@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The live split-store fixture calls the native test driver with a static path and holds the store loan until release.
 // STORE2 B uses an opaque document loan in place of the J5a callback.
 // Only the read outcome crosses this fixture. No card or JSON is needed.
 mod wire {

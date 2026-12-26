@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The frozen and live navigation fixtures call the host driver synchronously with live C strings and return lock tokens to the same driver.
 // Test services use the seven callbacks installed by ActivityManager::begin.
 use app::{Activity, Application, Services, Transition, TransitionKind};
 use std::alloc::{GlobalAlloc, Layout, System};

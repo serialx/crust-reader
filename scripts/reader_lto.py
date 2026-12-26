@@ -6,6 +6,8 @@ Import("env")  # noqa: F821
 env = globals()["env"]
 root = Path(env.subst("$PROJECT_DIR")).resolve()
 sources = tuple(root / directory for directory in ("src", "lib", "freeink-sdk"))
+deps = Path(env.subst("$PROJECT_LIBDEPS_DIR/$PIOENV")).resolve()
+sources += (deps / "Arduino-wolfSSL",)
 
 
 # Preserve the audited sleep, storage, render and transport call boundaries.
@@ -24,7 +26,8 @@ def reader_object(build_env, node):
         source.is_relative_to(directory) for directory in sources
     ):
         return node
-    if source.name in ordinary:
+    # patch_wolfssl.py must see the original input-buffer source node.
+    if source.name in ordinary or source == deps / "Arduino-wolfSSL/src/src/internal.c":
         return node
     variant = build_env.Clone()
     variant.Append(CCFLAGS=["-flto=8", "-ffat-lto-objects", "--param=large-stack-frame=1024", "--param=large-stack-frame-growth=25"])

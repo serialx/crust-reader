@@ -5,7 +5,7 @@ e97aa216c59ae878d149e334c28ee41b37c3581f1b02b494628f082f2f93bae6  lib/GfxRendere
 53b2b1897f1f27a5b82cacc0876497d0f793e3daa9b37564ae565cf0058c28fb  rust/crates/xp-ffi/src/app/epub/children/activity.rs
 9266294aaaa10ac2095d85ced2e1e5d74fa04f4160d7c1e9dbc2e6255419816e  rust/crates/xp-ffi/src/app/epub/children/owned.rs
 42c38dd013ee807b8fd54ef56ca90e38831b02a05bb474b797ef8c29f10f8cbc  rust/crates/xp-ffi/src/app/epub/children/qr.rs
-151a9ab6a5a48a1ad210319ec73c57ec73430ea8fc480d9ed140f3c661c629be  rust/crates/xp-ffi/src/app/epub/children/selection_render.rs
+b4e45fff6701951ffb86d6ba033cae8dbe676875a6ddb465c9ba3eea41d16b4e  rust/crates/xp-ffi/src/app/epub/children/selection_render.rs
 2040de7b44acf100c9f505ca7789d9504d06efd2470456f4605470ce97ce5e2f  rust/crates/xp-ffi/src/app/epub/children/text.rs
 f07cadc152d31a4ae229c5b09391007bf85ff744cdc7ca90db54492f95d1d2f4  rust/crates/xp-ffi/src/app/epub/children/text/view.rs
 ed8c0361f301ce5096f602dd410975a6c805d9030451fa13e4ae7be2c31ffabd  rust/crates/xp-ffi/src/app/epub/children/text/view/replay.rs
@@ -43,7 +43,7 @@ befa5fbfafaeadbaaee2f15d3e35e0a2fe90818407b504747428cfda4fd3c15e  src/activities
 84abe376a3cd89e3e00a9d5bc373c488e6e879ba0e1b962d84d2c415630d4bca  src/activities/boot_sleep/StartupResources.cpp
 5f474a5d64f0839d81daba55083913a1a8b5be1fc902eb41179f75f74e16d741  rust/crates/xp-ffi/src/app/epub/children/publication.rs
 a4709644b1bb721f797cd6cc896c7426716ac6ee6f5c0e5e052dfd202fbec6e4  src/activities/reader/RustEpubResources.cpp
-62aab0fdd2cf87cf96c0426b0a32aefe4479269bbb1f82fbd9d36e3d8b030c84  src/activities/reader/SelectionIo.cpp
+5fdf1cc7679e15ae4b27b9c8b874b4e6254c3c58a79abb8159c0e2b65c1db5d1  src/activities/reader/SelectionIo.cpp
 c53fdeb266fe9977514aabd5a74b848fae03ec79e9211001c3919ea6f135220c  src/activities/reader/XtcPhysical.cpp
 e3c4b9c36acd17855383732ffcb266ba395beb0195e077bfc8962e6fbfff5a3f  src/components/MenuPresentation.cpp
 b03d691cf74fd7238d97e01e5edf061f81619d323d57c7142c9182ced02bb3ee  src/components/SimpleScreenPresentation.cpp

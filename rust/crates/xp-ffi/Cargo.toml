@@ -19,6 +19,8 @@ xp-shape = { path = "../xp-shape", optional = true }
 xp-display = { path = "../xp-display", optional = true, default-features = false }
 
 [features]
+notes-test = ["app-test"]
+clipping-test = ["app-test"]
 serial-control = []
 paired-gray = ["xp-core/paired-gray", "xp-ui/paired-gray"]
 s3-images = ["xp-core/s3-images"]

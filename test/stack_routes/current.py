@@ -414,11 +414,9 @@ def qualify(spec, functions, blocks, att, work, proof):
                 chain[i:end] = [*([closure] if closure in functions else []), width, "xp_native_width"]
             elif chain[-1] == "xp_ui_selection_paint":
                 # Rust rejects inline after forgetting the failed resident presentation.
-                forget = one("XP_CLIP_SELECTION::{lambda(void const*)")
-                table, = [line for line in symbols if line.endswith(" XP_CLIP_SELECTION")]
-                slot = int(table.split()[0], 16)
-                assert _elf_words(image, slot, 1) == [int(functions[forget]["address"], 16)]
-                bind(render, forget, "selection_render.rs, XP_CLIP_SELECTION.forget(frame.storage())")
+                forget = "xp_selection_forget"
+                require(any(edge["name"] == forget for edge in functions[render]["calls"]),
+                        "Missing selection presentation cleanup")
                 chain[i:] = [forget]
         if painter := next((n for n in (oriented, white, over) if n in chain), None):
             i = chain.index(painter)

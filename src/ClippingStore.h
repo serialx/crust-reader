@@ -48,9 +48,10 @@ static_assert(sizeof(Clipping) == 168, "C3 clipping index layout used by the Rus
 struct XpClippingPhysical;
 extern const XpClippingPhysical CLIPPING_PHYSICAL;
 
-// Stateless copy-out boundary for native callers; retired in P17/P18.
+// BookCacheUtils still calls deleteForFilePath. Host oracles use the release facade.
 class ClippingStoreFacade {
  public:
+#ifdef XP_APP_TEST
   static bool loadForBook(std::string_view path, std::string_view title, std::string_view author,
                           std::string_view kind);
   static void unload();
@@ -63,5 +64,6 @@ class ClippingStoreFacade {
   static bool nextDeletion(uint32_t& offset, char (&id)[65]);
   static bool finishDeletions();
   static bool moveBook(const std::string& from, const std::string& to);
+#endif
   static bool deleteForFilePath(const std::string& path, const std::string& kind);
 };

@@ -49,16 +49,7 @@ void jsonTransportOracle() {
       assert(xp_clipping_json_ack(wireSpan(wire), upload) == matches);
     }
   }
-  std::string page = R"({"more":true,"more":false,"unknown":{"a":[1]},"items":[],"cursor":18446744073709551615})";
-  uint64_t cursor = 3;
-  bool more = true;
-  for (size_t i = 0; i < page.size(); ++i) {
-    assert(!xp_clipping_json_page(wireSpan(page.substr(0, i)), &cursor, &more));
-    assert(cursor == 3 && more);
-  }
-  assert(!xp_clipping_json_page(wireSpan(page + "!"), &cursor, &more));
-  assert(xp_clipping_json_page(wireSpan(page), &cursor, &more));
-  assert(cursor == UINT64_MAX && !more);
+  // The page cursor and truncation cases now call the Rust parser in clipping_store/rust.
   XpClippingRecord row{};
   row.start_offset = row.end_offset = UINT32_MAX;
   row.paragraph = UINT16_MAX;
@@ -345,6 +336,16 @@ int main() {
   leaves.state_open_path = []() -> XpAppText { return {}; };
   clipping_fixture::StorageAdapter storage(leaves, resources);
   storage.quietLog = true;
+#ifdef XP_NOTES_WIRE
+  static const auto write = leaves.file_write;
+  leaves.file_write = [](void* file, const uint8_t* bytes, uint32_t count) -> uint32_t {
+    const auto& name = clipping_fixture::StorageAdapter::file(file).path;
+    const auto written = write(file, bytes, count);
+    std::printf("%zu:%s:%u:%u:", name.size(), name.c_str(), count, written);
+    std::fwrite(bytes, 1, count, stdout);
+    return written;
+  };
+#endif
   resources.path_exists = [](XpAppText name) -> uint8_t {
     clipping_fixture::StorageAdapter::check();
     return ClippingTestStorage::getInstance().exists(clipping_fixture::StorageAdapter::text(name).c_str());
@@ -372,6 +373,29 @@ int main() {
   assert(clippingReader);
 
   syncRuntime = &runtime;
+#ifdef XP_NOTES_WIRE
+  reset();
+  add("a damaged clipping", 'd');
+  for (const auto& [path, file] : fake::files) {
+    if (!path.ends_with(".bin")) continue;
+    assert(!file->bytes.empty());
+    file->bytes.pop_back();
+    const auto before = file->bytes;
+    assert(!runSync() && file->bytes == before);
+    break;
+  }
+  for (bool custom : {false, true}) {
+    reset();
+    fake::syncHeap = 100000;
+    syncCredentials.serverUrl = std::string("127.0.0.1:") + getenv("NOTES_PORT") + "///";
+    if (custom) syncCredentials.customHeaders = {{"aUThorization", "fixture"}, {"", "skip"}};
+    add(std::string(4096, '\t'), 'a');
+    add(std::string("non-utf8\xff"), 'b');
+    assert(!runSync());
+    assert(runSync());
+    released();
+  }
+#endif
   facadeLockContracts(false);
   facadeLockContracts(true);
   differentTaskHolder();

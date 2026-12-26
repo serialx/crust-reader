@@ -7,6 +7,9 @@
 #include <vector>
 
 #include "BuildScratch.h"
+#ifdef XP_NOTES_WIRE
+#include "notes/Loopback.h"
+#endif
 
 namespace fake {
 using Headers = std::vector<std::pair<std::string, std::string>>;
@@ -38,6 +41,10 @@ class SecureHttpClient {
     auto* loan = buildscratch::claim(32768);
     assert(bool(loan) == fake::syncBufferAllocated);
     buildscratch::release(loan);
+#endif
+#ifdef XP_NOTES_WIRE
+    if (url_.starts_with("http://127.0.0.1:"))
+      return loopback::request(url_, fake::headers.back(), method, data, length, sink, complete_);
 #endif
     if (fake::requests++ == fake::failHttpAt) return 500;
     const bool upload = std::string(method) == "PUT";

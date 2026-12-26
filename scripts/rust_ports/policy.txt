@@ -590,16 +590,44 @@ import xp_native_shape_map # Opens the font file, copies its shaping table to th
 import xp_native_shape_unmap # Unmaps that table.
 import xp_native_shape_log # Prints one of five shaping log lines from up to five borrowed numbers. No retention.
 import xp_vocabulary_enabled # Reads the current setting on the loop task without callbacks or retention.
-import xp_vocabulary_append # Borrows the successful root lookup and metadata synchronously before moving the definition. No callbacks or retained pointers.
+import xp_vocabulary_append # ReaderLookup borrows one lookup and forwards its views to the Rust writer.
+owned xp_vocabulary_append xp_notes_append NOTES1 # Native lookup layout stays private to the reader until DICT1.
+owned xp_notes_id xp_hal_clock_read NOTES1 # Use the existing local clock and system time fallback.
+owned xp_notes_plain xp_book_entity NOTES1 # Reuse the dictionary converter and its entity decoder.
+import xp_clip_open # Construct resources in the reader slot. The server and scratch loans end at close.
+import xp_clip_close # Release the HTTP session, URL and scratch before the book is unloaded.
+import xp_clip_url # Copy borrowed URL parts into the SDK string for this document.
+import xp_clip_begin # Borrow the query while starting one request on the existing SDK session.
+import xp_clip_headers # Read the custom header count from the current credentials.
+import xp_clip_custom # Add one configured header and lend its name only until the next store change.
+import xp_clip_auth # Use the credential store directly. A custom Authorization replaces Basic.
+import xp_clip_send # Synchronous SDK transfer. Consume payload before writing the response into the same buffer.
+import xp_clip_log # Log only a literal or HTTP status and completeness. No request data.
+import xp_notes_open # Synchronous vocabulary HalFile, metadata or dictionary leaf. No retained pointers.
+import xp_notes_size # Synchronous vocabulary HalFile, metadata or dictionary leaf. No retained pointers.
+import xp_notes_seek # Synchronous vocabulary HalFile, metadata or dictionary leaf. No retained pointers.
+import xp_notes_read # Synchronous vocabulary HalFile, metadata or dictionary leaf. No retained pointers.
+import xp_notes_last # Synchronous vocabulary HalFile, metadata or dictionary leaf. No retained pointers.
+import xp_notes_truncate # Synchronous vocabulary HalFile, metadata or dictionary leaf. No retained pointers.
+import xp_notes_write # Synchronous vocabulary HalFile, metadata or dictionary leaf. No retained pointers.
+import xp_notes_newline # Synchronous vocabulary HalFile, metadata or dictionary leaf. No retained pointers.
+import xp_notes_close # Synchronous vocabulary HalFile, metadata or dictionary leaf. No retained pointers.
+import xp_notes_log # Log a fixed vocabulary diagnostic without borrowing any lookup text.
+import xp_notes_id # Generate the existing ID and sample the HAL clock once per recovered record.
+import xp_notes_index # Format the optional series index with libc %.7g into a borrowed 32-byte array.
+import xp_notes_heap # Check default heap before making a copy of the HTML window.
+import xp_notes_plain # Dictionary compaction in a bounded, call-scoped HTML buffer.
 owned xp_native_definition_band_prepare xp_setting_line_compression DICTIONARY-RESULT # Use reader line spacing for plain definitions and selection.
-owned xp_vocabulary_append xp_book_entity DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
-owned xp_vocabulary_append xp_book_utf8_next DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
-owned xp_vocabulary_append xp_hal_clock_read DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
-owned xp_vocabulary_append xp_utf8_encode DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
-owned xp_vocabulary_append xp_utf8_safe_truncate DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
 import XP_APP_TEXT_FACTS # Start canvas timing and detach stale presentation, lend ordered label storage and the current plan, and identify flash pixels. No calls into Rust.
 import XP_BUTTON_HINTS # Sample active theme metrics, physical button order, settings and label pass under the render lock. No calls into Rust.
-import XP_CLIP_SELECTION # Resident selection replay, scoped dictionary directory, touch, popup and heap probes. No callback into Rust.
+import xp_selection_forget # Forget the resident presentation before rejecting or releasing its frame.
+import xp_selection_directory # Build the registry in the selection slot and borrow the dictionary setting until close.
+import xp_selection_close # Release the borrowed registry handles after the synchronous lookup.
+import xp_selection_held # Selection owns popup, directory and presentation storage. Mapped input is read synchronously.
+import xp_selection_tapped # Selection owns popup, directory and presentation storage. Mapped input is read synchronously.
+import xp_selection_pressed # Selection owns popup, directory and presentation storage. Mapped input is read synchronously.
+import xp_selection_buttons # Dispatch mapped buttons on the owned popup. The invalidation flag is synchronous.
+import xp_selection_error # OptionPopup retains the confirmation flag until close. The selection owns it.
 import XP_EPUB_OPTIONS # Borrow locked labels, touch geometry and the published source. The live widget owns replay until popup_close forgets it. saved.rs copies the labels.
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.

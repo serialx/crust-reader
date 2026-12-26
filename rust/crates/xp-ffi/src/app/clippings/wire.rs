@@ -1,7 +1,7 @@
+#![forbid(unsafe_code)]
 extern crate alloc;
 
 use super::{
-    abi,
     clippings::record::{Record, TEXT_MAX},
     clippings_facade,
 };
@@ -75,29 +75,13 @@ impl Writer<'_> {
     }
 }
 
-#[no_mangle]
-pub(super) unsafe extern "C" fn xp_clipping_json_upload(
-    output: *mut u8,
-    capacity: usize,
-    row: &Record,
-    text: abi::Text,
-    deleted: bool,
-) -> usize {
-    let Some(text) = (unsafe { text.bytes() }) else {
-        return 0;
-    };
-    let mut writer = Writer {
-        output: unsafe { core::slice::from_raw_parts_mut(output, capacity) },
-        used: 0,
-    };
+pub(super) fn upload(output: &mut [u8], row: &Record, text: &[u8], deleted: bool) -> usize {
+    let mut writer = Writer { output, used: 0 };
     writer.encode(row, text, deleted).map_or(0, |_| writer.used)
 }
 
-#[no_mangle]
-pub(super) unsafe extern "C" fn xp_clipping_json_ack(input: abi::Text, upload: bool) -> bool {
-    let Some(root) =
-        (unsafe { input.bytes() }).and_then(|s| Value::parse(s, CLIPPING_DEPTH_LIMIT).ok())
-    else {
+pub(super) fn ack(input: &[u8], upload: bool) -> bool {
+    let Ok(root) = Value::parse(input, CLIPPING_DEPTH_LIMIT) else {
         return false;
     };
     let (key, expected) = if upload {
@@ -200,15 +184,9 @@ fn decode(item: Value<'_>) -> Option<(Record, Vec<u8>, bool)> {
     Some((row, text, false))
 }
 
-#[no_mangle]
-pub(super) unsafe extern "C" fn xp_clipping_json_page(
-    input: abi::Text,
-    cursor: &mut u64,
-    more: &mut bool,
-) -> bool {
-    let Some(root) =
-        (unsafe { input.bytes() }).and_then(|s| Value::parse(s, CLIPPING_DEPTH_LIMIT).ok())
-    else {
+#[inline(never)]
+pub(super) fn page(input: &[u8], cursor: &mut u64, more: &mut bool) -> bool {
+    let Ok(root) = Value::parse(input, CLIPPING_DEPTH_LIMIT) else {
         return false;
     };
     let Some(next) = root.member(b"cursor").uint() else {

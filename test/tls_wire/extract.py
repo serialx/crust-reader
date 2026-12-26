@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 src = Path(__file__).resolve().parents[2] / "src"
-clip = (src / "clippings/ClippingSync.cpp").read_text()
+clip = (src.parent / "test/notes/legacy/ClippingSync.cpp").read_text()
 web = (src.parent / "test/web_wire/legacy/src/network/CrossPointWebServer.cpp").read_text()
 
 

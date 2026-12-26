@@ -1,116 +1,114 @@
-//! The manual and sleep sync jobs share this synchronous transaction.
-//! No clipping service lease crosses a network call.
-use super::super::clippings_wire::{
-    xp_clipping_json_ack, xp_clipping_json_page, xp_clipping_json_upload,
-};
-use super::{
-    abi::Text, metadata, xp_clippings_p18_copy_row, xp_clippings_p18_count,
-    xp_clippings_p18_finish_deletions, xp_clippings_p18_finish_uploads, xp_clippings_p18_load,
-    xp_clippings_p18_next_deletion, xp_clippings_p18_prepare_sync, xp_clippings_p18_read_text,
-    xp_clippings_p18_unload, Record,
-};
+//! Manual and sleep sync share the store, but never hold a lease over HTTP.
+extern crate alloc;
+use super::super::clippings_wire as wire;
+use super::{abi::Text, metadata, storage, with, Record};
+use alloc::vec::Vec;
 use core::ffi::c_void;
 
-#[repr(C)]
-pub(in crate::app) struct Transport {
-    open: unsafe extern "C" fn(*mut c_void, *mut Text) -> *mut u8,
-    probe: unsafe extern "C" fn(*mut c_void, Text, bool) -> Text,
-    text: unsafe extern "C" fn(*mut c_void, usize) -> *mut u8,
-    put: unsafe extern "C" fn(*mut c_void, usize) -> Text,
-    page: unsafe extern "C" fn(*mut c_void, u64) -> Text,
-    incompatible: unsafe extern "C" fn(),
-    close: unsafe extern "C" fn(*mut c_void),
-}
+#[cfg_attr(
+    all(feature = "app-test", not(feature = "clipping-test")),
+    path = "../../../../../../test/notes/legacy/transfer.rs"
+)]
+#[cfg_attr(
+    any(not(feature = "app-test"), feature = "clipping-test"),
+    path = "client.rs"
+)]
+mod client;
+use client::Transfer;
+pub(in crate::app) use client::Transport;
 
-struct Transfer<'a> {
-    transport: &'a Transport,
-    context: *mut c_void,
-    buffer: *mut u8,
+#[inline(never)]
+fn load(path: &[u8]) -> bool {
+    with(|s| s.load(path, b"", b"", b"epub")).unwrap_or(false)
+}
+#[inline(never)]
+fn unload() {
+    with(|s| s.unload());
+}
+#[inline(never)]
+fn prepare_sync() -> bool {
+    with(|s| s.prepare_sync()).unwrap_or(false)
+}
+#[inline(never)]
+fn finish_uploads() -> bool {
+    with(|s| s.finish_uploads()).unwrap_or(false)
+}
+#[inline(never)]
+fn next_deletion(offset: &mut u32, id: &mut [u8; 65]) -> bool {
+    storage(|s| s.next_deletion(offset, id)).unwrap_or(false)
+}
+#[inline(never)]
+fn finish_deletions() -> bool {
+    storage(|s| s.finish_deletions()).unwrap_or(false)
+}
+#[inline(never)]
+fn count() -> usize {
+    metadata(|s| s.count()).unwrap_or(0)
+}
+#[inline(never)]
+fn copy_row(index: usize, out: &mut Record) -> bool {
+    metadata(|s| s.row(index).copied())
+        .flatten()
+        .is_some_and(|row| {
+            *out = row;
+            true
+        })
+}
+#[inline(never)]
+fn read_text(index: usize, out: &mut [u8]) -> Option<usize> {
+    storage(|s| s.read_into(index, out)).flatten()
 }
 
 impl Transfer<'_> {
-    fn put(&mut self, row: &Record, text: Text, deleted: bool) -> bool {
-        // The request and response share 32 KiB. Leave room for the HTTP terminator.
-        unsafe {
-            let size = xp_clipping_json_upload(self.buffer, 32 * 1024 - 1, row, text, deleted);
-            size != 0 && xp_clipping_json_ack((self.transport.put)(self.context, size), true)
-        }
+    fn put(&mut self, size: usize) -> bool {
+        size != 0 && wire::ack(self.put_request(size), true)
     }
 
-    // Commit each batch only after all its acknowledgements. A retry replays
-    // the entire unfinished batch, including any already accepted prefix.
+    // Commit only whole batches. Retry replays any already accepted prefix.
     #[inline(never)]
-    fn upload(&mut self) -> bool {
+    fn upload(&mut self, owned: &mut Vec<u8>) -> Option<()> {
         let mut offset = 0;
         let mut row = Record::default();
         loop {
-            if unsafe { xp_clippings_p18_next_deletion(&mut offset, &mut row.id) } == 0 {
-                return false;
-            }
+            next_deletion(&mut offset, &mut row.id).then_some(())?;
             if row.id[0] == 0 {
                 break;
             }
-            if !self.put(&row, Text::from_bytes(b""), true) {
-                return false;
-            }
+            let size = wire::upload(self.output(), &row, b"", true);
+            self.put(size).then_some(())?;
         }
-        if xp_clippings_p18_finish_deletions() == 0 {
-            return false;
-        }
-
+        finish_deletions().then_some(())?;
         let mut index = 0;
-        while index < xp_clippings_p18_count() {
-            if unsafe { xp_clippings_p18_copy_row(index, &mut row) } == 0 {
-                return false;
-            }
+        while index < count() {
+            copy_row(index, &mut row).then_some(())?;
             if row.pending != 0 {
-                // Size the native string from a fresh metadata read, as for readClippingText.
-                let Some(Some(length)) = metadata(|s| s.row(index as usize).map(|r| r.text_length))
-                else {
-                    return false;
-                };
-                let text = unsafe { (self.transport.text)(self.context, length.into()) };
-                let mut used = 0;
-                if unsafe { xp_clippings_p18_read_text(index, text, length.into(), &mut used) } == 0
-                {
-                    return false;
-                }
-                let quote = Text {
-                    data: text,
-                    len: used as usize,
-                };
-                if !self.put(&row, quote, false) {
-                    return false;
-                }
+                // The native reader also takes a fresh metadata lease for the size.
+                let length = metadata(|s| s.row(index).map(|r| r.text_length))??;
+                let mut short = [0; 15];
+                let (out, text) = self.buffers(&mut short, owned, length.into())?;
+                let n = read_text(index, text)?;
+                let size = wire::upload(out, &row, text.get(..n)?, false);
+                self.put(size).then_some(())?;
             }
             index += 1;
         }
-        true
+        Some(())
     }
 
-    fn run(&mut self, server: Text) -> bool {
-        let Some(server) = (unsafe { server.bytes() }) else {
-            return false;
-        };
+    fn run(&mut self, server: &[u8]) -> bool {
         let (base, http) = xp_core::sync::credentials::base_url(server);
-        let response =
-            unsafe { (self.transport.probe)(self.context, Text::from_bytes(base), http) };
-        if !unsafe { xp_clipping_json_ack(response, false) } {
-            unsafe { (self.transport.incompatible)() };
+        if !wire::ack(self.probe(base, http), false) {
+            self.incompatible();
             return false;
         }
-        if xp_clippings_p18_prepare_sync() == 0
-            || !self.upload()
-            || xp_clippings_p18_finish_uploads() == 0
-        {
+        let mut owned = Vec::new();
+        if !prepare_sync() || self.upload(&mut owned).is_none() || !finish_uploads() {
             return false;
         }
-
         let mut cursor = 0;
         let mut more = true;
         while more {
-            let page = unsafe { (self.transport.page)(self.context, cursor) };
-            if !unsafe { xp_clipping_json_page(page, &mut cursor, &mut more) } {
+            if !wire::page(self.page(cursor), &mut cursor, &mut more) {
                 return false;
             }
         }
@@ -118,32 +116,22 @@ impl Transfer<'_> {
     }
 }
 
-/// The caller lends the path and a live, exclusive transport context until return.
-/// Callbacks cannot reenter. open lends the configured URL through probe and 32 KiB
-/// until close. The text buffer lasts until resized or closed. Responses expire
-/// at the next request.
+/// Reader jobs lend the path, exclusive native slot and hash through close.
 #[no_mangle]
 pub(in crate::app) unsafe extern "C" fn xp_sync_clippings(
     path: Text,
     context: *mut c_void,
     transport: &Transport,
 ) -> bool {
-    let empty = Text::from_bytes(b"");
-    if context.is_null()
-        || unsafe { xp_clippings_p18_load(path, empty, empty, Text::from_bytes(b"epub")) } == 0
-    {
+    // SAFETY: path is borrowed from the current book until return.
+    let Some(path) = (unsafe { path.bytes() }) else {
+        return false;
+    };
+    if context.is_null() || !load(path) {
         return false;
     }
-    let mut server = empty;
-    let buffer = unsafe { (transport.open)(context, &mut server) };
-    let ok = !buffer.is_null()
-        && Transfer {
-            transport,
-            context,
-            buffer,
-        }
-        .run(server);
-    unsafe { (transport.close)(context) };
-    xp_clippings_p18_unload();
+    // SAFETY: reader open constructed this exclusive slot and lends the hash until close.
+    let ok = unsafe { client::sync(context, transport) };
+    unload();
     ok
 }

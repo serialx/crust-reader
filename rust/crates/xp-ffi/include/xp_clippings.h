@@ -48,6 +48,7 @@ typedef struct XpClippingPhysical {
   uint64_t (*identity)(void* file, uint32_t* modificationTime);
 } XpClippingPhysical;
 
+#if defined(XP_APP_TEST) && !defined(XP_CLIPPING_TEST)
 // Synchronous loan. open lends a 32 KiB request/response buffer until close,
 // including a trailing byte for NUL. Each response expires at the next request.
 // text lends a separate writable string until its next resize or close.
@@ -60,12 +61,18 @@ typedef struct {
   void (*incompatible)(void);
   void (*close)(void*);
 } XpClippingTransport;
+#else
+// ReaderSync and SyncOnSleep only pass this loan through to the transaction.
+typedef struct {
+  XpAppText hash;
+} XpClippingTransport;
+#endif
 bool xp_sync_clippings(XpAppText path, void* context, const XpClippingTransport* transport);
 
+#ifdef XP_APP_TEST
 size_t xp_clipping_json_upload(uint8_t* output, size_t capacity, const XpClippingRecord* row, XpAppText text,
                                bool deleted);
 bool xp_clipping_json_ack(XpAppText input, bool upload);
-bool xp_clipping_json_page(XpAppText input, uint64_t* cursor, bool* more);
 
 // P18 native sync compatibility. Spans are borrowed only during each call;
 // records are copied out and never point into the store's index.
@@ -82,6 +89,7 @@ uint8_t xp_clippings_p18_finish_deletions(void);
 
 // FileBrowser/BookCacheUtils (P17), WebDAV/web/sync (P18).
 uint8_t xp_clippings_p17_p18_move_book(XpAppText from, XpAppText to);
+#endif
 uint8_t xp_clippings_p17_p18_delete_for_path(XpAppText path, XpAppText kind);
 
 #ifdef __cplusplus

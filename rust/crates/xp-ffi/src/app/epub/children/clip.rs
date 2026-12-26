@@ -32,7 +32,7 @@ use xp_ui::{
 mod result;
 mod words;
 #[cfg(all(target_os = "none", not(feature = "app-test")))]
-use super::selection_render::{self, XP_CLIP_SELECTION as IO};
+use super::selection_render;
 pub(crate) use result::Selection;
 
 #[derive(Default)]
@@ -170,14 +170,14 @@ impl Clip {
             let mut context = core::mem::MaybeUninit::<[usize; 64]>::uninit();
             let storage = context.as_mut_ptr().cast();
             let mut registry = core::mem::MaybeUninit::uninit();
-            let name = (IO.directory)(storage, registry.as_mut_ptr());
+            let name = selection_render::xp_selection_directory(storage, registry.as_mut_ptr());
             let found = crate::dictionary::registry::xp_dictionary_registry(
                 registry.as_ptr(),
                 name,
                 CStr::from_ptr(name.cast()).to_bytes().len(),
                 false,
             );
-            (IO.close)(storage);
+            selection_render::xp_selection_close(storage);
             found
         }
         #[cfg(not(all(target_os = "none", not(feature = "app-test"))))]
@@ -199,7 +199,7 @@ impl Clip {
             #[cfg(all(target_os = "none", not(feature = "app-test")))]
             {
                 use xp_core::i18n::ids::*;
-                (IO.error)(
+                selection_render::xp_selection_error(
                     self.popup.as_ptr(),
                     resources.translate(STR_DICT_LOW_MEMORY).data,
                     resources.translate(STR_BACK).data,
@@ -284,7 +284,7 @@ impl Clip {
                 let (first, last) = state.bounds();
                 let span = &words[first..=last];
                 #[cfg(all(target_os = "none", not(feature = "app-test")))]
-                let low = (IO.low_memory)(span.len());
+                let low = selection_render::low_memory(self.leaves, span.len());
                 #[cfg(not(all(target_os = "none", not(feature = "app-test"))))]
                 let low = false;
                 if !low {
@@ -300,7 +300,7 @@ impl Clip {
                 {
                     use xp_core::i18n::ids::*;
                     let label = |id| resources.translate(id).data;
-                    (IO.error)(
+                    selection_render::xp_selection_error(
                         self.popup.as_ptr(),
                         label(if low {
                             STR_MEMORY_ERROR
@@ -322,13 +322,13 @@ impl Clip {
     }
     unsafe fn buttons(&self, _buttons: u8) {
         #[cfg(all(target_os = "none", not(feature = "app-test")))]
-        if (IO.buttons)(self.popup.as_ptr(), _buttons) {
+        if selection_render::xp_selection_buttons(self.popup.as_ptr(), _buttons) {
             app::request_update();
         }
     }
     unsafe fn touch(&self, _event: &mut selection::Input, _ignore: bool, _dragging: bool) {
         #[cfg(all(target_os = "none", not(feature = "app-test")))]
-        (IO.touch)(_event, _ignore, _dragging);
+        selection_render::touch(_event, _ignore, _dragging);
     }
     unsafe fn rejected(&self, input: &Input, drain: bool) -> Option<bool> {
         let (a, failed) = self.model.with(|m| (m.gate.input(input), m.gate.failed()));
@@ -444,7 +444,9 @@ impl Clip {
         ))]
         {
             super::lookup_bands::forget_options(self.parent_storage(), self.popup.as_ptr());
-            (IO.forget)(ptr::addr_of!((*self.frame.get()).commands[17]).cast());
+            selection_render::xp_selection_forget(
+                ptr::addr_of!((*self.frame.get()).commands[17]).cast(),
+            );
         }
     }
     pub(in crate::app) unsafe fn render(&self) -> bool {

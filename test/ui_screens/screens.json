@@ -16,7 +16,8 @@
     "reader-status-book", "reader-status-chapter", "reader-status-cjk", "reader-status-hidden",
     "draw-cursor", "draw-remap",
     "draw-charge-0", "draw-charge-10", "draw-charge-11", "draw-charge-40", "draw-charge-41", "draw-charge-70", "draw-charge-71", "draw-charge-99", "draw-charge-100", "draw-charge-charging",
-    "draw-title"
+    "draw-title",
+    "reader-popups", "popup-bar-only", "files-open", "library-remove", "image-cover", "percent", "percent-keypad", "draw-overlay", "draw-reader-overlay"
   ],
   "settings": {
     "language": "EN",
@@ -7050,6 +7051,529 @@
           ]
         }
       },
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-overlay",
+      "fixture": "image-siblings",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "draw-overlay-image-first",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:confirm",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "draw-overlay-image-confirmation",
+          "activity": "Confirmation",
+          "steps": [
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "overlay-saved",
+          "activity": "Confirmation",
+          "steps": [
+            "hmp:qom-set /machine/x3-keys power true",
+            "hmp:qom-set /machine/x3-keys down true",
+            "wait:0.7",
+            "hmp:qom-set /machine/x3-keys down false",
+            "hmp:qom-set /machine/x3-keys power false",
+            "wait-log:Screenshot saved to",
+            "wait:6",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "draw-overlay-image-cancelled",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:back"
+          ],
+          "replay_of": "draw-overlay-image-first"
+        },
+        {
+          "id": "draw-overlay-image-confirmation-again",
+          "activity": "Confirmation",
+          "steps": [
+            "press:confirm"
+          ],
+          "replay_of": "draw-overlay-image-confirmation"
+        },
+        {
+          "id": "draw-overlay-image-cancelled-again",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:back"
+          ],
+          "replay_of": "draw-overlay-image-first"
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-reader-overlay",
+      "fixture": "reader",
+      "rotates": true,
+      "settings": {
+        "dictionaryName": "Oracle"
+      },
+      "screens": [
+        {
+          "id": "draw-reader-overlay-reader-orientation-popup",
+          "activity": "EpubReaderMenu",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "reader-overlay-saved",
+          "activity": "EpubReaderMenu",
+          "steps": [
+            "hmp:qom-set /machine/x3-keys power true",
+            "hmp:qom-set /machine/x3-keys down true",
+            "wait:0.7",
+            "hmp:qom-set /machine/x3-keys down false",
+            "hmp:qom-set /machine/x3-keys power false",
+            "wait-log:Screenshot saved to",
+            "wait:6",
+            "wait-quiet:2"
+          ],
+          "replay_of": "draw-reader-overlay-reader-orientation-popup"
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-ota-1-theme2",
+      "fixture": "entry-upd-ota-1",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-ota-1",
+          "activity": "OtaUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-ota-2-theme2",
+      "fixture": "entry-upd-ota-2",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-ota-2",
+          "activity": "OtaUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-ota-3-theme2",
+      "fixture": "entry-upd-ota-3",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-ota-3",
+          "activity": "OtaUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-ota-4-theme2",
+      "fixture": "entry-upd-ota-4",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-ota-4",
+          "activity": "OtaUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-ota-5-theme2",
+      "fixture": "entry-upd-ota-5",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-ota-5",
+          "activity": "OtaUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-ota-6-theme2",
+      "fixture": "entry-upd-ota-6",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-ota-6",
+          "activity": "OtaUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-sd-0-theme2",
+      "fixture": "entry-upd-sd-0",
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-sd-0",
+          "activity": "SdFirmwareUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-sd-1-theme2",
+      "fixture": "entry-upd-sd-1",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-sd-1",
+          "activity": "SdFirmwareUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-sd-2-theme2",
+      "fixture": "entry-upd-sd-2",
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-sd-2",
+          "activity": "SdFirmwareUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-sd-3-theme2",
+      "fixture": "entry-upd-sd-3",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-sd-3",
+          "activity": "SdFirmwareUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-sd-4-theme2",
+      "fixture": "entry-upd-sd-4",
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-sd-4",
+          "activity": "SdFirmwareUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-sd-5-theme2",
+      "fixture": "entry-upd-sd-5",
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-sd-5",
+          "activity": "SdFirmwareUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-cache-0-theme2",
+      "fixture": "entry-upd-cache-0",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-cache-0",
+          "activity": "ClearCache",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-cache-1-theme2",
+      "fixture": "entry-upd-cache-1",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-cache-1",
+          "activity": "ClearCache",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-cache-2-theme2",
+      "fixture": "entry-upd-cache-2",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-cache-2",
+          "activity": "ClearCache",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-cache-3-theme2",
+      "fixture": "entry-upd-cache-3",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-cache-3",
+          "activity": "ClearCache",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-font-1-theme2",
+      "fixture": "entry-upd-font-1",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-font-1",
+          "activity": "FontDownload",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-font-2-theme2",
+      "fixture": "entry-upd-font-2",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-font-2",
+          "activity": "FontDownload",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-font-3-theme2",
+      "fixture": "entry-upd-font-3",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-font-3",
+          "activity": "FontDownload",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-font-4-theme2",
+      "fixture": "entry-upd-font-4",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-font-4",
+          "activity": "FontDownload",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-font-5-theme2",
+      "fixture": "entry-upd-font-5",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-font-5",
+          "activity": "FontDownload",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-font-6-theme2",
+      "fixture": "entry-upd-font-6",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-font-6",
+          "activity": "FontDownload",
+          "steps": []
+        }
+      ],
       "machines": [
         "x3"
       ]

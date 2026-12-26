@@ -44,5 +44,9 @@
   "x3-o0-d0-library-t2": "Check Library tab and group changes with three covers.",
   "x3-o2-d0-reader-status-chapter-t3": "Check inverted portrait RTL status and the bookmark refresh with RoundedRaff.",
   "x3-o0-d1-draw-charge-11-t2": "Check the first charge step with the three-cover theme.",
-  "x3-o0-d1-draw-title-t3": "Check the saved cut of the mixed-direction Home title with RoundedRaff."
+  "x3-o0-d1-draw-title-t3": "Check the saved cut of the mixed-direction Home title with RoundedRaff.",
+  "x3-o0-d1-draw-overlay-t3": "Save a viewer confirmation and cancel twice.",
+  "x3-o3-d1-draw-reader-overlay-t3": "Check a landscape BMP of a nested reader popup.",
+  "x3-o0-d0-popup-bar-only-t0": "Check the Classic progress bar when its label was refused.",
+  "x3-o0-d0-fixture-upd-ota-2-theme2": "Check the update dialog with three covers."
 }

@@ -111,6 +111,8 @@ def compare(old, new, selection=None):
                 count = sum(raw[i:i + 3] != b'\0\0\0' for i in range(0, len(raw), 3))
         if left.get('theme') != right.get('theme'):
             raise ValueError(f'Theme observation mismatch: {key}')
+        if left.get('screenshot_sha256') != right.get('screenshot_sha256'):
+            raise ValueError(f'Screenshot file mismatch: {key}')
         refresh_equal = (left['refresh_requests'] == right['refresh_requests'] and
                          left.get('controller_refreshes') == right.get('controller_refreshes') and
                          left.get('theme_trace') == right.get('theme_trace'))

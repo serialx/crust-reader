@@ -1218,7 +1218,8 @@
       "Status": ["reader-status-book", "reader-status-chapter", "reader-status-cjk", "reader-status-hidden"],
       "Input": ["draw-cursor", "draw-remap"],
       "Charge": ["draw-charge-0", "draw-charge-10", "draw-charge-11", "draw-charge-40", "draw-charge-41", "draw-charge-70", "draw-charge-71", "draw-charge-99", "draw-charge-100", "draw-charge-charging"],
-      "Title": ["draw-title"]
+      "Title": ["draw-title"],
+      "Dialogs": ["reader-popups", "popup-bar-only", "files-open", "library-remove", "image-cover", "percent", "percent-keypad", "draw-overlay", "draw-reader-overlay"]
     },
     "pending": [
       "USB mass storage",
@@ -1703,7 +1704,8 @@
       ],
       "reason": "ScreenshotUtil.cpp:47 lends the shown screen to the screenshot. app/scene/shown.rs draws and removes the border, and sends a kept screen again for popups (PopupPresentation.cpp:11). Only menu-screenshot takes a screenshot from the menu. presentation_faults.py takes one of each kind of screen and refuses the frame.",
       "groups": [
-        "menu-screenshot"
+        "menu-screenshot",
+        "draw-overlay", "draw-reader-overlay"
       ]
     },
     {
@@ -1892,7 +1894,8 @@
       ],
       "reason": "app/viewer/device.rs:26 selects the band path. device/bands.rs prepares confirmation and replay, rows.rs lends the blank and the kept image, passes.rs feeds the panel and composed.rs owns the list frame below a popup. Exercise image navigation, warm return and viewer restart.",
       "groups": [
-        "image", "image-*", "return/", "sleep/", "wake/"
+        "image", "image-*", "return/", "sleep/", "wake/",
+        "draw-overlay"
       ]
     }
   ]

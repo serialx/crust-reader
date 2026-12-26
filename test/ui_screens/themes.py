@@ -17,7 +17,8 @@ home-theme-4 fixture-opds-browse fixture-frontlight-mono fixture-frontlight-warm
 OBSERVED = {*EXPANDED, 'broken-book', 'reader', 'sleep-overlay-image',
             'transfer', 'clippings', 'library', 'qr', 'dictionary-pages', 'home-cold-covers',
             'image-navigation', 'xtc', 'xtc-gray', 'reader-status-book', 'reader-status-chapter',
-            'reader-status-cjk', 'reader-status-hidden'}
+            'reader-status-cjk', 'reader-status-hidden', 'reader-popups', 'popup-bar-only',
+            'files-open', 'library-remove', 'image-cover', 'percent', 'percent-keypad'}
 # With Grid (4) injected, these send the same bytes and write the same files as with
 # Lyra on a C3. Every reader of the raw value treats both alike there. The other
 # families show or save the value. test_theme_repeats.py checks the readers.
@@ -81,7 +82,8 @@ def declared(suite, themes=None):
 def initial(group):
     if 'theme' in group:
         return group['theme']
-    if group['id'] in OBSERVED or group['id'].startswith('draw-'):
+    update = group['id'].startswith('fixture-upd-') and group['id'].endswith('-theme2')
+    if update or group['id'] in OBSERVED or group['id'].startswith('draw-'):
         value = group.get('settings', {}).get('uiTheme', DEFAULT)
         return DEFAULT if value == 4 else value  # The C3 enum loader rejects 4.
     return None

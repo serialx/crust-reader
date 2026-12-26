@@ -29,12 +29,15 @@ class SelectionTests(unittest.TestCase):
         self.guards = json.loads((plan.HERE / 'guards.json').read_text())
 
     def test_fixed_actions_and_inventory(self):
-        self.assertEqual(len(self.guards), 46)
+        self.assertEqual(len(self.guards), 50)
         self.assertTrue(all(self.guards.values()))
         self.assertTrue(self.guards.keys() <= self.all)
-        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 90 + 1 + 4 + 4 + 4 + 32 + 4 + 4 + 20 + 8 - REPEATS + 332)
+        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 90 + 1 + 4 + 4 + 4 + 32 + 4 + 4 + 20 + 8 - REPEATS + 512)
         for family, count in [('launch/', 150), ('complete/', 4), ('update/', 312), ('sleep/', 152), ('wake/', 216)]:
             self.assertEqual(len(self.index[family]), count)
+        self.assertIn('x3-o0-d0-fixture-upd-ota-2-theme2', self.all)
+        self.assertNotIn('x4-o0-d0-fixture-upd-ota-2-theme2', self.all)
+        self.assertFalse(any(n.endswith('-theme2') for n in self.index['update/']))
         for orientation in range(4):
             self.assertTrue(any(f'-o{orientation}-' in n for n in self.guards))
         for theme in (0, 2, 3, 4):

@@ -45,6 +45,15 @@ class ThemeTests(unittest.TestCase):
                     self.assertNotIn('theme', group)
             self.assertCountEqual(found, expected, name)
 
+    def test_updates_have_three_cover_counterparts(self):
+        groups = {g['id']: g for g in self.suite['groups']}
+        for name, g in groups.items():
+            if name.startswith('fixture-upd-') and name.endswith('-theme1'):
+                counterpart = groups[name[:-1] + '2']
+                self.assertEqual(counterpart, dict(g, id=name[:-1] + '2', machines=['x3'],
+                                                  settings=dict(g['settings'], uiTheme=2)))
+                self.assertEqual(initial(counterpart), 2)
+
     def test_every_group_can_be_selected(self):
         cases = declared_cases(self.suite, {'themes': list(range(5))})
         for g in self.suite['groups']:

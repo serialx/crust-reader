@@ -396,6 +396,14 @@ class SelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Invalid selection'):
             compare(self.a, self.b, {'groups': ['typo']})
 
+    def test_screenshot_mismatch_with_identical_panel(self):
+        self.screen['screenshot_sha256'] = '0' * 64
+        save(self.a / 'manifest.json', self.meta)
+        self.screen['screenshot_sha256'] = '1' * 64
+        save(self.b / 'manifest.json', self.meta)
+        with self.assertRaisesRegex(ValueError, 'Screenshot file mismatch'):
+            compare(self.a, self.b, self.selection)
+
     def test_startup_home_mode_change(self):
         self.screen['startup']['refresh_requests'] = ['full']
         save(self.b / 'manifest.json', self.meta)

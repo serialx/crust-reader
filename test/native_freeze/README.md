@@ -1,0 +1,98 @@
+# Native owner transcripts
+
+The reference files under frozen are J5D (49353873c). They are deliberately
+independent of the live source. Keep them fixed when replacing a native path.
+The runner builds separate programs, feeds them the same cases, and compares
+the complete output, including binary data in hex. No reference is taken from
+the current worktree during a run. The extractor uses names and declaration
+boundaries. A removed boundary requires wiring the new implementation into
+the candidate before the port lands.
+
+## DictionaryNativeFreeze
+
+Run from the repository root with a C++20 compiler with AddressSanitizer.
+
+    python3 test/native_freeze/freeze.py dict --build build/dict-freeze
+
+An optional --archive selects an existing notes-test,sd-font-catalog host
+archive. The default builds one separately. Both programs use the same Rust
+engine and vocabulary writer. This comparison protects changes to their
+native callers. Keep dictionary_engine, notes, reader_definition_owner and
+dictionary_ui for independent Rust policy, navigation and painter checks.
+
+* R freezes discovery, sorting and resolution for D1. The same simulated card
+  gives stable enumeration, including byte ties, independently of disk case.
+* L freezes the D2 dictionary descriptors, lookup, sample files and output
+  loans. The fixture generator uses only the public UI Oracle and synthetic
+  in-memory data. A sweep visits each fallible attempt on the normal path of
+  the small registry, plural alias, compressed lookup, HTML normalization and
+  nested session. The fake logs exact read bytes, attempted writes, short
+  writes, handle IDs, live handles at yields and surviving output files.
+  C++ fallible factories and Rust heap requests are distinct attempts.
+* T drives the D2–D4 native lifecycle in the caller's order, including the
+  real vocabulary writer with deterministic clock and ID, payload transfer,
+  candidate failure and relookup on Back. It also exercises page capacity,
+  normalized HTML, language breaks, inline and popup metrics. It uses a
+  minimal Page with the real trailing arena contract. It scripts navigation
+  at the native boundary. It does not parse a whole chapter or drive buttons.
+  ASan quarantines freed allocations and fills them with 0xdd. Page release
+  records the bytes and poisons the arena. Check moved ownership, release,
+  and first divergence on changed order, sample, title, clear or append.
+
+When landing a Rust port, keep the old entry points and their support code
+in the reference binary only. A source extraction failure or crash is a
+test failure. A planted difference must compile, run and produce a mismatch.
+
+## ReaderNativeFreeze
+
+Use the repository host build, pinned Rust 1.99.1 and the pinned FreeInk SDK.
+Here `host` is an already configured CMake test directory. Building the host
+archive once also supplies the matching xp-core dependency for the parser.
+
+    export RUSTUP_TOOLCHAIN=1.99.1 RUSTC_BOOTSTRAP=1 CARGO_BUILD_JOBS=4
+    cmake --build "$host" --target xp_ffi_host_build --parallel 4
+    ctest --test-dir "$host" -R '^ReaderNativeFreeze$' -V --no-tests=error
+
+The direct command uses the same app-test and sd-font-catalog archive.
+
+    python3 test/native_freeze/freeze.py reader --build "$host/native-freeze" \
+      --archive "$host/xp-ffi-host-target/$(rustc -vV | awk '/^host:/{print $2}')/release/libxp_ffi.a"
+
+The frozen sources come from J5D at 49353873c, unchanged in the dictionary
+parent abd647e80. Only the selected declarations are copied. The fixture
+opens private state, omits target pointer-size assertions and limits the
+text settings switch to constructing and releasing storage. Both programs
+mark logical clears and transfers in temporary copies. Each host allocation
+under observation gets a sequence number. Releases use that number. The
+transcript compares host sizes within a run and never records addresses.
+The reference stays fixed when the candidate moves to Rust.
+
+* **M** exercises selection, sync and account layouts, Files flags and
+  labels, XTC status and chapters, and boot dimensions. Five synthetic
+  themes, four orientations and independent touch, icon and extension flags
+  drive the native samplers. The trace includes refresh-only requests and
+  the bytes of each layout field, excluding compiler padding. The faults
+  shift a header and skip, repeat or delay a refresh.
+* **P** exercises the EPUB popup leaves, resident option table, selection
+  masks, Files and Library choices and the settings owners. The real SDK
+  interaction buffer and Rust host painter produce hit generations, text
+  commands, labels and lossless runs of the geometry plane. The fixture
+  models the resident two-block saved dialog through the native loans.
+  It replays after selection and orientation change. The app-test painter
+  does not link the device-only saved dialog code. Faults shift a row,
+  scroll an older viewport, confirm before closing, omit a dismissal and
+  add an input. The allocation sweep covers the reader, Files with Library,
+  and text settings separately.
+* **U** runs the shared two-pass Rust parser against generated manifests
+  in a fake file and the native catalogue under a traced recursive lock.
+  It compares reads, close and removal, packed strings, families, files,
+  group membership, both All predicates, dirty and clean row loans, status
+  changes and releases. The faults change an All index, skip or delay a
+  status change, clear twice and reverse the final buffer release order.
+  The canvas uses the SDK list item. No network or partition is involved.
+
+Host vector growth can throw. The U sweep injects these refusals directly
+in C++, away from Rust frames. Only fallible factories return a refusal
+through the parser. This checks native cleanup and ordering on the host.
+It does not predict an embedded allocator's policy. Keep the independent
+Rust painter, manifest and update flow checks when changing those owners.

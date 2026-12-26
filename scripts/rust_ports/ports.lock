@@ -1,4 +1,4 @@
-App.book_open xp_book_epub_key
+App.book_open xp_book_use_current
 App.icon_draw xp_ui_plan_image
 App.icon_draw xp_ui_plan_shape
 App.polygon_draw xp_ui_plan_shape

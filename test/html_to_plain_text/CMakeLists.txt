@@ -15,3 +15,11 @@ target_link_libraries(HtmlToPlainTextTest PRIVATE
 )
 
 gtest_discover_tests(HtmlToPlainTextTest)
+
+add_executable(DictionaryPlainParity ../dictionary_engine/plain.cpp
+  ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp)
+target_include_directories(DictionaryPlainParity PRIVATE ${REPO_ROOT}/src/util ${REPO_ROOT}/lib/Epub)
+target_link_libraries(DictionaryPlainParity PRIVATE crosspoint_test_common)
+target_compile_options(DictionaryPlainParity PRIVATE -UNDEBUG)
+add_test(NAME DictionaryPlainParity COMMAND ${Python3_EXECUTABLE}
+  ${REPO_ROOT}/test/dictionary_engine/public.py $<TARGET_FILE:DictionaryPlainParity>)

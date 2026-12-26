@@ -76,8 +76,22 @@ def data_for(a, b):
                 sites.append(pc(i))
             why = f"XpDictionaryDefinition callback at offset {slot}, initialized by Dictionary::definitionResources."
         elif a == "xp_dictionary_open" or a.endswith("::lifecycle::sidecar"):
+            base = 112
             if a == "xp_dictionary_open":
                 reg, offset, field = "a1", 176, "XpDictionaryOpen.allocate"
+            elif any(op.endswith("addi\ta3,sp,152") for op in lines):
+                # Inlining the scan moves the table supplied to indexResources.
+                # Its context, start and finish still occupy offsets 0, 60 and 64.
+                init, = [j for j, op in enumerate(lines) if op.endswith("addi\ta3,sp,152")]
+                assert lines[init - 1].endswith("addi\ta2,sp,56")
+                assert lines[init + 1].endswith("jalr\ta4")
+                base = 152
+                if "XpDictionaryScan const*" in b:
+                    reg, offset, field = "a3", base + 64, "XpDictionaryIndex.finish"
+                else:
+                    reg, offset, field = "a3", base + 60, "XpDictionaryIndex.start"
+                if not any(op.endswith("lw\ta0,152(sp)") for op in lines[max(0, i - 7):i]):
+                    continue
             elif "XpDictionaryScan const*" in b:
                 reg, offset, field = "a4", 176, "XpDictionaryIndex.finish"
             else:
@@ -86,7 +100,7 @@ def data_for(a, b):
                 f"lw\t{reg},{offset}(sp)" in op for op in lines[max(0, i - 7):i]
             ):
                 sites.append(pc(i))
-            why = f"{field} in the native resource table at sp+112, loaded from sp+{offset}."
+            why = f"{field} in the native resource table at sp+{base}, loaded from sp+{offset}."
         elif "::emit_page::<" in a and b.endswith("ReaderServices>::complete"):
             if line.endswith("jalr\ta4") and any("lw\ta4,48(a1)" in op for op in lines[max(0, i - 6):i]):
                 sites.append(pc(i))
@@ -135,6 +149,21 @@ def data_for(a, b):
             if line.endswith("jalr\ta3") and "lw\ta3,4(a1)" in three:
                 sites.append(pc(i))
             elif line.endswith("jalr\ta4") and "lw\ta4,4(a3)" in lines[i-4] and "lw\ta0,0(a3)" in lines[i-5]:
+                sites.append(pc(i))
+            elif line.endswith("jalr\ts6"):
+                # The borrowed File can keep the read slot in s6 across rows.
+                # Prove both the hoisted load and the outlined argument shuffle.
+                saved, = [j for j, op in enumerate(lines[:i]) if op.endswith("mv\ts1,a0")]
+                assert lines[saved + 1].endswith("lw\ts2,0(a0)")
+                read, = [j for j, op in enumerate(lines[:i]) if op.endswith("lw\ts6,4(s1)")]
+                assert saved + 1 < read
+                for reg, start, stop in (("s1", saved, read), ("s2", saved + 1, i), ("s6", read, i)):
+                    assert not any(re.search(rf"\b[a-z.]+\s+{reg},", op) for op in lines[start + 1:stop])
+                shuffle = re.search(r"jal\st0,[0-9a-f]+ <(OUTLINED_FUNCTION_\d+)>$", lines[i - 1])
+                assert shuffle
+                assert [op.split("\t", 2)[-1] for op in body(shuffle[1])] == [
+                    "mv\ta2,a0", "mv\ta3,a1", "mv\ta0,s2", "mv\ta1,a2", "mv\ta2,a3", "jr\tt0",
+                ]
                 sites.append(pc(i))
             elif line.endswith("jalr\ts7"):
                 # The release ELF hoists file->read into s7 before scanning its 128-byte rows.

@@ -23,7 +23,7 @@ const BYTES: usize = 191;
 const WORDS: usize = (BYTES + 1) / 2;
 
 impl SelectionLine {
-    fn span<'a>(&self, text: &'a [u8]) -> Option<&'a [u8]> {
+    pub(super) fn span<'a>(&self, text: &'a [u8]) -> Option<&'a [u8]> {
         let bytes = text
             .get(self.start as usize..)?
             .get(..usize::from(self.len).min(BYTES))?;

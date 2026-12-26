@@ -3,16 +3,20 @@ use xp_core::utf8::fitting_prefix;
 const TOKEN_LIMIT: usize = 191;
 const HEADWORD: u8 = 1;
 
-fn tag_end(tag: &[u8]) -> Option<usize> {
-    let first = *tag.get(1)?;
+pub fn tag_start(tag: &[u8]) -> bool {
+    tag.get(1)
+        .is_some_and(|&first| first.is_ascii_alphabetic() || matches!(first, b'/' | b'!' | b'?'))
+}
+
+pub fn tag_end(tag: &[u8]) -> Option<usize> {
+    if !tag_start(tag) {
+        return None;
+    }
     if tag.starts_with(b"<!--") {
         return tag[4..].windows(3).position(|w| w == b"-->").map(|i| i + 6);
     }
-    if !first.is_ascii_alphabetic() && !matches!(first, b'/' | b'!' | b'?') {
-        return None;
-    }
     let mut quote = 0;
-    for (i, &b) in tag.iter().enumerate() {
+    for (i, &b) in tag.iter().enumerate().skip(1) {
         if quote != 0 {
             if b == quote {
                 quote = 0;
@@ -96,6 +100,14 @@ fn line_break(bytes: &mut [u8], mut n: usize, count: usize) -> usize {
 /// Compact HTML in place. Each replacement fits in the bytes already consumed.
 #[inline(never)]
 pub fn compact(bytes: &mut [u8], named: fn(&[u8]) -> Option<&'static [u8]>) -> usize {
+    compact_marked(bytes, HEADWORD, named)
+}
+
+pub fn compact_marked(
+    bytes: &mut [u8],
+    marker: u8,
+    named: fn(&[u8]) -> Option<&'static [u8]>,
+) -> usize {
     let (mut i, mut n) = (0, 0);
     while i < bytes.len() {
         let c = bytes[i];
@@ -106,7 +118,7 @@ pub fn compact(bytes: &mut [u8], named: fn(&[u8]) -> Option<&'static [u8]>) -> u
                     n = line_break(bytes, n, count);
                 }
                 if heading {
-                    bytes[n] = HEADWORD;
+                    bytes[n] = marker;
                     n += 1;
                 }
                 i += end + 1;

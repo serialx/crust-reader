@@ -161,6 +161,19 @@ void compressedLookup() {
   stored("/.crosspoint/dict.tmp");
 }
 int main(int argc, char** argv) {
+  if (argc == 2 && std::string(argv[1]) == "--short-stem") {
+    fixture();
+    std::string idx;
+    entry(idx, "e", 0, 5);
+    put("/dictionaries/Demo/test.idx", idx);
+    files.erase("/dictionaries/Demo/test.syn");
+    Dictionary d;
+    if (!d.open("Demo") || !d.buildIndex(nullptr, nullptr, nullptr)) return 1;
+    lookup(d, "e");
+    lookup(d, "ed");
+    lookup(d, "eed");
+    return 0;
+  }
   if (argc == 2 && std::string(argv[1]) == "--compressed") {
     compressedLookup();
     return 0;

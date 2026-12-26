@@ -6,7 +6,7 @@ use super::redraw::{self, Decoration, LookupNotice, Recipe, Rows, Sample};
 use super::*;
 use crate::app::epub::status_paint::prepared::Alphabet;
 use alloc::boxed::Box;
-use core::{mem::MaybeUninit, ptr::NonNull};
+use core::ptr::NonNull;
 use xp_core::glyph::Surface;
 use xp_ui::{
     dictionary::{definition, view},
@@ -14,7 +14,7 @@ use xp_ui::{
 };
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Style {
     band: Rect,
     inset: i16,
@@ -25,30 +25,105 @@ struct Style {
     left: u8,
     centered: u8,
     percentage: u8,
+    clock: bool,
+    twelve_hour: bool,
     font: i32,
 }
 extern "C" {
+    fn xp_native_definition_band_begin(
+        payload: *const PayloadStorage,
+        page: i32,
+        body: *mut abi::Text,
+    ) -> *mut c_void;
+    fn xp_native_definition_band_arena(frame: *mut c_void, size: usize) -> *mut u8;
     fn xp_native_definition_band_prepare(
+        frame: *mut c_void,
         payload: *const PayloadStorage,
         header: Rect,
         page: i32,
         pages: i32,
-        font: i32,
         style: *mut Style,
-        body: *mut abi::Text,
-    ) -> *mut c_void;
+    ) -> bool;
     fn xp_native_definition_band_own_title(frame: *mut c_void) -> bool;
     fn xp_native_definition_band_drop(frame: *mut c_void);
     fn xp_native_definition_band_title(frame: *mut c_void);
-    fn xp_native_definition_band_sample(
-        frame: *mut c_void,
-        percent: *mut u16,
-        charging: *mut bool,
-        clock: *mut u8,
-    );
     fn xp_native_definition_band_battery(frame: *mut c_void, x: i16, percent: u16, charging: bool);
 }
 struct Native(NonNull<c_void>);
+impl Native {
+    fn begin(
+        owner: &super::super::definition_owned::DefinitionSession,
+        page: i32,
+    ) -> Option<(Self, abi::Text)> {
+        let mut body = abi::Text::from_bytes(&[]);
+        // SAFETY: the locked session retains the styled page until the current presentation ends.
+        let frame =
+            unsafe { xp_native_definition_band_begin(owner.payload.get(), page, &mut body) };
+        Some((Self(NonNull::new(frame)?), body))
+    }
+    fn prepare(
+        &mut self,
+        owner: &super::super::definition_owned::DefinitionSession,
+        rect: Rect,
+        page: i32,
+        pages: i32,
+    ) -> Option<Style> {
+        let mut style = Style::default();
+        let frame = self.0.as_ptr();
+        let slot = owner.payload.get();
+        // SAFETY: the frame and locked slot remain live and style is exclusively borrowed.
+        unsafe { xp_native_definition_band_prepare(frame, slot, rect, page, pages, &mut style) }
+            .then_some(style)
+    }
+    #[inline(never)]
+    fn plain(
+        &mut self,
+        text: &[u8],
+        lines: &[super::super::definition_physical::SelectionLine],
+        per_page: i32,
+        page: i32,
+        leaves: &XpEpubLeaves,
+        height: impl FnOnce() -> i32,
+    ) -> Option<abi::Text> {
+        use super::super::definition_runs::{encode, Error};
+        use crate::app::epub::{book_owner::log, page_owner::Page};
+        use xp_core::page;
+        let encoded = encode(text, lines, per_page, page, height)
+            .map_err(|error| match error {
+                Error::Invalid => (),
+                Error::Buffer(size) => log::message(
+                    leaves,
+                    1,
+                    b"PGE",
+                    format_args!("OOM: line page buffer {} bytes", size),
+                ),
+                Error::Line(size) => log::message(
+                    leaves,
+                    1,
+                    b"PGE",
+                    format_args!("Line page exceeds {} byte buffer or has invalid data", size),
+                ),
+            })
+            .ok()?;
+        let size = page::inspect(&encoded).ok()?.arena_size;
+        // SAFETY: this frame owns the initialized arena until Drop.
+        let raw = unsafe { xp_native_definition_band_arena(self.0.as_ptr(), size) };
+        let Some(data) = NonNull::new(raw) else {
+            log::message(
+                leaves,
+                1,
+                b"PGE",
+                format_args!("Deserialization failed: could not allocate Page"),
+            );
+            return None;
+        };
+        // SAFETY: success lends size initialized bytes. No other view exists during decode.
+        let arena = unsafe { slice::from_raw_parts_mut(data.as_ptr(), size) };
+        page::decode(&encoded, 0, arena).ok()?;
+        Page::validate_arena(arena).ok()?;
+        Some(abi::Text::from_bytes(arena))
+    }
+}
 impl Drop for Native {
     fn drop(&mut self) {
         unsafe { xp_native_definition_band_drop(self.0.as_ptr()) };
@@ -246,12 +321,19 @@ impl Header {
         labels.map_or(Some(()), |labels| labels.finish())
     }
     pub(super) unsafe fn sample(&mut self, leaves: &XpEpubLeaves, scratch: &Buffer) {
-        xp_native_definition_band_sample(
-            self.native.as_ptr(),
-            &mut self.percent,
-            &mut self.charging,
-            self.clock.as_mut_ptr(),
-        );
+        // The reader's battery-first phase samples USB after the percentage,
+        // then the optional clock, without capturing fresh layout facts.
+        let mut facts = xp_ui::reader::status::Facts {
+            show_battery: 1,
+            clock_mode: self.style.clock.into(),
+            clock_available: self.style.clock.into(),
+            clock_12h: self.style.twelve_hour.into(),
+            ..Default::default()
+        };
+        (leaves.status_facts)(&mut facts, crate::app::epub::abi::StatusPhase::XtcCommit);
+        self.percent = facts.battery_percent;
+        self.charging = facts.charging != 0;
+        self.clock[..9].copy_from_slice(&facts.clock);
         self.raster_sample(leaves, scratch);
     }
     unsafe fn raster_sample(&mut self, leaves: &XpEpubLeaves, scratch: &Buffer) {
@@ -397,19 +479,30 @@ unsafe fn prepare_input(
     {
         return None;
     }
-    let font = leaves.settings(resources.font_owner, true).font;
-    let mut style = MaybeUninit::uninit();
-    let mut body = abi::Text::from_bytes(&[]);
+    let settings = leaves.settings(resources.font_owner, true);
+    let font = settings.font;
     let layout_pixels = PixelCheck::begin(resources.font_owner.get().cast())?;
-    let native = Native(NonNull::new(xp_native_definition_band_prepare(
-        owner.payload.get(),
-        title.rect,
-        state.page,
-        state.pages,
-        font,
-        style.as_mut_ptr(),
-        &mut body,
-    ))?);
+    let (mut native, mut body) = Native::begin(owner, state.page)?;
+    if body.data.is_null() {
+        let view = (owner.physical.selection_view)(owner.payload.get());
+        let lines = if view.count == 0 {
+            &[][..]
+        } else {
+            slice::from_raw_parts(view.lines, view.count)
+        };
+        let text = view.text.bytes()?;
+        body = native.plain(text, lines, view.per_page, state.page, leaves, || {
+            let engine = xp_core::textm::native::Engine::new(
+                crate::font_registry::xp_font_registry_provider(resources.font_owner.get()),
+            );
+            let compression = crate::settings::xp_setting_line_compression(
+                settings.font_family.len != 0,
+                settings.line_spacing,
+            );
+            xp_core::textm::compressed_line_height(&engine.face(font), compression)
+        })?;
+    }
+    let style = native.prepare(owner, title.rect, state.page, state.pages)?;
     layout_pixels.finish()?;
     if body.data.is_null() {
         return None;
@@ -417,7 +510,7 @@ unsafe fn prepare_input(
     Some((
         native,
         PageInput {
-            style: style.assume_init(),
+            style,
             bytes: body,
             font,
             x: i32::from(body_cmd.rect.x),

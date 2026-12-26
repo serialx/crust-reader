@@ -56,6 +56,12 @@ def main():
                str(ROOT / 'lib/Epub/Epub/CjkBreaks.cpp'), str(ROOT / 'lib/Utf8/Utf8.cpp'),
                str(ROOT / 'lib/InflateReader/InflateReader.cpp'), *rust_link_flags(), '-o', str(binary)]
     subprocess.run(command, check=True)
+    if not args.compressed:
+        # A suffix must be shorter than the word. The second trial for -ed
+        # must not let the bare suffix resolve to an entry for 'e'.
+        probes = subprocess.check_output([binary, '--short-stem'], text=True)
+        hits = [line.split()[1:3] for line in probes.splitlines() if line.startswith('lookup ')]
+        assert hits == [['e', '1'], ['ed', '0'], ['eed', '1']], hits
     run = [binary] + (['--compressed'] if args.compressed else [])
     result = subprocess.check_output(run)
     (args.build / 'actual.txt').write_bytes(result)

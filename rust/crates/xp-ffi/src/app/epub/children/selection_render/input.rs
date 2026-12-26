@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): Mapped input, the renderer and the dictionary popup belong to C++.
 use super::Owner;
 use crate::app::epub::abi::{XpEpubHeap, XpEpubLeaves};
 use xp_ui::dictionary::selection::Input;

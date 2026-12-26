@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The dictionary lends C++ string views, a HalFile and HAL services.
 //! The dictionary owns the text and the stack HalFile for one synchronous append.
 extern crate alloc;
 use crate::app::abi::Text;

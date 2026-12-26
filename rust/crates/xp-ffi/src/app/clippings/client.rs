@@ -1,9 +1,9 @@
+// SAFETY(unsafe_code): The SDK owns the HTTP session, credential headers and scratch buffer.
 //! The reader lends the document hash and a slot for the SDK client.
 //! The request buffer must be returned before unloading the book.
-extern crate alloc;
 use super::{c_void, Text};
-use alloc::vec::Vec;
 use core::ffi::{c_char, CStr};
+use core::ptr::NonNull;
 
 #[repr(C)]
 pub(in crate::app) struct Transport {
@@ -34,13 +34,11 @@ extern "C" {
 pub(super) struct Transfer<'a> {
     slot: &'a mut Slot,
     hash: Text,
-    pub(super) buffer: *mut u8,
-    quote: Vec<u8>,
+    buffer: NonNull<u8>,
 }
 
 impl Drop for Transfer<'_> {
     fn drop(&mut self) {
-        self.quote = Vec::new();
         // SAFETY: each emplaced resource set is reset exactly once, even on open failure.
         unsafe { xp_clip_close(self.slot) }
     }
@@ -52,13 +50,18 @@ pub(super) unsafe fn sync(context: *mut c_void, document: &Transport) -> bool {
     let mut server = Text::from_bytes(b"");
     // SAFETY: server is initialized by the reader while the slot is live.
     let buffer = unsafe { xp_clip_open(slot, &mut server) };
+    let Some(buffer) = NonNull::new(buffer) else {
+        // SAFETY: open emplaces resources even on failure.
+        unsafe { xp_clip_close(slot) };
+        return false;
+    };
     let mut transfer = Transfer {
         slot,
         hash: document.hash,
         buffer,
-        quote: Vec::new(),
     };
-    !buffer.is_null() && transfer.run(server)
+    // SAFETY: the store lends the server name through the probe.
+    unsafe { server.bytes() }.is_some_and(|server| transfer.run(server))
 }
 
 fn error(message: &CStr) {
@@ -67,22 +70,16 @@ fn error(message: &CStr) {
 }
 
 impl Transfer<'_> {
-    pub(super) fn text(&mut self, n: usize) -> *mut u8 {
-        self.quote.clear();
-        let capacity = self.quote.capacity().max(15);
-        let reserve = if n > capacity { n.max(capacity * 2) } else { n };
-        if self.quote.try_reserve_exact(reserve).is_err() {
-            return core::ptr::null_mut();
-        }
-        self.quote.resize(n, 0);
-        self.quote.as_mut_ptr()
+    pub(super) fn output(&mut self) -> &mut [u8] {
+        // SAFETY: the SDK lends 32 KiB exclusively between requests. Leave room for NUL.
+        unsafe { core::slice::from_raw_parts_mut(self.buffer.as_ptr(), 32 * 1024 - 1) }
     }
 
     pub(super) fn incompatible(&self) {
         error(c"Clipping sync requires a compatible crosspoint-sync server");
     }
 
-    pub(super) fn probe(&mut self, base: &[u8], http: bool) -> Text {
+    pub(super) fn probe(&mut self, base: &[u8], http: bool) -> &[u8] {
         let parts = [
             Text::from_bytes(if http { b"http://" } else { b"" }),
             Text::from_bytes(base),
@@ -94,7 +91,7 @@ impl Transfer<'_> {
         self.request(b"?cursor=0&limit=1&format=reader", 0)
     }
 
-    pub(super) fn page(&mut self, mut cursor: u64) -> Text {
+    pub(super) fn page(&mut self, mut cursor: u64) -> &[u8] {
         const QUERY: &[u8] = b"?limit=1&format=reader&cursor=";
         let mut suffix = [0; QUERY.len() + 20];
         let mut i = suffix.len();
@@ -111,12 +108,12 @@ impl Transfer<'_> {
         self.request(&suffix[start..], 0)
     }
 
-    pub(super) fn put_request(&mut self, n: usize) -> Text {
+    pub(super) fn put_request(&mut self, n: usize) -> &[u8] {
         self.request(b"", n)
     }
 
-    fn request(&mut self, suffix: &[u8], payload: usize) -> Text {
-        let empty = Text::from_bytes(b"");
+    fn request(&mut self, suffix: &[u8], payload: usize) -> &[u8] {
+        let empty: &[u8] = &[];
         // SAFETY: the SDK copies the suffix before returning, without retaining Rust data.
         if !unsafe { xp_clip_begin(self.slot, Text::from_bytes(suffix)) } {
             error(c"Invalid sync URL");
@@ -149,11 +146,10 @@ impl Transfer<'_> {
             unsafe { xp_clip_log(core::ptr::null(), status, complete) };
             return empty;
         }
-        // SAFETY: the response sink always leaves one byte for the terminator.
-        unsafe { self.buffer.add(received).write(0) };
-        Text {
-            data: self.buffer,
-            len: received,
-        }
+        // SAFETY: the SDK initialized this prefix and left one byte for NUL.
+        let response =
+            unsafe { core::slice::from_raw_parts_mut(self.buffer.as_ptr(), received + 1) };
+        response[received] = 0;
+        &response[..received]
     }
 }

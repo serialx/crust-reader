@@ -14,3 +14,6 @@ target_include_directories(StorageReplacement PRIVATE ${hardware}/SDCardManager/
   ${hardware}/SDCardManager/include)
 target_compile_options(StorageReplacement PRIVATE -UNDEBUG)
 add_test(NAME storage_replacement COMMAND StorageReplacement)
+
+add_test(NAME x3_gauge_overlap COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/gauge/run.py
+  ${CMAKE_CXX_COMPILER})

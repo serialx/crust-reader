@@ -32,6 +32,8 @@ pub struct Measured {
     pub orientation: u8,
     pub show_percent: bool,
     pub touch: bool,
+    pub clock_enabled: bool,
+    pub twelve_hour: bool,
 }
 
 pub struct Content {
@@ -164,6 +166,19 @@ impl Measured {
 }
 
 impl Layout {
+    /// A definition is admitted only if the title cannot overlap the live
+    /// status strip. Its usable width must be independent of the sample.
+    pub fn detached(&self, facts: &Measured) -> Option<(Rect, i16)> {
+        let mut r = self.panel.rect;
+        let title = self.title.rect;
+        if (title.h - facts.line) / 2 + title.y - r.y < 20 {
+            return None;
+        }
+        r.x += facts.left;
+        r.w -= facts.left + facts.right;
+        Some((r, r.x + r.w - self.x))
+    }
+
     /// A Library frame publishes enabled controls in the same order it drew them.
     pub fn hits(&self, facts: &Measured, mut publish: impl FnMut(u8, Rect)) {
         for (action, area) in [(6, self.back), (4, self.search), (5, self.refresh)] {
@@ -284,4 +299,61 @@ fn touch_rect(mut r: Rect, bounds: Rect, minimum: i16) -> Rect {
         r.h = bounds.y + bounds.h - r.y;
     }
     r
+}
+
+/// The native 16-byte counter holds at most fifteen bytes and a terminator.
+pub fn page_counter(buf: &mut [u8; 16], page: i32, pages: i32) -> &[u8] {
+    let mut n = 0;
+    if pages > 1 {
+        let mut put = |b| {
+            if n < 15 {
+                buf[n] = b;
+                n += 1;
+            }
+        };
+        for (part, value) in [page.max(0).saturating_add(1), pages]
+            .into_iter()
+            .enumerate()
+        {
+            if part != 0 {
+                put(b'/');
+            }
+            let mut divisor = 1;
+            while divisor <= value / 10 {
+                divisor *= 10;
+            }
+            while divisor != 0 {
+                put(b'0' + (value / divisor % 10) as u8);
+                divisor /= 10;
+            }
+        }
+    }
+    buf[n] = 0;
+    &buf[..n]
+}
+
+/// A definition burns the sampled icon into both possible backgrounds.
+pub fn battery_ink(
+    x: i32,
+    y: i32,
+    percent: u16,
+    charging: bool,
+    mut fill: impl FnMut(i32, i32, i32, i32, bool),
+) {
+    fill(x, y, 16, 1, true);
+    fill(x, y + 11, 16, 1, true);
+    fill(x, y + 1, 1, 10, true);
+    fill(x + 15, y + 1, 1, 10, true);
+    fill(x + 16, y + 3, 2, 6, true);
+    let w = i32::from(percent.min(100)) * 12 / 100;
+    fill(x + 2, y + 2, if charging { w.max(10) } else { w }, 8, true);
+    if charging {
+        for (row, bits) in super::BOLT.into_iter().enumerate() {
+            for i in 0..5 {
+                if bits & (128 >> i) != 0 {
+                    fill(x + 5 + i, y + 2 + row as i32, 1, 1, false);
+                }
+            }
+        }
+    }
 }

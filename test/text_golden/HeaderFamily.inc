@@ -185,6 +185,14 @@ static void run(TextProfile profile) {
           xp_native_definition_band_title(&frame);
           XpLibraryHeader none{};
           std::printf("title %016llx\n", (unsigned long long)fingerprint(none));
+          if (compareRust) {
+            const auto ink = headerPanel.pixels;
+            headerPanel.pixels.fill(0x69);
+            auto target = makeUiTarget(renderer);
+            replayHeader(renderer, target, kind, c.rect, clip, HeaderSample{}, payload.slots[0].headword.c_str(),
+                         pages > 1 ? frame.counter : nullptr, false, -3, false, [](int, XpUiRect) { std::abort(); });
+            assert(ink == headerPanel.pixels);
+          }
           for (int background : {0, 255}) {
             for (bool charging : {false, true}) {
               for (int level : {0, 10, 11, 40, 41, 70, 71, 99, 100}) {
@@ -192,6 +200,20 @@ static void run(TextProfile profile) {
                 const auto x = style.band.x + style.band.w - style.inset - style.glyphWidth - 2;
                 xp_native_definition_band_battery(&frame, x, level, charging);
                 std::printf("battery %016llx\n", (unsigned long long)fingerprint(none));
+                if (compareRust) {
+                  const auto ink = headerPanel.pixels;
+                  headerPanel.pixels.fill(background);
+                  printf("sample %d %d\n", level, charging);
+                  fflush(stdout);
+                  for (;;) {
+                    int brush, left, top, w, h;
+                    assert(scanf("%d", &brush) == 1);
+                    if (!brush) break;
+                    assert(scanf("%d%d%d%d", &left, &top, &w, &h) == 4);
+                    renderer.fillRect(left, top, w, h, brush == 1);
+                  }
+                  assert(ink == headerPanel.pixels);
+                }
               }
             }
           }

@@ -71,7 +71,7 @@ CAPTURES = {
 NOTICE = {REDRAW + "capture_lookup": BANDS + "present"}
 # The selected routes resolve every callback below these names.
 ENDINGS = (OPTIONS + "white::oriented", "<xp_ffi::page_render::images::resident::ResidentImage>::load_overlay",
-           "header_paint::paint(")
+           "xp_ffi::app::text_paint::paint")
 
 
 def check_sources(root=Path(__file__).resolve().parents[2]):

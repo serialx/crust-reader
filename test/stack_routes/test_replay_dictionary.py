@@ -158,7 +158,7 @@ class DictionaryReplay(unittest.TestCase):
         class Walk:
             deepen = staticmethod(lambda chain, extra: (chain, extra))
 
-        title, image = "header_paint::paint(x)", dictionary.ENDINGS[1]
+        title, image = "xp_ffi::app::text_paint::paint", dictionary.ENDINGS[1]
         routes = {"dialog": dict(chain=["a", dictionary.ENDINGS[0], "b"]), "page": dict(chain=[image, "decode"]),
                   "list": dict(chain=["x", title, "text", "font"], terminal_extra=32)}
         found = dictionary.endings(dict(routes=routes), Walk, len)
@@ -166,7 +166,7 @@ class DictionaryReplay(unittest.TestCase):
         self.assertEqual(found[image], {None: ((image, "decode"), 0)})
         # The SDK header of an older image does not measure the title.
         routes["list"]["chain"][1] = "void freeink::ui::header<1u>(x)"
-        with self.assertRaisesRegex(ConfigError, "No selected route reaches header_paint::paint"):
+        with self.assertRaisesRegex(ConfigError, "No selected route reaches xp_ffi::app::text_paint::paint"):
             dictionary.endings(dict(routes=routes), Walk, len)
 
     def test_no_owner_is_excluded(self):

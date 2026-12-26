@@ -96,7 +96,7 @@ extern "C" {
     fn xp_native_list_scope_begin(storage: *mut Scope, plan: *mut c_void, clip: *const Rect);
     fn xp_native_list_scope_end(storage: *mut Scope);
     fn xp_native_list_status(out: *mut HeaderSample);
-    fn xp_native_header_measure(
+    pub(in crate::app) fn xp_native_header_measure(
         out: &mut xp_ui::header::passive::Measured,
         title: *const u8,
         trailing: *const u8,
@@ -105,14 +105,14 @@ extern "C" {
         theme_rect: bool,
         clip: Rect,
     );
-    fn xp_native_header_actions(
+    pub(in crate::app) fn xp_native_header_actions(
         back: Rect,
         search: Rect,
         refresh: Rect,
         library: bool,
         record: bool,
     );
-    fn xp_native_list_style(width: &mut i16) -> u8;
+    pub(in crate::app) fn xp_native_list_style(width: &mut i16) -> u8;
     /// Put the labels back, confirm, previous and next into the order of the buttons.
     /// All are terminated texts.
     pub(in crate::app) fn xp_native_list_map_labels(labels: *mut *const u8);

@@ -206,23 +206,9 @@ unsafe fn draw_title(run: &Run<'_>, f: &Facts, r: Rect, value: &[u8]) {
 }
 
 fn battery(surface: &mut Surface<'_>, x: i32, y: i32, percent: u16, charging: bool) {
-    surface.fill(x, y, 16, 1, true);
-    surface.fill(x, y + 11, 16, 1, true);
-    surface.fill(x, y + 1, 1, 10, true);
-    surface.fill(x + 15, y + 1, 1, 10, true);
-    surface.fill(x + 16, y + 3, 2, 6, true);
-    let w = i32::from(percent.min(100)) * 12 / 100;
-    surface.fill(x + 2, y + 2, if charging { w.max(10) } else { w }, 8, true);
-    if charging {
-        // The SDK centers this 5x8 white bolt in the 12x8 cavity.
-        for (row, bits) in xp_ui::header::BOLT.into_iter().enumerate() {
-            for i in 0..5 {
-                if bits & (128 >> i) != 0 {
-                    surface.pixel(x + 5 + i, y + 2 + row as i32, false);
-                }
-            }
-        }
-    }
+    xp_ui::header::passive::battery_ink(x, y, percent, charging, |x, y, w, h, ink| {
+        surface.fill(x, y, w, h, ink)
+    });
 }
 
 #[inline(never)]

@@ -5,9 +5,11 @@ use super::super::{
 use super::redraw::{self, Decoration, LookupNotice, Recipe, Rows, Sample};
 use super::*;
 use crate::app::epub::status_paint::prepared::Alphabet;
+use crate::app::scene::list::leaves as list;
 use alloc::boxed::Box;
 use core::ptr::NonNull;
 use xp_core::glyph::Surface;
+use xp_ui::header::passive::{self, Content, Layout, Measured};
 use xp_ui::{
     dictionary::{definition, view},
     scene::{Command, Rect},
@@ -34,46 +36,55 @@ extern "C" {
         payload: *const PayloadStorage,
         page: i32,
         body: *mut abi::Text,
-    ) -> *mut c_void;
-    fn xp_native_definition_band_arena(frame: *mut c_void, size: usize) -> *mut u8;
-    fn xp_native_definition_band_prepare(
-        frame: *mut c_void,
-        payload: *const PayloadStorage,
-        header: Rect,
-        page: i32,
-        pages: i32,
-        style: *mut Style,
+        title: *mut abi::Text,
     ) -> bool;
-    fn xp_native_definition_band_own_title(frame: *mut c_void) -> bool;
-    fn xp_native_definition_band_drop(frame: *mut c_void);
-    fn xp_native_definition_band_title(frame: *mut c_void);
-    fn xp_native_definition_band_battery(frame: *mut c_void, x: i16, percent: u16, charging: bool);
+    fn xp_native_header_hit(back: Rect);
 }
-struct Native(NonNull<c_void>);
+
+// The same allocation as the native frame. The locked slot lends the title
+// until capture detaches it. The decoded page must outlive the row loan.
+struct Title {
+    facts: Measured,
+    layout: Layout,
+    text: abi::Text,
+    copy: Vec<u8>,
+    counter: [u8; 16],
+    count: usize,
+    arena: Vec<u8>,
+}
+struct Native(Box<Title>);
 impl Native {
-    fn begin(
-        owner: &super::super::definition_owned::DefinitionSession,
-        page: i32,
-    ) -> Option<(Self, abi::Text)> {
-        let mut body = abi::Text::from_bytes(&[]);
-        // SAFETY: the locked session retains the styled page until the current presentation ends.
-        let frame =
-            unsafe { xp_native_definition_band_begin(owner.payload.get(), page, &mut body) };
-        Some((Self(NonNull::new(frame)?), body))
-    }
-    fn prepare(
-        &mut self,
-        owner: &super::super::definition_owned::DefinitionSession,
-        rect: Rect,
-        page: i32,
-        pages: i32,
-    ) -> Option<Style> {
-        let mut style = Style::default();
-        let frame = self.0.as_ptr();
-        let slot = owner.payload.get();
-        // SAFETY: the frame and locked slot remain live and style is exclusively borrowed.
-        unsafe { xp_native_definition_band_prepare(frame, slot, rect, page, pages, &mut style) }
-            .then_some(style)
+    #[inline(never)]
+    fn prepare(&mut self, theme: xp_ui::theme::Theme) -> Option<Style> {
+        let p = &mut *self.0;
+        p.facts.prepare(
+            &Content {
+                theme,
+                title: true,
+                trailing: p.count != 0,
+                back: true,
+                search: false,
+                refresh: false,
+                library: false,
+                clock: false,
+            },
+            &mut p.layout,
+        );
+        let (band, inset) = p.layout.detached(&p.facts)?;
+        Some(Style {
+            band,
+            inset,
+            strip: 20,
+            glyph_width: 16,
+            glyph_height: 12,
+            gap: 4,
+            left: 0,
+            centered: 0,
+            percentage: u8::from(p.facts.show_percent),
+            clock: theme.header_shows_clock() && p.facts.clock_enabled,
+            twelve_hour: p.facts.twelve_hour,
+            font: p.facts.label_font,
+        })
     }
     #[inline(never)]
     fn plain(
@@ -106,9 +117,7 @@ impl Native {
             })
             .ok()?;
         let size = page::inspect(&encoded).ok()?.arena_size;
-        // SAFETY: this frame owns the initialized arena until Drop.
-        let raw = unsafe { xp_native_definition_band_arena(self.0.as_ptr(), size) };
-        let Some(data) = NonNull::new(raw) else {
+        if self.0.arena.try_reserve_exact(size).is_err() {
             log::message(
                 leaves,
                 1,
@@ -117,16 +126,11 @@ impl Native {
             );
             return None;
         };
-        // SAFETY: success lends size initialized bytes. No other view exists during decode.
-        let arena = unsafe { slice::from_raw_parts_mut(data.as_ptr(), size) };
+        let arena = &mut self.0.arena;
+        arena.resize(size, 0);
         page::decode(&encoded, 0, arena).ok()?;
         Page::validate_arena(arena).ok()?;
         Some(abi::Text::from_bytes(arena))
-    }
-}
-impl Drop for Native {
-    fn drop(&mut self) {
-        unsafe { xp_native_definition_band_drop(self.0.as_ptr()) };
     }
 }
 #[repr(C)]
@@ -220,7 +224,7 @@ impl StripInk {
 }
 
 pub(super) struct Header {
-    native: NonNull<c_void>,
+    native: NonNull<Title>,
     strip: StripInk,
     style: Style,
     title: [Vec<InkByte>; 7],
@@ -233,7 +237,7 @@ pub(super) struct Header {
 impl Header {
     #[inline(never)]
     unsafe fn allocate(
-        native: NonNull<c_void>,
+        native: NonNull<Title>,
         digits: Box<Alphabet>,
         strip: StripInk,
         style: Style,
@@ -264,10 +268,35 @@ impl Header {
     ) -> Option<()> {
         let panel_geometry = crate::app::epub::band_geometry::BandGeometry::current();
         let fonts = resources.font_owner.get().cast();
+        let p = self.native.as_ref();
+        let paint = || {
+            let layout = &p.layout;
+            crate::app::scene::shape(&layout.panel);
+            if layout.rule.rect.h > 0 {
+                crate::app::scene::shape(&layout.rule);
+            }
+            if layout.back.w > 0 {
+                list::xp_native_header_actions(
+                    layout.back,
+                    Rect::default(),
+                    Rect::default(),
+                    true,
+                    false,
+                );
+            }
+            if p.count != 0 {
+                crate::app::text_paint::paint(
+                    &layout.trailing,
+                    p.facts.screen,
+                    abi::Text::from_bytes(&p.counter[..p.count]),
+                );
+            }
+            crate::app::text_paint::paint(&layout.title, p.facts.screen, p.text);
+        };
         let mut title = Overlay::Empty;
         let labels = if crate::font_registry::Owner::bitmap_ui(fonts, self.style.font) {
             title = Overlay::prepare(resources, || {
-                xp_native_definition_band_title(self.native.as_ptr());
+                paint();
                 Ok(())
             });
             if matches!(title, Overlay::Empty) {
@@ -279,9 +308,7 @@ impl Header {
             scratch
                 .as_ptr()
                 .write_bytes(255, panel_geometry.stride * ROWS);
-            with_band(leaves, scratch.as_ptr(), 0, ROWS, || {
-                xp_native_definition_band_title(self.native.as_ptr())
-            });
+            with_band(leaves, scratch.as_ptr(), 0, ROWS, || paint());
             Some(labels)
         };
         for (band, ink) in self
@@ -296,9 +323,7 @@ impl Header {
             scratch.as_ptr().write_bytes(255, len);
             if let Some(labels) = &labels {
                 labels.next()?;
-                with_band(leaves, scratch.as_ptr(), first, rows, || {
-                    xp_native_definition_band_title(self.native.as_ptr())
-                });
+                with_band(leaves, scratch.as_ptr(), first, rows, || paint());
             } else if !title.raster(scratch.as_ptr(), first, rows) {
                 return None;
             }
@@ -387,16 +412,17 @@ impl Header {
             };
         let x = if s.left != 0 { left } else { right - reserve };
         let icon = x + reserve - i32::from(s.glyph_width) - 2;
-        xp_native_definition_band_battery(
-            self.native.as_ptr(),
-            icon as i16,
-            self.percent,
-            self.charging,
-        );
         let target = gray::snapshot()
             .unwrap_or_else(|| crate::app::epub::render_resources::renderer::source_lost());
         let bytes = slice::from_raw_parts_mut(buf, rows * panel_geometry.stride);
         let mut surface = Surface::from_validated(&target.glyphs, bytes);
+        passive::battery_ink(
+            icon,
+            y + 4,
+            self.percent,
+            self.charging,
+            |x, y, w, h, ink| surface.fill(x, y, w, h, ink),
+        );
         if width != 0 {
             let (top, h) = self.digits.ink(&self.label);
             let icon_y = y + i32::from(s.strip - s.glyph_height) / 2;
@@ -482,7 +508,20 @@ unsafe fn prepare_input(
     let settings = leaves.settings(resources.font_owner, true);
     let font = settings.font;
     let layout_pixels = PixelCheck::begin(resources.font_owner.get().cast())?;
-    let (mut native, mut body) = Native::begin(owner, state.page)?;
+    let mut body = abi::Text::from_bytes(&[]);
+    let mut word = body;
+    // SAFETY: The caller holds the locked payload. All scalar fields have
+    // valid zero representations. Initialize both vectors before borrowing.
+    if !xp_native_definition_band_begin(owner.payload.get(), state.page, &mut body, &mut word) {
+        return None;
+    }
+    let plan = crate::app::stable_owner::allocate(|p: *mut Title| {
+        p.write_bytes(0, 1);
+        ptr::addr_of_mut!((*p).copy).write(Vec::new());
+        ptr::addr_of_mut!((*p).arena).write(Vec::new());
+        ptr::addr_of_mut!((*p).text).write(word);
+    })?;
+    let mut native = Native(plan);
     if body.data.is_null() {
         let view = (owner.physical.selection_view)(owner.payload.get());
         let lines = if view.count == 0 {
@@ -502,7 +541,31 @@ unsafe fn prepare_input(
             xp_core::textm::compressed_line_height(&engine.face(font), compression)
         })?;
     }
-    let style = native.prepare(owner, title.rect, state.page, state.pages)?;
+    let p = &mut *native.0;
+    let rect = title.rect;
+    p.facts.rect = rect;
+    let counter = passive::page_counter(&mut p.counter, state.page, state.pages);
+    p.count = counter.len();
+    // SAFETY: The slot and both terminated labels live through measurement.
+    // No clock means detached geometry without changing the renderer clip.
+    let mut width = 0;
+    let theme = xp_ui::theme::Theme::installed(list::xp_native_list_style(&mut width));
+    list::xp_native_header_measure(
+        &mut p.facts,
+        p.text.data,
+        if counter.is_empty() {
+            ptr::null()
+        } else {
+            counter.as_ptr()
+        },
+        ptr::null(),
+        ptr::null(),
+        false,
+        rect,
+    );
+    let measured = native.prepare(theme);
+    xp_native_header_hit(native.0.layout.back);
+    let style = measured?;
     layout_pixels.finish()?;
     if body.data.is_null() {
         return None;
@@ -537,7 +600,7 @@ unsafe fn present_page(
     let target = gray::snapshot()?;
     let digits = Alphabet::prepare(&target, page.style.font)?;
     let strip = StripInk::new(resources, &page.style, &digits, target.glyphs.orientation)?;
-    let mut header = Header::allocate(native.0, digits, strip, page.style)?;
+    let mut header = Header::allocate(NonNull::from(&*native.0), digits, strip, page.style)?;
     pixels.finish()?;
     header.freeze_title(leaves, &scratch, resources)?;
     let mut frame = Frame {
@@ -627,7 +690,7 @@ impl ResultPage {
         let pixels = PixelCheck::begin(resources.font_owner.get().cast())?;
         let digits = Alphabet::prepare(target, self.style.font)?;
         let strip = StripInk::new(resources, &self.style, &digits, target.glyphs.orientation)?;
-        let mut h = Header::allocate(self.native.0, digits, strip, self.style)?;
+        let mut h = Header::allocate(NonNull::from(&*self.native.0), digits, strip, self.style)?;
         pixels.finish()?;
         h.freeze_title(leaves, scratch, resources)?;
         h.percent = self.sample.percent;
@@ -654,10 +717,15 @@ unsafe extern "C" fn capture(
     let mut capture = || {
         let app = crate::app::app()?;
         let owner = &*raw.cast::<super::super::definition_owned::DefinitionSession>();
-        let (native, page) =
+        let (mut native, page) =
             prepare_input(owner, app.epub, app.resources, &mut [Command::default(); 4])?;
-        if repeat && !xp_native_definition_band_own_title(native.0.as_ptr()) {
-            return None;
+        if repeat {
+            let p = &mut *native.0;
+            let word = p.text.bytes()?;
+            p.copy.try_reserve_exact(word.len().checked_add(1)?).ok()?;
+            p.copy.extend_from_slice(word);
+            p.copy.push(0);
+            p.text = abi::Text::from_terminated(&p.copy);
         }
         let mut layout = popup::Layout::default();
         (app.epub.child_selection_physical.dictionary_popup_layout)(&mut layout);

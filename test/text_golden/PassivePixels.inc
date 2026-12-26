@@ -17,7 +17,9 @@ static void replayHeader(GfxRenderer& gfx, fui::GfxRendererTarget& target, int k
   char level[8];
   snprintf(level, sizeof(level), "%u%%", unsigned(sample.percentage));
   HeaderMeasures a{box};
-  xp_native_header_measure(&a, title, trailing, level, sample.clock, false, clip);
+  const bool definition = library == -3;
+  xp_native_header_measure(&a, title, trailing, definition ? nullptr : level, definition ? nullptr : sample.clock,
+                           false, clip);
   printf("passive %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", kind,
          title != nullptr, trailing != nullptr, search, sample.percentage, sample.charging, *sample.clock != 0, box.y,
          box.w, box.h, a.left, a.right, a.corner, a.offset, a.drop, a.line, a.titleInk.y, a.titleInk.h, a.clockInk.y,

@@ -713,12 +713,6 @@ def boot_view_into(image):
 
 def resident_headers(im, routes, names, linked, continuation, record, mode):
     # Every screen with a resident header is on the Rust frame. list_frame.headers follows them.
-    # Definition replay still reaches the native painter. Keep its complete
-    # continuation available to replay_dictionary.endings after Home leaves.
-    title = "xp_native_definition_band_title"
-    sdk = header_painter(im)
-    linked(title, sdk)
-    continuation("definition/title", "render", [title], sdk)
     # The list recorder borrows one layout. Its native leaf reads the font
     # facts. The title goes through the Rust text path after the fitter returns.
     text = "xp_ffi::app::text_paint::paint"

@@ -64,7 +64,7 @@ struct HeaderMeasures {
   XpUiRect screen;
   int16_t minTouch;
   uint8_t orientation;
-  bool showPercent, touch;
+  bool showPercent, touch, clockEnabled, twelveHour;
 };
 
 extern "C" void xp_native_header_measure(HeaderMeasures* measures, const char* title, const char* trailing,
@@ -115,7 +115,10 @@ extern "C" void xp_native_header_measure(HeaderMeasures* measures, const char* t
     const auto box = target.inkBounds(style.font, value, style);
     return XpUiRect{box.x, box.y, box.width, box.height};
   };
-  if (*clock) {
+  if (!clock) {
+    out.clockEnabled = SETTINGS.clockShowInHeader && halClock.isAvailable();
+    out.twelveHour = SETTINGS.clockFormat == 1;
+  } else if (*clock) {
     out.clockInk = ink(clock, tokens.smallText);
     if (title && out.rect.h < tokens.headerHeight && tokens.headerTitleAlign == fui::TextAlign::Left) {
       const auto* p = reinterpret_cast<const unsigned char*>(title);
@@ -123,9 +126,18 @@ extern "C" void xp_native_header_measure(HeaderMeasures* measures, const char* t
       out.titleInk = *p ? XpUiRect{0, 0, 0, out.line} : ink(title, tokens.titleText);
     }
   }
-  if (out.showPercent) out.percentInk = ink(percent, tokens.smallText);
+  if (out.showPercent && percent) out.percentInk = ink(percent, tokens.smallText);
   if (title && trailing) out.trailingWidth = renderer.getTextWidth(out.labelFont, trailing);
-  renderer.setClipRect(clip.x, clip.y, clip.w, clip.h);
+  if (clock) renderer.setClipRect(clip.x, clip.y, clip.w, clip.h);
+}
+
+// The definition publishes Back during preparation, before the detached label passes.
+extern "C" void xp_native_header_hit(XpUiRect back) {
+  if (back.w) {
+    HeaderBackTapTarget::set(back.x, back.y, back.w, back.h);
+  } else {
+    HeaderBackTapTarget::clear();
+  }
 }
 
 // The existing renderer owns the icon assets and the physical Back target.
@@ -150,12 +162,8 @@ extern "C" void xp_native_header_actions(XpUiRect back, XpUiRect search, XpUiRec
         area, icon, fui::BitmapMode::Center, [](int16_t x, int16_t y) { renderer.drawPixel(x, y, true); },
         fui::Rotation::None);
   };
-  if (back.w) {
-    if (!library) HeaderBackTapTarget::set(back.x, back.y, back.w, back.h);
-    draw(back, fui::bitmapFromIcon(icon_header_back_32));
-  } else if (!library) {
-    HeaderBackTapTarget::clear();
-  }
+  if (!library) xp_native_header_hit(back);
+  if (back.w) draw(back, fui::bitmapFromIcon(icon_header_back_32));
   if (search.w) draw(search, fui::bitmapFromIcon(icon_search_32));
   if (refresh.w) draw(refresh, fui::bitmapFromIcon(icon_refresh_cw_32));
 }

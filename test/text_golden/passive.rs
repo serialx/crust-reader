@@ -92,8 +92,43 @@ fn compare(args: &[&str], expected: usize) {
     let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
     let mut out = child.stdin.take().unwrap();
     let mut count = 0;
+    let mut detached = None;
+    let mut titles = 0;
+    let mut samples = 0;
+    let mut counter = [0; 16];
+    for (index, total, expected) in [
+        (0, 1, ""),
+        (17, 18, "18/18"),
+        (7, 123, "8/123"),
+        (i32::MAX - 1, i32::MAX, "2147483647/2147"),
+    ] {
+        assert_eq!(
+            header::passive::page_counter(&mut counter, index, total),
+            expected.as_bytes()
+        );
+        assert_eq!(counter[expected.len()], 0);
+    }
     while let Some(line) = lines.next() {
         let line = line.unwrap();
+        if let Some(values) = line.strip_prefix("sample ") {
+            let (level, charging) = values.split_once(' ').unwrap();
+            let (x, y) = detached.unwrap();
+            header::passive::battery_ink(
+                x,
+                y,
+                level.parse().unwrap(),
+                charging == "1",
+                |x, y, w, h, ink| {
+                    if w > 0 {
+                        writeln!(out, "{} {x} {y} {w} {h}", if ink { 1 } else { 2 }).unwrap();
+                    }
+                },
+            );
+            writeln!(out, "0").unwrap();
+            out.flush().unwrap();
+            samples += 1;
+            continue;
+        }
         let Some(values) = line.strip_prefix("passive ") else {
             continue;
         };
@@ -174,6 +209,14 @@ fn compare(args: &[&str], expected: usize) {
         .unwrap();
         label(&mut out, plan.trailing, 6);
         label(&mut out, plan.title, 5);
+        if mask == -3 {
+            let (r, inset) = plan.detached(&m).unwrap();
+            detached = Some((i32::from(r.x + r.w - inset - 18), i32::from(r.y + 4)));
+            titles += 1;
+            writeln!(out, "0").unwrap();
+            out.flush().unwrap();
+            continue;
+        }
         if let Some(bolt) =
             plan.battery(v[4] as u16, v[5] != 0, publish, |cmd| shape(&mut out, cmd))
         {
@@ -196,5 +239,8 @@ fn compare(args: &[&str], expected: usize) {
     }
     assert!(child.wait().unwrap().success());
     assert_eq!(count, expected);
+    if args[0] == "rust-family" {
+        assert_eq!((titles, samples), (64, 2304));
+    }
     println!("{count} header pictures and controls matched");
 }

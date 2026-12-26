@@ -154,7 +154,7 @@ def frame(work, change=None):
     draw = "header(plan, command, clip, h, sample, Source::List)"
     shipping["leaves.rs"] = replace_once(shipping["leaves.rs"], draw, "{ assert!(h.cut.is_null()); " + draw + " }")
     # Stub the icon sink directly in this crate. The pixel suite checks the C++ target.
-    actions = re.search(r"    fn xp_native_header_actions\([^)]+\);", shipping["leaves.rs"])[0]
+    actions = re.search(r"    pub\(in crate::app\) fn xp_native_header_actions\([^)]+\);", shipping["leaves.rs"])[0]
     shipping["leaves.rs"] = replace_once(shipping["leaves.rs"], actions, "") + "\nuse crate::native::xp_native_header_actions;\n"
     text = shipping["layered.rs"]
     for name, value in (("FRAME_BYTES", 248), ("FROZEN_BYTES", 76)):

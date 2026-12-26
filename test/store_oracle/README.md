@@ -409,3 +409,26 @@ numeric events and result digests. It carries no field contents.
   in the scenarios gets its own refusal run, including failing I/O paths.
   [The controls](test_rows.py) reverse the file and row locks, copy before
   reserve, drop a network on a cut, exchange survivors and reorder releases.
+
+## Loader and credential codec boundaries
+
+Run `python3 -B test/store_oracle/test_leaves.py -v` after building the live
+side. This pin uses the same firmware as rows.xz (tests at `db3f1a4e2`).
+[The instrumentation](leaves.py) runs in a disposable source tree. Extra
+events are enabled only for `--leaves` with a private result pipe. The
+[45 cases](test_leaves.py) use [the same block format](rows.py) as rows.xz.
+Keep [leaves.xz](leaves.xz) separate from the big command corpus.
+
+- Events 25–29 mark document construction and destruction, static path IDs
+  for reads and writes, parser scratch, input close and Rust decode resize.
+  The tests distinguish refusal of the text buffer from refusal of the
+  optional settings index. They check the first unlock precedes a migration
+  save, including a failed rename, and check which file each save targets.
+- Events 30–35 mark the MAC read and key width, Base64 encode, size query,
+  decode and native post-resize. Event 17 precedes native resize even when
+  capacity suffices. Hardware faults can be injected independently at query,
+  decode and encode. The independent six-byte XOR expectation comes from
+  `corpus.hidden`. No key bytes or text go in these events. Chunk checks
+  cover both sides of 48 and 96 bytes. Negative controls include changing a
+  key byte, omitting calls, replacing a failure code, saving under the lock,
+  changing a write target and dropping a legacy rewrite.

@@ -10,9 +10,12 @@ extern "C" void xp_test_recent_update(XpStoreBytes, XpStoreBytes, XpStoreBytes, 
 extern "C" void xp_test_recent_move(XpStoreBytes, XpStoreBytes, XpStoreBytes, XpStoreBytes);
 
 string replacement;
-void prepareRows(const string& next) {
+bool privatePipe() {
   struct stat output{};
-  if (!ordered::stream || fstat(STDOUT_FILENO, &output) || !S_ISFIFO(output.st_mode)) std::exit(2);
+  return !fstat(STDOUT_FILENO, &output) && S_ISFIFO(output.st_mode);
+}
+void prepareRows(const string& next) {
+  if (!ordered::stream || !privatePipe()) std::exit(2);
   ordered::rowCase = true;
   replacement = unhex(next);
   if (store == "recent") {

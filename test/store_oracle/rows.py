@@ -63,12 +63,12 @@ def scenarios():
     yield 'wifi-last', case('wifi', networks(1), 'load put last views last erase views', board='rows', backup={})
 
 
-def run(cases):
+def run(cases, trace='--trace'):
     # As for test_joint, keep the driver's private wire records in memory.
     data = ''.join(line + '\n' for _, line in cases).encode()
     with tempfile.TemporaryDirectory(dir=OUT) as tmp:
         path = Path(tmp) / 'events'
-        output = subprocess.check_output([OUT / 'candidate', '--trace', path], input=data)
+        output = subprocess.check_output([OUT / 'candidate', trace, path], input=data)
         results = iter(output.splitlines(keepends=True))
         with path.open('rb') as stream:
             for name, line in cases:

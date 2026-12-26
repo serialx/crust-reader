@@ -324,6 +324,10 @@ impl Header {
             scratch
                 .as_ptr()
                 .write_bytes(255, panel_geometry.stride * ROWS);
+            #[expect(
+                clippy::redundant_closure,
+                reason = "Passing paint directly at both sites grew catalog::plugins::binding::screen by 180 B"
+            )]
             with_band(leaves, scratch.as_ptr(), 0, ROWS, || paint());
             Some(labels)
         };
@@ -339,6 +343,10 @@ impl Header {
             scratch.as_ptr().write_bytes(255, len);
             if let Some(labels) = &labels {
                 labels.next()?;
+                #[expect(
+                    clippy::redundant_closure,
+                    reason = "Passing paint directly at both sites grew catalog::plugins::binding::screen by 180 B"
+                )]
                 with_band(leaves, scratch.as_ptr(), first, rows, || paint());
             } else if !title.raster(scratch.as_ptr(), first, rows) {
                 return None;

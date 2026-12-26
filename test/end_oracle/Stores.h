@@ -208,6 +208,7 @@ struct CrossPointSettings : Record<Settings, CrossPointSettings> {
   enum SHORT_PWRBTN { SLEEP = 1, OTHER = 2 };
   enum { READER_MENU_TOOLBAR = 1, PWR_FRONTLIGHT = 10, IGNORE = 0 };
   Field readerMenuStyle{"style"}, doublePwrBtn{"double"}, shortPwrBtn{"short"};
+  uint8_t pluginsEnabled = 0;
   int screenInverted = 1, frontlightOn = 1, frontlightRestoreOnWake = 1;
   int frontlightBrightness = 3, frontlightWarmth = 4, ble = 5, language = 0;
   const char* uiFontFamilyName = "";

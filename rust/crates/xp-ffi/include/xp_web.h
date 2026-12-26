@@ -80,7 +80,9 @@ typedef struct {
   void (*watchdog)(void*);
   void (*yield)(void*);
   uint32_t (*flags)(void*);
+#ifndef ARDUINO
   void (*diagnostic)(void*, uint32_t, XpWebText, XpWebText);
+#endif
   const char* (*memory_error)(void*);
 } XpWebServices;
 typedef enum {
@@ -376,14 +378,20 @@ typedef enum { XP_WEB_PLUGIN_LIST, XP_WEB_PLUGIN_FILE, XP_WEB_PLUGIN_KEY, XP_WEB
 typedef enum { XP_WEB_PLUGIN_REJECTED, XP_WEB_PLUGIN_SERVED, XP_WEB_PLUGIN_JSON_OOM } XpWebPluginDiagnostic;
 typedef struct {
   const XpWebTransfers* transfers;
+#ifndef ARDUINO
   size_t (*scan)(void*);
   void (*entry)(void*, size_t, XpWebPluginEntry*);
+#endif
   XpWebText (*find)(void*, const char*);
+#ifndef ARDUINO
   XpWebText (*read)(void*, const char*);
+#endif
   int32_t (*decode)(XpWebText, uint8_t*, size_t);
   bool (*store)(const char*, const uint8_t*, size_t, int64_t);
   XpWebAsset page;
+#ifndef ARDUINO
   void (*diagnostic)(void*, uint32_t, XpWebText, XpWebText);
+#endif
   int32_t (*file_tag)(void*, char* etag);  // 35 bytes: quoted hex MD5 and NUL; -1 on I/O error, 1 on match.
 } XpWebPlugins;
 void xp_web_plugins(void*, const XpWebPlugins*, uint32_t route);
@@ -426,18 +434,6 @@ void xp_web_job_route(void*, const XpWebJobServices*, XpWebJobQueue*, XpWebJobQu
 #ifdef __cplusplus
 extern "C" {
 #endif
-typedef enum {
-  XP_WEB_RANDOM,
-  XP_WEB_SHA1,
-  XP_WEB_SHA256,
-  XP_WEB_AES_ENCRYPT,
-  XP_WEB_AES_DECRYPT,
-  XP_WEB_RSA_PRIVATE,
-  XP_WEB_RSA_GENERATE,
-  XP_WEB_RSA_PUBLIC,
-  XP_WEB_RSA_SIGN,
-  XP_WEB_PKCS12
-} XpWebCryptoOp;
 // Synchronous request loan. JSON strings expire on release; primitives and
 // serializers consume spans during the callback and never retain them.
 typedef struct {
@@ -465,25 +461,7 @@ typedef struct XpWebRelay {
   void (*request_header)(void*, XpWebHeader);
   bool (*write)(void*, XpWebText bytes);
 } XpWebRelay;
-// Four C++ owned checked byte buffers live only for this request. allocate
-// replaces a slot; clear releases all buffers, primitive results and password.
-// call returns negative primitive errors (AES -2 means output/context OOM),
-// otherwise output length or 1 for bool/void primitives. output borrows until clear.
-typedef struct {
-  const XpWebRpc* request;
-  void (*initialize)(void*);
-  uint8_t* (*allocate)(void*, uint32_t slot, size_t);
-  int32_t (*decode)(XpWebText, uint8_t*, size_t);
-  ptrdiff_t (*call)(void*, uint32_t, XpWebText, XpWebText, XpWebText, uint8_t*, size_t);
-  XpWebText (*output)(void*, uint32_t);
-  XpWebText (*last_error)(void*);
-  void (*password)(void*, XpWebText);
-  bool (*encode)(void*, XpWebText input, XpWebText* encoded);
-  void (*clear)(void*);
-  void (*oom)(void*, const char*);
-} XpWebCrypto;
 void xp_web_relay(void*, const XpWebRelay*);
-void xp_web_crypto(void*, const XpWebCrypto*);
 typedef enum { XP_WEB_FETCH_PROGRESS, XP_WEB_FETCH_FAILED, XP_WEB_FETCH_DONE } XpWebFetchDiagnostic;
 typedef struct {
   int32_t status;

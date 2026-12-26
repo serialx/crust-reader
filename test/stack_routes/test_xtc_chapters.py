@@ -14,7 +14,7 @@ class XtcChapters(unittest.TestCase):
         return {owners.CHAPTERS: {again, copy}, again: {frame.REPLAY}, copy: {frame.SLEEP + "described"},
                 xtc.OWNER + "present": {frame.PREPARE}, xtc.REPLAY + "valid": {xtc.TEXT},
                 xtc.REPLAY + "resource": {xtc.TEXT}, **{xtc.OWNER + name: set() for name in xtc.METHODS},
-                xtc.SERVICE + "exit": {"xp_native_menu_forget"}}
+                xtc.OWNER + "render": {xtc.LAYOUT}, xtc.SERVICE + "exit": {"xp_native_menu_forget"}}
 
     def test_every_linked_call_of_the_list(self):
         direct = self.picker()

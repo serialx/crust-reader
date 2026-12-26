@@ -12,6 +12,16 @@ extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
 using Input = WordSelectionInput;
 
+struct ReaderInsets {
+  int16_t top, right, bottom, left;
+};
+extern "C" ReaderInsets xp_reader_insets() {
+  int top, right, bottom, left;
+  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+  return {int16_t(top), int16_t(right), int16_t(bottom), int16_t(left)};
+}
+
+#ifdef XP_APP_TEST
 XpUiSelectionLayout selectionLayoutFacts(const GfxRenderer& renderer, const MappedInputManager& mappedInput) {
   const auto& m = UITheme::getInstance().getMetrics();
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
@@ -38,6 +48,7 @@ XpUiSelectionLayout selectionLayoutFacts(const GfxRenderer& renderer, const Mapp
           0};
 }
 
+#endif
 namespace {
 struct Directory {
   DictionaryRegistry::Context context;

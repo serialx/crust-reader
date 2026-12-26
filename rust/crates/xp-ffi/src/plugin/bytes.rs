@@ -22,6 +22,13 @@ impl core::ops::Deref for Bytes {
     }
 }
 impl Bytes {
+    pub(super) fn terminated(&self) -> &CStr {
+        let raw = match self {
+            Self::Short(b) => b.as_slice(),
+            Self::Long(v) => v.as_slice(),
+        };
+        CStr::from_bytes_until_nul(raw).unwrap_or(c"")
+    }
     pub fn ptr(&self) -> *const c_char {
         match self {
             Self::Short(b) => b.as_ptr().cast(),

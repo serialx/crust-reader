@@ -66,15 +66,15 @@ struct Var {
   const char* value;  // NUL-terminated UTF-8
 };
 
+#ifndef ARDUINO
 // Re-reads every installed plugin's device.json "events" section into the
 // static subscription table. Cheap relative to its callers (a handful of small
 // SD reads); call at boot and whenever plugins may have changed (plugin list
 // opened, web-server session ended).
 void refreshSubscriptions();
-XpPluginSubscriber* prepareSubscriptions(void*, size_t, XpPluginSubscriptionOps*);
-void releaseSubscriptions(void*);
 void refreshSubscriptions(const std::vector<PluginLocations::Entry>& entries);
 
+#endif
 // True when at least one plugin subscribes to `e` (a few string compares).
 bool anySubscriber(Event e);
 // App-task query only: borrow through return, never across refreshSubscriptions().

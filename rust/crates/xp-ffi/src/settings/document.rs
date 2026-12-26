@@ -21,7 +21,7 @@ pub(super) fn with<T>(f: impl FnOnce(*mut c_void) -> T) -> T {
     f(p)
 }
 
-use super::{wire, xp_store_read, Bytes, JsonOps};
+use super::{read_document, wire, Bytes, JsonOps};
 use core::ffi::CStr;
 
 pub(super) fn bytes(s: &[u8]) -> Bytes {
@@ -39,24 +39,19 @@ pub(super) unsafe fn slice<'a>(b: Bytes) -> &'a [u8] {
     }
 }
 
-pub(super) enum ReadError {
-    Empty,
-    Parse(u32),
-}
-
-/// The document slot stays live until the caller closes a successful input.
-pub(super) unsafe fn input(
+/// The caller pins the initialized String and holds the file lock through
+/// this call. The closure owns its result before the parser scratch expires.
+pub(super) unsafe fn read<T>(
     path: &CStr,
     doc: *mut c_void,
-    storage: &mut MaybeUninit<wire::Storage>,
-    ops: &mut MaybeUninit<JsonOps>,
-) -> Result<(), ReadError> {
-    let raw = xp_store_read(path.as_ptr(), doc);
-    if raw.len == 0 {
-        return Err(ReadError::Empty);
+    parse: impl FnOnce(&JsonOps) -> Option<T>,
+) -> Option<T> {
+    let mut storage = MaybeUninit::uninit();
+    let mut ops = MaybeUninit::uninit();
+    if !read_document(path.as_ptr(), doc, storage.as_mut_ptr(), ops.as_mut_ptr()) {
+        return None;
     }
-    match wire::xp_store_input(storage.as_mut_ptr(), path.as_ptr(), raw, ops.as_mut_ptr()) {
-        0 => Ok(()),
-        code => Err(ReadError::Parse(code)),
-    }
+    let result = parse(ops.assume_init_ref());
+    wire::xp_store_input_close(storage.as_mut_ptr());
+    result
 }

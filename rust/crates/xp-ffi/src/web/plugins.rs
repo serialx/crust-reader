@@ -4,6 +4,7 @@ use super::{
 };
 use core::ffi::{c_char, c_void};
 
+#[cfg(not(target_os = "none"))]
 #[repr(C)]
 pub(super) struct Entry {
     pub(super) name: Span,
@@ -23,9 +24,12 @@ pub struct Upload {
 #[repr(C)]
 pub struct Plugins {
     pub(super) transfers: *const Transfers,
+    #[cfg(not(target_os = "none"))]
     pub(super) scan: unsafe extern "C" fn(*mut c_void) -> usize,
+    #[cfg(not(target_os = "none"))]
     pub(super) entry: unsafe extern "C" fn(*mut c_void, usize, *mut Entry),
     pub(super) find: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
+    #[cfg(not(target_os = "none"))]
     pub(super) read: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
     pub(super) decode: unsafe extern "C" fn(Span, *mut u8, usize) -> i32,
     pub(super) store: unsafe extern "C" fn(*const c_char, *const u8, usize, i64) -> bool,
@@ -73,23 +77,57 @@ impl PluginRequest<'_> {
         self.r().send(403, b"plugin system disabled");
         true
     }
-    fn list(&self) -> Result<()> {
+    #[cfg(target_os = "none")]
+    fn serve_list(&self) {
+        let Some(mut holder) = crate::css::boxed((
+            crate::plugin::scan::List::default(),
+            super::server::device::Manifest::default(),
+        )) else {
+            self.json(503, br#"{"error":"out of memory"}"#);
+            return;
+        };
+        let (list, scratch) = &mut *holder;
+        if self.list(list, scratch).is_err() {
+            self.event(Plugin::JsonOom, b"", b"");
+            self.json(503, br#"{"error":"out of memory"}"#);
+        }
+    }
+    fn list(
+        &self,
+        #[cfg(target_os = "none")] list: &mut crate::plugin::scan::List,
+        #[cfg(target_os = "none")] scratch: &mut super::server::device::Manifest,
+    ) -> Result<()> {
+        #[cfg(target_os = "none")]
+        list.load(super::server::xp_web_plugins_enabled())
+            .map_err(|_| ())?;
+        #[cfg(target_os = "none")]
+        let count = list.entries().len();
+        #[cfg(not(target_os = "none"))]
         let count = unsafe { (self.p.scan)(self.r().ctx) };
         let mut out = Text::new(b"[")?;
         let mut comma = false;
         for index in 0..count {
-            let mut entry = Entry {
-                name: EMPTY,
-                dir: EMPTY,
-                js: false,
-                manifest: false,
-                device: false,
+            #[cfg(target_os = "none")]
+            let (entry, name, dir) = {
+                let entry = list.web_entry(index);
+                (entry, entry.name(), entry.dir())
             };
-            unsafe {
-                (self.p.entry)(self.r().ctx, index, &mut entry);
-            }
-            let name = unsafe { entry.name.bytes() };
-            let dir = unsafe { entry.dir.bytes() };
+            #[cfg(not(target_os = "none"))]
+            let (entry, name, dir) = {
+                let mut entry = Entry {
+                    name: EMPTY,
+                    dir: EMPTY,
+                    js: false,
+                    manifest: false,
+                    device: false,
+                };
+                unsafe {
+                    (self.p.entry)(self.r().ctx, index, &mut entry);
+                }
+                let name = unsafe { entry.name.bytes() };
+                let dir = unsafe { entry.dir.bytes() };
+                (entry, name, dir)
+            };
             let keys = [b"title".as_slice(), b"version", b"author", b"mount"];
             let mut fields: [Option<Text>; 4] = [None, None, None, None];
             for (present, file) in [
@@ -101,11 +139,19 @@ impl PluginRequest<'_> {
                 }
                 let mut path = Text::new(dir)?;
                 path.append(file)?;
-                let data = unsafe { (self.p.read)(self.r().ctx, path.ptr()) };
-                if let Ok(root) = crate::json::Value::parse(
-                    unsafe { data.bytes() },
-                    xp_core::json::reader::MAX_DEPTH,
-                ) {
+                #[cfg(target_os = "none")]
+                let data = scratch.read(
+                    &path,
+                    if file == b"/manifest.json" {
+                        65536
+                    } else {
+                        8192
+                    },
+                );
+                #[cfg(not(target_os = "none"))]
+                let data = unsafe { (self.p.read)(self.r().ctx, path.ptr()).bytes() };
+                if let Ok(root) = crate::json::Value::parse(data, xp_core::json::reader::MAX_DEPTH)
+                {
                     for (key, slot) in keys.iter().zip(&mut fields) {
                         let value = root.member(key);
                         if value.kind == xp_core::json::reader::Kind::String {
@@ -113,6 +159,9 @@ impl PluginRequest<'_> {
                         }
                     }
                 }
+                #[cfg(target_os = "none")]
+                scratch.release();
+                #[cfg(not(target_os = "none"))]
                 unsafe {
                     (self.p.read)(self.r().ctx, core::ptr::null());
                 }
@@ -376,6 +425,9 @@ pub unsafe extern "C" fn xp_web_plugins(ctx: *mut c_void, plugins: *const Plugin
         p,
     };
     let result = match route {
+        #[cfg(target_os = "none")]
+        0 => return r.serve_list(),
+        #[cfg(not(target_os = "none"))]
         0 => r.list(),
         1 => r.file(),
         2 => r.key(),

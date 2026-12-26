@@ -10,8 +10,11 @@ use xp_ui::settings::table::{
     Board, Kind, LONG_PRESS_ACTIONS, POWER_ACTIONS, TABLE,
 };
 
-#[path = "scan.rs"]
-pub(crate) mod scan;
+#[cfg(target_os = "none")]
+use crate::plugin::scan;
+#[cfg(not(target_os = "none"))]
+#[path = "../../../../../test/plugin_policy/scan/store.rs"]
+mod scan;
 
 #[repr(C)]
 struct Probes {

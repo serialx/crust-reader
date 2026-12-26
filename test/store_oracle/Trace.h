@@ -30,14 +30,36 @@ enum Kind : uint32_t {
   Start,
   Done,
   Home,
+// Separate executables. Preserve the event numbers of both original captures.
+#ifdef KO_LIFETIME
   Snapshot,
-  Clear
+  Clear,
+  Copy,
+#else
+  Copy,
+  View,
+  Snapshot,
+#endif
+  InitDocument,
+  DestroyDocument,
+  ReadPath,
+  WritePath,
+  Scratch,
+  Mac,
+  Key,
+  Encode,
+  Query,
+  Decode,
+  Resized,
+  Finish
 };
 struct Event {
   uint32_t kind, ordinal, a, b, c, d;
 };
 inline FILE* stream;
 inline bool active;
+inline bool rowCase;
+inline bool stateCase;
 inline void (*inside)();
 inline Event events[65536];
 inline uint32_t count;
@@ -49,6 +71,10 @@ inline void emit(Kind kind, size_t ordinal, size_t a = 0, size_t b = 0, size_t c
   if (!active) return;
   if (count == sizeof(events) / sizeof(*events)) std::abort();
   events[count++] = {kind, word(ordinal), word(a), word(b), word(c), word(d)};
+}
+inline bool leaves;
+inline void leaf(Kind kind, size_t a = 0, size_t b = 0, size_t c = 0, size_t d = 0) {
+  if (leaves) emit(kind, a, b, c, d);
 }
 inline void begin() {
   count = 0;

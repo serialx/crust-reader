@@ -284,7 +284,7 @@ inline OpdsStub OPDS_STORE;
 struct WifiCredential {
   std::string ssid, password;
 };
-#include <xp_wifi_store.h>
+#include "../support/xp_wifi_store.h"
 extern "C" void xp_test_wifi_seed(XpStoreBytes, XpStoreBytes);
 extern "C" void xp_test_wifi_reset(bool (*)(XpStoreBytes, bool));
 

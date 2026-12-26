@@ -1,6 +1,5 @@
-// Native leaves for the Rust catalog shell (app/catalog/shell.rs). The code
-// is moved unchanged from CatalogUiActivity and CatalogActivity: theme and
-// layout facts, radio and heap facts, transfer storage, input sampling, the
+// Shared renderer facts for the catalog and Wi-Fi owners. The remaining
+// catalog leaves provide radio and heap facts, transfer storage, input, the
 // QR encoder and the buffered header, page icon and window refresh. No leaf
 // calls into Rust.
 #include <Arduino.h>
@@ -8,6 +7,7 @@
 #include <FreeInkUIIcon.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
+#include <I18n.h>
 #include <WiFi.h>
 #include <xp_catalog_physical.h>
 
@@ -44,37 +44,6 @@ struct CatalogTransfer {
 };
 static_assert(sizeof(CatalogTransfer) <= XP_CATALOG_TRANSFER_WORDS * sizeof(void*) && alignof(CatalogTransfer) <= 8);
 
-[[gnu::noinline]] uint8_t fillLayout(XpUiCatalogLayout* out, uint8_t kind, uint8_t notice) {
-  auto target = makeUiTarget(renderer);
-  auto& layout = *out;
-  const auto& m = UITheme::getInstance().getMetrics();
-  const auto fonts = uiScaleSpec();
-  const auto device = target.deviceContext();
-  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  layout = {};
-  auto& style = layout.list;
-  style.screen = {0, 0, static_cast<int16_t>(renderer.getScreenWidth()),
-                  static_cast<int16_t>(renderer.getScreenHeight())};
-  style.area = {device.safeArea.left, device.safeArea.top,
-                static_cast<int16_t>(device.width - device.safeArea.left - device.safeArea.right),
-                static_cast<int16_t>(device.height - device.safeArea.top - device.safeArea.bottom)};
-  style.font = fonts.bodyFontId;
-  layout.safe = {static_cast<int16_t>(safe.x), static_cast<int16_t>(safe.y), static_cast<int16_t>(safe.width),
-                 static_cast<int16_t>(safe.height)};
-  layout.small_font = fonts.smallFontId;
-  layout.title_font = fonts.titleFontId;
-  if (kind == XP_UI_CATALOG_BROWSER && notice) {
-#ifdef OMIT_FONTS
-    layout.notice_font = NOTOSANS_14_FONT_ID;
-#else
-    layout.notice_font = NOTOSANS_12_FONT_ID;
-#endif
-  }
-  layout.hints_height = m.buttonHintsHeight;
-  layout.touch = mappedInputManager.hasTouch();
-  return GUI.homeThemeKind();
-}
-
 constexpr const freeink::Icon* icons[] = {&icon_page_first_32, &icon_page_prev_32, &icon_page_next_32,
                                           &icon_page_last_32};
 
@@ -107,14 +76,27 @@ extern "C" const uint8_t* xp_native_page_icon(uint32_t index) {
 }
 #endif
 
+// Keep the oriented device rectangle separate from the themed safe area.
+// Both are sampled here, including after a change of orientation or touch.
+extern "C" XpNetworkScreen xp_native_network_screen(XpUiListStyle* list, XpUiRect* safe, bool picker) {
+  const auto device = UITheme::getContentArea(renderer);
+  const auto themed = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
+  list->screen = {0, 0, int16_t(renderer.getScreenWidth()), int16_t(renderer.getScreenHeight())};
+  list->area = {int16_t(device.x), int16_t(device.y), int16_t(device.width), int16_t(device.height)};
+  list->font = uiScaleSpec().bodyFontId;
+  *safe = {int16_t(themed.x), int16_t(themed.y), int16_t(themed.width), int16_t(themed.height)};
+  XpNetworkScreen facts{};
+  if (!picker) facts.hints = UITheme::getInstance().getMetrics().buttonHintsHeight;
+  facts.touch = mappedInputManager.hasTouch();
+  if (picker) facts.language = static_cast<uint8_t>(I18N.getLanguage());
+  facts.theme = GUI.homeThemeKind();
+#ifdef OMIT_FONTS
+  facts.omit_fonts = true;
+#endif
+  return facts;
+}
+
 const XpCatalogPhysical XP_CATALOG_PHYSICAL{
-    fillLayout,
-    [](XpUiCatalogLayout* layout, int16_t bodyLine) {
-      const auto& tokens = refreshSharedUiThemeTokens(bodyLine);
-      layout->space_md = tokens.spaceMd;
-      layout->button_height = tokens.rowHeight;
-      layout->control_radius = tokens.controlRadius;
-    },
     []() -> int16_t { return BoardConfig::ACTIVE.headerOffsetY; },
     [](uint8_t query) -> uint8_t {
       switch (query) {

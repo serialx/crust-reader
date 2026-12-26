@@ -103,6 +103,7 @@ typedef struct {
   const uint8_t* cover32;
 } XpReaderIcons;
 extern const XpReaderIcons XP_READER_ICONS;
+void xp_paint_placeholder(const XpGlyphTarget*, XpUiRect, XpUiPlan*);
 
 #define XP_UI_READER_PANEL_PAGE 0x8000000eu
 

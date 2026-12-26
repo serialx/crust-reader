@@ -110,8 +110,10 @@ def evidence(functions, blocks, elf):
     body = blocks[hints.pop()]
     if "xp_viewer_paint" in functions:
         capture = viewer.DEVICE + "pages::capture"
-        require(f"<{capture}>" in body and "<xp_native_viewer_labels>" in blocks[capture]
-                and "<xp_viewer_hint_next>" in blocks["xp_native_viewer_labels"],
+        plane = viewer.DEVICE + "pages::paint_plane"
+        strip = viewer.DEVICE + "pages::hint_strip"
+        require(f"<{capture}>" in body and f"<{plane}>" in blocks[capture]
+                and f"<{strip}>" in blocks[plane],
                 "Changed viewer hint capture")
         return found
     call = re.search(r"\bli\s+a0,0\n(?:[^\n]*\bauipc\b[^\n]*\n)?[^\n]*<" + re.escape(PREPARE) + ">", body)

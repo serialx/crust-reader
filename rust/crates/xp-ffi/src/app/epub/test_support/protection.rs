@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host lends resources, leaves and sinks for each synchronous reader case.
 use super::super::{LoadError, ReaderBook};
 use super::*;
 
@@ -130,4 +131,13 @@ pub unsafe extern "C" fn xp_app_test_protection_cover(
         }
     }
     true
+}
+
+// Each independent fixture starts at first use, including the native oracle.
+#[no_mangle]
+pub extern "C" fn xp_test_reset_device_cache() {
+    crate::hal::secret::with_cache(|bytes, loaded| {
+        *bytes = [0; 32];
+        *loaded = false;
+    });
 }

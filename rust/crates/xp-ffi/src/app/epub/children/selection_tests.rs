@@ -115,7 +115,7 @@ thread_local! {
 fn call(name: &'static str) {
     CALLS.with(|v| v.borrow_mut().push(name));
 }
-unsafe extern "C" fn unavailable(_: *mut LookupStorage) -> crate::dictionary::Request {
+fn unavailable() -> crate::dictionary::Request {
     call("open");
     crate::dictionary::result(false, false, 1)
 }
@@ -131,7 +131,7 @@ fn lookup_unavailable_keeps_page_until_timed_error_exit() {
     let mut ops = test_leaves::selection();
     ops.lookup_init = native_init;
     ops.lookup_drop = native_drop;
-    ops.lookup_open = unavailable;
+    crate::dictionary::OPEN.set(unavailable);
     ops.wait_paint = wait_paint;
     ops.lookup_discard = discard;
     let owner = Lookup::try_new(
@@ -174,20 +174,20 @@ fn lookup_unavailable_keeps_page_until_timed_error_exit() {
     assert_eq!(PAGE_DROPS.with(Cell::get), 1);
 }
 
-unsafe extern "C" fn opened(_: *mut LookupStorage) -> crate::dictionary::Request {
+fn opened() -> crate::dictionary::Request {
     call("open");
     crate::dictionary::result(true, true, 0)
 }
-unsafe extern "C" fn indexed(_: *mut LookupStorage) -> crate::dictionary::Request {
+fn indexed() -> crate::dictionary::Request {
     call("index");
     crate::dictionary::result(true, true, 0)
 }
-unsafe extern "C" fn found(_: *mut LookupStorage) -> crate::dictionary::Request {
+fn found() -> crate::dictionary::Request {
     call("find");
     crate::dictionary::result(true, false, 0)
 }
-unsafe extern "C" fn found_oom(p: *mut LookupStorage) -> crate::dictionary::Request {
-    let result = unsafe { found(p) };
+fn found_oom() -> crate::dictionary::Request {
+    let result = found();
     fail_next_allocation();
     result
 }
@@ -227,9 +227,9 @@ fn lookup_definition_loan_survives_owner_moves_after_page_drop() {
     let mut ops = test_leaves::selection();
     ops.lookup_init = native_init;
     ops.lookup_drop = native_drop;
-    ops.lookup_open = opened;
-    ops.lookup_index = indexed;
-    ops.lookup_find = found;
+    crate::dictionary::OPEN.set(opened);
+    crate::dictionary::INDEX.set(indexed);
+    crate::dictionary::FIND.set(found);
     ops.wait_paint = wait_paint;
     ops.lookup_discard = discard;
     ops.definition.payload_lookup = definition_lookup;
@@ -291,9 +291,9 @@ fn definition_oom_discards_attempt_output_after_page_drop() {
     let mut ops = test_leaves::selection();
     ops.lookup_init = native_init;
     ops.lookup_drop = native_drop;
-    ops.lookup_open = opened;
-    ops.lookup_index = indexed;
-    ops.lookup_find = found_oom;
+    crate::dictionary::OPEN.set(opened);
+    crate::dictionary::INDEX.set(indexed);
+    crate::dictionary::FIND.set(found_oom);
     ops.wait_paint = wait_paint;
     ops.lookup_discard = discard;
     let owner = Lookup::try_new(

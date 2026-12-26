@@ -571,6 +571,7 @@ pub struct XpEpubLeaves {
     pub child_text_settings: unsafe extern "C" fn() -> *mut core::ffi::c_void,
     #[cfg(not(feature = "app-test"))]
     pub text_storage: unsafe extern "C" fn(u8, *mut core::ffi::c_void, *mut core::ffi::c_void),
+    #[cfg(feature = "app-test")]
     pub selection_layout: unsafe extern "C" fn(*mut xp_ui::dictionary::selection::Layout),
     #[cfg(feature = "app-test")]
     pub child_wifi: unsafe extern "C" fn() -> *mut core::ffi::c_void,
@@ -973,19 +974,34 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, path_mkdir) == leaf_index(54) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, native_path_hash) == leaf_index(55) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, heap_snapshot) == leaf_index(56) * pointer);
-    #[cfg(not(feature = "app-test"))]
-    assert!(core::mem::offset_of!(XpEpubLeaves, time_services) == leaf_index(64) * pointer);
-    #[cfg(not(feature = "app-test"))]
-    assert!(core::mem::offset_of!(XpEpubLeaves, time_start_sync) == leaf_index(65) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, wifi_connected) == leaf_index(66) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, wifi_disconnect) == leaf_index(67) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, restart_reader) == leaf_index(68) * pointer);
+    #[cfg(feature = "app-test")]
+    {
+        assert!(offset_of!(XpEpubLeaves, radio_status) == leaf_index(57) * pointer);
+        assert!(offset_of!(XpEpubLeaves, radio_before_build) == leaf_index(58) * pointer);
+        assert!(offset_of!(XpEpubLeaves, radio_settle_start) == leaf_index(59) * pointer);
+        assert!(offset_of!(XpEpubLeaves, radio_holds_heap) == leaf_index(60) * pointer);
+        assert!(offset_of!(XpEpubLeaves, radio_after_paint) == leaf_index(61) * pointer);
+        assert!(offset_of!(XpEpubLeaves, radio_switch_off) == leaf_index(62) * pointer);
+        assert!(offset_of!(XpEpubLeaves, radio_request_connect) == leaf_index(63) * pointer);
+        assert!(offset_of!(XpEpubLeaves, trusted_now) == leaf_index(64) * pointer);
+        assert!(offset_of!(XpEpubLeaves, trusted_sync) == leaf_index(65) * pointer);
+        assert!(offset_of!(XpEpubLeaves, child_text_settings) == leaf_index(69) * pointer);
+        assert!(offset_of!(XpEpubLeaves, selection_layout) == leaf_index(70) * pointer);
+        assert!(offset_of!(XpEpubLeaves, child_wifi) == leaf_index(71) * pointer);
+        assert!(offset_of!(XpEpubLeaves, child_sync) == leaf_index(72) * pointer);
+    }
     #[cfg(not(feature = "app-test"))]
-    assert!(core::mem::offset_of!(XpEpubLeaves, text_storage) == leaf_index(69) * pointer);
-    assert!(core::mem::offset_of!(XpEpubLeaves, selection_layout) == leaf_index(70) * pointer);
-
-    #[cfg(not(feature = "app-test"))]
-    assert!(core::mem::offset_of!(XpEpubLeaves, sync_disable_sleep) == leaf_index(72) * pointer);
+    {
+        assert!(core::mem::offset_of!(XpEpubLeaves, time_services) == leaf_index(64) * pointer);
+        assert!(core::mem::offset_of!(XpEpubLeaves, time_start_sync) == leaf_index(65) * pointer);
+        assert!(core::mem::offset_of!(XpEpubLeaves, text_storage) == leaf_index(69) * pointer);
+        assert!(
+            core::mem::offset_of!(XpEpubLeaves, sync_disable_sleep) == leaf_index(72) * pointer
+        );
+    }
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_open) == leaf_index(73) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_close) == leaf_index(74) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_active) == leaf_index(75) * pointer);
@@ -1052,7 +1068,10 @@ const _: () = assert!(
 
 // Host oracle fixtures retain their policy, metric and forwarding callbacks.
 const fn leaf_index(index: usize) -> usize {
-    let removed = (index > 154) as usize + (index > 163) as usize + (index > 80) as usize;
+    let removed = (index >= 162) as usize * 4
+        + (index > 154) as usize
+        + (index > 163) as usize
+        + (index > 80) as usize;
     if cfg!(feature = "app-test") {
         index
             - removed
@@ -1104,6 +1123,7 @@ const fn leaf_index(index: usize) -> usize {
                 0
             }
             - if index >= 64 { 6 } else { 0 }
+            - (index > 70) as usize
             - (index > 71) as usize
             - if index > 79 { 1 } else { 0 }
             - if index >= 90 { 3 } else { 0 }

@@ -108,12 +108,21 @@ import xp_mode_scene_error # Synchronous scene diagnostic.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
 import XP_VIEWER_PHYSICAL # Buffered drawing, measured gray levels and long-press input. No Rust targets.
-import XP_FILES_PHYSICAL # Directory error, rmdir, gesture and popup widget state, icon and layout facts. No Rust targets.
+import XP_FILES_PHYSICAL # Directory error, rmdir, gesture and popup widget state, mask assets and physical label mapping. No Rust targets.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Rust targets.
 import XP_SERVER_LEN # One length word shared with native Home readers. No callback.
 import xp_credential_encoded # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
 import xp_credential_loaded # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_secret_close # Close the opened NVS handle synchronously. No Rust callback.
+import xp_secret_commit # Publish the pending NVS write. No Rust callback.
+import xp_secret_lock # Acquire the existing device mutex. No Rust callback.
+import xp_secret_open # Open the device namespace and fill the borrowed handle. No Rust callback.
+import xp_secret_random # Fill the borrowed 32-byte buffer synchronously. No Rust callback.
+import xp_secret_read # Read at most 32 bytes into the borrowed buffer and return SDK status and length. No Rust callback.
+import xp_secret_unavailable # Existing native book-key failure diagnostic. No Rust callback.
+import xp_secret_unlock # Release the mutex held by this task. No Rust callback.
+import xp_secret_write # Set the 32-byte blob from a synchronous borrow. No Rust callback.
 import xp_credential_lock # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
 import xp_strings_assign # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
 import xp_strings_at # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
@@ -131,11 +140,13 @@ import xp_servers_format # Visit and file locks, borrowed rows and settings, dia
 import xp_servers_init_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_lock_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_resave_failed # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import XP_CATALOG_PHYSICAL # Catalog shell: theme layout and tokens, search button and margins, radio and heap facts, transfer storage, Home gesture, buffered header and page icon paint, clip and QR modules. No Rust targets.
+import xp_native_network_screen # Current device and themed bounds, body font and live display facts for catalog and Wi-Fi.
+import XP_CATALOG_PHYSICAL # Catalog shell: header offset, radio and heap facts, transfer storage, Home gesture, buffered header and page icon paint, clip and QR modules. No Rust targets.
 import xp_native_button_back # Loop-task edge gesture. Retains the touch duration override.
 import xp_native_button_confirm # Board-specific Power to Confirm probe without polling.
 import xp_native_button_duration # Current Home-aware held duration from the mapped input owner.
 import xp_native_button_haptic # Emits the single capacitive long-press effect.
+import xp_native_button_home # The mapped Home gesture of the last poll, including remote clicks.
 import xp_native_button_latches # Boot-lifetime loop-task masks and click. No second owner.
 import xp_native_button_layout # Current front mapping, orientation, touch and side layout by value.
 import xp_native_button_power_bound # Power double-click setting and board capability.
@@ -174,25 +185,69 @@ import xp_settings_restart # Finish the prepared silent restart.
 import xp_settings_calibrate # Run EEGO VCOM calibration and native diagnostics.
 import xp_settings_option # Borrow the selected label while the widget is alive.
 import xp_settings_clear # Clear the EEGO screen before calibration.
-import xp_settings_finish_scan # Turn the plugin scan into its native entry vector.
-import xp_settings_plugin # Read marker flags and quarantine for one entry.
-import xp_settings_keep # Move a retained entry within the native vector.
-import xp_settings_subscriptions # Borrow the native subscriber table during a refresh.
-import xp_settings_release_plugins # Release the refresh context after the scan.
-callback xp_settings_subscriptions # C++ writes its own manifest operations, with no Rust callback.
 import xp_settings_save_begin # Lend the locked settings sink until end. No Rust callback.
 import xp_settings_save_end # Lend the locked settings sink until end. No Rust callback.
 import xp_settings_record # Address of the first field of the live settings. No callbacks.
 import xp_settings_board # Sample the build flags and hardware facts of the settings table. No callbacks.
+import xp_dict_data_close_tmp # Close the compressed source and output before reopening dict.tmp for reading.
+import xp_dict_data_commit_decoded # Move the decoded buffer into the destination without copying it.
+import xp_dict_data_decoded # Resize the temporary decode buffer and lend its bytes.
+import xp_dict_data_diagnostic # Log the definition event while its path is live.
+import xp_dict_data_drop # Destroy both data file handles and the decode buffer at the end of one read.
+import xp_dict_data_init # Construct the temporary handles and lend the destination capacity and file operations.
+import xp_dict_data_open # Open a definition file or truncate and reopen dict.tmp.
+import xp_dict_data_open_zip # Lend the native input and output handles to the synchronous dictzip reader.
+import xp_dict_data_output_length # Read the length of the result after a definition read.
+import xp_dict_data_resize # Resize or replace the definition output and lend the resulting writable span.
+import xp_dict_entry_allocate # Replace a headword buffer only after the allocation succeeds.
+import xp_dict_entry_finish # Copy the headword and store the location in the admitted slot.
+import xp_dict_file_position # Sample the position of a borrowed dictionary file.
+import xp_dict_file_read # Read at most the length of the lent slice.
+import xp_dict_file_seek # Seek in the current dictionary file.
+import xp_dict_file_size # Sample the length of a borrowed dictionary file.
+import xp_dict_file_write # Write a borrowed span to the sidecar or temporary definition.
+import xp_dict_heap # Sample the largest allocation available to a lookup.
+import xp_dict_index_drop # Release the sidecar, scan allocation, source and paths in reverse order.
+import xp_dict_index_finish # Log the sample counts or close and remove a failed sidecar.
+import xp_dict_index_init # Construct paths and lend source and sidecar handles to one pass.
+import xp_dict_index_open_sidecar # Open a sample file for validation.
+import xp_dict_index_open_source # Open the corresponding index or synonym file.
+import xp_dict_index_start # Reserve the scan buffer before opening a sidecar for writing.
+import xp_dict_location # Borrow one stored entry location for deduplication or a definition read.
+import xp_dict_open_allocate # Allocate the fixed entry list before publishing the resolved path.
+import xp_dict_open_close_ifo # Release the IFO after reading its metadata.
+import xp_dict_open_diagnostic # Log an open failure while the resolved path is live.
+import xp_dict_open_drop # Destroy the temporary path and registry handles.
+import xp_dict_open_exists # Check for a dictionary file beside the resolved stem.
+import xp_dict_open_finish # Move the resolved path into the dictionary.
+import xp_dict_open_ifo # Open and lend the IFO for the synchronous metadata scan.
+import xp_dict_open_init # Begin resolution and lend registry file operations and dictionary flags.
+import xp_dict_open_length # Read the byte length of the resolved path.
+import xp_dict_search_append_error # Log a full entry list or a refused headword allocation.
+import xp_dict_search_close # Release all four file handles in reverse order before combining definitions.
+import xp_dict_search_close_file # Close an unusable synonym file.
+import xp_dict_search_diagnostic # Log one lookup event.
+import xp_dict_search_drop # End a lookup and release any remaining native handles.
+import xp_dict_search_headword # Borrow a populated headword until the next search.
+import xp_dict_search_init # Lend scratch, result storage and the four handles for this search.
+import xp_dict_search_open_file # Open a lookup file beside the selected stem.
+import xp_dict_search_prepare_append # Sample entry capacity and heap before each insertion.
+import xp_dict_search_resize # Reserve the combined output and lend the requested bytes.
+import xp_dict_search_seek_error # Log an index or synonym seek failure.
+import xp_dict_search_syn_error # Log a skipped synonym index.
+import xp_dict_search_title # Assign the matched headword in the caller's string.
+import xp_dict_syn_error # Log a failed synonym build on the open dictionary.
+import xp_reader_folder # Borrow the selected folder and the placed dictionary for resolution.
+import xp_reader_index # Read the open and synonym flags for the current pass.
+import xp_reader_payload # Lend the inactive payload slot for a nested lookup.
+import xp_reader_query # Lend the query and output pair until payload transfer or discard.
+import xp_reader_yield # Delay one tick at the existing scan interval.
 import xp_settings_folders_new # Storage and file services for one scan of the dictionary folders. No Rust function is passed in.
 callback xp_settings_folders_new # Writes a native dictionary scan descriptor. No Rust function is passed in.
 import xp_settings_folders_count # Read the number of owned dictionary rows. No callbacks.
 import xp_settings_folders_swap # Exchange two owned dictionary rows. No callbacks.
 import xp_settings_folder # Borrow a name until the delete call. No callbacks.
 import xp_settings_folders_delete # Free the names. No callbacks.
-import xp_settings_plugins_begin # Native directory services for one plugin scan. No Rust function is passed in.
-callback xp_settings_plugins_begin # Writes a native plugin scan descriptor. No Rust function is passed in.
-import xp_settings_plugins_end # Close the folders and free the names of a plugin scan. No callbacks.
 import XP_SOURCE_COVER # Lend display band status, HAL files, GIF lock and limit, JPEGDEC, PNG scratch, image I/O and diagnostics. No Rust targets.
 import xp_store_acquire # Lock the native store and clear its pending migration. No Rust callback.
 import xp_store_release # Release the native store and return the migration flag. No Rust callback.
@@ -210,7 +265,12 @@ import xp_store_resize_text # Resize a borrowed native row string. No Rust callb
 import xp_store_reserve # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_store_write # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_wifi_lock # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
-import xp_wifi_log # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
+import xp_wifi_message # Saved-network diagnostic, synchronous with no callback.
+import xp_wifi_loaded debug-log # Saved-network diagnostic, synchronous with no callback.
+import xp_wifi_full debug-log # Saved-network diagnostic, synchronous with no callback.
+import xp_wifi_oversize # Saved-network diagnostic, synchronous with no callback.
+import xp_wifi_mismatch # Saved-network diagnostic, synchronous with no callback.
+import xp_wifi_resave_failed # Saved-network diagnostic, synchronous with no callback.
 import xp_wifi_mutex_create # Allocate and initialize a private FreeRTOS mutex.
 import xp_wifi_mutex_destroy # Release the mutex after Wi-Fi teardown.
 import xp_event_now # Synchronous plugin HAL or SDK leaf. No Rust target.
@@ -283,7 +343,7 @@ import xp_settings_sd_usage # Read total bytes then walk FAT for used space. No 
 import xp_settings_set_timezone # The clock HAL copies the POSIX rule on this call. No Rust targets.
 import xp_settings_shell_metrics # Sample oriented geometry, fonts, input and theme metrics into two borrowed outputs. No retained pointers or callbacks.
 import xp_settings_shell_theme_reload # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-# SleepNetwork::join uses xp_wifi_store_load in place of the generic file, rows and codec relay.
+# SleepNetwork::join uses the Rust Wi-Fi store in place of the generic file, rows and codec relay.
 # pickSleepNetworks reads count, at, last and find through synchronous copies from that same owner.
 deferred Runtime.sleep_enter RUNTIME-SLEEP # Explicit R-RUNTIME decision: sleep/storage orchestration remains a named exception.
 physical EPUB.render_physical_query xp_display_capabilities # Stored RustPanelDriver virtual method; panel capability/operation continuation.
@@ -325,9 +385,11 @@ physical Runtime.sleep_enter xp_display_execute_source # C2 2d962be9, RustPanelD
 import xp_native_dictionary_record_begin # Bind the caller's plan in caller-owned scope storage during synchronous decoration preparation.
 import xp_native_dictionary_record_end # Restore the renderer when the dictionary decoration traversal ends.
 import xp_native_dictionary_recording # Read the operation-scoped renderer plan for dictionary scenes and clipping fills.
-import xp_native_dictionary_labels_prepare # DICTIONARY-RESULT: A temporary dictionary widget layout owns all fallible line buffers.
-import xp_native_dictionary_labels_next # DICTIONARY-RESULT: Dictionary overlay preflight replays the same checked label layout in each strip.
-import xp_native_dictionary_labels_finish # DICTIONARY-RESULT: Release the dictionary widget layout before source installation.
+import xp_native_prepared_open # Install native storage in the renderer while Rust walks a plane or dictionary decoration.
+import xp_native_prepared_close # Restore the previous binding and release typed storage once.
+import xp_native_prepared_current # Borrow the active renderer cursor under the render lock.
+import xp_native_prepared_lines # Address one prepared label at the checked Rust index.
+import xp_native_prepared_reserve # Reserve the physical positions and line bytes in a single allocation.
 import xp_native_definition_band_begin # Borrow the page and the headword under the session lock.
 import xp_native_header_hit # Publish the physical Back area of a definition.
 # X3 Home and list presentation.
@@ -346,7 +408,12 @@ import xp_native_bitmap_write # Write converted BMP bytes through HalFile.
 import xp_native_menu_forget # Drop the menu source before its command arena is reused or freed.
 import XP_BOOT_VERSION # Static firmware version.
 import XP_BOOT_PRODUCT # Static product name.
-import xp_boot_metrics # Current renderer dimensions and theme spacing.
+import xp_files_area # Current content area, margins and file visibility options by value.
+import xp_reader_view # Installed scalar metrics and screen size by value. No retained pointers.
+import xp_reader_rect # Current safe area or header bounds under the render lock.
+import xp_reader_insets # Oriented display margins by value.
+import xp_xtc_panel # Screen, vertical margins and current XTC status values.
+import xp_xtc_footer # Installed list kind, stored theme choice and board touch.
 import xp_boot_panic # Borrow the boot-lifetime RTC reason.
 import logStartupActivity # Activity log and splash exit breakpoint.
 import xp_boot_forget # Withdraw the current crash receipt under the render lock.
@@ -564,7 +631,7 @@ import xp_selection_error # OptionPopup retains the confirmation flag until clos
 import XP_EPUB_OPTIONS # Borrow locked labels, touch geometry and the published source. The live widget owns replay until popup_close forgets it. saved.rs copies the labels.
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
-import XP_READER_SYNC # Borrow reader settings, radio, layout, drawing helpers and masks. The presentation receipt keeps replay only until forget under the render lock. No Rust targets.
+import XP_READER_SYNC # Borrow reader settings, radio, drawing helpers and masks. The presentation receipt keeps replay only until forget under the render lock. No Rust targets.
 import xp_extension_account # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_extension_open # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_extension_close # Synchronous SDK HTTP, credential store and native HAL leaves.
@@ -624,7 +691,7 @@ import xp_sleep_sync_local # Sleep guard, staged storage, diagnostics or credent
 import xp_sleep_sync_missing_metadata # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 import xp_sleep_sync_failed # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
-import XP_XTC_PHYSICAL # XTC progress file release, source identity, display geometry and mapped chapter hints. No Rust targets in the default build.
+import XP_XTC_PHYSICAL # XTC progress file release and source identity. No Rust targets in the default build.
 # Catalog Details owns the scene and input in Rust. SDK storage stays under the render lock.
 rustslot Details.PresentationSource.replay xp_details_replay # The page lends the current receipt until forget under the render lock.
 import xp_native_details_operands # Borrow the cover path and the first preview page of the surface under the render lock.
@@ -657,8 +724,17 @@ import hal_web_udp # lwIP socket operation. No Rust callback.
 import xp_web_api # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_board # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_capabilities # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_crypto_buffer # Existing synchronous SDK crypto operation or buffer loan.
-import xp_web_crypto_call # Existing synchronous SDK crypto operation or buffer loan.
+import xp_web_bytes_new # Synchronous SDK operation. Request buffers never escape.
+import xp_web_bytes_delete # Synchronous SDK operation. Request buffers never escape.
+import xp_web_random # Synchronous SDK operation. Request buffers never escape.
+import xp_web_hash # Synchronous SDK operation. Request buffers never escape.
+import xp_web_encrypt # Synchronous SDK operation. Request buffers never escape.
+import xp_web_decrypt # Synchronous SDK operation. Request buffers never escape.
+import xp_web_private # Synchronous SDK operation. Request buffers never escape.
+import xp_web_generate # Synchronous SDK operation. Request buffers never escape.
+import xp_web_public # Synchronous SDK operation. Request buffers never escape.
+import xp_web_sign # Synchronous SDK operation. Request buffers never escape.
+import xp_web_extract # Synchronous SDK operation. Request buffers never escape.
 import xp_web_crypto_clear # Existing synchronous SDK crypto operation or buffer loan.
 import xp_web_crypto_delete # Existing synchronous SDK crypto operation or buffer loan.
 import xp_web_crypto_encode # Existing synchronous SDK crypto operation or buffer loan.
@@ -682,21 +758,13 @@ import xp_web_file_digest # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_font_registry # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_heap # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_hostname # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_ip # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_manifest # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_plugins_delete # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_plugins_enabled # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_plugins_new # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_radio_mode # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_relay_header # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_relay_prepare # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_relay_stream # Existing synchronous outbound TLS operation. See callback loan below.
 import xp_web_rssi # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_sample_back # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_scan_begin # Native output storage for the existing scan operations.
-import xp_web_scan_finish # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_scan_keep # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_scan_sample # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_sd_append # Physical storage operation on a pinned HAL file or path.
 import xp_web_sd_available # Physical storage operation on a pinned HAL file or path.
 import xp_web_sd_close # Physical storage operation on a pinned HAL file or path.
@@ -732,11 +800,11 @@ import xp_web_version # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_watchdog # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_wifi_awake # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_yield # Loop-task hardware or SDK operation. No re-entry.
-callback xp_web_scan_begin # Writes a native plugin scan descriptor. No Rust function is passed in.
 callback xp_web_relay_stream # Existing XpRelayPush loan. The status and headers are valid only during the first call. No retained sink.
 callback xp_web_fetch_run # Existing XpWebFetchSink loan for this synchronous resumable download. No retained client or context.
 import xp_prepare_join_network # Physical transfer resource. No re-entry.
 import xp_web_sta # Physical transfer resource. No re-entry.
+import xp_web_address # One AP or station IPv4 sample, returned by value.
 import xp_web_ap # Physical transfer resource. No re-entry.
 import xp_web_off # Physical transfer resource. No re-entry.
 import xp_web_ap_begin # Physical transfer resource. No re-entry.
@@ -868,7 +936,6 @@ import xp_native_list_scope_end # Restore the clip and the recorder of the rende
 import xp_native_header_measure # Read physical font metrics while the renderer is recording.
 import xp_native_header_actions # Publish Back and draw the icons with the native renderer.
 import xp_native_list_style # Borrow screen width and installed theme kind under the render lock.
-owned xp_native_header_measure xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_header_measure xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
 owned xp_native_header_measure xp_font_lookup font # Read the glyph from the active font.
 owned xp_native_header_measure xp_font_record_text font_runtime # Observe the text through the renderer font cache.
@@ -891,8 +958,8 @@ owned xp_native_list_status xp_hal_clock_format clock # Format the visible heade
 owned xp_native_list_status xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_list_status xp_hal_power_battery power # Capture the visible header battery value.
 import xp_recent_mutex # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
-import xp_recent_error # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
-import xp_recent_loaded # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_remove_failed # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_loaded debug-log # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
 import xp_recent_oom # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
 import xp_card_open # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_read_open # Synchronous Library HAL or diagnostic leaf. No Rust callback.
@@ -944,9 +1011,6 @@ import xp_content_read # Protected reader HAL, SDK path identity, wolfSSL or dia
 import xp_content_decrypt # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
 import xp_content_failure # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
 
-import xp_native_viewer_labels # Lend one prepared text cursor for a synchronous plane.
-callback xp_native_viewer_labels # Return the live page and front to the Rust band owner.
-owned xp_native_viewer_labels xp_viewer_hint_next image # Render one prepared strip under the cursor.
 rustslot ViewerFrame.PresentationRows.paint xp_viewer_paint # Borrow the frame until the visitor returns.
 rustslot ViewerFrame.PresentationRows.popup xp_viewer_popup # Capture a popup while the visitor holds its label loan.
 rustslot ViewerFrame.DisplaySource.paint xp_viewer_composed_feed # The display borrows a composed strip until detach.

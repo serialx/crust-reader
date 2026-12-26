@@ -15,14 +15,13 @@ def extract_definition(output):
     parts = [line for line in source.splitlines() if line.startswith('constexpr ') and
              ('DICT_TMP_FILE =' in line)]
     assert len(parts) == 1
-    for signature in ['bool Dictionary::buildPath(', 'bool Dictionary::readDefinition(', 'void Dictionary::definitionResources(']:
-        start = source.index(signature)
-        end = source.index('{', start) + 1
-        depth = 1
-        while depth:
-            depth += (source[end] == '{') - (source[end] == '}')
-            end += 1
-        parts.append(source[start:end])
+    # The original direct caller now lives in the host oracle. Use the same
+    # production data-file lifetime and callbacks as the reader lookup.
+    direct = (ROOT / 'test/dictionary_engine/Direct.inc').read_text()
+    parts.append(source[source.index('bool Dictionary::buildPath('):source.index('namespace {\nstruct OpenFiles')])
+    parts.append(source[source.index('namespace {\nstruct DataFiles'):source.index('namespace {\nstruct SearchFiles')])
+    parts.append(direct[:direct.index('bool Dictionary::open(')])
+    parts.append(direct[direct.index('bool Dictionary::readDefinition('):])
     output.write_text('\n'.join(parts) + '\n')
 
 

@@ -4,6 +4,7 @@
 #include <Memory.h>
 #include <xp_app.h>
 #include <xp_page_paint.h>
+#include <xp_ui_reader_chrome.h>
 
 #include "DetailsSurface.h"
 #include "MappedInputManager.h"
@@ -47,9 +48,11 @@ void Surface::draw(const XpUiCommand& c) {
       break;
     }
     case Cover:
-      if (cover.empty())
-        GUI.drawCoverPlaceholder(renderer, r);
-      else if (auto* decoder = ImageDecoderFactory::getDecoder(cover)) {
+      if (cover.empty()) {
+        XpPageTarget target;
+        renderer.pageTarget(target);
+        xp_paint_placeholder(&target.glyphs, c.rect, nullptr);
+      } else if (auto* decoder = ImageDecoderFactory::getDecoder(cover)) {
         RenderConfig cfg{r.x, r.y, r.width, r.height};
         decoder->decodeToFramebuffer(cover, renderer, cfg);
       }

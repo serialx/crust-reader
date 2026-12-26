@@ -1,6 +1,13 @@
 //! Synchronous App text over the renderer's live label pass, recording plan or pixel target.
 extern crate alloc;
 
+#[cfg(any(
+    not(target_os = "none"),
+    feature = "display-uc8253",
+    feature = "simple-band-compare"
+))]
+pub(super) mod cursor;
+
 use super::{
     abi,
     resources::Text,
@@ -25,11 +32,6 @@ pub(super) mod prepared;
 #[repr(C)]
 pub(crate) struct Facts {
     pub(super) begin_clear: unsafe extern "C" fn(*mut c_void),
-    #[cfg(any(
-        feature = "simple-band-compare",
-        all(feature = "display-uc8253", target_os = "none")
-    ))]
-    labels: prepared::Labels,
     #[cfg(all(
         feature = "display-uc8253",
         any(target_os = "none", feature = "simple-band-compare")
@@ -86,7 +88,7 @@ pub(super) unsafe fn paint(c: &Command, clip: Rect, text: abi::Text) {
         feature = "simple-band-compare",
         all(feature = "display-uc8253", target_os = "none")
     ))]
-    if (XP_APP_TEXT_FACTS.labels.active)(target.native) {
+    if prepared::active(target.native) {
         prepared::paint(c, bytes, target, cache);
         return;
     }

@@ -3,9 +3,12 @@
 
 #include <cassert>
 #include <cstring>
+#include <string>
 
 namespace {
 unsigned trace;
+std::string events;
+uint8_t refusal;
 unsigned settings;
 int screen;
 auto* target = &screen;
@@ -21,6 +24,7 @@ void captureStatusLayout(int, XpEpubStatusFacts* out, const uint8_t*) {
 struct Clock {
   bool formatTime(char* p, size_t len, bool twelve) {
     assert(len == 9);
+    events += 'C';
     trace = trace * 10 + 2;
     p[0] = twelve ? '1' : '2';
     return settings & 16;
@@ -28,12 +32,14 @@ struct Clock {
 } halClock;
 struct Battery {
   uint16_t getBatteryPercentage() {
+    events += 'B';
     trace = trace * 10 + 3;
     return 88;
   }
 } powerManager;
 struct Pins {
   bool isUsbConnected() {
+    events += 'U';
     trace = trace * 10 + 4;
     return settings & 32;
   }
@@ -43,11 +49,13 @@ auto parent =
     ;
 }  // namespace
 
-extern "C" bool xp_reader_format_clock(uint8_t* p, bool twelve) {
-  return halClock.formatTime(reinterpret_cast<char*>(p), 9, twelve);
+#include "reader_hal.inc"
+
+extern "C" bool event(uint8_t step) {
+  events += step;
+  return step != refusal;
 }
-extern "C" uint16_t xp_reader_battery() { return powerManager.getBatteryPercentage(); }
-extern "C" bool xp_reader_charging() { return gpio.isUsbConnected(); }
+extern "C" bool definition_page(bool clock);
 extern "C" void layout(XpEpubStatusFacts* out, uint8_t) { captureStatusLayout(screen, out, nullptr); }
 extern "C" void sample(XpEpubStatusFacts*, uint8_t);
 
@@ -94,4 +102,18 @@ int main() {
     }
   }
   assert(detected == 8);
+
+  // Measure, Back hit, finish pixels, raster, install, battery, USB,
+  // optional clock, second raster, scene, refresh and detach.
+  for (const auto& [fault, prefix] :
+       {std::pair{'M', "MH"}, {'P', "MHP"}, {'R', "MHPR"}, {'I', "MHPRI"}, {'-', "MHPRIBU"}}) {
+    for (bool clock : {false, true}) {
+      refusal = fault;
+      events.clear();
+      const bool ok = fault == '-';
+      assert(definition_page(clock) == ok);
+      const auto suffix = !ok ? "" : clock ? "CRSFD" : "RSFD";
+      assert(events == std::string(prefix) + suffix);
+    }
+  }
 }

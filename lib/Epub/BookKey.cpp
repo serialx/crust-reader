@@ -90,7 +90,6 @@ size_t read(const std::string& bookPath, uint8_t (&key)[MAX_KEY_LEN], int64_t* e
 struct ReaderContext {
   std::string path;
   Context context;
-  uint32_t nvsHandle{};
   explicit ReaderContext(XpAppText path)
       : path(reinterpret_cast<const char*>(path.data), path.len), context{this->path, {}, {}, {}} {}
 };
@@ -105,14 +104,6 @@ void readerPlatform(void* storage, uint8_t operation, XpAppText path, void* out)
       break;
     case ReaderOperation::End:
       context->~ReaderContext();
-      break;
-    case ReaderOperation::BorrowSecret: {
-      auto& secret = *static_cast<ReaderSecret*>(out);
-      secret.state = borrowDeviceSecret(&context->nvsHandle, &secret.services);
-      break;
-    }
-    case ReaderOperation::ReleaseSecret:
-      releaseDeviceSecret();
       break;
   }
 }

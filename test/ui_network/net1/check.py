@@ -114,5 +114,7 @@ def run(work, archive):
           '320 catalog layouts, five faults rejected')
 
 
-with tempfile.TemporaryDirectory() as tmp:
-    run(Path(tmp), Path(sys.argv[1]))
+
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as tmp:
+        run(Path(tmp), Path(sys.argv[1]))

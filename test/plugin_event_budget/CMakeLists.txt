@@ -1,5 +1,6 @@
 add_executable(PluginEventBudgetTest
   DrainTest.cpp
+  ../plugin_policy/scan/Refresh.cpp
   ${REPO_ROOT}/src/util/PluginEventIo.cpp
   ${REPO_ROOT}/src/util/PluginHttpIo.cpp
 )

@@ -52,7 +52,6 @@ pub(in crate::app) struct Physical {
     loan_frame: bool,
     orient: unsafe extern "C" fn(),
     body_font: unsafe extern "C" fn() -> i32,
-    layout: unsafe extern "C" fn(*mut Layout, i32, bool),
     format: unsafe extern "C" fn(
         *mut Labels,
         *const c_char,
@@ -536,7 +535,9 @@ unsafe extern "C" fn service(raw: Io, op: Operation, a: u32, b: u32) -> u32 {
             if a == 2 {
                 (app.epub.child_selection_physical.wait_paint)()
             } else {
-                app.request(a != 0)
+                // The Wi-Fi pop requests an update after delivering the result.
+                // Queue the choice with it so a fast renderer cannot paint twice.
+                app.request(a != 0 && owner.model.with(|m| m.state.phase != Phase::Result as u8))
             }
         }
         MarkReturn => owner

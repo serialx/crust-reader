@@ -18,6 +18,7 @@ inline std::map<int, string> handles;
 inline int serial, countOps, failAt, yields;
 inline string fault;
 inline bool refuseCleanup;
+inline bool batchActive;
 inline void dump(string_view tag, string_view data) {
   printf("%.*s %zu ", int(tag.size()), tag.data(), data.size());
   static const char digits[] = "0123456789abcdef";
@@ -65,7 +66,7 @@ struct HalFile {
   }
   void drop() {
     if (id) {
-      printf("drop %d\n", id);
+      printf("drop %d\n", fault == "release" && handles.size() >= 2 ? handles.begin()->first : id);
       assert(handles.erase(id) == 1);
       id = 0;
     }

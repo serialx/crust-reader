@@ -74,7 +74,12 @@ impl<'a, H: Host> Call<'a, H> {
         let o = self.owner;
         let p = o.physical();
         let mut ip = [0; 16];
-        unsafe { (p.connection_ip)(ip.as_mut_ptr().cast()) };
+        #[cfg(target_os = "none")]
+        crate::network::ipv4(H::station_address(), &mut ip);
+        #[cfg(not(target_os = "none"))]
+        unsafe {
+            (p.connection_ip)(ip.as_mut_ptr().cast())
+        };
         {
             let _guard = o.resource();
             if !self.current() {

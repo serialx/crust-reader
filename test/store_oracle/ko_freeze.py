@@ -125,7 +125,8 @@ def compile_probe(base, command):
             trace_hooks.replace(folder / 'LiveSync.h', op, op + event)
     (base / 'Calls.inc').write_text(native_calls(base))
     cmd = command.copy()
-    cmd[1:1] = ['-DKO_LIFETIME', HERE / 'Lifetime.cpp', HERE / 'Reference.cpp']
+    cmd[1:1] = ['-DKO_LIFETIME', HERE / 'Lifetime.cpp', HERE / 'Reference.cpp',
+                build.HERE.parent / 'settings_store/LegacyCodec.cpp']
     cmd[-1] = run.OUT / 'ko-lifetime'
     build.run(*cmd)
 

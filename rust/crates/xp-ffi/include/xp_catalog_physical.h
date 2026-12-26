@@ -22,12 +22,16 @@ typedef struct {
   void* client;
   void* file;
 } XpCatalogTransfer;
+// Writes only the screen, area, body font and safe rectangle. The caller
+// provides both destinations for the duration of this synchronous sample.
 typedef struct {
-  // Return the installed theme kind. list.font is the body font.
-  uint8_t (*layout)(XpUiCatalogLayout* out, uint8_t kind, uint8_t notice);
-  // Refresh the shared theme tokens from the body line height, which Rust
-  // measures, and fill the token fields of the layout.
-  void (*tokens)(XpUiCatalogLayout* out, int16_t body_line);
+  int16_t hints;
+  uint8_t touch, language, theme;
+  bool omit_fonts;
+} XpNetworkScreen;
+XpNetworkScreen xp_native_network_screen(XpUiListStyle* list, XpUiRect* safe, bool picker);
+
+typedef struct {
   int16_t (*header_offset)(void);
   uint8_t (*wifi)(uint8_t query);
   uint32_t (*heap)(uint8_t largest);

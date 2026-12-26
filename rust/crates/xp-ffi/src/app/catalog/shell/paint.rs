@@ -467,13 +467,12 @@ unsafe fn build<S: Screen>(
     let notice = rows
         .text(state, view::TRUNCATION)
         .is_some_and(|p| !p.is_null());
-    let mut layout = MaybeUninit::<Layout>::zeroed();
-    let kind = (PHYSICAL.layout)(layout.as_mut_ptr(), S::UI_KIND, u8::from(notice));
-    let mut layout = layout.assume_init();
+    let mut layout = Layout::default();
+    let kind = crate::app::network_layout::catalog(&mut layout, S::UI_KIND, notice);
     f.content = content(&mut layout, kind, S::UI_KIND);
     // GfxRendererTarget::lineHeight(FONT_BODY) for the shared theme tokens.
     let body = s.app.resources.line_height(layout.list.font) as i16;
-    (PHYSICAL.tokens)(&mut layout, body);
+    crate::app::network_layout::controls(&mut layout, body);
     let drop = optical_drop(layout.title_font);
     let tokens = crate::app::theme_tokens::refresh(body);
     layout.search_button = search_button(
@@ -720,7 +719,7 @@ fn content(layout: &mut Layout, kind: u8, screen_kind: u8) -> Rect {
     layout.header_height = theme.header_height();
     layout.spacing = theme.vertical_spacing();
     layout.tab_height = theme.tab_bar_height();
-    // Capture the window before releasing the render token. The native layout
+    // Capture the window before releasing the render token. The hint sample
     // already reflects hidden hints, including the late settings adjustment.
     let screen = layout.list.screen;
     let top = layout.top_padding + layout.header_height + layout.spacing;

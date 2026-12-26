@@ -11,10 +11,11 @@
 #endif
 
 #ifdef XP_SD_FONT_CATALOG
-#define CATALOG_LEAF_INDEX(index) ((index) - ((index) >= 29 ? 1 : 0) - ((index) > 80) - ((index) > 154))
+#define CATALOG_LEAF_INDEX(index) \
+  ((index) - ((index) >= 29 ? 1 : 0) - ((index) > 80) - ((index) > 154) - ((index) >= 162 ? 4 : 0))
 #define CATALOG_NATIVE_LEAF_INDEX(index) (CATALOG_LEAF_INDEX(index) - ((index) > 112 ? 1 : 0) - ((index) > 114 ? 1 : 0))
 #else
-#define CATALOG_LEAF_INDEX(index) ((index) - ((index) > 80) - ((index) > 154))
+#define CATALOG_LEAF_INDEX(index) ((index) - ((index) > 80) - ((index) > 154) - ((index) >= 162 ? 4 : 0))
 #define CATALOG_NATIVE_LEAF_INDEX(index) CATALOG_LEAF_INDEX(index)
 #endif
 
@@ -30,7 +31,7 @@
    ((index) > 115 ? 1 : 0) - ((index) > 124 ? 1 : 0) - ((index) > 120 ? 2 : 0) - ((index) > 100 ? 1 : 0) -          \
    ((index) > 39 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) - ((index) > 135 ? 1 : 0) -            \
    ((index) > 164 ? 1 : 0) - ((index) > 110 ? 1 : 0) - ((index) > 132 ? 1 : 0) - ((index) > 79 ? 1 : 0) -           \
-   ((index) > 133 ? 1 : 0) - ((index) > 158 ? 1 : 0) - ((index) > 71 ? 1 : 0) - ((index) > 13 ? 4 : 0) -            \
+   ((index) > 133 ? 1 : 0) - ((index) > 158 ? 1 : 0) - ((index) > 70) - ((index) > 71) - ((index) > 13 ? 4 : 0) -   \
    ((index) > 168) - ((index) > 38 ? 9 : 0) - ((index) > 97) - ((index) > 86 ? 6 : 0))
 #endif
 

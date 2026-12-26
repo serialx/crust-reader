@@ -1,10 +1,10 @@
 [
   {
     "caller": "xp_dictionary_ifo",
-    "callee": "dictionaryFile(HalFile&)::{lambda(void*, unsigned char*, unsigned int)#1}::_FUN(void*, unsigned char*, unsigned int)",
-    "kind": "current typed callback",
-    "source": "src/util/Dictionary.cpp (openResources) and src/util/DictionaryIo.h:5-10; rust/crates/xp-ffi/src/dictionary/engine.rs",
-    "mechanism": "The full IFO scanner uses the XpDictionaryFile read callback, whose native body forwards to HalFile::read."
+    "callee": "xp_dict_file_read",
+    "kind": "direct",
+    "source": "rust/crates/xp-ffi/src/dictionary/mod.rs and src/util/DictZip.cpp",
+    "mechanism": "The IFO scanner calls the borrowed HalFile read adapter directly."
   },
   {
     "caller": "xp_ffi::dictionary::lookup::find::combine",
@@ -12,41 +12,6 @@
     "kind": "direct",
     "source": "rust/crates/xp-ffi/src/dictionary/lookup.rs:139,269",
     "mechanism": "The multi-entry path calls the shared Rust definition reader directly."
-  },
-  {
-    "caller": "xp_dictionary_definition",
-    "callee": "Dictionary::definitionResources(void*, void*, XpDictionaryLocation, bool, XpDictionaryDataStorage*, XpDictionaryDefinition*)::{lambda(void*, unsigned char)#1}::_FUN(void*, unsigned char)",
-    "kind": "current typed callback",
-    "source": "rust/crates/xp-ffi/src/dictionary/definition.rs:41 and src/util/Dictionary.cpp",
-    "mechanism": "Dictionary::request binds the resource initializer that supplies this callback for the duration of the Rust operation."
-  },
-  {
-    "caller": "xp_dictionary_definition",
-    "callee": "Dictionary::definitionResources(void*, void*, XpDictionaryLocation, bool, XpDictionaryDataStorage*, XpDictionaryDefinition*)::{lambda(void*, XpDictionaryZip*)#1}::_FUN(void*, XpDictionaryZip*)",
-    "kind": "current typed callback",
-    "source": "rust/crates/xp-ffi/src/dictionary/definition.rs:41 and src/util/Dictionary.cpp",
-    "mechanism": "Dictionary::request binds the resource initializer that supplies this callback for the duration of the Rust operation."
-  },
-  {
-    "caller": "xp_dictionary_open",
-    "callee": "Dictionary::openResources(XpDictionaryRequest const*, XpDictionaryOpenStorage*, XpDictionaryOpen*)::{lambda(void*)#3}::_FUN(void*)",
-    "kind": "current typed callback",
-    "source": "rust/crates/xp-ffi/src/dictionary/lifecycle.rs:75 and src/util/Dictionary.cpp",
-    "mechanism": "Dictionary::request binds the resource initializer that supplies this callback for the duration of the Rust operation."
-  },
-  {
-    "caller": "xp_ffi::dictionary::lifecycle::sidecar",
-    "callee": "Dictionary::indexResources(void*, bool, XpDictionaryIndexStorage*, XpDictionaryIndex*)::{lambda(void*, unsigned char**, unsigned int*)#1}::_FUN(void*, unsigned char**, unsigned int*)",
-    "kind": "current typed callback",
-    "source": "rust/crates/xp-ffi/src/dictionary/lifecycle.rs:103 and src/util/Dictionary.cpp",
-    "mechanism": "Dictionary::request binds the resource initializer that supplies this callback for the duration of the Rust operation."
-  },
-  {
-    "caller": "xp_ffi::dictionary::lifecycle::sidecar",
-    "callee": "Dictionary::indexResources(void*, bool, XpDictionaryIndexStorage*, XpDictionaryIndex*)::{lambda(void*, unsigned char, XpDictionaryScan const*)#1}::_FUN(void*, unsigned char, XpDictionaryScan const*)",
-    "kind": "current typed callback",
-    "source": "rust/crates/xp-ffi/src/dictionary/lifecycle.rs:103 and src/util/Dictionary.cpp",
-    "mechanism": "Dictionary::request binds the resource initializer that supplies this callback for the duration of the Rust operation."
   },
   {
     "caller": "<xp_layout::chapter::assembly::Assembly<xp_layout::chapter::assembly::runtime::OwnedParagraph, xp_layout::chapter::assembly::runtime::Payload>>::emit_page::<xp_layout::chapter::assembly::runtime::PageSink>",

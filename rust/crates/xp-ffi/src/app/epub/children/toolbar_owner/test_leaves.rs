@@ -146,9 +146,6 @@ unsafe extern "C" fn unused_init(_: *mut LookupStorage, _: XpAppText) {
 unsafe extern "C" fn unused_drop(_: *mut LookupStorage) {
     panic!("lookup drop");
 }
-unsafe extern "C" fn unused_result(_: *mut LookupStorage) -> crate::dictionary::Request {
-    panic!("lookup operation");
-}
 unsafe extern "C" fn unused_hints(_: *const XpAppText) {
     panic!("directional hints");
 }
@@ -159,9 +156,6 @@ pub(in crate::app::epub::children) const fn selection() -> Selection {
     Selection {
         lookup_init: unused_init,
         lookup_drop: unused_drop,
-        lookup_open: unused_result,
-        lookup_index: unused_result,
-        lookup_find: unused_result,
         lookup_discard: unused_drop,
         definition: crate::app::epub::children::definition_physical::DefinitionPhysical::unused(),
         directional_hints: unused_hints,

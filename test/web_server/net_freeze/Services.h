@@ -2,23 +2,25 @@
 #include "lib/Memory/Memory.h"
 
 // Each successful loan gets an ordinal, including a successful zero-byte loan.
+uint8_t* native_bytes_new(size_t n);
+void native_bytes_delete(uint8_t* p);
 struct Release {
   uint32_t slot;
   size_t size;
   unsigned id;
   void operator()(uint8_t* bytes) const {
     event("release=", slot, "/", size, "#", id);
-    delete[] bytes;
+    native_bytes_delete(bytes);
   }
 };
 using Slot = std::unique_ptr<uint8_t[], Release>;
 static int refuseSlot = -1;
 static unsigned ordinal;
 static Slot loan(uint32_t slot, size_t size) {
-  auto data = int(slot) == refuseSlot ? nullptr : makeUniqueNoThrow<uint8_t[]>(size);
+  auto data = int(slot) == refuseSlot ? nullptr : native_bytes_new(size);
   const unsigned id = data ? ++ordinal : 0;
   event("allocate=", slot, "/", size, "#", id);
-  return Slot(data.release(), Release{slot, size, id});
+  return Slot(data, Release{slot, size, id});
 }
 
 enum class Fault { None, Service, AesAllocation, EncodeEmpty, EncodeSentinel, Decode, Disabled, Missing };

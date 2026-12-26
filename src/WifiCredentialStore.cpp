@@ -1,85 +1,8 @@
-#include "WifiCredentialStore.h"
-
 #include <Logging.h>
 
 #include <mutex>
 
-namespace {
-enum class Event : uint32_t {
-  Full = 9,
-  Updated = 10,
-  Added = 11,
-  Removed = 12,
-  Empty = 13,
-  Parse = 14,
-  Write = 15,
-  Resave = 16,
-  Query = 17,
-  Decode = 18,
-};
-void diagnostic(uint32_t event, size_t a, size_t b) {
-  switch (event) {
-    case XP_ROWEVENT_INVALIDLENGTH:
-      LOG_ERR("WCS", "Discarding corrupted password (invalid length)");
-      break;
-    case XP_ROWEVENT_OVERSIZELENGTH:
-      LOG_ERR("WCS", "Discarding oversized password (%zu bytes)", a);
-      break;
-    case XP_ROWEVENT_OVERSIZEPASSWORD:
-      LOG_ERR("WCS", "Discarding oversized password");
-      break;
-    case XP_ROWEVENT_LENGTHMISMATCH:
-      LOG_ERR("WCS", "Discarding corrupted password (expected %zu bytes, decoded %zu)", a, b);
-      break;
-    case XP_ROWEVENT_CHECKSUMMISMATCH:
-      LOG_ERR("WCS", "Discarding corrupted password (checksum mismatch)");
-      break;
-    case XP_ROWEVENT_INVALIDCHECKSUM:
-      LOG_ERR("WCS", "Discarding corrupted password (invalid checksum)");
-      break;
-    case XP_ROWEVENT_LOADED:
-      LOG_DBG("WCS", "Loaded %zu WiFi credentials from file", a);
-      break;
-    case XP_ROWEVENT_RESAVE:
-      LOG_DBG("WCS", "Resaving JSON with obfuscated passwords");
-      break;
-  }
-  switch (static_cast<Event>(event)) {
-    case Event::Full:
-      LOG_DBG("WCS", "Cannot add more networks, limit of %zu reached", a);
-      break;
-    case Event::Updated:
-      LOG_DBG("WCS", "Updated credentials");
-      break;
-    case Event::Added:
-      LOG_DBG("WCS", "Added credentials");
-      break;
-    case Event::Removed:
-      LOG_DBG("WCS", "Removed credentials");
-      break;
-    case Event::Empty:
-      LOG_ERR("PERSIST", "Failed to read %s (empty)", wifi_store::path);
-      break;
-    case Event::Parse: {
-      constexpr const char* names[] = {"Ok", "EmptyInput", "IncompleteInput", "InvalidInput", "NoMemory", "TooDeep"};
-      LOG_ERR("PERSIST", "JSON parse error in %s: %s", wifi_store::path, names[a]);
-      break;
-    }
-    case Event::Write:
-      LOG_ERR("PERSIST", "Failed to write %s", wifi_store::path);
-      break;
-    case Event::Resave:
-      LOG_ERR("PERSIST", "Failed to resave %s after format update", wifi_store::path);
-      break;
-    case Event::Query:
-      LOG_ERR("OBF", "Base64 decode size query failed (ret=%d)", static_cast<int>(a));
-      break;
-    case Event::Decode:
-      LOG_ERR("OBF", "Base64 decode failed (ret=%d)", static_cast<int>(a));
-      break;
-  }
-}
-}  // namespace
+// Keep the two native mutexes together so first use constructs both.
 extern "C" {
 void xp_wifi_lock(bool file, bool acquire) {
   static std::mutex locks[2];
@@ -89,5 +12,20 @@ void xp_wifi_lock(bool file, bool acquire) {
   else
     mutex.unlock();
 }
-void xp_wifi_log(uint32_t event, size_t a, size_t b) { diagnostic(event, a, b); }
+void xp_wifi_message(bool debug, const char* message) {
+  if (debug) {
+    LOG_DBG("WCS", "%s", message);
+  } else {
+    LOG_ERR("WCS", "%s", message);
+  }
+}
+void xp_wifi_loaded(size_t n) { LOG_DBG("WCS", "Loaded %zu WiFi credentials from file", n); }
+void xp_wifi_full(size_t limit) { LOG_DBG("WCS", "Cannot add more networks, limit of %zu reached", limit); }
+void xp_wifi_oversize(size_t n) { LOG_ERR("WCS", "Discarding oversized password (%zu bytes)", n); }
+void xp_wifi_mismatch(size_t expected, size_t actual) {
+  LOG_ERR("WCS", "Discarding corrupted password (expected %zu bytes, decoded %zu)", expected, actual);
+}
+void xp_wifi_resave_failed() {
+  LOG_ERR("PERSIST", "Failed to resave %s after format update", "/.crosspoint/wifi.json");
+}
 }

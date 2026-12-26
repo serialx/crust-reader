@@ -24,6 +24,29 @@ pub mod wifi_resources;
 #[path = "../../../xp-ffi/src/app/stable_owner.rs"]
 mod stable_owner;
 
+/// Write four decimal octets, with the same trailing NUL as the picker.
+#[inline(never)]
+pub fn ipv4(address: u32, output: &mut [u8]) -> usize {
+    let Some(bytes) = output.first_chunk_mut::<16>() else {
+        return 0;
+    };
+    let mut n = 0;
+    for octet in address.to_ne_bytes() {
+        let mut place = 100;
+        while place != 0 {
+            if place == 1 || octet >= place {
+                bytes[n] = b'0' + octet / place % 10;
+                n += 1;
+            }
+            place /= 10;
+        }
+        bytes[n] = b'.';
+        n += 1;
+    }
+    bytes[n - 1] = 0;
+    n - 1
+}
+
 /// Catalog and Wi-Fi lists use the installed shape with the caller's device area and font.
 #[inline(never)]
 pub fn style_list(list: &mut crate::list::Style, theme: crate::theme::Theme) {

@@ -168,7 +168,7 @@ impl Chapters {
                 ptr::addr_of_mut!((*p).shown).write(Cell::new(ptr::null_mut()));
                 let mut hints = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
                     .map(|id| app.resources.translate(id).data);
-                (page::XP_XTC_PHYSICAL.chapters)(ptr::null_mut(), hints.as_mut_ptr());
+                (crate::app::files::device::XP_FILES_PHYSICAL.map)(hints.as_mut_ptr());
                 ptr::addr_of_mut!((*p).hints).write(hints);
             })
         };
@@ -305,7 +305,7 @@ impl Chapters {
             frame.take_cuts(&mut cuts);
         }
         let mut layout = xtc::Layout::default();
-        (page::XP_XTC_PHYSICAL.chapters)(&mut layout, ptr::null_mut());
+        crate::app::reader_layout::chapters(&mut layout);
         layout.list.screen = layout.screen;
         if layout.touch != 0 {
             layout.list.row_height = 0;

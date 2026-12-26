@@ -74,6 +74,7 @@ typedef struct {
   uint8_t connect_mask;
   uint32_t meta_key_hash[XP_PLUGIN_EVENT_COUNT];
 } XpPluginSubscriber;
+#ifndef ARDUINO
 // name/dir remain valid through the subscription iteration, including release.
 // read lends the manifest through release. Diagnostics copy the event name synchronously.
 typedef struct {
@@ -87,6 +88,8 @@ typedef struct {
   void (*diagnostic)(void*, uint32_t, size_t, size_t, XpPluginSpan);
 } XpPluginSubscriptionOps;
 void xp_plugin_subscriptions(XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], const XpPluginSubscriptionOps*);
+#endif
+void xp_plugin_refresh(bool enabled);
 bool xp_plugin_any(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], uint32_t event);
 uint8_t xp_plugin_mask(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], XpPluginSpan name);
 bool xp_event_wants_connect(void);
@@ -157,6 +160,7 @@ XpJsonView xp_plugin_resolve(XpJsonView, XpPluginSpan);
 bool xp_plugin_read_request(XpJsonView, XpPluginSpan default_method, const XpPluginRequest*,
                             const XpPluginRequest* lists);
 
+#ifndef ARDUINO
 // Rust lends the name buffer to getName and a terminated full path to marker.
 // append copies the two spans before the scan reuses the same path buffer.
 typedef struct {
@@ -169,6 +173,7 @@ typedef struct {
   void (*append)(void*, XpPluginSpan name, XpPluginSpan dir, bool js, bool device, bool manifest);
 } XpPluginLocationOps;
 bool xp_plugin_scan(const XpPluginLocationOps*, bool existence_only);
+#endif
 // Validates book metadata and normalizes unquoted, zero-padded integer IDs in memory.
 bool xp_plugin_saved_document(const uint8_t*, size_t, bool token, XpJsonView*);
 bool xp_plugin_sidecar_document(uint8_t* data, size_t len);

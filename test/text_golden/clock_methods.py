@@ -47,7 +47,7 @@ output.write_text("\n\n".join(parts) + "\n")
 # Preserve the production presentation type and methods; the host supplies its board theme and sensors.
 components = root / "src/components"
 tokens = definition((components / "UIThemeTokens.h").read_text(), "inline freeink::ui::ThemeTokens uiThemeTokens(int16_t")
-cover = definition((components / "themes/BaseTheme.cpp").read_text(), "void BaseTheme::drawCoverPlaceholder(")
+cover = definition(theme, "void BaseTheme::drawCoverPlaceholder(")
 output.with_name("family_methods.inc").write_text(
     tokens.replace("BoardConfig::hasTouch()", "gpio.hasTouch()") + "\n" + cover + "\n")
 header = (components / "SimpleScreenPresentation.h").read_text()
@@ -74,6 +74,10 @@ screen_header = (recorder / "ScreenHeaderBands.cpp").read_text()
 output.with_name("screen_header.inc").write_text(screen_header[screen_header.index("const HeaderSample& ListBandPresentation::headerSample("):screen_header.rindex("#endif")])
 leaves = (components / "ListLeaves.cpp").read_text()
 physical = leaves[leaves.index("struct HeaderMeasures"):leaves.index("// The render lock")]
+# FrontPixels exercises the X3 image recorder for the three Library actions.
+guard = "#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3\n    if (record)"
+assert physical.count(guard) == 1
+physical = physical.replace(guard, "#if defined(DRAW_HEADER_ICONS) || " + guard[4:])
 output.with_name("passive_metrics.inc").write_text(physical)
 output.with_name("list_leaves.inc").write_text(Path(__file__).with_name("ListLeaves.inc").read_text())
 owner = owner.replace("makeUniqueNoThrow<RustScreenPresentation>(renderer,", "makeUniqueNoThrow<RustScreenPresentation>(*fixtureRenderer,")

@@ -1,6 +1,6 @@
 add_executable(ProgressComparisonTest
   ProgressComparisonTest.cpp
-  ${REPO_ROOT}/lib/KOReaderSync/ProgressComparison.cpp
+  ${REPO_ROOT}/test/sync_golden/legacy/ProgressComparison.cpp
 )
 
 target_include_directories(ProgressComparisonTest PRIVATE

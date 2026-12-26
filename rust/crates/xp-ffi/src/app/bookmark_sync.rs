@@ -5,22 +5,20 @@ use super::bookmarks::{
     persistence::{prepare, Prepared},
     with_state, Error, Record,
 };
-use super::resources::Text;
+use super::{
+    exchange::{digest, Bookmarks},
+    resources::Text,
+};
 use crate::{
-    app::{abi::Text as Span, epub::text::sanitize_summary, session_log::Output},
+    app::{epub::text::sanitize_summary, session_log::Output},
     json::Value,
     saved_json,
 };
 use alloc::vec::Vec;
-use core::{ffi::c_void, fmt::Write};
+use core::fmt::Write;
 use xp_core::json::reader::Kind;
 
 type Id = [u8; 16];
-type Digest = unsafe extern "C" fn(Span, *mut u8) -> bool;
-fn digest(hash: Digest, path: &[u8]) -> Option<Id> {
-    let mut id = [0; 16];
-    unsafe { hash(Span::from_bytes(path), id.as_mut_ptr()) }.then_some(id)
-}
 fn parse_id(value: Value<'_>) -> Option<Id> {
     let raw = value.decoded().ok()?;
     if !raw.iter().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f')) {
@@ -72,11 +70,7 @@ fn flags(n: usize) -> Result<Vec<bool>, Error> {
 }
 
 // A local rename clears sy. The preceding on-card account owns all pending tombstones.
-pub fn edit<N: AsRef<[u8]>>(
-    previous: &[u8],
-    rows: &[Record<N>],
-    hash: Digest,
-) -> Result<Prepared, Error> {
+pub fn edit<N: AsRef<[u8]>>(previous: &[u8], rows: &[Record<N>]) -> Result<Prepared, Error> {
     let root = root(previous).ok_or(Error::InvalidInput)?;
     let account = root.member(b"acct");
     if account.kind == Kind::Null {
@@ -105,7 +99,7 @@ pub fn edit<N: AsRef<[u8]>>(
             synced[index] = same && old.member(b"sy").kind == Kind::Bool(true);
         } else if !path.is_empty() && !account.is_empty() {
             deleted.try_reserve(1).map_err(|_| Error::Allocation)?;
-            deleted.push(digest(hash, &path).ok_or(Error::InvalidInput)?);
+            deleted.push(digest(&path).ok_or(Error::InvalidInput)?);
         }
     }
     Ok(Prepared {
@@ -114,27 +108,19 @@ pub fn edit<N: AsRef<[u8]>>(
     })
 }
 
-#[repr(C)]
-pub struct Ports {
-    pub(super) ctx: *mut c_void,
-    pub(super) hash: Digest,
-    pub(super) transfer: unsafe extern "C" fn(*mut c_void, u64, usize) -> usize,
-    pub(super) save: unsafe extern "C" fn(*mut c_void, Span) -> bool,
-}
-
 struct List {
     rows: Vec<Record<Text>>,
     ids: Vec<Id>,
     synced: Vec<bool>,
 }
 impl List {
-    fn load(root: Value<'_>, same: bool, hash: Digest) -> Option<Self> {
+    fn load(root: Value<'_>, same: bool) -> Option<Self> {
         let rows = decode::<Text>(root.bytes).ok()?;
         let mut ids = Vec::new();
         ids.try_reserve_exact(rows.len()).ok()?;
         let mut synced = flags(rows.len()).ok()?;
         for (i, item) in root.member(b"bookmarks").elements().enumerate() {
-            ids.push(digest(hash, rows[i].xpath.bytes())?);
+            ids.push(digest(rows[i].xpath.bytes())?);
             synced[i] = same && item.member(b"sy").kind == Kind::Bool(true);
         }
         Some(Self { rows, ids, synced })
@@ -167,7 +153,7 @@ impl List {
         }
         w.put(b"}")
     }
-    fn apply(&mut self, item: Value<'_>, hash: Digest) -> Option<bool> {
+    fn apply(&mut self, item: Value<'_>) -> Option<bool> {
         let Some(id) = parse_id(item.member(b"id")) else {
             return Some(false);
         };
@@ -206,7 +192,7 @@ impl List {
         if path.is_empty()
             || path.len() > 512
             || pct.kind != Kind::Number
-            || digest(hash, &path)? != id
+            || digest(&path)? != id
             || self.rows.len() >= 128
         {
             return Some(false);
@@ -252,50 +238,27 @@ impl List {
 
 const PAGE: usize = 10;
 
-// SyncRequest owns the scratch. A mutable slice exists only while encoding,
-// and a response borrows the scratch until the next transfer.
-struct Scratch {
-    data: *mut u8,
-    capacity: usize,
-}
-impl Scratch {
-    fn output(&mut self) -> Output<'_> {
-        Output {
-            bytes: unsafe { core::slice::from_raw_parts_mut(self.data, self.capacity) },
-            used: 0,
-        }
-    }
-}
-fn request<'a>(
-    ports: &Ports,
-    buffer: &'a mut Scratch,
-    cursor: u64,
-    size: usize,
-) -> Option<Value<'a>> {
-    let n = unsafe { (ports.transfer)(ports.ctx, cursor, size) };
-    if n == 0 || n >= buffer.capacity {
-        return None;
-    }
-    Value::parse(unsafe { core::slice::from_raw_parts(buffer.data, n) }, 4).ok()
-}
-
-fn send(ports: &Ports, buffer: &mut Scratch, size: usize, count: usize) -> Option<()> {
-    let response = request(ports, buffer, 0, size)?;
+// The response borrows the request buffer until the next transfer.
+fn send(pages: &mut Bookmarks<'_>, size: usize, count: usize) -> Option<()> {
+    let response = Value::parse(pages.transfer(0, size)?, 4).ok()?;
     (response.member(b"accepted").uint()? == count as u64).then_some(())
 }
 
-fn run(ports: &Ports, previous: &[u8], account: &[u8], buffer: &mut Scratch) -> Option<()> {
+pub(super) fn run(pages: &mut Bookmarks<'_>, previous: &[u8], account: &[u8]) -> Option<()> {
+    if account.is_empty() {
+        return None;
+    }
     let root = root(previous)?;
     let same = match root.member(b"acct").kind {
         Kind::Null => false,
         _ => root.member(b"acct").decoded().ok()?.as_ref() == account,
     };
-    let mut list = List::load(root, same, ports.hash)?;
+    let mut list = List::load(root, same)?;
     let mut changed = !same && !list.rows.is_empty();
     if same {
         let mut deleted = root.member(b"del").elements().peekable();
         while deleted.peek().is_some() {
-            let mut w = buffer.output();
+            let mut w = pages.output();
             w.put(br#"{"items":["#).ok()?;
             let mut count = 0;
             for item in deleted.by_ref().take(PAGE) {
@@ -309,13 +272,13 @@ fn run(ports: &Ports, previous: &[u8], account: &[u8], buffer: &mut Scratch) -> 
             }
             w.put(b"]}").ok()?;
             let used = w.used;
-            send(ports, buffer, used, count)?;
+            send(pages, used, count)?;
             changed = true;
         }
     }
     let mut next = 0;
     while next < list.rows.len() {
-        let mut w = buffer.output();
+        let mut w = pages.output();
         w.put(br#"{"items":["#).ok()?;
         let mut count = 0;
         while next < list.rows.len() && count < PAGE {
@@ -336,12 +299,12 @@ fn run(ports: &Ports, previous: &[u8], account: &[u8], buffer: &mut Scratch) -> 
         }
         w.put(b"]}").ok()?;
         let used = w.used;
-        send(ports, buffer, used, count)?;
+        send(pages, used, count)?;
         changed = true;
     }
     let mut cursor = 0;
     loop {
-        let page = request(ports, buffer, cursor, 0)?;
+        let page = Value::parse(pages.transfer(cursor, 0)?, 4).ok()?;
         let next = page.member(b"cursor").uint()?;
         let Kind::Bool(more) = page.member(b"more").kind else {
             return None;
@@ -357,7 +320,7 @@ fn run(ports: &Ports, previous: &[u8], account: &[u8], buffer: &mut Scratch) -> 
             return None;
         }
         for item in items.elements() {
-            changed |= list.apply(item, ports.hash)?;
+            changed |= list.apply(item)?;
         }
         if !more {
             break;
@@ -366,48 +329,9 @@ fn run(ports: &Ports, previous: &[u8], account: &[u8], buffer: &mut Scratch) -> 
     }
     if changed {
         let bytes = with_state(&list.rows, &list.synced, account, &[]).ok()?;
-        if !unsafe { (ports.save)(ports.ctx, Span::from_bytes(&bytes)) } {
+        if !pages.save(&bytes) {
             return None;
         }
     }
     Some(())
-}
-
-// The callback borrows the supplied scratch only during transfer. No record borrows it.
-#[no_mangle]
-pub unsafe extern "C" fn xp_bookmark_sync(
-    ports: &Ports,
-    previous: Span,
-    account: Span,
-    buffer: *mut u8,
-    size: usize,
-) -> bool {
-    let (Some(input), Some(key)) = (previous.bytes(), account.bytes()) else {
-        return false;
-    };
-    if buffer.is_null() || key.is_empty() {
-        return false;
-    }
-    run(
-        ports,
-        input,
-        key,
-        &mut Scratch {
-            data: buffer,
-            capacity: size,
-        },
-    )
-    .is_some()
-}
-
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_bookmark_edit(ports: &Ports, previous: Span, current: Span) -> bool {
-    let Ok(rows) = decode::<Text>(current.bytes().unwrap_or_default()) else {
-        return false;
-    };
-    let Ok(update) = edit(previous.bytes().unwrap_or_default(), &rows, ports.hash) else {
-        return false;
-    };
-    (ports.save)(ports.ctx, Span::from_bytes(&update.bytes))
 }

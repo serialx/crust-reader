@@ -23,8 +23,8 @@ def definition(source, signature):
 
 
 def native_logs(build):
-    mapper = (ROOT / 'lib/KOReaderSync/ProgressMapper.cpp').read_text()
-    resolver = (ROOT / 'lib/KOReaderSync/ChapterXPathResolver.cpp').read_text()
+    mapper = (ROOT / 'test/sync_golden/legacy/ProgressMapper.cpp').read_text()
+    resolver = (ROOT / 'test/sync_golden/legacy/ChapterXPathResolver.cpp').read_text()
     formats = re.findall(r'LOG_DBG\("KOX", "([^"\n]*)"', resolver)
     select = lambda prefix: next(value for value in formats if value.startswith(prefix))
     save = re.search(r'LOG_DBG\("PM", "(-> Progress:[^"\n]*)"', mapper).group(1)

@@ -149,27 +149,23 @@ impl EpubSession {
         let (session, worthy) = self.base_session_snapshot();
         #[cfg(not(feature = "app-test"))]
         if worthy {
-            unsafe extern "C" {
-                fn xp_reader_history(
-                    path: app_abi::Text,
-                    title: app_abi::Text,
-                    start: i64,
-                    chip: bool,
-                    seconds: u32,
-                    from: u16,
-                    to: u16,
-                );
-            }
-            let append = |title| unsafe {
-                xp_reader_history(
-                    self.path().wire(),
-                    title,
+            let append = |title: app_abi::Text| {
+                let Some(id) = super::book_owner::document::history(self.leaves, self.path())
+                else {
+                    return;
+                };
+                // SAFETY: with_book_text lends the title for this synchronous append.
+                let label = unsafe { title.bytes() }.unwrap_or_default();
+                crate::app::exchange::history::append(
+                    id.as_ref(),
+                    self.path().bytes(),
+                    label,
                     session.start_epoch,
                     session.start_chip,
                     session.duration,
                     session.start_progress,
                     session.end_progress,
-                )
+                );
             };
             if self
                 .loop_book()

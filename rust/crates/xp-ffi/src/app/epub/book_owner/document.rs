@@ -27,6 +27,27 @@ pub(in crate::app::epub) fn hash(
     manual: bool,
     filename: bool,
 ) -> Option<DocumentId> {
+    compute(leaves, path, manual, filename, false)
+}
+
+pub(in crate::app::epub) fn history(leaves: &XpEpubLeaves, path: &Text) -> Option<DocumentId> {
+    compute(
+        leaves,
+        path,
+        true,
+        crate::app::exchange::history_filename(),
+        true,
+    )
+}
+
+#[inline(never)]
+fn compute(
+    leaves: &XpEpubLeaves,
+    path: &Text,
+    manual: bool,
+    filename: bool,
+    history: bool,
+) -> Option<DocumentId> {
     let storage = core::pin::pin!(device::Storage::default());
     let mut io = device::Document::new(storage);
     let bytes = path.bytes();
@@ -109,13 +130,29 @@ pub(in crate::app::epub) fn hash(
         chars[0] = b"0123456789abcdef"[(byte >> 4) as usize];
         chars[1] = b"0123456789abcdef"[(byte & 15) as usize];
     }
-    log::with_bytes(
-        leaves,
-        0,
-        b"KODoc",
-        &[b"Hash calculated: ", &text[..32]],
-        format_args!(" (from {total} bytes)"),
-    );
+    if filename && history {
+        log::with_bytes(
+            leaves,
+            0,
+            b"KODoc",
+            &[
+                b"Filename hash: ",
+                &text[..32],
+                b" (from '",
+                xp_core::sync::document::filename(logged_path),
+                b"')",
+            ],
+            format_args!(""),
+        );
+    } else {
+        log::with_bytes(
+            leaves,
+            0,
+            b"KODoc",
+            &[b"Hash calculated: ", &text[..32]],
+            format_args!(" (from {total} bytes)"),
+        );
+    }
     Some(DocumentId(text))
 }
 

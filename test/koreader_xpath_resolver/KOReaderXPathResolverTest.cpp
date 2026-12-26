@@ -1,4 +1,3 @@
-#include <KOReaderXPath.h>
 #include <gtest/gtest.h>
 
 #include <memory>
@@ -6,6 +5,7 @@
 #include <utility>
 #include <vector>
 
+#include "../sync_golden/legacy/KOReaderXPath.h"
 #include "ChapterXPathResolver.h"
 
 namespace {

@@ -2,12 +2,12 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(SYNC_JSON_DIR "${XP_TEST_ARDUINOJSON_SRC}" CACHE PATH "ArduinoJson headers for sync oracle")
   if(EXISTS "${SYNC_JSON_DIR}/ArduinoJson.h")
     add_executable(SyncOracle Oracle.cpp Wire.cpp
-      ${REPO_ROOT}/lib/KOReaderSync/ChapterXPathResolver.cpp
+      ${REPO_ROOT}/test/sync_golden/legacy/ChapterXPathResolver.cpp
       ${REPO_ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp
-      ${REPO_ROOT}/lib/KOReaderSync/KOReaderDocumentId.cpp
+      ${REPO_ROOT}/test/sync_golden/legacy/KOReaderDocumentId.cpp
       ${REPO_ROOT}/lib/KOReaderSync/KOReaderSyncClient.cpp
-      ${REPO_ROOT}/lib/KOReaderSync/ProgressMapper.cpp
-      ${REPO_ROOT}/lib/KOReaderSync/ProgressComparison.cpp
+      ${REPO_ROOT}/test/sync_golden/legacy/ProgressMapper.cpp
+      ${REPO_ROOT}/test/sync_golden/legacy/ProgressComparison.cpp
       ${REPO_ROOT}/lib/Utf8/Utf8.cpp
       ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
       ${REPO_ROOT}/lib/expat/ExpatErrors.cpp)
@@ -20,8 +20,8 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_options(SyncOracle PRIVATE -Wno-deprecated-declarations)
     target_link_libraries(SyncOracle PRIVATE crosspoint_test_common)
     add_executable(SyncReverseOracle ReverseOracle.cpp
-      ${REPO_ROOT}/lib/KOReaderSync/ProgressMapper.cpp
-      ${REPO_ROOT}/lib/KOReaderSync/ChapterXPathResolver.cpp
+      ${REPO_ROOT}/test/sync_golden/legacy/ProgressMapper.cpp
+      ${REPO_ROOT}/test/sync_golden/legacy/ChapterXPathResolver.cpp
       ${REPO_ROOT}/lib/Utf8/Utf8.cpp
       ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
       ${REPO_ROOT}/lib/expat/ExpatErrors.cpp)
@@ -32,4 +32,26 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_test(NAME SyncJsonWire COMMAND SyncOracle --wire)
     add_test(NAME SyncGoldens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/oracle.py $<TARGET_FILE:SyncOracle>)
   endif()
+endif()
+
+if(TARGET SyncOracle)
+  set(net ${REPO_ROOT}/freeink-sdk/libs/network/SecureNet)
+  foreach(probe SyncLegacy SyncCandidate)
+    if(probe STREQUAL "SyncLegacy")
+      set(client legacy/KOReaderSyncClient.cpp)
+    else()
+      set(client ${REPO_ROOT}/lib/KOReaderSync/KOReaderSyncClient.cpp)
+    endif()
+    add_executable(${probe} loopback/Probe.cpp ${client} ${net}/src/SecureClient.cpp
+      ${REPO_ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp)
+    target_include_directories(${probe} BEFORE PRIVATE loopback ${net}/include stubs
+      ../tls_wire/host ${SYNC_JSON_DIR} ${REPO_ROOT}/lib/KOReaderSync ${REPO_ROOT}/lib/HttpHeader)
+    target_compile_options(${probe} PRIVATE -Wno-deprecated-declarations)
+    target_link_libraries(${probe} PRIVATE crosspoint_test_common)
+    if(NOT APPLE)
+      target_sources(${probe} PRIVATE ${REPO_ROOT}/freeink-sdk/libs/font/FreeInkFont/third_party/freetype/src/base/md5.c)
+    endif()
+  endforeach()
+  add_test(NAME SyncLoopback COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/loopback/compare.py
+    $<TARGET_FILE:SyncLegacy> $<TARGET_FILE:SyncCandidate>)
 endif()

@@ -23,12 +23,19 @@ bool subscribed = true;
 std::string emitted;
 int locks = 0;
 
-extern "C" void xp_reader_history(XpAppText path, XpAppText, int64_t start, bool chip, uint32_t seconds, uint16_t from,
-                                  uint16_t to) {
+extern "C" bool xp_history_filename() { return true; }
+extern "C" int32_t xp_history_zone(int64_t start) {
+  assert(start == 100);
+  return 0;
+}
+std::string historyId;
+extern "C" bool xp_history_write(uint8_t* buffer, size_t n) {
   assert(locks == 0);
-  assert(std::string(reinterpret_cast<const char*>(path.data), path.len) == "/session.epub");
-  assert(start == 100 && !chip && seconds == 10 && from == 123 && to == 456);
+  const std::string row(reinterpret_cast<const char*>(buffer + 1), n);
+  assert(row.starts_with("{\"doc\":\"" + historyId + "\",\"start\":100,\"secs\":10,\"tz\":0,\"from\":123,\"to\":456,"));
+  assert(row.ends_with(",\"path\":\"/session.epub\"}\n"));
   document_test::event("history");
+  return true;
 }
 
 // Physical fakes observe the actual Rust formatter/emit/append owners.
@@ -275,6 +282,12 @@ int main(int argc, char** argv) {
   leaves.event_codec = eventCodec;
   leaves.event_append = eventAppend;
   const std::string sessionPath = "/session.epub";
+  document_test::trace.clear();
+  historyId = KOReaderDocumentId::calculateFromFilename(sessionPath);
+  auto historyTrace = document_test::trace;
+  // ReaderDocumentIo constructs a HalFile alongside its digest, even for a filename.
+  historyTrace.insert(historyTrace.begin(), "construct");
+  historyTrace.push_back("destroy");
   for (bool worthy : {false, true})
     for (bool subscriber : {false, true})
       for (bool failOpen : {false, true}) {
@@ -289,6 +302,7 @@ int main(int argc, char** argv) {
                                      worthy, false);
         std::vector<std::string> trace{"lock", "unlock"};
         if (worthy) {
+          trace.insert(trace.end(), historyTrace.begin(), historyTrace.end());
           trace.push_back("history");
           trace.push_back("subscribed");
         }

@@ -79,6 +79,15 @@ class SplitFrames(unittest.TestCase):
             self.assertEqual(self.rebind(recorded, calls={**calls, caller: []}), recorded)
             self.assertEqual(self.edges, [])
 
+    def test_inlined_progress_save_requires_a_direct_call(self):
+        save, core, reverse = split.SAVE_POSITION, split.SAVE_CORE, split.REVERSE_NEW
+        recorded = [save, core, reverse]
+        for calls in ({save: [], reverse: []}, {save: [core, reverse], core: [reverse], reverse: []}):
+            self.assertEqual(self.rebind(recorded, calls=calls), recorded)
+            self.assertEqual(self.edges, [])
+        self.assertEqual(self.rebind(recorded, calls={save: [reverse], reverse: []}), [save, reverse])
+        self.assertEqual(self.edges, [(save, reverse)])
+
     def test_font_open_leaves_the_sdk_wrapper(self):
         recorded = [split.FONT_FILE, *split.WRAPPED, "volume"]
         calls = {split.FONT_FILE: [split.FONT_OPEN], split.FONT_OPEN: ["volume"], "volume": []}

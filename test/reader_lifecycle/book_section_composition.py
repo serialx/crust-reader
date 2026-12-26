@@ -36,7 +36,7 @@ def section_command(root, work, source, binary, archive=None):
     position = command.index('-I') + 2
     command[position:position] = [part for path in includes for part in ('-I', str(root / path))]
     sources = [
-        'lib/KOReaderSync/ProgressMapper.cpp', 'lib/KOReaderSync/ChapterXPathResolver.cpp',
+        'test/sync_golden/legacy/ProgressMapper.cpp', 'test/sync_golden/legacy/ChapterXPathResolver.cpp',
         'test/section_golden/ImageDecoderStub.cpp', 'lib/Epub/Epub/SectionPlatform.cpp',
         'lib/Epub/Epub/Page.cpp', 'lib/Epub/Epub/blocks/TextBlock.cpp',
         'lib/Epub/Epub/blocks/ImageBlock.cpp', 'lib/Epub/Epub/Paragraph.cpp',

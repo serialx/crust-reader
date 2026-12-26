@@ -266,27 +266,21 @@ impl Session {
         let app = app::app().unwrap();
         let s = self.state.with(|s| s.base.session);
         if s.worthy() {
-            unsafe extern "C" {
-                fn xp_reader_history(
-                    path: wire::Text,
-                    title: wire::Text,
-                    start: i64,
-                    chip: bool,
-                    seconds: u32,
-                    from: u16,
-                    to: u16,
-                );
-            }
-            unsafe {
-                xp_reader_history(
-                    self.path.wire(),
-                    self.book.get().unwrap().title,
+            if let Some(id) = super::book_owner::document::history(app.epub, &self.path) {
+                // SAFETY: the open XTC owns the title until flush returns.
+                let title = unsafe { self.book.get().unwrap().title.bytes() }.unwrap_or_default();
+                crate::app::exchange::history::append(
+                    id.as_ref(),
+                    self.path.bytes(),
+                    title,
                     s.start_epoch,
                     s.start_chip != 0,
                     s.duration,
                     s.start_progress,
                     s.end_progress,
                 );
+            }
+            unsafe {
                 if app.epub.has_session_subscriber() != 0 {
                     if let Some(id) = super::book_owner::document::calculate(app.epub, &self.path) {
                         let bytes = id.wire().bytes().unwrap_or_default();
@@ -601,11 +595,7 @@ impl Session {
         } else {
             self.render_page(app, book, page, &mut frame);
         }
-        unsafe extern "C" {
-            fn xp_reader_clock(chip: *mut bool) -> i64;
-        }
-        let mut chip = false;
-        let epoch = unsafe { xp_reader_clock(&mut chip) };
+        let (epoch, chip) = crate::app::exchange::history::clock();
         frame.session.render(
             unsafe { (app.runtime.now_ms)() },
             epoch,

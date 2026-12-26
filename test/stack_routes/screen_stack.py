@@ -668,12 +668,23 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
     )
 
 
+def language_tables(getter):
+    # If the table is page aligned, objdump prints addi rd,rd,0 as mv rd,rd
+    # without the address comment. Require the matching immediately preceding lui.
+    loads = re.compile(
+        r"addi\s+a[345],a[345],-?\d+ # ([0-9a-f]{8}) <"
+        r"|lui\s+(a[345]),0x([0-9a-f]+)\n[0-9a-f]+:\s+[0-9a-f]+\s+mv\s+\2,\2\b"
+    )
+    return [int(address, 16) if address else int(upper, 16) << 12
+            for address, _, upper in loads.findall(getter)[:3]]
+
+
 def fallback_title_evidence(im):
     """Read strings and the primary face's logical intervals from loadable ELF data."""
     keys = (Path(__file__).resolve().parents[2] / "lib/I18n/I18nKeys.h").read_text()
     ids = re.findall(r"^\s*(STR_\w+)(?:\s*=\s*0)?\s*,", keys, re.M)
     getter = im.blocks["xp_core::i18n::get"]
-    tables = [int(v, 16) for v in re.findall(r"addi\s+a[345],a[345],-?\d+ # ([0-9a-f]{8}) <", getter)[:3]]
+    tables = language_tables(getter)
     assert len(tables) == 3
     # EpdFontData.h:162-167,204-205. The interval array can be folded.
     table, count = struct.unpack_from("<II", im.bytes_at(*im.objects["ubuntu_12_bold"]), 8)

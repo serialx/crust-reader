@@ -28,7 +28,7 @@ def run(out, directory, code):
     source = out / 'owner.cpp'
     source.write_text(replace_once((HERE / 'sleep_owner.cpp').read_text(), '// OWNER', code))
     subprocess.run([*cxx_command(), '-std=c++20', '-UNDEBUG', '-include', 'algorithm',
-                    '-I', directory, *[f'-I{ROOT / p}' for p in paths], source, '-o', out / 'owner'], check=True)
+                    '-I', directory, '-iquote', HERE, *[f'-I{ROOT / p}' for p in paths], source, '-o', out / 'owner'], check=True)
     books = sorted((ROOT / 'test/epubs').glob('*.epub'))
     data = subprocess.check_output([out / 'owner', *books, '/book.txt', '/a long generated name/책.md'])
     return data.splitlines()

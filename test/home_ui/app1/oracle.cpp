@@ -15,6 +15,8 @@ struct HalFile;
 extern HalFile current;
 struct HalFile {
   ~HalFile();
+  explicit operator bool() const { return true; }
+  uint32_t modificationTime() const { return 0; }
   int fault;
   std::string trace;
   bool isOpen() {
@@ -65,14 +67,29 @@ struct XpAppText {
   size_t len;
 };
 static std::string owned(XpAppText t) { return {reinterpret_cast<const char*>(t.data), t.len}; }
-struct Epub {};
-struct Xtc {};
-struct BookReader {
-  template <typename T>
-  BookReader(std::in_place_type_t<T>, std::string path, const char* cache) {
-    printf("%s %s %s ", std::is_same_v<T, Epub> ? "epub" : "xtc", path.c_str(), cache);
+struct Epub {
+  std::string path;
+  explicit Epub(std::string name, const char* cache = "/.crosspoint") : path(std::move(name)) {
+    printf("epub %s %s ", path.c_str(), cache);
   }
+  const std::string& getPath() const { return path; }
+  void setCachePath(const char* name) { assert(std::string(name).starts_with("/.crosspoint/epub_")); }
 };
+struct Xtc {
+  Xtc(std::string path, const char* cache) { printf("xtc %s %s ", path.c_str(), cache); }
+};
+using BookReader = std::variant<Epub, Xtc>;
+namespace sourcecover {
+Epub& book(void* raw) { return std::get<Epub>(*static_cast<BookReader*>(raw)); }
+}  // namespace sourcecover
+struct StorageFake {
+  HalFile open(const char*) { return {}; }
+} Storage;
+#define LOG_ERR(...) std::abort()
+extern "C" uint8_t exists(XpAppText) { return 1; }
+extern "C" uint8_t remove_tree(XpAppText) { std::abort(); }
+extern "C" uint8_t rename_cache(XpAppText, XpAppText) { std::abort(); }
+extern "C" void log_line(uint8_t, XpAppText, XpAppText) { std::abort(); }
 template <typename T, typename... Args>
 auto makeUniqueNoThrow(Args&&... args) {
   if (current.fault == 5) return std::unique_ptr<T>();

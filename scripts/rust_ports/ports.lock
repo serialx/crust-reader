@@ -91,7 +91,6 @@ xp_confirmation_freeze xp_ui_plan_scene
 xp_confirmation_freeze xp_ui_plan_shape
 xp_confirmation_freeze xp_ui_plan_text
 xp_confirmation_freeze xp_ui_plan_triangle
-xp_home_epub xp_book_use_current
 xp_home_mask xp_ui_plan_shape
 xp_home_ribbon xp_ui_plan_shape
 xp_home_ribbon xp_ui_plan_triangle

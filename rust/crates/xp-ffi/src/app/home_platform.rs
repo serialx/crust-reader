@@ -1,6 +1,7 @@
 // SAFETY(unsafe_code): Borrows native HalFile, renderer and book objects for synchronous calls.
 //! Home's native objects stay at their final addresses. The library list also
 //! lends a HalFile, but only Home owns one and closes it.
+mod cache;
 mod operations;
 use super::{abi, resources::Text};
 use core::{ffi::c_void, ptr::NonNull};
@@ -12,7 +13,6 @@ use operations::Index;
 extern "C" {
     fn xp_home_mask(rect: Rect, radius: u8, color: u8);
     fn xp_home_ribbon(xs: *const i32, ys: *const i32, ink: bool);
-    fn xp_home_epub(path: abi::Text) -> *mut c_void;
     fn xp_home_xtc(path: abi::Text) -> *mut c_void;
     fn xp_home_parser(owner: *mut *mut c_void, leaves: *mut *const c_void) -> *mut c_void;
     fn xp_home_release_parser(parser: *mut c_void);
@@ -37,20 +37,16 @@ pub(super) fn draw_ribbon(_services: &abi::Resources, rect: Rect, paint: u8) {
 }
 
 pub(super) fn book(
-    _services: &abi::Resources,
+    services: &abi::Resources,
     kind: abi::BookKind,
     path: &Text,
 ) -> Option<NonNull<c_void>> {
-    let object = {
-        let construct = match kind {
-            abi::BOOK_REFLOWABLE => xp_home_epub,
-            abi::BOOK_XTC => xp_home_xtc,
-            _ => return None,
-        };
-        // SAFETY: both constructors copy the borrowed path. Book owns the result.
-        unsafe { construct(path.wire()) }
-    };
-    NonNull::new(object)
+    match kind {
+        abi::BOOK_REFLOWABLE => cache::open(services, path),
+        // SAFETY: the constructor copies the borrowed path. Book owns the result.
+        abi::BOOK_XTC => NonNull::new(unsafe { xp_home_xtc(path.wire()) }),
+        _ => None,
+    }
 }
 
 pub(super) fn parser(

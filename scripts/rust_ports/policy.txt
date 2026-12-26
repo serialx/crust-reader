@@ -27,7 +27,8 @@ callback EPUB.child_definition_payload_plain # Supplies text callbacks during na
 callback EPUB.storage_read_file # Delivers file bytes to the bookmark/text sink.
 callback App.thumbnail_path # Returns the derived thumbnail path through a text sink.
 callback EPUB.clipping_physical # Nested callback struct; not inferred from pointer-to-struct type.
-import xp_home_epub # Copy a borrowed path into a cache-only Epub. HomeBookStorage closes it.
+import xp_home_epub # Reserve a Home book and read size, modification time and the native path hash.
+import xp_home_cache # Copy the chosen terminated cache path into the reserved Home book.
 import xp_home_xtc # Copy a borrowed path into a cache-only Xtc. HomeBookStorage closes it.
 import xp_home_parser # Return uninitialized owner storage and the static XTC leaves.
 import xp_home_release_parser # Free the parser after the Rust owner has dropped.
@@ -40,11 +41,6 @@ import xp_home_rejected # Log the CLIX validation result.
 import xp_home_close # Destroy the owned Home index file.
 import xp_home_ribbon # Consume two arrays of five coordinates before returning.
 import xp_home_mask # Pass the Home corner mask to the locked renderer.
-owned xp_home_epub xp_book_use_current book # Select the cache for Home using synchronous storage leaves.
-import xp_native_epub_name # Copy a cache key into the C++ string owned by Home.
-import xp_native_epub_exists # Test the borrowed cache path without retaining it.
-import xp_native_epub_clear_sections # Remove old sections before moving a path-only cache.
-import xp_native_epub_move # Rename the cache and report the HAL result before returning.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
 physical xp_reader_format_clock xp_hal_clock_format xp_hal_clock_read # Synchronous RTC read and formatting.
 physical xp_reader_battery xp_hal_power_battery # HAL battery sample.

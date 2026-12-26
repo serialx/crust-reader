@@ -1068,7 +1068,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                  one(app + "home_thumbnail::record::<", "{closure#0}"), "home_thumbnail.rs:")
             edge(group, app + "home_books::thumbnail", services["thumbnail_path"], "home_books.rs:438")
             edge(group, services["thumbnail_path"], "<xp_ffi::app::resources::Text>::receive::sink",
-                 "RustAppResources.cpp:214")
+                 "RustAppResources.cpp:236")
             joined_edges[group][art].add(services["icon_draw"])
             edge(group, own_leaf, app + "home::bands::art::detached", "scene/list/leaves.rs:")
         proof.append(dict(caller=art, target=services["icon_draw"], source="bands/art.rs:", pcs=icon))

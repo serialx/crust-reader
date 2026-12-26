@@ -163,9 +163,31 @@ extern "C" void* xp_home_parser(void** owner, const void** leaves) {
 extern "C" void xp_home_release_parser(void* parser) {
   HomeBookStorage::release(static_cast<xtc::RustXtcParser*>(parser));
 }
-extern "C" void* xp_home_epub(XpAppText path) {
-  return makeUniqueNoThrow<BookReader>(std::in_place_type<Epub>, owned(path), "/.crosspoint").release();
+struct HomeIdentity {
+  uint64_t hash;
+  uint64_t size;
+  uint32_t modified;
+  bool identified;
+};
+
+extern "C" void* xp_home_epub(XpAppText path, HomeIdentity* identity) {
+  auto book = makeUniqueNoThrow<BookReader>(std::in_place_type<Epub>, owned(path));
+  if (!book) return nullptr;
+  const auto& name = std::get<Epub>(*book).getPath();
+  HalFile source = Storage.open(name.c_str());
+  if (source) {
+    identity->size = source.fileSize64();
+    identity->modified = source.modificationTime();
+    identity->identified = true;
+  } else {
+    LOG_ERR("EBP", "Could not open book to identify cache: %s", name.c_str());
+  }
+  identity->hash = std::hash<std::string>{}(name);
+  return book.release();
 }
+
+extern "C" void xp_home_cache(void* object, const char* cache) { sourcecover::book(object).setCachePath(cache); }
+
 extern "C" void* xp_home_xtc(XpAppText path) {
   return makeUniqueNoThrow<BookReader>(std::in_place_type<Xtc>, owned(path), "/.crosspoint").release();
 }

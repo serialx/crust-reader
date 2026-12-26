@@ -87,10 +87,8 @@ class Epub {
   CssParser::ParseResult parseCssFiles(CssParser::CacheStatus existingCacheStatus) const;
 
  public:
-  static std::string makeCachePath(const std::string& path, const std::string& cacheDir,
-                                   const std::string& identitySourcePath, bool* identityRead = nullptr);
-  static std::string findCachePath(const std::string& path, const std::string& cacheDir, bool* identified = nullptr);
-  explicit Epub(std::string filepath, const std::string& cacheDir);
+  explicit Epub(std::string path) : filepath(std::move(path)) {}
+  void setCachePath(const char* cache) { cachePath.assign(cache); }
   // The Rust loader has already resolved the identity and migrated any legacy directory.
   struct ResolvedCache {};
   Epub(ResolvedCache, const char* path, const char* cache) : filepath(path), cachePath(cache) {}

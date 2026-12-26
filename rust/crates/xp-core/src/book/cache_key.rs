@@ -12,6 +12,24 @@ pub fn identified(hash: u64, identity: (u64, u32), out: &mut [u8; IDENTIFIED_MAX
     format_key(hash, false, Some(identity), out)
 }
 
+const ROOT: &[u8] = b"/.crosspoint";
+pub const DIRECTORY_MAX: usize = ROOT.len() + IDENTIFIED_MAX;
+
+/// A complete, NUL-terminated reflowable book directory. Format from the end
+/// so the prefix and the key share a single buffer even for the longest name.
+pub fn directory(
+    hash: u64,
+    identity: Option<(u64, u32)>,
+    out: &mut [u8; DIRECTORY_MAX + 1],
+) -> &[u8] {
+    let len = format_key(hash, false, identity, &mut out[ROOT.len()..DIRECTORY_MAX]).len();
+    let key = DIRECTORY_MAX - len;
+    let start = key - ROOT.len();
+    out[start..key].copy_from_slice(ROOT);
+    out[DIRECTORY_MAX] = 0;
+    &out[start..]
+}
+
 /// Select the identity folder, migrating a path-only cache only after
 /// reading the source. Old sections contain absolute paths into that folder.
 pub fn use_current<P: ?Sized, E>(

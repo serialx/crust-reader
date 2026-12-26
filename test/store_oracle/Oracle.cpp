@@ -9,6 +9,7 @@
 #else
 #include <KOReaderCredentialStore.h>
 #endif
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <xp_settings_table.h>
@@ -439,10 +440,19 @@ void operator delete(void* p) noexcept {
 }
 void operator delete(void* p, size_t) noexcept { ::operator delete(p); }
 
+#ifdef STORE_LIVE
+bool privatePipe() {
+  struct stat output{};
+  return !fstat(STDOUT_FILENO, &output) && S_ISFIFO(output.st_mode);
+}
+#endif
+
 int main(int argc, char** argv) {
   counts = argc == 2 && string_view(argv[1]) == "--counts";
 #ifdef STORE_LIVE
-  if (argc == 3 && string_view(argv[1]) == "--trace") {
+  ordered::leaves = argc == 3 && string_view(argv[1]) == "--leaves";
+  if (ordered::leaves && !privatePipe()) return 2;
+  if (argc == 3 && (ordered::leaves || string_view(argv[1]) == "--trace")) {
     ordered::stream = fopen(argv[2], "wb");
     if (!ordered::stream) return 2;
   } else

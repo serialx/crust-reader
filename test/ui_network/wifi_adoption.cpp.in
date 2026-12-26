@@ -15,9 +15,11 @@ extern "C" uint8_t xp_app_test_drain();
 extern "C" bool xp_app_test_install_wifi(bool autoConnect);
 bool failMutex = false;
 unsigned mutexDrops = 0;
-extern "C" const XpWifiMutex XP_WIFI_MUTEX{
-    []() -> void* { return failMutex ? nullptr : std::malloc(1); },
-    [](void* mutex) { ++mutexDrops; std::free(mutex); }};
+extern "C" void* xp_wifi_mutex_create() { return failMutex ? nullptr : std::malloc(1); }
+extern "C" void xp_wifi_mutex_destroy(void* mutex) {
+  ++mutexDrops;
+  std::free(mutex);
+}
 
 unsigned scans = 0, paints = 0, keyboardLaunches = 0, loads = 0;
 bool renderLocked = false, modelLocked = false, resourceLocked = false;

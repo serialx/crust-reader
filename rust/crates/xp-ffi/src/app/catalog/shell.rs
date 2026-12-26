@@ -1133,7 +1133,7 @@ impl<S: Screen> Session for Shell<S> {
 use {driver::Feedback as _, Published as _, BACK as _};
 
 pub(in crate::app) unsafe fn update_window(region: xp_ui::scene::Rect) {
-    (physical::XP_CATALOG_WINDOW.window)(region)
+    physical::xp_native_catalog_window(region)
 }
 pub(in crate::app) fn font_heap() -> bool {
     unsafe { (PHYSICAL.heap)(0) >= 40000 && (PHYSICAL.heap)(1) >= 20000 }

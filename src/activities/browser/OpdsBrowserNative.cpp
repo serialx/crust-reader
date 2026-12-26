@@ -8,10 +8,7 @@
 #include <Logging.h>
 #include <Memory.h>
 #include <WolfsslCrypto.h>
-#include <base64.h>
 
-#include <algorithm>
-#include <cstring>
 #include <memory>
 #include <new>
 #include <string>
@@ -40,13 +37,6 @@ const XpOpdsBrowser XP_OPDS_BROWSER{
       if constexpr (sizeof(RELEASE_KEY) == 1) return 0;
       freeink::content::WolfsslCrypto crypto;
       return crypto.x25519MakeKey(keys, keys + 32);
-    },
-    [](const uint8_t* bytes, size_t len, uint8_t* out, size_t capacity) -> size_t {
-      if constexpr (sizeof(RELEASE_KEY) == 1) return 0;
-      const String encoded = base64::encode(bytes, len);
-      const size_t n = std::min<size_t>(encoded.length(), capacity);
-      memcpy(out, encoded.c_str(), n);
-      return n;
     },
     [](const uint8_t* devicePrivate, const uint8_t* decoded, uint8_t* out) {
       freeink::content::WolfsslCrypto crypto;

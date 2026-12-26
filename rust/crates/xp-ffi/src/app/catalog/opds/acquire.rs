@@ -592,9 +592,11 @@ unsafe extern "C" fn operation(ctx: *mut c_void, op: u32, n: usize, bytes: *mut 
             0
         } else if is(Op::AppendPublic) {
             if release {
-                let mut out = [0u8; 64];
-                let len = (IO.encode)(bytes, n, out.as_mut_ptr(), out.len());
-                append(&mut c.request, &out[..len], &mut c.failed);
+                if let Ok(key) = slice(n).try_into() {
+                    let mut out = [0; 44];
+                    public_key_text(key, &mut out);
+                    append(&mut c.request, &out, &mut c.failed);
+                }
             }
             0
         } else if is(Op::Post) {
@@ -651,6 +653,26 @@ unsafe extern "C" fn operation(ctx: *mut c_void, op: u32, n: usize, bytes: *mut 
         }
     })
 }
+
+/// The 32 public bytes from AppendPublic produce 43 digits and one padding byte.
+fn public_key_text(key: &[u8; 32], out: &mut [u8; 44]) {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut bits = 0u16;
+    let mut count = 0;
+    let mut at = 0;
+    for &byte in key {
+        bits = (bits << 8) | u16::from(byte);
+        count += 8;
+        while count >= 6 {
+            count -= 6;
+            out[at] = DIGITS[usize::from((bits >> count) & 63)];
+            at += 1;
+        }
+    }
+    out[42] = DIGITS[usize::from((bits << 2) & 63)];
+    out[43] = b'=';
+}
+
 fn append(out: &mut Vec<u8>, bytes: &[u8], failed: &mut bool) {
     if out.try_reserve(bytes.len()).is_err() {
         *failed = true;

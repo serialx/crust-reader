@@ -130,7 +130,6 @@ ViewerWhite.DetachedRows.releasePixels xp_viewer_white_release_pixels
 ViewerWhite.PresentationRows.paint xp_viewer_white_paint
 ViewerWhite.PresentationSource.replay xp_viewer_white_replay
 Wifi.PresentationSource.replay xp_wifi_replay
-XP_CATALOG_WINDOW window
 XP_WIFI_PHYSICAL clock_sync
 XpAppCompatibility activity_facts
 XpAppCompatibility home_action

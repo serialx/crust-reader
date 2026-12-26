@@ -9,7 +9,6 @@
 struct XpOpdsBrowser {
   void (*user_key)(const uint8_t*, size_t, uint8_t*);
   size_t (*keygen)(uint8_t*);
-  size_t (*encode)(const uint8_t*, size_t, uint8_t*, size_t);
   bool (*unwrap)(const uint8_t*, const uint8_t*, uint8_t*);
   const char* fulfill_url;
   const char* unlock_url;

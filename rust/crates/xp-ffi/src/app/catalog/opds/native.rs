@@ -11,8 +11,6 @@ pub(super) struct Physical {
     pub user_key: unsafe extern "C" fn(*const u8, usize, *mut u8),
     /// x25519MakeKey into private[32] and public[32]; nonzero on success.
     pub keygen: unsafe extern "C" fn(*mut u8) -> usize,
-    /// Arduino base64::encode, NUL-terminated, at most capacity bytes.
-    pub encode: unsafe extern "C" fn(*const u8, usize, *mut u8, usize) -> usize,
     /// lcpUnwrapContentKey(private, epk, iv, ct, tag, out).
     pub unwrap: unsafe extern "C" fn(*const u8, *const u8, *mut u8) -> bool,
     pub fulfill_url: *const c_char,

@@ -1,5 +1,7 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 xp_reader_archive(usb "app-test,sd-font-catalog,usb-msc")
+add_test(NAME ui_network_installed_facts COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/net1/check.py ${XP_FFI_HOST_ARCHIVE})
 add_test(NAME ui_network_cpp_oracle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_oracle.py)
 
 add_test(NAME ui_network_usb_effects COMMAND ${Python3_EXECUTABLE}

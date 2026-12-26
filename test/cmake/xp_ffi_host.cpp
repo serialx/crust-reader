@@ -353,7 +353,8 @@ extern "C" void xp_mode_scroll(int32_t delta, uint16_t count) {
 extern "C" void xp_mode_scene_error(bool invalid) { XP_NETWORK_MODES_PHYSICAL.scene_diagnostic(invalid); }
 
 // Wi-Fi App fixtures provide their own table; unrelated suites must not enter it.
-extern "C" __attribute__((weak)) const XpWifiMutex XP_WIFI_MUTEX = {};
+extern "C" __attribute__((weak)) void* xp_wifi_mutex_create() { std::abort(); }
+extern "C" __attribute__((weak)) void xp_wifi_mutex_destroy(void*) { std::abort(); }
 extern "C" __attribute__((weak))
 const XpWifiPhysical XP_WIFI_PHYSICAL = {[](void*, uint8_t) { std::abort(); },
                                          [](void*, XpUiWifiLayout*) { std::abort(); },
@@ -372,8 +373,6 @@ const XpWifiPhysical XP_WIFI_PHYSICAL = {[](void*, uint8_t) { std::abort(); },
                                          [] { std::abort(); },
                                          []() -> uint8_t { std::abort(); },
                                          []() -> uint8_t { std::abort(); },
-                                         []() -> uint8_t { std::abort(); },
-                                         [] { std::abort(); },
                                          [] { std::abort(); },
                                          [](XpWifiDiagnostic, XpAppText, uint32_t) { std::abort(); }};
 
@@ -556,7 +555,7 @@ __attribute__((weak)) void xp_sleep_sync_clip_close(void*) { std::abort(); }
 extern "C" __attribute__((weak)) const XpDefinitionStorage XP_DEFINITION_STORAGE = {};
 extern "C" __attribute__((weak)) const XpHtmlStorage XP_HTML_STORAGE = {};
 extern "C" __attribute__((weak)) const XpCatalogPhysical XP_CATALOG_PHYSICAL = {};
-extern "C" __attribute__((weak)) const XpCatalogWindow XP_CATALOG_WINDOW = {};
+extern "C" __attribute__((weak)) void xp_native_catalog_window(XpUiRect) { std::abort(); }
 // The plugin catalog and Hub owners are linked from App::create; hosts never open them.
 #include <xp_plugin_physical.h>
 extern "C" __attribute__((weak)) const XpPluginPhysical XP_PLUGIN_PHYSICAL = {};
@@ -595,7 +594,7 @@ __attribute__((weak)) void xp_ko_store_assign(uint32_t f, uint8_t n, XpSyncSpan 
 
 extern __attribute__((weak)) const uintptr_t XP_READER_SYNC[32] = {};
 // Hosts never open the OPDS book browser or the catalog shell it runs in.
-extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[9] = {};
+extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[8] = {};
 __attribute__((weak)) bool xp_opds_open(void*, const char*) { std::abort(); }
 __attribute__((weak)) bool xp_opds_ensure(const char*) { std::abort(); }
 __attribute__((weak)) bool xp_opds_clear_directory(const char*) { std::abort(); }

@@ -26,6 +26,19 @@ pub struct Layout {
     pub language: u8,
     pub theme: u8,
 }
+impl Layout {
+    pub(super) fn apply_theme(&mut self) {
+        let theme = crate::theme::Theme::installed(self.theme);
+        super::style_list(&mut self.base.list, theme);
+        self.base.top_padding = theme.top_padding();
+        self.base.header_height = theme.header_height();
+        self.base.tab_height = theme.tab_bar_height();
+        self.base.spacing = theme.vertical_spacing();
+        self.base.side_padding = theme.content_side_padding();
+        self.popup_border = theme.popup_frame_thickness() as u8;
+        self.popup_radius = theme.popup_corner_radius() as u8;
+    }
+}
 pub const HEADER: u32 = 0x100000;
 pub const SUBHEADER: u32 = 0x100001;
 pub const LIST_FOOTER: u32 = 0x100002;

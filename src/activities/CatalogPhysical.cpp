@@ -43,29 +43,6 @@ struct CatalogTransfer {
 };
 static_assert(sizeof(CatalogTransfer) <= XP_CATALOG_TRANSFER_WORDS * sizeof(void*) && alignof(CatalogTransfer) <= 8);
 
-// CatalogUiActivity::searchButtonRect. BaseTheme::applyHeaderStatus sets the
-// trailing size and action offset; only the title capital's optical drop
-// needs the font, and Rust measures it.
-[[gnu::noinline]] XpUiRect searchButtonRect(int16_t opticalDrop, int16_t bodyLine) {
-  const int16_t minimum = refreshSharedUiThemeTokens(bodyLine).minTouchSize;
-  constexpr int16_t headerButtonSize = 48;
-  fui::HeaderProps header;
-  const auto& m = UITheme::getInstance().getMetrics();
-  const int16_t bandHeight = static_cast<int16_t>(m.headerHeight);
-  const int16_t contentStrip = static_cast<int16_t>(m.batteryBarHeight);
-  const int shift = BaseTheme::HEADER_STATUS_TOP - m.topPadding;
-  const auto actionOffsetY =
-      static_cast<int16_t>(contentStrip + (bandHeight - contentStrip - headerButtonSize) / 2 - 4 + opticalDrop - shift);
-  const int16_t width = renderer.getScreenWidth(), height = renderer.getScreenHeight();
-  const auto band = BaseTheme::headerBand(
-      renderer, {0, static_cast<int16_t>(m.topPadding), width, static_cast<int16_t>(m.headerHeight)}, header);
-  const auto rect =
-      fui::ensureMinTouchRect({static_cast<int16_t>(band.right() - 12 - headerButtonSize),
-                               static_cast<int16_t>(band.y + 4 + actionOffsetY), headerButtonSize, headerButtonSize},
-                              minimum, {0, 0, width, height});
-  return {rect.x, rect.y, rect.width, rect.height};
-}
-
 [[gnu::noinline]] uint8_t fillLayout(XpUiCatalogLayout* out, uint8_t kind, uint8_t notice) {
   auto target = makeUiTarget(renderer);
   auto& layout = *out;
@@ -81,15 +58,6 @@ static_assert(sizeof(CatalogTransfer) <= XP_CATALOG_TRANSFER_WORDS * sizeof(void
                 static_cast<int16_t>(device.width - device.safeArea.left - device.safeArea.right),
                 static_cast<int16_t>(device.height - device.safeArea.top - device.safeArea.bottom)};
   style.font = fonts.bodyFontId;
-  style.row_height = mappedInputManager.hasTouch() ? 0 : m.listRowHeight;
-  style.row_gap = m.listRowGap;
-  style.inset = m.listInset;
-  style.padding = m.listSidePadding;
-  style.scroll_width = m.listScrollWidth;
-  style.radius = m.listRowRadius;
-  style.selection = m.listSelectionStyle;
-  style.scroll_left = m.listScrollSide;
-  style.bold = m.listTitleBold;
   layout.safe = {static_cast<int16_t>(safe.x), static_cast<int16_t>(safe.y), static_cast<int16_t>(safe.width),
                  static_cast<int16_t>(safe.height)};
   layout.small_font = fonts.smallFontId;
@@ -102,14 +70,7 @@ static_assert(sizeof(CatalogTransfer) <= XP_CATALOG_TRANSFER_WORDS * sizeof(void
 #endif
   }
   layout.hints_height = m.buttonHintsHeight;
-  layout.side_padding = kind == XP_UI_CATALOG_EDITOR ? m.headerSidePadding : m.contentSidePadding;
   layout.touch = mappedInputManager.hasTouch();
-  layout.popup_padding = m.optionPopupInnerPadding;
-  layout.popup_gap = m.optionPopupItemSpacing;
-  layout.popup_side_margin = m.optionPopupDialogSideMargin;
-  layout.selection_padding = m.optionPopupSelectionVPadding;
-  layout.popup_radius = m.popupCornerRadius;
-  layout.popup_border = m.popupFrameThickness;
   return GUI.homeThemeKind();
 }
 
@@ -153,7 +114,9 @@ const XpCatalogPhysical XP_CATALOG_PHYSICAL{
       layout->button_height = tokens.rowHeight;
       layout->control_radius = tokens.controlRadius;
     },
-    searchButtonRect,
+    [](int16_t bodyLine) -> XpCatalogSearch {
+      return {refreshSharedUiThemeTokens(bodyLine).minTouchSize, BoardConfig::ACTIVE.headerOffsetY};
+    },
     [](uint8_t query) -> uint8_t {
       switch (query) {
         case XP_CATALOG_WIFI_CONNECTED:
@@ -201,5 +164,6 @@ const XpCatalogPhysical XP_CATALOG_PHYSICAL{
     nullptr,
 };
 
-const XpCatalogWindow XP_CATALOG_WINDOW{
-    [](XpUiRect region) { renderer.displayWindow(region.x, region.y, region.w, region.h); }};
+extern "C" void xp_native_catalog_window(XpUiRect region) {
+  renderer.displayWindow(region.x, region.y, region.w, region.h);
+}

@@ -103,27 +103,28 @@ static XP_WIFI_PHYSICAL: Physical = Physical {
     connection_ip: c!(a:*mut core::ffi::c_char;();|out|unsafe{ptr::copy_nonoverlapping(c"192.0.2.1".as_ptr(),out,10)}),
     connected_diagnostic: c!(;();||()),
     clock_available: c!(;u8;||0),
-    clock_synced: c!(;u8;||0),
     clock_sync: c!(;u8;||0),
-    clock_mark_and_save: c!(;();||()),
     trusted_time_start: c!(;();||()),
     diagnostic: c!(a:Diagnostic,b:Bytes,c:u32;();|_,_,_|()),
 };
-#[no_mangle]
-static XP_WIFI_MUTEX: Mutex = Mutex {
-    create: c!(;*mut c_void;|| {
-        event("mutex_create");
-        if state(|s| core::mem::take(&mut s.fail_mutex)) {
-            return ptr::null_mut();
-        }
-        std::boxed::Box::into_raw(std::boxed::Box::new(0u8)).cast()
-    }),
-    destroy: c!(o:*mut c_void;();|object| {
-        assert!(!state(|s| s.resource));
-        unsafe { drop(std::boxed::Box::from_raw(object.cast::<u8>())) };
-        event("mutex_drop");
-    }),
-};
+pub(super) type Store = NativeHost;
+
+pub(super) fn record() -> xp_ui::settings::table::record::Record {
+    unreachable!("the test clock is unavailable")
+}
+pub(super) fn xp_wifi_mutex_create() -> *mut c_void {
+    event("mutex_create");
+    if state(|s| core::mem::take(&mut s.fail_mutex)) {
+        return ptr::null_mut();
+    }
+    std::boxed::Box::into_raw(std::boxed::Box::new(0u8)).cast()
+}
+pub(super) fn xp_wifi_mutex_destroy(object: *mut c_void) {
+    assert!(!state(|s| s.resource));
+    // SAFETY: Paired with the test allocation above.
+    unsafe { drop(std::boxed::Box::from_raw(object.cast::<u8>())) };
+    event("mutex_drop");
+}
 
 pub(crate) unsafe extern "C" fn diagnostic(kind: u8, a: u32, b: u32) {
     assert_eq!((kind, a, b), (2, 1, 0));

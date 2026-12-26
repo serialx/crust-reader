@@ -13,7 +13,7 @@ from rust_host import rust_link_flags
 header = (ROOT / 'rust/crates/xp-ffi/include/xp_network_owner.h').read_text()
 physical = header.split('} XpWifiDiagnostic;', 1)[1].split('} XpWifiPhysical;', 1)[0]
 fields = re.findall(r'\(\*(\w+)\)', physical)
-assert len(fields) == 21
+assert len(fields) == 19
 source = Path(__file__).with_name('wifi_adoption.cpp.in').read_text()
 source = source.replace('@DEFAULTS@', '\n'.join(
     f'  value.{name} = &Unexpected<decltype(value.{name})>::call;' for name in fields))

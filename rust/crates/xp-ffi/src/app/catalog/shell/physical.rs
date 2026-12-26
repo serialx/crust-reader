@@ -19,7 +19,7 @@ pub(super) struct Transfer {
 pub(super) struct Physical {
     pub(super) layout: unsafe extern "C" fn(*mut Layout, u8, u8) -> u8,
     pub(super) tokens: unsafe extern "C" fn(*mut Layout, i16),
-    pub(super) search_button: unsafe extern "C" fn(i16, i16) -> Rect,
+    pub(super) search: unsafe extern "C" fn(i16) -> Search,
     pub(super) wifi: unsafe extern "C" fn(u8) -> u8,
     pub(super) heap: unsafe extern "C" fn(u8) -> u32,
     pub(super) transfer_init: unsafe extern "C" fn(*mut c_void, *mut Transfer, u8),
@@ -32,14 +32,13 @@ pub(super) struct Physical {
     pub(super) qr: Option<unsafe extern "C" fn(*const u8, usize, u8, *mut u8, usize) -> bool>,
 }
 
-/// XpCatalogWindow: renderer.displayWindow only. Its HAL targets are a
-/// reviewed physical contract (CatalogWindow.window in policy.txt).
 #[repr(C)]
-pub(super) struct Window {
-    pub(super) window: unsafe extern "C" fn(Rect),
+pub(super) struct Search {
+    pub(super) minimum: i16,
+    pub(super) offset: i16,
 }
 
 extern "C" {
     pub(super) static XP_CATALOG_PHYSICAL: Physical;
-    pub(super) static XP_CATALOG_WINDOW: Window;
+    pub(super) fn xp_native_catalog_window(region: Rect);
 }

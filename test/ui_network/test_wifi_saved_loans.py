@@ -19,7 +19,7 @@ a = p.parse_args()
 header = (ROOT / 'rust/crates/xp-ffi/include/xp_network_owner.h').read_text()
 physical = header.split('} XpWifiDiagnostic;', 1)[1].split('} XpWifiPhysical;', 1)[0]
 fields = re.findall(r'\(\*(\w+)\)', physical)
-assert len(fields) == 21
+assert len(fields) == 19
 addon = Path(__file__).with_name('wifi_saved_loans.cpp.in').read_text()
 prelude, main = addon.split('// MAIN\n')
 source = Path(__file__).with_name('wifi_adoption.cpp.in').read_text().split('#include <xp_wifi_store.h>', 1)[0]

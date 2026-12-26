@@ -18,12 +18,16 @@ use xp_ui::{
 pub(super) mod paint;
 extern "C" {
     pub(super) static XP_WIFI_PHYSICAL: Physical;
-    static XP_WIFI_MUTEX: Mutex;
 }
-#[repr(C)]
-struct Mutex {
-    create: unsafe extern "C" fn() -> *mut c_void,
-    destroy: unsafe extern "C" fn(*mut c_void),
+#[cfg(not(test))]
+use crate::settings::{table::record, wifi::Store};
+#[cfg(test)]
+use tests::{record, xp_wifi_mutex_create, xp_wifi_mutex_destroy, Store};
+
+#[cfg(not(test))]
+extern "C" {
+    fn xp_wifi_mutex_create() -> *mut c_void;
+    fn xp_wifi_mutex_destroy(mutex: *mut c_void);
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Child {
@@ -43,14 +47,16 @@ pub(super) struct NativeHost {
 }
 impl Drop for NativeHost {
     fn drop(&mut self) {
-        unsafe { (XP_WIFI_MUTEX.destroy)(self.mutex.as_ptr()) };
+        // SAFETY: The owner releases its private mutex only after the last use.
+        unsafe { xp_wifi_mutex_destroy(self.mutex.as_ptr()) };
     }
 }
 impl NativeHost {
     fn new(child: Child) -> Option<Self> {
         Some(Self {
             app: app()?,
-            mutex: NonNull::new(unsafe { (XP_WIFI_MUTEX.create)() })?,
+            // SAFETY: A non-null result belongs to this owner until Drop.
+            mutex: NonNull::new(unsafe { xp_wifi_mutex_create() })?,
             child,
             connected: Cell::new(None),
         })
@@ -122,15 +128,18 @@ unsafe impl Host for NativeHost {
         #[cfg(not(any(test, feature = "app-test")))]
         crate::plugin::drain::after_join();
     }
+    fn clock_synced() -> bool {
+        record().get(xp_ui::settings::table::record::at::clockHasBeenSynced) != 0
+    }
+    fn mark_clock_synced() {
+        record().set(xp_ui::settings::table::record::at::clockHasBeenSynced, 1);
+    }
     fn save_settings() {
         #[cfg(not(any(test, feature = "app-test")))]
         crate::settings::save::save();
     }
     type Memory = Global;
-    #[cfg(not(test))]
-    type Store = crate::settings::wifi::Store;
-    #[cfg(test)]
-    type Store = Self;
+    type Store = Store;
     #[cfg(test)]
     fn allocate_owner(layout: core::alloc::Layout) -> *mut u8 {
         tests::allocate_owner(layout)

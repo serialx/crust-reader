@@ -18,14 +18,15 @@
 
 #include <cassert>
 
-namespace {
-std::string cacheName(const std::string& filepath, const std::string& cacheDir, uint64_t size, uint32_t time,
-                      bool legacy) {
-  uint8_t key[XP_BOOK_IDENTIFIED_MAX]{};
-  auto length = xp_book_cache_name(std::hash<std::string>{}(filepath), size, time, legacy, key);
-  return std::string(cacheDir).append(reinterpret_cast<const char*>(key), length);
+struct XpBookName {
+  const std::string& directory;
+  std::string path;
+};
+
+extern "C" const char* xp_native_epub_name(XpBookName* output, const uint8_t* key, size_t length) {
+  output->path.assign(output->directory).append(reinterpret_cast<const char*>(key), length);
+  return output->path.c_str();
 }
-}  // namespace
 
 extern "C" bool xp_native_epub_exists(const char* name) { return Storage.exists(name); }
 extern "C" bool xp_native_epub_clear_sections(const char* legacy) {
@@ -43,30 +44,25 @@ extern "C" bool xp_native_epub_move(const char* legacy, const char* path) {
   return true;
 }
 
-std::string Epub::makeCachePath(const std::string& filepath, const std::string& cacheDir,
-                                const std::string& identitySourcePath, bool* identityRead) {
+std::string Epub::findCachePath(const std::string& filepath, const std::string& cacheDir, bool* identified) {
   uint64_t fileSize = 0;
   uint32_t modificationTime = 0;
-  HalFile source = Storage.open(identitySourcePath.c_str());
-  if (source) {
-    fileSize = source.fileSize64();
-    modificationTime = source.modificationTime();
-  } else {
-    LOG_ERR("EBP", "Could not open book to identify cache: %s", identitySourcePath.c_str());
+  bool identityRead;
+  {
+    HalFile source = Storage.open(filepath.c_str());
+    identityRead = static_cast<bool>(source);
+    if (identityRead) {
+      fileSize = source.fileSize64();
+      modificationTime = source.modificationTime();
+    } else {
+      LOG_ERR("EBP", "Could not open book to identify cache: %s", filepath.c_str());
+    }
   }
-  if (identityRead) *identityRead = static_cast<bool>(source);
-
-  return cacheName(filepath, cacheDir, fileSize, modificationTime, false);
-}
-
-std::string Epub::findCachePath(const std::string& filepath, const std::string& cacheDir, bool* identified) {
-  bool identityRead = false;
-  const std::string path = makeCachePath(filepath, cacheDir, filepath, &identityRead);
   if (identified) *identified = identityRead;
-
-  const auto legacy = cacheName(filepath, cacheDir, 0, 0, true);
-  if (xp_book_use_current(path.c_str(), legacy.c_str(), identityRead)) return path;
-  return legacy;
+  XpBookName current{cacheDir, {}}, legacy{cacheDir, {}};
+  const bool selected = xp_book_use_current(&current, &legacy, std::hash<std::string>{}(filepath), fileSize,
+                                            modificationTime, identityRead);
+  return std::move(selected ? current.path : legacy.path);
 }
 
 Epub::Epub(std::string filepath, const std::string& cacheDir) : filepath(std::move(filepath)) {

@@ -6,7 +6,14 @@ use core::{
 };
 use xp_core::book::cache_key;
 
+#[repr(C)]
+struct NativeName {
+    _private: [u8; 0],
+}
+
 extern "C" {
+    fn xp_native_epub_name(output: *mut NativeName, key: *const u8, length: usize)
+        -> *const c_char;
     fn xp_native_epub_exists(path: *const c_char) -> bool;
     fn xp_native_epub_clear_sections(path: *const c_char) -> bool;
     fn xp_native_epub_move(from: *const c_char, to: *const c_char) -> bool;
@@ -25,25 +32,38 @@ fn rename(from: &CStr, to: &CStr) -> bool {
     unsafe { xp_native_epub_move(from.as_ptr(), to.as_ptr()) }
 }
 
-/// A terminated path borrowed from Home. Only the native entry point creates it.
+/// One native output string lent by Home.
 #[repr(transparent)]
-pub struct Path(NonNull<c_char>);
+pub struct Path(NonNull<NativeName>);
 
 impl Path {
-    fn name(&self) -> &CStr {
-        // SAFETY: Epub::findCachePath keeps the terminated string alive for this call.
-        unsafe { CStr::from_ptr(self.0.as_ptr()) }
+    fn assign(&mut self, key: &[u8]) -> &CStr {
+        // SAFETY: Home lends this string exclusively. The leaf copies key before
+        // returning its terminated path, valid until the next mutation or drop.
+        unsafe {
+            CStr::from_ptr(xp_native_epub_name(
+                self.0.as_ptr(),
+                key.as_ptr(),
+                key.len(),
+            ))
+        }
     }
 }
 
-pub(super) fn use_current(current: Path, legacy: Path, identified: bool) -> bool {
-    let Ok(selected) = cache_key::use_current(
-        current.name(),
-        legacy.name(),
-        identified,
-        exists,
-        clear_sections,
-        rename,
-    );
+pub(super) fn use_current(
+    mut current: Path,
+    mut legacy: Path,
+    hash: u64,
+    identity: (u64, u32),
+    identified: bool,
+) -> bool {
+    let current = current.assign(cache_key::identified(
+        hash,
+        identity,
+        &mut [0; cache_key::IDENTIFIED_MAX],
+    ));
+    let legacy = legacy.assign(cache_key::key(hash, false, &mut [0; cache_key::MAX_LEN]));
+    let Ok(selected) =
+        cache_key::use_current(current, legacy, identified, exists, clear_sections, rename);
     selected
 }

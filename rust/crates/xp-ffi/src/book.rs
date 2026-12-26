@@ -5,37 +5,31 @@ use xp_core::book::Services;
 #[cfg(target_os = "none")]
 mod cache_path;
 
-use xp_core::book::cache_key;
-
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
-pub extern "C" fn xp_book_cache_name(
+pub extern "C" fn xp_book_epub_key(
     hash: u64,
-    size: u64,
-    time: u32,
-    legacy: bool,
-    out: &mut [u8; cache_key::IDENTIFIED_MAX],
+    output: Option<&mut [u8; book::cache_key::MAX_LEN]>,
 ) -> usize {
-    if legacy {
-        let mut key = [0; cache_key::MAX_LEN];
-        let name = cache_key::key(hash, false, &mut key);
-        out[..name.len()].copy_from_slice(name);
-        return name.len();
-    }
-    let len = cache_key::identified(hash, (size, time), out).len();
-    out.copy_within(cache_key::IDENTIFIED_MAX - len.., 0);
+    let Some(out) = output else { return 0 };
+    let len = book::cache_key::key(hash, false, out).len();
+    out.copy_within(book::cache_key::MAX_LEN - len.., 0);
     len
 }
 
 /// # Safety
-/// Home owns both NUL-terminated strings throughout cache selection.
+/// Home lends two distinct output strings and their directory for this call.
 #[cfg(target_os = "none")]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_use_current(
     current: cache_path::Path,
     legacy: cache_path::Path,
+    hash: u64,
+    size: u64,
+    time: u32,
     identified: bool,
 ) -> bool {
-    cache_path::use_current(current, legacy, identified)
+    cache_path::use_current(current, legacy, hash, (size, time), identified)
 }
 
 #[cfg(not(target_os = "none"))]

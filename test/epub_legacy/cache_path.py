@@ -13,7 +13,7 @@ HERE = Path(__file__).parent
 with tempfile.TemporaryDirectory() as tmp:
     out = Path(tmp)
     book = (RUST / 'xp-ffi/src/book.rs').read_text()
-    exports = book[book.index('use xp_core::book::cache_key;'):book.index('pub unsafe extern "C" fn xp_book_load')]
+    exports = book[book.index('/// Home lends two distinct'):book.index('pub unsafe extern "C" fn xp_book_load')]
     exports = exports[:exports.rindex('#[cfg(not(target_os')].replace('#[cfg(target_os = "none")]', '')
     (out / 'cache.rs').write_text(f'''
 extern crate self as xp_core;
@@ -32,7 +32,13 @@ fn main() {{
     source = (HERE / 'compare.cpp').read_text()
     for name, path in [('legacy', HERE / 'Epub.cpp'), ('current', ROOT / 'lib/Epub/Epub.cpp')]:
         body = path.read_text()
-        methods = body[body.index('namespace {'):body.index('Epub::Epub(std::string')]
+        if name == 'current':
+            start = body.index('extern "C" const char* xp_native_epub_name')
+            definition = body[body.index('struct XpBookName {'):start]
+            source = source.replace('// current', definition + '// current')
+        else:
+            start = body.index('namespace {')
+        methods = body[start:body.index('Epub::Epub(std::string')]
         source = source.replace('// ' + name, 'namespace ' + name + ' {\n' + methods + '\n}')
     cpp = out / 'cache.cpp'
     cpp.write_text(source)

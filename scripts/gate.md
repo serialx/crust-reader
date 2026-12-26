@@ -116,6 +116,13 @@ own work. Peak RSS is the largest resident set reported for a process,
 so concurrent processes can use more memory together. Failed runs keep
 their partial measurements. A missing executable has no resource sample.
 
+The command records and the stage totals also give `ccache_hits` and
+`ccache_misses`. A direct miss followed by a preprocessed hit counts as one
+hit. A command without cacheable calls contributes zero. The meter sets a
+temporary `CCACHE_STATSLOG` unless you set one. With your own file it counts
+only appended results, so use a separate path for concurrent runs.
+Hand-run commands print their wall time, CPU and cache counts to stderr.
+
 Use [cost.py](cost.py) to compare run directories or their summary files.
 Compare like stages, jobs, cache states and machines. Positive differences
 mean that the second run cost more. Record a completed run once to append

@@ -10,12 +10,40 @@ from pathlib import Path
 import signal
 import subprocess
 import sys
+import tempfile
 import time
+from collections import Counter
 
 
-def execute(argv, *, entry, capture=False, **kwargs):
+@contextlib.contextmanager
+def cache_counts(entry, env, cwd):
+    """Count only this invocation's appended ccache results, never global stats."""
+    with contextlib.ExitStack() as stack:
+        if "CCACHE_STATSLOG" not in env:
+            root = stack.enter_context(tempfile.TemporaryDirectory())
+            env["CCACHE_STATSLOG"] = str(Path(root) / "stats")
+        log = Path(cwd) / env["CCACHE_STATSLOG"]
+        start = log.stat().st_size if log.is_file() else 0
+        try:
+            yield
+        finally:
+            counts = Counter()
+            if log.is_file():
+                try:
+                    with log.open("rb") as stream:
+                        stream.seek(start)
+                        counts.update(line.strip() for line in stream)
+                except OSError as error:
+                    print(f"cost: {error}", file=sys.stderr)
+            entry["ccache_hits"] = counts[b"direct_cache_hit"] + counts[b"preprocessed_cache_hit"]
+            entry["ccache_misses"] = counts[b"cache_miss"]
+
+
+def execute(argv, *, entry, capture=False, env=None, **kwargs):
     """Reap this child once. wait4 includes descendants reaped by the child."""
-    with subprocess.Popen(argv, start_new_session=capture, **kwargs) as process:
+    env = dict(os.environ if env is None else env)
+    with cache_counts(entry, env, kwargs.get("cwd", ".")), \
+            subprocess.Popen(argv, env=env, start_new_session=capture, **kwargs) as process:
         def reap():
             _, status, usage = os.wait4(process.pid, 0)
             process.returncode = os.waitstatus_to_exitcode(status)
@@ -41,7 +69,9 @@ def execute(argv, *, entry, capture=False, **kwargs):
 
 
 def aggregate(rows):
-    return dict(cpu_seconds=round(sum(r["cpu_seconds"] for r in rows), 6),
+    return dict(ccache_hits=sum(r.get("ccache_hits", 0) for r in rows),
+                ccache_misses=sum(r.get("ccache_misses", 0) for r in rows),
+                cpu_seconds=round(sum(r["cpu_seconds"] for r in rows), 6),
                 peak_rss_bytes=max((r["peak_rss_bytes"] for r in rows), default=0))
 
 
@@ -57,10 +87,11 @@ def finish(summary):
     rows.sort(key=lambda row: -row["cpu_seconds"])
     summary["cost"] = dict(stages=rows, seconds=round(sum(r["seconds"] for r in rows), 3),
                            **aggregate(rows))
-    print(f"{'stage':<18} {'CPU s':>11} {'wall s':>11} {'peak MiB':>10}  result")
+    print(f"{'stage':<18} {'CPU s':>11} {'wall s':>11} {'peak MiB':>10} {'hits':>7} {'misses':>7}  result")
     for row in rows + [dict(summary["cost"], stage="total", result=summary["result"])]:
         print(f"{row['stage']:<18} {row['cpu_seconds']:11.3f} {row['seconds']:11.3f} "
-              f"{row['peak_rss_bytes'] / 2**20:10.1f}  {row['result']}")
+              f"{row['peak_rss_bytes'] / 2**20:10.1f} "
+              f"{row['ccache_hits']:7} {row['ccache_misses']:7}  {row['result']}")
 
 
 def read_run(path):
@@ -122,6 +153,10 @@ def main():
             finally:
                 entry["seconds"] = round(time.monotonic() - start, 6)
                 append(opts.log, entry)
+                if "cpu_seconds" in entry:
+                    print(f"cost: wall {entry['seconds']:.3f}s CPU {entry['cpu_seconds']:.3f}s "
+                          f"ccache {entry['ccache_hits']} hits {entry['ccache_misses']} misses",
+                          file=sys.stderr)
             return code if code >= 0 else 128 - code
         case ["compare", before, after]:
             compare(read_run(Path(before)), read_run(Path(after)))

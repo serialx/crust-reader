@@ -3,6 +3,7 @@
 #include <DeviceSecret.h>
 #include <HalStorage.h>
 #include <KOReaderCredentialStore.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include <xp_settings_table.h>
@@ -263,6 +264,7 @@ string_view result(bool ok) { return ok ? "1" : "0"; }
 #ifdef STORE_LIVE
 string_view execute(string_view op);
 #include "Joint.h"
+#include "Rows.h"
 #endif
 
 string_view execute(string_view op) {
@@ -274,6 +276,7 @@ string_view execute(string_view op) {
     return result(ok);
   }
 #ifdef STORE_LIVE
+  if (ordered::rowCase && op != "load" && op != "save" && op != "put" && op != "erase") return readRows(op);
   if (op == "blocked") return blocked();
   if (op == "ensure" && store == "device") return oracle_probe(StoreProbe::EnsureIdentity) == 1 ? "1" : "memory";
   if ((op == "reload" && store == "opds") || (op == "load" && store == "device")) {
@@ -355,8 +358,18 @@ void command(const string& token) {
   card::probe = fault == "lock" ? probe : nullptr;
   fields.clear();
   store_test::logs.clear();
+  // The row sweep can refuse an allocation on an already failing I/O path.
+  auto allocation = fault;
+#ifdef STORE_LIVE
+  if (ordered::rowCase) {
+    if (const auto split = fault.find('@'); split != string::npos) {
+      allocation = fault.substr(split + 1);
+      fault.resize(split);
+    }
+  }
+#endif
   auto index = [&](string_view kind) -> size_t {
-    return fault.starts_with(kind) ? std::stoul(fault.substr(kind.size())) : SIZE_MAX;
+    return allocation.starts_with(kind) ? std::stoul(allocation.substr(kind.size())) : SIZE_MAX;
   };
   nativeCount = 0;
   nativeFail = index("cpp");
@@ -367,6 +380,15 @@ void command(const string& token) {
   card::meter = store != "secret" && !card::probe;
   ordered::begin();
   auto status = execute(op);
+#ifdef STORE_LIVE
+  if (ordered::rowCase) {
+    // Keep this observer's own count lock out of the product transcript.
+    const bool active = std::exchange(ordered::active, false);
+    const auto count = store == "recent" ? recent_books::count() : xp_wifi_store_count();
+    ordered::active = active;
+    ordered::emit(ordered::Snapshot, count, status == "1");
+  }
+#endif
   ordered::finish();
   card::meter = false;
   if (nativeFail != SIZE_MAX || (rustFail != SIZE_MAX && cssTestAllocationAttempts() <= rustFail) ||
@@ -377,6 +399,13 @@ void command(const string& token) {
   if (!counts) {
     cssTestFailAllocation(SIZE_MAX);
     if (op != "browser-get") observe();
+#ifdef STORE_LIVE
+    if (ordered::rowCase && store == "recent") {
+      for (size_t i = 0; auto book = recent_books::at(i); ++i) {
+        for (auto field : {book->path, book->title, book->author, book->coverBmpPath}) fields.emplace_back(field);
+      }
+    }
+#endif
   }
   report(status);
 }
@@ -386,6 +415,11 @@ void scenario(const string& line) {
   string board, primary, backup, op;
   if (!(input >> board >> store >> primary >> backup >> op)) std::exit(2);
 #ifdef STORE_LIVE
+  if (board == "rows") {
+    prepareRows(backup);
+    board = "keys";
+    backup = "-";
+  }
   if (store == "joint") return joint(input, primary, backup, op);
 #endif
   store_test::hasHome = board == "touch";

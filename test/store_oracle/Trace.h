@@ -29,13 +29,17 @@ enum Kind : uint32_t {
   Push,
   Start,
   Done,
-  Home
+  Home,
+  Copy,
+  View,
+  Snapshot
 };
 struct Event {
   uint32_t kind, ordinal, a, b, c, d;
 };
 inline FILE* stream;
 inline bool active;
+inline bool rowCase;
 inline void (*inside)();
 inline Event events[65536];
 inline uint32_t count;

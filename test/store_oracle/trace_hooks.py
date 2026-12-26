@@ -72,3 +72,18 @@ unsafe extern "C" {
     with (root.parent / 'lib.rs').open('a') as f:
         body = (Path(__file__).parent / 'trace.rs').read_text()
         f.write('\nmod ordered_probe {\n' + body + '}\n')
+
+    # The row probe bypasses only the app-test web observer, which otherwise
+    # introduces a row lock before every save. Leave existing ABI pins intact.
+    wifi = root / 'wifi.rs'
+    replace(wifi, 'if with_rows(|s| s.observer.is_some())', 'if !oracle_row_case() && with_rows(|s| s.observer.is_some())')
+    replace(wifi, 'if !test_mutation(', 'if !oracle_row_case() && !test_mutation(', 2)
+    with wifi.open('a') as f:
+        f.write('\nunsafe extern "C" { safe fn oracle_row_case() -> bool; }\n')
+    recent = root / 'recent.rs'
+    replace(recent, 'row.push(j, slice(json.text(&root.field(i, key))))?;',
+            'let value = slice(json.text(&root.field(i, key))); oracle_copy(i, j); row.push(j, value)?;')
+    with recent.open('a') as f:
+        f.write('\nunsafe extern "C" { safe fn oracle_copy(i: usize, j: usize); }\n')
+    with (root.parent / 'app/wifi.rs').open('a') as f:
+        f.write('\n' + (Path(__file__).parent / 'readers.rs').read_text())

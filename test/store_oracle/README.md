@@ -378,3 +378,34 @@ in turn. It also covers a legacy rewrite, a refused visit decode and a rejected
 write. During that write a second thread reads both Home facts while the
 writer holds the file mutex. The test checks the retry and the subsequent save.
 The negative controls exchange two load bodies and drop a vector reservation.
+
+## STORE5 recent books and saved networks
+
+Build the live driver above, then run `python3 -B test/store_oracle/test_rows.py -v`.
+The [row scenarios](rows.py) and [reader probes](readers.rs) have a separate
+[pin](rows.xz) from `980cb8c43`. Its format is the same as joint.xz. Capture
+each block with `rows.pack(data, result)` in `rows.capture()` order on that
+parent only. The comparator keeps synthetic bytes in its private pipe. The
+driver refuses these scenarios without the trace and pipe. The pin contains
+numeric events and result digests. It carries no field contents.
+
+- The fourth input column on these lines supplies a second main file.
+  `replace` changes the volume while retaining the live rows. `chunk` returns
+  at most 127 bytes per read. `cut` returns 127 bytes and then a read error.
+  The tests compare the original rows after both a damaged file and a cut,
+  then check the next good reload. They pin the first ten books, eight valid
+  networks, 64-byte bound, length and CRC failures, legacy rewrite and
+  failed rewrite. The reader command visits Home, Library, the clock flag,
+  the saved list, credential lookup and both variants of the web row copy.
+- [joint.py](joint.py) takes the actual order of the recent load, locale
+  selection and next load from setup. A locale marker stands in for the
+  hardware. [trace_hooks.py](trace_hooks.py) bypasses only the web fixture
+  observer on these lines. This removes its extra row lock from save and
+  mutation. The earlier traces keep their original configuration.
+- Event 22 identifies the row and field just before the parser hands the
+  borrowed text to the copy operation. Event 23 records reader positions,
+  flags and lengths. Event 24 checks the visible count after each command,
+  excluding the observer’s own lock. Every String, Rust and native allocation
+  in the scenarios gets its own refusal run, including failing I/O paths.
+  [The controls](test_rows.py) reverse the file and row locks, copy before
+  reserve, drop a network on a cut, exchange survivors and reorder releases.

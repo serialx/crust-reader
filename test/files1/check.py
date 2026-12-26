@@ -1,0 +1,123 @@
+"""Replay the J5A pointer permutation and trace both real Rust card pools."""
+import itertools
+import os
+from pathlib import Path
+import random
+import shutil
+import subprocess
+import tempfile
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+SRC = ROOT / "rust/crates/xp-ffi/src"
+FILES = SRC / "app/files"
+
+
+def cases():
+    # Both paths borrow terminated strings. Viewer supplies no directory rows.
+    rng = random.Random(274)
+    yield []
+    for n in (1, 2, 15, 16, 17, 31, 32, 65, 127, 512):
+        yield ["A" + "0" * (i % 12) + "1.jpg" if i % 2 else "a1.JPG" for i in range(n)]
+        yield [str(i) + ".png" for i in reversed(range(n))]
+        yield [str(min(i, n - i)) + ".bmp" for i in range(n)]
+    yield ["책" * 163 + f"{i}.txt" for i in range(34)]
+    yield [f"{i:027}.txt" for i in range(33)]  # 32 x (31 bytes + NUL), then one
+    for i in range(96):
+        words = ["a1", "A01", "A1", "a001", "2", "10", "0", "000", "한글", "É", "é"]
+        suffixes = [".JPG", ".jpeg", ".png"] if i % 2 else ["/", ".txt", ".epub", ".xtc"]
+        yield [rng.choice(words) + rng.choice(suffixes) for _ in range(rng.randrange(17, 300))]
+    for p in itertools.permutations(("a", "A", "02", "2", "0/")):
+        yield list(p) * 5
+
+
+def part(text, start, end):
+    pos = text.index(start)
+    return text[pos:text.index(end, pos)]
+
+
+def native(work):
+    # Compile exactly the relevant prefix of the physical table on this tree.
+    # Redirect std::sort to the target algorithm, never the host STL.
+    fp = (ROOT / "src/activities/home/FilesPhysical.cpp").read_text()
+    header = (SRC.parent / "include/xp_files_physical.h").read_text()
+    lc = (ROOT / "lib/LibraryIndex/LibraryCard.cpp").read_text()
+    book = (ROOT / "src/util/BookPhysical.cpp").read_text()
+    helpers = (ROOT / "lib/FsHelpers/FsHelpers.cpp").read_text()
+    code = "namespace FsHelpers {\n" + part(helpers, "bool naturalLess(", "bool directoryEntryLess(")
+    code += (HERE / "directory.inc").read_text() + "}\n"
+    code += part(header, "struct XpFilesPhysical", "  void (*init)") + "};\n"
+    code += 'extern "C" {\n' + part(lc, "bool xp_card_open(", "bool xp_card_exists(")
+    code += part(lc, "bool xp_card_remove(", "bool xp_card_mkdir(")
+    code += part(book, "bool xp_book_show_hidden(", "bool xp_book_remove_dir(")
+    code += "extern " + part(fp, "const XpFilesPhysical XP_FILES_PHYSICAL", "    [](OptionPopup*").replace(
+        "std::sort(", "board::sort(") + "};\n}\n"
+    (work / "leaves.inc").write_text(code)
+    subprocess.run([os.getenv("CXX", "c++"), "-std=c++20", "-I", work, "-c", HERE / "trace.cpp",
+                    "-o", work / "trace.o"], check=True)
+
+
+def harness(work):
+    # Trim only services beyond rmdir (UI, book/cache mutations) and use all
+    # shipping storage code up to the listing predicate, plus Viewer's order.
+    (work / "library").mkdir()
+    shutil.copy(SRC / "library/card.rs", work / "library")
+    out = work / "app/files"
+    out.mkdir(parents=True)
+    shutil.copy(SRC / "app/stable_owner.rs", out.parent)
+    body = (FILES / "storage.rs").read_text()
+    storage = "use super::allocate; use crate::app::stable_owner::StableOwner; use core::ffi::CStr;\n"
+    storage += part(body, "pub const LIMIT", "    fn exists(")
+    storage += "    fn rmdir(&self, path: &[u8]) -> bool;\n}\n"
+    storage += part(body, "struct Chunk", "pub fn join(").replace(
+        "home_books::book_kind(name).is_some() || image_path(name)", 'name.ends_with(b".txt")')
+    storage += body[body.index("pub(in crate::app) fn ordered_names"):]
+    storage += """
+type Text = std::ffi::CString;
+struct Wire { data: *const u8 }
+trait Borrow { fn wire(&self) -> Wire; }
+impl Borrow for Text { fn wire(&self) -> Wire { Wire { data: self.as_ptr().cast() } } }
+unsafe extern "C" { safe fn checkOrder(input:*const *const u8, actual:*const *const u8, n:usize); }
+pub fn check(card:&impl Storage, lines:&[Text]) {
+    let input:Vec<_> = lines.iter().map(|s| s.wire().data).collect();
+    let order = ordered_names(card, lines).unwrap();
+    checkOrder(input.as_ptr(), order.as_ptr(), order.len());
+}
+"""
+    (out / "storage.rs").write_text(storage)
+    device = (FILES / "device.rs").read_text()
+    card = (FILES / "device/card.rs").read_text()
+    code = """use core::{cell::UnsafeCell, ffi::c_void, ptr};
+use super::storage::{self, File, Storage, Scratch};
+#[repr(C)]
+"""
+    code += part(device, "pub(in crate::app) struct Physical", "    pub(in crate::app) init:")
+    code += '}\nextern "C" {static XP_FILES_PHYSICAL: Physical;}\nmod card {use super::*;\n'
+    code += part(card, "use core::cell::Cell;", "use xp_core::book")
+    code += part(card, "// Initial probe", "    fn exists(")
+    code += part(card, "    fn rmdir(", "    fn sleep_image_changed(")
+    code += "}}\npub(in crate::app) use card::Card;"
+    (out / "device.rs").write_text(code)
+    probe = (HERE / "probe.rs").read_text()
+    probe += '\nunsafe extern "C" { safe fn scenario(i:i32); safe fn heapCases() -> u32; }\n'
+    (work / "probe.rs").write_text(probe)
+    lib = "-lc++" if os.uname().sysname == "Darwin" else "-lstdc++"
+    subprocess.run(["rustc", "--edition=2021", work / "probe.rs", "-C", f"link-arg={work / 'trace.o'}",
+                    "-C", f"link-arg={lib}", "-o", work / "probe"], cwd=ROOT / "rust", check=True)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp)
+        native(path)
+        harness(path)
+        inputs = list(cases())
+        data = "".join(" ".join(s) + "\n" for s in inputs).encode()
+        trace = subprocess.check_output([path / "probe"], input=data)
+        expected = (HERE / "trace.txt").read_bytes()
+        if trace != expected:
+            raise AssertionError("card call order or result changed:\n" + trace.decode())
+        for event, fault in ((b"drop -1\n", b""), (b"seek 4\n", b"seek 0\n"),
+                             (b"close 1\n", b"close 1\nclose 1\n")):
+            assert trace.replace(event, fault, 1) != expected
+        print(len(inputs), "permutations including heap fallback and 8 paired card traces")

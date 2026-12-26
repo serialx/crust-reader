@@ -9,6 +9,7 @@ use crate::font::raw::{BmpInterval, Interval};
 use core::{cell::Cell, ffi::c_void, mem, ptr, slice};
 
 /// One interval table that fonts with equal content use together.
+#[repr(C)]
 struct Shared {
     table: Cell<*const c_void>,
     count: Cell<u32>,
@@ -48,6 +49,7 @@ impl Shared {
     }
 }
 /// One registry per process; loads and drops are serialized by its owner.
+#[repr(transparent)]
 pub struct IntervalRegistry([Shared; 16]);
 impl Default for IntervalRegistry {
     fn default() -> Self {

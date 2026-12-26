@@ -73,7 +73,6 @@ bool xp_sync_clippings(XpAppText path, void* context, const XpClippingTransport*
 size_t xp_clipping_json_upload(uint8_t* output, size_t capacity, const XpClippingRecord* row, XpAppText text,
                                bool deleted);
 bool xp_clipping_json_ack(XpAppText input, bool upload);
-bool xp_clipping_json_page(XpAppText input, uint64_t* cursor, bool* more);
 
 // P18 native sync compatibility. Spans are borrowed only during each call;
 // records are copied out and never point into the store's index.

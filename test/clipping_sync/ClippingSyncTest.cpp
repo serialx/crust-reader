@@ -49,16 +49,7 @@ void jsonTransportOracle() {
       assert(xp_clipping_json_ack(wireSpan(wire), upload) == matches);
     }
   }
-  std::string page = R"({"more":true,"more":false,"unknown":{"a":[1]},"items":[],"cursor":18446744073709551615})";
-  uint64_t cursor = 3;
-  bool more = true;
-  for (size_t i = 0; i < page.size(); ++i) {
-    assert(!xp_clipping_json_page(wireSpan(page.substr(0, i)), &cursor, &more));
-    assert(cursor == 3 && more);
-  }
-  assert(!xp_clipping_json_page(wireSpan(page + "!"), &cursor, &more));
-  assert(xp_clipping_json_page(wireSpan(page), &cursor, &more));
-  assert(cursor == UINT64_MAX && !more);
+  // The page cursor and truncation cases now call the Rust parser in clipping_store/rust.
   XpClippingRecord row{};
   row.start_offset = row.end_offset = UINT32_MAX;
   row.paragraph = UINT16_MAX;

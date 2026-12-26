@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 extern crate alloc;
 
 use super::{
@@ -73,9 +74,6 @@ impl Writer<'_> {
         self.append(b"}]}")
     }
 }
-
-#[cfg(feature = "app-test")]
-include!("../../../../../../test/notes/legacy/wire.rs");
 
 pub(super) fn upload(output: &mut [u8], row: &Record, text: &[u8], deleted: bool) -> usize {
     let mut writer = Writer { output, used: 0 };

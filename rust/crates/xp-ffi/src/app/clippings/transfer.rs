@@ -5,7 +5,14 @@ use super::{abi::Text, metadata, storage, with, Record};
 use alloc::vec::Vec;
 use core::ffi::c_void;
 
-#[path = "client.rs"]
+#[cfg_attr(
+    all(feature = "app-test", not(feature = "clipping-test")),
+    path = "../../../../../../test/notes/legacy/transfer.rs"
+)]
+#[cfg_attr(
+    any(not(feature = "app-test"), feature = "clipping-test"),
+    path = "client.rs"
+)]
 mod client;
 use client::Transfer;
 pub(in crate::app) use client::Transport;
@@ -52,27 +59,8 @@ fn read_text(index: usize, out: &mut [u8]) -> Option<usize> {
     storage(|s| s.read_into(index, out)).flatten()
 }
 
-fn quote_buffer<'a>(
-    short: &'a mut [u8; 15],
-    owned: &'a mut Vec<u8>,
-    n: usize,
-) -> Option<&'a mut [u8]> {
-    if n <= short.len() {
-        return short.get_mut(..n);
-    }
-    owned.clear();
-    // The release string starts with 15 inline bytes and doubles on growth.
-    let capacity = owned.capacity().max(short.len());
-    if n > capacity {
-        owned.try_reserve_exact(n.max(capacity * 2)).ok()?;
-    }
-    owned.resize(n, 0);
-    Some(owned)
-}
-
 impl Transfer<'_> {
-    fn put(&mut self, row: &Record, text: &[u8], deleted: bool) -> bool {
-        let size = wire::upload(self.output(), row, text, deleted);
+    fn put(&mut self, size: usize) -> bool {
         size != 0 && wire::ack(self.put_request(size), true)
     }
 
@@ -86,7 +74,8 @@ impl Transfer<'_> {
             if row.id[0] == 0 {
                 break;
             }
-            self.put(&row, b"", true).then_some(())?;
+            let size = wire::upload(self.output(), &row, b"", true);
+            self.put(size).then_some(())?;
         }
         finish_deletions().then_some(())?;
         let mut index = 0;
@@ -96,9 +85,10 @@ impl Transfer<'_> {
                 // The native reader also takes a fresh metadata lease for the size.
                 let length = metadata(|s| s.row(index).map(|r| r.text_length))??;
                 let mut short = [0; 15];
-                let text = quote_buffer(&mut short, owned, length.into())?;
+                let (out, text) = self.buffers(&mut short, owned, length.into())?;
                 let n = read_text(index, text)?;
-                self.put(&row, text.get(..n)?, false).then_some(())?;
+                let size = wire::upload(out, &row, text.get(..n)?, false);
+                self.put(size).then_some(())?;
             }
             index += 1;
         }

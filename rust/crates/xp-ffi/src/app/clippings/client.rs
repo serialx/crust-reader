@@ -1,6 +1,7 @@
 // SAFETY(unsafe_code): The SDK owns the HTTP session, credential headers and scratch buffer.
 //! The reader lends the document hash and a slot for the SDK client.
 //! The request buffer must be returned before unloading the book.
+use super::Vec;
 use super::{c_void, Text};
 use core::ffi::{c_char, CStr};
 use core::ptr::NonNull;
@@ -70,6 +71,25 @@ fn error(message: &CStr) {
 }
 
 impl Transfer<'_> {
+    pub(super) fn buffers<'a>(
+        &'a mut self,
+        short: &'a mut [u8; 15],
+        owned: &'a mut Vec<u8>,
+        n: usize,
+    ) -> Option<(&'a mut [u8], &'a mut [u8])> {
+        if n <= short.len() {
+            return Some((self.output(), short.get_mut(..n)?));
+        }
+        owned.clear();
+        // The release string starts with 15 inline bytes and doubles on growth.
+        let capacity = owned.capacity().max(short.len());
+        if n > capacity {
+            owned.try_reserve_exact(n.max(capacity * 2)).ok()?;
+        }
+        owned.resize(n, 0);
+        Some((self.output(), owned))
+    }
+
     pub(super) fn output(&mut self) -> &mut [u8] {
         // SAFETY: the SDK lends 32 KiB exclusively between requests. Leave room for NUL.
         unsafe { core::slice::from_raw_parts_mut(self.buffer.as_ptr(), 32 * 1024 - 1) }

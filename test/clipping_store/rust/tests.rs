@@ -19,6 +19,43 @@ mod service;
 mod volume;
 
 #[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../../rust/crates/xp-ffi/src/json.rs"]
+mod json;
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../../rust/crates/xp-ffi/src/json_value.rs"]
+mod json_value;
+#[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../../rust/crates/xp-ffi/src/app/clippings/wire.rs"]
+mod wire;
+#[cfg(test)]
+mod clippings_facade {
+    pub fn with(
+        _: impl FnOnce(&mut super::clippings::Store<super::volume::Volume, 16>) -> bool,
+    ) -> Option<bool> {
+        panic!("empty pages must not change storage")
+    }
+}
+
+#[test]
+fn clipping_page_preserves_cursor_on_every_truncated_input() {
+    let page = br#"{"more":true,"more":false,"unknown":{"a":[1]},"items":[],"cursor":18446744073709551615}"#;
+    let (mut cursor, mut more) = (3, true);
+    for i in 0..page.len() {
+        assert!(!wire::page(&page[..i], &mut cursor, &mut more));
+        assert_eq!((cursor, more), (3, true));
+    }
+    let mut trailing = page.to_vec();
+    trailing.push(b'!');
+    assert!(!wire::page(&trailing, &mut cursor, &mut more));
+    assert_eq!((cursor, more), (3, true));
+    assert!(wire::page(page, &mut cursor, &mut more));
+    assert_eq!((cursor, more), (u64::MAX, false));
+}
+
+#[cfg(test)]
 mod tests {
     use super::{
         clippings::{

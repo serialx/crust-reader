@@ -6,14 +6,7 @@ use super::{
     sync::ModelCell,
 };
 
-#[cfg_attr(
-    all(feature = "app-test", not(feature = "clipping-test")),
-    path = "../../../../../../test/notes/legacy/transfer.rs"
-)]
-#[cfg_attr(
-    any(not(feature = "app-test"), feature = "clipping-test"),
-    path = "transfer.rs"
-)]
+#[path = "transfer.rs"]
 pub(super) mod transfer;
 
 // The supported firmware targets are C3 and S3 (scripts/build_rust.py).
@@ -56,18 +49,15 @@ pub(super) fn storage<R>(action: impl FnOnce(&NativeStore) -> R) -> Option<R> {
 }
 
 #[cfg(feature = "app-test")]
-include!("../../../../../../test/notes/legacy/facade.rs");
+#[path = "../../../../../../test/notes/legacy/facade.rs"]
+mod legacy;
 
 #[inline(never)]
 pub(crate) fn move_web_book(from: &[u8], to: &[u8]) -> bool {
     // The standalone HTTP and DAV transcript tests supply a scripted book store.
     #[cfg(feature = "app-test")]
     if app().is_none() {
-        unsafe extern "C" {
-            fn xp_test_web_move(from: *const u8, len: usize, to: *const u8, size: usize) -> bool;
-        }
-        // The test store borrows both paths only for this call.
-        return unsafe { xp_test_web_move(from.as_ptr(), from.len(), to.as_ptr(), to.len()) };
+        return legacy::move_book(from, to);
     }
     storage(|store| store.move_book_with_state(from, to)).unwrap_or(false)
 }

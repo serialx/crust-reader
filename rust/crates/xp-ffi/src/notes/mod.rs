@@ -236,7 +236,7 @@ fn html(file: &mut File, lookup: &Lookup, text: &[u8]) -> bool {
     plain.iter().any(|&c| !space(c)) && file.append(lookup, plain, end < text.len())
 }
 
-#[no_mangle]
+#[cfg_attr(any(not(feature = "app-test"), feature = "notes-test"), no_mangle)]
 unsafe extern "C" fn xp_notes_append(file: &mut File, lookup: &Lookup) -> bool {
     let definition = lookup.definition.bytes();
     if lookup.word.bytes().is_empty() || definition.is_empty() {

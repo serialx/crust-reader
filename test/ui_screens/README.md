@@ -58,13 +58,13 @@ Every tool here with a `--machines` option takes the X3 cases by default. The em
 on X3 only. `--machines x3 x4` adds the X4 cases, under the same names as before,
 and `--machines x4` takes them alone. Use the same option on both sides.
 
-The current suite has 238 groups, and 236 of them have an X3 case. Clock runs only
+The current suite has 239 groups, and 237 of them have an X3 case. Clock runs only
 on X3 because X4 lacks the RTC settings entry. With orientation variants the matrix has:
 
 | Machines | Portrait cases with both polarities | Runs | Screenshots |
 | --- | --- | --- | --- |
-| X3 (default) | 510 | 708 | 1,494 |
-| X3 and X4 | 1,016 | 1,412 | 2,970 |
+| X3 (default) | 512 | 710 | 1,496 |
+| X3 and X4 | 1,018 | 1,414 | 2,972 |
 
 Historical counts below describe archived generations.
 
@@ -189,8 +189,8 @@ every combination of settings. In particular:
 - Wi-Fi captures empty and three-network lists, hidden SSID and password
   keyboards, failed connection and Save/Forget prompts. OPDS, Calibre, OTA, font downloads,
   clock sync, KOReader auth/sync, and plugin installation capture their offline
-  gates. Successful connections, service responses,
-  downloads, and online details require further fixtures.
+  gates. The [sync guards](#reader-sync-and-notes-on-loopback) also exercise
+  KOReader accounts and progress against a local server.
 - BLE captures the menu, enable, scan with no peers, and empty paired list.
   Pairing, mapping/learning, connected peers, and their errors need a BLE peer.
 - X3/X4 do not expose USB mass storage, Home-button settings, or a detected
@@ -403,9 +403,9 @@ Each section of an X3 plan is the X3 part of the same section with both machines
 
 | Planned from | X3 (default) | X3 and X4 |
 | --- | --- | --- |
-| Inventory, all of it under `--full` | 1,384 | 2,759 |
-| Guards, in every plan | 21 | 40 |
-| Core set | 269 | 578 |
+| Inventory, all of it under `--full` | 1,405 | 2,780 |
+| Guards, in every plan | 40 | 59 |
+| Core set | 271 | 580 |
 | Lane set | 51 | 51 |
 
 A line `# changed file, no case on x3` names a mapped group that has only X4 cases.
@@ -446,6 +446,7 @@ N IDs. IDs without such a line belong to `capture.py`.
   `--dark 0 --machines x3 --cases book cancel` in a fresh directory. If the plan has
   X4 cases, also run `--dark 0 --machines x4 --cases book` in another one.
   Keep both count checks enabled.
+- For `sync/` guards use [the sync runner](#reader-sync-and-notes-on-loopback).
 - Run the remaining prefixed guards with [guard_pair.py](guard_pair.py).
   Use each timeout, wake and web ID in turn. Pass the two build directories
   and a fresh output directory. The web action requires the GDB path.
@@ -611,6 +612,7 @@ lane case; the selector still prints it as `supplement, in part`.
 | --- | --- |
 | `timeout/`, `web/x3-transfer-abort-chunk`, `wake/x4-o0-d0-auto-xtc` | [guard_pair.py](guard_pair.py) |
 | `opds/` without `-search` | [opds_download.py](opds_download.py) |
+| `sync/` | [sync_lane.py](sync_lane.py) |
 | all others | `lanes.py` of the integration kit |
 
 The kit is not in the repository. It is in `/tmp/crust/keep/lane-kit` on the
@@ -859,8 +861,8 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 3,250 runs,
-or 6,480 with both machines.
+expands each selected group. Without a group filter it requests 3,260 runs,
+or 6,490 with both machines.
 `matrix.py` and `assemble.py` also accept `--themes` and `--machines`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 
@@ -945,6 +947,54 @@ paint. These come from `FreeInkDisplay.cpp:730,947,1004` with the probe flag.
 An empty API list can mean an asynchronous paint or no paint; inspect controller
 records and counts. An empty controller list on an X4 grayscale interval does
 not mean no refresh. The full raw evidence is retained for that distinction.
+
+### Reader sync and notes on loopback
+
+Run each `sync/x3-o0-d0-CASE` guard with [sync_lane.py](sync_lane.py).
+Use a fresh output directory and reserve one emulator slot per run. Use the
+same free port for both sides of a pair because the wire headers and stored
+server account include it. Parallel pairs need different ports.
+
+```sh
+python3 test/ui_screens/sync_lane.py --case notes --port 19112 --heap \
+  --emulator-identity EMULATOR_JSON --build PARENT_BUILD --out OLD
+python3 test/ui_screens/sync_lane.py --case notes --port 19112 --heap \
+  --emulator-identity EMULATOR_JSON --build CANDIDATE_BUILD --out NEW --reference OLD
+python3 test/ui_screens/network_heap.py sync/x3-o0-d0-notes --parent OLD --candidate NEW --record
+```
+
+Use the [paired heap rules](../../.agents/rules/testing-debugging.md#network-heap-comparisons)
+for the tier. Omit `--heap` for a base repeat without allocation tracing.
+The runner binds its scripted service to `127.0.0.1` and uses a synthetic
+account. QEMU's restricted network forwards only that port. A bodyless
+exchange can use `guest-http`. Uploads and a deliberately unanswered request
+need the TCP relay (`nc` on PATH). The input book gets a fixed FAT date
+before boot because that date contributes to the cache path.
+
+`first`, `pull` and `push` exercise the choices. `server-ahead` and
+`device-ahead` use automatic sync. Other cases cover account editing,
+authentication and registration, HTTP and JSON errors, offline selection,
+sleep with two document matching methods, bookmark and clipping uploads,
+and dictionary history with a missing file or an incomplete tail.
+
+Keep `result.json`, `requests.json`, `card/` (numbered in raw file-map order),
+`panel.trace` and `run/` beside `compared.json`. Compare screenshot pixels,
+controller refresh records and counts, ordered HTTP calls including headers
+and bodies, and every card file path and content digest. Only these generated
+fields vary by contract on the base image `fd624d61d`.
+
+| Case | Fields checked before substitution | Source |
+| --- | --- | --- |
+| `vocabulary`, `recover` | New line's `id` and `timestamp` in `/vocabulary.jsonl` | `src/vocabulary/VocabularyStore.cpp:142–145,273–280` |
+| `notes` | Clipping ID and creation time in the v4 file and the PUT's `id` and `created_at` | `src/ClippingStore.cpp:139–140`, `rust/crates/xp-ffi/src/app/clippings/{sync.rs:99–104,mod.rs:220,wire.rs:67}` |
+| `notes`, `sleep` | Session PUT's `device_time` | `rust/crates/xp-ffi/src/app/exchange/sessions.rs:184–191` |
+
+Each ID case creates exactly one entry with 32 lowercase hex digits. The
+clipping's card and wire values must agree. Times must be integer seconds
+between RTC start and the last guest mark, in event order. Session start,
+end and duration must agree with the log. The historical session in `notes`
+and the new session in `sleep` keep their exact bytes. The substitution leaves
+all other bytes in the card files and requests unchanged.
 
 ### OPDS transfers on a loopback server
 

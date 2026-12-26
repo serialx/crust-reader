@@ -52,6 +52,8 @@ def is_network(case):
     match = re.fullmatch(r'x[34]-(?:o[0-3]-)?(?:d[01]-)?(.+)', name)
     if not match:
         raise ValueError(f'Not a case ID: {case}')
+    if family == 'sync':
+        return match[1] not in ('vocabulary', 'recover', 'edit')
     return family in NETWORK_FAMILIES or match[1].removeprefix('back-').startswith(NETWORK)
 
 

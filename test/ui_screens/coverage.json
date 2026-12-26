@@ -482,12 +482,12 @@
     },
     {
       "source": "src/activities/reader/ReaderSync.cpp",
-      "status": "offline-gate",
+      "status": "captured",
       "groups": [
         "reader-sync",
         "overlay-kosync"
       ],
-      "reason": "Wi-Fi gate captured; fetch/upload, remote progress confirmation, and service errors require a reachable sync service.",
+      "reason": "The reader-sync group covers the Wi-Fi gate. The sync/ supplement exercises progress choices and service errors on loopback.",
       "contract": "rust/crates/xp-ffi/src/app/epub/manual_sync.rs"
     },
     {
@@ -1221,6 +1221,65 @@
     ]
   },
   "modules": [
+    {
+      "module": "Reader sync and notes",
+      "reason": "epub/manual_sync.rs:493 fetches progress and exchange.rs:296 exchanges bookmarks and sessions. epub/vocabulary.rs:91 saves dictionary lookups.",
+      "groups": [
+        "reader-sync",
+        "clippings",
+        "bookmarks",
+        "dictionary",
+        "vocabulary-history",
+        "sync/"
+      ],
+      "paths": [
+        "lib/KOReaderSync/KOReaderCredentialStore.cpp",
+        "lib/KOReaderSync/KOReaderDocumentId.cpp",
+        "lib/KOReaderSync/KOReaderStorage.cpp",
+        "lib/KOReaderSync/KOReaderSyncClient.cpp",
+        "lib/KOReaderSync/KOReaderSyncClient.h",
+        "lib/TrustedTime/TrustedTime.cpp",
+        "rust/crates/xp-core/src/sync/credentials.rs",
+        "rust/crates/xp-core/src/sync/document.rs",
+        "rust/crates/xp-core/src/sync/json.rs",
+        "rust/crates/xp-core/src/sync/mapping.rs",
+        "rust/crates/xp-core/src/sync/mod.rs",
+        "rust/crates/xp-core/src/sync/reverse.rs",
+        "rust/crates/xp-core/src/sync/xpath.rs",
+        "rust/crates/xp-ffi/src/app/bookmark_sync.rs",
+        "rust/crates/xp-ffi/src/app/clippings/codec.rs",
+        "rust/crates/xp-ffi/src/app/clippings/facade.rs",
+        "rust/crates/xp-ffi/src/app/clippings/host.rs",
+        "rust/crates/xp-ffi/src/app/clippings/io.rs",
+        "rust/crates/xp-ffi/src/app/clippings/mod.rs",
+        "rust/crates/xp-ffi/src/app/clippings/native.rs",
+        "rust/crates/xp-ffi/src/app/clippings/paths.rs",
+        "rust/crates/xp-ffi/src/app/clippings/preview.rs",
+        "rust/crates/xp-ffi/src/app/clippings/record.rs",
+        "rust/crates/xp-ffi/src/app/clippings/service.rs",
+        "rust/crates/xp-ffi/src/app/clippings/sync.rs",
+        "rust/crates/xp-ffi/src/app/clippings/transaction.rs",
+        "rust/crates/xp-ffi/src/app/clippings/transfer.rs",
+        "rust/crates/xp-ffi/src/app/clippings/wire.rs",
+        "rust/crates/xp-ffi/src/app/epub/manual_sync.rs",
+        "rust/crates/xp-ffi/src/app/epub/progress_sleep.rs",
+        "rust/crates/xp-ffi/src/app/epub/vocabulary.rs",
+        "rust/crates/xp-ffi/src/app/exchange.rs",
+        "rust/crates/xp-ffi/src/app/exchange/sessions.rs",
+        "rust/crates/xp-ffi/src/app/session_log.rs",
+        "rust/crates/xp-ffi/src/sync/protocol.rs",
+        "src/ClippingStore.cpp",
+        "src/activities/reader/ReaderSync.cpp",
+        "src/activities/reader/SelectionIo.cpp",
+        "src/clippings/ClippingSync.cpp",
+        "src/sync/BookmarkSync.cpp",
+        "src/sync/ReadingSessionLog.cpp",
+        "src/sync/SyncEngine.cpp",
+        "src/sync/SyncOnSleep.cpp",
+        "src/sync/SyncRequest.cpp",
+        "src/vocabulary/VocabularyStore.cpp"
+      ]
+    },
     {
       "module": "Firmware features",
       "paths": [

@@ -29,10 +29,14 @@ class SelectionTests(unittest.TestCase):
         self.guards = json.loads((plan.HERE / 'guards.json').read_text())
 
     def test_fixed_actions_and_inventory(self):
-        self.assertEqual(len(self.guards), 40)
+        self.assertEqual(len(self.guards), 40 + len(plan.sync_lane.CASES))
         self.assertTrue(all(self.guards.values()))
+        self.assertEqual(self.index['sync/'], {'sync/x3-o0-d0-' + case for case in plan.sync_lane.CASES})
+        for name in self.index['sync/']:
+            self.assertIn(name, self.guards)
+            self.assertEqual(plan.runner(name), 'sync_lane.py')
         self.assertTrue(self.guards.keys() <= self.all)
-        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 90 + 1 + 4 + 4 + 4 + 32 + 4 + 4 + 20 + 8 - REPEATS)
+        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 90 + 1 + 4 + 4 + 4 + 32 + 4 + 4 + 20 + 8 + 2 - REPEATS)
         for family, count in [('launch/', 150), ('complete/', 4), ('update/', 312), ('sleep/', 152), ('wake/', 216)]:
             self.assertEqual(len(self.index[family]), count)
         for orientation in range(4):

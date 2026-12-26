@@ -38,7 +38,6 @@
 #include "SdCardFontSystem.h"
 #include "util/FirmwareIdentity.h"
 #include "util/PluginHttp.h"
-#include "util/PluginLocations.h"
 #include "util/TaskWatchdog.h"
 extern MappedInputManager mappedInputManager;
 
@@ -83,17 +82,6 @@ struct CryptoBuffers {
   String encoded;
 };
 CryptoBuffers& cryptBuffers(void* p) { return *static_cast<CryptoBuffers*>(p); }
-struct PluginScanStorage {
-  using Entries = std::vector<PluginLocations::Entry>;
-  uintptr_t storage[96];
-  bool ready = false;
-  std::string scratch;
-  Entries& entries() { return *std::launder(reinterpret_cast<Entries*>(storage)); }
-  ~PluginScanStorage() {
-    if (ready) entries().~Entries();
-  }
-};
-PluginScanStorage& plugins(void* p) { return *static_cast<PluginScanStorage*>(p); }
 }  // namespace
 extern "C" {
 uint32_t xp_web_ticks() { return millis(); }
@@ -169,33 +157,14 @@ bool xp_web_family_remove(const char* family, bool* save) {
   }
   return true;
 }
-void* xp_web_plugins_new() { return new (std::nothrow) PluginScanStorage; }
-void xp_web_plugins_delete(void* p) { delete static_cast<PluginScanStorage*>(p); }
-void xp_web_scan_begin(void* p, const char* const* roots, XpPluginLocationOps* ops) {
-  PluginLocations::beginScan(plugins(p).storage, roots, ops);
-}
-size_t xp_web_scan_finish(void* p) {
-  auto& b = plugins(p);
-  const size_t count = PluginLocations::finishScan(b.storage);
-  b.ready = true;
-  return count;
-}
-bool xp_web_scan_sample(void* p, size_t i, XpWebPluginEntry* out) {
-  auto& b = plugins(p);
-  const auto& entry = b.entries()[i];
-  out->name = span(entry.name);
-  out->dir = span(entry.dir);
-  return PluginLocations::samplePlugin(b.storage, i, &out->js, &out->device, &out->manifest);
-}
-void xp_web_scan_keep(void* p, size_t to, size_t from) { PluginLocations::keepPlugin(plugins(p).storage, to, from); }
 XpWebText xp_web_manifest(void* p, const char* path, size_t limit) {
-  auto& scratch = plugins(p).scratch;
+  static_assert(sizeof(std::string) <= 8 * sizeof(uintptr_t) && alignof(std::string) <= 8);
   if (!path) {
-    std::string{}.swap(scratch);
-    return {nullptr, 0};
+    std::destroy_at(static_cast<std::string*>(p));
+    return {};
   }
-  if (!Storage.readBoundedFile("WEB", path, limit, scratch)) return {nullptr, 0};
-  return span(scratch);
+  auto& scratch = *new (p) std::string;
+  return Storage.readBoundedFile("WEB", path, limit, scratch) ? span(scratch) : XpWebText{};
 }
 bool xp_web_file_digest(XpSdFileSlot* slot, char* hex) {
   auto& file = *std::launder(reinterpret_cast<HalFile*>(slot));

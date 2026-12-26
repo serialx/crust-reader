@@ -36,12 +36,14 @@ const XpLoadedFonts* xp_web_font_registry(void*, bool* vectors);
 bool xp_web_family_valid(const char* family);
 bool xp_web_family_create(const char* root, const char* family);
 bool xp_web_family_remove(const char* family, bool* save);
+#ifndef ARDUINO
 void* xp_web_plugins_new();
 void xp_web_plugins_delete(void* p);
 void xp_web_scan_begin(void* p, const char* const* roots, XpPluginLocationOps* ops);
 size_t xp_web_scan_finish(void* p);
 bool xp_web_scan_sample(void* p, size_t i, XpWebPluginEntry* out);
 void xp_web_scan_keep(void* p, size_t to, size_t from);
+#endif
 XpWebText xp_web_manifest(void* p, const char* path, size_t limit);
 bool xp_web_file_digest(XpSdFileSlot* slot, char* hex);
 void* xp_web_tls_new();

@@ -45,7 +45,7 @@ native.generate(a.build / "native.cpp")
 include = [HERE / "stubs", ROOT / "test/plugin_policy/stubs", a.build, ROOT / "src", ROOT / "rust/crates/xp-ffi/include",
            a.json_include, ROOT / "lib/HttpHeader", ROOT / "lib/Utf8", ROOT]
 sources = [helpers(a.build), HERE / "driver.cpp", a.build / "native.cpp", ROOT / "src/activities/plugins/PluginPhysical.cpp",
-           *(ROOT / f"src/util/{name}.cpp" for name in ("PluginHttpIo", "PluginEventIo", "PluginLocationIo", "UrlUtils",
+           *(ROOT / f"src/util/{name}.cpp" for name in ("PluginHttpIo", "PluginEventIo", "UrlUtils",
                                                           "StringUtils")),
            ROOT / "lib/Utf8/Utf8.cpp",
            ROOT / "test/plugin_policy/HttpGuardLeaves.cpp", ROOT / "test/cmake/xp_ffi_host.cpp"]

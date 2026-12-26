@@ -7,10 +7,9 @@ extern "C" {
     fn xp_settings_plugins_begin(
         storage: *mut c_void,
         roots: *const plugin::Roots,
-        ops: *mut plugin::Locations,
+        ops: *mut plugin::scan_oracle::Locations,
     );
     fn xp_settings_plugins_end(storage: *mut c_void);
-    fn xp_settings_finish_scan(storage: *mut c_void) -> usize;
 }
 
 fn scan(slot: &mut Storage, enabled: bool, existence: bool) -> bool {
@@ -26,7 +25,7 @@ fn scan(slot: &mut Storage, enabled: bool, existence: bool) -> bool {
     unsafe { xp_settings_plugins_begin(raw, roots, ops.as_mut_ptr()) };
     // SAFETY: non-null roots initialize the callbacks, which borrow this
     // slot until the synchronous scan returns.
-    enabled && unsafe { plugin::xp_plugin_scan(ops.as_ptr(), existence) }
+    enabled && unsafe { plugin::scan_oracle::xp_plugin_scan(ops.as_ptr(), existence) }
 }
 
 #[inline(never)]
@@ -36,11 +35,4 @@ pub(super) fn installed() -> bool {
     // SAFETY: this same slot still contains the scan. End destroys it and its entries.
     unsafe { xp_settings_plugins_end(slot.as_mut_ptr().cast()) };
     found
-}
-
-/// Construct the entry vector in place. The subscription refresh consumes it.
-pub(crate) fn entries(slot: &mut Storage, enabled: bool) -> usize {
-    scan(slot, enabled, false);
-    // SAFETY: finishScan consumes the live scan, replacing it with its vector.
-    unsafe { xp_settings_finish_scan(slot.as_mut_ptr().cast()) }
 }

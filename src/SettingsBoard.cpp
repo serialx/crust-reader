@@ -18,7 +18,6 @@
 #include "CrossPointSettings.h"
 #include "components/UITheme.h"
 #include "util/DictionaryRegistry.h"
-#include "util/PluginLocations.h"
 
 // The class is not standard layout, but it has no virtual base, so its fields
 // have fixed offsets.
@@ -59,14 +58,6 @@ XpSettingsProbes xp_settings_board() {
       halTiltSensor.isAvailable(),
       halClock.isAvailable(),
   }};
-}
-
-void xp_settings_plugins_begin(void* storage, const char* const* roots, XpPluginLocationOps* ops) {
-  PluginLocations::beginScan(storage, roots, ops);
-}
-void xp_settings_plugins_end(void* storage) {
-  PluginLocations::finishScan(storage);
-  std::destroy_at(static_cast<std::vector<PluginLocations::Entry>*>(storage));
 }
 
 namespace {

@@ -4,7 +4,7 @@ use crate::app::abi::Text;
 
 unsafe extern "C" {
     safe fn xp_event_now() -> u32;
-    fn xp_event_table() -> *const [Subscriber; MAX_EVENT_PLUGINS];
+    pub(in crate::plugin) fn xp_event_table() -> *const [Subscriber; MAX_EVENT_PLUGINS];
     fn xp_event_file(storage: Context, path: *const c_char, limit: usize) -> Span;
     fn xp_event_write(path: *const c_char, data: Span) -> bool;
     fn xp_event_exists(path: *const c_char) -> bool;
@@ -46,9 +46,22 @@ pub(in super::super) fn read<T>(
     limit: usize,
     visit: impl FnOnce(&mut [u8]) -> T,
 ) -> Option<T> {
+    read_path(path.ptr(), limit, visit)
+}
+pub(in crate::plugin) fn read_manifest<T>(
+    path: &CStr,
+    visit: impl FnOnce(&[u8]) -> T,
+) -> Option<T> {
+    read_path(path.as_ptr(), 8192, |b| visit(b))
+}
+fn read_path<T>(
+    path: *const c_char,
+    limit: usize,
+    visit: impl FnOnce(&mut [u8]) -> T,
+) -> Option<T> {
     let mut file = File(Storage([MaybeUninit::uninit(); 8]));
     // SAFETY: the adapter constructs the string even on read failure.
-    let raw = unsafe { xp_event_file(core::ptr::from_mut(&mut file).cast(), path.ptr(), limit) };
+    let raw = unsafe { xp_event_file(core::ptr::from_mut(&mut file).cast(), path, limit) };
     if raw.data.is_null() {
         return None;
     }

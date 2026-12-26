@@ -506,6 +506,8 @@ def scopes(manifests, inputs, files, links):
     # The old catalog visit bridge (2b18eeb03) has no mod declaration
     # any more. Name just that detached host source, never the directory.
     fixtures.add("rust/crates/xp-ffi/src/app/catalog/client.rs")
+    # share_builtin_tables.py compiles only this encoder for the build host.
+    fixtures.add("lib/EpdFont/scripts/train.rs")
     production = set(platform_sources(config, files))
     pending = []
     for path in crates:

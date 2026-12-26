@@ -80,9 +80,14 @@ def run(directory, suite, files, flags, faults):
     current.mkdir()
     for name, code in files.items():
         (current / name).write_text(code)
+    if suite == 'reader':
+        from reader_sources import popup_probes
+        popup_objects = popup_probes(directory)
+        faults = [*faults, 'double-publish', 'swap-blocks']
     for side, source in [('old', old), ('new', current)]:
         binary = directory / side
-        args = [*cxx_command(), '-std=c++20', '-O1', '-UNDEBUG', *(['-fsanitize=address'] if suite == 'dict' else []),
+        live = popup_objects if suite == 'reader' and side == 'new' else []
+        args = [*cxx_command(), *live, '-std=c++20', '-O1', '-UNDEBUG', *(['-fsanitize=address'] if suite == 'dict' else []),
                 '-fno-omit-frame-pointer', '-I', source, '-I', HERE / suite,
                 '-I', ROOT / 'rust/crates/xp-ffi/include', HERE / suite / 'Trace.cpp',
                 *(registry.build(directory, source, side) if suite == 'dict' else []),

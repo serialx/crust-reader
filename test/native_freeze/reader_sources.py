@@ -55,9 +55,8 @@ def reader():
         parts.append(function(name, native_leaf(epub, name)))
     # INPUT2 samples edges only when contact left an active popup unconsumed.
     # Use the same two-call adapter as the popup resource oracle.
-    popup = (ROOT / 'test/reader_lifecycle/popup_resource_oracle.cpp').read_text()
     parts.append(function('contactLeaf', native_leaf(epub, 'popup_input')))
-    parts.append(definition(popup, 'static void inputLeaf('))
+    parts.append((ROOT / 'test/native_freeze/reader/Edges.inc').read_text())
     parts.append(function('popup_input', 'inputLeaf'))
     for name, signature in [('createFilePopup', 'OptionPopup* widget) { new'),
                             ('destroyFilePopup', 'OptionPopup* widget) { std::destroy_at'),
@@ -108,7 +107,9 @@ def observe(files):
                      'filteredIndices_', 'rowLabels_', 'rowItems_'):
             op = f'{name}.clear()'
             code = code.replace(op + ';', f'(puts("clear {name}"), {op});')
-        for op, event in [('onSelectCallback = nullptr', 'clear callback'),
+        for op, event in [('popup->interactions.publish()', 'publish hits'),
+                          ('requestUpdate()', 'redraw'),
+                          ('onSelectCallback = nullptr', 'clear callback'),
                           ('onSelectCallback = std::move(onSelect)', 'take callback'),
                           ('std::destroy_at(slot)', 'destroy settings'),
                           ('std::destroy_at(widget)', 'destroy files'),
@@ -116,6 +117,42 @@ def observe(files):
             code = code.replace(op + ';', f'(puts("{event}"), {op});')
         files[key] = code
     return files
+
+
+def popup_probes(directory):
+    """Link the device-only copy and drop to the same loans as the native reference."""
+    import subprocess
+    saved = (ROOT / 'rust/crates/xp-ffi/src/app/epub/option_popup/saved.rs').read_text()
+    code = (span(saved, 'const ROWS:', 'const ELLIPSIS:') +
+            span(saved, '#[repr(C)]', '#[cfg(target_pointer_width') +
+            span(saved, 'const CAPTION:', '/// Draw at most'))
+    code = code.replace('pub(super) ', '').replace('xp_option_copy(', 'trace_copy(')
+    code = code.replace('let services = crate::app::app().unwrap().resources;', '')
+    for old, new in [
+        ('(XP_EPUB_OPTIONS.rows.label)', 'trace_label'),
+        ('(XP_EPUB_OPTIONS.rows.white.window)', 'trace_window'),
+        ('(services.buffer_allocate)(MEMORY_DEFAULT, bytes)', 'trace_allocate(bytes)'),
+        ('(services.buffer_release)(MEMORY_DEFAULT, (*copy).storage.cast())', 'trace_release((*copy).storage.cast())'),
+        ('(services.buffer_release)(MEMORY_DEFAULT, copy.cast())', 'trace_release(copy.cast())'),
+    ]:
+        code = replace_once(code, old, new)
+    (directory / 'copy.inc').write_text(code)
+
+    buttons = (ROOT / 'rust/crates/xp-ffi/src/app/buttons.rs').read_text()
+    code = (span(buttons, 'struct Layout {', '// SAFETY: The loop') +
+            span(buttons, 'pub(crate) const BACK:', 'pub(crate) fn held(') +
+            span(buttons, 'pub(crate) fn popup(', 'pub(crate) fn reader('))
+    mark = 'let click = xp_native_button_latches()'
+    (directory / 'edges.inc').write_text(replace_once(code, mark, 'trace_edge(key, kind, home);\n    ' + mark))
+    flags = ['-DLIVE_DIALOG']
+    for name in ('saved_copy', 'buttons'):
+        probe = directory / (name + '.rs')
+        target = probe.with_suffix('.o')
+        probe.write_bytes((ROOT / 'test/native_freeze/reader' / probe.name).read_bytes())
+        subprocess.run(['rustc', '--edition=2021', '--crate-type=lib', '--emit=obj',
+                        '-Cpanic=abort', '-Copt-level=1', probe, '-o', target], check=True)
+        flags.append(target)
+    return flags
 
 
 def candidate():
@@ -128,6 +165,8 @@ def candidate():
     call = 'if (callback) callback(selectedIndex.load());'
     mutant = replace_once(action, close, 'if (!planted("early")) ' + close)
     mutant = replace_once(mutant, call, call + '\n    if (planted("early")) ' + close)
+    publish = 'popup->interactions.publish();'
+    code = replace_once(code, publish, publish + '\n    if (planted("double-publish")) ' + publish)
     files['reader.inc'] = replace_once(code, action, mutant)
     return files
 

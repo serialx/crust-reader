@@ -101,13 +101,22 @@ The reference stays fixed when the candidate moves to Rust.
 * **P** exercises the EPUB popup leaves, resident option table, selection
   masks, Files and Library choices and the settings owners. The real SDK
   interaction buffer and Rust host painter produce hit generations, text
-  commands, labels and lossless runs of the geometry plane. The fixture
-  models the resident two-block saved dialog through the native loans.
-  It replays after selection and orientation change. The app-test painter
-  does not link the device-only saved dialog code. Faults shift a row,
-  scroll an older viewport, confirm before closing, omit a dismissal and
-  add an input. The allocation sweep covers the reader, Files with Library,
-  and text settings separately.
+  commands, labels and lossless runs of the geometry plane. Each side
+  runs all clients in one process. Clients.h drives the native boundary
+  with synthetic requests for the reader and More menus, both text editors,
+  load and clock errors, bookmarks, clippings, selection, KOReader, Settings,
+  catalogue, Files and Library. It records immediate and deferred choices.
+  The fixture ends at the action returned to the client. It does not run
+  storage writes, network requests or the clients' full activity loops.
+  The candidate uses the INPUT2 resolver on a synthetic button frame.
+  The live painter accepts a saved view through the same callback adapter
+  on both sides. Saved.h makes the independent C++ reference. The candidate
+  links the copy and release from saved.rs with traced allocation and native
+  label loans. Replay follows a change of labels, selection and orientation
+  with a swipe still pending. Each replacement allocation can fail while a
+  previous picture is retained. Other sweeps cover placement and destruction.
+  The faults shift a hit, scroll an older viewport, confirm before closing,
+  publish twice, reverse the two releases, omit a dismissal and add an input.
 * **U** runs the shared two-pass Rust parser against generated manifests
   in a fake file and the native catalogue under a traced recursive lock.
   It compares reads, close and removal, packed strings, families, files,

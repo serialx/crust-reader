@@ -4,6 +4,7 @@ use core::{
     ffi::{c_char, c_void, CStr},
     ptr, slice,
 };
+use xp_core::ota::release::{Release, Scratch};
 
 #[repr(C)]
 pub struct State {
@@ -16,13 +17,6 @@ pub struct State {
 #[derive(Clone, Copy)]
 pub enum Op {
     Parser,
-    Feed,
-    HasTag,
-    HasFirmware,
-    Tag,
-    Url,
-    Size,
-    Asset,
     Store,
     Partition,
     Begin,
@@ -64,55 +58,59 @@ unsafe fn bytes<'a>(p: *const u8) -> &'a [u8] {
     CStr::from_ptr(p.cast()).to_bytes()
 }
 
-struct Release<'a> {
-    s: &'a Services,
-    asset: [u8; 48],
-    named: bool,
+struct Check<'a> {
+    release: Release<'a>,
+    board: &'a [u8],
 }
-impl Release<'_> {
-    unsafe fn name(&mut self) {
-        self.named = true;
-        let version = bytes(self.s.call(Op::Tag) as *const u8);
+impl Check<'_> {
+    fn name(&mut self) {
+        let fields = &mut self.release.fields;
+        let Ok(tag) = CStr::from_bytes_until_nul(fields.tag) else {
+            return;
+        };
+        let version = tag.to_bytes();
         if xp_core::ota::release_version(version).is_none() {
             return;
         }
-        let tag = self.s.tag();
-        let board = tag.get(20..tag.len().saturating_sub(1)).unwrap_or(&[]);
-        let board = if board == b"x4" {
-            b"x3-x4".as_slice()
+        let board = if self.board == b"x4" {
+            b"x3-x4"
         } else {
-            board
+            self.board
         };
-        let mut pos = 0;
+        let mut out = fields.asset.as_mut_slice();
         for part in [b"crust-".as_slice(), version, b"-", board, b".bin"] {
-            let end = pos + part.len();
-            if end >= self.asset.len() {
+            let Some((head, tail)) = out.split_at_mut_checked(part.len()) else {
                 return;
-            }
-            self.asset[pos..end].copy_from_slice(part);
-            pos = end;
+            };
+            head.copy_from_slice(part);
+            out = tail;
         }
-        self.s.op(Op::Asset, self.asset.as_ptr(), 0);
     }
 }
 unsafe extern "C" fn release_chunk(ctx: *mut c_void, data: *const u8, len: usize) -> bool {
-    let r = &mut *ctx.cast::<Release<'_>>();
-    let mut off = 0;
-    while !r.named && off < len {
-        r.s.op(Op::Feed, data.add(off), 1);
-        off += 1;
-        if r.s.call(Op::HasTag) != 0 {
-            r.name();
+    if len == 0 {
+        return true;
+    }
+    // SAFETY: fetch lends one immutable chunk and the exclusive check until return.
+    let check = &mut *ctx.cast::<Check<'_>>();
+    let mut chunk = slice::from_raw_parts(data, len);
+    while !check.release.fields.has_tag {
+        let Some((byte, rest)) = chunk.split_first_chunk::<1>() else {
+            return true;
+        };
+        check.release.feed(byte);
+        chunk = rest;
+        if check.release.fields.has_tag {
+            check.name();
         }
     }
-    if off < len {
-        r.s.op(Op::Feed, data.add(off), len - off);
-    }
+    check.release.feed(chunk);
     true
 }
 /// # Safety
 /// State is writable and the synchronous services and NUL-terminated current
-/// version remain valid through return. Parser strings live until parser teardown.
+/// version remain valid through return. Parser returns zero or an exclusive
+/// zeroed scratch block valid until the native context is destroyed.
 #[no_mangle]
 pub unsafe extern "C" fn xp_ota_check(
     state: *mut State,
@@ -120,15 +118,14 @@ pub unsafe extern "C" fn xp_ota_check(
     current: *const c_char,
 ) -> u32 {
     let s = &*services;
-    if s.call(Op::Parser) == 0 {
+    let Some(scratch) = (s.call(Op::Parser) as *mut Scratch).as_mut() else {
         s.diag(0, 0, 0, ptr::null());
         return 6;
-    }
-    s.op(Op::Asset, c"".as_ptr().cast(), 0);
-    let mut release = Release {
-        s,
-        asset: [0; 48],
-        named: false,
+    };
+    let tag = s.tag();
+    let mut release = Check {
+        release: Release::new(scratch),
+        board: tag.get(20..tag.len().saturating_sub(1)).unwrap_or(&[]),
     };
     if !(s.fetch.unwrap())(
         s.ctx,
@@ -139,25 +136,25 @@ pub unsafe extern "C" fn xp_ota_check(
         s.diag(1, 0, 0, ptr::null());
         return 2;
     }
-    let has_tag = s.call(Op::HasTag);
-    let has_fw = s.call(Op::HasFirmware);
-    s.diag(2, has_tag, has_fw, ptr::null());
-    if has_tag == 0 {
+    let fields = release.release.fields;
+    s.diag(2, fields.has_tag.into(), fields.found.into(), ptr::null());
+    if !fields.has_tag {
         s.diag(3, 0, 0, ptr::null());
         return 3;
     }
-    if has_fw == 0 {
-        s.diag(4, 0, 0, release.asset.as_ptr());
+    if !fields.found {
+        s.diag(4, 0, 0, fields.asset.as_ptr());
         return 1;
     }
+    let tag = fields.tag.as_ptr();
+    let url = fields.url.as_ptr();
     s.call(Op::Store);
-    (*state).size = s.call(Op::Size);
-    (*state).total = (*state).size;
-    let tag = s.call(Op::Tag) as *const u8;
+    (*state).size = fields.size;
+    (*state).total = fields.size;
     // The running version is fixed until reboot. Publish this decision with the stored asset.
     (*state).newer = xp_core::ota::newer(true, bytes(current.cast()), bytes(tag));
     s.diag(5, (*state).size, 0, tag);
-    s.diag(6, 0, 0, s.call(Op::Url) as *const u8);
+    s.diag(6, 0, 0, url);
     0
 }
 

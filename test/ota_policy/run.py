@@ -18,7 +18,10 @@ p.add_argument('--record', action='store_true')
 p.add_argument('--usb', action='store_true')
 a = p.parse_args()
 a.build.mkdir(parents=True, exist_ok=True)
-sources = [HERE/'oracle.cpp', ROOT/'test/cmake/xp_ffi_host.cpp', ROOT/'lib/JsonParser/ReleaseJsonParser.cpp', ROOT/'freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp']
+sources = [HERE/'oracle.cpp', ROOT/'test/cmake/xp_ffi_host.cpp']
+legacy = ROOT / 'test/release_json_parser/legacy'
+if 'ReleaseJsonParser.h' in (a.source/'src/network/OtaUpdater.cpp').read_text():
+    sources += [legacy/'ReleaseJsonParser.cpp', ROOT/'freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp']
 for name in ('OtaUpdater', 'OtaBootSwitch', 'FirmwareBoardTag'):
     dest = a.build/(name+'.cpp')
     shutil.copyfile(a.source/'src/network'/(name+'.cpp'), dest)
@@ -29,7 +32,7 @@ if not (a.source / 'rust/crates/xp-ffi/include/xp_firmware_update.h').exists():
 # Original exports expose the complete switch instead of borrowing boot leaves.
 if not a.usb and 'bool switchTo(' in (a.source / 'src/network/OtaBootSwitch.h').read_text():
     cmd.append('-DORACLE_NATIVE_BOOT_SWITCH')
-for path in (HERE/'stubs', a.source/'src/network', a.source/'rust/crates/xp-ffi/include', ROOT/'lib/JsonParser', ROOT/'freeink-sdk/libs/network/JsonSax/include', ROOT/'rust/crates/xp-ffi/include'):
+for path in (HERE/'stubs', a.source/'src/network', a.source/'rust/crates/xp-ffi/include', legacy, ROOT/'freeink-sdk/libs/network/JsonSax/include', ROOT/'rust/crates/xp-ffi/include'):
     cmd.append('-I'+str(path))
 if a.usb:
     sources = [HERE/'usb.cpp', a.source/'src/platform/UsbSerialJtagHandoff.cpp', ROOT/'test/cmake/xp_ffi_host.cpp']
@@ -54,10 +57,6 @@ print('OTA oracle:', result.count(b'CASE '), 'cases passed')
 # Compare release diagnostics and selection at the actual network facade,
 # including the point where the tag changes the filename to match.
 if not a.usb and not a.record:
-    legacy = ROOT / 'test/release_json_parser/legacy'
-    reference = a.build / 'legacy'
-    subprocess.run(cmd[:1] + ['-I'+str(legacy)] + cmd[1:] + [str(s) for s in sources if s.name != 'ReleaseJsonParser.cpp'] +
-                   [str(legacy/'ReleaseJsonParser.cpp'), str(a.archive), '-o', str(reference)], check=True)
     tag = '2.1.0-crust.1'
     match = dict(name=f'crust-{tag}-x3-x4.bin', size=96, browser_download_url='https://fw')
     release = dict(tag_name=tag, assets=[match])
@@ -71,9 +70,23 @@ if not a.usb and not a.record:
         for key in ('name', 'size', 'browser_download_url'):
             documents.append(json.dumps(dict(release, assets=[dict(match, **{key: value})])))
         documents.extend([json.dumps(dict(release, tag_name=value)), json.dumps(dict(release, assets=value))])
+    for size in (-2147483649, -2147483648, -1, 0, 2147483647, 2147483648, 4294967295,
+                 4294967296, 2**64 - 1, 2**64, -2**64):
+        documents.append(json.dumps(dict(release, assets=[dict(match, size=size)])))
+    assets = '"assets":[' + json.dumps(match) + ']}'
+    documents += ['{"unknown":{"tag_name":"bad","assets":[{}]},"tag_name":"' + tag
+                  + '","tag_name":"2.1.0-crust.3",' + assets,
+                  '{"tag_name":"bad","tag_name":"' + tag + '",' + assets]
+    # oracle.cpp cycles through chunk lengths 1..127, including split surrogate pairs.
+    escaped = json.dumps(dict(release, assets=[dict(match, browser_download_url='https://fw/🙂글')]))
+    documents += [escaped] * 127
     payload = ('\n'.join(documents)+'\n').encode()
-    original, current = (subprocess.check_output([program, 'manifests'], input=payload)
-                         for program in (reference, exe))
-    if original != current or current.count(b'CASE ') != len(documents):
+    original = gzip.decompress((HERE/'releases.txt.gz').read_bytes())
+    current = subprocess.check_output([exe, 'manifests'], input=payload)
+    if current != original or current.count(b'CASE ') != len(documents):
         raise SystemExit('release selection or messages differ')
+    for before, after in [(b'Firmware URL: https://fw', b'Firmware URL: wrong'),
+                          (b'result 0 newer 1', b'result 5 newer 1')]:
+        if current.replace(before, after, 1) == original:
+            raise SystemExit('missed planted release fault')
     print('Release diagnostics:', len(documents), 'cases passed')

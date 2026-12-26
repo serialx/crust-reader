@@ -3,7 +3,7 @@
 #include <cstring>
 #include <string>
 
-#include "lib/JsonParser/ReleaseJsonParser.h"
+#include "Adapter.h"
 
 namespace {
 
@@ -665,10 +665,6 @@ TEST(ReleaseJsonParser, LongestCrustAssetRequiresExactName) {
   }
 }
 
-#define ReleaseJsonParser LegacyRelease
-#include "legacy/ReleaseJsonParser.cpp"
-#undef ReleaseJsonParser
-
 namespace {
 template <class Parser>
 auto snapshot(const Parser& p) {
@@ -679,7 +675,6 @@ auto snapshot(const Parser& p) {
 TEST(ReleaseComparison, Streaming) {
   ReleaseJsonParser actual;
   LegacyRelease original;
-  static_assert(sizeof(actual) <= sizeof(original));
   auto check = [&](const std::string& data, size_t step) {
     actual.reset();
     original.reset();

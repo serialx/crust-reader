@@ -2,7 +2,6 @@
 
 #include <Logging.h>
 #include <Memory.h>
-#include <ReleaseJsonParser.h>
 #include <esp_ota_ops.h>
 
 #include "FirmwareBoardTag.h"
@@ -13,7 +12,7 @@ constexpr char latestReleaseUrl[] = "https://api.github.com/repos/serialx/crust-
 struct Context {
   std::string& latest;
   std::string& url;
-  std::unique_ptr<ReleaseJsonParser> parser;
+  std::unique_ptr<XpReleaseScratch> parser;
   const esp_partition_t* partition = nullptr;
   esp_ota_handle_t handle = 0;
   OtaUpdater::ProgressCallback progress = nullptr;
@@ -24,27 +23,11 @@ size_t operation(void* opaque, XpOtaOperation op, const uint8_t* bytes, size_t l
   auto& c = *static_cast<Context*>(opaque);
   switch (op) {
     case XP_OTA_PARSER:
-      c.parser = makeUniqueNoThrow<ReleaseJsonParser>();
-      return c.parser != nullptr;
-    case XP_OTA_FEED:
-      c.parser->feed(reinterpret_cast<const char*>(bytes), len);
-      return 0;
-    case XP_OTA_HAS_TAG:
-      return c.parser->foundTag();
-    case XP_OTA_HAS_FIRMWARE:
-      return c.parser->foundFirmware();
-    case XP_OTA_TAG:
-      return reinterpret_cast<size_t>(c.parser->getTagName());
-    case XP_OTA_URL:
-      return reinterpret_cast<size_t>(c.parser->getFirmwareUrl());
-    case XP_OTA_SIZE:
-      return c.parser->getFirmwareSize();
-    case XP_OTA_ASSET:
-      c.parser->setFirmwareAssetName(reinterpret_cast<const char*>(bytes));
-      return 0;
+      c.parser = makeUniqueNoThrow<XpReleaseScratch>();
+      return reinterpret_cast<size_t>(c.parser.get());
     case XP_OTA_STORE:
-      c.latest = c.parser->getTagName();
-      c.url = c.parser->getFirmwareUrl();
+      c.latest = c.parser->tag;
+      c.url = c.parser->url;
       return 0;
     case XP_OTA_PARTITION:
       c.partition = esp_ota_get_next_update_partition(nullptr);

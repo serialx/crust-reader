@@ -4,6 +4,16 @@ int cursor() {
   auto& r = renderer;
   r.setOrientation(GfxRenderer::Portrait);
   r.setClipRect(0, 0, 528, 792);
+  // A cold RTL label must reserve the bidi workspace before its line bytes.
+  screenHeap::failAfter(1);
+  {
+    PreparedScreenText cold(r);
+    cold.beginPreparation();
+    r.drawText(UI_10_FONT_ID, 0, 0, "אב");
+    assert(screenHeap::injected() && !cold.finishPass() && !cold.beginBand());
+  }
+  screenHeap::failAfter(SIZE_MAX);
+  screenHeap::requireReleased();
   const auto* fonts = r.getFontMap().raw();
   constexpr int32_t ids[] = {SMALL_FONT_ID, UI_10_FONT_ID, UI_12_FONT_ID};
   constexpr int primary = 154;
@@ -78,6 +88,12 @@ int cursor() {
     }
   }
   settled();
+  // Layout, seven runs and the second label block. The last wrapped run
+  // releases before its block, then the inline labels release in reverse.
+  size_t order[] = {9, 8, 7, 6, 5, 4, 3, 2, 1};
+  assert(screenHeap::releasedInOrder(order, std::size(order)));
+  std::swap(order[0], order[1]);
+  assert(!screenHeap::releasedInOrder(order, std::size(order)));
   for (int delta : {-1, 1}) {
     {
       PreparedScreenText runs(r);
@@ -90,6 +106,55 @@ int cursor() {
     }
     settled();
   }
+  // The SDK metric stream is independent of the labels. Each stream crosses
+  // its own block boundary. Swap unlike queries as a planted order fault.
+  PreparedGfxTarget target(r, primary, primary, primary, primary);
+  using Trace = std::array<int16_t, 10>;
+  auto metrics = [&](int count, bool swapped) {
+    Trace result{};
+    for (int i = 0; i < count; ++i) {
+      if (i == (swapped ? 7 : 8))
+        result[i] = target.measureText(0, "eight", {}).width;
+      else
+        result[i] = target.lineHeight(0);
+    }
+    return result;
+  };
+  for (int test : {0, 1, 2, 3}) {
+    {
+      PreparedScreenText runs(r);
+      runs.beginPreparation();
+      auto trace = metrics(9, false);
+      assert(trace[0] > 0 && trace[8] > 0);
+      labels(3, 0);
+      assert(runs.finishPass());
+      assert(xp_font_screen_pin_resident(fonts) && runs.beginBand());
+      labels(1, 0);
+      const auto actual = metrics(test == 1 ? 8 : test == 2 ? 10 : 9, test == 3);
+      assert(runs.finishPass() == (test == 0));
+      if (!test) assert(trace == actual);
+      assert(xp_font_screen_end(fonts));
+    }
+    settled();
+  }
+  {
+    PreparedScreenText outer(r);
+    outer.beginPreparation();
+    r.drawText(primary, 0, 0, "first");
+    {
+      PreparedScreenText inner(r);
+      assert(!PreparedScreenText::preparingOrReplaying(r));
+      inner.beginPreparation();
+      r.drawText(primary, 0, 0, "inside");
+      assert(inner.finishPass());
+    }
+    assert(PreparedScreenText::preparingOrReplaying(r));
+    r.drawText(primary, 0, 0, "last");
+    assert(outer.finishPass() && outer.beginBand());
+    assert(PreparedScreenText::replayNext(r) && PreparedScreenText::replayNext(r));
+    assert(outer.finishPass());
+  }
+  settled();
   for (size_t n = 0; n < requests; ++n) {
     screenHeap::failAfter(n);
     {

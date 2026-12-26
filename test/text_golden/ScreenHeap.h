@@ -10,6 +10,7 @@ void beginSequence();
 void printSequence();
 void beginBand();
 void endBand();
+bool releasedInOrder(const size_t* expected, size_t count);
 void beginPreparation();
 void endPreparation();
 void failAfter(size_t count);

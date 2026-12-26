@@ -29,3 +29,6 @@ add_test(NAME plugin_url_encoding COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_
 add_test(NAME plugin_event_metadata COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run.py
   --build ${CMAKE_CURRENT_BINARY_DIR}/metadata --archive ${XP_FFI_HOST_ARCHIVE} --metadata
   --json-include ${XP_TEST_ARDUINOJSON_SRC})
+
+add_test(NAME plugin_scan_transcript COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scan/run.py
+  --build ${CMAKE_CURRENT_BINARY_DIR}/scan --archive ${XP_FFI_HOST_ARCHIVE})

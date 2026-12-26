@@ -50,7 +50,7 @@ if not a.contract:
     names = ('PluginEvents', 'PluginHttp', 'PluginLocations')
     if a.source.resolve() == ROOT:
         names = ('PluginEventIo', 'PluginHttpIo', 'PluginLocationIo')
-        cmd.append(str(helpers(a.build)))
+        cmd.extend([str(helpers(a.build)), str(HERE/'EventObservers.cpp')])
     cmd += [str(a.source / 'src/util' / f'{name}.cpp') for name in names]
     cmd += ['-I'+str(ROOT/'lib/HttpHeader'), str(HERE/'HttpGuardLeaves.cpp')]
 cmd += [str(ROOT/'test/cmake/xp_ffi_host.cpp'), str(a.archive), '-o', str(a.build/'oracle')]

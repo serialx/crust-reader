@@ -1,0 +1,101 @@
+// SAFETY(unsafe_code): host-only adapter for the exact firmware readers included below.
+#![no_std]
+use core::ffi::{c_char, c_void};
+use core::mem::MaybeUninit;
+use core::ptr;
+mod plugin {
+    use super::*;
+    #[repr(transparent)]
+    pub struct Roots(pub [*const c_char; 3]);
+    pub type Locations = [usize; 7];
+    pub type Subscriptions = [usize; 8];
+    pub type Subscriber = c_void;
+    unsafe extern "C" {
+        pub safe static xp_plugin_roots: Roots;
+        pub fn xp_plugin_scan(ops: *const Locations, existence: bool) -> bool;
+        pub fn xp_plugin_subscriptions(table: *mut Subscriber, ops: *const Subscriptions);
+        pub safe fn xp_plugin_discoverable(q: bool, js: bool, device: bool, manifest: bool)
+            -> bool;
+    }
+}
+mod settings {
+    pub mod table {
+        pub mod scan {
+            include!("scan.rs");
+        }
+        pub fn installed() -> bool {
+            scan::installed()
+        }
+    }
+}
+mod subscriptions {
+    include!("subscriptions.rs");
+}
+mod web {
+    use super::plugin::*;
+    use super::*;
+    pub struct Context {
+        physical: *mut c_void,
+    }
+    impl Context {
+        fn send(&mut self, status: u16, _: &[u8], message: &[u8]) {
+            // SAFETY: the recorder copies the response before returning.
+            unsafe { reply(status, message.as_ptr(), message.len()) }
+        }
+        fn ptr(&mut self) -> *mut c_void {
+            ptr::from_mut(self).cast()
+        }
+    }
+    unsafe fn context<'a>(p: *mut c_void) -> &'a mut Context {
+        // SAFETY: only dispatch passes a live Context through this fixture.
+        unsafe { &mut *p.cast::<Context>() }
+    }
+    unsafe extern "C" {
+        fn xp_web_plugins_new() -> *mut c_void;
+        fn xp_web_plugins_delete(p: *mut c_void);
+        fn xp_web_plugins_enabled() -> bool;
+        fn xp_web_scan_begin(p: *mut c_void, roots: *const *const c_char, ops: *mut Locations);
+        fn xp_web_scan_finish(p: *mut c_void) -> usize;
+        fn xp_web_scan_sample(p: *mut c_void, i: usize, out: *mut plugins::Entry) -> bool;
+        fn xp_web_scan_keep(p: *mut c_void, to: usize, from: usize);
+        fn row(e: *const plugins::Entry);
+        fn reply(status: u16, data: *const u8, len: usize);
+    }
+    include!("web.rs");
+    include!("session.rs");
+    fn plugins() {}
+    mod plugins {
+        use super::*;
+        #[repr(C)]
+        pub(super) struct Span(*const u8, usize);
+        include!("entry.rs");
+        pub unsafe fn xp_web_plugins(p: *mut c_void, _: &(), _: u32) {
+            // SAFETY: the holder outlives the iteration and the native entry fits in five words.
+            for i in 0..unsafe { scan(p) } {
+                let mut result = MaybeUninit::<Entry>::uninit();
+                // SAFETY: only the retained prefix is sampled, before the caller's drop.
+                unsafe {
+                    entry(p, i, result.as_mut_ptr());
+                    row(result.as_ptr())
+                }
+            }
+        }
+    }
+    pub fn list() {
+        Context {
+            physical: ptr::null_mut(),
+        }
+        .plugins(0);
+    }
+}
+
+// Private test command, emitted only into the C++ observer executable.
+#[no_mangle]
+pub extern "C" fn observe(reader: u8, enabled: bool) -> bool {
+    match reader {
+        0 => return settings::table::installed(),
+        1 => subscriptions::refresh(enabled),
+        _ => web::list(),
+    }
+    false
+}

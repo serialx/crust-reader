@@ -24,6 +24,8 @@ for mode, source in [('native', a.baseline_source), ('mixed', ROOT)]:
            str(HERE/'HttpGuardLeaves.cpp'), str(ROOT/'test/cmake/xp_ffi_host.cpp'),
            *[str(source/'src/util'/f'{name}.cpp') for name in names],
            str(a.archive), '-o', str(a.build/mode)]
+    if source.resolve() == ROOT:
+        cmd.append(str(HERE/'EventObservers.cpp'))
     if mode == 'native':
         cmd.append('-DPLUGIN_READER_NATIVE_ONLY')
     subprocess.run(cmd, check=True)

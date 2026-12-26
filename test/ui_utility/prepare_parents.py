@@ -35,8 +35,8 @@ effects='\n'.join(method(p,sig) for p,sig in [
  ('src/activities/util/UtilityActivity.cpp','void UtilityActivity::onEnter('),
  ('src/activities/util/UtilityActivity.cpp','void UtilityActivity::applyUtilityEffect('),
  ('src/activities/util/IntervalSelectionActivity.cpp','void IntervalSelectionActivity::applyUtilityEffect('),
- ('src/MappedInputManager.cpp','void MappedInputManager::suppressNextRelease('),
- ('src/MappedInputManager.cpp','bool MappedInputManager::consumeSuppressedRelease(')])
+ ('test/runtime_input/parent/MappedInputManager.cpp','void MappedInputManager::suppressNextRelease('),
+ ('test/runtime_input/parent/MappedInputManager.cpp','bool MappedInputManager::consumeSuppressedRelease(')])
 s=s.replace('// PRODUCTION_EFFECTS',effects)
 delivery=method('test/ui_runtime/native_oracle/ActivityManager.cpp.txt', '[](void* parent, const void* result)')
 owner = method('test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt', 'struct OwnedLegacyActivity {') + ';\n'

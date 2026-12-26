@@ -128,6 +128,14 @@ import xp_servers_resave_failed # Visit and file locks, borrowed rows and settin
 import xp_servers_reserve # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_set # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import XP_CATALOG_PHYSICAL # Catalog shell: theme layout and tokens, search button and margins, radio and heap facts, transfer storage, Home gesture, buffered header and page icon paint, clip and QR modules. No Rust targets.
+import xp_native_button_back # Loop-task edge gesture. Retains the touch duration override.
+import xp_native_button_confirm # Board-specific Power to Confirm probe without polling.
+import xp_native_button_duration # Current Home-aware held duration from the mapped input owner.
+import xp_native_button_haptic # Emits the single capacitive long-press effect.
+import xp_native_button_latches # Boot-lifetime loop-task masks and click. No second owner.
+import xp_native_button_layout # Current front mapping, orientation, touch and side layout by value.
+import xp_native_button_power_bound # Power double-click setting and board capability.
+import xp_native_button_probe # One debounced GPIO slot or capacitive state. No poll.
 import xp_native_catalog_window # Physical renderer window refresh only.
 import XP_OPDS_BROWSER # LCP keys and enrolment only. No Rust targets.
 import xp_opds_open # Open a borrowed HalFile with the OPDS origin.

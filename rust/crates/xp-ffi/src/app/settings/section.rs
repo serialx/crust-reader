@@ -12,10 +12,7 @@ mod rows;
 mod subscriptions;
 
 use super::{abi, App, NativeHost, NativeMemory, Owner, Transition};
-use crate::app::{
-    self, alloc::vec::Vec, dialog, epub::abi::XpEpubPopupInput, ActivityResult, ModelCell,
-    Services, Session,
-};
+use crate::app::{self, alloc::vec::Vec, dialog, ActivityResult, ModelCell, Services, Session};
 use crate::font_sd::catalog;
 use crate::settings::table::{board, record};
 use core::{
@@ -256,12 +253,12 @@ impl Editor {
     }
     #[inline(never)]
     fn poll(&self) {
-        let mut out = XpEpubPopupInput {
-            active: 0,
-            changed: 0,
-            consumed: 0,
+        // SAFETY: Creation rejects null. The editor owns this popup until Drop.
+        let out = unsafe {
+            self.app
+                .epub
+                .popup_input(core::ptr::NonNull::new_unchecked(self.popup))
         };
-        unsafe { (self.app.epub.popup_input)(self.popup, app::home_action(), &mut out) }
         if out.consumed != 0 {
             if out.active == 0 {
                 self.calibration.set(false);

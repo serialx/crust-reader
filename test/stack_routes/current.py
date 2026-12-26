@@ -2,6 +2,7 @@
 
 import compare_routes
 import json
+from pathlib import Path
 import list_frame
 import popup_layer as popups
 import re
@@ -873,7 +874,23 @@ def qualify(spec, functions, blocks, att, work, proof):
         rebind_screen(chain, label, one, bind, blocks, proof, keys)
         rebind_hints(chain, blocks)
     additional_routes(spec["routes"], one, bind, delivery[-1])
-    rebind_library(spec["routes"], one, bind, proof, library_open, blocks)
+    # Removing the held-button slot changes GCC's lambda numbers. Verify
+    # the actual field and exact signature before using the recorded target.
+    def library_binding(caller, callee, source):
+        if not callee.startswith("XP_LIBRARY_PHYSICAL::{lambda("):
+            return bind(caller, callee, source)
+        slots = {"layout": 6, "summary": 10}
+        dispatch = json.loads((Path(__file__).parent / "data/dispatch.json").read_text())
+        anchor = dispatch[caller]
+        field = anchor["source"].rsplit(".", 1)[1]
+        entry, = [s for s in symbols if s.endswith(" XP_LIBRARY_PHYSICAL")]
+        address = int(entry.split()[0], 16) + slots[field] * 4
+        assert _elf_words(image, address, 1) == [int(functions[callee]["address"], 16)]
+        old, = anchor["targets"]
+        assert re.sub(r"#\d+}", "}", old) == re.sub(r"#\d+}", "}", callee)
+        bind(caller, callee, source, logical_target=old)
+
+    rebind_library(spec["routes"], one, library_binding, proof, library_open, blocks)
 
     def opds_slot(caller, target, table, index, source):
         entry, = [s for s in symbols if s.endswith(" " + table)]
@@ -888,6 +905,26 @@ def qualify(spec, functions, blocks, att, work, proof):
     rebind_plugin_catalog(spec["routes"], one, bind, proof, functions, work)
 
     updates_rebind.http(spec["routes"], bind, proof)
+    rebind_buttons(spec["routes"], functions, blocks, proof)
+
+    # Popup contact and button dispatch now share the Rust adapter. Check
+    # the linked table slot loaded by each caller before binding the loan.
+    popup, = [leaf for leaf in json.loads((work / "linked-epub-leaves.json").read_text())["leaves"]
+              if leaf["field"] == "popup_input"]
+    adapter = "<xp_ffi::app::epub::abi::XpEpubLeaves>::popup_input"
+    handle = one("OptionPopup::handleInput(")
+    for label, row in spec["routes"].items():
+        chain = row["segments"]
+        if popup["function"] not in chain:
+            continue
+        i = chain.index(popup["function"])
+        assert chain[i + 1].startswith("OptionPopup::handleInput("), label
+        caller = chain[i - 1]
+        assert re.search(rf"lw\s+\w+,{4 * popup['index']}\(\w+\)", blocks[caller]), caller
+        bind(adapter, popup["function"], "rust/crates/xp-ffi/src/app/epub/input_ports.rs: XpEpubLeaves::popup_input",
+             via=caller)
+        chain[i:i + 2] = [adapter, popup["function"], handle]
+        proof.setdefault("popup input", {})[caller] = popup
 
     # More is a Session input now. Page::description is inlined into
     # Child::input, which calls the same Definition payload entry directly.
@@ -932,6 +969,46 @@ def charge_header_paint(routes, functions):
         for i in range(len(chain) - 1, 0, -1):
             if chain[i-1] == head and chain[i] in (measure, TEXT_PAINT + "paint", "xp_native_header_actions"):
                 chain.insert(i, painter)
+
+
+def rebind_buttons(routes, functions, blocks, proof):
+    """Retain the physical long/finish paths through the live settings getter.
+
+    ReaderUtils and pollFinish no longer call mapButton. Follow only linked
+    direct edges in the resolver. LLVM can fold held into its caller.
+    """
+    settings = "PersistableStore<CrossPointSettings>::getInstance()"
+    native = "xp_native_button_layout"
+
+    def paths(name, seen):
+        if name == native:
+            # linked.routes also verifies the final edge into the unchanged suffix.
+            yield seen
+            return
+        calls = {call["name"] for call in functions[name]["calls"]}
+        calls.update(re.findall(r"\b(?:j|jr|jx)\s+(?:[^\n]*#\s+)?[0-9a-f]{8} <(.+)>$", blocks[name], re.M))
+        for child in sorted(calls):
+            if child in seen or child not in functions:
+                continue
+            if child in (native, "xp_input_button") or child.startswith(
+                    ("xp_ffi::app::buttons::", "OUTLINED_FUNCTION_")):
+                if not child.endswith("::edge"):
+                    yield from paths(child, seen + [child])
+
+    for label, row in routes.items():
+        chain = row["segments"]
+        for end, name in enumerate(chain):
+            if not name.startswith("MappedInputManager::mapButton("):
+                continue
+            assert chain[end + 1] == settings
+            poll = "<xp_ffi::app::App>::poll_edges"
+            start = chain.index(poll if poll in chain else "xp_ffi::app::epub::input_ports::button")
+            variants = list(paths(chain[start], [chain[start]]))
+            require(variants, f"Missing direct button layout path from {chain[start]}")
+            selected = max(variants, key=lambda path: sum(functions[f]["frame"] for f in path))
+            proof.setdefault("button paths", {})[label] = selected
+            chain[start:end + 1] = selected
+            break
 
 
 def rebind_hints(chain, blocks):

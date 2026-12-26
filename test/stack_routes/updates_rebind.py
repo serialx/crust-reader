@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 import list_frame
-from plugin_catalog_rebind import ENGINE, TRANSFER, POLL, NATIVE_PROGRESS, progress_tail
+from plugin_catalog_rebind import ENGINE, TRANSFER, NATIVE_PROGRESS, progress_tail
 
 SESSION = "<xp_ffi::app::updates::Screen as xp_ffi::app::Session>::"
 OWNER = "<xp_ffi::app::updates::Screen>::"
@@ -124,9 +124,8 @@ def http(routes, bind, proof):
             if name == NATIVE_PROGRESS:
                 progress = TRANSFER + "font_get::progress"
                 bind(tail[i-1], progress, source)
-                bind(progress, POLL, "updates/fonts.rs: Screen::pump")
                 rest = tail[i+2:]
-                via = [POLL, *rest[1:]] if rest[1:2] == ["MappedInputManager::pollRaw() const"] else progress_tail(rest)
+                via = progress_tail(rest)
                 tail[i:] = [progress, *via]
                 break
             if name.startswith("(anonymous namespace)::sink("):

@@ -561,7 +561,9 @@ typedef struct XpEpubLeaves {
                      void* label_context, void (*choose)(void* choice_context, int32_t index), void* choice_context);
   void (*popup_dismiss)(void* popup);
   // Choice has already run synchronously. Handle changed last after this call returns.
-  void (*popup_input)(void* popup, uint8_t home, XpEpubPopupInput* out);
+  // A Home value asks for contact and swipe first. If still active and unconsumed,
+  // bit 7 marks a second call with previous/next/confirm/back in bits 0..3.
+  void (*popup_input)(void* popup, uint8_t edges, XpEpubPopupInput* out);
 #ifdef XP_APP_TEST
   void (*popup_paint)(void* popup);
 #endif

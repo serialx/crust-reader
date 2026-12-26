@@ -121,7 +121,7 @@ impl DefinitionSession {
         input.touch_y = if tap { ty } else { y } as i16;
         let touch_controls = config.touch_controls != 0;
         #[cfg(not(feature = "app-test"))]
-        let swapped = unsafe { leaves.nav_swapped() };
+        let swapped = leaves.nav_swapped();
         #[cfg(feature = "app-test")]
         let swapped = false;
         let turn = definition::page_input(&mut input, config, tap, width, swapped);

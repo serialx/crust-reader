@@ -159,9 +159,23 @@ pub(crate) mod editor {
         fn xp_ko_save_end(p: *mut usize, ok: bool);
     }
     pub(crate) fn number(field: u32) -> u8 {
-        unsafe { xp_ko_store_read(ptr::null_mut(), field).number as u8 }
+        use xp_core::sync::json::store_field as key;
+        let index = match field {
+            key::SERVER_TYPE..=key::BEHAVIOR => field - key::SERVER_TYPE,
+            key::SYNC_ON_SLEEP => 5,
+            _ => return 0,
+        };
+        // SAFETY: copy just the selected byte before the next editor mutation.
+        // Host fixtures provide their own account through the existing ABI.
+        unsafe {
+            if cfg!(target_os = "none") {
+                crate::sync::ACCOUNT.options[index as usize]
+            } else {
+                xp_ko_store_read(ptr::null_mut(), field).number as u8
+            }
+        }
     }
-    // The caller must finish copying before the next edit of the singleton.
+    // The caller must finish copying before the next edit of the account.
     pub(crate) unsafe fn text<'a>(field: u32) -> &'a [u8] {
         let s = xp_ko_store_read(ptr::null_mut(), field).text;
         if s.len == 0 {
@@ -190,18 +204,20 @@ pub(crate) mod editor {
         }
     }
     unsafe extern "C" fn unused(_: *mut c_void, _: u32, _: Value) {}
-    // beginReaderSave pins the credential singleton and file sink through
+    // beginReaderSave holds the credential lock and file sink through
     // mkdir, writer completion and the synchronous write, including failure.
     #[inline(never)]
     pub(crate) fn save() {
+        let mut slot = MaybeUninit::<[usize; 12]>::uninit();
+        let p = slot.as_mut_ptr().cast();
+        let mut sink = MaybeUninit::uninit();
+        let mut file = MaybeUninit::uninit();
+        let mut output = MaybeUninit::uninit();
+        let mut ops = MaybeUninit::uninit();
+        // SAFETY: begin initializes both loans. The slot and output remain live
+        // through finish, and end releases the file lock even on write failure.
         unsafe {
-            let mut slot = MaybeUninit::<[usize; 12]>::uninit();
-            let p = slot.as_mut_ptr().cast();
-            let mut sink = MaybeUninit::uninit();
-            let mut file = MaybeUninit::uninit();
             xp_ko_save_begin(p, sink.as_mut_ptr(), file.as_mut_ptr());
-            let mut output = MaybeUninit::uninit();
-            let mut ops = MaybeUninit::uninit();
             let sink = sink.assume_init_ref();
             wire::xp_store_output(output.as_mut_ptr(), sink.ctx, sink.append, ops.as_mut_ptr());
             let json = ops.assume_init_ref();

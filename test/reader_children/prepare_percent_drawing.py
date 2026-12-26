@@ -85,7 +85,8 @@ void Gui::drawButtonHints(GfxRenderer& renderer, const char* a, const char* b, c
   }
 }
 """)
-physical = read("src/activities/reader/RustReaderDrawing.cpp")
+# Route the static header through the recording adapter for the frozen theme.
+physical = read("src/activities/reader/RustReaderDrawing.cpp").replace("BaseTheme::drawHeader(", "GUI.drawHeader(")
 definitions.append("""
 struct UtilityActivity {
   enum { Footer = 1001 };

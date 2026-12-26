@@ -42,13 +42,14 @@ struct RenderConfig {
 
 // A decoder is one format tag. Keep the former allocation size so the
 // first probe for each format makes exactly the same heap request.
-class alignas(void*) ImageToFramebufferDecoder final {
+class ImageToFramebufferDecoder final {
  public:
   enum class Format : uint8_t { Png, Jpeg, Gif };  // picture.rs
-  const Format format;
+  alignas(void*) const Format format;
   explicit ImageToFramebufferDecoder(Format format) : format(format) {}
 
   bool decodeToFramebuffer(const std::string& path, GfxRenderer& renderer, const RenderConfig& config) const;
   bool getDimensions(const std::string& path, ImageDimensions& dims) const;
 };
+static_assert(alignof(ImageToFramebufferDecoder) == alignof(void*));
 static_assert(sizeof(ImageToFramebufferDecoder) == sizeof(void*));

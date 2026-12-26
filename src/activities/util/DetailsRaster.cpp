@@ -39,7 +39,7 @@ void Surface::draw(const XpUiCommand& c) {
   const Rect r{c.rect.x, c.rect.y, c.rect.w, c.rect.h};
   switch (c.resource) {
     case Header:
-      GUI.drawHeader(renderer, r, labels[1], nullptr);
+      BaseTheme::drawHeader(renderer, r, labels[1], nullptr);
       break;
     case Footer: {
       auto hints = mappedInputManager.mapLabels(tr(STR_BACK), labels[10], "", *labels[9] ? tr(STR_DETAILS) : "");

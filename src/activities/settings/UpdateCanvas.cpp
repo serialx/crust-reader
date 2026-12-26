@@ -252,7 +252,7 @@ XpUiPaint UpdateCanvas::rustResources() {
             const auto& self = *static_cast<UpdateCanvas*>(p);
             const auto r = c->rect;
             if (c->resource == 0x80000001) {
-              GUI.drawHeader(self.renderer, Rect{r.x, r.y, r.w, r.h}, self.screenTitle(), self.headerSubtitle());
+              BaseTheme::drawHeader(self.renderer, Rect{r.x, r.y, r.w, r.h}, self.screenTitle(), self.headerSubtitle());
             } else if (c->resource == 0x80000002) {
               self.hints(c->font);
             } else if (c->resource == 0x80000003)

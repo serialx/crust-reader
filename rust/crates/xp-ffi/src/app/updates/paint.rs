@@ -1,10 +1,11 @@
 use super::*;
-use resources::{xp_update_row, Canvas};
+#[path = "progress.rs"]
+mod progress;
 use xp_ui::{
     ffi::{Buffer, SceneView},
-    scene::{Error, Rect},
+    scene::Rect,
     settings::settings_ffi as rows,
-    updates::{ffi, view, Layout},
+    updates::{ffi, view, Layout, Services},
 };
 #[cfg(all(
     feature = "display-uc8253",
@@ -16,12 +17,21 @@ mod replay;
 
 extern "C" {
     fn xp_update_bands() -> bool;
-    fn xp_update_layout(c: Raw, percent: u32, l: *mut Layout, count: *mut u16) -> *mut Feedback;
+    fn xp_update_layout(
+        c: Raw,
+        s: *const State,
+        percent: u32,
+        l: *mut Layout,
+        count: *mut u16,
+    ) -> *mut Feedback;
     fn xp_update_unlend(c: Raw);
+    fn xp_update_label(c: Raw, id: u32) -> *const c_char;
+    fn xp_update_row(c: Raw, i: u16, row: *mut rows::DataRow) -> u8;
     fn xp_update_reserve(c: Raw, n: u16, b: *mut Buffer) -> bool;
     #[cfg(not(feature = "band-only"))]
-    fn xp_update_region(c: Raw) -> Rect;
-
+    fn xp_update_region(c: Raw, scene: &SceneView) -> progress::Metrics;
+    #[cfg(not(feature = "band-only"))]
+    fn xp_update_buffered(c: Raw, scene: &SceneView, region: Rect) -> u8;
 }
 fn host() -> settings::NativeHost {
     settings::NativeHost {
@@ -36,6 +46,9 @@ unsafe extern "C" fn height(_: Raw, s: *const c_char, f: i32, b: u8, n: u8, w: i
 }
 unsafe extern "C" fn line(_: Raw, f: i32) -> i32 {
     host().line(f)
+}
+unsafe extern "C" fn text_height(c: Raw, id: u32, f: i32, w: i16, b: u8, n: u8) -> i16 {
+    height(c, xp_update_label(c, id), f, b, n, w) as i16
 }
 /// A build without a recorded list.
 #[cfg(not(all(
@@ -52,11 +65,8 @@ impl Screen {
         let c = self.canvas;
         let mut layout = MaybeUninit::uninit();
         let mut count = 0;
-        let canvas = Canvas::locked(c);
-        canvas.prepare(s);
-        let next = xp_update_layout(c, s.percent(), layout.as_mut_ptr(), &mut count);
-        let io = Drawing {
-            canvas,
+        let next = xp_update_layout(c, s, s.percent(), layout.as_mut_ptr(), &mut count);
+        let io = Services {
             rows: rows::Services {
                 context: c,
                 row: Some(xp_update_row),
@@ -66,6 +76,9 @@ impl Screen {
                 count,
                 reserved: 0,
             },
+            context: c,
+            text: Some(xp_update_label),
+            text_height: Some(text_height),
         };
         let mut n = if self.kind == Kind::Fonts { 71 } else { 20 };
         let mut buffer = MaybeUninit::uninit();
@@ -116,6 +129,8 @@ impl Screen {
             not(feature = "app-test")
         )))]
         let list: Option<Buffered> = None;
+        #[cfg(not(feature = "band-only"))]
+        let mut buffered_region = Rect::default();
         let status = if list.is_some() {
             1
         } else {
@@ -125,7 +140,17 @@ impl Screen {
             }
             #[cfg(not(feature = "band-only"))]
             {
-                resources::buffered(self.canvas, &old, &mut scene, next)
+                // SAFETY: the lock pins the scene and the unpublished feedback bank.
+                // Measurement reads only the commands, theme and painting state.
+                match progress::buffered(&old, &mut scene, &mut (*next).last_percent, |scene| {
+                    xp_update_region(self.canvas, scene)
+                }) {
+                    None => 2,
+                    Some(region) => {
+                        buffered_region = region;
+                        xp_update_buffered(self.canvas, &scene, region)
+                    }
+                }
             }
         };
         xp_update_unlend(self.canvas);
@@ -143,10 +168,8 @@ impl Screen {
         #[cfg(feature = "band-only")]
         let region = list.as_ref().map_or(Rect::default(), |list| list.region);
         #[cfg(not(feature = "band-only"))]
-        let region = list
-            .as_ref()
-            .map_or_else(|| xp_update_region(self.canvas), |list| list.region);
-        if scene.refresh == 1 && region.h != 0 && (!bands || repeat_progress(&old)) {
+        let region = list.as_ref().map_or(buffered_region, |list| list.region);
+        if scene.refresh == 1 && region.h != 0 && (!bands || progress::repeat(&old)) {
             super::super::catalog::shell::update_window(region)
         } else if scene.refresh != 0 {
             (self.app.resources.refresh)(scene.refresh)
@@ -159,44 +182,5 @@ impl Screen {
         if let Some(list) = list {
             list.finish(self.canvas, name(self.kind).to_str().unwrap_or(""))
         }
-    }
-}
-
-// Seed the outside checksum even on a first paint, but only reuse a matching
-// window on subsequent progress updates.
-fn repeat_progress(state: &State) -> bool {
-    match state.kind {
-        FONTS => state.processed > 0,
-        OTA | SD => state.last_percent <= 100,
-        _ => false,
-    }
-}
-
-struct Drawing {
-    canvas: Canvas,
-    rows: rows::Services,
-}
-impl Drawing {
-    fn text(&self, id: u32) -> Result<&CStr, Error> {
-        self.canvas.text(id).ok_or(Error::Invalid)
-    }
-}
-impl xp_ui::updates::Drawing for Drawing {
-    fn rows(&self) -> rows::Services {
-        self.rows
-    }
-    fn valid(&self) -> bool {
-        true
-    }
-    fn present(&self, id: u32) -> Result<bool, Error> {
-        Ok(!self.text(id)?.is_empty())
-    }
-    fn measure(&self, id: u32, font: i32, bold: u8) -> Result<i32, Error> {
-        let w = host().width(self.text(id)?, font, bold);
-        (0..=32767).contains(&w).then_some(w).ok_or(Error::Invalid)
-    }
-    fn height(&self, id: u32, font: i32, width: i16, bold: u8, lines: u8) -> Result<i16, Error> {
-        let h = host().height(self.text(id)?, font, bold, lines, width) as i16;
-        (0..=4096).contains(&h).then_some(h).ok_or(Error::Invalid)
     }
 }

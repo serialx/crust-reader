@@ -13,6 +13,7 @@ pub mod ffi {
         pub interactions: *const Interaction,
         pub generation: u32,
         pub command_count: u16,
+        pub refresh: u8,
     }
     #[repr(C)]
     pub struct Buffer {
@@ -165,36 +166,18 @@ mod app {
             assert_eq!(WORLD.depth, 1);
             WORLD.lent = 0;
         }
-        struct Canvas(&'static CStr);
-        impl Canvas {
-            unsafe fn locked(c: Raw) -> Self {
-                // SAFETY: the caller lends a live fake canvas with a static footer.
-                Self((*c.cast::<crate::Canvas>()).footer)
-            }
-            fn label(&self, handle: u32) -> *const c_char {
-                match handle {
-                    1 => c"row".as_ptr(),
-                    _ => core::ptr::null(),
-                }
-            }
-            unsafe fn status(&self) {
-                // SAFETY: only this single-threaded probe uses the fake loan.
-                assert_eq!(WORLD.lent, 1);
-            }
-            fn chrome(&self, kind: u8) -> [*const c_char; 6] {
-                let first = if kind == 4 { self.0 } else { c"?" };
-                [c"Fonts", c"Latin", first, c"b", c"", c"d"].map(CStr::as_ptr)
-            }
-            fn progress(&self, commands: &[crate::scene::Command], line: i32, band: bool) -> Rect {
-                assert_eq!(line, 20);
-                assert!(band);
-                crate::note("bar".into());
-                commands[2].rect
+        unsafe fn xp_update_label(_: Raw, handle: u32) -> *const c_char {
+            match handle {
+                1 => c"row".as_ptr(),
+                _ => core::ptr::null(),
             }
         }
         const OTA: u8 = 0;
         const SD: u8 = 1;
         const FONTS: u8 = 2;
+        const CACHE: u8 = 3;
+        #[path = "../../progress.rs"]
+        pub mod progress;
         pub struct State {
             pub kind: u8,
             pub processed: u32,
@@ -205,7 +188,7 @@ mod app {
         pub mod replay;
 
         pub fn repeats(kind: u8, processed: u32, last_percent: u32) -> bool {
-            repeat_progress(&State {
+            progress::repeat(&State {
                 kind,
                 processed,
                 last_percent,
@@ -242,6 +225,40 @@ unsafe extern "C" fn xp_update_loan(
     });
     record
 }
+#[no_mangle]
+unsafe extern "C" fn xp_update_chrome(
+    canvas: *mut Canvas,
+    kind: i32,
+    out: *mut [*const core::ffi::c_char; 6],
+) {
+    let first = if kind == 4 { (*canvas).footer } else { c"?" };
+    out.write([
+        c"Fonts".as_ptr(),
+        c"Latin".as_ptr(),
+        first.as_ptr(),
+        c"b".as_ptr(),
+        c"".as_ptr(),
+        c"d".as_ptr(),
+    ]);
+}
+#[no_mangle]
+unsafe extern "C" fn xp_update_progress(
+    _: *mut Canvas,
+    scene: &ffi::SceneView,
+    line_height: i32,
+) -> app::updates::progress::Metrics {
+    assert_eq!(line_height, 20);
+    note("bar".into());
+    let bar = (*scene.commands.add(2)).rect;
+    app::updates::progress::Metrics {
+        bar,
+        found: true,
+        width: bar.w,
+        height: bar.y + bar.h,
+        ..Default::default()
+    }
+}
+
 unsafe extern "C" fn visit(_: *mut core::ffi::c_void, _: *mut core::ffi::c_void) {}
 
 fn main() {
@@ -282,6 +299,7 @@ fn main() {
         interactions: core::ptr::null(),
         generation: 1,
         command_count: 5,
+        refresh: 1,
     };
     let raw = (&raw mut canvas).cast::<core::ffi::c_void>();
     let words = unsafe { (&raw const (*raw.cast::<Canvas>()).words).cast::<core::ffi::c_void>() };

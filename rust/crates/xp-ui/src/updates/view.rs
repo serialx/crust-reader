@@ -1,6 +1,6 @@
 use super::{
     state::{cache, font, ota, sd, Kind as ScreenKind, State, CACHE, FONTS, OTA, SD},
-    Drawing, Feedback, Layout,
+    Feedback, Layout, Services,
 };
 use crate::{
     list,
@@ -56,13 +56,13 @@ fn raw(arena: &mut Arena<'_>, kind: Kind, r: Rect, resource: u32) -> Result<(), 
         ..Command::default()
     })
 }
-struct View<'a, 'b, D: Drawing> {
+struct View<'a, 'b> {
     arena: &'a mut Arena<'b>,
     layout: &'a Layout,
-    services: &'a D,
+    services: &'a Services,
     rows: Rows,
 }
-impl<D: Drawing> View<'_, '_, D> {
+impl View<'_, '_> {
     fn line(&mut self) -> Result<i16, Error> {
         let h = self.rows.line(self.layout.list.help_font)?;
         if !(1..=512).contains(&h) {
@@ -72,7 +72,8 @@ impl<D: Drawing> View<'_, '_, D> {
     }
     fn text(&mut self, handle: u32, x: Option<i16>, y: i16, bold: u8) -> Result<(), Error> {
         let font = self.layout.list.help_font;
-        let width = self.services.measure(handle, font, bold)?;
+        let text = self.services.text(handle)?;
+        let width = self.services.width(text, font, bold)?;
         let x = x.unwrap_or(((i32::from(self.layout.list.list.screen.w) - width) / 2) as i16);
         self.arena.push(Command {
             kind: Kind::TextHandle as u8,
@@ -309,7 +310,7 @@ pub fn view(
     arena: &mut Arena<'_>,
     state: &State,
     layout: &Layout,
-    services: &impl Drawing,
+    services: &Services,
     feedback: &mut Feedback,
 ) -> Result<Refresh, Error> {
     let l = layout.list;
@@ -360,7 +361,7 @@ pub fn view(
         arena,
         layout,
         services,
-        rows: services.rows(),
+        rows: services.rows,
     };
     let line = v.line()?;
     let top = (screen.h - line) / 2;

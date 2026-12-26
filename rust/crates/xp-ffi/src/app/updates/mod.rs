@@ -1,6 +1,5 @@
 //! The loop owns child results, service calls and navigation. RenderLock keeps
 //! the native canvas alive. Its recursive resource lock precedes the model lock.
-mod canvas;
 mod flow;
 mod fonts;
 mod jobs;
@@ -8,7 +7,6 @@ mod labels;
 mod manifest;
 mod model;
 mod paint;
-mod resources;
 use super::{
     abi, app, dialog, files, resources::Text, settings, ActivityResult, App, ModelCell, Owner,
     Session, Transition,
@@ -37,6 +35,7 @@ extern "C" {
     fn xp_update_station();
     fn xp_update_restart();
     fn xp_update_error(c: Raw, msg: *const c_char, detail: *const c_char);
+    fn xp_update_counts(c: Raw, phase: u8, rows: *mut i32, families: *mut i32);
 }
 struct Lock(Raw);
 impl Drop for Lock {
@@ -284,12 +283,18 @@ impl Session for Screen {
         if self.fixture {
             return;
         }
-        let (rows, families) = {
+        let (mut rows, mut families) = (0, 0);
+        {
             let _guard = self.lock();
-            // SAFETY: the lock pins the manifest and filtered indices through the count.
-            unsafe { resources::Canvas::locked(self.canvas) }
-                .counts(self.model.with(|m| m.state.phase))
-        };
+            unsafe {
+                xp_update_counts(
+                    self.canvas,
+                    self.model.with(|m| m.state.phase),
+                    &mut rows,
+                    &mut families,
+                )
+            }
+        }
         let mut input = Input::default();
         unsafe { self.app.epub.input_snapshot(&mut input) }
         self.dispatch(input, rows, families)

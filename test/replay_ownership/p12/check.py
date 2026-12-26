@@ -16,9 +16,8 @@ APP = ROOT / "rust/crates/xp-ffi/src/app"
 def build(work):
     for folder in ("app/scene", "app/updates"):  # The #[path] of a nested module starts there.
         (work / folder).mkdir(parents=True)
-    (work / "checks.rs").write_text("\n".join([
-        definition((APP / "updates/mod.rs").read_text(), "impl Drop for Lock"),
-        definition((APP / "updates/paint.rs").read_text(), "fn repeat_progress(")]))
+    (work / "checks.rs").write_text(definition((APP / "updates/mod.rs").read_text(), "impl Drop for Lock"))
+    (work / "progress.rs").write_text((APP / "updates/progress.rs").read_text())
     for name, source in (("shown_list.rs", APP / "scene/shown_list.rs"), ("replay.rs", APP / "updates/replay.rs"),
                          ("scene.rs", ROOT / "rust/crates/xp-ui/src/scene.rs"), ("list.rs", HERE.parent / "shown_list_frame.rs"),
                          ("probe.rs", HERE / "probe.rs")):

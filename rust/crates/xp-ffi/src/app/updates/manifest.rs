@@ -9,11 +9,11 @@ type Result<T> = core::result::Result<T, &'static CStr>;
 #[repr(C)]
 pub(super) struct Family {
     pub name: u32,
-    pub(super) description: u32,
+    description: u32,
     pub start: u32,
     pub count: u32,
-    pub(super) total: u32,
-    pub(super) mask: u32,
+    total: u32,
+    mask: u32,
     pub installed: bool,
     pub update: bool,
 }

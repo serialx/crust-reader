@@ -19,50 +19,50 @@ def between(text, start, end):
 def native(old):
     base = HERE / 'legacy' if old else NATIVE
     header = (base / 'UpdateCanvas.h').read_text()
-    body = (base / ('UpdateCanvas.cpp' if old else 'UpdateResources.cpp')).read_text()
+    body = (base / 'UpdateCanvas.cpp').read_text()
     code = header[header.index('struct UpdateCanvas {'):]
     code += between(body, 'UpdateCanvas::UpdateCanvas(', 'void UpdateCanvas::forget(')
     code += definition(body, 'void UpdateCanvas::forget(')
+    code += definition(body, 'const char* UpdateCanvas::text(')
+    code += between(body, 'MappedInputManager::Labels UpdateCanvas::hintLabels', '#if !FREEINK_BAND_ONLY')
+    code += between(body, 'bool UpdateCanvas::showDownloadAllRow', '// Standard CRC')
+    code += between(body, 'void UpdateCanvas::rebuildRowItems', 'void UpdateCanvas::setFamilyStatus')
+    code += 'XpUiPaint UpdateCanvas::rustResources() {return {};}'
+    code += definition(body, 'static bool drawProgressWindow(')
     if old:
-        code += definition(body, 'const char* UpdateCanvas::text(')
-        code += between(body, 'MappedInputManager::Labels UpdateCanvas::hintLabels', '#if !FREEINK_BAND_ONLY')
-        code += between(body, 'bool UpdateCanvas::showDownloadAllRow', '// Standard CRC')
-        code += between(body, 'void UpdateCanvas::rebuildRowItems', 'void UpdateCanvas::setFamilyStatus')
-        code += 'XpUiPaint UpdateCanvas::rustResources() {return {};}'
-        code += definition(body, 'static bool drawProgressWindow(')
-        code += definition(body, 'uint8_t xp_update_buffered(')
+        code += definition(body, 'XpUiRect xp_update_progress(')
     else:
-        code += definition(body, 'bool UpdateCanvas::row(')
-        code += between(body, 'struct UpdateList {', 'UpdateCanvas* xp_update_canvas(')
-        code += definition(body, 'uint8_t xp_update_row(') + '}'
+        code += definition(body, 'void xp_update_chrome(')
+        code += 'extern "C" {'
+        code += definition(body, 'UpdateProgress xp_update_progress(')
+        code += definition(body, 'UpdateProgress xp_update_region(')
+    code += definition(body, 'uint8_t xp_update_buffered(')
+    if not old:
+        code += '}'
     return code
 
 
 def run(work, archive):
     deps = archive.parent / 'deps'
-    family = definition((APP / 'manifest.rs').read_text(), 'pub(super) struct Family')
     (work / 'probe.rs').write_text('''
-use core::{ffi::{c_char,c_void},mem::MaybeUninit,ptr};
-use xp_ui::updates::{state::*,Feedback};
-type Raw=*mut c_void;
-struct Screen { canvas: Raw }
-impl Screen {fn lock(&self) {}}
-mod manifest { #[repr(C)] ''' + family + ''' }
-#[path="''' + str(APP / 'canvas.rs') + '''"] mod canvas;
-#[path="''' + str(APP / 'resources.rs') + '''"] mod resources;
-#[no_mangle]
-unsafe extern "C" fn prepare(c:Raw,s:&State,group:i32){
-    let canvas=resources::Canvas::locked(c);
-    canvas.filter(group);
-    canvas.prepare(s)
+use xp_ui::{updates::{state::*,Feedback}, scene::Rect, ffi::SceneView};
+type Raw = *mut core::ffi::c_void;
+#[path="''' + str(APP / 'progress.rs') + '''"] mod progress;
+extern "C" {
+    fn xp_update_region(c: Raw, scene: &SceneView) -> progress::Metrics;
+    fn xp_update_progress(c: Raw, scene: &SceneView, line: i32) -> progress::Metrics;
+    fn xp_update_buffered(c: Raw, scene: &SceneView, region: Rect) -> u8;
 }
 #[no_mangle]
-unsafe extern "C" fn buffered(c:Raw,s:&State,scene:&mut xp_ui::ffi::SceneView,next:*mut Feedback)->u8 {
-    resources::buffered(c,s,scene,next)
+unsafe extern "C" fn buffered(c:Raw,s:&State,scene:&mut SceneView,next:*mut Feedback)->u8 {
+    match progress::buffered(s,scene,&mut (*next).last_percent,|view| xp_update_region(c,view)) {
+        Some(rect) => xp_update_buffered(c,scene,rect),
+        None => 2,
+    }
 }
 #[no_mangle]
-unsafe extern "C" fn region(c:Raw,bar:&xp_ui::scene::Command,line:i32)->xp_ui::scene::Rect {
-    resources::Canvas::locked(c).progress(core::slice::from_ref(bar),line,false)
+unsafe extern "C" fn region(c:Raw,scene:&SceneView,band:bool)->Rect {
+    if band { xp_update_progress(c,scene,21) } else { xp_update_region(c,scene) }.region()
 }
 ''')
     lib = work / 'libprobe.a'
@@ -73,11 +73,14 @@ unsafe extern "C" fn region(c:Raw,bar:&xp_ui::scene::Command,line:i32)->xp_ui::s
     source = fixture.replace('// FROZEN', native(True)).replace('// CURRENT', native(False))
     (work / 'probe.cpp').write_text(source)
     exe = work / 'compare'
-    subprocess.run(['c++', '-std=c++20', '-I'+str(ROOT/'rust/crates/xp-ffi/include'),
-                    work/'probe.cpp', lib, '-o', exe], check=True)
-    subprocess.run([exe], check=True)
-    for fault in ('label', 'height'):
-        assert subprocess.run([exe, fault]).returncode == 1
+    for a4 in (0, 1):
+        subprocess.run(['c++', '-std=c++20', f'-DFREEINK_DEVICE_EEGO_A4={a4}',
+                        '-I'+str(ROOT/'rust/crates/xp-ffi/include'),
+                        work/'probe.cpp', lib, '-o', exe], check=True)
+        subprocess.run([exe], check=True)
+        for fault in ('label', 'height'):
+            if subprocess.run([exe, fault]).returncode != 1:
+                raise SystemExit(f'Canvas comparison missed {fault} fault')
 
 
 if __name__ == '__main__':

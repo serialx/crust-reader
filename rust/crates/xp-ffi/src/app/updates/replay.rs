@@ -42,6 +42,8 @@ struct Chrome {
 #[allow(improper_ctypes)] // C++ keeps the record as words.
 extern "C" {
     fn xp_update_loan(canvas: Raw, bank: *mut Buffer, replay: bool) -> *mut Record;
+    fn xp_update_chrome(canvas: Raw, kind: i32, out: *mut Chrome);
+    fn xp_update_progress(canvas: Raw, scene: &SceneView, line_height: i32) -> progress::Metrics;
 }
 
 struct Leaves {
@@ -50,14 +52,11 @@ struct Leaves {
 }
 impl Leaves {
     unsafe fn new(canvas: Raw, kind: i32) -> Self {
-        let [title, subtitle, a, b, c, d] = Canvas::locked(canvas).chrome(kind as u8);
+        let mut chrome = MaybeUninit::uninit();
+        xp_update_chrome(canvas, kind, chrome.as_mut_ptr());
         Self {
             canvas,
-            chrome: Chrome {
-                title,
-                subtitle,
-                footer: [a, b, c, d],
-            },
+            chrome: chrome.assume_init(),
         }
     }
 }
@@ -76,7 +75,7 @@ impl Describe for Leaves {
                 mapped: true,
             },
             PROGRESS => Leaf::Nothing,
-            handle => Leaf::label(Canvas::locked(self.canvas).label(handle).cast())?,
+            handle => Leaf::label(xp_update_label(self.canvas, handle).cast())?,
         })
     }
 }
@@ -110,7 +109,7 @@ pub(super) unsafe fn install(canvas: Raw, scene: &SceneView, previous: u32) -> O
     let mut leaves = Leaves::new(canvas, kind);
     let mut list = shown_list::install(app, commands, &mut leaves, None, Window::None)?;
     let mut region =
-        Canvas::locked(canvas).progress(commands, app.resources.line_height(LINE_FONT), true);
+        xp_update_progress(canvas, scene, app.resources.line_height(LINE_FONT)).region();
     if region.h != 0 && !list.progress(region, previous) {
         region.h = 0;
     }
@@ -151,9 +150,6 @@ unsafe extern "C" fn xp_update_replay(
     let _guard = Lock(canvas);
     let mut bank = MaybeUninit::<Buffer>::uninit();
     let record = xp_update_loan(canvas, bank.as_mut_ptr(), true);
-    if !record.is_null() {
-        Canvas::locked(canvas).status();
-    }
     let delivered = deliver(canvas, record, bank, visit, context, out, repeat);
     xp_update_unlend(canvas);
     delivered

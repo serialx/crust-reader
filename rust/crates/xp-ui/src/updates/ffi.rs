@@ -1,6 +1,6 @@
 use super::{
     state::{Effect, Event, State},
-    view, Drawing, Feedback, Layout,
+    view, Feedback, Layout, Services,
 };
 use crate::{
     ffi::{Buffer, SceneView},
@@ -69,7 +69,7 @@ pub unsafe fn delay(state: *const State) -> u8 {
 pub unsafe fn build(
     state: *const State,
     layout: *const Layout,
-    services: *const impl Drawing,
+    services: *const Services,
     buffer: *const Buffer,
     feedback: *mut Feedback,
     out: *mut SceneView,
@@ -87,9 +87,9 @@ pub unsafe fn build(
     if b.commands.is_null()
         || b.command_capacity > 256
         || b.hit_capacity != 0
-        || r.rows().line.is_none()
-        || r.rows().width.is_none()
-        || !r.valid()
+        || r.rows.line.is_none()
+        || r.rows.width.is_none()
+        || r.text.is_none()
     {
         return 0;
     }

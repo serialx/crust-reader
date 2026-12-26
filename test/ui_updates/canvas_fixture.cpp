@@ -9,7 +9,6 @@
 #include <string>
 #include <vector>
 
-#define FREEINK_DEVICE_EEGO_A4 1
 #define UI_10_FONT_ID 1
 #define CROSSPOINT_VERSION "2.1.0"
 struct OtaUpdater {
@@ -39,6 +38,8 @@ struct GfxRenderer {
 };
 struct BaseTheme {
   static constexpr int PROGRESS_LABEL_GAP = 15;
+  static inline std::vector<int> logged;
+  static void logProgressBar(int value, int) { logged.push_back(value); }
 };
 struct UITheme {
   int verticalSpacing = 6;
@@ -67,17 +68,8 @@ namespace frozen {
 }
 // CURRENT
 extern "C" {
-void prepare(UpdateCanvas*, const XpUiUpdateState*, int);
 uint8_t buffered(UpdateCanvas*, const XpUiUpdateState*, XpUiScene*, XpUiUpdateFeedback*);
-bool xp_update_a4() { return true; }
-int xp_update_line(UpdateCanvas*) { return renderer.line; }
-bool xp_update_buffered(UpdateCanvas* c, const XpUiScene* scene, XpUiRect region) {
-  c->region = region;
-  return renderer.drawUiScene(*scene, nullptr);
-}
-void xp_update_buffer_chrome(UpdateCanvas*, uint8_t, const char**);
-const char* xp_update_buffer_text(UpdateCanvas*, uint32_t);
-XpUiRect region(UpdateCanvas*, const XpUiCommand*, int);
+XpUiRect region(UpdateCanvas*, const XpUiScene*, bool);
 }
 bool same(const char* a, const char* b) { return a && b ? !strcmp(a, b) : a == b; }
 
@@ -121,7 +113,9 @@ int main(int argc, char** argv) {
           s.file_count = 2;
           if (kind == 2) old.prepareRows();
           old.prepareText();
-          prepare(&now, &s, group);
+          now.painting = s;
+          if (kind == 2) now.prepareRows();
+          now.prepareText();
           if (old.filteredIndices_ != now.filteredIndices_ || old.paintedRowCount() != now.paintedRowCount()) return 1;
           for (int i = 0; i <= now.paintedRowCount(); ++i) {
             now.next.list.selected = old.next.list.selected = i;
@@ -129,16 +123,16 @@ int main(int argc, char** argv) {
               const auto h = old.hintLabels(hint);
               const char* expected[] = {old.screenTitle(), old.headerSubtitle(), h.btn1, h.btn2, h.btn3, h.btn4};
               const char* result[6];
-              xp_update_buffer_chrome(&now, hint, result);
+              xp_update_chrome(&now, hint, result);
               if (argc > 1 && argv[1][0] == 'l') result[0] = "wrong";
               for (int j = 0; j < 6; ++j)
                 if (!same(expected[j], result[j])) return 1;
             }
           }
           for (uint32_t i = 0; i < 4 * now.paintedRowCount() + 4; ++i)
-            if (!same(old.text(i), xp_update_buffer_text(&now, i))) return 1;
+            if (!same(old.text(i), now.text(i))) return 1;
           for (uint32_t i = 0x40000000; i <= 0x40000020; ++i)
-            if (!same(old.text(i), xp_update_buffer_text(&now, i))) return 1;
+            if (!same(old.text(i), now.text(i))) return 1;
           XpUiCommand bar{};
           bar.rect = {12, int16_t(seed + 25), 300, 14};
           bar.resource = 0x80000003;
@@ -146,9 +140,21 @@ int main(int argc, char** argv) {
           scene.commands = &bar;
           scene.command_count = 1;
           auto a = old.progressRegion(scene, 21);
-          auto b = region(&now, &bar, 21);
+          auto b = region(&now, &scene, false);
           if (argc > 1 && argv[1][0] == 'h') ++b.h;
           if (memcmp(&a, &b, sizeof(a))) return 1;
+          XpUiCommand bars[] = {bar, bar};
+          bars[0].font = 3;
+          bars[1].font = 99;
+          bars[1].rect.y += 17;
+          scene.commands = bars;
+          scene.command_count = 2;
+          BaseTheme::logged.clear();
+          a = frozen::xp_update_progress(&old, &scene, 21);
+          const auto logged = BaseTheme::logged;
+          BaseTheme::logged.clear();
+          b = region(&now, &scene, true);
+          if (memcmp(&a, &b, sizeof(a)) || logged != BaseTheme::logged) return 1;
           XpUiCommand commands[2]{};
           commands[0].kind = XP_UI_CLEAR;
           commands[1] = bar;

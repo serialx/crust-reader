@@ -166,7 +166,6 @@ class BaseTheme {
 
   // Component drawing methods
   static void setCheckboxRow(freeink::ui::ListItem& item, bool checked);
-  static void drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect);
   static constexpr int PROGRESS_LABEL_GAP = 15;
 
   void drawBatteryLeft(const GfxRenderer& renderer, Rect rect,

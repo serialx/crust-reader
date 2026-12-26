@@ -19,8 +19,6 @@ namespace ui = freeink::ui;
 extern "C" void xp_test_icon(const XpReaderIcons*, const XpGlyphTarget*, XpUiPlan*, const uint8_t*, bool, uint32_t,
                              XpUiRect, XpUiRect, uint8_t);
 
-extern "C" void xp_app_test_placeholder(const XpGlyphTarget*, XpUiRect, XpUiPlan*);
-
 // BaseTheme::drawCoverPlaceholder uses a clockwise mask. A font scan skips only the fills.
 static void placeholder(std::vector<uint8_t>& bytes, int w, int h, XpUiRect box, uint8_t orientation, bool candidate,
                         bool scan = false) {
@@ -60,13 +58,13 @@ static void placeholder(std::vector<uint8_t>& bytes, int w, int h, XpUiRect box,
     return;
   }
   auto direct = bytes, replay = bytes;
-  xp_app_test_placeholder(&target, box, nullptr);
+  xp_paint_placeholder(&target, box, nullptr);
   auto* plan = xp_ui_plan_create(w, h, 24576);
   assert(plan);
   target.buffer = nullptr;
   target.strip = 1;
   target.scanning = 1;
-  xp_app_test_placeholder(&target, box, plan);
+  xp_paint_placeholder(&target, box, plan);
   assert(xp_ui_plan_ready(plan));
   target.scanning = scan;
   for (int y = 0; y < h; y += 17) {
@@ -74,7 +72,7 @@ static void placeholder(std::vector<uint8_t>& bytes, int w, int h, XpUiRect box,
     target.rows = std::min(17, h - y);
     target.bufferLen = target.rows * stride;
     target.buffer = direct.data() + y * stride;
-    xp_app_test_placeholder(&target, box, nullptr);
+    xp_paint_placeholder(&target, box, nullptr);
     target.buffer = replay.data() + y * stride;
     target.scanning = 0;
     assert(xp_ui_plan_replay(plan, &target));
@@ -254,7 +252,7 @@ int main() {
   xp_ui_plan_drop(probe);
   assert(full);
   XpGlyphTarget target{nullptr, 0, 792, 528, 99, 0, 0, {0, 0, 792, 528}, 3, 0, 0, 1, 0};
-  xp_app_test_placeholder(&target, {12, 16, 70, 120}, full);
+  xp_paint_placeholder(&target, {12, 16, 70, 120}, full);
   assert(!xp_ui_plan_ready(full));
   xp_ui_plan_drop(full);
 

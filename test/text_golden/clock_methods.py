@@ -47,7 +47,7 @@ output.write_text("\n\n".join(parts) + "\n")
 # Preserve the production presentation type and methods; the host supplies its board theme and sensors.
 components = root / "src/components"
 tokens = definition((components / "UIThemeTokens.h").read_text(), "inline freeink::ui::ThemeTokens uiThemeTokens(int16_t")
-cover = definition((components / "themes/BaseTheme.cpp").read_text(), "void BaseTheme::drawCoverPlaceholder(")
+cover = definition(theme, "void BaseTheme::drawCoverPlaceholder(")
 output.with_name("family_methods.inc").write_text(
     tokens.replace("BoardConfig::hasTouch()", "gpio.hasTouch()") + "\n" + cover + "\n")
 header = (components / "SimpleScreenPresentation.h").read_text()

@@ -1,4 +1,8 @@
+#include <xp_ui_reader_chrome.h>
+
 #include "components/icons/cover.h"
+
+extern "C" const XpReaderIcons XP_READER_ICONS = {nullptr, nullptr, {}, {}, nullptr, nullptr, CoverIcon};
 
 namespace draw::details {
 struct {
@@ -60,7 +64,7 @@ static void primitives(int group, bool recording) {
       if (recording)
         details::xp_native_details_placeholder(&box);
       else
-        details::buffered(Rect(box.x, box.y, box.w, box.h));
+        details::buffered(box);
     }
   }
 }

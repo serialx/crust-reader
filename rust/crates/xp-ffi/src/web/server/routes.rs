@@ -1,5 +1,5 @@
 use super::super::lwip::Network;
-use super::*;
+use super::{Page::*, *};
 use lifecycle::Log;
 use wire::session::{Clock, Phase, Session};
 fn log(event: Log) {
@@ -47,15 +47,15 @@ impl Context<'_> {
         // still receives the final action, as it did in the native dispatcher.
         unsafe {
             match action {
-                A::Root => self.page(0),
-                A::FileList => self.page(1),
-                A::Jszip => self.page(2),
-                A::PageCss => self.page(3),
-                A::PageIcons => self.page(4),
-                A::PageIcon => self.page(5),
-                A::PageEpubOptimizer => self.page(6),
-                A::PagePluginHost => self.page(7),
-                A::PagePlugins => self.page(8),
+                A::Root => self.page(Home),
+                A::FileList => self.page(Files),
+                A::Jszip => self.page(Jszip),
+                A::PageCss => self.page(Css),
+                A::PageIcons => self.page(Icons),
+                A::PageIcon => self.page(Icon),
+                A::PageEpubOptimizer => self.page(EpubOptimizer),
+                A::PagePluginHost => self.page(PluginHost),
+                A::PagePlugins => self.page(Plugins),
                 A::Status => self.status(),
                 A::Download => xp_web_files(p, &FILES, 0),
                 A::CreateFolder => xp_web_files(p, &FILES, 1),

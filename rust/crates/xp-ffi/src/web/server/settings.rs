@@ -50,24 +50,6 @@ unsafe extern "C" fn count(
         _ => 0,
     }
 }
-fn sync_field(key: &[u8]) -> Option<u32> {
-    Some(match key {
-        b"koUsername" => 0,
-        b"koPassword" => 1,
-        b"koServerUrl" => 2,
-        b"koServerType" => 3,
-        b"koMatchMethod" => 4,
-        b"koSendMetadata" => 5,
-        b"koSyncClippings" => 6,
-        b"koSyncBehavior" => 7,
-        b"koHeader1Name" => 8,
-        b"koHeader1Value" => 9,
-        b"koHeader2Name" => 10,
-        b"koHeader2Value" => 11,
-        b"koSyncOnSleep" => 14,
-        _ => return None,
-    })
-}
 unsafe extern "C" fn setting(p: *mut c_void, i: usize, read: bool, out: *mut Setting) {
     let s = &mut *out;
     rows(p).describe(i, read, tr, s);
@@ -175,7 +157,7 @@ impl Context<'_> {
             opds,
             put_opds: put,
             remove_opds: remove,
-            page: device::asset(9),
+            page: device::asset(Page::Settings),
             diagnostic: xp_web_config_log,
         };
         config::xp_web_config(self.ptr(), &config, route);

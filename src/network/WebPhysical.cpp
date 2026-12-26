@@ -154,8 +154,6 @@ const XpLoadedFonts* xp_web_font_registry(void*, bool* vectors) {
   return sdFontSystem.registry().raw();
 }
 bool xp_web_family_valid(const char* family) { return FontInstaller::isValidFamilyName(family); }
-bool xp_web_cpfont_valid(const char* name) { return FontInstaller::isValidCpfontFilename(name); }
-bool xp_web_vector_valid(const char* name) { return FontInstaller::isValidVectorFontFilename(name); }
 bool xp_web_family_create(const char* root, const char* family) {
   return FontInstaller::ensureFamilyDirAt(root, family);
 }
@@ -195,8 +193,9 @@ size_t xp_web_scan_finish(void* p) {
 bool xp_web_scan_sample(void* p, size_t i, XpWebPluginEntry* out) {
   auto& b = plugins(p);
   const auto& entry = b.entries()[i];
-  *out = {span(entry.name), span(entry.dir), entry.hasPluginJs, entry.hasManifest, entry.hasDevice};
-  return PluginLocations::isPluginQuarantined(entry.dir);
+  out->name = span(entry.name);
+  out->dir = span(entry.dir);
+  return PluginLocations::samplePlugin(b.storage, i, &out->js, &out->device, &out->manifest);
 }
 void xp_web_scan_keep(void* p, size_t to, size_t from) { PluginLocations::keepPlugin(plugins(p).storage, to, from); }
 XpWebText xp_web_manifest(void* p, const char* path, size_t limit) {
@@ -208,7 +207,7 @@ XpWebText xp_web_manifest(void* p, const char* path, size_t limit) {
   if (!Storage.readBoundedFile("WEB", path, limit, scratch)) return {nullptr, 0};
   return span(scratch);
 }
-bool xp_web_file_digest(XpSdFileSlot* slot, char* etag) {
+bool xp_web_file_digest(XpSdFileSlot* slot, char* hex) {
   auto& file = *std::launder(reinterpret_cast<HalFile*>(slot));
   MD5Builder digest;
   digest.begin();
@@ -220,11 +219,7 @@ bool xp_web_file_digest(XpSdFileSlot* slot, char* etag) {
   }
   if (n < 0 || !file.seek(0)) return false;
   digest.calculate();
-  etag[0] = '"';
-  digest.getChars(etag + 1);
-  etag[33] = '"';
-  etag[34] = 0;
-
+  digest.getChars(hex);
   return true;
 }
 void* xp_web_tls_new() { return new (std::nothrow) Tls; }
@@ -652,15 +647,14 @@ XpWebHeader xp_web_relay_header(const void* headers, size_t index) {
 bool xp_web_relay_stream(void* ctx, uint8_t minor, XpRelaySink* sink, XpRelayPush push) {
   const auto& b = tls(ctx);
 
-  bool complete = false, started = false;
+  bool complete = false;
   LOG_DBG("WEB", "Relay TLS start: heap %u, max block %u", (unsigned)ESP.getFreeHeap(),
           (unsigned)ESP.getMaxAllocHeap());
   pluginhttp::requestStreamAwake(
       nullptr, b.url, b.method, b.body, b.headers,
       [&](int code, const pluginhttp::Headers& headers, long length) {
         const XpRelayHead head{code, static_cast<int32_t>(length), &headers, headers.size(), minor};
-        started = push(sink, &head, {nullptr, 0});
-        return started;
+        return push(sink, &head, {nullptr, 0});
       },
       [&](const uint8_t* data, size_t len) { return push(sink, nullptr, {data, len}); }, complete,
       [] {
@@ -759,7 +753,7 @@ void xp_web_fetch_directory(void*, XpWebText path) {
   Storage.ensureDirectoryExists(std::string(reinterpret_cast<const char*>(path.data), path.len).c_str());
 }
 XpWebFetchResult xp_web_fetch_run(void* ctx, size_t offset, const char* method, XpWebText body, void* sinkCtx,
-                                  const XpWebFetchSink* callbacks) {
+                                  const XpWebFetchSink* callbacks, bool resumable) {
   auto& b = tls(ctx);
   freeink::FetchOptions options;
   options.startOffset = offset;
@@ -774,7 +768,7 @@ XpWebFetchResult xp_web_fetch_run(void* ctx, size_t offset, const char* method, 
       for (const auto& header : b.headers) http.addHeader(header.first, header.second);
     }
   };
-  if (strcmp(method, "GET") != 0 || body.len != 0) return single(b, method, body, sink, poll, configure);
+  if (!resumable) return single(b, method, body, sink, poll, configure);
   const auto result = freeink::fetchResumable(b.url, options, configure, sink, poll);
   return {result.status, result.total, result.complete, {nullptr, 0}};
 }

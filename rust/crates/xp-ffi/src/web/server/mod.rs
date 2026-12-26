@@ -3,6 +3,7 @@
 //! In this owner request arguments, response writing, transfers and jobs
 //! stay inside Rust. Only named physical operations cross into the HAL.
 use super::*;
+use crate::web_jobs::request::{sync_field, Page};
 use alloc::boxed::Box;
 use core::{ffi::CStr, mem, ptr};
 use storage::{Files, Use};
@@ -154,6 +155,10 @@ impl<'a> Context<'a> {
             ws_oom: false,
         }
     }
+    fn cache_tag(&self) -> Option<&[u8]> {
+        // If-None-Match is already collected in wire::HEADERS order.
+        self.request().map(|r| r.headers[1].as_slice())
+    }
     fn request(&self) -> Option<&wire::Request> {
         match &self.channel {
             Channel::Http { request, .. } => request.as_ref(),
@@ -217,15 +222,9 @@ unsafe extern "C" fn argument(p: *mut c_void, name: *const c_char) -> Span {
         },
     }
 }
-unsafe extern "C" fn request_header(p: *mut c_void, name: *const c_char) -> Span {
-    let Some(req) = context(p).request() else {
-        return EMPTY;
-    };
-    let key = CStr::from_ptr(name).to_bytes();
-    wire::HEADERS
-        .iter()
-        .position(|k| k.eq_ignore_ascii_case(key))
-        .map_or(EMPTY, |i| Span::new(&req.headers[i]))
+// Request::page only queries If-None-Match.
+unsafe extern "C" fn if_none_match(p: *mut c_void, _: *const c_char) -> Span {
+    context(p).cache_tag().map_or(EMPTY, Span::new)
 }
 unsafe extern "C" fn send(p: *mut c_void, code: u16, mime: *const c_char, data: Span) {
     context(p).send(code, CStr::from_ptr(mime).to_bytes(), data.bytes());

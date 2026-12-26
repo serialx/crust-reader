@@ -597,6 +597,11 @@ pub unsafe extern "C" fn xp_dav_raw(
 pub unsafe extern "C" fn xp_dav_normalize(data: *const u8, len: usize, out: *mut u8) -> usize {
     let input = slice::from_raw_parts(data, len);
     let output = slice::from_raw_parts_mut(out, len + 2);
+    normalize(input, output)
+}
+
+// The caller reserves the input length plus a leading slash and terminator.
+pub(crate) fn normalize(input: &[u8], output: &mut [u8]) -> usize {
     let mut n = 0;
     for seg in input.split(|&b| b == b'/') {
         if seg == b".." {
@@ -617,12 +622,15 @@ pub unsafe extern "C" fn xp_dav_normalize(data: *const u8, len: usize, out: *mut
 }
 #[no_mangle]
 pub unsafe extern "C" fn xp_dav_destination_offset(data: *const u8, len: usize) -> usize {
-    let s = slice::from_raw_parts(data, len);
+    destination_offset(slice::from_raw_parts(data, len))
+}
+
+pub(crate) fn destination_offset(s: &[u8]) -> usize {
     if let Some(pos) = s.windows(3).position(|w| w == b"://") {
         s[pos + 3..]
             .iter()
             .position(|&b| b == b'/')
-            .map_or(len, |i| pos + 3 + i)
+            .map_or(s.len(), |i| pos + 3 + i)
     } else {
         0
     }
@@ -637,5 +645,13 @@ pub unsafe extern "C" fn xp_dav_headers(
 ) -> u32 {
     let depth = slice::from_raw_parts(depth, depth_len);
     let overwrite = slice::from_raw_parts(overwrite, overwrite_len);
-    u32::from(depth != b"0") | (u32::from(overwrite != b"F" && overwrite != b"f") << 1)
+    let (depth, overwrite) = headers(depth, overwrite);
+    depth | (u32::from(overwrite) << 1)
+}
+
+pub(crate) fn headers(depth: &[u8], overwrite: &[u8]) -> (u32, bool) {
+    (
+        u32::from(depth != b"0"),
+        overwrite != b"F" && overwrite != b"f",
+    )
 }

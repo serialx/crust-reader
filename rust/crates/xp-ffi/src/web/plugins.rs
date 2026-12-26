@@ -81,7 +81,7 @@ impl PluginRequest<'_> {
     fn serve_list(&self) {
         let Some(mut holder) = crate::css::boxed((
             crate::plugin::scan::List::default(),
-            super::server::Manifest::default(),
+            super::server::device::Manifest::default(),
         )) else {
             self.json(503, br#"{"error":"out of memory"}"#);
             return;
@@ -95,7 +95,7 @@ impl PluginRequest<'_> {
     fn list(
         &self,
         #[cfg(target_os = "none")] list: &mut crate::plugin::scan::List,
-        #[cfg(target_os = "none")] scratch: &mut super::server::Manifest,
+        #[cfg(target_os = "none")] scratch: &mut super::server::device::Manifest,
     ) -> Result<()> {
         #[cfg(target_os = "none")]
         list.load(super::server::xp_web_plugins_enabled())

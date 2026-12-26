@@ -278,12 +278,12 @@ impl Default for Manifest {
 impl Manifest {
     pub(in crate::web) fn read(&mut self, path: &Text, limit: usize) -> &[u8] {
         self.release();
-        // SAFETY: the terminated path is borrowed for this call. The HAL constructs
-        // a string even on failure in the aligned, boxed slot.
-        let bytes = unsafe { xp_web_manifest(self.storage.as_mut_ptr().cast(), path.ptr(), limit) };
+        let slot = self.storage.as_mut_ptr().cast();
+        // SAFETY: the HAL borrows the terminated path and constructs one
+        // string even on failure. This borrow prevents reuse through the read.
+        let bytes = unsafe { xp_web_manifest(slot, path.ptr(), limit).bytes() };
         self.live = true;
-        // SAFETY: the borrow prevents reuse of this slot until the reader finishes.
-        unsafe { bytes.bytes() }
+        bytes
     }
     pub(in crate::web) fn release(&mut self) {
         if mem::take(&mut self.live) {

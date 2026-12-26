@@ -14,9 +14,7 @@ use xp_core::web_wire::{
     websocket as ws, Application as A, Output as Write, Route,
 };
 mod dav;
-mod device;
-#[cfg(target_os = "none")]
-pub(super) use device::Manifest;
+pub(super) mod device;
 mod routes;
 mod sdk;
 mod settings;

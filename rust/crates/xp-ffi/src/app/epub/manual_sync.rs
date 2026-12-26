@@ -76,13 +76,6 @@ pub(in crate::app) struct Physical {
 }
 unsafe extern "C" {
     pub(in crate::app) static XP_READER_SYNC: Physical;
-    fn xp_reader_sync_request(io: Io, method: Request, alternate: bool) -> u32;
-}
-
-#[repr(u8)]
-enum Request {
-    Authenticate = 2,
-    SignUp = 3,
 }
 
 #[repr(u8)]
@@ -513,17 +506,7 @@ unsafe extern "C" fn service(raw: Io, op: Operation, a: u32, b: u32) -> u32 {
             return result;
         }
         RadioStop => (XP_READER_SYNC.stop)(),
-        AuthRequest => {
-            return xp_reader_sync_request(
-                ptr::null_mut(),
-                if a != 0 {
-                    Request::SignUp
-                } else {
-                    Request::Authenticate
-                },
-                false,
-            )
-        }
+        AuthRequest => return crate::sync::protocol::login(a != 0),
         JoinFailed | Diagnostic => {}
     }
     0

@@ -9,7 +9,9 @@ use core::{
     ffi::{c_char, c_void, CStr},
     mem::MaybeUninit,
 };
-use xp_core::sync::{credentials, json::Model, mapping::Span};
+#[cfg(feature = "app-test")]
+use xp_core::sync::json::Model;
+use xp_core::sync::{credentials, mapping::Span};
 
 mod sessions;
 type Ptr = *mut c_void;
@@ -22,9 +24,17 @@ pub(super) struct Loan {
     pub(super) document: *const c_void,
     pub(super) record: Ptr,
 }
+#[cfg(feature = "app-test")]
 #[repr(C)]
 struct Client {
-    open: unsafe extern "C" fn(Ptr, *const c_void, Ptr, bool, *mut Model, *mut protocol::Transport),
+    open: unsafe extern "C" fn(
+        Ptr,
+        *const c_void,
+        Ptr,
+        bool,
+        *mut Model,
+        *mut crate::sync::legacy::Transport,
+    ),
     close: unsafe extern "C" fn(Ptr),
 }
 #[repr(C)]
@@ -64,7 +74,6 @@ enum Event {
 }
 #[repr(C)]
 struct Exchange {
-    progress: *const Client,
     http: *const Http,
     exists: unsafe extern "C" fn(*const c_char) -> bool,
     read: unsafe extern "C" fn(Ptr, *const c_char, *const c_char, usize) -> Span,
@@ -118,9 +127,11 @@ impl<const N: usize> Slot<N> {
 }
 
 pub(super) unsafe fn progress(loan: &Loan, put: bool) -> u32 {
-    with_client(&*IO.progress, loan, put)
+    // SAFETY: the reader or sleep owner holds the document and record until return.
+    protocol::progress(loan.document, loan.record, put)
 }
 
+#[cfg(feature = "app-test")]
 #[inline(never)]
 unsafe fn with_client(client: &Client, loan: &Loan, put: bool) -> u32 {
     let mut slot = Slot::<144>::new();
@@ -135,7 +146,7 @@ unsafe fn with_client(client: &Client, loan: &Loan, put: bool) -> u32 {
         model.as_mut_ptr(),
         transport.as_mut_ptr(),
     );
-    let result = protocol::run(
+    let result = crate::sync::legacy::run(
         if put { 3 } else { 2 },
         model.assume_init_ref(),
         transport.assume_init_ref(),

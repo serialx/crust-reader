@@ -15,10 +15,50 @@ typedef struct {
   void* record;
 } XpSyncLoan;
 typedef struct {
+  XpSyncSpan user, server;
+  bool password;
+  uint8_t server_type;
+} XpKoAccount;
+typedef struct {
+  XpSyncSpan name, value;
+} XpKoHeader;
+typedef struct {
+  size_t available, largest;
+} XpKoHeap;
+typedef struct {
+  XpSyncSpan text;
+  size_t inner;
+  bool outer;
+} XpKoPath;
+typedef struct {
+  XpSyncSpan filename, title, authors, extra, isbn, asin, series;
+  float index;
+  bool has_index;
+} XpKoFields;
+typedef struct {
+  XpSyncSpan document, progress, xpath;
+  XpKoFields metadata;
+  XpSyncRich rich;
+  float percentage;
+  bool has_metadata, has_position;
+} XpKoInput;
+typedef struct {
+  XpSyncSpan document, device, device_id;
+  XpKoPath progress, xpath;
+  int64_t timestamp;
+  XpSyncRich rich;
+  float percentage;
+  bool has_position;
+} XpKoOutput;
+uint32_t xp_ko_login(bool);
+#ifdef XP_APP_TEST
+uint32_t xp_ko_test_progress(const void*, void*, bool);
+typedef struct {
   void (*open)(void*, const void* document, void* record, bool put, XpSyncModel*, XpSyncTransport*);
   void (*close)(void*);
 } XpProgressClient;
 extern const XpProgressClient XP_PROGRESS_CLIENT;
+#endif
 
 typedef struct {
   XpSyncSpan user, server;
@@ -43,7 +83,6 @@ typedef struct {
 extern const XpExtensionHttp XP_EXTENSION_HTTP;
 
 typedef struct {
-  const XpProgressClient* progress;
   const XpExtensionHttp* http;
   bool (*exists)(const char*);
   XpSyncSpan (*read)(void*, const char*, const char*, size_t);

@@ -554,8 +554,25 @@ import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and la
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
 import XP_READER_SYNC # Borrow settings, radio and clipping transport, native record buffers, layout and masks. The presentation receipt keeps replay only until forget under the render lock. No Rust targets.
 import XP_SYNC_EXCHANGE # Synchronous HTTP/TLS bytes, credential fields, progress records, HAL storage, clock, MAC and diagnostics. No Rust targets.
-import xp_reader_sync_request # L16 login and account creation only, pending the Rust account exchange.
-owned xp_reader_sync_request xp_sync_request sync # Native account requests still call the Rust protocol.
+import xp_ko_open # Synchronous KOSync stack session construction. No retained Rust spans or callbacks.
+import xp_ko_close # Synchronous KOSync stack session destruction. No retained Rust spans or callbacks.
+import xp_ko_account # Synchronous KOSync borrowed account view. No retained Rust spans or callbacks.
+import xp_ko_secret # Synchronous KOSync temporary credential. No retained Rust spans or callbacks.
+import xp_ko_custom # Synchronous KOSync custom header pair. No retained Rust spans or callbacks.
+import xp_ko_document # Synchronous KOSync reader document view. No retained Rust spans or callbacks.
+import xp_ko_input # Synchronous KOSync borrowed upload fields. No retained Rust spans or callbacks.
+import xp_ko_receive # Synchronous KOSync copy into native progress. No retained Rust spans or callbacks.
+import xp_ko_status # Synchronous KOSync HTTP status. No retained Rust spans or callbacks.
+import xp_ko_url # Synchronous KOSync URL append. No retained Rust spans or callbacks.
+import xp_ko_body # Synchronous KOSync payload append. No retained Rust spans or callbacks.
+import xp_ko_heap # Synchronous KOSync heap snapshot. No retained Rust spans or callbacks.
+import xp_ko_begin # Synchronous KOSync SDK client begin. No retained Rust spans or callbacks.
+import xp_ko_header # Synchronous KOSync SDK header copy. No retained Rust spans or callbacks.
+import xp_ko_get # Synchronous KOSync SDK GET. No retained Rust spans or callbacks.
+import xp_ko_send # Synchronous KOSync SDK POST or PUT. No retained Rust spans or callbacks.
+import xp_ko_response # Synchronous KOSync SDK response view. No retained Rust spans or callbacks.
+import xp_ko_end # Synchronous KOSync socket close. No retained Rust spans or callbacks.
+import xp_ko_log # Synchronous KOSync diagnostic. No retained Rust spans or callbacks.
 import xp_reader_clock # Session timestamps borrow one bool out-parameter and the existing HAL clocks synchronously.
 import xp_reader_history # The history append borrows path and title only until return. No callbacks or retained pointers.
 physical xp_reader_clock xp_hal_clock_read xp_hal_time_now # The same RTC and trusted time sources used by the native readers.

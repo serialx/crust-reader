@@ -15,7 +15,6 @@ static_assert(sizeof(std::string) <= 6 * sizeof(uintptr_t) && alignof(std::strin
 static_assert(sizeof(HalFile) <= 12 * sizeof(uintptr_t) && alignof(HalFile) <= alignof(uint64_t));
 
 const XpSyncExchange XP_SYNC_EXCHANGE{
-    .progress = &XP_PROGRESS_CLIENT,
     .http = &XP_EXTENSION_HTTP,
     .exists = [](const char* path) { return Storage.exists(path); },
     .read =

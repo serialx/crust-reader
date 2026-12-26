@@ -6,7 +6,12 @@ pub mod app;
 mod hal;
 #[path = "../../../rust/crates/xp-ffi/src/sync/protocol.rs"]
 mod protocol;
+#[cfg(feature = "app-test")]
+#[path = "../../sync_golden/legacy/protocol.rs"]
+mod legacy;
 mod sync {
+    #[cfg(feature = "app-test")]
+    pub(crate) use super::legacy;
     pub(crate) use super::protocol;
 }
 #[path = "../../../rust/crates/xp-ffi/src/bitmap.rs"]

@@ -73,50 +73,55 @@ const readerSync::Physical XP_READER_SYNC = {
           return false;
         }};
 
-extern "C" uint32_t xp_reader_sync_request(void* records, uint8_t method, bool alternate) {
-  assert(!records && !alternate && (method == 2 || method == 3));
-  trace.emplace_back(method == 2 ? "login" : "register");
-  return fetch;
-}
-
 namespace {
 uint32_t result;
+bool authenticating;
 const XpExtensionHttp extensions{.account = [] {
   trace.emplace_back("extensions");
   return XpSyncAccount{};
 }};
-const XpProgressClient progress{
-    .open =
-        [](void*, const void* alternate, void*, bool put, XpSyncModel* model, XpSyncTransport* http) {
-          trace.emplace_back(put ? "put" : alternate ? "get-other" : "get");
-          result = put ? uploadResult : fetch;
-          *model = {nullptr,
-                    [](void*, uint32_t field) {
-                      XpSyncValue value{};
-                      if (result != 1 && (field == XP_SYNC_PROTOCOL_USERNAME || field == XP_SYNC_PROTOCOL_PASSWORD))
-                        value.text = {reinterpret_cast<const uint8_t*>("x"), 1};
-                      return value;
-                    },
-                    [](void*, uint32_t, XpSyncValue) {}};
-          *http = {nullptr,
-                   [](void*, uint32_t op, XpSyncSpan, XpSyncValue) {
-                     XpSyncValue value{};
-                     if (op == XP_SYNC_HTTP_HEAP && result != 7) {
-                       value.number = 60000;
-                       value.real = 30000;
-                     }
-                     if (op == XP_SYNC_HTTP_BEGIN) value.number = 1;
-                     if (op == XP_SYNC_HTTP_GET || op == XP_SYNC_HTTP_PUT) {
-                       constexpr int codes[] = {200, 0, -1, 401, 503, 200, 404, 0, 402};
-                       value.number = codes[result];
-                     }
-                     return value;
-                   },
-                   nullptr};
-        },
-    .close = [](void*) {}};
+int status() {
+  constexpr int codes[] = {200, 0, -1, 401, 503, 200, 404, 0, 402};
+  return codes[result];
+}
 }  // namespace
-const XpSyncExchange XP_SYNC_EXCHANGE{.progress = &progress, .http = &extensions};
+const XpSyncExchange XP_SYNC_EXCHANGE{.http = &extensions};
+extern "C" {
+void xp_ko_open(void*, const void* alternate, void* output) {
+  if (authenticating) {
+    result = fetch ? 3 : 0;
+    return;
+  }
+  trace.emplace_back(!output ? "put" : alternate ? "get-other" : "get");
+  result = output ? fetch : uploadResult;
+}
+void xp_ko_close(void*) {}
+XpKoAccount xp_ko_account() { return {{reinterpret_cast<const uint8_t*>("x"), 1}, {}, result != 1, 0}; }
+XpSyncSpan xp_ko_secret(void*, bool) { return {}; }
+XpKoHeader xp_ko_custom(size_t) { return {}; }
+XpSyncSpan xp_ko_document(void*) { return {}; }
+void xp_ko_input(const void*, XpKoInput* out) { *out = {}; }
+void xp_ko_status(int) {}
+void xp_ko_url(void*, XpSyncSpan) {}
+void xp_ko_body(void*, XpSyncSpan) {}
+XpKoHeap xp_ko_heap(void*) { return result == 7 ? XpKoHeap{} : XpKoHeap{60000, 30000}; }
+bool xp_ko_begin(void*) { return true; }
+void xp_ko_header(void*, XpSyncSpan, XpSyncSpan) {}
+int xp_ko_get(void*) {
+  if (authenticating) trace.emplace_back("login");
+  return status();
+}
+int xp_ko_send(void*, const char* method) {
+  if (authenticating) {
+    assert(std::string(method) == "POST");
+    trace.emplace_back("register");
+  }
+  return status();
+}
+XpSyncSpan xp_ko_response(void*) { return {}; }
+void xp_ko_end(void*) {}
+void xp_ko_log(void*, uint32_t, int32_t) {}
+}
 
 void manualSyncCases(XpEpubLeaves& leaves, XpAppRuntime& runtime, XpAppResources& resources) {
   leaves.clipping_physical = nullptr;
@@ -147,6 +152,7 @@ void manualSyncCases(XpEpubLeaves& leaves, XpAppRuntime& runtime, XpAppResources
   XpAppCompatibility compatibility{};
   assert(xp_app_init(&platform, &compatibility) == XP_APP_OK);
   syncSettingsCases();
+  authenticating = true;
   for (bool signup : {false, true}) {
     for (bool cancelled : {false, true}) {
       for (fetch = 0; fetch <= 8; ++fetch) {
@@ -159,6 +165,7 @@ void manualSyncCases(XpEpubLeaves& leaves, XpAppRuntime& runtime, XpAppResources
       }
     }
   }
+  authenticating = false;
   filenameHash = KOReaderDocumentId::calculateFromFilename("/session.epub");
   const auto finish = [](std::vector<std::string> expected) {
     expected.insert(expected.end(), {"forget", "disconnect", "delay", "restart", "drop"});

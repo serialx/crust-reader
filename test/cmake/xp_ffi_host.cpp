@@ -430,6 +430,25 @@ extern "C" __attribute__((weak)) const XpCatalogWindow XP_CATALOG_WINDOW = {};
 #include <xp_plugin_physical.h>
 extern "C" __attribute__((weak)) const XpPluginPhysical XP_PLUGIN_PHYSICAL = {};
 extern "C" {
+__attribute__((weak)) void xp_ko_status(int) { std::abort(); }
+__attribute__((weak)) void xp_ko_url(void*, XpSyncSpan) { std::abort(); }
+__attribute__((weak)) void xp_ko_body(void*, XpSyncSpan) { std::abort(); }
+__attribute__((weak)) void xp_ko_log(void*, uint32_t, int32_t) { std::abort(); }
+__attribute__((weak)) void xp_ko_open(void*, const void*, void*) { std::abort(); }
+__attribute__((weak)) void xp_ko_close(void*) { std::abort(); }
+__attribute__((weak)) XpKoAccount xp_ko_account() { std::abort(); }
+__attribute__((weak)) XpSyncSpan xp_ko_secret(void*, bool) { std::abort(); }
+__attribute__((weak)) XpKoHeader xp_ko_custom(size_t) { std::abort(); }
+__attribute__((weak)) XpSyncSpan xp_ko_document(void*) { std::abort(); }
+__attribute__((weak)) void xp_ko_input(const void*, XpKoInput*) { std::abort(); }
+__attribute__((weak)) void xp_ko_receive(void*, const XpKoOutput*) { std::abort(); }
+__attribute__((weak)) XpKoHeap xp_ko_heap(void*) { std::abort(); }
+__attribute__((weak)) bool xp_ko_begin(void*) { std::abort(); }
+__attribute__((weak)) void xp_ko_header(void*, XpSyncSpan, XpSyncSpan) { std::abort(); }
+__attribute__((weak)) int xp_ko_get(void*) { std::abort(); }
+__attribute__((weak)) int xp_ko_send(void*, const char*) { std::abort(); }
+__attribute__((weak)) XpSyncSpan xp_ko_response(void*) { std::abort(); }
+__attribute__((weak)) void xp_ko_end(void*) { std::abort(); }
 __attribute__((weak)) bool xp_bookmark_digest(XpAppText, uint8_t*) { std::abort(); }
 __attribute__((weak)) bool xp_test_web_move(const uint8_t*, size_t, const uint8_t*, size_t) { std::abort(); }
 // Historical hosts never open the firmware's manual-sync transports.

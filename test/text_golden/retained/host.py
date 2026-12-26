@@ -78,7 +78,8 @@ for path in (root / ffi / "src").rglob("*.rs"):
             src = src.replace('not(feature = "app-test")', 'feature = "app-test"')
         if path.name == "mod.rs":
             src = src.replace('#[cfg(feature = "app-test")]\npub(in crate::app) mod text;', '#[cfg(not(feature = "app-test"))]\npub(in crate::app) mod text;')
-            src += "\nmod guard;\n"
+            # Only the generated host callback module needs unsafe code.
+            src += "\n#[allow(unsafe_code)]\nmod guard;\n"
         if path.name in ("definition_bands.rs", "dictionary_redraw.rs", "publication_physical.rs"):
             src = src.replace("app::app()", "crate::app::app()").replace("crate::crate::", "crate::")
             src = src.replace("crate::app::app()", "super::super::guard::bindings()")
@@ -111,11 +112,11 @@ hints = (util / "ViewerHints.cpp").read_text()
 band = (reader / "DefinitionBand.cpp").read_text()
 parts = [hints[hints.index("namespace {"):hints.rindex("#endif")].replace("mappedInputManager", "mappedInput"),
          band[band.index("struct DefinitionBand {"):band.rindex("#endif")]]
-# READ1 left only layout in the native callback. Keep the original commit
-# sample for the glyph oracle, as checked against readings.rs by ReaderStatusReadings.
+# Use the same frozen commit phase as status_readings.cpp. The production
+# sampler now lives in Rust and is excluded from the app-test archive.
 parent = (here.parent / "status_parent.inc").read_text()
-_, marker, sample = parent.partition("if (phase == XP_EPUB_STATUS_PREPARE) return;")
-assert marker and sample.rstrip().endswith("}")
+sample = parent.split("auto sampleClock = [&] {", 1)[1].rsplit("}", 1)[0]
 parts.append("""extern "C" void guard_definition_sample(XpEpubStatusFacts* out) {
-  constexpr auto phase = XP_EPUB_STATUS_XTC_COMMIT;""" + sample)
+  constexpr auto phase = XP_EPUB_STATUS_XTC_COMMIT;
+  auto sampleClock = [&] {""" + sample + "\n}")
 write(out / "owners.inc", "\n".join(parts))

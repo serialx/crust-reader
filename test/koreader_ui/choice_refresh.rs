@@ -1,4 +1,4 @@
-// Host-only synchronous callback. The context lives through sync().
+// SAFETY(unsafe_code): The host callback borrows its Host only for the synchronous sync call.
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use xp_ui::app::{self, Application, Transition};

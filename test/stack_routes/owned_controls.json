@@ -1,0 +1,364 @@
+[
+  {
+    "unit": "SYNC1",
+    "revisions": [
+      "ab47132e7",
+      "7cd6dcf13"
+    ],
+    "files": [
+      "lib/KOReaderSync/KOReaderSyncClient.cpp",
+      "rust/crates/xp-ffi/include/xp_sleep_sync.h",
+      "rust/crates/xp-ffi/include/xp_sync_exchange.h",
+      "rust/crates/xp-ffi/src/app/clippings/client.rs",
+      "rust/crates/xp-ffi/src/app/clippings/transfer.rs",
+      "rust/crates/xp-ffi/src/app/epub/manual_sync.rs",
+      "rust/crates/xp-ffi/src/app/epub/manual_sync/paint.rs",
+      "rust/crates/xp-ffi/src/app/epub/progress_sleep.rs",
+      "rust/crates/xp-ffi/src/app/exchange.rs",
+      "rust/crates/xp-ffi/src/app/exchange/native.rs",
+      "rust/crates/xp-ffi/src/app/exchange/progress.rs",
+      "rust/crates/xp-ffi/src/sync/client.rs",
+      "rust/crates/xp-ffi/src/sync/protocol.rs",
+      "src/activities/reader/ReaderSync.cpp",
+      "src/activities/reader/ReaderSync.h",
+      "src/clippings/ClippingSync.cpp",
+      "src/sync/SyncEngine.cpp",
+      "src/sync/SyncOnSleep.cpp",
+      "src/sync/SyncText.inc"
+    ],
+    "frames": {
+      "<xp_ffi::app::viewer::device::Screen>::save_bands": {
+        "before": 144,
+        "after": 160,
+        "base": {
+          "address": "4222f360",
+          "pcs": 193,
+          "helpers": [
+            "4232443e",
+            "42324492"
+          ],
+          "files": [
+            "crates/xp-ffi/src/app/epub/children/displayed.rs",
+            "crates/xp-ffi/src/app/files/device/card.rs",
+            "crates/xp-ffi/src/app/result.rs",
+            "crates/xp-ffi/src/app/viewer/cover.rs",
+            "crates/xp-ffi/src/app/viewer/device.rs",
+            "crates/xp-ffi/src/app/viewer/device/bands.rs",
+            "crates/xp-ffi/src/lib.rs",
+            "crates/xp-ui/src/scene.rs"
+          ],
+          "abi": "5710a4e04e9a7eac",
+          "layouts": {
+            "values": [
+              "b11a8dc88739f5ba"
+            ]
+          }
+        },
+        "tip": {
+          "address": "42276ec0",
+          "pcs": 194,
+          "helpers": [
+            "42323c7a",
+            "42323cdc"
+          ],
+          "files": [
+            "crates/xp-ffi/src/app/epub/children/clip.rs",
+            "crates/xp-ffi/src/app/files/device/card.rs",
+            "crates/xp-ffi/src/app/result.rs",
+            "crates/xp-ffi/src/app/viewer/cover.rs",
+            "crates/xp-ffi/src/app/viewer/device.rs",
+            "crates/xp-ffi/src/app/viewer/device/bands.rs",
+            "crates/xp-ffi/src/lib.rs",
+            "crates/xp-ui/src/scene.rs"
+          ],
+          "abi": "5710a4e04e9a7eac",
+          "layouts": {
+            "values": [
+              "b11a8dc88739f5ba"
+            ],
+            "isize": [
+              "a5c7104d489ea560"
+            ]
+          }
+        },
+        "verdict": "layout",
+        "definition": "rust/crates/xp-ffi/src/app/viewer/device/bands.rs"
+      },
+      "xp_ffi::app::startup::replay::dialog::kept::rebuild": {
+        "before": 176,
+        "after": 192,
+        "base": {
+          "address": "422754fc",
+          "pcs": 176,
+          "helpers": [
+            "42324ed8",
+            "42324f0c",
+            "42328964"
+          ],
+          "files": [
+            "crates/xp-ffi/src/app/dialog.rs",
+            "crates/xp-ffi/src/app/epub/xtc/chapters.rs",
+            "crates/xp-ffi/src/app/epub/xtc/chapters/replay.rs",
+            "crates/xp-ffi/src/app/resources.rs",
+            "crates/xp-ffi/src/app/scene/shown_list.rs",
+            "crates/xp-ffi/src/app/stable_owner.rs",
+            "crates/xp-ffi/src/app/startup/replay/dialog/kept.rs",
+            "crates/xp-ffi/src/lib.rs"
+          ],
+          "issue": "unresolved inline site at 42328970",
+          "abi": "b755531588e63e7b",
+          "layouts": {
+            "values": [
+              "8871114b7acaa220"
+            ]
+          }
+        },
+        "tip": {
+          "address": "421a0f6a",
+          "pcs": 177,
+          "helpers": [
+            "4232455e",
+            "42324584",
+            "423284a6"
+          ],
+          "files": [
+            "crates/xp-ffi/src/app/dialog.rs",
+            "crates/xp-ffi/src/app/epub/xtc/chapters/replay.rs",
+            "crates/xp-ffi/src/app/resources.rs",
+            "crates/xp-ffi/src/app/scene/shown_list.rs",
+            "crates/xp-ffi/src/app/stable_owner.rs",
+            "crates/xp-ffi/src/app/startup/replay/dialog/kept.rs",
+            "crates/xp-ffi/src/lib.rs"
+          ],
+          "issue": "unresolved inline site at 423284b2",
+          "abi": "b755531588e63e7b",
+          "layouts": {
+            "values": [
+              "ae4c49f1ff288a9b"
+            ]
+          }
+        },
+        "verdict": "review"
+      },
+      "xp_menu_leaf": {
+        "before": 96,
+        "after": 112,
+        "base": {
+          "address": "421a65f2",
+          "pcs": 66,
+          "helpers": [],
+          "files": [
+            "crates/xp-ffi/src/app/startup/replay/menu.rs"
+          ],
+          "abi": "eac1ea9f2661224f",
+          "layouts": {
+            "values": [
+              "b8225add41084e08"
+            ]
+          }
+        },
+        "tip": {
+          "address": "421a824e",
+          "pcs": 66,
+          "helpers": [],
+          "files": [
+            "crates/xp-ffi/src/app/startup/replay/menu.rs"
+          ],
+          "abi": "eac1ea9f2661224f",
+          "layouts": {
+            "values": [
+              "b8225add41084e08"
+            ]
+          }
+        },
+        "verdict": "layout",
+        "definition": "rust/crates/xp-ffi/src/app/startup/replay/menu.rs"
+      },
+      "xp_recorded_list_leaf": {
+        "before": 112,
+        "after": 128,
+        "base": {
+          "address": "421a6b08",
+          "pcs": 103,
+          "helpers": [
+            "4232667a",
+            "4232670c"
+          ],
+          "files": [
+            "crates/xp-ffi/src/app/epub/status_paint/prepared/recorded.rs",
+            "crates/xp-ffi/src/app/epub/toolbar_bands/pending.rs",
+            "crates/xp-ffi/src/app/scene/list/memo.rs",
+            "crates/xp-ffi/src/app/settings/painted/recorded.rs"
+          ],
+          "abi": "eac1ea9f2661224f",
+          "layouts": {
+            "values": [
+              "30a0a370d4e1540b"
+            ]
+          }
+        },
+        "tip": {
+          "address": "421a8770",
+          "pcs": 105,
+          "helpers": [
+            "423261e6",
+            "42326256"
+          ],
+          "files": [
+            "crates/xp-ffi/src/app/epub/status_paint/prepared/recorded.rs",
+            "crates/xp-ffi/src/app/settings/painted/recorded.rs",
+            "crates/xp-ui/src/app/mod.rs"
+          ],
+          "abi": "eac1ea9f2661224f",
+          "layouts": {
+            "values": [
+              "30a0a370d4e1540b"
+            ]
+          }
+        },
+        "verdict": "layout",
+        "definition": "rust/crates/xp-ffi/src/app/settings/painted/recorded.rs"
+      }
+    }
+  },
+  {
+    "unit": "FILES1",
+    "revisions": [
+      "befe274d4",
+      "1d0f036d2"
+    ],
+    "files": [
+      "rust/crates/xp-ffi/include/xp_files_physical.h",
+      "rust/crates/xp-ffi/src/app/files/device.rs",
+      "rust/crates/xp-ffi/src/app/files/device/card.rs",
+      "rust/crates/xp-ffi/src/library/card.rs",
+      "rust/crates/xp-ffi/src/library/next.rs",
+      "src/activities/home/FilesPhysical.cpp"
+    ],
+    "frames": {
+      "core::ptr::drop_glue::<xp_ffi::app::files::device::card::Handle>": {
+        "before": 0,
+        "after": 16,
+        "base": null,
+        "tip": {
+          "address": "4223309e",
+          "pcs": 17,
+          "helpers": [],
+          "files": [
+            "crates/xp-ffi/src/app/files/device/card.rs",
+            "crates/xp-ffi/src/library/card.rs"
+          ],
+          "abi": "2a0ff76afa619249",
+          "layouts": {
+            "values": [
+              "87819d23b04d3037"
+            ]
+          }
+        },
+        "verdict": "unit"
+      },
+      "xp_ffi::app::sleep_art::artwork::wallpaper::<xp_ffi::app::sleep_device::card::Card, <xp_ffi::app::sleep_art::artwork::Artwork<xp_ffi::app::sleep_device::card::Card, xp_ffi::app::sleep_device::Scratch, xp_ffi::app::sleep_device::bands::Output>>::wallpaper::{closure#0}>::{closure#0}": {
+        "before": 384,
+        "after": 400,
+        "base": {
+          "address": "42270020",
+          "pcs": 302,
+          "helpers": [
+            "42324892",
+            "42325708"
+          ],
+          "files": [
+            "crates/xp-ffi/src/app/catalog/shell/paint.rs",
+            "crates/xp-ffi/src/app/epub/children/percent.rs",
+            "crates/xp-ffi/src/app/sleep_art/artwork.rs",
+            "crates/xp-ffi/src/app/sleep_art/custom.rs",
+            "crates/xp-ffi/src/app/sleep_art/mod.rs",
+            "crates/xp-ffi/src/app/sleep_device/card.rs",
+            "crates/xp-ffi/src/bitmap.rs"
+          ],
+          "abi": "d4973aef4cfd634a",
+          "layouts": {
+            "values": [
+              "5cfe1a091bf3d415"
+            ]
+          }
+        },
+        "tip": {
+          "address": "42266d22",
+          "pcs": 308,
+          "helpers": [
+            "42324874",
+            "42328df0",
+            "4232904a"
+          ],
+          "files": [
+            "crates/xp-ffi/src/app/epub/progress_mapping/mod.rs",
+            "crates/xp-ffi/src/app/sleep_art/artwork.rs",
+            "crates/xp-ffi/src/app/sleep_art/custom.rs",
+            "crates/xp-ffi/src/app/sleep_art/mod.rs",
+            "crates/xp-ffi/src/app/sleep_device/card.rs",
+            "crates/xp-ffi/src/bitmap.rs",
+            "crates/xp-ffi/src/library/builder.rs",
+            "crates/xp-ui/src/boot/sleep.rs"
+          ],
+          "abi": "d4973aef4cfd634a",
+          "layouts": {
+            "values": [
+              "5cfe1a091bf3d415"
+            ]
+          }
+        },
+        "verdict": "layout",
+        "definition": "rust/crates/xp-ffi/src/app/sleep_art/artwork.rs"
+      }
+    }
+  },
+  {
+    "unit": "PERF2",
+    "revisions": [
+      "ab47132e7",
+      "41001c328"
+    ],
+    "files": [
+      "rust/crates/xp-core/src/section/mod.rs",
+      "rust/crates/xp-core/src/section/read_tests.rs"
+    ],
+    "frames": {
+      "xp_core::section::decode_detailed": {
+        "before": 144,
+        "after": 128,
+        "base": {
+          "address": "421d9164",
+          "pcs": 109,
+          "helpers": [],
+          "files": [
+            "crates/xp-core/src/lib.rs",
+            "crates/xp-core/src/section/mod.rs"
+          ],
+          "abi": "e0e743db488f2cd1",
+          "layouts": {
+            "values": [
+              "dfce1559434cf09e"
+            ]
+          }
+        },
+        "tip": {
+          "address": "421caf52",
+          "pcs": 122,
+          "helpers": [],
+          "files": [
+            "crates/xp-core/src/lib.rs",
+            "crates/xp-core/src/section/mod.rs"
+          ],
+          "abi": "e0e743db488f2cd1",
+          "layouts": {
+            "values": [
+              "72be54cd1ae6bff2"
+            ]
+          }
+        },
+        "verdict": "unit"
+      }
+    }
+  }
+]

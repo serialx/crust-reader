@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import budgets
 import linked
+import wifi_suffix
 from epub_book import book_drops
 import popup_layer as popups
 import replay
@@ -17,6 +18,53 @@ from budgets import check, KEYBOARD, OVERRUN, replay_alias, replay_budgets
 import replay_owners as owners
 import resident_decode
 from replay_paths import TOAST_CAPTURE
+
+
+class WifiSuffix(unittest.TestCase):
+    def test_only_linked_entries_count(self):
+        entry = "xp_native_sd_file_open"
+        prefixes = {key: dict(frames=[dict(name=entry)]) for key in ("wifi", "wifi_measure")}
+        targets = [wifi_suffix.OPEN, wifi_suffix.SIZE]
+        members = {target: [dict(frame=16)] for target in targets}
+        wifi_suffix.check_entry(prefixes, members, {entry: targets})
+        for target in targets:
+            stale = dict(members)
+            stale["HalStorage::openFileForRead"] = stale.pop(target)
+            with self.subTest(target=target), self.assertRaisesRegex(linked.ConfigError, target.split("(")[0]):
+                wifi_suffix.check_entry(prefixes, stale, {entry: targets})
+        for missing in ([], targets[:1], targets + ["indirect"]):
+            with self.assertRaisesRegex(linked.ConfigError, "font open and size"):
+                wifi_suffix.check_entry(prefixes, members, {entry: missing})
+
+    def test_wifi_prefix_and_render_reserve(self):
+        self.assertEqual([r[2] for r in wifi_suffix.ceilings(4720, 10240)], [7504, 7552])
+        with self.assertRaisesRegex(linked.ConfigError, "prefix limit"):
+            list(wifi_suffix.ceilings(3408, 10240))
+        with self.assertRaisesRegex(linked.ConfigError, "reserve"):
+            list(wifi_suffix.ceilings(4720, 7552 + 1535))
+
+    def test_only_creation_is_excluded(self):
+        def node(name, frame, *calls):
+            return dict(name=name, frame=frame, callees=calls, shared_capsule=None)
+
+        physical = dict(C_fatal=3408, functions=[
+            node(wifi_suffix.OPEN, 96, wifi_suffix.LFN),
+            node(wifi_suffix.LFN, 96, wifi_suffix.CREATE, "cmpName"),
+            node(wifi_suffix.CREATE, 112, "send"),
+            node("cmpName", 96, "send"),
+            node("send", 560, "__stack_chk_fail"),
+            node("FsBaseFile::fileSize() const", 0),
+        ])
+        total, members = wifi_suffix.physical_bound(physical)
+        self.assertEqual(total, 3408 + 96 * 3 + 560)
+        self.assertIn("send", members)
+        self.assertNotIn(wifi_suffix.CREATE, members)
+
+    def test_changed_open_flag_needs_review(self):
+        bodies = "".join(f"42000000 <{name}>:\n42000000: 4681 li a3,0\n\n" for name in wifi_suffix.FLAGS)
+        proof = wifi_suffix.flag_proof(bodies)
+        self.assertEqual(proof, wifi_suffix.flag_proof(bodies.replace("42000000", "42000100")))
+        self.assertNotEqual(proof, wifi_suffix.flag_proof(bodies.replace("a3,0", "a3,512", 1)))
 
 
 class Toolchain(unittest.TestCase):

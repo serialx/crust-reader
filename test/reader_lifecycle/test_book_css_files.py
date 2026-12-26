@@ -87,7 +87,7 @@ def main(output):
     common = replace_once(common, 'static const XpAppResources resources', '// APP_CSTR_HELPER\nstatic const XpAppResources resources')
     source = replace_once((HERE / 'book_css_files_main.cpp').read_text(), '// COMMON_ITEM_COMPOSITION', common)
     source = compose(source, ('file_open_write', 'file_write', 'path_remove', 'path_rename', 'heap_snapshot'), ('path_exists',))
-    epub = (ROOT / 'lib/Epub/Epub.cpp').read_text()
+    epub = (ROOT / 'test/epub_legacy/Epub.cpp').read_text()
     methods = definition(epub, 'void Epub::discoverCssFilesFromZip()') + '\n' + definition(epub, 'CssParser::ParseResult Epub::parseCssFiles(')
     old_sort = '''std::sort(ctx.entries.get(), ctx.entries.get() + paths.size(),
                       [](const auto& a, const auto& b) { return a.pathHash < b.pathHash; });'''

@@ -54,6 +54,7 @@ pub unsafe extern "C" fn xp_book_txt_cache_tag(path: Span) -> *const c_char {
         c"<!-- TXT_CACHE_VERSION: 2 -->".as_ptr()
     }
 }
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_discover_css(
     base: Span,
@@ -81,6 +82,7 @@ pub unsafe extern "C" fn xp_book_document(
     }) as u8
 }
 
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_css_parse_files(
     s: *const xp_core::book::css::ParseServices,

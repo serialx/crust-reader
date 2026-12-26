@@ -105,7 +105,7 @@ inline void logPrintf(const char* level, const char* origin, const char* format,
     common = replace_once(common, 'static const XpAppResources resources', '// APP_CSTR_HELPER\nstatic const XpAppResources resources')
     source = replace_once(main_source or (HERE / 'book_load_main.cpp').read_text(), '// COMMON_ITEM_COMPOSITION', common)
     source = compose(source, ('file_open_write', 'file_write', 'path_remove', 'path_rename', 'path_remove_tree', 'path_mkdir', 'heap_snapshot', 'cache_lock', 'cache_unlock'), ('path_exists',))
-    epub = (ROOT / 'lib/Epub/Epub.cpp').read_text()
+    epub = (ROOT / 'test/epub_legacy/Epub.cpp').read_text()
     txt = (ROOT / 'lib/Txt/Txt.cpp').read_text()
     methods = [definition(epub, 'XpBookBorrow borrow(std::string_view text)'), definition(epub, 'std::string_view view(XpBookBorrow text)'), definition(epub, 'struct Epub::DocumentContext') + ';']
     methods += [definition(epub, signature) for signature in (

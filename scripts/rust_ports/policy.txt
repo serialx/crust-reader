@@ -29,7 +29,11 @@ callback EPUB.child_definition_payload_plain # Supplies text callbacks during na
 callback EPUB.storage_read_file # Delivers file bytes to the bookmark/text sink.
 callback App.thumbnail_path # Returns the derived thumbnail path through a text sink.
 callback EPUB.clipping_physical # Nested callback struct; not inferred from pointer-to-struct type.
-owned App.book_open xp_book_epub_key book # Formats the native path hash in caller storage without callbacks or allocation.
+owned App.book_open xp_book_cache_name book # Format the native path hash and identity in caller storage.
+owned App.book_open xp_book_use_current book # Select the cache for Home using synchronous storage leaves.
+import xp_native_epub_exists # Test the borrowed cache path without retaining it.
+import xp_native_epub_clear_sections # Remove old sections before moving a path-only cache.
+import xp_native_epub_move # Rename the cache and report the HAL result before returning.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
 physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.

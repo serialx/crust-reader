@@ -85,29 +85,22 @@ pub(super) fn cache_identity(
             cache_key::identified(hash, identity.unwrap_or_default(), &mut key),
         ])
         .ok()?;
-    unsafe {
-        if (resources.path_exists)(current.wire()) != 0
-            || (resources.path_exists)(legacy.wire()) == 0
-        {
-            return Some((current, identified));
-        }
-        if !identified {
-            return Some((legacy, identified));
-        }
-        let mut sections = Text::default();
-        sections
-            .assign_parts(&[legacy.bytes(), b"/sections"])
-            .ok()?;
-        if (resources.path_exists)(sections.wire()) != 0
-            && (leaves.path_remove_tree)(sections.wire()) == 0
-        {
-            return Some((legacy, identified));
-        }
-        if (leaves.path_rename)(legacy.wire(), current.wire()) == 0 {
-            return Some((legacy, identified));
-        }
-    }
-    Some((current, identified))
+    let selected = cache_key::use_current(
+        &current,
+        &legacy,
+        identified,
+        |path| resources.exists(path),
+        |path| {
+            let mut sections = Text::default();
+            sections.assign_parts(&[path.bytes(), b"/sections"])?;
+            Ok::<_, alloc::collections::TryReserveError>(
+                !resources.exists(&sections) || leaves.remove_tree(&sections),
+            )
+        },
+        |from, to| leaves.rename(from, to),
+    )
+    .ok()?;
+    Some((if selected { current } else { legacy }, identified))
 }
 
 impl Factory {

@@ -7,49 +7,103 @@ use xp_ui::{
 };
 include!("candidate.rs");
 
-fn check(row: &str) {
-    let v: Vec<i16> = row.split_whitespace().map(|x| x.parse().unwrap()).collect();
-    let [kind, w, h, inset, offset, minimum, drop] = <[i16; 7]>::try_from(&v[..7]).unwrap();
+fn style(row: xp_ui::list::Style) -> [i16; 9] {
+    [
+        row.row_height,
+        row.row_gap,
+        row.inset,
+        row.padding,
+        row.scroll_width,
+        row.radius.into(),
+        row.selection.into(),
+        row.scroll_left.into(),
+        row.bold.into(),
+    ]
+}
+
+fn check(row: &str) -> usize {
+    let (family, fields) = row.split_once(' ').unwrap();
+    let v: Vec<i16> = fields
+        .split_whitespace()
+        .map(|x| x.parse().unwrap())
+        .collect();
+    let [kind, w, h, input] = <[i16; 4]>::try_from(&v[..4]).unwrap();
     let kind = kind as u8;
-    let mut layout = Layout::default();
-    layout.list.screen = Rect { x: 0, y: 0, w, h };
-    layout.list.area = Rect {
-        x: 2 * inset,
-        y: inset,
-        w: w - 3 * inset,
-        h: h - 3 * inset,
-    };
-    content(&mut layout, kind, xp_ui::catalog::state::BROWSER);
-    let r = search_button(&layout, kind, drop, minimum, offset);
-    assert_eq!([r.x, r.y, r.w, r.h], v[7..11]);
-    let mut wifi = wifi_view::Layout {
-        theme: kind,
-        ..Default::default()
-    };
-    apply_theme(&mut wifi);
-    let b = wifi.base;
-    let s = b.list;
-    assert_eq!(
-        [
-            s.row_height,
-            s.row_gap,
-            s.inset,
-            s.padding,
-            s.scroll_width,
-            s.radius.into(),
-            s.selection.into(),
-            s.scroll_left.into(),
-            s.bold.into(),
-            b.top_padding,
-            b.header_height,
-            b.tab_height,
-            b.spacing,
-            b.side_padding,
-            wifi.popup_border.into(),
-            wifi.popup_radius.into()
-        ],
-        v[11..]
-    );
+    let screen = Rect { x: 0, y: 0, w, h };
+    match family {
+        "wifi" => {
+            let mut wifi = wifi_view::Layout {
+                theme: kind,
+                ..Default::default()
+            };
+            wifi.base.list.screen = screen;
+            wifi.base.touch = input as u8;
+            apply_theme(&mut wifi);
+            let b = wifi.base;
+            assert_eq!(style(b.list), v[4..13]);
+            assert_eq!(
+                [
+                    b.top_padding,
+                    b.header_height,
+                    b.tab_height,
+                    b.spacing,
+                    b.side_padding,
+                    wifi.popup_border.into(),
+                    wifi.popup_radius.into()
+                ],
+                v[13..]
+            );
+            0
+        }
+        "catalog" => {
+            let mut l = Layout {
+                touch: input as u8,
+                hints_height: v[25],
+                ..Default::default()
+            };
+            l.list.screen = screen;
+            let area = content(&mut l, kind, v[4] as u8);
+            assert_eq!(style(l.list), v[5..14]);
+            assert_eq!(
+                [
+                    l.top_padding,
+                    l.header_height,
+                    l.tab_height,
+                    l.spacing,
+                    l.side_padding,
+                    l.popup_border.into(),
+                    l.popup_radius.into(),
+                    l.popup_padding,
+                    l.popup_gap,
+                    l.popup_side_margin,
+                    l.selection_padding
+                ],
+                v[14..25]
+            );
+            let top = v[14] + v[15] + v[17];
+            assert_eq!(
+                [area.x, area.y, area.w, area.h],
+                [0, top, w, h - top - v[25]]
+            );
+            1
+        }
+        "hit" => {
+            let mut layout = Layout::default();
+            layout.list.screen = screen;
+            let inset = input;
+            layout.list.area = Rect {
+                x: 2 * inset,
+                y: inset,
+                w: w - 3 * inset,
+                h: h - 3 * inset,
+            };
+            content(&mut layout, kind, xp_ui::catalog::state::BROWSER);
+            let r = search_button(&layout, kind, v[6], v[5], v[4]);
+            assert_eq!([r.x, r.y, r.w, r.h], v[7..11]);
+            2
+        }
+        _ => panic!("unexpected record"),
+    }
 }
 
 use std::cell::Cell;
@@ -60,7 +114,6 @@ use xp_ui::{
 
 thread_local! {
     static SETTINGS: Cell<[u8; 4096]> = Cell::new([0; 4096]);
-    static FAIL: Cell<usize> = Cell::new(0);
     static TRACE: Cell<String> = Cell::default();
     static SUCCESS: Cell<bool> = Cell::new(false);
 }
@@ -100,22 +153,6 @@ fn clocks(bits: u8, expected: &str) {
     assert_eq!(TRACE.take(), expected);
 }
 
-// Only intercept the two reservations made by the encoder. Keep all
-// unrelated allocations (input parsing, the harness and output) untouched.
-trait Request {
-    fn reserve_under_test(&mut self, bytes: usize) -> Result<(), ()>;
-}
-impl Request for Vec<u8> {
-    fn reserve_under_test(&mut self, bytes: usize) -> Result<(), ()> {
-        if bytes == FAIL.get() {
-            FAIL.set(0);
-            Err(())
-        } else {
-            self.try_reserve_exact(bytes).map_err(|_| ())
-        }
-    }
-}
-
 fn main() {
     let input = io::stdin();
     let mut lines = input.lock().lines();
@@ -130,23 +167,17 @@ fn main() {
                 .unwrap(),
         );
     }
-    for (size, expected) in [(45, &b"-FAIL-"[..]), (48, b"")] {
-        FAIL.set(size);
-        assert_eq!(public_key_text(&[0; 32], &mut [0; 44]), expected);
-        assert_eq!(FAIL.get(), 0);
-    }
-    let mut count = 0;
+    let mut counts = [0; 3];
     for line in lines {
-        check(&line.unwrap());
-        count += 1;
+        counts[check(&line.unwrap())] += 1;
     }
-    assert_eq!(count, 1152);
-    for seed in 0..=255u8 {
+    assert_eq!(counts, [64, 320, 1152]);
+    let mut special = [0; 32];
+    special[..2].copy_from_slice(&[0xfb, 0xff]);
+    let keys = (0..=255u8).map(|seed| std::array::from_fn(|n| seed.wrapping_add(n as u8)));
+    for key in keys.chain([[0; 32], [0xff; 32], special]) {
         let mut out = [0; 44];
-        let key: [u8; 32] = std::array::from_fn(|n| seed.wrapping_add(n as u8));
-        println!(
-            "{}",
-            std::str::from_utf8(public_key_text(&key, &mut out)).unwrap()
-        );
+        public_key_text(&key, &mut out);
+        println!("{}", std::str::from_utf8(&out).unwrap());
     }
 }

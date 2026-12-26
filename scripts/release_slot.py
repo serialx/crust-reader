@@ -20,7 +20,8 @@ from link_map import checked_map
 ROOT = Path(__file__).resolve().parents[1]
 SLOT = Path.home() / "orca/workspaces/crust-reader/release-slot"
 LOCK = Path("/tmp/crust/heavy.lock1")
-CORE = Path.home() / ".platformio"
+DEFAULT_CORE = Path.home() / ".platformio"
+CORE = Path(os.environ.get("CRUST_RELEASE_CORE", DEFAULT_CORE))
 PACKAGES = CORE / "packages"
 PREFIX = str(PACKAGES / "toolchain-riscv32-esp/bin/riscv32-esp-elf-")
 PROFILE = ".pio/build/gh_release"
@@ -140,6 +141,24 @@ def prepare(owner, slot, commit, sdk, packages):
     return record
 
 
+def validate_core():
+    if CORE == DEFAULT_CORE:
+        return
+    for tool in (Path(PREFIX + "gcc"), Path(PREFIX + "g++"), CORE / "penv/bin/pio"):
+        if not tool.is_file() or not os.access(tool, os.X_OK):
+            raise ValueError(f"CRUST_RELEASE_CORE lacks the installed C3 toolchain or PlatformIO: {tool}")
+
+
+@contextmanager
+def core_lock():
+    if CORE == DEFAULT_CORE:
+        yield
+        return
+    with physical(CORE).with_name(CORE.name + ".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
 @contextmanager
 def heavy_lock():
     with LOCK.open("a") as lock:
@@ -156,7 +175,7 @@ def heavy_lock():
         yield
 
 
-def build(out):
+def build_environment(out):
     # Do not inherit another checkout's PIO, compiler, cache or clock overrides.
     # Git can use the user's SSH agent to fetch the pinned JPEGDEC revision.
     inherit = ("HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "SSH_AUTH_SOCK")
@@ -164,8 +183,14 @@ def build(out):
     env.update(PATH=f"/tmp/crust/keep/ccache/bin:{CORE}/penv/bin:{os.environ['PATH']}",
                PWD=str(SLOT), CRUST_CHECK_BUILD="1", CARGO_BUILD_JOBS="3", PYTHONDONTWRITEBYTECODE="1",
                CCACHE_STATSLOG=str(out / "ccache.stats"), PLATFORMIO_BUILD_CACHE_DIR=str(SLOT / ".pio/release-scons"))
+    if CORE != DEFAULT_CORE:
+        env["PLATFORMIO_CORE_DIR"] = str(CORE)
     if not shutil.which("ccache", path=env["PATH"]):
         raise ValueError("ccache required")
+    return env
+
+
+def build(out, env):
     entry = dict(argv=COMMAND)
     start = time.monotonic()
     with (out / "build.log").open("x") as log:
@@ -178,7 +203,7 @@ def build(out):
     return entry
 
 
-def save(out, commit, sdk, packages, entry):
+def save(out, commit, sdk, packages, rustc, entry):
     image = SLOT / PROFILE
     elf, binary = image / "firmware.elf", image / "firmware.bin"
     checked_map(elf, prefix=PREFIX)
@@ -195,7 +220,7 @@ def save(out, commit, sdk, packages, entry):
         if sha(out / name) != hashes[name]:
             raise ValueError(f"copy differs: {name}")
     size, static = binary.stat().st_size, sum(ram.values())
-    manifest = dict(commit=commit, sdk=sdk, root=str(SLOT), package=packages, cost=entry,
+    manifest = dict(commit=commit, sdk=sdk, root=str(SLOT), core=str(CORE), package=packages, rustc=rustc, cost=entry,
                     image_bytes=size, static_ram=static, sha256=hashes)
     (out / "SHA256SUMS").write_text("".join(f"{digest}  {name}\n" for name, digest in hashes.items()))
     (out / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
@@ -205,6 +230,7 @@ def save(out, commit, sdk, packages, entry):
 
 
 def run(revision, out):
+    validate_core()
     if any(key in os.environ for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")):
         raise ValueError("unset Git directory overrides")
     clean(ROOT)
@@ -215,13 +241,17 @@ def run(revision, out):
     if out.exists() or out.is_relative_to(SLOT) or out.is_relative_to(ROOT):
         raise ValueError("use a new output directory outside both worktrees")
     print(f"Waiting for {LOCK} to build {commit}", flush=True)
-    with heavy_lock():
+    # The fixed heavy lock also serializes access to the one release worktree.
+    with core_lock(), heavy_lock():
         clean(ROOT)
         packages = package()
         record = prepare(ROOT, SLOT, commit, sdk, packages)
         out.mkdir(parents=True)
         try:
-            entry = build(out)
+            env = build_environment(out)
+            rustc = subprocess.check_output(["rustc", "--version"], cwd=SLOT / "rust",
+                                            env=dict(env, RUSTUP_AUTO_INSTALL="0"), text=True).strip()
+            entry = build(out, env)
         finally:
             verify(SLOT, commit, sdk)
             state = json.loads(record.read_bytes())
@@ -229,7 +259,7 @@ def run(revision, out):
             record.write_text(json.dumps(state))
         if package() != packages:
             raise ValueError("installed package changed during the build")
-        save(out, commit, sdk, packages, entry)
+        save(out, commit, sdk, packages, rustc, entry)
 
 
 def main():

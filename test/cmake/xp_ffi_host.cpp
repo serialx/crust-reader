@@ -513,6 +513,7 @@ __attribute__((weak)) void xp_native_page_image_log(void*, const XpPageImage*, c
 #include <xp_epub_session.h>
 #include <xp_sleep_sync.h>
 #include <xp_sync_exchange.h>
+#include <xp_theme_tokens.h>
 extern "C" {
 __attribute__((weak)) XpSyncAccount xp_extension_account(void) { std::abort(); }
 __attribute__((weak)) void* xp_extension_open(void) { std::abort(); }
@@ -545,18 +546,16 @@ __attribute__((weak)) void xp_exchange_log(uint8_t, int) { std::abort(); }
 extern "C" {
 __attribute__((weak)) bool xp_sleep_sync_lend() { std::abort(); }
 __attribute__((weak)) void xp_sleep_sync_stage(bool) { std::abort(); }
-__attribute__((weak)) void xp_sleep_sync_options(XpSleepSnapshot*) { std::abort(); }
 __attribute__((weak)) void* xp_sleep_sync_local() { std::abort(); }
 __attribute__((weak)) void xp_sleep_sync_missing_metadata() { std::abort(); }
 __attribute__((weak)) void xp_sleep_sync_failed() { std::abort(); }
-__attribute__((weak)) bool xp_sleep_sync_filename() { std::abort(); }
 __attribute__((weak)) const XpClippingTransport* xp_test_clipping_open(void*, XpAppText) { std::abort(); }
 __attribute__((weak)) void xp_test_clipping_close(void*) { std::abort(); }
-__attribute__((weak)) bool xp_sleep_sync_clippings() { std::abort(); }
 }
 extern "C" __attribute__((weak)) const XpDefinitionStorage XP_DEFINITION_STORAGE = {};
 extern "C" __attribute__((weak)) const XpHtmlStorage XP_HTML_STORAGE = {};
 extern "C" __attribute__((weak)) const XpCatalogPhysical XP_CATALOG_PHYSICAL = {};
+extern "C" __attribute__((weak)) XpThemeTokens xp_native_theme_tokens(int16_t) { std::abort(); }
 extern "C" __attribute__((weak)) void xp_native_catalog_window(XpUiRect) { std::abort(); }
 // The plugin catalog and Hub owners are linked from App::create; hosts never open them.
 #include <xp_plugin_physical.h>
@@ -615,7 +614,6 @@ __attribute__((weak)) void xp_opds_cache_failed(const char*) { std::abort(); }
 __attribute__((weak)) void xp_opds_cache_checked(const char*) { std::abort(); }
 extern __attribute__((weak)) const uintptr_t XP_OPDS_HTTP[6] = {};
 __attribute__((weak)) uint32_t xp_reader_sync_request(void*, uint8_t, bool) { std::abort(); }
-__attribute__((weak)) bool xp_history_filename() { std::abort(); }
 __attribute__((weak)) int32_t xp_history_zone(int64_t) { std::abort(); }
 __attribute__((weak)) bool xp_history_write(uint8_t*, size_t) { std::abort(); }
 __attribute__((weak)) void xp_doc_init(void*) { std::abort(); }
@@ -633,7 +631,6 @@ __attribute__((weak)) bool xp_reader_format_clock(uint8_t*, bool) { std::abort()
 __attribute__((weak)) uint16_t xp_reader_battery() { std::abort(); }
 __attribute__((weak)) bool xp_reader_charging() { std::abort(); }
 __attribute__((weak)) int32_t xp_reader_status_offset() { std::abort(); }
-__attribute__((weak)) bool xp_reader_sleep_enabled() { std::abort(); }
 }
 
 // Existing list fixtures provide an in-memory recent store. Storage tests link
@@ -706,7 +703,6 @@ __attribute__((weak)) void xp_book_cache_checked(const char*) { std::abort(); }
 
 // Standalone hosts do not open protected containers. The reader oracle links the real HAL bridge.
 extern "C" {
-__attribute__((weak)) uint64_t xp_content_hash(const uint8_t*, size_t) { std::abort(); }
 __attribute__((weak)) bool xp_content_open(void*, const uint8_t*) { std::abort(); }
 __attribute__((weak)) void xp_content_close(void*) { std::abort(); }
 __attribute__((weak)) void* xp_content_source(XpAppText) { std::abort(); }

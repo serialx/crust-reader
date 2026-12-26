@@ -508,6 +508,8 @@ def scopes(manifests, inputs, files, links):
     fixtures.add("rust/crates/xp-ffi/src/app/catalog/client.rs")
     # share_builtin_tables.py compiles only this encoder for the build host.
     fixtures.add("lib/EpdFont/scripts/train.rs")
+    # The host theme writer emits Installed.h from the production theme facts.
+    fixtures.add("scripts/theme_view.rs")
     production = set(platform_sources(config, files))
     pending = []
     for path in crates:

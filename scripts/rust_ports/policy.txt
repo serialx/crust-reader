@@ -35,7 +35,6 @@ import xp_home_is_open # Inspect a borrowed HalFile.
 import xp_home_size # Query a borrowed HalFile after reading its header.
 import xp_home_seek # Seek a borrowed HalFile.
 import xp_home_read # Read into a call-scoped output buffer.
-import xp_home_rejected # Log the CLIX validation result.
 import xp_home_close # Destroy the owned Home index file.
 import xp_home_ribbon # Consume two arrays of five coordinates before returning.
 import xp_home_mask # Pass the Home corner mask to the locked renderer.
@@ -43,7 +42,6 @@ import xp_home_mask # Pass the Home corner mask to the locked renderer.
 physical xp_reader_format_clock xp_hal_clock_format xp_hal_clock_read # Synchronous RTC read and formatting.
 physical xp_reader_battery xp_hal_power_battery # HAL battery sample.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
-deferred xp_settings_shell_theme_reload R5 # Deferred text settings shell.
 # Stored-pointer contracts. Function patterns are full matches; vtable targets name methods, never whole tables.
 table Runtime _ZZN12_GLOBAL__N_110appRuntimeEvE7runtime XpAppRuntime rust/crates/xp-ffi/include/xp_app.h # App loop runtime; seven zero-initialized slots patched by ActivityManager::begin.
 patch Runtime.render_lock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
@@ -53,7 +51,7 @@ patch Runtime.model_lock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE2_4_F
 patch Runtime.model_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE3_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
 patch Runtime.notify_render _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlvE4_4_FUNEv # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
 patch Runtime.render_unlock _ZZN15ActivityManager5beginERK12XpAppRuntimeENUlPvE_4_FUNES3_ # ActivityManager::begin overwrites this null static slot before xp_app_init; synchronous mutex/task primitive.
-dispatch theme.battery (?:_ZNK9BaseTheme15drawBatteryLeftERK11GfxRenderer4Rectb) _ZTV(?:9BaseTheme|9LyraTheme|16Lyra3CoversTheme|16RoundedRaffTheme) .*15fillBatteryIcon.* # UITheme::setTheme stores one of these four concrete themes; select only the invoked virtual method.
+dispatch theme.battery (?:_ZNK9BaseTheme15drawBatteryLeftERK11GfxRenderer4Rectb) _ZTV(?:9BaseTheme|9LyraTheme|16Lyra3CoversTheme|16RoundedRaffTheme) .*16batteryFillStyle.* # UITheme::setTheme stores one of these four concrete themes; select only the invoked virtual method.
 dispatch panel.selectDriver (?:_ZN7freeink14FreeInkDisplay12selectDriverEv) _ZTVN7freeink15RustPanelDriverE (?:.*17setBackgroundHint.*) # FreeInkDisplay.cpp calls these named _driver methods; default X3 selectDriver installs RustPanelDriver.
 dispatch panel.begin (?:_ZN7freeink14FreeInkDisplay5beginEv) _ZTVN7freeink15RustPanelDriverE (?:.*5begin.*|.*12busyPolarity.*|.*4coCs.*|.*8geometry.*|.*5spiHz.*|.*7spiMiso.*|.*15usesExternalBus.*) # FreeInkDisplay.cpp calls these named _driver methods; default X3 selectDriver installs RustPanelDriver.
 dispatch panel.setInverted (?:_ZN7freeink14FreeInkDisplay11setInvertedEb) _ZTVN7freeink15RustPanelDriverE (?:.*17setBackgroundHint.*) # FreeInkDisplay.cpp calls these named _driver methods; default X3 selectDriver installs RustPanelDriver.
@@ -142,6 +140,7 @@ import xp_native_button_latches # Boot-lifetime loop-task masks and click. No se
 import xp_native_button_layout # Current front mapping, orientation, touch and side layout by value.
 import xp_native_button_power_bound # Power double-click setting and board capability.
 import xp_native_button_probe # One debounced GPIO slot or capacitive state. No poll.
+import xp_native_theme_tokens # Publish once at the measured body height and return the live list and spacing values.
 import xp_native_catalog_window # Physical renderer window refresh only.
 import XP_OPDS_BROWSER # LCP keys and enrolment only. No Rust targets.
 import xp_opds_open # Open a borrowed HalFile with the OPDS origin.
@@ -313,7 +312,6 @@ import freeink_x3_reverse_band # C2 2d962be9, SDK X3BandTransfer borrows the bus
 import freeink_x3_abandon_band # C2 2d962be9, SDK X3BandTransfer isolates the panel and aborts on loss of the admitted font view. No callback or retained argument.
 physical EPUB.display_source xp_display_execute xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 physical Runtime.sleep_enter xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
-physical xp_settings_shell_theme_reload xp_display_execute_source # C2 2d962be9, RustPanelDriver owns panel dispatch. The resident source runs only during its synchronous loan.
 # Definition result presentation. These direct functions do not receive callback parameters.
 import xp_native_dictionary_record_begin # Bind the caller's plan in caller-owned scope storage during synchronous decoration preparation.
 import xp_native_dictionary_record_end # Restore the renderer when the dictionary decoration traversal ends.
@@ -336,7 +334,6 @@ import xp_native_bitmap_seek # Move in the BMP file.
 import xp_native_bitmap_size # Length of the BMP file.
 import xp_native_bitmap_skip # Move forward in the BMP file.
 import xp_native_bitmap_write # Write converted BMP bytes through HalFile.
-owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 import xp_native_menu_forget # Drop the menu source before its command arena is reused or freed.
 import XP_BOOT_VERSION # Static firmware version.
 import XP_BOOT_PRODUCT # Static product name.
@@ -603,7 +600,6 @@ import xp_ko_send # Synchronous KOSync SDK POST or PUT. No retained Rust spans o
 import xp_ko_response # Synchronous KOSync SDK response view. No retained Rust spans or callbacks.
 import xp_ko_end # Synchronous KOSync socket close. No retained Rust spans or callbacks.
 import xp_ko_log # Synchronous KOSync diagnostic. No retained Rust spans or callbacks.
-import xp_history_filename # Borrow the match method from the credential store.
 import xp_history_zone # Read the UTC offset at the recorded start time.
 import xp_history_write # One synchronous append with a spare byte for a torn line. No retained pointer.
 import xp_bookmark_digest # Hash one borrowed XPath into a fixed 16-byte identifier without retaining it.
@@ -613,15 +609,11 @@ import xp_reader_status_offset # Read oriented theme offset for a visible text l
 import xp_reader_format_clock # Format local time into a borrowed nine-byte buffer.
 import xp_reader_battery # Read HAL battery percentage at status commit.
 import xp_reader_charging # Sample USB connection after the battery.
-import xp_reader_sleep_enabled # Read the sleep sync opt-in before the reader exits. No callbacks.
 import xp_sleep_sync_lend # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 import xp_sleep_sync_stage # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
-import xp_sleep_sync_options # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 import xp_sleep_sync_local # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 import xp_sleep_sync_missing_metadata # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 import xp_sleep_sync_failed # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
-import xp_sleep_sync_filename # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
-import xp_sleep_sync_clippings # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
 import XP_XTC_PHYSICAL # XTC progress file release, source identity, display geometry and mapped chapter hints. No Rust targets in the default build.
 # Catalog Details owns the scene and input in Rust. SDK storage stays under the render lock.
@@ -630,10 +622,6 @@ import xp_native_details_operands # Borrow the cover path and the first preview 
 import xp_native_details_bounds # Ask GfxRenderer for the physical crop and stride.
 import xp_native_details_slot # Borrow the attachment slot of the live temporary surface under the render lock.
 import xp_native_details_cover # Decode into Rust-owned rows with a scoped GfxRenderer plane.
-import xp_native_details_placeholder # Draw the placeholder of a missing cover into the recording plan.
-owned xp_native_details_placeholder xp_font_scanning font_runtime # Validate the current glyph target.
-owned xp_native_details_placeholder xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
-owned xp_native_details_placeholder xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 import xp_native_details_surface # Construct the SDK cover path and empty HtmlPages. The page owns the result.
 import xp_native_details_pages # Clear and borrow the preview page storage for synchronous layout.
 import xp_native_details_first # Release all but the first styled preview page.
@@ -859,7 +847,6 @@ physical xp_native_sleep_facts xp_display_capabilities # Query the panel driver 
 physical xp_native_sleep_gray_base xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_execute_source xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # Start the panel grayscale base pass.
 physical xp_native_sleep_normalize xp_display_execute xp_display_execute_source # Restore normal panel polarity.
 physical xp_native_sleep_vcom xp_display_execute xp_display_execute_source # USB-connected panel VCOM refresh.
-owned xp_settings_shell_theme_reload xp_popup_submit ui_plan # The Rust popup layer owns every label and bar of a C++ caller.
 import xp_native_list_scope_begin # Send the renderer calls of one leaf into the plan of a Rust list, under the render lock.
 import xp_native_list_scope_end # Restore the clip and the recorder of the renderer after one leaf of a Rust list.
 import xp_native_header_measure # Read physical font metrics while the renderer is recording.
@@ -916,7 +903,6 @@ import xp_card_zeroed # Synchronous Library HAL or diagnostic leaf. No Rust call
 import xp_card_free # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_error # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_number # Synchronous Library HAL or diagnostic leaf. No Rust callback.
-import xp_card_rejected # Native Library readers and the card share one CLX1 rejection name. No Rust targets.
 import xp_card_info # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_debug # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_sort # Synchronous Library HAL or diagnostic leaf. No Rust callback.
@@ -932,7 +918,6 @@ import xp_book_less # Natural comparison for Files, Viewer and next-label replay
 import xp_book_remove_dir # Book cache HAL or synchronous logging. No Rust callback.
 import xp_book_cache_failure # Book cache HAL or synchronous logging. No Rust callback.
 import xp_book_cache_checked # Book cache HAL or synchronous logging. No Rust callback.
-import xp_content_hash # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
 import xp_content_open # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
 import xp_content_close # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
 import xp_content_source # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
@@ -951,3 +936,19 @@ rustslot ViewerFrame.PresentationRows.popup xp_viewer_popup # Capture a popup wh
 rustslot ViewerFrame.DisplaySource.paint xp_viewer_composed_feed # The display borrows a composed strip until detach.
 rustslot ViewerFrame.DetachedRows.band xp_viewer_recorded_band # Only the recorded viewer lends these complete bands.
 rustslot ViewerFrame.DetachedRows.release xp_viewer_release_rows # Drop the compact detached scene exactly once.
+import xp_end_new # End-page string storage, lock and display services.
+import xp_end_delete # End-page string storage, lock and display services.
+import xp_end_search # End-page string storage, lock and display services.
+import xp_end_error # End-page string storage, lock and display services.
+import xp_end_reserve # End-page string storage, lock and display services.
+import xp_end_name # End-page string storage, lock and display services.
+import xp_end_insert # End-page string storage, lock and display services.
+import xp_end_labels # End-page string storage, lock and display services.
+import xp_end_rows # End-page string storage, lock and display services.
+import xp_end_source # End-page string storage, lock and display services.
+import xp_end_forget # End-page string storage, lock and display services.
+import xp_end_lock # End-page string storage, lock and display services.
+import xp_end_unlock # End-page string storage, lock and display services.
+import xp_end_keys # End-page string storage, lock and display services.
+import xp_end_target # End-page string storage, lock and display services.
+import xp_end_release # End-page string storage, lock and display services.

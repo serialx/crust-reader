@@ -407,6 +407,7 @@ class HomeLimits(unittest.TestCase):
             (dict(direct={**direct, "later": {frame.popups.ABOVE}}), "requests to a shown screen"),
             (dict(direct={**direct, "later": {frame.popups.SUBMIT}}), "callers of the popup entry"),
             (dict(paths={frame.popups.ABOVE: paths[frame.popups.ABOVE][:1]}), "Unmeasured submitter"),
+            (dict(root=self.changed("popup.rs", "refresh: fast,", "refresh: other,")), "popups without options"),
             (dict(root=self.changed("popup.rs", "options: ptr::null(),", "options: other,")), "popups without options"),
             (dict(root=self.changed("BaseTheme.cpp", "bounds, 0, refreshPopup};", "bounds, 0, refreshPopup, other};")), "popups without options"),
         ):

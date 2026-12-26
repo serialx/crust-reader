@@ -1,3 +1,4 @@
+#include <I18nKeys.h>
 #include <WifiCredentialStore.h>
 #include <xp_sleep_network.h>
 
@@ -8,6 +9,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+
+#include "../ui_runtime/popup_app.h"
 
 namespace {
 uint32_t ticks;
@@ -90,7 +93,8 @@ struct {
     return true;
   }
 } powerManager;
-enum { WL_CONNECTED = 1, WIFI_STA, WIFI_ALL_CHANNEL_SCAN, WIFI_CONNECT_AP_BY_SIGNAL, STR_LOADING_POPUP };
+enum { WL_CONNECTED = 1, WIFI_STA, WIFI_ALL_CHANNEL_SCAN, WIFI_CONNECT_AP_BY_SIGNAL };
+constexpr int STR_LOADING_POPUP = static_cast<int>(StrId::STR_LOADING_POPUP);
 int renderer;
 int tr(int id) {
   assert(id == STR_LOADING_POPUP);
@@ -303,6 +307,31 @@ void run(bool plugin, int rows, int success, int level = 20, bool allowed = true
 }  // namespace
 
 int main() {
+  static const auto legacy = appTestLegacy();
+  static auto resources = appTestResources();
+  static const auto runtime = appTestRuntime();
+  static const auto epub = unexpectedEpubLeaves();
+  static XpAppCompatibility compatibility{};
+  static constexpr uint8_t loading[] = "Loading";
+  resources.translate = [](uint16_t id) -> XpAppText {
+    assert(id == STR_LOADING_POPUP);
+#ifndef FROZEN_POPUP
+    tr(id);
+#endif
+    return {loading, sizeof(loading) - 1};
+  };
+  resources.popup_draw = [](XpAppText text) -> XpUiRect {
+    assert(text.data == loading && text.len == sizeof(loading) - 1);
+#ifdef FROZEN_POPUP
+#include "frozen.inc"
+    popup();
+#else
+    GUI.drawPopup(renderer, STR_LOADING_POPUP);
+#endif
+    return {};
+  };
+  const XpAppPlatform platform{&legacy, &resources, &runtime, &epub};
+  assert(xp_app_init(&platform, &compatibility) == XP_APP_OK);
   for (bool plugin : {true, false}) {
     run(plugin, 3, 0);
     run(plugin, 3, 2);

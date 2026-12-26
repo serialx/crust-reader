@@ -178,22 +178,15 @@ pub unsafe extern "C" fn xp_sync_base_url(input: Span, prefix: *mut u8) -> Span 
     Span::new(url)
 }
 
-// The SDK constructs seven strings in place and seeds defaults at the old
-// startup load. The binding lives until their destruction at shutdown. An
-// edit can invalidate every borrowed span, never the slots themselves.
-#[repr(C)]
-pub struct SyncRecord {
-    strings: core::mem::MaybeUninit<[[usize; 6]; 7]>,
-    pub(crate) options: [u8; 6],
-}
-pub(crate) static mut ACCOUNT: SyncRecord = SyncRecord {
-    strings: core::mem::MaybeUninit::uninit(),
-    options: [0; 6],
+mod account;
+pub use account::SyncRecord;
+pub(crate) use account::{
+    capabilities, clippings, filename, history_filename, on_sleep, options, progress, smart,
 };
 
 #[no_mangle]
 pub extern "C" fn xp_ko_storage() -> *mut SyncRecord {
-    &raw mut ACCOUNT
+    &raw mut account::ACCOUNT
 }
 
 pub(crate) mod protocol;

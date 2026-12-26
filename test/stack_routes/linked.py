@@ -393,6 +393,13 @@ def map_leaves(cfg, directory, fields):
     return records
 
 
+def declared_leaf(leaves, field):
+    """map_leaves emits one row per declared word, including reserved fields."""
+    (position, row), = [(i, r) for i, r in enumerate(leaves) if r["field"] == field]
+    require(row["index"] == position, f"{field}: slot does not match declared position {position}")
+    return row
+
+
 def resolved_calls(directory):
     """Direct calls and S3 literal-pool call targets per selected frame."""
     inspection = load_json(directory / "inspection.json")

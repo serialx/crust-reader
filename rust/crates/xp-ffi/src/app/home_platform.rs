@@ -18,7 +18,6 @@ extern "C" {
     fn xp_home_release_parser(parser: *mut c_void);
     fn xp_home_index() -> *mut c_void;
     fn xp_home_close(file: *mut c_void);
-    fn xp_home_rejected(rejection: u8);
     fn xp_home_is_open(file: *mut c_void) -> bool;
     fn xp_home_size(file: *mut c_void) -> u64;
     fn xp_home_seek(file: *mut c_void, at: u32) -> bool;
@@ -74,8 +73,7 @@ pub(super) fn open(_services: &abi::Resources) -> Option<NonNull<c_void>> {
 /// Only the owner may return the file, once, after all reads.
 pub(super) unsafe fn close(_services: &abi::Resources, file: NonNull<c_void>, rejection: u8) {
     if rejection != 0 {
-        // SAFETY: this is the nonzero result from CLIX validation.
-        unsafe { xp_home_rejected(rejection) }
+        crate::library::log::rejected(rejection);
     }
     // SAFETY: the caller transfers ownership back to the native destructor.
     unsafe { xp_home_close(file.as_ptr()) }

@@ -1,7 +1,7 @@
 #[cfg(feature = "app-test")]
 use super::book::with_text;
 use super::{abi, app_abi, EpubSession, ResourceAccess};
-use core::{mem::MaybeUninit, ptr::NonNull};
+use core::mem::MaybeUninit;
 #[cfg(feature = "app-test")]
 use xp_ui::reader::SKIP_HOLD_MS;
 use xp_ui::{
@@ -278,8 +278,8 @@ impl EpubSession {
                 target_os = "none",
                 not(feature = "simple-band-compare")
             ))]
-            super::children::end::handoff(end, self.resources, self.leaves);
-            unsafe { (self.leaves.end_close)(end.as_ptr()) };
+            super::children::end::handoff(end.pointer(), self.resources, self.leaves);
+            unsafe { self.leaves.end_close(end.as_ptr()) };
         }
     }
 
@@ -459,24 +459,10 @@ impl EpubSession {
         if suppressed || !self.end_menu_active() {
             return false;
         }
-        use abi::EndPhase;
-        let end = self.published_end_options().expect("end menu").as_ptr();
-        let mut input = MaybeUninit::uninit();
-        let mut frame = MaybeUninit::<abi::XpEpubEndInput>::uninit();
-        let raw = frame.as_mut_ptr();
-        let access = self.leaves.end_input;
-        // The published widget lives through dispatch. Lock initializes the loan;
-        // finish unlocks before haptics and lends its path until navigation copies it.
-        let action = unsafe {
-            self.leaves.input_snapshot(input.as_mut_ptr());
-            access(end, EndPhase::Lock, raw);
-            (*raw).result = (*raw).loan.update(input.assume_init());
-            access(end, EndPhase::Finish, raw);
-            u32::from((*raw).result.action)
-        };
-        let handled = match action {
+        let end = self.published_end_options().expect("end menu");
+        self.leaves.end_action(end, |action, path| match action {
             values::END_OPEN_BOOK => {
-                self.open_reader_path(unsafe { (*raw).path });
+                self.open_reader_path(path);
                 true
             }
             values::END_GO_HOME => {
@@ -493,9 +479,7 @@ impl EpubSession {
                 true
             }
             _ => false,
-        };
-        unsafe { access(end, EndPhase::Release, raw) };
-        handled
+        })
     }
 
     pub(super) fn handle_end_turn(&self, previous: bool, next: bool) -> bool {
@@ -510,7 +494,7 @@ impl EpubSession {
         }
         if self.model(|state| state.base.end_ready) {
             let end = self.published_end_options().expect("ready end options");
-            if unsafe { (self.leaves.end_menu_active)(end.as_ptr()) } != 0 {
+            if self.leaves.end_menu_active(end) {
                 return true;
             }
         }
@@ -526,9 +510,7 @@ impl EpubSession {
     pub(super) fn render_base(&self, access: &ResourceAccess<'_>, render_book: impl FnOnce()) {
         if self.is_at_end() {
             if self.end_options(access).is_none() {
-                let initial = xp_ui::reader_chrome::ListModel::new(0);
-                // The leaf copies the model before returning the fallible handle.
-                let end = NonNull::new(unsafe { (self.leaves.end_open)(&initial) });
+                let end = self.leaves.end_open();
                 self.set_end_options(access, end);
                 if end.is_none() {
                     unsafe {
@@ -543,10 +525,13 @@ impl EpubSession {
             self.render_operation(access, Command::Clear(255));
             let mut presented = false;
             if let Some(end) = self.end_options(access) {
-                let home = unsafe { self.resources.translate(xp_core::i18n::ids::STR_EOB_HOME) };
-                unsafe { (self.leaves.end_load)(end.as_ptr(), self.path().wire(), home) };
+                // SAFETY: render owns the loaded slot and both texts through the call.
+                unsafe {
+                    let home = self.resources.translate(xp_core::i18n::ids::STR_EOB_HOME);
+                    self.leaves.end_load(end.as_ptr(), self.path().wire(), home);
+                }
                 self.mark_end_ready(access);
-                presented = self.present_end(access, end);
+                presented = self.present_end(access, end.pointer());
             }
             if !presented {
                 self.render_operation(access, Command::Display(Refresh::Fast));

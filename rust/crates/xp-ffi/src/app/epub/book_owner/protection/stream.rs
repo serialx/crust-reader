@@ -3,6 +3,7 @@
 //! MinizCompat. The state and 32 KiB history share one fallible allocation.
 extern crate alloc;
 use super::{
+    name,
     platform::{self, File},
     Book, Error, CHUNK,
 };
@@ -109,7 +110,7 @@ impl Book {
         if self.key.length != if wide { 32 } else { 16 } {
             return Err(Error::Key);
         }
-        let hash = platform::hash(path);
+        let hash = name::hash(path);
         let entry = self.directory.find(hash).ok_or(Error::Missing)?;
         if entry.compressed < 32 || entry.compressed % 16 != 0 {
             return Err(Error::Shape);

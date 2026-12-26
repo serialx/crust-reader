@@ -23,7 +23,6 @@ bool subscribed = true;
 std::string emitted;
 int locks = 0;
 
-extern "C" bool xp_history_filename() { return true; }
 extern "C" int32_t xp_history_zone(int64_t start) {
   assert(start == 100);
   return 0;

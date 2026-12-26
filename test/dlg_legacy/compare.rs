@@ -6,14 +6,6 @@ use qr_host::*;
 use std::sync::atomic::Ordering::Relaxed;
 #[path = "../../rust/crates/xp-ffi/src/app/qr.rs"]
 mod qr;
-struct App {
-    resources: &'static Resources,
-}
-fn app() -> Option<App> {
-    Some(App {
-        resources: &RESOURCES,
-    })
-}
 use xp_core::assets::{qr::Version, qr_bitmap_plan};
 
 unsafe extern "C" {

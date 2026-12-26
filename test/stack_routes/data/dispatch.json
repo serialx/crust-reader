@@ -636,8 +636,8 @@
       "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)"
     ]
   },
-  "xp_ffi::app::qr::encode": {
-    "source": "rust/crates/xp-ffi/src/app/qr.rs:29",
+  "xp_ffi::app::qr::fill": {
+    "source": "rust/crates/xp-ffi/src/app/qr.rs:31",
     "targets": [
       "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)"
     ]

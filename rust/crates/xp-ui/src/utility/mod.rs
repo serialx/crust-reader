@@ -9,6 +9,5 @@ pub use view::*;
 #[cfg(test)]
 mod tests;
 
-pub mod options;
 pub mod owner;
 pub mod panel;

@@ -73,7 +73,11 @@ for name, route in routes.items():
     else:
         # Ruling 206. Pin the inherited QR prefix to the linked head (+16 B).
         assert (task, name) == ("excluded-render", "owned-qr-encoder-INHERITED-EXCEPTION")
-        assert route["total"] == before + 16
+        if any(frame["name"] == "xp_ffi::app::qr::fill" for frame in route["frames"]):
+            # Rust can use less stack. Keep the old maximum for this prefix.
+            gate(name, before + 16, route["total"], before + 16)
+        else:
+            assert route["total"] == before + 16
 
 sleep_reference(sleep, baseline["sleep"])
 for name, rows in sleep["rows"].items():

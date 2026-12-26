@@ -85,7 +85,6 @@
 #include "fontIds.h"
 #include "util/HomeButtonInput.h"
 #include "util/PluginEvents.h"
-#include "util/QrUtils.h"
 #include "util/SlideSwitch.h"
 
 const XpParaAllocator* paragraphAllocator();
@@ -1272,10 +1271,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .child_utility_footer = [](XpUiRect clip,
                                  const XpAppText* labels) { drawReaderUtilityFooter(*target, *mapped, clip, labels); },
 #endif
-      .child_qr_encode =
-          [](XpAppText payload, uint8_t version, uint8_t* bitmap, size_t bytes) {
-            return QrUtils::encodeModules(payload.data, payload.len, version, bitmap, bytes);
-          },
+      .child_qr_encode = nullptr,
 #ifdef XP_APP_TEST
       .child_toolbar_icon = [](uint32_t icon, XpUiRect bounds,
                                XpUiRect clip) { drawReaderToolbarIcon(*target, icon, bounds, clip); },

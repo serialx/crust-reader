@@ -31,14 +31,17 @@ impl Drawing<'_> {
         #[allow(unused_mut)]
         let mut bitmap = Buffer::allocate(self.services, abi::MEMORY_DEFAULT, bytes);
         #[cfg(feature = "app-test")]
-        let bits = bitmap
-            .as_ref()
-            .map_or(core::ptr::null_mut(), Buffer::as_ptr);
-        // The encoder initializes the entire packed grid on success. A failed
-        // allocation or encode leaves the background and refresh unchanged.
-        #[cfg(feature = "app-test")]
-        if !unsafe { (self.physical.qr)(abi::Text::from_bytes(payload), version, bits, bytes) } {
-            return;
+        {
+            let Some(encode) = self.physical.qr else {
+                return;
+            };
+            let bits = bitmap
+                .as_ref()
+                .map_or(core::ptr::null_mut(), Buffer::as_ptr);
+            // SAFETY: the fixture borrows the payload and initializes the entire packed grid on success.
+            if !unsafe { encode(abi::Text::from_bytes(payload), version, bits, bytes) } {
+                return;
+            }
         }
         #[cfg(not(feature = "app-test"))]
         if !crate::app::qr::fill(self.services, payload, version, bitmap.as_mut(), bytes) {
@@ -348,6 +351,7 @@ mod replay {
         })
     }
 
+    #[no_mangle]
     unsafe extern "C" fn xp_qr_leaf(
         leaf: *const c_void,
         plan: Raw,

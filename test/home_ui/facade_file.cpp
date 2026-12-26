@@ -1,4 +1,3 @@
-#include <xp_option_input.h>
 #include <xp_ui_home.h>
 
 #include <algorithm>

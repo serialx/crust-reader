@@ -8,7 +8,6 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "test"))
 from reader_lifecycle.extract import definition
-from reader_lifecycle.test_popup_resource import option_modules
 from theme_oracle import parent
 
 
@@ -66,12 +65,11 @@ void SettingsActivity::applyUiSettingChange(uint8_t CrossPointSettings::*) {
         # Exercise the actual push transition and its lock, publication and enter callbacks.
         rust = (test / "theme_push.rs").read_text().replace("APPLICATION_SOURCE",
                   str(ROOT / "rust/crates/xp-ui/src/app/mod.rs"))
-        write("push.rs", rust + option_modules())
+        write("push.rs", rust)
         subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", work / "push.rs",
                         "-o", work / "libpush.a"], check=True)
         exe = work / "theme"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-pthread", "-I", work,
-                        "-include", ROOT / "rust/crates/xp-ffi/include/xp_option_input.h",
                         test / "ThemeReplacement.cpp", work / "libpush.a", "-o", exe], check=True)
         subprocess.run([exe], check=True, timeout=10)
 

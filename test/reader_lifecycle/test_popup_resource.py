@@ -14,29 +14,11 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
-import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT / 'test'))
-from rust_host import rust_link_flags
-
 POPUP = Path('src/components/OptionPopup.h')
 NATIVE = Path('src/activities/reader/RustEpubResources.cpp')
-
-
-def option_modules():
-    """Link the two live option modules into small, standalone Rust probes."""
-    crates = ROOT / 'rust/crates'
-    return f"""
-extern crate self as xp_ui;
-pub mod utility {{
-    #[path = "{crates}/xp-ui/src/utility/options.rs"]
-    pub mod options;
-}}
-#[path = "{crates}/xp-ffi/src/app/options.rs"]
-mod option_input;
-"""
 
 
 def replace_once(text, before, after):
@@ -151,7 +133,7 @@ def run_case(output, name, popup, native, template, compiler, failure=None):
     binary = directory / 'oracle'
     command = [compiler, '-std=c++20', '-O0', '-g', '-UNDEBUG',
                '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
-               '-I', str(ROOT / 'rust/crates/xp-ffi/include'), str(source), *rust_link_flags(), '-o', str(binary)]
+               '-I', str(ROOT / 'rust/crates/xp-ffi/include'), str(source), '-o', str(binary)]
     built = subprocess.run(command, capture_output=True, text=True)
     (directory / 'compile.log').write_text(built.stdout + built.stderr)
     if built.returncode:

@@ -69,6 +69,7 @@ for name, expected in {
 source = work / "routes-candidate.json"
 cfg.data["linked"].update(
     leaf_header=str(DATA / "leaf-offsets.h"),
+    reserved_fields={94: "child_qr_encode"},
     routes_source={"default": str(source)},
     attestations_source={"default": str(work / "attestations-candidate.json")},
 )
@@ -1395,11 +1396,11 @@ for route in spec["routes"].values():
         chain[start:chain.index("xp_native_width")] = [
             help_paint, help_paint + "::{closure#0}", "<xp_ffi::app::abi::Resources>::text_width"]
 qr_modules = "<xp_ffi::app::epub::children::qr::Drawing>::modules"
-qr_encode = "xp_ffi::app::qr::encode"
+qr_encode = "xp_ffi::app::qr::fill"
 qr_allocator = "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)"
 qr_grid = "<xp_core::assets::qr::Grid>::"
 qr_core = "xp_core::assets::qr::"
-# Version::encode and pack are inlined into app::qr::encode. Keep each
+# Version::encode and pack are inlined into app::qr::fill. Keep each
 # original route, including parity multiplication and the two alpha scans.
 qr_paths = {
     "owned-qr-encoder-INHERITED-EXCEPTION": [],
@@ -1420,8 +1421,6 @@ for label, route in spec["routes"].items():
     start = chain.index("<xp_ffi::app::epub::children::qr::Drawing>::paint") + 1
     path = [qr_modules]
     if label != "owned-qr-bitmap-allocation":
-        if "xp_ffi::app::qr::fill" in by_name:
-            path.append("xp_ffi::app::qr::fill")
         path.append(qr_encode)
     if label.endswith("-allocation"):
         path += [qr_allocator] + chain[chain.index("malloc"):]
@@ -1433,7 +1432,7 @@ for label, route in spec["routes"].items():
         path += qr_paths[label]
     chain[start:] = path
     proof["QR encoder"][label] = path
-for caller, source_line in ((qr_modules, "epub/children/qr.rs:32"), (qr_encode, "qr.rs:29")):
+for caller, source_line in ((qr_modules, "epub/children/qr.rs:32"), (qr_encode, "qr.rs:31")):
     att["edges"].append(dict(caller=caller, callee=qr_allocator, kind="typed callback",
                              source="rust/crates/xp-ffi/src/app/" + source_line))
 for route in spec["routes"].values():

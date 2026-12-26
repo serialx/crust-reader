@@ -15,7 +15,7 @@ PARENT = "9a89aaf9df502682ad4812afcd62be74280b31d6183648a2a9e8322d70633b0c"
 sys.path.insert(0, str(ROOT / "test/reader_lifecycle"))
 sys.path.insert(0, str(HERE.parent))
 import sdk_painter
-from test_popup_resource import definition, option_modules, replace_once
+from test_popup_resource import definition, replace_once
 
 
 def extract(build):
@@ -49,15 +49,13 @@ def run(build):
     extract(build)
     rustc = ["rustc", "--edition=2021"]
     loans = build / "libloans.a"
-    probe = build / "widget.rs"
-    probe.write_text(option_modules() + f'#[path = "{HERE.parent}/h4/probe.rs"] mod loans_probe;\n')
     subprocess.run([*rustc, "--crate-type=staticlib", "-Cpanic=abort", "--cfg", "x3",
-                    probe, "-o", loans], check=True)
+                    HERE.parent / "h4/probe.rs", "-o", loans], check=True)
     native = build / "native"
     subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-UNDEBUG", "-DFREEINK_DEVICE_X3=1",
                     "-I", build, "-I", ROOT / "lib/GfxRenderer", "-I", ROOT / "lib/Memory",
                     "-I", ROOT / "rust/crates/xp-ffi/include", "-I", SDK / "include",
-                    "-include", "xp_option_input.h", HERE / "Options.cpp", SDK / "src/FreeInkUI.cpp", loans, "-ldl", "-pthread", "-o", native], check=True)
+                    HERE / "Options.cpp", SDK / "src/FreeInkUI.cpp", loans, "-ldl", "-pthread", "-o", native], check=True)
     rust = build / "rust"
     subprocess.run([*rustc, "-Dwarnings", HERE / "probe.rs", "-o", rust], check=True)
     expected, actual = [subprocess.check_output([exe], encoding="utf-8", timeout=10).splitlines(True)

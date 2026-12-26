@@ -1,4 +1,4 @@
-7529f6988d46fd33b10af6f4b2ef3c1107bb0530b0e9511ab57c17681a3f01fc  rust/crates/xp-ffi/src/app/keyboard/replay.rs
+33c7f379da8877a2ad0407ad3f14ded36def86a7a237c72015ec3e285542d3d5  rust/crates/xp-ffi/src/app/keyboard/replay.rs
 af64610b4091fe70d00a97933bf65ff9147c1556f65b503d1d797ae994252d29  rust/crates/xp-ffi/src/app/keyboard.rs
 fcab4fe308b51ced9de988557dbb39816e88ca8a405ab50765c3f3dc33f377e7  rust/crates/xp-ffi/src/app/scene/list.rs
 fbd45d5b703734908cacf41de968c08be2590f1e5f7976d2e2f37a7ce8c24802  rust/crates/xp-ffi/src/app/presentation_source.rs
@@ -41,8 +41,8 @@ aebab8143a03ce1fe18d176e19ba502e02ae5332cc7e33978dd4be1dfaa151d0  src/components
 e771501f851ec2d42cc2df7418d4e3f6c737d283dfd2a0e7d84a2fcfd9aa5b57  rust/crates/xp-ui/src/network/web.rs
 f00f68b17fd1c1c3b2b00df6c7379cabae5ea5401ef3fae756fd8eb569b290b2  rust/crates/xp-ui/src/network/calibre.rs
 a398dfc50600e38e61206a36ae28804a71673142a6332f0315a3c94249d83bd0  src/components/TransferPresentation.cpp
-f4e9a3fbab6274c807ee2ffa6447245ec59c52cd6e8a56b9366cf49c05d5e492  rust/crates/xp-ffi/src/app/qr.rs
-f1032cc4b6f9b2217922fe9fb7478f59b6e34f67eca0282138d1a3990bbb9b71  rust/crates/xp-ffi/src/assets.rs
+59822dd828a470b7e0f4278d1c40057f9a4239777e39a005e610b8c06fb27d4a  rust/crates/xp-ffi/src/app/qr.rs
+f365d1e27a2cfc38fee68876d4b83fffba117bfff6b5d85531021503c42c89fa  rust/crates/xp-ffi/src/assets.rs
 909d9167f72775debc043fd0c10d95d802a7844c357dc1b82bce296dc32069d7  rust/crates/xp-ffi/src/app/koreader_view.rs
 a260f4601262fed06dbdd59f33120897340bdb42d36ef320fd96f398ab33f8b7  rust/crates/xp-ffi/src/app/koreader_view/replay.rs
 eed0bf8e52cbf5b3ae970883ed4b6cfb5b0519c524a0b323e402ca28aacd91b0  rust/crates/xp-ffi/src/app/ko_settings/paint.rs

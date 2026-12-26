@@ -142,9 +142,9 @@ def inspect(cfg, env, directory):
         require(table["size"] == 4 * fields, f"{env}: leaf table size {table['size']} != {4 * fields}")
         require(".flash.rodata" in table["sections"], f"{env}: leaf table not in rodata")
         leaves = _elf_words(elf.read_bytes(), int(table["address"], 16), fields)
-        require(
-            leaves and len(leaves) == fields and 0 not in leaves, f"{env}: incomplete production leaf table"
-        )
+        require(leaves and len(leaves) == fields, f"{env}: incomplete production leaf table")
+        empty = {i for i, pointer in enumerate(leaves) if pointer == 0}
+        require(empty == set(cfg.raw("linked.reserved_fields", {})), f"{env}: unexpected empty leaf slots {empty}")
         table["leaf_addresses"] = [hex(value) for value in leaves]
     save_json(
         directory / "table-placement.json",
@@ -335,7 +335,12 @@ def map_leaves(cfg, directory, fields):
         set(physical_tables) <= {name for _, name in names}, "configured physical table is not an EPUB leaf"
     )
     records = []
+    reserved = cfg.raw("linked.reserved_fields", {})
     for (index, name), address in zip(names, placement["leaf_addresses"]):
+        if index in reserved:
+            require(name == reserved[index] and int(address, 16) == 0, f"invalid reserved slot {index}: {name}")
+            records.append(dict(index=index, field=name, address=address, reserved=True))
+            continue
         if name in physical_tables:
             record = _physical_table_leaf(
                 cfg, directory, physical_tables[name], name, address, frames, source

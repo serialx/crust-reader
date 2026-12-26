@@ -274,6 +274,26 @@ class PortTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "table size/slot/relocation mismatch"):
             self.run_check()
 
+    def test_reserved_slot_has_no_relocation_or_target(self):
+        self.config["reserved"]["Reader.panel"] = []
+        with self.assertRaisesRegex(ValueError, "table size/slot/relocation mismatch"):
+            self.run_check()
+        self.native = self.native.replace("00000004 00000301 R_RISCV_32 00000000 panel + 0", "")
+        paths, groups, errors = ports.analyse(
+            ports.objects(self.native.splitlines()), self.rust, self.config, self.headers
+        )
+        self.assertFalse(errors)
+        self.assertEqual(groups["Reader"], {"Reader.bidi"})
+        self.assertNotIn(("Reader.panel", "xp_panel"), paths)
+        self.config["patch"]["Reader.panel"] = ["panel"]
+        with self.assertRaisesRegex(ValueError, "cannot have a target"):
+            self.run_check()
+
+    def test_unknown_reserved_slot_fails(self):
+        self.config["reserved"]["Reader.absent"] = []
+        with self.assertRaisesRegex(ValueError, "stale reserved slots"):
+            self.run_check()
+
     def test_missing_and_duplicate_relocations_fail(self):
         original = self.native
         for replacement in ["", "00000000 00000301 R_RISCV_32 00000000 panel + 0"]:

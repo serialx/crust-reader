@@ -1,6 +1,5 @@
 #pragma once
 #include <I18n.h>
-#include <xp_option_input.h>
 
 #include <algorithm>
 #include <atomic>
@@ -90,29 +89,44 @@ class OptionPopup {
 
     const freeink::ui::InputSnapshot snap = touchSnapshotFrom(input);
     if (snap.touchPressed || snap.touchReleased || snap.touchHeld) {
-      const bool ready = uiReady.load();
-      int option = INT32_MIN, pressed = INT32_MIN;
-      bool chrome = false;
-      if (ready) {
-        const auto event = interactions.routePublished(snap);
-        if (event && event.action == ACTION_OPTION) option = event.value;
-        chrome = event && event.action == ACTION_CHROME;
-        if (snap.touchPressed && option == INT32_MIN && !chrome && !(snap.touchReleased && snap.touchX >= 0)) {
+      // Interactions are registered on the render task; only route once the
+      // first render after show() has populated the table (uiReady handshake).
+      if (uiReady) {
+        const freeink::ui::ActionEvent event = interactions.routePublished(snap);
+        if (event && event.action == ACTION_OPTION) {
+          // Tap released on an option: select it, fire, dismiss.
+          selectedIndex = event.value;
+          confirmSelection();
+          haptic_feedback::touchAction();
+          requestUpdate();
+          return true;
+        }
+        if (event && event.action == ACTION_CHROME) {
+          // Taps on the dialog chrome (title, padding) keep the popup open.
+          return true;
+        }
+        if (snap.touchReleased && snap.touchX >= 0) {
+          // Tap released outside the dialog: dismiss without firing. Swipe-end
+          // releases arrive with -1,-1 coords and fall through (no dismiss).
+          active = false;
+          haptic_feedback::touchAction();
+          requestUpdate();
+          return true;
+        }
+        if (snap.touchPressed) {
+          // Touch-down on an option moves the highlight (route() latched the
+          // hit as the active interaction; read it back, no re-hit-testing).
           const int16_t idx = interactions.activeIndex();
           if (idx >= 0) {
-            const auto& hit = interactions.publishedData()[idx];
-            if (hit.action == ACTION_OPTION) pressed = hit.value;
+            const freeink::ui::Interaction& hit = interactions.publishedData()[idx];
+            if (hit.action == ACTION_OPTION && selectedIndex != hit.value) {
+              selectedIndex = hit.value;
+              requestUpdate();
+            }
           }
         }
       }
-      const auto action =
-          xp_option_touch(selectedIndex.load(), ready, snap.touchReleased, snap.touchX >= 0, option, chrome, pressed);
-      if (action.highlight || action.confirm) selectedIndex = action.selected;
-      if (action.confirm) confirmSelection();
-      if (action.dismiss) active = false;
-      if (action.confirm || action.dismiss) haptic_feedback::touchAction();
-      if (action.highlight || action.confirm || action.dismiss) requestUpdate();
-      if (action.consumed) return true;
+      if (!snap.touchReleased || snap.touchX >= 0) return true;
     }
 
     const auto swipe = input.wasSwipe();
@@ -133,20 +147,28 @@ class OptionPopup {
                      const std::function<void()>& requestUpdate) {
     if (!active.load()) return false;
     const int count = static_cast<int>(ownedStrings.size());
-    const auto action = xp_option_buttons(selectedIndex.load(), count, previous, next, confirm, back);
-    if (action.highlight) {
-      selectedIndex.store(action.selected);
+    if (previous) {
+      selectedIndex.store((selectedIndex.load() - 1 + count) % count);
       pendingScroll = 0;
       followSelection = true;
       requestUpdate();
-    } else if (action.confirm) {
+      return true;
+    } else if (next) {
+      selectedIndex.store((selectedIndex.load() + 1) % count);
+      pendingScroll = 0;
+      followSelection = true;
+      requestUpdate();
+      return true;
+    } else if (confirm) {
       confirmSelection();
       requestUpdate();
-    } else if (action.dismiss) {
+      return true;
+    } else if (back) {
       active.store(false);
       requestUpdate();
+      return true;
     }
-    return action.consumed;
+    return true;
   }
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
@@ -179,9 +201,11 @@ class OptionPopup {
   static constexpr freeink::ui::ActionId ACTION_CHROME = 2;
 
   int updateWindow(int selected, int visibleCount, int count) const {
-    const bool follow = followSelection.exchange(false);
-    const int scroll = pendingScroll.exchange(0);
-    firstOption = xp_option_window(firstOption, selected, visibleCount, count, follow, scroll);
+    if (followSelection.exchange(false)) {
+      firstOption = freeink::ui::listTopIndexFor(selected, firstOption, visibleCount, count);
+    }
+    const int scroll = std::clamp(pendingScroll.exchange(0), -count, count);
+    firstOption = std::clamp(firstOption + scroll, 0, count - visibleCount);
     visibleOptions = visibleCount;
     return firstOption;
   }

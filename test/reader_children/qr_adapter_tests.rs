@@ -156,7 +156,7 @@ fn physical() -> Physical {
         list_theme,
         header,
         utility_footer: footer,
-        qr,
+        qr: Some(qr),
         toolbar_icon: icon,
         clear_fonts: clear,
         prewarm_rows: prewarm,

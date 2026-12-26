@@ -124,18 +124,17 @@ pub unsafe extern "C" fn xp_assets_screenshot(
 pub unsafe extern "C" fn xp_assets_qr_plan(
     text: *const u8,
     len: usize,
-    version: Option<&mut u8>,
-    payload_len: Option<&mut usize>,
+    version: *mut u8,
+    payload_len: *mut usize,
 ) -> usize {
-    let (Some(version), Some(payload_len)) = (version, payload_len) else {
-        return 0;
-    };
-    if text.is_null() || len > isize::MAX as usize {
+    if text.is_null() || version.is_null() || payload_len.is_null() || len > isize::MAX as usize {
         return 0;
     }
     let (length, v, bytes) = assets::qr_plan(unsafe { slice::from_raw_parts(text, len) });
-    *version = v;
-    *payload_len = length;
+    unsafe {
+        *version = v;
+        *payload_len = length;
+    }
     bytes
 }
 
@@ -145,15 +144,16 @@ pub unsafe extern "C" fn xp_assets_qr_bitmap(
     len: usize,
     modules: *mut u8,
     capacity: usize,
-    size: Option<&mut u8>,
+    size: *mut u8,
     context: *mut c_void,
     encode: unsafe extern "C" fn(*mut c_void, *const u8, usize, u8, *mut u8) -> bool,
 ) -> bool {
-    let Some(size) = size else { return false };
-    if text.is_null() || modules.is_null() || len > isize::MAX as usize {
+    if text.is_null() || modules.is_null() || size.is_null() || len > isize::MAX as usize {
         return false;
     }
-    *size = 0;
+    unsafe {
+        *size = 0;
+    }
     let text = unsafe { slice::from_raw_parts(text, len) };
     let (text, version, bytes) = assets::qr_bitmap_plan(text);
     if capacity < bytes {
@@ -162,7 +162,9 @@ pub unsafe extern "C" fn xp_assets_qr_bitmap(
     if !unsafe { encode(context, text.as_ptr(), text.len(), version, modules) } {
         return false;
     }
-    *size = version * 4 + 17;
+    unsafe {
+        *size = version * 4 + 17;
+    }
     true
 }
 

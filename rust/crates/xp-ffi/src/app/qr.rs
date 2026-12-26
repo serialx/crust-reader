@@ -9,23 +9,24 @@ unsafe extern "C" {
 }
 
 #[inline(never)]
-unsafe fn encode(
+pub(super) fn fill(
     services: &'static abi::Resources,
     payload: &[u8],
     version: u8,
-    bitmap: *mut u8,
+    bitmap: Option<&mut Buffer>,
     bytes: usize,
 ) -> bool {
-    if bitmap.is_null() {
+    let Some(bitmap) = bitmap else {
         xp_qr_bitmap_failure(bytes);
         return false;
-    }
+    };
     let Some(code) = Version::new(version) else {
         return false;
     };
-    if bytes < code.bitmap() {
+    if bitmap.len() < bytes || bytes < code.bitmap() {
         return false;
     }
+    let bitmap = bitmap.as_ptr();
     let len = code.scratch();
     let Some(work) = Buffer::allocate(services, abi::MEMORY_DEFAULT, len) else {
         xp_qr_scratch_failure(len);
@@ -42,48 +43,4 @@ unsafe fn encode(
         )
     };
     code.encode(payload, output, scratch).is_some()
-}
-
-pub(super) fn fill(
-    services: &'static abi::Resources,
-    payload: &[u8],
-    version: u8,
-    bitmap: Option<&mut Buffer>,
-    bytes: usize,
-) -> bool {
-    let ptr = match bitmap {
-        Some(bits) if bits.len() >= bytes => bits.as_ptr(),
-        Some(_) => return false,
-        None => core::ptr::null_mut(),
-    };
-    // SAFETY: checked the exclusive buffer extent above. Null denotes allocation failure.
-    unsafe { encode(services, payload, version, ptr, bytes) }
-}
-
-/// Compatibility for the C++ catalog and reader table initializers.
-///
-/// # Safety
-/// Text is readable for length bytes. Bitmap is null or exclusively writable
-/// for bytes, disjoint from text. Both loans end on return.
-#[no_mangle]
-pub unsafe extern "C" fn xp_qr_encode(
-    text: *const u8,
-    length: usize,
-    version: u8,
-    bitmap: *mut u8,
-    bytes: usize,
-) -> bool {
-    let Some(app) = super::app() else {
-        return false;
-    };
-    let payload = if length == 0 {
-        &[]
-    } else if text.is_null() {
-        return false;
-    } else {
-        // SAFETY: the two legacy callers pass a borrowed payload of this length.
-        unsafe { core::slice::from_raw_parts(text, length) }
-    };
-    // SAFETY: caller lends bytes of exclusive storage or a null bitmap.
-    unsafe { encode(app.resources, payload, version, bitmap, bytes) }
 }

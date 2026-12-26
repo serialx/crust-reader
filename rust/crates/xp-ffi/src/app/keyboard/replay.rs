@@ -149,10 +149,12 @@ unsafe extern "C" fn xp_keyboard_replay(
     })
 }
 
+#[no_mangle]
 unsafe extern "C" fn xp_keyboard_copy_destroy(copy: Raw) {
     sleep_copy::destroy::<Image>(copy)
 }
 
+#[no_mangle]
 unsafe extern "C" fn xp_keyboard_copy_record(copy: *const c_void, out: Raw) {
     let (copy, image) = sleep_copy::value::<Image>(copy);
     let app = copy.app();

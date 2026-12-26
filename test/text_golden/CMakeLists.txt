@@ -139,6 +139,8 @@ target_link_libraries(ThemeTextPixels PRIVATE xp_ffi_host TextBoardProfiles ${CA
 add_test(NAME RustCaptionPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/caption_pixels.py
   $<TARGET_FILE:ThemeTextPixels> rust-captions)
 add_test(NAME ThemeTextPixels COMMAND ThemeTextPixels)
+add_test(NAME HeaderFamilyPixels COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/ui_header/header_family.py
+  $<TARGET_FILE:ThemeTextPixels>)
 add_test(NAME ThemeCaptionPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/caption_pixels.py
   $<TARGET_FILE:ThemeTextPixels>)
 set(PSRAM_TEXT_PROFILES sticky xteink_x4_pro xteink_x4_classic metalio_eink4 m5stack_paper_mono eego_a4 picco)

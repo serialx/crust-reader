@@ -146,7 +146,20 @@ extern "C" void* heap_caps_aligned_alloc(size_t, size_t, uint32_t);
 
 int profileFontPixels(const char* profile, const char* backend, const char* path);
 
+#include "HeaderFamily.inc"
 int main(int argc, char** argv) {
+  if (argc == 3 && !strcmp(argv[1], "header-family")) {
+    static int chosen;
+    chosen = std::atoi(argv[2]);
+    visitTextProfiles([](TextProfile p) {
+      if (p.width == chosen && (p.width == 800 || p.width == 792)) {
+        header_fixture::run(p);
+        chosen = 0;
+      }
+    });
+    assert(chosen == 0);
+    return 0;
+  }
   if (argc == 3 && !strcmp(argv[1], "rust-captions")) return captionPixels(argv[2], true);
   if (argc == 3 && !strcmp(argv[1], "captions")) return captionPixels(argv[2]);
   if (argc == 4) return profileFontPixels(argv[1], argv[2], argv[3]);

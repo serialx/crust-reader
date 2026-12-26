@@ -5,7 +5,13 @@
 scripted; the release JSON parser and board scanner remain real. The tests compare
 ordered leaf calls, byte hashes, result codes, progress, and formatted diagnostics.
 
-The network/boot suite covers 210 cases plus 3,059 defined version comparisons. It
+The additional `releases.txt.gz` records the 325 generated manifest traces
+from `7f1cb9ca5` with its native selector. To reproduce it, feed the payload
+in `run.py` to that revision’s oracle with the `manifests` argument and
+compress stdout with `gzip.compress(trace, mtime=0)`. These host traces use
+64-bit unsigned sizes. The selector uses the target's native unsigned width.
+
+The network/boot suite covers 212 cases plus 3,059 defined version comparisons. It
 includes chunk boundaries across the image header and board tag, wrong targets,
 empty/truncated transfers, failures before and after writes, verification and boot
 selection failures, repeat checks, progress throttling, and OTA slot selection.

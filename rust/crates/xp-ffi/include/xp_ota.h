@@ -8,22 +8,20 @@ extern "C" {
 // All calls are synchronous. Buffers and contexts are borrowed for the call.
 // State/services must remain valid and exclusive until return. Leaves must not
 // unwind or re-enter; progress may read (but not mutate) the published state.
-// TAG/URL return borrowed NUL-terminated parser strings as uintptr-sized values.
+// PARSER returns a zeroed XpReleaseScratch loan or zero. STORE copies
+// its terminated tag and URL after the synchronous fetch has finished.
 // Diagnostic callbacks may be null (silent); operation/fetch callbacks are required.
 typedef struct {
   size_t size, processed, total;
   bool newer;  // Decision for the last successful check. Failed retries retain it.
 } XpOtaState;
 typedef bool (*XpOtaSink)(void*, const uint8_t*, size_t);
+typedef struct {
+  char tag[32], url[512], pending[512];
+  uint8_t token[2047];
+} XpReleaseScratch;
 typedef enum {
   XP_OTA_PARSER,
-  XP_OTA_FEED,
-  XP_OTA_HAS_TAG,
-  XP_OTA_HAS_FIRMWARE,
-  XP_OTA_TAG,
-  XP_OTA_URL,
-  XP_OTA_SIZE,
-  XP_OTA_ASSET,
   XP_OTA_STORE,
   XP_OTA_PARTITION,
   XP_OTA_BEGIN,

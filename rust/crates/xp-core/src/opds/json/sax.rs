@@ -5,7 +5,7 @@
 use super::{Error, Vec};
 use crate::json::reader::{self, Kind, SliceLexer, StringPolicy};
 
-const TOKEN: usize = 2047;
+pub(crate) const TOKEN: usize = 2047;
 pub(crate) const DEPTH: usize = 32;
 
 pub(crate) trait Events {
@@ -25,31 +25,88 @@ enum Scan {
     Unicode(Kind, usize),
 }
 
+enum Token<'a> {
+    Growing(Vec<u8>),
+    Fixed(&'a mut [u8; TOKEN], usize),
+}
+
+impl Default for Token<'_> {
+    fn default() -> Self {
+        Self::Growing(Vec::new())
+    }
+}
+
+impl Token<'_> {
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Growing(v) => v,
+            Self::Fixed(buf, n) => &buf[..*n],
+        }
+    }
+}
+
+enum Event {
+    Open(bool),
+    Close(bool),
+    Token(Kind),
+}
+
 #[derive(Default)]
-pub(crate) struct Sax {
+pub(crate) struct Sax(Reader<'static>);
+
+impl Sax {
+    #[inline(never)]
+    pub fn write(&mut self, input: &[u8], sink: &mut impl Events) -> Result<(), Error> {
+        self.0.write(input, sink)
+    }
+
+    pub fn finish(&self) -> Result<(), Error> {
+        self.0.finish()
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Reader<'a> {
     scan: Scan,
     value: bool,
     arrays: u32,
     depth: usize,
-    token: Vec<u8>,
+    token: Token<'a>,
     overflow: bool,
     escape: [u8; 6],
     high: Option<u32>,
     error: Option<Error>,
 }
 
-impl Sax {
-    pub fn write(&mut self, input: &[u8], sink: &mut impl Events) -> Result<(), Error> {
+impl<'a> Reader<'a> {
+    pub fn fixed(buf: &'a mut [u8; TOKEN]) -> Self {
+        Self {
+            token: Token::Fixed(buf, 0),
+            ..Self::default()
+        }
+    }
+
+    #[inline(always)]
+    pub fn write(&mut self, mut input: &[u8], sink: &mut impl Events) -> Result<(), Error> {
         if let Some(error) = self.error {
             return Err(error);
         }
-        for &b in input {
-            if let Err(error) = self.step(b, sink) {
+        loop {
+            let result = match self.next(&mut input) {
+                Ok(Some(Event::Open(object))) => {
+                    sink.open(object);
+                    Ok(())
+                }
+                Ok(Some(Event::Close(object))) => sink.close(object),
+                Ok(Some(Event::Token(kind))) => self.emit(kind, sink),
+                Ok(None) => return Ok(()),
+                Err(error) => Err(error),
+            };
+            if let Err(error) = result {
                 self.error = Some(error);
                 return Err(error);
             }
         }
-        Ok(())
     }
 
     // JsonSax does not flush an unfinished scalar at EOF.
@@ -64,10 +121,18 @@ impl Sax {
     }
 
     fn append(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        self.overflow |= self.token.len() + bytes.len() > TOKEN;
+        self.overflow |= self.token.bytes().len() + bytes.len() > TOKEN;
         if !self.overflow {
-            self.token.try_reserve(bytes.len())?;
-            self.token.extend_from_slice(bytes);
+            match &mut self.token {
+                Token::Growing(v) => {
+                    v.try_reserve(bytes.len())?;
+                    v.extend_from_slice(bytes);
+                }
+                Token::Fixed(buf, n) => {
+                    buf[*n..*n + bytes.len()].copy_from_slice(bytes);
+                    *n += bytes.len();
+                }
+            }
         }
         Ok(())
     }
@@ -116,99 +181,112 @@ impl Sax {
 
     fn emit(&mut self, kind: Kind, sink: &mut impl Events) -> Result<(), Error> {
         if !self.overflow {
-            sink.token(kind, &self.token)?;
+            sink.token(kind, self.token.bytes())?;
         }
-        self.token.clear();
+        match &mut self.token {
+            Token::Growing(v) => v.clear(),
+            Token::Fixed(_, n) => *n = 0,
+        }
         self.overflow = false;
         self.scan = Scan::Idle;
         self.value = false;
         Ok(())
     }
 
-    fn step(&mut self, b: u8, sink: &mut impl Events) -> Result<(), Error> {
+    // Keep the scan loop shared across all consumers. A number ends
+    // immediately before its delimiter, which starts the next event.
+    #[inline(never)]
+    fn next(&mut self, input: &mut &[u8]) -> Result<Option<Event>, Error> {
         use Scan::*;
-        match self.scan {
-            Idle => {}
-            Literal(rest, kind) => {
-                if b != rest[0] {
-                    return Err(Error::Invalid);
-                }
-                if rest.len() == 1 {
-                    return self.emit(kind, sink);
-                }
-                self.scan = Literal(&rest[1..], kind);
-                return Ok(());
+        while let Some((&b, rest)) = input.split_first() {
+            if matches!(self.scan, Number)
+                && !matches!(b, b'0'..=b'9' | b'.' | b'-' | b'+' | b'e' | b'E')
+            {
+                return Ok(Some(Event::Token(Kind::Number)));
             }
-            Number => {
-                if matches!(b, b'0'..=b'9' | b'.' | b'-' | b'+' | b'e' | b'E') {
-                    return self.append(&[b]);
+            *input = rest;
+            match self.scan {
+                Idle => {}
+                Literal(rest, kind) => {
+                    if b != rest[0] {
+                        return Err(Error::Invalid);
+                    }
+                    if rest.len() == 1 {
+                        return Ok(Some(Event::Token(kind)));
+                    }
+                    self.scan = Literal(&rest[1..], kind);
+                    continue;
                 }
-                self.emit(Kind::Number, sink)?;
-                // The delimiter belongs to the next token.
-            }
-            String(kind) => {
-                if b == b'\\' {
-                    self.scan = Escape(kind);
-                    return Ok(());
+                Number => {
+                    self.append(&[b])?;
+                    continue;
                 }
-                self.flush_high()?;
-                return if b == b'"' {
-                    self.emit(kind, sink)
-                } else {
-                    self.append(&[b])
-                };
-            }
-            Escape(kind) => {
-                self.escape[..2].copy_from_slice(&[b'\\', b]);
-                if b == b'u' {
-                    self.scan = Unicode(kind, 2);
-                    return Ok(());
+                String(kind) => {
+                    if b == b'\\' {
+                        self.scan = Escape(kind);
+                        continue;
+                    }
+                    self.flush_high()?;
+                    if b == b'"' {
+                        return Ok(Some(Event::Token(kind)));
+                    }
+                    self.append(&[b])?;
+                    continue;
                 }
-                self.scan = String(kind);
-                return self.decode(2);
-            }
-            Unicode(kind, index) => {
-                if !b.is_ascii_hexdigit() {
-                    return Err(Error::Invalid);
-                }
-                self.escape[index] = b;
-                if index == 5 {
+                Escape(kind) => {
+                    self.escape[..2].copy_from_slice(&[b'\\', b]);
+                    if b == b'u' {
+                        self.scan = Unicode(kind, 2);
+                        continue;
+                    }
                     self.scan = String(kind);
-                    return self.decode(6);
+                    self.decode(2)?;
+                    continue;
                 }
-                self.scan = Unicode(kind, index + 1);
-                return Ok(());
+                Unicode(kind, index) => {
+                    if !b.is_ascii_hexdigit() {
+                        return Err(Error::Invalid);
+                    }
+                    self.escape[index] = b;
+                    if index == 5 {
+                        self.scan = String(kind);
+                        self.decode(6)?;
+                        continue;
+                    }
+                    self.scan = Unicode(kind, index + 1);
+                    continue;
+                }
             }
-        }
 
-        let value = self.value || self.arrays & 1 != 0;
-        match b {
-            b'{' | b'[' => {
-                if self.depth == DEPTH {
-                    return Err(Error::Invalid);
+            let value = self.value || self.arrays & 1 != 0;
+            match b {
+                b'{' | b'[' => {
+                    if self.depth == DEPTH {
+                        return Err(Error::Invalid);
+                    }
+                    self.depth += 1;
+                    self.arrays = self.arrays << 1 | u32::from(b == b'[');
+                    self.value = false;
+                    return Ok(Some(Event::Open(b == b'{')));
                 }
-                self.depth += 1;
-                self.arrays = self.arrays << 1 | u32::from(b == b'[');
-                sink.open(b == b'{');
-                self.value = false;
+                b'}' | b']' => {
+                    self.depth = self.depth.saturating_sub(1);
+                    self.arrays >>= 1;
+                    self.value = false;
+                    return Ok(Some(Event::Close(b == b'}')));
+                }
+                b':' | b',' => self.value = b == b':',
+                b'"' => self.scan = String(if value { Kind::String } else { Kind::Key }),
+                b't' if value => self.scan = Literal(b"rue", Kind::Bool(true)),
+                b'f' if value => self.scan = Literal(b"alse", Kind::Bool(false)),
+                b'n' if value => self.scan = Literal(b"ull", Kind::Null),
+                b'-' | b'0'..=b'9' if value => {
+                    self.scan = Number;
+                    self.append(&[b])?;
+                }
+                _ => {}
             }
-            b'}' | b']' => {
-                sink.close(b == b'}')?;
-                self.depth = self.depth.saturating_sub(1);
-                self.arrays >>= 1;
-                self.value = false;
-            }
-            b':' | b',' => self.value = b == b':',
-            b'"' => self.scan = String(if value { Kind::String } else { Kind::Key }),
-            b't' if value => self.scan = Literal(b"rue", Kind::Bool(true)),
-            b'f' if value => self.scan = Literal(b"alse", Kind::Bool(false)),
-            b'n' if value => self.scan = Literal(b"ull", Kind::Null),
-            b'-' | b'0'..=b'9' if value => {
-                self.scan = Number;
-                self.append(&[b])?;
-            }
-            _ => {}
         }
-        Ok(())
+        Ok(None)
     }
 }

@@ -34,7 +34,10 @@ def library(work, text=Path.read_text):
         (APP / "stable_owner.rs").read_text(), "pub(crate) unsafe fn allocate<T>("))
     root = (HERE / "layer.rs").read_text()
     for path in (APP / "presentation_source.rs", APP / "epub/band_geometry.rs", APP / "scene/kept.rs", OVERLAY):
-        (layer / path.name).write_text(text(path).replace("use xp_core::", "use crate::xp_core::"))
+        body = text(path)
+        if path == OVERLAY:
+            body += (HERE.parent / "p23/frozen/record.inc").read_text()
+        (layer / path.name).write_text(body.replace("use xp_core::", "use crate::xp_core::"))
         assert root.count(f'"/{path.name}"') == 1
         root = root.replace(f'"/{path.name}"', f'"{layer / path.name}"')
     (layer / "layer.rs").write_text(root)

@@ -1,19 +1,15 @@
 // Exercise the original and ported hint painters on the same page with a
 // deterministic theme. The only legal differences lie in the final eight bytes.
-#include <xp_ffi.h>
-
 #include <algorithm>
 #include <array>
 #include <cstdio>
 #include <cstring>
 #include <vector>
 
+#include "../viewer_page/Fixture.h"
+
 extern "C" {
-void* xp_test_viewer_page(const XpGlyphTarget*, const int32_t*, bool, bool, uint8_t);
 uint8_t* xp_viewer_page_edge(void*, uint8_t);
-void xp_viewer_page_release(void*);
-bool xp_test_viewer_page_paint(void*, const XpGlyphTarget*, uint8_t);
-bool xp_viewer_hint_next(void*, XpGlyphTarget*, uint8_t);
 }
 
 namespace {
@@ -27,9 +23,9 @@ void draw(XpGlyphTarget& band, bool spill) {
   }
 }
 
-bool original(void* page, void* background, XpGlyphTarget band, int pass, bool spill) {
+bool original(ViewerFixture& fixture, void* background, XpGlyphTarget band, int pass, bool spill) {
   const int panelStride = band.stride;
-  auto* edge = xp_viewer_page_edge(page, pass);
+  auto* edge = xp_viewer_page_edge(fixture.page, pass);
   if (!edge) return false;
   for (int first = 0; first < band.height; first += bandRows) {
     const int count = std::min(bandRows, band.height - first);
@@ -50,9 +46,9 @@ bool original(void* page, void* background, XpGlyphTarget band, int pass, bool s
   return true;
 }
 
-bool port(void* page, void*, XpGlyphTarget band, int pass, bool spill) {
+bool port(ViewerFixture& fixture, void*, XpGlyphTarget band, int pass, bool spill) {
   band.rows = 0;
-  while (xp_viewer_hint_next(page, &band, pass)) {
+  while (fixture.next(fixture.page, &band, pass)) {
     if (!band.rows) return true;
     draw(band, spill);
   }
@@ -73,27 +69,27 @@ int main() {
             band.orientation = orientation;
             Bytes work(stride * bandRows * 2);
             const int32_t area[] = {0, 0, 1, 1};
-            auto* page = xp_test_viewer_page(&band, area, true, absolute, 0);
+            auto page = xp_test_viewer_page(&band, area, true, absolute, 0);
             // This identical page never gets an edge. Painting it yields the
             // original image under the hints, including the partial last band.
-            auto* background = xp_test_viewer_page(&band, area, true, absolute, 0);
-            if (!page || !background) return 1;
+            auto background = xp_test_viewer_page(&band, area, true, absolute, 0);
+            if (!page.page || !background.page) return 1;
             for (int pass = 0; pass < 3; ++pass) {
               Bytes expected;
               for (auto paint : {original, port}) {
                 band.buffer = work.data();
-                if (paint(page, background, band, pass, spill) == spill) return 2;
+                if (paint(page, background.page, band, pass, spill) == spill) return 2;
                 Bytes pixels(stride * height);
                 band.buffer = pixels.data();
                 band.bufferLen = pixels.size();
-                xp_test_viewer_page_paint(page, &band, pass);
+                xp_test_viewer_page_paint(page.page, &band, pass);
                 if (paint == original)
                   expected = pixels;
                 else if (expected != pixels)
                   return 3;
               }
             }
-            xp_viewer_page_release(background);
-            xp_viewer_page_release(page);
+            background.release(background.page);
+            page.release(page.page);
           }
 }

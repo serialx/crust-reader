@@ -359,12 +359,14 @@ impl Page {
         };
         let edge = slice::from_raw_parts(edge.as_ptr(), self.edge_bytes());
         let band = slice::from_raw_parts_mut(target.buffer, target.buffer_len as usize);
-        let rows = edge
-            .as_chunks::<EDGE>()
-            .0
-            .iter()
-            .skip(target.origin_y as usize);
-        for (row, hints) in band.chunks_exact_mut(target.stride as usize).zip(rows) {
+        Self::paint_edges(edge, band, target.origin_y as usize, target.stride as usize);
+    }
+
+    // The decoder and the edge copy can reuse the same stack space.
+    #[inline(never)]
+    fn paint_edges(edge: &[u8], band: &mut [u8], origin: usize, stride: usize) {
+        let rows = edge.as_chunks::<EDGE>().0.iter().skip(origin);
+        for (row, hints) in band.chunks_exact_mut(stride).zip(rows) {
             if let Some(end) = row.last_chunk_mut::<EDGE>() {
                 *end = *hints;
             }
@@ -402,64 +404,12 @@ pub(crate) unsafe extern "C" fn write(page: Raw, op: u32, bytes: *const u8, len:
     (*page.cast::<Page>()).stream(op, bytes)
 }
 #[path = "hints.rs"]
-mod hints;
+pub(super) mod hints;
 
 #[cfg(feature = "picture-oracle")]
 #[path = "../../../../../../test/image_golden/legacy/viewer.rs"]
 mod legacy;
 
-/// # Safety
-/// The renderer lends the exclusive page and two 16-row scratch bands.
-#[no_mangle]
-unsafe extern "C" fn xp_viewer_hint_next(
-    page: &mut Page,
-    band: &mut GlyphTarget,
-    pass: u8,
-) -> bool {
-    // SAFETY: captureHints keeps the render lock and scratch alive until return.
-    hints::next(page, band, pass)
-}
-/// The black and white page below a popup.
-#[export_name = "xp_viewer_page_logical"]
-pub(crate) unsafe extern "C" fn logical(page: Raw, target: &GlyphTarget) -> bool {
-    (*page.cast::<Page>()).paint(target, 0);
-    true
-}
-#[export_name = "xp_viewer_page_release"]
-pub(crate) unsafe extern "C" fn release(page: Raw) {
-    drop(Box::from_raw(page.cast::<Page>()))
-}
-
-/// The page for the hint check in test/text_golden/retained.
 #[cfg(feature = "app-test")]
-#[no_mangle]
-unsafe extern "C" fn xp_test_viewer_page(
-    target: &GlyphTarget,
-    area: &[i32; 4],
-    gray: bool,
-    absolute: bool,
-    packing: u8,
-) -> Raw {
-    let [x, y, width, height] = *area;
-    let area = Area {
-        x,
-        y,
-        width,
-        height,
-    };
-    let packing = [Packing::Levels, Packing::Paper, Packing::Scaled][usize::from(packing)];
-    Page::new(target, area, gray, absolute, packing)
-        .map_or(ptr::null_mut(), |page| Box::into_raw(page).cast())
-}
-#[cfg(feature = "app-test")]
-#[no_mangle]
-unsafe extern "C" fn xp_test_viewer_page_paint(page: Raw, target: &GlyphTarget, pass: u8) -> bool {
-    let page = &*page.cast::<Page>();
-    page.paint(target, pass);
-    page.complete()
-}
-#[cfg(feature = "app-test")]
-#[no_mangle]
-unsafe extern "C" fn xp_test_viewer_page_generation(page: Raw, orientation: u8) -> u32 {
-    (*page.cast::<Page>()).generation(orientation)
-}
+#[path = "../../../../../test/viewer_page.rs"]
+pub(super) mod tests;

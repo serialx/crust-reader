@@ -107,11 +107,10 @@ write(out / children / "guard.rs", (here / "guard.rs").read_text() + "\n" + help
 
 # Use the same extraction helper as the other chrome fixtures. The host HAL
 # only supplies relative grayscale, so the absolute capability is always off.
-util = root / "src/activities/util"
 reader = root / "src/activities/reader"
-hints = (util / "ViewerHints.cpp").read_text()
+hints = (here / "viewer_parent.inc").read_text()
 band = (reader / "DefinitionBand.cpp").read_text()
-parts = [hints[hints.index("namespace {"):hints.rindex("#endif")].replace("mappedInputManager", "mappedInput"),
+parts = [hints.replace("mappedInputManager", "mappedInput"),
          band[band.index("struct DefinitionBand {"):band.rindex("#endif")]]
 # Use the same frozen commit phase as status_readings.cpp. The production
 # sampler now lives in Rust and is excluded from the app-test archive.

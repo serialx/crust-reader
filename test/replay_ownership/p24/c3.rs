@@ -16,6 +16,16 @@ pub mod app {
     }
     pub mod passes;
     pub mod rows;
+    // The host adapter packs a scripted page. On C3 the owner is one
+    // non-null pointer, asserted again for Box<Page> in the linked image.
+    pub mod pages {
+        pub struct Owned(core::ptr::NonNull<u8>);
+        impl Owned {
+            pub fn paint(&self, _: &super::glyph::GlyphTarget) -> bool {
+                false
+            }
+        }
+    }
     pub mod physical {
         pub use super::glyph::GlyphTarget;
         use crate::Raw;

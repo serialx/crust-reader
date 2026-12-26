@@ -3,14 +3,14 @@ use super::*;
 use bands::Loan;
 use xp_ui::{
     boot::view,
-    ffi::{Paint, SceneView},
+    ffi::Paint,
     scene::{Arena, Command},
 };
 #[cfg(not(all(feature = "display-uc8253", target_os = "none")))]
 #[derive(Default)]
 pub(super) struct Loan;
 
-unsafe extern "C" fn valid(_: Raw, h: u32, g: u32) -> u8 {
+extern "C" fn valid(_: Raw, h: u32, g: u32) -> u8 {
     u8::from(g == 1 && matches!(h, view::ERROR | view::HINTS | 11))
 }
 unsafe extern "C" fn resource(
@@ -64,13 +64,7 @@ pub(super) fn paint(id: u16, flags: u8, loan: Loan) -> bool {
         resource_valid: Some(valid),
         resource: Some(resource),
     };
-    let view = SceneView {
-        commands: scene.commands.as_ptr(),
-        command_count: scene.commands.len() as u16,
-        generation: 1,
-        refresh: scene.refresh as u8,
-        ..unsafe { core::mem::zeroed() }
-    };
+    let view = application::scene::wire(&scene);
     unsafe {
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         if resident() {
@@ -84,5 +78,20 @@ pub(super) fn paint(id: u16, flags: u8, loan: Loan) -> bool {
             return true;
         }
         false
+    }
+}
+
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(super) fn confirmation(path: &[u8], selection: u8) -> Option<composed::Composed> {
+    use application::dialog::replay::frame;
+    // SAFETY: the viewer holds the render token and the basename is a suffix of
+    // a terminated path. The frame copies all text before these loans expire.
+    unsafe {
+        let heading = CStr::from_ptr(tr(STR_SET_SLEEP_COVER_CONFIRM).data.cast());
+        let body = CStr::from_ptr(split(path).1.as_ptr().cast());
+        frame::with_frame(heading, body, selection, |scene, labels| {
+            let view = application::scene::wire(scene);
+            composed::Composed::confirmation(&view, labels)
+        })?
     }
 }

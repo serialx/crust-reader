@@ -81,6 +81,7 @@ const XpKeyboardAssets XP_KEYBOARD_ASSETS{
     UI_12_FONT_ID, SMALL_FONT_ID, [] { return fui::lucideArrowBigUpIcon24().data; },
     [] { return fui::lucideDeleteIcon28().data; }, [] { return fui::lucideGlobeIcon24().data; }};
 
+#if !FREEINK_BAND_ONLY || XP_FBF_COMPARE || defined(XP_APP_TEST)
 void KeyboardEntryActivity::paintChrome(GfxRenderer& renderer, const MappedInputManager& mappedInput,
                                         const XpUiCommand& command, XpUiRect clip, XpAppText, const XpAppText* hints) {
   switch (command.resource) {
@@ -95,6 +96,7 @@ void KeyboardEntryActivity::paintChrome(GfxRenderer& renderer, const MappedInput
       break;
   }
 }
+#endif
 
 void* xp_keyboard_launch() {
   auto hardware = makeUniqueNoThrow<KeyboardHardware>();
@@ -111,6 +113,16 @@ void xp_keyboard_snapshot(void*, XpUiKeyboardViewLayout* layout, uint16_t* confi
 void xp_keyboard_text_lock(void* activity, uint8_t acquire) {
   static_cast<KeyboardHardware*>(activity)->textLock(acquire != 0);
 }
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_FBF_COMPARE
+extern "C" int16_t xp_keyboard_sides(uint8_t* theme, bool* edge) {
+  if (gpio.hasTouch()) return 0;
+  *theme = GUI.homeThemeKind();
+  *edge = gpio.hasEdgeSideButtons();
+  return renderer.getScreenWidth();
+}
+#endif
+#if !FREEINK_BAND_ONLY || XP_FBF_COMPARE || defined(XP_APP_TEST)
 void xp_keyboard_chrome(void*, const XpUiCommand* command, XpUiRect clip, XpAppText title, const XpAppText* labels) {
   KeyboardEntryActivity::paintChrome(renderer, mappedInputManager, *command, clip, title, labels);
 }
+#endif

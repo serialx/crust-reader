@@ -89,7 +89,7 @@ add_test(NAME BootSplashPixels COMMAND BootSplashPixels)
 
 # The last native recorder of lists and simple screens, kept as the pixel oracle of the Rust screens.
 set(RECORDER ${REPO_ROOT}/test/replay_ownership/reference/recorder)
-add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/passive_metrics.inc ${CMAKE_CURRENT_BINARY_DIR}/caption_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/list_leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/passive_metrics.inc ${CMAKE_CURRENT_BINARY_DIR}/side_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/caption_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/list_leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
   ${CMAKE_CURRENT_BINARY_DIR}/presentation_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/simple_owners.inc ${CMAKE_CURRENT_BINARY_DIR}/app_keyboard.inc ${CMAKE_CURRENT_BINARY_DIR}/splash_owner.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clock_methods.py ${REPO_ROOT}
           ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
@@ -141,6 +141,14 @@ add_test(NAME RustPassivePixels COMMAND ${PASSIVE_HOST} $<TARGET_FILE:ThemeTextP
 add_custom_target(CaptionHost DEPENDS ${CAPTION_HOST} ${PASSIVE_HOST})
 add_dependencies(ThemeTextPixels CaptionHost)
 target_link_libraries(ThemeTextPixels PRIVATE xp_ffi_host TextBoardProfiles ${CAPTION_HOST})
+set(SIDE_HOST ${CMAKE_CURRENT_BINARY_DIR}/side_pixels)
+add_custom_command(OUTPUT ${SIDE_HOST}
+  COMMAND ${XP_FFI_RUSTC} --edition 2021 -O ${CMAKE_CURRENT_SOURCE_DIR}/side_pixels.rs -o ${SIDE_HOST}
+  WORKING_DIRECTORY ${REPO_ROOT}/rust
+  DEPENDS side_pixels.rs ${UI_SRC}/theme.rs ${UI_SRC}/side.rs ${UI_SRC}/scene.rs)
+add_custom_target(SideHost DEPENDS ${SIDE_HOST})
+add_dependencies(ThemeTextPixels SideHost)
+add_test(NAME RustSidePixels COMMAND ${SIDE_HOST} $<TARGET_FILE:ThemeTextPixels>)
 add_test(NAME RustCaptionPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/caption_pixels.py
   $<TARGET_FILE:ThemeTextPixels> rust-captions)
 add_test(NAME ThemeTextPixels COMMAND ThemeTextPixels)
@@ -333,6 +341,30 @@ if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   add_test(NAME HomeListBands COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/home_band_pixels.py
     ${CMAKE_BINARY_DIR}/home_ui/rust-bins/debug/home-view $<TARGET_FILE:HomeListBands>)
 endif()
+
+add_executable(FrontPixels FrontPixels.cpp SdGlyphGuard.cpp ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
+  ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${REPO_ROOT}/src/components/PreparedHeader.cpp ${REPO_ROOT}/src/components/UiPlanMetrics.cpp
+  ${TEXT_GOLDEN_SOURCES} ${PREPARED_TEXT_SOURCES} ${INSTRUMENTED}/RustUiRenderer.cpp
+  ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
+target_compile_definitions(FrontPixels PRIVATE XP_HOME_BAND_TEST $<TARGET_PROPERTY:ThemeTextPixels,COMPILE_DEFINITIONS>)
+target_include_directories(FrontPixels PRIVATE ${RECORDER} $<TARGET_PROPERTY:ThemeTextPixels,INCLUDE_DIRECTORIES>)
+target_compile_options(FrontPixels PRIVATE $<TARGET_PROPERTY:ThemeTextPixels,COMPILE_OPTIONS>)
+target_link_options(FrontPixels PRIVATE $<TARGET_PROPERTY:ThemeTextPixels,LINK_OPTIONS>)
+set(front_host ${CMAKE_CURRENT_BINARY_DIR}/front)
+set(front_archive ${front_host}/target/${XP_FFI_HOST_TRIPLE}/release/libxp_ffi.a)
+add_custom_target(front_archive_build
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/front_host.py ${REPO_ROOT} ${front_host}
+  COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS
+    CARGO_TARGET_DIR=${front_host}/target ${XP_FFI_HOST_PROFILE} ${XP_FFI_CARGO} build
+    --manifest-path ${front_host}/rust/Cargo.toml -p xp-ffi --release --locked
+    --target ${XP_FFI_HOST_TRIPLE} --features "chapter-test,app-test,sd-font-catalog,display-uc8253,simple-band-compare"
+    ${XP_FFI_HOST_CARGO_ARGS}
+  BYPRODUCTS ${front_archive} VERBATIM)
+add_dependencies(FrontPixels front_archive_build xp_ffi_host_i18n)
+target_sources(FrontPixels PRIVATE $<TARGET_PROPERTY:xp_ffi_host,INTERFACE_SOURCES>)
+target_compile_definitions(FrontPixels PRIVATE XP_FBF_COMPARE=1 XP_FFI_HOST_FAULT_INJECTION)
+target_link_libraries(FrontPixels PRIVATE ${front_archive} TextBoardProfiles)
+add_test(NAME FrontPixels COMMAND FrontPixels)
 
 if(COMMAND xp_test_lanes)
   xp_test_lanes()

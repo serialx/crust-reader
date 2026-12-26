@@ -158,7 +158,7 @@ pub(in crate::app) struct Kept<S> {
     _saved: [Option<S>; LAYERS],
 }
 
-pub(super) trait Plan {
+pub(in crate::app) trait Plan {
     fn bytes(&self) -> usize;
     fn signature(&self, seed: u32) -> u32;
 }
@@ -220,11 +220,11 @@ pub(super) trait Ports {
 
 // An array of plan owners with its element count, as C++ allocated it.
 #[repr(C)]
-struct Slots<P, const N: usize> {
+pub(in crate::app) struct Slots<P, const N: usize> {
     _count: usize,
     plans: [Option<P>; N],
 }
-enum Plans<P> {
+pub(in crate::app) enum Plans<P> {
     None,
     One(Box<Slots<P, 1>>),
     Two(Box<Slots<P, 2>>),
@@ -237,14 +237,14 @@ const _: () = {
 };
 
 impl<P> Plans<P> {
-    fn slots(&self) -> &[Option<P>] {
+    pub(in crate::app) fn slots(&self) -> &[Option<P>] {
         match self {
             Self::None => &[],
             Self::One(s) => &s.plans,
             Self::Two(s) => &s.plans,
         }
     }
-    fn slots_mut(&mut self) -> &mut [Option<P>] {
+    pub(in crate::app) fn slots_mut(&mut self) -> &mut [Option<P>] {
         match self {
             Self::None => &mut [],
             Self::One(s) => &mut s.plans,
@@ -281,6 +281,42 @@ impl<P> Plans<P> {
     }
 }
 
+impl<P: Plan> Plans<P> {
+    #[inline(always)]
+    fn bytes(&self) -> usize {
+        // Keep this query a leaf during detached replay. A slot under
+        // replacement still owns its array entry but has no plan yet.
+        let plan = |slot: &Option<P>| slot.as_ref().map_or(0, Plan::bytes);
+        match self {
+            Self::None => 0,
+            Self::One(one) => array_bytes::<P>(1) + plan(&one.plans[0]),
+            Self::Two(two) => array_bytes::<P>(2) + plan(&two.plans[0]) + plan(&two.plans[1]),
+        }
+    }
+
+    /// Keep the old array until its replacement fits. Release only the plan
+    /// being replaced, then return the budget for its successor.
+    pub(in crate::app) fn replace(&mut self, index: usize, below: usize) -> Result<usize, Refusal> {
+        if index >= LAYERS {
+            return Err(Refusal::Memory);
+        }
+        if self.slots().len() <= index {
+            if below + self.bytes() + array_bytes::<P>(index + 1) > BUDGET {
+                return Err(Refusal::Memory);
+            }
+            // SAFETY: reserve initializes the new array before publishing it.
+            unsafe {
+                self.reserve(index + 1)?;
+            }
+        }
+        self.slots_mut()[index] = None;
+        BUDGET
+            .checked_sub(below + self.bytes())
+            .filter(|bytes| *bytes != 0)
+            .ok_or(Refusal::Memory)
+    }
+}
+
 /// The heap header, the element count and the owners also cost heap.
 const fn array_bytes<P>(slots: usize) -> usize {
     8 + size_of::<usize>() + slots * size_of::<Option<P>>()
@@ -308,15 +344,20 @@ impl<P: Plan> Stack<P> {
         }
     }
 
+    #[inline(always)]
     pub(super) fn bytes(&self) -> usize {
-        let slots = self.plans.slots();
-        let array = if slots.is_empty() {
-            0
-        } else {
-            array_bytes::<P>(slots.len())
-        };
-        let popups: usize = slots.iter().flatten().map(Plan::bytes).sum();
-        usize::from(self.underlay) + self.list.bytes() + array + popups
+        usize::from(self.underlay) + self.list.bytes() + self.plans.bytes()
+    }
+
+    pub(super) fn recorded(list: P, plans: Plans<P>) -> Self {
+        let count = plans.slots().len() as u8;
+        Self {
+            list,
+            plans,
+            count,
+            invert: false,
+            underlay: 0,
+        }
     }
 
     fn popups(&self) -> impl Iterator<Item = Option<&P>> {
@@ -328,6 +369,7 @@ impl<P: Plan> Stack<P> {
     }
 
     /// Paint the list, then each popup in its order.
+    #[inline(always)]
     pub(super) unsafe fn paint(
         &self,
         panel: Panel,
@@ -520,18 +562,9 @@ impl<P: Ports> Frame<P> {
             self.checked = None;
         }
         let stack = &mut self.stack;
-        if stack.plans.slots().len() <= index {
-            // The present array lives until the plans have moved.
-            if stack.bytes() + array_bytes::<P::Plan>(index + 1) > BUDGET {
-                return Err(Refusal::Memory);
-            }
-            stack.plans.reserve(index + 1)?;
-        }
-        stack.plans.slots_mut()[index] = None;
-        let budget = BUDGET
-            .checked_sub(stack.bytes())
-            .filter(|bytes| *bytes != 0)
-            .ok_or(Refusal::Memory)?;
+        let budget = stack
+            .plans
+            .replace(index, stack.list.bytes() + usize::from(stack.underlay))?;
         let plan = self.ports.record(entry, budget, &mut self.partial)?;
         self.stack.plans.slots_mut()[index] = Some(plan);
         Ok(())

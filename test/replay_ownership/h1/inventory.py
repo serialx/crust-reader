@@ -65,7 +65,7 @@ def locks(root):
     for key in sorted(rustslots.keys() - policy["rustslot"].keys()):
         yield f"release only {key}"
     for key in sorted(callbacks | set(policy["callback"])):
-        if re.search(r"splash_|restore_navigation|sleep_capture|replay_publish|screenshot|display_source|band|viewer_prepare|keyboard_rows|"
+        if re.search(r"splash_|restore_navigation|sleep_capture|replay_publish|screenshot|display_source|band|viewer_labels|keyboard_rows|"
                      r"popup_show|toolbar", key):
             yield f"callback {key}"
     for key, targets in sorted(policy["dispatch"].items()):
@@ -286,8 +286,12 @@ EXTRA = {
         r"physical::(?:source|publish|prepare|wrap|actions|forget)\(|paint: Some\(\w+\)",
     ),
     "app/viewer/device/bands.rs": (
-        r"\bSource \{|LabelledSource \{|\breplay_labels\(|xp_native_(?:replay_publish|viewer_prepare)\(|\brows::\w+\((?=page)|\.lend\(",
+        r"\bSource \{|LabelledSource \{|\breplay_labels\(|xp_native_replay_publish\(|\brows::\w+\((?=page)|\.lend\(",
     ),
+    "app/viewer/device/composed.rs": (
+        r"let mut rows = Rows \{|layered::detach_viewer\(|call\(loan.context,|panel::(?:install|detach)\(",
+    ),
+    "app/viewer/device/pages.rs": (r"xp_native_viewer_labels\(|fn xp_viewer_hint_next\(",),
     "app/viewer/device/rows.rs": (
         r"static \w+: Operations = Operations \{|fn (?:white|image)\w*\(|let mut rows = Rows \{|visit\((?=context)",
         r"xp_native_splash_adopt\(",
@@ -577,8 +581,10 @@ def probes():
          "virtual bool newMethod() const; virtual Rect drawPopup"),
         ("popup without its rows", FFI / "app/scene/overlay.rs", "rows: xp_popup_layer_rows,", "rows: other,"),
         ("wrong popup feed", FFI / "app/scene/overlay.rs", "paint: Some(xp_popup_layer_feed)", "paint: None"),
-        ("viewer page without its native frame", FFI / "app/viewer/device/bands.rs",
-         "xp_native_viewer_prepare(op as usize, args)", "true"),
+        ("viewer rows without a painter", FFI / "app/viewer/device/composed.rs",
+         "paint: xp_viewer_paint,", "paint: other,"),
+        ("viewer page without its frame", FFI / "app/viewer/device/bands.rs",
+         "f.lend(Some(&mut self.popups), loan)", "true"),
         ("kept screen without its rebuild", FFI / "app/wifi/kept.rs", "rows: xp_wifi_kept_rows,", "rows: other,"),
         ("kept menu without its release", FFI / "app/network_modes/kept.rs",
          "destroy: xp_modes_kept_destroy,", "destroy: other,"),

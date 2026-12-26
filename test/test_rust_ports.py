@@ -135,7 +135,7 @@ class PortTests(unittest.TestCase):
             directory / "fbf-compare.policy",
             release,
             {
-                "xp_native_dialog_begin",
+                "xp_confirmation_freeze",
                 "xp_native_screen_mark",
                 "xp_native_screen_keep",
             },

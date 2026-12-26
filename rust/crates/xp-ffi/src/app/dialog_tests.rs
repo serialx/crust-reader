@@ -820,6 +820,22 @@ fn confirmation_replay_borrows_labels_without_a_live_dialog() {
             body_y(&commands[..usize::from(scene.command_count)]),
             three_lines + 20
         );
+        // Compare every command, interaction and refresh with the previous
+        // caller-owned scene. The test translator returns "label" for both buttons.
+        for body in [c"one", c"one\ntwo\nthree", c""] {
+            let old = [c"Set?", body, c"label", c"label"].map(core::ffi::CStr::as_ptr);
+            assert_eq!(replay(&old, &mut scene), 1);
+            let check = |selection| {
+                dialog::replay::frame::with_frame(c"Set?", body, selection, |next, _| {
+                    next.commands == &commands[..usize::from(scene.command_count)]
+                        && next.interactions == &hits[..usize::from(scene.interaction_count)]
+                        && next.refresh as u8 == scene.refresh
+                        && next.generation == scene.generation
+                })
+            };
+            assert_eq!(check(1), Some(true));
+            assert_eq!(check(0), Some(false));
+        }
         labels[1] = ptr::null();
         assert_eq!(replay(&labels, &mut scene), 0);
     }

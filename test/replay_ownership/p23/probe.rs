@@ -118,6 +118,18 @@ mod app {
             )
         }
     }
+    pub mod dialog {
+        pub mod replay {
+            pub mod frame {
+                pub unsafe fn viewer(heading: *const u8, body: *const u8, selection: u8) -> crate::Raw {
+                    // SAFETY: the scripted viewer borrows both titles for this native trace.
+                    unsafe { super::super::super::startup::replay::xp_native_dialog_begin(
+                        core::ptr::null_mut(), heading, body, selection
+                    ).cast_mut() }
+                }
+            }
+        }
+    }
     pub mod startup {
         pub mod replay {
             use crate::Raw;

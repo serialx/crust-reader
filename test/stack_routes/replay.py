@@ -943,7 +943,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         if viewer.SLOT in slots[REPLAY]:
             # The base below a viewer popup is an image or the confirmation dialog.
             arms[viewer.UNDERLAY] = {one("viewer::prepare(")}
-            freeze[viewer.UNDERLAY] = one("prepareConfirmationFrame(", viewer.FRAME)
+            freeze[viewer.UNDERLAY] = one("xp_confirmation_freeze", viewer.FRAME)
             if page:
                 scene = "viewer::(anonymous namespace)::composeScene("
                 arms[viewer_page.ERROR] = arms[viewer.UNDERLAY]
@@ -1058,7 +1058,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         viewer_bridge, = arms[viewer.UNDERLAY]
         viewer_unused = viewer.packed(direct, viewer_edges)
         edge(viewer.UNDERLAY, paint_rows, "xp_viewer_page_logical", "ListBandPresentation.cpp:217")
-        for painter in [n for n in frames if n.startswith("prepareConfirmationFrame(")
+        for painter in [n for n in frames if n.startswith("xp_confirmation_freeze")
                         and n.endswith("::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")]:
             edge(viewer.UNDERLAY, stamp, painter, "ListBandPresentation.cpp:44")
         require(joined_edges[viewer.UNDERLAY][stamp], "Missing confirmation footer painter")

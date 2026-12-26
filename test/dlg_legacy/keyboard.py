@@ -37,8 +37,8 @@ int main() {
     expected = subprocess.check_output([work / 'legacy'])
     deps = archive.parent / 'deps'
     library = max(deps.glob('libxp_ui-*.rlib'), key=lambda p: p.stat().st_mtime)
-    subprocess.run(['rustc', '--edition=2021', '-Cpanic=abort', HERE / 'keyboard.rs',
-                    '--extern', f'xp_ui={library}', '-L', f'dependency={deps}', '-o', work / 'policy'], check=True)
+    subprocess.run(['rustc', '--edition=2021', '-Cpanic=abort', '-Clto=fat', '-Copt-level=1', HERE / 'keyboard.rs',
+                    '--extern', f'xp_ui={library}', '-L', f'dependency={deps}', '-o', work / 'policy'], cwd=ROOT / 'rust', check=True)
     actual = subprocess.check_output([work / 'policy'])
     assert actual == expected
     assert subprocess.check_output([work / 'policy', 'fault']) != expected

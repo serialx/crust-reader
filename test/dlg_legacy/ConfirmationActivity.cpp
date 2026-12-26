@@ -1,0 +1,57 @@
+#include "ConfirmationActivity.h"
+
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+#include <I18n.h>
+#include <Memory.h>
+#include <xp_dialog.h>
+
+#include <cstring>
+
+#include "activities/reader/RustReaderDrawing.h"
+#include "components/ListBandPresentation.h"
+
+std::unique_ptr<ListBandPresentation> prepareConfirmationFrame(GfxRenderer& renderer, const MappedInputManager& input,
+                                                               const char* heading, const char* body,
+                                                               uint8_t selection) {
+  struct Contents {
+    GfxRenderer& renderer;
+    const MappedInputManager& input;
+    const char* labels[4];
+    const char* text(uint32_t handle) const { return handle >= 1 && handle <= 4 ? labels[handle - 1] : nullptr; }
+  } displayed{renderer, input, {heading, body, tr(STR_CANCEL), tr(STR_CONFIRM)}};
+  struct Arena {
+    XpUiCommand commands[10];
+    XpUiInteraction hits[3];
+  };
+  auto arena = makeUniqueNoThrow<Arena>();
+  if (!arena) return {};
+  XpUiUtilityFacts facts{};
+  sampleUtilityFacts(renderer, input, facts);
+  const XpUiBuffer buffer{arena->commands, arena->hits, 10, 3};
+  XpUiScene scene{};
+  if (!xp_app_confirmation_view(selection, &facts, displayed.labels, &buffer, &scene)) return {};
+  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
+  XpUiPaint bindings{};
+  bindings.context = &displayed;
+  bindings.resource_valid = [](void* p, uint32_t h, uint32_t g) -> uint8_t {
+    return g == 1 && (h == 1001 || static_cast<Contents*>(p)->text(h));
+  };
+  auto freeze = [](void* p, ListBandPresentation& frame, const XpUiCommand& c, XpUiRect clip) {
+    if (c.resource != 1001) {
+      const auto& self = *static_cast<Contents*>(p);
+      return frame.text(c, clip, self.text(c.resource));
+    }
+    return frame.stamp(
+        [](void* p, const XpGlyphTarget*, const XpUiCommand*, XpUiRect clip) {
+          auto& self = *static_cast<Contents*>(p);
+          const char* hints[] = {tr(STR_BACK), tr(STR_SELECT), tr(STR_DIR_UP), tr(STR_DIR_DOWN)};
+          XpAppText labels[4]{};
+          for (unsigned i = 0; i < 4; ++i) labels[i] = {reinterpret_cast<const uint8_t*>(hints[i]), strlen(hints[i])};
+          drawReaderUtilityFooter(self.renderer, self.input, clip, labels);
+        },
+        p, c, clip);
+  };
+  if (!frame || !frame->prepare(bindings, freeze)) return {};
+  return frame;
+}
+#endif

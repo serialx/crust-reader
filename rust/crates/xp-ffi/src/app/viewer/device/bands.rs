@@ -1,5 +1,5 @@
 use super::*;
-use crate::app::startup::replay::xp_native_dialog_begin;
+use crate::app::dialog::replay::frame;
 use application::{
     epub::{replay_labels, ActionLabels, LabelledSource},
     popup::{over_bands, Place},
@@ -91,13 +91,14 @@ pub(super) fn raw<T>(item: &mut T) -> Raw {
 }
 fn confirmation(path: &[u8], selection: u8) -> Option<Composed> {
     unsafe {
-        let frame = xp_native_dialog_begin(
-            ptr::null_mut(),
+        // SAFETY: the viewer holds the render token and the basename is
+        // a suffix of the terminated path. Adopt the returned frame once.
+        let frame = frame::viewer(
             tr(STR_SET_SLEEP_COVER_CONFIRM).data,
             split(path).1.as_ptr(),
             selection,
         );
-        Composed::adopt(frame.cast_mut())
+        Composed::adopt(frame)
     }
 }
 impl Record {

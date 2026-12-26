@@ -610,10 +610,14 @@ pub unsafe extern "C" fn xp_app_test_message_commands(
 pub(super) mod replay {
     use super::{abi, app, native_text, Fonts};
     use core::ffi::{c_char, CStr};
+    #[cfg(test)]
     use xp_ui::{
         ffi::{Buffer, SceneView},
+        utility::{build_scene, Facts},
+    };
+    use xp_ui::{
         scene::Error,
-        utility::{build_scene, view, Facts, Feedback, Screen, State, Texts},
+        utility::{view, Feedback, Screen, State, Texts},
     };
 
     struct Labels<'a> {
@@ -701,11 +705,13 @@ pub(super) mod replay {
         Some(consume(&arena.finish(refresh, 1).ok()?))
     }
 
+    pub(in crate::app) mod frame;
+
     /// # Safety
     /// Four terminated labels and facts live through the call. The disjoint
     /// output scene and its command and hit arrays are exclusively writable.
-    #[no_mangle]
-    pub unsafe extern "C" fn xp_app_confirmation_view(
+    #[cfg(test)]
+    pub unsafe fn xp_app_confirmation_view(
         selected: u8,
         facts: *const Facts,
         labels: *const [*const c_char; 4],

@@ -43,7 +43,7 @@ unsafe fn xp_library_list_filter(
     *out = 2;
     1
 }
-use crate::app::{resources::Text, row_presenter};
+use crate::app::{self as application, resources::Text, row_presenter};
 use core::{ffi::CStr, mem};
 use xp_core::i18n::ids::*;
 use xp_ui::home::library::{self, Facts, State};
@@ -57,16 +57,9 @@ fn label(_: u16) -> abi::Text {
 }
 struct Physical {
     close: unsafe fn(*mut c_void, u8),
-    icon: unsafe fn(*const u8, *mut i16) -> u8,
 }
 fn physical() -> Physical {
-    Physical {
-        close: |_, _| {},
-        icon: |_, width| {
-            unsafe { *width = 32 };
-            4
-        },
-    }
+    Physical { close: |_, _| {} }
 }
 
 #[derive(Default)]

@@ -402,3 +402,14 @@ Keep [leaves.xz](leaves.xz) separate from the big command corpus.
   cover both sides of 48 and 96 bytes. Negative controls include changing a
   key byte, omitting calls, replacing a failure code, saving under the lock,
   changing a write target and dropping a legacy rewrite.
+
+### KOReader credential calls
+
+On the same live binary run `python3 -B test/store_oracle/test_credential_calls.py`.
+The [pin](credential_calls.xz) comes from `50acb5577`. On that revision, write
+`pack(data, result)` to an XZ stream for each `(_, _, data, result)` from
+`test_credential_calls.capture()` in order. It includes 3,607 operations with
+1,940 individual refusals. Only events and result digests leave the private
+comparison. Both keys are present at the chunk boundaries. The tests exchange
+a valid result with its fallback and cover invalid input, an embedded zero,
+failed query, failed decode and a refused migration encode.

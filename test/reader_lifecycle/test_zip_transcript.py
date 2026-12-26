@@ -53,6 +53,20 @@ FROZEN = {
 }
 
 
+def original_requests(data, trace):
+    # For streams the input is loan 2, after the directory scan. Validate
+    # even refused requests, then compare with the parent size in the hash.
+    compressed, = struct.unpack_from('<I', data, 18)
+    expected = min(1024, compressed or 1024)
+    runs = trace.split(b'run ')
+    for i, run in enumerate(runs):
+        if run.startswith((b'1 ', b'2 ')) and b'allocate 2 ' in run:
+            request = f'allocate 2 {expected} '.encode()
+            assert run.count(request) == 1, (expected, run[:250])
+            runs[i] = run.replace(request, b'allocate 2 1024 ')
+    return b'run '.join(runs)
+
+
 def check(name, trace):
     if hashlib.sha256(trace).hexdigest() != FROZEN[name]:
         raise AssertionError(f"{name}: ZIP operation order, diagnostics, result or bytes changed")
@@ -71,6 +85,7 @@ def main(output):
         path.write_bytes(data)
         trace = subprocess.check_output([binary, path], timeout=30)
         (output / (name + '.trace')).write_bytes(trace)
+        trace = original_requests(data, trace)
         check(name, trace)
         # Same events, wrong order. Reject a read before its seek.
         seek = b'seek 0\n'

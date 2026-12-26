@@ -82,13 +82,28 @@ def policy(path, result=None, *, features=(), comparison=False):
         if not reason.strip():
             raise ValueError(f"{path}:{number}: missing reason")
         if kind == "import" and rest:
-            if len(rest) != 1 or rest[0] != "ssd1677-resident":
+            if rest == ["debug-log"] and not comparison:
+                result["debug-log"][key] = []
+            elif rest != ["ssd1677-resident"]:
                 raise ValueError(f"{path}:{number}: unknown conditional import feature")
-            if rest[0] not in features:
+            elif rest[0] not in features:
                 continue
             rest = []
         result[kind][key] = rest
     return result
+
+
+def configure_log_imports(config, build):
+    """Use the same effective log level as the linked Rust archive."""
+    if not config["debug-log"]:
+        return None
+    level = (build / "rust/xp-log-level").read_text().strip()
+    if level not in ("off", "0", "1", "2"):
+        raise ValueError("invalid Rust log level report")
+    if level != "2":
+        for name in config["debug-log"]:
+            del config["import"][name]
+    return level
 
 
 def comparison_policy(path, config, imports, exports):
@@ -727,7 +742,7 @@ def hook_key(args, files, archive, runtime, headers, combined):
     """Hash both the bytes read by the checker and the sources behind the objects."""
     key = hashlib.sha256()
     key.update(json.dumps([str(args.build_dir.resolve()), str(args.source.resolve()),
-                           args.report, args.fbf_compare, args.ssd1677_resident]).encode())
+                           args.report, args.fbf_compare, args.ssd1677_resident, args.log_level]).encode())
     key.update(hashlib.sha256(combined.encode()).digest())
 
     def add(path):
@@ -834,6 +849,7 @@ def main(*, reuse=False):
         if args.build_hook:
             cache.unlink(missing_ok=True)
         config = policy(args.policy, features=("ssd1677-resident",) if args.ssd1677_resident else ())
+        args.log_level = configure_log_imports(config, args.build_dir)
         sys.path.insert(0, str(HERE))
         from c3_jump_layout import check_reach
         from link_map import checked_map
@@ -901,6 +917,10 @@ def main(*, reuse=False):
             ),
             native_runtime,
         )
+        if args.log_level != "2":
+            forbidden = set(config["debug-log"]) & rust[1]
+            if forbidden:
+                raise ValueError(f"debug-log imports compiled with logging below debug: {sorted(forbidden)}")
         if args.fbf_compare:
             excluded = comparison_policy(HERE / "rust_ports/fbf-compare.policy", config, rust[1], rust[0])
         with subprocess.Popen(

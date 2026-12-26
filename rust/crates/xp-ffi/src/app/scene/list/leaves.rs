@@ -120,11 +120,14 @@ extern "C" {
 
 /// The status of this update, for a header that a screen draws itself.
 pub(in crate::app) unsafe fn status(sample: &mut Option<HeaderSample>) -> HeaderSample {
-    *sample.get_or_insert_with(|| {
-        let mut status = HeaderSample::default();
-        xp_native_list_status(&mut status);
-        status
-    })
+    match sample {
+        Some(reading) => *reading,
+        None => {
+            let out = sample.insert(HeaderSample::default());
+            xp_native_list_status(out);
+            *out
+        }
+    }
 }
 
 /// Record what `draw` paints with the native renderer or the theme. The renderer
@@ -273,151 +276,163 @@ pub(in crate::app) unsafe fn header(
     let mut owned;
     let record = matches!(source, Source::Library(..));
     let mut publish = None;
-    let frame = if let Source::Library(hits, first) = source {
+    let mut frame = if let Source::Library(hits, first) = source {
         if first {
             publish = Some((&mut hits.controls, &mut hits.count));
         }
         let p = hits.scratch.as_mut_ptr().cast::<Frame>();
         p.write_bytes(0, 1);
-        &mut *p
+        Some(&mut *p)
     } else {
-        let Some(memory) = crate::app::stable_owner::allocate(|p: *mut Frame| p.write_bytes(0, 1))
-        else {
-            return false;
-        };
-        owned = memory;
-        &mut *owned
+        owned = crate::app::stable_owner::allocate(|p: *mut Frame| p.write_bytes(0, 1));
+        owned.as_deref_mut()
     };
-    let mut fitted = SmallZ::new();
-    let Frame {
-        facts,
-        layout,
-        sample: reading,
-        buf,
-    } = frame;
-    facts.rect = command.rect;
-    *reading = status(sample);
-    let level = xp_ui::header::percent_label(buf, reading.percentage);
-    let clock = reading.clock.split(|&c| c == 0).next().unwrap_or_default();
-    scoped(plan, None, || {
-        xp_native_header_measure(
-            facts,
-            h.title,
-            h.trailing,
-            level.as_ptr(),
-            reading.clock.as_ptr(),
-            h.theme_rect,
-            clip,
-        );
-        facts.prepare(
-            &Content {
-                theme: xp_ui::theme::Theme::installed(kind),
-                title: !h.title.is_null(),
-                trailing: !h.trailing.is_null(),
-                clock: !clock.is_empty(),
-                back: if library {
-                    command.style & 1 != 0
+    // A refused frame never samples the battery. Leave the scope and title
+    // buffer in the painter so the power probe does not carry either one.
+    if let Some(frame) = &mut frame {
+        frame.facts.rect = command.rect;
+        let reading = &mut frame.sample;
+        *reading = status(sample);
+    }
+    frame.is_some_and(
+        #[inline(never)]
+        move |frame| {
+            let mut fitted = SmallZ::new();
+            let Frame {
+                facts,
+                layout,
+                sample: reading,
+                buf,
+            } = frame;
+            let level = xp_ui::header::percent_label(buf, reading.percentage);
+            let clock = reading.clock.split(|&c| c == 0).next().unwrap_or_default();
+            scoped(plan, None, || {
+                xp_native_header_measure(
+                    facts,
+                    h.title,
+                    h.trailing,
+                    level.as_ptr(),
+                    reading.clock.as_ptr(),
+                    h.theme_rect,
+                    clip,
+                );
+                facts.prepare(
+                    &Content {
+                        theme: xp_ui::theme::Theme::installed(kind),
+                        title: !h.title.is_null(),
+                        trailing: !h.trailing.is_null(),
+                        clock: !clock.is_empty(),
+                        back: if library {
+                            command.style & 1 != 0
+                        } else {
+                            h.back
+                        },
+                        search: if library {
+                            command.style & 2 != 0
+                        } else {
+                            h.search
+                        },
+                        library,
+                        refresh: library && command.style & 4 != 0,
+                    },
+                    layout,
+                );
+                let mut title = if h.title.is_null() {
+                    &[][..]
                 } else {
-                    h.back
-                },
-                search: if library {
-                    command.style & 2 != 0
-                } else {
-                    h.search
-                },
-                library,
-                refresh: library && command.style & 4 != 0,
-            },
-            layout,
-        );
-        let mut title = if h.title.is_null() {
-            &[][..]
-        } else {
-            terminated(h.title)
-        };
-        let c = &mut layout.title;
-        // Home may have no saved cut when there is no SD metric session.
-        // The SD path still uses the renderer's glyph probes in text_paint.
-        let fit_bitmap = h.cut.is_null()
-            && !library
-            && !h.back
-            && !title.is_empty()
-            && crate::font_sd::control(app.resources.font_owner.get().cast())
-                .face(c.font)
-                .is_none();
-        if c.rect.w > 0 && c.rect.h > 0 && (!h.cut.is_null() || fit_bitmap) {
-            let Some(line) = home_title(
-                &mut fitted,
-                h.cut.as_mut(),
-                c,
-                facts.generation,
-                title,
-                |s| {
-                    app.resources
-                        .text_width(abi::Text::from_bytes(s), c.font, c.style)
-                },
-            ) else {
-                return false;
-            };
-            c.kind = xp_ui::scene::Kind::Text as u8;
-            title = line;
-        }
-        crate::app::scene::shape(&layout.panel);
-        if layout.rule.rect.h > 0 {
-            crate::app::scene::shape(&layout.rule)
-        }
-        xp_native_header_actions(layout.back, layout.search, layout.refresh, library, record);
-        if layout.trailing.rect.w > 0 && layout.trailing.rect.h > 0 {
-            text_paint::paint(
-                &layout.trailing,
-                clip,
-                abi::Text::from_bytes(terminated(h.trailing)),
-            );
-        }
-        if c.rect.w > 0 && c.rect.h > 0 {
-            text_paint::paint(c, clip, abi::Text::from_bytes(title));
-        }
-        if let Some(rect) =
-            layout.battery(reading.percentage, reading.charging != 0, record, |cmd| {
-                crate::app::scene::shape(&cmd)
-            })
-        {
-            let image = Image {
-                bits: xp_ui::header::BOLT.as_ptr(),
-                rect,
-                width: 5,
-                height: 8,
-                mode: 0,
-                rotation: 0,
-                flags: 2,
-            };
-            let bounds = Clip {
-                left: clip.x.into(),
-                top: clip.y.into(),
-                right: i32::from(clip.x) + i32::from(clip.w),
-                bottom: i32::from(clip.y) + i32::from(clip.h),
-            };
-            xp_ui_plan_image(&mut *plan, &image, bounds, facts.orientation, true);
-        }
-        if layout.level.rect.w > 0 {
-            text_paint::paint(&layout.level, clip, abi::Text::from_bytes(level))
-        }
-        if layout.clock.rect.w > 0 {
-            text_paint::paint(&layout.clock, clip, abi::Text::from_bytes(clock))
-        }
-        if let Some((controls, count)) = publish {
-            *count = 0;
-            let mut slots = controls.iter_mut();
-            layout.hits(facts, |action, rect| {
-                if let Some(slot) = slots.next() {
-                    slot.rect = rect;
-                    slot.action = action;
-                    *count += 1;
+                    terminated(h.title)
+                };
+                let c = &mut layout.title;
+                // Home may have no saved cut when there is no SD metric session.
+                // The SD path still uses the renderer's glyph probes in text_paint.
+                let fit_bitmap = h.cut.is_null()
+                    && !library
+                    && !h.back
+                    && !title.is_empty()
+                    && crate::font_sd::control(app.resources.font_owner.get().cast())
+                        .face(c.font)
+                        .is_none();
+                if c.rect.w > 0 && c.rect.h > 0 && (!h.cut.is_null() || fit_bitmap) {
+                    let Some(line) = home_title(
+                        &mut fitted,
+                        h.cut.as_mut(),
+                        c,
+                        facts.generation,
+                        title,
+                        |s| {
+                            app.resources
+                                .text_width(abi::Text::from_bytes(s), c.font, c.style)
+                        },
+                    ) else {
+                        return false;
+                    };
+                    c.kind = xp_ui::scene::Kind::Text as u8;
+                    title = line;
                 }
-            });
-        }
-        true
-    })
+                crate::app::scene::shape(&layout.panel);
+                if layout.rule.rect.h > 0 {
+                    crate::app::scene::shape(&layout.rule)
+                }
+                xp_native_header_actions(
+                    layout.back,
+                    layout.search,
+                    layout.refresh,
+                    library,
+                    record,
+                );
+                if layout.trailing.rect.w > 0 && layout.trailing.rect.h > 0 {
+                    text_paint::paint(
+                        &layout.trailing,
+                        clip,
+                        abi::Text::from_bytes(terminated(h.trailing)),
+                    );
+                }
+                if c.rect.w > 0 && c.rect.h > 0 {
+                    text_paint::paint(c, clip, abi::Text::from_bytes(title));
+                }
+                if let Some(rect) =
+                    layout.battery(reading.percentage, reading.charging != 0, record, |cmd| {
+                        crate::app::scene::shape(&cmd)
+                    })
+                {
+                    let image = Image {
+                        bits: xp_ui::header::BOLT.as_ptr(),
+                        rect,
+                        width: 5,
+                        height: 8,
+                        mode: 0,
+                        rotation: 0,
+                        flags: 2,
+                    };
+                    let bounds = Clip {
+                        left: clip.x.into(),
+                        top: clip.y.into(),
+                        right: i32::from(clip.x) + i32::from(clip.w),
+                        bottom: i32::from(clip.y) + i32::from(clip.h),
+                    };
+                    xp_ui_plan_image(&mut *plan, &image, bounds, facts.orientation, true);
+                }
+                if layout.level.rect.w > 0 {
+                    text_paint::paint(&layout.level, clip, abi::Text::from_bytes(level))
+                }
+                if layout.clock.rect.w > 0 {
+                    text_paint::paint(&layout.clock, clip, abi::Text::from_bytes(clock))
+                }
+                if let Some((controls, count)) = publish {
+                    *count = 0;
+                    let mut slots = controls.iter_mut();
+                    layout.hits(facts, |action, rect| {
+                        if let Some(slot) = slots.next() {
+                            slot.rect = rect;
+                            slot.action = action;
+                            *count += 1;
+                        }
+                    });
+                }
+                true
+            })
+        },
+    )
 }
 
 #[inline(never)]

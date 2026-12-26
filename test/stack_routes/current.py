@@ -911,7 +911,21 @@ def qualify(spec, functions, blocks, att, work, proof):
                     # pop's closure reached the keyboard owner through deliver_result.
                     chain[i:i+1] = [] if chain[i+1] == DELIVER else [DELIVER]
                     proof.setdefault("inlined keyboard result closure", []).append(label)
+    charge_header_paint(spec["routes"], functions)
     return opds_input
+
+
+def charge_header_paint(routes, functions):
+    """Both ordinary and Library headers borrow the plan inside the scoped painter."""
+    head, measure = list_frame.HEADER
+    if head not in functions:
+        return
+    painter = list_frame.header_painter(lambda n: {c["name"] for c in functions[n]["calls"]})
+    for route in routes.values():
+        chain = route["segments"]
+        for i in range(len(chain) - 1, 0, -1):
+            if chain[i-1] == head and chain[i] in (measure, TEXT_PAINT + "paint", "xp_native_header_actions"):
+                chain.insert(i, painter)
 
 
 def rebind_hints(chain, blocks):

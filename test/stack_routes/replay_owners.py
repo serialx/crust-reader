@@ -223,7 +223,7 @@ def exclusion(chain, mode, target):
         # driver.rs:72-105 and main.cpp:471-486 deliver BEFORE exit.
         # Only the SD error returns before subscription discovery (main.cpp:
         # 963-967,1000, ActivityManager.cpp:171-176). PluginEventIo.cpp:48,
-        # plugin.rs:508-533 and plugin/drain.rs:73-87 require a subscriber.
+        # plugin.rs mask_for and plugin/drain.rs:72-91 require a subscriber.
         if target == "xp_message_replay":
             return "sd-error-before-subscriptions"
         return None

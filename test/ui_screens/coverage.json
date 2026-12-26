@@ -1499,6 +1499,7 @@
         "rust/crates/xp-ffi/src/plugin/catalog/credentials.rs",
         "rust/crates/xp-ffi/src/plugin/catalog/discovery.rs",
         "rust/crates/xp-ffi/src/plugin/drain.rs",
+        "rust/crates/xp-ffi/src/plugin/drain/io.rs",
         "rust/crates/xp-ffi/src/plugin/bytes.rs",
         "rust/crates/xp-ffi/src/plugin/delivery.rs",
         "src/util/PluginLocationIo.cpp",

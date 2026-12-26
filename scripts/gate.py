@@ -166,6 +166,7 @@ class Gate:
 
     def host(self):
         self.command("python3", "-m", "unittest", "discover", "-s", "test", "-p", "test_firmware_stats.py")
+        self.command("python3", "-m", "unittest", "discover", "-s", "test", "-p", "test_gate.py", log="gate-tests.log")
         self.command("node", "--test", "test/firmware_comment.test.js")
         # The capture tools and their case lists. CTest runs only test_theme_repeats.py.
         self.command("python3", "-m", "unittest", "discover", "-s", UI, "-p", "test_*.py", log="ui-screens.log")

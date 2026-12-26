@@ -107,9 +107,10 @@ With `--store` the driver first takes the images of the parent from
 [the store](#the-store) and fails if they are missing. After that the
 default order is
 `format rust idiom host default ports analysis stack boards ui_oracle capture compare heap`.
-The host stage includes the Python and Node firmware statistics tests, the unit
-tests of the capture tools (`test/ui_screens/test_*.py`, which need Pillow) and
-the default CMake/CTest lane. The port check follows the verified link map of the current ELF
+The host stage includes the Python and Node firmware statistics tests,
+[the gate and store tests](../test/test_gate.py), the unit tests of the capture
+tools (`test/ui_screens/test_*.py`, which need Pillow) and the default
+CMake/CTest lane. The port check follows the verified link map of the current ELF
 and uses the same `--ssd1677-resident` option as the
 [default X4 build hook](check_rust_ports_build.py).
 The ports stage also runs [the log guard](check_service_logs.py). Call the
@@ -235,6 +236,10 @@ The key of a capture is:
 - the hash and version of the file that `--gdb` names, also when it is a wrapper;
 - the host type, for example `Darwin-arm64`;
 - `capture.py`, all modules it imports and all repository files that this code names, for example `screens.json`.
+
+The standalone fault tools load the wire plugin and write their own reports.
+They import screenshot helpers from `capture.py`. The capture harness never
+imports those tools. The host stage checks that it stays free of plugin options.
 
 A changed key part is a miss. An entry appears with one rename, and a reader
 checks every file of its copy. A partial, changed or deleted entry is a miss, so

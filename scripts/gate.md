@@ -103,6 +103,37 @@ no sample. The summary counts screens with a common bank on both sides.
 Periodic logging can miss short screens. Collect any required missing samples,
 warm repeats and returns separately and explain losses.
 
+## Measure the cost of checks
+
+Each gate run prints the stages in descending CPU time and saves that table
+in `summary.json` under `cost.stages`. The total wall time sums the timed
+stages, including waits inside a stage. Each command that started has
+`seconds` (wall), `user_seconds`, `sys_seconds`, `cpu_seconds` (user plus
+system) and `peak_rss_bytes`. On macOS and Linux, `wait4` includes the CPU
+of descendants the command waited for. Detached jobs are outside the
+measurement. Stage CPU sums command CPU and excludes the Python driver’s
+own work. Peak RSS is the largest resident set reported for a process,
+so concurrent processes can use more memory together. Failed runs keep
+their partial measurements. A missing executable has no resource sample.
+
+Use [cost.py](cost.py) to compare run directories or their summary files.
+Compare like stages, jobs, cache states and machines. Positive differences
+mean that the second run cost more. Record a completed run once to append
+one JSON line with its revision, result, costs and default image bytes
+(`null` if unmeasured). Runs predating the meter have no CPU data.
+
+```sh
+python3 scripts/cost.py compare "$previous" "$run"
+python3 scripts/cost.py --log /tmp/crust/step-cost.jsonl record "$run"
+python3 scripts/cost.py --log /tmp/crust/unit-times.jsonl -- git diff --check
+```
+
+For hand-run commands, the form with `--` passes through stdout, stderr
+and exit status. It appends one line per invocation, including the argument
+list and exit status. Use commands without secrets or private paths. The
+default log is `cost.jsonl` in the current directory. Use an external
+`--log` to keep the worktree clean. Append operations take a file lock.
+
 ## The store
 
 [gate_store.py](gate_store.py) keeps parent images, their reports and single

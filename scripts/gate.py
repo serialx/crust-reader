@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 
+import cost
 import gate_evidence as evidence
 import gate_store
 import idiom_ratchet
@@ -64,20 +65,6 @@ def slot(paths, owner=None):
         time.sleep(60)
 
 
-def execute(argv, *, capture, **kwargs):
-    # matrix.py starts separate capture and emulator processes. Stop the entire
-    # group before the slot becomes available to another worker.
-    if not capture:
-        return subprocess.run(argv, **kwargs).returncode
-    with subprocess.Popen(argv, start_new_session=True, **kwargs) as process:
-        try:
-            return process.wait()
-        except KeyboardInterrupt:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
-            raise
-
-
 class Gate:
     def __init__(self, args):
         self.args = args
@@ -108,10 +95,9 @@ class Gate:
             with contextlib.ExitStack() as files:
                 stream = files.enter_context((self.out / log).open("wb"))
                 stdout = files.enter_context((self.out / output).open("wb")) if output else stream
-                code = execute(entry["argv"], capture=emulator, cwd=cwd,
-                               stdout=stdout, stderr=stream,
-                               env={**os.environ, **self.env, **entry["environment"]})
-                entry["exit_status"] = code
+                code = cost.execute(entry["argv"], entry=entry, capture=emulator, cwd=cwd,
+                                    stdout=stdout, stderr=stream,
+                                    env={**os.environ, **self.env, **entry["environment"]})
                 if code:
                     raise RuntimeError(f"exit {code}, see {log}")
         finally:
@@ -462,7 +448,11 @@ def main():
     args.out.mkdir(parents=True)
     gate = Gate(args)
     with exclusive(Path(".pio/gate.lock")):
-        return gate.run(names)
+        try:
+            return gate.run(names)
+        finally:
+            cost.finish(gate.summary)
+            gate.save()
 
 
 if __name__ == "__main__":

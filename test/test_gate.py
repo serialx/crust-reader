@@ -106,6 +106,12 @@ class GateTests(unittest.TestCase):
         command, = stage["commands"]
         self.assertEqual(command["argv"][:3], ["cargo", "test", "--locked"])
         self.assertEqual(command["exit_status"], 17)
+        self.assertGreater(command["peak_rss_bytes"], 0)
+        self.assertAlmostEqual(command["cpu_seconds"], command["user_seconds"] + command["sys_seconds"], places=5)
+        table = evidence.read(self.out / "summary.json")["cost"]
+        self.assertEqual([row["stage"] for row in table["stages"]], ["rust"])
+        self.assertEqual(table["cpu_seconds"], command["cpu_seconds"])
+        self.assertIn("CPU s", result.stdout)
         self.assertEqual((self.out / command["log"]).read_text(), "failed\n")
         self.assertEqual(stages["host"]["result"], "not_run")
 

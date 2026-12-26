@@ -36,6 +36,25 @@ fn compare(text: &[u8], version: u8) {
     assert!(expected != actual);
 }
 fn main() {
+    let fixtures = std::fs::read(std::env::args().nth(1).unwrap()).unwrap();
+    let mut rest = fixtures.as_slice();
+    let mut cases = 0;
+    while !rest.is_empty() {
+        let version = rest[0];
+        let len = u32::from_le_bytes(rest[1..5].try_into().unwrap()) as usize;
+        let (text, tail) = rest[5..].split_at(len);
+        let (payload, v, n) = qr_bitmap_plan(text);
+        assert_eq!(version, v);
+        let code = Version::new(v).unwrap();
+        let mut actual = vec![0; n];
+        code.encode(payload, &mut actual, &mut vec![0; code.scratch()])
+            .unwrap();
+        assert!(actual == tail[..n]);
+        rest = &tail[n..];
+        cases += 1;
+    }
+    assert!(cases > 0);
+    println!("{cases} public app goldens matched");
     for alphabet in [
         b"0123456789".as_slice(),
         b"AZ09  $%*+-./:XYZ",

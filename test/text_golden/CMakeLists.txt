@@ -173,8 +173,8 @@ endforeach()
 target_sources(ScreenBandChromeX3 PRIVATE
   ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc
   ${RECORDER}/components/ListBandPresentation.cpp ${RECORDER}/util/QrUtils.cpp
-  ${REPO_ROOT}/src/components/UiPlanMetrics.cpp ${REPO_ROOT}/lib/QRCode/src/qrcode.c)
-target_include_directories(ScreenBandChromeX3 BEFORE PRIVATE ${RECORDER} ${REPO_ROOT}/lib/QRCode/src)
+  ${REPO_ROOT}/src/components/UiPlanMetrics.cpp ${REPO_ROOT}/test/dlg_legacy/qrcode.c)
+target_include_directories(ScreenBandChromeX3 BEFORE PRIVATE ${RECORDER} ${REPO_ROOT}/test/dlg_legacy)
 target_compile_definitions(ScreenBandChromeX3 PUBLIC XP_HOME_BAND_TEST TEST_DISPLAY_WIDTH=792 TEST_DISPLAY_HEIGHT=528 PRIVATE APP_OWNER_PIXELS)
 
 if(NOT APPLE)

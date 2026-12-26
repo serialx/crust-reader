@@ -80,14 +80,14 @@ add_custom_command(OUTPUT ${WEB_TARGET}
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepare_web_target.py ${WEB_TARGET}
   DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/WebTarget.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/prepare_web_target.py ${CMAKE_CURRENT_SOURCE_DIR}/web_render_original.inc
-    ${REPO_ROOT}/src/util/QrUtils.cpp ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/CrossPointWebServerActivity.cpp
+    ${REPO_ROOT}/test/dlg_legacy/QrUtils.cpp ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/CrossPointWebServerActivity.cpp
     ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/NetworkUiBinding.h ${REPO_ROOT}/test/web_wire/legacy/src/activities/network/NetworkUiBinding.cpp)
 add_executable(NetworkWebTarget ${WEB_TARGET} ${NETWORK_RENDER_SOURCES}
-  ${REPO_ROOT}/lib/QRCode/src/qrcode.c)
+  ${REPO_ROOT}/test/dlg_legacy/qrcode.c)
 # QRCode 0.0.1 defines bool itself and predates the C23 keywords.
 set_target_properties(NetworkWebTarget PROPERTIES C_STANDARD 17 C_STANDARD_REQUIRED ON)
 target_include_directories(NetworkWebTarget PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}
-  ${REPO_ROOT}/lib/Memory ${REPO_ROOT}/lib/QRCode/src
+  ${REPO_ROOT}/lib/Memory ${REPO_ROOT}/test/dlg_legacy
   ${REPO_ROOT}/test/text_golden $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES>)
 target_compile_definitions(NetworkWebTarget PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS>)
 target_compile_options(NetworkWebTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)

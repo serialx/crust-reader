@@ -207,11 +207,9 @@ pub(in crate::app) unsafe fn qr(
         return;
     }
     let text = CStr::from_ptr(url).to_bytes();
-    let (_, version, bytes) = assets::qr_plan(text);
-    let (payload, _, _) = assets::qr_bitmap_plan(text);
-    let bitmap = Buffer::allocate(services, abi::MEMORY_DEFAULT, bytes);
-    let bits = bitmap.as_ref().map_or(ptr::null_mut(), Buffer::as_ptr);
-    if !(PHYSICAL.qr)(payload.as_ptr(), payload.len(), version, bits, bytes) {
+    let (payload, version, bytes) = assets::qr_bitmap_plan(text);
+    let mut bitmap = Buffer::allocate(services, abi::MEMORY_DEFAULT, bytes);
+    if !crate::app::qr::fill(services, payload, version, bitmap.as_mut(), bytes) {
         return;
     }
     let (Some(bitmap), Some(target)) = (bitmap, target.as_ref()) else {
@@ -239,16 +237,10 @@ pub(in crate::app) unsafe fn qr_modules(
 ) -> Option<(crate::app::resources::Buffer, u8)> {
     use xp_core::assets;
     let (payload, version, bytes) = assets::qr_bitmap_plan(text);
-    let bits =
+    let mut bits =
         crate::app::resources::Buffer::allocate(services, crate::app::abi::MEMORY_DEFAULT, bytes)?;
-    (PHYSICAL.qr)(
-        payload.as_ptr(),
-        payload.len(),
-        version,
-        bits.as_ptr(),
-        bytes,
-    )
-    .then_some((bits, version * 4 + 17))
+    crate::app::qr::fill(services, payload, version, Some(&mut bits), bytes)
+        .then_some((bits, version * 4 + 17))
 }
 
 /// Record encoded modules as one image in the middle of `bounds`. The plan copies them.

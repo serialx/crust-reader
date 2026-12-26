@@ -28,13 +28,20 @@ impl Drawing<'_> {
             return;
         };
         let (payload, version, bytes) = assets::qr_bitmap_plan(text);
-        let bitmap = Buffer::allocate(self.services, abi::MEMORY_DEFAULT, bytes);
+        #[allow(unused_mut)]
+        let mut bitmap = Buffer::allocate(self.services, abi::MEMORY_DEFAULT, bytes);
+        #[cfg(feature = "app-test")]
         let bits = bitmap
             .as_ref()
             .map_or(core::ptr::null_mut(), Buffer::as_ptr);
         // The encoder initializes the entire packed grid on success. A failed
         // allocation or encode leaves the background and refresh unchanged.
+        #[cfg(feature = "app-test")]
         if !unsafe { (self.physical.qr)(abi::Text::from_bytes(payload), version, bits, bytes) } {
+            return;
+        }
+        #[cfg(not(feature = "app-test"))]
+        if !crate::app::qr::fill(self.services, payload, version, bitmap.as_mut(), bytes) {
             return;
         }
         let (Some(bitmap), Some(target)) = (bitmap, unsafe { target.as_ref() }) else {
@@ -352,8 +359,7 @@ mod replay {
         let (Some(app), Some(text)) = (crate::app::app(), text.bytes()) else {
             return false;
         };
-        let encode = app.epub.child_drawing.qr;
-        qr_plan::record(app.resources, encode, plan, command.rect, clip, text)
+        qr_plan::record(app.resources, plan, command.rect, clip, text)
     }
 
     #[inline(never)]

@@ -902,3 +902,15 @@ extern "C" __attribute__((weak)) bool xp_web_sd_open(XpSdFileSlot*, const char*)
 extern "C" __attribute__((weak)) bool xp_web_sd_is_dir(XpSdFileSlot*) { std::abort(); }
 extern "C" __attribute__((weak)) bool xp_web_sd_next(XpSdFileSlot*, XpSdFileSlot*) { std::abort(); }
 extern "C" __attribute__((weak)) size_t xp_web_sd_name(XpSdFileSlot*, char*, size_t) { std::abort(); }
+
+extern "C" {
+__attribute__((weak)) void xp_secret_lock() { std::abort(); }
+__attribute__((weak)) void xp_secret_unlock() { std::abort(); }
+__attribute__((weak)) bool xp_secret_open(uint32_t*) { std::abort(); }
+__attribute__((weak)) uint8_t xp_secret_read(uint32_t, uint8_t*, size_t*) { std::abort(); }
+__attribute__((weak)) void xp_secret_random(uint8_t*) { std::abort(); }
+__attribute__((weak)) bool xp_secret_write(uint32_t, const uint8_t*) { std::abort(); }
+__attribute__((weak)) bool xp_secret_commit(uint32_t) { std::abort(); }
+__attribute__((weak)) void xp_secret_close(uint32_t) { std::abort(); }
+__attribute__((weak)) void xp_secret_unavailable() { std::abort(); }
+}

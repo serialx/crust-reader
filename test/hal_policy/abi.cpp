@@ -4,7 +4,6 @@
 #include <cstdio>
 #include <cstring>
 
-static_assert(sizeof(XpHalSecret) == 33);
 static_assert(sizeof(XpHalLight) == 2);
 static_assert(sizeof(XpHalTilt) == 24);
 static_assert(sizeof(XpHalClock) == 16);
@@ -73,7 +72,7 @@ static void checkCachedClock() {
 int main() {
   checkWakeHold();
   checkCachedClock();
-  assert(!xp_hal_secret(nullptr, nullptr, nullptr));
+  assert(!xp_hal_secret(nullptr));
   assert(!xp_hal_tilt_wake(nullptr, nullptr));
   assert(!xp_hal_tilt_sleep(nullptr, nullptr));
   assert(!xp_hal_power_lock(nullptr, nullptr));

@@ -77,10 +77,6 @@ struct WifiPhysical {
               return static_cast<int32_t>(WiFi.status());
 #endif
             },
-            [](char out[16]) {
-              IPAddress ip = WiFi.localIP();
-              snprintf(out, 16, "%d.%d.%d.%d", ip[0], ip[1], ip[2], ip[3]);
-            },
             []() -> uint8_t { return halClock.isAvailable(); },
             []() -> uint8_t { return halClock.syncFromNTP(); },
             [] { trustedtime::startSync(); }};
@@ -88,7 +84,7 @@ struct WifiPhysical {
 };
 const XpWifiPhysical XP_WIFI_PHYSICAL = WifiPhysical::table();
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
-static_assert(sizeof(XpWifiPhysical) == 68);
+static_assert(sizeof(XpWifiPhysical) == 64);
 #endif
 
 void WifiPhysical::screenFacts(void*, XpUiWifiLayout* out) {

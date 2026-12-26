@@ -40,7 +40,6 @@ unsafe extern "C" {
     fn xp_web_font_log(ctx: *mut c_void, event: u32, a: Span, b: Span, bytes: usize, valid: bool);
     #[cfg(not(target_os = "none"))]
     fn xp_web_plugin_log(ctx: *mut c_void, event: u32, a: Span, b: Span);
-    pub(super) fn xp_web_decode(text: Span, out: *mut u8, capacity: usize) -> i32;
 }
 
 pub(super) fn asset(id: Page) -> config::Asset {
@@ -66,7 +65,7 @@ unsafe extern "C" fn read(p: *mut c_void, field: status::Text, ap: bool) -> Span
         Device => xp_web_board(),
         Ip => {
             let bytes = &mut context(p).ip;
-            let n = routes::xp_web_ip(ap, bytes.as_mut_ptr());
+            let n = crate::web::address(ap, bytes);
             Span::new(&bytes[..n])
         }
     }
@@ -196,7 +195,7 @@ fn plugins() -> plugins::Plugins {
         find,
         #[cfg(not(target_os = "none"))]
         read: oracle::manifest,
-        decode: xp_web_decode,
+        decode: rpc::xp_web_decode,
         store,
         page: asset(Page::Runner),
         #[cfg(not(target_os = "none"))]

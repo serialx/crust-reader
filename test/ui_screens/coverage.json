@@ -1219,11 +1219,18 @@
       "Input": ["draw-cursor", "draw-remap"],
       "Charge": ["draw-charge-0", "draw-charge-10", "draw-charge-11", "draw-charge-40", "draw-charge-41", "draw-charge-70", "draw-charge-71", "draw-charge-99", "draw-charge-100", "draw-charge-charging"],
       "Title": ["draw-title"],
-      "Dialogs": ["reader-popups", "popup-bar-only", "files-open", "library-remove", "image-cover", "percent", "percent-keypad", "draw-overlay", "draw-reader-overlay"]
+      "Dialogs": ["reader-popups", "popup-bar-only", "files-open", "library-remove", "image-cover", "percent", "percent-keypad", "draw-overlay", "draw-reader-overlay"],
+      "SD font": ["draw-sd-home", "draw-sd-library", "draw-sd-viewer", "draw-sd-keyboard", "draw-sd-caption", "draw-sd-status", "draw-sd-lookup"],
+      "SD header and preview": ["draw-sd-library-sleep", "draw-sd-library-charge", "draw-sd-preview", "draw-sd-search"]
     },
     "pending": [
       "USB mass storage",
       "Buffered headers",
+      "C++ status preview battery fill on a buffered profile",
+      "SDK bar-style battery caps and fill (the installed styles use an icon)",
+      "Detached list rows for serial capture, serial preflight refusal and white viewer fallback",
+      "Navigation restore after a second index allocation refusal or the first viewer paint shortage",
+      "Native prepared line-slot loans and explicit stale font generation",
       "Touch Back actions and hidden hints on boards without horizontal keys",
       "Vector TTF, OTF and TTC fallback on buffered PSRAM boards",
       "PSRAM Cover Grid Home and five-entry picker"
@@ -1375,7 +1382,8 @@
         "wake/",
         "xtc",
         "sleep/",
-        "draw-title", "draw-charge-*"
+        "draw-title", "draw-charge-*",
+        "draw-sd-home"
       ]
     },
     {
@@ -1448,7 +1456,8 @@
         "table-book",
         "toolbar",
         "xtc",
-        "xtc-*"
+        "xtc-*",
+        "draw-sd-library", "draw-sd-library-*"
       ]
     },
     {
@@ -1497,6 +1506,7 @@
       "reason": "app/catalog/shell.rs:1-6,487-511,1052 serves OPDS, plugin catalog and Hub, including Wi-Fi and search. shell/transfer.rs:176,206 also fetches fonts and OTA. app/transfer/paint.rs:373 reuses the QR painter.",
       "groups": [
         "calibre", "fixture-details-*", "fixture-hub-*", "fixture-opds-*", "fixture-plugin-*",
+        "draw-sd-search",
         "fixture-upd-*", "font-download", "hotspot", "launch/", "opds", "opds-offline", "opds/", "ota",
         "plugin-readme", "plugin/", "plugins", "transfer", "update/", "web/", "wifi",
         "overlay-hub", "overlay-opds", "overlay-plugin"
@@ -1551,7 +1561,8 @@
         "reader-*", "sleep-cover-*", "sleep/", "toolbar", "wake/", "warm/",
         "sd-font-reader", "table-book", "panel-uc8179-images", "panel-uc8279d-images", "menu-screenshot",
         "indic-*",
-        "draw-remap"
+        "draw-remap",
+        "draw-sd-status", "draw-sd-lookup"
       ]
     },
     {
@@ -1618,7 +1629,8 @@
       ],
       "reason": "app/epub/children/definition_view.rs:311, lookup_view.rs:169 and dictionary_redraw.rs:73 draw and replay dictionary selection and definitions.",
       "groups": [
-        "clip", "dictionary", "dictionary-pages", "reader", "reader-popups"
+        "clip", "dictionary", "dictionary-pages", "reader", "reader-popups",
+        "draw-sd-lookup"
       ]
     },
     {
@@ -1634,7 +1646,8 @@
         "fixture-plugin-*", "fixture-wifi-*", "font-download", "keyboard-layers", "koreader",
         "koreader-auth", "launch/", "library-search", "opds", "opds/", "ota", "plugin/", "plugins",
         "reader-sync", "rename/", "return/", "sleep/", "transfer", "wake/", "wifi", "wifi-*",
-        "draw-cursor"
+        "draw-cursor",
+        "draw-sd-keyboard"
       ]
     },
     {
@@ -1651,7 +1664,7 @@
         "koreader", "koreader-auth", "launch/", "library-settings", "opds", "ota", "plugins",
         "reader-settings", "sleep/", "status-cache", "theme-picker", "update/", "wake/", "web/", "wifi",
         "wifi-*",
-        "draw-charge-*"
+        "draw-charge-*", "draw-sd-preview"
       ]
     },
     {
@@ -1729,7 +1742,8 @@
       "reason": "app/mod.rs:1830 dispatches NetworkModes. network_modes.rs:381-389,500 routes the menu and hands off Join Network. startup/replay/menu.rs records, replays and copies the rows of the menu.",
       "groups": [
         "calibre", "hotspot", "launch/", "opds", "opds-offline", "opds/", "plugin/", "plugins", "sleep/",
-        "transfer", "wake/", "web/", "wifi"
+        "transfer", "wake/", "web/", "wifi",
+        "draw-sd-caption"
       ]
     },
     {
@@ -1812,7 +1826,8 @@
         "plugin/",
         "sleep/",
         "transfer",
-        "web/"
+        "web/",
+        "draw-sd-caption"
       ]
     },
     {
@@ -1895,7 +1910,8 @@
       "reason": "app/viewer/device.rs:26 selects the band path. device/bands.rs prepares confirmation and replay, rows.rs lends the blank and the kept image, passes.rs feeds the panel and composed.rs owns the list frame below a popup. Exercise image navigation, warm return and viewer restart.",
       "groups": [
         "image", "image-*", "return/", "sleep/", "wake/",
-        "draw-overlay"
+        "draw-overlay",
+        "draw-sd-viewer"
       ]
     }
   ]

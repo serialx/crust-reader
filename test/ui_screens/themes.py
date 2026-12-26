@@ -145,7 +145,7 @@ def observe(rows, probe, group, screens, console):
         if spec.get('next_theme'):
             stored = (stored + 1) % 4
         # Join Network restarts the C3. The one-time RAM injection is gone on reload.
-        if sid == 'transfer-wifi' and stored == 4:
+        if sid in ('transfer-wifi', 'draw-sd-caption-transfer-wifi') and stored == 4:
             stored = 1
         expected = 1 if stored == 4 else stored
         if (raw, kind) != (stored, expected):

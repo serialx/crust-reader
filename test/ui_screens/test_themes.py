@@ -45,6 +45,15 @@ class ThemeTests(unittest.TestCase):
                     self.assertNotIn('theme', group)
             self.assertCountEqual(found, expected, name)
 
+    def test_card_font_must_load(self):
+        from capture import check_ui_font
+        found = [{'line': '[SDREG] Found family: NotoSans (3 sizes)'}]
+        check_ui_font(found, 'NotoSans')
+        with self.assertRaisesRegex(ValueError, 'unavailable'):
+            check_ui_font(found, 'Other')
+        with self.assertRaisesRegex(ValueError, 'unavailable'):
+            check_ui_font(found + [{'line': "UI font 'NotoSans' missing or failed to load"}], 'NotoSans')
+
     def test_updates_have_three_cover_counterparts(self):
         groups = {g['id']: g for g in self.suite['groups']}
         for name, g in groups.items():

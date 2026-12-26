@@ -42,7 +42,7 @@ Reading = namedtuple('Reading', 'marks peaks')
 # their screen without the radio and never vary, so they are not listed.
 NETWORK = ('wf-', 'settings-tap', 'prompt', 'wifi', 'fixture-wifi', 'transfer', 'calibre',
            'hotspot', 'ota', 'font-download', 'plugins', 'plugin-', 'opds', 'koreader',
-           'reader-sync', 'clock')
+           'reader-sync', 'clock', 'draw-sd-caption')
 NETWORK_FAMILIES = ('web', 'opds', 'clock', 'plugin', 'complete')
 
 

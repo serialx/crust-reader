@@ -58,13 +58,13 @@ Every tool here with a `--machines` option takes the X3 cases by default. The em
 on X3 only. `--machines x3 x4` adds the X4 cases, under the same names as before,
 and `--machines x4` takes them alone. Use the same option on both sides.
 
-The current suite has 275 groups, and 273 of them have an X3 case. Clock runs only
+The current suite has 286 groups, and 284 of them have an X3 case. Clock runs only
 on X3 because X4 lacks the RTC settings entry. With orientation variants the matrix has:
 
 | Machines | Portrait cases with both polarities | Runs | Screenshots |
 | --- | --- | --- | --- |
-| X3 (default) | 794 | 1,220 | 2,688 |
-| X3 and X4 | 1,300 | 1,924 | 4,164 |
+| X3 (default) | 882 | 1,356 | 3,072 |
+| X3 and X4 | 1,388 | 2,060 | 4,548 |
 
 Historical counts below describe archived generations.
 
@@ -403,9 +403,9 @@ Each section of an X3 plan is the X3 part of the same section with both machines
 
 | Planned from | X3 (default) | X3 and X4 |
 | --- | --- | --- |
-| Inventory, all of it under `--full` | 1,896 | 3,271 |
-| Guards, in every plan | 31 | 50 |
-| Core set | 781 | 1,090 |
+| Inventory, all of it under `--full` | 2,032 | 3,407 |
+| Guards, in every plan | 34 | 53 |
+| Core set | 917 | 1,226 |
 | Lane set | 51 | 51 |
 
 A line `# changed file, no case on x3` names a mapped group that has only X4 cases.
@@ -852,9 +852,9 @@ deadline floors to whole milliseconds.
 
 ### Theme checks
 
-The default run adds 484 cases across the families in
+The default run adds 586 cases across the families in
 [coverage.json](coverage.json), without [repeats](#theme-cases-that-repeat-another-case).
-With both machines it adds 542.
+With both machines it adds 644.
 The `x3_themes` list in screens.json adds the three remaining installed
 styles to each named X3 group. The plain case checks its stored and installed
 theme too. These additions leave the X4 sample alone.
@@ -876,13 +876,19 @@ popup in each orientation and requires exact restoration. Both check the
 fast and half requests, four physical refreshes on X3 and the file digest.
 The file has logical polarity even when the panel is inverted.
 
+`draw-sd-*` stages the public `test/text_golden/fonts/NotoSans_14.cpfont.gz`
+under the three UI size names. It checks discovery and rejects a failed
+bind on Home, Library, viewer, keyboard, Transfer, reader status and lookup.
+The SD variants also cover the offline OPDS search icon, clock preview,
+Library on charge and a Library sleep overlay without live controls.
+
 The extra cases use the same public fixtures,
 steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 3,680 runs,
-or 6,910 with both machines.
+expands each selected group. Without a group filter it requests 3,850 runs,
+or 7,080 with both machines.
 `matrix.py` and `assemble.py` also accept `--themes` and `--machines`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 

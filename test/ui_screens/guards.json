@@ -48,5 +48,8 @@
   "x3-o0-d1-draw-overlay-t3": "Save a viewer confirmation and cancel twice.",
   "x3-o3-d1-draw-reader-overlay-t3": "Check a landscape BMP of a nested reader popup.",
   "x3-o0-d0-popup-bar-only-t0": "Check the Classic progress bar when its label was refused.",
-  "x3-o0-d0-fixture-upd-ota-2-theme2": "Check the update dialog with three covers."
+  "x3-o0-d0-fixture-upd-ota-2-theme2": "Check the update dialog with three covers.",
+  "x3-o0-d1-draw-sd-home-t3": "Check a long mixed-direction Home title with the public UI font.",
+  "x3-o1-d0-draw-sd-lookup-t2": "Page through the landscape definition with NotoSans and the three-cover theme.",
+  "x3-o0-d0-draw-sd-library-sleep-t2": "Replay the Library header below a sleep overlay without live hit targets."
 }

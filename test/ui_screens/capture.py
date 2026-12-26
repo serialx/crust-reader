@@ -218,10 +218,18 @@ def refresh_rows(console):
     return rows
 
 
+def check_ui_font(console, family):
+    text = '\n'.join(r['line'] for r in console)
+    if f'Found family: {family} (' not in text or f"UI font '{family}' missing or failed to load" in text:
+        raise ValueError(f'SD UI font unavailable: {family}')
+
+
 def summarize(run, group, machine, probe=None):
     rows = records(run / 'run.jsonl')
     console = records(run / 'console.jsonl')
     refresh_console = refresh_rows(console)
+    if group['id'].startswith('draw-sd-'):
+        check_ui_font(console, group['settings']['uiFontFamilyName'])
     if group['id'] == 'bookmarks':
         check_bookmark_save(console)
     by_name = {r['name']: r for r in rows if r.get('step') in ('mark', 'shot')}

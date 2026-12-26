@@ -15,3 +15,9 @@ add_test(NAME DictionarySelectionMissingData COMMAND ${CMAKE_COMMAND} -E env
   XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}
   ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/oracle.py
   --build ${CMAKE_CURRENT_BINARY_DIR}/selection --availability)
+
+add_executable(DictionaryBandParity band.cpp)
+target_link_libraries(DictionaryBandParity PRIVATE crosspoint_test_common)
+target_compile_options(DictionaryBandParity PRIVATE -UNDEBUG)
+add_test(NAME DictionaryBandParity COMMAND ${Python3_EXECUTABLE}
+  ${REPO_ROOT}/test/dictionary_engine/public.py $<TARGET_FILE:DictionaryBandParity>)

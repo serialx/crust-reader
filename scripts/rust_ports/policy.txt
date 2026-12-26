@@ -215,8 +215,9 @@ import xp_native_dictionary_recording # Read the operation-scoped renderer plan 
 import xp_native_dictionary_labels_prepare # DICTIONARY-RESULT: A temporary dictionary widget layout owns all fallible line buffers.
 import xp_native_dictionary_labels_next # DICTIONARY-RESULT: Dictionary overlay preflight replays the same checked label layout in each strip.
 import xp_native_dictionary_labels_finish # DICTIONARY-RESULT: Release the dictionary widget layout before source installation.
+import xp_native_definition_band_begin # Borrows styled bytes from the locked slot and allocates the theme frame.
+import xp_native_definition_band_arena # The frame retains the decoded plain arena until drop.
 import xp_native_definition_band_prepare # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_book_page_allocation DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
 owned xp_native_definition_band_prepare xp_font_glyph_miss DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
 owned xp_native_definition_band_prepare xp_font_lookup DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
 owned xp_native_definition_band_prepare xp_font_record_text DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
@@ -230,18 +231,7 @@ owned xp_native_definition_band_prepare xp_hal_power_battery DICTIONARY-RESULT #
 owned xp_native_definition_band_prepare xp_native_draw_pixels DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
 owned xp_native_definition_band_prepare xp_native_resolve DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
 owned xp_native_definition_band_prepare xp_native_width DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_page_arena_size_diagnostic DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_page_builder_finish DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_page_builder_init DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_page_builder_line DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_page_decode_diagnostic DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_page_element DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_page_line DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_page_line_capacity DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_page_plain_line_arena_capacity DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_page_position DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
 owned xp_native_definition_band_prepare xp_sd_font_prewarm DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_utf8_safe_truncate DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
 import xp_native_definition_band_title # Paints the static SDK header into preflight scratch.
 owned xp_native_definition_band_title xp_font_glyph_miss DICTIONARY-RESULT # Paints the static SDK header into preflight scratch.
 owned xp_native_definition_band_title xp_font_lookup DICTIONARY-RESULT # Paints the static SDK header into preflight scratch.
@@ -266,10 +256,6 @@ owned xp_native_definition_band_battery xp_native_draw_pixels DICTIONARY-RESULT 
 owned xp_native_definition_band_battery xp_native_resolve DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
 owned xp_native_definition_band_battery xp_native_width DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
 owned xp_native_definition_band_battery xp_sd_font_prewarm DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
-import xp_native_definition_band_sample # Calls the stock hardware getters once after admission.
-owned xp_native_definition_band_sample xp_hal_clock_format DICTIONARY-RESULT # Calls the stock hardware getters once after admission.
-owned xp_native_definition_band_sample xp_hal_clock_read DICTIONARY-RESULT # Calls the stock hardware getters once after admission.
-owned xp_native_definition_band_sample xp_hal_power_battery DICTIONARY-RESULT # Calls the stock hardware getters once after admission.
 import xp_native_definition_band_drop # Drops the temporary header and any owned plain line page.
 # X3 Home and list presentation.
 rustslot Home.PresentationSource.replay xp_home_replay # Home lends the current receipt for each visit or capture under the render lock until forget or navigation handoff.
@@ -540,8 +526,9 @@ import xp_native_shape_unmap # Unmaps that table.
 import xp_native_shape_log # Prints one of five shaping log lines from up to five borrowed numbers. No retention.
 import xp_vocabulary_enabled # Reads the current setting on the loop task without callbacks or retention.
 import xp_vocabulary_append # Borrows the successful root lookup and metadata synchronously before moving the definition. No callbacks or retained pointers.
-owned xp_native_definition_band_prepare xp_setting_line_compression DICTIONARY-RESULT # Use reader line spacing for plain definitions and selection.
-owned xp_vocabulary_append xp_book_entity DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
+owned xp_vocabulary_append xp_dictionary_plain DICTIONARY-RESULT # Compact vocabulary HTML using the definition fallback.
+owned xp_vocabulary_append xp_dictionary_tag_start DICTIONARY-RESULT # Check for markup before truncating vocabulary text.
+owned xp_vocabulary_append xp_dictionary_tag_end DICTIONARY-RESULT # Keep the vocabulary record boundary outside markup.
 owned xp_vocabulary_append xp_book_utf8_next DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
 owned xp_vocabulary_append xp_hal_clock_read DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
 owned xp_vocabulary_append xp_utf8_encode DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.

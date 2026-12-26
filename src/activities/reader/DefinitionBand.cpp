@@ -6,8 +6,6 @@
 #include <FreeInkUIGfxRenderer.h>
 #include <GfxRenderer.h>
 #include <HalClock.h>
-#include <HalGPIO.h>
-#include <HalPowerManager.h>
 #include <Memory.h>
 #include <PreparedGfxTarget.h>
 
@@ -24,10 +22,9 @@ struct DefinitionBand {
   fui::HeaderProps props{};
   fui::Rect band{};
   fui::BatteryIndicatorProps icon{};
-  std::unique_ptr<Page> plain;
+  std::unique_ptr<uint8_t[]> plain;
   std::unique_ptr<char[]> headword;
   char counter[16]{};
-  bool clock, twelveHour;
 };
 
 // Rust owns the stack storage for this synchronous decoration traversal.
@@ -57,25 +54,28 @@ extern "C" bool xp_native_dictionary_labels_finish(PreparedScreenText* labels) {
   return complete;
 }
 
-extern "C" DefinitionBand* xp_native_definition_band_prepare(const XpDefinitionPayloadStorage* storage, XpUiRect rect,
-                                                             int32_t page, int32_t pages, int32_t font,
-                                                             DefinitionBandHeader* style, XpAppText* body) {
-  const auto& payload = DefinitionPayload::get(storage);
-  const auto& slot = payload.slots[0];
+extern "C" DefinitionBand* xp_native_definition_band_begin(const XpDefinitionPayloadStorage* storage, int32_t page,
+                                                           XpAppText* body) {
+  const auto& slot = DefinitionPayload::get(storage).slots[0];
   if (page < 0 || page >= slot.totalPages()) return nullptr;
-  auto frame = makeUniqueNoThrow<DefinitionBand>();
-  if (!frame) return nullptr;
-  const Page* source;
-  if (slot.pages.empty()) {
-    frame->plain = payload.bandPlainPage(renderer, font, page);
-    source = frame->plain.get();
-  } else {
-    source = slot.pages[page].get();
+  *body = {};
+  if (!slot.pages.empty()) {
+    if (!slot.pages[page]) return nullptr;
+    const auto bytes = slot.pages[page]->sourceBytes();
+    *body = {bytes.data(), bytes.size()};
   }
-  if (!source) return nullptr;
-  const auto bytes = source->sourceBytes();
-  *body = {bytes.data(), bytes.size()};
+  return makeUniqueNoThrow<DefinitionBand>().release();
+}
 
+extern "C" uint8_t* xp_native_definition_band_arena(DefinitionBand* frame, size_t size) {
+  frame->plain = makeUniqueNoThrow<uint8_t[]>(size);
+  return frame->plain.get();
+}
+
+extern "C" bool xp_native_definition_band_prepare(DefinitionBand* frame, const XpDefinitionPayloadStorage* storage,
+                                                  XpUiRect rect, int32_t page, int32_t pages,
+                                                  DefinitionBandHeader* style) {
+  const auto& slot = DefinitionPayload::get(storage).slots[0];
   auto& props = frame->props;
   if (pages > 1) snprintf(frame->counter, sizeof(frame->counter), "%d/%d", int(page + 1), int(pages));
   fui::GfxRendererTarget target(renderer);
@@ -87,10 +87,9 @@ extern "C" DefinitionBand* xp_native_definition_band_prepare(const XpDefinitionP
   const auto& band = frame->band;
   const int line = renderer.getLineHeight(uiScaleSpec().titleFontId);
   // A shared title row can truncate at different widths for different sensor values.
-  if ((band.height - line) / 2 + props.titleOffsetY < status.stripHeight) return nullptr;
-  frame->clock =
+  if ((band.height - line) / 2 + props.titleOffsetY < status.stripHeight) return false;
+  const bool clock =
       UITheme::getInstance().getMetrics().headerShowsClock && SETTINGS.clockShowInHeader && halClock.isAvailable();
-  frame->twelveHour = SETTINGS.clockFormat == 1;
   *style = {{band.x, band.y, band.width, band.height},
             status.edgeInset,
             status.stripHeight,
@@ -100,12 +99,14 @@ extern "C" DefinitionBand* xp_native_definition_band_prepare(const XpDefinitionP
             status.batteryLeft,
             status.clockCentered,
             status.battery.label != nullptr,
+            clock,
+            SETTINGS.clockFormat == 1,
             SMALL_FONT_ID};
   frame->icon = status.battery;
   frame->icon.label = nullptr;
   props.status.showBattery = false;
   props.status.clockText = nullptr;
-  return frame.release();
+  return true;
 }
 
 extern "C" void xp_native_definition_band_title(const DefinitionBand* frame) {
@@ -113,13 +114,6 @@ extern "C" void xp_native_definition_band_title(const DefinitionBand* frame) {
   PreparedGfxTarget target(renderer, SMALL_FONT_ID, fonts.bodyFontId, fonts.titleFontId, SMALL_FONT_ID);
   // prepareHeader() fills the same properties as for a list header. The band has no hit rects.
   header_paint::paint(target.targetForPass(), frame->band, frame->props);
-}
-
-extern "C" void xp_native_definition_band_sample(const DefinitionBand* frame, uint16_t* percent, bool* charging,
-                                                 char clock[10]) {
-  *percent = powerManager.getBatteryPercentage();
-  *charging = gpio.isUsbConnected();
-  if (frame->clock && !halClock.formatTime(clock, 10, frame->twelveHour)) clock[0] = 0;
 }
 
 extern "C" void xp_native_definition_band_battery(const DefinitionBand* frame, int16_t x, uint16_t percent,

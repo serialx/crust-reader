@@ -6,10 +6,11 @@
 #include <cassert>
 #include <cstring>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <vector>
 
-extern "C" size_t xp_test_dictionary_band(XpDefinitionSelectionView, int, int, uint8_t*, size_t);
+extern "C" size_t xp_test_dictionary_band(XpDefinitionSelectionView, int, int, uint8_t (*)[8192]);
 
 namespace {
 constexpr size_t MAX_LINE_BYTES = 191;
@@ -61,16 +62,11 @@ struct DefinitionPayload {
 #include "legacy/band.inc"
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
   size_t detected = 0;
-  for (int count : {0, 1, 7, 33, 100}) {
-    DefinitionPayload payload;
+  const auto compare = [&](DefinitionPayload& payload) {
     auto& slot = payload.slots[0];
-    for (int i = 0; i < count; ++i) {
-      const std::string text = i % 3 == 0 ? "test" : i % 3 == 1 ? "" : std::string(190, 'x') + "字";
-      slot.lines.push_back({uint32_t(slot.text.size()), uint16_t(text.size()), i % 2 != 0});
-      slot.text += text;
-    }
+    const auto count = int(slot.lines.size());
     for (int rows : {1, 4, 16, 100}) {
       slot.linesPerPage = rows;
       XpDefinitionSelectionView view{{reinterpret_cast<const uint8_t*>(slot.text.data()), slot.text.size()},
@@ -80,15 +76,35 @@ int main() {
                                      nullptr};
       for (int page = 0; page * rows < std::max(count, 1); ++page) {
         auto expected = payload.bandPlainPage({19}, 1, page);
-        std::vector<uint8_t> bytes(8192);
-        const auto n = xp_test_dictionary_band(view, page, 19, bytes.data(), bytes.size());
+        uint8_t bytes[8192]{};
+        const auto n = xp_test_dictionary_band(view, page, 19, &bytes);
         assert(bool(expected) == (n != 0));
         if (!expected) continue;
-        assert(expected->bytes.size() == n && !memcmp(bytes.data(), expected->bytes.data(), n));
-        xp_test_dictionary_band(view, page, 20, bytes.data(), bytes.size());
-        detected += memcmp(bytes.data(), expected->bytes.data(), n) != 0;
+        assert(expected->bytes.size() == n && !memcmp(bytes, expected->bytes.data(), n));
+        xp_test_dictionary_band(view, page, 20, &bytes);
+        detected += memcmp(bytes, expected->bytes.data(), n) != 0;
       }
     }
+  };
+  for (int i = 1; i < argc; ++i) {
+    DefinitionPayload payload;
+    auto& slot = payload.slots[0];
+    std::istringstream input(argv[i]);
+    for (std::string row; std::getline(input, row);) {
+      slot.lines.push_back({uint32_t(slot.text.size()), uint16_t(row.size()), false});
+      slot.text += row + "\n";
+    }
+    compare(payload);
+  }
+  for (int count : {0, 1, 7, 33, 100}) {
+    DefinitionPayload payload;
+    auto& slot = payload.slots[0];
+    for (int i = 0; i < count; ++i) {
+      const std::string text = i % 3 == 0 ? "test" : i % 3 == 1 ? "" : std::string(190, 'x') + "字";
+      slot.lines.push_back({uint32_t(slot.text.size()), uint16_t(text.size()), i % 2 != 0});
+      slot.text += text;
+    }
+    compare(payload);
   }
   assert(detected);
 }

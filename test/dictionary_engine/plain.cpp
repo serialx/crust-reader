@@ -13,7 +13,11 @@
 #undef htmlToPlainText
 #include "HtmlToPlainText.h"
 
-int main() {
+int main(int argc, char** argv) {
+  for (int i = 1; i < argc; ++i) {
+    const std::string html = std::string("<h2>Oracle</h2><p>") + argv[i] + "</p>";
+    assert(legacyPlain(html, 1) == htmlToPlainText(html, 1));
+  }
   const std::vector<std::string> parts{"",
                                        "<h3>",
                                        "</H3>",

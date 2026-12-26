@@ -82,6 +82,14 @@ for path in (root / ffi / "src").rglob("*.rs"):
         if path.name in ("definition_bands.rs", "dictionary_redraw.rs", "publication_physical.rs"):
             src = src.replace("app::app()", "crate::app::app()").replace("crate::crate::", "crate::")
             src = src.replace("crate::app::app()", "super::super::guard::bindings()")
+        if path.name == "definition_bands.rs":
+            # app-test has paint_status instead of the reader's physical facts slot.
+            call = "(leaves.status_facts)(&mut facts, crate::app::epub::abi::StatusPhase::XtcCommit);"
+            assert src.count(call) == 1
+            src = src.replace(call, """
+                extern "C" { fn guard_definition_sample(out: *mut xp_ui::reader::status::Facts); }
+                guard_definition_sample(&mut facts);
+            """)
         if path.name == "definition_physical.rs":
             src = src.replace("#[cfg(test)]", "")
     if rel == ffi / "src/app/mod.rs":
@@ -103,4 +111,10 @@ hints = (util / "ViewerHints.cpp").read_text()
 band = (reader / "DefinitionBand.cpp").read_text()
 parts = [hints[hints.index("namespace {"):hints.rindex("#endif")].replace("mappedInputManager", "mappedInput"),
          band[band.index("struct DefinitionBand {"):band.rindex("#endif")]]
+# Compile the shipping commit phase against the same battery, USB and clock stubs.
+resources = (reader / "RustEpubResources.cpp").read_text()
+sample = resources.split("auto sampleClock = [&] {", 1)[1].split("\n          },", 1)[0]
+parts.append("""extern "C" void guard_definition_sample(XpEpubStatusFacts* out) {
+  constexpr auto phase = XP_EPUB_STATUS_XTC_COMMIT;
+  auto sampleClock = [&] {""" + sample + "\n}")
 write(out / "owners.inc", "\n".join(parts))

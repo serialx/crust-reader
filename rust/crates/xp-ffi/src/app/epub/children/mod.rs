@@ -61,6 +61,15 @@ mod definition_navigation;
 mod definition_owned;
 pub(in crate::app) mod definition_physical;
 mod definition_plain;
+#[cfg(all(
+    feature = "display-uc8253",
+    not(feature = "reader-strips"),
+    feature = "app-test"
+))]
+#[path = "../../../../../../test/dictionary_engine/band.rs"]
+mod definition_run_test;
+#[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
+mod definition_runs;
 mod definition_selection;
 mod definition_text;
 mod definition_view;

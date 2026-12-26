@@ -1,5 +1,6 @@
 //! Plugin policy. Containers, JSON conversions and I/O remain synchronous leaves.
 extern crate alloc;
+mod bytes;
 mod delivery;
 pub(crate) mod drain;
 mod legacy;
@@ -21,22 +22,6 @@ enum SubscriptionDiagnostic {
     Added,
     InvalidMeta,
 }
-#[repr(u32)]
-enum DrainDiagnostic {
-    Rewrite,
-    Finished,
-}
-#[repr(u32)]
-enum ManifestField {
-    TokenFile,
-    TokenPath,
-    ConfigFile,
-    AuthType,
-    AuthTokenPath,
-    Toast,
-    Dest,
-}
-
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Span {
@@ -236,9 +221,12 @@ pub unsafe extern "C" fn xp_plugin_relative(s: Span) -> bool {
 /// Input span is readable for its length.
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_event(s: Span) -> i32 {
+    event_id(s.bytes())
+}
+fn event_id(name: &[u8]) -> i32 {
     EVENTS
         .iter()
-        .position(|e| &e[..e.len() - 1] == s.bytes())
+        .position(|e| &e[..e.len() - 1] == name)
         .map_or(-1, |i| i as i32)
 }
 #[no_mangle]
@@ -512,18 +500,24 @@ pub unsafe extern "C" fn xp_plugin_wants_connect(
             continue;
         }
         let raw = (s.read)(s.ctx, sub).bytes();
-        for (i, event) in EVENTS.iter().enumerate() {
-            if sub.connect_mask & (1 << i) == 0 {
-                continue;
-            }
-            // Match the historical compact envelope, without parsing/reformatting it.
-            let name = &event[..event.len() - 1];
-            let needed = name.len() + 6;
-            if raw.windows(needed).any(|w| {
-                w.starts_with(b"\"e\":\"") && &w[5..needed - 1] == name && w[needed - 1] == b'"'
-            }) {
-                return true;
-            }
+        if matches_queue(sub, raw) {
+            return true;
+        }
+    }
+    false
+}
+fn matches_queue(sub: &Subscriber, raw: &[u8]) -> bool {
+    for (i, event) in EVENTS.iter().enumerate() {
+        if sub.connect_mask & (1 << i) == 0 {
+            continue;
+        }
+        // Match the historical compact envelope, without parsing/reformatting it.
+        let name = &event[..event.len() - 1];
+        let needed = name.len() + 6;
+        if raw.windows(needed).any(|w| {
+            w.starts_with(b"\"e\":\"") && &w[5..needed - 1] == name && w[needed - 1] == b'"'
+        }) {
+            return true;
         }
     }
     false
@@ -575,13 +569,6 @@ pub unsafe extern "C" fn xp_plugin_append(ops: *const Ops, line_size: usize) {
         (s.call)(s.ctx, AppendOp::Truncate as u32, before);
     }
     s.simple(AppendOp::Flush as u32);
-}
-#[repr(C)]
-pub struct Drain {
-    available: unsafe extern "C" fn(*mut c_void) -> bool,
-    remove: unsafe extern "C" fn(*mut c_void),
-    rewrite: unsafe extern "C" fn(*mut c_void, usize) -> bool,
-    diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, bool)>,
 }
 fn c_prefix(s: &[u8]) -> &[u8] {
     s.split(|&b| b == 0).next().unwrap_or_default()
@@ -683,7 +670,7 @@ pub struct Locations {
     next: unsafe extern "C" fn(*mut c_void) -> bool,
     directory: unsafe extern "C" fn(*mut c_void) -> bool,
     name: unsafe extern "C" fn(*mut c_void) -> Span,
-    seen: unsafe extern "C" fn(*mut c_void) -> bool,
+    seen: Option<unsafe extern "C" fn(*mut c_void) -> bool>,
     claim: unsafe extern "C" fn(*mut c_void),
     path: unsafe extern "C" fn(*mut c_void, usize),
     marker: unsafe extern "C" fn(*mut c_void, *const c_char) -> bool,
@@ -694,6 +681,12 @@ pub struct Locations {
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_scan(ops: *const Locations, existence: bool) -> bool {
     let s = &*ops;
+    // A native scan lends one filename at a time. Claim each name before
+    // probing markers, including folders that contain no plugin files.
+    let mut seen = Vec::<bytes::Bytes>::new();
+    if !existence && s.seen.is_none() && seen.try_reserve_exact(8).is_err() {
+        return false;
+    }
     for root in 0..xp_plugin_roots.0.len() {
         if !(s.root)(s.ctx, root) {
             continue;
@@ -707,8 +700,21 @@ pub unsafe extern "C" fn xp_plugin_scan(ops: *const Locations, existence: bool) 
                 continue;
             }
             if !existence {
-                if (s.seen)(s.ctx) {
-                    continue;
+                if let Some(known) = s.seen {
+                    if known(s.ctx) {
+                        continue;
+                    }
+                } else {
+                    if seen.iter().any(|entry| &entry[..] == name) {
+                        continue;
+                    }
+                    if seen.try_reserve(1).is_err() {
+                        return false;
+                    }
+                    let Ok(copy) = bytes::Bytes::join(&[name]) else {
+                        return false;
+                    };
+                    seen.push(copy);
                 }
                 (s.claim)(s.ctx);
             }
@@ -767,7 +773,7 @@ pub struct Files {
     write: unsafe extern "C" fn(*const c_void, Span) -> usize,
 }
 impl Files {
-    // The caller owns the native output. The callback copies each chunk immediately.
+    // SAFETY: The caller owns the native output. The callback copies each chunk immediately.
     unsafe fn append_text(&self, out: *mut c_void, value: Value<'_>) {
         let _ = value.cstring(|bytes| (self.append)(out, bytes.as_ptr(), bytes.len()));
     }
@@ -901,77 +907,6 @@ fn token_bytes(
     Ok(())
 }
 
-#[repr(C)]
-pub struct Manifest {
-    ctx: *mut c_void,
-    text: unsafe extern "C" fn(*mut c_void, u32, Span, bool),
-    request: unsafe extern "C" fn(*mut c_void, u32, *mut Request),
-    reserve: unsafe extern "C" fn(*mut c_void, usize),
-    begin_handler: unsafe extern "C" fn(*mut c_void, i32),
-    end_handler: unsafe extern "C" fn(*mut c_void),
-}
-/// The callbacks initialize a borrowed output descriptor and copy strings synchronously.
-unsafe fn manifest(root: Value<'_>, s: &Manifest) -> Result<(), Error> {
-    let set = |field: ManifestField, value: Value<'_>, fallback: &[u8]| -> Result<bool, Error> {
-        let text = text_or(value, fallback)?;
-        let text = c_prefix(&text);
-        let relative = matches!(field, ManifestField::TokenFile | ManifestField::ConfigFile)
-            && xp_plugin_relative(Span::new(text));
-        (s.text)(s.ctx, field as u32, Span::new(text), relative);
-        Ok(!text.is_empty())
-    };
-    let req = |field, node, default: &[u8]| {
-        let mut out = MaybeUninit::uninit();
-        (s.request)(s.ctx, field, out.as_mut_ptr());
-        read_request(node, default, &out.assume_init())
-    };
-    let token = root.member(b"token");
-    set(ManifestField::TokenFile, token.member(b"file"), b"")?;
-    set(ManifestField::TokenPath, token.member(b"path"), b"token")?;
-    set(
-        ManifestField::ConfigFile,
-        root.member(b"config").member(b"file"),
-        b"",
-    )?;
-    let auth = root.member(b"auth");
-    set(
-        ManifestField::AuthType,
-        auth.member(b"type"),
-        b"device_code",
-    )?;
-    req(0, auth.member(b"request"), b"POST")?;
-    set(
-        ManifestField::AuthTokenPath,
-        auth.member(b"token_path"),
-        b"access_token",
-    )?;
-    (s.reserve)(s.ctx, 2);
-    root.member(b"events").unique_members(|key, event| {
-        let key = key.decoded()?;
-        let id = xp_plugin_event(Span::new(c_prefix(&key)));
-        if id < 0 {
-            return Ok(());
-        }
-        (s.begin_handler)(s.ctx, id);
-        let dl = event.member(b"download");
-        let node = if dl.member(b"url").kind == Kind::String {
-            req(1, dl, b"GET")?;
-            if !set(ManifestField::Dest, dl.member(b"dest"), b"")? {
-                return Ok(());
-            }
-            dl
-        } else {
-            let req_node = event.member(b"request");
-            req(1, req_node, b"POST")?;
-            req_node
-        };
-        set(ManifestField::Toast, event.member(b"toast"), b"")?;
-        if !c_prefix(&text_or(node.member(b"url"), b"")?).is_empty() {
-            (s.end_handler)(s.ctx)
-        }
-        Ok(())
-    })
-}
 #[repr(C)]
 pub struct Var {
     pub(crate) key: *const c_char,
@@ -1231,14 +1166,6 @@ impl Subscriptions {
     ) {
         if let Some(callback) = self.diagnostic {
             callback(self.ctx, event as u32, index, value, key);
-        }
-    }
-}
-
-impl Drain {
-    unsafe fn diagnostic(&self, ctx: *mut c_void, event: u32, stalled: bool) {
-        if let Some(callback) = self.diagnostic {
-            callback(ctx, event, stalled);
         }
     }
 }

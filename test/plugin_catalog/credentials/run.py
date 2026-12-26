@@ -3,7 +3,7 @@
 Builds the xp-ffi archive with the shipping features plus the host-only
 `plugin-credential-oracle` entry, links it with the shipping
 XP_PLUGIN_PHYSICAL leaves (src/activities/plugins/PluginPhysical.cpp) and
-src/util/PluginHttp.cpp, and runs driver.cpp. The native side is the kept
+src/util/PluginHttpIo.cpp, and runs driver.cpp. The native side is the kept
 activity reference, copied by native.py. The output names cases and hashes
 only, never request material."""
 import argparse
@@ -16,6 +16,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
 import native  # noqa: E402
+sys.path.insert(0, str(ROOT / "test/plugin_policy"))
+from http_helpers import helpers  # noqa: E402
 
 p = argparse.ArgumentParser()
 p.add_argument("--build", type=Path, required=True)
@@ -42,8 +44,8 @@ native.generate(a.build / "native.cpp")
 
 include = [HERE / "stubs", ROOT / "test/plugin_policy/stubs", a.build, ROOT / "src", ROOT / "rust/crates/xp-ffi/include",
            a.json_include, ROOT / "lib/HttpHeader", ROOT / "lib/Utf8", ROOT]
-sources = [HERE / "driver.cpp", a.build / "native.cpp", ROOT / "src/activities/plugins/PluginPhysical.cpp",
-           *(ROOT / f"src/util/{name}.cpp" for name in ("PluginHttp", "PluginEvents", "PluginLocations", "UrlUtils",
+sources = [helpers(a.build), HERE / "driver.cpp", a.build / "native.cpp", ROOT / "src/activities/plugins/PluginPhysical.cpp",
+           *(ROOT / f"src/util/{name}.cpp" for name in ("PluginHttpIo", "PluginEventIo", "PluginLocationIo", "UrlUtils",
                                                           "StringUtils")),
            ROOT / "lib/Utf8/Utf8.cpp",
            ROOT / "test/plugin_policy/HttpGuardLeaves.cpp", ROOT / "test/cmake/xp_ffi_host.cpp"]

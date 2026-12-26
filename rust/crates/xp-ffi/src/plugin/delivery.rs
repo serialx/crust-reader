@@ -1,279 +1,354 @@
-//! Replay a borrowed outbox line. Only the adopted token survives the line.
-use super::*;
-use crate::library::builder;
-use drain::Transfer;
+//! One subscriber owns the parsed templates, settings and latest token.
+//! Only a completed line may hand a message back to the popup loop.
+#![forbid(unsafe_code)]
+use super::{
+    bytes::Bytes,
+    drain::{self, Budget},
+    *,
+};
+use crate::{
+    library::builder,
+    web_jobs::paths::{plugin_path_candidate, sensitive},
+};
+use xp_core::json::reader::MAX_DEPTH;
+type Fields = Vec<(Bytes, Bytes)>;
 
-#[repr(u32)]
-enum Template {
-    Header,
-    Destination,
-    Body,
-    Url,
-    Message,
+#[derive(Default)]
+struct Request {
+    method: Bytes,
+    url: Bytes,
+    body: Bytes,
+    headers: Fields,
 }
-#[repr(u32)]
-enum Op {
-    Attempt,
-    Headers,
-    Sent,
-    Release,
-    Rejected,
-    AcceptToken,
-    Finish,
-}
-#[repr(u32)]
-enum Install {
-    Exists,
-    RemoveBackup,
-    Backup,
-    Rename,
-    Restore,
-    RemoveTemp,
-    Commit,
-    RestoreError,
-}
-
-/// Toast leaves the expanded message in the outbox for the caller to draw.
-pub(super) enum Outcome {
-    Failed,
-    Done,
-    Toast,
-}
-
-#[repr(C)]
-pub struct Delivery<'a> {
-    inputs: &'a Inputs,
-    auth_type: Span,
-    auth_url: Span,
-    metadata_file: *mut c_void,
-    id: *mut c_void,
-    pattern: *mut c_void,
-    value: *mut c_void,
-    minted: *mut c_void,
-    delivery: Ops,
-    install: Ops,
-    count: usize,
-    event_at: unsafe extern "C" fn(*mut c_void, usize) -> i32,
-    select: unsafe extern "C" fn(*mut c_void, usize, i64, *mut bool, *mut bool) -> Span,
-    pair: unsafe extern "C" fn(*mut c_void, bool, usize, *mut Span, *mut Span) -> bool,
-    expand: unsafe extern "C" fn(*mut c_void, u32, usize) -> *mut c_void,
-    replace: unsafe extern "C" fn(*mut c_void, usize, usize, Span),
-    library: unsafe extern "C" fn(*mut c_void, *mut *mut u8) -> *const builder::LibraryIo,
-}
-
-struct Line<'a> {
-    d: &'a Delivery<'a>,
-    vars: Value<'a>,
-    timestamp: Span,
-    download: bool,
-}
-
-impl Delivery<'_> {
-    unsafe fn op(&self, op: Op) -> u64 {
-        self.delivery.simple(op as u32)
+impl Request {
+    fn parse(node: Value, default: &[u8]) -> Result<Self, Error> {
+        let mut headers = Vec::new();
+        let values = node.member(b"headers");
+        headers
+            .try_reserve_exact(values.count_entries())
+            .map_err(|_| Error::Sink)?;
+        values.unique_members(|key, value| {
+            headers.try_reserve(1).map_err(|_| Error::Sink)?;
+            headers.push((Bytes::field(key, b"")?, Bytes::field(value, b"")?));
+            Ok(())
+        })?;
+        Ok(Self {
+            method: Bytes::field(node.member(b"method"), default)?,
+            url: Bytes::field(node.member(b"url"), b"")?,
+            body: Bytes::field(node.member(b"body"), b"")?,
+            headers,
+        })
     }
+}
+struct Handler {
+    event: i32,
+    request: Request,
+    dest: Bytes,
+    toast: Bytes,
+}
+#[derive(Default)]
+pub(super) struct Outbox {
+    token_file: Bytes,
+    token_path: Bytes,
+    token: Bytes,
+    config_file: Bytes,
+    config: Fields,
+    grant: Request,
+    grant_path: Bytes,
+    password: bool,
+    handlers: Vec<Handler>,
+}
 
-    unsafe fn exchange(&self, kind: Transfer) -> i32 {
-        drain::exchange(self.delivery.ctx, kind, &*self.inputs.files, self.minted)
+fn allowed(path: &Bytes, manifest: bool) -> Result<bool, Error> {
+    if path.is_empty() {
+        return Ok(false);
     }
+    if plugin_path_candidate(path) {
+        let prefix = c_prefix(path);
+        let mut scratch = Vec::new();
+        scratch
+            .try_reserve_exact(prefix.len() + 1)
+            .map_err(|_| Error::Sink)?;
+        scratch.resize(prefix.len() + 1, 0);
+        if !sensitive(prefix, &mut scratch) {
+            return Ok(true);
+        }
+    }
+    drain::denied(path, manifest);
+    Ok(false)
+}
 
-    pub(super) unsafe fn deliver(&self, raw: &[u8]) -> Outcome {
-        // Malformed lines and removed subscriptions must not wedge an outbox.
-        let Ok(doc) = legacy::parse(raw, false) else {
-            return Outcome::Done;
-        };
-        let files = &*self.inputs.files;
-        let ctx = self.delivery.ctx;
-        files.append_text(self.value, doc.member(b"e"));
-        let event = xp_plugin_event(Span::new(c_prefix((files.view)(self.value).bytes())));
-        (files.release)(self.value);
-        let Some(index) = (0..self.count).find(|&i| (self.event_at)(ctx, i) == event) else {
-            return Outcome::Done;
-        };
-        let mut download = false;
-        let mut toast = false;
-        let ts = doc.member(b"ts").integer().unwrap_or(0);
-        let timestamp = (self.select)(ctx, index, ts, &mut download, &mut toast);
-        files.append_text(self.id, doc.member(b"id"));
-        let vars = doc.member(b"vars");
-        for field in [b"book", b"path"] {
-            files.append_text(self.metadata_file, vars.member(field));
-            if (files.view)(self.metadata_file).len != 0 {
-                let suffix = b".meta.json";
-                (files.append)(self.metadata_file, suffix.as_ptr(), suffix.len());
-                if files.allowed(self.inputs.buffer, self.metadata_file, true) {
-                    drain::fields(self.inputs, ctx, self.metadata_file, true);
+fn fields(path: &Bytes, metadata: bool) -> Result<Fields, Error> {
+    let mut pairs = Vec::new();
+    if allowed(path, true)? {
+        drain::read(path, 2048, |raw| {
+            let doc = if metadata {
+                sidecar::parse(raw)
+            } else {
+                Value::parse(raw, MAX_DEPTH)
+            };
+            if let Ok(doc) = doc {
+                pairs
+                    .try_reserve_exact(doc.count_entries())
+                    .map_err(|_| Error::Sink)?;
+                for (k, v) in doc.legacy_pairs() {
+                    let key = Bytes::variant(k)?;
+                    let prefix: &[u8] = if metadata { b"{meta." } else { b"{cfg." };
+                    pairs.try_reserve(1).map_err(|_| Error::Sink)?;
+                    pairs.push((Bytes::join(&[prefix, &key, b"}"])?, Bytes::variant(v)?));
                 }
+            }
+            Ok(())
+        })
+        .transpose()?;
+    }
+    Ok(pairs)
+}
+
+impl Outbox {
+    #[inline(never)]
+    pub fn open(&mut self, dir: &[u8]) -> Result<bool, Error> {
+        let path = Bytes::join(&[dir, b"/device.json"])?;
+        drain::read(&path, 8192, |raw| {
+            self.parse(dir, Value::parse(raw, MAX_DEPTH)?)
+        })
+        .ok_or(Error::Syntax)??;
+        drop(path);
+        if self.handlers.is_empty() {
+            return Ok(false);
+        }
+        if allowed(&self.token_file, true)? {
+            drain::read(&self.token_file, 2048, |raw| {
+                if let Ok(root) = legacy::parse(raw, true) {
+                    self.token = Bytes::variant(resolve(root, &self.token_path))?;
+                }
+                Ok(())
+            })
+            .transpose()?;
+        }
+        self.config = fields(&self.config_file, false)?;
+        Ok(true)
+    }
+    fn parse(&mut self, dir: &[u8], root: Value) -> Result<(), Error> {
+        let file = |v: Value| {
+            let path = text_or(v, b"")?;
+            let path = c_prefix(&path);
+            if path.is_empty() || path.starts_with(b"/") {
+                Bytes::join(&[path])
+            } else {
+                Bytes::join(&[dir, b"/", path])
+            }
+        };
+        let token = root.member(b"token");
+        self.token_file = file(token.member(b"file"))?;
+        self.token_path = Bytes::field(token.member(b"path"), b"token")?;
+        self.config_file = file(root.member(b"config").member(b"file"))?;
+        let auth = root.member(b"auth");
+        self.password = c_prefix(&text_or(auth.member(b"type"), b"")?) == b"password";
+        self.grant = Request::parse(auth.member(b"request"), b"POST")?;
+        self.grant_path = Bytes::field(auth.member(b"token_path"), b"access_token")?;
+        self.handlers
+            .try_reserve_exact(2)
+            .map_err(|_| Error::Sink)?;
+        root.member(b"events").unique_members(|key, node| {
+            let event = event_id(c_prefix(&key.decoded()?));
+            if event < 0 {
+                return Ok(());
+            }
+            let dl = node.member(b"download");
+            let (request, dest) = if dl.member(b"url").kind == Kind::String {
+                let req = Request::parse(dl, b"GET")?;
+                let dest = Bytes::field(dl.member(b"dest"), b"")?;
+                if dest.is_empty() {
+                    return Ok(());
+                }
+                (req, dest)
+            } else {
+                (
+                    Request::parse(node.member(b"request"), b"POST")?,
+                    Bytes::default(),
+                )
+            };
+            let toast = Bytes::field(node.member(b"toast"), b"")?;
+            if !request.url.is_empty() {
+                self.handlers.try_reserve(1).map_err(|_| Error::Sink)?;
+                self.handlers.push(Handler {
+                    event,
+                    request,
+                    dest,
+                    toast,
+                });
+            }
+            Ok(())
+        })
+    }
+    fn save_token(&self, value: &[u8]) -> Result<(), Error> {
+        if allowed(&self.token_file, true)? {
+            let mut bytes = Vec::new();
+            let mut oom = false;
+            let result = token_bytes(&self.token_path, value, &mut |p| {
+                if p.len() > 2048 - bytes.len() {
+                    return Err(());
+                }
+                bytes.try_reserve(p.len()).map_err(|_| oom = true)?;
+                bytes.extend_from_slice(p);
+                Ok(())
+            });
+            if oom {
+                return Err(Error::Sink);
+            }
+            if result.is_ok() {
+                drain::write(&self.token_file, &bytes);
+            }
+        }
+        Ok(())
+    }
+    #[inline(never)]
+    pub fn deliver(
+        &mut self,
+        raw: &[u8],
+        budget: &mut Budget,
+        display: bool,
+    ) -> Result<Option<Bytes>, Error> {
+        let Ok(doc) = legacy::parse(raw, false) else {
+            return Ok(None);
+        };
+        let id = event_id(&Bytes::variant(doc.member(b"e"))?);
+        let Some(handler) = self.handlers.iter().find(|h| h.event == id) else {
+            return Ok(None);
+        };
+        let vars = doc.member(b"vars");
+        let mut meta = Vec::new();
+        for name in [b"book", b"path"] {
+            let mut path = Bytes::variant(vars.member(name))?;
+            if !path.is_empty() {
+                path.push(b".meta.json")?;
+                meta = fields(&path, true)?;
                 break;
             }
         }
-        (files.release)(self.metadata_file);
         let line = Line {
-            d: self,
             vars,
-            timestamp,
-            download,
+            meta,
+            config: &self.config,
+            id: Bytes::variant(doc.member(b"id"))?,
+            timestamp: Bytes::number(doc.member(b"ts").integer().unwrap_or(0))?,
         };
-        let mut status = line.request();
-        if matches!(status, 401 | 403)
-            && self.auth_type.bytes() == b"password"
-            && self.auth_url.len != 0
-            && line.mint()
-        {
-            xp_plugin_save_token(
-                files,
-                self.inputs.buffer,
-                self.inputs.token_file,
-                self.inputs.token_path,
-                (files.view)(self.minted),
-            );
-            self.op(Op::AcceptToken);
-            status = line.request();
-        }
-        let delivered = (200..300).contains(&status);
-        if delivered && toast {
-            line.expand(Template::Message, 0);
-            return Outcome::Toast;
-        }
-        self.op(Op::Finish);
-        if delivered {
-            Outcome::Done
-        } else {
-            Outcome::Failed
-        }
-    }
-
-    #[inline(never)]
-    unsafe fn mark_library(&self) {
-        // Same aligned native context bound as the Home rebuild loan.
-        const WORDS: usize = if size_of::<usize>() == 4 { 56 } else { 128 };
-        let mut storage = MaybeUninit::<[usize; WORDS]>::uninit();
-        let ptr = storage.as_mut_ptr().cast();
-        let mut dirty = core::ptr::null_mut();
-        let io = (self.library)(ptr, &mut dirty);
-        builder::dirty(&*io, &mut *dirty, 1);
-        (self.library)(ptr, core::ptr::null_mut());
-    }
-
-    unsafe fn install(&self, status: i32, dest: Span) -> i32 {
-        let file = |op: Install| self.install.simple(op as u32) != 0;
-        if !(200..300).contains(&status) {
-            file(Install::RemoveTemp);
-            return status;
-        }
-        file(Install::RemoveBackup);
-        let had = file(Install::Exists);
-        if had && !file(Install::Backup) {
-            file(Install::RemoveTemp);
-            return -1;
-        }
-        if !file(Install::Rename) {
-            file(Install::RemoveTemp);
-            if had && !file(Install::Restore) {
-                file(Install::RestoreError);
+        let mut status = line.request(handler, &self.token, budget)?;
+        if matches!(status, 401 | 403) && self.password && !self.grant.url.is_empty() {
+            budget.begin()?;
+            let mut minted = Bytes::default();
+            let result = drain::with_exchange(self.grant.headers.len(), |exchange| {
+                line.headers(exchange, &self.grant, &self.token)?;
+                line.send(
+                    &self.grant,
+                    exchange,
+                    &self.token,
+                    budget,
+                    None,
+                    Some((&self.grant_path, &mut minted)),
+                )
+            })?;
+            if result >= 0 && !minted.is_empty() {
+                self.save_token(&minted)?;
+                self.token = minted;
+                status = line.request(handler, &self.token, budget)?;
             }
-            return -1;
         }
-        file(Install::RemoveBackup);
-        file(Install::Commit);
-        if builder::book(dest.bytes()) {
-            self.mark_library();
+        if !(200..300).contains(&status) {
+            return Err(Error::Sink);
         }
-        status
+        if display && !handler.toast.is_empty() {
+            return Ok(Some(line.expand(&handler.toast, &self.token)?));
+        }
+        Ok(None)
     }
 }
-
+struct Line<'a> {
+    vars: Value<'a>,
+    meta: Fields,
+    config: &'a Fields,
+    id: Bytes,
+    timestamp: Bytes,
+}
 impl Line<'_> {
-    unsafe fn expand(&self, field: Template, index: usize) -> *mut c_void {
-        let d = self.d;
-        let f = &*d.inputs.files;
-        let ctx = d.delivery.ctx;
-        let output = (d.expand)(ctx, field as u32, index);
-        let text = Text {
-            ctx: output,
-            view: f.view,
-            replace: d.replace,
-        };
-        let sub = |key, value| xp_plugin_substitute(&text, key, value, false);
-        sub(Span::new(b"{token}"), (f.view)(d.inputs.token));
-        let (mut key, mut value) = (Span::new(&[]), Span::new(&[]));
-        for metadata in [false, true] {
-            let mut i = 0;
-            while (d.pair)(ctx, metadata, i, &mut key, &mut value) {
-                sub(key, value);
-                i += 1;
-            }
+    fn expand(&self, template: &Bytes, token: &Bytes) -> Result<Bytes, Error> {
+        let mut out = Bytes::join(&[template])?;
+        out.substitute(b"{token}", token)?;
+        for (key, value) in self.config.iter().chain(&self.meta) {
+            out.substitute(key, value)?;
         }
-        sub(Span::new(b"{event.ts}"), self.timestamp);
-        sub(Span::new(b"{event.id}"), (f.view)(d.id));
-        for (name, entry) in self.vars.legacy_pairs() {
-            (f.append)(d.pattern, b"{event.".as_ptr(), 7);
-            f.append_text(d.pattern, name);
-            (f.append)(d.pattern, b"}".as_ptr(), 1);
-            if let Some(n) = entry.integer() {
-                (f.number)(d.value, n);
-            } else {
-                f.append_text(d.value, entry);
-            }
-            sub((f.view)(d.pattern), (f.view)(d.value));
-            (f.release)(d.pattern);
-            (f.release)(d.value);
+        out.substitute(
+            b"{event.ts}",
+            &self.timestamp[..self.timestamp.len().min(15)],
+        )?;
+        out.substitute(b"{event.id}", &self.id)?;
+        for (key, value) in self.vars.legacy_pairs() {
+            let pattern = Bytes::join(&[b"{event.", &Bytes::variant(key)?, b"}"])?;
+            out.substitute(&pattern, &Bytes::variant(value)?)?;
         }
-        output
+        Ok(out)
     }
-
-    unsafe fn headers(&self, auth: bool) {
-        let s = &self.d.delivery;
-        let count = (s.call)(s.ctx, Op::Headers as u32, auth as u64);
-        for i in 0..count as usize {
-            self.expand(Template::Header, i);
+    fn headers(
+        &self,
+        exchange: &mut drain::Exchange,
+        req: &Request,
+        token: &Bytes,
+    ) -> Result<(), Error> {
+        for (k, v) in &req.headers {
+            exchange.header(k, &self.expand(v, token)?);
         }
+        Ok(())
     }
-
-    unsafe fn mint(&self) -> bool {
-        if self.d.op(Op::Attempt) == 0 {
-            return false;
-        }
-        self.headers(true);
-        self.expand(Template::Body, 0);
-        self.expand(Template::Url, 0);
-        let ok = self.d.exchange(Transfer::Mint) >= 0;
-        self.d.op(Op::Release);
-        ok
+    fn send(
+        &self,
+        req: &Request,
+        exchange: &mut drain::Exchange,
+        token: &Bytes,
+        budget: &Budget,
+        dest: Option<&Bytes>,
+        mint: Option<(&Bytes, &mut Bytes)>,
+    ) -> Result<i32, Error> {
+        let body = self.expand(&req.body, token)?;
+        let url = self.expand(&req.url, token)?;
+        exchange.send(&url, &req.method, &body, budget, dest, mint)
     }
-
-    unsafe fn request(&self) -> i32 {
-        self.headers(false);
-        let status = self.send();
-        self.d.op(Op::Release);
-        status
-    }
-
-    unsafe fn send(&self) -> i32 {
-        let d = self.d;
-        let files = &*d.inputs.files;
-        let dest = if self.download {
-            let dest = self.expand(Template::Destination, 0);
-            if !files.allowed(d.inputs.buffer, dest, false) {
-                d.op(Op::Rejected);
-                return 200; // Retrying cannot repair an unsafe destination.
+    fn request(&self, handler: &Handler, token: &Bytes, budget: &mut Budget) -> Result<i32, Error> {
+        let req = &handler.request;
+        drain::with_exchange(req.headers.len(), |exchange| {
+            self.headers(exchange, req, token)?;
+            if handler.dest.is_empty() {
+                budget.begin()?;
+                return self.send(req, exchange, token, budget, None, None);
             }
-            Some((files.view)(dest))
-        } else {
-            None
-        };
-        if d.op(Op::Attempt) == 0 {
-            return -1;
-        }
-        self.expand(Template::Body, 0);
-        self.expand(Template::Url, 0);
-        match dest {
-            Some(path) => {
-                let status = d.exchange(Transfer::Download);
-                d.op(Op::Sent);
-                d.install(status, path)
+            let dest = self.expand(&handler.dest, token)?;
+            if !allowed(&dest, false)? {
+                return Ok(200);
             }
-            None => d.exchange(Transfer::Response),
-        }
+            budget.begin()?;
+            let tmp = Bytes::join(&[&dest, b".part"])?;
+            let status = self.send(req, exchange, token, budget, Some(&tmp), None)?;
+            if !(200..300).contains(&status) {
+                drain::remove(&tmp);
+                return Ok(status);
+            }
+            let bak = Bytes::join(&[&dest, b".bak"])?;
+            drain::remove(&bak);
+            let had = drain::exists(&dest);
+            if had && !drain::rename(&dest, &bak) {
+                drain::remove(&tmp);
+                return Err(Error::Sink);
+            }
+            if !drain::rename(&tmp, &dest) {
+                drain::remove(&tmp);
+                if had && !drain::rename(&bak, &dest) {
+                    drain::restore_error(&dest)
+                }
+                return Err(Error::Sink);
+            }
+            drain::remove(&bak);
+            drain::commit(&dest, builder::book(&dest));
+            Ok(status)
+        })
     }
 }

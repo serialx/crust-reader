@@ -26,7 +26,7 @@ OPTION_SUBMITTERS = ("<xp_ffi::app::epub::EpubSession>::present_list_popup", FIL
 AFTER_JOIN = "xp_ffi::plugin::drain::after_join"
 BEFORE_SLEEP = "xp_ffi::plugin::drain::before_sleep"
 # Every popup below the drain is a plugin toast.
-TOAST = "xp_plugin_drain_all"
+TOAST = "xp_ffi::plugin::drain::drain_all"
 TRANSFER = "<xp_ffi::app::transfer::Transfer as xp_ffi::app::Session>::"
 TRANSFER_RUN = "<xp_ffi::app::transfer::Run>::"
 TRANSFER_FAILURE = "<xp_ffi::app::transfer::Transfer>::failure"
@@ -178,7 +178,7 @@ def exclusion(chain, mode, target):
     if "joinForSleepSync(SleepNetwork&)" in chain:
         return "silent-sync-join"
     if TOAST in chain and mode == "visit":
-        # PluginEvents.cpp, toast lends a mutable std::string, never
+        # plugin/drain.rs, toast lends a Rust Bytes buffer, never
         # DROM. scene/overlay.rs, submit: such a label never asks a live source.
         return "ram-toast"
     if viewer.POPUP in chain:
@@ -222,7 +222,7 @@ def exclusion(chain, mode, target):
     if BEFORE_SLEEP in chain or "SleepNetwork::join(bool)" in chain:
         # driver.rs:72-105 and main.cpp:471-486 deliver BEFORE exit.
         # Only the SD error returns before subscription discovery (main.cpp:
-        # 963-967,1000, ActivityManager.cpp:171-176). PluginEvents.cpp:48,
+        # 963-967,1000, ActivityManager.cpp:171-176). PluginEventIo.cpp:48,
         # plugin.rs:508-533 and plugin/drain.rs:73-87 require a subscriber.
         if target == "xp_message_replay":
             return "sd-error-before-subscriptions"

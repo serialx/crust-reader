@@ -23,16 +23,6 @@ typedef enum {
   XP_PLUGIN_SUB_ADDED,
   XP_PLUGIN_SUB_INVALID_META
 } XpPluginSubscriptionDiagnostic;
-typedef enum { XP_PLUGIN_DRAIN_REWRITE, XP_PLUGIN_DRAIN_FINISHED } XpPluginDrainDiagnostic;
-typedef enum {
-  XP_PLUGIN_TOKEN_FILE,
-  XP_PLUGIN_TOKEN_PATH,
-  XP_PLUGIN_CONFIG_FILE,
-  XP_PLUGIN_AUTH_TYPE,
-  XP_PLUGIN_AUTH_TOKEN_PATH,
-  XP_PLUGIN_TOAST,
-  XP_PLUGIN_DEST
-} XpPluginManifestField;
 // Calls are synchronous: ctx/vtables and input spans live until return. Callbacks
 // must not retain borrowed pointers or reenter with active mutable contexts.
 // Nested calls require independent contexts/JSON slots and valid outer borrows.
@@ -129,25 +119,6 @@ typedef enum {
   XP_PLUGIN_FILE_SHORT
 } XpPluginAppendOp;
 void xp_plugin_append(const XpPluginOps*, size_t line_size);
-typedef struct {
-  bool (*available)(void*);
-  void (*remove)(void*);
-  bool (*rewrite)(void*, size_t);
-  void (*diagnostic)(void*, uint32_t, bool);
-} XpPluginDrainOps;
-// EXISTS/BACKUP/RENAME/RESTORE -> bool; other results ignored. The context owns
-// destination/temp/backup paths. COMMIT and RESTORE_ERROR notify the caller;
-// successful rename removes backup before COMMIT, failure attempts restoration.
-typedef enum {
-  XP_PLUGIN_INSTALL_EXISTS,
-  XP_PLUGIN_INSTALL_REMOVE_BACKUP,
-  XP_PLUGIN_INSTALL_BACKUP,
-  XP_PLUGIN_INSTALL_RENAME,
-  XP_PLUGIN_INSTALL_RESTORE,
-  XP_PLUGIN_INSTALL_REMOVE_TEMP,
-  XP_PLUGIN_INSTALL_COMMIT,
-  XP_PLUGIN_INSTALL_RESTORE_ERROR
-} XpPluginInstallOp;
 // file, buffer and output point to separate native strings. Scratch and
 // successful reads use buffer until release. append copies each token fragment.
 typedef struct {
@@ -167,41 +138,6 @@ typedef struct {
   const void* config_file;
   void* token;
 } XpPluginInputs;
-typedef enum {
-  XP_PLUGIN_HEADER,
-  XP_PLUGIN_DESTINATION,
-  XP_PLUGIN_BODY,
-  XP_PLUGIN_URL,
-  XP_PLUGIN_MESSAGE
-} XpPluginTemplate;
-typedef enum {
-  XP_PLUGIN_DELIVERY_ATTEMPT,
-  XP_PLUGIN_DELIVERY_HEADERS,
-  XP_PLUGIN_DELIVERY_SENT,
-  XP_PLUGIN_DELIVERY_RELEASE,
-  XP_PLUGIN_DELIVERY_REJECTED,
-  XP_PLUGIN_DELIVERY_ACCEPT_TOKEN,
-  XP_PLUGIN_DELIVERY_FINISH
-} XpPluginDeliveryOp;
-// One outbox owns token and configuration. select binds a handler until FINISH.
-// A delivered line with a toast skips FINISH: the outbox keeps its expanded
-// message and metadata until the driver calls toast.
-// HEADERS selects the request (argument 1 for auth), returning its header count.
-// expand copies one template into mutable native scratch. RELEASE drops the
-// request before mint/retry. Pair spans borrow config or per-line metadata.
-typedef struct {
-  const XpPluginInputs* inputs;
-  XpPluginSpan auth_type, auth_url;
-  void *metadata_file, *id, *pattern, *value, *minted;
-  XpPluginOps delivery, install;
-  size_t count;
-  int32_t (*event_at)(void*, size_t);
-  XpPluginSpan (*select)(void*, size_t, int64_t timestamp, bool* download, bool* toast);
-  bool (*pair)(void*, bool metadata, size_t, XpPluginSpan*, XpPluginSpan*);
-  void* (*expand)(void*, uint32_t field, size_t index);
-  void (*replace)(void*, size_t pos, size_t len, XpPluginSpan);
-  const XpLibraryIo* (*library)(void* storage, uint8_t** dirty);
-} XpPluginDelivery;
 
 // A successful read lends writable bytes until the matching call with a null path.
 typedef union {
@@ -234,7 +170,7 @@ typedef struct {
   bool (*next)(void*);
   bool (*directory)(void*);
   XpPluginSpan (*name)(void*);
-  bool (*seen)(void*);
+  bool (*seen)(void*);  // Null when Rust owns the set of claimed names.
   void (*claim)(void*);
   void (*path)(void*, size_t);
   bool (*marker)(void*, const char*);
@@ -259,15 +195,6 @@ typedef XpPluginSpan (*XpPluginReadToken)(const void* file, void* buffer);
 typedef enum { XP_PLUGIN_TOKEN_SAVED, XP_PLUGIN_TOKEN_FAILED, XP_PLUGIN_TOKEN_NO_MEMORY } XpPluginTokenSave;
 XpPluginTokenSave xp_plugin_save_token(const XpPluginFiles*, void* buffer, const void* file, XpPluginSpan path,
                                        XpPluginSpan value);
-typedef struct {
-  void* ctx;
-  void (*text)(void*, uint32_t field, XpPluginSpan value, bool relative);
-  // Initializes the native request output for auth (0) or the current handler (1).
-  void (*request)(void*, uint32_t field, XpPluginRequest*);
-  void (*reserve)(void*, size_t);
-  void (*begin_handler)(void*, int32_t event);
-  void (*end_handler)(void*);
-} XpPluginManifestOps;
 
 typedef struct {
   const char* key;
@@ -322,39 +249,26 @@ typedef struct {
 // Null previous status loads config and token. Otherwise only 401/403 can retry.
 bool xp_plugin_catalog_credentials(const XpPluginInputs*, const XpPluginCatalogAuth*, bool password,
                                    const int32_t* previous);
-typedef enum { XP_PLUGIN_RESPONSE, XP_PLUGIN_DOWNLOAD, XP_PLUGIN_MINT } XpPluginTransfer;
 
-// Pinned stack loans. A null output, or a null subscriber for file, destroys the
-// corresponding live context. Only the file loan is live while toast draws.
-typedef struct {
-  const XpPluginSubscriber* subscribers;
-  void* renderer;
-  bool (*available)(void* attempts);
-  const XpPluginDrainOps* (*file)(void* storage, const XpPluginSubscriber*, void* renderer, void* attempts);
-  XpPluginSpan (*read)(void*);
-  // storage holds XP_PLUGIN_MANIFEST_WORDS from a successful read until release.
-  XpPluginSpan (*manifest)(void*, void* storage, XpPluginManifestOps*);
-  void (*release_manifest)(void*, void* storage);
-  size_t (*handlers)(void*);
-  void (*inputs)(void*, XpPluginInputs*);
-  // Successful reads lend exclusive, writable bytes until files->release.
-  XpPluginReadToken read_token;
-  // fields reserves output pairs. Each field returns a new key or its value.
-  void* (*fields)(void* ctx, bool metadata, size_t count);
-  void* (*field)(void* pairs, bool key);
-  void (*prefix)(void* pairs, bool metadata);
-  void (*delivery)(void* storage, void* file, const XpPluginInputs*, XpPluginDelivery*);
-  // Lends the message of the last delivered line, with a zero byte after it.
-  // shown releases it and returns nothing.
-  XpPluginSpan (*toast)(void* file, bool shown);
-  bool (*transport)(void* storage, void* delivery, uint32_t kind, XpPluginTransport*);
-  // Separate, synchronous XP_PLUGIN_SLEEP_WORDS loans. Null ops releases the
-  // connect buffer. The attempt budget needs no destructor.
-  void (*connect)(void* storage, XpPluginConnectOps* ops);
-  void (*budget)(void* storage, size_t attempts, uint32_t elapsed_ms);
-} XpPluginOutbox;
-extern const XpPluginOutbox XP_PLUGIN_OUTBOX;
-void xp_plugin_drain_all(void* renderer, size_t budget, void* attempts);
+void xp_event_drain(bool display, size_t lines, size_t max, uint32_t limit);
+uint32_t xp_event_now();
+const XpPluginSubscriber* xp_event_table();
+XpPluginSpan xp_event_file(void* storage, const char* path, size_t limit);
+bool xp_event_write(const char* path, XpPluginSpan data);
+bool xp_event_exists(const char* path);
+void xp_event_remove(const char* path);
+bool xp_event_rename(const char* from, const char* to);
+void xp_event_denied(const char* path, bool manifest);
+void xp_event_restore_error(const char* path);
+void xp_event_finished(const XpPluginSubscriber* sub, bool failed, bool stalled);
+void xp_event_commit(const char* path);
+const XpLibraryIo* xp_event_library(void* storage, uint8_t** dirty);
+void xp_event_request(void* storage, size_t count);
+void xp_event_header(void* storage, XpPluginSpan key, XpPluginSpan value);
+bool xp_event_prepare(void* storage, XpPluginSpan url, const char* method, XpPluginSpan body, const char* dest,
+                      uint32_t start, uint32_t limit, XpPluginTransport* ops);
+void xp_event_release(void* storage);
+
 #ifdef __cplusplus
 }
 #endif

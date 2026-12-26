@@ -15,12 +15,14 @@ p.add_argument('--baseline-source', type=Path, default=ROOT)
 a = p.parse_args()
 a.build.mkdir(parents=True, exist_ok=True)
 for mode, source in [('native', a.baseline_source), ('mixed', ROOT)]:
+    names = ('PluginEventIo', 'PluginHttpIo', 'PluginLocationIo') if source.resolve() == ROOT else (
+        'PluginEvents', 'PluginHttp', 'PluginLocations')
     cmd = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2', '-fsanitize=address',
            '-fno-omit-frame-pointer', '-I'+str(HERE/'stubs'), '-I'+str(ROOT/'src'),
            '-I'+str(ROOT/'rust/crates/xp-ffi/include'), '-I'+str(a.json_include),
            '-I'+str(ROOT/'lib/HttpHeader'), str(HERE/'reader_events.cpp'),
            str(HERE/'HttpGuardLeaves.cpp'), str(ROOT/'test/cmake/xp_ffi_host.cpp'),
-           *[str(source/'src/util'/f'{name}.cpp') for name in ('PluginEvents', 'PluginHttp', 'PluginLocations')],
+           *[str(source/'src/util'/f'{name}.cpp') for name in names],
            str(a.archive), '-o', str(a.build/mode)]
     if mode == 'native':
         cmd.append('-DPLUGIN_READER_NATIVE_ONLY')

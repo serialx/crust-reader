@@ -48,7 +48,7 @@ add_executable(probe Probe.cpp Crypto.cpp ${callbacks}
   ${root}/lib/Epub/BookKey.cpp ${root}/lib/HttpHeader/HttpText.cpp
   ${root}/src/network/HttpDownloader.cpp ${root}/src/network/HttpTransfer.cpp
   ${root}/lib/KOReaderSync/KOReaderSyncClient.cpp ${root}/lib/KOReaderSync/KOReaderCredentialStore.cpp
-  ${root}/src/sync/SyncRequest.cpp ${root}/src/util/PluginHttp.cpp
+  ${root}/src/sync/SyncRequest.cpp ${root}/src/util/PluginHttpIo.cpp
   ${sdk}/network/Opds/src/OpdsImplicitAuth.cpp ${sdk}/network/Opds/src/OpdsLoginForm.cpp
   ${sdk}/network/Opds/src/OpdsSearchTemplate.cpp)
 target_compile_definitions(probe PRIVATE CROSSPOINT_VERSION="wire")

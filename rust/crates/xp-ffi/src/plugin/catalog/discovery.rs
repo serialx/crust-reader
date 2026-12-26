@@ -134,7 +134,6 @@ struct Scan<'a, C: Disk> {
     iter: Option<C::Directory>,
     current: Entry,
     directory: bool,
-    seen: Vec<Bytes>,
     entries: Vec<Entry>,
 }
 impl<C: Disk> Scan<'_, C> {
@@ -146,7 +145,7 @@ impl<C: Disk> Scan<'_, C> {
             next: Self::next,
             directory: Self::directory,
             name: Self::name,
-            seen: Self::seen,
+            seen: None,
             claim: Self::claim,
             path: Self::path,
             marker: Self::marker,
@@ -181,14 +180,7 @@ impl<C: Disk> Scan<'_, C> {
     unsafe extern "C" fn name(p: Context) -> Span {
         Span::new(&(*p.cast::<Self>()).current.name)
     }
-    unsafe extern "C" fn seen(p: Context) -> bool {
-        let s = &*p.cast::<Self>();
-        s.seen.contains(&s.current.name)
-    }
-    unsafe extern "C" fn claim(p: Context) {
-        let s = &mut *p.cast::<Self>();
-        s.seen.push(s.current.name.clone());
-    }
+    unsafe extern "C" fn claim(_: Context) {}
     unsafe extern "C" fn path(p: Context, i: usize) {
         let s = &mut *p.cast::<Self>();
         s.current.dir = path(s.io, &[root(i), b"/", &s.current.name]).unwrap_or_default()
@@ -213,7 +205,6 @@ pub fn scan<C: Disk>(io: &mut C) -> Vec<Entry> {
         iter: None,
         current: Entry::default(),
         directory: false,
-        seen: Vec::new(),
         entries: Vec::new(),
     };
     scan.run();

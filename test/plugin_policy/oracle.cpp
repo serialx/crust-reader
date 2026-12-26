@@ -9,7 +9,7 @@
 #include "../plugin_catalog/ShippingRequest.h"
 #include "../ui_runtime/popup_app.h"
 #include "util/PluginEvents.h"
-#include "util/PluginHttp.h"
+#include "legacy/src/util/PluginHttp.h"
 #include "util/PluginLocations.h"
 
 extern "C" time_t time(time_t* p) {

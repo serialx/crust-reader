@@ -5,7 +5,7 @@
 #include <initializer_list>
 #include <string>
 
-#include "util/PluginDrainBudget.h"
+#include "legacy/src/util/PluginDrainBudget.h"
 #include "util/PluginEvents.h"
 
 namespace {

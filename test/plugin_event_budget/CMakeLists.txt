@@ -1,7 +1,7 @@
 add_executable(PluginEventBudgetTest
   DrainTest.cpp
-  ${REPO_ROOT}/src/util/PluginEvents.cpp
-  ${REPO_ROOT}/src/util/PluginHttp.cpp
+  ${REPO_ROOT}/src/util/PluginEventIo.cpp
+  ${REPO_ROOT}/src/util/PluginHttpIo.cpp
 )
 target_include_directories(PluginEventBudgetTest PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}/stubs

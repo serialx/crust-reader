@@ -1,10 +1,9 @@
-#include "PluginLocations.h"
-
 #include <HalStorage.h>
 
 #include <algorithm>
 
 #include "CrossPointSettings.h"
+#include "PluginLocations.h"
 
 namespace PluginLocations {
 namespace {
@@ -12,7 +11,6 @@ struct Scan {
   explicit Scan(const char* const* paths) : roots(paths) {}
   const char* const* roots;
   std::vector<Entry> entries;
-  std::vector<std::string> seen;
   HalFile root, entry;
   char name[128]{};
   Entry current;
@@ -37,14 +35,9 @@ struct Scan {
               const auto n = c.entry.getName(c.name, sizeof(c.name));
               return XpPluginSpan{reinterpret_cast<const uint8_t*>(c.name), n ? strlen(c.name) : 0};
             },
+            nullptr,  // Rust owns claimed names for the duration of the scan.
             [](void* p) {
               auto& c = *static_cast<Scan*>(p);
-              return std::find(c.seen.begin(), c.seen.end(), c.name) != c.seen.end();
-            },
-            [](void* p) {
-              auto& c = *static_cast<Scan*>(p);
-              const char* const name = c.name;
-              c.seen.emplace_back(name);
               c.current.name = c.name;
             },
             [](void* p, size_t r) {
@@ -63,32 +56,12 @@ struct Scan {
             }};
   }
 };
-std::string find(const char* name, bool enabled, bool quarantine) {
-  struct Context {
-    const char* name;
-    std::string path;
-  } context{name, {}};
-  static const XpPluginFindOps opsCallbacks{nullptr,
-                                            [](void* p, size_t r) {
-                                              auto& c = *static_cast<Context*>(p);
-                                              std::string{}.swap(c.path);
-                                              c.path = std::string(ROOTS[r]) + "/" + c.name;
-                                              return Storage.exists(c.path.c_str());
-                                            },
-                                            [](void* p) { return isPluginQuarantined(static_cast<Context*>(p)->path); },
-                                            [](void* p) { static_cast<Context*>(p)->path.clear(); }};
-  auto ops = opsCallbacks;
-  ops.ctx = &context;
-  xp_plugin_find(&ops, enabled, quarantine);
-  return std::move(context.path);
-}
 }  // namespace
 void beginScan(void* storage, const char* const* roots, XpPluginLocationOps* ops) {
   static_assert(sizeof(Scan) <= 96 * sizeof(uintptr_t) && alignof(Scan) <= alignof(uintptr_t));
   auto* scan = new (storage) Scan(roots);
   if (!roots) return;
   scan->entries.reserve(8);
-  scan->seen.reserve(8);
   *ops = scan->api();
 }
 
@@ -115,7 +88,6 @@ void keepPlugin(void* storage, size_t to, size_t from) {
 std::vector<Entry> scanPluginsOnDisk() {
   Scan scan(ROOTS);
   scan.entries.reserve(8);
-  scan.seen.reserve(8);
   const auto ops = scan.api();
   xp_plugin_scan(&ops, false);
   return std::move(scan.entries);
@@ -131,7 +103,5 @@ std::vector<Entry> scanPlugins() {
                 plugins.end());
   return plugins;
 }
-std::string findPluginDirOnDisk(const char* name) { return find(name, true, false); }
 bool isPluginQuarantined(const std::string& dir) { return Storage.exists((dir + "/" + INSTALL_MARKER).c_str()); }
-std::string findPluginDir(const char* name) { return find(name, SETTINGS.pluginsEnabled, true); }
 }  // namespace PluginLocations

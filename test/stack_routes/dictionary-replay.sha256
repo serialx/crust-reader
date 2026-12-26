@@ -3,7 +3,7 @@
 fbd45d5b703734908cacf41de968c08be2590f1e5f7976d2e2f37a7ce8c24802  rust/crates/xp-ffi/src/app/presentation_source.rs
 fd13e7d2b33220aee939e4264e023fb3701a6a5f235da1f9b20d1ad4b5aa00a8  rust/crates/xp-ffi/src/app/epub/children/dictionary_redraw.rs
 ac473d66dcacdec4cee7700695e4c0cc271907f6d44247201136c526bd3e0899  rust/crates/xp-ffi/src/app/epub/children/selection_redraw.rs
-263cbd688770f14826c9417c9acc55defbae2b5c2ee95e404de19e7b65d2e2f3  rust/crates/xp-ffi/src/app/epub/children/definition_bands.rs
+63cf5d0cbe4f17e7e81e43ad636d8bb6aca5495fda75f89a2245fea8be15805f  rust/crates/xp-ffi/src/app/epub/children/definition_bands.rs
 00f52f52e001884ec1324fceaf8bb76b3dd01cf8bfb8782b0c635317e3382620  rust/crates/xp-ffi/src/app/epub/children/lookup_bands.rs
 10e296596f346ba95484b28422c057fb4c19e3ac87225502ef4426cc822b33a3  rust/crates/xp-ffi/src/app/epub/children/selection_render.rs
 ef691f62d9e10a457bfa490df509cef0cc9ee79c883f42a435154ed35a4923e6  rust/crates/xp-ffi/src/app/epub/children/selection_scene.rs

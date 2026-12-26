@@ -324,7 +324,7 @@ impl Header {
             scratch
                 .as_ptr()
                 .write_bytes(255, panel_geometry.stride * ROWS);
-            with_band(leaves, scratch.as_ptr(), 0, ROWS, paint);
+            with_band(leaves, scratch.as_ptr(), 0, ROWS, || paint());
             Some(labels)
         };
         for (band, ink) in self
@@ -339,7 +339,7 @@ impl Header {
             scratch.as_ptr().write_bytes(255, len);
             if let Some(labels) = &labels {
                 labels.next()?;
-                with_band(leaves, scratch.as_ptr(), first, rows, paint);
+                with_band(leaves, scratch.as_ptr(), first, rows, || paint());
             } else if !title.raster(scratch.as_ptr(), first, rows) {
                 return None;
             }

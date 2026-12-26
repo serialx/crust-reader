@@ -208,10 +208,10 @@ impl Session {
             return;
         };
         let mut page = XtcState::default();
-        let loaded =
-            unsafe { (page::XP_XTC_PHYSICAL.read_progress)(book.cache.wire(), &mut page.page) };
+        let loaded = crate::book_io::xtc::progress(book.cache.bytes());
+        page.page = loaded.unwrap_or_default();
         let pages = xp_ui::xtc::Pages::restored(page, book.pages);
-        if loaded {
+        if loaded.is_some() {
             log::message(
                 app.epub,
                 0,

@@ -306,6 +306,10 @@ impl Chapters {
         }
         let mut layout = xtc::Layout::default();
         (page::XP_XTC_PHYSICAL.chapters)(&mut layout, ptr::null_mut());
+        layout.list.screen = layout.screen;
+        if layout.touch != 0 {
+            layout.list.row_height = 0;
+        }
         let app = app::app().unwrap();
         let book = xtc::Book {
             count: self.count,

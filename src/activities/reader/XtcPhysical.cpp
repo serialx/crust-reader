@@ -24,14 +24,13 @@ extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
 namespace {
 struct StatusLayout {
-  int16_t width, height, top, bottom, bar;
+  int16_t width, bottomEdge, top, bar;
   uint8_t mode, title;
 };
 // The Rust XTC page reads this record directly (xtc/page.rs, Layout).
-static_assert(offsetof(StatusLayout, width) == 0 && offsetof(StatusLayout, height) == 2 &&
-              offsetof(StatusLayout, top) == 4 && offsetof(StatusLayout, bottom) == 6 &&
-              offsetof(StatusLayout, bar) == 8 && offsetof(StatusLayout, mode) == 10 &&
-              offsetof(StatusLayout, title) == 11 && sizeof(StatusLayout) == 12);
+static_assert(offsetof(StatusLayout, width) == 0 && offsetof(StatusLayout, bottomEdge) == 2 &&
+              offsetof(StatusLayout, top) == 4 && offsetof(StatusLayout, bar) == 6 &&
+              offsetof(StatusLayout, mode) == 8 && offsetof(StatusLayout, title) == 9 && sizeof(StatusLayout) == 10);
 
 // Like ProgressFile::Context::file.reset(), the destructor closes the file
 // under the storage lock once. An explicit close before delete locks twice.
@@ -42,22 +41,13 @@ uint8_t releaseProgress(void* raw) {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 uint32_t identity(void* raw) { return static_cast<xtc::RustXtcParser*>(raw)->sourceIdentity(); }
 #endif
-bool progress(XpAppText cache, uint32_t* page) {
-  HalFile file;
-  const auto path = std::string(reinterpret_cast<const char*>(cache.data), cache.len) + "/progress.bin";
-  uint8_t bytes[4];
-  if (!Storage.openFileForRead("XTC", path, file) || file.read(bytes, 4) != 4) return false;
-  *page = uint32_t(bytes[0]) | uint32_t(bytes[1]) << 8 | uint32_t(bytes[2]) << 16 | uint32_t(bytes[3]) << 24;
-  return true;
-}
 void status(StatusLayout* layout) {
   const auto sb = SETTINGS.statusBarSpec();
   int top, right, bottom, left;
   renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
   *layout = {int16_t(renderer.getScreenWidth()),
-             int16_t(renderer.getScreenHeight()),
+             int16_t(renderer.getScreenHeight() - bottom),
              int16_t(top),
-             int16_t(bottom),
              int16_t(UITheme::getInstance().getStatusBarHeight()),
              sb.xtcMode,
              sb.titleMode};
@@ -76,14 +66,14 @@ void chapters(XpUiXtcLayout* out, const char** hints) {
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   const auto scale = uiScaleSpec();
   const bool touch = BoardConfig::hasTouch();
-  XpUiXtcLayout layout{};
+  auto& layout = *out;
+  layout = {};
   layout.screen = {0, 0, static_cast<int16_t>(renderer.getScreenWidth()),
                    static_cast<int16_t>(renderer.getScreenHeight())};
   layout.safe = {static_cast<int16_t>(safe.x), static_cast<int16_t>(safe.y), static_cast<int16_t>(safe.width),
                  static_cast<int16_t>(safe.height)};
-  layout.list.screen = layout.screen;
   layout.list.font = scale.bodyFontId;
-  layout.list.row_height = touch ? 0 : metrics.listRowHeight;
+  layout.list.row_height = metrics.listRowHeight;
   layout.list.row_gap = metrics.listRowGap;
   layout.list.inset = metrics.listInset;
   layout.list.padding = metrics.listSidePadding;
@@ -111,8 +101,6 @@ void chapters(XpUiXtcLayout* out, const char** hints) {
       break;
   }
   layout.touch = touch;
-
-  *out = layout;
 }
 
 #if !FREEINK_BAND_ONLY
@@ -237,7 +225,6 @@ bool list(const XpUiScene* scene, void* raw) {
 }
 #endif
 struct Physical {
-  decltype(&progress) readProgress;
   decltype(&releaseProgress) releaseProgressFile;
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   decltype(&identity) sourceIdentity;
@@ -252,13 +239,13 @@ struct Physical {
 };
 }  // namespace
 extern "C" const Physical XP_XTC_PHYSICAL{
-    progress, releaseProgress,
+    releaseProgress,
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
     identity,
 #endif
-    status,   chapters,
+    status,          chapters,
 #if !FREEINK_BAND_ONLY
-    buffered, error,           list,
+    buffered,        error,    list,
 #endif
 };
 #endif

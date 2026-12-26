@@ -37,7 +37,8 @@ mod bitmap_file {
     );
     absent!(xp_native_bitmap_byte xp_native_bitmap_close xp_native_bitmap_is_open xp_native_bitmap_log
         xp_native_bitmap_open xp_native_bitmap_read xp_native_bitmap_seek xp_native_bitmap_skip);
-    absent!(xp_xtc_image_exists xp_xtc_image_open_source xp_xtc_image_open_target xp_xtc_image_open_output);
+    absent!(xp_xtc_image_exists xp_xtc_image_open_source xp_xtc_image_open_output
+        xp_xtc_image_available xp_xtc_image_read xp_xtc_image_write xp_xtc_read_prefix);
 }
 #[path = "../../../rust/crates/xp-ffi/src/ble.rs"]
 mod ble;

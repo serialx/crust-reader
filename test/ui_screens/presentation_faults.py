@@ -72,7 +72,7 @@ TRIGGERS = {
 }
 TRIGGERS.update({f'screenshot-{kind}': [*CHORD, 'wait:6', 'wait-quiet:2'] for kind in KEPT})
 PAGE = 'screenshot-image-page'  # The first screen of menu-screenshot, below its menu.
-READ_LABELS = 'NextBookFinder::readNextLabels('
+READ_LABELS = 'xp_ffi::library::next::read_labels'
 COPY_OPTIONS = 'xp_option_copy'
 FEEDBACK = 'xp_ffi::app::screenshot::feedback'
 # A far call is auipc and jalr. The jalr alone is replaced: ra is free there.
@@ -143,7 +143,9 @@ def patches(elf, case, mode):
         return {}
     table = recovery.functions(elf)
     if case in ('moved-book', 'folder-read'):
-        return {find(table, READ_LABELS): RETURN_ERROR}
+        # Paired runs can straddle the move out of NextBookFinder.
+        labels = READ_LABELS if any(name.startswith(READ_LABELS) for name in table) else 'NextBookFinder::readNextLabels('
+        return {find(table, labels): RETURN_ERROR}
     if case == 'options-copy':
         return {find(table, COPY_OPTIONS): RETURN_NOTHING}
     if case.startswith('screenshot'):

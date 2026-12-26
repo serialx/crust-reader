@@ -22,7 +22,7 @@ def build(out, mutation=''):
             target.symlink_to(ROOT / path)
 
     ffi = Path('rust/crates/xp-ffi')
-    for item in ['scripts', 'src', 'lib', 'rust/vendor', 'rust/Cargo.toml', 'rust/Cargo.lock',
+    for item in ['scripts', 'src', 'lib', 'rust/test', 'rust/vendor', 'rust/Cargo.toml', 'rust/Cargo.lock',
                  ffi/'Cargo.toml', ffi/'build.rs', ffi/'include']:
         link(item)
     for crate in (ROOT/'rust/crates').iterdir():

@@ -1,7 +1,7 @@
 add_executable(LibraryIndexFileTest
   LibraryIndexFileTest.cpp
   ${REPO_ROOT}/lib/LibraryIndex/LibraryIndexFile.cpp
-  ${REPO_ROOT}/lib/LibraryIndex/LibraryFormat.cpp
+  ${REPO_ROOT}/lib/LibraryIndex/LibraryReaderAbi.cpp
 )
 
 target_include_directories(LibraryIndexFileTest PRIVATE

@@ -22,7 +22,6 @@ struct XpFilesPhysical {
   void (*sort)(const char**, size_t);
   bool (*hidden)();
   bool (*rmdir)(const char*);
-  void (*changed)(const char*);
   void (*init)(OptionPopup*);
   void (*destroy)(OptionPopup*);
   void (*show)(OptionPopup*, const char*, const char* const*, int, int*);

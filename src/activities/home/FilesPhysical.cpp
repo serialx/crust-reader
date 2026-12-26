@@ -31,7 +31,6 @@ const XpFilesPhysical XP_FILES_PHYSICAL{
     [](const char** names, size_t n) { std::sort(names, names + n, FsHelpers::directoryEntryLess); },
     [] { return bool(SETTINGS.showHiddenFiles); },
     [](const char* path) { return Storage.rmdir(path); },
-    sleepImageChanged,
     [](OptionPopup* widget) { new (widget) OptionPopup; },
     [](OptionPopup* widget) { std::destroy_at(widget); },
     [](OptionPopup* widget, const char* subject, const char* const* options, int count, int* selected) {

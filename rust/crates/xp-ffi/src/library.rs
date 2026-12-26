@@ -211,38 +211,13 @@ pub unsafe extern "C" fn xp_library_join(
 pub unsafe extern "C" fn xp_library_book(path: *const u8, len: usize) -> u8 {
     u8::from(builder::book(bytes(path, len)))
 }
-/// # Safety
-/// Services and callbacks remain live for the call. Callbacks never unwind,
-/// retain borrowed buffers, or reenter Rust. Allocation returns zeroed,
-/// max_align_t-aligned exclusive storage, released by the matching callback.
-/// Root borrows len bytes including a final NUL; stats and dirty are exclusive.
-/// Returns Failed=0, Unchanged=1, EmitFailed=2, Installed=3. After Installed,
-/// the caller logs the summary and invokes xp_library_dirty with operation 2.
-#[no_mangle]
-pub unsafe extern "C" fn xp_library_build(
-    services: *const builder::Services,
-    root: *const u8,
-    len: usize,
-    stats: *mut builder::Stats,
-    metadata: u8,
-    dirty: *mut u8,
-) -> u8 {
-    builder::build(
-        &*services,
-        bytes(root, len),
-        &mut *stats,
-        metadata != 0,
-        &mut *dirty,
-    ) as u8
-}
-/// # Safety
-/// Service contract is as for xp_library_build; dirty is exclusive writable
-/// storage retained by the caller between calls. Operation: query=0, mark=1, clear=2.
-#[no_mangle]
-pub unsafe extern "C" fn xp_library_dirty(
-    services: *const builder::LibraryIo,
-    dirty: *mut u8,
-    mark: u8,
-) -> u8 {
-    u8::from(builder::dirty(&*services, &mut *dirty, mark))
-}
+
+#[path = "library/card.rs"]
+pub(crate) mod card;
+#[path = "library/log.rs"]
+mod log;
+
+#[path = "library/cache.rs"]
+pub(crate) mod cache;
+#[path = "library/next.rs"]
+pub(crate) mod next;

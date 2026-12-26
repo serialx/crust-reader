@@ -14,23 +14,20 @@ struct Index {
 mod recent {
     use super::Bytes;
     pub const LIMIT: usize = 10;
-    pub unsafe fn xp_recent_at(i: usize, out: *mut Bytes) -> usize {
-        if i == 0 && !out.is_null() {
-            for (n, b) in [b"/Apple.epub".as_slice(), b"Apple", b"Zoe Adams", b""]
-                .iter()
-                .enumerate()
-            {
-                out.add(n).write(Bytes {
-                    data: b.as_ptr(),
-                    len: b.len(),
-                });
-            }
-        }
+    pub fn count() -> usize {
         1
     }
+    pub fn row_fields(i: usize) -> Option<[Bytes; 4]> {
+        (i == 0).then(|| {
+            [b"/Apple.epub".as_slice(), b"Apple", b"Zoe Adams", b""].map(|b| Bytes {
+                data: b.as_ptr(),
+                len: b.len(),
+            })
+        })
+    }
 }
-unsafe fn xp_library_list_pins(_: &mut Index, rows: *mut u16, count: &mut u8) -> bool {
-    *rows = 2;
+fn xp_library_list_pins(_: &mut Index, rows: &mut [u16; recent::LIMIT], count: &mut u8) -> bool {
+    rows[0] = 2;
     *count = 1;
     true
 }

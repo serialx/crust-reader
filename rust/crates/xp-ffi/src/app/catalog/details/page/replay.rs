@@ -31,27 +31,15 @@ const FOOTER: u32 = 1001;
 const COVER: u32 = 1002;
 pub(super) const HTML: u32 = 1003;
 
-/// The decoded cover in the coordinates of the panel.
-#[repr(C)]
-struct Pixels {
-    bits: *mut u8,
-    rect: Rect,
-}
-impl Drop for Pixels {
-    fn drop(&mut self) {
-        unsafe { xp_native_details_cover_free(self.bits) }
-    }
-}
+#[path = "cover.rs"]
+mod pixels;
+pub(super) use pixels::detach;
+use pixels::{Loan, Pixels};
 
 extern "C" {
     /// The path of the cover, which can be empty, and the bytes of the first page.
     fn xp_native_details_operands(surface: Raw, cover: *mut *const u8, page: *mut abi::Text);
-    fn xp_native_details_cover(path: *const u8, rect: &Rect, out: *mut Pixels) -> bool;
-    fn xp_native_details_cover_free(bits: *mut u8);
     fn xp_native_details_placeholder(rect: &Rect);
-    /// Keep the file of a temporary cover for a copy. Another cover needs no loan.
-    fn xp_native_details_lend(surface: Raw, loan: *mut Raw) -> bool;
-    fn xp_native_details_unlend(loan: Raw);
 }
 
 /// Title, header, author and the other labels in the order of `Labels::offsets`. All
@@ -75,9 +63,6 @@ impl Operands {
     }
     pub(super) fn has_page(&self) -> bool {
         self.page.len != 0
-    }
-    unsafe fn has_cover(&self) -> bool {
-        *self.cover != 0
     }
 }
 
@@ -108,12 +93,12 @@ impl<'a> Leaves<'a> {
             live: false,
             fonts: ScreenFonts(ptr::null()),
         };
-        if let Some(c) = rect(COVER).filter(|_| operands.has_cover()) {
-            let mut pixels = MaybeUninit::uninit();
-            if !xp_native_details_cover(operands.cover, &c.rect, pixels.as_mut_ptr()) {
-                return None;
-            }
-            leaves.pixels = Some(pixels.assume_init());
+        // SAFETY: The surface or the retained record lends a terminated cover path.
+        if let Some(c) = rect(COVER).filter(|_| *operands.cover != 0) {
+            leaves.pixels = Some(Pixels::decode(
+                core::ffi::CStr::from_ptr(operands.cover.cast()),
+                &c.rect,
+            )?);
         }
         if let Some(c) = rect(HTML).filter(|_| operands.has_page()) {
             let page = operands.page;
@@ -182,7 +167,7 @@ unsafe extern "C" fn cover(own: *const c_void, plan: Raw, _: &Command, _: Rect) 
     let pixels = &*(*own.cast::<Custom>()).text.data.cast::<Pixels>();
     let plan = &mut *plan.cast::<Plan>();
     let image = Image {
-        bits: pixels.bits,
+        bits: pixels.bits(),
         rect: pixels.rect,
         width: pixels.rect.w as u16,
         height: pixels.rect.h as u16,
@@ -331,17 +316,9 @@ struct Kept {
     operands: Operands,
     commands: Vec<Command>,
     sample: Option<HeaderSample>,
-    _texts: Vec<u8>,
+    // Release the temporary file while its copied name is still live.
     _cover: Loan,
-}
-/// The file of a temporary cover, or null.
-struct Loan(Raw);
-impl Drop for Loan {
-    fn drop(&mut self) {
-        if !self.0.is_null() {
-            unsafe { xp_native_details_unlend(self.0) }
-        }
-    }
+    _texts: Vec<u8>,
 }
 impl Kept {
     #[inline(never)]
@@ -351,10 +328,7 @@ impl Kept {
         commands: &[Command],
         sample: Option<HeaderSample>,
     ) -> Option<Self> {
-        let mut cover = Loan(ptr::null_mut());
-        if !xp_native_details_lend(surface, &mut cover.0) {
-            return None;
-        }
+        let mut cover = Loan::take(surface)?;
         let mut copied = Vec::new();
         copied.try_reserve_exact(commands.len()).ok()?;
         copied.extend_from_slice(commands);
@@ -375,6 +349,7 @@ impl Kept {
             *text = keep(*text, length(*text));
         }
         own.page.data = keep(own.page.data, own.page.len);
+        cover.set_path(own.cover);
         Some(Self {
             operands: own,
             commands: copied,

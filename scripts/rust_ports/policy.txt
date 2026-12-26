@@ -103,7 +103,7 @@ import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain che
 import XP_VIEWER_PHYSICAL # Inline sleep-image file writes, page size, buffered drawing, mode and gesture facts. No Rust targets.
 import XP_FILES_PHYSICAL # Inline HAL directory handles, native sort, gesture and popup widget state, icon and layout facts. No Rust targets.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
-import XP_LIBRARY_STORAGE # Library inline HAL open and stat, sleep image cache invalidation and diagnostics. No Rust targets.
+import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Rust targets.
 import XP_OPDS_STORAGE # Borrow OPDS rows, lock visits and the file, perform SD operations and sample folder and format and log failures. No Rust targets.
 import XP_CATALOG_PHYSICAL # Catalog shell: theme layout and tokens, search button and margins, radio and heap facts, transfer storage, Home gesture, buffered header and page icon paint, clip and QR modules. No Rust targets.
 import XP_CATALOG_WINDOW # Catalog shell download progress window: one renderer.displayWindow slot; its display HAL continuation is bound by the physical XP_CATALOG_WINDOW line. No other callback into Rust.
@@ -127,7 +127,6 @@ import xp_opds_cache_failed # Synchronous browser diagnostic.
 import xp_opds_cache_checked # Synchronous browser diagnostic.
 import XP_OPDS_HTTP # One caller-owned HTTP client block: init lends the existing synchronous HTTP leaves; auth challenge, response headers, close and the download HalFile. No callback into Rust.
 import XP_OPDS_STORES # Lock and lend OPDS token and passphrase rows, edit them in place, HAL exists/read/write and log lines. No callback into Rust.
-import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffer, mutex and diagnostics. No callback into Rust.
 import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import xp_panel_toggle # Read the slide switch capability.
 import xp_panel_brightness # Read brightness.
@@ -517,8 +516,6 @@ callback xp_native_splash_adopt # The immutable operations table outlives the lo
 import xp_native_restore_navigation # Prefer the navigation origin, otherwise restore only the renderer's direct splash.
 callback xp_native_restore_navigation # Compare the supplied replay only in this call. Invoke the guarded stored pair.
 owned xp_native_restore_navigation xp_screen_redraw SHOWN-SCREEN # Send the previous navigation screen again. Rust owns the frame, the refresh and the publication.
-import xp_native_next_labels # Read the names of the next books again for a kept end page. The caller owns each label.
-import xp_native_next_label_free # Free one label of xp_native_next_labels.
 rustslot ReaderListKept.OwnedPresentation.rows xp_reader_list_kept_rows # Rebuild the kept Files, Library, menu or chapter list under the render lock from its own operands.
 rustslot ReaderListKept.OwnedPresentation.destroy xp_reader_list_kept_destroy # The renderer releases the kept list once, on replacement or forget.
 rustslot Wifi.PresentationSource.replay xp_wifi_replay # Borrow the displayed commands and saved text under the render lock until reuse or exit. Repeat capture copies before teardown.
@@ -672,18 +669,17 @@ import XP_XTC_PHYSICAL # XTC progress read and file release, source identity, di
 # Catalog Details owns the scene and input in Rust. SDK storage stays under the render lock.
 rustslot Details.PresentationSource.replay xp_details_replay # The page lends the current receipt until forget under the render lock.
 import xp_native_details_operands # Borrow the cover path and the first preview page of the surface under the render lock.
-import xp_native_details_cover # Decode one bounded cover into an owned crop, or refuse.
-import xp_native_details_cover_free # Free the decoded crop of one cover.
+import xp_native_details_bounds # Ask GfxRenderer for the physical crop and stride.
+import xp_native_details_slot # Borrow the attachment slot of the live temporary surface under the render lock.
+import xp_native_details_cover # Decode into Rust-owned rows with a scoped GfxRenderer plane.
 import xp_native_details_placeholder # Draw the placeholder of a missing cover into the recording plan.
 owned xp_native_details_placeholder xp_font_scanning font_runtime # Validate the current glyph target.
 owned xp_native_details_placeholder xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
 owned xp_native_details_placeholder xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-import xp_native_details_lend # Pin the file of a temporary cover for one sleep copy.
-import xp_native_details_unlend # Return the file to its live page, or remove the file of a page that is gone.
 import xp_native_details_surface # Construct the SDK cover path and empty HtmlPages. The page owns the result.
 import xp_native_details_pages # Clear and borrow the preview page storage for synchronous layout.
 import xp_native_details_first # Release all but the first styled preview page.
-import xp_native_details_drop # Release the SDK resources, moving a loaned cover to detached sleep rows.
+import xp_native_details_drop # Release the SDK resources and publish the handoff flag to the OPDS parent.
 # Details uses the same decoder factory for a live cover and its detached sleep image.
 # The decoder vtables include dimension checks even though the preview has a fixed crop.
 owned xp_native_details_cover xp_book_image_decoder book # Select the decoder for the cover path.
@@ -719,7 +715,6 @@ import hal_web_udp # lwIP socket operation. No Rust callback.
 import xp_web_api # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_board # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_capabilities # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_clear_cache # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_config_log # Native diagnostic only.
 import xp_web_cpfont_valid # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_crypto_buffer # Existing synchronous SDK crypto operation or buffer loan.
@@ -794,7 +789,6 @@ import xp_web_serial # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_sha1 # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_sha256 # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_show_hidden # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_sleep_image_changed # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_station_connected # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_ticks # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_tls_delete # Loop-task hardware or SDK operation. No re-entry.
@@ -1007,3 +1001,56 @@ import xp_native_list_status # Sample the battery and the clock for the header o
 owned xp_native_list_status xp_hal_clock_format clock # Format the visible header clock.
 owned xp_native_list_status xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_list_status xp_hal_power_battery power # Capture the visible header battery value.
+import xp_recent_mutex # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_exists # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_init # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_destroy # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_read # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_append # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_mkdir # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_write # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_error # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_loaded # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_oom # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_card_open # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_read_open # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_write_open # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_next # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_drop # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_close # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_directory # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_rewind # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_name # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_time # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_size # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_position # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_seek # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_read # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_write # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_exists # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_remove # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_mkdir # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_rename # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_now # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_yield # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_zeroed # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_free # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_error # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_number # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_rejected # Native Library readers and the card share one CLX1 rejection name. No Rust targets.
+import xp_card_info # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_debug # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_sort # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_missing # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_stage_failed # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_short # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_unsorted # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_incomplete # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_unchanged # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_summary # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_book_show_hidden # Read the setting for next-label replay. No Rust targets.
+import xp_book_less # Native Files comparator for next-label replay. No Rust targets.
+import xp_book_sleep_changed # One synchronous HAL cleanup shared with the native plugin outbox. No Rust targets.
+import xp_book_remove_dir # Book cache HAL or synchronous logging. No Rust callback.
+import xp_book_cache_failure # Book cache HAL or synchronous logging. No Rust callback.
+import xp_book_cache_checked # Book cache HAL or synchronous logging. No Rust callback.

@@ -55,6 +55,8 @@ class LibraryListData : public testing::Test {
 };
 }  // namespace
 
+extern "C" void xp_book_sleep_changed(const uint8_t*, size_t) { effects.emplace_back("sleep"); }
+
 const XpLibraryStorage XP_LIBRARY_STORAGE{
     [](void* f) { return Storage.openFileForRead("LIBIDX", library::libraryIndexPath(), *static_cast<HalFile*>(f)); },
     [](const uint8_t*) -> uint32_t { return 0; },
@@ -63,7 +65,6 @@ const XpLibraryStorage XP_LIBRARY_STORAGE{
       out.resize(n);
       return reinterpret_cast<uint8_t*>(out.data());
     },
-    [](const char*) { effects.emplace_back("sleep"); },
     [](const uint8_t*) { effects.emplace_back("cache error"); },
     [](void* cache, const uint8_t* failed) {
       std::string().swap(*static_cast<std::string*>(cache));
@@ -90,52 +91,39 @@ const XpRecentStorage XP_RECENT_STORAGE{
         },
     .log = [](uint32_t, size_t, XpStoreBytes) {}};
 
+namespace {
+std::vector<uint8_t> expectedIndex;
+}
+extern "C" void xp_test_list_snapshot(bool metadata) {
+  EXPECT_EQ(fake::parses, metadata ? 1u : 0u);
+  expectedIndex = fake::files.at(library::libraryIndexPath())->bytes;
+}
+extern "C" bool xp_test_list_close(HalFile* file) {
+  if (!file->isOpen()) return false;
+  file->close();
+  return true;
+}
+extern "C" bool xp_test_library_rows(bool, HalFile*, std::string*, std::string*, std::string*, std::string*,
+                                     std::string*, char (*)[3][256]);
+
 TEST_F(LibraryListData, MetadataDirtyAndReopen) {
   for (bool metadata : {false, true}) {
     fake::reset();
     fake::add("/Shelf/A.epub");
     bookMetadata["/Shelf/A.epub"] = {"First", "One", true};
-    XpLibraryList index{};
     HalFile file;
-    uint8_t rejection = 0;
-    ASSERT_FALSE(xp_library_list_open(&index, &file, true, metadata, &rejection));
-    XpLibraryStats stats{};
-    ASSERT_TRUE(xp_library_rebuild(&stats, metadata));
-    ASSERT_EQ(fake::parses, metadata ? 1u : 0u);
-    auto expected = fake::files[library::libraryIndexPath()]->bytes;
-    ASSERT_TRUE(xp_library_list_open(&index, &file, true, metadata, &rejection));
-    std::string title, author, name, book;
-    ASSERT_TRUE(xp_library_list_row(&index, 2, 0, XP_LIST_DISPLAY, &title, &author, &name));
+    std::string title, author, name, book, scratch;
+    char replay[3][256]{};
+    ASSERT_TRUE(xp_test_library_rows(metadata, &file, &title, &author, &name, &book, &scratch, &replay));
     EXPECT_EQ(title, metadata ? "First" : "A.epub");
     EXPECT_EQ(author, metadata ? "One" : "");
     EXPECT_EQ(name, "A.epub");
-    ASSERT_TRUE(xp_library_list_row(&index, 1, 0, XP_LIST_PATH, &book, nullptr, nullptr));
     EXPECT_EQ(book, "/Shelf/A.epub");
-    uint8_t query[] = "ONE";
-    uint16_t rows[10]{};
-    EXPECT_EQ(xp_library_list_filter(&index, 2, query, 3, rows, &author, false), metadata ? 1 : 0);
-    char t[256]{}, a[256]{}, f[256]{};
-    ASSERT_TRUE(xp_library_list_row(&index, 2, 0, XP_LIST_REPLAY, t, a, f));
-    EXPECT_EQ(title, *t ? t : f);
-    EXPECT_STREQ(a, metadata ? "One" : "");
-    EXPECT_EQ(name, f);
-    xp_recent_add(span(book.c_str()), span("Book"), span("Author"), span(""));
-    uint8_t count = 0;
-    ASSERT_TRUE(xp_library_list_pins(&index, rows, &count));
-    EXPECT_EQ(count, 1);
-    EXPECT_EQ(rows[0], 0);
-    ASSERT_TRUE(xp_library_list_remove(span(book.c_str()), nullptr, {}));
+    EXPECT_EQ(title, *replay[0] ? replay[0] : replay[2]);
+    EXPECT_STREQ(replay[1], metadata ? "One" : "");
+    EXPECT_EQ(name, replay[2]);
     EXPECT_TRUE(Storage.exists(book.c_str()));
-    file.close();
-    EXPECT_FALSE(xp_library_list_open(&index, &file, true, !metadata, &rejection));
-    file.close();
-    ASSERT_TRUE(library::markLibraryIndexDirty());
-    EXPECT_FALSE(xp_library_list_open(&index, &file, true, metadata, &rejection));
-    EXPECT_FALSE(file.isOpen());
-    ASSERT_TRUE(xp_library_list_open(&index, &file, false, !metadata, &rejection));
-    file.close();
-    ASSERT_TRUE(xp_library_rebuild(&stats, metadata));
-    EXPECT_EQ(fake::files[library::libraryIndexPath()]->bytes, expected);
+    EXPECT_EQ(fake::files[library::libraryIndexPath()]->bytes, expectedIndex);
     EXPECT_FALSE(library::isLibraryIndexDirty());
   }
 }

@@ -12,14 +12,17 @@ parser.add_argument('--evidence', type=Path, required=True)
 args = parser.parse_args()
 out = args.evidence.resolve()
 out.mkdir(parents=True, exist_ok=False)
-source = out / 'src'
+# Keep relative module paths into rust/test and xp-ui valid in the isolated
+# owner. Only xp-ffi sources are mutated. Use the same inputs as Home.
+source = out / 'rust/crates/xp-ffi/src'
 shutil.copytree(ROOT / 'rust/crates/xp-ffi/src', source)
+for directory in ('rust/test', 'rust/crates/xp-ui'):
+    (out / directory).symlink_to(ROOT / directory, target_is_directory=True)
 manifest = out / 'Cargo.toml'
-manifest.write_text('[package]\nname="definition-negative"\nversion="0.0.0"\nedition="2021"\n'
-                    '[workspace]\n[lib]\npath="lib.rs"\n[features]\napp-test=[]\n[dependencies]\n'
-                    + ''.join(f'{name}={{path="{ROOT / "rust/crates" / name}"}}\n' for name in ['xp-core', 'xp-ui']))
-lib = (ROOT / 'test/home_ui/app_owner/lib.rs').read_text()
-(out / 'lib.rs').write_text(lib.replace('../../../rust/crates/xp-ffi/src/', str(source) + '/'))
+for name in ('Cargo.toml', 'lib.rs', 'build.rs'):
+    text = (ROOT / 'test/home_ui/app_owner' / name).read_text()
+    text = text.replace('../../../rust/crates/xp-ffi/src', str(source))
+    (out / name).write_text(text.replace('../../../rust/crates/', str(ROOT / 'rust/crates') + '/'))
 children = source / 'app/epub/children'
 protected = '''
 #[test]

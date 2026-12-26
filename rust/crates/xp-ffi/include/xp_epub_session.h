@@ -746,10 +746,6 @@ typedef struct XpEpubLeaves {
 #endif
 } XpEpubLeaves;
 
-// Read the names of up to three books after current. A negative count is a failed read and lends
-// no label. The caller frees each label.
-int32_t xp_native_next_labels(const char* folder, const char* current, char* labels[3]);
-void xp_native_next_label_free(char* label);
 #ifdef __cplusplus
 }
 #define XP_EPUB_ASSERT(condition, message) static_assert(condition, message)

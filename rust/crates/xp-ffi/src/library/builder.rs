@@ -1,11 +1,15 @@
+use super::{
+    card::{self, File, Services},
+    log,
+};
 extern crate alloc;
 use alloc::vec::Vec;
 use core::{
-    ffi::c_void,
     marker::PhantomData,
     mem::size_of,
     ops::{Deref, DerefMut},
     ptr, slice,
+    sync::atomic::{AtomicBool, Ordering},
 };
 use xp_core::library::{
     format::{self, Header, Record},
@@ -20,31 +24,9 @@ const STAGE: &[u8] = b"/.crosspoint/library.stage\0";
 const FOLDERS: &[u8] = b"/.crosspoint/library.stage.f\0";
 const DIRTY: &[u8] = b"/.crosspoint/library.dirty\0";
 const CACHE: &[u8] = b"/.crosspoint\0";
-#[repr(C)]
-pub struct LibraryIo {
-    pub ctx: *mut c_void,
-    pub file: unsafe extern "C" fn(*mut c_void, u8, u32, *const u8, *mut u8, usize, u64) -> i64,
-    pub storage: unsafe extern "C" fn(*mut c_void, u8, *const u8, *const u8) -> u8,
-    pub diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32, u32, u32, *const u8)>,
-}
-
-#[repr(C)]
-pub struct Services {
-    pub io: LibraryIo,
-    pub allocate: unsafe extern "C" fn(*mut c_void, usize) -> *mut u8,
-    pub release: unsafe extern "C" fn(*mut c_void, *mut u8),
-    pub clock: unsafe extern "C" fn(*mut c_void, u8) -> u32,
-    #[cfg(feature = "app-test")]
-    pub test_metadata: Option<
-        unsafe extern "C" fn(
-            *const u8,
-            *mut *const u8,
-            *mut usize,
-            *mut *const u8,
-            *mut usize,
-        ) -> bool,
-    >,
-}
+#[cfg(feature = "app-test")]
+#[path = "../../../../test/library_builder.rs"]
+mod fixture;
 
 pub(crate) struct BookMetadata {
     title: Text,
@@ -69,31 +51,11 @@ impl BookMetadata {
 impl Services {
     // A missing book record falls back to the filename. A staging allocation
     // failure aborts the rebuild and leaves the old index in place.
-    fn metadata(&self, path: &[u8], xtc: bool) -> Result<Option<BookMetadata>, ()> {
+    fn metadata(&self, path: &[u8], _xtc: bool) -> Result<Option<BookMetadata>, ()> {
         #[cfg(feature = "app-test")]
-        if let Some(lookup) = self.test_metadata {
-            let (mut title, mut author) = (ptr::null(), ptr::null());
-            let (mut title_len, mut author_len) = (0, 0);
-            // The synthetic index fixtures lend both strings until the next lookup.
-            unsafe {
-                if !lookup(
-                    path.as_ptr(),
-                    &mut title,
-                    &mut title_len,
-                    &mut author,
-                    &mut author_len,
-                ) {
-                    return Ok(None);
-                }
-                return BookMetadata::copy(
-                    super::bytes(title, title_len),
-                    super::bytes(author, author_len),
-                )
-                .map(Some)
-                .ok_or(());
-            }
-        }
-        crate::app::home_library::metadata(&path[..path.len() - 1], xtc)
+        return fixture::metadata(path);
+        #[cfg(not(feature = "app-test"))]
+        crate::app::home_library::metadata(&path[..path.len() - 1], _xtc)
     }
 }
 
@@ -125,55 +87,7 @@ impl Stats {
         result
     }
 }
-impl core::ops::Deref for Services {
-    type Target = LibraryIo;
-
-    fn deref(&self) -> &LibraryIo {
-        &self.io
-    }
-}
-
-impl LibraryIo {
-    fn op(&self, op: u8, id: u32, path: &[u8], data: *mut u8, len: usize, arg: u64) -> i64 {
-        unsafe { (self.file)(self.ctx, op, id, path.as_ptr(), data, len, arg) }
-    }
-    fn storage(&self, op: u8, path: &[u8], other: &[u8]) -> bool {
-        unsafe { (self.storage)(self.ctx, op, path.as_ptr(), other.as_ptr()) != 0 }
-    }
-    #[inline(never)]
-    fn exists(&self, path: &[u8]) -> bool {
-        self.storage(0, path, b"\0")
-    }
-    #[inline(never)]
-    fn remove(&self, path: &[u8]) -> bool {
-        self.storage(1, path, b"\0")
-    }
-    #[inline(never)]
-    fn rename(&self, a: &[u8], b: &[u8]) -> bool {
-        self.storage(3, a, b)
-    }
-    #[inline(never)]
-    fn log(&self, event: u32, a: u32, b: u32, c: u32, d: u32, path: &[u8]) {
-        if let Some(f) = self.diagnostic {
-            unsafe {
-                f(self.ctx, event, a, b, c, d, path.as_ptr());
-            }
-        }
-    }
-    #[inline(never)]
-    fn event(&self, event: u32) {
-        self.log(event, 0, 0, 0, 0, b"\0");
-    }
-}
 impl Services {
-    fn now(&self) -> u32 {
-        unsafe { (self.clock)(self.ctx, 0) }
-    }
-    fn delay(&self) {
-        unsafe {
-            (self.clock)(self.ctx, 1);
-        }
-    }
     #[inline(never)]
     fn service(&self, n: &mut u32) {
         *n = n.wrapping_add(1);
@@ -183,102 +97,31 @@ impl Services {
     }
 }
 struct Buffer<'a, T> {
-    p: *mut T,
+    block: card::Block,
     n: usize,
-    s: &'a Services,
-    _marker: PhantomData<T>,
+    _marker: PhantomData<&'a mut T>,
 }
 impl<'a, T> Buffer<'a, T> {
-    fn new(s: &'a Services, n: usize) -> Option<Self> {
+    fn new(_s: &'a Services, n: usize) -> Option<Self> {
         let bytes = n.checked_mul(size_of::<T>())?;
-        let p: *mut T = unsafe { (s.allocate)(s.ctx, bytes.max(1)) }.cast();
-        if p.is_null() {
-            None
-        } else {
-            Some(Self {
-                p,
-                n,
-                s,
-                _marker: PhantomData,
-            })
-        }
+        Some(Self {
+            block: card::Block::new(bytes.max(1))?,
+            n,
+            _marker: PhantomData,
+        })
     }
 }
 impl<T> Deref for Buffer<'_, T> {
     type Target = [T];
     fn deref(&self) -> &[T] {
-        unsafe { slice::from_raw_parts(self.p, self.n) }
+        // SAFETY: The checked allocation contains n zero-valid numeric records.
+        unsafe { slice::from_raw_parts(self.block.as_ptr().cast(), self.n) }
     }
 }
 impl<T> DerefMut for Buffer<'_, T> {
     fn deref_mut(&mut self) -> &mut [T] {
-        unsafe { slice::from_raw_parts_mut(self.p, self.n) }
-    }
-}
-impl<T> Drop for Buffer<'_, T> {
-    fn drop(&mut self) {
-        unsafe {
-            (self.s.release)(self.s.ctx, self.p.cast());
-        }
-    }
-}
-struct File<'a> {
-    s: &'a LibraryIo,
-    id: u32,
-}
-impl<'a> File<'a> {
-    #[inline(never)]
-    fn open(s: &'a LibraryIo, path: &[u8], mode: u8) -> Self {
-        Self {
-            s,
-            id: s.op(mode, 0, path, ptr::null_mut(), 0, 0) as u32,
-        }
-    }
-    fn valid(&self) -> bool {
-        self.id != 0
-    }
-    #[inline(never)]
-    fn close(&mut self) -> bool {
-        if self.id == 0 {
-            return true;
-        }
-        let id = self.id;
-        self.id = 0;
-        self.s.op(4, id, b"\0", ptr::null_mut(), 0, 0) != 0
-    }
-    #[inline(never)]
-    fn read(&self, out: &mut [u8]) -> i64 {
-        self.s.op(5, self.id, b"\0", out.as_mut_ptr(), out.len(), 0)
-    }
-    #[inline(never)]
-    fn write(&self, data: &[u8]) -> bool {
-        self.s
-            .op(6, self.id, b"\0", data.as_ptr().cast_mut(), data.len(), 0)
-            == data.len() as i64
-    }
-    #[inline(never)]
-    fn seek(&self, at: u64) -> bool {
-        self.s.op(7, self.id, b"\0", ptr::null_mut(), 0, at) != 0
-    }
-    #[inline(never)]
-    fn value(&self, op: u8) -> u64 {
-        self.s.op(op, self.id, b"\0", ptr::null_mut(), 0, 0) as u64
-    }
-    #[inline(never)]
-    fn at(&self, at: u64, out: &mut [u8]) -> bool {
-        self.seek(at) && self.read(out) == out.len() as i64
-    }
-    #[inline(never)]
-    fn next(&self) -> Self {
-        Self {
-            s: self.s,
-            id: self.value(3) as u32,
-        }
-    }
-}
-impl Drop for File<'_> {
-    fn drop(&mut self) {
-        self.close();
+        // SAFETY: Buffer owns this checked, aligned span exclusively.
+        unsafe { slice::from_raw_parts_mut(self.block.as_ptr().cast(), self.n) }
     }
 }
 fn pod<T>(value: &T) -> &[u8] {
@@ -299,7 +142,7 @@ impl<'a, 'b> Writer<'a, 'b> {
         Self {
             buffer: Buffer::new(s, 4096),
             fill: 0,
-            pos: file.value(8) as usize,
+            pos: file.position(),
             ok: true,
             file,
         }
@@ -527,10 +370,12 @@ pub fn book(path: &[u8]) -> bool {
     {
         return false;
     }
-    !path.split(|&c| c == b'/').any(|p| p != b"." && hidden(p))
-        && [b".epub".as_slice(), b".txt", b".md", b".xtc", b".xtch"]
-            .iter()
-            .any(|e| ext(path, e))
+    !path.split(|&c| c == b'/').any(|p| p != b"." && hidden(p)) && supported(path)
+}
+pub(super) fn supported(path: &[u8]) -> bool {
+    [b".epub".as_slice(), b".txt", b".md", b".xtc", b".xtch"]
+        .iter()
+        .any(|e| ext(path, e))
 }
 struct Index<'a> {
     file: File<'a>,
@@ -543,7 +388,7 @@ struct Index<'a> {
 impl<'a> Index<'a> {
     #[inline(never)]
     fn open(s: &'a Services, path: &[u8], stale: bool) -> Self {
-        let file = File::open(s, path, 0);
+        let file = s.read_open(path);
         let mut v = Self {
             file,
             head: Header::default(),
@@ -557,7 +402,7 @@ impl<'a> Index<'a> {
             return v;
         }
         // Rebuild a short file. An I/O error on a complete index must preserve it.
-        if v.file.value(9) < 64 {
+        if v.file.size() < 64 {
             v.file.close();
             return v;
         }
@@ -566,9 +411,9 @@ impl<'a> Index<'a> {
             v.file.close();
             return v;
         }
-        let status = format::validate(&v.head, v.file.value(9), stale);
+        let status = format::validate(&v.head, v.file.size(), stale);
         if status != 0 {
-            s.log(60, u32::from(status), 0, 0, 0, b"\0");
+            log::rejected(status);
             v.file.close();
             return v;
         }
@@ -641,10 +486,10 @@ fn recover(s: &Services) -> bool {
     }
     if !s.exists(INDEX) {
         if s.rename(BACKUP, INDEX) {
-            s.event(1);
+            log::info(c"restored previous index after interrupted install", c"");
             return true;
         }
-        s.event(2);
+        log::error(c"cannot restore /.crosspoint/library.bak; rebuild deferred");
         return false;
     }
     let mut candidate = Index::open(s, INDEX, false);
@@ -653,11 +498,11 @@ fn recover(s: &Services) -> bool {
         if s.remove(BACKUP) {
             return true;
         }
-        s.event(3);
+        log::error(c"cannot remove stale backup; rebuild deferred");
         return false;
     }
     if candidate.failed {
-        s.event(4);
+        log::error(c"cannot read live index during recovery");
         return false;
     }
     candidate.close();
@@ -665,19 +510,19 @@ fn recover(s: &Services) -> bool {
     if candidate.opened {
         candidate.close();
         if !s.remove(INDEX) || !s.rename(BACKUP, INDEX) {
-            s.event(5);
+            log::error(c"validated backup could not replace an invalid live index");
             return false;
         }
-        s.event(59);
+        log::info(c"restored previous index after interrupted install", c"");
         return true;
     }
     if candidate.failed {
-        s.event(6);
+        log::error(c"cannot read backup index during recovery");
         return false;
     }
     candidate.close();
     if !s.remove(BACKUP) {
-        s.event(7);
+        log::error(c"invalid stale backup cannot be removed; rebuild deferred");
         return false;
     }
     true
@@ -685,55 +530,55 @@ fn recover(s: &Services) -> bool {
 fn install(s: &Services) -> bool {
     let previous = s.exists(INDEX);
     if s.exists(BACKUP) && !s.remove(BACKUP) {
-        s.event(8);
+        log::error(c"cannot remove stale backup; keeping the live index");
         s.remove(NEW);
         return false;
     }
     if previous && !s.rename(INDEX, BACKUP) {
-        s.event(9);
+        log::error(c"cannot stage previous index for replacement");
         s.remove(NEW);
         return false;
     }
     if !s.rename(NEW, INDEX) {
-        s.event(10);
+        log::error(c"rename /.crosspoint/library.new -> /.crosspoint/library.idx failed");
         if previous && !s.rename(BACKUP, INDEX) {
-            s.event(11);
+            log::error(
+                c"previous index rollback failed; backup retained at /.crosspoint/library.bak",
+            );
         }
         s.remove(NEW);
         return false;
     }
     if previous && !s.remove(BACKUP) {
-        s.event(12);
+        log::error(c"new index installed but stale backup cleanup failed");
     }
     true
 }
-pub fn dirty(s: &LibraryIo, memory: &mut u8, operation: u8) -> bool {
-    if operation == 2 {
-        clear_dirty(s, memory);
-        return true;
-    }
-    if operation == 0 {
-        return *memory != 0 || s.exists(DIRTY);
-    }
+// Marker creation can fail even when the book transfer succeeded.
+static DIRTY_IN_MEMORY: AtomicBool = AtomicBool::new(false);
+pub fn dirty() -> bool {
+    DIRTY_IN_MEMORY.load(Ordering::Relaxed) || card::Card::<0>::new().exists(DIRTY)
+}
+pub fn mark_dirty() {
+    let s = card::Card::<1>::new();
     if s.exists(DIRTY) {
-        return true;
+        return;
     }
-    if !s.exists(CACHE) && !s.storage(2, CACHE, b"\0") {
-        s.event(32);
-        *memory = 1;
-        return true;
+    if !s.exists(CACHE) && !s.mkdir(CACHE) {
+        log::error(c"cannot create cache directory for dirty marker");
+        DIRTY_IN_MEMORY.store(true, Ordering::Relaxed);
+        return;
     }
-    let marker = File::open(s, DIRTY, 1);
+    let marker = s.write_open(DIRTY);
     if !marker.valid() {
-        s.event(33);
-        *memory = 1;
+        log::error(c"cannot create dirty marker");
+        DIRTY_IN_MEMORY.store(true, Ordering::Relaxed);
     }
-    true
 }
-fn clear_dirty(s: &LibraryIo, memory: &mut u8) {
-    *memory = 0;
+fn clear_dirty(s: &Services) {
+    DIRTY_IN_MEMORY.store(false, Ordering::Relaxed);
     if s.exists(DIRTY) && !s.remove(DIRTY) {
-        s.event(13);
+        log::error(c"cannot clear dirty marker");
     }
 }
 #[repr(C)]
@@ -812,18 +657,18 @@ impl Walk<'_, '_> {
                 prior_count = index.head.books as usize;
                 let Some(mut list) = Buffer::<Prior>::new(s, prior_count.max(1)) else {
                     self.stats.out_of_memory = true;
-                    s.event(37);
+                    log::error(c"prior index array alloc failed");
                     return None;
                 };
                 for i in 0..prior_count {
                     s.service(units);
                     let mut r = Record::default();
                     if !index.record(i as u16, &mut r) {
-                        s.log(38, i as u32, 0, 0, 0, b"\0");
+                        log::number(c"prior index read failed at record ", i as u32, c"");
                         return None;
                     }
                     let Some(hash) = index.hash(&r) else {
-                        s.log(38, i as u32, 0, 0, 0, b"\0");
+                        log::number(c"prior index read failed at record ", i as u32, c"");
                         return None;
                     };
                     list[i] = Prior {
@@ -839,7 +684,7 @@ impl Walk<'_, '_> {
                 });
                 self.prior = Some(list);
             } else if index.failed {
-                s.event(39);
+                log::error(c"cannot read previous index; rebuild deferred");
                 return None;
             } else {
                 self.previous = None;
@@ -936,7 +781,7 @@ impl Walk<'_, '_> {
                 author_book = !author.is_empty();
             }
             if !title_book && !author_book {
-                self.s.log(14, 0, 0, 0, 0, path);
+                log::missing(path);
             }
         }
         if !author.is_empty()
@@ -1011,10 +856,10 @@ impl Walk<'_, '_> {
         folders: &File<'_>,
         base: usize,
     ) {
-        if !dir.valid() || dir.value(11) == 0 {
+        if !dir.valid() || !dir.directory() {
             return;
         }
-        dir.value(12);
+        dir.rewind();
         let mut emitted = false;
         let mut folder = 0;
         loop {
@@ -1027,10 +872,10 @@ impl Walk<'_, '_> {
                 break;
             }
             self.name[0] = 0;
-            self.s.op(13, e.id, b"\0", self.name.as_mut_ptr(), 512, 0);
-            let is_dir = e.value(11) != 0;
-            let size = if is_dir { 0 } else { e.value(9) as u32 };
-            let mtime = if is_dir { 0 } else { e.value(10) as u32 };
+            e.name(&mut self.name);
+            let is_dir = e.directory();
+            let size = if is_dir { 0 } else { e.size() as u32 };
+            let mtime = if is_dir { 0 } else { e.time() };
             if !is_dir {
                 e.close();
             }
@@ -1056,7 +901,7 @@ impl Walk<'_, '_> {
                 // SdFat trims leading spaces and trailing spaces or dots during lookup.
                 if name.first() == Some(&b' ') || matches!(name.last(), Some(b' ' | b'.')) {
                     e.close();
-                    e = File::open(self.s, &child, 2);
+                    e = self.s.open(card::terminated(&child));
                 }
                 self.walk(e, &child, depth + 1, out, folders);
                 if self.failed || self.books >= 4096 {
@@ -1087,7 +932,10 @@ impl Walk<'_, '_> {
                     keys[slot] = key;
                     self.active += 1;
                 } else if !self.degraded {
-                    self.s.log(16, 1024, 0, 0, 0, path);
+                    log::info(
+                        c"duplicate detection capped at 1024 entries in ",
+                        card::terminated(path),
+                    );
                     self.degraded = true;
                 }
             }
@@ -1095,7 +943,7 @@ impl Walk<'_, '_> {
                 folder = self.folders;
                 let n = (path.len() - 1) as u8;
                 if !folders.write(&[n]) || !folders.write(&path[..n as usize]) {
-                    self.s.log(17, 0, 0, 0, 0, path);
+                    log::stage_failed(path);
                     self.failed = true;
                     break;
                 }
@@ -1114,18 +962,12 @@ impl Walk<'_, '_> {
         }
     }
 }
-fn stage_read(
-    s: &Services,
-    file: &File<'_>,
-    failed: &mut bool,
-    offset: u64,
-    out: &mut [u8],
-) -> bool {
+fn stage_read(file: &File<'_>, failed: &mut bool, offset: u64, out: &mut [u8]) -> bool {
     if *failed {
         return false;
     }
     if !file.at(offset, out) || (out.len() == STAGE_STRIDE && out[AUTHOR_LEN_OFFSET] > 128) {
-        s.log(19, offset as u32, 0, 0, 0, b"\0");
+        log::number(c"record stage read failed at ", offset as u32, c"");
         *failed = true;
         return false;
     }
@@ -1152,14 +994,14 @@ fn emit(
     let mut units = 0;
     let Some(mut arrival) = Buffer::<u16>::new(s, n.max(1)) else {
         stats.out_of_memory = true;
-        s.event(18);
+        log::error(c"arrival order array alloc failed");
         return false;
     };
-    let mut stage = File::open(s, STAGE, 0);
+    let mut stage = s.read_open(STAGE);
     if !stage.valid() {
         return false;
     }
-    let mut out = File::open(s, NEW, 1);
+    let mut out = s.write_open(NEW);
     if !out.valid() {
         return false;
     }
@@ -1168,7 +1010,7 @@ fn emit(
     writer.put(pod(head));
     writer.pad(s, head.folder_start, &mut units);
     {
-        let mut folders = File::open(s, FOLDERS, 0);
+        let mut folders = s.read_open(FOLDERS);
         if folders.valid() {
             let mut buf = [0; 256];
             let mut copied = 0;
@@ -1186,11 +1028,11 @@ fn emit(
             }
             folders.close();
             if copied != head.folder_len {
-                s.log(20, copied, head.folder_len, 0, 0, b"\0");
+                log::short(copied, head.folder_len);
                 failed = true;
             }
         } else {
-            s.event(21);
+            log::error(c"folder stage unreadable: /.crosspoint/library.stage.f");
             failed = true;
         }
     }
@@ -1198,7 +1040,7 @@ fn emit(
         writer.pad(s, head.record_start, &mut units);
     }
     if failed {
-        s.event(22);
+        log::error(c"emit failed while copying the folder stage");
         drop(writer);
         stage.close();
         out.close();
@@ -1206,7 +1048,7 @@ fn emit(
         return false;
     }
     if rankable && n > 1 {
-        s.log(23, (n * 14) as u32, 0, 0, 0, b"\0");
+        log::sort(c"author", (n * 14) as u32);
     }
     let mut authors = if rankable && n > 1 {
         Buffer::<Key>::new(s, n)
@@ -1218,7 +1060,6 @@ fn emit(
             s.service(&mut units);
             let mut r = Record::default();
             if !stage_read(
-                s,
                 &stage,
                 &mut failed,
                 u64::from(order[i]) * STAGE_STRIDE as u64,
@@ -1257,11 +1098,11 @@ fn emit(
         }
         spelling = Buffer::<Spelling>::new(s, 16);
     } else if authors.is_some() && n > 1 {
-        s.event(24);
+        log::error(c"canonical author array alloc failed; author order degraded");
         stats.ranks_degraded = true;
     }
     if canonical.is_some() && spelling.is_none() {
-        s.event(25);
+        log::error(c"author spelling scratch alloc failed; spelling harmonisation skipped");
         stats.ranks_degraded = true;
     }
     if let (Some(keys), Some(c), Some(scratch)) =
@@ -1283,7 +1124,6 @@ fn emit(
                     let offset = u64::from(order[ord as usize]) * STAGE_STRIDE as u64;
                     let mut len = [0];
                     if !stage_read(
-                        s,
                         &stage,
                         &mut failed,
                         offset + AUTHOR_LEN_OFFSET as u64,
@@ -1297,7 +1137,6 @@ fn emit(
                     let mut text = [0; 128];
                     let want = usize::from(len[0]).min(128);
                     if !stage_read(
-                        s,
                         &stage,
                         &mut failed,
                         offset + AUTHOR_OFFSET as u64,
@@ -1344,7 +1183,6 @@ fn emit(
                 let mut len = [0];
                 let mut author = [0; 128];
                 if !stage_read(
-                    s,
                     &stage,
                     &mut failed,
                     offset + AUTHOR_LEN_OFFSET as u64,
@@ -1354,7 +1192,6 @@ fn emit(
                 }
                 if len[0] > 0
                     && !stage_read(
-                        s,
                         &stage,
                         &mut failed,
                         offset + AUTHOR_OFFSET as u64,
@@ -1399,7 +1236,6 @@ fn emit(
                 for i in 0..n {
                     s.service(&mut units);
                     if !stage_read(
-                        s,
                         &stage,
                         &mut failed,
                         u64::from(order[i]) * STAGE_STRIDE as u64 + MTIME_OFFSET as u64,
@@ -1409,7 +1245,11 @@ fn emit(
                     }
                 }
             } else {
-                s.log(26, (n * 4) as u32, 0, 0, 0, b"\0");
+                log::number(
+                    c"OOM: ",
+                    (n * 4) as u32,
+                    c"-byte mtime array, arrival falls back to firstSeen",
+                );
             }
             if !failed {
                 s.delay();
@@ -1432,11 +1272,11 @@ fn emit(
             s.service(&mut units);
             arrival[ord as usize] = i as u16;
         }
-        s.log(27, n as u32, 0, 0, 0, b"\0");
+        log::unsorted(n as u32);
         stats.ranks_degraded = true;
     }
     if failed {
-        s.event(28);
+        log::error(c"emit failed while reading the record stage");
         drop(writer);
         stage.close();
         out.close();
@@ -1445,7 +1285,7 @@ fn emit(
     }
     let Some(mut staged) = Buffer::<Staged>::new(s, 2) else {
         stats.out_of_memory = true;
-        s.event(29);
+        log::error(c"staging buffers alloc failed");
         drop(writer);
         out.close();
         s.remove(NEW);
@@ -1458,7 +1298,6 @@ fn emit(
     for (i, &ord) in order.iter().enumerate() {
         s.service(&mut units);
         if !stage_read(
-            s,
             &stage,
             &mut failed,
             u64::from(ord) * STAGE_STRIDE as u64,
@@ -1469,7 +1308,6 @@ fn emit(
         entry.record.name_off = cursor;
         let from = canonical.as_ref().map_or(i, |c| c[i] as usize);
         if !stage_read(
-            s,
             &stage,
             &mut failed,
             u64::from(order[from]) * STAGE_STRIDE as u64,
@@ -1504,7 +1342,6 @@ fn emit(
     for (i, &ord) in order.iter().enumerate() {
         s.service(&mut units);
         if !stage_read(
-            s,
             &stage,
             &mut failed,
             u64::from(ord) * STAGE_STRIDE as u64,
@@ -1516,7 +1353,6 @@ fn emit(
         writer.put(&entry.name[..entry.record.name_len as usize]);
         let from = canonical.as_ref().map_or(i, |c| c[i] as usize);
         if !stage_read(
-            s,
             &stage,
             &mut failed,
             u64::from(order[from]) * STAGE_STRIDE as u64,
@@ -1552,14 +1388,7 @@ fn emit(
     }
     let closed = out.close();
     if failed || written != head.size || !closed {
-        s.log(
-            30,
-            u32::from(failed),
-            u32::from(closed),
-            written,
-            head.size,
-            b"\0",
-        );
+        log::incomplete(failed, closed, written, head.size);
         if closed {
             s.remove(NEW);
         }
@@ -1578,34 +1407,45 @@ pub enum BuildResult {
     EmitFailed,
     Installed,
 }
-pub fn build(
-    s: &Services,
-    root: &[u8],
-    stats: &mut Stats,
-    metadata: bool,
-    memory: &mut u8,
-) -> BuildResult {
+#[inline(never)]
+pub fn rebuild(root: &[u8], stats: &mut Stats, metadata: bool) -> bool {
+    let card = Services::new();
+    let result = build(&card, root, stats, metadata);
+    if matches!(result, BuildResult::EmitFailed | BuildResult::Installed) {
+        log::summary(stats);
+    }
+    if matches!(result, BuildResult::Installed) {
+        clear_dirty(&card);
+    }
+    matches!(result, BuildResult::Unchanged | BuildResult::Installed)
+}
+
+fn build(s: &Services, root: &[u8], stats: &mut Stats, metadata: bool) -> BuildResult {
     let start = s.now();
     let mut units = 0;
     *stats = Stats::default();
-    s.storage(2, CACHE, b"\0");
+    s.mkdir(CACHE);
     if !recover(s) {
         return BuildResult::Failed;
     }
     cleanup(s);
     let Some(name) = Buffer::<u8>::new(s, 512) else {
         stats.out_of_memory = true;
-        s.log(34, 512, 0, 0, 0, b"\0");
+        log::number(c"name buffer alloc failed (", 512, c" bytes)");
         return BuildResult::Failed;
     };
     let Some(entry) = Buffer::<Staged>::new(s, 1) else {
         stats.out_of_memory = true;
-        s.log(35, STAGE_STRIDE as u32, 0, 0, 0, b"\0");
+        log::number(
+            c"staging record alloc failed (",
+            STAGE_STRIDE as u32,
+            c" bytes)",
+        );
         return BuildResult::Failed;
     };
     let dedup = Buffer::<u64>::new(s, 1024);
     if dedup.is_none() {
-        s.event(36);
+        log::error(c"dedup key buffer alloc failed; continuing without duplicate detection");
     }
     let mut walk = Walk {
         s,
@@ -1632,17 +1472,17 @@ pub fn build(
     let Some(prior_count) = walk.load_prior(&mut units) else {
         return BuildResult::Failed;
     };
-    let mut stage = File::open(s, STAGE, 1);
+    let mut stage = s.write_open(STAGE);
     let mut folders = if stage.valid() {
-        File::open(s, FOLDERS, 1)
+        s.write_open(FOLDERS)
     } else {
-        File { s, id: 0 }
+        s.closed()
     };
     if !stage.valid() || !folders.valid() {
-        s.event(40);
+        log::error(c"cannot open staging files");
         return BuildResult::Failed;
     }
-    s.log(41, s.now().wrapping_sub(start), 0, 0, 0, b"\0");
+    log::phase(c"prepare/prior", s.now().wrapping_sub(start));
     let walk_start = s.now();
     let flushed = {
         let mut writer = Writer::new(s, &stage);
@@ -1652,18 +1492,24 @@ pub fn build(
             root
         };
         if !resource_root(root) {
-            walk.walk(File::open(s, root, 2), root, 0, &mut writer, &folders);
+            walk.walk(
+                s.open(card::terminated(root)),
+                root,
+                0,
+                &mut writer,
+                &folders,
+            );
         }
         writer.flush()
     };
     let stage_closed = stage.close();
     let folders_closed = folders.close();
-    s.log(42, s.now().wrapping_sub(walk_start), 0, 0, 0, b"\0");
+    log::phase(c"walk/metadata/stage", s.now().wrapping_sub(walk_start));
     if walk.failed || !flushed || !stage_closed || !folders_closed {
         if walk.previous.as_ref().is_some_and(|p| p.out_of_memory) {
             walk.stats.out_of_memory = true;
         }
-        s.event(43);
+        log::error(c"staging failed; keeping the previous index");
         cleanup(s);
         return BuildResult::Failed;
     }
@@ -1685,22 +1531,15 @@ pub fn build(
         }
         cleanup(s);
         walk.stats.walk_ms = s.now().wrapping_sub(start);
-        s.log(
-            44,
-            u32::from(walk.stats.reused),
-            u32::from(walk.stats.parsed),
-            walk.stats.walk_ms,
-            0,
-            b"\0",
-        );
-        clear_dirty(s, memory);
+        log::unchanged(walk.stats);
+        clear_dirty(s);
         return BuildResult::Unchanged;
     }
     let reconcile = s.now();
     let n = walk.books as usize;
     let Some(mut seen) = Buffer::<u16>::new(s, n.max(1)) else {
         walk.stats.out_of_memory = true;
-        s.event(45);
+        log::error(c"firstSeen array alloc failed");
         cleanup(s);
         return BuildResult::Failed;
     };
@@ -1710,9 +1549,9 @@ pub fn build(
                 (a.size, a.ordinal & 0x7fff).cmp(&(b.size, b.ordinal & 0x7fff))
             });
         }
-        let mut read = File::open(s, STAGE, 0);
+        let mut read = s.read_open(STAGE);
         if !read.valid() {
-            s.event(46);
+            log::error(c"firstSeen reconciliation: cannot reopen the stage");
             cleanup(s);
             return BuildResult::Failed;
         }
@@ -1720,7 +1559,11 @@ pub fn build(
             s.service(&mut units);
             let mut r = Record::default();
             if !read.at((i * STAGE_STRIDE) as u64, pod_mut(&mut r)) {
-                s.log(47, i as u32, 0, 0, 0, b"\0");
+                log::number(
+                    c"firstSeen reconciliation: short read at record ",
+                    i as u32,
+                    c"",
+                );
                 read.close();
                 cleanup(s);
                 return BuildResult::Failed;
@@ -1747,7 +1590,7 @@ pub fn build(
             }
         }
         if !read.close() {
-            s.event(48);
+            log::error(c"firstSeen reconciliation: stage close failed");
             cleanup(s);
             return BuildResult::Failed;
         }
@@ -1762,7 +1605,7 @@ pub fn build(
             }
         }
     }
-    s.log(49, s.now().wrapping_sub(reconcile), 0, 0, 0, b"\0");
+    log::phase(c"reconcile", s.now().wrapping_sub(reconcile));
     let title_start = s.now();
     let mut head = Header {
         books: walk.books,
@@ -1775,7 +1618,7 @@ pub fn build(
     drop(walk);
     let Some(mut order) = Buffer::<u16>::new(s, n.max(1)) else {
         stats.out_of_memory = true;
-        s.log(50, n as u32, 0, 0, 0, b"\0");
+        log::number(c"order array alloc failed (", n as u32, c" books)");
         cleanup(s);
         return BuildResult::Failed;
     };
@@ -1785,11 +1628,11 @@ pub fn build(
     }
     let mut rankable = true;
     if n > 1 {
-        s.log(51, (n * 14) as u32, 0, 0, 0, b"\0");
+        log::sort(c"title", (n * 14) as u32);
         if let Some(mut keys) = Buffer::<Key>::new(s, n) {
-            let mut file = File::open(s, STAGE, 0);
+            let mut file = s.read_open(STAGE);
             if !file.valid() {
-                s.event(52);
+                log::error(c"title sort: cannot reopen the record stage");
                 cleanup(s);
                 return BuildResult::Failed;
             }
@@ -1797,7 +1640,11 @@ pub fn build(
                 s.service(&mut units);
                 let mut r = Record::default();
                 if !file.at((i * STAGE_STRIDE) as u64, pod_mut(&mut r)) {
-                    s.log(53, (i * STAGE_STRIDE) as u32, 0, 0, 0, b"\0");
+                    log::number(
+                        c"title sort: record stage read failed at ",
+                        (i * STAGE_STRIDE) as u32,
+                        c"",
+                    );
                     file.close();
                     cleanup(s);
                     return BuildResult::Failed;
@@ -1808,7 +1655,7 @@ pub fn build(
                 keys[i].ordinal = i as u16;
             }
             if !file.close() {
-                s.event(54);
+                log::error(c"title sort: stage close failed");
                 cleanup(s);
                 return BuildResult::Failed;
             }
@@ -1822,13 +1669,13 @@ pub fn build(
         } else {
             stats.ranks_degraded = true;
             rankable = false;
-            s.event(55);
+            log::error(c"sort skipped: key array alloc failed");
         }
     }
-    s.log(56, s.now().wrapping_sub(title_start), 0, 0, 0, b"\0");
+    log::phase(c"title order", s.now().wrapping_sub(title_start));
     let emit_start = s.now();
     let ok = emit(s, &mut head, &order[..n], &seen[..n], rankable, stats);
-    s.log(57, s.now().wrapping_sub(emit_start), 0, 0, 0, b"\0");
+    log::phase(c"author/orders/emit", s.now().wrapping_sub(emit_start));
     cleanup(s);
     stats.walk_ms = s.now().wrapping_sub(start);
     stats.replaced = ok;
@@ -1837,4 +1684,10 @@ pub fn build(
     } else {
         BuildResult::EmitFailed
     }
+}
+
+// Reserved pointer type until the native plugin and OPDS tables retire.
+#[repr(C)]
+pub struct LibraryIo {
+    _opaque: [u8; 0],
 }

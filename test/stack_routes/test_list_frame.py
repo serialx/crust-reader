@@ -59,6 +59,15 @@ def copies(lines=LINES, **more):
 
 
 class ListFrame(unittest.TestCase):
+    def test_page_aligned_recorder(self):
+        resource = frame.SCREENS["XtcChapters"][0]
+        pair = "421a8d40:\t4227b637\tlui\ta2,0x4227b\n421a8d44:\t00060613\tmv\ta2,a2\n"
+        self.assertTrue(frame.aligned_recorder(pair, 0x4227b000, resource))
+        for address in (0x4227b002, 0x4227c000, 0):
+            self.assertFalse(frame.aligned_recorder(pair, address, resource))
+        for bad in ("a2,a3", "a3,a3", "a2,a2,4"):
+            self.assertFalse(frame.aligned_recorder(pair.replace("a2,a2", bad), 0x4227b000, resource))
+
     def test_every_screen_has_a_line(self):
         with mock.patch.dict(frame.SCREENS, SCREEN, clear=True):
             installers, slots = register(graph())

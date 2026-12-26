@@ -1,8 +1,8 @@
 add_executable(LibraryOracle
   Oracle.cpp
-  ${REPO_ROOT}/lib/LibraryIndex/LibraryBuilder.cpp
+  ${REPO_ROOT}/lib/LibraryIndex/LibraryCard.cpp
   ${REPO_ROOT}/lib/LibraryIndex/LibraryIndexFile.cpp
-  ${REPO_ROOT}/lib/LibraryIndex/LibraryFormat.cpp
+  ${REPO_ROOT}/lib/LibraryIndex/LibraryReaderAbi.cpp
   ${REPO_ROOT}/lib/LibraryIndex/LibraryText.cpp
   ${REPO_ROOT}/lib/Utf8/Utf8.cpp
 )
@@ -20,9 +20,9 @@ add_test(NAME LibraryOracleBytes COMMAND ${Python3_EXECUTABLE}
 add_executable(LibraryRustAllocationTest
   RustAllocationTest.cpp
   ListDataTest.cpp
-  ${REPO_ROOT}/lib/LibraryIndex/LibraryBuilder.cpp
+  ${REPO_ROOT}/lib/LibraryIndex/LibraryCard.cpp
   ${REPO_ROOT}/lib/LibraryIndex/LibraryIndexFile.cpp
-  ${REPO_ROOT}/lib/LibraryIndex/LibraryFormat.cpp
+  ${REPO_ROOT}/lib/LibraryIndex/LibraryReaderAbi.cpp
   ${REPO_ROOT}/lib/LibraryIndex/LibraryText.cpp
 )
 target_include_directories(LibraryRustAllocationTest PRIVATE
@@ -44,3 +44,5 @@ add_test(NAME HomeLibraryRecoveryBytes COMMAND ${Python3_EXECUTABLE}
 set_tests_properties(HomeLibraryOracleBytes HomeLibraryRecoveryBytes PROPERTIES ENVIRONMENT "XP_ORACLE_HOME=1")
 add_test(NAME HomeLibraryPublicBytes COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/check.py $<TARGET_FILE:LibraryOracle> --public $<TARGET_FILE:LibraryOracle>)
+
+add_test(NAME home1_card_parity COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/home1/check.py)

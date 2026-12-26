@@ -24,6 +24,8 @@ LAYERED = APP / "scene/list/layered.rs"
 LISTS = APP / "epub/children/list_navigation.rs"
 END = APP / "epub/children/end_navigation.rs"
 HOME = APP / "home/bands/navigation.rs"
+CARD = APP.parent / "library/card.rs"
+NEXT = APP.parent / "library/next.rs"
 FAULTS = (
     ("a hidden list is kept", LISTS, "if current_source() != slot {", "if false {"),
     ("a hidden end page is kept", END, "if current_source() != slot {", "if false {"),
@@ -57,7 +59,7 @@ FAULTS = (
     ("the end page forgets the home row", END, "view.count = count as u16 + 1;", "view.count = count as u16;"),
     ("a removed book stays on Home", HOME, "if unsafe { (self.services.recent_missing)(path.wire()) } != 0 {", "if false {"),
     ("a grid of Home is lent", HOME, "    !state.grid && state.books <= 3", "    state.books <= 3"),
-    ("the names of the next books leak", END, "unsafe { xp_native_next_label_free(name.as_ptr()) };", "let _ = name;"),
+    ("the names of the next books leak", CARD, "unsafe { xp_card_free(self.0) }", "()"),
 )
 
 
@@ -78,6 +80,22 @@ def build(work, fault=None):
     (work / "layered_keep.rs").write_text(record.definition(source(LAYERED), "pub unsafe fn keep(receipt: Receipt)"))
     (work / "lend.rs").write_text(record.definition(source(LEND), "pub unsafe fn lend_recorded("))
     probe = (HERE / "probe.rs").read_text()
+    labels = source(NEXT)
+    card = source(CARD)
+    probe += """
+mod library {
+    pub mod next {
+        use core::{ffi::{CStr, c_char}, ptr::NonNull};
+        unsafe extern "C" {
+            #[link_name="xp_native_next_label_free"]
+            fn xp_card_free(label: NonNull<u8>);
+            fn xp_native_next_labels(folder:*const c_char, current:*const c_char, labels:*mut Option<Label>)->i32;
+        }
+        fn xp_card_zeroed(_:usize)->Option<NonNull<u8>> { unreachable!() }
+        pub fn read_labels(folder:&CStr,current:&CStr,names:&mut Names)->i32 {
+            unsafe { xp_native_next_labels(folder.as_ptr(),current.as_ptr(),names.as_mut_ptr()) }
+        }
+    """ + card[card.index("#[repr(transparent)]\npub struct Block"):card.index("const WORDS")] + labels[labels.index("#[repr(transparent)]"):labels.index("fn scan(")] + "}}"
     for name, path in (("kept.rs", record.KEPT), ("list_navigation.rs", LISTS),
                        ("end_navigation.rs", END)):
         (work / name).write_text(source(path))

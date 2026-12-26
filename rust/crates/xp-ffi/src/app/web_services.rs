@@ -1,5 +1,9 @@
 //! Loop-task resources shared with the web session.
 use super::*;
+pub(crate) use crate::library::cache::clear as clear_cache;
+pub(crate) fn sleep_image_changed(path: &core::ffi::CStr) {
+    crate::library::cache::sleep_image_changed(path.to_bytes());
+}
 use core::ffi::c_char;
 pub(crate) fn tr(id: u16) -> *const c_char {
     app().map_or(c"".as_ptr(), |a| unsafe {
@@ -30,8 +34,8 @@ pub(crate) fn delete_web_clippings(path: &[u8]) -> bool {
 }
 
 pub(crate) fn mark_web_library_dirty() {
-    if let Some(app) = app() {
-        home_library::mark_dirty(app.resources.library_rebuild);
+    if app().is_some() {
+        crate::library::builder::mark_dirty();
     }
 }
 pub(crate) unsafe fn web_http() -> &'static crate::http_transfer::Leaves {

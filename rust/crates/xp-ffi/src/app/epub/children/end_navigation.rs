@@ -18,15 +18,7 @@ use crate::app::{
 use core::ffi::{c_char, CStr};
 use xp_ui::reader_chrome::ListModel;
 
-extern "C" {
-    /// Read up to three names after `current`. A negative count is a failed read and lends none.
-    fn xp_native_next_labels(
-        folder: *const c_char,
-        current: *const c_char,
-        labels: *mut *mut c_char,
-    ) -> i32;
-    fn xp_native_next_label_free(label: *mut c_char);
-}
+use crate::library::next::{read_labels, Names};
 
 pub(in crate::app::epub::children) struct EndNavigation {
     /// The folder and the file name of the finished book, with a NUL after each.
@@ -74,17 +66,6 @@ pub(in crate::app::epub) fn handoff(
     }
 }
 
-/// The names of the next books, without their extension.
-#[derive(Default)]
-struct Names([Option<NonNull<c_char>>; 3]);
-impl Drop for Names {
-    fn drop(&mut self) {
-        for name in self.0.iter().flatten() {
-            unsafe { xp_native_next_label_free(name.as_ptr()) };
-        }
-    }
-}
-
 /// The scratch of one rebuild stays off the stack of the popup.
 struct Scratch {
     names: Names,
@@ -108,10 +89,15 @@ impl EndNavigation {
         })?;
         let Scratch { names, view, frame } = &mut *scratch;
         let book = self.book.bytes().as_ptr().cast::<c_char>();
-        let count = xp_native_next_labels(book, book.add(self.name), names.0.as_mut_ptr().cast());
+        // SAFETY: handoff stores two terminated strings in book and records the second offset.
+        let count = read_labels(
+            CStr::from_ptr(book),
+            CStr::from_ptr(book.add(self.name)),
+            names,
+        );
         let count = usize::try_from(count).ok()?;
-        for (label, name) in view.labels.iter_mut().zip(names.0.iter().flatten()) {
-            *label = abi::Text::from_terminated(CStr::from_ptr(name.as_ptr()).to_bytes_with_nul());
+        for (label, name) in view.labels.iter_mut().zip(names.iter().flatten()) {
+            *label = abi::Text::from_terminated(name.text().to_bytes_with_nul());
         }
         if count != 0 {
             view.labels[count] = self.services.translate(STR_EOB_HOME);

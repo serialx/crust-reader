@@ -1,6 +1,6 @@
 add_executable(LibraryFormatTest
   LibraryFormatTest.cpp
-  ${REPO_ROOT}/lib/LibraryIndex/LibraryFormat.cpp
+  ${REPO_ROOT}/lib/LibraryIndex/LibraryReaderAbi.cpp
 )
 
 target_include_directories(LibraryFormatTest PRIVATE

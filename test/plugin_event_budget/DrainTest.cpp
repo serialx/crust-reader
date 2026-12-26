@@ -19,27 +19,22 @@ uint32_t millis() { return freeink::fakeNow; }
 void sleepImageChanged(const char*) {}
 namespace library {
 unsigned marks = 0;
-const XpLibraryIo* dirtyServices(void*, uint8_t** dirty) {
-  static uint8_t fallback;
-  static const XpLibraryIo io{
-      nullptr,
-      [](void*, uint8_t op, uint32_t, const uint8_t* path, uint8_t*, size_t, uint64_t) -> int64_t {
-        if (op == 1) {
-          ++marks;
-          EXPECT_STREQ(reinterpret_cast<const char*>(path), "/.crosspoint/library.dirty");
-          EXPECT_EQ(Storage.files.at("/book.txt"), "replacement");
-          EXPECT_FALSE(Storage.exists("/book.txt.part"));
-          EXPECT_FALSE(Storage.exists("/book.txt.bak"));
-          EXPECT_TRUE(Storage.exists("/plugins/a/events.jsonl"));
-        }
-        return 1;
-      },
-      [](void*, uint8_t op, const uint8_t*, const uint8_t*) -> uint8_t { return op != 0; }, nullptr};
-  if (!dirty) return nullptr;
-  *dirty = &fallback;
-  return &io;
-}
+const XpLibraryIo* dirtyServices(void*, uint8_t**) { return nullptr; }
 }  // namespace library
+
+// The installer now uses the shipping marker path. Observe its actual write open.
+extern "C" bool xp_card_exists(const char* p) { return std::string_view(p) == "/.crosspoint"; }
+extern "C" bool xp_card_write_open(HalFile*, const char* path) {
+  ++library::marks;
+  EXPECT_STREQ(path, "/.crosspoint/library.dirty");
+  EXPECT_EQ(Storage.files.at("/book.txt"), "replacement");
+  EXPECT_FALSE(Storage.exists("/book.txt.part"));
+  EXPECT_FALSE(Storage.exists("/book.txt.bak"));
+  EXPECT_TRUE(Storage.exists("/plugins/a/events.jsonl"));
+  return true;
+}
+extern "C" bool xp_card_close(HalFile*) { return true; }
+extern "C" void xp_card_drop(HalFile*) {}
 namespace PluginLocations {
 std::vector<Entry> entries;
 std::vector<Entry> scanPlugins() { return entries; }

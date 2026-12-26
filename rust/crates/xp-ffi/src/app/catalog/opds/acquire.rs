@@ -252,7 +252,7 @@ impl Opds {
             return false;
         }
         clear_book_cache(filename);
-        sd::mark_library_dirty();
+        crate::library::builder::mark_dirty();
         true
     }
 

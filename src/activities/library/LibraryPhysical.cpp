@@ -42,7 +42,6 @@ const XpLibraryStorage XP_LIBRARY_STORAGE{
       return Storage.openFileForRead("LIB", reinterpret_cast<const char*>(path), file) ? file.fileSize() : 0;
     },
     nullptr,
-    sleepImageChanged,
     []([[maybe_unused]] const uint8_t* path) {
       LOG_ERR("BookCache", "Failed to clear cache after deleting book: %s", reinterpret_cast<const char*>(path));
     },

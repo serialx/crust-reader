@@ -41,12 +41,23 @@ C++ allocations only. The ordinary 48/944-case goldens are unchanged.
 
 ## Service comparison
 
-Build the CMake target `xp_ffi_host_build` in an fd624d61d checkout and this
-checkout with the same host features. Set `BASE` and `CURRENT` to their
-respective `xp-ffi-host-target/<triple>/release/libxp_ffi.a` paths and
-`JSON` to the ArduinoJson source include directory. Run from the repository root.
+These two manual checks use the SDK submodule and two host builds. Configure
+`test/` in a checkout of `fd624d61d` and in this checkout with the same host
+features. Build `xp_ffi_host_build` in each. Set `REFERENCE_BUILD` to the
+absolute path of the old CMake build directory. Run from this repository's
+root. Set `BUILD` if the current build is outside `build/test`, and `JSON`
+if CMake uses a local ArduinoJson 7.4.2 `src` directory.
+
+Only the frozen service uses the four weak tables in `legacy/host.cpp` and
+the `fd624d61d` library stub in `legacy/stubs`. The current service uses the
+current host shim and stubs.
 
 ```sh
+BUILD=${BUILD:-build/test}
+TRIPLE=$(rustc -vV | sed -n 's/^host: //p')
+BASE="${REFERENCE_BUILD:?Set REFERENCE_BUILD to the fd624d61d build directory}/xp-ffi-host-target/$TRIPLE/release/libxp_ffi.a"
+CURRENT="$BUILD/xp-ffi-host-target/$TRIPLE/release/libxp_ffi.a"
+JSON=${JSON:-"$BUILD/_deps/arduinojson-src/src"}
 python3 test/plugin_policy/compare_service.py --reference "$BASE" --archive "$CURRENT" --build build/service --json-include "$JSON"
 python3 test/plugin_policy/wire.py --reference "$BASE" --archive "$CURRENT" --build build/service-wire
 ```

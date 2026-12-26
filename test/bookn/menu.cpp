@@ -182,6 +182,11 @@ int main() {
                          "b1.1.epub",       "A.txt",  "\xff.txt",    nullptr};
   std::string longName(494, 'w');
   longName += ".epub";
+  // A name that just fits followed by one whose extension is cut off.
+  const std::string utf8 = "tome-été-numéro-十二.md";
+  std::string clipped(495, 'u');
+  clipped += ".epub";
+  const char* boundary[] = {utf8.c_str(), longName.c_str(), clipped.c_str(), nullptr};
   const char* large[] = {longName.c_str(),
                          "x.volume.with.dots.and.spaces.txt",
                          "z.long.book.title.excluded.md",
@@ -198,12 +203,17 @@ int main() {
     run("/b99.xtc", tied);
     run("/series/A.epub", mixed, 6);
     run("/series/B.xtc", mixed, -1, 8);
+    run("/first.epub", boundary);
     run("/a very long folder with spaces/first lengthy volume number 1.epub", large);
     noFolder = true;
     run("/absent/title.xtc", mixed);
     noFolder = false;
     for (bool hidden : {false, true}) {
       SETTINGS.showHiddenFiles = hidden;
+      // The former home1/Books.cpp initial finder matrix, in fake card order.
+      const char* home[] = {".hidden.txt", "B1.TXT",  "@folder", "b0.bmp", "b002.md",  "b1.txt", "b11.xtch",
+                            "b2.MD",       "b2.epub", "b3.xtc",  "z.png",  "\xff.txt", nullptr};
+      for (auto path : {"!", "b1.txt", "b2.md", "z.png"}) run(path, home);
       run("/!", mixed);
       run("/books/b1.epub", mixed);
     }

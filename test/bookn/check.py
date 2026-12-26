@@ -31,15 +31,19 @@ def native(old):
     library = OLD if old else ROOT / "lib/LibraryIndex"
     reason = section((library / "LibraryReaderAbi.cpp").read_text(),
                      "const char* clixValidityName(", "}  // namespace library")
-    return ('#include <LibraryFormat.h>\nnamespace library {\n' + reason +
-            '}\nstatic void reason(unsigned code) {trace("index rejected: %s", '
-            'library::clixValidityName(static_cast<library::ClixValidity>(code)));}\n' +
-            "namespace FsHelpers {\n" + section(
-        (ROOT / "lib/FsHelpers/FsHelpers.h").read_text(), "bool naturalLess(", "void sortFileList(") + order + "}\n" +
-            section(book, "namespace {", "bool isBookCacheDirectoryName") +
-            header[header.index("class EndOfBookOptions {"):] +
-            end[end.index("void EndOfBookOptions::loadOnce"):]+ "\n" +
-            (HERE / "native.inc").read_text())
+    return "".join((
+        '#include <LibraryFormat.h>\nnamespace library {\n', reason, '}\n',
+        'static void reason(unsigned code) {trace("index rejected: %s", '
+        'library::clixValidityName(static_cast<library::ClixValidity>(code)));}\n',
+        "namespace FsHelpers {\n",
+        section((ROOT / "lib/FsHelpers/FsHelpers.h").read_text(),
+                "bool naturalLess(", "void sortFileList("),
+        order, "}\n",
+        section(book, "namespace {", "bool isBookCacheDirectoryName"),
+        header[header.index("class EndOfBookOptions {"):],
+        end[end.index("void EndOfBookOptions::loadOnce"):], "\n",
+        (HERE / "native.inc").read_text(),
+    ))
 
 
 def main():
@@ -70,7 +74,15 @@ def main():
             Path(os.environ["BOOKN_TRACE"]).write_bytes(reference)
         assert b"open /B2.md missing" in reference and b"refused 500" in reference
         assert b"OOM: 500 bytes" in reference and b"Cannot open folder:" in reference
-        assert b"row Home" in reference and b"action 3" in reference and b"action 4" in reference
+        # Both ends of the menu wrap. Opening a removed row must still hand
+        # off the exact path. The menu does not re-check or skip ahead.
+        assert (b"row B2\nrow Home\nsource a.xtch\n"
+                b"action 1 selected 1\naction 3 selected 1\naction 1 selected 0\n"
+                b"action 2 selected 0\nopen /B2.md missing\n") in reference
+        assert b"action 4 selected 3" in reference
+        assert b"action 3 selected 3\naction 1 selected 0" in reference
+        assert "row tome-été-numéro-十二".encode() in reference
+        assert b"row " + b"w" * 494 + b"\n" in reference and b"row uuuu" not in reference
         assert b"fatal.new" in reference and b"owner refused" in reference
         candidate = native(False)
         live = run(candidate)
@@ -83,13 +95,19 @@ def main():
             ('return "bad magic";', 'return "magic";'),
             ("!less(name, result.back())", "less(result.back(), name)"),
             ("!SETTINGS.showHiddenFiles", "false"),
+            ("rowLabels[rowCount++] = homeLabel;", 'rowLabels[rowCount++] = "Other";'),
             ("fullPath(result.open_row)", 'std::string("gone")'),
         ]:
             assert candidate.count(needle) == 1
             assert run(candidate.replace(needle, change)) != reference, needle
             print("caught", needle)
-        print(reference.count(b"case "), "traces,", reference.count(b"refused "), "checked refusals,",
-              reference.count(b"fatal.new"), "throwing refusals")
+        cases = reference.split(b"case ")[1:]
+        owners = sum(b"owner refused" in case for case in cases)
+        buffers = sum(b"refused 500" in case for case in cases)
+        throwing = sum(b"fatal.new" in case for case in cases)
+        assert len(cases) == 2 * owners + buffers + throwing
+        print(len(cases), "traces,", owners, "owner refusals,", buffers, "scratch refusals,",
+              throwing, "throwing refusals")
 
 
 if __name__ == "__main__":

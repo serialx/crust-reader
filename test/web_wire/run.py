@@ -96,6 +96,10 @@ def http_cases():
                 ),
                 False,
             )
+    # The frozen DAV handler ignores Range, even past the three-byte file.
+    for edge in (b"0-0", b"2-2", b"0-2", b"3-", b"-1", b"2-1"):
+        headers = b"Range: bytes=" + edge + b"\r\n"
+        yield "dav", request(b"GET /book.epub", headers), False
     for data in [b"", b"a", b"z" * 1436, b"x" * 3000]:
         yield "dav-raw", post(b"/new?q=1", data, b"text/plain", b"PUT"), len(data) == 1
         yield (

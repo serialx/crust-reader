@@ -606,6 +606,19 @@ def native_bindings(functions, blocks):
     return {REPLAY: slots}, evidence
 
 
+def shown_release_site(work, freed, direct, blocks):
+    """Frame::drop can tail-call a shared display_source(null) sequence."""
+    drop = "<xp_ffi::app::scene::shown::Frame as core::ops::drop::Drop>::drop"
+    if drop not in direct[freed]:
+        return freed
+    leaves = json.loads((work / "linked-epub-leaves.json").read_bytes())["leaves"]
+    offset, = (4 * row["index"] for row in leaves if row["field"] == "display_source")
+    tail = rf"\blw\s+(\w+),{offset}\(a0\)\n\w+:\s+\w+\s+li\s+a0,0\n\w+:\s+\w+\s+jr\s+\1\s*$"
+    sites = [n for n in direct[drop] if n.startswith("OUTLINED_FUNCTION_") and re.search(tail, blocks[n])]
+    require(len(sites) == 1, f"Review the shown frame display release: {sites}")
+    return sites[0]
+
+
 def qualify(out, prefix, native=False, in_memory=False):
     """Measure every stored replay. An in-memory run leaves out font files and Indic shaping."""
     work = out / "stack/candidate/default"
@@ -1107,7 +1120,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         callback(caller, reserve, "app/resources.rs:")
     callback(redraw_rows, lend, "epub/render_physical.rs:")
     callback(border, render_operation, "epub/render_physical.rs:")
-    callback(freed, lend, "epub/render_physical.rs:")
+    callback(shown_release_site(work, freed, direct, blocks), lend, "epub/render_physical.rs:")
     callback(freed, release_strip, "app/resources.rs:")
     # Its value 1 never asks the shown source again (RustEpubResources.cpp: XP_EPUB_RENDER_CLEANUP).
     require("cleanup.value = 1;" in (ROOT / "rust/crates/xp-ffi/src/app/scene/shown.rs").read_text(),

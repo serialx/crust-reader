@@ -15,7 +15,7 @@ fn path(input: &[u8], destination: bool) -> Result<Vec<u8>> {
         return Ok(Vec::new());
     }
     let offset = if destination {
-        unsafe { policy::xp_dav_destination_offset(input.as_ptr(), input.len()) }
+        policy::destination_offset(input)
     } else {
         0
     };
@@ -24,7 +24,7 @@ fn path(input: &[u8], destination: bool) -> Result<Vec<u8>> {
     let mut path = Vec::new();
     path.try_reserve_exact(value.len() + 2).map_err(|_| ())?;
     path.resize(value.len() + 2, 0);
-    let n = unsafe { policy::xp_dav_normalize(value.as_ptr(), value.len(), path.as_mut_ptr()) };
+    let n = policy::normalize(value, &mut path);
     path.truncate(n + 1);
     Ok(path)
 }
@@ -45,15 +45,7 @@ impl Put {
 impl Context<'_> {
     fn dav_services(&mut self, path: &mut [u8], dest: &mut [u8]) -> policy::Services {
         let req = self.request().unwrap();
-        let (depth, overwrite) = (&req.headers[2], &req.headers[4]);
-        let flags = unsafe {
-            policy::xp_dav_headers(
-                depth.as_ptr(),
-                depth.len(),
-                overwrite.as_ptr(),
-                overwrite.len(),
-            )
-        };
+        let (depth, overwrite) = policy::headers(&req.headers[2], &req.headers[4]);
         let body = req.length > 0;
         policy::Services {
             ctx: self.ptr(),
@@ -71,8 +63,8 @@ impl Context<'_> {
             } else {
                 self.app.dav.temp.as_ptr()
             },
-            depth: flags & 1,
-            overwrite: flags & 2 != 0,
+            depth,
+            overwrite,
             body,
         }
     }

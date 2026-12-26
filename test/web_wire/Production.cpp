@@ -4,6 +4,7 @@
 #include <xp_web_physical.h>
 
 #include <sstream>
+#include <vector>
 
 #include "Fixtures.inc"
 #include "lib/hal/HalWebSocket.h"
@@ -14,6 +15,10 @@ struct Pipe {
   size_t at = 0;
 };
 static Pipe pipes[4];
+// Separate connections to one server, so an interrupted queue dies with the session.
+static std::vector<std::string> requests;
+static size_t nextRequest;
+static std::string replies;
 static size_t quota, splitAt;
 static std::string discoveryReply;
 static bool abortInput;
@@ -51,6 +56,10 @@ const XpHttpLeaves* xp_test_web_http() {
 }
 int hal_web_listen(uint16_t port) { return port; }
 int hal_web_accept(int listener, bool noDelay) {
+  if (listener == 80 && pipes[0].closed && nextRequest < requests.size()) {
+    replies += pipes[0].out;
+    pipes[0] = {requests[nextRequest++]};
+  }
   assert(noDelay == (listener == 80));
   for (int fd = listener == 80 ? 0 : 1; fd < (listener == 80 ? 1 : 4); ++fd) {
     auto& p = pipes[fd];
@@ -190,13 +199,24 @@ int main() {
     host::add("/books/a.epub", "original");
     host::add("/book.epub", "abc");
     host::add("/folder", "", true);
+    if (mode == 'P') {
+      host::add("/plugins/p", "", true);
+      host::add("/plugins/p/main.js", "abc");
+    }
     host::cancelled = mode == 'C';
     abortInput = mode == 'D';
     WiFi.mode = mode == 'A' ? 2 : 1;
     discoveryReply.clear();
-    for (size_t i = 0; i < 4; ++i) pipes[i] = {i == 0 ? unhex(http) : i <= count ? unhex(ws) : ""};
+    requests.clear();
+    nextRequest = 0;
+    replies.clear();
+    std::istringstream connections(http);
+    while (std::getline(connections, http, ',')) requests.push_back(unhex(http));
+    pipes[0] = {requests.at(nextRequest++)};
+    for (size_t i = 1; i < 4; ++i) pipes[i] = {i <= count ? unhex(ws) : ""};
     assert(xp_test_web_pumps(pumps));
     assert(!live);
+    std::cout << hex(replies);
     for (auto& p : pipes) {
       assert(!p.accepted || p.closed);
       std::cout << hex(p.out) << '|';

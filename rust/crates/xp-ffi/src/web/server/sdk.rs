@@ -25,6 +25,7 @@ unsafe extern "C" {
         body: Span,
         sink: *mut c_void,
         callbacks: *const fetch::Sink,
+        resumable: bool,
     ) -> fetch::Result;
     fn xp_web_fetch_configure(
         p: *mut c_void,
@@ -115,11 +116,8 @@ unsafe extern "C" fn relay_stream(
 ) -> bool {
     let api = crate::app::web_services::web_http();
     let token = enter(api.radio, api.diagnostics);
-    let (tls, minor) = {
-        let c = context(p);
-        (c.physical, c.minor)
-    };
-    let done = xp_web_relay_stream(tls, minor, sink.cast(), push);
+    let c = context(p);
+    let done = xp_web_relay_stream(c.physical, c.minor, sink.cast(), push);
     exit(token, api.radio, api.diagnostics);
     done
 }
@@ -159,7 +157,9 @@ unsafe extern "C" fn run(
     callbacks: *const fetch::Sink,
 ) -> fetch::Result {
     let tls = context(p).physical;
-    xp_web_fetch_run(tls, offset, method, body, sink, callbacks)
+    // SAFETY: fetch lends its NUL-terminated method through this synchronous call.
+    let resumable = CStr::from_ptr(method) == c"GET" && body.len == 0;
+    xp_web_fetch_run(tls, offset, method, body, sink, callbacks, resumable)
 }
 unsafe extern "C" fn fetch_log(
     p: *mut c_void,

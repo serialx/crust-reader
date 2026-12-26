@@ -40,7 +40,7 @@ with traps.open('w') as out:
         for signature in re.findall(r'^[\w *]+(?:xp|hal)_web_\w+\([^;]*\);', declarations, re.M):
             print(signature[:-1], '{ std::abort(); }', file=out)
     print("""
-    struct Page { XpWebText bytes, etag; const char* mime; };
+    struct Page { XpWebText bytes, etag; };
     extern const Page XP_WEB_PAGES[12] = {};
     bool xp_prepare_join_network() { std::abort(); }
     uint8_t xp_transfer_layout(XpUiCalibreLayout*) { std::abort(); }

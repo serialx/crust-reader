@@ -34,8 +34,6 @@ bool xp_web_vectors();
 bool xp_web_sha256(XpWebText input, uint8_t* out);
 const XpLoadedFonts* xp_web_font_registry(void*, bool* vectors);
 bool xp_web_family_valid(const char* family);
-bool xp_web_cpfont_valid(const char* name);
-bool xp_web_vector_valid(const char* name);
 bool xp_web_family_create(const char* root, const char* family);
 bool xp_web_family_remove(const char* family, bool* save);
 void* xp_web_plugins_new();
@@ -45,7 +43,7 @@ size_t xp_web_scan_finish(void* p);
 bool xp_web_scan_sample(void* p, size_t i, XpWebPluginEntry* out);
 void xp_web_scan_keep(void* p, size_t to, size_t from);
 XpWebText xp_web_manifest(void* p, const char* path, size_t limit);
-bool xp_web_file_digest(XpSdFileSlot* slot, char* etag);
+bool xp_web_file_digest(XpSdFileSlot* slot, char* hex);
 void* xp_web_tls_new();
 void xp_web_tls_delete(void* p);
 void xp_web_tls_header(void* p, XpWebHeader h);
@@ -78,7 +76,7 @@ void xp_web_fetch_prepare(void* ctx, uint32_t field, XpWebText bytes);
 XpWebText xp_web_fetch_path(void* ctx, uint32_t slot);
 void xp_web_fetch_directory(void*, XpWebText path);
 XpWebFetchResult xp_web_fetch_run(void* ctx, size_t offset, const char* method, XpWebText body, void* sinkCtx,
-                                  const XpWebFetchSink* callbacks);
+                                  const XpWebFetchSink* callbacks, bool resumable);
 void xp_web_fetch_configure(void*, void* client, const char* agent, uint32_t timeout, bool);
 #ifdef __cplusplus
 }

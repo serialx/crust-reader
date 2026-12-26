@@ -299,12 +299,41 @@ def check(out):
         wire, *_, files, trace = run("production", [script])[0].split("|")
         return bytes.fromhex(wire), files, text_events(trace)
 
+    plugin = b"GET /plugin?name=p&file=main.js"
+    tag = b'"900150983cd24fb0d6963f7d28e17f72"'
+    code, body, fields = decoded(result(request(plugin), "P")[0])
+    assert code == 200 and body == b"abc" and fields[b"etag"] == tag
+    for value, status in [(tag, 304), (tag[1:-1], 200), (tag + b"X", 200)]:
+        h = request(plugin, b"If-None-Match: " + value + b"\r\n")
+        code, body, fields = decoded(result(h, "P")[0])
+        assert code == status and fields[b"etag"] == tag
+        assert body == (b"" if status == 304 else b"abc")
+
+    # Stop after each job transition. The next session must start empty.
+    jobs = b"/api/plugin-jobs"
+    steps = [
+        post(jobs, b'{"plugin":"p","action":"run"}', b"application/json"),
+        request(b"GET " + jobs + b"/claim?plugin=p"),
+        post(jobs + b"/complete", b'{"id":1,"claim":1,"ok":true}', b"application/json"),
+        request(b"GET " + jobs + b"/status?id=1"),
+    ]
+    keys = [b'"id":1', b'"claim":1', b'"ok":true', b'"result":']
+    for stop in range(1, len(steps) + 1):
+        batch = ",".join(h.hex() for h in steps[:stop])
+        line = run("production", [f"H 4294967295 4294967295 50 0 {batch} -"])[0]
+        replies = bytes.fromhex(line.split("|")[0]).split(b"HTTP/1.1 ")[1:]
+        assert len(replies) == stop
+        for reply, key in zip(replies, keys):
+            assert reply.startswith(b"200 ") and key in reply
+    print("Plugin file tags and interrupted job phases matched")
+
     _, baseline, _ = result(request(b"GET /api/status"))
     half = upload(payload=b"z" * 6000)
     raw = post(b"/new", b"a" * 5000, b"text/plain", b"PUT")
     for h in [half, raw]:
-        wire, files, trace = result(h, "D", len(h) - 71)
-        assert not wire and files == baseline
+        for split in (0, 1, len(h) // 2, len(h) - 71):
+            wire, files, trace = result(h, "D", split)
+            assert not wire and files == baseline
     first = upload(params=b'name="file"; filename="first.epub"')
     _, complete, _ = result(first)
     bad = upload(

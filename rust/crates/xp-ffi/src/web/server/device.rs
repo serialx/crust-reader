@@ -4,13 +4,12 @@ use crate::plugin::{xp_plugin_discoverable, xp_plugin_roots, xp_plugin_scan, Loc
 use core::mem::MaybeUninit;
 
 #[repr(C)]
-struct Page {
+struct Compressed {
     bytes: Span,
     etag: Span,
-    mime: *const c_char,
 }
 unsafe extern "C" {
-    static XP_WEB_PAGES: [Page; 12];
+    static XP_WEB_PAGES: [Compressed; 12];
     fn xp_web_version() -> Span;
     fn xp_web_family() -> Span;
     fn xp_web_capabilities() -> Span;
@@ -41,17 +40,19 @@ unsafe extern "C" {
     fn xp_web_scan_sample(entries: *mut c_void, index: usize, out: *mut plugins::Entry) -> bool;
     fn xp_web_scan_keep(entries: *mut c_void, to: usize, from: usize);
     fn xp_web_manifest(entries: *mut c_void, path: *const c_char, limit: usize) -> Span;
-    fn xp_web_file_digest(file: *mut xp_core::sdfont::io::Slot, etag: *mut c_char) -> bool;
+    fn xp_web_file_digest(file: *mut xp_core::sdfont::io::Slot, hex: *mut c_char) -> bool;
 }
 
-pub(super) fn asset(index: usize) -> config::Asset {
-    let page = unsafe { &XP_WEB_PAGES[index] };
+pub(super) fn asset(id: Page) -> config::Asset {
+    let mime = id.mime();
+    // SAFETY: both spans refer to immutable flash for the firmware lifetime.
+    let page = unsafe { &XP_WEB_PAGES[id as usize] };
     config::Asset {
-        request_header,
+        request_header: if_none_match,
         send_asset,
         asset: page.bytes,
         etag: page.etag,
-        content_type: page.mime,
+        content_type: mime.as_ptr(),
     }
 }
 
@@ -131,7 +132,7 @@ fn fonts() -> fonts::Fonts {
         transfers: &transfers::TRANSFERS,
         registry: xp_web_font_registry,
         install,
-        page: asset(10),
+        page: asset(Page::Fonts),
         diagnostic: xp_web_font_log,
     }
 }
@@ -207,13 +208,15 @@ unsafe extern "C" fn store(path: *const c_char, key: *const u8, len: usize, expi
 }
 unsafe extern "C" fn file_tag(p: *mut c_void, etag: *mut c_char) -> i32 {
     let c = context(p);
-    if !xp_web_file_digest(c.app.files.at(0), etag) {
+    // SAFETY: plugins::file provides 35 bytes. The SDK writes 32 hex digits
+    // and a terminator, which becomes the closing quote on success.
+    let tag = core::slice::from_raw_parts_mut(etag.cast::<u8>(), 35);
+    if !xp_web_file_digest(c.app.files.at(0), tag[1..].as_mut_ptr().cast()) {
         return -1;
     }
-    i32::from(
-        c.request()
-            .is_some_and(|r| r.headers[1] == CStr::from_ptr(etag).to_bytes()),
-    )
+    tag[0] = b'"';
+    tag[33..].copy_from_slice(b"\"\0");
+    i32::from(c.cache_tag() == Some(&tag[..34]))
 }
 fn plugins() -> plugins::Plugins {
     plugins::Plugins {
@@ -224,18 +227,18 @@ fn plugins() -> plugins::Plugins {
         read: manifest,
         decode: xp_web_decode,
         store,
-        page: asset(11),
+        page: asset(Page::Runner),
         diagnostic: xp_web_plugin_log,
         file_tag,
     }
 }
 impl Context<'_> {
-    pub(super) fn page(&mut self, index: usize) {
+    pub(super) fn page(&mut self, id: Page) {
         Request {
             ctx: self.ptr(),
             services: &FILES,
         }
-        .page(&asset(index))
+        .page(&asset(id))
     }
     pub(super) fn status(&mut self) {
         unsafe { status::xp_web_status(self.ptr(), &STATUS, self.app.ap) }

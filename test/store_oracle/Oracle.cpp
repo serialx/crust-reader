@@ -111,6 +111,7 @@ void hex(string_view s) {
 
 void report(string_view result) {
   card::meter = false;
+  ordered::finish();
   if (counts) {
     std::cout << String::attempts << ' ' << cssTestAllocationAttempts() << ' ' << nativeCount << '\n';
     return;
@@ -322,7 +323,9 @@ void command(const string& token) {
   auto rustFail = index("rust");
   cssTestFailAllocation(rustFail);
   card::meter = store != "secret" && !card::probe;
+  ordered::begin();
   auto status = execute(op);
+  ordered::finish();
   card::meter = false;
   if (nativeFail != SIZE_MAX || (rustFail != SIZE_MAX && cssTestAllocationAttempts() <= rustFail) ||
       (String::fail >= 0 && String::attempts <= String::fail)) {
@@ -357,19 +360,39 @@ void scenario(const string& line) {
 // terminal outcome. Capture the card exactly where allocation stopped.
 void* operator new(size_t n) {
   if (card::meter && nativeCount++ == nativeFail) {
+#ifdef STORE_LIVE
+    ordered::allocated(ordered::New, nativeCount - 1, n, nullptr);
+#endif
     report("fatal-new");
     std::cout.flush();
     std::_Exit(0);
   }
-  if (void* p = std::malloc(n ? n : 1)) return p;
+  if (void* p = std::malloc(n ? n : 1)) {
+#ifdef STORE_LIVE
+    if (card::meter) ordered::allocated(ordered::New, nativeCount - 1, n, p);
+#endif
+    return p;
+  }
   std::abort();
 }
-void operator delete(void* p) noexcept { std::free(p); }
-void operator delete(void* p, size_t) noexcept { std::free(p); }
+void operator delete(void* p) noexcept {
+#ifdef STORE_LIVE
+  ordered::released(ordered::Delete, p);
+#endif
+  std::free(p);
+}
+void operator delete(void* p, size_t) noexcept { ::operator delete(p); }
 
 int main(int argc, char** argv) {
   counts = argc == 2 && string_view(argv[1]) == "--counts";
-  if (!counts && argc != 1) return 2;
+#ifdef STORE_LIVE
+  if (argc == 3 && string_view(argv[1]) == "--trace") {
+    ordered::stream = fopen(argv[2], "wb");
+    if (!ordered::stream) return 2;
+  } else
+#endif
+      if (!counts && argc != 1)
+    return 2;
   // The single-threaded parent never touches a singleton. Every scenario
   // starts with boot defaults, including cached device identity and mutexes.
   size_t number = 0;

@@ -322,3 +322,43 @@ open, read, set or commit returns false and allows retry. Success caches
 the bytes. The test uses a deterministic counter and models visibility at
 commit. See `lib/DeviceSecret/DeviceSecret.cpp:15–45`,
 `F/hal/secret.rs:19–53` and `test_nvs_cache_and_retry`.
+
+## Ordered gate for STORE2
+
+After generating the full commands and building the candidate above, run
+
+```sh
+python3 test/store_oracle/test_ordered.py -v
+python3 test/store_oracle/ordered.py
+```
+
+[ordered.py](ordered.py) checks both the original file records with the six
+STORE1 exceptions and the complete event stream in one execution. It requires
+the captured ABI. [ordered.xz](ordered.xz) was captured **before** any row
+changed, from the tracked product files at `0c577835c`. Never update it from
+a proposed replacement. The decompressed prefix is the same command SHA-256
+line as golden.xz. The rest is the candidate's `--trace FILE` output for that
+command file. Each command has a little-endian u32 count then that many
+six-u32 events in execution order. Line and operation select the store and
+fault, including all strN, rustN and cppN sweeps. The ordinary stdout stream
+contains synthetic fields and file bytes. Keep it in the comparator only.
+
+[Trace.h](Trace.h) defines the tags. String events record attempt, requested
+bytes, capacities before and after, and success. Heap events record the domain
+ordinal, bytes and a fork-local block number (zero on refused new or malloc).
+Realloc preserves identity and records old size and success. Free identifies
+the live block. Vector events bracket reserve and native pushes, including
+no-growth requests. Field events mark JSON reads and writes with row,
+subrow and schema name IDs. Row events mark native field accesses. UINT32_MAX
+means no index or scratch. No value, heap address or full file path goes into
+the event stream. SDK operations use name IDs and main/temp/backup classes.
+Lock IDs 1–6 are store, recent, visit, NVS, Wi-Fi file and Wi-Fi rows.
+
+[trace_hooks.py](trace_hooks.py) applies hooks only to the temporary live
+sources. The fork records calls during execution, before observations.
+The log and live-block array are fixed and overflow aborts. Native new failure
+ends the fork at the request without unwinding. The instrumented heap is
+the same host model as --counts, excluding observer and filesystem internals.
+These events do not measure device allocator metadata or resets.
+[test_ordered.py](test_ordered.py) checks every requested failure by ordinal,
+the lock nesting, a swapped pair, a skipped reserve and broken framing.

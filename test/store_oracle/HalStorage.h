@@ -16,6 +16,7 @@ inline void (*probe)() = nullptr;
 
 inline void event(std::string_view op, const std::string& path, size_t n, bool ok = true) {
   Pause pause;
+  ordered::io(op, path, n, ok);
   trace.push_back(std::string(op) + " " + path + " " + std::to_string(n) + (ok ? "" : " failed"));
 }
 inline size_t size(const std::string& path) { return files.contains(path) ? files.at(path).size() : 0; }

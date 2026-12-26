@@ -489,6 +489,33 @@ mod app {
                     OPEN.set(ptr::null_mut());
                     result
                 }
+
+                pub(in crate::app) enum Source<'a> {
+                    List,
+                    LibrarySleep,
+                    Library(&'a mut crate::app::library_list::session::HeaderHits, bool),
+                }
+
+                #[inline(never)]
+                pub(in crate::app) unsafe fn header(
+                    plan: *mut Plan,
+                    command: &Command,
+                    clip: xp_ui::scene::Rect,
+                    h: &Header,
+                    sample: &mut Option<HeaderSample>,
+                    source: Source,
+                ) -> bool {
+                    let (hits, publish) = match source {
+                        Source::Library(hits, first) => (hits as *mut _, first),
+                        Source::LibrarySleep => (ptr::null_mut(), false),
+                        Source::List => unreachable!(),
+                    };
+                    let sample = status(sample);
+                    scoped(plan, None, || {
+                        crate::xp_native_library_header(command, &clip, h.title, &sample, hits, publish)
+                    })
+                }
+
                 pub unsafe fn status(sample: &mut Option<HeaderSample>) -> HeaderSample {
                     *sample.get_or_insert_with(|| {
                         note("status");

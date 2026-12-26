@@ -31,6 +31,8 @@ SIZES = {
     "startup/replay": (("    assert!(size_of::<Message>() == size_of::<[Command; 2]>());\n    assert!(align_of::<Message>() == align_of::<Command>());\n", ""),),
 }
 WORLD = (
+    ("pub fn text_width(&self, _: abi::Text, _: i32, _: u8) -> i32 {\n            unreachable!()",
+     "pub fn text_width(&self, text: abi::Text, _: i32, _: u8) -> i32 {\n            8 * text.len as i32"),
     ("mod xp_core {\n", "mod xp_core {\n    pub mod i18n {\n        pub mod ids {\n" + "".join(
         f"            pub const {name}: u16 = {i + 1};\n" for i, name in enumerate(
             ("STR_CRASH_TITLE", "STR_BACK", "STR_SELECT", "STR_DIR_UP", "STR_DIR_DOWN", "STR_DELETE_ITEM_CONFIRM",
@@ -105,6 +107,12 @@ def write(work, fault=None):
             texts[name] = replace_once(texts[name], *change)
     if fault:
         texts[fault[0]] = replace_once(texts[fault[0]], *fault[1:])
+    # Bind the icon sink in the same way as the P33 frame.
+    leaves = texts["scene/list/leaves"]
+    draw = "header(plan, command, clip, h, sample, Source::List)"
+    leaves = replace_once(leaves, draw, "{ assert!(h.cut.is_null()); " + draw + " }")
+    actions = re.search(r"    pub\(in crate::app\) fn xp_native_header_actions\([^)]+\);", leaves)[0]
+    texts["scene/list/leaves"] = replace_once(leaves, actions, "") + "\nuse crate::native::xp_native_header_actions;\n"
     texts["startup/replay/menu"] = ""
     # The doubles are more visible than the shipping types.
     texts["presentation_source"] = texts["presentation_source"].replace("pub(in crate::app)", "pub")
@@ -114,11 +122,16 @@ def write(work, fault=None):
         at.parent.mkdir(parents=True, exist_ok=True)
         at.write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", text))
     (work / "xp_ui").mkdir()
-    (work / "xp_ui/scene.rs").write_text((UI / "scene.rs").read_text())
+    for name in ("scene.rs", "header.rs", "header", "theme.rs", "network/wifi_resources"):
+        dst = work / "xp_ui" / name
+        dst.parent.mkdir(exist_ok=True)
+        dst.symlink_to(UI / name)
     (work / "app/scene/list/progress.rs").write_text(
         re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", (APP / "scene/list/progress.rs").read_text()))
     (work / "display_source.rs").write_text((ROOT / "rust/crates/xp-ffi/src/display/source.rs").read_text())
     main = FRAME.read_text()
+    start = main.index("    #[no_mangle]\n    unsafe extern \"C\" fn xp_native_header_measure(")
+    main = main[:start] + (HERE / "header.rs").read_text() + main[main.index("\n}", start):]
     listing = main.index("            type Raw = *mut c_void;\n            pub type Use")
     main = main[:listing] + "            type Raw = *mut c_void;\n" + main[main.index("            unsafe fn freeink_x3_abandon_band"):]
     for change in WORLD:
@@ -177,7 +190,7 @@ if __name__ == "__main__":
                 copy.mkdir()
                 return run(copy, FAULTS[index][1:]).returncode
 
-            with ThreadPoolExecutor(4) as pool:
+            with ThreadPoolExecutor(3) as pool:
                 accepted = 0
                 for fault, code in zip(FAULTS, pool.map(reject, range(len(FAULTS)))):
                     print("Rejected:" if code else "ACCEPTED:", fault[0])

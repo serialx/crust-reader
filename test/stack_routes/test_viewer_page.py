@@ -70,6 +70,11 @@ class ViewerPage(unittest.TestCase):
             hints = blocks[page.HINTS]
             for changed in (hints.replace("a0,0", "a0,2"), hints + hints, hints.replace(page.PREPARE, "other")):
                 fails("Changed viewer hint capture", **{page.HINTS: changed})
+            inlined = viewer.DEVICE + "pages::hints"
+            fails("Changed viewer hint capture", **{inlined: hints})
+            blocks[inlined] = blocks.pop(page.HINTS)
+            page.evidence(functions, blocks, b"")
+            fails("Changed viewer hint capture", **{inlined: hints.replace("a0,0", "a0,2")})
             for i in range(7):
                 original, words[i] = words[i], 1
                 fails("Changed viewer image table")
@@ -100,6 +105,11 @@ class ViewerPage(unittest.TestCase):
         bare = {ERROR, viewer.LOAD, page.HINTS, page.LEND, "drop"}
         self.assertEqual(out(page.BARE, bare, page.IMAGE), bare - {ERROR})
         self.assertEqual(out(page.BARE, bare, page.ERROR), {ERROR, "drop"})
+        alternative = bare - {page.HINTS} | {viewer.DEVICE + "pages::hints"}
+        self.assertEqual(out(page.BARE, alternative, page.IMAGE), alternative - {ERROR})
+        self.assertEqual(out(page.BARE, alternative, page.ERROR), {ERROR, "drop"})
+        with self.assertRaisesRegex(ConfigError, "Changed viewer image page"):
+            out(page.BARE, bare | alternative, page.IMAGE)
         for missing in bare - {"drop"}:
             with self.assertRaisesRegex(ConfigError, "Changed viewer (error|image) page"):
                 out(page.BARE, bare - {missing}, page.IMAGE)

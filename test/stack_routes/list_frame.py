@@ -23,6 +23,7 @@ from linked import _elf_words, require
 import popup_layer as popups
 from replay_owners import SHELLS
 import toolbar_replay as toolbar
+import viewer_page
 
 ROOT = Path(__file__).resolve().parents[2]
 APP = "xp_ffi::app::"
@@ -226,6 +227,14 @@ def deepest(start, end, outgoing, frame):
     return list(pair[1]) if pair else None
 
 
+def aligned_recorder(block, address, resource):
+    """A page-aligned callback has a zero low word. Objdump prints mv without the symbol."""
+    if not address or address & 0xfff:
+        return []
+    lines = viewer_page.mentions(block, f"{address:x}", resource)
+    return [f"{address:#x} <{resource}>", *lines] if lines else []
+
+
 def headers(im, render, absent=frozenset()):
     """The path to the header of each screen, from its Session::render down to HEADER[-1].
 
@@ -242,7 +251,13 @@ def headers(im, render, absent=frozenset()):
     for resource in dict.fromkeys(resource for name, (resource, _) in SCREENS.items() if name not in absent):
         # Screens with one record share their resource function (scene/shown_list.rs).
         group = "+".join(name for name, line in SCREENS.items() if line[0] == resource)
-        owners = [n for n in im.blocks if f" <{resource}>" in im.blocks[n] and set(im.outgoing(n)) & set(INSTALL)]
+        address = im.objects.get(resource, (0, 0))[0] if im.blocks else 0
+        owners = {}
+        for n, block in im.blocks.items():
+            named = f" <{resource}>" in block
+            aligned = [] if named else aligned_recorder(block, address, resource)
+            if (named or aligned) and set(im.outgoing(n)) & set(INSTALL):
+                owners[n] = aligned
         require(owners, f"Missing the recorder of {group}")
         leaf = deepest(resource, HEADER[-1], im.outgoing, im.frame)
         for owner in owners:
@@ -255,7 +270,7 @@ def headers(im, render, absent=frozenset()):
             install, = set(im.outgoing(owner)) & set(INSTALL)
             for a, b in zip((owner, install, *RECORDING[1:]), (install, *RECORDING[1:])):
                 im.edge(a, b)
-            im.indirect(SCENE, resource, r"\w+", im.initializer(owner, resource))
+            im.indirect(SCENE, resource, r"\w+", owners[owner] or im.initializer(owner, resource))
             for path in starts if leaf else ():
                 if path[0] in direct:
                     im.edge(render[-1], path[0])

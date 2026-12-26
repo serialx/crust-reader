@@ -8,6 +8,21 @@ import re
 from settings_rows import DELAY, NEW, DELETE, delay_paths
 
 
+def theme_vtables(block, tables):
+    names = set(re.findall(r"<vtable for (\w+)\+0x8>", block))
+    # A zero low immediate has no symbol comment. Require the adjacent
+    # self-move and object vptr store, then resolve the address in this ELF.
+    for high in re.findall(
+        r"lui\s+a5,0x([0-9a-f]+)\n[0-9a-f]+:\s+00078793\s+mv\s+a5,a5\n"
+        r"[0-9a-f]+:\s+[0-9a-f]+\s+sw\s+a5,0\(a0\)\n", block
+    ):
+        address = int(high, 16) << 12
+        matches = [name for name, (base, _) in tables.items() if base + 8 == address]
+        assert len(matches) == 1, (address, matches)
+        names.add(matches[0])
+    return names
+
+
 def qualify(im, ph, render_chain, input_prefixes, logger_bytes, limits):
     phys = {r["name"]: r for r in ph["functions"]}
     assert im.digest == ph["elf_sha256"]
@@ -144,7 +159,7 @@ def qualify(im, ph, render_chain, input_prefixes, logger_bytes, limits):
                             r"(?:[^\n]+mv\s+[^\n]+\n)?[^\n]+sw\s+a5,0\(a0\)", im.blocks[setter])
         assert {int(a, 16) + int(b) for a,b in stores} == {im.tables[t][0] + 8 for t in themes}, stores
     else:
-        assert set(re.findall(r"<vtable for (\w+)\+0x8>", im.blocks[setter])) == themes
+        assert theme_vtables(im.blocks[setter], im.tables) == themes
     for u in sorted(unique):
         for table in sorted(themes if "BaseTheme" in u else {"LyraTheme"}):
             cleanup = [u]

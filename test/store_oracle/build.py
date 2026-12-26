@@ -68,6 +68,8 @@ def build(base, candidate=False):
         trace_hooks.install(base)
         import leaves
         leaves.install(base)
+        import state_probe
+        state_probe.install(base)
     target = OUT / ('live-target' if candidate else 'target')
     jobs = min(4, int(os.environ.get('CARGO_BUILD_JOBS', '4')))
     run('cargo', 'build', '--locked', '-j', str(jobs), '--release', '--target-dir', target,

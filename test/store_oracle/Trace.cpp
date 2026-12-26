@@ -71,6 +71,9 @@ void heap_caps_free(void* p) {
   released(Free, p);
   original_free(p);
 }
+void ordered_state_finish() {
+  if (stateCase) emit(Finish, 0);
+}
 void ordered_scratch(uint32_t phase, size_t n) { leaf(Scratch, phase, n); }
 void ordered_field(uint32_t op, const XpStoreJsonPath* path) {
   if (!active) return;

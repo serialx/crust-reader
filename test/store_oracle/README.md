@@ -444,3 +444,24 @@ The [pin](credential_calls.xz) comes from `50acb5577`. On that revision, write
 comparison. Both keys are present at the chunk boundaries. The tests exchange
 a valid result with its fallback and cover invalid input, an embedded zero,
 failed query, failed decode and a refused migration encode.
+
+## Reading state
+
+The [state scenarios](test_state.py) use [state.xz](state.xz), captured on
+the J5H joint store firmware at `973b47470` before moving the state record.
+Run `python3 -B test/store_oracle/test_state.py -v` after building the candidate.
+To reproduce the pin on that firmware with the test hooks present, write
+`leaf_records.pack(data, result)` for each `(_, _, _, data, result)` from
+`test_state.capture()` into one XZ stream. Only events and digests are stored.
+
+- Board `state` requires a private result pipe. The observer reads the live
+  path, both cycles, counter and flags after each command, outside the meter.
+  `change` grows a synthetic path and sets all the words. `clear` checks
+  capacity reuse. `reader` invokes the EPUB save. `owner` invokes the sleep
+  save. Event 36 marks the closing JSON call even on append failure.
+- The 55 scenarios include 4,641 refusal runs at the positions measured
+  before the cut, including failures on already failing card operations.
+  A refused native path allocation ends that fork. The controls exchange
+  JSON finish and mkdir, skip a reserve and append a redundant save.
+- State does not request migration. A settings migration supplies the positive
+  control for unlocking before a failed resave while returning load success.

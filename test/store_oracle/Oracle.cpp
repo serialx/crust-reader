@@ -278,6 +278,7 @@ string_view result(bool ok) { return ok ? "1" : "0"; }
 string_view execute(string_view op);
 #include "Joint.h"
 #include "Rows.h"
+#include "State.h"
 #endif
 
 string_view execute(string_view op) {
@@ -289,6 +290,7 @@ string_view execute(string_view op) {
     return result(ok);
   }
 #ifdef STORE_LIVE
+  if (ordered::stateCase && (op == "reader" || op == "change" || op == "clear")) return stateAction(op);
   if (ordered::rowCase && op != "load" && op != "save" && op != "put" && op != "erase") return readRows(op);
   if (op == "blocked") return blocked();
   if (op == "ensure" && store == "device") return oracle_probe(StoreProbe::EnsureIdentity) == 1 ? "1" : "memory";
@@ -374,7 +376,7 @@ void command(const string& token) {
   // The row sweep can refuse an allocation on an already failing I/O path.
   auto allocation = fault;
 #ifdef STORE_LIVE
-  if (ordered::rowCase) {
+  if (ordered::rowCase || ordered::stateCase) {
     if (const auto split = fault.find('@'); split != string::npos) {
       allocation = fault.substr(split + 1);
       fault.resize(split);
@@ -413,6 +415,7 @@ void command(const string& token) {
     cssTestFailAllocation(SIZE_MAX);
     if (op != "browser-get") observe();
 #ifdef STORE_LIVE
+    if (ordered::stateCase) observeState();
     if (ordered::rowCase && store == "recent") {
       for (size_t i = 0; auto book = recent_books::at(i); ++i) {
         for (auto field : {book->path, book->title, book->author, book->coverBmpPath}) fields.emplace_back(field);
@@ -428,6 +431,11 @@ void scenario(const string& line) {
   string board, primary, backup, op;
   if (!(input >> board >> store >> primary >> backup >> op)) std::exit(2);
 #ifdef STORE_LIVE
+  if (board == "state") {
+    if (!ordered::stream || !privatePipe() || store != "state") std::exit(2);
+    ordered::stateCase = true;
+    board = "keys";
+  }
   if (board == "rows") {
     prepareRows(backup);
     board = "keys";

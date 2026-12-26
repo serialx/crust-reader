@@ -7,7 +7,6 @@
 #include <Memory.h>
 #include <MemoryManager.h>
 #include <TrustedTime.h>
-#include <Util.h>
 #include <WolfsslCrypto.h>
 #include <ZipFile.h>
 #include <esp_heap_caps.h>
@@ -70,9 +69,6 @@ uint8_t readerProtectionIndex(void* storage, uint8_t stage, XpAppText path) {
   return 0;
 }
 
-extern "C" uint64_t xp_content_hash(const uint8_t* bytes, size_t len) {
-  return fnv1a64(reinterpret_cast<const char*>(bytes), len);
-}
 extern "C" bool xp_content_open(void* storage, const uint8_t* path) {
   auto* file = new (storage) HalFile(Storage.open(reinterpret_cast<const char*>(path), O_RDONLY));
   return *file && file->isOpen();

@@ -16,6 +16,7 @@ use xp_core::{
 mod book;
 mod directory;
 mod manifest;
+mod name;
 mod platform;
 mod stream;
 pub(super) use book::Book;

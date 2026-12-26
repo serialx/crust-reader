@@ -1,5 +1,5 @@
 // SAFETY(unsafe_code): Borrow native HAL files and wolfSSL buffers and own the Epub.cpp adapter handle.
-//! HAL files, SDK path identity, diagnostics and CBC are native services.
+//! HAL files, diagnostics and CBC are native services.
 //! No native object is moved after its constructor returns.
 extern crate alloc;
 use super::{app_abi, c_void, Book, Error, NonNull, Sink, Text};
@@ -9,7 +9,6 @@ use core::{ffi::c_char, marker::PhantomData};
 unsafe extern "C" {
     // SAFETY: The heap query reports a size for any capability mask.
     safe fn heap_caps_get_largest_free_block(caps: u32) -> usize;
-    fn xp_content_hash(bytes: *const u8, len: usize) -> u64;
     fn xp_content_open(storage: *mut c_void, path: *const u8) -> bool;
     fn xp_content_close(storage: *mut c_void);
     fn xp_content_source(path: app_abi::Text) -> *mut c_void;
@@ -33,10 +32,6 @@ pub(super) fn largest_block() -> usize {
     heap_caps_get_largest_free_block(1 << 2)
 }
 
-pub(super) fn hash(bytes: &[u8]) -> u64 {
-    // SAFETY: SDK FNV consumes the borrowed path within this call.
-    unsafe { xp_content_hash(bytes.as_ptr(), bytes.len()) }
-}
 pub(super) fn decrypt(
     key: &[u8; 32],
     wide: bool,

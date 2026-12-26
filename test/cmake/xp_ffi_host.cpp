@@ -706,7 +706,6 @@ __attribute__((weak)) void xp_book_cache_checked(const char*) { std::abort(); }
 
 // Standalone hosts do not open protected containers. The reader oracle links the real HAL bridge.
 extern "C" {
-__attribute__((weak)) uint64_t xp_content_hash(const uint8_t*, size_t) { std::abort(); }
 __attribute__((weak)) bool xp_content_open(void*, const uint8_t*) { std::abort(); }
 __attribute__((weak)) void xp_content_close(void*) { std::abort(); }
 __attribute__((weak)) void* xp_content_source(XpAppText) { std::abort(); }

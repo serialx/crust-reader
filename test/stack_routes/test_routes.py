@@ -263,6 +263,21 @@ class JoinedReplayBudgets(unittest.TestCase):
 
 
 class ReplayRoutes(unittest.TestCase):
+    def test_frame_release_follows_only_the_display_source_tail(self):
+        drop = "<xp_ffi::app::scene::shown::Frame as core::ops::drop::Drop>::drop"
+        tail = "OUTLINED_FUNCTION_7"
+        direct = {"glue": {drop}, drop: {tail}}
+        body = "ab: 0000 lw a5,348(a0)\nac: 0000 li a0,0\nad: 0000 jr a5\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            (work / "linked-epub-leaves.json").write_text(
+                '{"leaves":[{"index":87,"field":"display_source"}]}')
+            self.assertEqual(replay.shown_release_site(work, "glue", {"glue": set()}, {}), "glue")
+            self.assertEqual(replay.shown_release_site(work, "glue", direct, {tail: body}), tail)
+            for old, new in [("348", "352"), ("a0,0", "a0,1"), ("jr a5", "jr a4")]:
+                with self.subTest(old=old), self.assertRaises(linked.ConfigError):
+                    replay.shown_release_site(work, "glue", direct, {tail: body.replace(old, new)})
+
     def measure(self, extra, added=True):
         # A new policy line alone adds a second live target. Both the
         # caller and visitor stay live across the nested paint callback.

@@ -68,6 +68,7 @@ static const XpAppResources resources = [] {
   UNUSED_LEAF(buffer_release);
   table.translate = [](uint16_t key) -> XpAppText {
     unlocked();
+    if (key == static_cast<uint16_t>(StrId::STR_MEMORY_ERROR)) return wire("Memory error");
     for (size_t index = 0; index < std::size(nativeKeys); ++index)
       if (key == static_cast<uint16_t>(nativeKeys[index]))
         return wire(I18N.get(static_cast<FixtureStrId>(index)));

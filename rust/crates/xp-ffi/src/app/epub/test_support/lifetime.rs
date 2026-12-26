@@ -120,8 +120,7 @@ pub unsafe extern "C" fn xp_epub_test_lifetime_observe(
     out: *mut LifetimeObservation,
 ) {
     let owner = &*owner.cast::<EpubSession>();
-    let access = owner.borrowed_resources();
-    let has_book = u8::from(owner.book(&access).is_some());
+    let has_book = u8::from(owner.book(&owner.borrowed_resources()).is_some());
     *out = owner.model(|state| LifetimeObservation {
         spine: state.current.spine,
         next_page: state.next_page,
@@ -135,6 +134,7 @@ pub unsafe extern "C" fn xp_epub_test_lifetime_observe(
             LoadFailure::Protected => 1,
             LoadFailure::Expired => 2,
             LoadFailure::Unverified => 3,
+            LoadFailure::Memory => 4,
         },
     });
 }

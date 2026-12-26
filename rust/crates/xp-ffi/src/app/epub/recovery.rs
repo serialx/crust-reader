@@ -116,6 +116,7 @@ impl EpubSession {
                 not(feature = "app-test")
             ))]
             LoadFailure::IndexMemory => return false,
+            LoadFailure::Memory => (ids::STR_MEMORY_ERROR, false),
             LoadFailure::Protected => (ids::STR_DRM_PROTECTED_FILE, false),
             LoadFailure::Expired => (ids::STR_LOAN_EXPIRED, false),
             LoadFailure::Unverified => (ids::STR_LOAN_TIME_UNVERIFIED, true),

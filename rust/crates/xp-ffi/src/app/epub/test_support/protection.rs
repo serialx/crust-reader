@@ -56,7 +56,7 @@ pub unsafe extern "C" fn xp_app_test_protection_read(
         }
     };
     let message = match &error {
-        OpenError::OutOfMemory => b"out of memory".as_slice(),
+        OpenError::ScanMemory | OpenError::OutOfMemory => b"out of memory".as_slice(),
         OpenError::Message(text) => text.bytes(),
     };
     // SAFETY: the host copies the message within this call.

@@ -45,7 +45,7 @@ pub unsafe extern "C" fn xp_epub_test_book_resources(
             let protection = match Protection::open(leaves, &path) {
                 Ok(Protection::Plain) => return 0,
                 Ok(value) => value,
-                Err(OpenError::OutOfMemory) => return 3,
+                Err(OpenError::ScanMemory | OpenError::OutOfMemory) => return 3,
                 Err(OpenError::Message(error)) => {
                     unsafe {
                         sink(context, error.bytes().as_ptr(), error.bytes().len());

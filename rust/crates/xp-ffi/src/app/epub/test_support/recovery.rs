@@ -23,13 +23,8 @@ pub struct RecoverySeed {
 }
 
 fn failure(value: u8) -> LoadFailure {
-    match value {
-        0 => LoadFailure::None,
-        1 => LoadFailure::Expired,
-        2 => LoadFailure::Unverified,
-        3 => LoadFailure::Protected,
-        _ => panic!("invalid fixture failure"),
-    }
+    use LoadFailure::{Expired, Memory, None, Protected, Unverified};
+    [None, Expired, Unverified, Protected, Memory][usize::from(value)]
 }
 
 #[no_mangle]

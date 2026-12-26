@@ -80,11 +80,17 @@ fn error(message: &[u8]) -> OpenError {
         OpenError::Message(text)
     }
 }
+
+enum ProbeError {
+    Memory,
+    Manifest,
+}
+
 fn probe(
     resources: &'static app_abi::Resources,
     leaves: &'static XpEpubLeaves,
     path: &Text,
-) -> Result<bool, ()> {
+) -> Result<bool, ProbeError> {
     const MANIFEST: &[u8] = b"META-INF/encryption.xml";
     // Keep the native inline-file lifetime; lookup needs no remembered name.
     let mut storage = [0usize; if size_of::<usize>() == 4 { 3 } else { 8 }];
@@ -94,15 +100,21 @@ fn probe(
         handle: Some(handle),
         leaves,
     });
-    let found = opened && Archive::contains_in_file(path, resources, leaves, &file, MANIFEST);
+    let found = if opened {
+        Archive::contains_in_file(path, resources, leaves, &file, MANIFEST)
+    } else {
+        Ok(false)
+    };
+    // Destroy the inline file before propagating a refused scan buffer.
     unsafe {
         (leaves.protection_index)(handle.as_ptr(), 3, path.wire());
     }
-    if !found {
+    if !found.map_err(|()| ProbeError::Memory)? {
         return Ok(false);
     }
     let mut document =
-        package::Document::new(leaves, package::Kind::Encryption, b"", 0, false, None)?;
+        package::Document::new(leaves, package::Kind::Encryption, b"", 0, false, None)
+            .map_err(|()| ProbeError::Manifest)?;
     unsafe extern "C" fn write(raw: *mut c_void, bytes: *const u8, length: usize) -> u8 {
         let doc = unsafe { &mut *raw.cast::<package::Document<'_, '_>>() };
         let diagnostics = package::diagnostics::services(doc.leaves);
@@ -123,7 +135,7 @@ fn probe(
         )
     };
     if !ok || !document.finish(&package::diagnostics::services(leaves)) {
-        return Err(());
+        return Err(ProbeError::Manifest);
     }
     Ok(document.needs_protection())
 }
@@ -235,7 +247,8 @@ impl Protection {
         );
         match probe(resources, leaves, path) {
             Ok(false) => return Ok(Self::Plain),
-            Err(()) => {
+            Err(ProbeError::Memory) => return Err(OpenError::ScanMemory),
+            Err(ProbeError::Manifest) => {
                 log::message(
                     leaves,
                     1,

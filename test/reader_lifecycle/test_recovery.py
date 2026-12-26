@@ -155,6 +155,9 @@ def main():
             baseline = run('recovery')
             assert baseline.returncode == 0, baseline.stderr.decode(errors='replace')
             assert baseline.stdout == expected, (digest(baseline.stdout), digest(expected))
+            memory = subprocess.check_output([str(work / 'recovery'), 'memory'])
+            assert memory == (b'translation 4\ntranslation 4\nlock 1\nmessage [] [Memory error] 1 0\n'
+                              b'option [ok]\nunlock 1\nupdate 0\npopup-dismiss 0\nfinish 0\n'), memory
             print(json.dumps({
                 'test_name': TEST_NAME, 'cases': 1536, 'trace_lines': 14660, 'trace_bytes': 211482,
                 'original_gzip_sha256': GZIP_SHA, 'original_trace_sha256': TRACE_SHA,

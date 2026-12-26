@@ -255,6 +255,9 @@ pub(super) struct ProtectionLoan {
 }
 
 pub(super) enum OpenError {
+    // The scan cannot establish whether the book is protected. Do not retry
+    // this as an indexing failure or consult a cached chapter.
+    ScanMemory,
     OutOfMemory,
     Message(Text),
 }

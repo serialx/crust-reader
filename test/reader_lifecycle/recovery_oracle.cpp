@@ -152,7 +152,16 @@ static void choose(EpubReaderActivity& owner, int index) {
   event("popup-dismiss");
   callback(index);
 }
-int main() {
+int main(int argc, char**) {
+#ifdef XP_RECOVERY_SESSION
+  if (argc == 2) {
+    EpubReaderActivity owner;
+    owner.initialize(4);
+    assert(owner.handleLoadFailure());
+    choose(owner, 0);
+    return 0;
+  }
+#endif
   const char* errors[] = {"", "access expired", "loan date unverified", "unknown"};
   for (int error = 0; error < 4; ++error)
     for (int alloc = 0; alloc < 2; ++alloc)

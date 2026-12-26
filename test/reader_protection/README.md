@@ -41,8 +41,10 @@ the later manifest stream remains an error.
 
 A 120-byte segmented fake models a near-4-GiB ZIP and pins rejection of a local
 header sum that native 32-bit arithmetic wraps. No large binary is generated.
-The paired EOCD-buffer failure test explicitly records the inherited fail-open
-exception; the SD failure matrix likewise preserves native scan-error behavior.
+The frozen native gate treats a refused ZIP end-record scan buffer as a
+missing manifest. The shipping gate and full reader must report a memory
+failure, close the file and leave the cache unopened, even for a plain spine.
+The SD failure matrix still checks the native scan-error behavior.
 
 
 The extra ZIP cases exercise a stored stream, a split tag, a long comment,

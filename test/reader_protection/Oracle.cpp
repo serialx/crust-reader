@@ -346,10 +346,21 @@ int main(int argc, char** argv) {
   offsetOverflow(root);
   protection_test::bufferFailure = 1;
   const auto nativeEocd = run(false, root + "/protected.epub", 0, 0, 0, 1800002000);
-  const auto rustEocd = run(true, root + "/protected.epub", 0, 0, 0, 1800002000);
-  assert(nativeEocd == rustEocd && !rustEocd.opened && rustEocd.error.empty());
+  assert(!nativeEocd.opened && nativeEocd.error.empty());
+  for (const char* name : {"protected.epub", "plain-spine.epub", "plain.epub"}) {
+    const auto path = root + "/" + name;
+    for (bool reader : {false, true}) {
+      const auto refused = run(true, path, 0, 0, 0, 1800002000, reader);
+      assert(protection_test::bufferAttempts == 1);
+      assert(!refused.opened && !refused.streamed && refused.bytes.empty());
+      assert(refused.error == "out of memory");
+      assert(refused.trace.back() == "close " + path);
+      for (const auto& step : refused.trace) assert(step.find(".cache") == std::string::npos);
+      if (!reader && path == root + "/protected.epub") assert(refused.trace == nativeEocd.trace);
+    }
+  }
   protection_test::bufferFailure = 0;
-  printf("Inherited EOCD scan-buffer allocation failure remains Plain in both gates\n");
+  printf("EOCD allocation refusal stops the gate and reader before cache access\n");
   protection_test::shortRead = true;
   size_t shortCases = 0;
   for (int key : {0, 1}) {

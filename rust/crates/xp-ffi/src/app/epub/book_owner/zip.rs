@@ -170,7 +170,7 @@ impl<'a> Archive<'a> {
         leaves: &'static XpEpubLeaves,
         file: &File,
         name: &[u8],
-    ) -> bool {
+    ) -> Result<bool, ()> {
         struct Borrowed<'a>(Archive<'a>);
         impl Drop for Borrowed<'_> {
             fn drop(&mut self) {
@@ -184,7 +184,13 @@ impl<'a> Archive<'a> {
             handle: file.handle,
             leaves,
         });
-        archive.0.lookup_open(name, false, &mut false).is_some()
+        let mut shortage = false;
+        let found = archive.0.lookup_open(name, false, &mut shortage).is_some();
+        if shortage {
+            Err(())
+        } else {
+            Ok(found)
+        }
     }
 
     pub(super) fn lookup(&mut self, name: &[u8]) -> Option<Entry> {

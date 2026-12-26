@@ -5,6 +5,9 @@
 extern "C" uint8_t xp_app_test_sleep_lookup(const XpAppResources*, const XpEpubLeaves*, XpAppText, const XpSleepCover*,
                                             void* (*)(XpAppText, XpAppText), void (*)(void*), XpAppTextSink);
 
+// Only the cache hit may run. Unexpected opens use the aborting host stubs.
+extern "C" bool xp_xtc_image_exists(void*) { return true; }
+
 namespace sleep_lookup {
 enum class Cache { Current, Move, Unreadable, RemoveFailed, RenameFailed };
 enum class Result : uint8_t { Ready, Unavailable, LoadFailed, ConversionFailed };
@@ -155,10 +158,6 @@ void xtc(const std::string& source) {
   image.init = [](void*, const char* dir, bool thumb, int32_t height) {
     assert(std::string(dir) == "/.crosspoint/xtc_42" && !thumb && height == 0);
     events.push_back("generate");
-  };
-  image.file = [](void*, uint32_t op) {
-    assert(op == XP_BOOK_XTC_EXISTS);
-    return true;
   };
   image.finish = [](void*) { events.push_back("finish"); };
   static const XpHomeXtcLeaves services{&parser, &image, []() -> bool { std::abort(); }};

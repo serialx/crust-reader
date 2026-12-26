@@ -15,7 +15,7 @@ mod bitmap;
 mod image;
 #[path = "../../../rust/crates/xp-ffi/src/png.rs"]
 mod png;
-/// This fixture opens no BMP file.
+/// This fixture opens no BMP file or native XTC cover.
 mod bitmap_file {
     macro_rules! absent {
         ($($name:ident)*) => { $(
@@ -25,6 +25,7 @@ mod bitmap_file {
     }
     absent!(xp_native_bitmap_byte xp_native_bitmap_close xp_native_bitmap_is_open xp_native_bitmap_log
         xp_native_bitmap_open xp_native_bitmap_read xp_native_bitmap_seek xp_native_bitmap_skip);
+    absent!(xp_xtc_image_exists xp_xtc_image_open_source xp_xtc_image_open_target xp_xtc_image_open_output);
 }
 #[path = "../../../rust/crates/xp-ffi/src/ble.rs"]
 mod ble;

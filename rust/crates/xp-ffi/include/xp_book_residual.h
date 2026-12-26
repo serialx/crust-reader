@@ -266,25 +266,6 @@ typedef enum XpBookXtcDiagnostic {
   XP_BOOK_XTC_LOG_COVER_DONE = 11,     // bytes=0; cover rendered; path in ctx.
   XP_BOOK_XTC_LOG_THUMB_DONE = 12,     // bytes=0; thumbnail rendered; dimensions/path in ctx.
 } XpBookXtcDiagnostic;
-// FIRST precedes info. The render path requires prepare, LOAD and OPEN_IMAGE
-// success before RENDER. prepare returns false on allocation failure. The unscaled
-// thumbnail path requires GENERATE_COVER, OPEN_SOURCE and OPEN_TARGET success before COPY;
-// GENERATE_COVER may nest generation with a distinct context. On every return,
-// ctx releases buffers/files; no release callback or output-file rollback is issued.
-// Required: call, info, prepare. Optional: diagnostic(event, bytes).
-typedef struct {
-  void* ctx;
-  size_t (*call)(void* ctx, uint32_t operation);
-  // info returns retained first-page dimensions/depth by value.
-  XpBookXtcInfo (*info)(void* ctx);
-  // prepare(bitmap bytes, row bytes, nullable thumbnail plan) returns allocation success.
-  // Copy the plan during this callback; ctx owns all buffers/files until generate returns.
-  bool (*prepare)(void* ctx, size_t bitmapBytes, size_t rowBytes, const XpBookXtcThumbnail* plan);
-  void (*diagnostic)(void* ctx, uint32_t event, size_t bytes);
-} XpBookXtcCoverServices;
-// thumbnail selects thumbnail generation; height is its requested height in pixels
-// and is ignored for a cover.
-bool xp_book_xtc_generate(const XpBookXtcCoverServices* services, bool thumbnail, int32_t height);
 typedef enum XpBookDirectoryOp {
   XP_BOOK_DIRECTORY_EXISTS = 0,  // path=full path; result=exists boolean.
   XP_BOOK_DIRECTORY_CREATE = 1,  // path=prefix or full path; result=mkdir boolean (ignored).

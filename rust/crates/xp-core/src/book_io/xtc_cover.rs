@@ -1,7 +1,8 @@
 //! Cover transaction over caller-owned files and pixel buffers.
+#![forbid(unsafe_code)]
+
 use super::xtc_image::{self, Thumbnail};
 use crate::book::residual_abi::*;
-use core::ffi::c_void;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct Info {
@@ -9,31 +10,27 @@ pub struct Info {
     pub height: u16,
     pub depth: u8,
 }
-#[repr(C)]
-pub struct Services {
-    pub ctx: *mut c_void,
-    pub call: unsafe extern "C" fn(*mut c_void, u32) -> usize,
-    pub info: unsafe extern "C" fn(*mut c_void) -> Info,
-    pub prepare: unsafe extern "C" fn(*mut c_void, usize, usize, *const Thumbnail) -> bool,
-    pub diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, usize)>,
+
+pub trait Cover {
+    fn exists(&mut self) -> bool;
+    fn ready(&mut self) -> bool;
+    fn has_pages(&mut self) -> bool;
+    fn setup(&mut self);
+    fn first_page(&mut self) -> Option<Info>;
+    fn generate_cover(&mut self) -> bool;
+    fn copy(&mut self) -> bool;
+    fn prepare(&mut self, bitmap: usize, row: usize, plan: Option<Thumbnail>) -> bool;
+    fn load(&mut self) -> bool;
+    fn open_image(&mut self) -> bool;
+    fn render(&mut self);
+    fn log(&mut self, event: u32, bytes: usize);
 }
-impl Services {
-    fn call(&self, op: u32) -> usize {
-        unsafe { (self.call)(self.ctx, op) }
-    }
-    fn log(&self, e: u32, n: usize) {
-        if let Some(log) = self.diagnostic {
-            unsafe { log(self.ctx, e, n) }
-        }
-    }
-}
-/// # Safety
-/// Callbacks own buffers/files for the call and synchronously copy the borrowed plan.
-pub unsafe fn generate(s: &Services, thumb: bool, height: i32) -> bool {
-    if s.call(XP_BOOK_XTC_EXISTS) != 0 {
+
+pub fn generate(s: &mut impl Cover, thumb: bool, height: i32) -> bool {
+    if s.exists() {
         return true;
     }
-    if s.call(XP_BOOK_XTC_READY) == 0 {
+    if !s.ready() {
         s.log(
             if thumb {
                 XP_BOOK_XTC_LOG_THUMB_UNLOADED
@@ -44,33 +41,29 @@ pub unsafe fn generate(s: &Services, thumb: bool, height: i32) -> bool {
         );
         return false;
     }
-    if s.call(XP_BOOK_XTC_PAGES) == 0 {
+    if !s.has_pages() {
         s.log(XP_BOOK_XTC_LOG_NO_PAGES, 0);
         return false;
     }
-    s.call(XP_BOOK_XTC_SETUP);
-    if s.call(XP_BOOK_XTC_FIRST) == 0 {
+    s.setup();
+    let Some(info) = s.first_page() else {
         s.log(XP_BOOK_XTC_LOG_PAGE_INFO, 0);
         return false;
-    }
-    let info = (s.info)(s.ctx);
+    };
     let plan = if thumb {
         Some(xtc_image::thumbnail(info.width, info.height, height))
     } else {
         None
     };
     if plan.as_ref().is_some_and(|p| p.scale >= 1.0) {
-        if s.call(XP_BOOK_XTC_GENERATE_COVER) == 0 {
+        if !s.generate_cover() {
             return false;
         }
-        if s.call(XP_BOOK_XTC_OPEN_SOURCE) != 0
-            && s.call(XP_BOOK_XTC_OPEN_TARGET) != 0
-            && s.call(XP_BOOK_XTC_COPY) == 0
-        {
+        if !s.copy() {
             return false;
         }
         s.log(XP_BOOK_XTC_LOG_COPIED, 0);
-        return s.call(XP_BOOK_XTC_EXISTS) != 0;
+        return s.exists();
     }
     let bitmap = crate::xtc::bitmap_size(info.width, info.height, info.depth) as usize;
     let row = if let Some(p) = &plan {
@@ -80,13 +73,7 @@ pub unsafe fn generate(s: &Services, thumb: bool, height: i32) -> bool {
     } else {
         0
     };
-    // The prepare callback records dimensions before its existing allocation.
-    if !(s.prepare)(
-        s.ctx,
-        bitmap,
-        row,
-        plan.as_ref().map_or(core::ptr::null(), |p| p),
-    ) {
+    if !s.prepare(bitmap, row, plan) {
         s.log(
             if thumb {
                 XP_BOOK_XTC_LOG_THUMB_OOM
@@ -97,7 +84,7 @@ pub unsafe fn generate(s: &Services, thumb: bool, height: i32) -> bool {
         );
         return false;
     }
-    if s.call(XP_BOOK_XTC_LOAD) == 0 {
+    if !s.load() {
         s.log(
             if thumb {
                 XP_BOOK_XTC_LOG_THUMB_READ
@@ -108,7 +95,7 @@ pub unsafe fn generate(s: &Services, thumb: bool, height: i32) -> bool {
         );
         return false;
     }
-    if s.call(XP_BOOK_XTC_OPEN_IMAGE) == 0 {
+    if !s.open_image() {
         s.log(
             if thumb {
                 XP_BOOK_XTC_LOG_THUMB_OPEN
@@ -119,7 +106,7 @@ pub unsafe fn generate(s: &Services, thumb: bool, height: i32) -> bool {
         );
         return false;
     }
-    s.call(XP_BOOK_XTC_RENDER);
+    s.render();
     s.log(
         if thumb {
             XP_BOOK_XTC_LOG_THUMB_DONE

@@ -2194,10 +2194,6 @@ typedef struct {
   uint16_t width, height;
   float scale;
 } XpBookXtcThumbnail;
-void xp_book_xtc_image(const uint8_t* pixels, size_t len, uint16_t width, uint16_t height, uint8_t depth, uint8_t* row,
-                       size_t row_len, const XpBookXtcThumbnail* plan, void* context,
-                       size_t (*write)(void*, const uint8_t*, size_t), void (*yield_now)(void*));
-
 // Wrapped-key platform leaves. All pointers are borrowed for the call; cipher
 // has a 32-byte KEK, 12-byte IV, 16-byte tag and key_len-byte input/output.
 typedef struct {
@@ -2251,11 +2247,6 @@ typedef struct {
   size_t (*write)(void*, const uint8_t*, size_t);
   void (*diagnostic)(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
 } XpBookZipServices;
-// Copy while the source reports available bytes; retain legacy ignored writes.
-// Negative reads fail without exposing an invalid span to the destination.
-bool xp_book_copy_available(uint8_t* buffer, size_t capacity, void* context, bool (*available)(void*),
-                            int32_t (*read)(void*, uint8_t*, size_t), size_t (*write)(void*, const uint8_t*, size_t));
-
 // Values match book_io::txt::CacheAction.
 #ifdef __cplusplus
 enum class XpBookTxtCacheAction : uint32_t {

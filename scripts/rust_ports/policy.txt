@@ -133,6 +133,10 @@ import XP_PLUGIN_PHYSICAL # Plugin catalog leaves: SD files and plugin roots, se
 import XP_WIFI_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontFree # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontMalloc # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
+import xp_xtc_image_exists # Synchronous HAL access on the borrowed XTC cover files. No Rust callback.
+import xp_xtc_image_open_source # Synchronous HAL access on the borrowed XTC cover files. No Rust callback.
+import xp_xtc_image_open_target # Synchronous HAL access on the borrowed XTC cover files. No Rust callback.
+import xp_xtc_image_open_output # Synchronous HAL access on the borrowed XTC cover files. No Rust callback.
 import xp_ble_atomic_cas8 # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_ble_atomic_load8 # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_ble_atomic_store8 # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.

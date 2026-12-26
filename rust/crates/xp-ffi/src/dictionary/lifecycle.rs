@@ -132,15 +132,20 @@ unsafe fn sidecar(request: &Request, syn: bool, build: bool) -> u8 {
             start
         } else {
             let mut scan = Scan::default();
-            let status = engine::xp_dictionary_scan(
+            // SAFETY: start returned the native scan allocation, valid until
+            // the sidecar closes. Yield only runs during this synchronous scan.
+            let scratch = core::slice::from_raw_parts_mut(buffer, length);
+            let status = engine::scan(
                 &io.source,
                 &io.sidecar,
                 magic(syn),
                 if syn { 4 } else { 8 },
-                buffer,
-                length,
-                request.yield_ctx,
-                request.yield_fn,
+                scratch,
+                || {
+                    if let Some(f) = request.yield_fn {
+                        f(request.yield_ctx);
+                    }
+                },
                 &mut scan,
             );
             (io.finish)(io.context, status, &scan);

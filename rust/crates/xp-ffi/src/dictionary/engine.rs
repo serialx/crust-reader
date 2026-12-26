@@ -1,7 +1,7 @@
 use super::{abi::*, File};
+#[cfg(feature = "app-test")]
 use core::{ffi::c_void, slice};
-#[repr(C)]
-pub struct Header {
+pub(super) struct Header {
     pub(super) samples: u32,
     pub(super) source_size: u32,
     pub(super) entries: u32,
@@ -98,17 +98,6 @@ fn bisect(sidecar: &File, source: &File, count: u32, target: &[u8], buf: &mut [u
     }
     u32::from_le_bytes(raw)
 }
-/// # Safety
-/// File descriptor and output remain valid for the call.
-#[no_mangle]
-pub unsafe extern "C" fn xp_dictionary_header(
-    file: *const File,
-    magic: u32,
-    interval: u32,
-    out: *mut Header,
-) {
-    out.write(header(&*file, magic, interval));
-}
 #[repr(C)]
 #[derive(Default)]
 pub struct Scan {
@@ -116,6 +105,7 @@ pub struct Scan {
     entries: u32,
     position: u32,
 }
+#[cfg(feature = "app-test")]
 /// # Safety
 /// File descriptors are live, buffer holds buffer_bytes initialized writable bytes (buffer_bytes > 0), callbacks borrow their context.
 #[no_mangle]
@@ -130,9 +120,34 @@ pub unsafe extern "C" fn xp_dictionary_scan(
     yield_fn: Option<unsafe extern "C" fn(*mut c_void)>,
     result: *mut Scan,
 ) -> u8 {
-    let src = &*src;
-    let out = &*out;
-    let result = &mut *result;
+    // SAFETY: the capacity oracle supplies distinct descriptors, output and scratch,
+    // and its yield context stays live until the scan returns.
+    unsafe {
+        scan(
+            &*src,
+            &*out,
+            magic,
+            suffix,
+            slice::from_raw_parts_mut(buffer, buffer_bytes),
+            || {
+                if let Some(f) = yield_fn {
+                    f(ctx);
+                }
+            },
+            &mut *result,
+        )
+    }
+}
+
+pub(super) fn scan(
+    src: &File,
+    out: &File,
+    magic: u32,
+    suffix: u32,
+    buffer: &mut [u8],
+    mut yield_now: impl FnMut(),
+    result: &mut Scan,
+) -> u8 {
     *result = Scan {
         samples: 0,
         entries: 0,
@@ -144,7 +159,6 @@ pub unsafe extern "C" fn xp_dictionary_scan(
         ok = out.write(&0u32.to_le_bytes());
         result.samples = 1;
     }
-    let buffer = slice::from_raw_parts_mut(buffer, buffer_bytes);
     let mut left = 0;
     let mut since = 0u32;
     while ok && result.position < size {
@@ -153,7 +167,7 @@ pub unsafe extern "C" fn xp_dictionary_scan(
             return XP_DICTIONARY_SCAN_READ_ERROR;
         }
         let n = n as usize;
-        if n > buffer.len() {
+        if n > buffer.len() || n > (size - result.position) as usize {
             return XP_DICTIONARY_SCAN_READ_ERROR;
         }
         for (i, b) in buffer[..n].iter().enumerate() {
@@ -168,7 +182,7 @@ pub unsafe extern "C" fn xp_dictionary_scan(
                 left -= 1;
                 if left == 0 {
                     result.entries = result.entries.wrapping_add(1);
-                    let next = result.position.wrapping_add(i as u32).wrapping_add(1);
+                    let next = result.position + i as u32 + 1;
                     if result.entries.is_multiple_of(XP_DICTIONARY_SAMPLE_INTERVAL) && next < size {
                         ok = out.write(&next.to_le_bytes());
                         result.samples = result.samples.wrapping_add(1);
@@ -176,13 +190,11 @@ pub unsafe extern "C" fn xp_dictionary_scan(
                 }
             }
         }
-        result.position = result.position.wrapping_add(n as u32);
+        result.position += n as u32;
         since = since.wrapping_add(n as u32);
         if since >= 65536 {
-            if let Some(f) = yield_fn {
-                since = 0;
-                f(ctx);
-            }
+            since = 0;
+            yield_now();
         }
     }
     if ok {

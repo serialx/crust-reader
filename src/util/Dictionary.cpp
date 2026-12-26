@@ -424,26 +424,12 @@ void Dictionary::lookupResources(const XpDictionaryRequest* request, XpDictionar
             const auto& location = static_cast<Context*>(ctx)->dictionary.entryList->at(index).location;
             return {location.offset, location.size, location.found, location.readError};
           },
-          [](void* ctx, uint8_t operation, const uint8_t* data, size_t size) {
+          [](void* ctx, size_t reserve, size_t length, size_t* capacity) -> uint8_t* {
             auto& out = static_cast<Context*>(ctx)->definition;
-            switch (static_cast<DictionaryOutput>(operation)) {
-              case DictionaryOutput::Reserve:
-                out.resize(0);
-                out.reserve(size);
-                break;
-              case DictionaryOutput::Append:
-                out.append(reinterpret_cast<const char*>(data), size);
-                break;
-              case DictionaryOutput::Capacity:
-                break;
-              case DictionaryOutput::Grow:
-                out.reserve(size);
-                break;
-              case DictionaryOutput::Restore:
-                out.resize(size);
-                break;
-            }
-            return out.capacity();
+            if (!length) out.resize(0);
+            if (!out.reserve(reserve)) return nullptr;
+            *capacity = out.capacity();
+            return reinterpret_cast<uint8_t*>(out.resize(length));
           },
           []() -> size_t { return ESP.getMaxAllocHeap(); },
           [](void*, uint8_t event, uint32_t a, uint32_t b) {

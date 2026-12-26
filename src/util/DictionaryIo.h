@@ -12,13 +12,6 @@ inline XpDictionaryFile dictionaryFile(HalFile& file) {
 }
 
 // Internal callback discriminants; the ABI transports their uint8_t values.
-enum class DictionaryOutput : uint8_t {
-  Reserve = XP_DICTIONARY_OUTPUT_RESERVE,
-  Append = XP_DICTIONARY_OUTPUT_APPEND,
-  Capacity = XP_DICTIONARY_OUTPUT_CAPACITY,
-  Grow = XP_DICTIONARY_OUTPUT_GROW,
-  Restore = XP_DICTIONARY_OUTPUT_RESTORE,
-};
 enum class DictionaryDataOpen : uint8_t {
   Plain = XP_DICTIONARY_DATA_OPEN_PLAIN,
   Compressed = XP_DICTIONARY_DATA_OPEN_COMPRESSED,

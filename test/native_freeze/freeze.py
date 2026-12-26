@@ -7,6 +7,8 @@ import subprocess
 import sys
 import tempfile
 
+import registry
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 READER = ROOT / 'src/activities/reader'
@@ -45,6 +47,7 @@ def dictionary():
     files['HeaderBackTapTarget.h'] = (ROOT / 'src/components/HeaderBackTapTarget.h').read_text()
     for name in ('child_definition_layout', 'child_definition_headword', 'child_dictionary_popup_layout'):
         files['native.inc'] += f'\nconst auto {name} = {native_leaf(leaves, name)};'
+    files.update(registry.borrowers())
     return files
 
 
@@ -74,7 +77,7 @@ def run(directory, suite, files, flags, faults):
         args = [*cxx_command(), '-std=c++20', '-O1', '-UNDEBUG', '-fsanitize=address',
                 '-fno-omit-frame-pointer', '-I', source, '-I', HERE / suite,
                 '-I', ROOT / 'rust/crates/xp-ffi/include', HERE / suite / 'Trace.cpp',
-                *flags, '-o', binary]
+                *registry.build(directory, source, side), *flags, '-o', binary]
         subprocess.run(args, check=True)
         with (directory / f'{side}.txt').open('wb') as out:
             subprocess.run([binary], stdout=out, check=True, cwd=directory)
@@ -129,7 +132,7 @@ def main():
             run(directory, 'dict', dictionary(), [
                 '-DXP_FFI_HOST_EXTERNAL_HEAP', '-I', ROOT / 'src/util', '-I', ROOT / 'src/vocabulary',
                 '-I', ROOT / 'test/dictionary_engine/stubs', '-I', ROOT / 'lib/Utf8',
-                *rust_link_flags(str(archive))], ['order', 'offset', 'truncate', 'clear', 'extra'])
+                *rust_link_flags(str(archive))], ['order', 'tie', 'capacity', 'renamed', 'selection', 'offset', 'truncate', 'clear', 'extra'])
 
 
 if __name__ == '__main__':

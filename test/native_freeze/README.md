@@ -42,3 +42,23 @@ dictionary_ui for independent Rust policy, navigation and painter checks.
 When landing a Rust port, keep the old entry points and their support code
 in the reference binary only. A source extraction failure or crash is a
 test failure. A planted difference must compile, run and produce a mismatch.
+
+### Registry and Settings
+
+The extra R cases link a second copy of the Settings list, selection check and
+registry into each probe. The frozen extracts are from READERS (f087d21b9).
+The host allocator and the two card roots are shared with the original R
+cases. Compare emitted names and stems, owned rows and capacity, the 128
+stored bytes, displayed index and availability after deletion and rename.
+The folder allocation can fail before the scan. Each fallible path request
+and card operation in a short scan is also refused in turn.
+
+For Settings only, the reference substitutes the board permutation for the
+host standard library. In the READERS default ELF the 48-byte entry sort
+at 42096650 uses twice floor(log2 n), the 768-byte cutoff at 42096502,
+median of second, middle and last at 420965a8, the inward partition at
+420965e0, heap adjustment at 42096042 and strict insertion at 42096246.
+These match the Files replay in ../files1/order.h. Rows.h replays it on
+pointers to the original names and copies the corresponding *whole* rows.
+Cases at 8, 9, 15, 16, 17 and 33 entries cover growth and both sides of the
+cutoff. The original host discovery transcript remains a separate check.

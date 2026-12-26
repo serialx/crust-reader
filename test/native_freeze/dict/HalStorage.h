@@ -65,7 +65,7 @@ struct HalFile {
   }
   void drop() {
     if (id) {
-      printf("drop %d\n", id);
+      printf("drop %d\n", fault == "release" && handles.size() >= 2 ? handles.begin()->first : id);
       assert(handles.erase(id) == 1);
       id = 0;
     }

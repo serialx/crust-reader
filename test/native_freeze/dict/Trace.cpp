@@ -5,10 +5,39 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#ifdef XP_FROZEN_DICTIONARY
+#define XpDictionaryFile FrozenFile
+#define XpDictionaryZip FrozenZip
+#define XpDictionaryOpen FrozenOpen
+#define XpDictionaryIndex FrozenIndex
+#define XpDictionaryDefinition FrozenDefinition
+#define XpDictionaryLookup FrozenLookup
+#define XpDictionaryAppend FrozenAppend
+#define xp_dictionary_open frozen_open
+#define xp_dictionary_index frozen_index
+#define xp_dictionary_lookup frozen_lookup
+#define xp_dictionary_definition frozen_definition
+#define xp_dictionary_append frozen_append
+extern "C" {
+#include "request.inc"
+}
+#endif
+
 // clang-format off
 #include "Dictionary.cpp"
+#ifndef XP_FROZEN_DICTIONARY
+#include "../../dictionary_engine/Direct.inc"
+#endif
 #include "DictionaryRegistry.cpp"
+#ifdef XP_FROZEN_DICTIONARY
+// The frozen lookup needs openInput only. Exclude the unused host
+// convenience methods, which expect the current archive's file ABI.
+#define ARDUINO
 #include "DictZip.cpp"
+#undef ARDUINO
+#else
+#include "DictZip.cpp"
+#endif
 #include "DefinitionPayload.h"
 #include <VocabularyStore.h>
 // clang-format on
@@ -184,6 +213,62 @@ static void search(Dictionary& d, const char* word) {
   dump("body", out.view());
   if (out.size()) assert(!out.data()[out.size()]);
 }
+// Reuse the same output after success and after a read or decode refusal.
+// Append keeps the prefix. Replace discards it once the read can begin.
+static void reuse(bool zip) {
+  fixture();
+  if (zip) {
+    compressed(-1);
+    card["/.crosspoint/dict.tmp"] = string(3000, 'x');
+  } else {
+    card[base + ".ifo"].clear();
+    card[base + ".dict"] = string("m<&>\0hno end", 12);
+  }
+  Dictionary d;
+  if (!d.open("Demo")) return;
+  DictionaryBuffer out;
+  if (!out.reserve(6)) return;
+  out.append("prior", 5);
+  for (bool append : {true, false, true}) {
+    Dictionary::LookupResult status = Dictionary::LookupResult::Decompress;
+    bool capped = false;
+    DictLocation loc = zip ? DictLocation{510, 520, true} : DictLocation{0, 5, true};
+    bool ok = d.readDefinition(loc, out, &status, append && fault != "replace", &capped);
+    printf("reuse %d %u %d %zu %zu\n", ok, unsigned(status), capped, out.size(), out.capacity());
+    dump("output", out.view());
+    if (!zip) {
+      ok = d.readDefinition({5, 7, true}, out, &status, true, &capped);
+      printf("malformed %d %u %d\n", ok, unsigned(status), capped);
+      dump("after", out.view());
+    }
+  }
+}
+static void rebuild() {
+  fixture();
+  Dictionary d;
+  assert(prepare(d));
+  for (const char* suffix : {".idx", ".syn"}) {
+    alias("late", 1);
+    if (string_view(suffix) == ".idx") entry("z", 0, 1);
+    assert(d.needsIndex());
+    assert(d.buildIndex());
+    assert(!d.needsIndex());
+    for (string sidecar : {".qidx", ".sidx"}) {
+      auto& file = card[base + sidecar];
+      if (fault == "size") file.at(16) ^= 1;
+      dump("rebuilt", file);
+      if (fault == "size") file.at(16) ^= 1;
+    }
+  }
+}
+static void reopen() {
+  fixture();
+  Dictionary d;
+  if (!d.open("Demo")) return;
+  bool ok = d.open("Demo");
+  printf("second %d %d %d\n", ok, d.isOpen(), d.needsIndex());
+  if (ok) search(d, "apple");
+}
 static void language() {
   for (string tag : {"en-US", "und", "", "zz-ZZ", "de"}) {
     auto lang = xp_hyphen_language(reinterpret_cast<const uint8_t*>(tag.data()), tag.size());
@@ -260,12 +345,21 @@ static void transfer() {
   XpDefinitionPayloadStorage bytes{};
   init(&owner, span("alias"));
   auto run = [&] {
+#ifdef XP_FROZEN_DICTIONARY
     auto o = open(&owner);
     if (!xp_dictionary_open(&o)) return;
     auto i = index(&owner);
     if (xp_dictionary_index(&i, true)) return;
     auto f = find(&owner);
     if (xp_dictionary_lookup(&f)) return;
+#else
+    void* dictionary;
+    auto folder = xp_reader_folder(&owner, &dictionary);
+    if (!xp_dictionary_open(dictionary, folder)) return;
+    if (xp_dictionary_index(xp_reader_index(&owner), true, xp_reader_yield, nullptr)) return;
+    auto query = xp_reader_query(&owner);
+    if (xp_dictionary_lookup(&query)) return;
+#endif
     auto& live = get(&owner);
     auto* buffer = live.definition.data();
     auto save = [&] { xp_vocabulary_append(&owner, span("Book"), span("Author"), span("Chapter"), 9, 7, 41, nullptr); };
@@ -293,7 +387,11 @@ static void transfer() {
     for (const char* word : {"dog", "missing", "alias"}) {
       if (string_view(word) == "alias") puts("Back");
       printf("navigate %s\n", word);
+#ifdef XP_FROZEN_DICTIONARY
       auto request = payloadFind(&bytes, 1, &owner, span(word));
+#else
+      auto request = xp_reader_payload(&bytes, 1, &owner, span(word));
+#endif
       auto status = xp_dictionary_lookup(&request);
       printf("candidate %u\n", status);
       if (status) {
@@ -493,6 +591,10 @@ int main(int argc, char** argv) {
         dump("range", b.view());
       }
     });
+  trial("stale source length", rebuild);
+  trial("reopen and refuse", reopen, true);
+  trial("decode append", [] { reuse(false); }, true);
+  trial("temporary append", [] { reuse(true); }, true);
   trial("plural", [] {
     fixture();
     card[base + ".idx"].clear();

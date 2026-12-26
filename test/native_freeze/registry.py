@@ -1,4 +1,5 @@
 """Exercise the shipping Settings and clip borrowers of the directory service."""
+import os
 from pathlib import Path
 import subprocess
 
@@ -27,7 +28,42 @@ def borrowers():
     }
 
 
-def build(directory, source, side):
+def reference(tmp, source, text, archive):
+    # The frozen native callbacks must run the old Rust owner even after
+    # production stops exporting XpDictionaryRequest. Keep the five ABI
+    # names private to this executable. Both copies share the byte algorithms.
+    for name in ('mod', 'definition', 'lifecycle', 'lookup', 'abi', 'registry', 'engine', 'zip'):
+        path = source / ('resolution.inc' if name == 'registry' else name + '.inc')
+        if not path.exists():
+            path = FFI / 'dictionary' / (name + '.rs')
+        code = path.read_text().replace('pub(crate) mod html;', '')
+        code = code.replace('#[no_mangle]\n', '')
+        for entry in ('open', 'index', 'lookup', 'append', 'definition'):
+            for visibility in ('pub', 'pub(crate)'):
+                prefix = f'{visibility} unsafe extern "C" fn xp_dictionary_{entry}('
+                code = code.replace(prefix, f'#[export_name = "frozen_{entry}"]\n' + prefix)
+        (tmp / 'dictionary' / (name + '.rs')).write_text(code)
+    deps = archive.resolve().parent / 'deps'
+    # Pull only the shared codecs. Linking the whole core twice duplicates
+    # its exported language tables in the same executable.
+    core = FFI.parent.parent / 'xp-core/src'
+    modules = f"""
+extern crate self as xp_core;
+#[path = "{core}/utf8.rs"] mod utf8;
+#[path = "{core}/text.rs"] mod text;
+#[path = "{core}/inflate/mod.rs"] mod inflate;
+mod book_io {{ #[path = "{core}/book_io/txt.rs"] pub mod txt; }}
+mod dictionary;
+"""
+    text = '#![feature(optimize_attribute)]\n' + text.replace(part(text, 'mod dictionary {', 'mod settings {'), modules)
+    extra = ['-L', f'dependency={deps}']
+    for dep in ('miniz_oxide', 'lexical_parse_float'):
+        path = max(deps.glob(f'lib{dep}-*.rlib'), key=lambda f: f.stat().st_mtime_ns)
+        extra.extend(['--extern', f'{dep}={path}'])
+    return text, extra
+
+
+def build(directory, source, side, archive):
     tmp = (directory / (side + '-rows')).resolve()
     tmp.mkdir()
     (tmp / 'dictionary').mkdir()
@@ -56,10 +92,14 @@ def build(directory, source, side):
         'BYTES': part((FFI / 'dictionary/mod.rs').read_text(), 'unsafe fn bytes', '\nmod definition;'),
     }.items():
         text = text.replace('@' + label + '@', str(body))
+    extra = []
+    if side == 'old':
+        text, extra = reference(tmp, source, text, archive)
     (tmp / 'rows.rs').write_text(text)
     obj = tmp / 'librows.a'
     subprocess.run(['rustc', '--edition=2021', '--crate-type=staticlib', '-Clto=fat', '-O',
-                    '-Cpanic=abort', tmp / 'rows.rs', '-o', obj], check=True, cwd=ROOT)
+                    '-Cpanic=abort', *extra, tmp / 'rows.rs', '-o', obj], check=True, cwd=ROOT,
+                   env={**os.environ, 'RUSTC_BOOTSTRAP': '1'})
     if side == 'new':
         return ['-DXP_TEST_REGISTRY_DISCOVERY', '-I', tmp, obj]
-    return ['-I', tmp, obj]
+    return ['-DXP_FROZEN_DICTIONARY', '-I', tmp, obj]

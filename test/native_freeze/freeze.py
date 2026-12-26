@@ -62,7 +62,7 @@ def compare(old, new):
     return None
 
 
-def run(directory, suite, files, flags, faults):
+def run(directory, suite, files, flags, faults, archive=None):
     old = HERE / 'frozen' / suite
     if suite == 'dict':
         sys.path.insert(0, str(ROOT / 'test/ui_screens'))
@@ -90,7 +90,7 @@ def run(directory, suite, files, flags, faults):
         args = [*cxx_command(), *live, '-std=c++20', '-O1', '-UNDEBUG', *(['-fsanitize=address'] if suite == 'dict' else []),
                 '-fno-omit-frame-pointer', '-I', source, '-I', HERE / suite,
                 '-I', ROOT / 'rust/crates/xp-ffi/include', HERE / suite / 'Trace.cpp',
-                *(registry.build(directory, source, side) if suite == 'dict' else []),
+                *(registry.build(directory, source, side, archive) if suite == 'dict' else []),
                 *([directory / 'layout.o'] if suite == 'reader' and side == 'new' else []),
                 *flags, '-o', binary]
         subprocess.run(args, check=True)
@@ -169,7 +169,8 @@ def main():
             run(directory, 'dict', dictionary(), [
                 '-DXP_FFI_HOST_EXTERNAL_HEAP', '-I', ROOT / 'src/util', '-I', ROOT / 'src/vocabulary',
                 '-I', ROOT / 'test/dictionary_engine/stubs', '-I', ROOT / 'lib/Utf8',
-                *rust_link_flags(str(archive))], ['order', 'tie', 'capacity', 'renamed', 'selection', 'offset', 'truncate', 'clear', 'extra'])
+                *rust_link_flags(str(archive))], ['order', 'tie', 'capacity', 'renamed', 'selection', 'offset', 'truncate', 'clear', 'extra',
+                                                    'release', 'replace', 'size'], archive)
 
 
 if __name__ == '__main__':

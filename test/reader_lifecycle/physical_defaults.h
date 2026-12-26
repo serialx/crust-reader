@@ -157,9 +157,6 @@ inline XpEpubLeaves unexpectedEpubLeaves() {
   value.child_prewarm_rows = &AppFixtureUnexpected<decltype(value.child_prewarm_rows), 166>::call;
   value.child_lookup_init = &AppFixtureUnexpected<decltype(value.child_lookup_init), 163>::call;
   value.child_lookup_drop = &AppFixtureUnexpected<decltype(value.child_lookup_drop), 164>::call;
-  value.child_lookup_open = &AppFixtureUnexpected<decltype(value.child_lookup_open), 165>::call;
-  value.child_lookup_index = &AppFixtureUnexpected<decltype(value.child_lookup_index), 166>::call;
-  value.child_lookup_find = &AppFixtureUnexpected<decltype(value.child_lookup_find), 167>::call;
   value.child_lookup_discard = &AppFixtureUnexpected<decltype(value.child_lookup_discard), 168>::call;
   value.child_definition_payload_lookup =
       &AppFixtureUnexpected<decltype(value.child_definition_payload_lookup), 300>::call;
@@ -173,7 +170,6 @@ inline XpEpubLeaves unexpectedEpubLeaves() {
       &AppFixtureUnexpected<decltype(value.child_definition_payload_prepare), 305>::call;
   value.child_definition_payload_release =
       &AppFixtureUnexpected<decltype(value.child_definition_payload_release), 306>::call;
-  value.child_definition_payload_find = &AppFixtureUnexpected<decltype(value.child_definition_payload_find), 307>::call;
   value.child_definition_payload_commit =
       &AppFixtureUnexpected<decltype(value.child_definition_payload_commit), 308>::call;
   value.child_definition_selection_view =

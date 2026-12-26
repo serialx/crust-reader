@@ -15,9 +15,12 @@ Run from the repository root with a C++20 compiler with AddressSanitizer.
     python3 test/native_freeze/freeze.py dict --build build/dict-freeze
 
 An optional --archive selects an existing notes-test,sd-font-catalog host
-archive. The default builds one separately. Both programs use the same Rust
-engine and vocabulary writer. This comparison protects changes to their
-native callers. Keep dictionary_engine, notes, reader_definition_owner and
+archive. The default builds one separately. The reference builds its own D2 Rust
+owners from frozen/dict (DICT1R 404bacb25) under private entry names. Both
+programs share the search and compression algorithms and vocabulary writer.
+The transcript covers stale source lengths, repeated opens and replacement
+or append on the same plain and compressed output. Keep the host archive's
+adjacent deps directory for the shared codecs. Keep dictionary_engine, notes, reader_definition_owner and
 dictionary_ui for independent Rust policy, navigation and painter checks.
 
 * R freezes discovery, sorting and resolution for D1. The same simulated card

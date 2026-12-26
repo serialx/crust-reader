@@ -1328,9 +1328,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
 #endif
       .child_lookup_init = readerLookup::init,
       .child_lookup_drop = readerLookup::drop,
-      .child_lookup_open = readerLookup::open,
-      .child_lookup_index = readerLookup::index,
-      .child_lookup_find = readerLookup::find,
       .child_lookup_discard = readerLookup::discard,
       .child_definition_payload_lookup = readerLookup::payloadLookup,
       .child_definition_payload_plain = DefinitionPayload::constructPlain,
@@ -1352,7 +1349,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
             payload.releasePayload();
             if (!keepHeadword) std::string{}.swap(payload.headword);
           },
-      .child_definition_payload_find = readerLookup::payloadFind,
       .child_definition_payload_commit =
           [](XpDefinitionPayloadStorage* storage) {
             auto& payload = DefinitionPayload::get(storage);

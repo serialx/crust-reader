@@ -1,0 +1,28 @@
+fn idle(app: &App, last_activity: u32, idle_power_saving: u32) {
+    let token = unsafe { (app.runtime.render_try_lock)() };
+    if token.is_null() {
+        unsafe { (app.runtime.delay_ms)(10) };
+        return;
+    }
+    let guard = RenderGuard {
+        token,
+        runtime: app.runtime,
+    };
+    let skip_delay = app.skip_delay();
+    drop(guard);
+    if skip_delay {
+        unsafe {
+            app.runtime.power_saving(0);
+            (app.runtime.yield_task)();
+        }
+    } else if elapsed(app, last_activity) >= idle_power_saving
+        && app.snapshot(false, false, false).cpu_hold == 0
+    {
+        unsafe {
+            app.runtime.power_saving(1);
+            app.runtime.idle_wait(50, 10);
+        }
+    } else {
+        unsafe { (app.runtime.delay_ms)(10) };
+    }
+}

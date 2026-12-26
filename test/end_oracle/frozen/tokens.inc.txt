@@ -1,0 +1,2 @@
+  if (store_bridge::load(XP_STOREKIND_TOKENS, doc, rows, diagnostic)) requestResave();
+  return true;

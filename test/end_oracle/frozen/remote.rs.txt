@@ -1,0 +1,18 @@
+    fn remote_click(&self, button: u8) -> bool {
+        if button > 4
+            || self.navigation.pending_kind() != TransitionKind::None
+            || !self.target_facts().is_some_and(|f| f.remote_input != 0)
+            || self.requested()
+        {
+            return false;
+        }
+        let token = unsafe { (self.runtime.render_try_lock)() };
+        if token.is_null() {
+            return false;
+        }
+        drop(RenderGuard {
+            token,
+            runtime: self.runtime,
+        });
+        unsafe { (self.runtime.input_remote_click)(button) != 0 }
+    }

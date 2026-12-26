@@ -111,12 +111,9 @@ impl Http {
         operation: Operation<'_>,
         sink: &mut dyn FnMut(&[u8]) -> bool,
     ) -> Result<(u32, Response, Vec<u8>), Error> {
-        let (kind, body, destination) = match operation {
-            Operation::Catalog => (Kind::Catalog, &[][..], &[][..]),
-            Operation::Form(body) => (Kind::Form, body, &[][..]),
-            Operation::Download(path) => (Kind::Download, &[][..], path),
-        };
-        let slots = text::slots::<9>();
+        // Two custom header strings, two credentials and two operation
+        // strings. The SDK copies each header before the next callback.
+        let slots = text::slots::<6>();
         let pool = Pool::new(&*self.leaves.text, &slots);
         let mut context = Context {
             sink,
@@ -129,44 +126,36 @@ impl Http {
             context: ptr::addr_of_mut!(context).cast(),
             header_count: context.headers.len(),
             header_at,
-            sink: if kind == Kind::Download {
+            sink: if matches!(operation, Operation::Download(_)) {
                 None
             } else {
                 Some(chunk)
             },
             progress: None,
         };
-        let dest = pool.copy(span(destination));
         let user = pool.copy(span(get.auth.username));
         let pass = pool.copy(span(get.auth.password));
-        let accept = pool.copy(span(get.accept));
-        let language = pool.copy(span(get.language));
-        let mut form = pool.empty();
         let mut status = 0;
-        // The synchronous send borrows the body. configure builds the
-        // Bearer header, and catalog_entry owns the mutable redirect URL.
-        // Other operations also need a terminated URL for native logging.
         let bytes = |s: &[u8]| NativeText {
             bytes: span(s),
             ..NativeText::EMPTY
         };
-        let url = (kind != Kind::Catalog).then(|| pool.copy(span(get.url)));
-        let request = Request {
-            kind,
-            url: url.as_ref().map_or_else(|| bytes(get.url), Text::native),
+        let mut request = Request {
+            kind: match operation {
+                Operation::Catalog => Kind::Catalog,
+                Operation::Form(_) => Kind::Form,
+                Operation::Download(_) => Kind::Download,
+            },
+            url: bytes(get.url),
             username: user.native(),
             password: pass.native(),
             bearer: bytes(get.auth.bearer),
-            accept: accept.native(),
-            accept_language: language.native(),
-            body: bytes(body),
+            accept: NativeText::EMPTY,
+            accept_language: NativeText::EMPTY,
+            body: NativeText::EMPTY,
             content_type: NativeText::EMPTY,
-            destination: if kind == Kind::Download {
-                dest.native()
-            } else {
-                NativeText::EMPTY
-            },
-            form_response: &mut form.value,
+            destination: NativeText::EMPTY,
+            form_response: ptr::null_mut(),
             consumer: &consumer,
             cancel_flag: ptr::null(),
             status_output: &mut status,
@@ -175,12 +164,33 @@ impl Http {
             capture_error_body: get.capture_error,
             downgrade_redirects: false,
             client_storage: self.storage.raw(),
-            file_storage: if kind == Kind::Download {
-                self.storage.file()
-            } else {
-                ptr::null_mut()
-            },
+            file_storage: ptr::null_mut(),
         };
+        // Catalog owns the redirect URL inside catalog_entry. Other
+        // operations also need a terminated URL for native logging.
+        let (accept, language, url, destination);
+        let mut form = None;
+        match operation {
+            Operation::Catalog => {
+                accept = pool.copy(span(get.accept));
+                language = pool.copy(span(get.language));
+                request.accept = accept.native();
+                request.accept_language = language.native();
+            }
+            Operation::Form(body) => {
+                url = pool.copy(span(get.url));
+                request.url = url.native();
+                request.body = bytes(body);
+                request.form_response = &mut form.insert(pool.empty()).value;
+            }
+            Operation::Download(path) => {
+                destination = pool.copy(span(path));
+                url = pool.copy(span(get.url));
+                request.url = url.native();
+                request.destination = destination.native();
+                request.file_storage = self.storage.file();
+            }
+        }
         if get.capture_error {
             self.storage.arm();
         }
@@ -204,7 +214,8 @@ impl Http {
                 redirected: self.last_redirected,
                 challenge,
             },
-            copy(form.slice())?,
+            form.as_ref()
+                .map_or_else(|| Ok(Vec::new()), |text| copy(text.slice()))?,
         ))
     }
 }

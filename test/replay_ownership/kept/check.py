@@ -26,6 +26,8 @@ POPUP = ROOT / "src/components/PopupPresentation.cpp"
 READER = ROOT / "src/activities/reader/RustEpubResources.cpp"
 KEPT = ROOT / "rust/crates/xp-ffi/src/app/scene/kept.rs"
 FAULTS = (
+    ("a stale owner withdraws its successor", RENDERER,
+     "if (presentationSource() == source) publishPresentation(nullptr);", "publishPresentation(nullptr);"),
     ("a wrong owner releases the kept screen", RENDERER,
      "if (!screen || navigationOrigin_ != screen) return false;", "if (!navigationOrigin_) return false;"),
     ("a release is not reported", RENDERER, "->release();\n    return true;\n", "->release();\n    return false;\n"),

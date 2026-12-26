@@ -12,21 +12,9 @@ use xp_ui::{
 };
 
 type Owner = *mut c_void;
-#[repr(C)]
-pub(super) struct Access {
-    #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    pub(super) forget: unsafe extern "C" fn(*const c_void),
-    pub(super) directory:
-        unsafe extern "C" fn(Owner, *mut crate::dictionary::registry::Registry) -> *const u8,
-    pub(super) close: unsafe extern "C" fn(Owner),
-    pub(super) touch: unsafe extern "C" fn(*mut xp_ui::dictionary::selection::Input, bool, bool),
-    pub(super) buttons: unsafe extern "C" fn(Owner, u8) -> bool,
-    pub(super) error: unsafe extern "C" fn(Owner, *const u8, *const u8, *mut bool),
-    pub(super) low_memory: unsafe extern "C" fn(usize) -> bool,
-}
-extern "C" {
-    pub(super) static XP_CLIP_SELECTION: Access;
-}
+mod input;
+mod policy;
+pub(super) use input::*;
 
 pub(super) struct Frame {
     pub state: *const State,
@@ -135,6 +123,6 @@ pub(super) unsafe fn render(source: Source) {
         );
     }
     #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
-    (XP_CLIP_SELECTION.forget)(frame.storage());
+    xp_selection_forget(frame.storage());
     (*source).gate(false);
 }

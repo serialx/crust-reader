@@ -1,8 +1,9 @@
 #include <HalMemory.h>
 #include <HalStorage.h>
 
-#include <limits>
+#include <fstream>
 #include <random>
+#include <sstream>
 
 #include "VocabularyStore.h"
 class Original {
@@ -13,6 +14,8 @@ class Original {
 #define VocabularyStore Original
 #include "legacy/VocabularyStore.cpp"
 #undef VocabularyStore
+extern "C" void xp_test_fail_allocation_after(size_t);
+
 int main() {
   using namespace fixture;
   unsigned runs = 0;
@@ -53,6 +56,29 @@ int main() {
   fake::syncHeap = 8200;
   check("", "word", "<p>out of memory</p>", true);
   fake::syncHeap = 68000;
+  card = {};
+  xp_test_fail_allocation_after(0);
+  assert(!VocabularyStore::append({}, "word", "word", "<p>long enough for a heap block</p>", true));
+  assert(card.events.empty());
+  assert(VocabularyStore::append({}, "word", "word", "<p>tiny</p>", true));
+  xp_test_fail_allocation_after(SIZE_MAX);
+  std::ifstream golden("test/dictionary_engine/golden.txt");
+  unsigned fixtures = 0;
+  for (std::string line; std::getline(golden, line);) {
+    if (!line.starts_with("definition ")) continue;
+    std::istringstream row(line);
+    size_t size;
+    std::string key, encoded;
+    assert(row >> key >> size >> encoded);
+    if (encoded.size() != 16 + 2 * size) continue;
+    std::string definition;
+    for (size_t i = 16; i < encoded.size(); i += 2)
+      definition.push_back(static_cast<char>(std::stoi(encoded.substr(i, 2), nullptr, 16)));
+    check("", "public", definition);
+    check("", "public", definition, true);
+    ++fixtures;
+  }
+  assert(fixtures);
   std::mt19937 rng(17);
   for (int i = 0; i < 1200; ++i) {
     std::string bytes(rng() % 5000, ' ');

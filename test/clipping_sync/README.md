@@ -1,7 +1,16 @@
 # Native clipping sync through the Rust store
 
-The default host lane builds and runs both cases (`ctest -R clipping_sync`, see
-[CMakeLists.txt](CMakeLists.txt)). `run.sh` does the same without CMake.
+The default host lane runs both release fixtures and the Rust comparison
+(`ctest -R clipping_sync`, see [CMakeLists.txt](CMakeLists.txt)). Run
+`ARDUINOJSON_DIR=/path/to/ArduinoJson/src sh test/clipping_sync/run.sh`
+from the repository root for the standalone comparison. Use ArduinoJson 7.4.2.
+
+The loopback test runs the release client and Rust client on identical notes.
+The pinned SDK sends plain HTTP through the host WiFiClient to 127.0.0.1.
+The fixture compares headers, methods, paths, bodies, retries and file writes
+in memory. One failed upload uses HTTP 500 and another waits for the SDK timeout.
+The server closes each connection. TLS and connection reuse are outside this test.
+The credential store supplies only test data.
 
 The test composes the actual `clippingSync::run`, stateless native facade and
 installed Rust App service with an in-memory physical volume. It covers both C3

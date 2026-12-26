@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::File;
 
 impl File {
@@ -9,8 +10,7 @@ impl File {
         if !self.seek(size - 1) {
             return false;
         }
-        // SAFETY: seek succeeded on the caller's open file.
-        match unsafe { super::xp_notes_last(self) } {
+        match self.last() {
             ..=-1 => return false,
             10 => return self.seek(size),
             _ => {}
@@ -30,8 +30,7 @@ impl File {
         }
         // A failed validation read also discards the tail in the original.
         if start < size && self.seek(start) && self.complete(size - start, &mut chunk) {
-            // SAFETY: preserve the single-byte write overload after a complete object.
-            self.seek(size) && unsafe { super::xp_notes_newline(self) }
+            self.seek(size) && self.newline()
         } else {
             self.truncate(start) && self.seek(start)
         }

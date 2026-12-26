@@ -6,15 +6,25 @@ use core::ffi::CStr;
 mod record;
 mod recovery;
 
+// Constructed only as part of the lookup loan, never from arbitrary Text.
+#[repr(transparent)]
+struct Field(Text);
+impl Field {
+    fn bytes(&self) -> &[u8] {
+        // SAFETY: VocabularyStore lends these string views until append returns.
+        unsafe { self.0.bytes() }.unwrap_or_default()
+    }
+}
+
 #[repr(C)]
 struct Lookup {
-    word: Text,
-    headword: Text,
-    definition: Text,
-    title: Text,
-    author: Text,
-    series: Text,
-    chapter: Text,
+    word: Field,
+    headword: Field,
+    definition: Field,
+    title: Field,
+    author: Field,
+    series: Field,
+    chapter: Field,
     index: f32,
     offset: u32,
     page: u16,
@@ -49,7 +59,26 @@ fn log(message: &CStr) {
     unsafe { xp_notes_log(message.as_ptr()) }
 }
 
+fn identity(id: &mut [u8; 33]) -> i64 {
+    // SAFETY: the native formatter fills exactly 32 hex digits and a terminator.
+    unsafe { xp_notes_id(id) }
+}
+
+fn series_index(index: f32, number: &mut [u8; 32]) -> &[u8] {
+    // SAFETY: snprintf is bounded to the array and returns the stored length.
+    let n = unsafe { xp_notes_index(index, number) };
+    &number[..n.min(number.len())]
+}
+
 impl File {
+    fn last(&mut self) -> i32 {
+        // SAFETY: the enclosing append owns this live HalFile.
+        unsafe { xp_notes_last(self) }
+    }
+    fn newline(&mut self) -> bool {
+        // SAFETY: preserve the single-byte write overload on the same open file.
+        unsafe { xp_notes_newline(self) }
+    }
     fn size(&mut self) -> usize {
         // SAFETY: the enclosing append owns this live HalFile.
         unsafe { xp_notes_size(self) }
@@ -208,11 +237,8 @@ fn html(file: &mut File, lookup: &Lookup, text: &[u8]) -> bool {
 
 #[no_mangle]
 unsafe extern "C" fn xp_notes_append(file: &mut File, lookup: &Lookup) -> bool {
-    // SAFETY: VocabularyStore lends all seven string views until return.
-    let Some(definition) = (unsafe { lookup.definition.bytes() }) else {
-        return false;
-    };
-    if lookup.word.len == 0 || definition.is_empty() {
+    let definition = lookup.definition.bytes();
+    if lookup.word.bytes().is_empty() || definition.is_empty() {
         return false;
     }
     if lookup.html {

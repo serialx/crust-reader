@@ -1,8 +1,6 @@
 #include <GfxRenderer.h>
-#include <HalMemory.h>
 #include <xp_ui_dictionary.h>
 
-#include "ClippingStore.h"
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "components/OptionPopup.h"
@@ -41,57 +39,32 @@ XpUiSelectionLayout selectionLayoutFacts(const GfxRenderer& renderer, const Mapp
           0};
 }
 
-struct SelectionIo {
-  struct Directory {
-    DictionaryRegistry::Context context;
-    std::string path;
-  };
-  static_assert(sizeof(Directory) <= 64 * sizeof(uintptr_t) && alignof(Directory) <= alignof(uintptr_t));
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
-  void (*forget)(const void*);
-#endif
-  const char* (*directory)(Directory*, XpDictionaryRegistry*);
-  void (*close)(Directory*);
-  void (*touch)(XpUiSelectionInput*, bool, bool);
-  bool (*popupButtons)(OptionPopup*, uint8_t);
-  void (*error)(OptionPopup*, const char*, const char*, bool*);
-  bool (*lowMemory)(size_t);
+namespace {
+struct Directory {
+  DictionaryRegistry::Context context;
+  std::string path;
 };
-extern "C" const SelectionIo XP_CLIP_SELECTION;
-const SelectionIo XP_CLIP_SELECTION{
+static_assert(sizeof(Directory) <= 64 * sizeof(uintptr_t) && alignof(Directory) <= alignof(uintptr_t));
+}  // namespace
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
-    [](const void* storage) { renderer.forgetDirectPresentation(storage); },
+extern "C" void xp_selection_forget(const void* storage) { renderer.forgetDirectPresentation(storage); }
 #endif
-    [](SelectionIo::Directory* slot, XpDictionaryRegistry* out) -> const char* {
-      std::construct_at(slot);
-      slot->context.resolved = &slot->path;
-      *out = DictionaryRegistry::services(slot->context);
-      return SETTINGS.dictionaryName;
-    },
-    [](SelectionIo::Directory* slot) { std::destroy_at(slot); },
-    [](XpUiSelectionInput* event, bool ignore, bool dragging) {
-      int x = 0, y = 0;
-      if (ignore || dragging)
-        event->held = mappedInputManager.isScreenTouchHeld(x, y);
-      else if (mappedInputManager.wasScreenTapped(x, y))
-        event->tap = 1;
-      else
-        event->pressed = mappedInputManager.wasScreenTouchPressed(x, y);
-      event->input.touch_x = x;
-      event->input.touch_y = y;
-    },
-    [](OptionPopup* popup, uint8_t buttons) {
-      bool changed = false;
-      popup->handleButtons(buttons & Input::INPUT_PREVIOUS, buttons & Input::INPUT_NEXT, buttons & Input::INPUT_CONFIRM,
-                           buttons & Input::INPUT_BACK, [&] { changed = true; });
-      return changed;
-    },
-    [](OptionPopup* popup, const char* title, const char* back, bool* confirmed) {
-      popup->show(title, &back, 1, 0, [confirmed](int) { *confirmed = true; });
-    },
-    [](size_t count) {
-      const auto heap = HalMemory::getDefaultHeap();
-      return heap.largestBlockBytes < CLIPPING_TEXT_MAX + 1 ||
-             heap.freeBytes < CLIPPING_TEXT_MAX + 1 + count * sizeof(uint16_t) + 1024;
-    },
-};
+extern "C" const char* xp_selection_directory(Directory* slot, XpDictionaryRegistry* out) {
+  std::construct_at(slot);
+  slot->context.resolved = &slot->path;
+  *out = DictionaryRegistry::services(slot->context);
+  return SETTINGS.dictionaryName;
+}
+extern "C" void xp_selection_close(Directory* slot) { std::destroy_at(slot); }
+extern "C" bool xp_selection_held(int* x, int* y) { return mappedInputManager.isScreenTouchHeld(*x, *y); }
+extern "C" bool xp_selection_tapped(int* x, int* y) { return mappedInputManager.wasScreenTapped(*x, *y); }
+extern "C" bool xp_selection_pressed(int* x, int* y) { return mappedInputManager.wasScreenTouchPressed(*x, *y); }
+extern "C" bool xp_selection_buttons(OptionPopup* popup, uint8_t buttons) {
+  bool changed = false;
+  popup->handleButtons(buttons & Input::INPUT_PREVIOUS, buttons & Input::INPUT_NEXT, buttons & Input::INPUT_CONFIRM,
+                       buttons & Input::INPUT_BACK, [&] { changed = true; });
+  return changed;
+}
+extern "C" void xp_selection_error(OptionPopup* popup, const char* title, const char* back, bool* confirmed) {
+  popup->show(title, &back, 1, 0, [confirmed](int) { *confirmed = true; });
+}

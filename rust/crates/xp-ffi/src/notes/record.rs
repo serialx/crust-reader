@@ -1,4 +1,5 @@
-use super::{File, Lookup, Text};
+#![forbid(unsafe_code)]
+use super::{Field, File, Lookup};
 use xp_core::utf8;
 
 struct Writer<'a> {
@@ -42,11 +43,9 @@ impl Writer<'_> {
         }
         self.raw(&buf[i..]);
     }
-    fn field(&mut self, key: &[u8], text: Text, limit: usize) {
+    fn field(&mut self, key: &[u8], text: &Field, limit: usize) {
         self.raw(key);
-        // SAFETY: these fields are the lookup views borrowed by xp_notes_append.
-        let bytes = unsafe { text.bytes() }.unwrap_or_default();
-        self.quoted(bytes, limit, limit);
+        self.quoted(text.bytes(), limit, limit);
     }
     fn quoted(&mut self, text: &[u8], max: usize, limit: usize) -> bool {
         const HEX: &[u8] = b"0123456789abcdef";
@@ -115,8 +114,7 @@ fn definition_limit(text: &[u8]) -> usize {
 
 pub(super) fn write(file: &mut File, l: &Lookup, definition: &[u8], truncated: bool) -> bool {
     let mut id = [0; 33];
-    // SAFETY: the native formatter fills exactly 32 hex digits and a terminator.
-    let timestamp = unsafe { super::xp_notes_id(&mut id) };
+    let timestamp = super::identity(&mut id);
     let mut w = Writer {
         file,
         buffer: [0; 192],
@@ -131,25 +129,23 @@ pub(super) fn write(file: &mut File, l: &Lookup, definition: &[u8], truncated: b
     } else {
         w.raw(b"null");
     }
-    w.field(br#","word":"#, l.word, 160);
-    w.field(br#","headword":"#, l.headword, 160);
+    w.field(br#","word":"#, &l.word, 160);
+    w.field(br#","headword":"#, &l.headword, 160);
     w.raw(br#","definition":"#);
     let cut = w.quoted(definition, 2048, definition_limit(definition));
     w.raw(br#","definition_truncated":"#);
     w.raw(if truncated || cut { b"true" } else { b"false" });
-    w.field(br#","title":"#, l.title, 256);
-    w.field(br#","author":"#, l.author, 160);
-    w.field(br#","series":"#, l.series, 160);
+    w.field(br#","title":"#, &l.title, 256);
+    w.field(br#","author":"#, &l.author, 160);
+    w.field(br#","series":"#, &l.series, 160);
     w.raw(br#","series_index":"#);
     if l.index.is_finite() {
         let mut number = [0; 32];
-        // SAFETY: snprintf is bounded to the array and returns the stored length.
-        let n = unsafe { super::xp_notes_index(l.index, &mut number) };
-        w.raw(&number[..n.min(number.len())]);
+        w.raw(super::series_index(l.index, &mut number));
     } else {
         w.raw(b"null");
     }
-    w.field(br#","chapter":"#, l.chapter, 160);
+    w.field(br#","chapter":"#, &l.chapter, 160);
     w.raw(br#","page":"#);
     w.number(l.page.into());
     w.raw(br#","spine":"#);

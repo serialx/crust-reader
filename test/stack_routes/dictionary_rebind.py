@@ -504,8 +504,6 @@ def rebind_html(spec, leaves, by_name, att, work, blocks):
 
 def rebind_clip(spec, leaves, by_name, att, work):
     """Follow the definition's Rust selection child on both entry and input."""
-    from linked import _elf_words
-
     assert not any("ClipSelectionActivity" in n for n in by_name)
     native = "ClipSelectionActivity::"
     children = "xp_ffi::app::epub::children::"
@@ -514,25 +512,18 @@ def rebind_clip(spec, leaves, by_name, att, work):
     extract = module + "words::extract"
     state = "<xp_ui::dictionary::selection::State>::"
     leaf = {v["field"]: v["function"] for v in leaves if "function" in v}
-    table, = [s for s in (work / "symbols.txt").read_text().splitlines() if s.endswith(" XP_CLIP_SELECTION")]
-    slots = _elf_words((work / "firmware.elf").read_bytes(), int(table.split()[0], 16), 7)
-
-    def physical(index, signature):
-        name, = [n for n in by_name if n.startswith("XP_CLIP_SELECTION::{lambda(" + signature)]
-        assert slots[index] == int(by_name[name]["address"], 16)
-        return name
-
-    error = physical(5, "OptionPopup*, char")
-    low = physical(6, "unsigned int")
+    error = "xp_selection_error"
+    low = leaf["child_definition_heap"]
+    assert any(edge["name"] == error for edge in by_name[clip + "apply"]["calls"])
     settings = "<xp_ffi::app::epub::abi::XpEpubLeaves>::settings"
     for caller, target in [
         (settings, leaf["settings_snapshot"]), (extract, leaf["child_definition_heap"]),
         (extract, leaf["log"]), (clip + "input", leaf["log"]), (clip + "input", leaf["popup_input"]),
-        (clip + "apply", error), (clip + "apply", low),
+        (clip + "apply", low),
     ]:
         att["edges"].append(dict(caller=caller, callee=target, kind="selection callback",
                                  source="children/clip.rs, clip/words.rs and epub/abi.rs",
-                                 mechanism="ELF-checked EPUB leaf or XP_CLIP_SELECTION slot"))
+                                 mechanism="ELF-checked EPUB leaf"))
 
     changes = {}
     render = spec["routes"]["d1-child-render-7"]["segments"]

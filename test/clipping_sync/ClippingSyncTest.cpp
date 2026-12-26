@@ -345,6 +345,16 @@ int main() {
   leaves.state_open_path = []() -> XpAppText { return {}; };
   clipping_fixture::StorageAdapter storage(leaves, resources);
   storage.quietLog = true;
+#ifdef XP_NOTES_WIRE
+  static const auto write = leaves.file_write;
+  leaves.file_write = [](void* file, const uint8_t* bytes, uint32_t count) -> uint32_t {
+    const auto& name = clipping_fixture::StorageAdapter::file(file).path;
+    const auto written = write(file, bytes, count);
+    std::printf("%zu:%s:%u:%u:", name.size(), name.c_str(), count, written);
+    std::fwrite(bytes, 1, count, stdout);
+    return written;
+  };
+#endif
   resources.path_exists = [](XpAppText name) -> uint8_t {
     clipping_fixture::StorageAdapter::check();
     return ClippingTestStorage::getInstance().exists(clipping_fixture::StorageAdapter::text(name).c_str());
@@ -372,6 +382,29 @@ int main() {
   assert(clippingReader);
 
   syncRuntime = &runtime;
+#ifdef XP_NOTES_WIRE
+  reset();
+  add("a damaged clipping", 'd');
+  for (const auto& [path, file] : fake::files) {
+    if (!path.ends_with(".bin")) continue;
+    assert(!file->bytes.empty());
+    file->bytes.pop_back();
+    const auto before = file->bytes;
+    assert(!runSync() && file->bytes == before);
+    break;
+  }
+  for (bool custom : {false, true}) {
+    reset();
+    fake::syncHeap = 100000;
+    syncCredentials.serverUrl = std::string("127.0.0.1:") + getenv("NOTES_PORT") + "///";
+    if (custom) syncCredentials.customHeaders = {{"aUThorization", "fixture"}, {"", "skip"}};
+    add(std::string(4096, '\t'), 'a');
+    add(std::string("non-utf8\xff"), 'b');
+    assert(!runSync());
+    assert(runSync());
+    released();
+  }
+#endif
   facadeLockContracts(false);
   facadeLockContracts(true);
   differentTaskHolder();

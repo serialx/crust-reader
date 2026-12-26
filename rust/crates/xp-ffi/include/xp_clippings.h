@@ -48,6 +48,7 @@ typedef struct XpClippingPhysical {
   uint64_t (*identity)(void* file, uint32_t* modificationTime);
 } XpClippingPhysical;
 
+#if defined(XP_APP_TEST) && !defined(XP_CLIPPING_TEST)
 // Synchronous loan. open lends a 32 KiB request/response buffer until close,
 // including a trailing byte for NUL. Each response expires at the next request.
 // text lends a separate writable string until its next resize or close.
@@ -60,6 +61,12 @@ typedef struct {
   void (*incompatible)(void);
   void (*close)(void*);
 } XpClippingTransport;
+#else
+// ReaderSync and SyncOnSleep only pass this loan through to the transaction.
+typedef struct {
+  XpAppText hash;
+} XpClippingTransport;
+#endif
 bool xp_sync_clippings(XpAppText path, void* context, const XpClippingTransport* transport);
 
 size_t xp_clipping_json_upload(uint8_t* output, size_t capacity, const XpClippingRecord* row, XpAppText text,

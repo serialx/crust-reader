@@ -30,7 +30,7 @@ target_include_directories(ClippingAppStorePhysical PRIVATE ${REPO_ROOT}/test ${
 add_test(NAME clipping_app_store_physical COMMAND ClippingAppStorePhysical)
 
 add_executable(ClippingFacadePhysical FacadePhysical.cpp
-  ${REPO_ROOT}/src/ClippingStore.cpp ${REPO_ROOT}/lib/Utf8/Utf8.cpp
+  ${REPO_ROOT}/test/notes/legacy/ClippingStore.cpp ${REPO_ROOT}/lib/Utf8/Utf8.cpp
   ${REPO_ROOT}/lib/Memory/BuildScratch.cpp)
 target_compile_options(ClippingFacadePhysical PRIVATE -UNDEBUG)
 target_compile_definitions(ClippingFacadePhysical PRIVATE XP_FFI_HOST_FAULT_INJECTION CONFIG_IDF_TARGET_ESP32C3=1)

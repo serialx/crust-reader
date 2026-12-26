@@ -39,10 +39,28 @@ impl Services {
             Ok(text)
         }
     }
+}
+/// Scene text comes from the locked firmware canvas or the host ABI.
+pub trait Drawing {
+    fn rows(&self) -> settings_ffi::Services;
+    fn valid(&self) -> bool;
+    fn present(&self, handle: u32) -> Result<bool, Error>;
+    fn measure(&self, handle: u32, font: i32, bold: u8) -> Result<i32, Error>;
+    fn height(&self, handle: u32, font: i32, width: i16, bold: u8, lines: u8)
+        -> Result<i16, Error>;
+}
+impl Drawing for Services {
+    fn rows(&self) -> settings_ffi::Services {
+        self.rows
+    }
+    fn valid(&self) -> bool {
+        self.text.is_some()
+    }
     fn present(&self, handle: u32) -> Result<bool, Error> {
         Ok(unsafe { *self.text(handle)? } != 0)
     }
-    fn width(&self, text: *const c_char, font: i32, bold: u8) -> Result<i32, Error> {
+    fn measure(&self, handle: u32, font: i32, bold: u8) -> Result<i32, Error> {
+        let text = self.text(handle)?;
         let callback = self.rows.width.ok_or(Error::Invalid)?;
         let width = unsafe { callback(self.rows.context, text, font, bold) };
         if (0..=32767).contains(&width) {

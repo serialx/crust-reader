@@ -736,9 +736,23 @@ import xp_web_activity_log # Physical transfer resource. No re-entry.
 import xp_transfer_layout # Physical screen geometry and theme metrics.
 import xp_native_page_icon # Return the 32 px mask of a catalog page link in flash, or null. No callback.
 import xp_update_active # Update display or service resource. No Rust re-entry.
-import xp_update_all_missing # Update display or service resource. No Rust re-entry.
-import xp_update_all_newer # Update display or service resource. No Rust re-entry.
 import xp_update_allocate # Update display or service resource. No Rust re-entry.
+import xp_update_add_row # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_begin # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_bytes # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_count_text # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_is_ota # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_log_bar # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_map # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_resize # Resize the reserved index vector while the locked Rust list fills it.
+import xp_update_reset_rows # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_result # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_screen # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_size_text # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_status_text # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_string # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_versions # Locked update canvas storage or renderer metric. No re-entry.
+import xp_update_view # Locked update canvas storage or renderer metric. No re-entry.
 import xp_update_bands # Update display or service resource. No Rust re-entry.
 import xp_update_cache_close # Update display or service resource. No Rust re-entry.
 import xp_update_cache_next # Update display or service resource. No Rust re-entry.
@@ -746,10 +760,8 @@ import xp_update_cache_open # Update display or service resource. No Rust re-ent
 import xp_update_cache_remove # Update display or service resource. No Rust re-entry.
 import xp_update_canvas # Update display or service resource. No Rust re-entry.
 import xp_update_check # Update display or service resource. No Rust re-entry.
-import xp_update_chrome # Borrow the title, the subtitle and the mapped button labels of the canvas. No Rust re-entry.
 import xp_update_clear_rows # Update display or service resource. No Rust re-entry.
 import xp_update_close_manifest # Update display or service resource. No Rust re-entry.
-import xp_update_counts # Update display or service resource. No Rust re-entry.
 import xp_update_crc # Update display or service resource. No Rust re-entry.
 import xp_update_delete # Update display or service resource. No Rust re-entry.
 import xp_update_detach # Update display or service resource. No Rust re-entry.
@@ -759,10 +771,7 @@ import xp_update_end_ota # Update display or service resource. No Rust re-entry.
 import xp_update_end_probe # Update display or service resource. No Rust re-entry.
 import xp_update_error # Update display or service resource. No Rust re-entry.
 import xp_update_filename # Update display or service resource. No Rust re-entry.
-import xp_update_filter # Update display or service resource. No Rust re-entry.
-import xp_update_index # Update display or service resource. No Rust re-entry.
 import xp_update_install # Bind the existing OTA progress slot until end_ota.
-import xp_update_label # Update display or service resource. No Rust re-entry.
 import xp_update_layout # Update display or service resource. No Rust re-entry.
 rustslot Update.PresentationSource.replay xp_update_replay # Keep the canvas binding through forget. Replay holds its recursive resource lock through live delivery or sleep copy.
 import xp_update_loan # Lend the record of the shown list and the command bank. A replay also gets the temporary font text, under the resource lock.
@@ -774,7 +783,6 @@ import xp_update_open_manifest # Lend the SD read window to Rust until close_man
 import xp_update_ota_url # Update display or service resource. No Rust re-entry.
 import xp_update_partition # Update display or service resource. No Rust re-entry.
 import xp_update_probe # Update display or service resource. No Rust re-entry.
-import xp_update_progress # Log the progress bar and measure the rows that change with it. No Rust re-entry.
 import xp_update_release # Update display or service resource. No Rust re-entry.
 import xp_update_reserve # Update display or service resource. No Rust re-entry.
 import xp_update_restart # Update display or service resource. No Rust re-entry.

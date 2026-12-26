@@ -9,10 +9,6 @@ extern "C" {
     fn xp_update_url() -> *const c_char;
     fn xp_update_clear_rows(c: Raw);
     fn xp_update_rows(c: Raw);
-    fn xp_update_filter(c: Raw, group: i32);
-    fn xp_update_index(c: Raw, row: i32) -> i32;
-    fn xp_update_all_missing(c: Raw, row: i32) -> bool;
-    fn xp_update_all_newer(c: Raw, row: i32) -> bool;
     fn xp_update_visible(c: Raw, i: usize) -> i32;
     fn xp_update_status(c: Raw, index: i32, installed: bool);
     fn xp_update_active(name: *const c_char) -> bool;
@@ -110,7 +106,7 @@ impl Screen {
             }
             let _guard = self.lock();
             if cat.groups == 0 {
-                xp_update_filter(self.canvas, 0)
+                resources::Canvas::locked(self.canvas).filter(0)
             }
             self.event(Event::Manifest, 1, (cat.groups != 0).into());
         }
@@ -194,7 +190,7 @@ impl Screen {
                         self.request(false)
                     } else {
                         self.model.with(|m| m.ready = false);
-                        xp_update_filter(self.canvas, row);
+                        resources::Canvas::locked(self.canvas).filter(row);
                         self.event(Event::Group, 0, 0);
                     }
                     self.request(false);
@@ -203,8 +199,19 @@ impl Screen {
                     if xp_update_visible(self.canvas, 0) < 0 {
                         return;
                     }
-                    let missing = xp_update_all_missing(self.canvas, row);
-                    if missing || xp_update_all_newer(self.canvas, row) {
+                    let selected = self.selected_row(row);
+                    if let canvas::Row::Family(index) = selected {
+                        let Some(f) = self.family(index) else { return };
+                        if f.installed && !f.update {
+                            return self.confirm(
+                                STR_DELETE,
+                                (*self.catalog.get()).loan.name(f.name).to_bytes(),
+                            );
+                        }
+                        self.event(Event::FontBatch, f.count, 0);
+                        self.download(index, f)
+                    } else {
+                        let missing = matches!(selected, canvas::Row::Missing);
                         let items = || {
                             (0..)
                                 .map(|i| xp_update_visible(self.canvas, i))
@@ -230,17 +237,6 @@ impl Screen {
                             }
                         }
                         self.event(Event::FontDone, 0, 0);
-                    } else {
-                        let index = xp_update_index(self.canvas, row);
-                        let Some(f) = self.family(index) else { return };
-                        if f.installed && !f.update {
-                            return self.confirm(
-                                STR_DELETE,
-                                (*self.catalog.get()).loan.name(f.name).to_bytes(),
-                            );
-                        }
-                        self.event(Event::FontBatch, f.count, 0);
-                        self.download(index, f)
                     }
                     self.wait()
                 }
@@ -259,7 +255,10 @@ impl Screen {
     pub(super) fn delete(&self, cancelled: bool) {
         unsafe {
             if !cancelled {
-                let i = xp_update_index(self.canvas, self.model.with(|m| m.state.list.selected));
+                let i = match self.selected_row(self.model.with(|m| m.state.list.selected)) {
+                    canvas::Row::Family(i) => i,
+                    _ => -1,
+                };
                 if let Some(f) = self.family(i) {
                     let name = (*self.catalog.get()).loan.name(f.name);
                     self.suspend(name);

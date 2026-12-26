@@ -988,7 +988,7 @@
       "groups": ["ota", "firmware-error", "status-cache", "font-download"]
     },
     {
-      "source": "src/activities/settings/UpdateCanvas.cpp",
+      "source": "src/activities/settings/UpdateResources.cpp",
       "status": "shared-implementation",
       "reason": "Shared update-family Rust scenes with synthetic service states.",
       "groups": [
@@ -1833,12 +1833,16 @@
       "module": "Update, cache, recovery and font installation",
       "paths": [
         "lib/EpdFont/CpfontVersion.h",
+        "rust/crates/xp-ffi/src/app/updates/canvas.rs",
+        "rust/crates/xp-ffi/src/app/updates/resources.rs",
         "rust/crates/xp-ffi/src/app/updates/labels.rs",
         "rust/crates/xp-ffi/src/app/updates/manifest.rs",
         "rust/crates/xp-ffi/src/app/updates/model.rs",
         "rust/crates/xp-ffi/src/app/updates/paint.rs",
         "rust/crates/xp-ffi/src/app/updates/replay.rs",
         "rust/crates/xp-ffi/src/ota.rs",
+        "rust/crates/xp-ffi/src/release.rs",
+        "lib/JsonParser/ReleaseJsonParser.h",
         "rust/crates/xp-ffi/src/ui_updates.rs",
         "rust/crates/xp-ffi/src/ui_updates/firmware.rs",
         "src/FontInstaller.cpp",

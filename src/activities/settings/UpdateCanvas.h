@@ -71,7 +71,6 @@ struct UpdateCanvas {
   char percentText[16]{};
   void forget();
   XpUiRect region{};
-  XpUiRect progressRegion(const XpUiScene&, int lineHeight);
   void layout(XpUiUpdateLayout&, uint32_t);
   XpUiPaint rustResources();
   int paintedSelectedIndex() const { return next.list.selected; }
@@ -83,10 +82,6 @@ struct UpdateCanvas {
   const char* latest = nullptr;
   const char* labels[45]{};
   bool reserve(uint16_t);
-  const char* text(uint32_t) const;
-  const char* screenTitle() const;
-  void hints(uint8_t) const;
-  MappedInputManager::Labels hintLabels(uint8_t) const;
   enum State {
     WIFI_SELECTION,
     LOADING_MANIFEST,
@@ -138,36 +133,21 @@ struct UpdateCanvas {
   std::vector<freeink::ui::ListItem> rowItems_;
   uint8_t cachedPhase = 255;
   std::atomic<bool> rowsDirty_{true};
-  void rebuildRowItems();
-  void rebuildGroupRowItems();
-  void rebuildFamilyRowItems();
   int paintedRowCount() const { return static_cast<int>(rowItems_.size()); }
   int familyCount() const { return static_cast<int>(families_.size()); }
-  void prepareRows();
   bool row(uint16_t, XpUiSettingsRow&) const;
-  void prepareText();
   void releaseText();
-  const char* dynamicText(uint32_t) const;
-  const char* headerSubtitle() const;
-  const char* fontConfirmLabel() const;
 
   // cppcheck-suppress arithOperationsOnVoidPointer // unique_ptr<char[]>::get() is char*, not void*
   const char* str(StrRef ref) const { return stringArena_ ? stringArena_.get() + ref : ""; }
   void clearManifest();
   void setFamilyStatus(ManifestFamily&, bool installed, bool update);
   static bool computeFileCrc32(const char* path, uint32_t& outCrc);
-  bool showDownloadAllRow() const;
-  bool showUpdateAllRow() const;
-  int specialRowCount() const;
   bool isDownloadAllRow(int index) const;
   bool isUpdateAllRow(int index) const;
   int familyIndexFromList(int listIndex) const;
   int listItemCount() const;
   bool hasGroupScreen() const { return !scriptGroupLabels_.empty(); }
   int groupListItemCount() const { return 1 + static_cast<int>(scriptGroupLabels_.size()); }
-  int groupMemberCount(int scriptGroupIndex) const;
   void buildFilteredIndices(int groupListIndex);
-  size_t totalDownloadSize() const;
-  size_t totalUpdateSize() const;
-  static std::string formatSize(size_t bytes);
 };

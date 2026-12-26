@@ -25,7 +25,7 @@ class Abi(unittest.TestCase):
         ids = re.findall(r'\bSTR_\w+', (INCLUDE.parent / 'src/app/updates/labels.rs').read_text())
         canvas = HERE.parents[1] / 'src/activities/settings/UpdateCanvas'
         self.assertIn(f'const char* labels[{len(ids)}]', canvas.with_suffix('.h').read_text())
-        uses = re.findall(r'labels\[(\d+) /\* (STR_\w+) \*/\]', canvas.with_suffix('.cpp').read_text())
+        uses = re.findall(r'labels\[(\d+) /\* (STR_\w+) \*/\]', (HERE / 'legacy/UpdateCanvas.cpp').read_text())
         self.assertEqual(set(ids), {name for _, name in uses})
         for index, name in uses:
             self.assertEqual(ids[int(index)], name)

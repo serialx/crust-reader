@@ -1,9 +1,10 @@
 use super::*;
+use resources::{xp_update_label, xp_update_row, Canvas};
 use xp_ui::{
     ffi::{Buffer, SceneView},
-    scene::Rect,
+    scene::{Error, Rect},
     settings::settings_ffi as rows,
-    updates::{ffi, view, Layout, Services},
+    updates::{ffi, view, Layout},
 };
 #[cfg(all(
     feature = "display-uc8253",
@@ -15,21 +16,12 @@ mod replay;
 
 extern "C" {
     fn xp_update_bands() -> bool;
-    fn xp_update_layout(
-        c: Raw,
-        s: *const State,
-        percent: u32,
-        l: *mut Layout,
-        count: *mut u16,
-    ) -> *mut Feedback;
+    fn xp_update_layout(c: Raw, percent: u32, l: *mut Layout, count: *mut u16) -> *mut Feedback;
     fn xp_update_unlend(c: Raw);
-    fn xp_update_label(c: Raw, id: u32) -> *const c_char;
-    fn xp_update_row(c: Raw, i: u16, row: *mut rows::DataRow) -> u8;
     fn xp_update_reserve(c: Raw, n: u16, b: *mut Buffer) -> bool;
     #[cfg(not(feature = "band-only"))]
     fn xp_update_region(c: Raw) -> Rect;
-    #[cfg(not(feature = "band-only"))]
-    fn xp_update_buffered(c: Raw, scene: *mut SceneView) -> u8;
+
 }
 fn host() -> settings::NativeHost {
     settings::NativeHost {
@@ -44,9 +36,6 @@ unsafe extern "C" fn height(_: Raw, s: *const c_char, f: i32, b: u8, n: u8, w: i
 }
 unsafe extern "C" fn line(_: Raw, f: i32) -> i32 {
     host().line(f)
-}
-unsafe extern "C" fn text_height(c: Raw, id: u32, f: i32, w: i16, b: u8, n: u8) -> i16 {
-    height(c, xp_update_label(c, id), f, b, n, w) as i16
 }
 /// A build without a recorded list.
 #[cfg(not(all(
@@ -63,8 +52,9 @@ impl Screen {
         let c = self.canvas;
         let mut layout = MaybeUninit::uninit();
         let mut count = 0;
-        let next = xp_update_layout(c, s, s.percent(), layout.as_mut_ptr(), &mut count);
-        let io = Services {
+        Canvas::locked(c).prepare(s);
+        let next = xp_update_layout(c, s.percent(), layout.as_mut_ptr(), &mut count);
+        let io = Drawing {
             rows: rows::Services {
                 context: c,
                 row: Some(xp_update_row),
@@ -74,9 +64,6 @@ impl Screen {
                 count,
                 reserved: 0,
             },
-            context: c,
-            text: Some(xp_update_label),
-            text_height: Some(text_height),
         };
         let mut n = if self.kind == Kind::Fonts { 71 } else { 20 };
         let mut buffer = MaybeUninit::uninit();
@@ -136,7 +123,7 @@ impl Screen {
             }
             #[cfg(not(feature = "band-only"))]
             {
-                xp_update_buffered(self.canvas, &mut scene)
+                resources::buffered(self.canvas, &old, &mut scene, next)
             }
         };
         xp_update_unlend(self.canvas);
@@ -180,5 +167,40 @@ fn repeat_progress(state: &State) -> bool {
         FONTS => state.processed > 0,
         OTA | SD => state.last_percent <= 100,
         _ => false,
+    }
+}
+
+struct Drawing {
+    rows: rows::Services,
+}
+impl Drawing {
+    fn text(&self, id: u32) -> Result<&CStr, Error> {
+        // SAFETY: the canvas pins each NUL-terminated resource for this build.
+        unsafe {
+            let ptr = xp_update_label(self.rows.context, id);
+            if ptr.is_null() {
+                return Err(Error::Invalid);
+            }
+            Ok(CStr::from_ptr(ptr))
+        }
+    }
+}
+impl xp_ui::updates::Drawing for Drawing {
+    fn rows(&self) -> rows::Services {
+        self.rows
+    }
+    fn valid(&self) -> bool {
+        true
+    }
+    fn present(&self, id: u32) -> Result<bool, Error> {
+        Ok(!self.text(id)?.is_empty())
+    }
+    fn measure(&self, id: u32, font: i32, bold: u8) -> Result<i32, Error> {
+        let w = host().width(self.text(id)?, font, bold);
+        (0..=32767).contains(&w).then_some(w).ok_or(Error::Invalid)
+    }
+    fn height(&self, id: u32, font: i32, width: i16, bold: u8, lines: u8) -> Result<i16, Error> {
+        let h = host().height(self.text(id)?, font, bold, lines, width) as i16;
+        (0..=4096).contains(&h).then_some(h).ok_or(Error::Invalid)
     }
 }

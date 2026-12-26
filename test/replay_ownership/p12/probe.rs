@@ -171,6 +171,31 @@ mod app {
                 _ => core::ptr::null(),
             }
         }
+        struct Canvas(*mut crate::Canvas);
+        impl Canvas {
+            fn locked(c: Raw) -> Self {
+                Self(c.cast())
+            }
+            fn status(&self) {
+                // SAFETY: only this single-threaded probe uses the fake loan.
+                assert_eq!(unsafe { WORLD.lent }, 1);
+            }
+            fn chrome(&self, kind: u8) -> [*const c_char; 6] {
+                let first = if kind == 4 {
+                    // SAFETY: the test owns the fake canvas through this call.
+                    unsafe { (*self.0).footer }
+                } else {
+                    c"?"
+                };
+                [c"Fonts", c"Latin", first, c"b", c"", c"d"].map(CStr::as_ptr)
+            }
+            fn progress(&self, commands: &[crate::scene::Command], line: i32, band: bool) -> Rect {
+                assert_eq!(line, 20);
+                assert!(band);
+                crate::note("bar".into());
+                commands[2].rect
+            }
+        }
         const OTA: u8 = 0;
         const SD: u8 = 1;
         const FONTS: u8 = 2;
@@ -221,33 +246,6 @@ unsafe extern "C" fn xp_update_loan(
     });
     record
 }
-#[no_mangle]
-unsafe extern "C" fn xp_update_chrome(
-    canvas: *mut Canvas,
-    kind: i32,
-    out: *mut [*const core::ffi::c_char; 6],
-) {
-    let first = if kind == 4 { (*canvas).footer } else { c"?" };
-    out.write([
-        c"Fonts".as_ptr(),
-        c"Latin".as_ptr(),
-        first.as_ptr(),
-        c"b".as_ptr(),
-        c"".as_ptr(),
-        c"d".as_ptr(),
-    ]);
-}
-#[no_mangle]
-unsafe extern "C" fn xp_update_progress(
-    _: *mut Canvas,
-    scene: &ffi::SceneView,
-    line_height: i32,
-) -> scene::Rect {
-    assert_eq!(line_height, 20);
-    note("bar".into());
-    (*scene.commands.add(2)).rect
-}
-
 unsafe extern "C" fn visit(_: *mut core::ffi::c_void, _: *mut core::ffi::c_void) {}
 
 fn main() {

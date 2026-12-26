@@ -1,0 +1,177 @@
+#include <xp_ui_updates.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <numeric>
+#include <string>
+#include <vector>
+
+#define FREEINK_DEVICE_EEGO_A4 1
+#define UI_10_FONT_ID 1
+#define CROSSPOINT_VERSION "2.1.0"
+struct OtaUpdater {
+  std::string getLatestVersion() const { return "9.9.9"; }
+};
+using StaticSemaphore_t = int;
+using SemaphoreHandle_t = int;
+#define xSemaphoreCreateRecursiveMutexStatic(...) 1
+#define xSemaphoreTakeRecursive(...)
+#define xSemaphoreGiveRecursive(...)
+#define vSemaphoreDelete(...)
+struct GfxRenderer {
+  int line = 21;
+  int clip[4]{};
+  int getLineHeight(int) { return line; }
+  const int* getClipRect() { return clip; }
+  void setClipRect(int, int, int, int) {}
+  void fillRect(int, int, int, int, bool) {}
+  int commands = 0;
+  bool drawUiScene(XpUiScene scene, const XpUiPaint*) {
+    commands = scene.command_count;
+    return true;
+  }
+
+  int getScreenWidth() { return 480; }
+  int getScreenHeight() { return 800; }
+};
+struct BaseTheme {
+  static constexpr int PROGRESS_LABEL_GAP = 15;
+};
+struct UITheme {
+  int verticalSpacing = 6;
+  static UITheme& getInstance() {
+    static UITheme theme;
+    return theme;
+  }
+  UITheme& getMetrics() { return *this; }
+};
+struct MappedInputManager {
+  struct Labels {
+    const char *btn1, *btn2, *btn3, *btn4;
+  };
+  Labels mapLabels(const char* a, const char* b, const char* c, const char* d) { return {d, a, b, c}; }
+};
+namespace freeink::ui {
+struct ListItem {
+  const char *label = nullptr, *subtitle = nullptr, *value = nullptr;
+  int16_t actionValue = 0;
+};
+}  // namespace freeink::ui
+namespace fui = freeink::ui;
+GfxRenderer renderer;
+namespace frozen {
+// FROZEN
+}
+// CURRENT
+extern "C" {
+void prepare(UpdateCanvas*, const XpUiUpdateState*, int);
+uint8_t buffered(UpdateCanvas*, const XpUiUpdateState*, XpUiScene*, XpUiUpdateFeedback*);
+bool xp_update_a4() { return true; }
+int xp_update_line(UpdateCanvas*) { return renderer.line; }
+bool xp_update_buffered(UpdateCanvas* c, const XpUiScene* scene, XpUiRect region) {
+  c->region = region;
+  return renderer.drawUiScene(*scene, nullptr);
+}
+void xp_update_buffer_chrome(UpdateCanvas*, uint8_t, const char**);
+const char* xp_update_buffer_text(UpdateCanvas*, uint32_t);
+XpUiRect region(UpdateCanvas*, const XpUiCommand*, int);
+}
+bool same(const char* a, const char* b) { return a && b ? !strcmp(a, b) : a == b; }
+
+template <class C>
+void setup(C& c, int seed, int group) {
+  // The public update fixture, extended with mixed installed and newer rows.
+  constexpr char strings[] = "\0Fixture family\0A synthetic font family description\0Latin\0";
+  c.stringArena_ = std::make_unique<char[]>(sizeof(strings));
+  memcpy(c.stringArena_.get(), strings, sizeof(strings));
+  c.scriptGroupLabels_ = {52};
+  c.families_ = {{1, 16, 0, 2, 2048, 1, false, false}, {1, 16, 0, 2, 2048, 1, true, false}};
+  for (int i = 0; i < seed; ++i)
+    c.families_.push_back({1, 0, 0, 1, unsigned(i * 70001), unsigned(i & 1), i % 3 != 0, i % 4 == 1});
+  c.buildFilteredIndices(group);
+  c.clearedCount = 5;
+  c.failedCount = 2;
+  c.latest = "9.9.9";
+  c.errorMessage_ = "Fixture transfer error";
+}
+
+int main(int argc, char** argv) {
+  MappedInputManager input;
+  std::string labels[45];
+  for (int i = 0; i < 45; ++i) labels[i] = std::to_string(i);
+  for (int seed : {0, 3, 31})
+    for (int group : {0, 1, 2})
+      for (int kind = 0; kind < 4; ++kind)
+        for (int phase = 0; phase < 8; ++phase) {
+          frozen::UpdateCanvas old("old", renderer, input);
+          UpdateCanvas now("now", renderer, input);
+          for (int i = 0; i < 45; ++i) old.labels[i] = now.labels[i] = labels[i].c_str();
+          setup(old, seed, group);
+          setup(now, seed, group);
+          auto& s = old.painting;
+          s.kind = kind;
+          s.phase = phase;
+          s.groups.selected = group;
+          s.recovery = group == 1;
+          s.processed = 41;
+          s.total = 99;
+          s.file_count = 2;
+          if (kind == 2) old.prepareRows();
+          old.prepareText();
+          prepare(&now, &s, group);
+          if (old.filteredIndices_ != now.filteredIndices_ || old.paintedRowCount() != now.paintedRowCount()) return 1;
+          for (int i = 0; i <= now.paintedRowCount(); ++i) {
+            now.next.list.selected = old.next.list.selected = i;
+            for (int hint = 0; hint <= 6; ++hint) {
+              const auto h = old.hintLabels(hint);
+              const char* expected[] = {old.screenTitle(), old.headerSubtitle(), h.btn1, h.btn2, h.btn3, h.btn4};
+              const char* result[6];
+              xp_update_buffer_chrome(&now, hint, result);
+              if (argc > 1 && argv[1][0] == 'l') result[0] = "wrong";
+              for (int j = 0; j < 6; ++j)
+                if (!same(expected[j], result[j])) return 1;
+            }
+          }
+          for (uint32_t i = 0; i < 4 * now.paintedRowCount() + 4; ++i)
+            if (!same(old.text(i), xp_update_buffer_text(&now, i))) return 1;
+          for (uint32_t i = 0x40000000; i <= 0x40000020; ++i)
+            if (!same(old.text(i), xp_update_buffer_text(&now, i))) return 1;
+          XpUiCommand bar{};
+          bar.rect = {12, int16_t(seed + 25), 300, 14};
+          bar.resource = 0x80000003;
+          XpUiScene scene{};
+          scene.commands = &bar;
+          scene.command_count = 1;
+          auto a = old.progressRegion(scene, 21);
+          auto b = region(&now, &bar, 21);
+          if (argc > 1 && argv[1][0] == 'h') ++b.h;
+          if (memcmp(&a, &b, sizeof(a))) return 1;
+          XpUiCommand commands[2]{};
+          commands[0].kind = XP_UI_CLEAR;
+          commands[1] = bar;
+          for (unsigned last : {0u, 9u, 10u, 41u, 100u, 101u}) {
+            for (uint16_t count : {1, 2}) {
+              for (uint8_t refresh : {XP_UI_NONE, XP_UI_FAST}) {
+                scene.commands = commands;
+                scene.command_count = count;
+                scene.refresh = refresh;
+                auto copy = scene;
+                s.last_percent = now.painting.last_percent = last;
+                now.next.last_percent = old.next.last_percent = 42;
+                now.region = old.region = {};
+                renderer.commands = -1;
+                const auto result = frozen::xp_update_buffered(&old, &scene);
+                const auto drawn = renderer.commands;
+                renderer.commands = -1;
+                if (buffered(&now, &now.painting, &copy, &now.next) != result || scene.refresh != copy.refresh ||
+                    old.next.last_percent != now.next.last_percent || drawn != renderer.commands ||
+                    (result == 1 && memcmp(&old.region, &now.region, sizeof(now.region))))
+                  return 1;
+              }
+            }
+          }
+        }
+}

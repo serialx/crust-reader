@@ -225,8 +225,8 @@ def rebind_opds_browser(routes, one, bind, proof, slot, functions, blocks, image
         elif label.endswith("-__ssprint_r"):
             # The hex user key is now a table loop (acquire.rs:369-374), not
             # snprintf. Charge the passphrase hash leaf it follows.
-            key = one("XP_OPDS_BROWSER::{lambda(unsigned char const*, unsigned int, unsigned char*)#11}")
-            slot(path[-1], key, "XP_OPDS_BROWSER", 11, "src/activities/browser/OpdsBrowserNative.cpp: XP_OPDS_BROWSER.user_key")
+            key = one("XP_OPDS_BROWSER::{lambda(unsigned char const*, unsigned int, unsigned char*)#8}")
+            slot(path[-1], key, "XP_OPDS_BROWSER", 8, "src/activities/browser/OpdsBrowserNative.cpp: XP_OPDS_BROWSER.user_key")
             proof.setdefault("retired OPDS passphrase printf", {})[label] = chain[chain.index("snprintf"):]
             path += [key, one("freeink::content::lcpUserKey(")]
         else:

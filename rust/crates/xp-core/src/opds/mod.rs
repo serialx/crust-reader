@@ -10,6 +10,7 @@ pub mod auth;
 pub mod client;
 
 pub mod json;
+pub mod license;
 
 pub const MAX_ENTRIES: usize = 62;
 pub const MAX_FACETS: usize = 24;

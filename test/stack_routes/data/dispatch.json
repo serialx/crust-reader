@@ -2006,7 +2006,7 @@
   "<xp_ffi::app::catalog::opds::Opds>::passphrase_entered": {
     "source": "rust/crates/xp-ffi/src/app/catalog/opds/acquire.rs:369",
     "targets": [
-      "XP_OPDS_BROWSER::{lambda(unsigned char const*, unsigned int, unsigned char*)#11}::_FUN(unsigned char const, unsigned int, unsigned char const*)"
+      "XP_OPDS_BROWSER::{lambda(unsigned char const*, unsigned int, unsigned char*)#8}::_FUN(unsigned char const, unsigned int, unsigned char const*)"
     ]
   },
   "<xp_ffi::http_transfer::opds::Http as xp_core::opds::client::Transport>::hop": {

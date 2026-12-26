@@ -73,15 +73,21 @@ mod paint {
         }
     }
 }
+mod application {
+    pub mod buttons {
+        pub const BACK: u8 = 0;
+        pub const CONFIRM: u8 = 1;
+
+        pub fn held(key: u8) -> bool {
+            key == CONFIRM
+        }
+    }
+}
 struct Physical {
     enter: unsafe fn(i16) -> bool,
-    held: unsafe fn() -> u8,
 }
 fn physical() -> Physical {
-    Physical {
-        enter: |_| false,
-        held: || 1,
-    }
+    Physical { enter: |_| false }
 }
 
 #[derive(Default)]

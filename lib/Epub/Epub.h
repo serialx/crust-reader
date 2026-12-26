@@ -103,13 +103,11 @@ class Epub {
   // original path remains available for the separate metadata ZIP pass.
   void borrowForSync(void* book, const XpSyncBookView& view);
   ~Epub() = default;
-  bool load(bool buildIfMissing = true, bool skipLoadingCss = false);
 #ifdef XP_APP_TEST
   bool loadMetadata(std::string& title, std::string& author);
 #endif
   bool loadSyncMetadata(SyncMetadata& metadata);
   bool clearCache() const;
-  void setupCacheDir() const;
   const std::string& getCachePath() const;
   const std::string& getPath() const;
   // Empty unless the encrypted-entry accessor failed to open.

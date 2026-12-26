@@ -89,17 +89,10 @@ impl Read for Library {
         }
         let start = self.output.len();
         self.output.resize(start + len, 0);
+        let dst = &mut self.output[start..];
+        let file = self.file.as_ptr();
         // SAFETY: this Library owns the file through Drop.
-        if len != 0
-            && !unsafe {
-                home_platform::row(
-                    self.services,
-                    self.file.as_ptr(),
-                    at,
-                    &mut self.output[start..],
-                )
-            }
-        {
+        if len != 0 && !unsafe { home_platform::row(self.services, file, at, dst) } {
             self.failed = true;
             return None;
         }

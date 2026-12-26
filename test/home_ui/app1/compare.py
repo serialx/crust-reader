@@ -11,6 +11,8 @@ TEST = HERE.parents[1]
 ROOT = TEST.parent
 sys.path.insert(0, str(TEST / "reader_lifecycle"))
 from test_popup_resource import native_leaf, definition
+sys.path.insert(0, str(TEST))
+from rust_host import rustc_cxx_link_args
 
 
 def main(out):
@@ -36,17 +38,20 @@ def main(out):
     shutil.copy(HERE / "probe.rs", out)
     shutil.copy(app / "home_platform.rs", out)
     shutil.copytree(app / "home_platform", out / "home_platform")
-    rust = out / "libprobe.a"
-    subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-O",
-                    out / "probe.rs", "-o", rust], check=True)
+    rust = out / "probe"
+    cpp = out / "oracle.cpp"
+    obj = out / "platform.o"
+    cpp.write_text(src)
+    subprocess.run(["c++", "-std=c++20", "-DRUST_PROBE", "-c", cpp, "-o", obj], check=True)
+    subprocess.run(["rustc", "--edition=2021", "-O", out / "probe.rs",
+                    *rustc_cxx_link_args(obj), "-o", rust], check=True)
+    actual = subprocess.check_output([rust], input=data)
 
     def compare(source):
         binary = out / "oracle"
-        cpp = out / "oracle.cpp"
         cpp.write_text(source)
-        subprocess.run(["c++", "-std=c++20", cpp, rust, "-o", binary], check=True)
-        return (subprocess.check_output([binary], input=data) ==
-                subprocess.check_output([binary, "rust"], input=data))
+        subprocess.run(["c++", "-std=c++20", cpp, "-o", binary], check=True)
+        return subprocess.check_output([binary], input=data) == actual
 
     assert compare(src)
     faults = [("paint != 1", "paint == 1"), ("file.seekSet(offset)", "true"),

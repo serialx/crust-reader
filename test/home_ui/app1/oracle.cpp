@@ -88,19 +88,25 @@ extern "C" void report(uint64_t size, bool ok) {
   printf("%llu %d %s ", static_cast<unsigned long long>(size), ok, current.trace.c_str());
 }
 extern "C" void release_book(void* book) { delete static_cast<BookReader*>(book); }
-extern "C" void probe(XpUiRect, uint8_t);
+
 // ORIGINALS
 
-int main(int argc, char**) {
+extern "C" bool next(XpUiRect* rect, uint8_t* code) {
   int x, y, w, h, paint, fault;
-  while (scanf("%d%d%d%d%d%d", &x, &y, &w, &h, &paint, &fault) == 6) {
-    current.fault = fault;
-    current.trace.clear();
-    XpUiRect rect{int16_t(x), int16_t(y), int16_t(w), int16_t(h)};
-    if (argc > 1) {
-      probe(rect, paint);
-      continue;
-    }
+  if (scanf("%d%d%d%d%d%d", &x, &y, &w, &h, &paint, &fault) != 6) return false;
+  current.fault = fault;
+  current.trace.clear();
+  *rect = {int16_t(x), int16_t(y), int16_t(w), int16_t(h)};
+  *code = paint;
+  return true;
+}
+
+#ifndef RUST_PROBE
+int main() {
+  XpUiRect rect;
+  uint8_t paint;
+  while (next(&rect, &paint)) {
+    const auto [x, y, w, h] = rect;
     auto file = new HalFile(current);
     uint8_t bytes[64]{};
     const auto size = library_count(file, bytes);
@@ -113,3 +119,4 @@ int main(int argc, char**) {
     polygon_draw(points, 5, paint == 1);
   }
 }
+#endif

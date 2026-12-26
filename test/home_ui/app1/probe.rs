@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): Calls the recording C++ fixture with scoped file handles and output buffers.
 //! Compile the shipping bindings without app-test. Only the types required by
 //! the hardware leaves are supplied by this fixture.
 extern crate self as xp_core;
@@ -25,7 +26,7 @@ mod abi {
     pub const BOOK_XTC: u8 = 1;
     #[repr(C)]
     pub struct Text {
-        pub data: *const u8,
+        pub data: &'static [u8; 6],
         pub len: usize,
     }
 }
@@ -34,7 +35,7 @@ mod resources {
     impl Text {
         pub fn wire(&self) -> super::abi::Text {
             super::abi::Text {
-                data: b"/book\0".as_ptr(),
+                data: b"/book\0",
                 len: 5,
             }
         }
@@ -42,20 +43,18 @@ mod resources {
 }
 mod home_platform;
 
-#[no_mangle]
-pub extern "C" fn probe(rect: scene::Rect, paint: u8) {
+fn probe(rect: scene::Rect, paint: u8) {
     let services = &abi::Resources;
     let file = home_platform::open(services).expect("fixture file");
     let mut bytes = [0; 64];
-    // SAFETY: the fixture supplies one owned file. Every read finishes before close.
+    let ptr = file.as_ptr();
+    // SAFETY: the fixture supplies one owned file and a 64-byte output.
+    let size = unsafe { home_platform::header(services, ptr, &mut bytes) };
+    let row = &mut bytes[..paint as usize % 65];
+    // SAFETY: this exclusive read finishes before close.
+    let ok = unsafe { home_platform::row(services, ptr, rect.w as u32, row) };
+    // SAFETY: the fixture takes back the file once and records the result.
     unsafe {
-        let size = home_platform::header(services, file.as_ptr(), &mut bytes);
-        let ok = home_platform::row(
-            services,
-            file.as_ptr(),
-            rect.w as u32,
-            &mut bytes[..paint as usize % 65],
-        );
         home_platform::close(services, file, paint);
         report(size, ok);
     }
@@ -69,5 +68,20 @@ pub extern "C" fn probe(rect: scene::Rect, paint: u8) {
 
 extern "C" {
     fn release_book(book: *mut core::ffi::c_void);
+    fn next(rect: &mut scene::Rect, paint: &mut u8) -> bool;
     fn report(size: u64, ok: bool);
+}
+
+fn main() {
+    let mut rect = scene::Rect {
+        x: 0,
+        y: 0,
+        w: 0,
+        h: 0,
+    };
+    let mut paint = 0;
+    // SAFETY: next initializes the two output values synchronously.
+    while unsafe { next(&mut rect, &mut paint) } {
+        probe(rect, paint);
+    }
 }

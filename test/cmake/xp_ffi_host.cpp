@@ -629,20 +629,15 @@ __attribute__((weak)) bool xp_reader_sleep_enabled() { std::abort(); }
 }
 
 // Existing list fixtures provide an in-memory recent store. Storage tests link
-// the strong String and HAL operations from RecentPhysical.cpp instead.
+// the strong String and HAL operations from the shared store instead.
 extern "C" {
-__attribute__((weak)) void xp_recent_mutex(bool take) { XP_RECENT_STORAGE.lock(take); }
-__attribute__((weak)) bool xp_recent_exists(const char* path) {
-  return XP_RECENT_STORAGE.exists(reinterpret_cast<const uint8_t*>(path));
+// The isolated library fixture lends its own document operations while its
+// recent-store guard is held. Other fixtures lend the Wi-Fi operations.
+static thread_local bool recentDocument;
+__attribute__((weak)) void xp_recent_mutex(bool take) {
+  XP_RECENT_STORAGE.lock(take);
+  recentDocument = take;
 }
-__attribute__((weak)) void xp_recent_init(void* p) { XP_RECENT_STORAGE.init(p); }
-__attribute__((weak)) void xp_recent_destroy(void* p) { XP_RECENT_STORAGE.destroy(p); }
-__attribute__((weak)) XpStoreBytes xp_recent_read(void* p) { return XP_RECENT_STORAGE.read(p); }
-__attribute__((weak)) bool xp_recent_append(void* p, const uint8_t* data, size_t n) {
-  return XP_RECENT_STORAGE.append(p, data, n);
-}
-__attribute__((weak)) void xp_recent_mkdir() { XP_RECENT_STORAGE.mkdir(); }
-__attribute__((weak)) bool xp_recent_write(void* p) { return XP_RECENT_STORAGE.write(p); }
 __attribute__((weak)) void xp_recent_error(const char*, const char*, XpStoreBytes) {}
 __attribute__((weak)) void xp_recent_loaded(size_t) {}
 __attribute__((weak)) void xp_recent_oom(size_t) {}
@@ -721,17 +716,18 @@ __attribute__((weak)) void xp_content_failure(XpAppText, const char*, bool) { st
 // the full store oracle link the real String, MAC and SD operations instead.
 extern "C" {
 __attribute__((weak)) void xp_wifi_lock(bool file, bool take) { XP_WIFI_STORAGE.lock(file, take); }
-__attribute__((weak)) bool xp_wifi_exists() { return XP_WIFI_STORAGE.exists(); }
-__attribute__((weak)) XpStoreBytes xp_wifi_read(void* p) { return XP_WIFI_STORAGE.read(p); }
-__attribute__((weak)) bool xp_wifi_write(void* p) { return XP_WIFI_STORAGE.write(p); }
 __attribute__((weak)) void xp_wifi_log(uint32_t e, size_t a, size_t b) { XP_WIFI_STORAGE.log(e, a, b); }
-__attribute__((weak)) void xp_store_init(void* p) { XP_WIFI_STORAGE.init(p); }
-__attribute__((weak)) void xp_store_destroy(void* p) { XP_WIFI_STORAGE.destroy(p); }
-__attribute__((weak)) void xp_store_mkdir() { XP_WIFI_STORAGE.mkdir(); }
+__attribute__((weak)) void xp_store_init(void* p) {
+  (recentDocument ? XP_RECENT_STORAGE.init : XP_WIFI_STORAGE.init)(p);
+}
+__attribute__((weak)) void xp_store_destroy(void* p) {
+  (recentDocument ? XP_RECENT_STORAGE.destroy : XP_WIFI_STORAGE.destroy)(p);
+}
+__attribute__((weak)) void xp_store_mkdir() { (recentDocument ? XP_RECENT_STORAGE.mkdir : XP_WIFI_STORAGE.mkdir)(); }
 __attribute__((weak)) uint8_t* xp_store_resize_text(void*, size_t) { std::abort(); }
 __attribute__((weak)) bool xp_store_reserve(void*, size_t) { std::abort(); }
 __attribute__((weak)) bool xp_store_append(void* p, const uint8_t* data, size_t n) {
-  return XP_WIFI_STORAGE.append(p, data, n);
+  return (recentDocument ? XP_RECENT_STORAGE.append : XP_WIFI_STORAGE.append)(p, data, n);
 }
 __attribute__((weak)) const uint8_t* xp_store_key() { return XP_WIFI_STORAGE.key(); }
 __attribute__((weak)) int xp_store_encode_base64(uint8_t* dst, size_t cap, size_t* n, const uint8_t* src, size_t size) {
@@ -759,9 +755,15 @@ __attribute__((weak)) size_t xp_passphrases_count() { std::abort(); }
 __attribute__((weak)) XpStoreBytes xp_passphrases_field(size_t, uint32_t) { std::abort(); }
 __attribute__((weak)) void xp_passphrases_put(size_t, XpStoreBytes, XpStoreBytes) { std::abort(); }
 __attribute__((weak)) void xp_passphrases_erase(size_t) { std::abort(); }
-__attribute__((weak)) bool xp_store_exists(const char*) { std::abort(); }
-__attribute__((weak)) XpStoreBytes xp_store_read(const char*, void*) { std::abort(); }
-__attribute__((weak)) bool xp_store_write(const char*, void*) { std::abort(); }
+__attribute__((weak)) bool xp_store_exists(const char* path) {
+  return recentDocument ? XP_RECENT_STORAGE.exists(reinterpret_cast<const uint8_t*>(path)) : XP_WIFI_STORAGE.exists();
+}
+__attribute__((weak)) XpStoreBytes xp_store_read(const char*, void* p) {
+  return (recentDocument ? XP_RECENT_STORAGE.read : XP_WIFI_STORAGE.read)(p);
+}
+__attribute__((weak)) bool xp_store_write(const char*, void* p) {
+  return (recentDocument ? XP_RECENT_STORAGE.write : XP_WIFI_STORAGE.write)(p);
+}
 __attribute__((weak)) void xp_store_log(uint32_t, const char*, int32_t) { std::abort(); }
 __attribute__((weak)) void xp_servers_decoded(bool) { std::abort(); }
 __attribute__((weak)) bool xp_servers_writable() { std::abort(); }

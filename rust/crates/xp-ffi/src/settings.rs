@@ -2,6 +2,9 @@
 #[path = "settings/ble.rs"]
 mod ble;
 #[cfg(not(test))]
+#[path = "settings/document.rs"]
+mod document;
+#[cfg(not(test))]
 #[path = "settings/folders.rs"]
 pub(crate) mod folders;
 #[cfg(not(test))]

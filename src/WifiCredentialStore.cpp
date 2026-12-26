@@ -1,6 +1,5 @@
 #include "WifiCredentialStore.h"
 
-#include <HalStorage.h>
 #include <Logging.h>
 
 #include <mutex>
@@ -81,7 +80,6 @@ void diagnostic(uint32_t event, size_t a, size_t b) {
   }
 }
 }  // namespace
-static_assert(sizeof(String) <= 8 * sizeof(uintptr_t) && alignof(String) <= alignof(uintptr_t));
 extern "C" {
 void xp_wifi_lock(bool file, bool acquire) {
   static std::mutex locks[2];
@@ -91,11 +89,5 @@ void xp_wifi_lock(bool file, bool acquire) {
   else
     mutex.unlock();
 }
-bool xp_wifi_exists() { return Storage.exists(wifi_store::path); }
-XpStoreBytes xp_wifi_read(String* data) {
-  *data = Storage.readFile(wifi_store::path);
-  return wifi_store::bytes({data->c_str(), data->length()});
-}
-bool xp_wifi_write(String* data) { return Storage.writeFile(wifi_store::path, *data); }
 void xp_wifi_log(uint32_t event, size_t a, size_t b) { diagnostic(event, a, b); }
 }

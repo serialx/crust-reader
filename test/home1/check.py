@@ -117,8 +117,11 @@ def run(work, old, deps, faults=False):
         sp.run([*common, *flags, HERE / (name + ".cpp"), *sources, lib, "-o", exe], check=True)
         p = sp.run([exe, *args], check=True, capture_output=True)
         return p.stdout, p.stderr
-    recent = probe("Recent", [OLD / "RecentBooksStore.cpp" if old else ROOT / "src/RecentPhysical.cpp"],
-                   ["-I", ROOT / "test/reader_persistence/stubs", "-I", ROOT / "test/settings_store/stubs"])
+    stubs = ROOT / "test/reader_persistence/stubs"
+    shared = ROOT / "lib/Serialization"
+    recent = probe("Recent", [OLD / "RecentBooksStore.cpp"] if old else
+                   [ROOT / "src/RecentPhysical.cpp", shared / "PersistableStore.cpp", stubs / "Append.cpp"],
+                   ["-I", stubs, "-I", ROOT / "test/settings_store/stubs", "-I", shared])
     card(work)
     flags = ["-I", work, "-I", ROOT / "lib/FsHelpers", "-I", STUBS]
     tree = probe("Tree", [OLD / "LibraryBuilder.cpp", OLD / "LibraryFormat.cpp"] if old else

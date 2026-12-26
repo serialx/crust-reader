@@ -11,13 +11,11 @@ use xp_ui::network::{
     wifi_resources::Error,
 };
 
+const PATH: &core::ffi::CStr = c"/.crosspoint/wifi.json";
 const LIMIT: usize = 8;
 const MAX_PASSWORD: usize = 64;
 unsafe extern "C" {
     safe fn xp_wifi_lock(file: bool, acquire: bool);
-    safe fn xp_wifi_exists() -> bool;
-    fn xp_wifi_read(p: *mut c_void) -> Bytes;
-    fn xp_wifi_write(p: *mut c_void) -> bool;
     safe fn xp_wifi_log(event: u32, a: usize, b: usize);
 }
 #[derive(Clone, Copy)]
@@ -57,19 +55,7 @@ fn with_rows<T>(f: impl FnOnce(&mut State) -> T) -> T {
     let _guard = Guard::acquire(Lock::Rows);
     f(unsafe { &mut *STATE.0.get() })
 }
-fn bytes(s: &[u8]) -> Bytes {
-    Bytes {
-        data: s.as_ptr(),
-        len: s.len(),
-    }
-}
-unsafe fn slice<'a>(b: Bytes) -> &'a [u8] {
-    if b.len == 0 {
-        &[]
-    } else {
-        core::slice::from_raw_parts(b.data, b.len)
-    }
-}
+use document::{bytes, slice};
 fn copy(s: &[u8]) -> Result<Vec<u8>, Error> {
     let mut out = Vec::new();
     out.try_reserve_exact(s.len())
@@ -403,14 +389,7 @@ unsafe fn emit(json: &JsonOps) -> bool {
 }
 fn file<T>(f: impl FnOnce(*mut c_void) -> T) -> T {
     let _guard = Guard::acquire(Lock::File);
-    let mut storage = MaybeUninit::<[usize; 8]>::uninit();
-    let p = storage.as_mut_ptr().cast();
-    unsafe {
-        xp_store_init(p);
-        let result = f(p);
-        xp_store_destroy(p);
-        result
-    }
+    document::with(f)
 }
 fn save() -> bool {
     #[cfg(feature = "app-test")]
@@ -424,7 +403,7 @@ fn save() -> bool {
         let json = ops.assume_init_ref();
         let ok = emit(json);
         xp_store_mkdir();
-        if ok && wire::xp_store_output_finish(json) && xp_wifi_write(p) {
+        if ok && wire::xp_store_output_finish(json) && xp_store_write(PATH.as_ptr(), p) {
             return true;
         }
         log(Event::Write, 0, 0);
@@ -434,24 +413,16 @@ fn save() -> bool {
 #[no_mangle]
 pub extern "C" fn xp_wifi_store_load() -> bool {
     let result = file(|p| unsafe {
-        if !xp_wifi_exists() {
-            return None;
-        }
-        let raw = xp_wifi_read(p);
-        if raw.len == 0 {
-            log(Event::Empty, 0, 0);
+        if !xp_store_exists(PATH.as_ptr()) {
             return None;
         }
         let mut storage = MaybeUninit::uninit();
         let mut ops = MaybeUninit::uninit();
-        let error = wire::xp_store_input(
-            storage.as_mut_ptr(),
-            c"/.crosspoint/wifi.json".as_ptr(),
-            raw,
-            ops.as_mut_ptr(),
-        );
-        if error != 0 {
-            log(Event::Parse, error as usize, 0);
+        if let Err(error) = document::input(PATH, p, &mut storage, &mut ops) {
+            match error {
+                document::ReadError::Empty => log(Event::Empty, 0, 0),
+                document::ReadError::Parse(code) => log(Event::Parse, code as usize, 0),
+            }
             return None;
         }
         let result = with_rows(|s| {

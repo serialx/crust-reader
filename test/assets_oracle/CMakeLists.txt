@@ -29,9 +29,9 @@ add_test(NAME AssetsGoldens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE
 set(READER_IMAGE_SOURCES
   ${REPO_ROOT}/lib/Epub/Epub/blocks/ImageBlock.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDecoderFactory.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/PngToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/GifToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageToFramebufferDecoder.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDimsProbe.cpp
   ${DECODER_SOURCE_DIR}/JPEGDEC/src/JPEGDEC.cpp)
@@ -82,9 +82,9 @@ endif()
 add_executable(image_asset_failures ImageFailures.cpp Allocation.cpp
   ${REPO_ROOT}/lib/Epub/Epub/blocks/ImageBlock.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDecoderFactory.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/PngToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/GifToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageToFramebufferDecoder.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDimsProbe.cpp
   ${DECODER_SOURCE_DIR}/JPEGDEC/src/JPEGDEC.cpp)

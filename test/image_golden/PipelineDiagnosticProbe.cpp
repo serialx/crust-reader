@@ -1,4 +1,4 @@
-#include <ImagePipeline.h>
+#include "legacy/ImagePipeline.h"
 
 #include <array>
 #include <cstdlib>

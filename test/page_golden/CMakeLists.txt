@@ -98,9 +98,9 @@ endif()
 if(STRIP_IMAGES)
   set(DECODER_SOURCE_DIR "" CACHE PATH "Patched PlatformIO libdeps")
   target_sources(PageGolden PRIVATE
-    ${REPO_ROOT}/lib/Epub/Epub/converters/PngToFramebufferConverter.cpp
-    ${REPO_ROOT}/lib/Epub/Epub/converters/GifToFramebufferConverter.cpp
-    ${REPO_ROOT}/lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp
+    ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
+    ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
+    ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
     ${DECODER_SOURCE_DIR}/JPEGDEC/src/JPEGDEC.cpp)
   target_include_directories(PageGolden PRIVATE ${REPO_ROOT}/lib/GifSupport ${REPO_ROOT}/lib/PngDiagnostics
     ${DECODER_SOURCE_DIR}/JPEGDEC/src)

@@ -1,3 +1,6 @@
+#ifdef PICTURE_TIMING
+#include <chrono>
+#endif
 #include <GfxRenderer.h>
 #include <GifToFramebufferConverter.h>
 #include <ImageDimsProbe.h>
@@ -263,7 +266,23 @@ int main(int argc, char** argv) {
   xp_test_fail_allocation_after(SIZE_MAX);
   u32(success);
 #else
+#ifdef PICTURE_TIMING
+  bool ok = false;
+  std::fprintf(stderr, "PIC_NS");
+  for (int i = 0; i < 3; ++i) {
+    std::remove(cache.c_str());
+    renderer.buffer.assign(792 * 528 / 8, 0xa5);
+    renderer.calls.clear();
+    const auto start = std::chrono::steady_clock::now();
+    ok = decoder->decodeToFramebuffer(path, renderer, config);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    std::fprintf(stderr, " %lld", static_cast<long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count()));
+  }
+  std::fprintf(stderr, "\n");
+  u32(ok);
+#else
   u32(decoder->decodeToFramebuffer(path, renderer, config));
+#endif
 #endif
   blob(renderer.buffer);
   blob(renderer.calls);

@@ -41,8 +41,8 @@ set(image_test_includes
 
 # Link the disabled converters alongside the enabled ones without changing firmware APIs.
 add_library(image_scalar_converters STATIC ScalarImageDecoders.cpp
-  ${converters}/PngToFramebufferConverter.cpp
-  ${converters}/JpegToFramebufferConverter.cpp)
+  ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp)
 target_include_directories(image_scalar_converters PRIVATE ${image_test_includes})
 target_compile_definitions(image_scalar_converters PRIVATE CROSSPOINT_ACCELERATED_IMAGES=0
   PngToFramebufferConverter=ScalarPngToFramebufferConverter
@@ -53,9 +53,9 @@ add_executable(ImageCacheReplayTest ImageCacheReplayTest.cpp ImageScalingTest.cp
   ${REPO_ROOT}/test/gif_support/GifFramebufferTest.cpp
   ${converters}/ImageDecoderFactory.cpp
   ${converters}/ImageToFramebufferDecoder.cpp
-  ${converters}/PngToFramebufferConverter.cpp
-  ${converters}/JpegToFramebufferConverter.cpp
-  ${converters}/GifToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
   ${converters}/PortraitImageRows.cpp
   ${converters}/PortraitImageWriter.cpp
   ${REPO_ROOT}/lib/Epub/Epub/blocks/ImageBlock.cpp

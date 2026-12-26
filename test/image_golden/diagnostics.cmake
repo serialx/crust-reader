@@ -9,7 +9,7 @@ if(IMAGE_DIAGNOSTIC_REFERENCE AND PNGDEC_REFERENCE_DIR AND ANIMATEDGIF_SOURCE_DI
   add_library(diagnostic_reference_code STATIC
     ${CONVERTERS}/PngToFramebufferConverter.cpp
     ${CONVERTERS}/GifToFramebufferConverter.cpp
-    ${REPO_ROOT}/lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp
+    ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
     ${REPO_ROOT}/lib/Epub/Epub/converters/ImageToFramebufferDecoder.cpp
     ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDimsProbe.cpp
     ${REF}/lib/PngToBmpConverter/PngToBmpConverter.cpp

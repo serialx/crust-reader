@@ -27,6 +27,7 @@ pub(in crate::app) mod input_ports;
 mod leaves;
 mod lifetime;
 mod links;
+pub(super) mod logging;
 mod loop_input;
 mod loop_maintenance;
 mod loop_owner;

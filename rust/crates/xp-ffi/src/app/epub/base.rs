@@ -40,7 +40,7 @@ impl EpubSession {
             return;
         }
         unsafe {
-            (self.leaves.log)(
+            self.leaves.log_line(
                 0,
                 app_abi::Text::from_bytes(b"ACT"),
                 app_abi::Text::from_bytes(if entering {
@@ -532,7 +532,7 @@ impl EpubSession {
                 self.set_end_options(access, end);
                 if end.is_none() {
                     unsafe {
-                        (self.leaves.log)(
+                        self.leaves.log_line(
                             1,
                             app_abi::Text::from_bytes(b"READER"),
                             app_abi::Text::from_bytes(b"OOM: EndOfBookOptions"),

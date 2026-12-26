@@ -130,6 +130,7 @@ pub(crate) trait Context {
     }
     fn highlights(&self);
     fn status(&self);
+    const DEBUG_LOG: bool = true;
     fn log_enabled(&self, severity: u8) -> bool;
     fn log(&self, severity: u8, bytes: &[u8]);
 }

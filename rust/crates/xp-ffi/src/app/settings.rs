@@ -276,6 +276,11 @@ unsafe impl Host for NativeHost {
     }
     #[inline(never)]
     fn log(&self, event: Log) {
+        if matches!(event, Log::Enter | Log::Exit | Log::Scroll(_))
+            && !super::epub::logging::compiled(0)
+        {
+            return;
+        }
         let mut buffer = LogBuffer {
             bytes: [0; 80],
             len: 0,
@@ -296,7 +301,7 @@ unsafe impl Host for NativeHost {
                 (0, c"LIST", buffer.message())
             }
         };
-        unsafe { (self.app.epub.log)(level, text(tag), text(message)) };
+        unsafe { self.app.epub.log_line(level, text(tag), text(message)) };
     }
 }
 struct LogBuffer {
@@ -427,8 +432,8 @@ impl App {
 
     pub(super) fn text_log(&self, message: &'static [u8]) {
         unsafe {
-            if (self.epub.log_enabled)(0) != 0 {
-                (self.epub.log)(
+            if self.epub.log_on(0) != 0 {
+                self.epub.log_line(
                     0,
                     abi::Text::from_bytes(b"ACT"),
                     abi::Text::from_bytes(message),

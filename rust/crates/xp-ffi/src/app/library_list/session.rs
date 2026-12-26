@@ -67,8 +67,8 @@ fn label(id: u16) -> abi::Text {
 fn log(message: &[u8]) {
     let leaves = current().epub;
     unsafe {
-        if (leaves.log_enabled)(0) != 0 {
-            (leaves.log)(
+        if leaves.log_on(0) != 0 {
+            leaves.log_line(
                 0,
                 abi::Text::from_bytes(b"ACT"),
                 abi::Text::from_bytes(message),

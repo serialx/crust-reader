@@ -32,7 +32,7 @@ impl Drawing<'_> {
         let result = selection_scene::paint(self.services, commands, &paint);
         if result.is_err() {
             unsafe {
-                (self.leaves.log)(
+                self.leaves.log_line(
                     1,
                     abi::Text::from_bytes(b"RUI"),
                     abi::Text::from_bytes(b"Invalid scene in DictionaryDefinition"),

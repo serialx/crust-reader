@@ -58,7 +58,7 @@ pub(super) unsafe fn extract(
         {
             let mut text = Fixed::<80>::new();
             let _ = write!(text, "Low heap for selection ({bytes} bytes)");
-            (leaves.log)(1, abi::Text::from_bytes(b"DICT"), text.wire());
+            leaves.log_line(1, abi::Text::from_bytes(b"DICT"), text.wire());
             return false;
         }
     } else {
@@ -71,7 +71,7 @@ pub(super) unsafe fn extract(
             "OOM: selection words ({} bytes)",
             capacity * core::mem::size_of::<Word>()
         );
-        (leaves.log)(1, abi::Text::from_bytes(b"CLIP"), text.wire());
+        leaves.log_line(1, abi::Text::from_bytes(b"CLIP"), text.wire());
         return false;
     }
     let owner = resources.font_owner;
@@ -188,7 +188,7 @@ pub(super) unsafe fn extract(
                     text,
                     "Selectable word cap hit ({capacity}); multi-page selection was truncated"
                 );
-                (leaves.log)(1, abi::Text::from_bytes(b"CLIP"), text.wire());
+                leaves.log_line(1, abi::Text::from_bytes(b"CLIP"), text.wire());
                 return true;
             }
         }

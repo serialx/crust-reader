@@ -143,7 +143,7 @@ impl Screen {
             (true, false) => b"Exiting activity: OpdsSettings",
         };
         unsafe {
-            (self.app.epub.log)(
+            self.app.epub.log_line(
                 0,
                 abi::Text::from_bytes(b"ACT"),
                 abi::Text::from_bytes(message),

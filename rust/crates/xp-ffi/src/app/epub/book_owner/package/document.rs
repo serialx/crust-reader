@@ -468,10 +468,17 @@ unsafe extern "C" fn diagnostic(raw: *mut c_void, event: u32) {
             (1, b"Could not find valid rootfile in container.xml")
         }
         XP_BOOK_DOCUMENT_LOG_FIND_OPF => (1, b"Could not find content.opf in zip"),
-        XP_BOOK_DOCUMENT_LOG_PARSING_OPF => (0, b"Parsing content.opf: "),
         XP_BOOK_DOCUMENT_LOG_OPF_SIZE => (1, b"Could not get size of content.opf"),
         XP_BOOK_DOCUMENT_LOG_OPF_SETUP => (1, b"Could not setup content.opf parser"),
         XP_BOOK_DOCUMENT_LOG_OPF_READ => (1, b"Could not read content.opf"),
+        XP_BOOK_DOCUMENT_LOG_NCX_SIZE => (1, b"Could not get size of toc ncx file"),
+        XP_BOOK_DOCUMENT_LOG_NCX_SETUP => (1, b"Could not setup toc ncx parser"),
+        XP_BOOK_DOCUMENT_LOG_NCX_READ => (1, b"Could not read toc ncx file"),
+        XP_BOOK_DOCUMENT_LOG_NAV_SIZE => (1, b"Could not get size of toc nav file"),
+        XP_BOOK_DOCUMENT_LOG_NAV_SETUP => (1, b"Could not setup toc nav parser"),
+        XP_BOOK_DOCUMENT_LOG_NAV_READ => (1, b"Could not read toc nav file"),
+        _ if !crate::app::epub::logging::compiled(0) => return,
+        XP_BOOK_DOCUMENT_LOG_PARSING_OPF => (0, b"Parsing content.opf: "),
         XP_BOOK_DOCUMENT_LOG_METADATA_PARSED => (0, b"Successfully parsed package metadata"),
         XP_BOOK_DOCUMENT_LOG_GUIDE_FALLBACK => {
             (0, b"No cover from metadata, trying guide cover page: ")
@@ -480,14 +487,8 @@ unsafe extern "C" fn diagnostic(raw: *mut c_void, event: u32) {
         XP_BOOK_DOCUMENT_LOG_OPF_PARSED => (0, b"Successfully parsed content.opf"),
         XP_BOOK_DOCUMENT_LOG_NO_NCX => (0, b"No ncx file specified"),
         XP_BOOK_DOCUMENT_LOG_PARSING_NCX => (0, b"Parsing toc ncx file: "),
-        XP_BOOK_DOCUMENT_LOG_NCX_SIZE => (1, b"Could not get size of toc ncx file"),
-        XP_BOOK_DOCUMENT_LOG_NCX_SETUP => (1, b"Could not setup toc ncx parser"),
-        XP_BOOK_DOCUMENT_LOG_NCX_READ => (1, b"Could not read toc ncx file"),
         XP_BOOK_DOCUMENT_LOG_NO_NAV => (0, b"No nav file specified"),
         XP_BOOK_DOCUMENT_LOG_PARSING_NAV => (0, b"Parsing toc nav file: "),
-        XP_BOOK_DOCUMENT_LOG_NAV_SIZE => (1, b"Could not get size of toc nav file"),
-        XP_BOOK_DOCUMENT_LOG_NAV_SETUP => (1, b"Could not setup toc nav parser"),
-        XP_BOOK_DOCUMENT_LOG_NAV_READ => (1, b"Could not read toc nav file"),
         XP_BOOK_DOCUMENT_LOG_NCX_PARSED => (0, b"Parsed TOC items"),
         XP_BOOK_DOCUMENT_LOG_NAV_PARSED => (0, b"Parsed TOC nav items"),
         _ => return,

@@ -180,7 +180,7 @@ impl Clippings {
             };
             if !launched && (!source.fill_attempted || source.read_ok) {
                 unsafe {
-                    (parent.leaves.log)(
+                    parent.leaves.log_line(
                         1,
                         abi::Text::from_bytes(b"CLIP"),
                         abi::Text::from_bytes(b"Failed to allocate clipping detail activity"),
@@ -318,7 +318,7 @@ impl Clippings {
                 false
             }
             value if value == EffectKind::Scroll as u8 => {
-                if unsafe { (parent.leaves.log_enabled)(0) } != 0 {
+                if unsafe { parent.leaves.log_on(0) } != 0 {
                     let mut message = Fixed::<80>::new();
                     let _ = write!(
                         message,
@@ -326,7 +326,9 @@ impl Clippings {
                         update.effect.value
                     );
                     unsafe {
-                        (parent.leaves.log)(0, abi::Text::from_bytes(b"LIST"), message.wire())
+                        parent
+                            .leaves
+                            .log_line(0, abi::Text::from_bytes(b"LIST"), message.wire())
                     };
                 }
                 false

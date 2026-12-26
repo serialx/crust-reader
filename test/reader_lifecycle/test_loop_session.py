@@ -123,7 +123,7 @@ def rust_mutants(owner, maintenance):
     begin = maintenance.index('    pub(super) fn loop_prewarm(')
     end = maintenance.index('    pub(super) fn loop_partial_build(', begin)
     scope = maintenance[begin:end]
-    gate = '        if unsafe { (self.leaves.log_enabled)(0) } != 0 {\n'
+    gate = '        if unsafe { self.leaves.log_on(0) } != 0 {\n'
     changed = replace_once(scope, gate, '        unsafe { (self.runtime.now_ms)() };\n' + gate)
     yield 'forced-prewarm-end-clock', EPUB / 'loop_maintenance.rs', maintenance[:begin] + changed + maintenance[end:]
 

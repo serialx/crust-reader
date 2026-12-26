@@ -258,7 +258,7 @@ impl Clip {
     }
 
     unsafe fn log(&self, message: &[u8]) {
-        (self.leaves.log)(
+        self.leaves.log_line(
             1,
             abi::Text::from_bytes(b"CLIP"),
             abi::Text::from_bytes(message),

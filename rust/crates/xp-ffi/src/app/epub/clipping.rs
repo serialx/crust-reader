@@ -656,7 +656,7 @@ impl EpubSession {
                 highlighted += 1;
             }
         }
-        if unsafe { (self.leaves.log_enabled)(0) } != 0 {
+        if unsafe { self.leaves.log_on(0) } != 0 {
             let elapsed = unsafe { (self.runtime.now_ms)() }.wrapping_sub(started);
             self.log_clipping(chapter, highlighted, elapsed);
         }
@@ -677,7 +677,7 @@ impl EpubSession {
         text.number(elapsed);
         text.append(b"ms");
         unsafe {
-            (self.leaves.log)(
+            self.leaves.log_line(
                 0,
                 app_abi::Text::from_bytes(b"CLIP"),
                 app_abi::Text::from_bytes(&text.bytes[..text.len]),

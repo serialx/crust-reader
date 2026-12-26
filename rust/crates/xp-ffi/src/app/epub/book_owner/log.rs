@@ -1,6 +1,7 @@
 use super::{app_abi, XpEpubLeaves};
 use core::fmt::{self, Write};
 
+#[cfg_attr(not(xp_log_level = "2"), inline(always))]
 pub(in crate::app::epub) fn message(
     leaves: &XpEpubLeaves,
     severity: u8,
@@ -10,6 +11,7 @@ pub(in crate::app::epub) fn message(
     with_bytes(leaves, severity, origin, &[], arguments);
 }
 
+#[cfg_attr(not(xp_log_level = "2"), inline(always))]
 pub(in crate::app::epub) fn with_bytes(
     leaves: &XpEpubLeaves,
     severity: u8,
@@ -17,11 +19,12 @@ pub(in crate::app::epub) fn with_bytes(
     parts: &[&[u8]],
     arguments: fmt::Arguments<'_>,
 ) {
-    if unsafe { (leaves.log_enabled)(severity) } != 0 {
+    if unsafe { leaves.log_on(severity) } != 0 {
         formatted(leaves, severity, origin, parts, arguments, &[]);
     }
 }
 
+#[cfg_attr(not(xp_log_level = "2"), inline(always))]
 pub(in crate::app) fn with_tail(
     leaves: &XpEpubLeaves,
     severity: u8,
@@ -29,7 +32,7 @@ pub(in crate::app) fn with_tail(
     arguments: fmt::Arguments<'_>,
     tail: &[&[u8]],
 ) {
-    if unsafe { (leaves.log_enabled)(severity) } != 0 {
+    if unsafe { leaves.log_on(severity) } != 0 {
         formatted(leaves, severity, origin, &[], arguments, tail);
     }
 }

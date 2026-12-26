@@ -155,7 +155,7 @@ impl EpubSession {
             return;
         }
         unsafe {
-            (self.leaves.log)(
+            self.leaves.log_line(
                 1,
                 app_abi::Text::from_bytes(b"ERS"),
                 app_abi::Text::from_bytes(b"OOM: Wi-Fi selection for loan time sync"),

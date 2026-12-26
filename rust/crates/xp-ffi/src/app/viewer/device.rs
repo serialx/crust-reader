@@ -316,8 +316,8 @@ pub(in crate::app) fn create(path: &[u8]) -> Option<Owner> {
 impl Screen {
     fn log(&self, what: &[u8]) {
         unsafe {
-            if (app().epub.log_enabled)(0) != 0 {
-                (app().epub.log)(
+            if app().epub.log_on(0) != 0 {
+                app().epub.log_line(
                     0,
                     abi::Text::from_bytes(b"ACT"),
                     abi::Text::from_bytes(what),

@@ -107,7 +107,7 @@ impl<'a> Labels<'a> {
 
 fn log(message: &[u8]) {
     unsafe {
-        (app().epub.log)(
+        app().epub.log_line(
             0,
             abi::Text::from_bytes(b"TXT"),
             abi::Text::from_bytes(message),

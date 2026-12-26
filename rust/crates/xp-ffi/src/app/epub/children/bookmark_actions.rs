@@ -271,8 +271,7 @@ impl Bookmarks {
                 }
             }
             value
-                if value == EffectKind::Scroll as u8
-                    && unsafe { (parent.leaves.log_enabled)(0) } != 0 =>
+                if value == EffectKind::Scroll as u8 && unsafe { parent.leaves.log_on(0) } != 0 =>
             {
                 let mut message = Fixed::<80>::new();
                 let _ = write!(
@@ -280,7 +279,11 @@ impl Bookmarks {
                     "EpubReaderBookmarks swipe delta={} count={count}",
                     update.effect.value
                 );
-                unsafe { (parent.leaves.log)(0, abi::Text::from_bytes(b"LIST"), message.wire()) };
+                unsafe {
+                    parent
+                        .leaves
+                        .log_line(0, abi::Text::from_bytes(b"LIST"), message.wire())
+                };
             }
             _ => {}
         }

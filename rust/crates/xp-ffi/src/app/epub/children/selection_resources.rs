@@ -102,7 +102,7 @@ unsafe extern "C" fn draw(
             band.clip = clip;
             if selection_paint(frame.state, frame.words, frame.count, frame.layout, &band) == 0 {
                 let Some(app) = app::app() else { return };
-                (app.epub.log)(
+                app.epub.log_line(
                     1,
                     app::abi::Text::from_bytes(b"RUI"),
                     app::abi::Text::from_bytes(b"Invalid selection span"),
@@ -156,7 +156,7 @@ pub(super) unsafe fn present(
     if complete {
         super::selection_render::commit(owner, scene.refresh);
     } else {
-        (app::app().unwrap().epub.log)(
+        app::app().unwrap().epub.log_line(
             1,
             app::abi::Text::from_bytes(b"RUI"),
             app::abi::Text::from_bytes(b"Invalid scene in ClipSelection"),

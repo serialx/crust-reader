@@ -144,9 +144,10 @@ impl Drive {
         let mut leaves = self;
         state.run(&mut leaves, event, input, false);
     }
+    #[cfg_attr(not(xp_log_level = "2"), inline(always))]
     fn log(&self, level: u8, tag: &[u8], message: &[u8]) {
         unsafe {
-            (self.app.epub.log)(
+            self.app.epub.log_line(
                 level,
                 abi::Text::from_bytes(tag),
                 abi::Text::from_bytes(message),

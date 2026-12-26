@@ -190,6 +190,10 @@ impl section_cache::Reader for CacheFile<'_> {
                 1,
                 format_args!("Deserialization failed: malformed partial section"),
             ),
+            CacheClearFailed => (1, format_args!("Failed to clear cache")),
+            PageFileClosed => (1, format_args!("File not open for writing page {}", a)),
+            PageWriteFailed => (1, format_args!("Failed to serialize page {}", a)),
+            _ if !super::super::logging::compiled(0) => return,
             Loaded => (
                 0,
                 format_args!(
@@ -199,10 +203,7 @@ impl section_cache::Reader for CacheFile<'_> {
                 ),
             ),
             CacheMissing => (0, format_args!("Cache does not exist, no action needed")),
-            CacheClearFailed => (1, format_args!("Failed to clear cache")),
             CacheCleared => (0, format_args!("Cache cleared successfully")),
-            PageFileClosed => (1, format_args!("File not open for writing page {}", a)),
-            PageWriteFailed => (1, format_args!("Failed to serialize page {}", a)),
             PageProcessed => (0, format_args!("Page {} processed", a)),
             HeaderFileClosed => (0, format_args!("File not open for writing header")),
         };

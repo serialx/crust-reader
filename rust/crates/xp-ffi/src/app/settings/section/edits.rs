@@ -137,7 +137,7 @@ impl Editor {
             ptr::null(),
         );
         if result.kind != COMMIT {
-            (self.app.epub.log)(
+            self.app.epub.log_line(
                 1,
                 abi::Text::from_bytes(b"SET"),
                 abi::Text::from_bytes(b"library index build failed"),

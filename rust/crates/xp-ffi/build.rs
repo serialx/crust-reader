@@ -145,6 +145,16 @@ fn main() {
     if std::env::args().any(|arg| arg == "--write-header") {
         return;
     }
+    // Standalone Cargo builds (including host oracles) keep all callbacks.
+    // PlatformIO requires an explicit profile level in scripts/build_rust.py.
+    println!("cargo:rerun-if-env-changed=XP_LOG_LEVEL");
+    println!("cargo:rustc-check-cfg=cfg(xp_log_level, values(\"off\", \"0\", \"1\", \"2\"))");
+    let level = env::var("XP_LOG_LEVEL").unwrap_or_else(|_| "2".into());
+    assert!(
+        matches!(level.as_str(), "off" | "0" | "1" | "2"),
+        "invalid XP_LOG_LEVEL"
+    );
+    println!("cargo:rustc-cfg=xp_log_level=\"{level}\"");
     generate_plugin_contract("include/xp_plugin_contract.def");
     generate_bidi_workspace_contract();
     generate_builtin_font_ids();

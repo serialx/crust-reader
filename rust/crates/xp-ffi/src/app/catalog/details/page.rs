@@ -230,7 +230,7 @@ pub(in crate::app) fn create(app: &'static App, s: Spec<'_>) -> Option<Owner> {
 impl View for Page {
     fn enter(&self) {
         unsafe {
-            (self.app.epub.log)(
+            self.app.epub.log_line(
                 0,
                 abi::Text::from_bytes(b"ACT"),
                 abi::Text::from_bytes(b"Entering activity: Details"),
@@ -241,7 +241,7 @@ impl View for Page {
     fn exit(&self) {
         unsafe {
             self.forget();
-            (self.app.epub.log)(
+            self.app.epub.log_line(
                 0,
                 abi::Text::from_bytes(b"ACT"),
                 abi::Text::from_bytes(b"Exiting activity: Details"),

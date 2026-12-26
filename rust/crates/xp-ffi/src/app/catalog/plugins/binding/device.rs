@@ -376,10 +376,13 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
                     }
                 }
             }
-            if let Some(line) =
-                self.note(join(&[b"Done checking metadata cache for: ", path]).ok_or(true))
-            {
-                shell.log(0, b"BookCache", &line);
+            // join allocates, so guard the argument as well as the callback.
+            if crate::app::epub::logging::compiled(0) {
+                if let Some(line) =
+                    self.note(join(&[b"Done checking metadata cache for: ", path]).ok_or(true))
+                {
+                    shell.log(0, b"BookCache", &line);
+                }
             }
         }
         if crate::library::builder::book(path) {

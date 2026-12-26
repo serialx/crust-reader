@@ -69,6 +69,7 @@ fn main() {
             _ => panic!("unknown diagnostic"),
         };
         diagnostics::emit(
+            true,
             diagnostic,
             |_| "syntax error",
             |severity, origin, message| {

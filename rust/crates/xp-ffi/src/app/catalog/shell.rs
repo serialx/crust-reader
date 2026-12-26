@@ -656,9 +656,10 @@ impl<S: Screen> Shell<S> {
     pub(in crate::app) fn app(&self) -> &'static App {
         self.app
     }
+    #[cfg_attr(not(xp_log_level = "2"), inline(always))]
     pub(in crate::app) fn log(&self, severity: u8, tag: &[u8], message: &[u8]) {
         unsafe {
-            (self.app.epub.log)(
+            self.app.epub.log_line(
                 severity,
                 abi::Text::from_bytes(tag),
                 abi::Text::from_bytes(message),
@@ -697,6 +698,9 @@ impl<S: Screen> Shell<S> {
         self.log(1, b"RUI", &line[..n])
     }
     fn log_activity(&self, entering: bool) {
+        if !crate::app::epub::logging::compiled(0) {
+            return;
+        }
         let mut line = [0u8; 64];
         let prefix: &[u8] = if entering {
             b"Entering activity: "

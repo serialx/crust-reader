@@ -179,43 +179,49 @@ pub(in crate::app) unsafe fn draw(
             icon(plan, command, clip, bits, size);
             true
         }
+        // Keep the caption temporaries off the header and footer paths.
         Leaf::Caption {
             label,
             trailing,
             help,
-        } => scoped(plan, Some(&clip), || {
-            let Some(app) = crate::app::app() else {
-                return false;
-            };
-            let mut screen_width = 0;
-            let theme = xp_ui::theme::Theme::installed(xp_native_list_style(&mut screen_width));
-            let caption = xp_ui::caption::Caption {
-                rect: command.rect,
-                theme,
-                screen_width,
-            };
-            let bytes = |p: *const u8| core::ffi::CStr::from_ptr(p.cast()).to_bytes_with_nul();
-            caption
-                .paint(
-                    bytes(label),
-                    (!trailing.is_null()).then(|| bytes(trailing)),
-                    help,
-                    |font, s| {
-                        app.resources
-                            .text_width(abi::Text::from_terminated(s), font, 0)
-                    },
-                    |font, _, x, y, _, s| {
-                        let c = Command {
-                            font,
-                            rect: Rect { x, y, w: 0, h: 0 },
-                            ..Default::default()
-                        };
-                        text_paint::paint(&c, clip, abi::Text::from_terminated(s))
-                    },
-                    |r| crate::app::scene::shape(&crate::app::wifi::paint::underline(r)),
-                )
-                .is_ok()
-        }),
+        } => scoped(
+            plan,
+            Some(&clip),
+            #[inline(never)]
+            move || {
+                let Some(app) = crate::app::app() else {
+                    return false;
+                };
+                let mut screen_width = 0;
+                let theme = xp_ui::theme::Theme::installed(xp_native_list_style(&mut screen_width));
+                let caption = xp_ui::caption::Caption {
+                    rect: command.rect,
+                    theme,
+                    screen_width,
+                };
+                let bytes = |p: *const u8| core::ffi::CStr::from_ptr(p.cast()).to_bytes_with_nul();
+                caption
+                    .paint(
+                        bytes(label),
+                        (!trailing.is_null()).then(|| bytes(trailing)),
+                        help,
+                        |font, s| {
+                            app.resources
+                                .text_width(abi::Text::from_terminated(s), font, 0)
+                        },
+                        |font, _, x, y, _, s| {
+                            let c = Command {
+                                font,
+                                rect: Rect { x, y, w: 0, h: 0 },
+                                ..Default::default()
+                            };
+                            text_paint::paint(&c, clip, abi::Text::from_terminated(s))
+                        },
+                        |r| crate::app::scene::shape(&crate::app::wifi::paint::underline(r)),
+                    )
+                    .is_ok()
+            },
+        ),
         Leaf::Custom(ref own) => (own.draw)(ptr::from_ref(own).cast(), plan.cast(), command, clip),
     };
     drawn && xp_ui_plan_ready(&*plan)

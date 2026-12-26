@@ -1100,8 +1100,8 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         viewer.check(direct, traces, viewer_edges)
         viewer.private(blocks)
         viewer_unused = viewer.packed(direct, viewer_edges)
+        viewer_bridge, = (None,) if composed else arms[viewer.UNDERLAY]
         if composed:
-            viewer_bridge = None
             for group in (viewer.UNDERLAY, viewer_page.ERROR):
                 edge(group, "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
                 # The confirmation validates and records its four borrowed labels
@@ -1123,7 +1123,6 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
                     joined_edges[group][site].add(viewer_page.SCENE + check)
                 edge(group, stamp, freeze[group], "composed.rs:")
         else:
-            viewer_bridge, = arms[viewer.UNDERLAY]
             edge(viewer.UNDERLAY, paint_rows, "xp_viewer_page_logical", "ListBandPresentation.cpp:217")
             for painter in [n for n in frames if n.startswith("xp_confirmation_freeze")
                             and n.endswith("::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")]:

@@ -109,6 +109,6 @@ struct DrainLimits {
   size_t maxAttempts = 0;     // 0 disables the operation count limit
   uint32_t maxElapsedMs = 0;  // 0 disables the cooperative deadline
 };
-void drain(GfxRenderer* renderer, size_t maxEvents = XP_PLUGIN_DRAIN_LINES, DrainLimits limits = {});
+void drain(const GfxRenderer* renderer, size_t maxEvents = XP_PLUGIN_DRAIN_LINES, DrainLimits limits = {});
 
 }  // namespace pluginevents

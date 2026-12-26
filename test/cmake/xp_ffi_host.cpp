@@ -209,8 +209,6 @@ extern "C" __attribute__((weak)) const XpReaderIcons XP_READER_ICONS = {
 // Translation archives link the buffered panel, but must never drive hardware.
 extern "C" __attribute__((weak)) const void* const XP_XTC_PHYSICAL[8] = {};
 extern "C" __attribute__((weak)) const uint8_t* const XP_MODE_ICONS[5] = {};
-extern "C" __attribute__((weak)) void xp_mode_scroll(int32_t, uint16_t) { std::abort(); }
-extern "C" __attribute__((weak)) void xp_mode_scene_error(bool) { std::abort(); }
 extern "C" __attribute__((weak)) const char* const XP_BOOT_VERSION = "";
 extern "C" __attribute__((weak)) const char* const XP_BOOT_PRODUCT = "";
 struct BootMetrics {
@@ -298,6 +296,19 @@ extern "C" __attribute__((weak)) const XpWifiStorage XP_WIFI_STORAGE = {};
 extern "C" __attribute__((weak)) const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {
     [](void*, XpUiSettingsLayout*) { std::abort(); }, [](void*) -> XpNetworkModeRows { std::abort(); },
     [](int32_t, uint16_t) { std::abort(); }, [](uint8_t) { std::abort(); }};
+
+// AppScreenOwners supplies the frozen fixture table. Rust unit tests call their
+// own fixtures directly and firmware uses the real settings sampler and masks.
+extern "C" XpNetworkModeRows xp_mode_fixture_rows(void* object) { return XP_NETWORK_MODES_PHYSICAL.rows(object); }
+extern "C" XpUiSettingsLayout xp_mode_fixture_layout(void* object) {
+  XpUiSettingsLayout layout{};
+  XP_NETWORK_MODES_PHYSICAL.layout(object, &layout);
+  return layout;
+}
+extern "C" void xp_mode_scroll(int32_t delta, uint16_t count) {
+  XP_NETWORK_MODES_PHYSICAL.scroll_diagnostic(delta, count);
+}
+extern "C" void xp_mode_scene_error(bool invalid) { XP_NETWORK_MODES_PHYSICAL.scene_diagnostic(invalid); }
 
 // Wi-Fi App fixtures provide their own table; unrelated suites must not enter it.
 extern "C" __attribute__((weak)) const XpWifiMutex XP_WIFI_MUTEX = {};

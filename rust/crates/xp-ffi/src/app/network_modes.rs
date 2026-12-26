@@ -43,14 +43,15 @@ impl ModeRows {
 impl ModeRows {
     #[inline(never)]
     fn snapshot(app: &App) -> Option<alloc::boxed::Box<Self>> {
-        // SAFETY: initialize the entire value once after allocation succeeds.
-        // The synchronous Home sampler returns a copy and retains nothing.
-        unsafe {
-            super::stable_owner::allocate(|out: *mut Self| {
-                let settings = (app.resources.settings_snapshot)();
-                out.write(Self::new(settings.plugins != 0, settings.opds != 0));
-            })
-        }
+        let init = |out: *mut Self| {
+            // SAFETY: Home's synchronous sampler returns a copy and retains nothing.
+            let settings = unsafe { (app.resources.settings_snapshot)() };
+            let rows = Self::new(settings.plugins != 0, settings.opds != 0);
+            // SAFETY: allocate gives the initializer exclusive storage for one Self.
+            unsafe { out.write(rows) }
+        };
+        // SAFETY: init writes the entire value once, after allocation succeeds.
+        unsafe { super::stable_owner::allocate(init) }
     }
 }
 
@@ -67,7 +68,7 @@ impl Labels<'_> {
         }
         #[cfg(not(any(feature = "app-test", test)))]
         // SAFETY: the five static masks follow Mode order. USB is never selected without its mask.
-        let bits = unsafe { XP_MODE_ICONS[self.rows.mode((h / 4) as usize)? as usize] };
+        let bits = unsafe { &XP_MODE_ICONS }[self.rows.mode((h / 4) as usize)? as usize];
         #[cfg(any(feature = "app-test", test))]
         let bits = *self.rows.icons.get((h / 4) as usize)?;
         (!bits.is_null()).then_some(bits)
@@ -84,15 +85,9 @@ impl Labels<'_> {
             .mode((h / 4) as usize)
             .ok_or(Error::Invalid)?
             .keys();
-        #[cfg(not(any(feature = "app-test", test)))]
-        let key = keys.get((h % 4) as usize).ok_or(Error::Invalid)?;
         #[cfg(any(feature = "app-test", test))]
-        let key = self
-            .rows
-            .keys
-            .get((h / 4) as usize)
-            .and_then(|keys| keys.get((h % 4) as usize))
-            .ok_or(Error::Invalid)?;
+        let keys = self.rows.keys.get((h / 4) as usize).ok_or(Error::Invalid)?;
+        let key = keys.get((h % 4) as usize).ok_or(Error::Invalid)?;
         // Resolve in the current language. Commands retain handles, never text pointers.
         Ok(unsafe { self.app.translate(*key) })
     }
@@ -144,35 +139,31 @@ impl Resources for Labels<'_> {
     }
 }
 
-#[cfg(any(feature = "app-test", test))]
-#[repr(C)]
-struct Physical {
-    layout: unsafe extern "C" fn(*mut c_void, *mut Layout),
-    rows: unsafe extern "C" fn(*mut c_void) -> ModeRows,
-    scroll_diagnostic: unsafe extern "C" fn(i32, u16),
-    scene_diagnostic: unsafe extern "C" fn(u8),
-    #[cfg(test)]
-    prepare_result_retire_n8: unsafe extern "C" fn(*mut c_void, u8, u8),
-}
-#[cfg(any(feature = "app-test", test))]
-extern "C" {
-    static XP_NETWORK_MODES_PHYSICAL: Physical;
-}
-#[cfg(not(any(feature = "app-test", test)))]
+#[cfg(test)]
+use tests::{xp_mode_fixture_layout, xp_mode_fixture_rows, xp_mode_scene_error, xp_mode_scroll};
+
+#[cfg(not(test))]
 unsafe extern "C" {
+    #[cfg(not(feature = "app-test"))]
     static XP_MODE_ICONS: [*const u8; 5];
     safe fn xp_mode_scroll(delta: i32, count: u16);
     safe fn xp_mode_scene_error(invalid: bool);
+    #[cfg(feature = "app-test")]
+    fn xp_mode_fixture_rows(object: *mut c_void) -> ModeRows;
+    #[cfg(feature = "app-test")]
+    fn xp_mode_fixture_layout(object: *mut c_void) -> Layout;
 }
+
+#[cfg(any(feature = "app-test", test))]
+type Menu = NonNull<c_void>;
+#[cfg(not(any(feature = "app-test", test)))]
+type Menu = alloc::boxed::Box<ModeRows>;
 
 pub(super) type Modes = modes_owner::Modes<NativeHost>;
 #[repr(C)]
 pub(super) struct NativeHost {
     app: &'static App,
-    #[cfg(not(any(feature = "app-test", test)))]
-    menu: alloc::boxed::Box<ModeRows>,
-    #[cfg(any(feature = "app-test", test))]
-    object: NonNull<c_void>,
+    menu: Menu,
     #[cfg(any(feature = "app-test", test))]
     adopted: Cell<bool>,
     #[cfg(not(any(feature = "app-test", test)))]
@@ -195,18 +186,40 @@ pub(super) struct NativeHost {
 impl Drop for NativeHost {
     fn drop(&mut self) {
         if self.adopted.get() {
-            unsafe { (self.app.legacy.destroy)(self.object.as_ptr()) };
+            // SAFETY: ownership transferred only on successful allocation.
+            unsafe { (self.app.legacy.destroy)(self.menu.as_ptr()) };
         }
     }
 }
 impl NativeHost {
-    #[cfg(any(feature = "app-test", test))]
-    pub(super) fn object(&self) -> NonNull<c_void> {
-        self.object
+    fn new(app: &'static App, menu: Menu) -> Self {
+        Self {
+            app,
+            menu,
+            #[cfg(any(feature = "app-test", test))]
+            adopted: Cell::new(false),
+            #[cfg(not(any(feature = "app-test", test)))]
+            result: Cell::new(255),
+            #[cfg(all(
+                feature = "display-uc8253",
+                target_os = "none",
+                not(feature = "simple-band-compare")
+            ))]
+            handoff_on_exit: Cell::new(false),
+            #[cfg(all(
+                feature = "display-uc8253",
+                target_os = "none",
+                not(feature = "simple-band-compare")
+            ))]
+            recorded: Cell::new(0),
+        }
     }
     fn facts(&self) -> abi::LegacyFacts {
+        #[cfg(any(feature = "app-test", test))]
+        // SAFETY: the adopted fixture stays live for this call.
+        return unsafe { (self.app.legacy.facts)(self.menu.as_ptr(), 0, 0) };
         #[cfg(not(any(feature = "app-test", test)))]
-        return abi::LegacyFacts {
+        abi::LegacyFacts {
             kind: abi::NETWORK_MODE,
             reader: 0,
             remote_input: 0,
@@ -214,19 +227,14 @@ impl NativeHost {
             exclusive_storage: 0,
             skip_delay: 0,
             input_over_page: 0,
-        };
-        #[cfg(any(feature = "app-test", test))]
-        unsafe {
-            (self.app.legacy.facts)(self.object.as_ptr(), 0, 0)
         }
     }
     fn rows(&self) -> ModeRows {
-        #[cfg(not(any(feature = "app-test", test)))]
-        return *self.menu;
         #[cfg(any(feature = "app-test", test))]
-        unsafe {
-            (XP_NETWORK_MODES_PHYSICAL.rows)(self.object.as_ptr())
-        }
+        // SAFETY: the adopted fixture stays live for this call.
+        return unsafe { xp_mode_fixture_rows(self.menu.as_ptr()) };
+        #[cfg(not(any(feature = "app-test", test)))]
+        *self.menu
     }
     fn valid(&self, handle: u32, generation: u32) -> bool {
         if generation != 1 {
@@ -254,36 +262,31 @@ unsafe impl Host for NativeHost {
         unsafe { (self.app.runtime.model_unlock)() };
     }
     fn enter(&self) {
+        #[cfg(any(feature = "app-test", test))]
+        // SAFETY: the adopted fixture stays live for this call.
+        return unsafe { (self.app.legacy.enter)(self.menu.as_ptr()) };
         #[cfg(not(any(feature = "app-test", test)))]
         super::network_log(self.app, b"Entering activity: NetworkModeSelection");
-        #[cfg(any(feature = "app-test", test))]
-        unsafe {
-            (self.app.legacy.enter)(self.object.as_ptr())
-        };
     }
     fn exit(&self) {
+        #[cfg(any(feature = "app-test", test))]
+        // SAFETY: the adopted fixture stays live for this call.
+        return unsafe { (self.app.legacy.exit)(self.menu.as_ptr()) };
         #[cfg(not(any(feature = "app-test", test)))]
         super::network_log(self.app, b"Exiting activity: NetworkModeSelection");
-        #[cfg(any(feature = "app-test", test))]
-        unsafe {
-            (self.app.legacy.exit)(self.object.as_ptr())
-        };
     }
     fn count(&self) -> u16 {
         self.rows().count
     }
     fn layout(&self) -> Layout {
+        #[cfg(any(feature = "app-test", test))]
+        // SAFETY: the adopted fixture stays live for this call.
+        return unsafe { xp_mode_fixture_layout(self.menu.as_ptr()) };
         #[cfg(not(any(feature = "app-test", test)))]
         {
             let mut out = Layout::default();
             super::settings::sample_layout(&mut out);
             out
-        }
-        #[cfg(any(feature = "app-test", test))]
-        unsafe {
-            let mut out = core::mem::MaybeUninit::uninit();
-            (XP_NETWORK_MODES_PHYSICAL.layout)(self.object.as_ptr(), out.as_mut_ptr());
-            out.assume_init()
         }
     }
     fn with_resources<R>(&self, consume: impl FnOnce(&mut dyn Resources) -> R) -> R {
@@ -370,24 +373,19 @@ unsafe impl Host for NativeHost {
             target_os = "none",
             not(feature = "simple-band-compare")
         ))]
-        self.recorded.set(scene.commands.len() as u8);
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "simple-band-compare")
-        ))]
-        return unsafe {
-            super::startup::replay::menu::present(
-                self.app,
-                scene,
-                super::startup::replay::menu::Operands {
-                    network: Some(self.rows()),
-                    labels: [core::ptr::null(); 6],
-                },
-                (_spare.as_mut_ptr(), _spare.len()),
-                &resources,
-            )
-        };
+        {
+            self.recorded.set(scene.commands.len() as u8);
+            let operands = super::startup::replay::menu::Operands {
+                network: Some(self.rows()),
+                labels: [core::ptr::null(); 6],
+            };
+            let spare = (_spare.as_mut_ptr(), _spare.len());
+            // SAFETY: the spare region is exclusive through publication. Replay
+            // copies the row value and the synchronous painter borrows this host.
+            unsafe {
+                super::startup::replay::menu::present(self.app, scene, operands, spare, &resources)
+            }
+        }
         #[cfg(not(all(
             feature = "display-uc8253",
             target_os = "none",
@@ -431,31 +429,18 @@ unsafe impl Host for NativeHost {
             self.result.set(selected);
         }
         #[cfg(test)]
+        // SAFETY: the test holds its Context until the owner is dropped.
         unsafe {
-            (XP_NETWORK_MODES_PHYSICAL.prepare_result_retire_n8)(
-                self.object.as_ptr(),
-                cancelled.into(),
-                mode,
-            )
+            tests::prepare(self.menu.as_ptr(), cancelled, mode)
         };
         self.app.input.borrow_mut().reset();
         self.app.navigation.queue(Transition::Pop);
     }
     fn scroll_diagnostic(&self, delta: i32) {
-        #[cfg(not(any(feature = "app-test", test)))]
         xp_mode_scroll(delta, self.count());
-        #[cfg(any(feature = "app-test", test))]
-        unsafe {
-            (XP_NETWORK_MODES_PHYSICAL.scroll_diagnostic)(delta, self.count())
-        };
     }
     fn scene_diagnostic(&self, invalid: bool) {
-        #[cfg(not(any(feature = "app-test", test)))]
         xp_mode_scene_error(invalid);
-        #[cfg(any(feature = "app-test", test))]
-        unsafe {
-            (XP_NETWORK_MODES_PHYSICAL.scene_diagnostic)(invalid.into())
-        };
     }
 }
 
@@ -463,23 +448,7 @@ unsafe impl Host for NativeHost {
 #[inline(never)]
 pub(super) fn select() -> Option<super::Owner> {
     let app = app()?;
-    let host = NativeHost {
-        app,
-        menu: ModeRows::snapshot(app)?,
-        result: Cell::new(255),
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "simple-band-compare")
-        ))]
-        handoff_on_exit: Cell::new(false),
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "simple-band-compare")
-        ))]
-        recorded: Cell::new(0),
-    };
+    let host = NativeHost::new(app, ModeRows::snapshot(app)?);
     Modes::try_new(host).map(|m| super::Owner::NetworkModes(StableOwner::from(m)))
 }
 #[cfg(not(any(feature = "app-test", test)))]
@@ -488,26 +457,8 @@ pub(super) fn result(target: NonNull<Modes>) -> u8 {
 }
 
 #[cfg(any(feature = "app-test", test))]
-#[inline(never)]
 pub(super) fn create(object: NonNull<c_void>) -> Option<StableOwner<Modes>> {
-    let owner = Modes::try_new(NativeHost {
-        app: app()?,
-        object,
-        adopted: Cell::new(false),
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "simple-band-compare")
-        ))]
-        handoff_on_exit: Cell::new(false),
-        #[cfg(all(
-            feature = "display-uc8253",
-            target_os = "none",
-            not(feature = "simple-band-compare")
-        ))]
-        recorded: Cell::new(0),
-    })?;
-    let owner = StableOwner::from(owner);
+    let owner = StableOwner::from(Modes::try_new(NativeHost::new(app()?, object))?);
     owner.host().adopted.set(true);
     Some(owner)
 }
@@ -517,8 +468,6 @@ const _: () = {
     assert!(core::mem::size_of::<NativeHost>() == 12);
     assert!(core::mem::size_of::<Modes>() == 1040);
     assert!(core::mem::align_of::<Modes>() == 4);
-    #[cfg(any(feature = "app-test", test))]
-    assert!(core::mem::size_of::<Physical>() == if cfg!(test) { 20 } else { 16 });
 };
 
 // Outlined dispatch keeps this screen's scratch out of shared App frames.
@@ -527,9 +476,8 @@ pub(super) fn facts(target: NonNull<Modes>) -> abi::LegacyFacts {
     unsafe { target.as_ref() }.host().facts()
 }
 #[cfg(any(feature = "app-test", test))]
-#[inline(never)]
 pub(super) fn object(target: NonNull<Modes>) -> NonNull<c_void> {
-    unsafe { target.as_ref() }.host().object()
+    unsafe { target.as_ref() }.host().menu
 }
 #[inline(never)]
 pub(super) fn enter(target: NonNull<Modes>) {

@@ -122,7 +122,7 @@ impl Opds {
         };
         let format = browse::FilenameFormat::from_setting(unsafe { *(SERVERS.format)() });
         let server_name =
-            format == browse::FilenameFormat::ServerFilename && storage::ensure(STAGING_DIR);
+            format == browse::FilenameFormat::ServerFilename && sd::ensure(STAGING_DIR);
         let Ok(path) = Text::copy(if server_name {
             STAGING_FILE
         } else {
@@ -206,8 +206,8 @@ impl Opds {
                     return;
                 }
             }
-            let staged = storage::path(path);
-            if !sd::replace(staged, storage::path(filename)) {
+            let staged = file_name(path);
+            if !sd::replace(staged, file_name(filename)) {
                 native::move_failed(filename);
                 sd::remove(staged);
                 result = Download::FileError;
@@ -243,7 +243,7 @@ impl Opds {
 
     /// verifyAndRegisterEpub.
     fn verify(&self, shell: &Shell<Self>, filename: &Text) -> bool {
-        let path = storage::path(filename);
+        let path = file_name(filename);
         let magic = storage::magic(path);
         if magic != *b"PK\x03\x04" {
             native::xp_opds_not_epub(u32::from_be_bytes(magic));
@@ -252,7 +252,7 @@ impl Opds {
             return false;
         }
         clear_book_cache(filename);
-        storage::mark_library_dirty();
+        sd::mark_library_dirty();
         true
     }
 
@@ -540,8 +540,8 @@ fn clear_book_cache(path: &Text) {
     if cache.is_empty() {
         return;
     }
-    let name = storage::path(&cache);
-    if sd::exists(name) && !storage::clear_directory(name) {
+    let name = file_name(&cache);
+    if sd::exists(name) && !sd::clear_directory(name) {
         native::cache_failed(&cache);
     }
     native::cache_checked(path);

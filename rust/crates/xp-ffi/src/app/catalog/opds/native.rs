@@ -1,6 +1,9 @@
 //! Licence bindings and the OPDS browser’s native logging and details services.
 use super::Text as Label;
-use core::ffi::{c_char, c_void, CStr};
+use core::{
+    ffi::{c_char, c_void, CStr},
+    marker::PhantomData,
+};
 
 #[repr(C)]
 pub(super) struct Physical {
@@ -77,6 +80,24 @@ pub(super) fn log(event: Log, a: *const c_char, b: *const c_char, n: i32) {
     unsafe { (XP_OPDS_BROWSER.log)(event as u32, a, b, n) }
 }
 
+/// A synchronous log argument. The two constructors preserve the native
+/// convention of passing null for an empty label and a pointer for a CStr.
+#[repr(transparent)]
+struct LogArg<'a>(*const c_char, PhantomData<&'a CStr>);
+
+impl<'a> From<&'a Label> for LogArg<'a> {
+    fn from(label: &'a Label) -> Self {
+        Self(super::c(label), PhantomData)
+    }
+}
+
+impl<'a> From<&'a CStr> for LogArg<'a> {
+    fn from(name: &'a CStr) -> Self {
+        Self(name.as_ptr(), PhantomData)
+    }
+}
+
+// SAFETY: all log arguments are borrowed through the call and never retained.
 unsafe extern "C" {
     safe fn xp_opds_version() -> *const c_char;
     pub(super) safe fn xp_opds_cover_taken() -> bool;
@@ -85,12 +106,12 @@ unsafe extern "C" {
     pub(super) safe fn xp_opds_details_memory();
     pub(super) safe fn xp_opds_cover_heap();
     pub(super) safe fn xp_opds_cover_failed(code: i32);
-    fn xp_opds_mkdir_failed(folder: *const c_char);
-    fn xp_opds_downloading(url: *const c_char, path: *const c_char);
-    fn xp_opds_move_failed(path: *const c_char);
-    fn xp_opds_tokens_failed(url: *const c_char);
-    fn xp_opds_cache_failed(path: *const c_char);
-    fn xp_opds_cache_checked(path: *const c_char);
+    safe fn xp_opds_mkdir_failed(folder: LogArg<'_>);
+    safe fn xp_opds_downloading(url: LogArg<'_>, path: LogArg<'_>);
+    safe fn xp_opds_move_failed(path: LogArg<'_>);
+    safe fn xp_opds_tokens_failed(url: LogArg<'_>);
+    safe fn xp_opds_cache_failed(path: LogArg<'_>);
+    safe fn xp_opds_cache_checked(path: LogArg<'_>);
 }
 
 pub(super) fn implicit_version() -> Option<&'static [u8]> {
@@ -99,31 +120,25 @@ pub(super) fn implicit_version() -> Option<&'static [u8]> {
 }
 
 pub(super) fn mkdir_failed(folder: &CStr) {
-    // SAFETY: the logger consumes the terminated name synchronously.
-    unsafe { xp_opds_mkdir_failed(folder.as_ptr()) }
+    xp_opds_mkdir_failed(folder.into())
 }
 
 pub(super) fn downloading(url: &Label, path: &Label) {
-    // SAFETY: both texts lend terminated bytes through this log call.
-    unsafe { xp_opds_downloading(super::c(url), super::c(path)) }
+    xp_opds_downloading(url.into(), path.into())
 }
 
 pub(super) fn move_failed(text: &Label) {
-    // SAFETY: the logger consumes the borrowed text during this call.
-    unsafe { xp_opds_move_failed(super::c(text)) }
+    xp_opds_move_failed(text.into())
 }
 
 pub(super) fn tokens_failed(text: &Label) {
-    // SAFETY: the logger consumes the borrowed text during this call.
-    unsafe { xp_opds_tokens_failed(super::c(text)) }
+    xp_opds_tokens_failed(text.into())
 }
 
 pub(super) fn cache_failed(text: &Label) {
-    // SAFETY: the logger consumes the borrowed text during this call.
-    unsafe { xp_opds_cache_failed(super::c(text)) }
+    xp_opds_cache_failed(text.into())
 }
 
 pub(super) fn cache_checked(text: &Label) {
-    // SAFETY: the logger consumes the borrowed text during this call.
-    unsafe { xp_opds_cache_checked(super::c(text)) }
+    xp_opds_cache_checked(text.into())
 }

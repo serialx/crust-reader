@@ -119,6 +119,11 @@ impl Page {
     }
 }
 
+fn file_name(text: &Text) -> &CStr {
+    // SAFETY: Text::wire lends a terminated string even for empty text.
+    unsafe { CStr::from_ptr(text.wire().data.cast()) }
+}
+
 fn c(text: &Text) -> *const c_char {
     if text.is_empty() {
         ptr::null()

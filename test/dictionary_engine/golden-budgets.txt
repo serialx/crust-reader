@@ -1,0 +1,207 @@
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+requests 21 largest 8192 peak 36478 live 527
+cross fault 0 found 1 result 0 reads 23 bytes 2145
+matched 5 0c36469f09fb69fb63726f7373
+text 520 1d61d14e00be3541
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT Low heap for 6 byte headword
+requests 1 largest 0 peak 0 live 0
+cross fault 1 found 0 result 2 reads 9 bytes 42
+matched 0 cbf29ce484222325
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 2 largest 6 peak 6 live 6
+cross fault 2 found 0 result 2 reads 15 bytes 64
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 3 largest 16 peak 22 live 6
+cross fault 3 found 0 result 2 reads 19 bytes 74
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 4 largest 8192 peak 8214 live 6
+cross fault 4 found 0 result 2 reads 19 bytes 74
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 5 largest 8192 peak 16406 live 6
+cross fault 5 found 0 result 2 reads 19 bytes 74
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 6 largest 8192 peak 24598 live 6
+cross fault 6 found 0 result 2 reads 19 bytes 74
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 7 largest 8192 peak 32790 live 6
+cross fault 7 found 0 result 2 reads 19 bytes 74
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 8 largest 8192 peak 35966 live 6
+cross fault 8 found 0 result 2 reads 19 bytes 74
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 9 largest 8192 peak 36478 live 6
+cross fault 9 found 0 result 2 reads 20 bytes 591
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 10 largest 8192 peak 36478 live 6
+cross fault 10 found 0 result 2 reads 20 bytes 591
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 11 largest 8192 peak 36478 live 6
+cross fault 11 found 0 result 2 reads 20 bytes 591
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 12 largest 8192 peak 36478 live 6
+cross fault 12 found 0 result 2 reads 20 bytes 591
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 13 largest 8192 peak 36478 live 6
+cross fault 13 found 0 result 2 reads 20 bytes 591
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 14 largest 8192 peak 36478 live 6
+cross fault 14 found 0 result 2 reads 20 bytes 591
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 15 largest 8192 peak 36478 live 6
+cross fault 15 found 0 result 2 reads 21 bytes 1108
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 16 largest 8192 peak 36478 live 6
+cross fault 16 found 0 result 2 reads 21 bytes 1108
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 17 largest 8192 peak 36478 live 6
+cross fault 17 found 0 result 2 reads 21 bytes 1108
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 18 largest 8192 peak 36478 live 6
+cross fault 18 found 0 result 2 reads 21 bytes 1108
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 19 largest 8192 peak 36478 live 6
+cross fault 19 found 0 result 2 reads 21 bytes 1108
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+ERR DICT dictzip extraction failed for /dictionaries/Demo/test (error 1)
+requests 20 largest 8192 peak 36478 live 6
+cross fault 20 found 0 result 2 reads 21 bytes 1108
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 1 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+requests 21 largest 8192 peak 36478 live 6
+cross fault 21 found 0 result 2 reads 22 bytes 1625
+matched 5 0c36469f09fb69fb63726f7373
+text 0 cbf29ce484222325
+INF DICT Indexed 9 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+INF DICT Indexed 5 entries (1 samples) from /dictionaries/Demo/test.syn in 0 ms
+requests 3 largest 38 peak 50 live 50
+apple fault 0 found 1 result 0 reads 23 bytes 77
+matched 5 f74a62a458befdbf6170706c65
+text 37 924e381f7e77d3973c68323e6170706c653c2f68323e66697273743c68323e6170706c653c2f68323e6c617374
+INF DICT Indexed 9 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+INF DICT Indexed 5 entries (1 samples) from /dictionaries/Demo/test.syn in 0 ms
+ERR DICT Low heap for 6 byte headword
+requests 1 largest 0 peak 0 live 0
+apple fault 1 found 0 result 2 reads 9 bytes 42
+matched 0 cbf29ce484222325
+text 0 cbf29ce484222325
+INF DICT Indexed 9 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+INF DICT Indexed 5 entries (1 samples) from /dictionaries/Demo/test.syn in 0 ms
+ERR DICT Low heap for 6 byte headword
+requests 2 largest 6 peak 6 live 6
+apple fault 2 found 0 result 2 reads 16 bytes 56
+matched 0 cbf29ce484222325
+text 0 cbf29ce484222325
+INF DICT Indexed 9 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+INF DICT Indexed 5 entries (1 samples) from /dictionaries/Demo/test.syn in 0 ms
+requests 3 largest 6 peak 12 live 12
+apple fault 3 found 0 result 2 reads 21 bytes 68
+matched 5 f74a62a458befdbf6170706c65
+text 0 cbf29ce484222325
+INF DICT Indexed 9 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+INF DICT Indexed 5 entries (1 samples) from /dictionaries/Demo/test.syn in 0 ms
+requests 4 largest 57 peak 75 live 75
+alias fault 0 found 1 result 0 reads 136 bytes 324
+matched 5 509220bb65a646b7616c696173
+text 56 f9105567690f71f03c68323e6170706c653c2f68323e66697273743c68323e6170706c653c2f68323e6c6173743c68323e73746f72793c2f68323e73746f7279
+INF DICT Indexed 9 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+INF DICT Indexed 5 entries (1 samples) from /dictionaries/Demo/test.syn in 0 ms
+ERR DICT Low heap for 6 byte headword
+requests 1 largest 0 peak 0 live 0
+alias fault 1 found 0 result 2 reads 26 bytes 98
+matched 0 cbf29ce484222325
+text 0 cbf29ce484222325
+INF DICT Indexed 9 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+INF DICT Indexed 5 entries (1 samples) from /dictionaries/Demo/test.syn in 0 ms
+ERR DICT Low heap for 6 byte headword
+requests 2 largest 6 peak 6 live 6
+alias fault 2 found 0 result 2 reads 48 bytes 140
+matched 0 cbf29ce484222325
+text 0 cbf29ce484222325
+INF DICT Indexed 9 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+INF DICT Indexed 5 entries (1 samples) from /dictionaries/Demo/test.syn in 0 ms
+ERR DICT Low heap for 6 byte headword
+requests 3 largest 6 peak 12 live 12
+alias fault 3 found 0 result 2 reads 125 bytes 299
+matched 0 cbf29ce484222325
+text 0 cbf29ce484222325
+INF DICT Indexed 9 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+INF DICT Indexed 5 entries (1 samples) from /dictionaries/Demo/test.syn in 0 ms
+requests 4 largest 6 peak 18 live 18
+alias fault 4 found 0 result 2 reads 133 bytes 310
+matched 5 509220bb65a646b7616c696173
+text 0 cbf29ce484222325
+INF DICT Indexed 9 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+INF DICT Indexed 5 entries (1 samples) from /dictionaries/Demo/test.syn in 0 ms
+requests 0 largest 0 peak 0 live 0
+absent fault 0 found 0 result 1 reads 18 bytes 80
+matched 0 cbf29ce484222325
+text 0 cbf29ce484222325
+INF DICT Indexed 9 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+INF DICT Indexed 5 entries (1 samples) from /dictionaries/Demo/test.syn in 0 ms
+requests 1 largest 25 peak 25 live 0
+absent-longer-than-inline fault 0 found 0 result 1 reads 18 bytes 80
+matched 0 cbf29ce484222325
+text 0 cbf29ce484222325
+INF DICT Indexed 9 entries (1 samples) from /dictionaries/Demo/test.idx in 0 ms
+INF DICT Indexed 5 entries (1 samples) from /dictionaries/Demo/test.syn in 0 ms
+requests 1 largest 0 peak 0 live 0
+absent-longer-than-inline fault 1 found 0 result 2 reads 0 bytes 0
+matched 0 cbf29ce484222325
+text 0 cbf29ce484222325

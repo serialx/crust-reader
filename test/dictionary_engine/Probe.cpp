@@ -160,7 +160,45 @@ void compressedLookup() {
   lookup(dictionary, "cross");
   stored("/.crosspoint/dict.tmp");
 }
+void startRequests(size_t);
+size_t endRequests();
+
+void budgets() {
+  for (const std::string word : {"cross", "apple", "alias", "absent", "absent-longer-than-inline"}) {
+    size_t faults = 0;
+    for (size_t fault = 0; fault <= faults; ++fault) {
+      fixture(true);
+      if (word == "cross") {
+        files.erase("/dictionaries/Demo/test.dict");
+        files.erase("/dictionaries/Demo/test.syn");
+        std::string idx;
+        entry(idx, "cross", 510, 520);
+        put("/dictionaries/Demo/test.idx", idx);
+        put("/dictionaries/Demo/test.dict.dz", dictzip());
+      }
+      Dictionary dictionary;
+      assert(dictionary.open("Demo"));
+      assert(dictionary.buildIndex(nullptr, nullptr, nullptr));
+      DictionaryBuffer text;
+      std::string matched;
+      Dictionary::LookupResult result{};
+      readCalls = readBytes = 0;
+      startRequests(fault);
+      bool found = dictionary.lookup(word.c_str(), text, matched, &result);
+      auto requests = endRequests();
+      if (!fault) faults = requests;
+      printf("%s fault %zu found %d result %d reads %zu bytes %zu\n", word.c_str(), fault, found, int(result),
+             readCalls, readBytes);
+      bytes("matched", matched);
+      bytes("text", std::string(text.view()));
+    }
+  }
+}
 int main(int argc, char** argv) {
+  if (argc == 2 && std::string(argv[1]) == "--budgets") {
+    budgets();
+    return 0;
+  }
   if (argc == 2 && std::string(argv[1]) == "--short-stem") {
     fixture();
     std::string idx;

@@ -1,6 +1,6 @@
 #include "UiPlanMetrics.h"
 
-#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3) || defined(XP_HOME_BAND_TEST)
+#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && XP_FBF_COMPARE) || defined(XP_HOME_BAND_TEST)
 #include <Memory.h>
 #include <PreparedTextLines.h>
 

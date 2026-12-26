@@ -150,6 +150,12 @@ def frame(work, change=None):
     if change:
         name = next(name for name, text in shipping.items() if change[0] in text)
         shipping[name] = replace_once(shipping[name], *change)
+    # The copy cannot keep a pointer into the caller's title cut. Check it before use.
+    draw = "header(plan, command, clip, h, sample, Source::List)"
+    shipping["leaves.rs"] = replace_once(shipping["leaves.rs"], draw, "{ assert!(h.cut.is_null()); " + draw + " }")
+    # Stub the icon sink directly in this crate. The pixel suite checks the C++ target.
+    actions = re.search(r"    pub\(in crate::app\) fn xp_native_header_actions\([^)]+\);", shipping["leaves.rs"])[0]
+    shipping["leaves.rs"] = replace_once(shipping["leaves.rs"], actions, "") + "\nuse crate::native::xp_native_header_actions;\n"
     text = shipping["layered.rs"]
     for name, value in (("FRAME_BYTES", 248), ("FROZEN_BYTES", 76)):
         text = replace_once(text, f"const {name}: usize = {value};", f"const {name}: usize = 1024;")
@@ -161,7 +167,11 @@ def frame(work, change=None):
     for name in ("leaves.rs", "sleep_copy.rs"):
         (at / name).write_text(rename(shipping[name]))
     (work / "xp_ui").mkdir()
-    (work / "xp_ui/scene.rs").write_text((ROOT / "rust/crates/xp-ui/src/scene.rs").read_text())
+    ui = ROOT / "rust/crates/xp-ui/src"
+    for name in ("scene.rs", "header.rs", "header", "theme.rs", "network/wifi_resources"):
+        dst = work / "xp_ui" / name
+        dst.parent.mkdir(exist_ok=True)
+        dst.symlink_to(ui / name)
     (at / "progress.rs").write_text(re.sub(r"(?<![:\w])(xp_ui|xp_core)::", r"crate::\1::", (LIST / "progress.rs").read_text()))
     (at / "tests.rs").write_text((HERE / "frame_tests.rs").read_text())
     (work / "display_source.rs").write_text((SRC / "display/source.rs").read_text())
@@ -221,7 +231,7 @@ FRAME_FAULTS = (
     ("a page below that is not in the pixels", "ptr::copy_nonoverlapping(pixels, out, rows * BandGeometry::current().stride);", ""),
     ("a page below that costs no budget", ".checked_sub(below)", ".checked_sub(0)"),
     ("a page below that is always prepared", "if frozen.picture.all_prepared() {", "if true {"),
-    ("an unknown status that is read twice", "*sample = Some(status);", ""),
+    ("an unknown status that is read twice", "*reading = status(sample);", "*reading = status(&mut None);"),
     ("a mask with the clip of its box", "let clip = if scene_clip {", "let clip = if false {"),
     ("a sleep copy in the present orientation", "turn(copy.orientation);", ""),
     ("a sleep copy that stays turned", "    turn(current);\n", ""),

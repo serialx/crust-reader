@@ -345,48 +345,8 @@ import xp_native_dictionary_recording # Read the operation-scoped renderer plan 
 import xp_native_dictionary_labels_prepare # DICTIONARY-RESULT: A temporary dictionary widget layout owns all fallible line buffers.
 import xp_native_dictionary_labels_next # DICTIONARY-RESULT: Dictionary overlay preflight replays the same checked label layout in each strip.
 import xp_native_dictionary_labels_finish # DICTIONARY-RESULT: Release the dictionary widget layout before source installation.
-import xp_native_definition_band_begin # Borrows styled bytes from the locked slot and allocates the theme frame.
-import xp_native_definition_band_arena # The frame retains the decoded plain arena until drop.
-import xp_native_definition_band_prepare # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_font_glyph_miss DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_font_lookup DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_font_record_text DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_font_registry_provider DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_font_registry_query DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_font_registry_source DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_font_scanning DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_hal_clock_format DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_hal_clock_read DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_hal_power_battery DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_native_draw_pixels DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_native_resolve DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_native_width DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-owned xp_native_definition_band_prepare xp_sd_font_prewarm DICTIONARY-RESULT # Borrows the result slot and synthesizes a header with no sensor reads.
-import xp_native_definition_band_title # Paints the static SDK header into preflight scratch.
-owned xp_native_definition_band_title xp_font_glyph_miss DICTIONARY-RESULT # Paints the static SDK header into preflight scratch.
-owned xp_native_definition_band_title xp_font_lookup DICTIONARY-RESULT # Paints the static SDK header into preflight scratch.
-owned xp_native_definition_band_title xp_font_record_text DICTIONARY-RESULT # Paints the static SDK header into preflight scratch.
-owned xp_native_definition_band_title xp_font_registry_provider DICTIONARY-RESULT # Paints the static SDK header into preflight scratch.
-owned xp_native_definition_band_title xp_font_registry_query DICTIONARY-RESULT # Paints the static SDK header into preflight scratch.
-owned xp_native_definition_band_title xp_font_registry_source DICTIONARY-RESULT # Paints the static SDK header into preflight scratch.
-owned xp_native_definition_band_title xp_font_scanning DICTIONARY-RESULT # Paints the static SDK header into preflight scratch.
-owned xp_native_definition_band_title xp_native_draw_pixels DICTIONARY-RESULT # Paints the static SDK header into preflight scratch.
-owned xp_native_definition_band_title xp_native_resolve DICTIONARY-RESULT # Paints the static SDK header into preflight scratch.
-owned xp_native_definition_band_title xp_native_width DICTIONARY-RESULT # Paints the static SDK header into preflight scratch.
-owned xp_native_definition_band_title xp_sd_font_prewarm DICTIONARY-RESULT # Paints the static SDK header into preflight scratch.
-import xp_native_definition_band_battery # Paints the SDK battery icon without a label into committed scratch.
-owned xp_native_definition_band_battery xp_font_glyph_miss DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
-owned xp_native_definition_band_battery xp_font_lookup DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
-owned xp_native_definition_band_battery xp_font_record_text DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
-owned xp_native_definition_band_battery xp_font_registry_provider DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
-owned xp_native_definition_band_battery xp_font_registry_query DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
-owned xp_native_definition_band_battery xp_font_registry_source DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
-owned xp_native_definition_band_battery xp_font_scanning DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
-owned xp_native_definition_band_battery xp_native_draw_pixels DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
-owned xp_native_definition_band_battery xp_native_resolve DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
-owned xp_native_definition_band_battery xp_native_width DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
-owned xp_native_definition_band_battery xp_sd_font_prewarm DICTIONARY-RESULT # Paints the SDK battery icon without a label into committed scratch.
-import xp_native_definition_band_drop # Drops the temporary header and any owned plain line page.
+import xp_native_definition_band_begin # Borrow the page and the headword under the session lock.
+import xp_native_header_hit # Publish the physical Back area of a definition.
 # X3 Home and list presentation.
 rustslot Home.PresentationSource.replay xp_home_replay # Home lends the current receipt for each visit or capture under the render lock until forget or navigation handoff.
 import xp_native_bitmap_byte # Read one header byte of the BMP file with EOF preserved.
@@ -448,9 +408,6 @@ owned xp_native_viewer_prepare xp_native_resolve textm # Resolve a label font.
 owned xp_native_viewer_prepare xp_native_width textm # Measure the label.
 owned xp_native_viewer_prepare xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
 owned xp_native_viewer_prepare xp_i18n_get i18n # Resolve the frozen screen title before transfer.
-owned xp_native_definition_band_battery xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
-owned xp_native_definition_band_prepare xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
-owned xp_native_definition_band_title xp_book_bidi_should_shape DICTIONARY-RESULT # The shared header checks text shaping during capture.
 dispatch lists.detached.band root:Runtime.console_service|xp_native_sleep_capture _ZN20ListBandPresentation6Frozen4bandEPvii # Detached scenes supply logical rows to the serial payload and Quick Resume.
 owned Runtime.console_service xp_hal_power_lock power # A host-requested serial screenshot keeps the normal CPU clock while it redraws the source.
 owned Runtime.console_service xp_hal_power_unlock power # The scoped lock is released when the screenshot call returns.
@@ -520,7 +477,6 @@ callback xp_native_toolbar_prepare # Toolbar bindings last through geometry and 
 import xp_native_dialog_begin # Retire the completed dialog receipt before overwriting its layout.
 import xp_confirmation_freeze # Copy the Rust viewer scene and four labels synchronously into a native frame.
 rustslot Keyboard.PresentationSource.replay xp_keyboard_replay # The render lock pins the keyboard receipt through capture of its last image.
-import xp_native_definition_band_own_title # Detach the borrowed header title into the consumer before sleep teardown.
 import xp_native_screen_mark # Read the shared replay mark of a kept screen when Rust creates its owner.
 import xp_native_screen_keep # Give the renderer one counted Rust screen, or none after a refusal, under the render lock.
 rustslot HomeKept.OwnedPresentation.rows xp_home_kept_rows # The renderer or a popup holds a reference while the outgoing Home list is built again.
@@ -623,15 +579,6 @@ owned xp_home_mask xp_ui_plan_shape ui_plan # The bound renderer records geometr
 owned EPUB.paint_pixel xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned EPUB.render_physical_operation xp_ui_plan_clear ui_plan # The renderer records a native plane clear in painter order.
 owned Runtime.console_service xp_ui_plan_replay ui_plan # The presentation paints its immutable records into the supplied strip.
-owned xp_native_definition_band_battery xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned xp_native_definition_band_battery xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
-owned xp_native_definition_band_battery xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
-owned xp_native_definition_band_prepare xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned xp_native_definition_band_prepare xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
-owned xp_native_definition_band_prepare xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
-owned xp_native_definition_band_title xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned xp_native_definition_band_title xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
-owned xp_native_definition_band_title xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
 owned xp_confirmation_freeze xp_ui_plan_create ui_plan # The presenter creates its fallible operation before installation.
 owned xp_confirmation_freeze xp_ui_plan_drop ui_plan # The transfer owner releases the completed or refused operation.
 owned xp_confirmation_freeze xp_ui_plan_ready ui_plan # The presenter checks for refusal before installing the source.
@@ -767,8 +714,6 @@ import xp_sleep_sync_clippings # Native sleep record, credential flag or borrowe
 import xp_sleep_sync_clip_open # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
 import xp_sleep_sync_clip_close # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
-owned xp_native_definition_band_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
-owned xp_settings_shell_theme_reload xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_confirmation_freeze xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_confirmation_freeze xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_viewer_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
@@ -1032,49 +977,27 @@ owned xp_native_viewer_prepare xp_popup_record ui_plan # The Rust popup layer re
 owned xp_settings_shell_theme_reload xp_popup_submit ui_plan # The Rust popup layer owns every label and bar of a C++ caller.
 import xp_native_list_scope_begin # Send the renderer calls of one leaf into the plan of a Rust list, under the render lock.
 import xp_native_list_scope_end # Restore the clip and the recorder of the renderer after one leaf of a Rust list.
-import xp_native_list_header # Record the shared header of a Rust list. The operands end with the call.
+import xp_native_header_measure # Read physical font metrics while the renderer is recording.
+import xp_native_header_actions # Publish Back and draw the icons with the native renderer.
 import xp_native_list_style # Borrow screen width and installed theme kind under the render lock.
-owned xp_native_list_header xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned xp_native_list_header xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
-owned xp_native_list_header xp_font_lookup font # Read the glyph from the active font.
-owned xp_native_list_header xp_font_record_text font_runtime # Observe the text through the renderer font cache.
-owned xp_native_list_header xp_font_registry_provider font_registry # Borrow the current scaled native provider.
-owned xp_native_list_header xp_font_registry_query font_registry # Resolve font metrics.
-owned xp_native_list_header xp_font_registry_source font_registry # Bind the glyph source.
-owned xp_native_list_header xp_font_scanning font_runtime # Validate the current glyph target.
-owned xp_native_list_header xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
-owned xp_native_list_header xp_hal_clock_format clock # Format the visible header clock.
-owned xp_native_list_header xp_hal_clock_read clock # Capture the visible header clock.
-owned xp_native_list_header xp_hal_power_battery power # Capture the visible header battery value.
-owned xp_native_list_header xp_native_draw_pixels textm # Draw prepared label pixels.
-owned xp_native_list_header xp_native_resolve textm # Resolve a label font.
-owned xp_native_list_header xp_native_title_width textm # Measure a synchronous title prefix up to the first ink overflow.
-owned xp_native_list_header xp_native_width textm # Measure the label.
-owned xp_native_list_header xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
-owned xp_native_list_header xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned xp_native_list_header xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
-owned xp_native_list_header xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
-import xp_native_library_header # Record the Library or Home header with its sort arrows into a Rust list. The caller lends the title and the hit scratch for the call.
-owned xp_native_library_header xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
-owned xp_native_library_header xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
-owned xp_native_library_header xp_font_lookup font # Read the glyph from the active font.
-owned xp_native_library_header xp_font_record_text font_runtime # Observe the text through the renderer font cache.
-owned xp_native_library_header xp_font_registry_provider font_registry # Borrow the current scaled native provider.
-owned xp_native_library_header xp_font_registry_query font_registry # Resolve font metrics.
-owned xp_native_library_header xp_font_registry_source font_registry # Bind the glyph source.
-owned xp_native_library_header xp_font_scanning font_runtime # Validate the current glyph target.
-owned xp_native_library_header xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
-owned xp_native_library_header xp_hal_clock_format clock # Format the visible header clock.
-owned xp_native_library_header xp_hal_clock_read clock # Capture the visible header clock.
-owned xp_native_library_header xp_hal_power_battery power # Capture the visible header battery value.
-owned xp_native_library_header xp_native_draw_pixels textm # Draw prepared label pixels.
-owned xp_native_library_header xp_native_resolve textm # Resolve a label font.
-owned xp_native_library_header xp_native_width textm # Measure the label.
-owned xp_native_library_header xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
-owned xp_native_library_header xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
-owned xp_native_library_header xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned xp_native_library_header xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
-owned xp_native_library_header xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
+owned xp_native_header_measure xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
+owned xp_native_header_measure xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
+owned xp_native_header_measure xp_font_lookup font # Read the glyph from the active font.
+owned xp_native_header_measure xp_font_record_text font_runtime # Observe the text through the renderer font cache.
+owned xp_native_header_measure xp_font_registry_provider font_registry # Borrow the current scaled native provider.
+owned xp_native_header_measure xp_font_registry_query font_registry # Resolve font metrics.
+owned xp_native_header_measure xp_font_registry_source font_registry # Bind the glyph source.
+owned xp_native_header_measure xp_font_scanning font_runtime # Validate the current glyph target.
+owned xp_native_header_measure xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
+owned xp_native_header_measure xp_native_draw_pixels textm # Draw prepared label pixels.
+owned xp_native_header_measure xp_native_resolve textm # Resolve a label font.
+owned xp_native_header_measure xp_native_width textm # Measure the label.
+owned xp_native_header_measure xp_sd_font_prewarm font_sd # Validate SD font glyphs before installing the source.
+owned xp_native_header_measure xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
+owned xp_native_header_measure xp_ui_plan_text ui_plan # The font owner resolves packed placements into the active presentation.
+owned xp_native_header_measure xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
+owned xp_native_header_actions xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
+owned xp_native_header_actions xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
 import xp_native_list_status # Sample the battery and the clock for the header of a Rust list, under the render lock.
 owned xp_native_list_status xp_hal_clock_format clock # Format the visible header clock.
 owned xp_native_list_status xp_hal_clock_read clock # Capture the visible header clock.

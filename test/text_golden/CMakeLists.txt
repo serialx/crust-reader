@@ -89,11 +89,11 @@ add_test(NAME BootSplashPixels COMMAND BootSplashPixels)
 
 # The last native recorder of lists and simple screens, kept as the pixel oracle of the Rust screens.
 set(RECORDER ${REPO_ROOT}/test/replay_ownership/reference/recorder)
-add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/caption_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/list_leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/passive_metrics.inc ${CMAKE_CURRENT_BINARY_DIR}/caption_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/list_leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
   ${CMAKE_CURRENT_BINARY_DIR}/presentation_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/simple_owners.inc ${CMAKE_CURRENT_BINARY_DIR}/app_keyboard.inc ${CMAKE_CURRENT_BINARY_DIR}/splash_owner.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clock_methods.py ${REPO_ROOT}
           ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
-  DEPENDS clock_methods.py ${REPO_ROOT}/src/activities/RustHeader.cpp ${RECORDER}/components/ScreenHeaderBands.cpp ${RECORDER}/components/SimpleBands.cpp ${REPO_ROOT}/src/components/ListLeaves.cpp
+  DEPENDS clock_methods.py ListLeaves.inc ${REPO_ROOT}/src/activities/RustHeader.cpp ${RECORDER}/components/ScreenHeaderBands.cpp ${RECORDER}/components/SimpleBands.cpp ${REPO_ROOT}/src/components/ListLeaves.cpp
           ${THEME_ORACLE_INPUTS} ${REPO_ROOT}/test/keyboard_oracle/layout_instrument.py
           ${REPO_ROOT}/src/activities/util/KeyboardEntryActivity.cpp ${REPO_ROOT}/src/activities/util/KeyboardLayoutSet.h ${REPO_ROOT}/src/activities/RustActivityAdapter.cpp
           ${REPO_ROOT}/test/ui_settings/native_oracle/SettingsUiActivity.cpp.txt ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
@@ -133,12 +133,19 @@ add_custom_command(OUTPUT ${CAPTION_HOST}
   COMMAND ${XP_FFI_RUSTC} --edition 2021 --crate-type cdylib -O ${CMAKE_CURRENT_SOURCE_DIR}/caption.rs -o ${CAPTION_HOST}
   WORKING_DIRECTORY ${REPO_ROOT}/rust
   DEPENDS caption.rs ${UI_SRC}/theme.rs ${UI_SRC}/caption.rs ${UI_SRC}/scene.rs ${CAPTION_STORAGE})
-add_custom_target(CaptionHost DEPENDS ${CAPTION_HOST})
+set(PASSIVE_HOST ${CMAKE_CURRENT_BINARY_DIR}/passive)
+add_custom_command(OUTPUT ${PASSIVE_HOST}
+  COMMAND ${XP_FFI_RUSTC} --edition 2021 -O ${CMAKE_CURRENT_SOURCE_DIR}/passive.rs -o ${PASSIVE_HOST}
+  DEPENDS passive.rs ${UI_SRC}/header.rs ${UI_SRC}/header/passive.rs ${UI_SRC}/theme.rs ${UI_SRC}/scene.rs ${CAPTION_STORAGE})
+add_test(NAME RustPassivePixels COMMAND ${PASSIVE_HOST} $<TARGET_FILE:ThemeTextPixels>)
+add_custom_target(CaptionHost DEPENDS ${CAPTION_HOST} ${PASSIVE_HOST})
 add_dependencies(ThemeTextPixels CaptionHost)
 target_link_libraries(ThemeTextPixels PRIVATE xp_ffi_host TextBoardProfiles ${CAPTION_HOST})
 add_test(NAME RustCaptionPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/caption_pixels.py
   $<TARGET_FILE:ThemeTextPixels> rust-captions)
 add_test(NAME ThemeTextPixels COMMAND ThemeTextPixels)
+add_test(NAME HeaderFamilyPixels COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/ui_header/header_family.py
+  $<TARGET_FILE:ThemeTextPixels>)
 add_test(NAME ThemeCaptionPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/caption_pixels.py
   $<TARGET_FILE:ThemeTextPixels>)
 set(PSRAM_TEXT_PROFILES sticky xteink_x4_pro xteink_x4_classic metalio_eink4 m5stack_paper_mono eego_a4 picco)

@@ -1306,10 +1306,10 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         *out = dictionaryUiDefinitionLayout(*target);
         return headerBackHit;
       },
-      .child_definition_draw_header =
-          [](const XpDefinitionPayloadStorage* storage, XpUiRect bounds, int32_t page, int32_t pages) {
-            DefinitionPayload::get(storage).drawHeader(*target, bounds, page, pages);
-          },
+      .child_definition_headword = [](const XpDefinitionPayloadStorage* storage) -> XpAppText {
+        const auto* title = DefinitionPayload::get(storage).slots[0].headword.c_str();
+        return {reinterpret_cast<const uint8_t*>(title), strlen(title)};
+      },
       .child_definition_page_bytes = [](const XpDefinitionPayloadStorage* storage, int32_t page) -> XpAppText {
         const auto& payload = DefinitionPayload::get(storage);
         const auto& pages = payload.slots[0].pages.empty() ? payload.selectionPages : payload.slots[0].pages;

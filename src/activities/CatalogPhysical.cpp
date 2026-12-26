@@ -4,6 +4,7 @@
 // QR encoder and the buffered header, page icon and window refresh. No leaf
 // calls into Rust.
 #include <Arduino.h>
+#include <BoardConfig.h>
 #include <FreeInkUIIcon.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>

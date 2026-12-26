@@ -716,8 +716,8 @@ typedef struct XpEpubLeaves {
   // Returns the HeaderBackTapTarget hit for (x,y), recorded by the last header draw.
   // (-1,-1) means no query.
   uint8_t (*child_definition_layout)(XpUiDefinitionLayout* out, int32_t x, int32_t y);
-  void (*child_definition_draw_header)(const XpDefinitionPayloadStorage* storage, XpUiRect bounds, int32_t page,
-                                       int32_t pages);
+  // Borrow the header label under RenderLock for the buffered reader.
+  XpAppText (*child_definition_headword)(const XpDefinitionPayloadStorage* storage);
   // Borrow the validated styled arena under RenderLock. A plain definition has no arena.
   XpAppText (*child_definition_page_bytes)(const XpDefinitionPayloadStorage* storage, int32_t page);
 #ifdef XP_APP_TEST
@@ -1086,7 +1086,7 @@ XP_EPUB_LEAF_OFFSET(child_definition_payload_commit, 147);
 XP_EPUB_LEAF_OFFSET(child_definition_selection_view, 148);
 XP_EPUB_LEAF_OFFSET(child_definition_selection_release, 150);
 XP_EPUB_LEAF_OFFSET(child_definition_layout, 151);
-XP_EPUB_LEAF_OFFSET(child_definition_draw_header, 152);
+XP_EPUB_LEAF_OFFSET(child_definition_headword, 152);
 XP_EPUB_LEAF_OFFSET(child_definition_page_bytes, 153);
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(child_directional_hints, 154);

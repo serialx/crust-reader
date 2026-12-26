@@ -30,8 +30,9 @@ unsafe extern "C" fn settings(resolve: u8, out: *mut crate::app::epub::abi::XpEp
         (*out).font = 7;
     }
 }
-unsafe extern "C" fn header(_: *const PayloadStorage, _: Rect, _: i32, _: i32) {
+unsafe extern "C" fn headword(_: *const PayloadStorage) -> abi::Text {
     event("header");
+    abi::Text::from_bytes(b"Word")
 }
 unsafe extern "C" fn body(_: *const PayloadStorage, _: i32) -> abi::Text {
     assert!(SCANS.with(Cell::get));
@@ -106,7 +107,7 @@ fn render_publishes_before_refresh_and_drops_prewarm_after_both_scenes_or_reject
     let _serial = APP_LOCK.lock().unwrap();
     static PHYSICAL: DefinitionPhysical = {
         let mut p = physical();
-        p.draw_header = header;
+        p.headword = headword;
         p.page_bytes = body;
         p
     };

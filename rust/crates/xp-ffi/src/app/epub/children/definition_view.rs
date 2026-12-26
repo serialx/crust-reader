@@ -102,14 +102,26 @@ impl Drawing<'_> {
         let command = unsafe { &*command };
         let state = unsafe { &(*this.owner.frame.get()).state };
         match command.resource {
-            view::HEADER => unsafe {
-                (this.owner.physical.draw_header)(
-                    this.owner.payload.get(),
-                    command.rect,
-                    state.page,
-                    state.pages,
-                )
-            },
+            view::HEADER => {
+                // A resident display already froze this header with the page.
+                let _title = unsafe { (this.owner.physical.headword)(this.owner.payload.get()) };
+                #[cfg(not(any(test, feature = "app-test", feature = "band-only")))]
+                {
+                    use crate::app::header;
+                    let mut buf = [0; 16];
+                    let count =
+                        xp_ui::header::passive::page_counter(&mut buf, state.page, state.pages);
+                    if count.is_empty() {
+                        header::reader(command.rect, _title, false);
+                    } else {
+                        header::with_right_label(
+                            command.rect,
+                            _title,
+                            abi::Text::from_bytes(count),
+                        );
+                    }
+                }
+            }
             view::BODY => {
                 this.started.set(unsafe {
                     this.leaves

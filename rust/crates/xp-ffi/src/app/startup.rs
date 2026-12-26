@@ -22,16 +22,10 @@ use xp_ui::{
     scene::{Arena, Command, Refresh},
 };
 
-unsafe extern "C" {
-    static XP_BOOT_VERSION: *const u8;
-    static XP_BOOT_PRODUCT: *const u8;
-    safe fn xp_boot_panic() -> *const u8;
-    safe fn logStartupActivity(crash: bool, entering: bool);
-    fn xp_boot_forget(slot: *mut c_void);
-    safe fn xp_boot_failed() -> !;
-}
-
-use super::reader_layout::boot as screen_layout;
+use super::reader_layout::{
+    boot as screen_layout, logStartupActivity, xp_boot_failed, xp_boot_forget, xp_boot_panic,
+    XP_BOOT_PRODUCT, XP_BOOT_VERSION,
+};
 
 #[cfg(any(
     not(feature = "band-only"),

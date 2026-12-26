@@ -988,44 +988,35 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, path_mkdir) == leaf_index(54) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, native_path_hash) == leaf_index(55) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, heap_snapshot) == leaf_index(56) * pointer);
-    #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, radio_status) == leaf_index(57) * pointer);
-    #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, radio_before_build) == leaf_index(58) * pointer);
-    #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, radio_settle_start) == leaf_index(59) * pointer);
-    #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, radio_holds_heap) == leaf_index(60) * pointer);
-    #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, radio_after_paint) == leaf_index(61) * pointer);
-    #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, radio_switch_off) == leaf_index(62) * pointer);
-    #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, radio_request_connect) == leaf_index(63) * pointer);
-    #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, trusted_now) == leaf_index(64) * pointer);
-    #[cfg(not(feature = "app-test"))]
-    assert!(core::mem::offset_of!(XpEpubLeaves, time_services) == leaf_index(64) * pointer);
-    #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, trusted_sync) == leaf_index(65) * pointer);
-    #[cfg(not(feature = "app-test"))]
-    assert!(core::mem::offset_of!(XpEpubLeaves, time_start_sync) == leaf_index(65) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, wifi_connected) == leaf_index(66) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, wifi_disconnect) == leaf_index(67) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, restart_reader) == leaf_index(68) * pointer);
     #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, child_text_settings) == leaf_index(69) * pointer);
+    {
+        use core::mem::offset_of;
+        assert!(offset_of!(XpEpubLeaves, radio_status) == leaf_index(57) * pointer);
+        assert!(offset_of!(XpEpubLeaves, radio_before_build) == leaf_index(58) * pointer);
+        assert!(offset_of!(XpEpubLeaves, radio_settle_start) == leaf_index(59) * pointer);
+        assert!(offset_of!(XpEpubLeaves, radio_holds_heap) == leaf_index(60) * pointer);
+        assert!(offset_of!(XpEpubLeaves, radio_after_paint) == leaf_index(61) * pointer);
+        assert!(offset_of!(XpEpubLeaves, radio_switch_off) == leaf_index(62) * pointer);
+        assert!(offset_of!(XpEpubLeaves, radio_request_connect) == leaf_index(63) * pointer);
+        assert!(offset_of!(XpEpubLeaves, trusted_now) == leaf_index(64) * pointer);
+        assert!(offset_of!(XpEpubLeaves, trusted_sync) == leaf_index(65) * pointer);
+        assert!(offset_of!(XpEpubLeaves, child_text_settings) == leaf_index(69) * pointer);
+        assert!(offset_of!(XpEpubLeaves, selection_layout) == leaf_index(70) * pointer);
+        assert!(offset_of!(XpEpubLeaves, child_wifi) == leaf_index(71) * pointer);
+        assert!(offset_of!(XpEpubLeaves, child_sync) == leaf_index(72) * pointer);
+    }
     #[cfg(not(feature = "app-test"))]
-    assert!(core::mem::offset_of!(XpEpubLeaves, text_storage) == leaf_index(69) * pointer);
-    #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, selection_layout) == leaf_index(70) * pointer);
-
-    #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, child_wifi) == leaf_index(71) * pointer);
-    #[cfg(not(feature = "app-test"))]
-    assert!(core::mem::offset_of!(XpEpubLeaves, sync_disable_sleep) == leaf_index(72) * pointer);
-    #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, child_sync) == leaf_index(72) * pointer);
+    {
+        assert!(core::mem::offset_of!(XpEpubLeaves, time_services) == leaf_index(64) * pointer);
+        assert!(core::mem::offset_of!(XpEpubLeaves, time_start_sync) == leaf_index(65) * pointer);
+        assert!(core::mem::offset_of!(XpEpubLeaves, text_storage) == leaf_index(69) * pointer);
+        assert!(
+            core::mem::offset_of!(XpEpubLeaves, sync_disable_sleep) == leaf_index(72) * pointer
+        );
+    }
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_open) == leaf_index(73) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_close) == leaf_index(74) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_active) == leaf_index(75) * pointer);

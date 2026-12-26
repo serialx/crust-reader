@@ -1,4 +1,4 @@
-// SAFETY(unsafe_code): Native renderer queries return only fixed-width values.
+// SAFETY(unsafe_code): Startup borrows static labels. Measurements return only scalar values.
 //! Sample the installed theme and renderer at the point of use. Only KOReader
 //! publishes shared tokens. Its reservation call publishes without measuring.
 use super::theme_tokens::refresh;
@@ -71,9 +71,16 @@ struct FileArea {
     extensions: bool,
 }
 
-// SAFETY: Each leaf returns values under the caller's render lock. No geometry
-// or pointer is kept between calls.
+// SAFETY: StartupResources owns the static labels and the display receipt.
+// Renderer queries copy values under the caller's lock and keep no pointers.
 unsafe extern "C" {
+    pub(super) static XP_BOOT_VERSION: *const u8;
+    pub(super) static XP_BOOT_PRODUCT: *const u8;
+    pub(super) safe fn xp_boot_panic() -> *const u8;
+    pub(super) safe fn logStartupActivity(crash: bool, entering: bool);
+    pub(super) fn xp_boot_forget(slot: *mut core::ffi::c_void);
+    pub(super) safe fn xp_boot_failed() -> !;
+
     safe fn xp_reader_view() -> View;
     safe fn xp_reader_rect(header: bool) -> Rect;
     safe fn xp_reader_insets() -> Insets;

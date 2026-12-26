@@ -84,6 +84,7 @@ pub unsafe extern "C" fn xp_session_read(bytes: Text, out: &mut Line) -> bool {
     out.start.checked_add(i64::from(out.seconds)).is_some()
 }
 
+#[cfg(feature = "app-test")]
 #[no_mangle]
 pub unsafe extern "C" fn xp_session_encode(
     out: *mut u8,
@@ -94,8 +95,29 @@ pub unsafe extern "C" fn xp_session_encode(
     from: u16,
     to: u16,
 ) -> usize {
+    // SAFETY: the frozen native writer lends disjoint initialized inputs and writable output.
+    unsafe {
+        encode_line(
+            core::slice::from_raw_parts_mut(out, size),
+            line,
+            path.bytes().unwrap_or_default(),
+            title.bytes().unwrap_or_default(),
+            from,
+            to,
+        )
+    }
+}
+
+pub(super) fn encode_line(
+    out: &mut [u8],
+    line: &Line,
+    path: &[u8],
+    title: &[u8],
+    from: u16,
+    to: u16,
+) -> usize {
     let mut w = Output {
-        bytes: core::slice::from_raw_parts_mut(out, size),
+        bytes: out,
         used: 0,
     };
     let mut encode = || -> fmt::Result {
@@ -106,10 +128,10 @@ pub unsafe extern "C" fn xp_session_encode(
             ",\"start\":{},\"secs\":{},\"tz\":{},\"from\":{},\"to\":{},\"title\":",
             line.start, line.seconds, line.zone, from, to
         )?;
-        w.string(title.bytes().unwrap_or_default())?;
-        if path.len != 0 {
+        w.string(title)?;
+        if !path.is_empty() {
             w.put(br#","path":"#)?;
-            w.string(path.bytes().unwrap_or_default())?;
+            w.string(path)?;
         }
         if line.chip {
             w.put(br#","clk":1"#)?;

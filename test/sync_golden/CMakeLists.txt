@@ -2,12 +2,12 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(SYNC_JSON_DIR "${XP_TEST_ARDUINOJSON_SRC}" CACHE PATH "ArduinoJson headers for sync oracle")
   if(EXISTS "${SYNC_JSON_DIR}/ArduinoJson.h")
     add_executable(SyncOracle Oracle.cpp Wire.cpp
-      ${REPO_ROOT}/lib/KOReaderSync/ChapterXPathResolver.cpp
+      ${REPO_ROOT}/test/sync_golden/legacy/ChapterXPathResolver.cpp
       ${REPO_ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp
-      ${REPO_ROOT}/lib/KOReaderSync/KOReaderDocumentId.cpp
+      ${REPO_ROOT}/test/sync_golden/legacy/KOReaderDocumentId.cpp
       ${REPO_ROOT}/lib/KOReaderSync/KOReaderSyncClient.cpp
-      ${REPO_ROOT}/lib/KOReaderSync/ProgressMapper.cpp
-      ${REPO_ROOT}/lib/KOReaderSync/ProgressComparison.cpp
+      ${REPO_ROOT}/test/sync_golden/legacy/ProgressMapper.cpp
+      ${REPO_ROOT}/test/sync_golden/legacy/ProgressComparison.cpp
       ${REPO_ROOT}/lib/Utf8/Utf8.cpp
       ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
       ${REPO_ROOT}/lib/expat/ExpatErrors.cpp)
@@ -20,8 +20,8 @@ if(APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_options(SyncOracle PRIVATE -Wno-deprecated-declarations)
     target_link_libraries(SyncOracle PRIVATE crosspoint_test_common)
     add_executable(SyncReverseOracle ReverseOracle.cpp
-      ${REPO_ROOT}/lib/KOReaderSync/ProgressMapper.cpp
-      ${REPO_ROOT}/lib/KOReaderSync/ChapterXPathResolver.cpp
+      ${REPO_ROOT}/test/sync_golden/legacy/ProgressMapper.cpp
+      ${REPO_ROOT}/test/sync_golden/legacy/ChapterXPathResolver.cpp
       ${REPO_ROOT}/lib/Utf8/Utf8.cpp
       ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
       ${REPO_ROOT}/lib/expat/ExpatErrors.cpp)

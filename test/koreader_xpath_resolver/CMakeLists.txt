@@ -1,7 +1,7 @@
 add_executable(KOReaderXPathResolverTest
   KOReaderXPathResolverTest.cpp
   XPathParserFailureTest.cpp
-  ${REPO_ROOT}/lib/KOReaderSync/ChapterXPathResolver.cpp
+  ${REPO_ROOT}/test/sync_golden/legacy/ChapterXPathResolver.cpp
   ${REPO_ROOT}/lib/Utf8/Utf8.cpp
   ${REPO_ROOT}/lib/expat/ExpatErrors.cpp
 )
@@ -28,7 +28,7 @@ gtest_discover_tests(KOReaderXPathResolverTest)
 
 add_executable(XPathOracle
   XPathOracle.cpp
-  ${REPO_ROOT}/lib/KOReaderSync/ChapterXPathResolver.cpp
+  ${REPO_ROOT}/test/sync_golden/legacy/ChapterXPathResolver.cpp
   ${REPO_ROOT}/lib/Utf8/Utf8.cpp
   ${REPO_ROOT}/lib/expat/ExpatErrors.cpp
 )

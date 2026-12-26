@@ -7,10 +7,10 @@ use core::{fmt::Write, mem::MaybeUninit};
 const BATCH: usize = 20;
 const STATE: &core::ffi::CStr = c"/.crosspoint/reading_sessions_sync.json";
 
-fn trusted() -> i64 {
+pub(super) fn trusted() -> i64 {
     unsafe { time::xp_hal_time_now((IO.time)()) }
 }
-fn chip() -> Option<i64> {
+pub(super) fn chip() -> Option<i64> {
     let mut services = MaybeUninit::uninit();
     let mut utc = 0;
     // Same cached RTC sample, including the freshness guard in HalClock::utcNow.

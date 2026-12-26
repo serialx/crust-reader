@@ -13,6 +13,7 @@ use core::{
 use xp_core::sync::json::Model;
 use xp_core::sync::{credentials, mapping::Span};
 
+pub(super) mod history;
 mod sessions;
 type Ptr = *mut c_void;
 const CAPACITY: usize = 32 * 1024;

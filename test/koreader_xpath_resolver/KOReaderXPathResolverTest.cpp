@@ -1,4 +1,4 @@
-#include <KOReaderXPath.h>
+#include "../sync_golden/legacy/KOReaderXPath.h"
 #include <gtest/gtest.h>
 
 #include <memory>

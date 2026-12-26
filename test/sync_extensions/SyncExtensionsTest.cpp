@@ -14,6 +14,7 @@
 #include <cassert>
 #include <cstdio>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "sync/BookmarkSync.h"
@@ -51,6 +52,17 @@ int fake::push(const std::string& body) {
 std::string KOReaderDocumentId::calculate(const std::string&) { return "binary-id"; }
 std::string KOReaderDocumentId::calculateFromFilename(const std::string&) { return "filename-id"; }
 
+extern "C" int64_t xp_test_history_clock(bool*);
+extern "C" bool xp_test_history_append(XpAppText, XpAppText, XpAppText, int64_t, bool, uint32_t, uint16_t, uint16_t);
+int64_t readingSessionLog::clockNow(bool* chip) { return xp_test_history_clock(chip); }
+bool readingSessionLog::append(const std::string& doc, const std::string& path, const std::string& title, int64_t start,
+                               bool chip, uint32_t seconds, uint16_t from, uint16_t to) {
+  return xp_test_history_append(syncText(doc), syncText(path), syncText(title), start, chip, seconds, from, to);
+}
+
+namespace legacy {
+bool append(const std::string&, const std::string&, const std::string&, int64_t, bool, uint32_t, uint16_t, uint16_t);
+}
 namespace {
 constexpr const char* book = "/book.epub";
 const std::string document(32, 'a');
@@ -62,6 +74,31 @@ size_t acceptedCount(const std::string& body) {
   return doc["items"].size();
 }
 
+void compareHistory() {
+  constexpr auto log = "/.crosspoint/reading_sessions.jsonl";
+  for (size_t n : {0u, 1u, 79u, 80u, 81u, 256u, 512u, 900u}) {
+    for (int fault = 0; fault < 6; fault++) {
+      const auto trial = [&](auto append) {
+        fake::reset();
+        fake::add(log, fault == 0 ? "complete\n" : "partial");
+        if (fault == 2) fake::failOpen = 0;
+        if (fault == 3) fake::failRead = 0;
+        if (fault == 4) fake::shortWrite = 7;
+        if (fault == 5) fake::failWrite = 0;
+        const auto ok =
+            append(document, std::string(n, 'p'), std::string(n, 'q') + "한글", 1700000000, n % 2, 60, 1, 9999);
+        const auto& bytes = fake::files.at(log)->bytes;
+        return std::tuple(ok, std::string(bytes.begin(), bytes.end()), fake::writesByPath[log]);
+      };
+      const auto original = trial(legacy::append);
+      const auto candidate = trial(readingSessionLog::append);
+      assert(original == candidate);
+      assert(std::get<0>(candidate) == (fault < 2));
+      if (fault >= 2) assert(std::get<1>(candidate) == "partial");
+    }
+  }
+  fake::reset();
+}
 void sessionsUploadOnce() {
   fake::reset();
   uploads.clear();
@@ -502,6 +539,7 @@ int main() {
   engineGatesEveryUpload();
   bookmarkEdits();
   bookmarkDeletionAfterAccountSwitch();
+  compareHistory();
   sessionsUploadOnce();
   historyAccountReplay();
   sleepIsolation();

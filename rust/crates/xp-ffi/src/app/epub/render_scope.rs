@@ -188,13 +188,7 @@ impl EpubSession {
         #[cfg(feature = "app-test")]
         let (epoch, chip) = (unsafe { super::persistence::now(self.leaves) }, false);
         #[cfg(not(feature = "app-test"))]
-        let (epoch, chip) = {
-            unsafe extern "C" {
-                fn xp_reader_clock(chip: *mut bool) -> i64;
-            }
-            let mut chip = false;
-            (unsafe { xp_reader_clock(&mut chip) }, chip)
-        };
+        let (epoch, chip) = crate::app::exchange::history::clock();
         let progress = self.progress_basis_points();
         if progress < 0 {
             return;

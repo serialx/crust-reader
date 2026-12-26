@@ -22,7 +22,7 @@ with zipfile.ZipFile(book, 'w') as z:
     z.writestr('package.opf', '<package><metadata><title>Test</title></metadata><manifest><item id="c" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>')
     z.writestr('chapter.xhtml', '<p>Still here</p>')
 (a.build / 'BookData.inc').write_text(','.join(map(str, book.getvalue())))
-sources = [HERE / 'Oracle.cpp', HERE / 'ManualSync.cpp', HERE / 'SyncSettings.cpp', ROOT / 'src/activities/reader/RustReaderDocument.cpp', ROOT / 'lib/KOReaderSync/KOReaderDocumentId.cpp', ROOT / 'test/cmake/xp_ffi_host.cpp']
+sources = [HERE / 'Oracle.cpp', HERE / 'ManualSync.cpp', HERE / 'SyncSettings.cpp', ROOT / 'src/activities/reader/RustReaderDocument.cpp', ROOT / 'test/sync_golden/legacy/KOReaderDocumentId.cpp', ROOT / 'test/cmake/xp_ffi_host.cpp']
 crypto = [] if sys.platform == 'darwin' else ['-lcrypto']
 # ManualSync initializes the app, including the network modes. None of
 # these device calls can be reached by a document or manual sync test.

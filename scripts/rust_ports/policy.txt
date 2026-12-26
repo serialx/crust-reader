@@ -573,13 +573,9 @@ import xp_ko_send # Synchronous KOSync SDK POST or PUT. No retained Rust spans o
 import xp_ko_response # Synchronous KOSync SDK response view. No retained Rust spans or callbacks.
 import xp_ko_end # Synchronous KOSync socket close. No retained Rust spans or callbacks.
 import xp_ko_log # Synchronous KOSync diagnostic. No retained Rust spans or callbacks.
-import xp_reader_clock # Session timestamps borrow one bool out-parameter and the existing HAL clocks synchronously.
-import xp_reader_history # The history append borrows path and title only until return. No callbacks or retained pointers.
-physical xp_reader_clock xp_hal_clock_read xp_hal_time_now # The same RTC and trusted time sources used by the native readers.
-owned xp_reader_history xp_session_encode sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
-owned xp_reader_history xp_sync_filename sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
-owned xp_reader_history xp_sync_samples sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
-owned xp_reader_history xp_utf8_safe_truncate sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
+import xp_history_filename # Borrow the match method from the credential store.
+import xp_history_zone # Read the UTC offset at the recorded start time.
+import xp_history_write # One synchronous append with a spare byte for a torn line. No retained pointer.
 import xp_bookmark_digest # Hash one borrowed XPath into a fixed 16-byte identifier without retaining it.
 import XP_SLEEP_SYNC # Stage native progress records, read settings and the bounded sidecar, lend the document and clipping transport. No Rust targets.
 import xp_reader_sleep_enabled # Read the sleep sync opt-in and credential presence before the reader exits. No callbacks.

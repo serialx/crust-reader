@@ -460,9 +460,8 @@ extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[23] = {};
 extern __attribute__((weak)) const uintptr_t XP_OPDS_HTTP[6] = {};
 extern __attribute__((weak)) const uintptr_t XP_OPDS_STORES[15] = {};
 __attribute__((weak)) uint32_t xp_reader_sync_request(void*, uint8_t, bool) { std::abort(); }
-__attribute__((weak)) int64_t xp_reader_clock(bool*) { std::abort(); }
-__attribute__((weak)) void xp_reader_history(XpAppText, XpAppText, int64_t, bool, uint32_t, uint16_t, uint16_t) {
-  std::abort();
-}
+__attribute__((weak)) bool xp_history_filename() { std::abort(); }
+__attribute__((weak)) int32_t xp_history_zone(int64_t) { std::abort(); }
+__attribute__((weak)) bool xp_history_write(uint8_t*, size_t) { std::abort(); }
 __attribute__((weak)) bool xp_reader_sleep_enabled() { std::abort(); }
 }

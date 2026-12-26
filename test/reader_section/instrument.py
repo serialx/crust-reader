@@ -113,6 +113,8 @@ def main():
     write_changed(destination / 'rust' / READER / 'observer.rs', OBSERVER.encode())
     # Cargo's existing i18n build script resolves these outside the Rust workspace.
     inputs = {repo / 'scripts/gen_i18n.py', *(repo / 'lib/I18n/translations').rglob('*')}
+    # app-test path modules also live outside rust/. Keep them in the input manifest.
+    inputs.update((repo / 'test').rglob('*.rs'))
     # Preserve the generator's source scan, including XP_I18N_STRIP_UNUSED builds.
     for directory in ('src', 'lib'):
         inputs.update(p for p in (repo / directory).rglob('*') if p.suffix in ('.cpp', '.h', '.c', '.rs'))

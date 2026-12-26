@@ -16,7 +16,7 @@ def check(output):
         work = Path(directory)
         copied = work / 'rust'
         shutil.copytree(ROOT / 'rust', copied, ignore=shutil.ignore_patterns('target', '__pycache__'))
-        for name in ('scripts', 'lib', 'src'):
+        for name in ('scripts', 'lib', 'src', 'test'):
             (work / name).symlink_to(ROOT / name, target_is_directory=True)
         results = []
         for mode, features in [('shipping-strips-off', 'sd-font-catalog'),
@@ -54,7 +54,7 @@ def check(output):
                 else:
                     assert result.returncode != 0 and len(errors) == 1, (mode, 'resource loan survived unlock', errors)
                     error = errors[0]
-                    assert error['code']['code'] == 'E0505', error
+                    assert (error.get('code') or {}).get('code') == 'E0505', error
                     assert error['message'] == 'cannot move out of `access` because it is borrowed', error
                     spans = error['spans']
                     assert all(span['file_name'].endswith('/app/epub/guarded.rs') for span in spans)

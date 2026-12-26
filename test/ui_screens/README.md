@@ -966,7 +966,8 @@ python3 test/ui_screens/network_heap.py sync/x3-o0-d0-notes --parent OLD --candi
 Use the [paired heap rules](../../.agents/rules/testing-debugging.md#network-heap-comparisons)
 for the tier. Omit `--heap` for a base repeat without allocation tracing.
 The runner binds its scripted service to `127.0.0.1` and uses a synthetic
-account. QEMU's restricted network forwards only that port. A bodyless
+account. Keep `restrict=on` even for uploads so that only the loopback
+port is reachable and background time sync cannot change the guest clock. A bodyless
 exchange can use `guest-http`. Uploads and a deliberately unanswered request
 need the TCP relay (`nc` on PATH). The input book gets a fixed FAT date
 before boot because that date contributes to the cache path.
@@ -980,8 +981,15 @@ and dictionary history with a missing file or an incomplete tail.
 Keep `result.json`, `requests.json`, `card/` (numbered in raw file-map order),
 `panel.trace` and `run/` beside `compared.json`. Compare screenshot pixels,
 controller refresh records and counts, ordered HTTP calls including headers
-and bodies, and every card file path and content digest. Only these generated
-fields vary by contract on the base image `fd624d61d`.
+and bodies, and every card file path and content digest.
+
+One guard is weaker. On `fd624d61d`, automatic `device-ahead` sometimes draws
+one fewer KOReaderSync frame. Check each side for 31 or 32 refreshes and
+4 or 5 KOReaderSync paints (`counts.json`). Retain the raw trace and compare
+the final pixels, requests and files strictly. Manual `push` and all other
+guards compare the entire refresh sequence.
+
+Only these generated fields vary by contract on the base image `fd624d61d`.
 
 | Case | Fields checked before substitution | Source |
 | --- | --- | --- |

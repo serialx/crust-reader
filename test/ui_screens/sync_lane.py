@@ -396,6 +396,17 @@ def compared(out):
             raise ValueError('Card digest mismatch for ' + path)
         return raw
 
+    if case == 'device-ahead':
+        # The base can coalesce a paint after the PUT. Keep both counts and the full
+        # trace in the raw evidence, and enforce their observed ranges on each side.
+        log = (out / 'run/log.txt').read_text(errors='replace')
+        paints = log.count('[FBF] KOReaderSync bands=')
+        pixels, refreshes = result['shots']['end']
+        if refreshes != len(result['modes']) or refreshes not in (31, 32) or paints not in (4, 5):
+            raise ValueError(f'Unexpected device-ahead counts: {refreshes} refreshes, {paints} paints')
+        capture.save(out / 'counts.json', dict(refreshes=refreshes, paints=paints))
+        result = dict(case=case, pixels=pixels, calls=calls, files=files)
+
     if case in ('vocabulary', 'recover', 'notes', 'sleep'):
         rows = capture.records(out / 'run/run.jsonl')
         end, = [r['guest_ms'] for r in rows if r.get('step') == 'mark' and r['name'] == 'end']

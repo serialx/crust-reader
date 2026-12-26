@@ -149,6 +149,24 @@ class ContractTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Timestamp'):
             self.notes()
 
+    def test_automatic_device_ahead_counts(self):
+        def record(refreshes, paints):
+            (self.out / 'run/log.txt').write_text('[FBF] KOReaderSync bands=14\n' * paints)
+            sample = dict(case='device-ahead', shots={'end': ['pixels', refreshes]},
+                          modes=['fast'] * refreshes, files={'progress': 'digest'}, calls=[{'body': 'put'}])
+            lane.capture.save(self.out / 'result.json', sample)
+            return lane.compared(self.out)
+
+        reference = record(31, 4)
+        lane.compare(reference, record(32, 5))
+        self.assertEqual(len(json.loads((self.out / 'result.json').read_text())['modes']), 32)
+        for field in ('pixels', 'files', 'calls'):
+            with self.assertRaisesRegex(ValueError, field):
+                lane.compare(reference, dict(record(32, 5), **{field: 'changed'}))
+        for counts in [(30, 4), (33, 5), (31, 3), (32, 6)]:
+            with self.assertRaisesRegex(ValueError, 'Unexpected device-ahead counts'):
+                record(*counts)
+
     def test_history_keeps_prior_bytes(self):
         def history(prior):
             dest = self.out / 'card/0'

@@ -43,7 +43,7 @@
   "sync/x3-o0-d0-pull": "Compare pull reader pictures, refreshes, HTTP requests and card files.",
   "sync/x3-o0-d0-push": "Compare push reader pictures, refreshes, HTTP requests and card files.",
   "sync/x3-o0-d0-server-ahead": "Compare server-ahead reader pictures, refreshes, HTTP requests and card files.",
-  "sync/x3-o0-d0-device-ahead": "Compare device-ahead reader pictures, refreshes, HTTP requests and card files.",
+  "sync/x3-o0-d0-device-ahead": "Compare final pixels, requests and files. Accept 31 or 32 refreshes and 4 or 5 KOReaderSync paints on each side.",
   "sync/x3-o0-d0-unauthorized": "Compare unauthorized reader pictures, refreshes, HTTP requests and card files.",
   "sync/x3-o0-d0-server-error": "Compare server-error reader pictures, refreshes, HTTP requests and card files.",
   "sync/x3-o0-d0-truncated": "Compare truncated reader pictures, refreshes, HTTP requests and card files.",

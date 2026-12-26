@@ -434,27 +434,40 @@ unsafe fn convert_files(files: Raw, kind: u32, width: i32, height: i32) -> bool 
         kind,
         width,
         height,
-        crate::png::xp_png_scratch_size(),
+        xp_core::png::scratch_size(),
     ) {
         return false;
     }
     // Begin initialized exactly the services for this image kind. Finish closes
     // JPEGDEC or releases scratch after the last borrowed row, even on failure.
+    // SAFETY: begin lends these records and disjoint PNG scratch until finish.
     let ok = match kind {
-        1 => crate::assets::xp_assets_jpeg_bmp(
+        _ if codec.config.is_null() || codec.input.is_null() => false,
+        1 => crate::assets::jpeg_bmp(
             codec.width,
             codec.height,
             codec.progressive,
-            codec.config.cast(),
-            codec.input.cast(),
+            &*codec.config.cast(),
+            &*codec.input.cast(),
         ),
-        2 => crate::png::xp_png_bmp(
-            codec.input.cast(),
-            codec.config.cast(),
-            codec.scratch,
-            codec.length,
+        2 => {
+            let scratch = if codec.scratch.is_null() || codec.length > isize::MAX as usize {
+                None
+            } else {
+                Some(core::slice::from_raw_parts_mut(codec.scratch, codec.length))
+            };
+            crate::png::to_bmp(
+                &*codec.input.cast(),
+                &*codec.config.cast(),
+                scratch,
+                codec.length,
+            )
+        }
+        3 if !codec.output.is_null() => crate::gif::to_bmp(
+            &*codec.input.cast(),
+            &*codec.config.cast(),
+            &*codec.output.cast(),
         ),
-        3 => crate::gif::xp_gif_bmp(codec.input.cast(), codec.config.cast(), codec.output.cast()),
         _ => false,
     };
     (io.finish)(ptr, kind, ok);

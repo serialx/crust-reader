@@ -202,6 +202,11 @@ pub unsafe extern "C" fn xp_gif_bmp(
     if input.is_null() || config.is_null() || output.is_null() {
         return false;
     }
+    // SAFETY: the three non-null records are valid for the synchronous call.
+    to_bmp(&*input, &*config, &*output)
+}
+
+pub(crate) fn to_bmp(input: &Input, config: &bmp::Config, output: &Output) -> bool {
     let mut input = *input;
     let mut info = Info::default();
     if !gif::inspect(&mut input, &mut info) {

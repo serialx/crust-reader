@@ -80,9 +80,19 @@ pub unsafe extern "C" fn xp_assets_jpeg_bmp(
     if config.is_null() || services.is_null() {
         return false;
     }
-    let mut services = unsafe { *services };
-    let Some(converter) = Converter::new(sw, sh, progressive, unsafe { *config }, &mut services)
-    else {
+    // SAFETY: the caller lends both initialized records until decode returns.
+    unsafe { jpeg_bmp(sw, sh, progressive, &*config, &*services) }
+}
+
+pub(crate) fn jpeg_bmp(
+    sw: i32,
+    sh: i32,
+    progressive: bool,
+    config: &Config,
+    services: &JpegServices,
+) -> bool {
+    let mut services = *services;
+    let Some(converter) = Converter::new(sw, sh, progressive, *config, &mut services) else {
         return false;
     };
     let mut state = Decode {
@@ -90,6 +100,7 @@ pub unsafe extern "C" fn xp_assets_jpeg_bmp(
         services,
         failed: false,
     };
+    // SAFETY: the native decoder only borrows state during this synchronous call.
     if !unsafe { (services.decode)(services.context, (&mut state as *mut Decode).cast(), block) }
         || state.failed
     {

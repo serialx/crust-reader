@@ -54,7 +54,7 @@ unsafe fn open(io: &Open, request: &Request) -> bool {
     }
     let mut file = MaybeUninit::uninit();
     let facts = if (io.ifo)(io.context, file.as_mut_ptr()) {
-        let facts = engine::xp_dictionary_ifo(file.as_ptr());
+        let facts = engine::xp_dictionary_ifo(file.assume_init_ref());
         (io.close_ifo)(io.context);
         facts
     } else {

@@ -19,8 +19,7 @@ int main() {
     std::array<uint8_t, 4098> guard;
     guard.fill(0xa5);
     XpDictionaryScan scan{};
-    assert(xp_dictionary_scan(&src, &dst, 0x58444951, 8, guard.data() + 1, capacity, nullptr, nullptr, &scan) ==
-           XP_DICTIONARY_SCAN_OK);
+    assert(xp_dictionary_scan(&src, &dst, 0x58444951, 8, guard.data() + 1, capacity, &scan) == XP_DICTIONARY_SCAN_OK);
     assert(scan.entryCount == 600 && scan.sampleCount == 3 && scan.position == source.size());
     assert(guard.front() == 0xa5 && guard[capacity + 1] == 0xa5);
     if (expected.empty()) expected = files["output"].bytes;

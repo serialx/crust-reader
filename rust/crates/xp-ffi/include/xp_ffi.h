@@ -2471,7 +2471,7 @@ typedef struct {
 // Scratch holds bufferBytes initialized writable bytes, bufferBytes > 0. Returns XP_DICTIONARY_SCAN_*.
 // Sidecars always use XP_DICTIONARY_SAMPLE_INTERVAL; suffix is 8 for .idx or 4 for .syn.
 uint8_t xp_dictionary_scan(const XpDictionaryFile*, const XpDictionaryFile*, uint32_t, uint32_t, uint8_t*,
-                           size_t bufferBytes, void*, void (*)(void*), XpDictionaryScan*);
+                           size_t bufferBytes, XpDictionaryScan*);
 void xp_dictionary_clean_bounds(uint8_t*, size_t, size_t*, size_t*);
 #endif
 typedef struct {

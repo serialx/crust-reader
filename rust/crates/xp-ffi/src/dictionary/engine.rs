@@ -1,6 +1,8 @@
 use super::{abi::*, File};
 #[cfg(feature = "app-test")]
-use core::{ffi::c_void, slice};
+#[path = "../../../../test/dictionary_engine/engine.rs"]
+mod probes;
+
 pub(super) struct Header {
     pub(super) samples: u32,
     pub(super) source_size: u32,
@@ -105,40 +107,6 @@ pub struct Scan {
     entries: u32,
     position: u32,
 }
-#[cfg(feature = "app-test")]
-/// # Safety
-/// File descriptors are live, buffer holds buffer_bytes initialized writable bytes (buffer_bytes > 0), callbacks borrow their context.
-#[no_mangle]
-pub unsafe extern "C" fn xp_dictionary_scan(
-    src: *const File,
-    out: *const File,
-    magic: u32,
-    suffix: u32,
-    buffer: *mut u8,
-    buffer_bytes: usize,
-    ctx: *mut c_void,
-    yield_fn: Option<unsafe extern "C" fn(*mut c_void)>,
-    result: *mut Scan,
-) -> u8 {
-    // SAFETY: the capacity oracle supplies distinct descriptors, output and scratch,
-    // and its yield context stays live until the scan returns.
-    unsafe {
-        scan(
-            &*src,
-            &*out,
-            magic,
-            suffix,
-            slice::from_raw_parts_mut(buffer, buffer_bytes),
-            || {
-                if let Some(f) = yield_fn {
-                    f(ctx);
-                }
-            },
-            &mut *result,
-        )
-    }
-}
-
 pub(super) fn scan(
     src: &File,
     out: &File,
@@ -332,22 +300,6 @@ pub(super) fn search(
     }
     failed
 }
-/// # Safety
-/// Host oracle lends writable input and disjoint output offsets.
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_dictionary_clean_bounds(
-    data: *mut u8,
-    len: usize,
-    start: *mut usize,
-    end: *mut usize,
-) {
-    // SAFETY: the host owns the slice and both outputs for this call.
-    unsafe {
-        (*start, *end) = clean_bounds(slice::from_raw_parts_mut(data, len));
-    }
-}
-
 pub(super) fn clean_bounds(bytes: &mut [u8]) -> (usize, usize) {
     let len = bytes.len();
     let (mut read, mut written) = (0, 0);
@@ -459,7 +411,7 @@ pub(super) fn stems(word: &mut [u8], mut found: impl FnMut(&[u8]) -> bool) {
             return;
         }
         trial(word, 1, None);
-    } else if word.ends_with(b"ed") {
+    } else if len > 2 && word.ends_with(b"ed") {
         if !trial(word, 2, None)
             && !trial(word, 1, None)
             && len >= 4
@@ -514,11 +466,9 @@ fn ifo_line(line: &[u8], flags: &mut u8, fixed: &mut bool) {
     }
 }
 
-/// # Safety
-/// The descriptor exclusively borrows an open .ifo file at its starting position.
+// This C symbol also anchors the linked IFO read route in the stack audit.
 #[no_mangle]
-pub unsafe extern "C" fn xp_dictionary_ifo(file: *const File) -> u8 {
-    let file = &*file;
+pub(super) extern "C" fn xp_dictionary_ifo(file: &File) -> u8 {
     const MAX_IFO_BYTES: usize = 16 * 1024;
     let mut remaining = file.size();
     if remaining == 0 || remaining > MAX_IFO_BYTES {

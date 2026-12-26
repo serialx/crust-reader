@@ -90,16 +90,12 @@ impl Lookup {
         }
     }
     fn title(&self, word: &[u8]) {
+        let view = View {
+            data: word.as_ptr(),
+            len: word.len(),
+        };
         // SAFETY: the native destination copies this view without retaining it.
-        unsafe {
-            (self.title)(
-                self.context,
-                View {
-                    data: word.as_ptr(),
-                    len: word.len(),
-                },
-            )
-        }
+        unsafe { (self.title)(self.context, view) }
     }
     fn log(&self, event: u8, a: u32, b: u32) {
         unsafe { (self.diagnostic)(self.context, event, a, b) }

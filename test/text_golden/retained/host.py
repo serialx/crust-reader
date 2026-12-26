@@ -19,7 +19,7 @@ def link(name):
         path.symlink_to(root / name)
 
 
-for name in ("scripts", "src", "lib", "rust/vendor", "rust/Cargo.toml", "rust/Cargo.lock"):
+for name in ("scripts", "src", "lib", "rust/test", "rust/vendor", "rust/Cargo.toml", "rust/Cargo.lock"):
     link(name)
 for crate in (root / "rust/crates").iterdir():
     if crate.name not in ("xp-ffi", "xp-core"):

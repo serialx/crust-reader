@@ -1,3 +1,4 @@
+#![feature(optimize_attribute)]
 #![forbid(unsafe_code)]
 use std::io::{self, BufRead};
 use xp_core::{text, utf8};

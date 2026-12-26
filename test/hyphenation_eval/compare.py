@@ -126,15 +126,15 @@ def run(tmp, dictionary):
     shutil.copytree(LAYOUT / "data/hyph", tmp / "layout/data/hyph")
     trie = tmp / "layout/src/hyphen/trie.rs"
     clean = trie.read_text()
+    compiler = ["rustc", "--edition=2021", "-O", "-C", "overflow-checks=yes", "-C", "panic=abort",
+                "--extern", f"xp_core={libs}/libxp_core.rlib", "-L", f"dependency={libs}/deps", "main.rs"]
     for fault in [None, "0", "1"]:
         if fault is not None:
             # Plant faults inside the candidate's score accumulation only.
             broken, n = re.subn(r"scores\[boundary\] = [^;]+;", f"scores[boundary] = {fault};", clean)
             assert n == 1
             trie.write_text(broken)
-        subprocess.run(["rustc", "--edition=2021", "-O", "-C", "overflow-checks=yes", "-C", "panic=abort",
-                        "--extern", f"xp_core={libs}/libxp_core.rlib", "-L", f"dependency={libs}/deps",
-                        "main.rs"], cwd=tmp, check=True)
+        subprocess.run(compiler, cwd=tmp, check=True)
         with inputs.open("rb") as file:
             result = subprocess.run([tmp / "main"], stdin=file, stderr=subprocess.PIPE)
         if fault is None:
@@ -143,6 +143,26 @@ def run(tmp, dictionary):
         else:
             assert result.returncode and b"break mismatch" in result.stderr, result.stderr
             print("detected planted score", fault)
+
+    # Expose only the scratch copy for independent checked-read probes.
+    module = trie.parent / "mod.rs"
+    module.write_text(module.read_text().replace("mod data;", "pub mod data;")
+                      .replace("mod trie;", "pub mod trie;"))
+    data = trie.parent / "data.rs"
+    data.write_text(data.read_text().replace("const fn valid(", "pub const fn valid("))
+    shutil.copyfile(HERE / "damage.rs", trie.parent / "damage.rs")
+    trie.write_text(clean + '\n#[path = "damage.rs"] mod damage;\npub use damage::probe;\n')
+    tables = sorted((LAYOUT / "data/hyph").glob("*.bin"))
+    for i, original in enumerate(tables):
+        blob = bytearray(original.read_bytes())
+        if i % 2:
+            del blob[len(blob)//2:]
+        else:
+            blob[-8] ^= 1
+        (tmp / "layout/data/hyph" / original.name).write_bytes(blob)
+    shutil.copyfile(HERE / "damaged_main.rs", tmp / "main.rs")
+    subprocess.run(compiler, cwd=tmp, check=True)
+    subprocess.run([tmp / "main", *tables], check=True)
 
 
 if __name__ == "__main__":

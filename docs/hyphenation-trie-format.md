@@ -1,63 +1,92 @@
-# Hypher Binary Tries
+# Flash hyphenation tables
 
-CrossPoint embeds the exact binary automata produced by
-[Typst's `hypher`](https://github.com/typst/hypher).
+The eleven files under `rust/crates/xp-layout/data/hyph/` encode the same
+byte transitions and Liang scores as the corresponding
+[Hypher tries](https://github.com/typst/hypher/tree/main/tries).
+A generator merges identical subtrees. A leaf or subtree with several
+parents needs only one record. The reader follows positions in flash and
+uses fixed-size word buffers. There is no decompression pass or heap buffer.
 
-## File layout
+## Header and streams
 
-Each `.bin` blob is a single self-contained automaton:
+The first 28 bytes are seven little-endian u32 file offsets, in this order.
 
-```
-uint32_t root_addr_be;  // big-endian offset of the root node
-uint8_t  levels[];      // shared "levels" tape (dist/score pairs)
-uint8_t  nodes[];       // node records packed back-to-back
-```
+| Offset field | Stream |
+| --- | --- |
+| 0 | Four canonical code descriptions, starting at byte 32 |
+| 4 | Transition labels in code order, one UTF-8 byte each |
+| 8 | Child counts in code order, one byte each |
+| 12 | Shared child bit positions in code order |
+| 16 | Score string offsets in code order, little-endian u16 |
+| 20 | Score strings, each preceded by its byte length |
+| 24 | Node bit stream, with the root at bit zero |
 
-The size of the `levels` tape is implicit. Individual nodes reference slices
-inside that tape via 12-bit offsets, so no additional pointers are required.
+Byte 28 gives the bit width of an absolute node position (1 through 25).
+Byte 29 gives the number of labels. The last two header bytes are zero.
+Bit streams start at the most significant bit and pad the final byte with
+zeros. Positions count bits from the start of the node stream. Three more
+zero bytes allow four-byte lookahead at its end.
 
-### Node encoding
+Each code description contains 16 little-endian u16 counts for lengths
+0 through 15. The first count is zero. The descriptions cover labels,
+shared positions, score strings and child counts in that order. The first
+code of length one is zero. Add the number of codes at each length and
+double to obtain the first code of the next length. The symbol index is
+the number of shorter codes plus the distance from this first code.
 
-Every node starts with a single control byte:
+The final four bytes hold a little-endian check value. Start with the
+number of preceding bytes. For each such byte, multiply by 16,777,619
+modulo 2^32 and XOR the byte. This guards against accidental damage to
+the generated files. The Rust compiler checks each complete embedded
+table once. A mismatch disables breaks for that language, including
+fallback. At run time the reader uses checked slices and discards partial
+scores on a failed read. It does not rescan flash on each word.
 
-- Bit 7 – set when the node stores scores (`levels`).
-- Bits 5-6 – stride of the target deltas (1, 2, or 3 bytes, big-endian).
-- Bits 0-4 – transition count (values ≥ 31 spill into an extra byte).
+## Nodes
 
-If the `levels` flag is set, two more bytes follow. Together they encode a
-12-bit offset into the global `levels` tape and a 4-bit length. Each byte in the
-levels tape packs a distance/score pair as `dist * 10 + score`, where `dist`
-counts how many UTF-8 bytes we advanced since the previous digit.
+Each node begins with a score-present bit, an inline-children-present
+bit and a coded child count. A node with scores then carries a coded
+score string index. Each score byte is ten times a distance plus a score.
+Accumulate distances in UTF-8 bytes from the pattern start and keep the
+maximum score at each character boundary. The existing word rules decide
+which odd scores may split a word.
 
-After the optional levels header come the transition labels (one byte per edge)
-followed by the signed target deltas. Targets are stored as relative offsets
-from the current node address. Deltas up to ±128 fit in a single byte, larger
-distances grow to 2 or 3 bytes. The runtime walks the transitions with a simple
-linear scan and materializes the absolute address by adding the decoded delta
-to the current node’s base.
+A count of 255 selects an indexed node. Its bitmap has one bit per label
+in code order. Each set bit has an absolute position, packed after the
+bitmap in the same order. Counting set bits preceding the desired label
+gives the position index.
 
-## Embedding blobs into the firmware
+For other nodes with inline children, five bits give the width of the
+unsigned bit distance from this node to its first inline child. The
+distance follows. Each transition then contains a coded label and a
+shared bit. A shared transition includes a coded index into the shared
+positions stream. The remaining children are consecutive records in
+transition order. To reach one, skip the preceding inline siblings by
+reading their headers and transition sizes. No descendant walk is needed.
 
-The eleven raw `.bin` files live in `rust/crates/xp-layout/data/hyph/`.
-`xp-layout::hyphen` embeds them with `include_bytes!` in a four-byte-aligned
-wrapper. The root address remains in the first four bytes; node and level
-offsets use the original file coordinates. The runtime reads bytes directly
-from flash, without allocating or expanding the trie. Normal firmware builds
-embed the checked-in files; they do not download or regenerate patterns.
+The generator promotes distant siblings to shared positions. Nodes with
+many children use indexed lookup. The root and nodes reached after one
+label or a two-byte UTF-8 letter use a lower threshold. The defaults in
+`pack` control these choices. They only affect encoding.
 
-`scripts/generate_hyphenation_trie.py` validates the root address and copies
-an input `.bin` unchanged. Refresh all languages with:
+## Reproduction and refresh
+
+To reproduce the English table from the pinned input, run
 
 ```sh
-./scripts/update_hyphenation.sh
+python3 scripts/generate_hyphenation_trie.py \
+  --input test/hyphenation_eval/frozen/data/hyph/en.bin \
+  --output rust/crates/xp-layout/data/hyph/en.bin
 ```
 
-The updater downloads from [hypher's tries directory](https://github.com/typst/hypher/tree/main/tries).
-The initial Rust files preserve the prior C arrays byte-for-byte after their
-four-byte root addresses. Updating upstream patterns is a behavior change;
-run the exact golden comparison and review any differences separately.
+The compiler embeds the checked-in tables in four-byte-aligned wrappers.
+Normal builds need no download. `./scripts/update_hyphenation.sh`
+downloads upstream inputs and runs the packer for every language.
+Changes to upstream patterns can change pagination. Review those separately
+using the [frozen comparison and golden tests](../test/hyphenation_eval/README.md).
+Re-encoding alone requires no change to the layout cache.
 
-Hypher's code is dual-licensed MIT/Apache-2.0. The pattern files retain their
-[individual licenses](https://github.com/typst/hypher/tree/main/patterns), as
-explained in the [upstream license notice](https://github.com/typst/hypher#license).
-Moving the existing tries does not change those licenses.
+Hypher code is dual-licensed MIT/Apache-2.0. The patterns retain their
+[individual licenses](https://github.com/typst/hypher/tree/main/patterns).
+See the [upstream notice](https://github.com/typst/hypher#license) and
+[local notices](../licenses/hyphenation.txt).

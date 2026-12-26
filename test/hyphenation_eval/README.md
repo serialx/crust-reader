@@ -59,3 +59,9 @@ walks, and a sample of the local system dictionary (/usr/share/dict/words on
 macOS). Supply another local path with --dictionary. With no dictionary the
 test still covers fixtures, walks, every pattern and its prefixes and suffixes,
 and the 65,534-byte WordStore limit. No system dictionary is redistributed.
+
+The comparison also builds a reader with truncated and bit-flipped tables
+and checks that no breaks are emitted. It separately probes malformed data
+past the integrity check with overflow checking enabled.
+`python3 test/hyphenation_eval/generator_test.py` checks byte-for-byte
+regeneration of every table and rejection of malformed input.

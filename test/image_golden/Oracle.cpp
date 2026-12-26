@@ -276,7 +276,8 @@ int main(int argc, char** argv) {
     const auto start = std::chrono::steady_clock::now();
     ok = decoder->decodeToFramebuffer(path, renderer, config);
     const auto elapsed = std::chrono::steady_clock::now() - start;
-    std::fprintf(stderr, " %lld", static_cast<long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count()));
+    std::fprintf(stderr, " %lld",
+                 static_cast<long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count()));
   }
   std::fprintf(stderr, "\n");
   u32(ok);

@@ -4,6 +4,8 @@ use super::{direct::Target, *};
 mod decode;
 #[path = "images/jpeg.rs"]
 mod jpeg;
+#[path = "images/picture.rs"]
+mod picture;
 #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
 #[path = "images/resident.rs"]
 pub(crate) mod resident;
@@ -755,7 +757,7 @@ pub(crate) unsafe fn viewer(
         config.crop_y = size.crop_y;
         jpeg::render(&mut decoder, config)
     } else {
-        decode::render_bitmap(&mut decoder, format)
+        decode::render_bitmap(&mut decoder, format, None)
     };
     // A decoder can finish even when the optional cache writer aborted.
     // The viewer needs that output for both a packed page and a JPEG cover.

@@ -147,8 +147,10 @@ extern "C" size_t xp_native_page_image_file(XpPageImageFile* storage, XpPageImag
     case XP_IMAGE_FILE_READ_RAW:
       return static_cast<size_t>(file->read(bytes, value));
     case XP_IMAGE_FILE_OPEN_PNG:
+      if (value) return Storage.openFileForRead("PNG", reinterpret_cast<const char*>(path), *file);
       return Storage.openPagePicture("PNG", reinterpret_cast<const char*>(path), *file);
     case XP_IMAGE_FILE_OPEN_GIF:
+      if (value) return Storage.openFileForRead("GIF", reinterpret_cast<const char*>(path), *file);
       return Storage.openPagePicture("GIF", reinterpret_cast<const char*>(path), *file);
     case XP_IMAGE_FILE_OPEN_CACHE_WRITE:
       return Storage.openFileForWrite("IMG", reinterpret_cast<const char*>(path), *file);

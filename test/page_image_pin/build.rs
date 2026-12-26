@@ -34,6 +34,9 @@ fn native_file_storage_is_not_unpin() {
     println!("cargo:rerun-if-changed={}", decode.display());
     let directory = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("images");
     fs::create_dir_all(&directory).unwrap();
+    let picture = decode.with_file_name("picture.rs");
+    println!("cargo:rerun-if-changed={}", picture.display());
+    fs::copy(picture, directory.join("picture.rs")).unwrap();
     fs::copy(decode, directory.join("decode.rs")).unwrap();
     let jpeg = PathBuf::from("../../rust/crates/xp-ffi/src/page_render/images/jpeg.rs");
     println!("cargo:rerun-if-changed={}", jpeg.display());

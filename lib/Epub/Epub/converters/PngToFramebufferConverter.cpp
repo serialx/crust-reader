@@ -97,20 +97,6 @@ bool write(void* context, uint32_t operation, const uint8_t* bytes, size_t lengt
 }
 }  // namespace
 
-bool PngToFramebufferConverter::getDimensionsStatic(const std::string& imagePath, ImageDimensions& out) {
-  HalFile file;
-  if (!Storage.openFileForRead("PNG", imagePath, file) || file.size() > UINT32_MAX) {
-    LOG_ERR("PNG", "Failed to open PNG for dimensions");
-    return false;
-  }
-  uint32_t width = 0, height = 0;
-  if (!xp_png_dimensions(&file, readFile, file.size(), &width, &height)) {
-    LOG_ERR("PNG", "Failed to open PNG for dimensions");
-    return false;
-  }
-  return validateAndStoreDimensions(static_cast<int32_t>(width), static_cast<int32_t>(height), out, "PNG");
-}
-
 namespace {
 XpPngServices pngServices(Context& context) {
   return {&context, read, target, write, progress, static_cast<uint32_t>(context.input.size()), diagnostic};
@@ -125,38 +111,7 @@ struct OverlayInput {
   }
 };
 
-template <typename Decode>
-bool decode(const std::string& imagePath, GfxRenderer& renderer, const RenderConfig& config, Decode run) {
-  LOG_DBG("PNG", "Decoding PNG: %s", imagePath.c_str());
-  Context context{{}, {}, renderer, config, imagePath.c_str(), millis()};
-  if (!Storage.openFileForRead("PNG", imagePath, context.input) || context.input.size() > UINT32_MAX) {
-    LOG_ERR("PNG", "Failed to open PNG");
-    return false;
-  }
-  const XpImageConfig options{config.x,
-                              config.y,
-                              config.maxWidth,
-                              config.maxHeight,
-                              renderer.getScreenWidth(),
-                              renderer.getScreenHeight(),
-                              config.sourceCropX,
-                              config.sourceCropY,
-                              config.useExactDimensions,
-                              config.useDithering,
-                              config.preserveAlpha,
-                              0};
-  auto services = pngServices(context);
-  return run(services, options);
-}
-
 }  // namespace
-
-bool PngToFramebufferConverter::decodeToFramebuffer(const std::string& path, GfxRenderer& renderer,
-                                                    const RenderConfig& config) {
-  return decode(path, renderer, config, [&](XpPngServices& io, const XpImageConfig& options) {
-    return xp_png_render(&io, &options, config.hasPixelOutput());
-  });
-}
 
 // The same decoder services are borrowed for one sleep probe or one pass.
 // The input remains open until the Rust file owner releases this loan.
@@ -171,4 +126,15 @@ extern "C" void xp_native_sleep_png_drop(void* raw, HalFile* file) {
   auto* input = static_cast<OverlayInput*>(raw);
   *file = std::move(input->context.input);
   delete input;
+}
+
+bool PngToFramebufferConverter::getDimensionsStatic(const std::string& path, ImageDimensions& out) {
+  return xp_picture_dimensions(path.c_str(), path.size(), 0, &out.width, &out.height);
+}
+
+bool PngToFramebufferConverter::decodeToFramebuffer(const std::string& path, GfxRenderer& renderer,
+                                                    const RenderConfig& config) {
+  bool written;
+  LOG_DBG("PNG", "Decoding PNG: %s", path.c_str());
+  return renderPicture(path, renderer, config, 0, written);
 }

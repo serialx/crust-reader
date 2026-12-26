@@ -65,6 +65,7 @@ pub(super) struct Decode<'a, 'b> {
     decode_start: u32,
     decoding: bool,
     pub(super) viewer: bool,
+    pub(super) ordinary_file: bool,
     pub(super) written: bool,
 }
 impl<'a, 'b> Decode<'a, 'b> {
@@ -95,6 +96,7 @@ impl<'a, 'b> Decode<'a, 'b> {
             decode_start: 0,
             decoding: false,
             viewer: false,
+            ordinary_file: false,
             written: false,
         };
         context.cache_op(FileOp::Init);
@@ -295,12 +297,16 @@ pub(super) fn render_into(
         let config = context.config();
         return super::jpeg::render(&mut context, config);
     }
-    render_bitmap(&mut context, format)
+    render_bitmap(&mut context, format, None)
 }
 
 // Keep the PNG and GIF callback tables off the buffered JPEG stack.
 #[inline(never)]
-pub(super) fn render_bitmap(context: &mut Decode<'_, '_>, format: Format) -> bool {
+pub(super) fn render_bitmap(
+    context: &mut Decode<'_, '_>,
+    format: Format,
+    options: Option<&image::Config>,
+) -> bool {
     let input = context.log.input;
     if format == Format::Png {
         context.last_yield = context.physical.scalar(FileOp::Now, 0) as u32;
@@ -314,7 +320,13 @@ pub(super) fn render_bitmap(context: &mut Decode<'_, '_>, format: Format) -> boo
         source.size as usize
     } else {
         if unsafe {
-            xp_native_page_image_file(input, op, context.physical.image.path, ptr::null_mut(), 0)
+            xp_native_page_image_file(
+                input,
+                op,
+                context.physical.image.path,
+                ptr::null_mut(),
+                usize::from(context.ordinary_file),
+            )
         } == 0
         {
             context.emit(Event::Open as u32, 0, 0, 0, 0);
@@ -330,7 +342,7 @@ pub(super) fn render_bitmap(context: &mut Decode<'_, '_>, format: Format) -> boo
         context.log.input_size = size as u32;
         context.log.free_heap = context.physical.scalar(FileOp::FreeInternalHeap, 0) as u32;
     }
-    let config = context.config();
+    let config = options.copied().unwrap_or_else(|| context.config());
     let raw = ptr::from_mut(&mut *context).cast();
     let cache = unsafe { *context.log.cache != 0 };
     unsafe {
@@ -398,7 +410,7 @@ pub(super) fn probe_context(
             op,
             context.physical.image.path,
             ptr::null_mut(),
-            0,
+            usize::from(context.ordinary_file),
         )
     } == 0
     {

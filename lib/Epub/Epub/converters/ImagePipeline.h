@@ -4,6 +4,7 @@
 #include <HalStorage.h>
 #include <Logging.h>
 #include <xp_ffi.h>
+#include <xp_page_paint.h>
 
 #include "ImageDiagnostics.h"
 #include "ImageToFramebufferDecoder.h"
@@ -29,87 +30,35 @@ inline XpImageTarget imageWriteTarget(GfxRenderer& renderer) {
   return target;
 }
 
-// Owns HalFile and lends renderer targets to the synchronous Rust row pipeline.
-class ImagePipeline {
- public:
-  enum class Kind : uint8_t { Png, Jpeg, Gif };
-  ImagePipeline(GfxRenderer& renderer, const RenderConfig& config) : renderer(renderer), config(config) {}
-  ~ImagePipeline() {
-    if (live) xp_image_destroy(&storage);
-  }
-  ImagePipeline(const ImagePipeline&) = delete;
-  ImagePipeline& operator=(const ImagePipeline&) = delete;
+extern "C" bool xp_picture_dimensions(const char*, size_t, uint8_t, int16_t*, int16_t*);
+extern "C" bool xp_picture_render(const char*, size_t, const char*, const XpPageTarget*, const XpImageConfig*, bool*);
 
-  bool init(int width, int height, Kind kind, bool progressive = false, const char* imagePath = "") {
-    path = imagePath;
-    const XpImageConfig options{config.x,
-                                config.y,
-                                config.maxWidth,
-                                config.maxHeight,
-                                renderer.getScreenWidth(),
-                                renderer.getScreenHeight(),
-                                config.sourceCropX,
-                                config.sourceCropY,
-                                config.useExactDimensions,
-                                config.useDithering,
-                                config.preserveAlpha,
-                                static_cast<uint8_t>(kind)};
-    const XpImageCallbacks callbacks{this, target, io, diagnostic};
-    live = xp_image_init(&storage, &options, width, height, progressive, &callbacks, &plan);
-    return live;
-  }
-  bool prepare() { return xp_image_prepare(&storage); }
-  bool beginCache() { return xp_image_cache_begin(&storage); }
-  bool row(const XpImageRow& row) { return xp_image_row(&storage, &row); }
-  bool finish(bool& success) { return xp_image_finish(&storage, &success); }
-  XpImagePlan plan{};
-
- private:
-  static void diagnostic(void* raw, uint32_t event, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
-    auto& self = *static_cast<ImagePipeline*>(raw);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-    if (event == XP_IMAGE_DIAG_CacheAllocation || event == XP_IMAGE_DIAG_RowAllocation) {
-      if (self.config.resident) self.config.resident->shortage = true;
-      if (self.config.cacheOnlyShortage) *self.config.cacheOnlyShortage = true;
-    }
-#endif
-    logImageDiagnostic(event, a, b, c, d, self.config.cachePath.c_str(), self.path);
-  }
-  static void target(void* context, XpImageTarget* out) {
-    auto& self = *static_cast<ImagePipeline*>(context);
-    *out = imageWriteTarget(self.renderer);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-    if (self.config.resident || self.config.cacheOnlyShortage) {
-      out->data = nullptr;
-      out->rows = 0;
-      out->len = 0;
-    }
-#endif
-  }
-  enum class Operation : uint32_t { Open, Write, Close, Abort };
-  static bool io(void* context, uint32_t operation, const uint8_t* bytes, size_t len) {
-    auto& self = *static_cast<ImagePipeline*>(context);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-    if (self.config.resident) return self.config.resident->io(self.config.resident->context, operation, bytes, len);
-#endif
-    switch (static_cast<Operation>(operation)) {
-      case Operation::Open:
-        return Storage.openFileForWrite("IMG", self.config.cachePath, self.file);
-      case Operation::Write:
-        return self.file.write(bytes, len) == len;
-      case Operation::Close:
-        return self.file.close();
-      case Operation::Abort:
-        if (self.file.isOpen()) self.file.close();
-        Storage.remove(self.config.cachePath.c_str());
-        return true;
-    }
-    return false;
-  }
-  XpImageStorage storage;
-  GfxRenderer& renderer;
-  const RenderConfig& config;
-  HalFile file;
-  bool live = false;
-  const char* path = "";
-};
+inline bool renderPicture(const std::string& path, GfxRenderer& renderer, const RenderConfig& config, uint8_t kind,
+                          bool& written) {
+  const XpImageConfig options{config.x,
+                              config.y,
+                              config.maxWidth,
+                              config.maxHeight,
+                              renderer.getScreenWidth(),
+                              renderer.getScreenHeight(),
+                              config.sourceCropX,
+                              config.sourceCropY,
+                              config.useExactDimensions,
+                              config.useDithering,
+                              config.preserveAlpha,
+                              kind};
+  XpPageTarget target{};
+  auto& plane = target.glyphs;
+  const auto t = imageWriteTarget(renderer);
+  plane.buffer = t.data;
+  plane.bufferLen = t.len;
+  plane.originY = t.origin;
+  plane.rows = t.rows;
+  plane.stride = t.stride;
+  plane.width = t.width;
+  plane.height = t.height;
+  plane.orientation = t.orientation;
+  plane.plane = t.mode;
+  plane.absolute = t.absolute;
+  return xp_picture_render(path.c_str(), path.size(), config.cachePath.c_str(), &target, &options, &written);
+}

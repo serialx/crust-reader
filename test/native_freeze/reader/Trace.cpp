@@ -146,7 +146,7 @@ struct Tokens {
   struct {
     bool bold;
   } bodyText;
-  uint8_t listRowRadius = 9;
+  uint8_t listRowRadius = 9, controlRadius = 5;
 };
 Tokens refreshSharedUiThemeTokens(int body) {
   printf("refresh %d\n", body);

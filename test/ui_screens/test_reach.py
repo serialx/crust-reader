@@ -221,6 +221,13 @@ class BuildInputTests(unittest.TestCase):
                     if name.startswith('scripts/rust_ports/'):
                         self.assertEqual(text.count(Path(name).name), 1)
                         text = text.replace(Path(name).name, '')
+            if path.name == 'receipts.py':
+                # The focused runner hashes both helpers, captures declared cases and judges the result.
+                for module, calls in [('core_set', ['suite', 'capture_cases', 'suite']),
+                                      ('network_heap', ['read', 'is_network', 'Reading', 'judge'])]:
+                    self.assertEqual(re.findall(rf'{module}\.(\w+)\(', text), calls)
+                    text = text.replace(f'import {module}\n', '', 1)
+                    text = text.replace(f"'{module}.py'", '', 1)
             if path.name == 'guard_pair.py':
                 # It judges heap marks that it already read, and may ask for more runs. No case depends on it.
                 self.assertEqual(sorted(re.findall(r'network_heap\.(\w+)', text)), ['is_network', 'judge', 'read', 'report'])

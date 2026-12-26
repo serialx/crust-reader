@@ -281,11 +281,13 @@ class PortTests(unittest.TestCase):
     def test_comparison_policy_extends_release_without_duplicates(self):
         directory = ports.HERE / "rust_ports"
         release = ports.policy(directory / "policy.txt", features=("ssd1677-resident",))
-        # A kept Home and a kept list have their screen in the comparison build too.
+        # Files still filters and sorts names when the reader uses buffered end pages.
         ports.comparison_policy(
             directory / "fbf-compare.policy",
             release,
             {
+                "xp_book_show_hidden",
+                "xp_book_less",
                 "xp_native_viewer_labels",
                 "xp_native_screen_mark",
                 "xp_native_screen_keep",
@@ -303,6 +305,14 @@ class PortTests(unittest.TestCase):
                 original = set((directory / release).read_text().splitlines())
                 additions = set((directory / extra).read_text().splitlines())
                 self.assertEqual(original & additions, set())
+
+    def test_buffered_theme_keeps_pairs_retired_from_release(self):
+        directory = ports.HERE / "rust_ports"
+        config = ports.policy(directory / "fbf-compare.policy", comparison=True)
+        pairs = {tuple(row.split()) for row in (directory / "fbf-compare.lock").read_text().splitlines()}
+        # PN1 removed these from the ordinary build. Buffered hints still use them.
+        self.assertIn(("xp_settings_shell_theme_reload", "xp_native_width"), config["owned"])
+        self.assertLessEqual(config["owned"].keys(), pairs)
 
     def test_release_only_import_must_be_absent_from_comparison_archive(self):
         directory = ports.HERE / "rust_ports"

@@ -1,10 +1,9 @@
 # The comparison uses buffered screens instead of resident sources.
 # Paths below are relative to rust/crates/xp-ffi/src/app/.
+release-only xp_end_source # epub/children/end.rs excludes end_navigation.rs, the only caller of the Keep phase.
 release-only xp_keyboard_sides # The comparison keyboard uses the native side painter.
 release-only xp_native_dialog_begin # Only startup/replay/dialog.rs retires dialog records. Comparison has none.
 release-only xp_native_splash_publish # Buffered startup publishes no direct band source.
-release-only xp_book_show_hidden # Buffered end pages do not scan the folder for replay.
-release-only xp_book_less # Natural comparison for retained next labels only.
 
 # Rust slots that this build leaves out. Each export must be absent.
 release-rustslot Crash.PresentationSource.replay xp_crash_replay # startup/replay.rs:95 leaves the record out. The report is buffered.
@@ -61,3 +60,19 @@ owned xp_native_simple_screen xp_i18n_get i18n # 1607c1cf1 / 88a8aea60: translat
 
 import xp_keyboard_chrome # The comparison keyboard uses both native painters.
 import xp_dialog_footer # The comparison dialog uses the buffered footer.
+
+# UITheme::setTheme still installs the virtual hint painters in buffered mode.
+# These edges follow the vtables, even when reloading does not paint a hint.
+owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # Checked native label preparation.
+owned xp_settings_shell_theme_reload xp_font_glyph_miss font_runtime # Record a missing glyph.
+owned xp_settings_shell_theme_reload xp_font_record_text font_runtime # Collect text for the active scan.
+owned xp_settings_shell_theme_reload xp_font_registry_provider font_registry # Resolve the font provider for native chrome.
+owned xp_settings_shell_theme_reload xp_font_registry_query font_registry # Resolve the font query for native chrome.
+owned xp_settings_shell_theme_reload xp_font_registry_source font_registry # Resolve the font source for native chrome.
+owned xp_settings_shell_theme_reload xp_font_scanning font_runtime # Read the active font scan state.
+owned xp_settings_shell_theme_reload xp_native_draw_pixels textm # Paint resolved text.
+owned xp_settings_shell_theme_reload xp_native_resolve textm # Resolve the shaped text.
+owned xp_settings_shell_theme_reload xp_native_width textm # Measure the resolved text.
+owned xp_settings_shell_theme_reload xp_sd_font_prewarm font_sd # Load the selected SD face for header or footer metrics.
+owned xp_settings_shell_theme_reload xp_ui_plan_shape ui_plan # Record button hint geometry in the active plan.
+owned xp_settings_shell_theme_reload xp_ui_plan_text ui_plan # Record positioned hint glyphs in the active plan.

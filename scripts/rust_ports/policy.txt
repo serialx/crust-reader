@@ -796,10 +796,8 @@ import xp_native_details_pages # Clear and borrow the preview page storage for s
 import xp_native_details_first # Release all but the first styled preview page.
 import xp_native_details_drop # Release the SDK resources and publish the handoff flag to the OPDS parent.
 # Details uses the same decoder factory for a live cover and its detached sleep image.
-# The decoder vtables include dimension checks even though the preview has a fixed crop.
 owned xp_native_details_cover xp_book_image_decoder book # Select the decoder for the cover path.
-owned xp_native_details_cover xp_picture_dimensions image # The factory's virtual probe borrows the path for this call.
-owned xp_native_details_cover xp_picture_render image # DetailsSurface holds the prepared crop until the shared decoder returns.
+owned xp_native_details_cover xp_picture_render image # DetailsRaster holds the prepared crop until the shared decoder returns.
 # W3 inbound server. All buffer loans end on return.
 import XP_WEB_PAGES # Immutable compressed asset spans and tags. No functions.
 import hal_web_accept # lwIP socket operation. No Rust callback.

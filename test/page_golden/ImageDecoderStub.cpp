@@ -14,3 +14,4 @@ bool ImageDecoderFactory::isFormatSupported(const std::string& path) {
 }
 
 ImageToFramebufferDecoder* ImageDecoderFactory::getDecoder(const std::string&) { return nullptr; }
+bool ImageToFramebufferDecoder::getDimensions(const std::string&, ImageDimensions&) const { return false; }

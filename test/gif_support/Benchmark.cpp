@@ -1,9 +1,10 @@
 #include <GfxRenderer.h>
-#include <GifToFramebufferConverter.h>
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+
+#include "../image_golden/legacy/GifToFramebufferConverter.h"
 
 int main(int argc, char** argv) {
   if (argc != 3) return 2;

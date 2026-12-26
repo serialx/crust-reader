@@ -144,7 +144,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ReaderImageLeaves.cpp
 get_target_property(READER_IMAGE_SOURCES image_oracle SOURCES)
 add_executable(image_reader_oracle ${READER_IMAGE_SOURCES}
   ${CMAKE_CURRENT_BINARY_DIR}/ReaderImageLeaves.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDecoderFactory.cpp)
+  ${REPO_ROOT}/test/image_golden/legacy/ImageDecoderFactory.cpp)
 target_include_directories(image_reader_oracle PRIVATE ${PNG_BENCH_INCLUDES})
 target_compile_definitions(image_reader_oracle PRIVATE __LINUX__ READER_IMAGE_ORACLE XP_FFI_HOST_FAULT_INJECTION)
 target_link_libraries(image_reader_oracle PRIVATE xp_ffi_host)
@@ -168,7 +168,7 @@ add_executable(picture_new Oracle.cpp ${CMAKE_CURRENT_BINARY_DIR}/ReaderImageLea
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDimsProbe.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/PngToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/GifToFramebufferConverter.cpp
+  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDecoderFactory.cpp
   ${DECODER_SOURCE_DIR}/JPEGDEC/src/JPEGDEC.cpp)
 foreach(target picture_old picture_new)
   target_include_directories(${target} PRIVATE ${PNG_BENCH_INCLUDES})
@@ -185,8 +185,7 @@ add_test(NAME PictureHints COMMAND picture_hints)
 # Compare the port with the reader under exactly the faults used above
 # against the frozen converters. Keep their accounting reports separate.
 get_target_property(PICTURE_SOURCES picture_new SOURCES)
-add_executable(picture_faults ${PICTURE_SOURCES}
-  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDecoderFactory.cpp)
+add_executable(picture_faults ${PICTURE_SOURCES})
 set_target_properties(picture_faults PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/picture)
 target_include_directories(picture_faults PRIVATE ${PNG_BENCH_INCLUDES})
 target_compile_definitions(picture_faults PRIVATE __LINUX__ READER_IMAGE_ORACLE XP_FFI_HOST_FAULT_INJECTION)
@@ -195,3 +194,22 @@ add_test(NAME PictureFailures COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/reader_failures.py $<TARGET_FILE:picture_faults>)
 add_test(NAME PictureProbeFailures COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/reader_probe_failures.py $<TARGET_FILE:picture_faults>)
+
+target_compile_definitions(picture_new PRIVATE PICTURE_SELECTOR)
+target_compile_definitions(picture_faults PRIVATE PICTURE_SELECTOR)
+
+# Exercise the immediate parent factory and adapters with the same JPEGDEC
+# callback as picture_new. PictureComparison retains the older independent codecs.
+set(FACTORY_SOURCES ${PICTURE_SOURCES})
+list(FILTER FACTORY_SOURCES EXCLUDE REGEX "/(ImageDecoderFactory|PngToFramebufferConverter).cpp$")
+add_executable(picture_factory ${FACTORY_SOURCES} legacy/ImageDecoderFactory.cpp
+  legacy/adapter/FramebufferAdapters.cpp legacy/adapter/GifToFramebufferConverter.cpp)
+target_include_directories(picture_factory PRIVATE legacy/adapter legacy ${PNG_BENCH_INCLUDES})
+target_compile_definitions(picture_factory PRIVATE __LINUX__ PICTURE_TIMING PICTURE_FACTORY)
+target_link_libraries(picture_factory PRIVATE xp_ffi_host)
+add_test(NAME PictureFactoryComparison COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/pictures.py
+  $<TARGET_FILE:picture_factory> $<TARGET_FILE:picture_new>)
+add_test(NAME PictureSelectorProbes COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/reader_probe_corpus.py $<TARGET_FILE:picture_faults>)
+add_test(NAME PictureLegacySelection COMMAND image_reader_oracle)
+add_test(NAME PictureSelection COMMAND picture_faults)

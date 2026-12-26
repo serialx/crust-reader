@@ -17,3 +17,4 @@ ImageToFramebufferDecoder* ImageDecoderFactory::getDecoder(const std::string&) {
   std::fputs("Section oracle unexpectedly requested pixel decoding\n", stderr);
   std::exit(EXIT_FAILURE);
 }
+bool ImageToFramebufferDecoder::getDimensions(const std::string&, ImageDimensions&) const { return false; }

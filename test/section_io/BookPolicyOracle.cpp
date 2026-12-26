@@ -1,12 +1,13 @@
 #include <Epub/PageLink.h>
 #include <Epub/ReaderRenderSpec.h>
 #include <Epub/VisibleTextUtils.h>
-#include <Epub/converters/ImageToFramebufferDecoder.h>
 #include <Epub/htmlEntities.h>
 
 #include <cstdio>
 #include <iostream>
 #include <string>
+
+#include "../image_golden/legacy/ImageToFramebufferDecoder.h"
 
 int main() {
   ReaderRenderSpec spec;

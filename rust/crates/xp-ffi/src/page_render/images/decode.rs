@@ -139,15 +139,10 @@ impl Decode<'_, '_> {
         unsafe { xp_native_page_image_codec_log(&self.log, event, a, b, c, d) }
     }
     fn cache_op(&mut self, op: FileOp) -> usize {
-        unsafe {
-            xp_native_page_image_file(
-                self.cache.as_mut().pointer(),
-                op,
-                self.log.cache,
-                ptr::null_mut(),
-                0,
-            )
-        }
+        let file = self.cache.as_mut().pointer();
+        let path = self.log.cache;
+        // SAFETY: the pinned file and terminated cache path outlive the native call.
+        unsafe { xp_native_page_image_file(file, op, path, ptr::null_mut(), 0) }
     }
     unsafe extern "C" fn target(raw: *mut c_void, out: *mut ImageTarget) {
         *out = (&mut *raw.cast::<Self>()).physical.target();

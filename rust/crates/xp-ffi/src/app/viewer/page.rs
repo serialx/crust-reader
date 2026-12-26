@@ -404,19 +404,20 @@ pub(crate) unsafe extern "C" fn write(page: Raw, op: u32, bytes: *const u8, len:
 #[path = "hints.rs"]
 mod hints;
 
-/// Frozen hint painter used by the host differential test.
-#[cfg(feature = "app-test")]
-#[export_name = "xp_viewer_page_image"]
-pub(crate) unsafe extern "C" fn image(page: *const c_void, target: &GlyphTarget, pass: u8) {
-    (*page.cast::<Page>()).image(target, pass)
-}
-/// Null: no memory.
-#[cfg(feature = "app-test")]
-#[export_name = "xp_viewer_page_edge"]
-pub(crate) unsafe extern "C" fn edge(page: Raw, pass: u8) -> *mut u8 {
-    (*page.cast::<Page>())
-        .edge(pass)
-        .map_or(ptr::null_mut(), NonNull::as_ptr)
+#[cfg(feature = "picture-oracle")]
+#[path = "../../../../../../test/image_golden/legacy/viewer.rs"]
+mod legacy;
+
+/// # Safety
+/// The renderer lends the exclusive page and two 16-row scratch bands.
+#[no_mangle]
+unsafe extern "C" fn xp_viewer_hint_next(
+    page: &mut Page,
+    band: &mut GlyphTarget,
+    pass: u8,
+) -> bool {
+    // SAFETY: captureHints keeps the render lock and scratch alive until return.
+    hints::next(page, band, pass)
 }
 /// The black and white page below a popup.
 #[export_name = "xp_viewer_page_logical"]

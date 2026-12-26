@@ -1,9 +1,11 @@
+#![forbid(unsafe_code)]
 //! The chapter parser and details screen borrow the reader's codecs. These
 //! files use ordinary storage opens and JPEGDEC's unbuffered stream.
 use super::{
     decode::{self, Decode, Format},
     *,
 };
+use core::ffi::CStr;
 use xp_core::image::Config as Options;
 
 fn file() -> File {
@@ -51,11 +53,8 @@ fn format(kind: u8) -> Option<Format> {
     }
 }
 
-// SAFETY: the native adapter supplies a terminated path and distinct writable
-// dimensions for the duration of the call. A failed probe leaves both intact.
-#[no_mangle]
-unsafe extern "C" fn xp_picture_dimensions(
-    path: *const u8,
+pub(super) fn dimensions(
+    path: &CStr,
     len: usize,
     kind: u8,
     width: &mut i16,
@@ -65,7 +64,7 @@ unsafe extern "C" fn xp_picture_dimensions(
         return false;
     };
     let image = Image {
-        path,
+        path: path.as_ptr().cast(),
         source: ptr::null(),
         path_len: len,
         source_len: 0,
@@ -85,13 +84,10 @@ unsafe extern "C" fn xp_picture_dimensions(
     })
 }
 
-// SAFETY: both paths are terminated, and the renderer lends the selected
-// plane exclusively until the synchronous decode and file teardown finish.
-#[no_mangle]
-unsafe extern "C" fn xp_picture_render(
-    path: *const u8,
+pub(super) fn render(
+    path: &CStr,
     len: usize,
-    cache: *const u8,
+    cache: &CStr,
     target: &Target,
     config: &Options,
     written: &mut bool,
@@ -101,7 +97,7 @@ unsafe extern "C" fn xp_picture_render(
         return false;
     };
     let image = Image {
-        path,
+        path: path.as_ptr().cast(),
         path_len: len,
         source: ptr::null(),
         source_len: 0,
@@ -110,22 +106,23 @@ unsafe extern "C" fn xp_picture_render(
         width: config.max_width,
         height: config.max_height,
     };
-    with_picture(image, Some(target), cache, format, |decoder| {
-        let ok = match format {
-            Format::Jpeg => jpeg::render(decoder, *config),
-            Format::Png | Format::Gif => decode::render_bitmap(decoder, format, Some(config)),
-        };
-        *written = decoder.written;
-        ok
-    })
+    with_picture(
+        image,
+        Some(target),
+        cache.as_ptr().cast(),
+        format,
+        |decoder| {
+            let ok = match format {
+                Format::Jpeg => jpeg::render(decoder, *config),
+                Format::Png | Format::Gif => decode::render_bitmap(decoder, format, Some(config)),
+            };
+            *written = decoder.written;
+            ok
+        },
+    )
 }
 
-/// # Safety
-/// The factory borrows a string of exactly len bytes for this call.
-#[no_mangle]
-unsafe extern "C" fn xp_book_image_decoder(path: *const u8, len: usize) -> u8 {
-    // SAFETY: std::string::data is non-null even for the empty string.
-    let path = unsafe { slice::from_raw_parts(path, len) };
+pub(super) fn decoder(path: &[u8]) -> u8 {
     match decode::format(path) {
         Some(Format::Jpeg) => 1,
         Some(Format::Png) => 2,

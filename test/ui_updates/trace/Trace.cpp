@@ -59,7 +59,7 @@ extern "C" void* acquire(size_t bytes, const char* kind, bool checked) {
     // The native vector/string sites have no failure result. Stop at
     // that request instead of unwinding C++ through a Rust frame.
     if (!checked) {
-      event("terminal %u", id);
+      event("abort %u %s", id, kind);
       fflush(stdout);
       std::_Exit(86);
     }

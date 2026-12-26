@@ -25,8 +25,10 @@ stream. The allocation counter is global to the process.
   of the host library's short-string storage. The checker refuses every
   observed request in turn and compares its prefix with the original.
   For native vector or string growth with no return path, the probe ends
-  at the refused request with status 86. It does not simulate a successful
-  return or a cleanup that did not occur.
+  with an `abort` event giving the request ID and site and exits with
+  status 86. On J5H these requests use throwing new and the linked
+  exception allocation wrapper calls abort. The host does not trigger
+  a panic or simulate a successful return or cleanup.
 - Six negative controls change completed transcripts only. No test visits
   released memory. The production locks, current bank IDs and record
   identity guard every borrowed access in the fixture.

@@ -88,7 +88,7 @@ def check(events):
             transferred = False
         elif name == 'exit-ready':
             assert args[0] == '0' and model
-        elif name == 'terminal':
+        elif name == 'abort':
             return
     assert not (render or depth or model or lent or replaying or held), 'unfinished trace'
 
@@ -110,7 +110,7 @@ def fingerprint(events):
         kind, *fields = line.split()
         if kind == 'alloc':
             i, site, n, checked = fields
-            if site == 'string':
+            if site.startswith('string:'):
                 continue
             ids[i] = str(len(ids))
             count, extra = divmod(int(n), sizes.get(site, 1))
@@ -136,7 +136,9 @@ def run(exe, case, fail=0, terminal=False, save=None):
     if fail:
         assert events.count(f'refused {fail}') == 1
     if terminal:
-        assert events[-2:] == [f'refused {fail}', f'terminal {fail}']
+        _, request, site, _, checked = events[-3].split()
+        assert request == str(fail) and checked == '0'
+        assert events[-2:] == [f'refused {fail}', f'abort {fail} {site}']
     else:
         assert events[-1].startswith('end ')
     try:
@@ -195,7 +197,7 @@ def exercise(exe, save=None):
                 outcomes.update(fingerprint(events).encode())
         records.append(f'{case} {fingerprint(base)} {outcomes.hexdigest()}')
     mutations(traces)
-    print(f'{len(traces)} scenarios, {refused} checked refusals, {stopped} unchecked request stops')
+    print(f'{len(traces)} scenarios, {refused} checked refusals, {stopped} native abort sites')
     return records
 
 

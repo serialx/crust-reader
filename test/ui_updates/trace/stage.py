@@ -43,6 +43,11 @@ def canvas():
     src += between(storage, 'bool xp_update_allocate', 'bool xp_update_active') + '}\n'
     # Observe actual vector operations. The hooks never access a row from an
     # old bank. Any release is recorded from operator delete, not the call site.
+    for method in ("prepareText", "rebuildGroupRowItems", "rebuildFamilyRowItems"):
+        start = f'void UpdateCanvas::{method}() {{'
+        src = replace(src, start, start + f' Tag scope("string:{method}");')
+    assign = 'c->errorMessage_.assign(msg).append(detail);'
+    src = replace(src, assign, 'Tag scope("string:xp_update_error"); ' + assign)
     for kind, stmt in [('commands', 'auto replacement = makeUniqueNoThrow<XpUiCommand[]>(count);'),
                        ('arena', 'c->stringArena_ = makeUniqueNoThrow<char[]>(bytes);'),
                        ('files', 'c->files_ = makeUniqueNoThrow<UpdateCanvas::ManifestFile[]>(files);')]:

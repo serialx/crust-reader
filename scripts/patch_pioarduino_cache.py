@@ -73,6 +73,24 @@ requested = env.GetProjectOption("custom_sdkconfig", "")
 board = env.BoardConfig()
 mcu = board.get("build.mcu", "esp32")
 chip_variant = board.get("build.chip_variant", "").lower() or mcu
+
+# PioArduino rebuilds libcxx.a but omits the matching linker flags from
+# ESP-IDF components/cxx/CMakeLists.txt. The abort stubs only exist when
+# exceptions are disabled. Never wrap a prebuilt or exception-enabled core.
+if mcu == "esp32c3" and "CONFIG_COMPILER_CXX_EXCEPTIONS=n" in requested.split():
+    wraps = """
+        __register_frame_info_bases __register_frame_info __register_frame
+        __register_frame_info_table_bases __register_frame_info_table __register_frame_table
+        __deregister_frame_info_bases __deregister_frame_info
+        _Unwind_Find_FDE _Unwind_GetGR _Unwind_GetCFA _Unwind_GetIP _Unwind_GetIPInfo
+        _Unwind_GetRegionStart _Unwind_GetDataRelBase _Unwind_GetTextRelBase
+        _Unwind_SetIP _Unwind_SetGR _Unwind_GetLanguageSpecificData _Unwind_FindEnclosingFunction
+        _Unwind_Resume _Unwind_RaiseException _Unwind_DeleteException _Unwind_ForcedUnwind
+        _Unwind_Resume_or_Rethrow _Unwind_Backtrace
+        __cxa_call_unexpected __gxx_personality_v0 __cxa_throw __cxa_allocate_exception
+    """.split()
+    env.Append(LINKFLAGS=[f"-Wl,--wrap={name}" for name in wraps])
+
 component_spec = importlib.util.spec_from_file_location(
     "crosspoint_pio_components", builder.with_name("component_manager.py")
 )

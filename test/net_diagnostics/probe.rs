@@ -62,14 +62,14 @@ fn run_case(family: usize, i: u32, a: usize, b: usize, c: usize) {
         9 => wifi(wifi_event(i), x.cast(), u.len(), n),
         10 => {
             let e = match i {
-                5 => License::LicenseFailed,
-                6 => License::Fulfill,
-                7 => License::UnlockFailed,
-                12 => License::Keygen,
-                13 => License::Enroll,
-                14 => License::Identity,
-                15 => License::Enrolled,
-                18 => License::WrapFailed,
+                5 => OpdsEvent::LicenseFailed,
+                6 => OpdsEvent::Fulfill,
+                7 => OpdsEvent::UnlockFailed,
+                12 => OpdsEvent::Keygen,
+                13 => OpdsEvent::Enroll,
+                14 => OpdsEvent::Identity,
+                15 => OpdsEvent::Enrolled,
+                18 => OpdsEvent::WrapFailed,
                 _ => return,
             };
             license(e, x, y, n as i32)

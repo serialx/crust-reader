@@ -802,7 +802,7 @@ pub(crate) fn http(event: Http, source: *const u8, path: *const u8, a: usize, b:
 
 #[repr(u32)]
 #[derive(Clone, Copy)]
-pub(crate) enum License {
+pub(crate) enum OpdsEvent {
     LicenseFailed = 5,
     Fulfill = 6,
     UnlockFailed = 7,
@@ -812,16 +812,16 @@ pub(crate) enum License {
     Enrolled = 15,
     WrapFailed = 18,
 }
-pub(crate) fn license(event: License, a: *const c_char, b: *const c_char, n: i32) {
+pub(crate) fn license(event: OpdsEvent, a: *const c_char, b: *const c_char, n: i32) {
     match event {
-        License::LicenseFailed => line!(ERR, c"OPDS", "LCP license fetch failed (status %d)", n),
-        License::Fulfill => line!(DBG, c"OPDS", "LCP fulfill: %s -> %s", a, b),
-        License::UnlockFailed => line!(ERR, c"OPDS", "LCP unlock failed (status %d)", n),
-        License::Keygen => line!(ERR, c"LCPDEV", "Keygen failed"),
-        License::Enroll => line!(ERR, c"LCPDEV", "Enroll failed (status %d)", n),
-        License::Identity => line!(ERR, c"LCPDEV", "Cannot persist device identity"),
-        License::Enrolled => line!(INF, c"LCPDEV", "Enrolled as %s", a),
-        License::WrapFailed => line!(ERR, c"BKEY", "Wrap failed"),
+        OpdsEvent::LicenseFailed => line!(ERR, c"OPDS", "LCP license fetch failed (status %d)", n),
+        OpdsEvent::Fulfill => line!(DBG, c"OPDS", "LCP fulfill: %s -> %s", a, b),
+        OpdsEvent::UnlockFailed => line!(ERR, c"OPDS", "LCP unlock failed (status %d)", n),
+        OpdsEvent::Keygen => line!(ERR, c"LCPDEV", "Keygen failed"),
+        OpdsEvent::Enroll => line!(ERR, c"LCPDEV", "Enroll failed (status %d)", n),
+        OpdsEvent::Identity => line!(ERR, c"LCPDEV", "Cannot persist device identity"),
+        OpdsEvent::Enrolled => line!(INF, c"LCPDEV", "Enrolled as %s", a),
+        OpdsEvent::WrapFailed => line!(ERR, c"BKEY", "Wrap failed"),
     }
 }
 

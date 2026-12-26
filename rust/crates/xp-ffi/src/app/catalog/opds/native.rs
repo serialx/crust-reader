@@ -38,7 +38,7 @@ pub(super) fn bytes(s: *const c_char) -> &'static [u8] {
 pub(super) use crate::net_log::{
     cover_failed as xp_opds_cover_failed, cover_heap as xp_opds_cover_heap,
     details_memory as xp_opds_details_memory, license as log, not_epub as xp_opds_not_epub,
-    truncated as xp_opds_truncated, License as Log,
+    truncated as xp_opds_truncated, OpdsEvent as Log,
 };
 
 #[cfg(not(target_os = "none"))]

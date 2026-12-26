@@ -1,4 +1,5 @@
 """Build the immutable fd624d61d side independently of the worktree's stores."""
+import argparse
 import os
 from pathlib import Path
 import subprocess
@@ -31,7 +32,7 @@ def sdk_source(sdk, out):
     out.write_text('\n'.join(chunks) + '\n')
 
 
-def build(base):
+def build(base, candidate=False):
     tls = OUT / 'mbedtls'
     sdk = ROOT / 'freeink-sdk'
     for repo, pin in [(tls, TLS), (sdk, SDK)]:
@@ -40,13 +41,20 @@ def build(base):
         run('git', 'diff', '--quiet', 'HEAD', cwd=repo)
     paths = ['rust', 'src', 'lib', 'scripts', 'test/settings_store/stubs',
              'test/sync_golden/stubs', 'test/cmake/xp_ffi_host.cpp']
-    with subprocess.Popen(['git', 'archive', BASE, *paths], cwd=ROOT, stdout=subprocess.PIPE) as archive:
+    # Take tracked sources from the working tree for the live side, including
+    # uncommitted edits. Keep test-only exports out of the product crate.
+    if candidate:
+        paths.extend(["test/**/*.rs", "test/**/*.inc"])
+    sources = (['git', 'ls-files', '-z', '--', *paths] if candidate else ['git', 'archive', BASE, *paths])
+    unpack = ['tar', '-c', '--null', '-T', '-'] if candidate else ['cat']
+    with subprocess.Popen(sources, cwd=ROOT, stdout=subprocess.PIPE) as files, \
+            subprocess.Popen(unpack, cwd=ROOT, stdin=files.stdout, stdout=subprocess.PIPE) as archive:
         subprocess.run(['tar', '-xf', '-', '-C', base], stdin=archive.stdout, check=True)
-        if archive.wait():
+        if archive.wait() or files.wait():
             raise SystemExit('Cannot export the pinned source')
     with (base / 'rust/crates/xp-ffi/src/lib.rs').open('a') as archive_root:
         archive_root.write('\n' + (HERE / 'exports.rs').read_text())
-    target = OUT / 'target'
+    target = OUT / ('live-target' if candidate else 'target')
     run('cargo', 'build', '--locked', '-j', '4', '--release', '--target-dir', target,
         '-p', 'xp-ffi', '--features', 'app-test,sd-font-catalog', cwd=base / 'rust')
     release = target / 'release'
@@ -70,19 +78,22 @@ def build(base):
     # As in settings_store, avoid the platform-only font registry.
     settings = (src / 'CrossPointSettings.cpp').read_text()
     (base / 'Settings.cpp').write_text(settings.replace('"ReaderFontSizes.h"', '"StoreTestFontSizes.h"'))
-    stores = ['CrossPointState', 'LcpPassphraseStore', 'RecentBooksStore', 'WifiCredentialStore',
+    stores = ['CrossPointState', 'LcpPassphraseStore', 'RecentPhysical' if candidate else 'RecentBooksStore', 'WifiCredentialStore',
               'OpdsServerStore', 'OpdsTokenStore', 'OpdsBrowserStores']
-    run('c++', '-std=c++20', '-O2', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_CSS_FAULT_INJECTION',
+    run('c++', '-std=c++20', '-O2', '-DSTORE_LIVE' if candidate else '-DSTORE_REFERENCE', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_CSS_FAULT_INJECTION',
         '-DFREEINK_CAP_FRONTLIGHT=1', '-DFREEINK_CAP_HAPTIC=1', '-DFREEINK_CAP_WARMLIGHT=1',
         '-DFREEINK_DEVICE_PICCO=1', *flags, HERE / 'Oracle.cpp', base / 'Card.cpp', base / 'Settings.cpp',
         *(src / f'{name}.cpp' for name in stores), lib / 'KOReaderSync/KOReaderCredentialStore.cpp',
         lib / 'KOReaderSync/KOReaderStorage.cpp', lib / 'Serialization/PersistableStore.cpp',
         lib / 'Serialization/ObfuscationUtils.cpp', lib / 'DeviceSecret/DeviceSecret.cpp',
-        test / 'cmake/xp_ffi_host.cpp', base / 'base64.o', release / 'libxp_ffi.a', '-o', OUT / 'oracle')
+        test / 'cmake/xp_ffi_host.cpp', base / 'base64.o', release / 'libxp_ffi.a', '-o', OUT / ('candidate' if candidate else 'oracle'))
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--candidate', action='store_true', help='build the live side from tracked worktree files')
+    args = parser.parse_args()
     os.environ['RUSTC_BOOTSTRAP'] = '1'
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=OUT) as temp:
-        build(Path(temp))
+        build(Path(temp), args.candidate)

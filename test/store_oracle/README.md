@@ -1,5 +1,9 @@
 # Store byte oracle for STORE1
 
+The candidate build takes tracked files from the worktree, including local edits.
+Stage new files first. It uses JOIN3 board probes and RecentPhysical, with the
+same generated profiles and card as the reference.
+
 The reference is `fd624d61dc3694c5e9004650f9540a8cfacf8c9a`. Keep that Git
 object available. [build.py](build.py) exports its C++ **and** Rust into a
 temporary directory. A checkout after STORE1 can therefore still build the
@@ -35,7 +39,8 @@ Do not refresh the golden from a candidate.
 
 ```sh
 python3 test/store_oracle/run.py --generate build/store_oracle/commands
-python3 test/store_oracle/run.py --commands build/store_oracle/commands --candidate build/store_oracle/oracle
+python3 test/store_oracle/build.py --candidate
+python3 test/store_oracle/run.py --commands build/store_oracle/commands --candidate build/store_oracle/candidate
 ```
 
 That is a smoke test using the reference twice. Replace the second executable

@@ -43,12 +43,23 @@ void oracle_identity_fields(void (*)(const uint8_t*, size_t));
 
 // Both synthetic settings profiles expose every compatible optional field.
 uint8_t* xp_settings_record() { return &SETTINGS.vibration; }
+#ifdef STORE_LIVE
+XpSettingsProbes xp_settings_board() {
+#else
 uint32_t xp_settings_board() {
+#endif
   auto bit = [](XpSettingsBoard flag) { return 1u << flag; };
-  return bit(XP_SETTINGS_VECTOR_BUILD) | bit(XP_SETTINGS_FADING_FIX) | bit(XP_SETTINGS_LIGHT_BUILD) |
+  const auto bits = bit(XP_SETTINGS_VECTOR_BUILD) | bit(XP_SETTINGS_FADING_FIX) | bit(XP_SETTINGS_LIGHT_BUILD) |
          bit(XP_SETTINGS_WARM_BUILD) | bit(XP_SETTINGS_HAPTIC_BUILD) | bit(XP_SETTINGS_SLIDE_BUILD) |
          bit(XP_SETTINGS_LIGHT) | bit(XP_SETTINGS_DOUBLE_CLICK) | bit(XP_SETTINGS_COVER_GRID) |
          bit(XP_SETTINGS_FRONT_KEYS) | (store_test::hasHome ? bit(XP_SETTINGS_TOUCH) | bit(XP_SETTINGS_HOME_KEY) : 0);
+#ifdef STORE_LIVE
+  XpSettingsProbes probes{};
+  for (unsigned i = 0; i <= XP_SETTINGS_CLOCK; ++i) probes.present[i] = (bits >> i) & 1;
+  return probes;
+#else
+  return bits;
+#endif
 }
 void xp_settings_plugins_begin(void* scratch, const char* const*, XpPluginLocationOps* ops) {
   *ops = {};

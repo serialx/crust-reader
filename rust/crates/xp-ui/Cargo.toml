@@ -41,3 +41,6 @@ path = "../../../test/ui_network/resources_oracle.rs"
 [[test]]
 name = "sleep_entry"
 path = "../../../test/boot_ui/sleep_entry.rs"
+
+[lints]
+workspace = true

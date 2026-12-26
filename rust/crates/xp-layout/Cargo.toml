@@ -16,3 +16,6 @@ xp-core = { path = "../xp-core" }
 [dev-dependencies]
 # The font owner binding oracle includes the production web request handlers.
 xp-core = { path = "../xp-core", features = ["web-wire"] }
+
+[lints]
+workspace = true

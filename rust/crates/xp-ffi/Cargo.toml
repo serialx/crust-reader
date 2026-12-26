@@ -58,3 +58,6 @@ plugin-credential-oracle = []
 name = "sleep_art"
 path = "../../../test/boot_ui/sleep_art.rs"
 required-features = ["display-uc8253"]
+
+[lints]
+workspace = true

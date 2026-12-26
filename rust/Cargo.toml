@@ -40,3 +40,24 @@ opt-level = 3
 
 [profile.release.package.alloc]
 opt-level = 3
+
+[workspace.lints.rust]
+static_mut_refs = "warn"
+improper_ctypes = "warn"
+improper_ctypes_definitions = "warn"
+unused_unsafe = "warn"
+missing_abi = "warn"
+explicit_outlives_requirements = "warn"
+ffi_unwind_calls = "warn"
+unsafe_op_in_unsafe_fn = "allow"
+# Keep the conditional compilation names used by the local miniz crate.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("std", "serde", "simd", "with-alloc", "block-boundary", "rustc-dep-of-std"))', 'cfg(fuzzing)'] }
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+too_many_arguments = "allow"
+string_slice = "warn"
+get_unwrap = "warn"
+infinite_loop = "warn"
+unnecessary_safety_doc = "warn"
+non_send_fields_in_send_ty = "warn"

@@ -108,8 +108,8 @@ xp-core/src/textm/mod.rs	0.4062674	1.284054	0.7058551	0		fn apply_ligatures(
 xp-core/src/textm/mod.rs	0.4391968	0.4027442	0.08708464	0		fn pair_kern(face: &mut impl FontFace, left: u32, right: u32, style: u8) -> i32 {
 xp-core/src/textm/mod.rs	0.6683165	0.3749123	0.1345533	0		pub fn glyph_metrics(face: &mut impl FontFace, cp: u32, style: u8) -> Option<Glyph> {
 xp-core/src/textm/mod.rs	1.018192	1.903422	0	0		fn advance_pair<F: FontFace>(
-xp-core/src/textm/mod.rs	1.949646	1.681471	0.3616278	0		fn dimensions_until<I: Iterator<Item = u32> + Clone>(
-xp-core/src/textm/mod.rs	2.365203	2.200864	0.527441	0		pub fn dimensions_stream(
+xp-core/src/textm/mod.rs	1.949646	1.681471	0.3616278	0		fn dimensions_until<const HEIGHT: bool, I: Iterator<Item = u32> + Clone>(
+xp-core/src/textm/mod.rs	2.365203	2.200864	0.527441	0		pub fn text_dimensions_stream(
 xp-core/src/textm/native.rs	0.04989314	0.6830844	0.6309619	0		fn ligature(&self, left: u32, right: u32, _: u8) -> u32 {
 xp-core/src/textm/native.rs	0.0499727	0.8577735	0	0		fn ligature(&self, left: u32, right: u32, _: u8) -> u32 {
 xp-core/src/textm/native.rs	0.08011873	0.07688144	0.05127432	0		fn kerning(&mut self, left: u32, right: u32, style: u8) -> i8 {

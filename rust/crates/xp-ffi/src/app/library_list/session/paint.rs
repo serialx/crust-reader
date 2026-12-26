@@ -647,7 +647,7 @@ impl Replay {
                 self.file.as_mut_ptr().cast(),
                 false,
                 false,
-                &mut 0,
+                false,
             )
         } || !s.resolve(&state)
             || !s.matches(&state, true)

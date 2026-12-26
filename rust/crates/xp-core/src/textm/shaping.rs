@@ -38,13 +38,14 @@ impl Pending {
 }
 
 #[cfg(feature = "complex-shaping")]
-pub(super) fn rewrite<T>(
+#[inline(always)]
+pub(super) fn rewrite<'a>(
     provider: &super::native::Provider,
     id: i32,
     style: u8,
-    text: &[u8],
-    f: impl FnOnce(&[u8]) -> T,
-) -> T {
+    text: &'a [u8],
+    out: &'a mut xp_shape::text::Bytes,
+) -> &'a [u8] {
     use xp_shape::text::Bytes;
     extern "Rust" {
         fn xp_shape_visual<'a>(
@@ -55,9 +56,8 @@ pub(super) fn rewrite<T>(
             out: &'a mut Bytes,
         ) -> &'a [u8];
     }
-    let mut out = Bytes::new();
     // SAFETY: xp-ffi's font_shape.rs defines it with this signature. The provider is live.
-    f(unsafe { xp_shape_visual(provider, id, style, text, &mut out) })
+    unsafe { xp_shape_visual(provider, id, style, text, out) }
 }
 
 #[cfg(test)]

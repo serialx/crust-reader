@@ -48,7 +48,9 @@ def native(work):
     code += part(header, "struct XpFilesPhysical", "  void (*init)") + "};\n"
     code += 'extern "C" {\n' + part(lc, "bool xp_card_open(", "bool xp_card_exists(")
     code += part(lc, "bool xp_card_remove(", "bool xp_card_mkdir(")
-    code += part(book, "bool xp_book_show_hidden(", "bool xp_book_remove_dir(")
+    app = (ROOT / "src/activities/RustAppResources.cpp").read_text()
+    code += part(app, "bool xp_book_show_hidden(", "const XpAppResources& rustAppResources(")
+    code += part(book, "bool xp_book_less(", "bool xp_book_remove_dir(")
     code += "extern " + part(fp, "const XpFilesPhysical XP_FILES_PHYSICAL", "    [](OptionPopup*") + "};\n}\n"
     (work / "leaves.inc").write_text(code)
     subprocess.run([os.getenv("CXX", "c++"), "-std=c++20", "-I", work, "-c", HERE / "trace.cpp",

@@ -39,38 +39,6 @@ constexpr int mainMenuColumns = 2;
 
 }  // namespace
 
-void LyraTheme::fillBatteryIcon(const GfxRenderer& renderer, Rect rect, uint16_t percentage) const {
-  paintBatteryFill(renderer, rect, percentage, gpio.isUsbConnected(), 1);
-}
-
-void LyraTheme::drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel) const {
-  const int contentWidth = std::max(0, rect.width - LyraMetrics::values.contentSidePadding * 2);
-
-  int labelWidth = contentWidth;
-  if (rightLabel) {
-    auto truncatedRightLabel = renderer.truncatedText(SMALL_FONT_ID, rightLabel, contentWidth, EpdFontFamily::REGULAR);
-    const int rightLabelWidth = renderer.getTextWidth(SMALL_FONT_ID, truncatedRightLabel.c_str());
-    renderer.drawText(SMALL_FONT_ID, rect.x + rect.width - LyraMetrics::values.contentSidePadding - rightLabelWidth,
-                      rect.y + 7, truncatedRightLabel.c_str());
-    labelWidth = std::max(0, contentWidth - rightLabelWidth - hPaddingInSelection);
-  }
-
-#if defined(XP_FBF_COMPARE) && XP_FBF_COMPARE
-  const bool prepared =
-      labelWidth > 0 && PreparedScreenText::native(renderer, UI_10_FONT_ID, label, labelWidth,
-                                                   {rect.x + LyraMetrics::values.contentSidePadding, rect.y + 6, 0, 0});
-#else
-  constexpr bool prepared = false;
-#endif
-  if (labelWidth > 0 && !prepared) {
-    auto truncatedLabel = renderer.truncatedText(UI_10_FONT_ID, label, labelWidth, EpdFontFamily::REGULAR);
-    renderer.drawText(UI_10_FONT_ID, rect.x + LyraMetrics::values.contentSidePadding, rect.y + 6,
-                      truncatedLabel.c_str(), true, EpdFontFamily::REGULAR);
-  }
-
-  renderer.drawLine(rect.x, rect.y + rect.height - 1, rect.x + rect.width - 1, rect.y + rect.height - 1, true);
-}
-
 #if !FREEINK_BAND_ONLY || XP_FBF_COMPARE || defined(XP_APP_TEST)
 void LyraTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
                                 const char* btn4) const {

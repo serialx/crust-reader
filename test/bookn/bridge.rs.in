@@ -1,0 +1,53 @@
+// Host-only seams. Keep dispatch inside the path loan.
+unsafe extern "C-unwind" {
+    fn test_snapshot(input: *mut xp_ui::model::Input);
+    fn test_dispatch(action: u32, selected: i32, path: Text);
+}
+
+impl XpEpubLeaves {
+    unsafe fn input_snapshot(&self, out: *mut xp_ui::model::Input) {
+        test_snapshot(out)
+    }
+}
+
+#[no_mangle]
+extern "C-unwind" fn test_open() -> *mut c_void {
+    XpEpubLeaves
+        .end_open()
+        .map_or(ptr::null_mut(), Menu::as_ptr)
+}
+#[no_mangle]
+unsafe extern "C-unwind" fn test_close(p: *mut c_void) {
+    XpEpubLeaves.end_close(p)
+}
+#[no_mangle]
+unsafe extern "C-unwind" fn test_load(p: *mut c_void, path: Text, home: Text) {
+    XpEpubLeaves.end_load(p, path, home)
+}
+#[no_mangle]
+extern "C-unwind" fn test_active(p: NonNull<c_void>) -> u8 {
+    XpEpubLeaves.end_menu_active(Menu(p)) as u8
+}
+#[no_mangle]
+unsafe extern "C-unwind" fn test_view(
+    p: *mut c_void,
+    phase: EndViewPhase,
+    out: *mut XpEpubEndView,
+) {
+    XpEpubLeaves.end_view(p, phase, out)
+}
+#[no_mangle]
+unsafe extern "C-unwind" fn test_action(p: NonNull<c_void>) {
+    XpEpubLeaves.end_action(Menu(p), |action, path| {
+        test_dispatch(
+            action,
+            (*p.as_ptr().cast::<End>()).state.list.selected as i32,
+            path,
+        );
+        true
+    });
+}
+#[no_mangle]
+extern "C" fn test_reason(code: u8) {
+    crate::library::log::rejected(code)
+}

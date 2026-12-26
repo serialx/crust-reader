@@ -23,7 +23,11 @@ unsafe extern "C" fn turn(orientation: u8) {
     world(|w| w.orientation = orientation);
 }
 static LEAVES: Leaves = Leaves { render_orientation: turn };
-static RESOURCES: Resources = Resources { popup_facts: facts, refresh: refresh_list };
+static RESOURCES: Resources = Resources {
+    font_owner: crate::app::FontOwner,
+    popup_facts: facts,
+    refresh: refresh_list,
+};
 pub static APP: App = App { navigation: Navigation, epub: &LEAVES, resources: &RESOURCES };
 
 /// The storage of an activity. It holds the bytes of the last screen.
@@ -134,8 +138,8 @@ unsafe fn repeats(replay: Replay, slot: Raw, leaves: &[&str], blocks: usize, end
 }
 static KEEP: u8 = 0;
 
-const REPORT: [&str; 9] = [
-    "scope", "text1 Reason", "end", "scope", "header Crash - cut0 flags0 77%", "end", "clipped scope",
+const REPORT: [&str; 11] = [
+    "scope", "text1 Reason", "end", "scope", "header Crash 77%", "back0", "text0 Crash", "end", "clipped scope",
     "footer Back,,, mapped0", "end",
 ];
 unsafe fn crash() {
@@ -146,7 +150,7 @@ unsafe fn crash() {
         world(|w| w.bands = bands);
         startup::show_crash(slot, reason.as_ptr());
         let mut expected = REPORT.map(String::from).to_vec();
-        expected.insert(4, "status".into());
+        expected.insert(3, "status".into());
         expected.extend(["install", "refresh list1 window0", "detach", "publish"].map(String::from));
         expected.push(format!("Crash bands={bands}"));
         assert_eq!(events(), expected);
@@ -376,9 +380,9 @@ unsafe fn keyboards() {
         refresh("chosen");
     })));
     let leaves = |first: bool| {
-        let mut all = vec!["space8", "scope"];
+        let mut all = vec!["space8"];
         all.extend(first.then_some("status"));
-        all.extend(["header Name - cut0 flags1 77%", "end", "scope", "text0 Rust", "end", "clipped scope", "key", "key q", "end"]);
+        all.extend(["scope", "header Name 77%", "back1", "text0 Name", "end", "scope", "text0 Rust", "end", "clipped scope", "key", "key q", "end"]);
         all
     };
     let mut expected = leaves(true);
@@ -392,7 +396,8 @@ unsafe fn keyboards() {
     KEYBOARD.set(Some(ptr::NonNull::from(&new)));
     assert!(copy(replay, slot).is_none(), "the picture of another keyboard");
     KEYBOARD.set(Some(ptr::NonNull::from(&mut keyboard)));
-    repeats(replay, slot, &leaves(false), 6, || {
+    // The header recorder also owns a temporary frame during the copy.
+    repeats(replay, slot, &leaves(false), 7, || {
         KEYBOARD.set(None);
         slot.cast::<Storage>().write(USED);
     });

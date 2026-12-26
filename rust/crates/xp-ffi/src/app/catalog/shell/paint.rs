@@ -475,8 +475,14 @@ unsafe fn build<S: Screen>(
     let body = s.app.resources.line_height(layout.list.font) as i16;
     (PHYSICAL.tokens)(&mut layout, body);
     let drop = optical_drop(layout.title_font);
-    let search = (PHYSICAL.search)(body);
-    layout.search_button = search_button(&layout, kind, drop, search.minimum, search.offset);
+    let tokens = crate::app::theme_tokens::refresh(body);
+    layout.search_button = search_button(
+        &layout,
+        kind,
+        drop,
+        tokens.min_touch_size,
+        (PHYSICAL.header_offset)(),
+    );
     layout.search = u8::from(rows.search());
     layout.pages = rows.page_links(state);
     (layout.page_current, layout.page_total) = rows.page_numbers(state);

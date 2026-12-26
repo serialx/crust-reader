@@ -9,7 +9,6 @@ use core::{
 
 unsafe extern "C" {
     fn xp_bookmark_digest(xpath: crate::app::abi::Text, out: &mut [u8; 16]) -> bool;
-    safe fn xp_history_filename() -> bool;
     safe fn xp_history_zone(start: i64) -> i32;
     fn xp_history_write(buffer: *mut u8, length: usize) -> bool;
 
@@ -246,5 +245,5 @@ pub(in crate::app) fn digest(path: &[u8]) -> Option<[u8; 16]> {
     unsafe { xp_bookmark_digest(crate::app::abi::Text::from_bytes(path), &mut id) }.then_some(id)
 }
 pub(in crate::app) fn history_filename() -> bool {
-    xp_history_filename()
+    crate::sync::history_filename()
 }

@@ -91,7 +91,7 @@ impl Book {
 struct State {
     base: Model,
     pages: xp_ui::xtc::Pages,
-    end: Option<NonNull<c_void>>,
+    end: Option<super::end_menu::Menu>,
     ready: bool,
     accepts_remote_input: bool,
 }
@@ -344,8 +344,8 @@ impl Session {
                 target_os = "none",
                 not(feature = "simple-band-compare")
             ))]
-            super::children::end::handoff(end, app.resources, app.epub);
-            unsafe { (app.epub.end_close)(end.as_ptr()) };
+            super::children::end::handoff(end.pointer(), app.resources, app.epub);
+            unsafe { app.epub.end_close(end.as_ptr()) };
         }
     }
 
@@ -389,7 +389,7 @@ impl Session {
             input_over_page: u8::from(input && self.menu().is_some()),
         }
     }
-    fn menu(&self) -> Option<NonNull<c_void>> {
+    fn menu(&self) -> Option<super::end_menu::Menu> {
         let pages = self.book.get()?.pages;
         let end = self.state.with(|s| {
             if s.pages.current.page >= pages && s.base.end_ready != 0 {
@@ -398,7 +398,7 @@ impl Session {
                 None
             }
         })?;
-        (unsafe { (app::app()?.epub.end_menu_active)(end.as_ptr()) } != 0).then_some(end)
+        app::app()?.epub.end_menu_active(end).then_some(end)
     }
     pub(in crate::app) fn force_refresh(&self) -> bool {
         self.state.with(|s| s.base.force_refresh());
@@ -424,45 +424,32 @@ impl Session {
     }
 
     #[inline(never)]
-    fn end_input(&self, app: &App, book: &Book, end: NonNull<c_void>) -> bool {
-        use abi::{EndPhase, XpEpubEndInput};
-        let mut input = MaybeUninit::uninit();
-        let mut frame = MaybeUninit::<XpEpubEndInput>::uninit();
-        let p = frame.as_mut_ptr();
-        let loan = app.epub.end_input;
-        unsafe {
-            app.epub.input_snapshot(input.as_mut_ptr());
-            loan(end.as_ptr(), EndPhase::Lock, p);
-            (*p).result = (*p).loan.update(input.assume_init());
-            loan(end.as_ptr(), EndPhase::Finish, p);
-            let handled = match u32::from((*p).result.action) {
-                values::END_OPEN_BOOK => {
-                    app.navigate(wire::Launch::new(
-                        wire::READER,
-                        wire::LaunchPayload::Reader(wire::ReaderLaunch {
-                            path: (*p).path,
-                            fast_initial: 0,
-                        }),
-                    ));
-                    true
-                }
-                values::END_GO_HOME => {
-                    app.go_home(0, false);
-                    true
-                }
-                values::END_LAST_PAGE => {
-                    self.jump(book.pages.saturating_sub(1));
-                    true
-                }
-                values::END_REDRAW => {
-                    app.request(false);
-                    true
-                }
-                _ => false,
-            };
-            loan(end.as_ptr(), EndPhase::Release, p);
-            handled
-        }
+    fn end_input(&self, app: &App, book: &Book, end: super::end_menu::Menu) -> bool {
+        app.epub.end_action(end, |action, path| match action {
+            values::END_OPEN_BOOK => {
+                app.navigate(wire::Launch::new(
+                    wire::READER,
+                    wire::LaunchPayload::Reader(wire::ReaderLaunch {
+                        path,
+                        fast_initial: 0,
+                    }),
+                ));
+                true
+            }
+            values::END_GO_HOME => {
+                app.go_home(0, false);
+                true
+            }
+            values::END_LAST_PAGE => {
+                self.jump(book.pages.saturating_sub(1));
+                true
+            }
+            values::END_REDRAW => {
+                app.request(false);
+                true
+            }
+            _ => false,
+        })
     }
 
     #[inline(never)]
@@ -617,8 +604,7 @@ impl Session {
     #[inline(never)]
     fn render_end(&self, app: &App, frame: &mut Model) {
         let end = self.state.with(|s| s.end).or_else(|| {
-            let initial = xp_ui::reader_chrome::ListModel::new(0);
-            let end = NonNull::new(unsafe { (app.epub.end_open)(&initial) });
+            let end = app.epub.end_open();
             if end.is_none() {
                 log::message(
                     app.epub,
@@ -633,7 +619,7 @@ impl Session {
         page::clear(app);
         if let Some(end) = end {
             unsafe {
-                (app.epub.end_load)(
+                app.epub.end_load(
                     end.as_ptr(),
                     self.path.wire(),
                     app.resources.translate(STR_EOB_HOME),
@@ -641,7 +627,9 @@ impl Session {
             }
             frame.end_ready = 1;
             self.state.with(|s| s.base.end_ready = 1);
-            if super::children::end::present(app.resources, app.epub, end, || page::display(app)) {
+            if super::children::end::present(app.resources, app.epub, end.pointer(), || {
+                page::display(app)
+            }) {
                 return;
             }
         }

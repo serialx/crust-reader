@@ -28,7 +28,7 @@ int main() {
                       "/b0.bmp", "/folder/nested.md", "/\xff.txt", "/z.png"})
       fake::add(path);
     for (auto current : {"!", "b1.txt", "b2.md", "z.png"}) {
-      for (const auto& s : NextBookFinder::findNextBooks(current, 3)) std::cout << s << '\n';
+      // test/bookn exercises the same initial choices through the end menu.
       for (int fail = -1; fail < 6; ++fail) {
         fake::failAlloc = fail;
         std::unique_ptr<char[]> labels[3];

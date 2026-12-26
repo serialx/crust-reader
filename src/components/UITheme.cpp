@@ -9,6 +9,7 @@
 #include <Memory.h>
 
 #include <algorithm>
+#include <iterator>
 #include <memory>
 
 #include "MappedInputManager.h"
@@ -41,18 +42,25 @@ void UITheme::changeTheme(CrossPointSettings::UI_THEME type) {
 
 bool UITheme::supportsCoverGrid() { return HalMemory::getPsramHeap().totalBytes > 0; }
 
-bool UITheme::hasCoverGridHome() { return SETTINGS.uiTheme == CrossPointSettings::COVER_GRID && supportsCoverGrid(); }
+bool UITheme::hasCoverGridHome() { return SETTINGS.uiTheme == installed_theme::coverGrid && supportsCoverGrid(); }
 
 void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
-  if (type == CrossPointSettings::COVER_GRID && !supportsCoverGrid()) type = CrossPointSettings::LYRA;
+  // A grid still samples PSRAM at selection. Both outcomes use Lyra chrome.
+  if (type == installed_theme::coverGrid) supportsCoverGrid();
 
-  switch (type) {
+  // Rust supplies the installed style. A refused allocation leaves both
+  // pointers together. An unknown stored value only invalidates the cache.
+  const auto stored = static_cast<unsigned>(type);
+  if (stored >= std::size(installed_theme::styles)) {
+    metricsValid = false;
+    return;
+  }
+  switch (installed_theme::styles[stored]) {
     case CrossPointSettings::UI_THEME::CLASSIC:
       LOG_DBG("UI", "Using Classic theme");
       currentTheme = std::make_unique<BaseTheme>();
       currentMetrics = &BaseMetrics::values;
       break;
-    case CrossPointSettings::UI_THEME::COVER_GRID:
     case CrossPointSettings::UI_THEME::LYRA: {
       // The cover home owns its screen-lifetime UI state; other screens retain Lyra styling.
       auto theme = makeUniqueNoThrow<LyraTheme>();
@@ -85,9 +93,7 @@ const ThemeMetrics& UITheme::getMetrics() const {
   const bool hintsHidden = BaseTheme::buttonHintsHidden();
   if (!metricsValid || hintsHidden != metricsForHiddenHints) {
     adjustedMetrics = *currentMetrics;
-    if (hintsHidden) {
-      adjustedMetrics.buttonHintsHeight = 0;
-    }
+    adjustedMetrics.buttonHintsHeight = installed_theme::hintHeights[hintsHidden];
     metricsForHiddenHints = hintsHidden;
     metricsValid = true;
   }
@@ -107,32 +113,15 @@ Rect UITheme::getContentArea(const GfxRenderer& renderer) {
 
 // Content area excluding the button hints.
 Rect UITheme::getScreenSafeArea(const GfxRenderer& renderer, bool hasFrontButtonHints, bool hasSideButtonHints) {
-  auto orientation = renderer.getOrientation();
+  const auto turn = static_cast<unsigned>(renderer.getOrientation());
   Rect safeArea = getContentArea(renderer);
-  const ThemeMetrics metrics = getMetrics();
-  switch (orientation) {
-    case GfxRenderer::Orientation::Portrait:
-      if (hasFrontButtonHints) {
-        safeArea.height -= metrics.buttonHintsHeight;
-      }
-      break;
-    case GfxRenderer::Orientation::LandscapeClockwise:
-      if (hasFrontButtonHints) {
-        safeArea.x += metrics.buttonHintsHeight;
-        safeArea.width -= metrics.buttonHintsHeight;
-      }
-      break;
-    case GfxRenderer::Orientation::PortraitInverted:
-      if (hasFrontButtonHints) {
-        safeArea.y += metrics.buttonHintsHeight;
-        safeArea.height -= metrics.buttonHintsHeight;
-      }
-      break;
-    case GfxRenderer::Orientation::LandscapeCounterClockwise:
-      if (hasFrontButtonHints) {
-        safeArea.width -= metrics.buttonHintsHeight;
-      }
-      break;
+  const auto& metrics = getMetrics();
+  if (hasFrontButtonHints && metrics.buttonHintsHeight && turn < std::size(installed_theme::guides)) {
+    const auto guide = installed_theme::guides[turn];
+    safeArea.x += guide.x;
+    safeArea.y += guide.y;
+    safeArea.width += guide.width;
+    safeArea.height += guide.height;
   }
   return safeArea;
 }
@@ -140,7 +129,7 @@ Rect UITheme::getScreenSafeArea(const GfxRenderer& renderer, bool hasFrontButton
 Rect UITheme::getHeaderRect(const GfxRenderer& renderer, bool hasFrontButtonHints, bool hasSideButtonHints) {
   const Rect safe = getScreenSafeArea(renderer, hasFrontButtonHints, hasSideButtonHints);
   const Rect content = getContentArea(renderer);
-  const ThemeMetrics metrics = getMetrics();
+  const auto& metrics = getMetrics();
   return Rect{safe.x - content.x, safe.y - content.y + metrics.topPadding,
               safe.width + renderer.getScreenWidth() - content.width, metrics.headerHeight};
 }
@@ -170,19 +159,21 @@ UIIcon UITheme::getFileIcon(std::string_view filename) {
 }
 
 int UITheme::getStatusBarHeight() {
-  const ThemeMetrics metrics = UITheme::getInstance().getMetrics();
+  // Keep the touch sample and cache update even when every style reserves the same margin.
+  UITheme::getInstance().getMetrics();
   const auto sb = SETTINGS.statusBarSpec();
 
   // Layout reservation is hardware-agnostic: pass clockAvailable=true so the
   // reserved height does not depend on whether an RTC is present.
-  return (sb.textLaneVisible(true) ? (metrics.statusBarVerticalMargin) : 0) +
-         (sb.showsProgressBar() ? (sb.progressBarHeightPx + metrics.progressBarMarginTop) : 0);
+  const bool progress = sb.showsProgressBar();
+  return installed_theme::statusMargin[sb.textLaneVisible(true)][progress] + (progress ? sb.progressBarHeightPx : 0);
 }
 
 int UITheme::getProgressBarHeight() {
-  const ThemeMetrics metrics = UITheme::getInstance().getMetrics();
+  // Keep the touch sample and cache update even when every style reserves the same margin.
+  UITheme::getInstance().getMetrics();
   const auto sb = SETTINGS.statusBarSpec();
-  return sb.showsProgressBar() ? (sb.progressBarHeightPx + metrics.progressBarMarginTop) : 0;
+  return sb.showsProgressBar() ? sb.progressBarHeightPx + installed_theme::statusMargin[0][1] : 0;
 }
 
 // Height the reader's status bar takes above the bottom inset. The EEGO A4 draws

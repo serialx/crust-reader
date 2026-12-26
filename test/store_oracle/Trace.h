@@ -43,7 +43,8 @@ enum Kind : uint32_t {
   Encode,
   Query,
   Decode,
-  Resized
+  Resized,
+  Clear
 };
 struct Event {
   uint32_t kind, ordinal, a, b, c, d;

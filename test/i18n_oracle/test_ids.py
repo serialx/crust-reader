@@ -30,15 +30,17 @@ fn main() {
     let mut output = std::io::stdout().lock();
     for lang in (0..LANGUAGE_COUNT).chain([u8::MAX]) {
         for id in (0..=STRING_COUNT as u16).chain([u16::MAX]) {
-            let (data, offsets) = language_strings(lang);
-            let bytes = match offsets.get(id as usize) {
-                Some(&offset) => {
-                    let blob = if offset & 0x8000 == 0 { data } else { STRINGS_EN };
-                    CStr::from_bytes_until_nul(&blob[(offset & 0x7fff) as usize..]).unwrap().to_bytes_with_nul()
-                }
-                None => UNKNOWN,
+            let ptr = get(lang, id);
+            let bytes = if usize::from(id) >= STRING_COUNT {
+                assert_eq!(ptr, UNKNOWN.as_ptr().cast());
+                UNKNOWN
+            } else {
+                let local = language_strings(lang).map_or(&[][..], |(data, _)| data);
+                let pool = [STRINGS_EN, local].into_iter()
+                    .find(|data| data.as_ptr_range().contains(&ptr.cast())).unwrap();
+                let offset = ptr as usize - pool.as_ptr() as usize;
+                CStr::from_bytes_until_nul(&pool[offset..]).unwrap().to_bytes_with_nul()
             };
-            assert_eq!(get(lang, id), bytes.as_ptr().cast());
             output.write_all(bytes).unwrap();
         }
     }
@@ -111,10 +113,10 @@ fn main() {
 unsafe impl Sync for CStrPtr {}
 include!("i18n_generated.rs");
 fn main() {
- let (data,offsets)=language_strings(0);
+ assert!(language_strings(0).is_none());
  for (id,expected) in [(ids::STR_FONT,"Font"),(ids::STR_LAYOUT,"Layout"),(ids::STR_SELECT,"Select")] {
-  let start=offsets[usize::from(id)] as usize;
-  let text=unsafe {CStr::from_ptr(data.as_ptr().add(start).cast())};
+  let start=OFFSETS_EN[usize::from(id)] as usize;
+  let text=unsafe {CStr::from_ptr(STRINGS_EN.as_ptr().add(start).cast())};
   assert_eq!(text.to_str().unwrap(),expected);
  }
 }

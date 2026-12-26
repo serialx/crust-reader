@@ -42,10 +42,10 @@ unsafe fn xp_library_list_open(
     file: *mut c_void,
     entry: bool,
     metadata: bool,
-    rejection: &mut u8,
+    report: bool,
 ) -> bool {
     index.file = ptr::null_mut();
-    *rejection = 0;
+    let mut rejection = 0;
     let Some(app) = app() else { return false };
     if entry {
         if recent::prune_missing() {
@@ -59,9 +59,12 @@ unsafe fn xp_library_list_open(
     if !unsafe { (XP_LIBRARY_STORAGE.open)(file) } {
         return false;
     }
-    if !home_library::read_header(app.resources, file, &mut index.header, rejection)
+    if !home_library::read_header(app.resources, file, &mut index.header, &mut rejection)
         || (entry && index.header.metadata != u8::from(metadata))
     {
+        if report && rejection != 0 {
+            crate::library::log::rejected(rejection);
+        }
         return false;
     }
     index.file = file;

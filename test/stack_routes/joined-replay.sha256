@@ -69,7 +69,7 @@ b8bbfabbd8c3a094b53bf6ef437f60e0fc9eec0684efa88a604e79e0195cd297  rust/crates/xp
 6d4cf2324f5acfac7836d6c544d8603f7cd8c02bcf89835fb9b964762a3493e9  rust/crates/xp-ffi/src/app/catalog/opds/details.rs
 0f22f4b96436bb3bf9dda4cc2971cd9091285b596ae143019f0e462cc04c59eb  src/activities/util/DetailsRaster.cpp
 d58d05814bc4d04a5d8709e93cabcf286144876f319f1199cf1a6e57b011cab5  src/activities/util/DetailsSurface.h
-d0e07923f8584fb8dd8ad376fb59d142be16ea164f960d86b61123d262279c15  lib/Epub/Epub/converters/ImageDecoderFactory.cpp
+8beab618b0c1f7b38dd81b06c16f6a34b46ed28322118cd68ebf6123a11e62ee  lib/Epub/Epub/converters/ImageDecoderFactory.cpp
 d856f632383dd5219fbadd2cce579d7f0e7e58e68f7b3d7920566527085f1d59  rust/crates/xp-ffi/src/app/home.rs
 af98fd90fbcef693a1bed8852217f47ccccbc80bf54d2718eeeda3804f516bd9  rust/crates/xp-ffi/src/app/home/bands.rs
 8ac832db5f8e4232b28129a23fd72c48d2d98bfdecfb727971f37dc5d342e1a1  rust/crates/xp-ffi/src/app/home/bands/navigation.rs

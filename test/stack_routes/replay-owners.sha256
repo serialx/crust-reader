@@ -15,8 +15,8 @@ ece12f312d3129fb48cd32ca4df4c74e9925905d191f9cca36755e899565dc14  rust/crates/xp
 42fa771dc623bb4a41191261a6ea6b1240ebdb9e60f7866c7e3777de4a6317d5  rust/crates/xp-ffi/src/app/epub/option_popup/rows.rs
 06c652f902ec73d4efd3c025685395803e0722fe5b3212fde2ea6b4a40aba3d0  rust/crates/xp-ffi/src/app/epub/progress_sync.rs
 84eae8e7009ada5f8e501531678852204cf6d7b4f94fc7a00c759e5478ef032e  rust/crates/xp-ffi/src/app/files/device/paint.rs
-7dc410742ada10554913bcf43104ac92face21dc2aea5e1c318b237bb2a81bde  rust/crates/xp-ffi/src/app/epub/xtc.rs
-c5cc87f8859842d8d37606f0013165d203321dfabaeaa239a590277bd856dcc4  rust/crates/xp-ffi/src/app/epub/xtc/chapters.rs
+f0557069d5400b5de118647a01b6726efb1938bf400bef2cdbe8a156641014f4  rust/crates/xp-ffi/src/app/epub/xtc.rs
+b24e19d89ba976db9d62b2fa981ceab54ca765b62829ed9b6630a809e16422f1  rust/crates/xp-ffi/src/app/epub/xtc/chapters.rs
 707c4a3a03a5505226470b21b4abfb7bcc7660ea00b535e7c2b80156ea485483  rust/crates/xp-ffi/src/app/epub/xtc/chapters/cuts.rs
 0a232b4b33375bf16b7eb426799feba8293f656d404f7b81f09e8903e425df0a  rust/crates/xp-ffi/src/app/epub/xtc/chapters/replay.rs
 fb1bea5deb6eb0d6365cedf17c8fba94e19b50d405bc93dc275984e921cd16ff  rust/crates/xp-ffi/src/app/files/mod.rs
@@ -47,7 +47,7 @@ c897a0898d98f724f47b61df674dab219119dd21a721dd55773c5013454be1d0  src/activities
 5f474a5d64f0839d81daba55083913a1a8b5be1fc902eb41179f75f74e16d741  rust/crates/xp-ffi/src/app/epub/children/publication.rs
 2511b6d10606eae4f6e630cc25e6e156078d38b65ec1acee6bc16c62f0a1eb3b  src/activities/reader/RustEpubResources.cpp
 5fdf1cc7679e15ae4b27b9c8b874b4e6254c3c58a79abb8159c0e2b65c1db5d1  src/activities/reader/SelectionIo.cpp
-c53fdeb266fe9977514aabd5a74b848fae03ec79e9211001c3919ea6f135220c  src/activities/reader/XtcPhysical.cpp
+be532705f8eaf261604ba84fd42801bcff21d96390c0d9ada18d5118814a543e  src/activities/reader/XtcPhysical.cpp
 e3c4b9c36acd17855383732ffcb266ba395beb0195e077bfc8962e6fbfff5a3f  src/components/MenuPresentation.cpp
 b03d691cf74fd7238d97e01e5edf061f81619d323d57c7142c9182ced02bb3ee  src/components/SimpleScreenPresentation.cpp
 8ebc2d47dae90930da90cc6404172b65efbd1e67dd57b093c47d785316fef98a  src/components/PopupPresentation.cpp

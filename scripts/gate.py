@@ -12,10 +12,12 @@ import subprocess
 import sys
 import time
 
+import cost
 import gate_evidence as evidence
 import gate_store
+import idiom_ratchet
 
-STAGES = ("format", "rust", "host", "default", "ports", "analysis", "stack",
+STAGES = ("format", "rust", "idiom", "host", "default", "ports", "analysis", "stack",
           "boards", "ui_oracle", "capture", "compare", "heap")
 BOARDS = ("sticky", "x4pro", "x4c", "papermono", "metalio_eink4", "eego_a4",
           "picco", "onepage", "ws397")
@@ -63,20 +65,6 @@ def slot(paths, owner=None):
         time.sleep(60)
 
 
-def execute(argv, *, capture, **kwargs):
-    # matrix.py starts separate capture and emulator processes. Stop the entire
-    # group before the slot becomes available to another worker.
-    if not capture:
-        return subprocess.run(argv, **kwargs).returncode
-    with subprocess.Popen(argv, start_new_session=True, **kwargs) as process:
-        try:
-            return process.wait()
-        except KeyboardInterrupt:
-            with contextlib.suppress(ProcessLookupError):
-                os.killpg(process.pid, signal.SIGKILL)
-            raise
-
-
 class Gate:
     def __init__(self, args):
         self.args = args
@@ -107,10 +95,9 @@ class Gate:
             with contextlib.ExitStack() as files:
                 stream = files.enter_context((self.out / log).open("wb"))
                 stdout = files.enter_context((self.out / output).open("wb")) if output else stream
-                code = execute(entry["argv"], capture=emulator, cwd=cwd,
-                               stdout=stdout, stderr=stream,
-                               env={**os.environ, **self.env, **entry["environment"]})
-                entry["exit_status"] = code
+                code = cost.execute(entry["argv"], entry=entry, capture=emulator, cwd=cwd,
+                                    stdout=stdout, stderr=stream,
+                                    env={**os.environ, **self.env, **entry["environment"]})
                 if code:
                     raise RuntimeError(f"exit {code}, see {log}")
         finally:
@@ -171,6 +158,11 @@ class Gate:
     def rust(self):
         self.command("cargo", "test", "--locked", "-p", "xp-core", "-p", "xp-layout",
                      "-p", "xp-gif", "-p", "xp-ui", "-p", "xp-display", cwd="rust")
+
+    def idiom(self):
+        self.command(*idiom_ratchet.CLIPPY, cwd="rust", output="clippy.jsonl")
+        self.command("python3", "scripts/idiom_ratchet.py", "check", "--clippy",
+                     self.out / "clippy.jsonl", "--json", output="idiom-counts.json")
 
     def host(self):
         self.command("python3", "-m", "unittest", "discover", "-s", "test", "-p", "test_firmware_stats.py")
@@ -456,7 +448,11 @@ def main():
     args.out.mkdir(parents=True)
     gate = Gate(args)
     with exclusive(Path(".pio/gate.lock")):
-        return gate.run(names)
+        try:
+            return gate.run(names)
+        finally:
+            cost.finish(gate.summary)
+            gate.save()
 
 
 if __name__ == "__main__":

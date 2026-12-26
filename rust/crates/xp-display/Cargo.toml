@@ -18,3 +18,6 @@ uc8279-x4 = []
 uc8279c-a4 = []
 ssd2677 = []
 paper-mono = []
+
+[lints]
+workspace = true

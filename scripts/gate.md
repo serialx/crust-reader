@@ -69,7 +69,7 @@ CRUST_CHECK_BUILD=1 python3 scripts/gate.py --out "$run" --parent HEAD^ \
 With `--store` the driver first takes the images of the parent from
 [the store](#the-store) and fails if they are missing. After that the
 default order is
-`format rust host default ports analysis stack boards ui_oracle capture compare heap`.
+`format rust idiom host default ports analysis stack boards ui_oracle capture compare heap`.
 The host stage includes the Python and Node firmware statistics tests, the unit
 tests of the capture tools (`test/ui_screens/test_*.py`, which need Pillow) and
 the default CMake/CTest lane. The port check uses the freshly built objects
@@ -102,6 +102,37 @@ entry gives free, minimum free and largest block in bytes. An empty object means
 no sample. The summary counts screens with a common bank on both sides.
 Periodic logging can miss short screens. Collect any required missing samples,
 warm repeats and returns separately and explain losses.
+
+## Measure the cost of checks
+
+Each gate run prints the stages in descending CPU time and saves that table
+in `summary.json` under `cost.stages`. The total wall time sums the timed
+stages, including waits inside a stage. Each command that started has
+`seconds` (wall), `user_seconds`, `sys_seconds`, `cpu_seconds` (user plus
+system) and `peak_rss_bytes`. On macOS and Linux, `wait4` includes the CPU
+of descendants the command waited for. Detached jobs are outside the
+measurement. Stage CPU sums command CPU and excludes the Python driver’s
+own work. Peak RSS is the largest resident set reported for a process,
+so concurrent processes can use more memory together. Failed runs keep
+their partial measurements. A missing executable has no resource sample.
+
+Use [cost.py](cost.py) to compare run directories or their summary files.
+Compare like stages, jobs, cache states and machines. Positive differences
+mean that the second run cost more. Record a completed run once to append
+one JSON line with its revision, result, costs and default image bytes
+(`null` if unmeasured). Runs predating the meter have no CPU data.
+
+```sh
+python3 scripts/cost.py compare "$previous" "$run"
+python3 scripts/cost.py --log /tmp/crust/step-cost.jsonl record "$run"
+python3 scripts/cost.py --log /tmp/crust/unit-times.jsonl -- git diff --check
+```
+
+For hand-run commands, the form with `--` passes through stdout, stderr
+and exit status. It appends one line per invocation, including the argument
+list and exit status. Use commands without secrets or private paths. The
+default log is `cost.jsonl` in the current directory. Use an external
+`--log` to keep the worktree clean. Append operations take a file lock.
 
 ## The store
 
@@ -249,6 +280,27 @@ and the parent's `ui_oracle` image in it. Default and stack need the parent's
 `default` image. Missing parent captures are made from the stored image. Without `--store`, standalone build stages only measure the
 checkout under test. Use `python3 -m unittest discover -s test -p test_gate.py`
 to exercise the driver without a device.
+
+## Rust idioms
+
+Run the unit stage with `python3 scripts/gate.py --stages idiom -j 3 --out /tmp/crust/check-idiom`.
+It saves the C3 library diagnostics in `clippy.jsonl` and compares per-lint
+and per-file counts and local crate dependencies with
+[idiom.lock](idiom.lock). See [the Rust guide](../docs/contributing/rust.md)
+for the feature set, warnings policy, new-file rule and lock updates.
+The stage stops on a compiler failure, incomplete diagnostic stream,
+budget increase or stale lock. Read `idiom-counts.json` for both trees,
+their totals and the errors. A lint cannot borrow another lint's decrease.
+
+For a branch without a lock, use
+`python3 scripts/idiom_ratchet.py compare BASE HEAD` from a checkout with
+the tool. This reads both Git trees without switching branches. Add
+`--json` for the same report format as the gate. To include Clippy, save
+the same Cargo command's output with `--message-format=json` before
+the final `--` in both checkouts and pass `--base-clippy BASE.jsonl
+--clippy HEAD.jsonl`. The source-only comparison needs neither Cargo nor a
+lock. Run `python3 -m unittest discover -s test -p 'test_idiom*.py'` to
+exercise the counter and sweep failure cases.
 
 ## Repeat less work
 

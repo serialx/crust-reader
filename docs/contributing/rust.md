@@ -136,9 +136,69 @@ For the full [firmware checks](../../.agents/rules/testing-debugging.md), includ
 export RUSTC_BOOTSTRAP=1
 cd rust
 cargo fmt --check
-cargo clippy -p xp-core -p xp-layout -p xp-gif --all-targets -- -D warnings
+cargo clippy --offline --workspace --no-default-features --lib --locked \
+  --target riscv32imc-unknown-none-elf -Zbuild-std=core,alloc \
+  --features band-only,display-ssd1677,display-uc8179,display-uc8253,display-uc8279-x3,display-uc8279-x4,ssd1677-resident,sd-font-catalog,complex-shaping \
+  -- --cap-lints warn
 cargo test --locked -p xp-core -p xp-layout -p xp-gif
 ```
+
+The workspace lint table in [Cargo.toml](../../rust/Cargo.toml) applies to
+all eight local crates. The C3 command selects the firmware libraries and
+caps lint levels at warnings so that Clippy reaches all crates despite the
+existing `indexing_slicing` findings in `xp-core`. Build errors still fail.
+The [unit gate](../../scripts/gate.md#rust-idioms) runs the same command
+with Cargo JSON output and checks the count of **each** Clippy lint.
+
+From the repository root, run the source check while editing. Use the
+lock-free comparison for branches that started before the lock existed.
+
+```sh
+python3 scripts/idiom_ratchet.py check
+python3 scripts/idiom_ratchet.py compare HEAD^ HEAD --json
+python3 scripts/idiom_ratchet.py update
+```
+
+The [ratchet](../../scripts/idiom_ratchet.py) scans every Git-visible Rust
+file, including tests, vendored sources and untracked files outside ignored
+directories. It reports each path and both totals. Missing counters mean
+zero. Existing file counts can only fall. A new file starts at zero exports,
+named C functions and function-pointer fields. It may take other counts
+from a split only within the old totals. Put `#![forbid(unsafe_code)]` at
+file scope or explain the exception on the first line with
+`// SAFETY(unsafe_code): This module owns the native allocation boundary.`
+Use the actual reason (at least 16 characters). The report lists and counts
+exceptions. Keep existing forbids. A reason cannot raise a budget.
+
+The scanner counts tokens before macro expansion in every configuration.
+It separates unsafe blocks, functions, function types, extern blocks, impls,
+traits and other uses. It also measures distinct code lines, semicolons and
+the largest token count inside an unsafe block. Export attributes
+(`no_mangle` and `export_name`) and named `extern "C" fn` definitions
+are separate counts. A function can appear in both. Field counts cover
+direct syntax, including wrapped types such as `Option<fn()>`. They do
+not resolve type aliases. Test lines are code lines in items under a
+positive test or oracle feature condition, including out-of-line modules.
+The scanner follows ordinary `mod` and literal `#[path]` declarations.
+It checks local production dependency edges in Cargo manifests, including
+optional and target-specific dependencies. It cannot judge FFI safety.
+
+After a decrease, run `update` and commit [the lock](../../scripts/idiom.lock).
+This runs C3 Clippy too. An increase leaves the lock unchanged. The fast
+source-only `check` also fails on an out-of-date source lock.
+
+Preview a cleanup from the repository root with
+`python3 scripts/idiom_sweep.py safe`, `python3 scripts/idiom_sweep.py forbid`
+or `python3 scripts/idiom_sweep.py clippy`. Each prints a diff. Add
+`--apply` to write it, then run `(cd rust && cargo fmt --all)` and check
+the C3 and host builds. The [sweep script](../../scripts/idiom_sweep.py)
+limits edits to `rust/crates`. It uses reviewed scalar declarations with
+a reason for each one. A safe call must work in every state. Lock release
+requires ownership and stays unsafe. Clean modules get `forbid`, clean
+parents of unsafe modules get `deny`, and their unsafe children get a
+visible `allow`. The Clippy sweep uses complete machine-applicable
+suggestions for selected lints. Rerun it to see nested suggestions after
+the first edit. Check target-specific casts and control flow separately.
 
 The release profile uses `opt-level = "s"` to balance code size and chapter-build
 speed, with fat LTO, eight codegen units, and abort-on-panic behavior.

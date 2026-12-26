@@ -106,8 +106,47 @@ class GateTests(unittest.TestCase):
         command, = stage["commands"]
         self.assertEqual(command["argv"][:3], ["cargo", "test", "--locked"])
         self.assertEqual(command["exit_status"], 17)
+        self.assertGreater(command["peak_rss_bytes"], 0)
+        self.assertAlmostEqual(command["cpu_seconds"], command["user_seconds"] + command["sys_seconds"], places=5)
+        table = evidence.read(self.out / "summary.json")["cost"]
+        self.assertEqual([row["stage"] for row in table["stages"]], ["rust"])
+        self.assertEqual(table["cpu_seconds"], command["cpu_seconds"])
+        self.assertIn("CPU s", result.stdout)
         self.assertEqual((self.out / command["log"]).read_text(), "failed\n")
         self.assertEqual(stages["host"]["result"], "not_run")
+
+    def test_idiom_captures_c3_and_checks_counts(self):
+        path = self.fake_path()
+        for name in ("cargo", "python3"):
+            tool = path / name
+            tool.write_text("#!/bin/sh\necho result\n")
+            tool.chmod(0o755)
+        result, stages = self.invoke("--stages", "idiom", path=path)
+        self.assertEqual(result.returncode, 0)
+        clippy, check = stages["idiom"]["commands"]
+        self.assertEqual(clippy["argv"][:2], ["cargo", "clippy"])
+        self.assertEqual(clippy["cwd"], "rust")
+        self.assertIn("riscv32imc-unknown-none-elf", clippy["argv"])
+        self.assertIn("ssd1677-resident", " ".join(clippy["argv"]))
+        self.assertEqual(check["argv"], ["python3", "scripts/idiom_ratchet.py", "check",
+                                        "--clippy", str(self.out.resolve() / "clippy.jsonl"), "--json"])
+        for name in ("clippy.jsonl", "idiom-counts.json"):
+            self.assertEqual((self.out / name).read_text(), "result\n")
+
+    def test_idiom_stops_at_compilation_or_count_failure(self):
+        path = self.fake_path()
+        for name in ("cargo", "python3"):
+            tool = path / name
+            tool.write_text("#!/bin/sh\nexit 7\n")
+            tool.chmod(0o755)
+        for n in (1, 2):
+            self.out = self.root / f"failure-{n}"
+            result, stages = self.invoke("--stages", "idiom", "host", path=path)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(stages["idiom"]["exit_status"], 7)
+            self.assertEqual(len(stages["idiom"]["commands"]), n)
+            self.assertEqual(stages["host"]["result"], "not_run")
+            (path / "cargo").write_text("#!/bin/sh\nexit 0\n")
 
     def test_ports_match_the_shared_x4_build(self):
         path = self.fake_path()
@@ -266,7 +305,7 @@ class GateTests(unittest.TestCase):
     def test_default_order_and_stop_on_missing_baseline(self):
         result, stages = self.invoke("--store", self.store)
         self.assertNotEqual(result.returncode, 0)
-        self.assertEqual(list(stages), ["baseline", "format", "rust", "host", "default",
+        self.assertEqual(list(stages), ["baseline", "format", "rust", "idiom", "host", "default",
                                         "ports", "analysis", "stack", "boards", "ui_oracle",
                                         "capture", "compare", "heap"])
         self.assertTrue(all(stages[name]["result"] == "not_run" for name in gate.STAGES))

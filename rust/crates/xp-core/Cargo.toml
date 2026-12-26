@@ -37,3 +37,6 @@ path = "../../../test/text_golden/blit_bench.rs"
 xp-shape = { path = "../xp-shape" }
 httparse = { version = "=1.10.1", default-features = false }
 embedded-websocket = { version = "=0.9.5", default-features = false }
+
+[lints]
+workspace = true

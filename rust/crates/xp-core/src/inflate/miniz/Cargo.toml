@@ -8,5 +8,5 @@ publish = false
 [dependencies]
 adler2 = { version = "=2.0.1", default-features = false }
 
-[lints.rust]
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("std", "serde", "simd", "with-alloc", "block-boundary", "rustc-dep-of-std"))', 'cfg(fuzzing)'] }
+[lints]
+workspace = true

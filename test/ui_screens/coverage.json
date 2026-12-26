@@ -917,6 +917,7 @@
         "bookmarks",
         "files",
         "keyboard-layers",
+        "draw-cursor",
         "koreader",
         "library-search",
         "opds",
@@ -1211,11 +1212,19 @@
       ]
     },
     "x3_themes": {
-      "Captions": ["transfer", "clippings"]
+      "Captions": ["transfer", "clippings"],
+      "Headers": ["library", "qr", "dictionary-pages", "home-cold-covers"],
+      "Hints": ["image-navigation", "xtc", "xtc-gray"],
+      "Status": ["reader-status-book", "reader-status-chapter", "reader-status-cjk", "reader-status-hidden"],
+      "Input": ["draw-cursor", "draw-remap"],
+      "Charge": ["draw-charge-0", "draw-charge-10", "draw-charge-11", "draw-charge-40", "draw-charge-41", "draw-charge-70", "draw-charge-71", "draw-charge-99", "draw-charge-100", "draw-charge-charging"],
+      "Title": ["draw-title"]
     },
     "pending": [
       "USB mass storage",
       "Buffered headers",
+      "Touch Back actions and hidden hints on boards without horizontal keys",
+      "Vector TTF, OTF and TTC fallback on buffered PSRAM boards",
       "PSRAM Cover Grid Home and five-entry picker"
     ],
     "exceptions": [
@@ -1364,7 +1373,8 @@
         "transfer",
         "wake/",
         "xtc",
-        "sleep/"
+        "sleep/",
+        "draw-title", "draw-charge-*"
       ]
     },
     {
@@ -1539,7 +1549,8 @@
         "end-book", "end-book-next", "footnotes", "launch/", "park/", "percent", "qr", "reader",
         "reader-*", "sleep-cover-*", "sleep/", "toolbar", "wake/", "warm/",
         "sd-font-reader", "table-book", "panel-uc8179-images", "panel-uc8279d-images", "menu-screenshot",
-        "indic-*"
+        "indic-*",
+        "draw-remap"
       ]
     },
     {
@@ -1621,7 +1632,8 @@
         "bluetooth", "bookmarks", "calibre", "clock", "controls", "files", "fixture-opds-*",
         "fixture-plugin-*", "fixture-wifi-*", "font-download", "keyboard-layers", "koreader",
         "koreader-auth", "launch/", "library-search", "opds", "opds/", "ota", "plugin/", "plugins",
-        "reader-sync", "rename/", "return/", "sleep/", "transfer", "wake/", "wifi", "wifi-*"
+        "reader-sync", "rename/", "return/", "sleep/", "transfer", "wake/", "wifi", "wifi-*",
+        "draw-cursor"
       ]
     },
     {
@@ -1637,7 +1649,8 @@
         "fixture-settings-home-button", "fixture-wifi-*", "font-download", "general", "keyboard-layers",
         "koreader", "koreader-auth", "launch/", "library-settings", "opds", "ota", "plugins",
         "reader-settings", "sleep/", "status-cache", "theme-picker", "update/", "wake/", "web/", "wifi",
-        "wifi-*"
+        "wifi-*",
+        "draw-charge-*"
       ]
     },
     {

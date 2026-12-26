@@ -128,6 +128,20 @@ set $a0 = 0
 set $pc = $ra
 detach
 quit'''
+        elif fault == 'charge-after-wake':
+            # The cold-boot decision alone sees the cable disconnected. Keep
+            # the positive gauge current for all subsequent drawing samples.
+            # xp_hal_wake_reason(deep, button, undefined, power, unknown, usb, cold_button)
+            script = case / 'charge-after-wake.gdb'
+            commands = """hbreak *xp_hal_wake_reason
+continue
+if $_hit_bpnum != 1 || $a5 != 1
+    quit 1
+end
+set $a5 = 0
+delete breakpoints
+detach
+quit"""
         elif fault == 'panic-reset':
             script = case / 'reset-cause.gdb'
             # The panic decision precedes settings load. With grid injection
@@ -181,6 +195,8 @@ delete breakpoints
             if before_attach:
                 # Reattach for the scan only after the CLI has timed its presses.
                 before_attach = f'target remote {socket}\n' + inject + 'detach\n' + before_attach
+            elif fault == 'charge-after-wake':
+                commands = commands.replace('detach', inject + 'detach')
             elif fault == 'panic-reset':
                 commands += '\n' + inject + 'detach'
             else:

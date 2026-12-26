@@ -25,6 +25,19 @@ PANELS = {
 }
 
 
+def gauge_args(gauge):
+    """Drive the X3 BQ27220 before the first header samples it."""
+    if gauge is None:
+        return []
+    soc = gauge['soc']
+    if type(soc) is not int or not 0 <= soc <= 100:
+        raise ValueError('Invalid X3 charge level')
+    args = ['--qemu-arg=-global', f'--qemu-arg=bq27220.soc={soc}']
+    if gauge.get('charging'):
+        args.extend(['--qemu-arg=-global', '--qemu-arg=bq27220.current-ma=80'])
+    return args
+
+
 def pacing(boot, input_quiet_ms):
     """The CLI's recorded pacing. Boot is photographed before the panel goes idle."""
     return {'input_quiet_ms': input_quiet_ms, 'key_hold_ms': 150,
@@ -383,6 +396,7 @@ def main():
                                str(input_quiet),
                                '--timeout', '90', '--out', str(case / 'run'),
                                '--script', str(script), '--qemu-arg=-trace', '--qemu-arg=uc8279_refresh']
+                        cmd.extend(gauge_args(group.get('gauge')))
                         if 'panel' in group:
                             board, extra = PANELS[group['panel']]
                             if machine != board:

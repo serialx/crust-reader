@@ -4,7 +4,7 @@ import json
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from capture import HERE, PANELS, RTC, pacing, records, sha, steps_for, watches_start
+from capture import HERE, PANELS, RTC, gauge_args, pacing, records, sha, steps_for, watches_start
 from fixtures import prepare
 import themes
 
@@ -76,6 +76,10 @@ def expected_contract(suite, group, machine, orientation, dark, font_files=None)
 
     if themes.initial(group) is not None:
         contract['theme'] = themes.initial(group)
+    if 'gauge' in group:
+        if machine != 'x3':
+            raise ValueError('The BQ27220 fixture requires X3')
+        contract['gauge'] = group['gauge']
     if 'panel' in group:
         contract['panel'] = group['panel']
 
@@ -109,6 +113,10 @@ def validate_recording(case, run, expected, legacy=False):
     if (case / 'steps.txt').read_text() != script or sha(case / 'steps.txt') != run['script_sha256']:
         raise ValueError(f'Navigation changed: {run["name"]}')
     cmd = run['command']
+    actual = [item for i, arg in enumerate(cmd) if arg.startswith('--qemu-arg=bq27220.')
+              for item in cmd[i - 1:i + 1]]
+    if actual != gauge_args(expected.get('gauge')):
+        raise ValueError(f'Gauge changed: {run["name"]}')
     extra = PANELS[expected['panel']][1] if 'panel' in expected else []
     if any(arg not in cmd for arg in extra) or (not extra and '--panel' in cmd):
         raise ValueError(f'Panel changed: {run["name"]}')

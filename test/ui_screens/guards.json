@@ -39,5 +39,10 @@
   "opds/x3-o0-d0-cancel": "Check cancellation during a streamed download.",
   "opds/x4-o0-d0-book": "Check the real download counts on X4.",
   "web/x3-transfer-abort-chunk": "Check chunked refusal, absent output and interrupted upload cleanup.",
-  "x3-o3-d1-clippings-t3": "Check rotated clipping actions and help text with RoundedRaff."
+  "x3-o3-d1-clippings-t3": "Check rotated clipping actions and help text with RoundedRaff.",
+  "x3-o1-d1-dictionary-pages-t0": "Check the Classic split definition and return in landscape.",
+  "x3-o0-d0-library-t2": "Check Library tab and group changes with three covers.",
+  "x3-o2-d0-reader-status-chapter-t3": "Check inverted portrait RTL status and the bookmark refresh with RoundedRaff.",
+  "x3-o0-d1-draw-charge-11-t2": "Check the first charge step with the three-cover theme.",
+  "x3-o0-d1-draw-title-t3": "Check the saved cut of the mixed-direction Home title with RoundedRaff."
 }

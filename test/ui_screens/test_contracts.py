@@ -43,6 +43,24 @@ class ContractTests(unittest.TestCase):
                     'artifact_dir': self.case.name, 'contract': self.contract,
                     'input_sha256': input_files(self.case), 'script_sha256': sha(self.case / 'steps.txt')}
 
+    def test_gauge_is_part_of_the_recording(self):
+        group = dict(self.group, gauge={'soc': 71, 'charging': True})
+        expected = expected_contract(self.suite, group, 'x3', 0, 0)
+        self.assertNotEqual(contract_hash(expected, 'x3'), contract_hash(self.contract, 'x3'))
+        self.run['contract'] = expected
+        self.run['command'] += ['--qemu-arg=-global', '--qemu-arg=bq27220.soc=71',
+                                '--qemu-arg=-global', '--qemu-arg=bq27220.current-ma=80']
+        validate_recording(self.case, self.run, expected)
+        self.run['command'] += ['--qemu-arg=-global', '--qemu-arg=bq27220.soc=71']
+        with self.assertRaisesRegex(ValueError, 'Gauge changed'):
+            validate_recording(self.case, self.run, expected)
+        del self.run['command'][-2:]
+        self.run['command'][-3] = '--qemu-arg=bq27220.soc=70'
+        with self.assertRaisesRegex(ValueError, 'Gauge changed'):
+            validate_recording(self.case, self.run, expected)
+        with self.assertRaisesRegex(ValueError, 'requires X3'):
+            expected_contract(self.suite, group, 'x4', 0, 0)
+
     def add_optional_font(self):
         font = self.case / 'assets/.fonts/Demo/Demo_14.cpfont'
         font.parent.mkdir(parents=True)

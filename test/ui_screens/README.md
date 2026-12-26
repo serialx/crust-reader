@@ -58,13 +58,13 @@ Every tool here with a `--machines` option takes the X3 cases by default. The em
 on X3 only. `--machines x3 x4` adds the X4 cases, under the same names as before,
 and `--machines x4` takes them alone. Use the same option on both sides.
 
-The current suite has 238 groups, and 236 of them have an X3 case. Clock runs only
+The current suite has 251 groups, and 249 of them have an X3 case. Clock runs only
 on X3 because X4 lacks the RTC settings entry. With orientation variants the matrix has:
 
 | Machines | Portrait cases with both polarities | Runs | Screenshots |
 | --- | --- | --- | --- |
-| X3 (default) | 522 | 738 | 1,578 |
-| X3 and X4 | 1,028 | 1,442 | 3,054 |
+| X3 (default) | 692 | 1,040 | 2,292 |
+| X3 and X4 | 1,198 | 1,744 | 3,768 |
 
 Historical counts below describe archived generations.
 
@@ -403,9 +403,9 @@ Each section of an X3 plan is the X3 part of the same section with both machines
 
 | Planned from | X3 (default) | X3 and X4 |
 | --- | --- | --- |
-| Inventory, all of it under `--full` | 1,414 | 2,789 |
-| Guards, in every plan | 22 | 41 |
-| Core set | 299 | 608 |
+| Inventory, all of it under `--full` | 1,716 | 3,091 |
+| Guards, in every plan | 27 | 46 |
+| Core set | 601 | 910 |
 | Lane set | 51 | 51 |
 
 A line `# changed file, no case on x3` names a mapped group that has only X4 cases.
@@ -852,19 +852,28 @@ deadline floors to whole milliseconds.
 
 ### Theme checks
 
-The default run adds 88 cases across the families in
+The default run adds 358 cases across the families in
 [coverage.json](coverage.json), without [repeats](#theme-cases-that-repeat-another-case).
-With both machines it adds 146.
+With both machines it adds 416.
 The `x3_themes` list in screens.json adds the three remaining installed
 styles to each named X3 group. The plain case checks its stored and installed
 theme too. These additions leave the X4 sample alone.
+The `draw-charge-*` cases set the emulated X3 BQ27220 state of charge.
+They check Home and the status preview because an untitled RoundedRaff
+Home omits its battery. For the charging case GDB clears only the USB
+argument of `xp_hal_wake_reason` at cold boot to avoid USB sleep.
+The gauge keeps positive current for all drawing samples.
+`draw-remap` exchanges the two horizontal keys and follows orientation.
+`draw-cursor` moves before and after a single character and tries both
+bounds. `draw-title` stages a long mixed-direction recent title.
+
 The extra cases use the same public fixtures,
 steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 3,250 runs,
-or 6,480 with both machines.
+expands each selected group. Without a group filter it requests 3,410 runs,
+or 6,640 with both machines.
 `matrix.py` and `assemble.py` also accept `--themes` and `--machines`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 

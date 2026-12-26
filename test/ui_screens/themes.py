@@ -14,7 +14,10 @@ general display controls reader-settings reader-text library-settings bluetooth 
 fixture-settings-home-button theme-picker home-theme-0 home-theme-1 home-theme-2 home-theme-3
 home-theme-4 fixture-opds-browse fixture-frontlight-mono fixture-frontlight-warm""".split()
 # Their plain case can stand for a theme case, so it carries the same theme probes.
-OBSERVED = {*EXPANDED, 'broken-book', 'reader', 'sleep-overlay-image'}
+OBSERVED = {*EXPANDED, 'broken-book', 'reader', 'sleep-overlay-image',
+            'transfer', 'clippings', 'library', 'qr', 'dictionary-pages', 'home-cold-covers',
+            'image-navigation', 'xtc', 'xtc-gray', 'reader-status-book', 'reader-status-chapter',
+            'reader-status-cjk', 'reader-status-hidden'}
 # With Grid (4) injected, these send the same bytes and write the same files as with
 # Lyra on a C3. Every reader of the raw value treats both alike there. The other
 # families show or save the value. test_theme_repeats.py checks the readers.
@@ -78,7 +81,7 @@ def declared(suite, themes=None):
 def initial(group):
     if 'theme' in group:
         return group['theme']
-    if group['id'] in OBSERVED or group['id'] in {'transfer', 'clippings'}:
+    if group['id'] in OBSERVED or group['id'].startswith('draw-'):
         value = group.get('settings', {}).get('uiTheme', DEFAULT)
         return DEFAULT if value == 4 else value  # The C3 enum loader rejects 4.
     return None

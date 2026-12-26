@@ -1,5 +1,5 @@
 #include <QrUtils.h>
-#include <ScreenshotRows.h>
+#include "../reader_harden/screenshot/frozen/ScreenshotRows.h"
 #include <xp_ffi.h>
 
 #include <algorithm>

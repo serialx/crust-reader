@@ -361,7 +361,7 @@ pub struct Screenshot {
 #[cfg(not(feature = "app-test"))]
 type Handle = *mut core::ffi::c_void;
 #[cfg(not(feature = "app-test"))]
-pub type ScreenshotEncode = unsafe extern "C" fn(Handle, Handle, u16) -> bool;
+pub type ScreenshotEncode = unsafe extern "C" fn(Handle, Handle, u16, *mut u8, *mut u8) -> bool;
 #[cfg(not(any(feature = "app-test", feature = "band-only")))]
 pub type ScreenshotFlash = unsafe extern "C" fn(Handle, Handle);
 #[cfg(not(feature = "app-test"))]
@@ -654,7 +654,7 @@ pub struct Resources {
     #[cfg(not(feature = "app-test"))]
     pub screenshot_write: unsafe extern "C" fn(Handle, *const u8, usize) -> bool,
     #[cfg(not(feature = "app-test"))]
-    pub screenshot_chunk: unsafe extern "C" fn(*const core::ffi::c_void, u16, u16) -> *const u8,
+    pub screenshot_paint: unsafe extern "C" fn(Handle, *mut u8, u16, u16) -> bool,
     #[cfg(not(any(feature = "app-test", feature = "band-only")))]
     pub screenshot_feedback: unsafe extern "C" fn(Handle, Handle, ScreenshotFlash) -> bool,
     #[cfg(not(any(feature = "app-test", feature = "band-only")))]
@@ -734,7 +734,7 @@ pub struct Runtime {
     pub screenshot: unsafe extern "C" fn(*const Screenshot),
     #[cfg(not(feature = "app-test"))]
     pub screenshot_source: unsafe extern "C" fn(
-        *const Screenshot,
+        *const u8,
         bool,
         Handle,
         unsafe extern "C" fn(Handle, *const ScreenshotPixels) -> bool,

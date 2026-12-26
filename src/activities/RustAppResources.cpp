@@ -316,7 +316,7 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
           },
       .screenshot_file = ScreenshotUtil::withFile,
       .screenshot_write = ScreenshotUtil::write,
-      .screenshot_chunk = ScreenshotUtil::chunk,
+      .screenshot_paint = ScreenshotUtil::paint,
 #if !FREEINK_BAND_ONLY
       .screenshot_feedback = ScreenshotUtil::withFeedback,
       .screenshot_restore = ScreenshotUtil::restore,

@@ -11,6 +11,7 @@ inline std::vector<uint8_t> bytes;
 inline std::vector<size_t> writes;
 inline std::string path;
 inline bool openFile;
+inline size_t failWrite;
 inline unsigned long millis() { return 123; }
 inline void delay(uint32_t ms) {
   assert(ms == 1000);
@@ -22,7 +23,7 @@ struct HalFile {
   size_t write(const uint8_t* data, size_t count) {
     assert(openFile);
     writes.push_back(count);
-    if (fault == (bytes.empty() ? Fault::Header : Fault::Body)) --count;
+    if (writes.size() == failWrite || fault == (bytes.empty() ? Fault::Header : Fault::Body)) --count;
     bytes.insert(bytes.end(), data, data + count);
     return count;
   }

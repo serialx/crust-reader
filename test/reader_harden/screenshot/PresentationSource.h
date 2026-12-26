@@ -5,8 +5,9 @@
 #include <cstring>
 
 namespace residentpanel {
-inline int width() { return 792; }
-inline int height() { return 528; }
+inline int panelWidth = 792;
+inline int width() { return panelWidth; }
+inline int height() { return width() == 792 ? 528 : 480; }
 inline int stride() { return width() / 8; }
 }  // namespace residentpanel
 inline std::vector<uint8_t> plane(residentpanel::stride() * residentpanel::height());

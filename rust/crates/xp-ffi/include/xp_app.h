@@ -257,7 +257,7 @@ typedef struct {
   uint8_t orientation;
 } XpScreenshotPixels;
 typedef bool (*XpScreenshotCapture)(void*, const XpScreenshotPixels*);
-typedef bool (*XpScreenshotEncode)(void*, void* file, uint16_t chunk_rows);
+typedef bool (*XpScreenshotEncode)(void*, void* file, uint16_t chunk_rows, uint8_t* strip, uint8_t* rotated);
 typedef void (*XpScreenshotFlash)(void*, void* frame);
 typedef void (*XpAppScreenshotSink)(void* context, const XpAppScreenshot* info);
 typedef struct {
@@ -411,7 +411,7 @@ typedef struct {
 #ifndef XP_APP_TEST
   bool (*screenshot_file)(const void* source, void* context, XpScreenshotEncode encode);
   bool (*screenshot_write)(void* file, const uint8_t* bytes, size_t size);
-  const uint8_t* (*screenshot_chunk)(const void* file, uint16_t first, uint16_t count);
+  bool (*screenshot_paint)(void* rows, uint8_t* strip, uint16_t first, uint16_t count);
 #if !FREEINK_BAND_ONLY
   bool (*screenshot_feedback)(void* source, void* context, XpScreenshotFlash flash);
   void (*screenshot_restore)(void* frame);
@@ -478,7 +478,7 @@ typedef struct {
   // Legacy app fixtures observe the metadata handoff.
   void (*screenshot)(const XpAppScreenshot* info);
 #else
-  void (*screenshot_source)(const XpAppScreenshot* info, bool bands, void* context, XpScreenshotCapture capture);
+  void (*screenshot_source)(const char* filename, bool bands, void* context, XpScreenshotCapture capture);
 #endif
   void (*touch_feedback)(uint8_t long_press);
   uint8_t (*frontlight_present)(void);

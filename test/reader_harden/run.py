@@ -68,7 +68,7 @@ sys.path.insert(0, str(ROOT / 'test/reader_children'))
 from oracle_sources import native_text
 boundaries = (HERE / 'boundary_consumers.cpp').read_text()
 for marker, path, signature in [
-    ('// ACTUAL_SCREENSHOT_FILENAME', 'src/util/ScreenshotUtil.cpp', 'void ScreenshotUtil::buildFilename'),
+    ('// ACTUAL_SCREENSHOT_FILENAME', 'test/reader_harden/screenshot/frozen/filename.inc', 'void ScreenshotUtil::buildFilename'),
     ('// ACTUAL_SCREENSHOT_INFO', 'src/activities/ActivityManager.cpp', 'ScreenshotInfo ActivityManager::getScreenshotInfo'),
     ('// ACTUAL_XTC_PROGRESS', 'src/activities/reader/XtcReaderActivity.cpp', 'ScreenshotInfo XtcReaderActivity::getScreenshotInfo'),
     ('// ACTUAL_EXIT', 'src/activities/reader/RustEpubResources.cpp', 'void emitExit')]:

@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <cstring>
 
-#include "ScreenshotRows.h"
 #include "ScreenshotUtil.h"
 
 XpUiRect screenshot::border(const GfxRenderer& renderer) {
@@ -38,8 +37,7 @@ constexpr int bandRows = 80, fileRows = 64;
 bool screenshot::File::prepare(const Source& source) {
   const int width = residentpanel::width(), height = residentpanel::height(), stride = residentpanel::stride();
   if (height % 8 != 0) return false;
-  rows = source.rows;
-  orientation = source.renderer.getOrientation();
+  const auto orientation = source.renderer.getOrientation();
   const bool portrait = orientation == GfxRenderer::Portrait || orientation == GfxRenderer::PortraitInverted;
   const int fileStride = ((portrait ? height : width) + 31) / 32 * 4;
   strip = makeUniqueNoThrow<uint8_t[]>(bandRows * stride);
@@ -54,44 +52,10 @@ bool screenshot::File::prepare(const Source& source) {
 }
 #endif
 
-const uint8_t* ScreenshotUtil::chunk(const void* raw, uint16_t firstFile, uint16_t count) {
+bool ScreenshotUtil::paint(void* rows, uint8_t* strip, uint16_t first, uint16_t count) {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  const auto& file = *static_cast<const screenshot::File*>(raw);
-  const int width = residentpanel::width(), height = residentpanel::height(), stride = residentpanel::stride();
-  const bool inverted = file.orientation == GfxRenderer::PortraitInverted;
-  const bool portrait = inverted || file.orientation == GfxRenderer::Portrait;
-  if (!file.rows || !count || count > file.chunkRows || firstFile + count > (portrait ? width : height)) return nullptr;
-  const int fileStride = ((portrait ? height : width) + 31) / 32 * 4;
-  auto* strip = file.strip.get();
-  auto* rotated = file.rotated.get();
-  memset(rotated, 0, count * fileStride);
-  if (!portrait) {
-    const bool cw = file.orientation == GfxRenderer::LandscapeClockwise;
-    // Rows may accept only whole bands, and a chunk can lie across two. Keep the last band for the next chunk.
-    for (int done = 0; done < count;) {
-      const int y = cw ? firstFile + done : height - 1 - firstFile - done;
-      const int first = y / bandRows * bandRows, rows = std::min(bandRows, height - first);
-      if (first != file.stripFirst) {
-        file.stripFirst = -1;
-        if (!file.rows->paintRows(strip, first, rows)) return nullptr;
-        file.stripFirst = first;
-      }
-      const int copied = std::min(count - done, cw ? first + rows - y : y - first + 1);
-      screenshot::landscape(strip + (cw ? y - first : y - first + 1 - copied) * stride, stride, copied,
-                            rotated + done * fileStride, fileStride, cw);
-      done += copied;
-    }
-  } else {
-    for (int first = 0; first < height; first += bandRows) {
-      const int rows = std::min(bandRows, height - first);
-      if (!file.rows->paintRows(strip, first, rows)) return nullptr;
-      screenshot::portrait(strip, stride, rows, inverted ? first : height - first,
-                           inverted ? firstFile + count - 1 : width - 1 - firstFile, count, rotated, fileStride,
-                           inverted);
-    }
-  }
-  return rotated;
+  return static_cast<PresentationRows*>(rows)->paintRows(strip, first, count);
 #else
-  return nullptr;
+  return false;
 #endif
 }

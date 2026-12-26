@@ -1,4 +1,4 @@
-//! A one-sector native read window feeds the shared offset-based JSON reader.
+//! A one-sector read window feeds the shared offset-based JSON reader.
 //! Two passes size and fill the final arena. No JSON views escape the open file.
 use super::*;
 use crate::json::*;
@@ -57,41 +57,41 @@ extern "C" {
         loan: *mut Loan,
     ) -> bool;
 }
-struct Doc<'a>(&'a Source);
+struct Doc<'a>(Reader<'a>);
 impl Doc<'_> {
     fn field(&self, obj: Span, name: &[u8]) -> Result<Span> {
         let mut s = Span::default();
-        unsafe { xp_json_member(self.0, obj, name.as_ptr(), name.len(), &mut s) }
+        member(&self.0, obj, name, &mut s)
             .then_some(s)
             .ok_or(INVALID)
     }
     fn next(&self, array: Span, cursor: &mut usize) -> Result<Option<Span>> {
         let mut s = Span::default();
-        if !xp_json_element(self.0, array, cursor, &mut s) {
+        if !element(&self.0, array, cursor, &mut s) {
             return Err(INVALID);
         }
         Ok((s.kind != 0).then_some(s))
     }
     fn string(&self, s: Span, out: &mut [u8]) -> Result<usize> {
         let mut n = 0;
-        unsafe { xp_json_cstring(self.0, s, out.as_mut_ptr(), out.len(), &mut n) }
+        cstring(&self.0, s, Some(out), &mut n)
             .then_some(n)
             .ok_or(INVALID)
     }
     fn len(&self, s: Span) -> Result<usize> {
         let mut len = 0;
-        unsafe { xp_json_cstring(self.0, s, ptr::null_mut(), 0, &mut len) }
+        cstring(&self.0, s, None, &mut len)
             .then_some(len)
             .ok_or(INVALID)
     }
     fn number(&self, s: Span) -> Option<u32> {
         let mut n = 0;
-        xp_json_u32(self.0, s, &mut n).then_some(n)
+        uint32(&self.0, s, &mut n).then_some(n)
     }
     #[inline(never)]
     unsafe fn parse(&self, c: Raw, cat: &mut Catalog) -> Result<()> {
         let mut root = Span::default();
-        if !xp_json_document(self.0, 10, &mut root) {
+        if !document(&self.0, 10, &mut root) {
             return Err(INVALID);
         }
         if self.number(self.field(root, b"version")?) != Some(1) {
@@ -109,7 +109,10 @@ impl Doc<'_> {
         let families = self.field(root, b"families")?;
         let mut bytes = 1usize;
         let mut count = |s| -> Result<()> {
-            bytes = bytes.checked_add(self.len(s)? + 1).ok_or(MEMORY)?;
+            bytes = bytes
+                .checked_add(self.len(s)?)
+                .and_then(|n| n.checked_add(1))
+                .ok_or(MEMORY)?;
             Ok(())
         };
         let mut tags = [0; 32];
@@ -184,12 +187,12 @@ impl Doc<'_> {
             while let Some(script) = self.next(scripts, &mut j)? {
                 for (k, &begin) in tags[..cat.groups].iter().enumerate() {
                     let mut same = false;
-                    if !xp_json_text_equal(
-                        self.0,
+                    if !text_equal(
+                        &self.0,
                         script,
                         Span {
                             begin,
-                            end: self.0.size,
+                            end: self.0.size(),
                             kind: 3,
                         },
                         &mut same,
@@ -235,8 +238,9 @@ impl Screen {
         let mut source = MaybeUninit::uninit();
         let result = if xp_update_open_manifest(file, reader, source.as_mut_ptr()) {
             let result = {
+                let doc = Doc(source.assume_init_ref().reader());
                 let _guard = self.lock();
-                Doc(source.assume_init_ref()).parse(self.canvas, cat)
+                doc.parse(self.canvas, cat)
             };
             xp_update_close_manifest(file, reader);
             result

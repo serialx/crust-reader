@@ -792,7 +792,7 @@ import xp_update_lock # Update display or service resource. No Rust re-entry.
 import xp_update_magic # Update display or service resource. No Rust re-entry.
 import xp_update_matches # Update display or service resource. No Rust re-entry.
 import xp_update_newer # Update display or service resource. No Rust re-entry.
-import xp_update_open_manifest # Lend the SD read window to Rust until close_manifest.
+import xp_update_open_manifest # Lend the open HalFile reader until close_manifest. Rust owns the read window.
 import xp_update_ota_url # Update display or service resource. No Rust re-entry.
 import xp_update_partition # Update display or service resource. No Rust re-entry.
 import xp_update_probe # Update display or service resource. No Rust re-entry.

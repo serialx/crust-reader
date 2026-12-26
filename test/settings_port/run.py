@@ -68,6 +68,26 @@ def leaves(out, cxx, rust):
     check('panel and section', before, after, after.replace(b'010 ', b'001 '))
 
 
+def manifest(out, cxx, rust):
+    import random
+    rng = random.Random(37)
+    fixture = (ROOT / 'test/ui_updates/manifest_owner.rs').read_text().split('br#"')[1].split('"#')[0]
+    data = fixture.encode() + bytes(rng.randrange(256) for _ in range(1977))
+    steps = [str(len(data)), *map(str, data)]
+    for mode in (-1, -2):
+        steps.append(f'0 0 {mode}')
+        for start in (0, 1, 512, 1024, len(data) - 1, len(data), len(data) + 1):
+            for n in (0, 1, 128, 511, 512, 513):
+                steps.append(f'{start} {n} 0')
+        for _ in range(5000):
+            steps.append(f'{rng.randrange(len(data)+2)} {rng.randrange(600)} {rng.choice([0, 0, 1, 2])}')
+    stream = '\n'.join(steps).encode()
+    (out / 'Memory.h').touch()
+    old = run(out, 'manifest-old', *cxx, HERE / 'manifest.cpp', data=stream)
+    new = run(out, 'manifest-new', *rust, HERE / 'manifest.rs', data=stream)
+    check('manifest', old, new, new.replace(b'R512 ', b'R511 '))
+
+
 def main(out):
     cxx = [*cxx_command(), '-std=c++20', '-O1', '-I', out, '-I', OLD,
            '-I', ROOT / 'rust/crates/xp-ffi/include']
@@ -83,6 +103,7 @@ def main(out):
     for stub in ('BoardConfig.h', 'GfxRenderer.h', 'HalDisplay.h', 'HalFrontlight.h', 'HalStorage.h',
                  'HalSystem.h', 'HalTiltSensor.h', 'esp_mac.h'):
         (out / stub).touch()
+    manifest(out, cxx, rust)
     board = (ROOT / 'freeink-sdk/libs/hardware/BoardConfig/include/BoardConfig.h').read_text()
     (out / 'controllers.inc').write_text(board[board.index('enum class DisplayController'):
                                                board.index('};', board.index('enum class TouchController')) + 2])

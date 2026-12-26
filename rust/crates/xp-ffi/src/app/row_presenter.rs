@@ -256,8 +256,10 @@ pub fn signature(commands: &[Command]) -> u64 {
     extend(0xcbf29ce484222325, bytes)
 }
 pub fn extend(mut hash: u64, bytes: &[u8]) -> u64 {
-    for byte in bytes.len().to_le_bytes().iter().chain(bytes) {
-        hash = (hash ^ u64::from(*byte)).wrapping_mul(0x100000001b3);
+    for part in [bytes.len().to_le_bytes().as_slice(), bytes] {
+        for &byte in part {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
+        }
     }
     hash
 }

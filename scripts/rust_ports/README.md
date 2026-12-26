@@ -18,6 +18,15 @@ input: `enforce` fails on errors, while `report` prints errors and continues.
 A direct toolchain invocation, disabled post script, or explicitly selected
 report mode can bypass enforcement. Other board environments have no hook.
 
+The default enforce hook always runs a full check. On success it saves the
+report in the build directory. The standalone command prints whether it ran
+in full or reused that report. Reuse requires a match on the checker, hook,
+toolchain binaries and runtime archives, policy, both locks, panel selection,
+source and build paths, firmware sources, preprocessed declarations, native
+objects and linked Rust archive. A changed or damaged report is a miss.
+Other profiles, comparison, report mode, JSON output, lock writers and tools
+that import the checker always run the full analysis.
+
 ## Policy contracts
 
 Every line requires a reason after `#`; patterns are full regular-expression

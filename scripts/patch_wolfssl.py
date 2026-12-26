@@ -30,9 +30,13 @@ OVERRIDES = f"""
 
 def patch_user_settings(path: Path) -> None:
     text = path.read_text()
-    if MARKER in text:
-        text = text.split(MARKER, 1)[0].rstrip()
-    path.write_text(text + OVERRIDES + "\n")
+    # Preserve the original trailing newline. Stripping it on the second
+    # pass invalidated every consumer of this header.
+    original = text.split(MARKER, 1)[0].removesuffix("\n\n") if MARKER in text else text
+    patched = original + OVERRIDES + "\n"
+    if text == patched:
+        return
+    path.write_text(patched)
     print(f"Patched wolfSSL settings: {path.relative_to(PROJECT_DIR)}")
 
 

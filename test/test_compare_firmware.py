@@ -107,8 +107,13 @@ class CheckImageTests(unittest.TestCase):
             image[176:208] = hashlib.sha256(code).digest()
             (root / "firmware.bin").write_bytes(self.module["seal_image"](image))
             actions = {}
-            env = SimpleNamespace(subst=lambda _: str(root / "firmware.elf"),
-                                  AddPostAction=lambda name, action: actions.update({name: action}))
+
+            class Env(dict):
+                pass
+
+            env = Env()
+            env.subst = lambda _: str(root / "firmware.elf")
+            env.AddPostAction = lambda name, action: actions.update({name: action})
             self.module["hash_loaded_elf"](env)
             action, = actions.values()
             action(None, [SimpleNamespace(get_abspath=lambda: str(root / "firmware.bin"))], env)
@@ -185,7 +190,37 @@ class CheckImageTests(unittest.TestCase):
         with patch.dict(os.environ, CRUST_CHECK_BUILD=check), redirect_stdout(StringIO()):
             self.module["inject_version"](env)
         self.actions = env.actions
+        self.deferred = env.get("CRUST_CHECK_ACTIONS", {})
         return env.appended, env["ENV"]
+
+    def test_default_check_stamps_before_platform_actions_cold_and_warm(self):
+        self.flags()
+        self.assertEqual(self.actions, [])
+        self.assertEqual([action.__name__ for action in self.deferred.values()], ["replace", "stamp"])
+        for warm in (False, True):
+            executors = {target: SimpleNamespace(post_actions=["platform"] if warm else [])
+                         for target in self.deferred}
+            dependencies = []
+
+            class Env(dict):
+                def File(self, target):
+                    return SimpleNamespace(get_executor=lambda: executors[target])
+
+                def Action(self, action):
+                    return action.__name__
+
+                def Depends(self, target, library):
+                    dependencies.append((target, library))
+
+            env = Env(CRUST_CHECK_ACTIONS=self.deferred, CRUST_CHECK_ARCHIVE="libxp_ffi.a")
+            runpy.run_path(str(Path(__file__).parents[1] / "scripts/check_image_actions.py"),
+                           init_globals={"Import": lambda _: None, "env": env})
+            for target, action in self.deferred.items():
+                actions = executors[target].post_actions
+                if not warm:
+                    actions.append("platform")
+                self.assertEqual(actions, [action.__name__, "platform"])
+            self.assertEqual(dependencies, [("$BUILD_DIR/${PROGNAME}.elf", "libxp_ffi.a")])
 
     def test_framework_rebuild_gets_no_check_flags(self):
         flags, values = self.flags()

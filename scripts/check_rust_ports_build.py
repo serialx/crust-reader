@@ -42,6 +42,8 @@ if (env.subst("$PIOENV") == "default" or compare or lto) and env.subst("$ARDUINO
             "--dynamic-lock",
             str(dynamic_lock),
         ]
+        if env.subst("$PIOENV") == "default":
+            command.append("--build-hook")
         if ssd1677:
             command.append("--ssd1677-resident")
         if mode == "report":

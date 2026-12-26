@@ -2,12 +2,14 @@
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
 import signal
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -51,6 +53,26 @@ class CostTests(unittest.TestCase):
         self.assertEqual(killed["exit_status"], -signal.SIGTERM)
         self.assertIn("cpu_seconds", killed)
         self.invoke("--", status=2)
+
+    def test_ccache_counts_only_final_results_for_this_command(self):
+        program = (
+            "import os, pathlib; log = pathlib.Path(os.environ['CCACHE_STATSLOG']); "
+            "print(log); log.open('a').write('# source.c\\ndirect_cache_hit\\nlocal_storage_hit\\n'"
+            " 'direct_cache_miss\\npreprocessed_cache_hit\\ncache_miss\\npreprocessed_cache_miss\\n'); "
+            "raise SystemExit(7)"
+        )
+        stats = self.root / "stats"
+        stats.write_text("cache_miss\n")
+        with patch.dict(os.environ):
+            os.environ.pop("CCACHE_STATSLOG", None)
+            first = self.invoke("--", sys.executable, "-c", program, status=7)
+            self.assertFalse(Path(first.stdout.strip()).exists())
+            os.environ["CCACHE_STATSLOG"] = str(stats)
+            second = self.invoke("--", sys.executable, "-c", program, status=7)
+            self.assertEqual(second.stdout.strip(), str(stats))
+        for row in map(json.loads, (self.root / "cost.jsonl").read_text().splitlines()):
+            self.assertEqual((row["ccache_hits"], row["ccache_misses"]), (2, 1))
+        self.assertIn("2 hits 1 misses", second.stderr)
 
     def sample(self, path, cpu, extra):
         def stage(*values):

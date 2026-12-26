@@ -194,4 +194,7 @@ def panel_factory(build_env, node):
 
 env.AddBuildMiddleware(panel_factory, "*/driver/RustPanelDriver.cpp")
 # Track the real archive so Rust-only edits relink the ELF without a stamp file.
-env.Depends("$BUILD_DIR/${PROGNAME}.elf", str(library_dir / "libxp_ffi.a"))
+if env["PIOENV"] == "default" and os.environ.get("CRUST_CHECK_BUILD") == "1":
+    env["CRUST_CHECK_ARCHIVE"] = str(library_dir / "libxp_ffi.a")
+else:
+    env.Depends("$BUILD_DIR/${PROGNAME}.elf", str(library_dir / "libxp_ffi.a"))

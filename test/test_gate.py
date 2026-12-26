@@ -158,6 +158,20 @@ class GateTests(unittest.TestCase):
         command, = stages["ports"]["commands"]
         self.assertEqual(command["argv"], ["python3", "scripts/check_rust_ports.py", "--ssd1677-resident"])
 
+    def test_boards_add_cache_counts_even_if_last_build_fails(self):
+        path = self.fake_path()
+        pio = path / "pio"
+        pio.write_text('#!/bin/sh\necho direct_cache_hit >> "$CCACHE_STATSLOG"\n'
+                       'case "$*" in *x4pro*) echo cache_miss >> "$CCACHE_STATSLOG"; exit 9;; esac\n')
+        pio.chmod(0o755)
+        result, _ = self.invoke("--stages", "boards", "--boards", "sticky", "x4pro",
+                                "--cores", self.root / "cores", path=path)
+        self.assertNotEqual(result.returncode, 0)
+        table = evidence.read(self.out / "summary.json")["cost"]
+        for row in (table, table["stages"][0]):
+            self.assertEqual((row["ccache_hits"], row["ccache_misses"]), (2, 1))
+        self.assertRegex(result.stdout, r"boards .*\s2\s+1\s+failed")
+
     def host_run(self, failing):
         path = self.fake_path()
         for name in ("python3", "node", "rustc", "cmake"):

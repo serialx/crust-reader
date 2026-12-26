@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 
-from idiom_ratchet import CLIPPY, children, clippy_counts, lex, modules
+from idiom_ratchet import CLIPPY, children, clippy_counts, lex, modules, scan
 
 CRATES = Path("rust/crates")
 GUARD = re.compile(r"^#!\[(allow|deny|forbid)\(unsafe_code\)\]$")
@@ -36,7 +36,13 @@ def guards(files):
         graph[path] = {child for child, _ in children(path, modules(ts, pairs), files)}
         if set(ts).intersection({"unsafe", "no_mangle", "export_name", "link_section", "global_asm"}):
             unsafe.add(path)
-        if match := GUARD.match(text.split("\n", 1)[0]):
+        # A module can document itself or set other lints before its guard.
+        first = "#![forbid(unsafe_code)]\n"
+        if text.startswith(first) and scan(text[len(first):])[0].get("forbid"):
+            yield path, text[len(first):]
+        if "forbid" in ts and scan(text)[0].get("forbid"):
+            existing[path] = "forbid"
+        elif match := GUARD.match(text.split("\n", 1)[0]):
             existing[path] = match[1]
     # Forbid propagates through the entire module tree and cannot be undone.
     mixed = unsafe.copy()
@@ -138,7 +144,8 @@ def repairs(files, diagnostics):
         if event["reason"] != "compiler-message":
             continue
         message = event["message"]
-        if (message["code"] or {}).get("code") not in MECHANICAL:
+        lint = (message["code"] or {}).get("code")
+        if lint not in MECHANICAL and lint != "clippy::useless_conversion":
             continue
         for child in message["children"]:
             spans = child["spans"]
@@ -149,6 +156,13 @@ def repairs(files, diagnostics):
             if len(paths) != 1 or not paths <= files.keys():
                 continue
             path, = paths
+            # GlyphTarget dimensions are i32 on every target. C long and
+            # pointer-sized integer conversions elsewhere can vary on hosts.
+            if lint == "clippy::useless_conversion" and not (
+                    path == "rust/crates/xp-ffi/src/page_render/images/resident.rs"
+                    and all(s["suggested_replacement"] in ("target.glyphs.width", "target.glyphs.height")
+                            for s in spans)):
+                continue
             group = [(s["byte_start"], s["byte_end"], s["suggested_replacement"]) for s in spans]
             if any(a <= d and c <= b for a, b, _ in group for c, d, _ in edits[path]):
                 continue  # rerun Clippy to recompute nested suggestions

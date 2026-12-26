@@ -345,6 +345,37 @@ std::vector<Shown> drainShowing(size_t lines, pluginevents::DrainLimits limits =
 const std::string toasting =
     R"({"events":{"sleep.enter":{"request":{"url":"https://example.test/{event.id}"},"toast":"{event.id} {meta.t}"}}})";
 
+TEST(PluginDrainToast, ZeroLinesAndSilentDeliveryNeverDraw) {
+  setup({"a"}, toasting, "\n" + line + second);
+  SecureHttpClient::replies.assign(2, {200, "", 1});
+  GfxRenderer renderer;
+  showOn(renderer);
+  pluginevents::drain(&renderer, 0);
+  EXPECT_EQ(Storage.files.at("/plugins/a/events.jsonl"), "\n" + line + second);
+  EXPECT_EQ(SecureHttpClient::sends, 0u);
+  pluginevents::drain(nullptr, 1);
+  EXPECT_EQ(SecureHttpClient::sends, 1u);
+  EXPECT_EQ(Storage.files.at("/plugins/a/events.jsonl"), second);
+  EXPECT_TRUE(renderer.messages.empty());
+}
+
+TEST(PluginDrainToast, DrawAfterRadioRestoreBeforeRewriteAndRecheckClock) {
+  setup({"a"}, toasting, line + second);
+  SecureHttpClient::replies.assign(2, {200, "", 1});
+  GfxRenderer renderer;
+  showOn(renderer);
+  renderer.onPopup = [&] {
+    EXPECT_EQ(httptransfer::modes, (std::vector<int32_t>{0, 1}));
+    EXPECT_EQ(Storage.files.at("/plugins/a/events.jsonl"), line + second);
+    EXPECT_EQ(freeink::fakeNow, 1u);
+    freeink::fakeNow = 15000;
+  };
+  pluginevents::drain(&renderer, 4, {4, 15000});
+  EXPECT_EQ(renderer.messages, (std::vector<std::string>{"stable-1 {meta.t}"}));
+  EXPECT_EQ(SecureHttpClient::sends, 1u);
+  EXPECT_EQ(Storage.files.at("/plugins/a/events.jsonl"), second);
+}
+
 TEST(PluginDrainToast, EachToastPrecedesTheNextRequestAndItsQueueRemoval) {
   setup({"a", "b"}, toasting, line + second);
   SecureHttpClient::replies.assign(4, {200, "", 1});

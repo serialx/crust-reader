@@ -379,3 +379,4 @@ if(COMMAND xp_test_lanes)
 endif()
 
 add_test(NAME ReaderStatusReadings COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/status_readings.py)
+add_test(NAME DrawCursor COMMAND FrontPixels cursor)

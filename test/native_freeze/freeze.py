@@ -85,7 +85,7 @@ def run(directory, suite, files, flags, faults):
         args = [*cxx_command(), '-std=c++20', '-O1', '-UNDEBUG', *(['-fsanitize=address'] if suite == 'dict' else []),
                 '-fno-omit-frame-pointer', '-I', source, '-I', HERE / suite,
                 '-I', ROOT / 'rust/crates/xp-ffi/include', HERE / suite / 'Trace.cpp',
-                *registry.build(directory, source, side), *flags, '-o', binary]
+                *(registry.build(directory, source, side) if suite == 'dict' else []), *flags, '-o', binary]
         subprocess.run(args, check=True)
         with (directory / f'{side}.txt').open('wb') as out:
             subprocess.run([binary], stdout=out, check=True, cwd=directory)

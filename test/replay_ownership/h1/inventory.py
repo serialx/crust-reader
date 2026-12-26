@@ -207,7 +207,7 @@ EXTRA = {
         r"xp_native_details_\w+\(|fn detach\(|card.remove\(",
     ),
     "app/catalog/details/page/replay.rs": (
-        r"Loan::take\(|cover\.set_path\(|Pixels::decode\(",
+        r"Loan::take\(|cover\.set_path\(|Pixels::decode\(|icons::placeholder_on\(",
         r"replay: xp_details_replay,|fn xp_details_\w+\(|xp_native_details_\w+\(",
         r"(?:record|destroy): xp_details_\w+,|(?:shown_list|sleep_copy)::(?:<\w+>|\w+)(?:::<\w+>)?\(",
     ),

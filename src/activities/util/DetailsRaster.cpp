@@ -153,10 +153,6 @@ extern "C" bool xp_native_details_cover(const char* path, const XpUiRect* bounds
   return true;
 }
 
-extern "C" void xp_native_details_placeholder(const XpUiRect* r) {
-  GUI.drawCoverPlaceholder(renderer, Rect{r->x, r->y, r->w, r->h});
-}
-
 extern "C" void** xp_native_details_slot(void* raw) {
   auto& s = *static_cast<Surface*>(raw);
   return s.temporary ? &s.loan : nullptr;

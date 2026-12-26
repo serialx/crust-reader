@@ -127,10 +127,9 @@ xp_native_details_slot(surface)
 card.remove(path)
 [rust/crates/xp-ffi/src/app/catalog/details/page/replay.rs]
 xp_native_details_operands(surface: Raw, cover: *mut *const u8, page: *mut abi::Text)
-xp_native_details_placeholder(rect: &Rect)
 xp_native_details_operands(surface, &mut cover, &mut page)
 Pixels::decode( core::ffi::CStr::from_ptr(operands.cover.cast()), &c.rect, )
-xp_native_details_placeholder(&c.rect)
+icons::placeholder_on(c.rect, plan.cast())
 shown_list::install(app, commands, &mut leaves, None, Window::None)
 replay: xp_details_replay,
 shown_list::withdraw(record)

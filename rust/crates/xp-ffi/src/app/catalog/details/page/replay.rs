@@ -39,7 +39,6 @@ use pixels::{Loan, Pixels};
 extern "C" {
     /// The path of the cover, which can be empty, and the bytes of the first page.
     fn xp_native_details_operands(surface: Raw, cover: *mut *const u8, page: *mut abi::Text);
-    fn xp_native_details_placeholder(rect: &Rect);
 }
 
 /// Title, header, author and the other labels in the order of `Labels::offsets`. All
@@ -187,7 +186,10 @@ unsafe extern "C" fn cover(own: *const c_void, plan: Raw, _: &Command, _: Rect) 
 }
 unsafe extern "C" fn placeholder(_: *const c_void, plan: Raw, c: &Command, clip: Rect) -> bool {
     let plan = plan.cast::<Plan>();
-    leaves::scoped(plan, Some(&clip), || xp_native_details_placeholder(&c.rect));
+    // Use Home's recorder with the Details clip, including for sleep copies.
+    leaves::scoped(plan, Some(&clip), || {
+        crate::app::icons::placeholder_on(c.rect, plan.cast())
+    });
     xp_ui_plan_ready(&*plan)
 }
 unsafe extern "C" fn page(own: *const c_void, plan: Raw, c: &Command, clip: Rect) -> bool {

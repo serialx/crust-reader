@@ -63,11 +63,11 @@ ccd62784c5cde293766b4dece2a1ae6ec4aa741a73dc92e4160a093bff45c2ff  rust/crates/xp
 34c0bcf5ee819d1490abb2fb89c925c4c1072b79b636274baa3abd791d5a91b5  rust/crates/xp-ffi/include/xp_ui_koreader.h
 24fbc193d97894db5b0d85817ad9aeb9d130054d9c6d10bf6ae086d9b1e4c38f  rust/crates/xp-ffi/src/app/catalog/details.rs
 b8bbfabbd8c3a094b53bf6ef437f60e0fc9eec0684efa88a604e79e0195cd297  rust/crates/xp-ffi/src/app/catalog/details/page.rs
-9b897462b0681a39c3c557e5a8c95960685aaefbf3861ba189bc48f058d0c326  rust/crates/xp-ffi/src/app/catalog/details/page/replay.rs
+80555463b2ab02c9d30f6d74bfa3ab5660cc8bd723cbfea0c52070f3fb64cf60  rust/crates/xp-ffi/src/app/catalog/details/page/replay.rs
 992789ffd923bbcacfa8229353f78fdf140a86e09fa6562b590c8de5c2ec18d8  rust/crates/xp-ffi/src/app/catalog/details/page/cover.rs
 59a7ef43a9eab9647a730c4a635568580fb0bbd34947d2c4f8b3d9eaacce2dc6  rust/crates/xp-ffi/src/app/definition.rs
 6d4cf2324f5acfac7836d6c544d8603f7cd8c02bcf89835fb9b964762a3493e9  rust/crates/xp-ffi/src/app/catalog/opds/details.rs
-0f22f4b96436bb3bf9dda4cc2971cd9091285b596ae143019f0e462cc04c59eb  src/activities/util/DetailsRaster.cpp
+dddb5ee21037c2d8dd2fc70199fa16865719d89d5dfd9fa48a55a8770f9c84f8  src/activities/util/DetailsRaster.cpp
 d58d05814bc4d04a5d8709e93cabcf286144876f319f1199cf1a6e57b011cab5  src/activities/util/DetailsSurface.h
 8beab618b0c1f7b38dd81b06c16f6a34b46ed28322118cd68ebf6123a11e62ee  lib/Epub/Epub/converters/ImageDecoderFactory.cpp
 d856f632383dd5219fbadd2cce579d7f0e7e58e68f7b3d7920566527085f1d59  rust/crates/xp-ffi/src/app/home.rs

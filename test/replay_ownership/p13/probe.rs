@@ -101,6 +101,13 @@ static mut WORLD: World = World {
 
 mod app {
     pub extern crate alloc;
+    pub mod icons {
+        pub unsafe fn placeholder_on(r: crate::scene::Rect, plan: *mut core::ffi::c_void) {
+            assert!(!plan.is_null());
+            assert_eq!((r.x, r.y, r.w, r.h), (9, 2, 40, 30));
+            crate::placeholders += 1;
+        }
+    }
     pub struct Resources;
     impl Resources {
         pub fn translate(&self, id: u32) -> abi::Text {

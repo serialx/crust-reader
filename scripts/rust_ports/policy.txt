@@ -653,10 +653,6 @@ import xp_native_details_operands # Borrow the cover path and the first preview 
 import xp_native_details_bounds # Ask GfxRenderer for the physical crop and stride.
 import xp_native_details_slot # Borrow the attachment slot of the live temporary surface under the render lock.
 import xp_native_details_cover # Decode into Rust-owned rows with a scoped GfxRenderer plane.
-import xp_native_details_placeholder # Draw the placeholder of a missing cover into the recording plan.
-owned xp_native_details_placeholder xp_font_scanning font_runtime # Validate the current glyph target.
-owned xp_native_details_placeholder xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
-owned xp_native_details_placeholder xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 import xp_native_details_surface # Construct the SDK cover path and empty HtmlPages. The page owns the result.
 import xp_native_details_pages # Clear and borrow the preview page storage for synchronous layout.
 import xp_native_details_first # Release all but the first styled preview page.

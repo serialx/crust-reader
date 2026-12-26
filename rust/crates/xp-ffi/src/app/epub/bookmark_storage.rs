@@ -56,9 +56,6 @@ impl EpubSession {
         #[cfg(not(feature = "app-test"))]
         {
             use persistence::Storage as _;
-            unsafe extern "C" {
-                fn xp_bookmark_digest(xpath: super::app_abi::Text, out: *mut u8) -> bool;
-            }
             let path = persistence::path(self.path().bytes())?;
             let io = Storage(self);
             if !io.exists(&path) {
@@ -66,7 +63,7 @@ impl EpubSession {
             }
             io.read_file(&path, |previous| {
                 self.with_bookmarks(access, |rows| {
-                    crate::app::bookmark_sync::edit(previous, rows, xp_bookmark_digest)
+                    crate::app::bookmark_sync::edit(previous, rows)
                 })
             })
             .ok_or(bookmarks::Error::InvalidInput)?

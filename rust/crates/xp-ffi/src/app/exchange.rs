@@ -97,7 +97,6 @@ struct Exchange {
 unsafe extern "C" {
     #[link_name = "XP_SYNC_EXCHANGE"]
     static IO: Exchange;
-    fn xp_bookmark_digest(xpath: Text, out: *mut u8) -> bool;
 }
 
 fn log(event: Event, result: i32) {
@@ -335,29 +334,39 @@ fn with_file<T>(
     }
 }
 
-struct Bookmarks<'a, 'b> {
+pub(super) struct Bookmarks<'a, 'b> {
     request: &'a mut Request<'b>,
     url: Vec<u8>,
-    path: *const c_char,
+    path: &'a CStr,
 }
-unsafe extern "C" fn page(ctx: Ptr, cursor: u64, length: usize) -> usize {
-    let b = &mut *ctx.cast::<Bookmarks>();
-    if length != 0 {
-        return b.request.transfer(&b.url, length);
+impl Bookmarks<'_, '_> {
+    pub(super) fn output(&mut self) -> session_log::Output<'_> {
+        session_log::Output {
+            bytes: &mut self.request.buffer,
+            used: 0,
+        }
     }
-    let mut digits = [0; 32];
-    let cursor = xp_core::json::number::integer(cursor, &mut digits);
-    let Some(url) = join(&[&b.url, b"?limit=10&cursor=", cursor]) else {
-        return 0;
-    };
-    b.request.transfer(&url, 0)
-}
-unsafe extern "C" fn save(ctx: Ptr, input: Text) -> bool {
-    (IO.mkdir)(c"/.crosspoint/bookmarks/".as_ptr());
-    (IO.save)(
-        (*ctx.cast::<Bookmarks>()).path,
-        Span::new(input.bytes().unwrap_or_default()),
-    )
+    pub(super) fn transfer(&mut self, cursor: u64, length: usize) -> Option<&[u8]> {
+        let received = if length != 0 {
+            self.request.transfer(&self.url, length)
+        } else {
+            let mut digits = [0; 32];
+            let cursor = xp_core::json::number::integer(cursor, &mut digits);
+            let url = join(&[&self.url, b"?limit=10&cursor=", cursor])?;
+            self.request.transfer(&url, 0)
+        };
+        if received == 0 {
+            return None;
+        }
+        self.request.buffer.get(..received)
+    }
+    pub(super) fn save(&self, input: &[u8]) -> bool {
+        // SAFETY: the path is terminated and both borrows last through atomic replacement.
+        unsafe {
+            (IO.mkdir)(c"/.crosspoint/bookmarks/".as_ptr());
+            (IO.save)(self.path.as_ptr(), Span::new(input))
+        }
+    }
 }
 impl Request<'_> {
     fn bookmarks(&mut self, book: &[u8], hash: &[u8]) -> Option<()> {
@@ -383,26 +392,12 @@ impl Request<'_> {
                 let account = Account::load();
                 let url = account.build(false, b"/api/v1/bookmarks/", hash)?;
                 let key = account.build(true, b"#", hash)?;
-                let buffer = self.buffer.as_mut_ptr();
-                let mut b = Bookmarks {
+                let mut pages = Bookmarks {
                     request: self,
                     url,
-                    path: name,
+                    path: CStr::from_bytes_until_nul(&path).ok()?,
                 };
-                let ports = bookmark_sync::Ports {
-                    ctx: core::ptr::from_mut(&mut b).cast(),
-                    hash: xp_bookmark_digest,
-                    transfer: page,
-                    save,
-                };
-                bookmark_sync::xp_bookmark_sync(
-                    &ports,
-                    Text::from_bytes(previous),
-                    Text::from_bytes(&key),
-                    buffer,
-                    CAPACITY,
-                )
-                .then_some(())
+                bookmark_sync::run(&mut pages, previous, &key)
             };
             if (IO.exists)(source) {
                 with_file(c"BKM", source, 50000, merge)

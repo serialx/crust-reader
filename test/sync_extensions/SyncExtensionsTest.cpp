@@ -311,12 +311,7 @@ std::string contents(const char* path) {
 extern "C" bool xp_bookmark_edit(const BookmarkPorts*, XpAppText, XpAppText);
 void bookmarkEdits() {
   std::string result;
-  const BookmarkPorts ports{&result, xp_bookmark_digest,
-                            [](void*, uint64_t, size_t) -> size_t {
-                              assert(false);
-                              return 0;
-                            },
-                            [](void* ctx, XpAppText data) {
+  const BookmarkPorts ports{&result, [](void* ctx, XpAppText data) {
                               static_cast<std::string*>(ctx)->assign(reinterpret_cast<const char*>(data.data),
                                                                      data.len);
                               return true;

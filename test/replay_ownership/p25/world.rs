@@ -206,14 +206,14 @@
                 pub title_font: i32,
             }
         }
-        struct Startup {
-            layout: fn(&mut view::Layout),
-            failed: fn() -> !,
+        fn screen_layout() -> view::Layout {
+            let mut l = view::Layout::default();
+            (l.screen.w, l.screen.h, l.title_font) = (528, 792, 17);
+            l
         }
-        static XP_STARTUP: Startup = Startup {
-            layout: |l| (l.screen.w, l.screen.h, l.title_font) = (528, 792, 17),
-            failed: || panic!("the screen cannot be shown"),
-        };
+        fn xp_boot_failed() -> ! {
+            panic!("the screen cannot be shown")
+        }
         struct Labels {
             panic: *const u8,
         }

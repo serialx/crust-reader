@@ -23,7 +23,7 @@ extern "C" {
 #[cfg(not(feature = "simple-band-compare"))]
 pub(super) unsafe fn boot(app: &App, scene: &Scene<'_>, labels: &Labels) {
     if list::present(app, scene, &recorder(labels)).is_none() {
-        (XP_STARTUP.failed)()
+        xp_boot_failed()
     }
     xp_native_splash_publish(xp_splash_replay);
 }

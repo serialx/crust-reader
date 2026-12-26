@@ -13,14 +13,6 @@ typedef struct {
 
 // Field order matches the Rust Physical struct.
 struct XpOpdsBrowser {
-  bool (*exists)(const char*);
-  bool (*mkdir)(const char*);
-  bool (*ensure_directory)(const char*);
-  bool (*remove)(const char*);
-  bool (*remove_directory)(const char*);
-  bool (*replace)(const char*, const char*);
-  void (*magic)(const char*, uint8_t*);
-  const XpLibraryIo* (*library)(void*, uint8_t**);
   bool (*license)(void*, const uint8_t*, size_t);
   XpOpdsText (*license_field)(const void*, uint32_t);
   void (*license_drop)(void*);
@@ -33,8 +25,6 @@ struct XpOpdsBrowser {
   const char* unlock_url;
   const char* enroll_url;
   const char* release_key;
-  const char* implicit_version;
-  bool (*cover_taken)();
   void (*log)(uint32_t, const char*, const char*, int32_t);
 };
 

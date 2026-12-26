@@ -627,7 +627,7 @@ rows: xp_modes_kept_rows,
 destroy: xp_modes_kept_destroy,
 xp_native_simple_current(slot)
 memo::keep(menu::memo(slot), &MENU, || state)
-menu::freeze_network(app, &picture.memo, modes.0.as_ptr(), &commands, out)
+menu::freeze_network(app, &picture.memo, *modes, &commands, out)
 fn xp_modes_kept_rows( head: *mut Head, visit: Use, context: Raw, out: Raw, _: bool, )
 memo::lend(head, visit, context, out, rebuild)
 fn xp_modes_kept_destroy(head: *mut Head)

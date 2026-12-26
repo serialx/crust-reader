@@ -140,7 +140,7 @@ def rebind(chain, label, one, bind, blocks):
     elif name == "stale-repaint":
         chain[first:] = build + [editor + "publish", request]
     elif name == "allocation":
-        layout = "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::layout"
+        layout = "xp_ffi::app::settings::sample_layout"
         chain[first:chain.index("UITheme::getStatusBarHeight()")] = frame + [layout, "xp_settings_shell_metrics"]
     elif name == "build" or name.startswith("measure-sd-"):
         chain[first:chain.index("xp_ui::settings::view::prepare")] = frame + [ROWS, VIEW]

@@ -213,30 +213,28 @@ unsafe extern "C" fn refresh(_: u8) {
         s.events.push("refresh");
     });
 }
-unsafe extern "C" fn layout(_: *mut c_void, out: *mut Layout) {
+pub(super) unsafe fn xp_mode_fixture_layout(_: *mut c_void) -> Layout {
     let screen = Rect {
         x: 0,
         y: 0,
         w: 528,
         h: 792,
     };
-    unsafe {
-        out.write(Layout {
-            list: Style {
-                screen,
-                area: screen,
-                row_height: 48,
-                padding: 8,
-                scroll_width: 4,
-                ..Style::default()
-            },
-            top_padding: 12,
-            header_height: 36,
-            hints_height: 40,
-            spacing: 8,
-            ..Layout::default()
-        })
-    };
+    Layout {
+        list: Style {
+            screen,
+            area: screen,
+            row_height: 48,
+            padding: 8,
+            scroll_width: 4,
+            ..Style::default()
+        },
+        top_padding: 12,
+        header_height: 36,
+        hints_height: 40,
+        spacing: 8,
+        ..Layout::default()
+    }
 }
 const KEYS: [[u16; 2]; 5] = [
     [STR_JOIN_NETWORK, STR_JOIN_DESC],
@@ -246,7 +244,7 @@ const KEYS: [[u16; 2]; 5] = [
     [STR_USB_DRIVE, STR_USB_DRIVE_DESC],
 ];
 static MASKS: [[u8; 128]; 5] = [[0; 128]; 5];
-unsafe extern "C" fn rows(_: *mut c_void) -> ModeRows {
+pub(super) unsafe fn xp_mode_fixture_rows(_: *mut c_void) -> ModeRows {
     ModeRows {
         icons: MASKS.each_ref().map(|mask| mask.as_ptr()),
         keys: KEYS,
@@ -304,25 +302,17 @@ unsafe extern "C" fn footer(labels: *const abi::TerminatedText) {
     }
     state(|s| s.events.push("footer"));
 }
-unsafe extern "C" fn scroll(_: i32, _: u16) {}
-unsafe extern "C" fn scene_error(_: u8) {
+pub(super) fn xp_mode_scroll(_: i32, _: u16) {}
+pub(super) fn xp_mode_scene_error(_: bool) {
     state(|s| s.events.push("scene-error"));
 }
-unsafe extern "C" fn prepare(p: *mut c_void, cancelled: u8, mode: u8) {
+pub(super) unsafe fn prepare(p: *mut c_void, cancelled: bool, mode: u8) {
     state(|s| {
         assert!(!s.model);
         s.events.push("result");
     });
-    unsafe { (*p.cast::<Context>()).result = (cancelled != 0, mode) };
+    unsafe { (*p.cast::<Context>()).result = (cancelled, mode) };
 }
-#[no_mangle]
-static XP_NETWORK_MODES_PHYSICAL: Physical = Physical {
-    layout,
-    rows,
-    scroll_diagnostic: scroll,
-    scene_diagnostic: scene_error,
-    prepare_result_retire_n8: prepare,
-};
 fn setup() -> &'static App {
     state(|s| *s = State::default());
     let legacy = abi::Legacy {

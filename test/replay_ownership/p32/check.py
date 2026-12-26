@@ -53,7 +53,7 @@ FAULTS = (
     ("the menu scrolls again", "modes", "    shown.pending_scroll = 0;\n", ""),
     ("the menu follows its selection again", "modes", "    shown.follow = 0;\n", ""),
     ("unused menu commands are painted", "modes", "    commands.truncate(used);\n", ""),
-    ("the menu's list leaks", "modes", "unsafe { xp_mode_rows_destroy(self.0.as_ptr()) }", ""),
+    ("the menu's list leaks", "modes", "*modes, &commands, out", "*Box::leak(modes), &commands, out"),
 )
 
 

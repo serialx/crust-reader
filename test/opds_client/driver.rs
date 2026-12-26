@@ -1,19 +1,11 @@
 // app::catalog::opds for the host differential: the shipping requests.rs
 // and the case driver that calls it.
 use crate::app::resources::Text;
-use core::ffi::c_char;
 #[path = "../../rust/crates/xp-ffi/src/app/catalog/opds/requests.rs"]
 pub mod requests;
 
-fn c(text: &Text) -> *const c_char {
-    text.as_ptr().cast()
-}
 mod native {
-    use core::ffi::c_char;
-    pub(super) enum Log {
-        TokensFailed = 11,
-    }
-    pub(super) fn log(_: Log, _: *const c_char, _: *const c_char, _: i32) {}
+    pub(super) fn tokens_failed(_: &super::Text) {}
 }
 
 use crate::http_transfer::opds::{self as http_opds, Http};

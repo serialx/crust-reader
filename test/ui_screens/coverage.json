@@ -107,7 +107,7 @@
         "overlay-opds"
       ],
       "reason": "Offline gate plus canned catalog, error, loading and transfer views; network transactions are not exercised.",
-      "contract": "rust/crates/xp-ffi/src/app/catalog/opds.rs:749"
+      "contract": "rust/crates/xp-ffi/src/app/catalog/opds.rs:678"
     },
     {
       "source": "src/activities/browser/OpdsBrowserNative.cpp",
@@ -283,7 +283,7 @@
       "activity": "CrossPointWebServer"
     },
     {
-      "source": "src/activities/network/NetworkModeSelectionActivity.cpp",
+      "source": "src/activities/network/NetworkModeAssets.cpp",
       "status": "captured",
       "groups": [
         "transfer"
@@ -302,7 +302,7 @@
     {
       "source": "src/activities/network/UsbPhysical.cpp",
       "status": "unsupported-profile",
-      "reason": "X3/X4 ESP32-C3 profiles compile FREEINK_CAP_USB_MSC=0; network/NetworkModeSelectionActivity.cpp:25."
+      "reason": "X3/X4 ESP32-C3 profiles compile FREEINK_CAP_USB_MSC=0; network/NetworkModeAssets.cpp:8."
     },
     {
       "source": "rust/crates/xp-ffi/src/app/wifi.rs",
@@ -1530,6 +1530,22 @@
       ]
     },
     {
+      "module": "OPDS requests and download storage",
+      "paths": [
+        "rust/crates/xp-ffi/src/app/catalog/opds/acquire.rs",
+        "rust/crates/xp-ffi/src/app/catalog/opds/details.rs",
+        "rust/crates/xp-ffi/src/app/catalog/opds/native.rs",
+        "rust/crates/xp-ffi/src/app/catalog/opds/requests.rs",
+        "rust/crates/xp-ffi/src/app/catalog/opds/storage.rs",
+        "rust/crates/xp-ffi/src/hal/sd.rs"
+      ],
+      "reason": "app/catalog/opds.rs:371,678,875 configures the client, enters the browser and releases covers. acquire.rs:246 verifies the download. web/server/storage.rs:7 shares the HAL calls.",
+      "groups": [
+        "calibre", "fixture-opds-*", "general", "hotspot", "launch/", "opds", "opds-offline",
+        "opds/", "overlay-opds", "transfer", "web/", "wifi"
+      ]
+    },
+    {
       "module": "Catalog shell and download transport",
       "paths": [
         "rust/crates/xp-ffi/include/xp_catalog_physical.h",
@@ -1766,11 +1782,12 @@
       "module": "Network mode menu",
       "paths": [
         "rust/crates/xp-ffi/src/app/network_modes.rs",
+        "rust/crates/xp-ffi/src/app/network_modes/rows.rs",
         "rust/crates/xp-ffi/src/app/startup/replay/menu.rs",
         "src/components/MenuPresentation.cpp",
         "src/components/MenuPresentation.h"
       ],
-      "reason": "app/mod.rs:1830 dispatches NetworkModes. network_modes.rs:381-389,500 routes the menu and hands off Join Network. startup/replay/menu.rs records, replays and copies the rows of the menu.",
+      "reason": "app/mod.rs:1830 dispatches NetworkModes. network_modes.rs:416-432,539 routes the menu and hands off Join Network. startup/replay/menu.rs records, replays and copies the rows of the menu.",
       "groups": [
         "calibre", "hotspot", "launch/", "opds", "opds-offline", "opds/", "plugin/", "plugins", "sleep/",
         "transfer", "wake/", "web/", "wifi"
@@ -1867,7 +1884,7 @@
         "src/activities/network/UsbDriveActivity.h",
         "src/activities/network/UsbPhysical.cpp"
       ],
-      "reason": "app/mod.rs:605-606 creates USB Drive and network_modes.rs:381-389 gates its row. UsbPhysical.cpp:2 requires FREEINK_CAP_USB_MSC. Exercise Transfer and restart controls. No stock C3 host-storage transaction is claimed.",
+      "reason": "app/mod.rs:605-606 creates USB Drive and network_modes/rows.rs:35-49 gates its row. UsbPhysical.cpp:2 requires FREEINK_CAP_USB_MSC. Exercise Transfer and restart controls. No stock C3 host-storage transaction is claimed.",
       "groups": [
         "custom/", "launch/", "sleep/", "transfer", "wake/", "warm/"
       ]

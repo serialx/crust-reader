@@ -4,7 +4,7 @@
 use super::requests::{self, ShellDownloads};
 use super::*;
 use crate::web_jobs::lcp::{self, Op};
-use core::{ffi::c_void, mem::MaybeUninit};
+use core::ffi::c_void;
 
 const STAGING_DIR: &CStr = c"/.crosspoint/tmp";
 const STAGING_FILE: &[u8] = b"/.crosspoint/tmp/opds-download.epub";
@@ -121,8 +121,8 @@ impl Opds {
             return None;
         };
         let format = browse::FilenameFormat::from_setting(unsafe { *(SERVERS.format)() });
-        let server_name = format == browse::FilenameFormat::ServerFilename
-            && unsafe { (IO.ensure_directory)(STAGING_DIR.as_ptr()) };
+        let server_name =
+            format == browse::FilenameFormat::ServerFilename && sd::ensure(STAGING_DIR);
         let Ok(path) = Text::copy(if server_name {
             STAGING_FILE
         } else {
@@ -152,7 +152,7 @@ impl Opds {
         let Some(mut plan) = self.plan_download(shell, &book) else {
             return;
         };
-        log(Log::Downloading, c(&plan.url_text), c(&plan.path), 0);
+        native::downloading(&plan.url_text, &plan.path);
         self.release(shell);
 
         let mut disposition = Text::default();
@@ -206,12 +206,11 @@ impl Opds {
                     return;
                 }
             }
-            unsafe {
-                if !(IO.replace)(c(path), c(filename)) {
-                    log(Log::MoveFailed, c(filename), ptr::null(), 0);
-                    (IO.remove)(c(path));
-                    result = Download::FileError;
-                }
+            let staged = file_name(path);
+            if !sd::replace(staged, file_name(filename)) {
+                native::move_failed(filename);
+                sd::remove(staged);
+                result = Download::FileError;
             }
         }
         if result == Download::Ok && !self.verify(shell, filename) {
@@ -244,21 +243,16 @@ impl Opds {
 
     /// verifyAndRegisterEpub.
     fn verify(&self, shell: &Shell<Self>, filename: &Text) -> bool {
-        let mut magic = [0u8; 4];
-        unsafe { (IO.magic)(c(filename), magic.as_mut_ptr()) };
+        let path = file_name(filename);
+        let magic = storage::magic(path);
         if magic != *b"PK\x03\x04" {
-            log(
-                Log::NotEpub,
-                ptr::null(),
-                ptr::null(),
-                i32::from_be_bytes(magic),
-            );
-            unsafe { (IO.remove)(c(filename)) };
+            native::xp_opds_not_epub(u32::from_be_bytes(magic));
+            sd::remove(path);
             shell.fail(STR_OPDS_NOT_A_BOOK, b"");
             return false;
         }
         clear_book_cache(filename);
-        mark_library_dirty();
+        sd::mark_library_dirty();
         true
     }
 
@@ -546,25 +540,11 @@ fn clear_book_cache(path: &Text) {
     if cache.is_empty() {
         return;
     }
-    unsafe {
-        if (IO.exists)(c(&cache)) && !(IO.remove_directory)(c(&cache)) {
-            log(Log::CacheFailed, c(&cache), ptr::null(), 0);
-        }
+    let name = file_name(&cache);
+    if sd::exists(name) && !sd::clear_directory(name) {
+        native::cache_failed(&cache);
     }
-    log(Log::CacheChecked, c(path), ptr::null(), 0);
-}
-
-/// library::markLibraryIndexDirty.
-fn mark_library_dirty() {
-    const WORDS: usize = if size_of::<usize>() == 4 { 56 } else { 128 };
-    let mut storage = MaybeUninit::<[usize; WORDS]>::uninit();
-    let p = storage.as_mut_ptr().cast();
-    let mut dirty = ptr::null_mut();
-    unsafe {
-        let io = (IO.library)(p, &mut dirty);
-        crate::library::builder::dirty(&*io, &mut *dirty, 1);
-        (IO.library)(p, ptr::null_mut());
-    }
+    native::cache_checked(path);
 }
 
 // ---- Book key (bookkey::write) ------------------------------------------

@@ -1,6 +1,6 @@
 //! The transfer menu that stays on the panel while the screen after "Join network" or Back opens.
 //! The selector and its commands have ended by then. The viewport rebuilds them.
-use super::{app, xp_mode_rows_create, xp_mode_rows_destroy, Labels, XP_NETWORK_MODES_PHYSICAL};
+use super::{app, Labels, ModeRows};
 use crate::app::{
     scene::{
         kept::{self, Head},
@@ -12,7 +12,7 @@ use crate::app::{
     startup::replay::{menu, xp_native_simple_current},
 };
 use alloc::vec::Vec;
-use core::{ffi::c_void, mem::MaybeUninit, ptr::NonNull};
+use core::ffi::c_void;
 use xp_ui::{model::ListState, scene::Command};
 
 extern crate alloc;
@@ -32,16 +32,11 @@ pub(super) unsafe fn keep(commands: *const Command, recorded: u8, state: ListSta
     }
 }
 
-struct ModeList(NonNull<c_void>);
-impl Drop for ModeList {
-    fn drop(&mut self) {
-        unsafe { xp_mode_rows_destroy(self.0.as_ptr()) }
-    }
-}
-
 unsafe fn rebuild(picture: &Kept<ListState>, out: Raw) -> bool {
-    let (Some(app), Some(modes)) = (app(), NonNull::new(xp_mode_rows_create()).map(ModeList))
-    else {
+    let Some(app) = app() else {
+        return false;
+    };
+    let Some(modes) = ModeRows::snapshot(app) else {
         return false;
     };
     let mut commands = Vec::<Command>::new();
@@ -53,31 +48,30 @@ unsafe fn rebuild(picture: &Kept<ListState>, out: Raw) -> bool {
         return false;
     };
     commands.truncate(used);
-    menu::freeze_network(app, &picture.memo, modes.0.as_ptr(), &commands, out).is_ok()
+    menu::freeze_network(app, &picture.memo, *modes, &commands, out).is_ok()
 }
 
 // The layout and the labels leave the stack before the picture is recorded.
 #[inline(never)]
-unsafe fn build(
+fn build(
     app: &super::App,
-    modes: &ModeList,
+    rows: &ModeRows,
     mut shown: ListState,
     commands: &mut [Command],
 ) -> Option<usize> {
-    let mut layout = MaybeUninit::uninit();
-    (XP_NETWORK_MODES_PHYSICAL.layout)(modes.0.as_ptr(), layout.as_mut_ptr());
-    let rows = (XP_NETWORK_MODES_PHYSICAL.rows)(modes.0.as_ptr());
+    let mut layout = Default::default();
+    crate::app::settings::sample_layout(&mut layout);
     shown.pending_scroll = 0;
     shown.follow = 0;
     let labels = &mut Labels {
-        rows: &rows,
+        rows,
         app: app.resources,
     };
     let (_, used) = xp_ui::network::modes::build(
         commands,
         &mut Default::default(),
         shown,
-        layout.assume_init(),
+        layout,
         labels,
         rows.count,
     )

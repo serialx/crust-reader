@@ -6,11 +6,8 @@
 use super::*;
 use crate::{
     app::{
-        epub::children::list::HeaderSample,
-        icons,
-        network_modes::{self, ModeRows},
-        presentation_source::Source,
-        App,
+        epub::children::list::HeaderSample, icons, network_modes::ModeRows,
+        presentation_source::Source, App,
     },
     ui_plan::{Plan, Recorder},
 };
@@ -38,7 +35,7 @@ const TITLE_FONT: i32 = 1831230762;
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub(in crate::app) struct Operands {
-    pub(in crate::app) network: Raw,
+    pub(in crate::app) network: Option<ModeRows>,
     pub(in crate::app) labels: [*const c_char; 6],
 }
 
@@ -88,7 +85,7 @@ pub(in crate::app) unsafe fn present(
     spare: (*mut Command, usize),
     buffered: &Paint,
 ) -> Option<Painted> {
-    let (screen, name) = if operands.network.is_null() {
+    let (screen, name) = if operands.network.is_none() {
         (SimpleScreen::SettingsRoot, "Settings root")
     } else {
         (SimpleScreen::NetworkModes, "Network modes")
@@ -131,7 +128,7 @@ unsafe fn show(
     let title = app.resources.translate(STR_SETTINGS_TITLE).data;
     let fonts = scene::list::target().fonts;
     let mut cut = ptr::null_mut::<Command>();
-    if operands.network.is_null()
+    if operands.network.is_none()
         && count > SLOTS
         && crate::font_sd::control(fonts).face(TITLE_FONT).is_some()
     {
@@ -169,7 +166,7 @@ unsafe fn show(
 impl Operands {
     /// The descriptions of the network menu measure the spaces between their words.
     unsafe fn spaces(&self) -> Option<record::Files> {
-        (!self.network.is_null()).then(|| record::space(DESCRIPTION_FONT))
+        (self.network.is_some()).then(|| record::space(DESCRIPTION_FONT))
     }
 }
 
@@ -207,7 +204,7 @@ impl Labels {
     #[inline(never)]
     unsafe fn leaf(&self, command: &Command) -> Option<Leaf> {
         let text = |id| self.app.resources.translate(id);
-        let network = !self.operands.network.is_null();
+        let network = self.operands.network.is_some();
         let (header, footer) = if network {
             (network_view::HEADER, network_view::FOOTER)
         } else {
@@ -230,8 +227,7 @@ impl Labels {
                 mapped: false,
             });
         }
-        if network {
-            let rows: ModeRows = network_modes::rows(self.operands.network);
+        if let Some(rows) = self.operands.network {
             let labels = rows.labels(self.app);
             if command.kind == Kind::Bitmap as u8 {
                 return labels.icon(handle).map(|bits| Leaf::Icon {
@@ -299,12 +295,12 @@ pub(in crate::app) unsafe fn memo<'a>(slot: Raw) -> &'a Memo {
 pub(in crate::app) unsafe fn freeze_network(
     app: &'static App,
     memo: &Memo,
-    network: Raw,
+    network: ModeRows,
     commands: &[Command],
     out: Raw,
 ) -> Result<(), Refusal> {
     let operands = Operands {
-        network,
+        network: Some(network),
         labels: [ptr::null(); 6],
     };
     again(app, operands, memo, commands)?.give(&memo.receipt, true, out)

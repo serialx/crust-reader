@@ -207,9 +207,13 @@ mod app {
                     &(*slot.cast::<Shown>()).memo
                 }
                 pub(in crate::app) unsafe fn freeze_network(
-                    _: &App, memo: &Memo, network: Raw, commands: &[Command], out: Raw,
+                    _: &App,
+                    memo: &Memo,
+                    network: crate::app::network_modes::ModeRows,
+                    commands: &[Command],
+                    out: Raw,
                 ) -> Result<(), ()> {
-                    assert!(!network.is_null());
+                    assert_eq!(network.count, 4);
                     record(memo, commands, 0, out)
                 }
             }
@@ -330,19 +334,27 @@ mod app {
         }
     }
 
+    pub mod settings {
+        pub fn sample_layout(out: &mut xp_ui::network::modes::Layout) {
+            out.0 = 40;
+        }
+    }
     pub mod network_modes {
         use super::*;
         use xp_ui::{model::ListState, network::modes};
+        #[derive(Clone, Copy)]
         pub(in crate::app) struct ModeRows {
-            count: u16,
+            pub(super) count: u16,
         }
         pub(in crate::app) struct Labels<'a> {
             rows: &'a ModeRows,
             app: &'a Resources,
         }
-        extern "C" {
-            fn xp_mode_rows_create() -> Raw;
-            fn xp_mode_rows_destroy(rows: Raw);
+        impl ModeRows {
+            fn snapshot(_: &App) -> Option<Box<Self>> {
+                // SAFETY: the initializer writes the only field before returning.
+                unsafe { stable_owner::allocate(|p: *mut Self| p.write(Self { count: 4 })) }
+            }
         }
         impl modes::Resources for Labels<'_> {
             fn title(&self) -> u32 {
@@ -350,14 +362,6 @@ mod app {
                 unsafe { u32::from(self.rows.count) + p32_title() }
             }
         }
-        pub(in crate::app) struct Physical {
-            layout: unsafe fn(Raw, *mut modes::Layout),
-            rows: unsafe fn(Raw) -> ModeRows,
-        }
-        static XP_NETWORK_MODES_PHYSICAL: Physical = Physical {
-            layout: |_, out| unsafe { out.write(modes::Layout(40)) },
-            rows: |_| ModeRows { count: 4 },
-        };
         #[path = "/modes.rs"]
         mod kept;
 

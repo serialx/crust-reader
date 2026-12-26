@@ -215,7 +215,17 @@ extern "C" __attribute__((weak)) const XpReaderIcons XP_READER_ICONS = {
 #ifndef XP_APP_TEST
 // Translation archives link the buffered panel, but must never drive hardware.
 extern "C" __attribute__((weak)) const void* const XP_XTC_PHYSICAL[8] = {};
-extern "C" __attribute__((weak)) const void* const XP_STARTUP[8] = {};
+extern "C" __attribute__((weak)) const uint8_t* const XP_MODE_ICONS[5] = {};
+extern "C" __attribute__((weak)) const char* const XP_BOOT_VERSION = "";
+extern "C" __attribute__((weak)) const char* const XP_BOOT_PRODUCT = "";
+struct BootMetrics {
+  int16_t width, height, side, top, header, spacing;
+};
+extern "C" __attribute__((weak)) BootMetrics xp_boot_metrics() { std::abort(); }
+extern "C" __attribute__((weak)) const char* xp_boot_panic() { std::abort(); }
+extern "C" __attribute__((weak)) void logStartupActivity(bool, bool) { std::abort(); }
+extern "C" __attribute__((weak)) void xp_boot_forget(void*) { std::abort(); }
+extern "C" __attribute__((weak)) void xp_boot_failed() { std::abort(); }
 struct HostFrontlightPanel {
   void (*fields)(void*);
   uint8_t (*brightness)();
@@ -293,6 +303,19 @@ extern "C" __attribute__((weak)) const XpWifiStorage XP_WIFI_STORAGE = {};
 extern "C" __attribute__((weak)) const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {
     [](void*, XpUiSettingsLayout*) { std::abort(); }, [](void*) -> XpNetworkModeRows { std::abort(); },
     [](int32_t, uint16_t) { std::abort(); }, [](uint8_t) { std::abort(); }};
+
+// AppScreenOwners supplies the frozen fixture table. Rust unit tests call their
+// own fixtures directly and firmware uses the real settings sampler and masks.
+extern "C" XpNetworkModeRows xp_mode_fixture_rows(void* object) { return XP_NETWORK_MODES_PHYSICAL.rows(object); }
+extern "C" XpUiSettingsLayout xp_mode_fixture_layout(void* object) {
+  XpUiSettingsLayout layout{};
+  XP_NETWORK_MODES_PHYSICAL.layout(object, &layout);
+  return layout;
+}
+extern "C" void xp_mode_scroll(int32_t delta, uint16_t count) {
+  XP_NETWORK_MODES_PHYSICAL.scroll_diagnostic(delta, count);
+}
+extern "C" void xp_mode_scene_error(bool invalid) { XP_NETWORK_MODES_PHYSICAL.scene_diagnostic(invalid); }
 
 // Wi-Fi App fixtures provide their own table; unrelated suites must not enter it.
 extern "C" __attribute__((weak)) const XpWifiMutex XP_WIFI_MUTEX = {};
@@ -444,7 +467,24 @@ extern __attribute__((weak)) const uintptr_t XP_OPDS_STORAGE[21] = {};
 extern __attribute__((weak)) const uintptr_t XP_KO_STORAGE[4] = {};
 extern __attribute__((weak)) const uintptr_t XP_READER_SYNC[32] = {};
 // Hosts never open the OPDS book browser or the catalog shell it runs in.
-extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[23] = {};
+extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[13] = {};
+__attribute__((weak)) bool xp_opds_open(void* slot, const char* path) { std::abort(); }
+__attribute__((weak)) bool xp_opds_ensure(const char* path) { std::abort(); }
+__attribute__((weak)) bool xp_opds_clear_directory(const char* path) { std::abort(); }
+__attribute__((weak)) const void* xp_opds_library(void* storage, uint8_t** dirty) { std::abort(); }
+__attribute__((weak)) const char* xp_opds_version() { std::abort(); }
+__attribute__((weak)) bool xp_opds_cover_taken() { std::abort(); }
+__attribute__((weak)) void xp_opds_truncated() { std::abort(); }
+__attribute__((weak)) void xp_opds_mkdir_failed(const char* folder) { std::abort(); }
+__attribute__((weak)) void xp_opds_not_epub(uint32_t m) { std::abort(); }
+__attribute__((weak)) void xp_opds_downloading(const char* url, const char* path) { std::abort(); }
+__attribute__((weak)) void xp_opds_move_failed(const char* path) { std::abort(); }
+__attribute__((weak)) void xp_opds_details_memory() { std::abort(); }
+__attribute__((weak)) void xp_opds_cover_heap() { std::abort(); }
+__attribute__((weak)) void xp_opds_cover_failed(int32_t code) { std::abort(); }
+__attribute__((weak)) void xp_opds_tokens_failed(const char* url) { std::abort(); }
+__attribute__((weak)) void xp_opds_cache_failed(const char* path) { std::abort(); }
+__attribute__((weak)) void xp_opds_cache_checked(const char* path) { std::abort(); }
 extern __attribute__((weak)) const uintptr_t XP_OPDS_HTTP[6] = {};
 extern __attribute__((weak)) const uintptr_t XP_OPDS_STORES[15] = {};
 __attribute__((weak)) uint32_t xp_reader_sync_request(void*, uint8_t, bool) { std::abort(); }

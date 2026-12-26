@@ -4,23 +4,20 @@ use super::*;
 use crate::font_sd::{
     xp_native_sd_file_read, xp_native_sd_handle_destroy, xp_native_sd_handle_init,
 };
+pub(super) use crate::hal::sd::xp_web_sd_exists;
+use crate::hal::sd::{xp_web_sd_mkdir, xp_web_sd_opened, xp_web_sd_remove, xp_web_sd_replace};
 use core::mem::MaybeUninit;
 use xp_core::sdfont::io::Slot;
 
 unsafe extern "C" {
-    pub(super) fn xp_web_sd_exists(path: *const c_char) -> bool;
     fn xp_web_sd_directory(path: *const c_char) -> bool;
-    fn xp_web_sd_mkdir(path: *const c_char) -> bool;
     fn xp_web_sd_rmdir(path: *const c_char) -> bool;
-    fn xp_web_sd_remove(path: *const c_char) -> bool;
-    fn xp_web_sd_replace(temp: *const c_char, path: *const c_char) -> bool;
     fn xp_web_sd_ensure(path: *const c_char);
     fn xp_web_sd_open(slot: *mut Slot, path: *const c_char) -> bool;
     fn xp_web_sd_read_open(slot: *mut Slot, path: *const c_char) -> bool;
     fn xp_web_sd_create(slot: *mut Slot, path: *const c_char, tag: *const c_char) -> bool;
     fn xp_web_sd_exclusive(slot: *mut Slot, path: *const c_char) -> bool;
     fn xp_web_sd_append(slot: *mut Slot, path: *const c_char) -> bool;
-    fn xp_web_sd_opened(slot: *mut Slot) -> bool;
     fn xp_web_sd_is_dir(slot: *mut Slot) -> bool;
     fn xp_web_sd_size(slot: *mut Slot) -> usize;
     fn xp_web_sd_next(slot: *mut Slot, entry: *mut Slot) -> bool;

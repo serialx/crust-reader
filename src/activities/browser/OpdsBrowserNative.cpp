@@ -39,20 +39,6 @@ XpOpdsText text(const std::string& s) { return {reinterpret_cast<const uint8_t*>
 }  // namespace
 
 const XpOpdsBrowser XP_OPDS_BROWSER{
-    [](const char* path) { return Storage.exists(path); },
-    [](const char* path) { return Storage.mkdir(path); },
-    [](const char* path) { return static_cast<bool>(Storage.ensureDirectoryExists(path)); },
-    [](const char* path) { return Storage.remove(path); },
-    [](const char* path) { return Storage.removeDir(path); },
-    [](const char* from, const char* to) { return Storage.replaceFile(from, to); },
-    [](const char* path, uint8_t* magic) {
-      HalFile check;
-      if (Storage.openFileForRead("OPDS", path, check)) {
-        check.read(magic, 4);
-      }
-      if (check.isOpen()) check.close();
-    },
-    library::dirtyServices,
     [](void* block, const uint8_t* json, size_t len) {
       auto* license = new (block) LcpLicense{};
       return freeink::content::parseLcpLicense(reinterpret_cast<const char*>(json), len, license);
@@ -90,33 +76,8 @@ const XpOpdsBrowser XP_OPDS_BROWSER{
     freeink::content::LCP_UNLOCK_URL,
     LCP_ENROLL_URL,
     RELEASE_KEY,
-#if defined(FREEINK_NET_WOLFSSL)
-    CROSSPOINT_VERSION,
-#else
-    nullptr,
-#endif
-    takeDetailsCover,
     [](uint32_t event, const char* a, const char* b, int32_t n) {
       switch (event) {
-        case 0:
-          LOG_INF("OPDS", "Feed truncated to fit memory");
-          break;
-        case 1:
-          LOG_ERR("OPDS", "mkdir failed for %s, using SD root", a);
-          break;
-        case 2: {
-          const auto m = static_cast<uint32_t>(n);
-          LOG_ERR("OPDS", "Downloaded file is not an EPUB (magic %02x%02x%02x%02x)", static_cast<unsigned>(m >> 24),
-                  static_cast<unsigned>((m >> 16) & 0xff), static_cast<unsigned>((m >> 8) & 0xff),
-                  static_cast<unsigned>(m & 0xff));
-          break;
-        }
-        case 3:
-          LOG_DBG("OPDS", "Downloading: %s -> %s", a, b);
-          break;
-        case 4:
-          LOG_ERR("OPDS", "Failed to move download to %s", a);
-          break;
         case 5:
           LOG_ERR("OPDS", "LCP license fetch failed (status %d)", static_cast<int>(n));
           break;
@@ -125,18 +86,6 @@ const XpOpdsBrowser XP_OPDS_BROWSER{
           break;
         case 7:
           LOG_ERR("OPDS", "LCP unlock failed (status %d)", static_cast<int>(n));
-          break;
-        case 8:
-          LOG_ERR("OPDS", "OOM: publication details");
-          break;
-        case 9:
-          LOG_INF("OPDS", "Skipping cover: low heap");
-          break;
-        case 10:
-          LOG_ERR("OPDS", "Cover download failed: %d", static_cast<int>(n));
-          break;
-        case 11:
-          LOG_ERR("OPDS", "Failed to persist OPDS tokens for %s", a);
           break;
         case 12:
           LOG_ERR("LCPDEV", "Keygen failed");
@@ -150,12 +99,6 @@ const XpOpdsBrowser XP_OPDS_BROWSER{
         case 15:
           LOG_INF("LCPDEV", "Enrolled as %s", a);
           break;
-        case 16:
-          LOG_ERR("BookCache", "Failed to clear cache: %s", a);
-          break;
-        case 17:
-          LOG_DBG("BookCache", "Done checking metadata cache for: %s", a);
-          break;
         case 18:
           LOG_ERR("BKEY", "Wrap failed");
           break;
@@ -164,3 +107,46 @@ const XpOpdsBrowser XP_OPDS_BROWSER{
       }
     },
 };
+
+extern "C" bool xp_opds_open(void* slot, const char* path) {
+  return Storage.openFileForRead("OPDS", path, *static_cast<HalFile*>(slot));
+}
+
+extern "C" bool xp_opds_ensure(const char* path) { return Storage.ensureDirectoryExists(path); }
+extern "C" bool xp_opds_clear_directory(const char* path) { return Storage.removeDir(path); }
+extern "C" const XpLibraryIo* xp_opds_library(void* storage, uint8_t** dirty) {
+  return library::dirtyServices(storage, dirty);
+}
+
+extern "C" const char* xp_opds_version() {
+#if defined(FREEINK_NET_WOLFSSL)
+  return CROSSPOINT_VERSION;
+#else
+  return nullptr;
+#endif
+}
+extern "C" bool xp_opds_cover_taken() { return takeDetailsCover(); }
+
+extern "C" void xp_opds_truncated() { LOG_INF("OPDS", "Feed truncated to fit memory"); }
+extern "C" void xp_opds_mkdir_failed(const char* folder) {
+  LOG_ERR("OPDS", "mkdir failed for %s, using SD root", folder);
+}
+extern "C" void xp_opds_not_epub(uint32_t m) {
+  LOG_ERR("OPDS", "Downloaded file is not an EPUB (magic %02x%02x%02x%02x)", static_cast<unsigned>(m >> 24),
+          static_cast<unsigned>((m >> 16) & 0xff), static_cast<unsigned>((m >> 8) & 0xff),
+          static_cast<unsigned>(m & 0xff));
+}
+extern "C" void xp_opds_downloading(const char* url, const char* path) {
+  LOG_DBG("OPDS", "Downloading: %s -> %s", url, path);
+}
+extern "C" void xp_opds_move_failed(const char* path) { LOG_ERR("OPDS", "Failed to move download to %s", path); }
+extern "C" void xp_opds_details_memory() { LOG_ERR("OPDS", "OOM: publication details"); }
+extern "C" void xp_opds_cover_heap() { LOG_INF("OPDS", "Skipping cover: low heap"); }
+extern "C" void xp_opds_cover_failed(int32_t code) {
+  LOG_ERR("OPDS", "Cover download failed: %d", static_cast<int>(code));
+}
+extern "C" void xp_opds_tokens_failed(const char* url) { LOG_ERR("OPDS", "Failed to persist OPDS tokens for %s", url); }
+extern "C" void xp_opds_cache_failed(const char* path) { LOG_ERR("BookCache", "Failed to clear cache: %s", path); }
+extern "C" void xp_opds_cache_checked(const char* path) {
+  LOG_DBG("BookCache", "Done checking metadata cache for: %s", path);
+}

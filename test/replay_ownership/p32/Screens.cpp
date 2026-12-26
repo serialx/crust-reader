@@ -17,17 +17,8 @@ uint8_t p32_angle() { return renderer.angle; }
 void p32_turn(uint8_t angle) { renderer.angle = static_cast<GfxRenderer::Orientation>(angle); }
 }
 static uint32_t title = 3;
-static int modeRows, turned;
+static int turned;
 extern "C" uint32_t p32_title() { return title; }
-extern "C" void* xp_mode_rows_create() {
-  if (!permit()) return nullptr;
-  ++modeRows;
-  return malloc(1);
-}
-extern "C" void xp_mode_rows_destroy(void* rows) {
-  --modeRows;
-  free(rows);
-}
 extern "C" bool xp_native_simple_current(const void* slot) { return renderer.presentationSource() == slot; }
 
 static int number(uint32_t digest) { return digest % 200 + 1; }
@@ -120,7 +111,7 @@ static void reset() {
   xp_native_source_publish(nullptr);
   renderer.handoffPresentation(nullptr);
   // The renderer held the last reference, so every block of the kept screen is free again.
-  assert(!renderer.navigationOrigin() && !renderer.displayedSource() && p32_blocks() == idle && !modeRows && !liveRows);
+  assert(!renderer.navigationOrigin() && !renderer.displayedSource() && p32_blocks() == idle && !liveRows);
 }
 static const PresentationSource* kept() { return renderer.navigationOrigin(); }
 
@@ -216,7 +207,7 @@ static void refusedRedraw(int kind) {
     const bool ready = kept()->captureDetachedRows(rows);
     refuseAt = -1;
     const bool reached = allocations > index;
-    assert(ready == !reached && !!rows == ready && p32_blocks() == blocks && !modeRows);
+    assert(ready == !reached && !!rows == ready && p32_blocks() == blocks);
     if (!reached) break;
     ++refusals;
   }

@@ -96,6 +96,17 @@ pub(super) struct NativeHost {
 fn text(value: &CStr) -> abi::Text {
     abi::Text::from_terminated(value.to_bytes_with_nul())
 }
+/// The settings root and File Transfer share the oriented list style.
+#[inline(never)]
+pub(super) fn sample_layout(out: &mut Layout) {
+    let mut facts = core::mem::MaybeUninit::uninit();
+    // SAFETY: The synchronous sampler initializes both outputs and retains neither.
+    unsafe {
+        xp_settings_shell_metrics(facts.as_mut_ptr(), out);
+        out.compose_root(facts.assume_init_ref());
+    }
+}
+
 unsafe impl Host for NativeHost {
     type Memory = NativeMemory;
     fn lock(&self) {
@@ -113,14 +124,8 @@ unsafe impl Host for NativeHost {
             unsafe { CStr::from_ptr(value.data.cast()) }
         }
     }
-    #[inline(never)]
     fn layout(&self, out: &mut Layout) {
-        let mut facts = core::mem::MaybeUninit::uninit();
-        // The synchronous sampler initializes both outputs and retains neither.
-        unsafe {
-            xp_settings_shell_metrics(facts.as_mut_ptr(), out);
-            out.compose_root(facts.assume_init_ref());
-        }
+        sample_layout(out);
     }
     fn width(&self, value: &CStr, font: i32, style: u8) -> i32 {
         unsafe { self.app.resources.text_width(text(value), font, style) }
@@ -184,7 +189,7 @@ unsafe impl Host for NativeHost {
                 self.app,
                 scene,
                 super::startup::replay::menu::Operands {
-                    network: core::ptr::null_mut(),
+                    network: None,
                     labels,
                 },
                 spare,

@@ -192,10 +192,11 @@ int main(int argc, char** argv) {
     injectFault(path, cache);
   }
   uint16_t width = dims.width, height = dims.height;
+  uint32_t format = 0;
   const bool found = std::getenv("READER_IMAGE_LEGACY")
                          ? decoder->getDimensions(path, dims)
                          : xp_page_image_test_dimensions(reinterpret_cast<const uint8_t*>(path.c_str()), path.size(),
-                                                         &width, &height) == 2;
+                                                         &format, &width, &height) == 2;
   if (!std::getenv("READER_IMAGE_LEGACY")) {
     dims.width = width;
     dims.height = height;

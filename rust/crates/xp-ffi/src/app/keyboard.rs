@@ -23,7 +23,7 @@ mod paint;
 
 pub(super) use abi::KeyboardLaunch as Launch;
 unsafe extern "C" {
-    fn xp_keyboard_launch() -> *mut c_void;
+    safe fn xp_keyboard_launch() -> *mut c_void;
     fn xp_keyboard_release_launch(activity: *mut c_void);
     safe fn xp_keyboard_layouts() -> Layouts;
     #[cfg(target_os = "none")]
@@ -405,7 +405,7 @@ pub(super) fn create(app: &'static App, descriptor: &Launch) -> Option<StableOwn
         super::keyboard_tests::fixture(descriptor, &mut pending.initial);
         pending
     };
-    let object = NonNull::new(unsafe { xp_keyboard_launch() });
+    let object = NonNull::new(xp_keyboard_launch());
     Keyboard::try_shell(NativeHost {
         app,
         object: object?,

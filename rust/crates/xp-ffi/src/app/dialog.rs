@@ -359,14 +359,28 @@ impl Owned {
         matches!(self, Self::Interval(o) if o.is_reader())
     }
 }
+enum Borrowed<'a> {
+    Confirmation(&'a Confirmation),
+    Interval(&'a IntervalOwner),
+    Message(&'a Message),
+}
 impl Target {
-    // App owns the target and excludes destruction throughout each dispatch.
+    fn borrow(&self) -> Borrowed<'_> {
+        // SAFETY: App pins the owner for this dispatch. The borrow ends
+        // before a result continuation can destroy or replace the target.
+        unsafe {
+            match self {
+                Self::Confirmation(o) => Borrowed::Confirmation(o.as_ref()),
+                Self::Interval(o) => Borrowed::Interval(o.as_ref()),
+                Self::Message(o) => Borrowed::Message(o.as_ref()),
+            }
+        }
+    }
+
     pub(super) fn facts(&self) -> abi::LegacyFacts {
         abi::LegacyFacts {
             kind: u8::MAX,
-            reader: u8::from(
-                matches!(self, Self::Interval(o) if unsafe { o.as_ref().is_reader() }),
-            ),
+            reader: u8::from(matches!(self.borrow(), Borrowed::Interval(o) if o.is_reader())),
             remote_input: 0,
             prevent_sleep: 0,
             exclusive_storage: 0,
@@ -376,73 +390,63 @@ impl Target {
     }
     #[inline(never)]
     pub(super) fn enter(&self) {
-        unsafe {
-            match self {
-                Self::Confirmation(o) => {
-                    o.as_ref().enter();
-                }
-                Self::Interval(o) => {
-                    o.as_ref().enter();
-                }
-                Self::Message(o) => {
-                    if let Kind::Message { font } = o.as_ref().host().kind {
-                        o.as_ref().enter(font);
-                    }
+        match self.borrow() {
+            Borrowed::Confirmation(o) => {
+                o.enter();
+            }
+            Borrowed::Interval(o) => {
+                o.enter();
+            }
+            Borrowed::Message(o) => {
+                if let Kind::Message { font } = o.host().kind {
+                    o.enter(font);
                 }
             }
         }
     }
     #[inline(never)]
     pub(super) fn input(&self, input: Input) {
-        unsafe {
-            match self {
-                Self::Confirmation(o) => o.as_ref().input(input),
-                Self::Interval(o) => o.as_ref().input(input),
-                Self::Message(o) => o.as_ref().input(input),
-            }
+        match self.borrow() {
+            Borrowed::Confirmation(o) => o.input(input),
+            Borrowed::Interval(o) => o.input(input),
+            Borrowed::Message(o) => o.input(input),
         }
     }
     #[inline(never)]
     pub(super) fn render(&self) -> bool {
-        unsafe {
-            match self {
-                Self::Confirmation(o) => o.as_ref().render(),
-                Self::Interval(o) => o.as_ref().render(),
-                Self::Message(o) => {
-                    o.as_ref().render();
-                    true
-                }
+        match self.borrow() {
+            Borrowed::Confirmation(o) => o.render(),
+            Borrowed::Interval(o) => o.render(),
+            Borrowed::Message(o) => {
+                o.render();
+                true
             }
         }
     }
     #[inline(never)]
     pub(super) fn exit(&self) {
-        unsafe {
-            match self {
-                Self::Confirmation(o) => o.as_ref().exit(),
-                Self::Interval(o) => o.as_ref().exit(),
-                Self::Message(o) => o.as_ref().exit(),
-            }
+        match self.borrow() {
+            Borrowed::Confirmation(o) => o.exit(),
+            Borrowed::Interval(o) => o.exit(),
+            Borrowed::Message(o) => o.exit(),
         }
     }
     #[inline(never)]
     pub(super) fn with_result(self, consume: impl FnOnce(super::ActivityResult)) {
-        let result = unsafe {
-            match self {
-                Self::Confirmation(o) => o.as_ref().take_result().map(|r| match r {
-                    owner::ConfirmationResult::Confirmed => {
-                        Result::Confirmed(o.as_ref().host().painted_selection.get())
-                    }
-                    owner::ConfirmationResult::Cancelled => Result::Cancelled,
-                }),
-                Self::Interval(o) => o.as_ref().take_result().map(|r| match r {
-                    owner::IntervalResult::Interval(v) => Result::Interval(v),
-                    owner::IntervalResult::Cancelled => Result::Cancelled,
-                }),
-                Self::Message(o) => {
-                    o.as_ref().dismiss();
-                    o.as_ref().take_result().map(|_| Result::MessageDismissed)
+        let result = match self.borrow() {
+            Borrowed::Confirmation(o) => o.take_result().map(|r| match r {
+                owner::ConfirmationResult::Confirmed => {
+                    Result::Confirmed(o.host().painted_selection.get())
                 }
+                owner::ConfirmationResult::Cancelled => Result::Cancelled,
+            }),
+            Borrowed::Interval(o) => o.take_result().map(|r| match r {
+                owner::IntervalResult::Interval(v) => Result::Interval(v),
+                owner::IntervalResult::Cancelled => Result::Cancelled,
+            }),
+            Borrowed::Message(o) => {
+                o.dismiss();
+                o.take_result().map(|_| Result::MessageDismissed)
             }
         };
         // Extraction loans end before the continuation destroys the owner.
@@ -580,20 +584,19 @@ pub unsafe extern "C" fn xp_app_dialog_push(launch: *const Launch) -> Push {
     Push::Pending
 }
 
-/// # Safety
-/// Host pixel tests lend two aligned writable commands.
+/// Host pixel tests lend two initialized commands.
 #[cfg(any(test, feature = "app-test"))]
 #[no_mangle]
-pub unsafe extern "C" fn xp_app_test_message_commands(
+pub extern "C" fn xp_app_test_message_commands(
     screen: Rect,
     font: i32,
     style: u8,
     text_len: u16,
     width: i32,
     height: i32,
-    out: *mut Command,
+    out: Option<&mut [Command; 2]>,
 ) -> u8 {
-    let Some(out) = (unsafe { out.cast::<[Command; 2]>().as_mut() }) else {
+    let Some(out) = out else {
         return 0;
     };
     let Ok(commands) =
@@ -687,26 +690,33 @@ pub(super) mod replay {
 
     pub(in crate::app) mod frame;
 
+    /// Compatibility for SimpleScreenPresentation.cpp's heading branch.
+    ///
+    /// # Safety
+    /// Same render token, label lifetime and single-owner contract as viewer.
+    #[cfg(not(test))]
+    #[no_mangle]
+    pub unsafe extern "C" fn xp_app_confirmation_frame(
+        heading: *const u8,
+        body: *const u8,
+        selected: u8,
+    ) -> *mut core::ffi::c_void {
+        // SAFETY: the native adapter forwards the same two labels under the lock.
+        unsafe { frame::viewer(heading, body, selected) }
+    }
+
     /// # Safety
     /// Four terminated labels and facts live through the call. The disjoint
     /// output scene and its command and hit arrays are exclusively writable.
     #[cfg(test)]
     pub unsafe fn xp_app_confirmation_view(
         selected: u8,
-        facts: *const Facts,
-        labels: *const [*const c_char; 4],
-        buffer: *const Buffer,
-        out: *mut SceneView,
+        facts: &Facts,
+        values: &[*const c_char; 4],
+        buffer: &Buffer,
+        out: &mut SceneView,
     ) -> u8 {
-        let (Some(app), Some(facts), Some(values), Some(buffer), Some(out)) = (
-            app(),
-            unsafe { facts.as_ref() },
-            unsafe { labels.as_ref() },
-            unsafe { buffer.as_ref() },
-            unsafe { out.as_mut() },
-        ) else {
-            return 0;
-        };
+        let Some(app) = app() else { return 0 };
         let state = State {
             kind: Screen::Confirmation as u8,
             selected,

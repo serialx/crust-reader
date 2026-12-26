@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): OptionPopup calls these exported C entry points with integer and Boolean values.
 //! C++ OptionPopup owns the SDK table and the retained selection callback.
 use xp_ui::utility::options::{self, Decision};
 

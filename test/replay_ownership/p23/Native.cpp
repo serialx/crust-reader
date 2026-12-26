@@ -265,8 +265,8 @@ void p23_notice(const char* text, int32_t progress) {
   const PopupRequest request{text, reinterpret_cast<const Rect&>(box), progress, [](const GfxRenderer&) {}};
   xp_popup_submit(&request, nullptr, false);
 }
-void* xp_native_dialog_begin(void* layout, const char* heading, const char* name, uint8_t selection) {
-  if (layout || strcmp(heading, "Set?")) abort();
+void* p23_confirmation(const char* heading, const char* name, uint8_t selection) {
+  if (strcmp(heading, "Set?")) abort();
   trace << " dialog " << name << ' ' << int(selection);
   return makeUniqueNoThrow<ListBandPresentation>(renderer, XpUiScene{}).release();
 }

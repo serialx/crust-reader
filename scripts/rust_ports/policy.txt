@@ -496,6 +496,12 @@ owned xp_confirmation_freeze xp_native_draw_pixels textm # Resolve glyphs for th
 owned xp_confirmation_freeze xp_native_resolve textm # Resolve glyphs for the rebuilt dialog.
 owned xp_confirmation_freeze xp_native_width textm # Resolve glyphs for the rebuilt dialog.
 owned xp_confirmation_freeze xp_sd_font_prewarm font_sd # Prepare fonts for the saved dialog.
+owned EPUB.child_qr_encode xp_qr_encode app # Rust encodes directly. RustEpubResources still installs the unused compatibility slot.
+owned XP_CATALOG_PHYSICAL xp_qr_encode app # CatalogPhysical keeps its existing table layout. The device catalog calls Rust directly.
+owned EPUB.popup_input xp_option_buttons app # The SDK popup lends button flags and consumes a value decision before its native callback.
+owned EPUB.popup_input xp_option_touch app # The SDK routes the published touch snapshot and lends only the hit values to Rust.
+owned XP_CLIP_SELECTION xp_option_buttons app # The selection widget needs only the button decision, with no retained arguments.
+owned XP_EPUB_OPTIONS xp_option_window app # ReaderOptionAccess lends visible row counts and stores the returned first row.
 owned xp_native_dialog_begin xp_app_confirmation_frame app # Retain the viewer heading branch of the native presentation adapter.
 # Operation-scoped plain popup layout and band painting on UC8253.
 import xp_native_uc8179_resident_bands ssd1677-resident # UC8179 reads physical rows in reverse.

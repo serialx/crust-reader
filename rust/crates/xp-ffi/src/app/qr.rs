@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): Native resource tables lend byte spans and the application allocator returns raw storage.
 //! Scratch is returned to the default heap before painting the packed bitmap.
 use super::{abi, resources::Buffer};
 use xp_core::assets::qr::Version;

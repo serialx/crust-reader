@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The frozen reference reads the payload and fills a caller-sized packed matrix.
 mod qr_host;
 use qr_host as abi;
 use qr_host as resources;
@@ -13,17 +14,10 @@ fn app() -> Option<App> {
         resources: &RESOURCES,
     })
 }
-#[no_mangle]
-extern "C" fn xp_qr_bitmap_failure(n: usize) {
-    LOGGED.store(n, Relaxed);
-}
-#[no_mangle]
-extern "C" fn xp_qr_scratch_failure(n: usize) {
-    LOGGED.store(n, Relaxed);
-}
 use xp_core::assets::{qr::Version, qr_bitmap_plan};
 
-extern "C" {
+unsafe extern "C" {
+    safe fn failure_bytes() -> usize;
     fn reference(data: *const u8, n: u32, version: u8, bitmap: *mut u8) -> usize;
 }
 
@@ -51,12 +45,12 @@ fn compare(text: &[u8], version: u8) {
     assert!(code.encode(payload, &mut actual, &mut work[1..]).is_none());
     REQUEST.store(0, Relaxed);
     assert!(!qr::fill(&RESOURCES, payload, v, None, n));
-    assert_eq!(LOGGED.load(Relaxed), n);
+    assert_eq!(failure_bytes(), n);
     assert_eq!(REQUEST.load(Relaxed), 0);
     let mut bitmap = Buffer::new(n);
     REFUSE.store(true, Relaxed);
     assert!(!qr::fill(&RESOURCES, payload, v, Some(&mut bitmap), n));
-    assert_eq!(LOGGED.load(Relaxed), used);
+    assert_eq!(failure_bytes(), used);
     REFUSE.store(false, Relaxed);
     assert!(qr::fill(&RESOURCES, payload, v, Some(&mut bitmap), n));
     assert_eq!(REQUEST.load(Relaxed), used);

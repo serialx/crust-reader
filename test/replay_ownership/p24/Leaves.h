@@ -143,9 +143,9 @@ const XpUiPaint* p24_paint() {
   static const XpUiPaint paint{reinterpret_cast<void*>(3), nullptr, nullptr, known, stampText};
   return &paint;
 }
-// Row 25 keeps this entry for the viewer: a null layout, the heading, the file name and the button.
-void* xp_native_dialog_begin(void* layout, const char* heading, const char* name, uint8_t selection) {
-  CHECK(!layout && !strcmp(heading, "Set?"));
+// The viewer lends its two labels and selection while this frame is copied.
+void* p23_confirmation(const char* heading, const char* name, uint8_t selection) {
+  CHECK(!strcmp(heading, "Set?"));
   trace << " dialog " << name << ' ' << int(selection);
   uint32_t body = selection;
   for (const char* s = name; *s; ++s) body = hash(body, *s);

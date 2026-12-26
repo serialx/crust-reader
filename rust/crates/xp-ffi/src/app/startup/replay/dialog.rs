@@ -111,7 +111,6 @@ impl Hints {
         })
     }
 }
-#[no_mangle]
 unsafe extern "C" fn xp_utility_footer_leaf(
     leaf: *const c_void,
     plan: Raw,

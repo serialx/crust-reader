@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The display holds borrowed C strings and synchronously copies the native presentation.
 //! The viewer keeps the native presentation but only borrows its source scene.
 use super::{app, Fonts, Labels};
 use core::{
@@ -113,19 +114,4 @@ pub(in crate::app) unsafe fn viewer(
         unsafe { xp_confirmation_freeze(&borrowed, labels) }
     })
     .unwrap_or(ptr::null_mut())
-}
-
-/// Compatibility for SimpleScreenPresentation.cpp's heading branch.
-///
-/// # Safety
-/// Same render token, label lifetime and single-owner contract as viewer.
-#[cfg(not(test))]
-#[no_mangle]
-pub unsafe extern "C" fn xp_app_confirmation_frame(
-    heading: *const u8,
-    body: *const u8,
-    selected: u8,
-) -> *mut c_void {
-    // SAFETY: the native adapter forwards the same two labels under the lock.
-    unsafe { viewer(heading, body, selected) }
 }

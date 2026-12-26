@@ -348,7 +348,6 @@ mod replay {
         })
     }
 
-    #[no_mangle]
     unsafe extern "C" fn xp_qr_leaf(
         leaf: *const c_void,
         plan: Raw,

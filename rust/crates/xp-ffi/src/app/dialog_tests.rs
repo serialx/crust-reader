@@ -763,23 +763,38 @@ fn message_pixel_bridge_bounds() {
     };
     let mut out = [Command::default(); 3];
     let canary = out[2];
-    unsafe {
-        assert_eq!(
-            dialog::xp_app_test_message_commands(screen, 0, 0, 7, 56, 20, out.as_mut_ptr()),
-            1
-        );
-        assert_eq!(out[2], canary);
-        let before = out;
-        assert_eq!(
-            dialog::xp_app_test_message_commands(screen, 0, 0, 7, i32::MAX, 20, out.as_mut_ptr()),
-            0
-        );
-        assert_eq!(out, before);
-        assert_eq!(
-            dialog::xp_app_test_message_commands(screen, 0, 0, 7, 56, 20, core::ptr::null_mut()),
-            0
-        );
-    }
+
+    assert_eq!(
+        dialog::xp_app_test_message_commands(
+            screen,
+            0,
+            0,
+            7,
+            56,
+            20,
+            (&mut out[..2]).try_into().ok()
+        ),
+        1
+    );
+    assert_eq!(out[2], canary);
+    let before = out;
+    assert_eq!(
+        dialog::xp_app_test_message_commands(
+            screen,
+            0,
+            0,
+            7,
+            i32::MAX,
+            20,
+            (&mut out[..2]).try_into().ok()
+        ),
+        0
+    );
+    assert_eq!(out, before);
+    assert_eq!(
+        dialog::xp_app_test_message_commands(screen, 0, 0, 7, 56, 20, None),
+        0
+    );
 }
 
 #[test]
@@ -806,7 +821,7 @@ fn confirmation_replay_borrows_labels_without_a_live_dialog() {
         let mut scene: SceneView = unsafe { core::mem::zeroed() };
         let mut labels = [c"Delete?", c"one\ntwo\nthree\nfour", c"Cancel", c"Confirm"]
             .map(core::ffi::CStr::as_ptr);
-        let replay = |labels, out| unsafe {
+        let replay = |labels: &[*const core::ffi::c_char; 4], out: &mut SceneView| unsafe {
             dialog::replay::xp_app_confirmation_view(1, &facts, labels, &buffer, out)
         };
         assert_eq!(replay(&labels, &mut scene), 1);

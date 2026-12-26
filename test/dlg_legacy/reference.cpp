@@ -28,3 +28,12 @@ extern "C" size_t reference(const uint8_t* text, unsigned length, uint8_t versio
   assert(QrUtils::encodeModules(text, length, version, bitmap, n));
   return request;
 }
+
+static size_t failureBytes;
+extern "C" void xp_qr_bitmap_failure(size_t n) { failureBytes = n; }
+extern "C" void xp_qr_scratch_failure(size_t n) { failureBytes = n; }
+extern "C" size_t failure_bytes() {
+  const auto bytes = failureBytes;
+  failureBytes = 0;
+  return bytes;
+}

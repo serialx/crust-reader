@@ -62,9 +62,9 @@ CUSTOM = {
     **{group: [DETAILS + name for name in ("cover", "placeholder", "page")] for group in ("Details", "DetailsCopy")},
     "RecordedList": ["xp_recorded_list_preview"],
     "Wifi": ["xp_wifi_leaf_text"],
-    "Dialog": ["xp_utility_footer_leaf", "xp_keypad_footer_leaf"],
-    "Qr": ["xp_utility_footer_leaf", "xp_qr_leaf"],
-    "SlotCopy": ["xp_utility_footer_leaf", "xp_keypad_footer_leaf", "xp_qr_leaf"],
+    "Dialog": [APP + "startup::replay::dialog::xp_utility_footer_leaf", "xp_keypad_footer_leaf"],
+    "Qr": [APP + "startup::replay::dialog::xp_utility_footer_leaf", APP + "epub::children::qr::replay::xp_qr_leaf"],
+    "SlotCopy": [APP + "startup::replay::dialog::xp_utility_footer_leaf", "xp_keypad_footer_leaf", APP + "epub::children::qr::replay::xp_qr_leaf"],
     "ReaderList": ["xp_keypad_footer_leaf", "xp_library_mark_leaf"],
     "ListCopy": ["xp_keypad_footer_leaf", "xp_library_mark_leaf", "xp_library_header_leaf", "xp_recorded_list_preview",
                  "xp_wifi_leaf_text", APP + "transfer::paint::bands::line", APP + "transfer::paint::bands::bar",
@@ -114,7 +114,7 @@ OWNER = "ListFrame"
 KIT = "ListCopy"
 COPIES = {KIT: ("xp_list_copy_described", "xp_list_copy_undescribed", "xp_list_copy_leaf", "xp_list_copy_valid"),
           "SlotCopy": ("xp_slot_copy_record", "xp_slot_copy_destroy", "xp_list_copy_leaf", "xp_list_copy_valid"),
-          "KeyboardCopy": ("xp_keyboard_copy_record", "xp_keyboard_copy_destroy", *SCREENS["Keyboard"]),
+          "KeyboardCopy": (APP + "keyboard::replay::xp_keyboard_copy_record", APP + "keyboard::replay::xp_keyboard_copy_destroy", *SCREENS["Keyboard"]),
           "DetailsCopy": ("xp_details_record", "xp_details_destroy", *SCREENS["Details"])}
 # The screens and copies with rows of a parent screen below them (Style::below, Copy::below).
 # The parent is a list or an EPUB page. It has no rows below itself.

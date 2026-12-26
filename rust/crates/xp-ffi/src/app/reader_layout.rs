@@ -1,6 +1,7 @@
 // SAFETY(unsafe_code): Native renderer queries return only fixed-width values.
 //! Sample the installed theme and renderer at the point of use. Only KOReader
 //! publishes shared tokens. Its reservation call publishes without measuring.
+use super::theme_tokens::refresh;
 
 // UIScale.h and BuiltinFontIds.h select the same fixed tier on every board.
 const SMALL: i32 = -1769521860;
@@ -9,7 +10,7 @@ const UI_12: i32 = 1831230762;
 fn scale() -> (i32, i32) {
     (UI_10, UI_12)
 }
-use xp_ui::{boot::view, dictionary::selection, scene::Rect};
+use xp_ui::{boot::view, dictionary::selection, koreader, scene::Rect};
 
 #[repr(C)]
 struct View {
@@ -87,4 +88,65 @@ pub(super) fn selection(out: &mut selection::Layout) {
     out.radius = view.radius;
     out.lookup_hidden = 0;
     out.reserved = 0;
+}
+
+#[inline(never)]
+pub(super) fn manual(out: Option<&mut koreader::Layout>, body: i32, sync: bool) {
+    let Some(layout) = out else {
+        refresh(body as i16);
+        return;
+    };
+    let view = xp_reader_view();
+    // Publication is also required on the reservation-only path above.
+    let tokens = refresh(body as i16);
+    let style = &mut layout.list;
+    style.screen = view.screen();
+    let Insets {
+        top,
+        right,
+        bottom,
+        left,
+    } = xp_reader_insets();
+    style.area = Rect {
+        x: left,
+        y: top,
+        w: view.width - left - right,
+        h: view.height - top - bottom,
+    };
+    layout.safe = xp_reader_rect(false);
+    if sync {
+        layout.header = xp_reader_rect(true);
+    } else {
+        layout.header = Rect {
+            x: 0,
+            y: view.top,
+            w: view.width,
+            h: view.header,
+        };
+    }
+    let (small, font) = scale();
+    style.font = font;
+    // FreeInkUICore.h DeviceContext::minTouchSize.
+    style.min_touch = tokens.min_touch_size.max(44);
+    style.row_height = if xp_panel_has_touch() {
+        tokens.row_height
+    } else {
+        view.row
+    };
+    style.row_gap = tokens.gap;
+    style.inset = tokens.inset;
+    style.padding = tokens.padding;
+    style.radius = tokens.radius;
+    style.selection = tokens.selection;
+    style.bold = u8::from(tokens.bold);
+    layout.small_font = small;
+    layout.fixed_font = UI_10;
+    layout.header_bottom = view.top + view.header;
+    layout.hints_height = view.hints;
+    layout.spacing = view.spacing;
+    layout.space_xs = tokens.space_xs;
+    layout.space_sm = tokens.space_sm;
+    layout.space_md = tokens.space_md;
+    layout.space_lg = tokens.space_lg;
+    layout.touch = u8::from(xp_panel_has_touch());
 }

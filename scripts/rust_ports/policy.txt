@@ -567,7 +567,7 @@ import xp_selection_error # OptionPopup retains the confirmation flag until clos
 import XP_EPUB_OPTIONS # Borrow locked labels, touch geometry and the published source. The live widget owns replay until popup_close forgets it. saved.rs copies the labels.
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
-import XP_READER_SYNC # Borrow reader settings, radio, layout, drawing helpers and masks. The presentation receipt keeps replay only until forget under the render lock. No Rust targets.
+import XP_READER_SYNC # Borrow reader settings, radio, drawing helpers and masks. The presentation receipt keeps replay only until forget under the render lock. No Rust targets.
 import xp_extension_account # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_extension_open # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_extension_close # Synchronous SDK HTTP, credential store and native HAL leaves.

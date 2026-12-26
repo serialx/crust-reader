@@ -7,7 +7,6 @@
 #include <esp_wifi.h>
 
 #include "CrossPointSettings.h"
-#include "MappedInputManager.h"
 #include "ReaderUtils.h"
 #include "SilentRestart.h"
 #include "SyncBridge.h"
@@ -17,7 +16,6 @@
 #include "network/HttpTransfer.h"
 
 extern GfxRenderer renderer;
-extern MappedInputManager mappedInputManager;
 
 using readerSync::Labels;
 using readerSync::Physical;
@@ -54,13 +52,6 @@ const Physical XP_READER_SYNC = {
 #endif
     .orient = [] { ReaderUtils::applyOrientation(renderer, SETTINGS.orientation); },
     .bodyFont = []() -> int { return uiScaleSpec().bodyFontId; },
-    .layout =
-        [](XpKoLayout* out, int body, bool sync) {
-          if (out)
-            sampleKoLayout(renderer, mappedInputManager, *out, body, sync);
-          else
-            refreshSharedUiThemeTokens(body);
-        },
     .format =
         [](Labels& text, const char* device, float percentage, const char* const* formats, const XpSyncPosition& local,
            const XpSyncPosition& remote, float pct) {

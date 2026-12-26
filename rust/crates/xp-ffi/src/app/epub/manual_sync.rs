@@ -54,7 +54,6 @@ pub(in crate::app) struct Physical {
     loan_frame: bool,
     orient: unsafe extern "C" fn(),
     body_font: unsafe extern "C" fn() -> i32,
-    layout: unsafe extern "C" fn(*mut Layout, i32, bool),
     format: unsafe extern "C" fn(
         *mut Labels,
         *const c_char,

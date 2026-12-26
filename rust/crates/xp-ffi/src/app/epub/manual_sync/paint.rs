@@ -30,7 +30,7 @@ impl ManualSync {
         if !(*self.commands.get()).reserve(if progress { 32 } else { 6 }) {
             return false;
         }
-        (XP_READER_SYNC.layout)(ptr::null_mut(), self.body(), progress);
+        crate::app::reader_layout::manual(None, self.body(), progress);
         true
     }
     unsafe fn chapter(&self, book: NonNull<c_void>) -> Text {
@@ -147,7 +147,11 @@ impl ManualSync {
                 return false;
             }
             let mut layout = Layout::default();
-            (XP_READER_SYNC.layout)(&mut layout, self.body(), self.screen == Screen::Progress);
+            crate::app::reader_layout::manual(
+                Some(&mut layout),
+                self.body(),
+                self.screen == Screen::Progress,
+            );
             layout.body_height = self.app.resources.line_height(layout.list.font) as i16;
             layout.small_height = self.app.resources.line_height(layout.small_font) as i16;
             layout.fixed_height = self.app.resources.line_height(layout.fixed_font) as i16;

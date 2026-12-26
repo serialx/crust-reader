@@ -36,7 +36,7 @@ impl persistence::Storage for Storage<'_> {
         };
         unsafe { (self.0.leaves.storage_write_file_atomic)(path.wire(), bytes.as_ptr(), size) != 0 }
     }
-    #[inline(always)]
+    #[cfg_attr(not(xp_log_level = "2"), inline(always))]
     fn log(
         &self,
         severity: u8,

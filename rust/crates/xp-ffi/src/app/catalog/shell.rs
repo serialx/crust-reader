@@ -656,7 +656,7 @@ impl<S: Screen> Shell<S> {
     pub(in crate::app) fn app(&self) -> &'static App {
         self.app
     }
-    #[inline(always)]
+    #[cfg_attr(not(xp_log_level = "2"), inline(always))]
     pub(in crate::app) fn log(&self, severity: u8, tag: &[u8], message: &[u8]) {
         unsafe {
             self.app.epub.log_line(

@@ -1,7 +1,6 @@
 #include <GfxRenderer.h>
 #include <xp_ui_dictionary.h>
 
-#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "components/OptionPopup.h"
 #include "components/UIScale.h"
@@ -49,11 +48,10 @@ static_assert(sizeof(Directory) <= 64 * sizeof(uintptr_t) && alignof(Directory) 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
 extern "C" void xp_selection_forget(const void* storage) { renderer.forgetDirectPresentation(storage); }
 #endif
-extern "C" const char* xp_selection_directory(Directory* slot, XpDictionaryRegistry* out) {
+extern "C" void xp_selection_directory(Directory* slot, XpDictionaryRegistry* out) {
   std::construct_at(slot);
   slot->context.resolved = &slot->path;
   *out = DictionaryRegistry::services(slot->context);
-  return SETTINGS.dictionaryName;
 }
 extern "C" void xp_selection_close(Directory* slot) { std::destroy_at(slot); }
 extern "C" bool xp_selection_held(int* x, int* y) { return mappedInputManager.isScreenTouchHeld(*x, *y); }

@@ -9,7 +9,7 @@ extern "C" {
     pub(in crate::app::epub::children) fn xp_selection_directory(
         storage: Owner,
         registry: *mut crate::dictionary::registry::Registry,
-    ) -> *const u8;
+    );
     pub(in crate::app::epub::children) fn xp_selection_close(storage: Owner);
     pub(in crate::app::epub::children) fn xp_selection_buttons(popup: Owner, buttons: u8) -> bool;
     pub(in crate::app::epub::children) fn xp_selection_error(

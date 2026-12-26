@@ -21,6 +21,21 @@
     ]
   ],
   [
+    "<xp_ffi::app::clippings::Store<xp_ffi::app::clippings_native::Native, 16>>::queue_remove",
+    "CLIPPING_PHYSICAL::{lambda(void*, unsigned long)#2}::_FUN(void*, unsigned long)",
+    [
+      "<xp_ffi::app::clippings_native::Handle as xp_ffi::app::clippings::io::File>::seek"
+    ]
+  ],
+  [
+    "<xp_ffi::app::clippings::Store<xp_ffi::app::clippings_native::Native, 16>>::queue_remove",
+    "CLIPPING_PHYSICAL::{lambda(void*, unsigned long)#2}::_FUN(void*, unsigned long)",
+    [
+      "<xp_ffi::app::clippings::sync::Journal<xp_ffi::app::clippings_native::Handle>>::recover::<xp_ffi::app::clippings_native::Native>",
+      "<xp_ffi::app::clippings_native::Handle as xp_ffi::app::clippings::io::File>::seek"
+    ]
+  ],
+  [
     "<xp_ffi::app::clippings::preview::Reader<xp_ffi::app::clippings_native::Handle>>::next",
     "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char*, unsigned long)#1}::_FUN(void*, unsigned char*, unsigned long)",
     [

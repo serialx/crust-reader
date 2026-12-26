@@ -9,6 +9,7 @@ import pathlib
 import struct
 import subprocess
 import sys
+import journal
 from prepare_native import prepare
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -619,7 +620,7 @@ def build(build_dir, arduinojson, archive, rust_owner=False, rust_export=False, 
         (frozen / 'ClippingExportOracle.cpp', []),
         (ROOT / 'lib/Utf8/Utf8.cpp', []),
         (build_dir / 'SdkStorage.cpp', []),
-        (ROOT / 'test/cmake/xp_ffi_host.cpp', []),
+        (HERE / 'TraceHeap.cpp', []),
     ]
     if rust_owner:
         units[1] = (HERE / 'RustStore.cpp', [])
@@ -807,6 +808,7 @@ def main():
     compare(expected, actual)
     if args.negative_controls:
         check_negative_controls(actual, expected, stores[BOOK_A])
+        journal.check(binary, cases, run_oracle, compare, args.rust_owner)
     print(f'{len(cases)} clipping cases passed')
 
 

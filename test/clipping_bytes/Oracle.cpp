@@ -19,6 +19,13 @@
 #define ClippingStore RustStore
 #endif
 
+static std::vector<size_t> requests;
+static size_t refuse;
+extern "C" bool xp_test_heap_block(size_t size) {
+  requests.push_back(size);
+  return requests.size() != refuse;
+}
+
 namespace clip_test_clock {
 time_t now = 1700000000;
 }
@@ -146,6 +153,8 @@ void runCase(JsonObjectConst input, JsonObject output) {
   auto texts = output["texts"].to<JsonArray>();
   auto previews = output["previews"].to<JsonArray>();
   for (JsonObjectConst op : input["ops"].as<JsonArrayConst>()) {
+    requests.clear();
+    refuse = op["refuse"] | 0u;
     const std::string name = op["op"] | "";
     auto row = results.add<JsonObject>();
     row["op"] = name;
@@ -215,6 +224,11 @@ void runCase(JsonObjectConst input, JsonObject output) {
       ok = ClippingStore::moveBook(field(op, "from"), field(op, "to"));
     } else {
       row["error"] = "unknown op";
+    }
+    if (flag(input, "trace", false)) {
+      row["events"] = clip_test::io.size();
+      auto sizes = row["allocations"].to<JsonArray>();
+      for (auto size : requests) sizes.add(size);
     }
     row["ok"] = ok;
     row["count"] = store.clippingCount();

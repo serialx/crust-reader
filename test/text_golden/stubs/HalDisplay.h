@@ -70,7 +70,13 @@ class HalDisplay {
   bool isInverted() const { return inverted; }
   bool supportsAsyncRefresh() const { return false; }
   GrayscaleCapabilities grayscaleCapabilities(GrayscaleMode) const { return {}; }
+#ifdef DRAW_PANEL_TRACE
+  bool trace = false;
+  void displayBuffer(RefreshMode mode, bool = false) {
+    if (trace) std::printf("display %d\n", mode);
+#else
   void displayBuffer(RefreshMode, bool = false) {
+#endif
     if (expectedAtRefresh && std::memcmp(expectedAtRefresh, pixels.data(), pixels.size())) {
       std::fputs("owner differential failed: displayed frame bytes\n", stderr);
       std::exit(1);
@@ -83,9 +89,21 @@ class HalDisplay {
     testDisplayCallback();
 #endif
   }
+#ifdef DRAW_PANEL_TRACE
+  void displayWindow(uint16_t x, uint16_t y, uint16_t w, uint16_t h, bool) {
+    if (trace) std::printf("window-at %u %u %u %u\n", x, y, w, h);
+  }
+  void displayBufferAsync(RefreshMode mode) {
+    if (trace) std::printf("async %d\n", mode);
+  }
+  void waitRefreshComplete() {
+    if (trace) std::puts("wait");
+  }
+#else
   void displayWindow(uint16_t, uint16_t, uint16_t, uint16_t, bool) {}
   void displayBufferAsync(RefreshMode) {}
   void waitRefreshComplete() {}
+#endif
   void drawImage(const uint8_t* bitmap, uint16_t x, uint16_t y, uint16_t width, uint16_t height) {
     for (int row = 0; row < height && y + row < DISPLAY_HEIGHT; ++row) {
       for (int col = 0; col < width && x + col < DISPLAY_WIDTH; ++col) {

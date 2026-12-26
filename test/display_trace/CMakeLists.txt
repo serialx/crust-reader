@@ -237,3 +237,9 @@ if(DISPLAY_TRACE_RUST AND XP_FFI_HOST_FEATURES MATCHES "app-test")
   endif()
   add_test(NAME reader_icon_trace COMMAND reader_icon_trace)
 endif()
+
+if(TARGET FrontPixels AND DISPLAY_TRACE_RUST)
+  target_compile_definitions(FrontPixels PRIVATE DRAW_PANEL_TRACE)
+  add_test(NAME DrawPanel COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/draw_panel.py
+    $<TARGET_FILE:FrontPixels> ${CMAKE_CURRENT_BINARY_DIR})
+endif()

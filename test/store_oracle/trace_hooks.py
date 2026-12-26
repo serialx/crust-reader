@@ -11,9 +11,12 @@ def replace(path, old, new, count=1):
 
 def install(base):
     host = base / 'test/cmake/xp_ffi_host.cpp'
-    for name in ('malloc', 'aligned_alloc', 'realloc', 'free'):
+    # JOIN4 also declares the allocator for a different fixture. Rename
+    # only definitions so platform callers still pass through the observer.
+    for name, first in [('malloc', 'size_t size'), ('aligned_alloc', 'size_t alignment'),
+                        ('realloc', 'void* ptr'), ('free', 'void* ptr')]:
         ret = 'void' if name == 'free' else 'void*'
-        replace(host, f'{ret} heap_caps_{name}(', f'{ret} original_{name}(')
+        replace(host, f'{ret} heap_caps_{name}({first}', f'{ret} original_{name}({first}')
     for path, number in [('lib/Serialization/PersistableStore.h', 1), ('lib/Serialization/PersistableStore.cpp', 1),
                          ('src/OpdsBrowserStores.cpp', 1), ('src/RecentPhysical.cpp', 2),
                          ('src/OpdsServerStore.cpp', 3), ('lib/DeviceSecret/DeviceSecret.cpp', 4)]:

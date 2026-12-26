@@ -17,11 +17,12 @@ Use `--tool-prefix /path/to/riscv32-esp-elf-` to select another installation.
 ```sh
 python3 scripts/firmware_size.py compare base/firmware.elf head/firmware.elf
 python3 scripts/firmware_size.py compare base/firmware.elf head/firmware.elf --json > size.json
-python3 scripts/firmware_size.py budget .pio/build/gh_release/firmware.bin
+python3 scripts/firmware_size.py budget /tmp/crust/my-unit/release/firmware.bin
 ```
 
 Judge one unit by the source column. Report raw bytes and static RAM too.
-At integration, run `budget` on the raw full `gh_release` image. Exit 1 means
+At integration, run `budget` on the raw full `gh_release` image. The example
+uses the [Mac release slot](#repeat-less-work) output below. Exit 1 means
 it exceeds the [flash budget](../.agents/rules/hardware-resources.md#flash-size).
 Exit 2 signals an input or tool error. Lower the budget in that paragraph
 when an integration step reduces the image.
@@ -370,7 +371,7 @@ Rust source does not build the Rust library again.
 **Release measurements on a Mac.** Run [release_slot.py](release_slot.py)
 from your clean worktree with its pinned SDK and the usual installed C3
 packages. Use Python 3.11 or newer and a new output directory outside the
-worktrees. Pass a commit ID to measure a specific tip. For example:
+worktrees. Pass a commit ID to measure a specific tip. To measure HEAD, run
 
 ```sh
 python3 scripts/release_slot.py HEAD --out /tmp/crust/my-unit/release

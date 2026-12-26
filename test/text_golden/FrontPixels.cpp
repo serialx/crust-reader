@@ -64,9 +64,11 @@ static void popup(GfxRenderer& r, bool rust) {
 extern "C" void xp_app_test_hints(const XpAppResources*, XpPageTarget*, const XpButtonHintFacts*, const XpAppText*,
                                   size_t, const XpUiRect*, XpUiPlan*);
 
-int main() {
-  HalDisplay panel;
-  static GfxRenderer r(panel);
+#include "DrawFacts.inc"
+
+int main(int argc, char** argv) {
+  auto& panel = draw::panel;
+  static auto& r = draw::renderer;
   static EpdFont regular(&ubuntu_10_regular), bold(&ubuntu_10_bold);
   for (int id : {UI_10_FONT_ID, UI_12_FONT_ID, SMALL_FONT_ID}) r.insertFont(id, EpdFontFamily(&regular, &bold));
   FontDecompressor decompressor;
@@ -79,6 +81,16 @@ int main() {
     return r.getTextWidth(font, t.len ? reinterpret_cast<const char*>(t.data) : "");
   };
   app.line_height = [](int32_t font) -> int32_t { return r.getLineHeight(font); };
+  if (argc == 2) {
+    panel.profileWidth = 792;
+    panel.profileHeight = 528;
+    r.begin();
+    if (!strcmp(argv[1], "facts")) {
+      draw::facts(r, panel, app);
+      return 0;
+    }
+    return 2;
+  }
   int frames = 0;
   for (bool card : {false, true})
     for (int width : {792, 800}) {

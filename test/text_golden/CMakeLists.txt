@@ -365,6 +365,12 @@ target_sources(FrontPixels PRIVATE $<TARGET_PROPERTY:xp_ffi_host,INTERFACE_SOURC
 target_compile_definitions(FrontPixels PRIVATE XP_FBF_COMPARE=1 XP_FFI_HOST_FAULT_INJECTION)
 target_link_libraries(FrontPixels PRIVATE ${front_archive} TextBoardProfiles)
 add_test(NAME FrontPixels COMMAND FrontPixels)
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/draw_methods.inc
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/draw_methods.py ${REPO_ROOT} ${CMAKE_CURRENT_BINARY_DIR}/draw_methods.inc
+  DEPENDS draw_methods.py ../reader_lifecycle/extract.py ${REPO_ROOT}/src/activities/RustAppResources.cpp
+    ${REPO_ROOT}/src/components/ListLeaves.cpp VERBATIM)
+target_sources(FrontPixels PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/draw_methods.inc)
+add_test(NAME DrawFacts COMMAND FrontPixels facts)
 
 if(COMMAND xp_test_lanes)
   xp_test_lanes()

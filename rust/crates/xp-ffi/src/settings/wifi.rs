@@ -167,10 +167,10 @@ pub(crate) fn remove(key: &[u8]) -> bool {
 pub struct Store;
 impl Credentials for Store {
     fn load() {
-        load();
+        xp_wifi_store_load();
     }
     fn count() -> u32 {
-        count() as u32
+        xp_wifi_store_count() as u32
     }
     fn has(ssid: &[u8]) -> bool {
         with_rows(|s| s.find(ssid).is_some())
@@ -417,11 +417,11 @@ fn save() -> bool {
         false
     })
 }
-fn count() -> usize {
+fn xp_wifi_store_count() -> usize {
     with_rows(|s| s.rows.len())
 }
 
-fn load() -> bool {
+fn xp_wifi_store_load() -> bool {
     // SAFETY: The file guard pins the document until the input is closed.
     let result = file(|p| unsafe {
         let mut storage = MaybeUninit::uninit();

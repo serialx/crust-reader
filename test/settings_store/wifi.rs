@@ -1,14 +1,14 @@
 // SAFETY(unsafe_code): Only host fixtures call these visitors. They borrow
 // byte spans synchronously and do not mutate the store from callbacks.
-#[no_mangle]
-pub extern "C" fn xp_wifi_store_load() -> bool {
-    load()
+#[export_name = "xp_wifi_store_load"]
+pub extern "C" fn fixture_load() -> bool {
+    xp_wifi_store_load()
 }
 
 type Visitor = unsafe extern "C" fn(*mut c_void, Bytes, Bytes);
-#[no_mangle]
-pub extern "C" fn xp_wifi_store_count() -> usize {
-    count()
+#[export_name = "xp_wifi_store_count"]
+pub extern "C" fn fixture_count() -> usize {
+    xp_wifi_store_count()
 }
 #[no_mangle]
 pub unsafe extern "C" fn xp_wifi_store_find(key: Bytes, ctx: *mut c_void, visit: Visitor) -> bool {

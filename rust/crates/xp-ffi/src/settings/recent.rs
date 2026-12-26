@@ -154,6 +154,8 @@ pub(crate) fn save_current() -> bool {
 fn find(rows: &[Row], path: &[u8]) -> Option<usize> {
     rows.iter().position(|r| r.get(0) == path)
 }
+// Keep the reserve, prune and save frame separate from the reader adapter.
+#[inline(never)]
 pub(crate) fn add(fields: [&[u8]; 4]) {
     with_rows(|rows| {
         let Ok(row) = Row::new(fields) else { return };

@@ -41,7 +41,7 @@ READERS = {
     'src/activities/settings/RustSettingsDrawing.cpp': [
         'UITheme::getInstance().changeTheme(static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme));'],
     'src/activities/util/KeyboardEntryActivity.cpp': [
-        'if (SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF) {'],
+        'extern "C" bool xp_keyboard_rounded() { return SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF; }'],
     'src/components/UITheme.cpp': [
         'auto themeType = static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme);',
         'auto themeType = static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme);',

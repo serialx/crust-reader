@@ -85,6 +85,8 @@ class ReachTests(unittest.TestCase):
 # These are host-only references inside otherwise shared source files.
 # A second reference or a change to its guard needs a fresh review.
 CONDITIONAL = {
+    'rust/crates/xp-ffi/src/app/epub/book_owner.rs': (
+        '#[cfg(feature = "app-test")]', 'test/reader_protection/facade.rs'),
     'rust/crates/xp-ffi/src/app/usb.rs': ('#[cfg(feature = "app-test")]', 'test/ui_network/usb_effects.rs'),
     'rust/crates/xp-ffi/src/app/mod.rs': ('#[cfg(feature = "web-session-test")]', 'test/web_wire/resources.rs'),
     'rust/crates/xp-ffi/include/xp_app.h': (

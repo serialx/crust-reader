@@ -23,15 +23,13 @@ typedef struct {
   void* file;
 } XpCatalogTransfer;
 typedef struct {
-  // fillCatalogLayout theme metrics; list.font is the body font.
-  void (*layout)(XpUiCatalogLayout* out, uint8_t kind, uint8_t notice);
+  // Return the installed theme kind. list.font is the body font.
+  uint8_t (*layout)(XpUiCatalogLayout* out, uint8_t kind, uint8_t notice);
   // Refresh the shared theme tokens from the body line height, which Rust
   // measures, and fill the token fields of the layout.
   void (*tokens)(XpUiCatalogLayout* out, int16_t body_line);
   // searchButtonRect with the title font's optical drop measured in Rust.
   XpUiRect (*search_button)(int16_t drop, int16_t body_line);
-  // catalogContentMargin top and bottom.
-  void (*margin)(int16_t* top, int16_t* bottom);
   uint8_t (*wifi)(uint8_t query);
   uint32_t (*heap)(uint8_t largest);
   // Construct and destroy the transfer storage; disposition is optional.
@@ -41,7 +39,7 @@ typedef struct {
   // MappedInputManager::wasHomeGesture with the Rust owner's Home action.
   uint8_t (*home_gesture)(uint8_t home);
   // Buffered paint only. Header with the optional search icon.
-  void (*header)(const char* title, uint8_t search);
+  void (*header)(const char* title, uint8_t search, XpUiRect content);
   void (*page_icon)(XpUiRect rect, uint8_t index);
   // Progress window: begin saves the clip, clips to the region and clears it;
   // end restores the clip. Null in band-only builds.

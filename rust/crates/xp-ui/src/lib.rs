@@ -4,8 +4,10 @@
 
 //! Bounded scenes. Owners lend storage; a failed build never becomes paintable.
 pub mod app;
+pub mod caption;
 pub mod draw;
 pub mod scene;
+pub mod theme;
 
 #[cfg(test)]
 mod tests;

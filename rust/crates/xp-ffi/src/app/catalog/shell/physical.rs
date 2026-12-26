@@ -17,17 +17,16 @@ pub(super) struct Transfer {
 
 #[repr(C)]
 pub(super) struct Physical {
-    pub(super) layout: unsafe extern "C" fn(*mut Layout, u8, u8),
+    pub(super) layout: unsafe extern "C" fn(*mut Layout, u8, u8) -> u8,
     pub(super) tokens: unsafe extern "C" fn(*mut Layout, i16),
     pub(super) search_button: unsafe extern "C" fn(i16, i16) -> Rect,
-    pub(super) margin: unsafe extern "C" fn(*mut i16, *mut i16),
     pub(super) wifi: unsafe extern "C" fn(u8) -> u8,
     pub(super) heap: unsafe extern "C" fn(u8) -> u32,
     pub(super) transfer_init: unsafe extern "C" fn(*mut c_void, *mut Transfer, u8),
     pub(super) transfer_disposition: unsafe extern "C" fn(*const c_void) -> Bytes,
     pub(super) transfer_destroy: unsafe extern "C" fn(*mut c_void),
     pub(super) home_gesture: unsafe extern "C" fn(u8) -> u8,
-    pub(super) header: Option<unsafe extern "C" fn(*const c_char, u8)>,
+    pub(super) header: Option<unsafe extern "C" fn(*const c_char, u8, Rect)>,
     pub(super) page_icon: Option<unsafe extern "C" fn(Rect, u8)>,
     pub(super) clip: Option<unsafe extern "C" fn(Rect, u8)>,
     pub(super) qr: Option<unsafe extern "C" fn(*const u8, usize, u8, *mut u8, usize) -> bool>,

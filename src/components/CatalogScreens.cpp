@@ -15,13 +15,7 @@
 
 namespace fui = freeink::ui;
 
-fui::Insets catalogContentMargin() {
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  return {static_cast<int16_t>(metrics.topPadding + metrics.headerHeight + metrics.verticalSpacing), 0,
-          static_cast<int16_t>(metrics.buttonHintsHeight), 0};
-}
-
-void catalogScreenHeader(UiAppHost::UiScreen& screen, const GfxRenderer& renderer, const char* title,
+void catalogScreenHeader(UiAppHost::UiScreen& screen, const GfxRenderer& renderer, const char* title, fui::Rect content,
                          const fui::BitmapRef& trailingIcon, const fui::ActionId trailingAction) {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const auto& theme = screen.theme();
@@ -66,5 +60,6 @@ void catalogScreenHeader(UiAppHost::UiScreen& screen, const GfxRenderer& rendere
   header.sidePadding = theme.headerSidePadding;
   header.minTouchSize = theme.minTouchSize;
   paintUiHeader(screen.frame(), band, header);
-  screen.setContentMarginFromScreen(catalogContentMargin());
+  screen.setContentMarginFromScreen(
+      {content.y, 0, static_cast<int16_t>(frameRect.height - content.y - content.height), 0});
 }

@@ -135,6 +135,49 @@ mod xp_core {
 }
 mod xp_ui {
     pub mod scene;
+    pub mod theme {
+        pub struct Theme;
+        impl Theme {
+            pub fn installed(_: u8) -> Self {
+                Self
+            }
+        }
+    }
+    // Observe the two borrowed operands at the new Rust boundary. The pixel
+    // suite separately runs the real fitter with the native font engine.
+    pub mod caption {
+        use super::{scene::Rect, theme::Theme};
+        pub struct Caption {
+            pub rect: Rect,
+            pub theme: Theme,
+            pub screen_width: i16,
+        }
+        impl Caption {
+            pub fn paint(
+                &self,
+                left: &[u8],
+                right: Option<&[u8]>,
+                help: bool,
+                _: impl Fn(i32, &[u8]) -> i32,
+                _: impl FnMut(i32, i32, i16, i16, &[u8], &[u8]),
+                _: impl FnOnce(Rect),
+            ) -> Result<(), ()> {
+                fn label(bytes: &[u8]) -> &str {
+                    std::ffi::CStr::from_bytes_with_nul(bytes)
+                        .unwrap()
+                        .to_str()
+                        .unwrap()
+                }
+                let trailing = right.map_or("-", label);
+                crate::event(format_args!(
+                    "caption {} {trailing} help{}",
+                    label(left),
+                    u8::from(help)
+                ));
+                Ok(())
+            }
+        }
+    }
 }
 mod display_source {
     include!("display_source.rs");
@@ -232,6 +275,9 @@ mod app {
             pub len: usize,
         }
         impl Text {
+            pub fn from_terminated(bytes: &[u8]) -> Self {
+                Self::from_bytes(bytes.strip_suffix(&[0]).unwrap())
+            }
             pub fn from_bytes(bytes: &[u8]) -> Self {
                 Self { data: bytes.as_ptr(), len: bytes.len() }
             }
@@ -269,6 +315,18 @@ mod app {
     pub struct Resources {
         pub popup_facts: unsafe extern "C" fn(*mut popup::Facts),
         pub refresh: unsafe extern "C" fn(u8),
+    }
+    impl Resources {
+        pub fn text_width(&self, _: abi::Text, _: i32, _: u8) -> i32 {
+            unreachable!()
+        }
+    }
+    pub mod wifi {
+        pub mod paint {
+            pub fn underline(_: crate::xp_ui::scene::Rect) -> crate::xp_ui::scene::Command {
+                unreachable!()
+            }
+        }
     }
     pub mod stable_owner {
         pub unsafe fn allocate<T>(initialize: impl FnOnce(*mut T)) -> Option<Box<T>> {
@@ -441,6 +499,9 @@ mod app {
         }
     }
     pub mod scene {
+        pub fn shape(_: &crate::xp_ui::scene::Command) {
+            unreachable!()
+        }
         pub fn wire<'a>(scene: &'a crate::xp_ui::scene::Scene<'a>) -> &'a crate::xp_ui::scene::Scene<'a> {
             scene
         }
@@ -621,9 +682,9 @@ mod native {
         (*out).percentage = 77;
     }
     #[no_mangle]
-    unsafe extern "C" fn xp_native_list_caption(_: &[i16; 4], label: *const std::ffi::c_char, trailing: *const std::ffi::c_char, help: bool) {
-        let trailing = if trailing.is_null() { "-" } else { CStr::from_ptr(trailing).to_str().unwrap() };
-        event(format_args!("caption {} {trailing} help{}", CStr::from_ptr(label).to_str().unwrap(), u8::from(help)));
+    extern "C" fn xp_native_list_style(width: &mut i16) -> u8 {
+        *width = 528;
+        0
     }
     #[no_mangle]
     unsafe extern "C" fn xp_native_list_header(h: *const Header) -> bool {

@@ -34,11 +34,11 @@ def compare(expected, actual):
         raise ValueError(f"unexpected frame count after {count} records")
 
 
-def main(binary):
+def main(binary, mode="captions"):
     golden = Path(__file__).with_name("captions.golden.gz")
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / "captions"
-        subprocess.run([binary, "captions", output], check=True)
+        subprocess.run([binary, mode, output], check=True)
         with gzip.open(golden) as expected, output.open("rb") as actual:
             compare(expected, actual)
         with output.open("r+b") as data:
@@ -58,4 +58,4 @@ def main(binary):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:])

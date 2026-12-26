@@ -66,7 +66,7 @@ static_assert(sizeof(CatalogTransfer) <= XP_CATALOG_TRANSFER_WORDS * sizeof(void
   return {rect.x, rect.y, rect.width, rect.height};
 }
 
-[[gnu::noinline]] void fillLayout(XpUiCatalogLayout* out, uint8_t kind, uint8_t notice) {
+[[gnu::noinline]] uint8_t fillLayout(XpUiCatalogLayout* out, uint8_t kind, uint8_t notice) {
   auto target = makeUiTarget(renderer);
   auto& layout = *out;
   const auto& m = UITheme::getInstance().getMetrics();
@@ -101,11 +101,7 @@ static_assert(sizeof(CatalogTransfer) <= XP_CATALOG_TRANSFER_WORDS * sizeof(void
     layout.notice_font = NOTOSANS_12_FONT_ID;
 #endif
   }
-  layout.top_padding = m.topPadding;
-  layout.header_height = m.headerHeight;
   layout.hints_height = m.buttonHintsHeight;
-  layout.spacing = m.verticalSpacing;
-  layout.tab_height = m.tabBarHeight;
   layout.side_padding = kind == XP_UI_CATALOG_EDITOR ? m.headerSidePadding : m.contentSidePadding;
   layout.touch = mappedInputManager.hasTouch();
   layout.popup_padding = m.optionPopupInnerPadding;
@@ -114,20 +110,22 @@ static_assert(sizeof(CatalogTransfer) <= XP_CATALOG_TRANSFER_WORDS * sizeof(void
   layout.selection_padding = m.optionPopupSelectionVPadding;
   layout.popup_radius = m.popupCornerRadius;
   layout.popup_border = m.popupFrameThickness;
+  return GUI.homeThemeKind();
 }
 
 constexpr const freeink::Icon* icons[] = {&icon_page_first_32, &icon_page_prev_32, &icon_page_next_32,
                                           &icon_page_last_32};
 
 #if !FREEINK_BAND_ONLY
-[[gnu::noinline]] void paintHeader(const char* title, uint8_t search) {
+[[gnu::noinline]] void paintHeader(const char* title, uint8_t search, XpUiRect content) {
   // Reuse the shared chrome instantiation while Rust owns content and routing.
   const auto fonts = uiScaleSpec();
   fui::GfxRendererFrame<24> frame(renderer, fonts.smallFontId, fonts.bodyFontId, fonts.titleFontId);
   frame.target.setFont(fui::GfxRendererTarget::FONT_LABEL, SMALL_FONT_ID);
   const auto& theme = refreshSharedUiThemeTokens(frame.target);
   UiAppHost::UiScreen screen(frame.frame, theme);
-  catalogScreenHeader(screen, renderer, title, search ? fui::bitmapFromIcon(icon_search_32) : fui::BitmapRef{},
+  catalogScreenHeader(screen, renderer, title, {content.x, content.y, content.w, content.h},
+                      search ? fui::bitmapFromIcon(icon_search_32) : fui::BitmapRef{},
                       search ? XP_UI_CATALOG_SEARCH : fui::NO_ACTION);
 }
 
@@ -156,11 +154,6 @@ const XpCatalogPhysical XP_CATALOG_PHYSICAL{
       layout->control_radius = tokens.controlRadius;
     },
     searchButtonRect,
-    [](int16_t* top, int16_t* bottom) {
-      const auto margin = catalogContentMargin();
-      *top = margin.top;
-      *bottom = margin.bottom;
-    },
     [](uint8_t query) -> uint8_t {
       switch (query) {
         case XP_CATALOG_WIFI_CONNECTED:

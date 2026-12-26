@@ -58,7 +58,6 @@ dependencies = [
 name = "runtime-input-tests"
 version = "0.0.0"
 dependencies = [
- "xp-core",
  "xp-ui",
 ]
 

@@ -22,7 +22,7 @@ typedef enum {
 } XpWifiDiagnostic;
 typedef struct {
   void (*resource_lock)(void*, uint8_t acquire);
-  // Raw theme, device and language values. Rust resolves touch rows and preview height.
+  // Device, fonts, language and installed theme kind. Rust supplies the shape.
   void (*screen_facts)(void*, XpUiWifiLayout*);
   int32_t (*read_mac)(uint8_t out[6]);
   void (*station_mode)(void);
@@ -38,19 +38,14 @@ typedef struct {
   void (*connection_ip)(char out[16]);
   void (*connected_diagnostic)(void);
   uint8_t (*clock_available)(void);
-  uint8_t (*clock_synced)(void);
   uint8_t (*clock_sync)(void);
-  void (*clock_mark_and_save)(void);
   void (*trusted_time_start)(void);
   void (*diagnostic)(XpWifiDiagnostic, XpAppText text, uint32_t bytes);
 } XpWifiPhysical;
 extern const XpWifiPhysical XP_WIFI_PHYSICAL;
 
-typedef struct {
-  void* (*create)(void);
-  void (*destroy)(void*);
-} XpWifiMutex;
-extern const XpWifiMutex XP_WIFI_MUTEX;
+void* xp_wifi_mutex_create(void);
+void xp_wifi_mutex_destroy(void* mutex);
 
 // Visible rows in result order. Icons point to static 32x32 Mask1 data.
 typedef struct {

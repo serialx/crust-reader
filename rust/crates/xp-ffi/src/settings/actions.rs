@@ -22,7 +22,8 @@ pub(super) fn sync_clock(connected: bool) -> Effect {
         connected,
         || unsafe { (clock.clock_sync)() != 0 },
         || {
-            unsafe { (clock.clock_mark_and_save)() };
+            crate::settings::table::record()
+                .set(xp_ui::settings::table::record::at::clockHasBeenSynced, 1);
             save();
         },
     )

@@ -8,7 +8,6 @@
 #include <freertos/semphr.h>
 #include <xp_network_owner.h>
 
-#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "components/UiAppHelpers.h"
 #include "fontIds.h"
@@ -23,10 +22,8 @@ struct WifiMutex {
 };
 }  // namespace
 
-const XpWifiMutex XP_WIFI_MUTEX = {
-    []() -> void* { return makeUniqueNoThrow<WifiMutex>().release(); },
-    [](void* p) { delete static_cast<WifiMutex*>(p); },
-};
+extern "C" void* xp_wifi_mutex_create() { return makeUniqueNoThrow<WifiMutex>().release(); }
+extern "C" void xp_wifi_mutex_destroy(void* p) { delete static_cast<WifiMutex*>(p); }
 
 struct WifiPhysical {
   static void screenFacts(void*, XpUiWifiLayout*);
@@ -97,20 +94,17 @@ struct WifiPhysical {
 #endif
             },
             []() -> uint8_t { return halClock.isAvailable(); },
-            []() -> uint8_t { return SETTINGS.clockHasBeenSynced; },
             []() -> uint8_t { return halClock.syncFromNTP(); },
-            [] { SETTINGS.clockHasBeenSynced = 1; },
             [] { trustedtime::startSync(); },
             diagnostic};
   }
 };
 const XpWifiPhysical XP_WIFI_PHYSICAL = WifiPhysical::table();
 #if defined(CONFIG_IDF_TARGET_ESP32C3)
-static_assert(sizeof(XpWifiPhysical) == 84);
+static_assert(sizeof(XpWifiPhysical) == 76);
 #endif
 
 void WifiPhysical::screenFacts(void*, XpUiWifiLayout* out) {
-  const auto& m = UITheme::getInstance().getMetrics();
   const auto fonts = uiScaleSpec();
   freeink::ui::DeviceContext device;
   device.width = renderer.getScreenWidth();
@@ -129,26 +123,10 @@ void WifiPhysical::screenFacts(void*, XpUiWifiLayout* out) {
   b.list.area = {deviceSafe.x, deviceSafe.y, deviceSafe.width, deviceSafe.height};
   b.list.font = fonts.bodyFontId;
   b.small_font = fonts.smallFontId;
-  b.list.row_height = m.listRowHeight;
-  b.list.row_gap = m.listRowGap;
-  b.list.inset = m.listInset;
-  b.list.padding = m.listSidePadding;
-  b.list.scroll_width = m.listScrollWidth;
-  b.list.radius = m.listRowRadius;
-  b.list.selection = m.listSelectionStyle;
-  b.list.scroll_left = m.listScrollSide;
-  b.list.bold = m.listTitleBold;
-  b.top_padding = m.topPadding;
-  b.header_height = m.headerHeight;
-  b.tab_height = m.tabBarHeight;
-  b.spacing = m.verticalSpacing;
-  b.side_padding = m.contentSidePadding;
   b.touch = mappedInputManager.hasTouch();
   b.fixed_font = UI_10_FONT_ID;
   b.help_font = SMALL_FONT_ID;
   layout.legacy_body_font = UI_12_FONT_ID;
-  layout.popup_border = m.popupFrameThickness;
-  layout.popup_radius = m.popupCornerRadius;
   layout.language = static_cast<uint8_t>(I18N.getLanguage());
   layout.theme = GUI.homeThemeKind();
   *out = layout;

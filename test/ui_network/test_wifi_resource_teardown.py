@@ -17,7 +17,6 @@ struct StaticSemaphore_t {
 };
 using SemaphoreHandle_t = StaticSemaphore_t*;
 SemaphoreHandle_t xSemaphoreCreateMutexStatic(StaticSemaphore_t* storage) { return storage; }
-struct XpWifiMutex { void* (*create)(); void (*destroy)(void*); };
 bool fail;
 template<class T> std::unique_ptr<T> makeUniqueNoThrow() {
   return fail ? nullptr : std::make_unique<T>();
@@ -25,15 +24,15 @@ template<class T> std::unique_ptr<T> makeUniqueNoThrow() {
 ''' + mutex + r'''
 int main() {
   fail = true;
-  assert(!XP_WIFI_MUTEX.create() && !StaticSemaphore_t::live);
+  assert(!xp_wifi_mutex_create() && !StaticSemaphore_t::live);
   fail = false;
-  auto* first = static_cast<WifiMutex*>(XP_WIFI_MUTEX.create());
-  auto* second = static_cast<WifiMutex*>(XP_WIFI_MUTEX.create());
+  auto* first = static_cast<WifiMutex*>(xp_wifi_mutex_create());
+  auto* second = static_cast<WifiMutex*>(xp_wifi_mutex_create());
   assert(first->handle == &first->storage && second->handle == &second->storage);
   assert(first != second && StaticSemaphore_t::live == 2);
-  XP_WIFI_MUTEX.destroy(first);
+  xp_wifi_mutex_destroy(first);
   assert(StaticSemaphore_t::live == 1);
-  XP_WIFI_MUTEX.destroy(second);
+  xp_wifi_mutex_destroy(second);
   assert(!StaticSemaphore_t::live);
 }
 '''

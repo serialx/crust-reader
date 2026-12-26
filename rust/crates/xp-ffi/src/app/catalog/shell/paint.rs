@@ -3,7 +3,7 @@
 //! buffered scene with the native header, page icons and progress window;
 //! X3 records the same scene as a list with catalog leaves, and replays it from
 //! the command arena.
-use super::{handle, physical, Rows, Screen, Shell, PHYSICAL};
+use super::{handle, Rows, Screen, Shell, PHYSICAL};
 #[cfg(not(feature = "band-only"))]
 use crate::app::abi;
 use crate::app::koreader_view::replay::Bands;
@@ -470,11 +470,13 @@ unsafe fn build<S: Screen>(
     let mut layout = MaybeUninit::<Layout>::zeroed();
     let kind = (PHYSICAL.layout)(layout.as_mut_ptr(), S::UI_KIND, u8::from(notice));
     let mut layout = layout.assume_init();
-    f.content = content(&mut layout, kind);
+    f.content = content(&mut layout, kind, S::UI_KIND);
     // GfxRendererTarget::lineHeight(FONT_BODY) for the shared theme tokens.
     let body = s.app.resources.line_height(layout.list.font) as i16;
     (PHYSICAL.tokens)(&mut layout, body);
-    layout.search_button = (PHYSICAL.search_button)(optical_drop(layout.title_font), body);
+    let drop = optical_drop(layout.title_font);
+    let search = (PHYSICAL.search)(body);
+    layout.search_button = search_button(&layout, kind, drop, search.minimum, search.offset);
     layout.search = u8::from(rows.search());
     layout.pages = rows.page_links(state);
     (layout.page_current, layout.page_total) = rows.page_numbers(state);
@@ -666,7 +668,7 @@ unsafe fn present<S: Screen>(
         publish(s);
         drop(visit);
         if region.h != 0 {
-            (physical::XP_CATALOG_WINDOW.window)(region)
+            super::update_window(region)
         } else {
             (s.app.resources.refresh)(1);
         }
@@ -674,10 +676,40 @@ unsafe fn present<S: Screen>(
     }
 }
 
+/// The header shift cancels the opposite action shift. The right bezel
+/// is already excluded from the list area in the current orientation.
+#[inline(never)]
+fn search_button(layout: &Layout, kind: u8, drop: i16, minimum: i16, offset: i16) -> Rect {
+    let strip = xp_ui::theme::Theme::installed(kind).battery_bar_height();
+    let area = layout.list.area;
+    let visual = Rect {
+        x: area.x + area.w - 12 - 48,
+        y: layout.top_padding + offset + strip + (layout.header_height - strip - 48) / 2 + drop,
+        w: 48,
+        h: 48,
+    };
+    view::touch_rect(visual, layout.list.screen, minimum)
+}
+
 /// One layout calculation for Hub, OPDS and plugin catalogs.
 #[inline(never)]
-fn content(layout: &mut Layout, kind: u8) -> Rect {
+fn content(layout: &mut Layout, kind: u8, screen_kind: u8) -> Rect {
     let theme = xp_ui::theme::Theme::installed(kind);
+    xp_ui::network::style_list(&mut layout.list, theme);
+    if layout.touch != 0 {
+        layout.list.row_height = 0;
+    }
+    layout.side_padding = if screen_kind == xp_ui::catalog::state::EDITOR {
+        theme.header_side_padding()
+    } else {
+        theme.content_side_padding()
+    };
+    layout.popup_padding = theme.option_popup_inner_padding();
+    layout.popup_gap = theme.option_popup_item_spacing();
+    layout.popup_side_margin = theme.option_popup_dialog_side_margin();
+    layout.selection_padding = theme.option_popup_selection_v_padding();
+    layout.popup_radius = theme.popup_corner_radius() as u8;
+    layout.popup_border = theme.popup_frame_thickness() as u8;
     layout.top_padding = theme.top_padding();
     layout.header_height = theme.header_height();
     layout.spacing = theme.vertical_spacing();
@@ -733,7 +765,7 @@ unsafe fn freeze<S: Screen>(
     publish(s);
     drop(visit);
     if windowed {
-        (physical::XP_CATALOG_WINDOW.window)(region)
+        super::update_window(region)
     } else {
         (s.app.resources.refresh)(scene.refresh);
     }

@@ -154,7 +154,7 @@ def data_for(a, b):
                 # The borrowed File can keep the read slot in s6 across rows.
                 # Prove both the hoisted load and the outlined argument shuffle.
                 saved, = [j for j, op in enumerate(lines[:i]) if op.endswith("mv\ts1,a0")]
-                assert lines[saved + 1].endswith("lw\ts2,0(a0)")
+                assert lines[saved + 1].partition(" # ")[0].endswith("lw\ts2,0(a0)")
                 read, = [j for j, op in enumerate(lines[:i]) if op.endswith("lw\ts6,4(s1)")]
                 assert saved + 1 < read
                 for reg, start, stop in (("s1", saved, read), ("s2", saved + 1, i), ("s6", read, i)):

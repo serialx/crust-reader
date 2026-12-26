@@ -85,8 +85,8 @@ impl<'a, H: Host> Call<'a, H> {
         }
         unsafe {
             (p.connected_diagnostic)();
-            if (p.clock_available)() != 0 && (p.clock_synced)() == 0 && (p.clock_sync)() != 0 {
-                (p.clock_mark_and_save)();
+            if (p.clock_available)() != 0 && !H::clock_synced() && (p.clock_sync)() != 0 {
+                H::mark_clock_synced();
                 H::save_settings();
             }
             (p.trusted_time_start)();

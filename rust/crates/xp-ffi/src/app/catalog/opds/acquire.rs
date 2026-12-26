@@ -592,9 +592,9 @@ unsafe extern "C" fn operation(ctx: *mut c_void, op: u32, n: usize, bytes: *mut 
             0
         } else if is(Op::AppendPublic) {
             if release {
-                let mut out = [0u8; 64];
-                let len = (IO.encode)(bytes, n, out.as_mut_ptr(), out.len());
-                append(&mut c.request, &out[..len], &mut c.failed);
+                let mut out = [0u8; 44];
+                let encoded = public_key_text(slice(n), &mut out);
+                append(&mut c.request, encoded, &mut c.failed);
             }
             0
         } else if is(Op::Post) {
@@ -651,6 +651,39 @@ unsafe extern "C" fn operation(ctx: *mut c_void, op: u32, n: usize, bytes: *mut 
         }
     })
 }
+/// AppendPublic always supplies 32 bytes. Preserve Arduino base64::encode's
+/// two fallible buffers and release both before growing the request. A failed
+/// scratch allocation returns "-FAIL-", a failed String allocation returns "".
+fn public_key_text<'a>(key: &[u8], out: &'a mut [u8; 44]) -> &'a [u8] {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if key.len() != 32 {
+        return &[];
+    }
+    let mut encoded = Vec::new();
+    if encoded.try_reserve_exact(45).is_err() {
+        return b"-FAIL-";
+    }
+    let mut bits = 0u16;
+    let mut count = 0;
+    for &byte in key {
+        bits = (bits << 8) | u16::from(byte);
+        count += 8;
+        while count >= 6 {
+            count -= 6;
+            encoded.push(DIGITS[usize::from((bits >> count) & 63)]);
+        }
+    }
+    encoded.extend_from_slice(&[DIGITS[usize::from((bits << 2) & 63)], b'=', 0]);
+    let mut text = Vec::new();
+    if text.try_reserve_exact(48).is_err() {
+        return &[];
+    }
+    text.extend_from_slice(&encoded);
+    drop(encoded);
+    out.copy_from_slice(&text[..44]);
+    out
+}
+
 fn append(out: &mut Vec<u8>, bytes: &[u8], failed: &mut bool) {
     if out.try_reserve(bytes.len()).is_err() {
         *failed = true;

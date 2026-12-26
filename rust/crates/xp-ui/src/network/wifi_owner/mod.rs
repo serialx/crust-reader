@@ -43,6 +43,8 @@ pub trait Credentials {
 /// entry prepares its frame. Callbacks retain no loans and never render recursively.
 /// The returned owner allocation uses the global allocator.
 pub unsafe trait Host {
+    fn clock_synced() -> bool;
+    fn mark_clock_synced();
     fn save_settings();
     fn drain_plugins();
     type Memory: Memory;
@@ -63,10 +65,13 @@ pub unsafe trait Host {
     fn object(&self) -> *mut c_void;
     fn screen_facts(&self) -> wifi_view::Layout {
         let mut out = core::mem::MaybeUninit::uninit();
-        unsafe {
+        // SAFETY: The device supplies an initialized layout and its installed kind.
+        let mut layout = unsafe {
             (self.physical().screen_facts)(self.object(), out.as_mut_ptr());
             out.assume_init()
-        }
+        };
+        layout.apply_theme();
+        layout
     }
     fn width(&self, text: &[u8], font: i32, bold: u8) -> i32;
     fn line(&self, font: i32) -> i32;

@@ -23,13 +23,16 @@ typedef struct {
   void* file;
 } XpCatalogTransfer;
 typedef struct {
+  int16_t minimum;
+  int16_t offset;
+} XpCatalogSearch;
+typedef struct {
   // Return the installed theme kind. list.font is the body font.
   uint8_t (*layout)(XpUiCatalogLayout* out, uint8_t kind, uint8_t notice);
   // Refresh the shared theme tokens from the body line height, which Rust
   // measures, and fill the token fields of the layout.
   void (*tokens)(XpUiCatalogLayout* out, int16_t body_line);
-  // searchButtonRect with the title font's optical drop measured in Rust.
-  XpUiRect (*search_button)(int16_t drop, int16_t body_line);
+  XpCatalogSearch (*search)(int16_t body_line);
   uint8_t (*wifi)(uint8_t query);
   uint32_t (*heap)(uint8_t largest);
   // Construct and destroy the transfer storage; disposition is optional.
@@ -51,10 +54,7 @@ extern const XpCatalogPhysical XP_CATALOG_PHYSICAL;
 // The one display operation of the shell: renderer.displayWindow of the given
 // region from the current frame buffer, for the download progress window.
 // It reaches the Rust display HAL, like App.refresh.
-typedef struct {
-  void (*window)(XpUiRect region);
-} XpCatalogWindow;
-extern const XpCatalogWindow XP_CATALOG_WINDOW;
+void xp_native_catalog_window(XpUiRect region);
 #ifdef __cplusplus
 }
 #endif

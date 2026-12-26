@@ -54,7 +54,7 @@ pub const ICON_FIRST: u32 = 0x8000_0010;
 fn narrow(v: i32) -> Result<i16, Error> {
     i16::try_from(v).map_err(|_| Error::Invalid)
 }
-fn touch_rect(mut r: Rect, bounds: Rect, minimum: i16) -> Rect {
+pub fn touch_rect(mut r: Rect, bounds: Rect, minimum: i16) -> Rect {
     if r.w < minimum {
         r.x -= (minimum - r.w) / 2;
         r.w = minimum;

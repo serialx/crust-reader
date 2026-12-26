@@ -112,6 +112,17 @@ unsafe impl Host for TestHost {
         assert!(!f.render.get() && !f.resource.get());
         f.event("plugin");
     }
+    fn clock_synced() -> bool {
+        false
+    }
+    fn mark_clock_synced() {
+        current().event("clock_mark");
+    }
+    fn screen_facts(&self) -> wifi_view::Layout {
+        let f = current();
+        f.layout_reads.set(f.layout_reads.get() + 1);
+        f.layout.get()
+    }
     fn save_settings() {
         current().event("clock_save");
     }
@@ -410,12 +421,10 @@ static PHYSICAL: Physical = Physical {
     }),
     connected_diagnostic: c!(; (); || current().event("connected")),
     clock_available: c!(; u8; || 1),
-    clock_synced: c!(; u8; || 0),
     clock_sync: c!(; u8; || {
         current().event("clock_sync");
         1
     }),
-    clock_mark_and_save: c!(; (); || current().event("clock_mark")),
     trusted_time_start: c!(; (); || current().event("trusted_time")),
     diagnostic: c!(a0: Diagnostic, a1: Bytes, a2: u32; (); |kind, _, _| {
         current().event(match kind {

@@ -59,8 +59,8 @@ KNOWN_REQUESTS = [{(DEFER_REQUEST, 0)}, {(f"<{MODULE}pending::Frame>::release", 
 LEAVES = {
     "epub/book_owner.rs:135": "cache_lock", "epub/book_owner.rs:145": "cache_unlock",
     "epub/book_owner.rs:174": "file_size", "epub/book_owner.rs:180": "file_seek",
-    "epub/book_owner.rs:203": "file_read", "epub/book_owner/log.rs:20": "log_enabled",
-    "epub/book_owner/log.rs:76": "log", "epub/render_physical.rs:48": "display_source",
+    "epub/book_owner.rs:203": "file_read", "epub/logging.rs:21": "log_enabled",
+    "epub/book_owner/log.rs:79": "log", "epub/render_physical.rs:48": "display_source",
     "epub/render_physical.rs:37": "render_physical_query",
 }
 

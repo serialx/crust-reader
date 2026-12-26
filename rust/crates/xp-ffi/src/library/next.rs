@@ -6,7 +6,6 @@ use core::{ffi::CStr, slice};
 
 const LIMIT: usize = 500;
 unsafe extern "C" {
-    safe fn xp_book_show_hidden() -> bool;
     safe fn xp_book_less(a: Name, b: Name) -> bool;
 }
 
@@ -69,7 +68,7 @@ fn scan(folder: &CStr, current: &CStr, rows: &mut Names) -> Option<usize> {
         }
         let name = CStr::from_bytes_until_nul(buf).ok()?;
         let bytes = name.to_bytes();
-        if (!xp_book_show_hidden() && bytes.first() == Some(&b'.'))
+        if (!super::card::show_hidden() && bytes.first() == Some(&b'.'))
             || !super::builder::supported(bytes)
             || !less(current, name)
         {

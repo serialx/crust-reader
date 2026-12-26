@@ -1,0 +1,543 @@
+case 0
+open /
+new 0
+open /deep
+new 0
+dir 0
+rewind
+position 0
+next 0
+new 1
+name 1 500
+dir 1
+drop 1
+position 1
+next 1
+new 2
+name 2 500
+dir 2
+drop 2
+position 2
+next 2
+new 3
+name 3 500
+dir 3
+drop 3
+position 3
+next 3
+new 4
+name 4 500
+dir 4
+drop 4
+position 4
+next 4
+new 5
+name 5 500
+dir 5
+drop 5
+position 5
+next 5
+new -1
+drop -1
+error
+drop 0
+rows Some([[50, 47], [48, 50, 46, 116, 120, 116], [49, 48, 46, 116, 120, 116]])
+next 0
+new 1
+next 1
+new 2
+drop 1
+next 2
+new 3
+drop 3
+drop 2
+drop 0
+remove /old
+open /books
+new 0
+rewind
+next 0
+new 1
+name 1 512
+dir 1
+false 64 9
+close 1
+drop 1
+new -1
+openRead LIBIDX /.crosspoint/library.idx
+seek 0
+read 64
+close 1
+drop 1
+read true true
+remove /.crosspoint/library.stage
+remove true
+close 0
+drop 0
+case 1
+open /
+new -1
+drop -1
+open /deep
+new -1
+drop -1
+rows None
+remove /old
+open /books
+new -1
+drop -1
+case 2
+open /
+new 0
+open /deep
+new 0
+dir 0
+rewind
+position 0
+next 0
+new 1
+name 1 500
+dir 1
+drop 1
+position 1
+next 1
+new 2
+name 2 500
+dir 2
+drop 2
+position 2
+next 2
+new 3
+name 3 500
+dir 3
+drop 3
+position 3
+next 3
+new 4
+name 4 500
+dir 4
+drop 4
+position 4
+next 4
+new -1
+drop -1
+error
+seek 4
+position 4
+next 4
+new 5
+name 5 500
+dir 5
+drop 5
+position 5
+next 5
+new -1
+drop -1
+drop 0
+rows Some([[50, 47], [48, 50, 46, 116, 120, 116], [49, 48, 46, 116, 120, 116]])
+next 0
+new 1
+next 1
+new 2
+drop 1
+next 2
+new 3
+drop 3
+drop 2
+drop 0
+remove /old
+open /books
+new 0
+rewind
+next 0
+new 1
+name 1 512
+dir 1
+false 64 9
+close 1
+drop 1
+new -1
+openRead LIBIDX /.crosspoint/library.idx
+seek 0
+read 64
+close 1
+drop 1
+read true true
+remove /.crosspoint/library.stage
+remove true
+close 0
+drop 0
+case 3
+open /
+new 0
+open /deep
+new 0
+dir 0
+rewind
+position 0
+next 0
+new 1
+name 1 500
+dir 1
+drop 1
+position 1
+next 1
+new 2
+name 2 500
+dir 2
+drop 2
+position 2
+next 2
+new 3
+name 3 500
+dir 3
+drop 3
+position 3
+next 3
+new 4
+name 4 500
+dir 4
+drop 4
+position 4
+next 4
+new -1
+drop -1
+error
+seek 4
+drop 0
+rows Some([[50, 47], [49, 48, 46, 116, 120, 116]])
+next 0
+new 1
+next 1
+new 2
+drop 1
+next 2
+new 3
+drop 3
+drop 2
+drop 0
+remove /old
+open /books
+new 0
+rewind
+next 0
+new 1
+name 1 512
+dir 1
+false 64 9
+close 1
+drop 1
+new -1
+openRead LIBIDX /.crosspoint/library.idx
+seek 0
+close 1
+drop 1
+read false true
+remove /.crosspoint/library.stage
+remove true
+close 0
+drop 0
+case 4
+open /
+new 0
+open /deep
+new 0
+dir 0
+rewind
+position 0
+next 0
+new 1
+name 1 500
+dir 1
+drop 1
+position 1
+next 1
+new 2
+name 2 500
+dir 2
+drop 2
+position 2
+next 2
+new 3
+name 3 500
+dir 3
+drop 3
+position 3
+next 3
+new 4
+name 4 500
+dir 4
+drop 4
+position 4
+next 4
+new -1
+drop -1
+error
+seek 4
+position 4
+next 4
+new -1
+drop -1
+drop 0
+rows Some([[50, 47], [49, 48, 46, 116, 120, 116]])
+next 0
+new 1
+next 1
+new 2
+drop 1
+next 2
+new 3
+drop 3
+drop 2
+drop 0
+remove /old
+open /books
+new 0
+rewind
+next 0
+new 1
+name 1 512
+dir 1
+false 64 9
+close 1
+drop 1
+new -1
+openRead LIBIDX /.crosspoint/library.idx
+seek 0
+read 64
+close 1
+drop 1
+read false true
+remove /.crosspoint/library.stage
+remove true
+close 0
+drop 0
+case 5
+open /
+new 0
+open /deep
+new 0
+dir 0
+rewind
+position 0
+next 0
+new 1
+name 1 500
+dir 1
+drop 1
+position 1
+next 1
+new 2
+name 2 500
+dir 2
+drop 2
+position 2
+next 2
+new 3
+name 3 500
+dir 3
+drop 3
+position 3
+next 3
+new 4
+name 4 500
+dir 4
+drop 4
+position 4
+next 4
+new 5
+name 5 500
+dir 5
+drop 5
+position 5
+next 5
+new -1
+drop -1
+error
+drop 0
+rows Some([[50, 47], [48, 50, 46, 116, 120, 116], [49, 48, 46, 116, 120, 116]])
+next 0
+new 1
+next 1
+new 2
+drop 1
+next 2
+new 3
+drop 3
+drop 2
+drop 0
+remove /old
+open /books
+new 0
+rewind
+next 0
+new 1
+name 1 512
+dir 1
+false 64 9
+close 1
+drop 1
+new -1
+openRead LIBIDX /.crosspoint/library.idx
+seek 0
+read 64
+close 1
+drop 1
+read true false
+remove /.crosspoint/library.stage
+remove false
+close 0
+drop 0
+case 6
+open /
+new 0
+open /deep
+new 0
+dir 0
+rewind
+position 0
+next 0
+new 1
+name 1 500
+dir 1
+drop 1
+position 1
+next 1
+new 2
+name 2 500
+dir 2
+drop 2
+position 2
+next 2
+new 3
+name 3 500
+dir 3
+drop 3
+position 3
+next 3
+new 4
+name 4 500
+dir 4
+drop 4
+position 4
+next 4
+new 5
+name 5 500
+dir 5
+drop 5
+position 5
+next 5
+new -1
+drop -1
+error
+drop 0
+rows Some([[50, 47], [46, 104, 105, 100, 100, 101, 110, 46, 116, 120, 116], [48, 50, 46, 116, 120, 116], [49, 48, 46, 116, 120, 116]])
+next 0
+new 1
+next 1
+new 2
+drop 1
+next 2
+new 3
+drop 3
+drop 2
+drop 0
+remove /old
+open /books
+new 0
+rewind
+next 0
+new 1
+name 1 512
+dir 1
+false 64 9
+close 1
+drop 1
+new -1
+openRead LIBIDX /.crosspoint/library.idx
+seek 0
+read 64
+close 1
+drop 1
+read true true
+remove /.crosspoint/library.stage
+remove true
+close 0
+drop 0
+case 7
+open /
+new 0
+open /deep
+new 0
+dir 0
+rewind
+position 0
+next 0
+new 1
+name 1 500
+dir 1
+drop 1
+position 1
+next 1
+new 2
+name 2 500
+dir 2
+drop 2
+position 2
+next 2
+new 3
+name 3 500
+dir 3
+drop 3
+position 3
+next 3
+new 4
+name 4 500
+dir 4
+drop 4
+position 4
+next 4
+new 5
+name 5 500
+dir 5
+drop 5
+position 5
+next 5
+new -1
+drop -1
+error
+drop 0
+rows Some([[50, 47], [102, 105, 108, 101, 46, 98, 105, 110]])
+next 0
+new 1
+next 1
+new 2
+drop 1
+next 2
+new 3
+drop 3
+drop 2
+drop 0
+remove /old
+open /books
+new 0
+rewind
+next 0
+new 1
+name 1 512
+dir 1
+false 64 9
+close 1
+drop 1
+new -1
+openRead LIBIDX /.crosspoint/library.idx
+seek 0
+read 64
+close 1
+drop 1
+read true true
+remove /.crosspoint/library.stage
+remove true
+close 0
+drop 0
+case 8

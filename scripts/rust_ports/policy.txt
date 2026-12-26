@@ -212,8 +212,8 @@ import xp_store_reserve # Shared String buffer, HAL files, eFuse, mbedTLS and di
 import xp_store_write # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_wifi_lock # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
 import xp_wifi_message # Saved-network diagnostic, synchronous with no callback.
-import xp_wifi_loaded # Saved-network diagnostic, synchronous with no callback.
-import xp_wifi_full # Saved-network diagnostic, synchronous with no callback.
+import xp_wifi_loaded debug-log # Saved-network diagnostic, synchronous with no callback.
+import xp_wifi_full debug-log # Saved-network diagnostic, synchronous with no callback.
 import xp_wifi_oversize # Saved-network diagnostic, synchronous with no callback.
 import xp_wifi_mismatch # Saved-network diagnostic, synchronous with no callback.
 import xp_wifi_resave_failed # Saved-network diagnostic, synchronous with no callback.
@@ -910,7 +910,7 @@ owned xp_native_list_status xp_hal_clock_read clock # Capture the visible header
 owned xp_native_list_status xp_hal_power_battery power # Capture the visible header battery value.
 import xp_recent_mutex # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
 import xp_recent_remove_failed # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
-import xp_recent_loaded # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_loaded debug-log # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
 import xp_recent_oom # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
 import xp_card_open # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_read_open # Synchronous Library HAL or diagnostic leaf. No Rust callback.

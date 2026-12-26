@@ -12,3 +12,7 @@ path = "lib.rs"
 name = "xtc-boundary"
 path = "boundary.rs"
 test = true
+
+[[bin]]
+name = "xtc-paths"
+path = "paths.rs"

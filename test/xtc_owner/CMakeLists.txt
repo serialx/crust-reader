@@ -27,6 +27,16 @@ add_test(NAME xtc_owner_switch COMMAND XtcOwnerSwitch)
 set(xtc_tools ${CMAKE_CURRENT_BINARY_DIR}/boundary-tools)
 add_custom_target(xtc_boundary_tool ALL
   COMMAND ${XP_FFI_CARGO} build --offline --locked --manifest-path ${CMAKE_CURRENT_SOURCE_DIR}/rust/Cargo.toml
-    --bin xtc-boundary --target-dir ${xtc_tools} VERBATIM)
+    --bin xtc-boundary --bin xtc-paths --target-dir ${xtc_tools} VERBATIM)
 add_test(NAME xtc_owner_boundaries COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/boundary.py --out ${CMAKE_CURRENT_BINARY_DIR}/boundaries
   --binary ${xtc_tools}/debug/xtc-boundary)
+
+add_executable(XtcFileFaults Files.cpp ../xtc_diff/reference/XtcParser.cpp
+  ${REPO_ROOT}/lib/Xtc/Xtc.cpp ${REPO_ROOT}/lib/Xtc/Xtc/RustXtcParser.cpp
+  ${REPO_ROOT}/lib/GfxRenderer/BitmapHelpers.cpp)
+target_include_directories(XtcFileFaults PRIVATE ../book_io/stubs ../xtc_diff/stubs
+  ${REPO_ROOT}/lib/Xtc ${REPO_ROOT}/lib/GfxRenderer)
+target_link_libraries(XtcFileFaults PRIVATE xp_ffi_host)
+add_dependencies(XtcFileFaults xtc_boundary_tool)
+add_test(NAME xtc_owner_file_faults COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files.py
+  $<TARGET_FILE:XtcFileFaults> ${xtc_tools}/debug/xtc-paths)

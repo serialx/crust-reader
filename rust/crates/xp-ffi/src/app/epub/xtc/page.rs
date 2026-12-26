@@ -34,7 +34,7 @@ struct Layout {
 
 #[repr(C)]
 pub(super) struct Leaves {
-    pub(super) read_progress: unsafe extern "C" fn(wire::Text, *mut u32) -> bool,
+    // The writer drops its temporary HalFile without an extra explicit close.
     release_progress: unsafe extern "C" fn(*mut c_void) -> u8,
     #[cfg(all(
         feature = "display-uc8253",

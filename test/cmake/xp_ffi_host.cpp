@@ -137,8 +137,11 @@ extern "C" void heap_caps_free(void* ptr) {
 extern "C" __attribute__((weak)) void xp_ble_log(bool, const char*, ...) { std::abort(); }
 
 extern "C" __attribute__((weak)) bool xp_xtc_image_exists(void*) { std::abort(); }
-extern "C" __attribute__((weak)) bool xp_xtc_image_open_source(void*) { std::abort(); }
-extern "C" __attribute__((weak)) bool xp_xtc_image_open_target(void*) { std::abort(); }
+extern "C" __attribute__((weak)) bool xp_xtc_image_open_source(void*, const char*) { std::abort(); }
+extern "C" __attribute__((weak)) bool xp_xtc_read_prefix(const char*, uint8_t*, size_t) { std::abort(); }
+extern "C" __attribute__((weak)) bool xp_xtc_image_available(void*) { std::abort(); }
+extern "C" __attribute__((weak)) int32_t xp_xtc_image_read(void*, uint8_t*, size_t) { std::abort(); }
+extern "C" __attribute__((weak)) size_t xp_xtc_image_write(void*, const uint8_t*, size_t) { std::abort(); }
 extern "C" __attribute__((weak)) bool xp_xtc_image_open_output(void*) { std::abort(); }
 
 // Chapter suites override this with the real destructor; accidental use fails.

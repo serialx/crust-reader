@@ -42,14 +42,6 @@ uint8_t releaseProgress(void* raw) {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 uint32_t identity(void* raw) { return static_cast<xtc::RustXtcParser*>(raw)->sourceIdentity(); }
 #endif
-bool progress(XpAppText cache, uint32_t* page) {
-  HalFile file;
-  const auto path = std::string(reinterpret_cast<const char*>(cache.data), cache.len) + "/progress.bin";
-  uint8_t bytes[4];
-  if (!Storage.openFileForRead("XTC", path, file) || file.read(bytes, 4) != 4) return false;
-  *page = uint32_t(bytes[0]) | uint32_t(bytes[1]) << 8 | uint32_t(bytes[2]) << 16 | uint32_t(bytes[3]) << 24;
-  return true;
-}
 void status(StatusLayout* layout) {
   const auto sb = SETTINGS.statusBarSpec();
   int top, right, bottom, left;
@@ -237,7 +229,6 @@ bool list(const XpUiScene* scene, void* raw) {
 }
 #endif
 struct Physical {
-  decltype(&progress) readProgress;
   decltype(&releaseProgress) releaseProgressFile;
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   decltype(&identity) sourceIdentity;
@@ -252,13 +243,13 @@ struct Physical {
 };
 }  // namespace
 extern "C" const Physical XP_XTC_PHYSICAL{
-    progress, releaseProgress,
+    releaseProgress,
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
     identity,
 #endif
-    status,   chapters,
+    status,          chapters,
 #if !FREEINK_BAND_ONLY
-    buffered, error,           list,
+    buffered,        error,    list,
 #endif
 };
 #endif

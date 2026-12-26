@@ -199,7 +199,10 @@ import fiFontFree # Existing direct native ABI at 5ff7aa05; review its header si
 import fiFontMalloc # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_xtc_image_exists # Synchronous HAL access on the borrowed XTC cover files. No Rust callback.
 import xp_xtc_image_open_source # Synchronous HAL access on the borrowed XTC cover files. No Rust callback.
-import xp_xtc_image_open_target # Synchronous HAL access on the borrowed XTC cover files. No Rust callback.
+import xp_xtc_read_prefix # Read only the progress prefix from a temporary HAL file.
+import xp_xtc_image_available # Query the open cover source.
+import xp_xtc_image_read # Read a single chunk from the open cover.
+import xp_xtc_image_write # Write to the open thumbnail or cover.
 import xp_xtc_image_open_output # Synchronous HAL access on the borrowed XTC cover files. No Rust callback.
 import xp_ble_log # Forward static format strings and scalar arguments to the boot-lifetime Host logger. No retained arguments.
 import xp_ble_atomic_cas8 # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
@@ -726,7 +729,7 @@ owned xp_confirmation_freeze xp_font_files_begin ui_plan # Lend the screen fonts
 owned xp_confirmation_freeze xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_viewer_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_native_viewer_prepare xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
-import XP_XTC_PHYSICAL # XTC progress read and file release, source identity, display geometry and mapped chapter hints. No Rust targets in the default build.
+import XP_XTC_PHYSICAL # XTC progress file release, source identity, display geometry and mapped chapter hints. No Rust targets in the default build.
 # Catalog Details owns the scene and input in Rust. SDK storage stays under the render lock.
 rustslot Details.PresentationSource.replay xp_details_replay # The page lends the current receipt until forget under the render lock.
 import xp_native_details_operands # Borrow the cover path and the first preview page of the surface under the render lock.

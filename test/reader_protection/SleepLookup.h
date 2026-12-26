@@ -165,8 +165,8 @@ void xtc(const std::string& source) {
   parser.read = [](void*, uint8_t* dst, size_t len) { return file.read(dst, len); };
   parser.seek = [](void*, uint64_t pos) { return file.seek64(pos); };
   parser.diagnostic = [](void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) {};
-  image.init = [](void*, const char* dir, bool thumb, int32_t height) {
-    assert(std::string(dir) == "/.crosspoint/xtc_42" && !thumb && height == 0);
+  image.init = [](void*, const char* path) {
+    assert(std::string(path) == "/.crosspoint/xtc_42/cover.bmp");
     events.push_back("generate");
   };
   image.finish = [](void*) { events.push_back("finish"); };

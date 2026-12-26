@@ -16,7 +16,6 @@
 #include <xp_xtc_image.h>
 
 #include <cstring>
-#include <optional>
 
 #include "../Memory/Memory.h"
 
@@ -144,47 +143,45 @@ bool Xtc::generateThumbBmp(int height, bool* outOfMemory) const { return generat
 
 namespace {
 struct ImageFiles {
-  const char* cache;
-  bool thumb;
-  int height;
+  const char* path;
   XpBookXtcThumbnail plan{};
   std::unique_ptr<uint8_t[]> scratch;
-  struct CopyFiles {
-    HalFile source, target;
-  };
-  std::optional<CopyFiles> copy;
-  HalFile image;
-  std::string cover() const { return std::string(cache) + "/cover.bmp"; }
-  std::string path() const {
-    return thumb ? std::string(cache) + "/thumb_" + std::to_string(height) + ".bmp" : cover();
-  }
+  // Copy and render are exclusive. Close the destination before the source.
+  HalFile source, output;
 };
 // Matches the inline storage in book_io/xtc.rs. The host fake has larger file objects.
-static_assert(sizeof(ImageFiles) <= (sizeof(uintptr_t) == 4 ? 16 : 40) * sizeof(uintptr_t));
+static_assert(sizeof(ImageFiles) <= (sizeof(uintptr_t) == 4 ? 12 : 32) * sizeof(uintptr_t));
 static_assert(alignof(ImageFiles) <= alignof(uintptr_t));
 }  // namespace
 
-extern "C" bool xp_xtc_image_exists(void* p) { return Storage.exists(static_cast<ImageFiles*>(p)->path().c_str()); }
-
-extern "C" bool xp_xtc_image_open_source(void* p) {
-  auto& files = *static_cast<ImageFiles*>(p);
-  return Storage.openFileForRead("XTC", files.cover(), files.copy.emplace().source);
+extern "C" bool xp_xtc_read_prefix(const char* path, uint8_t* bytes, size_t size) {
+  HalFile file;
+  return Storage.openFileForRead("XTC", path, file) && file.read(bytes, size) == static_cast<int>(size);
 }
 
-extern "C" bool xp_xtc_image_open_target(void* p) {
-  auto& files = *static_cast<ImageFiles*>(p);
-  return Storage.openFileForWrite("XTC", files.path(), files.copy->target);
+extern "C" bool xp_xtc_image_exists(void* p) { return Storage.exists(static_cast<ImageFiles*>(p)->path); }
+
+extern "C" bool xp_xtc_image_open_source(void* p, const char* path) {
+  return Storage.openFileForRead("XTC", path, static_cast<ImageFiles*>(p)->source);
 }
 
 extern "C" bool xp_xtc_image_open_output(void* p) {
   auto& files = *static_cast<ImageFiles*>(p);
-  return Storage.openFileForWrite("XTC", files.path(), files.image);
+  return Storage.openFileForWrite("XTC", files.path, files.output);
+}
+
+extern "C" bool xp_xtc_image_available(void* p) { return static_cast<ImageFiles*>(p)->source.available() != 0; }
+
+extern "C" int32_t xp_xtc_image_read(void* p, uint8_t* bytes, size_t size) {
+  return static_cast<ImageFiles*>(p)->source.read(bytes, size);
+}
+
+extern "C" size_t xp_xtc_image_write(void* p, const uint8_t* bytes, size_t size) {
+  return static_cast<ImageFiles*>(p)->output.write(bytes, size);
 }
 
 const XpXtcImageLeaves xtcImageLeaves{
-    [](void* p, const char* cache, bool thumb, int32_t height) {
-      std::construct_at(static_cast<ImageFiles*>(p), cache, thumb, height);
-    },
+    [](void* p, const char* path) { std::construct_at(static_cast<ImageFiles*>(p), path); },
     [](void* p) { std::destroy_at(static_cast<ImageFiles*>(p)); },
     directory,
     [](void* p, size_t bytes, [[maybe_unused]] XpBookXtcInfo page, const XpBookXtcThumbnail* plan) {
@@ -197,15 +194,7 @@ const XpXtcImageLeaves xtcImageLeaves{
       ctx.scratch = makeUniqueNoThrow<uint8_t[]>(bytes);
       return ctx.scratch.get();
     },
-    [](void* p) { return static_cast<ImageFiles*>(p)->copy->source.available() != 0; },
-    [](void* p, uint8_t* bytes, size_t size) -> int32_t {
-      return static_cast<ImageFiles*>(p)->copy->source.read(bytes, size);
-    },
-    [](void* p, const uint8_t* bytes, size_t size) {
-      return static_cast<ImageFiles*>(p)->copy->target.write(bytes, size);
-    },
-    [](void* p, const uint8_t* bytes, size_t size) { return static_cast<ImageFiles*>(p)->image.write(bytes, size); },
-    [](void*) { vTaskDelay(1); },
+    []() { vTaskDelay(1); },
     [](void* opaque, uint32_t event, [[maybe_unused]] size_t bytes) {
       [[maybe_unused]] const auto& ctx = *static_cast<ImageFiles*>(opaque);
       switch (static_cast<XpBookXtcDiagnostic>(event)) {
@@ -243,10 +232,10 @@ const XpXtcImageLeaves xtcImageLeaves{
           LOG_DBG("XTC", "Failed to create thumb BMP file");
           break;
         case XP_BOOK_XTC_LOG_COVER_DONE:
-          LOG_DBG("XTC", "Generated cover BMP: %s", ctx.path().c_str());
+          LOG_DBG("XTC", "Generated cover BMP: %s", ctx.path);
           break;
         case XP_BOOK_XTC_LOG_THUMB_DONE:
-          LOG_DBG("XTC", "Generated thumb BMP (%dx%d): %s", ctx.plan.width, ctx.plan.height, ctx.path().c_str());
+          LOG_DBG("XTC", "Generated thumb BMP (%dx%d): %s", ctx.plan.width, ctx.plan.height, ctx.path);
           break;
       }
     }};

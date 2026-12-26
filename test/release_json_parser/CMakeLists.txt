@@ -1,6 +1,5 @@
 add_executable(ReleaseJsonParserTest
   ReleaseJsonParserTest.cpp
-  ${REPO_ROOT}/lib/JsonParser/ReleaseJsonParser.cpp
   ${REPO_ROOT}/freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp
 )
 

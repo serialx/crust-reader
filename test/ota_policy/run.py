@@ -17,7 +17,7 @@ p.add_argument('--record', action='store_true')
 p.add_argument('--usb', action='store_true')
 a = p.parse_args()
 a.build.mkdir(parents=True, exist_ok=True)
-sources = [HERE/'oracle.cpp', ROOT/'test/cmake/xp_ffi_host.cpp', ROOT/'lib/JsonParser/ReleaseJsonParser.cpp', ROOT/'freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp']
+sources = [HERE/'oracle.cpp', ROOT/'test/cmake/xp_ffi_host.cpp', ROOT/'freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp']
 for name in ('OtaUpdater', 'OtaBootSwitch', 'FirmwareBoardTag'):
     dest = a.build/(name+'.cpp')
     shutil.copyfile(a.source/'src/network'/(name+'.cpp'), dest)

@@ -1,45 +1,61 @@
-"""Use the original Home callbacks as an independent trace oracle."""
+"""Compare shipping bindings and original callbacks with the same recording HAL."""
 from pathlib import Path
 import random
+import shutil
 import subprocess
 import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
 TEST = HERE.parents[1]
+ROOT = TEST.parent
 sys.path.insert(0, str(TEST / "reader_lifecycle"))
-from test_popup_resource import native_leaf
+from test_popup_resource import native_leaf, definition
 
 
 def main(out):
     original = (HERE / "RustAppResources.cpp.txt").read_text()
-    leaves = "\n".join(f"auto {name} = {native_leaf(original, name)};"
-                       for name in ("library_count", "library_row", "polygon_draw"))
+    names = ("library_count", "library_row", "library_close", "book_open", "rounded_mask", "polygon_draw")
+    leaves = "\n".join(f"auto {name} = {native_leaf(original, name)};" for name in names)
+    native = (ROOT / "src/activities/RustAppResources.cpp").read_text()
+    for name in ("mask", "ribbon", "epub", "xtc", "is_open", "size", "seek", "read", "rejected", "close"):
+        signature = next(line.split("(")[0] + "(" for line in native.splitlines()
+                         if line.startswith('extern "C"') and f" xp_home_{name}(" in line)
+        leaves += "\n" + definition(native, signature)
     src = (HERE / "oracle.cpp").read_text().replace("// ORIGINALS", leaves)
     fixture = (TEST / "section_golden/goldens/assembly-carry.txt").read_bytes()
     rng = random.Random(31)
     cases = []
     for paint in range(256):
-        for fault in range(5):
+        for fault in range(6):
             coords = [rng.randrange(-32768, 32768) for _ in range(4)]
             cases.append([*coords, paint, fault])
             cases.append([*fixture[paint:paint + 4], paint, fault])
     data = "".join(" ".join(map(str, row)) + "\n" for row in cases).encode()
-    rust = out / "probe"
-    subprocess.run(["rustc", "--edition=2021", HERE / "probe.rs", "-o", rust], check=True)
-    actual = subprocess.check_output([rust], input=data)
+    app = ROOT / "rust/crates/xp-ffi/src/app"
+    shutil.copy(HERE / "probe.rs", out)
+    shutil.copy(app / "home_platform.rs", out)
+    shutil.copytree(app / "home_platform", out / "home_platform")
+    rust = out / "libprobe.a"
+    subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-O",
+                    out / "probe.rs", "-o", rust], check=True)
 
     def compare(source):
         binary = out / "oracle"
-        subprocess.run(["c++", "-std=c++20", "-x", "c++", "-", "-o", binary],
-                       input=source.encode(), check=True)
-        return subprocess.check_output([binary], input=data) == actual
+        cpp = out / "oracle.cpp"
+        cpp.write_text(source)
+        subprocess.run(["c++", "-std=c++20", cpp, rust, "-o", binary], check=True)
+        return (subprocess.check_output([binary], input=data) ==
+                subprocess.check_output([binary, "rust"], input=data))
 
     assert compare(src)
-    for before, after in [("paint != 1", "paint == 1"), ("file.seekSet(offset)", "true"),
-                          ("file.isOpen()", "true"), ("!= static_cast<int>(length)", "< static_cast<int>(length) - 1")]:
+    faults = [("paint != 1", "paint == 1"), ("file.seekSet(offset)", "true"),
+              ("file.isOpen()", "true"), ("!= static_cast<int>(length)", "< static_cast<int>(length) - 1"),
+              ("case XP_APP_BOOK_XTC:", "case 3:"), ("if (rejection)", "if (!rejection)"),
+              ("paint == 2", "paint == 3")]
+    for before, after in faults:
         assert not compare(src.replace(before, after)), before
-    print(f"{len(cases)} traces matched, four planted faults rejected")
+    print(f"{len(cases)} traces matched, {len(faults)} planted faults rejected")
 
 
 if __name__ == "__main__":

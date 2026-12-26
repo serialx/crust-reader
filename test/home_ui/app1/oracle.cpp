@@ -1,26 +1,32 @@
+#include <cassert>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <memory>
 #include <string>
+#include <variant>
 namespace library {
 struct ClixHeader {
   uint8_t bytes[64];
 };
 }  // namespace library
 
+struct HalFile;
+extern HalFile current;
 struct HalFile {
+  ~HalFile();
   int fault;
   std::string trace;
   bool isOpen() {
     trace += "o";
     return fault != 1;
   }
-  bool seekSet(uint32_t) {
-    trace += "s";
+  bool seekSet(uint32_t at) {
+    trace += "s" + std::to_string(at);
     return fault != 2;
   }
   int read(uint8_t* data, size_t n) {
-    trace += "r";
+    trace += "r" + std::to_string(n);
     return fault == 3 ? -1 : static_cast<int>(n) - (fault == 4);
   }
   uint64_t fileSize64() {
@@ -31,7 +37,14 @@ struct HalFile {
 struct XpAppPoint {
   int x, y;
 };
+struct XpUiRect {
+  int16_t x, y, w, h;
+};
+enum Color : uint8_t { White = 1, LightGray = 5, Black = 16 };
 struct Output {
+  void maskRoundedRectOutsideCorners(int, int, int, int, int radius, Color color) {
+    printf("mask %d %d ", radius, color);
+  }
   void fillPolygon(const int* xs, const int* ys, int n, bool ink) {
     for (int i = 0; i < n; ++i) printf("%d %d ", xs[i], ys[i]);
     printf("%d\n", ink);
@@ -40,16 +53,62 @@ struct Output {
 static Output output;
 static Output* target = &output;
 
+static Output& renderer = output;
+HalFile current;
+HalFile::~HalFile() {
+  if (this != &current) current.trace = trace;
+}
+using XpAppBookKind = uint8_t;
+enum { XP_APP_BOOK_REFLOWABLE, XP_APP_BOOK_XTC };
+struct XpAppText {
+  const uint8_t* data;
+  size_t len;
+};
+static std::string owned(XpAppText t) { return {reinterpret_cast<const char*>(t.data), t.len}; }
+struct Epub {};
+struct Xtc {};
+struct BookReader {
+  template <typename T>
+  BookReader(std::in_place_type_t<T>, std::string path, const char* cache) {
+    printf("%s %s %s ", std::is_same_v<T, Epub> ? "epub" : "xtc", path.c_str(), cache);
+  }
+};
+template <typename T, typename... Args>
+auto makeUniqueNoThrow(Args&&... args) {
+  if (current.fault == 5) return std::unique_ptr<T>();
+  return std::make_unique<T>(std::forward<Args>(args)...);
+}
+namespace library {
+enum class ClixValidity : uint8_t {};
+int clixValidityName(ClixValidity value) { return static_cast<int>(value); }
+}  // namespace library
+#define LOG_INF(tag, msg, code) printf("reject %d ", code)
+extern "C" void* xp_home_index() { return new HalFile(current); }
+extern "C" void report(uint64_t size, bool ok) {
+  printf("%llu %d %s ", static_cast<unsigned long long>(size), ok, current.trace.c_str());
+}
+extern "C" void release_book(void* book) { delete static_cast<BookReader*>(book); }
+extern "C" void probe(XpUiRect, uint8_t);
 // ORIGINALS
 
-int main() {
+int main(int argc, char**) {
   int x, y, w, h, paint, fault;
   while (scanf("%d%d%d%d%d%d", &x, &y, &w, &h, &paint, &fault) == 6) {
-    HalFile file{fault, {}};
+    current.fault = fault;
+    current.trace.clear();
+    XpUiRect rect{int16_t(x), int16_t(y), int16_t(w), int16_t(h)};
+    if (argc > 1) {
+      probe(rect, paint);
+      continue;
+    }
+    auto file = new HalFile(current);
     uint8_t bytes[64]{};
-    const auto size = library_count(&file, bytes);
-    const auto ok = library_row(&file, w, bytes, paint % 65);
-    printf("%llu %d %s ", static_cast<unsigned long long>(size), ok, file.trace.c_str());
+    const auto size = library_count(file, bytes);
+    const auto ok = library_row(file, w, bytes, paint % 65);
+    library_close(file, paint);
+    report(size, ok);
+    delete static_cast<BookReader*>(book_open(paint, {reinterpret_cast<const uint8_t*>("/book"), 5}));
+    rounded_mask(rect, 18, 2);
     XpAppPoint points[] = {{x, y}, {x + w, y}, {x + w, y + h}, {x + w / 2, y + h - h / 3}, {x, y + h}};
     polygon_draw(points, 5, paint == 1);
   }

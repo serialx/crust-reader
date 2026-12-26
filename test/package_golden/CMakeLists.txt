@@ -45,8 +45,8 @@ add_executable(TocBoundaryTest TocBoundaryTest.cpp
 get_target_property(PACKAGE_INCLUDES PackageOracle INCLUDE_DIRECTORIES)
 target_include_directories(TocBoundaryTest PRIVATE ${PACKAGE_INCLUDES}
   ${REPO_ROOT}/rust/crates/xp-ffi/include)
-add_dependencies(TocBoundaryTest xp_ffi_host_build)
-target_link_libraries(TocBoundaryTest PRIVATE ${XP_FFI_HOST_ARCHIVE})
+target_link_libraries(TocBoundaryTest PRIVATE xp_ffi_host)
+target_compile_definitions(TocBoundaryTest PRIVATE XP_FFI_HOST_EXTERNAL_HEAP)
 add_test(NAME TocBoundaryAllocation COMMAND TocBoundaryTest ${CMAKE_CURRENT_BINARY_DIR}/toc-boundary)
 
 add_executable(PackageWriterTest PackageWriterTest.cpp)

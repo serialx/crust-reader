@@ -99,6 +99,12 @@ static void* recordAllocation(void* ptr, size_t size) {
   return ptr;
 }
 
+#ifdef XP_FFI_HOST_EXTERNAL_HEAP
+// TocBoundaryTest owns the allocator, including the Rust normalization scratch.
+extern "C" void* heap_caps_malloc(size_t, uint32_t);
+extern "C" void* heap_caps_realloc(void*, size_t, uint32_t);
+extern "C" void heap_caps_free(void*);
+#else
 extern "C" void* heap_caps_malloc(size_t size, uint32_t) {
   return refuseBlock(size) ? nullptr : recordAllocation(std::malloc(size), size);
 }
@@ -132,6 +138,8 @@ extern "C" void heap_caps_free(void* ptr) {
 #endif
   std::free(ptr);
 }
+
+#endif
 
 // Isolated ABI suites link the whole Rust archive without the C++ page sink.
 extern "C" __attribute__((weak)) void xp_ble_log(bool, const char*, ...) { std::abort(); }

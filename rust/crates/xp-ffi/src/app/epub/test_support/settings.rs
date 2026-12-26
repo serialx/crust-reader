@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): Host-only tests lend a live reader session and its byte setters for each call.
 extern crate alloc;
 
 use super::super::{abi, app_abi, state::Position, EpubSession};

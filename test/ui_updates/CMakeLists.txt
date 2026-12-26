@@ -41,6 +41,9 @@ add_test(NAME ui_updates_canvas COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SO
 add_test(NAME ui_updates_canvas_loan COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/canvas_loan.py ${XP_FFI_HOST_ARCHIVE})
 
+add_test(NAME ui_updates_owner_trace COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/trace/verify.py ${XP_FFI_HOST_ARCHIVE})
+
 add_test(NAME ReaderNativeFreeze COMMAND ${Python3_EXECUTABLE}
   ${REPO_ROOT}/test/native_freeze/freeze.py reader --archive ${XP_FFI_HOST_ARCHIVE}
   --build ${CMAKE_CURRENT_BINARY_DIR}/native-freeze)

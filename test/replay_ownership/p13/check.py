@@ -39,7 +39,7 @@ def build(work, old=False, fault=False):
             'println!("{text}"); LOG.with(|log| log.borrow_mut().push(text));')
     if not old:
         probe = probe.replace("pub mod page {", "pub mod page { pub struct Surface(pub *mut c_void);")
-        probe += '\nmod library { #[path = "../card.rs"] pub mod card; }\n'
+        probe += '\nmod library { pub mod builder { pub enum Stats {} } #[path = "../card.rs"] pub mod card; }\n'
         (work / "library").mkdir()
         probe = probe.replace('fn xp_native_details_drop(surface: Raw);','fn xp_native_details_drop(surface: Raw, taken:bool);')
         probe = probe.replace('xp_native_details_drop(self.surface);',

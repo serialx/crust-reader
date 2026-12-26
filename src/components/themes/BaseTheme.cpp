@@ -180,11 +180,6 @@ void BaseTheme::drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect) {
   }
 }
 
-void BaseTheme::logProgressBar(size_t current, size_t total) {
-  const int percent = static_cast<int>((static_cast<uint64_t>(current) * 100) / total);
-  LOG_DBG("UI", "Drawing progress bar: current=%u, total=%u, percent=%d", current, total, percent);
-}
-
 // Centre hint labels by text height, wrapping to at most two lines.
 #if !FREEINK_BAND_ONLY || XP_FBF_COMPARE || defined(XP_APP_TEST)
 void BaseTheme::drawHintLabel(const GfxRenderer& renderer, const int fontId, const char* label, const int x,

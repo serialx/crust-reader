@@ -104,7 +104,23 @@ mod app {
     }
     pub mod epub {
         pub mod book_owner {
-            pub use crate::app::scene::list::log;
+            pub mod log {
+                pub fn with_tail(
+                    epub: (),
+                    level: u8,
+                    tag: &[u8],
+                    text: core::fmt::Arguments<'_>,
+                    tail: &[u8],
+                ) {
+                    if tag == b"UI" {
+                        assert_eq!(level, 0);
+                        assert!(tail.is_empty());
+                        crate::note(text.to_string());
+                    } else {
+                        crate::app::scene::list::log::with_tail(epub, level, tag, text, tail);
+                    }
+                }
+            }
         }
         pub mod children {
             pub mod list {
@@ -320,7 +336,7 @@ fn main() {
         update.finish(raw, "FontDownload");
         assert_eq!(
             taken(),
-            format!("{LEAVES} bar window(9,0) shown(FontDownload)")
+            format!("{LEAVES} Drawing progress bar: current=0, total=100, percent=0 bar window(9,0) shown(FontDownload)")
         );
         assert_eq!((*world).current, words);
         assert_eq!(replay::previous(raw), 7);

@@ -245,7 +245,6 @@ class BaseTheme {
   static void setCheckboxRow(freeink::ui::ListItem& item, bool checked);
   static void drawCoverPlaceholder(const GfxRenderer& renderer, Rect rect);
   static constexpr int PROGRESS_LABEL_GAP = 15;
-  static void logProgressBar(size_t current, size_t total);
 
   void drawBatteryLeft(const GfxRenderer& renderer, Rect rect,
                        bool showPercentage = true) const;  // Left aligned (reader mode)

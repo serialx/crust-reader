@@ -3,11 +3,13 @@ import os
 from pathlib import Path
 import re
 import resource
+import runpy
 import signal
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import Mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -26,6 +28,25 @@ class Directory(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
+
+
+class WolfSettings(Directory):
+    def test_first_patch_is_stable_and_changed_setting_is_repaired(self):
+        settings = self.root / ".pio/libdeps/default/Arduino-wolfSSL/src/user_settings.h"
+        settings.parent.mkdir(parents=True)
+        settings.write_text("/* original */\n")
+        env = Mock()
+        env.subst.return_value = str(self.root)
+        module = runpy.run_path(str(ROOT / "scripts/patch_wolfssl.py"),
+                                init_globals={"env": env, "Import": lambda _: None})
+        first = settings.read_text()
+        self.assertEqual(first, "/* original */\n" + module["OVERRIDES"] + "\n")
+        os.utime(settings, (1, 1))
+        module["patch_user_settings"](settings)
+        self.assertEqual(settings.stat().st_mtime, 1)
+        settings.write_text(first.replace("FP_MAX_BITS 8192", "FP_MAX_BITS 32768"))
+        module["patch_user_settings"](settings)
+        self.assertEqual(settings.read_text(), first)
 
 
 class WebHeaders(Directory):

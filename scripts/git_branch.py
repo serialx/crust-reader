@@ -80,6 +80,13 @@ def get_base_version(project_dir):
     return config.get('crosspoint', 'version')
 
 
+def after_image(env, target, action):
+    if 'CRUST_CHECK_ACTIONS' in env:
+        env['CRUST_CHECK_ACTIONS'][target] = action
+    else:
+        env.AddPostAction(target, action)
+
+
 def stamp_descriptor(env, version, check=False):
     # The Arduino core caches esp_app_desc from the first SDK build. Update
     # the linked ELF before elf2image computes the image checksum and hashes.
@@ -105,7 +112,7 @@ def stamp_descriptor(env, version, check=False):
                 stream.write(b'00:00:00'.ljust(16, b'\0'))
                 stream.write(b'Jan  1 1970'.ljust(16, b'\0'))
 
-    env.AddPostAction('$BUILD_DIR/${PROGNAME}.elf', stamp)
+    after_image(env, '$BUILD_DIR/${PROGNAME}.elf', stamp)
 
 
 def loaded_digest(stream):
@@ -152,7 +159,7 @@ def hash_loaded_elf(env):
         with open(path, 'wb') as stream:
             stream.write(seal_image(image))
 
-    env.AddPostAction('$BUILD_DIR/${PROGNAME}.bin', replace)
+    after_image(env, '$BUILD_DIR/${PROGNAME}.bin', replace)
 
 
 def warn_mapped_framework(env):
@@ -191,6 +198,9 @@ def inject_version(env):
     # build_rust.py trims the Rust paths of the same profiles.
     check = env['PIOENV'] in ('default', 'ui_oracle') and os.environ.get('CRUST_CHECK_BUILD') == '1'
     if check:
+        if env['PIOENV'] == 'default':
+            # The post script installs these once the platform has named the targets.
+            env['CRUST_CHECK_ACTIONS'] = {}
         prepare_check_build(env, project_dir)
     # Only applies to development environments; release envs set the
     # version via build_flags in platformio.ini and are unaffected.

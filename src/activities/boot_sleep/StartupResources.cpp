@@ -13,9 +13,9 @@ extern "C" const char* const XP_BOOT_VERSION = CROSSPOINT_VERSION;
 extern "C" const char* const XP_BOOT_PRODUCT = CRUST_PRODUCT_NAME;
 
 struct BootMetrics {
+  // cppcheck-suppress unusedStructMember // Read by Rust through xp_boot_metrics in app/startup.rs:46-60.
   int16_t width, height, side, top, header, spacing;
 };
-
 extern "C" BootMetrics xp_boot_metrics() {
   const auto& m = UITheme::getInstance().getMetrics();
   return {static_cast<int16_t>(renderer.getScreenWidth()),

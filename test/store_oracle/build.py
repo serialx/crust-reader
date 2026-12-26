@@ -8,6 +8,9 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / 'test'))
+from rust_host import generated_i18n_headers
+
 OUT = ROOT / 'build/store_oracle'
 BASE = 'fd624d61dc3694c5e9004650f9540a8cfacf8c9a'
 SDK = '91af3399f451dc582971cf36d05b59ba607b3a84'
@@ -61,7 +64,7 @@ def build(base, candidate=False):
     run('cargo', 'build', '--locked', '-j', str(jobs), '--release', '--target-dir', target,
         '-p', 'xp-ffi', '--features', 'app-test,sd-font-catalog', cwd=base / 'rust')
     release = target / 'release'
-    i18n, = (release / 'build').glob('xp-core-*/out/I18nKeys.h')
+    i18n, = generated_i18n_headers(release)
     src = base / 'src'
     lib = base / 'lib'
     test = base / 'test'

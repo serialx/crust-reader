@@ -84,8 +84,9 @@ for path in (root / ffi / "src").rglob("*.rs"):
             src = src.replace("app::app()", "crate::app::app()").replace("crate::crate::", "crate::")
             src = src.replace("crate::app::app()", "super::super::guard::bindings()")
         if path.name == "definition_bands.rs":
-            # app-test has paint_status instead of the reader's physical facts slot.
-            call = "(leaves.status_facts)(&mut facts, crate::app::epub::abi::StatusPhase::XtcCommit);"
+            # Require the shipping sampler and battery-first phase before substituting
+            # the frozen sample that ReaderStatusReadings checks against that sampler.
+            call = "leaves.sample_status_facts(&mut facts, crate::app::epub::abi::StatusPhase::XtcCommit);"
             assert src.count(call) == 1
             src = src.replace(call, """
                 extern "C" { fn guard_definition_sample(out: *mut xp_ui::reader::status::Facts); }

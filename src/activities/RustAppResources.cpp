@@ -157,7 +157,6 @@ extern "C" void xp_home_mask(XpUiRect r, uint8_t radius, uint8_t color) {
   renderer.maskRoundedRectOutsideCorners(r.x, r.y, r.w, r.h, radius, static_cast<Color>(color));
 }
 extern "C" void xp_home_ribbon(const int* xs, const int* ys, bool ink) { renderer.fillPolygon(xs, ys, 5, ink); }
-
 extern "C" void* xp_home_parser(void** owner, const void** leaves) {
   return HomeBookStorage::xtcStorage(owner, leaves);
 }
@@ -176,6 +175,7 @@ extern "C" void* xp_home_index() {
   Storage.openFileForRead("LIBIDX", library::libraryIndexPath(), *file);
   return file.release();
 }
+// cppcheck-suppress constParameterPointer // Match Rust's *mut c_void in app/home_platform.rs:24.
 extern "C" bool xp_home_is_open(HalFile* file) { return file->isOpen(); }
 extern "C" uint64_t xp_home_size(HalFile* file) { return file->fileSize64(); }
 extern "C" bool xp_home_seek(HalFile* file, uint32_t at) { return file->seekSet(at); }

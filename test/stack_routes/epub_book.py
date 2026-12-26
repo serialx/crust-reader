@@ -4,6 +4,16 @@
 import re
 
 
+def book_drops(functions, boxed, reader, cache):
+    # The comparison link folds ReaderBook into Box. Only omit its frame
+    # when the boxed destructor itself makes the linked call to BookCache.
+    if reader in functions:
+        return [boxed, reader]
+    if not any(call["name"] == cache for call in functions[boxed]["calls"]):
+        raise ValueError(f"No linked ReaderBook drop or direct {boxed} -> {cache} call")
+    return [boxed]
+
+
 def rebind(routes, functions, leaves, attestations, blocks):
     old = "xp_core::book::load"
     if old in functions:
@@ -47,7 +57,8 @@ def rebind(routes, functions, leaves, attestations, blocks):
     if cache in chain and boxed in functions:
         i = chain.index(cache)
         if f"<{boxed}>" in blocks[chain[i - 1]]:
-            chain[i:i] = [boxed, f"core::ptr::drop_glue::<{book}ReaderBook>"]
+            reader = f"core::ptr::drop_glue::<{book}ReaderBook>"
+            chain[i:i] = book_drops(functions, boxed, reader, cache)
 
     # Reuse the verified cache destructor suffix for the warm reset.
     warm = routes["warm-owner-close-physical"]["segments"]

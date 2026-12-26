@@ -206,7 +206,7 @@ def main():
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for item in ('scripts', 'lib', 'src'):
+            for item in ('scripts', 'lib', 'src', 'test'):
                 (copied_repo / item).symlink_to(ROOT / item, target_is_directory=True)
             copied_source = copied_rust / PRODUCTION
             assert copied_source.read_text() == production
@@ -228,7 +228,7 @@ def main():
                               and row['message']['level'] == 'error']
                     assert rejected.returncode != 0 and len(errors) == 1, (mutant, rejected.returncode, errors)
                     error = errors[0]
-                    assert error['code']['code'] == 'E0505'
+                    assert (error.get('code') or {}).get('code') == 'E0505', error
                     assert error['message'] == 'cannot move out of `page` because it is borrowed'
                     spans = error['spans']
                     assert all(span['file_name'].endswith('/app/epub/render.rs') for span in spans)

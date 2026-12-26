@@ -1,7 +1,6 @@
 // Synchronous platform operations for the loop task. The HTTP connection,
 // routing, framing and request lifetime belong to the Rust session.
 #include <BoardConfig.h>
-#include <Crypto.h>
 #include <HalGPIO.h>
 #include <HalMemory.h>
 #include <HalStorage.h>
@@ -14,6 +13,7 @@
 #include <Util.h>
 #include <VectorFontSupport.h>
 #include <WiFi.h>
+// WolfsslCrypto.h includes the SDK's local Crypto.h. An angle include can pick BLE Mesh's crypto.h.
 #include <WolfsslCrypto.h>
 #include <base64.h>
 #include <esp_efuse.h>

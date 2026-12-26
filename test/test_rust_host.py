@@ -7,7 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest import mock
 
-from rust_host import cxx_command, rustc_cxx_link_args
+from rust_host import cxx_command, generated_i18n_directory, rustc_cxx_link_args
 
 # A driver that adds its own C++ library, as real ones do, unless -nodefaultlibs stops it.
 # It fails like a linker with undefined symbols when that library is missing.
@@ -33,6 +33,41 @@ HOSTS = {
     'Linux GCC': ('g++', 'stdc++', '', 'stdc++'),
     'Linux clang with libc++': ('clang++', 'stdc++', '-stdlib=libc++', 'c++'),
 }
+
+
+class GeneratedHeaders(unittest.TestCase):
+    def test_archive_layouts_and_conflicts(self):
+        with TemporaryDirectory() as work:
+            release = Path(work).resolve()
+            archive = release / 'libxp_ffi.a'
+            output = release / 'published/I18nKeys.h'
+            script = Path(__file__).parent / 'cmake/generated_i18n.cmake'
+
+            def publish():
+                return subprocess.run(['cmake', f'-DARCHIVE={archive}', f'-DOUTPUT={output}', '-P', script],
+                                      capture_output=True, text=True)
+
+            with self.assertRaisesRegex(AssertionError, 'missing generated'):
+                generated_i18n_directory(archive)
+            self.assertNotEqual(publish().returncode, 0)
+            for layout in ('xp-core-abc', 'xp-core/def'):
+                header = release / 'build' / layout / 'out/I18nKeys.h'
+                header.parent.mkdir(parents=True)
+                header.write_bytes(b'ids')
+                self.assertEqual(generated_i18n_directory(archive), header.parent)
+                result = publish()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(output.read_bytes(), b'ids')
+                header.unlink()
+                output.unlink()
+            header.write_bytes(b'first')
+            (release / 'build/xp-core-abc/out/I18nKeys.h').write_bytes(b'second')
+            with self.assertRaisesRegex(AssertionError, 'conflicting generated'):
+                generated_i18n_directory(archive)
+            rejected = publish()
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn('conflicting generated', rejected.stderr)
+            self.assertFalse(output.exists())
 
 
 class RustHostLink(unittest.TestCase):

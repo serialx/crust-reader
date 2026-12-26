@@ -140,6 +140,12 @@ mod app {
     pub struct Epub {
         pub log: unsafe fn(u8, abi::Text, abi::Text),
     }
+    impl Epub {
+        pub unsafe fn log_line(&self, severity: u8, origin: abi::Text, text: abi::Text) {
+            // SAFETY: the installed probe reads both borrowed spans synchronously.
+            unsafe { (self.log)(severity, origin, text) }
+        }
+    }
     pub struct App {
         pub resources: &'static Resources,
         pub epub: &'static Epub,

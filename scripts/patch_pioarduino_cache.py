@@ -108,6 +108,11 @@ target_sdkconfig = framework_libs / chip_variant / "sdkconfig"
 original_sdkconfig = framework_libs / chip_variant / "sdkconfig.orig"
 request_file = framework_libs / chip_variant / "sdkconfig.crosspoint"
 
+# PioArduino links the rebuilt IDF archives by name. Without an explicit
+# dependency SCons can restore an ELF linked against the previous SDK.
+if mcu == "esp32c3" and cache_request:
+    env.Depends("$BUILD_DIR/${PROGNAME}.elf", env.Value(cache_request))
+
 rebuild = bool(requested.strip())
 if original_sdkconfig.is_file():
     cached_request = (

@@ -2,7 +2,6 @@
 
 import json
 import re
-import subprocess
 
 import linked
 import popup_layer as popups
@@ -160,24 +159,16 @@ def route_dialog(steps, at, one, blocks):
                      "<xp_ffi::text_run::Run>::paint_styled"]
 
 
-def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction_edge, options):
+def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction_edge, locations):
     # Resolve the actual physical frame and preserve the source-selected native transition binding.
     install = "<xp_ui::app::Application<xp_ffi::app::Owner>>::install::<xp_ffi::app::App>"
     drain = install.replace("::install::", "::drain::")
     if install not in by_name:
         enter = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::enter"
         (call,) = [x for x in by_name[drain]["calls"] if x["name"] == enter]
-        inlining = subprocess.check_output(
-            [
-                options.tool_prefix + "addr2line",
-                "-iCf",
-                "-e",
-                options.elf,
-                hex(int(call["pc"], 16) - 4),
-                "0x" + call["pc"],
-            ],
-            text=True,
-        )
+        sites = [f"{int(call['pc'], 16) - 4:x}", call["pc"]]
+        frames = locations.lookup(sites)
+        inlining = "".join(f"{name}\n{line}\n" for chain in frames.values() for name, line in chain)
         assert install in inlining and drain in inlining, inlining
         proof["inlined_install"] = {
             "dwarf": inlining,
@@ -220,7 +211,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             target = address
             via = f"direct callback address {address:x} in a3"
         else:
-            elf = options.elf.read_bytes()
+            elf = locations.elf.read_bytes()
             off = struct.unpack_from("<I", elf, 28)[0]
             size, num = struct.unpack_from("<HH", elf, 42)
             offsets = [
@@ -480,7 +471,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
         scene = "xp_ffi::app::scene::paint"
         caller = old_overlay if old_overlay in by_name else owner + "::render"
         address = overlay_callback_address(blocks[caller], new_overlay)
-        image = options.elf.read_bytes()
+        image = locations.elf.read_bytes()
         (phoff,) = unpack_from("<I", image, 28)
         size, count = unpack_from("<HH", image, 42)
         (file_offset,) = (
@@ -729,9 +720,8 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
         fetch = "<xp_core::sdfont::pool::Cache>::fetch_advances"
         if fetch not in by_name:
             sites = re.findall(r"^([0-9a-f]+):[^\n]*\bjalr\s+\w+$", blocks[prepare], re.M)
-            dwarf = subprocess.check_output(
-                [options.tool_prefix + "addr2line", "-aiCf", "-e", options.elf, *sites], text=True
-            )
+            dwarf = "".join(f"0x{pc}\n" + "".join(f"{name}\n{line}\n" for name, line in chain)
+                            for pc, chain in locations.lookup(sites).items())
             for target, method in sd_callbacks(dwarf, sites, prepare, fetch).items():
                 old, = [e for e in att["edges"] if e["caller"] == fetch and e["callee"] == target]
                 att["edges"].append(dict(old, caller=prepare, via=fetch, mechanism=old["mechanism"] + method))

@@ -5,7 +5,7 @@ from functools import cache
 import json
 from pathlib import Path
 import re
-import subprocess
+from inline_sites import Reader
 import sys
 
 from graph_inventory import graph, reachable
@@ -85,16 +85,14 @@ def targets(slots, kind):
     return names
 
 
-def indirect_sites(blocks, elf, prefix):
+def indirect_sites(blocks, locations):
     # Include register tails. A resolved AUIPC pair has an address annotation.
     pcs = {m[1]: n for n, body in blocks.items()
            for m in re.finditer(r"^([0-9a-f]+):\s+\w+\s+(?:jalr|jr)\s+\w+$", body, re.M)}
-    output = subprocess.check_output([prefix + "addr2line", "-aifC", "-e", elf],
-                                     input="".join(f"0x{pc}\n" for pc in pcs), text=True)
     traces = defaultdict(list)
-    for pc, trace in re.findall(r"^0x(\w+)\n([\s\S]*?)(?=^0x|\Z)", output, re.M):
-        lines = trace.strip().splitlines()
-        traces[pcs[pc]].append((pc, lines[::2], lines[1::2]))
+    for pc, chain in locations.lookup(pcs).items():
+        names, lines = zip(*chain)
+        traces[pcs[pc]].append((pc, list(names), list(lines)))
     return traces
 
 
@@ -641,7 +639,7 @@ def function_references(functions, blocks, symbols):
             for name, body in blocks.items()}
 
 
-def qualify(out, prefix, native=False, in_memory=False):
+def qualify(out, prefix, native=False, in_memory=False, locations=None):
     """Measure every stored replay. An in-memory run leaves out font files and Indic shaping."""
     work = out / "stack/candidate/default"
     data = json.loads((out / "simple-screen-stack.json").read_bytes())
@@ -683,7 +681,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         receipts |= joined_bindings(functions, blocks, (work / "firmware.elf").read_bytes())
         if rust_lists:
             receipts[list_frame.OWNER] = list_frame.check_table(functions, blocks, (work / "firmware.elf").read_bytes())
-    traces = indirect_sites(blocks, work / "firmware.elf", prefix)
+    traces = indirect_sites(blocks, locations or Reader(work / "firmware.elf", prefix))
     # The end of a book is refreshed with the display operation of the reader, below.
     ends = {n for n in rust_lists if n.endswith(("::present_end", "::render_end"))}
     list_refreshers = list_frame.refreshers(rust_lists - ends, direct, traces) | ends

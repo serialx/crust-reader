@@ -574,7 +574,8 @@ import xp_exchange_read_at # Synchronous SDK HTTP, credential store and native H
 import xp_exchange_close # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_exchange_mac # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_exchange_time # Synchronous SDK HTTP, credential store and native HAL leaves.
-import xp_exchange_clock # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_clock # Lend the HalClock state for one synchronous RTC read.
+callback xp_exchange_clock # HalClock::readContext fills caller-owned services with native RTC and millis functions. No Rust targets or retained services.
 import xp_exchange_age # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_exchange_percentage # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_exchange_set_document # Synchronous SDK HTTP, credential store and native HAL leaves.

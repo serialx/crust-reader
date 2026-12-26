@@ -15,10 +15,26 @@ from extract import definition
 
 # Exercise the caller as well as the generic sampler. Bypassing the reader
 # wrapper previously produced a zero battery only in the definition header.
-header = definition((reader / "children/definition_bands.rs").read_text(),
-                    "pub(super) unsafe fn sample(&mut self, leaves: &XpEpubLeaves")
+page = (reader / "children/definition_bands.rs").read_text()
+transfer = definition((reader / "children/lookup_bands.rs").read_text(), "unsafe fn transfer(")
+hardware = (root / "src/activities/reader/RustEpubResources.cpp").read_text()
+header = definition(page, "pub(super) unsafe fn sample(&mut self, leaves: &XpEpubLeaves")
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp)
+    signatures = ("bool xp_reader_format_clock(", "uint16_t xp_reader_battery(", "bool xp_reader_charging(")
+    wrappers = [definition(hardware, 'extern "C" ' + signature) for signature in signatures]
+    (path / "reader_hal.inc").write_text("\n".join(wrappers))
+    # Exercise the two distinct publication points. Back is set even if
+    # preparation fails. The scene is published only in the transfer commit.
+    prepare = definition(page, "unsafe fn prepare_input(")
+    start = prepare.index("let measured = native.prepare")
+    measure = prepare[start:prepare.index("if body.data.is_null()", start)]
+    present = definition(page, "unsafe fn present_page(")
+    commit = present[present.index("transfer("):present.index("let sample = Sample")]
+    (path / "measured.rs").write_text("{\n" + measure + "}\n")
+    (path / "commit.rs").write_text("{\n" + commit.replace("&mut frame,", "frame,") + "}\n")
+    (path / "transfer.rs").write_text(transfer)
+    (path / "definition_events.rs").write_text((here / "definition_events.rs").read_text())
     source = path / "sample.rs"
     source.write_text('''
 #![allow(unused, dead_code)]
@@ -36,9 +52,20 @@ mod app {
         }
     }
     #[path = "MODULE"] mod readings;
-    pub mod epub { pub mod abi { pub use super::super::abi::StatusPhase; } }
+    pub mod epub {
+        pub mod abi { pub use super::super::abi::StatusPhase; }
+        pub mod band_geometry {
+            pub struct BandGeometry { pub width: usize, pub stride: usize }
+            impl BandGeometry {
+                pub fn current() -> Self { Self { width: 528, stride: 66 } }
+                pub fn first(&self) -> usize { 0 }
+                pub fn first_rows(&self) -> usize { super::super::ROWS }
+            }
+        }
+        pub mod render_resources { pub mod renderer { pub fn source_lost() -> ! { unreachable!() } } }
+    }
     use abi::*;
-    struct Buffer;
+    include!("definition_events.rs");
     struct Style { clock: bool, twelve_hour: bool }
     struct Header { style: Style, percent: u16, charging: bool, clock: [u8; 9], paints: usize }
     impl Header {
@@ -69,6 +96,6 @@ mod app {
     archive = path / "sample.a"
     subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "--cfg",
                     'feature="display-uc8253"', str(source), "-o", str(archive)], check=True)
-    subprocess.run(["c++", "-std=c++20", "-I" + str(crates / "xp-ffi/include"),
+    subprocess.run(["c++", "-std=c++20", "-I" + str(path), "-I" + str(crates / "xp-ffi/include"),
                     str(here / "status_readings.cpp"), str(archive), "-o", str(path / "check")], check=True)
     subprocess.run([str(path / "check")], check=True)

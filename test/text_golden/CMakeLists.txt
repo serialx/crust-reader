@@ -376,6 +376,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/draw_methods.inc ${CMAKE_C
     ${REPO_ROOT}/src/components/ListLeaves.cpp VERBATIM)
 target_sources(FrontPixels PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/draw_methods.inc)
 add_test(NAME DrawFacts COMMAND FrontPixels facts)
+add_test(NAME DrawInputs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/draw_inputs/check.py)
 add_test(NAME DrawGeometry COMMAND FrontPixels geometry)
 
 if(COMMAND xp_test_lanes)

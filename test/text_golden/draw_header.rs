@@ -30,13 +30,19 @@ unsafe extern "C" fn draw_header(
     rect: Rect,
     title: *const u8,
     library: bool,
+    supplied: bool,
+    controls: &mut [Rect; 3],
 ) -> bool {
     let cmd = Command {
         rect,
-        style: 1,
+        style: if supplied { 7 } else { 1 },
         ..Default::default()
     };
-    let mut reading = None;
+    let mut reading = supplied.then_some(HeaderSample {
+        percentage: 42,
+        charging: 0,
+        clock: *b"09:55\0\0\0\0\0",
+    });
     let mut hits = HeaderHits {
         controls: Default::default(),
         count: 0,
@@ -57,6 +63,29 @@ unsafe extern "C" fn draw_header(
             source,
         ) {
             return false;
+        }
+        if library {
+            let sample = reading.as_ref().unwrap();
+            assert_eq!(sample.percentage, if supplied { 42 } else { 63 });
+            assert_eq!(
+                &sample.clock[..5],
+                if supplied { b"09:55" } else { b"12:34" }
+            );
+            if first {
+                assert_eq!(hits.count, if supplied { 3 } else { 1 });
+                for ((slot, action), out) in hits.controls[..hits.count as usize]
+                    .iter()
+                    .zip([6, 4, 5])
+                    .zip(controls.iter_mut())
+                {
+                    assert_eq!(slot.action, action);
+                    *out = slot.rect;
+                }
+                // A second recording must leave the first pass in charge.
+                hits.count = 0;
+            } else {
+                assert_eq!(hits.count, 0);
+            }
         }
     }
     xp_ui_plan_ready(&*plan)

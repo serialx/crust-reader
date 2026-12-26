@@ -1,0 +1,90 @@
+"""Compare the J5G drawing callbacks and their physical reads with the current ones."""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+here = Path(__file__).resolve().parent
+tests = here.parents[1]
+root = tests.parent
+sys.path[:0] = [str(tests), str(tests / "reader_lifecycle")]
+from theme_oracle import theme
+from test_popup_resource import definition, native_leaf
+
+
+def native():
+    activities = root / "src/activities"
+    components = root / "src/components"
+    app = (activities / "RustAppResources.cpp").read_text()
+    child = (activities / "reader/RustReaderDrawing.cpp").read_text()
+    lookup = (activities / "reader/RustReaderLookup.cpp").read_text()
+    keyboard = (activities / "util/KeyboardEntryActivity.cpp").read_text()
+    library = (activities / "library/LibraryPhysical.cpp").read_text()
+    transfer = (components / "TransferPresentation.cpp").read_text()
+    preview = (components / "StatusPreviewBands.cpp").read_text()
+    leaves = (components / "ListLeaves.cpp").read_text()
+    return "\n\n".join([
+        definition(child, "void sampleUtilityFacts("),
+        definition(child, "void sampleReaderChildTheme("),
+        *["auto " + name + " = " + native_leaf(app, name) + ";"
+          for name in ("theme_snapshot", "language", "popup_facts")],
+        definition(app, "static void sampleButtonHints("),
+        definition(lookup, "void popupLayout("),
+        "struct KeyboardEntryActivity { static XpUiKeyboardViewLayout viewLayout(); };",
+        definition(keyboard, "XpUiKeyboardViewLayout KeyboardEntryActivity::viewLayout("),
+        definition(keyboard, "void xp_keyboard_snapshot("),
+        definition(keyboard, "bool xp_keyboard_rounded("),
+        definition(keyboard, "int16_t xp_keyboard_sides("),
+        definition(library, "static int bottomCornerClearance("),
+        "auto refresh = " + definition(library, "[](int16_t height)") + ";",
+        "auto tabs = " + definition(library, "[](XpUiLibraryLayout* out)") + ";",
+        "auto counter = " + definition(library, "[](char* out, const char* format") + ";",
+        definition(transfer, "uint8_t xp_transfer_layout("),
+        definition(preview, "int32_t xp_native_preview_hints("),
+        definition(preview, "void xp_native_preview_sample("),
+        definition(leaves, "uint8_t xp_native_list_style("),
+        definition(leaves, "void xp_native_list_status("),
+        definition(leaves, "void xp_native_list_map_labels("),
+    ])
+
+
+def physical():
+    # The safe rectangles and the label permutation have their own owners.
+    # Keep their implementations common to both invocations.
+    base = theme("BaseTheme.h")
+    ui = (root / "src/components/UITheme.cpp").read_text()
+    buttons = (root / "src/MappedInputManager.cpp").read_text()
+    metrics = [definition(base, "struct " + name + " {") + ";"
+               for name in ("Rect", "HeaderSample", "ThemeMetrics")]
+    for name, file in [("Base", "BaseTheme.h"), ("Lyra", "lyra/LyraTheme.h"),
+                       ("Lyra3Covers", "lyra/Lyra3CoversTheme.h"),
+                       ("RoundedRaff", "roundedraff/RoundedRaffTheme.h")]:
+        metrics.append(definition(theme(file), "namespace " + name + "Metrics {"))
+    board = [definition(ui, "Rect UITheme::" + name + "(")
+             for name in ("getContentArea", "getScreenSafeArea")]
+    if "installed_theme::guides" in board[1]:
+        installed = (root / "src/components/themes/Installed.h").read_text()
+        metrics.append(definition(installed, "namespace installed_theme {"))
+    board += [definition(buttons, sig) for sig in (
+        "bool MappedInputManager::isNavDirectionSwapped(",
+        "MappedInputManager::Labels MappedInputManager::mapLabels(",
+        "MappedInputManager::Labels MappedInputManager::mapFrontLabels(",
+        "std::array<uint8_t, 4> MappedInputManager::frontButtonsInPhysicalOrder(")]
+    return "\n".join(metrics), "\n".join(board)
+
+
+def run():
+    with tempfile.TemporaryDirectory() as directory:
+        out = Path(directory)
+        metrics, board = physical()
+        (out / "metrics.inc").write_text(metrics)
+        (out / "board.inc").write_text(board)
+        (out / "live.inc").write_text(native())
+        subprocess.run(["c++", "-std=c++20", "-I" + str(root / "rust/crates/xp-ffi/include"),
+                        "-I" + str(root / "src/components"), "-I" + str(out),
+                        str(here / "Samples.cpp"), "-o", str(out / "samples")], check=True)
+        subprocess.run([str(out / "samples")], check=True)
+
+
+if __name__ == "__main__":
+    run()

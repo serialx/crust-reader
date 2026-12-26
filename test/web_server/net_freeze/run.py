@@ -35,7 +35,7 @@ def physical():
         between(web, "int32_t xp_web_decode(", "void xp_web_relay_prepare("),
         between(web, "void xp_web_crypto_init(", "void xp_web_fetch_prepare("),
         between(web, "size_t xp_web_ip(", "uint32_t xp_web_radio_mode("),
-        between(web, "bool xp_web_sample_back(", "XpWebText xp_web_version("),
+        'extern "C" ' + between(web, "bool xp_web_sample_back(", "XpWebText xp_web_version("),
     ]
     # Keep the picker table's native lambdas, including both status branches.
     join = between(picker, "[](const char* ssid,", "},\n") + "}"
@@ -64,16 +64,53 @@ def planted(source):
     setup = between(source, "WiFi.persistent(false);", "WiFi.disconnect(")
     source = change(source, setup, "WiFi.mode(WIFI_STA); WiFi.persistent(false); ")
     source = change(source, "IPAddress ip = WiFi.localIP();", "IPAddress ip = WiFi.softAPIP();")
-    held = between(source, "if (mappedInputManager.isPressed(", "\n")
-    pressed = between(source, "if (mappedInputManager.wasPressed(", "\n")
-    return change(source, held + "\n  " + pressed, pressed + "\n  " + held)
+    return source
 
 
-def capture(work, code, archive):
+def sampler(work, faulty):
+    # INPUT2 split the sampler. Keep the live Rust ordering and stub only its frame reads.
+    app = ROOT / "rust/crates/xp-ffi/src/app"
+    src = between((app / "web_services.rs").read_text(), "unsafe fn back(", "/// The Home gesture")
+    if faulty:
+        held = between(src, "    if buttons::held", "    if buttons::edge")
+        pressed = between(src, "    if buttons::edge", "    xp_web_sample_back")
+        src = change(src, held + pressed, pressed + held)
+    model = (ROOT / "rust/crates/xp-ui/src/model.rs").read_text()
+    fields = between(model, "#[repr(C)]", "pub const CONFIRM")
+    buttons = (app / "buttons.rs").read_text()
+    code = r"""
+#![no_std]
+mod xp_ui { pub mod model { FIELDS } }
+mod buttons {
+    KEYS
+    unsafe extern "C" {
+        pub safe fn held(key: u8) -> bool;
+        pub safe fn edge(key: u8, kind: u8, home: u8) -> bool;
+    }
+}
+unsafe extern "C" {
+    fn xp_web_sample_back(home: u8) -> bool;
+    fn home_action() -> u8;
+}
+SAMPLER
+#[no_mangle]
+pub unsafe extern "C" fn sample(input: &mut xp_ui::model::Input) -> bool { back(input) }
+"""
+    keys = "\n".join(line for line in buttons.splitlines()
+                      if line.startswith(("pub(crate) const BACK:", "pub(crate) const PRESS:")))
+    path = work / "input.rs"
+    path.write_text(code.replace("FIELDS", fields).replace("KEYS", keys).replace("SAMPLER", src))
+    obj = work / "input.o"
+    subprocess.run(["rustc", "--edition=2021", "--crate-type=lib", "--emit=obj", "-O",
+                    "-Cpanic=abort", path, "-o", obj], check=True)
+    return obj
+
+
+def capture(work, code, archive, faulty=False):
     (work / "Native.inc").write_text(code)
     binary = work / "probe"
     subprocess.run([*cxx_command(), "-std=c++20", "-O1", "-UNDEBUG", "-I", ROOT,
-                    "-I", work, HERE / "Probe.cpp", *rust_link_flags(archive), "-o", binary], check=True)
+                    "-I", work, HERE / "Probe.cpp", sampler(work, faulty), *rust_link_flags(archive), "-o", binary], check=True)
     return subprocess.check_output([binary], text=True).splitlines()
 
 
@@ -107,7 +144,7 @@ def main():
             raise SystemExit(mismatch)
         print(f"{len(expected)} ordered transcripts equal")
         if args.faults:
-            wrong = capture(Path(tmp), planted(code), args.archive)
+            wrong = capture(Path(tmp), planted(code), args.archive, faulty=True)
             if len(wrong) != len(expected):
                 raise SystemExit("fault run lost cases")
             # Each witness is affected by only one edit in the second build.

@@ -568,6 +568,7 @@ for name, row in spec["routes"].items():
                 "xp_clippings_p18_prepare_sync",
                 "xp_clippings_p18_unload",
             )
+            and caller in by_name
             and not any(e["name"] == callee for e in by_name[caller]["calls"])
         ):
             (via,) = {
@@ -1337,7 +1338,7 @@ if slot_drop not in by_name:
 rebind_dialog(spec, by_name, blocks, att, attestations, proof, instruction_edge)
 dialog_lifetimes(spec["routes"], blocks, proof, call_edge)
 if "xp_store_output_finish" in by_name:
-    proof["file operations"] = file_operations(spec, instruction_edge)
+    proof["file operations"] = file_operations(spec, instruction_edge, by_name, blocks, att["edges"])
     writer, = [n for n in by_name if n.startswith("PersistableStoreBase::writeDocToFile(")]
     for label, route in spec["routes"].items():
         chain = route["segments"]

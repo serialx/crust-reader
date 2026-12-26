@@ -419,10 +419,9 @@
     ]
   },
   "<xp_ffi::app::epub::children::clip::Clip>::apply": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/clip.rs, XP_CLIP_SELECTION.low_memory and error",
+    "source": "rust/crates/xp-ffi/src/app/epub/children/selection_render/input.rs, child_selection_physical.definition.heap",
     "targets": [
-      "XP_CLIP_SELECTION::{lambda(unsigned int)#7}::_FUN(unsigned int)",
-      "XP_CLIP_SELECTION::{lambda(OptionPopup*, char const*, char const, bool*)#6}::_FUN(OptionPopup, char const, char const, char const*)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpEpubHeap*)#2}::_FUN(XpEpubHeap*)"
     ]
   },
   "<xp_ffi::app::epub::children::clip::Clip>::input": {
@@ -720,10 +719,9 @@
     ]
   },
   "xp_ffi::app::epub::children::selection_render::render": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/selection_render.rs, XpEpubLeaves.log and XP_CLIP_SELECTION.forget",
+    "source": "rust/crates/xp-ffi/src/app/epub/children/selection_render.rs, XpEpubLeaves.log",
     "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)",
-      "XP_CLIP_SELECTION::{lambda(void const*)#1}::_FUN(void const)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
     ]
   },
   "xp_ffi::app::scene::overlay::above": {
@@ -1355,35 +1353,35 @@
       "<xp_ffi::page_render::images::jpeg::Probe>::operation"
     ]
   },
-  "xp_clipping_json_page": {
+  "xp_ffi::app::clippings_wire::page": {
     "source": "rust/crates/xp-ffi/src/app/clippings/facade.rs:29",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#1}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#3}::_FUN()"
     ]
   },
-  "xp_clippings_p18_finish_uploads": {
+  "xp_ffi::app::clippings_facade::transfer::finish_uploads": {
     "source": "rust/crates/xp-ffi/src/app/clippings/facade.rs:29",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#1}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#3}::_FUN()"
     ]
   },
-  "xp_clippings_p18_load": {
+  "xp_ffi::app::clippings_facade::transfer::load": {
     "source": "rust/crates/xp-ffi/src/app/clippings/facade.rs:29",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#1}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#3}::_FUN()"
     ]
   },
-  "xp_clippings_p18_prepare_sync": {
+  "xp_ffi::app::clippings_facade::transfer::prepare_sync": {
     "source": "rust/crates/xp-ffi/src/app/clippings/facade.rs:29",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#1}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#3}::_FUN()"
     ]
   },
-  "xp_clippings_p18_unload": {
+  "xp_ffi::app::clippings_facade::transfer::unload": {
     "source": "rust/crates/xp-ffi/src/app/clippings/facade.rs:29",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#1}::_FUN()",
@@ -1529,7 +1527,7 @@
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(void*, unsigned char*, unsigned long)#1}::_FUN(void*, unsigned char*, unsigned long)"
     ]
   },
-  "xp_ffi::app::clippings_facade::with::<bool, xp_ffi::app::clippings_wire::xp_clipping_json_page::{closure#1}>": {
+  "xp_ffi::app::clippings_facade::with::<bool, xp_ffi::app::clippings_wire::page::{closure#0}>": {
     "source": "rust/crates/xp-ffi/src/app/clippings/facade.rs:29",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#1}::_FUN()",

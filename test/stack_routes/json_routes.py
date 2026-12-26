@@ -3,12 +3,15 @@ import re
 
 
 def clipping_page(spec, frames, blocks, edges, instruction):
-    page = 'xp_clipping_json_page'
+    page = 'xp_ffi::app::clippings_wire::page'
     if page not in frames:
         return {}
-    guards_found = [name for name in frames if 'clippings_facade::with::' in name and '::xp_clipping_json_page::' in name]
+    guards_found = [name for name in frames if 'clippings_facade::with::' in name and 'clippings_wire::page::' in name]
     guard, = guards_found or [page]
-    apply, = [name for name in frames if 'clippings::Store<' in name and name.endswith('>>::apply_remote')]
+    # With the host-only facade gone, the page parser may be the sole caller
+    # and inline apply_remote. Verify its outgoing edges from the linked body.
+    store, = [n.removesuffix('rewrite') for n in frames if 'clippings::Store<' in n and n.endswith('>>::rewrite')]
+    apply = store + 'apply_remote'
     old = 'xp_clippings_p18_apply_remote'
     guards = {edge['callee']: edge for edge in edges if edge['caller'] == old}
     assert len(guards) == 2
@@ -28,13 +31,13 @@ def clipping_page(spec, frames, blocks, edges, instruction):
         assert chain[i - 1].startswith('ClippingStoreFacade::applyRemote(')
         tail = chain[i + 1:i + 2]
         path = [chain[i - 2], page, *guards_found]
-        if not tail or tail[0] not in guards:
+        if apply in frames and (not tail or tail[0] not in guards):
             path.append(apply)
         receipt[label] = [instruction(a, b) for a, b in zip(path, path[1:])]
         if tail and tail[0] not in guards:
-            error = apply.removesuffix("apply_remote") + "error"
+            error = store + "error"
             if tail[0].endswith("::log") and error in frames:
-                receipt[label].append(instruction(apply, error))
+                receipt[label].append(instruction(path[-1], error))
                 path.append(error)
             receipt[label].append(instruction(path[-1], tail[0]))
         chain[i - 1:i + 1] = path[1:]
@@ -115,8 +118,21 @@ def bookmark_codec(spec, frames, instruction):
     return receipt
 
 
-def file_operations(spec, instruction):
+def file_operations(spec, instruction, frames, blocks, edges):
     receipt = {}
+    module = 'xp_ffi::app::clippings_facade::transfer::'
+    transfer = '<' + module + 'client::Transfer>::'
+    # The typed store operations take the same render guard as the old C entry points.
+    for prior in tuple(edges):
+        old = prior['caller']
+        if not old.startswith('xp_clippings_p18_') or old.endswith('apply_remote'):
+            continue
+        caller = module + old.removeprefix('xp_clippings_p18_')
+        offset = 132 if 'lambda()#3' in prior['callee'] else 108
+        witness = re.search(rf'lw\s+(\w+),{offset}\(\w+\)\n[^\n]*\bjalr\s+\1\b', blocks[caller])
+        assert witness, (caller, offset)
+        edges.append(dict(prior, caller=caller, mechanism=witness[0]))
+
     for label, row in spec['routes'].items():
         steps = row['segments']
         if label.startswith(('sync-enter-xp_clippings_p18_', 'sync-wifi-return-xp_clippings_p18_')):
@@ -126,15 +142,23 @@ def file_operations(spec, instruction):
             assert steps[i - 1].startswith(('clippingSync::run(', 'syncEngine::syncExtensions('))
             steps[i - 1] = '<xp_ffi::app::epub::manual_sync::ManualSync>::extensions'
             path = [steps[i - 1], 'xp_sync_clippings']
+            if target not in ('xp_clippings_p18_load', 'xp_clippings_p18_unload'):
+                path.extend(n for n in (module + 'client::sync', transfer + 'run') if n in frames)
             if target == 'xp_clippings_p18_apply_remote':
                 # clipping_page verifies the rest of this path, including both render guards.
-                steps.insert(i, path[-1])
+                steps[i:i] = path[1:]
             else:
                 if target in {'xp_clippings_p18_next_deletion', 'xp_clippings_p18_finish_deletions',
                               'xp_clippings_p18_count', 'xp_clippings_p18_copy_row', 'xp_clippings_p18_read_text'}:
-                    path.append('<xp_ffi::app::clippings_facade::transfer::Transfer>::upload')
-                path.append(target)
-                steps[i:i + 1] = path[1:-1]
+                    path.append(transfer + 'upload')
+                operation = module + target.removeprefix('xp_clippings_p18_')
+                path.append(operation)
+                tail = steps[i + 2:i + 3]
+                if tail and tail[0].endswith(('>>::save', '>>::unload')) and f'<{tail[0]}>' not in blocks[operation]:
+                    via, = {e['name'] for e in frames[operation]['calls'] if '>::update::' in e['name']
+                            and f'<{tail[0]}>' in blocks[e['name']]}
+                    path.append(via)
+                steps[i:i + 2] = path[1:]
             receipt[label] = [instruction(a, b) for a, b in zip(path, path[1:])]
     return receipt
 

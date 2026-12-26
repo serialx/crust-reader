@@ -208,6 +208,9 @@ extern "C" __attribute__((weak)) const XpReaderIcons XP_READER_ICONS = {
 #ifndef XP_APP_TEST
 // Translation archives link the buffered panel, but must never drive hardware.
 extern "C" __attribute__((weak)) const void* const XP_XTC_PHYSICAL[8] = {};
+extern "C" __attribute__((weak)) const uint8_t* const XP_MODE_ICONS[5] = {};
+extern "C" __attribute__((weak)) void xp_mode_scroll(int32_t, uint16_t) { std::abort(); }
+extern "C" __attribute__((weak)) void xp_mode_scene_error(bool) { std::abort(); }
 extern "C" __attribute__((weak)) const void* const XP_STARTUP[8] = {};
 struct HostFrontlightPanel {
   void (*fields)(void*);

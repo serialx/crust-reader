@@ -21,6 +21,7 @@ mod ui {
             use crate::{model::ListState, scene::Command};
             #[derive(Default)]
             pub struct Hits;
+            #[derive(Default)]
             pub struct Layout(pub u32);
             pub trait Resources {
                 fn title(&self) -> u32;

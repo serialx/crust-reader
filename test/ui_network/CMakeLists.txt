@@ -25,6 +25,7 @@ target_link_options(NetworkUsbTarget PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LIN
 target_link_libraries(NetworkUsbTarget PRIVATE xp_ffi_host)
 add_test(NAME ui_network_usb_pixels COMMAND NetworkUsbTarget)
 
+add_test(NAME misc2_screen_glue COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/misc2/check.py)
 add_test(NAME ui_network_modes_oracle COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_modes.py)
 foreach(MODE_TEMPLATE ModesTarget)
   set(MODE_OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/${MODE_TEMPLATE}.cpp)

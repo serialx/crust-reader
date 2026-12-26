@@ -21,7 +21,7 @@ NETWORK = "xp_ffi::web::lwip::Network<" + SERVER + "routes::LoopClock>"
 SESSION = "<" + WIRE + "session::Session<" + NETWORK + ">>::"
 CONTEXT = "<" + SERVER + "Context>::"
 DISPATCH = CONTEXT + "route"
-ROWS = "XP_NETWORK_MODES_PHYSICAL::{lambda(void*)#2}::_FUN(XP_NETWORK_MODES_PHYSICAL)"
+SNAPSHOT = "<xp_ffi::app::network_modes::rows::ModeRows>::snapshot"
 
 
 def transport(method):
@@ -95,9 +95,13 @@ def rebind(work, spec, functions, blocks, att):
     assert "<" + dav + ">" in blocks[CONTEXT + "dav_services"]
     bind("xp_dav_handle", dav, "web/server/dav.rs, Context::dav_services")
     complete = "<xp_ffi::app::network_modes::NativeHost as xp_ui::network::modes_owner::Host>::complete"
-    assert "<XP_NETWORK_MODES_PHYSICAL+0x4>" in blocks[complete]
-    proof["mode"] = table(image, blocks, functions, complete, {0: ROWS})
-    bind(complete, ROWS, "app/network_modes.rs, NativeHost::complete")
+    resources = "rustAppResources(GfxRenderer&, MappedInputManager&)"
+    sample = resources + "::{lambda()#1}::_FUN()"
+    symbols = (work / "symbols.txt").read_text().splitlines()
+    slot, = [int(s.split()[0], 16) for s in symbols if s.endswith(" " + resources + "::resources")]
+    assert linked._elf_words(image, slot, 1) == [int(functions[sample]["address"], 16)]
+    proof["mode"] = dict(address=hex(slot), target=sample)
+    bind(SNAPSHOT, sample, "app/network_modes.rs, ModeRows::snapshot")
     (delete,) = [
         n
         for n in functions
@@ -143,11 +147,8 @@ def rebind(work, spec, functions, blocks, att):
             )
             chain.pop()
         elif label == "mode-result":
-            chain[chain.index(complete) + 1 :] = [
-                ROWS,
-                "NetworkModeSelectionActivity::visibleRows() const",
-                "listIconFor(UIIcon, int)",
-            ]
+            # Completion reads the value stored in the Rust menu.
+            del chain[chain.index(complete) + 1 :]
         elif (
             label.startswith("mode-")
             and "CrossPointWebServerActivity::run(unsigned char, unsigned char)"
@@ -171,18 +172,13 @@ def rebind(work, spec, functions, blocks, att):
                 ]
                 end = chain.index("heap_caps_malloc")
             elif label.startswith("mode-allocation-208"):
-                path += [
-                    "xp_mode_rows_create",
-                    "operator new(unsigned int, std::nothrow_t const&)",
-                ]
-                end = chain.index("malloc")
+                # The 2-byte Box allocation is inlined into snapshot.
+                assert "<heap_caps_malloc>" in blocks[SNAPSHOT]
+                path.append(SNAPSHOT)
+                end = chain.index("heap_caps_malloc")
             else:
                 assert label == "mode-native-constructor"
-                path += [
-                    "xp_mode_rows_create",
-                    "NetworkModeSelectionActivity::NetworkModeSelectionActivity(GfxRenderer&, MappedInputManager&)",
-                    "pthread_mutex_init",
-                ]
+                path += [SNAPSHOT, sample, "pthread_mutex_init"]
                 end = len(chain)
             chain[i:end] = path
     assert (web, modes) == (46, 5), (web, modes)

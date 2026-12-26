@@ -485,17 +485,18 @@ def qualify(spec, functions, blocks, att, work, proof):
                            int(edge["target"], 16) == int(functions[run]["address"], 16)
                            for edge in functions[load]["calls"]):
                     chain.insert(i, document + "::parse")
-        # The mode table lost its paint and result slots. Follow the remaining callbacks
-        # and charge the shared header, footer, mask and App text paths.
+        # Resolve the old mode callbacks to the shared list layout, direct logs and painter.
         for i, name in enumerate(chain):
             if not name.startswith("XP_NETWORK_MODES_PHYSICAL::"):
                 continue
             if "XpUiCommand" not in name:
                 ordinal = int(re.search(r"#(\d+)", name)[1])
-                if ordinal > 3:
-                    chain[i] = name.replace(f"#{ordinal}", f"#{ordinal - 1}")
-                    mode_slot(chain[i-1], chain[i], "XP_NETWORK_MODES_PHYSICAL", ordinal - 2,
-                              {4: 382, 5: 385}[ordinal])
+                if ordinal == 1:
+                    assert label == "mode-layout"
+                    chain[i:] = ["xp_ffi::app::settings::sample_layout", "xp_settings_shell_metrics",
+                                 "UITheme::getStatusBarHeight()"]
+                else:
+                    chain[i] = {4: "xp_mode_scroll", 5: "xp_mode_scene_error"}[ordinal]
             else:
                 assert name not in functions and chain[i+1].startswith("NetworkModeSelectionActivity::paint(")
                 target = chain[i+2]
@@ -524,9 +525,6 @@ def qualify(spec, functions, blocks, att, work, proof):
             break
         if "xp_clippings_p17_p18_delete_for_path" in chain:
             chain.insert(chain.index("xp_clippings_p17_p18_delete_for_path")+1, delete_clippings)
-        icon, rows = "listIconFor(UIIcon, int)", "NetworkModeSelectionActivity::visibleRows() const"
-        if chain[-2:] == [rows, icon] and f"<{icon}>" not in blocks[rows]:
-            chain.pop()  # The compiler inlined it into its last caller.
         # The App painter uses the same glyph walk and width engine as the native origin.
         for i, name in enumerate(chain):
             if name.startswith("GfxRenderer::uiPaint()") and "xp_ffi::app::scene::paint" in chain[:i]:
@@ -694,7 +692,7 @@ def qualify(spec, functions, blocks, att, work, proof):
                 if chain[i+1].startswith("logPrintf(") and n.startswith((
                     "UpdateUiActivity::rustResources()",  # UpdateUiActivity.cpp:512
                     "Activity::onExit()",  # Activity.cpp:12
-                    "XP_NETWORK_MODES_PHYSICAL::{lambda(long, unsigned short)",  # NetworkModeSelectionActivity.cpp:94
+                    "xp_mode_scroll",  # NetworkModeAssets.cpp
                 )):
                     assert f"<{chain[i+1]}>" not in blocks[n if n in blocks else chain[i-1]]
                     proof.setdefault("release LOG_DBG removed", {})[label] = chain[i:]

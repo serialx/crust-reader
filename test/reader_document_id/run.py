@@ -42,8 +42,6 @@ with traps.open('w') as out:
     print("""
     struct Page { XpWebText bytes, etag; const char* mime; };
     extern const Page XP_WEB_PAGES[12] = {};
-    void* xp_mode_rows_create() { std::abort(); }
-    void xp_mode_rows_destroy(void*) { std::abort(); }
     bool xp_prepare_join_network() { std::abort(); }
     uint8_t xp_transfer_layout(XpUiCalibreLayout*) { std::abort(); }
     """, file=out)

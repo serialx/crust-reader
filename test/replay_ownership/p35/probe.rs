@@ -172,12 +172,9 @@ mod app {
     }
     pub mod network_modes {
         use super::*;
+        #[derive(Clone, Copy)]
         pub struct ModeRows;
         pub struct Labels;
-        pub unsafe fn rows(network: Raw) -> ModeRows {
-            assert_eq!(network as usize, 0x77);
-            ModeRows
-        }
         impl ModeRows {
             pub fn labels(&self, _: &App) -> Labels {
                 Labels
@@ -705,8 +702,14 @@ unsafe fn menus() {
     let paint: Paint = std::mem::zeroed();
     let app = app::app().unwrap();
     let labels = [c"A", c"B", c"C", c"D", c"E", c"F"].map(|l| l.as_ptr());
-    let root = Operands { network: ptr::null_mut(), labels };
-    let network = Operands { network: 0x77 as Raw, labels: [ptr::null(); 6] };
+    let root = Operands {
+        network: None,
+        labels,
+    };
+    let network = Operands {
+        network: Some(app::network_modes::ModeRows),
+        labels: [ptr::null(); 6],
+    };
     let rows = [0x8000_0001, 21, 24, 0x8000_0002];
     let net = [1000, 1, 4, 1001];
     let scene = |commands: &'static [Command], refresh| Scene {
@@ -719,9 +722,17 @@ unsafe fn menus() {
             let used = std::slice::from_raw_parts(at, 5);
             world(|w| w.source = ptr::null());
             let shown = menu::present(app, &scene(used, Refresh::Fast), operands, (at.add(5), spare), &paint).unwrap();
-            let name = if operands.network.is_null() { "Settings root" } else { "Network modes" };
-            let cut = if operands.network.is_null() && spare > SLOTS { " cut" } else { "" };
-            let picture = if operands.network.is_null() {
+            let name = if operands.network.is_none() {
+                "Settings root"
+            } else {
+                "Network modes"
+            };
+            let cut = if operands.network.is_none() && spare > SLOTS {
+                " cut"
+            } else {
+                ""
+            };
+            let picture = if operands.network.is_none() {
                 format!("prepare Standard None|[Settings 1.0 70%{cut}]|F|icon 105 scene|(Back,Select,Up,Down)")
             } else {
                 "space 1322569422|prepare Standard None|[Transfer - 70%]|Join|icon 200|(Back,Select,Up,Down)".into()
@@ -740,7 +751,11 @@ unsafe fn menus() {
             // The battery changes. A replay repeats the shown header and has no cut.
             world(|w| w.battery = 12);
             let picture = picture.split_once("None|").unwrap().1.replace(" cut", "");
-            let space = if operands.network.is_null() { "" } else { "space 1322569422|" };
+            let space = if operands.network.is_none() {
+                ""
+            } else {
+                "space 1322569422|"
+            };
             let mut calls = 0u32;
             let context: Raw = ptr::from_mut(&mut calls).cast();
             assert!(!(source.replay)(slot, None, ptr::null_mut(), ptr::null_mut(), false));
@@ -761,15 +776,36 @@ unsafe fn menus() {
             assert!(!(source.replay)(slot, Some(visit), context, ptr::null_mut(), false) && calls == 1);
             world(|w| w.changed = false);
             log();
-            if operands.network.is_null() {
+            if operands.network.is_none() {
                 assert!(cut.is_empty() == (at.add(4 + spare).read().text_len == 0));
             } else {
                 let mut copy = commands::<5>(&net);
-                assert!(menu::freeze_network(app, menu::memo(slot), 0x77 as Raw, &copy, OUT).is_ok());
+                assert!(menu::freeze_network(
+                    app,
+                    menu::memo(slot),
+                    app::network_modes::ModeRows,
+                    &copy,
+                    OUT
+                )
+                .is_ok());
                 assert_eq!(log(), format!("{space}again Standard 9|{picture}|give 64"));
                 copy[1].generation = 2;
-                assert!(menu::freeze_network(app, menu::memo(slot), 0x77 as Raw, &copy, OUT).is_err());
-                assert!(menu::freeze_network(app, menu::memo(slot), 0x77 as Raw, &copy[..4], OUT).is_err());
+                assert!(menu::freeze_network(
+                    app,
+                    menu::memo(slot),
+                    app::network_modes::ModeRows,
+                    &copy,
+                    OUT
+                )
+                .is_err());
+                assert!(menu::freeze_network(
+                    app,
+                    menu::memo(slot),
+                    app::network_modes::ModeRows,
+                    &copy[..4],
+                    OUT
+                )
+                .is_err());
                 log();
             }
             world(|w| w.battery = 70);

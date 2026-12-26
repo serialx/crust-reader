@@ -817,10 +817,10 @@
       "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)"
     ]
   },
-  "<xp_ffi::app::network_modes::NativeHost as xp_ui::network::modes_owner::Host>::complete": {
-    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:372",
+  "<xp_ffi::app::network_modes::rows::ModeRows>::snapshot": {
+    "source": "rust/crates/xp-ffi/src/app/network_modes.rs:50",
     "targets": [
-      "XP_NETWORK_MODES_PHYSICAL::{lambda(void*)#2}::_FUN(XP_NETWORK_MODES_PHYSICAL)"
+      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda()#1}::_FUN()"
     ]
   },
   "<xp_ffi::app::settings::NativeHost as xp_ui::settings::root::Host>::log": {
@@ -968,8 +968,6 @@
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
-      "XP_NETWORK_MODES_PHYSICAL::{lambda(unsigned char)#4}::_FUN(unsigned char)",
-      "XP_NETWORK_MODES_PHYSICAL::{lambda(void*, XpUiSettingsLayout*)#1}::_FUN(void*, XpUiSettingsLayout*)",
       "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#1}::_FUN(unsigned char)",
       "xp_ui::network::modes::build"
     ]
@@ -1654,8 +1652,7 @@
     "source": "rust/crates/xp-ffi/src/app/network_modes.rs:110",
     "targets": [
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
-      "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
-      "XP_NETWORK_MODES_PHYSICAL::{lambda(long, unsigned short)#3}::_FUN(long, unsigned short)"
+      "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()"
     ]
   },
   "xp_ffi::app::settings::section::create": {

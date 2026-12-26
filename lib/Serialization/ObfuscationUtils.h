@@ -17,12 +17,6 @@
  */
 namespace obfuscation {
 
-// Stable six-byte eFuse MAC shared by the native and Rust store codecs.
-const uint8_t* getHwKey();
-
-// XOR obfuscate/deobfuscate in-place using hardware MAC key (symmetric operation)
-void xorTransform(std::string& data);
-
 // Obfuscate a plaintext string: XOR with hardware key, then base64-encode for JSON storage
 String obfuscateToBase64(std::string_view plaintext);
 

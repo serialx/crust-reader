@@ -1725,7 +1725,7 @@
   "<xp_ffi::app::catalog::device::Screen>::edit": {
     "source": "src/OpdsServerStore.cpp: OpdsStorage.failed",
     "targets": [
-      "OpdsStorage::make()::{lambda(int, bool)#21}::_FUN(int, bool)"
+      "OpdsStorage::make()::{lambda(int, bool)#8}::_FUN(int, bool)"
     ]
   },
   "xp_ffi::settings::save::save": {

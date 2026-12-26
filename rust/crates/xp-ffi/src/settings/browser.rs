@@ -2,39 +2,29 @@
 //! stay native: boot loads them, and the browser borrows them here for one
 //! operation. The LCP device identity is owned here. No leaf in this file
 //! enters PersistableStore, ObfuscationUtils or another Rust export.
-use super::{device::Scratch, wifi::XP_WIFI_STORAGE, *};
+use super::{device::Scratch, *};
 extern crate alloc;
 use alloc::vec::Vec;
 use core::{cell::UnsafeCell, ffi::CStr};
 
 type Ptr = *mut c_void;
-#[repr(C)]
-pub(crate) struct Physical {
-    // OPDS_TOKENS: its store mutex, rows and one scratch row.
-    tokens_lock: unsafe extern "C" fn(bool),
-    tokens_count: unsafe extern "C" fn() -> usize,
-    tokens_field: unsafe extern "C" fn(usize, u32) -> Bytes,
-    tokens_set: unsafe extern "C" fn(Ptr, usize, u32, Bytes),
-    tokens_scratch: unsafe extern "C" fn(Ptr, bool),
-    tokens_edit: unsafe extern "C" fn(Ptr, u32, usize),
-    // LCP_PASSPHRASES: its store mutex and rows.
-    passphrases_lock: unsafe extern "C" fn(bool),
-    passphrases_count: unsafe extern "C" fn() -> usize,
-    passphrases_field: unsafe extern "C" fn(usize, u32) -> Bytes,
-    passphrases_put: unsafe extern "C" fn(usize, Bytes, Bytes),
-    passphrases_erase: unsafe extern "C" fn(usize),
-    // One SD file through a String constructed by XP_WIFI_STORAGE.init.
-    exists: unsafe extern "C" fn(*const c_char) -> bool,
-    read: unsafe extern "C" fn(*const c_char, Ptr) -> Bytes,
-    write: unsafe extern "C" fn(*const c_char, Ptr) -> bool,
-    log: unsafe extern "C" fn(u32, *const c_char, i32),
+unsafe extern "C" {
+    safe fn xp_store_tokens_lock(take: bool);
+    safe fn xp_store_tokens_count() -> usize;
+    fn xp_store_tokens_field(i: usize, f: u32) -> Bytes;
+    fn xp_store_tokens_set(p: Ptr, i: usize, f: u32, value: Bytes);
+    fn xp_store_tokens_init(p: Ptr);
+    fn xp_store_tokens_destroy(p: Ptr);
+    safe fn xp_store_tokens_clear();
+    safe fn xp_store_tokens_reserve(n: usize);
+    fn xp_store_tokens_append(p: Ptr);
+    fn xp_store_tokens_erase(i: usize);
+    safe fn xp_passphrases_lock(take: bool);
+    safe fn xp_passphrases_count() -> usize;
+    fn xp_passphrases_field(i: usize, f: u32) -> Bytes;
+    fn xp_passphrases_put(i: usize, provider: Bytes, key: Bytes);
+    fn xp_passphrases_erase(i: usize);
 }
-extern "C" {
-    pub(crate) static XP_OPDS_STORES: Physical;
-}
-use core::ffi::c_char;
-use XP_OPDS_STORES as IO;
-
 const TOKENS: &CStr = c"/.crosspoint/opds_tokens.json";
 const PASSPHRASES: &CStr = c"/.crosspoint/lcp_passphrases.json";
 const DEVICE: &CStr = c"/.crosspoint/lcp_device.json";
@@ -57,9 +47,9 @@ impl Text {
         let mut block = MaybeUninit::<Block>::uninit();
         let p = block.as_mut_ptr().cast();
         unsafe {
-            (XP_WIFI_STORAGE.init)(p);
+            xp_store_init(p);
             let result = f(p);
-            (XP_WIFI_STORAGE.destroy)(p);
+            xp_store_destroy(p);
             result
         }
     }
@@ -77,19 +67,14 @@ unsafe fn save(
     let ok = Text::with(|p| {
         let mut storage = MaybeUninit::uninit();
         let mut ops = MaybeUninit::uninit();
-        wire::xp_store_output(
-            storage.as_mut_ptr(),
-            p,
-            XP_WIFI_STORAGE.append,
-            ops.as_mut_ptr(),
-        );
+        wire::xp_store_output(storage.as_mut_ptr(), p, xp_store_append, ops.as_mut_ptr());
         let json = ops.assume_init_ref();
         let emitted = emit(json);
-        (XP_WIFI_STORAGE.mkdir)();
-        emitted && wire::xp_store_output_finish(json) && (IO.write)(path.as_ptr(), p)
+        xp_store_mkdir();
+        emitted && wire::xp_store_output_finish(json) && xp_store_write(path.as_ptr(), p)
     });
     if !ok {
-        (IO.log)(Log::WriteFailed as u32, path.as_ptr(), 0);
+        xp_store_log(Log::WriteFailed as u32, path.as_ptr(), 0);
     }
     lock(false);
     ok
@@ -131,9 +116,7 @@ unsafe fn decode(encoded: &[u8], limit: usize) -> Vec<u8> {
     let mut out = Vec::new();
     let ops = DecodeOps {
         ctx: ptr::from_mut(&mut out).cast(),
-        key: XP_WIFI_STORAGE.key,
         resize,
-        decode: XP_WIFI_STORAGE.decode,
     };
     let mut error = 0;
     let status = if input.is_empty() {
@@ -142,10 +125,10 @@ unsafe fn decode(encoded: &[u8], limit: usize) -> Vec<u8> {
         xp_store_decode(input.as_ptr(), input.len(), limit, &ops, &mut error)
     };
     if status == 2 {
-        (IO.log)(Log::DecodeQuery as u32, ptr::null(), error);
+        xp_store_log(Log::DecodeQuery as u32, ptr::null(), error);
     }
     if status == 4 {
-        (IO.log)(Log::DecodeFailed as u32, ptr::null(), error);
+        xp_store_log(Log::DecodeFailed as u32, ptr::null(), error);
     }
     if status != 0 {
         out.clear();
@@ -160,28 +143,31 @@ impl super::Vector for TokenRows {
     const KIND: StoreKind = StoreKind::Tokens;
     const PATH: &'static CStr = TOKENS;
     fn count(&self) -> usize {
-        unsafe { (IO.tokens_count)() }
+        xp_store_tokens_count()
     }
     fn field(&self, i: usize, f: usize) -> &[u8] {
-        unsafe { super::slice((IO.tokens_field)(i, f as u32)) }
+        unsafe { super::slice(xp_store_tokens_field(i, f as u32)) }
     }
     fn set(&mut self, i: usize, f: usize, s: &[u8]) {
-        unsafe { (IO.tokens_set)(self.0, i, f as u32, super::span(s)) }
+        unsafe { xp_store_tokens_set(self.0, i, f as u32, super::span(s)) }
     }
     fn clear(&mut self) {
-        unsafe { (IO.tokens_edit)(self.0, RowEdit::Clear as u32, 0) }
+        xp_store_tokens_clear()
     }
     fn reserve(&mut self, n: usize) {
-        unsafe { (IO.tokens_edit)(self.0, RowEdit::Reserve as u32, n) }
+        xp_store_tokens_reserve(n)
     }
     fn reset(&mut self) {
-        unsafe { (IO.tokens_edit)(self.0, RowEdit::ResetScratch as u32, 0) }
+        unsafe {
+            xp_store_tokens_destroy(self.0);
+            xp_store_tokens_init(self.0)
+        }
     }
     fn append(&mut self) {
-        unsafe { (IO.tokens_edit)(self.0, RowEdit::AppendMove as u32, 0) }
+        unsafe { xp_store_tokens_append(self.0) }
     }
     fn erase(&mut self, i: usize) {
-        unsafe { (IO.tokens_edit)(self.0, RowEdit::Erase as u32, i) }
+        unsafe { xp_store_tokens_erase(i) }
     }
     fn diagnostic(&mut self, _: u32, _: usize) {}
 }
@@ -190,30 +176,30 @@ struct TokenFile(Ptr);
 impl super::File for TokenFile {
     fn lock(&mut self, take: bool) {
         unsafe {
-            (IO.tokens_lock)(take);
+            xp_store_tokens_lock(take);
             if take {
-                (XP_WIFI_STORAGE.init)(self.0)
+                xp_store_init(self.0)
             }
         }
     }
     fn exists(&self) -> bool {
-        unsafe { (IO.exists)(TOKENS.as_ptr()) }
+        unsafe { xp_store_exists(TOKENS.as_ptr()) }
     }
     fn read(&mut self) -> &[u8] {
-        unsafe { super::slice((IO.read)(TOKENS.as_ptr(), self.0)) }
+        unsafe { super::slice(xp_store_read(TOKENS.as_ptr(), self.0)) }
     }
     fn begin_output(&mut self) {}
     fn append(&mut self, b: &[u8]) -> bool {
-        unsafe { (XP_WIFI_STORAGE.append)(self.0, b.as_ptr(), b.len()) }
+        unsafe { xp_store_append(self.0, b.as_ptr(), b.len()) }
     }
     fn mkdir(&mut self) {
-        unsafe { (XP_WIFI_STORAGE.mkdir)() }
+        xp_store_mkdir()
     }
     fn write(&mut self) -> bool {
-        unsafe { (IO.write)(TOKENS.as_ptr(), self.0) }
+        unsafe { xp_store_write(TOKENS.as_ptr(), self.0) }
     }
     fn close(&mut self) {
-        unsafe { (XP_WIFI_STORAGE.destroy)(self.0) }
+        unsafe { xp_store_destroy(self.0) }
     }
     fn failed_resave(&mut self) {}
 }
@@ -223,13 +209,13 @@ fn with_tokens<T>(f: impl FnOnce(&mut super::Store<TokenRows, Scratch, TokenFile
     let mut bytes = MaybeUninit::<Block>::uninit();
     let p = row.as_mut_ptr().cast();
     unsafe {
-        (IO.tokens_scratch)(p, true);
+        xp_store_tokens_init(p);
         let result = f(&mut super::Store {
             vector: TokenRows(p),
             codec: Scratch::default(),
             file: TokenFile(bytes.as_mut_ptr().cast()),
         });
-        (IO.tokens_scratch)(p, false);
+        xp_store_tokens_destroy(p);
         result
     }
 }
@@ -254,7 +240,7 @@ pub(crate) fn tokens(key: &[u8]) -> Option<[Vec<u8>; 3]> {
 pub(crate) fn put_tokens(key: &[u8], access: &[u8], refresh: &[u8], endpoint: &[u8]) -> bool {
     let ok = with_tokens(|store| store.token_put([key, access, refresh, endpoint]));
     if !ok {
-        unsafe { (IO.log)(Log::WriteFailed as u32, TOKENS.as_ptr(), 0) };
+        unsafe { xp_store_log(Log::WriteFailed as u32, TOKENS.as_ptr(), 0) };
     }
     ok
 }
@@ -264,12 +250,12 @@ pub(crate) fn put_tokens(key: &[u8], access: &[u8], refresh: &[u8], endpoint: &[
 const MAX_PROVIDERS: usize = 8;
 
 fn passphrase_at(i: usize, f: u32) -> &'static [u8] {
-    unsafe { super::slice((IO.passphrases_field)(i, f)) }
+    unsafe { super::slice(xp_passphrases_field(i, f)) }
 }
 
 /// LCP_PASSPHRASES.get(provider).
 pub(crate) fn passphrase(provider: &[u8]) -> Option<Vec<u8>> {
-    let count = unsafe { (IO.passphrases_count)() };
+    let count = xp_passphrases_count();
     let mut out = Vec::new();
     if let Some(i) = (0..count).find(|&i| passphrase_at(i, 0) == provider) {
         let value = passphrase_at(i, 1);
@@ -281,25 +267,25 @@ pub(crate) fn passphrase(provider: &[u8]) -> Option<Vec<u8>> {
 
 /// LCP_PASSPHRASES.put(provider, hash) for a non-empty hash.
 pub(crate) fn put_passphrase(provider: &[u8], hash: &[u8]) -> bool {
-    let count = unsafe { (IO.passphrases_count)() };
+    let count = xp_passphrases_count();
     let span = super::span;
     unsafe {
         if let Some(i) = (0..count).find(|&i| passphrase_at(i, 0) == provider) {
             if passphrase_at(i, 1) == hash {
                 return true;
             }
-            (IO.passphrases_put)(i, span(provider), span(hash));
+            xp_passphrases_put(i, span(provider), span(hash));
         } else {
             if count >= MAX_PROVIDERS {
-                (IO.passphrases_erase)(0);
+                xp_passphrases_erase(0);
             }
-            (IO.passphrases_put)(usize::MAX, span(provider), span(hash));
+            xp_passphrases_put(usize::MAX, span(provider), span(hash));
         }
-        save(PASSPHRASES, IO.passphrases_lock, |json| {
+        save(PASSPHRASES, xp_passphrases_lock, |json| {
             let root = JsonPath::root(c"passphrases");
             json.put(&root, JsonWrite::Array, 0);
             let mut scratch = Vec::new();
-            for i in 0..(IO.passphrases_count)() {
+            for i in 0..xp_passphrases_count() {
                 let path = root.field(i, c"provider");
                 (json.put)(
                     json.ctx,
@@ -345,12 +331,12 @@ impl Device {
     /// is missing, empty or not JSON.
     pub fn load(&mut self) -> bool {
         Text::with(|p| unsafe {
-            if !(IO.exists)(DEVICE.as_ptr()) {
+            if !xp_store_exists(DEVICE.as_ptr()) {
                 return false;
             }
-            let raw = (IO.read)(DEVICE.as_ptr(), p);
+            let raw = xp_store_read(DEVICE.as_ptr(), p);
             if raw.len == 0 {
-                (IO.log)(Log::ReadEmpty as u32, DEVICE.as_ptr(), 0);
+                xp_store_log(Log::ReadEmpty as u32, DEVICE.as_ptr(), 0);
                 return false;
             }
             let mut storage = MaybeUninit::uninit();
@@ -358,7 +344,7 @@ impl Device {
             let error =
                 wire::xp_store_input(storage.as_mut_ptr(), DEVICE.as_ptr(), raw, ops.as_mut_ptr());
             if error != 0 {
-                (IO.log)(Log::Parse as u32, DEVICE.as_ptr(), error as i32);
+                xp_store_log(Log::Parse as u32, DEVICE.as_ptr(), error as i32);
                 return false;
             }
             let json = ops.assume_init_ref();

@@ -13,24 +13,12 @@ use xp_ui::network::{
 
 const LIMIT: usize = 8;
 const MAX_PASSWORD: usize = 64;
-type Codec = unsafe extern "C" fn(*mut u8, usize, *mut usize, *const u8, usize) -> i32;
-#[repr(C)]
-pub(super) struct Storage {
-    lock: unsafe extern "C" fn(bool, bool),
-    pub(super) init: unsafe extern "C" fn(*mut c_void),
-    pub(super) destroy: unsafe extern "C" fn(*mut c_void),
-    exists: unsafe extern "C" fn() -> bool,
-    read: unsafe extern "C" fn(*mut c_void) -> Bytes,
-    pub(super) mkdir: unsafe extern "C" fn(),
-    pub(super) append: unsafe extern "C" fn(*mut c_void, *const u8, usize) -> bool,
-    write: unsafe extern "C" fn(*mut c_void) -> bool,
-    pub(super) key: unsafe extern "C" fn() -> *const u8,
-    encode: Codec,
-    pub(super) decode: Codec,
-    log: unsafe extern "C" fn(u32, usize, usize),
-}
-extern "C" {
-    pub(super) static XP_WIFI_STORAGE: Storage;
+unsafe extern "C" {
+    safe fn xp_wifi_lock(file: bool, acquire: bool);
+    safe fn xp_wifi_exists() -> bool;
+    fn xp_wifi_read(p: *mut c_void) -> Bytes;
+    fn xp_wifi_write(p: *mut c_void) -> bool;
+    safe fn xp_wifi_log(event: u32, a: usize, b: usize);
 }
 #[derive(Clone, Copy)]
 enum Lock {
@@ -40,13 +28,13 @@ enum Lock {
 struct Guard(Lock);
 impl Guard {
     fn acquire(lock: Lock) -> Self {
-        unsafe { (XP_WIFI_STORAGE.lock)(matches!(lock, Lock::File), true) };
+        xp_wifi_lock(matches!(lock, Lock::File), true);
         Self(lock)
     }
 }
 impl Drop for Guard {
     fn drop(&mut self) {
-        unsafe { (XP_WIFI_STORAGE.lock)(matches!(self.0, Lock::File), false) }
+        xp_wifi_lock(matches!(self.0, Lock::File), false)
     }
 }
 
@@ -128,10 +116,10 @@ enum Event {
     Decode = 18,
 }
 fn log(event: Event, a: usize, b: usize) {
-    unsafe { (XP_WIFI_STORAGE.log)(event as u32, a, b) }
+    xp_wifi_log(event as u32, a, b)
 }
 fn diagnostic(event: RowEvent, a: usize, b: usize) {
-    unsafe { (XP_WIFI_STORAGE.log)(event as u32, a, b) }
+    xp_wifi_log(event as u32, a, b)
 }
 
 pub(crate) struct Summary {
@@ -245,7 +233,7 @@ unsafe fn password(
     let input = json.text(&root.field(i, c"password_obf"));
     let mut n = 0;
     if input.len != 0 {
-        let decode = XP_WIFI_STORAGE.decode;
+        let decode = xp_store_decode_base64;
         let status = decode(ptr::null_mut(), 0, &mut n, input.data, input.len);
         if status != 0 && status != -0x002a {
             log(Event::Query, status as usize, 0)
@@ -258,7 +246,7 @@ unsafe fn password(
             let status = decode(out.as_mut_ptr(), n, &mut n, input.data, input.len);
             if status == 0 {
                 out.set_len(n);
-                xp_store_xor(out.as_mut_ptr(), n, (XP_WIFI_STORAGE.key)(), 6);
+                xp_store_xor(out.as_mut_ptr(), n, xp_store_key(), 6);
                 return Ok(Some(out));
             }
             log(Event::Decode, status as usize, 0);
@@ -368,9 +356,9 @@ pub(super) unsafe fn encode(pass: &[u8], out: &mut Vec<u8>) -> bool {
     let mut block = [0u8; 48];
     for part in pass.chunks(block.len()) {
         block[..part.len()].copy_from_slice(part);
-        xp_store_xor(block.as_mut_ptr(), part.len(), (XP_WIFI_STORAGE.key)(), 6);
+        xp_store_xor(block.as_mut_ptr(), part.len(), xp_store_key(), 6);
         let mut written = 0;
-        if (XP_WIFI_STORAGE.encode)(
+        if xp_store_encode_base64(
             out.as_mut_ptr().add(out.len()),
             n - out.len(),
             &mut written,
@@ -413,15 +401,14 @@ unsafe fn emit(json: &JsonOps) -> bool {
         true
     })
 }
-fn file<T>(f: impl FnOnce(&Storage, *mut c_void) -> T) -> T {
+fn file<T>(f: impl FnOnce(*mut c_void) -> T) -> T {
     let _guard = Guard::acquire(Lock::File);
     let mut storage = MaybeUninit::<[usize; 8]>::uninit();
     let p = storage.as_mut_ptr().cast();
     unsafe {
-        let io = &XP_WIFI_STORAGE;
-        (io.init)(p);
-        let result = f(io, p);
-        (io.destroy)(p);
+        xp_store_init(p);
+        let result = f(p);
+        xp_store_destroy(p);
         result
     }
 }
@@ -430,14 +417,14 @@ fn save() -> bool {
     if with_rows(|s| s.observer.is_some()) {
         return true;
     }
-    file(|io, p| unsafe {
+    file(|p| unsafe {
         let mut storage = MaybeUninit::uninit();
         let mut ops = MaybeUninit::uninit();
-        wire::xp_store_output(storage.as_mut_ptr(), p, io.append, ops.as_mut_ptr());
+        wire::xp_store_output(storage.as_mut_ptr(), p, xp_store_append, ops.as_mut_ptr());
         let json = ops.assume_init_ref();
         let ok = emit(json);
-        (io.mkdir)();
-        if ok && wire::xp_store_output_finish(json) && (io.write)(p) {
+        xp_store_mkdir();
+        if ok && wire::xp_store_output_finish(json) && xp_wifi_write(p) {
             return true;
         }
         log(Event::Write, 0, 0);
@@ -446,11 +433,11 @@ fn save() -> bool {
 }
 #[no_mangle]
 pub extern "C" fn xp_wifi_store_load() -> bool {
-    let result = file(|io, p| unsafe {
-        if !(io.exists)() {
+    let result = file(|p| unsafe {
+        if !xp_wifi_exists() {
             return None;
         }
-        let raw = (io.read)(p);
+        let raw = xp_wifi_read(p);
         if raw.len == 0 {
             log(Event::Empty, 0, 0);
             return None;

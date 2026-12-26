@@ -16,7 +16,7 @@ def rebind_opds(routes, one, bind, proof, slot):
     save = one("<xp_ffi::settings::opds::Store<", ">::save")
     failed = one("OpdsStorage::make()::{lambda(int, bool)", "::_FUN(")
     status = one("XP_SETTINGS_STORAGE::{lambda(void*, bool)", "::_FUN(")
-    slot(editor[-1], failed, "XP_OPDS_STORAGE", 20, "src/OpdsServerStore.cpp: OpdsStorage.failed")
+    slot(editor[-1], failed, "XP_OPDS_STORAGE", 7, "src/OpdsServerStore.cpp: OpdsStorage.failed")
     slot(folder[-1], status, "XP_SETTINGS_STORAGE", 1, "src/CrossPointSettings.cpp: XP_SETTINGS_STORAGE.end")
     seen = []
     for label, route in routes.items():

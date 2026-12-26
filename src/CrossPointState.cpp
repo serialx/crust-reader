@@ -3,16 +3,16 @@
 #include <StoreBridge.h>
 
 namespace {
+static_assert(sizeof(SleepImageCycle) == 2 * sizeof(uint32_t) && alignof(SleepImageCycle) == alignof(uint32_t));
+static_assert(offsetof(SleepImageCycle, count) == 0 && offsetof(SleepImageCycle, state) == sizeof(uint32_t));
 XpStoreState view(CrossPointState& state) {
   return {&state.openEpubPath,
           [](void* ctx) { return store_bridge::bytes(*static_cast<std::string*>(ctx)); },
           [](void* ctx, XpStoreBytes value) {
             static_cast<std::string*>(ctx)->assign(reinterpret_cast<const char*>(value.data), value.len);
           },
-          &state.sleepCycle.count,
-          &state.sleepCycle.state,
-          &state.overlayCycle.count,
-          &state.overlayCycle.state,
+          &state.sleepCycle,
+          &state.overlayCycle,
           &state.readerActivityLoadCount,
           &state.lastSleepFromReader,
           &state.showBootScreen};

@@ -70,6 +70,7 @@ pub(crate) enum StoreKind {
     Recent = 0,
     Opds = 2,
     Tokens = 3,
+    Passphrases = 4,
 }
 #[repr(u32)]
 #[derive(Clone, Copy)]
@@ -268,14 +269,74 @@ pub unsafe extern "C" fn xp_store_buffer_seek(
 
 /// # Safety
 /// Data covers len writable bytes; key covers key_len bytes and does not alias data.
-#[no_mangle]
-pub unsafe extern "C" fn xp_store_xor(data: *mut u8, len: usize, key: *const u8, key_len: usize) {
+pub(crate) unsafe fn xp_store_xor(data: *mut u8, len: usize, key: *const u8, key_len: usize) {
     if key.is_null() || key_len == 0 {
         return;
     }
     for i in 0..len {
         *data.add(i) ^= *key.add(i % key_len);
     }
+}
+
+unsafe extern "C" {
+    fn xp_store_init(p: *mut c_void);
+    fn xp_store_destroy(p: *mut c_void);
+    fn xp_store_reserve(p: *mut c_void, n: usize) -> bool;
+    fn xp_store_append(p: *mut c_void, data: *const u8, n: usize) -> bool;
+    safe fn xp_store_mkdir();
+    fn xp_store_exists(path: *const core::ffi::c_char) -> bool;
+    fn xp_store_read(path: *const core::ffi::c_char, data: *mut c_void) -> Bytes;
+    fn xp_store_write(path: *const core::ffi::c_char, data: *mut c_void) -> bool;
+    fn xp_store_log(event: u32, path: *const core::ffi::c_char, n: i32);
+    fn xp_store_key() -> *const u8;
+    fn xp_store_encode_base64(
+        dst: *mut u8,
+        capacity: usize,
+        written: *mut usize,
+        src: *const u8,
+        len: usize,
+    ) -> i32;
+    fn xp_store_decode_base64(
+        dst: *mut u8,
+        capacity: usize,
+        written: *mut usize,
+        src: *const u8,
+        len: usize,
+    ) -> i32;
+}
+
+/// # Safety
+/// The caller lends a fresh Arduino String and a readable plaintext span.
+/// Reserve once, then append at the original 48-byte boundaries. Each block
+/// spans whole hardware keys and Base64 quanta except for the last one.
+#[no_mangle]
+pub unsafe extern "C" fn xp_store_encode(output: *mut c_void, plain: Bytes) -> bool {
+    if plain.len == 0 {
+        return true;
+    }
+    let groups = plain.len.div_ceil(3);
+    if groups > (u32::MAX / 4) as usize || !xp_store_reserve(output, groups * 4) {
+        return false;
+    }
+    let mut block = [0; 48];
+    let mut encoded = [0; 65];
+    for part in core::slice::from_raw_parts(plain.data, plain.len).chunks(block.len()) {
+        block[..part.len()].copy_from_slice(part);
+        xp_store_xor(block.as_mut_ptr(), part.len(), xp_store_key(), 6);
+        let mut n = 0;
+        if xp_store_encode_base64(
+            encoded.as_mut_ptr(),
+            encoded.len(),
+            &mut n,
+            block.as_ptr(),
+            part.len(),
+        ) != 0
+            || !xp_store_append(output, encoded.as_ptr(), n)
+        {
+            return false;
+        }
+    }
+    true
 }
 
 #[repr(C)]
@@ -452,19 +513,21 @@ unsafe fn password(
     true
 }
 
-// Store kinds: recent books, OPDS servers, OPDS tokens.
+// Boot and browser saves use the same collection names and field order.
 fn collection(kind: StoreKind) -> JsonPath {
     JsonPath::root(match kind {
         StoreKind::Recent => c"books",
         StoreKind::Opds => c"servers",
         StoreKind::Tokens => c"tokens",
+        StoreKind::Passphrases => c"passphrases",
     })
 }
-fn fields(kind: StoreKind) -> [&'static core::ffi::CStr; 4] {
+fn fields(kind: StoreKind) -> &'static [&'static core::ffi::CStr] {
     match kind {
-        StoreKind::Recent => [c"path", c"title", c"author", c"coverBmpPath"],
-        StoreKind::Opds => [c"name", c"url", c"username", c"password_obf"],
-        StoreKind::Tokens => [c"url", c"access_obf", c"refresh_obf", c"refresh_url"],
+        StoreKind::Recent => &[c"path", c"title", c"author", c"coverBmpPath"],
+        StoreKind::Opds => &[c"name", c"url", c"username", c"password_obf"],
+        StoreKind::Passphrases => &[c"provider", c"key_obf"],
+        StoreKind::Tokens => &[c"url", c"access_obf", c"refresh_obf", c"refresh_url"],
     }
 }
 
@@ -516,6 +579,16 @@ pub unsafe extern "C" fn xp_store_rows_load(
                     rows.decode(json, &path, 5 + h as u32 * 2, usize::MAX);
                 }
             }
+            StoreKind::Passphrases => {
+                // The legacy store accepts any nonempty decode up to 64 bytes.
+                if rows.get(usize::MAX, 0).len == 0 {
+                    continue;
+                }
+                rows.decode(json, &root.field(index, keys[1]), 1, 64);
+                if rows.get(usize::MAX, 1).len == 0 {
+                    continue;
+                }
+            }
             StoreKind::Tokens => {
                 if rows.get(usize::MAX, 0).len == 0 {
                     continue;
@@ -547,6 +620,7 @@ pub unsafe extern "C" fn xp_store_rows_save(kind: u32, json: *const JsonOps, row
         for (field, key) in fields(kind).iter().enumerate() {
             let obf = match kind {
                 StoreKind::Opds => field == 3,
+                StoreKind::Passphrases => field == 1,
                 StoreKind::Tokens => field == 1 || field == 2,
                 StoreKind::Recent => false,
             };
@@ -567,26 +641,30 @@ pub unsafe extern "C" fn xp_store_rows_save(kind: u32, json: *const JsonOps, row
 }
 
 #[repr(C)]
+struct Cycle {
+    count: u32,
+    state: u32,
+}
+
+#[repr(C)]
 pub struct State {
     ctx: *mut c_void,
     path_get: unsafe extern "C" fn(*mut c_void) -> Bytes,
     path_set: unsafe extern "C" fn(*mut c_void, Bytes),
-    sleep_count: *mut u32,
-    sleep_state: *mut u32,
-    overlay_count: *mut u32,
-    overlay_state: *mut u32,
+    sleep: *mut Cycle,
+    overlay: *mut Cycle,
     load_count: *mut u8,
     from_reader: *mut bool,
     boot: *mut bool,
 }
 
 impl State {
-    fn cycles(&self) -> [(&'static core::ffi::CStr, *mut u32); 4] {
+    unsafe fn cycles(&self) -> [(&'static core::ffi::CStr, *mut u32); 4] {
         [
-            (c"sleepLcgCount", self.sleep_count),
-            (c"sleepLcgState", self.sleep_state),
-            (c"sleepOverlayLcgCount", self.overlay_count),
-            (c"sleepOverlayLcgState", self.overlay_state),
+            (c"sleepLcgCount", &raw mut (*self.sleep).count),
+            (c"sleepLcgState", &raw mut (*self.sleep).state),
+            (c"sleepOverlayLcgCount", &raw mut (*self.overlay).count),
+            (c"sleepOverlayLcgState", &raw mut (*self.overlay).state),
         ]
     }
 }
@@ -707,9 +785,7 @@ pub unsafe extern "C" fn xp_store_load(
 #[repr(C)]
 pub struct DecodeOps {
     ctx: *mut c_void,
-    key: unsafe extern "C" fn() -> *const u8,
     resize: unsafe extern "C" fn(*mut c_void, usize) -> *mut u8,
-    decode: unsafe extern "C" fn(*mut u8, usize, *mut usize, *const u8, usize) -> i32,
 }
 /// # Safety
 /// Encoded input is valid for len bytes; callbacks borrow their context synchronously.
@@ -727,7 +803,7 @@ pub unsafe extern "C" fn xp_store_decode(
     }
     let ops = &*ops;
     let mut size = 0;
-    *error = (ops.decode)(ptr::null_mut(), 0, &mut size, encoded, len);
+    *error = xp_store_decode_base64(ptr::null_mut(), 0, &mut size, encoded, len);
     if *error != 0 && *error != -0x002a {
         return 2;
     }
@@ -735,13 +811,13 @@ pub unsafe extern "C" fn xp_store_decode(
         return 3;
     }
     let result = (ops.resize)(ops.ctx, size);
-    *error = (ops.decode)(result, size, &mut size, encoded, len);
+    *error = xp_store_decode_base64(result, size, &mut size, encoded, len);
     if *error != 0 {
         (ops.resize)(ops.ctx, 0);
         return 4;
     }
     let result = (ops.resize)(ops.ctx, size);
-    xp_store_xor(result, size, (ops.key)(), 6);
+    xp_store_xor(result, size, xp_store_key(), 6);
     0
 }
 
@@ -885,21 +961,6 @@ pub unsafe extern "C" fn xp_store_mutate(
     }
 }
 
-/// # Safety
-/// Callbacks operate on the same rows; exists does not mutate them.
-#[no_mangle]
-pub unsafe extern "C" fn xp_store_prune(
-    rows: *const Rows,
-    exists: unsafe extern "C" fn(*mut c_void, usize) -> bool,
-    move_row: unsafe extern "C" fn(*mut c_void, usize, usize),
-) -> bool {
-    let r = &*rows;
-    prune(
-        r,
-        |index| exists(r.ctx, index),
-        |dst, src| move_row(r.ctx, dst, src),
-    )
-}
 pub(crate) unsafe fn prune(
     r: &Rows,
     mut exists: impl FnMut(usize) -> bool,
@@ -919,16 +980,6 @@ pub(crate) unsafe fn prune(
     before != kept
 }
 
-/// # Safety
-/// Bytes are valid for their lengths.
-#[no_mangle]
-pub unsafe extern "C" fn xp_store_prefix(value: Bytes, prefix: Bytes) -> bool {
-    prefix.len != 0
-        && value.len != 0
-        && value.len >= prefix.len
-        && (0..prefix.len).all(|i| *value.data.add(i) == *prefix.data.add(i))
-}
-
 #[no_mangle]
 pub extern "C" fn xp_store_index_action(count: usize, index: usize, add: bool) -> bool {
     if add {
@@ -943,6 +994,7 @@ impl StoreKind {
         match value {
             0 => Self::Recent,
             2 => Self::Opds,
+            4 => Self::Passphrases,
             _ => Self::Tokens,
         }
     }

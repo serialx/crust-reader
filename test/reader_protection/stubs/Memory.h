@@ -6,6 +6,7 @@
 #include <utility>
 namespace protection_test {
 inline const void *liveBook = nullptr, *liveDecryptor = nullptr;
+inline size_t bookBytes = 0;
 inline int allocationFailure = 0;
 inline size_t bufferFailure = 0, bufferAttempts = 0;
 inline bool failBuffer() { return ++bufferAttempts == bufferFailure; }

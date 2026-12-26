@@ -243,33 +243,24 @@ pub(super) enum OpenError {
 impl Protection {
     #[cfg(feature = "app-test")]
     pub(super) fn open(leaves: &'static XpEpubLeaves, path: &Text) -> Result<Self, OpenError> {
-        #[derive(Default)]
-        struct Capture {
-            message: Text,
-            failed: bool,
-        }
         unsafe extern "C" fn receive(context: *mut c_void, message: app_abi::Text) -> u8 {
-            let capture = unsafe { &mut *context.cast::<Capture>() };
-            let Some(bytes) = (unsafe { message.bytes() }) else {
-                capture.failed = true;
-                return 0;
-            };
-            if capture.message.assign(bytes).is_err() {
-                capture.failed = true;
-                return 0;
-            }
-            1
+            // SAFETY: protection_open borrows our local error slot and the host message until return.
+            let (capture, bytes) =
+                unsafe { (&mut *context.cast::<Option<Text>>(), message.bytes()) };
+            *capture = capture.take().zip(bytes).and_then(|(mut text, bytes)| {
+                text.assign(bytes).ok()?;
+                Some(text)
+            });
+            u8::from(capture.is_some())
         }
-        let mut capture = Capture::default();
-        let handle = unsafe {
-            (leaves.protection_open)(path.wire(), receive, (&mut capture as *mut Capture).cast())
-        };
+        let mut capture = Some(Text::default());
+        let context = core::ptr::from_mut(&mut capture).cast();
+        // SAFETY: the test host calls receive synchronously and retains no path or context.
+        let handle = unsafe { (leaves.protection_open)(path.wire(), receive, context) };
         let loan = NonNull::new(handle).map(|handle| ProtectionLoan { handle, leaves });
-        if capture.failed {
-            return Err(OpenError::OutOfMemory);
-        }
-        if !capture.message.is_empty() {
-            return Err(OpenError::Message(capture.message));
+        let message = capture.ok_or(OpenError::OutOfMemory)?;
+        if !message.is_empty() {
+            return Err(OpenError::Message(message));
         }
         Ok(loan.map_or(Self::Plain, Self::Encrypted))
     }
@@ -277,27 +268,14 @@ impl Protection {
     pub(super) fn is_encrypted(&self, path: &[u8]) -> bool {
         match self {
             Self::Plain => false,
-            #[cfg(not(feature = "app-test"))]
-            Self::Encrypted(loan) => loan.book.encrypted(path),
-            #[cfg(feature = "app-test")]
-            Self::Encrypted(loan) => unsafe {
-                (loan.leaves.protection_encrypted)(
-                    loan.handle.as_ptr(),
-                    app_abi::Text::from_bytes(path),
-                ) != 0
-            },
+            Self::Encrypted(loan) => loan.encrypted(path),
         }
     }
 
     pub(super) fn size(&self, path: &[u8]) -> Option<u32> {
         match self {
             Self::Plain => None,
-            #[cfg(not(feature = "app-test"))]
-            Self::Encrypted(loan) => Some(loan.book.size(path)),
-            #[cfg(feature = "app-test")]
-            Self::Encrypted(loan) => Some(unsafe {
-                (loan.leaves.protection_size)(loan.handle.as_ptr(), app_abi::Text::from_bytes(path))
-            }),
+            Self::Encrypted(loan) => Some(loan.size(path)),
         }
     }
 
@@ -317,24 +295,15 @@ impl Protection {
                 protection::stream(loan, resources, path, sink, context, scratch)
             },
             #[cfg(feature = "app-test")]
-            Self::Encrypted(loan) => unsafe {
-                (loan.leaves.protection_stream)(
-                    loan.handle.as_ptr(),
-                    app_abi::Text::from_bytes(path),
-                    sink,
-                    context,
-                ) != 0
-            },
+            // SAFETY: the caller holds the sink and context until return.
+            Self::Encrypted(loan) => unsafe { loan.read(path, sink, context) },
         }
     }
 }
 
 #[cfg(feature = "app-test")]
-impl Drop for ProtectionLoan {
-    fn drop(&mut self) {
-        unsafe { (self.leaves.protection_close)(self.handle.as_ptr()) };
-    }
-}
+#[path = "../../../../../../test/reader_protection/facade.rs"]
+mod protection_facade;
 
 // The native sleep factory stays live until the presentation cutover.
 #[cfg(not(feature = "app-test"))]

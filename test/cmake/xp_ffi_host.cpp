@@ -72,11 +72,10 @@ static bool refuseBlock(size_t) { return failAllocation(); }
 
 #ifdef XP_LCP_ORACLE
 #include <Memory.h>
-extern "C" size_t xp_app_test_content_bytes();
 #endif
 static void* recordAllocation(void* ptr, size_t size) {
 #ifdef XP_LCP_ORACLE
-  if (size == xp_app_test_content_bytes()) {
+  if (size == protection_test::bookBytes) {
     if (protection_test::allocationFailure == 1) {
       std::free(ptr);
       return nullptr;

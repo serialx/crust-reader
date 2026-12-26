@@ -81,11 +81,19 @@ impl Error {
     }
 }
 
+// The native Epub caller installs the BookKey result before checking the loan.
+// The reader uses the same slot, owned and released with the index.
+#[repr(C)]
+#[derive(Default)]
+pub(super) struct InstalledKey {
+    pub bytes: [u8; 32],
+    pub length: usize,
+}
+
 pub(in crate::app::epub::book_owner) struct Book {
     pub(super) directory: Directory,
     pub(super) manifest: Manifest,
-    pub(super) key: [u8; 32],
-    pub(super) length: usize,
+    pub(super) key: InstalledKey,
     pub(super) source: Option<Source>,
 }
 impl Book {
@@ -94,8 +102,7 @@ impl Book {
         Ok(Self {
             directory,
             manifest: Manifest::default(),
-            key: [0; 32],
-            length: 0,
+            key: InstalledKey::default(),
             source: None,
         })
     }
@@ -112,8 +119,8 @@ impl Book {
     }
     pub fn install(&mut self, key: &[u8]) {
         if matches!(key.len(), 16 | 32) {
-            self.key[..key.len()].copy_from_slice(key);
-            self.length = key.len();
+            self.key.bytes[..key.len()].copy_from_slice(key);
+            self.key.length = key.len();
         }
     }
     pub fn encrypted(&self, name: &[u8]) -> bool {

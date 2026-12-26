@@ -69,7 +69,18 @@ impl Directory {
             }
             offset += 46 + n as u64 + word(&header[30..]) as u64 + word(&header[32..]) as u64;
         }
-        entries.sort_unstable_by_key(|entry| entry.name);
+        // The SDK uses insertion order for equal names within a small ZIP.
+        // Reuse the iterative record sort for larger indexes to bound stack.
+        if entries.len() <= 16 {
+            for mut i in 1..entries.len() {
+                while i > 0 && entries[i].name < entries[i - 1].name {
+                    entries.swap(i, i - 1);
+                    i -= 1;
+                }
+            }
+        } else {
+            crate::library::builder::sort_by(&mut entries, |a, b| a.name.cmp(&b.name));
+        }
         Some(Self(entries))
     }
 

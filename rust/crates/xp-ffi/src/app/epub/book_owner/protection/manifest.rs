@@ -8,6 +8,7 @@ use super::{
     stream::Inflater,
     Error, CHUNK,
 };
+use crate::library::builder::sort_by;
 use alloc::vec::Vec;
 use xp_core::opds::contains;
 
@@ -190,9 +191,9 @@ impl Manifest {
         if inflater.is_some() && !ended {
             return Err(Error::Manifest);
         }
-        self.encrypted.sort_unstable();
-        self.stored.sort_unstable();
-        self.sizes.sort_unstable();
+        sort_by(&mut self.encrypted, Ord::cmp);
+        sort_by(&mut self.stored, Ord::cmp);
+        sort_by(&mut self.sizes, Ord::cmp);
         Ok(())
     }
 }

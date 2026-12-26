@@ -34,13 +34,23 @@ def generate(out):
                 book.writestr('META-INF/encryption.xml', data, compress_type=zipfile.ZIP_DEFLATED)
     # Reuse the encrypted public block to exercise multiple stored chunks,
     # an overlong split tag and the long ZIP comment fallback.
-    for kind in ('stored', 'split-tag', 'long-comment'):
+    for kind in ('stored', 'split-tag', 'long-comment', 'many-entries'):
         with zipfile.ZipFile(out / (kind+'.epub'), 'w') as book:
             data = manifest
             if kind == 'stored':
                 data = data.replace(b'Method="8"', b'Method="0"')
             if kind == 'split-tag':
                 data = data.replace(b'<EncryptedData ', b'<EncryptedData ' + b' ' * 9000)
+            if kind == 'many-entries':
+                # Cross the small-index threshold and grow every manifest vector.
+                start = data.index(b'<EncryptedData ')
+                end = data.index(b'</encryption>')
+                item = data[start:end].replace(b'Method="8"', b'Method="0"')
+                names = [f'OPS/extra-{index}.bin' for index in range(257)]
+                for name in names[:24]:
+                    book.writestr(name, encrypted)
+                extra = b''.join(item.replace(b'OPS/chapter.xhtml', n.encode()) for n in names)
+                data = data[:end] + extra + data[end:]
             if kind == 'long-comment':
                 book.comment = b'c' * 8192
             book.writestr('META-INF/encryption.xml', data)

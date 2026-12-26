@@ -51,10 +51,7 @@ impl Pressure for Caches {
     }
 }
 fn reclaim(resources: &app_abi::Resources, leaves: &XpEpubLeaves) {
-    unsafe extern "C" {
-        fn heap_caps_get_largest_free_block(caps: u32) -> usize;
-    }
-    let before = unsafe { heap_caps_get_largest_free_block(1 << 2) };
+    let before = platform::largest_block();
     if before >= 64 * 1024 {
         return;
     }
@@ -294,6 +291,15 @@ impl Protection {
             book.source = Some(platform::Source::new(path).ok_or_else(|| error(b"out of memory"))?);
             Ok(Self::Encrypted(ProtectionLoan { book, leaves }))
         })
+    }
+}
+
+impl ProtectionLoan {
+    pub(super) fn encrypted(&self, path: &[u8]) -> bool {
+        self.book.encrypted(path)
+    }
+    pub(super) fn size(&self, path: &[u8]) -> u32 {
+        self.book.size(path)
     }
 }
 

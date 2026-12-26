@@ -448,7 +448,7 @@ fn sort_entries(items: &mut dyn SortEntries, len: usize) {
         sift(items, 0, end);
     }
 }
-fn sort_by<T>(items: &mut [T], compare: impl FnMut(&T, &T) -> core::cmp::Ordering) {
+pub(crate) fn sort_by<T>(items: &mut [T], compare: impl FnMut(&T, &T) -> core::cmp::Ordering) {
     struct Entries<'a, T, F> {
         items: &'a mut [T],
         compare: F,

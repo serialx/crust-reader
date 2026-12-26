@@ -7,6 +7,7 @@ use alloc::boxed::Box;
 use core::{ffi::c_char, marker::PhantomData};
 
 unsafe extern "C" {
+    fn heap_caps_get_largest_free_block(caps: u32) -> usize;
     fn xp_content_hash(bytes: *const u8, len: usize) -> u64;
     fn xp_content_open(storage: *mut c_void, path: *const u8) -> bool;
     fn xp_content_close(storage: *mut c_void);
@@ -24,6 +25,11 @@ unsafe extern "C" {
         out: *mut u8,
     ) -> bool;
     fn xp_content_failure(path: app_abi::Text, reason: *const c_char, missing: bool);
+}
+
+pub(super) fn largest_block() -> usize {
+    // SAFETY: MALLOC_CAP_8BIT is a valid capability mask on all reader boards.
+    unsafe { heap_caps_get_largest_free_block(1 << 2) }
 }
 
 pub(super) fn hash(bytes: &[u8]) -> u64 {
@@ -146,9 +152,16 @@ pub(super) unsafe fn read(
 unsafe extern "C" fn xp_content_scan(
     file: NonNull<c_void>,
     reason: &mut *const c_char,
+    key: &mut *mut super::book::InstalledKey,
 ) -> *mut Book {
     match scan(&File(file, PhantomData)) {
-        Ok(book) => Box::into_raw(book),
+        Ok(book) => {
+            let owner = Box::into_raw(book);
+            // SAFETY: the adapter initializes this field before lending the book
+            // for any reads. Both pointers refer to the same stable allocation.
+            *key = unsafe { &raw mut (*owner).key };
+            owner
+        }
         Err(e) => {
             *reason = e.message().as_ptr();
             core::ptr::null_mut()
@@ -156,26 +169,21 @@ unsafe extern "C" fn xp_content_scan(
     }
 }
 #[no_mangle]
-unsafe extern "C" fn xp_content_install(book: &mut Book, key: *const u8, length: usize) {
-    // SAFETY: the adapter lends only the initialized key bytes.
-    if matches!(length, 16 | 32) {
-        book.install(unsafe { core::slice::from_raw_parts(key, length) })
+extern "C" fn xp_content_drop(_book: Box<Book>) {}
+
+#[repr(C)]
+struct EntryInfo {
+    size: u32,
+    encrypted: bool,
+}
+#[no_mangle]
+unsafe extern "C" fn xp_content_info(book: &Book, path: app_abi::Text) -> EntryInfo {
+    // SAFETY: the virtual adapter lends its string until return.
+    let path = unsafe { path.bytes() }.unwrap_or_default();
+    EntryInfo {
+        size: book.size(path),
+        encrypted: book.encrypted(path),
     }
-}
-#[no_mangle]
-unsafe extern "C" fn xp_content_drop(book: *mut Book) {
-    // SAFETY: one consuming release per successful scan.
-    unsafe { drop(Box::from_raw(book)) }
-}
-#[no_mangle]
-unsafe extern "C" fn xp_content_encrypted(book: &Book, path: app_abi::Text) -> bool {
-    // SAFETY: path borrows the caller's string during this call.
-    unsafe { path.bytes() }.is_some_and(|p| book.encrypted(p))
-}
-#[no_mangle]
-unsafe extern "C" fn xp_content_size(book: &Book, path: app_abi::Text) -> u32 {
-    // SAFETY: path borrows the caller's string during this call.
-    unsafe { path.bytes() }.map_or(0, |p| book.size(p))
 }
 #[no_mangle]
 unsafe extern "C" fn xp_content_stream(

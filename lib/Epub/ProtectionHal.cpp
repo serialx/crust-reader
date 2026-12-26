@@ -19,12 +19,18 @@
 namespace freeink::content {
 namespace {
 struct Book;
+struct InstalledKey {
+  uint8_t bytes[bookkey::MAX_KEY_LEN];
+  size_t length;
+};
+struct EntryInfo {
+  uint32_t size;
+  bool encrypted;
+};
 extern "C" {
-Book* xp_content_scan(void*, const char**);
-void xp_content_install(Book*, const uint8_t*, size_t);
+Book* xp_content_scan(void*, const char**, InstalledKey**);
 void xp_content_drop(Book*);
-bool xp_content_encrypted(const Book*, XpAppText);
-uint32_t xp_content_size(const Book*, XpAppText);
+EntryInfo xp_content_info(const Book*, XpAppText);
 bool xp_content_stream(const Book*, void*, XpAppText, XpBookSink, void*);
 }
 
@@ -118,8 +124,12 @@ class NativeDecryptor final : public ContentDecryptor {
  public:
   explicit NativeDecryptor(Owner&& book) : book(std::move(book)) {}
   bool remember(const std::string& path) { return source.remember(wirePath(path)); }
-  bool isEncrypted(const std::string& name) const override { return xp_content_encrypted(book.get(), wirePath(name)); }
-  size_t decryptedSize(const std::string& name) const override { return xp_content_size(book.get(), wirePath(name)); }
+  bool isEncrypted(const std::string& name) const override {
+    return xp_content_info(book.get(), wirePath(name)).encrypted;
+  }
+  size_t decryptedSize(const std::string& name) const override {
+    return xp_content_info(book.get(), wirePath(name)).size;
+  }
   bool decryptToSink(const std::string& name, ContentChunkSink sink, void* context) override {
     auto* file = source.prepare();
     if (!file) return false;
@@ -162,7 +172,8 @@ std::unique_ptr<ContentDecryptor> openProtectedBook(const std::string& epubPath,
   reclaimContentCaches();
   auto file = Storage.open(epubPath.c_str(), O_RDONLY);
   const char* reason = "Cannot index protected container";
-  Owner book(file && file.isOpen() ? xp_content_scan(&file, &reason) : nullptr);
+  InstalledKey* installed = nullptr;
+  Owner book(file && file.isOpen() ? xp_content_scan(&file, &reason, &installed) : nullptr);
   if (!book) {
     if (!*reason) return nullptr;
     if (strcmp(reason, "Cannot index protected container") == 0) {
@@ -183,7 +194,10 @@ std::unique_ptr<ContentDecryptor> openProtectedBook(const std::string& epubPath,
     err = "no content key for this book";
     return nullptr;
   }
-  xp_content_install(book.get(), key, keyLen);
+  if (keyLen == 16 || keyLen == 32) {
+    memcpy(installed->bytes, key, keyLen);
+    installed->length = keyLen;
+  }
 
   // Loan enforcement. The clock is a persisted monotonic floor (TrustedTime):
   // it can lag real time while the device sat powered off, but can never be

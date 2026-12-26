@@ -106,7 +106,7 @@ impl Book {
         mut send: impl FnMut(&[u8]) -> bool,
     ) -> Result<(), Error> {
         let wide = self.manifest.wide;
-        if self.length != if wide { 32 } else { 16 } {
+        if self.key.length != if wide { 32 } else { 16 } {
             return Err(Error::Key);
         }
         let hash = platform::hash(path);
@@ -139,7 +139,7 @@ impl Book {
             let cipher = &mut cipher[..n];
             file.read(offset, cipher).ok_or(Error::Read)?;
             let plain = &mut plain[..n];
-            if !platform::decrypt(&self.key, wide, &iv, cipher, plain) {
+            if !platform::decrypt(&self.key.bytes, wide, &iv, cipher, plain) {
                 return Err(Error::Decrypt);
             }
             // Both sizes are multiples of 16, including the final short chunk.
@@ -164,7 +164,7 @@ impl Book {
             }
         }
         if let Some(inflate) = &mut inflater {
-            if !inflate.feed(b"Z", output, emit, Error::Inflate)? {
+            if !inflate.feed(b"Z", output, &mut emit, Error::Inflate)? {
                 return Err(Error::Inflate);
             }
         }

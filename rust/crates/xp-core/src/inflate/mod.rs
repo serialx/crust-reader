@@ -7,6 +7,8 @@ use miniz_oxide::inflate::TINFLStatus;
 
 pub use miniz_oxide::inflate::core::{WINDOW_SEGMENTS, WINDOW_SEGMENT_BYTES};
 
+pub use miniz_oxide::update_adler32;
+
 pub type InflateState = DecoderState<FastTables>;
 pub type SmallInflateState = DecoderState<SmallTables>;
 

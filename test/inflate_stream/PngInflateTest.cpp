@@ -48,7 +48,7 @@ TEST(PngInflate, IdatRowsAndPartialBuffersMatchC) {
           auto compressed = input;
           if (corrupt) compressed.back() ^= 1;
           mz_stream stream{};
-          ASSERT_EQ(mz_inflateInit(&stream), MZ_OK);
+          ASSERT_EQ(mz_inflateInit2(&stream, 15), MZ_OK);
           Bytes output, buffer(outputChunk);
           size_t offset = 0;
           int status = MZ_OK;

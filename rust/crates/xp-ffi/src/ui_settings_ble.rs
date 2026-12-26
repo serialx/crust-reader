@@ -2,10 +2,7 @@
 //! Only the list adapter publishes rows. Screen changes stop the radio through
 //! App::before_screen_change, including a pop after the last poll.
 use crate::{
-    ble::{
-        clear, copy_string, learn, str_equal, xp_ble_editable_table, xp_ble_find, xp_ble_table_for,
-        RemoteTable,
-    },
+    ble::{clear, copy_string, editable_table, find, learn, str_equal, table_for, RemoteTable},
     ble_runtime::{
         cfg, svc, xp_ble_forget, xp_ble_pair, xp_ble_poll_event, xp_ble_service, xp_ble_status,
         xp_ble_switch_off, xp_ble_switch_on, Peer, Status,
@@ -56,12 +53,11 @@ unsafe fn signature() -> u32 {
 }
 unsafe fn editable(peer: Peer) -> *mut RemoteTable {
     let c = cfg();
-    xp_ble_editable_table(
+    editable_table(
         (*c).remotes.as_mut_ptr(),
         &mut (*c).remote_count,
         peer.addr,
         peer.name,
-        svc().default_table,
     )
 }
 
@@ -273,18 +269,18 @@ impl Screen {
             let peer = (svc().linked)();
             if s.view == BLE_VIEW_MAPPING {
                 let c = cfg();
-                let table = xp_ble_table_for(
+                let table = table_for(
                     (*c).remotes.as_ptr(),
                     (*c).remote_count,
                     peer.addr,
                     peer.name,
-                    svc().default_table,
                 );
                 for (i, binding) in bindings.iter_mut().enumerate() {
-                    *binding = 0;
-                    if !table.is_null() {
-                        xp_ble_find(table, ble::action(i as i32), binding);
-                    }
+                    // SAFETY: table_for returns a borrowed config slot, a static profile, or null.
+                    *binding = table
+                        .as_ref()
+                        .and_then(|t| find(t, ble::action(i as i32)))
+                        .unwrap_or(0);
                 }
             }
         }

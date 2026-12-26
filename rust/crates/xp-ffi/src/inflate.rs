@@ -1,3 +1,5 @@
+mod compat;
+
 use core::{
     ffi::c_void,
     mem::{align_of, size_of},

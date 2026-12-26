@@ -164,26 +164,28 @@ static_assert(sizeof(ImageFiles) <= (sizeof(uintptr_t) == 4 ? 16 : 40) * sizeof(
 static_assert(alignof(ImageFiles) <= alignof(uintptr_t));
 }  // namespace
 
+extern "C" bool xp_xtc_image_exists(void* p) { return Storage.exists(static_cast<ImageFiles*>(p)->path().c_str()); }
+
+extern "C" bool xp_xtc_image_open_source(void* p) {
+  auto& files = *static_cast<ImageFiles*>(p);
+  return Storage.openFileForRead("XTC", files.cover(), files.copy.emplace().source);
+}
+
+extern "C" bool xp_xtc_image_open_target(void* p) {
+  auto& files = *static_cast<ImageFiles*>(p);
+  return Storage.openFileForWrite("XTC", files.path(), files.copy->target);
+}
+
+extern "C" bool xp_xtc_image_open_output(void* p) {
+  auto& files = *static_cast<ImageFiles*>(p);
+  return Storage.openFileForWrite("XTC", files.path(), files.image);
+}
+
 const XpXtcImageLeaves xtcImageLeaves{
     [](void* p, const char* cache, bool thumb, int32_t height) {
       std::construct_at(static_cast<ImageFiles*>(p), cache, thumb, height);
     },
     [](void* p) { std::destroy_at(static_cast<ImageFiles*>(p)); },
-    [](void* opaque, uint32_t op) {
-      auto& ctx = *static_cast<ImageFiles*>(opaque);
-      switch (op) {
-        case XP_BOOK_XTC_EXISTS:
-          return Storage.exists(ctx.path().c_str());
-        case XP_BOOK_XTC_OPEN_SOURCE:
-          return Storage.openFileForRead("XTC", ctx.cover(), ctx.copy.emplace().source);
-        case XP_BOOK_XTC_OPEN_TARGET:
-          return Storage.openFileForWrite("XTC", ctx.path(), ctx.copy->target);
-        case XP_BOOK_XTC_OPEN_IMAGE:
-          return Storage.openFileForWrite("XTC", ctx.path(), ctx.image);
-        default:
-          return false;
-      }
-    },
     directory,
     [](void* p, size_t bytes, [[maybe_unused]] XpBookXtcInfo page, const XpBookXtcThumbnail* plan) {
       auto& ctx = *static_cast<ImageFiles*>(p);

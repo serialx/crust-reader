@@ -76,59 +76,6 @@ pub unsafe extern "C" fn xp_book_txt_escape(
     }
 }
 
-use xp_core::book_io::xtc_image::{self, Thumbnail};
-
-/// # Safety
-/// Pixels is readable for len bytes; row is initialized writable row_len bytes.
-/// Both are disjoint and callbacks obey the TXT write contract. Plan, when nonnull,
-/// is a readable thumbnail plan. Its dimensions and scale came from thumbnail().
-#[no_mangle]
-#[allow(clippy::too_many_arguments)]
-pub unsafe extern "C" fn xp_book_xtc_image(
-    pixels: *const u8,
-    len: usize,
-    width: u16,
-    height: u16,
-    depth: u8,
-    row: *mut u8,
-    row_len: usize,
-    plan: *const Thumbnail,
-    context: *mut c_void,
-    write: Option<txt::Write>,
-    yield_now: Option<xtc_image::Yield>,
-) {
-    let (Some(pixels), Some(write)) = (bytes(pixels, len), write) else {
-        return;
-    };
-    if len < xp_core::xtc::bitmap_size(width, height, depth) as usize
-        || row_len > isize::MAX as usize
-        || (row_len != 0 && row.is_null())
-    {
-        return;
-    }
-    let row = if row_len == 0 {
-        &mut []
-    } else {
-        slice::from_raw_parts_mut(row, row_len)
-    };
-    if let Some(plan) = plan.as_ref() {
-        let Some(yield_now) = yield_now else {
-            return;
-        };
-        if width == 0 || height == 0 || row_len != usize::from(plan.width).div_ceil(32) * 4 {
-            return;
-        }
-        xtc_image::thumb(
-            pixels, width, height, depth, *plan, row, context, write, yield_now,
-        );
-    } else {
-        if depth == 2 && row_len != (usize::from(width) * 2).div_ceil(32) * 4 {
-            return;
-        }
-        xtc_image::cover(pixels, width, height, depth, row, context, write);
-    }
-}
-
 use xp_core::book_io::key;
 /// # Safety
 /// Key is readable for len bytes; services is an initialized callback table and
@@ -226,34 +173,6 @@ pub unsafe extern "C" fn xp_book_zip_stream(
         chunk,
         early_stop,
     )
-}
-
-/// # Safety
-/// Buffer is writable for capacity bytes. Callbacks borrow it only for their
-/// calls and never write/read beyond their requested counts; context remains valid.
-#[no_mangle]
-pub unsafe extern "C" fn xp_book_copy_available(
-    buffer: *mut u8,
-    capacity: usize,
-    context: *mut c_void,
-    available: Option<unsafe extern "C" fn(*mut c_void) -> bool>,
-    read: Option<txt::Read>,
-    write: Option<txt::Write>,
-) -> bool {
-    let (Some(available), Some(read), Some(write)) = (available, read, write) else {
-        return false;
-    };
-    if buffer.is_null() || capacity == 0 {
-        return false;
-    }
-    while available(context) {
-        let count = read(context, buffer, capacity);
-        if count < 0 || count as usize > capacity {
-            return false;
-        }
-        write(context, buffer, count as usize);
-    }
-    true
 }
 
 /// # Safety

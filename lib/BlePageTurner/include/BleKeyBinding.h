@@ -1,8 +1,5 @@
 #pragma once
 
-#include <BleRemoteProfiles.h>
-
-#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -13,8 +10,8 @@
 // three-button remote and cuts 16-bit usages to 8 bits. Each remote (by BLE address) has one table of at
 // most 8 slots, saved in settings.json and applied again on reconnect.
 //
-// Binding policy is shared by the runtime, settings screen and tests. Device-specific
-// report profiles come from the SDK; reader actions and saved overrides stay here.
+// Binding policy is shared by the runtime, settings screen and tests. Rust maps the
+// pinned SDK profiles to reader actions and applies saved overrides.
 namespace bleturner {
 
 // One wait for a button lasts at most 15 seconds, as the screen tells the user.
@@ -68,10 +65,8 @@ bool xp_ble_clear(RemoteTable*, uint8_t);
 bool xp_ble_learn(RemoteTable*, uint8_t, uint32_t, bool);
 uint8_t xp_ble_raw_edge(const RemoteTable*, uint32_t, bool, uint32_t, uint8_t, HoldWait*);
 uint8_t xp_ble_poll_hold(HoldWait*, uint32_t);
-const RemoteTable* xp_ble_table_for(const RemoteTable*, uint8_t, const char*, const char*,
-                                    const RemoteTable* (*)(const char*));
-RemoteTable* xp_ble_editable_table(RemoteTable*, uint8_t*, const char*, const char*,
-                                   const RemoteTable* (*)(const char*));
+const RemoteTable* xp_ble_table_for(const RemoteTable*, uint8_t, const char*, const char*);
+RemoteTable* xp_ble_editable_table(RemoteTable*, uint8_t*, const char*, const char*);
 bool xp_ble_forget_remote(RemoteTable*, uint8_t*, const char*);
 void xp_ble_follow(Router*, bool);
 }
@@ -97,12 +92,6 @@ inline bool find(const RemoteTable& t, const Action action, Binding& out) {
   return xp_ble_find(&t, static_cast<uint8_t>(action), &out);
 }
 
-inline const char* actionName(const Action action) {
-  static const char* const kNames[] = {"none",        "next",       "prev",    "next_chapter", "prev_chapter",
-                                       "reader_menu", "save_quote", "confirm", "back"};
-  return kNames[static_cast<uint8_t>(action) <= static_cast<uint8_t>(Action::Back) ? static_cast<uint8_t>(action) : 0];
-}
-
 // "3:1=02" (report id 3, byte 1, value 0x02); "1=02" for an any-report default slot;
 // "0x43" for a button known only by the key the decoder read (byte index 0xFF).
 inline void formatCode(char* out, const size_t n, const Binding b) {
@@ -116,33 +105,10 @@ inline void formatCode(char* out, const size_t n, const Binding b) {
   }
 }
 
-// Translate SDK logical keys into reader actions without changing saved raw codes.
-inline const RemoteTable* defaultTableFor(const char* name) {
-  static constexpr auto tables = [] {
-    std::array<RemoteTable, std::size(freeink::kRemoteButtonProfiles)> result{};
-    // RemoteKey order: Right, Left, PageDown, PageUp.
-    constexpr Action actions[] = {Action::NextPage, Action::PrevPage, Action::NextChapter, Action::PrevChapter};
-    static_assert(std::size(actions) == static_cast<size_t>(freeink::RemoteKey::Count));
-    static_assert(std::size(freeink::kRemoteButtonProfiles[0].buttons) <= kMaxBindings);
-    for (size_t i = 0; i < result.size(); ++i) {
-      const auto& profile = freeink::kRemoteButtonProfiles[i];
-      result[i].count = profile.count;
-      for (uint8_t j = 0; j < profile.count; ++j) {
-        const auto& button = profile.buttons[j];
-        result[i].bindings[j] = makeBinding(button.code, false, actions[static_cast<uint8_t>(button.key)]) |
-                                (button.anyReport ? kAnyReportBit : 0u);
-      }
-    }
-    return result;
-  }();
-  const int index = freeink::remoteButtonProfileIndex(name);
-  return index < 0 ? nullptr : &tables[index];
-}
-
 // Table of the connected remote: the saved one for its address, else the default for
 // its name, else none (nullptr = the old usage path, exactly as today). Writes nothing.
 inline const RemoteTable* tableFor(const RemoteTable* tables, const uint8_t count, const char* addr, const char* name) {
-  return xp_ble_table_for(tables, count, addr, name, defaultTableFor);
+  return xp_ble_table_for(tables, count, addr, name);
 }
 
 // Only a table with at least one slot changes the path. An empty table (cleared by
@@ -152,7 +118,7 @@ inline bool routes(const RemoteTable* t) { return t != nullptr && t->count > 0; 
 // Editable table of a remote: the saved one, or a new one copied from its default.
 // nullptr when kMaxRemotes remotes already have one.
 inline RemoteTable* editableTable(RemoteTable* tables, uint8_t& count, const char* addr, const char* name) {
-  return xp_ble_editable_table(tables, &count, addr, name, defaultTableFor);
+  return xp_ble_editable_table(tables, &count, addr, name);
 }
 
 // Forgetting a device forgets its table too.

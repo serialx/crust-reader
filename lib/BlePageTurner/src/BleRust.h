@@ -19,7 +19,7 @@ struct Services {
   void (*restart)();
 #endif
   void (*hold)(bool);
-  void (*diagnostic)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+  bool probe;
   void (*heapMap)();
   bool (*compiledIn)();
   bool (*begin)();
@@ -43,7 +43,6 @@ struct Services {
   uint32_t (*now)();
   void (*sleep)(uint32_t);
   uint32_t* (*memo)();
-  const RemoteTable* (*defaultTable)(const char*);
   const Profile* profile;
   uint8_t (*bondCount)();
   Peer (*bond)(uint8_t);
@@ -53,33 +52,13 @@ struct Services {
 };
 
 #ifdef XP_APP_TEST
-static_assert(sizeof(Services) == 38 * sizeof(void*));
+static_assert(sizeof(Services) == 37 * sizeof(void*));
 static_assert(offsetof(Services, begin) == 10 * sizeof(void*));
 #else
-static_assert(sizeof(Services) == 35 * sizeof(void*));
+static_assert(sizeof(Services) == 34 * sizeof(void*));
 static_assert(offsetof(Services, begin) == 7 * sizeof(void*));
 #endif
 
-// Payload: heap events use a=free, b=largest; Raw uses a=code, b=pressed,
-// c=action; Key uses a=usage, b=mods, c=pressed, d=action. Others use a=count/ms/action.
-enum class Diagnostic : uint32_t {
-  SkippedTransfer = 1,
-  SkippedHeap,
-  BeginHeap,
-  RolledBack,
-  KeptHeap,
-  ReconnectNotArmed,
-  Raw,
-  Hold,
-  Key,
-  Retry,
-  Requested,
-  Deferred,
-  Idle,
-  Restart,
-  BuildStarved,
-  BuildStopFailed
-};
 extern "C" {
 void xp_ble_init(const Services*, Config*);
 void xp_ble_start_task();

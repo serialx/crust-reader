@@ -17,7 +17,6 @@ struct Trace {
 XpBookBorrow borrow(const char* value) { return {reinterpret_cast<const uint8_t*>(value), strlen(value)}; }
 void log(void* ctx, uint32_t event) { static_cast<Trace*>(ctx)->events.insert(event); }
 void logValues(void* ctx, uint32_t event, size_t, size_t) { log(ctx, event); }
-void logBytes(void* ctx, uint32_t event, size_t) { log(ctx, event); }
 
 struct Document : Trace {
   uint32_t empty = UINT32_MAX;
@@ -209,50 +208,7 @@ TEST(BookResidualCallbacks, ZipOptionalSinkPreservesFailuresAndSave) {
   }
   EXPECT_EQ(events.size(), 4u);
 }
-struct Xtc : Trace {
-  bool prepare = true, copied = false;
-};
-XpBookXtcCoverServices xtc(Xtc& ctx, bool silent) {
-  return {&ctx,
-          [](void* ptr, uint32_t op) -> size_t {
-            auto& c = *static_cast<Xtc*>(ptr);
-            c.action(op);
-            if (op == XP_BOOK_XTC_EXISTS) return c.copied;
-            if (op == c.fail) return 0;
-            if (op == XP_BOOK_XTC_COPY) c.copied = true;
-            return 1;
-          },
-          [](void* ptr) -> XpBookXtcInfo {
-            static_cast<Xtc*>(ptr)->action(1000);
-            return {16, 16, 1};
-          },
-          [](void* ptr, size_t bitmap, size_t row, const XpBookXtcThumbnail* plan) {
-            auto& c = *static_cast<Xtc*>(ptr);
-            c.action(1001, bitmap, row);
-            c.action(1002, plan ? plan->height : 0);
-            return c.prepare;
-          },
-          silent ? nullptr : logBytes};
-}
-TEST(BookResidualCallbacks, XtcOptionalSinkPreservesCoverAndThumbnailTransactions) {
-  std::set<uint32_t> events;
-  for (bool thumb : {false, true}) {
-    for (int height : {8, 32}) {
-      for (uint32_t fail = 0; fail <= 13; ++fail) {
-        Xtc noisy, quiet;
-        noisy.fail = quiet.fail = fail;
-        noisy.prepare = quiet.prepare = fail != 13;
-        auto a = xtc(noisy, false), b = xtc(quiet, true);
-        EXPECT_EQ(xp_book_xtc_generate(&a, thumb, height), xp_book_xtc_generate(&b, thumb, height));
-        EXPECT_EQ(noisy.actions, quiet.actions);
-        EXPECT_EQ(noisy.copied, quiet.copied);
-        EXPECT_TRUE(quiet.events.empty());
-        events.insert(noisy.events.begin(), noisy.events.end());
-      }
-    }
-  }
-  EXPECT_EQ(events.size(), 13u);
-}
+// The cover fault matrix now drives the Rust Cover trait in xp-core/tests/xtc_cover.rs.
 size_t clears = 0, reported = 0;
 void clear() { ++clears; }
 void reclaimed(size_t bytes) { reported = bytes; }

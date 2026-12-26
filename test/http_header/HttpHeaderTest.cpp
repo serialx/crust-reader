@@ -44,3 +44,20 @@ TEST(HttpHeaderTest, FormatRoundTripsThroughParse) {
   EXPECT_EQ(parsed.name, original.name);
   EXPECT_EQ(parsed.value, original.value);
 }
+
+TEST(HttpHeaderTest, TrimsOnlyTheFiveHeaderSpacesAndPreservesArbitraryBytes) {
+  for (int byte = 0; byte < 256; ++byte) {
+    const std::string edge(1, static_cast<char>(byte));
+    const std::string input = edge + "X" + edge + ":" + edge + "Y:" + edge;
+    HttpHeader header{"old", "value"};
+    parseHttpHeaderLine(input, header);
+    if (byte == ':') {
+      EXPECT_EQ(header.name, "");
+      EXPECT_EQ(header.value, input.substr(1));
+    } else {
+      const bool white = byte == ' ' || byte == '\t' || byte == '\n' || byte == '\r' || byte == '\f';
+      EXPECT_EQ(header.name, white ? "X" : edge + "X" + edge);
+      EXPECT_EQ(header.value, white ? "Y:" : edge + "Y:" + edge);
+    }
+  }
+}

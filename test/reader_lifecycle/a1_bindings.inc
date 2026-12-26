@@ -16,7 +16,7 @@ static void initializeA1Ble() {
   services.transfer = &AppFixtureUnexpected<decltype(services.transfer), 304>::call;
   services.restart = &AppFixtureUnexpected<decltype(services.restart), 305>::call;
   services.hold = &AppFixtureUnexpected<decltype(services.hold), 306>::call;
-  services.diagnostic = &AppFixtureUnexpected<decltype(services.diagnostic), 307>::call;
+  services.probe = false;
   services.heapMap = &AppFixtureUnexpected<decltype(services.heapMap), 308>::call;
   services.compiledIn = &AppFixtureUnexpected<decltype(services.compiledIn), 309>::call;
   services.begin = &AppFixtureUnexpected<decltype(services.begin), 310>::call;
@@ -40,7 +40,6 @@ static void initializeA1Ble() {
   services.now = &AppFixtureUnexpected<decltype(services.now), 328>::call;
   services.sleep = &AppFixtureUnexpected<decltype(services.sleep), 329>::call;
   services.memo = &AppFixtureUnexpected<decltype(services.memo), 330>::call;
-  services.defaultTable = &AppFixtureUnexpected<decltype(services.defaultTable), 331>::call;
   services.connected = +[] { return false; };
   services.profile = &profile;
   bleturner::rust::xp_ble_init(&services, &config);

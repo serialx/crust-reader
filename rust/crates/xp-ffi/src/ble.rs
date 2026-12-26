@@ -1,7 +1,9 @@
 //! BLE application policy. All storage is caller-owned or fixed boot-lifetime state.
-//! The radio/clock/host leaves and diagnostic formatting remain in the C++ adapter.
+//! The radio, clock and host logger remain in the C++ adapter.
 
-use core::ffi::c_char;
+#[path = "ble/profiles.rs"]
+mod profiles;
+use core::ffi::{c_char, CStr};
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -359,16 +361,24 @@ pub unsafe fn copy_string<const N: usize>(dst: &mut [u8; N], src: *const u8) {
     }
     dst[N - 1] = 0;
 }
-pub type DefaultTable = unsafe extern "C" fn(*const c_char) -> *const RemoteTable;
+/// # Safety
+/// A non-null name must be a C string readable for this call.
+pub(super) unsafe fn default_table(name: *const c_char) -> Option<&'static RemoteTable> {
+    if name.is_null() {
+        return None;
+    }
+    // SAFETY: the host lends a terminated string until lookup returns.
+    profiles::lookup(unsafe { CStr::from_ptr(name) }.to_bytes())
+}
+
 /// # Safety
 /// tables must contain count initialized entries (count <= 4). addr may be null;
-/// otherwise strings must be readable C strings. default_table must return a stable table.
+/// otherwise strings must be readable C strings.
 pub unsafe fn table_for(
     tables: *const RemoteTable,
     count: u8,
     addr: *const u8,
     name: *const c_char,
-    default_table: DefaultTable,
 ) -> *const RemoteTable {
     if addr.is_null() || *addr == 0 {
         return core::ptr::null();
@@ -379,7 +389,7 @@ pub unsafe fn table_for(
             return t;
         }
     }
-    default_table(name)
+    default_table(name).map_or(core::ptr::null(), core::ptr::from_ref)
 }
 /// # Safety
 /// tables must contain count initialized entries (count <= 4) and be exclusively
@@ -398,23 +408,17 @@ pub unsafe fn forget_remote(tables: *mut RemoteTable, count: &mut u8, addr: *con
     false
 }
 
-/// # Safety
-/// i and p must point to initialized, readable ABI structures.
 #[no_mangle]
-pub unsafe extern "C" fn xp_ble_verdict(i: *const RadioInputs, p: *const Profile) -> u8 {
-    verdict(&*i, &*p) as u8
+pub extern "C" fn xp_ble_verdict(i: &RadioInputs, p: &Profile) -> u8 {
+    verdict(i, p) as u8
 }
-/// # Safety
-/// i must point to an initialized, readable NoteInputs structure.
 #[no_mangle]
-pub unsafe extern "C" fn xp_ble_next_note(note: u8, i: *const NoteInputs) -> u8 {
-    next_note(note, &*i)
+pub extern "C" fn xp_ble_next_note(note: u8, i: &NoteInputs) -> u8 {
+    next_note(note, i)
 }
-/// # Safety
-/// c must point to an initialized, readable Config.
 #[no_mangle]
-pub unsafe extern "C" fn xp_ble_page_action(c: *const Config, usage: u8, mods: u8) -> u8 {
-    page_action(&*c, usage, mods)
+pub extern "C" fn xp_ble_page_action(c: &Config, usage: u8, mods: u8) -> u8 {
+    page_action(c, usage, mods)
 }
 #[no_mangle]
 pub extern "C" fn xp_ble_valid(b: u32) -> bool {
@@ -424,83 +428,73 @@ pub extern "C" fn xp_ble_valid(b: u32) -> bool {
 pub extern "C" fn xp_ble_matches(b: u32, code: u32, hold: bool) -> bool {
     matches(b, code, hold)
 }
-/// # Safety
-/// t must point to an initialized, readable table with count <= 8.
 #[no_mangle]
-pub unsafe extern "C" fn xp_ble_lookup(t: *const RemoteTable, code: u32, hold: bool) -> u8 {
-    lookup(&*t, code, hold)
+pub extern "C" fn xp_ble_lookup(t: &RemoteTable, code: u32, hold: bool) -> u8 {
+    lookup(t, code, hold)
 }
-/// # Safety
-/// t must be a readable table with count <= 8; out must be writable and must not alias t.
-#[no_mangle]
-pub unsafe extern "C" fn xp_ble_find(t: *const RemoteTable, action: u8, out: *mut u32) -> bool {
-    for &b in (*t).bindings.iter().take((*t).count as usize) {
-        if (b >> 28) as u8 == action {
-            *out = b;
-            return true;
-        }
-    }
-    false
+pub fn find(t: &RemoteTable, action: u8) -> Option<u32> {
+    t.bindings
+        .iter()
+        .take(usize::from(t.count))
+        .copied()
+        .find(|b| (b >> 28) as u8 == action)
 }
-/// # Safety
-/// t must be an initialized table with count <= 8, exclusively borrowed for the call.
 #[no_mangle]
-pub unsafe extern "C" fn xp_ble_clear(t: *mut RemoteTable, action: u8) -> bool {
-    clear(&mut *t, action)
-}
-/// # Safety
-/// t must be an initialized table with count <= 8, exclusively borrowed for the call.
-#[no_mangle]
-pub unsafe extern "C" fn xp_ble_learn(
-    t: *mut RemoteTable,
+pub extern "C" fn xp_ble_find(
+    t: &RemoteTable,
     action: u8,
-    code: u32,
-    hold: bool,
+    out: &mut core::mem::MaybeUninit<u32>,
 ) -> bool {
-    learn(&mut *t, action, code, hold)
+    let Some(binding) = find(t, action) else {
+        return false;
+    };
+    out.write(binding);
+    true
 }
-/// # Safety
-/// t must be readable with count <= 8; w must be initialized, writable, and must not alias t.
 #[no_mangle]
-pub unsafe extern "C" fn xp_ble_raw_edge(
-    t: *const RemoteTable,
+pub extern "C" fn xp_ble_clear(t: &mut RemoteTable, action: u8) -> bool {
+    clear(t, action)
+}
+#[no_mangle]
+pub extern "C" fn xp_ble_learn(t: &mut RemoteTable, action: u8, code: u32, hold: bool) -> bool {
+    learn(t, action, code, hold)
+}
+#[no_mangle]
+pub extern "C" fn xp_ble_raw_edge(
+    t: &RemoteTable,
     code: u32,
     pressed: bool,
     at_ms: u32,
     legacy: u8,
-    w: *mut HoldWait,
+    w: &mut HoldWait,
 ) -> u8 {
-    raw_edge(&*t, code, pressed, at_ms, legacy, &mut *w)
+    raw_edge(t, code, pressed, at_ms, legacy, w)
 }
-/// # Safety
-/// w must be initialized and exclusively borrowed for the call.
 #[no_mangle]
-pub unsafe extern "C" fn xp_ble_poll_hold(w: *mut HoldWait, now: u32) -> u8 {
-    poll_hold(&mut *w, now)
+pub extern "C" fn xp_ble_poll_hold(w: &mut HoldWait, now: u32) -> u8 {
+    poll_hold(w, now)
 }
 /// # Safety
-/// The same pointer, string and callback lifetime requirements as table_for apply.
+/// The pointer and string requirements of table_for apply.
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_ble_table_for(
     t: *const RemoteTable,
     count: u8,
     addr: *const u8,
     name: *const c_char,
-    default_table: DefaultTable,
 ) -> *const RemoteTable {
-    table_for(t, count, addr, name, default_table)
+    table_for(t, count, addr, name)
 }
 /// # Safety
 /// tables must provide four writable slots; count must be writable and <= 4.
 /// addr may be null; otherwise strings must be readable and must not alias a new
-/// slot being written. default_table must return a stable readable table or null.
-#[no_mangle]
-pub unsafe extern "C" fn xp_ble_editable_table(
+/// slot being written.
+pub unsafe fn editable_table(
     tables: *mut RemoteTable,
     count: *mut u8,
     addr: *const u8,
     name: *const c_char,
-    default_table: DefaultTable,
 ) -> *mut RemoteTable {
     if addr.is_null() || *addr == 0 {
         return core::ptr::null_mut();
@@ -516,14 +510,21 @@ pub unsafe extern "C" fn xp_ble_editable_table(
     }
     let t = tables.add(*count as usize);
     *count += 1;
-    let seed = default_table(name);
-    *t = if seed.is_null() {
-        RemoteTable::default()
-    } else {
-        *seed
-    };
+    *t = default_table(name).copied().unwrap_or_default();
     copy_string(&mut (*t).addr, addr);
     t
+}
+/// # Safety
+/// The same requirements as editable_table apply.
+#[cfg(not(target_os = "none"))]
+#[no_mangle]
+pub unsafe extern "C" fn xp_ble_editable_table(
+    tables: *mut RemoteTable,
+    count: *mut u8,
+    addr: *const u8,
+    name: *const c_char,
+) -> *mut RemoteTable {
+    editable_table(tables, count, addr, name)
 }
 /// # Safety
 /// The same requirements as forget_remote apply; count must also be writable and non-null.
@@ -566,11 +567,9 @@ impl Router {
         },
     };
 }
-/// # Safety
-/// router must be initialized and exclusively borrowed for the call.
 #[no_mangle]
-pub unsafe extern "C" fn xp_ble_follow(router: *mut Router, linked: bool) {
-    if (*router).linked != linked {
+pub extern "C" fn xp_ble_follow(router: &mut Router, linked: bool) {
+    if router.linked != linked {
         *router = Router {
             linked,
             ..Router::EMPTY
@@ -624,15 +623,13 @@ pub fn restart_transition(
     false
 }
 
-/// # Safety
-/// Outputs must be writable, initialized and non-overlapping.
 #[no_mangle]
-pub unsafe extern "C" fn xp_ble_tracker_transition(
+pub extern "C" fn xp_ble_tracker_transition(
     event: u8,
     why: u8,
-    count: *mut u8,
-    magic: *mut u32,
-    pending: *mut bool,
+    count: &mut u8,
+    magic: &mut u32,
+    pending: &mut bool,
 ) -> bool {
     let event = match event {
         0 => RestartEvent::Refused,
@@ -641,5 +638,5 @@ pub unsafe extern "C" fn xp_ble_tracker_transition(
         3 => RestartEvent::Restarting,
         _ => return false,
     };
-    restart_transition(event, why, &mut *count, &mut *magic, &mut *pending)
+    restart_transition(event, why, count, magic, pending)
 }

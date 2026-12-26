@@ -1,8 +1,5 @@
 //! XTC cover pixels. The caller owns page/row storage and the file sink.
-use super::txt::Write;
-use core::ffi::c_void;
-
-pub type Yield = unsafe extern "C" fn(*mut c_void);
+#![forbid(unsafe_code)]
 
 fn header(width: u16, height: u16, depth: u8) -> ([u8; 70], usize) {
     let size = if depth == 2 { 70 } else { 62 };
@@ -40,19 +37,21 @@ fn xth_value(pixels: &[u8], width: u16, height: u16, x: u32, y: u32) -> usize {
     usize::from(((pixels[at] >> shift) & 1) * 2 + ((pixels[at + plane] >> shift) & 1))
 }
 
-/// # Safety
-/// Write borrows bytes only for its call and context is valid for each callback.
-pub unsafe fn cover(
+pub fn cover(
     pixels: &[u8],
     width: u16,
     height: u16,
     depth: u8,
     row: &mut [u8],
-    context: *mut c_void,
-    write: Write,
+    mut write: impl FnMut(&[u8]),
 ) {
+    if pixels.len() < crate::xtc::bitmap_size(width, height, depth) as usize
+        || (depth == 2 && row.len() != (usize::from(width) * 2).div_ceil(32) * 4)
+    {
+        return;
+    }
     let (hdr, len) = header(width, height, if depth == 2 { 2 } else { 1 });
-    write(context, hdr.as_ptr(), len);
+    write(&hdr[..len]);
     if depth == 2 {
         for y in 0..height {
             row.fill(0);
@@ -60,20 +59,17 @@ pub unsafe fn cover(
                 let value = [3u8, 1, 2, 0][xth_value(pixels, width, height, x.into(), y.into())];
                 row[usize::from(x) / 4] |= value << (6 - (x % 4) * 2);
             }
-            write(context, row.as_ptr(), row.len());
+            write(row);
         }
     } else {
         let source_row = usize::from(width).div_ceil(8);
         let padded = usize::from(width).div_ceil(32) * 4;
         let padding = [0u8; 4];
         for y in 0..height {
-            write(
-                context,
-                pixels.as_ptr().add(usize::from(y) * source_row),
-                source_row,
-            );
+            let start = usize::from(y) * source_row;
+            write(&pixels[start..start + source_row]);
             if padded > source_row {
-                write(context, padding.as_ptr(), padded - source_row);
+                write(&padding[..padded - source_row]);
             }
         }
     }
@@ -106,22 +102,26 @@ pub fn thumbnail(width: u16, height: u16, target: i32) -> Thumbnail {
     }
 }
 
-/// # Safety
-/// Callbacks obey cover's contract and do not mutate the page or row buffers.
 #[allow(clippy::too_many_arguments)]
-pub unsafe fn thumb(
+pub fn thumb(
     pixels: &[u8],
     width: u16,
     height: u16,
     depth: u8,
     plan: Thumbnail,
     row: &mut [u8],
-    context: *mut c_void,
-    write: Write,
-    yield_now: Yield,
+    mut write: impl FnMut(&[u8]),
+    mut yield_now: impl FnMut(),
 ) {
+    if width == 0
+        || height == 0
+        || pixels.len() < crate::xtc::bitmap_size(width, height, depth) as usize
+        || row.len() != usize::from(plan.width).div_ceil(32) * 4
+    {
+        return;
+    }
     let (hdr, len) = header(plan.width, plan.height, 1);
-    write(context, hdr.as_ptr(), len);
+    write(&hdr[..len]);
     let inverse = (65536.0f32 / plan.scale) as u32;
     let stride = usize::from(width).div_ceil(8);
     for y in 0..plan.height {
@@ -152,9 +152,9 @@ pub unsafe fn thumb(
                 row[usize::from(x) / 8] &= !(1 << (7 - x % 8));
             }
         }
-        write(context, row.as_ptr(), row.len());
+        write(row);
         if y % 8 == 7 {
-            yield_now(context);
+            yield_now();
         }
     }
 }

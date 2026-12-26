@@ -258,15 +258,6 @@ pub unsafe extern "C" fn xp_url_build_retire_c2(
     };
     encode(target.bytes(), out, &*leaves);
 }
-fn trim(bytes: &[u8]) -> &[u8] {
-    let white = |c: &u8| crate::book_io::xp_book_ascii_space(*c);
-    let start = bytes.iter().position(|c| !white(c)).unwrap_or(bytes.len());
-    let end = bytes
-        .iter()
-        .rposition(|c| !white(c))
-        .map_or(start, |i| i + 1);
-    &bytes[start..end]
-}
 #[no_mangle]
 #[inline(never)]
 pub unsafe extern "C" fn xp_http_header_parse_retire_c1_s2(
@@ -283,8 +274,8 @@ pub unsafe extern "C" fn xp_http_header_parse_retire_c1_s2(
 pub(crate) fn header_parts(bytes: &[u8]) -> (&[u8], &[u8]) {
     let mut parts = bytes.splitn(2, |&c| c == b':');
     (
-        trim(parts.next().unwrap_or_default()),
-        trim(parts.next().unwrap_or_default()),
+        parts.next().unwrap_or_default().trim_ascii(),
+        parts.next().unwrap_or_default().trim_ascii(),
     )
 }
 #[no_mangle]

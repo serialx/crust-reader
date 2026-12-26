@@ -1,4 +1,6 @@
 //! Singleton runtime with the same main/render/start-task ownership as the host API.
+#[path = "ble_runtime/log.rs"]
+mod log;
 use super::ble::*;
 #[cfg(not(target_has_atomic = "ptr"))]
 use super::ble_atomic::{AtomicBool, AtomicU8};
@@ -78,7 +80,6 @@ pub struct Status {
 }
 
 // Borrowed immutable boot-lifetime callbacks. They retain no Rust-owned pointers.
-// Diagnostic event payloads are documented in BleRust.h; formatting stays in C++.
 #[repr(C)]
 pub struct Services {
     pub heap: unsafe extern "C" fn() -> Heap,
@@ -91,13 +92,15 @@ pub struct Services {
     #[cfg(feature = "app-test")]
     pub restart: unsafe extern "C" fn(),
     pub hold: unsafe extern "C" fn(bool),
-    pub diagnostic: Option<unsafe extern "C" fn(u32, u32, u32, u32, u32)>,
+    pub probe: bool,
     pub heap_map: unsafe extern "C" fn(),
-    pub compiled_in: unsafe extern "C" fn() -> bool,
+    // Pure availability and monotonic time queries require no radio or host state.
+    pub compiled_in: extern "C" fn() -> bool,
     pub begin: unsafe extern "C" fn() -> bool,
     pub end: unsafe extern "C" fn(u32) -> bool,
-    pub running: unsafe extern "C" fn() -> bool,
-    pub stopping: unsafe extern "C" fn() -> bool,
+    // SDK isRunning and isStopping are atomic queries, valid on every task.
+    pub running: extern "C" fn() -> bool,
+    pub stopping: extern "C" fn() -> bool,
     pub connected: unsafe extern "C" fn() -> bool,
     pub connecting: unsafe extern "C" fn() -> bool,
     pub activity: unsafe extern "C" fn() -> ConnectionActivity,
@@ -112,10 +115,9 @@ pub struct Services {
     pub disconnect: unsafe extern "C" fn(),
     pub forget: unsafe extern "C" fn(*const u8),
     pub spawn: unsafe extern "C" fn() -> bool,
-    pub now: unsafe extern "C" fn() -> u32,
+    pub now: extern "C" fn() -> u32,
     pub sleep: unsafe extern "C" fn(u32),
     pub memo: unsafe extern "C" fn() -> *mut u32,
-    pub default_table: DefaultTable,
     pub profile: *const Profile,
     pub bond_count: unsafe extern "C" fn() -> u8,
     pub bond: unsafe extern "C" fn(u8) -> Peer,
@@ -124,7 +126,7 @@ pub struct Services {
     pub take_connect_failure: unsafe extern "C" fn(*mut c_char, usize) -> bool,
 }
 const _: () = {
-    let pointers = if cfg!(feature = "app-test") { 38 } else { 35 };
+    let pointers = if cfg!(feature = "app-test") { 37 } else { 34 };
     let begin = if cfg!(feature = "app-test") { 10 } else { 7 };
     assert!(core::mem::size_of::<Services>() == pointers * core::mem::size_of::<usize>());
     assert!(core::mem::offset_of!(Services, begin) == begin * core::mem::size_of::<usize>());
@@ -232,11 +234,6 @@ unsafe fn stopping() -> bool {
 unsafe fn connected() -> bool {
     (svc().connected)()
 }
-unsafe fn emit(event: u32, a: u32, b: u32, c: u32, d: u32) {
-    if let Some(f) = svc().diagnostic {
-        f(event, a, b, c, d);
-    }
-}
 unsafe fn busy() -> bool {
     IN_FLIGHT.load(Acquire) || running() || stopping()
 }
@@ -284,13 +281,7 @@ unsafe fn inputs(phase: u8, s: Scene) -> RadioInputs {
     }
 }
 unsafe fn skipped(storage: bool, heap: Heap) {
-    emit(
-        if storage { 1 } else { 2 },
-        heap.free_bytes as u32,
-        heap.largest_block as u32,
-        0,
-        0,
-    );
+    log::skipped(storage, heap, profile());
     (svc().heap_map)();
 }
 unsafe fn release() -> bool {
@@ -350,7 +341,9 @@ unsafe fn begin_owned() -> bool {
         refused(checked);
         return false;
     }
-    emit(3, heap.free_bytes as u32, heap.largest_block as u32, 0, 0);
+    if svc().probe {
+        log::begin(heap);
+    }
     if CANCELLED.load(Acquire) || (svc().transfer)() || !(svc().begin)() {
         inconclusive();
         return false;
@@ -364,7 +357,7 @@ unsafe fn begin_owned() -> bool {
     let started = verdict(&heap_inputs(2, after, (svc().transfer)()), profile());
     REFUSAL.store(started as u8, Relaxed);
     if started == Why::HeapInPieces {
-        emit(4, after.free_bytes as u32, after.largest_block as u32, 0, 0);
+        log::rolled_back(after, profile());
         refused(started);
     } else if started != Why::Ok {
         inconclusive();
@@ -373,7 +366,9 @@ unsafe fn begin_owned() -> bool {
         (svc().end)(0);
         return false;
     }
-    emit(5, after.free_bytes as u32, after.largest_block as u32, 0, 0);
+    if svc().probe {
+        log::kept(after);
+    }
     restart_event(RestartEvent::RadioUp, Why::Ok);
     true
 }
@@ -437,7 +432,7 @@ unsafe fn arm() {
     v.reconnect_armed = true;
     MAIN.visit.set(v);
     if !(svc().arm)((*cfg()).pick, (*cfg()).peer_addr.as_ptr()) {
-        emit(6, 0, 0, 0, 0);
+        log::reconnect_not_armed();
     }
 }
 unsafe fn serve_reader() -> bool {
@@ -461,7 +456,6 @@ unsafe fn serve_reader() -> bool {
             (*cfg()).remote_count,
             peer.addr,
             peer.name,
-            svc().default_table,
         );
         router.chosen = true;
     }
@@ -482,14 +476,14 @@ unsafe fn serve_reader() -> bool {
         );
         MAIN.router.set(router);
         acted = act(action) || acted;
-        emit(7, raw.code(), u32::from(raw.pressed), u32::from(action), 0);
+        log::raw(raw, action);
     }
     if via_table {
         let held = poll_hold(&mut router.wait, now());
         MAIN.router.set(router);
         acted = act(held) || acted;
         if held != 0 {
-            emit(8, held.into(), 0, 0, 0);
+            log::hold(held);
         }
     }
     let mut key = KeyPress::default();
@@ -499,13 +493,7 @@ unsafe fn serve_reader() -> bool {
         } else {
             page_action(&*cfg(), key.keycode, key.mods)
         };
-        emit(
-            9,
-            key.keycode.into(),
-            key.mods.into(),
-            u32::from(key.pressed),
-            action.into(),
-        );
+        log::key(key, action);
         if (action == 1 || action == 2) && key.pressed && deliver(action) {
             acted = true;
         }
@@ -705,7 +693,7 @@ pub unsafe extern "C" fn xp_ble_tick(scene: *const Scene) -> bool {
                 v.retry_at = 0;
                 v.retries += 1;
                 v.attempted = false;
-                emit(10, v.retries.into(), 0, 0, 0);
+                log::retry(v.retries);
             }
         } else {
             v.retry_at = 0;
@@ -728,7 +716,7 @@ pub unsafe extern "C" fn xp_ble_tick(scene: *const Scene) -> bool {
                 if !started {
                     DEFERRED.store(true, Relaxed);
                 }
-                emit(if started { 11 } else { 12 }, 0, 0, 0, 0);
+                log::start(started);
             }
         }
         if !IN_FLIGHT.load(Acquire) && running() {
@@ -748,7 +736,7 @@ pub unsafe extern "C" fn xp_ble_tick(scene: *const Scene) -> bool {
             input.phase = 3;
             input.idle_ms = clock.wrapping_sub(MAIN.idle_since.get());
             if verdict(&input, profile()) == Why::IdleNoLink {
-                emit(13, IDLE_MS, 0, 0, 0);
+                log::idle(IDLE_MS);
                 xp_ble_stop_idle();
                 MAIN.idle_since.set(0);
                 MAIN.idle_clock.set(false);
@@ -787,7 +775,7 @@ pub unsafe extern "C" fn xp_ble_tick(scene: *const Scene) -> bool {
         && !s.wifi_on
     {
         let heap = (svc().heap)();
-        emit(14, heap.free_bytes as u32, heap.largest_block as u32, 0, 0);
+        log::restart(heap);
         restart_event(RestartEvent::Restarting, Why::Ok);
         restart();
     }
@@ -853,7 +841,7 @@ pub unsafe extern "C" fn xp_ble_before_build() -> u8 {
     HELD.store(true, Relaxed);
     DEFERRED.store(false, Relaxed);
     let heap = (svc().heap)();
-    emit(15, heap.free_bytes as u32, heap.largest_block as u32, 0, 0);
+    log::build_starved(heap);
     let started = now();
     let mut stopped = suspend(0);
     while !stopped && now().wrapping_sub(started) < 3000 {
@@ -861,7 +849,7 @@ pub unsafe extern "C" fn xp_ble_before_build() -> u8 {
         stopped = suspend(0);
     }
     if !stopped {
-        emit(16, 0, 0, 0, 0);
+        log::build_stop_failed();
     }
     if stopped {
         1
@@ -1008,7 +996,7 @@ pub unsafe extern "C" fn xp_ble_poll_event(out: *mut Event) -> bool {
 pub unsafe extern "C" fn xp_ble_probe_table() {
     if !connected() {
         let mut r = MAIN.router.get();
-        r.table = (svc().default_table)(c"Free3".as_ptr());
+        r.table = default_table(c"Free3".as_ptr()).map_or(core::ptr::null(), core::ptr::from_ref);
         r.chosen = true;
         MAIN.router.set(r);
     }

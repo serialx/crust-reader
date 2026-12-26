@@ -31,6 +31,9 @@ target_link_libraries(BookOracle PRIVATE xp_ffi_host)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME BookIoGolden COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run.py --oracle $<TARGET_FILE:BookOracle>)
+add_test(NAME BookXtcOptionalSink COMMAND ${XP_FFI_CARGO} test --locked --offline
+  --manifest-path ${REPO_ROOT}/rust/Cargo.toml --target-dir ${CMAKE_CURRENT_BINARY_DIR}/rust
+  -p xp-core --test xtc_cover)
 add_executable(BookXtcOracle XtcOracle.cpp
   ${REPO_ROOT}/lib/Xtc/Xtc.cpp ${REPO_ROOT}/lib/Xtc/Xtc/XtcParser.cpp ${REPO_ROOT}/lib/Xtc/Xtc/RustXtcParser.cpp
   ${REPO_ROOT}/lib/GfxRenderer/BitmapHelpers.cpp)

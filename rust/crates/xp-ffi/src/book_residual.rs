@@ -155,16 +155,6 @@ pub unsafe extern "C" fn xp_book_find_spine(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn xp_book_xtc_generate(
-    s: *const xp_core::book_io::xtc_cover::Services,
-    thumb: bool,
-    height: i32,
-) -> bool {
-    let Some(s) = s.as_ref() else { return false };
-    xp_core::book_io::xtc_cover::generate(s, thumb, height)
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn xp_book_directories(
     path: Span,
     ctx: *mut c_void,

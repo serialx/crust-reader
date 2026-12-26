@@ -15,6 +15,8 @@
 namespace fake {
 constexpr uint32_t kSize = FAKE_FLASH_SIZE;
 std::vector<uint8_t> flash(kSize, 0xFF);
+std::vector<uint8_t> staleView;
+uint32_t staleFrom = 0;
 int erases = 0;
 int writes = 0;
 uint32_t nextHandle = 1;
@@ -22,6 +24,8 @@ std::map<uint32_t, uint32_t> maps;  // handle -> offset
 
 void reset() {
   std::fill(flash.begin(), flash.end(), 0xFF);
+  staleFrom = 0;
+  staleView.clear();
   erases = writes = 0;
   maps.clear();
 }
@@ -56,6 +60,13 @@ const uint8_t* map(const uint32_t offset, const uint32_t length, uint32_t* handl
   if (offset + length > fake::kSize) return nullptr;
   *handle = fake::nextHandle++;
   fake::maps[*handle] = offset;
+  if (fake::staleFrom && fake::staleFrom < length) {
+    // The X3 emulator mapped an erased suffix while the SPI copy was complete.
+    fake::staleView.assign(fake::flash.begin() + offset, fake::flash.begin() + offset + length);
+    std::fill(fake::staleView.begin() + fake::staleFrom, fake::staleView.end(), 0xFF);
+    fake::staleFrom = 0;
+    return fake::staleView.data();
+  }
   return fake::flash.data() + offset;
 }
 void unmap(const uint32_t handle) { EXPECT_EQ(fake::maps.erase(handle), 1u); }
@@ -170,6 +181,22 @@ TEST_F(FlashBlobCacheTest, RecopiesACorruptedSlot) {
   ASSERT_NE(again, nullptr);
   EXPECT_GT(gReads, 0);
   EXPECT_EQ(std::memcmp(again, blob.data(), blob.size()), 0);
+}
+
+TEST_F(FlashBlobCacheTest, RejectsAStaleMappingEvenWhenTheCopyIsCorrect) {
+  auto blob = makeBlob(4096, 8);
+  blob.resize(16388, 0);
+  fake::staleFrom = 15872;
+  EXPECT_EQ(acquire(blob), nullptr);
+  ASSERT_EQ(fake::staleView.size(), blob.size());
+  EXPECT_NE(keyOf(fake::staleView), keyOf(blob));
+  EXPECT_EQ(std::memcmp(fake::flash.data() + FlashBlobCache::MAX_BLOB_BYTES, blob.data(), blob.size()), 0);
+  EXPECT_TRUE(std::all_of(fake::flash.begin(), fake::flash.begin() + 4096, [](uint8_t b) { return b == 0xFF; }));
+  EXPECT_TRUE(fake::maps.empty());
+  EXPECT_EQ(gReads, 5);
+  EXPECT_EQ(fake::erases, 1);
+  EXPECT_EQ(fake::writes, 5);
+  EXPECT_FALSE(FlashBlobCache::canHold(keyOf(blob), static_cast<uint32_t>(blob.size())));
 }
 
 TEST_F(FlashBlobCacheTest, DoesNotRewriteFlashForABlobThatFailsItsHash) {

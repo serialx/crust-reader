@@ -11,7 +11,7 @@ from contracts import declared_cases, expected_contract
 
 ROOT = HERE.parents[1]
 SOURCES = ('src', 'lib', 'rust/crates')
-RAW = re.compile(r'\b(?:uiTheme|ui_theme|COVER_GRID|hasCoverGridHome|supportsCoverGrid)\b')
+RAW = re.compile(r'\b(?:uiTheme|ui_theme|COVER_GRID|hasCoverGridHome|supportsCoverGrid|installed_theme::styles|coverGrid)\b')
 # Every line that reads or maps the stored theme. On a C3 each of them must treat an
 # injected 4 like 1, or belong to the settings table and the picker (table.rs).
 READERS = {
@@ -46,9 +46,12 @@ READERS = {
         'auto themeType = static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme);',
         'auto themeType = static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme);',
         'bool UITheme::supportsCoverGrid() { return HalMemory::getPsramHeap().totalBytes > 0; }',
-        'bool UITheme::hasCoverGridHome() { return SETTINGS.uiTheme == CrossPointSettings::COVER_GRID && supportsCoverGrid(); }',
-        'if (type == CrossPointSettings::COVER_GRID && !supportsCoverGrid()) type = CrossPointSettings::LYRA;',
-        'case CrossPointSettings::UI_THEME::COVER_GRID:'],
+        'bool UITheme::hasCoverGridHome() { return SETTINGS.uiTheme == installed_theme::coverGrid && supportsCoverGrid(); }',
+        'if (type == installed_theme::coverGrid) supportsCoverGrid();',
+        'if (stored >= std::size(installed_theme::styles)) {',
+        'switch (installed_theme::styles[stored]) {'],
+    'src/components/themes/Installed.h': [
+        'inline constexpr uint8_t coverGrid = 4;'],
     'src/components/UITheme.h': [
         'static bool supportsCoverGrid();',
         'static bool hasCoverGridHome();'],
@@ -80,6 +83,13 @@ def shared_arm(text):
     return set(re.findall(r'(\w+):(?=\s|$)', arm))
 
 
+def grid_style(header):
+    # Also checked against the Rust writer in ui_settings_theme_selection.
+    row, = re.findall(r'uint8_t styles\[\] = \{([0-9, ]+)\};', header)
+    values = list(map(int, row.split(',')))
+    return values[4] == values[1] == 1
+
+
 class RepeatTests(unittest.TestCase):
     def setUp(self):
         self.suite = json.loads((HERE / 'screens.json').read_text())
@@ -89,8 +99,10 @@ class RepeatTests(unittest.TestCase):
         self.assertEqual(readers(files.items()), READERS,
                          'A reader of the stored theme changed. Capture the affected families with --themes 1 4, '
                          'compare each -t4 case with its -t1 case, then update GRID_AS_LYRA and READERS.')
-        for name in ('src/components/UITheme.cpp', 'src/activities/reader/XtcPhysical.cpp'):
-            self.assertIn('LYRA', shared_arm(files[name]), name)
+        self.assertIn('LYRA', shared_arm(files['src/activities/reader/XtcPhysical.cpp']))
+        view = files['src/components/themes/Installed.h']
+        self.assertTrue(grid_style(view))
+        self.assertFalse(grid_style(view.replace('2, 3, 1};', '2, 3, 3};')))
         self.assertEqual(themes.DEFAULT, 1)
 
     def test_new_or_moved_reader_is_a_difference(self):

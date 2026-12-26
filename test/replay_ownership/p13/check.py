@@ -24,7 +24,11 @@ def build(work, old=False, fault=False):
     if not old:
         cover = (APP / "catalog/details/page/cover.rs").read_text()
         cover = cover.replace("pub(in super::super) fn detach", "pub(crate) fn detach")
-        if fault:
+        if fault == "placeholder":
+            draw = "placeholder_on(c.rect, plan.cast())"
+            assert replay.count(draw) == 1
+            replay = replay.replace(draw, "placeholder_on(Rect::default(), plan.cast())")
+        if fault == "crop":
             assert cover.count("left * 8") == 1
             cover = cover.replace("left * 8", "left * 8 + 1")
         (work / "cover.rs").write_text(cover)
@@ -57,7 +61,7 @@ def build(work, old=False, fault=False):
                     *rustc_cxx_link_args(surface)], check=True, cwd=ROOT / "rust")
     result = subprocess.run([probe], capture_output=True, timeout=10)
     if fault:
-        assert result.returncode and b"assertion" in result.stderr, "missed displaced crop"
+        assert result.returncode and b"assertion" in result.stderr, f"missed displaced {fault}"
         return
     if result.returncode:
         raise RuntimeError(result.stderr.decode())
@@ -69,5 +73,6 @@ if __name__ == "__main__":
         root = Path(directory)
         reference = build(root / "original", old=True)
         assert build(root / "rust") == reference
-        build(root / "fault", fault=True)
-        print(f"Details matched {len(reference)} trace bytes and rejected a displaced crop")
+        for fault in ("crop", "placeholder"):
+            build(root / fault, fault=fault)
+        print(f"Details matched {len(reference)} trace bytes and rejected a displaced crop and a displaced placeholder")

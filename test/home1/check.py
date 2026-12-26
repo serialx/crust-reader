@@ -48,6 +48,10 @@ def archive(work, old, deps, faults):
     for name in ("library", "settings"):
         shutil.copytree(FFI / "src" / name, source / name)
         shutil.copy(FFI / "src" / (name + ".rs"), source)
+    # The copied app-test tree lives outside the repository. Keep its browser fixture.
+    browser = source / "settings/browser.rs"
+    fixture = "test/settings_store/browser.rs"
+    browser.write_text(browser.read_text().replace("../../../../../" + fixture, str(ROOT / fixture)))
     if old:
         for name in ("library", "library/builder", "settings/recent"):
             shutil.copy(OLD / (Path(name).name + ".rs.txt"), source / (name + ".rs"))
@@ -75,6 +79,14 @@ def archive(work, old, deps, faults):
 mod library;
 mod system_items;
 mod app {
+    pub mod abi {
+        pub struct Resources;
+        impl Resources {
+            pub fn sleep_loading() {
+                panic!("unexpected sleep join")
+            }
+        }
+    }
     pub mod home_library {
         pub fn metadata(_: &[u8], _: bool) -> Result<Option<crate::library::builder::BookMetadata>, ()> {
             panic!("fixture metadata must come from the card")

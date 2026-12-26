@@ -356,26 +356,31 @@ extern "C" void xp_mode_scene_error(bool invalid) { XP_NETWORK_MODES_PHYSICAL.sc
 // Wi-Fi App fixtures provide their own table; unrelated suites must not enter it.
 extern "C" __attribute__((weak)) void* xp_wifi_mutex_create() { std::abort(); }
 extern "C" __attribute__((weak)) void xp_wifi_mutex_destroy(void*) { std::abort(); }
-extern "C" __attribute__((weak))
-const XpWifiPhysical XP_WIFI_PHYSICAL = {[](void*, uint8_t) { std::abort(); },
-                                         [](void*, XpUiWifiLayout*) { std::abort(); },
-                                         [](uint8_t*) -> int32_t { std::abort(); },
-                                         [] { std::abort(); },
-                                         [] { std::abort(); },
-                                         [] { std::abort(); },
-                                         []() -> int32_t { std::abort(); },
-                                         [](uint32_t, char*) { std::abort(); },
-                                         [](uint32_t) -> int32_t { std::abort(); },
-                                         [](uint32_t) -> uint8_t { std::abort(); },
-                                         [] { std::abort(); },
-                                         [](const char*, const char*, uint8_t) { std::abort(); },
-                                         []() -> int32_t { std::abort(); },
-                                         [](char*) { std::abort(); },
-                                         [] { std::abort(); },
-                                         []() -> uint8_t { std::abort(); },
-                                         []() -> uint8_t { std::abort(); },
-                                         [] { std::abort(); },
-                                         [](XpWifiDiagnostic, XpAppText, uint32_t) { std::abort(); }};
+extern "C" __attribute__((weak)) const XpWifiPhysical XP_WIFI_PHYSICAL = {
+    [](void*, uint8_t) { std::abort(); },
+    [](void*, XpUiWifiLayout*) { std::abort(); },
+    [](uint8_t*) -> int32_t { std::abort(); },
+    [] { std::abort(); },
+    [] { std::abort(); },
+    [] { std::abort(); },
+    []() -> int32_t { std::abort(); },
+    [](uint32_t, char*) { std::abort(); },
+    [](uint32_t) -> int32_t { std::abort(); },
+    [](uint32_t) -> uint8_t { std::abort(); },
+    [] { std::abort(); },
+    [](const char*, const char*, uint8_t) { std::abort(); },
+    []() -> int32_t { std::abort(); },
+    [](char*) { std::abort(); },
+#ifndef ARDUINO
+    [] { std::abort(); },
+#endif
+    []() -> uint8_t { std::abort(); },
+    []() -> uint8_t { std::abort(); },
+    [] { std::abort(); },
+#ifndef ARDUINO
+    [](XpWifiDiagnostic, XpAppText, uint32_t) { std::abort(); },
+#endif
+};
 
 #include <xp_settings_shell.h>
 extern "C" {
@@ -508,6 +513,7 @@ __attribute__((weak)) void xp_native_page_image_log(void*, const XpPageImage*, c
 #include <xp_epub_session.h>
 #include <xp_sleep_sync.h>
 #include <xp_sync_exchange.h>
+#include <xp_theme_tokens.h>
 extern "C" {
 __attribute__((weak)) XpSyncAccount xp_extension_account(void) { std::abort(); }
 __attribute__((weak)) void* xp_extension_open(void) { std::abort(); }
@@ -552,6 +558,7 @@ __attribute__((weak)) bool xp_sleep_sync_clippings() { std::abort(); }
 extern "C" __attribute__((weak)) const XpDefinitionStorage XP_DEFINITION_STORAGE = {};
 extern "C" __attribute__((weak)) const XpHtmlStorage XP_HTML_STORAGE = {};
 extern "C" __attribute__((weak)) const XpCatalogPhysical XP_CATALOG_PHYSICAL = {};
+extern "C" __attribute__((weak)) XpThemeTokens xp_native_theme_tokens(int16_t) { std::abort(); }
 extern "C" __attribute__((weak)) void xp_native_catalog_window(XpUiRect) { std::abort(); }
 // The plugin catalog and Hub owners are linked from App::create; hosts never open them.
 #include <xp_plugin_physical.h>

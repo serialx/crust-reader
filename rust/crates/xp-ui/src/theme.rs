@@ -114,3 +114,49 @@ impl Theme {
         capsule_radius: i16 = [0, 6, 6, 255];
     }
 }
+
+/// The cover grid changes Home on PSRAM boards. Its chrome always uses Lyra.
+/// Unknown stored values keep the current installation.
+pub const fn installation(stored: u8, psram: bool) -> Option<(Theme, bool)> {
+    match stored {
+        0..=3 => Some((Theme(stored), false)),
+        4 => Some((Theme(1), psram)),
+        _ => None,
+    }
+}
+
+impl Theme {
+    pub const fn kind(self) -> u8 {
+        self.0
+    }
+
+    /// Signed changes to the content rectangle for the front guide. The
+    /// header uses the same changes relative to the physical screen.
+    pub const fn guide(self, orientation: u8) -> [i16; 4] {
+        let h = self.button_hints_height(false);
+        match orientation {
+            0 => [0, 0, 0, -h],
+            1 => [h, 0, -h, 0],
+            2 => [0, h, 0, -h],
+            3 => [0, 0, -h, 0],
+            _ => [0; 4],
+        }
+    }
+}
+
+impl Theme {
+    /// The fixed part of the reader's reservation. The progress thickness
+    /// itself is a live setting and the A4 may paint it inside the inset.
+    pub const fn status_margin(self, text: bool, progress: bool) -> i16 {
+        let lane = if text {
+            self.status_bar_vertical_margin()
+        } else {
+            0
+        };
+        if progress {
+            lane + self.progress_bar_margin_top()
+        } else {
+            lane
+        }
+    }
+}

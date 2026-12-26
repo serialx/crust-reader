@@ -250,7 +250,7 @@ pub(in crate::app) unsafe fn header(
         sample: HeaderSample,
         buf: [u8; 7],
     }
-    const { assert!(core::mem::size_of::<Frame>() <= 1232) };
+    const { assert!(core::mem::size_of::<Frame>() <= 96 * core::mem::size_of::<usize>()) };
     let mut screen_width = 0;
     let kind = xp_native_list_style(&mut screen_width);
     let library = !matches!(source, Source::List);

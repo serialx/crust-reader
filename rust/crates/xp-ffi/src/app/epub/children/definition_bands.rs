@@ -54,6 +54,15 @@ struct Title {
 }
 struct Native(Box<Title>);
 impl Native {
+    fn fit_counter(&mut self, measure: impl FnOnce(abi::Text, i32) -> i32) {
+        let p = &mut *self.0;
+        if p.count != 0 {
+            let counter = abi::Text::from_bytes(&p.counter[..p.count]);
+            let width = measure(counter, p.facts.label_font);
+            p.layout.page_label(&p.facts, width as i16);
+        }
+    }
+
     #[inline(never)]
     fn prepare(&mut self, theme: xp_ui::theme::Theme) -> Option<Style> {
         let p = &mut *self.0;
@@ -61,7 +70,7 @@ impl Native {
             &Content {
                 theme,
                 title: true,
-                trailing: p.count != 0,
+                trailing: false,
                 back: true,
                 search: false,
                 refresh: false,
@@ -546,18 +555,14 @@ unsafe fn prepare_input(
     p.facts.rect = rect;
     let counter = passive::page_counter(&mut p.counter, state.page, state.pages);
     p.count = counter.len();
-    // SAFETY: The slot and both terminated labels live through measurement.
+    // SAFETY: The locked slot lends its terminated headword through measurement.
     // No clock means detached geometry without changing the renderer clip.
     let mut width = 0;
     let theme = xp_ui::theme::Theme::installed(list::xp_native_list_style(&mut width));
     list::xp_native_header_measure(
         &mut p.facts,
         p.text.data,
-        if counter.is_empty() {
-            ptr::null()
-        } else {
-            counter.as_ptr()
-        },
+        ptr::null(),
         ptr::null(),
         ptr::null(),
         false,
@@ -587,7 +592,7 @@ unsafe fn prepare_input(
 unsafe fn present_page(
     drawing: &mut DefinitionDrawing<'_>,
     resources: &'static abi::Resources,
-    native: Native,
+    mut native: Native,
     page: &PageInput,
 ) -> Option<()> {
     let panel_geometry = crate::app::epub::band_geometry::BandGeometry::current();
@@ -600,8 +605,9 @@ unsafe fn present_page(
     let target = gray::snapshot()?;
     let digits = Alphabet::prepare(&target, page.style.font)?;
     let strip = StripInk::new(resources, &page.style, &digits, target.glyphs.orientation)?;
-    let mut header = Header::allocate(NonNull::from(&*native.0), digits, strip, page.style)?;
     pixels.finish()?;
+    native.fit_counter(|text, font| resources.text_width(text, font, 0));
+    let mut header = Header::allocate(NonNull::from(&*native.0), digits, strip, page.style)?;
     header.freeze_title(leaves, &scratch, resources)?;
     let mut frame = Frame {
         leaves,
@@ -681,7 +687,7 @@ pub(super) struct ResultPage {
 
 impl ResultPage {
     pub(super) unsafe fn header(
-        &self,
+        &mut self,
         target: &crate::page_render::direct::Target,
         resources: &'static abi::Resources,
         leaves: &XpEpubLeaves,
@@ -690,8 +696,10 @@ impl ResultPage {
         let pixels = PixelCheck::begin(resources.font_owner.get().cast())?;
         let digits = Alphabet::prepare(target, self.style.font)?;
         let strip = StripInk::new(resources, &self.style, &digits, target.glyphs.orientation)?;
-        let mut h = Header::allocate(NonNull::from(&*self.native.0), digits, strip, self.style)?;
         pixels.finish()?;
+        self.native
+            .fit_counter(|text, font| resources.text_width(text, font, 0));
+        let mut h = Header::allocate(NonNull::from(&*self.native.0), digits, strip, self.style)?;
         h.freeze_title(leaves, scratch, resources)?;
         h.percent = self.sample.percent;
         h.charging = self.sample.charging;

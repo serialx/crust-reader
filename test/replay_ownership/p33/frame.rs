@@ -339,7 +339,7 @@ mod app {
             pub struct HeaderHits {
                 pub controls: [Control; 3],
                 pub count: u8,
-                pub scratch: std::mem::MaybeUninit<[usize;516]>,
+                pub scratch: std::mem::MaybeUninit<[usize;96]>,
             }
         }
     }

@@ -168,7 +168,7 @@ fn compare(args: &[&str], expected: usize) {
         let c = Content {
             theme: theme::Theme::installed(v[0] as u8),
             title: v[1] != 0,
-            trailing: v[2] != 0,
+            trailing: v[2] != 0 && mask != -3,
             search: v[3] != 0,
             back: mask & 1 != 0,
             library: mask >= 0,
@@ -177,6 +177,13 @@ fn compare(args: &[&str], expected: usize) {
         };
         let mut plan = Layout::default();
         m.prepare(&c, &mut plan);
+        if mask == -3 && v[2] != 0 {
+            plan.page_label(&m, m.trailing_width);
+            assert_eq!(plan.trailing.max_lines, 0);
+            let first = (plan.title, plan.trailing);
+            plan.page_label(&m, m.trailing_width);
+            assert_eq!((plan.title, plan.trailing), first);
+        }
         let shape = |out: &mut std::process::ChildStdin, c: scene::Command| {
             if c.rect.w > 0 {
                 writeln!(
@@ -193,7 +200,7 @@ fn compare(args: &[&str], expected: usize) {
             }
         };
         let label = |out: &mut std::process::ChildStdin, c: scene::Command, id: u8| {
-            if c.max_lines > 0 {
+            if c.max_lines > 0 || (id == 6 && c.rect.w > 0) {
                 writeln!(out, "{} {} {}", id, rect(c.rect), c.align).unwrap()
             }
         };

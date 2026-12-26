@@ -26,8 +26,11 @@ use xp_ui::{
 pub(in crate::app) struct HeaderHits {
     pub(in crate::app) controls: [Control; 3],
     pub(in crate::app) count: u8,
-    // Shared storage for the native buffered and Rust recorded header plans.
+    // Only the buffered SDK frame needs the native header properties.
+    #[cfg(not(feature = "band-only"))]
     pub(in crate::app) scratch: MaybeUninit<[usize; 516]>,
+    #[cfg(feature = "band-only")]
+    pub(in crate::app) scratch: MaybeUninit<[usize; 96]>,
 }
 #[derive(Default)]
 pub(in crate::app) struct Window {

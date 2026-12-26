@@ -144,6 +144,10 @@ impl Band {
 
     /// Version and count labels share the bottom of the title line.
     pub fn right_label(&self, title: &mut Rect, line: i16, w: i16, h: i16) -> Rect {
+        Self::reserve_label(title, line, w, h, self.centered)
+    }
+
+    fn reserve_label(title: &mut Rect, line: i16, w: i16, h: i16, centered: bool) -> Rect {
         let label = Rect {
             x: title.x + title.w - w,
             y: title.y + (title.h - line) / 2 + line - h,
@@ -152,7 +156,7 @@ impl Band {
         };
         let used = w + 6;
         title.w -= used;
-        if self.centered {
+        if centered {
             title.x += used;
             title.w -= used;
         }

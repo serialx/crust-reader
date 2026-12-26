@@ -179,6 +179,28 @@ impl Layout {
         Some((r, r.x + r.w - self.x))
     }
 
+    /// The status alphabet can populate the SD font cache. Fit a detached
+    /// page counter with the width measured after that alphabet is ready.
+    pub fn page_label(&mut self, facts: &Measured, width: i16) {
+        // A sleep copy can prepare the same page again after dropping its pixels.
+        if self.trailing.rect.h != 0 {
+            return;
+        }
+        let rect = super::Band::reserve_label(
+            &mut self.title.rect,
+            facts.line,
+            width,
+            facts.label_line,
+            self.title.align == 1,
+        );
+        // Already measured to its exact extent. Emit at the saved origin.
+        self.trailing = Command {
+            rect,
+            font: facts.label_font,
+            ..Default::default()
+        };
+    }
+
     /// A Library frame publishes enabled controls in the same order it drew them.
     pub fn hits(&self, facts: &Measured, mut publish: impl FnMut(u8, Rect)) {
         for (action, area) in [(6, self.back), (4, self.search), (5, self.refresh)] {

@@ -138,6 +138,19 @@ impl Decode<'_, '_> {
     fn emit(&self, event: u32, a: u32, b: u32, c: u32, d: u32) {
         unsafe { xp_native_page_image_codec_log(&self.log, event, a, b, c, d) }
     }
+    fn open_bitmap(&mut self, format: Format) -> bool {
+        let op = if format == Format::Png {
+            FileOp::OpenPng
+        } else {
+            FileOp::OpenGif
+        };
+        let path = self.physical.image.path;
+        let ordinary = usize::from(self.ordinary_file);
+        // SAFETY: the pinned input is initialized and the path remains terminated and live.
+        unsafe {
+            xp_native_page_image_file(self.log.input, op, path, ptr::null_mut(), ordinary) != 0
+        }
+    }
     fn cache_op(&mut self, op: FileOp) -> usize {
         let file = self.cache.as_mut().pointer();
         let path = self.log.cache;
@@ -302,28 +315,13 @@ pub(super) fn render_bitmap(
     format: Format,
     options: Option<&image::Config>,
 ) -> bool {
-    let input = context.log.input;
     if format == Format::Png {
         context.last_yield = context.physical.scalar(FileOp::Now, 0) as u32;
     }
-    let op = if format == Format::Png {
-        FileOp::OpenPng
-    } else {
-        FileOp::OpenGif
-    };
     let size = if let Some(source) = context.readback.filter(|source| source.read.is_some()) {
         source.size as usize
     } else {
-        if unsafe {
-            xp_native_page_image_file(
-                input,
-                op,
-                context.physical.image.path,
-                ptr::null_mut(),
-                usize::from(context.ordinary_file),
-            )
-        } == 0
-        {
+        if !context.open_bitmap(format) {
             context.emit(Event::Open as u32, 0, 0, 0, 0);
             return false;
         }
@@ -339,34 +337,35 @@ pub(super) fn render_bitmap(
     }
     let config = options.copied().unwrap_or_else(|| context.config());
     let raw = ptr::from_mut(&mut *context).cast();
+    // SAFETY: the cache string lives for the full decode, even when empty.
     let cache = unsafe { *context.log.cache != 0 };
-    unsafe {
-        if format == Format::Png {
-            let services = crate::png::Services {
-                context: raw,
-                read: Decode::read,
-                target: Some(Decode::target),
-                write: Decode::write,
-                progress: Decode::progress,
-                size: size as u32,
-                diagnostic: Some(Decode::diagnostic),
-            };
-            crate::png::xp_png_render(&services, &config, cache)
-        } else {
-            let input = crate::gif::Input {
-                context: raw,
-                read: Decode::read,
-                poll: Decode::progress,
-                diagnostic: Some(Decode::diagnostic),
-            };
-            let output = crate::image::Callbacks {
-                context: raw,
-                target: Decode::target,
-                io: Decode::write,
-                diagnostic: Some(Decode::diagnostic),
-            };
-            crate::gif::xp_gif_frame(&input, &config, &output, cache)
-        }
+    if format == Format::Png {
+        let services = crate::png::Services {
+            context: raw,
+            read: Decode::read,
+            target: Some(Decode::target),
+            write: Decode::write,
+            progress: Decode::progress,
+            size: size as u32,
+            diagnostic: Some(Decode::diagnostic),
+        };
+        // SAFETY: the pinned context, target and file loans outlive all synchronous callbacks.
+        unsafe { crate::png::xp_png_render(&services, &config, cache) }
+    } else {
+        let input = crate::gif::Input {
+            context: raw,
+            read: Decode::read,
+            poll: Decode::progress,
+            diagnostic: Some(Decode::diagnostic),
+        };
+        let output = crate::image::Callbacks {
+            context: raw,
+            target: Decode::target,
+            io: Decode::write,
+            diagnostic: Some(Decode::diagnostic),
+        };
+        // SAFETY: the GIF source and sink borrow disjoint files until the last row.
+        unsafe { crate::gif::xp_gif_frame(&input, &config, &output, cache) }
     }
 }
 
@@ -394,21 +393,7 @@ pub(super) fn probe_context(
     if format == Format::Jpeg {
         return super::jpeg::probe(context, width, height);
     }
-    let op = if format == Format::Png {
-        FileOp::OpenPng
-    } else {
-        FileOp::OpenGif
-    };
-    if unsafe {
-        xp_native_page_image_file(
-            context.log.input,
-            op,
-            context.physical.image.path,
-            ptr::null_mut(),
-            usize::from(context.ordinary_file),
-        )
-    } == 0
-    {
+    if !context.open_bitmap(format) {
         context.emit(Event::ProbeOpen as u32, 0, 0, 0, 0);
         return false;
     }

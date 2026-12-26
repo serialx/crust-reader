@@ -36,15 +36,13 @@ pub unsafe extern "C" fn xp_image_init(
 /// # Safety
 /// Storage is a live exclusive initialized context, as for all context calls.
 #[no_mangle]
-pub unsafe extern "C" fn xp_image_prepare(storage: *mut c_void) -> bool {
-    let context = &mut *storage.cast::<Context>();
+extern "C" fn xp_image_prepare(context: &mut Context) -> bool {
     context.pipeline.prepare(&mut context.callbacks)
 }
 /// # Safety
 /// Same live exclusive context contract as xp_image_prepare.
 #[no_mangle]
-pub unsafe extern "C" fn xp_image_cache_begin(storage: *mut c_void) -> bool {
-    let c = &mut *storage.cast::<Context>();
+extern "C" fn xp_image_cache_begin(c: &mut Context) -> bool {
     c.pipeline.start_cache(&mut c.callbacks)
 }
 /// # Safety
@@ -61,8 +59,7 @@ pub unsafe extern "C" fn xp_image_row(storage: *mut c_void, row: *const Row) -> 
 /// # Safety
 /// Context is live and exclusive; success points to disjoint writable storage.
 #[no_mangle]
-pub unsafe extern "C" fn xp_image_finish(storage: *mut c_void, success: *mut bool) -> bool {
-    let c = &mut *storage.cast::<Context>();
+extern "C" fn xp_image_finish(c: &mut Context, success: &mut bool) -> bool {
     let cached = c.pipeline.finish(&mut c.callbacks);
     *success = c.pipeline.success();
     cached

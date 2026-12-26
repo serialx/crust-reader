@@ -7,6 +7,11 @@ p = argparse.ArgumentParser()
 p.add_argument('--build', type=pathlib.Path, required=True)
 p.add_argument('--archive', type=pathlib.Path)
 a = p.parse_args()
+# No reader may borrow the reserved document callback, even on paths the
+# fixture doesn't enter. The declaration and layout assertions can go away.
+for path in (ROOT / 'rust/crates/xp-ffi/src').rglob('*.rs'):
+    if re.search(r'\.\s*document_io\b', path.read_text()):
+        raise AssertionError(f'{path}: reader must use the direct document API')
 a.build.mkdir(parents=True, exist_ok=True)
 archive = a.archive
 if archive is None:

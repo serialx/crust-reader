@@ -2,7 +2,9 @@
 #include <CrossPointSettings.h>
 #include <DeviceSecret.h>
 #include <HalStorage.h>
-#ifdef STORE_LIVE
+#ifdef KO_LIFETIME
+#include <probe/LiveSync.h>
+#elif defined(STORE_LIVE)
 #include "LiveSync.h"
 #else
 #include <KOReaderCredentialStore.h>
@@ -97,6 +99,11 @@ void xp_settings_plugins_begin(void* scratch, const char* const*, XpPluginLocati
 }
 void xp_settings_plugins_end(void*) {}
 
+#ifdef KO_LIFETIME
+#define RUN_SCENARIO runLive
+#define STORE_CALLS <Calls.inc>
+#include "ko/Scenario.inc"
+#else
 namespace {
 using namespace std::literals;
 using std::string;
@@ -429,3 +436,4 @@ int main(int argc, char** argv) {
     }
   }
 }
+#endif

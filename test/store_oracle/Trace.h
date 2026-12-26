@@ -26,7 +26,9 @@ enum Kind : uint32_t {
   Capacity,
   Row,
   Resize,
-  Push
+  Push,
+  Snapshot,
+  Clear
 };
 struct Event {
   uint32_t kind, ordinal, a, b, c, d;

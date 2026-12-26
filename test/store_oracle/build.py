@@ -93,12 +93,14 @@ def build(base, candidate=False):
         flags.extend(['-include', HERE / 'Trace.h', HERE / 'Trace.cpp'])
     account = [] if candidate else [lib / 'KOReaderSync/KOReaderCredentialStore.cpp',
                                     lib / 'KOReaderSync/KOReaderStorage.cpp']
-    run('c++', '-std=c++20', '-O2', '-DSTORE_LIVE' if candidate else '-DSTORE_REFERENCE', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_CSS_FAULT_INJECTION',
+    command = ['c++', '-std=c++20', '-O2', '-DSTORE_LIVE' if candidate else '-DSTORE_REFERENCE', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_CSS_FAULT_INJECTION',
         '-DFREEINK_CAP_FRONTLIGHT=1', '-DFREEINK_CAP_HAPTIC=1', '-DFREEINK_CAP_WARMLIGHT=1',
         '-DFREEINK_DEVICE_PICCO=1', *flags, HERE / 'Oracle.cpp', base / 'Card.cpp', base / 'Settings.cpp',
         *(src / f'{name}.cpp' for name in stores), *account, lib / 'Serialization/PersistableStore.cpp',
         lib / 'Serialization/ObfuscationUtils.cpp', lib / 'DeviceSecret/DeviceSecret.cpp',
-        test / 'cmake/xp_ffi_host.cpp', base / 'base64.o', release / 'libxp_ffi.a', '-o', OUT / ('candidate' if candidate else 'oracle'))
+        test / 'cmake/xp_ffi_host.cpp', base / 'base64.o', release / 'libxp_ffi.a', '-o', OUT / ('candidate' if candidate else 'oracle')]
+    run(*command)
+    return command
 
 
 if __name__ == '__main__':

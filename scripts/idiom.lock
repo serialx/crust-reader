@@ -1091,7 +1091,7 @@
       "rust/crates/xp-ffi/src/saved_json.rs": {"forbid": 1},
       "rust/crates/xp-ffi/src/section.rs": {"exports": 5, "extern_c_fns": 5, "raw_fields": 1, "test_lines": 112, "unsafe": 4, "unsafe_functions": 4},
       "rust/crates/xp-ffi/src/section_cache.rs": {"forbid": 1},
-      "rust/crates/xp-ffi/src/settings.rs": {"exports": 21, "extern_c_fns": 19, "fn_fields": 9, "raw_fields": 13, "unsafe": 38, "unsafe_extern_blocks": 1, "unsafe_fn_types": 9, "unsafe_functions": 28},
+      "rust/crates/xp-ffi/src/settings.rs": {"exports": 20, "extern_c_fns": 18, "fn_fields": 9, "raw_fields": 13, "unsafe": 38, "unsafe_extern_blocks": 1, "unsafe_fn_types": 9, "unsafe_functions": 28},
       "rust/crates/xp-ffi/src/settings/actions.rs": {"exports": 1, "extern_c_fns": 1, "largest_block": 17, "raw_fields": 2, "unsafe": 7, "unsafe_blocks": 6, "unsafe_functions": 1, "unsafe_lines": 6},
       "rust/crates/xp-ffi/src/settings/ble.rs": {"exports": 2, "extern_c_fns": 2, "unsafe": 3, "unsafe_functions": 3},
       "rust/crates/xp-ffi/src/settings/browser.rs": {"exports": 6, "extern_c_fns": 6, "largest_block": 221, "test_lines": 63, "unsafe": 30, "unsafe_blocks": 18, "unsafe_fn_types": 1, "unsafe_functions": 10, "unsafe_impls": 1, "unsafe_lines": 89, "unsafe_statements": 30},

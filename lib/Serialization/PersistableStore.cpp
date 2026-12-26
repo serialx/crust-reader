@@ -2,12 +2,8 @@
 
 #include <HalStorage.h>
 #include <Logging.h>
-#include <ObfuscationUtils.h>
 #include <StoreBridge.h>
 #include <xp_settings.h>
-
-#include <cstring>
-#include <limits>
 
 // Arduino String is address-sensitive. All operations borrow the caller's
 // slot, including when a load fails before parsing.
@@ -87,27 +83,4 @@ extern "C" bool xp_store_release(PersistableStoreBase* store, bool ok) {
   store->resaveRequested = false;
   store->storeMutex.unlock();
   return requested;
-}
-
-std::string PersistableStoreBase::extractPassword(const XpStoreJsonOps& doc, bool& needsResave) {
-  bool valid = false;
-  return extractPassword(doc, needsResave, std::numeric_limits<size_t>::max(), valid);
-}
-
-std::string PersistableStoreBase::extractPassword(const XpStoreJsonOps& doc, bool& needsResave, const size_t maxLength,
-                                                  bool& valid) {
-  bool ok = false;
-  bool tooLong = false;
-  std::string pass = obfuscation::deobfuscateFromBase64(store_bridge::text(doc, store_bridge::rootKey("password_obf")),
-                                                        maxLength, &ok, &tooLong);
-  const char* legacyPassword = store_bridge::text(doc, store_bridge::rootKey("password"));
-  const size_t legacyLength = strlen(legacyPassword);
-  const auto action = xp_store_password_action(ok, tooLong, legacyLength, maxLength);
-  valid = action != 0;
-  if (!valid) return "";
-  if (action == 2) {
-    pass.assign(legacyPassword, legacyLength);
-    if (!pass.empty()) needsResave = true;
-  }
-  return pass;
 }

@@ -3,7 +3,6 @@
 #else
 #include <Logging.h>
 #include <MD5Builder.h>
-#include <ObfuscationUtils.h>
 #include <PersistableStore.h>
 #include <base64.h>
 
@@ -18,7 +17,6 @@ namespace {
 constexpr auto path = "/.crosspoint/koreader.json";
 
 struct File : PersistableStoreBase {
-  using PersistableStoreBase::extractPassword;
   using PersistableStoreBase::requestResave;
   bool migrate();
 };
@@ -81,7 +79,11 @@ void loadField(void*, uint32_t field, XpSyncValue v) {
     text().serverUrl = url;
     LOG_DBG("KRS", "Set server URL");
   } else if (field == XP_SYNC_STORE_HEADER0_VALUE || field == XP_SYNC_STORE_HEADER1_VALUE) {
-    slot(field) = obfuscation::deobfuscateFromBase64(bytes);
+    slot(field) = [bytes] {
+      std::string decoded;
+      if (xp_store_decode(&decoded, nullptr, bytes, SIZE_MAX) != XP_DECODE_VALUE) return std::string{};
+      return decoded;
+    }();
   } else {
     xp_ko_store_assign(field, v.number, v.text);
     if (field == XP_SYNC_STORE_PASSWORD) LOG_DBG("KRS", "Set credentials");
@@ -109,21 +111,23 @@ void diagnostic(void*, uint32_t event, uint32_t value) {
 }
 
 void write(const XpStoreJsonOps& doc) {
-  using Scratch = decltype(obfuscation::obfuscateToBase64(std::string{}));
-  Scratch context{};
+  String context;
   const XpSyncModel model{&context, xp_ko_store_read, [](void*, uint32_t, XpSyncValue) {}};
   xp_sync_store_save(&doc, &model, [](void* raw, XpSyncSpan plain) {
-    auto& encoded = *static_cast<Scratch*>(raw);
-    encoded = obfuscation::obfuscateToBase64(
-        std::string_view(plain.len ? reinterpret_cast<const char*>(plain.data) : "", plain.len));
+    auto& encoded = *static_cast<String*>(raw);
+    encoded = [plain] {
+      String scratch;
+      if (!xp_store_encode(&scratch, {plain.data, plain.len})) return String{};
+      return scratch;
+    }();
     if (plain.len && !encoded.length()) return XpSyncSpan{nullptr, SIZE_MAX};
     return XpSyncSpan{reinterpret_cast<const uint8_t*>(encoded.c_str()), encoded.length()};
   });
 }
 
 void read(const XpStoreJsonOps& doc) {
-  bool resave = false;
-  Context context{File::extractPassword(doc, resave), {}};
+  Context context;
+  const bool resave = xp_store_decode(&context.password, &doc, nullptr, SIZE_MAX) == XP_DECODE_MIGRATE;
   const XpSyncModel model{&context, get, loadField};
   if (xp_sync_store_load(&doc, &model, resave, diagnostic)) {
     LOG_DBG("KRS", "Resaving KOReader credentials to update format");

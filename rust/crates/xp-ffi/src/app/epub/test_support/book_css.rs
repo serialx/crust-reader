@@ -1,24 +1,59 @@
 use super::*;
 
 #[no_mangle]
-pub unsafe extern "C" fn xp_epub_test_css_diagnostic(
-    leaves: &'static XpEpubLeaves,
-    event: u32,
-    a: u32,
-    b: u32,
-) {
-    diagnostics::parser(leaves, event, a, b);
+pub extern "C" fn xp_epub_test_css_diagnostic(leaves: &XpEpubLeaves, event: u32, a: u32, b: u32) {
+    use Diagnostic::*;
+    let events = [
+        IndexOom,
+        SelectorOom,
+        StyleOom,
+        SelectorLong,
+        StoreLimit,
+        StoreOom,
+        InputTruncated,
+        CacheFlags,
+        CacheCount,
+        CacheSelectorLength,
+        CacheDuplicate,
+        ScratchOom,
+        CacheScratchOom,
+    ];
+    if let Some(&event) = events.iter().find(|&&e| e as u32 == event) {
+        diagnostics::parser(leaves, event, a as usize, b as usize);
+    }
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn xp_epub_test_css_transaction_diagnostic(
-    resources: &'static abi::Resources,
-    leaves: &'static XpEpubLeaves,
+pub extern "C" fn xp_epub_test_css_transaction_diagnostic(
+    _resources: &abi::Resources,
+    leaves: &XpEpubLeaves,
     event: u32,
     value: u32,
 ) {
-    let _ = resources;
-    diagnostics::transaction(leaves, event, value);
+    use Event::*;
+    let event = match event {
+        0 => RestoreFailed,
+        1 => Restored,
+        2 => OutputOom,
+        3 => OrderOom,
+        4 => OrderFailed,
+        5 => WriteFailed,
+        6 => BackupFailed,
+        7 => PromoteFailed,
+        8 => RollbackFailed,
+        9 => SavedComplete(value as usize),
+        10 => SavedPartial(value as usize),
+        11 => Version(value),
+        12 => InputOom,
+        13 => LoadedComplete(value as usize),
+        14 => LoadedPartial(value as usize),
+        15 => InvalidSource,
+        16 => SourceOom,
+        17 => Parsed(0, value),
+        18 => HandleOom,
+        _ => return,
+    };
+    diagnostics::transaction(leaves, event);
 }
 
 #[no_mangle]

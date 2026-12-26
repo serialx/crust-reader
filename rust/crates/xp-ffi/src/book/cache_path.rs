@@ -1,5 +1,9 @@
+// SAFETY(unsafe_code): Home lends terminated strings to synchronous native storage calls.
 //! The Home variant owns both C++ strings until cache selection returns.
-use core::ffi::{c_char, CStr};
+use core::{
+    ffi::{c_char, CStr},
+    ptr::NonNull,
+};
 use xp_core::book::cache_key;
 
 extern "C" {
@@ -21,40 +25,25 @@ fn rename(from: &CStr, to: &CStr) -> bool {
     unsafe { xp_native_epub_move(from.as_ptr(), to.as_ptr()) }
 }
 
-/// # Safety
-/// C++ owns both terminated names for this call.
-#[no_mangle]
-pub unsafe extern "C" fn xp_book_use_current(
-    current: *const c_char,
-    legacy: *const c_char,
-    identified: bool,
-) -> bool {
-    // SAFETY: Epub::findCachePath keeps both strings alive and unchanged.
-    let (current, legacy) = unsafe { (CStr::from_ptr(current), CStr::from_ptr(legacy)) };
-    let Ok(selected) =
-        cache_key::use_current(current, legacy, identified, exists, clear_sections, rename);
-    selected
+/// A terminated path borrowed from Home. Only the native entry point creates it.
+#[repr(transparent)]
+pub struct Path(NonNull<c_char>);
+
+impl Path {
+    fn name(&self) -> &CStr {
+        // SAFETY: Epub::findCachePath keeps the terminated string alive for this call.
+        unsafe { CStr::from_ptr(self.0.as_ptr()) }
+    }
 }
 
-/// # Safety
-/// The output points to one exclusive key buffer.
-#[no_mangle]
-pub unsafe extern "C" fn xp_book_cache_name(
-    hash: u64,
-    size: u64,
-    time: u32,
-    legacy: bool,
-    output: *mut [u8; cache_key::IDENTIFIED_MAX],
-) -> usize {
-    // SAFETY: the caller supplies an initialized stack array of IDENTIFIED_MAX bytes.
-    let out = unsafe { &mut *output };
-    if legacy {
-        let mut key = [0; cache_key::MAX_LEN];
-        let name = cache_key::key(hash, false, &mut key);
-        out[..name.len()].copy_from_slice(name);
-        return name.len();
-    }
-    let len = cache_key::identified(hash, (size, time), out).len();
-    out.copy_within(cache_key::IDENTIFIED_MAX - len.., 0);
-    len
+pub(super) fn use_current(current: Path, legacy: Path, identified: bool) -> bool {
+    let Ok(selected) = cache_key::use_current(
+        current.name(),
+        legacy.name(),
+        identified,
+        exists,
+        clear_sections,
+        rename,
+    );
+    selected
 }

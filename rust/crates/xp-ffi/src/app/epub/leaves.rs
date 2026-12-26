@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The C++ HAL lends initialized storage and synchronous file services.
 //! Safe calls of the storage and heap services in the C++ tables.
 use super::abi::XpEpubLeaves;
 use crate::app::{
@@ -76,5 +77,30 @@ impl core::ops::DerefMut for Bytes {
     fn deref_mut(&mut self) -> &mut [u8] {
         // SAFETY: the uniquely owned buffer was zeroed and outlives this borrow.
         unsafe { core::slice::from_raw_parts_mut(self.0.as_ptr(), self.0.len()) }
+    }
+}
+
+impl super::book_owner::FileSlot {
+    /// Reads up to the length of `bytes`. None at the end of the file and after an error.
+    pub(in crate::app::epub) fn read_some(&mut self, bytes: &mut [u8]) -> Option<usize> {
+        // SAFETY: the slice is writable through the synchronous read.
+        let count = unsafe { self.read(bytes.as_mut_ptr(), bytes.len()) };
+        usize::try_from(count)
+            .ok()
+            .filter(|&count| count != 0 && count <= bytes.len())
+    }
+
+    pub(in crate::app::epub) fn read_exact(&mut self, bytes: &mut [u8]) -> bool {
+        self.read_some(bytes) == Some(bytes.len())
+    }
+
+    pub(in crate::app::epub) fn read_array<const N: usize>(&mut self) -> Option<[u8; N]> {
+        let mut bytes = [0; N];
+        self.read_exact(&mut bytes).then_some(bytes)
+    }
+
+    pub(in crate::app::epub) fn write_all(&mut self, bytes: &[u8]) -> bool {
+        // SAFETY: the bytes remain readable until the synchronous write returns.
+        unsafe { self.write(bytes.as_ptr(), bytes.len()) == bytes.len() }
     }
 }

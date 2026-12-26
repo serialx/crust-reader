@@ -1,7 +1,9 @@
 //! The reader owns the rules. Host oracles also use a streaming C handle.
 extern crate alloc;
 use alloc::{alloc::alloc, boxed::Box, vec::Vec};
-use core::{alloc::Layout, ptr};
+use core::alloc::Layout;
+#[cfg(not(target_os = "none"))]
+use core::ptr;
 use xp_core::css::{
     self, Diagnostic, Diagnostics, Error, Store, Stream, CACHE_BUFFER_BYTES, CACHE_VERSION,
     MAX_CACHE_KEY_BYTES, WIRE_BYTES,

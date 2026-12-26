@@ -5,7 +5,7 @@
 //! power loss leaves either the old rules or the new ones.
 extern crate alloc;
 
-use super::{log::message, writer::io::FileSlot, Text, XpEpubLeaves};
+use super::{writer::io::FileSlot, Text, XpEpubLeaves};
 use crate::{
     app::{abi, epub::leaves::Bytes},
     css::{CacheReader, Css},
@@ -16,8 +16,8 @@ use xp_core::css::{
     CACHE_VERSION, MAX_CACHE_KEY_BYTES, MAX_RULES, READ_BUFFER_BYTES, SELECTOR_CAP, WIRE_BYTES,
 };
 
-#[cfg(feature = "app-test")]
 mod diagnostics;
+use diagnostics::Event;
 mod files;
 #[cfg(feature = "app-test")]
 #[path = "../test_support/book_css_files.rs"]
@@ -87,13 +87,10 @@ enum SaveError {
     Promote,
 }
 
-macro_rules! log {
-    ($cache:expr, $severity:expr, $($argument:tt)*) => {
-        message($cache.leaves, $severity, b"CSS", format_args!($($argument)*))
-    };
-}
-
 impl CssCache<'_> {
+    fn report(&self, event: Event) {
+        diagnostics::transaction(self.leaves, event)
+    }
     fn path(&self, name: Name) -> Option<Text> {
         let suffix: &[u8] = match name {
             Name::Rules => b"/css_rules.cache",
@@ -141,13 +138,9 @@ impl CssCache<'_> {
         }
         let restored = self.rename(Name::Backup, Name::Rules);
         if restored {
-            log!(
-                self,
-                0,
-                "Restored CSS cache backup after interrupted replacement"
-            );
+            self.report(Event::Restored);
         } else {
-            log!(self, 1, "Failed to restore CSS cache backup");
+            self.report(Event::RestoreFailed);
         }
         restored
     }
@@ -182,23 +175,17 @@ impl CssCache<'_> {
         *rules = None;
         let version = file.read_array::<1>().unwrap_or_default();
         if version != [CACHE_VERSION] {
-            log!(
-                self,
-                0,
-                "Cache version mismatch (got {}, expected {}), removing stale cache for rebuild",
-                version[0],
-                CACHE_VERSION
-            );
+            self.report(Event::Version(u32::from(version[0])));
             drop(file);
             self.remove(Name::Rules);
             return Err(LoadError::Invalid);
         }
         let mut css = Css::new().ok_or_else(|| {
-            log!(self, 1, "OOM: CSS handle");
+            self.report(Event::HandleOom);
             LoadError::LowMemory
         })?;
         let mut buffer = self.buffer(READ_BUFFER_BYTES).ok_or_else(|| {
-            log!(self, 1, "OOM: cache input ({} bytes)", READ_BUFFER_BYTES);
+            self.report(Event::InputOom);
             LoadError::LowMemory
         })?;
         let partial = self.read_rules(&mut file, &mut buffer, &mut css.store)?;
@@ -211,9 +198,9 @@ impl CssCache<'_> {
         }
         let count = css.store.rule_count();
         if partial {
-            log!(self, 0, "Loaded {} rules from partial cache", count);
+            self.report(Event::LoadedPartial(count));
         } else {
-            log!(self, 0, "Loaded {} rules from complete cache", count);
+            self.report(Event::LoadedComplete(count));
         }
         *rules = Some(css);
         Ok(())
@@ -225,7 +212,7 @@ impl CssCache<'_> {
         buffer: &mut [u8],
         store: &mut Store,
     ) -> Result<bool, LoadError> {
-        let report = |event, a, b| self.report(event, a, b);
+        let report = |event, a, b| diagnostics::parser(self.leaves, event, a, b);
         let diagnostics = Diagnostics(Some(&report));
         let mut reader = CacheReader::new(&diagnostics)?;
         reader.feed(store, &[CACHE_VERSION], &diagnostics)?;
@@ -242,14 +229,14 @@ impl CssCache<'_> {
             *rules = Css::new();
         }
         let Some(css) = rules else {
-            log!(self, 1, "OOM: CSS handle");
+            self.report(Event::HandleOom);
             return Parsed::Partial;
         };
         let Some(mut buffer) = self.buffer(READ_BUFFER_BYTES) else {
-            log!(self, 1, "OOM: CSS input ({} bytes)", READ_BUFFER_BYTES);
+            self.report(Event::SourceOom);
             return Parsed::Partial;
         };
-        let report = |event, a, b| self.report(event, a, b);
+        let report = |event, a, b| diagnostics::parser(self.leaves, event, a, b);
         let diagnostics = Diagnostics(Some(&report));
         let stream = crate::css::boxed(Stream::default());
         let Some(mut stream) = stream.and_then(|mut stream| stream.prepare().ok().map(|()| stream))
@@ -269,13 +256,7 @@ impl CssCache<'_> {
             stream.feed_source(&mut css.store, &buffer[..count], &diagnostics, sheet);
         }
         let result = stream.finish_with_diagnostics(&mut css.store, &diagnostics);
-        log!(
-            self,
-            0,
-            "Parsed {} rules from {} bytes",
-            css.store.rule_count(),
-            total
-        );
+        self.report(Event::Parsed(css.store.rule_count(), total));
         match result {
             ParseResult::Complete if complete => Parsed::Complete,
             ParseResult::Error if complete => Parsed::Failed,
@@ -288,9 +269,9 @@ impl CssCache<'_> {
         let error = match self.publish(&mut file, rules, complete) {
             Ok(count) => {
                 if complete {
-                    log!(self, 0, "Saved {} rules to complete cache", count);
+                    self.report(Event::SavedComplete(count));
                 } else {
-                    log!(self, 0, "Saved {} rules to partial cache", count);
+                    self.report(Event::SavedPartial(count));
                 }
                 return true;
             }
@@ -299,14 +280,12 @@ impl CssCache<'_> {
         match error {
             SaveError::Open => return false,
             SaveError::Faces => {}
-            SaveError::OutputMemory => {
-                log!(self, 1, "OOM: cache output ({} bytes)", CACHE_BUFFER_BYTES)
-            }
-            SaveError::OrderMemory => log!(self, 1, "OOM sorting CSS cache rules"),
-            SaveError::Order => log!(self, 1, "Could not prepare cache source order"),
-            SaveError::Write => log!(self, 1, "Failed to write temporary CSS cache"),
-            SaveError::Backup => log!(self, 1, "Failed to back up existing CSS cache"),
-            SaveError::Promote => log!(self, 1, "Failed to promote temporary CSS cache"),
+            SaveError::OutputMemory => self.report(Event::OutputOom),
+            SaveError::OrderMemory => self.report(Event::OrderOom),
+            SaveError::Order => self.report(Event::OrderFailed),
+            SaveError::Write => self.report(Event::WriteFailed),
+            SaveError::Backup => self.report(Event::BackupFailed),
+            SaveError::Promote => self.report(Event::PromoteFailed),
         }
         file.close();
         self.remove(Name::Temporary);
@@ -314,7 +293,7 @@ impl CssCache<'_> {
             && self.exists(Name::Backup)
             && !self.rename(Name::Backup, Name::Rules)
         {
-            log!(self, 1, "Failed to restore previous CSS cache");
+            self.report(Event::RollbackFailed);
         }
         false
     }
@@ -374,29 +353,6 @@ impl CssCache<'_> {
                 .chunks(CACHE_BUFFER_BYTES)
                 .all(|chunk| file.write_all(chunk))
             && file.close()
-    }
-
-    fn report(&self, event: Diagnostic, a: usize, b: usize) {
-        use Diagnostic::*;
-        match event {
-            IndexOom => log!(self, 1, "OOM: selector index ({} entries)", a),
-            SelectorOom => log!(self, 1, "OOM: selector pool ({} bytes)", a),
-            StyleOom => log!(self, 1, "OOM: style pool ({} styles)", a),
-            SelectorLong => log!(self, 0, "Selector too long ({} > {}), skipping", a, b),
-            StoreLimit => log!(self, 1, "CSS rule store limit reached at {} rules", a),
-            StoreOom => log!(self, 1, "OOM while growing CSS rule store at {} rules", a),
-            InputTruncated => log!(
-                self,
-                1,
-                "CSS input exceeded parser buffer; cache will remain partial"
-            ),
-            CacheFlags => log!(self, 0, "Invalid CSS cache flags: {}", a),
-            CacheCount => log!(self, 0, "Invalid cache rule count ({} > {})", a, b),
-            CacheSelectorLength => log!(self, 0, "Invalid selector length in cache: {}", a),
-            CacheDuplicate => log!(self, 0, "Duplicate selector in CSS cache"),
-            ScratchOom => log!(self, 1, "OOM: CSS parser scratch"),
-            CacheScratchOom => log!(self, 1, "Cache load failed ({})", a),
-        }
     }
 }
 

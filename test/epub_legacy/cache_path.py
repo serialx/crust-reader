@@ -12,12 +12,16 @@ RUST = ROOT / 'rust/crates'
 HERE = Path(__file__).parent
 with tempfile.TemporaryDirectory() as tmp:
     out = Path(tmp)
+    book = (RUST / 'xp-ffi/src/book.rs').read_text()
+    exports = book[book.index('use xp_core::book::cache_key;'):book.index('pub unsafe extern "C" fn xp_book_load')]
+    exports = exports[:exports.rindex('#[cfg(not(target_os')].replace('#[cfg(target_os = "none")]', '')
     (out / 'cache.rs').write_text(f'''
 extern crate self as xp_core;
 pub mod book {{
     #[path="{RUST}/xp-core/src/book/cache_key.rs"] pub mod cache_key;
 }}
 #[path="{RUST}/xp-ffi/src/book/cache_path.rs"] mod cache_path;
+{exports}
 extern "C" {{ fn compare(path:*const core::ffi::c_char) -> i32; }}
 fn main() {{
     let path=std::ffi::CString::new(std::env::args().nth(1).unwrap()).unwrap();

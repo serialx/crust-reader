@@ -10,12 +10,17 @@ extern "C" {
 #endif
 
 #define XP_BOOK_CACHE_KEY_MAX 26
-#ifdef XP_APP_TEST
-size_t xp_book_epub_key(uint64_t hash, uint8_t output[XP_BOOK_CACHE_KEY_MAX]);
-#else
 #define XP_BOOK_IDENTIFIED_MAX 58
 size_t xp_book_cache_name(uint64_t hash, uint64_t size, uint32_t time, bool legacy,
                           uint8_t output[XP_BOOK_IDENTIFIED_MAX]);
+#ifdef XP_APP_TEST
+static inline size_t xp_book_epub_key(uint64_t hash, uint8_t output[XP_BOOK_CACHE_KEY_MAX]) {
+  uint8_t name[XP_BOOK_IDENTIFIED_MAX] = {0};
+  const size_t len = xp_book_cache_name(hash, 0, 0, true, name);
+  for (size_t i = 0; i < len; ++i) output[i] = name[i];
+  return len;
+}
+#else
 bool xp_book_use_current(const char* current, const char* legacy, bool identified);
 #endif
 
@@ -285,8 +290,13 @@ typedef struct XpBookMetadataServices {
   void (*diagnostic)(void*, uint32_t);
 } XpBookMetadataServices;
 #ifdef XP_APP_TEST
-uint8_t xp_book_metadata(const XpBookMetadataServices*);
-uint8_t xp_book_metadata_source(const XpBookMetadataServices*);
+uint8_t xp_book_read_metadata(const XpBookMetadataServices*, bool from_source);
+static inline uint8_t xp_book_metadata(const XpBookMetadataServices* services) {
+  return xp_book_read_metadata(services, false);
+}
+static inline uint8_t xp_book_metadata_source(const XpBookMetadataServices* services) {
+  return xp_book_read_metadata(services, true);
+}
 #endif
 uint8_t xp_book_sync_metadata(const XpBookMetadataServices*);
 uint8_t xp_book_clear_cache(const XpBookMetadataServices*);

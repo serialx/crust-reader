@@ -13,8 +13,7 @@
 #ifdef READER_IMAGE_ORACLE
 #include <ImageDecoderFactory.h>
 #include <xp_page_paint.h>
-extern "C" uint8_t xp_page_image_test_format(const uint8_t*, size_t);
-extern "C" uint8_t xp_page_image_test_dimensions(const uint8_t*, size_t, uint16_t*, uint16_t*);
+extern "C" uint8_t xp_page_image_test_dimensions(const uint8_t*, size_t, uint32_t*, uint16_t*, uint16_t*);
 extern "C" uint8_t xp_page_image_test_decode(const XpPageTarget*, const XpPageImage*, const uint8_t*);
 #include <HalStorage.h>
 
@@ -122,9 +121,8 @@ int main(int argc, char** argv) {
       valid = probe && probe->getDimensions(path, dimensions);
     } else {
       const auto* bytes = reinterpret_cast<const uint8_t*>(path.c_str());
-      format = xp_page_image_test_format(bytes, path.size());
       uint16_t width = dimensions.width, height = dimensions.height;
-      valid = xp_page_image_test_dimensions(bytes, path.size(), &width, &height) == 2;
+      valid = xp_page_image_test_dimensions(bytes, path.size(), &format, &width, &height) == 2;
       dimensions.width = width;
       dimensions.height = height;
     }

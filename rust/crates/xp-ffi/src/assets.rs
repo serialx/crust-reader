@@ -281,26 +281,6 @@ pub unsafe extern "C" fn xp_assets_image_failed(path: *const u8, len: usize) -> 
     }
     unsafe { (&*IMAGE_STATE.0.get()).failed(slice::from_raw_parts(path, len)) }
 }
-#[no_mangle]
-pub unsafe extern "C" fn xp_assets_limited_write(
-    remaining: *mut usize,
-    data: *const u8,
-    len: usize,
-    context: *mut c_void,
-    write: unsafe extern "C" fn(*mut c_void, *const u8, usize) -> usize,
-) -> usize {
-    if remaining.is_null() || (data.is_null() && len != 0) {
-        return 0;
-    }
-    let budget = unsafe { *remaining };
-    if len > budget {
-        return 0;
-    }
-    let written = unsafe { write(context, data, len) };
-    unsafe { *remaining = budget.wrapping_sub(written) };
-    written
-}
-
 #[cfg(feature = "strip-spike")]
 static STRIP_SPIKE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 #[cfg(feature = "strip-spike")]

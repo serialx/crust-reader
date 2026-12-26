@@ -343,15 +343,14 @@ struct SinkState {
 
 unsafe extern "C" fn append(raw: Raw, data: *const u8, len: usize) -> u8 {
     let sink = &mut *raw.cast::<SinkState>();
-    u8::from(
-        crate::assets::xp_assets_limited_write(
-            &mut sink.remaining,
-            data,
-            len,
-            sink.files,
-            XP_SOURCE_COVER.write,
-        ) == len,
-    )
+    let budget = sink.remaining;
+    if len > budget || (data.is_null() && len != 0) {
+        return u8::from(len == 0);
+    }
+    // SAFETY: the cover writer consumes this borrowed span before returning.
+    let written = (XP_SOURCE_COVER.write)(sink.files, data, len);
+    sink.remaining = budget.wrapping_sub(written);
+    u8::from(written == len)
 }
 
 unsafe extern "C" fn operation(raw: Raw, op: u32, arg: u32) -> u8 {

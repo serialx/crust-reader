@@ -1991,7 +1991,6 @@ void xp_assets_qr_band(const XpGlyphTarget*, const uint8_t*, size_t, uint8_t, in
 // Image calls share the existing page-render owner and must be serialized with reset.
 void xp_assets_image_reset(bool release);
 bool xp_assets_image_failed(const uint8_t*, size_t);
-size_t xp_assets_limited_write(size_t*, const uint8_t*, size_t, void*, size_t (*)(void*, const uint8_t*, size_t));
 
 // SD loader diagnostic event values.
 #ifdef __cplusplus

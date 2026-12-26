@@ -35,16 +35,15 @@ unsafe extern "C" fn xp_page_image_test_decode(
 }
 
 #[no_mangle]
-unsafe extern "C" fn xp_page_image_test_format(path: *const u8, length: usize) -> u8 {
-    decode::format(slice::from_raw_parts(path, length)).map_or(0, |format| format as u8 + 1)
-}
-
-#[no_mangle]
 unsafe extern "C" fn xp_page_image_test_dimensions(
     path: *const u8,
     length: usize,
+    format: &mut u32,
     width: &mut u16,
     height: &mut u16,
 ) -> u8 {
-    dimensions(slice::from_raw_parts(path, length), width, height)
+    // SAFETY: the host supplies a terminated file name for both queries.
+    let path = slice::from_raw_parts(path, length);
+    *format = decode::format(path).map_or(0, |kind| kind as u32 + 1);
+    dimensions(path, width, height)
 }

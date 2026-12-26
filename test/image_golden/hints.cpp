@@ -10,7 +10,6 @@
 
 extern "C" {
 void* xp_test_viewer_page(const XpGlyphTarget*, const int32_t*, bool, bool, uint8_t);
-void xp_viewer_page_image(const void*, const XpGlyphTarget&, uint8_t);
 uint8_t* xp_viewer_page_edge(void*, uint8_t);
 void xp_viewer_page_release(void*);
 bool xp_test_viewer_page_paint(void*, const XpGlyphTarget*, uint8_t);
@@ -28,7 +27,7 @@ void draw(XpGlyphTarget& band, bool spill) {
   }
 }
 
-bool original(void* page, XpGlyphTarget band, int pass, bool spill) {
+bool original(void* page, void* background, XpGlyphTarget band, int pass, bool spill) {
   const int panelStride = band.stride;
   auto* edge = xp_viewer_page_edge(page, pass);
   if (!edge) return false;
@@ -37,7 +36,7 @@ bool original(void* page, XpGlyphTarget band, int pass, bool spill) {
     band.originY = first;
     band.rows = count;
     band.bufferLen = count * panelStride;
-    xp_viewer_page_image(page, band, pass);
+    xp_test_viewer_page_paint(background, &band, pass);
     auto* before = band.buffer + bandRows * panelStride;
     memcpy(before, band.buffer, band.bufferLen);
     draw(band, spill);
@@ -51,7 +50,7 @@ bool original(void* page, XpGlyphTarget band, int pass, bool spill) {
   return true;
 }
 
-bool port(void* page, XpGlyphTarget band, int pass, bool spill) {
+bool port(void* page, void*, XpGlyphTarget band, int pass, bool spill) {
   band.rows = 0;
   while (xp_viewer_hint_next(page, &band, pass)) {
     if (!band.rows) return true;
@@ -75,12 +74,15 @@ int main() {
             Bytes work(stride * bandRows * 2);
             const int32_t area[] = {0, 0, 1, 1};
             auto* page = xp_test_viewer_page(&band, area, true, absolute, 0);
-            if (!page) return 1;
+            // This identical page never gets an edge. Painting it yields the
+            // original image under the hints, including the partial last band.
+            auto* background = xp_test_viewer_page(&band, area, true, absolute, 0);
+            if (!page || !background) return 1;
             for (int pass = 0; pass < 3; ++pass) {
               Bytes expected;
               for (auto paint : {original, port}) {
                 band.buffer = work.data();
-                if (paint(page, band, pass, spill) == spill) return 2;
+                if (paint(page, background, band, pass, spill) == spill) return 2;
                 Bytes pixels(stride * height);
                 band.buffer = pixels.data();
                 band.bufferLen = pixels.size();
@@ -91,6 +93,7 @@ int main() {
                   return 3;
               }
             }
+            xp_viewer_page_release(background);
             xp_viewer_page_release(page);
           }
 }

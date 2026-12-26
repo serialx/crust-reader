@@ -8,3 +8,5 @@ publish = false
 app-test = []
 [lib]
 path = "lib.rs"
+[dependencies]
+xp-core = { path = "../../rust/crates/xp-core" }

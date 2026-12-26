@@ -1,4 +1,5 @@
 #![allow(dead_code)]
+mod font_sd;
 #[path = "../../rust/crates/xp-ffi/src/hal/mod.rs"]
 mod hal;
 mod abi {

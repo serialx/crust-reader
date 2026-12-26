@@ -1,5 +1,7 @@
 #![feature(optimize_attribute)]
 #![allow(dead_code)]
+#[path = "../runtime_hal/font_sd.rs"]
+mod font_sd;
 #[path = "../../rust/crates/xp-ffi/src/hal/mod.rs"]
 mod hal;
 use input::{Feedback, HomeAction, HomeBindings, HomeContact, HomeInput};

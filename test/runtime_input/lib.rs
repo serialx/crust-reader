@@ -222,9 +222,22 @@ struct Leaves {
 }
 #[path = "../../rust/crates/xp-ffi/src/app/epub/input_ports.rs"]
 mod reader_input_ports;
+thread_local! {
+    static SHARED_HOLD: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+mod readings {
+    pub(super) fn shared_back() -> bool {
+        super::SHARED_HOLD.get().is_some()
+    }
+}
 unsafe extern "C" fn source_read(ctx: *mut core::ffi::c_void, query: u8) -> u32 {
     let ctx = &mut *ctx.cast::<NativeQuery>();
     assert!(ctx.mapped.is_null());
+    if let Some(ms) = SHARED_HOLD.get() {
+        assert_eq!(query, Query::HeldMs as u8);
+        assert_eq!(ctx.home, 1);
+        return ms;
+    }
     if query == Query::TiltNext as u8 || query == Query::TiltPrev as u8 {
         ctx.tilt = TILT.with(|tilt| tilt.as_ptr().cast());
         return 0;
@@ -238,7 +251,11 @@ unsafe extern "C" fn source_button(
     threshold: u32,
 ) -> u8 {
     assert_eq!(mask, xp_ui::model::BACK);
-    assert_eq!(query, xp_ui::reader::input::ButtonQuery::Press as u8);
+    if SHARED_HOLD.get().is_some() {
+        assert_eq!(query, xp_ui::reader::input::ButtonQuery::Release as u8);
+    } else {
+        assert_eq!(query, xp_ui::reader::input::ButtonQuery::Press as u8);
+    }
     assert_eq!(threshold, 0);
     (*ctx.cast::<NativeQuery>()).home
 }
@@ -291,39 +308,48 @@ fn reader_services_cache_only_address_and_consume_tilt_lazily() {
         input_services: std::cell::OnceCell::new(),
     };
     let first = session.input_services();
-    unsafe {
-        let popup = core::ptr::NonNull::dangling(); // The probe only echoes the current action.
-        ACTION.with_borrow_mut(|value| *value = 5);
-        assert_eq!(session.leaves.popup_input(popup).0, 5);
-        assert_eq!(first.read.unwrap()(first.context, Query::HeldMs as u8), 5);
-        ACTION.with_borrow_mut(|value| *value = 1);
-        assert_eq!(session.leaves.popup_input(popup).0, 1);
-        assert_eq!(first.button.unwrap()(first.context, 1, 0, 0), 1);
-        let power_release = || {
-            first.button.unwrap()(
-                first.context,
-                xp_ui::model::POWER,
-                xp_ui::reader::input::ButtonQuery::Release as u8,
-                0,
-            )
-        };
-        assert_eq!(power_release(), 0);
-        app::app().unwrap().input.borrow_mut().power.frame.single = true;
-        ACTION.with_borrow_mut(|value| *value = 0);
-        assert_eq!(power_release(), 1);
-        ACTION.with_borrow_mut(|value| *value = 1);
-        assert_eq!(first.read.unwrap()(first.context, Query::TiltNext as u8), 1);
-        assert_eq!(first.read.unwrap()(first.context, Query::TiltNext as u8), 0);
-        TILT.with_borrow(|tilt| assert!(tilt.back && tilt.activity));
-        let second = session.input_services();
+    // SAFETY: the leaked table and the mock popup live for the entire test.
+    // Each probe borrows its output only during the synchronous call.
+    let (popup_input, button, read, tap) = unsafe {
+        (
+            || session.leaves.popup_input(core::ptr::NonNull::dangling()).0,
+            |mask, query| first.button.unwrap()(first.context, mask, query, 0),
+            |s: &Services, query| s.read.unwrap()(s.context, query),
+            |s: &Services, x: &mut i32, y: &mut i32| s.tap.unwrap()(s.context, x, y),
+        )
+    };
+    ACTION.with_borrow_mut(|value| *value = 5);
+    assert_eq!(popup_input(), 5);
+    assert_eq!(read(&first, Query::HeldMs as u8), 5);
+    ACTION.with_borrow_mut(|value| *value = 1);
+    assert_eq!(popup_input(), 1);
+    assert_eq!(button(1, 0), 1);
+    ACTION.with_borrow_mut(|value| *value = 5);
+    use xp_ui::reader::input::ButtonQuery;
+    for (ms, expected) in [(999, 5), (1000, 0), (1001, 0)] {
+        SHARED_HOLD.set(Some(ms));
+        assert_eq!(button(xp_ui::model::BACK, ButtonQuery::Long as u8), 0);
         assert_eq!(
-            second.read.unwrap()(second.context, Query::TiltPrev as u8),
-            1
+            button(xp_ui::model::BACK, ButtonQuery::Release as u8),
+            expected
         );
-        let (mut x, mut y) = (0, 0);
-        assert_eq!(second.tap.unwrap()(second.context, &mut x, &mut y), 1);
-        assert_eq!((x, y), (3, 7));
     }
+    SHARED_HOLD.set(None);
+    let power_release = || button(xp_ui::model::POWER, ButtonQuery::Release as u8);
+    assert_eq!(power_release(), 0);
+    app::app().unwrap().input.borrow_mut().power.frame.single = true;
+    ACTION.with_borrow_mut(|value| *value = 0);
+    assert_eq!(power_release(), 1);
+    ACTION.with_borrow_mut(|value| *value = 1);
+    assert_eq!(read(&first, Query::TiltNext as u8), 1);
+    assert_eq!(read(&first, Query::TiltNext as u8), 0);
+    TILT.with_borrow(|tilt| assert!(tilt.back && tilt.activity));
+    let second = session.input_services();
+    assert_eq!(first.context, second.context);
+    assert_eq!(read(&second, Query::TiltPrev as u8), 1);
+    let (mut x, mut y) = (0, 0);
+    assert_eq!(tap(&second, &mut x, &mut y), 1);
+    assert_eq!((x, y), (3, 7));
     SOURCE_READS.with_borrow(|value| assert_eq!(*value, 1));
 }
 

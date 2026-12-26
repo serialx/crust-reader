@@ -101,7 +101,7 @@ for retired in ('xp_ui_reader_child(', 'XpUiReaderChildServices'):
     assert retired not in reader_owner, retired
 reader_constants = "\n".join(re.findall(
     r"^constexpr unsigned long (?:GO_HOME_MS|GO_BACK_OR_HOME_MS) = [^;]+;",
-    (ROOT / "src/activities/reader/ReaderUtils.h").read_text(), re.MULTILINE))
+    (ROOT / "test/reader_lifecycle/legacy_utils.inc").read_text(), re.MULTILINE))
 reader_constants = re.sub(r'^constexpr ', '[[maybe_unused]] constexpr ', reader_constants, flags=re.MULTILINE)
 inline_source = definition_text('src/activities/reader/RustReaderLookup.cpp')
 inline_entry = '\n'.join(block(inline_source, signature, signature.startswith('struct ')) for signature in (

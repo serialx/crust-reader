@@ -1,7 +1,15 @@
 #pragma once
 #include <cstdint>
 
-// Synchronous HAL/MD5 operations in 32 pointer-aligned caller words; no callbacks.
-// Operation ordinals and the 32-word capacity must match book_owner/document.rs.
-// Storage stays pinned from Init through Drop, including failed Open; paths are NUL-terminated.
-int64_t readerDocumentIo(void* storage, uint8_t operation, const uint8_t* input, uint8_t* output, uint32_t value);
+// Pinned caller storage holds the HAL file and SDK digest until drop.
+extern "C" {
+void xp_doc_init(void* storage);
+void xp_doc_drop(void* storage);
+bool xp_doc_open(void* storage, const uint8_t* path);
+uint32_t xp_doc_size(void* storage);
+bool xp_doc_seek(void* storage, uint32_t offset);
+int32_t xp_doc_read(void* storage, uint8_t* bytes, uint32_t count);
+void xp_doc_begin(void* storage);
+void xp_doc_add(void* storage, const uint8_t* bytes, uint32_t count);
+void xp_doc_finish(void* storage, uint8_t* output);
+}

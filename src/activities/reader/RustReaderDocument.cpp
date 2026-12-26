@@ -3,11 +3,9 @@
 #include <HalStorage.h>
 #include <esp_rom_md5.h>
 
-#include <cassert>
 #include <new>
 
 namespace {
-enum class Operation : uint8_t { Init, Drop, Open, Size, Seek, Read, DigestBegin, DigestAdd, DigestFinish };
 struct DocumentIo {
   HalFile file;
   md5_context_t digest;
@@ -16,33 +14,22 @@ static_assert(sizeof(DocumentIo) <= 32 * sizeof(uintptr_t));
 static_assert(alignof(DocumentIo) <= alignof(uintptr_t));
 }  // namespace
 
-int64_t readerDocumentIo(void* storage, uint8_t operation, const uint8_t* input, uint8_t* output, uint32_t value) {
-  auto* io = static_cast<DocumentIo*>(storage);
-  switch (static_cast<Operation>(operation)) {
-    case Operation::Init:
-      new (io) DocumentIo;
-      return 0;
-    case Operation::Drop:
-      io->~DocumentIo();
-      return 0;
-    case Operation::Open:
-      return Storage.openFileForRead("KODoc", reinterpret_cast<const char*>(input), io->file);
-    case Operation::Size:
-      return io->file.fileSize();
-    case Operation::Seek:
-      return io->file.seekSet(value);
-    case Operation::Read:
-      return io->file.read(output, value);
-    case Operation::DigestBegin:
-      esp_rom_md5_init(&io->digest);
-      return 0;
-    case Operation::DigestAdd:
-      esp_rom_md5_update(&io->digest, input, value);
-      return 0;
-    case Operation::DigestFinish:
-      esp_rom_md5_final(output, &io->digest);
-      return 0;
-  }
-  assert(false && "Invalid reader document operation");
-  return 0;
+extern "C" {
+void xp_doc_init(void* storage) { new (storage) DocumentIo; }
+void xp_doc_drop(void* storage) { static_cast<DocumentIo*>(storage)->~DocumentIo(); }
+bool xp_doc_open(void* storage, const uint8_t* path) {
+  return Storage.openFileForRead("KODoc", reinterpret_cast<const char*>(path), static_cast<DocumentIo*>(storage)->file);
+}
+uint32_t xp_doc_size(void* storage) { return static_cast<DocumentIo*>(storage)->file.fileSize(); }
+bool xp_doc_seek(void* storage, uint32_t offset) { return static_cast<DocumentIo*>(storage)->file.seekSet(offset); }
+int32_t xp_doc_read(void* storage, uint8_t* bytes, uint32_t count) {
+  return static_cast<DocumentIo*>(storage)->file.read(bytes, count);
+}
+void xp_doc_begin(void* storage) { esp_rom_md5_init(&static_cast<DocumentIo*>(storage)->digest); }
+void xp_doc_add(void* storage, const uint8_t* bytes, uint32_t count) {
+  esp_rom_md5_update(&static_cast<DocumentIo*>(storage)->digest, bytes, count);
+}
+void xp_doc_finish(void* storage, uint8_t* output) {
+  esp_rom_md5_final(output, &static_cast<DocumentIo*>(storage)->digest);
+}
 }

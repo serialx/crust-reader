@@ -212,7 +212,7 @@ add_test(NAME LibraryHeaderPixels COMMAND ${Python3_EXECUTABLE} ${LIBRARY_HEADER
 # Native status drawing remains the oracle for the Rust EPUB composer.
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/status_spec.inc ${CMAKE_CURRENT_BINARY_DIR}/status_native.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/status_methods.py ${REPO_ROOT} ${CMAKE_CURRENT_BINARY_DIR}
-  DEPENDS status_methods.py ${REPO_ROOT}/test/reader_lifecycle/test_popup_resource.py
+  DEPENDS status_methods.py status_parent.inc ${REPO_ROOT}/test/reader_lifecycle/test_popup_resource.py
     ${THEME_ORACLE_INPUTS} ${REPO_ROOT}/src/CrossPointSettings.h
     ${REPO_ROOT}/src/activities/reader/RustEpubResources.cpp ${REPO_ROOT}/src/components/StatusLayout.h VERBATIM)
 add_executable(ReaderStatusPixels StatusPixels.cpp ${TEXT_GOLDEN_SOURCES}
@@ -316,3 +316,5 @@ endif()
 if(COMMAND xp_test_lanes)
   xp_test_lanes()
 endif()
+
+add_test(NAME ReaderStatusReadings COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/status_readings.py)

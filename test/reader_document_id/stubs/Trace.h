@@ -11,7 +11,11 @@ inline std::vector<std::string> trace;
 inline uint32_t size = 0, offset = 0;
 inline int seekFail = -1, readFail = -1, readShort = -1, readZero = -1, sample = -1;
 inline bool openFail = false, logs = true;
-inline uint8_t byte(uint32_t index) { return uint8_t((uint64_t(index) * 37 + (index >> 9)) & 255); }
+inline std::vector<uint8_t> fixture;
+inline uint8_t byte(uint32_t index) {
+  if (!fixture.empty()) return fixture.at(index);
+  return uint8_t((uint64_t(index) * 37 + (index >> 9)) & 255);
+}
 inline void event(std::string s) { trace.push_back(std::move(s)); }
 inline void log(const char* tag, const char* format, ...) {
   if (!logs) return;

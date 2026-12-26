@@ -633,10 +633,17 @@ pub mod app {
         pub mod list;
     }
     pub struct Epub {
-        pub status_facts: unsafe fn(&mut xp_ui::reader::status::Facts, abi::StatusPhase),
+        pub status_facts: fn(&mut xp_ui::reader::status::Facts, abi::StatusPhase),
         pub log: unsafe fn(u8, abi::Text, abi::Text),
     }
     impl Epub {
+        pub fn sample_status_facts(
+            &self,
+            facts: &mut xp_ui::reader::status::Facts,
+            phase: abi::StatusPhase,
+        ) {
+            (self.status_facts)(facts, phase)
+        }
         pub unsafe fn font_release(&self, _: FontOwner) {
             note(c"fonts", 0)
         }

@@ -117,6 +117,7 @@ struct ReaderOptionAccess {
 #include "access.inc"
 };
 extern "C" {
+int32_t xp_reader_popup_index(const OptionPopup* popup) { return ReaderOptionAccess::current(popup); }
 extern const struct {
   int32_t (*begin)(const ReaderOptionAccess::Source*, int16_t, XpAppText*, XpUiRect*);
   int32_t (*window)(const ReaderOptionAccess::Source*, XpUiRect, int32_t, int32_t*);

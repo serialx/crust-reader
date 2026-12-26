@@ -89,6 +89,23 @@ unsafe extern "C" fn mapped_button(
     threshold: u32,
 ) -> u8 {
     let (sources, mut query) = query(context);
+    use xp_ui::reader::input::{ButtonQuery, Query};
+    if mask == xp_ui::model::BACK && super::readings::shared_back() {
+        if kind == ButtonQuery::Long as u8 {
+            return 0;
+        }
+        if kind == ButtonQuery::Release as u8 {
+            // Ignore the Home mapping for the shared Power hold only.
+            let mut hold = QueryContext { home: 1, ..query };
+            let elapsed = (sources.read.unwrap())(
+                (&mut hold as *mut QueryContext).cast(),
+                Query::HeldMs as u8,
+            );
+            if elapsed >= xp_ui::reader::GO_HOME_MS {
+                return 0;
+            }
+        }
+    }
     (sources.button.unwrap())(
         (&mut query as *mut QueryContext).cast(),
         mask,

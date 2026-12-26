@@ -433,7 +433,7 @@ impl EpubSession {
             page,
         };
         let mut margins = [0; 4];
-        unsafe { (self.leaves.render_margins)(margins.as_mut_ptr()) };
+        self.leaves.read_margins(&mut margins);
         let font = self.settings(true).font;
         let signature = self.clipping_layout_signature();
         let mut ordinal = 0u16;

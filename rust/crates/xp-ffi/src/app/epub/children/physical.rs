@@ -52,6 +52,10 @@ impl Physical {
     ) -> Result<(), Error> {
         let mut facts = ThemeFacts::default();
         unsafe { (self.list_theme)(theme, &mut facts, u8::from(mode == ThemeMode::Toolbar)) };
+        #[cfg(not(feature = "app-test"))]
+        if mode == ThemeMode::Toolbar {
+            theme.safe = super::super::geometry::toolbar_bounds(theme.screen, theme.safe);
+        }
         facts.body_line_height = unsafe { services.line_height(theme.body_font) };
         facts.compose(theme, mode)
     }

@@ -32,7 +32,8 @@ pub unsafe extern "C" fn xp_xtc_status_prepare(
     let Some(app) = crate::app::app() else {
         return ptr::null_mut();
     };
-    (app.epub.status_facts)(facts, crate::app::epub::abi::StatusPhase::Prepare);
+    app.epub
+        .sample_status_facts(facts, crate::app::epub::abi::StatusPhase::Prepare);
     let Some(target) = crate::page_render::gray::snapshot() else {
         return ptr::null_mut();
     };

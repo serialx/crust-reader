@@ -169,8 +169,16 @@ impl XpEpubLeaves {
         (self.settings_render_spec)(width, height, out);
         #[cfg(not(feature = "app-test"))]
         {
-            (*out).font = font;
-            (*out).compression = compression;
+            let spec = &mut *out;
+            spec.paragraph_spacing = u8::from(spec.paragraph_spacing != 0);
+            spec.hyphenation = u8::from(spec.hyphenation != 0);
+            spec.focus_reading = u8::from(spec.focus_reading != 0);
+            spec.embedded_style = u8::from(spec.embedded_style != 0);
+            if spec.embedded_style == 0 || spec.publisher_fonts > 2 {
+                spec.publisher_fonts = 0;
+            }
+            spec.font = font;
+            spec.compression = compression;
         }
     }
 }

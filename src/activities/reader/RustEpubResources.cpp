@@ -17,8 +17,6 @@
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
 
-#include "RustReaderDocument.h"
-
 // GfxRenderer.h selects the direct provider for firmware.
 // Scalar metric callbacks below remain for XP_APP_TEST fixtures.
 // Their stub renderer does not define XP_NATIVE_TEXT_MEASUREMENT.
@@ -69,6 +67,7 @@
 #ifdef XP_APP_TEST
 #include "RustEpubPage.h"
 #endif
+#include "RustReaderDocument.h"
 #include "RustReaderDrawing.h"
 #include "RustReaderLookup.h"
 #include "SilentRestart.h"
@@ -403,6 +402,7 @@ std::string_view view(XpAppText value) {
   return value.len ? std::string_view(reinterpret_cast<const char*>(value.data), value.len) : std::string_view();
 }
 
+#ifdef XP_APP_TEST
 const std::string& borrowed(XpAppNativeText value) {
   assert(value.native_string);
   const auto& result = *static_cast<const std::string*>(value.native_string);
@@ -410,7 +410,6 @@ const std::string& borrowed(XpAppNativeText value) {
   return result;
 }
 
-#ifdef XP_APP_TEST
 // Retained native event formatting for injected host fixtures (HOST-RETIRE).
 [[gnu::noinline]] void emitSession(XpAppText path, XpAppText document, const XpEpubSessionEvent* event) {
   char startTime[24], endTime[24], duration[16], startProgress[8], endProgress[8];
@@ -446,11 +445,6 @@ void readMargins(const GfxRenderer& renderer, int32_t* out) {
   int margins[4]{};
   renderer.getOrientedViewableTRBL(&margins[0], &margins[1], &margins[2], &margins[3]);
   for (size_t i = 0; i < std::size(margins); ++i) out[i] = margins[i];
-#ifndef XP_APP_TEST
-  if (BoardConfig::ACTIVE.statusBarOffsetY && SETTINGS.statusBarSpec().textLaneVisible(true)) {
-    out[2] -= UITheme::getStatusBarOffsetY(renderer);
-  }
-#endif
 }
 
 }  // namespace
@@ -609,14 +603,12 @@ struct ReaderOptionAccess {
     return popup->optionCount();
   }
 
+  static int32_t current(const OptionPopup* popup) { return popup->selectedIndex.load(); }
+
   static int32_t open(const Source* source, XpUiRect rect, int32_t visible, int32_t* selected) {
     namespace fui = freeink::ui;
-    *selected = source->selection;
     const auto* popup = source->live;
-    const int current = popup->selectedIndex.load();
-    if (*selected < 0) *selected = current;
-    const int first =
-        *selected == current ? popup->updateWindow(*selected, visible, popup->optionCount()) : popup->firstOption;
+    const int first = selected ? popup->updateWindow(*selected, visible, popup->optionCount()) : popup->firstOption;
     popup->interactions.addInteraction(
         {{rect.x, rect.y, rect.w, rect.h}, OptionPopup::ACTION_CHROME, 0, fui::InputTouch, fui::StateNormal, 0});
     return first;
@@ -640,6 +632,7 @@ struct ReaderOptionAccess {
     popup->uiReady = true;
   }
 };
+extern "C" int32_t xp_reader_popup_index(const OptionPopup* popup) { return ReaderOptionAccess::current(popup); }
 extern "C" const ReaderOptionAccess XP_EPUB_OPTIONS{
     ReaderOptionAccess::start,
     ReaderOptionAccess::open,
@@ -661,6 +654,21 @@ extern "C" const ReaderOptionAccess XP_EPUB_OPTIONS{
 #endif
 
 #ifndef XP_APP_TEST
+extern "C" bool xp_reader_shared_back() {
+  return BoardConfig::ACTIVE.input.back == BoardConfig::ACTIVE.input.power &&
+         BoardConfig::ACTIVE.input.back != BoardConfig::PIN_UNASSIGNED;
+}
+extern "C" bool xp_reader_format_clock(uint8_t* clock, bool twelveHour) {
+  return halClock.formatTime(reinterpret_cast<char*>(clock), sizeof(XpEpubStatusFacts::clock), twelveHour);
+}
+extern "C" uint16_t xp_reader_battery() { return powerManager.getBatteryPercentage(); }
+extern "C" bool xp_reader_charging() { return gpio.isUsbConnected(); }
+extern "C" int32_t xp_reader_status_offset() {
+  return BoardConfig::ACTIVE.statusBarOffsetY && SETTINGS.statusBarSpec().textLaneVisible(true)
+             ? UITheme::getStatusBarOffsetY(renderer)
+             : 0;
+}
+
 static void disableSyncSleep() { WiFi.setSleep(false); }
 #endif
 
@@ -758,24 +766,8 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
                               value->y_offset, true, value->bookmarked != 0, value->building != 0);
           },
 #else
-      .status_facts =
-          [](XpEpubStatusFacts* out, uint8_t phase) {
-            if (phase < XP_EPUB_STATUS_COMMIT) {
-              captureStatusLayout(*target, out, BookmarkStatusIcon + 4);
-            }
-            if (phase == XP_EPUB_STATUS_PREPARE) return;
-            auto sampleClock = [&] {
-              out->clock_valid =
-                  out->clock_mode && out->clock_available &&
-                  halClock.formatTime(reinterpret_cast<char*>(out->clock), sizeof(out->clock), out->clock_12h);
-            };
-            if (phase != XP_EPUB_STATUS_XTC_COMMIT) sampleClock();
-            if (out->show_battery) {
-              out->battery_percent = powerManager.getBatteryPercentage();
-              out->charging = gpio.isUsbConnected();
-            }
-            if (phase == XP_EPUB_STATUS_XTC_COMMIT) sampleClock();
-          },
+      .status_facts = [](XpEpubStatusFacts* out,
+                         uint8_t) { captureStatusLayout(*target, out, BookmarkStatusIcon + 4); },
 #endif
 #if defined(XP_SD_FONT_CATALOG) && !defined(XP_APP_TEST)
       .fonts_ensure_loaded =
@@ -861,18 +853,18 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
                     .compression = 0,
                     .width = width,
                     .height = height,
-                    .paragraph_spacing = static_cast<uint8_t>(settings.extraParagraphSpacing != 0),
+                    .paragraph_spacing = static_cast<uint8_t>(settings.extraParagraphSpacing),
                     .paragraph_indent = settings.paragraphIndentSpaces,
                     .character_spacing = settings.getCharacterSpacing(),
                     .word_spacing_percent = settings.wordSpacing,
                     .alignment = settings.paragraphAlignment,
-                    .hyphenation = static_cast<uint8_t>(settings.hyphenationEnabled != 0),
-                    .embedded_style = static_cast<uint8_t>(settings.embeddedStyle != 0),
+                    .hyphenation = static_cast<uint8_t>(settings.hyphenationEnabled),
+                    .embedded_style = static_cast<uint8_t>(settings.embeddedStyle),
                     .images = settings.imageRendering,
-                    .focus_reading = static_cast<uint8_t>(settings.focusReadingEnabled != 0),
+                    .focus_reading = static_cast<uint8_t>(settings.focusReadingEnabled),
                     .publisher_fonts = 0};
 #if CROSSPOINT_VECTOR_FONTS
-            if (settings.embeddedStyle && settings.publisherFonts <= 2) out->publisher_fonts = settings.publisherFonts;
+            out->publisher_fonts = settings.publisherFonts;
 #endif
 #endif
           },
@@ -1128,7 +1120,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         return sink(context, text(document));
       },
 #else
-      .document_io = readerDocumentIo,
+      .document_io = xp_doc_init,
 #endif
 #ifdef XP_APP_TEST
       .emit_open =
@@ -1384,4 +1376,4 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
   return leaves;
 }
 
-extern "C" bool xp_reader_sleep_enabled() { return KOREADER_STORE.getSyncOnSleep() && KOREADER_STORE.hasCredentials(); }
+extern "C" bool xp_reader_sleep_enabled() { return KOREADER_STORE.getSyncOnSleep(); }

@@ -69,6 +69,21 @@ impl Source {
         if let Some(copy) = self.copy() {
             return copy.first;
         }
+        #[cfg(not(feature = "app-test"))]
+        let selected = {
+            // SAFETY: begin accepted the live widget under the render lock. A
+            // saved dialog returned above. Read selection once for this paint.
+            let current = xp_reader_popup_index(self.live);
+            if self.selection < 0 {
+                *selected = current;
+            }
+            // Replaying an older selection must not scroll the live widget.
+            if *selected == current {
+                selected as *mut i32
+            } else {
+                core::ptr::null_mut()
+            }
+        };
         (options.window)(self, card, visible, selected)
     }
     unsafe fn row(
@@ -96,6 +111,7 @@ impl Source {
 #[cfg(not(feature = "app-test"))]
 extern "C" {
     static XP_EPUB_OPTIONS: Options;
+    fn xp_reader_popup_index(popup: *const c_void) -> i32;
 }
 
 #[repr(C)]

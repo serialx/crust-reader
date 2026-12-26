@@ -5,16 +5,6 @@
 #include "MappedInputManager.h"
 std::vector<std::string> trace;
 class GfxRenderer {};
-constexpr unsigned long GO_BACK_OR_HOME_MS = 1000;
-namespace BoardConfig {
-constexpr int PIN_UNASSIGNED = -1;
-struct Board {
-  struct {
-    int back, power;
-  } input;
-};
-constexpr Board ACTIVE{{1, 2}};
-}  // namespace BoardConfig
 unsigned homeReads = 0;
 HomeButtonAction action = HomeButtonAction::Ignore;
 struct {

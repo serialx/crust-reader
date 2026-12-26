@@ -340,7 +340,7 @@ unsafe fn caption(
 unsafe fn preview(app: &App, l: &view::Layout, clip: xp_ui::scene::Rect) {
     use crate::app::epub::{abi::StatusPhase, status_paint};
     let mut facts = xp_ui::reader::status::Facts::default();
-    (app.epub.status_facts)(&mut facts, StatusPhase::Live);
+    app.epub.sample_status_facts(&mut facts, StatusPhase::Live);
     facts.screen_height -= i32::from(l.hints_height);
     let r = app.resources;
     let title = match facts.title_mode {

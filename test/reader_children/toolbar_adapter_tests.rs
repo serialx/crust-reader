@@ -254,3 +254,27 @@ fn theme_metric_comes_from_the_rust_resources_owner() {
     .unwrap();
     assert_eq!(sampled.space_sm, 7); // Native fake supplies 24; Rust supplies 42.
 }
+
+#[path = "../../rust/crates/xp-ffi/src/app/epub/geometry.rs"]
+mod geometry;
+
+#[test]
+fn toolbar_uses_each_oriented_inset_once() {
+    for (w, h) in [(480, 800), (800, 480)] {
+        let screen = Rect { x: 0, y: 0, w, h };
+        for n in 0..64 {
+            let bounds = geometry::toolbar_bounds(
+                screen,
+                Rect {
+                    x: n,
+                    y: 2,
+                    w: 7,
+                    h: 3 * n,
+                },
+            );
+            assert_eq!((bounds.x, bounds.y), (n, 2));
+            assert_eq!(bounds.x + bounds.w + 7, w);
+            assert_eq!(bounds.y + bounds.h + 3 * n, h);
+        }
+    }
+}

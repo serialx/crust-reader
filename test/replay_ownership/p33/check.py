@@ -104,6 +104,8 @@ def saved(work, change=None):
     """Paint widgets and copies with the shipping saved.rs and text_fit.rs."""
     load("h7").extract(work)
     options = (SRC / "app/epub/option_popup.rs").read_text()
+    # text_fit needs app-test, but the widget uses the shipping window contract.
+    options = options.replace('feature = "app-test"', 'feature = "legacy-widget"')
     # The doubles stand for the C3 build, so its conditions fall away.
     source = [re.sub(r"#\[cfg\(all\(.*?\)\)\]\n", "", definition(options, anchor), flags=re.S)
               for anchor in ("struct Source {", "impl Source {")]
@@ -112,7 +114,8 @@ def saved(work, change=None):
     access = (ROOT / "src/activities/reader/RustEpubResources.cpp").read_text()
     (work / "access.inc").write_text("#define FREEINK_UC8253_RESIDENT_ONLY 1\n" + "\n".join(
         definition(access, anchor) for anchor in (
-            "static int32_t start(const Source*", "static int32_t open(const Source*", "static XpAppText hit(const Source*",
+            "static int32_t current(const OptionPopup*", "static int32_t start(const Source*",
+            "static int32_t open(const Source*", "static XpAppText hit(const Source*",
             "static const char* borrow(", "static int32_t viewport(")))
     popup = (HERE.parent / "reference/recorder/components/OptionPopup.h").read_text()
     copy = popup[popup.index("class SavedOptionDialog;"):]

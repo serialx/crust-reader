@@ -609,8 +609,8 @@ typedef struct XpEpubLeaves {
 #ifdef XP_APP_TEST
   uint8_t (*document_id)(XpAppText path, XpAppTextSink sink, void* context);
 #else
-  // Caller-owned HAL file and SDK MD5 context; synchronous, no retained pointer or callback.
-  int64_t (*document_io)(void* storage, uint8_t operation, const uint8_t* input, uint8_t* output, uint32_t value);
+  // Keep the slot at its old offset until the table retires. Rust links the constructor directly.
+  void (*document_io)(void* storage);
 #endif
   // Fixture-only event forwards (HOST-RETIRE); absent from firmware.
 #ifdef XP_APP_TEST

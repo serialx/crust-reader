@@ -209,10 +209,10 @@ impl Context for RenderContext<'_, '_> {
         }
         #[cfg(not(feature = "app-test"))]
         unsafe {
-            (self.access.owner.leaves.status_facts)(
-                &mut status.facts,
-                super::abi::StatusPhase::Commit,
-            )
+            self.access
+                .owner
+                .leaves
+                .sample_status_facts(&mut status.facts, super::abi::StatusPhase::Commit)
         };
         let p = status.publication;
         self.access

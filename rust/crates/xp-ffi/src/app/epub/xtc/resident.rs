@@ -94,7 +94,8 @@ unsafe fn transfer(raw: Raw, frame: &rows::Frame) {
     // Short mutation ends before any panel operation reenters paint().
     let p = &mut *raw.cast::<Paint>();
     if let (Some(status), Some(overlay)) = (&mut p.status, &mut p.saved.overlay) {
-        (app.epub.status_facts)(&mut overlay.facts, abi::StatusPhase::XtcCommit);
+        app.epub
+            .sample_status_facts(&mut overlay.facts, abi::StatusPhase::XtcCommit);
         xp_xtc_status_commit(status, &overlay.facts);
         p.committed = true;
         frame.repaint();

@@ -105,6 +105,11 @@ mod abi {
         pub compression: f32,
         pub width: u16,
         pub height: u16,
+        pub paragraph_spacing: u8,
+        pub hyphenation: u8,
+        pub focus_reading: u8,
+        pub embedded_style: u8,
+        pub publisher_fonts: u8,
     }
     pub struct XpEpubSessionEvent {
         pub duration_seconds: u32,
@@ -152,6 +157,11 @@ unsafe extern "C" fn spec(width: u16, height: u16, out: *mut abi::XpEpubRenderSp
         compression: 0.0,
         width,
         height,
+        paragraph_spacing: 255,
+        hyphenation: 0,
+        focus_reading: 3,
+        embedded_style: 4,
+        publisher_fonts: 3,
     });
 }
 fn leaves() -> abi::XpEpubLeaves {
@@ -253,6 +263,11 @@ fn render_spec_resolves_font_once_before_compression_and_raw_fields() {
         let out = unsafe { out.assume_init() };
         assert_eq!(take(), calls);
         assert_ne!(out.font, 0);
+        assert_eq!(
+            (out.paragraph_spacing, out.hyphenation, out.focus_reading),
+            (1, 0, 1)
+        );
+        assert_eq!((out.embedded_style, out.publisher_fonts), (1, 0));
         assert_eq!(
             (out.font, out.compression, out.width, out.height),
             (expected, 0.875, 456, 789)

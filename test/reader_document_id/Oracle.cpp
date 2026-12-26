@@ -5,12 +5,13 @@
 #include <xp_epub_session.h>
 
 #include <cstring>
+#include <fstream>
 #include <iostream>
 #include <new>
 #include <utility>
 
 #include "BookFixture.h"
-#include "RustReaderDocument.h"
+#include "legacy/RustReaderDocument.h"
 extern "C" bool xp_app_test_document_id(const XpEpubLeaves*, XpAppText, uint8_t*, bool);
 [[noreturn]] void unused() { std::abort(); }
 XpEpubLeaves leaves;
@@ -142,11 +143,43 @@ Result run(bool rust, const std::string& path, uint32_t size, int seek, int shor
   return {digest, trace};
 }
 void manualSyncCases(XpEpubLeaves&, XpAppRuntime&, XpAppResources&);
-int main() {
+// Exercise the frozen operation dispatcher with exactly the offsets and lengths
+// of the parent. A displaced seek must change both bytes and the I/O trace.
+Result legacy(uint32_t size, bool displaced) {
+  document_test::trace.clear();
+  document_test::sample = -1;
+  document_test::size = size;
+  uintptr_t storage[32];
+  auto step = [&](uint8_t op, uint32_t value = 0, const uint8_t* input = nullptr, uint8_t* output = nullptr) {
+    return readerDocumentIo(storage, op, input, output, value);
+  };
+  step(0);
+  assert(step(2, 0, reinterpret_cast<const uint8_t*>("/book.epub")));
+  assert(step(3) == size);
+  step(6);
+  for (unsigned i = 0; i < 12; ++i) {
+    const uint32_t at = i ? 1024u << (2 * (i - 1)) : 0;
+    if (at >= size) break;
+    assert(step(4, displaced && i == 0 ? 1 : at));
+    uint8_t b[1024];
+    const auto n = step(5, std::min(1024u, size - at), nullptr, b);
+    step(7, n, b);
+  }
+  uint8_t digest[16];
+  step(8, 0, nullptr, digest);
+  step(1);
+  std::string hex;
+  for (auto b : digest) {
+    hex += "0123456789abcdef"[b >> 4];
+    hex += "0123456789abcdef"[b & 15];
+  }
+  return {hex, document_test::trace};
+}
+
+int main(int argc, char** argv) {
   auto trap = &unused;
   for (size_t i = 0; i < sizeof(leaves); i += sizeof(trap))
     memcpy(reinterpret_cast<char*>(&leaves) + i, &trap, sizeof(trap));
-  leaves.document_io = readerDocumentIo;
   leaves.log_enabled = [](uint8_t severity) -> uint8_t {
     assert(severity <= 2);
     return document_test::logs;
@@ -155,6 +188,18 @@ int main() {
     assert(severity <= 1);
     document_test::log(owned(origin).c_str(), "%.*s", int(message.len), message.data);
   };
+  assert(argc == 2);
+  std::ifstream book(argv[1], std::ios::binary);
+  document_test::fixture.assign(std::istreambuf_iterator<char>(book), {});
+  assert(document_test::fixture.size() > 1024);
+  document_test::logs = false;
+  for (uint32_t size : {uint32_t(document_test::fixture.size()), 16385u}) {
+    auto actual = run(true, "/book.epub", size, -1, -1);
+    assert(actual == legacy(size, false));
+    auto fault = legacy(size, true);
+    assert(actual.trace != fault.trace && actual.digest != fault.digest);
+    document_test::fixture.clear();
+  }
   size_t cases = 0, healthyCases = 0, rejectedCases = 0;
   std::vector<uint32_t> sizes{0, 1, 1023, 1024, 1025, 2048, 0x7fffffff, 0x80000000, 0x80000001, UINT32_MAX};
   auto sampleOffset = [](int sample) -> uint32_t { return sample == 0 ? 0 : 1024u << (2 * (sample - 1)); };

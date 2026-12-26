@@ -68,7 +68,7 @@ pub(super) fn menu_progress(
 
 impl EpubSession {
     fn reader_menu_can_sync(&self) -> bool {
-        if unsafe { (self.leaves.has_sync_credentials)() } != 0 {
+        if self.leaves.sync_credentials() {
             return true;
         }
         unsafe { crate::plugin::has_event_subscriber((self.leaves.subscribers)().cast()) }

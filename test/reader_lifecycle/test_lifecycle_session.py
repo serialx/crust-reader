@@ -61,7 +61,7 @@ def difference(actual, expected):
 
 
 def shared_methods(root, definition):
-    source = (root / 'src/activities/reader/ReaderUtils.h').read_text()
+    source = (root / 'test/reader_lifecycle/legacy_utils.inc').read_text()
     signatures = ('inline bool gestureAllowsSwipe(', 'inline bool gestureAllowsTap(',
 'inline void displayWithRefreshCycle(',
                   'inline void displayBaseWithRefreshCycle(')
@@ -164,7 +164,7 @@ def main():
     tracked = [here / 'oracle.cpp', here / 'extract.py', golden, header,
                adapter / 'lifecycle_session_rust.inc', Path(__file__).resolve(),
                root / 'src/activities/reader/ReaderSession.cpp', root / 'src/activities/reader/ReaderSession.h',
-               root / 'src/activities/reader/ReaderUtils.h', root / 'src/activities/reader/EpubReaderUtils.h',
+               root / 'test/reader_lifecycle/legacy_utils.inc', root / 'src/activities/reader/EpubReaderUtils.h',
                root / 'src/activities/reader/ProgressFile.h', root / 'src/activities/reader/RemoteTurnGate.h',
                here / 'reader_link_note_owner.h', here / 'reader_value_owner.h',
                root / 'test/ble_link_note_title/owner_tables.h', root / 'rust/crates/xp-ffi/include/xp_epub_session.h',

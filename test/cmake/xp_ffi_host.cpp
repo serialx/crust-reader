@@ -528,6 +528,21 @@ __attribute__((weak)) int64_t xp_reader_clock(bool*) { std::abort(); }
 __attribute__((weak)) void xp_reader_history(XpAppText, XpAppText, int64_t, bool, uint32_t, uint16_t, uint16_t) {
   std::abort();
 }
+__attribute__((weak)) void xp_doc_init(void*) { std::abort(); }
+__attribute__((weak)) void xp_doc_drop(void*) { std::abort(); }
+__attribute__((weak)) bool xp_doc_open(void*, const uint8_t*) { std::abort(); }
+__attribute__((weak)) uint32_t xp_doc_size(void*) { std::abort(); }
+__attribute__((weak)) bool xp_doc_seek(void*, uint32_t) { std::abort(); }
+__attribute__((weak)) int32_t xp_doc_read(void*, uint8_t*, uint32_t) { std::abort(); }
+__attribute__((weak)) void xp_doc_begin(void*) { std::abort(); }
+__attribute__((weak)) void xp_doc_add(void*, const uint8_t*, uint32_t) { std::abort(); }
+__attribute__((weak)) void xp_doc_finish(void*, uint8_t*) { std::abort(); }
+__attribute__((weak)) int32_t xp_reader_popup_index(const void*) { std::abort(); }
+__attribute__((weak)) bool xp_reader_shared_back() { std::abort(); }
+__attribute__((weak)) bool xp_reader_format_clock(uint8_t*, bool) { std::abort(); }
+__attribute__((weak)) uint16_t xp_reader_battery() { std::abort(); }
+__attribute__((weak)) bool xp_reader_charging() { std::abort(); }
+__attribute__((weak)) int32_t xp_reader_status_offset() { std::abort(); }
 __attribute__((weak)) bool xp_reader_sleep_enabled() { std::abort(); }
 }
 

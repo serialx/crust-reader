@@ -98,9 +98,9 @@ void sampleReaderChildTheme(const GfxRenderer& renderer, XpUiReaderTheme& theme,
   if (toolbar) {
     int top = 0, right = 0, bottom = 0, left = 0;
     renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
-    theme.safe = {static_cast<int16_t>(left), static_cast<int16_t>(top),
-                  static_cast<int16_t>(theme.screen.w - left - right),
-                  static_cast<int16_t>(theme.screen.h - top - bottom)};
+    // For a toolbar the Rust consumer takes the four oriented insets.
+    theme.safe = {static_cast<int16_t>(left), static_cast<int16_t>(top), static_cast<int16_t>(right),
+                  static_cast<int16_t>(bottom)};
   }
 }
 
@@ -135,6 +135,7 @@ void drawReaderUtilityFooter(GfxRenderer& renderer, const MappedInputManager& in
   renderer.setClipRect(old[0], old[1], old[2], old[3]);
 }
 
+#ifdef XP_APP_TEST
 void drawReaderToolbarIcon(const GfxRenderer& renderer, const uint32_t icon, const XpUiRect bounds,
                            const XpUiRect clip) {
   fui::BitmapRef bitmap;
@@ -173,7 +174,6 @@ void drawReaderToolbarIcon(const GfxRenderer& renderer, const uint32_t icon, con
   renderer.setClipRect(old[0], old[1], old[2], old[3]);
 }
 
-#ifdef XP_APP_TEST
 void prewarmReaderRows(GfxRenderer& renderer, const int32_t font, const void* context,
                        XpAppText (*row)(const void*, uint32_t), const uint32_t count) {
   struct Rows {

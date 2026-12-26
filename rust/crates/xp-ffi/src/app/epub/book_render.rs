@@ -48,7 +48,7 @@ pub(super) unsafe extern "C" fn build_popup(context: *mut c_void) {
 
 unsafe extern "C" fn indexing_popup(context: *mut c_void) {
     let owner = &*context.cast::<EpubSession>();
-    if owner.book_geometry().has_framebuffer != 0 {
+    if owner.overlay_geometry().has_framebuffer != 0 {
         owner.indexing_popup(&owner.borrowed_resources());
     }
 }
@@ -521,7 +521,7 @@ impl EpubSession {
                     }
                     self.model(|state| state.build_popup = !popup);
                     #[cfg(feature = "app-test")]
-                    let has_ttf = self.book_geometry().has_ttf != 0;
+                    let has_ttf = self.overlay_geometry().has_ttf != 0;
                     #[cfg(all(not(feature = "app-test"), feature = "vector-fonts"))]
                     let has_ttf = unsafe {
                         crate::font_vector::loaded(self.resources.font_owner.get().cast())
@@ -616,21 +616,13 @@ impl EpubSession {
         true
     }
 
-    fn book_geometry(&self) -> abi::XpEpubGeometry {
-        let mut geometry = MaybeUninit::uninit();
-        unsafe {
-            (self.leaves.render_geometry)(geometry.as_mut_ptr());
-            geometry.assume_init()
-        }
-    }
-
     // Preparation ends before nested page drawing starts.
     #[inline(never)]
     fn book_viewport(&self, out: &mut MaybeUninit<Viewport>) {
         let mut margins = [0; 4];
-        unsafe { (self.leaves.render_margins)(margins.as_mut_ptr()) };
+        self.leaves.read_margins(&mut margins);
         let margin = i32::from(self.settings(false).screen_margin);
-        let geometry = self.book_geometry();
+        let geometry = self.overlay_geometry();
         for index in [0, 1, 3] {
             margins[index] = margins[index].wrapping_add(margin);
         }
@@ -743,7 +735,7 @@ impl EpubSession {
 
     #[inline(never)]
     fn book_error_text(&self, label: u16) {
-        let geometry = self.book_geometry();
+        let geometry = self.overlay_geometry();
         let text = unsafe { self.resources.translate(label) };
         let width = unsafe { self.resources.text_width(text, geometry.ui_font_12, 1) };
         let command = Command {

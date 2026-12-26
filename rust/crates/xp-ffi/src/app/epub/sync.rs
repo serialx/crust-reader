@@ -7,18 +7,31 @@ struct SavedProgress {
     percentage: f32,
 }
 
+impl abi::XpEpubLeaves {
+    pub(super) fn sync_credentials(&self) -> bool {
+        // SAFETY: the native store returns a flag without lending the credentials.
+        unsafe { (self.has_sync_credentials)() != 0 }
+    }
+
+    #[cfg(not(feature = "app-test"))]
+    fn sync_on_sleep(&self) -> bool {
+        unsafe extern "C" {
+            safe fn xp_reader_sleep_enabled() -> bool;
+        }
+        xp_reader_sleep_enabled() && self.sync_credentials()
+    }
+}
+
 impl EpubSession {
     pub(in crate::app) fn prepare_sleep(&self) {
         self.flush_session();
         #[cfg(not(feature = "app-test"))]
+        if !self.leaves.sync_on_sleep() {
+            return;
+        }
+        #[cfg(not(feature = "app-test"))]
+        // SAFETY: the activity manager holds the render lock for the book and its resources.
         unsafe {
-            unsafe extern "C" {
-                fn xp_reader_sleep_enabled() -> bool;
-            }
-            if !xp_reader_sleep_enabled() {
-                return;
-            }
-            // The activity manager already holds the render lock.
             let access = self.borrowed_resources();
             let Some(book) = self.book(&access) else {
                 return;
@@ -161,7 +174,7 @@ impl EpubSession {
         }
         self.flush_session();
         let Some(book) = self.loop_book() else { return };
-        if unsafe { (self.leaves.has_sync_credentials)() } == 0 {
+        if !self.leaves.sync_credentials() {
             // The constructor copies the borrowed path before the sink returns.
             super::book::with_book_text(book, super::session_book::path, |path| {
                 let position = self.loop_current_position();

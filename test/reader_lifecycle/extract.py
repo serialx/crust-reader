@@ -16,7 +16,7 @@ def definition(source, signature):
 
 def generate(repo, output):
     reader = (repo / "src/activities/reader/EpubReaderActivity.cpp").read_text()
-    utils = (repo / "src/activities/reader/ReaderUtils.h").read_text()
+    utils = (repo / "test/reader_lifecycle/legacy_utils.inc").read_text()
     methods = [definition(reader, signature) for signature in (
         "bool EpubReaderActivity::pageTurn(",
         "bool EpubReaderActivity::skipPages(",

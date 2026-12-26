@@ -49,6 +49,11 @@ unsafe extern "C" fn facts(out: *mut Facts, _: abi::StatusPhase) {
     out.write(Facts { marker: 0x1357 });
 }
 struct Leaves { status_facts: unsafe extern "C" fn(*mut Facts, abi::StatusPhase) }
+impl Leaves {
+    unsafe fn sample_status_facts(&self, out: *mut Facts, phase: abi::StatusPhase) {
+        (self.status_facts)(out, phase)
+    }
+}
 struct ResourceAccess<'a>(PhantomData<&'a ()>);
 struct State { bookmarked: bool }
 struct ReaderSection;

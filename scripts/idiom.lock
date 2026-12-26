@@ -1751,6 +1751,7 @@
       "test/image_ops/bands.rs": {"largest_block": 16, "unsafe": 3, "unsafe_blocks": 3, "unsafe_lines": 3},
       "test/keyboard_oracle/rust/lib.rs": {"exports": 9, "extern_c_fns": 9, "unsafe": 5, "unsafe_functions": 5},
       "test/keyboard_oracle/rust/tests/parent_stack.rs": {"largest_block": 16, "unsafe": 13, "unsafe_blocks": 7, "unsafe_functions": 3, "unsafe_impls": 3, "unsafe_lines": 7},
+      "test/koreader_ui/choice_refresh.rs": {"extern_c_fns": 1, "largest_block": 11, "reason": "The host callback borrows its Host only for the synchronous sync call.", "unsafe": 2, "unsafe_blocks": 1, "unsafe_functions": 1, "unsafe_lines": 1},
       "test/native_freeze/catalogue/manifest.rs": {"exports": 1, "extern_c_fns": 1, "largest_block": 6, "reason": "The host driver holds the native canvas and fake file live and copies the URL during each parser call.", "unsafe": 5, "unsafe_blocks": 3, "unsafe_functions": 2, "unsafe_lines": 3},
       "test/net_diagnostics/probe.rs": {"reason": "write case separators through the same C stream as the native logger.", "unsafe": 1, "unsafe_extern_blocks": 1},
       "test/notes/legacy/facade.rs": {"exports": 13, "extern_c_fns": 13, "largest_block": 26, "reason": "Host C++ probes lend nullable record pointers and checked byte spans.", "test_lines": 129, "unsafe": 6, "unsafe_blocks": 4, "unsafe_functions": 2, "unsafe_lines": 4},

@@ -16,6 +16,7 @@
 #include "../hal_contract/Slots.h"
 #ifndef XP_SYSTEM_PARENT
 #include "../support/FontSave.h"
+#include "ReaderFontId.inc"
 #endif
 
 namespace systemtest {
@@ -196,6 +197,49 @@ extern "C" size_t heap_caps_get_free_size(uint32_t) {
              : (freeQueriesBeforeRefusal > 0 ? (--freeQueriesBeforeRefusal, 50 * 1024) : 200 * 1024);
 }
 
+static void checkResolver() {
+  using namespace systemtest;
+  select("F0", 15);
+  assert(SETTINGS.getReaderFontId() == NOTOSANS_14_FONT_ID);
+  assert(SETTINGS.getReaderFontId(17) == NOTOSANS_16_FONT_ID);
+  GfxRenderer first, second;
+  SdCardFontSystem a, b;
+  select("F0", 14);
+  a.begin(first);
+  const int id = a.resolveFontId("F0", 14);
+  assert(id && id != NOTOSANS_14_FONT_ID);
+  const auto snapshot = SETTINGS;
+  const auto io = operations, writes = saves, requests = allocations;
+  recording = true;
+  assert(SETTINGS.getReaderFontId() == id);
+  assert(SETTINGS.getReaderFontId(23) == id);
+  assert(a.resolveFontId("F0", 23) == id);
+  assert(!a.resolveFontId(nullptr, 14));
+  for (const char* missing : {"", "f0", "Missing", "F1"}) {
+    select(missing, 13);
+    assert(SETTINGS.getReaderFontId() == NOTOSANS_12_FONT_ID);
+    assert(SETTINGS.getReaderFontId(22) == NOTOSANS_18_FONT_ID);
+  }
+  recording = false;
+  assert(io == operations && writes == saves && requests == allocations);
+
+  select("F1", 14);
+  b.begin(second);
+  const int replacement = b.resolveFontId("F1", 14);
+  assert(replacement && SETTINGS.getReaderFontId() == replacement);
+  assert(snapshot.getReaderFontId() == id);
+  select("F0", 14);
+  assert(SETTINGS.getReaderFontId() == NOTOSANS_14_FONT_ID);
+  select("F1", 14);
+  b.ensureLoaded(second);
+  assert(SETTINGS.getReaderFontId() == replacement);
+  present = false;
+  b.markRegistryDirty();
+  b.ensureLoaded(second);
+  select("F1", 14);
+  assert(SETTINGS.getReaderFontId() == NOTOSANS_14_FONT_ID);
+}
+
 static void checkUiBinding() {
   GfxRenderer graphics;
   SdCardFontSystem system;
@@ -231,6 +275,8 @@ static void checkUiBinding() {
   assert(system.applyUiFont(graphics, "F0"));
   freeQueriesBeforeRefusal = -1;
   verify(true);
+  select("F0", 14);
+  assert(SETTINGS.getReaderFontId() == NOTOSANS_14_FONT_ID);
   select("F1", 14);
   system.ensureLoaded(graphics);
   assert(system.resolveFontId("F1", 14));
@@ -273,6 +319,10 @@ static void checkUiBinding() {
 
 int main(int argc, char** argv) {
 #ifndef XP_SYSTEM_PARENT
+  if (argc > 1 && std::strcmp(argv[1], "--resolver") == 0) {
+    checkResolver();
+    return 0;
+  }
   if (argc > 1 && std::strcmp(argv[1], "--ui") == 0) {
     checkUiBinding();
     for (const auto& entry : systemtest::live) assert(!entry.pointer);

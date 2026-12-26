@@ -2,15 +2,18 @@
 """Pair the non-stock timeout, restart and web actions on two ui_oracle images."""
 import argparse
 import concurrent.futures
+from contextlib import ExitStack, contextmanager, redirect_stdout
 import hashlib
 import http.client
 import json
 import os
 from pathlib import Path
 import re
+import runpy
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 
 import capture
@@ -27,6 +30,45 @@ from reference import wire
 BARS = tuple(f'web/{board}-o0-d{dark}-calibre-bar' for board in ('x3', 'x4') for dark in (0, 1))
 UPLOAD = 'Kept bar.epub', 5000
 TIMEOUT = {('x3', 'down'): 31, ('x3', 'up'): 25, ('x4', 'down'): 25, ('x4', 'up'): 31}
+
+
+def image_tools():
+    # Outside PlatformIO the build script also prints the development version.
+    with redirect_stdout(None):
+        tools = runpy.run_path(str(capture.HERE.parents[1] / 'scripts/git_branch.py'))
+    return tools['loaded_digest'], tools['seal_image']
+
+
+@contextmanager
+def trace_build(build):
+    """Give eink-qemu the whole-ELF hash it expects, only for a verified check build."""
+    build = build.resolve()
+    image = bytearray((build / 'firmware.bin').read_bytes())
+    # The ESP app descriptor starts after the 24-byte image and 8-byte segment headers.
+    if image[32 + 48:32 + 80] != b'crust-check'.ljust(32, b'\0'):
+        yield build
+        return
+
+    loaded_digest, seal_image = image_tools()
+    if image[32:36] != bytes.fromhex('3254cdab') or seal_image(image) != image:
+        raise ValueError(f'Invalid check image in {build}')
+    elf = build / 'firmware.elf'
+    field = slice(32 + 144, 32 + 176)
+    with elf.open('rb') as stream:
+        try:
+            digest = loaded_digest(stream)
+        except ModuleNotFoundError as error:
+            raise RuntimeError('Use Python with pyelftools, e.g. PlatformIO’s Python, to trace a check build') from error
+    if image[field] != digest:
+        raise ValueError(f'Check image does not match loaded sections of {elf}')
+
+    image[field] = bytes.fromhex(capture.sha(elf))
+    with tempfile.TemporaryDirectory(prefix='ui-oracle-trace-') as directory:
+        staged = Path(directory)
+        (staged / 'firmware.bin').write_bytes(seal_image(image))
+        for name in ('firmware.elf', 'partitions.bin', 'bootloader.bin'):
+            (staged / name).symlink_to(build / name)
+        yield staged
 
 
 def steps(name, suite):
@@ -293,9 +335,15 @@ def main():
 
     def take(side, number):
         root = args.out / (side if number == 1 else f'{side}-{number}')
-        return run(args, builds[side], root, identity), network_heap.read(root)
+        result = run(args, staged[builds[side]], root, identity)
+        heap = network_heap.read(root)
+        if heap.peaks is None:
+            raise ValueError(f'Missing allocation trace in {root}')
+        return result, heap
 
-    differences, heap = compare_pairs(args.case, take, args.release, args.heap_shift, args.record)
+    with ExitStack() as stack:
+        staged = {build: stack.enter_context(trace_build(build)) for build in set(builds.values())}
+        differences, heap = compare_pairs(args.case, take, args.release, args.heap_shift, args.record)
     capture.save(args.out / 'heap-verdict.json', heap)
     print('Strict differences', differences['candidate'], 'parent against itself', differences['parent'], 'in', args.out)
     network_heap.report(args.case, heap)

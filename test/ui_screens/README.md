@@ -473,6 +473,20 @@ in order and the progress, recent and state files. Web checks aborted PUT
 cleanup, chunked PUT and POST refusal and file absence. Keep the original
 pair when an exit varies.
 
+For a `CRUST_CHECK_BUILD=1` image, run the guard with a Python that has
+`pyelftools`, such as PlatformIO's Python. The guard verifies the image
+checksum, image hash and loaded-section hash using
+[the build script](../../scripts/git_branch.py). For `--trace`, eink-qemu
+0.12.0 checks the hash of the entire ELF. The guard puts that hash in a
+temporary copy of the application descriptor and recomputes the checksum
+and image hash. The original BIN and ELF stay unchanged. Ordinary builds
+go directly to the emulator. A missing allocation trace fails the guard.
+
+`core_set.py attach` records the BIN and ELF hashes at launch. For check
+builds the trace record names the temporary BIN hash and the original ELF
+hash. Use these records with `unreached`, which matches the ELF. Keep them
+separate from the single-image recordings for `derive`.
+
 Other prefixed IDs refer to the [integration kit](#lane-cases). For example,
 `wake/x4-o0-d0-key-epub` selects manual EPUB restart on X4 normal,
 `update/x3-o0-d1-recovery` selects inverted X3 recovery and

@@ -122,6 +122,45 @@ class CheckImageTests(unittest.TestCase):
     def test_loaded_bytes_change_the_image(self):
         self.assertNotEqual(self.build(b"/checkout"), self.build(b"/checkout", b"\1\2\3\5"))
 
+    def test_guard_traces_only_a_matching_check_image(self):
+        with patch.object(sys, "path", [str(Path(__file__).parent / "ui_screens"), *sys.path]):
+            from guard_pair import trace_build
+
+        seal = self.module["seal_image"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            binary = root / "firmware.bin"
+            linked = root / "firmware.elf"
+            linked.write_bytes(elf())
+            for name in ("bootloader.bin", "partitions.bin"):
+                (root / name).write_text(name)
+
+            image = bytearray(self.build(b".shstrtab", bytes(4)))
+            image[80:112] = b"crust-check".ljust(32, b"\0")
+            original = seal(image)
+            binary.write_bytes(original)
+            with trace_build(root) as staged:
+                self.assertNotEqual(staged, root)
+                image[176:208] = hashlib.sha256(elf()).digest()
+                self.assertEqual((staged / "firmware.bin").read_bytes(), seal(image))
+                for name in ("firmware.elf", "bootloader.bin", "partitions.bin"):
+                    self.assertTrue((staged / name).samefile(root / name))
+            self.assertFalse(staged.exists())
+            self.assertEqual(binary.read_bytes(), original)
+
+            linked.write_bytes(elf()[:52] + b"oops" + elf()[56:])
+            with self.assertRaisesRegex(ValueError, "loaded sections"), trace_build(root):
+                self.fail("accepted a different ELF")
+            linked.write_bytes(elf())
+            binary.write_bytes(original[:-1] + bytes([original[-1] ^ 1]))
+            with self.assertRaisesRegex(ValueError, "Invalid check image"), trace_build(root):
+                self.fail("accepted a damaged image")
+
+            image[80:112] = b"ordinary".ljust(32, b"\0")
+            binary.write_bytes(seal(image))
+            with trace_build(root) as ordinary:
+                self.assertEqual(ordinary, root)
+
     def flags(self, profile="default", check="1", **values):
         class Env(dict):
             appended = []

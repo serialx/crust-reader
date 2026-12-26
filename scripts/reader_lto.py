@@ -7,7 +7,7 @@ env = globals()["env"]
 root = Path(env.subst("$PROJECT_DIR")).resolve()
 sources = tuple(root / directory for directory in ("src", "lib", "freeink-sdk"))
 deps = Path(env.subst("$PROJECT_LIBDEPS_DIR/$PIOENV")).resolve()
-sources += (deps / "Arduino-wolfSSL",)
+sources += (deps / "Arduino-wolfSSL", deps / "NimBLE-Arduino")
 
 
 # Preserve the audited sleep, storage, render and transport call boundaries.

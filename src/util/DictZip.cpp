@@ -11,7 +11,6 @@ static_assert(static_cast<uint8_t>(ExtractError::None) == XP_DICTIONARY_ZIP_OK);
 static_assert(static_cast<uint8_t>(ExtractError::LowMemory) == XP_DICTIONARY_ZIP_LOW_MEMORY);
 static_assert(static_cast<uint8_t>(ExtractError::ReadError) == XP_DICTIONARY_ZIP_READ_ERROR);
 static_assert(static_cast<uint8_t>(ExtractError::Decompress) == XP_DICTIONARY_ZIP_DECOMPRESS);
-constexpr size_t CHUNK_TABLE_HEAP_HEADROOM_BYTES = 1024;
 }  // namespace
 
 bool openInput(const char* path, HalFile& file, HalFile& output, XpDictionaryZip* zip) {
@@ -21,6 +20,10 @@ bool openInput(const char* path, HalFile& file, HalFile& output, XpDictionaryZip
           [](uint8_t* p) { std::unique_ptr<uint8_t[]> owned(p); }};
   return true;
 }
+
+// Only the host dictionary oracles still call the legacy convenience API.
+#ifndef ARDUINO
+constexpr size_t CHUNK_TABLE_HEAP_HEADROOM_BYTES = 1024;
 
 bool parse(HalFile& file, Info* info, ExtractError* outError) {
   if (outError) *outError = ExtractError::None;
@@ -59,4 +62,5 @@ bool extractEntry(const char* path, uint32_t offset, uint32_t size, HalFile& out
   if (outError) *outError = error;
   return error == ExtractError::None;
 }
+#endif  // !ARDUINO
 }  // namespace DictZip

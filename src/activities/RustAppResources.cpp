@@ -41,12 +41,9 @@
 #include "components/icons/settings2.h"
 #include "components/icons/transfer.h"
 #include "fontIds.h"
-#ifndef XP_APP_TEST
 #include "images/Logo120.h"
 #include "util/ScreenshotUtil.h"
-#endif
 
-#ifndef XP_APP_TEST
 // Borrow only the active theme and button settings under the render lock.
 static void sampleButtonHints(const void* native, XpButtonHintFacts* out) {
   *out = {};
@@ -70,11 +67,9 @@ static void sampleButtonHints(const void* native, XpButtonHintFacts* out) {
 #endif
 }
 extern "C" const XpButtonHints XP_BUTTON_HINTS{sampleButtonHints};
-#endif
 
 namespace {
 XpAppText text(const std::string& value) { return {reinterpret_cast<const uint8_t*>(value.c_str()), value.size()}; }
-XpAppText text(const char* value) { return {reinterpret_cast<const uint8_t*>(value), value ? strlen(value) : 0}; }
 // Resource text is owned and NUL-terminated by Rust before layout or painting.
 const char* cstr(XpAppText value) {
   if (!value.len) return "";
@@ -84,7 +79,6 @@ const char* cstr(XpAppText value) {
 std::string owned(XpAppText value) {
   return value.len ? std::string(reinterpret_cast<const char*>(value.data), value.len) : std::string();
 }
-Rect rect(XpUiRect r) { return Rect(r.x, r.y, r.w, r.h); }
 XpUiRect rect(Rect r) {
   return {static_cast<int16_t>(r.x), static_cast<int16_t>(r.y), static_cast<int16_t>(r.width),
           static_cast<int16_t>(r.height)};
@@ -119,11 +113,7 @@ struct HomeBookStorage {
     ::operator delete(parser);
   }
 
-  static void* xtcStorage(void* releaseParser, void** owner, const void** leaves) {
-    if (releaseParser) {
-      release(static_cast<xtc::RustXtcParser*>(releaseParser));
-      return nullptr;
-    }
+  static void* xtcStorage(void** owner, const void** leaves) {
     auto parser = makeUniqueNoThrow<xtc::RustXtcParser>(xtc::RustXtcParser::Uninitialized{});
     if (parser) {
       *owner = &parser->owner;
@@ -159,6 +149,42 @@ struct HomeBookStorage {
   }
 };
 
+// The application and the presentation source share main.cpp's renderer.
+extern GfxRenderer renderer;
+
+extern "C" void xp_home_mask(XpUiRect r, uint8_t radius, uint8_t color) {
+  static_assert(Color::LightGray == 5);
+  renderer.maskRoundedRectOutsideCorners(r.x, r.y, r.w, r.h, radius, static_cast<Color>(color));
+}
+extern "C" void xp_home_ribbon(const int* xs, const int* ys, bool ink) { renderer.fillPolygon(xs, ys, 5, ink); }
+
+extern "C" void* xp_home_parser(void** owner, const void** leaves) {
+  return HomeBookStorage::xtcStorage(owner, leaves);
+}
+extern "C" void xp_home_release_parser(void* parser) {
+  HomeBookStorage::release(static_cast<xtc::RustXtcParser*>(parser));
+}
+extern "C" void* xp_home_epub(XpAppText path) {
+  return makeUniqueNoThrow<BookReader>(std::in_place_type<Epub>, owned(path), "/.crosspoint").release();
+}
+extern "C" void* xp_home_xtc(XpAppText path) {
+  return makeUniqueNoThrow<BookReader>(std::in_place_type<Xtc>, owned(path), "/.crosspoint").release();
+}
+extern "C" void* xp_home_index() {
+  auto file = makeUniqueNoThrow<HalFile>();
+  if (!file) return nullptr;
+  Storage.openFileForRead("LIBIDX", library::libraryIndexPath(), *file);
+  return file.release();
+}
+extern "C" bool xp_home_is_open(HalFile* file) { return file->isOpen(); }
+extern "C" uint64_t xp_home_size(HalFile* file) { return file->fileSize64(); }
+extern "C" bool xp_home_seek(HalFile* file, uint32_t at) { return file->seekSet(at); }
+extern "C" int xp_home_read(HalFile* file, uint8_t* bytes, size_t len) { return file->read(bytes, len); }
+extern "C" void xp_home_rejected(uint8_t rejection) {
+  LOG_INF("LIBIDX", "index rejected: %s", library::clixValidityName(static_cast<library::ClixValidity>(rejection)));
+}
+extern "C" void xp_home_close(HalFile* file) { delete file; }
+
 const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager& input) {
   static const AppTarget target{renderer, renderer.getFontMap().raw()};
   static MappedInputManager* const mapped = &input;
@@ -170,41 +196,7 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
       },
       .recent_missing = [](XpAppText path) -> uint8_t { return !Storage.exists(cstr(path)); },
       .opds_count = []() -> uint32_t { return OPDS_STORE.getServers().size(); },
-      .xtc_storage = HomeBookStorage::xtcStorage,
-      .library_open = []() -> void* {
-        auto file = makeUniqueNoThrow<HalFile>();
-        if (!file) return nullptr;
-        Storage.openFileForRead("LIBIDX", library::libraryIndexPath(), *file);
-        return file.release();
-      },
-      .library_count = [](void* object, uint8_t* header) -> uint64_t {
-        auto& file = *static_cast<HalFile*>(object);
-        constexpr size_t length = sizeof(library::ClixHeader);
-        if (!file.isOpen() || file.read(header, length) != static_cast<int>(length)) return 0;
-        return file.fileSize64();
-      },
-      .library_row = [](void* object, uint32_t offset, uint8_t* bytes, size_t length) -> uint8_t {
-        auto& file = *static_cast<HalFile*>(object);
-        return file.seekSet(offset) && file.read(bytes, length) == static_cast<int>(length);
-      },
-      .library_close =
-          [](void* object, uint8_t rejection) {
-            if (rejection)
-              LOG_INF("LIBIDX", "index rejected: %s",
-                      library::clixValidityName(static_cast<library::ClixValidity>(rejection)));
-            delete static_cast<HalFile*>(object);
-          },
       .library_rebuild = library::homeRebuildServices,
-      .book_open = [](XpAppBookKind kind, XpAppText path) -> void* {
-        switch (kind) {
-          case XP_APP_BOOK_REFLOWABLE:
-            return makeUniqueNoThrow<BookReader>(std::in_place_type<Epub>, owned(path), "/.crosspoint").release();
-          case XP_APP_BOOK_XTC:
-            return makeUniqueNoThrow<BookReader>(std::in_place_type<Xtc>, owned(path), "/.crosspoint").release();
-          default:
-            return nullptr;
-        }
-      },
       .book_cache = [](void* object, uint8_t* checkCompanion) -> XpAppText {
         auto& book = *static_cast<BookReader*>(object);
         *checkCompanion = 0;
@@ -267,34 +259,7 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
             theme->body_bold = m.listTitleBold;
             theme->inverted = display.isInverted();
           },
-#ifdef XP_APP_TEST
-      .translate = [](uint16_t id) -> XpAppText { return text(I18N.get(static_cast<StrId>(id))); },
-#else
       .language = []() -> uint8_t { return static_cast<uint8_t>(I18N.getLanguage()); },
-#endif
-#ifdef XP_APP_TEST
-      .header_draw =
-          [](XpUiRect bounds, XpAppText title, XpAppText subtitle, uint8_t kind) {
-            const char* label = title.data ? cstr(title) : nullptr;
-            const char* trailing = subtitle.data ? cstr(subtitle) : nullptr;
-            if (kind == 2)
-              GUI.drawSubHeader(*target, rect(bounds), label, trailing);
-            else
-              GUI.drawHeader(*target, rect(bounds), label, trailing, kind == 1);
-          },
-      .footer_draw =
-          [](const XpAppText* labels) {
-            const auto mappedLabels =
-                mapped->mapLabels(cstr(labels[0]), cstr(labels[1]), cstr(labels[2]), cstr(labels[3]));
-            GUI.drawButtonHints(*target, mappedLabels.btn1, mappedLabels.btn2, mappedLabels.btn3, mappedLabels.btn4);
-          },
-      .popup_draw = [](XpAppText message) -> XpUiRect { return rect(GUI.drawPopup(*target, cstr(message))); },
-      .popup_progress =
-          [](XpUiRect bounds, int32_t percent) {
-            const auto bar = BaseTheme::paintPopupProgress(*target, rect(bounds), percent);
-            if (bar.width > 0 && bar.height > 0) target->displayWindow(bar.x, bar.y, bar.width, bar.height);
-          },
-#else
       .popup_facts =
           [](XpAppPopupFacts* out) {
             const auto& m = UITheme::getInstance().getMetrics();
@@ -316,24 +281,15 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
             out->progress_fill_black = m.popupProgressFillInverted;
             out->progress_outline_black = m.popupProgressOutlineInverted;
           },
-#endif
       .icon_draw =
           [](uint8_t icon, XpUiRect bounds) {
             static constexpr const uint8_t* icons[] = {BookIcon,     FolderIcon,    LibraryIcon, BlocksIcon,
                                                        TransferIcon, Settings2Icon, CoverIcon};
-#if !defined(XP_APP_TEST) && (!FREEINK_BAND_ONLY || (defined(XP_FBF_COMPARE) && XP_FBF_COMPARE))
+#if !FREEINK_BAND_ONLY || (defined(XP_FBF_COMPARE) && XP_FBF_COMPARE)
             if (icon == 7) target->drawImage(Logo120, bounds.x, bounds.y, bounds.w, bounds.h);
 #endif
             if (icon < sizeof(icons) / sizeof(icons[0])) target->drawIcon(icons[icon], bounds.x, bounds.y, bounds.w);
           },
-#ifdef XP_APP_TEST
-      .text_draw = [](const XpUiCommand* command, XpUiRect clip,
-                      XpAppText value) { target->drawUiText(*command, clip, cstr(value)); },
-      .text_width = [](XpAppText value, int32_t font, uint8_t style) -> int32_t {
-        return target->getTextWidth(font, owned(value).c_str(), static_cast<EpdFontFamily::Style>(style));
-      },
-      .line_height = [](int32_t font) -> int32_t { return target->getLineHeight(font); },
-#endif
       .region_size = [](XpUiRect bounds) -> size_t {
         return target->getRegionByteSize(bounds.x, bounds.y, bounds.w, bounds.h);
       },
@@ -343,28 +299,6 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
       .region_write = [](XpUiRect bounds, const uint8_t* data, size_t capacity) -> uint8_t {
         return target->copyBufferToRegion(bounds.x, bounds.y, bounds.w, bounds.h, data, capacity);
       },
-      .rounded_mask =
-          [](XpUiRect bounds, uint8_t radius, uint8_t paint) {
-            const auto color = paint == 2 ? Color::LightGray : (paint == 1 ? Color::White : Color::Black);
-            target->maskRoundedRectOutsideCorners(bounds.x, bounds.y, bounds.w, bounds.h, radius, color);
-          },
-      .polygon_draw =
-          [](const XpAppPoint* points, uint8_t count, uint8_t paint) {
-            if (count > 5) return;
-            int xs[5];
-            int ys[5];
-            for (uint8_t i = 0; i < count; ++i) {
-              xs[i] = points[i].x;
-              ys[i] = points[i].y;
-            }
-            // cppcheck-suppress uninitvar // fillPolygon reads only the count initialized elements.
-            target->fillPolygon(xs, ys, count, paint != 1);
-          },
-#ifdef XP_APP_TEST
-      .paint_scene = [](const XpUiScene* scene, const XpUiPaint* paint) -> uint8_t {
-        return target->drawUiScene(*scene, paint);
-      },
-#endif
       .refresh =
           [](uint8_t refresh) {
             switch (refresh) {
@@ -381,14 +315,12 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
                 break;
             }
           },
-#ifndef XP_APP_TEST
       .screenshot_file = ScreenshotUtil::withFile,
       .screenshot_write = ScreenshotUtil::write,
       .screenshot_chunk = ScreenshotUtil::chunk,
 #if !FREEINK_BAND_ONLY
       .screenshot_feedback = ScreenshotUtil::withFeedback,
       .screenshot_restore = ScreenshotUtil::restore,
-#endif
 #endif
       .buffer_allocate = [](XpAppMemoryDomain domain, size_t bytes) -> uint8_t* {
         switch (domain) {

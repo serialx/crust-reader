@@ -1,0 +1,419 @@
+#include "RustAppResources.h"
+
+#include <BoardConfig.h>
+#include <Epub.h>
+#include <GfxRenderer.h>
+#include <HalDisplay.h>
+#include <HalMemory.h>
+#include <xp_source_cover.h>
+#if XP_UI_PREPARED_TEXT
+#include <PreparedScreenText.h>
+#endif
+#include <HalStorage.h>
+#include <I18n.h>
+#include <LibraryBuilder.h>
+#include <Logging.h>
+#include <Memory.h>
+#include <Txt.h>
+#include <Xtc.h>
+#include <xp_button_hints.h>
+#include <xp_xtc_image.h>
+
+#include <algorithm>
+#include <cassert>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <utility>
+#include <variant>
+
+#include "CrossPointSettings.h"
+#include "MappedInputManager.h"
+#include "OpdsServerStore.h"
+#include "activities/reader/RustReaderDrawing.h"
+#include "components/UIScale.h"
+#include "components/UITheme.h"
+#include "components/icons/blocks.h"
+#include "components/icons/book.h"
+#include "components/icons/cover.h"
+#include "components/icons/folder.h"
+#include "components/icons/library.h"
+#include "components/icons/settings2.h"
+#include "components/icons/transfer.h"
+#include "fontIds.h"
+#ifndef XP_APP_TEST
+#include "images/Logo120.h"
+#include "util/ScreenshotUtil.h"
+#endif
+
+#ifndef XP_APP_TEST
+// Borrow only the active theme and button settings under the render lock.
+static void sampleButtonHints(const void* native, XpButtonHintFacts* out) {
+  *out = {};
+  out->height = UITheme::getInstance().getMetrics().buttonHintsHeight;
+  if (!out->height) return;
+  out->regular = UI_10_FONT_ID;
+  out->small = SMALL_FONT_ID;
+  out->theme = GUI.homeThemeKind();
+  const auto buttons = MappedInputManager::frontButtonsInPhysicalOrder();
+  std::copy(buttons.begin(), buttons.end(), out->buttons);
+  const auto& settings = SETTINGS;
+  out->roles[0] = settings.frontButtonBack;
+  out->roles[1] = settings.frontButtonConfirm;
+  out->roles[2] = settings.frontButtonLeft;
+  out->roles[3] = settings.frontButtonRight;
+  out->follow = settings.frontButtonFollowOrientation;
+#if XP_UI_PREPARED_TEXT
+  const auto* renderer = static_cast<const GfxRenderer*>(native);
+  out->prepared = PreparedScreenText::preparingOrReplaying(*renderer);
+  out->replaying = PreparedScreenText::replaying(*renderer);
+#endif
+}
+extern "C" const XpButtonHints XP_BUTTON_HINTS{sampleButtonHints};
+#endif
+
+namespace {
+XpAppText text(const std::string& value) { return {reinterpret_cast<const uint8_t*>(value.c_str()), value.size()}; }
+XpAppText text(const char* value) { return {reinterpret_cast<const uint8_t*>(value), value ? strlen(value) : 0}; }
+// Resource text is owned and NUL-terminated by Rust before layout or painting.
+const char* cstr(XpAppText value) {
+  if (!value.len) return "";
+  assert(value.data && value.data[value.len] == 0);
+  return reinterpret_cast<const char*>(value.data);
+}
+std::string owned(XpAppText value) {
+  return value.len ? std::string(reinterpret_cast<const char*>(value.data), value.len) : std::string();
+}
+Rect rect(XpUiRect r) { return Rect(r.x, r.y, r.w, r.h); }
+XpUiRect rect(Rect r) {
+  return {static_cast<int16_t>(r.x), static_cast<int16_t>(r.y), static_cast<int16_t>(r.width),
+          static_cast<int16_t>(r.height)};
+}
+
+using BookReader = std::variant<Epub, Xtc>;
+struct AppTarget {
+  GfxRenderer& renderer;
+  const void* const fonts;
+  GfxRenderer* operator->() const { return &renderer; }
+  GfxRenderer& operator*() const { return renderer; }
+};
+}  // namespace
+
+Epub& sourcecover::book(void* object) { return std::get<Epub>(*static_cast<BookReader*>(object)); }
+
+bool sourcecover::usesBands() {
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  return display.usesBandPath();
+#else
+  return false;
+#endif
+}
+
+// Home only reads a cache, never starts a build or loads a stylesheet. The
+// general destructors also handle writers, borrowed books and live Rust CSS.
+// Bind every field here so changes to the facade layout require a review.
+struct HomeBookStorage {
+  static void release(xtc::RustXtcParser* parser) {
+    auto& [file, owner] = *parser;
+    std::destroy_at(&file);
+    ::operator delete(parser);
+  }
+
+  static void* xtcStorage(void* releaseParser, void** owner, const void** leaves) {
+    if (releaseParser) {
+      release(static_cast<xtc::RustXtcParser*>(releaseParser));
+      return nullptr;
+    }
+    auto parser = makeUniqueNoThrow<xtc::RustXtcParser>(xtc::RustXtcParser::Uninitialized{});
+    if (parser) {
+      *owner = &parser->owner;
+      static const XpHomeXtcLeaves home{
+          .parser = &xtc::RustXtcParser::progressLeaves, .image = &xtcImageLeaves, .retry_oom = sourcecover::usesBands};
+      *leaves = &home;
+    } else {
+      LOG_ERR("HOME", "OOM: XTC parser (%u bytes)", static_cast<unsigned>(sizeof(*parser)));
+    }
+    return parser.release();
+  }
+
+  static void close(void* object) {
+    auto* book = static_cast<BookReader*>(object);
+    if (auto* xtc = std::get_if<Xtc>(book)) {
+      auto& [path, cache, parser, loaded] = *xtc;
+      assert(!parser);
+      std::destroy_at(&cache);
+      std::destroy_at(&path);
+    } else {
+      auto& [borrowed, ncx, nav, path, base, cache, metadata, css, files, decryptor, error] = std::get<Epub>(*book);
+      assert(!borrowed && !metadata && !css);
+      std::destroy_at(&error);
+      std::destroy_at(&decryptor);
+      std::destroy_at(&files);
+      std::destroy_at(&cache);
+      std::destroy_at(&base);
+      std::destroy_at(&path);
+      std::destroy_at(&nav);
+      std::destroy_at(&ncx);
+    }
+    ::operator delete(book);
+  }
+};
+
+const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager& input) {
+  static const AppTarget target{renderer, renderer.getFontMap().raw()};
+  static MappedInputManager* const mapped = &input;
+  static const XpAppResources resources{
+      .settings_snapshot = []() -> XpAppHomeSettings {
+        return {static_cast<uint8_t>(SETTINGS.pluginsEnabled != 0), static_cast<uint8_t>(OPDS_STORE.hasServers()),
+                static_cast<uint8_t>(SETTINGS.libraryUseMetadata != 0),
+                static_cast<uint8_t>(UITheme::getInstance().hasCoverGridHome())};
+      },
+      .recent_missing = [](XpAppText path) -> uint8_t { return !Storage.exists(cstr(path)); },
+      .opds_count = []() -> uint32_t { return OPDS_STORE.getServers().size(); },
+      .xtc_storage = HomeBookStorage::xtcStorage,
+      .library_open = []() -> void* {
+        auto file = makeUniqueNoThrow<HalFile>();
+        if (!file) return nullptr;
+        Storage.openFileForRead("LIBIDX", library::libraryIndexPath(), *file);
+        return file.release();
+      },
+      .library_count = [](void* object, uint8_t* header) -> uint64_t {
+        auto& file = *static_cast<HalFile*>(object);
+        constexpr size_t length = sizeof(library::ClixHeader);
+        if (!file.isOpen() || file.read(header, length) != static_cast<int>(length)) return 0;
+        return file.fileSize64();
+      },
+      .library_row = [](void* object, uint32_t offset, uint8_t* bytes, size_t length) -> uint8_t {
+        auto& file = *static_cast<HalFile*>(object);
+        return file.seekSet(offset) && file.read(bytes, length) == static_cast<int>(length);
+      },
+      .library_close =
+          [](void* object, uint8_t rejection) {
+            if (rejection)
+              LOG_INF("LIBIDX", "index rejected: %s",
+                      library::clixValidityName(static_cast<library::ClixValidity>(rejection)));
+            delete static_cast<HalFile*>(object);
+          },
+      .library_rebuild = library::homeRebuildServices,
+      .book_open = [](XpAppBookKind kind, XpAppText path) -> void* {
+        switch (kind) {
+          case XP_APP_BOOK_REFLOWABLE:
+            return makeUniqueNoThrow<BookReader>(std::in_place_type<Epub>, owned(path), "/.crosspoint").release();
+          case XP_APP_BOOK_XTC:
+            return makeUniqueNoThrow<BookReader>(std::in_place_type<Xtc>, owned(path), "/.crosspoint").release();
+          default:
+            return nullptr;
+        }
+      },
+      .book_cache = [](void* object, uint8_t* checkCompanion) -> XpAppText {
+        auto& book = *static_cast<BookReader*>(object);
+        *checkCompanion = 0;
+        if (const auto* epub = std::get_if<Epub>(&book)) {
+#ifdef BOARD_HAS_PSRAM
+          *checkCompanion = Txt::isTxtOrMd(epub->getPath());
+#endif
+          return text(epub->getCachePath());
+        }
+        return text(std::get<Xtc>(book).getCachePath());
+      },
+      .book_close = HomeBookStorage::close,
+      .path_exists = [](XpAppText path) -> uint8_t { return Storage.exists(cstr(path)); },
+      .thumbnail_path = [](XpAppText base, int32_t height, XpAppTextSink sink, void* context) -> uint8_t {
+        const auto path = UITheme::getCoverThumbPath(owned(base), height);
+        return sink(context, text(path));
+      },
+      .theme_snapshot =
+          [](XpAppTheme* theme, XpUiUtilityFacts* utility) {
+            if (utility) {
+              sampleUtilityFacts(*target, *mapped, *utility);
+              return;
+            }
+            const auto& m = UITheme::getInstance().getMetrics();
+            const auto& board = BoardConfig::ACTIVE;
+            const auto fonts = uiScaleSpec();
+            *theme = {};
+            theme->screen = {0, 0, static_cast<int16_t>(target->getScreenWidth()),
+                             static_cast<int16_t>(target->getScreenHeight())};
+            theme->content = rect(UITheme::getContentArea(*target));
+            theme->safe = rect(UITheme::getInstance().getScreenSafeArea(*target, true));
+            theme->title_font = fonts.titleFontId;
+            theme->small_font = fonts.smallFontId;
+            theme->tiny_font = SMALL_FONT_ID;
+            theme->body_font = fonts.bodyFontId;
+            theme->top_padding = m.topPadding;
+            theme->header_height = m.headerHeight;
+            theme->home_top = m.homeTopPadding;
+            theme->tile_height = m.homeCoverTileHeight;
+            theme->cover_height = m.homeCoverHeight;
+            theme->side_padding = m.contentSidePadding;
+            theme->spacing = m.verticalSpacing;
+            theme->menu_top = m.homeMenuTopOffset;
+            theme->menu_height = m.menuRowHeight;
+            theme->menu_gap = m.menuSpacing;
+            theme->hints_height = m.buttonHintsHeight;
+            theme->scroll_width = m.scrollBarWidth;
+            theme->scroll_offset = m.scrollBarRightOffset;
+            theme->header_side = m.headerSidePadding;
+            theme->battery_height = m.batteryBarHeight;
+            theme->corner = board.cornerRadius;
+            theme->tab_height = m.coverGridTabBarHeight;
+            theme->tab_height_pct = board.tabBarHeightPct;
+            theme->tab_width_pct = board.tabBarWidthPct;
+            theme->tab_offset = board.tabBarOffsetY;
+            theme->theme = GUI.homeThemeKind();
+            theme->continue_in_menu = m.homeContinueReadingInMenu;
+            theme->columns = m.homeRecentBooksCount;
+            theme->touch = BoardConfig::hasTouch();
+            theme->body_bold = m.listTitleBold;
+            theme->inverted = display.isInverted();
+          },
+#ifdef XP_APP_TEST
+      .translate = [](uint16_t id) -> XpAppText { return text(I18N.get(static_cast<StrId>(id))); },
+#else
+      .language = []() -> uint8_t { return static_cast<uint8_t>(I18N.getLanguage()); },
+#endif
+#ifdef XP_APP_TEST
+      .header_draw =
+          [](XpUiRect bounds, XpAppText title, XpAppText subtitle, uint8_t kind) {
+            const char* label = title.data ? cstr(title) : nullptr;
+            const char* trailing = subtitle.data ? cstr(subtitle) : nullptr;
+            if (kind == 2)
+              GUI.drawSubHeader(*target, rect(bounds), label, trailing);
+            else
+              GUI.drawHeader(*target, rect(bounds), label, trailing, kind == 1);
+          },
+      .footer_draw =
+          [](const XpAppText* labels) {
+            const auto mappedLabels =
+                mapped->mapLabels(cstr(labels[0]), cstr(labels[1]), cstr(labels[2]), cstr(labels[3]));
+            GUI.drawButtonHints(*target, mappedLabels.btn1, mappedLabels.btn2, mappedLabels.btn3, mappedLabels.btn4);
+          },
+      .popup_draw = [](XpAppText message) -> XpUiRect { return rect(GUI.drawPopup(*target, cstr(message))); },
+      .popup_progress =
+          [](XpUiRect bounds, int32_t percent) {
+            const auto bar = BaseTheme::paintPopupProgress(*target, rect(bounds), percent);
+            if (bar.width > 0 && bar.height > 0) target->displayWindow(bar.x, bar.y, bar.width, bar.height);
+          },
+#else
+      .popup_facts =
+          [](XpAppPopupFacts* out) {
+            const auto& m = UITheme::getInstance().getMetrics();
+            *out = {};
+            out->layout.screen = {0, 0, static_cast<int16_t>(target->getScreenWidth()),
+                                  static_cast<int16_t>(target->getScreenHeight())};
+            out->layout.font = UI_12_FONT_ID;
+            out->layout.margin_x = m.popupMarginX;
+            out->layout.margin_y = m.popupMarginY;
+            out->layout.frame = m.popupFrameThickness;
+            out->layout.radius = m.popupCornerRadius;
+            out->layout.text_y = m.popupTextBaselineOffsetY;
+            out->layout.top_ratio = m.popupTopOffsetRatio;
+            out->layout.bold = m.popupTextBold;
+            out->layout.inverted = m.popupTextInverted;
+            out->progress_height = m.popupProgressBarHeight;
+            out->progress_outline = m.popupProgressDrawOutline;
+            out->progress_clamp = m.popupProgressClampPercent;
+            out->progress_fill_black = m.popupProgressFillInverted;
+            out->progress_outline_black = m.popupProgressOutlineInverted;
+          },
+#endif
+      .icon_draw =
+          [](uint8_t icon, XpUiRect bounds) {
+            static constexpr const uint8_t* icons[] = {BookIcon,     FolderIcon,    LibraryIcon, BlocksIcon,
+                                                       TransferIcon, Settings2Icon, CoverIcon};
+#if !defined(XP_APP_TEST) && (!FREEINK_BAND_ONLY || (defined(XP_FBF_COMPARE) && XP_FBF_COMPARE))
+            if (icon == 7) target->drawImage(Logo120, bounds.x, bounds.y, bounds.w, bounds.h);
+#endif
+            if (icon < sizeof(icons) / sizeof(icons[0])) target->drawIcon(icons[icon], bounds.x, bounds.y, bounds.w);
+          },
+#ifdef XP_APP_TEST
+      .text_draw = [](const XpUiCommand* command, XpUiRect clip,
+                      XpAppText value) { target->drawUiText(*command, clip, cstr(value)); },
+      .text_width = [](XpAppText value, int32_t font, uint8_t style) -> int32_t {
+        return target->getTextWidth(font, owned(value).c_str(), static_cast<EpdFontFamily::Style>(style));
+      },
+      .line_height = [](int32_t font) -> int32_t { return target->getLineHeight(font); },
+#endif
+      .region_size = [](XpUiRect bounds) -> size_t {
+        return target->getRegionByteSize(bounds.x, bounds.y, bounds.w, bounds.h);
+      },
+      .region_read = [](XpUiRect bounds, uint8_t* data, size_t capacity) -> uint8_t {
+        return target->copyRegionToBuffer(bounds.x, bounds.y, bounds.w, bounds.h, data, capacity);
+      },
+      .region_write = [](XpUiRect bounds, const uint8_t* data, size_t capacity) -> uint8_t {
+        return target->copyBufferToRegion(bounds.x, bounds.y, bounds.w, bounds.h, data, capacity);
+      },
+      .rounded_mask =
+          [](XpUiRect bounds, uint8_t radius, uint8_t paint) {
+            const auto color = paint == 2 ? Color::LightGray : (paint == 1 ? Color::White : Color::Black);
+            target->maskRoundedRectOutsideCorners(bounds.x, bounds.y, bounds.w, bounds.h, radius, color);
+          },
+      .polygon_draw =
+          [](const XpAppPoint* points, uint8_t count, uint8_t paint) {
+            if (count > 5) return;
+            int xs[5];
+            int ys[5];
+            for (uint8_t i = 0; i < count; ++i) {
+              xs[i] = points[i].x;
+              ys[i] = points[i].y;
+            }
+            // cppcheck-suppress uninitvar // fillPolygon reads only the count initialized elements.
+            target->fillPolygon(xs, ys, count, paint != 1);
+          },
+#ifdef XP_APP_TEST
+      .paint_scene = [](const XpUiScene* scene, const XpUiPaint* paint) -> uint8_t {
+        return target->drawUiScene(*scene, paint);
+      },
+#endif
+      .refresh =
+          [](uint8_t refresh) {
+            switch (refresh) {
+              case XP_UI_FAST:
+                target->displayBuffer(HalDisplay::FAST_REFRESH);
+                break;
+              case XP_UI_HALF:
+                target->displayBuffer(HalDisplay::HALF_REFRESH);
+                break;
+              case XP_UI_FULL:
+                target->displayBuffer(HalDisplay::FULL_REFRESH);
+                break;
+              default:
+                break;
+            }
+          },
+#ifndef XP_APP_TEST
+      .screenshot_file = ScreenshotUtil::withFile,
+      .screenshot_write = ScreenshotUtil::write,
+      .screenshot_chunk = ScreenshotUtil::chunk,
+#if !FREEINK_BAND_ONLY
+      .screenshot_feedback = ScreenshotUtil::withFeedback,
+      .screenshot_restore = ScreenshotUtil::restore,
+#endif
+#endif
+      .buffer_allocate = [](XpAppMemoryDomain domain, size_t bytes) -> uint8_t* {
+        switch (domain) {
+          case XP_APP_MEMORY_DEFAULT:
+            return static_cast<uint8_t*>(malloc(bytes));
+          case XP_APP_MEMORY_PSRAM_ONLY:
+            return HalMemory::allocatePsram(bytes).release();
+          default:
+            return nullptr;
+        }
+      },
+      .buffer_release =
+          [](XpAppMemoryDomain domain, uint8_t* data) {
+            switch (domain) {
+              case XP_APP_MEMORY_DEFAULT:
+                free(data);
+                break;
+              case XP_APP_MEMORY_PSRAM_ONLY:
+                HalMemory::PsramDeleter{}(data);
+                break;
+              default:
+                break;
+            }
+          },
+      .font_owner = &target.fonts,
+  };
+  return resources;
+}

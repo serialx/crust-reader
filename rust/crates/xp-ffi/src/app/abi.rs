@@ -614,16 +614,22 @@ pub struct Resources {
     #[cfg(any(test, feature = "app-test"))]
     pub recent_update: unsafe extern "C" fn(*const Book),
     pub opds_count: unsafe extern "C" fn() -> u32,
+    #[cfg(any(test, feature = "app-test"))]
     pub xtc_storage: unsafe extern "C" fn(
         *mut core::ffi::c_void,
         *mut *mut core::ffi::c_void,
         *mut *const core::ffi::c_void,
     ) -> *mut core::ffi::c_void,
+    #[cfg(any(test, feature = "app-test"))]
     pub library_open: unsafe extern "C" fn() -> *mut core::ffi::c_void,
+    #[cfg(any(test, feature = "app-test"))]
     pub library_count: unsafe extern "C" fn(*mut core::ffi::c_void, *mut u8) -> u64,
+    #[cfg(any(test, feature = "app-test"))]
     pub library_row: unsafe extern "C" fn(*mut core::ffi::c_void, u32, *mut u8, usize) -> u8,
+    #[cfg(any(test, feature = "app-test"))]
     pub library_close: unsafe extern "C" fn(*mut core::ffi::c_void, u8),
     pub library_rebuild: LibraryRebuild,
+    #[cfg(any(test, feature = "app-test"))]
     pub book_open: unsafe extern "C" fn(BookKind, Text) -> *mut core::ffi::c_void,
     pub book_cache: unsafe extern "C" fn(*mut core::ffi::c_void, *mut u8) -> Text,
     pub book_close: unsafe extern "C" fn(*mut core::ffi::c_void),
@@ -654,7 +660,9 @@ pub struct Resources {
     pub region_size: unsafe extern "C" fn(xp_ui::scene::Rect) -> usize,
     pub region_read: unsafe extern "C" fn(xp_ui::scene::Rect, *mut u8, usize) -> u8,
     pub region_write: unsafe extern "C" fn(xp_ui::scene::Rect, *const u8, usize) -> u8,
+    #[cfg(any(test, feature = "app-test"))]
     pub rounded_mask: unsafe extern "C" fn(xp_ui::scene::Rect, u8, u8),
+    #[cfg(any(test, feature = "app-test"))]
     pub polygon_draw: unsafe extern "C" fn(*const Point, u8, u8),
     #[cfg(any(test, feature = "app-test"))]
     pub paint_scene:
@@ -678,8 +686,8 @@ pub struct Resources {
 
 const _: () = assert!(
     core::mem::size_of::<Resources>()
-        == (27
-            + 9 * cfg!(any(test, feature = "app-test")) as usize
+        == (19
+            + 17 * cfg!(any(test, feature = "app-test")) as usize
             + 3 * cfg!(not(feature = "app-test")) as usize
             + 2 * cfg!(not(any(feature = "app-test", feature = "band-only"))) as usize)
             * core::mem::size_of::<usize>()

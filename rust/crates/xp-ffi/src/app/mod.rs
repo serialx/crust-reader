@@ -58,6 +58,7 @@ mod hints;
 mod home;
 mod home_books;
 pub(crate) mod home_library;
+mod home_platform;
 mod home_text;
 mod home_thumbnail;
 mod icons;

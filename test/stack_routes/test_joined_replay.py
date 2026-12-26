@@ -192,12 +192,12 @@ class JoinedReplay(unittest.TestCase):
             self.assertIsNone(owners.exclusion((caller, popup), "capture", target))
 
     def test_home_icon_target_is_loaded_from_the_reviewed_table_word(self):
-        block = "10: 1234 lw a3,68(s8)\n12: 400c lw a1,0(s0)\n14: 2345 zext.b a0,s7\n18: 9682 jalr a3\n"
+        block = "10: 1234 lw a3,44(s8)\n12: 400c lw a1,0(s0)\n14: 2345 zext.b a0,s7\n18: 9682 jalr a3\n"
         sites = [("18", [], [])]
         self.assertEqual(replay.home_icon_site(block, sites), ["18"])
-        guessed = block.replace("68(s8)", "68(s8) # bf800050 <SYSTEM+0x5f740050>")
+        guessed = block.replace("44(s8)", "44(s8) # bf800050 <SYSTEM+0x5f740050>")
         self.assertEqual(replay.home_icon_site(guessed, sites), ["18"])
-        for other in (guessed.replace("68(", "72("), block.replace("68(", "72("), block.replace("jalr a3", "jalr a2"),
+        for other in (guessed.replace("44(", "48("), block.replace("44(", "48("), block.replace("jalr a3", "jalr a2"),
                       block.replace("zext.b a0", "zext.b a3"), block + block):
             with self.assertRaisesRegex(ConfigError, "Home icon"):
                 replay.home_icon_site(other, sites)
@@ -308,7 +308,7 @@ class JoinedReplay(unittest.TestCase):
                dict(block=body.replace(",64", ",8")), dict(block=body.replace("bge\ts5,s1", "bge\ts1,s5")),
                dict(block=body.replace("10: 1 li", f"8: 1 jal\t10 <{loop}>\n10: 1 li")),
                dict(sources=[texts[0].replace("(xs, ys, 3, ", "(xs, ys, n, "), *texts[1:]]),
-               dict(sources=[texts[0], texts[1].replace("count > 5", "count > 50"), texts[2]]),
+               dict(sources=[texts[0], texts[1].replace("xs, ys, 5, ink", "xs, ys, 50, ink"), texts[2]]),
                dict(sources=[*texts[:2], texts[2].replace("nodeX[nodes++]", "nodeX[nodes++] = 0, nodeX[nodes++]")])]
         for case in bad:
             with self.subTest(case=list(case)), self.assertRaises(ConfigError):

@@ -1,44 +1,44 @@
 use super::abi::*;
 
-unsafe extern "C" fn settings_snapshot() -> HomeSettings {
+extern "C" fn settings_snapshot() -> HomeSettings {
     panic!("unexpected resource callback: settings_snapshot")
 }
-unsafe extern "C" fn recents_visit(_arg0: BookSink, _arg1: *mut core::ffi::c_void) -> u8 {
+extern "C" fn recents_visit(_arg0: BookSink, _arg1: *mut core::ffi::c_void) -> u8 {
     panic!("unexpected resource callback: recents_visit")
 }
-unsafe extern "C" fn recent_update(_arg0: *const Book) {
+extern "C" fn recent_update(_arg0: *const Book) {
     panic!("unexpected resource callback: recent_update")
 }
-unsafe extern "C" fn opds_count() -> u32 {
+extern "C" fn opds_count() -> u32 {
     panic!("unexpected resource callback: opds_count")
 }
-unsafe extern "C" fn xtc_storage(
+extern "C" fn xtc_storage(
     _: *mut core::ffi::c_void,
     _: *mut *mut core::ffi::c_void,
     _: *mut *const core::ffi::c_void,
 ) -> *mut core::ffi::c_void {
     panic!("unexpected resource callback: xtc_storage")
 }
-unsafe extern "C" fn library_rebuild(
+extern "C" fn library_rebuild(
     _: *mut core::ffi::c_void,
     _: *mut *mut u8,
     _: *const core::ffi::c_void,
 ) -> *const core::ffi::c_void {
     panic!("unexpected resource callback: library_rebuild")
 }
-unsafe extern "C" fn book_open(_arg0: BookKind, _arg1: Text) -> *mut core::ffi::c_void {
+extern "C" fn book_open(_arg0: BookKind, _arg1: Text) -> *mut core::ffi::c_void {
     panic!("unexpected resource callback: book_open")
 }
-unsafe extern "C" fn book_cache(_: *mut core::ffi::c_void, _: *mut u8) -> Text {
+extern "C" fn book_cache(_: *mut core::ffi::c_void, _: *mut u8) -> Text {
     panic!("unexpected resource callback: book_cache")
 }
-unsafe extern "C" fn book_close(_: *mut core::ffi::c_void) {
+extern "C" fn book_close(_: *mut core::ffi::c_void) {
     panic!("unexpected resource callback: book_close")
 }
-unsafe extern "C" fn path_exists(_arg0: Text) -> u8 {
+extern "C" fn path_exists(_arg0: Text) -> u8 {
     panic!("unexpected resource callback: path_exists")
 }
-unsafe extern "C" fn thumbnail_path(
+extern "C" fn thumbnail_path(
     _arg0: Text,
     _arg1: i32,
     _arg2: TextSink,
@@ -46,68 +46,68 @@ unsafe extern "C" fn thumbnail_path(
 ) -> u8 {
     panic!("unexpected resource callback: thumbnail_path")
 }
-unsafe extern "C" fn theme_snapshot(_arg0: *mut Theme, _: *mut xp_ui::utility::Facts) {
+extern "C" fn theme_snapshot(_arg0: *mut Theme, _: *mut xp_ui::utility::Facts) {
     panic!("unexpected resource callback: theme_snapshot")
 }
-unsafe extern "C" fn translate(_arg0: u16) -> Text {
+extern "C" fn translate(_arg0: u16) -> Text {
     panic!("unexpected resource callback: translate")
 }
-unsafe extern "C" fn header_draw(_: xp_ui::scene::Rect, _: Text, _: Text, _: u8) {
+extern "C" fn header_draw(_: xp_ui::scene::Rect, _: Text, _: Text, _: u8) {
     panic!("unexpected resource callback: header_draw")
 }
-unsafe extern "C" fn footer_draw(_arg0: *const TerminatedText) {
+extern "C" fn footer_draw(_arg0: *const TerminatedText) {
     panic!("unexpected resource callback: footer_draw")
 }
-unsafe extern "C" fn popup_draw(_arg0: Text) -> xp_ui::scene::Rect {
+extern "C" fn popup_draw(_arg0: Text) -> xp_ui::scene::Rect {
     panic!("unexpected resource callback: popup_draw")
 }
-unsafe extern "C" fn popup_progress(_arg0: xp_ui::scene::Rect, _arg1: i32) {
+extern "C" fn popup_progress(_arg0: xp_ui::scene::Rect, _arg1: i32) {
     panic!("unexpected resource callback: popup_progress")
 }
-unsafe extern "C" fn icon_draw(_arg0: u8, _arg1: xp_ui::scene::Rect) {
+extern "C" fn icon_draw(_arg0: u8, _arg1: xp_ui::scene::Rect) {
     panic!("unexpected resource callback: icon_draw")
 }
-unsafe extern "C" fn text_draw(
+extern "C" fn text_draw(
     _arg0: *const xp_ui::scene::Command,
     _arg1: xp_ui::scene::Rect,
     _arg2: Text,
 ) {
     panic!("unexpected resource callback: text_draw")
 }
-unsafe extern "C" fn text_width(_arg0: Text, _arg1: i32, _arg2: u8) -> i32 {
+extern "C" fn text_width(_arg0: Text, _arg1: i32, _arg2: u8) -> i32 {
     panic!("unexpected resource callback: text_width")
 }
-unsafe extern "C" fn line_height(_arg0: i32) -> i32 {
+extern "C" fn line_height(_arg0: i32) -> i32 {
     panic!("unexpected resource callback: line_height")
 }
-unsafe extern "C" fn region_size(_arg0: xp_ui::scene::Rect) -> usize {
+extern "C" fn region_size(_arg0: xp_ui::scene::Rect) -> usize {
     panic!("unexpected resource callback: region_size")
 }
-unsafe extern "C" fn region_read(_arg0: xp_ui::scene::Rect, _arg1: *mut u8, _arg2: usize) -> u8 {
+extern "C" fn region_read(_arg0: xp_ui::scene::Rect, _arg1: *mut u8, _arg2: usize) -> u8 {
     panic!("unexpected resource callback: region_read")
 }
-unsafe extern "C" fn region_write(_arg0: xp_ui::scene::Rect, _arg1: *const u8, _arg2: usize) -> u8 {
+extern "C" fn region_write(_arg0: xp_ui::scene::Rect, _arg1: *const u8, _arg2: usize) -> u8 {
     panic!("unexpected resource callback: region_write")
 }
-unsafe extern "C" fn rounded_mask(_arg0: xp_ui::scene::Rect, _arg1: u8, _arg2: u8) {
+extern "C" fn rounded_mask(_arg0: xp_ui::scene::Rect, _arg1: u8, _arg2: u8) {
     panic!("unexpected resource callback: rounded_mask")
 }
-unsafe extern "C" fn polygon_draw(_arg0: *const Point, _arg1: u8, _arg2: u8) {
+extern "C" fn polygon_draw(_arg0: *const Point, _arg1: u8, _arg2: u8) {
     panic!("unexpected resource callback: polygon_draw")
 }
-unsafe extern "C" fn paint_scene(
+extern "C" fn paint_scene(
     _arg0: *const xp_ui::ffi::SceneView,
     _arg1: *const xp_ui::ffi::Paint,
 ) -> u8 {
     panic!("unexpected resource callback: paint_scene")
 }
-unsafe extern "C" fn refresh(_arg0: u8) {
+extern "C" fn refresh(_arg0: u8) {
     panic!("unexpected resource callback: refresh")
 }
-unsafe extern "C" fn buffer_allocate(_arg0: MemoryDomain, _arg1: usize) -> *mut u8 {
+extern "C" fn buffer_allocate(_arg0: MemoryDomain, _arg1: usize) -> *mut u8 {
     panic!("unexpected resource callback: buffer_allocate")
 }
-unsafe extern "C" fn buffer_release(_arg0: MemoryDomain, _arg1: *mut u8) {
+extern "C" fn buffer_release(_arg0: MemoryDomain, _arg1: *mut u8) {
     panic!("unexpected resource callback: buffer_release")
 }
 

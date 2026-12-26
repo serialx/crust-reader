@@ -288,13 +288,12 @@ def polygon_sort(blocks, direct, sources):
     callers = {n for n, targets in direct.items() if loop in targets and n != loop}
     require(callers and all(n.startswith(fill) for n in callers), f"Review integer sort: {sorted(callers)}")
     callers_of_fill = {n for n, targets in direct.items() if callers & set(targets) and n not in callers}
-    require(all(n.startswith(("freeink::ui::GfxRendererTarget::triangle(", "rustAppResources(GfxRenderer&"))
+    require(all(n.startswith(("freeink::ui::GfxRendererTarget::triangle(", "xp_home_ribbon"))
                 for n in callers_of_fill), f"Review polygon callers: {sorted(callers_of_fill)}")
     triangle, resources, renderer = sources
     require("renderer.fillPolygon(xs, ys, 3, " in triangle, "Changed triangle corners")
-    require(re.search(r"if \(count > 5\) return;\s+int xs\[5\];\s+int ys\[5\];", resources)
-            and resources.count("fillPolygon(") == 1
-            and "target->fillPolygon(xs, ys, count, " in resources, "Changed polygon corners")
+    require(resources.count("fillPolygon(") == 1
+            and "renderer.fillPolygon(xs, ys, 5, ink);" in resources, "Changed polygon corners")
     require("for (int i = 0; i < numPoints; i++) {\n      if ((yPoints[i] < scanY" in renderer
             and renderer.count("nodeX[nodes++]") == 1
             and "std::sort(nodeX.get(), nodeX.get() + nodes);" in renderer, "Changed polygon rows")
@@ -512,18 +511,18 @@ def longest_direct(direct, size):
 
 
 def home_services(functions, work):
-    # abi.rs:608-649 and RustAppResources.cpp:245-260,356-364. Inspect the
+    # abi.rs:608-649 and RustAppResources.cpp:213-215,284-292. Inspect the
     # actual X3 table since bitmap info and close have identical arguments.
     root = "rustAppResources(GfxRenderer&, MappedInputManager&)::"
     addresses = [int(line.split()[0], 16) for line in (work / "symbols.txt").read_text().splitlines()
                  if line.endswith(" " + root + "resources")]
     require(len(addresses) == 1, "Missing Home resources table")
-    words = _elf_words((work / "firmware.elf").read_bytes(), addresses[0], 18)
+    words = _elf_words((work / "firmware.elf").read_bytes(), addresses[0], 12)
     require(words, "Unreadable Home resources table")
     result = {}
     for field, index, signature, ordinal in (
-        ("thumbnail_path", 13, "XpAppText, long, unsigned char (*)(void*, XpAppText), void*", 1),
-        ("icon_draw", 17, "unsigned char, XpUiRect", 1),
+        ("thumbnail_path", 7, "XpAppText, long, unsigned char (*)(void*, XpAppText), void*", 1),
+        ("icon_draw", 11, "unsigned char, XpUiRect", 1),
     ):
         target = root + f"{{lambda({signature})#{ordinal}}}::_FUN({signature})"
         require(target in functions and int(functions[target]["address"], 16) == words[index],
@@ -533,10 +532,10 @@ def home_services(functions, work):
 
 
 def home_icon_site(block, sites):
-    # bands/art.rs: record. The resource pointer loads word 17, and only the
+    # bands/art.rs: record. The resource pointer loads word 11, and only the
     # operands of the icon load between that and the register call. objdump can
     # append an address that it guessed from an earlier lui.
-    pattern = (r"\blw\s+(\w+),68\(\w+\)(?:\s+# [^\n]*)?\n"
+    pattern = (r"\blw\s+(\w+),44\(\w+\)(?:\s+# [^\n]*)?\n"
                r"(?:\w+:\s+\w+\s+(?:lw\s+(?!\1,)a[0-7],\d+\(\w+\)|(?:zext\.b|mv)\s+(?!\1,)a[0-7],\w+)\n){0,4}"
                r"(\w+):\s+\w+\s+jalr\s+\1$")
     pcs = [pc for _, pc in re.findall(pattern, block, re.M)]
@@ -1023,9 +1022,9 @@ def qualify(out, prefix, native=False, in_memory=False):
         for group in ("Home", list_frame.KIT):
             edge(group, one("<" + app + "home_thumbnail::Bitmap as ", "::rows"),
                  one(app + "home_thumbnail::record::<", "{closure#0}"), "home_thumbnail.rs:")
-            edge(group, app + "home_books::thumbnail", services["thumbnail_path"], "home_books.rs:442")
+            edge(group, app + "home_books::thumbnail", services["thumbnail_path"], "home_books.rs:438")
             edge(group, services["thumbnail_path"], "<xp_ffi::app::resources::Text>::receive::sink",
-                 "RustAppResources.cpp:223")
+                 "RustAppResources.cpp:215")
             joined_edges[group][art].add(services["icon_draw"])
             edge(group, own_leaf, app + "home::bands::art::detached", "scene/list/leaves.rs:")
         proof.append(dict(caller=art, target=services["icon_draw"], source="bands/art.rs:", pcs=icon))

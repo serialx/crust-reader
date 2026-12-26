@@ -2,7 +2,7 @@
 //! existence checks need their metadata blobs read.
 extern crate alloc;
 
-use super::{abi, resources::Text};
+use super::{abi, home_platform, resources::Text};
 use crate::library::builder::{self, Stats};
 use alloc::vec::Vec;
 use core::{
@@ -20,7 +20,8 @@ pub(super) fn read_header(
     header: &mut Header,
     rejection: &mut u8,
 ) -> bool {
-    let size = unsafe { (services.library_count)(file, ptr::from_mut(header).cast()) };
+    // SAFETY: both callers hold the open index for the entire header read.
+    let size = unsafe { home_platform::header(services, file, header) };
     if size == 0 {
         return false;
     }
@@ -39,7 +40,7 @@ pub(super) struct Library {
 impl Library {
     pub fn open(services: &'static abi::Resources) -> Option<Self> {
         Some(Self {
-            file: NonNull::new(unsafe { (services.library_open)() })?,
+            file: home_platform::open(services)?,
             services,
             output: Vec::new(),
             failed: false,
@@ -63,20 +64,19 @@ impl Library {
     pub fn text(&self) -> Option<Text> {
         Text::copy(&self.output).ok()
     }
-    fn read_at(&mut self, at: u32, bytes: *mut u8, len: usize) -> bool {
-        let ok = unsafe { (self.services.library_row)(self.file.as_ptr(), at, bytes, len) } != 0;
-        self.failed |= !ok;
-        ok
-    }
 }
 impl Drop for Library {
     fn drop(&mut self) {
-        unsafe { (self.services.library_close)(self.file.as_ptr(), self.rejection) };
+        // SAFETY: the Home index has a single owner and no outstanding reads.
+        unsafe { home_platform::close(self.services, self.file, self.rejection) };
     }
 }
 impl Read for Library {
     fn read(&mut self, at: u32, out: &mut [u8]) -> bool {
-        self.read_at(at, out.as_mut_ptr(), out.len())
+        // SAFETY: this Library owns the file through Drop.
+        let ok = unsafe { home_platform::row(self.services, self.file.as_ptr(), at, out) };
+        self.failed |= !ok;
+        ok
     }
     fn string(&mut self, at: u32, len: usize, append: bool) -> Option<u8> {
         if !append {
@@ -88,8 +88,11 @@ impl Read for Library {
         }
         let start = self.output.len();
         self.output.resize(start + len, 0);
-        let dst = self.output[start..].as_mut_ptr();
-        if len != 0 && !self.read_at(at, dst, len) {
+        let dst = &mut self.output[start..];
+        let file = self.file.as_ptr();
+        // SAFETY: this Library owns the file through Drop.
+        if len != 0 && !unsafe { home_platform::row(self.services, file, at, dst) } {
+            self.failed = true;
             return None;
         }
         Some(self.output.last().copied().unwrap_or(0))

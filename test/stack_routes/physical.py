@@ -69,6 +69,7 @@ else:
             "HalStorage::open(char const*, int)",
             "HalFile::openNextFile()",
             "HalFile::seek(unsigned int)",
+            "HalFile::seekSet(unsigned int)",  # Home and retained Library rows use this HAL entry directly.
             "HalFile::seekCur(long long)",
             "HalFile::getName(char*, unsigned int)",
             "HalFile::read()",

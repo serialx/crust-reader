@@ -86,7 +86,7 @@ old = 'void BaseTheme::fillPopupProgress('
 expected = run(theme('BaseTheme.cpp'), old,
                '[](XpUiRect bounds, int32_t percent) { GUI.fillPopupProgress(*target, rect(bounds), percent); }')
 live = (root / 'src/components/themes/BaseTheme.cpp').read_text()
-adapter = native_leaf((root / 'src/activities/RustAppResources.cpp').read_text(), 'popup_progress')
+adapter = native_leaf((root / 'test/home_ui/app1/RustAppResources.cpp.txt').read_text(), 'popup_progress')
 actual = run(live, None, adapter)
 buffered, bands = expected[:96], expected[96:]
 assert len(bands) == 96 and all(row.startswith(b'band ') for row in bands)

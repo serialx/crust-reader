@@ -28,7 +28,20 @@ callback EPUB.child_definition_payload_plain # Supplies text callbacks during na
 callback EPUB.storage_read_file # Delivers file bytes to the bookmark/text sink.
 callback App.thumbnail_path # Returns the derived thumbnail path through a text sink.
 callback EPUB.clipping_physical # Nested callback struct; not inferred from pointer-to-struct type.
-owned App.book_open xp_book_epub_key book # Formats the native path hash in caller storage without callbacks or allocation.
+import xp_home_epub # Copy a borrowed path into a cache-only Epub. HomeBookStorage closes it.
+import xp_home_xtc # Copy a borrowed path into a cache-only Xtc. HomeBookStorage closes it.
+import xp_home_parser # Return uninitialized owner storage and the static XTC leaves.
+import xp_home_release_parser # Free the parser after the Rust owner has dropped.
+import xp_home_index # Allocate the Home HalFile and try to open the index.
+import xp_home_is_open # Inspect a borrowed HalFile.
+import xp_home_size # Query a borrowed HalFile after reading its header.
+import xp_home_seek # Seek a borrowed HalFile.
+import xp_home_read # Read into a call-scoped output buffer.
+import xp_home_rejected # Log the CLIX validation result.
+import xp_home_close # Destroy the owned Home index file.
+import xp_home_ribbon # Consume two arrays of five coordinates before returning.
+import xp_home_mask # Pass the Home corner mask to the locked renderer.
+owned xp_home_epub xp_book_epub_key book # Formats the native path hash in caller storage without callbacks or allocation.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
 physical xp_reader_format_clock xp_hal_clock_format xp_hal_clock_read # Synchronous RTC read and formatting.
 physical xp_reader_battery xp_hal_power_battery # HAL battery sample.
@@ -571,9 +584,9 @@ import xp_native_uc8179_resident_bands ssd1677-resident # UC8179 reads physical 
 import xp_native_x4_resident_bands ssd1677-resident # HAL reads only the detected board and controller to select native row geometry.
 owned App.icon_draw xp_ui_plan_image ui_plan # The bitmap target records immutable source coverage before upload.
 owned App.icon_draw xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned App.polygon_draw xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
-owned App.polygon_draw xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
-owned App.rounded_mask xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
+owned xp_home_ribbon xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
+owned xp_home_ribbon xp_ui_plan_triangle ui_plan # The SDK polygon target records the three vertices for band replay.
+owned xp_home_mask xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned EPUB.paint_pixel xp_ui_plan_shape ui_plan # The bound renderer records geometry in the active presentation.
 owned EPUB.render_physical_operation xp_ui_plan_clear ui_plan # The renderer records a native plane clear in painter order.
 owned Runtime.console_service xp_ui_plan_replay ui_plan # The presentation paints its immutable records into the supplied strip.

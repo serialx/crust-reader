@@ -103,7 +103,11 @@ class Routes:
         leaves = {n for n in frames if n.startswith(PARSER)}
         services = {n for n in frames if n.startswith(SERVICES)}
         require(len(leaves) == 9 and len(services) == 9, f"Review XTC parser services: {leaves | services}")
-        storage = one("HomeBookStorage::xtcStorage(")
+        # Home now constructs and releases the parser with distinct direct calls.
+        home = "<xp_ffi::app::home_books::Xtc"
+        require("xp_home_parser" in direct[home + ">::open"]
+                and "xp_home_release_parser" in direct[home + " as core::ops::drop::Drop>::drop"],
+                "Changed Home XTC parser ownership")
         identity = one(ANON + "identity(")
         resources = "rustAppResources(GfxRenderer&, MappedInputManager&)::"
         memory = {one(resources, "::_FUN(unsigned char, unsigned int)"),
@@ -115,8 +119,6 @@ class Routes:
                     targets = services
                 elif inner.startswith(SERVICES) or caller.startswith((SERVICES, "<xp_ffi::xtc_owner::", "xp_xtc_owner_")):
                     targets = leaves
-                elif caller.startswith("<xp_ffi::app::home_books::Xtc"):
-                    targets = {storage}
                 elif caller == PAGE + "load":
                     targets = {identity}
                 elif inner.startswith("<xp_ffi::app::resources::Buffer"):

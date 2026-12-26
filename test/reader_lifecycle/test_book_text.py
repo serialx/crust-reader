@@ -32,8 +32,12 @@ def composition(root):
         bodies+='static auto '+name+' = '+native_leaf(native,name)+';\n'
     app=(root/'src/activities/RustAppResources.cpp').read_text()
     bodies+=definition(app,'std::string owned(XpAppText value)').replace('std::string owned(', 'std::string app_owned(')+'\n'
-    for name in ['recent_missing','path_exists','header_draw','footer_draw','popup_draw','text_draw','text_width']:
+    for name in ['recent_missing','path_exists']:
         bodies+='static auto app_'+name+' = '+native_leaf(app,name)+';\n'
+    # The XP_APP_TEST drawing adapters live only in the frozen Home fixture.
+    legacy=(root/'test/home_ui/app1/RustAppResources.cpp.txt').read_text()
+    for name in ['header_draw','footer_draw','popup_draw','text_draw','text_width']:
+        bodies+='static auto app_'+name+' = '+native_leaf(legacy,name)+';\n'
     adapters=replace_once(adapters,'// ACTUAL_TEXT_ADAPTERS',bodies)
     return source+ui+adapters+(HERE/'book_text_oracle.cpp').read_text()
 

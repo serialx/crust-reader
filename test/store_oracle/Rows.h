@@ -1,10 +1,6 @@
 // Only the live driver uses these commands. Observations never allocate from
 // the store budget. Payloads stay in the same private comparison pipe as report().
 extern "C" void oracle_readers(bool, void (*)(uint32_t, size_t, size_t, const uint8_t*, size_t));
-extern "C" bool oracle_row_case() { return ordered::rowCase; }
-extern "C" void oracle_copy(size_t index, size_t field) {
-  if (ordered::rowCase) ordered::emit(ordered::Copy, index, field);
-}
 extern "C" void xp_test_wifi_last(XpStoreBytes);
 extern "C" void xp_test_recent_update(XpStoreBytes, XpStoreBytes, XpStoreBytes, XpStoreBytes);
 extern "C" void xp_test_recent_move(XpStoreBytes, XpStoreBytes, XpStoreBytes, XpStoreBytes);

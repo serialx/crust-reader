@@ -103,3 +103,9 @@ extern "C" void ordered_rows(uint32_t event, size_t a, size_t b, size_t c, size_
       std::abort();
   }
 }
+
+// Both the corpus and KO lifetime executables link the same instrumented Rust archive.
+extern "C" bool oracle_row_case() { return ordered::rowCase; }
+extern "C" void oracle_copy(size_t index, size_t field) {
+  if (ordered::rowCase) ordered::emit(ordered::Copy, index, field);
+}

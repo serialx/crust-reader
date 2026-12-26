@@ -492,7 +492,6 @@ mod app {
                 }
             }
             pub struct XpEpubLeaves {
-                pub end_view: unsafe fn(*mut core::ffi::c_void, EndViewPhase, *mut XpEpubEndView),
                 pub child_drawing: Drawing,
             }
         }
@@ -651,14 +650,16 @@ mod app {
         menu_underlay::{ChapterNavigation, MenuNavigation},
     };
     static SERVICES: abi::Resources = abi::Resources { recent_missing: |path| (unsafe { crate::moved() } && path == home::BOOKS[1]) as u8 };
-    static LEAVES: epub::abi::XpEpubLeaves = epub::abi::XpEpubLeaves { end_view, child_drawing: epub::abi::Drawing };
+    static LEAVES: epub::abi::XpEpubLeaves = epub::abi::XpEpubLeaves { child_drawing: epub::abi::Drawing };
     static mut SLOT: *const core::ffi::c_void = core::ptr::null();
     static mut NEXT: xp_ui::reader_chrome::ListModel = xp_ui::reader_chrome::ListModel(5);
-    unsafe fn end_view(_: *mut core::ffi::c_void, _: epub::abi::EndViewPhase, out: *mut epub::abi::XpEpubEndView) {
-        (*out).theme = SLOT.cast_mut().cast();
-        (*out).next = &raw mut NEXT;
-        for label in &mut (*out).labels {
-            (&raw mut *label).write(abi::Text(b"/books/read.epub"));
+    impl epub::abi::XpEpubLeaves {
+        pub unsafe fn end_view(&self, _: *mut core::ffi::c_void, _: epub::abi::EndViewPhase, out: *mut epub::abi::XpEpubEndView) {
+            (*out).theme = SLOT.cast_mut().cast();
+            (*out).next = &raw mut NEXT;
+            for label in &mut (*out).labels {
+                (&raw mut *label).write(abi::Text(b"/books/read.epub"));
+            }
         }
     }
     /// The activity closes with its list at `slot`. True if it still has the paths of its books.

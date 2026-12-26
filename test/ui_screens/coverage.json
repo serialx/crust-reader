@@ -394,9 +394,12 @@
       "contract": "rust/crates/xp-ffi/src/app/epub/children/lookup_view.rs"
     },
     {
-      "source": "src/activities/reader/EndOfBookOptions.cpp",
-      "status": "shared-implementation",
-      "reason": "No separate activity entry; exercised through its concrete callers."
+      "source": "rust/crates/xp-ffi/src/app/epub/end_menu.rs",
+      "status": "captured",
+      "groups": [
+        "end-book",
+        "end-book-next"
+      ]
     },
     {
       "source": "rust/crates/xp-ffi/src/app/epub/mod.rs",

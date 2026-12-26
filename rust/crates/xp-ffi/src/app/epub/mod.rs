@@ -1,6 +1,5 @@
 use session_section::Section as ReaderSection;
 extern crate alloc;
-
 pub(super) mod abi;
 #[cfg(feature = "display-uc8253")]
 pub(super) mod band_geometry;
@@ -17,6 +16,7 @@ pub(super) mod children;
 mod clipping;
 #[cfg(not(feature = "app-test"))]
 pub(in crate::app) mod details;
+mod end_menu;
 #[cfg(any(not(feature = "app-test"), feature = "chapter-test"))]
 pub(in crate::app) mod events;
 mod fonts;

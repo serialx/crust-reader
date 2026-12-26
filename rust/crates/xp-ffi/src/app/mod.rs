@@ -73,6 +73,7 @@ mod keyboard;
 #[cfg(not(feature = "app-test"))]
 mod ko_settings;
 mod koreader_view;
+pub(crate) mod theme_tokens;
 // The Rust-only Home fixture omits the Recent store. LibraryOracle links both.
 pub(crate) mod exchange;
 #[cfg(not(test))]

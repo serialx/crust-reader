@@ -141,6 +141,7 @@ import xp_native_button_latches # Boot-lifetime loop-task masks and click. No se
 import xp_native_button_layout # Current front mapping, orientation, touch and side layout by value.
 import xp_native_button_power_bound # Power double-click setting and board capability.
 import xp_native_button_probe # One debounced GPIO slot or capacitive state. No poll.
+import xp_native_theme_tokens # Publish once at the measured body height and return the live list and spacing values.
 import xp_native_catalog_window # Physical renderer window refresh only.
 import XP_OPDS_BROWSER # LCP keys and enrolment only. No Rust targets.
 import xp_opds_open # Open a borrowed HalFile with the OPDS origin.

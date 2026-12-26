@@ -66,6 +66,19 @@ class SplitFrames(unittest.TestCase):
         self.assertEqual(jumps, [(extract, message), (message, loaned), (loaned, formatted)])
         self.assertEqual(split.TAILS, set(jumps[1:]))
 
+    def test_font_read_requires_every_link(self):
+        recorded = [split.LOAD_FACE, split.READ_CALLBACK, split.READ_FILE]
+        linked = [split.LOAD_FACE, split.PARSE, split.EXACT, split.READ_FILE]
+        expected = list(zip(linked, linked[1:]))
+        calls = {a: [b] for a, b in expected}
+        calls[split.READ_FILE] = []
+        self.assertEqual(self.rebind(recorded, calls=calls), linked)
+        self.assertEqual(self.edges, expected)
+        for caller, _ in expected:
+            self.edges.clear()
+            self.assertEqual(self.rebind(recorded, calls={**calls, caller: []}), recorded)
+            self.assertEqual(self.edges, [])
+
     def test_font_open_leaves_the_sdk_wrapper(self):
         recorded = [split.FONT_FILE, *split.WRAPPED, "volume"]
         calls = {split.FONT_FILE: [split.FONT_OPEN], split.FONT_OPEN: ["volume"], "volume": []}

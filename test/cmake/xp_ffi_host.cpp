@@ -513,6 +513,7 @@ __attribute__((weak)) void xp_native_page_image_log(void*, const XpPageImage*, c
 #include <xp_epub_session.h>
 #include <xp_sleep_sync.h>
 #include <xp_sync_exchange.h>
+#include <xp_theme_tokens.h>
 extern "C" {
 __attribute__((weak)) XpSyncAccount xp_extension_account(void) { std::abort(); }
 __attribute__((weak)) void* xp_extension_open(void) { std::abort(); }
@@ -557,6 +558,7 @@ __attribute__((weak)) bool xp_sleep_sync_clippings() { std::abort(); }
 extern "C" __attribute__((weak)) const XpDefinitionStorage XP_DEFINITION_STORAGE = {};
 extern "C" __attribute__((weak)) const XpHtmlStorage XP_HTML_STORAGE = {};
 extern "C" __attribute__((weak)) const XpCatalogPhysical XP_CATALOG_PHYSICAL = {};
+extern "C" __attribute__((weak)) XpThemeTokens xp_native_theme_tokens(int16_t) { std::abort(); }
 extern "C" __attribute__((weak)) void xp_native_catalog_window(XpUiRect) { std::abort(); }
 // The plugin catalog and Hub owners are linked from App::create; hosts never open them.
 #include <xp_plugin_physical.h>

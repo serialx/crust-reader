@@ -49,7 +49,7 @@ eed0bf8e52cbf5b3ae970883ed4b6cfb5b0519c524a0b323e402ca28aacd91b0  rust/crates/xp
 898372e72df72a6f4de6cb7a57c245f8b7698e886c23948af84c0ef061b70abe  rust/crates/xp-ffi/src/app/catalog/device.rs
 793683d342920798fc59803afa821491139af08e215e0429890cc36b1de11b8d  rust/crates/xp-ffi/src/app/catalog/device/paint.rs
 b263081774a5dd0201fd35c1927d511027d2110ce091b007014d625405212e1b  rust/crates/xp-ffi/src/app/catalog/shell.rs
-848a9b0c5becc8f847d258b491d57640e535e5232aa807433609ec8df65f1a8a  rust/crates/xp-ffi/src/app/catalog/shell/paint.rs
+af70369e7ed1327a2db2bb810de795de9f64e69432fb8bb5032a062c2ba2dd03  rust/crates/xp-ffi/src/app/catalog/shell/paint.rs
 9a655e07622a662928107f6cd33308fa8c09fab6869652d234034f93b9c204d9  rust/crates/xp-ffi/src/app/catalog/opds.rs
 df08967cb14a01dccb93602912ff48e1bad901ae4eff5c561fe4010ed8387f61  rust/crates/xp-ffi/src/app/catalog/hub.rs
 8849d58494900d5e4dcf97482fee545c5c975639cb53ad1e0977f55c0b1465c5  rust/crates/xp-ffi/src/app/catalog/plugins/binding/screen.rs

@@ -37,7 +37,7 @@ struct Services {
   Peer (*linked)();
   void (*scan)(uint32_t);
   bool (*connect)(const char*);
-  void (*disconnect)();
+  bool (*takeConnectFailure)(char*, size_t);
   void (*forget)(const char*);
   bool (*spawn)();
   uint32_t (*now)();
@@ -48,15 +48,18 @@ struct Services {
   Peer (*bond)(uint8_t);
   uint8_t (*foundCount)();
   Peer (*found)(uint8_t);
-  bool (*takeConnectFailure)(char*, size_t);
 };
 
 #ifdef XP_APP_TEST
-static_assert(sizeof(Services) == 37 * sizeof(void*));
+static_assert(sizeof(Services) == 36 * sizeof(void*));
 static_assert(offsetof(Services, begin) == 10 * sizeof(void*));
+static_assert(offsetof(Services, takeConnectFailure) == 25 * sizeof(void*));
+static_assert(offsetof(Services, spawn) == 27 * sizeof(void*));
 #else
-static_assert(sizeof(Services) == 34 * sizeof(void*));
+static_assert(sizeof(Services) == 33 * sizeof(void*));
 static_assert(offsetof(Services, begin) == 7 * sizeof(void*));
+static_assert(offsetof(Services, takeConnectFailure) == 22 * sizeof(void*));
+static_assert(offsetof(Services, spawn) == 24 * sizeof(void*));
 #endif
 
 extern "C" {

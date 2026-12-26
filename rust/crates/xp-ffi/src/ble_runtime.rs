@@ -112,7 +112,7 @@ pub struct Services {
     pub linked: unsafe extern "C" fn() -> Peer,
     pub scan: unsafe extern "C" fn(u32),
     pub connect: unsafe extern "C" fn(*const u8) -> bool,
-    pub disconnect: unsafe extern "C" fn(),
+    pub take_connect_failure: unsafe extern "C" fn(*mut c_char, usize) -> bool,
     pub forget: unsafe extern "C" fn(*const u8),
     pub spawn: unsafe extern "C" fn() -> bool,
     pub now: extern "C" fn() -> u32,
@@ -123,13 +123,14 @@ pub struct Services {
     pub bond: unsafe extern "C" fn(u8) -> Peer,
     pub found_count: unsafe extern "C" fn() -> u8,
     pub found: unsafe extern "C" fn(u8) -> Peer,
-    pub take_connect_failure: unsafe extern "C" fn(*mut c_char, usize) -> bool,
 }
 const _: () = {
-    let pointers = if cfg!(feature = "app-test") { 37 } else { 34 };
-    let begin = if cfg!(feature = "app-test") { 10 } else { 7 };
-    assert!(core::mem::size_of::<Services>() == pointers * core::mem::size_of::<usize>());
-    assert!(core::mem::offset_of!(Services, begin) == begin * core::mem::size_of::<usize>());
+    let extra = if cfg!(feature = "app-test") { 3 } else { 0 };
+    let word = core::mem::size_of::<usize>();
+    assert!(core::mem::size_of::<Services>() == (33 + extra) * word);
+    assert!(core::mem::offset_of!(Services, begin) == (7 + extra) * word);
+    assert!(core::mem::offset_of!(Services, take_connect_failure) == (22 + extra) * word);
+    assert!(core::mem::offset_of!(Services, spawn) == (24 + extra) * word);
 };
 struct Bindings {
     services: *const Services,

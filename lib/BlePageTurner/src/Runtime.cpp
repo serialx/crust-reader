@@ -75,7 +75,7 @@ const rust::Services services{[] { return host->heap(); },
                               port::linked,
                               port::scan,
                               port::connect,
-                              port::disconnect,
+                              port::takeConnectFailure,
                               port::forget,
                               port::spawnStart,
                               port::nowMs,
@@ -85,8 +85,7 @@ const rust::Services services{[] { return host->heap(); },
                               port::bondCount,
                               port::bond,
                               port::foundCount,
-                              port::found,
-                              port::takeConnectFailure};
+                              port::found};
 struct Initialize {
   Initialize() { rust::xp_ble_init(&services, &noConfig); }
 } initialize;

@@ -19,6 +19,29 @@ import resident_decode
 from replay_paths import TOAST_CAPTURE
 
 
+class Toolchain(unittest.TestCase):
+    def test_every_tool_must_match(self):
+        def answer(prefix, name, option):
+            if option == "--version":
+                return f"GNU {name} (test) 1.0\n"
+            return "supported targets: elf32-littleriscv elf64-littleriscv"
+
+        with patch.object(linked, "_tool", side_effect=answer):
+            linked.check_tools("riscv32-esp-elf-")
+        for tool, option, bad in (("addr2line", "--help", "elf32-xtensa-le"),
+                                  ("readelf", "--version", "GNU readelf (test) 2.0"),
+                                  ("nm", "--version", "GNU size (test) 1.0")):
+            def changed(prefix, name, flag):
+                return bad if (name, flag) == (tool, option) else answer(prefix, name, flag)
+
+            with self.subTest(tool=tool), patch.object(linked, "_tool", side_effect=changed):
+                with self.assertRaisesRegex(linked.ConfigError, "test-" + tool):
+                    linked.check_tools("test-")
+        with patch.object(linked, "_tool", side_effect=FileNotFoundError()):
+            with self.assertRaisesRegex(linked.ConfigError, "Cannot run missing-objdump"):
+                linked.check_tools("missing-")
+
+
 class BookDropTest(unittest.TestCase):
     def test_separate_reader(self):
         linked = {"box": {"calls": [{"name": "reader"}]}, "reader": {"calls": [{"name": "cache"}]}}

@@ -14,6 +14,7 @@ import hashlib
 import compare_routes
 from current import qualify as qualify_current
 import linked
+from inline_sites import Reader
 import replay
 import split_frames
 from screen_stack import BASE as SCREEN_BASE
@@ -58,6 +59,7 @@ elf = options.elf.resolve()
 sys.path.insert(0, str(HERE.parents[1] / "scripts"))
 from link_map import checked_map
 try:
+    linked.check_tools(options.tool_prefix)
     checked_map(options.elf, prefix=options.tool_prefix)
 except (OSError, ValueError) as error:
     args.error(str(error))
@@ -84,6 +86,8 @@ cfg.data["linked"].update(
 candidate = work / "firmware.elf"
 inspection_file = work / "inspection.json"
 shutil.copy2(elf, candidate)
+(out / "inline-summary.json").unlink(missing_ok=True)
+locations = Reader(candidate, options.tool_prefix)
 linked.inspect(cfg, "default", work)
 inspection = json.loads(inspection_file.read_text())
 leaves = linked.map_leaves(cfg, work, cfg.raw("linked.fields"))
@@ -1298,7 +1302,7 @@ proof["styled definitions"] = rebind_html(spec, leaves, by_name, att, work, bloc
 proof["selection child"] = rebind_clip(spec, leaves, by_name, att, work)
 import web_session
 proof["web"] = web_session.rebind(work, spec, by_name, blocks, att)
-rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction_edge, options)
+rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction_edge, locations)
 slot_drop = "<xp_ffi::app::epub::section_owner::SectionSlot as core::ops::drop::Drop>::drop"
 section_close = "<xp_ffi::app::epub::section_owner::owner::ReaderSection>::close"
 if slot_drop not in by_name:
@@ -1566,7 +1570,7 @@ if old_unlock not in by_name:
                     edge["logical_target"] = old_unlock
                 edge[side_name] = unlock
 import lto
-lto.qualify(spec, by_name, blocks, att, work, proof, options.tool_prefix)
+lto.qualify(spec, by_name, blocks, att, work, proof, locations)
 if "xp_ui_render" not in by_name and not any("[clone .lto_priv." in n for n in by_name):
     # No linked native screen needs the C entry any more.
     home = spec["routes"][lto.HOME]["segments"]
@@ -1654,7 +1658,8 @@ if options.screen_mode:
     if options.screen_mode == "compare":
         omissions.append("test_screen_edges.py")
     # Each script removes linked instructions from this audit and requires a rejection.
-    controls = [subprocess.Popen([sys.executable, HERE / script, "--audit", out], stdout=subprocess.PIPE, text=True)
+    controls = [subprocess.Popen([sys.executable, HERE / script, "--audit", out, "--tool-prefix", options.tool_prefix],
+                                 stdout=subprocess.PIPE, text=True)
                 for script in omissions]
     for script, process in zip(omissions, controls):
         lines = process.communicate()[0].splitlines()
@@ -1662,13 +1667,15 @@ if options.screen_mode:
             raise SystemExit(f"{script} failed after {len(lines)} rejected omissions")
         print(f"{script}: {len(lines)} omissions rejected")
     if options.screen_mode == "compare":
+        locations.summarize(out)
         compare_routes.summarize(out)
         raise SystemExit(2 if screen.returncode else 0)
-    replay.qualify(out, options.tool_prefix)
+    replay.qualify(out, options.tool_prefix, locations=locations)
     if inspection["elf_sha256"] != SCREEN_BASE:
-        replay.qualify(out, options.tool_prefix, in_memory=True)
+        replay.qualify(out, options.tool_prefix, in_memory=True, locations=locations)
 elif inspection["elf_sha256"] != SCREEN_BASE:
     args.error("cannot qualify stored replay without the linked screen routes")
+locations.summarize(out)
 report = subprocess.run([sys.executable, HERE / "report.py", out])
 if screen and screen.returncode:
     # Exit 1 is kept for the listed open routes (open_routes.py).

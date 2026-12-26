@@ -34,7 +34,7 @@ static void initializeA1Ble() {
   services.linked = &AppFixtureUnexpected<decltype(services.linked), 322>::call;
   services.scan = &AppFixtureUnexpected<decltype(services.scan), 323>::call;
   services.connect = &AppFixtureUnexpected<decltype(services.connect), 324>::call;
-  services.disconnect = &AppFixtureUnexpected<decltype(services.disconnect), 325>::call;
+  services.takeConnectFailure = &AppFixtureUnexpected<decltype(services.takeConnectFailure), 325>::call;
   services.forget = &AppFixtureUnexpected<decltype(services.forget), 326>::call;
   services.spawn = &AppFixtureUnexpected<decltype(services.spawn), 327>::call;
   services.now = &AppFixtureUnexpected<decltype(services.now), 328>::call;

@@ -240,3 +240,8 @@ pub extern "C" fn xp_test_card_dirty(mark: bool) -> bool {
         builder::dirty()
     }
 }
+
+#[path = "library/cache.rs"]
+pub(crate) mod cache;
+#[path = "library/next.rs"]
+pub(crate) mod next;

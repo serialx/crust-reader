@@ -238,7 +238,7 @@ EXTRA = {
     "app/home/bands/navigation.rs": (KEPT_SCREEN, r"memo::(?:keep|lend::<Navigation>)\("),
     "app/epub/children/list_navigation.rs": (KEPT_SCREEN, r"again\.give\(|layered::keep\(|kept_list::lend_recorded\(|LOADING\.store\("),
     "app/epub/children/end_navigation.rs": (
-        r"current_source\(\) != slot|\binstall\(|xp_native_next_label(?:s|_free)\((?=book|name)|\bdeliver_navigation\(",
+        r"current_source\(\) != slot|\binstall\(|\bread_labels\(|name\.text\(|\bdeliver_navigation\(",
     ),
     "app/keyboard.rs": (r"\breplay::show\(",),
     "app/keyboard/replay.rs": (

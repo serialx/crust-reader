@@ -449,8 +449,6 @@ callback xp_native_splash_adopt # The immutable operations table outlives the lo
 import xp_native_restore_navigation # Prefer the navigation origin, otherwise restore only the renderer's direct splash.
 callback xp_native_restore_navigation # Compare the supplied replay only in this call. Invoke the guarded stored pair.
 owned xp_native_restore_navigation xp_screen_redraw SHOWN-SCREEN # Send the previous navigation screen again. Rust owns the frame, the refresh and the publication.
-import xp_native_next_labels # Read the names of the next books again for a kept end page. The caller owns each label.
-import xp_native_next_label_free # Free one label of xp_native_next_labels.
 rustslot ReaderListKept.OwnedPresentation.rows xp_reader_list_kept_rows # Rebuild the kept Files, Library, menu or chapter list under the render lock from its own operands.
 rustslot ReaderListKept.OwnedPresentation.destroy xp_reader_list_kept_destroy # The renderer releases the kept list once, on replacement or forget.
 rustslot Wifi.PresentationSource.replay xp_wifi_replay # Borrow the displayed commands and saved text under the render lock until reuse or exit. Repeat capture copies before teardown.
@@ -623,7 +621,6 @@ import hal_web_udp # lwIP socket operation. No Rust callback.
 import xp_web_api # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_board # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_capabilities # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_clear_cache # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_config_log # Native diagnostic only.
 import xp_web_cpfont_valid # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_crypto_buffer # Existing synchronous SDK crypto operation or buffer loan.
@@ -698,7 +695,6 @@ import xp_web_serial # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_sha1 # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_sha256 # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_show_hidden # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_sleep_image_changed # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_station_connected # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_ticks # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_tls_delete # Loop-task hardware or SDK operation. No re-entry.
@@ -959,3 +955,14 @@ import xp_card_unsorted # Synchronous Library HAL or diagnostic leaf. No Rust ca
 import xp_card_incomplete # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_unchanged # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_summary # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_book_show_hidden # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
+import xp_book_less # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
+import xp_book_folder_error # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
+import xp_book_name_oom # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
+import xp_book_names_reserve # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
+import xp_book_name_at # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
+import xp_book_name_insert # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
+import xp_book_name_pop # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
+import xp_book_remove_dir # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
+import xp_book_cache_failure # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.
+import xp_book_cache_checked # Reader vector, Files comparator, settings, HAL or synchronous logging. No Rust callback.

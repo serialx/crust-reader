@@ -65,6 +65,14 @@ mod app {
     }
 }
 """
+    if not old:
+        code += """
+#[no_mangle]
+unsafe extern "C" fn home_test_clear(path:*const i8, cache:*const i8, deleted:bool) {
+    use std::ffi::CStr;
+    library::cache::clear(CStr::from_ptr(path.cast()),CStr::from_ptr(cache.cast()),deleted)
+}
+"""
     (source / "lib.rs").write_text(code)
     lib = work / "port.a"
     sp.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-Cpanic=abort", "-O",
@@ -101,6 +109,7 @@ def run(work, old, deps):
         inc += cache[cache.index("void sleepImageChanged"):cache.index("static bool removeFileAndCache")]
         inc += cache[cache.index("void xp_web_clear_cache"):cache.index("void xp_web_sleep_image_changed")]
     else:
+        flags.append("-DCANDIDATE")
         inc += (ROOT / "src/util/BookPhysical.cpp").read_text().split("// Book adapter")[1]
         inc += '\nextern "C" void home_test_clear(const char*, const char*, bool);\n#define xp_web_clear_cache home_test_clear\n'
     (work / "book.inc").write_text(inc)

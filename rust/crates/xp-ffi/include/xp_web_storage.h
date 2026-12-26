@@ -28,8 +28,10 @@ size_t xp_web_sd_write(XpSdFileSlot*, const uint8_t* data, size_t size);
 size_t xp_web_sd_available(XpSdFileSlot*);
 void xp_web_sd_flush(XpSdFileSlot*);
 bool xp_web_sd_close(XpSdFileSlot*);
+#ifdef XP_APP_TEST
 void xp_web_clear_cache(const char* path, const char* cache, bool deleted);
 void xp_web_sleep_image_changed(const char* path);
+#endif
 
 #ifdef __cplusplus
 }

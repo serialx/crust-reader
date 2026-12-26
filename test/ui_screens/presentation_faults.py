@@ -72,7 +72,7 @@ TRIGGERS = {
 }
 TRIGGERS.update({f'screenshot-{kind}': [*CHORD, 'wait:6', 'wait-quiet:2'] for kind in KEPT})
 PAGE = 'screenshot-image-page'  # The first screen of menu-screenshot, below its menu.
-READ_LABELS = 'NextBookFinder::readNextLabels('
+READ_LABELS = 'xp_ffi::library::next::read_labels'
 COPY_OPTIONS = 'xp_option_copy'
 FEEDBACK = 'xp_ffi::app::screenshot::feedback'
 # A far call is auipc and jalr. The jalr alone is replaced: ra is free there.

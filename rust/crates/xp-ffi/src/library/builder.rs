@@ -407,10 +407,12 @@ pub fn book(path: &[u8]) -> bool {
     {
         return false;
     }
-    !path.split(|&c| c == b'/').any(|p| p != b"." && hidden(p))
-        && [b".epub".as_slice(), b".txt", b".md", b".xtc", b".xtch"]
-            .iter()
-            .any(|e| ext(path, e))
+    !path.split(|&c| c == b'/').any(|p| p != b"." && hidden(p)) && supported(path)
+}
+pub(super) fn supported(path: &[u8]) -> bool {
+    [b".epub".as_slice(), b".txt", b".md", b".xtc", b".xtch"]
+        .iter()
+        .any(|e| ext(path, e))
 }
 struct Index<'a> {
     file: File<'a>,

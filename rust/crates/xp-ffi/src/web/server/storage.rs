@@ -29,7 +29,9 @@ unsafe extern "C" {
     fn xp_web_sd_available(slot: *mut Slot) -> usize;
     fn xp_web_sd_flush(slot: *mut Slot);
     fn xp_web_sd_close(slot: *mut Slot) -> bool;
+    #[cfg(feature = "web-session-test")]
     fn xp_web_clear_cache(path: *const c_char, cache: *const c_char, deleted: bool);
+    #[cfg(feature = "web-session-test")]
     fn xp_web_sleep_image_changed(path: *const c_char);
 
 }
@@ -80,6 +82,16 @@ impl Drop for Files {
     }
 }
 
+fn sleep_image_changed(path: &CStr) {
+    #[cfg(feature = "web-session-test")]
+    // SAFETY: The scripted host borrows the path only while recording the event.
+    unsafe {
+        xp_web_sleep_image_changed(path.as_ptr())
+    }
+    #[cfg(not(feature = "web-session-test"))]
+    crate::library::cache::sleep_image_changed(path.to_bytes());
+}
+
 pub(super) unsafe fn book(
     c: &mut Context,
     op: u32,
@@ -98,18 +110,25 @@ pub(super) unsafe fn book(
                 if !xp_web_sd_remove(path) {
                     return false;
                 }
-                xp_web_sleep_image_changed(path);
+                sleep_image_changed(CStr::from_ptr(path));
             }
             if !cache.is_empty() {
+                #[cfg(feature = "web-session-test")]
                 xp_web_clear_cache(path, cache.wire().data.cast(), op == 1);
+                #[cfg(not(feature = "web-session-test"))]
+                crate::library::cache::clear(
+                    CStr::from_ptr(path),
+                    CStr::from_ptr(cache.wire().data.cast()),
+                    op == 1,
+                );
             }
             if op == 1 {
                 return crate::app::web_services::delete_web_clippings(bytes);
             }
         }
-        2 => xp_web_sleep_image_changed(target),
+        2 => sleep_image_changed(CStr::from_ptr(target)),
         3 => {
-            xp_web_sleep_image_changed(path);
+            sleep_image_changed(CStr::from_ptr(path));
             if crate::library::builder::book(CStr::from_ptr(path).to_bytes()) {
                 crate::app::web_services::mark_web_library_dirty();
             }

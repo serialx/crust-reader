@@ -343,7 +343,10 @@ unsafe extern "C" fn xp_library_list_remove(
     let removed = unsafe { (app.epub.path_remove)(path) } != 0;
     let ok = removed && {
         unsafe {
+            #[cfg(feature = "app-test")]
             (XP_LIBRARY_STORAGE.sleep_image_changed)(path.data);
+            #[cfg(not(feature = "app-test"))]
+            crate::library::cache::sleep_image_changed(bytes);
             if cache.len != 0
                 && (app.resources.path_exists)(cache) != 0
                 && (app.epub.path_remove_tree)(cache) == 0

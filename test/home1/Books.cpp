@@ -5,7 +5,12 @@
 #include <cstring>
 #include <iostream>
 
+#ifdef CANDIDATE
+extern "C" void sleepImageChanged(const char*);
+extern "C" bool isBookCacheDirectoryName(const char*);
+#else
 #include "BookCacheUtils.h"
+#endif
 #include "NextBookFinder.h"
 
 struct {
@@ -18,8 +23,8 @@ int main() {
   for (int hidden = 0; hidden <= 1; ++hidden) {
     SETTINGS.showHiddenFiles = hidden;
     fake::reset();
-    for (auto path : {"/b1.txt", "/b11.xtch", "/b002.md", "/B1.TXT", "/b2.MD", "/b3.xtc", "/b2.epub",
-                      "/.hidden.txt", "/b0.bmp", "/folder/nested.md", "/\xff.txt", "/z.png"})
+    for (auto path : {"/b1.txt", "/b11.xtch", "/b002.md", "/B1.TXT", "/b2.MD", "/b3.xtc", "/b2.epub", "/.hidden.txt",
+                      "/b0.bmp", "/folder/nested.md", "/\xff.txt", "/z.png"})
       fake::add(path);
     for (auto current : {"!", "b1.txt", "b2.md", "z.png"}) {
       for (const auto& s : NextBookFinder::findNextBooks(current, 3)) std::cout << s << '\n';

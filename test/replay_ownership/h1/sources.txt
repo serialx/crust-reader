@@ -232,8 +232,8 @@ menu_underlay::retain(&source, list::Screen::End, false, &view, &*drawing.rows)
 [rust/crates/xp-ffi/src/app/epub/children/end_navigation.rs]
 current_source() != slot
 install( slot, Navigation::End(EndNavigation { book, name: folder.len() + 1, selection: *view.next, services, leaves, }), )
-xp_native_next_label_free(name.as_ptr())
-xp_native_next_labels(book, book.add(self.name), names.0.as_mut_ptr().cast())
+read_labels( CStr::from_ptr(book), CStr::from_ptr(book.add(self.name)), names, )
+name.text()
 deliver_navigation( frame, count, &mut rows, self.services, list::Screen::End, delivery, )
 [rust/crates/xp-ffi/src/app/epub/children/list.rs]
 displayed::prepare(slot, commands, &labels, None, titles)

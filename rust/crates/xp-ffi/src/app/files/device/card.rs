@@ -119,6 +119,6 @@ impl<'a> Storage for &'a Card {
         unsafe { (XP_FILES_PHYSICAL.rmdir)(terminated(path)) }
     }
     fn sleep_image_changed(&self, path: &[u8]) {
-        unsafe { (XP_FILES_PHYSICAL.changed)(terminated(path)) }
+        crate::library::cache::sleep_image_changed(path)
     }
 }

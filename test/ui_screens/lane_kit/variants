@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""Build and verify the instrumented lane images in a clean validation worktree."""
+import argparse
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+KIT = Path(__file__).resolve().parent
+SCRIPTS = KIT.parents[2] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+import gate_store
+from link_map import checked_map
+
+PATCH = {"sleep": ("patch_sleep.py", "B/E/instrument.py"), "loop": ("clock/loopfixture.py",)}
+FILES = ("firmware.elf", "firmware.bin", "firmware.map", "bootloader.bin", "partitions.bin")
+BUILD = Path(".pio/build/ui_oracle")
+PROFILE = "ui_oracle"
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def clean():
+    status = git("status", "--short", "--untracked-files=all", "--ignore-submodules=none")
+    if status:
+        raise ValueError("expected a clean worktree:\n" + status.decode(errors="replace"))
+
+
+def scripts(kind):
+    return {name: gate_store.digest(KIT / name) for name in PATCH[kind]}
+
+
+@contextlib.contextmanager
+def patched(kind):
+    clean()
+    hashes = scripts(kind)
+    changed, created = [], []
+    # Capture the patch footprint even when an assertion fails part way through.
+    # Do not clean a whole directory or remove files produced later by a build.
+    try:
+        try:
+            subprocess.run([sys.executable, "-E", KIT / PATCH[kind][0],
+                            *(["--patch"] if kind == "loop" else [])], check=True)
+        finally:
+            changed = git("diff", "--no-renames", "--name-only", "-z", "HEAD").split(b"\0")[:-1]
+            created = git("ls-files", "-o", "--exclude-standard", "-z").split(b"\0")[:-1]
+        if not changed or hashes != scripts(kind):
+            raise ValueError("missing patch or kit changed while patching")
+        yield dict(patch_sha256=hashlib.sha256(git("diff")).hexdigest(),
+                   kit_scripts_sha256=hashes, status=git("status", "--short").decode().splitlines(),
+                   diff_stat=git("diff", "--stat").decode().splitlines())
+    finally:
+        if changed:
+            git("--literal-pathspecs", "restore", "--source=HEAD", "--worktree", "--", *changed)
+        for name in created:
+            Path(os.fsdecode(name)).unlink(missing_ok=True)
+        clean()
+
+
+@contextlib.contextmanager
+def heavy():
+    start = time.monotonic()
+    with open("/tmp/crust/heavy.lock1", "a") as lock:
+        while True:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if sys.platform != "darwin":
+                break
+            text = subprocess.check_output(["sysctl", "vm.swapusage"], text=True)
+            match = re.search(r"used =\s*([\d.]+)M", text)
+            if not match:
+                raise ValueError("cannot read swap usage")
+            if float(match[1]) <= 1500:
+                break
+            fcntl.flock(lock, fcntl.LOCK_UN)
+            time.sleep(15)
+        yield round(time.monotonic() - start, 3)
+
+
+def compile_image(out, label, max_misses=None):
+    cost = out / "cost.jsonl"
+    log = out / (label + ".log")
+    stats = out / (label + ".ccache")
+    stats.write_bytes(b"")
+    env = dict(os.environ, CRUST_CHECK_BUILD="1", CCACHE_STATSLOG=str(stats), CARGO_BUILD_JOBS="3")
+    env.pop("PLATFORMIO_BUILD_DIR", None)
+    cache = "/tmp/crust/keep/ccache/bin"
+    if Path(cache).is_dir():
+        env["PATH"] = cache + os.pathsep + env["PATH"]
+    command = [sys.executable, SCRIPTS / "cost.py", "--log", cost, "--",
+               "pio", "run", "--disable-auto-clean", "-e", PROFILE, "-j", "6"]
+    print(f"Building {label}, log in {log}", flush=True)
+    with heavy() as wait, log.open("w") as stream:
+        proc = subprocess.Popen(command, env=env, stdout=stream, stderr=subprocess.STDOUT,
+                                start_new_session=True)
+        try:
+            while proc.poll() is None:
+                if max_misses and stats.read_bytes().splitlines().count(b"cache_miss") > max_misses:
+                    raise ValueError(f"plain build exceeded {max_misses} compiler cache misses")
+                time.sleep(0.25)
+        finally:
+            if proc.poll() is None:
+                os.killpg(proc.pid, signal.SIGTERM)
+                proc.wait()
+        if proc.returncode:
+            raise ValueError(f"{label} build failed ({proc.returncode}), see {log}")
+    lines = log.read_text(errors="replace").splitlines()
+    entry = json.loads(cost.read_bytes().splitlines()[-1])
+    entry["objects_compiled"] = sum(s.startswith("Compiling ") and s.endswith(".o") for s in lines)
+    print(f"{label}: {entry['cpu_seconds']:.2f}s CPU, {entry['objects_compiled']} object jobs, "
+          f"{entry['ccache_misses']} misses", flush=True)
+    return dict(lock_wait_s=wait, cost=entry, platformio_retrieved=[s for s in lines if s.startswith("Retrieved ")])
+
+
+def inventory(directory):
+    return {name: dict(sha256=gate_store.digest(directory / name), size=(directory / name).stat().st_size)
+            for name in FILES}
+
+
+def verified_entry(path):
+    meta = json.loads((path / "entry.json").read_bytes())
+    key = meta["key"]
+    if (path.name != gate_store.key_digest(key) or meta["schema"] != gate_store.SCHEMA
+            or gate_store.inventory(path / "data") != meta["files"]
+            or key["profile"] != PROFILE or not key["check_build"]):
+        raise ValueError(f"invalid ui_oracle store entry: {path}")
+    return meta
+
+
+def plain_image(args, key, store):
+    want = args.plain_sha256
+    if not want:
+        path = store.path("images", key)
+        if not path.is_dir():
+            raise ValueError("no plain check image in store, supply --plain-sha256")
+        want = verified_entry(path)["files"]["firmware.bin"]
+    if not re.fullmatch("[0-9a-f]{64}", want):
+        raise ValueError("invalid plain SHA-256")
+    if not all((BUILD / name).is_file() for name in FILES):
+        compile_image(args.out, "plain", args.max_plain_misses)
+    actual = gate_store.digest(BUILD / "firmware.bin")
+    if actual != want:
+        raise ValueError(f"plain BIN mismatch: expected {want}, got {actual}")
+    checked_map(BUILD / "firmware.elf")
+    print("Verified plain BIN", actual, flush=True)
+    return actual
+
+
+def write_manifest(out, manifest):
+    sums = "".join(f"{info['sha256']}  {kind}/{name}\n"
+                   for kind, record in manifest["variants"].items() for name, info in record["files"].items())
+    (out / "MANIFEST.json").write_text(json.dumps(manifest, indent=2) + "\n")
+    sums += gate_store.digest(out / "MANIFEST.json") + "  MANIFEST.json\n"
+    (out / "SHA256SUMS").write_text(sums)
+
+
+def build(args):
+    if git("rev-parse", "--show-prefix").strip():
+        raise ValueError("run build at the root of the validation worktree")
+    clean()
+    commit = git("rev-parse", "HEAD").decode().strip()
+    sdk = git("rev-parse", "HEAD:freeink-sdk").decode().strip()
+    if git("-C", "freeink-sdk", "rev-parse", "HEAD").decode().strip() != sdk:
+        raise ValueError("check out the pinned SDK first")
+    out, kind = args.out.resolve(), args.kind
+    args.out = out
+    if out.is_relative_to(Path.cwd()):
+        raise ValueError("choose an output directory outside the worktree")
+    out.mkdir(parents=True, exist_ok=True)
+    dest = out / kind
+    if dest.exists():
+        raise ValueError(f"refusing to overwrite {dest}")
+    store = gate_store.Store(args.store)
+    key = gate_store.image_key(commit, PROFILE, True)
+    plain = plain_image(args, key, store)
+    manifest = dict(commit=commit, profile=PROFILE, CRUST_CHECK_BUILD=1, sdk_revision=sdk,
+                    plain_baseline_bin_sha256=plain, platformio_local_ini_sha256=key["local_ini"],
+                    patch_digest_command="git diff | shasum -a 256")
+    previous = out / "MANIFEST.json"
+    if previous.exists():
+        existing = json.loads(previous.read_bytes())
+        variants = existing.pop("variants")
+        if existing != manifest or kind in variants:
+            raise ValueError("output already describes a different build or the same kind")
+        for sibling, record in variants.items():
+            if sibling not in PATCH or inventory(out / sibling) != record["files"]:
+                raise ValueError("existing variant changed")
+        manifest["variants"] = variants
+    else:
+        manifest["variants"] = {}
+
+    # Retain the warm object tree, but never leave a patched BIN masquerading
+    # as plain. Move the original artifacts aside so stale output cannot pass.
+    with tempfile.TemporaryDirectory(dir=BUILD) as backup, tempfile.TemporaryDirectory(dir=out) as temp:
+        saved = Path(backup)
+        try:
+            for name in FILES:
+                if name.startswith("firmware."):
+                    (BUILD / name).rename(saved / name)
+                else:
+                    shutil.copy2(BUILD / name, saved / name)
+            with patched(kind) as record:
+                record.update(compile_image(out, kind))
+                checked_map(BUILD / "firmware.elf")
+                for name in FILES:
+                    shutil.copy2(BUILD / name, Path(temp) / name)
+                record["files"] = inventory(Path(temp))
+                digest = record["files"]["firmware.bin"]["sha256"]
+                if digest == plain or (args.expected_sha256 and digest != args.expected_sha256):
+                    raise ValueError(f"unexpected {kind} BIN: {digest}")
+        finally:
+            for name in FILES:
+                if (saved / name).exists():
+                    (saved / name).replace(BUILD / name)
+        clean()
+        manifest["variants"][kind] = record
+        Path(temp).rename(dest)
+    write_manifest(out, manifest)
+    print(f"{kind} BIN {digest}")
+    if args.put:
+        key.update(variant=kind, patch_sha256=record["patch_sha256"],
+                   kit_scripts_sha256=record["kit_scripts_sha256"])
+        gate_store.clean_commit(commit)
+        gate_store.put_image(store, key, dest, {"firmware.map": dest / "firmware.map",
+                                                "MANIFEST.json": out / "MANIFEST.json"})
+        path = store.path("images", key)
+        stored = verified_entry(path)["files"]
+        if any(stored[n] != record["files"][n]["sha256"] for n in gate_store.ARTIFACTS):
+            raise ValueError("store already contains a different image for this key")
+        print("Stored", path)
+
+
+def check(args):
+    variants = json.loads((args.directory / "MANIFEST.json").read_bytes())["variants"]
+    if args.kind is None and len(variants) != 1:
+        raise ValueError("select a single variant with --kind")
+    kind = args.kind or next(iter(variants))
+    key = verified_entry(args.parent)["key"]
+    if kind not in PATCH or key.get("variant") != kind:
+        raise ValueError("parent patch kind differs")
+    record = variants[kind]
+    if record["kit_scripts_sha256"] != key["kit_scripts_sha256"] or scripts(kind) != key["kit_scripts_sha256"]:
+        raise ValueError("kit script digest differs from parent")
+    if inventory(args.directory / kind) != record["files"]:
+        raise ValueError("candidate files differ from manifest")
+    print(f"{kind}: script digests and patch kind match parent")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(required=True)
+    make = commands.add_parser("build")
+    make.add_argument("--kind", choices=PATCH, required=True)
+    make.add_argument("--out", type=Path, required=True)
+    make.add_argument("--plain-sha256")
+    make.add_argument("--expected-sha256")
+    make.add_argument("--max-plain-misses", type=int)
+    make.add_argument("--store", type=Path, default=Path("/tmp/crust/store"))
+    make.add_argument("--put", action="store_true")
+    make.set_defaults(run=build)
+    verify = commands.add_parser("check")
+    verify.add_argument("directory", type=Path)
+    verify.add_argument("--parent", type=Path, required=True)
+    verify.add_argument("--kind", choices=PATCH)
+    verify.set_defaults(run=check)
+    args = parser.parse_args()
+    if args.run == build:
+        # Serialize this worktree from the first clean check through restoration.
+        lock = Path(git("rev-parse", "--git-path", "lane-variant.lock").decode().strip())
+        with lock.open("a") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            build(args)
+    else:
+        check(args)
+
+
+def interrupt(signum, frame):
+    raise InterruptedError(f"interrupted by signal {signum}")
+
+
+if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, interrupt)
+    signal.signal(signal.SIGHUP, interrupt)
+    try:
+        main()
+    except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"variants: {exc}")

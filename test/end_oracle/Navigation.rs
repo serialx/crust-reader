@@ -245,17 +245,36 @@ impl Services<Owner> for App {
     }
 }
 
+// The fixture passes the complete "in", "out" and "tmp" arrays including NUL.
+#[cfg(live_cover)]
 #[no_mangle]
-pub extern "C" fn remote_idle() {
-    let app = App::new();
-    let accepted = app.remote_click(3);
-    event!("remote.result", accepted, 0, 0);
-    idle(&app, 0, 50);
+extern "C" fn copyCover(
+    source: &[u8; 3],
+    dest: &[u8; 4],
+    temp: &[u8; 4],
+    shortage: &mut bool,
+) -> bool {
+    let result = publication::copy(
+        CStr::from_bytes_with_nul(source).unwrap(),
+        CStr::from_bytes_with_nul(dest).unwrap(),
+        CStr::from_bytes_with_nul(temp).unwrap(),
+    );
+    *shortage = matches!(result, Err(Error::Shortage));
+    result.is_ok()
 }
 
 #[no_mangle]
 pub extern "C" fn navigation(scenario: u8) {
     let app = App::new();
+    // The ownership cases test input while another task holds the render lock.
+    // They start with an empty navigation stack.
+    const REMOTE_IDLE: u8 = 6;
+    if scenario == REMOTE_IDLE {
+        let accepted = app.remote_click(3);
+        event!("remote.result", accepted, 0, 0);
+        idle(&app, 0, 50);
+        return;
+    }
     let n = &app.navigation;
     n.replace(app.owner(1), &*app);
     match scenario {

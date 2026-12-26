@@ -12,8 +12,10 @@ ctest --test-dir build/sview -L '^default$' -R '^sview_' -j3 -V --no-tests=error
 ## Two implementations and a negative control
 
 `frozen/` contains verbatim source slices from `c477d0915` and SDK
-`91af3399f`. The extraction boundaries are in `prepare.py:slices`.
-Only the live executable reads those paths in the checkout. The reference
+`91af3399f`. The live executable takes the current viewer table and Rust caller from
+`prepare.py:slices`. Its [adapter](live.py) builds the current Rust publication
+module, BMP header writer, allocation and file wrappers. [Live.rs](Live.rs)
+connects the runtime and settings calls to the synthetic panel and record. The reference
 and the planted executable read only the saved slices and test harness.
 The latter mutates the source before compilation. Each suite checks the
 first changed event, including the byte offset for a changed BMP write.
@@ -48,7 +50,8 @@ A failed settings save leaves the new in-memory mode in place.
 
 ## Boundaries
 
-* `Driver.cpp` runs the physical table, orientation queries and BMP code.
+* `Driver.cpp` hosts the physical table and orientation queries. The reference
+  runs the C++ fit and BMP writer. Live runs their Rust replacements.
   `Card.h` runs the HAL open and destructor bodies and SDK replacement
   and recovery on a memory volume. Tagged nothrow requests preserve the
   array initializer over dirty storage. HAL handle refusal looks like an

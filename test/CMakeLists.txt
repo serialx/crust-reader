@@ -245,6 +245,7 @@ add_subdirectory(reader_children)
 add_subdirectory(sync_golden)
 
 add_subdirectory(font_cache)
+add_subdirectory(font_pack)
 
 add_subdirectory(font_manager)
 
@@ -273,6 +274,7 @@ add_subdirectory(ui_network)
 add_subdirectory(section_io)
 add_subdirectory(text_settings)
 add_test(NAME i18n_rust_ids COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n_oracle/test_ids.py)
+add_test(NAME i18n_index COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/i18n_oracle/test_index.py)
 add_subdirectory(dictionary_ui)
 add_subdirectory(home_ui)
 

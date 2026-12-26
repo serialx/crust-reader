@@ -2,7 +2,8 @@
 set(ffi ${REPO_ROOT}/rust/crates/xp-ffi/src)
 set(gfx ${REPO_ROOT}/lib/GfxRenderer)
 set(viewer ${ffi}/app/viewer)
-set(live_sources
+include(Live.cmake)
+set(live_sources ${cover_inputs} Live.rs
   ${REPO_ROOT}/src/activities/util/ViewerPhysical.cpp ${REPO_ROOT}/src/CrossPointSettings.h
   ${ffi}/../include/xp_viewer_physical.h ${gfx}/Bitmap.h ${gfx}/BitmapHelpers.h ${gfx}/BitmapHelpers.cpp
   ${gfx}/GfxRenderer.cpp ${gfx}/GfxRenderer.h ${REPO_ROOT}/lib/Memory/Memory.h
@@ -21,6 +22,9 @@ foreach(side reference live planted)
   foreach(part viewer abi modes orientation screen bitmap array sd hal)
     list(APPEND headers ${dir}/${part}.inc)
   endforeach()
+  if(side STREQUAL "live")
+    list(APPEND headers ${dir}/loans.inc)
+  endif()
   add_custom_command(OUTPUT ${lib} BYPRODUCTS ${headers}
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepare.py ${side} ${dir}
     COMMAND ${XP_FFI_RUSTC} --edition=2021 --crate-type=staticlib --crate-name=cover_probe

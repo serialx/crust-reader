@@ -4,6 +4,33 @@
 
 #include "components/UiAppHelpers.h"
 
+// Masks already belong to Rust. Preserve time, contact and swipe order.
+inline void sampleInputTail(const MappedInputManager& mappedInput, HomeButtonAction home, XpUiInput& input) {
+  input.now_ms = millis();
+  input.held_ms = mappedInput.getHeldTime(home);
+  const auto touch = touchSnapshotFrom(mappedInput);
+  input.touch_x = touch.touchX;
+  input.touch_y = touch.touchY;
+  input.touch_flags = (touch.touchPressed ? XP_UI_TOUCH_PRESSED : 0) |
+                      (touch.touchReleased ? XP_UI_TOUCH_RELEASED : 0) | (touch.touchHeld ? XP_UI_TOUCH_HELD : 0);
+  switch (mappedInput.wasSwipe()) {
+    case MappedInputManager::SwipeDir::Up:
+      input.swipe = XP_UI_SWIPE_UP;
+      break;
+    case MappedInputManager::SwipeDir::Down:
+      input.swipe = XP_UI_SWIPE_DOWN;
+      break;
+    case MappedInputManager::SwipeDir::Left:
+      input.swipe = XP_UI_SWIPE_LEFT;
+      break;
+    case MappedInputManager::SwipeDir::Right:
+      input.swipe = XP_UI_SWIPE_RIGHT;
+      break;
+    case MappedInputManager::SwipeDir::None:
+      break;
+  }
+}
+
 // Read the current mapped frame without polling hardware or consuming Home gestures.
 template <bool ExplicitHome, typename Mapped, typename Home>
 inline XpUiInput rustInputSnapshotImpl(const Mapped& mappedInput, Home home) {
@@ -62,10 +89,4 @@ inline XpUiInput rustInputSnapshotImpl(const Mapped& mappedInput, Home home) {
 
 inline XpUiInput rustInputSnapshot(const MappedInputManager& mappedInput) {
   return rustInputSnapshotImpl<false>(mappedInput, 1 /* HomeButtonAction::Ignore; unused by this specialization */);
-}
-
-// The explicit Home argument replaces the native compatibility lookup.
-template <typename Home>
-inline XpUiInput rustInputSnapshot(const MappedInputManager& mappedInput, Home home) {
-  return rustInputSnapshotImpl<true>(mappedInput, home);
 }

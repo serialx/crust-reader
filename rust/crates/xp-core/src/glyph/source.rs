@@ -97,16 +97,26 @@ impl BitmapSource {
         if index >= self.glyph_count as usize {
             return None;
         }
-        let g = unsafe { font.decode(glyph) };
-        let len = (u32::from(g.width) * u32::from(g.height) * (if font.is2_bit { 2 } else { 1 }))
-            .div_ceil(8);
-        if font.groups.is_null() || font.group_count == 0 {
-            let end = g.data_offset.checked_add(len)?;
+        let direct = font.groups.is_null() || font.group_count == 0;
+        // A compact page hit carries its length in the entry. All other
+        // views need the extent only, never the bearings or advance.
+        let (start, len) = if direct || !font.compact {
+            // SAFETY: generation and the exact record bounds were checked above.
+            let g = unsafe { font.decode(glyph) };
+            let len =
+                (u32::from(g.width) * u32::from(g.height) * (if font.is2_bit { 2 } else { 1 }))
+                    .div_ceil(8);
+            (g.data_offset, len)
+        } else {
+            (0, 0)
+        };
+        if direct {
+            let end = start.checked_add(len)?;
             if end > self.bitmap_len || font.bitmap.is_null() {
                 return None;
             }
             return Some(Bitmap {
-                data: unsafe { font.bitmap.add(g.data_offset as usize) },
+                data: unsafe { font.bitmap.add(start as usize) },
                 len,
             });
         }
@@ -131,7 +141,7 @@ impl BitmapSource {
             }
             return Some(Bitmap {
                 data: unsafe { slot.buffer.add(e.buffer_offset as usize) },
-                len,
+                len: if font.compact { e.aligned_offset } else { len },
             });
         }
         None

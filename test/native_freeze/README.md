@@ -65,3 +65,57 @@ These match the Files replay in ../files1/order.h. Rows.h replays it on
 pointers to the original names and copies the corresponding *whole* rows.
 Cases at 8, 9, 15, 16, 17 and 33 entries cover growth and both sides of the
 cutoff. The original host discovery transcript remains a separate check.
+
+## ReaderNativeFreeze
+
+Use the repository host build, pinned Rust 1.99.1 and the pinned FreeInk SDK.
+Here `host` is an already configured CMake test directory. Building the host
+archive once also supplies the matching xp-core dependency for the parser.
+
+    export RUSTUP_TOOLCHAIN=1.99.1 RUSTC_BOOTSTRAP=1 CARGO_BUILD_JOBS=4
+    cmake --build "$host" --target xp_ffi_host_build --parallel 4
+    ctest --test-dir "$host" -R '^ReaderNativeFreeze$' -V --no-tests=error
+
+The direct command uses the same app-test and sd-font-catalog archive.
+
+    python3 test/native_freeze/freeze.py reader --build "$host/native-freeze" \
+      --archive "$host/xp-ffi-host-target/$(rustc -vV | awk '/^host:/{print $2}')/release/libxp_ffi.a"
+
+The frozen sources come from J5D at 49353873c, unchanged in the dictionary
+parent abd647e80. Only the selected declarations are copied. The fixture
+opens private state, omits target pointer-size assertions and limits the
+text settings switch to constructing and releasing storage. Both programs
+mark logical clears and transfers in temporary copies. Each host allocation
+under observation gets a sequence number. Releases use that number. The
+transcript compares host sizes within a run and never records addresses.
+The reference stays fixed when the candidate moves to Rust.
+
+* **M** exercises selection, sync and account layouts, Files flags and
+  labels, XTC status and chapters, and boot dimensions. Five synthetic
+  themes, four orientations and independent touch, icon and extension flags
+  drive the native samplers. The trace includes refresh-only requests and
+  the bytes of each layout field, excluding compiler padding. The faults
+  shift a header and skip, repeat or delay a refresh.
+* **P** exercises the EPUB popup leaves, resident option table, selection
+  masks, Files and Library choices and the settings owners. The real SDK
+  interaction buffer and Rust host painter produce hit generations, text
+  commands, labels and lossless runs of the geometry plane. The fixture
+  models the resident two-block saved dialog through the native loans.
+  It replays after selection and orientation change. The app-test painter
+  does not link the device-only saved dialog code. Faults shift a row,
+  scroll an older viewport, confirm before closing, omit a dismissal and
+  add an input. The allocation sweep covers the reader, Files with Library,
+  and text settings separately.
+* **U** runs the shared two-pass Rust parser against generated manifests
+  in a fake file and the native catalogue under a traced recursive lock.
+  It compares reads, close and removal, packed strings, families, files,
+  group membership, both All predicates, dirty and clean row loans, status
+  changes and releases. The faults change an All index, skip or delay a
+  status change, clear twice and reverse the final buffer release order.
+  The canvas uses the SDK list item. No network or partition is involved.
+
+Host vector growth can throw. The U sweep injects these refusals directly
+in C++, away from Rust frames. Only fallible factories return a refusal
+through the parser. This checks native cleanup and ordering on the host.
+It does not predict an embedded allocator's policy. Keep the independent
+Rust painter, manifest and update flow checks when changing those owners.

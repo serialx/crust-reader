@@ -44,19 +44,14 @@ class MappedInputManager {
 
   MappedInputManager(HalGPIO& gpio, const GfxRenderer& renderer) : gpio(gpio), renderer(renderer) {}
 
-  // Blocking transfer loops pump physical input themselves. Defer configured
-  // Home-key actions so the next main-loop pass can dispatch them, while the
-  // current action remains available for immediate Home cancellation.
-  void update(bool deferHomeButtonAction = false) const;
-  // App-loop phases surround direct Rust edge/Home policy; native update uses the same order.
+  // App-loop phases surround direct Rust edge and Home policy.
   XpHalInputPoll pollRaw() const;
   void pollFeedback() const;
-  void pollFinish() const;
   void setPowerSuppressed(bool suppressed) { powerSuppressed = suppressed; }
   bool isPowerHeld() const;
   bool suppressPowerAfterRestart() const { return powerSuppressed && isPowerHeld(); }
   bool injectRemoteClick(RemoteButton button);
-  bool hasRemoteClick() const { return remoteInput.button != RemoteButton::None; }
+  bool hasRemoteClick() const;
   // Explicit Home arguments replace the native compatibility lookup with the Rust owner's result.
   bool wasPressed(Button button) const;
   bool wasPressed(Button button, HomeButtonAction home) const;
@@ -65,7 +60,6 @@ class MappedInputManager {
   // One-shot threshold event while the button is down; consumes its release.
   bool wasLongPressed(Button button, unsigned long thresholdMs) const;
   bool wasLongPressed(Button button, unsigned long thresholdMs, HomeButtonAction home) const;
-  bool consumeSuppressedRelease() const;
   bool isPressed(Button button) const;
   bool hasTouch() const;
   bool wasScreenTapped(int& x, int& y) const;
@@ -128,7 +122,6 @@ class MappedInputManager {
   // True when the control axis is flipped relative to the physical buttons: always on touch boards,
   // or when button-only boards opt in, while the screen is currently INVERTED / LANDSCAPE_CCW.
   [[nodiscard]] bool isNavDirectionSwapped() const;
-  [[nodiscard]] bool areSidePageButtonsSwapped() const;
   static std::array<uint8_t, 4> frontButtonsInPhysicalOrder();
 
  private:
@@ -142,7 +135,6 @@ class MappedInputManager {
 
   Button mapScreenDirection(Button button) const;
   static Labels mapFrontLabels(const char* back, const char* confirm, const char* left, const char* right);
-  bool mapButton(Button button, bool (HalGPIO::*fn)(uint8_t) const) const;
   // SDK edge classification (fui::edgeSwipe) + the shared decode/held-time
   // bookkeeping; the wrappers below give each edge its board meaning.
   bool wasEdgeSwipe(freeink::ui::ScreenEdge edge) const;
@@ -151,23 +143,19 @@ class MappedInputManager {
   // Fetch the pending swipe (if any) and map both endpoints to logical screen coords
   bool decodeSwipe(int& sx, int& sy, int& ex, int& ey) const;
 #if FREEINK_CAP_TOUCH
+ public:
   bool wasPowerConfirmClick() const;
+
+ private:
 #endif
   void rememberTouchHeldTime() const;
-  void suppressNextRelease(Button button) const;
-  bool longPressReady(Button button) const;
-  bool finishLongPress(Button button, unsigned long heldMs, unsigned long thresholdMs) const;
-
-  mutable RemoteButtonInput remoteInput;
   mutable bool touchHeldOverrideValid = false;
   mutable unsigned long touchHeldOverrideMs = 0;
   mutable unsigned long touchHeldOverrideAt = 0;
-  mutable uint16_t longPressFiredButtons = 0;
-  mutable uint16_t suppressedReleaseButtons = 0;
   bool powerSuppressed = false;
 #ifdef ENABLE_SERIAL_CONTROL
  public:
   int controlButton(Button button) const;
-  void suppressControlRelease(Button button) const { suppressNextRelease(button); }
+  void suppressControlRelease(Button button) const;
 #endif
 };

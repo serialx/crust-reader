@@ -307,11 +307,11 @@ def qualify(work, routes, functions, blocks, edge):
         blocks,
         functions,
         CONTEXT + "upload",
-        {5: methods + "cancel", 7: methods + "send_ws"},
+        {5: methods + "cancel", 6: methods + "send_ws"},
     )
     indirect("xp_web_upload", methods + "cancel", "transfer", 5)
     transfer = "<xp_ffi::web::Transfer>::"
-    indirect(transfer + "ws_send", methods + "send_ws", "transfer", 7)
+    indirect(transfer + "ws_send", methods + "send_ws", "transfer", 6)
     file = "<xp_ffi::web::Request>::file"
     for caller in (file, transfer + "remove_upload"):
         indirect(caller, file_io, "files", 5)

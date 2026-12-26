@@ -150,7 +150,7 @@ def transformed_fixture():
                            '  bool wasPressed(Button b) { return pressEdges & (1u << int(b)); }\n'
                            '  bool wasLongPressed(Button, unsigned) { std::abort(); }\n'
                            '  bool isPressed(Button b) {')
-    native = (ROOT / 'src/activities/reader/RustEpubResources.cpp').read_text()
+    native = (ROOT / 'test/runtime_input/parent/input_button.inc').read_text()
     decoder = definition(native, 'MappedInputManager::Button inputButton(')
     fixture = replace_once(fixture, '// OVERLAY_METHODS', decoder + '\n// OVERLAY_METHODS')
     fixture = replace_once(fixture, '// OVERLAY_METHODS', (HERE / 'overlay_input_session_rust.inc').read_text())
@@ -192,7 +192,7 @@ def freeze_original():
 def physical_fixture(fixture):
     source = fixture.split('int main() {', 1)[0]
     input_header = (ROOT / 'src/MappedInputManager.h').read_text()
-    mapped = (ROOT / 'src/MappedInputManager.cpp').read_text()
+    mapped = (ROOT / 'test/runtime_input/parent/MappedInputManager.cpp').read_text()
     gfx = (ROOT / 'lib/GfxRenderer/GfxRenderer.cpp').read_text()
     support = (HERE / 'overlay_input_physical.h').read_text()
     for marker, declaration in (
@@ -241,7 +241,7 @@ def rust_mutants(original):
         r'self\.held_button\(HeldButton::Up\)\s*\|\|\s*self\.held_button\(HeldButton::Left\)',
         'self.held_button(HeldButton::Left) || self.held_button(HeldButton::Up)')
     yield 'press-edge-instead-of-held', replace_once(original,
-        'unsafe { (self.leaves.input_pressed)(button as u32) != 0 }',
+        'unsafe { self.leaves.held_index(button as u32) }',
         'let mask = match button { HeldButton::Left => LEFT, HeldButton::Right => RIGHT, '
         'HeldButton::Up => UP, HeldButton::Down => DOWN }; '
         'self.mapped_button(mask, ButtonQuery::Press, 0)')
@@ -282,7 +282,7 @@ def main():
                                          'overlay_input_physical.h', 'overlay_input_physical_frames.cpp'))
     paths.extend(ROOT / path for path in ('src/MappedInputManager.h', 'src/activities/reader/ReaderUtils.h',
                                           'src/activities/reader/RustEpubResources.cpp',
-                                          'src/MappedInputManager.cpp', 'lib/hal/HalGPIO.h',
+                                          'test/runtime_input/parent/MappedInputManager.cpp', 'lib/hal/HalGPIO.h',
                                           'lib/GfxRenderer/GfxRenderer.h', 'lib/GfxRenderer/GfxRenderer.cpp',
                                           'freeink-sdk/libs/ui/FreeInkUI/include/FreeInkUICore.h',
                                           'src/util/ButtonNavigator.cpp',

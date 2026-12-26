@@ -356,26 +356,31 @@ extern "C" void xp_mode_scene_error(bool invalid) { XP_NETWORK_MODES_PHYSICAL.sc
 // Wi-Fi App fixtures provide their own table; unrelated suites must not enter it.
 extern "C" __attribute__((weak)) void* xp_wifi_mutex_create() { std::abort(); }
 extern "C" __attribute__((weak)) void xp_wifi_mutex_destroy(void*) { std::abort(); }
-extern "C" __attribute__((weak))
-const XpWifiPhysical XP_WIFI_PHYSICAL = {[](void*, uint8_t) { std::abort(); },
-                                         [](void*, XpUiWifiLayout*) { std::abort(); },
-                                         [](uint8_t*) -> int32_t { std::abort(); },
-                                         [] { std::abort(); },
-                                         [] { std::abort(); },
-                                         [] { std::abort(); },
-                                         []() -> int32_t { std::abort(); },
-                                         [](uint32_t, char*) { std::abort(); },
-                                         [](uint32_t) -> int32_t { std::abort(); },
-                                         [](uint32_t) -> uint8_t { std::abort(); },
-                                         [] { std::abort(); },
-                                         [](const char*, const char*, uint8_t) { std::abort(); },
-                                         []() -> int32_t { std::abort(); },
-                                         [](char*) { std::abort(); },
-                                         [] { std::abort(); },
-                                         []() -> uint8_t { std::abort(); },
-                                         []() -> uint8_t { std::abort(); },
-                                         [] { std::abort(); },
-                                         [](XpWifiDiagnostic, XpAppText, uint32_t) { std::abort(); }};
+extern "C" __attribute__((weak)) const XpWifiPhysical XP_WIFI_PHYSICAL = {
+    [](void*, uint8_t) { std::abort(); },
+    [](void*, XpUiWifiLayout*) { std::abort(); },
+    [](uint8_t*) -> int32_t { std::abort(); },
+    [] { std::abort(); },
+    [] { std::abort(); },
+    [] { std::abort(); },
+    []() -> int32_t { std::abort(); },
+    [](uint32_t, char*) { std::abort(); },
+    [](uint32_t) -> int32_t { std::abort(); },
+    [](uint32_t) -> uint8_t { std::abort(); },
+    [] { std::abort(); },
+    [](const char*, const char*, uint8_t) { std::abort(); },
+    []() -> int32_t { std::abort(); },
+    [](char*) { std::abort(); },
+#ifndef ARDUINO
+    [] { std::abort(); },
+#endif
+    []() -> uint8_t { std::abort(); },
+    []() -> uint8_t { std::abort(); },
+    [] { std::abort(); },
+#ifndef ARDUINO
+    [](XpWifiDiagnostic, XpAppText, uint32_t) { std::abort(); },
+#endif
+};
 
 #include <xp_settings_shell.h>
 extern "C" {
@@ -814,21 +819,19 @@ __attribute__((weak)) int xp_store_decode_base64(uint8_t* dst, size_t cap, size_
 extern "C" {
 __attribute__((weak)) void xp_store_acquire(PersistableStoreBase*) { std::abort(); }
 __attribute__((weak)) bool xp_store_release(PersistableStoreBase*, bool) { std::abort(); }
-__attribute__((weak)) void xp_store_tokens_lock(bool) { std::abort(); }
-__attribute__((weak)) size_t xp_store_tokens_count() { std::abort(); }
-__attribute__((weak)) XpStoreBytes xp_store_tokens_field(size_t, uint32_t) { std::abort(); }
-__attribute__((weak)) void xp_store_tokens_set(void*, size_t, uint32_t, XpStoreBytes) { std::abort(); }
-__attribute__((weak)) void xp_store_tokens_init(void*) { std::abort(); }
-__attribute__((weak)) void xp_store_tokens_destroy(void*) { std::abort(); }
-__attribute__((weak)) void xp_store_tokens_clear() { std::abort(); }
-__attribute__((weak)) void xp_store_tokens_reserve(size_t) { std::abort(); }
-__attribute__((weak)) void xp_store_tokens_erase(size_t) { std::abort(); }
-__attribute__((weak)) void xp_store_tokens_append(void*) { std::abort(); }
-__attribute__((weak)) void xp_passphrases_lock(bool) { std::abort(); }
-__attribute__((weak)) size_t xp_passphrases_count() { std::abort(); }
-__attribute__((weak)) XpStoreBytes xp_passphrases_field(size_t, uint32_t) { std::abort(); }
-__attribute__((weak)) void xp_passphrases_put(size_t, XpStoreBytes, XpStoreBytes) { std::abort(); }
-__attribute__((weak)) void xp_passphrases_erase(size_t) { std::abort(); }
+__attribute__((weak)) size_t XP_SERVER_LEN = 0;
+__attribute__((weak)) void xp_credential_lock(uint32_t, bool) { std::abort(); }
+__attribute__((weak)) void xp_credential_loaded(uint32_t, size_t, bool) { std::abort(); }
+__attribute__((weak)) XpStoreBytes xp_credential_encoded(void*, void*, bool) { std::abort(); }
+__attribute__((weak)) void* xp_strings_grow(void*, size_t, size_t, size_t) { std::abort(); }
+__attribute__((weak)) void xp_strings_clear(void*, size_t, size_t) { std::abort(); }
+__attribute__((weak)) void xp_strings_drop(void*, size_t) { std::abort(); }
+__attribute__((weak)) void xp_strings_init(void*, size_t) { std::abort(); }
+__attribute__((weak)) void xp_strings_move(void*, size_t, void*, size_t) { std::abort(); }
+__attribute__((weak)) void xp_strings_erase(void*, size_t, size_t, size_t) { std::abort(); }
+__attribute__((weak)) void* xp_strings_at(void*, size_t) { std::abort(); }
+__attribute__((weak)) XpStoreBytes xp_strings_read(void*, size_t) { std::abort(); }
+__attribute__((weak)) void xp_strings_assign(void*, size_t, XpStoreBytes) { std::abort(); }
 __attribute__((weak)) bool xp_store_exists(const char* path) {
   return recentDocument ? XP_RECENT_STORAGE.exists(reinterpret_cast<const uint8_t*>(path)) : XP_WIFI_STORAGE.exists();
 }
@@ -839,19 +842,7 @@ __attribute__((weak)) bool xp_store_write(const char*, void* p) {
   return (recentDocument ? XP_RECENT_STORAGE.write : XP_WIFI_STORAGE.write)(p);
 }
 __attribute__((weak)) void xp_store_log(uint32_t, const char*, int32_t) { std::abort(); }
-__attribute__((weak)) void xp_servers_decoded(bool) { std::abort(); }
-__attribute__((weak)) bool xp_servers_writable() { std::abort(); }
-__attribute__((weak)) void xp_servers_lock(bool) { std::abort(); }
-__attribute__((weak)) void xp_servers_init(void*) { std::abort(); }
-__attribute__((weak)) void xp_servers_destroy(void*) { std::abort(); }
-__attribute__((weak)) void xp_servers_set(void*, size_t, uint32_t, XpStoreBytes) { std::abort(); }
-__attribute__((weak)) void xp_servers_clear() { std::abort(); }
-__attribute__((weak)) void xp_servers_reserve(size_t) { std::abort(); }
-__attribute__((weak)) void xp_servers_append(void*) { std::abort(); }
-__attribute__((weak)) void xp_servers_erase(size_t) { std::abort(); }
 __attribute__((weak)) void xp_servers_resave_failed() { std::abort(); }
-__attribute__((weak)) size_t xp_servers_count() { std::abort(); }
-__attribute__((weak)) XpStoreBytes xp_servers_field(size_t, uint32_t) { std::abort(); }
 __attribute__((weak)) char* xp_servers_folder() { std::abort(); }
 __attribute__((weak)) uint8_t* xp_servers_format() { std::abort(); }
 __attribute__((weak)) void xp_servers_init_visit(void*) { std::abort(); }

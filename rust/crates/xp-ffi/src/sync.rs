@@ -177,14 +177,25 @@ pub unsafe extern "C" fn xp_sync_base_url(input: Span, prefix: *mut u8) -> Span 
     prefix.write(u8::from(http));
     Span::new(url)
 }
-#[no_mangle]
-pub extern "C" fn xp_sync_server_type(v: u8) -> u8 {
-    credentials::server_type(v)
+
+// The SDK constructs seven strings in place and seeds defaults at the old
+// startup load. The binding lives until their destruction at shutdown. An
+// edit can invalidate every borrowed span, never the slots themselves.
+#[repr(C)]
+pub struct SyncRecord {
+    strings: core::mem::MaybeUninit<[[usize; 6]; 7]>,
+    pub(crate) options: [u8; 6],
 }
+pub(crate) static mut ACCOUNT: SyncRecord = SyncRecord {
+    strings: core::mem::MaybeUninit::uninit(),
+    options: [0; 6],
+};
+
 #[no_mangle]
-pub extern "C" fn xp_sync_behavior(v: u8) -> u8 {
-    credentials::behavior(v)
+pub extern "C" fn xp_ko_storage() -> *mut SyncRecord {
+    &raw mut ACCOUNT
 }
+
 pub(crate) mod protocol;
 #[no_mangle]
 pub extern "C" fn xp_ko_login(create: bool) -> u32 {

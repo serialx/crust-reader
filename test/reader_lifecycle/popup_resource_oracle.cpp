@@ -219,7 +219,18 @@ static const char* tr(int) { return "label"; }
 static MappedInputManager physicalInput;
 static MappedInputManager* const mapped = &physicalInput;
 static decltype(XpEpubLeaves::popup_show) showLeaf = /* ACTUAL_SHOW_LEAF */;
-static decltype(XpEpubLeaves::popup_input) inputLeaf = /* ACTUAL_INPUT_LEAF */;
+static decltype(XpEpubLeaves::popup_input) contactLeaf = /* ACTUAL_INPUT_LEAF */;
+static void inputLeaf(void* popup, uint8_t home, XpEpubPopupInput* output) {
+  contactLeaf(popup, home, output);
+  if (output->consumed || !output->active) return;
+  using B = MappedInputManager::Button;
+  auto action = static_cast<HomeButtonAction>(home);
+  const bool previous = mapped->wasPressed(B::NavPrevious, action);
+  const bool next = mapped->wasPressed(B::NavNext, action);
+  const bool confirm = mapped->wasReleased(B::Confirm, action);
+  const bool back = mapped->wasReleased(B::Back, action);
+  contactLeaf(popup, 0x80 | previous | next << 1 | confirm << 2 | back << 3, output);
+}
 static decltype(XpEpubLeaves::popup_active) activeLeaf = /* ACTUAL_ACTIVE_LEAF */;
 static decltype(XpEpubLeaves::popup_dismiss) dismissLeaf = /* ACTUAL_DISMISS_LEAF */;
 

@@ -62,22 +62,30 @@ def compare(old, new):
     return None
 
 
-def run(directory, suite, files, flags, faults, archive):
+def run(directory, suite, files, flags, faults, archive=None):
     old = HERE / 'frozen' / suite
     if suite == 'dict':
         sys.path.insert(0, str(ROOT / 'test/ui_screens'))
         from fixtures import prepare_base
         prepare_base(directory, 'reader-long-definition')
+    else:
+        from reader_sources import observe
+        frozen = {name: (old / name).read_text() for name in files}
+        old = directory / (suite + '-reference')
+        old.mkdir()
+        for name, code in observe(frozen).items():
+            (old / name).write_text(code)
+        files = observe(files)
     current = directory / suite
     current.mkdir()
     for name, code in files.items():
         (current / name).write_text(code)
     for side, source in [('old', old), ('new', current)]:
         binary = directory / side
-        args = [*cxx_command(), '-std=c++20', '-O1', '-UNDEBUG', '-fsanitize=address',
+        args = [*cxx_command(), '-std=c++20', '-O1', '-UNDEBUG', *(['-fsanitize=address'] if suite == 'dict' else []),
                 '-fno-omit-frame-pointer', '-I', source, '-I', HERE / suite,
                 '-I', ROOT / 'rust/crates/xp-ffi/include', HERE / suite / 'Trace.cpp',
-                *registry.build(directory, source, side, archive), *flags, '-o', binary]
+                *(registry.build(directory, source, side, archive) if suite == 'dict' else []), *flags, '-o', binary]
         subprocess.run(args, check=True)
         with (directory / f'{side}.txt').open('wb') as out:
             subprocess.run([binary], stdout=out, check=True, cwd=directory)
@@ -110,16 +118,37 @@ def run(directory, suite, files, flags, faults, archive):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('suite', choices=['dict'])
+    parser.add_argument('suite', choices=['dict', 'reader'])
     parser.add_argument('--archive', type=Path)
     parser.add_argument('--build', type=Path, required=True)
     args = parser.parse_args()
     args.build.mkdir(parents=True, exist_ok=True)
     env = os.environ
     env['TZ'] = 'UTC'
-    env['ASAN_OPTIONS'] = 'detect_leaks=0:max_free_fill_size=262144:free_fill_byte=221:quarantine_size_mb=32'
+    if args.suite == 'dict':
+        env['ASAN_OPTIONS'] = 'detect_leaks=0:max_free_fill_size=262144:free_fill_byte=221:quarantine_size_mb=32'
     with tempfile.TemporaryDirectory(dir=args.build) as tmp:
         directory = Path(tmp)
+        if args.suite == 'reader':
+            import reader_sources
+            if not args.archive:
+                parser.error('reader requires an app-test,sd-font-catalog --archive')
+            sdk = ROOT / 'freeink-sdk/libs/ui/FreeInkUI'
+            run(directory, 'reader', reader_sources.candidate(), [
+                '-I', sdk / 'include', sdk / 'src/FreeInkUI.cpp',
+                *rust_link_flags(str(args.archive))],
+                ['header', 'skip-refresh', 'extra-refresh', 'late-refresh',
+                 'shift', 'viewport', 'early', 'missing-dismiss', 'extra-input'])
+            deps = args.archive.absolute().parent / 'deps'
+            core = max(deps.glob('libxp_core-*.rlib'), key=lambda path: path.stat().st_mtime)
+            parser_lib = directory / 'manifest.a'
+            subprocess.run(['rustc', '--edition=2021', '--crate-type=staticlib', '-Cpanic=abort',
+                            '-Clto=fat', '-Copt-level=1', '-L', f'dependency={deps}',
+                            '--extern', f'xp_core={core}', HERE / 'catalogue/manifest.rs',
+                            '-o', parser_lib], check=True)
+            run(directory, 'catalogue', reader_sources.catalogue_candidate(),
+                ['-I', sdk / 'include', parser_lib],
+                ['all', 'status', 'late-status', 'extra-clear', 'release-order'])
         if args.suite == 'dict':
             archive = args.archive
             if not archive:

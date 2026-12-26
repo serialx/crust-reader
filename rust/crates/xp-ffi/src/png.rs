@@ -8,7 +8,7 @@ use xp_core::{
 type Read = unsafe extern "C" fn(*mut c_void, u32, *mut u8, usize) -> usize;
 #[repr(C)]
 #[derive(Clone, Copy)]
-pub struct Services {
+pub struct Callbacks {
     pub(crate) context: *mut c_void,
     pub(crate) read: Read,
     pub(crate) target: Option<unsafe extern "C" fn(*mut c_void, *mut Target)>,
@@ -17,45 +17,64 @@ pub struct Services {
     pub(crate) size: u32,
     pub(crate) diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, u32, u32, u32, u32)>,
 }
-impl Source for Services {
+// The decoder and writer each mutate their own handle. Both use the callbacks
+// captured at entry, even if the caller replaces its original table.
+struct Services<'a>(&'a Callbacks);
+
+impl Source for Services<'_> {
     fn diagnostic(&mut self, event: Diagnostic, a: u32, b: u32, c: u32, d: u32) {
-        if let Some(callback) = self.diagnostic {
-            unsafe { callback(self.context, event as u32, a, b, c, d) };
+        if let Some(callback) = self.0.diagnostic {
+            // SAFETY: The snapshot and its context live through this synchronous notification.
+            unsafe { callback(self.0.context, event as u32, a, b, c, d) };
         }
     }
     fn read(&mut self, offset: u32, bytes: &mut [u8]) -> usize {
-        unsafe { (self.read)(self.context, offset, bytes.as_mut_ptr(), bytes.len()) }
+        let io = self.0;
+        // SAFETY: The callback writes at most the length of this exclusive slice.
+        unsafe { (io.read)(io.context, offset, bytes.as_mut_ptr(), bytes.len()) }
     }
     fn progress(&mut self) {
-        unsafe { (self.progress)(self.context) };
+        // SAFETY: The context remains live until decoding returns.
+        unsafe { (self.0.progress)(self.0.context) };
     }
     fn len(&self) -> u32 {
-        self.size
+        self.0.size
     }
 }
-impl ByteSink for Services {
+impl ByteSink for Services<'_> {
     fn image_diagnostic(&mut self, event: image::Diagnostic, a: u32, b: u32, c: u32, d: u32) {
-        if let Some(callback) = self.diagnostic {
-            unsafe { callback(self.context, event as u32, a, b, c, d) };
+        if let Some(callback) = self.0.diagnostic {
+            // SAFETY: The snapshot and its context live through this synchronous notification.
+            unsafe { callback(self.0.context, event as u32, a, b, c, d) };
         }
     }
     fn open(&mut self) -> bool {
-        unsafe { (self.write)(self.context, 0, ptr::null(), 0) }
+        let io = self.0;
+        // SAFETY: Open takes no payload and uses the live context.
+        unsafe { (io.write)(io.context, 0, ptr::null(), 0) }
     }
     fn write(&mut self, bytes: &[u8]) -> bool {
-        unsafe { (self.write)(self.context, 1, bytes.as_ptr(), bytes.len()) }
+        let io = self.0;
+        // SAFETY: Write borrows the slice only for the duration of this call.
+        unsafe { (io.write)(io.context, 1, bytes.as_ptr(), bytes.len()) }
     }
     fn close(&mut self) -> bool {
-        unsafe { (self.write)(self.context, 2, ptr::null(), 0) }
+        let io = self.0;
+        // SAFETY: Close takes no payload and uses the live context.
+        unsafe { (io.write)(io.context, 2, ptr::null(), 0) }
     }
     fn abort(&mut self) {
+        let io = self.0;
+        // SAFETY: Abort takes no payload and uses the live context.
         unsafe {
-            (self.write)(self.context, 3, ptr::null(), 0);
+            (io.write)(io.context, 3, ptr::null(), 0);
         }
     }
 }
 // SAFETY: xp_png_render requires callbacks to lend exclusive target memory.
-unsafe impl Sink for Services {
+unsafe impl Sink for Services<'_> {
+    // The viewer stack audit binds the target callback at each pipeline call site.
+    #[inline(always)]
     fn target(&mut self) -> Target {
         let mut target = Target {
             data: ptr::null_mut(),
@@ -69,13 +88,14 @@ unsafe impl Sink for Services {
             orientation: 0,
             absolute: 0,
         };
-        if let Some(callback) = self.target {
-            unsafe { callback(self.context, &mut target) };
+        if let Some(callback) = self.0.target {
+            // SAFETY: The callback fills this target and lends its buffer exclusively.
+            unsafe { callback(self.0.context, &mut target) };
         }
         target
     }
 }
-impl bmp::Output for Services {
+impl bmp::Output for Services<'_> {
     fn diagnostic(&mut self, event: Diagnostic, a: u32, b: u32, c: u32, d: u32) {
         Source::diagnostic(self, event, a, b, c, d);
     }
@@ -83,7 +103,7 @@ impl bmp::Output for Services {
         ByteSink::write(self, bytes)
     }
     fn yield_rows(&mut self) {
-        unsafe { (self.progress)(self.context) };
+        self.progress();
     }
 }
 
@@ -133,18 +153,24 @@ pub unsafe extern "C" fn xp_png_dimensions(
 /// cannot reenter. Target lends exclusive writable storage; IO preserves its loan.
 #[no_mangle]
 pub unsafe extern "C" fn xp_png_render(
-    services: *const Services,
+    services: *const Callbacks,
     config: *const image::Config,
     cache: bool,
 ) -> bool {
     if services.is_null() || config.is_null() {
         return false;
     }
-    if (*services).target.is_none() {
+    let snapshot = *services;
+    if snapshot.target.is_none() {
         return false;
     }
-    let mut sink = *services;
-    render(*services, *config, cache, &mut sink).is_ok()
+    render(
+        Services(&snapshot),
+        *config,
+        cache,
+        &mut Services(&snapshot),
+    )
+    .is_ok()
 }
 
 /// The result of xp_png_overlay. Zero is success.
@@ -157,7 +183,7 @@ pub enum Fault {
 }
 
 unsafe fn render(
-    mut input: Services,
+    mut input: Services<'_>,
     config: image::Config,
     cache: bool,
     sink: &mut impl Sink,
@@ -234,7 +260,7 @@ unsafe fn render(
 #[inline(never)]
 fn decode_rows(
     decoder: &mut png::Decoder,
-    input: &mut Services,
+    input: &mut Services<'_>,
     output: &mut dyn FnMut(image::Row<'_>, usize) -> bool,
 ) -> bool {
     decoder.decode(input, output)
@@ -245,8 +271,8 @@ pub(crate) mod overlay {
     use super::*;
 
     type Row = unsafe extern "C" fn(*mut c_void, i32) -> *mut u8;
-    struct Packed {
-        io: Services,
+    struct Packed<'a> {
+        io: Services<'a>,
         owner: *mut c_void,
         row: Row,
         coverage: Option<Row>,
@@ -255,7 +281,7 @@ pub(crate) mod overlay {
         height: i32,
         failed: bool,
     }
-    impl ByteSink for Packed {
+    impl ByteSink for Packed<'_> {
         fn image_diagnostic(&mut self, event: image::Diagnostic, a: u32, b: u32, c: u32, d: u32) {
             self.io.image_diagnostic(event, a, b, c, d);
         }
@@ -270,8 +296,8 @@ pub(crate) mod overlay {
         }
         fn abort(&mut self) {}
     }
-    // The cover owns the packed pixels for this synchronous decode. There is no framebuffer target.
-    unsafe impl Sink for Packed {
+    // SAFETY: The cover owns the packed pixels for this synchronous decode. There is no framebuffer target.
+    unsafe impl Sink for Packed<'_> {
         fn target(&mut self) -> Target {
             self.io.target()
         }
@@ -305,7 +331,7 @@ pub(crate) mod overlay {
     /// Levels use two bits per pixel and optional coverage uses one.
     #[no_mangle]
     pub unsafe extern "C" fn xp_png_overlay(
-        services: *const Services,
+        services: *const Callbacks,
         config: *const image::Config,
         owner: *mut c_void,
         row: Option<Row>,
@@ -321,8 +347,9 @@ pub(crate) mod overlay {
         {
             return Fault::Data;
         }
+        let snapshot = *io;
         let mut dest = Packed {
-            io: *io,
+            io: Services(&snapshot),
             owner,
             row,
             coverage,
@@ -331,7 +358,7 @@ pub(crate) mod overlay {
             stride: (config.screen_width as usize).div_ceil(4),
             failed: false,
         };
-        let drawn = render(*io, *config, false, &mut dest);
+        let drawn = render(Services(&snapshot), *config, false, &mut dest);
         if dest.failed {
             return Fault::Memory;
         }
@@ -350,7 +377,7 @@ pub extern "C" fn xp_png_scratch_size() -> usize {
 /// writable, aligned storage of xp_png_scratch_size bytes until this call returns.
 #[no_mangle]
 pub unsafe extern "C" fn xp_png_bmp(
-    services: *const Services,
+    services: *const Callbacks,
     config: *const bmp::Config,
     scratch: *mut u8,
     scratch_len: usize,
@@ -368,13 +395,14 @@ pub unsafe extern "C" fn xp_png_bmp(
 }
 
 pub(crate) fn to_bmp(
-    services: &Services,
+    services: &Callbacks,
     config: &bmp::Config,
     scratch: Option<&mut [u8]>,
     scratch_len: usize,
 ) -> bool {
-    let mut source = *services;
-    let mut output = *services;
+    let snapshot = *services;
+    let mut source = Services(&snapshot);
+    let mut output = Services(&snapshot);
     let Some(info) = png::info(&mut source, Mode::Bmp) else {
         return false;
     };

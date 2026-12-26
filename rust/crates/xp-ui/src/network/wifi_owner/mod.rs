@@ -43,6 +43,10 @@ pub trait Credentials {
 /// entry prepares its frame. Callbacks retain no loans and never render recursively.
 /// The returned owner allocation uses the global allocator.
 pub unsafe trait Host {
+    #[cfg(target_os = "none")]
+    fn diagnostic(event: Diagnostic, text: Bytes, bytes: u32);
+    #[cfg(target_os = "none")]
+    fn connected_diagnostic();
     fn clock_synced() -> bool;
     fn mark_clock_synced();
     fn save_settings();
@@ -293,7 +297,12 @@ impl<H: Host> Wifi<H> {
         RenderGuard(&self.host, self.host.render_lock())
     }
     fn diagnostic(&self, event: Diagnostic, text: Bytes, bytes: u32) {
-        unsafe { (self.physical().diagnostic)(event, text, bytes) };
+        #[cfg(target_os = "none")]
+        H::diagnostic(event, text, bytes);
+        #[cfg(not(target_os = "none"))]
+        unsafe {
+            (self.physical().diagnostic)(event, text, bytes)
+        };
     }
     fn allocation_error(&self, error: StorageError, scene: bool) {
         match error {

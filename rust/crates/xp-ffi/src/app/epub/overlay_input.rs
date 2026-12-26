@@ -18,7 +18,7 @@ enum HeldButton {
 
 impl EpubSession {
     fn held_button(&self, button: HeldButton) -> bool {
-        unsafe { (self.leaves.input_pressed)(button as u32) != 0 }
+        unsafe { self.leaves.held_index(button as u32) }
     }
 
     pub(super) fn mapped_button(&self, button: u32, query: ButtonQuery, threshold: u32) -> bool {

@@ -37,7 +37,6 @@ struct Physical {
     destroy: unsafe extern "C" fn(*mut c_void),
     metadata: unsafe extern "C" fn() -> bool,
     enter: unsafe extern "C" fn(i16) -> bool,
-    held: unsafe extern "C" fn() -> u8,
     show: unsafe extern "C" fn(*mut c_void, *const u8, *const u8, *const *const u8, i32, *mut i32),
     layout: unsafe extern "C" fn(*mut Layout),
     position: unsafe extern "C" fn(*mut u8, *const u8, i32, i32),
@@ -148,10 +147,12 @@ impl Screen {
         });
     }
     fn suppress(&self, entry: bool) {
-        let held = unsafe { (physical().held)() };
+        use application::buttons;
+        let confirm = buttons::held(buttons::CONFIRM);
+        let back = buttons::held(buttons::BACK);
         self.lock().with(|m| {
-            m.state.suppress_confirm = held & 1;
-            m.state.suppress_back = if entry { 0 } else { (held >> 1) & 1 };
+            m.state.suppress_confirm = u8::from(confirm);
+            m.state.suppress_back = u8::from(!entry && back);
         });
     }
     #[inline(never)]
@@ -474,8 +475,7 @@ impl application::Session for Screen {
         }
         let mut lock = self.lock();
         let (ready, failed) = lock.with(|m| (m.hits().is_some(), m.gate.failed()));
-        let gesture =
-            unsafe { (XP_FILES_PHYSICAL.gesture)(!failed, ready, application::home_action()) };
+        let gesture = unsafe { device::gesture(a, !failed, ready) };
         let (mut f, pins) = self.input_facts.get();
         f.touch = gesture.touch.into();
         let update = lock.with(|m| {

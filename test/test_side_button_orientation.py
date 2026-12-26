@@ -1,11 +1,11 @@
-"""Compile production button mapping; run with python3 test/test_side_button_orientation.py."""
+"""Compile the J5D button mapping; run with python3 test/test_side_button_orientation.py."""
 
 from pathlib import Path
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-source = (ROOT / "src/MappedInputManager.cpp").read_text()
+source = (ROOT / "test/runtime_input/parent/MappedInputManager.cpp").read_text()
 mapping = source[source.index("bool MappedInputManager::isNavDirectionSwapped()"):
                  source.index("namespace {", source.index("bool MappedInputManager::mapButton("))]
 mapping += source[source.index("MappedInputManager::Labels MappedInputManager::mapLabels("):
@@ -140,6 +140,6 @@ with tempfile.TemporaryDirectory() as directory:
     (tmp / "HalGPIO.h").write_text(stub)
     (tmp / "orientation.cpp").write_text(harness)
     subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror", "-I" + directory,
-                    "-I" + str(ROOT / "src"), "-I" + str(ROOT / "rust/crates/xp-ffi/include"), "-I" + str(ROOT / "freeink-sdk/libs/ui/FreeInkUI/include"), str(tmp / "orientation.cpp"), "-o", str(tmp / "orientation")], check=True)
+                    "-I" + str(ROOT / "test/runtime_input/parent"), "-I" + str(ROOT / "src"), "-I" + str(ROOT / "rust/crates/xp-ffi/include"), "-I" + str(ROOT / "freeink-sdk/libs/ui/FreeInkUI/include"), str(tmp / "orientation.cpp"), "-o", str(tmp / "orientation")], check=True)
     subprocess.run([str(tmp / "orientation")], check=True)
 print("Passed: 3,360 button mappings and OnePage label order")

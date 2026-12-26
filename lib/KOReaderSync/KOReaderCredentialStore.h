@@ -1,21 +1,18 @@
 #pragma once
+#if !defined(ARDUINO) && !defined(XP_KO_RECORD)
+#include "../../test/sync_credentials/frozen/KOReaderCredentialStore.h"
+#else
 #include <HttpHeader.h>
-#include <PersistableStore.h>
 
 #include <array>
 #include <cstdint>
-#include <string>
+#include <new>
 
 // Document matching method for KOReader sync
 enum class DocumentMatchMethod : uint8_t {
   FILENAME = 0,  // Match by filename (simpler, works across different file sources)
   BINARY = 1,    // Match by partial MD5 of file content (more accurate, but files must be identical)
 };
-
-// Namespace-scope (not a class member) so it's usable as the std::array size
-// in KOReaderCredentialStore's own member declaration, which needs it before
-// the class's public section would otherwise declare it.
-constexpr size_t KOREADER_MAX_CUSTOM_HEADERS = 2;
 
 // How manual "Sync Progress" resolves differences after fetching remote progress.
 enum class KOReaderSyncBehavior : uint8_t {
@@ -30,95 +27,42 @@ enum class KOReaderServerType : uint8_t {
   OTHER = 2,       // Compatible custom servers that accept CrossPoint-style extensions.
 };
 
-/**
- * Singleton class for storing KOReader sync credentials on the SD card.
- * Passwords are XOR-obfuscated with the device's unique hardware MAC address
- * and base64-encoded before writing to JSON (not cryptographically secure,
- * but prevents casual reading and ties credentials to the specific device).
- */
-
-class KOReaderCredentialStore : public PersistableStore<KOReaderCredentialStore> {
- private:
-  std::string username;
-  std::string password;
-  std::string serverUrl;                                            // Custom sync server URL (empty = default)
-  DocumentMatchMethod matchMethod = DocumentMatchMethod::FILENAME;  // Default to filename for compatibility
-  bool sendMetadata = true;                                         // Send document metadata with progress sync
-  bool syncClippings = false;                                       // Opt-in crosspoint-sync extension
-  bool syncOnSleep = false;
-  KOReaderSyncBehavior syncBehavior = KOReaderSyncBehavior::SMART;
-  KOReaderServerType serverType = KOReaderServerType::CROSSPOINT;
-
-  // Fixed-size to avoid vector growth on the settings edit path; an empty
-  // name marks an unused slot.
-  std::array<HttpHeader, KOREADER_MAX_CUSTOM_HEADERS> customHeaders;
-
-  // Private constructor for singleton
-  KOReaderCredentialStore() = default;
-  ~KOReaderCredentialStore() = default;
-
-  friend class PersistableStore<KOReaderCredentialStore>;
-  friend struct KOReaderStorage;
-
- public:
-  static constexpr size_t MAX_CUSTOM_HEADERS = KOREADER_MAX_CUSTOM_HEADERS;
-
-  static const char* getFilePath() { return "/.crosspoint/koreader.json"; }
-  void toJson(const XpStoreJsonOps& doc) const;
-  bool fromJson(const XpStoreJsonOps& doc);
-
-  // Credential management
-  void setCredentials(const std::string& user, const std::string& pass);
-  const std::string& getUsername() const { return username; }
-  const std::string& getPassword() const { return password; }
-
-  // Get MD5 hash of password for API authentication
-  std::string getMd5Password() const;
-
-  // HTTP Basic Authorization header value for servers that check Basic auth
-  std::string getBasicAuthorization() const;
-
-  // Check if credentials are set
-  bool hasCredentials() const;
-
-  // Clear credentials
-  void clearCredentials();
-
-  // Server URL management
-  void setServerUrl(const std::string& url);
-  const std::string& getServerUrl() const { return serverUrl; }
-
-  // Get base URL for API calls (with http:// normalization if no protocol, falls back to default)
-  std::string getBaseUrl() const;
-
-  // Server protocol/capability profile.
-  void setServerType(KOReaderServerType type);
-  KOReaderServerType getServerType() const { return serverType; }
-  bool supportsRichProgress() const { return serverType != KOReaderServerType::KOSYNC; }
-  bool supportsExtendedMetadata() const { return serverType == KOReaderServerType::OTHER; }
-
-  // Document matching method
-  void setMatchMethod(DocumentMatchMethod method);
-  DocumentMatchMethod getMatchMethod() const { return matchMethod; }
-
-  // Send metadata setting
-  void setSendMetadata(bool enabled);
-  bool getSendMetadata() const { return sendMetadata; }
-
-  void setSyncClippings(bool enabled) { syncClippings = enabled; }
-  bool getSyncClippings() const { return syncClippings; }
-
-  void setSyncOnSleep(bool enabled) { syncOnSleep = enabled; }
-  bool getSyncOnSleep() const { return syncOnSleep; }
-
-  // Sync behavior
-  void setSyncBehavior(KOReaderSyncBehavior behavior);
-  KOReaderSyncBehavior getSyncBehavior() const { return syncBehavior; }
-
-  // Custom headers sent with every sync request (index must be < MAX_CUSTOM_HEADERS)
-  void setCustomHeader(size_t index, const std::string& name, const std::string& value);
-  const std::array<HttpHeader, MAX_CUSTOM_HEADERS>& getCustomHeaders() const { return customHeaders; }
+namespace ko {
+struct Text {
+  std::string username, password, serverUrl;
+  std::array<HttpHeader, 2> headers;
 };
+static_assert(sizeof(Text) <= 42 * sizeof(uintptr_t) && alignof(Text) <= alignof(uintptr_t));
+// Layout of the startup loan from xp_ffi::sync::SyncRecord. The binding
+// points at Rust storage throughout the SDK strings' lifetime.
+struct AccountSlots {
+  alignas(uintptr_t) unsigned char slots[42 * sizeof(uintptr_t)];
+  uint8_t options[6] = {0, 0, 1, 0, 1, 0};
+};
+extern AccountSlots* binding;
+inline Text& text() { return *std::launder(reinterpret_cast<Text*>(binding->slots)); }
 
-// Helper macro to access credential store
-#define KOREADER_STORE KOReaderCredentialStore::getInstance()
+// Stateless SDK view. No values survive a read or an edit here.
+struct View {
+  static const std::string& getUsername() { return text().username; }
+  static const std::string& getPassword() { return text().password; }
+  static const std::string& getServerUrl() { return text().serverUrl; }
+  static const auto& getCustomHeaders() { return text().headers; }
+  static bool hasCredentials() { return !getUsername().empty() && !getPassword().empty(); }
+  static KOReaderServerType getServerType() { return static_cast<KOReaderServerType>(binding->options[0]); }
+  static bool supportsRichProgress() { return getServerType() != KOReaderServerType::KOSYNC; }
+  static bool supportsExtendedMetadata() { return getServerType() == KOReaderServerType::OTHER; }
+  static DocumentMatchMethod getMatchMethod() { return static_cast<DocumentMatchMethod>(binding->options[1]); }
+  static KOReaderSyncBehavior getSyncBehavior() { return static_cast<KOReaderSyncBehavior>(binding->options[4]); }
+  static bool getSendMetadata() { return binding->options[2]; }
+  static bool getSyncClippings() { return binding->options[3]; }
+  static bool getSyncOnSleep() { return binding->options[5]; }
+  static std::string getMd5Password();
+  static std::string getBasicAuthorization();
+  static std::string getBaseUrl();
+};
+void load();
+}  // namespace ko
+#define KOREADER_STORE \
+  ko::View {}
+#endif

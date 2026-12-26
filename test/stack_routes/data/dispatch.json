@@ -1635,7 +1635,6 @@
   "xp_ffi::http_transfer::transfer::catalog_entry": {
     "source": "rust/crates/xp-ffi/src/http_transfer/text.rs:150",
     "targets": [
-      "httptransfer::(anonymous namespace)::diagnostic(XpHttpDiagnostic, XpHttpBytes, XpHttpBytes, unsigned int, unsigned int)",
       "httptransfer::(anonymous namespace)::send(void*, char const*, XpHttpBytes, XpHttpAttemptCallbacks const*, XpHttpResponseFacts*)"
     ]
   },
@@ -1653,7 +1652,6 @@
   "xp_ffi::http_transfer::transfer::common_entry": {
     "source": "rust/crates/xp-ffi/src/http_transfer/transfer.rs:668",
     "targets": [
-      "httptransfer::(anonymous namespace)::diagnostic(XpHttpDiagnostic, XpHttpBytes, XpHttpBytes, unsigned int, unsigned int)",
       "httptransfer::(anonymous namespace)::send(void*, char const*, XpHttpBytes, XpHttpAttemptCallbacks const*, XpHttpResponseFacts*)"
     ]
   },

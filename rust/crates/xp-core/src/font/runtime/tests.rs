@@ -215,20 +215,25 @@ fn request(text: &CStr, styles: u8, accumulate: bool) -> Prewarm<'_> {
 
 #[test]
 fn compact_records_keep_their_address_through_hot_and_prewarmed_reads() {
-    use crate::font::{raw::BuiltinGlyph, Font, GlyphResult};
+    use crate::font::{raw::BuiltinPlanes, Font, GlyphResult};
 
     reset(0);
-    let records = GLYPHS.map(|g| BuiltinGlyph {
-        width: g.width,
-        height: g.height,
-        advance_x: g.advance_x,
-        left: -2,
-        top: -1,
-        data_offset: g.data_offset as u16,
-    });
+    let records = GLYPHS
+        .map(|g| u32::from(g.width) | u32::from(g.height) << 6 | u32::from(g.advance_x) << 12);
+    // Midpoints of the two code intervals using an equiprobable test model.
+    let bytes = [125u8, 110, 255, 128, 0, 255, 253, 182, 124, 182, 128];
+    let planes = BuiltinPlanes {
+        bearings: ptr::NonNull::from(&[-2, -1]),
+        offsets: ptr::NonNull::from(&0),
+        lengths: ptr::NonNull::new([5u8, 6].as_ptr().cast_mut()),
+        model: Some(ptr::NonNull::from(&[[128; 3]; 2304])),
+        stream_bytes: bytes.len() as u32,
+    };
     let font = FontData {
         compact: true,
+        bitmap: bytes.as_ptr(),
         glyph: records.as_ptr().cast(),
+        glyph_to_group: ptr::from_ref(&planes).cast(),
         ..compressed()
     };
     let slot = &font as *const _;
@@ -250,7 +255,7 @@ fn compact_records_keep_their_address_through_hot_and_prewarmed_reads() {
             assert_eq!(record, ptr::addr_of!(records[1]).cast());
             assert_eq!(
                 (g.left, g.top, g.data_length, g.data_offset),
-                (-2, -1, 2, 2)
+                (-2, -1, 2, 0)
             );
             assert_eq!(
                 core::slice::from_raw_parts(o.bitmap(&font, &g, 1, &io), 2),

@@ -10,7 +10,7 @@ reference=ROOT/'test/test_recursive_dictionary.py';context={'__file__':str(refer
 exec(compile(reference.read_text().split('with tempfile.TemporaryDirectory() as directory:',1)[0],str(reference),'exec'),context)
 s=context['harness'].split('int main()',1)[0]
 # Physical geometry is supplied identically to the frozen native bodyArea and Rust query.
-s='#include <variant>\n#include "util/DictionaryBuffer.h"\n'+s
+s='#include <span>\n#include <variant>\n#include "util/DictionaryBuffer.h"\n'+s
 s=s.replace('const std::string& text, char) { return text; }','std::string, char);')
 s=s.replace('Renderer& renderer, const std::string&, uint16_t','Renderer& renderer, std::string_view, uint16_t')
 s=s.replace('  std::string lastQuery;', '''  bool lookup(const char* word, DictionaryBuffer& out, std::string& title, LookupResult* code) {
@@ -25,6 +25,14 @@ s=s.replace('BodyArea bodyArea() const { return {0, 0, 12, 20}; }','BodyArea bod
 s+='\n'+block(context['viewer'],'DictionaryDefinitionActivity::BodyArea DictionaryDefinitionActivity::bodyArea')
 s=s.replace('struct Dictionary {','struct Dictionary {\n  XpDictionaryQuery query(const char* word, DictionaryBuffer* text, std::string* headword) { XpDictionaryQuery r{}; r.dictionary=this; r.text={reinterpret_cast<const uint8_t*>(word),strlen(word)}; r.output=text; r.matched=headword; return r; }\n  bool definitionsAreHtml() const {return false;}')
 h=(ROOT/'src/activities/reader/DefinitionPayload.h').read_text();cpp=(ROOT/'src/activities/reader/DefinitionPayload.cpp').read_text()
+s = s.replace('static Heap getDefaultHeap() { return {available, available}; }',
+              'static inline size_t largest = SIZE_MAX;'
+              'static Heap getDefaultHeap() { return {available, std::min(available, largest)}; }')
+# Give each synthetic HTML page distinguishable stable bytes for repeated band reads.
+s = s.replace('struct Page {', '''struct Page {
+  uint8_t tag = 0;
+  std::span<const uint8_t> sourceBytes() const { return {&tag, 1}; }
+''')
 s = s.replace('struct Settings {', 'struct Settings { float getReaderLineCompression() const { return 1.25f; }')
 s = s.replace('FontCacheManager cache;', 'mutable FontCacheManager cache;')
 s = s.replace('FontCacheManager* getFontCacheManager() {', 'FontCacheManager* getFontCacheManager() const {')
@@ -35,7 +43,13 @@ for signature in ['DefinitionPayload& DefinitionPayload::get(XpDefinitionPayload
  s+='\n'+block(cpp,signature)+(';' if signature.startswith(('struct ', 'const XpDefinitionStorage')) else '')+'\n'
 lookup=(ROOT/'src/activities/reader/RustReaderLookup.cpp').read_text();s+='\nnamespace readerLookup { struct PayloadLookup{Dictionary dictionary;std::string query,headword;DictionaryBuffer definition;}; PayloadLookup& get(XpEpubLookupStorage* p){return *reinterpret_cast<PayloadLookup*>(p);}\n'+block(lookup,'uint8_t payloadLookup')+'\n'+block(lookup,'XpDictionaryQuery xp_reader_payload')+'\n}\nstatic Dictionary dictionary;\n'
 leaf=block((ROOT/'src/activities/reader/RustEpubResources.cpp').read_text(),'[](XpUiDefinitionLayout* out, int32_t x, int32_t y)').replace('const bool headerBackHit','lastQueryX=x;lastQueryY=y;\n        const bool headerBackHit')
-s+=Path(__file__).with_name('payload.cpp.in').read_text().replace('// LAYOUT_LEAF',leaf)
+bindings = (ROOT / 'src/activities/reader/RustEpubResources.cpp').read_text()
+for name in ('payload_commit', 'payload_release', 'headword', 'payload_clear_text', 'page_bytes'):
+    callback = block(bindings, '.child_definition_' + name + ' =').split('=', 1)[1]
+    s += f'\nstatic auto {name} = {callback};\n'
+slots = Path(__file__).with_name('PayloadSlots.inc').read_text()
+s += (Path(__file__).with_name('payload.cpp.in').read_text()
+      .replace('// LAYOUT_LEAF', leaf).replace('// SLOT_CASES', slots))
 source=args.evidence/'payload.cpp';source.write_text(s);binary=args.evidence/'payload'
 owner=args.evidence/'owner.cpp';owner.write_text(context['owner_source']);owner_o=args.evidence/'owner.o'
 commands=[['c++','-std=c++20','-DXP_APP_TEST', '-DXP_SD_FONT_CATALOG', '-I', str(ROOT / 'test/sdfont_legacy/abi'),'-UNDEBUG','-O0','-DXP_FFI_HOST_FAULT_INJECTION','-fsanitize=address,undefined','-I',str(ROOT/'test/reader_lifecycle'),'-I',str(ROOT/'test/ui_runtime'),'-I',str(ROOT/'src/activities'),'-I',str(ROOT/'rust/crates/xp-ffi/include'),'-c',str(owner),'-o',str(owner_o)],['c++','-std=c++20','-DXP_APP_TEST', '-DXP_SD_FONT_CATALOG', '-I', str(ROOT / 'test/sdfont_legacy/abi'),'-UNDEBUG','-O0','-DXP_FFI_HOST_FAULT_INJECTION','-fsanitize=address,undefined','-fno-sanitize-recover=all','-I',str(ROOT/'src'),'-I',str(ROOT/'lib/Memory'),'-I',str(ROOT/'test'),'-I',str(ROOT/'lib/MiniBidi'),'-I',str(ROOT/'lib/Utf8'),'-I',str(ROOT/'test/minibidi_arabic/stubs'),str(source),'-I',str(ROOT/'lib/Epub'),str(ROOT/'test/dictionary_engine/legacy/HtmlToPlainText.cpp'),str(ROOT/'lib/Epub/Epub/htmlEntities.cpp'),str(owner_o),str(ROOT/'lib/MiniBidi/RustBidi.cpp'),str(ROOT/'lib/Utf8/Utf8.cpp'),*rust_link_flags(args.archive),'-o',str(binary)],[str(binary)]]

@@ -230,11 +230,6 @@ pub unsafe extern "C" fn xp_ui_reader_back(
     };
     input::back(*services, short_browser != 0)
 }
-#[no_mangle]
-#[inline(never)]
-pub extern "C" fn xp_ui_reader_gesture(gesture: u8) -> u8 {
-    input::gesture(gesture)
-}
 /// # Safety
 /// Non-null state points to an exclusively borrowed valid ListState for this call.
 // Retired native ABI, retained only for historical host oracles.

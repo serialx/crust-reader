@@ -14,7 +14,6 @@ struct XpOpdsBrowser {
   const char* unlock_url;
   const char* enroll_url;
   const char* release_key;
-  void (*log)(uint32_t, const char*, const char*, int32_t);
 };
 
 extern "C" const XpOpdsBrowser XP_OPDS_BROWSER;

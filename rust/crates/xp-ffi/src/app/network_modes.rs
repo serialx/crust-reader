@@ -139,6 +139,8 @@ impl Resources for Labels<'_> {
     }
 }
 
+#[cfg(target_os = "none")]
+use crate::net_log::{scene_error as xp_mode_scene_error, scroll as xp_mode_scroll};
 #[cfg(test)]
 use tests::{xp_mode_fixture_layout, xp_mode_fixture_rows, xp_mode_scene_error, xp_mode_scroll};
 
@@ -146,7 +148,9 @@ use tests::{xp_mode_fixture_layout, xp_mode_fixture_rows, xp_mode_scene_error, x
 unsafe extern "C" {
     #[cfg(not(feature = "app-test"))]
     static XP_MODE_ICONS: [*const u8; 5];
+    #[cfg(not(target_os = "none"))]
     safe fn xp_mode_scroll(delta: i32, count: u16);
+    #[cfg(not(target_os = "none"))]
     safe fn xp_mode_scene_error(invalid: bool);
     #[cfg(feature = "app-test")]
     fn xp_mode_fixture_rows(object: *mut c_void) -> ModeRows;

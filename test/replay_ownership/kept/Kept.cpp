@@ -272,6 +272,79 @@ static void reentrant(bool rust) {
   reset();
 }
 
+// The activity, the visitor and a detached copy can all have different lifetimes.
+static void replacedDuringCopy(bool rust, bool nextRust) {
+  Screen first(rust, next()), second(nextRust, next());
+  assert(first.open() && second.open());
+  first.keep();
+  DetachedRows before;
+  assert(first.source()->captureDetachedRows(before));
+  struct Visit {
+    Screen& first;
+    Screen& second;
+    DetachedRows& copy;
+  } visit{first, second, before};
+  assert(first.source()->withPresentationRows(
+      [](void* context, PresentationRows& oldRows) {
+        auto& v = *static_cast<Visit*>(context);
+        const auto* old = v.first.source();
+        v.second.keep();
+        v.first.close();
+        assert(!v.first.dead());
+        renderer.forgetPresentation(old);
+        assert(renderer.displayedSource() == v.second.source());
+        assert(v.copy.prepare());
+        // A nested visitor cancels the new screen. The outer rows must survive.
+        assert(v.second.source()->withPresentationRows(
+            [](void* context, PresentationRows& newRows) {
+              auto& v = *static_cast<Visit*>(context);
+              renderer.forgetPresentation(v.second.source());
+              assert(v.second.release());
+              v.second.close();
+              uint8_t bytes[residentpanel::maxStride]{};
+              assert(!v.second.dead() && newRows.paintRows(bytes, 4, 1));
+              assert(bytes[0] == v.second.number);
+            },
+            context));
+        assert(v.second.dead() && !v.first.dead() && !renderer.displayedSource());
+        uint8_t bytes[2 * residentpanel::maxStride]{};
+        assert(oldRows.paintRows(bytes, 5, 2));
+        assert(!memcmp(bytes, v.copy.band(5, 2), 2 * residentpanel::stride()));
+      },
+      &visit));
+  assert(first.dead() && !liveOrigins);
+  xp_native_source_publish(&other);
+  DetachedRows after(std::move(before));
+  assert(!before && after.band(0, 1)[0] == first.number);
+  after.reset();
+  assert(renderer.displayedSource() == &other);
+  reset();
+}
+
+static void stalePopup(bool rust) {
+  Screen screen(rust, next());
+  assert(screen.open());
+  screen.keep();
+  assert(popup());
+  auto* stale = OwnedPresentation::from(renderer.displayedSource());
+  assert(stale && stale->isOverlay());
+  stale->retain();
+  layer_clear();
+  assert(popup());
+  DetachedRows white;
+  assert(renderer.displayedSource()->captureDetachedRows(white));
+  xp_native_source_publish(&other);
+  renderer.forgetPresentation(stale);
+  stale->release();
+  screen.close();
+  assert(!screen.dead() && white.prepare());
+  assert(white.band(0, 1)[0] == 0);  // White plus one message in the synthetic painter.
+  white.reset();
+  assert(screen.dead());
+  assert(renderer.displayedSource() == &other);
+  reset();
+}
+
 static void turned() {
   Screen kept(false, next());
   renderer.angle = expectedAngle = GfxRenderer::Landscape;
@@ -359,7 +432,9 @@ int main() {
   for (bool rust : {false, true}) {
     keepAndRelease(rust);
     reentrant(rust);
+    stalePopup(rust);
     for (bool second : {false, true}) {
+      replacedDuringCopy(rust, second);
       wrongOwner(rust, second);
       covered(rust, second);
       refusedOwner(rust, second);
@@ -369,5 +444,5 @@ int main() {
   refusedOptions();
   turned();
   orders();
-  puts("Kept screens of C++ and Rust: 9 groups passed");
+  puts("Kept screens of C++ and Rust: 11 groups passed");
 }

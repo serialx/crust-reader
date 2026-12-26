@@ -165,8 +165,10 @@ class GateTests(unittest.TestCase):
         pio.write_text('#!/bin/sh\necho direct_cache_hit >> "$CCACHE_STATSLOG"\n'
                        'case "$*" in *x4pro*) echo cache_miss >> "$CCACHE_STATSLOG"; exit 9;; esac\n')
         pio.chmod(0o755)
-        result, _ = self.invoke("--stages", "boards", "--boards", "sticky", "x4pro",
-                                "--cores", self.root / "cores", path=path)
+        # Keep the fake pio counts out of the host stage that runs these tests.
+        with patch.dict(os.environ, CCACHE_STATSLOG=str(self.root / "fake-ccache.log")):
+            result, _ = self.invoke("--stages", "boards", "--boards", "sticky", "x4pro",
+                                    "--cores", self.root / "cores", path=path)
         self.assertNotEqual(result.returncode, 0)
         table = evidence.read(self.out / "summary.json")["cost"]
         for row in (table, table["stages"][0]):
@@ -184,11 +186,19 @@ class GateTests(unittest.TestCase):
         (self.root / "rust/bin/llvm-nm").write_text("")
         return self.invoke("--stages", "host", path=path)
 
-    def test_host_stage_runs_the_screen_tool_tests(self):
+    def test_host_stage_runs_gate_and_screen_tool_tests(self):
         _, stages = self.host_run("no-failure")
         ran = [c["argv"][2:] for c in stages["host"]["commands"] if c["argv"][:2] == ["python3", "-m"]]
+        self.assertIn(["unittest", "discover", "-s", "test", "-p", "test_gate.py"], ran)
+        self.assertTrue((self.out / "gate-tests.log").is_file())
         self.assertIn(["unittest", "discover", "-s", "test/ui_screens", "-p", "test_*.py"], ran)
         self.assertTrue((self.out / "ui-screens.log").is_file())
+
+    def test_failed_gate_test_fails_the_host_stage(self):
+        result, stages = self.host_run("test_gate.py")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual((stages["host"]["result"], stages["host"]["exit_status"]), ("failed", 9))
+        self.assertEqual((self.out / "gate-tests.log").read_text(), "broken\n")
 
     def test_failed_screen_tool_test_fails_the_host_stage(self):
         result, stages = self.host_run("ui_screens")
@@ -702,19 +712,35 @@ class StoreTests(unittest.TestCase):
         self.write_identity()
         self.assertEqual(self.run_store("--cases", "x3-o0-d0-display"), [])
 
-    def test_no_capture_can_load_a_plugin(self):
+    def assert_no_capture_plugin(self, root):
         """The key omits the wire plugin only while this holds."""
-        capture = (ROOT / "test/ui_screens/capture.py").read_text()
+        capture = (root / "test/ui_screens/capture.py").read_text()
         # QEMU loads a plugin only by this option, eink-qemu only with --trace.
         # The identity names the file, so a user of it must name its key.
         for name in gate_store.harness_files():
             if name.endswith((".py", ".json")):
-                text = (ROOT / name).read_text()
+                text = (root / name).read_text()
                 found = re.findall(r"""wire_plugin|heap_plugin|wire\.so|libheaptrace|['"=]-plugin|--trace\b|trace-start""",
                                    text)
                 self.assertEqual(found, [], name)
         # Each file of the identity that capture.py uses, in full.
         self.assertEqual(set(re.findall(r"identity\[['\"](\w+)['\"]\]", capture)) - {"rom"}, {"cli", "qemu"})
+
+    def test_no_capture_can_load_a_plugin(self):
+        self.assert_no_capture_plugin(ROOT)
+
+    def test_plugin_in_capture_fails_the_guard(self):
+        source = (ROOT / "test/ui_screens/capture.py").read_text()
+        self.capture.write_text(source.replace("--qemu-arg=-trace", "--qemu-arg=-plugin"))
+        with self.assertRaisesRegex(AssertionError, "capture.py"):
+            self.assert_no_capture_plugin(self.tree)
+
+    def test_fault_tools_are_outside_the_capture_store(self):
+        harness = gate_store.harness_files()
+        for tool in ("presentation_faults.py", "screenshot_rows.py"):
+            name = "test/ui_screens/" + tool
+            self.assertNotIn(name, harness)
+            self.assertNotRegex((ROOT / name).read_text(), r"\b(gate_store|receipt_store|receipts)\b")
 
     def test_contract_and_case_are_part_of_the_key(self):
         shared = dict(artifacts={}, harness={})

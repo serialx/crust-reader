@@ -1,20 +1,24 @@
 use super::super::lwip::Network;
 use super::{Page::*, *};
+#[cfg(target_os = "none")]
+use crate::net_log::{life as xp_web_life_log, transport as xp_web_transport_error};
 use lifecycle::Log;
 use wire::session::{Clock, Phase, Session};
 fn log(event: Log) {
-    unsafe { xp_web_life_log(event, 0) }
+    xp_web_life_log(event, 0)
 }
 
 unsafe extern "C" {
-    fn xp_web_life_log(event: Log, value: u32);
+    #[cfg(not(target_os = "none"))]
+    safe fn xp_web_life_log(event: Log, value: u32);
     fn xp_web_hostname() -> *const c_char;
     pub(super) fn xp_web_ip(ap: bool, output: *mut u8) -> usize;
     fn xp_web_radio_mode() -> u32;
     fn xp_web_station_connected() -> bool;
     fn xp_web_wifi_awake();
     fn xp_web_delay(ms: u32);
-    fn xp_web_transport_error(memory: bool);
+    #[cfg(not(target_os = "none"))]
+    safe fn xp_web_transport_error(memory: bool);
 }
 
 impl<S: Sockets> Client for Http<'_, S> {
@@ -156,7 +160,7 @@ impl Service for Handlers {
         }
     }
     fn failure(&mut self, error: wire::Error) {
-        unsafe { xp_web_transport_error(error == wire::Error::Limit) }
+        xp_web_transport_error(error == wire::Error::Limit)
     }
 }
 struct LoopClock;
@@ -165,7 +169,7 @@ impl Clock for LoopClock {
         log(match phase {
             Phase::StartWs => Log::StartWs,
             Phase::WsStarted => Log::WsStarted,
-            Phase::Discovery(ok) => return unsafe { xp_web_life_log(Log::Discovery, ok as u32) },
+            Phase::Discovery(ok) => return xp_web_life_log(Log::Discovery, ok as u32),
             Phase::WsStopping => Log::WsStopping,
             Phase::WsStopped => Log::WsStopped,
             Phase::HttpStopped => Log::AfterStop,
@@ -220,15 +224,11 @@ impl Server {
         let mode = unsafe { xp_web_radio_mode() };
         let Some(ap) = lifecycle::network(mode as usize, || unsafe { xp_web_station_connected() })
         else {
-            unsafe {
-                xp_web_life_log(Log::NoNetwork, mode);
-            }
+            xp_web_life_log(Log::NoNetwork, mode);
             return Err(());
         };
         log(Log::BeforeBegin);
-        unsafe {
-            xp_web_life_log(Log::Network, ap as u32);
-        }
+        xp_web_life_log(Log::Network, ap as u32);
         log(Log::CreateHttp);
         let server = Self::allocate(ap, transfer);
         unsafe {
@@ -241,9 +241,7 @@ impl Server {
         };
         server.session.start(&server.io, ap).map_err(|_| ())?;
         log(Log::Started);
-        unsafe {
-            xp_web_life_log(Log::Addresses, ap as u32);
-        }
+        xp_web_life_log(Log::Addresses, ap as u32);
         log(Log::AfterBegin);
         Ok(server)
     }

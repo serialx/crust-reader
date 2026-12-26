@@ -50,6 +50,36 @@ int main(int argc, char** argv) {
   oracle::dirs = {"/plugins", "/plugins/demo"};
   const std::string dir = "/plugins/demo", queue = dir + "/events.jsonl";
 #ifdef XP_FFI_HOST_FAULT_INJECTION
+  if (c == 60) {
+    // A successful request can still stall when expanding the long toast.
+    file(dir + "/device.json", R"({"events":{"reader.exit":{"request":{"url":"http://127.0.0.1/"},
+      "toast":"Delivered book {event.id}"}}})");
+    pluginevents::refreshSubscriptions();
+    const auto live = xp_test_live_allocations();
+    const std::string line = R"({"e":"reader.exit","id":"test-id","vars":{}})"
+                             "\n";
+    response(200);
+    bool refusedAfterSend = false;
+    for (unsigned count = 0; count < 128; ++count) {
+      oracle::responseIndex = 0;
+      oracle::trace.clear();
+      file(queue, line);
+      xp_test_fail_allocation_after(count);
+      pluginevents::drain(&renderer);
+      xp_test_fail_allocation_after(SIZE_MAX);
+      assert(live == xp_test_live_allocations());
+      const auto draws = std::count(oracle::trace.begin(), oracle::trace.end(), "popup Delivered book test-id");
+      if (!oracle::files.contains(queue)) {
+        assert(refusedAfterSend && oracle::responseIndex == 1 && draws == 1);
+        return 0;
+      }
+      assert(draws == 0);
+      const auto& pending = oracle::files.at(queue);
+      assert(std::string(pending.begin(), pending.end()) == line);
+      if (oracle::responseIndex) refusedAfterSend = true;
+    }
+    return 1;
+  }
   if (c == 59) {
     file(dir + "/device.json", R"({"events":{"reader.exit":{"request":{
       "url":"http://127.0.0.1/{event.id}","headers":{"X-Book":"{event.book}"},"body":"{event.book}"}}}})");

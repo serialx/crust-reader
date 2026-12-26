@@ -51,9 +51,25 @@ extern "C" bool xp_reader_charging() { return gpio.isUsbConnected(); }
 extern "C" void layout(XpEpubStatusFacts* out, uint8_t) { captureStatusLayout(screen, out, nullptr); }
 extern "C" void sample(XpEpubStatusFacts*, uint8_t);
 
+extern "C" void definition_status(XpEpubStatusFacts*);
+
 int main() {
   unsigned detected = 0;
   for (settings = 0; settings < 64; ++settings) {
+    XpEpubStatusFacts header{};
+    header.clock_mode = header.clock_available = settings & 1;
+    header.clock_12h = (settings >> 2) & 1;
+    header.show_battery = 1;
+    auto original = header;
+    trace = 0;
+    parent(&original, XP_EPUB_STATUS_XTC_COMMIT);
+    auto expectedOrder = trace;
+    trace = 0;
+    definition_status(&header);
+    assert(trace == expectedOrder && trace == (header.clock_mode ? 342 : 34));
+    assert(header.battery_percent == original.battery_percent && header.charging == original.charging);
+    assert(!memcmp(header.clock, original.clock, sizeof(header.clock)));
+
     for (uint8_t phase = 0; phase <= XP_EPUB_STATUS_XTC_COMMIT; ++phase) {
       XpEpubStatusFacts expected{};
       layout(&expected, 0);

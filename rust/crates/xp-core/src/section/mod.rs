@@ -708,3 +708,6 @@ mod tests {
         assert_eq!(&output[..5], b" word");
     }
 }
+
+#[cfg(test)]
+mod read_tests;

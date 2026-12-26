@@ -17,7 +17,7 @@ HEADERS = ("BaseTheme.h", "lyra/LyraTheme.h", "lyra/Lyra3CoversTheme.h",
            "roundedraff/RoundedRaffTheme.h")
 
 
-def trace(source, metrics=False):
+def trace(source, metrics=False, family=None):
     theme = source("components/UITheme.cpp")
     with TemporaryDirectory() as temp:
         work = Path(temp)
@@ -48,6 +48,10 @@ def trace(source, metrics=False):
             if stub and not re.search(r"(?:void|Rect) " + stub[2] + r"\(", headers[stub[1]]):
                 continue
             lines.append(line)
+        if family:
+            family(work, source)
+            lines = lines[:lines.index("int main() {")]
+            lines.append((HERE / "ThemeFamily.cpp").read_text())
         if metrics:
             fields = definition(headers["BaseTheme"], "struct ThemeMetrics {")
             members = re.findall(r"^  (int|bool|float) (\w+)", fields, re.M)

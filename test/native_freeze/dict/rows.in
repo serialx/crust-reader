@@ -1,0 +1,56 @@
+// SAFETY(unsafe_code): The host driver lends a live settings record and copies each row before the scan drops.
+#![no_std]
+#![allow(dead_code)]
+use core::ffi::{c_char, CStr};
+@HEAP@
+extern crate self as xp_ui;
+mod dictionary {
+    use core::slice;
+    #[path = "@ABI@"] mod abi;
+    @BYTES@
+    #[path = "../registry.rs"] pub mod registry;
+}
+mod settings {
+    pub mod table {
+        #[path = "@RECORD@"] pub mod record;
+        extern "C" {fn xp_settings_record() -> *mut u8;}
+        pub fn record() -> record::Record { unsafe { record::Record::new(xp_settings_record()) } }
+    }
+}
+mod folders;
+use folders::Folders;
+use settings::table::{record, record::{at, At}};
+fn text(field: At) -> *const c_char { record().field(field).cast() }
+struct Bank { folders: Option<Folders> }
+impl Bank {
+@READ@
+}
+mod selection_render {
+    use crate::dictionary::registry::Registry;
+    use core::ffi::c_void;
+    extern "C" {
+        pub fn xp_selection_directory(p: *mut c_void, out: *mut Registry);
+        pub fn xp_selection_close(p: *mut c_void);
+    }
+}
+
+extern "C" { fn list_row(index: usize, name: *const c_char); }
+#[no_mangle]
+pub unsafe extern "C" fn list_rows(pick: usize) -> i32 {
+    let bank = Bank { folders: Folders::scan() };
+    let Some(folders) = &bank.folders else { return -1 };
+    for i in 0..folders.count() {
+        list_row(i, folders.name(i).as_ptr());
+    }
+    assert_eq!(folders.name(folders.count()), c"");
+    if pick > 0 {
+        record().put_text(at::dictionaryName, 128, folders.name(pick - 1).to_bytes());
+    }
+    let (index, count) = bank.dictionary_value();
+    assert_eq!(count, folders.count()+1);
+    index.into()
+}
+#[no_mangle]
+pub unsafe extern "C" fn clip_available() -> bool {
+@CLIP@
+}

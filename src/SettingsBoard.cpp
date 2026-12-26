@@ -84,10 +84,11 @@ void* xp_settings_folders_new(XpDictionaryRegistry* io) {
   }
   return folders;
 }
-size_t xp_settings_folders_sort(void* folders) {
+size_t xp_settings_folders_count(const void* folders) { return static_cast<const Folders*>(folders)->entries.size(); }
+void xp_settings_folders_swap(void* folders, size_t i, size_t j) {
   auto& entries = static_cast<Folders*>(folders)->entries;
-  DictionaryRegistry::sortByName(entries);
-  return entries.size();
+  entries[i].name.swap(entries[j].name);
+  entries[i].stem.swap(entries[j].stem);
 }
 const char* xp_settings_folder(const void* folders, size_t index) {
   return static_cast<const Folders*>(folders)->entries[index].name.c_str();

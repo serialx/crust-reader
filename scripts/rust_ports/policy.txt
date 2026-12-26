@@ -187,7 +187,8 @@ import xp_settings_record # Address of the first field of the live settings. No 
 import xp_settings_board # Sample the build flags and hardware facts of the settings table. No callbacks.
 import xp_settings_folders_new # Storage and file services for one scan of the dictionary folders. No Rust function is passed in.
 callback xp_settings_folders_new # Writes a native dictionary scan descriptor. No Rust function is passed in.
-import xp_settings_folders_sort # Sort the found names. No callbacks.
+import xp_settings_folders_count # Read the number of owned dictionary rows. No callbacks.
+import xp_settings_folders_swap # Exchange two owned dictionary rows. No callbacks.
 import xp_settings_folder # Borrow a name until the delete call. No callbacks.
 import xp_settings_folders_delete # Free the names. No callbacks.
 import xp_settings_plugins_begin # Native directory services for one plugin scan. No Rust function is passed in.

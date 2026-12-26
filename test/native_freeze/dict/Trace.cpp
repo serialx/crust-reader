@@ -87,6 +87,8 @@ static void folder(const string& root, const string& name, const string& stem) {
   card[path + ".idx"] = "";
   card[path + ".dict"] = "";
 }
+#include "Rows.h"
+
 static void registry() {
   for (string root : {"/dictionaries", "/.dictionaries"}) {
     for (int i = 0; i < 20; ++i) {
@@ -113,6 +115,8 @@ static void registry() {
     dump("name", x.name);
     dump("stem", x.stem);
   }
+  memset(settingsBytes, 0, sizeof(settingsBytes));
+  settingsRows(0);
   for (const char* target : {"duplicate", "ambiguous", "missing", "none", "\xff"}) {
     DictionaryRegistry::Context c;
     string path;
@@ -402,6 +406,17 @@ int main(int argc, char** argv) {
   trial("public", publicDictionary);
   trial("normalize", normalize, true);
   trial("registry", registry);
+  for (int n : {8, 9, 15, 16, 17, 33}) trial(("ties " + std::to_string(n)).c_str(), [n] { ties(n); });
+  trial("delete and rename", changes);
+  trial(
+      "settings partial",
+      [] {
+        memset(settingsBytes, 0, sizeof(settingsBytes));
+        folder("/dictionaries", "first", "one");
+        folder("/.dictionaries", "second", "two");
+        settingsRows(0);
+      },
+      true);
   trial(
       "registry failure",
       [] {

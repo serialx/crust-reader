@@ -137,6 +137,12 @@ class HookReportTests(unittest.TestCase):
             self.assertIn("full check", result.stdout)
         return result.stdout
 
+    def test_preprocess_uses_device_diagnostic_layout(self):
+        args = mock.Mock(source=ROOT, tool_prefix="")
+        with mock.patch.object(ports.subprocess, "check_output", return_value="") as cpp:
+            ports.preprocess(args, {"table": {}, "rustfill": {}})
+        self.assertIn("-DARDUINO=1", cpp.call_args.args[0])
+
     def test_debug_log_imports_follow_flags(self):
         policy = self.root / "policy.txt"
         initial = policy.read_text()

@@ -724,6 +724,7 @@ def preprocess(args, config):
             "-x",
             "c++",
             "-DXP_SD_FONT_CATALOG",
+            "-DARDUINO=1",  # Match the firmware ABI, excluding host diagnostic observers.
             "-DFREEINK_BAND_ONLY=1",  # Every C3 image. See platformio.ini.
             *[
                 part

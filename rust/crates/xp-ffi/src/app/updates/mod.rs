@@ -144,7 +144,7 @@ fn make(app: &'static App, kind: Kind, recovery: bool, fixture: Option<u8>) -> O
 #[no_mangle]
 pub extern "C" fn xp_app_sd_recovery() {
     let a = app().unwrap();
-    a.replace(create(a, Launch::Sd { recovery: true }).unwrap_or_else(|| unsafe { crate::abort() }))
+    a.replace(create(a, Launch::Sd { recovery: true }).unwrap_or_else(|| crate::abort()))
 }
 #[cfg(feature = "ui-oracle")]
 #[no_mangle]

@@ -180,7 +180,7 @@ impl<R: Copy + Eq> Session<R> {
             // Match make_unique on picker allocation failure. Keep the
             // unwinding host probe observable through catch_unwind.
             #[cfg(not(feature = "app-test"))]
-            (None, Launch::PickFirmware) => unsafe { crate::abort() },
+            (None, Launch::PickFirmware) => crate::abort(),
             #[cfg(feature = "app-test")]
             (None, Launch::PickFirmware) => panic!("firmware picker allocation failed"),
         }

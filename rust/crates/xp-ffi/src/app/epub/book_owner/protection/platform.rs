@@ -7,7 +7,8 @@ use alloc::boxed::Box;
 use core::{ffi::c_char, marker::PhantomData};
 
 unsafe extern "C" {
-    fn heap_caps_get_largest_free_block(caps: u32) -> usize;
+    // SAFETY: The heap query reports a size for any capability mask.
+    safe fn heap_caps_get_largest_free_block(caps: u32) -> usize;
     fn xp_content_hash(bytes: *const u8, len: usize) -> u64;
     fn xp_content_open(storage: *mut c_void, path: *const u8) -> bool;
     fn xp_content_close(storage: *mut c_void);
@@ -29,7 +30,7 @@ unsafe extern "C" {
 
 pub(super) fn largest_block() -> usize {
     // SAFETY: MALLOC_CAP_8BIT is a valid capability mask on all reader boards.
-    unsafe { heap_caps_get_largest_free_block(1 << 2) }
+    heap_caps_get_largest_free_block(1 << 2)
 }
 
 pub(super) fn hash(bytes: &[u8]) -> u64 {

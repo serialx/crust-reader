@@ -24,10 +24,11 @@ use xp_core::{
         io::Slot,
     },
 };
-extern "C" {
+unsafe extern "C" {
     fn fiFontMalloc(bytes: usize) -> *mut c_void;
     fn fiFontFree(bytes: *mut c_void);
-    fn abort() -> !;
+    // SAFETY: C abort terminates the process without reading caller state.
+    safe fn abort() -> !;
 }
 #[derive(Clone, Copy)]
 struct Heap;
@@ -39,13 +40,13 @@ unsafe impl Memory for Heap {
         fiFontFree(bytes.as_ptr().cast());
     }
     fn largest_psram(self) -> usize {
-        unsafe { heap_caps_get_largest_free_block(1 << 10) }
+        heap_caps_get_largest_free_block(1 << 10)
     }
     fn largest_internal(self) -> usize {
-        unsafe { heap_caps_get_largest_free_block((1 << 11) | (1 << 2)) }
+        heap_caps_get_largest_free_block((1 << 11) | (1 << 2))
     }
     fn free_internal(self) -> usize {
-        unsafe { heap_caps_get_free_size((1 << 11) | (1 << 2)) }
+        heap_caps_get_free_size((1 << 11) | (1 << 2))
     }
 }
 type Font = Registered<'static, Native, Heap, Evict>;
@@ -59,7 +60,7 @@ impl Pressure for Evict {
         mem::take(&mut self.cleared)
     }
     fn free_default(&mut self) -> usize {
-        unsafe { heap_caps_get_free_size(1 << 12) }
+        heap_caps_get_free_size(1 << 12)
     }
     fn render(&mut self) -> usize {
         unsafe {

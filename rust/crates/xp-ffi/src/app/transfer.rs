@@ -41,7 +41,8 @@ unsafe extern "C" {
     fn xp_web_dns_start() -> *mut c_void;
     fn xp_web_dns_next(server: *mut c_void);
     fn xp_web_dns_stop(server: *mut c_void);
-    fn xp_web_usb_supported() -> bool;
+    // SAFETY: TransferRadio returns a compile-time USB capability.
+    safe fn xp_web_usb_supported() -> bool;
     fn xp_prepare_join_network() -> bool;
     fn xp_web_font_released();
     fn xp_web_activity_log(message: *const core::ffi::c_char, value: u32);

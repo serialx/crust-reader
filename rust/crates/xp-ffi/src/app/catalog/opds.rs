@@ -41,24 +41,24 @@ const SEE_ALL_ID: &[u8] = b"opds:group-self";
 const PAGE_FIRST: i32 = 0;
 const PAGE_LAST: i32 = 3;
 
-extern "C" {
-    fn heap_caps_get_largest_free_block(caps: u32) -> usize;
-    fn heap_caps_get_free_size(caps: u32) -> usize;
+unsafe extern "C" {
+    // SAFETY: The heap query reports a size for any capability mask.
+    safe fn heap_caps_get_largest_free_block(caps: u32) -> usize;
+    // SAFETY: The heap query sums free bytes for any capability mask.
+    safe fn heap_caps_get_free_size(caps: u32) -> usize;
 }
 const MALLOC_CAP_SPIRAM: u32 = 1 << 10;
 const MALLOC_CAP_INTERNAL: u32 = 1 << 11;
 /// ESP.getMaxAllocHeap and ESP.getMaxAllocPsram, as the SDK parser samples.
 fn blocks() -> Blocks {
-    unsafe {
-        Blocks {
-            internal: heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
-            psram: heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
-        }
+    Blocks {
+        internal: heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+        psram: heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
     }
 }
 /// ESP.getFreeHeap.
 fn free_heap() -> usize {
-    unsafe { heap_caps_get_free_size(MALLOC_CAP_INTERNAL) }
+    heap_caps_get_free_size(MALLOC_CAP_INTERNAL)
 }
 
 // The client's status hook has no context. One browser exists at a time;

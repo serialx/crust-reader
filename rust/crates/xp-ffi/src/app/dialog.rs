@@ -613,12 +613,9 @@ pub(super) mod replay {
     #[cfg(test)]
     use xp_ui::{
         ffi::{Buffer, SceneView},
-        utility::{build_scene, Facts},
+        utility::{build_scene, view, Facts, Feedback, Screen, State},
     };
-    use xp_ui::{
-        scene::Error,
-        utility::{view, Feedback, Screen, State, Texts},
-    };
+    use xp_ui::{scene::Error, utility::Texts};
 
     struct Labels<'a> {
         fonts: &'a abi::Resources,
@@ -669,40 +666,23 @@ pub(super) mod replay {
         labels: &[*const u8; 4],
         consume: impl FnOnce(&xp_ui::scene::Scene<'_>) -> R,
     ) -> Option<R> {
-        use xp_ui::{
-            scene::{Arena, Command, Interaction},
-            utility::Layout,
-        };
+        use xp_ui::utility::Layout;
         struct Storage {
             layout: Layout,
-            commands: [Command; 10],
-            hits: [Interaction; 3],
+            arena: frame::Storage,
         }
         let mut storage = crate::app::stable_owner::allocate(|out: *mut Storage| {
             // Every field is plain data and valid when it is zero.
             out.write_bytes(0, 1);
             (*out).layout = Layout::default();
         })?;
-        let Storage {
-            layout,
-            commands,
-            hits,
-        } = &mut *storage;
+        let Storage { layout, arena } = &mut *storage;
         app.resources.sample_utility(layout);
-        let mut arena = Arena::new(commands, &mut [], hits).ok()?;
-        let state = State {
-            kind: Screen::Confirmation as u8,
-            selected,
-            ..State::default()
-        };
         let texts = Labels {
             fonts: app.resources,
             values: &labels.map(|label| label.cast()),
         };
-        let mut fonts = Fonts(app.resources);
-        let feedback = Feedback::default();
-        let (_, refresh) = view(&mut arena, &state, layout, &mut fonts, &texts, feedback).ok()?;
-        Some(consume(&arena.finish(refresh, 1).ok()?))
+        Some(consume(&arena.scene(layout, &texts, selected)?))
     }
 
     pub(in crate::app) mod frame;

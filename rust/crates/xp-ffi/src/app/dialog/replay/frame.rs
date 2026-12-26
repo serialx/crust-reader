@@ -7,13 +7,41 @@ use core::{
 use xp_core::i18n::ids::{STR_CANCEL, STR_CONFIRM};
 use xp_ui::{
     ffi::SceneView,
-    scene::{Arena, Command, Interaction},
+    scene::{Arena, Command, Interaction, Scene},
     utility::{view, Feedback, Layout, Screen, State},
 };
 
-struct Storage {
+pub(super) struct Storage {
     commands: [Command; 10],
     hits: [Interaction; 3],
+}
+
+impl Storage {
+    // The kept delete question stores the layout alongside this arena.
+    // The viewer allocates just the arena, matching the native allocation.
+    pub(super) fn scene(
+        &mut self,
+        layout: &Layout,
+        labels: &Labels<'_>,
+        selected: u8,
+    ) -> Option<Scene<'_>> {
+        let mut arena = Arena::new(&mut self.commands, &mut [], &mut self.hits).ok()?;
+        let state = State {
+            kind: Screen::Confirmation as u8,
+            selected,
+            ..State::default()
+        };
+        let (_, refresh) = view(
+            &mut arena,
+            &state,
+            layout,
+            &mut Fonts(labels.fonts),
+            labels,
+            Feedback::default(),
+        )
+        .ok()?;
+        arena.finish(refresh, 1).ok()
+    }
 }
 
 #[cfg(not(test))]
@@ -50,23 +78,7 @@ pub(in crate::app) fn with_frame<R>(
     let mut layout = Layout::default();
     // SAFETY: the render lock pins the input, theme and font owners.
     unsafe { resources.sample_utility(&mut layout) };
-    let Storage { commands, hits } = &mut *storage;
-    let mut arena = Arena::new(commands, &mut [], hits).ok()?;
-    let state = State {
-        kind: Screen::Confirmation as u8,
-        selected,
-        ..State::default()
-    };
-    let (_, refresh) = view(
-        &mut arena,
-        &state,
-        &layout,
-        &mut Fonts(resources),
-        &labels,
-        Feedback::default(),
-    )
-    .ok()?;
-    let scene = arena.finish(refresh, 1).ok()?;
+    let scene = storage.scene(&layout, &labels, selected)?;
     Some(consume(&scene, &values))
 }
 

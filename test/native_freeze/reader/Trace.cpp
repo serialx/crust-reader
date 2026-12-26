@@ -1,6 +1,7 @@
 #include <FreeInkUICore.h>
 #include <xp_epub_session.h>
 #include <xp_page_paint.h>
+#include <xp_theme_tokens.h>
 #include <xp_ui_dictionary.h>
 #include <xp_ui_home.h>
 #include <xp_ui_koreader.h>
@@ -107,6 +108,8 @@ bool hasTouch() { return touch; }
 }  // namespace BoardConfig
 struct {
   bool icons;
+  // Installation may disagree with the stored choice.
+  uint8_t homeThemeKind() const { return planted("installed") ? 0 : 3; }
   bool showsFileIcons() const { return icons; }
 } GUI;
 struct Fonts {
@@ -138,11 +141,12 @@ struct UITheme {
   }
 };
 struct Tokens {
-  int16_t minTouchSize = 22, rowHeight = 59, listRowGap = 4, listInset = 15, listSidePadding = 18, listRowRadius = 9,
+  int16_t minTouchSize = 22, rowHeight = 59, listRowGap = 4, listInset = 15, listSidePadding = 18,
           listSelectionStyle = 1, spaceXs = 3, spaceSm = 5, spaceMd = 8, spaceLg = 13;
   struct {
     bool bold;
   } bodyText;
+  uint8_t listRowRadius = 9;
 };
 Tokens refreshSharedUiThemeTokens(int body) {
   printf("refresh %d\n", body);

@@ -90,7 +90,12 @@ The reference stays fixed when the candidate moves to Rust.
 * **M** exercises selection, sync and account layouts, Files flags and
   labels, XTC status and chapters, and boot dimensions. Five synthetic
   themes, four orientations and independent touch, icon and extension flags
-  drive the native samplers. The trace includes refresh-only requests and
+  drive the native samplers. The candidate links reader_layout.rs as a
+  host object. The fixture supplies the synthetic scale and list values
+  to the shipping projection and list helper. Match the fixture's stored
+  theme names to the firmware ordinals before the XTC footer switch.
+  A wrong installed kind must change the list gap even if the stored
+  choice is valid. The trace includes refresh-only requests and
   the bytes of each layout field, excluding compiler padding. The faults
   shift a header and skip, repeat or delay a refresh.
 * **P** exercises the EPUB popup leaves, resident option table, selection

@@ -246,10 +246,32 @@ extern "C" __attribute__((weak)) const void* const XP_XTC_PHYSICAL[8] = {};
 extern "C" __attribute__((weak)) const uint8_t* const XP_MODE_ICONS[5] = {};
 extern "C" __attribute__((weak)) const char* const XP_BOOT_VERSION = "";
 extern "C" __attribute__((weak)) const char* const XP_BOOT_PRODUCT = "";
-struct BootMetrics {
-  int16_t width, height, side, top, header, spacing;
+struct FileArea {
+  XpUiRect safe;
+  int16_t hints, side;
+  bool icons, extensions;
 };
-extern "C" __attribute__((weak)) BootMetrics xp_boot_metrics() { std::abort(); }
+extern "C" __attribute__((weak)) FileArea xp_files_area() { std::abort(); }
+struct ReaderView {
+  int16_t width, height, hints;
+  int16_t top, spacing, header, side, menu, row;
+  uint8_t radius;
+};
+struct ReaderInsets {
+  int16_t top, right, bottom, left;
+};
+struct XtcPanel {
+  int16_t width, height, top, bottom, bar;
+  uint8_t mode, title;
+};
+struct XtcFooter {
+  uint8_t kind, theme, touch;
+};
+extern "C" __attribute__((weak)) ReaderView xp_reader_view() { std::abort(); }
+extern "C" __attribute__((weak)) XpUiRect xp_reader_rect(bool) { std::abort(); }
+extern "C" __attribute__((weak)) ReaderInsets xp_reader_insets() { std::abort(); }
+extern "C" __attribute__((weak)) XtcPanel xp_xtc_panel() { std::abort(); }
+extern "C" __attribute__((weak)) XtcFooter xp_xtc_footer() { std::abort(); }
 extern "C" __attribute__((weak)) const char* xp_boot_panic() { std::abort(); }
 extern "C" __attribute__((weak)) void logStartupActivity(bool, bool) { std::abort(); }
 extern "C" __attribute__((weak)) void xp_boot_forget(void*) { std::abort(); }

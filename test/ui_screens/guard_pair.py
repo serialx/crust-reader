@@ -105,7 +105,7 @@ def held_upload(port, pause):
             pause(stop)
 
 
-def run_web(cmd, build, root, out, err, gdb, port, bar=False):
+def run_web(cmd, build, root, out, err, gdb, port, bar=False, operation=None):
     cmd += ['--wifi', '--hold', '--hold-timeout', '85']
     # The next slots use the next HTTP ports. Keep the WebSocket ports away from them.
     forward = [(port, 80)] + [(port + 100, 81)] * bar
@@ -116,7 +116,10 @@ def run_web(cmd, build, root, out, err, gdb, port, bar=False):
         subprocess.run([cmd[0], action, '--session', root / 'run', *items], check=True, timeout=35)
 
     with concurrent.futures.ThreadPoolExecutor(1) as pool:
-        worker = pool.submit(fault.run_with_breakpoint, cmd, build, root, out, err, gdb, 'wifi-scan', env=env)
+        if operation:
+            worker = pool.submit(subprocess.call, cmd, stdout=out, stderr=err, env=env, timeout=240)
+        else:
+            worker = pool.submit(fault.run_with_breakpoint, cmd, build, root, out, err, gdb, 'wifi-scan', env=env)
         try:
             deadline = time.monotonic() + 60
             # The session file appears after the last scripted step.
@@ -132,7 +135,7 @@ def run_web(cmd, build, root, out, err, gdb, port, bar=False):
                 # The server loop reads the keys rarely, so a short press can be lost.
                 control('do', 'wait:3', 'wait-quiet:2', 'press:back:1000', 'wait:6', 'wait-quiet:2', 'shot:exit', 'heap:exit')
             else:
-                web_requests(port)
+                (operation or web_requests)(port)
                 control('do', 'wait-quiet:2', 'shot:after', 'heap:after', 'press:back',
                         'wait:6', 'wait-quiet:2', 'shot:exit', 'heap:exit')
         finally:

@@ -16,7 +16,7 @@ BYTES = "<xp_ffi::png::Services as xp_core::image::cache::ByteSink>::"
 
 def linked():
     """The smallest image that has every viewer leaf and stored call."""
-    tables = viewer.PAINTERS + viewer.LOADERS
+    tables = viewer.LOADERS
     names = {n for caller, targets, _ in tables for n in (caller, *targets)} | {
         *viewer.STEPS, *viewer.SERVICES, *viewer.OBJECTS.values(), viewer.ROWS}
     pipeline = "<xp_core::image::Pipeline>::row::<xp_ffi::png::Services>"
@@ -46,7 +46,7 @@ class ViewerReplay(unittest.TestCase):
         self.assertEqual(found[viewer.WRITE], {viewer.STREAM})
         # Painting is shared by three owners. Loading belongs to the popup base.
         groups = {caller: group for group, caller, _, _ in viewer.bindings(set(direct), traces)}
-        self.assertIsNone(groups[viewer.PAINTERS[0][0]])
+        self.assertNotIn("xp_viewer_hint_next", groups)
         self.assertEqual(groups[viewer.WRITE], viewer.UNDERLAY)
 
     def test_inlined_pipeline_is_bound(self):
@@ -182,7 +182,7 @@ class ImageFiles(unittest.TestCase):
         fails("Review fall-through", native=self.native.replace("return file->position();", "file->position();"))
 
     def test_only_storage_calls_leave_the_edge(self):
-        storage = {f"HalStorage::{n}(char const*)" for n in ("openPagePicture", "openFileForWrite", "exists", "remove")}
+        storage = {f"HalStorage::{n}(char const*)" for n in ("openPagePicture", "openFileForRead", "openFileForWrite", "exists", "remove")}
         direct = {image_files.SCALAR: {image_files.SWITCH}, image_files.SWITCH: storage | {"HalFile::seek(unsigned int)"}}
         self.assertEqual(image_files.children(direct), {"HalFile::seek(unsigned int)"})
         with self.assertRaisesRegex(ConfigError, "Review storage calls"):

@@ -7,12 +7,12 @@ foreach(mode current old-control)
   endif()
   add_custom_command(OUTPUT ${diagnostic_source}
     COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/image_golden/jpeg_diagnostic_source.py
-      ${REPO_ROOT}/lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp ${diagnostic_source} ${control_arg}
-    DEPENDS ${REPO_ROOT}/test/image_golden/jpeg_diagnostic_source.py ${REPO_ROOT}/lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp VERBATIM)
+      ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp ${diagnostic_source} ${control_arg}
+    DEPENDS ${REPO_ROOT}/test/image_golden/jpeg_diagnostic_source.py ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp VERBATIM)
   add_executable(jpeg_diagnostic_${mode} ${REPO_ROOT}/test/image_golden/JpegDiagnosticArguments.cpp ${diagnostic_source}
-    ${REPO_ROOT}/lib/Epub/Epub/converters/ImageToFramebufferDecoder.cpp
+    ${REPO_ROOT}/test/image_golden/legacy/ImageToFramebufferDecoder.cpp
     ${JPEG_DIAGNOSTIC_DECODER})
-  target_include_directories(jpeg_diagnostic_${mode} PRIVATE ${PNG_BENCH_INCLUDES})
+  target_include_directories(jpeg_diagnostic_${mode} PRIVATE ${REPO_ROOT}/test/image_golden/legacy ${PNG_BENCH_INCLUDES})
   target_compile_definitions(jpeg_diagnostic_${mode} PRIVATE __LINUX__)
   target_compile_options(jpeg_diagnostic_${mode} PRIVATE -ftrivial-auto-var-init=pattern -UNDEBUG)
   target_link_libraries(jpeg_diagnostic_${mode} PRIVATE xp_ffi_host)

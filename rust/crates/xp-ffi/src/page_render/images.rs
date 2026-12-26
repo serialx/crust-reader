@@ -4,6 +4,8 @@ use super::{direct::Target, *};
 mod decode;
 #[path = "images/jpeg.rs"]
 mod jpeg;
+#[path = "images/picture.rs"]
+mod picture;
 #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
 #[path = "images/resident.rs"]
 pub(crate) mod resident;
@@ -515,39 +517,9 @@ pub(super) unsafe fn paint(
     }
 }
 
-// Host oracle enters the same Physical::decode implementation as the reader.
-#[cfg(feature = "app-test")]
-#[no_mangle]
-unsafe extern "C" fn xp_page_image_test_decode(
-    target: *const Target,
-    image: *const Image,
-    cache: *const u8,
-) -> u8 {
-    let mut file = core::pin::pin!(File {
-        storage: FileStorage {
-            words: [MaybeUninit::uninit(); if size_of::<usize>() == 4 { 3 } else { 8 }]
-        },
-        pinned: PhantomPinned,
-    });
-    let mut physical = Physical {
-        target: Some(&*target),
-        image: ptr::read(image),
-        file: file.as_mut(),
-        cache,
-        initialized: false,
-        shortage: false,
-        retry_shortage: false,
-        dither_images: false,
-        write_cache: true,
-    };
-    physical.scalar(FileOp::Init, 0);
-    physical.initialized = true;
-    match physical.decode(core::ffi::CStr::from_ptr(cache.cast()).to_bytes_with_nul()) {
-        None => 0,
-        Some(false) => 1,
-        Some(true) => 2,
-    }
-}
+#[cfg(feature = "picture-oracle")]
+#[path = "../../../../../test/image_golden/legacy/reader.rs"]
+mod legacy;
 
 #[cfg(feature = "app-test")]
 #[no_mangle]
@@ -622,23 +594,6 @@ pub(crate) unsafe fn dimensions(path: &[u8], width: &mut u16, height: &mut u16) 
     } else {
         1
     }
-}
-
-#[cfg(feature = "app-test")]
-#[no_mangle]
-unsafe extern "C" fn xp_page_image_test_format(path: *const u8, length: usize) -> u8 {
-    decode::format(slice::from_raw_parts(path, length)).map_or(0, |format| format as u8 + 1)
-}
-
-#[cfg(feature = "app-test")]
-#[no_mangle]
-unsafe extern "C" fn xp_page_image_test_dimensions(
-    path: *const u8,
-    length: usize,
-    width: &mut u16,
-    height: &mut u16,
-) -> u8 {
-    dimensions(slice::from_raw_parts(path, length), width, height)
 }
 
 #[cfg(feature = "app-test")]
@@ -755,7 +710,7 @@ pub(crate) unsafe fn viewer(
         config.crop_y = size.crop_y;
         jpeg::render(&mut decoder, config)
     } else {
-        decode::render_bitmap(&mut decoder, format)
+        decode::render_bitmap(&mut decoder, format, None)
     };
     // A decoder can finish even when the optional cache writer aborted.
     // The viewer needs that output for both a packed page and a JPEG cover.
@@ -766,4 +721,54 @@ pub(crate) unsafe fn viewer(
     } else {
         Err(decoder.physical.shortage)
     }
+}
+
+/// # Safety
+/// The native adapter lends a terminated path and distinct dimension outputs.
+#[no_mangle]
+unsafe extern "C" fn xp_picture_dimensions(
+    path: *const u8,
+    len: usize,
+    kind: u8,
+    width: &mut i16,
+    height: &mut i16,
+) -> bool {
+    // SAFETY: the path is the live c_str() of the input file name.
+    picture::dimensions(
+        core::ffi::CStr::from_ptr(path.cast()),
+        len,
+        kind,
+        width,
+        height,
+    )
+}
+
+/// # Safety
+/// Both native strings and the exclusive renderer plane live through teardown.
+#[no_mangle]
+unsafe extern "C" fn xp_picture_render(
+    path: *const u8,
+    len: usize,
+    cache: *const u8,
+    target: &Target,
+    config: &xp_core::image::Config,
+    written: &mut bool,
+) -> bool {
+    // SAFETY: renderPicture borrows both terminated strings for this call.
+    picture::render(
+        core::ffi::CStr::from_ptr(path.cast()),
+        len,
+        core::ffi::CStr::from_ptr(cache.cast()),
+        target,
+        config,
+        written,
+    )
+}
+
+/// # Safety
+/// The factory lends a string of exactly len bytes for this call.
+#[no_mangle]
+unsafe extern "C" fn xp_book_image_decoder(path: *const u8, len: usize) -> u8 {
+    // SAFETY: std::string::data is non-null even for the empty string.
+    picture::decoder(slice::from_raw_parts(path, len))
 }

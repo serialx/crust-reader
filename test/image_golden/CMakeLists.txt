@@ -10,10 +10,10 @@ foreach(lib JPEGDEC)
   endif()
 endforeach()
 add_executable(image_oracle Oracle.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/PngToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/GifToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageToFramebufferDecoder.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/ImageToFramebufferDecoder.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDimsProbe.cpp
   ${DECODER_SOURCE_DIR}/JPEGDEC/src/JPEGDEC.cpp
 )
@@ -71,7 +71,7 @@ if(PNGDEC_REFERENCE_DIR)
     ${PNG_REF}/lib/miniz/src/miniz_impl.c ${PNG_REF}/lib/miniz/src/MinizCompat.cpp)
   get_target_property(PNG_REFERENCE_SOURCES image_oracle SOURCES)
   list(REMOVE_ITEM PNG_REFERENCE_SOURCES
-    ${REPO_ROOT}/lib/Epub/Epub/converters/PngToFramebufferConverter.cpp)
+    ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp)
   add_executable(image_oracle_reference ${PNG_REFERENCE_SOURCES} ${PNG_REF_SOURCES})
   target_include_directories(image_oracle_reference PRIVATE ${PNG_BENCH_INCLUDES}
     ${PNG_REF}/PNGdec/src ${PNG_REF}/lib/PngZlib ${PNG_REF}/lib/miniz/src)
@@ -161,3 +161,37 @@ include(${CMAKE_CURRENT_SOURCE_DIR}/jpeg_diagnostic.cmake)
 
 add_test(NAME ReaderImageProbeCorpus COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/reader_probe_corpus.py $<TARGET_FILE:image_reader_oracle>)
+
+# Same target and patched JPEGDEC on both sides of the cover adapter migration.
+add_executable(picture_old ${READER_IMAGE_SOURCES})
+add_executable(picture_new Oracle.cpp ${CMAKE_CURRENT_BINARY_DIR}/ReaderImageLeaves.cpp
+  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDimsProbe.cpp
+  ${REPO_ROOT}/lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp
+  ${REPO_ROOT}/lib/Epub/Epub/converters/PngToFramebufferConverter.cpp
+  ${REPO_ROOT}/lib/Epub/Epub/converters/GifToFramebufferConverter.cpp
+  ${DECODER_SOURCE_DIR}/JPEGDEC/src/JPEGDEC.cpp)
+foreach(target picture_old picture_new)
+  target_include_directories(${target} PRIVATE ${PNG_BENCH_INCLUDES})
+  target_compile_definitions(${target} PRIVATE __LINUX__ PICTURE_TIMING)
+  target_link_libraries(${target} PRIVATE xp_ffi_host)
+endforeach()
+add_test(NAME PictureComparison COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/pictures.py
+  $<TARGET_FILE:picture_old> $<TARGET_FILE:picture_new>)
+
+add_executable(picture_hints hints.cpp)
+target_link_libraries(picture_hints PRIVATE xp_ffi_host)
+add_test(NAME PictureHints COMMAND picture_hints)
+
+# Compare the port with the reader under exactly the faults used above
+# against the frozen converters. Keep their accounting reports separate.
+get_target_property(PICTURE_SOURCES picture_new SOURCES)
+add_executable(picture_faults ${PICTURE_SOURCES}
+  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDecoderFactory.cpp)
+set_target_properties(picture_faults PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/picture)
+target_include_directories(picture_faults PRIVATE ${PNG_BENCH_INCLUDES})
+target_compile_definitions(picture_faults PRIVATE __LINUX__ READER_IMAGE_ORACLE XP_FFI_HOST_FAULT_INJECTION)
+target_link_libraries(picture_faults PRIVATE xp_ffi_host)
+add_test(NAME PictureFailures COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/reader_failures.py $<TARGET_FILE:picture_faults>)
+add_test(NAME PictureProbeFailures COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/reader_probe_failures.py $<TARGET_FILE:picture_faults>)

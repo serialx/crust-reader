@@ -20,7 +20,7 @@ target_include_directories(assets_oracle PRIVATE stubs
   ${REPO_ROOT}/test/image_golden/stubs
   ${REPO_ROOT}/test/chapter_html_slim_parser/stubs
   ${REPO_ROOT}/lib/JpegToBmpConverter ${REPO_ROOT}/lib/GfxRenderer
-  ${REPO_ROOT}/lib/Memory ${REPO_ROOT}/lib/GifSupport ${REPO_ROOT}/lib/PngDiagnostics ${REPO_ROOT}/lib/Utf8 ${REPO_ROOT}/src/util
+  ${REPO_ROOT}/lib/Memory ${REPO_ROOT}/lib/Epub/Epub/converters ${REPO_ROOT}/lib/GifSupport ${REPO_ROOT}/lib/PngDiagnostics ${REPO_ROOT}/lib/Utf8 ${REPO_ROOT}/src/util
   ${DECODER_SOURCE_DIR}/JPEGDEC/src ${REPO_ROOT}/lib/QRCode/src)
 target_link_libraries(assets_oracle PRIVATE xp_ffi_host)
 enable_testing()
@@ -29,10 +29,10 @@ add_test(NAME AssetsGoldens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE
 set(READER_IMAGE_SOURCES
   ${REPO_ROOT}/lib/Epub/Epub/blocks/ImageBlock.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDecoderFactory.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/PngToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/GifToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageToFramebufferDecoder.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/ImageToFramebufferDecoder.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDimsProbe.cpp
   ${DECODER_SOURCE_DIR}/JPEGDEC/src/JPEGDEC.cpp)
 add_executable(image_block_oracle ImageBlockOracle.cpp ${READER_IMAGE_SOURCES})
@@ -82,10 +82,10 @@ endif()
 add_executable(image_asset_failures ImageFailures.cpp Allocation.cpp
   ${REPO_ROOT}/lib/Epub/Epub/blocks/ImageBlock.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDecoderFactory.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/PngToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/GifToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageToFramebufferDecoder.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/ImageToFramebufferDecoder.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDimsProbe.cpp
   ${DECODER_SOURCE_DIR}/JPEGDEC/src/JPEGDEC.cpp)
 target_compile_definitions(image_asset_failures PRIVATE XP_APP_TEST __LINUX__)

@@ -1965,8 +1965,29 @@
       "full": true
     },
     {
+      "module": "Picture conversion and dimensions",
+      "paths": [
+        "lib/Epub/Epub/blocks/ImageBlock.cpp",
+        "lib/Epub/Epub/converters/ImageDecoderFactory.cpp",
+        "lib/Epub/Epub/converters/ImagePipeline.h",
+        "lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp",
+        "lib/Epub/Epub/converters/PngToFramebufferConverter.cpp",
+        "lib/Epub/Epub/converters/GifToFramebufferConverter.cpp",
+        "rust/crates/xp-ffi/src/page_render/images/picture.rs",
+        "rust/crates/xp-ffi/src/page_render/images/decode.rs",
+        "rust/crates/xp-ffi/src/page_render/images/jpeg.rs"
+      ],
+      "reason": "DetailsSurface.cpp borrows the cover plane. ChapterPlatform.cpp probes dimensions. The reader, viewer and details adapters share the decoder and cache writers.",
+      "groups": [
+        "fixture-details-*", "reader", "image", "image-*", "menu-screenshot",
+        "panel-uc8179-images", "panel-uc8279d-images", "sleep-overlay-image", "return/", "sleep/", "wake/"
+      ]
+    },
+    {
       "module": "Image viewer bands",
       "paths": [
+        "rust/crates/xp-ffi/src/app/viewer/hints.rs",
+        "rust/crates/xp-ffi/src/app/viewer/device/pages.rs",
         "rust/crates/xp-ffi/src/app/viewer/device/bands.rs",
         "rust/crates/xp-ffi/src/app/viewer/device/composed.rs",
         "rust/crates/xp-ffi/src/app/viewer/device/passes.rs",

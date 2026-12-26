@@ -16,10 +16,10 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ReaderImageLeaves.cpp
   DEPENDS ${PROBE_GOLDEN}/reader_leaves.py ${REPO_ROOT}/lib/Epub/Epub/blocks/ImageBlock.cpp VERBATIM)
 add_executable(reader_probe_oracle ${PROBE_GOLDEN}/Oracle.cpp
   ${CMAKE_CURRENT_BINARY_DIR}/ReaderImageLeaves.cpp
-  ${PROBE_CONVERTERS}/PngToFramebufferConverter.cpp
-  ${PROBE_CONVERTERS}/JpegToFramebufferConverter.cpp
-  ${PROBE_CONVERTERS}/GifToFramebufferConverter.cpp
-  ${PROBE_CONVERTERS}/ImageToFramebufferDecoder.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/ImageToFramebufferDecoder.cpp
   ${PROBE_CONVERTERS}/ImageDimsProbe.cpp
   ${PROBE_CONVERTERS}/ImageDecoderFactory.cpp
   ${reader_probe_jpegdec_SOURCE_DIR}/src/JPEGDEC.cpp)

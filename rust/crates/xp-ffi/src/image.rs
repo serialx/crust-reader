@@ -1,7 +1,7 @@
 //! Caller-owned image contexts; all borrowed buffers live for one synchronous call.
 use core::{ffi::c_void, mem, ptr, slice};
 use xp_core::image::{
-    self, cache::ByteSink, frame::Target, probe::Probe, Config, Diagnostic, Pipeline, Plan, Sink,
+    self, cache::ByteSink, frame::Target, probe::Probe, Diagnostic, Pipeline, Sink,
 };
 
 #[repr(C)]
@@ -87,99 +87,38 @@ unsafe fn bytes<'a>(data: *const u8, len: usize) -> Option<&'a [u8]> {
         Some(slice::from_raw_parts(data, len))
     }
 }
-/// # Safety
-/// Storage is aligned writable XpImageStorage and uninitialized. Other pointers
-/// are valid, disjoint records. Callback context outlives destroy and callbacks
-/// do not reenter. The target callback lends valid exclusively writable bytes.
-#[no_mangle]
-pub unsafe extern "C" fn xp_image_init(
-    storage: *mut c_void,
-    config: *const Config,
-    width: i32,
-    height: i32,
-    progressive: bool,
-    callbacks: *const Callbacks,
-    plan: *mut Plan,
-) -> bool {
-    if storage.is_null() || config.is_null() || callbacks.is_null() || plan.is_null() {
-        return false;
+#[cfg(feature = "picture-oracle")]
+#[path = "../../../../test/image_golden/legacy/image.rs"]
+mod legacy;
+
+impl Context {
+    /// # Safety
+    /// The codec lends both spans for this row only, disjoint from the target.
+    pub(crate) unsafe fn push(&mut self, row: &Row) -> bool {
+        // SAFETY: the spans are live for this call. bytes also checks null and length.
+        let Some(pixels) = bytes(row.pixels, row.len) else {
+            return false;
+        };
+        let Some(palette) = bytes(row.palette, row.palette_len) else {
+            return false;
+        };
+        self.pipeline.row(
+            image::Row {
+                x: row.x,
+                y: row.y,
+                width: row.width,
+                height: row.height,
+                stride: row.stride,
+                pixels,
+                palette,
+                pixel_type: row.pixel_type,
+                depth: row.depth,
+                has_alpha: row.has_alpha != 0,
+                transparent: row.transparent,
+            },
+            &mut self.callbacks,
+        )
     }
-    let mut callbacks = *callbacks;
-    let Some(pipeline) = Pipeline::new(*config, width, height, progressive, &mut callbacks) else {
-        return false;
-    };
-    *plan = pipeline.plan;
-    ptr::write(
-        storage.cast::<Context>(),
-        Context {
-            pipeline,
-            callbacks,
-        },
-    );
-    true
-}
-/// # Safety
-/// Storage is a live exclusive initialized context, as for all context calls.
-#[no_mangle]
-pub unsafe extern "C" fn xp_image_prepare(storage: *mut c_void) -> bool {
-    let context = &mut *storage.cast::<Context>();
-    context.pipeline.prepare(&mut context.callbacks)
-}
-/// # Safety
-/// Same live exclusive context contract as xp_image_prepare.
-#[no_mangle]
-pub unsafe extern "C" fn xp_image_cache_begin(storage: *mut c_void) -> bool {
-    let c = &mut *storage.cast::<Context>();
-    c.pipeline.start_cache(&mut c.callbacks)
-}
-/// # Safety
-/// Row spans are readable and disjoint from context/target for this call.
-#[no_mangle]
-pub unsafe extern "C" fn xp_image_row(storage: *mut c_void, row: *const Row) -> bool {
-    if storage.is_null() || row.is_null() {
-        return false;
-    }
-    let row = &*row;
-    let Some(pixels) = bytes(row.pixels, row.len) else {
-        return false;
-    };
-    let Some(palette) = bytes(row.palette, row.palette_len) else {
-        return false;
-    };
-    let c = &mut *storage.cast::<Context>();
-    c.pipeline.row(
-        image::Row {
-            x: row.x,
-            y: row.y,
-            width: row.width,
-            height: row.height,
-            stride: row.stride,
-            pixels,
-            palette,
-            pixel_type: row.pixel_type,
-            depth: row.depth,
-            has_alpha: row.has_alpha != 0,
-            transparent: row.transparent,
-        },
-        &mut c.callbacks,
-    )
-}
-/// # Safety
-/// Context is live and exclusive; success points to disjoint writable storage.
-#[no_mangle]
-pub unsafe extern "C" fn xp_image_finish(storage: *mut c_void, success: *mut bool) -> bool {
-    let c = &mut *storage.cast::<Context>();
-    let cached = c.pipeline.finish(&mut c.callbacks);
-    *success = c.pipeline.success();
-    cached
-}
-/// # Safety
-/// Context is live and exclusive. Invalidates it; call exactly once after init.
-#[no_mangle]
-pub unsafe extern "C" fn xp_image_destroy(storage: *mut c_void) {
-    let c = &mut *storage.cast::<Context>();
-    c.pipeline.abort(&mut c.callbacks);
-    ptr::drop_in_place(c);
 }
 /// # Safety
 /// Storage is an aligned writable XpImageProbe object. It owns no heap memory.

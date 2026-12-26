@@ -395,6 +395,7 @@ rustslot ReaderList.PresentationSource.replay xp_reader_list_replay # The menu, 
 import xp_native_recorded_source # Borrow the current source prefix under the render lock before reading the recorded list.
 import xp_native_viewer_prepare # Record, replay or detach one picture viewer page on the UC8253.
 callback xp_native_viewer_prepare # The viewer keeps its scene, hints and image rows in the activity. The operands and their callbacks are borrowed for the call, the frame until detach under the render lock.
+owned xp_native_viewer_prepare xp_viewer_hint_next image # Borrow the viewer page and the two scratch bands during native label painting.
 owned xp_native_viewer_prepare xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 physical xp_native_viewer_prepare xp_display_execute xp_display_execute_source # Bind or detach the existing UC8253 source.
 owned xp_native_viewer_prepare xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
@@ -711,19 +712,8 @@ import xp_native_details_drop # Release the SDK resources and publish the handof
 # Details uses the same decoder factory for a live cover and its detached sleep image.
 # The decoder vtables include dimension checks even though the preview has a fixed crop.
 owned xp_native_details_cover xp_book_image_decoder book # Select the decoder for the cover path.
-owned xp_native_details_cover xp_book_image_dimensions book # Validate dimensions in the decoder vtable.
-owned xp_native_details_cover xp_book_image_yield book # Yield while decoding the cover.
-owned xp_native_details_cover xp_book_jpeg book # Decode the borrowed JPEG cover.
-owned xp_native_details_cover xp_gif_frame gif # Decode the GIF cover into the crop.
-owned xp_native_details_cover xp_gif_inspect gif # Read the GIF header before rendering.
-owned xp_native_details_cover xp_image_cache_begin image # Start the cover cache write.
-owned xp_native_details_cover xp_image_destroy image # Drop the decoder workspace.
-owned xp_native_details_cover xp_image_finish image # Finish the scaled cover.
-owned xp_native_details_cover xp_image_init image # Initialize the cover converter.
-owned xp_native_details_cover xp_image_prepare image # Prepare the converter for the crop.
-owned xp_native_details_cover xp_image_row image # Process each decoded cover row.
-owned xp_native_details_cover xp_png_dimensions image # Read PNG dimensions through the decoder vtable.
-owned xp_native_details_cover xp_png_render image # Decode the PNG cover.
+owned xp_native_details_cover xp_picture_dimensions image # The factory's virtual probe borrows the path for this call.
+owned xp_native_details_cover xp_picture_render image # DetailsSurface holds the prepared crop until the shared decoder returns.
 # W3 inbound server. All buffer loans end on return.
 import XP_WEB_PAGES # Immutable compressed asset spans and tags. No functions.
 import hal_web_accept # lwIP socket operation. No Rust callback.

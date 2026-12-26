@@ -31,6 +31,11 @@ set(XP_FFI_HOST_ARCHIVE "${XP_FFI_HOST_TARGET_DIR}/${XP_FFI_HOST_TRIPLE}/release
 set(XP_FFI_HOST_I18N_DIR "${CMAKE_BINARY_DIR}/xp-ffi-host-i18n")
 set(XP_FFI_HOST_I18N_HEADER "${XP_FFI_HOST_I18N_DIR}/I18nKeys.h")
 set(XP_FFI_HOST_FEATURE_ARGS)
+# Only the repository archive links the frozen image converters. Some
+# mutation tests build a standalone copy of rust/ without the test tree.
+if(EXISTS "${XP_FFI_HOST_WORKSPACE}/../test/image_golden/legacy/image.rs")
+  list(APPEND XP_FFI_HOST_FEATURE_ARGS --features picture-oracle)
+endif()
 if(XP_FFI_HOST_FEATURES)
   list(APPEND XP_FFI_HOST_FEATURE_ARGS --features "${XP_FFI_HOST_FEATURES}")
 endif()

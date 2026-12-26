@@ -1,6 +1,5 @@
 #include "JpegToFramebufferConverter.h"
 
-#include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <JPEGDEC.h>
@@ -13,20 +12,10 @@
 #include <cstring>
 #include <memory>
 #include <new>
-#include <optional>
 
 #include "ImagePipeline.h"
 
 namespace {
-
-// Context struct passed through JPEGDEC callbacks to avoid global mutable state.
-// The draw callback receives this via pDraw->pUser (set by setUserPointer()).
-// The file I/O callbacks receive the HalFile* via pFile->fHandle (set by jpegOpen()).
-struct JpegContext {
-  JpegContext(GfxRenderer& renderer, const RenderConfig& config) : pipeline(renderer, config) {}
-  ImagePipeline pipeline;
-  uint32_t lastYieldMs = 0;
-};
 
 // File I/O callbacks use pFile->fHandle to access the HalFile*,
 // avoiding the need for global file state.
@@ -151,26 +140,6 @@ int32_t pageJpegSeek(JPEGFILE* pFile, int32_t pos) {
 constexpr size_t JPEG_DECODER_APPROX_SIZE = 20 * 1024;
 constexpr size_t MIN_FREE_HEAP_FOR_JPEG = JPEG_DECODER_APPROX_SIZE + 16 * 1024;
 
-int jpegDrawCallback(JPEGDRAW* draw) {
-  auto* ctx = static_cast<JpegContext*>(draw->pUser);
-  if (!ctx) return 0;
-  ImageToFramebufferDecoder::yieldDuringDecode(ctx->lastYieldMs);
-  const XpImageRow row{draw->x,
-                       draw->y,
-                       draw->iWidthUsed,
-                       draw->iHeight,
-                       draw->iWidth,
-                       reinterpret_cast<const uint8_t*>(draw->pPixels),
-                       static_cast<size_t>(draw->iWidth) * draw->iHeight,
-                       nullptr,
-                       0,
-                       0,
-                       0,
-                       8,
-                       0};
-  return ctx->pipeline.row(row) ? 1 : 0;
-}
-
 void logJpegDiagnostic(const char* path, int width, int height, int error, int result, uint32_t event,
                        uint32_t argument) {
   switch (static_cast<XpBookJpegEvent>(event)) {
@@ -231,174 +200,7 @@ int readerJpegDraw(JPEGDRAW* draw) {
   return xp_page_image_jpeg_row(draw->pUser, &row);
 }
 
-struct JpegDimensionsContext {
-  const std::string& path;
-  ImageDimensions& dimensions;
-  std::unique_ptr<JPEGDEC> jpeg;
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  bool* shortage = nullptr;
-#endif
-  bool opened = false;
-  int result = 0;
-  explicit JpegDimensionsContext(const std::string& path, ImageDimensions& dimensions)
-      : path(path), dimensions(dimensions) {}
-  void close() {
-    if (opened) {
-      jpeg->close();
-      opened = false;
-    }
-  }
-  ~JpegDimensionsContext() { close(); }
-  static uint32_t operation(void* raw, uint32_t operation, uint32_t argument) {
-    auto& c = *static_cast<JpegDimensionsContext*>(raw);
-    switch (static_cast<XpBookJpegOperation>(operation)) {
-      case XP_BOOK_JPEG_HEAP:
-        return ESP.getFreeHeap();
-      case XP_BOOK_JPEG_ALLOCATE:
-        c.jpeg.reset(new (std::nothrow) JPEGDEC());
-        return bool(c.jpeg);
-      case XP_BOOK_JPEG_OPEN:
-        c.result = c.jpeg->open(c.path.c_str(), jpegOpen, jpegClose, jpegRead, jpegSeek,
-                                argument ? jpegDrawCallback : nullptr);
-        c.opened = true;
-        return c.result == 1;
-      case XP_BOOK_JPEG_VALIDATE:
-        return ImageToFramebufferDecoder::validateAndStoreDimensions(c.jpeg->getWidth(), c.jpeg->getHeight(),
-                                                                     c.dimensions, "JPEG");
-      case XP_BOOK_JPEG_PROGRESSIVE:
-        return c.jpeg->getJPEGType() == JPEG_MODE_PROGRESSIVE;
-      default:
-        return 0;
-    }
-  }
-  static void diagnostic(void* raw, uint32_t event, uint32_t argument) {
-    auto& c = *static_cast<JpegDimensionsContext*>(raw);
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-    if (c.shortage && (event == XP_BOOK_JPEG_EVENT_DIMENSION_ALLOCATION || event == XP_BOOK_JPEG_EVENT_DIMENSION_HEAP ||
-                       event == XP_BOOK_JPEG_EVENT_ALLOCATION || event == XP_BOOK_JPEG_EVENT_HEAP))
-      *c.shortage = true;
-#endif
-    logJpegDiagnostic(c.path.c_str(), event == XP_BOOK_JPEG_EVENT_DIMENSIONS ? c.dimensions.width : 0,
-                      event == XP_BOOK_JPEG_EVENT_DIMENSIONS ? c.dimensions.height : 0,
-                      c.jpeg ? c.jpeg->getLastError() : 0, c.result, event, argument);
-  }
-};
-struct JpegRenderContext : JpegDimensionsContext {
-  GfxRenderer& renderer;
-  const RenderConfig& config;
-  bool& cacheWritten;
-  std::optional<JpegContext> drawing;
-  unsigned long started = 0, elapsed = 0;
-  bool success = true;
-  int scale = 0;
-  JpegRenderContext(const std::string& path, ImageDimensions& dimensions, GfxRenderer& renderer,
-                    const RenderConfig& config, bool& cacheWritten)
-      : JpegDimensionsContext(path, dimensions), renderer(renderer), config(config), cacheWritten(cacheWritten) {}
-  ~JpegRenderContext() { close(); }
-  static uint32_t operation(void* raw, uint32_t operation, uint32_t argument) {
-    auto& c = *static_cast<JpegRenderContext*>(raw);
-    switch (static_cast<XpBookJpegOperation>(operation)) {
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-      case XP_BOOK_JPEG_OPEN: {
-        if (!c.config.resident && !c.config.cacheOnlyShortage)
-          return JpegDimensionsContext::operation(&c, operation, argument);
-        auto file = makeUniqueNoThrow<HalFile>();
-        if (!file) {
-          *c.shortage = true;
-          return 0;
-        }
-        if (!Storage.openFileForRead("JPG", c.path, *file)) return 0;
-        const auto size = file->size();
-        c.result =
-            c.jpeg->open(file.release(), size, jpegClose, jpegRead, jpegSeek, argument ? jpegDrawCallback : nullptr);
-        c.opened = true;
-        return c.result == 1;
-      }
-#endif
-      case XP_BOOK_JPEG_DRAWING:
-        c.drawing.emplace(c.renderer, c.config);
-        break;
-      case XP_BOOK_JPEG_PIPELINE_INIT:
-        return c.drawing->pipeline.init(c.dimensions.width, c.dimensions.height, ImagePipeline::Kind::Jpeg, argument,
-                                        c.path.c_str());
-      case XP_BOOK_JPEG_PREPARE:
-        return c.drawing->pipeline.prepare();
-      case XP_BOOK_JPEG_DENOMINATOR:
-        return c.drawing->pipeline.plan.denominator;
-      case XP_BOOK_JPEG_CONFIGURE:
-        switch (argument) {
-          case 2:
-            c.scale = JPEG_SCALE_HALF;
-            break;
-          case 4:
-            c.scale = JPEG_SCALE_QUARTER;
-            break;
-          case 8:
-            c.scale = JPEG_SCALE_EIGHTH;
-            break;
-          default:
-            c.scale = 0;
-            break;
-        }
-        c.jpeg->setPixelType(EIGHT_BIT_GRAYSCALE);
-        c.jpeg->setUserPointer(&*c.drawing);
-        break;
-      case XP_BOOK_JPEG_HAS_CACHE:
-        return c.config.hasPixelOutput();
-      case XP_BOOK_JPEG_BEGIN_CACHE:
-        return c.drawing->pipeline.beginCache();
-      case XP_BOOK_JPEG_BEGIN_TIME:
-        c.started = millis();
-        c.drawing->lastYieldMs = c.started;
-        break;
-      case XP_BOOK_JPEG_DECODE:
-        c.result = c.jpeg->decode(0, 0, c.scale);
-        return c.result == 1;
-      case XP_BOOK_JPEG_END_TIME:
-        c.elapsed = millis() - c.started;
-        break;
-      case XP_BOOK_JPEG_FINISH:
-        c.cacheWritten = c.drawing->pipeline.finish(c.success);
-        break;
-      case XP_BOOK_JPEG_SUCCESS:
-        return c.success;
-      default:
-        return JpegDimensionsContext::operation(static_cast<JpegDimensionsContext*>(&c), operation, argument);
-    }
-    return 0;
-  }
-  static void diagnostic(void* raw, uint32_t event, uint32_t argument) {
-    auto& c = *static_cast<JpegRenderContext*>(raw);
-    if (event == XP_BOOK_JPEG_EVENT_TIME) {
-      LOG_DBG("JPG", "JPEG decoding complete - render time: %lu ms", c.elapsed);
-    } else {
-      JpegDimensionsContext::diagnostic(static_cast<JpegDimensionsContext*>(&c), event, argument);
-    }
-  }
-};
 }  // namespace
-
-bool JpegToFramebufferConverter::getDimensionsStatic(const std::string& imagePath, ImageDimensions& out) {
-  JpegDimensionsContext context{imagePath, out};
-  const XpBookServices services{&context, JpegDimensionsContext::operation, nullptr, JpegDimensionsContext::diagnostic};
-  return xp_book_jpeg(&services, false);
-}
-bool JpegToFramebufferConverter::decodeToFramebuffer(const std::string& imagePath, GfxRenderer& renderer,
-                                                     const RenderConfig& config) {
-  bool cacheWritten;
-  return decodeToFramebuffer(imagePath, renderer, config, cacheWritten);
-}
-bool JpegToFramebufferConverter::decodeToFramebuffer(const std::string& imagePath, GfxRenderer& renderer,
-                                                     const RenderConfig& config, bool& cacheWritten) {
-  cacheWritten = false;
-  ImageDimensions dimensions;
-  JpegRenderContext context{imagePath, dimensions, renderer, config, cacheWritten};
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  context.shortage = config.resident ? &config.resident->shortage : config.cacheOnlyShortage;
-#endif
-  const XpBookServices services{&context, JpegRenderContext::operation, nullptr, JpegRenderContext::diagnostic};
-  return xp_book_jpeg(&services, true);
-}
 
 extern "C" uint32_t xp_native_page_jpeg(XpPageJpeg* state, XpPageJpegOp operation, uint32_t argument) {
   auto* jpeg = static_cast<JPEGDEC*>(state->decoder);
@@ -487,7 +289,7 @@ extern "C" void xp_native_page_jpeg_log(const XpPageJpeg* state, uint32_t event,
   if (event == XP_BOOK_JPEG_EVENT_TIME) {
     LOG_DBG("JPG", "JPEG decoding complete - render time: %lu ms", static_cast<unsigned long>(argument));
   } else if (event == XP_PAGE_JPEG_BAD_DIMENSIONS) {
-    // Keep messages and limits aligned with ImageToFramebufferDecoder::validateAndStoreDimensions.
+    // Keep messages and limits aligned with the Rust image_dimensions policy.
     // The formats stay inside loglite::supports(), see ImageDiagnostics.h.
     const auto width = static_cast<int>(state->width), height = static_cast<int>(state->height);
     if (argument == 1) {
@@ -504,4 +306,19 @@ extern "C" void xp_native_page_jpeg_log(const XpPageJpeg* state, uint32_t event,
     logJpegDiagnostic(reinterpret_cast<const char*>(state->path), state->width, state->height, state->error,
                       state->result, event, argument);
   }
+}
+
+bool JpegToFramebufferConverter::getDimensionsStatic(const std::string& path, ImageDimensions& out) {
+  return xp_picture_dimensions(path.c_str(), path.size(), 1, &out.width, &out.height);
+}
+
+bool JpegToFramebufferConverter::decodeToFramebuffer(const std::string& path, GfxRenderer& renderer,
+                                                     const RenderConfig& config) {
+  bool written;
+  return decodeToFramebuffer(path, renderer, config, written);
+}
+
+bool JpegToFramebufferConverter::decodeToFramebuffer(const std::string& path, GfxRenderer& renderer,
+                                                     const RenderConfig& config, bool& written) {
+  return renderPicture(path, renderer, config, 1, written);
 }

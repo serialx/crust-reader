@@ -65,6 +65,7 @@ pub(super) struct Decode<'a, 'b> {
     decode_start: u32,
     decoding: bool,
     pub(super) viewer: bool,
+    pub(super) ordinary_file: bool,
     pub(super) written: bool,
 }
 impl<'a, 'b> Decode<'a, 'b> {
@@ -95,6 +96,7 @@ impl<'a, 'b> Decode<'a, 'b> {
             decode_start: 0,
             decoding: false,
             viewer: false,
+            ordinary_file: false,
             written: false,
         };
         context.cache_op(FileOp::Init);
@@ -136,16 +138,24 @@ impl Decode<'_, '_> {
     fn emit(&self, event: u32, a: u32, b: u32, c: u32, d: u32) {
         unsafe { xp_native_page_image_codec_log(&self.log, event, a, b, c, d) }
     }
-    fn cache_op(&mut self, op: FileOp) -> usize {
+    fn open_bitmap(&mut self, format: Format) -> bool {
+        let op = if format == Format::Png {
+            FileOp::OpenPng
+        } else {
+            FileOp::OpenGif
+        };
+        let path = self.physical.image.path;
+        let ordinary = usize::from(self.ordinary_file);
+        // SAFETY: the pinned input is initialized and the path remains terminated and live.
         unsafe {
-            xp_native_page_image_file(
-                self.cache.as_mut().pointer(),
-                op,
-                self.log.cache,
-                ptr::null_mut(),
-                0,
-            )
+            xp_native_page_image_file(self.log.input, op, path, ptr::null_mut(), ordinary) != 0
         }
+    }
+    fn cache_op(&mut self, op: FileOp) -> usize {
+        let file = self.cache.as_mut().pointer();
+        let path = self.log.cache;
+        // SAFETY: the pinned file and terminated cache path outlive the native call.
+        unsafe { xp_native_page_image_file(file, op, path, ptr::null_mut(), 0) }
     }
     unsafe extern "C" fn target(raw: *mut c_void, out: *mut ImageTarget) {
         *out = (&mut *raw.cast::<Self>()).physical.target();
@@ -295,28 +305,23 @@ pub(super) fn render_into(
         let config = context.config();
         return super::jpeg::render(&mut context, config);
     }
-    render_bitmap(&mut context, format)
+    render_bitmap(&mut context, format, None)
 }
 
 // Keep the PNG and GIF callback tables off the buffered JPEG stack.
 #[inline(never)]
-pub(super) fn render_bitmap(context: &mut Decode<'_, '_>, format: Format) -> bool {
-    let input = context.log.input;
+pub(super) fn render_bitmap(
+    context: &mut Decode<'_, '_>,
+    format: Format,
+    options: Option<&image::Config>,
+) -> bool {
     if format == Format::Png {
         context.last_yield = context.physical.scalar(FileOp::Now, 0) as u32;
     }
-    let op = if format == Format::Png {
-        FileOp::OpenPng
-    } else {
-        FileOp::OpenGif
-    };
     let size = if let Some(source) = context.readback.filter(|source| source.read.is_some()) {
         source.size as usize
     } else {
-        if unsafe {
-            xp_native_page_image_file(input, op, context.physical.image.path, ptr::null_mut(), 0)
-        } == 0
-        {
+        if !context.open_bitmap(format) {
             context.emit(Event::Open as u32, 0, 0, 0, 0);
             return false;
         }
@@ -330,36 +335,37 @@ pub(super) fn render_bitmap(context: &mut Decode<'_, '_>, format: Format) -> boo
         context.log.input_size = size as u32;
         context.log.free_heap = context.physical.scalar(FileOp::FreeInternalHeap, 0) as u32;
     }
-    let config = context.config();
+    let config = options.copied().unwrap_or_else(|| context.config());
     let raw = ptr::from_mut(&mut *context).cast();
+    // SAFETY: the cache string lives for the full decode, even when empty.
     let cache = unsafe { *context.log.cache != 0 };
-    unsafe {
-        if format == Format::Png {
-            let services = crate::png::Services {
-                context: raw,
-                read: Decode::read,
-                target: Some(Decode::target),
-                write: Decode::write,
-                progress: Decode::progress,
-                size: size as u32,
-                diagnostic: Some(Decode::diagnostic),
-            };
-            crate::png::xp_png_render(&services, &config, cache)
-        } else {
-            let input = crate::gif::Input {
-                context: raw,
-                read: Decode::read,
-                poll: Decode::progress,
-                diagnostic: Some(Decode::diagnostic),
-            };
-            let output = crate::image::Callbacks {
-                context: raw,
-                target: Decode::target,
-                io: Decode::write,
-                diagnostic: Some(Decode::diagnostic),
-            };
-            crate::gif::xp_gif_frame(&input, &config, &output, cache)
-        }
+    if format == Format::Png {
+        let services = crate::png::Services {
+            context: raw,
+            read: Decode::read,
+            target: Some(Decode::target),
+            write: Decode::write,
+            progress: Decode::progress,
+            size: size as u32,
+            diagnostic: Some(Decode::diagnostic),
+        };
+        // SAFETY: the pinned context, target and file loans outlive all synchronous callbacks.
+        unsafe { crate::png::xp_png_render(&services, &config, cache) }
+    } else {
+        let input = crate::gif::Input {
+            context: raw,
+            read: Decode::read,
+            poll: Decode::progress,
+            diagnostic: Some(Decode::diagnostic),
+        };
+        let output = crate::image::Callbacks {
+            context: raw,
+            target: Decode::target,
+            io: Decode::write,
+            diagnostic: Some(Decode::diagnostic),
+        };
+        // SAFETY: the GIF source and sink borrow disjoint files until the last row.
+        unsafe { crate::gif::xp_gif_frame(&input, &config, &output, cache) }
     }
 }
 
@@ -387,21 +393,7 @@ pub(super) fn probe_context(
     if format == Format::Jpeg {
         return super::jpeg::probe(context, width, height);
     }
-    let op = if format == Format::Png {
-        FileOp::OpenPng
-    } else {
-        FileOp::OpenGif
-    };
-    if unsafe {
-        xp_native_page_image_file(
-            context.log.input,
-            op,
-            context.physical.image.path,
-            ptr::null_mut(),
-            0,
-        )
-    } == 0
-    {
+    if !context.open_bitmap(format) {
         context.emit(Event::ProbeOpen as u32, 0, 0, 0, 0);
         return false;
     }
@@ -431,7 +423,7 @@ pub(super) fn probe_context(
         context.emit(Event::ProbeRead as u32, 0, 0, 0, 0);
         return false;
     }
-    let status = crate::book_policy::xp_book_image_dimensions(w as i32 as i64, h as i32 as i64);
+    let status = crate::book_policy::image_dimensions(w as i32 as i64, h as i32 as i64);
     if status != 0 {
         context.emit(Event::ProbeValidation as u32, w, h, u32::from(status), 0);
         return false;

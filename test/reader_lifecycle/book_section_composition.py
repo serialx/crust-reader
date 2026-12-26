@@ -42,7 +42,6 @@ def section_command(root, work, source, binary, archive=None):
         'lib/Epub/Epub/blocks/ImageBlock.cpp', 'lib/Epub/Epub/Paragraph.cpp',
         'lib/Epub/Epub/CjkBreaks.cpp', 'lib/Epub/Epub/parsers/ChapterPlatform.cpp',
         'lib/Epub/Epub/converters/ImageDimsProbe.cpp',
-        'lib/Epub/Epub/converters/ImageToFramebufferDecoder.cpp',
         'lib/Epub/Epub/htmlEntities.cpp', 'lib/Epub/Epub/hyphenation/Hyphenator.cpp',
         'lib/MiniBidi/RustBidi.cpp',
     ]

@@ -358,19 +358,29 @@ pub unsafe extern "C" fn xp_png_bmp(
     if services.is_null() || config.is_null() {
         return false;
     }
+    // SAFETY: the caller lends writable scratch and initialized service records.
+    let workspace = if scratch.is_null() || scratch_len > isize::MAX as usize {
+        None
+    } else {
+        Some(slice::from_raw_parts_mut(scratch, scratch_len))
+    };
+    to_bmp(&*services, &*config, workspace, scratch_len)
+}
+
+pub(crate) fn to_bmp(
+    services: &Services,
+    config: &bmp::Config,
+    scratch: Option<&mut [u8]>,
+    scratch_len: usize,
+) -> bool {
     let mut source = *services;
     let mut output = *services;
     let Some(info) = png::info(&mut source, Mode::Bmp) else {
         return false;
     };
-    if scratch_len > isize::MAX as usize || (scratch.is_null() && scratch_len != 0) {
+    if scratch.is_none() && scratch_len != 0 {
         return false;
     }
-    let scratch = if scratch.is_null() {
-        None
-    } else {
-        Some(slice::from_raw_parts_mut(scratch, scratch_len))
-    };
     let Some(mut decoder) = png::Decoder::with_scratch(info, Mode::Bmp, scratch, &mut source)
     else {
         return false;

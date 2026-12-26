@@ -1,7 +1,7 @@
-#include <ImagePipeline.h>
-
 #include <array>
 #include <cstdlib>
+
+#include "legacy/ImagePipeline.h"
 extern "C" void xp_test_fail_allocation_after(size_t);
 
 int main(int argc, char** argv) {

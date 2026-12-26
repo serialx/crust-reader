@@ -1,3 +1,7 @@
+#ifdef PICTURE_TIMING
+#include <chrono>
+#include <ctime>
+#endif
 #include <GfxRenderer.h>
 #include <GifToFramebufferConverter.h>
 #include <ImageDimsProbe.h>
@@ -9,9 +13,22 @@
 #ifdef READER_IMAGE_ORACLE
 #include <ImageDecoderFactory.h>
 #include <xp_page_paint.h>
-extern "C" uint8_t xp_page_image_test_format(const uint8_t*, size_t);
-extern "C" uint8_t xp_page_image_test_dimensions(const uint8_t*, size_t, uint16_t*, uint16_t*);
-extern "C" uint8_t xp_page_image_test_decode(const XpPageTarget*, const XpPageImage*, const uint8_t*);
+struct Probe {
+  uint32_t format;
+  uint16_t width, height;
+};
+extern "C" uint8_t xp_page_image_test_decode(const XpPageTarget*, const XpPageImage*, const uint8_t*, Probe*);
+static bool readerDimensions(const std::string& path, ImageDimensions& dims, uint32_t& format) {
+  XpPageImage image{};
+  image.path = reinterpret_cast<const uint8_t*>(path.c_str());
+  image.path_len = path.size();
+  Probe probe{0, static_cast<uint16_t>(dims.width), static_cast<uint16_t>(dims.height)};
+  const bool valid = xp_page_image_test_decode(nullptr, &image, nullptr, &probe) == 2;
+  format = probe.format;
+  dims.width = probe.width;
+  dims.height = probe.height;
+  return valid;
+}
 #include <HalStorage.h>
 
 #include <cstring>
@@ -117,12 +134,7 @@ int main(int argc, char** argv) {
       if (dynamic_cast<GifToFramebufferConverter*>(probe)) format = 3;
       valid = probe && probe->getDimensions(path, dimensions);
     } else {
-      const auto* bytes = reinterpret_cast<const uint8_t*>(path.c_str());
-      format = xp_page_image_test_format(bytes, path.size());
-      uint16_t width = dimensions.width, height = dimensions.height;
-      valid = xp_page_image_test_dimensions(bytes, path.size(), &width, &height) == 2;
-      dimensions.width = width;
-      dimensions.height = height;
+      valid = readerDimensions(path, dimensions, format);
     }
     u32(format);
     u32(valid);
@@ -189,15 +201,9 @@ int main(int argc, char** argv) {
     dims.height = 0x4321;
     injectFault(path, cache);
   }
-  uint16_t width = dims.width, height = dims.height;
-  const bool found = std::getenv("READER_IMAGE_LEGACY")
-                         ? decoder->getDimensions(path, dims)
-                         : xp_page_image_test_dimensions(reinterpret_cast<const uint8_t*>(path.c_str()), path.size(),
-                                                         &width, &height) == 2;
-  if (!std::getenv("READER_IMAGE_LEGACY")) {
-    dims.width = width;
-    dims.height = height;
-  }
+  uint32_t format = 0;
+  const bool found =
+      std::getenv("READER_IMAGE_LEGACY") ? decoder->getDimensions(path, dims) : readerDimensions(path, dims, format);
   u32(found);
 #else
   u32(decoder->getDimensions(path, dims));
@@ -252,10 +258,10 @@ int main(int argc, char** argv) {
                           config.maxWidth,
                           config.maxHeight};
   injectFault(path, cache);
-  const bool success =
-      std::getenv("READER_IMAGE_LEGACY")
-          ? decoder->decodeToFramebuffer(path, renderer, config)
-          : xp_page_image_test_decode(&targetView, &image, reinterpret_cast<const uint8_t*>(cache.c_str())) == 2;
+  const bool success = std::getenv("READER_IMAGE_LEGACY")
+                           ? decoder->decodeToFramebuffer(path, renderer, config)
+                           : xp_page_image_test_decode(&targetView, &image,
+                                                       reinterpret_cast<const uint8_t*>(cache.c_str()), nullptr) == 2;
   if (xp_test_live_allocations()) return 4;
   if (failNativeAllocation && nativeAllocationIndex <= faultIndex) return 5;
   reportFault();
@@ -263,7 +269,27 @@ int main(int argc, char** argv) {
   xp_test_fail_allocation_after(SIZE_MAX);
   u32(success);
 #else
+#ifdef PICTURE_TIMING
+  bool ok = false;
+  long long cpu[3]{};
+  std::fprintf(stderr, "PIC_NS");
+  for (int i = 0; i < 3; ++i) {
+    std::remove(cache.c_str());
+    renderer.buffer.assign(792 * 528 / 8, 0xa5);
+    renderer.calls.clear();
+    const auto ticks = std::clock();
+    const auto start = std::chrono::steady_clock::now();
+    ok = decoder->decodeToFramebuffer(path, renderer, config);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    cpu[i] = static_cast<long long>(std::clock() - ticks) * 1000000000LL / CLOCKS_PER_SEC;
+    std::fprintf(stderr, " %lld",
+                 static_cast<long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count()));
+  }
+  std::fprintf(stderr, "\nPIC_CPU %lld %lld %lld\n", cpu[0], cpu[1], cpu[2]);
+  u32(ok);
+#else
   u32(decoder->decodeToFramebuffer(path, renderer, config));
+#endif
 #endif
   blob(renderer.buffer);
   blob(renderer.calls);

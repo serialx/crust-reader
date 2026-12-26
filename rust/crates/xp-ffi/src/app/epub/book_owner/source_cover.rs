@@ -343,15 +343,14 @@ struct SinkState {
 
 unsafe extern "C" fn append(raw: Raw, data: *const u8, len: usize) -> u8 {
     let sink = &mut *raw.cast::<SinkState>();
-    u8::from(
-        crate::assets::xp_assets_limited_write(
-            &mut sink.remaining,
-            data,
-            len,
-            sink.files,
-            XP_SOURCE_COVER.write,
-        ) == len,
-    )
+    let budget = sink.remaining;
+    if len > budget || (data.is_null() && len != 0) {
+        return u8::from(len == 0);
+    }
+    // SAFETY: the cover writer consumes this borrowed span before returning.
+    let written = (XP_SOURCE_COVER.write)(sink.files, data, len);
+    sink.remaining = budget.wrapping_sub(written);
+    u8::from(written == len)
 }
 
 unsafe extern "C" fn operation(raw: Raw, op: u32, arg: u32) -> u8 {
@@ -434,27 +433,40 @@ unsafe fn convert_files(files: Raw, kind: u32, width: i32, height: i32) -> bool 
         kind,
         width,
         height,
-        crate::png::xp_png_scratch_size(),
+        xp_core::png::scratch_size(),
     ) {
         return false;
     }
     // Begin initialized exactly the services for this image kind. Finish closes
     // JPEGDEC or releases scratch after the last borrowed row, even on failure.
+    // SAFETY: begin lends these records and disjoint PNG scratch until finish.
     let ok = match kind {
-        1 => crate::assets::xp_assets_jpeg_bmp(
+        _ if codec.config.is_null() || codec.input.is_null() => false,
+        1 => crate::assets::jpeg_bmp(
             codec.width,
             codec.height,
             codec.progressive,
-            codec.config.cast(),
-            codec.input.cast(),
+            &*codec.config.cast(),
+            &*codec.input.cast(),
         ),
-        2 => crate::png::xp_png_bmp(
-            codec.input.cast(),
-            codec.config.cast(),
-            codec.scratch,
-            codec.length,
+        2 => {
+            let scratch = if codec.scratch.is_null() || codec.length > isize::MAX as usize {
+                None
+            } else {
+                Some(core::slice::from_raw_parts_mut(codec.scratch, codec.length))
+            };
+            crate::png::to_bmp(
+                &*codec.input.cast(),
+                &*codec.config.cast(),
+                scratch,
+                codec.length,
+            )
+        }
+        3 if !codec.output.is_null() => crate::gif::to_bmp(
+            &*codec.input.cast(),
+            &*codec.config.cast(),
+            &*codec.output.cast(),
         ),
-        3 => crate::gif::xp_gif_bmp(codec.input.cast(), codec.config.cast(), codec.output.cast()),
         _ => false,
     };
     (io.finish)(ptr, kind, ok);

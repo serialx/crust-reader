@@ -907,6 +907,8 @@ typedef struct {
   uint32_t transparent;
   uint8_t pixel_type, depth, has_alpha;
 } XpImageRow;
+// The frozen host converters exercise the old placement API.
+#ifndef ARDUINO
 bool xp_image_init(void*, const XpImageConfig*, int32_t width, int32_t height, bool progressive,
                    const XpImageCallbacks*, XpImagePlan*);
 bool xp_image_prepare(void*);
@@ -915,6 +917,7 @@ bool xp_image_row(void*, const XpImageRow*);
 // Returns cache-written; success separately reports row/gap processing failure.
 bool xp_image_finish(void*, bool* success);
 void xp_image_destroy(void*);
+#endif
 void xp_image_probe_init(void*);
 size_t xp_image_probe_write(void*, const uint8_t*, size_t);
 bool xp_image_probe_dimensions(const void*, uint32_t* width, uint32_t* height);
@@ -1975,7 +1978,9 @@ void xp_assets_qr_band(const XpGlyphTarget*, const uint8_t*, size_t, uint8_t, in
 // Image calls share the existing page-render owner and must be serialized with reset.
 void xp_assets_image_reset(bool release);
 bool xp_assets_image_failed(const uint8_t*, size_t);
+#ifndef ARDUINO
 size_t xp_assets_limited_write(size_t*, const uint8_t*, size_t, void*, size_t (*)(void*, const uint8_t*, size_t));
+#endif
 
 // SD loader diagnostic event values.
 #ifdef __cplusplus

@@ -41,7 +41,7 @@ add_executable(PageGolden PageGolden.cpp ${INSTRUMENTED}/GfxRenderer.cpp
   ${REPO_ROOT}/lib/Epub/Epub/parsers/ChapterPlatform.cpp
   ${REPO_ROOT}/lib/Epub/Epub/css/CssPlatform.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDimsProbe.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageToFramebufferDecoder.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/ImageToFramebufferDecoder.cpp
   ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
   ${REPO_ROOT}/lib/Epub/Epub/hyphenation/Hyphenator.cpp
   ${REPO_ROOT}/lib/FsHelpers/FsHelpers.cpp
@@ -98,11 +98,11 @@ endif()
 if(STRIP_IMAGES)
   set(DECODER_SOURCE_DIR "" CACHE PATH "Patched PlatformIO libdeps")
   target_sources(PageGolden PRIVATE
-    ${REPO_ROOT}/lib/Epub/Epub/converters/PngToFramebufferConverter.cpp
-    ${REPO_ROOT}/lib/Epub/Epub/converters/GifToFramebufferConverter.cpp
-    ${REPO_ROOT}/lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp
+    ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
+    ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
+    ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
     ${DECODER_SOURCE_DIR}/JPEGDEC/src/JPEGDEC.cpp)
-  target_include_directories(PageGolden PRIVATE ${REPO_ROOT}/lib/GifSupport ${REPO_ROOT}/lib/PngDiagnostics
+  target_include_directories(PageGolden PRIVATE ${REPO_ROOT}/lib/Epub/Epub/converters ${REPO_ROOT}/lib/GifSupport ${REPO_ROOT}/lib/PngDiagnostics
     ${DECODER_SOURCE_DIR}/JPEGDEC/src)
   target_compile_definitions(PageGolden PRIVATE __LINUX__ XP_STRIP_IMAGES=1)
 endif()

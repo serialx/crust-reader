@@ -80,9 +80,19 @@ pub unsafe extern "C" fn xp_assets_jpeg_bmp(
     if config.is_null() || services.is_null() {
         return false;
     }
-    let mut services = unsafe { *services };
-    let Some(converter) = Converter::new(sw, sh, progressive, unsafe { *config }, &mut services)
-    else {
+    // SAFETY: the caller lends both initialized records until decode returns.
+    unsafe { jpeg_bmp(sw, sh, progressive, &*config, &*services) }
+}
+
+pub(crate) fn jpeg_bmp(
+    sw: i32,
+    sh: i32,
+    progressive: bool,
+    config: &Config,
+    services: &JpegServices,
+) -> bool {
+    let mut services = *services;
+    let Some(converter) = Converter::new(sw, sh, progressive, *config, &mut services) else {
         return false;
     };
     let mut state = Decode {
@@ -90,6 +100,7 @@ pub unsafe extern "C" fn xp_assets_jpeg_bmp(
         services,
         failed: false,
     };
+    // SAFETY: the native decoder only borrows state during this synchronous call.
     if !unsafe { (services.decode)(services.context, (&mut state as *mut Decode).cast(), block) }
         || state.failed
     {
@@ -270,23 +281,28 @@ pub unsafe extern "C" fn xp_assets_image_failed(path: *const u8, len: usize) -> 
     }
     unsafe { (&*IMAGE_STATE.0.get()).failed(slice::from_raw_parts(path, len)) }
 }
+
+/// # Safety
+/// The non-Arduino Epub.cpp extraction oracle lends GifLimitedWriter's
+/// remaining budget and its Print output for one synchronous write.
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_limited_write(
-    remaining: *mut usize,
+    remaining: Option<&mut usize>,
     data: *const u8,
     len: usize,
     context: *mut c_void,
     write: unsafe extern "C" fn(*mut c_void, *const u8, usize) -> usize,
 ) -> usize {
-    if remaining.is_null() || (data.is_null() && len != 0) {
+    let Some(remaining) = remaining else {
+        return 0;
+    };
+    if len > *remaining || (data.is_null() && len != 0) {
         return 0;
     }
-    let budget = unsafe { *remaining };
-    if len > budget {
-        return 0;
-    }
+    // SAFETY: the caller owns the input bytes and the disjoint Print sink.
     let written = unsafe { write(context, data, len) };
-    unsafe { *remaining = budget.wrapping_sub(written) };
+    *remaining = remaining.wrapping_sub(written);
     written
 }
 

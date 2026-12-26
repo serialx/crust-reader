@@ -101,7 +101,7 @@ class ViewerImage {
   ~ViewerImage() { xp_viewer_page_release(page); }
   bool write(uint32_t op, const uint8_t* bytes, size_t len) { return xp_viewer_page_write(page, op, bytes, len); }
   bool captureHints(uint8_t flags) {
-    return viewer::captureHints({page, xp_viewer_page_image, xp_viewer_page_edge, flags, !gray, false});
+    return viewer::captureHints({page, residentpanel::stride(), residentpanel::height(), flags, !gray, false});
   }
   // False if the page is not complete.
   bool paint(const XpGlyphTarget& target) { return xp_test_viewer_page_paint(page, &target, 0); }

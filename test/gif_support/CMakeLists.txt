@@ -44,8 +44,8 @@ target_include_directories(gif_oracle PRIVATE stubs ${REPO_ROOT}/test/chapter_ht
 target_link_libraries(gif_oracle PRIVATE xp_ffi_host)
 
 add_executable(gif_frame_oracle ${REPO_ROOT}/test/image_golden/Oracle.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/GifToFramebufferConverter.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageToFramebufferDecoder.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/ImageToFramebufferDecoder.cpp
   ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDimsProbe.cpp)
 target_compile_definitions(gif_frame_oracle PRIVATE GIF_ONLY)
 target_include_directories(gif_frame_oracle PRIVATE ${REPO_ROOT}/test/image_golden/stubs

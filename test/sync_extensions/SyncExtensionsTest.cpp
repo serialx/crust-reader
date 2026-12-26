@@ -479,7 +479,7 @@ void sleepIsolation() {
         [](XpSleepUpload* upload) {
           assert(syncEngine::sleepSyncPending() && !RenderLock::held);
           syncCredentials.account = user;
-          XP_SLEEP_SYNC.write(syncSpan("/body"), .5f, nullptr, nullptr, {}, {});
+          xp_sleep_sync_write(syncSpan("/body"), .5f, nullptr, nullptr, {}, {});
           return syncEngine::syncOnSleep(*upload);
         },
         [](XpSyncSpan path, bool filename) {

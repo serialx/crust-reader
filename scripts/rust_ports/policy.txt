@@ -602,7 +602,18 @@ import xp_history_filename # Borrow the match method from the credential store.
 import xp_history_zone # Read the UTC offset at the recorded start time.
 import xp_history_write # One synchronous append with a spare byte for a torn line. No retained pointer.
 import xp_bookmark_digest # Hash one borrowed XPath into a fixed 16-byte identifier without retaining it.
-import XP_SLEEP_SYNC # Stage native progress records, read settings and the bounded sidecar, lend the document and clipping transport. No Rust targets.
+import xp_sleep_sync_lend # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
+import xp_sleep_sync_stage # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
+import xp_sleep_sync_options # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
+import xp_sleep_sync_write # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
+import xp_sleep_sync_extended # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
+import xp_sleep_sync_sidecar # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
+import xp_sleep_sync_failed # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
+import xp_sleep_sync_filename # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
+import xp_sleep_sync_document # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
+import xp_sleep_sync_clippings # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
+import xp_sleep_sync_clip_open # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
+import xp_sleep_sync_clip_close # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
 import xp_reader_sleep_enabled # Read the sleep sync opt-in and credential presence before the reader exits. No callbacks.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
 owned xp_native_definition_band_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.

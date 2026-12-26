@@ -8,7 +8,14 @@
 #include <mutex>
 #include <string>
 
+class PersistableStoreBase;
+extern "C" void xp_store_acquire(PersistableStoreBase*);
+extern "C" bool xp_store_release(PersistableStoreBase*, bool);
+
 class PersistableStoreBase {
+  friend void xp_store_acquire(PersistableStoreBase*);
+  friend bool xp_store_release(PersistableStoreBase*, bool);
+
  protected:
   PersistableStoreBase() = default;
   ~PersistableStoreBase() = default;
@@ -38,7 +45,6 @@ class PersistableStoreBase {
 
  public:
   static bool writeDocToFile(const char* path, store_bridge::Output& doc);
-  static bool readDocFromFile(const char* path, String& bytes, store_bridge::Input& doc);
 
   void beginReaderSave(const char* path, void* storage, XpStoreSink* sink, XpStorePersistOps* file) const;
   static void endReaderSave(void* storage);
@@ -73,26 +79,15 @@ class PersistableStore : public PersistableStoreBase {
   }
 
   bool loadFromFile() {
-    return xp_store_load(
-        this,
-        [](void* ctx) -> uint32_t {
-          auto& self = *static_cast<PersistableStore*>(ctx);
-          std::lock_guard<std::mutex> lock(self.storeMutex);
-          self.resaveRequested = false;
-          String bytes;
-          store_bridge::Input doc;
-          if (!readDocFromFile(T::getFilePath(), bytes, doc)) return 0;
-          return self.loadResult(static_cast<T&>(self).fromJson(doc.ops));
-        },
-        [](void* ctx) { return static_cast<PersistableStore*>(ctx)->saveToFile(); },
-        [](void*) { LOG_ERR("PERSIST", "Failed to resave %s after format update", T::getFilePath()); });
-  }
-
- private:
-  uint32_t loadResult(bool ok) {
-    if (ok) writeBlocked = false;
-    const bool resave = resaveRequested;
-    resaveRequested = false;
-    return static_cast<uint32_t>(ok) | (static_cast<uint32_t>(resave) << 1);
+    // The Rust loader lends the parsed input under storeMutex. Only the
+    // native record conversion can run between begin and finish.
+    XpStoreLoad input;
+    XpStoreJsonOps doc;
+    const auto* path = T::getFilePath();
+    if (!xp_store_begin_load(this, path, &input, &doc)) return false;
+    bool resave = false;
+    const bool ok = xp_store_finish_load(this, &input, static_cast<T&>(*this).fromJson(doc), &resave);
+    if (resave && !saveToFile()) LOG_ERR("PERSIST", "Failed to resave %s after format update", path);
+    return ok;
   }
 };

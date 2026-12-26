@@ -740,6 +740,8 @@ __attribute__((weak)) int xp_store_decode_base64(uint8_t* dst, size_t cap, size_
 
 // Standalone hosts without native OPDS vectors must never access them.
 extern "C" {
+__attribute__((weak)) void xp_store_acquire(PersistableStoreBase*) { std::abort(); }
+__attribute__((weak)) bool xp_store_release(PersistableStoreBase*, bool) { std::abort(); }
 __attribute__((weak)) void xp_store_tokens_lock(bool) { std::abort(); }
 __attribute__((weak)) size_t xp_store_tokens_count() { std::abort(); }
 __attribute__((weak)) XpStoreBytes xp_store_tokens_field(size_t, uint32_t) { std::abort(); }

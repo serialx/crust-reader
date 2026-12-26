@@ -325,7 +325,7 @@ impl Device {
         Text::with(|p| unsafe {
             let mut storage = MaybeUninit::uninit();
             let mut ops = MaybeUninit::uninit();
-            if !xp_store_read_document(DEVICE.as_ptr(), p, storage.as_mut_ptr(), ops.as_mut_ptr()) {
+            if !read_document(DEVICE.as_ptr(), p, storage.as_mut_ptr(), ops.as_mut_ptr()) {
                 return false;
             }
             let json = ops.assume_init_ref();

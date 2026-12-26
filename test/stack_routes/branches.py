@@ -205,27 +205,41 @@ def connect(chain, end, via=()):
     return chain + paths(chain[-1], end, via)
 
 
-get = match("PersistableStoreBase::readDocFromFile(")
-if "xp_store_read_document" in f:
-    read_document = ["xp_store_read_document"]
+if "xp_store_begin_load" in f:
+    # The typed record conversion now follows the read in the caller. Only
+    # admit direct linked edges, including when setup inlines the adapter.
+    caller = ["loopTask(void*)", "setup()"]
+    adapter = maybe("PersistableStore<CrossPointState>::loadFromFile(")
+    if adapter:
+        caller = connect(caller, adapter)
+    boot = connect(caller, "xp_store_begin_load")
+    load = connect(caller, "xp_store_state_load", [match("CrossPointState::fromJson(")])
+    read_document = [name for name in f if name.startswith("xp_ffi::settings::read_document")]
     write_document = ["xp_store_write_document"]
 else:
-    ops = match("::DocumentIo::ops()::{lambda")
-    binding("xp_store_document", ops, "DocumentIo::ops single persist callback for op 0..5")
-    read_document = write_document = ["xp_store_document", ops]
-bootstrap = match("PersistableStore<CrossPointState>::loadFromFile()::{lambda(void*)#1}")
-binding(
-    "xp_store_load",
-    bootstrap,
-    "setup instantiates PersistableStore<CrossPointState>::loadFromFile load callback",
-)
-boot = ["loopTask(void*)", "setup()", "xp_store_load", bootstrap]
+    get = match("PersistableStoreBase::readDocFromFile(")
+    if "xp_store_read_document" in f:
+        read_document = ["xp_store_read_document"]
+        write_document = ["xp_store_write_document"]
+    else:
+        ops = match("::DocumentIo::ops()::{lambda")
+        binding("xp_store_document", ops, "DocumentIo::ops single persist callback for op 0..5")
+        read_document = write_document = ["xp_store_document", ops]
+    bootstrap = match("PersistableStore<CrossPointState>::loadFromFile()::{lambda(void*)#1}")
+    binding(
+        "xp_store_load",
+        bootstrap,
+        "setup instantiates PersistableStore<CrossPointState>::loadFromFile load callback",
+    )
+    boot = ["loopTask(void*)", "setup()", "xp_store_load", bootstrap]
+    read_document = [get, *read_document]
+    load = boot + [match("CrossPointState::fromJson("), "xp_store_state_load"]
 for label, r in [
     ("exists", "HalStorage::exists(char const*)"),
     ("read", "HalStorage::readFile(char const*)"),
 ]:
-    report("boot/shuffle state " + label, connect(boot, r, [get, *read_document, "xp_store_exists", "xp_store_read"]))
-report("boot/decode state fields", boot + [match("CrossPointState::fromJson("), "xp_store_state_load"])
+    report("boot/shuffle state " + label, connect(boot, r, [*read_document, "xp_store_exists", "xp_store_read"]))
+report("boot/decode state fields", load)
 rootnum = match("<xp_ffi::settings::JsonOps>::root_num")
 rootput = match("<xp_ffi::settings::JsonOps>::root_put")
 if "xp_store_input" in f:
@@ -246,9 +260,8 @@ else:
     binding(rootput, jsonput, "root_put -> Json::ops.put for numbers")
     parse = next(n for n in g[ops] if "::parseVariant<" in n)
     serialize = next(n for n in g[ops] if "::JsonSerializer<" in n)
-load = boot + [match("CrossPointState::fromJson("), "xp_store_state_load"]
 report("boot/JSON scalar or missing field", load + [rootnum, jsonget])
-report("boot/parse state document", connect(boot, parse, [get, *read_document]))
+report("boot/parse state document", connect(boot, parse, read_document))
 log = "logPrintf(char const*, char const*, char const*, ...)"
 save = match("xp_ffi::settings::save::save_sleep_state")
 pre = entry[: entry.index(sleep)] + [save]
@@ -317,7 +330,6 @@ mono = maybe("ViewerImagePresentation::readBitmap(")
 regular_overlay = maybe("(anonymous namespace)::showSleepOverlayBitmap(")
 overlay_read = maybe("PlacedSleepBitmap::readOverlay(")
 readrow = match("Bitmap::readNextRow(unsigned char*, unsigned char*) const")
-get = match("PersistableStoreBase::readDocFromFile(")
 put = match("PersistableStoreBase::writeDocToFile(")
 png_file_read = match("(anonymous namespace)::readFile(void*, unsigned long, unsigned char*, unsigned int)")
 png_read_name = "(anonymous namespace)::read(void*, unsigned long, unsigned char*, unsigned int)"

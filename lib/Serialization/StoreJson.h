@@ -6,16 +6,6 @@
 #include <string_view>
 
 namespace store_bridge {
-struct Input {
-  XpStoreInputStorage storage{};
-  XpStoreJsonOps ops{};
-  Input() = default;
-  Input(const Input&) = delete;
-  ~Input() {
-    if (ops.ctx) xp_store_input_close(&storage);
-  }
-};
-
 inline bool append(void* ctx, const uint8_t* data, size_t size) {
   return static_cast<String*>(ctx)->concat(reinterpret_cast<const char*>(data), size) != 0;
 }

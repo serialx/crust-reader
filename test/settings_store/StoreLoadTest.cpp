@@ -1,13 +1,27 @@
+#include <HalStorage.h>
+#include <ObfuscationUtils.h>
+#include <PersistableStore.h>
 #include <gtest/gtest.h>
-#include <xp_settings.h>
+
+#include <cstdlib>
+
+// The linked native store also supplies password extraction. This fixture
+// never requests it. The separate store oracle links the real codec.
+std::string obfuscation::deobfuscateFromBase64(const char*, size_t, bool*, bool*) { std::abort(); }
 
 namespace {
-struct Store {
+struct Store : PersistableStore<Store> {
   uint32_t flags;
-  bool saveOk;
   int loads = 0;
-  int saves = 0;
-  int failures = 0;
+  mutable int saves = 0;
+
+  static const char* getFilePath() { return "/.crosspoint/state.json"; }
+  bool fromJson(const XpStoreJsonOps&) {
+    ++loads;
+    if (flags & 2) requestResave();
+    return flags & 1;
+  }
+  void toJson(const XpStoreJsonOps&) const { ++saves; }
 };
 
 TEST(StoreLoad, ReturnsCanonicalBoolAcrossRustAbi) {
@@ -15,25 +29,19 @@ TEST(StoreLoad, ReturnsCanonicalBoolAcrossRustAbi) {
   for (uint32_t flags = 0; flags < 4; ++flags) {
     for (bool saveOk : {false, true}) {
       SCOPED_TRACE(testing::Message() << "flags=" << flags << " saveOk=" << saveOk);
-      Store store{flags, saveOk};
-      // Observe the integer C++ receives, including any stray resave bit in the return byte.
-      const int result = xp_store_load(
-          &store,
-          [](void* ctx) {
-            auto& s = *static_cast<Store*>(ctx);
-            ++s.loads;
-            return s.flags;
-          },
-          [](void* ctx) {
-            auto& s = *static_cast<Store*>(ctx);
-            ++s.saves;
-            return s.saveOk;
-          },
-          [](void* ctx) { ++static_cast<Store*>(ctx)->failures; });
+      Store store;
+      store.flags = flags;
+      store_test::files[Store::getFilePath()] = "{}";
+      store_test::failWrite = !saveOk;
+      store_test::logs.clear();
+      // Test the same native adapter and end-of-loan ABI as the six boot stores.
+      const int result = store.loadFromFile();
       EXPECT_EQ(result, expected[flags]);
       EXPECT_EQ(store.loads, 1);
       EXPECT_EQ(store.saves, flags == 3 ? 1 : 0);
-      EXPECT_EQ(store.failures, flags == 3 && !saveOk ? 1 : 0);
+      const bool failed = flags == 3 && !saveOk;
+      ASSERT_EQ(store_test::logs.size(), failed ? 2u : 0u);
+      if (failed) EXPECT_NE(store_test::logs.back().find("Failed to resave"), std::string::npos);
     }
   }
 }

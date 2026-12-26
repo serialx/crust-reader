@@ -3,6 +3,7 @@
 
 #include <cassert>
 #include <cstring>
+#include <utility>
 
 #include "../text_settings/Owner.h"
 #include "StoreTestBoard.h"
@@ -75,12 +76,14 @@ int main() {
   choices(2, 5, SETTINGS.paragraphAlignment, 0, 1, 5);
   choices(2, 6, SETTINGS.screenMargin, 5, 5, 8);
   choices(3, 4, SETTINGS.publisherFonts, 0, 1, 3);
-  for (int field : {3, 7, 8, 9, 10}) {
+  for (auto [field, value] : {std::pair{3, &SETTINGS.extraParagraphSpacing},
+                              std::pair{7, &SETTINGS.focusReadingEnabled}, std::pair{8, &SETTINGS.hyphenationEnabled},
+                              std::pair{9, &SETTINGS.embeddedStyle}, std::pair{10, &SETTINGS.textAntiAliasing}}) {
     for (int i = 0; i < 2; ++i) {
       TextSettingsActivity screen(field == 3 ? 2 : 3);
-      const auto old = SETTINGS.*FIELDS[field];
+      const auto old = *value;
       screen.activateRow(field == 3 ? 3 : field - 7);
-      assert(SETTINGS.*FIELDS[field] == !old);
+      assert(*value == !old);
       checkWrite({});
     }
   }

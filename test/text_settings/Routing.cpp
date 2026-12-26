@@ -1,6 +1,7 @@
 // Test leaves provide fonts, storage and display; routing/build methods are read from production.
 #include <FreeInkApp.h>
 #include <xp_settings.h>
+#include <xp_settings_table.h>
 #include <xp_ui_text_settings.h>
 
 #include <algorithm>
@@ -14,15 +15,14 @@
 #include "Owner.h"
 // Force a refused schema. The store oracle separately checks successful writes.
 static unsigned saves;
-extern "C" const XpSettingsStorage XP_SETTINGS_STORAGE = {
-    [](void*, XpStoreSink* sink, XpStorePersistOps* file) {
-      *sink = {nullptr, [](void*, const uint8_t*, size_t) { return true; }};
-      *file = {nullptr, [](void*, uint32_t) { return false; }};
-    },
-    [](void*, bool ok) {
-      assert(!ok);
-      ++saves;
-    }};
+extern "C" void xp_settings_save_begin(void*, XpStoreSink* sink, XpStorePersistOps* file) {
+  *sink = {nullptr, [](void*, const uint8_t*, size_t) { return true; }};
+  *file = {nullptr, [](void*, uint32_t) { return false; }};
+}
+extern "C" void xp_settings_save_end(void*, bool ok) {
+  assert(!ok);
+  ++saves;
+}
 
 namespace fui = freeink::ui;
 struct Target : fui::DrawTarget {
@@ -129,7 +129,10 @@ extern "C" uint8_t* xp_settings_record() {
   static uint8_t record[704]{};
   static bool first = true;
   if (first) {
-    record[38] = 18;  // fontPointSize, xp_settings_table.h
+#define FIELD_OFFSET(field, offset, size) [[maybe_unused]] constexpr size_t field = offset;
+    XP_SETTINGS_FIELDS(FIELD_OFFSET)
+#undef FIELD_OFFSET
+    record[fontPointSize] = 18;
     first = false;
   }
   return record;
@@ -179,7 +182,9 @@ int main() {
     assert(!memcmp(&expected, &a.state, sizeof(expected)) && requests == before + effect.invalidate);
     populate(&a.owner, 2, 1);
     a.input(choose);
-    assert(loads == 1 && saves == 1 && !a.ready);
+    assert(loads == 1);
+    assert(saves == 1);
+    assert(!a.ready);
   }
   {
     failCapacity = 32;

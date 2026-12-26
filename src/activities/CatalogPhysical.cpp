@@ -4,6 +4,7 @@
 // QR encoder and the buffered header, page icon and window refresh. No leaf
 // calls into Rust.
 #include <Arduino.h>
+#include <BoardConfig.h>
 #include <FreeInkUIIcon.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
@@ -49,7 +50,6 @@ static_assert(sizeof(CatalogTransfer) <= XP_CATALOG_TRANSFER_WORDS * sizeof(void
 [[gnu::noinline]] XpUiRect searchButtonRect(int16_t opticalDrop, int16_t bodyLine) {
   const int16_t minimum = refreshSharedUiThemeTokens(bodyLine).minTouchSize;
   constexpr int16_t headerButtonSize = 48;
-  fui::HeaderProps header;
   const auto& m = UITheme::getInstance().getMetrics();
   const int16_t bandHeight = static_cast<int16_t>(m.headerHeight);
   const int16_t contentStrip = static_cast<int16_t>(m.batteryBarHeight);
@@ -57,11 +57,13 @@ static_assert(sizeof(CatalogTransfer) <= XP_CATALOG_TRANSFER_WORDS * sizeof(void
   const auto actionOffsetY =
       static_cast<int16_t>(contentStrip + (bandHeight - contentStrip - headerButtonSize) / 2 - 4 + opticalDrop - shift);
   const int16_t width = renderer.getScreenWidth(), height = renderer.getScreenHeight();
-  const auto band = BaseTheme::headerBand(
-      renderer, {0, static_cast<int16_t>(m.topPadding), width, static_cast<int16_t>(m.headerHeight)}, header);
+  // The trailing control only needs the right and top edges of the band.
+  int top, right, bottom, left;
+  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+  const auto bandTop = BaseTheme::HEADER_STATUS_TOP + BoardConfig::ACTIVE.headerOffsetY;
   const auto rect =
-      fui::ensureMinTouchRect({static_cast<int16_t>(band.right() - 12 - headerButtonSize),
-                               static_cast<int16_t>(band.y + 4 + actionOffsetY), headerButtonSize, headerButtonSize},
+      fui::ensureMinTouchRect({static_cast<int16_t>(width - right - 12 - headerButtonSize),
+                               static_cast<int16_t>(bandTop + 4 + actionOffsetY), headerButtonSize, headerButtonSize},
                               minimum, {0, 0, width, height});
   return {rect.x, rect.y, rect.width, rect.height};
 }

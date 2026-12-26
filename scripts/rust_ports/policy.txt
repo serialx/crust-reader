@@ -664,7 +664,6 @@ import xp_sleep_sync_clippings # Native sleep record, credential flag or borrowe
 import xp_sleep_sync_clip_open # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
 import xp_sleep_sync_clip_close # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
-owned xp_settings_shell_theme_reload xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_confirmation_freeze xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.
 owned xp_confirmation_freeze xp_font_files_cancel ui_plan # Release unbound metric records before returning to the caller.
 owned xp_native_viewer_prepare xp_font_files_begin ui_plan # Lend the screen fonts to synchronous plan measurement under the render lock.

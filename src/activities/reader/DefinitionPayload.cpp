@@ -108,13 +108,6 @@ XpDefinitionSelectionView DefinitionPayload::selectionView(XpDefinitionPayloadSt
           &payload.selectionPages};
 }
 
-void DefinitionPayload::drawHeader(const GfxRenderer& renderer, XpUiRect bounds, int page, int pages) const {
-  char counter[16]{};
-  if (pages > 1) snprintf(counter, sizeof(counter), "%d/%d", page + 1, pages);
-  GUI.drawHeader(renderer, Rect{bounds.x, bounds.y, bounds.w, bounds.h}, slots[0].headword.c_str(),
-                 counter[0] ? counter : nullptr);
-}
-
 uint8_t DefinitionPayload::constructPlain(XpDefinitionPayloadStorage* storage, XpAppText title, uint32_t length,
                                           XpEpubDefinitionFill fill, void* context) {
   std::string text;

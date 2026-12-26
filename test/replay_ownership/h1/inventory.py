@@ -413,13 +413,13 @@ def compiled():
     altered = tables.copy()
     for (_, name), (node, start, size) in symbols.items():
         if name == "_ZTV9BaseTheme" and size:
-            subheader, popup = start + 4 * 9, start + 4 * 10
+            subheader, popup = start + 4 * 8, start + 4 * 9
             offsets = {subheader: popup, popup: subheader}
             altered[node] = [(offsets.get(o, o), target, kind) for o, target, kind in tables[node]]
     copy = (graph, definitions, symbols, altered, functions, local)
     if list(destinations(copy, slots)) == actual:
-        raise ValueError("accepted swapped BaseTheme slots 9 and 10")
-    print("Rejected swapped BaseTheme slots 9 and 10")
+        raise ValueError("accepted swapped BaseTheme slots 8 and 9")
+    print("Rejected swapped BaseTheme slots 8 and 9")
 
 
 # Two owners in this file have the same call. The text up to the call names the lookup.

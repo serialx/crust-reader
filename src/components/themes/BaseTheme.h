@@ -265,8 +265,8 @@ class BaseTheme {
   // SETTINGS.clockShowInHeader and an RTC is present. On touch boards a
   // tappable back button leads the band (see HeaderBackTapTarget); root
   // screens that own their stack bottom pass backButton = false.
-  virtual void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr,
-                          bool backButton = true) const;
+  void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr,
+                  bool backButton = true) const;
   static freeink::ui::Rect prepareHeader(const GfxRenderer& renderer, Rect rect, const char* title,
                                          const char* subtitle, bool backButton,
                                          const freeink::ui::GfxRendererTarget& target, freeink::ui::HeaderProps& props,

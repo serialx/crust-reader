@@ -79,7 +79,7 @@ pub struct DefinitionPhysical {
     pub selection_view: unsafe extern "C" fn(*mut PayloadStorage) -> SelectionView,
     pub selection_release: unsafe extern "C" fn(*mut PayloadStorage),
     pub layout: unsafe extern "C" fn(*mut xp_ui::dictionary::definition::Layout, i32, i32) -> u8,
-    pub draw_header: unsafe extern "C" fn(*const PayloadStorage, xp_ui::scene::Rect, i32, i32),
+    pub headword: unsafe extern "C" fn(*const PayloadStorage) -> Text,
     pub page_bytes: unsafe extern "C" fn(*const PayloadStorage, i32) -> Text,
 }
 
@@ -155,12 +155,7 @@ impl DefinitionPhysical {
         ) -> u8 {
             panic!("definition layout")
         }
-        unsafe extern "C" fn header(
-            _: *const PayloadStorage,
-            _: xp_ui::scene::Rect,
-            _: i32,
-            _: i32,
-        ) {
+        unsafe extern "C" fn headword(_: *const PayloadStorage) -> Text {
             panic!("definition header")
         }
         unsafe extern "C" fn page_bytes(_: *const PayloadStorage, _: i32) -> Text {
@@ -179,7 +174,7 @@ impl DefinitionPhysical {
             selection_view: view,
             selection_release: storage,
             layout,
-            draw_header: header,
+            headword,
             page_bytes,
         }
     }

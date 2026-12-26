@@ -471,15 +471,23 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
             image.edge(a, b)
         return list(chain)
 
-    legacy = image.one("BaseTheme::drawHeader(")
-    sdk = header_painter(image) or legacy
-    bind_header(image, sdk, linked, indirect, excluded)
-    if (
-        sdk != legacy
-        and not any(n.startswith("paintHeader(") for n in image.outgoing(legacy))
-        and sdk not in image.outgoing(legacy)
-    ):
-        bind_header(image, legacy, linked, indirect, excluded)
+    if any(name.startswith("BaseTheme::drawHeader(") for name in image.frame):
+        legacy = image.one("BaseTheme::drawHeader(")
+        sdk = header_painter(image) or legacy
+        bind_header(image, sdk, linked, indirect, excluded)
+        if (
+            sdk != legacy
+            and not any(n.startswith("paintHeader(") for n in image.outgoing(legacy))
+            and sdk not in image.outgoing(legacy)
+        ):
+            bind_header(image, legacy, linked, indirect, excluded)
+    elif mode == "compare":
+        # Comparison still links PreparedHeader without a virtual theme header.
+        sdk = header_painter(image)
+        assert sdk and prepared_header(image)
+        bind_header(image, sdk, linked, indirect, excluded)
+    else:
+        assert mode == "release" and not header_painter(image)
     if mode != "base":
         # Both scene owners install Rust callbacks. Prepared labels no longer call drawUiText.
         app_paint = "xp_ffi::app::text_paint::paint"
@@ -753,10 +761,10 @@ def resident_headers(im, routes, names, linked, continuation, record, mode):
 
 
 def historical_headers(im, routes, names, linked, continuation, record, mode):
-    legacy = im.one("BaseTheme::drawHeader(")
     selected = names(routes["native-settingsui-header"])
     if "xp_ui_plan_scene" in selected and ADAPTER not in selected:
         return resident_headers(im, routes, names, linked, continuation, record, mode)
+    legacy = im.one("BaseTheme::drawHeader(")
     i = selected.index(ADAPTER)
     render_prefix = selected[:i]
     crash = "CrashActivity::render(RenderLock&&)"

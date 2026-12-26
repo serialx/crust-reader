@@ -27,7 +27,7 @@ unsafe extern "C" {
     fn xp_web_yield();
     fn xp_web_watchdog();
     fn xp_web_show_hidden() -> bool;
-    fn xp_web_plugins_enabled() -> bool;
+    pub(super) safe fn xp_web_plugins_enabled() -> bool;
 
     fn xp_web_sha1(key: Span, guid: Span, result: *mut u8);
     #[cfg(not(target_os = "none"))]

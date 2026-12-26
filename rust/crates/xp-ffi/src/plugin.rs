@@ -4,6 +4,14 @@ mod bytes;
 mod delivery;
 pub(crate) mod drain;
 mod legacy;
+#[cfg(not(test))]
+pub(crate) mod scan;
+#[cfg(not(test))]
+#[path = "plugin/scan/io.rs"]
+mod scan_io;
+#[cfg(not(target_os = "none"))]
+#[path = "../../../../test/plugin_policy/scan/legacy.rs"]
+pub(crate) mod scan_oracle;
 pub(crate) mod sidecar;
 use crate::web_jobs::paths::{xp_plugin_path_candidate, xp_sensitive_path};
 use crate::{json::Value, json_slice::View};
@@ -16,7 +24,7 @@ use core::{
 use xp_core::json::reader::{Error, Kind};
 
 #[repr(u32)]
-enum SubscriptionDiagnostic {
+pub(crate) enum SubscriptionDiagnostic {
     Full,
     Long,
     Unknown,
@@ -374,67 +382,6 @@ const EMPTY_SUB: Subscriber = Subscriber {
 fn zbytes(s: &[u8]) -> &[u8] {
     &s[..s.iter().position(|&b| b == 0).unwrap_or(s.len())]
 }
-#[repr(C)]
-pub struct Subscriptions {
-    ctx: *mut c_void,
-    count: unsafe extern "C" fn(*mut c_void) -> usize,
-    device: unsafe extern "C" fn(*mut c_void, usize) -> bool,
-    name: unsafe extern "C" fn(*mut c_void, usize) -> Span,
-    dir: unsafe extern "C" fn(*mut c_void, usize) -> Span,
-    read: unsafe extern "C" fn(*mut c_void, usize) -> Span,
-    release: unsafe extern "C" fn(*mut c_void),
-    diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, usize, usize, Span)>,
-}
-/// # Safety
-/// table points to eight writable subscribers. Callbacks borrow ctx synchronously;
-/// name/dir spans remain valid through the current iteration.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_subscriptions(
-    table: *mut [Subscriber; MAX_EVENT_PLUGINS],
-    ops: *const Subscriptions,
-) {
-    let mut memory = false;
-    let s = &*ops;
-    let table = &mut *table;
-    table.fill(EMPTY_SUB);
-    let mut slot = 0;
-    for i in 0..(s.count)(s.ctx) {
-        if !(s.device)(s.ctx, i) {
-            continue;
-        }
-        if slot == table.len() {
-            s.diagnostic(SubscriptionDiagnostic::Full, i, 0, Span::new(&[]));
-            break;
-        }
-        let name = (s.name)(s.ctx, i).bytes();
-        let dir = (s.dir)(s.ctx, i).bytes();
-        if name.len() >= SUB_NAME_BYTES || dir.len() >= SUB_DIR_BYTES {
-            s.diagnostic(SubscriptionDiagnostic::Long, i, 0, Span::new(&[]));
-            continue;
-        }
-        let raw = (s.read)(s.ctx, i);
-        let mask = decode_subscriber(
-            &mut table[slot],
-            name,
-            dir,
-            raw.bytes(),
-            &mut memory,
-            &mut |event, key| s.diagnostic(event, i, 0, Span::new(key)),
-        );
-        (s.release)(s.ctx);
-        if mask == 0 {
-            continue;
-        }
-        slot += 1;
-        s.diagnostic(
-            SubscriptionDiagnostic::Added,
-            i,
-            usize::from(mask),
-            Span::new(&[]),
-        );
-    }
-}
-
 /// Decode a bounded name and directory into the next empty slot.
 /// Catalog callers record memory failures and omit just the affected event.
 fn decode_subscriber(
@@ -707,84 +654,6 @@ impl Names {
         self.0.push(bytes::Bytes::join(&[name])?);
         Ok(true)
     }
-}
-#[repr(C)]
-pub struct Locations {
-    ctx: *mut c_void,
-    root: unsafe extern "C" fn(*mut c_void, usize) -> bool,
-    next: unsafe extern "C" fn(*mut c_void) -> bool,
-    directory: unsafe extern "C" fn(*mut c_void) -> bool,
-    name: unsafe extern "C" fn(*mut c_void, *mut c_char, usize) -> usize,
-    marker: unsafe extern "C" fn(*mut c_void, *const c_char) -> bool,
-    append: unsafe extern "C" fn(*mut c_void, Span, Span, bool, bool, bool),
-}
-/// # Safety
-/// The callbacks own the current directory iterator and output containers.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_scan(ops: *const Locations, existence: bool) -> bool {
-    let s = &*ops;
-    // One path holds the longest root, slash, getName buffer and marker.
-    const NAME: usize = 128;
-    let mut path = [0u8; ROOTS[0].to_bytes().len() + 1 + NAME + b"/manifest.json".len()];
-    let mut seen = Names::default();
-    if !existence && seen.0.try_reserve_exact(8).is_err() {
-        return false;
-    }
-    for (index, root) in ROOTS.iter().enumerate() {
-        if !(s.root)(s.ctx, index) {
-            continue;
-        }
-        let root = root.to_bytes();
-        path[..root.len()].copy_from_slice(root);
-        path[root.len()] = b'/';
-        let start = root.len() + 1;
-        while (s.next)(s.ctx) {
-            if !(s.directory)(s.ctx) {
-                continue;
-            }
-            let len = (s.name)(s.ctx, path[start..].as_mut_ptr().cast(), NAME);
-            if len == 0 || len >= NAME || path[start] == b'.' {
-                continue;
-            }
-            let end = start + len;
-            // Even a folder without markers shadows later roots.
-            if !existence {
-                match seen.claim(&path[start..end]) {
-                    Ok(true) => (),
-                    Ok(false) => continue,
-                    Err(_) => return false,
-                }
-            }
-            let mut marker = |tail: &CStr| {
-                let tail = tail.to_bytes_with_nul();
-                path[end..end + tail.len()].copy_from_slice(tail);
-                (s.marker)(s.ctx, path.as_ptr().cast())
-            };
-            let js = marker(c"/plugin.js");
-            if existence && js {
-                return true;
-            }
-            let device = marker(c"/device.json");
-            if existence && device {
-                return true;
-            }
-            let manifest = marker(c"/manifest.json");
-            if existence && manifest {
-                return true;
-            }
-            if js || device || manifest {
-                (s.append)(
-                    s.ctx,
-                    Span::new(&path[start..end]),
-                    Span::new(&path[..end]),
-                    js,
-                    device,
-                    manifest,
-                );
-            }
-        }
-    }
-    false
 }
 #[repr(C)]
 pub struct Files {
@@ -1193,19 +1062,5 @@ pub unsafe extern "C" fn xp_plugin_emit(
         (s.append)(s.ctx, sub, len);
     }
 }
-impl Subscriptions {
-    unsafe fn diagnostic(
-        &self,
-        event: SubscriptionDiagnostic,
-        index: usize,
-        value: usize,
-        key: Span,
-    ) {
-        if let Some(callback) = self.diagnostic {
-            callback(self.ctx, event as u32, index, value, key);
-        }
-    }
-}
-
 #[cfg(any(all(test, feature = "app-test"), not(feature = "app-test")))]
 pub(crate) mod device_code;

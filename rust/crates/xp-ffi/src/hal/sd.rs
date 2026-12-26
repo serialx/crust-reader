@@ -11,6 +11,10 @@ use core::mem::MaybeUninit;
 use xp_core::sdfont::io::Slot;
 
 unsafe extern "C" {
+    pub(crate) fn xp_web_sd_open(slot: *mut Slot, path: *const c_char) -> bool;
+    pub(crate) fn xp_web_sd_is_dir(slot: *mut Slot) -> bool;
+    pub(crate) fn xp_web_sd_next(slot: *mut Slot, entry: *mut Slot) -> bool;
+    pub(crate) fn xp_web_sd_name(slot: *mut Slot, name: *mut c_char, cap: usize) -> usize;
     fn xp_opds_ensure(path: *const c_char) -> bool;
     fn xp_opds_clear_directory(path: *const c_char) -> bool;
     fn xp_opds_open(file: *mut Slot, path: *const c_char) -> bool;

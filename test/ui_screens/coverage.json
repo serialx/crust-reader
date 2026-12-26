@@ -1616,11 +1616,13 @@
         "rust/crates/xp-ffi/src/plugin/drain/io.rs",
         "rust/crates/xp-ffi/src/plugin/bytes.rs",
         "rust/crates/xp-ffi/src/plugin/delivery.rs",
-        "src/util/PluginLocationIo.cpp",
+        "rust/crates/xp-ffi/src/plugin/scan.rs",
+        "rust/crates/xp-ffi/src/plugin/scan/io.rs",
+        "rust/crates/xp-ffi/src/web/manifest.rs",
         "src/util/PluginEventIo.cpp",
         "src/util/PluginHttpIo.cpp"
       ],
-      "reason": "app/catalog/plugins/binding/mod.rs:13-28 binds the catalog and installer. plugin/delivery.rs refreshes tokens and passes requests to PluginHttpIo.cpp. web/server/device.rs:140-147 scans plugins and sync/protocol.rs:159 reads sidecars. PluginEventIo.cpp reads manifests for subscription and drain. main.cpp:1000 and SettingsActivity.cpp:74 refresh the subscriptions, and RustEpubResources.cpp:426 queues reader events. plugin_toast.py covers the messages of a drain. plugin_service.py checks loopback requests and card contents.",
+      "reason": "app/catalog/plugins/binding/mod.rs:13-28 binds the catalog and installer. plugin/delivery.rs refreshes tokens and passes requests to PluginHttpIo.cpp. plugin/scan.rs scans plugins and sync/protocol.rs:159 reads sidecars. PluginEventIo.cpp reads manifests for subscription and drain. main.cpp:1000 and app/settings/section.rs refresh the subscriptions, and RustEpubResources.cpp:426 queues reader events. plugin_toast.py covers the messages of a drain. plugin_service.py checks loopback requests and card contents.",
       "groups": [
         "fixture-details-*",
         "fixture-hub-*",

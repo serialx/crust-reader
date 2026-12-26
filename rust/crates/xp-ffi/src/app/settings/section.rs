@@ -9,7 +9,6 @@ mod menu;
 mod paint;
 mod physical;
 mod rows;
-mod subscriptions;
 
 use super::{abi, App, NativeHost, NativeMemory, Owner, Transition};
 use crate::app::{self, alloc::vec::Vec, dialog, ActivityResult, ModelCell, Services, Session};
@@ -374,7 +373,7 @@ impl crate::app::ControlScreen for Editor {
 }
 
 pub(in crate::app) unsafe fn refresh_plugins() {
-    subscriptions::refresh(record().get(at::pluginsEnabled) != 0);
+    crate::plugin::scan::refresh(record().get(at::pluginsEnabled) != 0);
 }
 pub(in crate::app) unsafe fn restore_ui_font(app: &App) {
     catalog::xp_sd_catalog_dirty(

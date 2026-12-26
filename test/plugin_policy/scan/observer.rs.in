@@ -21,7 +21,52 @@ mod plugin {
 mod settings {
     pub mod table {
         pub mod scan {
-            include!("scan.rs");
+            // SAFETY(unsafe_code): PluginLocations constructs a native scan in caller-owned, aligned storage.
+            use crate::plugin;
+            use core::{ffi::c_void, mem::MaybeUninit};
+
+            pub(crate) type Storage = MaybeUninit<[usize; 96]>;
+            extern "C" {
+                fn xp_settings_plugins_begin(
+                    storage: *mut c_void,
+                    roots: *const plugin::Roots,
+                    ops: *mut plugin::Locations,
+                );
+                fn xp_settings_plugins_end(storage: *mut c_void);
+                fn xp_settings_finish_scan(storage: *mut c_void) -> usize;
+            }
+
+            fn scan(slot: &mut Storage, enabled: bool, existence: bool) -> bool {
+                let roots = if enabled {
+                    &plugin::xp_plugin_roots
+                } else {
+                    core::ptr::null()
+                };
+                let mut ops = MaybeUninit::uninit();
+                let raw = slot.as_mut_ptr().cast();
+                // SAFETY: beginScan checks the slot size and alignment and constructs
+                // the scan even with null roots. The root strings are static.
+                unsafe { xp_settings_plugins_begin(raw, roots, ops.as_mut_ptr()) };
+                // SAFETY: non-null roots initialize the callbacks, which borrow this
+                // slot until the synchronous scan returns.
+                enabled && unsafe { plugin::xp_plugin_scan(ops.as_ptr(), existence) }
+            }
+
+            #[inline(never)]
+            pub(super) fn installed() -> bool {
+                let mut slot = Storage::uninit();
+                let found = scan(&mut slot, true, true);
+                // SAFETY: this same slot still contains the scan. End destroys it and its entries.
+                unsafe { xp_settings_plugins_end(slot.as_mut_ptr().cast()) };
+                found
+            }
+
+            /// Construct the entry vector in place. The subscription refresh consumes it.
+            pub(crate) fn entries(slot: &mut Storage, enabled: bool) -> usize {
+                scan(slot, enabled, false);
+                // SAFETY: finishScan consumes the live scan, replacing it with its vector.
+                unsafe { xp_settings_finish_scan(slot.as_mut_ptr().cast()) }
+            }
         }
         pub fn installed() -> bool {
             scan::installed()
@@ -29,7 +74,66 @@ mod settings {
     }
 }
 mod subscriptions {
-    include!("subscriptions.rs");
+    // SAFETY(unsafe_code): The native vector and refresh context share one placement slot.
+    use crate::{plugin, settings::table::scan};
+    use core::{ffi::c_void, mem::MaybeUninit};
+
+    type Raw = *mut c_void;
+    extern "C" {
+        fn xp_settings_plugin(
+            storage: Raw,
+            i: usize,
+            js: *mut bool,
+            device: *mut bool,
+            manifest: *mut bool,
+        ) -> bool;
+        fn xp_settings_keep(storage: Raw, to: usize, from: usize);
+        fn xp_settings_subscriptions(
+            storage: Raw,
+            kept: usize,
+            ops: *mut plugin::Subscriptions,
+        ) -> *mut plugin::Subscriber;
+        fn xp_settings_release_plugins(storage: Raw);
+    }
+
+    struct Refresh(Raw);
+
+    impl Drop for Refresh {
+        fn drop(&mut self) {
+            // SAFETY: prepareSubscriptions replaced the vector in this slot.
+            unsafe { xp_settings_release_plugins(self.0) }
+        }
+    }
+
+    #[inline(never)]
+    pub(super) fn refresh(enabled: bool) {
+        let mut slot = scan::Storage::uninit();
+        let count = scan::entries(&mut slot, enabled);
+        let raw = slot.as_mut_ptr().cast();
+        let mut kept = 0;
+        for i in 0..count {
+            let (mut js, mut device, mut manifest) = (false, false, false);
+            // SAFETY: the vector still has count entries and the three outputs are disjoint.
+            let quarantined =
+                unsafe { xp_settings_plugin(raw, i, &mut js, &mut device, &mut manifest) };
+            if !plugin::xp_plugin_discoverable(quarantined, js, device, manifest) {
+                continue;
+            }
+            if kept != i {
+                // SAFETY: kept < i < count. Move into a rejected or previously moved entry.
+                unsafe { xp_settings_keep(raw, kept, i) };
+            }
+            kept += 1;
+        }
+        let mut ops = MaybeUninit::uninit();
+        // SAFETY: the first kept entries are live. The native call consumes the
+        // vector, constructs the refresh in place and initializes the callbacks.
+        let table = unsafe { xp_settings_subscriptions(raw, kept, ops.as_mut_ptr()) };
+        let _guard = Refresh(raw);
+        // SAFETY: the native table has eight entries. The guard keeps the
+        // callback context alive until the last synchronous access.
+        unsafe { plugin::xp_plugin_subscriptions(table.cast(), ops.as_ptr()) };
+    }
 }
 mod web {
     use super::plugin::*;
@@ -61,14 +165,62 @@ mod web {
         fn row(e: *const plugins::Entry);
         fn reply(status: u16, data: *const u8, len: usize);
     }
-    include!("web.rs");
-    include!("session.rs");
+    unsafe extern "C" fn scan(p: *mut c_void) -> usize {
+        if !xp_web_plugins_enabled() {
+            return 0;
+        }
+        let holder = context(p).physical;
+        let mut ops = MaybeUninit::uninit();
+        xp_web_scan_begin(holder, xp_plugin_roots.0.as_ptr(), ops.as_mut_ptr());
+        xp_plugin_scan(ops.as_ptr(), false);
+        let mut kept = 0;
+        for index in 0..xp_web_scan_finish(holder) {
+            let mut entry = MaybeUninit::uninit();
+            let quarantined = xp_web_scan_sample(holder, index, entry.as_mut_ptr());
+            let entry = entry.assume_init();
+            if xp_plugin_discoverable(quarantined, entry.js, entry.device, entry.manifest) {
+                if kept != index {
+                    xp_web_scan_keep(holder, kept, index)
+                }
+                kept += 1;
+            }
+        }
+        kept
+    }
+    unsafe extern "C" fn entry(p: *mut c_void, i: usize, out: *mut plugins::Entry) {
+        xp_web_scan_sample(context(p).physical, i, out);
+    }
+
+    impl Context {
+        pub(super) fn plugins(&mut self, route: u32) {
+            if route == 0 {
+                self.physical = unsafe { xp_web_plugins_new() };
+                if self.physical.is_null() {
+                    self.send(503, b"application/json", br#"{"error":"out of memory"}"#);
+                    return;
+                }
+            }
+            unsafe { plugins::xp_web_plugins(self.ptr(), &plugins(), route) };
+            if route == 0 {
+                unsafe { xp_web_plugins_delete(self.physical) };
+                self.physical = ptr::null_mut()
+            }
+        }
+    }
     fn plugins() {}
     mod plugins {
         use super::*;
         #[repr(C)]
         pub(super) struct Span(*const u8, usize);
-        include!("entry.rs");
+        #[repr(C)]
+        pub(super) struct Entry {
+            pub(super) name: Span,
+            pub(super) dir: Span,
+            pub(super) js: bool,
+            pub(super) manifest: bool,
+            pub(super) device: bool,
+        }
+
         pub unsafe fn xp_web_plugins(p: *mut c_void, _: &(), _: u32) {
             // SAFETY: the holder outlives the iteration and the native entry fits in five words.
             for i in 0..unsafe { scan(p) } {

@@ -5,7 +5,7 @@ fbd45d5b703734908cacf41de968c08be2590f1e5f7976d2e2f37a7ce8c24802  rust/crates/xp
 296f7e560b2754e1181bf26b556d48e7b1d4a1fa23cb4bcf7ae7d0141e483ef4  rust/crates/xp-ffi/src/app/settings.rs
 3142cbc536310b1ee178fcbfd6a11a39579e3edde6b36c8d9cc074d6494bd977  rust/crates/xp-ffi/src/app/settings/painted.rs
 54831ae948c101f5c88e2b1ca7b8c5500dc1058a9e1926c2754937abc6502b6f  rust/crates/xp-ffi/src/app/settings/painted/recorded.rs
-cdfec2d6e9c16ce00ee42ab833a23f9201c17134f525edfe188ff8ee0e53e2c4  rust/crates/xp-ffi/src/app/settings/section.rs
+5b65703aea654ec2abc2a2e02b839ecf7da902b6c563dcbaa5adc7f2e44bf72d  rust/crates/xp-ffi/src/app/settings/section.rs
 9560d39bf227a3550e824493ccccff0d884593bda674b80413a9116b83c9d9f7  rust/crates/xp-ffi/src/app/settings/section/buttons.rs
 876bfba31d663c3ada511cef6630e43559d7a48950bc2a9c87e4b3a5dd40ac59  rust/crates/xp-ffi/src/app/settings/section/paint.rs
 b75554415086c95e1ccfa334d3806434a39efbd458357f394af1315e70b80298  rust/crates/xp-ffi/src/app/settings/section/clock.rs

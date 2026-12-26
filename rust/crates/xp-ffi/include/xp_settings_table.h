@@ -135,8 +135,10 @@ typedef struct {
 XpSettingsProbes xp_settings_board();
 // The folders of the card for one xp_plugin_scan. The storage holds
 // 96 pointers and belongs to C++ until the scan ends.
+#ifndef ARDUINO
 void xp_settings_plugins_begin(void* storage, const char* const* roots, XpPluginLocationOps*);
 void xp_settings_plugins_end(void* storage);
+#endif
 // The dictionary folders of the card. Rust runs the scan with the given
 // services, then sorts the names. After sorting, names live until delete.
 void* xp_settings_folders_new(XpDictionaryRegistry* io);

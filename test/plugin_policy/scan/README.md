@@ -1,17 +1,18 @@
 # Plugin scan order
 
-The baseline is e292d1241. The [driver](Driver.cpp) lends the native code three
+The baseline is e292d1241, frozen in 448067e72. The [driver](Driver.cpp) lends the native code three
 ordered roots, records handle releases and changes a quarantine marker between
 the web filter and the entry read. It supplies only synthetic directory and
 manifest data. It records subscribers, event sampling and append order without
 writing an outbox.
 
-[The runner](run.py) checks the boot call site and extracts the native bodies,
-the settings readers and the web scan and list entry points. The host Rust
-archive runs real discovery, subscription decoding and event emission.
-[The observer](observer.rs.in) supplies just the surrounding host types and
-a list visitor. It is compiled as a separate test object. No firmware symbols
-are added for the test.
+[The runner](run.py) checks the boot call site, Settings and web readers. It
+runs the [frozen native code](native.inc) and [its original readers](observer.rs.in)
+against [the golden trace](order.txt.gz). The Rust owner runs the same cases
+against [the same HAL fixture](Candidate.inc). The host archive includes
+[the retired ABI](legacy.rs) only for pre-existing test clients. The Settings
+store and web transport fixtures use [store.rs](store.rs) and [web.rs](web.rs).
+The firmware does not link those modules.
 
 With the normal host workspace and its xp-ffi archive built, run
 
@@ -32,5 +33,9 @@ The native vector reserves eight entries even on the existence path. Its
 standard-library reserve has no recoverable refusal result. The test records
 that call without forcing a native exception across the ABI.
 
-Only use `--record` on the baseline to replace [the frozen native bodies](native.inc)
-and [the compressed transcript](order.txt.gz).
+Compare each fault series in order. Allocation numbers are local to a run.
+The driver checks the number at refusal before the comparison matches each
+native case. A directory string or list allocation now has a checked path.
+The additional 59 refusals must not hide a missing original case. The web
+reader sends 503, the refresh keeps the published table, and recovery still
+performs every marker check if the unused output reserve fails.

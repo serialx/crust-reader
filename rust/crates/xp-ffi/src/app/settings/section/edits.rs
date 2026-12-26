@@ -42,7 +42,7 @@ impl Edits for Store<'_> {
         }
     }
     fn subscriptions(&mut self) {
-        subscriptions::refresh(record().get(at::pluginsEnabled) != 0)
+        crate::plugin::scan::refresh(record().get(at::pluginsEnabled) != 0)
     }
     fn dictionary(&mut self, name: &[u8]) {
         unsafe { copy(text(at::dictionaryName), name) }

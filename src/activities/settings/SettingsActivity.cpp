@@ -17,8 +17,6 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "util/HomeButtonInput.h"
-#include "util/PluginEvents.h"
-#include "util/PluginLocations.h"
 
 XpSectionFacts xp_settings_facts() {
   XpSectionFacts out{};
@@ -71,12 +69,3 @@ void xp_settings_clear() {
   renderer.clearScreen();
 #endif
 }
-size_t xp_settings_finish_scan(void* storage) { return PluginLocations::finishScan(storage); }
-bool xp_settings_plugin(void* storage, size_t i, bool* js, bool* device, bool* manifest) {
-  return PluginLocations::samplePlugin(storage, i, js, device, manifest);
-}
-void xp_settings_keep(void* storage, size_t to, size_t from) { PluginLocations::keepPlugin(storage, to, from); }
-XpPluginSubscriber* xp_settings_subscriptions(void* storage, size_t count, XpPluginSubscriptionOps* ops) {
-  return pluginevents::prepareSubscriptions(storage, count, ops);
-}
-void xp_settings_release_plugins(void* storage) { pluginevents::releaseSubscriptions(storage); }

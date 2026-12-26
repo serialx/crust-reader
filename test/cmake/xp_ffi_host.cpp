@@ -792,3 +792,12 @@ extern "C" __attribute__((weak)) void xp_ko_save_begin(void* p, XpStoreSink* sin
   XP_KO_STORAGE.begin(p, sink, file);
 }
 extern "C" __attribute__((weak)) void xp_ko_save_end(void* p, bool ok) { XP_KO_STORAGE.end(p, ok); }
+
+extern "C" __attribute__((weak)) void xp_test_subscription(uint32_t, XpPluginSpan, XpPluginSpan, uint8_t) {
+  std::abort();
+}
+extern "C" __attribute__((weak)) bool xp_web_sd_exists(const char*) { std::abort(); }
+extern "C" __attribute__((weak)) bool xp_web_sd_open(XpSdFileSlot*, const char*) { std::abort(); }
+extern "C" __attribute__((weak)) bool xp_web_sd_is_dir(XpSdFileSlot*) { std::abort(); }
+extern "C" __attribute__((weak)) bool xp_web_sd_next(XpSdFileSlot*, XpSdFileSlot*) { std::abort(); }
+extern "C" __attribute__((weak)) size_t xp_web_sd_name(XpSdFileSlot*, char*, size_t) { std::abort(); }

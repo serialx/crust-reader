@@ -32,10 +32,18 @@ struct {
 } SETTINGS;
 
 bool refuseHolder;
+#ifdef RUST_SCAN
+extern "C" size_t xp_test_reserve_size();
+bool webHolder, rawRows;
+#endif
 // No unbounded allocation is faulted in the native standard library. These
 // refusals cover the owner’s checked Rust allocations and web holder only.
 size_t allocation, failAt;
-bool refuse() {
+bool refuse(size_t n) {
+#ifdef RUST_SCAN
+  if (std::exchange(webHolder, false)) return refuseHolder;
+  if (n == xp_test_reserve_size()) record("reserve 8");
+#endif
   if (++allocation != failAt) return false;
   record("refused %zu", allocation);
   return true;
@@ -155,16 +163,20 @@ struct {
 }  // namespace
 
 // Only the Rust host allocator uses these calls. The recorder uses libc.
-extern "C" void* heap_caps_malloc(size_t n, uint32_t) { return refuse() ? nullptr : std::malloc(n); }
+extern "C" void* heap_caps_malloc(size_t n, uint32_t) { return refuse(n) ? nullptr : std::malloc(n); }
 extern "C" void* heap_caps_aligned_alloc(size_t align, size_t n, uint32_t) {
   void* p = nullptr;
-  if (refuse() || posix_memalign(&p, align, n)) return nullptr;
+  if (refuse(n) || posix_memalign(&p, align, n)) return nullptr;
   return p;
 }
-extern "C" void* heap_caps_realloc(void* ptr, size_t n, uint32_t) { return refuse() ? nullptr : std::realloc(ptr, n); }
+extern "C" void* heap_caps_realloc(void* ptr, size_t n, uint32_t) { return refuse(n) ? nullptr : std::realloc(ptr, n); }
 extern "C" void heap_caps_free(void* ptr) { std::free(ptr); }
 
+#ifdef RUST_SCAN
+#include "Candidate.inc"
+#else
 #include <observed.inc>
+#endif
 
 extern "C" bool observe(uint8_t, bool);
 extern "C" void reply(uint16_t status, const uint8_t* data, size_t n) {
@@ -212,6 +224,17 @@ size_t run(Flow flow, bool enabled = true, size_t fault = 0) {
   allocation = 0;
   failAt = fault;
   record("case %d %d %zu", int(flow), enabled, fault);
+#ifdef RUST_SCAN
+  rawRows = flow == Raw;
+  webHolder = flow == Web;
+  if (flow == Boot) {
+    xp_plugin_refresh(enabled);
+  } else {
+    const int result = xp_test_scan(flow, enabled, visit);
+    if (result == 503) record("reply 503 {\"error\":\"out of memory\"}");
+    if (flow == Recovery) record("recovery %d", result);
+  }
+#else
   switch (flow) {
     case Boot:
       pluginevents::refreshSubscriptions();
@@ -230,6 +253,7 @@ size_t run(Flow flow, bool enabled = true, size_t fault = 0) {
     default:
       observe(flow, enabled);
   }
+#endif
   const auto attempts = allocation;
   failAt = 0;
   if (flow == Boot || flow == Settings || flow == Limits) table();

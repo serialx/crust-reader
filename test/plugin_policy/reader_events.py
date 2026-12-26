@@ -15,7 +15,7 @@ p.add_argument('--baseline-source', type=Path, default=ROOT)
 a = p.parse_args()
 a.build.mkdir(parents=True, exist_ok=True)
 for mode, source in [('native', a.baseline_source), ('mixed', ROOT)]:
-    names = ('PluginEventIo', 'PluginHttpIo', 'PluginLocationIo') if source.resolve() == ROOT else (
+    names = ('PluginEventIo', 'PluginHttpIo') if source.resolve() == ROOT else (
         'PluginEvents', 'PluginHttp', 'PluginLocations')
     cmd = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2', '-fsanitize=address',
            '-fno-omit-frame-pointer', '-I'+str(HERE/'stubs'), '-I'+str(ROOT/'src'),
@@ -25,7 +25,7 @@ for mode, source in [('native', a.baseline_source), ('mixed', ROOT)]:
            *[str(source/'src/util'/f'{name}.cpp') for name in names],
            str(a.archive), '-o', str(a.build/mode)]
     if source.resolve() == ROOT:
-        cmd.append(str(HERE/'EventObservers.cpp'))
+        cmd.extend([str(HERE/'EventObservers.cpp'), str(HERE/'scan/Refresh.cpp'), str(HERE/'scan/Locations.cpp')])
     if mode == 'native':
         cmd.append('-DPLUGIN_READER_NATIVE_ONLY')
     subprocess.run(cmd, check=True)

@@ -31,11 +31,13 @@ void xp_settings_restart();
 bool xp_settings_calibrate();
 const char* xp_settings_option(void*, unsigned);
 void xp_settings_clear();
+#ifndef ARDUINO
 size_t xp_settings_finish_scan(void*);
 bool xp_settings_plugin(void*, size_t, bool*, bool*, bool*);
 void xp_settings_keep(void*, size_t, size_t);
 XpPluginSubscriber* xp_settings_subscriptions(void*, size_t, XpPluginSubscriptionOps*);
 void xp_settings_release_plugins(void*);
+#endif
 }
 
 struct XpLanguages {

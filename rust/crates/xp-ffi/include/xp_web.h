@@ -80,7 +80,9 @@ typedef struct {
   void (*watchdog)(void*);
   void (*yield)(void*);
   uint32_t (*flags)(void*);
+#ifndef ARDUINO
   void (*diagnostic)(void*, uint32_t, XpWebText, XpWebText);
+#endif
   const char* (*memory_error)(void*);
 } XpWebServices;
 typedef enum {
@@ -376,14 +378,20 @@ typedef enum { XP_WEB_PLUGIN_LIST, XP_WEB_PLUGIN_FILE, XP_WEB_PLUGIN_KEY, XP_WEB
 typedef enum { XP_WEB_PLUGIN_REJECTED, XP_WEB_PLUGIN_SERVED, XP_WEB_PLUGIN_JSON_OOM } XpWebPluginDiagnostic;
 typedef struct {
   const XpWebTransfers* transfers;
+#ifndef ARDUINO
   size_t (*scan)(void*);
   void (*entry)(void*, size_t, XpWebPluginEntry*);
+#endif
   XpWebText (*find)(void*, const char*);
+#ifndef ARDUINO
   XpWebText (*read)(void*, const char*);
+#endif
   int32_t (*decode)(XpWebText, uint8_t*, size_t);
   bool (*store)(const char*, const uint8_t*, size_t, int64_t);
   XpWebAsset page;
+#ifndef ARDUINO
   void (*diagnostic)(void*, uint32_t, XpWebText, XpWebText);
+#endif
   int32_t (*file_tag)(void*, char* etag);  // 35 bytes: quoted hex MD5 and NUL; -1 on I/O error, 1 on match.
 } XpWebPlugins;
 void xp_web_plugins(void*, const XpWebPlugins*, uint32_t route);

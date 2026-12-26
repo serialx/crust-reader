@@ -1,6 +1,7 @@
 //! Real L8 callbacks for the catalog owner fixture. Neither an outbox nor
 //! a live transport is installed in the Home test executable.
 use super::*;
+use crate::plugin::scan_oracle::{xp_plugin_subscriptions, Subscriptions};
 
 pub(crate) fn subscriptions() -> u8 {
     unsafe extern "C" fn count(_: Context) -> usize {

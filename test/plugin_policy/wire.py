@@ -27,11 +27,11 @@ arduino.write_text(f'#include "{host / "Arduino.h"}"\n')
 namespace base64 { inline std::string encode(const char*) { std::abort(); } }
 ''')
 for name, source, archive in [('old', here / 'legacy', args.reference), ('new', root, args.archive)]:
-    names = ('Events', 'Locations', 'Http') if name == 'old' else ('EventIo', 'LocationIo', 'HttpIo')
+    names = ('Events', 'Locations', 'Http') if name == 'old' else ('EventIo', 'HttpIo')
     include = [args.build, sdk / 'include', here / 'stubs', host, source / 'src', root / 'src',
                root / 'rust/crates/xp-ffi/include', root / 'lib/HttpHeader', root / 'test/sdfont_legacy/abi', root / 'test/ui_runtime']
     subprocess.run(['c++', '-std=c++20', '-O1', '-DXP_APP_TEST', '-DXP_SD_FONT_CATALOG',
-                    *(host_args() if name == 'old' else []),
+                    *(host_args() if name == 'old' else [here / 'scan/Refresh.cpp', here / 'scan/Locations.cpp', here / 'EventObservers.cpp']),
                     *(f'-I{p}' for p in include), here / 'wire.cpp', here / 'HttpGuardLeaves.cpp',
                     root / 'test/cmake/xp_ffi_host.cpp', sdk / 'src/SecureClient.cpp',
                     *(source / f'src/util/Plugin{p}.cpp' for p in names),

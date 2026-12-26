@@ -3,7 +3,11 @@ use super::{
     c_bytes, component, config::Asset, Field, Io, Request, Result, Span, Text, Transfer, Transfers,
 };
 use core::ffi::{c_char, c_void};
+#[cfg(target_os = "none")]
+#[path = "manifest.rs"]
+mod manifest;
 
+#[cfg(not(target_os = "none"))]
 #[repr(C)]
 pub(super) struct Entry {
     pub(super) name: Span,
@@ -23,9 +27,12 @@ pub struct Upload {
 #[repr(C)]
 pub struct Plugins {
     pub(super) transfers: *const Transfers,
+    #[cfg(not(target_os = "none"))]
     pub(super) scan: unsafe extern "C" fn(*mut c_void) -> usize,
+    #[cfg(not(target_os = "none"))]
     pub(super) entry: unsafe extern "C" fn(*mut c_void, usize, *mut Entry),
     pub(super) find: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
+    #[cfg(not(target_os = "none"))]
     pub(super) read: unsafe extern "C" fn(*mut c_void, *const c_char) -> Span,
     pub(super) decode: unsafe extern "C" fn(Span, *mut u8, usize) -> i32,
     pub(super) store: unsafe extern "C" fn(*const c_char, *const u8, usize, i64) -> bool,
@@ -74,22 +81,44 @@ impl PluginRequest<'_> {
         true
     }
     fn list(&self) -> Result<()> {
+        #[cfg(target_os = "none")]
+        let list = {
+            let Some(mut list) = crate::css::boxed(crate::plugin::scan::List::default()) else {
+                self.json(503, br#"{"error":"out of memory"}"#);
+                return Ok(());
+            };
+            list.load(super::server::xp_web_plugins_enabled())
+                .map_err(|_| ())?;
+            list
+        };
+        #[cfg(target_os = "none")]
+        let count = list.entries().len();
+        #[cfg(not(target_os = "none"))]
         let count = unsafe { (self.p.scan)(self.r().ctx) };
         let mut out = Text::new(b"[")?;
         let mut comma = false;
         for index in 0..count {
-            let mut entry = Entry {
-                name: EMPTY,
-                dir: EMPTY,
-                js: false,
-                manifest: false,
-                device: false,
+            #[cfg(target_os = "none")]
+            let (entry, name, dir) = {
+                let entry = list.web_entry(index);
+                (entry, entry.name(), entry.dir())
             };
-            unsafe {
-                (self.p.entry)(self.r().ctx, index, &mut entry);
-            }
-            let name = unsafe { entry.name.bytes() };
-            let dir = unsafe { entry.dir.bytes() };
+            #[cfg(not(target_os = "none"))]
+            let (entry, name, dir) = {
+                let mut entry = Entry {
+                    name: EMPTY,
+                    dir: EMPTY,
+                    js: false,
+                    manifest: false,
+                    device: false,
+                };
+                unsafe {
+                    (self.p.entry)(self.r().ctx, index, &mut entry);
+                }
+                let name = unsafe { entry.name.bytes() };
+                let dir = unsafe { entry.dir.bytes() };
+                (entry, name, dir)
+            };
             let keys = [b"title".as_slice(), b"version", b"author", b"mount"];
             let mut fields: [Option<Text>; 4] = [None, None, None, None];
             for (present, file) in [
@@ -101,6 +130,18 @@ impl PluginRequest<'_> {
                 }
                 let mut path = Text::new(dir)?;
                 path.append(file)?;
+                #[cfg(target_os = "none")]
+                let mut slot = manifest::Buffer::default();
+                #[cfg(target_os = "none")]
+                let (_loan, data) = slot.read(
+                    &path,
+                    if file == b"/manifest.json" {
+                        65536
+                    } else {
+                        8192
+                    },
+                );
+                #[cfg(not(target_os = "none"))]
                 let data = unsafe { (self.p.read)(self.r().ctx, path.ptr()) };
                 if let Ok(root) = crate::json::Value::parse(
                     unsafe { data.bytes() },
@@ -113,6 +154,7 @@ impl PluginRequest<'_> {
                         }
                     }
                 }
+                #[cfg(not(target_os = "none"))]
                 unsafe {
                     (self.p.read)(self.r().ctx, core::ptr::null());
                 }

@@ -1,10 +1,15 @@
 // SAFETY(unsafe_code): The canvas stores static translations and lends rows under the resource lock.
 use super::{
     bank::{Bank, Heap},
-    buffers::{decimal, size, Label},
+    buffers::{decimal, Label},
     *,
 };
 use xp_ui::settings::settings_ffi::DataRow;
+
+// Native C3 sizes for the two row banks are 64 and 24 bytes per
+// element. The allocator preserves those request sizes on every resize.
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(size_of::<DataRow>() == 20 && size_of::<Label>() == 20);
 
 // Release order follows the canvas. A cached row refers only to a static
 // label, a string in the current arena or its own reserved label.
@@ -35,8 +40,8 @@ impl Content {
 // During a download the loop reads names and file records between
 // paints. Neither build nor replay can take an exclusive catalogue loan.
 pub(super) struct View {
-    pub rows: Bank<DataRow>,
-    values: Bank<Label>,
+    pub rows: Bank<DataRow, 64>,
+    values: Bank<Label, 24>,
     pub status: Label,
     pub error: Label,
     result: Label,
@@ -287,6 +292,36 @@ impl View {
         }
     }
 }
+// Keep the original libc formatting edge. On newlib, the first float
+// conversion allocates task-local decimal storage. Integer rounding alone
+// gives the same text but changes the order of heap requests.
+fn size(bytes: u32, out: &mut [u8; 16]) -> &[u8] {
+    extern "C" {
+        fn snprintf(dst: *mut u8, capacity: usize, format: *const c_char, ...) -> i32;
+    }
+    let (format, divisor) = if bytes >= 1 << 20 {
+        (c"%.1f MB", 1048576.0)
+    } else if bytes >= 1024 {
+        (c"%.0f KB", 1024.0)
+    } else {
+        let mut buf = [0; 10];
+        let n = decimal(&mut buf, bytes);
+        out[..n.len()].copy_from_slice(n);
+        out[n.len()..n.len() + 2].copy_from_slice(b" B");
+        return &out[..n.len() + 2];
+    };
+    // SAFETY: both constant formats take one promoted double, and the
+    // 16-byte buffer covers even the largest 32-bit byte count.
+    let len = unsafe {
+        snprintf(
+            out.as_mut_ptr(),
+            out.len(),
+            format.as_ptr(),
+            f64::from(bytes) / divisor,
+        )
+    };
+    &out[..(len.max(0) as usize).min(out.len() - 1)]
+}
 fn join(out: &mut [u8], parts: &[&[u8]]) {
     let mut n = 0;
     for part in parts {
@@ -321,6 +356,7 @@ impl Content {
             installed: false,
             update: false,
         };
+        c.families.reserve_exact(2);
         c.families.extend_from_slice(&[
             family,
             manifest::Family {

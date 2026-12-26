@@ -10,12 +10,12 @@ extern "C" {
     fn free(p: *mut c_void);
 }
 #[derive(Clone, Copy)]
-pub(super) struct Heap;
-pub(super) type Bank<T> = alloc::vec::Vec<T, Heap>;
+pub(super) struct Heap<const SLOT: usize = 0>;
+pub(super) type Bank<T, const SLOT: usize = 0> = alloc::vec::Vec<T, Heap<SLOT>>;
 
 // SAFETY: malloc and free are paired. Reject over-aligned types, and
 // represent a zero-size allocation by a non-null aligned sentinel.
-unsafe impl Allocator for Heap {
+unsafe impl<const SLOT: usize> Allocator for Heap<SLOT> {
     fn allocate(&self, layout: Layout) -> Result<NonNull<[u8]>, AllocError> {
         if layout.align() > size_of::<usize>() {
             return Err(AllocError);
@@ -23,7 +23,20 @@ unsafe impl Allocator for Heap {
         let p = if layout.size() == 0 {
             NonNull::<usize>::dangling().cast()
         } else {
-            NonNull::new(unsafe { malloc(layout.size()) }.cast()).ok_or(AllocError)?
+            // Keep the native row reservation, including its heap class
+            // on boards that route large requests to external RAM. A Vec
+            // sees exactly its logical capacity, never the spare bytes.
+            let bytes = if SLOT != 0 && cfg!(target_pointer_width = "32") {
+                layout
+                    .size()
+                    .div_ceil(20)
+                    .checked_mul(SLOT)
+                    .ok_or(AllocError)?
+                    .max(layout.size())
+            } else {
+                layout.size()
+            };
+            NonNull::new(unsafe { malloc(bytes) }.cast()).ok_or(AllocError)?
         };
         Ok(NonNull::slice_from_raw_parts(p, layout.size()))
     }

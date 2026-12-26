@@ -30,6 +30,10 @@ pub(super) struct Catalog {
     pub url: Text,
     pub count: usize,
     pub groups: usize,
+    // The second pass consumes these ranges in manifest order. Their
+    // cursors replace the native loan without retaining arena addresses.
+    strings: core::ops::Range<usize>,
+    files: core::ops::Range<usize>,
 }
 extern "C" {
     fn xp_update_open_manifest(file: Raw, reader: Raw, source: *mut Source) -> bool;
@@ -126,19 +130,25 @@ impl Doc<'_> {
         }
         let arena = &mut data.strings;
         arena[0] = 0;
-        let mut used = 1;
+        cat.strings = 1..bytes;
+        cat.files = 0..files;
         let mut intern = |s| -> Result<u32> {
-            let len = self.string(s, arena.get_mut(used..bytes - 1).ok_or(INVALID)?)?;
+            let len = self.string(
+                s,
+                arena
+                    .get_mut(cat.strings.start..cat.strings.end - 1)
+                    .ok_or(INVALID)?,
+            )?;
             if len == 0 {
                 return Ok(0);
             }
-            let start = used;
-            used += len;
-            if used >= bytes {
+            let start = cat.strings.start;
+            cat.strings.start += len;
+            if cat.strings.is_empty() {
                 return Err(INVALID);
             }
-            arena[used] = 0;
-            used += 1;
+            arena[cat.strings.start] = 0;
+            cat.strings.start += 1;
             Ok(start as u32)
         };
         i = 0;
@@ -147,7 +157,6 @@ impl Doc<'_> {
             data.groups[k] = intern(self.field(g, b"label")?)?;
         }
         i = 0;
-        let mut at = 0;
         let mut families_seen = 0;
         while let Some(entry) = self.next(families, &mut i)? {
             if families_seen == cat.count {
@@ -156,7 +165,7 @@ impl Doc<'_> {
             let mut f = Family {
                 name: intern(self.field(entry, b"name")?)?,
                 description: intern(self.field(entry, b"description")?)?,
-                start: at as u32,
+                start: cat.files.start as u32,
                 ..Default::default()
             };
             let scripts = self.field(entry, b"scripts")?;
@@ -188,18 +197,15 @@ impl Doc<'_> {
                 let name = intern(self.field(file, b"name")?)?;
                 let size = self.number(self.field(file, b"size")?).unwrap_or(0);
                 let crc = self.number(self.field(file, b"crc32")?).ok_or(INVALID)?;
-                if at >= files {
-                    return Err(INVALID);
-                }
+                let at = cat.files.next().ok_or(INVALID)?;
                 File { name, size, crc }.store(&mut data.files, at);
-                at += 1;
                 f.total = f.total.wrapping_add(size);
                 f.count += 1;
             }
             data.families[families_seen] = f;
             families_seen += 1;
         }
-        if at != files || families_seen != cat.count {
+        if !cat.files.is_empty() || families_seen != cat.count {
             return Err(INVALID);
         }
         Ok(())

@@ -37,7 +37,7 @@
 // The Rust session owns this storage until it has detached the last receipt.
 struct UpdateCanvas {
   // Rust initializes and drops this prefix in place under the canvas lifetime.
-  alignas(void*) unsigned char content[sizeof(void*) == 4 ? 536 : 864];
+  alignas(void*) unsigned char content[sizeof(void*) == 4 ? 544 : 864];
   const char* name;
   GfxRenderer& renderer;
   MappedInputManager& mappedInput;

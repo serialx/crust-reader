@@ -80,31 +80,3 @@ pub(super) fn decimal(buf: &mut [u8; 10], mut n: u32) -> &[u8] {
         }
     }
 }
-
-// The binary divisors are exact. At a half, the C locale rounds to even.
-pub(super) fn size(bytes: u32, out: &mut [u8; 16]) -> &[u8] {
-    let (n, suffix): (_, &[u8]) = if bytes >= 1 << 20 {
-        let n = round(bytes, 20, 10);
-        let digits = decimal(&mut [0; 10], n / 10).len();
-        out[digits] = b'.';
-        out[digits + 1] = b'0' + (n % 10) as u8;
-        out[digits + 2..digits + 5].copy_from_slice(b" MB");
-        out[..digits].copy_from_slice(decimal(&mut [0; 10], n / 10));
-        return &out[..digits + 5];
-    } else if bytes >= 1024 {
-        (round(bytes, 10, 1), b" KB")
-    } else {
-        (bytes, b" B")
-    };
-    let mut buf = [0; 10];
-    let d = decimal(&mut buf, n);
-    out[..d.len()].copy_from_slice(d);
-    out[d.len()..d.len() + suffix.len()].copy_from_slice(suffix);
-    &out[..d.len() + suffix.len()]
-}
-fn round(n: u32, bits: u32, factor: u32) -> u32 {
-    let unit = 1 << bits;
-    let fraction = (n & (unit - 1)) * factor;
-    let q = (n >> bits) * factor + (fraction >> bits);
-    q + u32::from((fraction & (unit - 1)) + (q & 1) > unit / 2)
-}

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     definition_owned::DefinitionOwner as Definition, selection_owned::LookupData,
     selection_physical::Physical,

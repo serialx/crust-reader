@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{
     storage::{Memory, Text},
     Host, Resources,

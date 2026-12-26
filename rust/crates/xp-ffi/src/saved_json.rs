@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Old persistence writers emitted card bytes verbatim in specific string fields.
 use crate::json::{Select, Value};
 use xp_core::json::reader::{self, Error, Kind, StringPolicy, Visitor, MAX_DEPTH};

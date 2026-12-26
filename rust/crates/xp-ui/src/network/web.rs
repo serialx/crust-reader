@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Web transfer lifecycle and connection-health policy.
 use crate::model::{Input, BACK};
 use core::{

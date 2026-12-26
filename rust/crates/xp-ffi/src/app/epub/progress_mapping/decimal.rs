@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use core::fmt;
 
 // Native diagnostics promote f32 to double and use fixed, ties-to-even decimals.

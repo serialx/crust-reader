@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! The shaping sequence and the script shapers (`OtShaper`, `OtNormalize`, `OtIndic`, `OtUse`).
 //!
 //! The sequence is HarfBuzz's hb_ot_shape_internal: character properties, vowel constraints,

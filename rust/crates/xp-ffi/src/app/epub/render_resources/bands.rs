@@ -1049,7 +1049,7 @@ impl FrozenBands {
         match &self.body {
             Some(body) if self.images.is_empty() => body.paint(t),
             Some(body) => {
-                if !body.paint_images(&target, self.images.len(), |i| {
+                if !body.paint_images(target, self.images.len(), |i| {
                     self.images[i].paint(target, self.dither)
                 }) {
                     return false;
@@ -1057,7 +1057,7 @@ impl FrozenBands {
             }
             None => {
                 for image in &self.images {
-                    image.paint(&target, self.dither);
+                    image.paint(target, self.dither);
                 }
             }
         }

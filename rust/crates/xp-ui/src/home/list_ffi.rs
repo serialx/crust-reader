@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Private family list resources and borrowed command boundary.
 use super::{
     file, file_view, hits,

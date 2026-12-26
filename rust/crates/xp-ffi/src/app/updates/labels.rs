@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 pub(super) const IDS: [u16; 45] = [
     STR_ALL_FONTS,

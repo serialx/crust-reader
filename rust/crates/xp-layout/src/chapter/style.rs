@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Value types at the chapter/assembly boundary; flags have an explicit byte width.
 use crate::css;
 

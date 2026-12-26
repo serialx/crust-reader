@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     owned::Qr,
     physical::{Fonts, Physical},
@@ -16,6 +17,9 @@ struct Drawing<'a> {
     physical: &'a Physical,
     payload: abi::Text,
 }
+#[cfg(feature = "app-test")]
+include!("../../../../../../test/qr_encode.rs");
+
 impl Drawing<'_> {
     // The scene lends its current target exclusively for this synchronous resource.
     // Band preparation freezes compact modules separately, before transfer.
@@ -31,20 +35,10 @@ impl Drawing<'_> {
         #[allow(unused_mut)]
         let mut bitmap = Buffer::allocate(self.services, abi::MEMORY_DEFAULT, bytes);
         #[cfg(feature = "app-test")]
-        {
-            let Some(encode) = self.physical.qr else {
-                return;
-            };
-            let bits = bitmap
-                .as_ref()
-                .map_or(core::ptr::null_mut(), Buffer::as_ptr);
-            // SAFETY: the fixture borrows the payload and initializes the entire packed grid on success.
-            if !unsafe { encode(abi::Text::from_bytes(payload), version, bits, bytes) } {
-                return;
-            }
-        }
+        let encoded = self.encode_fixture(payload, version, bitmap.as_ref(), bytes);
         #[cfg(not(feature = "app-test"))]
-        if !crate::app::qr::fill(self.services, payload, version, bitmap.as_mut(), bytes) {
+        let encoded = crate::app::qr::fill(self.services, payload, version, bitmap.as_mut(), bytes);
+        if !encoded {
             return;
         }
         let (Some(bitmap), Some(target)) = (bitmap, unsafe { target.as_ref() }) else {
@@ -80,16 +74,13 @@ impl Drawing<'_> {
         let command = unsafe { &*command };
         match command.resource {
             utility::HEADER => {
-                #[cfg(any(feature = "app-test", not(feature = "band-only")))]
-                let title = unsafe { this.services.translate(xp_core::i18n::ids::STR_DISPLAY_QR) };
                 #[cfg(not(any(feature = "app-test", feature = "band-only")))]
                 unsafe {
+                    let title = this.services.translate(xp_core::i18n::ids::STR_DISPLAY_QR);
                     crate::app::header::reader(command.rect, title, false)
                 };
                 #[cfg(feature = "app-test")]
-                unsafe {
-                    (this.physical.header)(command.rect, title, 0)
-                }
+                this.fixture_header(command.rect)
             }
             utility::FOOTER => {
                 let empty = abi::Text::from_terminated(b"\0");
@@ -100,9 +91,7 @@ impl Drawing<'_> {
                     empty,
                 ];
                 #[cfg(feature = "app-test")]
-                unsafe {
-                    (this.physical.utility_footer)(clip, labels.as_ptr())
-                };
+                this.fixture_footer(clip, &labels);
                 #[cfg(not(feature = "app-test"))]
                 unsafe {
                     crate::app::hints::paint(this.services, &labels, Some(clip))

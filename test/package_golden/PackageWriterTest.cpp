@@ -151,7 +151,7 @@ bool run(size_t limit, size_t count, bool shortWrite = false, bool failFlush = f
     if (ok) {
       assert(store.sizeLookups == count);
       const auto& output = store.files[XP_PKG_BOOK_FILE].bytes;
-      assert(output.size() > 9 && output[0] == 10);
+      assert(output.size() > 9 && output[0] == 11);
       uint32_t offset = 0;
       std::memcpy(&offset, output.data() + 1, 4);
       uint32_t spine = 0;

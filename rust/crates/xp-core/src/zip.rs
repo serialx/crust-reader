@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Allocation-free ZIP32 directory parsing. I/O and retained names belong to the caller.
 
 const CENTRAL_BYTES: u32 = 46;

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::alloc::vec::Vec;
 use super::{number, Error, Record};
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check native section references below Rust ports, without linking or disassembly."""
+"""Check native section references below Rust ports, using the linked image."""
 
 import argparse
 import hashlib
@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from collections import Counter, defaultdict, deque
 from functools import lru_cache
@@ -661,10 +662,36 @@ def compare(paths, lock, config, release_lock=None):
     return errors, summary
 
 
-def object_files(build):
-    return sorted(
-        p for p in build.rglob("*.o") if p.relative_to(build).parts[0] != "rust"
-    )
+def object_files(build, project, text, prefix):
+    """Follow ld inputs. A reused build tree can contain retired objects."""
+    live = text.partition("Linker script and memory map")[2].partition("Cross Reference Table")[0]
+    root = build.resolve()
+    files, archives = set(), set()
+    for name in re.findall(r"^LOAD (.+)$", live, re.M):
+        path = (project / name).resolve()
+        if not path.is_relative_to(root):
+            continue  # SDK libraries and temporary LTO partitions
+        relative = path.relative_to(root)
+        if relative.parts[0] == "rust":
+            if path.name == "libxp_ffi.a":
+                archives.add(build / relative)
+        elif path.suffix == ".o":
+            files.add(build / relative)
+        elif path.name == "libFrameworkArduino.a":
+            # The core includes a patched HWCDC. Verify that each loose
+            # object really is the member selected from this archive.
+            members = set(re.findall(re.escape(name) + r"\(([^()/]+\.o)\)", text))
+            for member in sorted(members):
+                candidates = [p for folder in ("FrameworkArduino", "patched")
+                              for p in (build / folder).rglob(member) if p.name == member]
+                data = subprocess.check_output([prefix + "ar", "p", path, member])
+                matches = [p for p in candidates if p.read_bytes() == data]
+                if len(matches) != 1:
+                    raise ValueError(f"missing or ambiguous linked member {name}({member})")
+                files.add(matches[0])
+    if not files or len(archives) != 1:
+        raise ValueError(f"expected native objects and one linked Rust archive in map for {build}")
+    return sorted(files), sorted(archives)
 
 
 def preprocess(args, config):
@@ -712,13 +739,14 @@ def hook_key(args, files, archive, runtime, headers, combined):
                 digest.update(block)
             key.update(digest.digest())
 
-    for tool in ("gcc", "g++", "nm", "readelf"):
+    for tool in ("gcc", "g++", "nm", "readelf", "objdump", "ar"):
         name = args.tool_prefix + tool
         program = shutil.which(name)
         if not program:
             raise FileNotFoundError(name)
         add(Path(program))
-    for path in (Path(__file__), HERE / "check_rust_ports_build.py", args.policy,
+    for path in (Path(__file__), HERE / "check_rust_ports_build.py", HERE / "link_map.py",
+                 args.build_dir / "firmware.map", args.build_dir / "firmware.elf", args.policy,
                  args.lock, args.dynamic_lock, *map(Path, runtime), archive, *files):
         add(path)
     for name in sorted(headers):
@@ -806,12 +834,15 @@ def main(*, reuse=False):
         if args.build_hook:
             cache.unlink(missing_ok=True)
         config = policy(args.policy, features=("ssd1677-resident",) if args.ssd1677_resident else ())
-        files = object_files(args.build_dir)
-        archives = list(args.build_dir.glob("rust/*/release/firmware/libxp_ffi.a"))
-        if not files or len(archives) != 1:
-            raise ValueError(
-                "expected native objects and one default-X3 linked Rust archive"
-            )
+        sys.path.insert(0, str(HERE))
+        from link_map import checked_map
+        try:
+            text = checked_map(args.build_dir / "firmware.elf", prefix=args.tool_prefix)
+            files, archives = object_files(args.build_dir, args.source, text, args.tool_prefix)
+        except (ValueError, OSError, subprocess.CalledProcessError) as error:
+            # Even report mode needs a real inventory for this image.
+            print(f"rust-ports: {error}")
+            return 1
         for path in files:
             with path.open("rb") as stream:
                 prefix = stream.read(20)

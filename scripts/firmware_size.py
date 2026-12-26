@@ -17,6 +17,7 @@ import struct
 import subprocess
 import sys
 
+from link_map import checked_map
 from rust_size import normalize, output
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -265,6 +266,7 @@ def inspect(elf, prefix):
     image = verify_image(elf.with_suffix(".bin"), data)
     loaded, ram = sections(prefix, elf)
     entries, heap = symbols(prefix, elf, loaded)
+    checked_map(elf, prefix=prefix)
     ranges = map_ranges(elf.with_suffix(".map"), loaded)
     jumps = calls(prefix, elf, loaded)
     pcs = sorted(jumps)

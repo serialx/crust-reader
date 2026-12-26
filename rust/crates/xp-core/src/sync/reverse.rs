@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Legacy streaming XPath reverse mapping, including its permissive HTML rules.
 use super::xpath::invisible;
 const DEPTH: usize = 16;

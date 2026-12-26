@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! A visit owns one command arena. The model lock gates publication, the
 //! resource lock protects row loans and the render lock protects detached
 //! commands through the panel wait and subsequent replay.

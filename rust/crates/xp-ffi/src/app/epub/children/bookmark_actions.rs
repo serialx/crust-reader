@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     bookmark_activity::error,
     bookmark_owned::{Bookmarks, OptionKind},

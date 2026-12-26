@@ -15,8 +15,9 @@ use core::{
 };
 use xp_core::opds::browse;
 
-extern "C" {
-    fn heap_caps_get_largest_free_block(caps: u32) -> usize;
+unsafe extern "C" {
+    // SAFETY: The heap query reports a size for any capability mask.
+    safe fn heap_caps_get_largest_free_block(caps: u32) -> usize;
 }
 const MALLOC_CAP_8BIT: u32 = 1 << 2;
 
@@ -137,7 +138,7 @@ impl<S: crate::app::catalog::shell::Screen> FilesIo for Device<S> {
         if size == 0 || size > limit {
             return None;
         }
-        if unsafe { heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) } < size + 512 {
+        if heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < size + 512 {
             return None;
         }
         let mut out = Bytes::new();
@@ -226,7 +227,7 @@ impl<S: crate::app::catalog::shell::Screen> Hal for Device<S> {
         self.open_file(path, true)
     }
     fn largest_block(&self) -> usize {
-        unsafe { heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) }
+        heap_caps_get_largest_free_block(MALLOC_CAP_8BIT)
     }
     /// session.reset() for None, else a new session.
     fn session(&mut self, reuse: Option<bool>) {

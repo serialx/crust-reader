@@ -1,5 +1,5 @@
 7e11b4d55167438a595b9824f437cbc66bdd8e9f035f644cd0cb997ec8caf85d  lib/Xtc/Xtc/RustXtcParser.cpp
-9660b8a9fbe18ed72165c9c7c0f2cd74401587aad51944e62230c9da237783f4  rust/crates/xp-core/src/book_io/xtc_reader.rs
+98dd1dea1e901d9801e0d37f9de732d65bdd100444c0f13b364de643591f632e  rust/crates/xp-core/src/book_io/xtc_reader.rs
 8612d7ad007656864cccc25c5fde80f917261c34178272a753d05008e5afa40f  rust/crates/xp-ffi/src/app/epub/render_resources/xtc_status.rs
 7dc410742ada10554913bcf43104ac92face21dc2aea5e1c318b237bb2a81bde  rust/crates/xp-ffi/src/app/epub/xtc.rs
 6bd0ea5484e096a6cda14d4452ff502f58922876e6a28431332bea50953a5eca  rust/crates/xp-ffi/src/app/epub/xtc/page.rs

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::owned::Fixed;
 use crate::app::{bookmarks::Record, resources::Text};
 use core::{fmt::Write, ptr};

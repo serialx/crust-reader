@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Where each settings field is in the native settings object. The compiler
 //! checks this list against the C header, and C++ checks the header against
 //! the class (src/CrossPointSettings.cpp).

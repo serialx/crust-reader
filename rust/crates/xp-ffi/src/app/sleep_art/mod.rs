@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! Synchronous sleep artwork. Preparation may read the card. The installed
 //! source only borrows resident bytes and the current physical band.
 extern crate alloc;

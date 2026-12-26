@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Section menu events. The native list owns its row and popup storage. A
 //! child return is distinct from choosing a row (including on cancellation).
 use super::{protocol::*, state};

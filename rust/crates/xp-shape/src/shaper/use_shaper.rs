@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! The Universal Shaping Engine, as far as the Indic blocks need it: Sinhala always shapes with
 //! it, and so do fonts that tag an Indic script with the "3" script tags (dev3, bng3, ...). A
 //! port of HarfBuzz's hb-ot-shaper-use.cc.

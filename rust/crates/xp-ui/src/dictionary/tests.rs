@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     definition, paint, popup,
     selection::{Input, Layout, Painted, State, Word},

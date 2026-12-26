@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Numeric dictionary ABI contract; test/dictionary_engine/abi.py checks every value against C.
 // Reserved discriminants remain named even when the current engine does not emit them.
 #![allow(dead_code)]

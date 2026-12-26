@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     labels,
     preview::Key,

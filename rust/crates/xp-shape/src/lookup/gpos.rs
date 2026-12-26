@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! GPOS subtables (OT/Layout/GPOS): value records, anchors and device tables, pair adjustment,
 //! cursive and mark attachment, and the final joining of attachment offsets.
 

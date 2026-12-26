@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Interactive plugin login. The visit owns the challenge between requests.
 //! No network, storage or model borrow survives a response.
 use super::{resolve, Cow, Kind, Value, Vec};

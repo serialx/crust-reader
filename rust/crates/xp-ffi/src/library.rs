@@ -219,5 +219,10 @@ mod log;
 
 #[path = "library/cache.rs"]
 pub(crate) mod cache;
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "simple-band-compare")
+))]
 #[path = "library/next.rs"]
 pub(crate) mod next;

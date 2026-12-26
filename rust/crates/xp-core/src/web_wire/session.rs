@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Single-loop owner. The activity supplies network guards, application state
 //! and a clock. No listener or accepted socket escapes this session.
 use super::*;

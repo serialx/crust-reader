@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! The same HAL file remains open from a successful header probe through transfer.
 //! A second, independently positioned decoder supplies resident rows. Nothing
 //! installed on the panel owns a file, decoder or path.

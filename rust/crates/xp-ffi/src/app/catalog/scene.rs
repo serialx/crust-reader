@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::*;
 use core::{mem::MaybeUninit, ptr};
 use row_presenter::{Commands, Failure, Lock, Prepared, Surface};

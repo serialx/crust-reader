@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 use super::{app_abi, log, Text, XpEpubLeaves};
 mod device;
 

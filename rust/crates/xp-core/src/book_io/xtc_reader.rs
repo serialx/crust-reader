@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! XTC file lifetime, lazy metadata and page reads over a HAL callback table.
 use crate::xtc::{self, ChapterAction, Entry, Header, OK, READ_ERROR};
 use core::{cell::Cell, ffi::c_void};

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // Production has one owner type; only named historical fixtures substitute a handle.
 #[cfg(not(feature = "app-test"))]
 pub(super) use super::section_owner::{ReaderSection as Section, SectionSlot};

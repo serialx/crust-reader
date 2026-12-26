@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 pub mod credentials;
 pub mod document;
 pub mod json;

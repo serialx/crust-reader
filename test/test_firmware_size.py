@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import firmware_size as meter
 import relink_rust
+from link_map import checked_map, pair_map
 with redirect_stdout(None):
     from git_branch import loaded_digest, seal_image
 
@@ -183,6 +184,24 @@ table:      .fill 44,1,77
         elf = self.build("wrong")
         elf.with_suffix(".bin").write_bytes(b"\xe9" + bytes(256))
         self.run_meter("compare", elf, elf, status=2)
+
+    def test_map_follows_elf_through_cache_and_compiler_probes(self):
+        elf = self.build("first")
+        cache = self.root / "cache"
+        original = checked_map(elf)
+        pair_map(elf, cache, linked=True)
+        other = self.build("second", function=True)
+        path = elf.with_suffix(".map")
+        for wrong in ("Linker script and memory map\n.text 0x0 0x4\n", checked_map(other),
+                      original.replace("0x3fc90000", "0x3fc90004")):
+            path.write_text(wrong)
+            with self.assertRaisesRegex(ValueError, "does not match"):
+                checked_map(elf)
+            pair_map(elf, cache, linked=False)
+            self.assertEqual(checked_map(elf), original)
+        with self.assertRaisesRegex(ValueError, "no matching map"):
+            pair_map(other, cache, linked=False)
+        self.assertFalse(other.with_suffix(".map").exists())
 
     def test_missing_map(self):
         elf = self.build("missing")

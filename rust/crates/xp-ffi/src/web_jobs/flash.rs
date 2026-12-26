@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::board::Scanner;
 use core::{ffi::c_void, slice};
 

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Percent dialog input, including the shared SDK's drag and tap-flash semantics.
 use crate::{
     model::{self, Input},

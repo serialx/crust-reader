@@ -272,6 +272,7 @@ class PairTests(unittest.TestCase):
                 with tempfile.NamedTemporaryFile() as out, self.assertRaises(RuntimeError):
                     guard_pair.run_web(['true'], None, Path(tempfile.gettempdir()), out, None, None, port)
                 ports.append(start.call_args.kwargs['env']['X4NET'])
+        self.assertTrue(all(',restrict=on,' in net for net in ports))
         self.assertIn('127.0.0.1:18080-:80', ports[0])
         self.assertIn('127.0.0.1:18081-:80', ports[1])
 

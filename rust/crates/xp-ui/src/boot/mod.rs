@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! Boot, sleep and image screen policy. Storage and decoding remain borrowed resources.
 pub mod ffi;
 pub mod view;

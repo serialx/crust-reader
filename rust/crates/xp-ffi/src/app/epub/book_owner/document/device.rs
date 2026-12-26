@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 // SAFETY(unsafe_code): the pinned SDK file and ROM digest are initialized, borrowed and dropped by C++.
 //! The SDK file and digest share pinned, caller-owned storage.
 use super::Text;

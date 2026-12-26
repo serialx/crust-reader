@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! A section visit owns edits on the loop task. Navigation is shared through
 //! the model lock. Rows and command storage belong to the render lock.
 use super::{

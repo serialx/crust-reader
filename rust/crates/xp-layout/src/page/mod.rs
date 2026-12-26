@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 pub(crate) use xp_core::page::*;
 
 pub mod builder;

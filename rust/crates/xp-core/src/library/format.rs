@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! CLX1 v2 layout. Arithmetic intentionally matches the persisted C++ u32 format.
 #[derive(Clone, Copy)]
 // Fields need no padding. Keep Rust copies aligned; the ABI reads packed

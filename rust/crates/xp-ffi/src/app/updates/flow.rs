@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Synchronous jobs. The model is locked only for the decision and mutation.
 //! The loop retains the owner across paint waits and progress notifications.
 use super::*;

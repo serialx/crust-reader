@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Shared text categories, restricted canonical composition, and decimal parsing.
 //!
 //! CSS and OPF share the correctly rounded, allocation-free compact lexical parser

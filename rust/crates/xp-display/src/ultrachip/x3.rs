@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::tags::*;
 use super::{fill, flipped, wait_start, x3_luts::*};
 use crate::{constants::*, frame::Source, Bus};

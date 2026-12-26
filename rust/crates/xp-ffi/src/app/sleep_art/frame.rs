@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{bmp::Placed, Bitmap, Filter, Header, Paint, Reason, Refused, Scratch, Screen, Vec};
 #[cfg(feature = "display-uc8253")]
 use crate::image;

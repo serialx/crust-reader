@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{
     state::{cache, font, ota, sd, Kind as ScreenKind, State, CACHE, FONTS, OTA, SD},
     Feedback, Layout, Services,

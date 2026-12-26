@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Rows whose choices come from the card, and the values of the web page.
 use super::{
     record::{at, Record},

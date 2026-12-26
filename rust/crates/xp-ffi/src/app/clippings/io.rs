@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 #[derive(Clone, Copy)]
 pub enum Mode {
     Read,

@@ -11,8 +11,10 @@ includes every field of the explicitly declared Rust-filled tables.
 
 Run `python3 scripts/check_rust_ports.py --ssd1677-resident` after a matching
 shared default build. PlatformIO runs
-an always-built, noncached alias after the ELF's object/archive dependencies;
-an order-only dependency schedules it before linking or restoring the ELF.
+an always-built, noncached alias after linking or restoring the ELF and map.
+The checker validates the map against the ELF, follows its LOAD records and
+verifies selected Arduino objects against the named archive members. Stale
+objects from earlier builds outside the link are ignored.
 The `buildprog` alias also requires it on no-link builds. Mode is an explicit
 input: `enforce` fails on errors, while `report` prints errors and continues.
 A direct toolchain invocation, disabled post script, or explicitly selected
@@ -23,7 +25,7 @@ report in the build directory. The standalone command prints whether it ran
 in full or reused that report. Reuse requires a match on the checker, hook,
 toolchain binaries and runtime archives, policy, both locks, panel selection,
 source and build paths, firmware sources, preprocessed declarations, native
-objects and linked Rust archive. A changed or damaged report is a miss.
+objects, ELF, map and linked Rust archive. A changed or damaged report is a miss.
 Other profiles, comparison, report mode, JSON output, lock writers and tools
 that import the checker always run the full analysis.
 

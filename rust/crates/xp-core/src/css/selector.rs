@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::style::{eq, tokens, whitespace};
 use core::cmp::Ordering;
 pub const FIRST_LINE: &[u8] = b"::first-line";

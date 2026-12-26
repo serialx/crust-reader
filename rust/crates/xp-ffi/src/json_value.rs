@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Operations on validated slice views. Object iteration preserves first-key order and last-value wins.
 extern crate alloc;
 

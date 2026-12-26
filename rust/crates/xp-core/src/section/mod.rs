@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Section cache wire format, version 80.
 //!
 //! Integers are little-endian, without padding; booleans occupy one byte.

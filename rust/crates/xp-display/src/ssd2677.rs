@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! SSD2677 Picco/Sticky command policy, ported from SDK ebbd3f59a.
 use crate::{
     retained::{Plane, Psram},

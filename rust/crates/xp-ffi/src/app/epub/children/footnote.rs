@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{selection_owned::Footnote, selection_scene};
 use crate::app::{abi, epub::abi::XpEpubLeaves, resources::Buffer};
 use xp_core::i18n::ids::*;

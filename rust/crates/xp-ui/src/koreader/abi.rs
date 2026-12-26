@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{run, state, view, Layout, Options, Services, State};
 use crate::{
     ffi::{Buffer, SceneView},

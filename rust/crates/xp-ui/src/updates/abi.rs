@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::state::*;
 use super::*;
 use core::mem::{align_of, offset_of, size_of};

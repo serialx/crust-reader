@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 mod abi;
 pub mod actions;
 pub mod ble;

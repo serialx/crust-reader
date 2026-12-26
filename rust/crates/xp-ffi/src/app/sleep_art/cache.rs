@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! The hash is supplied by the existing native_path_hash leaf. It depends on
 //! both the standard library and size_t. A path on the card need not be UTF-8.
 use super::{Paint, Refused, Screen};

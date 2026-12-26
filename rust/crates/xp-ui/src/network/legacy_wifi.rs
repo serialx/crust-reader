@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Host-only compatibility transport; the live owner calls safe Rust directly.
 use super::{wifi, wifi_view};
 use crate::{

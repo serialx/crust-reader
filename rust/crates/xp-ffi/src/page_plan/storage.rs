@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use core::ffi::c_void;
 
 #[repr(C)]

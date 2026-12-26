@@ -82,7 +82,7 @@ impl Bank {
         };
         let board = board(folders.as_ref().is_some_and(|f| f.count() != 0));
         let device = Device {
-            caps: board.caps() | u8::from((crate::ble_runtime::svc().compiled_in)()) * 32,
+            caps: board.caps() | (u8::from((crate::ble_runtime::svc().compiled_in)()) * 32),
             touch: board.has(fact::TOUCH),
             calibrate: board.has(fact::EEGO_A4),
         };

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! OpenSearch descriptions and the SDK's subset of URI templates.
 use super::{
     assign, contains,

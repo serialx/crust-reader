@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use crate::app::abi;
 use core::{ffi::c_void, ptr};
 

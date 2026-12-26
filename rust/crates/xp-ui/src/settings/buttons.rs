@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Input for the two fixed lists under Settings. Both share section navigation,
 //! but only the wizard reads physical front edges.
 use super::{

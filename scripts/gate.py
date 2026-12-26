@@ -237,6 +237,7 @@ class Gate:
         # The shared default includes X4. Match check_rust_ports_build.py's
         # feature selection from rust_display_features.py.
         self.command("python3", "scripts/check_rust_ports.py", "--ssd1677-resident")
+        self.command("python3", "scripts/check_service_logs.py")
 
     def stack(self):
         self.command("python3", "test/stack_routes/audit.py", "--elf", BUILD / "default/firmware.elf",

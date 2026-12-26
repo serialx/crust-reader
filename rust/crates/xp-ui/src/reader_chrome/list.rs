@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use crate::{
     list::{self, Style},
     model::ListState,

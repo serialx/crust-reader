@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Bounded sizing pass for file-backed pages. Full validation follows the final read.
 use super::{Error, Info, Result, ELEMENT, HEADER};
 use crate::section::{self, Diagnostic, DiagnosticEvent as D, Kind};

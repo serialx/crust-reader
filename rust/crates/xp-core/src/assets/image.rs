@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Page-lifetime image cache owners. One read window is reused until release.
 use crate::image::frame::{Target, Writer};
 extern crate alloc;

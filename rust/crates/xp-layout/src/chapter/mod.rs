@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! EPUB semantic state and owned assembly; external sink calls are synchronous.
 extern crate alloc;
 use crate::css::{Ancestor, Store};

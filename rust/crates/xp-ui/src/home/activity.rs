@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Small Home state shared by input and paint under the platform model lock.
 use super::{grid, HomeState, HomeTouch, HomeUpdate};
 use crate::model::{Input, TOUCH_HELD, TOUCH_PRESSED};

@@ -130,7 +130,7 @@ fn io() -> &'static Leaves {
     unsafe { &XP_VIEWER_PHYSICAL }
 }
 fn app() -> &'static App {
-    application::app().unwrap_or_else(|| unsafe { crate::abort() })
+    application::app().unwrap_or_else(|| crate::abort())
 }
 fn overlay() -> bool {
     unsafe { (io().overlay)() }

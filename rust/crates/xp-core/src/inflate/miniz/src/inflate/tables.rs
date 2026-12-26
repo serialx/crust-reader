@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Huffman storage policies for the shared inflate state machine.
 use super::*;
 

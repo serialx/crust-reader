@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{Bitmap, Filter, Frame, Header, Paint, Png, Reason, Refused, Scratch, Screen};
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]

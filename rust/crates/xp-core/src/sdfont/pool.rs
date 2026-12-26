@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! SD font cache state. The facade lends stable slots; this module owns their buffers.
 use super::Header;
 use crate::font::raw::{Advance, BmpInterval, FontData, Glyph, Interval, KernClass, Ligature};

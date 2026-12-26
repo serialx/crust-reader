@@ -13,12 +13,14 @@ use xp_shape::{
     service::Shaping,
 };
 
-extern "C" {
+unsafe extern "C" {
     fn fiFontMalloc(bytes: usize) -> *mut c_void;
     fn fiFontFree(block: *mut c_void);
     fn esp_timer_get_time() -> i64;
-    fn heap_caps_get_free_size(caps: u32) -> usize;
-    fn heap_caps_get_largest_free_block(caps: u32) -> usize;
+    // SAFETY: The heap query sums free bytes for any capability mask.
+    safe fn heap_caps_get_free_size(caps: u32) -> usize;
+    // SAFETY: The heap query reports a size for any capability mask.
+    safe fn heap_caps_get_largest_free_block(caps: u32) -> usize;
     fn xp_native_sd_handle_init(slot: *mut Slot);
     fn xp_native_sd_handle_destroy(slot: *mut Slot);
     fn xp_native_sd_file_open(slot: *mut Slot, path: *const c_char, size: *mut u32) -> u8;
@@ -54,10 +56,10 @@ unsafe impl Host for Device {
         fiFontFree(block.cast());
     }
     fn free_heap() -> usize {
-        unsafe { heap_caps_get_free_size(MALLOC_CAP_INTERNAL) }
+        heap_caps_get_free_size(MALLOC_CAP_INTERNAL)
     }
     fn largest_block() -> usize {
-        unsafe { heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) }
+        heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)
     }
     fn millis() -> u32 {
         (unsafe { esp_timer_get_time() } as u64 / 1000) as u32

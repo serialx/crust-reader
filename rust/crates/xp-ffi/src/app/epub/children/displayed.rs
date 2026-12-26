@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! The displayed list of a reader child, the end page, Files or Library. All of them
 //! share the leaves, the record of the shown picture and its replay. The record overlays
 //! storage of its owner until that owner forgets the source. The caller of every function

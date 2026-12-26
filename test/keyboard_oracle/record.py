@@ -51,11 +51,22 @@ def record(root=ROOT, mutation=False):
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp)
         (path / 'oracle.cpp').write_text(cpp)
+        # The transcript predates the SDK layout ID changes. Use the same
+        # keyboard tables as the frozen C++ model, without changing the checkout.
+        sdk = SDK
+        if pathlib.Path(root).resolve() == ROOT:
+            revision = subprocess.check_output(
+                ['git', '-C', str(ROOT), 'rev-parse', 'ba6860d8:freeink-sdk'], text=True).strip()
+            archive = subprocess.check_output(
+                ['git', '-C', str(ROOT / 'freeink-sdk'), 'archive', revision,
+                 'libs/ui/FreeInkUI/include', 'libs/ui/FreeInkUI/src'])
+            subprocess.run(['tar', '-xf', '-', '-C', tmp], input=archive, check=True)
+            sdk = path / 'libs/ui/FreeInkUI'
         # Translation declarations must match the host archive this model is compared with.
         i18n = generated_i18n_directory(rust_archive())
         subprocess.run(['c++', '-std=c++20', '-O1', '-DFREEINK_UI_COMPONENT_STYLE=0',
-                        '-I' + str(SDK / 'include'), '-I' + str(i18n),
-                        str(path / 'oracle.cpp'), str(SDK / 'src/FreeInkUI.cpp'),
+                        '-I' + str(sdk / 'include'), '-I' + str(i18n),
+                        str(path / 'oracle.cpp'), str(sdk / 'src/FreeInkUI.cpp'),
                         '-o', str(path / 'oracle')], check=True)
         return subprocess.check_output([str(path / 'oracle')])
 

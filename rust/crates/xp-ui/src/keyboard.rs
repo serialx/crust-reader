@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Keyboard edits, input policy, and the active owned scene lifetime.
 pub mod owner;
 

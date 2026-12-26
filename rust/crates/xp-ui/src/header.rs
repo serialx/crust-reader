@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Geometry shared by buffered headers and their touch targets.
 //! Coordinates include the oriented bezel insets supplied by the renderer.
 use crate::scene::Rect;

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Commands are validated before any pixel is written. Text uses the existing
 //! font service; geometry uses the orientation-aware xp_core::strip::Strip target.
 use crate::scene::{Command, Error, Kind, Rect, Scene, MAX_SCOPES};

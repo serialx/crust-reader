@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Budgeted memory for tables, faces and shaped runs.
 
 use crate::host::{Event, Host};
@@ -120,5 +121,11 @@ impl<H: Host> Memory<H> {
     }
     pub fn drop_plan(&mut self, bytes: usize) {
         self.plans = self.plans.wrapping_sub(bytes);
+    }
+}
+
+impl<H: Host> Default for Memory<H> {
+    fn default() -> Self {
+        Self::new()
     }
 }

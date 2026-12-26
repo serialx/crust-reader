@@ -60,7 +60,7 @@ extern "C" {
 
 fn app() -> &'static App {
     // The App owns every Screen and outlives all presentation loans.
-    application::app().unwrap_or_else(|| unsafe { crate::abort() })
+    application::app().unwrap_or_else(|| crate::abort())
 }
 
 type Visit = Session<u32>;

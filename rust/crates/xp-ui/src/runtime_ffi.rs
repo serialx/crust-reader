@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Temporary native callers use the same policy as typed Rust owners.
 use crate::{
     model::Input,

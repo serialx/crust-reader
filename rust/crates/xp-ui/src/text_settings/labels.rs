@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use core::ffi::c_char;
 use xp_core::i18n;
 use xp_core::i18n::ids::STR_ALIGNMENT as ALIGNMENT;

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     bookmark_window, chapters, clipping_window,
     displayed::{self, Delivery, Labels as Leaves, Live, Rebuild, Rows, INTERVAL},

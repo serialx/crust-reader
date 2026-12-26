@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{decimal::Decimal, Diagnostic};
 use core::fmt::{self, Write};
 

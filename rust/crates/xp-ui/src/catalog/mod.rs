@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 pub mod driver;
 pub mod ffi;
 pub mod hits;

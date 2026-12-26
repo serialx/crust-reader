@@ -29,6 +29,14 @@ class SweepTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "weaken forbid"):
             dict(sweep.guards(result))
 
+    def test_guards_after_docs_and_safety_reasons(self):
+        guard = "#![forbid(unsafe_code)]\n"
+        text = "//! docs\n" + guard + "fn f() {}"
+        self.assertEqual(dict(sweep.guards({"lib.rs": text})), {})
+        self.assertEqual(dict(sweep.guards({"lib.rs": guard + text})), {"lib.rs": text})
+        self.assertIn("reason", sweep.scan(
+            "#![allow(unsafe_code)]\n// SAFETY(unsafe_code): The device owns the native allocation.")[0])
+
     def test_only_reviewed_scalar_declarations(self):
         text = '''extern "C" {
     fn xp_rt_model_unlock();

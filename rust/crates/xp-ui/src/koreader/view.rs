@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{Phase, State};
 use crate::{
     list::{self, Rows, Style},

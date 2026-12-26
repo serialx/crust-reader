@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 impl State {
     // Keep the event frame separate from the XML driver on the 8 KiB render stack.

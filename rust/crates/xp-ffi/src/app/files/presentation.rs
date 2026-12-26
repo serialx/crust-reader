@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{file, hits, mem, storage, utf8, Facts, Rows, Session, State, Storage, Text, Vec};
 #[cfg(test)]
 use crate::app::row_presenter::Frozen;
@@ -835,7 +836,7 @@ impl<R: Copy> Navigation<R> {
             if commands.reserve(self.count as u16).is_err() {
                 commands = Commands::default();
             }
-            if let Ok(built) = rebuild(&mut commands, &state, facts, &layout, view, metrics) {
+            if let Ok(built) = rebuild(&mut commands, &state, facts, layout, view, metrics) {
                 let commands = &commands[..built.count];
                 if let Some(visible) = view.visible(commands) {
                     let loan = Loan {

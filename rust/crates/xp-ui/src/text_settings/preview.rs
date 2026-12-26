@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use crate::scene::Rect;
 use core::ffi::{c_char, CStr};
 use xp_layout::para::paragraph::Paragraph;

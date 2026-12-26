@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Turn an open BMP into a page: same size, or scaled down to the screen.
 extern crate alloc;
 use super::{

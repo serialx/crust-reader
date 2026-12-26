@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 #![cfg_attr(not(feature = "app-test"), forbid(unsafe_code))]
 //! The stylesheet rules of one book on the card.
 //!

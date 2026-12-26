@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! A word selector builds its absolute page and selection before a FAST refresh.
 use xp_ui::scene::Rect;
 

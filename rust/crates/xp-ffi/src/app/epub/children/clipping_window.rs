@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use core::ptr;
 
 pub(super) const ROWS: usize = 8;

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Private wire layout, checked on both supported firmware targets and hosts.
 use super::*;
 use core::mem::{align_of, offset_of, size_of};

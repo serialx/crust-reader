@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use crate::model::{self, Effect, Input, ListState};
 pub const HOME: u8 = 4;
 pub const SEARCH: u8 = 5;

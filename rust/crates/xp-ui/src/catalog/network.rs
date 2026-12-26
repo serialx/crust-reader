@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Synchronous decisions for the browser, plugins and Hub. Each reply is
 //! consumed before the host samples the next fact. No lock spans a child,
 //! radio call, cache release or request.

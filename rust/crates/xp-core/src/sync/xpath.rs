@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! KOReader ancestry and visible-text anchors over the shared XML event stream.
 extern crate alloc;
 use crate::xml::{Kind, Parser};

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // ArduinoJson 7.4.2 FloatParts/FloatTraits/TextFormatter algorithm, adapted to Rust.
 // Copyright (c) 2014-2025, Benoit BLANCHON. See xp-ffi/src/app/bookmarks/ARDUINOJSON-LICENSE.txt.
 

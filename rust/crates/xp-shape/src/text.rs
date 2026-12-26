@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Text around the shaper: growing output, and source characters that read as tokens.
 
 use crate::{list::List, tokens::starts_token};

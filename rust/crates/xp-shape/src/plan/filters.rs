@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Lookup filters: which glyphs each lookup and each of its subtables can start at.
 
 use super::PlannedLookup;

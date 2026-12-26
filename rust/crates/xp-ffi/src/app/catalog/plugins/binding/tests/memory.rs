@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Allocation faults in the plugin catalog steps (OOM1). Each flow is run
 //! once per allocation it makes, with that allocation denied, in its own
 //! process. Every fault must end the flow with the memory error that the

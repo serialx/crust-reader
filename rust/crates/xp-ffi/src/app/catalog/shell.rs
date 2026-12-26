@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Browser-kind catalog shell: the Rust owner of what native CatalogActivity
 //! and CatalogUiActivity give the OPDS browser, the plugin catalog and the
 //! Hub installer. The shell owns the model, scene, Wi-Fi and search children,

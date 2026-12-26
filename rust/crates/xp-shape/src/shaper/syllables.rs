@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Finding syllables, and what the Indic and USE shapers do with them alike.
 
 use super::{tables, unicode::DOTTED_CIRCLE};

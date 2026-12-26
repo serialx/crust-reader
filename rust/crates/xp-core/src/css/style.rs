@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! The CSS wire layout is also the compact resident style representation.
 use super::WIRE_BYTES;
 #[derive(Clone, Copy, PartialEq, Eq)]

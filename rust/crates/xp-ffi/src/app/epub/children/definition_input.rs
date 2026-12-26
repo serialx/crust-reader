@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::definition_owned::DefinitionSession;
 use crate::app::stable_owner::StableOwner;
 use crate::app::{abi, epub::abi::XpEpubLeaves, RenderGuard};

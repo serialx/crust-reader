@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Expand the C++ X-macro contract into Rust constants at build time.
 use std::{env, fmt::Write, fs, path::PathBuf};
 

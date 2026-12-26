@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::alloc::vec::Vec;
 use super::{Error, Record, Text};
 use crate::{json::Value, saved_json};

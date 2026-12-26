@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 #![deny(clippy::type_complexity)]
 
 use core::{alloc::Layout, cell::Cell, ptr};

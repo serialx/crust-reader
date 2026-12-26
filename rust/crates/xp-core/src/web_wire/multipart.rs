@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 
 fn disposition(line: &[u8]) -> Result<(&[u8], Option<&[u8]>)> {

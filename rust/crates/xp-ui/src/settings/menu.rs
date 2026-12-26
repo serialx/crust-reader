@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Fixed child menus use the same persisted indices as the Settings schema.
 use super::protocol::*;
 use xp_core::i18n::ids::*;

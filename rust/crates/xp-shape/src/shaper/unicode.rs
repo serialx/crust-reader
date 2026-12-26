@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! What the shaper knows about characters: properties, categories, language systems
 //! (`charData`, `setUnicodeProps`, `languageTagsFor`).
 

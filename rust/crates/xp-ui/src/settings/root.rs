@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Six-row settings root; section contents and persistence stay with its children.
 extern crate alloc;
 mod rows;

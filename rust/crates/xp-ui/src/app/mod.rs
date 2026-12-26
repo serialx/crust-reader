@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Application ownership. Platform callbacks run without a navigation borrow.
 extern crate alloc;
 

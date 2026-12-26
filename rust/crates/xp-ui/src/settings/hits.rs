@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use crate::scene::{Error, HitSink, Interaction, Rect};
 #[repr(C)]
 #[derive(Clone, Copy, Default)]

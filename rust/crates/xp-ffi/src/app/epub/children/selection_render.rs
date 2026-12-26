@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Book and definition owners lend the same selection under RenderLock. Only the
 //! snapshot and gate touch loop-owned state while buttons can still enqueue.
 use crate::app::{self, abi};

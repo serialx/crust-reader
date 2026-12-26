@@ -59,7 +59,7 @@ fn physical() -> &'static Physical {
     unsafe { &XP_LIBRARY_PHYSICAL }
 }
 fn current() -> &'static App {
-    app().unwrap_or_else(|| unsafe { crate::abort() })
+    app().unwrap_or_else(|| crate::abort())
 }
 fn label(id: u16) -> abi::Text {
     unsafe { current().resources.translate_terminated(id).text() }

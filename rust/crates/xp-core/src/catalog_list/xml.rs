@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! CatalogList/XmlListParser. Element names ignore prefixes. Attribute names
 //! are exact, and a child stops leading text capture for its parent.
 use super::*;

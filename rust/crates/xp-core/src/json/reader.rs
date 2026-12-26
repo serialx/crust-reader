@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Streaming JSON events. Stage application updates until the whole document succeeds.
 use hifijson::{escape::Lex as _, num::Lex as _, token::Lex as _};
 pub use hifijson::{Read, SliceLexer};

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Host-only access preserving the old direct semantic callback tests.
 use super::*;
 impl State {

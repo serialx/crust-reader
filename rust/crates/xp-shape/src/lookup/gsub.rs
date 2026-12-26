@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! GSUB subtables (OT/Layout/GSUB).
 
 use super::{

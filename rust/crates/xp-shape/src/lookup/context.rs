@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Context matching: input, backtrack and lookahead sequences, ligation, and the context and
 //! chained context lookups (match_input, ligate_input and the (Chain)Context formats in
 //! hb-ot-layout-gsubgpos.hh).

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::json::store_field as field;
 use super::json::{Json, Model, Read, Type, Value};
 use core::ffi::c_void;

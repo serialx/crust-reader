@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! State and bounded views for the shared utility activities.
 mod ffi;
 pub use ffi::build_scene;

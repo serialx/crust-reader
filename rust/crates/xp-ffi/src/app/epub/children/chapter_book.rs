@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::chapter_view::ChapterBook;
 use crate::app::{
     epub::{abi, session_book, ResourceAccess},

@@ -18,6 +18,7 @@ struct alignas(std::max_align_t) Allocation {
 };
 size_t liveBytes = 0;
 size_t peakBytes = 0;
+// cache.rs reserves the input length before composing the 3-byte suffix into 2 bytes.
 bool failNothrowArray = false;
 size_t failures = 0;
 void* allocate(size_t size) {
@@ -116,7 +117,7 @@ void* operator new[](size_t size, const std::nothrow_t&) noexcept {
 }
 void operator delete[](void* ptr, const std::nothrow_t&) noexcept { release(ptr); }
 extern "C" void* heap_caps_malloc(size_t size, uint32_t) {
-  if (failNothrowArray && size == 32767) {
+  if (failNothrowArray && size == 32768) {
     ++failures;
     return nullptr;
   }
@@ -128,7 +129,7 @@ extern "C" void* heap_caps_aligned_alloc(size_t alignment, size_t size, uint32_t
 }
 extern "C" void* heap_caps_realloc(void* ptr, size_t size, uint32_t caps) {
   if (!ptr) return heap_caps_malloc(size, caps);
-  if (failNothrowArray && size == 32767) {
+  if (failNothrowArray && size == 32768) {
     ++failures;
     return nullptr;
   }

@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 
+from link_map import checked_map
 from pio_check import pio_python
 
 BUILD = Path(".pio/build")
@@ -61,6 +62,12 @@ def main():
         aside.rename(BUILD)
     if not built:
         return 2
+    try:
+        for directory in (BUILD, clean):
+            checked_map(directory / "default/firmware.elf")
+    except (OSError, ValueError) as error:
+        print(error, file=sys.stderr)
+        return 1
     codes = compare(BUILD / "default", clean / "default")
     if any(codes):
         print(f"The cached build in {BUILD} differs from the clean build in {clean}", file=sys.stderr)

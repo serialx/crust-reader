@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Physical Wi-Fi leaves; Rust owns visit resources.
 use super::wifi_view;
 use core::ffi::{c_char, c_void};

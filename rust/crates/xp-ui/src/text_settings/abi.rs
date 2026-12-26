@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 const _: () = {
     assert!(core::mem::size_of::<State>() == 180);

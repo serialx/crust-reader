@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! File and library rows borrow their strings from the existing storage windows.
 use crate::reader_chrome::list::text;
 use crate::{

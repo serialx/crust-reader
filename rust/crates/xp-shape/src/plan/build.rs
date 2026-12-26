@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Plans a script from the font's GSUB and GPOS (hb_ot_map_builder_t).
 
 use super::{

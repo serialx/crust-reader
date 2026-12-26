@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Internal-heap containers matching the native small-string and vector requests.
 use super::parser::Allocator;
 use core::{ffi::CStr, mem, ptr, slice};

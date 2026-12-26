@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Indic syllable reordering for text drawn without OpenType shaping (`IndicReorder`).
 //!
 //! Glyphs are drawn left to right, so logical-order text puts pre-base vowel signs after their

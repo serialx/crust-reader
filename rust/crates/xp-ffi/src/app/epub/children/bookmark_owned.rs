@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     bookmark_window::Window,
     owned::{allocate, ListFrame, ListPublication},

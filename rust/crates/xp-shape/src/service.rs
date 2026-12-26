@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! The shaping service: fonts in, text in, text of `tokens` out.
 //!
 //! It keeps one shaper for each font file and style in use, the last used one first. They hold

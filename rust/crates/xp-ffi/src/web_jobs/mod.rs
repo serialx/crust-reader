@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! Application transfer policy over synchronous platform leaves. No Rust allocation.
 pub(crate) mod board;
 pub(crate) mod dav;

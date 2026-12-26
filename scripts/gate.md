@@ -108,9 +108,12 @@ default order is
 `format rust idiom host default ports analysis stack boards ui_oracle capture compare heap`.
 The host stage includes the Python and Node firmware statistics tests, the unit
 tests of the capture tools (`test/ui_screens/test_*.py`, which need Pillow) and
-the default CMake/CTest lane. The port check uses the freshly built objects
-and the same `--ssd1677-resident` option as the
+the default CMake/CTest lane. The port check follows the verified link map of the current ELF
+and uses the same `--ssd1677-resident` option as the
 [default X4 build hook](check_rust_ports_build.py).
+The ports stage also runs [the log guard](check_service_logs.py). Call the
+EPUB service table through `log_on` and `log_line` in `app/epub/logging.rs`
+so the build's log level applies to every call.
 The next PlatformIO command after the default build is the full static analysis.
 It runs [pio_check.py](pio_check.py), which is `pio check` with `-j` cppcheck
 processes at a time and a [result cache](#repeat-less-work).

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Host-only operation observations; formatting matches ChapterTrace.h.
 use super::super::style::{Block, Border};
 use core::fmt;

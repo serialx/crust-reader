@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Scoped physical handles. Pin the empty holder before native construction.
 use core::{ffi::CStr, marker::PhantomPinned, mem::MaybeUninit, pin::Pin};
 

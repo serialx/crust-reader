@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 // SAFETY(unsafe_code): Owns the allocator-backed Resident arrays shared with the native glyph and cache APIs.
 //! The parser validates the record counts before allocating, and lends each
 //! new table exclusively until it has read all its records.

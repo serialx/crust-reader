@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! The confirmation outlives the row loan. Capture the checked directory
 //! and the adjacent folder name before pushing it, never a mutable row index.
 use super::*;

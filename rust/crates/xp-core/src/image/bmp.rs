@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! BMP reader for covers, sleep pictures and the picture viewer.
 //!
 //! The caller keeps the file. Every call that touches it borrows it, so the

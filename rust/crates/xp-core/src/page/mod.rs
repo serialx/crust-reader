@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Allocation-free page records over a relocatable caller-owned byte arena.
 //!
 //! The arena retains the compact section representation and adds an element

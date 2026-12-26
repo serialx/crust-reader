@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! .cpfont v4 decoding and resident cache algorithms. HAL file I/O stays in C++.
 pub mod pool;
 use crate::font::raw::Interval;

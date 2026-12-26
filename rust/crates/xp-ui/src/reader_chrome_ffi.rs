@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Reader-only C wire boundary. The shared runtime remains ABI 2.
 #[cfg(any(test, feature = "legacy-reader-oracles"))]
 use crate::model::{Effect, Input, Interest};

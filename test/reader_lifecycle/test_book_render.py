@@ -25,7 +25,7 @@ GOLDENS = {
            '3bf81972a771861c6b31838021831e67f267141babe3846e10af4a4ae682d087'),
 }
 RUST_MUTANTS = (
-    ('retry-increment', b'book_render_page',
+    ('retry-increment', b'book_open_page',
      b'state.page_retries = state.page_retries.wrapping_add(1);', b'state.page_retries = 0;', False),
     ('pending-build-popup', b'book_initial_section',
      b'state.build_popup = !popup', b'state.build_popup = false', False),
@@ -33,7 +33,7 @@ RUST_MUTANTS = (
      b'core::mem::take(&mut state.screenshot)', b'state.screenshot', False),
     ('section-publication', b'book_build_more',
      b'self.publish_section(access);', b'/* omitted Section publication */', False),
-    ('page-before-section-close', b'book_render_page',
+    ('page-before-section-close', b'book_open_page',
      b'self.drop_section(access);', b'drop(page); self.drop_section(access);', False),
     ('release-end-clock', b'book_page_rendered',
      b'if unsafe { self.leaves.log_on(0) } != 0 {', b'if true {', True),
@@ -191,7 +191,7 @@ def candidate():
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for dependency in ('scripts', 'lib', 'src'):
+            for dependency in ('scripts', 'lib', 'src', 'test', 'freeink-sdk'):
                 (copied_repo / dependency).symlink_to(ROOT / dependency, target_is_directory=True)
             copied_source = copied_rust / PRODUCTION
             assert copied_source.read_bytes() == production

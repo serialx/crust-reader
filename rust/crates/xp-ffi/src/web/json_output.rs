@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Fallible output for a flat HTTP response object.
 use super::alloc::vec::Vec;
 use xp_core::json::{number, write_string};

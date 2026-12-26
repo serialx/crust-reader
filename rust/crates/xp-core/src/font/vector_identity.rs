@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Hash the SFNT directory including its per-table checksums. Streamed fonts
 //! need only their header and directory, never a scan of the full glyph file.
 fn hash(initial: u32, bytes: &[u8]) -> u32 {

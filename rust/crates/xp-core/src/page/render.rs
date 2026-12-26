@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Page painting over borrowed records. The backend owns fonts, pixels and I/O.
 use super::{Element, Line, Page, Result};
 use crate::{

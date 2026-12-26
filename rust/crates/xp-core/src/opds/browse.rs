@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Pure rules of the OPDS book browser. Each function follows the native
 //! code it replaced byte for byte; the firmware screen supplies storage,
 //! settings and transfers.

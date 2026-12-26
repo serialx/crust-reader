@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Reading-session accounting shared by owned EPUB and native reader adapters.
 
 #[derive(Clone, Copy, Default)]

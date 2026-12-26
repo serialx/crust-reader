@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Lookup types and flags, and the subtable an Extension lookup wraps.
 
 use crate::table::Table;

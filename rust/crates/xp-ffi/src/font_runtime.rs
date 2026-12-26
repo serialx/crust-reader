@@ -12,11 +12,12 @@ use xp_core::{
     glyph::{Bitmap, BitmapSource, Draw, Kind},
 };
 
-extern "C" {
+unsafe extern "C" {
     fn fiFontMalloc(bytes: usize) -> *mut c_void;
     fn fiFontFree(bytes: *mut c_void);
     fn esp_timer_get_time() -> i64;
-    fn heap_caps_get_free_size(caps: u32) -> usize;
+    // SAFETY: The heap query sums free bytes for any capability mask.
+    safe fn heap_caps_get_free_size(caps: u32) -> usize;
     fn xp_native_font_cache_diagnostic(
         font: *const FontData,
         event: u32,

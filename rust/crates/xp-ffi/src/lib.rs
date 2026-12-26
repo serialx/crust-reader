@@ -91,8 +91,9 @@ use core::alloc::{GlobalAlloc, Layout};
 use core::ffi::c_void;
 use core::panic::PanicInfo;
 
-extern "C" {
-    fn abort() -> !;
+unsafe extern "C" {
+    // SAFETY: C abort terminates the process without reading caller state.
+    safe fn abort() -> !;
     fn heap_caps_malloc(size: usize, caps: u32) -> *mut c_void;
     fn heap_caps_aligned_alloc(alignment: usize, size: usize, caps: u32) -> *mut c_void;
     fn heap_caps_free(ptr: *mut c_void);
@@ -136,7 +137,7 @@ static ALLOCATOR: InternalHeap = InternalHeap;
 
 #[panic_handler]
 fn panic(_info: &PanicInfo<'_>) -> ! {
-    unsafe { abort() }
+    abort()
 }
 
 #[no_mangle]

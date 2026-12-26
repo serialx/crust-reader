@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! Dictionary and clipping screen models over borrowed page/font resources.
 mod asserts;
 pub mod definition;

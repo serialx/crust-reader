@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! One visit, shared by the reader and Settings.
 extern crate alloc;
 use super::commands::Commands;

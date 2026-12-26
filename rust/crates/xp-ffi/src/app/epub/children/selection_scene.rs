@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use crate::app::abi;
 use xp_ui::{
     ffi::{Paint, SceneView},

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // ArduinoJson 7.4.2 parseNumber/FloatTraits algorithm, adapted to Rust.
 // Copyright (c) 2014-2025, Benoit BLANCHON. See ARDUINOJSON-LICENSE.txt.
 

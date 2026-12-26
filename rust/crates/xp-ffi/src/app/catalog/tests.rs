@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::*;
 use crate::app::{dialog_tests, keyboard_tests, ActivityResult, App, Owner, Session, Target};
 use crate::settings::opds::{Codec, File, Store, Vector};

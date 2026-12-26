@@ -10,7 +10,7 @@ import re
 import subprocess
 import sys
 
-from idiom_ratchet import CLIPPY, children, clippy_counts, lex, modules
+from idiom_ratchet import CLIPPY, children, clippy_counts, lex, modules, scan
 
 CRATES = Path("rust/crates")
 GUARD = re.compile(r"^#!\[(allow|deny|forbid)\(unsafe_code\)\]$")
@@ -36,7 +36,13 @@ def guards(files):
         graph[path] = {child for child, _ in children(path, modules(ts, pairs), files)}
         if set(ts).intersection({"unsafe", "no_mangle", "export_name", "link_section", "global_asm"}):
             unsafe.add(path)
-        if match := GUARD.match(text.split("\n", 1)[0]):
+        # A module can document itself or set other lints before its guard.
+        first = "#![forbid(unsafe_code)]\n"
+        if text.startswith(first) and scan(text[len(first):])[0].get("forbid"):
+            yield path, text[len(first):]
+        if "forbid" in ts and scan(text)[0].get("forbid"):
+            existing[path] = "forbid"
+        elif match := GUARD.match(text.split("\n", 1)[0]):
             existing[path] = match[1]
     # Forbid propagates through the entire module tree and cannot be undone.
     mixed = unsafe.copy()
@@ -123,11 +129,9 @@ def remove_wrappers(text):
 
 # Use only atomic, machine-applicable suggestions. C3-specific casts and
 # conversions can be necessary on the host. Control-flow changes need review.
-MECHANICAL = {
-    "clippy::derivable_impls", "clippy::manual_is_multiple_of", "clippy::manual_range_contains",
-    "clippy::mem_replace_with_default", "clippy::needless_borrow",
-    "clippy::new_without_default", "clippy::precedence", "clippy::unwrap_or_default",
-}
+# At NEXT2 the broader fixes moved code between LTO units and grew
+# default by 752 bytes. Keep only the subset with stable text layout.
+MECHANICAL = {"clippy::needless_borrow", "clippy::new_without_default", "clippy::precedence"}
 
 
 def repairs(files, diagnostics):
@@ -138,7 +142,8 @@ def repairs(files, diagnostics):
         if event["reason"] != "compiler-message":
             continue
         message = event["message"]
-        if (message["code"] or {}).get("code") not in MECHANICAL:
+        lint = (message["code"] or {}).get("code")
+        if lint not in MECHANICAL:
             continue
         for child in message["children"]:
             spans = child["spans"]
@@ -155,8 +160,16 @@ def repairs(files, diagnostics):
             edits[path].extend(group)
     for path, replacements in edits.items():
         data = files[path].encode()
-        for start, end, text in sorted(replacements, reverse=True):
-            data = data[:start] + text.encode() + data[end:]
+        # Inserting Default between the two cache impls renumbers the
+        # remaining Rust symbols. Keep existing impls in their original order.
+        if path == "rust/crates/xp-shape/src/cache.rs" and all(
+                start == end and text.strip().startswith("impl Default for ")
+                for start, end, text in replacements):
+            for _, _, text in sorted(replacements):
+                data += b"\n" + text.strip().encode() + b"\n"
+        else:
+            for start, end, text in sorted(replacements, reverse=True):
+                data = data[:start] + text.encode() + data[end:]
         yield path, data.decode()
 
 

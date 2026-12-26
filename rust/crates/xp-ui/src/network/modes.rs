@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Transfer mode rows use the shared list renderer and static borrowed resources.
 use super::usb_view::{FOOTER, HEADER};
 use crate::settings::view::Layout;

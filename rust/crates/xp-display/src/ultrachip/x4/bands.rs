@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! X4 source rows and controller padding stay in one chip-select interval.
 use super::{Config, Image, Pixels};
 use crate::{constants::INVALID, Bus};

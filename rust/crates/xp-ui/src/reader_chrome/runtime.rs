@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! List preparation borrows owner scratch; painting and publication stay separate.
 use super::{
     hits::Layout,

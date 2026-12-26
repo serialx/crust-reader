@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Label-only lists used by chapter selection. Strings remain in the immutable
 //! book model; each row stores a generation-checked text handle, not a copy.
 use crate::{

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{
     ffi::{DataRow, Services},
     hits::Hits,

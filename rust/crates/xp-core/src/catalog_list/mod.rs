@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Manifest-selected plugin rows. The physical reader supplies one chunk at a
 //! time. The sink owns each finished row, even if a later chunk is malformed.
 extern crate alloc;

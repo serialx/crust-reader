@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! ArduinoJson conversion leaves; field names, defaults, and ordering belong to Rust.
 use super::mapping::Span;
 use core::ffi::{c_char, c_void};

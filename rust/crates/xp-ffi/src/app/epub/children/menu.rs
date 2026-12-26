@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use xp_core::i18n::ids;
 use xp_ui::reader::menu_parent::Action;
 

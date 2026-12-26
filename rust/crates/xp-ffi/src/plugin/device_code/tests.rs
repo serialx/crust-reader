@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 use xp_ui::catalog::state::{State, AUTH, NO_TOKEN, PLUGINS, POLL_AUTH};
 use xp_ui::model::{Input, BACK};

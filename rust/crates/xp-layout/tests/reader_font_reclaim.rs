@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use xp_core::sdfont::control::reader_font;
 use xp_layout::para::reclaim_caches;
 

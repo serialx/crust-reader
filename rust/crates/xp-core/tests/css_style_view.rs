@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use xp_core::css::{Style, StyleView};
 
 #[test]

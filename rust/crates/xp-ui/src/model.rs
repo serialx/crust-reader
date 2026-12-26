@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Input is a snapshot, never a second hardware poll. Effects are applied by
 //! the existing activity owner after releasing its model lock.
 use crate::scene::{Command, Error, Kind, Rect};

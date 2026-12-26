@@ -98,7 +98,7 @@ class Routes:
                  False)
         self.plan = {PAGE + "physical::valid", PAGE + "physical::record"}
         self.measure = "<xp_ui::boot::view::View>::centered"
-        edge(self.measure, error + "::{closure#0}", "boot/view.rs:67", False)
+        edge(self.measure, error + "::{closure#0}", "boot/view.rs:68", False)
 
         leaves = {n for n in frames if n.startswith(PARSER)}
         services = {n for n in frames if n.startswith(SERVICES)}

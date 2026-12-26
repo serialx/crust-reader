@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Shared operations on the two immutable Picco image planes.
 #[derive(Clone, Copy)]
 pub struct Overlay<'a> {

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Plain definition layout. Each line borrows one span of the compacted slot text.
 use xp_core::utf8::fitting_prefix;
 const TOKEN_LIMIT: usize = 191;

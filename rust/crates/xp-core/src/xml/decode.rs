@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Incremental character decoding; widths always refer to original input bytes.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

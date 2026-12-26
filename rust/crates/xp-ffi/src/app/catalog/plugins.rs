@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 use super::super::alloc::vec::Vec;
 use super::*;
 use core::mem;
@@ -124,7 +125,7 @@ impl Plugins {
         self.lists = manifest.lists;
         self.index_pending = manifest.dynamic;
         state.plugin_flags =
-            u8::from(manifest.xml) * XML | u8::from(manifest.device_code) * DEVICE_CODE;
+            (u8::from(manifest.xml) * XML) | (u8::from(manifest.device_code) * DEVICE_CODE);
         Action::CheckWifi
     }
 

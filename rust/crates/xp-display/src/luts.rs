@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // MIT: Copyright (c) 2026 FreeInk. See LICENSE.freeink.
 // Byte-exact from FreeInk SDK 37d272d4 Uc8253X3Luts.h; 42-byte payloads.
 // Normal/full/gc and pre-BW-mid retain the community/OEM provenance there;

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::protocol::*;
 #[repr(C)]
 #[derive(Clone, Copy, Default)]

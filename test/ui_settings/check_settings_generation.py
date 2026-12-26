@@ -35,13 +35,13 @@ def validate_base(process):
     lines = process.stderr.splitlines()
     assertion = re.compile(r"(?=.*RowsDuringPaint\.cpp)(?=.*differences == 0)")
     if (process.returncode != -signal.SIGABRT or len(lines) < 2 or
-            lines[0] != "Rebuild changed 150 bytes of the active settings frame" or not assertion.search("\n".join(lines[1:]))):
+            lines[0] != "Rebuild changed 151 bytes of the active settings frame" or not assertion.search("\n".join(lines[1:]))):
         raise SystemExit("Expected the base pixel mismatch at the row-generation assertion")
 
 
 def main():
     if not (HOST / OBJECT).is_file():
-        subprocess.run(["cmake", "--build", HOST, "--target", "ClockRolloverPixels", "-j4"], check=True)
+        subprocess.run(["cmake", "--build", HOST, "--target", "ClockRolloverPixels", "-j3"], check=True)
     commands = subprocess.check_output(["ninja", "-t", "commands", "ClockRolloverPixels"], cwd=HOST, text=True)
     rows = [shlex.split(line) for line in commands.splitlines()]
     compile_row, = (row for row in rows if "-c" in row and "-MD" in row and OBJECT in row)

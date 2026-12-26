@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{bookmark_owned::Bookmarks, bookmark_window::Toc, physical::Physical};
 use crate::app::{
     abi,

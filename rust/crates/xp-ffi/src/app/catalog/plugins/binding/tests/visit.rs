@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::super::super::{hub_step, install, HubStep, README_LIMIT};
 use super::*;
 use view::Label::{Events, Key, Literal, Version};

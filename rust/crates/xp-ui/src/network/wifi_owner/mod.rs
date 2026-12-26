@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Rust owns the Wi-Fi visit and its result. The radio stays on the device side.
 extern crate alloc;
 mod effects;

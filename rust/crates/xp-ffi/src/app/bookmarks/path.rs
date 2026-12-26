@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::{alloc::vec::Vec, Error};
 
 pub const DIRECTORY: &[u8] = b"/.crosspoint/bookmarks/";

@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! UI-oracle staging for catalog screens. Compiled only with the `ui-oracle`
 //! feature, which `scripts/build_rust.py` adds when CROSSPOINT_UI_ORACLE is
 //! defined; never in a shipped environment.

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 extern crate alloc;
 #[cfg(not(target_arch = "riscv32"))]
 use super::memory::{Buffer, Zeroed};

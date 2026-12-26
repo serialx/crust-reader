@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 // Modified miniz_oxide 0.9.1; see ../../README.md and retained license notices.
 //! Core decompression functionality.
 //!

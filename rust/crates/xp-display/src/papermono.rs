@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Paper Mono controller policy, ported from FreeInk SDK 08effe64.
 use crate::{
     retained::{Plane, Psram},

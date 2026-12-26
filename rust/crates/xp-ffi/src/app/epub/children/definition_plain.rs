@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Plain definitions retain offsets into the native slot, including all intervening
 //! whitespace. Only the slot's line vector grows, under its existing heap checks.
 use super::{

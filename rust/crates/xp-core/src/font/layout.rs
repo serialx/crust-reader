@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // Expected ABI layouts, independently checked by test/font_diff/Layout.h.
 use super::raw::*;
 use core::mem::{align_of, offset_of, size_of};

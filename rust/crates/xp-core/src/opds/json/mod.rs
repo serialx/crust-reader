@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! OPDS 2 feeds and standalone publication responses. Feed and detail
 //! documents share the metadata grammar but select acquisitions differently.
 use super::{

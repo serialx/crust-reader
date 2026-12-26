@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! The firmware decoder's byte-consumption rules, including malformed UTF-8.
 
 /// Returns a codepoint and advances `position`; NUL and end do not advance.

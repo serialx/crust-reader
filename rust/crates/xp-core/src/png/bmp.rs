@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! PNG cover scaling and Atkinson output, preserving the existing BMP bytes.
 use super::alloc::vec::Vec;
 use super::{zeros, Decoder, Diagnostic, Info, Source};

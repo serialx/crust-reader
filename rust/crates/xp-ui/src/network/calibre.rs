@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Calibre screen policy; the facade binds existing transport operations.
 use crate::model::{Input, BACK};
 use core::ffi::c_void;

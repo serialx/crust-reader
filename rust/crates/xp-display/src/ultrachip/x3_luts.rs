@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // Byte-identical SDK 08effe64 Uc8279X3Luts.h tables. Stock X3 ZHX368_8279
 // update.bin (Jul 3 2026), DROM 0x3c25a5e0; init FUN_42014ad4.
 

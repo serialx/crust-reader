@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Plugin Hub installer on the catalog shell: the Rust owner of
 //! PluginHubInstallActivity. The plugin catalog pushes it without the
 //! confirmation dialog, which is the only way firmware creates it.

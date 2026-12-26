@@ -1,3 +1,4 @@
+#![deny(unsafe_code)]
 //! Server visits and the host-only browser and plugin models.
 #[cfg(not(feature = "app-test"))]
 pub(super) mod device;

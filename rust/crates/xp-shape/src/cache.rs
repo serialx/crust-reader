@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Shaped runs that are kept: the cache and the layout memo.
 //!
 //! Layout measures every word and the page render draws it again, and common words recur
@@ -314,4 +315,16 @@ fn grow<H: Host>(
 /// Appends a kept run to `out`; `None` when the run is not known.
 pub fn append_known(kept: Option<&[u8]>, out: &mut Bytes) -> Option<bool> {
     kept.map(|run| append(out, run))
+}
+
+impl Default for Cache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Default for Memo {
+    fn default() -> Self {
+        Self::new()
+    }
 }

@@ -15,10 +15,13 @@ unsafe extern "C" {
     fn xp_web_family() -> Span;
     fn xp_web_capabilities() -> Span;
     fn xp_web_board() -> Span;
-    fn xp_web_api() -> i32;
+    // SAFETY: WebPhysical returns the constant plugin API version.
+    safe fn xp_web_api() -> i32;
     fn xp_web_rssi() -> i32;
-    fn xp_web_heap() -> i32;
-    fn xp_web_vectors() -> bool;
+    // SAFETY: WebPhysical reads free heap without a web session.
+    safe fn xp_web_heap() -> i32;
+    // SAFETY: WebPhysical returns a compile-time font flag.
+    safe fn xp_web_vectors() -> bool;
     fn xp_web_serial(ctx: *mut c_void, out: *mut u8) -> bool;
     fn xp_web_sha256(input: Span, out: *mut u8) -> bool;
     fn xp_web_font_registry(

@@ -30,7 +30,7 @@ use xp_core::font::manager::Family;
 #[cfg(any(test, feature = "app-test", feature = "sd-font-catalog"))]
 use xp_core::font::manager::Mode;
 
-extern "C" {
+unsafe extern "C" {
     #[cfg(not(target_has_atomic = "8"))]
     fn __atomic_exchange_1(value: *mut u8, desired: u8, order: i32) -> u8;
     fn xp_native_chapter_font_owner(context: *mut c_void) -> *const Owner;
@@ -60,8 +60,10 @@ extern "C" {
         seek_failed: bool,
         #[cfg(any(test, feature = "sd-font-catalog"))] other: *const c_char,
     );
-    pub(crate) fn heap_caps_get_largest_free_block(caps: u32) -> usize;
-    pub(crate) fn heap_caps_get_free_size(caps: u32) -> usize;
+    // SAFETY: The heap query reports a size for any capability mask.
+    pub(crate) safe fn heap_caps_get_largest_free_block(caps: u32) -> usize;
+    // SAFETY: The heap query sums free bytes for any capability mask.
+    pub(crate) safe fn heap_caps_get_free_size(caps: u32) -> usize;
     fn esp_timer_get_time() -> i64;
 }
 static CORRUPT_NOTICE: AtomicBool = AtomicBool::new(false);

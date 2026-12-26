@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Allocation-free streaming inflate; the caller owns state and output history.
 use miniz_oxide::inflate::core::{
     decompress, decompress_segmented, decompress_with_limit, inflate_flags, DecompressorOxide,

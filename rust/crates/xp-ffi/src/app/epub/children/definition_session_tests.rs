@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     definition_owned::{DefinitionOwner, PayloadSlot},
     definition_physical::*,

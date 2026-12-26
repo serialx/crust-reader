@@ -229,7 +229,7 @@ def scan(source):
             counts["forbid"] = 1
         i = end + 1
     counts["test_lines"] = len(test_lines)
-    if reason := REASON.match(source):
+    if reason := REASON.match(source.removeprefix("#![allow(unsafe_code)]\n")):
         counts["reason"] = reason[1]
     row = {k: v for k, v in counts.items() if v}
     return row, list(modules(ts, pairs)) if "mod" in ts else [], len(set(lines))

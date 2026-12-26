@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::*;
 pub const BAD_UPLOAD: &[u8] =
     b"HTTP/1.1 400 Bad Request\r\nConnection: close\r\nContent-Length: 0\r\n\r\n";

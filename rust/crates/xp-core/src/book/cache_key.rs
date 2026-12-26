@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 // Slash, format prefix and up to 20 decimal digits of the native path hash.
 pub const MAX_LEN: usize = 26;
 

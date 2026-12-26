@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! UltraChip controller policy, preserving SDK 08effe64 bus transactions.
 use crate::Bus;
 #[cfg(feature = "uc8279c-a4")]

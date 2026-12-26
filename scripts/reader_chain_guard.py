@@ -1021,7 +1021,8 @@ def check_source_evidence(config):
 def build_graph(elf_path, map_path, objects_path, objdump, config):
     check_source_evidence(config)
     elf = Elf(elf_path)
-    ranges, inventory = map_inventory(map_path.read_text())
+    from link_map import checked_map
+    ranges, inventory = map_inventory(checked_map(elf_path, map_path, objdump.removesuffix("objdump")))
     if objects_path:
         supplied = set(json.loads(objects_path.read_text()))
         if supplied != set(inventory):

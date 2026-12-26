@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 extern crate alloc;
 use super::Diagnostic;
 use alloc::{boxed::Box, vec::Vec};

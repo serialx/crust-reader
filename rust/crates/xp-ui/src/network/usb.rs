@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! USB ownership policy. The facade binds storage, time, diagnostics and reboot.
 use crate::model::{Input, BACK, POWER};
 use core::ffi::c_void;

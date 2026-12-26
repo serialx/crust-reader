@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Buffered selector resources. RenderLock keeps the frozen state and page live
 //! until the scene has been published and the font frame ended.
 use crate::{app, font_runtime, page_render::direct};

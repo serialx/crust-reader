@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Decide row contents and activation from the same catalog snapshot.
 //! The presenter resolves translations and copies visible text before transfer.
 use super::*;

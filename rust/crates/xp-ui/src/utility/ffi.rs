@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{frontlight_view, view, Facts, Feedback, Layout, Screen, State, Texts, Update};
 use crate::{
     ffi::{Buffer, Metrics, SceneView},

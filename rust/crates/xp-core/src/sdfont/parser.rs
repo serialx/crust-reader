@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Rust-owned load result with process-wide interval sharing.
 //! The existing loader remains the only implementation of .cpfont decoding.
 use crate::sdfont::{load, pool, Diagnostic};

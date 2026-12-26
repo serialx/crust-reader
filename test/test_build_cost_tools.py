@@ -228,11 +228,16 @@ directory = Path(".pio/build/default")
 directory.mkdir(parents=True, exist_ok=True)
 (directory / "firmware.bin").write_bytes(image)
 (directory / "firmware.elf").write_bytes(image)
+size = "8" if not clean and os.environ.get("FAKE") == "map" else "4"
+(directory / "firmware.map").write_text("Linker script and memory map\\n.flash.text 0x42000020 0x" +
+                                       size + "\\n   0x42000020 app_main\\n")
 """
 
 
 class CachedBuild(Directory):
     def check(self, fake=""):
+        program(self.root / "riscv32-esp-elf-objdump",
+                "#!/bin/sh\necho ' 0 .flash.text 00000004 42000020'\necho '42000020 g F app_main'\n")
         program(self.root / "pio", FAKE_PIO.format(python=sys.executable))
         environment = {name: value for name, value in os.environ.items()
                        if name not in ("PLATFORMIO_BUILD_DIR", "CRUST_CCACHE")}
@@ -248,6 +253,11 @@ class CachedBuild(Directory):
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(marker.read_bytes(), b"other profile")
         self.assertEqual([p.name for p in (self.root / ".pio").iterdir()], ["build"])
+
+    def test_wrong_cached_map_fails_even_for_identical_images(self):
+        result = self.check("map")
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("different .flash.text extent", result.stdout)
 
     def test_a_stale_cached_image_fails_and_both_builds_remain(self):
         result = self.check("differ")

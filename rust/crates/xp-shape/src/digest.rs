@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! HarfBuzz's set digest: a three-mask Bloom filter over glyph IDs. Whether a lookup "would
 //! substitute" depends on it for some subtable formats, so it is reproduced exactly. It also
 //! lets lookup application skip glyphs and lookups that cannot match.

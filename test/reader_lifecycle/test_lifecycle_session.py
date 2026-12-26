@@ -88,8 +88,9 @@ def mutate_method(source, signature, before, after, definition):
 def rust_mutants(sources, definition):
     # Mutations change ordinary Rust methods, never fixture behavior or shared C++ wrappers.
     path = EPUB / 'loop_owner.rs'
-    yield ('manual-gap-201ms', path,
-           mutate_method(sources[path], 'pub(super) fn manual_turn_input(', '< 200;', '< 201;', definition))
+    # The last tap at 1400 is 150 ms after the first uncancelled turn.
+    yield ('manual-gap-150ms', path,
+           mutate_method(sources[path], 'pub(super) fn manual_turn_input(', '< 200;', '< 150;', definition))
     path = EPUB / 'projection.rs'
     yield ('turn-clock-not-recorded', path,
            mutate_method(sources[path], 'pub(super) fn turn_with_access(',
@@ -232,7 +233,7 @@ def main():
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(root / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
+            for name in ('scripts', 'lib', 'src', 'test', 'freeink-sdk'):
                 (copied_repo / name).symlink_to(root / name, target_is_directory=True)
             target = work / 'target'
             for name, path, changed in mutants:

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::{
     view::resource,
     wifi::{Phase, State},

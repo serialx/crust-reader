@@ -155,7 +155,8 @@ class GateTests(unittest.TestCase):
         program.chmod(0o755)
         result, stages = self.invoke("--stages", "ports", path=path)
         self.assertEqual(result.returncode, 0)
-        command, = stages["ports"]["commands"]
+        command, logs = stages["ports"]["commands"]
+        self.assertEqual(logs["argv"], ["python3", "scripts/check_service_logs.py"])
         self.assertEqual(command["argv"], ["python3", "scripts/check_rust_ports.py", "--ssd1677-resident"])
 
     def test_boards_add_cache_counts_even_if_last_build_fails(self):

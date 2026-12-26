@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! A selected BMP stays open through conversion, the cache attempt and any
 //! direct retry. Directory selection and its delay precede this transaction.
 use super::{Header, Paint, Screen};

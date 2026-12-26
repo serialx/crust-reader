@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 use super::XpEpubLeaves;
 use crate::app::epub::book_owner::log;
 use xp_core::section::{Diagnostic, DiagnosticEvent};

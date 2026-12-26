@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use crate::app::abi;
 #[cfg(feature = "app-test")]
 use core::ffi::c_void;

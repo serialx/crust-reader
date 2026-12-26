@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Reader status geometry and fixed-buffer counters.
 use core::fmt::{self, Write};
 

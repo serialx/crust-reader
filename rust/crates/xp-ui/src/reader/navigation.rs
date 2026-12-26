@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Page and chapter navigation; the facade applies resource release under RenderLock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Move {

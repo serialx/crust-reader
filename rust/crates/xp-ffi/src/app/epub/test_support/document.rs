@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 use super::*;
 use core::{ffi::c_void, ptr};
 unsafe extern "C" {

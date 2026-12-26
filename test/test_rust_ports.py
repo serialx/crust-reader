@@ -69,7 +69,7 @@ class HookEnvironment:
     def children(self):
         return ["native.o", "libxp_ffi.a"]
 
-    def Alias(self, name, sources, action=None):
+    def Alias(self, name, sources=None, action=None):
         self.aliases.append((name, sources))
         if action:
             self.actions.append(action)
@@ -96,6 +96,11 @@ class HookReportTests(unittest.TestCase):
         self.archive = self.build / "rust/c3/release/firmware/libxp_ffi.a"
         self.archive.parent.mkdir(parents=True)
         self.archive.write_bytes((FIXTURE / "rust.nm").read_bytes())
+        self.map = self.build / "firmware.map"
+        (self.build / "firmware.elf").write_bytes(b"stand-in")
+        self.map.write_text("Linker script and memory map\n.flash.text 0x42000020 0x4\n"
+                            "   0x42000020 app_main\nLOAD default/native.o\n"
+                            "LOAD default/rust/c3/release/firmware/libxp_ffi.a\n")
         self.obj = self.build / "native.o"
         self.obj.write_bytes(b"\x7fELF\x01\x01" + bytes(12) + b"\xf3\x00" + (FIXTURE / "native.readelf").read_bytes())
         for name in ("ports.h", "ports.lock", "policy.txt"):
@@ -104,6 +109,8 @@ class HookReportTests(unittest.TestCase):
         (self.root / "src").mkdir()
         (self.root / "src/test.cpp").write_text("int x;")
         for name, command in {
+            "objdump": "echo ' 0 .flash.text 00000004 42000020'; echo '42000020 g F app_main'",
+            "ar": "exit 1",
             "gcc": 'echo "$0"',
             "g++": 'cat ports.h',
             "nm": 'if [ "$2" = -P ]; then cat "$3"; fi',
@@ -156,7 +163,21 @@ class HookReportTests(unittest.TestCase):
                 path.write_bytes(original)
         self.run_ports(reused=True)
         self.build = self.build.rename(self.root / "other")
+        self.map = self.build / "firmware.map"
+        self.map.write_text(self.map.read_text().replace("default/", "other/"))
         self.run_ports()
+
+    def test_stale_objects_are_ignored_until_linked(self):
+        stale = self.build / "removed.o"
+        stale.write_bytes(b"bad object")
+        self.run_ports(reused=True)
+        self.run_ports("--build-hook")
+        self.map.write_text(self.map.read_text() + "LOAD default/removed.o\n")
+        self.run_ports(fail=True)
+        stale.unlink()
+        self.run_ports(fail=True)
+        self.map.write_text(self.map.read_text().replace("0x4\n", "0x8\n"))
+        self.assertIn("does not match", self.run_ports("--report", fail=True))
 
     def test_stale_edge_and_missing_input_cannot_pass(self):
         lock = self.root / "ports.lock"
@@ -503,7 +524,8 @@ class PortTests(unittest.TestCase):
             self.assertIn(env.Value(mode), env.dependencies)
             self.assertEqual(len(env.actions), 1)
             self.assertEqual(env.always, ["check_rust_ports"])
-            self.assertIn((env, "check_rust_ports"), env.required)
+            self.assertIn(("checkprogsize", "check_rust_ports"), env.required)
+            self.assertIn(("check_rust_ports", "firmware_map"), env.aliases)
             self.assertIn(("buildprog", "check_rust_ports"), env.aliases)
             with mock.patch("subprocess.call", return_value=1) as call:
                 self.assertEqual(env.actions[0]([], [], env), 1)
@@ -554,6 +576,20 @@ class PortTests(unittest.TestCase):
         )
         self.assertEqual(env.actions, [])
 
+    def test_patched_framework_member_must_match_the_linked_archive(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            native = root / "patched/HWCDC.cpp.o"
+            native.parent.mkdir()
+            native.write_bytes(b"linked")
+            text = ("libFrameworkArduino.a(HWCDC.cpp.o)\nLinker script and memory map\n"
+                    "LOAD libFrameworkArduino.a\nLOAD rust/c3/release/firmware/libxp_ffi.a\n")
+            with mock.patch.object(subprocess, "check_output", return_value=b"linked"):
+                self.assertEqual(ports.object_files(root, root, text, "")[0], [native])
+                native.write_bytes(b"stale")
+                with self.assertRaisesRegex(ValueError, "HWCDC"):
+                    ports.object_files(root, root, text, "")
+
     def test_native_directory_named_rust_is_not_cargo(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -561,7 +597,9 @@ class PortTests(unittest.TestCase):
             for path in [native, cargo]:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.touch()
-            self.assertEqual(ports.object_files(root), [native])
+            text = ("Linker script and memory map\nLOAD src/rust/port.cpp.o\n"
+                    "LOAD rust/ffi.rcgu.o\nLOAD rust/c3/release/firmware/libxp_ffi.a\n")
+            self.assertEqual(ports.object_files(root, root, text, "")[0], [native])
 
     def test_weak_fallback_requires_a_native_definition(self):
         nm = "libxp_ffi.a[compiler_builtins-abc.rcgu.o]:\nmemcpy W 0 10\nnovel W 0 10\n"

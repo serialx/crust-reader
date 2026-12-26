@@ -1,3 +1,4 @@
+#![forbid(unsafe_code)]
 //! Files has no caption or message. The renderer loans up to three measured
 //! headline runs, already wrapped and ellipsized by the current body font.
 //! Reuse the caller's popup arena. Its commands never replace list scratch.

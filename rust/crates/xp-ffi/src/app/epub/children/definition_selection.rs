@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 //! Plain selection reuses the wrapped lines. Only the child window gets packed pages.
 extern crate alloc;
 use super::{

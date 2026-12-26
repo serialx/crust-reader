@@ -103,6 +103,9 @@ TEST_MODULES = {
 
 
 def check_includes(path, text):
+    # Cargo builds a crate's tests/ directory as separate integration tests.
+    if re.fullmatch(r'rust/crates/[^/]+/tests/.+\.rs', path):
+        return
     if path in CONDITIONAL:
         guard, target = CONDITIONAL[path]
         if text.count(target) != 1 or not re.search(re.escape(guard) + r'\s+[^\n]*' + re.escape(target), text):
@@ -153,6 +156,12 @@ class BuildInputTests(unittest.TestCase):
                 text = path.read_text(errors='replace')
                 if path.name == 'UiUpdateOracle.cpp' or any(token in text for token in ('test/', '.md', 'scripts/')):
                     check_includes(path.relative_to(ROOT).as_posix(), text)
+
+    def test_only_crate_integration_tests_can_read_host_goldens(self):
+        line = 'include_str!("../../../../test/ui_settings/theme-facts.golden")'
+        check_includes('rust/crates/xp-ui/tests/theme.rs', line)
+        with self.assertRaisesRegex(ValueError, 'reads excluded input'):
+            check_includes('rust/crates/xp-ui/src/theme.rs', line)
 
     def test_new_dependency_is_rejected(self):
         for line in ['#include "../test/stack_routes/new.h"', 'include_bytes!("../../docs/new.md")',

@@ -1977,7 +1977,7 @@
         "rust/crates/xp-ffi/src/page_render/images/decode.rs",
         "rust/crates/xp-ffi/src/page_render/images/jpeg.rs"
       ],
-      "reason": "DetailsSurface.cpp borrows the cover plane. ChapterPlatform.cpp probes dimensions. The reader, viewer and details adapters share the decoder and cache writers.",
+      "reason": "DetailsRaster.cpp:144 draws the cover. ChapterPlatform.cpp:232-275 probes dimensions. The reader, viewer and details adapters share the decoder and cache writers.",
       "groups": [
         "fixture-details-*", "reader", "image", "image-*", "menu-screenshot",
         "panel-uc8179-images", "panel-uc8279d-images", "sleep-overlay-image", "return/", "sleep/", "wake/"

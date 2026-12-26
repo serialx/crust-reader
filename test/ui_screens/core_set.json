@@ -29,7 +29,9 @@
   },
   "unmeasured": [
     "x3-o0-d0-plugin-locations",
-    "x3-o0-d1-plugin-locations"
+    "x3-o0-d0-vocabulary-history",
+    "x3-o0-d1-plugin-locations",
+    "x3-o0-d1-vocabulary-history"
   ],
   "groups": {
     "bluetooth": "70b0ec6c5eba2a3d",
@@ -261,6 +263,7 @@
     "theme-picker": "2913e3c43f6bb289",
     "toolbar": "9cd1ec58a0a8359c",
     "transfer": "53e49b41c14eaa57",
+    "vocabulary-history": "7d3a2f967e68d722",
     "wifi": "bc207ebc6aa2d055",
     "wifi-forget-cancel": "7c78787c546b1300",
     "wifi-hold": "f93ec27ec522a8a0",
@@ -369,6 +372,7 @@
     "x3-o0-d0-theme-picker-t1",
     "x3-o0-d0-toolbar",
     "x3-o0-d0-transfer",
+    "x3-o0-d0-vocabulary-history",
     "x3-o0-d0-wifi-hold",
     "x3-o0-d0-xtc-gray",
     "x3-o0-d0-xtc-status",
@@ -506,6 +510,7 @@
     "x3-o0-d1-table-book",
     "x3-o0-d1-theme-picker-t2",
     "x3-o0-d1-transfer",
+    "x3-o0-d1-vocabulary-history",
     "x3-o0-d1-wifi-forget-cancel",
     "x3-o0-d1-wifi-hold",
     "x3-o0-d1-wifi-populated-t4",

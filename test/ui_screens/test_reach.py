@@ -87,7 +87,11 @@ class ReachTests(unittest.TestCase):
 CONDITIONAL = {
     'rust/crates/xp-ffi/src/app/usb.rs': ('#[cfg(feature = "app-test")]', 'test/ui_network/usb_effects.rs'),
     'rust/crates/xp-ffi/src/app/mod.rs': ('#[cfg(feature = "web-session-test")]', 'test/web_wire/resources.rs'),
-    'rust/crates/xp-ffi/include/xp_app.h': ('#ifdef XP_APP_TEST', 'test/ui_runtime/scene_paint_oracle.inc'),
+    'rust/crates/xp-ffi/include/xp_app.h': (
+        '#ifdef XP_APP_TEST\n'
+        '  void (*rounded_mask)(XpUiRect rect, uint8_t radius, uint8_t paint);\n'
+        '  void (*polygon_draw)(const XpAppPoint* points, uint8_t count, uint8_t paint);',
+        'test/ui_runtime/scene_paint_oracle.inc'),
 }
 TEST_MODULES = {
     'tests.rs': ('lib.rs', 'tests'), 'utility/tests.rs': ('utility/mod.rs', 'tests'),
@@ -208,6 +212,10 @@ class BuildInputTests(unittest.TestCase):
             if path.name == 'guard_pair.py':
                 # It judges heap marks that it already read, and may ask for more runs. No case depends on it.
                 self.assertEqual(sorted(re.findall(r'network_heap\.(\w+)', text)), ['is_network', 'judge', 'read', 'report'])
+                text = text.replace('import network_heap\n', '')
+            if path.name == 'sync_lane.py':
+                # Only verify the optional heap recording after the run.
+                self.assertEqual(re.findall(r'network_heap\.(\w+)\(', text), ['read'])
                 text = text.replace('import network_heap\n', '')
             if path.name == 'settings_pair.py':
                 # It asks only whether to judge or record the heap marks of a case. No case depends on it.

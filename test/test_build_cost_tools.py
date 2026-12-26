@@ -121,6 +121,16 @@ class ReleaseSlot(Directory):
 
 
 class ReleaseBuild(Directory):
+    def test_empty_core_stops_before_build(self):
+        core = self.root / "empty"
+        core.mkdir()
+        with patch.dict(os.environ, CRUST_RELEASE_CORE=str(core)):
+            result = subprocess.run([sys.executable, ROOT / "scripts/release_slot.py", "HEAD",
+                                     "--out", self.root / "out"], text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("CRUST_RELEASE_CORE lacks the installed C3 toolchain", result.stderr)
+        self.assertFalse((self.root / "out").exists())
+
     def test_git_agent_survives_but_build_overrides_do_not(self):
         def execute(argv, *, entry, env, **kwargs):
             self.assertEqual(env["SSH_AUTH_SOCK"], "test-agent")
@@ -134,11 +144,26 @@ class ReleaseBuild(Directory):
         with patch.dict(os.environ, SSH_AUTH_SOCK="test-agent", SOURCE_DATE_EPOCH="0",
                         PLATFORMIO_BUILD_DIR="other", CCACHE_DISABLE="1"), \
                 patch("shutil.which", return_value="ccache"), patch("cost.execute", execute):
-            release_slot.build(self.root)
+            release_slot.build(self.root, release_slot.build_environment(self.root))
         self.assertTrue((self.root / "cost.jsonl").is_file())
 
 
 class ReleaseLock(Directory):
+    def test_custom_core_selects_its_packages_and_holds_its_slot(self):
+        core = self.root / "slot-3"
+        prefix = str(core / "packages/toolchain-riscv32-esp/bin/riscv32-esp-elf-")
+        for tool in (Path(prefix + "gcc"), Path(prefix + "g++"), core / "penv/bin/pio"):
+            tool.parent.mkdir(parents=True, exist_ok=True)
+            program(tool, "")
+        with patch.multiple(release_slot, CORE=core, PREFIX=prefix), patch("shutil.which", return_value="ccache"):
+            with (self.root / "slot-3.lock").open("a") as other:
+                with release_slot.core_lock():
+                    with self.assertRaises(BlockingIOError):
+                        self.try_lock(other)
+                    env = release_slot.build_environment(self.root)
+                    self.assertEqual(env["PLATFORMIO_CORE_DIR"], str(core))
+                self.try_lock(other)
+
     def test_second_caller_waits_and_high_swap_releases_lock(self):
         path = self.root / "lock"
         with patch.object(release_slot, "LOCK", path), patch("subprocess.check_output",

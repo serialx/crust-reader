@@ -48,8 +48,14 @@ PAINTER = "<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct>>:
 VISUAL, GLYPHS = PAINTER + "visual", PAINTER + "glyphs"
 TEXT = "<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct> as xp_core::page::render::Canvas>::text"
 HELPERS[TEXT] = ("xp_core::textm::native::with_font_visual::<(), " + TEXT + "::{closure#0}>::{closure#0}",)
-HELPERS["xp_ffi::font_sd::load_face"] = (
-    "<xp_core::sdfont::parser::ParsedFont>::load::<xp_core::sdfont::io::Reader<xp_ffi::font_sd::Physical>>",)
+LOAD_FACE = "xp_ffi::font_sd::load_face"
+READER = "::<xp_core::sdfont::io::Reader<xp_ffi::font_sd::Physical>>"
+PARSE = "<xp_core::sdfont::parser::ParsedFont>::load" + READER
+READ_CALLBACK = "xp_core::sdfont::parser::read" + READER
+EXACT = "xp_core::sdfont::load::exact" + READER
+READ_FILE = "<xp_core::sdfont::io::Files<xp_ffi::font_sd::Physical>>::read"
+HELPERS[LOAD_FACE] = (PARSE,)
+HELPERS[PARSE] = (EXACT,)
 
 # HalStorage.cpp openFontFile() opens the card font without the SDK wrapper,
 # because that wrapper prints its line at once.
@@ -85,6 +91,17 @@ def rebind(routes, by_name, edge, proof):
         i = 1
         while i < len(chain):
             a, b = chain[i - 1], chain[i]
+            # The Reader trait removed the parser callback. Require the complete
+            # linked path from load_face through the parser to the card read.
+            if (a == LOAD_FACE and b == READ_CALLBACK and b not in by_name
+                    and chain[i + 1:i + 2] == [READ_FILE]):
+                via = path(a, READ_FILE)
+                if via:
+                    steps = [a, *via, READ_FILE]
+                    proof.setdefault("font read", {})[label] = [edge(x, y) for x, y in zip(steps, steps[1:])]
+                    chain[i:i + 1] = via
+                    i += len(via)
+                    continue
             if a == FONT_FILE and chain[i:i + 2] == WRAPPED[:len(chain) - i] and linked(a, FONT_OPEN):
                 # A few routes end at the wrapper.
                 chain[i:i + 2] = [FONT_OPEN]

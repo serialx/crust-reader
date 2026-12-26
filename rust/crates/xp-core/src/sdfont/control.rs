@@ -146,9 +146,18 @@ impl<'a> Control<'a> {
         id: i32,
         mode: Mode,
         registry: *mut Registry,
+        release_shaping: impl FnOnce(),
         read: impl FnOnce(FaceOwner<'a>) -> Option<FaceOwner<'a>>,
     ) -> Result<i32, LoadError> {
-        self.load_borrowed(&family.borrowed(), points, id, mode, registry, read)
+        self.load_borrowed(
+            &family.borrowed(),
+            points,
+            id,
+            mode,
+            registry,
+            release_shaping,
+            read,
+        )
     }
     /// # Safety
     /// The family descriptor and strings are borrowed for this call only. The
@@ -160,9 +169,12 @@ impl<'a> Control<'a> {
         id: i32,
         mode: Mode,
         registry: *mut Registry,
+        release_shaping: impl FnOnce(),
         read: impl FnOnce(FaceOwner<'a>) -> Option<FaceOwner<'a>>,
     ) -> Result<i32, LoadError> {
         if mode == Mode::Replace && !self.name.bytes().is_empty() {
+            // Drop prepared faces before their source disappears, even if the next read fails.
+            release_shaping();
             self.unload(registry, None);
         }
         let index = registry::nearest(&family.files, points, 0, mode != Mode::Replace);
@@ -344,7 +356,7 @@ impl<'a> Control<'a> {
             let oldest = self.variants.remove(index);
             self.unload(registry, Some(oldest.id));
         }
-        if self.load(family, points, id, Mode::Variant, registry, read)? == 0 {
+        if self.load(family, points, id, Mode::Variant, registry, || {}, read)? == 0 {
             return Ok(false);
         }
         self.clock = self.clock.wrapping_add(1);
@@ -406,7 +418,7 @@ pub fn choose_variant(family: &Family, base: u8, scale: f32) -> u8 {
     }
     chosen
 }
-fn snap(sizes: &[u8], points: u8) -> u8 {
+pub fn snap(sizes: &[u8], points: u8) -> u8 {
     sizes
         .iter()
         .copied()

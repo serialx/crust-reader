@@ -99,6 +99,21 @@ fn face<'a>(
     unsafe { reserved.read(files.as_mut(), ALLOCATOR, shared) }
 }
 
+// Keep the allocator, registry and face loans local to the serialized test fixture.
+fn load<'a>(
+    control: &mut control::Control<'a>,
+    family: &catalog::Family,
+    points: u8,
+    id: i32,
+    mode: font::manager::Mode,
+    registry: &mut font::loaded::Registry,
+    release: impl FnOnce(),
+    read: impl FnOnce(owner::FaceOwner<'a>) -> Option<owner::FaceOwner<'a>>,
+) -> Result<i32, control::LoadError> {
+    // SAFETY: the fixture lends one registry and opens the reserved face without reentry.
+    unsafe { control.load(family, points, id, mode, registry, release, read) }
+}
+
 #[test]
 fn loaded_family_keeps_fresh_update_decisions_and_stable_registry_slots() {
     let shared = IntervalRegistry::new();
@@ -111,16 +126,16 @@ fn loaded_family_keeps_fresh_update_decisions_and_stable_registry_slots() {
         let family = &catalog.families()[0];
         let mut control = unsafe { control::Control::new(&ALLOCATOR) };
         control.begin().unwrap();
-        let id = unsafe {
-            control.load(
-                family,
-                15,
-                0,
-                font::manager::Mode::Replace,
-                &mut registry,
-                |f| face(&shared, f),
-            )
-        }
+        let id = load(
+            &mut control,
+            family,
+            15,
+            0,
+            font::manager::Mode::Replace,
+            &mut registry,
+            || panic!("no reader to replace"),
+            |f| face(&shared, f),
+        )
         .unwrap();
         assert_ne!(id, 0);
         assert_eq!(control.points(), 14);
@@ -139,43 +154,43 @@ fn loaded_family_keeps_fresh_update_decisions_and_stable_registry_slots() {
                 snap_before: Some(14)
             }
         );
-        let extra = unsafe {
-            control.load(
-                family,
-                16,
-                900,
-                font::manager::Mode::ExtraSize,
-                &mut registry,
-                |f| face(&shared, f),
-            )
-        }
+        let extra = load(
+            &mut control,
+            family,
+            16,
+            900,
+            font::manager::Mode::ExtraSize,
+            &mut registry,
+            || panic!("no reader to replace"),
+            |f| face(&shared, f),
+        )
         .unwrap();
         assert_eq!(extra, 900);
         assert_eq!(unsafe { slot.read() }, data);
         assert_eq!(
-            unsafe {
-                control.load(
-                    family,
-                    16,
-                    901,
-                    font::manager::Mode::ExtraSize,
-                    &mut registry,
-                    |_| panic!("reused"),
-                )
-            },
+            load(
+                &mut control,
+                family,
+                16,
+                901,
+                font::manager::Mode::ExtraSize,
+                &mut registry,
+                || panic!("no reader to replace"),
+                |_| panic!("reused"),
+            ),
             Ok(900)
         );
         assert_eq!(
-            unsafe {
-                control.load(
-                    family,
-                    18,
-                    900,
-                    font::manager::Mode::Variant,
-                    &mut registry,
-                    |f| face(&shared, f),
-                )
-            },
+            load(
+                &mut control,
+                family,
+                18,
+                900,
+                font::manager::Mode::Variant,
+                &mut registry,
+                || panic!("no reader to replace"),
+                |f| face(&shared, f),
+            ),
             Err(control::LoadError::Collision)
         );
         assert_eq!(
@@ -211,28 +226,28 @@ fn variant_heap_floor_ui_reuse_lru_eviction_and_reload() {
         let family = &catalog.families()[0];
         let mut control = unsafe { control::Control::new(&ALLOCATOR) };
         control.begin().unwrap();
-        let reader = unsafe {
-            control.load(
-                family,
-                16,
-                0,
-                font::manager::Mode::Replace,
-                &mut registry,
-                |f| face(&shared, f),
-            )
-        }
+        let reader = load(
+            &mut control,
+            family,
+            16,
+            0,
+            font::manager::Mode::Replace,
+            &mut registry,
+            || panic!("no reader to replace"),
+            |f| face(&shared, f),
+        )
         .unwrap();
         let ui = control::variant_id(reader, 14);
-        unsafe {
-            control.load(
-                family,
-                14,
-                ui,
-                font::manager::Mode::ExtraSize,
-                &mut registry,
-                |f| face(&shared, f),
-            )
-        }
+        load(
+            &mut control,
+            family,
+            14,
+            ui,
+            font::manager::Mode::ExtraSize,
+            &mut registry,
+            || panic!("no reader to replace"),
+            |f| face(&shared, f),
+        )
         .unwrap();
         assert_eq!(
             unsafe { control.variant(family, 14, ui, 0, &mut registry, |_| panic!("UI reload")) },
@@ -390,4 +405,41 @@ fn directory_fixtures_keep_independent_slots() {
         valid: [false; 2],
         logged: None,
     });
+}
+
+#[test]
+fn reader_replacement_releases_shaping_before_read_even_on_failure() {
+    let shared = IntervalRegistry::new();
+    let generation = AtomicU32::new(0);
+    let mut registry = registry(&generation);
+    let mut directory = catalog_fixture::Directory::new(2);
+    // SAFETY: the test allocator and owner outlive the serialized reads.
+    let mut catalog = unsafe { catalog::Catalog::new(&ALLOCATOR) };
+    catalog.discover(&mut directory, false).unwrap();
+    // SAFETY: the registry is cleared by the failed replacement before drop.
+    let mut control = unsafe { control::Control::new(&ALLOCATOR) };
+    control.begin().unwrap();
+    let releases = std::cell::Cell::new(0);
+    for (index, fail) in [(0, false), (1, false), (0, true)] {
+        let result = load(
+            &mut control,
+            &catalog.families()[index],
+            14,
+            0,
+            font::manager::Mode::Replace,
+            &mut registry,
+            || releases.set(releases.get() + 1),
+            |reserved| {
+                assert_eq!(releases.get(), if fail { 2 } else { index });
+                if fail {
+                    None
+                } else {
+                    face(&shared, reserved)
+                }
+            },
+        );
+        assert_eq!(result.is_err(), fail);
+    }
+    assert_eq!(releases.get(), 2);
+    assert!(registry.is_empty());
 }

@@ -50,3 +50,58 @@ TEST_F(FontInstallerTest, RejectsCompleteWrongMagic) {
   EXPECT_FALSE(FontInstaller::validateCpfontFile(path));
   EXPECT_EQ(store_test::logs, (std::vector<std::string>{"ERR:FONT:Bad magic in: " + std::string(path)}));
 }
+
+// Frozen fd624d61d implementations. Rename their entry points in this translation unit.
+#include <ReaderFontSizes.h>
+
+#include <cctype>
+
+namespace original {
+struct FontInstaller {
+  static bool isValidFamilyName(const char*);
+  static bool isValidCpfontFilename(const char*);
+  static bool isValidVectorFontFilename(const char*);
+};
+#include "frozen/validators.inc"
+}  // namespace original
+
+#define snapToNearestPointSize originalSnap
+#define readerFontPointSizes originalSizes
+std::vector<uint8_t> originalSizes(const XpSdChoices&);
+#include "frozen/ReaderFontSizes.cpp"
+#undef readerFontPointSizes
+#undef snapToNearestPointSize
+
+TEST(FontPolicy, NamesAndExtensions) {
+  auto compare = [](const char* name) {
+    EXPECT_EQ(original::FontInstaller::isValidFamilyName(name), FontInstaller::isValidFamilyName(name));
+    EXPECT_EQ(original::FontInstaller::isValidCpfontFilename(name), FontInstaller::isValidCpfontFilename(name));
+    EXPECT_EQ(original::FontInstaller::isValidVectorFontFilename(name), FontInstaller::isValidVectorFontFilename(name));
+  };
+  compare(nullptr);
+  compare("");
+  for (const auto* suffix : {"", ".cpfont", ".CpFoNt", ".ttf", ".OTF", ".ttc", ".ttf."}) {
+    compare(suffix);
+    for (unsigned byte = 0; byte < 256; ++byte) {
+      compare((std::string("Noto") + static_cast<char>(byte) + "Sans_10" + suffix).c_str());
+    }
+  }
+  EXPECT_FALSE(FontInstaller::isValidCpfontFilename("Noto/Sans.cpfont"));
+  EXPECT_TRUE(FontInstaller::isValidCpfontFilename("Noto-Sans.cpfont"));
+}
+
+TEST(FontPolicy, SizesAndTies) {
+  EXPECT_EQ(originalSizes(nullptr, "missing"), readerFontPointSizes(nullptr, "missing"));
+  EXPECT_EQ(originalSizes(nullptr, nullptr), readerFontPointSizes(nullptr, nullptr));
+  EXPECT_EQ(snapToNearestPointSize(nullptr, 3, 19), 19);
+  for (unsigned i = 0; i < 256; ++i) {
+    const uint8_t sizes[]{static_cast<uint8_t>(i), static_cast<uint8_t>(255 - i)};
+    for (unsigned point = 0; point < 256; ++point)
+      EXPECT_EQ(originalSnap(sizes, 2, point), snapToNearestPointSize(sizes, 2, point));
+    XpSdChoices choices{};
+    choices.sizes[i / 32] |= 1u << (i % 32);
+    EXPECT_EQ(originalSizes(choices), readerFontPointSizes(choices));
+  }
+  const uint8_t tie[]{12, 16};
+  EXPECT_EQ(snapToNearestPointSize(tie, 2, 14), 12);
+}

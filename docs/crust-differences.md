@@ -273,8 +273,10 @@ One more is repaired in 2.1.0-crust.7:
   regular and bold in a chapter. It now keeps up to eight prepared fonts between
   texts (`MAX_KEPT` in `rust/crates/xp-shape/src/service.rs`), about 7.6 KB of
   memory in total.
-  It frees them when memory is short, when the interface font changes and before
-  a file transfer. Measured on one X3 on 2026-12-25:
+  It frees them when memory is short, when the reading or interface font changes
+  and before a file transfer. CrossPoint 2.1.0 frees each face and forgets its
+  cached runs when the font destroys its shaper (see the [reference destructor](../test/shaper_reference/ComplexShaper.cpp#L559)).
+  Measured on one X3 on 2026-12-25:
 
   | Step | 2.1.0-crust.6 | 2.1.0-crust.7 |
   | --- | ---: | ---: |
@@ -586,9 +588,6 @@ Opening a value popup was 36 ms slower and moving in it was 134 ms slower.
   firmware in the "spiffs" flash partition is overwritten, as in CrossPoint 2.1.0.
   A book that mixes three or more styles with large shaping tables prepares its
   fonts more often than in CrossPoint 2.1.0. See [Indic text](#indic-text).
-- When the reading font changes, Crust keeps the prepared Indic fonts of the old
-  one, up to about 7.6 KB, until memory is short, the interface font changes or a
-  file transfer starts. No wrong letters were seen.
 - In the emulator, the X4 with its usual SSD1677 panel shows gray pictures with
   light and dark swapped. With the UC8179 panel of the X4, the same firmware shows
   them right, and so does the X3. This is older than 2.1.0-crust.8. An earlier

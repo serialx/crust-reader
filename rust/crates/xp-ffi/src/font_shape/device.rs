@@ -117,6 +117,11 @@ unsafe impl Host for Device {
         unsafe { xp_native_shape_can_map(key, length) }
     }
     fn map(path: &CStr, offset: u32, key: u32, length: u32) -> *const u8 {
+        // On a tight render stack avoid the deep ESP-IDF diagnostic on mapping failure.
+        if Self::largest_block() < 256 {
+            return core::ptr::null();
+        }
+        // SAFETY: the lock covers the open and copy. Only the flash mapping outlives path.
         unsafe { xp_native_shape_map(path.as_ptr(), offset, key, length) }
     }
     unsafe fn unmap(data: *const u8) {

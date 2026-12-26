@@ -334,6 +334,19 @@ def qualify(spec, functions, blocks, att, work, proof):
     delete_clippings = one("<xp_ffi::app::clippings::Store<", ">::delete_for_path")
     for label, route in spec["routes"].items():
         chain = route["segments"]
+        if label.startswith("cp2a-cold-") and label.endswith("-styles-alloc"):
+            i = chain.index(split_frames.LOAD_FACE) + 1
+            assert chain[i] == "xp_core::sdfont::parser::styles" + split_frames.READER
+            chain[i] = split_frames.PARSE
+            bind(chain[i], chain[i+1], "rust/crates/xp-ffi/src/font_sd.rs:69, MEMORY.styles")
+        if label.startswith("cp2a-cold-") and label.endswith("-load-unregister-drop"):
+            i = chain.index("<xp_core::sdfont::parser::ParsedFont>::clear")
+            chain[i] = "<xp_core::sdfont::parser::ParsedFont as core::ops::drop::Drop>::drop"
+            # free_mini can inline. Charge the remaining nested kerning release.
+            if chain[i+1] not in functions:
+                assert chain[i+1] == "<xp_core::sdfont::pool::Resident>::free_mini"
+                chain[i+1] = "<xp_core::sdfont::pool::Resident>::free_kern"
+            bind(chain[i+1], chain[i+2], "rust/crates/xp-ffi/src/font_sd.rs:72, MEMORY.free_resident")
         if label == "r3-input-pop-request" and chain[-2] not in functions:
             # LLVM merges the reset-and-pop body with the editor's identical
             # method. linked.routes charges the largest dialog completion hop.

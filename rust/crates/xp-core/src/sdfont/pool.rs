@@ -64,6 +64,8 @@ pub struct Stats {
     pub glyphs: u32,
     pub bitmap_bytes: u32,
 }
+/// Gives one block back to the resident allocator.
+pub type Free = unsafe extern "C" fn(*mut u8, bool);
 #[repr(C)]
 pub struct Services {
     pub context: *mut c_void,
@@ -71,7 +73,7 @@ pub struct Services {
     pub close: unsafe extern "C" fn(*mut c_void, bool),
     pub read: unsafe extern "C" fn(*mut c_void, u32, *mut u8, usize, bool) -> bool,
     pub alloc: unsafe extern "C" fn(usize, bool) -> *mut u8,
-    pub free: unsafe extern "C" fn(*mut u8, bool),
+    pub free: Free,
     pub heap: unsafe extern "C" fn(bool) -> u32,
     pub clock: unsafe extern "C" fn() -> u32,
     pub corrupt: unsafe extern "C" fn(*mut c_void, *const Glyph, u32),
@@ -349,8 +351,8 @@ unsafe fn ensure<T>(p: &mut *mut T, capacity: &mut u32, needed: u32, io: &Servic
     *capacity = if p.is_null() { 0 } else { needed };
     !p.is_null()
 }
-unsafe fn free<T>(p: &mut *mut T, io: &Services) {
-    unsafe { (io.free)((*p).cast(), true) };
+unsafe fn free<T>(p: &mut *mut T, release: Free) {
+    unsafe { release((*p).cast(), true) };
     *p = ptr::null_mut();
 }
 // Relocate small resident tables before reserving a larger bitmap.
@@ -405,11 +407,11 @@ impl Resident {
         }
         None
     }
-    unsafe fn free_kern(&mut self, io: &Services) {
+    unsafe fn free_kern(&mut self, release: Free) {
         unsafe {
-            free(&mut self.kern_left, io);
-            free(&mut self.kern_right, io);
-            free(&mut self.kern_matrix, io);
+            free(&mut self.kern_left, release);
+            free(&mut self.kern_right, release);
+            free(&mut self.kern_matrix, release);
         }
         self.kern_left_entries = 0;
         self.kern_right_entries = 0;
@@ -423,15 +425,15 @@ impl Resident {
     /// # Safety
     /// The facade lends valid, exclusively owned cache slots and paired services.
     /// All referenced arrays must remain live for the complete operation.
-    pub unsafe fn free_mini(&mut self, io: &Services) {
-        unsafe { self.drop_mini(io) }
+    pub unsafe fn free_mini(&mut self, release: Free) {
+        unsafe { self.drop_mini(release) }
     }
     #[inline(always)]
-    unsafe fn drop_mini(&mut self, io: &Services) {
+    unsafe fn drop_mini(&mut self, release: Free) {
         unsafe {
-            free(&mut self.mini_intervals, io);
-            free(&mut self.mini_glyphs, io);
-            free(&mut self.mini_bitmap, io);
+            free(&mut self.mini_intervals, release);
+            free(&mut self.mini_glyphs, release);
+            free(&mut self.mini_bitmap, release);
         }
         self.interval_count = 0;
         self.glyph_count = 0;
@@ -441,7 +443,7 @@ impl Resident {
         self.bitmap_used = 0;
         self.underuse_runs = 0;
         unsafe {
-            self.free_kern(io);
+            self.free_kern(release);
             self.mini = zero();
         }
         self.font = &self.stub;
@@ -449,17 +451,17 @@ impl Resident {
     /// # Safety
     /// The facade lends valid, exclusively owned cache slots and paired services.
     /// All referenced arrays must remain live for the complete operation.
-    pub unsafe fn free_ligatures(&mut self, io: &Services) {
-        unsafe { self.drop_ligatures(io) }
+    pub unsafe fn free_ligatures(&mut self, release: Free) {
+        unsafe { self.drop_ligatures(release) }
     }
     #[inline(always)]
-    unsafe fn drop_ligatures(&mut self, io: &Services) {
+    unsafe fn drop_ligatures(&mut self, release: Free) {
         self.stub.ligature_pairs = ptr::null();
         self.stub.ligature_pair_count = 0;
         self.mini.ligature_pairs = ptr::null();
         self.mini.ligature_pair_count = 0;
         unsafe {
-            free(&mut self.ligature_pairs, io);
+            free(&mut self.ligature_pairs, release);
         }
         self.ligatures_loaded = false;
     }
@@ -488,7 +490,7 @@ impl Resident {
         ) {
             io.log(Diagnostic::LigatureRead, 0, 0, 0, 0);
             unsafe {
-                self.free_ligatures(io);
+                self.free_ligatures(io.free);
             }
             return false;
         }
@@ -640,7 +642,7 @@ impl Cache {
     unsafe fn drop_advances(&mut self) {
         for i in 0..4 {
             unsafe {
-                free(&mut *self.advances.add(i), self.io());
+                free(&mut *self.advances.add(i), self.io().free);
                 *self.advance_sizes.add(i) = 0;
                 *self.advance_capacities.add(i) = 0;
             }
@@ -653,7 +655,7 @@ impl Cache {
     pub unsafe fn clear_overflow(&mut self) {
         for i in 0..unsafe { *self.overflow_count } as usize {
             let e = unsafe { &mut *self.overflow.add(i) };
-            unsafe { free(&mut e.bitmap, self.io()) };
+            unsafe { free(&mut e.bitmap, self.io().free) };
             e.codepoint = 0;
         }
         unsafe {
@@ -671,12 +673,17 @@ impl Cache {
         unsafe {
             self.clear_overflow();
             self.drop_advances();
+        }
+        // SAFETY: the cache owner lends its services and all four style slots.
+        let release = unsafe { (*self.services).free };
+        // SAFETY: only populated slots index resident styles, exclusively held during clear.
+        unsafe {
             for style in 0..4 {
                 let slot = *self.slots.add(style);
                 if slot != 0 {
                     let s = &mut *self.styles.add(usize::from(slot - 1));
-                    s.drop_mini(&*self.services);
-                    s.drop_ligatures(&*self.services);
+                    s.drop_mini(release);
+                    s.drop_ligatures(release);
                 }
             }
         }
@@ -690,7 +697,7 @@ impl Cache {
         for style in 0..4 {
             // Releasing an earlier style can restore the retention floor.
             if unsafe { self.has(style) && (io.heap)(false) < RETAIN_HEAP } {
-                unsafe { (*self.resident(style)).free_mini(io) };
+                unsafe { (*self.resident(style)).free_mini(io.free) };
             }
         }
     }
@@ -1193,7 +1200,7 @@ impl Resident {
         }
         let Some(file) = File::open(io) else {
             io.log(Diagnostic::KernOpen, 0, 0, 0, 0);
-            unsafe { self.free_kern(io) };
+            unsafe { self.free_kern(io.free) };
             return false;
         };
         let scratch = Buffer::<u8>::new(
@@ -1202,7 +1209,7 @@ impl Resident {
         );
         if !scratch.ok() {
             io.log(Diagnostic::KernScratch, scratch.count as u32, 0, 0, 0);
-            unsafe { self.free_kern(io) };
+            unsafe { self.free_kern(io.free) };
             return false;
         }
         unsafe { ptr::write_bytes(scratch.data, 0, scratch.count) };
@@ -1243,7 +1250,7 @@ impl Resident {
             )
         } {
             io.log(Diagnostic::KernClasses, 0, 0, 0, 0);
-            unsafe { self.free_kern(io) };
+            unsafe { self.free_kern(io.free) };
             return false;
         }
         self.kern_block_index_ready = !self.kern_block_index.is_null();
@@ -1305,7 +1312,7 @@ impl Resident {
                 (lc * rc) as u32,
                 0,
             );
-            unsafe { self.free_kern(io) };
+            unsafe { self.free_kern(io.free) };
             return false;
         }
         let (mut li, mut ri) = (0, 0);
@@ -1350,7 +1357,7 @@ impl Resident {
                 usize::from(self.header.kern_right_class_count),
             ) {
                 io.log(Diagnostic::KernRow, u32::from(old_l), 0, 0, 0);
-                unsafe { self.free_kern(io) };
+                unsafe { self.free_kern(io.free) };
                 return false;
             }
             for (r, &old_r) in rmap.iter().enumerate().take(rc + 1).skip(1) {
@@ -1610,6 +1617,12 @@ impl Cache {
     ) -> i32 {
         let s = unsafe { &mut *self.resident(style) };
         let io = unsafe { &*self.services };
+        // SAFETY: the owner keeps its heap query live for the whole prewarm.
+        let heap = |largest| unsafe { (io.heap)(largest) };
+        let release_mini = |resident: &mut Resident| {
+            // SAFETY: prewarm holds the exclusive style loan and uses its paired allocator.
+            unsafe { resident.free_mini(io.free) }
+        };
         if s.glyph_count > 0 && (!s.metadata_only || metadata) {
             let mut covered = true;
             let mut missed = 0;
@@ -1672,25 +1685,21 @@ impl Cache {
                 s.underuse_runs += 1;
                 if s.underuse_runs >= 3 {
                     io.log(Diagnostic::Underuse, s.bitmap_used, s.bitmap_capacity, 0, 0);
-                    unsafe { s.free_mini(io) }
+                    release_mini(s)
                 }
             } else {
                 s.underuse_runs = 0;
             }
         }
-        if accumulate
-            && s.glyph_count > 0
-            && s.interval_count > 0
-            && unsafe { (io.heap)(false) } < RETAIN_HEAP
-        {
+        if accumulate && s.glyph_count > 0 && s.interval_count > 0 && heap(false) < RETAIN_HEAP {
             let average = if s.bitmap_used > 0 {
                 s.bitmap_used / s.glyph_count
             } else {
                 64
             };
             let estimated = (s.glyph_count + request.len() as u32) * (16 + average);
-            if estimated + 12 * 1024 > unsafe { (io.heap)(false) } {
-                unsafe { s.free_mini(io) }
+            if estimated + 12 * 1024 > heap(false) {
+                release_mini(s)
             }
         }
         let mut union = None;
@@ -1750,7 +1759,7 @@ impl Cache {
         }
         let missed = (cps.len() - valid) as i32;
         if valid == 0 {
-            unsafe { s.free_mini(io) };
+            release_mini(s);
             return missed;
         }
         s.interval_count = 0;
@@ -1792,7 +1801,7 @@ impl Cache {
         }
         if !unsafe { ensure(&mut s.mini_glyphs, &mut s.glyph_capacity, valid as u32, io) } {
             io.log(Diagnostic::Glyphs, style as u32, 0, 0, 0);
-            unsafe { s.free_mini(io) };
+            release_mini(s);
             return cps.len() as i32;
         }
         s.glyph_count = valid as u32;
@@ -1800,7 +1809,7 @@ impl Cache {
         let p = order.as_ref().map_or(ptr::null_mut(), |b| b.data);
         if p.is_null() {
             io.log(Diagnostic::ReadOrder, style as u32, 0, 0, 0);
-            unsafe { s.free_mini(io) };
+            release_mini(s);
             return cps.len() as i32;
         }
         for i in 0..valid {
@@ -1809,10 +1818,12 @@ impl Cache {
         // Validated intervals map ascending codepoints to ascending glyph indices.
         let Some(file) = File::open(io) else {
             io.log(Diagnostic::PrewarmOpen, style as u32, 0, 0, 0);
-            unsafe { s.free_mini(io) };
+            release_mini(s);
             return cps.len() as i32;
         };
-        let start = unsafe { (io.clock)() };
+        // SAFETY: the cache owner supplies a live clock until this read finishes.
+        let now = || unsafe { (io.clock)() };
+        let start = now();
         let mut seeks = 0u32;
         let mut last = i32::MIN;
         for i in 0..valid {
@@ -1829,7 +1840,7 @@ impl Cache {
                 m.index as i32 != last.wrapping_add(1),
             ) {
                 io.log(Diagnostic::PrewarmGlyph, m.index, style as u32, 0, 0);
-                unsafe { s.free_mini(io) };
+                release_mini(s);
                 return cps.len() as i32;
             }
             let g = unsafe { &mut *s.mini_glyphs.add(mi) };
@@ -1848,7 +1859,7 @@ impl Cache {
             if total > s.bitmap_capacity {
                 order.take();
                 let growing = !s.mini_bitmap.is_null();
-                unsafe { free(&mut s.mini_bitmap, io) };
+                unsafe { free(&mut s.mini_bitmap, io.free) };
                 s.bitmap_capacity = 0;
                 if growing {
                     unsafe {
@@ -1867,21 +1878,15 @@ impl Cache {
                         relocate(&mut s.mini_glyphs, s.glyph_capacity, s.glyph_count, io);
                     }
                 }
-                if unsafe { (io.heap)(true) } < total {
-                    unsafe { s.free_mini(io) };
+                if heap(true) < total {
+                    release_mini(s);
                     drop(file);
                     let mut ready =
                         unsafe { ensure(&mut s.mini_bitmap, &mut s.bitmap_capacity, total, io) };
                     if !ready && (0..4).any(|i| unsafe { *self.advance_sizes.add(i) > 0 }) {
-                        let before = unsafe { (io.heap)(true) };
+                        let before = heap(true);
                         unsafe { self.clear_advances() };
-                        io.log(
-                            Diagnostic::RetryBitmap,
-                            before,
-                            unsafe { (io.heap)(true) },
-                            0,
-                            0,
-                        );
+                        io.log(Diagnostic::RetryBitmap, before, heap(true), 0, 0);
                         ready = unsafe {
                             ensure(&mut s.mini_bitmap, &mut s.bitmap_capacity, total, io)
                         };
@@ -1891,18 +1896,17 @@ impl Cache {
                         return ARENA_TOO_LARGE;
                     }
                     io.log(Diagnostic::ReservedBitmap, total, 0, 0, 0);
-                    unsafe {
-                        (*self.stats).read_ms = (*self.stats)
-                            .read_ms
-                            .wrapping_add((io.clock)().wrapping_sub(start));
-                        (*self.stats).seeks += seeks;
-                    }
+                    let read_ms = now().wrapping_sub(start);
+                    // SAFETY: the owner lends exclusive stats until the recursive retry.
+                    let stats = unsafe { &mut *self.stats };
+                    stats.read_ms = stats.read_ms.wrapping_add(read_ms);
+                    stats.seeks += seeks;
                     return unsafe { self.prewarm_style(style, cps, metadata, kern, accumulate) };
                 }
             }
             if !unsafe { ensure(&mut s.mini_bitmap, &mut s.bitmap_capacity, total, io) } {
                 io.log(Diagnostic::Bitmap, total, style as u32, 0, 0);
-                unsafe { s.free_mini(io) };
+                release_mini(s);
                 return ARENA_TOO_LARGE;
             }
             s.bitmap_used = total;
@@ -1910,7 +1914,7 @@ impl Cache {
                 let buffer = Buffer::<u32>::new(valid, io);
                 if !buffer.ok() {
                     io.log(Diagnostic::BitmapOrder, style as u32, 0, 0, 0);
-                    unsafe { s.free_mini(io) };
+                    release_mini(s);
                     return cps.len() as i32;
                 }
                 for i in 0..valid {
@@ -1957,7 +1961,7 @@ impl Cache {
                         )
                     } {
                         io.log(Diagnostic::PrewarmBitmap, style as u32, 0, 0, 0);
-                        unsafe { s.free_mini(io) };
+                        release_mini(s);
                         return cps.len() as i32;
                     }
                     g.data_offset = cursor;
@@ -1974,7 +1978,7 @@ impl Cache {
                     offset != last_end,
                 ) {
                     io.log(Diagnostic::PrewarmBitmap, style as u32, 0, 0, 0);
-                    unsafe { s.free_mini(io) };
+                    release_mini(s);
                     return cps.len() as i32;
                 }
                 last_end = offset.wrapping_add(u32::from(g.data_length));
@@ -1982,7 +1986,7 @@ impl Cache {
                 cursor += u32::from(g.data_length);
             }
         }
-        let read_ms = unsafe { (io.clock)() }.wrapping_sub(start);
+        let read_ms = now().wrapping_sub(start);
         order.take();
         let mut lig_ok = false;
         let mut kern_ok = false;
@@ -2016,12 +2020,12 @@ impl Cache {
         s.mini.glyph_miss_ctx = s.stub.glyph_miss_ctx;
         s.mini.coverage_handler = s.stub.coverage_handler;
         s.font = &s.mini;
-        unsafe {
-            (*self.stats).read_ms = (*self.stats).read_ms.wrapping_add(read_ms);
-            (*self.stats).seeks += seeks;
-            (*self.stats).glyphs += valid as u32;
-            (*self.stats).bitmap_bytes += total;
-        }
+        // SAFETY: the owner lends exclusive stats for this update.
+        let stats = unsafe { &mut *self.stats };
+        stats.read_ms = stats.read_ms.wrapping_add(read_ms);
+        stats.seeks += seeks;
+        stats.glyphs += valid as u32;
+        stats.bitmap_bytes += total;
         drop(file);
         drop(order);
         drop(mappings);

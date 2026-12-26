@@ -187,6 +187,10 @@ static_assert(sizeof(XpSdName) == (sizeof(void*) == 8 ? 32 : 24));
 static_assert(sizeof(XpSdChoices) == (sizeof(void*) == 8 ? 88 : 60));
 static_assert(offsetof(XpSdChoices, names) == 3 * sizeof(void*));
 #endif
+typedef struct {
+  bool bitmap, vector;
+} XpFontFilenameKinds;
+XpFontFilenameKinds xp_font_filename_kinds(const char* name);
 // SELECTABLE_SIZES fills sizes and returns native initial capacity (zero means
 // incremental growth). ROOT/WRITE_ROOT and size queries allow a null owner.
 // COUNT returns count; AT/FIND return index+1; PATH returns success; ROOT/WRITE_ROOT

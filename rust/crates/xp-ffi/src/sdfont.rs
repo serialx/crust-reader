@@ -1,4 +1,6 @@
 //! Synchronous byte loans; outputs and parser state are caller-owned (xp_ffi.h).
+#[path = "../../../../test/sdfont_legacy/load.rs"]
+mod legacy;
 use xp_core::font::raw::Interval;
 use xp_core::sdfont::{self, Directory, Intervals, Style};
 
@@ -12,38 +14,11 @@ unsafe fn bytes<'a>(ptr: *const u8, len: usize) -> Option<&'a [u8]> {
         core::slice::from_raw_parts(ptr, len)
     })
 }
-unsafe fn parse_result<T>(
-    result: Result<T, sdfont::Diagnostic>,
-    out: *mut T,
-    diagnostic: *mut sdfont::Diagnostic,
-) -> bool {
-    match result {
-        Ok(value) => {
-            out.write(value);
-            true
-        }
-        Err(error) => {
-            if !diagnostic.is_null() {
-                diagnostic.write(error);
-            }
-            false
-        }
-    }
-}
 #[no_mangle]
 pub unsafe extern "C" fn xp_sdfont_header(
     data: *const u8,
     len: usize,
     out: *mut Directory,
-) -> bool {
-    xp_sdfont_header_diagnostic(data, len, out, core::ptr::null_mut())
-}
-#[no_mangle]
-pub unsafe extern "C" fn xp_sdfont_header_diagnostic(
-    data: *const u8,
-    len: usize,
-    out: *mut Directory,
-    diagnostic: *mut sdfont::Diagnostic,
 ) -> bool {
     if out.is_null() {
         return false;
@@ -51,7 +26,11 @@ pub unsafe extern "C" fn xp_sdfont_header_diagnostic(
     let Some(data) = bytes(data, len) else {
         return false;
     };
-    parse_result(sdfont::header_diagnostic(data), out, diagnostic)
+    let Ok(parsed) = sdfont::header_diagnostic(data) else {
+        return false;
+    };
+    out.write(parsed);
+    true
 }
 #[no_mangle]
 pub unsafe extern "C" fn xp_sdfont_style(
@@ -60,23 +39,17 @@ pub unsafe extern "C" fn xp_sdfont_style(
     state: *mut Directory,
     out: *mut Style,
 ) -> bool {
-    xp_sdfont_style_diagnostic(data, len, state, out, core::ptr::null_mut())
-}
-#[no_mangle]
-pub unsafe extern "C" fn xp_sdfont_style_diagnostic(
-    data: *const u8,
-    len: usize,
-    state: *mut Directory,
-    out: *mut Style,
-    diagnostic: *mut sdfont::Diagnostic,
-) -> bool {
     if state.is_null() || out.is_null() {
         return false;
     }
     let Some(data) = bytes(data, len) else {
         return false;
     };
-    parse_result(sdfont::style_diagnostic(data, &mut *state), out, diagnostic)
+    let Ok(parsed) = sdfont::style_diagnostic(data, &mut *state) else {
+        return false;
+    };
+    out.write(parsed);
+    true
 }
 #[no_mangle]
 pub unsafe extern "C" fn xp_sdfont_interval(
@@ -87,29 +60,17 @@ pub unsafe extern "C" fn xp_sdfont_interval(
     state: *mut Intervals,
     out: *mut Interval,
 ) -> bool {
-    xp_sdfont_interval_diagnostic(data, len, glyphs, index, state, out, core::ptr::null_mut())
-}
-#[no_mangle]
-pub unsafe extern "C" fn xp_sdfont_interval_diagnostic(
-    data: *const u8,
-    len: usize,
-    glyphs: u32,
-    index: u32,
-    state: *mut Intervals,
-    out: *mut Interval,
-    diagnostic: *mut sdfont::Diagnostic,
-) -> bool {
     if state.is_null() || out.is_null() {
         return false;
     }
     let Some(data) = bytes(data, len) else {
         return false;
     };
-    parse_result(
-        sdfont::interval_diagnostic(data, glyphs, index, &mut *state),
-        out,
-        diagnostic,
-    )
+    let Ok(parsed) = sdfont::interval_diagnostic(data, glyphs, index, &mut *state) else {
+        return false;
+    };
+    out.write(parsed);
+    true
 }
 #[no_mangle]
 pub unsafe extern "C" fn xp_sdfont_glyph_valid(
@@ -287,20 +248,20 @@ pub unsafe extern "C" fn xp_sdfont_pool_lookup(
 pub unsafe extern "C" fn xp_sdfont_load(
     slots: *mut u8,
     hash: *mut u32,
-    shared: *mut sdfont::load::Shared,
-    io: *const sdfont::load::Services,
+    shared: *mut legacy::Shared,
+    io: *const legacy::Services,
 ) -> bool {
-    sdfont::load::load(slots, hash, shared, &*io)
+    legacy::load(slots, hash, shared, &*io)
 }
 #[no_mangle]
 pub unsafe extern "C" fn xp_sdfont_clear_loaded(
     pool: *mut Cache,
-    shared: *mut sdfont::load::Shared,
+    shared: *mut legacy::Shared,
     count: u8,
     all: bool,
     ctx: *mut core::ffi::c_void,
     setup: Option<unsafe extern "C" fn(*mut core::ffi::c_void, u8)>,
     generation: unsafe extern "C" fn(),
 ) {
-    sdfont::load::clear(&mut *pool, shared, count, all, ctx, setup, generation);
+    legacy::clear(&mut *pool, shared, count, all, ctx, setup, generation);
 }

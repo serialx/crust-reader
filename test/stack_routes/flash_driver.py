@@ -45,7 +45,7 @@ ROM |= dict.fromkeys(("esprv_int_enable", "esprv_int_disable", "__bswapdi2", "__
 
 # Calls that these partition calls cannot take, with the reason.
 NEVER = {
-    # FontShaping.cpp xp_native_shape_map() returns before the driver without a free 256-byte
+    # font_shape/device.rs Device::map returns before the driver without a free 256-byte
     # block. The other lines need wrong arguments, an unmapped address or all 128
     # MMU pages. A full app slot takes 100 and two faces take 4.
     "esp_log", "esp_log_timestamp",
@@ -55,7 +55,9 @@ NEVER = {
     "ensure_partitions_loaded",
     "heap_caps_alloc_failed",  # A hook that nothing installs.
 }
-PREMISES = (("src/FontShaping.cpp", r"ESP\.getMaxAllocHeap\(\) < 256\) return nullptr;.*FlashBlobCache::acquire\("),
+PREMISES = (("rust/crates/xp-ffi/src/font_shape/device.rs",
+             r"Self::largest_block\(\) < 256 \{\s+return core::ptr::null\(\);\s+}.*xp_native_shape_map\("),
+            ("src/FontShaping.cpp", r"xp_native_shape_map\(.*FlashBlobCache::acquire\("),
             ("partitions.csv", r"spiffs,\s+data, spiffs,\s+0xc90000,0x360000,\s"))
 FATAL = ("abort", "__assert_func", "__stack_chk_fail", "esp_system_abort", "_esp_error_check_failed", "panic_abort",
          "vApplicationStackOverflowHook")

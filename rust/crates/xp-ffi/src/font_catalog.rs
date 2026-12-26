@@ -370,6 +370,7 @@ unsafe fn load(
             id,
             mode,
             ptr::addr_of_mut!((*owner.cast_mut()).registry),
+            crate::font_registry::release_shaping,
             |face| load_face(owner, face),
         )
         .unwrap_or(0)

@@ -41,9 +41,6 @@ extern "C" bool xp_native_shape_can_map(const uint32_t key, const uint32_t lengt
 // copies it there on first use. The file closes before the shaper reads it.
 extern "C" const uint8_t* xp_native_shape_map(const char* path, const uint32_t offset, const uint32_t key,
                                               const uint32_t length) {
-  // Without a small free block the mapping fails, and ESP-IDF prints that from
-  // a depth that the render stack has no room for. Fail here instead.
-  if (ESP.getMaxAllocHeap() < 256) return nullptr;
   BlobFile input{{}, offset};
   if (!Storage.openFontFile(path, input.file)) return nullptr;
   return FlashBlobCache::acquire(key, length, readChunk, &input);

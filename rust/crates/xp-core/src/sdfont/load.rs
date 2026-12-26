@@ -1,301 +1,164 @@
-//! SD font loading and content-shared interval ownership over synchronous HAL reads.
-use super::{pool::Resident, Diagnostic, Intervals};
-use crate::font::raw::{BmpInterval, Interval};
-use core::{ffi::c_void, mem, ptr};
+#![forbid(unsafe_code)]
+//! Read the directory, validate intervals and fill the resident tables.
+pub use super::resident::IntervalRegistry;
+use super::{
+    interval_diagnostic,
+    parser::{Allocator, ParsedFont, Reader},
+    pool::Resident,
+    u32le, Intervals,
+};
+use crate::font::raw::BmpInterval;
+use core::mem;
 
-#[repr(C)]
-pub struct Shared {
-    pub table: *const c_void,
-    pub count: u32,
-    pub bmp16: bool,
-    pub refs: u16,
+/// The font file was refused; the reader already has the reason.
+pub(super) struct Refused;
+type Step<T = ()> = Result<T, Refused>;
+fn refuse<T, R: Reader>(reader: &mut R, event: u32, a: u32, b: u32) -> Step<T> {
+    reader.diagnostic(event, a, b, 0);
+    Err(Refused)
 }
-#[repr(C)]
-pub struct Services {
-    pub ctx: *mut c_void,
-    pub read: unsafe extern "C" fn(*mut c_void, u32, *mut u8, usize, bool) -> i32,
-    pub alloc_styles: unsafe extern "C" fn(*mut c_void, u8) -> *mut Resident,
-    pub alloc: unsafe extern "C" fn(usize) -> *mut u8,
-    pub cleanup: unsafe extern "C" fn(*mut c_void),
-    pub setup: unsafe extern "C" fn(*mut c_void, u8),
-    pub diagnostic: unsafe extern "C" fn(*mut c_void, u32, u32, u32, u32),
-    pub parse_error: unsafe extern "C" fn(*const Diagnostic, u32, u32),
+/// Fill `bytes` or refuse the file with `event`.
+fn exact<R: Reader>(reader: &mut R, bytes: &mut [u8], event: u32, a: u32, b: u32) -> Step {
+    if reader.read(bytes) == bytes.len() {
+        return Ok(());
+    }
+    refuse(reader, event, a, b)
 }
-impl Services {
-    unsafe fn log(&self, event: u32, a: u32, b: u32, c: u32) {
-        (self.diagnostic)(self.ctx, event, a, b, c);
-    }
-    unsafe fn fail(&self, event: u32, a: u32, b: u32) -> bool {
-        self.log(event, a, b, 0);
-        (self.cleanup)(self.ctx);
-        false
-    }
-}
-/// # Safety
-/// A serialized owner lends sixteen shared slots, a live resident style, and
-/// the same allocator used by load. No borrowed interval view may remain live.
-pub unsafe fn release(style: &mut Resident, shared: *mut Shared, io: &super::pool::Services) {
-    let table = if style.intervals_are_bmp16 {
-        style.bmp_intervals.cast::<c_void>()
-    } else {
-        style.full_intervals.cast::<c_void>()
-    };
-    let mut last = true;
-    for k in 0..16 {
-        let entry = &mut *shared.add(k);
-        if table.is_null() || entry.table != table {
-            continue;
-        }
-        entry.refs = entry.refs.wrapping_sub(1);
-        last = entry.refs == 0;
-        if last {
-            ptr::write_bytes(entry, 0, 1);
-        }
-        break;
-    }
-    if last {
-        (io.free)(style.full_intervals.cast(), true);
-        (io.free)(style.bmp_intervals.cast(), true);
-    }
-    style.full_intervals = ptr::null_mut();
-    style.bmp_intervals = ptr::null_mut();
-}
-/// # Safety
-/// The HAL file is at offset zero; slots has four bytes and hash is writable.
-/// alloc_styles yields initialized, stable Resident records until cleanup.
-/// Shared has sixteen serialized slots. Callbacks cannot retain loans or reenter.
-pub unsafe fn load(slots: *mut u8, hash: *mut u32, shared: *mut Shared, io: &Services) -> bool {
-    let mut header = [0u8; 32];
-    if (io.read)(io.ctx, 0, header.as_mut_ptr(), 32, false) != 1 {
-        io.log(1, 0, 0, 0);
-        return false;
-    }
-    let mut directory = match super::header_diagnostic(&header) {
-        Ok(d) => d,
-        Err(e) => {
-            (io.parse_error)(&e, 0, 0);
-            return false;
-        }
-    };
-    let styles = (io.alloc_styles)(io.ctx, directory.style_count);
-    if styles.is_null() {
-        io.log(
+/// Read the directory and all resident tables. After an error `font` still owns
+/// what was loaded so far.
+pub(super) fn load<R: Reader>(font: &mut ParsedFont<'_>, reader: &mut R) -> Step {
+    let mut record = [0; 32];
+    exact(reader, &mut record, 1, 0, 0)?;
+    let mut directory = super::header_diagnostic(&record).map_err(|e| {
+        R::parse_error(&e, 0, 0);
+        Refused
+    })?;
+    let count = directory.style_count;
+    if !font.allocate(count) {
+        return refuse(
+            reader,
             2,
-            u32::from(directory.style_count) * mem::size_of::<Resident>() as u32,
-            0,
+            u32::from(count) * mem::size_of::<Resident>() as u32,
             0,
         );
-        return false;
     }
-    for i in 0..directory.style_count {
-        let mut toc = [0u8; 32];
-        if (io.read)(io.ctx, 0, toc.as_mut_ptr(), 32, false) != 1 {
-            return io.fail(3, u32::from(i), 0);
+    for i in 0..count {
+        exact(reader, &mut record, 3, u32::from(i), 0)?;
+        let parsed = super::style_diagnostic(&record, &mut directory).map_err(|e| {
+            R::parse_error(&e, u32::from(record[0]), 0);
+            Refused
+        })?;
+        if let Some(slot) = font.slots.get_mut(usize::from(parsed.id)) {
+            *slot = i + 1;
         }
-        let parsed = match super::style_diagnostic(&toc, &mut directory) {
-            Ok(s) => s,
-            Err(e) => {
-                (io.parse_error)(&e, u32::from(toc[0]), 0);
-                (io.cleanup)(io.ctx);
-                return false;
-            }
-        };
-        slots.add(usize::from(parsed.id)).write(i + 1);
-        let s = &mut *styles.add(usize::from(i));
-        s.header = parsed.header;
-        s.offsets = parsed.offsets;
+        if let Some(s) = font.styles_mut().get_mut(usize::from(i)) {
+            s.header = parsed.header;
+            s.offsets = parsed.offsets;
+        }
     }
-    hash.write(directory.hash);
+    font.hash = directory.hash;
+    let (shared, allocator) = (font.shared, font.allocator);
     for i in 0..4 {
-        let slot = *slots.add(i);
-        if slot == 0 {
-            continue;
+        if let Some(s) = font.style_mut(i as usize) {
+            let state = load_intervals(s, i, shared, reader)?;
+            if let Some(bmp16) = state {
+                store_intervals(s, i, bmp16, &allocator, reader)?;
+                shared.add(s);
+            }
+            finish(s, i, &allocator, reader);
         }
-        let s = &mut *styles.add(usize::from(slot - 1));
-        if (io.read)(io.ctx, s.offsets[0], ptr::null_mut(), 0, true) != 1 {
-            return io.fail(4, i as u32, 0);
-        }
-        let mut state = Intervals {
-            previous_last: 0,
-            expected_offset: 0,
-            bmp16: s.header.glyph_count <= u16::MAX as u32,
-        };
-        let mut candidates = 0u16;
-        for k in 0..16 {
-            let entry = &*shared.add(k);
-            if !entry.table.is_null() && entry.count == s.header.interval_count {
-                candidates |= 1 << k;
-            }
-        }
-        for j in 0..s.header.interval_count {
-            let mut bytes = [0u8; 12];
-            if (io.read)(io.ctx, 0, bytes.as_mut_ptr(), 12, false) != 1 {
-                return io.fail(5, j, i as u32);
-            }
-            let iv = match super::interval_diagnostic(&bytes, s.header.glyph_count, j, &mut state) {
-                Ok(iv) => iv,
-                Err(e) => {
-                    (io.parse_error)(&e, i as u32, j);
-                    (io.cleanup)(io.ctx);
-                    return false;
-                }
-            };
-            for k in 0..16 {
-                if candidates & (1 << k) == 0 {
-                    continue;
-                }
-                let entry = &*shared.add(k);
-                let (first, last, offset) = if entry.bmp16 {
-                    let r = &*entry.table.cast::<BmpInterval>().add(j as usize);
-                    (u32::from(r.first), u32::from(r.last), u32::from(r.offset))
-                } else {
-                    let r = &*entry.table.cast::<Interval>().add(j as usize);
-                    (r.first, r.last, r.offset)
-                };
-                if first != iv.first || last != iv.last || offset != iv.offset {
-                    candidates &= !(1 << k);
-                }
-            }
-        }
-        let mut aliased = false;
-        for k in 0..16 {
-            if candidates & (1 << k) == 0 {
-                continue;
-            }
-            let entry = &mut *shared.add(k);
-            if entry.bmp16 != state.bmp16 {
-                continue;
-            }
-            if entry.bmp16 {
-                s.bmp_intervals = entry.table.cast_mut().cast();
-            } else {
-                s.full_intervals = entry.table.cast_mut().cast();
-            }
-            s.intervals_are_bmp16 = entry.bmp16;
-            entry.refs = entry.refs.wrapping_add(1);
-            aliased = true;
-            io.log(
-                6,
-                i as u32,
-                s.header.interval_count,
-                s.header.interval_count * if state.bmp16 { 6 } else { 12 },
-            );
-            break;
-        }
-        if !aliased {
-            if (io.read)(io.ctx, s.offsets[0], ptr::null_mut(), 0, true) != 1 {
-                return io.fail(7, i as u32, 0);
-            }
-            if state.bmp16 {
-                s.bmp_intervals = (io.alloc)(s.header.interval_count.max(1) as usize * 6).cast();
-                if s.bmp_intervals.is_null() {
-                    return io.fail(8, i as u32, 0);
-                }
-                for j in 0..s.header.interval_count {
-                    let mut bytes = [0u8; 12];
-                    if (io.read)(io.ctx, 0, bytes.as_mut_ptr(), 12, false) != 1 {
-                        return io.fail(9, j, i as u32);
-                    }
-                    // The first pass validated the records; preserve the second read's values.
-                    let iv = ptr::read_unaligned(bytes.as_ptr().cast::<Interval>());
-                    s.bmp_intervals.add(j as usize).write(BmpInterval {
-                        first: iv.first as u16,
-                        last: iv.last as u16,
-                        offset: iv.offset as u16,
-                    });
-                }
-                s.intervals_are_bmp16 = true;
-            } else {
-                s.full_intervals = (io.alloc)(s.header.interval_count.max(1) as usize * 12).cast();
-                if s.full_intervals.is_null() {
-                    return io.fail(10, s.header.interval_count, i as u32);
-                }
-                if (io.read)(
-                    io.ctx,
-                    0,
-                    s.full_intervals.cast(),
-                    s.header.interval_count as usize * 12,
-                    false,
-                ) != 1
-                {
-                    return io.fail(11, i as u32, 0);
-                }
-            }
-            for k in 0..16 {
-                let entry = &mut *shared.add(k);
-                if !entry.table.is_null() {
-                    continue;
-                }
-                entry.table = if s.intervals_are_bmp16 {
-                    s.bmp_intervals.cast()
-                } else {
-                    s.full_intervals.cast()
-                };
-                entry.count = s.header.interval_count;
-                entry.bmp16 = s.intervals_are_bmp16;
-                entry.refs = 1;
-                break;
-            }
-        }
-        if s.header.kern_left_entry_count > 0 && s.header.kern_right_entry_count > 0 {
-            let count = u32::from(s.header.kern_left_entry_count).div_ceil(64)
-                + u32::from(s.header.kern_right_entry_count).div_ceil(64)
-                + 2;
-            s.kern_block_index = (io.alloc)(count as usize * 2).cast();
-            if s.kern_block_index.is_null() {
-                io.log(12, i as u32, 0, 0);
-            }
-        }
-        ptr::write_bytes(&mut s.stub, 0, 1);
-        s.stub.advance_y = s.header.advance_y;
-        s.stub.ascender = i32::from(s.header.ascender);
-        s.stub.descender = i32::from(s.header.descender);
-        s.stub.is2_bit = s.header.is2_bit;
-        s.font = &s.stub;
-        (io.setup)(io.ctx, i as u8);
     }
-    true
+    Ok(())
 }
-
-/// # Safety
-/// Pool owns all style buffers. Shared is the serialized interval registry;
-/// setup rewires only the requested style's facade handlers, after the loan ends.
-pub unsafe fn clear(
-    pool: &mut super::pool::Cache,
-    shared: *mut Shared,
-    count: u8,
-    all: bool,
-    ctx: *mut c_void,
-    setup: Option<unsafe extern "C" fn(*mut c_void, u8)>,
-    generation: unsafe extern "C" fn(),
-) {
-    generation();
-    pool.clear_overflow();
-    generation();
-    pool.clear_advances();
-    let io = &*pool.services;
-    for i in 0..if all { count } else { 4 } {
-        let slot = if all {
-            i + 1
-        } else {
-            *pool.slots.add(usize::from(i))
+/// Check every interval record. A table that another font already has is shared;
+/// otherwise the result says whether 16-bit records are enough for a new one.
+fn load_intervals<R: Reader>(
+    s: &mut Resident,
+    i: u32,
+    shared: &IntervalRegistry,
+    reader: &mut R,
+) -> Step<Option<bool>> {
+    if !reader.seek(s.offsets[0]) {
+        return refuse(reader, 4, i, 0);
+    }
+    let mut state = Intervals {
+        previous_last: 0,
+        expected_offset: 0,
+        bmp16: s.header.glyph_count <= u16::MAX as u32,
+    };
+    let count = s.header.interval_count;
+    let mut candidates = shared.candidates(count);
+    for j in 0..count {
+        let mut bytes = [0; 12];
+        exact(reader, &mut bytes, 5, j, i)?;
+        let iv = interval_diagnostic(&bytes, s.header.glyph_count, j, &mut state).map_err(|e| {
+            R::parse_error(&e, i, j);
+            Refused
+        })?;
+        shared.narrow(&mut candidates, j, &iv);
+    }
+    let Some(table) = shared.alias(candidates, state.bmp16) else {
+        return Ok(Some(state.bmp16));
+    };
+    s.intervals_are_bmp16 = state.bmp16;
+    if state.bmp16 {
+        s.bmp_intervals = table.cast_mut().cast();
+    } else {
+        s.full_intervals = table.cast_mut().cast();
+    }
+    reader.diagnostic(6, i, count, count * if state.bmp16 { 6 } else { 12 });
+    Ok(None)
+}
+fn store_intervals<R: Reader>(
+    s: &mut Resident,
+    i: u32,
+    bmp16: bool,
+    allocator: &Allocator,
+    reader: &mut R,
+) -> Step {
+    if !reader.seek(s.offsets[0]) {
+        return refuse(reader, 7, i, 0);
+    }
+    let count = s.header.interval_count;
+    if !bmp16 {
+        let Some(bytes) = allocator.full_table(s) else {
+            return refuse(reader, 10, count, i);
         };
-        if slot == 0 {
-            continue;
-        }
-        let s = &mut *pool.styles.add(usize::from(slot - 1));
-        s.free_mini(io);
-        if all {
-            release(s, shared, io);
-            s.intervals_are_bmp16 = false;
-        }
-        s.free_ligatures(io);
-        if all {
-            (io.free)(s.kern_block_index.cast(), true);
-            s.kern_block_index = ptr::null_mut();
-            s.kern_block_index_ready = false;
-        } else if let Some(setup) = setup {
-            setup(ctx, i);
+        return exact(reader, bytes, 11, i, 0);
+    }
+    let Some(table) = allocator.bmp_table(s) else {
+        return refuse(reader, 8, i, 0);
+    };
+    for (j, slot) in table.iter_mut().enumerate() {
+        // The first pass checked the records; this pass keeps the values it reads.
+        let mut bytes = [0; 12];
+        exact(reader, &mut bytes, 9, j as u32, i)?;
+        let iv = BmpInterval {
+            first: u32le(&bytes, 0) as u16,
+            last: u32le(&bytes, 4) as u16,
+            offset: u32le(&bytes, 8) as u16,
+        };
+        slot.write(iv);
+    }
+    s.intervals_are_bmp16 = true;
+    Ok(())
+}
+fn finish<R: Reader>(s: &mut Resident, i: u32, allocator: &Allocator, reader: &mut R) {
+    let (left, right) = (
+        s.header.kern_left_entry_count,
+        s.header.kern_right_entry_count,
+    );
+    if left > 0 && right > 0 {
+        let blocks = usize::from(left).div_ceil(64) + usize::from(right).div_ceil(64) + 2;
+        allocator.kern_index(s, blocks);
+        if s.kern_block_index.is_null() {
+            reader.diagnostic(12, i, 0, 0);
         }
     }
+    // The style allocation already zeroed the stub.
+    s.stub.advance_y = s.header.advance_y;
+    s.stub.ascender = i32::from(s.header.ascender);
+    s.stub.descender = i32::from(s.header.descender);
+    s.stub.is2_bit = s.header.is2_bit;
+    s.font = &s.stub;
 }

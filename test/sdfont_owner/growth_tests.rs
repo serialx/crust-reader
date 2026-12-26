@@ -508,7 +508,7 @@ mod batch {
                     assert!(pixels.iter().all(|&p| p == (i % 251 + 1) as u8));
                 }
                 if indices.len() == 300 {
-                    face.with_cache(&services, |pool| (*pool.styles).free_mini(&services));
+                    face.with_cache(&services, |pool| (*pool.styles).free_mini(services.free));
                 }
             }
         }

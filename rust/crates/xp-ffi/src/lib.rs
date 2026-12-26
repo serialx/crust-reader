@@ -42,6 +42,8 @@ mod json;
 mod json_slice;
 mod json_value;
 mod library;
+#[cfg(any(not(feature = "app-test"), feature = "notes-test"))]
+mod notes;
 mod page;
 mod page_render;
 mod para;

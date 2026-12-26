@@ -1,4 +1,4 @@
-// The host has one synchronous frame. The C++ sensor fakes share its event log.
+// SAFETY(unsafe_code): The host has one synchronous frame. The C++ sensor fakes share its event log.
 use core::ptr;
 
 extern "C" {

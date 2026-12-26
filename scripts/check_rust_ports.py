@@ -2,7 +2,9 @@
 """Check native section references below Rust ports, without linking or disassembly."""
 
 import argparse
+import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -653,7 +655,97 @@ def object_files(build):
     )
 
 
-def main():
+def preprocess(args, config):
+    required_headers = {header for _, _, header in config["table"].values()}
+    required_headers.update(value[1] for value in config["rustfill"].values())
+    required_headers.update(
+        str(path.relative_to(args.source))
+        for path in (args.source / "rust/crates/xp-ffi/include").glob("*.h")
+    )
+    combined = subprocess.check_output(
+        [
+            args.tool_prefix + "g++",
+            "-E",
+            "-P",
+            "-x",
+            "c++",
+            "-DXP_SD_FONT_CATALOG",
+            "-DFREEINK_BAND_ONLY=1",  # Every C3 image. See platformio.ini.
+            *[
+                part
+                for header in sorted(required_headers)
+                for part in ("-include", str(args.source / header))
+            ],
+            "-",
+        ],
+        input="",
+        text=True,
+    )
+    return required_headers, combined
+
+
+def hook_key(args, files, archive, runtime, headers, combined):
+    """Hash both the bytes read by the checker and the sources behind the objects."""
+    key = hashlib.sha256()
+    key.update(json.dumps([str(args.build_dir.resolve()), str(args.source.resolve()),
+                           args.report, args.fbf_compare, args.ssd1677_resident]).encode())
+    key.update(hashlib.sha256(combined.encode()).digest())
+
+    def add(path):
+        # Names matter for file-local symbols. Frame every record unambiguously.
+        key.update(os.fsencode(path.absolute()) + b"\0")
+        with path.open("rb") as stream:
+            digest = hashlib.sha256()
+            while block := stream.read(1024 * 1024):
+                digest.update(block)
+            key.update(digest.digest())
+
+    for tool in ("gcc", "g++", "nm", "readelf"):
+        name = args.tool_prefix + tool
+        program = shutil.which(name)
+        if not program:
+            raise FileNotFoundError(name)
+        add(Path(program))
+    for path in (Path(__file__), HERE / "check_rust_ports_build.py", args.policy,
+                 args.lock, args.dynamic_lock, *map(Path, runtime), archive, *files):
+        add(path)
+    for name in sorted(headers):
+        add(args.source / name)
+
+    def fail(error):
+        raise error
+
+    roots = ("src", "lib", "rust/crates", "rust/vendor", "freeink-sdk/libs", ".pio/libdeps/default")
+    for directory in [args.source / root for root in roots] + [args.build_dir / "patched"]:
+        if not directory.exists():
+            continue
+        for base, dirs, names in os.walk(directory, onerror=fail):
+            dirs.sort()
+            for name in sorted(names):
+                if name.endswith((".rs", ".c", ".cpp", ".cc", ".cxx", ".h", ".hpp", ".inc", ".S")):
+                    add(Path(base) / name)
+    return key
+
+
+def hook_report(path, key, report=None):
+    """Only the hook publishes. A partial or corrupt file is a cache miss."""
+    if report is None:
+        try:
+            checksum, body = path.read_bytes().split(b"\n", 1)
+        except (OSError, ValueError):
+            return None
+        key.update(body)
+        if checksum == key.hexdigest().encode():
+            return body.decode()
+    else:
+        body = report.encode()
+        key.update(body)
+        temporary = path.with_suffix(f".{os.getpid()}.tmp")
+        temporary.write_bytes(key.hexdigest().encode() + b"\n" + body)
+        temporary.replace(path)
+
+
+def main(*, reuse=False):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--build-dir", type=Path, default=HERE.parent / ".pio/build/default"
@@ -694,9 +786,13 @@ def main():
     )
     parser.add_argument("--ssd1677-resident", action="store_true",
                         help="check imports for the flagged X4 SSD1677 band path")
+    parser.add_argument("--build-hook", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     started = time.monotonic()
     try:
+        cache = args.build_dir / ".rust-ports-report"
+        if args.build_hook:
+            cache.unlink(missing_ok=True)
         config = policy(args.policy, features=("ssd1677-resident",) if args.ssd1677_resident else ())
         files = object_files(args.build_dir)
         archives = list(args.build_dir.glob("rust/*/release/firmware/libxp_ffi.a"))
@@ -728,6 +824,21 @@ def main():
             ).strip()
             for library in ("libgcc.a", "libm.a", "libc.a")
         ]
+        if not args.fbf_compare:
+            required_headers, combined = preprocess(args, config)
+        key = None
+        if ((reuse or args.build_hook) and args.build_dir.name == "default"
+                and not (args.write_lock or args.write_dynamic_lock or args.json
+                         or args.report or args.fbf_compare)):
+            key = hook_key(args, files, archives[0], runtime, required_headers, combined)
+            if not args.build_hook:
+                saved = hook_report(cache, key)
+                if saved:
+                    print("rust-ports: reused build hook report")
+                    print(saved)
+                    print(f"rust-ports: 0 errors; {time.monotonic() - started:.2f}s")
+                    return 0
+        print("rust-ports: full check")
         native_names = subprocess.check_output(
             [args.tool_prefix + "nm", "-g", "--defined-only", "-P", *runtime],
             text=True,
@@ -754,32 +865,8 @@ def main():
             native = objects(process.stdout, args.build_dir)
             if process.wait():
                 raise ValueError("readelf failed")
-        headers = {}
-        required_headers = {header for _, _, header in config["table"].values()}
-        required_headers.update(value[1] for value in config["rustfill"].values())
-        required_headers.update(
-            str(path.relative_to(args.source))
-            for path in (args.source / "rust/crates/xp-ffi/include").glob("*.h")
-        )
-        combined = subprocess.check_output(
-            [
-                args.tool_prefix + "g++",
-                "-E",
-                "-P",
-                "-x",
-                "c++",
-                "-DXP_SD_FONT_CATALOG",
-                "-DFREEINK_BAND_ONLY=1",  # Every C3 image. See platformio.ini.
-                *[
-                    part
-                    for header in sorted(required_headers)
-                    for part in ("-include", str(args.source / header))
-                ],
-                "-",
-            ],
-            input="",
-            text=True,
-        )
+        if args.fbf_compare:
+            required_headers, combined = preprocess(args, config)
         headers = dict.fromkeys(required_headers, combined)
         paths, groups, errors = analyse(native, rust, config, headers)
         dynamic, dynamic_counts = dynamic_inventory(
@@ -846,9 +933,12 @@ def main():
                 )
                 + "\n"
             )
-        print("rust-ports:", inventory)
-        print("rust-ports:", summary)
-        print("rust-ports: dynamic", dynamic_counts, f"{len(dynamic)} slots")
+        report = (f"rust-ports: {inventory}\n"
+                  f"rust-ports: {summary}\n"
+                  f"rust-ports: dynamic {dynamic_counts} {len(dynamic)} slots")
+        if args.build_hook and key is not None and not errors:
+            hook_report(cache, key, report)
+        print(report)
         for error in errors:
             print("rust-ports:", error)
         print(
@@ -862,4 +952,5 @@ def main():
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    # Importers inspect the full graph via main(), even if a hook report exists.
+    raise SystemExit(main(reuse=True))

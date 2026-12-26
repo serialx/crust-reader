@@ -5,6 +5,10 @@ import copy
 from collections import defaultdict
 import importlib.util
 import runpy
+import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -79,6 +83,89 @@ class HookEnvironment:
 
     def Requires(self, program, check):
         self.required.append((program, check))
+
+
+class HookReportTests(unittest.TestCase):
+    """Run the CLI against recorded GNU output with small local tool stand-ins."""
+
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name).resolve()
+        self.build = self.root / "default"
+        self.archive = self.build / "rust/c3/release/firmware/libxp_ffi.a"
+        self.archive.parent.mkdir(parents=True)
+        self.archive.write_bytes((FIXTURE / "rust.nm").read_bytes())
+        self.obj = self.build / "native.o"
+        self.obj.write_bytes(b"\x7fELF\x01\x01" + bytes(12) + b"\xf3\x00" + (FIXTURE / "native.readelf").read_bytes())
+        for name in ("ports.h", "ports.lock", "policy.txt"):
+            shutil.copyfile(FIXTURE / name, self.root / name)
+        (self.root / "dynamic.lock").write_text("PORTS@ports.cpp.o bidi\nPORTS@ports.cpp.o panel\n")
+        (self.root / "src").mkdir()
+        (self.root / "src/test.cpp").write_text("int x;")
+        for name, command in {
+            "gcc": 'echo "$0"',
+            "g++": 'cat ports.h',
+            "nm": 'if [ "$2" = -P ]; then cat "$3"; fi',
+            "readelf": 'tail -c +21 "$4" | sed "s|^File: |File: $(dirname "$4")/|"',
+        }.items():
+            tool = self.root / name
+            tool.write_text("#!/bin/sh\n" + command + "\n")
+            tool.chmod(0o755)
+        self.run_ports("--build-hook")
+
+    def run_ports(self, *options, reused=False, fail=False):
+        result = subprocess.run(
+            [sys.executable, ports.__file__, "--source", self.root, "--build-dir", self.build,
+             "--tool-prefix", str(self.root) + "/", "--policy", "policy.txt", "--lock", "ports.lock",
+             "--dynamic-lock", "dynamic.lock", *options],
+            cwd=self.root, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, int(fail), result.stdout + result.stderr)
+        self.assertEqual("reused build hook" in result.stdout, reused, result.stdout)
+        if not fail and not reused:
+            self.assertIn("full check", result.stdout)
+        return result.stdout
+
+    def test_match_reuses_only_successful_hook(self):
+        self.run_ports(reused=True)
+        self.run_ports("--build-hook")
+        self.run_ports("--report")
+        self.run_ports("--ssd1677-resident")
+        for option in ("--write-lock", "--write-dynamic-lock", "--json"):
+            self.run_ports(option, option[2:])
+            self.assertTrue((self.root / option[2:]).is_file())
+        self.run_ports(reused=True)
+        (self.build / ".rust-ports-report").write_text("truncated")
+        self.run_ports()
+        self.run_ports()  # A standalone command never publishes a hook report.
+
+    def test_input_changes_invalidate_even_with_preserved_timestamp(self):
+        for path in (self.obj, self.archive, self.root / "src/test.cpp", self.root / "ports.h",
+                     self.root / "readelf", self.root / "policy.txt", self.root / "dynamic.lock"):
+            with self.subTest(path=path):
+                original = path.read_bytes()
+                stat = path.stat()
+                # Keep the fixture valid while changing bytes.
+                if path == self.obj:
+                    path.write_bytes(original[:8] + b"X" + original[9:])
+                else:
+                    path.write_bytes(original + b"\n")
+                os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+                self.run_ports()
+                path.write_bytes(original)
+        self.run_ports(reused=True)
+        self.build = self.build.rename(self.root / "other")
+        self.run_ports()
+
+    def test_stale_edge_and_missing_input_cannot_pass(self):
+        lock = self.root / "ports.lock"
+        original = lock.read_bytes()
+        lock.write_bytes(original + b"Reader.bidi gone\n")
+        self.assertIn("stale Reader.bidi -> gone", self.run_ports(fail=True))
+        lock.write_bytes(original)
+        self.archive.unlink()
+        self.run_ports(fail=True)
 
 
 class PortTests(unittest.TestCase):
@@ -402,6 +489,7 @@ class PortTests(unittest.TestCase):
                 self.assertEqual(env.actions[0]([], [], env), 1)
             command = call.call_args.args[0]
             self.assertTrue(all(isinstance(part, str) for part in command), command)
+            self.assertIn("--build-hook", command)
             self.assertEqual("--report" in command, mode == "report")
 
     def test_ssd1677_import_follows_the_linked_feature(self):

@@ -1,6 +1,7 @@
 """Share immutable built-in font tables and compact their glyph records."""
 
 import argparse
+from collections import defaultdict
 import hashlib
 from pathlib import Path
 import re
@@ -24,6 +25,89 @@ GLYPH_ROW = re.compile(r"\s*\{\s*(-?\d+(?:,\s*-?\d+){6})\s*\},\s*(?://[^\n]*)?")
 DESCRIPTOR = re.compile(r"^(static (?:constexpr|const) EpdFontData \w+ = )\{\n(.*?)^\};", re.M | re.S)
 
 
+BITMAPS = re.compile(r"^static const uint8_t (\w+Bitmaps)\[(\d+)\] = \{\n(.*?)^\};", re.M | re.S)
+
+
+def overlap(pictures):
+    """Join suffixes to prefixes. Distinct starts are cache keys, even for equal ink."""
+    if not pictures or not pictures[-1]:
+        raise ValueError("the last glyph must set the pool extent")
+    # Each chain owns (bytes, original index -> offset within the chain).
+    chains = {i: (p, {i: 0}) for i, p in enumerate(pictures) if p}
+    last = len(pictures) - 1
+    for width in range(max(map(len, pictures)) - 1, 0, -1):
+        prefixes = defaultdict(list)
+        for i, (data, _) in chains.items():
+            if len(data) > width:
+                prefixes[data[:width]].append(i)
+        for i in list(chains):
+            while i in chains:
+                data, starts = chains[i]
+                if len(data) <= width or last in starts:
+                    break
+                shift = len(data) - width
+                options = prefixes[data[-width:]]
+                occupied = set(starts.values())
+                for j in reversed(options):
+                    if j != i and occupied.isdisjoint(shift + x for x in chains[j][1].values()):
+                        break
+                else:
+                    break
+                options.remove(j)
+                tail, more = chains.pop(j)
+                starts.update((index, shift + x) for index, x in more.items())
+                chains[i] = data + tail[width:], starts
+
+    blob = bytearray()
+    offsets = [0] * len(pictures)
+    for data, starts in sorted(chains.values(), key=lambda item: last in item[1]):
+        for i, x in starts.items():
+            offsets[i] = len(blob) + x
+        blob.extend(data)
+    for i in reversed(range(last)):
+        if not pictures[i]:
+            offsets[i] = offsets[i + 1]
+    return bytes(blob), offsets
+
+
+def bitmap_array(symbol, blob):
+    lines = ["    " + "".join(f"0x{b:02X}, " for b in blob[i:i+16]).rstrip()
+             for i in range(0, len(blob), 16)]
+    return f"static const uint8_t {symbol}[{len(blob)}] = {{\n" + "\n".join(lines) + "\n};"
+
+
+def pool_direct(face, fields, records):
+    bitmap = BITMAPS.search(face)
+    if not bitmap or bitmap[1] != fields[0] or not records or not records[-1][-2]:
+        return face
+    blob = bytes(int(token, 0) for token in bitmap[3].split(",") if token.strip())
+    end = 0
+    pictures = []
+    for *_, length, offset in records:
+        if offset != end:
+            return face  # Only the original contiguous format is eligible.
+        end += length
+        pictures.append(blob[offset:end])
+    if end != len(blob) or end != int(bitmap[2]):
+        raise ValueError(f"{fields[0]}: inconsistent bitmap extent")
+    data, starts = overlap(pictures)
+    if len(data) >= len(blob):
+        return face
+    if starts[-1] + len(pictures[-1]) != len(data) or max(starts) > 65535:
+        raise ValueError(f"{fields[0]}: invalid pool bounds")
+    # Preserve each empty alias and distinguish even identical nonempty ink.
+    seen = set()
+    for i, (row, start, picture) in enumerate(zip(records, starts, pictures)):
+        if (data[start:start+len(picture)] != picture
+                or (not picture and start != starts[i+1])
+                or (picture and start in seen)):
+            raise ValueError(f"{fields[0]}: invalid overlap at glyph {i}")
+        if picture:
+            seen.add(start)
+        row[-1] = start
+    return face.replace(bitmap[0], bitmap_array(bitmap[1], data))
+
+
 def compact_glyphs(name, face):
     glyphs = GLYPHS.search(face)
     if not glyphs:
@@ -33,7 +117,7 @@ def compact_glyphs(name, face):
     if len(fields) < 8 or fields[1] != glyphs[1] or fields[7] not in ("true", "false"):
         raise ValueError(f"{name}: unrecognized built-in font descriptor")
     per_byte = 4 if fields[7] == "true" else 8
-    rows = []
+    records = []
     for line in glyphs[2].splitlines():
         match = GLYPH_ROW.fullmatch(line)
         if not match:
@@ -44,7 +128,11 @@ def compact_glyphs(name, face):
                 and length == (w * h + per_byte - 1) // per_byte):
             # Future larger faces can still use the original full-width representation.
             return face
-        rows.append(f"    {{ {w}, {h}, {advance}, {left}, {top}, {offset} }},")
+        records.append([w, h, advance, left, top, length, offset])
+    if per_byte == 8 and fields[8:10] == ["nullptr", "0"]:
+        face = pool_direct(face, fields, records)
+    rows = [f"    {{ {w}, {h}, {advance}, {left}, {top}, {offset} }},"
+            for w, h, advance, left, top, _, offset in records]
     compact = f"static const EpdBuiltinGlyph {glyphs[1]}[] = {{\n" + "\n".join(rows) + "\n};"
     fields_text = descriptor[2].replace(glyphs[1] + ",", "nullptr,", 1)
     wrapped = f"{descriptor[1]}withBuiltinGlyphs({{\n{fields_text}}}, {glyphs[1]});"

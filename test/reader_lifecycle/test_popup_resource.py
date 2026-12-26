@@ -25,6 +25,20 @@ POPUP = Path('src/components/OptionPopup.h')
 NATIVE = Path('src/activities/reader/RustEpubResources.cpp')
 
 
+def option_modules():
+    """Link the two live option modules into small, standalone Rust probes."""
+    crates = ROOT / 'rust/crates'
+    return f"""
+extern crate self as xp_ui;
+pub mod utility {{
+    #[path = "{crates}/xp-ui/src/utility/options.rs"]
+    pub mod options;
+}}
+#[path = "{crates}/xp-ffi/src/app/options.rs"]
+mod option_input;
+"""
+
+
 def replace_once(text, before, after):
     if text.count(before) != 1:
         raise ValueError(f'Expected one source anchor, found {text.count(before)}: {before}')

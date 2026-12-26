@@ -168,6 +168,9 @@ def main():
     if args.record_settings_parent:
         return
     sources = [HERE/'Oracle.cpp', *[args.source/'src'/f'{name}.cpp' for name in ['CrossPointState', 'RecentPhysical', 'WifiCredentialStore', 'OpdsServerStore']], args.source/'lib/KOReaderSync/KOReaderCredentialStore.cpp', args.source/'lib/KOReaderSync/KOReaderStorage.cpp', args.source/'lib/Serialization/PersistableStore.cpp', args.source/'lib/Serialization/ObfuscationUtils.cpp']
+    if (args.source / 'test/settings_store/SyncDevice.h').is_file():
+        flags.append('-DXP_SYNC_DEVICE')
+        sources = [path for path in sources if path.parent.name != 'KOReaderSync']
     settings = (args.source/'src/CrossPointSettings.cpp').read_text().replace('\"ReaderFontSizes.h\"', '\"StoreTestFontSizes.h\"')
     settings_source = args.build/'CrossPointSettings.cpp'
     settings_source.write_text(settings)

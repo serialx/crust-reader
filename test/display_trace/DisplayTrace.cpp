@@ -179,6 +179,14 @@ int main(int argc, char** argv) {
       display.waitRefreshComplete();
     } else if (op == "poll") {
       trace::event("busy " + std::to_string(display.refreshBusy()));
+    } else if (op == "window-at") {
+      int y, w, h;
+      if (!(args >> y >> w >> h)) return 2;
+      display.displayWindow(a, y, w, h);
+#ifdef DISPLAY_TRACE_RUST_BACKEND
+    } else if (op == "gray-window") {
+      trace::event("gray.window accepted=" + std::to_string(display.displayGrayscaleWindow(16, 17, a, 33)));
+#endif
     } else if (op == "window") {
       if (a)
         display.displayWindow(16, 17, 88, 33);

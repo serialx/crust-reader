@@ -307,12 +307,6 @@
       "xp_ffi::app::epub::book::with_text::receive::<&mut <xp_ffi::app::epub::EpubSession>::render_overlay_to::{closure#1}, ()>"
     ]
   },
-  "<xp_ffi::app::epub::abi::XpEpubLeaves>::settings": {
-    "source": "rust/crates/xp-ffi/src/app/epub/fonts.rs, settings_snapshot",
-    "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpEpubSettings*)#1}::_FUN(unsigned char, XpEpubSettings*)"
-    ]
-  },
   "<xp_ffi::app::epub::book_owner::BookCache>::load_for": {
     "source": "rust/crates/xp-ffi/src/app/epub/book_owner/cache.rs:221",
     "targets": [
@@ -531,8 +525,7 @@
     "source": "rust/crates/xp-ffi/src/app/epub/children/definition_view.rs:106",
     "targets": [
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage const*)#1}::_FUN(XpDefinitionPayloadStorage const*)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage const*, long, long, long, long)#1}::_FUN(XpDefinitionPayloadStorage const*, long, long, long, long)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpEpubSettings*)#1}::_FUN(unsigned char, XpEpubSettings*)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage const*, long, long, long, long)#1}::_FUN(XpDefinitionPayloadStorage const*, long, long, long, long)"
     ]
   },
   "<xp_ffi::app::epub::children::definition_view::Drawing>::paint": {
@@ -556,7 +549,7 @@
   "<xp_ffi::app::epub::children::owned::ChildTarget>::activity_log": {
     "source": "rust/crates/xp-ffi/src/app/epub/children/activity.rs:22",
     "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#11}::_FUN(unsigned char)",
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#5}::_FUN(unsigned char)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN(unsigned char, XpAppText, XpAppText)"
     ]
   },
@@ -689,7 +682,7 @@
   "<xp_ffi::app::epub::render_resources::renderer::Call<xp_ffi::app::epub::abi::XpEpubLeaves, xp_ffi::app::epub::render::RenderContext> as xp_ui::reader::render::Renderer>::query": {
     "source": "rust/crates/xp-ffi/src/app/epub/render_resources/renderer.rs:365",
     "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#13}::_FUN(unsigned char)"
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#7}::_FUN(unsigned char)"
     ]
   },
   "<xp_ffi::app::scene::list::layered::Again>::lend": {
@@ -1672,7 +1665,6 @@
   "xp_ffi::http_transfer::transfer::catalog_entry": {
     "source": "rust/crates/xp-ffi/src/http_transfer/text.rs:150",
     "targets": [
-      "httptransfer::(anonymous namespace)::diagnostic(XpHttpDiagnostic, XpHttpBytes, XpHttpBytes, unsigned int, unsigned int)",
       "httptransfer::(anonymous namespace)::send(void*, char const*, XpHttpBytes, XpHttpAttemptCallbacks const*, XpHttpResponseFacts*)"
     ]
   },
@@ -1690,7 +1682,6 @@
   "xp_ffi::http_transfer::transfer::common_entry": {
     "source": "rust/crates/xp-ffi/src/http_transfer/transfer.rs:668",
     "targets": [
-      "httptransfer::(anonymous namespace)::diagnostic(XpHttpDiagnostic, XpHttpBytes, XpHttpBytes, unsigned int, unsigned int)",
       "httptransfer::(anonymous namespace)::send(void*, char const*, XpHttpBytes, XpHttpAttemptCallbacks const*, XpHttpResponseFacts*)"
     ]
   },

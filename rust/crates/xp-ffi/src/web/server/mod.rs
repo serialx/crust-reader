@@ -30,7 +30,9 @@ unsafe extern "C" {
     fn xp_web_plugins_enabled() -> bool;
 
     fn xp_web_sha1(key: Span, guid: Span, result: *mut u8);
+    #[cfg(not(target_os = "none"))]
     fn xp_web_file_log(ctx: *mut c_void, event: u32, a: Span, b: Span);
+    #[cfg(not(target_os = "none"))]
     fn xp_web_transfer_log(
         ctx: *mut c_void,
         event: u32,
@@ -40,6 +42,7 @@ unsafe extern "C" {
         b: usize,
         c: usize,
     );
+    #[cfg(not(target_os = "none"))]
     fn xp_web_job_log(ctx: *mut c_void, event: u32, id: u32, plugin: Span, action: Span);
 }
 
@@ -327,6 +330,7 @@ const FILES: Services = Services {
     watchdog,
     yield_task,
     flags,
+    #[cfg(not(target_os = "none"))]
     diagnostic: xp_web_file_log,
     memory_error: memory,
 };
@@ -348,6 +352,7 @@ const JOBS: jobs::JobServices = jobs::JobServices {
     files: &FILES,
     time,
     send: send_json,
+    #[cfg(not(target_os = "none"))]
     diagnostic: Some(xp_web_job_log),
 };
 impl Context<'_> {

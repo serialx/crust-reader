@@ -90,6 +90,7 @@ pub(super) const TRANSFERS: Transfers = Transfers {
     joined_path: joined,
     time,
     cancel,
+    #[cfg(not(target_os = "none"))]
     diagnostic: xp_web_transfer_log,
     ws_send: send_ws,
     ws_memory_error: memory_ws,

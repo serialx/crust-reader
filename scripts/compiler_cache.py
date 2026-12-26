@@ -48,7 +48,44 @@ def write_program(path, text):
     temporary.replace(path)
 
 
-def write_launchers(directory, ccache, compilers, base):
+def shared_c3_inputs(env, local):
+    """Only ordinary C3 check compiles on already provisioned, stable slots."""
+    if (sys.platform != "darwin" or env.BoardConfig().get("build.mcu") != "esp32c3"
+            or env["PIOENV"] not in ("default", "ui_oracle") or os.getenv("CRUST_CHECK_BUILD") != "1"):
+        return None
+    slots = Path.home() / "pio-slots"
+    if local not in (slots / f"slot-{n}" / "packages" for n in range(1, 5)):
+        return None
+    peer = slots / "slot-4" / "packages"
+    if local == peer or not peer.is_dir():
+        return None
+    chip = "framework-arduinoespressif32-libs/esp32c3/"
+    files = (chip + "sdkconfig.crosspoint", chip + "sdkconfig.orig",
+             "toolchain-riscv32-esp/bin/riscv32-esp-elf-gcc", "toolchain-riscv32-esp/bin/riscv32-esp-elf-g++")
+    trees = ("framework-arduinoespressif32", chip + "include", chip + "flags",
+             chip + "dio_qspi/include", chip + "qio_qspi/include")
+
+    def identity(root):
+        result = {}
+        for name in files:
+            result[name] = hashlib.sha256((root / name).read_bytes()).digest()
+        for tree in trees:
+            if not (root / tree).is_dir():
+                raise OSError(f"missing {tree}")
+            for path in (root / tree).rglob("*"):
+                if path.is_file() and path.suffix != ".pyc":
+                    result[path.relative_to(root)] = hashlib.sha256(path.read_bytes()).digest()
+        return result
+
+    try:
+        if identity(local) == identity(peer):
+            return peer
+    except OSError as error:
+        print(f"Private C3 inputs: {error}")
+    return None
+
+
+def write_launchers(directory, ccache, compilers, base, shared=None):
     """Write a launcher per compiler, under the compiler's own name.
 
     Command lines stay as they are without a cache. SCons hashes the program
@@ -58,10 +95,24 @@ def write_launchers(directory, ccache, compilers, base):
     write_program(prefix, PREFIX)
     for compiler in map(Path, compilers):
         digest = hashlib.sha256(compiler.read_bytes()).hexdigest()
+        command = f"exec '{ccache}' '{compiler}' \"$@\"\n"
+        shell = "/bin/sh"
+        if shared:
+            # PlatformIO still writes its own slot marker. Only read the
+            # common compiler inputs, never link against the other slot.
+            shell = "/bin/bash"
+            local = compiler.parents[2]
+            command = (
+                f"src='{local}'\ndst='{shared}'\n"
+                'case " $* " in\n'
+                '  *" -c "*"-ffile-prefix-map=$src=/packages"*|*"-ffile-prefix-map=$src=/packages"*" -c "*)\n'
+                '    set -- "${@//$src/$dst}" ;;\n'
+                'esac\n' + command
+            )
         write_program(directory / compiler.name,
-                      f"#!/bin/sh\n# compiler sha256 {digest}\n"
+                      f"#!{shell}\n# compiler sha256 {digest}\n"
                       f"export CCACHE_BASEDIR='{base}' CCACHE_COMPILERCHECK=content CCACHE_PREFIX='{prefix}'\n"
-                      f"exec '{ccache}' '{compiler}' \"$@\"\n")
+                      + command)
 
 
 def enable(env):
@@ -75,7 +126,8 @@ def enable(env):
     binaries = Path(env.PioPlatform().get_package_dir(package)) / "bin"
     project = Path(env.subst("$PROJECT_DIR"))
     launchers = project / ".pio/compiler-cache" / prefix
-    write_launchers(launchers, ccache, [binaries / f"{prefix}-{name}" for name in ("gcc", "g++")], project)
+    shared = shared_c3_inputs(env, binaries.parent.parent)
+    write_launchers(launchers, ccache, [binaries / f"{prefix}-{name}" for name in ("gcc", "g++")], project, shared)
     env.PrependENVPath("PATH", str(launchers))
     print(f"Compiler cache: {ccache}")
 

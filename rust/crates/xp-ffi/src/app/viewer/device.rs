@@ -102,19 +102,15 @@ mod physical {
 #[cfg(not(feature = "band-only"))]
 mod buffered;
 mod diagnostic;
+mod publication;
+use crate::settings::table::record;
+use xp_ui::settings::table::record::at;
 type Raw = *mut c_void;
 type Result<T, E = Error> = core::result::Result<T, E>;
 #[repr(C)]
 struct Leaves {
-    overlay: unsafe extern "C" fn() -> bool,
-    held: unsafe extern "C" fn() -> bool,
-    custom: unsafe extern "C" fn(),
-    copy: unsafe extern "C" fn(*const u8, *const u8, *const u8, *mut bool) -> bool,
-    begin: unsafe extern "C" fn() -> bool,
-    publish: unsafe extern "C" fn(&Size, *mut bool, *mut bool) -> bool,
-    cleanup: unsafe extern "C" fn(bool),
-    fit: unsafe extern "C" fn(&mut Size, bool),
-    measured: unsafe extern "C" fn() -> bool,
+    held: extern "C" fn() -> bool,
+    measured: extern "C" fn() -> bool,
     draw: Option<unsafe extern "C" fn(Raw, *mut Reader, &Size) -> bool>,
 }
 extern "C" {
@@ -127,7 +123,7 @@ fn app() -> &'static App {
     application::app().unwrap_or_else(|| crate::abort())
 }
 fn overlay() -> bool {
-    unsafe { (io().overlay)() }
+    matches!(record().get(at::sleepScreen), 7 | 8)
 }
 fn resident() -> bool {
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
@@ -175,7 +171,7 @@ impl Bitmap {
         self.open.then(|| unsafe { self.slot.assume_init_mut() })
     }
     fn load(&mut self, path: &[u8], size: &mut Size, dither: bool) -> Result<(), u8> {
-        let panel = (size.absolute && unsafe { (io().measured)() }).then(panel_levels);
+        let panel = (size.absolute && (io().measured)()).then(panel_levels);
         self.open = unsafe {
             OpenBitmap::open(self.slot.as_mut_ptr(), c"BMP", path.as_ptr(), dither, panel)
         };
@@ -238,46 +234,38 @@ fn bmp(path: &[u8]) -> bool {
 }
 fn probe(path: &[u8], cover: bool) -> Result<Size> {
     let mut size = size();
-    unsafe {
+    // SAFETY: the visitor keeps the terminated image path alive for this probe.
+    let screen = unsafe {
         images::viewer(path, &mut size, ViewerOutput::Probe).map_err(error)?;
-        (io().fit)(&mut size, cover);
-    }
+        (app().runtime.display_geometry)()
+    };
+    publication::fit(
+        &mut size,
+        screen.width,
+        screen.height,
+        cover && record().get(at::sleepScreenCoverMode) == 1,
+    );
     Ok(size)
 }
 
 struct Writer;
 impl Output for Writer {
     fn copy(&mut self, path: &[u8], dest: &CStr, temporary: &CStr) -> Result<()> {
-        let mut shortage = false;
-        unsafe {
-            (io().copy)(
-                path.as_ptr(),
-                dest.as_ptr().cast(),
-                temporary.as_ptr().cast(),
-                &mut shortage,
-            )
-        }
-        .then_some(())
-        .ok_or(error(shortage))
+        // SAFETY: both viewer save paths borrow a terminated Visit path.
+        let source = unsafe { CStr::from_ptr(path.as_ptr().cast()) };
+        publication::copy(source, dest, temporary)
     }
     fn convert(&mut self, path: &[u8]) -> Result<()> {
-        if !unsafe { (io().begin)() } {
-            return Err(Error::Io);
-        }
-        let mut keep = false;
-        let result = (|| unsafe {
+        publication::convert(|| {
             let mut size = probe(path, true)?;
             if !resident() {
                 operation(Kind::Clear, 0, 255);
             }
-            images::viewer(path, &mut size, ViewerOutput::Cover(resident())).map_err(error)?;
-            let mut shortage = false;
-            (io().publish)(&size, &mut shortage, &mut keep)
-                .then_some(())
-                .ok_or(error(shortage))
-        })();
-        unsafe { (io().cleanup)(keep) };
-        result
+            // SAFETY: the visit owns the terminated path throughout decode.
+            unsafe { images::viewer(path, &mut size, ViewerOutput::Cover(resident())) }
+                .map_err(error)?;
+            Ok(size)
+        })
     }
     fn release_fonts(&mut self) {
         release()
@@ -286,7 +274,7 @@ impl Output for Writer {
         (&Card::default()).sleep_image_changed(dest.to_bytes())
     }
     fn custom_mode(&mut self) {
-        unsafe { (io().custom)() }
+        record().set(at::sleepScreen, 2);
     }
     fn save_settings(&mut self) {
         crate::settings::save::save();
@@ -368,10 +356,7 @@ impl application::Session for Screen {
     fn input(&self, app: &App, input: Input) {
         let token = app.render_lock();
         let v = unsafe { &mut *self.visit.get() };
-        match v
-            .model
-            .input(&input, resident(), || unsafe { (io().held)() })
-        {
+        match v.model.input(&input, resident(), || (io().held)()) {
             Action::Stay => {}
             Action::Back => {
                 let path = v.path.wire();

@@ -142,13 +142,14 @@ typedef struct {
 } EpdGlyph;
 
 // Firmware-generated faces only. SD fonts and scalable callbacks retain EpdGlyph.
-struct EpdBuiltinGlyph {
-  uint8_t width, height;
-  uint16_t advanceX;
-  int8_t left, top;
-  uint16_t dataOffset;
+using EpdBuiltinGlyph = uint32_t;
+struct EpdBuiltinPlanes {
+  const int8_t (*bearings)[2];
+  const uint16_t* offsets;  // Direct starts or an anchor per 16 compressed glyphs
+  const uint8_t* lengths;
+  const uint8_t* model;
+  uint32_t streamBytes;
 };
-static_assert(sizeof(EpdBuiltinGlyph) == 8);
 
 /// Compressed font group: a DEFLATE-compressed block of glyph bitmaps
 typedef struct {
@@ -207,9 +208,12 @@ struct EpdFontData {
   int ascender;                         ///< Maximal height of a glyph above the base line
   int descender;                        ///< Maximal height of a glyph below the base line
   EpdGlyphFormat is2Bit;
-  const EpdFontGroup* groups;                 ///< NULL for uncompressed fonts
-  uint16_t groupCount;                        ///< 0 for uncompressed fonts
-  const uint16_t* glyphToGroup;               ///< Per-glyph group ID (nullptr for contiguous-group fonts)
+  const EpdFontGroup* groups;  ///< NULL for uncompressed fonts
+  uint16_t groupCount;         ///< 0 for uncompressed fonts
+  union {
+    const uint16_t* glyphToGroup;    ///< Per-glyph group ID for mapped full-width fonts
+    const EpdBuiltinPlanes* planes;  ///< Compact faces always use contiguous groups
+  };
   const EpdKernClassEntry* kernLeftClasses;   ///< Sorted left-side class map (nullptr if none)
   const EpdKernClassEntry* kernRightClasses;  ///< Sorted right-side class map (nullptr if none)
   /// Split form of the two class maps, used by the built-in fonts instead of the packed
@@ -291,14 +295,21 @@ struct EpdFontData {
   }
 
   const EpdGlyph& decodeBuiltin(const EpdBuiltinGlyph& g, EpdGlyph& decoded) const {
-    const unsigned pixels = unsigned(g.width) * g.height;
+    const auto width = static_cast<uint8_t>(g & 63);
+    const auto height = static_cast<uint8_t>((g >> 6) & 63);
+    const auto& bearing = planes->bearings[g >> 22];
+    const unsigned pixels = width * height;
     const auto length = static_cast<uint16_t>(is2Bit ? (pixels + 3) / 4 : (pixels + 7) / 8);
-    decoded = {g.width, g.height, g.advanceX, g.left, g.top, length, g.dataOffset};
+    // A grouped picture is found by its record index only on a cache miss.
+    const uint32_t offset = groups ? 0 : planes->offsets[&g - builtinGlyphs];
+    decoded = {width, height, static_cast<uint16_t>((g >> 12) & 1023), bearing[0], bearing[1], length, offset};
     return decoded;
   }
 };
 
-constexpr EpdFontData withBuiltinGlyphs(EpdFontData font, const EpdBuiltinGlyph* glyphs) {
+constexpr EpdFontData withBuiltinGlyphs(EpdFontData font, const EpdBuiltinGlyph* glyphs,
+                                        const EpdBuiltinPlanes* planes) {
+  font.planes = planes;
   font.builtinGlyphs = glyphs;
   font.is2Bit.compact = true;
   return font;

@@ -18,7 +18,7 @@ enum HeldButton {
 
 impl EpubSession {
     fn held_button(&self, button: HeldButton) -> bool {
-        unsafe { (self.leaves.input_pressed)(button as u32) != 0 }
+        unsafe { self.leaves.held_index(button as u32) }
     }
 
     pub(super) fn mapped_button(&self, button: u32, query: ButtonQuery, threshold: u32) -> bool {
@@ -180,9 +180,7 @@ impl EpubSession {
                 }
                 4 => {
                     let enabled = self.settings(false).focus_reading == 0;
-                    unsafe {
-                        (self.leaves.settings_focus_reading)(u8::from(enabled));
-                    }
+                    self.leaves.settings_focus_reading(u8::from(enabled));
                     self.apply_text_setting_live();
                 }
                 _ => self.show_text_row_popup(index),

@@ -68,6 +68,28 @@ bool migration(StoreId id) {
 namespace store_bridge {
 bool load(int kind, const XpStoreJsonOps&, int, int) { return migration(kind == XP_STOREKIND_OPDS ? Servers : Tokens); }
 }  // namespace store_bridge
+#if SPLIT_LOAD
+namespace ko {
+struct File : Record<Ko, File> {
+  using PersistableStoreBase::requestResave;
+  bool migrate();
+};
+File& file() {
+  static File instance;
+  return instance;
+}
+const auto* path = File::getFilePath();
+void init() { file(); }
+void write(const XpStoreJsonOps& doc) { file().toJson(doc); }
+void read(const XpStoreJsonOps& doc) {
+  int model = 0, resave = 0, diagnostic = 0;
+  auto xp_sync_store_load = [](auto...) { return migration(Ko); };
+#include "sync.inc"
+}
+#include "sync_load.inc"
+#include "sync_migrate.inc"
+}  // namespace ko
+#else
 struct SyncRecord : Record<Ko, SyncRecord> {
   bool fromJson(const XpStoreJsonOps& doc) {
     int model = 0, resave = 0, diagnostic = 0;
@@ -75,6 +97,7 @@ struct SyncRecord : Record<Ko, SyncRecord> {
 #include "sync.inc"
   }
 } KOREADER_STORE;
+#endif
 #if SPLIT_LOAD
 static StoreLock credentialLocks[]{{Servers}, {Tokens}, {Lcp}};
 extern "C" void xp_credential_lock(uint32_t kind, bool take) {

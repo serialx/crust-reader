@@ -18,6 +18,7 @@ def install(base):
         ret = 'void' if name == 'free' else 'void*'
         replace(host, f'{ret} heap_caps_{name}({first}', f'{ret} original_{name}({first}')
     for path, number in [('lib/Serialization/PersistableStore.h', 1), ('lib/Serialization/PersistableStore.cpp', 1),
+                         ('lib/KOReaderSync/KOReaderCredentialStore.cpp', 1),
                          ('src/OpdsBrowserStores.cpp', 1), ('src/RecentPhysical.cpp', 2),
                          ('src/OpdsServerStore.cpp', 3), ('lib/DeviceSecret/DeviceSecret.cpp', 4)]:
         file = base / path

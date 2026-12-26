@@ -159,33 +159,61 @@ python3 scripts/idiom_ratchet.py compare HEAD^ HEAD --json
 python3 scripts/idiom_ratchet.py update
 ```
 
-The [ratchet](../../scripts/idiom_ratchet.py) scans every Git-visible Rust
-file, including tests, vendored sources and untracked files outside ignored
-directories. It reports each path and both totals. Missing counters mean
-zero. Existing file counts can only fall. A new file starts at zero exports,
-named C functions and function-pointer fields. It may take other counts
-from a split only within the old totals. Put `#![forbid(unsafe_code)]` at
-file scope or explain the exception on the first line with
-`// SAFETY(unsafe_code): This module owns the native allocation boundary.`
-Use the actual reason (at least 16 characters). The report lists and counts
-exceptions. Keep existing forbids. A reason cannot raise a budget.
+The [ratchet](../../scripts/idiom_ratchet.py) scans Git-visible Rust files,
+including vendored sources and untracked files outside ignored directories.
+It assigns each file to one of two scopes. An unclassified source fails the
+check. Missing counters mean zero.
 
-The scanner counts tokens before macro expansion in every configuration.
-It separates unsafe blocks, functions, function types, extern blocks, impls,
-traits and other uses. It also measures distinct code lines, semicolons and
-the largest token count inside an unsafe block. Export attributes
-(`no_mangle` and `export_name`) and named `extern "C" fn` definitions
-are separate counts. A function can appear in both. Field counts cover
-direct syntax, including wrapped types such as `Option<fn()>`. They do
-not resolve type aliases. Test lines are code lines in items under a
-positive test or oracle feature condition, including out-of-line modules.
-The scanner follows ordinary `mod` and literal `#[path]` declarations.
-It checks local production dependency edges in Cargo manifests, including
-optional and target-specific dependencies. It cannot judge FFI safety.
+- **Production** covers the firmware archive, its local dependencies and
+  build scripts, and sources selected by PlatformIO. The tool reads
+  [the build hook](../../scripts/build_rust.py), the
+  [panel feature selector](../../scripts/rust_display_features.py),
+  [PlatformIO settings](../../platformio.ini) and Cargo manifests in the
+  tree being checked. It follows module declarations, literal paths,
+  conditional paths and literal Rust includes. It takes the union across
+  boards, including the UI oracle and serial control. A shared file stays
+  in production even if a test also uses it.
+- **Fixtures** include the host harnesses under `test/` and `rust/test/`,
+  Cargo test, bench and example targets, and modules reachable only under
+  `cfg(test)`, a host feature or another condition excluded in every firmware
+  profile. A module used by the firmware from one of these directories
+  still counts as production.
 
-After a decrease, run `update` and commit [the lock](../../scripts/idiom.lock).
-This runs C3 Clippy too. An increase leaves the lock unchanged. The fast
-source-only `check` also fails on an out-of-date source lock.
+Production counts can only fall in existing files. New production files
+start at zero exports, named C functions and function-pointer fields.
+They can take other counts from a split within the old totals. Put
+`#![forbid(unsafe_code)]` at file scope or explain the exception on the first
+line with `// SAFETY(unsafe_code): This module owns the native allocation boundary.`
+Give the actual reason in at least 16 characters. Keep existing forbids.
+A reason cannot raise a budget.
+
+Fixture counts can rise. A fixture with `unsafe`, `no_mangle` or `export_name`
+needs a source reason explaining what it borrows and why it is host-only.
+For example, a driver that lends one buffer could start with
+`// SAFETY(unsafe_code): Only the host test driver lends the buffer for this call.`
+Keep the reason even when removing the last unsafe use. The version 2
+lock lists existing unannotated fixtures by exact path in `grandfathered`.
+Any increase in unsafe tokens or exports in such a file needs a reason.
+Adding the reason, removing the file, or removing its last unsafe use and
+export retires the exception on the next update. The list can only shrink.
+
+The scanner counts tokens before macro expansion. A production file with
+inline tests keeps all its counters. The report separates unsafe blocks,
+functions, function types, extern blocks, impls, traits and other uses. It
+also measures distinct code lines, semicolons and the largest token count
+inside an unsafe block. Export attributes and named `extern "C" fn`
+definitions are separate counts. One function can contribute to both.
+Field counts cover direct syntax, including wrapped types such as
+`Option<fn()>`. Type aliases are not resolved. Test lines count code in
+items under a positive test or oracle feature condition, including external
+modules. The local dependency budget covers optional and target-specific
+edges. Review changes to build selectors alongside the scanner. It cannot
+judge FFI safety or expand arbitrary macros.
+
+After a permitted change, run `update` and commit [the lock](../../scripts/idiom.lock).
+This runs C3 Clippy too. A violation leaves the lock unchanged. The fast
+source-only `check` also detects stale file records and retired exceptions.
+Use `compare` for revisions with an older lock.
 
 Preview a cleanup from the repository root with
 `python3 scripts/idiom_sweep.py safe`, `python3 scripts/idiom_sweep.py forbid`

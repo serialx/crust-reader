@@ -1,0 +1,10 @@
+set(cover_inputs
+    ${REPO_ROOT}/test/viewer_cover/live.py
+    ${REPO_ROOT}/lib/GfxRenderer/Bitmap.cpp
+    ${REPO_ROOT}/lib/LibraryIndex/LibraryCard.cpp
+    ${REPO_ROOT}/lib/hal/WebStorage.cpp
+    ${REPO_ROOT}/rust/crates/xp-core/src/gif/decoder/bmp.rs
+    ${REPO_ROOT}/rust/crates/xp-ffi/src/app/viewer/device/publication.rs
+    ${REPO_ROOT}/rust/crates/xp-ffi/src/bitmap.rs
+    ${REPO_ROOT}/rust/crates/xp-ffi/src/hal/sd.rs
+    ${REPO_ROOT}/rust/crates/xp-ffi/src/library/card.rs)

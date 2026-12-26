@@ -14,14 +14,7 @@ struct XpViewerSize {
 
 // HAL steps of the picture viewer. Rust owns the open BMP and the packed page.
 struct XpViewerPhysical {
-  bool (*overlay)();
   bool (*held)();
-  void (*custom)();
-  bool (*copy)(const char*, const char*, const char*, bool*);
-  bool (*begin)();
-  bool (*publish)(const XpViewerSize*, bool*, bool*);
-  void (*cleanup)(bool);
-  void (*fit)(XpViewerSize*, bool);
   // The panel has measured gray levels for absolute pictures.
   bool (*measured)();
   // Null on boards without a frame buffer. The file and its reader are borrowed for the call.

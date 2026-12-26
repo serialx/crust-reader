@@ -27,6 +27,8 @@ pub(in crate::app) mod input_ports;
 mod leaves;
 mod lifetime;
 mod links;
+#[cfg(not(feature = "app-test"))]
+mod live_settings;
 pub(super) mod logging;
 mod loop_input;
 mod loop_maintenance;

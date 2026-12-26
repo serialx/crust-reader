@@ -1,7 +1,7 @@
 use super::{
     abi::*,
     engine::{self, Scan},
-    registry::{self, Registry},
+    registry::Registry,
     File, IndexStorage, MaybeUninit, OpenStorage, Request,
 };
 use core::ffi::c_void;
@@ -39,7 +39,10 @@ pub(crate) unsafe extern "C" fn xp_dictionary_open(request: *const Request) -> b
 unsafe fn open(io: &Open, request: &Request) -> bool {
     *io.syn = false;
     *io.html = false;
-    if !registry::xp_dictionary_registry(&io.registry, request.text.data, request.text.len, false) {
+    if !io
+        .registry
+        .resolve(super::bytes(request.text.data, request.text.len))
+    {
         (io.diagnostic)(io.context, XP_DICTIONARY_OPEN_EVENT_MISSING_FOLDER, 0);
         return false;
     }

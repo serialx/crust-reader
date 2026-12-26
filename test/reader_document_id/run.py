@@ -51,6 +51,7 @@ with traps.open('w') as out:
     uint8_t xp_transfer_layout(XpUiCalibreLayout*) { std::abort(); }
     """, file=out)
     radio = (ROOT / 'src/network/TransferRadio.cpp').read_text()
+    radio += (ROOT / 'test/net_diagnostics/legacy/radio.inc').read_text()
     for signature in re.findall(r'^[\w *]+xp_web_\w+\([^)]*\) \{', radio, re.M):
         print(signature, 'std::abort(); }', file=out)
     # The shipping App also links the update and sleep screens. Trap any attempt

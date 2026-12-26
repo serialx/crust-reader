@@ -1225,7 +1225,7 @@ impl Screen for Catalog {
             Pending::None => {}
             Pending::Hub => {
                 let cancelled = matches!(result, ActivityResult::CatalogClosed(true));
-                let back = unsafe { (shell.app().epub.input_pressed)(0) } != 0;
+                let back = unsafe { shell.app().epub.held_index(0) };
                 let mut draft = Draft::new(shell);
                 let action = self.visit.hub_return(&mut draft.state, cancelled, back);
                 Self::merge(shell, &draft);

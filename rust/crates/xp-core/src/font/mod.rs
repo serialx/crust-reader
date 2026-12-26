@@ -9,6 +9,7 @@ pub mod loaded;
 pub mod pressure;
 pub mod raw;
 pub mod runtime;
+mod stream;
 
 use raw::{Advance, BmpInterval, FontData, Glyph, Interval, KernClass};
 
@@ -75,6 +76,13 @@ fn lower_bound<T>(values: &[T], before: impl Fn(&T) -> bool) -> usize {
 fn interval_index(intervals: &[Interval], cp: u32) -> Option<usize> {
     if cp < 0x80 {
         if let Some(iv) = intervals.first() {
+            if iv.first <= cp && cp <= iv.last {
+                return Some((iv.offset + cp - iv.first) as usize);
+            }
+        }
+        // Built-in faces put printable ASCII after NUL, tab and CR.
+        // Check the interval itself so other layouts still use the search.
+        if let Some(iv) = intervals.get(3) {
             if iv.first <= cp && cp <= iv.last {
                 return Some((iv.offset + cp - iv.first) as usize);
             }
@@ -177,7 +185,7 @@ impl<'a> Font<'a> {
     #[optimize(speed)]
     pub fn glyph_with_pointer(&self, cp: u32) -> (GlyphResult, *const core::ffi::c_void) {
         if let Some(index) = self.glyph_index(cp) {
-            let ptr = unsafe { self.data.record(index) };
+            let ptr = self.data.record(index);
             return (GlyphResult::Resident(unsafe { self.data.decode(ptr) }), ptr);
         }
         if self.data.glyph_miss_handler.is_some() {

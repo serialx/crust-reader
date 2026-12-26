@@ -80,6 +80,34 @@ void xp_native_bitmap_log(uint8_t event, uint32_t value) {
     case 7:
       LOG_ERR("BMP", "Short BMP row write");
       break;
+    // Viewer cover failures in app/viewer/device/publication.rs.
+    case 8:
+      LOG_ERR("BMP", "Failed to remove previous sleep image pixels");
+      break;
+    case 9:
+      LOG_ERR("BMP", "Invalid sleep image pixels");
+      break;
+    case 10:
+      LOG_ERR("BMP", "Incomplete sleep image pixels");
+      break;
+    case 11:
+      LOG_ERR("BMP", "OOM: sleep image row");
+      break;
+    case 12:
+      LOG_ERR("BMP", "Failed to write sleep image header");
+      break;
+    case 13:
+      LOG_ERR("BMP", "Failed to write sleep image row %d", static_cast<int>(value));
+      break;
+    case 14:
+      LOG_ERR("BMP", "Failed to close sleep image");
+      break;
+    case 15:
+      LOG_ERR("BMP", "Failed to publish sleep image");
+      break;
+    case 16:
+      LOG_ERR("BMP", "OOM: sleep cover copy buffer");
+      break;
   }
 }
 }

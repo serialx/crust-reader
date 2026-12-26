@@ -110,7 +110,7 @@ impl EpubSession {
         }
         let enabled = self.settings(false).ble_enabled == 0;
         unsafe {
-            (self.leaves.settings_ble_enabled)(u8::from(enabled));
+            self.leaves.settings_ble_enabled(u8::from(enabled));
             if !enabled {
                 self.leaves.radio_switch_off();
             }
@@ -216,9 +216,8 @@ impl EpubSession {
             }
             x if x == Action::Night as u8 => {
                 unsafe {
-                    (self.leaves.settings_inversion)(u8::from(
-                        self.settings(false).screen_inverted == 0,
-                    ));
+                    self.leaves
+                        .settings_inversion(u8::from(self.settings(false).screen_inverted == 0));
                     self.save_settings();
                 }
                 {

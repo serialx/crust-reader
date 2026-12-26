@@ -33,7 +33,7 @@ pub(in crate::app) struct Physical {
     pub(in crate::app) init: unsafe extern "C" fn(*mut c_void),
     pub(in crate::app) destroy: unsafe extern "C" fn(*mut c_void),
     show: unsafe extern "C" fn(*mut c_void, *const u8, *const *const u8, i32, *mut i32),
-    pub(in crate::app) gesture: unsafe extern "C" fn(bool, bool, u8) -> Gesture,
+    pub(in crate::app) gesture: unsafe extern "C" fn() -> Gesture,
     layout: unsafe extern "C" fn(*mut Layout, *mut bool, *mut bool),
     pub(in crate::app) map: unsafe extern "C" fn(*mut *const u8),
     icon: unsafe extern "C" fn(*const u8, *mut i16) -> u8,
@@ -44,6 +44,21 @@ pub(in crate::app) struct Physical {
     masks: [*const u8; 5],
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     masks32: [*const u8; 5],
+}
+// SAFETY: Loop-task only. The physical probes retain neither coordinate.
+pub(in crate::app) unsafe fn gesture(app: &App, books: bool, ready: bool) -> Gesture {
+    let home = application::home_action();
+    let mut g = (XP_FILES_PHYSICAL.gesture)();
+    g.held = books && application::buttons::long(application::buttons::CONFIRM, 1000, home);
+    if ready {
+        let (mut x, mut y) = (0, 0);
+        if (app.epub.input_screen_point)(0, &mut x, &mut y) != 0 {
+            g.contact = true;
+            g.x = x as i16;
+            g.y = y as i16;
+        }
+    }
+    g
 }
 extern "C" {
     pub(in crate::app) static XP_FILES_PHYSICAL: Physical;
@@ -197,7 +212,7 @@ impl application::Session for Screen {
         use row_presenter::Lock;
         let (books, ready) =
             lock.with(|m| (m.state.picker == 0 && !m.gate.failed(), m.hits().is_some()));
-        let g = unsafe { (XP_FILES_PHYSICAL.gesture)(books, ready, application::home_action()) };
+        let g = unsafe { gesture(app, books, ready) };
         let update = lock.with(|model| unsafe {
             Visit::update_model(
                 model,

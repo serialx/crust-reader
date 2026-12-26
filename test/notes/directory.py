@@ -40,7 +40,13 @@ pub mod settings {{
 }}
 mod dictionary {{
     pub mod registry {{
-        pub type Registry = [usize; 7];
+        #[repr(transparent)]
+        pub struct Registry([usize; 7]);
+        impl Registry {{
+            pub unsafe fn resolve(&self, name: &[u8]) -> bool {{
+                xp_dictionary_registry(self, name.as_ptr(), name.len(), false)
+            }}
+        }}
         extern "C" {{
             pub fn xp_dictionary_registry(io: *const Registry, name: *const u8, len: usize, all: bool) -> bool;
         }}

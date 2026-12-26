@@ -181,6 +181,8 @@ try:
     # `pio check` and IDEs only ask for the build settings, not for an archive.
     if not env.IsIntegrationDump():
         subprocess.run(command, cwd=workspace, env=process_env, check=True)
+        # Report the flags actually passed to xp-ffi, also for standalone port checks.
+        (target_dir / "xp-log-level").write_text(process_env["XP_LOG_LEVEL"] + "\n")
 except (OSError, subprocess.CalledProcessError) as error:
     fail(f"{error}; install the required toolchain first (docs/contributing/rust.md)")
 

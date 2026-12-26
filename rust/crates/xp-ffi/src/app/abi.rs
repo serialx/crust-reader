@@ -450,7 +450,7 @@ pub struct Compatibility {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub struct MappedSnapshot {
     pub input: xp_ui::model::Input,
     pub power_held_ms: u32,

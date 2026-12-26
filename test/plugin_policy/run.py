@@ -74,6 +74,7 @@ if a.json_faults:
     subprocess.run([str(a.build / "oracle"), "51"], check=True)
     if a.source.resolve() == ROOT:
         subprocess.run([str(a.build / "oracle"), "59"], check=True)
+        subprocess.run([str(a.build / "oracle"), "60"], check=True)
     cases += [(i, fault) for i in (0,7,16,22,23,29,40,43) for fault in range(1,113)]
 if a.token_lifetime:
     cases = [(48, 0)]

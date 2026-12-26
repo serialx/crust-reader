@@ -45,6 +45,7 @@ import capture  # noqa: E402
 import fixtures  # noqa: E402
 import picture_recovery as recovery  # noqa: E402
 import reference  # noqa: E402
+from capture import saved  # noqa: E402
 
 # Power+Down, with the keys of the emulated board. Both C3 machines have the same ones.
 CHORD = [f'hmp:qom-set /machine/x3-keys {key} {down}'
@@ -266,16 +267,6 @@ def observe(out, cli, case, machine):
     if case == 'second-sleep' and 'end' in result['shots']:
         result['kept'] = page_kept(out / 'run/shots/before.png', out / 'run/shots/end.png')
     return result
-
-
-def saved(out, cli, lines):
-    """The digest of each screenshot file that the firmware reported."""
-    found = []
-    for path in re.findall(r'Screenshot saved to (\S+)', '\n'.join(lines)):
-        copy = out / Path(path).name
-        subprocess.run([cli, 'sd', 'get', out / 'run/card.img', path, copy], check=True, stdout=subprocess.DEVNULL)
-        found.append(hashlib.sha256(copy.read_bytes()).hexdigest())
-    return found
 
 
 def page_kept(before, after):

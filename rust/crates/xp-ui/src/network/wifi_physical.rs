@@ -85,14 +85,19 @@ pub struct Physical {
     pub connect: unsafe extern "C" fn(*const c_char, *const c_char, u8),
     pub connection_status: unsafe extern "C" fn() -> i32,
     pub connection_ip: unsafe extern "C" fn(*mut c_char),
+    #[cfg(not(target_os = "none"))]
     pub connected_diagnostic: unsafe extern "C" fn(),
     pub clock_available: unsafe extern "C" fn() -> u8,
     pub clock_sync: unsafe extern "C" fn() -> u8,
     pub trusted_time_start: unsafe extern "C" fn(),
+    #[cfg(not(target_os = "none"))]
     pub diagnostic: unsafe extern "C" fn(Diagnostic, Bytes, u32),
 }
 const _: () = {
-    assert!(core::mem::size_of::<Physical>() == 19 * core::mem::size_of::<usize>());
+    assert!(
+        core::mem::size_of::<Physical>()
+            == (if cfg!(target_os = "none") { 17 } else { 19 }) * core::mem::size_of::<usize>()
+    );
     #[cfg(target_pointer_width = "32")]
     {
         assert!(core::mem::size_of::<PaintData>() == 20);

@@ -329,7 +329,8 @@ extern "C" __attribute__((weak)) void xp_settings_plugins_begin(void*, const cha
 }
 extern "C" __attribute__((weak)) void xp_settings_plugins_end(void*) { std::abort(); }
 extern "C" __attribute__((weak)) void* xp_settings_folders_new(XpDictionaryRegistry*) { std::abort(); }
-extern "C" __attribute__((weak)) size_t xp_settings_folders_sort(void*) { std::abort(); }
+extern "C" __attribute__((weak)) size_t xp_settings_folders_count(const void*) { std::abort(); }
+extern "C" __attribute__((weak)) void xp_settings_folders_swap(void*, size_t, size_t) { std::abort(); }
 extern "C" __attribute__((weak)) const char* xp_settings_folder(const void*, size_t) { std::abort(); }
 extern "C" __attribute__((weak)) void xp_settings_folders_delete(void*) { std::abort(); }
 extern "C" __attribute__((weak)) const char* xp_test_label(uint16_t) { std::abort(); }

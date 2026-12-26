@@ -4,7 +4,7 @@ import re
 
 def install(base):
     main = (base / 'src/main.cpp').read_text()
-    boot = main.split('KOREADER_STORE.loadFromFile();', 1)[1].split('UITheme::getInstance().reload();', 1)[0]
+    boot = main.split('ko::load();', 1)[1].split('UITheme::getInstance().reload();', 1)[0]
     calls = [s.strip() for s in boot.strip().split(';') if s.strip()]
     if len(calls) != 3:
         raise ValueError('unexpected startup sequence')
@@ -23,6 +23,7 @@ def install(base):
     actions = {
         'xp_recent_load()': 'ordered::emit(ordered::Done, 0, xp_recent_load());',
         'I18N.setLanguage(static_cast<Language>(SETTINGS.language))': 'ordered::emit(ordered::Done, 1, SETTINGS.language);',
-        'KOREADER_STORE.loadFromFile()': 'ordered::emit(ordered::Done, 2, KOREADER_STORE.loadFromFile());',
+        # LiveSync runs ko::read under the native lock and reports success.
+        'ko::load()': 'ordered::emit(ordered::Done, 2, KOREADER_STORE.loadFromFile());',
     }
     (base / 'RecentBoot.inc').write_text('\n'.join(actions[s.strip()] for s in recent.split(';') if s.strip()))

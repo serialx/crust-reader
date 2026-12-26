@@ -60,6 +60,8 @@ def build(base, candidate=False):
         driver = HERE / ('repair.rs' if candidate else 'legacy.rs')
         archive_root.write('\nmod oracle_driver {\n' + driver.read_text() + '}\n')
     if candidate:
+        import joint
+        joint.install(base)
         import trace_hooks
         trace_hooks.install(base)
     target = OUT / ('live-target' if candidate else 'target')
@@ -90,12 +92,14 @@ def build(base, candidate=False):
     stores = ['CrossPointState', 'LcpPassphraseStore', 'RecentPhysical' if candidate else 'RecentBooksStore', 'WifiCredentialStore',
               'OpdsServerStore', 'OpdsTokenStore', 'OpdsBrowserStores']
     if candidate:
+        stores = [s for s in stores if s not in ('LcpPassphraseStore', 'OpdsTokenStore')]
         flags.extend(['-include', HERE / 'Trace.h', HERE / 'Trace.cpp'])
+    account = [] if candidate else [lib / 'KOReaderSync/KOReaderCredentialStore.cpp',
+                                    lib / 'KOReaderSync/KOReaderStorage.cpp']
     run('c++', '-std=c++20', '-O2', '-DSTORE_LIVE' if candidate else '-DSTORE_REFERENCE', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_CSS_FAULT_INJECTION',
         '-DFREEINK_CAP_FRONTLIGHT=1', '-DFREEINK_CAP_HAPTIC=1', '-DFREEINK_CAP_WARMLIGHT=1',
         '-DFREEINK_DEVICE_PICCO=1', *flags, HERE / 'Oracle.cpp', base / 'Card.cpp', base / 'Settings.cpp',
-        *(src / f'{name}.cpp' for name in stores), lib / 'KOReaderSync/KOReaderCredentialStore.cpp',
-        lib / 'KOReaderSync/KOReaderStorage.cpp', lib / 'Serialization/PersistableStore.cpp',
+        *(src / f'{name}.cpp' for name in stores), *account, lib / 'Serialization/PersistableStore.cpp',
         lib / 'Serialization/ObfuscationUtils.cpp', lib / 'DeviceSecret/DeviceSecret.cpp',
         test / 'cmake/xp_ffi_host.cpp', base / 'base64.o', release / 'libxp_ffi.a', '-o', OUT / ('candidate' if candidate else 'oracle'))
 

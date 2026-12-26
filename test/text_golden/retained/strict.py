@@ -17,7 +17,9 @@ for mode in ("cold", "warm"):
     if image:
         overlay["1322569422/0"] += "<>elnorvy…" if owner == "Image" else "<>"
     if owner in ("Definition", "DefinitionReader"):
-        overlay["1831230762/1"] = " acdefgilnortuvxyאב…한" if mode == "cold" else " acefgilnortuvxyאב…한ﬁ"
+        # Classic header metrics, as in HeaderFamily.inc. The SDK defaults
+        # used a different title inset and clipped the warm d in "and".
+        overlay["1831230762/1"] = " acdefgilnortuvxyאב…한" if mode == "cold" else " acdefgilnortuvxyאב…한ﬁ"
 
     expected = set()
     for phase in ([owner] if image else [owner, "detach", "repeat"]):

@@ -176,12 +176,9 @@ impl Clip {
             selection_render::xp_selection_directory(storage, registry.as_mut_ptr());
             let name = crate::settings::table::record()
                 .field(xp_ui::settings::table::record::at::dictionaryName);
-            let found = crate::dictionary::registry::xp_dictionary_registry(
-                registry.as_ptr(),
-                name,
-                CStr::from_ptr(name.cast()).to_bytes().len(),
-                false,
-            );
+            let found = registry
+                .assume_init_ref()
+                .resolve(CStr::from_ptr(name.cast()).to_bytes());
             selection_render::xp_selection_close(storage);
             found
         }

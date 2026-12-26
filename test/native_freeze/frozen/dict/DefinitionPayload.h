@@ -1,0 +1,58 @@
+#pragma once
+#include <Epub/Page.h>
+#include <xp_epub_session.h>
+
+#include <memory>
+#include <string>
+#include <variant>
+#include <vector>
+
+#include "DictHtmlPages.h"
+#include "DictionaryBuffer.h"
+class GfxRenderer;
+struct XpDefinitionNativeTransfer {
+  enum class TextKind : uint8_t { Copy, Move, Bytes };
+  union {
+    const std::string* title;
+    const XpAppText* labels;
+  };
+  union Text {
+    const std::string* copy;
+    std::string* move;
+  } text;
+  TextKind kind;
+  bool html;
+};
+// Native construction/raster resources. Navigation and publication belong to Rust.
+class DefinitionPayload {
+ public:
+  using Line = XpDefinitionLine;
+  struct Slot {
+    std::string headword;
+    std::variant<std::string, DictionaryBuffer> text;
+    std::string_view textView() const {
+      if (const auto* buffer = std::get_if<DictionaryBuffer>(&text)) return buffer->view();
+      return std::get<std::string>(text);
+    }
+    HtmlPages pages;
+    std::vector<Line> lines;
+    int linesPerPage = 1;
+    int totalPages() const {
+      if (!pages.empty()) return static_cast<int>(pages.size());
+      return lines.empty() ? 1 : 1 + static_cast<int>((lines.size() - 1) / linesPerPage);
+    }
+    void releasePayload();
+  };
+  Slot slots[2];
+  HtmlPages selectionPages;
+  static uint8_t constructPlain(XpDefinitionPayloadStorage*, XpAppText, uint32_t, XpEpubDefinitionFill, void*);
+  static uint8_t constructNative(XpDefinitionPayloadStorage*, XpDefinitionNativeTransfer*, uint8_t*);
+  static DefinitionPayload& get(XpDefinitionPayloadStorage* storage);
+  static const DefinitionPayload& get(const XpDefinitionPayloadStorage* storage);
+  Slot& slot(uint8_t index);
+  const Slot& slot(uint8_t index) const;
+
+  static XpDefinitionSelectionView selectionView(XpDefinitionPayloadStorage*);
+
+  static bool reserveLines(Slot& next, size_t count);
+};

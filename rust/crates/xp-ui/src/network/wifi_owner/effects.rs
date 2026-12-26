@@ -83,7 +83,11 @@ impl<'a, H: Host> Call<'a, H> {
             unsafe { (*o.owned()).ip = ip };
             self.flags |= COMMITTED;
         }
+        #[cfg(target_os = "none")]
+        H::connected_diagnostic();
+        // SAFETY: physical services remain live for the committed join.
         unsafe {
+            #[cfg(not(target_os = "none"))]
             (p.connected_diagnostic)();
             if (p.clock_available)() != 0 && !H::clock_synced() && (p.clock_sync)() != 0 {
                 H::mark_clock_synced();

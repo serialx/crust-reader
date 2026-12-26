@@ -2,11 +2,10 @@ use super::{abi, App, Feedback, HomeAction, HomeBindings, HomeContact};
 
 #[cfg(not(feature = "app-test"))]
 #[repr(u8)]
-// Send in order; only Poll returns a sample. Feedback and Finish return zero.
+// Send in order; only Poll returns a sample. Feedback returns zero.
 enum PollPhase {
     Poll,
     Feedback,
-    Finish,
 }
 
 impl App {
@@ -35,37 +34,48 @@ impl App {
             crate::hal::gpio::xp_hal_input_update(sample.state, sample.buttons, sample.usb);
             (self.runtime.input_poll)(PollPhase::Feedback as u8, 0);
             self.input_polled(defer);
-            (self.runtime.input_poll)(PollPhase::Finish as u8, 0);
+            super::buttons::finish();
         }
     }
 
+    #[inline(never)]
     pub(super) fn snapshot(
         &self,
         poll: bool,
         full_buttons: bool,
         consume_release: bool,
     ) -> abi::MappedSnapshot {
-        let mut frame = core::mem::MaybeUninit::uninit();
+        let mut output = core::mem::MaybeUninit::uninit();
+        // SAFETY: The host callback fills the entire record. On device we
+        // initialize it before any probe and lend only this frame to the
+        // native tail. Neither path keeps a pointer after returning.
         unsafe {
             #[cfg(feature = "app-test")]
             (self.runtime.input_mapped_snapshot)(
                 u8::from(poll),
                 u8::from(full_buttons),
                 u8::from(consume_release),
-                frame.as_mut_ptr(),
+                output.as_mut_ptr(),
             );
             #[cfg(not(feature = "app-test"))]
             {
+                let frame = output.write(abi::MappedSnapshot::default());
                 let home = self.input.borrow().action() as u8;
+                if full_buttons {
+                    self.epub.sample_buttons(home, &mut frame.input);
+                }
+                if consume_release {
+                    frame.suppressed_release = u8::from(super::buttons::consume());
+                }
                 (self.runtime.input_mapped_query)(
                     u8::from(poll),
                     u8::from(full_buttons),
                     u8::from(consume_release),
                     home,
-                    frame.as_mut_ptr(),
+                    frame,
                 );
             }
-            frame.assume_init()
+            output.assume_init()
         }
     }
 

@@ -106,6 +106,11 @@ mod abi {
         pub width: u16,
         pub height: u16,
         pub paragraph_spacing: u8,
+        pub paragraph_indent: u8,
+        pub character_spacing: i8,
+        pub word_spacing_percent: u8,
+        pub alignment: u8,
+        pub images: u8,
         pub hyphenation: u8,
         pub focus_reading: u8,
         pub embedded_style: u8,
@@ -119,8 +124,6 @@ mod abi {
         pub event_append: unsafe extern "C" fn(),
         pub radio_peer: unsafe extern "C" fn(*mut XpEpubPeer),
         pub subscribers: unsafe extern "C" fn() -> *const Subscriber,
-        pub settings_snapshot: unsafe extern "C" fn(u8, *mut XpEpubSettings),
-        pub settings_render_spec: unsafe extern "C" fn(u16, u16, *mut XpEpubRenderSpec),
     }
 }
 #[path = "../../rust/crates/xp-ffi/src/app/epub/ports.rs"]
@@ -137,32 +140,46 @@ unsafe extern "C" fn subscribers() -> *const plugin::Subscriber {
     record("view");
     SUBSCRIBERS.with(|s| s.get().cast())
 }
-unsafe extern "C" fn snapshot(resolve: u8, out: *mut abi::XpEpubSettings) {
-    record("snapshot");
-    assert_eq!(resolve, 1);
-    out.write(abi::XpEpubSettings {
-        font: 0,
-        font_family: FAMILY.with(|f| abi::Text {
-            len: f.get().len(),
-            data: f.get(),
-        }),
-        font_size: 15,
-        line_spacing: 3,
-    });
-}
-unsafe extern "C" fn spec(width: u16, height: u16, out: *mut abi::XpEpubRenderSpec) {
-    record("spec");
-    out.write(abi::XpEpubRenderSpec {
-        font: 0,
-        compression: 0.0,
-        width,
-        height,
-        paragraph_spacing: 255,
-        hyphenation: 0,
-        focus_reading: 3,
-        embedded_style: 4,
-        publisher_fonts: 3,
-    });
+#[path = "../../rust/crates/xp-ui/src/settings/table/record.rs"]
+mod layout;
+
+mod live_settings {
+    use super::{
+        abi::{Text, XpEpubRenderSpec, XpEpubSettings},
+        layout::{at, At},
+        FAMILY,
+    };
+
+    pub(super) fn snapshot(resolve: bool) -> XpEpubSettings {
+        super::record("snapshot");
+        assert!(resolve);
+        XpEpubSettings {
+            font: 0,
+            font_family: FAMILY.with(|f| Text {
+                len: f.get().len(),
+                data: f.get(),
+            }),
+            font_size: 15,
+            line_spacing: 3,
+        }
+    }
+
+    struct Fields;
+    fn record() -> Fields {
+        super::record("spec");
+        Fields
+    }
+    impl Fields {
+        fn get(&self, field: At) -> u8 {
+            match field {
+                at::extraParagraphSpacing => 255,
+                at::focusReadingEnabled | at::publisherFonts => 3,
+                at::embeddedStyle => 4,
+                _ => 0,
+            }
+        }
+    }
+    include!(concat!(env!("OUT_DIR"), "/layout.rs"));
 }
 fn leaves() -> abi::XpEpubLeaves {
     abi::XpEpubLeaves {
@@ -170,8 +187,6 @@ fn leaves() -> abi::XpEpubLeaves {
         event_append: append,
         radio_peer: peer,
         subscribers,
-        settings_snapshot: snapshot,
-        settings_render_spec: spec,
     }
 }
 #[test]

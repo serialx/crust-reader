@@ -16,6 +16,7 @@ use settings_rows::Rows;
 use xp_ui::settings::table::record::at;
 
 unsafe extern "C" {
+    #[cfg(not(target_os = "none"))]
     fn xp_web_config_log(p: *mut c_void, event: u32, n: usize, s: Span);
 }
 unsafe fn rows<'a>(p: *mut c_void) -> &'a mut Rows {
@@ -77,8 +78,8 @@ unsafe extern "C" fn set(p: *mut c_void, i: usize, value: i32, text: Span) {
     };
     let v = value as u8;
     let v = match field {
-        3 => crate::sync::xp_sync_server_type(v),
-        7 => crate::sync::xp_sync_behavior(v),
+        3 => xp_core::sync::credentials::server_type(v),
+        7 => xp_core::sync::credentials::behavior(v),
         6 | 14 if (editor::number(field) != 0) == (v != 0) => return,
         _ => v,
     };
@@ -158,6 +159,7 @@ impl Context<'_> {
             put_opds: put,
             remove_opds: remove,
             page: device::asset(Page::Settings),
+            #[cfg(not(target_os = "none"))]
             diagnostic: xp_web_config_log,
         };
         config::xp_web_config(self.ptr(), &config, route);

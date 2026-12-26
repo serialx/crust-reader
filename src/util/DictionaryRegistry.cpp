@@ -4,10 +4,7 @@
 #include <Logging.h>
 #include <xp_ffi.h>
 
-#include <algorithm>
-
 #include "DictionaryIo.h"
-#include "StringUtils.h"
 
 namespace DictionaryRegistry {
 static_assert(MAX_NAME_BYTES == XP_DICTIONARY_REGISTRY_NAME_BYTES);
@@ -62,21 +59,5 @@ XpDictionaryRegistry services(Context& context) {
                 break;
             }
           }};
-}
-
-void discover(std::vector<DictionaryEntry>& out) {
-  out.clear();
-  out.reserve(8);
-  Context context;
-  context.output = &out;
-  const auto io = services(context);
-  xp_dictionary_registry(&io, nullptr, 0, true);
-  sortByName(out);
-}
-
-void sortByName(std::vector<DictionaryEntry>& out) {
-  std::sort(out.begin(), out.end(), [](const DictionaryEntry& a, const DictionaryEntry& b) {
-    return StringUtils::asciiCaseCmp(a.name.c_str(), b.name.c_str()) < 0;
-  });
 }
 }  // namespace DictionaryRegistry

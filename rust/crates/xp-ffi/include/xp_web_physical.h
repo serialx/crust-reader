@@ -22,7 +22,7 @@ bool xp_web_station_connected();
 void xp_web_wifi_awake();
 void xp_web_delay(uint32_t ms);
 void xp_web_transport_error(bool memory);
-bool xp_web_sample_back(XpUiInput* input, uint8_t homeAction);
+bool xp_web_sample_back(uint8_t homeAction);
 XpWebText xp_web_version();
 XpWebText xp_web_family();
 XpWebText xp_web_capabilities();

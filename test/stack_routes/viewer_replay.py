@@ -34,8 +34,8 @@ SERVICES = (READ, WRITE, LOG, DECODE + "target", DECODE + "progress")
 # JpegToFramebufferConverter.cpp (xp_native_page_jpeg). One entry gets every
 # pointer that its callers store in the same record.
 LOADERS = (
-    (f"<{DEVICE}Bitmap>::open", ("XP_VIEWER_PHYSICAL::{lambda()#3}",), "device.rs:"),
-    (DEVICE + "probe", (ANON + "fitImage(",), "device.rs:"),
+    (f"<{DEVICE}Bitmap>::open", ("XP_VIEWER_PHYSICAL::{lambda()#2}::_FUN()",), "device.rs:"),
+    (DEVICE + "probe", ("(anonymous namespace)::appRuntime()::{lambda()#1}::_FUN()",), "device.rs:"),
     # The viewer stores no reader (images.rs, viewer), so read uses the file.
     (WRITE, (STREAM,), "decode.rs:"),
     ("xp_book_jpeg", (JPEG + "operation", JPEG + "diagnostic", PROBE + "operation", PROBE + "diagnostic"),

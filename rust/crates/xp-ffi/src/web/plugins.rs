@@ -30,6 +30,7 @@ pub struct Plugins {
     pub(super) decode: unsafe extern "C" fn(Span, *mut u8, usize) -> i32,
     pub(super) store: unsafe extern "C" fn(*const c_char, *const u8, usize, i64) -> bool,
     pub(super) page: Asset,
+    #[cfg(not(target_os = "none"))]
     pub(super) diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span),
     pub(super) file_tag: unsafe extern "C" fn(*mut c_void, *mut c_char) -> i32,
 }
@@ -45,8 +46,15 @@ impl PluginRequest<'_> {
     fn r(&self) -> &Request<'_> {
         &self.t.r
     }
-    fn event(&self, event: u32, a: &[u8], b: &[u8]) {
-        unsafe { (self.p.diagnostic)(self.r().ctx, event, Span::new(a), Span::new(b)) }
+    fn event(&self, event: Plugin, a: &[u8], b: &[u8]) {
+        #[cfg(target_os = "none")]
+        {
+            crate::net_log::plugin(event, a, b);
+        }
+        #[cfg(not(target_os = "none"))]
+        unsafe {
+            (self.p.diagnostic)(self.r().ctx, event as u32, Span::new(a), Span::new(b))
+        }
     }
     fn json(&self, code: u16, body: &[u8]) {
         unsafe {
@@ -255,7 +263,7 @@ impl PluginRequest<'_> {
                 let plugin = self.r().arg_or(b"plugin\0", b"")?;
                 let path = self.t.get(Field::PluginPath);
                 if !component(plugin.bytes()) || !self.r().plugin_path(path) {
-                    self.event(0, c_bytes(plugin.bytes()), c_bytes(path));
+                    self.event(Plugin::Rejected, c_bytes(plugin.bytes()), c_bytes(path));
                     self.fail(s, 400, c"bad path");
                     return Ok(());
                 }
@@ -374,14 +382,14 @@ pub unsafe extern "C" fn xp_web_plugins(ctx: *mut c_void, plugins: *const Plugin
         3 => {
             if !r.disabled() {
                 r.r().page(&p.page);
-                r.event(1, b"", b"");
+                r.event(Plugin::Served, b"", b"");
             }
             Ok(())
         }
         _ => return,
     };
     if result.is_err() {
-        r.event(2, b"", b"");
+        r.event(Plugin::JsonOom, b"", b"");
         r.json(503, b"{\"error\":\"out of memory\"}");
     }
 }
@@ -413,4 +421,13 @@ pub unsafe extern "C" fn xp_web_plugin_upload(
     if r.upload(s, event, data).is_err() {
         r.fail(s, 503, c"out of memory");
     }
+}
+
+#[cfg(target_os = "none")]
+use crate::net_log::Plugin;
+#[cfg(not(target_os = "none"))]
+enum Plugin {
+    Rejected,
+    Served,
+    JsonOom,
 }

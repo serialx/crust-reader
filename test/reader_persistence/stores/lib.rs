@@ -16,8 +16,10 @@ mod i18n;
 mod dictionary {
     pub mod registry {
         pub enum Registry {}
-        pub unsafe fn xp_dictionary_registry(_: *const Registry, _: *const u8, _: usize, _: bool) -> bool {
-            panic!("unexpected dictionary scan")
+        impl Registry {
+            pub fn discover(&self) -> bool {
+                panic!("unexpected dictionary scan")
+            }
         }
     }
 }

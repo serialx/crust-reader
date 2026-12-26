@@ -11,9 +11,9 @@ inline XpUiReaderInputConfig inputConfig() {
           SETTINGS.showReaderMenu,          SETTINGS.backShortToFileBrowser};
 }
 
-inline bool gestureAllowsSwipe(const uint8_t gesture) { return xp_ui_reader_gesture(gesture) & 2; }
+inline bool gestureAllowsSwipe(const uint8_t gesture) { return gesture == 0 || gesture == 2; }
 
-inline bool gestureAllowsTap(const uint8_t gesture) { return xp_ui_reader_gesture(gesture) & 1; }
+inline bool gestureAllowsTap(const uint8_t gesture) { return gesture == 0 || gesture == 1 || gesture == 3; }
 
 struct PageTurnResult {
   bool prev;

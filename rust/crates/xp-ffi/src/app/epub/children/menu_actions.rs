@@ -103,7 +103,7 @@ impl Menu {
             value if value == menu::Effect::ToggleNight as u8 => {
                 let enabled = parent.settings(false).screen_inverted == 0;
                 unsafe {
-                    (parent.leaves.settings_inversion)(u8::from(enabled));
+                    parent.leaves.settings_inversion(u8::from(enabled));
                     parent.save_settings();
                 }
                 parent.request_update();
@@ -111,7 +111,7 @@ impl Menu {
             value if value == menu::Effect::ToggleBluetooth as u8 => {
                 let enabled = parent.settings(false).ble_enabled == 0;
                 unsafe {
-                    (parent.leaves.settings_ble_enabled)(u8::from(enabled));
+                    parent.leaves.settings_ble_enabled(u8::from(enabled));
                     if !enabled {
                         parent.leaves.radio_switch_off();
                     }

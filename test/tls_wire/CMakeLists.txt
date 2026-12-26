@@ -45,15 +45,16 @@ add_custom_command(OUTPUT ${callbacks}
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/extract.py ${callbacks}
   DEPENDS extract.py ${root}/test/notes/legacy/ClippingSync.cpp ${root}/test/web_wire/legacy/src/network/CrossPointWebServer.cpp)
 add_executable(probe Probe.cpp Crypto.cpp ${callbacks}
+  ${root}/test/net_diagnostics/http_host.cpp
   ${root}/lib/Epub/BookKey.cpp ${root}/lib/HttpHeader/HttpText.cpp
   ${root}/src/network/HttpDownloader.cpp ${root}/src/network/HttpTransfer.cpp
-  ${root}/lib/KOReaderSync/KOReaderSyncClient.cpp ${root}/lib/KOReaderSync/KOReaderCredentialStore.cpp
+  ${root}/lib/KOReaderSync/KOReaderSyncClient.cpp ../sync_credentials/protocol/Account.cpp
   ${root}/src/sync/SyncRequest.cpp ${root}/src/util/PluginHttpIo.cpp
   ${sdk}/network/Opds/src/OpdsImplicitAuth.cpp ${sdk}/network/Opds/src/OpdsLoginForm.cpp
   ${sdk}/network/Opds/src/OpdsSearchTemplate.cpp)
 target_compile_definitions(probe PRIVATE CROSSPOINT_VERSION="wire")
 target_compile_options(probe PRIVATE -Wno-deprecated-declarations)
-target_include_directories(probe PRIVATE host ${CMAKE_CURRENT_BINARY_DIR} ${sdk}/network/SecureNet/include
+target_include_directories(probe PRIVATE ../sync_credentials/protocol host ${CMAKE_CURRENT_BINARY_DIR} ${sdk}/network/SecureNet/include
   ${sdk}/network/Opds/include ../opds_client/native ${root}/src ${root}/lib/HttpHeader ${root}/lib/KOReaderSync
   ${root}/lib/Epub ../sync_golden/stubs ../plugin_policy/stubs)
 target_link_libraries(probe PRIVATE transport mbedcrypto xp_ffi_host)

@@ -21,3 +21,8 @@ target_link_libraries(DictionaryBandParity PRIVATE crosspoint_test_common)
 target_compile_options(DictionaryBandParity PRIVATE -UNDEBUG)
 add_test(NAME DictionaryBandParity COMMAND ${Python3_EXECUTABLE}
   ${REPO_ROOT}/test/dictionary_engine/public.py $<TARGET_FILE:DictionaryBandParity>)
+
+# The real vocabulary append needs the notes-test host feature, in its own target directory.
+add_test(NAME DictionaryNativeFreeze COMMAND ${Python3_EXECUTABLE}
+  ${REPO_ROOT}/test/native_freeze/freeze.py dict --build ${CMAKE_CURRENT_BINARY_DIR}/native-freeze)
+set_tests_properties(DictionaryNativeFreeze PROPERTIES PROCESSORS 3)

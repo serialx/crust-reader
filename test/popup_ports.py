@@ -5,14 +5,14 @@ ROOTS = {
     "S": "Runtime.sleep_enter",
     "N": "xp_native_restore_navigation",
     "G": "xp_settings_shell_theme_reload",
-    "Z": "xp_event_finished",
+    "Z": "xp_mode_scene_error",
 }
 STYLE = "_ZNK9BaseTheme16batteryFillStyle"
 SITES = {
     "G": (STYLE,),
     "N": ("_Z20restorePopupUnderlay",),
     "S": ("_ZN12SleepNetwork4joinEb",),
-    "Z": ("xp_event_finished",),
+    "Z": ("xp_mode_scene_error",),
 }
 
 

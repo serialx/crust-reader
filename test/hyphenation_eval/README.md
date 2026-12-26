@@ -43,3 +43,25 @@ The Rust full path requires `gzip` on PATH; the C++ host test links zlib and rea
 the archive directly. Neither affects firmware dependencies or behavior.
 `GoldenDump.cpp` is the original capture tool: build it with the archived C++
 implementation, not the Rust facade, when checking reference provenance.
+
+## Full table comparison
+
+Run `RUSTC_BOOTSTRAP=1 python3 test/hyphenation_eval/compare.py` with the
+repository Rust toolchain. This separate full test builds both readers against
+the same text predicates and checks ordered byte offsets and insertion flags
+with and without fallback. Two more builds plant wrong scores in a temporary
+copy of the production reader. Each must produce a mismatch.
+
+`frozen/` contains the reader and licensed Hypher tries from 4f91fe59b
+(see licenses/hyphenation.txt). Keep them fixed when changing the encoding.
+The SIZE-O inputs are the public hyphenation fixtures here, seeded pattern
+walks, and a sample of the local system dictionary (/usr/share/dict/words on
+macOS). Supply another local path with --dictionary. With no dictionary the
+test still covers fixtures, walks, every pattern and its prefixes and suffixes,
+and the 65,534-byte WordStore limit. No system dictionary is redistributed.
+
+The comparison also builds a reader with truncated and bit-flipped tables
+and checks that no breaks are emitted. It separately probes malformed data
+past the integrity check with overflow checking enabled.
+`python3 test/hyphenation_eval/generator_test.py` checks byte-for-byte
+regeneration of every table and rejection of malformed input.

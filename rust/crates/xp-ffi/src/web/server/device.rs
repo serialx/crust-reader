@@ -18,6 +18,7 @@ unsafe extern "C" {
     safe fn xp_web_api() -> i32;
     fn xp_web_rssi() -> i32;
     // SAFETY: WebPhysical reads free heap without a web session.
+    #[cfg(not(target_os = "none"))]
     safe fn xp_web_heap() -> i32;
     // SAFETY: WebPhysical returns a compile-time font flag.
     safe fn xp_web_vectors() -> bool;
@@ -30,7 +31,9 @@ unsafe extern "C" {
     fn xp_web_family_valid(family: *const c_char) -> bool;
     fn xp_web_family_create(root: *const c_char, family: *const c_char) -> bool;
     fn xp_web_family_remove(family: *const c_char, save: *mut bool) -> bool;
+    #[cfg(not(target_os = "none"))]
     fn xp_web_font_log(ctx: *mut c_void, event: u32, a: Span, b: Span, bytes: usize, valid: bool);
+    #[cfg(not(target_os = "none"))]
     fn xp_web_plugin_log(ctx: *mut c_void, event: u32, a: Span, b: Span);
     pub(super) fn xp_web_decode(text: Span, out: *mut u8, capacity: usize) -> i32;
     fn xp_web_plugins_new() -> *mut c_void;
@@ -133,6 +136,7 @@ fn fonts() -> fonts::Fonts {
         registry: xp_web_font_registry,
         install,
         page: asset(Page::Fonts),
+        #[cfg(not(target_os = "none"))]
         diagnostic: xp_web_font_log,
     }
 }
@@ -228,6 +232,7 @@ fn plugins() -> plugins::Plugins {
         decode: xp_web_decode,
         store,
         page: asset(Page::Runner),
+        #[cfg(not(target_os = "none"))]
         diagnostic: xp_web_plugin_log,
         file_tag,
     }
@@ -290,3 +295,6 @@ impl Context<'_> {
         self.app.plugin = state;
     }
 }
+
+#[cfg(target_os = "none")]
+use crate::net_log::xp_web_heap;

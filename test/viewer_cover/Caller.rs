@@ -10,7 +10,17 @@ include!("diagnostic.rs");
 use cover::{Cover, Error, Output};
 use images::{ViewerOutput, ViewerSize as Size};
 
+#[repr(C)]
+struct ScreenSize {
+    width: i32,
+    height: i32,
+}
+
 unsafe extern "C" {
+    safe fn geometry() -> ScreenSize;
+    safe fn mode() -> u8;
+    safe fn crop() -> u8;
+    safe fn set_mode(value: u8);
     safe fn bad(id: i32) -> bool;
     safe fn resident() -> bool;
     safe fn event(op: *const c_char, a: i32, b: i32);
@@ -480,13 +490,13 @@ impl Screen<'_> {
 include!("save.rs");
 
 #[no_mangle]
-extern "C" fn placement(size: &mut Size, cover: bool) {
-    *size = probe(b"/image.jpg\0", cover).unwrap();
-}
-#[no_mangle]
-pub unsafe extern "C" fn run_save(name: *const c_char, selection: u8) {
+unsafe extern "C" fn run_viewer(name: *const c_char, selection: u8, cover: bool, size: &mut Size) {
     // SAFETY: C++ owns the terminated path until this call returns.
     let path = Name(unsafe { CStr::from_ptr(name) });
+    if path.bytes() == b"fit" {
+        *size = probe(b"/image.jpg\0", cover).unwrap();
+        return;
+    }
     let screen = Screen {
         visit: UnsafeCell::new(Visit {
             path,

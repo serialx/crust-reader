@@ -2,7 +2,11 @@
 #include <CrossPointSettings.h>
 #include <DeviceSecret.h>
 #include <HalStorage.h>
+#ifdef STORE_LIVE
+#include "LiveSync.h"
+#else
 #include <KOReaderCredentialStore.h>
+#endif
 #include <sys/wait.h>
 #include <unistd.h>
 #include <xp_settings_table.h>
@@ -13,9 +17,14 @@
 #include <utility>
 
 #include "CrossPointState.h"
+#ifdef STORE_LIVE
+#include "../support/CredentialStores.h"
+extern "C" bool oracle_locked(uint32_t);
+#else
 #include "LcpPassphraseStore.h"
 #include "OpdsServerStore.h"
 #include "OpdsTokenStore.h"
+#endif
 #include "RecentBooksStore.h"
 #include "WifiCredentialStore.h"
 
@@ -175,10 +184,16 @@ void observe() {
     fields.push_back(KOREADER_STORE.getPassword());
     for (const auto& header : KOREADER_STORE.getCustomHeaders()) fields.push_back(header.value);
   } else if (store == "opds") {
+#ifdef STORE_LIVE
+    for (size_t i = 0; i < xp_servers_count(); ++i) {
+      for (auto f : {3, 5, 7}) fields.emplace_back(OPDS_STORE.field(i, f));
+    }
+#else
     for (const auto& row : OPDS_STORE.getServers()) {
       fields.push_back(row.password);
       for (const auto& header : row.customHeaders) fields.push_back(header.value);
     }
+#endif
   } else if (store == "tokens") {
     auto t = OPDS_TOKENS.get("fixture");
     fields = {t.accessToken, t.refreshToken, t.refreshUrl};
@@ -194,20 +209,33 @@ PersistableStoreBase& native() {
   if (store == "settings") return SETTINGS;
   if (store == "state") return APP_STATE;
   if (store == "ko") return KOREADER_STORE;
+#ifndef STORE_LIVE
   if (store == "opds") return OPDS_STORE;
   if (store == "tokens") return OPDS_TOKENS;
   if (store == "lcp") return LCP_PASSPHRASES;
+#endif
   std::exit(2);
 }
 void probe() {
   // The file thread is stopped in the SDK. A snapshot must finish
   // on the other thread before I/O resumes. alarm bounds a deadlock.
   std::thread reader([] {
+#ifdef STORE_LIVE
+    if (store == "opds" || store == "tokens" || store == "lcp") {
+      if (!oracle_locked(store == "opds"     ? XP_STOREKIND_OPDS
+                         : store == "tokens" ? XP_STOREKIND_TOKENS
+                                             : XP_STOREKIND_PASSPHRASES))
+        std::_Exit(3);
+      observe();
+      return;
+    }
+#else
+    if (store == "opds") (void)OPDS_STORE.getServer(0);
+#endif
     auto& mutex = native().*Access::mutex();
     if (mutex.try_lock()) std::_Exit(3);
     if (store == "settings") (void)SETTINGS.statusBarSpec();
     if (store == "state") (void)APP_STATE.readerView();
-    if (store == "opds") (void)OPDS_STORE.getServer(0);
     observe();
   });
   reader.join();
@@ -236,6 +264,11 @@ const OpdsTokens tokens{secret, "refresh", "endpoint"};
 const OpdsTokens removed{};
 string_view result(bool ok) { return ok ? "1" : "0"; }
 
+#ifdef STORE_LIVE
+string_view execute(string_view op);
+#include "Joint.h"
+#endif
+
 string_view execute(string_view op) {
   if (store == "secret" && op == "get") {
     uint8_t data[32];
@@ -245,6 +278,7 @@ string_view execute(string_view op) {
     return result(ok);
   }
 #ifdef STORE_LIVE
+  if (op == "blocked") return blocked();
   if (op == "ensure" && store == "device") return oracle_probe(StoreProbe::EnsureIdentity) == 1 ? "1" : "memory";
   if ((op == "reload" && store == "opds") || (op == "load" && store == "device")) {
     auto status = oracle_probe(op == "reload" ? StoreProbe::VisitServers : StoreProbe::LoadIdentity);
@@ -355,6 +389,9 @@ void scenario(const string& line) {
   std::istringstream input(line);
   string board, primary, backup, op;
   if (!(input >> board >> store >> primary >> backup >> op)) std::exit(2);
+#ifdef STORE_LIVE
+  if (store == "joint") return joint(input, primary, backup, op);
+#endif
   store_test::hasHome = board == "touch";
   if (board == "plugin")
     card::files["/plugins/fixture/plugin.js"] = "";

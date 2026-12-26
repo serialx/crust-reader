@@ -45,6 +45,7 @@ unsafe extern "C" {
     safe fn xp_web_usb_supported() -> bool;
     fn xp_prepare_join_network() -> bool;
     fn xp_web_font_released();
+    #[cfg(not(target_os = "none"))]
     fn xp_web_activity_log(message: *const core::ffi::c_char, value: u32);
 }
 
@@ -330,13 +331,13 @@ impl web::Effects for Run<'_> {
                 Now => return xp_web_ticks(),
                 Paint => app.request(false),
                 EnterResources => {
-                    xp_web_activity_log(c"Enter".as_ptr(), 0);
+                    activity_log(c"Enter", 0);
                     let _guard = app.render_lock();
                     crate::font_runtime::release(app.resources.font_owner.get().cast(), 1);
-                    xp_web_activity_log(c"SD caches released".as_ptr(), 0);
+                    activity_log(c"SD caches released", 0);
                 }
-                ExitLogStart => xp_web_activity_log(c"Exit".as_ptr(), 0),
-                ExitLogEnd => xp_web_activity_log(c"Exit complete".as_ptr(), 0),
+                ExitLogStart => activity_log(c"Exit", 0),
+                ExitLogEnd => activity_log(c"Exit complete", 0),
                 DnsStop => self.stop_dns(),
                 MdnsEnd => xp_web_mdns_end(),
                 PluginsRefresh => settings::section::refresh_plugins(),
@@ -346,7 +347,7 @@ impl web::Effects for Run<'_> {
                 Delay => (app.runtime.delay_ms)(value),
                 Restart => self.restart(false),
                 RestartJoin => self.restart(true),
-                LogMode => xp_web_activity_log(c"Mode".as_ptr(), value),
+                LogMode => activity_log(c"Mode", value),
                 Home => {
                     app.go_home(0, false);
                 }
@@ -354,7 +355,7 @@ impl web::Effects for Run<'_> {
                 SelectCalibre => self.push(create(true, false)),
                 WifiSta => xp_web_sta(),
                 SelectWifi => self.push(wifi::transfer(false)),
-                ApStartLog => xp_web_activity_log(c"Starting AP".as_ptr(), 0),
+                ApStartLog => activity_log(c"Starting AP", 0),
                 WifiAp => xp_web_ap(),
                 ApBegin => return xp_web_ap_begin().into(),
                 ApDetails => self.details(true),
@@ -369,7 +370,7 @@ impl web::Effects for Run<'_> {
                         self.owner.failure()
                     }
                 }
-                ApReadyLog => xp_web_activity_log(c"AP ready".as_ptr(), 0),
+                ApReadyLog => activity_log(c"AP ready", 0),
                 ServerBegin => {
                     self.release_fonts();
                     self.start()
@@ -382,8 +383,8 @@ impl web::Effects for Run<'_> {
                     settings::section::restore_ui_font(app);
                     self.io.fonts_released = false;
                 }
-                ServerReadyLog => xp_web_activity_log(c"Server started".as_ptr(), 0),
-                ServerErrorLog => xp_web_activity_log(c"Server start failed".as_ptr(), 0),
+                ServerReadyLog => activity_log(c"Server started", 0),
+                ServerErrorLog => activity_log(c"Server start failed", 0),
                 WifiRssi => return xp_web_rssi() as u32,
                 PluginDrain => crate::plugin::drain::after_join(),
                 DnsNext => {
@@ -411,11 +412,11 @@ impl web::Effects for Run<'_> {
                         .is_some_and(|s| s.cancelled())
                         .into()
                 }
-                LogGap => xp_web_activity_log(c"Pump gap".as_ptr(), value),
-                LogWifiLost => xp_web_activity_log(c"Wi-Fi lost".as_ptr(), value),
-                LogAbandon => xp_web_activity_log(c"Wi-Fi unavailable".as_ptr(), value),
-                LogRecovered => xp_web_activity_log(c"Wi-Fi recovered".as_ptr(), value),
-                LogWeak => xp_web_activity_log(c"Weak signal".as_ptr(), value),
+                LogGap => activity_log(c"Pump gap", value),
+                LogWifiLost => activity_log(c"Wi-Fi lost", value),
+                LogAbandon => activity_log(c"Wi-Fi unavailable", value),
+                LogRecovered => activity_log(c"Wi-Fi recovered", value),
+                LogWeak => activity_log(c"Weak signal", value),
                 OpdsActivity => {
                     if xp_web_radio_mode() != 0 {
                         (app.epub.wifi_disconnect)(0);
@@ -432,9 +433,9 @@ impl web::Effects for Run<'_> {
                         self.owner.failure();
                     }
                 }
-                LogWifiResult => xp_web_activity_log(c"Wi-Fi result".as_ptr(), value),
+                LogWifiResult => activity_log(c"Wi-Fi result", value),
                 UsbSupported => return xp_web_usb_supported().into(),
-                ApErrorLog => xp_web_activity_log(c"AP failed".as_ptr(), 0),
+                ApErrorLog => activity_log(c"AP failed", 0),
                 GiveWay => return self.give_way(value != 0).into(),
                 ClearConnection => self.owner.model.with(|m| m.network = Network::default()),
             }
@@ -529,10 +530,18 @@ impl calibre::Effects for Run<'_> {
                 }
                 ConnectedDetails => self.details(false),
                 SelectWifi => self.push(wifi::transfer(true)),
-                LogGap => xp_web_activity_log(c"Calibre pump gap".as_ptr(), value),
+                LogGap => activity_log(c"Calibre pump gap", value),
                 GiveWay => return self.give_way(false).into(),
             }
         }
         0
     }
+}
+
+#[cfg(target_os = "none")]
+use crate::net_log::activity as activity_log;
+#[cfg(not(target_os = "none"))]
+fn activity_log(message: &core::ffi::CStr, value: u32) {
+    // SAFETY: host observer consumes the literal synchronously.
+    unsafe { xp_web_activity_log(message.as_ptr(), value) }
 }

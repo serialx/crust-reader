@@ -1,6 +1,8 @@
 use std::{env, fs, path::PathBuf};
 
 fn main() {
+    // The CMake host suite alone links the frozen converter ABI.
+    println!("cargo:rustc-check-cfg=cfg(feature, values(\"picture-oracle\"))");
     let path = PathBuf::from("../../rust/crates/xp-ffi/src/page_render/images.rs");
     println!("cargo:rerun-if-changed={}", path.display());
     // The source is compiled verbatim apart from its module-doc marker.

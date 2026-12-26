@@ -24,6 +24,8 @@ once, so renderer getter counts remain part of the old oracle only. Each input
 runs three times. Wall and process CPU times cover the conversion including cache writes.
 `PictureHints` compares the edge loop from `legacy/ViewerHints.cpp` with the
 Rust page using a deterministic painter that can spill outside the hint area.
+Run `python3 test/image_golden/picture_matrix.py build/image-golden/picture_new`
+for all 51,024 frozen cases. Use `--workers 1` on a busy machine.
 
 `goldens.json.gz` records the C++ baseline at
 `5d6523086a696abac78a9816f13d0956ab5ff61c`, with 696 independently verified

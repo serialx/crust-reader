@@ -2,20 +2,23 @@
 import argparse
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import threading
+from tempfile import TemporaryDirectory
 
 import capture
 import fixtures
+import network_heap
 import opds_download
 
 CASES = ('first', 'pull', 'push', 'server-ahead', 'device-ahead', 'unauthorized',
          'server-error', 'truncated', 'bad-json', 'timeout', 'offline', 'sleep',
-         'notes', 'vocabulary', 'recover', 'login', 'signup', 'binary')
+         'notes', 'vocabulary', 'recover', 'login', 'signup', 'binary', 'edit')
 ERRORS = {'unauthorized': (401, b'{}'), 'server-error': (503, b'{}'),
           'truncated': (200, b'{"percentage":'), 'bad-json': (200, b'{!}')}
 AP = 'PICSimLabWifi'
@@ -94,7 +97,7 @@ def serve(port, case, calls):
         raise errors[0]
 
 
-def steps(case):
+def steps(case, heap=False):
     lines = ['ready', 'press:confirm', 'press:confirm', 'wait-log:Page render', 'wait-quiet:2']
 
     def menu(button, n):
@@ -105,7 +108,12 @@ def steps(case):
     def shot(name):
         lines.extend(['wait-quiet:2', 'shot:' + name, 'mark:' + name])
 
-    if case in ('login', 'signup'):
+    if case == 'edit':
+        lines = ['ready', 'press:up', 'press:confirm', *(['press:down'] * 5), 'press:confirm',
+                 'press:down', 'press:down', 'press:confirm', 'press:confirm', 'press:confirm']
+        shot('username')
+        lines.extend(['press:up', 'press:left', 'press:confirm'])
+    elif case in ('login', 'signup'):
         # Visit KOReader Settings, toggle document matching, then test the account.
         lines = ['ready', 'press:up', 'press:confirm', *(['press:down'] * 5), 'press:confirm',
                  'press:down', 'press:down', 'press:confirm', *(['press:down'] * 6), 'press:confirm']
@@ -144,6 +152,9 @@ def steps(case):
                 shot('missing')
                 lines.extend(['press:confirm', 'wait-log:Update progress response'])
     shot('end')
+    if heap:
+        lines.insert(1, 'heap:entry')
+        lines.append('heap:end')
     return lines
 
 
@@ -188,7 +199,7 @@ def book_card(cli, out, book):
     raise ValueError('Missing Oracle.epub on new card')
 
 
-def run(build, identity, out, case, port):
+def run(build, identity, out, case, port, heap=False):
     for key in ('cli', 'qemu'):
         if capture.sha(identity[key]) != identity[key + '_sha256']:
             raise ValueError(f'{key} identity mismatch')
@@ -216,30 +227,48 @@ def run(build, identity, out, case, port):
         (config / 'reading_sessions.jsonl').write_text(json.dumps(dict(doc='a'*32, start=1735700000,
                                                                       secs=60, tz=0)) + '\n')
     script = out / 'steps.txt'
-    script.write_text('\n'.join(steps(case)) + '\n')
+    script.write_text('\n'.join(steps(case, heap)) + '\n')
     cli = identity['cli']
     cmd = [cli, 'run', str(build), '--machine', 'x3', '--qemu', str(Path(identity['qemu']).parent),
            '--sleep', 'off', '--rtc', '2026-01-01T09:00:00', '--input-quiet', '200', '--timeout', '60',
            '--ready-timeout', '60', '--out', str(out / 'run'), '--script', str(script),
            '--qemu-arg=-trace', '--qemu-arg=uc8279_refresh', '--qemu-arg=-D', f'--qemu-arg={out / "panel.trace"}']
+    if heap:
+        cmd.append('--trace')
     if case in ('notes', 'vocabulary', 'recover'):
         cmd += ['--qemu-arg=-seed', '--qemu-arg=42']
     env = os.environ.copy()
     env.pop('X4NET', None)
-    if case not in ('offline', 'vocabulary', 'recover'):
+    online = case not in ('offline', 'vocabulary', 'recover', 'edit')
+    if online:
         cmd += ['--wifi', '--qemu-arg=-global', '--qemu-arg=esp32_wifi.access-points=on']
-        if case in ERRORS or case == 'server-ahead':
-            env['X4NET'] = f'-nic user,model=esp32_wifi,restrict=on,guestfwd=tcp:10.0.2.2:{port}-guest-http'
     book, _ = assets.pop(0)
     cmd += ['--sd', str(book_card(cli, out, book))]
     for path, dest in [(p, '/.crosspoint') for p in sorted(config.iterdir())] + assets:
         cmd.extend(['--put', f'{path}={dest}'])
     calls = []
-    with serve(port, case, calls), (out / 'log').open('w') as log:
+    with serve(port, case, calls), (out / 'log').open('w') as log, TemporaryDirectory(dir='/tmp') as temp:
+        if online:
+            # guest-http only accepts bodyless requests and waits for a complete reply.
+            target = 'guest-http'
+            if case not in ERRORS and case != 'server-ahead':
+                relay = Path(temp) / 'relay'
+                relay.write_text(f'#!/bin/sh\nexec nc 127.0.0.1 {port}\n')
+                relay.chmod(0o700)
+                target = f'cmd:{relay}'
+            env['X4NET'] = f'-nic user,model=esp32_wifi,restrict=on,guestfwd=tcp:10.0.2.2:{port}-{target}'
         result = subprocess.run(cmd, env=env, stdout=log, stderr=subprocess.STDOUT)
     capture.save(out / 'requests.json', calls)
     result.check_returncode()
+    if heap:
+        check_heap(out)
     return summarize(cli, out, case, calls)
+
+
+def check_heap(out):
+    reading = network_heap.read(out)
+    if not reading.peaks or [row[0] for row in reading.marks] != ['entry', 'end']:
+        raise ValueError('Missing heap observations')
 
 
 def summarize(cli, out, case, calls):
@@ -249,6 +278,10 @@ def summarize(cli, out, case, calls):
     modes = [re.sub(r' start_ns=\d+', '', m[0]) for line in (out / 'panel.trace').read_text().splitlines()
              if (m := re.search(r'uc8279_refresh .*', line))]
     files = card(cli, out / 'run/card.img', out / 'card')
+    if case == 'edit':
+        credentials = out / 'card' / str(list(files).index('/.crosspoint/koreader.json'))
+        if json.loads(credentials.read_text())['username'] == 'oracle':
+            raise ValueError('Username edit was not saved')
     if case in ('vocabulary', 'recover'):
         history = out / 'card' / str(list(files).index('/vocabulary.jsonl'))
         records = [json.loads(line) for line in history.read_text().splitlines()]
@@ -258,7 +291,7 @@ def summarize(cli, out, case, calls):
     evidence = dict(case=case, shots=shots, modes=modes, files=files, calls=calls)
     capture.save(out / 'result.json', evidence)
     verify(evidence, (out / 'run/log.txt').read_text(errors='replace'))
-    return json.loads((out / 'result.json').read_text())
+    return compared(out)
 
 
 def verify(result, log):
@@ -266,6 +299,9 @@ def verify(result, log):
     calls = result['calls']
     files = result['files']
     shots = result['shots']
+    expected_shots = [step[5:] for step in steps(case) if step.startswith('shot:')]
+    if list(shots) != expected_shots:
+        raise ValueError('Missing sync screenshot')
     if not result['modes'] or shots['end'][1] != len(result['modes']):
         raise ValueError('Missing panel refresh evidence')
     if 'Starting NTP' in log:
@@ -299,7 +335,7 @@ def verify(result, log):
     expected = {
         'first': [get, put], 'push': [get, put], 'pull': [get],
         'server-ahead': [get, get], 'device-ahead': [get, get, put],
-        'offline': [], 'vocabulary': [], 'recover': [],
+        'offline': [], 'vocabulary': [], 'recover': [], 'edit': [],
         'login': ['GET /users/auth'], 'signup': ['POST /users/create'],
         'sleep': [bookmarks, bookmarks, sessions, get, put],
         'binary': [get, put],
@@ -313,12 +349,101 @@ def verify(result, log):
         raise ValueError('Missing upload body')
     if case == 'notes' and json.loads(calls[1]['body'])['items'][0]['text'] != 'for':
         raise ValueError('Wrong clipping')
+    for status in {
+        'login': ['Auth response: 401'], 'signup': ['Create user response: 201'],
+        'first': ['Get progress response: 404', 'Update progress response: 200'],
+        'push': ['Update progress response: 200'], 'device-ahead': ['Update progress response: 200'],
+    }.get(case, []):
+        if status not in log:
+            raise ValueError('Missing ' + status)
     if case in ERRORS or case == 'timeout':
         code = -1 if case == 'timeout' else ERRORS[case][0]
         if f'Get progress response: {code}' not in log:
             raise ValueError(f'Missing progress status {code}')
     if case in ('bad-json', 'truncated') and 'JSON parse failed' not in log:
         raise ValueError('Bad progress was not rejected')
+
+
+# --rtc is 2026-01-01T09:00:00 UTC. Only events generated this boot use this window.
+RTC = 1767258000
+
+
+def checked_time(value, earliest, latest):
+    if type(value) is not int or not earliest <= value <= latest:
+        raise ValueError(f'Timestamp {value!r} outside [{earliest}, {latest}]')
+    return value
+
+
+def mask(text, field, value):
+    # Substitute a complete scalar in place. Re-encoding JSON would hide whitespace and order.
+    prefix = f'"{field}":'
+    token = prefix + json.dumps(value)
+    if text.count(prefix) != 1 or text.count(token) != 1:
+        raise ValueError('Expected one canonical ' + field)
+    return text.replace(token, prefix + 'null')
+
+
+def compared(out):
+    """Check raw card/upload relationships before writing a separate comparison record."""
+    result = json.loads((out / 'result.json').read_text())
+    case = result['case']
+    files = result['files']
+    calls = result['calls']
+
+    def read(path):
+        raw = (out / 'card' / str(list(files).index(path))).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != files[path]:
+            raise ValueError('Card digest mismatch for ' + path)
+        return raw
+
+    if case in ('vocabulary', 'recover', 'notes', 'sleep'):
+        rows = capture.records(out / 'run/run.jsonl')
+        end, = [r['guest_ms'] for r in rows if r.get('step') == 'mark' and r['name'] == 'end']
+        latest = RTC + end // 1000
+
+    if case in ('vocabulary', 'recover'):
+        path = '/vocabulary.jsonl'
+        lines = read(path).decode().splitlines(keepends=True)
+        entry = json.loads(lines[-1])
+        if not re.fullmatch('[0-9a-f]{32}', entry['id']):
+            raise ValueError('Invalid vocabulary ID')
+        stamp = checked_time(entry['timestamp'], RTC, latest)
+        lines[-1] = mask(mask(lines[-1], 'id', entry['id']), 'timestamp', stamp)
+        files[path] = hashlib.sha256(''.join(lines).encode()).hexdigest()
+
+    earliest = RTC
+    if case == 'notes':
+        path = '/.crosspoint/clippings/epub_3902228356.bin'
+        raw = bytearray(read(path))
+        # This single-entry v4 Oracle.epub file has a 51-byte header and eight u16 fields.
+        if raw[:3] != b'\x04\x01\x00' or not re.fullmatch(rb'[0-9a-f]{32}\x00', raw[92:125]):
+            raise ValueError('Invalid clipping ID or record')
+        body = calls[1]['body']
+        item, = json.loads(body)['items']
+        earliest = checked_time(item['created_at'], RTC, latest)
+        if item['id'] != raw[92:124].decode() or earliest != int.from_bytes(raw[67:71], 'little'):
+            raise ValueError('Clipping card and upload disagree')
+        raw[92:124] = bytes(32)
+        raw[67:71] = bytes(4)
+        files[path] = hashlib.sha256(raw).hexdigest()
+        calls[1]['body'] = mask(mask(body, 'id', item['id']), 'created_at', earliest)
+
+    if case in ('sleep', 'notes'):
+        upload, = [c for c in calls if c['path'] == '/api/v1/stats/sessions']
+        session = json.loads(read('/.crosspoint/reading_sessions.jsonl'))
+        batch = json.loads(upload['body'])
+        item, = batch['items']
+        start = session['start']
+        end = start + session['secs']
+        if (item['started_at'], item['ended_at'], item['seconds']) != (start, end, session['secs']):
+            raise ValueError('Session card and upload disagree')
+        if case == 'sleep':
+            earliest = checked_time(end, checked_time(start, RTC, latest), latest)
+        device = checked_time(batch['device_time'], earliest, latest)
+        upload['body'] = mask(upload['body'], 'device_time', device)
+
+    capture.save(out / 'compared.json', result)
+    return result
 
 
 def compare(reference, result):
@@ -334,8 +459,10 @@ if __name__ == '__main__':
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--case', required=True, choices=CASES)
     parser.add_argument('--port', type=int, required=True)
+    parser.add_argument('--heap', action='store_true', help='record allocation trace and heap marks for network_heap.py')
     parser.add_argument('--reference', type=Path, help='directory of a previous run with the same port')
     args = parser.parse_args()
-    result = run(args.build.resolve(), json.loads(args.emulator_identity.read_text()), args.out.resolve(), args.case, args.port)
+    result = run(args.build.resolve(), json.loads(args.emulator_identity.read_text()), args.out.resolve(),
+                 args.case, args.port, args.heap)
     if args.reference:
-        compare(json.loads((args.reference / 'result.json').read_text()), result)
+        compare(json.loads((args.reference / 'compared.json').read_text()), result)

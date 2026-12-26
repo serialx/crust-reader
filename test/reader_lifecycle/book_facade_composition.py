@@ -33,6 +33,7 @@ def compile_command(repo, out, source, binary, archive=None):
     from rust_host import rust_link_flags
     stubs = out / 'stubs'
     stubs.mkdir(exist_ok=True)
+    shutil.copy2(repo / 'test/epub_legacy/Epub.h', stubs / 'Epub.h')
     shutil.copy2(repo / 'lib/Txt/Txt.h', stubs / 'Txt.h')
     storage = (repo / 'test/book_io/epub-stubs/HalStorage.h').read_text()
     storage = storage.replace('size_t read(void* buffer, size_t count)', 'int read(void* buffer, size_t count)')
@@ -64,7 +65,7 @@ std::shared_ptr<Epub> testNativeBookReference(void* owner) {
 
 
 def facade_inputs(repo):
-    paths = ['test/epub_legacy/Epub.cpp', 'lib/Epub/Epub.h',
+    paths = ['test/epub_legacy/Epub.cpp', 'test/epub_legacy/Epub.h',
              'src/activities/reader/RustEpubResources.cpp', 'src/activities/RustAppResources.cpp',
              'test/reader_lifecycle/book_facade_composition.py',
              'test/reader_lifecycle/native_book_reference_fixture.inc',

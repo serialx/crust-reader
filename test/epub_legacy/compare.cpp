@@ -24,8 +24,14 @@ static void record(const char* format, ...) {
 #define LOG_INF(tag, ...) record(tag __VA_ARGS__)
 struct HalFile {
   explicit operator bool() const { return flags & 1; }
-  uint64_t fileSize64() const { return size; }
-  uint32_t modificationTime() const { return stamp; }
+  uint64_t fileSize64() const {
+    record("size");
+    return size;
+  }
+  uint32_t modificationTime() const {
+    record("stamp");
+    return stamp;
+  }
   ~HalFile() { record("close"); }
 };
 struct StorageFake {
@@ -72,7 +78,7 @@ struct Epub {
 
 extern "C" int compare(const char* path) {
   for (flags = 0; flags < 64; ++flags) {
-    for (auto bytes : {uint64_t{0}, uint64_t{12345}, UINT64_MAX}) {
+    for (auto bytes : {uint64_t{0}, uint64_t{12345}, uint64_t{0x100000002}, UINT64_MAX}) {
       size = bytes;
       stamp = static_cast<uint32_t>(bytes);
       bool before = false, after = true;

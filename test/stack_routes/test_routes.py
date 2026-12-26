@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import budgets
 import linked
+import wifi_suffix
 from epub_book import book_drops
 import popup_layer as popups
 import replay
@@ -17,6 +18,23 @@ from budgets import check, KEYBOARD, OVERRUN, replay_alias, replay_budgets
 import replay_owners as owners
 import resident_decode
 from replay_paths import TOAST_CAPTURE
+
+
+class WifiSuffix(unittest.TestCase):
+    def test_only_linked_entries_count(self):
+        entry = "xp_native_sd_file_open"
+        prefixes = {key: dict(frames=[dict(name=entry)]) for key in ("wifi", "wifi_measure")}
+        targets = ["HalStorage::openFontFile", "HalFile::fileSize"]
+        members = {target: [dict(frame=16)] for target in targets}
+        wifi_suffix.check_entry(prefixes, members, {entry: targets})
+        for target in targets:
+            stale = dict(members)
+            stale["HalStorage::openFileForRead"] = stale.pop(target)
+            with self.subTest(target=target), self.assertRaisesRegex(linked.ConfigError, target):
+                wifi_suffix.check_entry(prefixes, stale, {entry: targets})
+        for missing in ([], targets[:1], targets + ["indirect"]):
+            with self.assertRaisesRegex(linked.ConfigError, "font open and size"):
+                wifi_suffix.check_entry(prefixes, members, {entry: missing})
 
 
 class Toolchain(unittest.TestCase):

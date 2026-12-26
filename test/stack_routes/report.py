@@ -14,6 +14,7 @@ import open_routes
 import popup_layer as popups
 import replay
 import xtc_chapters
+import wifi_suffix
 from screen_stack import BASE as SCREEN_BASE
 
 out = Path(sys.argv[1])
@@ -123,15 +124,19 @@ for symbol in read(work / "rebind-proof.json").get("IDF exception stubs", {}):
     targets["__wrap_" + symbol] = targets.pop(symbol)
 prefixes = read(work / "wifi-prefixes.json")
 assert prefixes["elf_sha256"] == identity
+entries = {route["frames"][-1]["name"]: [] for route in prefixes["routes"].values()}
 members = {name: [] for name in wifi["definitions"]}
 with (work / "resolved-calls.jsonl").open() as stream:
     for line in stream:
         row = json.loads(line)
         name = row["name"]
+        if name in entries:
+            entries[name].extend(call["name"] for call in row["calls"])
         if name in members:
             members[name].append(
                 dict(frame=row["frame"], targets=Counter(call["name"] for call in row["calls"]))
             )
+wifi_suffix.check_entry(prefixes["routes"], wifi["definitions"], entries)
 assert members == wifi["definitions"], "Requalify the changed Wi-Fi physical suffix"
 for name, key, ceiling in [
     # Ruling 206. The resident Wi-Fi renderer holds the shaping callback

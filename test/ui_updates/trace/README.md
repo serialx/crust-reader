@@ -28,7 +28,10 @@ stream. The allocation counter is global to the process.
   with an `abort` event giving the request ID and site and exits with
   status 86. On J5H these requests use throwing new and the linked
   exception allocation wrapper calls abort. The host does not trigger
-  a panic or simulate a successful return or cleanup.
+  a panic or simulate a successful return or cleanup. The marked reason
+  and message describe the linked C3 abort path. Only the address in
+  the panic message is masked. The firmware disassembly establishes
+  which handler actually calls abort on the target.
 - Six negative controls change completed transcripts only. No test visits
   released memory. The production locks, current bank IDs and record
   identity guard every borrowed access in the fixture.

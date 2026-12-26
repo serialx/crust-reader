@@ -59,7 +59,8 @@ extern "C" void* acquire(size_t bytes, const char* kind, bool checked) {
     // The native vector/string sites have no failure result. Stop at
     // that request instead of unwinding C++ through a Rust frame.
     if (!checked) {
-      event("abort %u %s", id, kind);
+      // Classify the fatal edge. The caller PC belongs to this link.
+      event("abort %u %s PANIC (exception/abort) abort() was called at PC 0x... on core 0", id, kind);
       fflush(stdout);
       std::_Exit(86);
     }

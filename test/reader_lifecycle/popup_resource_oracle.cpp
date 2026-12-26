@@ -1,4 +1,5 @@
 #include <xp_epub_session.h>
+#include <xp_option_input.h>
 
 #include <algorithm>
 #include <array>

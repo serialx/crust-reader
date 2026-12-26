@@ -74,6 +74,7 @@ mod library_list;
 #[path = "library_list/tests.rs"]
 mod library_list;
 mod network_modes;
+mod options;
 mod popup;
 #[allow(dead_code)]
 mod presentation_source;

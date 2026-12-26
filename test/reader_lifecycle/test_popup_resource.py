@@ -14,9 +14,13 @@ from pathlib import Path
 import re
 import subprocess
 import tempfile
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT / 'test'))
+from rust_host import rust_link_flags
+
 POPUP = Path('src/components/OptionPopup.h')
 NATIVE = Path('src/activities/reader/RustEpubResources.cpp')
 
@@ -133,7 +137,7 @@ def run_case(output, name, popup, native, template, compiler, failure=None):
     binary = directory / 'oracle'
     command = [compiler, '-std=c++20', '-O0', '-g', '-UNDEBUG',
                '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
-               '-I', str(ROOT / 'rust/crates/xp-ffi/include'), str(source), '-o', str(binary)]
+               '-I', str(ROOT / 'rust/crates/xp-ffi/include'), str(source), *rust_link_flags(), '-o', str(binary)]
     built = subprocess.run(command, capture_output=True, text=True)
     (directory / 'compile.log').write_text(built.stdout + built.stderr)
     if built.returncode:

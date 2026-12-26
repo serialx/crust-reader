@@ -89,6 +89,8 @@ def main():
     writer = ROOT / "src/components/UITheme.cpp"
     if writer.exists() and "void UITheme::changeTheme(" in writer.read_text():
         def current(path):
+            if path == "components/OptionPopup.h":
+                return (ROOT / "test/dlg_legacy/OptionPopup.h").read_text()
             text = (ROOT / "src" / path).read_text()
             if path == "components/SimpleScreenPresentation.cpp" and "footerTheme" not in text:
                 return parent(path)

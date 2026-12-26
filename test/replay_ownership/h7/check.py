@@ -19,7 +19,7 @@ from test_popup_resource import definition, replace_once
 
 
 def extract(build):
-    header = (ROOT / "src/components/OptionPopup.h").read_text()
+    header = (ROOT / "test/dlg_legacy/OptionPopup.h").read_text()
     paint = (HERE.parent / "reference/OptionPaint.inc").read_text()
     copy = (HERE.parent / "reference/SavedOptionDialog.inc").read_text()
     widget = [definition(header, s) for s in (

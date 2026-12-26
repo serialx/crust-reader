@@ -126,6 +126,7 @@ popup_buttons = "  bool handleButtons(" + popup_source.split("  bool handleButto
 )[0]
 popup_buttons += "  void confirmSelection(" + popup_source.split("  void confirmSelection(", 1)[1].split("  void activate(", 1)[0]
 popup_harness = r"""
+#include <xp_option_input.h>
 #include <algorithm>
 #include <atomic>
 #include <cassert>

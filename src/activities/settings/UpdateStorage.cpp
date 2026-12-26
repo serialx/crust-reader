@@ -11,15 +11,6 @@
 extern "C" {
 void xp_update_station() { WiFi.mode(WIFI_STA); }
 void xp_update_restart() { ESP.restart(); }
-void xp_update_error(UpdateCanvas* c, const char* msg, const char* detail) {
-  c->errorMessage_.assign(msg).append(detail);
-}
-void xp_update_counts(const UpdateCanvas* c, uint8_t phase, int* rows, int* families) {
-  *families = c->familyCount();
-  *rows = phase == UpdateCanvas::GROUP_LIST    ? c->groupListItemCount()
-          : phase == UpdateCanvas::FAMILY_LIST ? c->listItemCount()
-                                               : 0;
-}
 void xp_update_check(UpdateCanvas* c, void* storage, XpReleaseCheck* job) { c->updater.prepareCheck(storage, job); }
 void xp_update_install(UpdateCanvas* c, void* storage, XpReleaseInstall* job, OtaUpdater::ProgressCallback progress,
                        void* owner) {
@@ -79,12 +70,6 @@ void xp_update_cache_close(void* storage, UpdateCanvas* c, uint32_t ok, uint32_t
 }
 }
 
-struct CatalogLoan {
-  char* strings;
-  UpdateCanvas::ManifestFile* files;
-  uint32_t* groups;
-  UpdateCanvas::ManifestFamily* families;
-};
 extern "C" {
 const char* xp_update_url() { return FONT_MANIFEST_URL; }
 bool xp_update_open_manifest(void* file, void* reader, XpJsonInput* input) {
@@ -100,41 +85,6 @@ void xp_update_close_manifest(void* file, void* reader) {
     static_cast<HalFile*>(file)->close();
   }
   Storage.remove("/fonts_manifest.tmp");
-}
-bool xp_update_allocate(UpdateCanvas* c, uint32_t bytes, uint32_t files, uint32_t groups, uint32_t families,
-                        CatalogLoan* loan) {
-  static_assert(sizeof(UpdateCanvas::ManifestFamily) == 28 && sizeof(UpdateCanvas::ManifestFile) == 12);
-  c->stringArena_ = makeUniqueNoThrow<char[]>(bytes);
-  c->files_ = makeUniqueNoThrow<UpdateCanvas::ManifestFile[]>(files);
-  if (!c->stringArena_ || !c->files_) return false;
-  c->scriptGroupLabels_.resize(groups);
-  c->families_.resize(families);
-  c->filteredIndices_.reserve(families);
-  loan->strings = c->stringArena_.get();
-  loan->files = c->files_.get();
-  loan->groups = c->scriptGroupLabels_.data();
-  loan->families = c->families_.data();
-  return true;
-}
-void xp_update_rows(UpdateCanvas* c) {
-  const size_t n = std::max(c->families_.size() + 2, c->scriptGroupLabels_.size() + 1);
-  c->rowLabels_.reserve(n);
-  c->rowItems_.reserve(n);
-  c->rowsDirty_ = true;
-}
-void xp_update_clear_rows(UpdateCanvas* c) { c->clearManifest(); }
-void xp_update_filter(UpdateCanvas* c, int group) {
-  c->buildFilteredIndices(group);
-  c->rowsDirty_ = true;
-}
-int xp_update_index(const UpdateCanvas* c, int row) { return c->familyIndexFromList(row); }
-bool xp_update_all_missing(const UpdateCanvas* c, int row) { return c->isDownloadAllRow(row); }
-bool xp_update_all_newer(const UpdateCanvas* c, int row) { return c->isUpdateAllRow(row); }
-int xp_update_visible(UpdateCanvas* c, size_t i) {
-  return i < c->filteredIndices_.size() ? c->filteredIndices_[i] : -1;
-}
-void xp_update_status(UpdateCanvas* c, int index, bool installed) {
-  c->setFamilyStatus(c->families_[index], installed, false);
 }
 bool xp_update_active(const char* name) {
   return strcasecmp(name, SETTINGS.uiFontFamilyName) == 0 || strcasecmp(name, SETTINGS.sdFontFamilyName) == 0;

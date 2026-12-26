@@ -7,14 +7,6 @@ use manifest::{Catalog, Family};
 use xp_ui::app::Services;
 extern "C" {
     fn xp_update_url() -> *const c_char;
-    fn xp_update_clear_rows(c: Raw);
-    fn xp_update_rows(c: Raw);
-    fn xp_update_filter(c: Raw, group: i32);
-    fn xp_update_index(c: Raw, row: i32) -> i32;
-    fn xp_update_all_missing(c: Raw, row: i32) -> bool;
-    fn xp_update_all_newer(c: Raw, row: i32) -> bool;
-    fn xp_update_visible(c: Raw, i: usize) -> i32;
-    fn xp_update_status(c: Raw, index: i32, installed: bool);
     fn xp_update_active(name: *const c_char) -> bool;
     fn xp_update_delete(name: *const c_char, changed: *mut bool) -> bool;
     fn xp_update_directory(root: *const c_char, name: *const c_char) -> bool;
@@ -88,7 +80,7 @@ impl Screen {
     fn fail(&self, msg: &CStr, detail: &CStr) {
         let _guard = self.app.render_lock();
         self.event(Event::FontError, 0, 0);
-        unsafe { xp_update_error(self.canvas, msg.as_ptr(), detail.as_ptr()) }
+        unsafe { (*self.canvas.cast::<Content>()).error.assign(msg, detail) }
     }
     pub(super) fn load_fonts(&self) {
         unsafe {
@@ -96,21 +88,21 @@ impl Screen {
             self.wait();
             self.release_caches();
             let cat = &mut *self.catalog.get();
-            xp_update_clear_rows(self.canvas);
+            self.clear_rows();
             *cat = Catalog::default();
             {
                 let _guard = self.app.render_lock();
                 self.refresh()
             }
             if let Err(msg) = self.fetch(cat) {
-                xp_update_clear_rows(self.canvas);
+                self.clear_rows();
                 *cat = Catalog::default();
                 self.fail(msg, c"");
                 return;
             }
             let _guard = self.lock();
             if cat.groups == 0 {
-                xp_update_filter(self.canvas, 0)
+                self.filter(0)
             }
             self.event(Event::Manifest, 1, (cat.groups != 0).into());
         }
@@ -132,9 +124,9 @@ impl Screen {
         }
         self.read_manifest(cat)?;
         let _guard = self.lock();
-        let loan = cat.loan;
         for i in 0..cat.count {
-            let f = &mut *loan.families.add(i);
+            let loan = &(*self.canvas.cast::<Content>()).catalogue;
+            let mut f = loan.families[i];
             let name = loan.name(f.name);
             f.installed = catalog::catalog(self.app.resources.font_owner.get().cast())
                 .families()
@@ -144,7 +136,7 @@ impl Screen {
                 continue;
             }
             for j in 0..f.count {
-                let file = *loan.files.add((f.start + j) as usize);
+                let file = manifest::File::read(&loan.files, f.start + j);
                 let mut path = [0; 128];
                 xp_update_filename(
                     root(name),
@@ -157,8 +149,12 @@ impl Screen {
                     break;
                 }
             }
+            (*self.canvas.cast::<Content>())
+                .catalogue
+                .families
+                .as_mut_slice()[i] = f;
         }
-        xp_update_rows(self.canvas);
+        (*self.canvas.cast::<Content>()).reserve_rows();
         Ok(())
     }
     pub(in crate::app) unsafe fn pump(&self, n: u32, total: u32) {
@@ -176,9 +172,35 @@ impl Screen {
             .set(self.model.with(|m| m.state.cancel_requested != 0));
         self.request(true)
     }
-    unsafe fn family(&self, index: i32) -> Option<Family> {
-        let cat = &*self.catalog.get();
-        ((index as usize) < cat.count).then(|| *cat.loan.families.add(index as usize))
+    // Only the loop changes the catalogue. A render can read it at the
+    // same time. Every mutation excludes the renderer with the resource lock.
+    pub(super) fn catalogue(&self) -> &Catalogue {
+        unsafe { &(*self.canvas.cast::<Content>()).catalogue }
+    }
+    fn clear_rows(&self) {
+        let _guard = self.lock();
+        unsafe { (*self.canvas.cast::<Content>()).clear() }
+    }
+    fn filter(&self, group: i32) {
+        let _guard = self.lock();
+        unsafe {
+            let data = &mut *self.canvas.cast::<Content>();
+            data.catalogue.filter(group);
+            data.dirty = true;
+        }
+    }
+    fn status(&self, index: i32, installed: bool) {
+        let _guard = self.lock();
+        unsafe {
+            let data = self.canvas.cast::<Content>();
+            let f = &mut (*data).catalogue.families.as_mut_slice()[index as usize];
+            f.installed = installed;
+            f.update = false;
+            (*data).dirty = true;
+        }
+    }
+    fn family(&self, index: i32) -> Option<Family> {
+        self.catalogue().families.get(index as usize).copied()
     }
     pub(super) fn activate(&self, row: i32) {
         unsafe {
@@ -189,20 +211,20 @@ impl Screen {
                         self.request(false)
                     } else {
                         self.model.with(|m| m.ready = false);
-                        xp_update_filter(self.canvas, row);
+                        self.filter(row);
                         self.event(Event::Group, 0, 0);
                     }
                     self.request(false);
                 }
                 font::FAMILIES => {
-                    if xp_update_visible(self.canvas, 0) < 0 {
+                    if self.catalogue().visible(0) < 0 {
                         return;
                     }
-                    let missing = xp_update_all_missing(self.canvas, row);
-                    if missing || xp_update_all_newer(self.canvas, row) {
+                    let missing = self.catalogue().download_all(row);
+                    if missing || self.catalogue().update_all(row) {
                         let items = || {
                             (0..)
-                                .map(|i| xp_update_visible(self.canvas, i))
+                                .map(|i| self.catalogue().visible(i))
                                 .take_while(|&i| i >= 0)
                                 .filter_map(|i| {
                                     let f = self.family(i)?;
@@ -226,13 +248,11 @@ impl Screen {
                         }
                         self.event(Event::FontDone, 0, 0);
                     } else {
-                        let index = xp_update_index(self.canvas, row);
+                        let index = self.catalogue().index(row);
                         let Some(f) = self.family(index) else { return };
                         if f.installed && !f.update {
-                            return self.confirm(
-                                STR_DELETE,
-                                (*self.catalog.get()).loan.name(f.name).to_bytes(),
-                            );
+                            return self
+                                .confirm(STR_DELETE, self.catalogue().name(f.name).to_bytes());
                         }
                         self.event(Event::FontBatch, f.count, 0);
                         self.download(index, f)
@@ -254,16 +274,18 @@ impl Screen {
     pub(super) fn delete(&self, cancelled: bool) {
         unsafe {
             if !cancelled {
-                let i = xp_update_index(self.canvas, self.model.with(|m| m.state.list.selected));
+                let i = self
+                    .catalogue()
+                    .index(self.model.with(|m| m.state.list.selected));
                 if let Some(f) = self.family(i) {
-                    let name = (*self.catalog.get()).loan.name(f.name);
+                    let name = self.catalogue().name(f.name);
                     self.suspend(name);
                     if delete_files(name) {
                         {
                             let _guard = self.app.render_lock();
                             self.refresh()
                         }
-                        xp_update_status(self.canvas, i, false);
+                        self.status(i, false);
                     } else {
                         self.fail(c"Failed to delete font", c"")
                     }
@@ -279,7 +301,7 @@ impl Screen {
         self.wait();
         self.release_caches();
         let cat = &mut *self.catalog.get();
-        let loan = cat.loan;
+        let loan = &(*self.canvas.cast::<Content>()).catalogue;
         let name = loan.name(f.name);
         self.suspend(name);
         if !font_heap() {
@@ -289,7 +311,7 @@ impl Screen {
             return self.fail(c"Failed to create font directory", c"");
         }
         for j in 0..f.count {
-            let file = *loan.files.add((f.start + j) as usize);
+            let file = manifest::File::read(&loan.files, f.start + j);
             self.event(Event::FontFile, file.size, 0);
             self.wait();
             let mut path = [0; 128];
@@ -321,7 +343,7 @@ impl Screen {
                 _ => c"Download failed: ",
             };
             delete_files(name);
-            xp_update_status(self.canvas, i, false);
+            self.status(i, false);
             if status == 3 {
                 if self.event(Event::FontAborted, 0, 0) == Action::Home as u8 {
                     self.app.go_home(0, false);
@@ -337,7 +359,7 @@ impl Screen {
             let _guard = self.app.render_lock();
             self.refresh()
         }
-        xp_update_status(self.canvas, i, true);
+        self.status(i, true);
         self.event(Event::FontDone, 0, 0);
     }
 }

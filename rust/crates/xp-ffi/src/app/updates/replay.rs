@@ -42,8 +42,7 @@ struct Chrome {
 #[allow(improper_ctypes)] // C++ keeps the record as words.
 extern "C" {
     fn xp_update_loan(canvas: Raw, bank: *mut Buffer, replay: bool) -> *mut Record;
-    fn xp_update_chrome(canvas: Raw, kind: i32, out: *mut Chrome);
-    fn xp_update_progress(canvas: Raw, scene: &SceneView, line_height: i32) -> progress::Metrics;
+    fn xp_update_progress(kind: u8, bar: *const Rect, line_height: i32) -> progress::Metrics;
 }
 
 struct Leaves {
@@ -52,11 +51,18 @@ struct Leaves {
 }
 impl Leaves {
     unsafe fn new(canvas: Raw, kind: i32) -> Self {
-        let mut chrome = MaybeUninit::uninit();
-        xp_update_chrome(canvas, kind, chrome.as_mut_ptr());
+        let data = &*canvas.cast::<Content>();
+        let mut chrome = data.chrome(kind as u8, data.selected);
+        crate::app::scene::list::leaves::xp_native_list_map_labels(
+            chrome.as_mut_ptr().add(2).cast(),
+        );
         Self {
             canvas,
-            chrome: chrome.assume_init(),
+            chrome: Chrome {
+                title: chrome[0],
+                subtitle: chrome[1],
+                footer: [chrome[2], chrome[3], chrome[4], chrome[5]],
+            },
         }
     }
 }
@@ -75,7 +81,7 @@ impl Describe for Leaves {
                 mapped: true,
             },
             PROGRESS => Leaf::Nothing,
-            handle => Leaf::label(xp_update_label(self.canvas, handle).cast())?,
+            handle => Leaf::label((*self.canvas.cast::<Content>()).text(handle).cast())?,
         })
     }
 }
@@ -125,7 +131,12 @@ pub(super) unsafe fn install(canvas: Raw, scene: &SceneView, previous: u32) -> O
     log_progress(commands, |message| {
         crate::app::epub::book_owner::log::with_tail(app.epub, 0, b"UI", message, &[]);
     });
-    let mut region = xp_update_progress(canvas, scene, line).region();
+    let kind = (*canvas.cast::<Content>()).painting.kind;
+    let mut region = if kind == CACHE {
+        Rect::default()
+    } else {
+        xp_update_progress(kind, bar(scene), line).region()
+    };
     if region.h != 0 && !list.progress(region, previous) {
         region.h = 0;
     }
@@ -166,8 +177,11 @@ unsafe extern "C" fn xp_update_replay(
     let _guard = Lock(canvas);
     let mut bank = MaybeUninit::<Buffer>::uninit();
     let record = xp_update_loan(canvas, bank.as_mut_ptr(), true);
+    if !record.is_null() && (*canvas.cast::<Content>()).painting.kind == FONTS {
+        (*canvas.cast::<Content>()).lend();
+    }
     let delivered = deliver(canvas, record, bank, visit, context, out, repeat);
-    xp_update_unlend(canvas);
+    (*canvas.cast::<Content>()).status = Default::default();
     delivered
 }
 

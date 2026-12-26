@@ -1,5 +1,11 @@
 //! The loop owns child results, service calls and navigation. RenderLock keeps
 //! the native canvas alive. Its recursive resource lock precedes the model lock.
+mod bank;
+mod buffers;
+mod catalogue;
+mod content;
+use catalogue::Catalogue;
+use content::Content;
 mod flow;
 mod fonts;
 mod jobs;
@@ -27,15 +33,13 @@ use xp_ui::{
 };
 type Raw = *mut c_void;
 extern "C" {
-    fn xp_update_canvas(name: *const c_char, labels: *const *const c_char) -> Raw;
-    fn xp_update_release(c: Raw);
+    fn xp_update_canvas(name: *const c_char, bytes: usize) -> Raw;
+    fn xp_update_release(c: Raw, finalize: bool);
     fn xp_update_lock(c: Raw);
     fn xp_update_unlock(c: Raw);
     fn xp_update_detach(c: Raw);
     fn xp_update_station();
     fn xp_update_restart();
-    fn xp_update_error(c: Raw, msg: *const c_char, detail: *const c_char);
-    fn xp_update_counts(c: Raw, phase: u8, rows: *mut i32, families: *mut i32);
 }
 struct Lock(Raw);
 impl Drop for Lock {
@@ -88,12 +92,16 @@ pub(super) fn create(app: &'static App, launch: Launch) -> Option<Owner> {
 #[inline(never)]
 fn make(app: &'static App, kind: Kind, recovery: bool, fixture: Option<u8>) -> Option<Owner> {
     let host = settings::NativeHost { app };
-    let labels = labels::IDS.map(|id| host.translate(id).as_ptr());
+
     unsafe {
-        let canvas = xp_update_canvas(name(kind).as_ptr(), labels.as_ptr());
+        let canvas = xp_update_canvas(name(kind).as_ptr(), mem::size_of::<Content>());
         if canvas.is_null() {
             return None;
         }
+        // The native canvas reserves its aligned prefix until release.
+        canvas.cast::<Content>().write(Content::new(
+            labels::IDS.map(|id| host.translate(id).as_ptr()),
+        ));
         let mut state = State::new(kind as u8, recovery.into());
         if let Some(phase) = fixture {
             state.phase = phase;
@@ -112,8 +120,16 @@ fn make(app: &'static App, kind: Kind, recovery: bool, fixture: Option<u8>) -> O
                 extern "C" {
                     fn xp_update_fixture_data(c: Raw, kind: u8, phase: u8) -> bool;
                 }
-                if !xp_update_fixture_data(canvas, kind as u8, phase) {
-                    xp_update_release(canvas);
+                if !xp_update_fixture_data(canvas, kind as u8, phase)
+                    || !(*canvas.cast::<Content>()).fixture(
+                        kind,
+                        phase,
+                        host.translate(STR_FIRMWARE_WRONG_DEVICE),
+                    )
+                {
+                    xp_update_release(canvas, false);
+                    ptr::drop_in_place(canvas.cast::<Content>());
+                    xp_update_release(canvas, true);
                     return None;
                 }
             }
@@ -136,7 +152,9 @@ fn make(app: &'static App, kind: Kind, recovery: bool, fixture: Option<u8>) -> O
             });
         });
         if owner.is_none() {
-            xp_update_release(canvas)
+            xp_update_release(canvas, false);
+            ptr::drop_in_place(canvas.cast::<Content>());
+            xp_update_release(canvas, true)
         }
         owner
     }
@@ -163,7 +181,11 @@ pub extern "C" fn xp_app_update_fixture(raw: u8, phase: u8) {
 }
 impl Drop for Screen {
     fn drop(&mut self) {
-        unsafe { xp_update_release(self.canvas) }
+        unsafe {
+            xp_update_release(self.canvas, false);
+            ptr::drop_in_place(self.canvas.cast::<Content>());
+            xp_update_release(self.canvas, true)
+        }
     }
 }
 impl Screen {
@@ -224,11 +246,9 @@ impl Screen {
     fn error(&self, id: Option<u16>) {
         let _guard = self.lock();
         unsafe {
-            xp_update_error(
-                self.canvas,
-                id.map_or(c"", |n| self.translate(n)).as_ptr(),
-                c"".as_ptr(),
-            )
+            (*self.canvas.cast::<Content>())
+                .error
+                .assign(id.map_or(c"", |n| self.translate(n)), c"");
         }
     }
     fn confirm(&self, id: u16, name: &[u8]) {
@@ -287,18 +307,14 @@ impl Session for Screen {
         if self.fixture {
             return;
         }
-        let (mut rows, mut families) = (0, 0);
-        {
+        let (rows, families) = {
             let _guard = self.lock();
-            unsafe {
-                xp_update_counts(
-                    self.canvas,
-                    self.model.with(|m| m.state.phase),
-                    &mut rows,
-                    &mut families,
-                )
-            }
-        }
+            let c = self.catalogue();
+            (
+                c.rows(self.model.with(|m| m.state.phase)),
+                c.families.len() as i32,
+            )
+        };
         let mut input = Input::default();
         unsafe { self.app.epub.input_snapshot(&mut input) }
         self.dispatch(input, rows, families)
@@ -345,3 +361,6 @@ impl super::ControlScreen for Screen {
         super::session_name::Screen::Update(name(self.kind))
     }
 }
+
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(mem::size_of::<Content>() <= 536 && mem::align_of::<Content>() <= 4);

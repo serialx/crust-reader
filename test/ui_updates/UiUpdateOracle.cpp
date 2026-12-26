@@ -8,26 +8,14 @@
 
 #include "activities/settings/UpdateCanvas.h"
 
-extern "C" void xp_app_update_fixture(uint8_t kind, uint8_t phase);
+extern "C" void xp_app_update_fixture(uint8_t kind, uint8_t);
 // This loan is initialized before the Rust owner is published. Fixtures
 // bypass enter/input/exit services, including every flash and network job.
-extern "C" bool xp_update_fixture_data(UpdateCanvas* c, uint8_t kind, uint8_t phase) {
+extern "C" bool xp_update_fixture_data(UpdateCanvas* c, uint8_t kind, uint8_t) {
   if (kind == XP_UI_UPDATE_OTA) c->latest = "9.9.9";
-  if (kind == XP_UI_UPDATE_SD || (kind == XP_UI_UPDATE_OTA && phase == 5))
-    c->errorMessage_ = tr(STR_FIRMWARE_WRONG_DEVICE);
   if (kind == XP_UI_UPDATE_CACHE) {
     c->clearedCount = 5;
     c->failedCount = 2;
-  }
-  if (kind == XP_UI_UPDATE_FONTS) {
-    constexpr char strings[] = "\0Fixture family\0A synthetic font family description\0Latin\0";
-    c->stringArena_ = makeUniqueNoThrow<char[]>(sizeof(strings));
-    if (!c->stringArena_) return false;
-    memcpy(c->stringArena_.get(), strings, sizeof(strings));
-    c->families_ = {{1, 16, 0, 2, 2048, 1, false, false}, {1, 16, 0, 2, 2048, 1, true, false}};
-    c->scriptGroupLabels_ = {52};
-    c->filteredIndices_ = {0, 1};
-    c->errorMessage_ = "Fixture transfer error";
   }
   return true;
 }

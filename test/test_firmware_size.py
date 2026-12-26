@@ -1,7 +1,10 @@
 """Small linked RV32 fixtures exercise the same binutils as a real comparison."""
 
+from contextlib import redirect_stdout
+import hashlib
 import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -12,6 +15,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import firmware_size as meter
 import relink_rust
+with redirect_stdout(None):
+    from git_branch import loaded_digest, seal_image
 
 
 class SizeTest(unittest.TestCase):
@@ -20,12 +25,14 @@ class SizeTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
 
-    def run_meter(self, *args, status=0):
+    def run_meter(self, *args, status=0, error=None):
         result = subprocess.run([sys.executable, meter.__file__, *args], capture_output=True, text=True)
         self.assertEqual(result.returncode, status, result.stderr)
+        if error:
+            self.assertIn(error, result.stderr)
         return result.stdout
 
-    def build(self, label, distance=256, function=False, data=False, constant=1):
+    def build(self, label, distance=256, function=False, data=False, constant=1, check=False):
         prefix = meter.tool_prefix()
         assembly = f"""
         .text
@@ -73,7 +80,62 @@ table:      .fill 44,1,77
                         "test.o", "-o", label + ".elf"], cwd=self.root, check=True)
         subprocess.run([prefix + "objcopy", "-O", "binary", label + ".elf", label + ".bin"],
                        cwd=self.root, check=True)
-        return self.root / (label + ".elf")
+        elf = self.root / (label + ".elf")
+        binary = elf.with_suffix(".bin")
+        # One ESP segment with an application descriptor and the linked bytes.
+        image = bytearray(32 + 256) + binary.read_bytes()
+        image[:2] = b"\xe9\x01"
+        image[23] = 1
+        struct.pack_into("<II", image, 24, 0x3C000020, len(image) - 32)
+        image[32:36] = bytes.fromhex("3254cdab")
+        if check:
+            image[80:112] = b"crust-check".ljust(32, b"\0")
+            with elf.open("rb") as stream:
+                image[176:208] = loaded_digest(stream)
+        else:
+            image[176:208] = hashlib.sha256(elf.read_bytes()).digest()
+        image.extend(bytes(16))
+        binary.write_bytes(seal_image(image))
+        return elf
+
+    def test_check_pair_ignores_non_loaded_bytes(self):
+        base = self.build("base", check=True)
+        head = self.build("head", check=True)
+        with head.open("ab") as stream:
+            stream.write(b"debug-only change")
+        report = json.loads(self.run_meter("compare", base, head, "--json"))
+        self.assertEqual(report["raw"], 0)
+
+    def test_changed_loaded_byte(self):
+        elf = self.build("changed", check=True)
+        text = meter.sections(meter.tool_prefix(), elf)[0][".flash.text"]
+        data = bytearray(elf.read_bytes())
+        data[text.offset] ^= 1
+        elf.write_bytes(data)
+        self.run_meter("compare", elf, elf, status=2, error="different ELF digest")
+
+    def test_swapped_check_image(self):
+        elf = self.build("base", check=True)
+        other = self.build("other", check=True, constant=2)
+        elf.with_suffix(".bin").write_bytes(other.with_suffix(".bin").read_bytes())
+        self.run_meter("compare", elf, elf, status=2, error="different ELF digest")
+
+    def test_ordinary_requires_whole_elf(self):
+        elf = self.build("ordinary")
+        self.run_meter("compare", elf, elf)
+        with elf.open("ab") as stream:
+            stream.write(b"debug-only change")
+        self.run_meter("compare", elf, elf, status=2, error="different ELF digest")
+
+    def test_corrupt_image_seal(self):
+        for check in (False, True):
+            with self.subTest(check=check):
+                elf = self.build("bad-seal", check=check)
+                binary = elf.with_suffix(".bin")
+                image = bytearray(binary.read_bytes())
+                image[288] ^= 1
+                binary.write_bytes(image)
+                self.run_meter("compare", elf, elf, status=2, error="invalid ESP image seal")
 
     def test_distance_alignment_and_combination(self):
         base = self.build("base")

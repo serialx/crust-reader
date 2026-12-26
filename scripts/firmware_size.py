@@ -4,13 +4,16 @@
 import argparse
 from bisect import bisect_right
 from collections import Counter, defaultdict
+from contextlib import redirect_stdout
 from dataclasses import dataclass, field
 import hashlib
+from io import BytesIO
 import json
 import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -233,13 +236,33 @@ def position_delta(old, new):
     return total
 
 
-def inspect(elf, prefix):
-    binary = elf.with_suffix(".bin")
-    data = elf.read_bytes()
-    with binary.open("rb") as stream:
-        header = stream.read(0xd0)
-    if header.startswith(b"\xe9") and header[0xb0:] != hashlib.sha256(data).digest():
+def verify_image(binary, data):
+    # Outside SCons git_branch prints a validation banner. Keep JSON clean.
+    with redirect_stdout(None):
+        from git_branch import loaded_digest, seal_image
+
+    image = binary.read_bytes()
+    if (image[:1] != b"\xe9" or image[32:36] != bytes.fromhex("3254cdab")
+            or seal_image(image) != image):
+        raise ValueError(f"{binary} has an invalid ESP image seal")
+    # esp_app_desc_t starts at 32. project_name is at +48, app_elf_sha256 at +144.
+    if image[80:112] == b"crust-check".ljust(32, b"\0"):
+        from elftools.common.exceptions import ELFError
+
+        try:
+            digest = loaded_digest(BytesIO(data))
+        except ELFError as error:
+            raise ValueError(f"invalid check ELF: {error}") from error
+    else:
+        digest = hashlib.sha256(data).digest()
+    if image[176:208] != digest:
         raise ValueError(f"{binary} has a different ELF digest")
+    return len(image)
+
+
+def inspect(elf, prefix):
+    data = elf.read_bytes()
+    image = verify_image(elf.with_suffix(".bin"), data)
     loaded, ram = sections(prefix, elf)
     entries, heap = symbols(prefix, elf, loaded)
     ranges = map_ranges(elf.with_suffix(".map"), loaded)
@@ -279,9 +302,6 @@ def inspect(elf, prefix):
                     body = body[:pc-start] + token + body[pc-start+width:]
                     row.calls[dest, tail].append(width)
             row.hashes[hashlib.sha256(body).digest()] += 1
-    image = binary.stat().st_size
-    if not image:
-        raise ValueError(f"empty image: {binary}")
     stats = dict(image=image, ram=ram, static_ram=sum(ram.values()), heap_start=heap,
                  fill=padding, framing=image - sum(section.size for section in loaded.values()))
     return stats, rows
@@ -360,7 +380,7 @@ def main():
             print(json.dumps(result, indent=2))
         else:
             print_report(result)
-    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+    except (ImportError, OSError, ValueError, struct.error, subprocess.CalledProcessError) as error:
         parser.error(str(error))
     return 0
 

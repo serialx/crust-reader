@@ -3,6 +3,7 @@
 #include <xp_http_transfer.h>
 #include <xp_web_physical.h>
 
+#include <cstdio>
 #include <sstream>
 #include <vector>
 
@@ -124,10 +125,12 @@ bool hal_web_copy_file(int fd, const char* path) {
   return hal_web_send(fd, reinterpret_cast<const uint8_t*>(b.data()), b.size(), 0) == static_cast<int>(b.size());
 }
 void xp_web_sha1(XpWebText k, XpWebText g, uint8_t* out) { digest(k.data, k.len, g.data, g.len, out); }
-size_t xp_web_ip(bool ap, uint8_t* output) {
-  auto ip = ap ? WiFi.softAPIP() : WiFi.localIP();
-  strcpy(reinterpret_cast<char*>(output), ip.address);
-  return strlen(ip.address);
+uint32_t xp_web_address(bool ap) {
+  const auto ip = ap ? WiFi.softAPIP() : WiFi.localIP();
+  uint32_t address;
+  auto* bytes = reinterpret_cast<unsigned char*>(&address);
+  assert(std::sscanf(ip.address, "%hhu.%hhu.%hhu.%hhu", bytes, bytes + 1, bytes + 2, bytes + 3) == 4);
+  return address;
 }
 bool xp_web_family_remove(const char*, bool*) { std::abort(); }
 void* xp_web_plugins_new() { return new std::string; }

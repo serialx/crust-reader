@@ -34,6 +34,21 @@ mod settings_rows;
 #[path = "web/status.rs"]
 mod status;
 extern crate alloc;
+
+// SAFETY: Samples the selected live interface once. The four address bytes
+// travel in network order in the native word, with no pointer or retained loan.
+unsafe extern "C" {
+    safe fn xp_web_address(ap: bool) -> u32;
+}
+
+pub(crate) fn station_address() -> u32 {
+    xp_web_address(false)
+}
+
+pub(crate) fn address(ap: bool, output: &mut [u8]) -> usize {
+    xp_ui::network::ipv4(xp_web_address(ap), output)
+}
+
 // Web file-route policy; synchronous transport and HAL leaves are supplied by C++.
 use crate::system_items::hidden_name as hidden;
 use alloc::vec::Vec;

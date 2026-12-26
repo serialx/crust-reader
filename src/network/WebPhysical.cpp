@@ -33,13 +33,11 @@
 
 #include "CrossPointSettings.h"
 #include "FontInstaller.h"
-#include "MappedInputManager.h"
 #include "ReaderFontSizes.h"
 #include "SdCardFontSystem.h"
 #include "util/FirmwareIdentity.h"
 #include "util/PluginHttp.h"
 #include "util/TaskWatchdog.h"
-extern MappedInputManager mappedInputManager;
 
 namespace {
 XpWebText span(const std::string& value) { return {reinterpret_cast<const uint8_t*>(value.data()), value.size()}; }
@@ -76,7 +74,6 @@ static XpWebFetchResult single(Tls& b, const char* method, XpWebText body, const
 
 struct CryptoBuffers {
   std::optional<freeink::content::WolfsslCrypto> crypto;
-  std::unique_ptr<uint8_t[]> buffers[4];
   std::vector<uint8_t> first, second;
   std::string password;
   String encoded;
@@ -98,9 +95,9 @@ void xp_web_sha1(XpWebText key, XpWebText guid, uint8_t* out) {
   wc_ShaHash(input, sizeof(input), out);
 }
 const char* xp_web_hostname() { return WiFi.getHostname(); }
-size_t xp_web_ip(bool ap, uint8_t* output) {
-  const auto ip = ap ? WiFi.softAPIP() : WiFi.localIP();
-  return snprintf(reinterpret_cast<char*>(output), 16, "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+uint32_t xp_web_address(bool ap) {
+  // Both SDK methods return an IPv4 address backed by ip.ip.addr.
+  return ap ? WiFi.softAPIP() : WiFi.localIP();
 }
 uint32_t xp_web_radio_mode() { return WiFi.getMode(); }
 bool xp_web_station_connected() { return WiFi.status() == WL_CONNECTED; }
@@ -109,9 +106,6 @@ void xp_web_wifi_awake() {
   WiFi.setAutoReconnect(true);
 }
 void xp_web_delay(uint32_t ms) { delay(ms); }
-bool xp_web_sample_back(uint8_t homeAction) {
-  return mappedInputManager.wasHomeGesture(static_cast<HomeButtonAction>(homeAction));
-}
 XpWebText xp_web_version() { return view(CROSSPOINT_VERSION); }
 XpWebText xp_web_family() { return view(firmwareidentity::FAMILY); }
 XpWebText xp_web_capabilities() { return view(firmwareidentity::PLUGIN_CAPABILITIES); }
@@ -227,55 +221,50 @@ bool xp_web_relay_stream(void* ctx, uint8_t minor, XpRelaySink* sink, XpRelayPus
   return complete;
 }
 void xp_web_crypto_init(void* ctx) { cryptBuffers(ctx).crypto.emplace(); }
-uint8_t* xp_web_crypto_buffer(void* ctx, uint32_t slot, size_t n) {
-  auto& buffer = cryptBuffers(ctx).buffers[slot];
-  buffer = makeUniqueNoThrow<uint8_t[]>(n);
-  return buffer.get();
+uint8_t* xp_web_bytes_new(size_t n) { return makeUniqueNoThrow<uint8_t[]>(n).release(); }
+void xp_web_bytes_delete(uint8_t* p) { delete[] p; }
+void xp_web_random(void* ctx, uint8_t* out, size_t len) { cryptBuffers(ctx).crypto->randomBytes(out, len); }
+void xp_web_hash(void* ctx, bool sha1, XpWebText data, uint8_t* out) {
+  auto& c = *cryptBuffers(ctx).crypto;
+  if (sha1)
+    c.sha1(data.data, data.len, out);
+  else
+    c.sha256(data.data, data.len, out);
 }
-ptrdiff_t xp_web_crypto_call(void* ctx, uint32_t operation, XpWebText a, XpWebText b, XpWebText data, uint8_t* out,
-                             size_t capacity) {
+int32_t xp_web_encrypt(XpWebText key, XpWebText iv, uint8_t* out, size_t len) {
+  auto aes = makeUniqueNoThrow<Aes>();
+  if (!out || !aes) return -2;
+  return wc_AesSetKey(aes.get(), key.data, 16, iv.data, AES_ENCRYPTION) == 0 &&
+                 wc_AesCbcEncrypt(aes.get(), out, out, len) == 0
+             ? 1
+             : -1;
+}
+bool xp_web_decrypt(void* ctx, XpWebText key, XpWebText iv, XpWebText data, uint8_t* out) {
+  return cryptBuffers(ctx).crypto->aes128CbcDecrypt(key.data, iv.data, data.data, data.len, out);
+}
+ptrdiff_t xp_web_private(void* ctx, XpWebText key, XpWebText data, uint8_t* out) {
+  return cryptBuffers(ctx).crypto->rsaPrivateRaw(key.data, key.len, data.data, data.len, out, 512);
+}
+bool xp_web_generate(void* ctx) {
   auto& bridge = cryptBuffers(ctx);
-  auto& c = *bridge.crypto;
-  switch (static_cast<XpWebCryptoOp>(operation)) {
-    case XP_WEB_RANDOM:
-      c.randomBytes(out, capacity);
-      return 1;
-    case XP_WEB_SHA1:
-      c.sha1(data.data, data.len, out);
-      return 1;
-    case XP_WEB_SHA256:
-      c.sha256(data.data, data.len, out);
-      return 1;
-    case XP_WEB_AES_ENCRYPT: {
-      auto aes = makeUniqueNoThrow<Aes>();
-      if (!out || !aes) return -2;
-      return wc_AesSetKey(aes.get(), a.data, 16, b.data, AES_ENCRYPTION) == 0 &&
-                     wc_AesCbcEncrypt(aes.get(), out, out, capacity) == 0
-                 ? 1
-                 : -1;
-    }
-    case XP_WEB_AES_DECRYPT:
-      return c.aes128CbcDecrypt(a.data, b.data, data.data, data.len, out) ? 1 : -1;
-    case XP_WEB_RSA_PRIVATE:
-      return c.rsaPrivateRaw(a.data, a.len, data.data, data.len, out, capacity);
-    case XP_WEB_RSA_GENERATE: {
-      freeink::content::RsaKeyPairDer key;
-      const bool ok = c.rsaGenerate(&key);
-      bridge.first = std::move(key.spki);
-      bridge.second = std::move(key.pkcs8);
-      return ok ? 1 : -1;
-    }
-    case XP_WEB_RSA_PUBLIC: {
-      size_t size = 0;
-      return c.rsaPublicEncrypt(a.data, a.len, data.data, data.len, out, capacity, &size) ? static_cast<ptrdiff_t>(size)
-                                                                                          : -1;
-    }
-    case XP_WEB_RSA_SIGN:
-      return c.rsaPrivateSignRaw(a.data, a.len, data.data, out) ? 1 : -1;
-    case XP_WEB_PKCS12:
-      return c.pkcs12Extract(data.data, data.len, bridge.password, &bridge.first, &bridge.second) ? 1 : -1;
-  }
-  return -1;
+  freeink::content::RsaKeyPairDer key;
+  const bool ok = bridge.crypto->rsaGenerate(&key);
+  bridge.first = std::move(key.spki);
+  bridge.second = std::move(key.pkcs8);
+  return ok;
+}
+ptrdiff_t xp_web_public(void* ctx, XpWebText key, XpWebText data, uint8_t* out) {
+  size_t size = 0;
+  return cryptBuffers(ctx).crypto->rsaPublicEncrypt(key.data, key.len, data.data, data.len, out, 512, &size)
+             ? static_cast<ptrdiff_t>(size)
+             : -1;
+}
+bool xp_web_sign(void* ctx, XpWebText key, XpWebText hash, uint8_t* out) {
+  return cryptBuffers(ctx).crypto->rsaPrivateSignRaw(key.data, key.len, hash.data, out);
+}
+bool xp_web_extract(void* ctx, XpWebText data) {
+  auto& b = cryptBuffers(ctx);
+  return b.crypto->pkcs12Extract(data.data, data.len, b.password, &b.first, &b.second);
 }
 XpWebText xp_web_crypto_output(void* ctx, uint32_t index) {
   const auto& bytes = index == 0 ? cryptBuffers(ctx).first : cryptBuffers(ctx).second;
@@ -294,7 +283,6 @@ bool xp_web_crypto_encode(void* ctx, XpWebText bytes, XpWebText* output) {
 }
 void xp_web_crypto_clear(void* ctx) {
   auto& b = cryptBuffers(ctx);
-  for (auto& buffer : b.buffers) buffer.reset();
   std::vector<uint8_t>{}.swap(b.first);
   std::vector<uint8_t>{}.swap(b.second);
   std::string{}.swap(b.password);

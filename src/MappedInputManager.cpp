@@ -117,6 +117,9 @@ extern "C" bool xp_native_button_probe(uint8_t slot, uint8_t edge) {
   }
 }
 extern "C" bool xp_native_button_back() { return mappedInputManager.wasBackGesture(); }
+extern "C" bool xp_native_button_home(uint8_t home) {
+  return mappedInputManager.wasHomeGesture(static_cast<HomeButtonAction>(home));
+}
 extern "C" bool xp_native_button_confirm() {
 #if FREEINK_CAP_TOUCH
   return mappedInputManager.wasPowerConfirmClick();

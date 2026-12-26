@@ -27,15 +27,21 @@ def check_reach(link_map):
     return spare
 
 
-def first_half(headers):
-    """Take whole function sections in the compiler's order, splitting by bytes."""
+def sections_before_stubs(headers):
+    """Centre shared code while retaining compiler order within each group."""
     sections = [(name, int(size, 16)) for name, size in re.findall(
         r"^ *\d+ (\.text\.\S+) +([\da-f]+) ", headers, re.M)]
     if not sections:
         raise ValueError("missing Rust function sections")
-    remaining = sum(size for _, size in sections) // 2
-    for name, size in sections:
+    # LLVM numbers change with the build. Move the entire family together.
+    family = ".text.OUTLINED_FUNCTION_"
+    body = [(name, size) for name, size in sections if not name.startswith(family)]
+    remaining = sum(size for _, size in body) // 2
+    for name, size in body:
         if remaining <= 0:
             break
         yield name
         remaining -= size
+    for name, _ in sections:
+        if name.startswith(family):
+            yield name

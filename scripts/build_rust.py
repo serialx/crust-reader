@@ -33,16 +33,17 @@ def short_calls(member, toolchain, objcopy):
     assembler = shutil.which("riscv32-esp-elf-as", path=str(toolchain / "bin"))
     if not assembler:
         fail("target assembler is missing")
-    from c3_jump_layout import first_half
+    from c3_jump_layout import sections_before_stubs
 
     linker = shutil.which("riscv32-esp-elf-ld", path=str(toolchain / "bin"))
     objdump = shutil.which("riscv32-esp-elf-objdump", path=str(toolchain / "bin"))
     if not linker or not objdump:
         fail("target linker or objdump is missing")
     # ld -r preserves first occurrence order. Empty declarations reserve
-    # positions for the first half without merging any two functions.
+    # positions for the first half and the outlined helpers. Each function
+    # remains separately collectable by the final linker.
     headers = subprocess.check_output([objdump, "-h", str(member)], text=True)
-    source = "".join(f'.section "{name}","ax",@progbits\n' for name in first_half(headers))
+    source = "".join(f'.section "{name}","ax",@progbits\n' for name in sections_before_stubs(headers))
     jumps = member.with_name("rust_calls.o")
     source += "".join(
         f'.section .text.xp_call_{name},"ax",@progbits\n'

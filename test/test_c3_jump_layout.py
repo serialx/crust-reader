@@ -4,7 +4,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from c3_jump_layout import JAL_REACH, REACH_SLACK, check_reach, first_half
+from c3_jump_layout import JAL_REACH, REACH_SLACK, check_reach, sections_before_stubs
 
 
 def link_map(start, end, jump):
@@ -38,6 +38,15 @@ class JumpLayout(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "stubs"):
             check_reach(link_map(0x42010000, 0x42020000, 0x42018000).replace("xp_call_", "other_"))
 
+    def test_all_outlined_helpers_follow_the_first_half(self):
+        headers = """  0 .text.OUTLINED_FUNCTION_77 00000024 00000000
+  1 .text.z 00000004 00000000
+  2 .text.a 00000004 00000000
+  3 .text.OUTLINED_FUNCTION_1 00000004 00000000
+"""
+        self.assertEqual(list(sections_before_stubs(headers)),
+                         [".text.z", ".text.OUTLINED_FUNCTION_77", ".text.OUTLINED_FUNCTION_1"])
+
     def test_midpoint_by_size_preserves_order(self):
         headers = """  0 .text.z 00000004 00000000
   1 .rodata.foo 00000100 00000000
@@ -46,9 +55,9 @@ class JumpLayout(unittest.TestCase):
   4 .text.c 00000002 00000000
   5 .text.d 00000002 00000000
 """
-        self.assertEqual(list(first_half(headers)), [".text.z", ".text.a"])
+        self.assertEqual(list(sections_before_stubs(headers)), [".text.z", ".text.a"])
         with self.assertRaisesRegex(ValueError, "function sections"):
-            list(first_half("  0 .rodata.foo 00000010 00000000"))
+            list(sections_before_stubs("  0 .rodata.foo 00000010 00000000"))
 
 
 if __name__ == "__main__":

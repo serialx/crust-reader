@@ -164,7 +164,7 @@ impl EpubSession {
     fn book_log(&self, severity: u8, text: &[u8]) {
         if unsafe { self.leaves.log_on(severity) } != 0 {
             unsafe {
-                (self.leaves.log)(
+                self.leaves.log_line(
                     severity,
                     app_abi::Text::from_bytes(b"ERS"),
                     app_abi::Text::from_bytes(text),
@@ -192,7 +192,7 @@ impl EpubSession {
         }
         let _ = fmt::write(&mut text, arguments);
         unsafe {
-            (self.leaves.log)(
+            self.leaves.log_line(
                 0,
                 app_abi::Text::from_bytes(b"ERS"),
                 app_abi::Text::from_bytes(&text.bytes[..text.len]),

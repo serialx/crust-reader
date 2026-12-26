@@ -76,7 +76,7 @@ fn formatted(
         message.append(part);
     }
     unsafe {
-        (leaves.log)(
+        leaves.log_line(
             severity,
             app_abi::Text::from_bytes(origin),
             app_abi::Text::from_bytes(&message.bytes[..message.length]),

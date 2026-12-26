@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The native logger reads both borrowed slices synchronously through the installed EPUB callbacks.
 use super::{abi::XpEpubLeaves, app_abi::Text as XpAppText};
 
 // The wire IDs in RustEpubResources.cpp are not in verbosity order.

@@ -127,7 +127,10 @@ fn child_facts() -> abi::LegacyFacts {
 
 fn activity_log(app: &App, msg: &[u8]) {
     // SAFETY: the app logger borrows both slices synchronously.
-    unsafe { app.epub.log_line(0, abi::Text::from_bytes(b"ACT"), abi::Text::from_bytes(msg)) }
+    unsafe {
+        app.epub
+            .log_line(0, abi::Text::from_bytes(b"ACT"), abi::Text::from_bytes(msg))
+    }
 }
 
 impl Editor {

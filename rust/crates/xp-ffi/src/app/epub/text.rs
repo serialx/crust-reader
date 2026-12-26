@@ -72,7 +72,7 @@ impl EpubSession {
             text.append(part);
         }
         unsafe {
-            (self.leaves.log)(
+            self.leaves.log_line(
                 severity,
                 app_abi::Text::from_bytes(origin),
                 app_abi::Text::from_bytes(&text.bytes[..text.len]),
@@ -115,7 +115,7 @@ impl EpubSession {
         let _ = fmt::write(&mut text, prefix);
         text.append(suffix);
         unsafe {
-            (self.leaves.log)(
+            self.leaves.log_line(
                 severity,
                 app_abi::Text::from_bytes(origin),
                 app_abi::Text::from_bytes(&text.bytes[..text.len]),

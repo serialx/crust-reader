@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The test installs matching callbacks that only count calls and read borrowed text during the call.
 // The staticlib has no Rust test harness. Exercise its real leaf with just the
 // two callbacks it uses. Run with XP_LOG_LEVEL=off, 0, 1 and 2.
 mod app {

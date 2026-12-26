@@ -377,6 +377,9 @@ struct Leaves {
     log: fn(u8, Text, Text),
 }
 impl Leaves {
+    fn log_line(&self, severity: u8, origin: Text, text: Text) {
+        (self.log)(severity, origin, text)
+    }
     fn query(&self, q: Query) -> u32 {
         match q {
             Query::Inverted => (fault() == Inversion) as u32,

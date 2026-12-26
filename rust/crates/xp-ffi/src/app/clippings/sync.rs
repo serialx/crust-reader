@@ -7,22 +7,63 @@ use super::{
     Store,
 };
 
-fn recover_tail(file: &mut impl File, io: &impl Io) -> bool {
-    let size = file.size();
-    let tail = size % 65;
-    let ok = tail == 0 || file.truncate(size - tail);
-    if !ok {
-        io.log(
-            1,
-            format_args!("Failed to recover clipping deletion journal"),
-            &[],
-        );
-    }
-    ok
+// One fixed-width deletion, including the trailing NUL. No handle survives
+// the call to the transport. Only the caller's offset advances across opens.
+type Deletion = [u8; 65];
+const WIDTH: u32 = core::mem::size_of::<Deletion>() as u32;
+
+struct Journal<'a, F>(&'a mut F);
+
+enum ReadError {
+    Position,
+    Record,
 }
 
-fn id(bytes: &[u8; 65]) -> &[u8] {
-    &bytes[..bytes.iter().position(|&byte| byte == 0).unwrap_or(65)]
+impl<'a, F: File> Journal<'a, F> {
+    fn recover(file: &'a mut F, io: &impl Io) -> Option<Self> {
+        let size = file.size();
+        let tail = size % WIDTH;
+        if tail != 0 && !file.truncate(size - tail) {
+            io.log(
+                1,
+                format_args!("Failed to recover clipping deletion journal"),
+                &[],
+            );
+            return None;
+        }
+        Some(Self(file))
+    }
+
+    fn next(
+        &mut self,
+        offset: &mut u32,
+        out: &mut Deletion,
+        live: impl Fn(&[u8]) -> bool,
+    ) -> Result<(), ReadError> {
+        let file = &mut self.0;
+        if !offset.is_multiple_of(WIDTH) || !file.seek(*offset) {
+            return Err(ReadError::Position);
+        }
+        while *offset < file.size() {
+            if file.read(out) != WIDTH as i32 {
+                return Err(ReadError::Record);
+            }
+            *offset += WIDTH;
+            out[WIDTH as usize - 1] = 0;
+            if !live(id(out)) {
+                return Ok(());
+            }
+        }
+        out[0] = 0;
+        Ok(())
+    }
+}
+
+fn id(bytes: &Deletion) -> &[u8] {
+    &bytes[..bytes
+        .iter()
+        .position(|&byte| byte == 0)
+        .unwrap_or(bytes.len())]
 }
 
 impl<I: Io, const B: usize> Store<I, B> {
@@ -49,22 +90,17 @@ impl<I: Io, const B: usize> Store<I, B> {
             let Ok(path) = append(&[&self.path, b".deleted"]) else {
                 return false;
             };
-            let Some(mut journal) = self.io.open(&path, Mode::Append) else {
+            let mut file = self.io.open(&path, Mode::Append);
+            let Some(Journal(journal)) = file.as_mut().and_then(|f| Journal::recover(f, &self.io))
+            else {
                 self.error(
                     format_args!("Failed to open clipping deletion journal"),
                     &[],
                 );
                 return false;
             };
-            if !recover_tail(&mut journal, &self.io) {
-                self.error(
-                    format_args!("Failed to open clipping deletion journal"),
-                    &[],
-                );
-                return false;
-            }
             let original = journal.size();
-            if journal.write(&self.index.slot(index).id) != 65 {
+            if journal.write(&self.index.slot(index).id) != WIDTH as usize {
                 if !journal.truncate(original) {
                     self.error(
                         format_args!("Failed to roll back clipping deletion journal"),
@@ -131,26 +167,21 @@ impl<I: Io, const B: usize> Store<I, B> {
         let Some(mut journal) = self.io.open(&path, Mode::ReadWrite) else {
             return false;
         };
-        if !recover_tail(&mut journal, &self.io) {
+        let Some(mut cursor) = Journal::recover(&mut journal, &self.io) else {
             return false;
-        }
-        if !(*offset).is_multiple_of(65) || !journal.seek(*offset) {
-            self.error(format_args!("Invalid clipping deletion journal"), &[]);
-            return false;
-        }
-        while *offset < journal.size() {
-            if journal.read(out) != 65 {
-                self.error(format_args!("Failed to read clipping deletion"), &[]);
-                return false;
+        };
+        match cursor.next(offset, out, |deleted| {
+            (0..self.count).any(|i| id(&self.index.slot(i).id) == deleted)
+        }) {
+            Ok(()) => return true,
+            Err(ReadError::Position) => {
+                self.error(format_args!("Invalid clipping deletion journal"), &[])
             }
-            *offset += 65;
-            out[64] = 0;
-            if !(0..self.count).any(|i| id(&self.index.slot(i).id) == id(out)) {
-                return true;
+            Err(ReadError::Record) => {
+                self.error(format_args!("Failed to read clipping deletion"), &[])
             }
         }
-        out[0] = 0;
-        true
+        false
     }
 
     pub fn finish_deletions(&self) -> bool {

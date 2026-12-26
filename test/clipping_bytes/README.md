@@ -30,6 +30,13 @@ them in the host build directory. The production Rust store consumes the same
 `ClippingExportOracle.h` fixture, never a recreated production header path.
 Each byte-runner compiler command passes the historical-header include guard.
 
+`journal.json.gz` adds per-action calls and Rust reservation sizes from
+`d490e7a90`. Both oracles compare cursor offsets, returned IDs, file bytes and
+the full operation order, including a live ID before a repeated deletion,
+a torn tail and a failed reopen. The Rust run also refuses each reservation
+during the deletion operations. The host trace includes aligned blocks and
+reallocations.
+
 The related `reader_clipping_parent` trace maps the native fixture's `clip`
 event to each actual Rust `clipping_row` lookup. Metadata seeding reads fixture
 entries silently; an `app-test` observer emits the historical event after the

@@ -20,3 +20,7 @@ add_test(NAME clipping_sync_loopback
 add_test(NAME vocabulary_and_selection
   COMMAND sh ${REPO_ROOT}/test/notes/run.sh)
 set_tests_properties(clipping_sync_loopback vocabulary_and_selection PROPERTIES RESOURCE_LOCK notes_archive)
+add_test(NAME selection_directory_loan
+  COMMAND ${CMAKE_COMMAND} -E env "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}"
+    ${Python3_EXECUTABLE} ${REPO_ROOT}/test/notes/directory.py)
+set_tests_properties(selection_directory_loan PROPERTIES WORKING_DIRECTORY "${REPO_ROOT}")

@@ -52,10 +52,9 @@ if (env.subst("$PIOENV") == "default" or compare or lto) and env.subst("$ARDUINO
             command.append("--fbf-compare")
         return subprocess.call(command, cwd=project)
 
-    program = env.File("$BUILD_DIR/${PROGNAME}.elf")
     check = env.Alias(
         "check_rust_ports",
-        program.children(),
+        env.Alias("firmware_map"),
         env.VerboseAction(check_ports, "Checking native Rust ports"),
     )
     env.AlwaysBuild(check)
@@ -75,5 +74,5 @@ if (env.subst("$PIOENV") == "default" or compare or lto) and env.subst("$ARDUINO
         ],
     )
     # Order-only dependency: validation also runs when ELF is current or cached.
-    env.Requires(program, check)
+    env.Requires(env.Alias("checkprogsize"), check)
     env.Alias("buildprog", check)

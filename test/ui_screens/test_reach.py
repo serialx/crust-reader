@@ -204,7 +204,8 @@ class BuildInputTests(unittest.TestCase):
             self.assertFalse(plan.host_only(path.relative_to(ROOT).as_posix()))
             text = path.read_text()
             if path.name == 'check_rust_ports_build.py':
-                self.assertIn('env.Requires(program, check)', text)
+                self.assertIn('env.Alias("firmware_map"),', text)
+                self.assertIn('env.Requires(env.Alias("checkprogsize"), check)', text)
                 self.assertIn('env.Depends(\n        check,', text)
                 # These six arguments belong to the checker exclusively.
                 for name in sorted(plan.HOST_FILES, key=len, reverse=True):

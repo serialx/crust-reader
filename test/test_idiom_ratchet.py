@@ -223,9 +223,14 @@ class CommandTests(unittest.TestCase):
         self.assertIn("lost its safety reason", self.run_tool("check", status=1).stderr)
 
     def test_font_encoder_is_host_only_unless_firmware_uses_it(self):
-        path = "lib/EpdFont/scripts/train.rs"
+        self.check_host_generator("lib/EpdFont/scripts/train.rs")
+
+    def test_theme_writer_is_host_only_unless_firmware_uses_it(self):
+        self.check_host_generator("scripts/theme_view.rs")
+
+    def check_host_generator(self, path):
         encoder = self.root / path
-        encoder.parent.mkdir(parents=True)
+        encoder.parent.mkdir(parents=True, exist_ok=True)
         encoder.write_text("#![forbid(unsafe_code)]")
         self.git("add", path)
         self.commit()
@@ -235,7 +240,7 @@ class CommandTests(unittest.TestCase):
         self.assertIn(path, result["before"]["fixtures"]["files"])
         self.assertIn(path, result["after"]["production"]["files"])
         encoder.with_name("other.rs").write_text("#![forbid(unsafe_code)]")
-        self.assertIn("neither scope: lib/EpdFont/scripts/other.rs", self.run_tool("check", status=1).stderr)
+        self.assertIn(f"neither scope: {Path(path).with_name('other.rs')}", self.run_tool("check", status=1).stderr)
 
     def test_neither_scope_and_old_lock(self):
         extra = self.root / "other.rs"

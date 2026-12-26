@@ -44,11 +44,17 @@ def native(old):
 
 def run(work, archive):
     deps = archive.parent / 'deps'
+    replay = (APP / 'replay.rs').read_text()
+    progress = definition(replay, 'fn log_progress(')
     (work / 'probe.rs').write_text('''
 use xp_ui::{updates::{state::*,Feedback}, scene::Rect, ffi::SceneView};
+use xp_ui::scene::Command;
+const PROGRESS: u32 = 0x8000_0003;
+''' + progress + '''
 type Raw = *mut core::ffi::c_void;
 #[path="''' + str(APP / 'progress.rs') + '''"] mod progress;
 extern "C" {
+    fn capture(data: *const u8, size: usize);
     fn xp_update_region(c: Raw, scene: &SceneView) -> progress::Metrics;
     fn xp_update_progress(c: Raw, scene: &SceneView, line: i32) -> progress::Metrics;
     fn xp_update_buffered(c: Raw, scene: &SceneView, region: Rect) -> u8;
@@ -62,7 +68,13 @@ unsafe extern "C" fn buffered(c:Raw,s:&State,scene:&mut SceneView,next:*mut Feed
 }
 #[no_mangle]
 unsafe extern "C" fn region(c:Raw,scene:&SceneView,band:bool)->Rect {
-    if band { xp_update_progress(c,scene,21) } else { xp_update_region(c,scene) }.region()
+    if band {
+        log_progress(core::slice::from_raw_parts(scene.commands,scene.command_count.into()), |text| {
+            let message = text.to_string();
+            capture(message.as_ptr(), message.len());
+        });
+        xp_update_progress(c,scene,21)
+    } else { xp_update_region(c,scene) }.region()
 }
 ''')
     lib = work / 'libprobe.a'
@@ -78,7 +90,7 @@ unsafe extern "C" fn region(c:Raw,scene:&SceneView,band:bool)->Rect {
                         '-I'+str(ROOT/'rust/crates/xp-ffi/include'),
                         work/'probe.cpp', lib, '-o', exe], check=True)
         subprocess.run([exe], check=True)
-        for fault in ('label', 'height'):
+        for fault in ('label', 'height', 'progress'):
             if subprocess.run([exe, fault]).returncode != 1:
                 raise SystemExit(f'Canvas comparison missed {fault} fault')
 

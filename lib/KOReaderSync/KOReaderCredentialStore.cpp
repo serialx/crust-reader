@@ -13,7 +13,6 @@
 #include "SyncBridge.h"
 
 namespace ko {
-extern "C" AccountSlots* xp_ko_storage();
 AccountSlots* binding;
 namespace {
 constexpr auto path = "/.crosspoint/koreader.json";
@@ -27,7 +26,6 @@ alignas(File) unsigned char lock[sizeof(File)];
 File& file() { return *std::launder(reinterpret_cast<File*>(lock)); }
 struct Context {
   std::string password, base;
-  decltype(obfuscation::obfuscateToBase64(std::string{})) encoded;
 };
 XpSyncValue stringValue(const std::string& s) { return {0, 0, 0, syncSpan(s), 1}; }
 
@@ -111,14 +109,15 @@ void diagnostic(void*, uint32_t event, uint32_t value) {
 }
 
 void write(const XpStoreJsonOps& doc) {
-  Context context{};
+  using Scratch = decltype(obfuscation::obfuscateToBase64(std::string{}));
+  Scratch context{};
   const XpSyncModel model{&context, xp_ko_store_read, [](void*, uint32_t, XpSyncValue) {}};
   xp_sync_store_save(&doc, &model, [](void* raw, XpSyncSpan plain) {
-    auto& c = *static_cast<Context*>(raw);
-    c.encoded = obfuscation::obfuscateToBase64(
+    auto& encoded = *static_cast<Scratch*>(raw);
+    encoded = obfuscation::obfuscateToBase64(
         std::string_view(plain.len ? reinterpret_cast<const char*>(plain.data) : "", plain.len));
-    if (plain.len && !c.encoded.length()) return XpSyncSpan{nullptr, SIZE_MAX};
-    return XpSyncSpan{reinterpret_cast<const uint8_t*>(c.encoded.c_str()), c.encoded.length()};
+    if (plain.len && !encoded.length()) return XpSyncSpan{nullptr, SIZE_MAX};
+    return XpSyncSpan{reinterpret_cast<const uint8_t*>(encoded.c_str()), encoded.length()};
   });
 }
 

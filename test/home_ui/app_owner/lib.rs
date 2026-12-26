@@ -1,6 +1,8 @@
 // SAFETY(unsafe_code): The host-only app harness lends mock activities and test buffers to synchronous reader calls.
 #![feature(optimize_attribute, stmt_expr_attributes)]
 // Compile the production application bridge with the host allocator and test runtime.
+#[path = "../../../rust/crates/xp-ffi/src/sync/account.rs"]
+mod account;
 #[path = "../../../rust/crates/xp-ffi/src/app/mod.rs"]
 pub mod app;
 #[path = "../../../rust/crates/xp-ffi/src/hal/mod.rs"]
@@ -8,6 +10,7 @@ mod hal;
 #[path = "../../../rust/crates/xp-ffi/src/sync/protocol.rs"]
 mod protocol;
 mod sync {
+    pub(crate) use super::account::{clippings, filename, history_filename};
     pub(crate) use super::protocol;
 }
 #[path = "../../../rust/crates/xp-ffi/src/bitmap.rs"]

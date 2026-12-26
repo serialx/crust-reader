@@ -2,6 +2,10 @@
 // The driver links the actual storage owner and both acquisition policies.
 #![allow(dead_code, unused_imports)]
 mod library {
+    // Only the Library summary declaration takes a pointer to this opaque type.
+    pub mod builder {
+        pub enum Stats {}
+    }
     pub mod card;
 }
 mod app {

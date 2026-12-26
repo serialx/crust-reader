@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 
+from linked import declared_leaf
+
 
 PLAIN_PREPARE = "xp_ffi::app::epub::children::definition_plain::prepare"
 
@@ -411,10 +413,10 @@ def rebind_html(spec, leaves, by_name, att, work, blocks):
     section = "core::ptr::drop_glue::<xp_ffi::app::epub::section_owner::services::BuildServices>"
     flush = "<xp_ffi::dictionary::html::Writer>::flush"
     log = "xp_ffi::app::epub::book_owner::log::"
-    for operation, offset in (("read", 92), ("close", 100)):
+    for operation in ("read", "close"):
         field = "file_" + operation
-        slot, = [row for row in leaves if row["field"] == field]
-        assert slot["index"] * 4 == offset
+        slot = declared_leaf(leaves, field)
+        offset = slot["index"] * 4
         call = re.search(rf"lw\s+(\w+),{offset}\(\w+\)(?: # [^\n]*)?\n(?:[^\n]*\n)?[^\n]*jalr\s+\1\b", blocks[file + operation])
         assert call, field
         changes[field] = dict(target=leaf[field], instructions=call[0])

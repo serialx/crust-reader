@@ -33,15 +33,14 @@ unsafe extern "C" fn xp_test_library_rows(
     replay: &mut [[u8; 256]; 3],
 ) -> bool {
     let mut index = Index::default();
-    let mut refusal = 0;
     let mut stats = Stats::default();
-    if xp_library_list_open(&mut index, file, true, metadata, &mut refusal)
+    if xp_library_list_open(&mut index, file, true, metadata, false)
         || !xp_library_rebuild(&mut stats, metadata)
     {
         return false;
     }
     xp_test_list_snapshot(metadata);
-    if !xp_library_list_open(&mut index, file, true, metadata, &mut refusal)
+    if !xp_library_list_open(&mut index, file, true, metadata, false)
         || xp_library_list_row(&mut index, 2, 0, 0, title, author, name) == 0
         || xp_library_list_row(&mut index, 1, 0, 2, book, ptr::null_mut(), ptr::null_mut()) == 0
     {
@@ -86,14 +85,14 @@ unsafe extern "C" fn xp_test_library_rows(
         return false;
     }
     xp_test_list_close(file);
-    if xp_library_list_open(&mut index, file, true, !metadata, &mut refusal) {
+    if xp_library_list_open(&mut index, file, true, !metadata, false) {
         return false;
     }
     xp_test_list_close(file);
     crate::library::builder::mark_dirty();
-    if xp_library_list_open(&mut index, file, true, metadata, &mut refusal)
+    if xp_library_list_open(&mut index, file, true, metadata, false)
         || xp_test_list_close(file)
-        || !xp_library_list_open(&mut index, file, false, !metadata, &mut refusal)
+        || !xp_library_list_open(&mut index, file, false, !metadata, false)
     {
         return false;
     }

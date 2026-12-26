@@ -215,7 +215,7 @@ pub unsafe extern "C" fn xp_library_book(path: *const u8, len: usize) -> u8 {
 #[path = "library/card.rs"]
 pub(crate) mod card;
 #[path = "library/log.rs"]
-mod log;
+pub(crate) mod log;
 
 #[path = "library/cache.rs"]
 pub(crate) mod cache;

@@ -32,7 +32,7 @@
    ((index) > 39 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) - ((index) > 135 ? 1 : 0) -            \
    ((index) > 164 ? 1 : 0) - ((index) > 110 ? 1 : 0) - ((index) > 132 ? 1 : 0) - ((index) > 79 ? 1 : 0) -           \
    ((index) > 133 ? 1 : 0) - ((index) > 158 ? 1 : 0) - ((index) > 71 ? 1 : 0) - ((index) > 13 ? 4 : 0) -            \
-   ((index) > 168) - ((index) > 38 ? 9 : 0) - ((index) > 97))
+   ((index) > 168) - ((index) > 38 ? 9 : 0) - ((index) > 97) - ((index) > 86 ? 6 : 0))
 #endif
 
 #ifndef XP_APP_TEST

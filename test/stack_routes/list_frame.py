@@ -313,7 +313,7 @@ def foreign_feed(slot, chain, shows):
     return installed != slot.startswith(OWNER + ".")
 
 
-def bind(edge, callback, popup_facts, native_refresh, copies, folded):
+def bind(edge, callback, popup_facts, copies, folded):
     """The stored calls of the frame. `edge` belongs to one screen, `callback` to every route.
 
     The linker can keep one body for the equal functions of two screens (`folded`, linked.py: aliases).
@@ -326,8 +326,7 @@ def bind(edge, callback, popup_facts, native_refresh, copies, folded):
             edge(group, DRAW, draw, "scene/list/leaves.rs:")
     callback(FACTS, popup_facts, "")
     line, = (i for i, text in enumerate((ROOT / SOURCE).read_text().splitlines(), 1) if "(request.refresh)(native)" in text)
-    for refresh in (popups.FAST, native_refresh):
-        callback(SUBMIT, refresh, f"scene/list/layered.rs:{line}")
+    callback(SUBMIT, popups.FAST, f"scene/list/layered.rs:{line}")
 
 
 class Lazy(dict):
@@ -657,7 +656,7 @@ def check_plain(paths, direct, roots, option, submitters, excluded, root=ROOT):
     """
     callers = lambda name: {n for n, children in direct.items() if name in children}
     entries = {n.partition("(")[0] for n in callers(popups.SUBMIT)}
-    require(entries <= {"BaseTheme::drawPopup", APP + "popup::over_bands"},
+    require(entries <= {APP + "popup::over_bands"},
             f"Review the callers of the popup entry: {sorted(entries)}")
     require(callers(popups.ABOVE) <= {popups.SUBMIT, option}, f"Review the requests to a shown screen: {sorted(callers(popups.ABOVE))}")
     require(callers(option) == set(submitters), f"Review the submitters of options: {sorted(callers(option))}")
@@ -665,6 +664,7 @@ def check_plain(paths, direct, roots, option, submitters, excluded, root=ROOT):
     label = text("rust/crates/xp-ffi/src/app/popup.rs")
     native = text("src/components/themes/BaseTheme.cpp")
     require(label.count("overlay::Request {") == label.count("options: ptr::null(),") == 1
+            and label.count("refresh: fast,") == 1
             and native.count("PopupRequest request{message, bounds, 0, refreshPopup};") == len(re.findall(r"PopupRequest \w+\{", native)) == 1,
             "Review the popups without options")
     routes = [tuple(path) for _, path in paths[popups.ABOVE] if option in path]

@@ -16,22 +16,11 @@
 #include <xp_book.h>
 #include <xp_source_cover.h>
 
-#include <cassert>
-
-bool Epub::requireOwned() const {
-  assert(!borrowedBook);
-  return !borrowedBook;
-}
-
 const std::string& Epub::getCachePath() const { return cachePath; }
 
-const std::string& Epub::getPath() const {
-  if (!requireOwned()) return filepath;
-  return filepath;
-}
+const std::string& Epub::getPath() const { return filepath; }
 
 std::string Epub::getCoverBmpPath(bool cropped, bool originalThresholds) const {
-  if (!requireOwned()) return {};
   std::string coverFileName = originalThresholds ? "cover_original" : "cover_legacy_v2";
   if (originalThresholds) coverFileName += panelGrayLevelsTag();
   if (cropped) coverFileName += "_crop";
@@ -309,11 +298,4 @@ struct SourceCoverFiles {
 };
 const XpSourceCover XP_SOURCE_COVER = SourceCoverFiles::leaves();
 
-std::string Epub::getThumbBmpPath() const {
-  if (!requireOwned()) return {};
-  return cachePath + "/thumb_[HEIGHT].bmp";
-}
-std::string Epub::getThumbBmpPath(int height) const {
-  if (!requireOwned()) return {};
-  return cachePath + "/thumb_" + std::to_string(height) + ".bmp";
-}
+std::string Epub::getThumbBmpPath(int height) const { return cachePath + "/thumb_" + std::to_string(height) + ".bmp"; }

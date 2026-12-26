@@ -103,9 +103,8 @@ bool sourcecover::usesBands() {
 #endif
 }
 
-// Home only reads a cache, never starts a build or loads a stylesheet. The
-// general destructors also handle writers, borrowed books and live Rust CSS.
-// Bind every field here so changes to the facade layout require a review.
+// Only XTC has a separate parser lifetime. Its storage is released by
+// the Rust owner before Home returns the book.
 struct HomeBookStorage {
   static void release(xtc::RustXtcParser* parser) {
     auto& [file, owner] = *parser;
@@ -134,16 +133,7 @@ struct HomeBookStorage {
       std::destroy_at(&cache);
       std::destroy_at(&path);
     } else {
-      auto& [borrowed, ncx, nav, path, base, cache, metadata, css, files, decryptor, error] = std::get<Epub>(*book);
-      assert(!borrowed && !metadata && !css);
-      std::destroy_at(&error);
-      std::destroy_at(&decryptor);
-      std::destroy_at(&files);
-      std::destroy_at(&cache);
-      std::destroy_at(&base);
-      std::destroy_at(&path);
-      std::destroy_at(&nav);
-      std::destroy_at(&ncx);
+      std::destroy_at(&std::get<Epub>(*book));
     }
     ::operator delete(book);
   }

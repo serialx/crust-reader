@@ -1023,9 +1023,6 @@ import xp_native_sleep_swap # Park or restore the idle resident transfer without
 import xp_native_sleep_unpublish # Clear only the direct presentation loan belonging to this entry.
 import xp_native_sleep_vcom # Refresh VCOM on USB after the popup.
 owned xp_native_sleep_capture xp_ui_plan_replay RUNTIME-SLEEP # native nested replay, kept, follow-up unit
-owned xp_native_sleep_codec_drop xp_css_destroy RUNTIME-SLEEP # Release the retained codec's style parser.
-owned xp_native_sleep_codec_drop xp_pkg_cache_destroy RUNTIME-SLEEP # Release the borrowed book's cache owner at the end of cover extraction.
-owned xp_native_sleep_codec_drop xp_store_buffer_flush RUNTIME-SLEEP # Native cache destruction can flush a buffered stream.
 owned xp_native_sleep_png xp_book_image_yield book # Cooperatively yield within the PNG decoder.
 physical xp_native_sleep_facts xp_display_capabilities # Query the panel driver for direct grayscale support.
 physical xp_native_sleep_gray_base xp_display_abort xp_display_capabilities xp_display_drop xp_display_execute xp_display_execute_source xp_display_init_v2 xp_hal_display_refresh xp_hal_wake_reason # Start the panel grayscale base pass.

@@ -38,3 +38,5 @@ add_test(NAME ui_updates_touch_publication COMMAND ${Python3_EXECUTABLE}
 
 add_test(NAME ui_font_retry_cache_lock COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_font_cache.py)
 add_test(NAME ui_updates_canvas COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/canvas_compare.py ${XP_FFI_HOST_ARCHIVE})
+add_test(NAME ui_updates_canvas_loan COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/canvas_loan.py ${XP_FFI_HOST_ARCHIVE})

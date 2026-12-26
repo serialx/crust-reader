@@ -107,8 +107,10 @@ static bool prepare(DefinitionPayload& payload, GfxRenderer& renderer, bool html
   return xp_app_test_definition_plain(&XP_DEFINITION_STORAGE, reinterpret_cast<XpDefinitionPayloadStorage*>(&payload),
                                       html, body, renderer.getLineHeight(0, SETTINGS.getReaderLineCompression()));
 }
+// SLOT_CASES
 int main() {
   GfxRenderer renderer;
+  payloadSlots(renderer);
   static GfxRenderer* target = &renderer;
   geometryLeaves.child_definition_layout =  // LAYOUT_LEAF
       ;
@@ -332,6 +334,22 @@ int main() {
   };
   assert(find("same") == 0 && p.slots[1].textView() == "found");
   assert(find("missing") == 1);
+  payload_release(&storage, 1, 0);
+  assert(viewOf(headword(&storage)) == "head" && p.slot(0).textView() == source);
+  // A nested synonym and the Back lookup use the same candidate bank.
+  lookup.dictionary.entries[20] = "nested";
+  for (const char* query : {"same", "alias", "same"}) {
+    payload_release(&storage, 0, 1);
+    assert(find(query) == 0);
+    const std::string_view expected = !strcmp(query, "alias") ? "nested" : "found";
+    assert(p.slot(1).textView() == expected);
+    payload_commit(&storage);
+    assert(viewOf(headword(&storage)) == query && p.slot(0).textView() == expected);
+    assert(prepare(p, renderer, false, {0, 0, 90, 25}));
+    assert(selectPages(p, renderer, 0));
+    compareRows(p, renderer, 0);
+    p.selectionPages.clear();
+  }
   std::destroy_at(&p);
   std::printf("%u geometry/plain/styled/selection differential cases plus allocation-transfer/failure cases passed\n",
               cases);

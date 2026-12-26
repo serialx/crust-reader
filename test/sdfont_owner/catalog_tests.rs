@@ -118,6 +118,7 @@ fn loaded_family_keeps_fresh_update_decisions_and_stable_registry_slots() {
                 0,
                 font::manager::Mode::Replace,
                 &mut registry,
+                || panic!("no reader to replace"),
                 |f| face(&shared, f),
             )
         }
@@ -146,6 +147,7 @@ fn loaded_family_keeps_fresh_update_decisions_and_stable_registry_slots() {
                 900,
                 font::manager::Mode::ExtraSize,
                 &mut registry,
+                || panic!("no reader to replace"),
                 |f| face(&shared, f),
             )
         }
@@ -160,6 +162,7 @@ fn loaded_family_keeps_fresh_update_decisions_and_stable_registry_slots() {
                     901,
                     font::manager::Mode::ExtraSize,
                     &mut registry,
+                    || panic!("no reader to replace"),
                     |_| panic!("reused"),
                 )
             },
@@ -173,6 +176,7 @@ fn loaded_family_keeps_fresh_update_decisions_and_stable_registry_slots() {
                     900,
                     font::manager::Mode::Variant,
                     &mut registry,
+                    || panic!("no reader to replace"),
                     |f| face(&shared, f),
                 )
             },
@@ -218,6 +222,7 @@ fn variant_heap_floor_ui_reuse_lru_eviction_and_reload() {
                 0,
                 font::manager::Mode::Replace,
                 &mut registry,
+                || panic!("no reader to replace"),
                 |f| face(&shared, f),
             )
         }
@@ -230,6 +235,7 @@ fn variant_heap_floor_ui_reuse_lru_eviction_and_reload() {
                 ui,
                 font::manager::Mode::ExtraSize,
                 &mut registry,
+                || panic!("no reader to replace"),
                 |f| face(&shared, f),
             )
         }
@@ -390,4 +396,41 @@ fn directory_fixtures_keep_independent_slots() {
         valid: [false; 2],
         logged: None,
     });
+}
+
+#[test]
+fn reader_replacement_releases_shaping_before_read_even_on_failure() {
+    let shared = IntervalRegistry::new();
+    let generation = AtomicU32::new(0);
+    let mut registry = registry(&generation);
+    let mut directory = catalog_fixture::Directory::new(2);
+    // SAFETY: catalog and control use the test allocator and remain serialized.
+    unsafe {
+        let mut catalog = catalog::Catalog::new(&ALLOCATOR);
+        catalog.discover(&mut directory, false).unwrap();
+        let mut control = control::Control::new(&ALLOCATOR);
+        control.begin().unwrap();
+        let releases = std::cell::Cell::new(0);
+        for (index, fail) in [(0, false), (1, false), (0, true)] {
+            let result = control.load(
+                &catalog.families()[index],
+                14,
+                0,
+                font::manager::Mode::Replace,
+                &mut registry,
+                || releases.set(releases.get() + 1),
+                |reserved| {
+                    assert_eq!(releases.get(), if fail { 2 } else { index });
+                    if fail {
+                        None
+                    } else {
+                        face(&shared, reserved)
+                    }
+                },
+            );
+            assert_eq!(result.is_err(), fail);
+        }
+        assert_eq!(releases.get(), 2);
+        assert!(registry.is_empty());
+    }
 }

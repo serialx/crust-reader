@@ -606,6 +606,7 @@ pub unsafe extern "C" fn xp_sd_font_load(
             id,
             mode,
             ptr::addr_of_mut!((*owner).registry),
+            crate::font_registry::release_shaping,
             |face| {
                 let mut files = pin!(io::Files::new(Physical));
                 let mut face = face.read(files.as_mut(), MEMORY, &(*owner).intervals)?;

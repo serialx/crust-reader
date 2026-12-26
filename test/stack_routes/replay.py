@@ -598,6 +598,28 @@ def native_bindings(functions, blocks):
     return {REPLAY: slots}, evidence
 
 
+def function_references(functions, blocks, symbols):
+    """Restore the missing objdump annotation for a page-aligned function pointer.
+
+    A zero low immediate disassembles as mv. Require a consecutive pair,
+    the same register throughout, and agreement between nm and the linked graph.
+    Keep the original disassembly for instruction and call-site checks.
+    """
+    targets = {}
+    for line in symbols:
+        match = re.fullmatch(r"([0-9a-f]+000) [0-9a-f]+ [tTwW] (.+)", line)
+        if match and functions.get(match[2], {}).get("address") == match[1]:
+            targets[int(match[1], 16)] = f" # {match[1]} <{match[2]}>"
+    pair = re.compile(r"\blui[ \t]+(\w+),0x([0-9a-f]{1,5})\n"
+                      r"[ \t]*[0-9a-f]+:[ \t]+[0-9a-f]+[ \t]+mv[ \t]+\1,\1(?=\n|$)")
+
+    def annotate(match):
+        return match[0] + targets.get(int(match[2], 16) << 12, "")
+
+    return {name: pair.sub(annotate, body) if "lui" in body and "mv" in body else body
+            for name, body in blocks.items()}
+
+
 def qualify(out, prefix, native=False, in_memory=False):
     """Measure every stored replay. An in-memory run leaves out font files and Indic shaping."""
     work = out / "stack/candidate/default"
@@ -607,6 +629,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     require(digest(work / "firmware.elf") == data["elf"], "Stale replay ELF")
     rows = data["routes"]
     functions, direct, _, blocks = graph(work)
+    references = function_references(functions, blocks, (work / "symbols.txt").read_text().splitlines())
     frames = {n: r["frame"] for n, r in functions.items()}
     polygon_sort(blocks, direct, [(ROOT / path).read_text() for path in POLYGON_SOURCES])
     native_refs = {}
@@ -681,7 +704,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         page = reader.Reader(functions, blocks, (work / "firmware.elf").read_bytes(), one, bind, direct,
                              traces, services, work)
         receipts["EpubPage"] = page.evidence
-        shown = dictionary.Dictionary(functions, blocks, (work / "firmware.elf").read_bytes(), one, bind, traces,
+        shown = dictionary.Dictionary(functions, references, (work / "firmware.elf").read_bytes(), one, bind, traces,
                                       page, work)
         receipts["DictionaryPage"] = shown.evidence
         receipts["Toolbar"] = toolbar.evidence(functions, blocks, (work / "firmware.elf").read_bytes())
@@ -713,7 +736,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         if n in VISITS:
             visitors[n] = slots[USE][VISITS[n]]
             ref = f'# {functions[visitors[n]]["address"]} <{visitors[n]}>'
-            require(ref in blocks[n], f"Missing visitor argument in {n}")
+            require(ref in references[n], f"Missing visitor argument in {n}")
             continue
         start = anon + "physicalRenderOperation(" if n.startswith("rustEpubResources(") else n.split("::{lambda")[0]
         visitor = one(start, "::_FUN(void*, PresentationRows&)")

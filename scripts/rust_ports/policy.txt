@@ -904,7 +904,7 @@ owned xp_native_list_status xp_hal_clock_format clock # Format the visible heade
 owned xp_native_list_status xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_list_status xp_hal_power_battery power # Capture the visible header battery value.
 import xp_recent_mutex # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
-import xp_recent_error # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_remove_failed # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
 import xp_recent_loaded # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
 import xp_recent_oom # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
 import xp_card_open # Synchronous Library HAL or diagnostic leaf. No Rust callback.

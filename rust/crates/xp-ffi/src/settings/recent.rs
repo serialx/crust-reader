@@ -110,55 +110,25 @@ fn save(rows: &[Row]) -> bool {
             wire::xp_store_output(storage.as_mut_ptr(), doc, xp_store_append, ops.as_mut_ptr());
             let json = ops.assume_init_ref();
             emit(json, rows);
-            xp_store_mkdir();
-            if wire::xp_store_output_finish(json) && xp_store_write(PATH.as_ptr(), doc) {
-                return true;
+            let ok = xp_store_write_document(PATH.as_ptr(), doc, json);
+            if !ok {
+                xp_store_log(0, PATH.as_ptr(), 0);
             }
-            io::error(c"PERSIST", c"Failed to write /.crosspoint/recent.json", &[]);
-            false
+            ok
         }
     })
-}
-fn empty_file() -> bool {
-    io::error(
-        c"PERSIST",
-        c"Failed to read /.crosspoint/recent.json (empty)",
-        &[],
-    );
-    false
-}
-fn parse_error(error: u32) -> bool {
-    let names = [
-        b"Ok".as_slice(),
-        b"EmptyInput",
-        b"IncompleteInput",
-        b"InvalidInput",
-        b"NoMemory",
-        b"TooDeep",
-    ];
-    io::error(
-        c"PERSIST",
-        c"JSON parse error in /.crosspoint/recent.json: ",
-        names.get(error as usize).copied().unwrap_or_default(),
-    );
-    false
 }
 #[no_mangle]
 pub extern "C" fn xp_recent_load() -> bool {
     with_rows(|rows| {
         document::with(|doc| {
-            if !io::exists(PATH) {
-                return false;
-            }
             let mut storage = MaybeUninit::uninit();
             let mut ops = MaybeUninit::uninit();
             // SAFETY: doc pins the String through close. Only a successful input
             // initializes both slots. Parse copies the views before the single close.
             let next = unsafe {
-                match document::input(PATH, doc, &mut storage, &mut ops) {
-                    Err(document::ReadError::Empty) => return empty_file(),
-                    Err(document::ReadError::Parse(error)) => return parse_error(error),
-                    Ok(()) => {}
+                if !read_document(PATH.as_ptr(), doc, storage.as_mut_ptr(), ops.as_mut_ptr()) {
+                    return false;
                 }
                 let next = parse(ops.assume_init_ref());
                 wire::xp_store_input_close(storage.as_mut_ptr());
@@ -175,12 +145,10 @@ fn prune(rows: &mut Vec<Row>) -> bool {
     rows.retain(|r| core::ffi::CStr::from_bytes_until_nul(&r.data).is_ok_and(io::exists));
     before != rows.len()
 }
-#[no_mangle]
-pub extern "C" fn xp_recent_prune() -> bool {
+pub(crate) fn prune_missing() -> bool {
     with_rows(prune)
 }
-#[no_mangle]
-pub extern "C" fn xp_recent_save() -> bool {
+pub(crate) fn save_current() -> bool {
     with_rows(|rows| save(rows))
 }
 fn find(rows: &[Row], path: &[u8]) -> Option<usize> {
@@ -220,7 +188,7 @@ pub(crate) fn remove(path: &[u8]) -> bool {
         };
         rows.remove(i);
         if !save(rows) {
-            io::error(c"RBS", c"Failed to persist removal of recent book: ", path)
+            io::remove_failed(path)
         }
         true
     })
@@ -254,7 +222,7 @@ pub(crate) fn update_path(from: &[u8], to: &[u8], old: &[u8], new: &[u8]) {
 pub(crate) fn count() -> usize {
     with_rows(|rows| rows.len())
 }
-/// The caller holds the render lock over the file size lookup, as for xp_recent_at.
+/// The caller holds the render lock over the file size lookup, until the next mutation.
 pub(crate) fn identity(index: usize) -> Option<(u64, *const u8)> {
     with_rows(|rows| {
         let row = rows.get(index)?;
@@ -277,59 +245,5 @@ pub(crate) fn visit(mut f: impl FnMut([Bytes; 4]) -> bool) {
         }
     })
 }
-/// # Safety
-/// The four spans are readable through return and independent of live rows.
-#[no_mangle]
-pub unsafe extern "C" fn xp_recent_add(path: Bytes, title: Bytes, author: Bytes, cover: Bytes) {
-    add([slice(path), slice(title), slice(author), slice(cover)])
-}
-/// # Safety
-/// The path is readable through return and independent of live rows.
-#[no_mangle]
-pub unsafe extern "C" fn xp_recent_remove(path: Bytes) -> bool {
-    remove(slice(path))
-}
-/// # Safety
-/// A non-null output accepts four spans. The caller excludes mutations
-/// until it has finished using all returned views.
-#[no_mangle]
-pub unsafe extern "C" fn xp_recent_at(index: usize, out: *mut Bytes) -> usize {
-    with_rows(|rows| {
-        if let Some(row) = rows.get(index) {
-            if !out.is_null() {
-                for i in 0..4 {
-                    out.add(i).write(bytes(row.get(i)));
-                }
-            }
-        }
-        rows.len()
-    })
-}
-
 #[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_test_recent_read(json: &JsonOps) -> bool {
-    let Ok(next) = parse(json) else { return false };
-    with_rows(|rows| *rows = next);
-    true
-}
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_test_recent_emit(json: &JsonOps) {
-    with_rows(|rows| emit(json, rows));
-}
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_test_recent_update(
-    path: Bytes,
-    title: Bytes,
-    author: Bytes,
-    cover: Bytes,
-) {
-    update([slice(path), slice(title), slice(author), slice(cover)])
-}
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_test_recent_move(from: Bytes, to: Bytes, old: Bytes, new: Bytes) {
-    update_path(slice(from), slice(to), slice(old), slice(new))
-}
+include!("../../../../../test/settings_store/recent.rs");

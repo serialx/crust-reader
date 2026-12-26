@@ -48,8 +48,8 @@ unsafe fn xp_library_list_open(
     *rejection = 0;
     let Some(app) = app() else { return false };
     if entry {
-        if recent::xp_recent_prune() {
-            recent::xp_recent_save();
+        if recent::prune_missing() {
+            recent::save_current();
         }
         if crate::library::builder::dirty() {
             return false;

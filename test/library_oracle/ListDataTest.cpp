@@ -1,6 +1,6 @@
 #include <gtest/gtest.h>
 #include <xp_library_list.h>
-#include <xp_recent_store.h>
+#include "../support/xp_recent_store.h"
 
 #include "LibraryBuilder.h"
 #include "LibraryMetadata.h"

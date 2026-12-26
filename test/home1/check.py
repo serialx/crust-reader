@@ -48,6 +48,11 @@ def archive(work, old, deps, faults):
     for name in ("library", "settings"):
         shutil.copytree(FFI / "src" / name, source / name)
         shutil.copy(FFI / "src" / (name + ".rs"), source)
+    for file in (source / "settings").glob("*.rs"):
+        prefix = "../../../../../test/settings_store/"
+        text = file.read_text()
+        if prefix in text:
+            file.write_text(text.replace(prefix, str(ROOT / "test/settings_store") + "/"))
     if old:
         for name in ("library", "library/builder", "settings/recent"):
             shutil.copy(OLD / (Path(name).name + ".rs.txt"), source / (name + ".rs"))
@@ -111,7 +116,7 @@ unsafe extern "C" fn xp_test_book_labels(folder:*const i8, current:*const i8, ou
 def run(work, old, deps, faults=False):
     lib = archive(work, old, deps, faults)
     common = [*cxx_command(), "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections", "-std=c++20", "-O1", "-DXP_APP_TEST", "-DXP_LIBRARY_CAPTURE_LOGS",
-              "-I", ROOT / "test/vector_font/legacy", "-I", ROOT / "test/sdfont_legacy/abi", "-I", ROOT / "test/font_cache/legacy", "-I", FFI / "include", "-I", ROOT / "src", "-I", ROOT / "src/util", "-I", LIB]
+              "-I", ROOT / "test/vector_font/legacy", "-I", ROOT / "test/sdfont_legacy/abi", "-I", ROOT / "test/font_cache/legacy", "-I", FFI / "include", "-I", ROOT / "test/support", "-I", ROOT / "src", "-I", ROOT / "src/util", "-I", LIB]
     def probe(name, sources, flags, args=()):
         exe = work / name
         sp.run([*common, *flags, HERE / (name + ".cpp"), *sources, lib, "-o", exe], check=True)

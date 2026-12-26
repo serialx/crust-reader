@@ -1,5 +1,5 @@
 #pragma once
-#include <RecentBooksStore.h>
+#include "RecentBooksStore.h"
 
 extern "C" bool xp_test_recent_read(const XpStoreJsonOps*);
 extern "C" void xp_test_recent_emit(const XpStoreJsonOps*);

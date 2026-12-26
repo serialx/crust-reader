@@ -1,10 +1,10 @@
 // SAFETY(unsafe_code): Native logging borrows counted spans and Storage reads terminated paths.
 use super::{bytes, xp_store_exists, Bytes};
-use core::ffi::{c_char, CStr};
+use core::ffi::CStr;
 
 unsafe extern "C" {
     safe fn xp_recent_mutex(acquire: bool);
-    fn xp_recent_error(tag: *const c_char, message: *const c_char, tail: Bytes);
+    fn xp_recent_remove_failed(path: Bytes);
     safe fn xp_recent_loaded(n: usize);
     safe fn xp_recent_oom(n: usize);
 }
@@ -26,12 +26,22 @@ pub(super) fn exists(path: &CStr) -> bool {
     unsafe { xp_store_exists(path.as_ptr()) }
 }
 pub(super) fn loaded(n: usize) {
-    xp_recent_loaded(n)
+    if !cfg!(any(
+        xp_log_level = "off",
+        xp_log_level = "0",
+        xp_log_level = "1"
+    )) {
+        xp_recent_loaded(n)
+    }
 }
 pub(super) fn oom(n: usize) {
-    xp_recent_oom(n)
+    if !cfg!(xp_log_level = "off") {
+        xp_recent_oom(n)
+    }
 }
-pub(super) fn error(tag: &CStr, message: &CStr, tail: &[u8]) {
-    // SAFETY: Both strings and the counted suffix are borrowed through logging.
-    unsafe { xp_recent_error(tag.as_ptr(), message.as_ptr(), bytes(tail)) }
+pub(super) fn remove_failed(path: &[u8]) {
+    if !cfg!(xp_log_level = "off") {
+        // SAFETY: The logger consumes this counted span before returning.
+        unsafe { xp_recent_remove_failed(bytes(path)) }
+    }
 }

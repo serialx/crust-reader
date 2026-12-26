@@ -314,7 +314,7 @@ __attribute__((weak)) void xp_settings_release_plugins(void*) { std::abort(); }
 extern "C" __attribute__((weak)) const XpFilesPhysical XP_FILES_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpViewerPhysical XP_VIEWER_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpLibraryStorage XP_LIBRARY_STORAGE = {};
-#include <xp_recent_store.h>
+#include "../support/xp_recent_store.h"
 #include <xp_settings_table.h>
 #include <xp_source_cover.h>
 extern "C" __attribute__((weak)) const XpSourceCover XP_SOURCE_COVER = {};
@@ -641,7 +641,7 @@ __attribute__((weak)) void xp_recent_mutex(bool take) {
   XP_RECENT_STORAGE.lock(take);
   recentDocument = take;
 }
-__attribute__((weak)) void xp_recent_error(const char*, const char*, XpStoreBytes) {}
+__attribute__((weak)) void xp_recent_remove_failed(XpStoreBytes) {}
 __attribute__((weak)) void xp_recent_loaded(size_t) {}
 __attribute__((weak)) void xp_recent_oom(size_t) {}
 }
@@ -767,7 +767,9 @@ __attribute__((weak)) XpStoreBytes xp_store_read(const char*, void* p) {
 __attribute__((weak)) bool xp_store_write(const char*, void* p) {
   return (recentDocument ? XP_RECENT_STORAGE.write : XP_WIFI_STORAGE.write)(p);
 }
-__attribute__((weak)) void xp_store_log(uint32_t, const char*, int32_t) { std::abort(); }
+__attribute__((weak)) void xp_store_log(uint32_t, const char*, int32_t) {
+  if (!recentDocument) std::abort();
+}
 __attribute__((weak)) void xp_servers_resave_failed() { std::abort(); }
 __attribute__((weak)) char* xp_servers_folder() { std::abort(); }
 __attribute__((weak)) uint8_t* xp_servers_format() { std::abort(); }

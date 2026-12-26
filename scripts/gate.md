@@ -6,6 +6,42 @@ still decide what to run and how to judge differences. The driver records
 measurements and preserves the existing tools' exit codes. It does not decide
 whether to accept a size increase, an inherited finding or an intentional change.
 
+## Attribute image size
+
+Run [firmware_size.py](firmware_size.py) separately from the driver. Save
+`firmware.elf`, `firmware.map` and `firmware.bin` together for each C3 build.
+Keep the same stem for all three. Compare matching profiles and toolchains.
+The RISC-V tools must be on PATH or in PlatformIO's usual package directory.
+Use `--tool-prefix /path/to/riscv32-esp-elf-` to select another installation.
+
+```sh
+python3 scripts/firmware_size.py compare base/firmware.elf head/firmware.elf
+python3 scripts/firmware_size.py compare base/firmware.elf head/firmware.elf --json > size.json
+python3 scripts/firmware_size.py budget .pio/build/gh_release/firmware.bin
+```
+
+Judge one unit by the source column. Report raw bytes and static RAM too.
+At integration, run `budget` on the raw full `gh_release` image. Exit 1 means
+it exceeds the [flash budget](../.agents/rules/hardware-resources.md#flash-size).
+Exit 2 signals an input or tool error. Lower the budget in that paragraph
+when an integration step reduces the image.
+
+The meter partitions loadable ELF sections. It counts aliases once and
+groups unnamed bytes by section and owner. For the same caller and target,
+a change between a compressed jump, a direct jump and an AUIPC/JALR pair
+counts as position. So do linker fill and the difference between the raw
+image size and the sum of loaded sections. The rest counts as source.
+The two columns sum to the image delta. Growers and shrinkers rank by
+source bytes. JSON includes the full list, including equal-size content
+changes. RAM includes `.dram0.data`, `.dram0.bss` and `.noinit`.
+
+This is an estimate. Inlined code belongs to the caller. Compiler changes
+to inlining, branch widths, constants and shared bodies can appear as
+source. Names, map inputs and debug locations can be missing or ambiguous,
+especially after LTO. Repeated calls to one target can pair differently.
+Pointer relocations can flag unchanged modules with zero net cost.
+Inspect the map and disassembly before attributing a surprising result.
+
 ## Prepare both checkouts
 
 Use Python 3.11 or newer on macOS or Linux. Use the screen harness virtual

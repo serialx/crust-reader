@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 //! The protection index uses the SDK's path hash, different from ZipFile's.
-use super::platform::{hash, File};
+use super::{name::hash, platform::File};
 use alloc::vec::Vec;
 extern crate alloc;
 

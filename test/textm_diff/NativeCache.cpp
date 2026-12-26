@@ -116,6 +116,7 @@ int main(int argc, char** argv) {
     nativeLayout(test, provider);
     return 0;
   }
+  textPathTrace(renderer, regular);
   xp_native_test_run(&provider, &test, sequence);
   nativeDrawing(renderer);
 }

@@ -109,6 +109,31 @@ def check_slots(slots):
     require(actual == SLOTS, f"Review toolbar bindings: {actual}")
 
 
+def feed_store(body, lines):
+    """Direct::new writes DisplaySource.paint at byte 80 of its result."""
+    if len(lines) != 1:
+        return False
+    load = re.search(r"\b(?:addi|mv)\s+(\w+),\1(?:,-?\d+)? # ", lines[0])
+    if not load:
+        return False
+    reg = load[1]
+    for line in body.partition(lines[0])[2].splitlines()[1:]:
+        # The only intervening instructions in Direct::new store other fields
+        # or load constants without overwriting the address or result pointer.
+        insn = line.split(None, 3)
+        if len(insn) != 4:
+            return False
+        op, operands = insn[2:]
+        dest, _, value = operands.partition(",")
+        if op == "sw" and dest == reg:
+            return value == "80(s0)"
+        if op == "sw" and value.endswith("(s0)") and value != "80(s0)":
+            continue
+        if op != "li" or dest in (reg, "s0"):
+            return False
+    return False
+
+
 def evidence(functions, blocks, elf):
     """The writers of each stored address, both row tables and the request of each native call."""
     address = lambda name: int(functions[name]["address"], 16) if name else 0
@@ -123,6 +148,9 @@ def evidence(functions, blocks, elf):
         ref = f'# {functions[name]["address"]} <{name}>'
         actual = {n: [line for line in body.splitlines() if ref in line] for n, body in blocks.items() if ref in body}
         require(set(actual) == writers, f"Review writers of {name}: {sorted(actual)}")
+        if name == FEED:
+            writer, = writers
+            require(feed_store(blocks[writer], actual[writer]), "Review toolbar feed store")
         found[name] = actual
     band, release = OPERATIONS["band"], OPERATIONS["release"]
     for table, names in {

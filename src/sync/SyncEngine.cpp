@@ -2,7 +2,6 @@
 
 #include <HalClock.h>
 #include <HalStorage.h>
-#include <KOReaderCredentialStore.h>
 #include <KOReaderSyncClient.h>
 #include <Logging.h>
 #include <SyncBridge.h>
@@ -72,7 +71,6 @@ void xp_exchange_log(uint8_t event, int result) {
 }
 }
 
-extern "C" bool xp_history_filename() { return KOREADER_STORE.getMatchMethod() != DocumentMatchMethod::BINARY; }
 extern "C" int32_t xp_history_zone(int64_t epoch) {
   const auto at = static_cast<time_t>(epoch);
   struct tm local;

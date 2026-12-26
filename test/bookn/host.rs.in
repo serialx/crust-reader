@@ -1,0 +1,29 @@
+#![allow(dead_code)]
+extern crate xp_ui;
+mod library {
+    pub mod builder;
+    pub mod card;
+    pub mod log;
+}
+mod app {
+    pub mod abi {
+        #[repr(C)]
+        #[derive(Clone, Copy)]
+        pub struct Text {
+            pub data: *const u8,
+            pub len: usize,
+        }
+        impl Text {
+            pub fn from_bytes(bytes: &[u8]) -> Self {
+                Self {
+                    data: bytes.as_ptr(),
+                    len: bytes.len(),
+                }
+            }
+        }
+    }
+    pub mod epub {
+        pub mod abi;
+        pub mod end_menu;
+    }
+}

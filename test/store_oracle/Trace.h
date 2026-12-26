@@ -29,7 +29,9 @@ enum Kind : uint32_t {
   Push,
   Start,
   Done,
-  Home
+  Home,
+  Snapshot,
+  Clear
 };
 struct Event {
   uint32_t kind, ordinal, a, b, c, d;

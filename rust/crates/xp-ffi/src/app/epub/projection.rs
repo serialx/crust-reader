@@ -361,7 +361,7 @@ impl EpubSession {
         // Render publishes EndReady after installing/loading the widget. Only the
         // loop drops it; its own menuActive() uses the widget publication gate.
         let end = self.published_end_options().expect("published end menu");
-        unsafe { (self.leaves.end_menu_active)(end.as_ptr()) != 0 }
+        self.leaves.end_menu_active(end)
     }
 
     fn base_input_over_page(&self) -> bool {

@@ -100,6 +100,7 @@ enum class ClixValidity : uint8_t {};
 int clixValidityName(ClixValidity value) { return static_cast<int>(value); }
 }  // namespace library
 #define LOG_INF(tag, msg, code) printf("reject %d ", code)
+extern "C" void rejected(uint8_t code) { LOG_INF("LIBIDX", "index rejected: %s", code); }
 extern "C" void* xp_home_index() { return new HalFile(current); }
 extern "C" void report(uint64_t size, bool ok) {
   printf("%llu %d %s ", static_cast<unsigned long long>(size), ok, current.trace.c_str());

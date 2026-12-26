@@ -213,7 +213,7 @@ mod app {
             world(|w| w.measured.set(w.measured.get() + 1));
             text.string().chars().count() as i32 * 10
         }
-        pub unsafe fn line_height(&self, _: i32) -> i32 {
+        pub fn line_height(&self, _: i32) -> i32 {
             12
         }
         pub fn translate(&self, id: u16) -> abi::Text {
@@ -311,7 +311,7 @@ mod app {
             }
         }
         pub mod option_popup {
-            pub unsafe fn current_source() -> *const std::ffi::c_void {
+            pub fn current_source() -> *const std::ffi::c_void {
                 crate::world(|w| w.current.get())
             }
         }
@@ -376,7 +376,7 @@ mod app {
                 pub fonts: *const font_registry::Owner,
                 pub glyphs: Glyphs,
             }
-            pub unsafe fn target() -> Target {
+            pub fn target() -> Target {
                 static FONTS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
                 let fonts = *FONTS.get_or_init(|| {
                     Box::into_raw(Box::new(font_registry::Owner {
@@ -403,12 +403,12 @@ mod app {
             }
             pub mod record {
                 pub struct Files;
-                pub unsafe fn space(font: i32) -> Files {
+                pub fn space(font: i32) -> Files {
                     assert_ne!(font, 0);
                     crate::note("space 1");
                     Files
                 }
-                pub unsafe fn generation(fonts: *const crate::font_registry::Owner) -> u32 {
+                pub fn generation(fonts: *const crate::font_registry::Owner) -> u32 {
                     assert!(!fonts.is_null());
                     // The next block is the one for the cut title.
                     crate::DENY.store(crate::fails("title"), std::sync::atomic::Ordering::Relaxed);
@@ -489,7 +489,34 @@ mod app {
                     OPEN.set(ptr::null_mut());
                     result
                 }
-                pub unsafe fn status(sample: &mut Option<HeaderSample>) -> HeaderSample {
+
+                pub(in crate::app) enum Source<'a> {
+                    List,
+                    LibrarySleep,
+                    Library(&'a mut crate::app::library_list::session::HeaderHits, bool),
+                }
+
+                #[inline(never)]
+                pub(in crate::app) unsafe fn header(
+                    plan: *mut Plan,
+                    command: &Command,
+                    clip: xp_ui::scene::Rect,
+                    h: &Header,
+                    sample: &mut Option<HeaderSample>,
+                    source: Source,
+                ) -> bool {
+                    let (hits, publish) = match source {
+                        Source::Library(hits, first) => (hits as *mut _, first),
+                        Source::LibrarySleep => (ptr::null_mut(), false),
+                        Source::List => unreachable!(),
+                    };
+                    let sample = status(sample);
+                    scoped(plan, None, || {
+                        crate::xp_native_library_header(command, &clip, h.title, &sample, hits, publish)
+                    })
+                }
+
+                pub fn status(sample: &mut Option<HeaderSample>) -> HeaderSample {
                     *sample.get_or_insert_with(|| {
                         note("status");
                         HeaderSample {

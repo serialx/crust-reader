@@ -471,7 +471,9 @@ unsafe fn native_draw<const BUFFERED: bool>(
     mut emit: impl FnMut(textm::draw::Placement),
 ) {
     let text = bytes(data, len);
-    let render = |visual: &[u8]| {
+    // Keep the observer, preparation and walk inside the shaping frame.
+    let mut render = #[inline(always)]
+    |visual: &[u8]| {
         #[cfg(all(feature = "sd-font-catalog", feature = "display-uc8253"))]
         if BUFFERED {
             crate::font_registry::observe_ui(&*provider, id, style, visual);
@@ -491,9 +493,11 @@ unsafe fn native_draw<const BUFFERED: bool>(
         );
     };
     if rotated != 0 {
-        textm::native::with_shaping(&*provider, id, style, text, render);
+        textm::native::with_shaping(&*provider, id, style, text, &mut render);
     } else {
-        textm::native::with_font_visual(&*provider, id, style, text, direction, render);
+        textm::native::with_visual(&*provider, text, direction, |bytes| {
+            textm::native::with_shaping(&*provider, id, style, bytes, &mut render)
+        });
     }
 }
 
@@ -509,7 +513,7 @@ pub unsafe extern "C" fn xp_textm_dimensions_utf8(
 ) {
     #[cfg(feature = "app-test")]
     count_measurement();
-    let (w, h) = textm::dimensions_stream(
+    let (w, h) = textm::text_dimensions_stream(
         &mut CallbackFace(&*face),
         textm::native::Codepoints(bytes(data, len)),
         0,

@@ -370,19 +370,30 @@ pub fn compressed_line_height(face: &impl FontFace, compression: f32) -> i32 {
 /// Ink bounds, matching EpdFont::getTextDimensions. Decorations, small caps,
 /// sup/sub and transparent-mark skipping deliberately do not apply here.
 pub fn text_dimensions(face: &mut impl FontFace, visual: &[u32], style: u8) -> (i32, i32) {
-    dimensions_stream(face, visual.iter().copied(), style)
+    text_dimensions_stream(face, visual.iter().copied(), style)
 }
 #[optimize(speed)]
-pub fn dimensions_stream(
+pub fn text_dimensions_stream(
     face: &mut impl FontFace,
     visual: impl Iterator<Item = u32> + Clone,
     style: u8,
 ) -> (i32, i32) {
-    dimensions_until(face, visual, style, i32::MAX, None)
+    dimensions_until::<true, _>(face, visual, style, i32::MAX, None)
+}
+
+// Keep height out of width measurements even when another caller needs both bounds.
+#[inline(never)]
+#[optimize(speed)]
+fn dimensions_stream(
+    face: &mut impl FontFace,
+    visual: impl Iterator<Item = u32> + Clone,
+    style: u8,
+) -> i32 {
+    dimensions_until::<false, _>(face, visual, style, i32::MAX, None).0
 }
 #[inline(always)]
 #[optimize(speed)]
-fn dimensions_until<I: Iterator<Item = u32> + Clone>(
+fn dimensions_until<const HEIGHT: bool, I: Iterator<Item = u32> + Clone>(
     face: &mut impl FontFace,
     mut visual: I,
     style: u8,
@@ -397,11 +408,16 @@ fn dimensions_until<I: Iterator<Item = u32> + Clone>(
         if cp == 0 {
             break;
         }
-        if pending.consume(cp) {
-            continue;
-        }
+        // Neither a position token nor a combining mark can precede U+0300.
+        let mark = if cp < 0x300 {
+            false
+        } else {
+            if pending.consume(cp) {
+                continue;
+            }
+            combining(cp)
+        };
         let position = core::mem::take(&mut pending);
-        let mark = cp >= 0x300 && combining(cp);
         let cp = if mark {
             cp
         } else {
@@ -419,7 +435,7 @@ fn dimensions_until<I: Iterator<Item = u32> + Clone>(
             continue;
         };
         // utf8IsCombiningMark covers only the CenterRaised anchor ranges.
-        let raise = if mark && i32::from(g.top) - i32::from(g.height) > 0 {
+        let raise = if HEIGHT && mark && i32::from(g.top) - i32::from(g.height) > 0 {
             (1 - (i32::from(g.top) - i32::from(g.height) - top)).max(0)
         } else {
             0
@@ -427,12 +443,12 @@ fn dimensions_until<I: Iterator<Item = u32> + Clone>(
         if !mark && prev != 0 {
             x = x.wrapping_add(to_pixel(advance + pair_kern(face, prev, cp, style)));
         }
-        let glyph_x = if mark {
-            x.wrapping_add(left + width / 2 - i32::from(g.width) / 2 - i32::from(g.left))
+        let bearing = if mark {
+            left + width / 2 - i32::from(g.width) / 2
         } else {
-            x
+            i32::from(g.left)
         };
-        let gx = glyph_x.wrapping_add(i32::from(g.left) + position.dx);
+        let gx = x.wrapping_add(bearing + position.dx);
         min_x = min_x.min(gx);
         max_x = max_x.max(gx.wrapping_add(i32::from(g.width)));
         // Further ink can only expand these bounds.
@@ -442,8 +458,10 @@ fn dimensions_until<I: Iterator<Item = u32> + Clone>(
             }
             break;
         }
-        min_y = min_y.min(-raise - position.dy + i32::from(g.top) - i32::from(g.height));
-        max_y = max_y.max(-raise - position.dy + i32::from(g.top));
+        if HEIGHT {
+            min_y = min_y.min(-raise - position.dy + i32::from(g.top) - i32::from(g.height));
+            max_y = max_y.max(-raise - position.dy + i32::from(g.top));
+        }
         if !mark {
             left = i32::from(g.left);
             width = i32::from(g.width);

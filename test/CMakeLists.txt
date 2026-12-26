@@ -241,6 +241,7 @@ add_subdirectory(reader_children)
 add_subdirectory(sync_golden)
 
 add_subdirectory(font_cache)
+add_subdirectory(font_pack)
 
 add_subdirectory(font_manager)
 

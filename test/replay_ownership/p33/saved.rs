@@ -82,6 +82,7 @@ mod app {
         extern "C" {
             fn p33_shape(r: *const Rect, paint: i32, radius: i32, width: i32);
             static XP_EPUB_OPTIONS: Options;
+            fn xp_reader_popup_index(popup: *const c_void) -> i32;
         }
         unsafe fn shape(rect: Rect, paint: u8, radius: u8, width: u8) {
             p33_shape(&rect, paint.into(), radius.into(), width.into());

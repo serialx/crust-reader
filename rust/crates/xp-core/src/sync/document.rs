@@ -13,7 +13,7 @@ pub unsafe fn samples(
     read: unsafe extern "C" fn(*mut c_void, usize, usize) -> usize,
 ) -> usize {
     // SAFETY: the caller lends ctx for every sample, synchronously.
-    for_each_sample(size, |offset, count| unsafe { read(ctx, offset, count) })
+    for_each_sample(size, |offset, count| read(ctx, offset, count))
 }
 
 pub fn for_each_sample(size: usize, mut read: impl FnMut(usize, usize) -> usize) -> usize {

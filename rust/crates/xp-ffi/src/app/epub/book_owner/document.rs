@@ -1,6 +1,4 @@
 use super::{app_abi, log, Text, XpEpubLeaves};
-#[cfg(feature = "chapter-test")]
-use core::{ffi::c_void, ptr};
 mod device;
 
 // Plugin event variables are C strings even though the wire view has length 32.

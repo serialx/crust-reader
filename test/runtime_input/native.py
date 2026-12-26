@@ -33,7 +33,7 @@ with tempfile.TemporaryDirectory(prefix='runtime-input-') as directory:
                                  'suppressNextRelease', 'consumeSuppressedRelease', 'isPressed', 'getHeldTime',
                                  'wasHomeGesture', 'injectRemoteClick']))
     reader = (ROOT / 'src/activities/reader/ReaderUtils.h').read_text()
-    sources = reader[reader.index('template <bool Raw>'):reader.index('inline bool gestureAllowsSwipe')]
+    sources = reader[reader.index('template <bool Raw>'):reader.index('inline void applyOrientation')]
     code = code.replace('// READER SOURCES', '\nnamespace ReaderUtils {\n' + sources + '\n}')
     (out / 'check.cpp').write_text(code)
     subprocess.run(['c++', '-std=c++20', '-DFREEINK_CAP_TOUCH=0', '-Wall', '-Wextra', '-Werror',

@@ -28,7 +28,7 @@ mod text_run {
  assert_eq!((r.x,r.y,r.w,r.h),(0,0,528,792));assert_eq!(t,b"error");
  }
 }
-impl Session{fn book_geometry(&self)->Geometry{Geometry{width:528,height:792,ui_font_12:12}}HELPER}
+impl Session{fn overlay_geometry(&self)->Geometry{Geometry{width:528,height:792,ui_font_12:12}}HELPER}
 fn main(){let s=Session{resources:Resources};for id in [1,2,3]{s.book_error_text(id);}}
 '''.replace('HELPER',helper).replace('struct Text;', '#[derive(Clone,Copy)]struct Text;')
 with tempfile.TemporaryDirectory(prefix='reader-error-dispatch-') as directory:

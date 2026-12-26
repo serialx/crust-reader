@@ -386,6 +386,13 @@ int main() {
               for (bool toolbar : {false, true}) {
                 nativeReaderChildTheme(renderer, originalTheme, toolbar);
                 sampleReaderChildTheme(renderer, childTheme, facts, toolbar);
+                // The sampler reports the raw insets. Compare all four to the
+                // frozen native geometry. toolbar_adapter_tests exercises their Rust consumer.
+                if (toolbar) {
+                  auto& safe = childTheme.safe;
+                  safe.w = childTheme.screen.w - safe.x - safe.w;
+                  safe.h = childTheme.screen.h - safe.y - safe.h;
+                }
                 assert(facts.body_line_height == 0);
                 facts.body_line_height = renderer.getLineHeight(childTheme.body_font);
                 assert(xp_ui_reader_theme_compose(&childTheme, &facts,

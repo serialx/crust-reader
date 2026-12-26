@@ -200,7 +200,7 @@ impl EpubSession {
             ..capture
         };
         let mut margins = [0; 4];
-        unsafe { (self.leaves.render_margins)(margins.as_mut_ptr()) };
+        self.leaves.read_margins(&mut margins);
         let Some(toc) = (unsafe {
             (super::session_book::toc_for_spine)(book.as_ptr(), i32::from(capture.spine))
         }) else {
@@ -406,7 +406,7 @@ impl EpubSession {
             return false;
         };
         let mut margins = [0; 4];
-        unsafe { (self.leaves.render_margins)(margins.as_mut_ptr()) };
+        self.leaves.read_margins(&mut margins);
         let margin = i32::from(self.settings(false).screen_margin);
         let offsets = [margins[3] + margin, margins[0] + margin];
         #[cfg(feature = "app-test")]
@@ -495,7 +495,7 @@ impl EpubSession {
             Open::Href(href) => self.navigate_href(href.bytes(), true),
             Open::Page(page) => {
                 let mut margins = [0; 4];
-                unsafe { (self.leaves.render_margins)(margins.as_mut_ptr()) };
+                self.leaves.read_margins(&mut margins);
                 let margin = i32::from(self.settings(false).screen_margin);
                 let offsets = [margins[3] + margin, margins[0] + margin];
                 #[cfg(feature = "app-test")]

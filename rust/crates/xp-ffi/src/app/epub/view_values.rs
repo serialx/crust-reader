@@ -338,9 +338,7 @@ impl EpubSession {
     fn status_facts(&self, out: &mut MaybeUninit<Facts>, _prepare: bool) {
         #[cfg(feature = "app-test")]
         {
-            let mut geometry = MaybeUninit::uninit();
-            unsafe { (self.leaves.render_geometry)(geometry.as_mut_ptr()) };
-            let geometry: abi::XpEpubGeometry = unsafe { geometry.assume_init() };
+            let geometry = self.overlay_geometry();
             out.write(Facts {
                 title_mode: geometry.title_mode,
                 status_height: geometry.status_height,
@@ -351,7 +349,7 @@ impl EpubSession {
         }
         #[cfg(not(feature = "app-test"))]
         unsafe {
-            (self.leaves.status_facts)(
+            self.leaves.sample_status_facts(
                 out.as_mut_ptr(),
                 if _prepare {
                     abi::StatusPhase::Prepare

@@ -12,7 +12,7 @@ pub const BUILD_POPUP_DEADLINE_MS: u32 = 1000;
 mod tests {
     #[test]
     fn native_back_threshold_matches_rust() {
-        let header = include_str!("../../../../../src/activities/reader/ReaderUtils.h");
+        let header = include_str!("../../../../../test/reader_lifecycle/legacy_utils.inc");
         let definition = header
             .lines()
             .find_map(|line| line.strip_prefix("constexpr unsigned long GO_HOME_MS = "))

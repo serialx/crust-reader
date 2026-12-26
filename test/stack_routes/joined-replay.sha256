@@ -3,7 +3,7 @@
 fcab4fe308b51ced9de988557dbb39816e88ca8a405ab50765c3f3dc33f377e7  rust/crates/xp-ffi/src/app/scene/list.rs
 fbd45d5b703734908cacf41de968c08be2590f1e5f7976d2e2f37a7ce8c24802  rust/crates/xp-ffi/src/app/presentation_source.rs
 f4792bd7cc5fcec6b3af8aa18cf99b50adc6278ed76e54c1eab1c8acada41c62  rust/crates/xp-ffi/src/app/settings.rs
-e1ae5cb689c235207f82a6952c6c5d855023cd9c458454345c1b64ae12458bf2  rust/crates/xp-ffi/src/app/settings/painted.rs
+3142cbc536310b1ee178fcbfd6a11a39579e3edde6b36c8d9cc074d6494bd977  rust/crates/xp-ffi/src/app/settings/painted.rs
 54831ae948c101f5c88e2b1ca7b8c5500dc1058a9e1926c2754937abc6502b6f  rust/crates/xp-ffi/src/app/settings/painted/recorded.rs
 5932493af8545aca8a2f44abb0c54b58281320ba66e41b90a5e4d362c76df7bc  rust/crates/xp-ffi/src/app/settings/section.rs
 39b4c71ed2e5648930711d587d00034c4f27d07c350d4ce38912918b2bff492e  rust/crates/xp-ffi/src/app/settings/section/buttons.rs
@@ -85,7 +85,7 @@ a4c353b2442851208b8e62fe904ebe3332b21b77426df3dc411d9981e91a4f59  rust/crates/xp
 17da0af504e5bc2ebb4cc69841e431720d745fbb69262d3731ad4106ff4c3608  rust/crates/xp-ffi/src/app/epub/children/end.rs
 bd435c380647a1ed4606c2cd1e2235b406a2e5794e22e95494184c72a7e62441  rust/crates/xp-ffi/src/app/epub/children/menu_underlay.rs
 9371cd462225dd2ca705e54c9ce37cacda42fc2e236975a304906c2110cb3b84  rust/crates/xp-ffi/include/xp_simple_screen.h
-cebfe0fbce5b7438378fa21f83ccb637251af33cc56247e8348c2f072bd0cd0f  rust/crates/xp-ffi/src/app/epub/base.rs
+2586c85dd75e2d4d2a43a127136650f5a288760cfcdc3fd088fd2c1efd2808cf  rust/crates/xp-ffi/src/app/epub/base.rs
 8ccc7f8cc4eb972b076e5b9b208c5371032a49ad9abd9a47b5320c9ce5f50d6e  rust/crates/xp-ffi/src/app/epub/loop_owner.rs
 b7bc25eded594ae9b0cb5b06ed7b5db0cc87a657da988bada8f9553ebc72da47  rust/crates/xp-ffi/src/app/epub/children/percent.rs
 be2e938b096bdd7f7c5b38cab805188c1507256a3945770c0f3bfd267801ac83  rust/crates/xp-ffi/src/app/epub/children/menu_view.rs

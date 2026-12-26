@@ -20,6 +20,7 @@ pub(in crate::app) mod details;
 #[cfg(any(not(feature = "app-test"), feature = "chapter-test"))]
 pub(in crate::app) mod events;
 mod fonts;
+mod geometry;
 mod guarded;
 mod idle;
 pub(in crate::app) mod input_ports;
@@ -52,6 +53,7 @@ mod progress_mapping;
 mod progress_native;
 mod projection;
 pub(super) mod read_folder;
+mod readings;
 mod recovery;
 mod rejected_input;
 mod render;

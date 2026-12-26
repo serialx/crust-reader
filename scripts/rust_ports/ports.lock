@@ -46,9 +46,6 @@ EPUB.render_physical_operation xp_ui_plan_clear
 EPUB.render_physical_query xp_display_capabilities
 EPUB.render_restore_bw xp_display_execute
 EPUB.render_restore_bw xp_display_execute_source
-EPUB.status_facts xp_hal_clock_format
-EPUB.status_facts xp_hal_clock_read
-EPUB.status_facts xp_hal_power_battery
 Runtime.console_service xp_hal_power_lock
 Runtime.console_service xp_hal_power_unlock
 Runtime.console_service xp_ui_plan_replay
@@ -305,8 +302,11 @@ xp_native_viewer_prepare xp_ui_plan_scene
 xp_native_viewer_prepare xp_ui_plan_shape
 xp_native_viewer_prepare xp_ui_plan_text
 xp_native_viewer_prepare xp_ui_plan_triangle
+xp_reader_battery xp_hal_power_battery
 xp_reader_clock xp_hal_clock_read
 xp_reader_clock xp_hal_time_now
+xp_reader_format_clock xp_hal_clock_format
+xp_reader_format_clock xp_hal_clock_read
 xp_reader_history xp_session_encode
 xp_reader_history xp_sync_filename
 xp_reader_history xp_sync_samples

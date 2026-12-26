@@ -323,7 +323,7 @@ impl EpubSession {
         }
         match long_menu {
             2 | 3 | 5 | 6 => 400,
-            0 if unsafe { (self.leaves.has_sync_credentials)() } != 0 => 1000,
+            0 if self.leaves.sync_credentials() => 1000,
             _ => 0,
         }
     }

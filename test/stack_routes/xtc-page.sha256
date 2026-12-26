@@ -1,10 +1,10 @@
 7e11b4d55167438a595b9824f437cbc66bdd8e9f035f644cd0cb997ec8caf85d  lib/Xtc/Xtc/RustXtcParser.cpp
 9660b8a9fbe18ed72165c9c7c0f2cd74401587aad51944e62230c9da237783f4  rust/crates/xp-core/src/book_io/xtc_reader.rs
-4bf7bed20a261bfba04eb72b7900ef5b85963a4bc9d5d537b8b854700e9ceb0e  rust/crates/xp-ffi/src/app/epub/render_resources/xtc_status.rs
+8612d7ad007656864cccc25c5fde80f917261c34178272a753d05008e5afa40f  rust/crates/xp-ffi/src/app/epub/render_resources/xtc_status.rs
 c26ae1979829af9d6b1d1f2175129ed9da2d5b3239a7b840a42dd822493c4094  rust/crates/xp-ffi/src/app/epub/xtc.rs
 6bd0ea5484e096a6cda14d4452ff502f58922876e6a28431332bea50953a5eca  rust/crates/xp-ffi/src/app/epub/xtc/page.rs
 0d734d5e5d0c1c50d15661d9f24e2499428343c91ba465f9386595d4a44d8c49  rust/crates/xp-ffi/src/app/epub/xtc/physical.rs
-301a351e4185755a7caea290f301b6dbfb4729514526d8550145a5f40aa537d9  rust/crates/xp-ffi/src/app/epub/xtc/resident.rs
+68a70b452ed95a9cbbf1e24c8d9f94b6b898b9e21f9c1bab6768259194428b87  rust/crates/xp-ffi/src/app/epub/xtc/resident.rs
 a41637dd9bbc39862a93c70856b005ee3244897bf84f6eb316411fb14c409861  rust/crates/xp-ffi/src/app/epub/xtc/rows.rs
 fcab4fe308b51ced9de988557dbb39816e88ca8a405ab50765c3f3dc33f377e7  rust/crates/xp-ffi/src/app/scene/list.rs
 fbd45d5b703734908cacf41de968c08be2590f1e5f7976d2e2f37a7ce8c24802  rust/crates/xp-ffi/src/app/presentation_source.rs

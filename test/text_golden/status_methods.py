@@ -7,7 +7,7 @@ sys.path.insert(0, str(root / "test"))
 from theme_oracle import parent, theme as parent_theme
 out.mkdir(parents=True, exist_ok=True)
 sys.path.insert(0, str(root / 'test/reader_lifecycle'))
-from test_popup_resource import definition, native_leaf
+from test_popup_resource import definition
 
 settings = (root / 'src/CrossPointSettings.h').read_text()
 parts = ['struct CrossPointSettings {']
@@ -41,6 +41,5 @@ source = parent("components/UITheme.cpp")
 parts.extend(definition(source, signature) for signature in
              ('int UITheme::getStatusBarHeight()', 'int UITheme::getProgressBarHeight()', 'int UITheme::getReaderStatusBarHeight()', 'int UITheme::getStatusBarOffsetY('))
 parts.append(definition((root / 'src/components/StatusLayout.h').read_text(), 'inline void captureStatusLayout('))
-parts.append('static auto readFacts = ' + native_leaf(
-    (root / 'src/activities/reader/RustEpubResources.cpp').read_text(), 'status_facts') + ';')
+parts.append('static auto readFacts = ' + Path(__file__).with_name('status_parent.inc').read_text() + ';')
 (out / 'status_native.inc').write_text('\n'.join(parts))

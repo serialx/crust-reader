@@ -94,9 +94,7 @@ impl EpubSession {
         if !self.model(|state| state.build_popup) {
             return;
         }
-        let mut geometry = core::mem::MaybeUninit::<abi::XpEpubGeometry>::uninit();
-        unsafe { (self.leaves.render_geometry)(geometry.as_mut_ptr()) };
-        if unsafe { (*geometry.as_ptr()).has_framebuffer } == 0 {
+        if self.overlay_geometry().has_framebuffer == 0 {
             return;
         }
         self.indexing_popup(access);

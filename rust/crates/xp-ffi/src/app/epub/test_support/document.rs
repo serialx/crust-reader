@@ -1,5 +1,5 @@
-use super::super::app_abi;
 use super::*;
+use core::{ffi::c_void, ptr};
 unsafe extern "C" {
     fn cssTestFailAllocation(index: usize);
     fn cssTestAllocationAttempts() -> usize;

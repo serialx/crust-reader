@@ -352,9 +352,7 @@ impl EpubSession {
         if let Some(hook) = self.base_hooks {
             return unsafe { (hook.touch)(hook.context) };
         }
-        let mut geometry = MaybeUninit::<abi::XpEpubGeometry>::uninit();
-        unsafe { (self.leaves.render_geometry)(geometry.as_mut_ptr()) };
-        let geometry = unsafe { geometry.assume_init() };
+        let geometry = self.overlay_geometry();
         unsafe {
             input::touch(
                 self.input_services(),

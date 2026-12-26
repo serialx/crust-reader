@@ -1,7 +1,7 @@
 use super::session_section::Section as ReaderSection;
 extern crate alloc;
 
-use super::{abi, app_abi, state::PopupIntent, EpubSession, ResourceAccess};
+use super::{app_abi, state::PopupIntent, EpubSession, ResourceAccess};
 use alloc::vec::Vec;
 use core::{ffi::c_void, mem::MaybeUninit};
 use xp_core::i18n::ids;
@@ -167,9 +167,7 @@ impl EpubSession {
             state.turn_duration_ms = 60000 / rate.expect("valid automatic turn rate");
             state.auto_turn = true;
         });
-        let mut geometry = MaybeUninit::<abi::XpEpubGeometry>::uninit();
-        unsafe { (self.leaves.render_geometry)(geometry.as_mut_ptr()) };
-        let geometry = unsafe { geometry.assume_init() };
+        let geometry = self.overlay_geometry();
         #[cfg(feature = "app-test")]
         if let Some(hook) = self.settings_overrides {
             unsafe { (hook.status_height)(hook.context, geometry.status_height) };

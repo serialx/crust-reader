@@ -31,7 +31,8 @@ callback App.thumbnail_path # Returns the derived thumbnail path through a text 
 callback EPUB.clipping_physical # Nested callback struct; not inferred from pointer-to-struct type.
 owned App.book_open xp_book_epub_key book # Formats the native path hash in caller storage without callbacks or allocation.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
-physical EPUB.status_facts xp_hal_clock_format xp_hal_clock_read xp_hal_power_battery # Native settings/theme facts are one-way reads; RTC formatting/read and battery sampling are named HAL continuations, with no reader layout or text work.
+physical xp_reader_format_clock xp_hal_clock_format xp_hal_clock_read # Synchronous RTC read and formatting.
+physical xp_reader_battery xp_hal_power_battery # HAL battery sample.
 # RUNTIME-SLEEP exception: EPUB.restart_reader is now one-way; sleep arbitration and retained RTC/frontlight restart state remain native; Rust paints between prepare and finish.
 deferred xp_settings_shell_theme_reload R5 # Deferred text settings shell.
 # Stored-pointer contracts. Function patterns are full matches; vtable targets name methods, never whole tables.
@@ -573,7 +574,13 @@ owned xp_reader_history xp_sync_samples sync # Native reader history uses the Ru
 owned xp_reader_history xp_utf8_safe_truncate sync # Native reader history uses the Rust session codec and document ID helpers synchronously.
 import xp_bookmark_digest # Hash one borrowed XPath into a fixed 16-byte identifier without retaining it.
 import XP_SLEEP_SYNC # Stage native progress records, read settings and the bounded sidecar, lend the document and clipping transport. No Rust targets.
-import xp_reader_sleep_enabled # Read the sleep sync opt-in and credential presence before the reader exits. No callbacks.
+import xp_reader_popup_index # Read the live popup selection once under the render lock.
+import xp_reader_shared_back # Board pin identity only. No input reads.
+import xp_reader_status_offset # Read oriented theme offset for a visible text lane.
+import xp_reader_format_clock # Format local time into a borrowed nine-byte buffer.
+import xp_reader_battery # Read HAL battery percentage at status commit.
+import xp_reader_charging # Sample USB connection after the battery.
+import xp_reader_sleep_enabled # Read the sleep sync opt-in before the reader exits. No callbacks.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
 owned xp_native_definition_band_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_settings_shell_theme_reload xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.

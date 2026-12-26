@@ -20,9 +20,13 @@ set(planted_inputs ${reference_inputs})
 foreach(kind reference live planted)
   set(dir ${CMAKE_CURRENT_BINARY_DIR}/${kind})
   set(archive ${dir}/libnavigation.a)
+  set(cover_flags)
+  if(kind STREQUAL "live")
+    set(cover_flags --cfg live_cover)
+  endif()
   add_custom_command(OUTPUT ${archive}
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepare.py ${kind} ${dir}
-    COMMAND ${XP_FFI_RUSTC} --edition=2021 --crate-name end_navigation --crate-type staticlib
+    COMMAND ${XP_FFI_RUSTC} --edition=2021 --crate-name end_navigation --crate-type staticlib ${cover_flags}
             -Cpanic=abort -Ccodegen-units=1 ${dir}/lib.rs -o ${archive}
     DEPENDS prepare.py Navigation.rs Split.rs ${${kind}_inputs}
     VERBATIM)

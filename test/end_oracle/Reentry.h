@@ -145,24 +145,24 @@ void cases() {
 }  // namespace cover
 
 extern "C" void navigation(uint8_t);
-extern "C" void remote_idle();
+constexpr uint8_t REMOTE_IDLE = 6;
 
 void reentryCases() {
-  for (int id = 0; id < 6; ++id) {
+  for (int id = 0; id < REMOTE_IDLE; ++id) {
     start("navigation", id);
     navigation(id);
   }
   start("ownership");
   hooks->model_lock();
   hooks->model_unlock();
-  remote_idle();
+  navigation(REMOTE_IDLE);
   {
     RenderLock lock;
     trace("self", RenderLock::heldByCaller(), RenderLock::peek(), hooks->render_owned_by_current_task_retire_p18());
     forbiddenWait(Loop);
     task = Other;
     trace("other", RenderLock::heldByCaller(), RenderLock::peek(), hooks->render_owned_by_current_task_retire_p18());
-    remote_idle();
+    navigation(REMOTE_IDLE);
     RenderLock busy(RenderLock::Mode::Try);
     trace("busy", busy.ownsLock());
     task = Loop;

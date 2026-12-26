@@ -58,7 +58,8 @@ the J5a callback and STORE2 B's split loader can run in this harness.
   legacy adapter with the Rust scene gate and a scripted publication,
   failed paint, cancellation and retry. Seven copy cases exercise
   the frozen `ViewerPhysical.cpp:113–139` including cleanup after failed
-  replacement. [Copy.rs](Copy.rs) calls the live Rust copy through the
+  replacement. [Navigation.rs](Navigation.rs) runs the idle input case on an empty stack.
+  Its live-only entry calls the Rust copy through the
   [same file and allocation wrappers](../viewer_cover/live.py) as the cover tests.
 * **endt_vector** runs three cases against the dual-core vector branch of
   `ActivityManager::loop`. Check failed recovery, an occupied render lock

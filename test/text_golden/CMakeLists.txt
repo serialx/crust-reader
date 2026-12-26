@@ -89,11 +89,13 @@ add_test(NAME BootSplashPixels COMMAND BootSplashPixels)
 
 # The last native recorder of lists and simple screens, kept as the pixel oracle of the Rust screens.
 set(RECORDER ${REPO_ROOT}/test/replay_ownership/reference/recorder)
-add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/passive_metrics.inc ${CMAKE_CURRENT_BINARY_DIR}/side_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/caption_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/list_leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/family_methods.inc
+  ${CMAKE_CURRENT_BINARY_DIR}/passive_metrics.inc ${CMAKE_CURRENT_BINARY_DIR}/side_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/caption_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/list_leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
   ${CMAKE_CURRENT_BINARY_DIR}/presentation_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/simple_owners.inc ${CMAKE_CURRENT_BINARY_DIR}/app_keyboard.inc ${CMAKE_CURRENT_BINARY_DIR}/splash_owner.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clock_methods.py ${REPO_ROOT}
           ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
-  DEPENDS clock_methods.py ListLeaves.inc ${REPO_ROOT}/src/activities/RustHeader.cpp ${RECORDER}/components/ScreenHeaderBands.cpp ${RECORDER}/components/SimpleBands.cpp ${REPO_ROOT}/src/components/ListLeaves.cpp
+  DEPENDS ${REPO_ROOT}/src/components/UIThemeTokens.h ${REPO_ROOT}/src/components/themes/BaseTheme.cpp
+          clock_methods.py ListLeaves.inc ${REPO_ROOT}/src/activities/RustHeader.cpp ${RECORDER}/components/ScreenHeaderBands.cpp ${RECORDER}/components/SimpleBands.cpp ${REPO_ROOT}/src/components/ListLeaves.cpp
           ${THEME_ORACLE_INPUTS} ${REPO_ROOT}/test/keyboard_oracle/layout_instrument.py
           ${REPO_ROOT}/src/activities/util/KeyboardEntryActivity.cpp ${REPO_ROOT}/src/activities/util/KeyboardLayoutSet.h ${REPO_ROOT}/src/activities/RustActivityAdapter.cpp
           ${REPO_ROOT}/test/ui_settings/native_oracle/SettingsUiActivity.cpp.txt ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
@@ -152,6 +154,8 @@ add_test(NAME RustSidePixels COMMAND ${SIDE_HOST} $<TARGET_FILE:ThemeTextPixels>
 add_test(NAME RustCaptionPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/caption_pixels.py
   $<TARGET_FILE:ThemeTextPixels> rust-captions)
 add_test(NAME ThemeTextPixels COMMAND ThemeTextPixels)
+add_test(NAME ThemeFamily COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/ui_settings/test_theme_family.py
+  $<TARGET_FILE:ThemeTextPixels>)
 add_test(NAME HeaderFamilyPixels COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/ui_header/header_family.py
   $<TARGET_FILE:ThemeTextPixels>)
 add_test(NAME ThemeCaptionPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/caption_pixels.py

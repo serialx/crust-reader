@@ -264,15 +264,26 @@ static void radioCases() {
   }
 }
 
+static uint8_t action;
+extern "C" uint8_t home_action() { return action; }
+extern "C" bool held(uint8_t button) {
+  assert(button == 0);
+  return mappedInputManager.isPressed(MappedInputManager::Button::Back);
+}
+extern "C" bool edge(uint8_t button, uint8_t kind, uint8_t home) {
+  assert(button == 0 && kind == 0);
+  return mappedInputManager.wasPressed(MappedInputManager::Button::Back, static_cast<HomeButtonAction>(home));
+}
+extern "C" bool sample(XpUiInput* input);
 static void inputCases() {
-  for (int action = 0; action < int(HomeButtonAction::Count); ++action) {
+  for (action = 0; action < int(HomeButtonAction::Count); ++action) {
     for (int mask = 0; mask < 8; ++mask) {
       mappedInputManager.mask = mask;
       for (uint32_t seed : {0u, 2u}) {
-        std::cout << "I " << action << "/" << mask << "/" << seed;
+        std::cout << "I " << int(action) << "/" << mask << "/" << seed;
         XpUiInput input{seed, 8, seed, 9, 10, -4, 3, 2, 1, 5, 6, -7};
         auto expected = input;
-        const bool home = xp_web_sample_back(&input, action);
+        const bool home = sample(&input);
         expected.held = input.held;
         expected.pressed = input.pressed;
         assert(std::memcmp(&input, &expected, sizeof(input)) == 0);

@@ -55,7 +55,7 @@ use_golden_fonts(PageGolden PageGolden.cpp)
 target_include_directories(PageGolden PRIVATE ${INSTRUMENTED} stubs .
   ${REPO_ROOT}/test/text_golden/stubs ${REPO_ROOT}/test/fs_helpers/stubs ${REPO_ROOT}/test/chapter_html_slim_parser/stubs
   ${REPO_ROOT}/lib ${REPO_ROOT}/lib/FsHelpers ${REPO_ROOT}/lib/Epub
-  ${REPO_ROOT}/lib/Epub/Epub ${REPO_ROOT}/lib/Epub/Epub/parsers
+  ${REPO_ROOT}/lib/Epub/Epub ${REPO_ROOT}/lib/Epub/Epub/parsers ${REPO_ROOT}/lib/Epub/Epub/converters
   ${REPO_ROOT}/lib/Epub/Epub/css ${REPO_ROOT}/lib/Epub/Epub/blocks ${REPO_ROOT}/lib/AsciiText
   ${REPO_ROOT}/lib/Serialization ${REPO_ROOT}/lib/XmlParserUtils
   ${REPO_ROOT}/src ${REPO_ROOT}/lib/GfxRenderer ${REPO_ROOT}/test/sdfont_legacy ${REPO_ROOT}/lib/EpdFont
@@ -102,7 +102,7 @@ if(STRIP_IMAGES)
     ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
     ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
     ${DECODER_SOURCE_DIR}/JPEGDEC/src/JPEGDEC.cpp)
-  target_include_directories(PageGolden PRIVATE ${REPO_ROOT}/lib/Epub/Epub/converters ${REPO_ROOT}/lib/GifSupport ${REPO_ROOT}/lib/PngDiagnostics
+  target_include_directories(PageGolden PRIVATE ${REPO_ROOT}/lib/GifSupport ${REPO_ROOT}/lib/PngDiagnostics
     ${DECODER_SOURCE_DIR}/JPEGDEC/src)
   target_compile_definitions(PageGolden PRIVATE __LINUX__ XP_STRIP_IMAGES=1)
 endif()

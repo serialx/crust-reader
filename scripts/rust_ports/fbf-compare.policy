@@ -77,6 +77,7 @@ owned xp_settings_shell_theme_reload xp_font_scanning font_runtime # Read the ac
 owned xp_settings_shell_theme_reload xp_native_draw_pixels textm # Paint resolved text.
 owned xp_settings_shell_theme_reload xp_native_resolve textm # Resolve the shaped text.
 owned xp_settings_shell_theme_reload xp_native_width textm # Measure the resolved text.
+owned xp_settings_shell_theme_reload xp_prepared_take textm # Buffered theme hint labels consume the shared prepared cursor.
 owned xp_settings_shell_theme_reload xp_sd_font_prewarm font_sd # Load the selected SD face for header or footer metrics.
 owned xp_settings_shell_theme_reload xp_ui_plan_shape ui_plan # Record button hint geometry in the active plan.
 owned xp_settings_shell_theme_reload xp_ui_plan_text ui_plan # Record positioned hint glyphs in the active plan.

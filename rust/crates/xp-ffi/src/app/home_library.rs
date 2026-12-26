@@ -3,11 +3,10 @@
 extern crate alloc;
 
 use super::{abi, resources::Text};
-use crate::library::builder::{self, BuildResult, Stats};
+use crate::library::builder::{self, Stats};
 use alloc::vec::Vec;
 use core::{
     ffi::c_void,
-    mem::MaybeUninit,
     ptr::{self, NonNull},
 };
 use xp_core::library::{
@@ -108,65 +107,18 @@ impl Read for Library {
 }
 
 #[inline(never)]
-pub(super) fn rebuild(services: &abi::Resources, metadata: bool) -> bool {
-    build(services.library_rebuild, metadata, &mut Stats::default())
+pub(super) fn rebuild(_services: &abi::Resources, metadata: bool) -> bool {
+    builder::rebuild(b"/\0", &mut Stats::default(), metadata)
 }
 
 #[cfg(feature = "app-test")]
 #[no_mangle]
-pub unsafe extern "C" fn xp_test_home_library_build(
-    setup: abi::LibraryRebuild,
+pub extern "C" fn xp_test_home_library_build(
+    _setup: abi::LibraryRebuild,
     metadata: u8,
-    stats: *mut Stats,
+    stats: &mut Stats,
 ) -> u8 {
-    u8::from(build(setup, metadata != 0, unsafe { &mut *stats }))
-}
-
-#[inline(never)]
-pub(super) fn build(setup: abi::LibraryRebuild, metadata: bool, stats: &mut Stats) -> bool {
-    with_services(setup, |api, dirty, ctx| {
-        let result = builder::build(api, b"/\0", stats, metadata, dirty);
-        if matches!(result, BuildResult::EmitFailed | BuildResult::Installed) {
-            unsafe {
-                setup(ctx, ptr::null_mut(), ptr::from_ref(stats).cast());
-            }
-        }
-        if matches!(result, BuildResult::Installed) {
-            builder::dirty(api, dirty, 2);
-        }
-        matches!(result, BuildResult::Unchanged | BuildResult::Installed)
-    })
-}
-
-pub(super) fn mark_dirty(setup: abi::LibraryRebuild) {
-    with_services(setup, |api, dirty, _| builder::dirty(api, dirty, 1));
-}
-
-pub(super) fn dirty(setup: abi::LibraryRebuild) -> bool {
-    with_services(setup, |api, dirty, _| builder::dirty(api, dirty, 0))
-}
-
-fn with_services(
-    setup: abi::LibraryRebuild,
-    action: impl FnOnce(&builder::Services, &mut u8, *mut c_void) -> bool,
-) -> bool {
-    // LibraryBuilder.cpp checks the size and alignment of its ten file handles
-    // and service table. The host HAL stores larger handles.
-    const WORDS: usize = if size_of::<usize>() == 4 { 56 } else { 128 };
-    let mut storage = MaybeUninit::<[usize; WORDS]>::uninit();
-    let ctx = storage.as_mut_ptr().cast();
-    let mut dirty = ptr::null_mut();
-
-    // The table and dirty byte are exclusively borrowed until the closing call.
-    unsafe {
-        let api = setup(ctx, &mut dirty, ptr::null()).cast::<builder::Services>();
-        let Some(api) = api.as_ref() else {
-            return false;
-        };
-        let result = action(api, &mut *dirty, ctx);
-        setup(ctx, ptr::null_mut(), ptr::null());
-        result
-    }
+    u8::from(builder::rebuild(b"/\0", stats, metadata != 0))
 }
 
 #[inline(never)]

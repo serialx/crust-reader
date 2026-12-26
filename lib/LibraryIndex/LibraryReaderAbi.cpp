@@ -1,6 +1,6 @@
-#include "LibraryFormat.h"
-
 #include <xp_ffi.h>
+
+#include "LibraryFormat.h"
 
 namespace library {
 uint64_t clixPathHash(const char* data, size_t len) {
@@ -17,24 +17,6 @@ ClixValidity validateHeader(const ClixHeader& h, uint64_t n) {
   return static_cast<ClixValidity>(xp_library_validate(&h, n, 0));
 }
 
-const char* clixValidityName(const ClixValidity v) {
-  switch (v) {
-    case ClixValidity::Ok:
-      return "ok";
-    case ClixValidity::BadMagic:
-      return "bad magic";
-    case ClixValidity::UnknownFormatVersion:
-      return "unknown format version";
-    case ClixValidity::StaleFoldVersion:
-      return "stale fold version";
-    case ClixValidity::SizeMismatch:
-      return "size mismatch (truncated?)";
-    case ClixValidity::CountOutOfRange:
-      return "book count out of range";
-    case ClixValidity::SectionsInconsistent:
-      return "section offsets inconsistent";
-  }
-  return "unknown";
-}
-
+extern "C" const char* xp_clix_validity(uint8_t);
+const char* clixValidityName(ClixValidity v) { return xp_clix_validity(static_cast<uint8_t>(v)); }
 }  // namespace library

@@ -71,12 +71,15 @@ struct BuildStats {
 // without building the reader's spine, TOC, CSS, or section caches.
 bool buildLibraryIndex(const char* rootPath, BuildStats& stats, bool readMetadata = false);
 
-// Home supplies aligned stack storage (56 pointer words on device, 128 on host).
-// A dirty output begins the loan. A summary logs it. Two nulls end the loan.
-const XpLibraryServices* homeRebuildServices(void* storage, uint8_t** dirty, const XpLibraryStats* summary);
-
-// Same storage bound as homeRebuildServices. A null dirty output ends the loan.
-const XpLibraryIo* dirtyServices(void* storage, uint8_t** dirty);
+// Reserved table entries until the native app and plugin initializers retire.
+// Device builds own all handles and the marker in Rust.
+#ifndef XP_APP_TEST
+inline const XpLibraryServices* homeRebuildServices(void*, uint8_t**, const XpLibraryStats*) { return nullptr; }
+inline const XpLibraryIo* dirtyServices(void*, uint8_t**) { return nullptr; }
+inline const char* libraryIndexPath() { return "/.crosspoint/library.idx"; }
+#else
+const XpLibraryServices* homeRebuildServices(void*, uint8_t**, const XpLibraryStats*);
+const XpLibraryIo* dirtyServices(void*, uint8_t**);
 
 // Live index path, shared by the builder and activity.
 const char* libraryIndexPath();
@@ -90,4 +93,5 @@ bool isLibraryIndexDirty();
 // book extension, and no hidden or system folder or file name.
 bool isLibraryBookFile(std::string_view path);
 
+#endif
 }  // namespace library

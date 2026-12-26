@@ -149,14 +149,19 @@ impl Delivery<'_> {
 
     #[inline(never)]
     unsafe fn mark_library(&self) {
-        // Same aligned native context bound as the Home rebuild loan.
-        const WORDS: usize = if size_of::<usize>() == 4 { 56 } else { 128 };
-        let mut storage = MaybeUninit::<[usize; WORDS]>::uninit();
-        let ptr = storage.as_mut_ptr().cast();
-        let mut dirty = core::ptr::null_mut();
-        let io = (self.library)(ptr, &mut dirty);
-        builder::dirty(&*io, &mut *dirty, 1);
-        (self.library)(ptr, core::ptr::null_mut());
+        #[cfg(not(feature = "app-test"))]
+        crate::library::builder::mark_dirty();
+        #[cfg(feature = "app-test")]
+        {
+            // Same aligned native context bound as the Home rebuild loan.
+            const WORDS: usize = if size_of::<usize>() == 4 { 56 } else { 128 };
+            let mut storage = MaybeUninit::<[usize; WORDS]>::uninit();
+            let ptr = storage.as_mut_ptr().cast();
+            let mut dirty = core::ptr::null_mut();
+            let io = (self.library)(ptr, &mut dirty);
+            builder::mark_fixture(&*io);
+            (self.library)(ptr, core::ptr::null_mut());
+        }
     }
 
     unsafe fn install(&self, status: i32, dest: Span) -> i32 {

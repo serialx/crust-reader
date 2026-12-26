@@ -53,7 +53,7 @@ unsafe extern "C" fn xp_library_list_open(
         if recent::xp_recent_prune() {
             recent::xp_recent_save();
         }
-        if home_library::dirty(app.resources.library_rebuild) {
+        if crate::library::builder::dirty() {
             return false;
         }
     }
@@ -72,7 +72,7 @@ unsafe extern "C" fn xp_library_list_open(
 
 #[no_mangle]
 pub(super) extern "C" fn xp_library_rebuild(stats: &mut Stats, metadata: bool) -> bool {
-    app().is_some_and(|a| home_library::build(a.resources.library_rebuild, metadata, stats))
+    app().is_some() && crate::library::builder::rebuild(b"/\0", stats, metadata)
 }
 
 struct Reader<'a> {

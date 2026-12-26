@@ -30,8 +30,8 @@ pub(crate) fn delete_web_clippings(path: &[u8]) -> bool {
 }
 
 pub(crate) fn mark_web_library_dirty() {
-    if let Some(app) = app() {
-        home_library::mark_dirty(app.resources.library_rebuild);
+    if app().is_some() {
+        crate::library::builder::mark_dirty();
     }
 }
 pub(crate) unsafe fn web_http() -> &'static crate::http_transfer::Leaves {

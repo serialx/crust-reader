@@ -556,14 +556,19 @@ fn clear_book_cache(path: &Text) {
 
 /// library::markLibraryIndexDirty.
 fn mark_library_dirty() {
-    const WORDS: usize = if size_of::<usize>() == 4 { 56 } else { 128 };
-    let mut storage = MaybeUninit::<[usize; WORDS]>::uninit();
-    let p = storage.as_mut_ptr().cast();
-    let mut dirty = ptr::null_mut();
-    unsafe {
-        let io = (IO.library)(p, &mut dirty);
-        crate::library::builder::dirty(&*io, &mut *dirty, 1);
-        (IO.library)(p, ptr::null_mut());
+    #[cfg(not(feature = "app-test"))]
+    crate::library::builder::mark_dirty();
+    #[cfg(feature = "app-test")]
+    {
+        const WORDS: usize = if size_of::<usize>() == 4 { 56 } else { 128 };
+        let mut storage = MaybeUninit::<[usize; WORDS]>::uninit();
+        let p = storage.as_mut_ptr().cast();
+        let mut dirty = ptr::null_mut();
+        unsafe {
+            let io = (IO.library)(p, &mut dirty);
+            crate::library::builder::mark_fixture(&*io);
+            (IO.library)(p, ptr::null_mut());
+        }
     }
 }
 

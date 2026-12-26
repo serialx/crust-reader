@@ -467,3 +467,43 @@ __attribute__((weak)) void xp_recent_error(const char*, const char*, XpStoreByte
 __attribute__((weak)) void xp_recent_loaded(size_t) {}
 __attribute__((weak)) void xp_recent_oom(size_t) {}
 }
+
+// Only the card oracles provide a HAL for builder operations.
+extern "C" {
+__attribute__((weak)) bool xp_card_open(HalFile*, const char*) { std::abort(); }
+__attribute__((weak)) bool xp_card_read_open(HalFile*, const char*) { std::abort(); }
+__attribute__((weak)) bool xp_card_write_open(HalFile*, const char*) { std::abort(); }
+__attribute__((weak)) bool xp_card_next(HalFile*, HalFile*) { std::abort(); }
+__attribute__((weak)) void xp_card_drop(HalFile*) { std::abort(); }
+__attribute__((weak)) bool xp_card_close(HalFile*) { std::abort(); }
+__attribute__((weak)) bool xp_card_directory(HalFile*) { std::abort(); }
+__attribute__((weak)) void xp_card_rewind(HalFile*) { std::abort(); }
+__attribute__((weak)) size_t xp_card_name(HalFile*, char*, size_t) { std::abort(); }
+__attribute__((weak)) uint32_t xp_card_time(HalFile*) { std::abort(); }
+__attribute__((weak)) uint64_t xp_card_size(HalFile*) { std::abort(); }
+__attribute__((weak)) size_t xp_card_position(HalFile*) { std::abort(); }
+__attribute__((weak)) bool xp_card_seek(HalFile*, size_t) { std::abort(); }
+__attribute__((weak)) int xp_card_read(HalFile*, uint8_t*, size_t) { std::abort(); }
+__attribute__((weak)) size_t xp_card_write(HalFile*, const uint8_t*, size_t) { std::abort(); }
+__attribute__((weak)) bool xp_card_exists(const char*) { std::abort(); }
+__attribute__((weak)) bool xp_card_remove(const char*) { std::abort(); }
+__attribute__((weak)) bool xp_card_mkdir(const char*) { std::abort(); }
+__attribute__((weak)) bool xp_card_rename(const char*, const char*) { std::abort(); }
+__attribute__((weak)) uint32_t xp_card_now() { std::abort(); }
+__attribute__((weak)) void xp_card_yield() { std::abort(); }
+__attribute__((weak)) uint8_t* xp_card_zeroed(size_t) { std::abort(); }
+__attribute__((weak)) void xp_card_free(uint8_t*) { std::abort(); }
+__attribute__((weak)) void xp_card_error(const char*) { std::abort(); }
+__attribute__((weak)) void xp_card_number(const char*, unsigned, const char*) { std::abort(); }
+__attribute__((weak)) void xp_card_info(const char*, const char*) { std::abort(); }
+__attribute__((weak)) void xp_card_debug(const char*, unsigned) { std::abort(); }
+__attribute__((weak)) void xp_card_sort(const char*, unsigned) { std::abort(); }
+__attribute__((weak)) void xp_card_missing(const char*) { std::abort(); }
+__attribute__((weak)) void xp_card_stage_failed(const char*) { std::abort(); }
+__attribute__((weak)) void xp_card_short(unsigned, unsigned) { std::abort(); }
+__attribute__((weak)) void xp_card_unsorted(unsigned) { std::abort(); }
+__attribute__((weak)) void xp_card_incomplete(bool, bool, unsigned, unsigned) { std::abort(); }
+__attribute__((weak)) void xp_card_unchanged(unsigned, unsigned, unsigned) { std::abort(); }
+__attribute__((weak)) void xp_card_summary(const XpLibraryStats&) { std::abort(); }
+__attribute__((weak)) bool xp_test_card_metadata(const uint8_t*, const uint8_t**, size_t*, const uint8_t**, size_t*) { std::abort(); }
+}

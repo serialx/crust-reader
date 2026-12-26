@@ -924,3 +924,38 @@ import xp_recent_write # Synchronous recent-store mutex, Arduino String, storage
 import xp_recent_error # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
 import xp_recent_loaded # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
 import xp_recent_oom # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_card_open # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_read_open # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_write_open # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_next # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_drop # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_close # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_directory # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_rewind # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_name # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_time # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_size # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_position # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_seek # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_read # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_write # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_exists # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_remove # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_mkdir # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_rename # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_now # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_yield # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_zeroed # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_free # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_error # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_number # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_info # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_debug # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_sort # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_missing # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_stage_failed # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_short # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_unsorted # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_incomplete # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_unchanged # Synchronous Library HAL or diagnostic leaf. No Rust callback.
+import xp_card_summary # Synchronous Library HAL or diagnostic leaf. No Rust callback.

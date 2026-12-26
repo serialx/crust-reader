@@ -86,10 +86,11 @@ def run(work, old, deps):
     recent = probe("Recent", [OLD / "RecentBooksStore.cpp" if old else ROOT / "src/RecentPhysical.cpp"],
                    ["-I", ROOT / "test/reader_persistence/stubs", "-I", ROOT / "test/settings_store/stubs"])
     card(work)
-    flags = ["-I", work, "-I", STUBS, "-I", ROOT / "lib/FsHelpers"]
+    flags = ["-I", work, "-I", ROOT / "lib/FsHelpers", "-I", STUBS]
     tree = probe("Tree", [OLD / "LibraryBuilder.cpp", OLD / "LibraryFormat.cpp"] if old else
                  [LIB / "LibraryCard.cpp", LIB / "LibraryReaderAbi.cpp"], flags,
                  [ROOT / "test/epubs/test_hidden.epub"])
+    (work / "WString.h").write_text('#include <string>\nclass String : public std::string {};\n')
     fs = (ROOT / "lib/FsHelpers/FsHelpers.cpp").read_text()
     inc = '#include <FsHelpers.h>\nnamespace FsHelpers {\n' + fs[fs.index("bool naturalLess("):fs.index("std::string getFileNameWithoutExtension(")] + '}\n'
     if old:

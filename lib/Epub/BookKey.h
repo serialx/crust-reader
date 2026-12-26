@@ -1,6 +1,5 @@
 #pragma once
 #include <xp_app.h>
-#include <xp_hal.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -28,12 +27,7 @@ size_t read(const std::string& bookPath, uint8_t (&key)[MAX_KEY_LEN], int64_t* e
 }  // namespace bookkey
 
 namespace bookkey {
-enum class ReaderOperation : uint8_t { Begin, End, BorrowSecret, ReleaseSecret };
-struct ReaderSecret {
-  XpHalSecret* state;
-  XpHalSecretServices services;
-};
+enum class ReaderOperation : uint8_t { Begin, End };
 // Storage is 24 pointer-aligned words, stable from Begin to End.
-// Pair BorrowSecret/ReleaseSecret within that lifetime; values match Rust KeyOperation.
 void readerPlatform(void* storage, uint8_t operation, XpAppText path, void* out);
 }  // namespace bookkey

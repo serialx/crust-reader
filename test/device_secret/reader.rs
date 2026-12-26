@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): Host stubs borrow the scope and observe clears before Drop returns.
 // Host only. Run the actual reader scope and Drop implementations with a
 // synthetic record service. Observe clears while the key is still live.
 use core::{ffi::c_void, mem::MaybeUninit, ptr};

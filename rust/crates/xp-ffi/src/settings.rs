@@ -249,6 +249,17 @@ unsafe extern "C" {
     // SAFETY: the two native Home callbacks only read this aligned word atomically.
     // The server owner is its sole writer, even during a reload.
     safe static XP_SERVER_LEN: AtomicUsize;
+    // Device NVS primitives. Only the secret owner acquires and releases this lock.
+    pub(crate) safe fn xp_secret_lock();
+    pub(crate) safe fn xp_secret_unlock();
+    pub(crate) safe fn xp_secret_open(handle: &mut u32) -> bool;
+    pub(crate) safe fn xp_secret_read(handle: u32, bytes: &mut [u8; 32], length: &mut usize) -> u8;
+    pub(crate) safe fn xp_secret_random(bytes: &mut [u8; 32]);
+    pub(crate) safe fn xp_secret_write(handle: u32, bytes: &[u8; 32]) -> bool;
+    pub(crate) safe fn xp_secret_commit(handle: u32) -> bool;
+    pub(crate) safe fn xp_secret_close(handle: u32);
+    pub(crate) safe fn xp_secret_unavailable();
+
     safe fn xp_credential_lock(kind: u32, take: bool);
     safe fn xp_credential_loaded(kind: u32, n: usize, resave: bool);
     fn xp_credential_encoded(text: TextPtr, temporary: TextPtr, ok: bool) -> Bytes;

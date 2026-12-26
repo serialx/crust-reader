@@ -114,6 +114,15 @@ import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Ru
 import XP_SERVER_LEN # One length word shared with native Home readers. No callback.
 import xp_credential_encoded # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
 import xp_credential_loaded # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_secret_close # Close the opened NVS handle synchronously. No Rust callback.
+import xp_secret_commit # Publish the pending NVS write. No Rust callback.
+import xp_secret_lock # Acquire the existing device mutex. No Rust callback.
+import xp_secret_open # Open the device namespace and fill the borrowed handle. No Rust callback.
+import xp_secret_random # Fill the borrowed 32-byte buffer synchronously. No Rust callback.
+import xp_secret_read # Read at most 32 bytes into the borrowed buffer and return SDK status and length. No Rust callback.
+import xp_secret_unavailable # Existing native book-key failure diagnostic. No Rust callback.
+import xp_secret_unlock # Release the mutex held by this task. No Rust callback.
+import xp_secret_write # Set the 32-byte blob from a synchronous borrow. No Rust callback.
 import xp_credential_lock # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
 import xp_strings_assign # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
 import xp_strings_at # String lifetime, allocation, file mutex or diagnostic. No Rust callback.

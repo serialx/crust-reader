@@ -793,3 +793,15 @@ extern "C" __attribute__((weak)) void xp_ko_save_begin(void* p, XpStoreSink* sin
   XP_KO_STORAGE.begin(p, sink, file);
 }
 extern "C" __attribute__((weak)) void xp_ko_save_end(void* p, bool ok) { XP_KO_STORAGE.end(p, ok); }
+
+extern "C" {
+__attribute__((weak)) void xp_secret_lock() { std::abort(); }
+__attribute__((weak)) void xp_secret_unlock() { std::abort(); }
+__attribute__((weak)) bool xp_secret_open(uint32_t*) { std::abort(); }
+__attribute__((weak)) uint8_t xp_secret_read(uint32_t, uint8_t*, size_t*) { std::abort(); }
+__attribute__((weak)) void xp_secret_random(uint8_t*) { std::abort(); }
+__attribute__((weak)) bool xp_secret_write(uint32_t, const uint8_t*) { std::abort(); }
+__attribute__((weak)) bool xp_secret_commit(uint32_t) { std::abort(); }
+__attribute__((weak)) void xp_secret_close(uint32_t) { std::abort(); }
+__attribute__((weak)) void xp_secret_unavailable() { std::abort(); }
+}

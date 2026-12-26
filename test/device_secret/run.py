@@ -38,6 +38,14 @@ def probe(work, frozen, fault=None):
     policy = source(ffi + 'hal/secret.rs')
     if fault:
         policy = once(policy, *fault[:2])
+    if 'crate::settings::' in policy:
+        leaves = source(ffi + 'settings.rs')
+        declarations = [line for line in leaves.splitlines() if 'safe fn xp_secret_' in line]
+        if len(declarations) != 9:
+            raise ValueError('device storage boundary changed')
+        (work / 'settings.rs').write_text('unsafe extern "C" {\n' + '\n'.join(declarations) + '\n}')
+    else:
+        (work / 'settings.rs').write_text('')
     (work / 'secret.rs').write_text(policy)
     scope = source(ffi + 'app/epub/book_owner/protection.rs')
     scope = (scope[scope.index('#[repr(u8)]\nenum KeyOperation'):scope.index('struct Caches')]
@@ -65,7 +73,7 @@ unsafe fn legacy(op: u8, out: *mut c_void) {
         scope += 'unsafe fn legacy(_: u8, _: *mut c_void) { unreachable!() }'
     (work / 'scope.rs').write_text(scope)
     (work / 'native.cpp').write_text(native)
-    (work / "policy.rs").write_text("mod secret;")
+    (work / "policy.rs").write_text("mod secret; mod settings;")
     shutil.copy(HERE / 'reader.rs', work)
     sp.run(['rustc', '--edition=2021', '-O', '--crate-type=staticlib', 'reader.rs'],
            cwd=work, check=True)

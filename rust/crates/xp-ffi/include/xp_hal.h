@@ -14,21 +14,7 @@ typedef void (*XpHalDiagnostic)(void*, uint32_t event, uint32_t a, uint32_t b, u
 // required service callback must be non-null; diagnostic callbacks may be null.
 // Secret output has 32 writable bytes. Power operations acquire their supplied
 // mutex before borrowing shared state; battery state is separately owned.
-typedef struct {
-  uint8_t bytes[32];
-  bool loaded;
-} XpHalSecret;
-typedef struct {
-  void* ctx;
-  bool (*open)(void*);
-  // 0: exact stored secret, 1: missing, 2: malformed/read error.
-  uint8_t (*read)(void*, uint8_t*);
-  void (*random)(void*, uint8_t*);
-  bool (*write)(void*, const uint8_t*);
-  bool (*commit)(void*);
-  void (*close)(void*);
-} XpHalSecretServices;
-bool xp_hal_secret(XpHalSecret*, const XpHalSecretServices*, uint8_t* out);
+bool xp_hal_secret(uint8_t* out);
 
 typedef struct {
   int64_t (*now)(void);

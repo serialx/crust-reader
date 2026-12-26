@@ -117,6 +117,7 @@ void poison(T& value) {
 bool rejectSink = false;
 XpEpubLeaves leaves;
 XpAppResources resources;
+extern "C" void xp_test_reset_device_cache();
 void setup() {
   poison(leaves);
   poison(resources);
@@ -164,11 +165,7 @@ Result run(bool rust, const std::string& path, size_t fail, int keyKind, int64_t
       f.put('\xff');
     }
   }
-  uint32_t handle = 0;
-  XpHalSecretServices secret;
-  auto* state = borrowDeviceSecret(&handle, &secret);
-  *state = {};
-  releaseDeviceSecret();
+  xp_test_reset_device_cache();
   protection_test::trace.clear();
   protection_test::steps = 0;
   protection_test::failAt = fail;

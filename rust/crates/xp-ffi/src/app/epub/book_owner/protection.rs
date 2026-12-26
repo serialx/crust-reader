@@ -26,8 +26,6 @@ use book::{buffer, probe_heap, Error, CHUNK};
 enum KeyOperation {
     Begin,
     End,
-    BorrowSecret,
-    ReleaseSecret,
 }
 
 struct Caches(*const c_void);
@@ -148,11 +146,6 @@ impl Drop for Key {
         }
     }
 }
-#[repr(C)]
-struct Secret {
-    state: *mut secret::Secret,
-    services: secret::Services,
-}
 struct KeyPlatform<'a> {
     storage: [usize; 24],
     leaves: &'a XpEpubLeaves,
@@ -186,30 +179,15 @@ fn read_key(leaves: &XpEpubLeaves, path: &Text, key: &mut Key, expires: &mut i64
     let services = unsafe { services.assume_init() };
     let result = unsafe {
         key::read_with_secret(key.0.as_mut_ptr(), expires, &services, |out| {
-            let mut secret = MaybeUninit::<Secret>::uninit();
-            (leaves.key_platform)(
-                platform.storage.as_mut_ptr().cast(),
-                KeyOperation::BorrowSecret as u8,
-                path.wire(),
-                secret.as_mut_ptr().cast(),
-            );
-            let secret = secret.assume_init();
-            let ok = secret::xp_hal_secret(secret.state, &secret.services, out);
-            if !ok {
+            // SAFETY: read_with_secret lends exactly 32 writable bytes for this call.
+            secret::copy(&mut *out.cast(), || {
                 log::message(
                     leaves,
                     1,
                     b"DSEC",
                     format_args!("Device secret unavailable"),
                 );
-            }
-            (leaves.key_platform)(
-                platform.storage.as_mut_ptr().cast(),
-                KeyOperation::ReleaseSecret as u8,
-                path.wire(),
-                ptr::null_mut(),
-            );
-            ok
+            })
         })
     };
     if result < 0 {

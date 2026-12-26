@@ -107,7 +107,24 @@ import XP_LIBRARY_STORAGE # Library inline HAL open and stat, sleep image cache 
 import XP_OPDS_STORAGE # Borrow OPDS rows, lock visits and the file, perform SD operations and sample folder and format and log failures. No Rust targets.
 import XP_CATALOG_PHYSICAL # Catalog shell: theme layout and tokens, search button and margins, radio and heap facts, transfer storage, Home gesture, buffered header and page icon paint, clip and QR modules. No Rust targets.
 import XP_CATALOG_WINDOW # Catalog shell download progress window: one renderer.displayWindow slot; its display HAL continuation is bound by the physical XP_CATALOG_WINDOW line. No other callback into Rust.
-import XP_OPDS_BROWSER # OPDS browser leaves: SD operations, library build, LCP license parse and SDK crypto, release key and version strings, the temporary details cover and log lines. No Rust targets.
+import XP_OPDS_BROWSER # LCP licence, keys and enrolment only. No Rust targets.
+import xp_opds_open # Open a borrowed HalFile with the OPDS origin.
+import xp_opds_ensure # Ensure the staging directory.
+import xp_opds_clear_directory # Remove the book cache directory recursively.
+import xp_opds_library # Construct and destroy the native library marker in borrowed storage.
+import xp_opds_version # Static version for implicit sign-in on wolfSSL.
+import xp_opds_cover_taken # Read details cover ownership.
+import xp_opds_truncated # Synchronous browser diagnostic.
+import xp_opds_mkdir_failed # Synchronous browser diagnostic.
+import xp_opds_not_epub # Synchronous browser diagnostic.
+import xp_opds_downloading # Synchronous browser diagnostic.
+import xp_opds_move_failed # Synchronous browser diagnostic.
+import xp_opds_details_memory # Synchronous browser diagnostic.
+import xp_opds_cover_heap # Synchronous browser diagnostic.
+import xp_opds_cover_failed # Synchronous browser diagnostic.
+import xp_opds_tokens_failed # Synchronous browser diagnostic.
+import xp_opds_cache_failed # Synchronous browser diagnostic.
+import xp_opds_cache_checked # Synchronous browser diagnostic.
 import XP_OPDS_HTTP # One caller-owned HTTP client block: init lends the existing synchronous HTTP leaves; auth challenge, response headers, close and the download HalFile. No callback into Rust.
 import XP_OPDS_STORES # Lock and lend OPDS token and passphrase rows, edit them in place, HAL exists/read/write and log lines. No callback into Rust.
 import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffer, mutex and diagnostics. No callback into Rust.

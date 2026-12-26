@@ -449,7 +449,24 @@ extern __attribute__((weak)) const uintptr_t XP_OPDS_STORAGE[21] = {};
 extern __attribute__((weak)) const uintptr_t XP_KO_STORAGE[4] = {};
 extern __attribute__((weak)) const uintptr_t XP_READER_SYNC[32] = {};
 // Hosts never open the OPDS book browser or the catalog shell it runs in.
-extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[23] = {};
+extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[13] = {};
+__attribute__((weak)) bool xp_opds_open(void* slot, const char* path) { std::abort(); }
+__attribute__((weak)) bool xp_opds_ensure(const char* path) { std::abort(); }
+__attribute__((weak)) bool xp_opds_clear_directory(const char* path) { std::abort(); }
+__attribute__((weak)) const void* xp_opds_library(void* storage, uint8_t** dirty) { std::abort(); }
+__attribute__((weak)) const char* xp_opds_version() { std::abort(); }
+__attribute__((weak)) bool xp_opds_cover_taken() { std::abort(); }
+__attribute__((weak)) void xp_opds_truncated() { std::abort(); }
+__attribute__((weak)) void xp_opds_mkdir_failed(const char* folder) { std::abort(); }
+__attribute__((weak)) void xp_opds_not_epub(uint32_t m) { std::abort(); }
+__attribute__((weak)) void xp_opds_downloading(const char* url, const char* path) { std::abort(); }
+__attribute__((weak)) void xp_opds_move_failed(const char* path) { std::abort(); }
+__attribute__((weak)) void xp_opds_details_memory() { std::abort(); }
+__attribute__((weak)) void xp_opds_cover_heap() { std::abort(); }
+__attribute__((weak)) void xp_opds_cover_failed(int32_t code) { std::abort(); }
+__attribute__((weak)) void xp_opds_tokens_failed(const char* url) { std::abort(); }
+__attribute__((weak)) void xp_opds_cache_failed(const char* path) { std::abort(); }
+__attribute__((weak)) void xp_opds_cache_checked(const char* path) { std::abort(); }
 extern __attribute__((weak)) const uintptr_t XP_OPDS_HTTP[6] = {};
 extern __attribute__((weak)) const uintptr_t XP_OPDS_STORES[15] = {};
 __attribute__((weak)) uint32_t xp_reader_sync_request(void*, uint8_t, bool) { std::abort(); }

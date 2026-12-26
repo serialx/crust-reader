@@ -223,7 +223,7 @@ impl Opds {
             crate::app::catalog::details::create(app, launch).is_some_and(|owner| shell.push(owner))
         });
         if !pushed {
-            log(Log::DetailsMemory, ptr::null(), ptr::null(), 0);
+            native::xp_opds_details_memory();
             self.remove_cover();
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
@@ -276,7 +276,7 @@ impl Opds {
             b"/.crosspoint/opds_cover.jpg"
         };
         if free_heap() < 40_000 {
-            log(Log::CoverHeap, ptr::null(), ptr::null(), 0);
+            native::xp_opds_cover_heap();
             return Some(());
         }
         let path = Text::copy(tmp).ok()?;
@@ -289,13 +289,8 @@ impl Opds {
             Ok(code) => code as i32,
             Err(_) => 2,
         };
-        log(Log::CoverFailed, ptr::null(), ptr::null(), code);
-        let p = c(&path);
-        unsafe {
-            if (IO.exists)(p) {
-                (IO.remove)(p);
-            }
-        }
+        native::xp_opds_cover_failed(code);
+        storage::remove_cover(&path);
         (!matches!(result, Err(Error::Allocation))).then_some(())
     }
 
@@ -306,7 +301,7 @@ impl Opds {
         let Some(book) = self.book.take() else {
             return;
         };
-        if unsafe { (IO.cover_taken)() } {
+        if native::xp_opds_cover_taken() {
             self.cover.clear();
         }
         self.remove_cover();

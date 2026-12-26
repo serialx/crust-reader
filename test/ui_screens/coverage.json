@@ -107,7 +107,7 @@
         "overlay-opds"
       ],
       "reason": "Offline gate plus canned catalog, error, loading and transfer views; network transactions are not exercised.",
-      "contract": "rust/crates/xp-ffi/src/app/catalog/opds.rs:749"
+      "contract": "rust/crates/xp-ffi/src/app/catalog/opds.rs:678"
     },
     {
       "source": "src/activities/browser/OpdsBrowserNative.cpp",
@@ -1468,6 +1468,22 @@
       "reason": "xp-ffi/src/web/server/mod.rs:9, web/rpc.rs:6 and web/lwip.rs:3 use request, response and session logic for the Transfer, Calibre and Settings web endpoints.",
       "groups": [
         "calibre", "general", "hotspot", "transfer", "web/"
+      ]
+    },
+    {
+      "module": "OPDS requests and download storage",
+      "paths": [
+        "rust/crates/xp-ffi/src/app/catalog/opds/acquire.rs",
+        "rust/crates/xp-ffi/src/app/catalog/opds/details.rs",
+        "rust/crates/xp-ffi/src/app/catalog/opds/native.rs",
+        "rust/crates/xp-ffi/src/app/catalog/opds/requests.rs",
+        "rust/crates/xp-ffi/src/app/catalog/opds/storage.rs",
+        "rust/crates/xp-ffi/src/hal/sd.rs"
+      ],
+      "reason": "app/catalog/opds.rs:371,678,875 configures the client, enters the browser and releases covers. acquire.rs:246 verifies the download. web/server/storage.rs:7 shares the HAL calls.",
+      "groups": [
+        "calibre", "fixture-opds-*", "general", "hotspot", "launch/", "opds", "opds-offline",
+        "opds/", "overlay-opds", "transfer", "web/", "wifi"
       ]
     },
     {

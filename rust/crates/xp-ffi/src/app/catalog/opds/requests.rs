@@ -3,10 +3,7 @@
 //! with persistTokens, and downloadBook's transfers with the one retry.
 //! test/opds_client compiles this file unchanged and compares each step
 //! with the native browser code it replaces.
-use super::{
-    c,
-    native::{log, Log},
-};
+use super::native;
 use crate::app::catalog::shell::{Screen, Shell, Transfer};
 use crate::app::resources::Text;
 use crate::http_transfer::opds::{self as http_opds, Downloads, Http};
@@ -125,7 +122,7 @@ pub(super) fn save_tokens(account: &Account, client: &Client<'static, Http>) -> 
         &tokens.endpoint,
     );
     if !ok {
-        log(Log::TokensFailed, c(&account.url), ptr::null(), 0);
+        native::tokens_failed(&account.url);
     }
     ok
 }

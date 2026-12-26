@@ -29,6 +29,8 @@ mod native;
 #[cfg(feature = "ui-oracle")]
 mod oracle;
 mod requests;
+mod storage;
+use crate::hal::sd;
 use native::{log, Log, XP_OPDS_BROWSER as IO};
 use requests::Account;
 
@@ -366,8 +368,7 @@ impl Opds {
             return false;
         };
         let headers: &'static [(&[u8], &[u8])] = unsafe { &*ptr::from_ref(&self.headers[..]) };
-        let version = unsafe { IO.implicit_version };
-        let implicit = (!version.is_null()).then(|| native::bytes(version));
+        let implicit = native::implicit_version();
         let Some(client) = self
             .account
             .configure(http, headers, language, tokens, implicit)
@@ -505,7 +506,7 @@ impl Opds {
             return;
         }
         if feed.truncated() {
-            log(Log::Truncated, ptr::null(), ptr::null(), 0);
+            native::xp_opds_truncated();
         }
         self.template = template;
         self.description = description;
@@ -582,12 +583,10 @@ impl Opds {
         if have_folder {
             let mut path = [0u8; 65];
             path[..folder.len()].copy_from_slice(folder);
-            let p = path.as_ptr().cast();
-            unsafe {
-                if !(IO.exists)(p) && !(IO.mkdir)(p) {
-                    log(Log::MkdirFailed, p, ptr::null(), 0);
-                    have_folder = false;
-                }
+            let folder = CStr::from_bytes_until_nul(&path).ok()?;
+            if !sd::exists(folder) && !sd::mkdir(folder) {
+                native::mkdir_failed(folder);
+                have_folder = false;
             }
         }
         let format = browse::FilenameFormat::from_setting(unsafe { *(SERVERS.format)() });
@@ -875,12 +874,7 @@ impl Opds {
     }
     fn remove_cover(&mut self) {
         if !self.cover.is_empty() {
-            let p = c(&self.cover);
-            unsafe {
-                if (IO.exists)(p) {
-                    (IO.remove)(p);
-                }
-            }
+            storage::remove_cover(&self.cover);
             self.cover.clear();
         }
     }

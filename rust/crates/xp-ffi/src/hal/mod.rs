@@ -51,6 +51,8 @@ pub(crate) mod power;
 mod display;
 pub(crate) mod gpio;
 
+#[cfg(not(test))]
+pub(crate) mod sd;
 pub(crate) mod storage;
 
 mod system;

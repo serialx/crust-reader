@@ -1,4 +1,5 @@
 """Compile the fd624d61d screen code next to its Rust replacement."""
+
 from pathlib import Path
 import subprocess
 import tempfile
@@ -22,9 +23,12 @@ def modes(work):
     keys = "JOIN_NETWORK JOIN_DESC CALIBRE_WIRELESS CALIBRE_DESC CREATE_HOTSPOT HOTSPOT_DESC OPDS_BROWSER OPDS_DESC USB_DRIVE USB_DRIVE_DESC".split()
     ids = [f"STR_{key}" for key in keys]
     original = (HERE / "legacy/NetworkModeSelectionActivity.cpp").read_text()
-    body = original[original.index("namespace {"):original.index("void NetworkModeSelectionActivity::physicalLayout")]
+    body = original[
+        original.index("namespace {") : original.index("void NetworkModeSelectionActivity::physicalLayout")
+    ]
     header = (HERE / "legacy/NetworkModeSelectionActivity.h").read_text()
-    cpp = """
+    cpp = (
+        """
 #include <cstdio>
 #include <cstdint>
 struct GfxRenderer {} display;
@@ -39,7 +43,12 @@ Bitmap listIconFor(UIIcon id, int size) {
   static const uint8_t masks[] = {0,1,2,3,4};
   return {size == 32 ? masks + int(id) : nullptr};
 }
-enum class StrId { """ + ",".join(ids) + " };\n" + header[header.index("enum class"):] + body + """
+enum class StrId { """
+        + ",".join(ids)
+        + " };\n"
+        + header[header.index("enum class") :]
+        + body
+        + """
 int main() {
   for (int n=0; n<4; ++n) {
     SETTINGS.pluginsEnabled = n & 1;
@@ -53,9 +62,11 @@ int main() {
   }
 }
 """
-    rust = "extern crate self as xp_core; pub mod i18n { pub mod ids {" + "".join(
-        f"pub const {key}: u16 = {i};" for i, key in enumerate(ids)
-    ) + """
+    )
+    rust = (
+        "extern crate self as xp_core; pub mod i18n { pub mod ids {"
+        + "".join(f"pub const {key}: u16 = {i};" for i, key in enumerate(ids))
+        + """
 }}
 mod app {
     #[path = "@ROWS@"]
@@ -75,6 +86,7 @@ mod app {
 }
 fn main() { app::show() }
 """
+    )
     fixture = (ROOT / "test/ui_network/modes_geometry.golden").read_text()
     counts = {int(line.split()[4]) for line in fixture.splitlines() if line.startswith("modes ")}
     source = (APP / "network_modes/rows.rs").read_text()
@@ -85,11 +97,14 @@ fn main() { app::show() }
         for fault in (False, True):
             path = work / "rows.rs"
             path.write_text(source.replace("plugins || !servers", "plugins || servers") if fault else source)
-            actual = run(work, "modes.rs", rust.replace("@ROWS@", str(path)),
-                         ['--cfg=feature="usb-msc"'] if usb else [])
+            actual = run(
+                work,
+                "modes.rs",
+                rust.replace("@ROWS@", str(path)),
+                ['--cfg=feature="usb-msc"'] if usb else [],
+            )
             assert (actual != expected) == fault
     print("Modes agree for both USB profiles. Rejected inverted OPDS visibility.")
-
 
 
 def startup(work):
@@ -103,7 +118,8 @@ def startup(work):
             _, panel, rotation, *_ = map(str, row.split())
             size = (528, 792) if int(panel) else (480, 800)
             sizes.add(size[::-1] if int(rotation) % 2 else size)
-    cpp = """
+    cpp = (
+        """
 #include <cstdio>
 #include <xp_ui_boot.h>
 #include <BuiltinFontIds.h>
@@ -117,21 +133,40 @@ struct UITheme {
   static UITheme& getInstance() { static UITheme t; return t; }
   const UITheme& getMetrics() { return *this; }
 };
-""" + original[original.index("void startupLayout"):original.index("}  // namespace")] + """
-""" + sampler[sampler.index("struct BootMetrics"):sampler.index('extern "C" const char* xp_boot_panic')] + """
+"""
+        + original[original.index("void startupLayout") : original.index("}  // namespace")]
+        + """
+"""
+        + sampler[sampler.index("struct BootMetrics") : sampler.index('extern "C" const char* xp_boot_panic')]
+        + """
 extern "C" void set(int w, int h, int i) {
   renderer = {w, h};
   UITheme::getInstance() = {i, 4+i, 36-i, 2*i};
 }
 extern "C" void oldLayout(XpUiBootLayout* result) { startupLayout(result); }
 """
+    )
     path = work / "startup.cpp"
     path.write_text(cpp)
     obj = work / "startup.o"
-    subprocess.run(["c++", "-std=c++20", "-I", ROOT / "lib/EpdFont", "-I",
-                    ROOT / "rust/crates/xp-ffi/include", "-c", path, "-o", obj], check=True)
+    subprocess.run(
+        [
+            "c++",
+            "-std=c++20",
+            "-I",
+            ROOT / "lib/EpdFont",
+            "-I",
+            ROOT / "rust/crates/xp-ffi/include",
+            "-c",
+            path,
+            "-o",
+            obj,
+        ],
+        check=True,
+    )
     layout = (ROOT / "rust/crates/xp-ui/src/boot/view.rs").read_text()
-    probe = """
+    probe = (
+        """
 extern crate self as xp_ui;
 pub mod scene {
     #[repr(C)]
@@ -141,15 +176,21 @@ pub mod scene {
 mod view {
     use super::scene::Rect;
     #[derive(Debug, PartialEq)]
-""" + layout[layout.index("#[repr(C)]"):layout.index("pub const LOGO")] + """
+"""
+        + layout[layout.index("#[repr(C)]") : layout.index("pub const LOGO")]
+        + """
 }
-""" + rust[rust.index("#[repr(C)]"):rust.index("unsafe extern")] + """
+"""
+        + rust[rust.index("#[repr(C)]") : rust.index("unsafe extern")]
+        + """
 unsafe extern "C" {
     safe fn xp_boot_metrics() -> BootMetrics;
     safe fn set(w: i32, h: i32, i: i32);
     safe fn oldLayout(out: &mut view::Layout);
 }
-""" + rust[rust.index("fn screen_layout"):rust.index("#[cfg(any(")] + """
+"""
+        + rust[rust.index("fn screen_layout") : rust.index("#[cfg(any(")]
+        + """
 fn main() {
     for (w,h) in SIZES {
         for i in 0..32 {
@@ -161,6 +202,7 @@ fn main() {
     }
 }
 """.replace("SIZES", str(sorted(sizes)))
+    )
     for fault in (False, True):
         source = probe.replace("m.header", "m.top") if fault else probe
         difference = run(work, "boot.rs", source, ["-C", f"link-arg={obj}"])
@@ -168,7 +210,129 @@ fn main() {
     print("Boot layout agrees across orientations and 32 metric sets. Rejected a swapped header.")
 
 
+def opds(work):
+    old = (HERE / "legacy/OpdsBrowserNative.cpp").read_text()
+    native = (ROOT / "src/activities/browser/OpdsBrowserNative.cpp").read_text()
+    opened = native[
+        native.index('extern "C" bool xp_opds_open') : native.index('extern "C" bool xp_opds_ensure')
+    ]
+    magic = old[
+        old.index("[](const char* path, uint8_t* magic)") : old.index(",\n    library::dirtyServices")
+    ]
+    cpp = (
+        """
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <new>
+#include <cassert>
+static uint32_t sample, trace;
+static int count, result;
+struct HalFile {
+  bool opened = false;
+  HalFile() { trace = trace * 10 + 1; }
+  void read(uint8_t* out, size_t n) {
+    assert(n == 4);
+    trace = trace * 10 + 3;
+    memcpy(out, &sample, count);
+  }
+  bool isOpen() { trace = trace * 10 + 4; return opened; }
+  void close() { trace = trace * 10 + 5; opened = false; }
+  ~HalFile() { assert(!opened); trace = trace * 10 + 6; }
+};
+struct {
+  bool openFileForRead(const char* tag, const char* path, HalFile& file) {
+    assert(!strcmp(tag, "OPDS") && !strcmp(path, "/book.epub"));
+    trace = trace * 10 + 2;
+    file.opened = result != 0;
+    return result == 1;
+  }
+} Storage;
+"""
+        + opened
+        + """
+extern "C" void xp_native_sd_handle_init(void* s) { new (s) HalFile; }
+extern "C" void xp_native_sd_handle_destroy(HalFile* s) { s->~HalFile(); }
+extern "C" bool xp_web_sd_opened(HalFile* s) { return s->isOpen(); }
+extern "C" void xp_native_sd_file_close(HalFile* s) { s->close(); }
+extern "C" int32_t xp_native_sd_file_read(HalFile* s, uint8_t* b, size_t n) { s->read(b,n); return count; }
+extern "C" uint32_t events() { const auto t = trace; trace = 0; return t; }
+extern "C" uint32_t reference(uint32_t bytes, int n, int status) {
+  sample = bytes;
+  result = status;
+  count = n;
+  uint32_t out = 0;
+  auto check = """
+        + magic
+        + """;
+  check("/book.epub", reinterpret_cast<uint8_t*>(&out));
+  return out;
+}
+"""
+    )
+    path = work / "opds.cpp"
+    path.write_text(cpp)
+    obj = work / "opds.o"
+    subprocess.run(["c++", "-std=c++20", "-fno-exceptions", "-c", path, "-o", obj], check=True)
+    rust = """
+#![allow(dead_code)]
+extern crate self as xp_core;
+pub mod sdfont { pub mod io { pub type Slot = [usize;4]; } }
+mod font_sd {
+    use crate::sdfont::io::Slot;
+    extern "C" {
+        pub fn xp_native_sd_handle_init(s: *mut Slot);
+        pub fn xp_native_sd_handle_destroy(s: *mut Slot);
+        pub fn xp_native_sd_file_close(s: *mut Slot);
+        pub fn xp_native_sd_file_read(s: *mut Slot, b: *mut u8, n: usize) -> i32;
+    }
+}
+mod hal { #[path = "@SD@"] pub mod sd; }
+mod library { pub mod builder {
+    pub type LibraryIo = u8;
+    pub fn dirty(_: &u8, _: &mut u8, _: u8) { unreachable!() }
+} }
+struct Text { data: *const u8 }
+impl Text { fn wire(&self) -> &Self { self } }
+#[path = "@STORAGE@"] mod storage;
+unsafe extern "C" {
+    safe fn reference(b: u32, n: i32, status: i32) -> u32;
+    safe fn events() -> u32;
+}
+fn main() {
+    let mut sample = u32::from_ne_bytes(*b"@MAGIC@");
+    for _ in 0..128 {
+        for count in 0..=4 {
+            for status in 0..3 {
+                let expected = reference(sample, count, status);
+                let calls = events();
+                let got = storage::magic(c"/book.epub");
+                if u32::from_ne_bytes(got) != expected || events() != calls {
+                    println!("different");
+                    return;
+                }
+            }
+        }
+        sample = sample.wrapping_mul(1664525).wrapping_add(1013904223);
+    }
+}
+"""
+    fixture = (ROOT / "test/epubs/test_hidden.epub").read_bytes()[:4]
+    rust = rust.replace("@MAGIC@", "".join(f"\\x{b:02x}" for b in fixture))
+    source = (APP / "catalog/opds/storage.rs").read_text()
+    storage = work / "storage.rs"
+    rust = rust.replace("@SD@", str(APP.parent / "hal/sd.rs")).replace("@STORAGE@", str(storage))
+    for fault in (False, True):
+        storage.write_text(
+            source.replace("let mut bytes = [0; 4]", "let mut bytes = [1; 4]") if fault else source
+        )
+        diff = run(work, "opds.rs", rust, ["-C", f"link-arg={obj}"])
+        assert bool(diff) == fault
+    print("OPDS bytes and file lifetime agree for 1,920 reads. Rejected a wrong short-read tail.")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         modes(Path(directory))
         startup(Path(directory))
+        opds(Path(directory))

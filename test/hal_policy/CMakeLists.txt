@@ -14,3 +14,4 @@ target_include_directories(StorageReplacement PRIVATE ${hardware}/SDCardManager/
   ${hardware}/SDCardManager/include)
 target_compile_options(StorageReplacement PRIVATE -UNDEBUG)
 add_test(NAME storage_replacement COMMAND StorageReplacement)
+add_test(NAME device_secret_order COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../device_secret/run.py)

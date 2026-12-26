@@ -379,8 +379,6 @@ extern "C" __attribute__((weak)) void xp_event_restore_error(const char* path) {
 extern "C" __attribute__((weak)) void xp_event_finished(const XpPluginSubscriber* sub, bool failed, bool stalled) {
   abort();
 }
-extern "C" __attribute__((weak)) void xp_event_commit(const char* path) { abort(); }
-extern "C" __attribute__((weak)) const XpLibraryIo* xp_event_library(void* storage, uint8_t** dirty) { abort(); }
 extern "C" __attribute__((weak)) void xp_event_request(void* storage, size_t count) { abort(); }
 extern "C" __attribute__((weak)) void xp_event_header(void* storage, XpPluginSpan key, XpPluginSpan value) { abort(); }
 extern "C" __attribute__((weak)) bool xp_event_prepare(void* storage, XpPluginSpan url, const char* method,
@@ -507,7 +505,6 @@ extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[13] = {};
 __attribute__((weak)) bool xp_opds_open(void* slot, const char* path) { std::abort(); }
 __attribute__((weak)) bool xp_opds_ensure(const char* path) { std::abort(); }
 __attribute__((weak)) bool xp_opds_clear_directory(const char* path) { std::abort(); }
-__attribute__((weak)) const void* xp_opds_library(void* storage, uint8_t** dirty) { std::abort(); }
 __attribute__((weak)) const char* xp_opds_version() { std::abort(); }
 __attribute__((weak)) bool xp_opds_cover_taken() { std::abort(); }
 __attribute__((weak)) void xp_opds_truncated() { std::abort(); }
@@ -614,7 +611,6 @@ __attribute__((weak)) bool xp_test_card_metadata(const uint8_t*, const uint8_t**
 extern "C" {
 __attribute__((weak)) bool xp_book_show_hidden() { std::abort(); }
 __attribute__((weak)) bool xp_book_less(const char*, const char*) { std::abort(); }
-__attribute__((weak)) void xp_book_sleep_changed(const uint8_t*, size_t) { std::abort(); }
 __attribute__((weak)) bool xp_book_remove_dir(const char*) { std::abort(); }
 __attribute__((weak)) void xp_book_cache_failure(const char*, const char*) { std::abort(); }
 __attribute__((weak)) void xp_book_cache_checked(const char*) { std::abort(); }

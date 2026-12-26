@@ -511,18 +511,18 @@ def longest_direct(direct, size):
 
 
 def home_services(functions, work):
-    # abi.rs:608-649 and RustAppResources.cpp:213-215,284-292. Inspect the
+    # abi.rs:608-649 and RustAppResources.cpp:212-214,283-291. Inspect the
     # actual X3 table since bitmap info and close have identical arguments.
     root = "rustAppResources(GfxRenderer&, MappedInputManager&)::"
     addresses = [int(line.split()[0], 16) for line in (work / "symbols.txt").read_text().splitlines()
                  if line.endswith(" " + root + "resources")]
     require(len(addresses) == 1, "Missing Home resources table")
-    words = _elf_words((work / "firmware.elf").read_bytes(), addresses[0], 12)
+    words = _elf_words((work / "firmware.elf").read_bytes(), addresses[0], 11)
     require(words, "Unreadable Home resources table")
     result = {}
     for field, index, signature, ordinal in (
-        ("thumbnail_path", 7, "XpAppText, long, unsigned char (*)(void*, XpAppText), void*", 1),
-        ("icon_draw", 11, "unsigned char, XpUiRect", 1),
+        ("thumbnail_path", 6, "XpAppText, long, unsigned char (*)(void*, XpAppText), void*", 1),
+        ("icon_draw", 10, "unsigned char, XpUiRect", 1),
     ):
         target = root + f"{{lambda({signature})#{ordinal}}}::_FUN({signature})"
         require(target in functions and int(functions[target]["address"], 16) == words[index],
@@ -532,10 +532,10 @@ def home_services(functions, work):
 
 
 def home_icon_site(block, sites):
-    # bands/art.rs: record. The resource pointer loads word 11, and only the
+    # bands/art.rs: record. The resource pointer loads word 10, and only the
     # operands of the icon load between that and the register call. objdump can
     # append an address that it guessed from an earlier lui.
-    pattern = (r"\blw\s+(\w+),44\(\w+\)(?:\s+# [^\n]*)?\n"
+    pattern = (r"\blw\s+(\w+),40\(\w+\)(?:\s+# [^\n]*)?\n"
                r"(?:\w+:\s+\w+\s+(?:lw\s+(?!\1,)a[0-7],\d+\(\w+\)|(?:zext\.b|mv)\s+(?!\1,)a[0-7],\w+)\n){0,4}"
                r"(\w+):\s+\w+\s+jalr\s+\1$")
     pcs = [pc for _, pc in re.findall(pattern, block, re.M)]
@@ -1024,7 +1024,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                  one(app + "home_thumbnail::record::<", "{closure#0}"), "home_thumbnail.rs:")
             edge(group, app + "home_books::thumbnail", services["thumbnail_path"], "home_books.rs:438")
             edge(group, services["thumbnail_path"], "<xp_ffi::app::resources::Text>::receive::sink",
-                 "RustAppResources.cpp:215")
+                 "RustAppResources.cpp:214")
             joined_edges[group][art].add(services["icon_draw"])
             edge(group, own_leaf, app + "home::bands::art::detached", "scene/list/leaves.rs:")
         proof.append(dict(caller=art, target=services["icon_draw"], source="bands/art.rs:", pcs=icon))

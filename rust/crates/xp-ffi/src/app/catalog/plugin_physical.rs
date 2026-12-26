@@ -3,7 +3,6 @@
 use crate::{
     app::epub::events::{Append, Codec},
     hal::storage::ReadServices,
-    library::builder::LibraryIo,
     plugin::{drain::catalog::device::Transport, Span, Subscriber},
 };
 use core::ffi::{c_char, c_void};
@@ -41,7 +40,6 @@ pub(in crate::app) struct Physical {
     pub hub_hidden: unsafe extern "C" fn() -> bool,
     pub hub_prompt: unsafe extern "C" fn() -> *mut u8,
     pub md5: unsafe extern "C" fn(*const u8, usize, *mut c_char),
-    pub library: unsafe extern "C" fn(*mut c_void, *mut *mut u8) -> *const LibraryIo,
     pub event_codec: Codec,
     pub event_append: Append,
     pub subscribers: unsafe extern "C" fn() -> *const Subscriber,

@@ -69,7 +69,7 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
     file(remove, "path_remove")
     exists = one("card::Card as xp_ffi::app::sleep_art::artwork::Storage>::exists")
     resources = "rustAppResources(GfxRenderer&, MappedInputManager&)::resources"
-    bind(exists, ptr(resources, 24), "XpAppResources.path_exists", 24)
+    bind(exists, ptr(resources, 20), "XpAppResources.path_exists", 20)
 
     # Two private read callbacks have the same name. When readFile folds
     # into the overlay callback, resolve XpPngServices.read at offset four

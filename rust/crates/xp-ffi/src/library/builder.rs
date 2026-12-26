@@ -1685,9 +1685,3 @@ fn build(s: &Services, root: &[u8], stats: &mut Stats, metadata: bool) -> BuildR
         BuildResult::EmitFailed
     }
 }
-
-// Reserved pointer type until the native plugin and OPDS tables retire.
-#[repr(C)]
-pub struct LibraryIo {
-    _opaque: [u8; 0],
-}

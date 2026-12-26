@@ -61,9 +61,6 @@ typedef struct {
   uint8_t* (*hub_prompt)(void);
   // MD5Builder hex digest of the bytes, 32 characters and a NUL.
   void (*md5)(const uint8_t* bytes, size_t length, char out[33]);
-  // library::dirtyServices: returns the const XpLibraryIo* loan built in
-  // storage (dirty non-null), or ends the loan (dirty null).
-  const void* (*library)(void* storage, uint8_t** dirty);
   // pluginevents::eventCodec and pluginevents::eventAppend, as the reader
   // event ports lend them.
   XpPluginSequence* (*event_codec)(XpPluginEventStorage* storage, XpPluginEmitOps* ops);

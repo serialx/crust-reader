@@ -125,7 +125,6 @@ import XP_OPDS_BROWSER # LCP licence, keys and enrolment only. No Rust targets.
 import xp_opds_open # Open a borrowed HalFile with the OPDS origin.
 import xp_opds_ensure # Ensure the staging directory.
 import xp_opds_clear_directory # Remove the book cache directory recursively.
-import xp_opds_library # Construct and destroy the native library marker in borrowed storage.
 import xp_opds_version # Static version for implicit sign-in on wolfSSL.
 import xp_opds_cover_taken # Read details cover ownership.
 import xp_opds_truncated # Synchronous browser diagnostic.
@@ -192,8 +191,6 @@ import xp_event_rename # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_denied # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_restore_error # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_finished # Synchronous plugin HAL or SDK leaf. No Rust target.
-import xp_event_commit # Synchronous plugin HAL or SDK leaf. No Rust target.
-import xp_event_library # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_request # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_header # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_prepare # Synchronous plugin HAL or SDK leaf. No Rust target.
@@ -1068,7 +1065,6 @@ import xp_card_unchanged # Synchronous Library HAL or diagnostic leaf. No Rust c
 import xp_card_summary # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_book_show_hidden # Read the setting for next-label replay. No Rust targets.
 import xp_book_less # Native Files comparator for next-label replay. No Rust targets.
-import xp_book_sleep_changed # One synchronous HAL cleanup shared with the native plugin outbox. No Rust targets.
 import xp_book_remove_dir # Book cache HAL or synchronous logging. No Rust callback.
 import xp_book_cache_failure # Book cache HAL or synchronous logging. No Rust callback.
 import xp_book_cache_checked # Book cache HAL or synchronous logging. No Rust callback.

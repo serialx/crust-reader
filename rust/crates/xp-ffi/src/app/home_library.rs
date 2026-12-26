@@ -5,10 +5,7 @@ extern crate alloc;
 use super::{abi, home_platform, resources::Text};
 use crate::library::builder::{self, Stats};
 use alloc::vec::Vec;
-use core::{
-    ffi::c_void,
-    ptr::{self, NonNull},
-};
+use core::{ffi::c_void, ptr::NonNull};
 use xp_core::library::{
     format::{self, Header},
     reader::Read,

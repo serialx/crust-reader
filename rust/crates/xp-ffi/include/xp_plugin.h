@@ -250,8 +250,6 @@ bool xp_event_rename(const char* from, const char* to);
 void xp_event_denied(const char* path, bool manifest);
 void xp_event_restore_error(const char* path);
 void xp_event_finished(const XpPluginSubscriber* sub, bool failed, bool stalled);
-void xp_event_commit(const char* path);
-const XpLibraryIo* xp_event_library(void* storage, uint8_t** dirty);
 void xp_event_request(void* storage, size_t count);
 void xp_event_header(void* storage, XpPluginSpan key, XpPluginSpan value);
 bool xp_event_prepare(void* storage, XpPluginSpan url, const char* method, XpPluginSpan body, const char* dest,

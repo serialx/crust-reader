@@ -192,12 +192,12 @@ class JoinedReplay(unittest.TestCase):
             self.assertIsNone(owners.exclusion((caller, popup), "capture", target))
 
     def test_home_icon_target_is_loaded_from_the_reviewed_table_word(self):
-        block = "10: 1234 lw a3,44(s8)\n12: 400c lw a1,0(s0)\n14: 2345 zext.b a0,s7\n18: 9682 jalr a3\n"
+        block = "10: 1234 lw a3,40(s8)\n12: 400c lw a1,0(s0)\n14: 2345 zext.b a0,s7\n18: 9682 jalr a3\n"
         sites = [("18", [], [])]
         self.assertEqual(replay.home_icon_site(block, sites), ["18"])
-        guessed = block.replace("44(s8)", "44(s8) # bf800050 <SYSTEM+0x5f740050>")
+        guessed = block.replace("40(s8)", "40(s8) # bf800050 <SYSTEM+0x5f740050>")
         self.assertEqual(replay.home_icon_site(guessed, sites), ["18"])
-        for other in (guessed.replace("44(", "48("), block.replace("44(", "48("), block.replace("jalr a3", "jalr a2"),
+        for other in (guessed.replace("40(", "44("), block.replace("40(", "44("), block.replace("jalr a3", "jalr a2"),
                       block.replace("zext.b a0", "zext.b a3"), block + block):
             with self.assertRaisesRegex(ConfigError, "Home icon"):
                 replay.home_icon_site(other, sites)

@@ -9,7 +9,7 @@ struct Storage<const N: usize>([MaybeUninit<usize>; N]);
 
 mod io;
 pub(super) use io::{
-    commit, denied, exists, read, remove, rename, restore_error, with_exchange, write, Exchange,
+    denied, exists, read, remove, rename, restore_error, with_exchange, write, Exchange,
 };
 
 pub(super) struct Budget {

@@ -56,5 +56,5 @@ pub(super) fn refresh(enabled: bool) {
     let _guard = Refresh(raw);
     // SAFETY: the native table has eight entries. The guard keeps the
     // callback context alive until the last synchronous access.
-    unsafe { plugin::subscriptions(table.cast(), ops.as_ptr()) };
+    unsafe { plugin::xp_plugin_subscriptions(table.cast(), ops.as_ptr()) };
 }

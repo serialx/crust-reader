@@ -1,6 +1,6 @@
 // SAFETY(unsafe_code): HAL file buffers and SDK exchanges borrow pinned C++ objects for one synchronous call.
 use super::*;
-use crate::{app::abi::Text, library::builder};
+use crate::app::abi::Text;
 
 unsafe extern "C" {
     safe fn xp_event_now() -> u32;
@@ -13,8 +13,6 @@ unsafe extern "C" {
     fn xp_event_denied(path: *const c_char, manifest: bool);
     fn xp_event_restore_error(path: *const c_char);
     fn xp_event_finished(sub: &Subscriber, rewrite_error: bool, stalled: bool);
-    fn xp_event_commit(path: *const c_char);
-    fn xp_event_library(storage: Context, dirty: *mut *mut u8) -> *const builder::LibraryIo;
     fn xp_event_request(storage: Context, headers: usize);
     fn xp_event_header(storage: Context, key: Span, value: Span);
     fn xp_event_prepare(
@@ -79,25 +77,6 @@ pub(in super::super) fn denied(path: &Bytes, manifest: bool) {
 pub(in super::super) fn restore_error(path: &Bytes) {
     // SAFETY: logging consumes the terminated path synchronously.
     unsafe { xp_event_restore_error(path.ptr()) }
-}
-#[inline(never)]
-pub(in super::super) fn commit(path: &Bytes, book: bool) {
-    // SAFETY: the SDK consumes the terminated path during this call.
-    unsafe { xp_event_commit(path.ptr()) }
-    if !book {
-        return;
-    }
-    const WORDS: usize = if size_of::<usize>() == 4 { 56 } else { 128 };
-    let mut storage = MaybeUninit::<[usize; WORDS]>::uninit();
-    let p = storage.as_mut_ptr().cast();
-    let mut dirty = null_mut();
-    // SAFETY: the library loan uses the same aligned storage as the Home
-    // rebuild. Its exclusive dirty flag is returned before storage expires.
-    unsafe {
-        let io = xp_event_library(p, &mut dirty);
-        builder::dirty(&*io, &mut *dirty, 1);
-        xp_event_library(p, null_mut());
-    }
 }
 
 pub(super) fn now() -> u32 {

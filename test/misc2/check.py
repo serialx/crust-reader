@@ -257,23 +257,6 @@ extern "C" bool xp_web_sd_opened(HalFile* s) { return s->isOpen(); }
 extern "C" void xp_native_sd_file_close(HalFile* s) { s->close(); }
 extern "C" int32_t xp_native_sd_file_read(HalFile* s, uint8_t* b, size_t n) { s->read(b,n); return count; }
 extern "C" uint32_t events() { const auto t = trace; trace = 0; return t; }
-extern "C" const uint8_t* xp_opds_library(void* storage, uint8_t** flag) {
-  static uint8_t dirty;
-  static void* live;
-  if (flag) {
-    assert(!live);
-    live = storage;
-    dirty = 0;
-    *flag = &dirty;
-    *static_cast<uint8_t*>(storage) = 42;
-    trace = trace * 10 + 7;
-    return static_cast<uint8_t*>(storage);
-  }
-  assert(live == storage && dirty == 1);
-  live = nullptr;
-  trace = trace * 10 + 8;
-  return nullptr;
-}
 extern "C" void xp_opds_downloading(const char* url, const char* path) {
   assert(!strcmp(url, "fixture") && !strcmp(path, "/book.epub"));
   trace = trace * 10 + 1;
@@ -317,13 +300,6 @@ mod font_sd {
     }
 }
 mod hal { #[path = "@SD@"] pub mod sd; }
-mod library { pub mod builder {
-    pub type LibraryIo = u8;
-    pub fn dirty(io: &u8, flag: &mut u8, op: u8) {
-        assert_eq!((*io, *flag, op), (42, 0, 1));
-        *flag = 1;
-    }
-} }
 struct Text(&'static core::ffi::CStr);
 impl Text {
     fn bytes(&self) -> &[u8] { self.0.to_bytes() }
@@ -339,8 +315,6 @@ unsafe extern "C" {
     safe fn events() -> u32;
 }
 fn main() {
-    hal::sd::mark_library_dirty();
-    assert_eq!(events(), 78);
     native::downloading(&Text(c"fixture"), &Text(c"/book.epub"));
     native::mkdir_failed(c"/books");
     native::move_failed(&Text(c""));
@@ -376,7 +350,9 @@ fn main() {
         )
         diff = run(work, "opds.rs", rust, ["-C", f"link-arg={obj}"])
         assert bool(diff) == fault
-    print("OPDS marker lifetime and borrowed log arguments agree.")
+    acquire = (APP / "catalog/opds/acquire.rs").read_text()
+    assert "clear_book_cache(filename);\n        crate::library::builder::mark_dirty();" in acquire
+    print("OPDS marks the library directly after cache cleanup. Borrowed log arguments agree.")
     print("OPDS bytes and file lifetime agree for 1,920 reads. Rejected a wrong short-read tail.")
 
 

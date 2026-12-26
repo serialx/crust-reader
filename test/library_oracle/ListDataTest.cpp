@@ -55,8 +55,6 @@ class LibraryListData : public testing::Test {
 };
 }  // namespace
 
-extern "C" void xp_book_sleep_changed(const uint8_t*, size_t) { effects.emplace_back("sleep"); }
-
 const XpLibraryStorage XP_LIBRARY_STORAGE{
     [](void* f) { return Storage.openFileForRead("LIBIDX", library::libraryIndexPath(), *static_cast<HalFile*>(f)); },
     [](const uint8_t*) -> uint32_t { return 0; },
@@ -144,7 +142,7 @@ TEST_F(LibraryListData, ConfirmedDeleteOrdersCacheClippingsAndRecentEvenWhenRemo
     EXPECT_EQ(xp_library_list_remove(book, &cache, span(cache.c_str())), !fail);
     EXPECT_TRUE(cache.empty());
     std::vector<std::string> expected{"/Book.epub"};
-    if (!fail) expected.insert(expected.end(), {"sleep", "/.crosspoint/cache", clip, clip + ".deleted"});
+    if (!fail) expected.insert(expected.end(), {"/.crosspoint/cache", clip, clip + ".deleted"});
     expected.emplace_back(fail ? "failure" : "success");
     expected.emplace_back("recent.json");
     EXPECT_EQ(effects, expected);

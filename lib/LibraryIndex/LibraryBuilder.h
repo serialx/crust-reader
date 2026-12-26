@@ -71,15 +71,11 @@ struct BuildStats {
 // without building the reader's spine, TOC, CSS, or section caches.
 bool buildLibraryIndex(const char* rootPath, BuildStats& stats, bool readMetadata = false);
 
-// Reserved table entries until the native app and plugin initializers retire.
 // Device builds own all handles and the marker in Rust.
 #ifndef XP_APP_TEST
-inline const XpLibraryServices* homeRebuildServices(void*, uint8_t**, const XpLibraryStats*) { return nullptr; }
-inline const XpLibraryIo* dirtyServices(void*, uint8_t**) { return nullptr; }
 inline const char* libraryIndexPath() { return "/.crosspoint/library.idx"; }
 #else
 const XpLibraryServices* homeRebuildServices(void*, uint8_t**, const XpLibraryStats*);
-const XpLibraryIo* dirtyServices(void*, uint8_t**);
 
 // Live index path, shared by the builder and activity.
 const char* libraryIndexPath();

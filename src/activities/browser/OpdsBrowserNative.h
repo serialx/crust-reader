@@ -1,6 +1,5 @@
 #pragma once
 // Native leaves of the Rust OPDS browser (rust/crates/xp-ffi/src/app/catalog/opds/native.rs).
-#include <LibraryBuilder.h>
 #include <xp_app.h>
 
 #include <cstddef>

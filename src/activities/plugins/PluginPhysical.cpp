@@ -2,7 +2,6 @@
 // is the HalStorage, settings, event or transport call the native activities
 // made, unchanged. No leaf calls into Rust.
 #include <HalStorage.h>
-#include <LibraryBuilder.h>
 #include <Logging.h>
 #include <MD5Builder.h>
 #include <SecureHttpClient.h>
@@ -99,7 +98,6 @@ const XpPluginPhysical XP_PLUGIN_PHYSICAL{
           md5.calculate();
           md5.getChars(out);
         },
-    .library = [](void* storage, uint8_t** dirty) -> const void* { return library::dirtyServices(storage, dirty); },
     .event_codec = pluginevents::eventCodec,
     .event_append = pluginevents::eventAppend,
     .subscribers = pluginevents::subscriptionView,

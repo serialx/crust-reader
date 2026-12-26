@@ -335,7 +335,10 @@ impl Line<'_> {
                 return Err(Error::Sink);
             }
             drain::remove(&bak);
-            drain::commit(&dest, builder::book(&dest));
+            crate::library::cache::sleep_image_changed(&dest);
+            if builder::book(&dest) {
+                builder::mark_dirty();
+            }
             Ok(status)
         })
     }

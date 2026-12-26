@@ -1,5 +1,4 @@
 #pragma once
 
-// Used by the settings scanner and the native plugin event receiver.
+// Used by the settings scanner.
 bool isBookCacheDirectoryName(const char* name);
-void sleepImageChanged(const char* path);

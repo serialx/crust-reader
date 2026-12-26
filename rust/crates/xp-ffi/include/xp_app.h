@@ -369,9 +369,7 @@ typedef struct {
   uint64_t (*library_count)(void* library, uint8_t* header);
   uint8_t (*library_row)(void* library, uint32_t offset, uint8_t* bytes, size_t length);
   void (*library_close)(void* library, uint8_t rejection);
-#endif
   const XpLibraryServices* (*library_rebuild)(void* storage, uint8_t** dirty, const XpLibraryStats* summary);
-#ifdef XP_APP_TEST
   void* (*book_open)(XpAppBookKind kind, XpAppText path);
 #endif
   // Borrowed until the next book operation. The flag selects the PSRAM text-cover check.
@@ -554,9 +552,9 @@ static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
 static_assert(sizeof(XpAppResources) == 36 * sizeof(void*));
 #elif FREEINK_BAND_ONLY
-static_assert(sizeof(XpAppResources) == 22 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 21 * sizeof(void*));
 #else
-static_assert(sizeof(XpAppResources) == 24 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 23 * sizeof(void*));
 #endif
 static_assert(sizeof(XpHalRawInput) == 12);
 static_assert(offsetof(XpHalRawInput, auxiliary) == 1);

@@ -1,1 +1,1 @@
-#include "../../../../../src/util/BookCacheUtils.h"
+void sleepImageChanged(const char* path);

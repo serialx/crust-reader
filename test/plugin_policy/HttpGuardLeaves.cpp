@@ -1,3 +1,4 @@
+#include <HalStorage.h>
 #include <Logging.h>
 #include <esp_wifi.h>
 
@@ -31,3 +32,20 @@ const XpHttpLeaves& leaves() { return physical; }
 }  // namespace httptransfer
 
 void sleepImageChanged(const char*) {}
+
+// Model an empty cache directory for the sleep image install. The Home
+// differential exercises enumeration and removal with real cache names.
+extern "C" bool xp_card_open(HalFile*, const char* path) {
+  if (std::string_view(path) != "/.crosspoint") std::abort();
+  return true;
+}
+extern "C" bool xp_card_directory(HalFile*) { return true; }
+extern "C" bool xp_card_next(HalFile*, HalFile*) { return false; }
+extern "C" bool xp_card_exists(const char* p) { return std::string_view(p) == "/.crosspoint"; }
+extern "C" bool xp_card_write_open(HalFile*, const char* path) {
+  if (std::string_view(path) != "/.crosspoint/library.dirty") std::abort();
+  oracle::record("library-dirty");
+  return true;
+}
+extern "C" bool xp_card_close(HalFile*) { return true; }
+extern "C" void xp_card_drop(HalFile*) {}

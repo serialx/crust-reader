@@ -1,6 +1,5 @@
 #include <Arduino.h>
 #include <HalStorage.h>
-#include <LibraryBuilder.h>
 #include <Logging.h>
 #include <WString.h>
 #include <esp_heap_caps.h>
@@ -15,7 +14,6 @@
 #include <string>
 #include <vector>
 
-#include "BookCacheUtils.h"
 #include "PluginEvents.h"
 #include "PluginLocations.h"
 #include "components/UITheme.h"
@@ -294,6 +292,4 @@ void xp_event_finished(const XpPluginSubscriber* sub, bool failed, bool stalled)
   }
   LOG_DBG("PEVT", "%s: drained (stalled=%d)", sub->name, stalled);
 }
-void xp_event_commit(const char* path) { sleepImageChanged(path); }
-const XpLibraryIo* xp_event_library(void* storage, uint8_t** dirty) { return library::dirtyServices(storage, dirty); }
 }

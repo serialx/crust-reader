@@ -5,7 +5,6 @@
 
 #include <HalStorage.h>
 #include <LcpLicense.h>
-#include <LibraryBuilder.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <Util.h>
@@ -114,9 +113,6 @@ extern "C" bool xp_opds_open(void* slot, const char* path) {
 
 extern "C" bool xp_opds_ensure(const char* path) { return Storage.ensureDirectoryExists(path); }
 extern "C" bool xp_opds_clear_directory(const char* path) { return Storage.removeDir(path); }
-extern "C" const XpLibraryIo* xp_opds_library(void* storage, uint8_t** dirty) {
-  return library::dirtyServices(storage, dirty);
-}
 
 extern "C" const char* xp_opds_version() {
 #if defined(FREEINK_NET_WOLFSSL)

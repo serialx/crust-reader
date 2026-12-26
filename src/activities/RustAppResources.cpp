@@ -196,7 +196,6 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
       },
       .recent_missing = [](XpAppText path) -> uint8_t { return !Storage.exists(cstr(path)); },
       .opds_count = []() -> uint32_t { return OPDS_STORE.getServers().size(); },
-      .library_rebuild = library::homeRebuildServices,
       .book_cache = [](void* object, uint8_t* checkCompanion) -> XpAppText {
         auto& book = *static_cast<BookReader*>(object);
         *checkCompanion = 0;

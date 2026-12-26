@@ -57,6 +57,7 @@ def archive(work, old, deps, faults):
         builder.write_text(builder.read_text().replace("../../../../" + fixture, str(ROOT / "rust" / fixture)))
     if faults:
         for module, needle, replacement in (
+            ("library/cache.rs", 'b"sleep_"', 'b"Sleep_"'),
             ("library/builder.rs", 'b"/.crosspoint/library.stage.f', 'b"/.crosspoint/wrong.stage.f'),
             ("settings/recent.rs", 'c"/.crosspoint/recent.json"', 'c"/.crosspoint/other.json"'),
         ):
@@ -133,9 +134,6 @@ def run(work, old, deps, faults=False):
     else:
         flags.append("-DCANDIDATE")
         physical = (ROOT / "src/util/BookPhysical.cpp").read_text().split("// Book adapter")[1]
-        if faults:
-            assert physical.count('"sleep_"') == 1
-            physical = physical.replace('"sleep_"', '"Sleep_"')
         inc += physical
         inc += '\nextern "C" void home_test_clear(const char*, const char*, bool);\n#define xp_web_clear_cache home_test_clear\n'
     (work / "book.inc").write_text(inc)

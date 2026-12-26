@@ -2,7 +2,6 @@
 #include <HalStorage.h>
 #include <Logging.h>
 #include <Memory.h>
-#include <strings.h>
 
 #include <algorithm>
 #include <cstring>
@@ -98,35 +97,6 @@ bool isBookCacheDirectoryName(const char* name) {
   return strncmp(name, EPUB_PREFIX, std::size(EPUB_PREFIX) - 1) == 0 ||
          strncmp(name, TXT_PREFIX, std::size(TXT_PREFIX) - 1) == 0 ||
          strncmp(name, XTC_PREFIX, std::size(XTC_PREFIX) - 1) == 0;
-}
-
-// Rust passes a counted path. The native outbox supplies its terminated destination.
-extern "C" void xp_book_sleep_changed(const uint8_t* bytes, size_t size) {
-  auto path = std::string_view(reinterpret_cast<const char*>(bytes), size);
-  path = path.substr(0, path.find('\0'));
-  while (path.starts_with("//")) path.remove_prefix(1);
-  if (!(path.size() == 10 && strncasecmp(path.data(), "/sleep.bmp", 10) == 0) &&
-      !(path.size() >= 7 && strncasecmp(path.data(), "/sleep/", 7) == 0) &&
-      !(path.size() >= 8 && strncasecmp(path.data(), "/.sleep/", 8) == 0)) {
-    return;
-  }
-  auto dir = Storage.open("/.crosspoint");
-  if (!dir || !dir.isDirectory()) return;
-  char cachePath[64] = "/.crosspoint/";
-  constexpr size_t DIR_LEN = 13;
-  char* const name = cachePath + DIR_LEN;
-  for (auto entry = dir.openNextFile(); entry; entry = dir.openNextFile()) {
-    name[0] = '\0';
-    entry.getName(name, sizeof(cachePath) - DIR_LEN);
-    entry.close();
-    // Only sleep_<key>.bmp: sleep_frame.bin must stay.
-    const size_t len = strlen(name);
-    if (len > 4 && strncmp(name, "sleep_", 6) == 0 && strcmp(name + len - 4, ".bmp") == 0) Storage.remove(cachePath);
-  }
-}
-
-void sleepImageChanged(const char* path) {
-  xp_book_sleep_changed(reinterpret_cast<const uint8_t*>(path), strlen(path));
 }
 
 extern "C" {

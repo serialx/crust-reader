@@ -1,5 +1,4 @@
 #include <HalStorage.h>
-#include <LibraryBuilder.h>
 #include <SecureHttpClient.h>
 #include <gtest/gtest.h>
 
@@ -16,10 +15,8 @@
 #include "util/PluginLocations.h"
 
 uint32_t millis() { return freeink::fakeNow; }
-void sleepImageChanged(const char*) {}
 namespace library {
 unsigned marks = 0;
-const XpLibraryIo* dirtyServices(void*, uint8_t**) { return nullptr; }
 }  // namespace library
 
 // The installer now uses the shipping marker path. Observe its actual write open.

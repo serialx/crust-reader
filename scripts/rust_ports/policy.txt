@@ -642,6 +642,7 @@ import xp_web_delay # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_family # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_family_create # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_family_remove # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_family_valid # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_fetch_configure # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_fetch_directory # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_fetch_log # Native diagnostic only.

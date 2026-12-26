@@ -3,15 +3,32 @@
 #include <HalStorage.h>
 #include <Logging.h>
 
+#include <cctype>
 #include <cstring>
 
 #include "CrossPointSettings.h"
 
 FontInstaller::FontInstaller(const FontInstallCatalog& registry) : registry_(registry) {}
 
-bool FontInstaller::isValidFamilyName(const char* name) { return xp_font_name_kinds(name).family; }
-bool FontInstaller::isValidCpfontFilename(const char* name) { return xp_font_name_kinds(name).bitmap; }
-bool FontInstaller::isValidVectorFontFilename(const char* name) { return xp_font_name_kinds(name).vector; }
+bool FontInstaller::isValidFamilyName(const char* name) {
+  if (name == nullptr || name[0] == '\0') return false;
+
+  // Reject path traversal
+  if (strstr(name, "..") != nullptr) return false;
+  if (strchr(name, '/') != nullptr) return false;
+  if (strchr(name, '\\') != nullptr) return false;
+
+  for (const char* p = name; *p != '\0'; ++p) {
+    char c = *p;
+    if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '_') {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool FontInstaller::isValidCpfontFilename(const char* name) { return xp_font_filename_kinds(name).bitmap; }
+bool FontInstaller::isValidVectorFontFilename(const char* name) { return xp_font_filename_kinds(name).vector; }
 
 bool FontInstaller::ensureFamilyDir(const char* familyName) {
   // Reuse the family's existing root if installed; otherwise pick the

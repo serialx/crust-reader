@@ -46,8 +46,20 @@ inline std::vector<uint8_t> readerFontPointSizes(const ReaderFontCatalog* regist
 // Closest entry in `sizes` (ascending, `count` > 0) to `pt`; ties resolve to the
 // smaller size. Takes a raw range rather than a vector because getReaderFontId()
 // runs inside the page render loop and must not allocate.
-inline uint8_t snapToNearestPointSize(const uint8_t* sizes, size_t count, uint8_t pt) {
-  return xp_font_snap(sizes, count, pt);
+inline uint8_t snapToNearestPointSize(const uint8_t* sizes, const size_t count, const uint8_t pt) {
+  if (!sizes || count == 0) return pt;
+
+  uint8_t best = sizes[0];
+  uint8_t bestDelta = best > pt ? best - pt : pt - best;
+  for (size_t i = 1; i < count; i++) {
+    const uint8_t delta = sizes[i] > pt ? sizes[i] - pt : pt - sizes[i];
+    // Strictly-less keeps the smaller size on a tie, since `sizes` is ascending.
+    if (delta < bestDelta) {
+      best = sizes[i];
+      bestDelta = delta;
+    }
+  }
+  return best;
 }
 
 inline uint8_t snapToNearestPointSize(const std::vector<uint8_t>& sizes, const uint8_t pt) {

@@ -809,6 +809,9 @@ for label, drop in proof.get("folded definition drop", {}).items():
             assert load, body
             proof["definition payload destruction"] = load.group()
             att["edges"].append(dict(old, caller=payload))
+import epub_book
+epub_book.rebind(spec["routes"], by_name, leaves, att, blocks)
+
 # The chapter passes its reserved scratch. Other callers enter the same owner with None.
 if items_stream not in by_name:
     for label, row in spec["routes"].items():

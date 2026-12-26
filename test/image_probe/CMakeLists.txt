@@ -21,7 +21,7 @@ add_executable(reader_probe_oracle ${PROBE_GOLDEN}/Oracle.cpp
   ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
   ${REPO_ROOT}/test/image_golden/legacy/ImageToFramebufferDecoder.cpp
   ${PROBE_CONVERTERS}/ImageDimsProbe.cpp
-  ${PROBE_CONVERTERS}/ImageDecoderFactory.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/ImageDecoderFactory.cpp
   ${reader_probe_jpegdec_SOURCE_DIR}/src/JPEGDEC.cpp)
 target_compile_definitions(reader_probe_oracle PRIVATE __LINUX__ READER_IMAGE_ORACLE XP_FFI_HOST_FAULT_INJECTION)
 target_include_directories(reader_probe_oracle PRIVATE ${PROBE_GOLDEN}/stubs

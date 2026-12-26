@@ -1,19 +1,16 @@
-#include "JpegToFramebufferConverter.h"
-
 #include <GfxRenderer.h>
 #include <HalStorage.h>
 #include <JPEGDEC.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <xp_book.h>
+#include <xp_ffi.h>
 #include <xp_page_paint.h>
 
 #include <algorithm>
 #include <cstring>
 #include <memory>
 #include <new>
-
-#include "ImagePipeline.h"
 
 namespace {
 
@@ -306,19 +303,4 @@ extern "C" void xp_native_page_jpeg_log(const XpPageJpeg* state, uint32_t event,
     logJpegDiagnostic(reinterpret_cast<const char*>(state->path), state->width, state->height, state->error,
                       state->result, event, argument);
   }
-}
-
-bool JpegToFramebufferConverter::getDimensionsStatic(const std::string& path, ImageDimensions& out) {
-  return xp_picture_dimensions(path.c_str(), path.size(), 1, &out.width, &out.height);
-}
-
-bool JpegToFramebufferConverter::decodeToFramebuffer(const std::string& path, GfxRenderer& renderer,
-                                                     const RenderConfig& config) {
-  bool written;
-  return decodeToFramebuffer(path, renderer, config, written);
-}
-
-bool JpegToFramebufferConverter::decodeToFramebuffer(const std::string& path, GfxRenderer& renderer,
-                                                     const RenderConfig& config, bool& written) {
-  return renderPicture(path, renderer, config, 1, written);
 }

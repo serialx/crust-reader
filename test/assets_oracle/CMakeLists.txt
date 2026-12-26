@@ -28,7 +28,7 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME AssetsGoldens COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run.py $<TARGET_FILE:assets_oracle>)
 set(READER_IMAGE_SOURCES
   ${REPO_ROOT}/lib/Epub/Epub/blocks/ImageBlock.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDecoderFactory.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/ImageDecoderFactory.cpp
   ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
   ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
   ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
@@ -86,7 +86,7 @@ endif()
 
 add_executable(image_asset_failures ImageFailures.cpp Allocation.cpp
   ${REPO_ROOT}/lib/Epub/Epub/blocks/ImageBlock.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDecoderFactory.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/ImageDecoderFactory.cpp
   ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
   ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
   ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp

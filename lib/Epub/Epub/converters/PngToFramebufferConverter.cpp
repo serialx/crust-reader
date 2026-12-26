@@ -97,14 +97,3 @@ extern "C" void xp_native_sleep_png_drop(void* raw, HalFile* file) {
   *file = std::move(input->context.input);
   delete input;
 }
-
-bool PngToFramebufferConverter::getDimensionsStatic(const std::string& path, ImageDimensions& out) {
-  return xp_picture_dimensions(path.c_str(), path.size(), 0, &out.width, &out.height);
-}
-
-bool PngToFramebufferConverter::decodeToFramebuffer(const std::string& path, GfxRenderer& renderer,
-                                                    const RenderConfig& config) {
-  bool written;
-  LOG_DBG("PNG", "Decoding PNG: %s", path.c_str());
-  return renderPicture(path, renderer, config, 0, written);
-}

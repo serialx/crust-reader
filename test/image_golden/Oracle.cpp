@@ -3,15 +3,23 @@
 #include <ctime>
 #endif
 #include <GfxRenderer.h>
-#include <GifToFramebufferConverter.h>
+#ifdef PICTURE_SELECTOR
+#include <ImageDecoderFactory.h>
 #include <ImageDimsProbe.h>
+#else
+#include "legacy/GifToFramebufferConverter.h"
+#include "legacy/ImageDimsProbe.h"
 #ifndef GIF_ONLY
-#include <JpegToFramebufferConverter.h>
-#include <PngToFramebufferConverter.h>
+#include "legacy/JpegToFramebufferConverter.h"
+#include "legacy/PngToFramebufferConverter.h"
+#endif
+
+#if defined(READER_IMAGE_ORACLE) || defined(PICTURE_FACTORY)
+#include "legacy/ImageDecoderFactory.h"
+#endif
 #endif
 
 #ifdef READER_IMAGE_ORACLE
-#include <ImageDecoderFactory.h>
 #include <xp_page_paint.h>
 struct Probe {
   uint32_t format;
@@ -117,6 +125,21 @@ void blob(const std::vector<uint8_t>& data) {
 }
 
 int main(int argc, char** argv) {
+#ifdef READER_IMAGE_ORACLE
+  if (argc == 1) {
+    failNativeAllocation = true;
+    if (ImageDecoderFactory::getDecoder("a.GIF") || nativeAllocationIndex != 1 || faultHits != 1) return 3;
+    failNativeAllocation = false;
+    auto* gif = ImageDecoderFactory::getDecoder("a.gif");
+    auto* jpeg = ImageDecoderFactory::getDecoder("a.JPG");
+    auto* png = ImageDecoderFactory::getDecoder("a.PNG");
+    if (!gif || !jpeg || !png || png == gif || jpeg == gif || png == jpeg) return 4;
+    if (gif != ImageDecoderFactory::getDecoder("b.GiF") || jpeg != ImageDecoderFactory::getDecoder("b.jpeg") ||
+        png != ImageDecoderFactory::getDecoder("b.png") || ImageDecoderFactory::getDecoder("a.bad"))
+      return 5;
+    return 0;
+  }
+#endif
   if (argc != 5) return 2;
   const std::string path = argv[1], cache = argv[2];
   const int variant = std::atoi(argv[3]), target = std::atoi(argv[4]);
@@ -129,9 +152,13 @@ int main(int argc, char** argv) {
     bool valid = false;
     if (std::getenv("READER_IMAGE_LEGACY")) {
       auto* probe = ImageDecoderFactory::getDecoder(path);
+#ifdef PICTURE_SELECTOR
+      if (probe) format = static_cast<uint32_t>(probe->format) + 1;
+#else
       if (dynamic_cast<PngToFramebufferConverter*>(probe)) format = 1;
       if (dynamic_cast<JpegToFramebufferConverter*>(probe)) format = 2;
       if (dynamic_cast<GifToFramebufferConverter*>(probe)) format = 3;
+#endif
       valid = probe && probe->getDimensions(path, dimensions);
     } else {
       valid = readerDimensions(path, dimensions, format);
@@ -181,6 +208,10 @@ int main(int argc, char** argv) {
   }
   if (variant != 3) config.cachePath = cache;
   std::remove(cache.c_str());
+#if defined(PICTURE_SELECTOR) || defined(PICTURE_FACTORY)
+  auto* decoder = ImageDecoderFactory::getDecoder(path);
+  if (!decoder) return 6;
+#else
 #ifndef GIF_ONLY
   PngToFramebufferConverter png;
   JpegToFramebufferConverter jpeg;
@@ -192,6 +223,7 @@ int main(int argc, char** argv) {
   ImageToFramebufferDecoder* decoder = path.ends_with(".png")   ? static_cast<ImageToFramebufferDecoder*>(&png)
                                        : path.ends_with(".gif") ? static_cast<ImageToFramebufferDecoder*>(&gif)
                                                                 : static_cast<ImageToFramebufferDecoder*>(&jpeg);
+#endif
 #endif
   ImageDimensions dims{};
 #ifdef READER_IMAGE_ORACLE

@@ -40,34 +40,15 @@ struct RenderConfig {
   }
 };
 
-class ImageToFramebufferDecoder {
+// A decoder is one format tag. Keep the former allocation size so the
+// first probe for each format makes exactly the same heap request.
+class alignas(void*) ImageToFramebufferDecoder final {
  public:
-  virtual ~ImageToFramebufferDecoder() = default;
+  enum class Format : uint8_t { Png, Jpeg, Gif };  // picture.rs
+  const Format format;
+  explicit ImageToFramebufferDecoder(Format format) : format(format) {}
 
-  virtual bool decodeToFramebuffer(const std::string& imagePath, GfxRenderer& renderer, const RenderConfig& config) = 0;
-
-  virtual bool getDimensions(const std::string& imagePath, ImageDimensions& dims) const = 0;
-
-  virtual const char* getFormatName() const = 0;
-
-  // Call from per-row/per-MCU decode callbacks (free functions, hence public):
-  // yields one tick at most every 250 ms so multi-second decodes keep the idle
-  // task (and its watchdog) fed. `lastYieldMs` is caller-held state,
-  // initialized to the decode start time.
-  static void yieldDuringDecode(uint32_t& lastYieldMs);
-
-  // Validate decoder/header dimensions before narrowing them into the layout
-  // representation. Shared by header probing and decoder fallbacks.
-  static bool validateAndStoreDimensions(int64_t width, int64_t height, ImageDimensions& out, const char* format);
-
- protected:
-  // Size validation helpers. The cap bounds decode TIME, not memory: both decoders
-  // stream (JPEG in MCU bands at 1/2..1/8 coarse scale, PNG scanline-by-scanline
-  // with its own width-based row-buffer guard), so RAM never scales with source
-  // area. 8 MP admits real-world ebook covers (KDP recommends 1600x2560 and
-  // 2000x3000) while keeping a worst-case single decode in single-digit seconds;
-  // the row callbacks yield periodically so a long decode cannot starve the idle
-  // task's watchdog.
-  static constexpr int64_t MAX_SOURCE_DIMENSION = INT16_MAX;
-  static constexpr int64_t MAX_SOURCE_PIXELS = 8388608;  // 8 MP (e.g. 2048 * 4096)
+  bool decodeToFramebuffer(const std::string& path, GfxRenderer& renderer, const RenderConfig& config) const;
+  bool getDimensions(const std::string& path, ImageDimensions& dims) const;
 };
+static_assert(sizeof(ImageToFramebufferDecoder) == sizeof(void*));

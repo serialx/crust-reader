@@ -1,4 +1,4 @@
-#include "Epub/converters/GifToFramebufferConverter.h"
+#include "../image_golden/legacy/GifToFramebufferConverter.h"
 #include "ImageTest.h"
 
 namespace {

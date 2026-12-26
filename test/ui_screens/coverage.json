@@ -2006,7 +2006,9 @@
         "lib/Epub/Epub/converters/ImagePipeline.h",
         "lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp",
         "lib/Epub/Epub/converters/PngToFramebufferConverter.cpp",
-        "lib/Epub/Epub/converters/GifToFramebufferConverter.cpp",
+        "lib/Epub/Epub/converters/ImageToFramebufferDecoder.h",
+        "lib/Epub/Epub/converters/ImageDecoderFactory.h",
+        "lib/Epub/Epub/converters/PngToFramebufferConverter.h",
         "rust/crates/xp-ffi/src/page_render/images/picture.rs",
         "rust/crates/xp-ffi/src/page_render/images/decode.rs",
         "rust/crates/xp-ffi/src/page_render/images/jpeg.rs"

@@ -24,3 +24,4 @@ bool ImageDecoderFactory::isFormatSupported(const std::string& path) {
   return Epub::enableGifProbeForTest && path.ends_with(".gif");
 }
 ImageToFramebufferDecoder* ImageDecoderFactory::getDecoder(const std::string&) { return nullptr; }
+bool ImageToFramebufferDecoder::getDimensions(const std::string&, ImageDimensions&) const { return false; }

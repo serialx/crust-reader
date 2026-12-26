@@ -9,11 +9,36 @@ use xp_ui::settings::settings_ffi::DataRow;
 // Release order follows the canvas. A cached row refers only to a static
 // label, a string in the current arena or its own reserved label.
 pub(super) struct Content {
+    pub catalogue: Catalogue,
+    pub view: View,
+}
+impl Drop for Content {
+    fn drop(&mut self) {
+        // Release rows and transient labels before their arena. The
+        // version and result strings follow it, as in the native canvas.
+        let view = &mut self.view;
+        view.rows = Bank::new_in(Heap);
+        view.values = Bank::new_in(Heap);
+        view.status = Label::default();
+        view.error = Label::default();
+    }
+}
+impl Content {
+    pub fn new(labels: [*const c_char; 45]) -> Self {
+        Self {
+            catalogue: Catalogue::default(),
+            view: View::new(labels),
+        }
+    }
+}
+
+// During a download the loop reads names and file records between
+// paints. Neither build nor replay can take an exclusive catalogue loan.
+pub(super) struct View {
     pub rows: Bank<DataRow>,
     values: Bank<Label>,
     pub status: Label,
     pub error: Label,
-    pub catalogue: Catalogue,
     result: Label,
     latest: Label,
     current: Label,
@@ -25,14 +50,13 @@ pub(super) struct Content {
     percent: [u8; 16],
     bytes: [u8; 32],
 }
-impl Content {
-    pub fn new(labels: [*const c_char; 45]) -> Self {
+impl View {
+    fn new(labels: [*const c_char; 45]) -> Self {
         Self {
             rows: Bank::new_in(Heap),
             values: Bank::new_in(Heap),
             status: Label::default(),
             error: Label::default(),
-            catalogue: Catalogue::default(),
             result: Label::default(),
             latest: Label::default(),
             current: Label::default(),
@@ -49,19 +73,19 @@ impl Content {
         // SAFETY: Each entry is from NativeHost::translate and lives for the boot.
         unsafe { CStr::from_ptr(self.labels[i]) }.to_bytes()
     }
-    pub fn clear(&mut self) {
-        self.rows.clear();
-        self.catalogue.clear();
+    pub fn invalidate(&mut self) {
+        // Keep the cached count through a failed reload, without retaining
+        // any pointer into the outgoing arena.
+        self.rows.fill(DataRow::default());
     }
-    pub fn reserve_rows(&mut self) {
-        let c = &self.catalogue;
+    pub fn reserve_rows(&mut self, c: &Catalogue) {
         let n = (c.families.len() + 2).max(c.groups.len() + 1);
         self.values
             .reserve_exact(n.saturating_sub(self.values.len()));
         self.rows.reserve_exact(n.saturating_sub(self.rows.len()));
         self.dirty = true;
     }
-    pub fn prepare_rows(&mut self) {
+    fn prepare_rows(&mut self, c: &Catalogue) {
         let phase = self.painting.phase;
         let old = mem::replace(&mut self.phase, phase);
         if !matches!(phase, font::GROUPS | font::FAMILIES)
@@ -71,9 +95,11 @@ impl Content {
         }
         self.rows.clear();
         self.values.clear();
-        let c = &self.catalogue;
         let n = c.rows(phase) as usize;
+        // Fixture screens have no manifest pass to preallocate either bank.
+        self.values.reserve_exact(n);
         self.values.resize_with(n, Label::default);
+        self.rows.reserve_exact(n);
         for i in 0..n {
             let mut row = DataRow::default();
             if phase == font::GROUPS {
@@ -116,10 +142,9 @@ impl Content {
             self.rows.push(row);
         }
     }
-    pub fn chrome(&self, kind: u8, selected: i32) -> [*const c_char; 6] {
+    pub fn chrome(&self, c: &Catalogue, kind: u8, selected: i32) -> [*const c_char; 6] {
         let p = self.painting;
         let l = &self.labels;
-        let c = &self.catalogue;
         let empty = c"".as_ptr();
         let mut out = [empty; 6];
         out[0] = match p.kind {
@@ -163,14 +188,14 @@ impl Content {
         }
         out
     }
-    pub fn lend(&mut self) {
+    pub fn lend(&mut self, c: &Catalogue) {
         let p = &self.painting;
         if p.phase == font::PROGRESS {
-            if let Some(f) = self.catalogue.families.get(p.family_index as usize) {
+            if let Some(f) = c.families.get(p.family_index as usize) {
                 self.status = Label::join(&[
                     self.label(16),
                     b" ",
-                    self.catalogue.name(f.name).to_bytes(),
+                    c.name(f.name).to_bytes(),
                     b" (",
                     decimal(&mut [0; 10], p.file_index.wrapping_add(1)),
                     b"/",
@@ -180,7 +205,8 @@ impl Content {
             }
         }
     }
-    pub fn prepare(&mut self, versions: [&CStr; 2], counts: [u32; 2]) {
+    #[inline(never)]
+    pub fn prepare(&mut self, c: &Catalogue, versions: [&CStr; 2], counts: [u32; 2]) {
         let p = self.painting;
         match p.kind {
             OTA => {
@@ -211,8 +237,8 @@ impl Content {
                 }
             }
             FONTS => {
-                self.prepare_rows();
-                self.lend();
+                self.prepare_rows(c);
+                self.lend(c);
             }
             _ => {}
         }
@@ -274,7 +300,7 @@ fn join(out: &mut [u8], parts: &[&[u8]]) {
 impl Content {
     pub fn fixture(&mut self, kind: Kind, phase: u8, wrong: &CStr) -> bool {
         if kind == Kind::Sd || (kind == Kind::Ota && phase == ota::FAILED) {
-            self.error.assign(wrong, c"");
+            self.view.error.assign(wrong, c"");
         }
         if kind != Kind::Fonts {
             return true;
@@ -302,9 +328,11 @@ impl Content {
                 ..family
             },
         ]);
+        c.groups.reserve_exact(1);
         c.groups.push(52);
+        c.indices.reserve_exact(2);
         c.indices.extend_from_slice(&[0, 1]);
-        self.error.assign(c"Fixture transfer error", c"");
+        self.view.error.assign(c"Fixture transfer error", c"");
         true
     }
 }

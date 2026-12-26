@@ -52,7 +52,9 @@ struct Leaves {
 impl Leaves {
     unsafe fn new(canvas: Raw, kind: i32) -> Self {
         let data = &*canvas.cast::<Content>();
-        let mut chrome = data.chrome(kind as u8, data.selected);
+        let mut chrome = data
+            .view
+            .chrome(&data.catalogue, kind as u8, data.view.selected);
         crate::app::scene::list::leaves::xp_native_list_map_labels(
             chrome.as_mut_ptr().add(2).cast(),
         );
@@ -81,7 +83,7 @@ impl Describe for Leaves {
                 mapped: true,
             },
             PROGRESS => Leaf::Nothing,
-            handle => Leaf::label((*self.canvas.cast::<Content>()).text(handle).cast())?,
+            handle => Leaf::label((*self.canvas.cast::<Content>()).view.text(handle).cast())?,
         })
     }
 }
@@ -131,11 +133,11 @@ pub(super) unsafe fn install(canvas: Raw, scene: &SceneView, previous: u32) -> O
     log_progress(commands, |message| {
         crate::app::epub::book_owner::log::with_tail(app.epub, 0, b"UI", message, &[]);
     });
-    let kind = (*canvas.cast::<Content>()).painting.kind;
+    let kind = (*canvas.cast::<Content>()).view.painting.kind;
     let mut region = if kind == CACHE {
         Rect::default()
     } else {
-        xp_update_progress(kind, bar(scene), line).region()
+        xp_update_progress(kind, bar(commands), line).region()
     };
     if region.h != 0 && !list.progress(region, previous) {
         region.h = 0;
@@ -177,11 +179,12 @@ unsafe extern "C" fn xp_update_replay(
     let _guard = Lock(canvas);
     let mut bank = MaybeUninit::<Buffer>::uninit();
     let record = xp_update_loan(canvas, bank.as_mut_ptr(), true);
-    if !record.is_null() && (*canvas.cast::<Content>()).painting.kind == FONTS {
-        (*canvas.cast::<Content>()).lend();
+    if !record.is_null() && (*canvas.cast::<Content>()).view.painting.kind == FONTS {
+        let c = canvas.cast::<Content>();
+        (*c).view.lend(&(*c).catalogue);
     }
     let delivered = deliver(canvas, record, bank, visit, context, out, repeat);
-    (*canvas.cast::<Content>()).status = Default::default();
+    (*canvas.cast::<Content>()).view.status = Default::default();
     delivered
 }
 

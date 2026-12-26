@@ -38,8 +38,10 @@ extern "C" {
     fn xp_update_lock(c: Raw);
     fn xp_update_unlock(c: Raw);
     fn xp_update_detach(c: Raw);
-    fn xp_update_station();
-    fn xp_update_restart();
+}
+unsafe extern "C" {
+    safe fn xp_update_station();
+    safe fn xp_update_restart();
 }
 struct Lock(Raw);
 impl Drop for Lock {
@@ -220,13 +222,13 @@ impl Screen {
         self.push(super::wifi::sync_child())
     }
     fn station(&self) {
-        unsafe { xp_update_station() }
+        xp_update_station()
     }
     fn delay(&self, ms: u32) {
         unsafe { (self.app.runtime.delay_ms)(ms) }
     }
     fn restart(&self) {
-        unsafe { xp_update_restart() }
+        xp_update_restart()
     }
     fn disconnect(&self) -> bool {
         settings::section::disconnect_update()
@@ -245,10 +247,15 @@ impl Screen {
     }
     fn error(&self, id: Option<u16>) {
         let _guard = self.lock();
+        self.set_error(id.map_or(c"", |n| self.translate(n)), c"");
+    }
+    fn set_error(&self, msg: &CStr, detail: &CStr) {
+        // Caller holds the render or canvas guard.
         unsafe {
             (*self.canvas.cast::<Content>())
+                .view
                 .error
-                .assign(id.map_or(c"", |n| self.translate(n)), c"");
+                .assign(msg, detail)
         }
     }
     fn confirm(&self, id: u16, name: &[u8]) {
@@ -287,7 +294,10 @@ impl Session for Screen {
             kind: u8::MAX,
             skip_delay: m.state.delay().into(),
             prevent_sleep: m.state.sleep().into(),
-            ..unsafe { mem::zeroed() }
+            reader: 0,
+            remote_input: 0,
+            exclusive_storage: 0,
+            input_over_page: 0,
         })
     }
     fn enter(&self, _: &App) {

@@ -1,7 +1,7 @@
 extern crate alloc;
 
 use super::{abi::XpEpubLeaves, app_abi, Text};
-use alloc::{boxed::Box, vec::Vec};
+use alloc::{boxed::Box, collections::TryReserveError, vec::Vec};
 use core::{cell::UnsafeCell, ffi::c_void, marker::PhantomData, ptr::NonNull};
 use xp_core::book::io::Sink;
 
@@ -104,6 +104,25 @@ impl Metadata {
             output.extend_from_slice(bytes);
         }
         Ok(())
+    }
+}
+
+impl Metadata {
+    /// A copy with the same bytes, including malformed legacy text.
+    fn try_clone(&self) -> Result<Self, TryReserveError> {
+        let copy = |bytes: &Vec<u8>| -> Result<_, TryReserveError> {
+            let mut output = Vec::new();
+            output.try_reserve_exact(bytes.len())?;
+            output.extend_from_slice(bytes);
+            Ok(output)
+        };
+        Ok(Self {
+            title: copy(&self.title)?,
+            author: copy(&self.author)?,
+            language: copy(&self.language)?,
+            cover: copy(&self.cover)?,
+            text_reference: copy(&self.text_reference)?,
+        })
     }
 }
 

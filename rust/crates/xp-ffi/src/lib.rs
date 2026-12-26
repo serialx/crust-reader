@@ -54,6 +54,7 @@ mod saved_json;
 mod ui_plan;
 
 mod book_cache;
+#[cfg(not(target_os = "none"))]
 mod book_css;
 mod book_limits;
 mod book_parser;

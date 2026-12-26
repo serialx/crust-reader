@@ -1,11 +1,8 @@
-use super::{super::log::message, Context, XpEpubLeaves};
+use super::{super::log::message, XpEpubLeaves};
 use crate::book_css::Event;
-use core::ffi::c_void;
 use xp_core::css::{Diagnostic, CACHE_BUFFER_BYTES, CACHE_VERSION, READ_BUFFER_BYTES};
 
-pub(super) unsafe extern "C" fn transaction(raw: *mut c_void, event: u32, argument: u32) {
-    let context = unsafe { &*raw.cast::<Context<'_>>() };
-    let leaves = context.leaves;
+pub(super) fn transaction(leaves: &XpEpubLeaves, event: u32, argument: u32) {
     macro_rules! emit {
         ($severity:expr, $($argument:tt)*) => { message(leaves, $severity, b"CSS", format_args!($($argument)*)) };
     }
@@ -49,12 +46,7 @@ pub(super) unsafe extern "C" fn transaction(raw: *mut c_void, event: u32, argume
             emit!(1, "OOM: CSS input ({} bytes)", READ_BUFFER_BYTES)
         }
         x if x == Event::Parsed as u32 => {
-            let handle = unsafe { *context.handle };
-            let count = if handle.is_null() {
-                0
-            } else {
-                unsafe { (*handle).store.rule_count() }
-            };
+            let count = 0;
             emit!(0, "Parsed {} rules from {} bytes", count, argument);
         }
         x if x == Event::HandleOom as u32 => emit!(1, "OOM: CSS handle"),
@@ -62,8 +54,7 @@ pub(super) unsafe extern "C" fn transaction(raw: *mut c_void, event: u32, argume
     }
 }
 
-pub(super) extern "C" fn parser(raw: *mut c_void, event: u32, a: u32, b: u32, _: u32, _: u32) {
-    let leaves = unsafe { &*raw.cast::<XpEpubLeaves>() };
+pub(super) fn parser(leaves: &XpEpubLeaves, event: u32, a: u32, b: u32) {
     macro_rules! emit {
         ($severity:expr, $($argument:tt)*) => { message(leaves, $severity, b"CSS", format_args!($($argument)*)) };
     }

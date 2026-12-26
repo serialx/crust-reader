@@ -19,14 +19,12 @@ pub unsafe extern "C" fn xp_epub_test_discover_parse(
     let path = Text::copy(unsafe { path.bytes() }.unwrap()).unwrap();
     let cache_path = Text::copy(unsafe { cache.bytes() }.unwrap()).unwrap();
     let mut context = Context::new(&path, &cache_path, resources, leaves, now);
-    let raw = (&mut context as *mut Context<'_>).cast();
-    unsafe {
-        fault();
-        operation(raw, O::DiscoverCss as u32, 0);
-        operation(raw, O::ReleaseMetadata as u32, 0);
-        let result = operation(raw, O::ParseCss as u32, 0);
-        result | (u32::from(context.error.is_some()) << 8)
-    }
+    let mut paths = Paths::default();
+    // SAFETY: host supplies a synchronous injection hook.
+    unsafe { fault() };
+    let listed = css::discover(&context.items(), None, b"", &mut paths.css).unwrap_or(false);
+    context.reset_metadata();
+    context.parse_css(&paths, listed, Saved::Missing) as u32 | (u32::from(!listed) << 8)
 }
 
 struct NoChapterRead;

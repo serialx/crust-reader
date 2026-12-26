@@ -9,6 +9,7 @@
 
 #include "CssParser.h"
 
+#ifndef ARDUINO
 namespace {
 void cssDiagnostic(void*, uint32_t event, uint32_t a, uint32_t b, uint32_t, uint32_t) {
   switch (static_cast<XpCssDiagnosticEvent>(event)) {
@@ -142,6 +143,7 @@ static_assert(offsetof(CssAncestor, classCount) == offsetof(XpCssAncestor, class
 XpCssSlice slice(std::string_view view) { return {reinterpret_cast<const uint8_t*>(view.data()), view.size()}; }
 }  // namespace
 
+#endif
 CssParser::~CssParser() { clear(); }
 
 void CssParser::clear() {
@@ -149,6 +151,7 @@ void CssParser::clear() {
   handle = nullptr;
 }
 
+#ifndef ARDUINO
 size_t CssParser::ruleCount() const { return handle ? xp_css_rule_count(handle) : 0; }
 bool CssParser::hasFirstLetterRules() const { return handle && xp_css_has_first_letter(handle); }
 
@@ -393,3 +396,4 @@ CssParser::ParseResult CssParser::loadFromStream(HalFile& source, const std::str
   const XpCssDiagnostics diagnostics{nullptr, cssDiagnostic};
   return static_cast<ParseResult>(xp_book_css(&io, &context.io, &diagnostics, 5, false));
 }
+#endif

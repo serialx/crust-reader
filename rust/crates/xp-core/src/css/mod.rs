@@ -32,17 +32,20 @@ pub enum Diagnostic {
     CacheScratchOom,
 }
 
-/// Borrowed for one call; never stored in parser state or used on success hot paths.
 #[derive(Clone, Copy, Default)]
 #[repr(C)]
-pub struct Diagnostics {
+pub struct NativeDiagnostics {
     pub ctx: *mut core::ffi::c_void,
     pub diagnostic: Option<extern "C" fn(*mut core::ffi::c_void, u32, u32, u32, u32, u32)>,
 }
-impl Diagnostics {
+
+/// Borrowed for one call; never stored in parser state or used on success hot paths.
+#[derive(Clone, Copy, Default)]
+pub struct Diagnostics<'a>(pub Option<&'a dyn Fn(Diagnostic, usize, usize)>);
+impl Diagnostics<'_> {
     pub fn emit(&self, event: Diagnostic, a: usize, b: usize) {
-        if let Some(callback) = self.diagnostic {
-            callback(self.ctx, event as u32, a as u32, b as u32, 0, 0);
+        if let Some(report) = self.0 {
+            report(event, a, b);
         }
     }
 }

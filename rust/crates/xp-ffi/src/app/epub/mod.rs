@@ -23,6 +23,7 @@ mod fonts;
 mod guarded;
 mod idle;
 pub(in crate::app) mod input_ports;
+mod leaves;
 mod lifetime;
 mod links;
 mod loop_input;

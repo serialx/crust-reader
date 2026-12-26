@@ -6,7 +6,7 @@ import sys
 root, output = map(Path, sys.argv[1:])
 source = (root / 'lib/Epub/Epub/Paragraph.cpp').read_text()
 start = source.index('namespace {')
-end = source.index('\nnamespace {', start + 1)
+end = source.index('\n#ifndef ARDUINO', start + 1)
 source = source[start:end]
 chapter = (root / 'lib/Epub/Epub/parsers/ChapterPlatform.cpp').read_text()
 callback = chapter.split('const XpChapterSink ChapterPageAssembler::sink_ = {', 1)[1].split(',', 1)[0].strip()

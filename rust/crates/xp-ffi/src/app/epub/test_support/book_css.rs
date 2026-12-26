@@ -7,14 +7,7 @@ pub unsafe extern "C" fn xp_epub_test_css_diagnostic(
     a: u32,
     b: u32,
 ) {
-    diagnostics::parser(
-        (leaves as *const XpEpubLeaves).cast_mut().cast(),
-        event,
-        a,
-        b,
-        0,
-        0,
-    );
+    diagnostics::parser(leaves, event, a, b);
 }
 
 #[no_mangle]
@@ -24,23 +17,8 @@ pub unsafe extern "C" fn xp_epub_test_css_transaction_diagnostic(
     event: u32,
     value: u32,
 ) {
-    let mut owner = None;
-    let mut handle = ptr::null_mut();
-    let cache_path = Text::default();
-    let mut context = Context {
-        destination: &mut owner,
-        handle: ptr::addr_of_mut!(handle),
-        cache_path: &cache_path,
-        resources,
-        leaves,
-        file: FileSlot::new(),
-        source: None,
-        paths: core::array::from_fn(|_| Text::default()),
-        buffer: None,
-        order: None,
-        io: ptr::null_mut(),
-    };
-    unsafe { diagnostics::transaction((&mut context as *mut Context<'_>).cast(), event, value) };
+    let _ = resources;
+    diagnostics::transaction(leaves, event, value);
 }
 
 #[no_mangle]
@@ -62,49 +40,34 @@ pub unsafe extern "C" fn xp_epub_test_css(
         return u64::MAX;
     };
     let mut owner = None;
-    let result = if kind == 0 {
-        let mut source = FileSlot::new();
-        if !source.open(leaves, &source_path, false, c"EBP") {
-            return u64::MAX;
+    let cache = CssCache {
+        directory: &cache_path,
+        resources,
+        leaves,
+    };
+    let result = match kind {
+        0 => {
+            let Some(mut source) = FileSlot::opened(leaves, &source_path, false, c"EBP") else {
+                return u64::MAX;
+            };
+            let result = cache.parse(&mut owner, &mut source, b"");
+            if result != Parsed::Complete {
+                return result as u64 + 10;
+            }
+            u32::from(cache.save(owner.as_deref(), complete != 0))
         }
-        let result = run(
-            &mut owner,
-            &cache_path,
-            resources,
-            leaves,
-            Action::Stream,
-            true,
-            Some((&mut source, b"")),
-        );
-        if result != 0 {
-            return u64::from(result) + 10;
+        1 => match cache.load(&mut owner) {
+            Ok(()) => 0,
+            Err(LoadError::LowMemory) => 1,
+            Err(LoadError::Invalid) => 2,
+        },
+        2 => cache.inspect() as u32,
+        3 => {
+            cache.delete();
+            0
         }
-        run(
-            &mut owner,
-            &cache_path,
-            resources,
-            leaves,
-            Action::Save,
-            complete != 0,
-            None,
-        )
-    } else {
-        let action = match kind {
-            1 => Action::Load,
-            2 => Action::Inspect,
-            3 => Action::Delete,
-            4 => Action::Restore,
-            _ => return u64::MAX,
-        };
-        run(
-            &mut owner,
-            &cache_path,
-            resources,
-            leaves,
-            action,
-            complete != 0,
-            None,
-        )
+        4 => u32::from(cache.restore()),
+        _ => return u64::MAX,
     };
     let count = owner.as_ref().map_or(0, |owner| owner.store.rule_count());
     u64::from(result) | ((count as u64) << 32)

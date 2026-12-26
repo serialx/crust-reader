@@ -186,6 +186,7 @@ bool Page::resolveViews() {
   return true;
 }
 
+#ifndef ARDUINO
 std::unique_ptr<Page> Page::load(HalFile& file, const size_t bytes, const uint32_t visibleOffset) {
   const size_t start = file.position();
   if (bytes < 6 || start > file.size() || bytes > file.size() - start) return nullptr;
@@ -217,6 +218,7 @@ std::unique_ptr<Page> Page::load(HalFile& file, const size_t bytes, const uint32
   return page;
 }
 
+#endif
 std::unique_ptr<Page> Page::fromBytes(const uint8_t* bytes, const size_t size, const uint32_t visibleOffset) {
   XpPageInfo info{};
   XpPageDiagnostic detail{};
@@ -235,6 +237,7 @@ std::unique_ptr<Page> Page::fromBytes(const uint8_t* bytes, const size_t size, c
   return page;
 }
 
+#ifndef ARDUINO
 void Page::footnote(const uint16_t index, FootnoteEntry& out) const {
 #ifdef XP_PAGE_CODEC_TEST
   if (!arena) {
@@ -407,6 +410,7 @@ std::string_view PageElementView::dropCapText() const {
   return {reinterpret_cast<const char*>(e.first.data), e.first.len};
 }
 
+#endif
 size_t LinePageBuilder::capacityForLines(const size_t lines, const size_t words, const size_t textBytes,
                                          const bool focus, const bool fonts, const size_t rubyBytes) {
   return xp_page_line_capacity(lines, words, textBytes, focus, fonts, rubyBytes);

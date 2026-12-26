@@ -132,6 +132,18 @@ impl Items<'_> {
         }
     }
 
+    /// Writes the item to `output` in pieces of at most `chunk` bytes.
+    pub(super) fn copy_to(&self, href: &[u8], chunk: usize, output: &mut super::FileSlot) -> bool {
+        unsafe extern "C" fn write(raw: *mut c_void, bytes: *const u8, length: usize) -> u8 {
+            // SAFETY: copy_to lends the slot exclusively until stream returns.
+            let output = unsafe { &mut *raw.cast::<super::FileSlot>() };
+            // SAFETY: the sink receives length readable bytes for this call.
+            u8::from(unsafe { output.write(bytes, length) } == length)
+        }
+        // SAFETY: the synchronous stream cannot retain the borrowed file.
+        unsafe { self.stream(href, chunk, false, write, ptr::from_mut(output).cast()) }
+    }
+
     pub(super) unsafe fn stream(
         &self,
         href: &[u8],

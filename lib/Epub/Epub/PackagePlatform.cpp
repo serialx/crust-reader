@@ -31,6 +31,7 @@ std::mutex sizeWindowLock;
 void BookMetadataCache::lockReadCursor() { sizeWindowLock.lock(); }
 void BookMetadataCache::unlockReadCursor() { sizeWindowLock.unlock(); }
 
+#ifndef ARDUINO
 struct BookMetadataCache::ReadContext {
   const BookMetadataCache& owner;
   std::optional<std::lock_guard<std::mutex>> lock;
@@ -359,7 +360,9 @@ struct BookMetadataCache::BuildStreams {
   }
 };
 
+#endif
 BookMetadataCache::~BookMetadataCache() { xp_pkg_cache_destroy(build); }
+#ifndef ARDUINO
 HalFile& BookMetadataCache::fileFor(uint32_t file) {
   if (file == XP_PKG_SPINE_FILE) return spineFile;
   if (file == XP_PKG_TOC_FILE) return tocFile;
@@ -731,3 +734,4 @@ size_t PackageParser::write(void* context, uint32_t, const uint8_t* bytes, size_
 uint8_t PackageParser::seek(void* context, uint32_t, uint32_t offset) {
   return static_cast<PackageParser*>(context)->items.seek(offset);
 }
+#endif

@@ -262,9 +262,12 @@ pub fn decode_detailed(
     let mut pos = 0;
     for (&width, value) in kind.widths().iter().zip(&mut record.values) {
         let width = usize::from(width);
-        let mut bytes = [0; 4];
-        bytes[..width].copy_from_slice(&input[pos..pos + width]);
-        *value = u32::from_le_bytes(bytes);
+        *value = match input.get(pos..pos + width) {
+            Some(&[a]) => u32::from(a),
+            Some(&[a, b]) => u32::from(u16::from_le_bytes([a, b])),
+            Some(&[a, b, c, d]) => u32::from_le_bytes([a, b, c, d]),
+            _ => return Err(Error::Invalid),
+        };
         pos += width;
     }
     validate(&record, detail)?;

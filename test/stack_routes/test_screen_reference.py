@@ -1,9 +1,10 @@
 """Negative control for the unit-base inputs used by the default stack audit."""
 import gzip
+import struct
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import screen_stack
 
@@ -27,6 +28,50 @@ class ScreenReferenceTest(unittest.TestCase):
         self.assertEqual(screen_stack.language_tables(getter), [0x3c582000, 0x3c582088, 0x3c582ffc])
         with self.assertRaises(AssertionError):
             screen_stack.language_tables(getter.replace("mv a3,a3", "mv a3,a4"))
+
+    def test_indexed_title_offset(self):
+        im = Mock(objects={"LANGUAGE_CODES": (0, 8), "xp_core::i18n::ANCHORS_AR": (40, 4)})
+        # EN, AR. Skip one English run, a shared reference and a local
+        # reference to get to the first literal in the second block.
+        data = b"\x0d\x80\x01\x10\0\x07\x12x\0"
+        memory = {0: struct.pack("<II", 10, 13), 10: b"EN\0", 13: b"AR\0",
+                  20: struct.pack("<I", 40), 24: struct.pack("<H", len(data)),
+                  28: struct.pack("<I", 50), 40: b"\0\0", 42: b"\x06\0", 50: data}
+        im.bytes_at.side_effect = lambda ptr, size: memory[ptr][:size]
+        self.assertEqual(screen_stack.indexed_title(im, (20, 24, 28), "AR", 16), 57)
+        memory[20] = struct.pack("<I", 44)
+        with self.assertRaisesRegex(AssertionError, "wrong language entry"):
+            screen_stack.indexed_title(im, (20, 24, 28), "AR", 16)
+        memory[20] = struct.pack("<I", 40)
+        memory[42] = b"\x05\0"
+        with self.assertRaisesRegex(AssertionError, "wrong translation offset"):
+            screen_stack.indexed_title(im, (20, 24, 28), "AR", 16)
+
+    def test_indexed_title_needs_correct_language_and_fallback_glyphs(self):
+        getter = """100: 3c5826b7 lui a3,0x3c582
+104: 00068693 mv a3,a3
+108: 3c582737 lui a4,0x3c582
+10c: 08870713 addi a4,a4,136
+110: 3c5828b7 lui a7,0x3c582
+114: 0cc88893 addi a7,a7,204
+118: 00f5f693 andi a3,a1,15"""
+        im = Mock(objects={"ubuntu_12_bold": (0, 16), "LANGUAGE_CODES": (64, 140),
+                           "xp_core::i18n::ANCHORS_AR": (128, 84), "xp_core::i18n::ANCHORS_FA": (212, 84)},
+                  blocks={"xp_core::i18n::get": getter})
+        memory = {0: struct.pack("<IIII", 0, 0, 16, 1), 16: struct.pack("<III", 0, 127, 0),
+                  64: "خرابی سیستم".encode() + b"\0"}
+        im.bytes_at.side_effect = lambda ptr, size: memory[ptr][:size]
+        with patch.object(Path, "read_text", return_value="  STR_CRASH_TITLE,\n"), \
+                patch.object(screen_stack, "indexed_title", return_value=64):
+            with self.assertRaisesRegex(AssertionError, "wrong language entry for AR"):
+                screen_stack.fallback_title_evidence(im)
+            memory[64] = "تعطل النظام".encode() + b"\0"
+            memory[16] = struct.pack("<III", 0, 0xFFFF, 0)
+            with self.assertRaisesRegex(AssertionError, "STR_CRASH_TITLE"):
+                screen_stack.fallback_title_evidence(im)
+            im.blocks["xp_core::i18n::get"] = getter.replace("andi a3,a1,15", "andi a3,a1,31")
+            with self.assertRaisesRegex(AssertionError, "unrecognized or mixed"):
+                screen_stack.fallback_title_evidence(im)
 
     def test_modified_base_allowance_is_rejected(self):
         base = screen_stack.reference_totals()

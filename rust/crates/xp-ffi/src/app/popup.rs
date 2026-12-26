@@ -51,9 +51,7 @@ pub(super) fn book_index_complete() {
         return;
     };
     // The caller may already hold the non-recursive render mutex.
-    let _guard = unsafe {
-        ((app.runtime.render_owned_by_current_task_retire_p18)() == 0).then(|| app.render_lock())
-    };
+    let _guard = (!render_held(app)).then(|| app.render_lock());
     unsafe { super::scene::overlay::clear_canvas() };
 }
 
@@ -70,10 +68,18 @@ pub(super) fn restore_navigation() -> bool {
         return false;
     };
     // Keep the origin lookup, install and publication under the same guard.
-    let _guard = unsafe {
-        ((app.runtime.render_owned_by_current_task_retire_p18)() == 0).then(|| app.render_lock())
-    };
+    let _guard = (!render_held(app)).then(|| app.render_lock());
     unsafe { xp_native_restore_navigation(super::startup::splash::xp_splash_replay) }
+}
+
+#[cfg(all(
+    feature = "display-uc8253",
+    target_os = "none",
+    not(feature = "app-test")
+))]
+fn render_held(app: &super::App) -> bool {
+    // SAFETY: The runtime and its non-recursive render lock live with the app.
+    unsafe { (app.runtime.render_owned_by_current_task_retire_p18)() != 0 }
 }
 
 /// Send the screen below the shown popup again. A refusal keeps the last picture.
@@ -390,6 +396,17 @@ pub(in crate::app) unsafe extern "C" fn fast(_: *mut core::ffi::c_void) {
 }
 
 impl Resources {
+    /// Called between loading saved networks and entering station mode.
+    pub(crate) fn sleep_loading() {
+        if let Some(app) = super::app() {
+            let resources = app.resources;
+            // SAFETY: The built-in translation is terminated and outlives the synchronous draw.
+            unsafe {
+                resources.popup_draw(resources.translate(xp_core::i18n::ids::STR_LOADING_POPUP));
+            }
+        }
+    }
+
     pub unsafe fn popup_draw(&self, text: Text) -> Rect {
         #[cfg(any(test, feature = "app-test"))]
         {

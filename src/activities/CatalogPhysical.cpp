@@ -115,9 +115,7 @@ const XpCatalogPhysical XP_CATALOG_PHYSICAL{
       layout->button_height = tokens.rowHeight;
       layout->control_radius = tokens.controlRadius;
     },
-    [](int16_t bodyLine) -> XpCatalogSearch {
-      return {refreshSharedUiThemeTokens(bodyLine).minTouchSize, BoardConfig::ACTIVE.headerOffsetY};
-    },
+    []() -> int16_t { return BoardConfig::ACTIVE.headerOffsetY; },
     [](uint8_t query) -> uint8_t {
       switch (query) {
         case XP_CATALOG_WIFI_CONNECTED:

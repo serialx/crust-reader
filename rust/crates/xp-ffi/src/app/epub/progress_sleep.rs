@@ -28,9 +28,6 @@ unsafe extern "C" {
     safe fn xp_sleep_sync_stage(pending: bool);
     safe fn xp_sleep_sync_lend() -> bool;
     safe fn xp_sleep_sync_failed();
-    safe fn xp_sleep_sync_filename() -> bool;
-    safe fn xp_sleep_sync_clippings() -> bool;
-    fn xp_sleep_sync_options(out: &mut Snapshot);
     safe fn xp_sleep_sync_local() -> Ptr;
     safe fn xp_sleep_sync_missing_metadata();
 }
@@ -95,9 +92,9 @@ impl PendingSleep {
             let mut document = OwnedText::default();
             let mut remote = Pull::default();
             if exchange::sleep_account().as_deref() == Some(self.account.as_slice()) {
-                if let Some(hash) = hash(&self.path, xp_sleep_sync_filename()) {
+                if let Some(hash) = hash(&self.path, crate::sync::filename()) {
                     document.copy(hash.as_ref(), true);
-                    let clipped = !xp_sleep_sync_clippings()
+                    let clipped = !crate::sync::clippings()
                         || (exchange::has_credentials()
                             && transfer::sync(self.path.wire(), document.bytes()));
                     // SAFETY: successful mapping initialized local in the fixed sleep slot.
@@ -120,15 +117,14 @@ impl PendingSleep {
     #[inline(never)]
     #[cfg(not(any(test, feature = "app-test")))]
     fn prepare(&self, app: &App) -> Option<()> {
-        let mut snapshot = Snapshot {
+        let (rich, metadata, extended) = crate::sync::capabilities();
+        let snapshot = Snapshot {
             path: Span::new(self.path.bytes()),
             local: self.local,
-            rich: false,
-            metadata: false,
-            extended: false,
+            rich,
+            metadata,
+            extended,
         };
-        // SAFETY: options only initializes flags on this borrowed snapshot.
-        unsafe { xp_sleep_sync_options(&mut snapshot) };
         let mut path = Text::copy(self.path.bytes()).ok()?;
         let cache = session_book::find_cache_path(&path, app.epub, app.resources)?;
         unsafe {

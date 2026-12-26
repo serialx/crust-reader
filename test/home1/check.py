@@ -79,6 +79,14 @@ def archive(work, old, deps, faults):
 mod library;
 mod system_items;
 mod app {
+    pub mod abi {
+        pub struct Resources;
+        impl Resources {
+            pub fn sleep_loading() {
+                panic!("unexpected sleep join")
+            }
+        }
+    }
     pub mod home_library {
         pub fn metadata(_: &[u8], _: bool) -> Result<Option<crate::library::builder::BookMetadata>, ()> {
             panic!("fixture metadata must come from the card")
@@ -135,6 +143,7 @@ def run(work, old, deps, faults=False):
     fs = (ROOT / "lib/FsHelpers/FsHelpers.cpp").read_text()
     inc = '#include <FsHelpers.h>\nnamespace FsHelpers {\n' + fs[fs.index("bool naturalLess("):fs.index("std::string getFileNameWithoutExtension(")] + '}\n'
     if old:
+        common[1:1] = ["-I", ROOT / "test/bookn/frozen"]
         finder = (OLD / "NextBookFinder.cpp").read_text()
         cache = (OLD / "BookCacheUtils.cpp").read_text()
         inc += finder[finder.index("namespace {"):finder.index("int32_t xp_native_next_labels")]
@@ -145,6 +154,8 @@ def run(work, old, deps, faults=False):
         flags.append("-DCANDIDATE")
         physical = (ROOT / "src/util/BookPhysical.cpp").read_text().split("// Book adapter")[1]
         inc += physical
+        app = (ROOT / "src/activities/RustAppResources.cpp").read_text()
+        inc += app[app.index('extern "C" bool xp_book_show_hidden('):app.index("const XpAppResources& rustAppResources(")]
         inc += '\nextern "C" void home_test_clear(const char*, const char*, bool);\n#define xp_web_clear_cache home_test_clear\n'
     (work / "book.inc").write_text(inc)
     books = probe("Books", [] if old else [LIB / "LibraryCard.cpp"], flags)

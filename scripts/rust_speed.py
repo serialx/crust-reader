@@ -42,8 +42,11 @@ def selections():
                 or row["decoder"] == "yes"
             ):
                 selected[CRATES / row["path"]][row["declaration"]] += 1
+    # Width and two-axis measurements now have separate wrappers for the same hot loop.
+    selected[CRATES / "xp-core/src/textm/mod.rs"]["fn dimensions_stream("] = 1
     # Keep these stack frames within the linked X3 route limits.
     for path, declaration in (
+        ("xp-core/src/textm/native.rs", "fn shape<T>("),
         ("xp-ffi/src/app/mod.rs", "fn enter(&self, target: Target) {"),
         ("xp-ffi/src/app/mod.rs", "fn deliver_result(&self, parent: Target, result: ActivityResult) {"),
         ("xp-ui/src/app/mod.rs", "pub fn drain(&self, services: &impl Services<A>) -> bool {"),

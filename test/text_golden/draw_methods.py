@@ -19,6 +19,8 @@ out.write_text("\n".join([
 
 # Bind only the two cover entry points. An empty path must never open a decoder.
 details = (root / "src/activities/util/DetailsRaster.cpp").read_text()
+# PN1 retired the recorded placeholder. Keep its pre-port call as the oracle.
+recorded = (root / "test/home1/frozen/DetailsSurface.cpp").read_text()
 theme = (root / "src/components/themes/BaseTheme.cpp").read_text()
 buffered = definition(details, "void Surface::draw(")
 cover = buffered[buffered.index("case Cover:"):buffered.index("case Html:")]
@@ -27,6 +29,6 @@ out.with_name("draw_cover.inc").write_text("\n".join([
     "namespace draw::details {",
     "static void buffered(Rect r) { std::string cover; enum { Cover }; switch (Cover) {",
     cover, "}}",
-    definition(details, 'extern "C" void xp_native_details_placeholder('),
+    definition(recorded, 'extern "C" void xp_native_details_placeholder('),
     "}",
 ]))

@@ -677,14 +677,61 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
     )
 
 
-def language_tables(getter):
+def language_tables(getter, local_count=None):
     # A page-aligned table has a zero low immediate. Objdump renders that
     # addi as mv without an address comment. Require the same register.
     loads = re.findall(
-        r"lui\s+(a[345]),0x([0-9a-f]+)\n[0-9a-f]+:\s+[0-9a-f]+\s+"
+        r"lui\s+(\w+),0x([0-9a-f]+)\n[0-9a-f]+:\s+[0-9a-f]+\s+"
         r"(?:addi\s+\1,\1,(-?\d+)|mv\s+\1,\1)\b", getter)
-    assert [reg for reg, _, _ in loads[:3]] == ["a3", "a4", "a5"]
-    return [(int(upper, 16) << 12) + int(low or 0) for _, upper, low in loads[:3]]
+    addresses = [(int(upper, 16) << 12) + int(low or 0) for _, upper, low in loads]
+    if local_count is None:
+        assert [reg for reg, _, _ in loads[:3]] == ["a3", "a4", "a5"], "unknown i18n getter table loads"
+        return addresses[:3]
+    # The indexed getter also loads English offsets. Identify the three
+    # contiguous switch tables by their pointer, u16 and pointer strides.
+    matches = [(a, b, c) for a, b, c in zip(addresses, addresses[1:], addresses[2:])
+               if b - a == 4 * local_count and c - b == 2 * local_count]
+    assert len(matches) == 1, "unknown i18n anchor table layout"
+    return matches[0]
+
+
+def indexed_title(im, tables, lang, title):
+    """Prove the linked local literal, including its language and block boundary."""
+    codes, size = im.objects["LANGUAGE_CODES"]
+    indices = [i for i, (ptr,) in enumerate(struct.iter_unpack("<I", im.bytes_at(codes, size)))
+               if im.bytes_at(ptr, 3) == lang.encode() + b"\0"]
+    assert len(indices) == 1 and indices[0] > 0, f"wrong language entry for {lang}"
+    index = indices[0] - 1  # English does not have a local table.
+    anchors, lengths, strings = tables
+    address = int.from_bytes(im.bytes_at(strings + 4 * index, 4), "little")
+    length = int.from_bytes(im.bytes_at(lengths + 2 * index, 2), "little")
+    base = int.from_bytes(im.bytes_at(anchors + 4 * index, 4), "little")
+    assert base == im.objects["xp_core::i18n::ANCHORS_" + lang][0], f"wrong language entry for {lang}"
+    data = im.bytes_at(address, length)
+    # Independently walk from ID zero. A corrupted anchor must not select
+    # another valid string, even if it also needs the fallback font.
+    pos = item = 0
+    while item <= title:
+        if item % 16 == 0:
+            anchor = int.from_bytes(im.bytes_at(base + 2 * (item // 16), 2), "little")
+            assert pos == anchor, f"{lang}: wrong translation offset at ID {item}"
+        assert pos < length, f"{lang}: truncated translation block"
+        tag = data[pos]
+        if tag < 16:
+            assert item % 16 + tag < 16, "English run crosses a block"
+            item += tag + 1
+            pos += 1
+            continue
+        if 17 <= tag < 128:
+            end = pos + tag - 15
+            assert end <= length and data[end - 1] == 0, f"{lang}: bad literal length"
+            if item == title:
+                return address + pos + 1
+            pos = end
+        else:
+            pos += 3 if tag == 16 else 2
+        item += 1
+    raise AssertionError(f"{lang}: expected a local title at ID {title}")
 
 
 def fallback_title_evidence(im):
@@ -692,24 +739,41 @@ def fallback_title_evidence(im):
     keys = (Path(__file__).resolve().parents[2] / "lib/I18n/I18nKeys.h").read_text()
     ids = re.findall(r"^\s*(STR_\w+)(?:\s*=\s*0)?\s*,", keys, re.M)
     getter = im.blocks["xp_core::i18n::get"]
-    tables = language_tables(getter)
+    old = ["xp_core::i18n::OFFSETS_" + lang in im.objects for lang in ("AR", "FA")]
+    new = ["xp_core::i18n::ANCHORS_" + lang in im.objects for lang in ("AR", "FA")]
+    indexed = bool(re.search(r"\bandi\s+\w+,\w+,15\b", getter))
+    assert new == [indexed] * 2 and old == [not indexed] * 2, "unrecognized or mixed i18n table format"
+    tables = language_tables(getter, im.objects["LANGUAGE_CODES"][1] // 4 - 1 if indexed else None)
+    if indexed:
+        from runpy import run_path
+        root = Path(__file__).resolve().parents[2]
+        parse = run_path(str(root / "scripts/gen_i18n.py"))["parse_yaml_file"]
     # EpdFontData.h:162-167,204-205. The interval array can be folded.
     table, count = struct.unpack_from("<II", im.bytes_at(*im.objects["ubuntu_12_bold"]), 8)
     assert table and count
     intervals = tuple(struct.iter_unpack("<III", im.bytes_at(table, count * 12)))
     proof = {}
-    for lang in ("AR", "FA"):
-        offset_table, _ = im.objects["xp_core::i18n::OFFSETS_" + lang]
-        languages = [r[0] for r in struct.iter_unpack("<I", im.bytes_at(tables[2], 34 * 4))]
-        index = languages.index(offset_table)
-        (address,) = struct.unpack("<I", im.bytes_at(tables[0] + 4 * index, 4))
+    for lang, filename in (("AR", "arabic.yaml"), ("FA", "persian.yaml")):
+        if indexed:
+            expected = parse(str(root / "lib/I18n/translations" / filename))
+        else:
+            offset_table, _ = im.objects["xp_core::i18n::OFFSETS_" + lang]
+            languages = [r[0] for r in struct.iter_unpack("<I", im.bytes_at(tables[2], 34 * 4))]
+            index = languages.index(offset_table)
+            (address,) = struct.unpack("<I", im.bytes_at(tables[0] + 4 * index, 4))
         for key in ("STR_CRASH_TITLE", "STR_REMAP_FRONT_BUTTONS"):
-            (offset,) = struct.unpack("<H", im.bytes_at(offset_table + 2 * ids.index(key), 2))
-            assert offset < 0x8000
-            value = im.bytes_at(address + offset, 128).split(b"\0", 1)[0].decode()
+            if indexed:
+                ptr = indexed_title(im, tables, lang, ids.index(key))
+            else:
+                (offset,) = struct.unpack("<H", im.bytes_at(offset_table + 2 * ids.index(key), 2))
+                assert offset < 0x8000
+                ptr = address + offset
+            value = im.bytes_at(ptr, 128).split(b"\0", 1)[0].decode()
+            if indexed:
+                assert value == expected[key], f"wrong language entry for {lang}/{key}"
             missing = sorted({ord(c) for c in value if not any(a <= ord(c) <= b for a, b, _ in intervals)})
             assert missing and any(0x600 <= cp <= 0x6FF for cp in missing), (key, value, missing)
-            proof[lang + "/" + key] = dict(text=value, missing=missing, address=hex(address + offset))
+            proof[lang + "/" + key] = dict(text=value, missing=missing, address=hex(ptr))
     return proof
 
 

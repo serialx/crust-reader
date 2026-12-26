@@ -2,12 +2,7 @@
 //! Preserve the SDK's loose tag and attribute matching, including tags split
 //! across chunks. The package probe has already run before this scan.
 extern crate alloc;
-use super::{
-    directory::Entry,
-    platform::{hash, File},
-    stream::Inflater,
-    Error, CHUNK,
-};
+use super::{directory::Entry, name::hash, platform::File, stream::Inflater, Error, CHUNK};
 use crate::library::builder::sort_by;
 use alloc::vec::Vec;
 use xp_core::opds::contains;

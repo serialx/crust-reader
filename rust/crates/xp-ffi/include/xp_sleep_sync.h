@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-// Rust owns the path and position. Native options are sampled after joining.
+// Rust owns the path and position. Account options are sampled after joining.
 typedef struct {
   XpSyncSpan path;
   XpSyncPosition local;
@@ -15,12 +15,9 @@ typedef struct {
 } XpSleepSnapshot;
 bool xp_sleep_sync_lend();
 void xp_sleep_sync_stage(bool pending);
-void xp_sleep_sync_options(XpSleepSnapshot* out);
 void* xp_sleep_sync_local();
 void xp_sleep_sync_missing_metadata();
 void xp_sleep_sync_failed();
-bool xp_sleep_sync_filename();
-bool xp_sleep_sync_clippings();
 #ifdef XP_APP_TEST
 // Host mapping oracle only.
 typedef struct {

@@ -19,7 +19,7 @@ pub(super) struct Transfer {
 pub(super) struct Physical {
     pub(super) layout: unsafe extern "C" fn(*mut Layout, u8, u8) -> u8,
     pub(super) tokens: unsafe extern "C" fn(*mut Layout, i16),
-    pub(super) search: unsafe extern "C" fn(i16) -> Search,
+    pub(super) header_offset: extern "C" fn() -> i16,
     pub(super) wifi: unsafe extern "C" fn(u8) -> u8,
     pub(super) heap: unsafe extern "C" fn(u8) -> u32,
     pub(super) transfer_init: unsafe extern "C" fn(*mut c_void, *mut Transfer, u8),
@@ -30,12 +30,6 @@ pub(super) struct Physical {
     pub(super) page_icon: Option<unsafe extern "C" fn(Rect, u8)>,
     pub(super) clip: Option<unsafe extern "C" fn(Rect, u8)>,
     pub(super) qr: Option<unsafe extern "C" fn(*const u8, usize, u8, *mut u8, usize) -> bool>,
-}
-
-#[repr(C)]
-pub(super) struct Search {
-    pub(super) minimum: i16,
-    pub(super) offset: i16,
 }
 
 extern "C" {

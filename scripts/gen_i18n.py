@@ -547,6 +547,54 @@ def _translation_blobs(values: Dict[str, List[bytes]]) -> Dict[str, bytes]:
     return blobs
 
 
+def _indexed_strings(strings: List[bytes], english: List[bytes], shared: bytes,
+                     local: bytes) -> Tuple[bytes, List[int]]:
+    """Group 16 IDs at a time. Tags match the reader in xp-core/src/i18n.rs."""
+    # Only the maximal strings need storage. Duplicates and suffixes point
+    # into those strings, even when the target occurs later in ID order.
+    pending = {text + b"\0" for text in local.split(b"\0")[:-1]}
+    data = bytearray()
+    anchors = []
+    references = []
+    starts = {}
+    for first in range(0, len(strings), 16):
+        anchors.append(len(data))
+        i = first
+        end = min(first + 16, len(strings))
+        while i < end:
+            text = strings[i]
+            if text == english[i]:
+                start = i
+                while i < end and strings[i] == english[i]:
+                    i += 1
+                data.append(i - start - 1)
+                continue
+            offset = shared.find(text)
+            if offset >= 0:
+                data.extend((offset | 0x8000).to_bytes(2, "big"))
+            elif text in pending and len(text) <= 111:
+                pending.remove(text)
+                data.append(16 + len(text))
+                starts[text] = len(data)
+                data.extend(text)
+            else:
+                references.append((len(data) + 1, text))
+                data.extend(b"\x10\0\0")
+            i += 1
+
+    # Long texts use the same local reference as a suffix.
+    for text in sorted(pending):
+        starts[text] = len(data)
+        data.extend(text)
+    if len(data) > 65535:
+        raise ValueError("Translation index exceeds 16-bit anchor range")
+    for at, text in references:
+        offset = next(pos + len(full) - len(text) for full, pos in starts.items()
+                      if full.endswith(text))
+        data[at:at + 2] = offset.to_bytes(2, "big")
+    return bytes(data), anchors
+
+
 def generate_rust(
     languages: List[str],
     language_names: List[str],
@@ -556,7 +604,7 @@ def generate_rust(
     verbose: bool = False,
     builtin: Optional[Set[str]] = None,
 ) -> None:
-    """Emit immutable packed tables; bit 15 selects the English blob."""
+    """Emit direct English offsets and indexed local texts."""
     compiled = [c for c in languages if builtin is None or c in builtin]
     lines = [AUTO_GENERATED_COMMENT, "",
              f"pub const LANGUAGE_COUNT: u8 = {len(languages)};",
@@ -579,25 +627,22 @@ def generate_rust(
         for i, code in enumerate(languages) if code in compiled
     }
     blobs = _translation_blobs(values)
+    english = blobs["EN"]
+    offsets = [english.index(text) for text in values["EN"]]
+    lines += [f'static STRINGS_EN: &[u8] = b"{_rust_bytes(english)}";',
+              f"static OFFSETS_EN: [u16; STRING_COUNT] = {offsets};"]
     for code, strings in values.items():
-        offsets = []
-        for text in strings:
-            shared = blobs["EN"].find(text)
-            if shared >= 0:
-                offsets.append(shared if code == "EN" else shared | 0x8000)
-            else:
-                offsets.append(blobs[code].index(text))
-        lines += [f'static STRINGS_{code}: &[u8] = b"{_rust_bytes(blobs[code])}";',
-                  f"static OFFSETS_{code}: [u16; STRING_COUNT] = ["]
-        for i in range(0, len(offsets), 12):
-            lines.append("    " + ", ".join(str(o) for o in offsets[i:i + 12]) + ",")
-        lines += ["];", ""]
-    lines += ["fn language_strings(language: u8) -> (&'static [u8], &'static [u16]) {",
+        if code == "EN":
+            continue
+        data, anchors = _indexed_strings(strings, values["EN"], english, blobs[code])
+        lines += [f'static STRINGS_{code}: &[u8] = b"{_rust_bytes(data)}";',
+                  f"static ANCHORS_{code}: [u16; {len(anchors)}] = {anchors};"]
+    lines += ["fn language_strings(language: u8) -> Option<(&'static [u8], &'static [u16])> {",
               "    match language {"]
     for i, code in enumerate(languages):
         if code in compiled and i != 0:
-            lines.append(f"        {i} => (STRINGS_{code}, &OFFSETS_{code}),")
-    lines += ["        _ => (STRINGS_EN, &OFFSETS_EN),", "    }", "}"]
+            lines.append(f"        {i} => Some((STRINGS_{code}, &ANCHORS_{code})),")
+    lines += ["        _ => None,", "    }", "}"]
     _write_file(output_path, lines, verbose)
 
 

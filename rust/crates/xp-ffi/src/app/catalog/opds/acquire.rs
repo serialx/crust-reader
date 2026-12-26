@@ -4,7 +4,9 @@
 use super::requests::{self, ShellDownloads};
 use super::*;
 use crate::web_jobs::lcp::{self, Op};
-use core::{ffi::c_void, mem::MaybeUninit};
+use core::ffi::c_void;
+#[cfg(feature = "app-test")]
+use core::mem::MaybeUninit;
 
 const STAGING_DIR: &CStr = c"/.crosspoint/tmp";
 const STAGING_FILE: &[u8] = b"/.crosspoint/tmp/opds-download.epub";

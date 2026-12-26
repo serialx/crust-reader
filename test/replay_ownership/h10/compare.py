@@ -33,8 +33,8 @@ def methods(src):
                                    "bool ListBandPresentation::screenHeader(",
                                    "bool ListBandPresentation::captureHeader("]),
         ("ListBandChrome.cpp", ["bool ListBandPresentation::footer("]),
-        ("StatusPreviewBands.cpp", ['extern "C" void xp_native_preview_layout(',
-                                    'extern "C" void xp_native_preview_sample(']),
+        (HERE / "PreviewLayout.inc", ['extern "C" void xp_native_preview_layout(']),
+        ("StatusPreviewBands.cpp", ['extern "C" void xp_native_preview_sample(']),
         ("ListLeaves.cpp", ['extern "C" void xp_native_list_map_labels(']),
     ):
         # The two list files are the last native text. The others are shipping.

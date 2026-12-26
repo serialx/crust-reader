@@ -232,7 +232,7 @@ add_executable(ReaderStatusPixels StatusPixels.cpp ${TEXT_GOLDEN_SOURCES}
   ${CMAKE_CURRENT_BINARY_DIR}/status_spec.inc ${CMAKE_CURRENT_BINARY_DIR}/status_native.inc)
 target_include_directories(ReaderStatusPixels BEFORE PRIVATE status_stubs ${CMAKE_CURRENT_BINARY_DIR})
 target_include_directories(ReaderStatusPixels PRIVATE $<TARGET_PROPERTY:TextGolden,INCLUDE_DIRECTORIES>)
-target_compile_definitions(ReaderStatusPixels PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS>
+target_compile_definitions(ReaderStatusPixels PRIVATE TEST_THEME_PROFILES $<TARGET_PROPERTY:TextGolden,COMPILE_DEFINITIONS>
   XP_FFI_HOST_FAULT_INJECTION TEST_DISPLAY_WIDTH=528 TEST_DISPLAY_HEIGHT=792)
 target_compile_options(ReaderStatusPixels PRIVATE $<TARGET_PROPERTY:TextGolden,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(ReaderStatusPixels PRIVATE $<TARGET_PROPERTY:TextGolden,LINK_OPTIONS>)
@@ -240,6 +240,7 @@ target_link_libraries(ReaderStatusPixels PRIVATE xp_ffi_host)
 add_test(NAME ReaderStatusPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/status_pixels.py
   $<TARGET_FILE:ReaderStatusPixels>)
 
+add_test(NAME StatusBatteryPixels COMMAND ReaderStatusPixels --battery)
 add_test(NAME ReaderStatusDispatch COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/status_dispatch.py
   ${REPO_ROOT})
 

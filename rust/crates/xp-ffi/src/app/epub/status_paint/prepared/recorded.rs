@@ -240,7 +240,7 @@ impl Recorded {
                     width = self.alphabet.as_ref().unwrap().width(label.as_z());
                 }
             }
-            battery_spans(
+            xp_ui::battery::spans(
                 self,
                 f,
                 layout.left,
@@ -376,7 +376,7 @@ pub(crate) struct Draw {
 }
 // StatusPreviewBands.cpp defines both.
 extern "C" {
-    fn xp_native_preview_layout(sample: *mut Sample);
+    fn xp_native_preview_hints() -> i32;
     fn xp_native_preview_sample(sample: *mut Sample);
 }
 impl Preview {
@@ -393,10 +393,24 @@ impl Preview {
     pub(crate) fn reset(&mut self) {
         self.pending = ptr::null_mut();
     }
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     /// Choose the position of the caption and the preview for a new picture.
     #[inline(never)]
     pub(crate) unsafe fn place(&mut self) -> (i16, i16) {
-        xp_native_preview_layout(&mut self.sample);
+        use crate::app::epub::abi::StatusPhase;
+        use xp_core::i18n::ids::STR_PREVIEW;
+        let Some(app) = crate::app::app() else {
+            return (0, 0);
+        };
+        let f = &mut self.sample.facts;
+        // Prepare only captures layout. Preview::sample still reads the live
+        // sensors after installation, before the first transfer.
+        let hints = xp_native_preview_hints();
+        app.epub.sample_status_facts(f, StatusPhase::Prepare);
+        f.bookmark = ptr::null();
+        let label = app.resources.translate(STR_PREVIEW);
+        let width = app.resources.text_width(label, f.estimate_font, 0);
+        (self.sample.caption_x, self.sample.caption_y) = xp_ui::battery::preview(f, hints, width);
         (self.sample.caption_x, self.sample.caption_y)
     }
     pub(crate) unsafe fn caption(sample: *const u8) -> (i16, i16) {

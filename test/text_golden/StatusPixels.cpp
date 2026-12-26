@@ -40,7 +40,10 @@ struct Side {
   GfxRenderer renderer{display};
   FontCacheManager cache{renderer.getFontMap()};
   SdCardFont sd;
-  Side(const char* font, bool primary) {
+  Side(const char* font, bool primary, int width = HalDisplay::DISPLAY_WIDTH, int height = HalDisplay::DISPLAY_HEIGHT) {
+    display.profileWidth = width;
+    display.profileHeight = height;
+    assert(display.getBufferSize() <= display.pixels.size());
     renderer.begin();
     static EpdFont small(&ubuntu_8_regular), estimate(&ubuntu_10_regular);
     renderer.insertFont(SMALL_FONT_ID, EpdFontFamily(&small));
@@ -107,7 +110,53 @@ static void checkClippingShade(Side& native, Side& rust) {
     xp_ui_plan_drop(plan);
   }
 }
+// The frozen status code in status_native.inc selects one of two battery fills.
+// Three Covers inherits Lyra and RoundedRaff inherits Classic.
+static void batteryPixels(int width, int height) {
+  Side native(nullptr, false, width, height), rust(nullptr, false, width, height);
+  SETTINGS.value = {false, false, 2, true, true, 0, false, 2, 0, 0};
+  XpEpubStatus value{};
+  value.title = {reinterpret_cast<const uint8_t*>(""), 0};
+  for (int kind : {0, 1, 2, 3}) {
+    active = kind == 1 || kind == 2 ? static_cast<BaseTheme*>(&lyra) : &classic;
+    UITheme::getInstance().metrics.batteryWidth = active == &lyra ? 16 : 15;
+    for (int orientation = 0; orientation < 4; ++orientation) {
+      native.orient(orientation);
+      rust.orient(orientation);
+      for (bool inverted : {false, true}) {
+        native.display.inverted = rust.display.inverted = inverted;
+        for (bool charging : {false, true}) {
+          gpio.charging = charging;
+          for (int percent : {0, 10, 11, 40, 41, 70, 71, 99, 100}) {
+            powerManager.percent = percent;
+            native.display.pixels.fill(0x69);
+            rust.display.pixels.fill(0x69);
+            BaseTheme::drawStatusBar(native.renderer, 0, 0, 0, "", 0, 0, true, false, false);
+            target = &rust.renderer;
+            XpEpubStatusFacts facts{};
+            readFacts(&facts, XP_EPUB_STATUS_LIVE);
+            assert(facts.battery_percent == percent && facts.charging == charging);
+            assert(xp_app_test_reader_status(&facts, &value));
+            compare(native.display.pixels, rust.display.pixels, "battery", comparisons);
+          }
+        }
+      }
+    }
+  }
+  auto& pixels = rust.display.pixels;
+  auto ink = std::find_if(pixels.begin(), pixels.end(), [](uint8_t b) { return b != 0x69; });
+  assert(ink != pixels.end());
+  *ink ^= 1;
+  assert(native.display.pixels != pixels);
+}
+
 int main(int argc, char** argv) {
+  if (argc == 2 && std::string(argv[1]) == "--battery") {
+    batteryPixels(792, 528);
+    batteryPixels(800, 480);
+    assert(comparisons == 1152);
+    return 0;
+  }
   const bool primary = argc > 2 && std::string(argv[2]) == "primary";
   Side native(argc > 1 ? argv[1] : nullptr, primary), rust(argc > 1 ? argv[1] : nullptr, primary);
   if (argc == 1) checkClippingShade(native, rust);

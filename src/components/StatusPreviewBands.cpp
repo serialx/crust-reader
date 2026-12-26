@@ -1,25 +1,14 @@
 #include "ListBandPresentation.h"
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+#include <HalClock.h>
 #include <HalGPIO.h>
 #include <HalPowerManager.h>
-#include <I18n.h>
 
-#include "StatusLayout.h"
 #include "StatusPreviewSample.h"
+#include "UITheme.h"
 
-extern GfxRenderer renderer;
-
-// Place the caption and the preview of the status bar. Rust records them and calls
-// xp_native_preview_sample after the installation, before the first band is transferred.
-extern "C" void xp_native_preview_layout(StatusPreviewSample* sample) {
-  constexpr int captionPadding = 40;
-  const int hints = UITheme::getInstance().getMetrics().buttonHintsHeight;
-  sample->captionX = (renderer.getScreenWidth() - renderer.getTextWidth(UI_10_FONT_ID, tr(STR_PREVIEW))) / 2;
-  sample->captionY = renderer.getScreenHeight() - UITheme::getInstance().getStatusBarHeight() - hints - captionPadding;
-  captureStatusLayout(renderer, &sample->facts, nullptr);
-  sample->facts.screen_height -= hints;
-}
+extern "C" int32_t xp_native_preview_hints() { return UITheme::getInstance().getMetrics().buttonHintsHeight; }
 
 extern "C" void xp_native_preview_sample(StatusPreviewSample* sample) {
   auto& facts = sample->facts;

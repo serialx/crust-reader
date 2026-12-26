@@ -17,3 +17,7 @@ add_test(NAME SyncExtensionsTest COMMAND SyncExtensionsTest)
 set_source_files_properties(legacy/ReadingSessionLog.cpp PROPERTIES
   COMPILE_DEFINITIONS "readingSessionLog=legacy;xp_reader_clock=legacy_clock;xp_reader_history=legacy_history"
   INCLUDE_DIRECTORIES "${REPO_ROOT}/src/sync")
+
+add_test(NAME SyncPhysicalEffects
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/freeze/run.py
+          ${XP_FFI_HOST_ARCHIVE} ${CMAKE_CURRENT_BINARY_DIR}/physical)

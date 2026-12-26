@@ -41,13 +41,6 @@ size_t xp_json_slice_count(XpJsonView);
 bool xp_json_slice_pair(XpJsonView, size_t* cursor, XpJsonView* key, XpJsonView* value);
 bool xp_json_slice_integer(XpJsonView, int64_t*);
 void xp_json_slice_text(XpJsonView, void*, void (*append)(void*, const uint8_t*, size_t));
-
-bool xp_json_document(const XpJsonInput*, uint32_t depth, XpJsonSpan* root);
-bool xp_json_member(const XpJsonInput*, XpJsonSpan, const uint8_t* key, size_t keyLen, XpJsonSpan* member);
-bool xp_json_element(const XpJsonInput*, XpJsonSpan array, size_t* cursor, XpJsonSpan* element);
-bool xp_json_cstring(const XpJsonInput*, XpJsonSpan, uint8_t* dest, size_t cap, size_t* length);
-bool xp_json_text_equal(const XpJsonInput*, XpJsonSpan, XpJsonSpan, bool* equal);
-bool xp_json_u32(const XpJsonInput*, XpJsonSpan, uint32_t* value);
 #ifdef __cplusplus
 }
 #endif

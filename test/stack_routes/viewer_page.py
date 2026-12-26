@@ -23,6 +23,9 @@ RECORD = f"<{viewer.DEVICE}bands::Record>::"
 BARE, REMEMBER = RECORD + "bare", RECORD + "remember"
 DELIVER = f"<{viewer.DEVICE}bands::Underlay>::deliver"
 HINTS = f"<{viewer.DEVICE}bands::Page>::hints"
+# The one-line Page::hints wrapper may inline into its callers instead of absorbing pages::hints.
+PAGE_HINTS = viewer.DEVICE + "pages::hints"
+HINT_BODIES = {HINTS, PAGE_HINTS}
 PREPARE = "xp_native_viewer_prepare"
 LEND = viewer.DEVICE + "rows::image"
 SCENE = viewer.DEVICE + "diagnostic::"
@@ -83,9 +86,12 @@ def evidence(functions, blocks, elf):
     expected = [int(functions[n]["address"], 16) for n in (BAND, RELEASE)] + [0] * 4
     require(words and words[:6] == expected and words[6] & 255 == 0, "Changed viewer image table")
     found["IMAGE_ROWS"] = words
-    # bands.rs: Page::hints passes the constant Prepare::Capture.
-    call = re.search(r"\bli\s+a0,0\n(?:[^\n]*\bauipc\b[^\n]*\n)?[^\n]*<" + re.escape(PREPARE) + ">", blocks[HINTS])
-    require(call and blocks[HINTS].count(f"<{PREPARE}>") == 1, "Changed viewer hint capture")
+    # pages.rs passes the constant Prepare::Capture in either linked body.
+    hints = HINT_BODIES.intersection(blocks)
+    require(len(hints) == 1, f"Review viewer hint bodies: {sorted(hints)}")
+    body = blocks[hints.pop()]
+    call = re.search(r"\bli\s+a0,0\n(?:[^\n]*\bauipc\b[^\n]*\n)?[^\n]*<" + re.escape(PREPARE) + ">", body)
+    require(call and body.count(f"<{PREPARE}>") == 1, "Changed viewer hint capture")
     return found
 
 
@@ -107,15 +113,16 @@ def outgoing(n, children, arm, names, visit, bridge):
             return children & {DELIVER, viewer.DEVICE + "tr"}
         if n == DELIVER:
             # bands.rs: the root passes only Base::Confirmation or Base::White here.
-            return children - {viewer.LOAD, HINTS}
+            return children - {viewer.LOAD} - HINT_BODIES
         return children
     if n == ROOT:
         return children - {DELIVER, viewer.DEVICE + "tr"}
     if n == BARE:
         error = {c for c in children if c.startswith(SCENE)}
         require(len(error) == 1, f"Changed viewer error page: {error}")
-        image = {viewer.LOAD, HINTS, LEND}
-        require(image <= children, "Changed viewer image page")
+        hints = HINT_BODIES & children
+        image = {viewer.LOAD, LEND} | hints
+        require(len(hints) == 1 and image <= children, "Changed viewer image page")
         return children - (error if arm == IMAGE else image)
     if n == bridge:
         # Each arm composes one thing. evidence() checks the request of the hints.

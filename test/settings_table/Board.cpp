@@ -14,7 +14,11 @@ int main(int, char** argv) {
                           true,
                           true,
                           CROSSPOINT_VECTOR_FONTS};
-    printf("%s %05x\n", name.c_str(), static_cast<unsigned>(xp_settings_board()));
+    const auto probes = xp_settings_board();
+    unsigned bits = 0;
+    for (unsigned i = 0; i <= XP_SETTINGS_CLOCK; ++i) bits |= unsigned{probes.present[i]} << i;
+    if (bits != oldBoard()) std::abort();
+    printf("%s %05x\n", name.c_str(), bits);
   };
 #if FREEINK_DEVICE_X3
   selectDevice(Board::XteinkX3);

@@ -54,7 +54,7 @@ void bind() {
   };
   legacy.exit = [](void* raw) {
     if (raw == &panel) {
-      if (cleanParent) promotePanelRefresh();
+      if (cleanParent) xp_panel_promote();
       panel.onExit();
     }
     else baseExit(raw);

@@ -19,49 +19,47 @@ use xp_ui::{
     },
 };
 
-#[repr(C)]
-struct Fields {
-    inverted: *mut u8,
-    orientation: *mut u8,
-    touch: *mut u8,
-    ble: *mut u8,
-    brightness: *mut u8,
-    warmth: *mut u8,
-    on: *mut u8,
-    switch_light: u8,
-    switch_night: u8,
-    switch_touch: u8,
-}
-#[repr(C)]
-struct Leaves {
-    fields: unsafe extern "C" fn(*mut Fields),
-    brightness: unsafe extern "C" fn() -> u8,
-    warmth: unsafe extern "C" fn() -> u8,
-    has_warmth: unsafe extern "C" fn() -> bool,
-    has_touch: unsafe extern "C" fn() -> bool,
-    orientation: unsafe extern "C" fn() -> u8,
-    set_warmth: unsafe extern "C" fn(u8),
-    promote: unsafe extern "C" fn(),
-    log: unsafe extern "C" fn(bool),
-    #[cfg(not(feature = "band-only"))]
-    icons: [*const u8; 8],
-}
-extern "C" {
-    static XP_FRONTLIGHT_PANEL: Leaves;
+use crate::settings::table::record;
+use xp_ui::settings::table::record::at;
+
+unsafe extern "C" {
+    safe fn xp_panel_toggle() -> bool;
+    safe fn xp_panel_brightness() -> u8;
+    safe fn xp_panel_warmth() -> u8;
+    safe fn xp_panel_has_warmth() -> bool;
+    safe fn xp_panel_has_touch() -> bool;
+    safe fn xp_panel_orientation() -> u8;
+    safe fn xp_panel_set_warmth(value: u8);
+    safe fn xp_panel_promote();
+    safe fn xp_panel_log(entering: bool);
 }
 
-unsafe fn fields() -> Fields {
-    let mut out = MaybeUninit::uninit();
-    (XP_FRONTLIGHT_PANEL.fields)(out.as_mut_ptr());
-    out.assume_init()
+#[derive(PartialEq, Eq)]
+enum Switch {
+    None,
+    Light,
+    Night,
+    Touch,
 }
-impl Fields {
-    unsafe fn sample(&self, s: &mut State) {
-        s.inverted = *self.inverted;
-        s.orientation = *self.orientation;
-        s.touch_mode = *self.touch;
-        s.switch_owns_light = self.switch_light;
+
+fn switch() -> Switch {
+    if !xp_panel_toggle() {
+        return Switch::None;
     }
+    match record().get(at::slideSwitchAction) {
+        0 => Switch::Light,
+        1 => Switch::Night,
+        2 => Switch::Touch,
+        _ => Switch::None,
+    }
+}
+
+fn sample(s: &mut State) {
+    let r = record();
+    s.inverted = r.get(at::screenInverted);
+    s.orientation = r.get(at::orientation);
+    s.touch_mode = r.get(at::touchReaderControls);
+    s.switch_owns_light = u8::from(switch() == Switch::Light);
 }
 
 #[derive(Default)]
@@ -143,7 +141,6 @@ impl Panel {
     #[inline(never)]
     pub(super) fn enter(&self, app: &App) {
         unsafe {
-            let io = &XP_FRONTLIGHT_PANEL;
             let mut s = State {
                 kind: utility::Screen::Frontlight as u8,
                 light_unavailable: u8::from((app.runtime.frontlight_present)() == 0),
@@ -152,14 +149,14 @@ impl Panel {
             let mut status = MaybeUninit::uninit();
             crate::ble_runtime::xp_ble_status(status.as_mut_ptr());
             s.ble_compiled = u8::from(status.assume_init().compiled_in);
-            let f = fields();
-            s.ble_enabled = *f.ble;
-            let (commands, hits) = panel::capacities(&s, (io.has_warmth)(), (io.has_touch)());
-            s.brightness = (io.brightness)();
-            s.warmth = (io.warmth)();
+            s.ble_enabled = record().get(at::ble);
+            let (commands, hits) =
+                panel::capacities(&s, xp_panel_has_warmth(), xp_panel_has_touch());
+            s.brightness = xp_panel_brightness();
+            s.warmth = xp_panel_warmth();
             s.light_on = app.runtime.frontlight_state();
-            f.sample(&mut s);
-            (io.log)(true);
+            sample(&mut s);
+            xp_panel_log(true);
             let bytes = commands as usize * size_of::<Command>()
                 + 2 * hits as usize * size_of::<Interaction>();
             let arena = Buffer::allocate(app.resources, 0, bytes);
@@ -184,23 +181,28 @@ impl Panel {
     #[inline(never)]
     pub(super) fn exit(&self, app: &App) {
         let (s, clean) = self.model.with(|m| (m.state, m.clean_parent));
-        unsafe {
-            let f = fields();
-            let changed = panel::changed(&s, *f.brightness, *f.warmth, *f.on);
-            if (app.runtime.frontlight_present)() != 0 && changed {
-                *f.brightness = s.brightness;
-                *f.warmth = s.warmth;
-                if s.light_changed != 0 {
-                    *f.on = s.light_on;
-                }
-                crate::settings::save::save();
+        let r = record();
+        let changed = panel::changed(
+            &s,
+            r.get(at::frontlightBrightness),
+            r.get(at::frontlightWarmth),
+            r.get(at::frontlightOn),
+        );
+        // SAFETY: the app keeps the board probe installed through panel exit.
+        let present = unsafe { (app.runtime.frontlight_present)() } != 0;
+        if present && changed {
+            r.set(at::frontlightBrightness, s.brightness);
+            r.set(at::frontlightWarmth, s.warmth);
+            if s.light_changed != 0 {
+                r.set(at::frontlightOn, s.light_on);
             }
-            if clean {
-                (XP_FRONTLIGHT_PANEL.promote)();
-            }
-            drop(self.model.with(|m| m.arena.take()));
-            (XP_FRONTLIGHT_PANEL.log)(false);
+            crate::settings::save::save();
         }
+        if clean {
+            xp_panel_promote();
+        }
+        drop(self.model.with(|m| m.arena.take()));
+        xp_panel_log(false);
     }
 
     #[inline(never)]
@@ -222,9 +224,7 @@ impl Panel {
             // Only the published bank is readable, and only while holding the model lock.
             let hits = (!m.hits.is_null())
                 .then(|| unsafe { core::slice::from_raw_parts(m.hits, m.count) });
-            unsafe {
-                fields().sample(&mut m.state);
-            }
+            sample(&mut m.state);
             m.pending = m.state.update(&input, hits, &m.feedback);
             Some(m.pending.navigation.invalidate != 0)
         }) else {
@@ -249,17 +249,15 @@ impl Panel {
                         (app.runtime.light_output)(crate::hal::xp_hal_light_output(light));
                     }
                 }
-                Output::Warmth(value) => {
-                    (XP_FRONTLIGHT_PANEL.set_warmth)(crate::hal::xp_hal_percent(value))
-                }
+                Output::Warmth(value) => xp_panel_set_warmth(crate::hal::xp_hal_percent(value)),
                 Output::Light(on) => app.runtime.frontlight_set(on),
                 Output::Screen(inverted, orientation, touch) => {
-                    let f = fields();
-                    *f.inverted = inverted;
-                    *f.orientation = orientation;
-                    *f.touch = touch;
+                    let r = record();
+                    r.set(at::screenInverted, inverted);
+                    r.set(at::orientation, orientation);
+                    r.set(at::touchReaderControls, touch);
                 }
-                Output::Ble(enabled) => *fields().ble = enabled,
+                Output::Ble(enabled) => record().set(at::ble, enabled),
                 Output::StopBle => {
                     crate::ble_runtime::xp_ble_switch_off();
                 }
@@ -325,24 +323,24 @@ impl Panel {
         }) else {
             return false;
         };
-        let f = fields();
-        if f.switch_light != 0 {
+        let owner = switch();
+        if owner == Switch::Light {
             s.light_on = app.runtime.frontlight_state();
         }
-        if f.switch_night != 0 {
-            s.inverted = *f.inverted;
+        if owner == Switch::Night {
+            s.inverted = record().get(at::screenInverted);
         }
-        if f.switch_touch != 0 {
-            s.touch_mode = *f.touch;
+        if owner == Switch::Touch {
+            s.touch_mode = record().get(at::touchReaderControls);
         }
         let mut facts = MaybeUninit::<utility::Facts>::uninit();
         (app.resources.theme_snapshot)(ptr::null_mut(), facts.as_mut_ptr());
         let facts = facts.assume_init_mut();
         facts.metrics.light_present = (app.runtime.frontlight_present)();
-        facts.metrics.has_warmth = u8::from((XP_FRONTLIGHT_PANEL.has_warmth)());
-        facts.metrics.screen_orientation = (XP_FRONTLIGHT_PANEL.orientation)();
-        facts.metrics.switch_owns_night = f.switch_night;
-        facts.metrics.switch_owns_touch = f.switch_touch;
+        facts.metrics.has_warmth = u8::from(xp_panel_has_warmth());
+        facts.metrics.screen_orientation = xp_panel_orientation();
+        facts.metrics.switch_owns_night = u8::from(owner == Switch::Night);
+        facts.metrics.switch_owns_touch = u8::from(owner == Switch::Touch);
         let mut scene = core::mem::zeroed::<ffi::SceneView>();
         let labels = Labels;
         if utility::build_scene(

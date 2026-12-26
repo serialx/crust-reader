@@ -56,6 +56,14 @@ use fact::*;
 #[derive(Clone, Copy)]
 pub struct Board(u32);
 impl Board {
+    pub fn sample(probes: [bool; NATIVE as usize], slide_action: u8, dictionaries: bool) -> Self {
+        let bits = probes
+            .into_iter()
+            .rev()
+            .fold(0, |bits, present| (bits << 1) | u32::from(present));
+        Self::new(bits, slide_action, dictionaries)
+    }
+
     /// `slide_action` is the live setting: it decides which rows the slide
     /// switch hides.
     pub const fn new(native: u32, slide_action: u8, dictionaries: bool) -> Self {
@@ -494,7 +502,7 @@ pub static TABLE: &[Row] = &[
     row(c"xtcStatusBarMode", STR_XTC_STATUS_BAR, STATUS, xtcStatusBarMode, Choice(&[STR_HIDE, STR_BOTTOM, STR_TOP])),
     row(c"statusBarClock", STR_CLOCK, STATUS, statusBarClock, Choice(&[STR_HIDE, STR_DIR_RIGHT, STR_DIR_LEFT]))
         .show(CLOCK),
-    // The old offset in quarter hours plus 48. src/util/Timezones.cpp turns it into a time zone.
+    // The old offset in quarter hours plus 48. clock/zones.rs turns it into a time zone.
     row(c"clockUtcOffsetQ", STR_CLOCK, STATUS, clockUtcOffsetQ, Range(0, 104, 1)).show(CLOCK).web(NEVER),
     row(c"clockFormat", STR_CLOCK_FORMAT, STATUS, clockFormat, Choice(&[STR_CLOCK_FORMAT_24H, STR_CLOCK_FORMAT_12H]))
         .show(CLOCK),

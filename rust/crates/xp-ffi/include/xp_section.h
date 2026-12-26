@@ -18,47 +18,38 @@ struct XpSectionFacts {
   // on other boards, whose builds do not have these strings.
   uint16_t calibration[3];
 };
-struct TimezoneInfo;
-struct XpClockFields {
-  const TimezoneInfo* zones;
-  uint8_t *timezone, *dst, *format, *header;
-  const uint8_t* synced;
-  uint8_t count, active;
-};
-extern "C" void xp_settings_clock_fields(XpClockFields* out);
-extern "C" void xp_settings_clock_apply();
+extern "C" void xp_settings_set_timezone(const char* rule);
 
-struct XpSectionPhysical {
-  void (*facts)(XpSectionFacts*);
-  void (*number)(char*, const char*, unsigned);
-  const char* (*activeFont)();
-  void (*fontBound)(const char*, bool, bool);
-  bool (*disconnect)();
-  bool (*prepareRestart)();
-  void (*restart)();
-  bool (*calibrate)();
-  const char* (*option)(void*, unsigned);
-  void (*clear)();
-  void (*scan)(void*, const char* const*, XpPluginLocationOps*);
-  size_t (*finishScan)(void*);
-  bool (*plugin)(void*, size_t, bool*, bool*, bool*);
-  void (*keep)(void*, size_t, size_t);
-  XpPluginSubscriber* (*subscriptions)(void*, size_t, XpPluginSubscriptionOps*);
-  void (*releasePlugins)(void*);
-};
-
-extern "C" const XpSectionPhysical XP_SECTION_PHYSICAL;
+extern "C" {
+XpSectionFacts xp_settings_facts();
+const char* xp_settings_active_font();
+void xp_settings_font_bound(const char*, bool, bool);
+bool xp_settings_wifi_active();
+void xp_settings_disconnect();
+bool xp_settings_prepare_restart();
+void xp_settings_restart();
+bool xp_settings_calibrate();
+const char* xp_settings_option(void*, unsigned);
+void xp_settings_clear();
+size_t xp_settings_finish_scan(void*);
+bool xp_settings_plugin(void*, size_t, bool*, bool*, bool*);
+void xp_settings_keep(void*, size_t, size_t);
+XpPluginSubscriber* xp_settings_subscriptions(void*, size_t, XpPluginSubscriptionOps*);
+void xp_settings_release_plugins(void*);
+}
 
 struct XpLanguages {
   const uint8_t* languages;
   uint8_t count, current;
 };
 struct XpAboutHardware {
-  const char *title, *device, *version, *display, *panel, *touch;
-  char chip[32], flash[16], resolution[16], mac[18], uid[12];
-  bool frontlight, rtc, tilt;
+  const char *title, *device, *version, *display, *panel, *model;
+  uint32_t flashBytes, uid;
+  uint16_t revision, width, height;
+  uint8_t controller, touch, mac[6];
+  bool frontlight, rtc, tilt, picco, eego, uidValid;
 };
 extern "C" void xp_settings_languages(XpLanguages* out);
 extern "C" void xp_settings_apply_language(uint8_t value);
-extern "C" void xp_settings_hardware(XpAboutHardware* out);
+extern "C" XpAboutHardware xp_settings_hardware();
 extern "C" bool xp_settings_sd_usage(uint64_t* total, uint64_t* used);

@@ -594,6 +594,12 @@
       "reason": "Samples chip, board, display and storage facts for About."
     },
     {
+      "source": "rust/crates/xp-ffi/src/app/settings/section/about/hardware.rs",
+      "status": "shared-implementation",
+      "groups": ["general"],
+      "reason": "Formats the About hardware rows."
+    },
+    {
       "source": "rust/crates/xp-ffi/src/app/settings/section/about.rs",
       "status": "captured",
       "groups": [
@@ -625,6 +631,12 @@
         "status-cache"
       ],
       "activity": "ClearCache"
+    },
+    {
+      "source": "rust/crates/xp-ui/src/settings/clock/zones.rs",
+      "status": "shared-implementation",
+      "groups": ["clock"],
+      "reason": "The picker and boot clock share the zone table."
     },
     {
       "source": "rust/crates/xp-ffi/src/app/settings/section/clock.rs",
@@ -1914,6 +1926,7 @@
         "lib/EpdFont/CpfontVersion.h",
         "rust/crates/xp-ffi/src/app/updates/labels.rs",
         "rust/crates/xp-ffi/src/app/updates/manifest.rs",
+        "rust/crates/xp-ffi/src/json/window.rs",
         "rust/crates/xp-ffi/src/app/updates/model.rs",
         "rust/crates/xp-ffi/src/app/updates/paint.rs",
         "rust/crates/xp-ffi/src/app/updates/replay.rs",

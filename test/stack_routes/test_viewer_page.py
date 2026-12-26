@@ -75,6 +75,19 @@ class ViewerPage(unittest.TestCase):
                 fails("Changed viewer image table")
                 words[i] = original
 
+    def test_inlined_hint_wrapper(self):
+        functions, blocks, words = linked()
+        body = blocks.pop(page.HINTS)
+        with patch.object(page, "_elf_words", return_value=words):
+            with self.assertRaisesRegex(ConfigError, "Review viewer hint bodies"):
+                page.evidence(functions, blocks, b"")
+            blocks[page.PAGE_HINTS] = body
+            page.evidence(functions, blocks, b"")
+            with self.assertRaisesRegex(ConfigError, "Changed viewer hint capture"):
+                page.evidence(functions, {**blocks, page.PAGE_HINTS: body.replace("a0,0", "a0,1")}, b"")
+            with self.assertRaisesRegex(ConfigError, "Review viewer hint bodies"):
+                page.evidence(functions, {**blocks, page.HINTS: body}, b"")
+
     def test_callback_on_a_page_start(self):
         functions, blocks, words = linked()
         old, new = functions[page.BARE]["address"], "421c1000"
@@ -100,6 +113,12 @@ class ViewerPage(unittest.TestCase):
         bare = {ERROR, viewer.LOAD, page.HINTS, page.LEND, "drop"}
         self.assertEqual(out(page.BARE, bare, page.IMAGE), bare - {ERROR})
         self.assertEqual(out(page.BARE, bare, page.ERROR), {ERROR, "drop"})
+        direct = bare - {page.HINTS} | {page.PAGE_HINTS}
+        self.assertEqual(out(page.BARE, direct, page.IMAGE), direct - {ERROR})
+        self.assertEqual(out(page.BARE, direct, page.ERROR), {ERROR, "drop"})
+        self.assertEqual(out(page.DELIVER, {viewer.LOAD, page.PAGE_HINTS}, page.FRAME), set())
+        with self.assertRaisesRegex(ConfigError, "Changed viewer image page"):
+            out(page.BARE, direct | bare, page.IMAGE)
         for missing in bare - {"drop"}:
             with self.assertRaisesRegex(ConfigError, "Changed viewer (error|image) page"):
                 out(page.BARE, bare - {missing}, page.IMAGE)

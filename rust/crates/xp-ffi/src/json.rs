@@ -1,5 +1,9 @@
 //! Offset-based views into a bounded byte source, including the font manifest SD file.
-use core::{ffi::c_void, slice};
+use core::{cell::Cell, ffi::c_void};
+#[path = "json/window.rs"]
+mod window;
+use window::Window;
+
 use xp_core::json::reader::{self, Error, Kind, Read, StringPolicy, Visitor};
 
 #[repr(C)]
@@ -31,8 +35,41 @@ impl Span {
     }
 }
 
-struct Stream<'a> {
+pub(crate) struct Reader<'a> {
     source: &'a Source,
+    window: Cell<Window>,
+}
+
+impl Source {
+    pub(crate) fn reader(&self) -> Reader<'_> {
+        Reader {
+            source: self,
+            window: Cell::new(Window::new()),
+        }
+    }
+}
+
+impl Reader<'_> {
+    pub(crate) fn size(&self) -> usize {
+        self.source.size
+    }
+
+    fn read(&self, offset: usize, out: &mut [u8]) -> bool {
+        // Two streams can alternate reads when comparing strings. Only one
+        // refill runs at a time and no caller retains a slice of the window.
+        let mut window = self.window.take();
+        let ok = window.read(self.size(), offset, out, |at, buf| {
+            // SAFETY: the reader borrows the open file for both passes.
+            // The HAL writes at most the requested number of bytes.
+            unsafe { (self.source.read)(self.source.ctx, at, buf.as_mut_ptr(), buf.len()) }
+        });
+        self.window.set(window);
+        ok
+    }
+}
+
+struct Stream<'a> {
+    source: &'a Reader<'a>,
     offset: usize,
     end: usize,
     buffer: [u8; 128],
@@ -41,7 +78,7 @@ struct Stream<'a> {
     failed: bool,
 }
 impl<'a> Stream<'a> {
-    fn new(source: &'a Source, span: Span) -> Self {
+    fn new(source: &'a Reader<'a>, span: Span) -> Self {
         Self {
             source,
             offset: span.begin,
@@ -49,7 +86,7 @@ impl<'a> Stream<'a> {
             buffer: [0; 128],
             at: 0,
             len: 0,
-            failed: span.end > source.size || span.begin > span.end,
+            failed: span.end > source.size() || span.begin > span.end,
         }
     }
 }
@@ -61,14 +98,7 @@ impl Read for &mut Stream<'_> {
         if self.at == self.len {
             self.len = self.buffer.len().min(self.end - self.offset);
             self.at = 0;
-            if !unsafe {
-                (self.source.read)(
-                    self.source.ctx,
-                    self.offset,
-                    self.buffer.as_mut_ptr(),
-                    self.len,
-                )
-            } {
+            if !self.source.read(self.offset, &mut self.buffer[..self.len]) {
                 self.failed = true;
                 return None;
             }
@@ -151,13 +181,12 @@ impl Visitor for Select<'_> {
     }
 }
 
-#[no_mangle]
-pub extern "C" fn xp_json_document(source: &Source, depth: u32, root: &mut Span) -> bool {
+pub(crate) fn document(source: &Reader<'_>, depth: u32, root: &mut Span) -> bool {
     let mut input = Stream::new(
         source,
         Span {
             begin: 0,
-            end: source.size,
+            end: source.size(),
             kind: 0,
         },
     );
@@ -169,21 +198,14 @@ pub extern "C" fn xp_json_document(source: &Source, depth: u32, root: &mut Span)
     true
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn xp_json_member(
-    source: &Source,
-    object: Span,
-    key: *const u8,
-    len: usize,
-    member: &mut Span,
-) -> bool {
+pub(crate) fn member(source: &Reader<'_>, object: Span, key: &[u8], member: &mut Span) -> bool {
     *member = Span::default();
     if object.kind != 1 {
         return true;
     }
     let mut input = Stream::new(source, object);
     let mut query = Select {
-        key: Some(slice::from_raw_parts(key, len)),
+        key: Some(key),
         ..Select::default()
     };
     if reader::document(&mut input, reader::MAX_DEPTH, &mut query).is_err() || input.failed {
@@ -197,9 +219,8 @@ pub unsafe extern "C" fn xp_json_member(
     true
 }
 
-#[no_mangle]
-pub extern "C" fn xp_json_element(
-    source: &Source,
+pub(crate) fn element(
+    source: &Reader<'_>,
     array: Span,
     cursor: &mut usize,
     element: &mut Span,
@@ -211,7 +232,7 @@ pub extern "C" fn xp_json_element(
     let mut input = Stream::new(
         source,
         Span {
-            begin: (*cursor).max(array.begin + 1),
+            begin: (*cursor).max(array.begin.saturating_add(1)),
             ..array
         },
     );
@@ -272,23 +293,16 @@ impl Visitor for Text<'_> {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn xp_json_cstring(
-    source: &Source,
+pub(crate) fn cstring(
+    source: &Reader<'_>,
     string: Span,
-    dest: *mut u8,
-    cap: usize,
+    dest: Option<&mut [u8]>,
     length: &mut usize,
 ) -> bool {
     *length = 0;
     if string.kind != 3 {
         return true;
     }
-    let dest = if dest.is_null() {
-        None
-    } else {
-        Some(slice::from_raw_parts_mut(dest, cap))
-    };
     let mut text = Text {
         dest,
         used: 0,
@@ -302,8 +316,7 @@ pub unsafe extern "C" fn xp_json_cstring(
     true
 }
 
-#[no_mangle]
-pub extern "C" fn xp_json_u32(source: &Source, number: Span, out: &mut u32) -> bool {
+pub(crate) fn uint32(source: &Reader<'_>, number: Span, out: &mut u32) -> bool {
     if number.kind != 4 {
         return false;
     }
@@ -333,8 +346,7 @@ pub extern "C" fn xp_json_u32(source: &Source, number: Span, out: &mut u32) -> b
     true
 }
 
-#[no_mangle]
-pub extern "C" fn xp_json_text_equal(source: &Source, a: Span, b: Span, equal: &mut bool) -> bool {
+pub(crate) fn text_equal(source: &Reader<'_>, a: Span, b: Span, equal: &mut bool) -> bool {
     *equal = false;
     if a.kind != 3 || b.kind != 3 {
         return true;

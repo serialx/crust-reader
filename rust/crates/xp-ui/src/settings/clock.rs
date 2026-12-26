@@ -1,3 +1,5 @@
+pub mod zones;
+
 use super::protocol::{CLOCK, SYNC, TIMEZONE};
 use crate::model::BACK;
 

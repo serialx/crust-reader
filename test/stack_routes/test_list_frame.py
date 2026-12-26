@@ -214,6 +214,26 @@ class ListFrame(unittest.TestCase):
             with self.assertRaisesRegex(ConfigError, "Review the sleep copy of xp_menu_replay"):
                 frame.once("xp_menu_replay", {"again", "copy"}, direct)
 
+    def test_page_aligned_menu_copy_leaf(self):
+        functions, direct, blocks, words = image()
+        capture = frame.CAPTURE + frame.SLEEP + "described>"
+        direct["xp_menu_replay"] = {capture}
+        direct[capture] = {frame.ADOPT}
+        words[0x3c524000] = [0, 4, 4, 0x100, 0x104]
+        functions["menu::call_once"] = dict(address="100", frame=0)
+        functions["menu::leaf"] = dict(address="104", frame=0)
+        page = "4229fc0a: 3c524537 lui a0,0x3c524\n4229fc0e: 00050513 mv a0,a0\n"
+        read = lambda elf, address, count: words.get(address, [0] * count)[:count]
+        with mock.patch.dict(frame.COPIES, LINES, clear=True), mock.patch.object(frame, "_elf_words", read):
+            found = frame.Copies(functions, direct, blocks, b"", {})
+            blocks["xp_menu_replay"] = page
+            self.assertEqual(found.leaves("xp_menu_replay"), {"menu::leaf"})
+            blocks["xp_menu_replay"] = page.replace("mv a0,a0", "mv a0,a1")
+            self.assertFalse(found.leaves("xp_menu_replay"))
+            blocks["xp_menu_replay"] = page
+            words[0x3c524000][3] = 0
+            self.assertFalse(found.leaves("xp_menu_replay"))
+
     def test_every_sleep_copy_has_a_line(self):
         only = {"MenuCopy": OWN}
         with mock.patch.object(frame, "KIT", "none"):

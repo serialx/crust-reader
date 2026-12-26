@@ -136,31 +136,31 @@ def live_board(include):
     settings = (ROOT / 'src/CrossPointSettings.cpp').read_text()
     facts = [re.search(rf'^\w+ CrossPointSettings::{name}\(\) {{.*?^}}\n', settings, re.M | re.S).group()
              for name in ['fadingFixSupported', 'hasPowerDoubleClick', 'defaultDoublePwrBtn']]
-    (live / 'SettingsBoard.inc').write_text((ROOT / 'src/SettingsBoard.cpp').read_text() + ''.join(facts))
+    old = (HERE.parent / 'settings_port/legacy/SettingsBoard.cpp.txt').read_text()
+    probe = between(old, 'uint32_t xp_settings_board()', 'void xp_settings_plugins_begin')
+    (live / 'SettingsBoard.inc').write_text((ROOT / 'src/SettingsBoard.cpp').read_text()
+                                            + ''.join(facts) + probe.replace('xp_settings_board', 'oldBoard'))
     return live
 
 
 def golden(build):
     include = prepare(build)
     live = live_board(include)
-    boards = [(build / f'board-{family}', subprocess.Popen(
-        [*cxx_command(), f'-I{live}', *flags(include, family), str(HERE / 'Board.cpp'), '-o',
-         str(build / f'board-{family}')])) for family in FAMILIES]
-    jobs = []
-    for family in FAMILIES:
+    def build_family(family):
+        board = build / f'board-{family}'
         exe = build / f'oracle-{family}'
-        jobs.append((family, exe, subprocess.Popen(
-            [*cxx_command(), *flags(include, family), str(HERE / 'Oracle.cpp'), str(include / 'SettingsList.cpp'),
-             str(include / 'ReaderFontSizes.cpp'), '-o', str(exe)])))
-    for family, exe, job in jobs:
-        assert job.wait() == 0, f'{family}: the pinned parent does not compile'
-    with ThreadPoolExecutor(4) as pool:
-        text = pool.map(lambda job: subprocess.run(
-            [job[1], job[0], *(['full'] if job[0] in FULL else [])], check=True, capture_output=True, text=True).stdout, jobs)
+        subprocess.run([*cxx_command(), f'-I{live}', *flags(include, family), str(HERE / 'Board.cpp'),
+                        '-o', board], check=True)
+        subprocess.run([*cxx_command(), *flags(include, family), str(HERE / 'Oracle.cpp'),
+                        include / 'SettingsList.cpp', include / 'ReaderFontSizes.cpp', '-o', exe], check=True)
+        return subprocess.check_output([exe, family, *(['full'] if family in FULL else [])], text=True)
+
+    with ThreadPoolExecutor(3) as pool:
+        text = list(pool.map(build_family, FAMILIES))
     text = ''.join(text)
     expected = re.findall(r'^= (\S+ \w+) files=0', text, re.M)
-    for (exe, job), family in zip(boards, FAMILIES):
-        assert job.wait() == 0, f'{family}: SettingsBoard.cpp does not compile'
+    for family in FAMILIES:
+        exe = build / f'board-{family}'
         for row in subprocess.run([exe, family], check=True, capture_output=True, text=True).stdout.splitlines():
             assert row == expected.pop(0), f'SettingsBoard.cpp: {row}'
     assert not expected
@@ -183,7 +183,7 @@ def web(build, archive):
         assert done.returncode == 0, f'{family}: {done.stdout}{done.stderr}'
         return done.stdout
 
-    with ThreadPoolExecutor(4) as pool:
+    with ThreadPoolExecutor(3) as pool:
         print(''.join(pool.map(run, FAMILIES)), end='')
 
 

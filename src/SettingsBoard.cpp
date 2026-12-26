@@ -6,6 +6,7 @@
 #include <HalGPIO.h>
 #include <HalTiltSensor.h>
 #include <VectorFontSupport.h>
+#include <xp_section.h>
 #include <xp_settings_table.h>
 
 #include <cstddef>
@@ -32,10 +33,13 @@ XP_SETTINGS_FIELDS(XP_CHECK_FIELD)
 static_assert(sizeof(CrossPointSettings::dictionaryName) >= DictionaryRegistry::MAX_NAME_BYTES,
               "dictionaryName must hold any folder name DictionaryRegistry lists");
 
+static_assert(CrossPointSettings::CLOCK_DST_AUTO == 0 && CrossPointSettings::CLOCK_DST_ON == 1);
+void xp_settings_set_timezone(const char* rule) { halClock.setTimezone(rule); }
+
 uint8_t* xp_settings_record() { return &SETTINGS.vibration; }
 
-uint32_t xp_settings_board() {
-  const bool facts[] = {
+XpSettingsProbes xp_settings_board() {
+  return {{
       BoardConfig::hasTouch(),
       BoardConfig::hasHomeKey(),
       CrossPointSettings::hasPowerDoubleClick(),
@@ -54,11 +58,7 @@ uint32_t xp_settings_board() {
       gpio.hasToggleSwitch(),
       halTiltSensor.isAvailable(),
       halClock.isAvailable(),
-  };
-  static_assert(std::size(facts) == XP_SETTINGS_CLOCK + 1);
-  uint32_t bits = 0;
-  for (size_t i = 0; i < std::size(facts); ++i) bits |= uint32_t{facts[i]} << i;
-  return bits;
+  }};
 }
 
 void xp_settings_plugins_begin(void* storage, const char* const* roots, XpPluginLocationOps* ops) {

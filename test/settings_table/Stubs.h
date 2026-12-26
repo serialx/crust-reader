@@ -21,6 +21,7 @@ struct HalFrontlight {
 };
 inline HalFrontlight Frontlight;
 struct HalClock {
+  void setTimezone(const char*) {}
   bool isAvailable() const { return table_test::probes.clock; }
 };
 inline HalClock halClock;

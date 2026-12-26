@@ -7,34 +7,28 @@ use super::*;
 use crate::app::settings::{painted::Frame, PaintedList};
 use xp_ui::settings::{actions, clock::Screen};
 
-#[repr(C)]
-struct Zone {
-    name: *const c_char,
-    posix: *const c_char,
-    quarters: i16,
-}
-#[repr(C)]
-struct Fields {
-    zones: *const Zone,
-    timezone: *mut u8,
-    dst: *mut u8,
-    format: *mut u8,
-    header: *mut u8,
-    synced: *const u8,
-    count: u8,
-    active: u8,
-}
+use xp_ui::settings::clock::zones;
+
 extern "C" {
-    fn xp_settings_clock_fields(out: *mut Fields);
-    fn xp_settings_clock_apply();
+    fn xp_settings_set_timezone(rule: *const c_char);
 }
 
-fn fields() -> Fields {
-    unsafe {
-        let mut f = MaybeUninit::uninit();
-        xp_settings_clock_fields(f.as_mut_ptr());
-        f.assume_init()
-    }
+fn active() -> u8 {
+    let r = record();
+    zones::active(r.get(at::clockTimezone), r.get(at::clockUtcOffsetQ))
+}
+
+fn apply_timezone() {
+    let mut fixed = [0; 10];
+    let rule = zones::TABLE[usize::from(active())].rule(record().get(at::clockDst), &mut fixed);
+    // SAFETY: the HAL copies the terminated rule before returning.
+    unsafe { xp_settings_set_timezone(rule.as_ptr()) }
+}
+
+// Boot applies the saved zone after loading settings in main.cpp.
+#[no_mangle]
+pub extern "C" fn xp_settings_apply_timezone() {
+    apply_timezone();
 }
 
 struct Model {
@@ -56,10 +50,7 @@ struct Clock {
 pub(super) fn create(app: &'static App, screen: Screen) -> Option<Owner> {
     let (count, selected) = match screen {
         Screen::Menu => (5, 0),
-        Screen::Timezone => {
-            let f = fields();
-            (u16::from(f.count), i32::from(f.active))
-        }
+        Screen::Timezone => (u16::from(zones::COUNT), i32::from(active())),
         Screen::Sync => (4, 0),
     };
     unsafe {
@@ -93,13 +84,7 @@ impl Clock {
             (Screen::Sync, true) => b"Entering activity: ClockSync",
             (Screen::Sync, false) => b"Exiting activity: ClockSync",
         };
-        unsafe {
-            (self.app.epub.log)(
-                0,
-                abi::Text::from_bytes(b"ACT"),
-                abi::Text::from_bytes(message),
-            )
-        }
+        activity_log(self.app, message)
     }
     fn back(&self) {
         self.app.input.borrow_mut().reset();
@@ -110,13 +95,13 @@ impl Clock {
         if !self.model.with(|m| m.nav.accepts(index)) {
             return;
         }
-        let f = fields();
+        let r = record();
         if self.screen == Screen::Timezone {
-            let choice = actions::edit(TIMEZONE, index.into(), f.count);
+            let choice = actions::edit(TIMEZONE, index.into(), zones::COUNT);
             if choice.kind == SAVE_VALUE {
-                *f.timezone = choice.value as u8;
+                r.set(at::clockTimezone, choice.value as u8);
                 crate::settings::save::save();
-                xp_settings_clock_apply();
+                apply_timezone();
                 self.back();
             }
             return;
@@ -134,20 +119,26 @@ impl Clock {
                 }
                 return;
             }
-            CLOCK_DST => f.dst,
-            CLOCK_FORMAT => f.format,
-            CLOCK_SHOW_ON_HOME => f.header,
+            CLOCK_DST => at::clockDst,
+            CLOCK_FORMAT => at::clockFormat,
+            CLOCK_SHOW_ON_HOME => at::clockShowInHeader,
             _ => return,
         };
-        let edit = actions::edit(CLOCK, index.into(), *field);
+        let edit = actions::edit(CLOCK, index.into(), r.get(field));
         if edit.kind == SAVE_VALUE {
-            *field = edit.value as u8;
+            r.set(field, edit.value as u8);
             if index as u8 == CLOCK_DST {
-                xp_settings_clock_apply();
+                apply_timezone();
             }
             crate::settings::save::save();
             self.app.request(false);
         }
+    }
+
+    fn synced_time(&self, out: &mut [u8; 9]) {
+        let twelve = record().get(at::clockFormat) == 1;
+        // SAFETY: the live clock provides the calendar and the output fits HH:MM AM and NUL.
+        unsafe { self.time(twelve, out) };
     }
 
     unsafe fn time(&self, twelve: bool, out: &mut [u8; 9]) -> bool {
@@ -169,10 +160,8 @@ impl Clock {
 impl Session for Clock {
     fn facts(&self) -> abi::LegacyFacts {
         abi::LegacyFacts {
-            // Only the Settings root and section select Settings on Home.
-            kind: u8::MAX,
             skip_delay: u8::from(self.screen == Screen::Sync),
-            ..unsafe { core::mem::zeroed() }
+            ..child_facts()
         }
     }
     fn enter(&self, _: &App) {

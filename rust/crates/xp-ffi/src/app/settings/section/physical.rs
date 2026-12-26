@@ -1,6 +1,5 @@
-//! Synchronous loans from XP_SECTION_PHYSICAL.
+//! Physical services used during one Settings visit.
 use super::*;
-use crate::plugin;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -21,73 +20,39 @@ pub(super) struct Facts {
 }
 
 type Raw = *mut c_void;
-#[repr(C)]
-pub(super) struct Physical {
-    facts: unsafe extern "C" fn(*mut Facts),
-    pub number: unsafe extern "C" fn(*mut c_char, *const c_char, u32),
-    pub active_font: unsafe extern "C" fn() -> *const c_char,
-    pub font_bound: unsafe extern "C" fn(*const c_char, bool, bool),
-    pub disconnect: unsafe extern "C" fn() -> bool,
-    pub prepare_restart: unsafe extern "C" fn() -> bool,
-    pub restart: unsafe extern "C" fn(),
-    pub calibrate: unsafe extern "C" fn() -> bool,
-    pub option: unsafe extern "C" fn(Raw, u32) -> *const c_char,
-    pub clear: unsafe extern "C" fn(),
-    scan: unsafe extern "C" fn(Raw, *const plugin::Roots, *mut plugin::Locations),
-    finish_scan: unsafe extern "C" fn(Raw) -> usize,
-    plugin: unsafe extern "C" fn(Raw, usize, *mut bool, *mut bool, *mut bool) -> bool,
-    keep: unsafe extern "C" fn(Raw, usize, usize),
-    subscriptions:
-        unsafe extern "C" fn(Raw, usize, *mut plugin::Subscriptions) -> *mut plugin::Subscriber,
-    release_plugins: unsafe extern "C" fn(Raw),
-}
-extern "C" {
-    pub(super) static XP_SECTION_PHYSICAL: Physical;
+unsafe extern "C" {
+    safe fn xp_settings_facts() -> Facts;
+    fn xp_settings_active_font() -> *const c_char;
+    safe fn xp_settings_wifi_active() -> bool;
+    safe fn xp_settings_disconnect();
+    pub(super) safe fn xp_settings_prepare_restart() -> bool;
+    pub(super) safe fn xp_settings_restart();
+    pub(super) safe fn xp_settings_calibrate() -> bool;
+    fn xp_settings_option(popup: Raw, index: u32) -> *const c_char;
+    pub(super) safe fn xp_settings_clear();
 }
 
-// A language child may have changed the layout, so nothing keeps this.
-#[inline(never)]
 pub(super) fn facts() -> Facts {
-    let mut facts = MaybeUninit::uninit();
-    unsafe {
-        (XP_SECTION_PHYSICAL.facts)(facts.as_mut_ptr());
-        facts.assume_init()
-    }
+    xp_settings_facts()
 }
 
-// Reuse the native directory and manifest services, in the same order as
-// scanPlugins and refreshSubscriptions. Each phase destroys its previous loan.
-#[inline(never)]
-pub(super) unsafe fn subscriptions(enabled: bool) {
-    let p = &XP_SECTION_PHYSICAL;
-    let mut storage = MaybeUninit::<[usize; 96]>::uninit();
-    let raw = storage.as_mut_ptr().cast();
-    let mut ops = MaybeUninit::uninit();
-    (p.scan)(
-        raw,
-        if enabled {
-            &plugin::xp_plugin_roots
-        } else {
-            ptr::null()
-        },
-        ops.as_mut_ptr(),
-    );
-    if enabled {
-        plugin::xp_plugin_scan(ops.as_ptr(), false);
+pub(super) fn disconnect() -> bool {
+    if !xp_settings_wifi_active() {
+        return false;
     }
-    let mut kept = 0;
-    for i in 0..(p.finish_scan)(raw) {
-        let (mut js, mut device, mut manifest) = (false, false, false);
-        let quarantined = (p.plugin)(raw, i, &mut js, &mut device, &mut manifest);
-        if plugin::xp_plugin_discoverable(quarantined, js, device, manifest) {
-            if kept != i {
-                (p.keep)(raw, kept, i);
-            }
-            kept += 1;
-        }
-    }
-    let mut ops = MaybeUninit::uninit();
-    let table = (p.subscriptions)(raw, kept, ops.as_mut_ptr());
-    plugin::xp_plugin_subscriptions(table.cast(), ops.as_ptr());
-    (p.release_plugins)(raw);
+    xp_settings_disconnect();
+    true
+}
+
+// The caller holds RenderLock and ends the borrow before binding another font.
+pub(super) fn active_font(_guard: &app::RenderGuard) -> &CStr {
+    // SAFETY: activeUiFontName always returns a terminated name under the lock.
+    unsafe { CStr::from_ptr(xp_settings_active_font()) }
+}
+
+/// # Safety
+/// The caller must be handling selection of this index in the editor's live popup.
+pub(super) unsafe fn option(editor: &Editor, index: u32) -> &CStr {
+    // SAFETY: the popup owns the terminated label through the selection callback.
+    CStr::from_ptr(xp_settings_option(editor.popup, index))
 }

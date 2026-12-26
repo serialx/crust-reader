@@ -27,7 +27,12 @@ void xp_test_web_set(void*, size_t, int32_t, XpWebText);
 
 const char* xp_test_label(uint16_t id) { return name(id); }
 uint8_t* xp_settings_record() { return record(); }
-uint32_t xp_settings_board() { return board(); }
+XpSettingsProbes xp_settings_board() {
+  XpSettingsProbes probes{};
+  const auto bits = board();
+  for (unsigned i = 0; i <= XP_SETTINGS_CLOCK; ++i) probes.present[i] = (bits >> i) & 1;
+  return probes;
+}
 void* xp_settings_folders_new(XpDictionaryRegistry* io) {
   static int folders;
   *io = {nullptr,

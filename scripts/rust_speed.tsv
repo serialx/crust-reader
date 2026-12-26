@@ -21,8 +21,9 @@ xp-core/src/font/mod.rs	2.416932	2.1172	0.9949744	0		pub fn ligature(&self, left
 xp-core/src/font/mod.rs	3.075034	6.638923	2.266462	0		pub fn kerning(&self, left: u32, right: u32) -> Option<i8> {
 xp-core/src/font/mod.rs	4.279415	3.904702	1.584826	0		unsafe fn kern_class(
 xp-core/src/font/mod.rs	6.091457	6.153574	2.457483	0		fn lower_bound<T>(values: &[T], before: impl Fn(&T) -> bool) -> usize {
-xp-core/src/font/raw.rs	0.1246894	0.1040454	0.0726576	0		pub unsafe fn record(&self, index: usize) -> *const core::ffi::c_void {
+xp-core/src/font/raw.rs	0.1246894	0.1040454	0.0726576	0		pub fn record(&self, index: usize) -> *const core::ffi::c_void {
 xp-core/src/font/raw.rs	0.1368979	0.2664379	0.07986126	0		pub unsafe fn decode(&self, record: *const core::ffi::c_void) -> Glyph {
+xp-core/src/font/stream.rs	0	0	0	0	yes	pub(super) fn unpack(
 xp-core/src/font/runtime.rs	0.2699721	0.1479264	3.020486	0		unsafe fn prewarm_builtin(
 xp-core/src/font/runtime.rs	1.645556	1.570874	1.106217	0		unsafe fn record(&mut self, font: i32, text: &[u8], style: u8, io: &Physical, ui: bool) {
 xp-core/src/glyph/mod.rs	0.1371211	0.1346825	0.0804939	0		fn ink(&self, two_bit: bool, state: bool) -> (u8, bool) {

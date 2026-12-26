@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host driver holds the native canvas and fake file live and copies the URL during each parser call.
 //! Call both passes of the real parser with the native storage under test.
 #![allow(dead_code)]
 use std::{

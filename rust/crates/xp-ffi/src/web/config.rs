@@ -101,6 +101,7 @@ pub struct Config {
     pub(super) put_opds: unsafe extern "C" fn(*mut c_void, i32, *const Opds) -> bool,
     pub(super) remove_opds: unsafe extern "C" fn(*mut c_void, usize),
     pub(super) page: Asset,
+    #[cfg(not(target_os = "none"))]
     pub(super) diagnostic: unsafe extern "C" fn(*mut c_void, u32, usize, Span),
 }
 #[repr(C)]
@@ -146,7 +147,7 @@ impl Request<'_> {
 }
 #[repr(u32)]
 #[derive(Clone, Copy)]
-enum Event {
+pub(crate) enum Event {
     Page,
     Settings,
     Applied = 3, // Native event 2 was the skipped oversized setting.
@@ -180,6 +181,12 @@ impl Output<'_> {
 }
 impl ConfigRequest<'_> {
     fn event(&self, event: Event, count: usize, text: Span) {
+        #[cfg(target_os = "none")]
+        {
+            // SAFETY: the config field loan is live until this event returns.
+            crate::net_log::config(event, count, unsafe { text.bytes() });
+        }
+        #[cfg(not(target_os = "none"))]
         unsafe {
             (self.c.diagnostic)(self.r.ctx, event as u32, count, text);
         }

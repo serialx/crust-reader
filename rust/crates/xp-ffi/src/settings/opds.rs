@@ -1,5 +1,5 @@
-//! OPDS borrows the native vector. No leaf here invokes PersistableStore,
-//! StoreBridge's obfuscation callbacks, or another Rust export via C++.
+//! The browser and startup stores share the schema and mutation policy.
+//! Only browser visits use the fallible Rust decoding scratch.
 use super::*;
 use core::mem::MaybeUninit;
 
@@ -12,8 +12,9 @@ pub type Server<'a> = [&'a [u8]; 8];
 pub trait Vector {
     /// The schema and file of this vector. OPDS servers by default; the
     /// browser's token vector shares the row bridge.
-    const KIND: StoreKind = StoreKind::Opds;
-    const PATH: &'static core::ffi::CStr = PATH;
+    fn kind(&self) -> StoreKind {
+        StoreKind::Opds
+    }
     fn count(&self) -> usize;
     fn field(&self, row: usize, field: usize) -> &[u8];
     fn set(&mut self, row: usize, field: usize, text: &[u8]);
@@ -58,7 +59,7 @@ pub trait File {
     fn failed_resave(&mut self);
 }
 
-fn span(bytes: &[u8]) -> Bytes {
+pub(super) fn span(bytes: &[u8]) -> Bytes {
     Bytes {
         data: bytes.as_ptr(),
         len: bytes.len(),
@@ -73,60 +74,63 @@ pub(crate) unsafe fn slice<'a>(bytes: Bytes) -> &'a [u8] {
     }
 }
 
-// Supply Rust callbacks to the existing OPDS schema. No native callback
-// table escapes this synchronous call. Only OPDS operations are valid.
-struct Bridge<'a, V, C> {
+struct Visit<'a, V, C> {
     vector: &'a mut V,
     codec: &'a mut C,
 }
-
-impl<V: Vector, C: Codec> Bridge<'_, V, C> {
-    unsafe extern "C" fn count(p: *mut c_void) -> usize {
-        (*p.cast::<Self>()).vector.count()
+impl<V: Vector, C: Codec> Rows for Visit<'_, V, C> {
+    fn count(&self) -> usize {
+        self.vector.count()
     }
-    unsafe extern "C" fn edit(p: *mut c_void, op: u32, n: usize) {
-        let v = &mut *(*p.cast::<Self>()).vector;
-        match op {
-            x if x == RowEdit::Clear as u32 => v.clear(),
-            x if x == RowEdit::Reserve as u32 => v.reserve(n),
-            x if x == RowEdit::ResetScratch as u32 => v.reset(),
-            x if x == RowEdit::AppendScratch as u32 => v.append(),
-            // Only the token vector erases or appends by move.
-            x if x == RowEdit::Erase as u32 => v.erase(n),
-            x if x == RowEdit::AppendMove as u32 => v.append(),
-            _ => unreachable!(),
+    fn get(&self, i: usize, f: u32) -> &[u8] {
+        self.vector.field(i, f as usize)
+    }
+    fn set(&mut self, i: usize, f: u32, b: &[u8]) {
+        self.vector.set(i, f as usize, b)
+    }
+    fn clear(&mut self) {
+        self.vector.clear()
+    }
+    fn reserve(&mut self, n: usize) {
+        self.vector.reserve(n)
+    }
+    fn reset(&mut self) {
+        self.vector.reset()
+    }
+    fn append(&mut self) {
+        self.vector.append()
+    }
+    fn erase(&mut self, i: usize) {
+        self.vector.erase(i)
+    }
+    fn loaded(&mut self, resave: bool) {
+        self.vector
+            .diagnostic(RowEvent::Loaded as u32, self.vector.count());
+        if resave {
+            self.vector.diagnostic(RowEvent::Resave as u32, 0)
         }
     }
-    unsafe extern "C" fn get(p: *mut c_void, i: usize, f: u32) -> Bytes {
-        span((*p.cast::<Self>()).vector.field(i, f as usize))
-    }
-    unsafe extern "C" fn set(p: *mut c_void, i: usize, f: u32, b: Bytes, _: usize) -> *mut u8 {
-        (*p.cast::<Self>()).vector.set(i, f as usize, slice(b));
-        ptr::null_mut()
-    }
-    unsafe extern "C" fn decode(p: *mut c_void, f: u32, b: Bytes, _: usize) -> u32 {
-        let this = &mut *p.cast::<Self>();
-        let input = slice(b).split(|&x| x == 0).next().unwrap_or_default();
+    fn decode(&mut self, f: u32, input: &[u8], _: usize) -> bool {
+        let input = input.split(|&x| x == 0).next().unwrap_or_default();
         let decoded = if input.is_empty() {
             None
         } else {
-            let key = this.codec.key();
-            this.codec.base64_decode(input).map(|data| {
+            let key = self.codec.key();
+            self.codec.base64_decode(input).map(|data| {
                 transform(data, &key);
                 &*data
             })
         };
-        this.vector
+        self.vector
             .set(usize::MAX, f as usize, decoded.unwrap_or_default());
-        u32::from(decoded.is_some())
+        decoded.is_some()
     }
-    unsafe extern "C" fn encoded(p: *mut c_void, i: usize, f: u32) -> Bytes {
-        let this = &mut *p.cast::<Self>();
-        let value = this.vector.field(i, f as usize);
+    fn encoded(&mut self, i: usize, f: u32) -> Bytes {
+        let value = self.vector.field(i, f as usize);
         if value.is_empty() {
             return span(&[]);
         }
-        this.codec
+        self.codec
             .encode(value)
             .filter(|s| !s.is_empty())
             .map(span)
@@ -134,21 +138,6 @@ impl<V: Vector, C: Codec> Bridge<'_, V, C> {
                 data: ptr::null(),
                 len: usize::MAX,
             })
-    }
-    unsafe extern "C" fn diagnostic(p: *mut c_void, e: u32, n: usize, _: usize, _: usize) {
-        (*p.cast::<Self>()).vector.diagnostic(e, n)
-    }
-    fn ops(&mut self) -> Rows {
-        Rows {
-            ctx: ptr::from_mut(self).cast(),
-            count: Self::count,
-            edit: Self::edit,
-            get: Self::get,
-            set: Self::set,
-            decode: Self::decode,
-            encoded: Self::encoded,
-            diagnostic: Some(Self::diagnostic),
-        }
     }
 }
 
@@ -173,21 +162,23 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
         }
         let mut storage = MaybeUninit::uninit();
         let mut json = MaybeUninit::uninit();
-        let mut bridge = Bridge {
+        let mut rows = Visit {
             vector: &mut self.vector,
             codec: &mut self.codec,
         };
+        let kind = rows.vector.kind();
+        // SAFETY: input remains stationary through close.
         let resave = unsafe {
             if wire::xp_store_input(
                 storage.as_mut_ptr(),
-                V::PATH.as_ptr(),
+                kind.path().as_ptr(),
                 span(raw),
                 json.as_mut_ptr(),
             ) != 0
             {
                 return None;
             }
-            let resave = xp_store_rows_load(V::KIND as u32, json.as_ptr(), &bridge.ops());
+            let resave = xp_store_rows_load(kind, json.assume_init_ref(), &mut rows);
             wire::xp_store_input_close(storage.as_mut_ptr());
             resave
         };
@@ -210,10 +201,6 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
         result.is_some()
     }
     fn save(&mut self) -> bool {
-        let mut bridge = Bridge {
-            vector: &mut self.vector,
-            codec: &mut self.codec,
-        };
         let file = &mut self.file;
         file.lock(true);
         if !file.writable() {
@@ -226,6 +213,12 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
         let mut json = MaybeUninit::uninit();
         // mkdir is attempted even if an earlier append failed. Only a
         // successful final close of the document permits the SD write.
+        let mut rows = Visit {
+            vector: &mut self.vector,
+            codec: &mut self.codec,
+        };
+        let kind = rows.vector.kind();
+        // SAFETY: append borrows only the file. Rows borrow the other fields.
         let ok = unsafe {
             let ctx = ptr::from_mut(file);
             wire::xp_store_output(
@@ -234,12 +227,12 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
                 append::<F>,
                 json.as_mut_ptr(),
             );
-            xp_store_rows_save(V::KIND as u32, json.as_ptr(), &bridge.ops());
+            xp_store_rows_save(kind, json.assume_init_ref(), &mut rows);
             (*ctx).mkdir();
             wire::xp_store_output_finish(json.assume_init_ref())
-        } && file.write();
-        file.close();
-        file.lock(false);
+        } && self.file.write();
+        self.file.close();
+        self.file.lock(false);
         ok
     }
     // Mutation precedes the file lock. A failed write does not undo it.
@@ -269,24 +262,19 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
     }
     /// OpdsTokenStore::get: the row whose first field equals `key`.
     pub fn find(&mut self, key: &[u8]) -> Option<usize> {
-        let mut bridge = Bridge {
+        (&Visit {
             vector: &mut self.vector,
             codec: &mut self.codec,
-        };
-        let index = unsafe { xp_store_find(&bridge.ops(), 0, span(key)) };
-        (index != usize::MAX).then_some(index)
+        } as &dyn Rows)
+            .find(key)
     }
-    /// OpdsTokenStore::put: mutate without the file lock, then save unless
-    /// the row was unchanged.
     pub fn token_put(&mut self, fields: [&[u8]; 4]) -> bool {
-        let mut bridge = Bridge {
+        !(&mut Visit {
             vector: &mut self.vector,
             codec: &mut self.codec,
-        };
-        let args = fields.map(span);
-        let result =
-            unsafe { xp_store_mutate(&bridge.ops(), Mutation::TokenPut as u32, args.as_ptr()) };
-        result == MutationResult::Unchanged as u32 || self.save()
+        } as &mut dyn Rows)
+            .change_token(fields)
+            || self.save()
     }
     pub fn remove(&mut self, index: usize) -> bool {
         if !xp_store_index_action(self.vector.count(), index, false) {
@@ -297,6 +285,10 @@ impl<V: Vector, C: Codec, F: File> Store<V, C, F> {
     }
 }
 
+#[cfg(not(test))]
+use core::cell::UnsafeCell;
+#[cfg(not(test))]
+use device::{xp_servers_resave_failed, Pending};
 // app-test builds compile it for the settings_store credential oracle.
 #[cfg(not(test))]
 #[cfg_attr(feature = "app-test", allow(dead_code))]

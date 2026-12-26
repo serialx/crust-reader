@@ -36,11 +36,12 @@ pub struct Fetch {
     ) -> Result,
     pub(super) configure: unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_char, u32, bool),
     pub(super) time: unsafe extern "C" fn(*mut c_void) -> u32,
+    #[cfg(not(target_os = "none"))]
     pub(super) diagnostic:
         Option<unsafe extern "C" fn(*mut c_void, u32, usize, u32, *const c_char, bool)>,
 }
 #[repr(u32)]
-enum Diagnostic {
+pub(crate) enum Diagnostic {
     Progress,
     Failed,
     Done,
@@ -79,7 +80,7 @@ impl Transfer<'_> {
         unsafe { (self.files.flags)(self.ctx) & 16 != 0 }
     }
     fn keep_alive(&mut self) {
-        let now = unsafe { (self.s.time)(self.ctx) };
+        let now = self.now();
         if now.wrapping_sub(self.heartbeat) < 5000 {
             return;
         }
@@ -106,14 +107,30 @@ impl Transfer<'_> {
             }
         }
     }
+    fn now(&self) -> u32 {
+        // SAFETY: this visit retains the time service and context.
+        unsafe { (self.s.time)(self.ctx) }
+    }
     fn diagnostic(&self, event: Diagnostic, text: &CStr, connected: bool) {
+        #[cfg(target_os = "none")]
+        {
+            crate::net_log::fetch(
+                event,
+                self.written,
+                self.now().wrapping_sub(self.started),
+                text,
+                connected,
+                self.path(0).data,
+            );
+        }
+        #[cfg(not(target_os = "none"))]
         if let Some(diagnostic) = self.s.diagnostic {
             unsafe {
                 diagnostic(
                     self.ctx,
                     event as u32,
                     self.written,
-                    (self.s.time)(self.ctx).wrapping_sub(self.started),
+                    self.now().wrapping_sub(self.started),
                     text.as_ptr(),
                     connected,
                 );
@@ -148,6 +165,18 @@ unsafe extern "C" fn write(ctx: *mut c_void, bytes: Span) -> bool {
     t.written = t.written.wrapping_add(len);
     if t.written >= t.next_heap_log {
         // Progress is a per-MiB milestone, matching the original logging cadence.
+        #[cfg(target_os = "none")]
+        {
+            crate::net_log::fetch(
+                Diagnostic::Progress,
+                t.written,
+                0,
+                c"",
+                false,
+                core::ptr::null(),
+            );
+        }
+        #[cfg(not(target_os = "none"))]
         if let Some(diagnostic) = t.s.diagnostic {
             unsafe {
                 diagnostic(

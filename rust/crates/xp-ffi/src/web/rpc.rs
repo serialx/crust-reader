@@ -293,6 +293,7 @@ pub struct Crypto {
     pub(super) password: unsafe extern "C" fn(*mut c_void, Span),
     pub(super) encode: unsafe extern "C" fn(*mut c_void, Span, *mut Span) -> bool,
     pub(super) clear: unsafe extern "C" fn(*mut c_void),
+    #[cfg(not(target_os = "none"))]
     pub(super) oom: unsafe extern "C" fn(*mut c_void, *const c_char),
 }
 const EMPTY: Span = Span {
@@ -308,6 +309,11 @@ struct CryptoRequest<'a> {
 type CryptoResult = core::result::Result<(), &'static CStr>;
 impl CryptoRequest<'_> {
     fn oom(&self, reason: &CStr) {
+        #[cfg(target_os = "none")]
+        {
+            crate::net_log::crypto(reason);
+        }
+        #[cfg(not(target_os = "none"))]
         unsafe {
             (self.s.oom)(self.r.r.ctx, reason.as_ptr());
         }

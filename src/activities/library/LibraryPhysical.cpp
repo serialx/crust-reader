@@ -149,10 +149,6 @@ const XpLibraryPhysical XP_LIBRARY_PHYSICAL{
       refreshSharedUiThemeTokens(height);
       return bool(SETTINGS.libraryRecentOpenedOnly);
     },
-    []() -> uint8_t {
-      return mappedInputManager.isPressed(MappedInputManager::Button::Confirm) |
-             (mappedInputManager.isPressed(MappedInputManager::Button::Back) << 1);
-    },
     [](OptionPopup* popup, const char* title, const char* subject, const char* const* options, int count,
        int* selected) {
       popup->show(title, subject, options, count, 0, [selected](int choice) { *selected = choice; });

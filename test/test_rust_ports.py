@@ -137,6 +137,34 @@ class HookReportTests(unittest.TestCase):
             self.assertIn("full check", result.stdout)
         return result.stdout
 
+    def test_preprocess_uses_device_diagnostic_layout(self):
+        args = mock.Mock(source=ROOT, tool_prefix="")
+        with mock.patch.object(ports.subprocess, "check_output", return_value="") as cpp:
+            ports.preprocess(args, {"table": {}, "rustfill": {}})
+        self.assertIn("-DARDUINO=1", cpp.call_args.args[0])
+
+    def test_debug_log_imports_follow_flags(self):
+        policy = self.root / "policy.txt"
+        initial = policy.read_text()
+        name = "xp_native_bidi_acquire"
+        policy.write_text(initial.replace("import " + name, "import " + name + " debug-log"))
+        level = self.build / "rust/xp-log-level"
+        self.run_ports(fail=True)  # Missing evidence is not a release profile.
+        level.write_text("2\n")
+        self.run_ports("--build-hook")
+        self.run_ports(reused=True)
+        for value in ("1", "0", "off", "invalid"):
+            level.write_text(value)
+            self.run_ports(fail=True)
+        self.archive.write_text(self.archive.read_text().replace(name + " U\n", ""))
+        level.write_text("2")
+        self.assertIn("stale direct import", self.run_ports(fail=True))
+        for value in ("1", "0", "off"):
+            level.write_text(value)
+            self.run_ports()
+        policy.write_text(initial)
+        self.assertIn("stale direct import", self.run_ports(fail=True))
+
     def test_match_reuses_only_successful_hook(self):
         self.run_ports(reused=True)
         self.run_ports("--build-hook")

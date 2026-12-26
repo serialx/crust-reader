@@ -1,4 +1,4 @@
-"""Exercise production dictionary page navigation against the real button mapping.
+"""Exercise production dictionary page navigation against the J5D button mapping.
 
 Run: python3 test/test_dictionary_side_button_navigation.py (requires C++20 and Cargo).
 """
@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-mapped_input_source = (ROOT / "src/MappedInputManager.cpp").read_text()
+mapped_input_source = (ROOT / "test/runtime_input/parent/MappedInputManager.cpp").read_text()
 mapping = mapped_input_source[
     mapped_input_source.index("bool MappedInputManager::isNavDirectionSwapped()"):
     mapped_input_source.index("namespace {", mapped_input_source.index("bool MappedInputManager::mapButton("))
@@ -137,7 +137,7 @@ with tempfile.TemporaryDirectory() as directory:
     (tmp / "dictionary_buttons.cpp").write_text(harness)
     subprocess.run(
         ["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
-         "-I" + directory, "-I" + str(ROOT / "src"),
+         "-I" + directory, "-I" + str(ROOT / "test/runtime_input/parent"), "-I" + str(ROOT / "src"),
          str(tmp / "dictionary_buttons.cpp"),
          "-o", str(tmp / "dictionary_buttons")],
         check=True,

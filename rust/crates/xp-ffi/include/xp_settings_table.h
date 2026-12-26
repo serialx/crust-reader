@@ -138,9 +138,10 @@ XpSettingsProbes xp_settings_board();
 void xp_settings_plugins_begin(void* storage, const char* const* roots, XpPluginLocationOps*);
 void xp_settings_plugins_end(void* storage);
 // The dictionary folders of the card. Rust runs the scan with the given
-// services, then sorts the names. A name lives until the delete call.
+// services, then sorts the names. After sorting, names live until delete.
 void* xp_settings_folders_new(XpDictionaryRegistry* io);
-size_t xp_settings_folders_sort(void* folders);
+size_t xp_settings_folders_count(const void* folders);
+void xp_settings_folders_swap(void* folders, size_t i, size_t j);
 const char* xp_settings_folder(const void* folders, size_t index);
 void xp_settings_folders_delete(void* folders);
 #ifdef __cplusplus

@@ -67,6 +67,7 @@ def build(out, archive):
         ("bool xp_web_file_digest", "void* xp_web_tls_new"),
     ]:
         body += span(sdk, first, last)
+    body += (ROOT / "test/net_diagnostics/legacy/web.inc").read_text()
     body += sdk[sdk.index("void* xp_web_tls_new") :]
     body = body.replace(
         "pluginhttp::requestStreamAwake(", "pluginhttp::requestStream("

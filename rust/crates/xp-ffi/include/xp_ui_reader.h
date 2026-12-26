@@ -144,8 +144,6 @@ uint8_t xp_ui_reader_menu_gesture(const XpUiReaderInputServices*, uint8_t menu_g
 #endif
 /* 0 unhandled, 1 file browser, 2 Home. C++ applies navigation after this returns. */
 uint8_t xp_ui_reader_back(const XpUiReaderInputServices*, uint8_t back_short_browser);
-/* Flags: bit 0 tap allowed, bit 1 swipe allowed. */
-uint8_t xp_ui_reader_gesture(uint8_t persisted_gesture);
 /* Read-only byte-span scan, O(length); call outside ModelLock. Null tag returns false. */
 
 typedef enum {

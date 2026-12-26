@@ -5,14 +5,14 @@ ROOTS = {
     "S": "Runtime.sleep_enter",
     "N": "xp_native_restore_navigation",
     "G": "xp_settings_shell_theme_reload",
-    "Z": "xp_event_finished",
+    "Z": "xp_mode_scene_error",
 }
 POPUP = "_ZNK9BaseTheme9drawPopup"
 SITES = {
     "G": ("_ZN9BaseTheme11popupBounds", POPUP),
     "N": ("_Z20restorePopupUnderlay",),
     "S": ("_ZZN12SleepNetwork4joinEbENUlvE10_4_FUNEv",),
-    "Z": ("xp_event_finished",),
+    "Z": ("xp_mode_scene_error",),
 }
 
 

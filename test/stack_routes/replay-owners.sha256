@@ -23,8 +23,8 @@ fb1bea5deb6eb0d6365cedf17c8fba94e19b50d405bc93dc275984e921cd16ff  rust/crates/xp
 ca187320ec5127b684ad807d89c55df53f758461d50775372445cd63eadfa32e  rust/crates/xp-ffi/src/app/frontlight.rs
 5b5d6553431d5667045f09b1e799604f22f7c9df2cc2b3e7008be8e4f730eff6  rust/crates/xp-ffi/src/app/library_list/session.rs
 8a2f6a4cce3fedbbb929ffb26ea3aeedf948cc916fff523cafaf15ce0eac2bdc  rust/crates/xp-ffi/src/app/library_list/session/paint.rs
-d88875cd454387170c1308da6a09182963e8a983b2545714dac806b96d5e76e2  rust/crates/xp-ffi/src/app/mod.rs
-afd0212f83580c94fc5ae236581deb27a56cf5a081f904219a93ee8eab529464  rust/crates/xp-ffi/src/app/popup.rs
+ec650843cb2accf549d8e854fe8c7abf8fe8f8d2fa9354d86c12f0db8f2046be  rust/crates/xp-ffi/src/app/mod.rs
+d7a6e8f310e44648af08dae849916ec5bb86f29828d391ee482d486999fe59a5  rust/crates/xp-ffi/src/app/popup.rs
 bd6931e37bb623e72499fa97a7ca9835f33de02ffd19526548f8f34ffc9e553b  rust/crates/xp-ffi/src/app/scene.rs
 d08dc6df4d4c55054af269eaaeb2547ddcda2d6d1c3009971af2cd72da8b09ff  rust/crates/xp-ffi/src/app/stable_owner.rs
 242128173fa672a38b7404b8e2584b3b382831628554bea62b4e38e95a2701ce  rust/crates/xp-ffi/src/app/startup.rs
@@ -39,7 +39,7 @@ b673d8c35e5e23b524594b477c424d20315a8155e9c98ad4c99053bbc76e4cf4  rust/crates/xp
 97927197aa1c90847a2a608f2ed029a6fa50cb8fa60a1bb94373745c02caa019  rust/crates/xp-ffi/src/plugin/drain/io.rs
 150ffa8db1a50e1e77878e1a78d220e61f838358cc18d469468ad96500ee529f  rust/crates/xp-ffi/src/plugin/delivery.rs
 0890f704718511ab0503d45f0879c0e0b5bc99b90f2deee0adc45269d719ce6c  rust/crates/xp-ffi/src/plugin/bytes.rs
-845a08fe23d584f10a9aa54d0941d7a434a86ff3c2427cc7dd7afdf29bc3a237  rust/crates/xp-ffi/src/settings/sleep_network.rs
+a38fe9755de485cb439382dd31bf80cf9e96846130e57725d9ee52e1dc39eeb2  rust/crates/xp-ffi/src/settings/sleep_network.rs
 2774230e29eeb7ca767a346b2d459d900d5682da7698093d1dfe52f073475f0b  rust/crates/xp-ui/src/app/mod.rs
 ca6584f92679ead2a4e4effecdacfb1edae8b7d1db2cab560c5eb342414b8ec4  rust/crates/xp-ui/src/utility/owner/message.rs
 befa5fbfafaeadbaaee2f15d3e35e0a2fe90818407b504747428cfda4fd3c15e  src/activities/ActivityManager.cpp
@@ -51,8 +51,8 @@ be532705f8eaf261604ba84fd42801bcff21d96390c0d9ada18d5118814a543e  src/activities
 e3c4b9c36acd17855383732ffcb266ba395beb0195e077bfc8962e6fbfff5a3f  src/components/MenuPresentation.cpp
 e9e8f2d5bddfced1b8dc2481191bb3c507d5ac5141ec0ccd76ff0844b2d273ee  src/components/SimpleScreenPresentation.cpp
 8ebc2d47dae90930da90cc6404172b65efbd1e67dd57b093c47d785316fef98a  src/components/PopupPresentation.cpp
-7298c1d9f04159761e4b33fc544ae4c4d2497a26a5f140af18aba67f9a095201  src/components/themes/BaseTheme.cpp
-5fde10aada852a709ae2429feff19bf14861fb0c9151b3e44d64e5d0e6362084  src/main.cpp
+490bef114f8f324a799f984768a202f9570e85e82adee5d8c037904d0783acc3  src/components/themes/BaseTheme.cpp
+2fbbcd6913747ef05e0f478118b5109452b61650ba31f0798be4bf2f9b9a3f4f  src/main.cpp
 bf706904e92f57bb2c29b212cbde0979b2c4414c4d69f2cd9786275db319fc89  src/util/PluginEventIo.cpp
 d48d13ad9e1cf078a4bfcc17a6ff03b815440b152fcfd85961580d43a60fe63b  rust/crates/xp-ffi/src/app/viewer/device.rs
 60b6700157f5de342d80db92e905671720ddc641f2d1eff4c89b38956cb5638a  rust/crates/xp-ffi/src/app/viewer/device/composed.rs

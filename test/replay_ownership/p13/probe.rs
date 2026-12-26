@@ -73,6 +73,7 @@ mod ui_plan {
     }
 }
 thread_local! {
+    static RUST_PLACEHOLDERS: std::cell::Cell<i32> = const { std::cell::Cell::new(0) };
     static LOG: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 fn note(text: String) {
@@ -101,6 +102,13 @@ static mut WORLD: World = World {
 
 mod app {
     pub extern crate alloc;
+    pub mod icons {
+        pub fn placeholder_on(r: crate::scene::Rect, plan: *mut core::ffi::c_void) {
+            assert!(!plan.is_null());
+            assert_eq!((r.x, r.y, r.w, r.h), (9, 2, 40, 30));
+            crate::RUST_PLACEHOLDERS.with(|count| count.set(count.get() + 1));
+        }
+    }
     pub struct Resources;
     impl Resources {
         pub fn translate(&self, id: u32) -> abi::Text {
@@ -335,7 +343,8 @@ fn main() {
         assert_eq!(taken(), format!("{plain} refresh shown(Details)"));
         assert!(page.replay(true, null, false) && page.replay(false, out, false));
         assert_eq!(taken(), format!("again {plain} lend again {plain} lend"));
-        assert!(page.replay(false, out, true) && placeholders == 4);
+        assert!(page.replay(false, out, true));
+        assert_eq!(placeholders + RUST_PLACEHOLDERS.get(), 4);
         assert_eq!(taken(), format!("copy(Now) again {plain}"));
         sleep_copy::release(copy);
         // Refused: two or no targets, no slot, no other button text, an unknown handle.

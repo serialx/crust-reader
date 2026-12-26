@@ -80,6 +80,19 @@ impl Describe for Leaves {
     }
 }
 
+// Match the 32-bit UI log even when a scene carries a signed font value.
+// Progress commands store the percentage itself, with a fixed total of 100.
+fn log_progress(commands: &[Command], mut write: impl FnMut(core::fmt::Arguments<'_>)) {
+    for command in commands {
+        if command.resource == PROGRESS {
+            write(format_args!(
+                "Drawing progress bar: current={}, total=100, percent={}",
+                command.font as u32, command.font
+            ));
+        }
+    }
+}
+
 /// A list on the loan of the panel. A refresh of `region` is enough if it is not empty.
 pub(super) struct Update {
     list: shown_list::Update,
@@ -108,8 +121,11 @@ pub(super) unsafe fn install(canvas: Raw, scene: &SceneView, previous: u32) -> O
         .map_or(0, |command| command.font);
     let mut leaves = Leaves::new(canvas, kind);
     let mut list = shown_list::install(app, commands, &mut leaves, None, Window::None)?;
-    let mut region =
-        xp_update_progress(canvas, scene, app.resources.line_height(LINE_FONT)).region();
+    let line = app.resources.line_height(LINE_FONT);
+    log_progress(commands, |message| {
+        crate::app::epub::book_owner::log::with_tail(app.epub, 0, b"UI", message, &[]);
+    });
+    let mut region = xp_update_progress(canvas, scene, line).region();
     if region.h != 0 && !list.progress(region, previous) {
         region.h = 0;
     }

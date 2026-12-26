@@ -567,10 +567,6 @@ void xp_update_chrome(const UpdateCanvas* c, int32_t kind, const char** out) {
 }
 // The rows of a recorded list that change with its progress.
 UpdateProgress xp_update_progress(UpdateCanvas* c, const XpUiScene* scene, int32_t lineHeight) {
-  for (unsigned i = 0; i < scene->command_count; ++i) {
-    const auto& command = scene->commands[i];
-    if (command.resource == 0x80000003u) BaseTheme::logProgressBar(command.font, 100);
-  }
   return c->painting.kind == XP_UI_UPDATE_CACHE ? UpdateProgress{} : progressMetrics(*c, *scene, lineHeight);
 }
 #endif

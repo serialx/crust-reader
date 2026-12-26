@@ -33,6 +33,16 @@ mod plugin {
     }
 }
 mod sleep_files;
+mod app {
+    pub mod abi {
+        pub struct Resources;
+        impl Resources {
+            pub fn sleep_loading() {
+                panic!("unexpected sleep join")
+            }
+        }
+    }
+}
 #[no_mangle]
 pub unsafe extern "C" fn xp_crc32(bytes: *const u8, len: usize) -> u32 {
     let _ = (bytes, len);

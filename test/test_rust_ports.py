@@ -290,6 +290,7 @@ class PortTests(unittest.TestCase):
                 "xp_book_show_hidden",
                 "xp_book_less",
                 "xp_native_viewer_labels",
+                "xp_native_prepared_open",
                 "xp_native_screen_mark",
                 "xp_native_screen_keep",
             },

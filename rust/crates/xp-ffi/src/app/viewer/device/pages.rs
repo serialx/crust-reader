@@ -92,10 +92,6 @@ struct Pass<'a, 'b> {
     band: GlyphTarget,
 }
 
-extern "C" {
-    fn xp_native_viewer_labels(pass: Raw) -> bool;
-}
-
 #[inline(never)]
 pub(super) fn hints(page: &mut Owned, flags: u8, mono: bool) -> bool {
     let p = &mut *page.0;
@@ -204,7 +200,7 @@ unsafe fn capture(page: &mut Page, front: &mut Front<'_>, mono: bool, sd: bool) 
                     return false;
                 }
             }
-        } else if !xp_native_viewer_labels(ptr::from_mut(&mut pass).cast()) {
+        } else if !paint_plane(&mut pass) {
             return false;
         }
     }
@@ -233,10 +229,26 @@ unsafe fn record(front: &mut Front<'_>, band: &GlyphTarget) -> Option<Box<ui_pla
     .then_some(plan)
 }
 
-// SAFETY: xp_native_viewer_labels lends back this Pass only during a single
-// synchronous call. A preparation starts on white. Replay advances the saved edge.
-#[no_mangle]
-unsafe extern "C" fn xp_viewer_hint_next(pass: &mut Pass<'_, '_>, preparing: bool) -> i32 {
+// One preparation per plane. The renderer borrows the four-word frame
+// until the last strip, including on a failed page advance.
+#[inline(never)]
+unsafe fn paint_plane(pass: &mut Pass<'_, '_>) -> bool {
+    let mut storage = core::mem::MaybeUninit::uninit();
+    let Some(labels) = crate::app::text_paint::cursor::Pass::prepare(Some(&mut storage)) else {
+        return false;
+    };
+    let mut rows = hint_strip(pass, true);
+    while rows > 0 {
+        if labels.next().is_none() {
+            return false;
+        }
+        rows = hint_strip(pass, false);
+    }
+    rows == 0 && labels.finish().is_some()
+}
+
+#[inline(never)]
+unsafe fn hint_strip(pass: &mut Pass<'_, '_>, preparing: bool) -> i32 {
     let band = &mut pass.band;
     if preparing {
         band.rows = ROWS as i32;

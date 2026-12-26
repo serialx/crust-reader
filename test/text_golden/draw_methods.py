@@ -21,13 +21,16 @@ out.write_text("\n".join([
 details = (root / "src/activities/util/DetailsRaster.cpp").read_text()
 # PN1 retired the recorded placeholder. Keep its pre-port call as the oracle.
 recorded = (root / "test/home1/frozen/DetailsSurface.cpp").read_text()
-theme = (root / "src/components/themes/BaseTheme.cpp").read_text()
+sys.path.insert(0, str(root / "test"))
+from theme_oracle import theme as parent_theme
+theme = parent_theme("BaseTheme.cpp")
 buffered = definition(details, "void Surface::draw(")
 cover = buffered[buffered.index("case Cover:"):buffered.index("case Html:")]
 out.with_name("draw_cover.inc").write_text("\n".join([
     definition(theme, "void BaseTheme::drawCoverPlaceholder("),
     "namespace draw::details {",
-    "static void buffered(Rect r) { std::string cover; enum { Cover }; switch (Cover) {",
+    "static void buffered(XpUiRect box) { XpUiCommand c{}; c.rect = box;",
+    "Rect r(box.x, box.y, box.w, box.h); std::string cover; enum { Cover }; switch (Cover) {",
     cover, "}}",
     definition(recorded, 'extern "C" void xp_native_details_placeholder('),
     "}",

@@ -6,9 +6,30 @@
 
 class PreparedGfxTarget;
 
+// Ordered pass shared with app/text_paint/cursor.rs. The native renderer
+// owns the typed storage. Only the cursor selects rows and accepts the end.
+struct XpPreparedCursor {
+  struct Index {
+    size_t len, offset;
+  };
+  struct Streams {
+    Index labels{}, metrics{};
+  };
+  enum class Phase : uint32_t { Empty, Preparing, Ready, Replaying, Failed };
+  enum class Row : uint8_t { Label, Metric, End };
+  Streams* streams;
+  Phase phase;
+};
+extern "C" size_t xp_prepared_take(XpPreparedCursor*, XpPreparedCursor::Row);
+
 // The render lock serializes a presentation from its buffered draw through its last band.
 class PreparedScreenText {
  public:
+  XpPreparedCursor* state() { return &cursor; }
+  static PreparedScreenText* from(XpPreparedCursor* state) {
+    static_assert(std::is_standard_layout_v<PreparedScreenText>);
+    return reinterpret_cast<PreparedScreenText*>(state);
+  }
   explicit PreparedScreenText(const GfxRenderer& renderer);
   ~PreparedScreenText();
   PreparedScreenText(const PreparedScreenText&) = delete;
@@ -26,8 +47,9 @@ class PreparedScreenText {
     uint8_t style;
     bool black;
   };
-  static bool borrow(const GfxRenderer* renderer, Lines* out);
-  static bool reserve(const GfxRenderer* renderer, Lines* out, size_t capacity, size_t lines);
+  static PreparedScreenText* current(const GfxRenderer& renderer) { return renderer.preparedText; }
+  bool lines(size_t index, Lines* out);
+  static bool reserve(Lines* out, size_t capacity, size_t lines);
   static bool replayNext(const GfxRenderer& renderer);
   static bool replaying(const GfxRenderer& renderer);
   static bool preparingOrReplaying(const GfxRenderer& renderer);
@@ -47,9 +69,8 @@ class PreparedScreenText {
   static Metric* widgetMetric(const GfxRenderer& renderer, MetricKind kind, bool& measure);
   PreparedUiLabel* next();
   struct Layout;
-  const GfxRenderer& renderer;
+  Layout* layout() const;
+  XpPreparedCursor cursor{};
+  const GfxRenderer* owner;
   PreparedScreenText* previous;
-  std::unique_ptr<Layout> layout;
-  enum class Phase { Empty, Preparing, Ready, Replaying, Failed };
-  Phase phase = Phase::Empty;
 };

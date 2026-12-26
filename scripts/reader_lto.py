@@ -12,7 +12,7 @@ sources += (deps / "Arduino-wolfSSL", deps / "NimBLE-Arduino")
 
 # Preserve the audited sleep, storage, render and transport call boundaries.
 ordinary = {
-    "ActivityManager.cpp", "main.cpp", "SleepDisplay.cpp", "SleepFiles.cpp", "SleepRows.cpp", "ViewerHints.cpp",
+    "ActivityManager.cpp", "main.cpp", "SleepDisplay.cpp", "SleepFiles.cpp", "SleepRows.cpp",
     "Bitmap.cpp", "GfxRenderer.cpp", "Logging.cpp", "BoundedLog.cpp",
     "HalStorage.cpp", "SDCardManager.cpp", "HttpTransfer.cpp", "HttpText.cpp",
 }

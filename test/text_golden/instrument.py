@@ -96,10 +96,10 @@ source = source.replace(anchor, anchor + """
 
 source = (root / "lib/GfxRenderer/PreparedScreenText.cpp").read_text()
 for before, after in (
-    ("phase = Phase::Preparing;", "phase = Phase::Preparing; screenHeap::beginPreparation();"),
-    ("  phase = Phase::Replaying;", "  phase = Phase::Replaying; screenHeap::beginBand();"),
+    ("cursor.phase = Phase::Preparing;", "cursor.phase = Phase::Preparing; screenHeap::beginPreparation();"),
+    ("  cursor.phase = Phase::Replaying;", "  cursor.phase = Phase::Replaying; screenHeap::beginBand();"),
     ("finishPass() {", "finishPass() { screenHeap::endBand(); screenHeap::endPreparation();"),
-    ("renderer.preparedText = previous;", "screenHeap::endBand(); screenHeap::endPreparation(); renderer.preparedText = previous;"),
+    ("owner->preparedText = previous;", "screenHeap::endBand(); screenHeap::endPreparation(); owner->preparedText = previous;"),
 ):
     assert source.count(before) == 1
     source = source.replace(before, after)

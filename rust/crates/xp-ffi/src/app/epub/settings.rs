@@ -141,7 +141,7 @@ impl EpubSession {
         self.cache_current_position(&access);
         if self.settings(false).orientation != orientation {
             unsafe {
-                (self.leaves.settings_orientation)(orientation);
+                self.leaves.settings_orientation(orientation);
                 self.save_settings();
             }
         }
@@ -385,10 +385,10 @@ impl EpubSession {
                     .ok()
                     .and_then(|index| self.loop_font_size(index));
                 let Some(size) = size else { return };
-                unsafe { (self.leaves.settings_font_size)(size) };
+                self.leaves.settings_font_size(size);
             }
-            PopupIntent::Spacing => unsafe { (self.leaves.settings_line_spacing)(index as u8) },
-            PopupIntent::Alignment => unsafe { (self.leaves.settings_alignment)(index as u8) },
+            PopupIntent::Spacing => self.leaves.settings_line_spacing(index as u8),
+            PopupIntent::Alignment => self.leaves.settings_alignment(index as u8),
             _ => return,
         }
         self.apply_text_setting_live();

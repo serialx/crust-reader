@@ -190,7 +190,7 @@ def qualify(spec, functions, blocks, att, work, proof):
         assert chain[i + 1] == "Activity::on" + action.title() + "()"
         log = one("rustEpubResources(", "::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN")
         mode_slot(caller, log, "rustEpubResources(GfxRenderer&, MappedInputManager&)::leaves",
-                  280 // 4, 209 if action == "enter" else 217)
+                  240 // 4, 209 if action == "enter" else 217)
         chain[i:i + 2] = [log]
 
     def vtable(owner, offset, target):

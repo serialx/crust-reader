@@ -230,8 +230,8 @@ class ToolbarReplay(unittest.TestCase):
         }
         traces = {n: [(str(i), [n], [line]) for i, line in enumerate(loc)] for n, loc in lines.items()}
         traces[title] = [
-            ("42189ccc", [toolbar.SESSION + "with_chapter_title"], ["./crates/xp-ffi/src/app/epub/mod.rs:300"]),
-            ("42189cd8", [toolbar.SESSION + "model::Unlock as Drop"], ["./crates/xp-ffi/src/app/epub/mod.rs:297"]),
+            ("42189ccc", [toolbar.SESSION + "with_chapter_title"], ["./crates/xp-ffi/src/app/epub/mod.rs:302"]),
+            ("42189cd8", [toolbar.SESSION + "model::Unlock as Drop"], ["./crates/xp-ffi/src/app/epub/mod.rs:299"]),
         ]
         body = ("42189cca: 5d28 lw a0,120(a0)\n42189ccc: 9502 jalr a0\n"
                 "42189cd6: 5d68 lw a0,124(a0)\n42189cd8: 9502 jalr a0\n")

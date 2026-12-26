@@ -5,7 +5,8 @@ edition = "2021"
 publish = false
 [workspace]
 [features]
-default = ["sd-font-catalog"]
+default = ["sd-font-catalog", "vector-fonts"]
+vector-fonts = []
 sd-font-catalog = []
 app-test = []
 [lib]

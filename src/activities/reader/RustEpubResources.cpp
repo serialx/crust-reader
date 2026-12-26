@@ -67,7 +67,6 @@
 #ifdef XP_APP_TEST
 #include "RustEpubPage.h"
 #endif
-#include "RustReaderDocument.h"
 #include "RustReaderDrawing.h"
 #include "RustReaderLookup.h"
 #include "SilentRestart.h"
@@ -653,6 +652,9 @@ extern "C" const ReaderOptionAccess XP_EPUB_OPTIONS{
 #endif
 
 #ifndef XP_APP_TEST
+#ifndef XP_SD_FONT_CATALOG
+extern "C" int32_t xp_reader_font_id() { return SETTINGS.getReaderFontId(); }
+#endif
 extern "C" bool xp_reader_shared_back() {
   return BoardConfig::ACTIVE.input.back == BoardConfig::ACTIVE.input.power &&
          BoardConfig::ACTIVE.input.back != BoardConfig::PIN_UNASSIGNED;
@@ -785,14 +787,11 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         return sink(context, {sizes.data(), sizes.size()});
       },
 #endif
+#ifdef XP_APP_TEST
       .settings_snapshot =
           [](uint8_t resolveFont, XpEpubSettings* out) {
             const auto& settings = SETTINGS;
-#if defined(XP_SD_FONT_CATALOG) && !defined(XP_APP_TEST)
-            const int font = 0;
-#else
             const int font = resolveFont ? settings.getReaderFontId() : 0;
-#endif
             *out = {.font = font,
                     .orientation = settings.orientation,
                     .font_size = settings.fontPointSize,
@@ -822,7 +821,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
           },
       .settings_render_spec =
           [](uint16_t width, uint16_t height, XpEpubRenderSpec* out) {
-#ifdef XP_APP_TEST
             const auto spec = SETTINGS.readerRenderSpec(width, height);
             *out = {.font = spec.fontId,
                     .compression = spec.lineCompression,
@@ -838,26 +836,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
                     .images = SETTINGS.imageRendering,
                     .focus_reading = spec.focusReadingEnabled,
                     .publisher_fonts = static_cast<uint8_t>(spec.publisherFonts)};
-#else
-            const auto& settings = SETTINGS;
-            *out = {.font = 0,
-                    .compression = 0,
-                    .width = width,
-                    .height = height,
-                    .paragraph_spacing = static_cast<uint8_t>(settings.extraParagraphSpacing),
-                    .paragraph_indent = settings.paragraphIndentSpaces,
-                    .character_spacing = settings.getCharacterSpacing(),
-                    .word_spacing_percent = settings.wordSpacing,
-                    .alignment = settings.paragraphAlignment,
-                    .hyphenation = static_cast<uint8_t>(settings.hyphenationEnabled),
-                    .embedded_style = static_cast<uint8_t>(settings.embeddedStyle),
-                    .images = settings.imageRendering,
-                    .focus_reading = static_cast<uint8_t>(settings.focusReadingEnabled),
-                    .publisher_fonts = 0};
-#if CROSSPOINT_VECTOR_FONTS
-            out->publisher_fonts = settings.publisherFonts;
-#endif
-#endif
           },
       .settings_orientation = [](uint8_t value) { SETTINGS.orientation = value; },
       .settings_font_size = [](uint8_t value) { SETTINGS.fontPointSize = value; },
@@ -866,7 +844,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .settings_focus_reading = [](uint8_t value) { SETTINGS.focusReadingEnabled = value; },
       .settings_inversion = [](uint8_t value) { SETTINGS.screenInverted = value; },
       .settings_ble_enabled = [](uint8_t value) { SETTINGS.ble.enabled = value; },
-#ifdef XP_APP_TEST
       .settings_save = [] { SETTINGS.saveToFile(); },
 #endif
       .input_sources = []() -> const XpUiReaderInputServices* {
@@ -1110,10 +1087,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         const auto document = KOReaderDocumentId::calculate(owned(path));
         return sink(context, text(document));
       },
-#else
-      .document_io = xp_doc_init,
-#endif
-#ifdef XP_APP_TEST
       .emit_open =
           [](XpAppText path) {
             const pluginevents::Var vars[] = {{"book", pathText(path)}};

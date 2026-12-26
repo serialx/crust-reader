@@ -15,7 +15,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'test'))
-from rust_host import rust_link_flags
+from rust_host import generated_i18n_directory, rust_link_flags
 sys.path.insert(0, str(HERE))
 from test_lifecycle_boundary import retirement_absence
 
@@ -65,13 +65,6 @@ def project(raw):
     assert [line for line in result.splitlines() if line.startswith(result_prefixes)] == [
         line for line in raw.splitlines() if line.startswith(result_prefixes)]
     return result, counts
-
-
-def generated_i18n_directory(archive):
-    headers = sorted((Path(archive).resolve().parent / 'build').glob('xp-core-*/out/I18nKeys.h'))
-    assert headers, ('missing generated I18nKeys.h for archive', str(archive))
-    assert len({path.read_bytes() for path in headers}) == 1, ('conflicting generated I18n headers', headers)
-    return headers[0].parent
 
 
 def project_event_progress(trace):

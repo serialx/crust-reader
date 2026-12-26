@@ -17,20 +17,13 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'test'))
-from rust_host import rust_link_flags
+from rust_host import generated_i18n_directory, rust_link_flags
 
 PRODUCTION = Path('crates/xp-ffi/src/app/epub/book_render.rs')
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
-
-
-def generated_i18n_directory(archive):
-    headers = sorted((Path(archive).resolve().parent / 'build').glob('xp-core-*/out/I18nKeys.h'))
-    assert headers, ('missing generated I18nKeys.h', str(archive))
-    assert len({path.read_bytes() for path in headers}) == 1, 'conflicting generated I18n headers'
-    return headers[0].parent
 
 
 def main():

@@ -82,7 +82,11 @@ class InventoryTest(unittest.TestCase):
                     package_names.add(package.removesuffix(".git"))
                 self.assertEqual(package_names, set(release_license.LIBRARY_NOTICES))
         for filename in release_license.SDK_NOTICES:
-            self.assertTrue((ROOT / "freeink-sdk" / filename).is_file(), filename)
+            self.assertTrue(
+                (ROOT / "freeink-sdk" / filename).is_file(),
+                f"Missing freeink-sdk/{filename}. Initialize the SDK and icons with "
+                "git submodule update --init --recursive freeink-sdk",
+            )
 
     def test_every_local_library_has_a_reviewed_classification(self):
         libraries = {path.name for path in (ROOT / "lib").iterdir() if path.is_dir() and not path.name.startswith(".")}

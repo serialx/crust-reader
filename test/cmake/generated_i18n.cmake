@@ -9,9 +9,11 @@ if(NOT ARCHIVE OR NOT OUTPUT)
   message(FATAL_ERROR "generated_i18n.cmake needs -DARCHIVE=<libxp_ffi.a> and -DOUTPUT=<I18nKeys.h>")
 endif()
 get_filename_component(target_dir "${ARCHIVE}" DIRECTORY)
-file(GLOB headers "${target_dir}/build/xp-core-*/out/I18nKeys.h")
+file(GLOB headers
+  "${target_dir}/build/xp-core-*/out/I18nKeys.h"
+  "${target_dir}/build/xp-core/*/out/I18nKeys.h")
 if(NOT headers)
-  message(FATAL_ERROR "no generated I18nKeys.h beside ${ARCHIVE}; expected ${target_dir}/build/xp-core-*/out/I18nKeys.h")
+  message(FATAL_ERROR "no generated I18nKeys.h beside ${ARCHIVE}; checked xp-core-*/out and xp-core/*/out under ${target_dir}/build")
 endif()
 list(GET headers 0 first)
 file(SHA256 "${first}" first_hash)

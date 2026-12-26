@@ -926,6 +926,9 @@ def qualify(spec, functions, blocks, att, work, proof):
         chain[i:i + 2] = [adapter, popup["function"], handle]
         proof.setdefault("popup input", {})[caller] = popup
 
+    import network_diagnostic
+    network_diagnostic.rebind(spec["routes"], functions, blocks, proof)
+
     # More is a Session input now. Page::description is inlined into
     # Child::input, which calls the same Definition payload entry directly.
     details = ("<xp_ffi::app::catalog::details::Child<xp_ffi::app::catalog::details::page::Page>"

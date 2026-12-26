@@ -1,6 +1,8 @@
 #include <HalStorage.h>
+#include <Logging.h>
 #include <SecureHttpClient.h>
 #include <gtest/gtest.h>
+#include <xp_plugin.h>
 
 #include <ostream>
 #include <string>
@@ -13,6 +15,10 @@
 #include "util/PluginEvents.h"
 #include "util/PluginHttp.h"
 #include "util/PluginLocations.h"
+
+extern "C" {
+#include "../net_diagnostics/legacy/event.inc"
+}
 
 uint32_t millis() { return freeink::fakeNow; }
 namespace library {

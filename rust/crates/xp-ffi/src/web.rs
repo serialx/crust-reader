@@ -1,15 +1,15 @@
 #[path = "web/config.rs"]
-mod config;
+pub(crate) mod config;
 #[path = "web/fetch.rs"]
-mod fetch;
+pub(crate) mod fetch;
 #[path = "web/fonts.rs"]
-mod fonts;
+pub(crate) mod fonts;
 #[path = "web/jobs.rs"]
-mod jobs;
+pub(crate) mod jobs;
 #[path = "web/json_output.rs"]
 mod json_output;
 #[path = "web/lifecycle.rs"]
-mod lifecycle;
+pub(crate) mod lifecycle;
 #[cfg(all(
     feature = "sd-font-catalog",
     any(not(feature = "app-test"), feature = "web-session-test"),
@@ -77,6 +77,7 @@ pub struct Services {
     watchdog: unsafe extern "C" fn(*mut c_void),
     yield_task: unsafe extern "C" fn(*mut c_void),
     flags: unsafe extern "C" fn(*mut c_void) -> u32,
+    #[cfg(not(target_os = "none"))]
     diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span),
     memory_error: unsafe extern "C" fn(*mut c_void) -> *const c_char,
 }
@@ -185,7 +186,7 @@ enum Io {
 }
 #[repr(u32)]
 #[derive(Clone, Copy)]
-enum Event {
+pub(crate) enum Event {
     ListOpen,
     ListNotDir,
     ListScan,
@@ -256,7 +257,14 @@ impl Request<'_> {
     }
     #[inline(never)]
     fn event(&self, event: Event, a: &[u8], b: &[u8]) {
-        unsafe { (self.services.diagnostic)(self.ctx, event as u32, Span::new(a), Span::new(b)) }
+        #[cfg(target_os = "none")]
+        {
+            crate::net_log::file(event, a, b);
+        }
+        #[cfg(not(target_os = "none"))]
+        unsafe {
+            (self.services.diagnostic)(self.ctx, event as u32, Span::new(a), Span::new(b))
+        }
     }
     fn sensitive(&self, text: &Text) -> bool {
         unsafe { (self.services.sensitive)(self.ctx, text.ptr()) }
@@ -845,6 +853,7 @@ pub struct Transfers {
     joined_path: unsafe extern "C" fn(*mut c_void, bool) -> Span,
     time: unsafe extern "C" fn(*mut c_void) -> u32,
     cancel: unsafe extern "C" fn(*mut c_void) -> bool,
+    #[cfg(not(target_os = "none"))]
     diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span, usize, usize, usize),
     ws_send: unsafe extern "C" fn(*mut c_void, u8, Span) -> bool,
     ws_memory_error: unsafe extern "C" fn(*mut c_void, u8) -> bool,
@@ -866,7 +875,7 @@ enum Field {
 }
 #[repr(u32)]
 #[derive(Clone, Copy)]
-enum TransferEvent {
+pub(crate) enum TransferEvent {
     UploadStopped,
     UploadUnsafe,
     UploadStart,
@@ -918,6 +927,11 @@ impl Transfer<'_> {
     }
     #[inline(never)]
     fn diagnostic(&self, event: TransferEvent, x: &[u8], y: &[u8], a: usize, b: usize, c: usize) {
+        #[cfg(target_os = "none")]
+        {
+            crate::net_log::upload(event, x, y, a, b, c);
+        }
+        #[cfg(not(target_os = "none"))]
         unsafe {
             (self.t.diagnostic)(
                 self.r.ctx,

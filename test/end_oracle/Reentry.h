@@ -81,15 +81,17 @@ struct HalFile {
     trace("copy.read", id, n, size);
     return size;
   }
-  size_t write(uint8_t* p, size_t n) {
+  size_t write(const uint8_t* p, size_t n) {
     size_t count = n - (failure == Short);
     trace("copy.write", id, count, digest(p, count));
     partial += count;
     return count;
   }
-  void close() {
+  size_t size() const { std::abort(); }
+  bool close() {
     trace("copy.close", id);
     id = 0;
+    return true;
   }
   ~HalFile() {
     if (id) close();
@@ -115,9 +117,11 @@ struct {
     partial = 0;
     return true;
   }
-  void remove(const char* p) {
+  bool exists(const char*) { std::abort(); }
+  bool remove(const char* p) {
     trace("copy.remove", pathId(p));
     if (p == temp) partial = 0;
+    return true;
   }
 } Storage;
 template <class T>

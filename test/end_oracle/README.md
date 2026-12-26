@@ -57,7 +57,9 @@ the J5a callback and STORE2 B's split loader can run in this harness.
   installed native try-lock. [Reentry.h](Reentry.h) exercises the host-only
   legacy adapter with the Rust scene gate and a scripted publication,
   failed paint, cancellation and retry. Seven copy cases exercise
-  `ViewerPhysical.cpp:113–139` including cleanup after failed replacement.
+  the frozen `ViewerPhysical.cpp:113–139` including cleanup after failed
+  replacement. [Copy.rs](Copy.rs) calls the live Rust copy through the
+  [same file and allocation wrappers](../viewer_cover/live.py) as the cover tests.
 * **endt_vector** runs three cases against the dual-core vector branch of
   `ActivityManager::loop`. Check failed recovery, an occupied render lock
   and successful recovery, including the update before unlock.

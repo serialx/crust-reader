@@ -2,12 +2,14 @@
 set(ffi ${REPO_ROOT}/rust/crates/xp-ffi)
 set(ui ${REPO_ROOT}/rust/crates/xp-ui/src)
 set(act ${REPO_ROOT}/src/activities)
-set(live_inputs ${REPO_ROOT}/src/main.cpp ${REPO_ROOT}/src/util/ScreenshotInfo.h
+include(../viewer_cover/Live.cmake)
+set(live_inputs ${cover_inputs} Copy.rs ${ffi}/src/page_render/images.rs
+  ${REPO_ROOT}/src/main.cpp ${REPO_ROOT}/src/util/ScreenshotInfo.h
   ${REPO_ROOT}/src/CrossPointSettings.cpp ${REPO_ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp
   ${REPO_ROOT}/src/OpdsServerStore.cpp ${REPO_ROOT}/src/OpdsTokenStore.cpp
   ${act}/ActivityManager.cpp ${act}/ActivityManager.h ${act}/Activity.cpp ${act}/Activity.h
   ${act}/RenderLock.h ${act}/RustActivityAdapter.cpp ${act}/RustActivityAdapter.h
-  ${act}/util/ViewerPhysical.cpp ${act}/settings/SettingsSection.h
+  ${act}/settings/SettingsSection.h
   ${REPO_ROOT}/lib/Serialization/PersistableStore.h ${REPO_ROOT}/lib/Serialization/PersistableStore.cpp
   ${ffi}/src/settings.rs ${ffi}/src/app/mod.rs ${ffi}/src/app/driver.rs
   ${ui}/app/mod.rs ${ui}/model.rs ${ui}/runtime.rs ${ui}/runtime_ffi.rs)

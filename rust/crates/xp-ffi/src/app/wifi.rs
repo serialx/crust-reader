@@ -125,6 +125,13 @@ pub(super) struct Painted<'a> {
 
 unsafe impl Host for NativeHost {
     #[cfg(target_os = "none")]
+    fn screen_facts(&self) -> xp_ui::network::wifi_view::Layout {
+        let mut layout = xp_ui::network::wifi_view::Layout::default();
+        super::network_layout::wifi(&mut layout);
+        layout.apply_theme();
+        layout
+    }
+    #[cfg(target_os = "none")]
     fn diagnostic(
         event: xp_ui::network::wifi_physical::Diagnostic,
         text: xp_ui::network::wifi_physical::Bytes,

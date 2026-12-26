@@ -15,5 +15,6 @@ extern "C" XpThemeTokens xp_native_theme_tokens(int16_t body) {
           t.listSidePadding,
           t.listRowRadius,
           static_cast<uint8_t>(t.listSelectionStyle),
-          t.bodyText.bold};
+          t.bodyText.bold,
+          t.controlRadius};
 }

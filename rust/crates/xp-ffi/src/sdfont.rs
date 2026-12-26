@@ -1,4 +1,6 @@
 //! Synchronous byte loans; outputs and parser state are caller-owned (xp_ffi.h).
+#[path = "../../../../test/sdfont_legacy/load.rs"]
+mod legacy;
 use xp_core::font::raw::Interval;
 use xp_core::sdfont::{self, Directory, Intervals, Style};
 
@@ -287,20 +289,20 @@ pub unsafe extern "C" fn xp_sdfont_pool_lookup(
 pub unsafe extern "C" fn xp_sdfont_load(
     slots: *mut u8,
     hash: *mut u32,
-    shared: *mut sdfont::load::Shared,
-    io: *const sdfont::load::Services,
+    shared: *mut legacy::Shared,
+    io: *const legacy::Services,
 ) -> bool {
-    sdfont::load::load(slots, hash, shared, &*io)
+    legacy::load(slots, hash, shared, &*io)
 }
 #[no_mangle]
 pub unsafe extern "C" fn xp_sdfont_clear_loaded(
     pool: *mut Cache,
-    shared: *mut sdfont::load::Shared,
+    shared: *mut legacy::Shared,
     count: u8,
     all: bool,
     ctx: *mut core::ffi::c_void,
     setup: Option<unsafe extern "C" fn(*mut core::ffi::c_void, u8)>,
     generation: unsafe extern "C" fn(),
 ) {
-    sdfont::load::clear(&mut *pool, shared, count, all, ctx, setup, generation);
+    legacy::clear(&mut *pool, shared, count, all, ctx, setup, generation);
 }

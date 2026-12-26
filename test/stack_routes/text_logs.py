@@ -95,10 +95,10 @@ BINDINGS = (
     ("src/font_sd.rs", r"getter\(context, index\)", ()),
     ("src/font_sd.rs", r"emit\((?:segment|text)\)", ()),  # The two local closures of prepare().
     # The one Allocator is font_sd.rs MEMORY.
-    ("sdfont/load.rs", r"\(io\.alloc\)\(", (SD + "allocate_resident",)),
-    ("sdfont/load.rs", r"\(io\.alloc_styles\)\(", STYLES),
-    ("sdfont/load.rs", r"\.free\)\(", FREE),
-    ("sdfont/parser.rs", r"\.free_resident\)\(", FREE),
+    ("sdfont/load.rs", r"allocate\(", (SD + "allocate_resident",)),
+    ("sdfont/load.rs", r"free\(", FREE),
+    ("sdfont/parser.rs", r"free\(", FREE),
+    ("sdfont/pool.rs", r"release\(", FREE),
     ("sdfont/parser.rs", r"\.free_styles\)\(", FREE_STYLES),
     ("sdfont/parser.rs", r"allocator\.styles\)\(", STYLES),
     ("sdfont/owner.rs", r"\(allocator\.styles\)\(", STYLES),  # Control owns &MEMORY, font_registry.rs.

@@ -34,14 +34,29 @@ The storage stub records operation ordering and injects failures at the HAL
 boundary. It does not simulate physical SD power loss or replace device testing.
 
 The token-lifetime case uses an 8,192-byte auth response and expands the refreshed
-8,173-byte token in the success toast. A host-only `operator new` probe measures
-requested C++ allocation payload from retry transport teardown through popup
-entry, excluding malloc-based ArduinoJson and real TLS/display allocations.
-Four token-sized blocks remain at popup entry (two scripted response copies,
-the adopted token, and the expanded toast); a retained mint copy fails the test.
-Use `--token-lifetime --record` against frozen baseline sources, then
-`--token-lifetime --memory-baseline <baseline build>` for byte-exact trace and
-peak/live allocation comparison. The ordinary 48/944-case goldens are unchanged.
+8,173-byte token in the success toast. A host-only allocation probe counts
+large C++ and Rust blocks at popup entry. Three token-sized blocks remain
+across the fixture, token and toast. The peak and live byte counters measure
+C++ allocations only. The ordinary 48/944-case goldens are unchanged.
+
+## Service comparison
+
+Build the CMake target `xp_ffi_host_build` in an fd624d61d checkout and this
+checkout with the same host features. Set `BASE` and `CURRENT` to their
+respective `xp-ffi-host-target/<triple>/release/libxp_ffi.a` paths and
+`JSON` to the ArduinoJson source include directory. Run from the repository root.
+
+```sh
+python3 test/plugin_policy/compare_service.py --reference "$BASE" --archive "$CURRENT" --build build/service --json-include "$JSON"
+python3 test/plugin_policy/wire.py --reference "$BASE" --archive "$CURRENT" --build build/service-wire
+```
+
+The first compares the frozen C++ service and the port on the 48 public
+traces, 32 directory variants of the picker fixture and a non-string event
+case. It checks five planted differences. The second runs the SDK client
+against a loopback server using synthetic data, comparing raw requests and
+queue outcomes for success, redirects, refresh, retry, malformed replies and
+an accelerated timeout. Neither comparison prints request contents on failure.
 
 `plugin_policy_token_paths` checks exact saved bytes for empty and malformed paths,
 escaped and embedded-NUL keys/values, numeric keys, UTF-8, and 384/512/2048 segments.

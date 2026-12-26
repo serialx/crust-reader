@@ -13,7 +13,7 @@
 #include <functional>
 #include <string>
 
-#include "util/PluginHttp.h"
+#include "../plugin_policy/legacy/src/util/PluginHttp.h"
 
 namespace shipping {
 

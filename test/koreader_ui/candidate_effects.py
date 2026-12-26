@@ -77,11 +77,11 @@ struct KOReaderUiActivity : Activity {
     # Trace the first subscriber probe without opening a file or using the network.
     source += '''
 #include <xp_plugin.h>
-static const XpPluginSubscriber subscribers[XP_PLUGIN_MAX_EVENT_PLUGINS] = {{"fixture"}};
-extern "C" const XpPluginOutbox XP_PLUGIN_OUTBOX = {
-  .subscribers = subscribers,
-  .available = [](void* attempts) { assert(!attempts); trace("plugin-drain"); return false; },
-};
+extern "C" const XpPluginSubscriber* xp_event_table() {
+  static const XpPluginSubscriber subscribers[XP_PLUGIN_MAX_EVENT_PLUGINS] = {};
+  trace("plugin-drain");
+  return subscribers;
+}
 '''
     source += (HERE / 'sync_book.inc').read_text()
     for name in ['KOReaderSyncActivity.h','KOReaderAuthActivity.h']:

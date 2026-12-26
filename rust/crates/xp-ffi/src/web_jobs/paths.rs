@@ -70,6 +70,8 @@ pub unsafe extern "C" fn xp_sensitive_path(path: *const u8, len: usize, scratch:
 
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_path_candidate(path: *const u8, len: usize) -> bool {
-    let path = slice::from_raw_parts(path, len);
+    plugin_path_candidate(slice::from_raw_parts(path, len))
+}
+pub(crate) fn plugin_path_candidate(path: &[u8]) -> bool {
     path.len() > 1 && path[0] == b'/' && !path.windows(2).any(|pair| pair == b"..")
 }

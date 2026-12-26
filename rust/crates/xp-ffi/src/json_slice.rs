@@ -109,19 +109,7 @@ pub unsafe extern "C" fn xp_json_slice_text(
 
 #[no_mangle]
 pub unsafe extern "C" fn xp_json_slice_count(parent: View) -> usize {
-    let v = parent.value();
-    match v.kind {
-        Kind::Object => {
-            let mut count = 0;
-            let _ = v.unique_members(|_, _| {
-                count += 1;
-                Ok(())
-            });
-            count
-        }
-        Kind::Array => v.elements().count(),
-        _ => 0,
-    }
+    parent.value().count_entries()
 }
 
 #[no_mangle]
@@ -131,38 +119,12 @@ pub unsafe extern "C" fn xp_json_slice_pair(
     key_out: &mut View,
     value_out: &mut View,
 ) -> bool {
-    let object = parent.value();
-    if object.kind != Kind::Object {
+    let Some((key, value)) = parent.value().next_legacy_pair(cursor) else {
         return false;
-    }
-    while let Some(mut rest) = object.bytes.get((*cursor).max(1)..) {
-        let (Some(key), Some(mut value)) =
-            (object.take_value(&mut rest), object.take_value(&mut rest))
-        else {
-            return false;
-        };
-        *cursor = object.bytes.len() - rest.len();
-        let mut seen = false;
-        for (other, candidate) in object.members() {
-            if other.bytes.as_ptr() == key.bytes.as_ptr() {
-                continue;
-            }
-            if key.same_key(other) != Ok(true) {
-                continue;
-            }
-            if other.bytes.as_ptr() < key.bytes.as_ptr() {
-                seen = true;
-                break;
-            }
-            value = candidate;
-        }
-        if !seen {
-            *key_out = View::new(key);
-            *value_out = View::new(value);
-            return true;
-        }
-    }
-    false
+    };
+    *key_out = View::new(key);
+    *value_out = View::new(value);
+    true
 }
 
 /// # Safety

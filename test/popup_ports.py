@@ -5,7 +5,7 @@ ROOTS = dict(zip("SNAG", (
     "Runtime.sleep_enter", "xp_native_restore_navigation", "xp_native_viewer_prepare",
     "xp_settings_shell_theme_reload",
 )))
-ROOTS.update(Z="XP_PLUGIN_OUTBOX")
+ROOTS.update(Z="xp_event_finished")
 SITES = {
     # The Rust popup layer measures and draws the labels. The viewer frame records its labels through xp_popup_record.
     "AG": ("_ZN9BaseTheme11popupBounds",),
@@ -14,7 +14,7 @@ SITES = {
     "G": ("_ZNK9BaseTheme9drawPopup",),
     "N": ("_Z20restorePopupUnderlay",),
     "S": ("_ZZN12SleepNetwork4joinEbENUlvE10_4_FUNEv",),
-    "Z": ("_ZN12pluginevents12_GLOBAL__N_18Delivery9operation",),
+    "Z": ("xp_event_finished",),
 }
 
 

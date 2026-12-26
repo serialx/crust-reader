@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Replay plugin public interfaces against scripted platform leaves."""
 import argparse
-import difflib
+from http_helpers import helpers
 import gzip
 import pathlib
 import re
@@ -29,18 +29,24 @@ if not (a.json_include/'ArduinoJson.h').is_file():
     p.error(f"--json-include {a.json_include} has no ArduinoJson.h")
 a.build.mkdir(parents=True, exist_ok=True)
 cmd = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2', '-I'+str(HERE/'stubs'), '-I'+str(a.source/'src'), '-I'+str(ROOT/'src'), '-I'+str(ROOT/'rust/crates/xp-ffi/include'), '-I'+str(a.json_include), str(HERE/('contract.cpp' if a.contract else 'token_paths.cpp' if a.token_paths else 'oracle.cpp'))]
+if a.source.resolve() == HERE / 'legacy':
+    cmd += ['-include', str(HERE / 'legacy/loans.h')]
 if not (a.contract or a.token_paths):
     cmd += ['-DXP_APP_TEST', '-I'+str(ROOT/'test/ui_runtime'), '-I'+str(ROOT/'test/sdfont_legacy/abi')]
 if a.token_paths:
     cmd += ['-finstrument-functions', '-DXP_FFI_HOST_FAULT_INJECTION']
 if a.token_lifetime:
-    cmd += ['-DPLUGIN_TOKEN_LIFETIME', str(HERE/'allocation_probe.cpp')]
+    cmd += ['-DXP_CHAPTER_SINK_FAULT_INJECTION', '-DPLUGIN_TOKEN_LIFETIME', str(HERE/'allocation_probe.cpp')]
 if a.asan:
     cmd += ['-fsanitize=address', '-fno-omit-frame-pointer', '-g']
 if a.json_faults:
-    cmd.append('-DPLUGIN_JSON_FAULTS')
+    cmd.extend(['-DPLUGIN_JSON_FAULTS', '-DXP_FFI_HOST_FAULT_INJECTION'])
 if not a.contract:
-    cmd += [str(a.source/'src/util'/f'{name}.cpp') for name in ('PluginEvents','PluginHttp','PluginLocations')]
+    names = ('PluginEvents', 'PluginHttp', 'PluginLocations')
+    if a.source.resolve() == ROOT:
+        names = ('PluginEventIo', 'PluginHttpIo', 'PluginLocationIo')
+        cmd.append(str(helpers(a.build)))
+    cmd += [str(a.source / 'src/util' / f'{name}.cpp') for name in names]
     cmd += ['-I'+str(ROOT/'lib/HttpHeader'), str(HERE/'HttpGuardLeaves.cpp')]
 cmd += [str(ROOT/'test/cmake/xp_ffi_host.cpp'), str(a.archive), '-o', str(a.build/'oracle')]
 subprocess.run(cmd, check=True)
@@ -61,6 +67,8 @@ if not (a.json_faults or a.token_lifetime or a.record):
 cases = [(i, 0) for i in range(48)]
 if a.json_faults:
     subprocess.run([str(a.build / "oracle"), "51"], check=True)
+    if a.source.resolve() == ROOT:
+        subprocess.run([str(a.build / "oracle"), "59"], check=True)
     cases += [(i, fault) for i in (0,7,16,22,23,29,40,43) for fault in range(1,113)]
 if a.token_lifetime:
     cases = [(48, 0)]
@@ -102,6 +110,6 @@ else:
     if a.json_faults:
         assert all(b'json_attempts=0 ' in row for row in metrics)
     if expected != actual:
-        print(''.join(difflib.unified_diff(expected.decode().splitlines(True),actual.decode().splitlines(True)))[:16000])
+        print('Trace mismatch (request and file contents withheld)')
         raise SystemExit('plugin oracle differs')
 print(f'plugin policy: {len(cases)} cases passed')

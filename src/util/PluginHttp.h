@@ -8,86 +8,14 @@
 #include <utility>
 #include <vector>
 
-#include "PluginValue.h"
-
 namespace freeink {
 class SecureHttpClient;
 }
 
-// Shared primitives of the SD-plugin declarative HTTP vocabulary, split out of
-// PluginCatalogActivity so non-UI consumers (the plugin event drain) can run
-// manifest-declared requests without the catalog screen. Substitution variable
-// sets stay with the callers — each context ({page}/{query} vs {event.*})
-// builds its own — while template mechanics, token/config storage, and the
-// bounded transport live here.
+// The catalog and web relay lend their SDK request arguments through send.
 namespace pluginhttp {
-
 using Headers = std::vector<std::pair<std::string, std::string>>;
-
-// --- JSON / template helpers ---
-
-// Resolves a dotted path against a parsed document.
-Value resolvePath(const Value& node, const std::string& dotted);
-
-// String or integral variant as text; "" for anything else.
-std::string variantToString(const Value& v);
-
-// Replaces every occurrence of `key` in `s` with `value`.
-void substituteAll(std::string& s, const char* key, const std::string& value);
-
-// One declarative HTTP request as manifests express it. Shared by the catalog
-// auth/poll groups and the event handlers so the {url, method, body, headers}
-// shape is parsed in exactly one place.
-struct RequestSpec {
-  std::string url, method, body;
-  Headers headers;
-};
-
-// Fills `out` from a manifest request node ({url, method, body, headers}).
-XpPluginRequest requestOutput(RequestSpec& out);
-void readRequest(const Value& node, const char* defaultMethod, RequestSpec& out, Headers* lists = nullptr);
-
-// Percent-encodes a query value ('/' included).
-std::string urlEncodeQuery(const std::string& s);
-
-// Returns an escaped request URL, or an empty string when it needs no escaping.
 std::string escapeUrl(const std::string& url);
-
-// --- token / config files ---
-
-// A manifest file path: relative paths live in the plugin's own folder
-// ("token.json" -> "<pluginDir>/token.json"); absolute and empty pass through.
-std::string inPluginDir(const std::string& pluginDir, const char* path);
-
-struct CatalogCredentials {
-  const std::string& tokenFile;
-  const std::string& tokenPath;
-  const std::string& configFile;
-  std::string& token;
-  Headers& config;
-};
-
-struct PasswordGrant {
-  void* ctx;
-  freeink::SecureHttpClient* session;
-  const std::string& method;
-  const std::string& tokenPath;
-  bool (*expand)(void*, RequestSpec&);
-};
-
-// A null previous status starts a browse. A retry retains the current token
-// until the grant succeeds and its replacement is on disk.
-bool authorize(const CatalogCredentials& credentials, const PasswordGrant* grant, const int32_t* previous);
-
-// Used by sidecars and outbox rewrites. An incomplete buffer leaves the file untouched.
-bool saveTextFile(const char* path, const char* text);
-
-// Writes `value` at `path` into `file`, building the nesting the read path
-// expects. Failed serialization or storage replacement keeps the previous file.
-bool saveTokenToFile(const std::string& file, const std::string& path, const std::string& value);
-
-extern const XpPluginFiles files;
-XpPluginSpan readToken(const void* file, void* buffer);
 
 // Synchronous exchange scratch owned by the Rust catalog and outbox drivers.
 bool prepareExchange(void* storage, const std::string& url, const std::string& method, const std::string& body,

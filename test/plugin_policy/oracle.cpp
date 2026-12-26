@@ -5,12 +5,18 @@
 #include <components/UITheme.h>
 
 #include <cassert>
+#include <fstream>
 
 #include "../plugin_catalog/ShippingRequest.h"
 #include "../ui_runtime/popup_app.h"
+#include "legacy/src/util/PluginHttp.h"
 #include "util/PluginEvents.h"
-#include "util/PluginHttp.h"
 #include "util/PluginLocations.h"
+
+#ifdef XP_FFI_HOST_FAULT_INJECTION
+extern "C" void xp_test_fail_allocation_after(size_t);
+extern "C" size_t xp_test_live_allocations();
+#endif
 
 extern "C" time_t time(time_t* p) {
   if (p) *p = 1734212345;
@@ -43,6 +49,65 @@ int main(int argc, char** argv) {
   });
   oracle::dirs = {"/plugins", "/plugins/demo"};
   const std::string dir = "/plugins/demo", queue = dir + "/events.jsonl";
+#ifdef XP_FFI_HOST_FAULT_INJECTION
+  if (c == 59) {
+    file(dir + "/device.json", R"({"events":{"reader.exit":{"request":{
+      "url":"http://127.0.0.1/{event.id}","headers":{"X-Book":"{event.book}"},"body":"{event.book}"}}}})");
+    pluginevents::refreshSubscriptions();
+    const auto live = xp_test_live_allocations();
+    const std::string line = R"({"e":"reader.exit","id":"test-id","vars":{"book":"long-fixture-name.epub"}})"
+                             "\n";
+    response(200);
+    for (unsigned count = 0; count < 128; ++count) {
+      file(queue, line);
+      xp_test_fail_allocation_after(count);
+      pluginevents::drain(nullptr);
+      xp_test_fail_allocation_after(SIZE_MAX);
+      assert(live == xp_test_live_allocations());
+      if (oracle::responseIndex != 0) {
+        assert(count > 0 && !oracle::files.contains(queue));
+        return 0;
+      }
+      const auto& pending = oracle::files.at(queue);
+      assert(std::string(pending.begin(), pending.end()) == line);
+    }
+    return 1;
+  }
+#endif
+  if (c == 57) {
+    std::ifstream fixture(argv[2]);
+    assert(fixture);
+    const std::string manifest{std::istreambuf_iterator<char>(fixture), {}};
+    const int variant = atoi(argv[3]);
+    file(dir + "/device.json", manifest);
+    if (variant & 1) {
+      oracle::dirs.insert("/.crosspoint/plugins");
+      oracle::dirs.insert("/.crosspoint/plugins/demo");
+      if (variant & 2) file("/.crosspoint/plugins/demo/device.json", manifest);
+      if (variant & 4) file("/.crosspoint/plugins/demo/.installing", "");
+    }
+    if (variant & 8) file(dir + "/.installing", "");
+    SETTINGS.pluginsEnabled = !(variant & 16);
+    pluginevents::refreshSubscriptions();
+    const auto mask = pluginevents::subscriptionMask("demo");
+    printf("mask %u\n", static_cast<unsigned>(mask));
+    const pluginevents::Var book = {"book", "/demo.epub"};
+    for (int i = 0; i < static_cast<int>(pluginevents::Event::COUNT); ++i) {
+      pluginevents::emit(static_cast<pluginevents::Event>(i), &book, 1);
+    }
+    dump();
+    return 0;
+  }
+  if (c == 58) {
+    file(dir + "/device.json",
+         R"({"events":{"reader.exit":{"request":{"url":"http://127.0.0.1/{event.id}","body":"{event.book}"}}}})");
+    pluginevents::refreshSubscriptions();
+    file(queue, R"({"e":"reader.exit","id":73,"vars":{"book":55}})");
+    response(200);
+    pluginevents::drain(nullptr);
+    dump();
+    return 0;
+  }
   if (c == 50) {
     pluginhttp::Value browse;
     assert(browse.parse(R"({"url":"{cfg.host}","headers":{"X-A":"old","X-B":4,"X-A":"new"},

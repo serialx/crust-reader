@@ -18,8 +18,8 @@ url_utils = (ROOT / "src/util/UrlUtils.cpp").read_text()
 start = url_utils.index("bool isServerPath")
 policy += "\nnamespace UrlUtils {\n" + url_utils[start:url_utils.rindex("}  // namespace UrlUtils")] + "\n}\n"
 
-plugin_header = (ROOT / "src/util/PluginHttp.h").read_text()
-plugin_http = (ROOT / "src/util/PluginHttp.cpp").read_text()
+plugin_header = (ROOT / "test/plugin_policy/legacy/src/util/PluginHttp.h").read_text()
+plugin_http = (ROOT / "test/plugin_policy/legacy/src/util/PluginHttp.cpp").read_text()
 start = plugin_http.index("std::string escapeUrl(")
 policy += "\nnamespace pluginhttp {\n" + plugin_http[start:plugin_http.index("\n}", start) + 2] + "\n}\n"
 start = plugin_http.index("bool saveTextFile(")

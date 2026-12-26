@@ -13,7 +13,6 @@
 #include "../plugin_catalog/ShippingRequest.h"
 #include "network/HttpDownloader.h"
 #include "network/OpdsHttpTransport.h"
-#include "util/PluginHttp.h"
 
 extern "C" size_t xp_test_sync_transfer(const XpExtensionHttp*, XpSyncSpan, XpSyncSpan, XpSyncSpan, uint8_t*, size_t*);
 namespace {
@@ -165,8 +164,10 @@ int main(int argc, char** argv) {
       pluginhttp::Value token;
       if (!pluginhttp::prepareExchange(storage, url, method, data, headers, nullptr, abort, path, ops, &session))
         return 1;
-      if (xp_plugin_exchange(ops.leaves, ops.ctx, ops.send, ops.close, ops.token_path, &token.view) >= 0)
-        body = pluginhttp::variantToString(token);
+      if (xp_plugin_exchange(ops.leaves, ops.ctx, ops.send, ops.close, ops.token_path, &token.view) >= 0) {
+        std::string scratch;
+        body = token.stringView(scratch);
+      }
       pluginhttp::releaseExchange(storage);
       std::cout << "ok=" << !body.empty();
     } else if (kind == "details" || kind == "index" || kind.starts_with("session")) {

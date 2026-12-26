@@ -7,7 +7,7 @@ from extract import ROOT, function
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--build", type=Path, required=True)
-parser.add_argument("--source", type=Path, default=ROOT / "src/util/PluginHttp.cpp")
+parser.add_argument("--source", type=Path, default=ROOT / "src/util/PluginHttpIo.cpp")
 args = parser.parse_args()
 args.build.mkdir(parents=True, exist_ok=True)
 source = args.build / "plugin_connect.cpp"

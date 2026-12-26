@@ -5,6 +5,11 @@
 #ifdef XP_CHAPTER_SINK_FAULT_INJECTION
 #include <unordered_map>
 static std::unordered_map<void*, size_t> liveSizes;
+extern "C" size_t xp_test_live_blocks_at_least(size_t bytes) {
+  size_t count = 0;
+  for (const auto& entry : liveSizes) count += entry.second >= bytes;
+  return count;
+}
 extern "C" size_t xp_test_live_bytes() {
   size_t total = 0;
   for (const auto& entry : liveSizes) total += entry.second;
@@ -359,7 +364,31 @@ __attribute__((weak)) void xp_settings_shell_theme_reload(bool) { std::abort(); 
 // renderer fixtures override these leaves; unexpected routing must fail.
 #include <xp_font_registry.h>
 #include <xp_plugin.h>
-extern "C" __attribute__((weak)) const XpPluginOutbox XP_PLUGIN_OUTBOX = {};
+extern "C" __attribute__((weak)) uint32_t xp_event_now() { return 0; }
+extern "C" __attribute__((weak)) const XpPluginSubscriber* xp_event_table() {
+  static const XpPluginSubscriber empty[XP_PLUGIN_MAX_EVENT_PLUGINS]{};
+  return empty;
+}
+extern "C" __attribute__((weak)) XpPluginSpan xp_event_file(void* storage, const char* path, size_t limit) { abort(); }
+extern "C" __attribute__((weak)) bool xp_event_write(const char* path, XpPluginSpan data) { abort(); }
+extern "C" __attribute__((weak)) bool xp_event_exists(const char* path) { abort(); }
+extern "C" __attribute__((weak)) void xp_event_remove(const char* path) { abort(); }
+extern "C" __attribute__((weak)) bool xp_event_rename(const char* from, const char* to) { abort(); }
+extern "C" __attribute__((weak)) void xp_event_denied(const char* path, bool manifest) { abort(); }
+extern "C" __attribute__((weak)) void xp_event_restore_error(const char* path) { abort(); }
+extern "C" __attribute__((weak)) void xp_event_finished(const XpPluginSubscriber* sub, bool failed, bool stalled) {
+  abort();
+}
+extern "C" __attribute__((weak)) void xp_event_commit(const char* path) { abort(); }
+extern "C" __attribute__((weak)) const XpLibraryIo* xp_event_library(void* storage, uint8_t** dirty) { abort(); }
+extern "C" __attribute__((weak)) void xp_event_request(void* storage, size_t count) { abort(); }
+extern "C" __attribute__((weak)) void xp_event_header(void* storage, XpPluginSpan key, XpPluginSpan value) { abort(); }
+extern "C" __attribute__((weak)) bool xp_event_prepare(void* storage, XpPluginSpan url, const char* method,
+                                                       XpPluginSpan body, const char* dest, uint32_t start,
+                                                       uint32_t limit, XpPluginTransport* ops) {
+  abort();
+}
+extern "C" __attribute__((weak)) void xp_event_release(void* storage) { abort(); }
 #include <xp_sd_physical.h>
 extern "C" {
 __attribute__((weak)) const XpLoadedFonts* xp_native_chapter_font_owner(void*) { std::abort(); }

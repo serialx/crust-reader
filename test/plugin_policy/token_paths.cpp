@@ -3,7 +3,7 @@
 
 #include <cassert>
 
-#include "util/PluginHttp.h"
+#include "legacy/src/util/PluginHttp.h"
 
 namespace {
 bool tracking = false;

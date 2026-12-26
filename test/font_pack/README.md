@@ -22,8 +22,13 @@ records and blobs from a freestanding object with real target alignment.
 For Ubuntu the C3 probe checks every relocated slice against J5B and
 the offsets against the independent frozen packer. The host also verifies
 start equality classes and the last record end. Both check full fallback.
+For Noto the host reconstructs the old logical offsets from the original
+group boundaries. It also reads the new anchors, lengths and individual
+streams. The interval test checks every code point and both ends of the
+gaps around each face's ranges. The decoder test compiles the production
+loop with overflow checks and exercises damaged inputs with guard bytes.
 
-`pool.py` preserves distinct starts and empty aliases. `train.rs` takes
+`pool.py` preserves distinct starts and empty aliases. `lib/EpdFont/scripts/train.rs` takes
 width and height bytes followed by the tight Noto bytes in manifest order.
 It emits the 6,912-byte model followed by a length byte and a stream per
 glyph. The cache key includes those input bytes and the complete trainer
@@ -40,8 +45,8 @@ Merging them must fail even if pixel hashes agree. These small cases do
 not replace the full screen, timing and heap comparisons at integration.
 
 `cache.rs` reuses the core runtime fixture's allocation log. It preserves
-the legacy group temporary failure, including partial success. In the
-single-stream implementation keep the old behavior for legacy groups and
-add a separate trace for the removed request. No synthetic allocation or
+the legacy group temporary failure, including partial success. The
+single-stream test checks the remaining loans separately, including a
+refusal of each request and reuse after clear. No synthetic allocation or
 change to another refusal is expected. Faults run only in temporary copies.
 A build error or an unrelated panic cannot pass a negative control.

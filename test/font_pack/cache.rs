@@ -429,3 +429,51 @@ fn glyph_and_group_pressure() {
         }
     }
 }
+
+#[test]
+fn single_stream_loans() {
+    use Event::*;
+    let font = crate::faces().into_iter().find(|f| f.is2_bit).unwrap();
+    let io = physical();
+    let epoch = AtomicU32::new(0);
+    // SAFETY: the generated font and all its tables are static. Consume
+    // each cached view before clearing or reusing the owner.
+    unsafe {
+        let face = xp_core::font::Font::new(font);
+        let i = face.glyph_index(65).unwrap();
+        let g = font.glyph_at(i);
+        let bytes = g.data_length as usize;
+        for fail in 0..=2 {
+            reset(fail);
+            let o = owner();
+            assert_eq!(o.prewarm_data(font, b"A", &io), i32::from(fail != 0));
+            let mut expected = vec![Generation, Alloc(bytes), Alloc(12)];
+            if fail == 0 {
+                expected.push(Log(10));
+            } else {
+                expected.extend([Log(8), Free(if fail == 1 { 12 } else { bytes })]);
+            }
+            assert_eq!(transcript(), expected, "single stream allocation order");
+            o.clear_builtin(&io);
+            no_loans();
+            assert_eq!(o.prewarm_data(font, b"A", &io), 0);
+            let mut s = view(font, &epoch, &o);
+            s.glyph_count = i as u32 + 1;
+            let hit = s.resolve_record(font.record(i)).unwrap();
+            assert_eq!(hit.len, bytes as u32);
+            assert_eq!(hit.data, o.bitmap(font, &g, i as u32, &io));
+            assert!(s.resolve_record(font.record(i).byte_add(1)).is_none());
+            o.clear_builtin(&io);
+            no_loans();
+        }
+        reset(1);
+        let o = owner();
+        assert!(o.bitmap(font, &g, i as u32, &io).is_null());
+        assert_eq!(transcript(), [Alloc(bytes), Log(4)]);
+        o.clear_builtin(&io);
+        assert!(!o.bitmap(font, &g, i as u32, &io).is_null());
+        assert_eq!(transcript(), [Generation, Alloc(bytes)]);
+        o.clear_builtin(&io);
+        no_loans();
+    }
+}

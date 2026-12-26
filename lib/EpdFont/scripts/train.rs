@@ -1,4 +1,4 @@
-// Host-only FONTPACK0 encoder. stdin is (width, height, tight bytes) per Noto glyph.
+// Host encoder for the built-in two-bit faces. stdin is (width, height, tight bytes) per Noto glyph.
 // stdout starts with the shared model, then one byte count and stream per glyph.
 #![forbid(unsafe_code)]
 use std::io::{self, Read, Write};

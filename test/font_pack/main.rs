@@ -50,6 +50,7 @@ mod app {
 mod gray;
 mod placement;
 mod status_glyphs;
+mod stream;
 mod streams;
 mod ui_plan;
 use placement::{Bitmap, PaintKind};
@@ -57,7 +58,7 @@ use std::{collections::HashMap, io::Cursor, slice};
 use streams::{take, Plane};
 use xp_core::{
     font::{
-        raw::{BuiltinGlyph, FontData, Glyph},
+        raw::{BuiltinGlyph, BuiltinPlanes, FontData, Glyph},
         Font,
     },
     glyph::Draw,
@@ -119,9 +120,21 @@ fn all_records_and_pictures() {
                 font.kern_right_class_count,
                 font.ligature_pair_count
             );
+            let face = xp_core::font::Font::new(font);
+            let mut end = 0;
             for v in slice::from_raw_parts(font.intervals, font.interval_count as usize) {
                 append!(v.first, v.last, v.offset);
+                if v.first > end {
+                    assert_eq!(face.glyph_index(end), None, "interval gap");
+                    assert_eq!(face.glyph_index(v.first - 1), None, "interval gap");
+                }
+                for cp in v.first..=v.last {
+                    let i = (v.offset + cp - v.first) as usize;
+                    assert_eq!(face.glyph_index(cp), Some(i), "interval index");
+                }
+                end = v.last + 1;
             }
+            assert_eq!(face.glyph_index(end), None);
             if noto {
                 for g in slice::from_raw_parts(font.groups, font.group_count as usize) {
                     append!(
@@ -151,7 +164,17 @@ fn all_records_and_pictures() {
                     font.record(i),
                     font.glyph.cast::<BuiltinGlyph>().add(i).cast()
                 );
-                if !noto {
+                if noto {
+                    if slice::from_raw_parts(font.groups, font.group_count as usize)
+                        .iter()
+                        .any(|g| g.first_glyph_index as usize == i)
+                    {
+                        logical = 0;
+                    }
+                    assert_eq!(expanded.data_offset, 0);
+                    expanded.data_offset = logical;
+                    logical += u32::from(g.data_length);
+                } else {
                     let a = *starts.entry(g.data_offset).or_insert(i);
                     let b = *relocated.entry(plane.offset(i)).or_insert(i);
                     assert_eq!(a, b, "bitmap identity");
@@ -299,17 +322,19 @@ fn retained_identity() {
         }
         let indices = jobs(face);
         let before = observe(face, &indices);
-        // SAFETY: copy all compact records, keeping their address identity
-        // distinct. Both the copy and the new pool outlive observe().
-        let mut records =
-            unsafe { slice::from_raw_parts(face.glyph.cast::<BuiltinGlyph>(), plane.len()) }
-                .to_vec();
-        for (i, r) in records.iter_mut().enumerate() {
-            r.data_offset = plane.offset(i).try_into().unwrap();
-        }
+        // SAFETY: the immutable compact descriptor has one direct offset per
+        // word. Both the replacement array and pool outlive observe().
+        let old = unsafe { &*face.glyph_to_group.cast::<BuiltinPlanes>() };
+        let mut offsets: Vec<u16> = (0..plane.len())
+            .map(|i| plane.offset(i).try_into().unwrap())
+            .collect();
+        let new_planes = BuiltinPlanes {
+            offsets: core::ptr::NonNull::from(&mut offsets[0]),
+            ..*old
+        };
         let after = FontData {
             bitmap: plane.data.as_ptr(),
-            glyph: records.as_ptr().cast(),
+            glyph_to_group: std::ptr::from_ref(&new_planes).cast(),
             ..*face
         };
         assert_eq!(
@@ -343,9 +368,15 @@ fn field_limits_and_full_fallback() {
             let compact = id < 2;
             assert_eq!(f.compact, compact);
             let depth = if id % 2 == 0 { 8 } else { 4 };
-            for (i, w) in [0u8, 1, 3, 4, 5, 63, 255].into_iter().enumerate() {
+            for (i, w) in [0u8, 1, 3, 4, 5, 63, if compact { 62 } else { 255 }]
+                .into_iter()
+                .enumerate()
+            {
                 let g = f.glyph_at(i);
-                assert_eq!((g.width, g.height, g.advance_x), (w, 3, u16::MAX));
+                assert_eq!(
+                    (g.width, g.height, g.advance_x),
+                    (w, 3, if compact { 1023 } else { u16::MAX })
+                );
                 assert_eq!(
                     (g.left, g.top),
                     if compact { (-128, 127) } else { (-129, 128) }
@@ -363,4 +394,39 @@ fn field_limits_and_full_fallback() {
             }
         }
     }
+}
+
+#[test]
+fn damaged_streams_stay_in_bounds() {
+    // This copy of the shipping loop is compiled with integer checks.
+    // Arbitrary data may make bad pixels but cannot touch the guards.
+    let mut model = [[128; 3]; 2304];
+    let mut bytes = [0; 256];
+    let mut seed = 37u32;
+    let mut next = || {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (seed >> 24) as u8
+    };
+    for n in 0..=255 {
+        for b in &mut bytes {
+            *b = next();
+        }
+        for p in &mut model {
+            *p = [next(), next(), next()];
+        }
+        let w = if n % 2 == 0 { 63 } else { next() & 63 };
+        let h = if n % 3 == 0 { 63 } else { next() & 63 };
+        let len = (usize::from(w) * usize::from(h)).div_ceil(4);
+        let mut buf = vec![0xa5; len + 2];
+        assert!(stream::unpack(&bytes[..n], &model, w, h, &mut buf[1..=len]));
+        assert_eq!((buf[0], buf[len + 1]), (0xa5, 0xa5));
+        assert!(
+            !stream::unpack(&bytes[..n], &model, w, h, &mut buf[1..]),
+            "bad extent"
+        );
+    }
+    assert!(
+        !stream::unpack(&[], &model, 64, 1, &mut [0; 16]),
+        "invalid width"
+    );
 }

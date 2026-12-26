@@ -14,7 +14,7 @@ FROZEN = "1160565c3579e2497695d505bafd25603b96330a3d1b304d83f9b31868d52731"
 
 
 def train(cache, data):
-    source = HERE / "train.rs"
+    source = ROOT / "lib/EpdFont/scripts/train.rs"
     key = hashlib.sha256(source.read_bytes() + data).hexdigest()
     cache.mkdir(parents=True, exist_ok=True)
     path = cache / (key + ".streams")

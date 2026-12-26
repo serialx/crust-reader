@@ -69,7 +69,10 @@ def mutated_readers(out):
         else:
             dest.symlink_to(crate)
     core = out/"rust/crates/xp-core/src"
-    replace(core/"font/raw.rs", "advance_x: g.advance_x,", "advance_x: g.advance_x.min(65534),")
+    replace(core/"font/mod.rs", "if let Some(iv) = intervals.get(3) {",
+            "if let Some(iv) = intervals.get(3) { if cp == 127 { return Some(7); }")
+    replace(core/"font/raw.rs", "return record.cast::<Glyph>().read();",
+            "let mut g=record.cast::<Glyph>().read(); g.advance_x=g.advance_x.min(65534); return g;")
     replace(core/"glyph/source.rs", "!= self.captured_generation", "== u32::MAX")
     replace(core/"glyph/source.rs", "end > self.bitmap_len", "end > self.bitmap_len + 1")
     cache = core/"font/cache.rs"
@@ -77,8 +80,13 @@ def mutated_readers(out):
     replace(cache, "io.log(9, g.uncompressed_size,", "io.log(90, g.uncompressed_size,")
     replace(cache, "if self.count >= 8", "if self.count >= 7")
     replace(cache, "if group_count < 128", "if group_count < 127")
+    replace(cache, "io.log(10, count as u32, written, group_count as u32, missed as u32);\n            return missed;",
+            "io.log(100, count as u32, written, group_count as u32, missed as u32);\n            return missed;")
     instrument.compile_host(out, out/"rust", alias=True)
     for name, message in (
+        ("all_records_and_pictures", "interval gap"),
+        ("cache::single_stream_loans", "single stream allocation order"),
+        ("damaged_streams_stay_in_bounds", "bad extent"),
         ("cache::generation_and_record_rejection", "stale generation"),
         ("cache::raw_extent_and_corrupt_stream", "past bitmap extent"),
         ("cache::refused_page_and_partial_group", "request 3"),

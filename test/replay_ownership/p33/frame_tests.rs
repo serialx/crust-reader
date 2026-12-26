@@ -24,7 +24,7 @@ unsafe extern "C" fn turn(orientation: u8) {
     world(|w| w.orientation = orientation);
 }
 static LEAVES: Leaves = Leaves { render_orientation: turn };
-static RESOURCES: Resources = Resources { popup_facts: facts, refresh: refresh_list };
+static RESOURCES: Resources = Resources { font_owner: crate::app::FontOwner, popup_facts: facts, refresh: refresh_list };
 pub static APP: App = App { epub: &LEAVES, resources: &RESOURCES };
 const fn command(kind: Kind, resource: u32) -> Command {
     let mut c: Command = unsafe { std::mem::zeroed() };

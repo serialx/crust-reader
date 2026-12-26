@@ -330,13 +330,27 @@ pub(in crate::app) unsafe fn header(
             terminated(h.title)
         };
         let c = &mut layout.title;
-        if c.rect.w > 0 && c.rect.h > 0 && !h.cut.is_null() {
-            let Some(line) =
-                home_title(&mut fitted, &mut *h.cut, c, facts.generation, title, |s| {
+        // Home may have no saved cut when there is no SD metric session.
+        // The SD path still uses the renderer's glyph probes in text_paint.
+        let fit_bitmap = h.cut.is_null()
+            && !library
+            && !h.back
+            && !title.is_empty()
+            && crate::font_sd::control(app.resources.font_owner.get().cast())
+                .face(c.font)
+                .is_none();
+        if c.rect.w > 0 && c.rect.h > 0 && (!h.cut.is_null() || fit_bitmap) {
+            let Some(line) = home_title(
+                &mut fitted,
+                h.cut.as_mut(),
+                c,
+                facts.generation,
+                title,
+                |s| {
                     app.resources
-                        .text_width(abi::Text::from_terminated(s), c.font, c.style)
-                })
-            else {
+                        .text_width(abi::Text::from_bytes(s), c.font, c.style)
+                },
+            ) else {
                 return false;
             };
             c.kind = xp_ui::scene::Kind::Text as u8;

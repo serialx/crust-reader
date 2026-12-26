@@ -250,32 +250,39 @@ impl Layout {
 #[inline(never)]
 pub fn home_title<'a>(
     line: &'a mut SmallZ,
-    cut: &mut Command,
+    mut cut: Option<&mut Command>,
     cmd: &Command,
     generation: u32,
     title: &'a [u8],
-    width: impl FnMut(&[u8]) -> i32,
+    mut width: impl FnMut(&[u8]) -> i32,
 ) -> Option<&'a [u8]> {
-    let n = usize::from(cut.text_len);
-    cut.max_lines = 0;
-    cut.align = 0;
-    cut.resource = 0;
-    cut.text_len = 0;
     let limit = cmd.rect.w as u16;
     let ellipsis = "…".as_bytes();
-    if n != 0
-        && n < title.len()
-        && cut.text_start == limit
-        && cut.font == cmd.font
-        && cut.style == cmd.style
-        && cut.generation == generation
-    {
-        line.try_reserve(n + 3).ok()?;
-        line.write_joined(&[&title[..n], ellipsis]).ok()?;
-        cut.text_len = n as u16;
-    } else {
-        line.try_reserve(title.len().checked_add(3)?).ok()?;
-        text::truncate(line, title, limit.into(), width).ok()?;
+    if let Some(cut) = cut.as_deref_mut() {
+        let n = usize::from(cut.text_len);
+        cut.max_lines = 0;
+        cut.align = 0;
+        cut.resource = 0;
+        cut.text_len = 0;
+        if n != 0
+            && n < title.len()
+            && cut.text_start == limit
+            && cut.font == cmd.font
+            && cut.style == cmd.style
+            && cut.generation == generation
+        {
+            line.try_reserve(n + 3).ok()?;
+            line.write_joined(&[&title[..n], ellipsis]).ok()?;
+            cut.text_len = n as u16;
+            return Some(line.as_bytes());
+        }
+    } else if width(title) <= i32::from(limit) {
+        // A bitmap title without a saved cut can borrow the original.
+        return Some(title);
+    }
+    line.try_reserve(title.len().checked_add(3)?).ok()?;
+    text::truncate(line, title, limit.into(), |z| width(&z[..z.len() - 1])).ok()?;
+    if let Some(cut) = cut {
         let bytes = line.as_bytes();
         if let Some(prefix) = bytes.strip_suffix(ellipsis) {
             if !prefix.is_empty()

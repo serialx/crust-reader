@@ -45,23 +45,28 @@ fn check_cut() {
     };
     let mut line = wifi_resources::SmallZ::new();
     let title = "aébbbbbb".as_bytes();
-    let width = |z: &[u8]| (z.len() - 1) as i32;
-    let fit = home_title(&mut line, &mut cut, &cmd, 42, title, width).unwrap();
+    let width = |bytes: &[u8]| bytes.len() as i32;
+    let short = b"short";
+    let fit = home_title(&mut line, None, &cmd, 42, short, width).unwrap();
+    assert_eq!(fit.as_ptr(), short.as_ptr());
+    let fit = home_title(&mut line, None, &cmd, 42, title, width).unwrap();
+    assert_eq!(fit, "a…".as_bytes());
+    let fit = home_title(&mut line, Some(&mut cut), &cmd, 42, title, width).unwrap();
     // Native truncatedText uses strict < for an ellipsized candidate.
     assert_eq!(fit, "a…".as_bytes());
     cmd.rect.w = 7;
-    let fit = home_title(&mut line, &mut cut, &cmd, 42, title, width).unwrap();
+    let fit = home_title(&mut line, Some(&mut cut), &cmd, 42, title, width).unwrap();
     assert_eq!(fit, "aé…".as_bytes());
     assert_eq!(cut.text_len, 3);
     assert_eq!(
-        home_title(&mut line, &mut cut, &cmd, 42, title, |_| panic!(
+        home_title(&mut line, Some(&mut cut), &cmd, 42, title, |_| panic!(
             "cached cut measured again"
         ))
         .unwrap(),
         "aé…".as_bytes()
     );
     let mut measures = 0;
-    home_title(&mut line, &mut cut, &cmd, 43, title, |z| {
+    home_title(&mut line, Some(&mut cut), &cmd, 43, title, |z| {
         measures += 1;
         width(z)
     })
@@ -69,7 +74,7 @@ fn check_cut() {
     assert!(measures > 0);
     cmd.rect.w = title.len() as i16;
     assert_eq!(
-        home_title(&mut line, &mut cut, &cmd, 42, title, width).unwrap(),
+        home_title(&mut line, Some(&mut cut), &cmd, 42, title, width).unwrap(),
         title
     );
     assert_eq!(cut.text_len, 0);

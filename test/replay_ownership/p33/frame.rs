@@ -260,6 +260,18 @@ mod ui_plan {
         true
     }
 }
+// No SD font is installed in the replay fixture.
+mod font_sd {
+    pub struct Control;
+    pub fn control(_: *const ()) -> Control {
+        Control
+    }
+    impl Control {
+        pub fn face(&self, _: i32) -> Option<()> {
+            None
+        }
+    }
+}
 mod app {
     use crate::{event, world};
     pub struct App {
@@ -316,7 +328,14 @@ mod app {
             })
         }
     }
+    pub struct FontOwner;
+    impl FontOwner {
+        pub fn get(&self) -> *const () {
+            core::ptr::null()
+        }
+    }
     pub struct Resources {
+        pub font_owner: FontOwner,
         pub popup_facts: unsafe extern "C" fn(*mut popup::Facts),
         pub refresh: unsafe extern "C" fn(u8),
     }

@@ -753,7 +753,9 @@ def resident_headers(im, routes, names, linked, continuation, record, mode):
         for index, ns in enumerate(labels):
             record(f"{prefix}/text-{index}", "render", [*path[:-1], *ns])
         if "Home" in screen:
-            fitter = im.one("xp_ui::header::passive::home_title::<")
+            # The measured slice adapter can link as a separate closure under the fitter.
+            fitter, = (name for name in im.frame
+                       if name.startswith("xp_ui::header::passive::home_title::<") and name.endswith(">"))
             linked(head, fitter)
             fit = [head, *list_frame.deepest(fitter, width, im.outgoing, im.frame)]
             for index, ns in enumerate(widths):

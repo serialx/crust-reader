@@ -54,15 +54,6 @@ struct Title {
 }
 struct Native(Box<Title>);
 impl Native {
-    fn fit_counter(&mut self, measure: impl FnOnce(abi::Text, i32) -> i32) {
-        let p = &mut *self.0;
-        if p.count != 0 {
-            let counter = abi::Text::from_bytes(&p.counter[..p.count]);
-            let width = measure(counter, p.facts.label_font);
-            p.layout.page_label(&p.facts, width as i16);
-        }
-    }
-
     #[inline(never)]
     fn prepare(&mut self, theme: xp_ui::theme::Theme) -> Option<Style> {
         let p = &mut *self.0;
@@ -246,11 +237,27 @@ pub(super) struct Header {
 impl Header {
     #[inline(never)]
     unsafe fn allocate(
-        native: NonNull<Title>,
+        native: &mut Title,
+        resources: &abi::Resources,
         digits: Box<Alphabet>,
         strip: StripInk,
         style: Style,
     ) -> Option<Box<Self>> {
+        if native.count != 0 && native.layout.trailing.rect.h == 0 {
+            // A page counter contains only ASCII digits and '/'. The title probe
+            // measures their full ink extent without warming the SD pixel cache.
+            let engine = xp_core::textm::native::Engine::new(
+                crate::font_registry::xp_font_registry_provider(resources.font_owner.get()),
+            );
+            let (width, _) = engine.title_width(
+                native.facts.label_font,
+                &native.counter[..native.count],
+                0,
+                i32::MAX,
+            );
+            native.layout.page_label(&native.facts, width as i16);
+        }
+        let native = NonNull::from(native);
         // The page recorder needs the render stack while the header remains live.
         crate::app::stable_owner::allocate(|out: *mut Self| {
             out.write(Self {
@@ -606,8 +613,7 @@ unsafe fn present_page(
     let digits = Alphabet::prepare(&target, page.style.font)?;
     let strip = StripInk::new(resources, &page.style, &digits, target.glyphs.orientation)?;
     pixels.finish()?;
-    native.fit_counter(|text, font| resources.text_width(text, font, 0));
-    let mut header = Header::allocate(NonNull::from(&*native.0), digits, strip, page.style)?;
+    let mut header = Header::allocate(&mut native.0, resources, digits, strip, page.style)?;
     header.freeze_title(leaves, &scratch, resources)?;
     let mut frame = Frame {
         leaves,
@@ -697,9 +703,7 @@ impl ResultPage {
         let digits = Alphabet::prepare(target, self.style.font)?;
         let strip = StripInk::new(resources, &self.style, &digits, target.glyphs.orientation)?;
         pixels.finish()?;
-        self.native
-            .fit_counter(|text, font| resources.text_width(text, font, 0));
-        let mut h = Header::allocate(NonNull::from(&*self.native.0), digits, strip, self.style)?;
+        let mut h = Header::allocate(&mut self.native.0, resources, digits, strip, self.style)?;
         h.freeze_title(leaves, scratch, resources)?;
         h.percent = self.sample.percent;
         h.charging = self.sample.charging;

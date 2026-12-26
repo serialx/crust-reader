@@ -599,8 +599,9 @@ of that copy. It reads the ESP-IDF source that the image was built from, binds
 each call through a driver table by its field name and charges the deepest chip
 function. The file open before the copy is deeper than the copy. The error line of
 ESP-IDF for a failed allocation would be deeper still, so
-[FontShaping.cpp](../../src/FontShaping.cpp) returns before the mapping when no
-small heap block is free. A premise checks that line.
+[Device::map](../../rust/crates/xp-ffi/src/font_shape/device.rs) returns before
+opening the file when the largest free internal block is smaller than 256 bytes.
+The audit checks that guard and the native call to FlashBlobCache.
 
 A frozen page record (`gray::prepare`) answers glyph requests from memory and
 refuses a text that needs a font file. Below it the walk leaves out font

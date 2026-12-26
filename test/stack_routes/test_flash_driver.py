@@ -57,8 +57,8 @@ class FlashDriver(unittest.TestCase):
                 (Path(root) / path).parent.mkdir(parents=True, exist_ok=True)
                 (Path(root) / path).write_text((flash.ROOT / path).read_text())
             flash.Driver({}, {}, {}, Path(root))
-            source = Path(root) / "src/FontShaping.cpp"
-            source.write_text(source.read_text().replace("< 256) return nullptr", "< 0) return nullptr"))
+            source = Path(root) / "rust/crates/xp-ffi/src/font_shape/device.rs"
+            source.write_text(source.read_text().replace("Self::largest_block() < 256", "Self::largest_block() < 0"))
             with self.assertRaisesRegex(ConfigError, "Review the flash driver premise"):
                 flash.Driver({}, {}, {}, Path(root))
 

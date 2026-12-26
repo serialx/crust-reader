@@ -1,5 +1,16 @@
 #include <xp_sleep_sync.h>
 
+#include <cstdlib>
+
+// fd624d61d:test/cmake/xp_ffi_host.cpp:280,291. Pulled in by the old
+// archive's Settings and Wi-Fi objects, unused by the plugin fixture.
+struct XpWifiMutex {
+  void* (*create)(void);
+  void (*destroy)(void*);
+};
+extern "C" __attribute__((weak)) const XpWifiMutex XP_WIFI_MUTEX = {};
+extern "C" __attribute__((weak)) size_t xp_settings_folders_sort(void*) { std::abort(); }
+
 // fd624d61d:rust/crates/xp-ffi/include/xp_sync_exchange.h:45-65.
 // The plugin service never opens the exchange or its HTTP transport.
 struct XpExtensionHttp;

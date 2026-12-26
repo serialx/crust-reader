@@ -17,6 +17,7 @@ pub(crate) struct Tokens {
     pub radius: u8,
     pub selection: u8,
     pub bold: bool,
+    pub control_radius: u8,
 }
 
 // SAFETY: xp_theme_tokens.h accepts every body line height. The caller gets

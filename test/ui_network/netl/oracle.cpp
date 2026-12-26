@@ -32,6 +32,11 @@ struct UITheme {
   int kind;
   const Metrics& getMetrics() const { return m; }
   uint8_t homeThemeKind() const { return kind; }
+  static fui::Rect getContentArea(const GfxRenderer& g) {
+    int t, r, b, l;
+    g.getOrientedViewableTRBL(&t, &r, &b, &l);
+    return {int16_t(l), int16_t(t), int16_t(g.w - l - r), int16_t(g.h - t - b)};
+  }
   fui::Rect getScreenSafeArea(const GfxRenderer& g, bool header, bool footer) const {
     if (!header || footer) std::abort();
     return {11, 29, int16_t(g.w - 35), int16_t(g.h - 73)};

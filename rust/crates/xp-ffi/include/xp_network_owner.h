@@ -22,8 +22,10 @@ typedef enum {
 } XpWifiDiagnostic;
 typedef struct {
   void (*resource_lock)(void*, uint8_t acquire);
-  // Device, fonts, language and installed theme kind. Rust supplies the shape.
+#ifndef ARDUINO
+  // Host observers inject a screen without a device renderer.
   void (*screen_facts)(void*, XpUiWifiLayout*);
+#endif
   int32_t (*read_mac)(uint8_t out[6]);
   void (*station_mode)(void);
   void (*disconnect)(void);

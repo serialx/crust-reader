@@ -131,7 +131,8 @@ import xp_servers_format # Visit and file locks, borrowed rows and settings, dia
 import xp_servers_init_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_lock_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_resave_failed # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import XP_CATALOG_PHYSICAL # Catalog shell: theme layout and tokens, search button and margins, radio and heap facts, transfer storage, Home gesture, buffered header and page icon paint, clip and QR modules. No Rust targets.
+import xp_native_network_screen # Current device and themed bounds, body font and live display facts for catalog and Wi-Fi.
+import XP_CATALOG_PHYSICAL # Catalog shell: header offset, radio and heap facts, transfer storage, Home gesture, buffered header and page icon paint, clip and QR modules. No Rust targets.
 import xp_native_button_back # Loop-task edge gesture. Retains the touch duration override.
 import xp_native_button_confirm # Board-specific Power to Confirm probe without polling.
 import xp_native_button_duration # Current Home-aware held duration from the mapped input owner.

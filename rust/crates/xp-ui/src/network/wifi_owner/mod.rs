@@ -69,9 +69,12 @@ pub unsafe trait Host {
         data: &super::wifi_physical::PaintData,
     );
     fn object(&self) -> *mut c_void;
+    #[cfg(target_os = "none")]
+    fn screen_facts(&self) -> wifi_view::Layout;
+    #[cfg(not(target_os = "none"))]
     fn screen_facts(&self) -> wifi_view::Layout {
         let mut out = core::mem::MaybeUninit::uninit();
-        // SAFETY: The device supplies an initialized layout and its installed kind.
+        // SAFETY: The host fixture supplies an initialized layout and installed kind.
         let mut layout = unsafe {
             (self.physical().screen_facts)(self.object(), out.as_mut_ptr());
             out.assume_init()

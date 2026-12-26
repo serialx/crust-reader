@@ -11,40 +11,31 @@ from net1.check import APP, ROOT, SDK, FIELDS, definition, metrics
 
 
 def candidate(work):
-    src = ROOT / 'src/activities'
-    cat = (src / 'CatalogPhysical.cpp').read_text()
-    wifi = (src / 'network/WifiSelectionPhysical.cpp').read_text()
-    table = cat[cat.index('[](XpUiCatalogLayout* layout,'):cat.index('[](uint8_t query)')]
-    tokens, offset, _ = table.split(',\n')
-    live = '\n'.join([
-        definition(cat, 'uint8_t fillLayout('),
-        'struct WifiPhysical { static void screenFacts(void*, XpUiWifiLayout*); };',
-        definition(wifi, 'void WifiPhysical::screenFacts('),
-        'auto tokens = ' + tokens + ';',
-        'auto offset = ' + offset + ';',
-    ])
-    (work / 'candidate.inc').write_text(live + """
-extern "C" uint8_t sampleNative(XpUiCatalogLayout* c, XpUiWifiLayout* w,
-                                 uint8_t page, bool notice, int16_t line, int16_t* minimum, int16_t* shift) {
-  WifiPhysical::screenFacts(nullptr,w);
-  const auto kind = fillLayout(c,page,notice);
-  tokens(c,line);
-  *minimum = refreshSharedUiThemeTokens(line).minTouchSize;
-  *shift = offset();
-  return kind;
-}
-""")
-    return """
-extern "C" {
-    fn sampleNative(c: &mut Layout, w: &mut wifi_view::Layout, page: u8, notice: bool,
-                    line: i16, minimum: &mut i16, shift: &mut i16) -> u8;
-}
-fn sample(c: &mut Layout,w: &mut wifi_view::Layout,page: u8,notice: bool,line: i16)->(u8,i16,i16){
-    let (mut minimum,mut shift)=(0,0);
-    // SAFETY: The same exclusive layout loans as the frozen pair.
-    let kind=unsafe {sampleNative(c,w,page,notice,line,&mut minimum,&mut shift)};
-    (kind,minimum,shift)
-}
+    cat = (ROOT / 'src/activities/CatalogPhysical.cpp').read_text()
+    leaf = (ROOT / 'src/components/UIThemeTokens.cpp').read_text()
+    offset = cat.split('[]() -> int16_t { return ', 1)[1].split('; }', 1)[0]
+    (work / 'candidate.inc').write_text('\n'.join([
+        '#include <xp_catalog_physical.h>', '#include <xp_theme_tokens.h>',
+        definition(cat, 'extern "C" XpNetworkScreen xp_native_network_screen('),
+        definition(leaf, 'extern "C" XpThemeTokens xp_native_theme_tokens('),
+        'extern "C" int16_t offset() { return ' + offset + '; }',
+    ]))
+    return f"""
+#[path = "{APP / 'theme_tokens.rs'}"]
+mod theme_tokens;
+#[path = "{APP / 'network_layout.rs'}"]
+mod network_layout;
+extern "C" {{
+    fn offset() -> i16;
+}}
+fn sample(c: &mut Layout, w: &mut wifi_view::Layout, page: u8, notice: bool, line: i16) -> (u8, i16, i16) {{
+    network_layout::wifi(w);
+    let kind = network_layout::catalog(c, page, notice);
+    network_layout::controls(c, line);
+    let minimum = theme_tokens::refresh(line).min_touch_size;
+    // SAFETY: The fixture has already selected this board.
+    (kind, minimum, unsafe {{ offset() }})
+}}
 """
 
 

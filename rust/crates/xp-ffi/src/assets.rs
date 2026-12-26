@@ -281,6 +281,32 @@ pub unsafe extern "C" fn xp_assets_image_failed(path: *const u8, len: usize) -> 
     }
     unsafe { (&*IMAGE_STATE.0.get()).failed(slice::from_raw_parts(path, len)) }
 }
+
+/// # Safety
+/// The non-Arduino Epub.cpp extraction oracle lends GifLimitedWriter's
+/// remaining budget and its Print output for one synchronous write.
+#[cfg(not(target_os = "none"))]
+#[no_mangle]
+pub unsafe extern "C" fn xp_assets_limited_write(
+    remaining: *mut usize,
+    data: *const u8,
+    len: usize,
+    context: *mut c_void,
+    write: unsafe extern "C" fn(*mut c_void, *const u8, usize) -> usize,
+) -> usize {
+    // SAFETY: the writer lends its exclusive budget for this call.
+    let Some(remaining) = (unsafe { remaining.as_mut() }) else {
+        return 0;
+    };
+    if len > *remaining || (data.is_null() && len != 0) {
+        return 0;
+    }
+    // SAFETY: the caller owns the input bytes and the disjoint Print sink.
+    let written = unsafe { write(context, data, len) };
+    *remaining = remaining.wrapping_sub(written);
+    written
+}
+
 #[cfg(feature = "strip-spike")]
 static STRIP_SPIKE: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 #[cfg(feature = "strip-spike")]

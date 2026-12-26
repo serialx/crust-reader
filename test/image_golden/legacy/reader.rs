@@ -1,13 +1,29 @@
 // SAFETY(unsafe_code): the reader oracle supplies initialized paths and exclusively borrowed target planes.
 use super::*;
 
+#[repr(C)]
+struct Probe {
+    format: u32,
+    width: u16,
+    height: u16,
+}
+
 // Host oracle enters the same Physical::decode implementation as the reader.
 #[no_mangle]
 unsafe extern "C" fn xp_page_image_test_decode(
     target: *const Target,
-    image: *const Image,
+    image: &Image,
     cache: *const u8,
+    probe: Option<&mut Probe>,
 ) -> u8 {
+    if let Some(out) = probe {
+        // SAFETY: Oracle.cpp lends a terminated path with path_len bytes before the NUL.
+        let path = slice::from_raw_parts(image.path, image.path_len);
+        out.format = decode::format(path).map_or(0, |kind| kind as u32 + 1);
+        return dimensions(path, &mut out.width, &mut out.height);
+    }
+    // SAFETY: the render case supplies a live target and cache string.
+
     let mut file = core::pin::pin!(File {
         storage: FileStorage {
             words: [MaybeUninit::uninit(); if size_of::<usize>() == 4 { 3 } else { 8 }]
@@ -32,18 +48,4 @@ unsafe extern "C" fn xp_page_image_test_decode(
         Some(false) => 1,
         Some(true) => 2,
     }
-}
-
-#[no_mangle]
-unsafe extern "C" fn xp_page_image_test_dimensions(
-    path: *const u8,
-    length: usize,
-    format: &mut u32,
-    width: &mut u16,
-    height: &mut u16,
-) -> u8 {
-    // SAFETY: the host supplies a terminated file name for both queries.
-    let path = slice::from_raw_parts(path, length);
-    *format = decode::format(path).map_or(0, |kind| kind as u32 + 1);
-    dimensions(path, width, height)
 }

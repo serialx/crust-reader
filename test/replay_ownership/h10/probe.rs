@@ -1,4 +1,11 @@
+extern crate self as reader;
+#[allow(dead_code)]
+#[path = "../../../rust/crates/xp-ui/src/battery.rs"]
+mod battery;
 mod chrome;
+#[allow(dead_code)]
+#[path = "../../../rust/crates/xp-ui/src/reader/status.rs"]
+mod status;
 use chrome::{Cut, Header, Hints, Layout, Metrics, Preview, Sample};
 use std::cell::RefCell;
 
@@ -107,7 +114,16 @@ enum Failure {
 }
 
 fn caption(p: &Preview, events: &RefCell<String>) {
-    let (x, y) = p.caption();
+    let l = p.layout;
+    let mut facts = status::Facts {
+        screen_width: l.screen.0,
+        screen_height: l.screen.1,
+        status_height: l.status,
+        ..Default::default()
+    };
+    let (x, y) = battery::preview(&mut facts, l.hints, l.caption_width);
+    assert_eq!((i32::from(x), i32::from(y)), p.caption());
+    assert_eq!(facts.screen_height, p.height());
     println!("caption STR_PREVIEW {x} {y}");
     events.borrow_mut().push('C');
 }

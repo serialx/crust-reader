@@ -590,11 +590,8 @@ rustslot KeptDelete.OwnedPresentation.rows xp_delete_kept_rows # Rebuild the kep
 rustslot KeptDelete.OwnedPresentation.destroy xp_delete_kept_destroy # Free the kept delete question and its title once, after the last reference.
 import xp_native_list_map_labels # Put four footer labels into the order of the buttons. The texts stay with the caller.
 import xp_native_text_preview # Lay out the preview of the reader font in the storage of the text settings, under the render lock.
-import xp_native_preview_layout # Place the caption and the status bar preview for one recording. The sample stays with the caller.
+import xp_native_preview_hints # Read the installed height of the hint strip under the render lock.
 import xp_native_preview_sample # Read battery and clock once for the status bar preview, after the installation.
-owned xp_native_preview_layout xp_font_registry_provider font_registry # Measure the caption with the registered interface font.
-owned xp_native_preview_layout xp_i18n_get i18n # Translate the caption of the preview.
-owned xp_native_preview_layout xp_native_width textm # Measure the caption to center it.
 owned xp_native_preview_sample xp_hal_clock_format clock # Write the clock text into the sample of the caller.
 owned xp_native_preview_sample xp_hal_clock_read clock # Read the clock once for the preview.
 owned xp_native_preview_sample xp_hal_power_battery power # Read the battery once for the preview.

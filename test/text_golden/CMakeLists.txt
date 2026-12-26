@@ -89,7 +89,7 @@ add_test(NAME BootSplashPixels COMMAND BootSplashPixels)
 
 # The last native recorder of lists and simple screens, kept as the pixel oracle of the Rust screens.
 set(RECORDER ${REPO_ROOT}/test/replay_ownership/reference/recorder)
-add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/caption_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/list_leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/side_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/caption_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/list_leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
   ${CMAKE_CURRENT_BINARY_DIR}/presentation_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/simple_owners.inc ${CMAKE_CURRENT_BINARY_DIR}/app_keyboard.inc ${CMAKE_CURRENT_BINARY_DIR}/splash_owner.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clock_methods.py ${REPO_ROOT}
           ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
@@ -136,6 +136,14 @@ add_custom_command(OUTPUT ${CAPTION_HOST}
 add_custom_target(CaptionHost DEPENDS ${CAPTION_HOST})
 add_dependencies(ThemeTextPixels CaptionHost)
 target_link_libraries(ThemeTextPixels PRIVATE xp_ffi_host TextBoardProfiles ${CAPTION_HOST})
+set(SIDE_HOST ${CMAKE_CURRENT_BINARY_DIR}/side_pixels)
+add_custom_command(OUTPUT ${SIDE_HOST}
+  COMMAND ${XP_FFI_RUSTC} --edition 2021 -O ${CMAKE_CURRENT_SOURCE_DIR}/side_pixels.rs -o ${SIDE_HOST}
+  WORKING_DIRECTORY ${REPO_ROOT}/rust
+  DEPENDS side_pixels.rs ${UI_SRC}/theme.rs ${UI_SRC}/side.rs ${UI_SRC}/scene.rs)
+add_custom_target(SideHost DEPENDS ${SIDE_HOST})
+add_dependencies(ThemeTextPixels SideHost)
+add_test(NAME RustSidePixels COMMAND ${SIDE_HOST} $<TARGET_FILE:ThemeTextPixels>)
 add_test(NAME RustCaptionPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/caption_pixels.py
   $<TARGET_FILE:ThemeTextPixels> rust-captions)
 add_test(NAME ThemeTextPixels COMMAND ThemeTextPixels)

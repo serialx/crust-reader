@@ -20,6 +20,11 @@ use xp_ui::{
 pub(super) use super::abi::DialogInterval as Interval;
 pub(super) use super::abi::DialogLaunch as Launch;
 extern "C" {
+    #[cfg(any(
+        not(target_os = "none"),
+        not(feature = "band-only"),
+        feature = "simple-band-compare"
+    ))]
     fn xp_dialog_footer(clip: Rect, labels: *const abi::Text);
     pub(super) fn xp_dialog_log(name: *const u8, event: u8, bytes: u32);
     #[cfg(any(feature = "app-test", test))]
@@ -278,7 +283,23 @@ unsafe impl Host for NativeHost {
             Label::Translation(id) => unsafe { self.app.resources.translate(id) },
             Label::Literal(text) => native_text(text),
         });
-        unsafe { xp_dialog_footer(clip, labels.as_ptr()) };
+        #[cfg(not(any(
+            not(target_os = "none"),
+            not(feature = "band-only"),
+            feature = "simple-band-compare"
+        )))]
+        // SAFETY: the render token pins the translated labels and the current target.
+        unsafe {
+            super::hints::paint(self.app.resources, &labels, Some(clip))
+        };
+        #[cfg(any(
+            not(target_os = "none"),
+            not(feature = "band-only"),
+            feature = "simple-band-compare"
+        ))]
+        unsafe {
+            xp_dialog_footer(clip, labels.as_ptr())
+        };
     }
     fn refresh(&self, refresh: Refresh) {
         unsafe { (self.app.resources.refresh)(refresh as u8) };
@@ -689,21 +710,6 @@ pub(super) mod replay {
     }
 
     pub(in crate::app) mod frame;
-
-    /// Compatibility for SimpleScreenPresentation.cpp's heading branch.
-    ///
-    /// # Safety
-    /// Same render token, label lifetime and single-owner contract as viewer.
-    #[cfg(not(test))]
-    #[no_mangle]
-    pub unsafe extern "C" fn xp_app_confirmation_frame(
-        heading: *const u8,
-        body: *const u8,
-        selected: u8,
-    ) -> *mut core::ffi::c_void {
-        // SAFETY: the native adapter forwards the same two labels under the lock.
-        unsafe { frame::viewer(heading, body, selected) }
-    }
 
     /// # Safety
     /// Four terminated labels and facts live through the call. The disjoint

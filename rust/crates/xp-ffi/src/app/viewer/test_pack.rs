@@ -1,7 +1,7 @@
 //! Pages for the comparison with the former native viewer in test/viewer_page.
-use super::{sleep_art, viewer_page as page, Box};
+use super::{sleep_art, viewer_page as page};
 use crate::bitmap::{Hal, Reader};
-use core::{ffi::c_void, ptr};
+use core::ffi::c_void;
 #[path = "pack.rs"]
 mod pack;
 
@@ -15,7 +15,7 @@ unsafe extern "C" fn xp_test_viewer_pack(
     dither: bool,
     inverted: bool,
     shortage: &mut bool,
-) -> *mut c_void {
+) -> page::tests::Fixture {
     let mut open = pack::Open {
         reader,
         file: Hal::new(file),
@@ -29,10 +29,10 @@ unsafe extern "C" fn xp_test_viewer_pack(
         inverted,
         &mut pack::Heap,
     ) {
-        Ok(page) => Box::into_raw(page).cast(),
+        Ok(page) => Some(page).into(),
         Err(memory) => {
             *shortage = memory;
-            ptr::null_mut()
+            None.into()
         }
     }
 }

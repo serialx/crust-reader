@@ -1,4 +1,4 @@
-// SAFETY(unsafe_code): ViewerHints lends a pair of native scratch bands and a page owned by the current renderer.
+// SAFETY(unsafe_code): The viewer lends a pair of native scratch bands and a page owned by the current renderer.
 //! The renderer draws the theme over one strip at a time. Keep only the
 //! trailing bytes of each row and refuse any paint outside that area.
 use super::{GlyphTarget, Page, EDGE};
@@ -23,9 +23,9 @@ fn save(before: &[u8], painted: &[u8], edge: &mut [u8], stride: usize) -> bool {
 }
 
 /// # Safety
-/// ViewerHints holds the render lock, lending a unique page and two adjacent
+/// The viewer holds the render lock, lending a unique page and two adjacent
 /// scratch bands. Only the first band is painted between calls.
-pub(super) unsafe fn next(page: &mut Page, band: &mut GlyphTarget, pass: u8) -> bool {
+pub(in crate::app) unsafe fn next(page: &mut Page, band: &mut GlyphTarget, pass: u8) -> bool {
     if band.height != i32::from(page.panel_rows)
         || band.stride < EDGE as i32
         || band.stride > i32::MAX / (2 * ROWS as i32)

@@ -258,7 +258,7 @@ def continuations(root, outgoing, terminal, size, symbols, upload=None, edge_tai
                 # read clears popupsDeferred (ListBandPresentation.cpp: deliver, prepare).
                 # app/scene/shown.rs prepares its frame in the same way, and layers.rs: read
                 # clears the mark of the Rust frame before it restores the popups.
-                if uploaded and child in ("ListBandPresentation::restorePopups()", list_frame.RESTORE):
+                if uploaded and child in ("ListBandPresentation::restorePopups()", viewer_page.VISIT + "restore", list_frame.RESTORE):
                     continue
                 # Only the exact recorder edge can use a command-specific bound.
                 if edge_tails and (n, child) in edge_tails:
@@ -671,10 +671,11 @@ def qualify(out, prefix, native=False, in_memory=False):
         dictionary.check_slots(slots)
         toolbar.check_sources()
         toolbar.check_slots(slots)
-        viewer_page.check_slots(slots)
+        viewer_page.check_slots(slots, composed="xp_viewer_paint" in frames)
     # A stored visitor is an argument of its caller's replay, not an owner to
     # dispatch. Its frames count inside the owner's chain, checked below.
     symbols = {name for kind, group in slots.items() if kind != USE for name in group.values()}
+    composed = "xp_viewer_paint" in frames
     joined = not native and bool(set(owners.JOINED.values()) & frames.keys())
     if joined:
         owners.check_joined_slots(slots)
@@ -730,8 +731,8 @@ def qualify(out, prefix, native=False, in_memory=False):
         receipts["DictionaryPage"] = shown.evidence
         receipts["Toolbar"] = toolbar.evidence(functions, blocks, (work / "firmware.elf").read_bytes())
     if joined:
-        frozen_band = one("ListBandPresentation::Frozen::band(")
-        frozen_release = one("ListBandPresentation::releaseDetachedRows(", "#1}::_FUN(void*)")
+        frozen_band = page.native.band if composed else one("ListBandPresentation::Frozen::band(")
+        frozen_release = page.native.release if composed else one("ListBandPresentation::releaseDetachedRows(", "#1}::_FUN(void*)")
         for caller, group in sites.items():
             for site in group:
                 if site["mode"] == "option":
@@ -913,8 +914,8 @@ def qualify(out, prefix, native=False, in_memory=False):
 
         # The popup can read the captured parent again during upload. The
         # capture and preparation frames have returned by the time it does so.
-        list_feed = one("ListBandPresentation::feed(")
-        paint_rows = one("ListBandPresentation::paintRows(")
+        list_feed = "xp_viewer_composed_feed" if composed else one("ListBandPresentation::feed(")
+        paint_rows = page.raster if composed else one("ListBandPresentation::paintRows(")
         native_refresh = one(anon + "refreshPopup(")
         underlay = popups.PAINT
         for target in (popups.FAST, native_refresh):
@@ -963,11 +964,11 @@ def qualify(out, prefix, native=False, in_memory=False):
 
     # During a live visit the visitor runs below the replay frame. Its paint
     # callback can be called by either the first strip or the resident upload.
-    list_delivery = one("ListBandPresentation::deliver(")
+    list_delivery = page.native.deliver if composed else one("ListBandPresentation::deliver(")
     # Only a native screen of release 3 calls the generic delivery.
     require(native or not any(n.startswith("PresentationSource::deliver(") for n in frames), "Review a native delivery of rows")
     rows_delivery = one("PresentationSource::deliver(") if native else None
-    record = one("ListBandPresentation::recordList(", "unsigned char const*, unsigned int)")
+    record = viewer_page.COMPOSED + "resource" if composed else one("ListBandPresentation::recordList(", "unsigned char const*, unsigned int)")
     freeze = {}
     prepare = "xp_native_simple_band_prepare" if native else "xp_native_viewer_prepare"
     bind("xp_ui_plan_scene", record, "ui_plan.rs:1575" if joined else "ui_plan.rs:1556")
@@ -983,7 +984,10 @@ def qualify(out, prefix, native=False, in_memory=False):
         arms = {}
     else:
         arms = {}
-        if viewer.SLOT in slots[REPLAY]:
+        if composed:
+            freeze[viewer.UNDERLAY] = record
+            freeze[viewer_page.ERROR] = viewer_page.SCENE + "resource"
+        elif viewer.SLOT in slots[REPLAY]:
             # The base below a viewer popup is an image or the confirmation dialog.
             arms[viewer.UNDERLAY] = {one("viewer::prepare(")}
             freeze[viewer.UNDERLAY] = one("xp_confirmation_freeze", viewer.FRAME)
@@ -997,8 +1001,9 @@ def qualify(out, prefix, native=False, in_memory=False):
         for choices in arms.values():
             require(choices <= direct[prepare], f"Missing replay arm {choices - direct[prepare]}")
         bind("xp_ui_plan_scene", splash_text.RECORD, "ui_plan.rs:1558" if joined else "ui_plan.rs:1556")
-    for callback in freeze.values():
-        bind(record, callback, "ListBandPresentation.cpp:")
+    if not composed:
+        for callback in freeze.values():
+            bind(record, callback, "ListBandPresentation.cpp:")
     walk = None
     if not native:
         walk = text_logs.Walk(functions, direct, blocks, traces, physical, data["task_logger_bytes"],
@@ -1045,8 +1050,8 @@ def qualify(out, prefix, native=False, in_memory=False):
     encode = screenshot + "encode"
     file = one("ScreenshotUtil::withFile(")
     raster = one("ResidentImageFrame::raster(")
-    paint = one(f"ListBandPresentation::{'lendRows' if native else 'deliver'}(", "::_FUN(void*, unsigned char*, int, int)")
-    popup_action = one("ListBandPresentation::popup(void*")
+    paint = page.native.paint if composed else one(f"ListBandPresentation::{'lendRows' if native else 'deliver'}(", "::_FUN(void*, unsigned char*, int, int)")
+    popup_action = page.list_action if composed else one("ListBandPresentation::popup(void*")
     handlers = defaultdict(set)
 
     def callback(a, b, source):
@@ -1057,8 +1062,8 @@ def qualify(out, prefix, native=False, in_memory=False):
         def edge(group, a, b, source):
             joined_edges[group][a].add(bind(a, b, source))
 
-        stamp = one("ListBandPresentation::stamp(")
-        validate = one("ListBandPresentation::recordList(", "::_FUN(void*, unsigned long, unsigned long)")
+        stamp = record if composed else one("ListBandPresentation::stamp(")
+        validate = viewer_page.COMPOSED + "valid" if composed else one("ListBandPresentation::recordList(", "::_FUN(void*, unsigned long, unsigned long)")
         # The live Home and its sleep copy record the same artwork.
         services = home_services(functions, work)
         art, own_leaf = app + "home::bands::art::record", app + "scene::list::leaves::draw"
@@ -1086,7 +1091,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         dialogs.bind(edge, page and copies.lent(reader.ROWS))
         picker.bind(edge, refresh[0])
         bars = toolbar.Routes(functions, direct, traces, one, bind, reader.leaves(work),
-                              one("ListBandPresentation::releaseDetachedRows("), reader.ROWS, reader.ROW_SLOTS,
+                              page.native.detach if composed else one("ListBandPresentation::releaseDetachedRows("), reader.ROWS, reader.ROW_SLOTS,
                               visitors.values(), blocks)
 
     if viewer.UNDERLAY in freeze:
@@ -1096,20 +1101,43 @@ def qualify(out, prefix, native=False, in_memory=False):
             viewer_edges[caller].add(target)
         viewer.check(direct, traces, viewer_edges)
         viewer.private(blocks)
-        viewer_bridge, = arms[viewer.UNDERLAY]
         viewer_unused = viewer.packed(direct, viewer_edges)
-        edge(viewer.UNDERLAY, paint_rows, "xp_viewer_page_logical", "ListBandPresentation.cpp:217")
-        for painter in [n for n in frames if n.startswith("xp_confirmation_freeze")
-                        and n.endswith("::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")]:
-            edge(viewer.UNDERLAY, stamp, painter, "ListBandPresentation.cpp:44")
-        require(joined_edges[viewer.UNDERLAY][stamp], "Missing confirmation footer painter")
-        if page:
-            # viewer/device/diagnostic.rs lends its two callbacks for one record.
-            scene_valid = one(scene, "::_FUN(void*, unsigned long, unsigned long)")
-            edge(viewer_page.ERROR, "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
-            edge(viewer_page.ERROR, validate, scene_valid, "ListBandPresentation.cpp:162")
-            edge(viewer_page.ERROR, scene_valid, viewer_page.SCENE + "valid", "ViewerBands.cpp:54")
-            edge(viewer_page.ERROR, stamp, viewer_page.SCENE + "resource", "ListBandPresentation.cpp:44")
+        if composed:
+            viewer_bridge = None
+            for group in (viewer.UNDERLAY, viewer_page.ERROR):
+                edge(group, "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
+                # The confirmation validates and records its four borrowed labels
+                # directly. Only a diagnostic lends the two Paint callbacks.
+                if group == viewer.UNDERLAY:
+                    continue
+                check = "valid"
+                if traces[validate]:
+                    edge(group, validate, viewer_page.SCENE + check, "composed.rs:")
+                else:
+                    # LLVM can outline the call through Paint.resource_valid.
+                    site, = direct[validate]
+                    require(site.startswith("OUTLINED_FUNCTION_") and re.search(
+                        r"\blw\s+a0,0\(a0\)\n\w+:\s+\w+\s+jalr\s+a3", blocks[site])
+                        and re.search(r"\blw\s+a3,12\(a0\)", blocks[validate]),
+                        "Changed viewer validation call")
+                    pc, = [pc for pc, _, _ in traces[site]]
+                    proof.append(dict(caller=site, target=viewer_page.SCENE + check, source="composed.rs:", pcs=[pc]))
+                    joined_edges[group][site].add(viewer_page.SCENE + check)
+                edge(group, stamp, freeze[group], "composed.rs:")
+        else:
+            viewer_bridge, = arms[viewer.UNDERLAY]
+            edge(viewer.UNDERLAY, paint_rows, "xp_viewer_page_logical", "ListBandPresentation.cpp:217")
+            for painter in [n for n in frames if n.startswith("xp_confirmation_freeze")
+                            and n.endswith("::_FUN(void*, XpGlyphTarget const*, XpUiCommand const*, XpUiRect)")]:
+                edge(viewer.UNDERLAY, stamp, painter, "ListBandPresentation.cpp:44")
+            require(joined_edges[viewer.UNDERLAY][stamp], "Missing confirmation footer painter")
+            if page:
+                # viewer/device/diagnostic.rs lends its two callbacks for one record.
+                scene_valid = one(scene, "::_FUN(void*, unsigned long, unsigned long)")
+                edge(viewer_page.ERROR, "xp_ui_plan_scene", validate, "ui_plan.rs:1558")
+                edge(viewer_page.ERROR, validate, scene_valid, "ListBandPresentation.cpp:162")
+                edge(viewer_page.ERROR, scene_valid, viewer_page.SCENE + "valid", "ViewerBands.cpp:54")
+                edge(viewer_page.ERROR, stamp, viewer_page.SCENE + "resource", "ListBandPresentation.cpp:44")
     callback(visit, file, "app/screenshot.rs:")
     callback(file, encode, "ScreenshotUtil.cpp:")
     callback(encode, one("ScreenshotUtil::paint("), "app/screenshot.rs:194")
@@ -1151,7 +1179,7 @@ def qualify(out, prefix, native=False, in_memory=False):
     clean = to(render_operation, cleanup)
     clean = dict(zip(clean, clean[1:]))
     for visitor in visitors.values():
-        bind(list_delivery, visitor, "ListBandPresentation.cpp:119" if not native else "ListBandPresentation.cpp:419")
+        bind(list_delivery, visitor, "composed.rs:" if composed else "ListBandPresentation.cpp:119" if not native else "ListBandPresentation.cpp:419")
         if rows_delivery:
             bind(rows_delivery, visitor, "PresentationSource.h:133")
         if visitor.startswith("ScreenshotUtil::"):
@@ -1170,7 +1198,9 @@ def qualify(out, prefix, native=False, in_memory=False):
         callback(popups.DIALOG_PAINT, one("ReaderOptionAccess::" + target), "option_popup")
     callback(popups.DIALOG_PAINT, one("rustAppResources(", "{lambda(XpAppTheme*, XpUiUtilityFacts*)#1}::_FUN(XpAppTheme*, XpUiUtilityFacts*)"),
              "option_popup/saved.rs:")
-    items = {popups.LABELS: popups.LAYER_ITEMS, popups.RECORD_LIST: popups.LIST_ITEM}
+    frame_capture = viewer_page.FRAME_BODY + "capture" if composed else popups.RECORD_LIST
+    item = frame_capture + "::{closure#0}" if composed else popups.LIST_ITEM
+    items = {popups.LABELS: popups.LAYER_ITEMS, frame_capture: item}
     list_uploads = {}
     if rust_lists:
         items[list_frame.RECORD] = list_frame.ITEM
@@ -1268,7 +1298,7 @@ def qualify(out, prefix, native=False, in_memory=False):
                 if group == "Splash" and not native:
                     return {splash_text.RECORD}
                 return {record} | joined_edges[recorder][n]
-            if n == record:
+            if n == record and not composed:
                 return {freeze[recorder]} if recorder in freeze else set(freeze.values())
 
             if native and group == "Message" and n.startswith("freezeListLeaf("):
@@ -1276,6 +1306,14 @@ def qualify(out, prefix, native=False, in_memory=False):
             children = direct[n] | handlers[n] | joined_edges[recorder][n]
             if recorder == viewer.UNDERLAY:
                 children -= viewer_unused.get(n, set())
+            if composed and group == "ViewerWhite":
+                # rows.rs::white has popup=None and paints white, even if the
+                # synchronous visitor is also used for composed viewer rows.
+                children.discard(popup_action)
+            if composed and root == SHOWN_FEED and n == paint:
+                # shown.rs::Frame::prepare painted the first strip before
+                # installing this feed. Visit::restore took its deferred bit.
+                children.discard(page.native.restore)
             if arm:
                 children = viewer_page.outgoing(n, children, arm, page.native, page.visit if visitor else None, viewer_bridge)
                 if n == raster and visitor:
@@ -1292,8 +1330,8 @@ def qualify(out, prefix, native=False, in_memory=False):
             list_visitor = group != "Qr" and not (native and group == "Splash")
             if n == list_delivery and visitor and list_visitor:
                 # A live visit defers restore until the visitor asks for pixels.
-                children.discard("ListBandPresentation::restorePopups()")
-                children.discard(one("ListBandPresentation::releaseDetachedRows("))
+                children.discard(page.native.restore if composed else "ListBandPresentation::restorePopups()")
+                children.discard(page.native.detach if composed else one("ListBandPresentation::releaseDetachedRows("))
             # Only native list rows supply the popup action. The Rust rows
             # and PresentationSource::deliver both publish null in that slot.
             if group in ("Qr", "Splash", "Sleep", "Popup", *toolbar.GROUPS):
@@ -1315,6 +1353,8 @@ def qualify(out, prefix, native=False, in_memory=False):
                     continue
                 if kind == PAINT and group in list_frame.SCREENS:
                     children.add(list_frame.PAINT)
+                elif composed and kind == PAINT and group == "ViewerWhite":
+                    children.add(slots[PAINT]["ViewerWhite.PresentationRows.paint"])
                 elif kind == PAINT and group in LIST_DELIVERY:
                     children.add(paint)
                 elif kind == PAINT and (group in ("Qr", "Popup") or native and group == "Splash"):
@@ -1392,7 +1432,7 @@ def qualify(out, prefix, native=False, in_memory=False):
         # A kept list holds a copy of its options (layers.rs: Receipt::keep). The same
         # painter draws it, so it is charged like the options of a live list.
         leave = frozenset((popups.DIALOG,)) if rows == "end" else frozenset()
-        above = {(popups.RECORD_LIST, popups.RECORD_POPUP): recorded(popups.RECORD_LIST, leave)}
+        above = {(frame_capture, popups.RECORD_POPUP): recorded(frame_capture, leave)}
         above = {**above, **list_uploads}
         if kept_routes.RECORDED.get(root, (None, None))[1]:
             # A list with options on it is not kept (scene/list/memo.rs: keep). A reader list keeps a copy of them.

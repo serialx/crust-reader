@@ -56,7 +56,7 @@ pub(super) unsafe fn install(slot: &mut MaybeUninit<Passes>, image: Raw) -> Opti
     {
         return None;
     }
-    let strip = Strip::new()?;
+    let strip = Strip::reserve(usize::from(ROWS))?;
     let owner = NonNull::from(slot).cast::<Passes>();
     owner.write(Passes {
         source: DisplayPlaneSource {

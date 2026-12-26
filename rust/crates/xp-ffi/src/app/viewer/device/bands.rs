@@ -1,5 +1,4 @@
 use super::*;
-use crate::app::dialog::replay::frame;
 use application::{
     epub::{replay_labels, ActionLabels, LabelledSource},
     popup::{over_bands, Place},
@@ -7,19 +6,14 @@ use application::{
 use composed::Composed;
 use core::mem;
 
-extern "C" {
-    /// ViewerBands.cpp. Every operation has its own operands.
-    fn xp_native_viewer_prepare(operation: usize, operands: Raw) -> bool;
-}
-
 type Use = list::Use;
 type ReplayFn = list::Replay;
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub(super) struct Loan {
-    use_rows: Use,
-    context: Raw,
-    detached: Raw,
+    pub(super) use_rows: Use,
+    pub(super) context: Raw,
+    pub(super) detached: Raw,
     repeat: bool,
 }
 impl Loan {
@@ -71,36 +65,14 @@ pub(super) struct Record {
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub(super) struct Popup {
-    message: *const u8,
-    progress: i16,
-    kind: u8,
-}
-#[repr(usize)]
-pub(super) enum Prepare {
-    Capture,
-    Compose,
-    Lend,
-    Show,
-    Drop,
-}
-pub(super) unsafe fn prepare(op: Prepare, args: Raw) -> bool {
-    xp_native_viewer_prepare(op as usize, args)
+    pub(super) message: *const u8,
+    pub(super) progress: i16,
+    pub(super) kind: u8,
 }
 pub(super) fn raw<T>(item: &mut T) -> Raw {
     ptr::from_mut(item).cast()
 }
-fn confirmation(path: &[u8], selection: u8) -> Option<Composed> {
-    unsafe {
-        // SAFETY: the viewer holds the render token and the basename is
-        // a suffix of the terminated path. Adopt the returned frame once.
-        let frame = frame::viewer(
-            tr(STR_SET_SLEEP_COVER_CONFIRM).data,
-            split(path).1.as_ptr(),
-            selection,
-        );
-        Composed::adopt(frame)
-    }
-}
+use super::diagnostic::confirmation;
 impl Record {
     pub(super) unsafe fn init(out: *mut Self) {
         out.write(Self {
@@ -182,7 +154,7 @@ impl Record {
         if page.generation() != r.generation || !page.hints(r.hints, true) {
             return false;
         }
-        rows::image(page.take(), loan.use_rows, loan.context, loan.detached)
+        rows::image(page.pixels, loan.use_rows, loan.context, loan.detached)
     }
 }
 pub(super) unsafe fn diagnostic(
@@ -190,7 +162,7 @@ pub(super) unsafe fn diagnostic(
     scene: &xp_ui::ffi::SceneView,
     paint: &xp_ui::ffi::Paint,
 ) -> bool {
-    let Some(frame) = Composed::scene(scene, paint) else {
+    let Some(mut frame) = Composed::scene(scene, paint) else {
         return false;
     };
     if loan.replaying() {
@@ -204,19 +176,12 @@ pub(super) unsafe fn diagnostic(
 }
 
 struct Page {
-    pixels: Raw,
+    pixels: pages::Owned,
     gray: bool,
     absolute: bool,
 }
-impl Drop for Page {
-    fn drop(&mut self) {
-        if !self.pixels.is_null() {
-            unsafe { pages::release(self.pixels) }
-        }
-    }
-}
 impl Page {
-    fn own(pixels: Raw, size: &Size) -> Self {
+    fn own(pixels: pages::Owned, size: &Size) -> Self {
         Self {
             pixels,
             gray: size.gray,
@@ -224,13 +189,10 @@ impl Page {
         }
     }
     fn generation(&self) -> u32 {
-        unsafe { pages::generation(self.pixels) }
-    }
-    fn take(&mut self) -> Raw {
-        mem::replace(&mut self.pixels, ptr::null_mut())
+        self.pixels.generation()
     }
     fn hints(&mut self, hints: u8, mono: bool) -> bool {
-        unsafe { pages::hints(self.pixels, hints, mono) }
+        pages::hints(&mut self.pixels, hints, mono)
     }
 }
 #[inline(never)]
@@ -239,12 +201,12 @@ fn load(path: &[u8], cover: bool) -> Result<Page> {
         return reopen(path);
     }
     let mut size = probe(path, cover)?;
-    let page = Page::own(pages::empty(&size)?, &size);
+    let mut page = Page::own(pages::empty(&size)?, &size);
     unsafe {
         images::viewer(
             path,
             &mut size,
-            ViewerOutput::Packed(page.pixels, pages::write),
+            ViewerOutput::Packed(page.pixels.decoder(), pages::write),
         )
         .map_err(error)?;
     }
@@ -265,7 +227,7 @@ fn reopen(path: &[u8]) -> Result<Page> {
 fn transfer(page: Option<&Page>) -> bool {
     unsafe {
         let mut slot = MaybeUninit::uninit();
-        let image = page.map_or(ptr::null_mut(), |p| p.pixels);
+        let image = page.map_or(ptr::null_mut(), |p| p.pixels.raw());
         let Some(mut panel) = passes::install(&mut slot, image) else {
             return false;
         };
@@ -337,17 +299,17 @@ impl<'a> Underlay<'a> {
             Base::Confirmation => confirmation(self.path, self.flags),
             Base::Image | Base::Cover => match load(self.path, self.base == Base::Cover) {
                 Err(Error::Shortage) => return false,
-                Err(Error::Io) => unsafe { Composed::over(ptr::null_mut()) },
+                Err(Error::Io) => Composed::over(None),
                 Ok(mut page) => {
                     if self.base == Base::Image {
                         if !page.hints(self.flags, true) {
                             return false;
                         }
                     }
-                    unsafe { Composed::over(page.take()) }
+                    Composed::over(Some(page.pixels))
                 }
             },
-            _ => unsafe { Composed::over(ptr::null_mut()) },
+            _ => Composed::over(None),
         };
         frame.is_some_and(|f| unsafe { f.lend(Some(&mut self.popups), loan) })
     }
@@ -592,7 +554,7 @@ impl Screen {
         if result == Err(Error::Shortage) {
             v.model.retry.cover = 1;
             let restored = if selection <= 1 {
-                confirmation(path, selection).is_some_and(|frame| {
+                confirmation(path, selection).is_some_and(|mut frame| {
                     let ok = unsafe { frame.show() };
                     if ok {
                         refresh(Refresh::Fast)

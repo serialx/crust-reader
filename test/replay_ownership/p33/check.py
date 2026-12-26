@@ -220,7 +220,7 @@ FRAME_FAULTS = (
     ("popups of Home with a window", "window != Window::ListOnly", "true"),
     ("a page below that is not in the pixels", "ptr::copy_nonoverlapping(pixels, out, rows * BandGeometry::current().stride);", ""),
     ("a page below that costs no budget", ".checked_sub(below)", ".checked_sub(0)"),
-    ("a page below that is always prepared", "if frozen.picture.all_prepared() {", "if true {"),
+    ("a page below that is always prepared", "if frozen.all_prepared() {", "if true {"),
     ("an unknown status that is read twice", "*sample = Some(status);", ""),
     ("a mask with the clip of its box", "let clip = if scene_clip {", "let clip = if false {"),
     ("a sleep copy in the present orientation", "turn(copy.orientation);", ""),
@@ -251,6 +251,8 @@ SAVED_FAULTS = (
     ("a pressed row like a selected one", "state == 2 || (state == 1 && radius > 0)", "state != 0 && radius > 0"),
 )
 LAYER_FAULTS = (
+    ("viewer growth forgot the old array", "below + self.bytes() + array_bytes::<P>(index + 1)",
+     "below + array_bytes::<P>(index + 1)"),
     ("a dropped upper layer", ".take(self.count.into())", ".take(1)"),
     ("a changed picture that is accepted", "if value != expected {", "if false {"),
     ("a refused array that is no memory error", ".ok_or(Refusal::Memory)?;\n            new.plans[0]",

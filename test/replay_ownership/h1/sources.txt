@@ -21,19 +21,6 @@ XP_EPUB_OPTIONS{ ReaderOptionAccess::start, ReaderOptionAccess::open, ReaderOpti
 .display_source = physicalDisplaySource,
 [src/activities/reader/SelectionIo.cpp]
 renderer.forgetDirectPresentation(storage)
-[src/activities/util/ViewerBands.cpp]
-Frame::deliver(std::move(frame), loan.use, loan.context, loan.detached)
-[src/components/ListBandPresentation.cpp]
-display.setResidentTextSource(nullptr)
-DetachedRows::Operations ops{Frozen::band, [](void* p) { delete static_cast<Frozen*>(p); }, nullptr, nullptr, [](void* p) { return static_cast<Frozen*>(p)->scratch.get(); }, [](void* p) -> size_t { return static_cast<Frozen*>(p)->planBytes; }, true}
-out.adopt(frozen.release(), ops)
-ListBandPresentation::deliver(std::unique_ptr<ListBandPresentation> frame, PresentationSource::Use use, void* context, DetachedRows* serial)
-PresentationRows rows{frame.get(), [](void* owner, uint8_t* dst, int first, int count) { auto& frame = *static_cast<ListBandPresentation*>(owner); if (frame.popupsDeferred && !frame.restorePopups()) return false; return frame.paintRows(dst, first, count); }}
-use(context, rows)
-request.refresh(renderer)
-source = {sizeof(source), this, scratch.get(), static_cast<uint32_t>(residentpanel::bandBytes()), bandRows, static_cast<uint16_t>(residentpanel::width()), feed}
-display.setResidentTextSource(&source)
-display.setResidentTextSource(nullptr)
 [src/components/PopupPresentation.cpp]
 renderer.isDirectPresentation(origin, expectedSplash)
 handoffPresentation(next)
@@ -57,6 +44,8 @@ virtual uint8_t homeThemeKind()
 virtual void fillBatteryIcon(const GfxRenderer& renderer, Rect rect, uint16_t percentage)
 virtual void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3, const char* btn4)
 virtual void drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn)
+virtual void drawButtonHints(GfxRenderer&, const char*, const char*, const char*, const char*)
+virtual void drawSideButtonHints(const GfxRenderer&, const char*, const char*)
 virtual void drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle = nullptr, bool backButton = true)
 virtual void drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel = nullptr)
 virtual Rect drawPopup(const GfxRenderer& renderer, const char* message)
@@ -678,6 +667,7 @@ leaves.source(ptr::null_mut())
 xp_native_source_publish(*source)
 static PREPARED: Operations = Operations { band: xp_layered_band, release: xp_layered_release, prepare: None, release_pixels: None, scratch: Some(xp_layered_scratch), bytes: Some(xp_layered_bytes), all_prepared: true, }
 static OPEN: Operations = Operations { all_prepared: false, ..PREPARED }
+static VIEWER: Operations = Operations { band: xp_viewer_recorded_band, release: xp_viewer_release_rows, ..PREPARED }
 [rust/crates/xp-ffi/src/app/scene/list/memo.rs]
 xp_native_source_publish(source)
 [rust/crates/xp-ffi/src/app/scene/list/sleep_copy.rs]
@@ -729,7 +719,6 @@ fn xp_popup_layer_rows( head: *mut Head, visit: Use, context: Raw, out: Raw, rep
 let mut rows = Rows { owner: ptr::from_mut(&mut *snap).cast(), paint: xp_popup_layer_paint, popup: None, scratch, }
 xp_native_splash_adopt( out, Box::into_raw(snap).cast(), if reusable { &TWICE } else { &ONCE }, )
 fn xp_popup_layer_destroy(head: *mut Head)
-fn xp_popup_record(request: *const Recording)
 fn xp_popup_visit(context: Raw, rows: *mut Rows)
 popup((*rows)
 .replay)( (*source).owner, Some(xp_popup_visit), ptr::from_mut(&mut above).cast(), ptr::null_mut(), false, )
@@ -925,13 +914,11 @@ shown_list::lend(again, shown, visit, context, out)
 shown_list::copy(app, commands, &mut leaves, shown, First::Now, out)
 shown_list::again(app, commands, &mut leaves, shown)
 [rust/crates/xp-ffi/src/app/viewer/device/bands.rs]
-xp_native_viewer_prepare(operation: usize, operands: Raw)
 Source { owner: Raw, replay: ReplayFn, }
 Source { owner: ptr::null_mut(), replay: rows::white, }
-xp_native_viewer_prepare(op as usize, args)
 LabelledSource { owner: p, root: Self::replay, page: Self::bare, labels: *r.labels.get(), remember: Self::remember, }
 replay_labels(&source, use_rows, context, detached, repeat)
-rows::image(page.take(), loan.use_rows, loan.context, loan.detached)
+rows::image(page.pixels, loan.use_rows, loan.context, loan.detached)
 .lend(None, loan)
 xp_native_source_publish(ptr::from_ref(&WHITE).cast())
 .lend(Some(&mut self.popups), loan)
@@ -939,6 +926,14 @@ Source { owner: raw(self), replay: Self::replay, }
 over_bands(message, &mut place, percent, source)
 xp_native_replay_publish(r.cast(), Record::replay)
 xp_native_source_forget(self.record.get().cast())
+[rust/crates/xp-ffi/src/app/viewer/device/composed.rs]
+panel::detach()
+layered::detach_viewer( plan, frame.popups, frame.strip, frame.target, loan.detached, )
+let mut rows = Rows { owner: ptr::from_mut(&mut visit).cast(), paint: xp_viewer_paint, popup: Some(xp_viewer_popup), scratch: ptr::null_mut(), }
+call(loan.context,
+DisplaySource { struct_size: size_of::<DisplaySource>() as u32, ctx: ptr::from_mut(self).cast(), scratch: self.strip.0.as_ptr(), capacity: (physical::stride() * 80) as u32, rows: 80, width: panel::width() as u16, paint: Some(xp_viewer_composed_feed), }
+panel::install(self.source.write(descriptor))
+panel::detach()
 [rust/crates/xp-ffi/src/app/viewer/device/passes.rs]
 DisplayPlaneSource { source: DisplaySource { struct_size: size_of::<DisplayPlaneSource>() as u32, ctx: owner.as_ptr().cast(), scratch: strip.as_ptr(), capacity: stride as u32 * u32::from(ROWS), rows: ROWS, width: width as u16, paint: Some(feed), }, paint_plane: Some(feed_plane), }
 panel::install(ptr::addr_of_mut!((*owner.as_ptr()).source.source))
@@ -958,7 +953,7 @@ fn white_band(raw: Raw, _: i32, _: i32)
 fn white_release_pixels(raw: Raw)
 fn white_release(raw: Raw)
 static IMAGE_ROWS: Operations = Operations { band: image_band, release: image_release, prepare: None, release_pixels: None, scratch: None, bytes: None, all_prepared: false, }
-fn image(pixels: Raw, visit: Use, context: Raw, out: Raw)
+fn image( pixels: super::pages::Owned, visit: Use, context: Raw, out: Raw, )
 let mut rows = Rows { owner: ptr::from_ref(&page).cast_mut().cast(), paint: image_paint, popup: None, scratch: ptr::null_mut(), }
 visit(context, &mut rows)
 xp_native_splash_adopt(out, owner.as_ptr().cast(), &IMAGE_ROWS)

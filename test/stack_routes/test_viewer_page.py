@@ -32,12 +32,18 @@ def linked():
 
 
 class ViewerPage(unittest.TestCase):
+    def test_missing_frame_table(self):
+        slots = {"all": page.SLOTS}
+        page.check_slots(slots, composed=False)
+        with self.assertRaisesRegex(ConfigError, "Review viewer page bindings"):
+            page.check_slots(slots)
+
     def test_missing_swapped_and_new_slots(self):
         lines = replay.POLICY.read_text().splitlines()
         slots = replay.bindings(lines, {line.split()[2] for line in lines if line.startswith("rustslot ")})
         page.check_slots(slots)
         for group in slots.values():
-            for slot in set(group) & set(page.SLOTS):
+            for slot in set(group) & (page.SLOTS.keys() | page.FRAME_SLOTS.keys()):
                 original = group.pop(slot)
                 with self.assertRaisesRegex(ConfigError, "Review viewer page bindings"):
                     page.check_slots(slots)
@@ -49,6 +55,19 @@ class ViewerPage(unittest.TestCase):
         slots["prepare"]["ViewerImage.DetachedRows.prepare"] = "xp_viewer_image_prepare"
         with self.assertRaisesRegex(ConfigError, "Review viewer page bindings"):
             page.check_slots(slots)
+
+    def test_recorded_viewer_requires_both_sides_of_the_font_loan(self):
+        functions, blocks, words = linked()
+        functions["xp_viewer_paint"] = {}
+        capture = viewer.DEVICE + "pages::capture"
+        edges = {page.HINTS: capture, capture: "xp_native_viewer_labels",
+                 "xp_native_viewer_labels": "xp_viewer_hint_next"}
+        blocks.update({src: f"jal <{dst}>\n" for src, dst in edges.items()})
+        with patch.object(page, "_elf_words", lambda elf, at, count: words):
+            page.evidence(functions, blocks, b"")
+            for caller in edges:
+                with self.subTest(caller=caller), self.assertRaisesRegex(ConfigError, "Changed viewer hint capture"):
+                    page.evidence(functions, {**blocks, caller: "jal <other>\n"}, b"")
 
     def test_linked_writers_table_and_request(self):
         functions, blocks, words = linked()

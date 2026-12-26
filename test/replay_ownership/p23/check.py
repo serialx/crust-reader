@@ -1,6 +1,6 @@
 """Run the image viewer over a scripted world and compare each physical call with the native owner.
 
-This is the shipping app/viewer/device/{bands,rows,passes,composed}.rs over ViewerBands.cpp.
+Exercise the shipping bands, rows and passes over the frozen native composition adapter.
 native.golden is the trace of the native owner before Rust took over the rows and passes.
 """
 from difflib import unified_diff
@@ -47,13 +47,13 @@ def extract(work, edits):
     app, components = work / "app", work / "components"
     app.mkdir()
     components.mkdir()
-    native, removed = SIZES.subn("", source(UTIL / "ViewerBands.cpp"))
+    native, removed = SIZES.subn("", source(HERE / "frozen/ViewerBands.cpp"))
     if removed != 2:
         raise ValueError("The size checks of ViewerBands.cpp moved")
     (work / "ViewerBands.cpp").write_text(native)
-    (work / "ViewerBands.h").write_text((UTIL / "ViewerBands.h").read_text())
+    (work / "ViewerBands.h").write_text((HERE / "frozen/ViewerBands.h").read_text())
     # ViewerHints.cpp needs the fonts. The page double draws no hints.
-    (work / "ViewerHints.h").write_text('#include "World.h"\n' + (UTIL / "ViewerHints.h").read_text())
+    (work / "ViewerHints.h").write_text('#include "World.h"\n' + (HERE / "frozen/ViewerHints.h").read_text())
     for name in ("ResidentImageFrame.cpp", "ResidentImageFrame.h"):
         (components / name).write_text(source(COMPONENTS / name))
     for name in ("GfxRenderer.h", "components/ListBandPresentation.h"):
@@ -88,10 +88,21 @@ def extract(work, edits):
                                    "use crate::{app::scene::list, panel, physical};\n" +
                                    "".join(f"mod {name};\n" for name in MODULES))
     for name in MODULES:
-        (app / f"{name}.rs").write_text(source(device / f"{name}.rs"))
+        (app / f"{name}.rs").write_text(source(HERE / "frozen/composed.rs.inc" if name == "composed" else device / f"{name}.rs"))
+    with (app / "bands.rs").open("a") as out:
+        out.write((HERE / "frozen/prepare.inc").read_text())
     # Here xp_ui is a module, not a crate.
     with (app / "composed.rs").open("a") as out:
         out.write("use super::xp_ui;\n")
+    adapter = app / "composed.rs"
+    adapter.write_text(replace_once(adapter.read_text(), "pub(super) unsafe fn over(image: Raw)", "unsafe fn native(image: Raw)") + """
+impl Composed {
+    pub(super) fn over(image: Option<pages::Owned>) -> Option<Self> {
+        let ptr = image.map_or(ptr::null_mut(), |page| mem::ManuallyDrop::new(page).0);
+        unsafe { Self::native(ptr) }
+    }
+}
+""")
     display = rust / "xp-ffi/src/display/source.rs"
     (work / "probe.rs").write_text((HERE / "probe.rs").read_text().replace("SOURCE", str(display)))
 

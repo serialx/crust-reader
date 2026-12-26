@@ -232,6 +232,117 @@ impl<'a> Run<'a> {
         );
     }
 
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    #[inline(never)]
+    pub(crate) unsafe fn paint_sides(
+        font: i32,
+        kind: u8,
+        width: i16,
+        edge: bool,
+        recording: impl FnOnce(*mut c_void) -> *mut c_void,
+    ) {
+        // SAFETY: the keyboard leaf owns the renderer scope, clip and plan
+        // through direct fallback or capture of both arrows.
+        let mut target = core::mem::MaybeUninit::uninit();
+        let cache = crate::page_render::direct::xp_native_render_target(target.as_mut_ptr()) != 0;
+        let target = target.assume_init_ref();
+        let plan = recording(target.native);
+        let plan = plan.cast::<crate::ui_plan::Plan>();
+        let run = Run::new(target, plan.is_null() && cache);
+        let glyphs = &target.glyphs;
+        xp_ui::side::keyboard(
+            xp_ui::theme::Theme::installed(kind),
+            width,
+            edge,
+            |shape| {
+                if plan.is_null() {
+                    if glyphs.scanning == 0 && !glyphs.buffer.is_null() && glyphs.strip != 0 {
+                        let data = core::slice::from_raw_parts_mut(
+                            glyphs.buffer,
+                            glyphs.buffer_len as usize,
+                        );
+                        if let Some(mut strip) =
+                            xp_core::strip::Strip::new(core::ptr::read(glyphs), data)
+                        {
+                            xp_ui::draw::geometry(&mut strip, &shape);
+                        }
+                    }
+                    return;
+                }
+                crate::ui_plan::xp_ui_plan_shape(
+                    &mut *plan,
+                    &shape,
+                    glyphs.clip,
+                    glyphs.orientation,
+                );
+            },
+            |text, centered| {
+                let advance = run.width(font, text);
+                let ascender = if centered {
+                    crate::font_registry::Owner::data(target.fonts, font, 0)
+                        .as_ref()
+                        .map_or(0, |f| f.ascender)
+                } else {
+                    0
+                };
+                (advance, ascender)
+            },
+            |text, x, y| {
+                // A clockwise origin is already on the baseline and uses LTR.
+                let resolved = run.engine.resolve(font, text, 0);
+                run.positioned(
+                    font,
+                    resolved,
+                    x,
+                    y,
+                    text.len(),
+                    0,
+                    true,
+                    |provider, id, len, context, paint| {
+                        if plan.is_null() {
+                            textm::draw_pixels(
+                                provider,
+                                id,
+                                text.as_ptr(),
+                                len,
+                                0,
+                                0,
+                                0,
+                                1,
+                                context,
+                                prepare,
+                                paint,
+                                font_runtime::xp_font_glyph_miss,
+                                None,
+                            );
+                            return;
+                        }
+                        textm::xp_ui_plan_text(
+                            &mut *plan,
+                            provider,
+                            id,
+                            text.as_ptr(),
+                            len,
+                            0,
+                            0,
+                            0,
+                            1,
+                            context,
+                            prepare,
+                            paint,
+                            font_runtime::xp_font_glyph_miss,
+                            crate::app::text_paint::XP_APP_TEXT_FACTS.flash,
+                        );
+                    },
+                );
+            },
+        );
+    }
+
     #[cfg(feature = "display-uc8253")]
     pub(crate) unsafe fn record(
         &self,
@@ -242,7 +353,7 @@ impl<'a> Run<'a> {
         text: &[u8],
     ) {
         // The status title may use a mutable fallback. Copy its resolved coverage.
-        unsafe extern "C" fn copy_pixels(_: *const u8) -> bool {
+        extern "C" fn copy_pixels(_: *const u8) -> bool {
             false
         }
         self.with_glyph_context(

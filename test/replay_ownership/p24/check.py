@@ -25,8 +25,8 @@ METHODS = ("releaseDetachedRows", "deliver", "prepare", "collect", "recordList",
 
 def frame(edit):
     """The list frame with METHODS."""
-    listing = edit(ROOT / "src/components/ListBandPresentation.cpp")
-    header = edit(ROOT / "src/components/ListBandPresentation.h")
+    listing = edit(p23.HERE / "frozen/ListBandPresentation.cpp")
+    header = edit(p23.HERE / "frozen/ListBandPresentation.h")
     charge = listing.index("constexpr size_t planBudget")
     parts = [definition((ROOT / "src/components/UiPlanMetrics.h").read_text(), "class UiPlanMetrics {") + ";",
              replace_once(definition(header, "class ListBandPresentation {"), " private:", " public:") + ";",

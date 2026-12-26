@@ -59,7 +59,7 @@ pub(super) unsafe fn create(t: &GlyphTarget, budget: usize) -> Option<Box<Plan>>
 /// The font files stay open between measurement and binding.
 pub(in crate::app) struct Files(Option<*const Owner>);
 impl Files {
-    unsafe fn begin(fonts: *const Owner) -> Self {
+    pub(in crate::app) unsafe fn begin(fonts: *const Owner) -> Self {
         Self(files::xp_font_files_begin(fonts).then_some(fonts))
     }
 }

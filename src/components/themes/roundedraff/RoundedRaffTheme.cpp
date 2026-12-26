@@ -29,6 +29,7 @@ constexpr int kGuideFontId = SMALL_FONT_ID;  // Closest available to requested 6
 
 }  // namespace
 
+#if !FREEINK_BAND_ONLY || XP_FBF_COMPARE || defined(XP_APP_TEST)
 void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
                                        const char* btn4) const {
   if (buttonHintsHidden()) {
@@ -94,3 +95,4 @@ void RoundedRaffTheme::drawButtonHints(GfxRenderer& renderer, const char* btn1, 
 
   renderer.setOrientation(origOrientation);
 }
+#endif

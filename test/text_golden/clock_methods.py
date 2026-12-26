@@ -35,6 +35,12 @@ captions = [body.replace("const GfxRenderer& renderer", "const CaptionRenderer& 
             for body in parts + theme_footers if body.startswith((
                 "void drawHelpText(", "void drawSubHeader(", "void LyraThemeDrawSubHeader("))]
 assert len(captions) == 3
+sides = []
+for name, src in (("BaseTheme", theme), ("LyraTheme", parent_theme("lyra/LyraTheme.cpp"))):
+    body = definition(src, f"void {name}::drawSideButtonHints(")
+    sides.append(body.replace("::drawSideButtonHints", "Sides").replace(") const {", ") {")
+                 .replace("gpio.hasEdgeSideButtons()", "sideEdge"))
+output.with_name("side_methods.inc").write_text("\n".join(sides))
 output.with_name("caption_methods.inc").write_text("\n\n".join(captions) + "\n")
 output.with_name("theme_footers.inc").write_text("\n\n".join(theme_footers) + "\n")
 output.write_text("\n\n".join(parts) + "\n")

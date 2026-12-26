@@ -253,6 +253,7 @@ class BaseTheme {
   static void paintBatteryFill(const GfxRenderer&, Rect, uint16_t percentage, bool charging, uint8_t style);
   virtual void fillBatteryIcon(const GfxRenderer& renderer, Rect rect, uint16_t percentage) const;
   static bool buttonHintsHidden();
+#if !FREEINK_BAND_ONLY || XP_FBF_COMPARE || defined(XP_APP_TEST)
   virtual void drawButtonHints(GfxRenderer& renderer, const char* btn1, const char* btn2, const char* btn3,
                                const char* btn4) const;
   // Shared by every theme's drawButtonHints(): centres a hint label in its box,
@@ -260,6 +261,11 @@ class BaseTheme {
   static void drawHintLabel(const GfxRenderer& renderer, int fontId, const char* label, int x, int boxWidth, int boxTop,
                             int boxHeight);
   virtual void drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn, const char* bottomBtn) const;
+#else
+  // Reserve slots 6 and 7. The band-only build paints both guides in Rust.
+  virtual void drawButtonHints(GfxRenderer&, const char*, const char*, const char*, const char*) const = delete;
+  virtual void drawSideButtonHints(const GfxRenderer&, const char*, const char*) const = delete;
+#endif
 
   // Also draws the wall clock opposite the battery when the user enabled
   // SETTINGS.clockShowInHeader and an RTC is present. On touch boards a

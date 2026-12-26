@@ -816,7 +816,7 @@
         "image-cover-jpeg",
         "image-large"
       ],
-      "reason": "Draws the button hints of the picture viewer and keeps them in the image rows."
+      "reason": "Lends the prepared text cursor while Rust records the image viewer hints."
     },
     {
       "source": "rust/crates/xp-ffi/src/app/viewer/page.rs",
@@ -851,10 +851,10 @@
       "reason": "Supplies bitmap input, packed pixels and cover output."
     },
     {
-      "source": "src/activities/util/ViewerBands.cpp",
+      "source": "rust/crates/xp-ffi/src/app/viewer/device/pages.rs",
       "status": "shared-implementation",
       "groups": ["image", "image-navigation", "image-png", "image-damaged", "image-cover-jpeg", "image-large"],
-      "reason": "Binds the viewer's hint masks, its replay sources and the composed list frame that app/viewer/device/composed.rs owns."
+      "reason": "Binds the viewer hint masks to the packed image rows for every plane."
     },
     {
       "source": "rust/crates/xp-ffi/src/app/viewer/device.rs",
@@ -870,7 +870,7 @@
       "activity": "BmpViewer"
     },
     {
-      "source": "src/activities/util/ConfirmationActivity.cpp",
+      "source": "rust/crates/xp-ffi/src/app/dialog/replay/frame.rs",
       "status": "captured",
       "groups": [
         "files",
@@ -1379,7 +1379,6 @@
         "rust/crates/xp-ffi/src/app/scene/shown_list.rs",
         "rust/crates/xp-ui/src/header.rs",
         "src/components/HeaderPaint.h",
-        "src/components/ListBandPresentation.cpp",
         "src/components/ListBandPresentation.h",
         "src/components/ListLeaves.cpp",
         "src/components/PreparedHeader.cpp",
@@ -1420,7 +1419,7 @@
         "rust/crates/xp-ffi/src/app/popup.rs",
         "rust/crates/xp-ffi/src/app/scene/kept.rs",
         "rust/crates/xp-ffi/src/app/scene/overlay.rs",
-        "src/activities/util/ConfirmationActivity.h",
+        "rust/crates/xp-ffi/src/app/hints.rs",
         "src/activities/util/DialogActivity.h",
         "src/activities/util/IntervalSelectionActivity.h",
         "src/components/PopupPresentation.cpp"
@@ -1734,6 +1733,7 @@
       "paths": [
         "rust/crates/xp-ffi/src/app/keyboard.rs",
         "rust/crates/xp-ffi/src/app/keyboard/replay.rs",
+        "rust/crates/xp-ui/src/side.rs",
         "src/activities/util/KeyboardEntryActivity.h"
       ],
       "reason": "app/mod.rs:1811 dispatches Keyboard. app/files/mod.rs:54, library_list/session.rs:369, epub/children/bookmark_actions.rs:127, ko_settings.rs:332, catalog/shell.rs:511 and keyboard.rs:501 cover rename, search, bookmarks, credentials and Wi-Fi. Include overlay sleep and restart.",
@@ -2027,6 +2027,7 @@
         "rust/crates/xp-ffi/src/app/viewer/device/pages.rs",
         "rust/crates/xp-ffi/src/app/viewer/device/bands.rs",
         "rust/crates/xp-ffi/src/app/viewer/device/composed.rs",
+        "rust/crates/xp-ffi/src/app/viewer/device/diagnostic.rs",
         "rust/crates/xp-ffi/src/app/viewer/device/passes.rs",
         "rust/crates/xp-ffi/src/app/viewer/device/rows.rs"
       ],

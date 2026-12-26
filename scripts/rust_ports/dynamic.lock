@@ -117,6 +117,11 @@ ToolbarRepeat.DetachedRows.releasePixels xp_toolbar_release_pixels
 Transfer.PresentationSource.replay xp_transfer_replay
 Update.PresentationSource.replay xp_update_replay
 Viewer.PresentationSource.replay xp_viewer_replay
+ViewerFrame.DetachedRows.band xp_viewer_recorded_band
+ViewerFrame.DetachedRows.release xp_viewer_release_rows
+ViewerFrame.DisplaySource.paint xp_viewer_composed_feed
+ViewerFrame.PresentationRows.paint xp_viewer_paint
+ViewerFrame.PresentationRows.popup xp_viewer_popup
 ViewerImage.DetachedRows.band xp_viewer_image_band
 ViewerImage.DetachedRows.release xp_viewer_image_release
 ViewerImage.PresentationRows.paint xp_viewer_image_paint
@@ -162,14 +167,10 @@ _ZTV14OpdsFeedParser 7
 _ZTV15ActivityManager 2
 _ZTV16Lyra3CoversTheme 10
 _ZTV16Lyra3CoversTheme 5
-_ZTV16Lyra3CoversTheme 6
-_ZTV16Lyra3CoversTheme 7
 _ZTV16Lyra3CoversTheme 8
 _ZTV16Lyra3CoversTheme 9
 _ZTV16RoundedRaffTheme 10
 _ZTV16RoundedRaffTheme 5
-_ZTV16RoundedRaffTheme 6
-_ZTV16RoundedRaffTheme 7
 _ZTV16RoundedRaffTheme 8
 _ZTV16RoundedRaffTheme 9
 _ZTV17PreparedGfxTarget 10
@@ -200,14 +201,10 @@ _ZTV8Activity 2
 _ZTV8Activity 3
 _ZTV9BaseTheme 10
 _ZTV9BaseTheme 5
-_ZTV9BaseTheme 6
-_ZTV9BaseTheme 7
 _ZTV9BaseTheme 8
 _ZTV9BaseTheme 9
 _ZTV9LyraTheme 10
 _ZTV9LyraTheme 5
-_ZTV9LyraTheme 6
-_ZTV9LyraTheme 7
 _ZTV9LyraTheme 8
 _ZTV9LyraTheme 9
 _ZTVN12_GLOBAL__N_116HomeHeaderTargetE@src/components/PreparedHeader.cpp.o 10
@@ -325,5 +322,3 @@ _ZZ17rustEpubResourcesR11GfxRendererR18MappedInputManagerE6leaves@src/activities
 _ZZN12_GLOBAL__N_110appRuntimeEvE7runtime@src/main.cpp.o console_service
 _ZZN12_GLOBAL__N_110appRuntimeEvE7runtime@src/main.cpp.o display_poll
 _ZZN12_GLOBAL__N_110appRuntimeEvE7runtime@src/main.cpp.o sleep_enter
-_ZZN20ListBandPresentation19releaseDetachedRowsER12DetachedRowsE3ops@src/components/ListBandPresentation.cpp.o 0
-_ZZN20ListBandPresentation19releaseDetachedRowsER12DetachedRowsE3ops@src/components/ListBandPresentation.cpp.o 1

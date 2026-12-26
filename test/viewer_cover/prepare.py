@@ -124,6 +124,7 @@ extern "C" void set_mode(uint8_t value) { SETTINGS.sleepScreen = value; }
         (folder / name).write_text(text)
     caller = (HERE / "Caller.rs").read_text()
     if side == "live":
+        caller = caller.replace("unsafe fn show(&self)", "unsafe fn show(&mut self)")
         caller = caller.replace("struct Runtime {", "struct Runtime { display_geometry: extern \"C\" fn() -> ScreenSize,")
         caller = caller.replace("runtime: Runtime {", "runtime: Runtime { display_geometry: geometry,")
     (folder / "lib.rs").write_text(caller)

@@ -9,21 +9,19 @@ enum Error {
 type Result<T> = core::result::Result<T, Error>;
 include!("size.rs");
 
+// The fixture passes the complete "in", "out" and "tmp" arrays including NUL.
 #[no_mangle]
-unsafe extern "C" fn copyCover(
-    source: *const c_char,
-    dest: *const c_char,
-    temp: *const c_char,
+extern "C" fn copyCover(
+    source: &[u8; 3],
+    dest: &[u8; 4],
+    temp: &[u8; 4],
     shortage: &mut bool,
 ) -> bool {
-    // SAFETY: Reentry.h owns the three C strings throughout this call.
-    let result = unsafe {
-        publication::copy(
-            CStr::from_ptr(source),
-            CStr::from_ptr(dest),
-            CStr::from_ptr(temp),
-        )
-    };
+    let result = publication::copy(
+        CStr::from_bytes_with_nul(source).unwrap(),
+        CStr::from_bytes_with_nul(dest).unwrap(),
+        CStr::from_bytes_with_nul(temp).unwrap(),
+    );
     *shortage = matches!(result, Err(Error::Shortage));
     result.is_ok()
 }

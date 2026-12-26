@@ -38,7 +38,7 @@ impl Paint {
             }
             let zones = zones::TABLE;
             for zone in zones {
-                self.offsets.push(offset(zone.quarters));
+                self.offsets.push(offset(zone.quarters.into()));
             }
             for ((row, zone), value) in self.rows.iter_mut().zip(zones).zip(&self.offsets) {
                 row.label = zone.name().as_ptr();

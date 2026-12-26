@@ -20,7 +20,9 @@
 
 extern GfxRenderer renderer;
 struct XtcPanel {
+  // cppcheck-suppress unusedStructMember // reader_layout.rs reads Panel in status.
   int16_t width, height, top, bottom, bar;
+  // cppcheck-suppress unusedStructMember // reader_layout.rs reads Panel in status.
   uint8_t mode, title;
 };
 extern "C" XtcPanel xp_xtc_panel() {
@@ -36,6 +38,7 @@ extern "C" XtcPanel xp_xtc_panel() {
           sb.titleMode};
 }
 struct XtcFooter {
+  // cppcheck-suppress unusedStructMember // reader_layout.rs reads Footer in chapters.
   uint8_t kind, theme, touch;
 };
 extern "C" XtcFooter xp_xtc_footer() {

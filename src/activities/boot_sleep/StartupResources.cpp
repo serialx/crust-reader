@@ -13,8 +13,11 @@ extern "C" const char* const XP_BOOT_VERSION = CROSSPOINT_VERSION;
 extern "C" const char* const XP_BOOT_PRODUCT = CRUST_PRODUCT_NAME;
 
 struct ReaderView {
+  // cppcheck-suppress unusedStructMember // reader_layout.rs reads View in boot, selection and manual.
   int16_t width, height, hints;
+  // cppcheck-suppress unusedStructMember // reader_layout.rs reads View in selection, manual and chapters.
   int16_t top, spacing, header, side, menu, row;
+  // cppcheck-suppress unusedStructMember // reader_layout.rs reads View in selection.
   uint8_t radius;
 };
 extern "C" ReaderView xp_reader_view() {

@@ -13,6 +13,7 @@ extern MappedInputManager mappedInputManager;
 using Input = WordSelectionInput;
 
 struct ReaderInsets {
+  // cppcheck-suppress unusedStructMember // reader_layout.rs reads Insets in selection and manual.
   int16_t top, right, bottom, left;
 };
 extern "C" ReaderInsets xp_reader_insets() {

@@ -357,11 +357,12 @@ extern "C" void xp_dict_search_prepare_append(void* ctx, const uint8_t* word, Xp
              heap.largestBlockBytes};
 }
 extern "C" void xp_dict_search_append_error(void* ctx, uint8_t status, size_t bytes) {
-  auto& list = *static_cast<SearchFiles*>(ctx)->dictionary.entryList;
-  if (status == XP_DICTIONARY_APPEND_FULL)
+  if (status == XP_DICTIONARY_APPEND_FULL) {
+    const auto& list = *static_cast<SearchFiles*>(ctx)->dictionary.entryList;
     LOG_ERR("DICT", "Entry list full at %u entries", static_cast<unsigned>(list.size()));
-  else
+  } else {
     LOG_ERR("DICT", "Low heap for %u byte headword", static_cast<unsigned>(bytes));
+  }
 }
 extern "C" XpDictionaryView xp_dict_search_headword(void* ctx, size_t index) {
   const char* head = static_cast<SearchFiles*>(ctx)->dictionary.entryList->at(index).headword.get();

@@ -14,8 +14,11 @@ static_assert(sizeof(OptionPopup) <= 180 * sizeof(uintptr_t) && alignof(OptionPo
 static_assert(sizeof(HalFile) <= 4 * sizeof(uintptr_t) && alignof(HalFile) <= alignof(uintptr_t));
 
 struct FileArea {
+  // cppcheck-suppress unusedStructMember // reader_layout.rs reads FileArea in files.
   XpUiRect safe;
+  // cppcheck-suppress unusedStructMember // reader_layout.rs reads FileArea in files.
   int16_t hints, side;
+  // cppcheck-suppress unusedStructMember // reader_layout.rs reads FileArea in files.
   bool icons, extensions;
 };
 extern "C" FileArea xp_files_area() {

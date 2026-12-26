@@ -1382,6 +1382,10 @@ qr_paths = {
     "owned-qr-encode-alphanumeric": [qr_core + "alpha"],
     "owned-qr-scratch-sizes": ["<xp_core::assets::qr::Version>::scratch"],
 }
+# The mode scan may call the shared classifier. The packing loop still
+# calls alpha directly, so testing only the direct edge misses this frame.
+if any(edge["name"] == qr_core + "byte_mode" for edge in by_name[qr_encode]["calls"]):
+    qr_paths["owned-qr-encode-mode"].insert(0, qr_core + "byte_mode")
 proof["QR encoder"] = dict()
 for label, route in spec["routes"].items():
     chain = route["segments"]

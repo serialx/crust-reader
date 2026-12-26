@@ -67,31 +67,38 @@ pub fn screenshot(
     0
 }
 
-pub fn qr_plan(text: &[u8]) -> (usize, u8, usize) {
-    let length = if text.len() > 2953 {
-        crate::utf8::safe_truncate(&text[..2953])
+fn qr_text(text: &[u8]) -> &[u8] {
+    if text.len() > 2953 {
+        &text[..crate::utf8::safe_truncate(&text[..2953])]
     } else {
-        text.len()
-    };
-    let version = match length {
-        0..=114 => 4,
-        115..=395 => 10,
-        396..=1066 => 20,
-        1067..=2110 => 30,
-        _ => 40,
-    };
-    let size = version as usize * 4 + 17;
-    (length, version, (size * size).div_ceil(8))
+        text
+    }
 }
 
-/// Select the version before applying the original encoder's strlen semantics.
+pub fn qr_plan(text: &[u8]) -> (usize, u8, usize) {
+    let (_, version, bytes) = qr_bitmap_plan(text);
+    (qr_text(text).len(), version, bytes)
+}
+
 pub fn qr_bitmap_plan(text: &[u8]) -> (&[u8], u8, usize) {
-    let (length, version, bytes) = qr_plan(text);
-    let length = text[..length]
-        .iter()
-        .position(|b| *b == 0)
-        .unwrap_or(length);
-    (&text[..length], version, bytes)
+    let text = qr_text(text);
+    // Keep the legacy version for every valid matrix, including inputs with
+    // an embedded NUL. Only byte mode can overflow these length bands.
+    let (version, capacity, next) = match text.len() {
+        0..=114 => (4, 78, 10),
+        115..=395 => (10, 271, 20),
+        396..=1066 => (20, 858, 30),
+        1067..=2110 => (30, 1732, 40),
+        _ => (40, 2953, 40),
+    };
+    let payload = text.split(|&b| b == 0).next().unwrap_or_default();
+    let version = if payload.len() > capacity && qr::byte_mode(payload) {
+        next
+    } else {
+        version
+    };
+    let size = version as usize * 4 + 17;
+    (payload, version, (size * size).div_ceil(8))
 }
 
 pub fn paint_qr(

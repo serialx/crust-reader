@@ -28,9 +28,9 @@ pub(in crate::app) unsafe fn placeholder_on(rect: Rect, plan: *mut c_void) {
     }
 }
 
-#[cfg(feature = "app-test")]
+// The buffered Details owner lends the clipped target for one synchronous cover.
 #[no_mangle]
-unsafe extern "C" fn xp_app_test_placeholder(g: &GlyphTarget, rect: Rect, plan: *mut c_void) {
+unsafe extern "C" fn xp_paint_placeholder(g: &GlyphTarget, rect: Rect, plan: *mut c_void) {
     paint_placeholder(&mut core::ptr::read(g), rect, plan);
 }
 

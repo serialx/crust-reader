@@ -291,7 +291,7 @@ EXTRA = {
     "app/viewer/device/composed.rs": (
         r"let mut rows = Rows \{|layered::detach_viewer\(|call\(loan.context,|panel::(?:install|detach)\(",
     ),
-    "app/viewer/device/pages.rs": (r"xp_native_viewer_labels\(|fn xp_viewer_hint_next\(",),
+    "app/viewer/device/pages.rs": (r"paint_plane\(|fn hint_strip\(",),
     "app/viewer/device/rows.rs": (
         r"static \w+: Operations = Operations \{|fn (?:white|image)\w*\(|let mut rows = Rows \{|visit\((?=context)",
         r"xp_native_splash_adopt\(",

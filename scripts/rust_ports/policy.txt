@@ -325,9 +325,11 @@ physical Runtime.sleep_enter xp_display_execute_source # C2 2d962be9, RustPanelD
 import xp_native_dictionary_record_begin # Bind the caller's plan in caller-owned scope storage during synchronous decoration preparation.
 import xp_native_dictionary_record_end # Restore the renderer when the dictionary decoration traversal ends.
 import xp_native_dictionary_recording # Read the operation-scoped renderer plan for dictionary scenes and clipping fills.
-import xp_native_dictionary_labels_prepare # DICTIONARY-RESULT: A temporary dictionary widget layout owns all fallible line buffers.
-import xp_native_dictionary_labels_next # DICTIONARY-RESULT: Dictionary overlay preflight replays the same checked label layout in each strip.
-import xp_native_dictionary_labels_finish # DICTIONARY-RESULT: Release the dictionary widget layout before source installation.
+import xp_native_prepared_open # Install native storage in the renderer while Rust walks a plane or dictionary decoration.
+import xp_native_prepared_close # Restore the previous binding and release typed storage once.
+import xp_native_prepared_current # Borrow the active renderer cursor under the render lock.
+import xp_native_prepared_lines # Address one prepared label at the checked Rust index.
+import xp_native_prepared_reserve # Reserve the physical positions and line bytes in a single allocation.
 import xp_native_definition_band_begin # Borrow the page and the headword under the session lock.
 import xp_native_header_hit # Publish the physical Back area of a definition.
 # X3 Home and list presentation.
@@ -868,7 +870,6 @@ import xp_native_list_scope_end # Restore the clip and the recorder of the rende
 import xp_native_header_measure # Read physical font metrics while the renderer is recording.
 import xp_native_header_actions # Publish Back and draw the icons with the native renderer.
 import xp_native_list_style # Borrow screen width and installed theme kind under the render lock.
-owned xp_native_header_measure xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 owned xp_native_header_measure xp_font_glyph_miss font_runtime # Observe an unresolved glyph during text preparation.
 owned xp_native_header_measure xp_font_lookup font # Read the glyph from the active font.
 owned xp_native_header_measure xp_font_record_text font_runtime # Observe the text through the renderer font cache.
@@ -944,9 +945,6 @@ import xp_content_read # Protected reader HAL, SDK path identity, wolfSSL or dia
 import xp_content_decrypt # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
 import xp_content_failure # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
 
-import xp_native_viewer_labels # Lend one prepared text cursor for a synchronous plane.
-callback xp_native_viewer_labels # Return the live page and front to the Rust band owner.
-owned xp_native_viewer_labels xp_viewer_hint_next image # Render one prepared strip under the cursor.
 rustslot ViewerFrame.PresentationRows.paint xp_viewer_paint # Borrow the frame until the visitor returns.
 rustslot ViewerFrame.PresentationRows.popup xp_viewer_popup # Capture a popup while the visitor holds its label loan.
 rustslot ViewerFrame.DisplaySource.paint xp_viewer_composed_feed # The display borrows a composed strip until detach.

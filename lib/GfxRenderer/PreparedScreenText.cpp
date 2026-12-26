@@ -7,119 +7,134 @@
 
 #if defined(XP_APP_TEST) || XP_UI_PREPARED_TEXT
 
+using Phase = XpPreparedCursor::Phase;
+using Row = XpPreparedCursor::Row;
+using Streams = XpPreparedCursor::Streams;
+
 namespace {
-// A frozen pass consumes the same ordered SDK queries and labels in every strip.
-// The first block lives in Layout. Additional blocks are allocated only during preparation.
-template <typename T, size_t N>
-class Sequence {
+// Typed SDK storage only. Rust chooses every position in the two streams.
+// Additional blocks release from front to back, the inline block last.
+template <typename T>
+struct Blocks {
   struct Block {
-    T values[N]{};
+    T values[8]{};
     Block* next = nullptr;
   };
   Block first;
   Block* block = &first;
-  size_t size = 0;
-  size_t cursor = 0;
 
- public:
-  ~Sequence() {
+  ~Blocks() {
     while (first.next) {
       Block* next = first.next->next;
       delete first.next;
       first.next = next;
     }
   }
-  T* append() {
-    const size_t slot = size % N;
-    if (size && !slot) {
-      block->next = makeUniqueNoThrow<Block>().release();
-      if (!block->next) return nullptr;
+
+  T* at(size_t index, bool prepare) {
+    if (index == SIZE_MAX) return nullptr;
+    const size_t slot = index % 8;
+    if (!index) {
+      block = &first;
+    } else if (!slot) {
+      if (prepare) {
+        block->next = makeUniqueNoThrow<Block>().release();
+        if (!block->next) return nullptr;
+      }
       block = block->next;
     }
-    ++size;
     return &block->values[slot];
-  }
-  template <class Check>
-  bool every(Check check) {
-    Block* current = &first;
-    for (size_t i = 0; i < size; ++i) {
-      if (i && i % N == 0) current = current->next;
-      if (!check(current->values[i % N])) return false;
-    }
-    return true;
-  }
-
-  void rewind() {
-    cursor = 0;
-    block = &first;
-  }
-  bool complete() const { return cursor == size; }
-  T* take() {
-    if (complete()) return nullptr;
-    const size_t slot = cursor++ % N;
-    T* item = &block->values[slot];
-    if (slot + 1 == N) block = block->next;
-    return item;
   }
 };
 }  // namespace
 
-struct PreparedScreenText::Layout {
-  Sequence<PreparedUiLabel, 8> labels;
-  Sequence<Metric, 8> metrics;
+struct PreparedScreenText::Layout : Streams {
+  Blocks<PreparedUiLabel> labels;
+  Blocks<Metric> metrics;
 };
 
+PreparedScreenText::Layout* PreparedScreenText::layout() const { return static_cast<Layout*>(cursor.streams); }
+
 PreparedScreenText::PreparedScreenText(const GfxRenderer& renderer)
-    : renderer(renderer), previous(renderer.preparedText) {
+    : owner(&renderer), previous(renderer.preparedText) {
   renderer.preparedText = nullptr;
 }
 
-PreparedScreenText::~PreparedScreenText() { renderer.preparedText = previous; }
+PreparedScreenText::~PreparedScreenText() {
+  owner->preparedText = previous;
+  delete layout();
+}
 
 void PreparedScreenText::beginPreparation() {
-  renderer.preparedText = this;
-  phase = Phase::Preparing;
-  layout = makeUniqueNoThrow<Layout>();
-  if (!layout) phase = Phase::Failed;
+  owner->preparedText = this;
+  cursor.phase = Phase::Preparing;
+  delete layout();
+  auto* storage = makeUniqueNoThrow<Layout>().release();
+  cursor.streams = storage;
+  if (!storage) cursor.phase = Phase::Failed;
 }
 
 bool PreparedScreenText::prepareFlashPaint() {
-  return phase == Phase::Ready &&
-         layout->labels.every([this](PreparedUiLabel& label) { return label.prepareFlashPaint(renderer); });
+  if (cursor.phase != Phase::Ready) return false;
+  auto* block = &layout()->labels.first;
+  for (size_t i = 0; i < cursor.streams->labels.len; ++i) {
+    if (i && i % 8 == 0) block = block->next;
+    if (!block->values[i % 8].prepareFlashPaint(*owner)) return false;
+  }
+  return true;
 }
 
 bool PreparedScreenText::beginBand() {
-  if (phase != Phase::Ready) return false;
-  renderer.preparedText = this;
-  phase = Phase::Replaying;
-  layout->labels.rewind();
-  layout->metrics.rewind();
+  if (cursor.phase != Phase::Ready) return false;
+  owner->preparedText = this;
+  cursor.phase = Phase::Replaying;
+  cursor.streams->labels.offset = cursor.streams->metrics.offset = 0;
   return true;
 }
 
 bool PreparedScreenText::finishPass() {
-  renderer.preparedText = nullptr;
-  if (phase == Phase::Preparing || phase == Phase::Replaying) {
-    const bool complete = phase == Phase::Preparing || (layout->labels.complete() && layout->metrics.complete());
-    phase = complete ? Phase::Ready : Phase::Failed;
-    return complete;
-  }
-  phase = Phase::Failed;
-  return false;
+  owner->preparedText = nullptr;
+  return xp_prepared_take(state(), Row::End) != SIZE_MAX;
 }
 
+#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !defined(XP_APP_TEST)) || defined(RETAINED_GLYPHS)
+extern GfxRenderer renderer;
+
+extern "C" XpPreparedCursor* xp_native_prepared_open(uintptr_t* storage) {
+  static_assert(sizeof(PreparedScreenText) == 4 * sizeof(uintptr_t));
+  static_assert(alignof(PreparedScreenText) == alignof(uintptr_t));
+  auto* frame =
+      storage ? new (storage) PreparedScreenText(renderer) : makeUniqueNoThrow<PreparedScreenText>(renderer).release();
+  if (!frame) return nullptr;
+  frame->beginPreparation();
+  return frame->state();
+}
+
+extern "C" void xp_native_prepared_close(XpPreparedCursor* cursor, bool owned) {
+  auto* frame = PreparedScreenText::from(cursor);
+  if (owned)
+    delete frame;
+  else
+    frame->~PreparedScreenText();
+}
+#endif
+
 #if XP_UI_PREPARED_TEXT
-bool PreparedScreenText::borrow(const GfxRenderer* renderer, Lines* out) {
+extern "C" XpPreparedCursor* xp_native_prepared_current(const GfxRenderer* renderer) {
+  auto* frame = PreparedScreenText::current(*renderer);
+  return frame ? frame->state() : nullptr;
+}
+
+extern "C" bool xp_native_prepared_lines(XpPreparedCursor* frame, size_t index, PreparedScreenText::Lines* out) {
+  return PreparedScreenText::from(frame)->lines(index, out);
+}
+
+bool PreparedScreenText::lines(size_t index, Lines* out) {
   static_assert(sizeof(PreparedUiLabel::Position) == 16);
-  auto& frame = *renderer->preparedText;
-  if (frame.phase == Phase::Failed) return false;
-  const bool replay = frame.phase == Phase::Replaying;
-  auto* label = replay ? frame.layout->labels.take() : frame.layout->labels.append();
-  if (!label) {
-    frame.phase = Phase::Failed;
-    return false;
-  }
-  if (!replay) {
+  const bool prepare = cursor.phase == Phase::Preparing;
+  auto* label = layout()->labels.at(index, prepare);
+  if (!label) return false;
+  if (prepare) {
     label->font = out->font;
     label->style = static_cast<EpdFontFamily::Style>(out->style);
     label->black = out->black;
@@ -130,12 +145,12 @@ bool PreparedScreenText::borrow(const GfxRenderer* renderer, Lines* out) {
   return true;
 }
 
-bool PreparedScreenText::reserve(const GfxRenderer* renderer, Lines* out, size_t capacity, size_t lines) {
-  // A zero request marks failed bidi preflight. The whole pass must fall back.
-  if (!lines || !out->slot->allocateLines(capacity, lines)) {
-    renderer->preparedText->phase = Phase::Failed;
-    return false;
-  }
+extern "C" bool xp_native_prepared_reserve(PreparedScreenText::Lines* out, size_t capacity, size_t lines) {
+  return PreparedScreenText::reserve(out, capacity, lines);
+}
+
+bool PreparedScreenText::reserve(Lines* out, size_t capacity, size_t lines) {
+  if (!out->slot->allocateLines(capacity, lines)) return false;
   out->positions = out->slot->positions.get();
   out->bytes = out->slot->bytes;
   return true;
@@ -149,7 +164,7 @@ bool PreparedScreenText::replayNext(const GfxRenderer& renderer) {
 }
 
 bool PreparedScreenText::replaying(const GfxRenderer& renderer) {
-  return renderer.preparedText && renderer.preparedText->phase == Phase::Replaying;
+  return renderer.preparedText && renderer.preparedText->cursor.phase == Phase::Replaying;
 }
 
 bool PreparedScreenText::preparingOrReplaying(const GfxRenderer& renderer) { return renderer.preparedText != nullptr; }
@@ -159,14 +174,14 @@ bool PreparedScreenText::native(const GfxRenderer& renderer, int font, const cha
   if (!preparingOrReplaying(renderer)) return false;
   auto& frame = *renderer.preparedText;
   if (auto* label = frame.next(); label && !label->prepareNative(renderer, font, text, limit, box))
-    frame.phase = Phase::Failed;
+    frame.cursor.phase = Phase::Failed;
   return true;
 }
 
 void PreparedScreenText::plain(int font, int x, int y, const char* text, bool black, EpdFontFamily::Style style,
                                bool rotated) {
-  if (auto* label = next(); label && !label->preparePlain(renderer, font, x, y, text, black, style, rotated))
-    phase = Phase::Failed;
+  if (auto* label = next(); label && !label->preparePlain(*owner, font, x, y, text, black, style, rotated))
+    cursor.phase = Phase::Failed;
 }
 
 bool PreparedScreenText::paint(const GfxRenderer& renderer, const XpUiCommand& command, const char* text,
@@ -174,34 +189,35 @@ bool PreparedScreenText::paint(const GfxRenderer& renderer, const XpUiCommand& c
   if (!preparingOrReplaying(renderer)) return false;
   auto& frame = *renderer.preparedText;
   if (auto* label = frame.next(); label && !label->prepare(renderer, command, text, clockwise))
-    frame.phase = Phase::Failed;
+    frame.cursor.phase = Phase::Failed;
   return true;
 }
 
 PreparedUiLabel* PreparedScreenText::next() {
-  if (phase == Phase::Failed) return nullptr;
-  if (phase == Phase::Replaying) {
-    if (auto* label = layout->labels.take())
-      label->draw(renderer);
-    else
-      phase = Phase::Failed;
+  const auto index = xp_prepared_take(state(), Row::Label);
+  if (index == SIZE_MAX) return nullptr;
+  auto* label = layout()->labels.at(index, cursor.phase == Phase::Preparing);
+  if (!label) {
+    cursor.phase = Phase::Failed;
     return nullptr;
   }
-
-  auto* label = layout->labels.append();
-  if (!label) phase = Phase::Failed;
+  if (cursor.phase == Phase::Replaying) {
+    label->draw(*owner);
+    return nullptr;
+  }
   return label;
 }
 
 PreparedScreenText::Metric* PreparedScreenText::widgetMetric(const GfxRenderer& renderer, MetricKind kind,
                                                              bool& measure) {
   auto* frame = renderer.preparedText;
-  measure = frame && frame->phase == Phase::Preparing;
-  if (!frame || frame->phase == Phase::Failed) return nullptr;
-  auto& metrics = frame->layout->metrics;
-  auto* metric = measure ? metrics.append() : metrics.take();
+  measure = frame && frame->cursor.phase == Phase::Preparing;
+  if (!frame) return nullptr;
+  const auto index = xp_prepared_take(frame->state(), Row::Metric);
+  if (index == SIZE_MAX) return nullptr;
+  auto* metric = frame->layout()->metrics.at(index, measure);
   if (!metric || (!measure && metric->kind != kind)) {
-    frame->phase = Phase::Failed;
+    frame->cursor.phase = Phase::Failed;
     return nullptr;
   }
   if (measure) metric->kind = kind;

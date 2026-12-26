@@ -31,6 +31,8 @@ dispatch simple.standard_labels _ZN24SimpleScreenPresentation11paintChromeERK11X
 dispatch simple.keyboard_labels _ZN24SimpleScreenPresentation11paintChromeERK11XpUiCommand8XpUiRect _ZZ23xp_native_simple_screenENUlPKvE0_4_FUNES0_ # 1607c1cf1: keyboard presentation reads mapped left and right hints.
 dispatch simple.crash_labels _ZN24SimpleScreenPresentation11paintChromeERK11XpUiCommand8XpUiRect _ZZ23xp_native_simple_screenENUlPKvE1_4_FUNES0_ # Crash borrows mapped Back as its only footer label during the diagnostic loan.
 
+owned xp_native_header_measure xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
+owned xp_native_header_measure xp_prepared_take textm # Native comparison glyphs visit the shared checked cursor.
 owned xp_native_simple_chrome xp_book_bidi_should_shape textm # Checked native label preparation.
 owned xp_native_simple_chrome xp_font_glyph_miss font_runtime # 1607c1cf1 / 88a8aea60: record a missing glyph.
 owned xp_native_simple_chrome xp_font_lookup font # 1607c1cf1 / 88a8aea60: read a glyph from the selected face.
@@ -52,8 +54,10 @@ owned xp_native_simple_chrome xp_sd_font_prewarm font_sd # 1607c1cf1 / 88a8aea60
 owned xp_native_simple_chrome xp_ui_plan_shape ui_plan # Record button hint geometry in the active plan.
 owned xp_native_simple_chrome xp_ui_plan_text ui_plan # Record positioned hint glyphs in the active plan.
 owned xp_native_simple_chrome xp_ui_plan_triangle ui_plan # Record header polygon vertices in the active plan.
+owned xp_native_simple_chrome xp_prepared_take textm # Mixed SDK labels and metric rows use the same ordered pass.
 owned xp_native_simple_next_band xp_font_scanning font_runtime # 1607c1cf1 / 88a8aea60: read the active font scan state.
 owned xp_native_simple_next_band xp_font_screen_seal font_runtime # 1607c1cf1 / 88a8aea60: pin the collected glyphs for replay.
+owned xp_native_simple_next_band xp_prepared_take textm # Reject incomplete streams at each native band boundary.
 owned xp_native_simple_release xp_font_screen_end font_runtime # 1607c1cf1 / 88a8aea60: release the scoped font capture.
 owned xp_native_simple_screen xp_font_screen_begin font_runtime # 1607c1cf1 / 88a8aea60: open the scoped font capture.
 owned xp_native_simple_screen xp_font_screen_end font_runtime # 1607c1cf1 / 88a8aea60: release the scoped font capture.

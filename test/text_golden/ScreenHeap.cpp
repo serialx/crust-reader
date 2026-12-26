@@ -47,11 +47,14 @@ void rejectCAllocation() {
 void* rawMalloc(size_t bytes);
 void* outstanding[1024];
 size_t liveCount;
+size_t requestNumber[1024], released[1024], releasedCount;
 
 void release(void* p) {
   for (size_t i = 0; i < liveCount; ++i) {
     if (outstanding[i] == p) {
+      if (releasedCount < std::size(released)) released[releasedCount++] = requestNumber[i];
       outstanding[i] = outstanding[--liveCount];
+      requestNumber[i] = requestNumber[liveCount];
       break;
     }
   }
@@ -78,6 +81,7 @@ void* allocate(size_t bytes, bool checked) {
   void* p = rawMalloc(bytes ? bytes : 1);
   if ((preparing || (trackingSource && checked)) && p) {
     if (liveCount == std::size(outstanding)) std::abort();
+    requestNumber[liveCount] = requests;
     outstanding[liveCount++] = p;
     totalBytes += bytes;
   }
@@ -127,7 +131,11 @@ void endBand() {
   }
   band = false;
 }
+bool releasedInOrder(const size_t* expected, size_t count) {
+  return count == releasedCount && !memcmp(expected, released, count * sizeof(size_t));
+}
 void beginPreparation() {
+  releasedCount = 0;
   preparing = true;
   totalBytes = 0;
   requests = 0;

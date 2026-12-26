@@ -30,11 +30,6 @@ mod settings {
         }
     }
 }
-mod book_io {
-    pub fn xp_book_ascii_space(c: u8) -> bool {
-        c.is_ascii_whitespace()
-    }
-}
 use http::{
     opds::{self as http_opds, Downloads, Http},
     Bytes,

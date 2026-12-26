@@ -56,6 +56,14 @@ use fact::*;
 #[derive(Clone, Copy)]
 pub struct Board(u32);
 impl Board {
+    pub fn sample(probes: [bool; NATIVE as usize], slide_action: u8, dictionaries: bool) -> Self {
+        let bits = probes
+            .into_iter()
+            .rev()
+            .fold(0, |bits, present| (bits << 1) | u32::from(present));
+        Self::new(bits, slide_action, dictionaries)
+    }
+
     /// `slide_action` is the live setting: it decides which rows the slide
     /// switch hides.
     pub const fn new(native: u32, slide_action: u8, dictionaries: bool) -> Self {

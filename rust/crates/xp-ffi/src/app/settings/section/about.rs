@@ -3,23 +3,8 @@
 use super::*;
 use xp_ui::settings::menu::storage;
 
-#[repr(C)]
-struct Hardware {
-    title: *const c_char,
-    device: *const c_char,
-    version: *const c_char,
-    display: *const c_char,
-    panel: *const c_char,
-    touch: *const c_char,
-    chip: [c_char; 32],
-    flash: [c_char; 16],
-    resolution: [c_char; 16],
-    mac: [c_char; 18],
-    uid: [c_char; 12],
-    frontlight: bool,
-    rtc: bool,
-    tilt: bool,
-}
+mod hardware;
+use hardware::Hardware;
 pub(super) struct About {
     hardware: Hardware,
     total: [u8; 24],
@@ -27,7 +12,6 @@ pub(super) struct About {
     free: [u8; 24],
 }
 extern "C" {
-    fn xp_settings_hardware(out: *mut Hardware);
     fn xp_settings_sd_usage(total: *mut u64, used: *mut u64) -> bool;
 }
 
@@ -38,7 +22,7 @@ pub(super) unsafe fn enter(editor: &Editor, bank: &mut rows::Bank) -> bool {
     }
     let p = bank.about.as_mut_ptr();
     p.write_bytes(0, 1);
-    xp_settings_hardware(ptr::addr_of_mut!((*p).hardware));
+    (*p).hardware.sample();
     bank.about.set_len(1);
     let h = &(*p).hardware;
     let count = 14 + usize::from(!h.panel.is_null()) + usize::from(h.uid[0] != 0);
@@ -70,8 +54,8 @@ pub(super) unsafe fn enter(editor: &Editor, bank: &mut rows::Bank) -> bool {
     // Support reads About screenshots in every UI language.
     add(c"Device", h.device);
     add(c"Firmware", h.version);
-    add(c"Chip", h.chip.as_ptr());
-    add(c"Flash", h.flash.as_ptr());
+    add(c"Chip", h.chip.as_ptr().cast());
+    add(c"Flash", h.flash.as_ptr().cast());
     add(c"SD Size", (*p).total.as_ptr().cast());
     add(c"SD Used", used);
     add(c"SD Free", free);
@@ -79,14 +63,14 @@ pub(super) unsafe fn enter(editor: &Editor, bank: &mut rows::Bank) -> bool {
     if !h.panel.is_null() {
         add(c"Display Panel", h.panel);
     }
-    add(c"Resolution", h.resolution.as_ptr());
+    add(c"Resolution", h.resolution.as_ptr().cast());
     add(c"Touch", h.touch);
     add(c"Frontlight", yes(h.frontlight));
     add(c"RTC", yes(h.rtc));
     add(c"Tilt Sensor (IMU)", yes(h.tilt));
-    add(c"MAC Address", h.mac.as_ptr());
+    add(c"MAC Address", h.mac.as_ptr().cast());
     if h.uid[0] != 0 {
-        add(c"UID", h.uid.as_ptr());
+        add(c"UID", h.uid.as_ptr().cast());
     }
     bank.paint.get_mut().list.title = h.title;
     true

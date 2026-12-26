@@ -46,11 +46,13 @@ struct XpLanguages {
   uint8_t count, current;
 };
 struct XpAboutHardware {
-  const char *title, *device, *version, *display, *panel, *touch;
-  char chip[32], flash[16], resolution[16], mac[18], uid[12];
-  bool frontlight, rtc, tilt;
+  const char *title, *device, *version, *display, *panel, *model;
+  uint32_t flashBytes, uid;
+  uint16_t revision, width, height;
+  uint8_t controller, touch, mac[6];
+  bool frontlight, rtc, tilt, picco, eego, uidValid;
 };
 extern "C" void xp_settings_languages(XpLanguages* out);
 extern "C" void xp_settings_apply_language(uint8_t value);
-extern "C" void xp_settings_hardware(XpAboutHardware* out);
+extern "C" XpAboutHardware xp_settings_hardware();
 extern "C" bool xp_settings_sd_usage(uint64_t* total, uint64_t* used);

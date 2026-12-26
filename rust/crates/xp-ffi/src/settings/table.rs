@@ -13,9 +13,14 @@ use xp_ui::settings::table::{
     Board, Kind, LONG_PRESS_ACTIONS, POWER_ACTIONS, TABLE,
 };
 
-extern "C" {
+#[repr(C)]
+struct Probes {
+    present: [bool; fact::NATIVE as usize],
+}
+
+unsafe extern "C" {
     fn xp_settings_record() -> *mut u8;
-    fn xp_settings_board() -> u32;
+    safe fn xp_settings_board() -> Probes;
     fn xp_settings_plugins_begin(
         storage: *mut c_void,
         roots: *const plugin::Roots,
@@ -33,7 +38,7 @@ pub(crate) fn record() -> Record {
 /// What the board has at this moment. `dictionaries` is true when the card has one.
 pub(crate) fn board(dictionaries: bool) -> Board {
     let action = record().get(at::slideSwitchAction);
-    Board::new(unsafe { xp_settings_board() }, action, dictionaries)
+    Board::sample(xp_settings_board().present, action, dictionaries)
 }
 
 const FAMILY_BYTES: u8 = 32;

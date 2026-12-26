@@ -38,8 +38,8 @@ void xp_settings_set_timezone(const char* rule) { halClock.setTimezone(rule); }
 
 uint8_t* xp_settings_record() { return &SETTINGS.vibration; }
 
-uint32_t xp_settings_board() {
-  const bool facts[] = {
+XpSettingsProbes xp_settings_board() {
+  return {{
       BoardConfig::hasTouch(),
       BoardConfig::hasHomeKey(),
       CrossPointSettings::hasPowerDoubleClick(),
@@ -58,11 +58,7 @@ uint32_t xp_settings_board() {
       gpio.hasToggleSwitch(),
       halTiltSensor.isAvailable(),
       halClock.isAvailable(),
-  };
-  static_assert(std::size(facts) == XP_SETTINGS_CLOCK + 1);
-  uint32_t bits = 0;
-  for (size_t i = 0; i < std::size(facts); ++i) bits |= uint32_t{facts[i]} << i;
-  return bits;
+  }};
 }
 
 void xp_settings_plugins_begin(void* storage, const char* const* roots, XpPluginLocationOps* ops) {

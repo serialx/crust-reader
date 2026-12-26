@@ -252,7 +252,7 @@ extern "C" __attribute__((weak)) const XpLibraryPhysical XP_LIBRARY_PHYSICAL = {
 #include <xp_section.h>
 __attribute__((weak)) void xp_settings_languages(XpLanguages*) { std::abort(); }
 __attribute__((weak)) void xp_settings_apply_language(uint8_t) { std::abort(); }
-__attribute__((weak)) void xp_settings_hardware(XpAboutHardware*) { std::abort(); }
+__attribute__((weak)) XpAboutHardware xp_settings_hardware() { std::abort(); }
 __attribute__((weak)) bool xp_settings_sd_usage(uint64_t*, uint64_t*) { std::abort(); }
 #include <xp_viewer_physical.h>
 __attribute__((weak)) void xp_settings_set_timezone(const char*) { std::abort(); }
@@ -270,7 +270,7 @@ extern "C" __attribute__((weak)) const XpRecentStorage XP_RECENT_STORAGE = {};
 extern "C" __attribute__((weak)) const XpSettingsStorage XP_SETTINGS_STORAGE = {};
 alignas(4) static uint8_t settingsRecord[704];
 extern "C" __attribute__((weak)) uint8_t* xp_settings_record() { return settingsRecord; }
-extern "C" __attribute__((weak)) uint32_t xp_settings_board() { return 0; }
+extern "C" __attribute__((weak)) XpSettingsProbes xp_settings_board() { return {}; }
 extern "C" __attribute__((weak)) void xp_settings_plugins_begin(void*, const char* const*, XpPluginLocationOps*) {
   std::abort();
 }

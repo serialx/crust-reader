@@ -128,8 +128,11 @@ extern "C" {
 #endif
 // The first field of the process-wide settings object.
 uint8_t* xp_settings_record();
-// One bit for each XpSettingsBoard value that is true now.
-uint32_t xp_settings_board();
+// In XpSettingsBoard order, sampled once for this operation.
+typedef struct {
+  bool present[XP_SETTINGS_CLOCK + 1];
+} XpSettingsProbes;
+XpSettingsProbes xp_settings_board();
 // The folders of the card for one xp_plugin_scan. The storage holds
 // 96 pointers and belongs to C++ until the scan ends.
 void xp_settings_plugins_begin(void* storage, const char* const* roots, XpPluginLocationOps*);

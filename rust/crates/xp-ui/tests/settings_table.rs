@@ -276,7 +276,8 @@ impl Test {
         }
     }
     fn list(&mut self, bits: u32, slide: u8, files: bool, deep: bool) {
-        let board = Board::new(bits, slide, files);
+        let probes = core::array::from_fn(|i| bits & (1 << i) != 0);
+        let board = Board::sample(probes, slide, files);
         self.store(board);
         self.screen(board);
         self.web(board, &Card(files), deep);

@@ -42,6 +42,9 @@ def slices(read):
         ("tokens", "src/OpdsTokenStore.cpp", "store_bridge::load(XP_STOREKIND_TOKENS"),
     ):
         yield label + ".inc", between(read(path), "  if (" + call, "\n}") + "\n"
+    sync = read("lib/KOReaderSync/KOReaderCredentialStore.cpp")
+    yield "sync_load.inc", function(sync, "void load() {")
+    yield "sync_migrate.inc", function(sync, "bool File::migrate() {").replace("std::mutex", "StoreLock")
     store = read("lib/Serialization/PersistableStore.h")
     wire = read(ABI + "/settings.rs")
     yield "store.inc", store

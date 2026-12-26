@@ -728,6 +728,7 @@ __attribute__((weak)) void xp_wifi_log(uint32_t e, size_t a, size_t b) { XP_WIFI
 __attribute__((weak)) void xp_store_init(void* p) { XP_WIFI_STORAGE.init(p); }
 __attribute__((weak)) void xp_store_destroy(void* p) { XP_WIFI_STORAGE.destroy(p); }
 __attribute__((weak)) void xp_store_mkdir() { XP_WIFI_STORAGE.mkdir(); }
+__attribute__((weak)) uint8_t* xp_store_resize_text(void*, size_t) { std::abort(); }
 __attribute__((weak)) bool xp_store_reserve(void*, size_t) { std::abort(); }
 __attribute__((weak)) bool xp_store_append(void* p, const uint8_t* data, size_t n) {
   return XP_WIFI_STORAGE.append(p, data, n);

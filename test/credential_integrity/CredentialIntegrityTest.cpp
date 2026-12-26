@@ -4,7 +4,7 @@
 #include <string>
 #include <string_view>
 
-#include "lib/Serialization/CredentialIntegrity.h"
+#include "CredentialIntegrity.h"
 
 namespace {
 

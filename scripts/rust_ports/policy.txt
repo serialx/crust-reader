@@ -223,6 +223,7 @@ import xp_store_key # Shared String buffer, HAL files, eFuse, mbedTLS and diagno
 import xp_store_log # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_store_mkdir # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_store_read # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_store_resize_text # Resize a borrowed native row string. No Rust callback or retained span.
 import xp_store_reserve # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_store_write # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_wifi_exists # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.

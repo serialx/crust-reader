@@ -276,6 +276,7 @@ pub(crate) fn transform(data: &mut [u8], key: &[u8; 6]) {
 unsafe extern "C" {
     fn xp_store_init(p: *mut c_void);
     fn xp_store_destroy(p: *mut c_void);
+    fn xp_store_resize_text(output: *mut c_void, size: usize) -> *mut u8;
     fn xp_store_reserve(p: *mut c_void, n: usize) -> bool;
     fn xp_store_append(p: *mut c_void, data: *const u8, n: usize) -> bool;
     safe fn xp_store_mkdir();
@@ -839,53 +840,33 @@ pub unsafe extern "C" fn xp_store_load(
     ok
 }
 
-#[repr(C)]
-pub struct DecodeOps {
-    ctx: *mut c_void,
-    resize: unsafe extern "C" fn(*mut c_void, usize) -> *mut u8,
-}
+#[path = "settings/codec.rs"]
+mod codec;
+
 /// # Safety
-/// Encoded input is valid for len bytes; callbacks borrow their context synchronously.
-/// status: 0 success, 1 absent, 2 size query error, 3 oversized, 4 decode error.
+/// The native owner lends a fresh std::string, a nullable C string and
+/// optional writable flags. No input or output pointer is retained.
 #[no_mangle]
 pub unsafe extern "C" fn xp_store_decode(
-    encoded: *const u8,
-    len: usize,
+    output: *mut c_void,
+    encoded: *const core::ffi::c_char,
     limit: usize,
-    ops: *const DecodeOps,
-    error: *mut i32,
-) -> u32 {
-    if encoded.is_null() || len == 0 {
-        return 1;
-    }
-    let ops = &*ops;
-    let mut size = 0;
-    *error = xp_store_decode_base64(ptr::null_mut(), 0, &mut size, encoded, len);
-    if *error != 0 && *error != -0x002a {
-        return 2;
-    }
-    if size > limit {
-        return 3;
-    }
-    let result = (ops.resize)(ops.ctx, size);
-    if size != 0 && result.is_null() {
-        return 5;
-    }
-    *error = xp_store_decode_base64(result, size, &mut size, encoded, len);
-    if *error != 0 {
-        (ops.resize)(ops.ctx, 0);
-        return 4;
-    }
-    let result = (ops.resize)(ops.ctx, size);
-    if size != 0 {
-        transform(
-            core::slice::from_raw_parts_mut(result, size),
-            &*xp_store_key().cast(),
-        );
+    ok: *mut bool,
+    too_long: *mut bool,
+) -> bool {
+    let bytes = if encoded.is_null() {
+        &[]
     } else {
-        xp_store_key();
+        core::ffi::CStr::from_ptr(encoded).to_bytes()
+    };
+    let decoded = codec::decode(bytes, limit, codec::Destination::Native(output));
+    if let Some(flag) = ok.as_mut() {
+        *flag = decoded.is_ok();
     }
-    0
+    if let Some(flag) = too_long.as_mut() {
+        *flag = decoded == Err(codec::Error::TooLong);
+    }
+    decoded.is_ok()
 }
 
 pub(crate) unsafe fn cbytes(data: *const u8) -> Bytes {

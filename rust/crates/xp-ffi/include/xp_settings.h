@@ -161,12 +161,8 @@ bool xp_store_write_document(const char*, void*, const XpStoreJsonOps*);
 uint32_t xp_store_document(const XpStorePersistOps*, bool);
 uint32_t xp_store_password_action(bool, bool, size_t, size_t);
 bool xp_store_load(void*, uint32_t (*)(void*), bool (*)(void*), void (*)(void*));
-typedef struct {
-  void* ctx;
-  uint8_t* (*resize)(void*, size_t);
-} XpStoreDecodeOps;
 bool xp_store_encode(void*, XpStoreBytes);
-uint32_t xp_store_decode(const uint8_t*, size_t, size_t, const XpStoreDecodeOps*, int32_t*);
+bool xp_store_decode(void*, const char*, size_t, bool*, bool*);
 // The sink and the file are borrowed between begin and end, under storeMutex.
 typedef struct {
   void (*begin)(void*, XpStoreSink*, XpStorePersistOps*);

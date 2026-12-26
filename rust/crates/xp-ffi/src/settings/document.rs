@@ -21,7 +21,8 @@ pub(super) fn with<T>(f: impl FnOnce(*mut c_void) -> T) -> T {
     f(p)
 }
 
-use super::Bytes;
+use super::{read_document, wire, Bytes, JsonOps};
+use core::ffi::CStr;
 
 pub(super) fn bytes(s: &[u8]) -> Bytes {
     Bytes {
@@ -36,4 +37,21 @@ pub(super) unsafe fn slice<'a>(b: Bytes) -> &'a [u8] {
     } else {
         core::slice::from_raw_parts(b.data, b.len)
     }
+}
+
+/// The caller pins the initialized String and holds the file lock through
+/// this call. The closure owns its result before the parser scratch expires.
+pub(super) unsafe fn read<T>(
+    path: &CStr,
+    doc: *mut c_void,
+    parse: impl FnOnce(&JsonOps) -> Option<T>,
+) -> Option<T> {
+    let mut storage = MaybeUninit::uninit();
+    let mut ops = MaybeUninit::uninit();
+    if !read_document(path.as_ptr(), doc, storage.as_mut_ptr(), ops.as_mut_ptr()) {
+        return None;
+    }
+    let result = parse(ops.assume_init_ref());
+    wire::xp_store_input_close(storage.as_mut_ptr());
+    result
 }

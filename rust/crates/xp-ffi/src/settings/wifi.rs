@@ -424,18 +424,13 @@ fn xp_wifi_store_count() -> usize {
 fn xp_wifi_store_load() -> bool {
     // SAFETY: The file guard pins the document until the input is closed.
     let result = file(|p| unsafe {
-        let mut storage = MaybeUninit::uninit();
-        let mut ops = MaybeUninit::uninit();
-        if !read_document(PATH.as_ptr(), p, storage.as_mut_ptr(), ops.as_mut_ptr()) {
-            return None;
-        }
-        let result = with_rows(|s| {
-            let (next, resave) = parse(ops.assume_init_ref()).ok()?;
-            *s = next;
-            Some(resave)
-        });
-        wire::xp_store_input_close(storage.as_mut_ptr());
-        result
+        document::read(PATH, p, |json| {
+            with_rows(|s| {
+                let (next, resave) = parse(json).ok()?;
+                *s = next;
+                Some(resave)
+            })
+        })
     });
     if result == Some(true) && !save() && ERRORS {
         xp_wifi_resave_failed()

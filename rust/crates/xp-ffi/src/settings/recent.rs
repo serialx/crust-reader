@@ -122,19 +122,9 @@ fn save(rows: &[Row]) -> bool {
 pub extern "C" fn xp_recent_load() -> bool {
     with_rows(|rows| {
         document::with(|doc| {
-            let mut storage = MaybeUninit::uninit();
-            let mut ops = MaybeUninit::uninit();
-            // SAFETY: doc pins the String through close. Only a successful input
-            // initializes both slots. Parse copies the views before the single close.
-            let next = unsafe {
-                if !read_document(PATH.as_ptr(), doc, storage.as_mut_ptr(), ops.as_mut_ptr()) {
-                    return false;
-                }
-                let next = parse(ops.assume_init_ref());
-                wire::xp_store_input_close(storage.as_mut_ptr());
-                next
-            };
-            let Ok(next) = next else { return false };
+            // SAFETY: The document and the store lock outlive parsing.
+            let next = unsafe { document::read(PATH, doc, |json| parse(json).ok()) };
+            let Some(next) = next else { return false };
             *rows = next;
             true
         })

@@ -35,7 +35,7 @@ template <bool Raw>
 inline XpUiReaderInputServices makeInputServices(const MappedInputManager& input) {
   return {
       const_cast<MappedInputManager*>(&input),
-      [](void* context, uint32_t mask, uint8_t query, uint32_t threshold) -> uint8_t {
+      Raw ? nullptr : +[](void* context, uint32_t mask, uint8_t query, uint32_t threshold) -> uint8_t {
         const auto& frame = inputFrame<Raw>(context);
         MappedInputManager::Button button;
         switch (mask) {

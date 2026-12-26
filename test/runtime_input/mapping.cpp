@@ -164,6 +164,12 @@ int main() {
           auto action = key & 32 ? H::Confirm : key & 64 ? H::Home : H::Ignore;
           frame(true, true, false, action);
           if (key % 17 == 0) {
+            for (uint32_t bit = 0; bit < 16; ++bit) {
+              for (uint8_t kind = 0; kind < 3; ++kind)
+                note(reader_probe(1u << bit, kind, static_cast<uint8_t>(action)));
+            }
+            note(reader_probe(0, 0, 0));
+            note(reader_probe(XP_UI_BACK | XP_UI_CONFIRM, 0, 0));
             frame(false, false, false, action);
             frame(false, true, false, action);
             frame(true, false, false, action);

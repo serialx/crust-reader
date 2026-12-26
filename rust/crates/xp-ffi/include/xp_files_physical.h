@@ -16,7 +16,7 @@ struct XpFilesPhysical {
   void (*init)(OptionPopup*);
   void (*destroy)(OptionPopup*);
   void (*show)(OptionPopup*, const char*, const char* const*, int, int*);
-  XpFilesGesture (*gesture)(bool, bool, uint8_t);
+  XpFilesGesture (*gesture)();
   void (*layout)(XpUiFileLayout*, bool*, bool*);
   void (*map)(const char**);
   uint8_t (*icon)(const char*, int16_t*);

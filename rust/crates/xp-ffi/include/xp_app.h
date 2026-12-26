@@ -423,8 +423,10 @@ typedef struct {
   const void* const* font_owner;
 } XpAppResources;
 
-// Ordered phases: POLL, FEEDBACK, FINISH. Only POLL returns a sample; the others return zero.
-typedef enum { XP_APP_INPUT_POLL, XP_APP_INPUT_FEEDBACK, XP_APP_INPUT_FINISH } XpAppInputPhase;
+// Rust finishes long presses after POLL, FEEDBACK and Home classification.
+typedef enum { XP_APP_INPUT_POLL, XP_APP_INPUT_FEEDBACK } XpAppInputPhase;
+// Native button ordinal, press/release/long/held/control, explicit Home, hold threshold.
+uint8_t xp_input_button(uint8_t button, uint8_t query, uint8_t home, uint32_t threshold);
 // Restart phases retain the existing reader RTC target and live-light bit.
 typedef enum { XP_APP_BLE_RESTART_ALLOWED, XP_APP_BLE_RESTART_ARM, XP_APP_BLE_RESTART_EXECUTE } XpAppBleRestartPhase;
 // Nine fixture fields in seven guarded blocks below are HOST-RETIRE debt.

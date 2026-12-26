@@ -2,6 +2,8 @@
 from pathlib import Path
 import subprocess
 import tempfile
+import shutil
+import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -33,10 +35,33 @@ def run(out, folder, code, extra=()):
     (out / "ButtonNavigator.h").write_text((PARENT / "ButtonNavigator.h").read_text())
     (out / "HalGPIO.h").write_text((HERE / "mapping_gpio.h").read_text())
     exe = out / "mapping"
-    subprocess.run(["c++", "-O2", "-std=c++20", "-DFREEINK_CAP_TOUCH=1", "-DENABLE_SERIAL_CONTROL",
+    command = ["c++", "-O2", "-std=c++20", "-DFREEINK_CAP_TOUCH=1", "-DENABLE_SERIAL_CONTROL",
                     "-DCROSSPOINT_SERIAL_TEST_HOOKS", "-I" + str(out), "-I" + str(folder),
                     "-I" + str(PARENT), "-I" + str(ROOT / "src"), "-I" + str(ROOT / "rust/crates/xp-ffi/include"),
-                    str(HERE / "mapping.cpp"), *extra, "-o", str(exe)], check=True)
+                    *extra]
+    if folder == PARENT:
+        subprocess.run([*command, str(HERE / "mapping.cpp"), "-o", str(exe)], check=True)
+    else:
+        driver = (HERE / "mapping.cpp").read_text().replace("mapped.pollFinish();", "finish();")
+        (out / "driver.cpp").write_text(driver.rstrip()[:-1] + """
+  return 0;
+}
+extern "C" void compare(Sample read, bool (*release)(), void (*end)(), Reader query) {
+  sample = read;
+  reader_probe = query;
+  consume = release;
+  finish = end;
+  mapping_cases();
+}
+""")
+        subprocess.run([*command, "-c", str(out / "driver.cpp"), "-o", str(out / "driver.o")], check=True)
+        shutil.copy(HERE / "compare.rs", out)
+        shutil.copy(ROOT / "rust/crates/xp-ffi/src/app/buttons.rs", out)
+        model = ROOT / "rust/crates/xp-ui/src/model.rs"
+        (out / "model.rs").write_text(part(model, "#[repr(C)]", "// Wire bits"))
+        lib = "c++" if sys.platform == "darwin" else "stdc++"
+        subprocess.run(["rustc", "--edition=2021", "--cfg", 'feature="serial-control"', "-O", str(out / "compare.rs"), "-C",
+                        f"link-arg={out / 'driver.o'}", "-l", lib, "-o", str(exe)], check=True)
     return subprocess.check_output([exe]).splitlines()
 
 
@@ -48,10 +73,33 @@ def reference(folder, snapshot, driver):
 with tempfile.TemporaryDirectory() as tmp:
     out = Path(tmp)
     frozen = reference(PARENT, PARENT / "RustInputSnapshot.h", (PARENT / "mapped.inc").read_text())
+    # Use the J5D service's actual mask decoder, including its default refusal.
+    frozen += """
+static uint8_t reader_probe(uint32_t mask, uint8_t kind, uint8_t home) {
+  B button;
+""" + part(PARENT / "ReaderUtils.h", "switch (mask)", "switch (static_cast<XpUiReaderButtonQuery>") + """
+  if (kind == 0) return mapped.wasPressed(button, static_cast<H>(home));
+  if (kind == 1) return mapped.wasReleased(button, static_cast<H>(home));
+  return mapped.wasLongPressed(button, 1000, static_cast<H>(home));
+}
+"""
     expected = run(out, PARENT, frozen)
-    current = reference(ROOT / "src", ROOT / "src/components/RustInputSnapshot.h",
-                        part(ROOT / "src/main.cpp", "void mappedSnapshot(", "uint8_t serviceConsole"))
-    assert expected == run(out, ROOT / "src", current)
+    source = ROOT / "src/MappedInputManager.cpp"
+    code = methods(PARENT)
+    current = "\n".join([
+        part(source, "bool MappedInputManager::isPowerHeld", "void MappedInputManager::pollFeedback"),
+        part(source, "bool MappedInputManager::isNavDirectionSwapped", "namespace {"),
+        part(source, "bool MappedInputManager::hasTouch", "void MappedInputManager::rememberTouch"),
+        source.read_text()[source.read_text().index("bool MappedInputManager::wasHomeGesture()"):],
+        code[code.index("inline freeink::ui::InputSnapshot touchSnapshotFrom"):],
+        part(ROOT / "src/components/RustInputSnapshot.h", "inline void sampleInputTail", "// Read the current"),
+        part(ROOT / "src/main.cpp", "void mappedSnapshot(", "uint8_t serviceConsole").replace(
+            "void mappedSnapshot(", "void nativeSnapshot("),
+        (HERE / "current.inc").read_text(),
+    ])
+    actual = run(out, ROOT / "src", current)
+    if actual != expected:
+        raise AssertionError(next((i, a, b) for i, (a, b) in enumerate(zip(actual, expected)) if a != b))
     for old, new in [("heldMs < thresholdMs", "heldMs <= thresholdMs"),
                      ("gpio.wasPressed(HalGPIO::BTN_BACK)", "gpio.wasPressed(HalGPIO::BTN_LEFT)"),
                      ("remoteInput.reset();", ""), ("released |= bit;", "released = bit;")]:

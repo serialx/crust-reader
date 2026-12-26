@@ -128,11 +128,8 @@ void xp_web_transport_error(bool memory) {
     LOG_DBG("WEB", "Client disconnected");
   }
 }
-bool xp_web_sample_back(XpUiInput* input, uint8_t homeAction) {
-  const auto home = static_cast<HomeButtonAction>(homeAction);
-  if (mappedInputManager.isPressed(MappedInputManager::Button::Back)) input->held = XP_UI_BACK;
-  if (mappedInputManager.wasPressed(MappedInputManager::Button::Back, home)) input->pressed = XP_UI_BACK;
-  return mappedInputManager.wasHomeGesture(home);
+bool xp_web_sample_back(uint8_t homeAction) {
+  return mappedInputManager.wasHomeGesture(static_cast<HomeButtonAction>(homeAction));
 }
 XpWebText xp_web_version() { return view(CROSSPOINT_VERSION); }
 XpWebText xp_web_family() { return view(firmwareidentity::FAMILY); }

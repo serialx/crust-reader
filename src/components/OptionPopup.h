@@ -83,8 +83,8 @@ class OptionPopup {
     message = messageStr ? messageStr : "";
   }
 
-  bool handleInput(const MappedInputManager& input, const std::function<void()>& requestUpdate,
-                   HomeButtonAction home = MappedInputManager::homeButtonAction()) {
+  bool handleInput(const MappedInputManager& input, const std::function<void()>& requestUpdate, uint8_t edges = 0) {
+    if (edges & 0x80) return handleButtons(edges & 1, edges & 2, edges & 4, edges & 8, requestUpdate);
     if (!active.load()) return false;
 
     const freeink::ui::InputSnapshot snap = touchSnapshotFrom(input);
@@ -137,10 +137,8 @@ class OptionPopup {
       return true;
     }
 
-    return handleButtons(input.wasPressed(MappedInputManager::Button::NavPrevious, home),
-                         input.wasPressed(MappedInputManager::Button::NavNext, home),
-                         input.wasReleased(MappedInputManager::Button::Confirm, home),
-                         input.wasReleased(MappedInputManager::Button::Back, home), requestUpdate);
+    // With no touch or swipe the loop may now query the live button edges.
+    return false;
   }
 
   bool handleButtons(const bool previous, const bool next, const bool confirm, const bool back,

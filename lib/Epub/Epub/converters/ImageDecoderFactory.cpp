@@ -16,20 +16,7 @@ std::unique_ptr<PngToFramebufferConverter> ImageDecoderFactory::pngDecoder = nul
 std::unique_ptr<GifToFramebufferConverter> ImageDecoderFactory::gifDecoder = nullptr;
 
 ImageToFramebufferDecoder* ImageDecoderFactory::getDecoder(const std::string& imagePath) {
-  std::string ext = imagePath;
-  const XpBookExtensionServices services{&ext,
-                                         [](void* raw) -> XpBookMutableSpan {
-                                           auto& text = *static_cast<std::string*>(raw);
-                                           return {reinterpret_cast<uint8_t*>(text.data()), text.size()};
-                                         },
-                                         [](void* raw, size_t offset) {
-                                           auto& text = *static_cast<std::string*>(raw);
-                                           if (offset == SIZE_MAX)
-                                             text = "";
-                                           else
-                                             text = text.substr(offset);
-                                         }};
-  const auto kind = xp_book_image_decoder(&services);
+  const auto kind = xp_book_image_decoder(imagePath.data(), imagePath.size());
   if (kind == 1) {
     if (!jpegDecoder) {
       jpegDecoder.reset(new JpegToFramebufferConverter());

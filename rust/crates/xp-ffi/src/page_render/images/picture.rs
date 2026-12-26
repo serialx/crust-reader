@@ -119,3 +119,17 @@ unsafe extern "C" fn xp_picture_render(
         ok
     })
 }
+
+/// # Safety
+/// The factory borrows a string of exactly len bytes for this call.
+#[no_mangle]
+unsafe extern "C" fn xp_book_image_decoder(path: *const u8, len: usize) -> u8 {
+    // SAFETY: std::string::data is non-null even for the empty string.
+    let path = unsafe { slice::from_raw_parts(path, len) };
+    match decode::format(path) {
+        Some(Format::Jpeg) => 1,
+        Some(Format::Png) => 2,
+        Some(Format::Gif) => 3,
+        None => 0,
+    }
+}

@@ -366,48 +366,6 @@ pub unsafe extern "C" fn xp_book_image_yield(last: *mut u32, now: u32) -> u8 {
     1
 }
 
-#[repr(C)]
-pub struct MutableSpan {
-    data: *mut u8,
-    length: usize,
-}
-#[repr(C)]
-pub struct ExtensionServices {
-    ctx: *mut core::ffi::c_void,
-    view: unsafe extern "C" fn(*mut core::ffi::c_void) -> MutableSpan,
-    suffix: unsafe extern "C" fn(*mut core::ffi::c_void, usize),
-}
-/// # Safety
-/// View lends mutable string bytes until suffix; suffix changes storage and ends that loan.
-#[no_mangle]
-pub unsafe extern "C" fn xp_book_image_decoder(services: *const ExtensionServices) -> u8 {
-    let Some(s) = services.as_ref() else {
-        return 0;
-    };
-    let view = (s.view)(s.ctx);
-    let offset = if view.length == 0 {
-        usize::MAX
-    } else {
-        slice::from_raw_parts(view.data, view.length)
-            .iter()
-            .rposition(|c| *c == b'.')
-            .unwrap_or(usize::MAX)
-    };
-    (s.suffix)(s.ctx, offset);
-    let view = (s.view)(s.ctx);
-    let extension = if view.length == 0 {
-        &mut []
-    } else {
-        slice::from_raw_parts_mut(view.data, view.length)
-    };
-    extension.make_ascii_lowercase();
-    match &*extension {
-        b".jpg" | b".jpeg" => 1,
-        b".png" => 2,
-        b".gif" => 3,
-        _ => 0,
-    }
-}
 #[no_mangle]
 pub extern "C" fn xp_book_page_allocation(
     header: usize,

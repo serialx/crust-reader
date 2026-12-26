@@ -495,16 +495,8 @@ typedef enum XpBookParseEvent {
 uint32_t xp_book_parse(const XpBookServices* services, XpChapter** chapter, const uint8_t* (*buffer)(void*),
                        uint64_t* result, uint32_t action);
 
-typedef struct XpBookMutableSpan {
-  uint8_t* data;
-  size_t length;
-} XpBookMutableSpan;
-typedef struct XpBookExtensionServices {
-  void* ctx;
-  XpBookMutableSpan (*view)(void* ctx);
-  void (*suffix)(void* ctx, size_t offset);
-} XpBookExtensionServices;
-uint8_t xp_book_image_decoder(const XpBookExtensionServices* services);
+// Read the path without retaining it. 0 unsupported, 1 JPEG, 2 PNG, 3 GIF.
+uint8_t xp_book_image_decoder(const char* path, size_t length);
 
 typedef enum XpBookProbeOperation {
   XP_BOOK_PROBE_RESOLVE = 0,

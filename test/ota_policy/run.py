@@ -18,7 +18,7 @@ p.add_argument('--record', action='store_true')
 p.add_argument('--usb', action='store_true')
 a = p.parse_args()
 a.build.mkdir(parents=True, exist_ok=True)
-sources = [HERE/'oracle.cpp', ROOT/'test/cmake/xp_ffi_host.cpp', ROOT/'freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp']
+sources = [HERE/'oracle.cpp', ROOT/'test/cmake/xp_ffi_host.cpp', ROOT/'lib/JsonParser/ReleaseJsonParser.cpp', ROOT/'freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp']
 for name in ('OtaUpdater', 'OtaBootSwitch', 'FirmwareBoardTag'):
     dest = a.build/(name+'.cpp')
     shutil.copyfile(a.source/'src/network'/(name+'.cpp'), dest)
@@ -56,7 +56,7 @@ print('OTA oracle:', result.count(b'CASE '), 'cases passed')
 if not a.usb and not a.record:
     legacy = ROOT / 'test/release_json_parser/legacy'
     reference = a.build / 'legacy'
-    subprocess.run(cmd[:1] + ['-I'+str(legacy)] + cmd[1:] + [str(s) for s in sources] +
+    subprocess.run(cmd[:1] + ['-I'+str(legacy)] + cmd[1:] + [str(s) for s in sources if s.name != 'ReleaseJsonParser.cpp'] +
                    [str(legacy/'ReleaseJsonParser.cpp'), str(a.archive), '-o', str(reference)], check=True)
     tag = '2.1.0-crust.1'
     match = dict(name=f'crust-{tag}-x3-x4.bin', size=96, browser_download_url='https://fw')

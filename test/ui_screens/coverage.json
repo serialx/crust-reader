@@ -1841,8 +1841,6 @@
         "rust/crates/xp-ffi/src/app/updates/paint.rs",
         "rust/crates/xp-ffi/src/app/updates/replay.rs",
         "rust/crates/xp-ffi/src/ota.rs",
-        "rust/crates/xp-ffi/src/release.rs",
-        "lib/JsonParser/ReleaseJsonParser.h",
         "rust/crates/xp-ffi/src/ui_updates.rs",
         "rust/crates/xp-ffi/src/ui_updates/firmware.rs",
         "src/FontInstaller.cpp",

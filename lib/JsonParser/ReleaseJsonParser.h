@@ -1,54 +1,73 @@
 #pragma once
+
 #include <StreamingJsonParser.h>
 
-#include <cstring>
-
-// The SDK owns tokenization. The release fields live in the same allocation as
-// its token buffer. No callback retains a token or a reference to the parser.
-struct XpReleaseFields {
-  char tag[32], url[512], name[48], candidate[512], wanted[48];
-  size_t size, candidateSize;
-  bool tagFound, firmwareFound;
-  uint8_t depth, assetDepth, position, key;
-};
-extern "C" {
-void xp_release_asset(XpReleaseFields*, const char*, size_t);
-void xp_release_key(void*, const char*, size_t);
-void xp_release_string(void*, const char*, size_t);
-void xp_release_number(void*, const char*, size_t);
-void xp_release_scalar(void*);
-void xp_release_open(void*);
-void xp_release_close(void*);
-void xp_release_array(void*);
-void xp_release_end_array(void*);
-}
+#include <cstddef>
+#include <cstdint>
 
 class ReleaseJsonParser {
  public:
-  ReleaseJsonParser()
-      : parser(JsonCallbacks{&fields, xp_release_key, xp_release_string, xp_release_number,
-                             [](void* p, bool) { xp_release_scalar(p); }, xp_release_scalar, xp_release_open,
-                             xp_release_close, xp_release_array, xp_release_end_array}) {
-    setFirmwareAssetName("firmware.bin");
-  }
+  ReleaseJsonParser();
+
   ReleaseJsonParser(const ReleaseJsonParser&) = delete;
   ReleaseJsonParser& operator=(const ReleaseJsonParser&) = delete;
-  void reset() {
-    parser.reset();
-    char wanted[sizeof(fields.wanted)];
-    memcpy(wanted, fields.wanted, sizeof(wanted));
-    fields = {};
-    memcpy(fields.wanted, wanted, sizeof(wanted));
-  }
-  void feed(const char* data, size_t len) { parser.feed(data, len); }
-  void setFirmwareAssetName(const char* name) { xp_release_asset(&fields, name, strlen(name)); }
-  bool foundTag() const { return fields.tagFound; }
-  bool foundFirmware() const { return fields.firmwareFound; }
-  const char* getTagName() const { return fields.tag; }
-  const char* getFirmwareUrl() const { return fields.url; }
-  size_t getFirmwareSize() const { return fields.size; }
+
+  void reset();
+  void feed(const char* data, size_t len);
+
+  // Release-asset filename to match (default "firmware.bin").
+  void setFirmwareAssetName(const char* name);
+
+  bool foundTag() const;
+  bool foundFirmware() const;
+  const char* getTagName() const;
+  const char* getFirmwareUrl() const;
+  size_t getFirmwareSize() const;
 
  private:
-  XpReleaseFields fields{};
+  enum class Position : uint8_t {
+    TOP_LEVEL,
+    IN_ASSETS_ARRAY,
+    IN_ASSET_OBJECT,
+  };
+
+  enum class LastKey : uint8_t {
+    NONE,
+    TAG_NAME,
+    ASSETS,
+    ASSET_NAME,
+    ASSET_URL,
+    ASSET_SIZE,
+  };
+
+  static void sOnKey(void* ctx, const char* key, size_t len);
+  static void sOnString(void* ctx, const char* value, size_t len);
+  static void sOnNumber(void* ctx, const char* value, size_t len);
+  static void sOnBool(void* ctx, bool value);
+  static void sOnNull(void* ctx);
+  static void sOnObjectStart(void* ctx);
+  static void sOnObjectEnd(void* ctx);
+  static void sOnArrayStart(void* ctx);
+  static void sOnArrayEnd(void* ctx);
+
+  void commitAsset();
+
   StreamingJsonParser parser;
+
+  Position position;
+  LastKey lastKey;
+  uint8_t depth;
+  uint8_t assetDepth;
+
+  char tagName[32];
+  char firmwareUrl[512];
+  size_t firmwareSize;
+  bool tagFound;
+  bool firmwareFound;
+
+  char currentAssetName[48];
+  char currentAssetUrl[512];
+  size_t currentAssetSize;
+
+  char firmwareAssetName[48];
 };

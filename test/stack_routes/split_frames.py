@@ -58,6 +58,11 @@ WRAPPED = ["HalStorage::openFileForRead(char const*, char const*, HalFile&)",
            "SDCardManager::openFileForRead(char const*, char const*, FsFile&)"]
 FONT_OPEN = "HalStorage::openFontFile(char const*, HalFile&)"
 
+# With the native save wrapper gone, the mapper may inline the core save.
+SAVE_POSITION = "xp_ffi::app::epub::progress_mapping::save::<xp_ffi::app::epub::progress_native::Native>"
+SAVE_CORE = "xp_core::sync::mapping::save"
+REVERSE_NEW = "<xp_core::sync::reverse::Reverse>::new"
+
 # audit.py inserts this step before it resolves the decoder's older name.
 DECODED = IMAGE + "decoded_size"
 EXTRACT = IMAGE + "extract_missing"
@@ -85,6 +90,11 @@ def rebind(routes, by_name, edge, proof):
         i = 1
         while i < len(chain):
             a, b = chain[i - 1], chain[i]
+            if (a == SAVE_POSITION and chain[i:i + 2] == [SAVE_CORE, REVERSE_NEW]
+                    and SAVE_CORE not in by_name and linked(a, REVERSE_NEW)):
+                proof.setdefault("inlined progress save", {})[label] = edge(a, REVERSE_NEW)
+                del chain[i]
+                continue
             if a == FONT_FILE and chain[i:i + 2] == WRAPPED[:len(chain) - i] and linked(a, FONT_OPEN):
                 # A few routes end at the wrapper.
                 chain[i:i + 2] = [FONT_OPEN]

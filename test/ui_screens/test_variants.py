@@ -68,6 +68,17 @@ class Variants(unittest.TestCase):
         self.assertFalse(Path("added by patch").exists())
         self.assertEqual(variants.inventory(variants.BUILD), self.plain)
 
+    def test_logical_directory_defeats_prefix_map(self):
+        alias = self.kit / "alias"
+        alias.symlink_to(Path.cwd(), target_is_directory=True)
+        with patch.dict(os.environ, PWD=str(alias)):
+            with self.assertRaisesRegex(ValueError, "ccache cannot share"):
+                variants.build(self.args)
+        with patch.dict(os.environ, PWD=str(Path.cwd())):
+            variants.check_location()
+        variants.compile_image.assert_not_called()
+        self.restored()
+
     def test_dirty(self):
         Path("source").write_text("work in progress")
         with self.assertRaisesRegex(ValueError, "clean worktree"):

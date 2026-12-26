@@ -12,6 +12,9 @@ pinned SDK, provide the validation machine's `platformio.local.ini`, and put
 Python 3.11 or newer, PlatformIO, Rust and the RISC-V tools on PATH. To test
 an older revision, set KIT to the absolute path of this directory in the
 checkout that has the runner. Keep the output outside both worktrees.
+Use a sibling worktree in the workspaces folder. The tool refuses a symlinked
+working directory such as macOS `/tmp` because ccache can retain that spelling
+while the compiler maps the physical path. Use `cd -P` to enter the real path.
 
 ```sh
 KIT="$PWD/test/ui_screens/lane_kit"

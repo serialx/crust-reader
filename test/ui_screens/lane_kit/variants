@@ -164,7 +164,19 @@ def write_manifest(out, manifest):
     (out / "SHA256SUMS").write_text(sums)
 
 
+def check_location():
+    # compiler_cache.py and git_branch.py use the physical PROJECT_DIR.
+    # ccache hashes a valid logical PWD instead, before the compiler can
+    # canonicalize it. On macOS /tmp and /private/tmp are different keys.
+    physical = Path.cwd()
+    logical = Path(os.environ.get("PWD", str(physical)))
+    if logical != physical and logical.is_dir() and logical.samefile(physical):
+        raise ValueError(f"ccache cannot share the check-build key from {logical}. "
+                         f"Use a sibling workspace or cd -P to {physical}")
+
+
 def build(args):
+    check_location()
     if git("rev-parse", "--show-prefix").strip():
         raise ValueError("run build at the root of the validation worktree")
     clean()

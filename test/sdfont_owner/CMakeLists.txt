@@ -62,7 +62,7 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   ${REPO_ROOT}/src/SdCardFontSystem.cpp ${REPO_ROOT}/src/SdCardFontSystem.h)
 foreach(side parent candidate)
   add_executable(sdfont_system_${side} system.cpp ${SYSTEM_FIXTURE}/${side}/SdCardFontSystem.cpp
-    ${REPO_ROOT}/src/ReaderFontSizes.cpp ${REPO_ROOT}/test/sdfont_legacy/SdCardFontRegistry.cpp
+    ${REPO_ROOT}/test/sdfont_legacy/SdCardFontRegistry.cpp
     ${REPO_ROOT}/test/sdfont_legacy/SdCardFontManager.cpp ${REPO_ROOT}/lib/EpdFont/EpdFont.cpp)
   target_include_directories(sdfont_system_${side} PRIVATE ${SYSTEM_FIXTURE}/${side} system-stubs
     ${REPO_ROOT}/test/sdfont_legacy ${REPO_ROOT}/lib/EpdFont ${REPO_ROOT}/lib/GfxRenderer ${REPO_ROOT}/lib/Memory ${REPO_ROOT}/src)

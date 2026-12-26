@@ -418,7 +418,7 @@ pub fn choose_variant(family: &Family, base: u8, scale: f32) -> u8 {
     }
     chosen
 }
-fn snap(sizes: &[u8], points: u8) -> u8 {
+pub fn snap(sizes: &[u8], points: u8) -> u8 {
     sizes
         .iter()
         .copied()

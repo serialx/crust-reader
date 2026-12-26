@@ -25,9 +25,6 @@ unsafe extern "C" {
         ctx: *mut c_void,
         vectors: *mut bool,
     ) -> *const crate::font_registry::Owner;
-    fn xp_web_family_valid(family: *const c_char) -> bool;
-    fn xp_web_cpfont_valid(name: *const c_char) -> bool;
-    fn xp_web_vector_valid(name: *const c_char) -> bool;
     fn xp_web_family_create(root: *const c_char, family: *const c_char) -> bool;
     fn xp_web_family_remove(family: *const c_char, save: *mut bool) -> bool;
     fn xp_web_font_log(ctx: *mut c_void, event: u32, a: Span, b: Span, bytes: usize, valid: bool);
@@ -107,9 +104,9 @@ unsafe extern "C" fn install(
 ) -> bool {
     let r = &*r;
     match operation {
-        0 => xp_web_family_valid(r.family),
-        1 => xp_web_cpfont_valid(r.filename),
-        2 => xp_web_vector_valid(r.filename),
+        0 => crate::font_policy::accepts(r.family, xp_core::sdfont::install::family),
+        1 => crate::font_policy::accepts(r.filename, xp_core::sdfont::install::bitmap),
+        2 => crate::font_policy::accepts(r.filename, xp_core::sdfont::install::vector),
         3 => xp_web_family_create(r.root, r.family),
         5 => {
             let mut save = false;

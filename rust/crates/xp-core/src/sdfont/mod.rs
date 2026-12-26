@@ -387,6 +387,7 @@ mod tests {
 pub mod catalog;
 pub mod catalog_storage;
 pub mod control;
+pub mod install;
 pub mod io;
 pub mod load;
 pub mod owner;

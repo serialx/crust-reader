@@ -20,6 +20,7 @@ mod chapter;
 mod css;
 mod dictionary;
 mod font;
+mod font_policy;
 mod font_registry;
 mod font_runtime;
 mod font_sd;

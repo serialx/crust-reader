@@ -37,7 +37,7 @@ foreach(side parent candidate)
     set(manager_source ${manager_include}/SdCardFontSystem.cpp)
   endif()
   add_executable(VectorManager_${side} manager/Manager.cpp ${manager_source} frozen/TtfEpdFont.cpp
-    ${REPO_ROOT}/lib/hal/VectorFontPhysical.cpp ${REPO_ROOT}/src/ReaderFontSizes.cpp
+    ${REPO_ROOT}/lib/hal/VectorFontPhysical.cpp
     ${REPO_ROOT}/lib/EpdFont/EpdFont.cpp ${REPO_ROOT}/lib/EpdFont/EpdFontFamily.cpp ${REPO_ROOT}/lib/Utf8/Utf8.cpp
     ${REPO_ROOT}/test/cmake/xp_ffi_host.cpp
     ${FONT_SDK}/src/FtFont.cpp ${FONT_SDK}/src/Gsub.cpp ${FONT_SDK}/src/Gpos.cpp ${FT_SOURCES})

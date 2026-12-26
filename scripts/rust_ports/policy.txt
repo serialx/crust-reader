@@ -626,7 +626,6 @@ import xp_web_board # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_capabilities # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_clear_cache # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_config_log # Native diagnostic only.
-import xp_web_cpfont_valid # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_crypto_buffer # Existing synchronous SDK crypto operation or buffer loan.
 import xp_web_crypto_call # Existing synchronous SDK crypto operation or buffer loan.
 import xp_web_crypto_clear # Existing synchronous SDK crypto operation or buffer loan.
@@ -643,7 +642,6 @@ import xp_web_delay # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_family # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_family_create # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_family_remove # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_family_valid # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_fetch_configure # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_fetch_directory # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_fetch_log # Native diagnostic only.
@@ -707,7 +705,6 @@ import xp_web_tls_header # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_tls_new # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_transfer_log # Native diagnostic only.
 import xp_web_transport_error # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_vector_valid # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_vectors # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_version # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_watchdog # Loop-task hardware or SDK operation. No re-entry.

@@ -172,8 +172,41 @@ def compare(path, data, record):
                 )
 
 
+def download_faults(probe, ctx):
+    response = reply(headers=b"X-Test: a\r\nX-Test: b\r\n")
+    wire = ("GET /file HTTP/1.1\r\nHost: reader.test\r\n"
+            "User-Agent: CrossPoint-ESP32-wire\r\nConnection: keep-alive\r\n\r\n")
+    for phase, code in (("start", 3), ("write", 3), ("header", 3), ("body", 3),
+                        ("retry", 3), ("replace", 2), ("split", 0)):
+        script = [SHORT if phase == "retry" else response]
+        result, _ = exchange(probe, "fault-" + phase, "http://reader.test/file", script, ctx)
+        expected = [] if phase == "start" else [[1, "plain", wire]]
+        if result["requests"] != expected:
+            raise AssertionError(phase + ": request mismatch")
+        status, gaps = result["result"].split(" gaps=")
+        if status != f"code={code} part=0" or result["body"] != ("old" if code else "ok"):
+            raise AssertionError(phase + ": download or cleanup mismatch")
+        if phase == "split" and int(gaps) < response.index(b"\r\n\r\n") + 3:
+            raise AssertionError("missing header read boundaries")
+
+    # Five redirects still leave twenty data attempts. A twenty-first
+    # byte cannot be requested once that budget is exhausted.
+    for total in (20, 21):
+        steps = [redirect(b"/file")] * 5
+        steps += [reply(206, b"x", f"Content-Range: bytes {i}-{i}/{total}\r\n".encode())
+                  for i in range(20)]
+        result, _ = exchange(probe, "fault-limit", "http://reader.test/file", steps, ctx)
+        expected = [wire] * 6 + [wire[:-2] + f"Range: bytes={i}-\r\n\r\n" for i in range(1, 20)]
+        if [request[2] for request in result["requests"]] != expected:
+            raise AssertionError("retry budget or Range mismatch")
+        code, body = (0, "x" * 20) if total == 20 else (1, "old")
+        if result["result"] != f"code={code} part=0 gaps=0" or result["body"] != body:
+            raise AssertionError("retry limit or replacement mismatch")
+
+
 def http(args, folder):
     ctx = context(folder)
+    download_faults(args.probe, ctx)
     captures = {}
     # Intern repeated requests. Latin-1 round trips all bytes, including CRLF.
     wires = []

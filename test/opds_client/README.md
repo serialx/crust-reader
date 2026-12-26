@@ -69,7 +69,8 @@ File leaves record their operations instead of writing files. Never print traces
 
 Each JSON row gives SDK peak bytes, Rust peak bytes, the number of
 Rust allocations failed individually, the faults absorbed and the faults
-inside the download sign-in. The meter counts live requested
+inside the download sign-in, then the largest single allocations for
+the SDK and Rust paths in bytes. The meter counts live requested
 C++ new and Rust allocator bytes, including simultaneous old and new
 storage during growth. It excludes script and trace storage, stack, C
 library malloc outside new, padding, TLS and the real socket/header store.

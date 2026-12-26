@@ -142,6 +142,19 @@ int main(int argc, char** argv) {
     if (kind == "unlock") data = R"({"device_id":"example","user_key":"","license":{}})";
     if (kind == "enroll") data = R"({"release_key":"","pubkey":""})";
     std::cout << "ok=" << HttpDownloader::postForm(url, data, body, &status) << " status=" << status;
+  } else if (kind.starts_with("fault-")) {
+    files["out"] = "old";
+    cancelDownload = kind == "fault-start";
+    stopAfterWrite = kind == "fault-write";
+    stopInHeader = kind == "fault-header";
+    splitReads = kind == "fault-split" || kind == "fault-body";
+    failReplace = kind == "fault-replace";
+    auto progress = [&](size_t, size_t) {
+      if (kind == "fault-body" || kind == "fault-retry") cancelDownload = true;
+    };
+    auto code = HttpDownloader::downloadToFile(url, "out", progress, &cancelDownload);
+    std::cout << "code=" << code << " part=" << files.contains("out.part") << " gaps=" << readGaps;
+    body = files.at("out");
   } else if (kind == "file" || kind == "book" || kind == "font" || kind == "fulfill" || kind == "plugin-file") {
     int code;
     if (kind == "fulfill")

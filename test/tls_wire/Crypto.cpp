@@ -8,10 +8,11 @@
 #include <WolfsslCrypto.h>
 #include <wolfssl/wolfcrypt/aes.h>
 #include <wolfssl/wolfcrypt/hash.h>
-#include <xp_web.h>
 
 #include <fstream>
 #include <stdexcept>
+
+#include "../web_wire/legacy/WebCrypto.h"
 
 struct Bridge {
   std::unique_ptr<freeink::content::WolfsslCrypto> crypto = std::make_unique<freeink::content::WolfsslCrypto>();

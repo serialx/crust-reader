@@ -63,9 +63,17 @@ void xp_web_relay_prepare(void* ctx, XpWebText url, XpWebText method, XpWebText 
 XpWebHeader xp_web_relay_header(const void* headers, size_t index);
 bool xp_web_relay_stream(void* ctx, uint8_t minor, XpRelaySink* sink, XpRelayPush push);
 void xp_web_crypto_init(void* ctx);
-uint8_t* xp_web_crypto_buffer(void* ctx, uint32_t slot, size_t n);
-ptrdiff_t xp_web_crypto_call(void* ctx, uint32_t operation, XpWebText a, XpWebText b, XpWebText data, uint8_t* out,
-                             size_t capacity);
+uint8_t* xp_web_bytes_new(size_t n);
+void xp_web_bytes_delete(uint8_t* p);
+void xp_web_random(void* ctx, uint8_t* out, size_t len);
+void xp_web_hash(void* ctx, bool sha1, XpWebText data, uint8_t* out);
+int32_t xp_web_encrypt(XpWebText key, XpWebText iv, uint8_t* out, size_t len);
+bool xp_web_decrypt(void* ctx, XpWebText key, XpWebText iv, XpWebText data, uint8_t* out);
+ptrdiff_t xp_web_private(void* ctx, XpWebText key, XpWebText data, uint8_t* out);
+bool xp_web_generate(void* ctx);
+ptrdiff_t xp_web_public(void* ctx, XpWebText key, XpWebText data, uint8_t* out);
+bool xp_web_sign(void* ctx, XpWebText key, XpWebText hash, uint8_t* out);
+bool xp_web_extract(void* ctx, XpWebText data);
 XpWebText xp_web_crypto_output(void* ctx, uint32_t index);
 XpWebText xp_web_crypto_error(void* ctx);
 void xp_web_crypto_password(void* ctx, XpWebText text);

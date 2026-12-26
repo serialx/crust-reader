@@ -45,9 +45,12 @@ def physical():
                 f"const auto status = {status};", "#define CROSSPOINT_UI_ORACLE",
                 f"const auto oracleStatus = {status};", "#undef CROSSPOINT_UI_ORACLE"])
 
-    # A stateful deleter observes real unique_ptr replacement, reset and destruction.
-    code = change("\n".join(out), "std::unique_ptr<uint8_t[]> buffers", "Slot buffers")
-    code = change(code, "makeUniqueNoThrow<uint8_t[]>(n)", "loan(slot, n)")
+    code = "\n".join(out)
+    for name in ("new", "delete", "clear", "password", "encode", "output", "error"):
+        code = change(code, "xp_web_crypto_" + name + "(", "native_" + name + "(")
+    for name in ("bytes_new", "bytes_delete", "decode", "random", "hash", "encrypt", "decrypt", "generate", "private", "public", "sign", "extract"):
+        code = change(code, "xp_web_" + name + "(", "native_" + name + "(")
+    code = change(code, "void xp_web_crypto_init(", 'extern "C" void xp_web_crypto_init(')
     code = change(code, "makeUniqueNoThrow<Aes>()", "aesContext()")
     code = change(code, "return new (std::nothrow) CryptoBuffers;",
                   "return refuseContext ? nullptr : new (std::nothrow) CryptoBuffers;")
@@ -58,9 +61,6 @@ def physical():
 
 
 def planted(source):
-    source = change(source, "for (auto& buffer : b.buffers) buffer.reset();",
-                    "for (int i = 3; i >= 0; --i) b.buffers[i].reset();")
-    source = change(source, "loan(slot, n)", "loan(slot, n + (n == 4096))")
     setup = between(source, "WiFi.persistent(false);", "WiFi.disconnect(")
     source = change(source, setup, "WiFi.mode(WIFI_STA); WiFi.persistent(false); ")
     source = change(source, "IPAddress ip = WiFi.localIP();", "IPAddress ip = WiFi.softAPIP();")
@@ -106,11 +106,53 @@ pub unsafe extern "C" fn sample(input: &mut xp_ui::model::Input) -> bool { back(
     return obj
 
 
+def crypto(work, archive, faulty):
+    # Link the current RPC directly, apart from the historical app-test service table.
+    src = ROOT / "rust/crates/xp-ffi/src"
+    web = (src / "web.rs").read_text()
+    rpc = (src / "web/rpc.rs").read_text()
+    begin = between(rpc, "pub(super) struct RpcRequest", "    pub(super) fn headers")
+    send = between(rpc, "    pub(super) fn send(&self", "/// # Safety")
+    owner = rpc[rpc.index("// SAFETY: All calls below"):]
+    owner = change(owner, "let bytes = xp_web_bytes_new(len);",
+                   "next_loan(slot, len); let bytes = xp_web_bytes_new(len);")
+    owner = change(owner, "            bytes\n        }", "            loaned(!bytes.is_null()); bytes\n        }")
+    owner = change(owner, "self.release(true);", "unsafe { deleting() }; self.release(true);")
+    owner = change(owner, "c.loans.release(false);", "before_clear(sdk.as_ptr()); c.loans.release(false);")
+    if faulty:
+        owner = change(owner, "if reverse { 3 - i } else { i }", "if reverse { i } else { 3 - i }")
+        owner = change(owner, "xp_web_bytes_new(len)", "xp_web_bytes_new(len + usize::from(len == 4096))")
+    units = [
+        "#![allow(dead_code)]", "extern crate alloc;",
+        f'#[path="{src}/json.rs"] mod json;',
+        f'#[path="{src}/json_value.rs"] mod json_value;',
+        f'#[path="{src}/json_slice.rs"] mod json_slice;',
+        f'#[path="{src}/web/json_output.rs"] mod json_output;',
+        "use core::ffi::{c_char, c_void}; type Result<T> = core::result::Result<T, ()>;",
+        between(web, "#[repr(C)]\n#[derive(Clone, Copy)]\npub struct Span", "\nunsafe extern"),
+        between(web, "#[repr(u32)]\n#[derive(Clone, Copy)]\nenum Io", "    fn memory_error"),
+        between(web, "    fn send(&self, status:", "    #[inline"),
+        between(web, "    fn watchdog(&self)", "    fn stream(&self)"), "}",
+        between(web, "struct Output<'a>", "    fn quoted(&mut self, bytes:"), "}",
+        between(web, "fn c_bytes(", "fn component("), "mod rpc { use super::*; use core::ffi::CStr;",
+        "use crate::json::Value;", between(rpc, "#[repr(C)]\npub struct Rpc", "#[repr(C)]\n#[derive"),
+        begin, send, owner, (HERE / "crypto.rs").read_text(), "}",
+    ]
+    path = work / "request.rs"
+    path.write_text("\n".join(units))
+    deps = archive.parent / "deps"
+    core, = deps.glob("libxp_core-*.rlib")
+    lib = work / "librequest.a"
+    subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "-Cpanic=abort", "-Clto", "-O",
+                    "--extern", f"xp_core={core}", "-L", f"dependency={deps}", path, "-o", lib], check=True)
+    return lib
+
+
 def capture(work, code, archive, faulty=False):
     (work / "Native.inc").write_text(code)
     binary = work / "probe"
     subprocess.run([*cxx_command(), "-std=c++20", "-O1", "-UNDEBUG", "-I", ROOT,
-                    "-I", work, HERE / "Probe.cpp", sampler(work, faulty), *rust_link_flags(archive), "-o", binary], check=True)
+                    "-I", work, HERE / "Probe.cpp", sampler(work, faulty), *rust_link_flags(crypto(work, archive, faulty)), "-o", binary], check=True)
     return subprocess.check_output([binary], text=True).splitlines()
 
 

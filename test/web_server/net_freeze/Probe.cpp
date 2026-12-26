@@ -22,6 +22,7 @@ static void event(Args... args) {
 
 // The live functions compile against the scripted services above.
 #include "Native.inc"
+#include "Physical.h"
 
 static std::string body;
 static XpWebText argument(void*, const char* key) {
@@ -92,101 +93,28 @@ static const XpWebRpc rpc{&files,
                           },
                           [](void*, bool arguments) { event("release-request=", arguments); }};
 
-static uint8_t* allocate(void* ctx, uint32_t slot, size_t n) {
-  event("request=", slot, "/", n);
-  uint8_t* out = xp_web_crypto_buffer(ctx, slot, n);
-  assert(out == cryptBuffers(ctx).buffers[slot].get());
-  event("loan=", out != nullptr);
-  return out;
-}
-static void clear(void* ctx) {
-  auto& b = cryptBuffers(ctx);
-  event("clear=", b.first.size(), "/", b.second.size(), "/", b.password.size(), "/", b.encoded.size());
-  xp_web_crypto_clear(ctx);
-  assert(b.first.empty() && b.second.empty() && b.password.empty() && b.encoded.empty());
-  for (const auto& slot : b.buffers) assert(!slot);
-}
-static const XpWebCrypto services{
-    .request = &rpc,
-    .initialize = xp_web_crypto_init,
-    .allocate = allocate,
-    .decode = xp_web_decode,
-    .call =
-        [](void* ctx, uint32_t op, XpWebText a, XpWebText b, XpWebText data, uint8_t* out, size_t n) {
-          event("call=", op, "/", a.len, "/", b.len, "/", data.len, "/", out != nullptr, "/", n);
-          const auto result = xp_web_crypto_call(ctx, op, a, b, data, out, n);
-          event("return=", result);
-          return result;
-        },
-    .output =
-        [](void* ctx, uint32_t index) {
-          auto result = xp_web_crypto_output(ctx, index);
-          event("output=", index, "/", result.len);
-          return result;
-        },
-    .last_error =
-        [](void* ctx) {
-          auto result = xp_web_crypto_error(ctx);
-          event("detail=", result.len);
-          return result;
-        },
-    .password =
-        [](void* ctx, XpWebText text) {
-          event("assign=", text.len);
-          xp_web_crypto_password(ctx, text);
-        },
-    .encode =
-        [](void* ctx, XpWebText bytes, XpWebText* output) {
-          bool ok = xp_web_crypto_encode(ctx, bytes, output);
-          event("encoded=", ok, "/", output->len);
-          return ok;
-        },
-    .clear = clear,
-    .oom =
-        [](void*, const char* reason) {
-          constexpr std::string_view reasons[] = {"input", "AES output", "random output", "RSA output", "response"};
-          auto at = std::find(std::begin(reasons), std::end(reasons), reason);
-          assert(at != std::end(reasons));
-          event("oom=", at - std::begin(reasons));
-        }};
-static void* start(const char* name) {
+extern "C" bool run_request(const XpWebRpc*);
+extern "C" void replacements();
+static void start(const char* name) {
   ordinal = 0;
+  deletingSeen = false;
   std::cout << "C " << name;
-  auto ctx = xp_web_crypto_new();
-  event("context=", ctx != nullptr);
-  return ctx;
-}
-static void finish(void* ctx) {
-  event("delete");
-  xp_web_crypto_delete(ctx);
-  std::cout << " done\n";
 }
 static void request(const char* name, std::string json, Fault problem = Fault::None, int refused = -1) {
   body = std::move(json);
   fault = problem;
   refuseSlot = refused;
-  if (auto ctx = start(name)) {
-    xp_web_crypto(ctx, &services);
-    finish(ctx);
-  } else {
-    std::cout << " unavailable\n";
-  }
+  start(name);
+  std::cout << (run_request(&rpc) ? " done\n" : " unavailable\n");
 }
 
 static void ownerCases() {
   refuseContext = true;
   request("refused", "{}");
   refuseContext = false;
-  auto ctx = start("replace");
-  for (uint32_t i = 0; i < 4; ++i) allocate(ctx, i, 11 + i);
-  allocate(ctx, 2, 31);
-  refuseSlot = 1;
-  allocate(ctx, 1, 19);
-  assert(!cryptBuffers(ctx).buffers[1]);
-  refuseSlot = -1;
-  allocate(ctx, 1, 0);
-  clear(ctx);
-  finish(ctx);
+  start("replace");
+  replacements();
+  std::cout << " done\n";
 
   request("disabled", "{}", Fault::Disabled);
   request("missing", "", Fault::Missing);

@@ -669,8 +669,17 @@ import hal_web_udp # lwIP socket operation. No Rust callback.
 import xp_web_api # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_board # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_capabilities # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_crypto_buffer # Existing synchronous SDK crypto operation or buffer loan.
-import xp_web_crypto_call # Existing synchronous SDK crypto operation or buffer loan.
+import xp_web_bytes_new # Synchronous SDK operation. Request buffers never escape.
+import xp_web_bytes_delete # Synchronous SDK operation. Request buffers never escape.
+import xp_web_random # Synchronous SDK operation. Request buffers never escape.
+import xp_web_hash # Synchronous SDK operation. Request buffers never escape.
+import xp_web_encrypt # Synchronous SDK operation. Request buffers never escape.
+import xp_web_decrypt # Synchronous SDK operation. Request buffers never escape.
+import xp_web_private # Synchronous SDK operation. Request buffers never escape.
+import xp_web_generate # Synchronous SDK operation. Request buffers never escape.
+import xp_web_public # Synchronous SDK operation. Request buffers never escape.
+import xp_web_sign # Synchronous SDK operation. Request buffers never escape.
+import xp_web_extract # Synchronous SDK operation. Request buffers never escape.
 import xp_web_crypto_clear # Existing synchronous SDK crypto operation or buffer loan.
 import xp_web_crypto_delete # Existing synchronous SDK crypto operation or buffer loan.
 import xp_web_crypto_encode # Existing synchronous SDK crypto operation or buffer loan.

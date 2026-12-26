@@ -35,7 +35,6 @@ unsafe extern "C" {
     fn xp_web_font_log(ctx: *mut c_void, event: u32, a: Span, b: Span, bytes: usize, valid: bool);
     #[cfg(not(target_os = "none"))]
     fn xp_web_plugin_log(ctx: *mut c_void, event: u32, a: Span, b: Span);
-    pub(super) fn xp_web_decode(text: Span, out: *mut u8, capacity: usize) -> i32;
     fn xp_web_plugins_new() -> *mut c_void;
     fn xp_web_plugins_delete(entries: *mut c_void);
     fn xp_web_scan_begin(entries: *mut c_void, roots: *const *const c_char, ops: *mut Locations);
@@ -229,7 +228,7 @@ fn plugins() -> plugins::Plugins {
         entry,
         find,
         read: manifest,
-        decode: xp_web_decode,
+        decode: rpc::xp_web_decode,
         store,
         page: asset(Page::Runner),
         #[cfg(not(target_os = "none"))]

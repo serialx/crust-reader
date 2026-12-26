@@ -56,7 +56,7 @@ def generate(source, header):
         pieces.append(re.sub(r"^#(?:pragma|include).*\n", "", dav, flags=re.MULTILINE))
     pieces.extend(['#include "Endpoints.h"', header])
     if "xp_web_files" in source:
-        pieces.insert(0, '#include "xp_web.h"')
+        pieces.insert(0, f'#include "{ROOT / "test/web_wire/legacy/WebCrypto.h"}"')
     if "UrlUtils::isForeignHost" in source:
         helper = function((ROOT / "src/util/UrlUtils.cpp").read_text(), "isForeignHost")
         pieces.append("namespace UrlUtils {\n" + helper + "\n}")

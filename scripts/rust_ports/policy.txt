@@ -19,10 +19,10 @@ physical XP_WIFI_PHYSICAL xp_hal_clock_sync # Same clock HAL slot reached throug
 # Battery HAL and nested clipping_physical callbacks also require manual R8b review.
 callback xp_native_plugin_metadata # The plugin event owner borrows the native sidecar buffer until release. Reading bytes makes no call back into Rust.
 callback EPUB.popup_show # Retains label/choice callbacks until the popup is dismissed; review both lifetimes.
-callback EPUB.state_open_path # Copies the stored open path through the supplied text sink.
+callback EPUB.state_open_path # Return a borrowed view of the stored open path.
 callback EPUB.child_definition_payload_lookup # Supplies a query callback during native definition payload construction.
 callback EPUB.child_definition_payload_plain # Supplies text callbacks during native payload construction.
-callback EPUB.storage_read_file # Delivers file bytes to the bookmark/text sink.
+callback EPUB.storage_read_file # Return a borrowed view of file bytes held in caller-provided storage.
 callback App.thumbnail_path # Returns the derived thumbnail path through a text sink.
 callback EPUB.clipping_physical # Nested callback struct; not inferred from pointer-to-struct type.
 import xp_home_epub # Reserve a Home book and read size, modification time and the native path hash.

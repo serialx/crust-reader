@@ -225,6 +225,8 @@ xp-ffi/src/xtc_owner/resident.rs	0	1.185176	0	0		pub unsafe extern "C" fn xp_xtc
 xp-ffi/src/xtc_owner/resident.rs	0	32.73738	0	0		pub unsafe extern "C" fn xp_xtc_resident_paint(page: &Resident, t: &GlyphTarget, pass: u8) -> bool {
 xp-layout/src/chapter/text.rs	0.3392897	0.1849264	0	0		pub fn flush_word(&mut self) {
 xp-layout/src/chapter/text.rs	0.3466301	0.3752216	0	0		pub fn characters(&mut self, text: &[u8]) {
+xp-layout/src/hyphen/trie.rs	0	0	0	0	yes	fn symbol(&mut self, counts: &[u8]) -> Option<usize> {
+xp-layout/src/hyphen/trie.rs	0	0	0	0	yes	fn apply(
 xp-layout/src/page/builder.rs	0.2437711	0.5190307	0.0002253873	0		pub fn bytes(&mut self, data: &[u8]) -> Result<()> {
 xp-layout/src/page/builder.rs	0.5625415	0.4649066	0.0007403234	0		pub fn record(&mut self, kind: Kind, values: &[u32]) -> Result<()> {
 xp-layout/src/page/builder.rs	0.6379867	0.4864134	0.0003010648	0		pub(crate) fn element(w: &mut Writer<'_>, x: i16, y: i16, content: &Content<'_>) -> Result<()> {

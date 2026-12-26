@@ -38,20 +38,18 @@ def part(text, start, end):
 
 def native(work):
     # Compile exactly the relevant prefix of the physical table on this tree.
-    # Redirect std::sort to the target algorithm, never the host STL.
     fp = (ROOT / "src/activities/home/FilesPhysical.cpp").read_text()
     header = (SRC.parent / "include/xp_files_physical.h").read_text()
     lc = (ROOT / "lib/LibraryIndex/LibraryCard.cpp").read_text()
     book = (ROOT / "src/util/BookPhysical.cpp").read_text()
     helpers = (ROOT / "lib/FsHelpers/FsHelpers.cpp").read_text()
-    code = "namespace FsHelpers {\n" + part(helpers, "bool naturalLess(", "bool directoryEntryLess(")
+    code = "namespace FsHelpers {\n" + part(helpers, "bool naturalLess(", "void sortFileList(")
     code += (HERE / "directory.inc").read_text() + "}\n"
     code += part(header, "struct XpFilesPhysical", "  void (*init)") + "};\n"
     code += 'extern "C" {\n' + part(lc, "bool xp_card_open(", "bool xp_card_exists(")
     code += part(lc, "bool xp_card_remove(", "bool xp_card_mkdir(")
     code += part(book, "bool xp_book_show_hidden(", "bool xp_book_remove_dir(")
-    code += "extern " + part(fp, "const XpFilesPhysical XP_FILES_PHYSICAL", "    [](OptionPopup*").replace(
-        "std::sort(", "board::sort(") + "};\n}\n"
+    code += "extern " + part(fp, "const XpFilesPhysical XP_FILES_PHYSICAL", "    [](OptionPopup*") + "};\n}\n"
     (work / "leaves.inc").write_text(code)
     subprocess.run([os.getenv("CXX", "c++"), "-std=c++20", "-I", work, "-c", HERE / "trace.cpp",
                     "-o", work / "trace.o"], check=True)
@@ -67,7 +65,9 @@ def harness(work):
     shutil.copy(SRC / "app/stable_owner.rs", out.parent)
     body = (FILES / "storage.rs").read_text()
     storage = "use super::allocate; use crate::app::stable_owner::StableOwner; use core::ffi::CStr;\n"
-    storage += part(body, "pub const LIMIT", "    fn exists(")
+    (out / "storage").mkdir()
+    shutil.copy(FILES / "storage/order.rs", out / "storage")
+    storage += part(body, "mod order;", "    fn exists(")
     storage += "    fn rmdir(&self, path: &[u8]) -> bool;\n}\n"
     storage += part(body, "struct Chunk", "pub fn join(").replace(
         "home_books::book_kind(name).is_some() || image_path(name)", 'name.ends_with(b".txt")')

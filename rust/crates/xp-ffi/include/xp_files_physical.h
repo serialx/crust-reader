@@ -12,7 +12,6 @@ struct XpFilesGesture {
 
 struct XpFilesPhysical {
   bool (*error)(HalFile*);
-  void (*sort)(const char**, size_t);
   bool (*rmdir)(const char*);
   void (*init)(OptionPopup*);
   void (*destroy)(OptionPopup*);

@@ -1,4 +1,3 @@
-#include <FsHelpers.h>
 #include <HalStorage.h>
 #include <xp_files_physical.h>
 
@@ -15,7 +14,6 @@ static_assert(sizeof(HalFile) <= 4 * sizeof(uintptr_t) && alignof(HalFile) <= al
 
 const XpFilesPhysical XP_FILES_PHYSICAL{
     [](HalFile* file) { return file->hasReadError(); },
-    [](const char** names, size_t n) { std::sort(names, names + n, FsHelpers::directoryEntryLess); },
     [](const char* path) { return Storage.rmdir(path); },
     [](OptionPopup* widget) { new (widget) OptionPopup; },
     [](OptionPopup* widget) { std::destroy_at(widget); },

@@ -150,13 +150,8 @@ impl Storage for Rc<Card> {
             error: false,
         })
     }
-    fn sort(&self, names: &mut [storage::Name<'_>]) {
-        names.sort_unstable_by(|a, b| {
-            let key = |s: &[u8]| !s.ends_with(b"/");
-            key(a.bytes())
-                .cmp(&key(b.bytes()))
-                .then_with(|| a.bytes().cmp(b.bytes()))
-        });
+    fn less(&self, a: &core::ffi::CStr, b: &core::ffi::CStr) -> bool {
+        a.to_bytes() < b.to_bytes()
     }
     fn show_hidden(&self) -> bool {
         if let Some(probe) = self.refuse_chunk.take() {

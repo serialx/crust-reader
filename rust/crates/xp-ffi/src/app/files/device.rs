@@ -29,7 +29,6 @@ pub(in crate::app) struct Gesture {
 #[repr(C)]
 pub(in crate::app) struct Physical {
     error: unsafe extern "C" fn(*mut c_void) -> bool,
-    sort: unsafe extern "C" fn(*mut *const u8, usize),
     rmdir: unsafe extern "C" fn(*const u8) -> bool,
     pub(in crate::app) init: unsafe extern "C" fn(*mut c_void),
     pub(in crate::app) destroy: unsafe extern "C" fn(*mut c_void),

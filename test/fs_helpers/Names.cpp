@@ -2,8 +2,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 
 #include "FsHelpers.h"
+
+namespace FsHelpers {
+#include "../files1/directory.inc"
+}  // namespace FsHelpers
 
 namespace {
 void writeBytes(std::string_view value) {

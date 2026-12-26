@@ -1617,6 +1617,8 @@ impl Cache {
     ) -> i32 {
         let s = unsafe { &mut *self.resident(style) };
         let io = unsafe { &*self.services };
+        // SAFETY: the owner keeps its heap query live for the whole prewarm.
+        let heap = |largest| unsafe { (io.heap)(largest) };
         let release_mini = |resident: &mut Resident| {
             // SAFETY: prewarm holds the exclusive style loan and uses its paired allocator.
             unsafe { resident.free_mini(io.free) }
@@ -1689,18 +1691,14 @@ impl Cache {
                 s.underuse_runs = 0;
             }
         }
-        if accumulate
-            && s.glyph_count > 0
-            && s.interval_count > 0
-            && unsafe { (io.heap)(false) } < RETAIN_HEAP
-        {
+        if accumulate && s.glyph_count > 0 && s.interval_count > 0 && heap(false) < RETAIN_HEAP {
             let average = if s.bitmap_used > 0 {
                 s.bitmap_used / s.glyph_count
             } else {
                 64
             };
             let estimated = (s.glyph_count + request.len() as u32) * (16 + average);
-            if estimated + 12 * 1024 > unsafe { (io.heap)(false) } {
+            if estimated + 12 * 1024 > heap(false) {
                 release_mini(s)
             }
         }
@@ -1878,21 +1876,15 @@ impl Cache {
                         relocate(&mut s.mini_glyphs, s.glyph_capacity, s.glyph_count, io);
                     }
                 }
-                if unsafe { (io.heap)(true) } < total {
+                if heap(true) < total {
                     release_mini(s);
                     drop(file);
                     let mut ready =
                         unsafe { ensure(&mut s.mini_bitmap, &mut s.bitmap_capacity, total, io) };
                     if !ready && (0..4).any(|i| unsafe { *self.advance_sizes.add(i) > 0 }) {
-                        let before = unsafe { (io.heap)(true) };
+                        let before = heap(true);
                         unsafe { self.clear_advances() };
-                        io.log(
-                            Diagnostic::RetryBitmap,
-                            before,
-                            unsafe { (io.heap)(true) },
-                            0,
-                            0,
-                        );
+                        io.log(Diagnostic::RetryBitmap, before, heap(true), 0, 0);
                         ready = unsafe {
                             ensure(&mut s.mini_bitmap, &mut s.bitmap_capacity, total, io)
                         };

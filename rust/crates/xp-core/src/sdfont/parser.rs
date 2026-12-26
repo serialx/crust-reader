@@ -1,7 +1,7 @@
 //! Rust-owned load result with process-wide interval sharing.
 //! The existing loader remains the only implementation of .cpfont decoding.
 use crate::sdfont::{load, pool, Diagnostic};
-use core::{mem, ptr, slice};
+use core::ptr;
 
 /// Synchronous file positioned at zero. A read returns the actual byte count.
 pub trait Reader {
@@ -25,7 +25,7 @@ pub use load::IntervalRegistry;
 #[repr(C)]
 pub struct ParsedFont<'a> {
     pub(crate) styles: *mut pool::Resident,
-    count: u8,
+    pub(super) count: u8,
     pub(crate) slots: [u8; 4],
     pub(super) hash: u32,
     pub(super) shared: &'a IntervalRegistry,
@@ -65,48 +65,8 @@ impl<'a> ParsedFont<'a> {
         if slot == 0 {
             None
         } else {
+            // SAFETY: only validated slots are populated, and this font owns the array.
             Some(unsafe { &*self.styles.add(usize::from(slot - 1)) })
         }
-    }
-    /// One zeroed record for each style of the file.
-    pub(super) fn allocate(&mut self, count: u8) -> bool {
-        let bytes = usize::from(count) * mem::size_of::<pool::Resident>();
-        // SAFETY: load requires an aligned allocator and the validated style count is at most four.
-        let data = unsafe { (self.allocator.styles)(bytes) }.cast::<pool::Resident>();
-        if !data.is_null() {
-            // SAFETY: Resident contains only integers, raw pointers and booleans.
-            unsafe { ptr::write_bytes(data, 0, usize::from(count)) };
-            self.styles = data;
-            self.count = count;
-        }
-        !data.is_null()
-    }
-    pub(super) fn styles_mut(&mut self) -> &mut [pool::Resident] {
-        if self.styles.is_null() {
-            return &mut [];
-        }
-        // SAFETY: allocate() wrote `count` records, and this font is their only owner.
-        unsafe { slice::from_raw_parts_mut(self.styles, usize::from(self.count)) }
-    }
-    pub(super) fn style_mut(&mut self, id: usize) -> Option<&mut pool::Resident> {
-        let slot = usize::from(*self.slots.get(id)?);
-        self.styles_mut().get_mut(slot.checked_sub(1)?)
-    }
-}
-impl Drop for ParsedFont<'_> {
-    fn drop(&mut self) {
-        let (shared, free) = (self.shared, self.allocator.free_resident);
-        for style in self.styles_mut() {
-            // SAFETY: no loans survive Drop. Only the last table owner frees shared records.
-            unsafe {
-                style.free_mini(free);
-                shared.release(style, free);
-                style.free_ligatures(free);
-                free(style.kern_block_index.cast(), true);
-            }
-        }
-        let bytes = usize::from(self.count) * mem::size_of::<pool::Resident>();
-        // SAFETY: this is the original allocation and size, or null and zero.
-        unsafe { (self.allocator.free_styles)(self.styles.cast(), bytes) };
     }
 }

@@ -392,3 +392,4 @@ pub mod io;
 pub mod load;
 pub mod owner;
 pub mod parser;
+mod resident;

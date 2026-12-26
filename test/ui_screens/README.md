@@ -58,13 +58,13 @@ Every tool here with a `--machines` option takes the X3 cases by default. The em
 on X3 only. `--machines x3 x4` adds the X4 cases, under the same names as before,
 and `--machines x4` takes them alone. Use the same option on both sides.
 
-The current suite has 240 groups, and 238 of them have an X3 case. Clock runs only
+The current suite has 288 groups, and 286 of them have an X3 case. Clock runs only
 on X3 because X4 lacks the RTC settings entry. With orientation variants the matrix has:
 
 | Machines | Portrait cases with both polarities | Runs | Screenshots |
 | --- | --- | --- | --- |
-| X3 (default) | 514 | 712 | 1,500 |
-| X3 and X4 | 1,020 | 1,416 | 2,976 |
+| X3 (default) | 886 | 1,360 | 3,078 |
+| X3 and X4 | 1,392 | 2,064 | 4,554 |
 
 Historical counts below describe archived generations.
 
@@ -403,9 +403,9 @@ Each section of an X3 plan is the X3 part of the same section with both machines
 
 | Planned from | X3 (default) | X3 and X4 |
 | --- | --- | --- |
-| Inventory, all of it under `--full` | 1,420 | 2,795 |
-| Guards, in every plan | 53 | 72 |
-| Core set | 273 | 582 |
+| Inventory, all of it under `--full` | 2,068 | 3,443 |
+| Guards, in every plan | 66 | 85 |
+| Core set | 921 | 1,230 |
 | Lane set | 51 | 51 |
 
 A line `# changed file, no case on x3` names a mapped group that has only X4 cases.
@@ -903,8 +903,8 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 3,270 runs,
-or 6,500 with both machines.
+expands each selected group. Without a group filter it requests 3,870 runs,
+or 7,100 with both machines.
 `matrix.py` and `assemble.py` also accept `--themes` and `--machines`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 

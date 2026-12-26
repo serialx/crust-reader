@@ -70,5 +70,18 @@
   "sync/x3-o0-d0-login": "Compare login reader pictures, refreshes, HTTP requests and card files.",
   "sync/x3-o0-d0-signup": "Compare signup reader pictures, refreshes, HTTP requests and card files.",
   "sync/x3-o0-d0-binary": "Compare binary reader pictures, refreshes, HTTP requests and card files.",
-  "sync/x3-o0-d0-edit": "Compare edit reader pictures, refreshes, HTTP requests and card files."
+  "sync/x3-o0-d0-edit": "Compare edit reader pictures, refreshes, HTTP requests and card files.",
+  "x3-o3-d1-clippings-t3": "Check rotated clipping actions and help text with RoundedRaff.",
+  "x3-o1-d1-dictionary-pages-t0": "Check the Classic split definition and return in landscape.",
+  "x3-o0-d0-library-t2": "Check Library tab and group changes with three covers.",
+  "x3-o2-d0-reader-status-chapter-t3": "Check inverted portrait RTL status and the bookmark refresh with RoundedRaff.",
+  "x3-o0-d1-draw-charge-11-t2": "Check the first charge step with the three-cover theme.",
+  "x3-o0-d1-draw-title-t3": "Check the saved cut of the mixed-direction Home title with RoundedRaff.",
+  "x3-o0-d1-draw-overlay-t3": "Save a viewer confirmation and cancel twice.",
+  "x3-o3-d1-draw-reader-overlay-t3": "Check a landscape BMP of a nested reader popup.",
+  "x3-o0-d0-popup-bar-only-t0": "Check the Classic progress bar when its label was refused.",
+  "x3-o0-d0-fixture-upd-ota-2-theme2": "Check the update dialog with three covers.",
+  "x3-o0-d1-draw-sd-home-t3": "Check a long mixed-direction Home title with the public UI font.",
+  "x3-o1-d0-draw-sd-lookup-t2": "Page through the landscape definition with NotoSans and the three-cover theme.",
+  "x3-o0-d0-draw-sd-library-sleep-t2": "Replay the Library header below a sleep overlay without live hit targets."
 }

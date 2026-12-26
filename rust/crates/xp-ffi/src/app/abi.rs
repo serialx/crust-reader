@@ -599,11 +599,7 @@ impl FontOwner {
 }
 
 #[cfg(any(test, feature = "app-test"))]
-pub type LibraryRebuild = unsafe extern "C" fn(
-    *mut core::ffi::c_void,
-    *mut *mut u8,
-    *const core::ffi::c_void,
-) -> *const core::ffi::c_void;
+include!("../../../../test/home/callbacks.rs");
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -616,23 +612,7 @@ pub struct Resources {
     pub recent_update: unsafe extern "C" fn(*const Book),
     pub opds_count: unsafe extern "C" fn() -> u32,
     #[cfg(any(test, feature = "app-test"))]
-    pub xtc_storage: unsafe extern "C" fn(
-        *mut core::ffi::c_void,
-        *mut *mut core::ffi::c_void,
-        *mut *const core::ffi::c_void,
-    ) -> *mut core::ffi::c_void,
-    #[cfg(any(test, feature = "app-test"))]
-    pub library_open: unsafe extern "C" fn() -> *mut core::ffi::c_void,
-    #[cfg(any(test, feature = "app-test"))]
-    pub library_count: unsafe extern "C" fn(*mut core::ffi::c_void, *mut u8) -> u64,
-    #[cfg(any(test, feature = "app-test"))]
-    pub library_row: unsafe extern "C" fn(*mut core::ffi::c_void, u32, *mut u8, usize) -> u8,
-    #[cfg(any(test, feature = "app-test"))]
-    pub library_close: unsafe extern "C" fn(*mut core::ffi::c_void, u8),
-    #[cfg(any(test, feature = "app-test"))]
-    pub library_rebuild: LibraryRebuild,
-    #[cfg(any(test, feature = "app-test"))]
-    pub book_open: unsafe extern "C" fn(BookKind, Text) -> *mut core::ffi::c_void,
+    pub home_books: HomeBooks,
     pub book_cache: unsafe extern "C" fn(*mut core::ffi::c_void, *mut u8) -> Text,
     pub book_close: unsafe extern "C" fn(*mut core::ffi::c_void),
     pub path_exists: unsafe extern "C" fn(Text) -> u8,
@@ -663,9 +643,7 @@ pub struct Resources {
     pub region_read: unsafe extern "C" fn(xp_ui::scene::Rect, *mut u8, usize) -> u8,
     pub region_write: unsafe extern "C" fn(xp_ui::scene::Rect, *const u8, usize) -> u8,
     #[cfg(any(test, feature = "app-test"))]
-    pub rounded_mask: unsafe extern "C" fn(xp_ui::scene::Rect, u8, u8),
-    #[cfg(any(test, feature = "app-test"))]
-    pub polygon_draw: unsafe extern "C" fn(*const Point, u8, u8),
+    pub home_paint: HomePaint,
     #[cfg(any(test, feature = "app-test"))]
     pub paint_scene:
         unsafe extern "C" fn(*const xp_ui::ffi::SceneView, *const xp_ui::ffi::Paint) -> u8,

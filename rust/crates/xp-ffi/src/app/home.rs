@@ -1496,7 +1496,7 @@ mod backup_lifetime_tests {
         let mut services = super::super::test_resources::resources();
         services.path_exists = exists;
         services.thumbnail_path = thumbnail;
-        services.book_open = open;
+        services.home_books.book_open = open;
         services.book_cache = migrated_cover;
         home_books::MOCK_THUMBNAIL.set(generate);
         services.book_close = closed;
@@ -1579,8 +1579,8 @@ mod backup_lifetime_tests {
         services.buffer_release = release;
         services.path_exists = exists;
         services.thumbnail_path = thumbnail;
-        services.book_open = open;
-        services.xtc_storage = no_parser;
+        services.home_books.book_open = open;
+        services.home_books.xtc_storage = no_parser;
         services.book_cache = migrated_cover;
         home_books::MOCK_THUMBNAIL.set(source);
         services.book_close = close;

@@ -11,7 +11,7 @@ extern "C" {
     fn xp_native_sleep_icon(moon: bool, x: i32, y: i32);
     fn xp_native_sleep_draw(
         file: Raw,
-        bitmap: *mut crate::bitmap::Reader,
+        bitmap: Raw,
         x: i32,
         y: i32,
         crop_x: f32,
@@ -136,7 +136,7 @@ fn draw(screen: art::Screen, file: &mut File, preserve: bool) -> Paint {
     let h = file.header();
     let p = xp_ui::boot::placement(h.width, h.height, screen.width, screen.height, screen.crop);
     let (reader, file) = file.lend()?;
-    unsafe { xp_native_sleep_draw(file, reader, p.x, p.y, p.crop_x, p.crop_y, preserve) }
+    unsafe { xp_native_sleep_draw(file, reader.cast(), p.x, p.y, p.crop_x, p.crop_y, preserve) }
         .then_some(())
         .ok_or(Refused)
 }

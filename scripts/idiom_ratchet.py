@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Check source budgets in the worktree or between two Git trees. See gate.md."""
 import argparse
+import ast
+import configparser
 from collections import Counter
+from fnmatch import fnmatchcase
 import io
 import json
 import os
@@ -182,7 +185,7 @@ def children(path, mods, files):
                 break
 
 
-def scan(source):
+def scan(source, *, links=False):
     ts, lines, pairs = lex(source)
     counts = Counter()
     unsafe_lines, test_lines = set(), set()
@@ -232,7 +235,8 @@ def scan(source):
     if reason := REASON.match(source.removeprefix("#![allow(unsafe_code)]\n")):
         counts["reason"] = reason[1]
     row = {k: v for k, v in counts.items() if v}
-    return row, list(modules(ts, pairs)) if "mod" in ts else [], len(set(lines))
+    result = row, list(modules(ts, pairs)) if "mod" in ts else [], len(set(lines))
+    return (*result, source_links(ts, pairs)) if links else result
 
 
 def dependencies(manifests):
@@ -255,6 +259,286 @@ def dependencies(manifests):
     return edges
 
 
+# Read these from each revision. Never import a build script from the tree
+# being compared or use this checkout's feature list to classify another tree.
+BUILD = "scripts/build_rust.py"
+PANELS = "scripts/rust_display_features.py"
+PIO = "platformio.ini"
+INPUTS = {BUILD, PANELS, PIO}
+VERSION = 2
+
+
+def archive(inputs):
+    config = configparser.ConfigParser(interpolation=None, strict=False)
+    config.read_string(inputs[PIO])
+    if BUILD not in inputs[PIO]:
+        raise ValueError("PlatformIO is missing the Rust archive hook")
+    roots, features, required = set(), set(), set()
+    script = ast.parse(inputs[BUILD])
+    for node in ast.walk(script):
+        if isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name):
+            if node.target.id == "command" and isinstance(node.value, ast.List):
+                args = [getattr(arg, "value", None) for arg in node.value.elts]
+                if "-p" in args:
+                    roots.add(args[args.index("-p") + 1])
+        if isinstance(node, (ast.Assign, ast.AugAssign)):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(isinstance(t, ast.Name) and t.id == "features" for t in targets):
+                names = {n.value for n in ast.walk(node.value) if isinstance(n, ast.Constant)}
+                features.update(names)
+                if node in script.body:
+                    required.update(names)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+            if isinstance(node.func.value, ast.Name) and node.func.value.id == "features":
+                if node.func.attr == "append":
+                    features.add(ast.literal_eval(node.args[0]))
+                elif node.func.attr == "extend":
+                    features.update(ast.literal_eval(node.args[0]))
+                else:
+                    raise ValueError("unrecognized feature operation in " + BUILD)
+    if len(roots) != 1 or None in roots:
+        raise ValueError("expected one Cargo archive package in " + BUILD)
+    # The panel selector emits display-<driver>, plus individual SDK switches.
+    for node in ast.walk(ast.parse(inputs.get(PANELS, ""))):
+        if isinstance(node, ast.Assign) and any(
+                isinstance(t, ast.Name) and t.id == "DRIVERS" for t in node.targets):
+            features.update("display-" + name for name in ast.literal_eval(node.value).values())
+        if isinstance(node, ast.List):
+            for item in node.elts:
+                if isinstance(item, ast.Constant) and isinstance(item.value, str):
+                    if re.fullmatch("[a-z][a-z0-9-]+", item.value):
+                        features.add(item.value)
+    return roots.pop(), features, required, config
+
+
+def platform_sources(config, files):
+    base = config.get("platformio", "src_dir", fallback="src")
+    if "$" in base or Path(base).is_absolute():
+        raise ValueError("unresolved PlatformIO source directory " + base)
+    # Take the union across boards. Each filter is ordered relative to src_dir.
+    filters = [config[s]["build_src_filter"] for s in config if "build_src_filter" in config[s]]
+    for rule in filters or ["+<*>"]:
+        selected = set()
+        for sign, pattern in re.findall(r"([+-])<([^>]+)>", rule):
+            glob = os.path.normpath(Path(base) / pattern)
+            matches = {p for p in files if fnmatchcase(p, glob) or p.startswith(glob.rstrip("/") + "/")}
+            if sign == "+":
+                selected.update(matches)
+            else:
+                selected.difference_update(matches)
+        yield from selected
+
+
+def cargo_inputs(manifests, package, features, *, required=False):
+    workspace = manifests["rust/Cargo.toml"]["workspace"]
+    members = {p for p in manifests if any(fnmatchcase(str(Path(p).parent), "rust/" + pattern)
+                                          for pattern in workspace["members"])}
+    root, = (p for p in members if manifests[p]["package"]["name"] == package)
+    # Follow local dependency paths, including vendored crates and implicit
+    # workspace members. Forward feature aliases until the union stabilizes.
+    enabled = {root: set(features)}
+    pending = [root]
+    while pending:
+        path = pending.pop()
+        manifest = manifests[path]
+        names = enabled[path]
+        aliases = manifest.get("features", {})
+        if path == root and "default" in aliases:
+            names.add("default")
+        while extra := {v for k in names for v in aliases.get(k, [])} - names:
+            names.update(extra)
+        sections = [manifest]
+        if not required:
+            sections.extend(manifest.get("target", {}).values())
+        for section in sections:
+            for alias, spec in section.get("dependencies", {}).items():
+                if not isinstance(spec, dict):
+                    continue
+                parent = Path(path).parent
+                if spec.get("workspace"):
+                    parent = Path("rust")
+                    inherited = workspace["dependencies"][alias]
+                    if not isinstance(inherited, dict):
+                        continue
+                    inherited_names = [*inherited.get("features", []), *spec.get("features", [])]
+                    spec = {**inherited, **spec, "features": inherited_names}
+                if "path" not in spec:
+                    continue
+                dep = os.path.normpath(parent / spec["path"] / "Cargo.toml")
+                children = set(spec.get("features", []))
+                children.update(v.split("/", 1)[1] for v in names if v.startswith((alias + "/", alias + "?/")))
+                if spec.get("default-features", True) and "default" in manifests[dep].get("features", {}):
+                    children.add("default")
+                if spec.get("optional") and alias not in names and "dep:" + alias not in names and not any(
+                        v.startswith(alias + "/") for v in names):
+                    continue
+                if dep not in enabled or children - enabled[dep]:
+                    enabled.setdefault(dep, set()).update(children)
+                    pending.append(dep)
+    return enabled
+
+
+def condition(expr, features):
+    # Three values: false on every firmware target, true on all, or possible.
+    # In particular both sides of a board-dependent feature must be visited.
+    if expr in (["test"], ["unix"], ["windows"]):
+        return False
+    if expr[:2] == ["target_os", "="]:
+        return expr[2] == '"none"'
+    if expr[:2] == ["target_pointer_width", "="]:
+        return expr[2] == '"32"'
+    if expr[:2] == ["target_arch", "="] and expr[2] not in ('"xtensa"', '"riscv32"'):
+        return False
+    if expr[:2] == ["feature", "="]:
+        possible, required = features
+        name = expr[2].strip('"')
+        if name in required:
+            return True
+        return None if name in possible else False
+    if expr and expr[0] in ("any", "all", "not"):
+        args = [condition(part, features) for part in arguments(expr[2:-1])]
+        if expr[0] == "not":
+            return None if args[0] is None else not args[0]
+        decisive = expr[0] == "any"
+        return decisive if decisive in args else None if None in args else not decisive
+    return None
+
+
+def arguments(tokens):
+    depth = start = 0
+    for i, t in enumerate(tokens):
+        if t == "," and not depth:
+            yield tokens[start:i]
+            start = i + 1
+        depth += (t == "(") - (t == ")")
+    if start < len(tokens):
+        yield tokens[start:]
+
+
+def source_links(ts, pairs):
+    """Keep conditions until we know the Cargo feature set of the caller."""
+    closing = {end: start for start, end in pairs.items()}
+
+    def attributes(i):
+        j = i - 1
+        if j >= 0 and ts[j] == ")":
+            j = closing[j] - 1
+        if j >= 0 and ts[j] == "pub":
+            j -= 1
+        while j >= 0 and ts[j] == "]" and closing[j] and ts[closing[j] - 1] == "#":
+            yield ts[closing[j] + 1:j]
+            j = closing[j] - 2
+
+    gates, links, inline = [], [], []
+    for i, t in enumerate(ts):
+        if t == "#" and ts[i + 1:i + 4] == ["!", "[", "cfg"] and not any(
+                start < i < end and ts[start] == "{" for start, end in pairs.items()):
+            gates.append(ts[i + 5:pairs[i + 2] - 1])
+        if t != "mod" and (t != "include" or ts[i + 1:i + 3] != ["!", "("]):
+            continue
+        while inline and inline[-1][0] < i:
+            inline.pop()
+        attrs = list(attributes(i))
+        if t == "mod" and ts[i + 2:i + 3] == ["{"]:
+            inline.append((pairs[i + 2], ts[i + 1], attrs))
+            continue
+        if t == "include":
+            arg = ts[i + 3:pairs[i + 2]]
+            if arg[:5] == ["concat", "!", "(", "env", "!"] and '"OUT_DIR"' in arg:
+                continue  # Generated build output, outside the Git source inventory.
+            if len(arg) != 1 or not arg[0].startswith('"'):
+                name = None
+            else:
+                name = arg[0]
+        elif ts[i + 2:i + 3] == [";"]:
+            name = ts[i + 1]
+        else:
+            continue
+        links.append((name, attrs, [(n, a) for _, n, a in inline]))
+    return gates, links
+
+
+def module_paths(path, directory, links, features, files):
+    parent = Path(path).parent
+    for name, attrs, inline in links:
+        if name is None:
+            raise ValueError(f"{path}: unresolved include! source")
+        folder = directory
+        possible = True
+        for component, outer in inline:
+            folder /= component
+            attrs = attrs + [a for a in outer if a[0] == "cfg"]
+        overrides, ordinary, fallback = [], True, True
+        for attr in attrs:
+            if attr[0] == "cfg":
+                possible &= condition(attr[2:-1], features) is not False
+            elif attr[:2] == ["path", "="]:
+                overrides.append((attr[2], True))
+                ordinary = False
+            elif attr[0] == "cfg_attr":
+                expr, *rest = arguments(attr[2:-1])
+                for item in rest:
+                    if item[:2] == ["path", "="]:
+                        active = condition(expr, features)
+                        overrides.append((item[2], active is not False))
+                        fallback &= active is not True
+        if name.startswith('"'):
+            overrides, ordinary = [(name, True)], False
+        for override, active in overrides:
+            base = parent if not inline or name.startswith('"') else folder
+            target = Path(os.path.normpath(base / override.strip('"')))
+            if str(target) in files:
+                yield str(target), target.parent, possible and active
+        if ordinary:
+            for target in (folder / (name + ".rs"), folder / name / "mod.rs"):
+                if str(target) in files:
+                    yield str(target), folder / name, possible and fallback
+                    break
+
+
+def scopes(manifests, inputs, files, links):
+    package, features, always, config = archive(inputs)
+    crates = cargo_inputs(manifests, package, features)
+    required = cargo_inputs(manifests, package, always, required=True)
+    # Cargo test targets and our two independent host harnesses are fixtures
+    # only if the firmware walk cannot also reach the source.
+    fixtures = {p for p in files if p.startswith(("test/", "rust/test/"))}
+    # The old catalog visit bridge (2b18eeb03) has no mod declaration
+    # any more. Name just that detached host source, never the directory.
+    fixtures.add("rust/crates/xp-ffi/src/app/catalog/client.rs")
+    production = set(platform_sources(config, files))
+    pending = []
+    for path in crates:
+        folder = Path(path).parent
+        manifest = manifests[path]
+        for kind in ("tests", "benches", "examples"):
+            fixtures.update(p for p in files if p.startswith(str(folder / kind) + "/"))
+        for kind in ("test", "bench", "example"):
+            fixtures.update(os.path.normpath(folder / item["path"])
+                            for item in manifest.get(kind, []) if "path" in item)
+        lib = folder / manifest.get("lib", {}).get("path", "src/lib.rs")
+        pending.append((path, str(lib), lib.parent, True))
+        build = manifest["package"].get("build", "build.rs")
+        if build and str(folder / build) in files:
+            pending.append((path, str(folder / build), folder, True))
+    seen = set()
+    while pending:
+        crate, path, directory, shipping = pending.pop()
+        if (crate, path, directory, shipping) in seen:
+            continue
+        seen.add((crate, path, directory, shipping))
+        gates, edges = links[path]
+        enabled = crates[crate], required.get(crate, set())
+        shipping &= all(condition(e, enabled) is not False for e in gates)
+        (production if shipping else fixtures).add(path)
+        for target, parent, active in module_paths(path, directory, edges, enabled, files):
+            pending.append((crate, target, parent, shipping and active))
+    missing = files.keys() - production - fixtures
+    if missing:
+        raise ValueError("Rust files in neither scope: " + ", ".join(sorted(missing)))
+    return production
+
+
 def git(*args, data=None):
     return subprocess.check_output(["git", *args], input=data)
 
@@ -262,7 +546,7 @@ def git(*args, data=None):
 def sources(revision, cache):
     if not revision:
         paths = git("ls-files", "-co", "--exclude-standard", "-z", "--", "*.rs",
-                    "rust/Cargo.toml", "rust/crates/*Cargo.toml").decode().split("\0")
+                    "rust/Cargo.toml", "rust/*/Cargo.toml", *INPUTS).decode().split("\0")
         for name in sorted(set(paths) - {""}):
             if Path(name).is_file():
                 yield name, Path(name).read_text(encoding="utf-8")
@@ -272,8 +556,7 @@ def sources(revision, cache):
     for row in git("ls-tree", "-rz", commit).split(b"\0")[:-1]:
         header, path = row.split(b"\t", 1)
         name = path.decode()
-        if name.endswith(".rs") or (name.startswith("rust/") and name.endswith("/Cargo.toml")
-                                    and not name.startswith("rust/vendor/")):
+        if name in INPUTS or name.endswith(".rs") or (name.startswith("rust/") and name.endswith("/Cargo.toml")):
             paths[name] = header.split()[2]
     missing = set(paths.values()) - cache.keys()
     blobs = io.BytesIO(git("cat-file", "--batch", data=b"".join(h + b"\n" for h in missing)))
@@ -289,18 +572,24 @@ def sources(revision, cache):
 
 def snapshot(revision=None, cache=None, measured=None):
     manifests, files, modules_by_file, lengths = {}, {}, {}, {}
+    inputs, links = {}, {}
+    if cache is None:
+        cache = {}
     if measured is None:
         measured = {}
     for path, source in sources(revision, cache):
+        if path in INPUTS:
+            inputs[path] = source
+            continue
         if path.endswith("/Cargo.toml"):
             manifests[path] = tomllib.loads(source)
             continue
         if source not in measured:
             try:
-                measured[source] = scan(source)
+                measured[source] = scan(source, links=True)
             except ValueError as error:
                 raise ValueError(f"{path}: {error}") from error
-        files[path], modules_by_file[path], lengths[path] = measured[source]
+        files[path], modules_by_file[path], lengths[path], links[path] = measured[source]
     # An out-of-line module inherits the condition on its declaration.
     graph = {path: list(children(path, mods, files)) for path, mods in modules_by_file.items()}
     pending = [child for edges in graph.values() for child, gated in edges if gated]
@@ -311,7 +600,11 @@ def snapshot(revision=None, cache=None, measured=None):
             seen.add(child)
             files[child] = dict(files[child], test_lines=lengths[child])
             pending.extend(name for name, _ in graph[child])
-    return {"files": files, "crates": dependencies(manifests)}
+    firmware = scopes(manifests, inputs, files, links)
+    return {"version": VERSION,
+            "production": {"files": {k: v for k, v in files.items() if k in firmware},
+                           "crates": dependencies(manifests)},
+            "fixtures": {"files": {k: v for k, v in files.items() if k not in firmware}}}
 
 
 def clippy_counts(lines):
@@ -340,7 +633,8 @@ def totals(tree):
         total["reasons"] += int("reason" in counts)
     total["largest_block"] = max((r.get("largest_block", 0) for r in tree["files"].values()), default=0)
     total["files"] = len(tree["files"])
-    total["edges"] = sum(map(len, tree["crates"].values()))
+    if "crates" in tree:
+        total["edges"] = sum(map(len, tree["crates"].values()))
     if "clippy" in tree:
         total["clippy"] = sum(tree["clippy"].values())
     return dict(sorted(total.items()))
@@ -379,22 +673,85 @@ def violations(old, new):
             yield f"{lint}: {limit} -> {count}"
 
 
+def unreasoned(fixtures):
+    return sorted(p for p, row in fixtures["files"].items()
+                  if (row.get("unsafe") or row.get("exports")) and not row.get("reason"))
+
+
+def fixture_violations(old, new):
+    exceptions = set(old["grandfathered"])
+    for path, row in new["fixtures"]["files"].items():
+        before = old["fixtures"]["files"].get(path, {})
+        if row.get("reason"):
+            continue
+        if before.get("reason"):
+            yield f"{path}: host fixture lost its safety reason"
+        elif row.get("unsafe") or row.get("exports"):
+            if path not in exceptions or any(row.get(k, 0) > before.get(k, 0) for k in ("unsafe", "exports")):
+                yield (f"{path}: add // SAFETY(unsafe_code): explaining the host-only fixture "
+                       "and what it borrows")
+
+
+def describe(tree):
+    result = {"version": VERSION, "grandfathered": tree["grandfathered"],
+              "grandfathered_count": len(tree["grandfathered"])}
+    for scope in ("production", "fixtures"):
+        result[scope] = dict(tree[scope], total=totals(tree[scope]))
+    # Existing consumers read before.total and after.total as the unit budget.
+    result["total"] = result["production"]["total"]
+    return result
+
+
 def report(old, new, errors, as_json):
+    before, after = describe(old), describe(new)
+    delta = Counter(after["fixtures"]["total"])
+    delta.subtract(before["fixtures"]["total"])
+    changes = {k: v for k, v in sorted(delta.items()) if v}
     if as_json:
-        print(json.dumps({"before": dict(old, total=totals(old)),
-                          "after": dict(new, total=totals(new)), "errors": errors}, sort_keys=True))
+        print(json.dumps({"before": before, "after": after, "fixture_changes": changes,
+                          "errors": errors}, sort_keys=True))
         return
-    for label, tree in (("before", old), ("after", new)):
-        for path, row in sorted(tree["files"].items()):
-            if label == "after" or row != new["files"].get(path):
-                print(label, path, *(f"{k}={v}" for k, v in sorted(row.items())))
-        for name, deps in sorted(tree["crates"].items()):
+    for label, tree in (("before", before), ("after", after)):
+        for scope in ("production", "fixtures"):
+            for path, row in sorted(tree[scope]["files"].items()):
+                if label == "after" or row != new[scope]["files"].get(path):
+                    print(label, scope, path, *(f"{k}={v}" for k, v in sorted(row.items())))
+            print(label, scope, "total", *(f"{k}={v}" for k, v in tree[scope]["total"].items()))
+        for name, deps in sorted(tree["production"]["crates"].items()):
             print(label, name, "uses", *deps)
-        for lint, value in tree.get("clippy", {}).items():
+        for lint, value in tree["production"].get("clippy", {}).items():
             print(label, lint, value)
-        print(label, "total", *(f"{k}={v}" for k, v in totals(tree).items()))
+        print(label, "grandfathered fixtures", tree["grandfathered_count"])
+    print("fixture changes", *(f"{k}={v:+}" for k, v in changes.items()))
     for error in errors:
         print(error, file=sys.stderr)
+
+
+def read_lock(path):
+    lock = json.loads(path.read_text(encoding="utf-8"))
+    if lock.get("version") != VERSION:
+        raise ValueError(f"{path}: expected idiom lock version {VERSION}, found "
+                         f"{lock.get('version', 'legacy unversioned lock')}. "
+                         "Use the migrated lock or compare BASE HEAD without a lock.")
+    return lock
+
+
+def write_lock(path, tree):
+    # Keep each sparse file record on one line. The two section headers
+    # also carry any non-file budgets, such as Clippy for production.
+    header = {k: tree[k] for k in ("version", "grandfathered")}
+    parts = [json.dumps(header, indent=2)[:-2]]
+    for scope in ("production", "fixtures"):
+        parts.append(f',\n  "{scope}": {{\n')
+        for name, values in sorted(tree[scope].items()):
+            if name != "files":
+                text = json.dumps(values, indent=2, sort_keys=True).replace("\n", "\n    ")
+                parts.append(f'    "{name}": {text},\n')
+        parts.append('    "files": {\n')
+        parts.append(",\n".join(f"      {json.dumps(k)}: {json.dumps(v, sort_keys=True)}"
+                                 for k, v in sorted(tree[scope]["files"].items())))
+        parts.append("\n    }\n  }")
+    path.write_text("".join(parts) + "\n}\n", encoding="utf-8")
 
 
 def main():
@@ -417,32 +774,30 @@ def main():
         cache, measured = {}, {}
         old = snapshot(args.base, cache, measured)
         new = snapshot(args.head, cache, measured)
+        # Compare is source-only. Derive the historical exceptions from BASE
+        # even if it has no lock or predates the two scopes.
+        old["grandfathered"] = unreasoned(old["fixtures"])
         if args.base_clippy:
-            old["clippy"] = clippy_counts(args.base_clippy.read_bytes().splitlines())
+            old["production"]["clippy"] = clippy_counts(args.base_clippy.read_bytes().splitlines())
     else:
+        old = read_lock(args.lock) if args.lock.exists() or args.action == "check" else None
+        if old and not args.clippy and args.action == "check":
+            del old["production"]["clippy"]
         new = snapshot()
-        old = None
-        if args.lock.exists() or args.action == "check":
-            old = json.loads(args.lock.read_text(encoding="utf-8"))
-            if not args.clippy and args.action == "check":
-                del old["clippy"]
     if args.clippy:
-        new["clippy"] = clippy_counts(args.clippy.read_bytes().splitlines())
+        new["production"]["clippy"] = clippy_counts(args.clippy.read_bytes().splitlines())
     elif args.action == "update":
         output = subprocess.check_output(CLIPPY, cwd="rust", env=dict(os.environ, RUSTC_BOOTSTRAP="1"))
-        new["clippy"] = clippy_counts(output.splitlines())
+        new["production"]["clippy"] = clippy_counts(output.splitlines())
     if old is None:
-        old = new
-    errors = list(violations(old, new))
+        old = dict(new, grandfathered=[])
+    new["grandfathered"] = sorted(set(old["grandfathered"]).intersection(unreasoned(new["fixtures"])))
+    errors = list(violations(old["production"], new["production"]))
+    errors.extend(fixture_violations(old, new))
     if args.action == "check" and not errors and old != new:
         errors.append("counts changed, run idiom_ratchet.py update and commit the lock")
     if args.action == "update" and not errors:
-        # One sparse row per file makes a decrease easy to review.
-        rows = [f'    {json.dumps(k)}: {json.dumps(v, sort_keys=True)}'
-                for k, v in sorted(new["files"].items())]
-        prefix = json.dumps({"crates": new["crates"], "clippy": new["clippy"]},
-                            sort_keys=True, indent=2)
-        args.lock.write_text(prefix[:-2] + ',\n  "files": {\n' + ',\n'.join(rows) + '\n  }\n}\n')
+        write_lock(args.lock, new)
     report(old, new, errors, args.json)
     return int(bool(errors))
 
@@ -450,5 +805,6 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, KeyError, ValueError, subprocess.CalledProcessError) as error:
+    except (OSError, KeyError, ValueError, SyntaxError, configparser.Error,
+            subprocess.CalledProcessError) as error:
         sys.exit(f"idiom ratchet: {error}")

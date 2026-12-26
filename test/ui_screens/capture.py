@@ -321,11 +321,30 @@ def summarize(run, group, machine, probe=None):
     return result
 
 
+def saved(out, cli, lines):
+    """The digest of each screenshot file that the firmware reported."""
+    found = []
+    for path in re.findall(r'Screenshot saved to (\S+)', '\n'.join(lines)):
+        copy = out / Path(path).name
+        subprocess.run([cli, 'sd', 'get', out / 'run/card.img', path, copy], check=True, stdout=subprocess.DEVNULL)
+        found.append(hashlib.sha256(copy.read_bytes()).hexdigest())
+    return found
+
+
+def same_picture(bmp, png, orientation, inverted=False):
+    """The emulator shows the panel upright. The file is turned with the screen."""
+    from PIL import Image
+    with Image.open(bmp) as saved, Image.open(png) as shown:
+        shown = shown.convert('1', dither=Image.Dither.NONE)
+        # The file is written from logical rows before the panel's polarity change.
+        if inverted:
+            shown = shown.point(lambda value: 255 - value)
+        saved = saved.convert('1').rotate(90 * orientation, expand=True)
+        return saved.size == shown.size and saved.tobytes() == shown.tobytes()
+
+
 def check_overlay(case, cli, orientation, dark, screens):
     """The BMP contains the open dialog before the feedback border."""
-    from presentation_faults import saved
-    from screenshot_rows import same_picture
-
     files = saved(case, cli, [r['line'] for r in records(case / 'run/console.jsonl')])
     index = next(i for i, screen in enumerate(screens) if screen['id'].endswith('overlay-saved'))
     before, feedback = screens[index - 1:index + 1]

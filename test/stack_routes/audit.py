@@ -58,6 +58,7 @@ elf = options.elf.resolve()
 sys.path.insert(0, str(HERE.parents[1] / "scripts"))
 from link_map import checked_map
 try:
+    linked.check_tools(options.tool_prefix)
     checked_map(options.elf, prefix=options.tool_prefix)
 except (OSError, ValueError) as error:
     args.error(str(error))
@@ -1654,7 +1655,8 @@ if options.screen_mode:
     if options.screen_mode == "compare":
         omissions.append("test_screen_edges.py")
     # Each script removes linked instructions from this audit and requires a rejection.
-    controls = [subprocess.Popen([sys.executable, HERE / script, "--audit", out], stdout=subprocess.PIPE, text=True)
+    controls = [subprocess.Popen([sys.executable, HERE / script, "--audit", out, "--tool-prefix", options.tool_prefix],
+                                 stdout=subprocess.PIPE, text=True)
                 for script in omissions]
     for script, process in zip(omissions, controls):
         lines = process.communicate()[0].splitlines()

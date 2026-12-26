@@ -40,9 +40,9 @@ def omissions(image):
     return [(caller, "<" + re.escape(target) + ">$", name) for caller, target, name in calls]
 
 
-def check(folder):
+def check(folder, tool_prefix):
     report = stack.read(folder / "simple-screen-stack.json")
-    image = stack.Image(folder / "stack/candidate/default")
+    image = stack.Image(folder / "stack/candidate/default", tool_prefix)
     assert image.digest == report["elf"]
     missing = ROUTES - report["routes"].keys()
     assert not missing, ("missing Settings routes", sorted(missing))
@@ -70,6 +70,8 @@ def check(folder):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audit", required=True, type=Path)
+    parser.add_argument("--tool-prefix", default="riscv32-esp-elf-")
     if not __debug__:
         parser.error("run with assertions enabled")
-    check(parser.parse_args().audit)
+    options = parser.parse_args()
+    check(options.audit, options.tool_prefix)

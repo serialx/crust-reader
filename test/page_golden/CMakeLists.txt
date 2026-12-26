@@ -102,7 +102,7 @@ if(STRIP_IMAGES)
     ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
     ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
     ${DECODER_SOURCE_DIR}/JPEGDEC/src/JPEGDEC.cpp)
-  target_include_directories(PageGolden PRIVATE ${REPO_ROOT}/lib/GifSupport ${REPO_ROOT}/lib/PngDiagnostics
+  target_include_directories(PageGolden PRIVATE ${REPO_ROOT}/lib/Epub/Epub/converters ${REPO_ROOT}/lib/GifSupport ${REPO_ROOT}/lib/PngDiagnostics
     ${DECODER_SOURCE_DIR}/JPEGDEC/src)
   target_compile_definitions(PageGolden PRIVATE __LINUX__ XP_STRIP_IMAGES=1)
 endif()

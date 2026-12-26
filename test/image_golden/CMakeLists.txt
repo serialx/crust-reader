@@ -182,3 +182,17 @@ add_test(NAME PictureComparison COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SO
 add_executable(picture_hints hints.cpp)
 target_link_libraries(picture_hints PRIVATE xp_ffi_host)
 add_test(NAME PictureHints COMMAND picture_hints)
+
+# Compare the port with the reader under exactly the faults used above
+# against the frozen converters. Keep their accounting reports separate.
+get_target_property(PICTURE_SOURCES picture_new SOURCES)
+add_executable(picture_faults ${PICTURE_SOURCES}
+  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageDecoderFactory.cpp)
+set_target_properties(picture_faults PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/picture)
+target_include_directories(picture_faults PRIVATE ${PNG_BENCH_INCLUDES})
+target_compile_definitions(picture_faults PRIVATE __LINUX__ READER_IMAGE_ORACLE XP_FFI_HOST_FAULT_INJECTION)
+target_link_libraries(picture_faults PRIVATE xp_ffi_host)
+add_test(NAME PictureFailures COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/reader_failures.py $<TARGET_FILE:picture_faults>)
+add_test(NAME PictureProbeFailures COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/reader_probe_failures.py $<TARGET_FILE:picture_faults>)

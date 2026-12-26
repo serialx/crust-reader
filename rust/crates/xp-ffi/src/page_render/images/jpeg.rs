@@ -199,14 +199,14 @@ unsafe extern "C" fn xp_page_image_jpeg_row(
     raw: *mut c_void,
     row: *const crate::image::Row,
 ) -> i32 {
+    // SAFETY: readerJpegDraw passes the live row and the decoder's disjoint
+    // Rows context. JPEGDEC does not reuse the pixels until this call returns.
     let this = &mut *raw.cast::<Rows<'_, '_>>();
     Decode::progress(this.decode.cast());
-    this.drawing.as_mut().map_or(0, |drawing| {
-        i32::from(crate::image::xp_image_row(
-            ptr::from_mut(drawing).cast(),
-            row,
-        ))
-    })
+    match (this.drawing.as_mut(), row.as_ref()) {
+        (Some(drawing), Some(row)) => i32::from(drawing.push(row)),
+        _ => 0,
+    }
 }
 #[inline(never)]
 pub(super) fn render(decode: &mut Decode<'_, '_>, config: ImageConfig) -> bool {

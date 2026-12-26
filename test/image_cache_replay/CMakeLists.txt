@@ -31,6 +31,7 @@ target_compile_definitions(image_decoders_host PUBLIC __LINUX__ PNG_MAX_BUFFERED
 
 set(converters "${REPO_ROOT}/lib/Epub/Epub/converters")
 set(image_test_includes
+  ${converters}
   ${CMAKE_CURRENT_SOURCE_DIR}
   ${CMAKE_CURRENT_SOURCE_DIR}/stubs
   ${REPO_ROOT}/lib/Epub

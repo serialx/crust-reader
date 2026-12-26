@@ -1,8 +1,11 @@
 //! Caller-owned image contexts; all borrowed buffers live for one synchronous call.
 use core::{ffi::c_void, mem, ptr, slice};
 use xp_core::image::{
-    self, cache::ByteSink, frame::Target, probe::Probe, Config, Diagnostic, Pipeline, Plan, Sink,
+    self, cache::ByteSink, frame::Target, probe::Probe, Diagnostic, Pipeline, Sink,
 };
+
+#[cfg(not(target_os = "none"))]
+use xp_core::image::{Config, Plan};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -91,6 +94,7 @@ unsafe fn bytes<'a>(data: *const u8, len: usize) -> Option<&'a [u8]> {
 /// Storage is aligned writable XpImageStorage and uninitialized. Other pointers
 /// are valid, disjoint records. Callback context outlives destroy and callbacks
 /// do not reenter. The target callback lends valid exclusively writable bytes.
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_image_init(
     storage: *mut c_void,
@@ -120,6 +124,7 @@ pub unsafe extern "C" fn xp_image_init(
 }
 /// # Safety
 /// Storage is a live exclusive initialized context, as for all context calls.
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_image_prepare(storage: *mut c_void) -> bool {
     let context = &mut *storage.cast::<Context>();
@@ -127,6 +132,7 @@ pub unsafe extern "C" fn xp_image_prepare(storage: *mut c_void) -> bool {
 }
 /// # Safety
 /// Same live exclusive context contract as xp_image_prepare.
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_image_cache_begin(storage: *mut c_void) -> bool {
     let c = &mut *storage.cast::<Context>();
@@ -134,38 +140,50 @@ pub unsafe extern "C" fn xp_image_cache_begin(storage: *mut c_void) -> bool {
 }
 /// # Safety
 /// Row spans are readable and disjoint from context/target for this call.
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_image_row(storage: *mut c_void, row: *const Row) -> bool {
     if storage.is_null() || row.is_null() {
         return false;
     }
-    let row = &*row;
-    let Some(pixels) = bytes(row.pixels, row.len) else {
-        return false;
-    };
-    let Some(palette) = bytes(row.palette, row.palette_len) else {
-        return false;
-    };
-    let c = &mut *storage.cast::<Context>();
-    c.pipeline.row(
-        image::Row {
-            x: row.x,
-            y: row.y,
-            width: row.width,
-            height: row.height,
-            stride: row.stride,
-            pixels,
-            palette,
-            pixel_type: row.pixel_type,
-            depth: row.depth,
-            has_alpha: row.has_alpha != 0,
-            transparent: row.transparent,
-        },
-        &mut c.callbacks,
-    )
+    // SAFETY: the host reference lends a live context and readable row spans.
+    unsafe { (&mut *storage.cast::<Context>()).push(&*row) }
+}
+
+impl Context {
+    /// # Safety
+    /// The codec lends both spans for this row only, disjoint from the target.
+    pub(crate) unsafe fn push(&mut self, row: &Row) -> bool {
+        // SAFETY: the spans are live for this call. bytes also checks null and length.
+        let (Some(pixels), Some(palette)) = (unsafe {
+            (
+                bytes(row.pixels, row.len),
+                bytes(row.palette, row.palette_len),
+            )
+        }) else {
+            return false;
+        };
+        self.pipeline.row(
+            image::Row {
+                x: row.x,
+                y: row.y,
+                width: row.width,
+                height: row.height,
+                stride: row.stride,
+                pixels,
+                palette,
+                pixel_type: row.pixel_type,
+                depth: row.depth,
+                has_alpha: row.has_alpha != 0,
+                transparent: row.transparent,
+            },
+            &mut self.callbacks,
+        )
+    }
 }
 /// # Safety
 /// Context is live and exclusive; success points to disjoint writable storage.
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_image_finish(storage: *mut c_void, success: *mut bool) -> bool {
     let c = &mut *storage.cast::<Context>();
@@ -175,6 +193,7 @@ pub unsafe extern "C" fn xp_image_finish(storage: *mut c_void, success: *mut boo
 }
 /// # Safety
 /// Context is live and exclusive. Invalidates it; call exactly once after init.
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_image_destroy(storage: *mut c_void) {
     let c = &mut *storage.cast::<Context>();

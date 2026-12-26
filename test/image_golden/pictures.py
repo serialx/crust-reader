@@ -39,6 +39,7 @@ def main(old, new):
                 altered.write_bytes(payload)
                 images.append(altered)
         samples = {old: [0]*3, new: [0]*3}
+        totals = {old: 0, new: 0}
         count = 0
         for image in images:
             for variant in range(14):
@@ -51,8 +52,11 @@ def main(old, new):
                         results.append(unpack(run.stdout))
                         for line in run.stderr.splitlines():
                             if line.startswith(b'PIC_NS '):
-                                for i, ns in enumerate(line.split()[1:]):
-                                    samples[exe][i] += int(ns)
+                                times = list(map(int, line.split()[1:]))
+                                assert len(times) == 3
+                                totals[exe] += median(times)
+                                for i, ns in enumerate(times):
+                                    samples[exe][i] += ns
                     try:
                         compare(*results)
                     except ValueError as error:
@@ -63,7 +67,7 @@ def main(old, new):
         print(count, 'matched, three planted changes caught')
         for exe, times in samples.items():
             assert min(times) > 0
-            print(exe, times, 'median ns', median(times))
+            print(exe, times, 'median total ns', median(times), 'sum of per-input medians ns', totals[exe])
 
 
 if __name__ == '__main__':

@@ -907,6 +907,8 @@ typedef struct {
   uint32_t transparent;
   uint8_t pixel_type, depth, has_alpha;
 } XpImageRow;
+// The frozen host converters exercise the old placement API.
+#ifndef ARDUINO
 bool xp_image_init(void*, const XpImageConfig*, int32_t width, int32_t height, bool progressive,
                    const XpImageCallbacks*, XpImagePlan*);
 bool xp_image_prepare(void*);
@@ -915,6 +917,7 @@ bool xp_image_row(void*, const XpImageRow*);
 // Returns cache-written; success separately reports row/gap processing failure.
 bool xp_image_finish(void*, bool* success);
 void xp_image_destroy(void*);
+#endif
 void xp_image_probe_init(void*);
 size_t xp_image_probe_write(void*, const uint8_t*, size_t);
 bool xp_image_probe_dimensions(const void*, uint32_t* width, uint32_t* height);

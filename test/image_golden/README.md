@@ -1,6 +1,6 @@
 # Image pipeline byte oracle
 
-This standalone host target links the production PNG/JPEG/GIF converters and
+The original oracle links the frozen crust.8 PNG/JPEG/GIF adapters in `legacy/` and
 patched JPEG firmware decoder dependency. PNG and GIF decoding use Rust and need
 no PNGdec or AnimatedGIF checkout. Its X3 renderer fake exposes the real
 write-target contract: 792 × 528 physical pixels, four orientations, BW/LSB/MSB,
@@ -16,6 +16,14 @@ cmake -S test/image_golden -B build/image-golden \
 cmake --build build/image-golden -j 6
 python3 test/image_golden/run.py build/image-golden/image_oracle
 ```
+
+Compare the shipping Rust adapters against those frozen converters with
+`ctest --test-dir build/image-golden -V -R Picture`. The comparison checks
+dimensions, status, framebuffer and cache bytes. The new adapter borrows a plane
+once, so renderer getter counts remain part of the old oracle only. Each input
+runs three times. Timings cover the conversion including cache writes.
+`PictureHints` compares the edge loop from `legacy/ViewerHints.cpp` with the
+Rust page using a deterministic painter that can spill outside the hint area.
 
 `goldens.json.gz` records the C++ baseline at
 `5d6523086a696abac78a9816f13d0956ab5ff61c`, with 696 independently verified

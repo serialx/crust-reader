@@ -14,24 +14,36 @@
 #include <cstddef>
 
 #include "CrossPointSettings.h"
-#include "MappedInputManager.h"
-#include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "components/themes/BaseTheme.h"
 #include "fontIds.h"
 
 extern GfxRenderer renderer;
-extern MappedInputManager mappedInputManager;
-namespace {
-struct StatusLayout {
-  int16_t width, bottomEdge, top, bar;
+struct XtcPanel {
+  int16_t width, height, top, bottom, bar;
   uint8_t mode, title;
 };
-// The Rust XTC page reads this record directly (xtc/page.rs, Layout).
-static_assert(offsetof(StatusLayout, width) == 0 && offsetof(StatusLayout, bottomEdge) == 2 &&
-              offsetof(StatusLayout, top) == 4 && offsetof(StatusLayout, bar) == 6 &&
-              offsetof(StatusLayout, mode) == 8 && offsetof(StatusLayout, title) == 9 && sizeof(StatusLayout) == 10);
+extern "C" XtcPanel xp_xtc_panel() {
+  const auto sb = SETTINGS.statusBarSpec();
+  int top, right, bottom, left;
+  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+  return {int16_t(renderer.getScreenWidth()),
+          int16_t(renderer.getScreenHeight()),
+          int16_t(top),
+          int16_t(bottom),
+          int16_t(UITheme::getInstance().getStatusBarHeight()),
+          sb.xtcMode,
+          sb.titleMode};
+}
+struct XtcFooter {
+  uint8_t kind, theme, touch;
+};
+extern "C" XtcFooter xp_xtc_footer() {
+  const bool touch = BoardConfig::hasTouch();
+  return {GUI.homeThemeKind(), uint8_t(SETTINGS.uiTheme), uint8_t(touch)};
+}
 
+namespace {
 // Like ProgressFile::Context::file.reset(), the destructor closes the file
 // under the storage lock once. An explicit close before delete locks twice.
 uint8_t releaseProgress(void* raw) {
@@ -41,68 +53,6 @@ uint8_t releaseProgress(void* raw) {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 uint32_t identity(void* raw) { return static_cast<xtc::RustXtcParser*>(raw)->sourceIdentity(); }
 #endif
-void status(StatusLayout* layout) {
-  const auto sb = SETTINGS.statusBarSpec();
-  int top, right, bottom, left;
-  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
-  *layout = {int16_t(renderer.getScreenWidth()),
-             int16_t(renderer.getScreenHeight() - bottom),
-             int16_t(top),
-             int16_t(UITheme::getInstance().getStatusBarHeight()),
-             sb.xtcMode,
-             sb.titleMode};
-}
-
-void chapters(XpUiXtcLayout* out, const char** hints) {
-  if (hints) {
-    const auto labels = mappedInputManager.mapLabels(hints[0], hints[1], hints[2], hints[3]);
-    hints[0] = labels.btn1;
-    hints[1] = labels.btn2;
-    hints[2] = labels.btn3;
-    hints[3] = labels.btn4;
-    return;
-  }
-  const auto& metrics = UITheme::getInstance().getMetrics();
-  const auto safe = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
-  const auto scale = uiScaleSpec();
-  const bool touch = BoardConfig::hasTouch();
-  auto& layout = *out;
-  layout = {};
-  layout.screen = {0, 0, static_cast<int16_t>(renderer.getScreenWidth()),
-                   static_cast<int16_t>(renderer.getScreenHeight())};
-  layout.safe = {static_cast<int16_t>(safe.x), static_cast<int16_t>(safe.y), static_cast<int16_t>(safe.width),
-                 static_cast<int16_t>(safe.height)};
-  layout.list.font = scale.bodyFontId;
-  layout.list.row_height = metrics.listRowHeight;
-  layout.list.row_gap = metrics.listRowGap;
-  layout.list.inset = metrics.listInset;
-  layout.list.padding = metrics.listSidePadding;
-  layout.list.scroll_width = metrics.listScrollWidth;
-  layout.list.radius = metrics.listRowRadius;
-  layout.list.selection = metrics.listSelectionStyle;
-  layout.list.scroll_left = metrics.listScrollSide;
-  layout.list.bold = metrics.listTitleBold;
-  layout.title_font = UI_12_FONT_ID;
-  layout.hint_font = SETTINGS.uiTheme == CrossPointSettings::CLASSIC ? UI_10_FONT_ID : SMALL_FONT_ID;
-  layout.top_padding = metrics.topPadding;
-  layout.header_height = metrics.headerHeight;
-  layout.spacing = metrics.verticalSpacing;
-  switch (static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme)) {
-    case CrossPointSettings::CLASSIC:
-      layout.footer_style = 0;
-      break;
-    case CrossPointSettings::ROUNDEDRAFF:
-      layout.footer_style = 2;
-      break;
-    case CrossPointSettings::LYRA:
-    case CrossPointSettings::LYRA_3_COVERS:
-    case CrossPointSettings::COVER_GRID:
-      layout.footer_style = 1;
-      break;
-  }
-  layout.touch = touch;
-}
-
 #if !FREEINK_BAND_ONLY
 bool drawPagePixels(GfxRenderer& renderer, const uint8_t* bytes, uint32_t length, uint16_t width, uint16_t height,
                     uint8_t depth, uint8_t pass) {
@@ -229,8 +179,6 @@ struct Physical {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   decltype(&identity) sourceIdentity;
 #endif
-  decltype(&status) layout;
-  decltype(&chapters) chapterLayout;
 #if !FREEINK_BAND_ONLY
   decltype(&buffered) draw;
   decltype(&error) drawError;
@@ -243,9 +191,8 @@ extern "C" const Physical XP_XTC_PHYSICAL{
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
     identity,
 #endif
-    status,          chapters,
 #if !FREEINK_BAND_ONLY
-    buffered,        error,    list,
+    buffered,        error, list,
 #endif
 };
 #endif

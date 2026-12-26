@@ -76,9 +76,8 @@ pub(super) unsafe fn label() -> wire::Text {
     app().resources.translate(STR_PAGE_LOAD_ERROR)
 }
 pub(super) unsafe fn error_layout(layout: &mut Layout) {
-    let mut native = MaybeUninit::uninit();
-    (XP_XTC_PHYSICAL.chapters)(native.as_mut_ptr(), ptr::null_mut());
-    let native = native.assume_init();
+    let mut native = xp_ui::xtc::Layout::default();
+    crate::app::reader_layout::chapters(&mut native);
     layout.screen = native.screen;
     layout.error_font = native.title_font;
     layout.line_height = app().resources.line_height(native.title_font) as i16;

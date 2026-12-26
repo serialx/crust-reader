@@ -22,17 +22,6 @@ mod resident;
 pub(super) use resident::Displayed;
 
 #[repr(C)]
-struct Layout {
-    width: i16,
-    // Screen height less the oriented bottom inset.
-    bottom_edge: i16,
-    top: i16,
-    bar: i16,
-    mode: u8,
-    title: u8,
-}
-
-#[repr(C)]
 pub(super) struct Leaves {
     // The writer drops its temporary HalFile without an extra explicit close.
     release_progress: unsafe extern "C" fn(*mut c_void) -> u8,
@@ -42,8 +31,6 @@ pub(super) struct Leaves {
         target_os = "none"
     ))]
     source_identity: unsafe extern "C" fn(*mut c_void) -> u32,
-    layout: unsafe extern "C" fn(*mut Layout),
-    pub(super) chapters: unsafe extern "C" fn(*mut xp_ui::xtc::Layout, *mut *const u8),
     #[cfg(not(feature = "band-only"))]
     buffered: unsafe extern "C" fn(
         *const u8,
@@ -90,11 +77,7 @@ fn base(app: &App, gray: bool, combined: bool, half: bool) {
 
 impl Book {
     fn layout(&self, app: &App, index: u32) -> Option<(abi::XpEpubStatus, XtcOverlay)> {
-        let mut l = MaybeUninit::uninit();
-        let l = unsafe {
-            (XP_XTC_PHYSICAL.layout)(l.as_mut_ptr());
-            l.assume_init()
-        };
+        let l = crate::app::reader_layout::status();
         let overlay = xtc_overlay(
             l.width,
             l.bottom_edge,

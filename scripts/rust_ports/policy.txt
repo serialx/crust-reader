@@ -351,6 +351,8 @@ import xp_files_area # Current content area, margins and file visibility options
 import xp_reader_view # Installed scalar metrics and screen size by value. No retained pointers.
 import xp_reader_rect # Current safe area or header bounds under the render lock.
 import xp_reader_insets # Oriented display margins by value.
+import xp_xtc_panel # Screen, vertical margins and current XTC status values.
+import xp_xtc_footer # Installed list kind, stored theme choice and board touch.
 import xp_boot_panic # Borrow the boot-lifetime RTC reason.
 import logStartupActivity # Activity log and splash exit breakpoint.
 import xp_boot_forget # Withdraw the current crash receipt under the render lock.
@@ -633,7 +635,7 @@ import xp_sleep_sync_failed # Sleep guard, staged storage, diagnostics or creden
 import xp_sleep_sync_filename # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 import xp_sleep_sync_clippings # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
-import XP_XTC_PHYSICAL # XTC progress file release, source identity, display geometry and mapped chapter hints. No Rust targets in the default build.
+import XP_XTC_PHYSICAL # XTC progress file release and source identity. No Rust targets in the default build.
 # Catalog Details owns the scene and input in Rust. SDK storage stays under the render lock.
 rustslot Details.PresentationSource.replay xp_details_replay # The page lends the current receipt until forget under the render lock.
 import xp_native_details_operands # Borrow the cover path and the first preview page of the surface under the render lock.

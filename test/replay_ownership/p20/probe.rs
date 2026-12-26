@@ -505,9 +505,12 @@ fn title() -> Option<app::app_abi::Text> {
 
 pub struct XtcPhysical {
     source_identity: unsafe fn(*mut home_books::Owner) -> u32,
-    chapters: unsafe fn(*mut NativeLayout, *mut *const u8),
 }
 /// The parts of the chapter layout that the error page reads.
+pub mod xtc {
+    pub use crate::NativeLayout as Layout;
+}
+#[derive(Default)]
 pub struct NativeLayout {
     screen: scene::Rect,
     title_font: i32,
@@ -519,20 +522,6 @@ extern "C" {
 }
 static XP_XTC_PHYSICAL: XtcPhysical = XtcPhysical {
     source_identity: |_| unsafe { p20_identity() },
-    chapters: |out, hints| unsafe {
-        assert!(hints.is_null());
-        let mut screen = [0; 2];
-        let title_font = p20_screen(screen.as_mut_ptr());
-        out.write(NativeLayout {
-            screen: scene::Rect {
-                x: 0,
-                y: 0,
-                w: screen[0],
-                h: screen[1],
-            },
-            title_font,
-        })
-    },
 };
 const STR_PAGE_LOAD_ERROR: u16 = 1;
 include!("kind.inc");
@@ -541,6 +530,19 @@ fn operation(_: &app::App, kind: Kind, value: u32, half: bool) {
 }
 
 pub mod app {
+    pub mod reader_layout {
+        use super::super::{p20_screen, scene, NativeLayout};
+        pub fn chapters(out: &mut NativeLayout) {
+            let mut screen = [0; 2];
+            out.title_font = unsafe { p20_screen(screen.as_mut_ptr()) };
+            out.screen = scene::Rect {
+                x: 0,
+                y: 0,
+                w: screen[0],
+                h: screen[1],
+            };
+        }
+    }
     pub use super::Raw;
     use super::*;
     pub mod app_abi {

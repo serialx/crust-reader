@@ -2,6 +2,7 @@
 //! Sample the installed theme and renderer at the point of use. Only KOReader
 //! publishes shared tokens. Its reservation call publishes without measuring.
 use super::theme_tokens::refresh;
+use xp_ui::{network::style_list, theme::Theme};
 
 // UIScale.h and BuiltinFontIds.h select the same fixed tier on every board.
 const SMALL: i32 = -1769521860;
@@ -10,7 +11,7 @@ const UI_12: i32 = 1831230762;
 fn scale() -> (i32, i32) {
     (UI_10, UI_12)
 }
-use xp_ui::{boot::view, dictionary::selection, home::file_view, koreader, scene::Rect};
+use xp_ui::{boot::view, dictionary::selection, home::file_view, koreader, scene::Rect, xtc};
 
 #[repr(C)]
 struct View {
@@ -45,6 +46,23 @@ struct Insets {
 }
 
 #[repr(C)]
+struct Panel {
+    width: i16,
+    height: i16,
+    top: i16,
+    bottom: i16,
+    bar: i16,
+    mode: u8,
+    title: u8,
+}
+#[repr(C)]
+struct Footer {
+    kind: u8,
+    ui_theme: u8,
+    touch: u8,
+}
+
+#[repr(C)]
 struct FileArea {
     safe: Rect,
     hints: i16,
@@ -61,6 +79,8 @@ unsafe extern "C" {
     safe fn xp_reader_insets() -> Insets;
     safe fn xp_panel_has_touch() -> bool;
     safe fn xp_files_area() -> FileArea;
+    safe fn xp_xtc_panel() -> Panel;
+    safe fn xp_xtc_footer() -> Footer;
 }
 
 pub(super) fn boot() -> view::Layout {
@@ -169,4 +189,49 @@ pub(super) fn files(layout: &mut file_view::Layout) -> (bool, bool) {
     layout.hints_height = area.hints;
     layout.side_padding = area.side;
     (area.icons, area.extensions)
+}
+
+#[repr(C)]
+pub(crate) struct Status {
+    pub width: i16,
+    pub bottom_edge: i16,
+    pub top: i16,
+    pub bar: i16,
+    pub mode: u8,
+    pub title: u8,
+}
+pub(super) fn status() -> Status {
+    let p = xp_xtc_panel();
+    Status {
+        width: p.width,
+        bottom_edge: p.height - p.bottom,
+        top: p.top,
+        bar: p.bar,
+        mode: p.mode,
+        title: p.title,
+    }
+}
+
+#[inline(never)]
+pub(super) fn chapters(layout: &mut xtc::Layout) {
+    let view = xp_reader_view();
+    layout.screen = view.screen();
+    layout.safe = xp_reader_rect(false);
+    let font = scale().1;
+    let footer = xp_xtc_footer();
+    layout.title_font = UI_12;
+    layout.hint_font = if footer.ui_theme == 0 { UI_10 } else { SMALL };
+    layout.top_padding = view.top;
+    layout.header_height = view.header;
+    layout.spacing = view.spacing;
+    // The stored choice drives the footer even when installing it failed.
+    // The list uses the installed kind instead.
+    layout.footer_style = match footer.ui_theme {
+        3 => 2,
+        1 | 2 | 4 => 1,
+        _ => 0,
+    };
+    layout.touch = footer.touch;
+    layout.list.font = font;
+    style_list(&mut layout.list, Theme::installed(footer.kind));
 }

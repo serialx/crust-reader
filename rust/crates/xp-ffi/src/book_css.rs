@@ -1,7 +1,7 @@
 //! CSS file transactions and streaming policy; codec and owner stay borrowed.
 use crate::css::{self, CacheDiagnostic, Css};
 use core::{ffi::c_void, ptr};
-use xp_core::css::Diagnostics;
+use xp_core::css::NativeDiagnostics as Diagnostics;
 use xp_core::css::{
     CACHE_BUFFER_BYTES, CACHE_VERSION, MAX_CACHE_KEY_BYTES, MAX_RULES, READ_BUFFER_BYTES,
     SELECTOR_CAP, WIRE_BYTES,

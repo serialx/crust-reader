@@ -6,7 +6,7 @@ ROOT = Path(__file__).resolve().parents[2]
 def compose(source, extra_leaves=(), extra_resources=()):
     native = (ROOT / 'src/activities/reader/RustEpubResources.cpp').read_text()
     app = (ROOT / 'src/activities/RustAppResources.cpp').read_text()
-    epub = (ROOT / 'lib/Epub/Epub.cpp').read_text()
+    epub = (ROOT / 'test/epub_legacy/Epub.cpp').read_text()
     txt = (ROOT / 'lib/Txt/Txt.cpp').read_text()
     source = replace_once(source, '// ACTUAL_TXT_METHODS', '\n'.join(definition(txt, signature) for signature in (
         'bool Txt::isTxtOrMd(std::string_view path)', 'bool Txt::streamTxtToHtml(const std::string& filepath, Print& out)')))

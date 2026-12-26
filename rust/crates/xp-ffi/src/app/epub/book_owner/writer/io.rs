@@ -45,6 +45,25 @@ impl FileSlot {
         self.file.is_some()
     }
 
+    /// An open file, or None.
+    pub(in crate::app::epub) fn opened(
+        leaves: &'static XpEpubLeaves,
+        path: &Text,
+        write: bool,
+        origin: &'static core::ffi::CStr,
+    ) -> Option<Self> {
+        let mut slot = Self::new();
+        slot.open(leaves, path, write, origin).then_some(slot)
+    }
+
+    pub(in crate::app::epub) fn available(&self) -> u32 {
+        self.size().wrapping_sub(self.position)
+    }
+
+    pub(in crate::app::epub) fn skip(&mut self, count: u32) -> bool {
+        self.seek(self.position.wrapping_add(count))
+    }
+
     pub(in crate::app::epub) fn close(&mut self) -> bool {
         self.file.take().is_some_and(|mut file| file.close())
     }

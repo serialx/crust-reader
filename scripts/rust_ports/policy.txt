@@ -39,7 +39,11 @@ import xp_home_rejected # Log the CLIX validation result.
 import xp_home_close # Destroy the owned Home index file.
 import xp_home_ribbon # Consume two arrays of five coordinates before returning.
 import xp_home_mask # Pass the Home corner mask to the locked renderer.
-owned xp_home_epub xp_book_epub_key book # Formats the native path hash in caller storage without callbacks or allocation.
+owned xp_home_epub xp_book_use_current book # Select the cache for Home using synchronous storage leaves.
+import xp_native_epub_name # Copy a cache key into the C++ string owned by Home.
+import xp_native_epub_exists # Test the borrowed cache path without retaining it.
+import xp_native_epub_clear_sections # Remove old sections before moving a path-only cache.
+import xp_native_epub_move # Rename the cache and report the HAL result before returning.
 # EPUB.child_list_theme returns native theme constants only; Rust fills line height from its font owner.
 physical xp_reader_format_clock xp_hal_clock_format xp_hal_clock_read # Synchronous RTC read and formatting.
 physical xp_reader_battery xp_hal_power_battery # HAL battery sample.
@@ -100,12 +104,6 @@ dispatch memory.evict _ZN7freeink13MemoryManager11clearCachesEj _ZNSt17_Function
 rustfill XpAppCompatibility.home_action _ZNK15ActivityManager16homeButtonActionEv rust/crates/xp-ffi/include/xp_app.h # xp_app_init writes this Rust function to ActivityManager::compatibility for the app lifetime; ActivityManager invokes this field.
 rustfill XpAppCompatibility.activity_facts _ZNK15ActivityManager5factsEv(?:\.isra\.\d+)? rust/crates/xp-ffi/include/xp_app.h # xp_app_init writes this Rust function to ActivityManager::compatibility for the app lifetime; ActivityManager invokes this field.
 rustfill XpAppCompatibility.screenshot_info _ZNK15ActivityManager17getScreenshotInfoEv rust/crates/xp-ffi/include/xp_app.h # xp_app_init writes this Rust function to ActivityManager::compatibility for the app lifetime; ActivityManager invokes this field.
-rustfill XpEpubBookBorrow.spine (?:_ZNK4Epub12getSpineItemEi|_ZZNK4Epub12getSpineItemEiENUlPvPK11XpEpubSpineE_4_FUNES0_S3_) rust/crates/xp-ffi/include/xp_epub_session.h # Sync and host facades borrow the Rust query only while their ReaderBook is live.
-rustfill XpEpubBookBorrow.toc (?:_ZNK4Epub10getTocItemEi|_ZZNK4Epub10getTocItemEiENUlPvPK9XpEpubTocE_4_FUNES0_S3_) rust/crates/xp-ffi/include/xp_epub_session.h # Sync and host facades borrow the Rust query only while their ReaderBook is live.
-rustfill XpEpubBookBorrow.cumulative (?:_ZNK4Epub26getCumulativeSpineItemSizeEi) rust/crates/xp-ffi/include/xp_epub_session.h # Sync and host facades borrow the Rust query only while their ReaderBook is live.
-rustfill XpEpubBookBorrow.spine_for_size (?:_ZNK4Epub20getSpineIndexForSizeEj) rust/crates/xp-ffi/include/xp_epub_session.h # Sync and host facades borrow the Rust query only while their ReaderBook is live.
-rustfill XpEpubBookBorrow.stream (?:_ZNK4Epub24readItemContentsToStreamERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEER5PrintjbPb|_ZZNK4Epub24readItemContentsToStreamERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEER5PrintjbPbENUlPvPKhjE_4_FUNESB_SD_j) rust/crates/xp-ffi/include/xp_epub_session.h # Sync and host facades borrow the Rust query only while their ReaderBook is live.
-rustfill XpEpubBookBorrow.item_size (?:_ZNK4Epub11getItemSizeERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEPj) rust/crates/xp-ffi/include/xp_epub_session.h # Sync and host facades borrow the Rust query only while their ReaderBook is live.
 import XP_MODE_ICONS # Static Mask1 data for the transfer menu.
 import xp_mode_scroll # Synchronous swipe diagnostic.
 import xp_mode_scene_error # Synchronous scene diagnostic.

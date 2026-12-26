@@ -4,7 +4,7 @@ set(CMAKE_CXX_STANDARD 20)
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
 enable_testing()
 include(${REPO_ROOT}/test/cmake/xp_ffi_host.cmake)
-set(BOOK_IO_EPUB_SOURCE "${REPO_ROOT}/lib/Epub/Epub.cpp" CACHE FILEPATH "EPUB source for differential captures")
+set(BOOK_IO_EPUB_SOURCE "${REPO_ROOT}/test/epub_legacy/Epub.cpp" CACHE FILEPATH "EPUB source for differential captures")
 add_executable(BookOracle BookOracle.cpp
  ${BOOK_IO_EPUB_SOURCE}
  ${REPO_ROOT}/lib/Epub/Epub/PackagePlatform.cpp
@@ -30,6 +30,7 @@ target_compile_options(BookOracle PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-include;al
 target_link_libraries(BookOracle PRIVATE xp_ffi_host)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME EpubCachePath COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/epub_legacy/cache_path.py)
 add_test(NAME BookIoGolden COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run.py --oracle $<TARGET_FILE:BookOracle>)
 add_test(NAME BookXtcOptionalSink COMMAND ${XP_FFI_CARGO} test --locked --offline
   --manifest-path ${REPO_ROOT}/rust/Cargo.toml --target-dir ${CMAKE_CURRENT_BINARY_DIR}/rust

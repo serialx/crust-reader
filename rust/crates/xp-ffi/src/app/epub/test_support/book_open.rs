@@ -33,19 +33,16 @@ pub unsafe extern "C" fn xp_epub_test_book_open(
             );
         }
         4 => {
-            css::run(
-                &mut None,
-                &path,
+            let cache = css::CssCache {
+                directory: &path,
                 resources,
                 leaves,
-                if write != 0 {
-                    css::Action::Save
-                } else {
-                    css::Action::Inspect
-                },
-                true,
-                None,
-            );
+            };
+            if write != 0 {
+                cache.save(None, true);
+            } else {
+                cache.inspect();
+            }
         }
         5 => {
             zip::Archive::new(&path, resources, leaves).lookup(b"item.xhtml");

@@ -1,46 +1,59 @@
 use super::*;
 
 #[no_mangle]
-pub unsafe extern "C" fn xp_epub_test_css_diagnostic(
-    leaves: &'static XpEpubLeaves,
-    event: u32,
-    a: u32,
-    b: u32,
-) {
-    diagnostics::parser(
-        (leaves as *const XpEpubLeaves).cast_mut().cast(),
-        event,
-        a,
-        b,
-        0,
-        0,
-    );
+pub extern "C" fn xp_epub_test_css_diagnostic(leaves: &XpEpubLeaves, event: u32, a: u32, b: u32) {
+    use Diagnostic::*;
+    let events = [
+        IndexOom,
+        SelectorOom,
+        StyleOom,
+        SelectorLong,
+        StoreLimit,
+        StoreOom,
+        InputTruncated,
+        CacheFlags,
+        CacheCount,
+        CacheSelectorLength,
+        CacheDuplicate,
+        ScratchOom,
+        CacheScratchOom,
+    ];
+    if let Some(&event) = events.iter().find(|&&e| e as u32 == event) {
+        diagnostics::parser(leaves, event, a as usize, b as usize);
+    }
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn xp_epub_test_css_transaction_diagnostic(
-    resources: &'static abi::Resources,
-    leaves: &'static XpEpubLeaves,
+pub extern "C" fn xp_epub_test_css_transaction_diagnostic(
+    _resources: &abi::Resources,
+    leaves: &XpEpubLeaves,
     event: u32,
     value: u32,
 ) {
-    let mut owner = None;
-    let mut handle = ptr::null_mut();
-    let cache_path = Text::default();
-    let mut context = Context {
-        destination: &mut owner,
-        handle: ptr::addr_of_mut!(handle),
-        cache_path: &cache_path,
-        resources,
-        leaves,
-        file: FileSlot::new(),
-        source: None,
-        paths: core::array::from_fn(|_| Text::default()),
-        buffer: None,
-        order: None,
-        io: ptr::null_mut(),
+    use Event::*;
+    let event = match event {
+        0 => RestoreFailed,
+        1 => Restored,
+        2 => OutputOom,
+        3 => OrderOom,
+        4 => OrderFailed,
+        5 => WriteFailed,
+        6 => BackupFailed,
+        7 => PromoteFailed,
+        8 => RollbackFailed,
+        9 => SavedComplete(value as usize),
+        10 => SavedPartial(value as usize),
+        11 => Version(value),
+        12 => InputOom,
+        13 => LoadedComplete(value as usize),
+        14 => LoadedPartial(value as usize),
+        15 => InvalidSource,
+        16 => SourceOom,
+        17 => Parsed(0, value),
+        18 => HandleOom,
+        _ => return,
     };
-    unsafe { diagnostics::transaction((&mut context as *mut Context<'_>).cast(), event, value) };
+    diagnostics::transaction(leaves, event);
 }
 
 #[no_mangle]
@@ -62,49 +75,34 @@ pub unsafe extern "C" fn xp_epub_test_css(
         return u64::MAX;
     };
     let mut owner = None;
-    let result = if kind == 0 {
-        let mut source = FileSlot::new();
-        if !source.open(leaves, &source_path, false, c"EBP") {
-            return u64::MAX;
+    let cache = CssCache {
+        directory: &cache_path,
+        resources,
+        leaves,
+    };
+    let result = match kind {
+        0 => {
+            let Some(mut source) = FileSlot::opened(leaves, &source_path, false, c"EBP") else {
+                return u64::MAX;
+            };
+            let result = cache.parse(&mut owner, &mut source, b"");
+            if result != Parsed::Complete {
+                return result as u64 + 10;
+            }
+            u32::from(cache.save(owner.as_deref(), complete != 0))
         }
-        let result = run(
-            &mut owner,
-            &cache_path,
-            resources,
-            leaves,
-            Action::Stream,
-            true,
-            Some((&mut source, b"")),
-        );
-        if result != 0 {
-            return u64::from(result) + 10;
+        1 => match cache.load(&mut owner) {
+            Ok(()) => 0,
+            Err(LoadError::LowMemory) => 1,
+            Err(LoadError::Invalid) => 2,
+        },
+        2 => cache.inspect() as u32,
+        3 => {
+            cache.delete();
+            0
         }
-        run(
-            &mut owner,
-            &cache_path,
-            resources,
-            leaves,
-            Action::Save,
-            complete != 0,
-            None,
-        )
-    } else {
-        let action = match kind {
-            1 => Action::Load,
-            2 => Action::Inspect,
-            3 => Action::Delete,
-            4 => Action::Restore,
-            _ => return u64::MAX,
-        };
-        run(
-            &mut owner,
-            &cache_path,
-            resources,
-            leaves,
-            action,
-            complete != 0,
-            None,
-        )
+        4 => u32::from(cache.restore()),
+        _ => return u64::MAX,
     };
     let count = owner.as_ref().map_or(0, |owner| owner.store.rule_count());
     u64::from(result) | ((count as u64) << 32)

@@ -34,6 +34,7 @@
 #include "Epub/htmlEntities.h"
 #include "Epub/hyphenation/Hyphenator.h"
 
+#ifndef ARDUINO
 namespace {
 [[gnu::cold, gnu::noinline]] void logParseError(const uint64_t result) {
   const auto error = static_cast<uint32_t>(result) >> 8;
@@ -625,6 +626,7 @@ bool ChapterPageAssembler::ensureSemantics() {
   return xp_chapter_create(&chapter_, &sink_, this, cssParser ? cssParser->rustHandle() : nullptr, &options) == 0;
 }
 
+#endif
 #ifndef XP_APP_TEST
 extern "C" const XpLoadedFonts* xp_native_chapter_font_owner(void* context) {
   return ChapterPageAssembler::metricRenderer(context).getFontMap().raw();

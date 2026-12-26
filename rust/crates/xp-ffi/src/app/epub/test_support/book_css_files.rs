@@ -69,14 +69,14 @@ pub unsafe extern "C" fn xp_epub_test_css_files(
     if discover_files != 0 && discover(&items, None, base, &mut owned_paths) != Ok(true) {
         return 2;
     }
-    let mut owner = None;
-    let result = parse_files(
+    parse_files(
         &items,
         &owned_paths,
-        &cache_path,
-        &mut owner,
+        CssCache {
+            directory: &cache_path,
+            resources,
+            leaves,
+        },
         partial_cache != 0,
-    );
-    assert!(owner.is_none());
-    result
+    ) as u32
 }

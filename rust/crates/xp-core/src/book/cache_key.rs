@@ -11,6 +11,22 @@ pub fn identified(hash: u64, identity: (u64, u32), out: &mut [u8; IDENTIFIED_MAX
     format_key(hash, false, Some(identity), out)
 }
 
+/// Select the identity folder, migrating a path-only cache only after
+/// reading the source. Old sections contain absolute paths into that folder.
+pub fn use_current<P: ?Sized, E>(
+    current: &P,
+    legacy: &P,
+    identified: bool,
+    exists: impl Fn(&P) -> bool,
+    clear_sections: impl FnOnce(&P) -> Result<bool, E>,
+    rename: impl FnOnce(&P, &P) -> bool,
+) -> Result<bool, E> {
+    if exists(current) || !exists(legacy) {
+        return Ok(true);
+    }
+    Ok(identified && clear_sections(legacy)? && rename(legacy, current))
+}
+
 fn decimal(mut hash: u64, out: &mut [u8]) -> usize {
     let mut start = out.len();
     loop {

@@ -50,6 +50,7 @@ const XpParaAllocator ALLOCATOR = {PHYSICAL_ALLOCATOR.allocate, PHYSICAL_ALLOCAT
 
 const XpParaAllocator* paragraphAllocator() { return &ALLOCATOR; }
 const XpParaAllocator* paragraphPhysicalAllocator() { return &PHYSICAL_ALLOCATOR; }
+#ifndef ARDUINO
 
 namespace {
 XpParaBlock paraBlock(const BlockStyle& value) {
@@ -273,4 +274,5 @@ void Paragraph::layoutAndExtractLines(const GfxRenderer& source, int fontId, uin
       includeLastLine, characterSpacing, wordSpacingPercent, maxLines, stopRequested);
 }
 
+#endif
 #endif

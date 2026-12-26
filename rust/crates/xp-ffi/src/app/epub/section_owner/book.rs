@@ -26,18 +26,15 @@ pub(super) fn load_css(
     resources: &'static abi::Resources,
     leaves: &'static XpEpubLeaves,
 ) -> CssStatus {
-    match css::run(
-        owner,
-        cache,
+    let cache = css::CssCache {
+        directory: cache,
         resources,
         leaves,
-        css::Action::Load,
-        true,
-        None,
-    ) {
-        0 => CssStatus::Complete,
-        1 => CssStatus::LowMemory,
-        _ => CssStatus::Invalid,
+    };
+    match cache.load(owner) {
+        Ok(()) => CssStatus::Complete,
+        Err(css::LoadError::LowMemory) => CssStatus::LowMemory,
+        Err(css::LoadError::Invalid) => CssStatus::Invalid,
     }
 }
 

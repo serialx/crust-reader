@@ -1,0 +1,71 @@
+"""Rebind the recorded EPUB load and CSS callbacks to the book owner methods."""
+
+
+import re
+
+
+def rebind(routes, functions, leaves, attestations, blocks):
+    old = "xp_core::book::load"
+    if old in functions:
+        return
+    book = "xp_ffi::app::epub::book_owner::"
+    context = f"<{book}load::Context>::"
+    for label, route in routes.items():
+        chain = route["segments"]
+        if old not in chain:
+            continue
+        i = chain.index(old)
+        assert chain[i + 1] == book + "load::operation"
+        target = chain[i + 2]
+        via = [f"<{book}ReaderBook>::load_for", context + "run"]
+        end = i + 2
+        if target == f"<{book}package::document::Context>::run":
+            via.append(context + "parse")
+        elif target == f"<{book}BookCache>::load":
+            via.append(context + "load_metadata")  # current.py checks load_for and the physical read.
+        elif target == "xp_core::book_io::txt::build_cache":
+            via.append(context + "build_text")
+        elif label == "warm-owner-close-physical":
+            via.extend([context + "reset_metadata", f"core::ptr::drop_glue::<{book}BookCache>"])
+        elif target == "xp_core::book::css::parse_files":
+            assert chain[end + 1] == book + "css::files::call"
+            via.append(context + "parse_css")
+            end += 2
+            if label == "css-enumeration-read":
+                assert chain[end].startswith(f"<{book}zip::Archive>::enumerate::")
+                end += 1  # The loop calls Archive::next directly.
+            if label == "css-bounded-sort":
+                chain[end:] = [s.replace("xp_core::book::css::CssEntry", "[u8; 24]") for s in chain[end:]]
+        else:
+            assert target == f"<{book}writer::Writer>::build", (label, target)
+        chain[i:end] = via
+
+    # The linked session drops the boxed book before reaching BookCache.
+    chain = routes["session-teardown-cache-close"]["segments"]
+    cache = f"core::ptr::drop_glue::<{book}BookCache>"
+    boxed = f"core::ptr::drop_glue::<alloc::boxed::Box<{book}ReaderBook>>"
+    if cache in chain and boxed in functions:
+        i = chain.index(cache)
+        if f"<{boxed}>" in blocks[chain[i - 1]]:
+            chain[i:i] = [boxed, f"core::ptr::drop_glue::<{book}ReaderBook>"]
+
+    # The retry closure calls CssCache::load. Follow the version read through
+    # FileSlot, with the same physical read slot as the metadata route.
+    chain = routes["section-css-cache-read"]["segments"]
+    i = chain.index(book + "css::run")
+    end = chain.index(book + "css::run::operation") + 1
+    slot = f"<{book}writer::io::FileSlot>::"
+    read = next(row for row in leaves if row["field"] == "file_read")
+    assert chain[end] == read["function"]
+    chain[i:end] = [f"<{book}css::CssCache>::load", slot + "read_array::<1>",
+                    slot + "read_exact", slot + "read_some", slot + "read"]
+    offset = 4 * read["index"]
+    site = re.search(
+        rf"lw\s+(\w+),{offset}\(\w+\)\n(?:[^\n]*\bmv\s+[^\n]*\n){{0,3}}[^\n]*\bjalr\s+\1\n",
+        blocks[slot + "read"],
+    )
+    assert site, blocks[slot + "read"]
+    attestations["edges"].append(dict(
+        caller=slot + "read", callee=read["function"], kind="linked callback table and field offset",
+        source="rust/crates/xp-ffi/src/app/epub/book_owner/writer/io.rs, FileSlot::read",
+        mechanism=f"XpEpubLeaves.file_read at offset {offset}, {site[0].strip()}"))

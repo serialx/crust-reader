@@ -1,4 +1,5 @@
 #pragma once
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -9,7 +10,13 @@ extern "C" {
 #endif
 
 #define XP_BOOK_CACHE_KEY_MAX 26
+#ifdef XP_APP_TEST
 size_t xp_book_epub_key(uint64_t hash, uint8_t output[XP_BOOK_CACHE_KEY_MAX]);
+#else
+typedef struct XpBookName XpBookName;
+bool xp_book_use_current(XpBookName* current, XpBookName* legacy, uint64_t hash, uint64_t size, uint32_t time,
+                         bool identified);
+#endif
 
 // Synchronous EPUB orchestration. The context and callbacks live through the call;
 // callbacks may enter other Rust modules but must not reenter this book operation.
@@ -277,8 +284,13 @@ typedef struct XpBookMetadataServices {
   void (*diagnostic)(void*, uint32_t);
 } XpBookMetadataServices;
 #ifdef XP_APP_TEST
-uint8_t xp_book_metadata(const XpBookMetadataServices*);
-uint8_t xp_book_metadata_source(const XpBookMetadataServices*);
+uint8_t xp_book_read_metadata(const XpBookMetadataServices*, bool from_source);
+static inline uint8_t xp_book_metadata(const XpBookMetadataServices* services) {
+  return xp_book_read_metadata(services, false);
+}
+static inline uint8_t xp_book_metadata_source(const XpBookMetadataServices* services) {
+  return xp_book_read_metadata(services, true);
+}
 #endif
 uint8_t xp_book_sync_metadata(const XpBookMetadataServices*);
 uint8_t xp_book_clear_cache(const XpBookMetadataServices*);

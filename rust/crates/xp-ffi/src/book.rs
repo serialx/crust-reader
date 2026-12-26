@@ -1,16 +1,38 @@
-use xp_core::book::{self, Services};
+use xp_core::book;
+#[cfg(not(target_os = "none"))]
+use xp_core::book::Services;
 
+#[cfg(target_os = "none")]
+mod cache_path;
+
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
-pub unsafe extern "C" fn xp_book_epub_key(
+pub extern "C" fn xp_book_epub_key(
     hash: u64,
-    output: *mut [u8; book::cache_key::MAX_LEN],
+    output: Option<&mut [u8; book::cache_key::MAX_LEN]>,
 ) -> usize {
-    let Some(out) = output.as_mut() else { return 0 };
+    let Some(out) = output else { return 0 };
     let len = book::cache_key::key(hash, false, out).len();
     out.copy_within(book::cache_key::MAX_LEN - len.., 0);
     len
 }
 
+/// # Safety
+/// Home lends two distinct output strings and their directory for this call.
+#[cfg(target_os = "none")]
+#[no_mangle]
+pub unsafe extern "C" fn xp_book_use_current(
+    current: cache_path::Path,
+    legacy: cache_path::Path,
+    hash: u64,
+    size: u64,
+    time: u32,
+    identified: bool,
+) -> bool {
+    cache_path::use_current(current, legacy, hash, (size, time), identified)
+}
+
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_load(
     services: *const Services,
@@ -32,6 +54,7 @@ pub extern "C" fn xp_book_progress(
 ) -> f32 {
     book::progress(book_size, previous, current, fraction)
 }
+#[cfg(not(target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_book_css_observe(
     entries: *mut book::css::CssEntry,
@@ -126,20 +149,20 @@ pub unsafe extern "C" fn xp_book_gif_extract(
 
 #[cfg(feature = "app-test")]
 #[no_mangle]
-pub unsafe extern "C" fn xp_book_metadata(services: *const book::metadata::Services) -> u8 {
+/// # Safety
+/// The native oracle lends the service table and its callback context for this call.
+pub unsafe extern "C" fn xp_book_read_metadata(
+    services: *const book::metadata::Services,
+    from_source: bool,
+) -> u8 {
     let Some(services) = services.as_ref() else {
         return 0;
     };
-    book::metadata::metadata(services) as u8
-}
-
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_book_metadata_source(services: *const book::metadata::Services) -> u8 {
-    let Some(services) = services.as_ref() else {
-        return 0;
-    };
-    book::metadata::source(services) as u8
+    if from_source {
+        book::metadata::source(services) as u8
+    } else {
+        book::metadata::metadata(services) as u8
+    }
 }
 
 #[no_mangle]

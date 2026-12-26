@@ -10,7 +10,7 @@ def facade_source(repo):
     for sig in ['class Txt {','class Epub {','struct BookMetadataCache {']:common=replace_once(common,definition(common,sig)+';','')
     common='#include <Epub.h>\n#include <Txt.h>\n#include <xp_ffi.h>\n'+common
     common=common.replace('static const XpAppResources resources','// APP_CSTR_HELPER\nstatic const XpAppResources resources')
-    epub=(repo/'lib/Epub/Epub.cpp').read_text();native=(repo/'src/activities/reader/RustEpubResources.cpp').read_text()
+    epub=(repo/'test/epub_legacy/Epub.cpp').read_text();native=(repo/'src/activities/reader/RustEpubResources.cpp').read_text()
     methods='\n'.join(definition(epub,sig) for sig in ['Epub::BorrowedBook::BorrowedBook(', 'Epub::Epub(void* book,','bool Epub::requireOwned() const','CssParser* Epub::getCssParser() const','const std::string& Epub::getCachePath() const','const std::string& Epub::getPath() const','const std::string& Epub::getTitle() const','const std::string& Epub::getAuthor() const','const std::string& Epub::getLanguage() const','bool Epub::extractItemToFile(','int Epub::getSpineItemsCount() const','int Epub::getTocItemsCount() const','size_t Epub::getCumulativeSpineItemSize(','BookMetadataCache::SpineEntry Epub::getSpineItem(','BookMetadataCache::TocEntry Epub::getTocItem(','int Epub::getTocIndexForSpineIndex(','int Epub::getSpineIndexForSize(','size_t Epub::getBookSize() const','float Epub::calculateProgress('])
     facade=r'''
     struct ReferenceImage {
@@ -64,7 +64,7 @@ std::shared_ptr<Epub> testNativeBookReference(void* owner) {
 
 
 def facade_inputs(repo):
-    paths = ['lib/Epub/Epub.cpp', 'lib/Epub/Epub.h',
+    paths = ['test/epub_legacy/Epub.cpp', 'lib/Epub/Epub.h',
              'src/activities/reader/RustEpubResources.cpp', 'src/activities/RustAppResources.cpp',
              'test/reader_lifecycle/book_facade_composition.py',
              'test/reader_lifecycle/native_book_reference_fixture.inc',

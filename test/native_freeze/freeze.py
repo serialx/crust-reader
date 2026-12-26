@@ -40,6 +40,11 @@ def dictionary():
     ))
     files['native.inc'] += '\n' + between((util / 'DictHtmlPages.cpp').read_text(),
                                         'bool writeNormalizedXhtml(', '}  // namespace')
+    sys.path.insert(0, str(ROOT / 'test/reader_lifecycle'))
+    from test_popup_resource import native_leaf
+    files['HeaderBackTapTarget.h'] = (ROOT / 'src/components/HeaderBackTapTarget.h').read_text()
+    for name in ('child_definition_layout', 'child_definition_headword', 'child_dictionary_popup_layout'):
+        files['native.inc'] += f'\nconst auto {name} = {native_leaf(leaves, name)};'
     return files
 
 
@@ -89,6 +94,15 @@ def run(directory, suite, files, flags, faults):
         if not diff:
             raise SystemExit(f'survived: {fault}')
         print(f'rejected {fault}: {diff}')
+
+    if suite == 'dict':
+        for fault, marker in [('stale', b'heap-use-after-free'), ('twice', b'double-free')]:
+            probe = subprocess.run([binary, fault], cwd=directory, stdout=subprocess.DEVNULL,
+                                   stderr=subprocess.PIPE, env={**os.environ, 'ASAN_OPTIONS':
+                                   os.environ['ASAN_OPTIONS'] + ':abort_on_error=0:symbolize=0'})
+            if not probe.returncode or marker not in probe.stderr:
+                raise SystemExit(f'{fault}: expected ASan {marker!r}, got {probe.stderr[:400]!r}')
+            print(f'rejected {fault}: ASan {marker.decode()}')
 
 
 def main():

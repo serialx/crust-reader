@@ -52,6 +52,8 @@ extern "C" int64_t xp_notes_id(char* id) {
   id[32] = 0;
   return 1700000000;
 }
+#include "HeaderBackTapTarget.h"
+GfxRenderer* target;
 #include "native.inc"
 
 template <class T>
@@ -194,9 +196,19 @@ static void language() {
 static void layout() {
   for (int angle = 0; angle < 4; angle++) {
     GfxRenderer r{angle};
-    record("inline", dictionaryUiDefinitionLayout(r));
+    target = &r;
+    HeaderBackTapTarget::set(3, 8, 29, 17);
+    for (int x : {-1, 2, 3, 31, 32})
+      for (int y : {-1, 7, 8, 24, 25}) {
+        XpUiDefinitionLayout layout{};
+        printf("header %d %d %d\n", x, y, child_definition_layout(&layout, x, y));
+        record("inline", layout);
+      }
+    HeaderBackTapTarget::clear();
+    XpUiDefinitionLayout layout{};
+    printf("cleared %d\n", child_definition_layout(&layout, 3, 8));
     XpUiDictionaryPopup p{};
-    readerLookup::popupLayout(r, &p);
+    child_dictionary_popup_layout(&p);
     record("popup", p);
     for (int n : {0, 1, 16}) {
       XpUiCommand commands[16]{};
@@ -218,11 +230,14 @@ static void pages() {
     assert(bool(p) == (i != 64));
     if (p) memset(p, i, 17);
   }
-  auto* released = pages[0]->arena;
+  auto* first = pages[0].get();
+  auto* released = first->arena;
   if (fault == "clear") pages.clear();
   puts("clear");
   pages.clear();
   assert(__asan_address_is_poisoned(released));
+  if (fault == "stale") printf("stale %d\n", *static_cast<volatile uint8_t*>(released));
+  if (fault == "twice") ::operator delete(first);
   pages.clear();
   assert(pages.empty());
   auto saved = countOps;
@@ -266,7 +281,8 @@ static void transfer() {
     discard(&owner);
     discard(&owner);
     auto show = [&] {
-      dump("head", current.headword);
+      auto head = child_definition_headword(&bytes);
+      dump("head", {reinterpret_cast<const char*>(head.data), head.len});
       dump("definition", current.textView());
     };
     show();
@@ -379,6 +395,10 @@ void trial(const char* name, F run, bool sweep = false) {
 }
 int main(int argc, char** argv) {
   if (argc > 1) fault = argv[1];
+  if (fault == "stale" || fault == "twice") {
+    trial("page misuse", pages);
+    return 0;
+  }
   trial("public", publicDictionary);
   trial("normalize", normalize, true);
   trial("registry", registry);

@@ -371,3 +371,13 @@ bool writeNormalizedXhtml(std::string_view html, HalFile& file) {
       reinterpret_cast<const uint8_t*>(html.data()), html.size(), &file,
       [](void* ctx, const uint8_t* data, size_t size) { return static_cast<HalFile*>(ctx)->write(data, size); });
 }
+const auto child_definition_layout = [](XpUiDefinitionLayout* out, int32_t x, int32_t y) -> uint8_t {
+        const bool headerBackHit = (x != -1 || y != -1) && HeaderBackTapTarget::containsUnpadded(x, y);
+        *out = dictionaryUiDefinitionLayout(*target);
+        return headerBackHit;
+      };
+const auto child_definition_headword = [](const XpDefinitionPayloadStorage* storage) -> XpAppText {
+        const auto* title = DefinitionPayload::get(storage).slots[0].headword.c_str();
+        return {reinterpret_cast<const uint8_t*>(title), strlen(title)};
+      };
+const auto child_dictionary_popup_layout = [](XpUiDictionaryPopup* out) { readerLookup::popupLayout(*target, out); };

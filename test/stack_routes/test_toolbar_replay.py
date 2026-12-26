@@ -42,7 +42,10 @@ def linked(requests=toolbar.REQUESTS, writers_of=WRITERS):
     blocks = defaultdict(str)
     for name, writers in writers_of.items():
         for writer in writers:
-            blocks[writer] += f'1: addi a0,a0,2 # {functions[name]["address"]} <{name}>\n'
+            if name == toolbar.FEED:
+                blocks[writer] += f'10: 03070713 addi a4,a4,48 # {functions[name]["address"]} <{name}>\n14: c838 sw a4,80(s0)\n'
+            else:
+                blocks[writer] += f'1: addi a0,a0,2 # {functions[name]["address"]} <{name}>\n'
     blocks[toolbar.ROOT] += "".join(f"1: addi a0,a0,2 # {at} <{toolbar.LIVE}{table}>\n"
                                     for at, table in (("3c000000", "ONCE"), ("3c000020", "REPEATED")))
     for caller, op in requests.items():
@@ -59,6 +62,43 @@ def linked(requests=toolbar.REQUESTS, writers_of=WRITERS):
 
 
 class ToolbarReplay(unittest.TestCase):
+    def test_aligned_feed_writer(self):
+        functions, blocks, words = linked()
+        writer, = WRITERS[toolbar.FEED]
+        functions[toolbar.FEED]["address"] = "421ef000"
+        functions["another"] = dict(address="421ee000")
+        symbols = ["421ef000 00000020 T xp_toolbar_feed", "421ee000 00000020 t another"]
+        body = ("421eed9e: 421ef737 lui a4,0x421ef\n"
+                "421eeda2: 00070713 mv a4,a4\n"
+                "421eeda6: 03442a23 sw s4,52(s0)\n"
+                "421eedaa: 4781 li a5,0\n"
+                "421eedac: dc1c sw a5,56(s0)\n"
+                "421eedae: dc54 sw a3,60(s0)\n"
+                "421eedb0: c03c sw a5,64(s0)\n"
+                "421eedb2: c838 sw a4,80(s0)\n")
+
+        def prove(candidate, extra=""):
+            listing = {**blocks, writer: candidate, "other": extra}
+            refs = replay.function_references(functions, listing, symbols)
+            return toolbar.evidence(functions, refs, b"")[toolbar.FEED]
+
+        with patch.object(toolbar, "_elf_words", lambda elf, at, count: words[at]):
+            self.assertEqual(set(prove(body)), {writer})
+            for fault, candidate in {
+                "other function": body.replace("421ef", "421ee"),
+                "different register": body.replace("00070713 mv a4,a4", "00070793 mv a5,a4"),
+                "interposed instruction": body.replace("421eeda2:", "421eeda2: 0001 nop\n421eeda4:"),
+                "nonconsecutive PCs": body.replace("421eeda2:", "421eeda4:"),
+                "real compressed move": body.replace("00070713", "873a"),
+                "wrong immediate": body.replace("00070713", "00170713"),
+                "wrong slot": body.replace("c838 sw a4,80", "c878 sw a4,84"),
+                "overwritten": body.replace("li a5,0", "li a4,0"),
+            }.items():
+                with self.subTest(fault=fault), self.assertRaises(ConfigError):
+                    prove(candidate)
+            with self.assertRaisesRegex(ConfigError, "Review writers"):
+                prove(body, body)
+
     def test_every_premise_is_pinned(self):
         manifest = Path(toolbar.__file__).with_name("toolbar-replay.sha256")
         with tempfile.TemporaryDirectory() as tmp:

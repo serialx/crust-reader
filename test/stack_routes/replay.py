@@ -629,11 +629,20 @@ def function_references(functions, blocks, symbols):
         match = re.fullmatch(r"([0-9a-f]+000) [0-9a-f]+ [tTwW] (.+)", line)
         if match and functions.get(match[2], {}).get("address") == match[1]:
             targets[int(match[1], 16)] = f" # {match[1]} <{match[2]}>"
-    pair = re.compile(r"\blui[ \t]+(\w+),0x([0-9a-f]{1,5})\n"
-                      r"[ \t]*[0-9a-f]+:[ \t]+[0-9a-f]+[ \t]+mv[ \t]+\1,\1(?=\n|$)")
+    pair = re.compile(r"^([0-9a-f]+):[ \t]+([0-9a-f]{8})[ \t]+lui[ \t]+(\w+),0x([0-9a-f]{1,5})\n"
+                      r"([0-9a-f]+):[ \t]+([0-9a-f]{8})[ \t]+mv[ \t]+\3,\3$", re.M)
 
     def annotate(match):
-        return match[0] + targets.get(int(match[2], 16) << 12, "")
+        # A compressed move also prints as mv. Only accept LUI rd followed
+        # immediately by ADDI rd,rd,0, with the same nonzero destination.
+        pc, upper, _, high, next_pc, lower = match.groups()
+        address = int(high, 16) << 12
+        rd = (int(upper, 16) >> 7) & 31
+        if (not rd or int(next_pc, 16) != int(pc, 16) + 4
+                or int(upper, 16) != (address | rd << 7 | 0x37)
+                or int(lower, 16) != (rd << 15 | rd << 7 | 0x13)):
+            return match[0]
+        return match[0] + targets.get(address, "")
 
     return {name: pair.sub(annotate, body) if "lui" in body and "mv" in body else body
             for name, body in blocks.items()}
@@ -727,7 +736,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         shown = dictionary.Dictionary(functions, references, (work / "firmware.elf").read_bytes(), one, bind, traces,
                                       page, work)
         receipts["DictionaryPage"] = shown.evidence
-        receipts["Toolbar"] = toolbar.evidence(functions, blocks, (work / "firmware.elf").read_bytes())
+        receipts["Toolbar"] = toolbar.evidence(functions, references, (work / "firmware.elf").read_bytes())
     if joined:
         frozen_band = page.native.band if composed else one("ListBandPresentation::Frozen::band(")
         frozen_release = page.native.release if composed else one("ListBandPresentation::releaseDetachedRows(", "#1}::_FUN(void*)")

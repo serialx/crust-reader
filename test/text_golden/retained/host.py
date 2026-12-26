@@ -19,7 +19,7 @@ def link(name):
         path.symlink_to(root / name)
 
 
-for name in ("scripts", "src", "lib", "rust/test", "rust/vendor", "rust/Cargo.toml", "rust/Cargo.lock"):
+for name in ("scripts", "src", "lib", "test", "rust/test", "rust/vendor", "rust/Cargo.toml", "rust/Cargo.lock"):
     link(name)
 for crate in (root / "rust/crates").iterdir():
     if crate.name not in ("xp-ffi", "xp-core"):
@@ -111,10 +111,11 @@ hints = (util / "ViewerHints.cpp").read_text()
 band = (reader / "DefinitionBand.cpp").read_text()
 parts = [hints[hints.index("namespace {"):hints.rindex("#endif")].replace("mappedInputManager", "mappedInput"),
          band[band.index("struct DefinitionBand {"):band.rindex("#endif")]]
-# Compile the shipping commit phase against the same battery, USB and clock stubs.
-resources = (reader / "RustEpubResources.cpp").read_text()
-sample = resources.split("auto sampleClock = [&] {", 1)[1].split("\n          },", 1)[0]
+# READ1 left only layout in the native callback. Keep the original commit
+# sample for the glyph oracle, as checked against readings.rs by ReaderStatusReadings.
+parent = (here.parent / "status_parent.inc").read_text()
+_, marker, sample = parent.partition("if (phase == XP_EPUB_STATUS_PREPARE) return;")
+assert marker and sample.rstrip().endswith("}")
 parts.append("""extern "C" void guard_definition_sample(XpEpubStatusFacts* out) {
-  constexpr auto phase = XP_EPUB_STATUS_XTC_COMMIT;
-  auto sampleClock = [&] {""" + sample + "\n}")
+  constexpr auto phase = XP_EPUB_STATUS_XTC_COMMIT;""" + sample)
 write(out / "owners.inc", "\n".join(parts))

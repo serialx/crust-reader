@@ -46,13 +46,19 @@ def rust_link_flags(archive=None, *, catalog=True):
             str(ROOT / 'test/cmake/xp_ffi_host.cpp'), archive]
 
 
+def generated_i18n_headers(release):
+    """Cargo stores build output under either xp-core-HASH or xp-core/HASH."""
+    build = release / 'build'
+    return sorted([*build.glob('xp-core-*/out/I18nKeys.h'), *build.glob('xp-core/*/out/I18nKeys.h')])
+
+
 def generated_i18n_directory(archive):
     """Directory holding the I18nKeys.h the given archive was generated with.
 
     Numeric StrId values only match the archive when C++ code includes this
     header instead of a separately generated one (P16-O5a-HF1).
     """
-    headers = sorted((Path(archive).resolve().parent / 'build').glob('xp-core-*/out/I18nKeys.h'))
+    headers = generated_i18n_headers(Path(archive).resolve().parent)
     assert headers, ('missing generated I18nKeys.h for archive', str(archive))
     contents = {path.read_bytes() for path in headers}
     assert len(contents) == 1, ('conflicting generated I18nKeys.h files', [str(path) for path in headers])

@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from extract import definition
 sys.path.insert(0, str(ROOT / 'test'))
-from rust_host import rust_link_flags
+from rust_host import generated_i18n_directory, rust_link_flags
 
 GOLDENS = {
     0: ('47b0685dc792a957d69975eb22b4de3321e140dd225fa8eb6ed0e059e6ee31f7', 446640),
@@ -48,13 +48,6 @@ def digest(data):
 def replace_once(source, before, after):
     assert source.count(before) == 1, ('expected one replacement', before)
     return source.replace(before, after, 1)
-
-
-def generated_i18n_directory(archive):
-    headers = sorted((Path(archive).resolve().parent / 'build').glob('xp-core-*/out/I18nKeys.h'))
-    assert headers, ('missing generated I18nKeys.h', str(archive))
-    assert len({path.read_bytes() for path in headers}) == 1, 'conflicting generated I18nKeys.h'
-    return headers[0].parent
 
 
 def project_case(lines, strip, counts):

@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'test'))
-from rust_host import rust_link_flags
+from rust_host import generated_i18n_directory, rust_link_flags
 
 TEST_NAME = 'reader_settings_parent_catalog_off'
 PRODUCTION = Path('crates/xp-ffi/src/app/epub/settings.rs')
@@ -41,15 +41,6 @@ def digest(data):
 def replace_once(source, before, after):
     assert source.count(before) == 1, ('mutation must match one site', before)
     return source.replace(before, after, 1)
-
-
-def generated_i18n_directory(archive):
-    release = Path(archive).resolve().parent
-    headers = sorted((release / 'build').glob('xp-core-*/out/I18nKeys.h'))
-    assert headers, ('missing generated I18nKeys.h for archive', str(archive))
-    contents = {path.read_bytes() for path in headers}
-    assert len(contents) == 1, ('conflicting generated I18nKeys.h files', [str(path) for path in headers])
-    return headers[0].parent
 
 
 def project(raw):

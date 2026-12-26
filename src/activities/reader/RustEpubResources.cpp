@@ -15,6 +15,7 @@
 #include <Epub/converters/ImageToFramebufferDecoder.h>
 #include <Epub/hyphenation/Hyphenator.h>
 #include <FontCacheManager.h>
+#include <FsHelpers.h>
 #include <GfxRenderer.h>
 
 // GfxRenderer.h selects the direct provider for firmware.
@@ -58,7 +59,7 @@
 #include "CrossPointState.h"
 #include "DefinitionPayload.h"
 #include "DictionaryUiBindings.h"
-#include "EndOfBookOptions.h"
+#include "HapticFeedback.h"
 #include "KOReaderCredentialStore.h"
 #include "MappedInputManager.h"
 #include "ProgressMapper.h"
@@ -440,6 +441,125 @@ void readMargins(const GfxRenderer& renderer, int32_t* out) {
 }  // namespace
 
 extern GfxRenderer renderer;
+#ifndef XP_APP_TEST
+
+// Retain the card's std::string allocation contract, including the inline
+// capacity and the one four-slot reserve. Rust owns publication and the order.
+namespace {
+using Choices = std::vector<std::string>;
+struct Names {
+  std::string source;
+  Choices choices;
+  std::string labels[4];
+  portMUX_TYPE mutex = portMUX_INITIALIZER_UNLOCKED;
+};
+struct Search {
+  std::string path;
+  struct Parts {
+    std::string folder, current;
+    explicit Parts(const std::string& path)
+        : folder(FsHelpers::extractFolderPath(path)), current(path.substr(path.find_last_of('/') + 1)) {}
+  };
+  std::optional<Parts> parts;
+};
+static_assert(sizeof(Names) <= 35 * sizeof(uintptr_t) && alignof(Names) <= alignof(uintptr_t));
+static_assert(sizeof(Search) <= 19 * sizeof(uintptr_t) && alignof(Search) <= alignof(uintptr_t));
+bool bands() {
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  return display.usesBandPath();
+#else
+  return false;
+#endif
+}
+}  // namespace
+
+extern "C" {
+void* xp_end_new(size_t bytes) {
+  auto block = makeUniqueNoThrow<uint8_t[]>(bytes);
+  if (block) new (block.get()) Names;
+  return block.release();
+}
+void xp_end_delete(Names* n) {
+  std::destroy_at(n);
+  delete[] reinterpret_cast<uint8_t*>(n);
+}
+
+const char* xp_end_search(Names* n, Search* s, XpAppText path, const char** current, bool loaded) {
+  new (s) Search{owned(path), {}};
+  if (loaded) {
+    std::destroy_at(s);
+    return nullptr;
+  }
+  if (bands())
+    n->source = s->path;
+  else
+    n->source = FsHelpers::extractFolderPath(s->path);
+  if (s->path.empty()) return nullptr;
+  const auto& parts = s->parts.emplace(s->path);
+  *current = parts.current.c_str();
+  return parts.folder.c_str();
+}
+void xp_end_error(const char* folder) {
+  if (folder)
+    LOG_ERR("NBF", "Cannot open folder: %s", folder);
+  else
+    LOG_ERR("NBF", "OOM: %d bytes", 500);
+}
+void xp_end_reserve(Names* n) { n->choices = Choices(4); }
+const char* xp_end_name(Names* n, unsigned i) { return n->choices[i].c_str(); }
+void xp_end_insert(Names* n, const char* name, unsigned at) {
+  std::string candidate(name);
+  if (at >= 3) return;
+  // The displaced tail goes out with candidate, including its long-string storage.
+  for (unsigned i = at; i < 3; ++i) candidate.swap(n->choices[i]);
+}
+void xp_end_labels(Names* n, Search* s, unsigned count, XpAppText home) {
+  s->parts.reset();
+  if (count) {
+    for (unsigned i = 0; i < count; ++i) {
+      const auto& name = n->choices[i];
+      name.substr(0, name.rfind('.')).swap(n->labels[i]);
+    }
+    n->labels[count].assign(reinterpret_cast<const char*>(home.data), home.len);
+  }
+  std::destroy_at(s);
+}
+void xp_end_rows(Names* n, XpAppText* labels, unsigned count) {
+  for (unsigned i = 0; i < count; ++i) labels[i] = text(n->labels[i]);
+}
+XpAppText xp_end_source(Names* n) { return text(n->source); }
+bool xp_end_forget(XpUiReaderTheme* theme) {
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+  renderer.forgetPresentation(reinterpret_cast<const PresentationSource*>(theme));
+#endif
+  return bands();
+}
+void xp_end_lock(Names* n) { taskENTER_CRITICAL(&n->mutex); }
+void xp_end_unlock(Names* n) { taskEXIT_CRITICAL(&n->mutex); }
+void xp_end_keys(XpUiReaderEndInput* loan) {
+#if FREEINK_UC8253_RESIDENT_ONLY
+  loan->resident = bands();
+#endif
+  loan->use_press = SETTINGS.longPressButtonBehavior == CrossPointSettings::OFF;
+}
+void xp_end_target(Names* n, XpEpubEndInput* frame) {
+  static_assert(sizeof(std::string) <= sizeof(frame->storage) && alignof(std::string) <= alignof(uintptr_t));
+  if (frame->result.feedback) haptic_feedback::touchAction(false);
+  const auto makePath = [&]() -> std::string {
+    if (frame->result.open_row >= 0 && unsigned(frame->result.open_row) + 1 < frame->loan.count) {
+      const auto& name = n->choices[frame->result.open_row];
+      const auto join = [&](const std::string& folder) { return folder == "/" ? "/" + name : folder + "/" + name; };
+      return bands() ? join(FsHelpers::extractFolderPath(n->source)) : join(n->source);
+    }
+    return {};
+  };
+  const auto& path = *new (frame->storage) std::string(makePath());
+  frame->path = text(path);
+}
+void xp_end_release(XpEpubEndInput* frame) { std::destroy_at(reinterpret_cast<std::string*>(frame->storage)); }
+}
+#endif  // End menu storage
+
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
 #include <xp_ffi.h>
 
@@ -1019,35 +1139,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
 #ifdef XP_APP_TEST
       .popup_paint = [](void* handle) { static_cast<OptionPopup*>(handle)->render(*target); },
 #endif
-      .end_open = [](const XpUiReaderListState* initial) -> void* {
-        return makeUniqueNoThrow<EndOfBookOptions>(*target, *initial).release();
-      },
-      .end_close = [](void* handle) { delete static_cast<EndOfBookOptions*>(handle); },
-      .end_load = [](void* handle, XpAppText path,
-                     XpAppText home) { static_cast<EndOfBookOptions*>(handle)->loadOnce(owned(path), view(home)); },
-      .end_menu_active = [](void* handle) -> uint8_t { return static_cast<EndOfBookOptions*>(handle)->menuActive(); },
-      .end_input =
-          [](void* handle, uint8_t phase, XpEpubEndInput* frame) {
-            static_assert(sizeof(std::string) <= sizeof(frame->storage) && alignof(std::string) <= alignof(uintptr_t));
-            auto& end = *static_cast<EndOfBookOptions*>(handle);
-            auto* path = reinterpret_cast<std::string*>(frame->storage);
-            switch (phase) {
-              case XP_EPUB_END_LOCK:
-                new (path) std::string();
-                frame->loan = end.lockInput();
-                break;
-              case XP_EPUB_END_FINISH:
-                end.finishInput(frame->loan, frame->result, *path);
-                frame->path = text(*path);
-                break;
-              case XP_EPUB_END_RELEASE:
-                std::destroy_at(path);
-                break;
-            }
-          },
-      .end_view = [](void* handle, uint8_t phase,
-                     XpEpubEndView* frame) { static_cast<EndOfBookOptions*>(handle)->view(phase, *frame); },
-
       .state_open_path = [] { return text(APP_STATE.openEpubPath); },
       .state_set_open_path =
           [](XpAppText path) { APP_STATE.openEpubPath.assign(reinterpret_cast<const char*>(path.data), path.len); },

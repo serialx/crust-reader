@@ -25,11 +25,11 @@ def digest(data):
 
 
 def main():
-    end_source = ROOT / 'src/activities/reader/EndOfBookOptions.cpp'
+    end_source = ROOT / 'test/bookn/frozen/EndOfBookOptions.cpp'
     end_bytes = end_source.read_bytes()
     end_method = '\n'.join(method(end_bytes.decode(), sig) for sig in (
         'XpUiReaderEndInput EndOfBookOptions::lockInput(', 'void EndOfBookOptions::finishInput('))
-    end_method += '\n' + method(native_text(end_source), 'XpUiReaderEndInput EndOfBookOptions::lockXtcInput(')
+    end_method += '\n' + method(native_text('src/activities/reader/EndOfBookOptions.cpp'), 'XpUiReaderEndInput EndOfBookOptions::lockXtcInput(')
     template = (HERE / 'prepaint_input.cpp').read_text()
     assert template.count('// PREPAINT_METHODS') == 1
     fixture = template.replace('// PREPAINT_METHODS', end_method)
@@ -64,7 +64,7 @@ def main():
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
+            for name in ('scripts', 'lib', 'src', 'test'):
                 (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
             copied_source = copied_rust / PRODUCTION
             assert copied_source.read_bytes() == production

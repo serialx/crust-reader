@@ -57,7 +57,7 @@ fn translated(id: u16) -> &'static [u8] {
 impl Shelf {
     pub fn close(&mut self) {
         if !self.index.file.is_null() {
-            unsafe { (physical().close)(self.index.file, 0) };
+            unsafe { (physical().close)(self.index.file) };
             self.index.file = ptr::null_mut()
         }
     }

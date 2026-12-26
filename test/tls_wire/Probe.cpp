@@ -15,6 +15,8 @@
 #include "network/OpdsHttpTransport.h"
 #include "util/PluginHttp.h"
 
+// The HTTP-only probe has no SyncEngine. Its previous exchange had no diagnostic sink.
+extern "C" void xp_exchange_log(uint8_t, int) {}
 extern "C" size_t xp_test_sync_transfer(XpSyncSpan, XpSyncSpan, XpSyncSpan, uint8_t*, size_t*);
 namespace {
 #include "Clip.inc"

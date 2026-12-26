@@ -18,6 +18,16 @@ int main(int argc, char** argv) {
     const std::string html = std::string("<h2>Oracle</h2><p>") + argv[i] + "</p>";
     assert(legacyPlain(html, 1) == htmlToPlainText(html, 1));
   }
+  const std::string markup = "<h2 a='>'>語</h2><!-- > --><p>é&amp;&#x1F600;<br/>last line</p>";
+  for (size_t cut = 0; cut <= markup.size(); ++cut) {
+    auto prefix = markup.substr(0, cut);
+    assert(legacyPlain(prefix, 1) == htmlToPlainText(prefix, 1));
+    auto window = std::string(4096 - cut, 'x') + prefix;
+    auto expected = legacyPlain(window, 1);
+    window += "guard";
+    auto n = htmlToPlainTextInPlace(window.data(), 4096, 1);
+    assert(n <= 4096 && window.substr(0, n) == expected && window.substr(4096) == "guard");
+  }
   const std::vector<std::string> parts{"",
                                        "<h3>",
                                        "</H3>",

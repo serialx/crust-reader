@@ -612,7 +612,6 @@ import xp_vocabulary_enabled # Reads the current setting on the loop task withou
 import xp_vocabulary_append # ReaderLookup borrows one lookup and forwards its views to the Rust writer.
 owned xp_vocabulary_append xp_notes_append NOTES1 # Native lookup layout stays private to the reader until DICT1.
 owned xp_notes_id xp_hal_clock_read NOTES1 # Use the existing local clock and system time fallback.
-owned xp_notes_plain xp_book_entity NOTES1 # Reuse the dictionary converter and its entity decoder.
 import xp_clip_open # Construct resources in the reader slot. The server and scratch loans end at close.
 import xp_clip_close # Release the HTTP session, URL and scratch before the book is unloaded.
 import xp_clip_url # Copy borrowed URL parts into the SDK string for this document.
@@ -635,7 +634,6 @@ import xp_notes_log # Log a fixed vocabulary diagnostic without borrowing any lo
 import xp_notes_id # Generate the existing ID and sample the HAL clock once per recovered record.
 import xp_notes_index # Format the optional series index with libc %.7g into a borrowed 32-byte array.
 import xp_notes_heap # Check default heap before making a copy of the HTML window.
-import xp_notes_plain # Dictionary compaction in a bounded, call-scoped HTML buffer.
 import XP_APP_TEXT_FACTS # Start canvas timing and detach stale presentation, lend ordered label storage and the current plan, and identify flash pixels. No calls into Rust.
 import XP_BUTTON_HINTS # Sample active theme metrics, physical button order, settings and label pass under the render lock. No calls into Rust.
 import xp_selection_forget # Forget the resident presentation before rejecting or releasing its frame.

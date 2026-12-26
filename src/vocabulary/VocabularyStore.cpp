@@ -56,9 +56,6 @@ extern "C" bool xp_notes_heap(size_t n) {
   const auto heap = HalMemory::getDefaultHeap();
   return heap.largestBlockBytes >= n + 1 && heap.freeBytes >= n + 8192;
 }
-extern "C" size_t xp_notes_plain(char* bytes, size_t n) {
-  return htmlToPlainTextInPlace(bytes, n, DICTIONARY_PLAIN_HEADWORD_MARKER);
-}
 extern "C" size_t xp_notes_index(float index, char* out) {
   snprintf(out, 32, "%.7g", static_cast<double>(index));
   return strlen(out);

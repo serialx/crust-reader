@@ -63,13 +63,17 @@ fn path(parts: &[&[u8]]) -> Option<Vec<u8>> {
 fn text(buf: &[u8]) -> &[u8] {
     &buf[..buf.iter().position(|b| *b == 0).unwrap_or(buf.len())]
 }
-fn stem(io: &Registry, folder: &[u8], found: &mut [u8; XP_DICTIONARY_REGISTRY_NAME_BYTES]) -> bool {
+fn stem(
+    io: &Registry,
+    folder: &[u8],
+    found: &mut [u8; XP_DICTIONARY_REGISTRY_NAME_BYTES],
+) -> Option<Vec<u8>> {
     let _directory = Directory {
         io,
         slot: XP_DICTIONARY_REGISTRY_SLOT_FOLDER,
     };
     if !io.open(XP_DICTIONARY_REGISTRY_SLOT_FOLDER, folder) {
-        return false;
+        return None;
     }
     found[0] = 0;
     let mut name = [0; XP_DICTIONARY_REGISTRY_NAME_BYTES];
@@ -89,30 +93,29 @@ fn stem(io: &Registry, folder: &[u8], found: &mut [u8; XP_DICTIONARY_REGISTRY_NA
         let name = &name[..name.len() - 4];
         if found[0] != 0 && text(found) != name {
             io.diagnostic(XP_DICTIONARY_REGISTRY_EVENT_AMBIGUOUS, folder);
-            return false;
+            return None;
         }
         found[..name.len()].copy_from_slice(name);
         found[name.len()] = 0;
     }
     if found[0] == 0 {
-        return false;
+        return None;
     }
-    let Some(mut data) = path(&[text(folder), b"/", text(found), b".dict"]) else {
-        return false;
-    };
-    if io.exists(&data) {
-        return true;
-    }
-    if data.try_reserve_exact(3).is_err() {
-        return false;
-    }
-    data.pop();
-    data.extend_from_slice(b".dz\0");
+    // The existence probe already owns the full base path. Return that
+    // prefix to the caller instead of assembling folder/stem a second time.
+    let mut data = path(&[text(folder), b"/", text(found), b".dict"])?;
+    let base_len = data.len() - b".dict\0".len();
     if !io.exists(&data) {
-        io.diagnostic(XP_DICTIONARY_REGISTRY_EVENT_MISSING_DATA, folder);
-        return false;
+        data.try_reserve_exact(3).ok()?;
+        data.pop();
+        data.extend_from_slice(b".dz\0");
+        if !io.exists(&data) {
+            io.diagnostic(XP_DICTIONARY_REGISTRY_EVENT_MISSING_DATA, folder);
+            return None;
+        }
     }
-    true
+    data.truncate(base_len);
+    Some(data)
 }
 const ROOTS: [&[u8]; 2] = [b"/dictionaries\0", b"/.dictionaries\0"];
 /// # Safety
@@ -158,7 +161,7 @@ pub unsafe extern "C" fn xp_dictionary_registry(
                     return false;
                 };
                 let mut found = [0; XP_DICTIONARY_REGISTRY_NAME_BYTES];
-                if !stem(io, &folder, &mut found) {
+                if stem(io, &folder, &mut found).is_none() {
                     continue;
                 }
                 io.emit(name, text(&found));
@@ -169,8 +172,9 @@ pub unsafe extern "C" fn xp_dictionary_registry(
                 return false;
             };
             let mut found = [0; XP_DICTIONARY_REGISTRY_NAME_BYTES];
-            if stem(io, &folder, &mut found) {
-                io.emit(text(&folder), text(&found));
+            if let Some(base) = stem(io, &folder, &mut found) {
+                drop(folder);
+                io.emit(&base, &[]);
                 return true;
             }
         }

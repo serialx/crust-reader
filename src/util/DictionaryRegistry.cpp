@@ -38,8 +38,6 @@ XpDictionaryRegistry services(Context& context) {
             auto& c = *static_cast<Context*>(ctx);
             if (c.resolved) {
               c.resolved->assign(reinterpret_cast<const char*>(name), nameLen);
-              *c.resolved += '/';
-              c.resolved->append(reinterpret_cast<const char*>(stem), stemLen);
             } else {
               DictionaryEntry entry;
               entry.stem.assign(reinterpret_cast<const char*>(stem), stemLen);

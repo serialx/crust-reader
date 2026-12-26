@@ -6,7 +6,7 @@
 #include <string>
 #include <utility>
 
-#include "HtmlToPlainText.h"
+#include "../dictionary_engine/plain.h"
 
 namespace {
 

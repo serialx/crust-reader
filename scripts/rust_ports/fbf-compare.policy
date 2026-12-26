@@ -1,5 +1,6 @@
 # The comparison uses buffered screens instead of resident sources.
 # Paths below are relative to rust/crates/xp-ffi/src/app/.
+release-only xp_keyboard_sides # The comparison keyboard uses the native side painter.
 release-only xp_native_dialog_begin # Only startup/replay/dialog.rs retires dialog records. Comparison has none.
 release-only xp_native_splash_publish # Buffered startup publishes no direct band source.
 release-only xp_book_show_hidden # Buffered end pages do not scan the folder for replay.
@@ -57,3 +58,6 @@ owned xp_native_simple_release xp_font_screen_end font_runtime # 1607c1cf1 / 88a
 owned xp_native_simple_screen xp_font_screen_begin font_runtime # 1607c1cf1 / 88a8aea60: open the scoped font capture.
 owned xp_native_simple_screen xp_font_screen_end font_runtime # 1607c1cf1 / 88a8aea60: release the scoped font capture.
 owned xp_native_simple_screen xp_i18n_get i18n # 1607c1cf1 / 88a8aea60: translate the title or mapped footer labels.
+
+import xp_keyboard_chrome # The comparison keyboard uses both native painters.
+import xp_dialog_footer # The comparison dialog uses the buffered footer.

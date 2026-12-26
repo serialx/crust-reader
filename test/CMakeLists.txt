@@ -125,6 +125,8 @@ add_subdirectory(inflate_stream)
 add_subdirectory(inflate_reader)
 add_subdirectory(zip_file)
 add_subdirectory(fs_helpers)
+add_test(NAME files_card_order COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files1/check.py)
+add_test(NAME files_order_ranges COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files1/ranges.py)
 add_subdirectory(http_header)
 # The server oracle compiles the production server, which includes the generated
 # web page headers. Generate them into the build tree with the firmware pre-build
@@ -148,6 +150,7 @@ add_subdirectory(gif_support)
 add_subdirectory(png_to_bmp)
 add_subdirectory(bmp_to_bmp)
 add_subdirectory(viewer_page)
+add_subdirectory(viewer_cover)
 
 add_subdirectory(sd_card_font)
 add_subdirectory(font_installer)
@@ -170,6 +173,7 @@ add_test(NAME plugin_browse_list_index
 add_subdirectory(protected_paths)
 
 add_test(NAME rust_ports COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_rust_ports.py)
+add_test(NAME reader_chain_guard COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_reader_chain_guard.py)
 add_test(NAME replay_ownership_h1 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/replay_ownership/h1/inventory.py)
 add_test(NAME release_license COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_release_license.py)
 add_test(NAME build_cost_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_build_cost_tools.py)
@@ -274,6 +278,7 @@ add_subdirectory(dictionary_ui)
 add_subdirectory(home_ui)
 
 add_subdirectory(boot_ui)
+add_subdirectory(end_oracle)
 
 add_subdirectory(dictionary_engine)
 add_subdirectory(ui_catalog)

@@ -528,9 +528,9 @@
     ]
   },
   "<xp_ffi::app::epub::children::definition_view::Drawing>::draw": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/definition_view.rs:64",
+    "source": "rust/crates/xp-ffi/src/app/epub/children/definition_view.rs:106",
     "targets": [
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage const*, XpUiRect, long, long)#1}::_FUN(XpDefinitionPayloadStorage const*, XpUiRect, long, long)",
+      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage const*)#1}::_FUN(XpDefinitionPayloadStorage const*)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage const*, long, long, long, long)#1}::_FUN(XpDefinitionPayloadStorage const*, long, long, long, long)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, XpEpubSettings*)#1}::_FUN(unsigned char, XpEpubSettings*)"
     ]
@@ -1108,12 +1108,6 @@
     "source": "JPEGDEC/src/jpeg.inl:5014",
     "targets": [
       "(anonymous namespace)::readerJpegDraw(jpeg_draw_tag*)"
-    ]
-  },
-  "DefinitionPayload::drawHeader(GfxRenderer const&, XpUiRect, int, int) const": {
-    "source": "src/activities/reader/DefinitionPayload.cpp:547",
-    "targets": [
-      "BaseTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const"
     ]
   },
   "JPEGGetMoreData(jpeg_image_tag*)": {
@@ -1880,7 +1874,7 @@
   "<xp_ffi::app::files::device::paint::Fonts>::sample": {
     "source": "src/activities/home/FilesPhysical.cpp: XP_FILES_PHYSICAL.layout",
     "targets": [
-      "XP_FILES_PHYSICAL::{lambda(XpUiFileLayout*, bool*, XpUiFileLayout*)#16}::_FUN(XpUiFileLayout, XpUiFileLayout*, XpUiFileLayout*)"
+      "XP_FILES_PHYSICAL::{lambda(XpUiFileLayout*, bool*, XpUiFileLayout*)#7}::_FUN(XpUiFileLayout, XpUiFileLayout*, XpUiFileLayout*)"
     ]
   },
   "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result": {

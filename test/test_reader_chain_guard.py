@@ -1,22 +1,74 @@
 #!/usr/bin/env python3
-"""Fast synthetic linked-graph checks; no target tools or firmware required."""
+"""Check live reader bindings and synthetic linked graphs without a target build."""
 
 import contextlib
-import copy
-import importlib.util
 import io
 import json
 import pathlib
+import sys
 import tempfile
 import unittest
 from unittest import mock
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SPEC = importlib.util.spec_from_file_location(
-    "reader_chain_guard", ROOT / "scripts/reader_chain_guard.py"
-)
-guard = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(guard)
+sys.path.insert(0, str(ROOT / "scripts"))
+import reader_chain_guard as guard
+
+
+class LiveReaderTests(unittest.TestCase):
+    def setUp(self):
+        self.config = json.loads((guard.CONFIG / "roots.json").read_text())
+
+    def test_shipped_reader(self):
+        # Exported source trees have no gitlink to compare with the SDK checkout.
+        if (ROOT / ".git").exists():
+            layouts, policy = guard.check_source_evidence(self.config)
+        else:
+            layouts, policy = guard.source_layouts(ROOT, self.config)
+        self.assertIn("popup_show", layouts["EPUB"][1])
+        self.assertIn("thumbnail_path", layouts["App"][1])
+        self.assertIn("screenshot_source", layouts["Runtime"][1])
+        self.assertIn("Runtime.render_lock", policy["patch"])
+
+    def test_missing_named_root(self):
+        del self.config["root_tables"]["Runtime"]
+        with self.assertRaisesRegex(ValueError, "Runtime"):
+            guard.source_layouts(ROOT, self.config)
+
+    def test_stale_sdk_pin(self):
+        self.config["sdk_pin"] = "0" * 40
+        tree = "160000 commit " + "1" * 40 + "\tfreeink-sdk\n"
+        with mock.patch.object(guard.subprocess, "check_output", return_value=tree):
+            with self.assertRaisesRegex(ValueError, "SDK callback evidence pin"):
+                guard.check_source_evidence(self.config)
+
+    def test_missing_path(self):
+        self.config["root_tables"]["App"]["source"] = "removed/RustAppResources.cpp"
+        with self.assertRaisesRegex(FileNotFoundError, "RustAppResources.cpp"):
+            guard.source_layouts(ROOT, self.config)
+
+    def altered_reader(self, before, after):
+        # Substitute only the real reader initializer and keep the rest of the tree.
+        source = self.config["root_tables"]["EPUB"]["source"]
+        text = (ROOT / source).read_text()
+        self.assertEqual(text.count(before), 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = pathlib.Path(directory) / "RustEpubResources.cpp"
+            path.write_text(text.replace(before, after))
+            self.config["root_tables"]["EPUB"]["source"] = str(path)
+            evidence = self.config["source_evidence"].pop(source)
+            self.config["source_evidence"][str(path)] = evidence
+            guard.source_layouts(ROOT, self.config)
+
+    def test_lost_reader_slot(self):
+        with self.assertRaisesRegex(ValueError, "missing .*popup_show"):
+            self.altered_reader(".popup_show =", ".old_popup_show =")
+
+    def test_wrong_choice_sent_back_to_rust(self):
+        with self.assertRaisesRegex(ValueError, "missing callback evidence.*choose"):
+            self.altered_reader(
+                "choose(choiceContext, index)", "choose(choiceContext, 0)"
+            )
 
 
 def node(name, language, targets=()):
@@ -41,82 +93,77 @@ class ChainGuardTests(unittest.TestCase):
     def report(self):
         return guard.analyse(self.nodes, self.roots)
 
-    def allowlist(self):
-        return {
-            "physical": [],
-            "inherited": [
-                {
-                    "id": b["id"],
-                    "native": b["native"],
-                    "callers": b["callers"],
-                    "returns": b["returns"],
-                    "owner": "R1",
-                }
-                for b in self.report()["boundaries"]
-            ],
-        }
-
     def test_cycles_first_return_and_repeated_crossings(self):
         report = self.report()
         bounds = {b["native"]: b for b in report["boundaries"]}
         self.assertEqual(set(bounds), {"native_front", "second_front"})
         self.assertEqual(bounds["native_front"]["returns"], ["rust_return"])
         self.assertEqual(bounds["second_front"]["callers"], ["rust_return"])
-        self.assertEqual(guard.compare(report, self.allowlist()), [])
 
-    def test_new_and_stale_return_cannot_hide_in_existing_family(self):
-        allowed = self.allowlist()
-        self.nodes[3]["edges"].append({"target": 5, "kind": "j", "pc": "0x20"})
-        self.assertEqual(
-            guard.compare(self.report(), allowed)[0]["kind"], "new-returns"
-        )
-        self.nodes[3]["edges"] = []
-        self.assertIn(
-            "stale-boundary", {e["kind"] for e in guard.compare(self.report(), allowed)}
-        )
-
-    def test_new_caller_and_stale_caller(self):
-        allowed = self.allowlist()
-        self.nodes[5]["edges"].append({"target": 2, "kind": "jal", "pc": "0x22"})
-        self.assertEqual(
-            guard.compare(self.report(), allowed)[0]["kind"], "new-callers"
-        )
-        self.assertEqual(
-            guard.compare(
-                guard.analyse(
-                    {1: self.nodes[1], 2: node("native_front", "native")}, {}
-                ),
-                allowed,
-            )[0]["kind"],
-            "stale-boundary",
-        )
-
-    def test_one_stale_return_and_caller_are_rejected(self):
+    def test_added_and_removed_caller_and_return(self):
+        before = self.report()["boundaries"]
         self.nodes[3]["edges"].append({"target": 5, "kind": "j", "pc": "0x20"})
         self.nodes[5]["edges"].append({"target": 2, "kind": "jal", "pc": "0x22"})
-        allowed = self.allowlist()
+        front = self.report()["boundaries"][0]
+        self.assertIn(self.nodes[5]["name"], front["returns"])
+        self.assertIn(self.nodes[5]["name"], front["callers"])
         self.nodes[3]["edges"].pop()
         self.nodes[5]["edges"].pop()
-        kinds = {e["kind"] for e in guard.compare(self.report(), allowed)}
-        self.assertEqual(kinds, {"stale-returns", "stale-callers"})
+        self.assertEqual(self.report()["boundaries"], before)
 
-    def test_source_callbacks_retire_with_table_field(self):
+    def test_each_source_callback_and_origin_must_exist(self):
         config = {
+            "callback_roots": [],
             "callback_bindings": [
-                {
-                    "roots": ["epub.test"],
-                    "target": "rust_return",
-                    "source": "fixture",
-                    "reason": "test sink",
-                }
-            ]
+                {"root": "EPUB.test", "targets": ["rust_return"], "reason": "sink"}
+            ],
         }
-        guard.add_source_callbacks(self.nodes, {"table:epub.test": 6}, config)
+        roots = {"table:EPUB.test": 6}
+        guard.add_source_callbacks(self.nodes, roots, config)
         self.assertIn(4, [e["target"] for e in self.nodes[6]["edges"]])
-        config["callback_bindings"][0]["target"] = "removed_callback"
-        guard.add_source_callbacks(self.nodes, {}, config)
-        with self.assertRaises(ValueError):
-            guard.add_source_callbacks(self.nodes, {"table:epub.test": 6}, config)
+        with self.assertRaisesRegex(ValueError, "missing callback origin"):
+            guard.add_source_callbacks(self.nodes, {}, config)
+        config["callback_bindings"][0]["targets"].append("removed_callback")
+        with self.assertRaisesRegex(ValueError, "removed_callback"):
+            guard.add_source_callbacks(self.nodes, roots, config)
+
+    def test_empty_callback_family(self):
+        config = {
+            "callback_roots": [{"pattern": "removed", "language": "native"}],
+            "callback_bindings": [],
+        }
+        with self.assertRaisesRegex(ValueError, "missing linked callback family"):
+            guard.add_source_callbacks(self.nodes, {}, config)
+
+    def test_same_name_does_not_drop_a_callback_body(self):
+        nodes = {address: node("reader", "rust") for address in (1, 2)}
+        config = {
+            "callback_roots": [
+                {"pattern": "reader", "language": "rust", "reason": "fixture"}
+            ],
+            "callback_bindings": [],
+        }
+        roots = {}
+        guard.add_source_callbacks(nodes, roots, config)
+        self.assertCountEqual(roots.values(), [1, 2])
+
+    def test_startup_patch_and_reserved_word(self):
+        elf = mock.Mock(symbols=[("table", 16, 8, 1), ("lock", 32, 4, 2)])
+        elf.read.return_value = bytes(4)
+        args = (
+            elf,
+            {16: {"size": 8}},
+            {32: node("lock", "native")},
+            {"root_tables": {"T": {}}},
+            {"T": ("table", ["reserved", "lock"])},
+            {"reserved": {"T.reserved": []}, "patch": {"T.lock": ["lock"]}},
+        )
+        roots, decoded = guard.reader_roots(*args)
+        self.assertEqual(roots, {"table:T.lock": 32})
+        self.assertEqual(decoded[0]["target"], "reserved")
+        elf.read.side_effect = [bytes(4), (32).to_bytes(4, "little")]
+        with self.assertRaisesRegex(ValueError, "T.lock: expected zero"):
+            guard.reader_roots(*args)
 
     def test_table_decode_includes_anonymous_rust_data(self):
         class SyntheticElf:
@@ -137,17 +184,6 @@ class ChainGuardTests(unittest.TestCase):
         )
         self.assertEqual(tables[0x1000]["entries"], [{"offset": 4, "target": 2}])
         self.assertEqual(tables[0x1010]["entries"], [{"offset": 0, "target": 4}])
-
-    def test_source_evidence_drift_fails_closed(self):
-        guard.check_source_evidence({})
-        with self.assertRaisesRegex(ValueError, "source callback evidence changed"):
-            guard.check_source_evidence(
-                {
-                    "source_fingerprints": {
-                        "scripts/reader_chain_guard.py": "not-the-source-hash"
-                    }
-                }
-            )
 
     def test_rom_targets_are_reported_separately(self):
         source = """42000000 <reader>:
@@ -176,16 +212,6 @@ class ChainGuardTests(unittest.TestCase):
                 for b in self.report()["boundaries"]
             )
         )
-
-    def test_allowlist_metadata_and_duplicates(self):
-        allowed = self.allowlist()
-        allowed["inherited"][0]["owner"] = "R8"
-        with self.assertRaises(ValueError):
-            guard.compare(self.report(), allowed)
-        allowed = self.allowlist()
-        allowed["physical"] = [copy.deepcopy(allowed["inherited"][0])]
-        with self.assertRaises(ValueError):
-            guard.compare(self.report(), allowed)
 
     def test_riscv_tail_call_branch_and_indirect(self):
         source = """42000000 <rust_reader>:
@@ -242,46 +268,9 @@ class ChainGuardTests(unittest.TestCase):
         self.assertEqual(guard.object_language(ranges[0][2]), "rust")
 
 
-class PreventionTests(unittest.TestCase):
+class DiagnosticTests(unittest.TestCase):
     setUp = ChainGuardTests.setUp
     report = ChainGuardTests.report
-    allowlist = ChainGuardTests.allowlist
-
-    def baseline(self):
-        report = self.report()
-        return {
-            "contract_reason": "Reviewed fixture code",
-            "sites": {
-                site["id"]: {"reason": "Reviewed fixture callback"}
-                for site in report["unresolved_indirect"]
-            },
-            "contracts": report["contracts"],
-        }
-
-    def physical(self):
-        allowed = self.allowlist()
-        entry = allowed["inherited"].pop(0)
-        actual = next(b for b in self.report()["boundaries"] if b["id"] == entry["id"])
-        entry.update(
-            reason="Fixture SDK continuation",
-            call_sites=actual["call_sites"],
-            native_contract=actual["native_contract"],
-        )
-        allowed["physical"].append(entry)
-        return allowed
-
-    def test_new_non_xp_indirect_relay_is_rejected(self):
-        allowed = self.allowlist()
-        baseline = self.baseline()
-        self.nodes[9] = node("relay", "native")
-        self.nodes[9]["indirect"] = [{"pc": "0x90", "instruction": "jalr a5"}]
-        self.nodes[1]["edges"].append({"target": 9, "pc": "0x44", "kind": "jal"})
-        report = self.report()
-        self.assertEqual(guard.compare(report, allowed), [])
-        self.assertIn(
-            "new-unresolved",
-            {e["kind"] for e in guard.compare_uncertainty(report, baseline)},
-        )
 
     def test_cli_reports_unresolved_sites_without_a_gate(self):
         self.nodes[9] = node("relay", "native")
@@ -297,70 +286,38 @@ class PreventionTests(unittest.TestCase):
                 self.assertEqual(guard.main(), 0)
             self.assertTrue(json.loads(path.read_text())["unresolved_indirect"])
 
-    def test_unknown_baseline_requires_a_review_reason(self):
+    def test_site_identity_tracks_instruction_but_not_address(self):
         self.nodes[2]["indirect"] = [{"pc": "0x20", "instruction": "jalr a5"}]
-        baseline = self.baseline()
-        next(iter(baseline["sites"].values()))["reason"] = ""
-        with self.assertRaisesRegex(ValueError, "reviewed reason"):
-            guard.compare_uncertainty(self.report(), baseline)
-
-    def test_stale_and_same_count_replaced_unknown_site(self):
-        self.nodes[2]["indirect"] = [{"pc": "0x20", "instruction": "jalr a5"}]
-        baseline = self.baseline()
-        self.nodes[2]["indirect"] = [{"pc": "0x30", "instruction": "jr a4"}]
-        kinds = {e["kind"] for e in guard.compare_uncertainty(self.report(), baseline)}
-        self.assertTrue({"new-unresolved", "stale-unresolved"} <= kinds)
-        self.nodes[2]["indirect"] = []
-        self.assertIn(
-            "stale-unresolved",
-            {e["kind"] for e in guard.compare_uncertainty(self.report(), baseline)},
-        )
-
-    def test_unknown_site_address_move_is_not_a_new_identity(self):
-        self.nodes[2]["indirect"] = [{"pc": "0x20", "instruction": "jalr a5"}]
-        baseline = self.baseline()
+        first = self.report()["unresolved_indirect"][0]["id"]
         self.nodes[2]["indirect"][0]["pc"] = "0x9000"
-        self.assertEqual(guard.compare_uncertainty(self.report(), baseline), [])
+        self.assertEqual(first, self.report()["unresolved_indirect"][0]["id"])
+        self.nodes[2]["indirect"][0]["instruction"] = "jr a4"
+        self.assertNotEqual(first, self.report()["unresolved_indirect"][0]["id"])
+        self.nodes[2]["indirect"] = []
+        self.assertEqual(self.report()["unresolved_indirect"], [])
 
-    def test_valid_physical_and_missing_reason(self):
-        allowed = self.physical()
-        self.assertEqual(guard.compare(self.report(), allowed), [])
-        del allowed["physical"][0]["reason"]
-        with self.assertRaisesRegex(ValueError, "reason"):
-            guard.compare(self.report(), allowed)
-
-    def test_physical_reused_by_new_caller_or_same_caller_new_site(self):
-        allowed = self.physical()
-        self.nodes[5]["edges"].append({"target": 2, "pc": "0x88", "kind": "jal"})
-        self.assertIn(
-            "new-callers", {e["kind"] for e in guard.compare(self.report(), allowed)}
-        )
-        self.nodes[5]["edges"] = []
+    def test_same_caller_new_site(self):
+        before = self.report()["boundaries"][0]
         self.nodes[1]["edges"].append({"target": 2, "pc": "0x99", "kind": "jal"})
-        self.assertIn(
-            "new-call_sites", {e["kind"] for e in guard.compare(self.report(), allowed)}
-        )
+        after = self.report()["boundaries"][0]
+        self.assertEqual(before["callers"], after["callers"])
+        self.assertNotEqual(before["call_sites"], after["call_sites"])
 
-    def test_longer_physical_route_with_same_endpoint_is_rejected(self):
-        allowed = self.physical()
+    def test_longer_route_with_same_endpoint(self):
+        before = self.report()["boundaries"][0]
         self.nodes[9] = node("new_decision", "native", [4])
         self.nodes[2]["edges"].append({"target": 9, "pc": "0x90", "kind": "jal"})
-        self.assertIn(
-            "changed-native-contract",
-            {e["kind"] for e in guard.compare(self.report(), allowed)},
-        )
+        after = self.report()["boundaries"][0]
+        self.assertEqual(before["returns"], after["returns"])
+        self.assertNotEqual(before["native_contract"], after["native_contract"])
 
-    def test_existing_unknown_reused_by_changed_supplier_is_rejected(self):
+    def test_existing_unknown_with_changed_supplier(self):
         self.nodes[2]["indirect"] = [{"pc": "0x20", "instruction": "jalr a5"}]
-        baseline = self.baseline()
+        before = self.report()["contracts"]
         self.nodes[1]["code"] = ["store different_callback into shared_context"]
-        self.assertIn(
-            "changed-contract",
-            {e["kind"] for e in guard.compare_uncertainty(self.report(), baseline)},
-        )
+        self.assertNotEqual(before, self.report()["contracts"])
 
-    def test_new_boundary_via_new_named_table_is_rejected(self):
-        allowed = self.allowlist()
+    def test_new_boundary_via_new_named_table(self):
         source = """42000000 <reader>:
 42000000: 00000013 addi a0,a0,0 # 3c000000 <brand_new_callbacks>
 42000004: 000780e7 jalr a5
@@ -385,12 +342,9 @@ class PreventionTests(unittest.TestCase):
         )
         guard.add_references(nodes, tables)
         report = guard.analyse(nodes, {"reader": 0x42000000})
-        self.assertIn(
-            "new-boundary", {e["kind"] for e in guard.compare(report, allowed)}
-        )
+        self.assertEqual(report["boundaries"][0]["native"], "brand_new_native")
 
-    def test_undecodable_new_table_still_gates_the_unknown_call(self):
-        baseline = self.baseline()
+    def test_undecodable_table_still_reports_unknown_call(self):
         source = """42000300 <dynamic_table_caller>:
 42000300: 00052783 lw a6,0(a0) # 3fc90000 <new_bss_callbacks>
 42000304: 9802 jalr a6
@@ -412,10 +366,7 @@ class PreventionTests(unittest.TestCase):
         )
         self.assertEqual(tables, {})
         guard.add_references(self.nodes, tables)
-        self.assertIn(
-            "new-unresolved",
-            {e["kind"] for e in guard.compare_uncertainty(self.report(), baseline)},
-        )
+        self.assertTrue(self.report()["unresolved_indirect"])
 
     def test_pointer_load_slots_and_relocation_are_stable(self):
         def parsed(base):
@@ -489,15 +440,11 @@ class PreventionTests(unittest.TestCase):
     def test_unrelated_symbol_and_anonymous_data_relocation_pass(self):
         before = self.relocation_report(0x3C000054, "terminator.1+0x54")
         after = self.relocation_report(0x3C000094, "unrelated+0x14")
-        baseline = {
-            "contract_reason": "Relocation fixture",
-            "sites": {
-                s["id"]: {"reason": "Unknown fixture slot"}
-                for s in before["unresolved_indirect"]
-            },
-            "contracts": before["contracts"],
-        }
-        self.assertEqual(guard.compare_uncertainty(after, baseline), [])
+        self.assertEqual(before["contracts"], after["contracts"])
+        self.assertEqual(
+            before["unresolved_indirect"][0]["id"],
+            after["unresolved_indirect"][0]["id"],
+        )
         self.assertEqual(len(after["unowned_references"]), 1)
         self.assertNotIn("terminator", before["unresolved_indirect"][0]["id"])
 
@@ -508,18 +455,6 @@ class PreventionTests(unittest.TestCase):
         self.assertNotEqual(
             before["unresolved_indirect"][0]["id"],
             after["unresolved_indirect"][0]["id"],
-        )
-        baseline = {
-            "contract_reason": "Fixture",
-            "sites": {
-                s["id"]: {"reason": "Fixture slot"}
-                for s in before["unresolved_indirect"]
-            },
-            "contracts": before["contracts"],
-        }
-        self.assertTrue(
-            {"new-unresolved", "stale-unresolved", "changed-contract"}
-            <= {e["kind"] for e in guard.compare_uncertainty(after, baseline)}
         )
 
     def test_verified_symbol_field_offset_is_retained(self):
@@ -628,64 +563,8 @@ class PreventionTests(unittest.TestCase):
         right = left.replace("1234567890abcdef", "abcdef1234567890")
         self.assertEqual(guard.object_id(left), guard.object_id(right))
 
-    def test_ambiguous_lto_object_and_duplicate_unknown_ids_fail_closed(self):
+    def test_ambiguous_lto_object(self):
         self.assertEqual(guard.object_language("mixed.ltrans0.ltrans.o"), "unknown")
-        self.nodes[2]["indirect"] = [{"pc": "0x20", "instruction": "jalr a5"}]
-        baseline = self.baseline()
-        report = self.report()
-        report["unresolved_indirect"].append(report["unresolved_indirect"][0])
-        with self.assertRaisesRegex(ValueError, "ambiguous"):
-            guard.compare_uncertainty(report, baseline)
-
-    def test_r1b_owner_is_valid_and_unknown_task_is_not(self):
-        allowed = self.allowlist()
-        allowed["inherited"][0]["owner"] = "R1b"
-        self.assertEqual(guard.compare(self.report(), allowed), [])
-        allowed["inherited"][0]["owner"] = "R99"
-        with self.assertRaises(ValueError):
-            guard.compare(self.report(), allowed)
-
-    def test_deferred_owners_and_common_path_summary(self):
-        for owner in ("R5", "R6", "R7"):
-            allowed = self.allowlist()
-            allowed["deferred"] = allowed.pop("inherited")
-            allowed["inherited"] = []
-            for entry in allowed["deferred"]:
-                entry["owner"] = owner
-            self.assertEqual(guard.compare(self.report(), allowed), [])
-            summary = guard.summarize(self.report(), allowed)
-            self.assertTrue(summary["common_path_clean"])
-            self.assertEqual(summary["owners"][owner], len(allowed["deferred"]))
-            allowed["deferred"][0]["owner"] = "R99"
-            with self.assertRaises(ValueError):
-                guard.compare(self.report(), allowed)
-        for owner in ("R3a", "R3b"):
-            allowed = self.allowlist()
-            allowed["inherited"][0]["owner"] = owner
-            self.assertEqual(guard.compare(self.report(), allowed), [])
-            self.assertFalse(
-                guard.summarize(self.report(), allowed)["common_path_clean"]
-            )
-
-    def test_deferred_growth_and_retirement_need_baseline_change(self):
-        allowed = self.allowlist()
-        allowed["deferred"] = allowed.pop("inherited")
-        allowed["inherited"] = []
-        for entry in allowed["deferred"]:
-            entry["owner"] = "R5"
-        self.nodes[9] = node("new_deferred_relay", "native", [4])
-        self.nodes[1]["edges"].append({"target": 9, "pc": "0x99", "kind": "jal"})
-        self.assertIn(
-            "new-boundary", {e["kind"] for e in guard.compare(self.report(), allowed)}
-        )
-        report = self.report()
-        report["boundaries"] = []
-        self.assertIn(
-            "stale-boundary", {e["kind"] for e in guard.compare(report, allowed)}
-        )
-        allowed["deferred"][0]["owner"] = "R1"
-        with self.assertRaises(ValueError):
-            guard.compare(report, allowed)
 
 
 if __name__ == "__main__":

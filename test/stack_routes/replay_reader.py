@@ -194,8 +194,12 @@ class Reader:
         self.strip_ready = method("DetachedRows", "prepare")
         self.new, self.install = method("Storage", "new"), method("Frame", "install")
         self.release_pixels = "xp_reader_action_release_pixels"
-        self.list_action = one("ListBandPresentation::popup(")
-        self.raster = one("ListBandPresentation::paintRows(")
+        if "xp_viewer_paint" in functions:
+            self.list_action = "xp_viewer_popup"
+            self.raster = viewer_page.FRAME_BODY + "paint"
+        else:
+            self.list_action = one("ListBandPresentation::popup(")
+            self.raster = one("ListBandPresentation::paintRows(")
         capture = one("xp_ffi::app::startup::replay::dialog::capture_parent")
         require({BODY, "xp_epub_page_actions"} <= direct[ROOT] and BODY in direct[xtc.ROOT]
                 and direct[NOTICE] == {BODY} and BODY in direct[viewer_page.ROOT]
@@ -233,7 +237,7 @@ class Reader:
         call(self.popup, refresh, actions + "616")
         call(self.popup, min(flash), actions + "619")
         # The frame below an error page of the viewer. Its copy is a native Frozen.
-        self.native = viewer_page.native(one)
+        self.native = viewer_page.native(one, functions)
         other = viewer_page.rows(self.native)
         for target in (remember, xtc.ROWS + "remember", viewer_page.REMEMBER,
                        "xp_ffi::app::epub::children::lookup_bands::publication::" + NOTICE + "::remember"):

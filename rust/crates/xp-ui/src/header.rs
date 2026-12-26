@@ -3,6 +3,23 @@
 //! Coordinates include the oriented bezel insets supplied by the renderer.
 use crate::scene::Rect;
 
+#[path = "header/passive.rs"]
+pub mod passive;
+pub const BOLT: [u8; 8] = [0x18, 0x30, 0x60, 0xf8, 0x30, 0x60, 0xc0, 0x80];
+
+pub fn percent_label(buf: &mut [u8; 7], mut percent: u16) -> &[u8] {
+    buf[5] = b'%';
+    let mut i = 5;
+    loop {
+        i -= 1;
+        buf[i] = b'0' + (percent % 10) as u8;
+        percent /= 10;
+        if percent == 0 {
+            return &buf[i..6];
+        }
+    }
+}
+
 pub const CATALOG_TITLE_BYTES: usize = 80;
 const BUTTON: i16 = 48;
 const STRIP: i16 = 20;
@@ -128,6 +145,10 @@ impl Band {
 
     /// Version and count labels share the bottom of the title line.
     pub fn right_label(&self, title: &mut Rect, line: i16, w: i16, h: i16) -> Rect {
+        Self::reserve_label(title, line, w, h, self.centered)
+    }
+
+    fn reserve_label(title: &mut Rect, line: i16, w: i16, h: i16, centered: bool) -> Rect {
         let label = Rect {
             x: title.x + title.w - w,
             y: title.y + (title.h - line) / 2 + line - h,
@@ -136,7 +157,7 @@ impl Band {
         };
         let used = w + 6;
         title.w -= used;
-        if self.centered {
+        if centered {
             title.x += used;
             title.w -= used;
         }

@@ -28,6 +28,7 @@ pub mod keyboard;
 pub mod keyboard_view;
 pub mod reader_chrome;
 pub mod reader_chrome_ffi;
+pub mod side;
 pub mod utility;
 
 pub mod settings;

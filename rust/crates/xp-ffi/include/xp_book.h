@@ -12,10 +12,6 @@ extern "C" {
 #define XP_BOOK_CACHE_KEY_MAX 26
 #ifdef XP_APP_TEST
 size_t xp_book_epub_key(uint64_t hash, uint8_t output[XP_BOOK_CACHE_KEY_MAX]);
-#else
-typedef struct XpBookName XpBookName;
-bool xp_book_use_current(XpBookName* current, XpBookName* legacy, uint64_t hash, uint64_t size, uint32_t time,
-                         bool identified);
 #endif
 
 // Synchronous EPUB orchestration. The context and callbacks live through the call;

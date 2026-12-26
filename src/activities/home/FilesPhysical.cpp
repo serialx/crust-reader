@@ -1,4 +1,3 @@
-#include <FsHelpers.h>
 #include <HalStorage.h>
 #include <xp_files_physical.h>
 
@@ -14,22 +13,7 @@ static_assert(sizeof(OptionPopup) <= 180 * sizeof(uintptr_t) && alignof(OptionPo
 static_assert(sizeof(HalFile) <= 4 * sizeof(uintptr_t) && alignof(HalFile) <= alignof(uintptr_t));
 
 const XpFilesPhysical XP_FILES_PHYSICAL{
-    [](HalFile* out, const char* path, HalFile* parent) {
-      // The caller keeps the slot at a fixed address until close.
-      new (out) HalFile(parent ? parent->openNextFile() : Storage.open(path));
-      if (*out) return true;
-      std::destroy_at(out);
-      return false;
-    },
-    [](HalFile* file) { std::destroy_at(file); },
-    [](HalFile* file) { return file->isDirectory(); },
-    [](HalFile* file) { file->rewindDirectory(); },
-    [](HalFile* file) { return file->position(); },
     [](HalFile* file) { return file->hasReadError(); },
-    [](HalFile* file, size_t cursor) { return file->seekSet(cursor); },
-    [](HalFile* file, char* name, size_t size) { return file->getName(name, size); },
-    [](const char** names, size_t n) { std::sort(names, names + n, FsHelpers::directoryEntryLess); },
-    [] { return bool(SETTINGS.showHiddenFiles); },
     [](const char* path) { return Storage.rmdir(path); },
     [](OptionPopup* widget) { new (widget) OptionPopup; },
     [](OptionPopup* widget) { std::destroy_at(widget); },

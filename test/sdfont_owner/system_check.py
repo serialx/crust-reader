@@ -20,6 +20,14 @@ def configure(output):
             dest = folder / name
             if not dest.exists() or dest.read_bytes() != data:
                 dest.write_bytes(data)
+    # Exercise the shipping getters without linking the board and persistence code.
+    settings = (ROOT / 'src/CrossPointSettings.cpp').read_text()
+    start = settings.index('int CrossPointSettings::getReaderFontId() const')
+    end = settings.index('\n}', settings.index('int CrossPointSettings::getReaderFontId(uint8_t', start))
+    getters = settings[start:end + 2] + '\n'
+    dest = output / 'candidate' / 'ReaderFontId.inc'
+    if not dest.exists() or dest.read_text() != getters:
+        dest.write_text(getters)
 
 
 def run(exe, fault):

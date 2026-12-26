@@ -1,7 +1,7 @@
-// SAFETY(unsafe_code): C++ holds the credential store, live SDK session and caller-owned progress records.
+// SAFETY(unsafe_code): C++ holds the credential store, live SDK session and transport diagnostics.
 //! One stack loan covers a complete SDK request. The SDK keeps pointers into
 //! its own members, so only the guard moves, never the native object.
-use super::{run, Method};
+use super::{run, Method, Request};
 use core::{
     ffi::{c_char, c_void},
     marker::PhantomData,
@@ -28,7 +28,7 @@ struct Heap {
     largest: usize,
 }
 #[repr(C)]
-pub(super) struct Fields {
+pub(crate) struct Fields {
     pub filename: Span,
     pub title: Span,
     pub authors: Span,
@@ -40,7 +40,7 @@ pub(super) struct Fields {
     pub has_index: bool,
 }
 #[repr(C)]
-pub(super) struct Input {
+pub(crate) struct Input {
     pub document: Span,
     pub progress: Span,
     pub xpath: Span,
@@ -51,13 +51,13 @@ pub(super) struct Input {
     pub has_position: bool,
 }
 #[repr(C)]
-pub(super) struct Path {
+pub(crate) struct Path {
     pub text: Span,
     pub inner: usize,
     pub outer: bool,
 }
 #[repr(C)]
-pub(super) struct Output {
+pub(crate) struct Output {
     pub document: Span,
     pub device: Span,
     pub device_id: Span,
@@ -70,14 +70,11 @@ pub(super) struct Output {
 }
 
 unsafe extern "C" {
-    fn xp_ko_open(slot: Raw, document: *const c_void, output: Raw);
+    fn xp_ko_open(slot: Raw);
     fn xp_ko_close(slot: Raw);
     safe fn xp_ko_account() -> Account;
     fn xp_ko_secret(slot: Raw, basic: bool) -> Span;
     fn xp_ko_custom(index: usize) -> Header;
-    fn xp_ko_document(slot: Raw) -> Span;
-    fn xp_ko_input(record: *const c_void, out: *mut Input);
-    fn xp_ko_receive(slot: Raw, value: &Output);
     safe fn xp_ko_status(code: i32);
     fn xp_ko_url(slot: Raw, s: Span);
     fn xp_ko_body(slot: Raw, s: Span);
@@ -88,14 +85,13 @@ unsafe extern "C" {
     fn xp_ko_send(slot: Raw, method: *const c_char) -> i32;
     fn xp_ko_response(slot: Raw) -> Span;
     fn xp_ko_end(slot: Raw);
-    fn xp_ko_log(slot: Raw, event: u32, value: i32);
+    fn xp_ko_log(slot: Raw, event: u32, value: i32, output: Option<&Output>);
 }
 
 #[repr(align(8))]
 struct Slot([MaybeUninit<usize>; 144]);
 pub(super) struct Session<'a> {
     raw: Raw,
-    record: Raw,
     _slot: PhantomData<&'a mut Slot>,
 }
 impl Drop for Session<'_> {
@@ -105,23 +101,12 @@ impl Drop for Session<'_> {
     }
 }
 impl<'a> Session<'a> {
-    fn open(slot: &'a mut Slot, method: Method, document: *const c_void, record: Raw) -> Self {
+    fn open(slot: &'a mut Slot) -> Self {
         let raw = slot.0.as_mut_ptr().cast();
-        // SAFETY: C++ checks the size and alignment. The slot outlives the guard and never moves.
-        unsafe {
-            xp_ko_open(
-                raw,
-                document,
-                if method == Method::Get {
-                    record
-                } else {
-                    core::ptr::null_mut()
-                },
-            )
-        }
+        // SAFETY: C++ checks size and alignment and the slot outlives the guard.
+        unsafe { xp_ko_open(raw) }
         Self {
             raw,
-            record,
             _slot: PhantomData,
         }
     }
@@ -133,23 +118,16 @@ impl<'a> Session<'a> {
     }
     pub fn log(&self, event: u32, value: i32) {
         // SAFETY: only internal diagnostics and bounded JSON error codes reach the logger.
-        unsafe { xp_ko_log(self.raw, event, value) }
+        unsafe { xp_ko_log(self.raw, event, value, None) }
     }
-    pub fn upload(&self) -> Input {
-        let mut out = MaybeUninit::uninit();
-        // SAFETY: only PUT calls this with a borrowed initialized record. All fields are filled.
+    pub fn received(&self, out: &Output) {
+        // SAFETY: only the numeric position and percentage are logged, synchronously.
         unsafe {
-            xp_ko_input(self.record, out.as_mut_ptr());
-            out.assume_init()
+            if out.has_position {
+                xp_ko_log(self.raw, 12, out.rich.paragraph.into(), Some(out));
+            }
+            xp_ko_log(self.raw, 13, 0, Some(out))
         }
-    }
-    pub fn document(&self) -> Span {
-        // SAFETY: GET holds the native string for the entire session.
-        unsafe { xp_ko_document(self.raw) }
-    }
-    pub fn receive(&self, value: &Output) {
-        // SAFETY: GET owns the destination and all decoded spans are copied before return.
-        unsafe { xp_ko_receive(self.raw, value) }
     }
     pub fn url(&self, part: &[u8]) {
         // SAFETY: native string copies the slice synchronously.
@@ -217,25 +195,15 @@ pub(super) unsafe fn view<'a>(s: Span) -> &'a [u8] {
 }
 
 #[inline(never)]
-fn execute(method: Method, document: *const c_void, record: Raw) -> u32 {
+pub(crate) fn execute(request: Request<'_>) -> u32 {
     let mut slot = Slot([MaybeUninit::uninit(); 144]);
-    let session = Session::open(&mut slot, method, document, record);
-    run(method, &session)
-}
-
-/// # Safety
-/// PUT borrows a native progress record. GET also borrows a document and has exclusive output.
-pub(crate) unsafe fn progress(document: *const c_void, record: Raw, put: bool) -> u32 {
-    execute(
-        if put { Method::Put } else { Method::Get },
-        document,
-        record,
-    )
+    let session = Session::open(&mut slot);
+    run(request, &session)
 }
 pub(crate) fn login(create: bool) -> u32 {
-    execute(
-        if create { Method::Create } else { Method::Auth },
-        core::ptr::null(),
-        core::ptr::null_mut(),
-    )
+    execute(if create {
+        Request::Create
+    } else {
+        Request::Auth
+    })
 }

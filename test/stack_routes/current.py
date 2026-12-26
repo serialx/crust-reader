@@ -915,10 +915,11 @@ def qualify(spec, functions, blocks, att, work, proof):
 
 
 def rebind_hints(chain, blocks):
-    # Keep native dialog/list-band routes. Only the three retired App/EPUB slots
-    # and selection_redraw's Rows now enter the Rust painter.
+    # Retain native routes only while the corresponding bridge still links.
     rows = "<xp_ffi::app::epub::children::lookup_bands::redraw::Rows>::prepare"
     for i, n in enumerate(chain):
+        if n in ("xp_keyboard_chrome", "xp_dialog_footer") and n not in blocks:
+            break
         if n == "<xp_ffi::app::abi::Resources>::draw_footer" and "network_modes::NativeHost" in chain[i-1]:
             break
         if n.startswith(("rustAppResources(", "rustEpubResources(")) and "XpAppText const*)#1}" in n:
@@ -930,13 +931,20 @@ def rebind_hints(chain, blocks):
         return
 
     path = []
-    if chain[i-1].endswith("Footnote>::activity_render"):
+    if n == "xp_keyboard_chrome":
+        path.append(KEYBOARD + "chrome")
+    elif n == "xp_dialog_footer":
+        assert "::dialog::paint::" in chain[i-1]
+    elif chain[i-1].endswith("Footnote>::activity_render"):
         path.append(chain[i-1].replace("activity_render", "hints"))
     elif not chain[i-1].endswith("qr::Drawing>::paint"):
         if chain[i-1].endswith("definition_view::Drawing>::draw"):
             path.append("xp_ffi::app::epub::children::definition_view::footer")
         path.append("<xp_ffi::app::abi::Resources>::draw_footer")
-    path += ["xp_ffi::app::hints::paint", "xp_ffi::app::hints::compose"]
+    path.append("xp_ffi::app::hints::paint")
+    if "xp_ffi::app::hints::paint_ordered" in blocks[path[-1]]:
+        path.append("xp_ffi::app::hints::paint_ordered")
+    path.append("xp_ffi::app::hints::compose")
     canvas = "<xp_ffi::app::hints::Canvas>::"
     grouped = [canvas + "groups", canvas + "label"]
     if "xp_native_draw_pixels" in chain[i:]:
@@ -963,7 +971,7 @@ def rust_leaf(group, kind, one, bind):
     bind(list_frame.SCENE, resource, "rust/crates/xp-ffi/src/ui_plan.rs, Recorder.resource")
     path = [*list_frame.RECORDING, resource, LEAVES + "draw", LEAVES + kind]
     if kind == "header":
-        return path + [list_frame.HEADER[-1], one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]
+        return path + [list_frame.HEADER[-1]]
     if kind == "footer":
         canvas = "<xp_ffi::app::hints::Canvas>::"
         return path + ["xp_ffi::app::hints::paint_ordered", "xp_ffi::app::hints::compose", canvas + "groups",
@@ -1059,7 +1067,9 @@ def rebind_screen(chain, label, one, bind, blocks, proof, keys):
     clip = "xp_ffi::app::epub::children::selection_render::render"
     adapter = "RustActivityAdapter::render(RenderLock&&)"
     original = "RustActivityAdapter::paintRustScene(XpUiScene const&, bool)"
-    hints = one("RoundedRaffTheme::drawButtonHints(")
+    # The historical Files chain names the theme even after the method leaves
+    # the image. rebind_leaf uses that exact segment to identify a footer.
+    hints = next((n for n in chain if n.startswith("RoundedRaffTheme::drawButtonHints(")), None)
     reset = "std::_Optional_payload_base<FontCacheManager::PrewarmScope>::_M_reset()"
     if clip in chain:
         # selection_render.rs builds under RenderLock, then selection_redraw.rs
@@ -1099,10 +1109,9 @@ def rebind_screen(chain, label, one, bind, blocks, proof, keys):
     if label == "rust-keyboardentry-header" and keys:
         # The Rust list records the header before the keys. Keep the token suffix.
         i = chain.index("xp_ffi::app::scene::paint")
-        assert "xp_keyboard_chrome" in chain[i:] and one("BaseTheme::drawHeader(") in chain[i:]
+        assert "xp_keyboard_chrome" in chain[i:] and any(n.startswith("BaseTheme::drawHeader(") for n in chain[i:])
         j = next(j for j, n in enumerate(chain) if n.startswith("refreshSharedUiThemeTokens("))
-        chain[i:j] = [*keys[:-1], list_frame.DRAW, *list_frame.HEADER,
-                      one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]
+        chain[i:j] = [*keys[:-1], list_frame.DRAW, *list_frame.HEADER]
         return
     if label.startswith("native-settingsui-") and "SettingsUiActivity::loop()" not in blocks:
         rebound = settings_section.rebind(chain, label, one, bind, blocks)

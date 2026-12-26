@@ -207,6 +207,19 @@ int main(int argc, char** argv) {
     assert(actual.trace != fault.trace && actual.digest != fault.digest);
     document_test::fixture.clear();
   }
+  // J5A uses the direct document API even when all unrelated leaves trap.
+  // A failed open destroys the slot without closing a file. After a short
+  // read only manual sync continues to the next offset.
+  using Trace = std::vector<std::string>;
+  const Trace failedOpen{"construct", "open /book.epub", "destroy"};
+  assert(run(true, "/book.epub", 1025, -1, -1, true).trace == failedOpen);
+  const Trace event{"construct", "open /book.epub", "size", "digest.begin", "seek 0", "read 1024", "close", "destroy"};
+  assert(run(true, "/book.epub", 1025, -1, 0).trace == event);
+  const Trace manual{"construct",     "open /book.epub", "size",      "digest.begin", "seek 0",
+                     "read 1024",     "digest.add 512",  "seek 1024", "read 1",       "digest.add 1",
+                     "digest.finish", "close",           "destroy"};
+  assert(run(true, "/book.epub", 1025, -1, 0, false, -1, -1, true).trace == manual);
+
   size_t cases = 0, healthyCases = 0, rejectedCases = 0;
   std::vector<uint32_t> sizes{0, 1, 1023, 1024, 1025, 2048, 0x7fffffff, 0x80000000, 0x80000001, UINT32_MAX};
   auto sampleOffset = [](int sample) -> uint32_t { return sample == 0 ? 0 : 1024u << (2 * (sample - 1)); };

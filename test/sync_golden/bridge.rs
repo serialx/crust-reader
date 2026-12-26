@@ -1,6 +1,6 @@
 // SAFETY(unsafe_code): Host-only C++ probes lend their strings and records until each synchronous comparison returns.
 extern crate alloc;
-use super::{history, protocol, Loan, Ptr, Slot, Span};
+use super::{history, protocol, Ptr, Slot, Span};
 use crate::app::{
     abi::Text,
     session_log::{encode_line, Line},
@@ -10,6 +10,24 @@ use xp_core::sync::json::Model;
 #[path = "legacy/protocol.rs"]
 mod legacy;
 use legacy::Transport;
+#[repr(C)]
+pub(in crate::app) struct Loan {
+    pub(super) path: Span,
+    pub(super) hash: Span,
+    pub(super) document: *const c_void,
+    pub(super) record: Ptr,
+}
+struct Legacy(Ptr);
+impl protocol::Receive for Legacy {
+    fn receive(&mut self, out: &protocol::Output) {
+        unsafe { xp_ko_receive(self.0, out) }
+    }
+}
+unsafe extern "C" {
+    fn xp_ko_document(document: *const c_void) -> Span;
+    fn xp_ko_input(record: Ptr, input: *mut protocol::Input);
+    fn xp_ko_receive(record: Ptr, value: &protocol::Output);
+}
 /// # Safety
 /// Descriptors and callbacks remain live for the synchronous request. No callback
 /// may retain borrowed spans. Only defined model fields are requested by Rust.
@@ -23,9 +41,22 @@ pub unsafe extern "C" fn xp_ko_test_progress(
     document: *const c_void,
     record: Ptr,
     put: bool,
+    start: Option<extern "C" fn()>,
 ) -> u32 {
+    if let Some(start) = start {
+        return owned_exchange(xp_ko_document(document), xp_ko_document(record), put, start);
+    }
     // SAFETY: same native record contract as the reader loan.
-    unsafe { protocol::progress(document, record, put) }
+    if put {
+        let mut input = MaybeUninit::uninit();
+        xp_ko_input(record, input.as_mut_ptr());
+        protocol::execute(protocol::Request::Put(input.assume_init_ref()))
+    } else {
+        protocol::execute(protocol::Request::Get(
+            super::bytes(xp_ko_document(document)),
+            &mut Legacy(record),
+        ))
+    }
 }
 #[repr(C)]
 struct Client {
@@ -138,4 +169,29 @@ mod bookmarks {
         };
         (ports.save)(ports.ctx, Span::from_bytes(&update.bytes))
     }
+}
+
+// Exercise the production owners separately from the legacy ABI adapter.
+// The start hook excludes construction of the caller's existing PUT fields.
+unsafe fn owned_exchange(document: Span, path: Span, put: bool, start: extern "C" fn()) -> u32 {
+    let hash = super::bytes(document);
+    if put {
+        let mut local = super::progress::Local::default();
+        local.document(hash);
+        local.write(super::bytes(path), 0.0, None, false);
+        start();
+        return local.send();
+    }
+    let mut pull = super::progress::Pull::default();
+    start();
+    let result = pull.fetch(hash);
+    if result == 0 {
+        assert!(pull.progress.bytes() == b"/body/DocFragment[3]/body/p[9]");
+        assert!(pull
+            .position
+            .as_ref()
+            .is_some_and(|p| p.pages == 1 && p.paragraph == 3));
+        assert!(pull.percentage == 0.25);
+    }
+    result
 }

@@ -1,0 +1,31 @@
+class HalFile::Impl {
+ public:
+  Impl() = default;
+  Impl(FsFile&& fsFile) : file(std::move(fsFile)) {}
+  // SdFat is not thread-safe; FsFile::close() touches SD/SPI and must run
+  // under StorageLock or it races SdSpiCard::m_spiActive across tasks and
+  // trips FreeRTOS's xTaskPriorityDisinherit assert. The FsFile member
+  // destructor (DESTRUCTOR_CLOSES_FILE=1) will close() again after the lock
+  // releases, but close() on an already-closed FsFile is a no-op. See SdFat
+  // issue #518 and the HAL note in CLAUDE.md.
+  ~Impl() {
+    HalStorage::StorageLock lock;
+    file.close();
+  }
+  FsFile file;
+};
+bool HalStorage::openFileForRead(const char* moduleName, const char* path, HalFile& file) {
+  StorageLock lock;  // ensure thread safety for the duration of this function
+  FsFile fsFile;
+  bool ok = SDCard.openFileForRead(moduleName, path, fsFile);
+  file.impl.reset(new (std::nothrow) HalFile::Impl(std::move(fsFile)));
+  return ok && file.impl != nullptr;
+}
+bool HalStorage::openFileForWrite(const char* moduleName, const char* path, HalFile& file) {
+  StorageLock lock;  // ensure thread safety for the duration of this function
+  // The SDK open can truncate the destination. Reserve the wrapper first.
+  std::unique_ptr<HalFile::Impl> impl(new (std::nothrow) HalFile::Impl(FsFile{}));
+  const bool ok = impl && SDCard.openFileForWrite(moduleName, path, impl->file);
+  file.impl = std::move(impl);
+  return ok;
+}

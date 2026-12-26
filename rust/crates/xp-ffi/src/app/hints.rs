@@ -6,7 +6,7 @@ use xp_core::{glyph::Clip, strip::Strip};
 use xp_ui::scene::{Command, Kind, Rect};
 
 #[repr(C)]
-struct Facts {
+pub(in crate::app) struct Facts {
     regular: i32,
     small: i32,
     buttons: [u8; 4],
@@ -19,12 +19,12 @@ struct Facts {
 }
 #[cfg(not(feature = "app-test"))]
 #[repr(C)]
-struct Hints {
-    sample: unsafe extern "C" fn(*mut c_void, *mut Facts),
+pub(in crate::app) struct Hints {
+    pub(in crate::app) sample: unsafe extern "C" fn(*mut c_void, *mut Facts),
 }
 #[cfg(not(feature = "app-test"))]
 extern "C" {
-    static XP_BUTTON_HINTS: Hints;
+    pub(in crate::app) static XP_BUTTON_HINTS: Hints;
 }
 
 #[cfg(not(feature = "app-test"))]
@@ -68,15 +68,102 @@ pub(super) unsafe fn paint_ordered(
         },
         labels,
         clip,
+        false,
     );
 }
 
-struct Canvas<'a> {
+pub(in crate::app) struct Canvas<'a> {
     services: &'a abi::Resources,
     target: &'a mut Target,
     cache: bool,
     plan: *mut c_void,
     facts: &'a Facts,
+}
+
+#[cfg(target_os = "none")]
+pub(in crate::app) struct Front<'a> {
+    pub(in crate::app) services: &'static abi::Resources,
+    pub(in crate::app) target: &'a mut Target,
+    pub(in crate::app) cache: bool,
+    pub(in crate::app) facts: Facts,
+    pub(in crate::app) labels: [abi::Text; 4],
+}
+
+#[cfg(target_os = "none")]
+impl Front<'_> {
+    pub(super) fn band(
+        &mut self,
+        mut band: xp_core::glyph::GlyphTarget,
+        replay: bool,
+        plan: *mut c_void,
+    ) -> (Canvas<'_>, &[abi::Text; 4]) {
+        band.orientation = 0;
+        self.target.glyphs = band;
+        self.facts.prepared = u8::from(plan.is_null());
+        self.facts.replaying = u8::from(replay);
+        (
+            Canvas {
+                target: self.target,
+                services: self.services,
+                cache: self.cache,
+                facts: &self.facts,
+                plan,
+            },
+            &self.labels,
+        )
+    }
+}
+
+/// The viewer records into a plan before its frame is installed. The frame
+/// lends the space for the target, theme facts and physical order of the labels.
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+pub(super) struct Recording {
+    target: Target,
+    cache: bool,
+    facts: Facts,
+    labels: [abi::Text; 4],
+}
+
+#[cfg(all(feature = "display-uc8253", target_os = "none"))]
+impl Recording {
+    #[inline(never)]
+    pub(super) unsafe fn sample(
+        out: &mut core::mem::MaybeUninit<Self>,
+        clip: Rect,
+        labels: impl FnOnce() -> [abi::Text; 4],
+    ) -> &mut Self {
+        let mut page = core::mem::MaybeUninit::uninit();
+        let cache = crate::page_render::direct::xp_native_render_target(page.as_mut_ptr()) != 0;
+        let mut target = page.assume_init();
+        let mut facts = core::mem::MaybeUninit::uninit();
+        (XP_BUTTON_HINTS.sample)(target.native, facts.as_mut_ptr());
+        let facts = facts.assume_init();
+        let g = &mut target.glyphs;
+        let labels = facts.map(&labels(), g.orientation);
+        g.clip = portrait_clip(clip, g.orientation, g.height, g.width);
+        g.orientation = 0;
+        if cache {
+            g.scanning = crate::font_runtime::scanning(target.fonts);
+        }
+        out.write(Self {
+            target,
+            cache,
+            facts,
+            labels,
+        })
+    }
+
+    #[inline(never)]
+    pub(super) unsafe fn paint(&mut self, services: &abi::Resources, plan: *mut c_void) {
+        let mut canvas = Canvas {
+            target: &mut self.target,
+            services,
+            cache: self.cache,
+            facts: &self.facts,
+            plan,
+        };
+        layout::<true>(&mut canvas, &self.labels, None, true);
+    }
 }
 
 // The panel dimensions are in native order. Only QR replaces the caller's logical clip.
@@ -101,47 +188,82 @@ fn portrait_clip(r: Rect, orientation: u8, width: i32, height: i32) -> Clip {
     }
 }
 
+impl Facts {
+    pub(in crate::app) fn map(&self, labels: &[abi::Text], orientation: u8) -> [abi::Text; 4] {
+        // Six-label keypads follow screen axes. Ordinary navigation only reverses page direction.
+        let mut mapped = [abi::Text::from_bytes(&[]); 4];
+        let rotation = if self.follow == 0 { 0 } else { orientation };
+        let pair = if labels.len() == 6 && rotation & 1 != 0 {
+            4
+        } else {
+            2
+        };
+        for (label, &button) in mapped.iter_mut().zip(&self.buttons) {
+            if let Some(role) = self.roles.iter().position(|&id| id == button) {
+                let i = if role < 2 {
+                    role
+                } else {
+                    pair + ((role - 2) ^ usize::from(rotation >= 2))
+                };
+                // A one-label diagnostic shows Back only when it maps to button one.
+                if labels.len() == 1 {
+                    if role == 0 {
+                        *label = labels[0];
+                    }
+                    break;
+                }
+                *label = labels[i];
+            }
+        }
+        mapped
+    }
+}
+
+// Keep the optional clip separate so a list footer can pass None in registers.
 #[inline(never)]
-unsafe fn compose(canvas: &mut Canvas<'_>, labels: &[abi::Text], clip: Option<Rect>) {
+pub(in crate::app) unsafe fn compose(
+    canvas: &mut Canvas<'_>,
+    labels: &[abi::Text],
+    clip: Option<Rect>,
+    physical_order: bool,
+) {
+    layout::<false>(canvas, labels, clip, physical_order);
+}
+
+// A viewer plan is recorded before the first band. It never consumes
+// prepared glyphs, so the recorder does not need the prepared replay frame.
+#[inline(always)]
+unsafe fn layout<const RECORD: bool>(
+    canvas: &mut Canvas<'_>,
+    labels: &[abi::Text],
+    clip: Option<Rect>,
+    physical_order: bool,
+) {
     let f = canvas.facts;
     if f.height == 0 {
         return;
     }
     let g = &mut canvas.target.glyphs;
-    let orientation = g.orientation;
-    if let Some(r) = clip {
-        g.clip = portrait_clip(r, orientation, g.height, g.width);
-    }
-    g.orientation = 0;
+    let ordered;
+    let mapped = if physical_order {
+        // The viewer lends the four physical labels for every plane.
+        let Ok(physical) = <&[_; 4]>::try_from(labels) else {
+            return;
+        };
+        physical
+    } else {
+        let orientation = g.orientation;
+        if let Some(r) = clip {
+            g.clip = portrait_clip(r, orientation, g.height, g.width);
+        }
+        g.orientation = 0;
+        ordered = f.map(labels, orientation);
+        &ordered
+    };
     let gray = g.plane != 0 && g.absolute == 0;
     let wide = g.height >= 528;
     let bottom = g.width as i16;
     let width = g.height as i16;
-    // Six-label keypads follow screen axes. Ordinary navigation only reverses page direction.
-    let mut mapped = [abi::Text::from_bytes(&[]); 4];
-    let rotation = if f.follow == 0 { 0 } else { orientation };
-    let pair = if labels.len() == 6 && rotation & 1 != 0 {
-        4
-    } else {
-        2
-    };
-    for (label, &button) in mapped.iter_mut().zip(&f.buttons) {
-        if let Some(role) = f.roles.iter().position(|&id| id == button) {
-            let i = if role < 2 {
-                role
-            } else {
-                pair + ((role - 2) ^ usize::from(rotation >= 2))
-            };
-            // A one-label diagnostic shows Back only when it maps to button one.
-            if labels.len() == 1 {
-                if role == 0 {
-                    *label = labels[0];
-                }
-                break;
-            }
-            *label = labels[i];
-        }
-    }
     let top = bottom - i16::from(f.height);
     let (xs, w, radius, font): (&[i16; 4], _, _, _) = match f.theme {
         0 => (
@@ -164,10 +286,11 @@ unsafe fn compose(canvas: &mut Canvas<'_>, labels: &[abi::Text], clip: Option<Re
             6,
             f.small,
         ),
-        3 => return canvas.groups(&mapped, top, (width - 50) / 2, gray),
+        3 if RECORD => return canvas.group_layout::<true>(mapped, top, (width - 50) / 2, gray),
+        3 => return canvas.groups(mapped, top, (width - 50) / 2, gray),
         _ => return,
     };
-    for (&x, &label) in xs.iter().zip(&mapped) {
+    for (&x, &label) in xs.iter().zip(mapped) {
         if label.len == 0 && radius == 0 {
             continue;
         }
@@ -204,7 +327,11 @@ unsafe fn compose(canvas: &mut Canvas<'_>, labels: &[abi::Text], clip: Option<Re
             canvas.shape(r, 0, 1, radius, if radius == 0 { 15 } else { 3 });
         }
         if label.len != 0 {
-            canvas.label(font, label, r);
+            if RECORD {
+                canvas.draw_label::<true>(font, label, r);
+            } else {
+                canvas.label(font, label, r);
+            }
         }
     }
 }
@@ -241,6 +368,17 @@ impl Canvas<'_> {
     }
     #[inline(never)]
     unsafe fn groups(&self, labels: &[abi::Text; 4], y: i16, w: i16, gray: bool) {
+        self.group_layout::<false>(labels, y, w, gray);
+    }
+
+    #[inline(always)]
+    unsafe fn group_layout<const RECORD: bool>(
+        &self,
+        labels: &[abi::Text; 4],
+        y: i16,
+        w: i16,
+        gray: bool,
+    ) {
         let font = self.facts.small;
         let h = i16::from(self.facts.height) - 10;
         let left = Rect { x: 20, y, w, h };
@@ -264,6 +402,13 @@ impl Canvas<'_> {
                 0
             }
         });
+        let draw = |text, rect| {
+            if RECORD {
+                self.draw_label::<true>(font, text, rect);
+            } else {
+                self.label(font, text, rect);
+            }
+        };
         // The left group's text may overlap the right border. Keep paint order.
         for (i, group) in [left, right].iter().enumerate() {
             if i == 1 {
@@ -277,14 +422,19 @@ impl Canvas<'_> {
                 h: 0,
             };
             if i == 1 || labels[i * 2].len != 0 {
-                self.label(font, labels[i * 2], start);
+                draw(labels[i * 2], start);
             }
-            self.label(font, labels[i * 2 + 1], Rect { x: end, ..start });
+            draw(labels[i * 2 + 1], Rect { x: end, ..start });
         }
     }
 
     #[inline(never)]
     unsafe fn label(&self, font: i32, label: abi::Text, rect: Rect) {
+        self.draw_label::<false>(font, label, rect);
+    }
+
+    #[inline(always)]
+    unsafe fn draw_label<const RECORD: bool>(&self, font: i32, label: abi::Text, rect: Rect) {
         let c = Command {
             font,
             rect,
@@ -297,8 +447,8 @@ impl Canvas<'_> {
             feature = "simple-band-compare",
             all(feature = "display-uc8253", target_os = "none")
         ))]
-        if self.facts.prepared != 0 {
-            // compose already set the portrait orientation and clip on this local loan.
+        if !RECORD && self.facts.prepared != 0 {
+            // The caller already set the portrait orientation and clip on this local loan.
             text_paint::prepared::paint(&c, bytes, self.target, self.cache);
             return;
         }
@@ -317,15 +467,17 @@ unsafe extern "C" fn xp_app_test_hints(
     clip: *const Rect,
     plan: *mut c_void,
 ) {
-    compose(
-        &mut Canvas {
-            services,
-            target,
-            cache: true,
-            plan,
-            facts,
-        },
-        slice::from_raw_parts(labels, count),
-        clip.as_ref().copied(),
-    );
+    let labels = slice::from_raw_parts(labels, count);
+    let mut canvas = Canvas {
+        services,
+        target,
+        cache: true,
+        plan,
+        facts,
+    };
+    if plan.is_null() {
+        compose(&mut canvas, labels, clip.as_ref().copied(), false);
+    } else {
+        layout::<true>(&mut canvas, labels, clip.as_ref().copied(), false);
+    }
 }

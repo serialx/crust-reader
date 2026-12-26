@@ -111,6 +111,7 @@ void drawReaderHeader(const GfxRenderer& renderer, const XpUiRect bounds, const 
 }
 
 #endif
+#if !FREEINK_BAND_ONLY || XP_FBF_COMPARE || defined(XP_APP_TEST)
 void drawReaderUtilityFooter(GfxRenderer& renderer, const MappedInputManager& input, XpUiRect clip,
                              const XpAppText* labels) {
   const auto old = renderer.getClipRect();
@@ -134,6 +135,7 @@ void drawReaderUtilityFooter(GfxRenderer& renderer, const MappedInputManager& in
   GUI.drawButtonHints(renderer, mapped.btn1, mapped.btn2, mapped.btn3, mapped.btn4);
   renderer.setClipRect(old[0], old[1], old[2], old[3]);
 }
+#endif
 
 #ifdef XP_APP_TEST
 void drawReaderToolbarIcon(const GfxRenderer& renderer, const uint32_t icon, const XpUiRect bounds,

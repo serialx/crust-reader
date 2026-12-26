@@ -519,6 +519,9 @@ __attribute__((weak)) void xp_extension_credential(void*, XpSyncSpan, bool) { st
 __attribute__((weak)) XpSyncReply xp_extension_send(void*, const char*, uint8_t*, size_t, size_t) { std::abort(); }
 __attribute__((weak)) bool xp_exchange_exists(const char*) { std::abort(); }
 __attribute__((weak)) XpSyncSpan xp_exchange_read(void*, const char*, const char*, size_t) { std::abort(); }
+__attribute__((weak)) void xp_exchange_text_init(void*, XpSyncSpan, bool, size_t, bool) { std::abort(); }
+__attribute__((weak)) XpSyncSpan xp_exchange_text_view(const void*) { std::abort(); }
+__attribute__((weak)) void xp_exchange_text_drop(void*) { std::abort(); }
 __attribute__((weak)) void xp_exchange_release(void*) { std::abort(); }
 __attribute__((weak)) void xp_exchange_sidecar(void*, const char*, const char*, size_t) { std::abort(); }
 __attribute__((weak)) void xp_exchange_mkdir(const char*) { std::abort(); }
@@ -531,26 +534,19 @@ __attribute__((weak)) void xp_exchange_mac(uint8_t*) { std::abort(); }
 __attribute__((weak)) const XpHalTimeServices* xp_exchange_time(void) { std::abort(); }
 __attribute__((weak)) XpHalClock* xp_exchange_clock(XpHalClockServices*) { std::abort(); }
 __attribute__((weak)) uint32_t xp_exchange_age(void) { std::abort(); }
-__attribute__((weak)) float xp_exchange_percentage(const void*) { std::abort(); }
-__attribute__((weak)) void xp_exchange_set_document(void*, const void*) { std::abort(); }
 __attribute__((weak)) void xp_exchange_log(uint8_t, int) { std::abort(); }
 }
 extern "C" {
 __attribute__((weak)) bool xp_sleep_sync_lend() { std::abort(); }
 __attribute__((weak)) void xp_sleep_sync_stage(bool) { std::abort(); }
 __attribute__((weak)) void xp_sleep_sync_options(XpSleepSnapshot*) { std::abort(); }
-__attribute__((weak)) void xp_sleep_sync_write(XpSyncSpan, float, const XpSyncRich*, const XpSyncSpan*, XpSyncSpan,
-                                               XpSyncSpan) {
-  std::abort();
-}
-__attribute__((weak)) void xp_sleep_sync_extended(const XpKoMetadata*) { std::abort(); }
-__attribute__((weak)) void xp_sleep_sync_sidecar(const char*, size_t) { std::abort(); }
+__attribute__((weak)) void* xp_sleep_sync_local() { std::abort(); }
+__attribute__((weak)) void xp_sleep_sync_missing_metadata() { std::abort(); }
 __attribute__((weak)) void xp_sleep_sync_failed() { std::abort(); }
 __attribute__((weak)) bool xp_sleep_sync_filename() { std::abort(); }
-__attribute__((weak)) void* xp_sleep_sync_document(XpSleepUpload*, XpSyncSpan, XpSyncLoan*) { std::abort(); }
+__attribute__((weak)) const XpClippingTransport* xp_test_clipping_open(void*, XpAppText) { std::abort(); }
+__attribute__((weak)) void xp_test_clipping_close(void*) { std::abort(); }
 __attribute__((weak)) bool xp_sleep_sync_clippings() { std::abort(); }
-__attribute__((weak)) const XpClippingTransport* xp_sleep_sync_clip_open(void*, const void*) { std::abort(); }
-__attribute__((weak)) void xp_sleep_sync_clip_close(void*) { std::abort(); }
 }
 extern "C" __attribute__((weak)) const XpDefinitionStorage XP_DEFINITION_STORAGE = {};
 extern "C" __attribute__((weak)) const XpHtmlStorage XP_HTML_STORAGE = {};
@@ -563,8 +559,8 @@ extern "C" {
 __attribute__((weak)) void xp_ko_status(int) { std::abort(); }
 __attribute__((weak)) void xp_ko_url(void*, XpSyncSpan) { std::abort(); }
 __attribute__((weak)) void xp_ko_body(void*, XpSyncSpan) { std::abort(); }
-__attribute__((weak)) void xp_ko_log(void*, uint32_t, int32_t) { std::abort(); }
-__attribute__((weak)) void xp_ko_open(void*, const void*, void*) { std::abort(); }
+__attribute__((weak)) void xp_ko_log(void*, uint32_t, int32_t, const XpKoOutput*) { std::abort(); }
+__attribute__((weak)) void xp_ko_open(void*) { std::abort(); }
 __attribute__((weak)) void xp_ko_close(void*) { std::abort(); }
 __attribute__((weak)) XpKoAccount xp_ko_account() { std::abort(); }
 __attribute__((weak)) XpSyncSpan xp_ko_secret(void*, bool) { std::abort(); }

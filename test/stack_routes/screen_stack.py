@@ -311,6 +311,7 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
     # Follow new presentation code down to the qualified shared drawing, SD,
     # allocation and logging continuations. Keep only the largest shared suffix.
     extend = (
+        "xp_native_header_", "xp_ui::header::passive::", "<xp_ui::header::passive::",
         "paintHeader(",
         "configureHeader(",
         "SimpleScreen",
@@ -470,15 +471,23 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
             image.edge(a, b)
         return list(chain)
 
-    legacy = image.one("BaseTheme::drawHeader(")
-    sdk = header_painter(image) or legacy
-    bind_header(image, sdk, linked, indirect, excluded)
-    if (
-        sdk != legacy
-        and not any(n.startswith("paintHeader(") for n in image.outgoing(legacy))
-        and sdk not in image.outgoing(legacy)
-    ):
-        bind_header(image, legacy, linked, indirect, excluded)
+    if any(name.startswith("BaseTheme::drawHeader(") for name in image.frame):
+        legacy = image.one("BaseTheme::drawHeader(")
+        sdk = header_painter(image) or legacy
+        bind_header(image, sdk, linked, indirect, excluded)
+        if (
+            sdk != legacy
+            and not any(n.startswith("paintHeader(") for n in image.outgoing(legacy))
+            and sdk not in image.outgoing(legacy)
+        ):
+            bind_header(image, legacy, linked, indirect, excluded)
+    elif mode == "compare":
+        # Comparison still links PreparedHeader without a virtual theme header.
+        sdk = header_painter(image)
+        assert sdk and prepared_header(image)
+        bind_header(image, sdk, linked, indirect, excluded)
+    else:
+        assert mode == "release" and not header_painter(image)
     if mode != "base":
         # Both scene owners install Rust callbacks. Prepared labels no longer call drawUiText.
         app_paint = "xp_ffi::app::text_paint::paint"
@@ -712,43 +721,52 @@ def boot_view_into(image):
 
 def resident_headers(im, routes, names, linked, continuation, record, mode):
     # Every screen with a resident header is on the Rust frame. list_frame.headers follows them.
-    prepared = [im.one(n) for n in ("PreparedHeader::paint(", "paintRecorded(")
-                if any(f.startswith(n) for f in im.frame)]
-    sdk = header_painter(im)
-    text = im.one("(anonymous namespace)::HomeHeaderTarget::text(")
-    target, slot = im.slot("(anonymous namespace)::HomeHeaderTarget", 44)
-    assert target == text
-    if sdk.startswith(HEADER_PAINTER):
-        # The title goes straight to the target. Name the call that loads this slot.
-        lines = im.blocks[sdk].splitlines()
-        calls = [table_call(lines, i, m[1]) for i, l in enumerate(lines)
-                 if (m := re.search(r"\s(?:jalr|jr)\s+(\w+)$", l))]
-        im.proof[sdk, text] = [slot, *[e for at, evidence in calls if at == 44 for e in evidence]]
-        assert len(im.proof[sdk, text]) > 1, "missing title call"
-    else:
-        im.indirect(sdk, text, r"\w+", [slot])
-    # The title uses the file metric scope, as on keyboard labels.
-    # The comparison image has no SDK keyboard. Its deepest file open is the keyboard's own measurement.
-    font = names(routes["rust-keyboardentry-measure-sd-open" if mode == "compare"
-                        else "rust-keyboard-sdk-key-truncate-sd-open"])
-    width = im.one("GfxRenderer::getTextWidth(")
-    truncate, = (n for n in im.outgoing(text) if n.startswith("GfxRenderer::truncatedText"))
-    engine = "<xp_core::textm::native::Engine>::width"
-    linked(text, truncate, width, "xp_native_width", engine)
-    first_width = [width, "xp_native_width"] + font[font.index(engine):]
+    # The list recorder borrows one layout. Its native leaf reads the font
+    # facts. The title goes through the Rust text path after the fitter returns.
+    text = "xp_ffi::app::text_paint::paint"
+    width = "xp_native_width"
+    head, measure = list_frame.HEADER
     session = names(routes["mode-painted-text-0"])
     absent = UNRECORDED if mode == "compare" else frozenset()
-    for screen, path in list_frame.headers(im, session[:session.index("xp_app_render") + 1], absent).items():
-        root = path + linked(list_frame.HEADER[-1], *prepared, sdk)[1:]
-        continuation("resident/" + screen + "/header", "render", root[:-1], sdk)
-        record("resident/" + screen + "/title-SD", "render", root + [text, truncate] + first_width)
+    render = session[:session.index("xp_app_render") + 1]
+    def tails(symbol):
+        paths = set()
+        for row in routes.values():
+            ns = names(row)
+            if row["task"] == "render" and symbol in ns:
+                paths.add(tuple(ns[ns.index(symbol):]))
+        assert paths, symbol
+        return sorted(paths)
+    labels = tails(text)
+    widths = tails(width)
+    for screen, path in list_frame.headers(im, render, absent).items():
+        assert path[-2:] == [head, measure], path
+        prefix = "resident/" + screen
+        continuation(prefix + "/header", "render", path[:-1], measure)
+        for leaf in ("xp_native_header_actions", "xp_native_list_status"):
+            entry = list_frame.deepest(head, leaf, im.outgoing, im.frame)
+            assert entry, leaf
+            continuation(prefix + "/" + leaf, "render", path[:-2] + entry[:-1], leaf)
+        # Every linked inherited single-line text path and the SD measurement
+        # suffix also apply to these borrowed title and label commands.
+        linked(head, text)
+        for index, ns in enumerate(labels):
+            record(f"{prefix}/text-{index}", "render", [*path[:-1], *ns])
+        if "Home" in screen:
+            # The measured slice adapter can link as a separate closure under the fitter.
+            fitter, = (name for name in im.frame
+                       if name.startswith("xp_ui::header::passive::home_title::<") and name.endswith(">"))
+            linked(head, fitter)
+            fit = [head, *list_frame.deepest(fitter, width, im.outgoing, im.frame)]
+            for index, ns in enumerate(widths):
+                record(f"{prefix}/title-SD-{index}", "render", [*path[:-2], *fit, *ns[1:]])
 
 
 def historical_headers(im, routes, names, linked, continuation, record, mode):
-    legacy = im.one("BaseTheme::drawHeader(")
     selected = names(routes["native-settingsui-header"])
     if "xp_ui_plan_scene" in selected and ADAPTER not in selected:
         return resident_headers(im, routes, names, linked, continuation, record, mode)
+    legacy = im.one("BaseTheme::drawHeader(")
     i = selected.index(ADAPTER)
     render_prefix = selected[:i]
     crash = "CrashActivity::render(RenderLock&&)"

@@ -16,73 +16,11 @@
 #include <xp_book.h>
 #include <xp_source_cover.h>
 
-#include <cassert>
-
-struct XpBookName {
-  const std::string& directory;
-  std::string path;
-};
-
-extern "C" const char* xp_native_epub_name(XpBookName* output, const uint8_t* key, size_t length) {
-  output->path.assign(output->directory).append(reinterpret_cast<const char*>(key), length);
-  return output->path.c_str();
-}
-
-extern "C" bool xp_native_epub_exists(const char* name) { return Storage.exists(name); }
-extern "C" bool xp_native_epub_clear_sections(const char* legacy) {
-  const std::string sections = std::string(legacy) + "/sections";
-  if (!Storage.exists(sections.c_str()) || Storage.removeDir(sections.c_str())) return true;
-  LOG_ERR("EBP", "Failed to clear old sections: %s", sections.c_str());
-  return false;
-}
-extern "C" bool xp_native_epub_move(const char* legacy, const char* path) {
-  if (!Storage.rename(legacy, path)) {
-    LOG_ERR("EBP", "Failed to move cache %s -> %s", legacy, path);
-    return false;
-  }
-  LOG_INF("EBP", "Moved cache %s -> %s", legacy, path);
-  return true;
-}
-
-std::string Epub::findCachePath(const std::string& filepath, const std::string& cacheDir, bool* identified) {
-  uint64_t fileSize = 0;
-  uint32_t modificationTime = 0;
-  bool identityRead;
-  {
-    HalFile source = Storage.open(filepath.c_str());
-    identityRead = static_cast<bool>(source);
-    if (identityRead) {
-      fileSize = source.fileSize64();
-      modificationTime = source.modificationTime();
-    } else {
-      LOG_ERR("EBP", "Could not open book to identify cache: %s", filepath.c_str());
-    }
-  }
-  if (identified) *identified = identityRead;
-  XpBookName current{cacheDir, {}}, legacy{cacheDir, {}};
-  const bool selected = xp_book_use_current(&current, &legacy, std::hash<std::string>{}(filepath), fileSize,
-                                            modificationTime, identityRead);
-  return std::move(selected ? current.path : legacy.path);
-}
-
-Epub::Epub(std::string filepath, const std::string& cacheDir) : filepath(std::move(filepath)) {
-  cachePath = findCachePath(this->filepath, cacheDir);
-}
-
-bool Epub::requireOwned() const {
-  assert(!borrowedBook);
-  return !borrowedBook;
-}
-
 const std::string& Epub::getCachePath() const { return cachePath; }
 
-const std::string& Epub::getPath() const {
-  if (!requireOwned()) return filepath;
-  return filepath;
-}
+const std::string& Epub::getPath() const { return filepath; }
 
 std::string Epub::getCoverBmpPath(bool cropped, bool originalThresholds) const {
-  if (!requireOwned()) return {};
   std::string coverFileName = originalThresholds ? "cover_original" : "cover_legacy_v2";
   if (originalThresholds) coverFileName += panelGrayLevelsTag();
   if (cropped) coverFileName += "_crop";
@@ -360,11 +298,4 @@ struct SourceCoverFiles {
 };
 const XpSourceCover XP_SOURCE_COVER = SourceCoverFiles::leaves();
 
-std::string Epub::getThumbBmpPath() const {
-  if (!requireOwned()) return {};
-  return cachePath + "/thumb_[HEIGHT].bmp";
-}
-std::string Epub::getThumbBmpPath(int height) const {
-  if (!requireOwned()) return {};
-  return cachePath + "/thumb_" + std::to_string(height) + ".bmp";
-}
+std::string Epub::getThumbBmpPath(int height) const { return cachePath + "/thumb_" + std::to_string(height) + ".bmp"; }

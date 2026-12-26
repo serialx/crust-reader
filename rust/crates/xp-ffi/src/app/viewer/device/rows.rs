@@ -17,8 +17,8 @@ type Raw = *mut c_void;
 /// One logical band in the default heap.
 pub(super) struct Strip(NonNull<u8>);
 impl Strip {
-    pub(super) unsafe fn new() -> Option<Self> {
-        NonNull::new(physical::allocate(physical::stride() * 80)).map(Self)
+    pub(super) unsafe fn reserve(rows: usize) -> Option<Self> {
+        NonNull::new(physical::allocate(physical::stride() * rows)).map(Self)
     }
     pub(super) fn as_ptr(&self) -> *mut u8 {
         self.0.as_ptr()
@@ -83,7 +83,7 @@ unsafe extern "C" fn white_paint(_: Raw, out: *mut u8, _: i32, count: i32) -> bo
 unsafe extern "C" fn white_prepare(raw: Raw) -> bool {
     let page = &mut *raw.cast::<White>();
     if page.0.is_none() {
-        page.0 = Strip::new();
+        page.0 = Strip::reserve(80);
         if let Some(strip) = &page.0 {
             ptr::write_bytes(strip.as_ptr(), 255, physical::stride() * 80);
         }
@@ -104,17 +104,10 @@ unsafe extern "C" fn white_release(raw: Raw) {
     retire::<White>(raw)
 }
 
-/// The packed pixels and hint masks of one decoded image.
-struct Pixels(Raw);
-impl Drop for Pixels {
-    fn drop(&mut self) {
-        unsafe { physical::release(self.0) }
-    }
-}
 /// Fields drop in this order: first the strip, then the image.
 struct Image {
     strip: Option<Strip>,
-    pixels: Pixels,
+    pixels: super::pages::Owned,
     target: GlyphTarget,
 }
 #[cfg(target_pointer_width = "32")]
@@ -140,15 +133,19 @@ impl Image {
             rows,
             ..self.target
         };
-        physical::raster(self.pixels.0, &band)
+        self.pixels.paint(&band)
     }
 }
 
 /// Lend or detach an admitted image. This takes `pixels` in every case.
 /// Kept out of the caller, whose frame stays below the image decoder.
 #[inline(never)]
-pub(super) unsafe fn image(pixels: Raw, visit: Use, context: Raw, out: Raw) -> bool {
-    let pixels = Pixels(pixels);
+pub(super) unsafe fn image(
+    pixels: super::pages::Owned,
+    visit: Use,
+    context: Raw,
+    out: Raw,
+) -> bool {
     let page = Image {
         strip: None,
         pixels,
@@ -178,7 +175,7 @@ unsafe fn detach(page: Image, out: Raw) -> bool {
     let Some(owner) = place(page) else {
         return false;
     };
-    let strip = Strip::new();
+    let strip = Strip::reserve(80);
     if strip.is_none() {
         image_release(owner.as_ptr().cast());
         return false;

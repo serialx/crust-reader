@@ -3,7 +3,6 @@
 #error "KOReader fixture entry is only for ui_oracle"
 #endif
 
-#include <Epub.h>
 #include <HalStorage.h>
 #include <I18n.h>
 #include <Memory.h>
@@ -12,12 +11,13 @@
 #include <xp_ui_koreader.h>
 
 #include <cstring>
+#include <functional>
+#include <string>
 #include <string_view>
 
 extern "C" void xp_ko_auth_fixture(bool signup, uint8_t phase);
 
-extern "C" void xp_reader_sync_fixture(uint8_t phase, uint8_t message, void (*result)(void*));
-void seedReaderSyncResult(void*);
+extern "C" void xp_reader_sync_fixture(uint8_t phase, uint8_t message);
 
 // ManualSync opens only an existing book.bin. Feed the two public rows from
 // fixtures.py::epub to the Rust package writer before the sync owner opens it.
@@ -83,8 +83,19 @@ struct UiOracleSyncCache {
   static XpPkgSpan span(std::string_view value) {
     return {reinterpret_cast<const uint8_t*>(value.data()), value.size()};
   }
+  // Seed the known fixture directly. Each oracle run starts on a fresh card
+  // without a legacy Oracle.epub directory.
+  static std::string fixtureDirectory() {
+    const std::string path = "/Oracle.epub";
+    HalFile file = Storage.open(path.c_str());
+    if (!file) return {};
+    const auto bytes = file.fileSize64();
+    const auto stamp = file.modificationTime();
+    return "/.crosspoint/epub_" + std::to_string(std::hash<std::string>{}(path)) + "_" + std::to_string(bytes) + "_" +
+           std::to_string(stamp);
+  }
   bool prepare() {
-    const auto dir = Epub::findCachePath("/Oracle.epub", "/.crosspoint");
+    const auto dir = fixtureDirectory();
     if (dir.empty() || !Storage.ensureDirectoryExists(dir.c_str())) return false;
     XpPkgCache* cache = nullptr;
     if (xp_pkg_cache_create(&cache) != 0) return false;
@@ -139,6 +150,6 @@ struct UiOracleKOReader {
       auto cache = makeUniqueNoThrow<UiOracleSyncCache>();
       if (!cache || !cache->prepare()) return;
     }
-    xp_reader_sync_fixture(phase, message, seedReaderSyncResult);
+    xp_reader_sync_fixture(phase, message);
   }
 };

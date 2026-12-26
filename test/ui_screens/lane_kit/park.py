@@ -1,21 +1,17 @@
 from launch import *
 import slots,tempfile,time
 from fixture_ext import freeze_mtime
+from park_probe import recovery_addresses
 def pilot(q,build,machine,dark,mode):
  q.mkdir(parents=True)
  elf=build/'firmware.elf'
- def dis(start,n):
-  return subprocess.check_output(['riscv32-esp-elf-objdump','-Cd',f'--start-address={start}',f'--stop-address={start+n}',elf],text=True)
  iram=subprocess.check_output(['riscv32-esp-elf-objdump','-d','-j','.iram0.text',elf],text=True)
  halt='0x'+re.search(r'^([0-9a-f]+):\s+a001\s',iram,re.M)[1]
  assets=[]
  script='mark:begin'
  if mode=='recover':
   assets=prepare(q,'reader')
-  labels=subprocess.check_output(['riscv32-esp-elf-nm','-nC',elf],text=True)
-  addr=int(re.search(r'^([0-9a-f]+) [Tt] <xp_ffi::app::epub::EpubSession>::load_book$',labels,re.M)[1],16)
-  text=dis(addr,2500)
-  before,after=re.findall(r'li\s+a0,276\n\s*(\w+):[^\n]+\n(?:[^\n]+\n)?\s*(\w+):\s+\w+\s+beqz\s+a0',text)[0]
+  before,after=recovery_addresses(elf)
   code=f'''hbreak *0x{before}
 set $hits=0
 commands

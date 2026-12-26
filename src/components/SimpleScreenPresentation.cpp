@@ -72,6 +72,7 @@ void SimpleScreenPresentation::paintChrome(const XpUiCommand& command, XpUiRect 
     header->paint(renderer);
     return;
   }
+#if !FREEINK_BAND_ONLY || XP_FBF_COMPARE || defined(XP_APP_TEST)
   if (command.resource == footerId) {
     if (!footerTheme && buffered) return;
     const auto previous = renderer.getClipRect();
@@ -100,6 +101,7 @@ void SimpleScreenPresentation::paintChrome(const XpUiCommand& command, XpUiRect 
     if (portraitFooterClip) renderer.setClipRect(previous[0], previous[1], previous[2], previous[3]);
     return;
   }
+#endif
 }
 
 bool SimpleScreenPresentation::prepareBands() {
@@ -300,14 +302,9 @@ uint8_t xp_native_simple_next_band(void* context, bool prepareText) {
 #endif
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-#include "activities/util/ConfirmationActivity.h"
-#include "activities/util/ViewerBands.h"
-#include "components/ListBandPresentation.h"
 
-// Without a heading, forget the record in `layout`. The viewer owns the returned frame until delivery or
-// installation.
-extern "C" const void* xp_native_dialog_begin(void* layout, const char* heading, const char* body, uint8_t selection) {
-  if (heading) return prepareConfirmationFrame(renderer, mappedInputManager, heading, body, selection).release();
+// Retire the previous dialog record only while it is still installed.
+extern "C" const void* xp_native_dialog_begin(void* layout, const char*, const char*, uint8_t) {
   const auto* source = renderer.presentationSource();
   if (!source || static_cast<const void*>(source) != layout) return source;
   renderer.forgetPresentation(source);
@@ -315,9 +312,4 @@ extern "C" const void* xp_native_dialog_begin(void* layout, const char* heading,
 }
 
 extern "C" bool xp_native_simple_current(void* slot) { return renderer.presentationSource() == slot; }
-
-// The image viewer composes its frames here. Every other screen records its picture in Rust.
-extern "C" bool xp_native_viewer_prepare(size_t operation, void* operands) {
-  return viewer::prepare(operands, operation);
-}
 #endif

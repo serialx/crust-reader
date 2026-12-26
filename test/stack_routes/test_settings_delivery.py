@@ -52,7 +52,7 @@ class Delivery(unittest.TestCase):
             return "\n".join(f"./crates/xp-ffi/src/app/mod.rs:{lines.get(sites.get(pc), 0)}"
                              for pc in args[3:])
 
-        with patch.object(rows.subprocess, "check_output", locate), patch.object(
+        with patch.object(rows.inline_sites.subprocess, "check_output", locate), patch.object(
             rows, "delivery_lines", return_value={v: k for k, v in lines.items()}
         ):
             rows.bind_delivery(image, "caller", "deliver")

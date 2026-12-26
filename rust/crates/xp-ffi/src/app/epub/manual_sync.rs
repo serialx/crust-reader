@@ -11,8 +11,9 @@ use super::{
 };
 use crate::app::{
     app,
-    clippings_facade::transfer::{xp_sync_clippings, Transport},
+    clippings_facade::transfer,
     exchange,
+    exchange::progress::{rich, Local, Pull, Text as OwnedText},
     settings::NativeMemory,
     stable_owner::allocate,
     App, LaunchPayload, ModelCell, Owner, RenderGuard, Transition,
@@ -46,28 +47,23 @@ use paint::{Labels, Painting};
 type Io = *mut c_void;
 #[repr(C)]
 pub(in crate::app) struct Physical {
-    create: unsafe extern "C" fn(Span) -> Io,
-    destroy: unsafe extern "C" fn(Io),
     options: unsafe extern "C" fn(f32) -> Options,
-    filename: unsafe extern "C" fn() -> bool,
+    filename: extern "C" fn() -> bool,
     pub(in crate::app) http: unsafe extern "C" fn() -> *const Leaves,
     stop: unsafe extern "C" fn(),
-    hash: unsafe extern "C" fn(Io, bool, Span) -> bool,
-    clip_open: unsafe extern "C" fn(Io, Io) -> *const Transport,
-    clip_close: unsafe extern "C" fn(Io),
     loan_frame: bool,
-    read: unsafe extern "C" fn(Io, bool, *mut Records),
-    adopt: unsafe extern "C" fn(Io),
-    release: unsafe extern "C" fn(Io),
-    write: unsafe extern "C" fn(Io, Span, f32, *const Rich),
-    metadata: unsafe extern "C" fn(Io, Span, Span, Span),
-    extended: unsafe extern "C" fn(Io, *const Metadata),
-    loan: unsafe extern "C" fn(Io, bool, bool) -> exchange::Loan,
-    clear_alternate: unsafe extern "C" fn(Io),
     orient: unsafe extern "C" fn(),
     body_font: unsafe extern "C" fn() -> i32,
     layout: unsafe extern "C" fn(*mut Layout, i32, bool),
-    format: unsafe extern "C" fn(*mut Labels, Io, *const *const c_char, &Position, &Position, f32),
+    format: unsafe extern "C" fn(
+        *mut Labels,
+        *const c_char,
+        f32,
+        *const *const c_char,
+        &Position,
+        &Position,
+        f32,
+    ),
     icons: [*const u8; 2],
     pub(in crate::app) forget: unsafe extern "C" fn(Io),
     pub(in crate::app) bands: unsafe extern "C" fn() -> bool,
@@ -75,7 +71,7 @@ pub(in crate::app) struct Physical {
     pub(in crate::app) prepare_home: unsafe extern "C" fn() -> bool,
 }
 unsafe extern "C" {
-    pub(in crate::app) static XP_READER_SYNC: Physical;
+    pub(in crate::app) safe static XP_READER_SYNC: Physical;
 }
 
 #[repr(u8)]
@@ -95,6 +91,53 @@ struct Model {
     count: u16,
     book: Option<NonNull<c_void>>,
 }
+#[derive(Default)]
+struct Exchange {
+    local: Option<Local>,
+    original: Pull,
+    alternate: Pull,
+    adopted: bool,
+    other: OwnedText,
+    document: OwnedText,
+    path: OwnedText,
+    // Match the original nothrow request so pressure cannot turn a refused
+    // session into a successful one. The C3 Records allocation was 744 bytes.
+    _reserve: [u8; 12],
+}
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(core::mem::size_of::<Exchange>() == 744);
+impl Exchange {
+    #[inline(never)]
+    fn open(path: &[u8]) -> Option<alloc::boxed::Box<UnsafeCell<Self>>> {
+        // SAFETY: initialize all fields before publishing the stable address.
+        unsafe {
+            allocate(|slot: *mut UnsafeCell<Self>| {
+                slot.write(UnsafeCell::new(Self::default()));
+                (*(*slot).get()).path.copy(path, false);
+            })
+        }
+    }
+    fn adopt(&mut self) {
+        self.original.clear();
+        self.adopted = true;
+    }
+    fn record(value: &Pull) -> Record {
+        Record {
+            path: Span::new(value.progress.bytes()),
+            rich_path: Span::new(value.xpath.bytes()),
+            percentage: value.percentage,
+            has_rich: value.position.is_some().into(),
+            rich: value.position.as_ref().map(rich).unwrap_or(Rich {
+                pct: 0,
+                spine: 0,
+                page: 0,
+                pages: 0,
+                paragraph: 0,
+                has_paragraph: 0,
+            }),
+        }
+    }
+}
 pub(in crate::app) struct ManualSync {
     app: &'static App,
     model: ModelCell<Model>,
@@ -104,7 +147,7 @@ pub(in crate::app) struct ManualSync {
     pct: f32,
     local: Position,
     remote: Cell<Position>,
-    io: Io,
+    io: Option<alloc::boxed::Box<UnsafeCell<Exchange>>>,
     attempted: Cell<bool>,
     running: Cell<bool>,
     hashed: Cell<bool>,
@@ -118,9 +161,7 @@ pub(in crate::app) struct ManualSync {
 impl Drop for ManualSync {
     fn drop(&mut self) {
         self.release_book();
-        if !self.io.is_null() {
-            unsafe { (XP_READER_SYNC.destroy)(self.io) }
-        }
+        drop(self.io.take());
     }
 }
 pub(super) fn replace(
@@ -188,16 +229,13 @@ fn create(
             ptr::addr_of_mut!((*p).screen).write(screen);
             ptr::addr_of_mut!((*p).hits).write_bytes(0, 1);
             ptr::addr_of_mut!((*p).paint).write_bytes(0, 1);
-            ptr::addr_of_mut!((*p).io).write(ptr::null_mut());
+            ptr::addr_of_mut!((*p).io).write(None);
             ptr::addr_of_mut!((*p).frozen).write(frozen);
         })?;
         if screen != Screen::Progress {
             return Some(owner);
         }
-        owner.io = (XP_READER_SYNC.create)(Span::new(owner.path.bytes()));
-        if owner.io.is_null() {
-            return None;
-        }
+        owner.io = Some(Exchange::open(owner.path.bytes())?);
         Some(owner)
     }
 }
@@ -208,6 +246,37 @@ impl ManualSync {
             c"KOReaderSync"
         } else {
             c"KOReaderAuth"
+        }
+    }
+    // The synchronous service owns mutation. Painting only reads the completed
+    // primary record on the result screen.
+    fn exchange(&self) -> *mut Exchange {
+        self.io.as_ref().expect("progress screen").get()
+    }
+    fn release_scratch(&self) {
+        let io = self.exchange();
+        // SAFETY: the render task may already be painting the selected result.
+        // Only the activity task touches the other row and upload.
+        unsafe {
+            (*io).local = None;
+            let unused = if (*io).adopted {
+                &mut (*io).original
+            } else {
+                &mut (*io).alternate
+            };
+            unused.clear();
+        }
+    }
+    fn selected(&self) -> &Pull {
+        let io = self.exchange();
+        // SAFETY: selection is fixed from publication through the result draw.
+        // No borrow of the scratch or upload fields crosses onto the renderer.
+        unsafe {
+            if (*io).adopted {
+                &(*io).alternate
+            } else {
+                &(*io).original
+            }
         }
     }
     fn raw(&self) -> Io {
@@ -289,7 +358,7 @@ impl ManualSync {
             } else {
                 xp_ui_koreader_sync(3, 0, &opts, &services, &progress);
             }
-            (XP_READER_SYNC.release)(self.io);
+            self.release_scratch();
             if let Some(token) = guard {
                 guard_exit(token, http.radio, http.diagnostics)
             }
@@ -362,21 +431,20 @@ impl ManualSync {
         ));
     }
     fn hash(&self, alternate: bool) -> bool {
-        let filename = unsafe { (XP_READER_SYNC.filename)() } ^ alternate;
+        let filename = (XP_READER_SYNC.filename)() ^ alternate;
         let Some(hash) = document::hash(self.app.epub, &self.path, true, filename) else {
             return false;
         };
-        let text = hash.wire();
-        let ready = unsafe {
-            (XP_READER_SYNC.hash)(
-                self.io,
-                alternate,
-                Span {
-                    data: text.data,
-                    len: text.len,
-                },
-            )
+        // SAFETY: the activity task is inside one synchronous hash operation.
+        let io = unsafe { &mut *self.exchange() };
+        let target = if alternate {
+            &mut io.other
+        } else {
+            &mut io.document
         };
+        target.copy(hash.as_ref(), false);
+        let ready =
+            !hash.as_ref().is_empty() && (!alternate || hash.as_ref() != io.document.bytes());
         if !alternate {
             self.hashed.set(ready)
         }
@@ -384,7 +452,7 @@ impl ManualSync {
     }
     #[inline(never)]
     fn extensions(&self) -> bool {
-        let loan = unsafe { XP_READER_SYNC.loan_frame };
+        let loan = XP_READER_SYNC.loan_frame;
         let _lock = loan.then(|| RenderGuard {
             runtime: self.app.runtime,
             token: unsafe { (self.app.runtime.render_lock)() },
@@ -393,15 +461,10 @@ impl ManualSync {
         let _loan =
             loan.then(|| FramebufferLoan::new(leaves.framebuffer_lend, leaves.framebuffer_restore));
         unsafe {
-            let ok = (leaves.has_sync_credentials)() != 0 && {
-                let mut storage = MaybeUninit::<[usize; 32]>::uninit();
-                let slot = storage.as_mut_ptr().cast();
-                let transport = (XP_READER_SYNC.clip_open)(slot, self.io);
-                let result = xp_sync_clippings(self.path.wire(), slot, &*transport);
-                (XP_READER_SYNC.clip_close)(slot);
-                result
-            };
-            exchange::extensions(&(XP_READER_SYNC.loan)(self.io, false, false));
+            let io = &*self.exchange();
+            let ok = (leaves.has_sync_credentials)() != 0
+                && transfer::sync(self.path.wire(), io.document.bytes());
+            exchange::extensions(io.path.bytes(), io.document.bytes());
             ok
         }
     }
@@ -447,7 +510,7 @@ impl ManualSync {
 unsafe extern "C" fn service(raw: Io, op: Operation, a: u32, b: u32) -> u32 {
     let owner = &*raw.cast::<ManualSync>();
     let app = owner.app;
-    let io = owner.io;
+
     use Operation::*;
     match op {
         Initialize => {
@@ -484,24 +547,30 @@ unsafe extern "C" fn service(raw: Io, op: Operation, a: u32, b: u32) -> u32 {
         ReturnReader => owner.return_reader(),
         HashPrimary | HashAlternate => return owner.hash(matches!(op, HashAlternate)).into(),
         FetchPrimary => {
+            let io = &mut *owner.exchange();
             if (XP_READER_SYNC.options)(owner.pct).clippings == 0 {
-                exchange::extensions(&(XP_READER_SYNC.loan)(io, false, false))
+                exchange::extensions(io.path.bytes(), io.document.bytes())
             }
-            return exchange::progress(&(XP_READER_SYNC.loan)(io, false, false), false);
+            return io.original.fetch(io.document.bytes());
         }
         FetchAlternate => {
-            let result = exchange::progress(&(XP_READER_SYNC.loan)(io, false, true), false);
-            (XP_READER_SYNC.clear_alternate)(io);
+            let io = &mut *owner.exchange();
+            let result = io.alternate.fetch(io.other.bytes());
+            io.other = OwnedText::default();
             return result;
         }
-        AdoptAlternate => (XP_READER_SYNC.adopt)(io),
+        AdoptAlternate => (*owner.exchange()).adopt(),
         LoadBook => return owner.load_book().is_some().into(),
         ClipSync => return owner.extensions().into(),
         ReleaseBook => owner.release_book(),
         UploadSend => {
             let http = &*(XP_READER_SYNC.http)();
             let token = guard_enter(http.radio, http.diagnostics);
-            let result = exchange::progress(&(XP_READER_SYNC.loan)(io, true, false), true);
+            let result = (*owner.exchange())
+                .local
+                .as_ref()
+                .expect("prepared upload")
+                .send();
             guard_exit(token, http.radio, http.diagnostics);
             return result;
         }
@@ -514,33 +583,63 @@ unsafe extern "C" fn service(raw: Io, op: Operation, a: u32, b: u32) -> u32 {
 // Only the synchronous K2 adapters invoke these with the owner's stable address.
 unsafe extern "C" fn write(raw: Io, rich: *const Rich, filename: *const Span) -> Io {
     let owner = &*raw.cast::<ManualSync>();
-    (XP_READER_SYNC.write)(owner.io, Span::new(owner.xpath.bytes()), owner.pct, rich);
+    owner.release_scratch();
+    let io = &mut *owner.exchange();
+    let local = io.local.insert(Local::default());
+    local.document(io.document.bytes());
+    local.write(owner.xpath.bytes(), owner.pct, rich.as_ref(), false);
     let Some(name) = filename.as_ref() else {
         return ptr::null_mut();
     };
     let book = owner.load_book();
     let [title, author] = owner.metadata.get();
-    (XP_READER_SYNC.metadata)(owner.io, *name, title, author);
+    local.metadata(
+        [
+            exchange::bytes(*name),
+            exchange::bytes(title),
+            exchange::bytes(author),
+        ],
+        false,
+    );
     book.map_or(ptr::null_mut(), NonNull::as_ptr)
 }
 unsafe extern "C" fn extended(raw: Io, fields: *const Metadata) {
-    (XP_READER_SYNC.extended)((*raw.cast::<ManualSync>()).io, fields)
+    if let Some(m) = fields.as_ref() {
+        let io = &mut *(*raw.cast::<ManualSync>()).exchange();
+        if let Some(local) = io.local.as_mut() {
+            local.extended(
+                [
+                    exchange::bytes(m.isbn),
+                    exchange::bytes(m.asin),
+                    exchange::bytes(m.series),
+                ],
+                (m.has_index != 0).then_some(m.index),
+                false,
+            );
+        }
+    }
 }
 unsafe extern "C" fn sidecar(raw: Io) {
-    let loan = (XP_READER_SYNC.loan)((*raw.cast::<ManualSync>()).io, true, false);
-    exchange::sidecar(&loan)
+    let io = &mut *(*raw.cast::<ManualSync>()).exchange();
+    if let Some(local) = io.local.as_mut() {
+        local.sidecar(io.path.bytes(), false)
+    }
 }
 unsafe extern "C" fn read(raw: Io, alternate: u8, out: *mut Records) {
     let owner = &*raw.cast::<ManualSync>();
     (*out).book = owner.model.with(|m| m.book.unwrap().as_ptr());
     (*out).local = owner.local;
-    (XP_READER_SYNC.read)(owner.io, alternate != 0, out);
+    let io = &*owner.exchange();
+    (*out).primary = Exchange::record(owner.selected());
+    if alternate != 0 {
+        (*out).alternate = Exchange::record(&io.alternate)
+    }
 }
 unsafe extern "C" fn select(raw: Io, _compared: u8, alternate: u8, position: *const Position) {
     let owner = &*raw.cast::<ManualSync>();
     owner.remote.set(*position);
     if alternate != 0 {
-        (XP_READER_SYNC.adopt)(owner.io)
+        (*owner.exchange()).adopt()
     }
 }
 
@@ -548,11 +647,7 @@ unsafe extern "C" fn select(raw: Io, _compared: u8, alternate: u8, position: *co
 // synchronous result initializer. Entry never joins Wi-Fi. The credential-free
 // card also exercises the normal missing-credentials exit on Upload Local.
 #[no_mangle]
-unsafe extern "C" fn xp_reader_sync_fixture(
-    phase: u8,
-    message: u8,
-    seed: unsafe extern "C" fn(Io),
-) {
+unsafe extern "C" fn xp_reader_sync_fixture(phase: u8, message: u8) {
     let local = Position {
         page: 2,
         pages: 10,
@@ -574,7 +669,9 @@ unsafe extern "C" fn xp_reader_sync_fixture(
         return;
     };
     if phase == Phase::Result as u8 {
-        seed(owner.io);
+        let remote = &mut (*owner.exchange()).original;
+        remote.percentage = 0.75;
+        remote.device.copy(b"Oracle reader", false);
         owner.remote.set(Position {
             spine: 1,
             page: 3,

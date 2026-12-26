@@ -2,7 +2,7 @@
 
 The renderer keeps xp_viewer_replay with the record of the open viewer
 (app/viewer/device/bands.rs). The record names one base. A dialog or a white
-page is a native list frame, built as for a popup of the viewer (viewer_replay.py).
+page uses a composed list frame, built as for a popup of the viewer (viewer_replay.py).
 An image and an error page go below the shared action labels (replay_reader.py).
 Each base is one arm. A route never mixes them.
 Paths are relative to rust/crates/xp-ffi/src unless qualified.
@@ -40,8 +40,25 @@ SLOTS = {
 Native = namedtuple("Native", "deliver paint band release bytes detach restore capture scene list")
 
 
-def native(one):
+COMPOSED = viewer.DEVICE + "composed::"
+FRAME_BODY = f"<{COMPOSED}Frame>::"
+VISIT = f"<{COMPOSED}Visit>::"
+OWNER = f"<{COMPOSED}Composed>::"
+FRAME_SLOTS = {
+    "ViewerFrame.PresentationRows.paint": "xp_viewer_paint",
+    "ViewerFrame.PresentationRows.popup": "xp_viewer_popup",
+    "ViewerFrame.DisplaySource.paint": "xp_viewer_composed_feed",
+    "ViewerFrame.DetachedRows.band": "xp_viewer_recorded_band",
+    "ViewerFrame.DetachedRows.release": "xp_viewer_release_rows",
+}
+
+
+def native(one, functions=()):
     """The list frame of an error page, and its operations after a capture."""
+    if "xp_viewer_paint" in functions:
+        return Native(OWNER + "lend", "xp_viewer_paint", "xp_viewer_recorded_band", "xp_viewer_release_rows",
+                      "xp_layered_bytes", "xp_native_splash_adopt", VISIT + "restore",
+                      viewer.DEVICE + "pages::capture", OWNER + "scene", OWNER + "over")
     deliver = "ListBandPresentation::deliver("
     return Native(
         deliver=one(deliver), paint=one(deliver, "::_FUN(void*, unsigned char*, int, int)"),
@@ -54,10 +71,11 @@ def native(one):
         list=one("viewer::(anonymous namespace)::compose("))
 
 
-def check_slots(slots):
+def check_slots(slots, *, composed=True):
     actual = {slot: name for group in slots.values() for slot, name in group.items()
-              if slot.partition(".")[0] in (GROUP, "ViewerImage")}
-    require(actual == SLOTS, f"Review viewer page bindings: {actual}")
+              if slot.partition(".")[0] in (GROUP, "ViewerImage", "ViewerFrame")}
+    expected = SLOTS | FRAME_SLOTS if composed else SLOTS
+    require(actual == expected, f"Review viewer page bindings: {actual}")
 
 
 def mentions(body, address, name):
@@ -90,6 +108,12 @@ def evidence(functions, blocks, elf):
     hints = HINT_BODIES.intersection(blocks)
     require(len(hints) == 1, f"Review viewer hint bodies: {sorted(hints)}")
     body = blocks[hints.pop()]
+    if "xp_viewer_paint" in functions:
+        capture = viewer.DEVICE + "pages::capture"
+        require(f"<{capture}>" in body and "<xp_native_viewer_labels>" in blocks[capture]
+                and "<xp_viewer_hint_next>" in blocks["xp_native_viewer_labels"],
+                "Changed viewer hint capture")
+        return found
     call = re.search(r"\bli\s+a0,0\n(?:[^\n]*\bauipc\b[^\n]*\n)?[^\n]*<" + re.escape(PREPARE) + ">", body)
     require(call and body.count(f"<{PREPARE}>") == 1, "Changed viewer hint capture")
     return found

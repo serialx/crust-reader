@@ -131,7 +131,7 @@ unsafe fn generation(page: &Target) -> u32 {
 // The caller holds the render lock. The recorder and its labels expire
 // before the first transfer. A reload must rebuild all placements.
 #[inline(never)]
-unsafe fn record(
+pub(in crate::app) unsafe fn record(
     page: &Target,
     scene: &SceneView,
     recorder: &Recorder,

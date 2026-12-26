@@ -13,6 +13,8 @@ sys.path.insert(0, str(TEST / "reader_lifecycle"))
 from test_popup_resource import native_leaf, definition
 sys.path.insert(0, str(TEST))
 from rust_host import rustc_cxx_link_args
+sys.path.insert(0, str(TEST / "epub_legacy"))
+import cache_path
 
 
 def main(out):
@@ -20,7 +22,8 @@ def main(out):
     names = ("library_count", "library_row", "library_close", "book_open", "rounded_mask", "polygon_draw")
     leaves = "\n".join(f"auto {name} = {native_leaf(original, name)};" for name in names)
     native = (ROOT / "src/activities/RustAppResources.cpp").read_text()
-    for name in ("mask", "ribbon", "epub", "xtc", "is_open", "size", "seek", "read", "rejected", "close"):
+    leaves += "\n" + cache_path.native_owner()
+    for name in ("mask", "ribbon", "xtc", "is_open", "size", "seek", "read", "rejected", "close"):
         signature = next(line.split("(")[0] + "(" for line in native.splitlines()
                          if line.startswith('extern "C"') and f" xp_home_{name}(" in line)
         leaves += "\n" + definition(native, signature)
@@ -35,9 +38,11 @@ def main(out):
             cases.append([*fixture[paint:paint + 4], paint, fault])
     data = "".join(" ".join(map(str, row)) + "\n" for row in cases).encode()
     app = ROOT / "rust/crates/xp-ffi/src/app"
+    cache_path.fixture(out)
     shutil.copy(HERE / "probe.rs", out)
-    shutil.copy(app / "home_platform.rs", out)
-    shutil.copytree(app / "home_platform", out / "home_platform")
+    platform = (app / "home_platform.rs").read_text()
+    (out / "app/home_platform.rs").write_text(platform.replace("pub(super)", "pub(crate)"))
+    shutil.copytree(app / "home_platform", out / "app/home_platform")
     rust = out / "probe"
     cpp = out / "oracle.cpp"
     obj = out / "platform.o"

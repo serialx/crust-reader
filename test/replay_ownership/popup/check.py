@@ -17,7 +17,7 @@ from p24 import check as p24  # noqa: E402
 from p24.check import p23, replace_once  # noqa: E402
 from library import APP, OVERLAY, ROOT, library  # noqa: E402
 
-LIST = ROOT / "src/components/ListBandPresentation.cpp"
+LIST = p23.HERE / "frozen/ListBandPresentation.cpp"
 KEPT = APP / "scene/kept.rs"
 FAULTS = (
     ("the viewer sends its picture without the label", LIST, "  popupCount = index + 1;\n", "  popupCount = index;\n"),

@@ -1,0 +1,6 @@
+  if (xp_settings_read(&doc)) {
+    LOG_DBG("CPS", "Resaving settings to update format");
+    requestResave();
+  }
+  LOG_DBG("CPS", "Settings loaded from file");
+  return true;

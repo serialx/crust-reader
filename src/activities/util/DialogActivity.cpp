@@ -6,9 +6,11 @@
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
 
+#if !FREEINK_BAND_ONLY || XP_FBF_COMPARE || defined(XP_APP_TEST)
 void xp_dialog_footer(XpUiRect clip, const XpAppText* labels) {
   drawReaderUtilityFooter(renderer, mappedInputManager, clip, labels);
 }
+#endif
 void xp_dialog_log(const char* name, uint8_t code, uint32_t bytes) {
   enum class Log : uint8_t { Enter, Exit, Arena, Build, Paint, MessageBuild };
   const auto event = static_cast<Log>(code);

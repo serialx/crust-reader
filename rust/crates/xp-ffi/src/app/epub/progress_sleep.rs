@@ -1,12 +1,14 @@
 //! The reader has closed and the shared sleep network has joined. All cache,
 //! chapter and metadata loans end before the native upload acquires its lock.
-use super::{progress_mapping, rich_position, Metadata, Position, ReaderBook, Rich, Span};
+use super::{progress_mapping, rich_position, Position, ReaderBook, Span};
 use crate::app::{
-    clippings_facade::transfer::{xp_sync_clippings, Transport},
+    clippings_facade::transfer,
     epub::{session_book, PendingSleep, Text},
-    exchange, App,
+    exchange,
+    exchange::progress::{Local, Pull, Text as OwnedText},
+    App,
 };
-use core::{ffi::c_void, mem::MaybeUninit, ptr};
+use core::{ffi::c_void, ptr};
 
 type Ptr = *mut c_void;
 
@@ -22,8 +24,6 @@ struct Snapshot {
 #[cfg(feature = "app-test")]
 #[path = "../../../../../../test/sync_extensions/sleep.rs"]
 mod host;
-#[cfg(feature = "app-test")]
-use host::SleepSync;
 unsafe extern "C" {
     safe fn xp_sleep_sync_stage(pending: bool);
     safe fn xp_sleep_sync_lend() -> bool;
@@ -31,21 +31,16 @@ unsafe extern "C" {
     safe fn xp_sleep_sync_filename() -> bool;
     safe fn xp_sleep_sync_clippings() -> bool;
     fn xp_sleep_sync_options(out: &mut Snapshot);
-    fn xp_sleep_sync_write(
-        xpath: Span,
-        percentage: f32,
-        rich: *const Rich,
-        filename: *const Span,
-        title: Span,
-        author: Span,
-    );
-    fn xp_sleep_sync_extended(fields: *const Metadata);
-    fn xp_sleep_sync_sidecar(path: *const core::ffi::c_char, cap: usize);
-    fn xp_sleep_sync_document(slot: Ptr, hash: Span, get: &mut exchange::Loan) -> Ptr;
-    fn xp_sleep_sync_clip_open(slot: Ptr, document: *const c_void) -> *const Transport;
-    fn xp_sleep_sync_clip_close(slot: Ptr);
+    safe fn xp_sleep_sync_local() -> Ptr;
+    safe fn xp_sleep_sync_missing_metadata();
 }
 
+// The sleep task maps once, then enters Upload once. The render guard
+// outlives the local strings, remote response and document.
+const _: () = assert!(
+    core::mem::size_of::<Local>() <= core::mem::size_of::<[usize; 80]>()
+        && core::mem::align_of::<Local>() <= 8
+);
 impl PendingSleep {
     fn new(path: &[u8], mut local: Position, count: i32) -> Option<Self> {
         if count > 0 && local.spine >= count {
@@ -86,53 +81,40 @@ impl PendingSleep {
 
     #[cfg(not(feature = "app-test"))]
     #[inline(never)]
-    pub(in crate::app) unsafe fn send(self, leaves: &super::XpEpubLeaves, slot: Ptr) {
-        self.upload(slot, |path, filename| {
+    pub(in crate::app) unsafe fn send(self, leaves: &super::XpEpubLeaves) {
+        self.upload(|path, filename| {
             crate::app::epub::book_owner::document::hash(leaves, path, true, filename)
         });
     }
 
-    // The digest is copied into the native document before its clipping loan.
-    unsafe fn upload<T: AsRef<[u8]>>(
-        &self,
-        slot: Ptr,
-        hash: impl FnOnce(&Text, bool) -> Option<T>,
-    ) {
-        if exchange::sleep_account().as_deref() != Some(self.account.as_slice()) {
-            return;
-        }
-        let Some(hash) = hash(&self.path, xp_sleep_sync_filename()) else {
-            return;
-        };
-        let mut get = exchange::Loan {
-            path: Span::new(self.path.bytes()),
-            hash: Span::new(&[]),
-            document: ptr::null(),
-            record: ptr::null_mut(),
-        };
-        let local = xp_sleep_sync_document(slot, Span::new(hash.as_ref()), &mut get);
-        let clipped = !xp_sleep_sync_clippings() || Self::clip(&self.path, get.document);
-        exchange::upload(&get, &self.account, local, clipped);
-    }
-
+    // Hold the copied digest until after the pull result is released.
     #[inline(never)]
-    unsafe fn clip(path: &Text, document: *const c_void) -> bool {
-        if !exchange::has_credentials() {
-            return false;
-        }
-        let mut storage = MaybeUninit::<[usize; 32]>::uninit();
-        let slot = storage.as_mut_ptr().cast();
-        struct Clip(Ptr);
-        impl Drop for Clip {
-            fn drop(&mut self) {
-                // SAFETY: the native clipping transport stays in this aligned slot until drop.
-                unsafe { xp_sleep_sync_clip_close(self.0) }
+    unsafe fn upload<T: AsRef<[u8]>>(self, hash: impl FnOnce(&Text, bool) -> Option<T>) {
+        let local = xp_sleep_sync_local().cast::<Local>();
+        {
+            let mut document = OwnedText::default();
+            let mut remote = Pull::default();
+            if exchange::sleep_account().as_deref() == Some(self.account.as_slice()) {
+                if let Some(hash) = hash(&self.path, xp_sleep_sync_filename()) {
+                    document.copy(hash.as_ref(), true);
+                    let clipped = !xp_sleep_sync_clippings()
+                        || (exchange::has_credentials()
+                            && transfer::sync(self.path.wire(), document.bytes()));
+                    // SAFETY: successful mapping initialized local in the fixed sleep slot.
+                    exchange::upload(
+                        self.path.bytes(),
+                        document.bytes(),
+                        &self.account,
+                        &mut *local,
+                        &mut remote,
+                        clipped,
+                    );
+                }
             }
+            drop(self);
         }
-        // SAFETY: the upload owns the document and the stack slot lives through the transfer.
-        let transport = xp_sleep_sync_clip_open(slot, document);
-        let _guard = Clip(slot);
-        xp_sync_clippings(path.wire(), slot, &*transport)
+        // SAFETY: the one-shot Upload consumed the mapping. Release unlocks after this drop.
+        ptr::drop_in_place(local);
     }
 
     #[inline(never)]
@@ -167,7 +149,7 @@ impl PendingSleep {
     fn map(
         book: &ReaderBook,
         snapshot: &Snapshot,
-        #[cfg(feature = "app-test")] sink: &SleepSync,
+        #[cfg(feature = "app-test")] sink: &host::SleepSync,
     ) -> Option<()> {
         let local = &snapshot.local;
         let mut source = super::Native {
@@ -190,30 +172,47 @@ impl PendingSleep {
             Span::new(xp_core::sync::document::filename(path))
         });
         let (title, author) = book.sync_title_author();
+        let data = (
+            saved.xpath.bytes(),
+            saved.percentage,
+            rich.as_ref(),
+            filename.as_ref(),
+            title,
+            author,
+        );
         #[cfg(feature = "app-test")]
-        let (write, extended, sidecar) = (sink.write, sink.extended, sink.sidecar);
-        #[cfg(not(feature = "app-test"))]
-        use self::{
-            xp_sleep_sync_extended as extended, xp_sleep_sync_sidecar as sidecar,
-            xp_sleep_sync_write as write,
-        };
-        // SAFETY: write copies the position and book strings before returning.
+        // SAFETY: the fixture copies all borrowed fields before returning.
         unsafe {
-            write(
-                Span::new(saved.xpath.bytes()),
-                saved.percentage,
-                rich.as_ref().map_or(ptr::null(), ptr::from_ref),
-                filename.as_ref().map_or(ptr::null(), ptr::from_ref),
-                Span::new(title),
-                Span::new(author),
-            );
-        }
-        if snapshot.metadata {
-            if snapshot.extended {
-                book.write_extended(|fields| unsafe { extended(fields) });
+            host::mapped(book, snapshot, sink, data)
+        };
+        #[cfg(not(feature = "app-test"))]
+        {
+            // SAFETY: this private static slot is empty until the sleep task finishes mapping.
+            let output = unsafe {
+                xp_sleep_sync_local()
+                    .cast::<core::mem::MaybeUninit<Local>>()
+                    .as_mut()?
             }
-            unsafe {
-                crate::app::exchange::sidecar_path(snapshot.path, |path, cap| sidecar(path, cap));
+            .write(Local::default());
+            let (xpath, percentage, position, filename, title, author) = data;
+            output.write(xpath, percentage, position, true);
+            if let Some(name) = filename {
+                // SAFETY: the filename and book fields borrow the pending path and live cache.
+                output.metadata(
+                    [unsafe { progress_mapping::span(*name) }, title, author],
+                    true,
+                );
+                if snapshot.extended
+                    && book
+                        .sync_metadata(|isbn, asin, series, index| {
+                            output.extended([isbn, asin, series], index, true)
+                        })
+                        .is_err()
+                {
+                    xp_sleep_sync_missing_metadata();
+                }
+                // SAFETY: snapshot.path borrows self.path throughout map.
+                output.sidecar(unsafe { progress_mapping::span(snapshot.path) }, true);
             }
         }
         Some(())

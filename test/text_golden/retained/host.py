@@ -4,6 +4,8 @@ import sys
 
 root, out = map(Path, sys.argv[1:])
 here = Path(__file__).parent
+sys.path.insert(0, str(here.parent))
+from plan_host import record_ui_text
 
 
 def write(path, text):
@@ -63,11 +65,33 @@ for path in (root / ffi / "src").rglob("*.rs"):
             crate::font_runtime::screen::trace::placed(font, (data.glyph_miss_ctx.addr() & 3) as u8, p.codepoint);
         }
         """ + anchor)
+    # The definition now records Rust title glyphs and shapes. Use the same
+    # live plan as selection_scene, without exposing the whole display ABI.
+    if rel == ffi / "src/text_run.rs":
+        src = record_ui_text(src)
+    if rel == ffi / "src/app/text_paint.rs":
+        start = src.index('    #[cfg(all(feature = "display-uc8253"', src.index("unsafe fn paint("))
+        end = src.index("    let bounds =", start)
+        paint = src[start:end]
+        assert paint.count("(XP_APP_TEXT_FACTS.plan)(target.native)") == 1
+        paint = paint.replace('all(feature = "display-uc8253", target_os = "none")', 'feature = "display-uc8253"')
+        src = src[:start] + paint.replace("(XP_APP_TEXT_FACTS.plan)(target.native)", "super::scene::xp_native_dictionary_recording()") + src[end:]
     if rel == ffi / "src/app/scene.rs":
+        start = src.index('    #[cfg(all(feature = "display-uc8253"', src.index("unsafe fn shape("))
+        end = src.index(".cast::<crate::ui_plan::Plan>()", start)
+        assert "XP_APP_TEXT_FACTS.plan" in src[start:end]
+        src = src[:start] + "    if let Some(plan) = xp_native_dictionary_recording()\n        " + src[end:]
+        src += '\nextern "C" { pub(super) fn xp_native_dictionary_recording() -> *mut core::ffi::c_void; }\n'
+
         # The list painter needs the panel. The dictionary publication needs only its row types.
         listing = (path.parent / "scene/list.rs").read_text()
         types = listing[listing.index("type Raw"):listing.index("    fn freeink_x3_abandon_band")] + "}\n"
-        src += "\npub(super) mod list {\nuse core::ffi::c_void;\n" + types + "}\n"
+        leaves = (path.parent / "scene/list/leaves.rs").read_text()
+        start = leaves.index("    pub(in crate::app) fn xp_native_header_measure(")
+        end = leaves.index(";", leaves.index("fn xp_native_list_style(", start)) + 1
+        src += "\npub(super) mod list {\nuse core::ffi::c_void;\n" + types
+        src += 'pub(in crate::app) mod leaves { use xp_ui::scene::Rect; extern "C" {\n'
+        src += leaves[start:end] + "\n} } }\n"
     if rel == ffi / "src/app/epub/render_resources.rs":
         labels = "\n))]\n#[derive(Clone, Copy, Default)]\n#[repr(C)]\npub(in crate::app) struct ActionLabels {"
         assert src.count('not(feature = "app-test")' + labels) == 1
@@ -107,12 +131,13 @@ write(out / children / "guard.rs", (here / "guard.rs").read_text() + "\n" + help
 
 # Use the same extraction helper as the other chrome fixtures. The host HAL
 # only supplies relative grayscale, so the absolute capability is always off.
-util = root / "src/activities/util"
 reader = root / "src/activities/reader"
-hints = (util / "ViewerHints.cpp").read_text()
+hints = (here / "viewer_parent.inc").read_text()
 band = (reader / "DefinitionBand.cpp").read_text()
-parts = [hints[hints.index("namespace {"):hints.rindex("#endif")].replace("mappedInputManager", "mappedInput"),
-         band[band.index("struct DefinitionBand {"):band.rindex("#endif")]]
+leaves = (root / "src/components/ListLeaves.cpp").read_text()
+parts = [hints.replace("mappedInputManager", "mappedInput"),
+         leaves[leaves.index('extern "C" uint8_t xp_native_list_style'):leaves.index("// Put back, confirm")],
+         band[band.index('extern "C" void xp_native_dictionary_record_begin'):band.rindex("#endif")]]
 # Use the same frozen commit phase as status_readings.cpp. The production
 # sampler now lives in Rust and is excluded from the app-test archive.
 parent = (here.parent / "status_parent.inc").read_text()

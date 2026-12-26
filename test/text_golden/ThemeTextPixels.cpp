@@ -25,7 +25,11 @@ void textGoldenScaled(int, uint32_t, int, int, EpdFontFamily::Style) {}
 
 constexpr int cornerRadius = 6, hPaddingInSelection = 8, kBottomRadius = 15, kGuideFontId = SMALL_FONT_ID;
 #include "theme_footers.inc"
+
+// SidePixels uses the theme painters declared above.
 #include "CaptionPixels.inc"
+#include "PassivePixels.inc"
+#include "SidePixels.inc"
 
 static bool measureWrappedHeader = false;
 void testWrappedHeader(const fui::DrawTarget& target) {
@@ -146,7 +150,27 @@ extern "C" void* heap_caps_aligned_alloc(size_t, size_t, uint32_t);
 
 int profileFontPixels(const char* profile, const char* backend, const char* path);
 
+#include "HeaderFamily.inc"
 int main(int argc, char** argv) {
+  if (argc == 2 && !strcmp(argv[1], "passive")) {
+    passivePanel(792, 528);
+    passivePanel(800, 480);
+    return 0;
+  }
+  if (argc == 3 && (!strcmp(argv[1], "header-family") || !strcmp(argv[1], "rust-family"))) {
+    header_fixture::compareRust = !strcmp(argv[1], "rust-family");
+    static int chosen;
+    chosen = std::atoi(argv[2]);
+    visitTextProfiles([](TextProfile p) {
+      if (p.width == chosen && (p.width == 800 || p.width == 792)) {
+        header_fixture::run(p);
+        chosen = 0;
+      }
+    });
+    assert(chosen == 0);
+    return 0;
+  }
+  if (argc == 2 && !strcmp(argv[1], "side-pixels")) return sidePixels();
   if (argc == 3 && !strcmp(argv[1], "rust-captions")) return captionPixels(argv[2], true);
   if (argc == 3 && !strcmp(argv[1], "captions")) return captionPixels(argv[2]);
   if (argc == 4) return profileFontPixels(argv[1], argv[2], argv[3]);

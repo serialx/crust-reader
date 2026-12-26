@@ -190,7 +190,7 @@ fn fixture() -> app::App {
         let p = &mut ops.definition;
         *p = physical();
         p.payload_native = native_payload;
-        p.draw_header = header;
+        p.headword = headword;
         p.page_bytes = body;
         l
     };

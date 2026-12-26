@@ -181,7 +181,7 @@ inline XpEpubLeaves unexpectedEpubLeaves() {
   value.child_definition_selection_release =
       &AppFixtureUnexpected<decltype(value.child_definition_selection_release), 311>::call;
   value.child_definition_layout = &AppFixtureUnexpected<decltype(value.child_definition_layout), 312>::call;
-  value.child_definition_draw_header = &AppFixtureUnexpected<decltype(value.child_definition_draw_header), 313>::call;
+  value.child_definition_headword = &AppFixtureUnexpected<decltype(value.child_definition_headword), 313>::call;
   value.child_definition_page_bytes = &AppFixtureUnexpected<decltype(value.child_definition_page_bytes), 314>::call;
   value.child_directional_hints = &AppFixtureUnexpected<decltype(value.child_directional_hints), 172>::call;
   value.child_dictionary_popup_layout = &AppFixtureUnexpected<decltype(value.child_dictionary_popup_layout), 173>::call;

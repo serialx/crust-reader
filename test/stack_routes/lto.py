@@ -2,7 +2,6 @@
 
 import json
 import re
-import subprocess
 from collections import defaultdict
 from functools import cache
 from pathlib import Path
@@ -43,7 +42,7 @@ def callback_slot(image, symbols, addresses, name):
     return target
 
 
-def qualify(spec, functions, blocks, att, work, proof, prefix):
+def qualify(spec, functions, blocks, att, work, proof, locations):
     # Both build profiles enter the decoder directly through the SDK ABI.
     for row in spec["routes"].values():
         steps = row["segments"]
@@ -205,7 +204,7 @@ def qualify(spec, functions, blocks, att, work, proof, prefix):
             extra = {"segments": row["allowance"]}
             qualify_chain(label + "/allowance", extra)
             row["allowance"] = extra["segments"]
-    prove_inlining(work, prefix, blocks, evidence)
+    prove_inlining(work, locations, blocks, evidence)
 
 
 def inline_trace(names, trace):
@@ -221,16 +220,13 @@ def inline_trace(names, trace):
     return True
 
 
-def prove_inlining(work, prefix, blocks, evidence):
+def prove_inlining(work, locations, blocks, evidence):
     gaps = {(a, tuple(missing), b) for rows in evidence.values() if isinstance(rows, list)
             for a, missing, b in rows}
     sites = {a: re.findall(r"^\s*(\w+):\s+\w+\s+(?:j|jal|jalr|jr)\s", blocks[a], re.M)
              for a in {a for a, _, _ in gaps}}
-    output = subprocess.check_output(
-        [prefix + "addr2line", "-aifC", "-e", work / "firmware.elf"], text=True,
-        input="".join("0x" + pc + "\n" for pcs in sites.values() for pc in pcs))
-    traces = {m[1]: m[2].strip().splitlines()[::2] for m in re.finditer(
-        r"^0x(\w+)\n([\s\S]*?)(?=^0x|\Z)", output, re.M)}
+    addresses = sorted({pc for pcs in sites.values() for pc in pcs})
+    traces = {pc: [name for name, _ in chain] for pc, chain in locations.lookup(addresses).items()}
     records = []
     for a, missing, b in sorted(gaps, key=str):
         if a.startswith("MappedInputManager::decodeSwipe(") and not b:

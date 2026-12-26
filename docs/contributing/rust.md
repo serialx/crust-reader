@@ -1583,11 +1583,12 @@ fallbacks are excluded only when target `nm` finds a strong native runtime
 binding that the default link resolves first. Native LTO sections and non-ELF32
 RISC-V objects fail explicitly. x4pro/Xtensa remains **not determined**.
 
-`scripts/reader_chain_guard.py` remains an on-demand linked ELF/map audit,
-with unresolved indirect sites, direct/tail calls and object provenance. It has
-14 physical notes, no large generated uncertainty baseline, and no CTest/build
-gate registration. A passing port check does not complete that linked-image and
-runtime-callback proof.
+The [reader chain audit](../../scripts/reader_chain_guard/README.md) traces
+linked Rust callers, native calls and tail jumps, first Rust returns and
+unresolved indirect sites. Run it on demand with a matching default ELF and
+map. The default host lane runs `reader_chain_guard` to check live source
+bindings and synthetic graphs without a firmware build. The port gate owns
+route permissions and slot locks.
 
 ### Reader forwarding ports
 

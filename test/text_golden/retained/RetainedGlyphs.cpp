@@ -22,13 +22,15 @@
 
 #include "SdGlyphGuard.h"
 #include "Trace.h"
+#include "ViewerHintsParent.h"
 #include "activities/reader/DefinitionBand.h"
-#include "activities/util/ViewerHints.h"
 #include "components/HeaderBackTapTarget.h"
 #include "components/HeaderPaint.h"
 #include "components/PreparedHeader.h"
 #include "components/UIScale.h"
 #include "components/icons/headerIcons.h"
+#include "components/icons/listIcons.h"
+#include "components/icons/search32.h"
 
 namespace fui = freeink::ui;
 #include "HeaderFixtureHardware.h"
@@ -70,6 +72,7 @@ struct {
   Labels mapLabels(const char* a, const char* b, const char* c, const char* d) { return {a, b, c, d}; }
 } mappedInput;
 struct {
+  uint8_t homeThemeKind() const { return 0; }
   void drawButtonHints(GfxRenderer& r, const char* a, const char* b, const char* c, const char* d) {
     drawBaseHints(r, a, b, c, d);
   }
@@ -77,16 +80,12 @@ struct {
 }  // namespace
 #define tr(key) (StrId::key == StrId::STR_BACK ? label : title)
 #include "owners.inc"
+#include "passive_metrics.inc"
 #undef tr
 
 // The page of app/viewer/page.rs with the hints of ViewerHints.cpp.
 extern "C" {
-void* xp_test_viewer_page(const XpGlyphTarget*, const int32_t* area, bool gray, bool absolute, uint8_t packing);
-bool xp_test_viewer_page_paint(void*, const XpGlyphTarget*, uint8_t pass);
 bool xp_viewer_page_write(void*, uint32_t, const uint8_t*, size_t);
-void xp_viewer_page_image(const void*, const XpGlyphTarget&, uint8_t pass);
-uint8_t* xp_viewer_page_edge(void*, uint8_t pass);
-void xp_viewer_page_release(void*);
 }
 class ViewerImage {
  public:
@@ -96,18 +95,18 @@ class ViewerImage {
     renderer.pageTarget(target, false);
     const int32_t area[] = {x, y, width, height};
     page = xp_test_viewer_page(&target.glyphs, area, gray, false, !gray);
-    assert(page);
+    assert(page.page);
   }
-  ~ViewerImage() { xp_viewer_page_release(page); }
-  bool write(uint32_t op, const uint8_t* bytes, size_t len) { return xp_viewer_page_write(page, op, bytes, len); }
+  ~ViewerImage() { page.release(page.page); }
+  bool write(uint32_t op, const uint8_t* bytes, size_t len) { return xp_viewer_page_write(page.page, op, bytes, len); }
   bool captureHints(uint8_t flags) {
-    return viewer::captureHints({page, residentpanel::stride(), residentpanel::height(), flags, !gray, false});
+    return viewer::captureHints({&page, residentpanel::stride(), residentpanel::height(), flags, !gray, false});
   }
   // False if the page is not complete.
-  bool paint(const XpGlyphTarget& target) { return xp_test_viewer_page_paint(page, &target, 0); }
+  bool paint(const XpGlyphTarget& target) { return xp_test_viewer_page_paint(page.page, &target, 0); }
 
  private:
-  void* page;
+  ViewerFixture page;
   bool gray;
 };
 

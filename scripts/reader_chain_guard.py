@@ -14,12 +14,11 @@ import subprocess
 import sys
 import time
 
+import check_rust_ports as ports
+from link_map import checked_map
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 CONFIG = pathlib.Path(__file__).with_name("reader_chain_guard")
-OWNER_TASKS = {
-    "inherited": {"R1", "R1b", "R2", "R3a", "R3b", "R4"},
-    "deferred": {"R5", "R6", "R7"},
-}
 
 
 def stable_name(name):
@@ -578,111 +577,160 @@ def add_callback_candidates(nodes):
         nodes[target]["edges"].append(edge)
 
 
-def reader_roots(elf, tables, nodes, config):
-    roots, decoded = {}, []
-    for spec in config["root_tables"]:
-        matches = [
-            t for t in tables.values() if re.fullmatch(spec["symbol"], t["name"])
-        ]
-        if len(matches) != 1:
-            raise ValueError(
-                f"expected one reader table {spec['id']}, got {len(matches)}"
-            )
-        table = matches[0]
-        # Read field names from the ABI/binding source, not a frozen slot count.
-        source = (ROOT / spec["source"]).read_text()
-        body = source.split(spec["start"], 1)[1].split(spec["end"], 1)[0]
-        # Preprocess only conditional directives and field declarations. No headers,
-        # SDK checkout, target compiler, or firmware build are needed.
+def preprocess(text, headers=()):
+    args = ["c++", "-E", "-P", "-x", "c++"]
+    args.extend(["-DXP_SD_FONT_CATALOG=1", "-DFREEINK_BAND_ONLY=1"])
+    for header in headers:
+        args.extend(["-include", str(header)])
+    return subprocess.check_output([*args, "-"], input=text, text=True)
+
+
+def source_layouts(root, config):
+    """Match the shipped initializers to the same ABI and policy as the port gate."""
+    policy = ports.policy(root / "scripts/rust_ports/policy.txt")
+    tables = config["root_tables"]
+    if set(tables) != {"EPUB", "App", "Runtime"}:
+        raise ValueError("expected EPUB, App and Runtime reader roots")
+    headers = {root / policy["table"][name][2] for name in tables}
+    abi = preprocess("", sorted(headers))
+    for path, evidence in config["source_evidence"].items():
+        text = "\n".join(
+            line.partition("//")[0] for line in (root / path).read_text().splitlines()
+        )
+        for snippet in evidence:
+            if snippet not in text:
+                raise ValueError(f"{path}: missing callback evidence {snippet!r}")
+
+    startup = (root / config["startup"]).read_text()
+    assignments = re.findall(r"^  runtime\.(\w+)\s*=", startup, re.M)
+    patches = sorted(key for key in policy["patch"] if key.startswith("Runtime."))
+    if sorted("Runtime." + field for field in assignments) != patches:
+        raise ValueError("Runtime: startup assignments disagree with port policy")
+
+    layouts = {}
+    for name, spec in tables.items():
+        symbol, typ, _ = policy["table"][name]
+        fields = [field for field, _ in ports.fields(abi, typ)]
+        var = spec["variable"]
+        source = (root / spec["source"]).read_text()
+        body = source.partition(f"static const {typ} {var}{{")[2]
+        body, end, _ = body.partition(f"return {var};")
+        if not end:
+            raise ValueError(f"{name}: missing reader initializer in {spec['source']}")
+        # Keep the outer designators and their conditionals, not nested lambdas.
         fragment = "\n".join(
             line
             for line in body.splitlines()
-            if re.match(r"^#(?:if|else|elif|endif)", line)
-            or re.match(spec["fields"], line)
+            if re.match(r"^#(?:if|else|elif|endif)|^      \.\w+\s*=", line)
         )
-        fragment = subprocess.run(
-            ["cpp", "-P", "-DXP_SD_FONT_CATALOG=1"],
-            input=fragment,
-            text=True,
-            capture_output=True,
-            check=True,
-        ).stdout
-        fields = re.findall(r"^\s*\.(\w+)\s*=", fragment, re.MULTILINE)
-        fields = [f for f in fields if f not in spec.get("exclude", [])]
-        if len(fields) * 4 != table["size"]:
+        active = preprocess(fragment)
+        actual = re.findall(r"^\s*\.(\w+)\s*=", active, re.M)
+        expected = [f for f in fields if f"{name}.{f}" not in patches]
+        if actual != expected:
+            missing = sorted(set(expected) - set(actual))
             raise ValueError(
-                f"{spec['id']}: source fields {len(fields)} != ELF bytes {table['size']}"
+                f"{name}: initializer order differs from {typ}, missing {missing}"
             )
-        entries = {e["offset"]: e["target"] for e in table["entries"]}
+        layouts[name] = (symbol, fields)
+
+    for binding in config["callback_bindings"]:
+        name, field = binding["root"].split(".")
+        if field not in layouts[name][1] or not binding["targets"]:
+            raise ValueError(f"invalid callback root {binding['root']}")
+    return layouts, policy
+
+
+def reader_roots(elf, tables, nodes, config, layouts, policy):
+    roots, decoded = {}, []
+    symbols = collections.defaultdict(list)
+    for raw, address, _, kind in elf.symbols:
+        if kind in (1, 2):
+            symbols[raw].append(address)
+
+    def linked(symbol):
+        if len(symbols[symbol]) != 1:
+            raise ValueError(f"missing or ambiguous reader symbol {symbol}")
+        return symbols[symbol][0]
+
+    for name, (symbol, fields) in layouts.items():
+        spec = config["root_tables"][name]
+        base = linked(symbol)
+        if base not in tables or tables[base]["size"] != 4 * len(fields):
+            raise ValueError(f"{name}: missing or wrong-sized linked reader table")
         for index, field in enumerate(fields):
-            target = entries.get(index * 4)
-            name = f"table:{spec['id']}.{field}"
-            if target is None:
-                pointer = struct.unpack(
-                    "<I", elf.read(int(table["address"], 16) + index * 4, 4)
-                )[0]
-                if field in spec.get("data_fields", []):
-                    decoded.append(
-                        {
-                            "root": name,
-                            "target": "data-context",
-                            "address": hex(pointer),
-                        }
-                    )
-                    continue
-                nested = tables.get(pointer)
-                if nested is None:
-                    raise ValueError(
-                        f"{name}: null or unresolved table target {pointer:#x}"
-                    )
-                decoded.append(
-                    {"root": name, "target": nested["name"], "address": hex(pointer)}
-                )
-                for child in nested["entries"]:
-                    roots[f"{name}+{child['offset']}"] = child["target"]
-                continue
-            roots[name] = target
-            decoded.append(
-                {"root": name, "target": nodes[target]["name"], "address": hex(target)}
-            )
+            pointer = struct.unpack("<I", elf.read(base + index * 4, 4))[0]
+            key = f"{name}.{field}"
+            label = f"table:{key}"
+            if key in policy["patch"] or key in policy["reserved"]:
+                if pointer:
+                    raise ValueError(f"{key}: expected zero before startup")
+                if key in policy["patch"]:
+                    (patch,) = policy["patch"][key]
+                    pointer = linked(patch)
+            if key in policy["reserved"]:
+                target = "reserved"
+            elif field in spec.get("data_fields", []):
+                if not pointer or pointer in nodes:
+                    raise ValueError(f"{key}: expected data context")
+                target = "data-context"
+            elif field in spec.get("nested", {}):
+                target = spec["nested"][field]
+                if pointer not in tables or pointer != linked(target):
+                    raise ValueError(f"{key}: missing nested table {target}")
+                for child in tables[pointer]["entries"]:
+                    roots[f"{label}+{child['offset']}"] = child["target"]
+            else:
+                if pointer not in nodes:
+                    raise ValueError(f"{key}: unresolved function pointer {pointer:#x}")
+                roots[label] = pointer
+                target = nodes[pointer]["name"]
+            decoded.append({"root": label, "target": target, "address": hex(pointer)})
     return roots, decoded
 
 
 def add_source_callbacks(nodes, roots, config):
     supplements = []
-    for spec in config.get("callback_roots", []):
+    occurrences = collections.Counter()
+    for spec in config["callback_roots"]:
+        pattern = re.compile(spec["pattern"])
+        before = len(supplements)
         for address, node in nodes.items():
-            if node["language"] != spec.get("language", "native"):
-                continue
-            if re.fullmatch(spec["pattern"], node["name"]):
-                roots["source-callback:" + node["name"]] = address
-                supplements.append({"function": node["name"], "reason": spec["reason"]})
-    for spec in config.get("callback_bindings", []):
-        targets = [
-            a for a, n in nodes.items() if re.fullmatch(spec["target"], n["name"])
-        ]
-        origins = [
-            roots["table:" + root] for root in spec["roots"] if "table:" + root in roots
-        ]
-        if "from_pattern" in spec:
-            origins.extend(
-                a
-                for a, n in nodes.items()
-                if re.fullmatch(spec["from_pattern"], n["name"])
-            )
-        for address in origins:
-            if not targets:
-                raise ValueError(
-                    f"callback binding has no linked targets; review {spec['source']}"
+            if node["language"] == spec["language"] and pattern.fullmatch(node["name"]):
+                # Rust codegen can emit distinct bodies with the same stable name.
+                name = node["name"]
+                occurrences[name] += 1
+                label = f"source-callback:{name} #{occurrences[name]}"
+                roots[label] = address
+                supplements.append(
+                    {
+                        "root": label,
+                        "function": name,
+                        "address": hex(address),
+                        "reason": spec["reason"],
+                    }
                 )
-            for target in targets:
-                nodes[address]["edges"].append(
+        if len(supplements) == before:
+            raise ValueError(f"missing linked callback family {pattern.pattern}")
+
+    rust = collections.defaultdict(list)
+    for address, node in nodes.items():
+        if node["language"] == "rust":
+            rust[node["name"]].append(address)
+    for binding in config["callback_bindings"]:
+        origin = roots.get("table:" + binding["root"])
+        if origin is None:
+            raise ValueError(f"missing callback origin {binding['root']}")
+        for name in binding["targets"]:
+            if not rust[name]:
+                raise ValueError(f"missing linked Rust callback {name}")
+            for target in rust[name]:
+                nodes[origin]["edges"].append(
                     {
                         "target": target,
                         "pc": "source",
                         "kind": "source-callback",
-                        "source": spec["source"],
-                        "reason": spec["reason"],
+                        "source": binding["root"],
+                        "reason": binding["reason"],
                     }
                 )
     return supplements
@@ -751,40 +799,6 @@ def function_contract(node, nodes):
             ),
         }
     )
-
-
-def compare_uncertainty(report, baseline):
-    """Gate unknown-site growth/retirement AND unchanged-site contract reuse."""
-    if not baseline.get("contract_reason", "").strip():
-        raise ValueError("uncertainty baseline needs a contract review reason")
-    actual = {site["id"] for site in report["unresolved_indirect"]}
-    if len(actual) != len(report["unresolved_indirect"]):
-        raise ValueError(
-            "ambiguous unresolved-site identities; retain distinct linkage aliases"
-        )
-    expected = baseline["sites"]
-    for identity, entry in expected.items():
-        if not entry.get("reason", "").strip():
-            raise ValueError(f"unresolved site needs a reviewed reason: {identity}")
-    errors = [
-        {"kind": "new-unresolved", "site": s} for s in sorted(actual - expected.keys())
-    ]
-    errors += [
-        {"kind": "stale-unresolved", "site": s}
-        for s in sorted(expected.keys() - actual)
-    ]
-    old, new = baseline["contracts"], report["contracts"]
-    for identity in sorted(old.keys() | new.keys()):
-        if identity not in old:
-            kind = "new-contract"
-        elif identity not in new:
-            kind = "stale-contract"
-        elif old[identity] != new[identity]:
-            kind = "changed-contract"
-        else:
-            continue
-        errors.append({"kind": kind, "function": identity})
-    return errors
 
 
 def analyse(nodes, roots):
@@ -920,109 +934,27 @@ def analyse(nodes, roots):
     }
 
 
-def compare(report, allowlist):
-    errors = []
-    expected = {}
-    for section in ("physical", "inherited", "deferred"):
-        for entry in allowlist.get(section, []):
-            native = entry["id"]
-            if native in expected:
-                raise ValueError(f"duplicate allowlist native entry: {native}")
-            if section == "physical" and not entry.get("reason", "").strip():
-                raise ValueError(f"physical entry needs a reason: {native}")
-            if section != "physical" and entry.get("owner") not in OWNER_TASKS[section]:
-                raise ValueError(
-                    f"{section} entry needs an owner from {sorted(OWNER_TASKS[section])}: {native}"
-                )
-            if section == "physical" and not (
-                entry.get("call_sites") and entry.get("native_contract")
-            ):
-                raise ValueError(
-                    f"physical entry needs call sites and native contract: {native}"
-                )
-            for field in ("callers", "returns"):
-                values = entry[field]
-                if not values or len(values) != len(set(values)):
-                    raise ValueError(f"empty or duplicate {field} in {native}")
-            expected[native] = entry
-    actual = {b["id"]: b for b in report["boundaries"]}
-    for native in sorted(set(expected) | set(actual)):
-        if native not in expected:
-            errors.append({"kind": "new-boundary", "native": native})
-        elif native not in actual:
-            errors.append({"kind": "stale-boundary", "native": native})
-        else:
-            fields = ["callers", "returns"]
-            if "native_contract" in expected[native]:
-                fields.append("call_sites")
-                if (
-                    expected[native]["native_contract"]
-                    != actual[native]["native_contract"]
-                ):
-                    errors.append({"kind": "changed-native-contract", "native": native})
-            for field in fields:
-                for value in sorted(
-                    set(actual[native][field]) - set(expected[native][field])
-                ):
-                    errors.append(
-                        {"kind": "new-" + field, "native": native, "symbol": value}
-                    )
-                for value in sorted(
-                    set(expected[native][field]) - set(actual[native][field])
-                ):
-                    errors.append(
-                        {"kind": "stale-" + field, "native": native, "symbol": value}
-                    )
-    return errors
-
-
-def summarize(report, allowlist):
-    actual = {b["id"] for b in report["boundaries"]}
-    classes = {}
-    owners = {owner: 0 for values in OWNER_TASKS.values() for owner in sorted(values)}
-    classified = set()
-    for section in ("physical", "inherited", "deferred"):
-        entries = [e for e in allowlist.get(section, []) if e["id"] in actual]
-        classes[section] = len(entries)
-        classified.update(e["id"] for e in entries)
-        for entry in entries:
-            if section != "physical":
-                owners[entry["owner"]] += 1
-    classes["unclassified"] = len(actual - classified)
-    return {
-        "classes": classes,
-        "owners": owners,
-        "common_path_clean": classes["inherited"] == 0,
-    }
-
-
 def check_source_evidence(config):
-    if "sdk_pin" in config:
-        pinned = subprocess.check_output(
-            ["git", "-C", str(ROOT), "ls-tree", "HEAD", "freeink-sdk"], text=True
-        ).split()[2]
-        if (ROOT / "freeink-sdk/.git").exists():
-            local = subprocess.check_output(
-                ["git", "-C", str(ROOT / "freeink-sdk"), "rev-parse", "HEAD"], text=True
-            ).strip()
-        else:
-            local = pinned
-        if pinned != config["sdk_pin"] or local != pinned:
-            raise ValueError("SDK callback evidence pin changed; review roots.json")
-    for path, expected in config.get("source_fingerprints", {}).items():
-        actual = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
-        if actual != expected:
-            raise ValueError(
-                f"source callback evidence changed: {path}; review roots.json bindings "
-                "before updating its source fingerprint"
-            )
+    pinned = subprocess.check_output(
+        ["git", "-C", str(ROOT), "ls-tree", "HEAD", "freeink-sdk"], text=True
+    ).split()
+    if len(pinned) != 4 or pinned[2] != config["sdk_pin"]:
+        raise ValueError("SDK callback evidence pin changed; review roots.json")
+    if (ROOT / "freeink-sdk/.git").exists():
+        local = subprocess.check_output(
+            ["git", "-C", str(ROOT / "freeink-sdk"), "rev-parse", "HEAD"], text=True
+        ).strip()
+        if local != pinned[2]:
+            raise ValueError("SDK checkout differs from gitlink")
+    return source_layouts(ROOT, config)
 
 
 def build_graph(elf_path, map_path, objects_path, objdump, config):
-    check_source_evidence(config)
+    layouts, policy = check_source_evidence(config)
     elf = Elf(elf_path)
-    from link_map import checked_map
-    ranges, inventory = map_inventory(checked_map(elf_path, map_path, objdump.removesuffix("objdump")))
+    ranges, inventory = map_inventory(
+        checked_map(elf_path, map_path, objdump.removesuffix("objdump"))
+    )
     if objects_path:
         supplied = set(json.loads(objects_path.read_text()))
         if supplied != set(inventory):
@@ -1052,7 +984,7 @@ def build_graph(elf_path, map_path, objects_path, objdump, config):
     tables = decode_tables(elf, nodes, demangled, ranges)
     add_references(nodes, tables)
     add_callback_candidates(nodes)
-    roots, decoded = reader_roots(elf, tables, nodes, config)
+    roots, decoded = reader_roots(elf, tables, nodes, config, layouts, policy)
     supplements = add_source_callbacks(nodes, roots, config)
     report = analyse(nodes, roots)
     if report["unknown_language"]:
@@ -1063,7 +995,7 @@ def build_graph(elf_path, map_path, objects_path, objdump, config):
     report["source_callback_roots"] = supplements
     report.update(
         {
-            "schema": 1,
+            "schema": 2,
             "elf_sha256": hashlib.sha256(elf.data).hexdigest(),
             "map_sha256": hashlib.sha256(map_path.read_bytes()).hexdigest(),
             "objects": inventory,
@@ -1098,19 +1030,20 @@ def main():
     parser.add_argument(
         "--report", type=pathlib.Path, default=ROOT / ".pio/reader-chain-report.json"
     )
+    parser.add_argument(
+        "--check-sources",
+        action="store_true",
+        help="verify reader roots without a linked image",
+    )
     args = parser.parse_args()
     start = time.monotonic()
     try:
-        report = build_graph(
-            args.elf,
-            args.map,
-            args.objects,
-            args.objdump,
-            json.loads((CONFIG / "roots.json").read_text()),
-        )
-        report["physical_notes"] = json.loads((CONFIG / "allowlist.json").read_text())[
-            "physical"
-        ]
+        config = json.loads((CONFIG / "roots.json").read_text())
+        if args.check_sources:
+            layouts, _ = check_source_evidence(config)
+            print("Reader source slots:", {k: len(v[1]) for k, v in layouts.items()})
+            return 0
+        report = build_graph(args.elf, args.map, args.objects, args.objdump, config)
         args.report.parent.mkdir(parents=True, exist_ok=True)
         args.report.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
         print(

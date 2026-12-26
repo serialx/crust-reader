@@ -141,7 +141,7 @@ def file_operations(spec, instruction, frames, blocks, edges):
             assert target.startswith('xp_clippings_p18_')
             assert steps[i - 1].startswith(('clippingSync::run(', 'syncEngine::syncExtensions('))
             steps[i - 1] = '<xp_ffi::app::epub::manual_sync::ManualSync>::extensions'
-            path = [steps[i - 1], 'xp_sync_clippings']
+            path = [steps[i - 1], module + 'client::run' if module + 'client::run' in frames else 'xp_sync_clippings']
             if target not in ('xp_clippings_p18_load', 'xp_clippings_p18_unload'):
                 path.extend(n for n in (module + 'client::sync', transfer + 'run') if n in frames)
             if target == 'xp_clippings_p18_apply_remote':

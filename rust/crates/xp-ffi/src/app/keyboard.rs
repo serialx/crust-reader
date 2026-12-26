@@ -28,6 +28,12 @@ unsafe extern "C" {
     safe fn xp_keyboard_layouts() -> Layouts;
     #[cfg(target_os = "none")]
     safe fn xp_keyboard_rounded() -> bool;
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    safe fn xp_keyboard_sides(theme: &mut u8, edge: &mut bool) -> i16;
     fn xp_keyboard_snapshot(
         activity: *mut c_void,
         layout: *mut Layout,
@@ -35,6 +41,11 @@ unsafe extern "C" {
         language: *mut u8,
     );
     fn xp_keyboard_text_lock(activity: *mut c_void, acquire: u8);
+    #[cfg(any(
+        not(target_os = "none"),
+        not(feature = "band-only"),
+        feature = "simple-band-compare"
+    ))]
     fn xp_keyboard_chrome(
         activity: *mut c_void,
         command: *const Command,
@@ -60,18 +71,69 @@ unsafe fn chrome(
     title: &[u8],
 ) {
     use xp_core::i18n::ids::{STR_BACK, STR_DIR_LEFT, STR_DIR_RIGHT, STR_SELECT};
+    #[cfg(any(
+        not(target_os = "none"),
+        not(feature = "band-only"),
+        feature = "simple-band-compare"
+    ))]
     let title = abi::Text::from_terminated(title);
+    #[cfg(not(any(
+        not(target_os = "none"),
+        not(feature = "band-only"),
+        feature = "simple-band-compare"
+    )))]
+    let _ = (activity, clip, title);
     // The band owner captures the header before drawing the keys.
     #[cfg(not(any(test, feature = "app-test", feature = "band-only")))]
     if command.resource == 1 {
-        return unsafe { super::header::reader(command.rect, title, false) };
+        return super::header::reader(command.rect, title, false);
+    }
+    #[cfg(all(
+        feature = "display-uc8253",
+        target_os = "none",
+        not(feature = "simple-band-compare")
+    ))]
+    if command.resource == 3 {
+        let (mut kind, mut edge) = (0, false);
+        let width = xp_keyboard_sides(&mut kind, &mut edge);
+        // SAFETY: live and copied leaves hold the renderer scope through this call.
+        return crate::text_run::Run::paint_sides(
+            paint::small_font(),
+            kind,
+            width,
+            edge,
+            |native| (super::text_paint::XP_APP_TEXT_FACTS.plan)(native),
+        );
     }
     if command.resource != 2 {
-        return unsafe { xp_keyboard_chrome(activity, command, clip, title, core::ptr::null()) };
+        #[cfg(not(any(
+            not(target_os = "none"),
+            not(feature = "band-only"),
+            feature = "simple-band-compare"
+        )))]
+        return;
+        #[cfg(any(
+            not(target_os = "none"),
+            not(feature = "band-only"),
+            feature = "simple-band-compare"
+        ))]
+        return xp_keyboard_chrome(activity, command, clip, title, core::ptr::null());
     }
-    let labels = [STR_BACK, STR_SELECT, STR_DIR_LEFT, STR_DIR_RIGHT]
-        .map(|id| unsafe { resources.translate(id) });
-    unsafe { xp_keyboard_chrome(activity, command, clip, title, labels.as_ptr()) }
+    let labels =
+        [STR_BACK, STR_SELECT, STR_DIR_LEFT, STR_DIR_RIGHT].map(|id| resources.translate(id));
+    #[cfg(not(any(
+        not(target_os = "none"),
+        not(feature = "band-only"),
+        feature = "simple-band-compare"
+    )))]
+    // SAFETY: both live and replay leaves borrow the active renderer and its clip.
+    super::hints::paint(resources, &labels, None);
+    #[cfg(any(
+        not(target_os = "none"),
+        not(feature = "band-only"),
+        feature = "simple-band-compare"
+    ))]
+    xp_keyboard_chrome(activity, command, clip, title, labels.as_ptr());
 }
 // Live layout and image replay both borrow the current registry for each measurement.
 // The view passes readable byte spans, including prefixes without a terminator.
@@ -262,7 +324,10 @@ unsafe impl Host for NativeHost {
             command: *const Command,
             clip: Rect,
         ) {
-            unsafe { &mut *context.cast::<R>() }.paint(unsafe { &*command }, clip);
+            // SAFETY: bindings lends this exclusive resource and the scene lends
+            // its current command for the same synchronous callback.
+            let (resources, command) = unsafe { (&mut *context.cast::<R>(), &*command) };
+            resources.paint(command, clip);
         }
         fn bindings<R: Resources>(resources: &mut R) -> Paint {
             Paint {

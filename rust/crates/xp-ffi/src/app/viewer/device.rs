@@ -98,12 +98,6 @@ mod physical {
         crate::page_render::direct::xp_native_render_target(page.as_mut_ptr());
         page.assume_init().glyphs
     }
-    pub(super) unsafe fn raster(page: Raw, target: &GlyphTarget) -> bool {
-        page::logical(page, target)
-    }
-    pub(super) unsafe fn release(page: Raw) {
-        page::release(page)
-    }
 }
 #[cfg(not(feature = "band-only"))]
 mod buffered;

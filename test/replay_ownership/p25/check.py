@@ -35,12 +35,10 @@ WORLD = (
         f"            pub const {name}: u16 = {i + 1};\n" for i, name in enumerate(
             ("STR_CRASH_TITLE", "STR_BACK", "STR_SELECT", "STR_DIR_UP", "STR_DIR_DOWN", "STR_DELETE_ITEM_CONFIRM",
              "STR_CANCEL", "STR_CONFIRM"))) + "        }\n    }\n"),
-    ("pub mod scene;\n}", "pub mod scene;\n    pub mod utility {\n        pub const TITLE: u32 = 1;\n"
-     "        pub const FOOTER: u32 = 9;\n    }\n    include!(\"keys.rs\");\n}"),
+    ("pub mod scene;\n", "pub mod scene;\n    pub mod utility {\n        pub const TITLE: u32 = 1;\n"
+     "        pub const FOOTER: u32 = 9;\n    }\n    include!(\"keys.rs\");\n"),
     ("    pub struct App {\n", "    include!(\"world.rs\");\n    pub struct App {\n        pub navigation: Navigation,\n"),
     ("    pub mod abi {\n", "    pub mod abi {\n        pub use super::Resources;\n"),
-    ("            pub unsafe fn text(&self)", "            pub fn from_terminated(bytes: &[u8]) -> Self {\n"
-     "                Self::from_bytes(&bytes[..bytes.len() - 1])\n            }\n            pub unsafe fn text(&self)"),
     ("    pub mod hints {\n", "    pub mod hints {\n        pub unsafe fn paint(r: &crate::app::Resources, labels: &[crate::app::abi::Text],\n"
      "                clip: Option<crate::xp_ui::scene::Rect>) {\n            assert!(clip.is_some());\n"
      "            paint_ordered(r, labels, None, false)\n        }\n"),

@@ -260,9 +260,20 @@ Rust panics call C `abort()` to enter the existing ESP-IDF panic path.
 
 See [image and memory checks](../../.agents/rules/hardware-resources.md).
 Compare the linked firmware using matching paths and profiles.
-[The size tool](../../scripts/rust_size.py) counts symbol aliases once.
+Use the [image comparison](../../scripts/gate.md#attribute-image-size) to
+separate changes in functions and data from call distances and padding.
+[The symbol inventory](../../scripts/rust_size.py) counts symbol aliases once.
 A small Rust entry point can move cost into shared callees or C++ adapters.
 Archive size includes exports that the linker may drop.
+
+For a Rust-only trial, first build `pio run -e gh_release -j 6` and save
+its ELF, map and image outside the build directory. After editing Rust,
+run `python3 scripts/relink_rust.py` in the same checkout. It runs the
+project's Cargo build and unwind filtering, then repeats the link and
+image actions in place. PlatformIO still scans libraries. The trial reuses
+native objects without rebuilding them and skips the port gate. Use
+a full build if headers, translation keys, native inputs, flags, SDK or
+tools change, and for the integration budget.
 
 Keep internal records naturally aligned. Read packed input through the
 unaligned-copy boundary and check wire sizes and offsets. Inspect repeated

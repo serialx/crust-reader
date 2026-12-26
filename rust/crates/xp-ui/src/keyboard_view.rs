@@ -31,6 +31,37 @@ pub struct Layout {
     pub language: u8,
     pub strings: [u16; 18],
 }
+impl Layout {
+    /// Finish the sampled theme metrics before borrowing them for layout and replay.
+    pub fn configure(&mut self, rounded: bool) {
+        use xp_core::i18n::ids::*;
+        if rounded {
+            self.field_normal = 2;
+            self.field_cursor = 3;
+            self.field_end = -1;
+        }
+        self.strings = [
+            STR_OK_BUTTON,
+            STR_KEY_MODE_ABC,
+            STR_KEY_MODE_SYMBOLS,
+            STR_KB_TIPS,
+            STR_KB_HINT_TOGGLE_HIDE_PASSWORD,
+            STR_KB_HINT_TOGGLE_SHOW_PASSWORD,
+            STR_KB_HINT_RETURN_CURSOR,
+            STR_KB_HINT_MOVE_CURSOR,
+            STR_KB_HINT_HIDE_PASSWORD,
+            STR_KB_HINT_SHOW_PASSWORD,
+            STR_KB_HINT_EDIT_ENTRY,
+            STR_KB_HINT_RETURN_KEYBOARD,
+            STR_KB_HINT_EXIT_URL_MODE,
+            STR_KB_HINT_CLEAR_TEXT,
+            STR_KB_HINT_SECONDARY_CHAR,
+            STR_KB_HINT_LOWER_SECONDARY,
+            STR_KB_HINT_UPPER_SECONDARY,
+            STR_KB_HINT_URL_SNIPPETS,
+        ];
+    }
+}
 #[repr(C)]
 pub struct Metrics {
     pub context: *mut c_void,

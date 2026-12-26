@@ -664,3 +664,60 @@ TEST(ReleaseJsonParser, LongestCrustAssetRequiresExactName) {
     EXPECT_EQ(p.foundFirmware(), !*suffix);
   }
 }
+
+#define ReleaseJsonParser LegacyRelease
+#include "legacy/ReleaseJsonParser.cpp"
+#undef ReleaseJsonParser
+
+namespace {
+template <class Parser>
+auto snapshot(const Parser& p) {
+  return std::make_tuple(p.foundTag(), p.foundFirmware(), std::string(p.getTagName()), std::string(p.getFirmwareUrl()),
+                         p.getFirmwareSize());
+}
+
+TEST(ReleaseComparison, Streaming) {
+  ReleaseJsonParser actual;
+  LegacyRelease original;
+  static_assert(sizeof(actual) <= sizeof(original));
+  auto check = [&](const std::string& data, size_t step) {
+    actual.reset();
+    original.reset();
+    for (size_t i = 0; i < data.size(); i += step) {
+      const size_t n = std::min(step, data.size() - i);
+      actual.feed(data.data() + i, n);
+      original.feed(data.data() + i, n);
+      ASSERT_EQ(snapshot(actual), snapshot(original)) << "prefix " << i + n;
+    }
+  };
+  check(kRealisticPretty, 1);
+  check(kRealisticMinified, 1);
+  const std::string asset = R"({"name":"firmware.bin","size":19,"browser_download_url":"first"})";
+  for (const auto* value : {"null", "false", "[]", "{}", "true", "-1", "1e3", "999999999999999999999999",
+                            R"("a\u0000b")", R"("firmware.bin")", R"("\ud83d\ude00")"}) {
+    const std::string v(value);
+    check("{\"tag_name\":" + v + ",\"assets\":[" + asset + ",{\"size\":" + v + ",\"name\":" + v +
+              ",\"browser_download_url\":" + v + "}]}",
+          1);
+    check("{\"assets\":" + v + "}", 1);
+  }
+  std::string many = "{\"assets\":[";
+  for (int i = 0; i < 10000; ++i) many += asset + ",";
+  check(many + R"({"name":"firmware.bin","size":42}]})", 97);
+  check("[" + many + "{}]}]", 511);
+  for (int n : {0, 31, 32, 47, 48, 511, 512, 2047, 2048, 8192}) {
+    std::string s(n, 'z');
+    actual.setFirmwareAssetName(s.c_str());
+    original.setFirmwareAssetName(s.c_str());
+    check("{\"tag_name\":\"" + s + "\",\"assets\":[{\"name\":\"" + s + "\",\"browser_download_url\":\"" + s + "\"}]}",
+          23);
+  }
+  actual.setFirmwareAssetName("mismatch.bin");
+  original.setFirmwareAssetName("firmware.bin");
+  actual.reset();
+  original.reset();
+  actual.feed(kRealisticPretty, strlen(kRealisticPretty));
+  original.feed(kRealisticPretty, strlen(kRealisticPretty));
+  EXPECT_NE(snapshot(actual), snapshot(original));
+}
+}  // namespace

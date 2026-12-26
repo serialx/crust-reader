@@ -24,19 +24,38 @@ UpdateCanvas::ResourceLock::ResourceLock(UpdateCanvas& owner) : mutex(owner.reso
 }
 UpdateCanvas::ResourceLock::~ResourceLock() { xSemaphoreGiveRecursive(mutex); }
 UpdateCanvas::~UpdateCanvas() { vSemaphoreDelete(resourceMutex); }
-XpUiRect UpdateCanvas::progressRegion(const XpUiScene& scene, int lineHeight) {
-  const bool font = painting.kind == XP_UI_UPDATE_FONTS;
+
+// Plain measurements shared by recorded and buffered update scenes.
+// Keep in step with updates/progress.rs. The renderer owns all metric sources.
+struct UpdateProgress {
+  XpUiRect bar;
+  int32_t lineHeight, spacing;
+  int16_t width, height;
+  uint8_t kind;
+  bool found, a4;
+};
+static_assert(sizeof(UpdateProgress) == 24);
+static_assert(BaseTheme::PROGRESS_LABEL_GAP == 15);
+
+static UpdateProgress progressMetrics(const UpdateCanvas& canvas, const XpUiScene& scene, int lineHeight) {
+  UpdateProgress result{};
+#if FREEINK_DEVICE_EEGO_A4
+  result.a4 = true;
+#endif
   for (unsigned i = 0; i < scene.command_count; ++i) {
     const auto& c = scene.commands[i];
     if (c.resource != 0x80000003u) continue;
     const auto& m = UITheme::getInstance().getMetrics();
-    int h = renderer.getScreenHeight() - c.rect.y;
-    if (painting.kind != XP_UI_UPDATE_OTA)
-      h = c.rect.h + lineHeight + (font ? BaseTheme::PROGRESS_LABEL_GAP : 2 * m.verticalSpacing);
-    return {0, c.rect.y, int16_t(renderer.getScreenWidth()), int16_t(h)};
+    result.bar = c.rect;
+    result.lineHeight = lineHeight;
+    result.spacing = m.verticalSpacing;
+    result.height = canvas.renderer.getScreenHeight();
+    result.width = canvas.renderer.getScreenWidth();
+    result.kind = canvas.painting.kind;
+    result.found = true;
+    break;
   }
-
-  return {};
+  return result;
 }
 void UpdateCanvas::forget() {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
@@ -547,16 +566,18 @@ void xp_update_chrome(const UpdateCanvas* c, int32_t kind, const char** out) {
   out[5] = hints.btn4;
 }
 // The rows of a recorded list that change with its progress.
-XpUiRect xp_update_progress(UpdateCanvas* c, const XpUiScene* scene, int32_t lineHeight) {
+UpdateProgress xp_update_progress(UpdateCanvas* c, const XpUiScene* scene, int32_t lineHeight) {
   for (unsigned i = 0; i < scene->command_count; ++i) {
     const auto& command = scene->commands[i];
     if (command.resource == 0x80000003u) BaseTheme::logProgressBar(command.font, 100);
   }
-  return c->painting.kind == XP_UI_UPDATE_CACHE ? XpUiRect{} : c->progressRegion(*scene, lineHeight);
+  return c->painting.kind == XP_UI_UPDATE_CACHE ? UpdateProgress{} : progressMetrics(*c, *scene, lineHeight);
 }
 #endif
 #if !FREEINK_BAND_ONLY
-XpUiRect xp_update_region(const UpdateCanvas* c) { return c->region; }
+UpdateProgress xp_update_region(const UpdateCanvas* c, const XpUiScene* scene) {
+  return progressMetrics(*c, *scene, renderer.getLineHeight(UI_10_FONT_ID));
+}
 static bool drawProgressWindow(XpUiScene scene, const XpUiPaint& paint, XpUiRect region) {
   if (!region.h) return renderer.drawUiScene(scene, &paint);
   // Clear bypasses clipping, so replace the full-plane clear with a bounded fill.
@@ -572,28 +593,10 @@ static bool drawProgressWindow(XpUiScene scene, const XpUiPaint& paint, XpUiRect
   return ok;
 }
 
-uint8_t xp_update_buffered(UpdateCanvas* c, XpUiScene* view) {
-  auto& scene = *view;
-  const auto& painting = c->painting;
-  auto& region = c->region;
+uint8_t xp_update_buffered(UpdateCanvas* c, const XpUiScene* view, XpUiRect region) {
+  const auto& scene = *view;
+  c->region = region;
   const auto paint = c->rustResources();
-  if (scene.refresh == XP_UI_NONE) {
-    return 2;
-  }
-  const bool font = painting.kind == XP_UI_UPDATE_FONTS;
-  const bool repeat = font ? painting.processed > 0 : painting.last_percent <= 100;
-  if (repeat) region = c->progressRegion(scene, renderer.getLineHeight(UI_10_FONT_ID));
-#if FREEINK_DEVICE_EEGO_A4
-  if (!font && painting.kind != XP_UI_UPDATE_CACHE && painting.last_percent <= 100) {
-    if (region.h && c->next.last_percent / 10 == painting.last_percent / 10) {
-      return 2;
-    }
-    if (!region.h && painting.last_percent >= 10) {
-      scene.refresh = XP_UI_FULL;
-      c->next.last_percent = 101;
-    }
-  }
-#endif
 #if FREEINK_UC8253_RESIDENT_ONLY
   if (display.usesBandPath() || !drawProgressWindow(scene, paint, region))
 #else

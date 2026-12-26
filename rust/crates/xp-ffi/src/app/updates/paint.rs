@@ -1,4 +1,6 @@
 use super::*;
+#[path = "progress.rs"]
+mod progress;
 use xp_ui::{
     ffi::{Buffer, SceneView},
     scene::Rect,
@@ -27,9 +29,9 @@ extern "C" {
     fn xp_update_row(c: Raw, i: u16, row: *mut rows::DataRow) -> u8;
     fn xp_update_reserve(c: Raw, n: u16, b: *mut Buffer) -> bool;
     #[cfg(not(feature = "band-only"))]
-    fn xp_update_region(c: Raw) -> Rect;
+    fn xp_update_region(c: Raw, scene: &SceneView) -> progress::Metrics;
     #[cfg(not(feature = "band-only"))]
-    fn xp_update_buffered(c: Raw, scene: *mut SceneView) -> u8;
+    fn xp_update_buffered(c: Raw, scene: &SceneView, region: Rect) -> u8;
 }
 fn host() -> settings::NativeHost {
     settings::NativeHost {
@@ -127,6 +129,8 @@ impl Screen {
             not(feature = "app-test")
         )))]
         let list: Option<Buffered> = None;
+        #[cfg(not(feature = "band-only"))]
+        let mut buffered_region = Rect::default();
         let status = if list.is_some() {
             1
         } else {
@@ -136,7 +140,17 @@ impl Screen {
             }
             #[cfg(not(feature = "band-only"))]
             {
-                xp_update_buffered(self.canvas, &mut scene)
+                // SAFETY: the lock pins the scene and the unpublished feedback bank.
+                // Measurement reads only the commands, theme and painting state.
+                match progress::buffered(&old, &mut scene, &mut (*next).last_percent, |scene| {
+                    xp_update_region(self.canvas, scene)
+                }) {
+                    None => 2,
+                    Some(region) => {
+                        buffered_region = region;
+                        xp_update_buffered(self.canvas, &scene, region)
+                    }
+                }
             }
         };
         xp_update_unlend(self.canvas);
@@ -154,10 +168,8 @@ impl Screen {
         #[cfg(feature = "band-only")]
         let region = list.as_ref().map_or(Rect::default(), |list| list.region);
         #[cfg(not(feature = "band-only"))]
-        let region = list
-            .as_ref()
-            .map_or_else(|| xp_update_region(self.canvas), |list| list.region);
-        if scene.refresh == 1 && region.h != 0 && (!bands || repeat_progress(&old)) {
+        let region = list.as_ref().map_or(buffered_region, |list| list.region);
+        if scene.refresh == 1 && region.h != 0 && (!bands || progress::repeat(&old)) {
             super::super::catalog::shell::update_window(region)
         } else if scene.refresh != 0 {
             (self.app.resources.refresh)(scene.refresh)
@@ -170,15 +182,5 @@ impl Screen {
         if let Some(list) = list {
             list.finish(self.canvas, name(self.kind).to_str().unwrap_or(""))
         }
-    }
-}
-
-// Seed the outside checksum even on a first paint, but only reuse a matching
-// window on subsequent progress updates.
-fn repeat_progress(state: &State) -> bool {
-    match state.kind {
-        FONTS => state.processed > 0,
-        OTA | SD => state.last_percent <= 100,
-        _ => false,
     }
 }

@@ -43,7 +43,7 @@ struct Chrome {
 extern "C" {
     fn xp_update_loan(canvas: Raw, bank: *mut Buffer, replay: bool) -> *mut Record;
     fn xp_update_chrome(canvas: Raw, kind: i32, out: *mut Chrome);
-    fn xp_update_progress(canvas: Raw, scene: &SceneView, line_height: i32) -> Rect;
+    fn xp_update_progress(canvas: Raw, scene: &SceneView, line_height: i32) -> progress::Metrics;
 }
 
 struct Leaves {
@@ -108,7 +108,8 @@ pub(super) unsafe fn install(canvas: Raw, scene: &SceneView, previous: u32) -> O
         .map_or(0, |command| command.font);
     let mut leaves = Leaves::new(canvas, kind);
     let mut list = shown_list::install(app, commands, &mut leaves, None, Window::None)?;
-    let mut region = xp_update_progress(canvas, scene, app.resources.line_height(LINE_FONT));
+    let mut region =
+        xp_update_progress(canvas, scene, app.resources.line_height(LINE_FONT)).region();
     if region.h != 0 && !list.progress(region, previous) {
         region.h = 0;
     }

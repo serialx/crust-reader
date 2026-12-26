@@ -13,6 +13,7 @@ pub mod ffi {
         pub interactions: *const Interaction,
         pub generation: u32,
         pub command_count: u16,
+        pub refresh: u8,
     }
     #[repr(C)]
     pub struct Buffer {
@@ -174,6 +175,9 @@ mod app {
         const OTA: u8 = 0;
         const SD: u8 = 1;
         const FONTS: u8 = 2;
+        const CACHE: u8 = 3;
+        #[path = "../../progress.rs"]
+        pub mod progress;
         pub struct State {
             pub kind: u8,
             pub processed: u32,
@@ -184,7 +188,7 @@ mod app {
         pub mod replay;
 
         pub fn repeats(kind: u8, processed: u32, last_percent: u32) -> bool {
-            repeat_progress(&State {
+            progress::repeat(&State {
                 kind,
                 processed,
                 last_percent,
@@ -242,10 +246,17 @@ unsafe extern "C" fn xp_update_progress(
     _: *mut Canvas,
     scene: &ffi::SceneView,
     line_height: i32,
-) -> scene::Rect {
+) -> app::updates::progress::Metrics {
     assert_eq!(line_height, 20);
     note("bar".into());
-    (*scene.commands.add(2)).rect
+    let bar = (*scene.commands.add(2)).rect;
+    app::updates::progress::Metrics {
+        bar,
+        found: true,
+        width: bar.w,
+        height: bar.y + bar.h,
+        ..Default::default()
+    }
 }
 
 unsafe extern "C" fn visit(_: *mut core::ffi::c_void, _: *mut core::ffi::c_void) {}
@@ -288,6 +299,7 @@ fn main() {
         interactions: core::ptr::null(),
         generation: 1,
         command_count: 5,
+        refresh: 1,
     };
     let raw = (&raw mut canvas).cast::<core::ffi::c_void>();
     let words = unsafe { (&raw const (*raw.cast::<Canvas>()).words).cast::<core::ffi::c_void>() };

@@ -71,7 +71,6 @@ struct UpdateCanvas {
   char percentText[16]{};
   void forget();
   XpUiRect region{};
-  XpUiRect progressRegion(const XpUiScene&, int lineHeight);
   void layout(XpUiUpdateLayout&, uint32_t);
   XpUiPaint rustResources();
   int paintedSelectedIndex() const { return next.list.selected; }

@@ -1935,6 +1935,7 @@
         "rust/crates/xp-ffi/src/json/window.rs",
         "rust/crates/xp-ffi/src/app/updates/model.rs",
         "rust/crates/xp-ffi/src/app/updates/paint.rs",
+        "rust/crates/xp-ffi/src/app/updates/progress.rs",
         "rust/crates/xp-ffi/src/app/updates/replay.rs",
         "rust/crates/xp-ffi/src/ota.rs",
         "rust/crates/xp-ffi/src/ui_updates.rs",

@@ -24,7 +24,7 @@ use core::{
     ptr,
     sync::atomic::{AtomicBool, Ordering},
 };
-use physical::{Facts, XP_SECTION_PHYSICAL as IO};
+use physical::Facts;
 use xp_core::i18n::ids::*;
 use xp_ui::{
     model::Input,
@@ -370,5 +370,5 @@ pub(in crate::app) unsafe fn restore_ui_font(app: &App) {
 }
 
 pub(in crate::app) fn disconnect_update() -> bool {
-    unsafe { (IO.disconnect)() }
+    physical::disconnect()
 }

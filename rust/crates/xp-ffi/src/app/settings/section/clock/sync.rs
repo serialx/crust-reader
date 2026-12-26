@@ -35,7 +35,7 @@ impl Clock {
 
     pub(super) fn disconnect(&self) {
         unsafe {
-            if !(IO.disconnect)() {
+            if !physical::disconnect() {
                 return;
             }
             (self.app.runtime.delay_ms)(30);
@@ -43,7 +43,7 @@ impl Clock {
             if (app::epub::manual_sync::XP_READER_SYNC.prepare_home)() {
                 let r = self.app.resources;
                 r.popup_draw(r.translate(STR_LOADING_POPUP));
-                (IO.restart)();
+                physical::xp_settings_restart();
             }
         }
     }

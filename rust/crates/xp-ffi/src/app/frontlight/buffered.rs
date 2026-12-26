@@ -1,8 +1,12 @@
-use super::{abi, ffi, utility::*, App, Command, XP_FRONTLIGHT_PANEL};
+use super::{abi, ffi, utility::*, App, Command};
 use crate::app::{header, icons, scene};
 use core::ffi::c_void;
 use xp_core::{glyph::GlyphTarget, i18n::ids};
 use xp_ui::scene::Rect;
+
+extern "C" {
+    static XP_PANEL_ICONS: [*const u8; 8];
+}
 
 struct Frame<'a> {
     resources: &'a abi::Resources,
@@ -32,7 +36,7 @@ unsafe extern "C" fn resource(
     let text = match c.resource {
         BATTERY => return header::home(c.rect, None),
         SUN..=BLUETOOTH_OFF => {
-            let bits = XP_FRONTLIGHT_PANEL.icons[(c.resource - SUN) as usize];
+            let bits = XP_PANEL_ICONS[(c.resource - SUN) as usize];
             let size = if c.resource == ORIENTATION_ICON {
                 24
             } else {

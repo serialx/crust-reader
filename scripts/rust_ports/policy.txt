@@ -111,9 +111,32 @@ import XP_OPDS_HTTP # One caller-owned HTTP client block: init lends the existin
 import XP_OPDS_STORES # Lock and lend OPDS token and passphrase rows, edit them in place, HAL exists/read/write and log lines. No callback into Rust.
 import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffer, mutex and diagnostics. No callback into Rust.
 import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
-import XP_FRONTLIGHT_PANEL # Borrow live settings fields and static masks, sample capabilities, set warmth, promote refresh and log. No callback into Rust.
+import xp_panel_toggle # Read the slide switch capability.
+import xp_panel_brightness # Read brightness.
+import xp_panel_warmth # Read warmth.
+import xp_panel_has_warmth # Read the color temperature capability.
+import xp_panel_has_touch # Read mapped touch capability.
+import xp_panel_orientation # Sample the renderer orientation.
+import xp_panel_set_warmth # Write the clamped warmth once.
+import xp_panel_promote # Promote the next parent refresh to full.
+import xp_panel_log # Log panel entry and exit.
 import XP_KO_STORAGE # Borrow credential fields, apply validated edits, lock and lend the existing file sink until end. No Rust targets.
-import XP_SECTION_PHYSICAL # Sample fonts, buttons and theme metrics, read plugin directories, update UI font bookkeeping, disconnect Wi-Fi and prepare restart. No Rust targets.
+import xp_settings_facts # Sample font IDs, buttons, theme and calibration labels.
+import xp_settings_active_font # Borrow the active font name under the render lock.
+import xp_settings_font_bound # Notify the native font system of a completed bind.
+import xp_settings_wifi_active # Read the current radio mode.
+import xp_settings_disconnect # Disconnect without turning off the radio.
+import xp_settings_prepare_restart # Prepare the return to Settings.
+import xp_settings_restart # Finish the prepared silent restart.
+import xp_settings_calibrate # Run EEGO VCOM calibration and native diagnostics.
+import xp_settings_option # Borrow the selected label while the widget is alive.
+import xp_settings_clear # Clear the EEGO screen before calibration.
+import xp_settings_finish_scan # Turn the plugin scan into its native entry vector.
+import xp_settings_plugin # Read marker flags and quarantine for one entry.
+import xp_settings_keep # Move a retained entry within the native vector.
+import xp_settings_subscriptions # Borrow the native subscriber table during a refresh.
+import xp_settings_release_plugins # Release the refresh context after the scan.
+callback xp_settings_subscriptions # C++ writes its own manifest operations, with no Rust callback.
 import XP_SETTINGS_STORAGE # Lock the store, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import xp_settings_record # Address of the first field of the live settings. No callbacks.
 import xp_settings_board # Sample the build flags and hardware facts of the settings table. No callbacks.

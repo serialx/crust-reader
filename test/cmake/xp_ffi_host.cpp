@@ -209,24 +209,16 @@ extern "C" __attribute__((weak)) const XpReaderIcons XP_READER_ICONS = {
 // Translation archives link the buffered panel, but must never drive hardware.
 extern "C" __attribute__((weak)) const void* const XP_XTC_PHYSICAL[8] = {};
 extern "C" __attribute__((weak)) const void* const XP_STARTUP[8] = {};
-struct HostFrontlightPanel {
-  void (*fields)(void*);
-  uint8_t (*brightness)();
-  uint8_t (*warmth)();
-  bool (*hasWarmth)();
-  bool (*hasTouch)();
-  uint8_t (*orientation)();
-  void (*setWarmth)(uint8_t);
-  void (*promote)();
-  void (*log)(bool);
-  const uint8_t* icons[8];
-};
-extern "C" __attribute__((weak))
-const HostFrontlightPanel XP_FRONTLIGHT_PANEL = {[](void*) { std::abort(); },       []() -> uint8_t { std::abort(); },
-                                                 []() -> uint8_t { std::abort(); }, []() -> bool { std::abort(); },
-                                                 []() -> bool { std::abort(); },    []() -> uint8_t { std::abort(); },
-                                                 [](uint8_t) { std::abort(); },     [] { std::abort(); },
-                                                 [](bool) { std::abort(); },        {}};
+extern "C" __attribute__((weak)) bool xp_panel_toggle() { std::abort(); }
+extern "C" __attribute__((weak)) uint8_t xp_panel_brightness() { std::abort(); }
+extern "C" __attribute__((weak)) uint8_t xp_panel_warmth() { std::abort(); }
+extern "C" __attribute__((weak)) bool xp_panel_has_warmth() { std::abort(); }
+extern "C" __attribute__((weak)) bool xp_panel_has_touch() { std::abort(); }
+extern "C" __attribute__((weak)) uint8_t xp_panel_orientation() { std::abort(); }
+extern "C" __attribute__((weak)) void xp_panel_set_warmth(uint8_t value) { std::abort(); }
+extern "C" __attribute__((weak)) void xp_panel_promote() { std::abort(); }
+extern "C" __attribute__((weak)) void xp_panel_log(bool entering) { std::abort(); }
+extern "C" __attribute__((weak)) const uint8_t* const XP_PANEL_ICONS[8] = {};
 
 // Production archives used by the translation oracle have no live option widget.
 struct HostOptionAccess {
@@ -256,7 +248,23 @@ __attribute__((weak)) XpAboutHardware xp_settings_hardware() { std::abort(); }
 __attribute__((weak)) bool xp_settings_sd_usage(uint64_t*, uint64_t*) { std::abort(); }
 #include <xp_viewer_physical.h>
 __attribute__((weak)) void xp_settings_set_timezone(const char*) { std::abort(); }
-extern "C" __attribute__((weak)) const XpSectionPhysical XP_SECTION_PHYSICAL = {};
+__attribute__((weak)) XpSectionFacts xp_settings_facts() { std::abort(); }
+__attribute__((weak)) const char* xp_settings_active_font() { std::abort(); }
+__attribute__((weak)) void xp_settings_font_bound(const char*, bool, bool) { std::abort(); }
+__attribute__((weak)) bool xp_settings_wifi_active() { std::abort(); }
+__attribute__((weak)) void xp_settings_disconnect() { std::abort(); }
+__attribute__((weak)) bool xp_settings_prepare_restart() { std::abort(); }
+__attribute__((weak)) void xp_settings_restart() { std::abort(); }
+__attribute__((weak)) bool xp_settings_calibrate() { std::abort(); }
+__attribute__((weak)) const char* xp_settings_option(void*, unsigned) { std::abort(); }
+__attribute__((weak)) void xp_settings_clear() { std::abort(); }
+__attribute__((weak)) size_t xp_settings_finish_scan(void*) { std::abort(); }
+__attribute__((weak)) bool xp_settings_plugin(void*, size_t, bool*, bool*, bool*) { std::abort(); }
+__attribute__((weak)) void xp_settings_keep(void*, size_t, size_t) { std::abort(); }
+__attribute__((weak)) XpPluginSubscriber* xp_settings_subscriptions(void*, size_t, XpPluginSubscriptionOps*) {
+  std::abort();
+}
+__attribute__((weak)) void xp_settings_release_plugins(void*) { std::abort(); }
 // Non-App host archives link the firmware factory without opening a directory.
 extern "C" __attribute__((weak)) const XpFilesPhysical XP_FILES_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpViewerPhysical XP_VIEWER_PHYSICAL = {};

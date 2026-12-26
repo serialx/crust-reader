@@ -1,4 +1,4 @@
-//! Synchronous loans from XP_SECTION_PHYSICAL.
+//! Physical services used during one Settings visit.
 use super::*;
 use crate::plugin;
 
@@ -21,73 +21,95 @@ pub(super) struct Facts {
 }
 
 type Raw = *mut c_void;
-#[repr(C)]
-pub(super) struct Physical {
-    facts: unsafe extern "C" fn(*mut Facts),
-    pub number: unsafe extern "C" fn(*mut c_char, *const c_char, u32),
-    pub active_font: unsafe extern "C" fn() -> *const c_char,
-    pub font_bound: unsafe extern "C" fn(*const c_char, bool, bool),
-    pub disconnect: unsafe extern "C" fn() -> bool,
-    pub prepare_restart: unsafe extern "C" fn() -> bool,
-    pub restart: unsafe extern "C" fn(),
-    pub calibrate: unsafe extern "C" fn() -> bool,
-    pub option: unsafe extern "C" fn(Raw, u32) -> *const c_char,
-    pub clear: unsafe extern "C" fn(),
-    scan: unsafe extern "C" fn(Raw, *const plugin::Roots, *mut plugin::Locations),
-    finish_scan: unsafe extern "C" fn(Raw) -> usize,
-    plugin: unsafe extern "C" fn(Raw, usize, *mut bool, *mut bool, *mut bool) -> bool,
-    keep: unsafe extern "C" fn(Raw, usize, usize),
-    subscriptions:
-        unsafe extern "C" fn(Raw, usize, *mut plugin::Subscriptions) -> *mut plugin::Subscriber,
-    release_plugins: unsafe extern "C" fn(Raw),
-}
-extern "C" {
-    pub(super) static XP_SECTION_PHYSICAL: Physical;
+unsafe extern "C" {
+    safe fn xp_settings_facts() -> Facts;
+    fn xp_settings_active_font() -> *const c_char;
+    fn xp_settings_font_bound(name: *const c_char, ok: bool, vector: bool);
+    safe fn xp_settings_wifi_active() -> bool;
+    safe fn xp_settings_disconnect();
+    pub(super) safe fn xp_settings_prepare_restart() -> bool;
+    pub(super) safe fn xp_settings_restart();
+    pub(super) safe fn xp_settings_calibrate() -> bool;
+    fn xp_settings_option(popup: Raw, index: u32) -> *const c_char;
+    pub(super) safe fn xp_settings_clear();
+    fn xp_settings_finish_scan(storage: Raw) -> usize;
+    fn xp_settings_plugin(
+        storage: Raw,
+        i: usize,
+        js: *mut bool,
+        device: *mut bool,
+        manifest: *mut bool,
+    ) -> bool;
+    fn xp_settings_keep(storage: Raw, to: usize, from: usize);
+    fn xp_settings_subscriptions(
+        storage: Raw,
+        kept: usize,
+        ops: *mut plugin::Subscriptions,
+    ) -> *mut plugin::Subscriber;
+    fn xp_settings_release_plugins(storage: Raw);
 }
 
-// A language child may have changed the layout, so nothing keeps this.
-#[inline(never)]
 pub(super) fn facts() -> Facts {
-    let mut facts = MaybeUninit::uninit();
-    unsafe {
-        (XP_SECTION_PHYSICAL.facts)(facts.as_mut_ptr());
-        facts.assume_init()
+    xp_settings_facts()
+}
+
+pub(super) fn disconnect() -> bool {
+    if !xp_settings_wifi_active() {
+        return false;
+    }
+    xp_settings_disconnect();
+    true
+}
+
+// The caller holds RenderLock and ends the borrow before binding another font.
+pub(super) fn active_font(_guard: &app::RenderGuard) -> &CStr {
+    // SAFETY: activeUiFontName always returns a terminated name under the lock.
+    unsafe { CStr::from_ptr(xp_settings_active_font()) }
+}
+
+pub(super) fn font_bound(name: &CStr, ok: bool, vector: bool) {
+    // SAFETY: uiFontBound copies the name before returning.
+    unsafe { xp_settings_font_bound(name.as_ptr(), ok, vector) }
+}
+
+// The caller is in the selection callback of this live popup.
+pub(super) fn option(editor: &Editor, index: u32) -> &CStr {
+    // SAFETY: the editor owns the popup. The selected label is terminated
+    // and stays alive through the selection callback.
+    unsafe { CStr::from_ptr(xp_settings_option(editor.popup, index)) }
+}
+
+struct Refresh(Raw);
+impl Drop for Refresh {
+    fn drop(&mut self) {
+        // SAFETY: this guard is created only after the final placement construction.
+        unsafe { xp_settings_release_plugins(self.0) }
     }
 }
 
-// Reuse the native directory and manifest services, in the same order as
-// scanPlugins and refreshSubscriptions. Each phase destroys its previous loan.
 #[inline(never)]
-pub(super) unsafe fn subscriptions(enabled: bool) {
-    let p = &XP_SECTION_PHYSICAL;
+pub(super) fn subscriptions(enabled: bool) {
     let mut storage = MaybeUninit::<[usize; 96]>::uninit();
+    crate::settings::table::scan_plugins(&mut storage, enabled, false);
     let raw = storage.as_mut_ptr().cast();
-    let mut ops = MaybeUninit::uninit();
-    (p.scan)(
-        raw,
-        if enabled {
-            &plugin::xp_plugin_roots
-        } else {
-            ptr::null()
-        },
-        ops.as_mut_ptr(),
-    );
-    if enabled {
-        plugin::xp_plugin_scan(ops.as_ptr(), false);
-    }
-    let mut kept = 0;
-    for i in 0..(p.finish_scan)(raw) {
-        let (mut js, mut device, mut manifest) = (false, false, false);
-        let quarantined = (p.plugin)(raw, i, &mut js, &mut device, &mut manifest);
-        if plugin::xp_plugin_discoverable(quarantined, js, device, manifest) {
-            if kept != i {
-                (p.keep)(raw, kept, i);
+    // SAFETY: finishScan replaces the scan in place by its entry vector.
+    // Every move is to a lower index. prepareSubscriptions consumes it and
+    // constructs the refresh context in the same storage until the guard drops.
+    unsafe {
+        let mut kept = 0;
+        for i in 0..xp_settings_finish_scan(raw) {
+            let (mut js, mut device, mut manifest) = (false, false, false);
+            let quarantined = xp_settings_plugin(raw, i, &mut js, &mut device, &mut manifest);
+            if plugin::xp_plugin_discoverable(quarantined, js, device, manifest) {
+                if kept != i {
+                    xp_settings_keep(raw, kept, i);
+                }
+                kept += 1;
             }
-            kept += 1;
         }
+        let mut ops = MaybeUninit::uninit();
+        let table = xp_settings_subscriptions(raw, kept, ops.as_mut_ptr());
+        let _guard = Refresh(raw);
+        plugin::subscriptions(table.cast(), ops.as_ptr());
     }
-    let mut ops = MaybeUninit::uninit();
-    let table = (p.subscriptions)(raw, kept, ops.as_mut_ptr());
-    plugin::xp_plugin_subscriptions(table.cast(), ops.as_ptr());
-    (p.release_plugins)(raw);
 }

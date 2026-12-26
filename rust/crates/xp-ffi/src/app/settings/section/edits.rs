@@ -42,7 +42,7 @@ impl Edits for Store<'_> {
         }
     }
     fn subscriptions(&mut self) {
-        unsafe { physical::subscriptions(record().get(at::pluginsEnabled) != 0) }
+        physical::subscriptions(record().get(at::pluginsEnabled) != 0)
     }
     fn dictionary(&mut self, name: &[u8]) {
         unsafe { copy(text(at::dictionaryName), name) }
@@ -80,7 +80,7 @@ impl Edits for Store<'_> {
             let saved = text(at::uiFontFamilyName);
             {
                 let _guard = self.0.app.render_lock();
-                let previous = CStr::from_ptr((IO.active_font)()).to_bytes();
+                let previous = physical::active_font(&_guard).to_bytes();
                 if family == previous && CStr::from_ptr(saved).to_bytes() == family {
                     return FontResult::Unchanged;
                 }
@@ -110,15 +110,15 @@ impl Edits for Store<'_> {
     }
     fn network_returned(&mut self) {
         unsafe {
-            if !(IO.disconnect)() {
+            if !physical::disconnect() {
                 return;
             }
             (self.0.app.runtime.delay_ms)(30);
             let _guard = self.0.app.render_lock();
-            if (IO.prepare_restart)() {
+            if physical::xp_settings_prepare_restart() {
                 let r = self.0.app.resources;
                 r.popup_draw(r.translate(STR_LOADING_POPUP));
-                (IO.restart)();
+                physical::xp_settings_restart();
             }
         }
     }
@@ -239,11 +239,11 @@ impl Editor {
         if self.calibration.replace(false) {
             if i == 1 {
                 let _guard = self.app.render_lock();
-                (IO.clear)();
+                physical::xp_settings_clear();
                 let r = self.app.resources;
                 let [title, _, measuring] = physical::facts().calibration;
                 r.popup_draw(r.translate(measuring));
-                let done = if (IO.calibrate)() {
+                let done = if physical::xp_settings_calibrate() {
                     STR_DONE
                 } else {
                     STR_ERROR_GENERAL_FAILURE
@@ -256,7 +256,7 @@ impl Editor {
         }
         // The widget keeps its copied text through selection. A replacement
         // error popup is allowed only after the font binder releases the name.
-        let name = CStr::from_ptr((IO.option)(self.popup, i as u32));
+        let name = physical::option(self, i as u32);
         (*self.visit.get()).confirm(Some(i as usize), Some(name.to_bytes()), &mut Store(self));
     }
 }
@@ -269,6 +269,6 @@ pub(super) unsafe fn bind_ui(app: &App, fonts: &[i32; 3], name: *const c_char) -
         && catalog::catalog(owner)
             .find(CStr::from_ptr(name))
             .is_some_and(|f| f.vector);
-    (IO.font_bound)(name, ok, vector);
+    physical::font_bound(CStr::from_ptr(name), ok, vector);
     ok
 }

@@ -69,7 +69,7 @@ int main() {
 ''')
 
     def test_panel_leaves_borrow_live_settings(self):
-        source = (ROOT / 'src/activities/util/FrontlightPanelActivity.cpp').read_text()
+        source = (ROOT / 'test/settings_port/legacy/FrontlightPanelActivity.cpp.txt').read_text()
         self.compile_run(r'''
 #define FREEINK_BAND_ONLY 1
 #define LOG_DBG(...) ((void)0)

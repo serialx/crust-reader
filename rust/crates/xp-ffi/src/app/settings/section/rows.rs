@@ -25,7 +25,7 @@ pub(super) struct Paint {
     #[cfg(feature = "display-uc8253")]
     pub preview: Vec<app::status_preview::Preview>,
     pub rows: Vec<list::DataRow>,
-    number: [c_char; 32],
+    number: [u8; 32],
     ui_font: [c_char; 128],
 }
 
@@ -272,12 +272,16 @@ impl Bank {
                                 tr(STR_SLEEP_NEVER)
                             } else {
                                 let format = if sleep {
-                                    tr(STR_SLEEP_TIMER_VALUE_FORMAT)
+                                    host.translate(STR_SLEEP_TIMER_VALUE_FORMAT)
                                 } else {
-                                    c"%u".as_ptr()
+                                    c"%u"
                                 };
-                                (IO.number)(paint.number.as_mut_ptr(), format, value.into());
-                                paint.number.as_ptr()
+                                xp_ui::utility::owner::format_number(
+                                    &mut paint.number,
+                                    format.to_bytes(),
+                                    i32::from(value),
+                                );
+                                paint.number.as_ptr().cast()
                             }
                         }
                         _ => setting

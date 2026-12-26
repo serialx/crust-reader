@@ -50,7 +50,7 @@ def main():
                 ("src/activities/Activity.cpp", "void Activity::finish("),
                 ("src/activities/ActivityManager.cpp", "void ActivityManager::popActivity("),
                 ("test/ui_utility/native_oracle/UtilityActivity.cpp.txt", "void UtilityActivity::applyUtilityEffect("),
-                ("src/activities/util/FrontlightPanelActivity.cpp", "void promotePanelRefresh("),
+                ("src/activities/util/FrontlightPanelActivity.cpp", "void xp_panel_promote("),
             )
         ))
 

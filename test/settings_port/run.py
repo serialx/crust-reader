@@ -34,10 +34,45 @@ def run(out, name, *args, data=b''):
     return subprocess.check_output([exe], input=data)
 
 
+def leaves(out, cxx, rust):
+    import json
+    src = ROOT / 'src/activities'
+    app = ROOT / 'rust/crates/xp-ffi/src/app'
+    new = (src / 'util/FrontlightPanelActivity.cpp').read_text()
+    settings = (src / 'settings/SettingsActivity.cpp').read_text()
+    old = (OLD / 'FrontlightPanelActivity.cpp.txt').read_text()
+    section = (OLD / 'SettingsActivity.cpp.txt').read_text()
+    fmt = section[section.index('[](char* out'):section.index('    [] { return sdFontSystem')]
+    radio = section[section.index('    [] {\n      if (WiFi'):section.index('    prepareSilentRestart')]
+    (out / 'original.inc').write_text(old[old.index('namespace {'):] +
+        'auto number = ' + fmt.rstrip(',\n') + ';\nauto disconnect = ' + radio.rstrip(',\n') + ';\n')
+    (out / 'current.inc').write_text(new[new.index('extern "C" {'):] + '\nextern "C" {\n' +
+        settings[settings.index('bool xp_settings_wifi_active'):settings.index('bool xp_settings_prepare_restart')] + '}\n')
+    panel = (app / 'frontlight.rs').read_text()
+    physical = (app / 'settings/section/physical.rs').read_text()
+    numbers = (ROOT / 'rust/crates/xp-ui/src/utility/owner/labels.rs').read_text()
+    (out / 'leaves.inc').write_text(panel[panel.index('unsafe extern "C" {'):panel.index('fn sample(')] +
+        physical[physical.index('pub(super) fn disconnect'):].split('\n}', 1)[0].replace('pub(super) ', '') + '\n}\n' +
+        numbers[numbers.index('pub fn format_number'):numbers.index('fn default_text')])
+    (out / 'leaves.rs').write_bytes((HERE / 'leaves.rs').read_bytes())
+    formats = ['%u', 'x' * 30 + '%u']
+    for path in sorted((ROOT / 'lib/I18n/translations').glob('*.yaml')):
+        for line in path.read_text().splitlines():
+            if line.startswith('STR_SLEEP_TIMER_VALUE_FORMAT:'):
+                formats.append(json.loads(line.split(':', 1)[1]))
+    data = ('\n'.join(formats) + '\n').encode()
+    before = run(out, 'leaves-old', *cxx, '-DLEGACY', HERE / 'leaves.cpp', data=data)
+    obj = out / 'leaves.o'
+    subprocess.run([*cxx, '-c', HERE / 'leaves.cpp', '-o', obj], check=True)
+    after = run(out, 'leaves-new', *rust, *rustc_cxx_link_args(obj), out / 'leaves.rs', data=data)
+    check('panel and section', before, after, after.replace(b'010 ', b'001 '))
+
+
 def main(out):
     cxx = [*cxx_command(), '-std=c++20', '-O1', '-I', out, '-I', OLD,
            '-I', ROOT / 'rust/crates/xp-ffi/include']
     rust = ['rustc', '--edition=2021', '-C', 'opt-level=1']
+    leaves(out, cxx, rust)
     for name in ('HalClock.h', 'CrossPointSettings.h'):
         (out / name).touch()
     for name in ('Timezones.h', 'xp_section.h'):

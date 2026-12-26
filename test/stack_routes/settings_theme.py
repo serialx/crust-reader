@@ -8,6 +8,23 @@ import re
 from settings_rows import DELAY, NEW, DELETE, delay_paths
 
 
+def installed_tables(body, tables):
+    """Resolve the same vtable + 8 when objdump prints addi zero as mv."""
+    names = set(re.findall(r"<vtable for (\w+)\+0x8>", body))
+    # For a page-aligned address point the low twelve bits are zero.
+    # Require consecutive instructions and the store to the new object.
+    for match in re.finditer(
+        r"^([0-9a-f]+):\s+[0-9a-f]{8}\s+lui\s+a5,0x([0-9a-f]+)\n"
+        r"([0-9a-f]+):\s+00078793\s+mv\s+a5,a5\n"
+        r"([0-9a-f]+):\s+\w+\s+sw\s+a5,0\(a0\)$", body, re.M
+    ):
+        pc, page, move, store = (int(x, 16) for x in match.groups())
+        if move == pc + 4 and store == pc + 8:
+            names.update(name for name, (base, size) in tables.items()
+                         if size > 8 and base + 8 == page << 12)
+    return names
+
+
 def qualify(im, ph, render_chain, input_prefixes, logger_bytes, limits):
     phys = {r["name"]: r for r in ph["functions"]}
     assert im.digest == ph["elf_sha256"]
@@ -144,7 +161,7 @@ def qualify(im, ph, render_chain, input_prefixes, logger_bytes, limits):
                             r"(?:[^\n]+mv\s+[^\n]+\n)?[^\n]+sw\s+a5,0\(a0\)", im.blocks[setter])
         assert {int(a, 16) + int(b) for a,b in stores} == {im.tables[t][0] + 8 for t in themes}, stores
     else:
-        assert set(re.findall(r"<vtable for (\w+)\+0x8>", im.blocks[setter])) == themes
+        assert installed_tables(im.blocks[setter], im.tables) == themes
     for u in sorted(unique):
         for table in sorted(themes if "BaseTheme" in u else {"LyraTheme"}):
             cleanup = [u]

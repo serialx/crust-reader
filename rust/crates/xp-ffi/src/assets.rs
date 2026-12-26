@@ -288,14 +288,13 @@ pub unsafe extern "C" fn xp_assets_image_failed(path: *const u8, len: usize) -> 
 #[cfg(not(target_os = "none"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_assets_limited_write(
-    remaining: *mut usize,
+    remaining: Option<&mut usize>,
     data: *const u8,
     len: usize,
     context: *mut c_void,
     write: unsafe extern "C" fn(*mut c_void, *const u8, usize) -> usize,
 ) -> usize {
-    // SAFETY: the writer lends its exclusive budget for this call.
-    let Some(remaining) = (unsafe { remaining.as_mut() }) else {
+    let Some(remaining) = remaining else {
         return 0;
     };
     if len > *remaining || (data.is_null() && len != 0) {

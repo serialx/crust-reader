@@ -1886,6 +1886,7 @@
       "test/runtime_ble/build.rs": {},
       "test/runtime_ble/lib.rs": {"extern_c_fns": 6, "fn_fields": 6, "largest_block": 10, "raw_fields": 1, "unsafe": 34, "unsafe_blocks": 12, "unsafe_fn_types": 6, "unsafe_functions": 16, "unsafe_lines": 12},
       "test/runtime_hal/lib.rs": {"extern_c_fns": 11, "fn_fields": 13, "largest_block": 29, "raw_fields": 2, "unsafe": 41, "unsafe_blocks": 17, "unsafe_fn_types": 13, "unsafe_functions": 11, "unsafe_lines": 19, "unsafe_statements": 2},
+      "test/runtime_hal/settings.rs": {},
       "test/runtime_input/compare.rs": {"extern_c_fns": 4, "reason": "The local C++ driver calls the supplied functions synchronously and retains nothing.", "unsafe": 1, "unsafe_extern_blocks": 1},
       "test/runtime_input/lib.rs": {"extern_c_fns": 11, "fn_fields": 9, "largest_block": 107, "raw_fields": 2, "unsafe": 21, "unsafe_blocks": 2, "unsafe_fn_types": 8, "unsafe_functions": 11, "unsafe_lines": 12},
       "test/sdfont_legacy/load.rs": {"fn_fields": 7, "raw_fields": 2, "reason": "Frozen oracle uses the legacy native loader callback table and resident pointers.", "test_lines": 296, "unsafe": 14, "unsafe_fn_types": 9, "unsafe_functions": 5},

@@ -1,7 +1,6 @@
 // Included in the candidate only. No book path is written to a log.
 #include "ReaderSave.inc"
 extern "C" void oracle_reader_save(const decltype(document)*);
-extern "C" void oracle_reader_error() { LOG_ERR("PERSIST", "Failed to write %s", CrossPointState::getFilePath()); }
 
 string_view stateAction(string_view op) {
   if (op == "reader") {

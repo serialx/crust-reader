@@ -23,9 +23,9 @@
   },
   "callback_roots": [
     {
-      "pattern": "Dictionary::.*(?:_FUN\\(|operation\\(|resources\\(|rustResources\\().*",
+      "pattern": "xp_dict_[a-z_]+",
       "language": "native",
-      "reason": "Dictionary I/O callbacks passed to Rust."
+      "reason": "Dictionary I/O imports called directly from Rust."
     },
     {
       "pattern": "\\(anonymous namespace\\)::readerJpegDraw\\(jpeg_draw_tag\\*\\)",

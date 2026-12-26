@@ -117,8 +117,8 @@ def main():
     inputs.update(repo / 'test' / path for path in (
         'plugin_policy/scan/legacy.rs', 'plugin_policy/scan/store.rs',
         'notes/legacy/facade.rs', 'notes/legacy/transfer.rs', 'reader_protection/facade.rs',
-        'sdfont_legacy/load.rs', 'settings_store/browser.rs', 'sync_extensions/sleep.rs', 'sync_golden/bridge.rs',
-        'sync_golden/legacy/protocol.rs', 'ui_network/usb_effects.rs',
+        'sdfont_legacy/load.rs', 'settings_store/browser.rs', 'settings_store/recent.rs', 'settings_store/wifi.rs',
+        'sync_extensions/sleep.rs', 'sync_golden/bridge.rs', 'sync_golden/legacy/protocol.rs', 'ui_network/usb_effects.rs',
     ))
     # Preserve the generator's source scan, including XP_I18N_STRIP_UNUSED builds.
     for directory in ('src', 'lib'):

@@ -809,7 +809,7 @@
       "activity": "TimezonePicker"
     },
     {
-      "source": "src/activities/util/ViewerHints.cpp",
+      "source": "rust/crates/xp-ffi/src/app/viewer/hints.rs",
       "status": "shared-implementation",
       "groups": [
         "image",
@@ -819,7 +819,7 @@
         "image-cover-jpeg",
         "image-large"
       ],
-      "reason": "Lends the prepared text cursor while Rust records the image viewer hints."
+      "reason": "Records the image viewer hints with the prepared text cursor."
     },
     {
       "source": "rust/crates/xp-ffi/src/app/viewer/page.rs",

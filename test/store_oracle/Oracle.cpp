@@ -107,6 +107,10 @@ void xp_settings_plugins_begin(void* scratch, const char* const*, XpPluginLocati
 }
 void xp_settings_plugins_end(void*) {}
 
+#ifdef STORE_LIVE
+extern "C" void oracle_reader_error() { LOG_ERR("PERSIST", "Failed to write %s", CrossPointState::getFilePath()); }
+#endif
+
 #ifdef KO_LIFETIME
 #define RUN_SCENARIO runLive
 #define STORE_CALLS <Calls.inc>

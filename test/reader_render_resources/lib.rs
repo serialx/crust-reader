@@ -2,6 +2,8 @@
 
 #[path = "../../rust/crates/xp-ffi/src/hal/mod.rs"]
 mod hal;
+#[path = "../runtime_hal/settings.rs"]
+mod settings;
 
 // Use the production allocator adapter and its complete ABI. This unused opaque
 // leaf type only completes Platform's pointer; no reader service is substituted.

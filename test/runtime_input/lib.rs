@@ -4,6 +4,8 @@
 #![allow(dead_code)]
 #[path = "../../rust/crates/xp-ffi/src/hal/mod.rs"]
 mod hal;
+#[path = "../runtime_hal/settings.rs"]
+mod settings;
 use input::{Feedback, HomeAction, HomeBindings, HomeContact, HomeInput};
 use std::cell::RefCell;
 use xp_ui::app::input;

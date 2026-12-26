@@ -155,35 +155,43 @@ pub(crate) use catalog_policy::plugin::sidecar;
 #[cfg(not(test))]
 #[path = "../../../rust/crates/xp-ffi/src/plugin/sidecar.rs"]
 pub(crate) mod sidecar;
-// Use the real catalog policy without enabling background event delivery in Home.
 #[cfg(test)]
-#[path = "../../../rust/crates/xp-ffi/src"]
-mod catalog_policy {
-    pub mod http_transfer;
-    pub mod json_slice;
-    pub mod plugin;
-    pub mod web_jobs {
-        pub mod paths;
-    }
-}
-#[cfg(test)]
-use catalog_policy::{http_transfer, json_slice, web_jobs};
+use plugin::catalog_policy::{self, http_transfer, json_slice, web_jobs};
+#[path = "."]
 mod plugin {
-    pub(crate) use super::sidecar;
+    // The production drain restricts its I/O to descendants of crate::plugin.
+    // Keep event delivery in Home trapped while testing the real catalog policy.
     #[cfg(test)]
-    pub(crate) use crate::catalog_policy::plugin::{drain::catalog_fixture, xp_plugin_picker};
+    #[path = "../../../rust/crates/xp-ffi/src"]
+    pub(crate) mod catalog_policy {
+        pub mod http_transfer;
+        pub mod json_slice;
+        pub mod plugin;
+        pub mod web_jobs {
+            pub mod paths;
+        }
+    }
+    #[cfg(test)]
+    pub(crate) use self::catalog_policy::plugin::{drain::catalog_fixture, xp_plugin_picker};
+    pub(crate) use super::sidecar;
     pub mod drain {
         pub(crate) fn after_join() {
             panic!("unexpected plugin drain in Home")
         }
     }
     // Home does not load the settings, which can look for plugins.
-    pub enum Locations {}
     pub struct Roots;
     #[allow(non_upper_case_globals)]
     pub static xp_plugin_roots: Roots = Roots;
-    pub unsafe fn xp_plugin_scan(_: *const Locations, _: bool) -> bool {
-        panic!("unexpected plugin scan in Home")
+    pub mod scan_oracle {
+        #[cfg(test)]
+        pub(crate) use super::catalog_policy::plugin::scan_oracle::{
+            xp_plugin_subscriptions, Subscriptions,
+        };
+        pub enum Locations {}
+        pub unsafe fn xp_plugin_scan(_: *const Locations, _: bool) -> bool {
+            panic!("unexpected plugin scan in Home")
+        }
     }
     // This fixture traps plugin queries; the reader-menu composition supplies the live table.
     pub enum Subscriber {}

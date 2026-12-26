@@ -1,13 +1,10 @@
 //! The shipping scene records and text storage of xp-ui.
 #![allow(dead_code)]
-pub mod scene {
-    include!(concat!(env!("WORK"), "/scene.rs"));
-}
+pub mod scene;
+#[path = "."]
 pub mod network {
-    #[path = "."]
-    pub mod wifi_resources {
-        include!(concat!(env!("WORK"), "/resources.rs"));
-    }
+    #[path = "resources.rs"]
+    pub mod wifi_resources;
 }
 pub mod xtc {
     pub const TITLE: u32 = 0x8000_0001;

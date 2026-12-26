@@ -5,7 +5,6 @@ Every case checks the leaves, the order of the calls, the saved line cuts, and t
 freed. Then seeded defects in the shipping text must fail.
 """
 from concurrent.futures import ThreadPoolExecutor
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -60,9 +59,10 @@ def library(work):
         f"pub mod library_view {{ {handles('home/library_view.rs')} }} }}\n"
         f"pub mod reader_chrome {{ pub mod list {{ {handles('reader_chrome/list.rs')} {screen} }} }}\n"
         f"pub mod utility {{ {handles('utility/view.rs')} }}\n")
+    # Use modules so that the shipping inner attributes stay in scope.
+    (work / "xp_ui.rs").write_text((HERE / "xp_ui.rs").read_text())
     subprocess.run(["rustc", "--edition=2021", "-Awarnings", "--crate-type=rlib", "--crate-name=xp_ui",
-                    HERE / "xp_ui.rs", "-o", work / "libxp_ui.rlib"], check=True, cwd=ROOT / "rust",
-                   env={**os.environ, "WORK": str(work)})
+                    work / "xp_ui.rs", "-o", work / "libxp_ui.rlib"], check=True, cwd=ROOT / "rust")
 
 
 def run(work, name, displayed, compare=False):

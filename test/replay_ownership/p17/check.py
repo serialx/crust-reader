@@ -3,7 +3,6 @@
 Every case checks the order of the calls, the saved title lengths, both hit banks, and that all
 blocks are freed. Then seeded defects in the shipping text must fail.
 """
-import os
 from pathlib import Path
 import re
 import subprocess
@@ -42,9 +41,10 @@ def library(work):
     root = re.sub(r"^((?:pub )?mod (\w+);)$", lambda m: f'#[path = "{UI}/network/wifi_resources/{m[2]}.rs"]\n{m[1]}',
                   root, flags=re.M)
     (work / "resources.rs").write_text(root)
+    # Use modules so that the shipping inner attributes stay in scope.
+    (work / "xp_ui.rs").write_text((HERE / "xp_ui.rs").read_text())
     subprocess.run(["rustc", "--edition=2021", "-Awarnings", "--crate-type=rlib", "--crate-name=xp_ui",
-                    HERE / "xp_ui.rs", "-o", work / "libxp_ui.rlib"], check=True, cwd=ROOT / "rust",
-                   env={**os.environ, "WORK": str(work)})
+                    work / "xp_ui.rs", "-o", work / "libxp_ui.rlib"], check=True, cwd=ROOT / "rust")
 
 
 def run(work, replay):

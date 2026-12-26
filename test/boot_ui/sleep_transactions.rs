@@ -192,7 +192,7 @@ unsafe impl Storage for Sd {
         )
         .unwrap();
     }
-    fn png(&self, file: &mut Handle) -> Paint<png::Services> {
+    fn png(&self, file: &mut Handle) -> Paint<png::Callbacks> {
         Ok(file.png.services())
     }
 }

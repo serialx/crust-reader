@@ -17,7 +17,8 @@ import sys
 from rust_size import normalize, output
 
 ROOT = Path(__file__).resolve().parents[1]
-SDK_LIBS = set(re.findall(r"^  (\w+)=symlink://freeink-sdk/", (ROOT / "platformio.ini").read_text(), re.M))
+SDK_LIBS = {Path(path).name for path in re.findall(
+    r"=symlink://(freeink-sdk/\S+)", (ROOT / "platformio.ini").read_text())}
 PROJECT_LIBS = {p.name for p in (ROOT / "lib").iterdir() if p.is_dir()}
 RULES = ROOT / ".agents/rules/hardware-resources.md"
 
@@ -76,6 +77,7 @@ def symbols(prefix, elf, loaded):
             continue
         address, section, size, name = match.groups()
         if section in loaded and int(size, 16):
+            name = name.removeprefix(".hidden ")
             name = re.sub(r" \[clone [^]]+\]|\.(?:llvm|lto_priv|constprop|isra|part)\.\d+", "", name)
             name = re.sub(r"^OUTLINED_FUNCTION_\d+", "OUTLINED_FUNCTION", name)
             entries[section].append((int(address, 16), -int(size, 16), normalize(name)))
@@ -148,7 +150,7 @@ def calls(prefix, elf, loaded):
 
 
 def owner(name, source, obj):
-    rust = re.search(r"\b(xp_\w+)(?:\[[0-9a-f]+\])?::([a-zA-Z_]\w*)", name)
+    rust = re.search(r"\b(xp_\w+)(?:\[[0-9a-f]+\])?::([a-z_]\w*(?:::[a-z_]\w*(?=::[a-zA-Z_]))*)", name)
     if rust:
         return "Rust", "::".join(rust.groups())
     crate = re.search(r"crates/(xp-[^/]+)/src/(.+?)\.rs", source)

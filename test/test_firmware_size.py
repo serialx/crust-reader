@@ -99,6 +99,12 @@ table:      .fill 44,1,77
 
     def test_owner_paths(self):
         self.assertEqual(meter.owner("xp_core::text::shape", "", ""), ("Rust", "xp_core::text"))
+        self.assertEqual(meter.owner("<xp_ffi::app::home::Owner>::draw", "", ""),
+                         ("Rust", "xp_ffi::app::home"))
+        self.assertEqual(meter.owner("draw", "", ".pio/build/gh_release/lib2a4/FreeInkDisplay/p.cpp.o"),
+                         ("SDK", "FreeInkDisplay"))
+        self.assertEqual(meter.owner("xp_shape::shaper::apply_table::<Engine>", "", ""),
+                         ("Rust", "xp_shape::shaper"))
         self.assertEqual(meter.owner("xp_export", "crates/xp-ffi/src/app/home.rs", ""),
                          ("Rust", "xp_ffi::app::home"))
         self.assertEqual(meter.owner("draw", "", ".pio/build/gh_release/src/Screen.cpp.o"),

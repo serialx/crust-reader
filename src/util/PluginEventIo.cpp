@@ -254,7 +254,7 @@ void emit(const Event e, const Var* vars, const size_t varCount) {
   eventCodec(&storage, nullptr);
 }
 
-void drain(GfxRenderer* display, size_t lines, DrainLimits limits) {
+void drain(const GfxRenderer* display, size_t lines, DrainLimits limits) {
   xp_event_drain(display != nullptr, lines, limits.maxAttempts, limits.maxElapsedMs);
 }
 }  // namespace pluginevents

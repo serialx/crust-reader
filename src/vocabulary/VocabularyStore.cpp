@@ -17,13 +17,13 @@
 #include "util/HtmlToPlainText.h"
 
 namespace {
-struct LookupView {
+struct LookupView {  // cppcheck-suppress-begin unusedStructMember
   XpAppText word, headword, definition, title, author, series, chapter;
   float index;
   uint32_t offset;
   uint16_t page, spine;
   bool html;
-};
+};  // cppcheck-suppress-end unusedStructMember // Read by Rust through xp_notes_append in notes/mod.rs:242.
 XpAppText view(std::string_view text) { return {reinterpret_cast<const uint8_t*>(text.data()), text.size()}; }
 }  // namespace
 extern "C" bool xp_notes_append(HalFile*, const LookupView*);

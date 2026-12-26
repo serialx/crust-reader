@@ -445,5 +445,14 @@ __attribute__((weak)) int64_t xp_reader_clock(bool*) { std::abort(); }
 __attribute__((weak)) void xp_reader_history(XpAppText, XpAppText, int64_t, bool, uint32_t, uint16_t, uint16_t) {
   std::abort();
 }
+__attribute__((weak)) void xp_doc_init(void* storage) { std::abort(); }
+__attribute__((weak)) void xp_doc_drop(void* storage) { std::abort(); }
+__attribute__((weak)) bool xp_doc_open(void* storage, const uint8_t* path) { std::abort(); }
+__attribute__((weak)) uint32_t xp_doc_size(void* storage) { std::abort(); }
+__attribute__((weak)) bool xp_doc_seek(void* storage, uint32_t offset) { std::abort(); }
+__attribute__((weak)) int32_t xp_doc_read(void* storage, uint8_t* bytes, uint32_t count) { std::abort(); }
+__attribute__((weak)) void xp_doc_begin(void* storage) { std::abort(); }
+__attribute__((weak)) void xp_doc_add(void* storage, const uint8_t* bytes, uint32_t count) { std::abort(); }
+__attribute__((weak)) void xp_doc_finish(void* storage, uint8_t* output) { std::abort(); }
 __attribute__((weak)) bool xp_reader_sleep_enabled() { std::abort(); }
 }

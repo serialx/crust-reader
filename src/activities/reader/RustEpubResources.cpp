@@ -17,8 +17,6 @@
 #include <FontCacheManager.h>
 #include <GfxRenderer.h>
 
-#include "RustReaderDocument.h"
-
 // GfxRenderer.h selects the direct provider for firmware.
 // Scalar metric callbacks below remain for XP_APP_TEST fixtures.
 // Their stub renderer does not define XP_NATIVE_TEXT_MEASUREMENT.
@@ -69,6 +67,7 @@
 #ifdef XP_APP_TEST
 #include "RustEpubPage.h"
 #endif
+#include "RustReaderDocument.h"
 #include "RustReaderDrawing.h"
 #include "RustReaderLookup.h"
 #include "SilentRestart.h"
@@ -1128,7 +1127,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         return sink(context, text(document));
       },
 #else
-      .document_io = readerDocumentIo,
+      .document_io = xp_doc_init,
 #endif
 #ifdef XP_APP_TEST
       .emit_open =

@@ -659,8 +659,7 @@ pub struct XpEpubLeaves {
         context: *mut core::ffi::c_void,
     ) -> u8,
     #[cfg(not(feature = "app-test"))]
-    pub document_io:
-        unsafe extern "C" fn(*mut core::ffi::c_void, u8, *const u8, *mut u8, u32) -> i64,
+    pub document_io: unsafe extern "C" fn(*mut core::ffi::c_void),
     #[cfg(feature = "app-test")]
     pub emit_open: unsafe extern "C" fn(path: XpAppText),
     #[cfg(feature = "app-test")]

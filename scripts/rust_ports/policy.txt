@@ -198,7 +198,15 @@ callback xp_native_page_jpeg # JPEGDEC borrows the output rows and optional read
 physical xp_native_page_jpeg xp_page_image_jpeg_row # The JPEGDEC block callback supplies decoded MCU rows to the Rust pipeline.
 import xp_native_page_jpeg_log # One-way synchronous diagnostic formatting from borrowed JPEG facts; no retained pointers or Rust calls.
 callback xp_native_page_jpeg_log # The diagnostic reads JPEG facts only. It does not dereference the optional readback or invoke its callbacks.
-# EPUB.document_io is a one-way HAL file/SDK MD5 primitive in caller storage; no sampling, string sink or Rust callback.
+import xp_doc_init # Pinned reader document storage, synchronous HAL file or ROM MD5 operation, no callbacks.
+import xp_doc_drop # Pinned reader document storage, synchronous HAL file or ROM MD5 operation, no callbacks.
+import xp_doc_open # Pinned reader document storage, synchronous HAL file or ROM MD5 operation, no callbacks.
+import xp_doc_size # Pinned reader document storage, synchronous HAL file or ROM MD5 operation, no callbacks.
+import xp_doc_seek # Pinned reader document storage, synchronous HAL file or ROM MD5 operation, no callbacks.
+import xp_doc_read # Pinned reader document storage, synchronous HAL file or ROM MD5 operation, no callbacks.
+import xp_doc_begin # Pinned reader document storage, synchronous HAL file or ROM MD5 operation, no callbacks.
+import xp_doc_add # Pinned reader document storage, synchronous HAL file or ROM MD5 operation, no callbacks.
+import xp_doc_finish # Pinned reader document storage, synchronous HAL file or ROM MD5 operation, no callbacks.
 callback EPUB.event_codec # Rust events::emit borrows native event line storage and the sequence/nonce shared with pluginevents::emit; native-only callbacks, no Rust pointer accepted or retained.
 callback EPUB.event_append # Rust events::append obtains native HalFile operations over the codec-owned line; Rust calls its append owner directly; destruction ends all event/subscriber borrows.
 # THEME-CHROME: provisional R8b exception, owner UI-SCENE CP3 (all-screens theme migration).

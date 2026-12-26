@@ -12,6 +12,11 @@ pub unsafe fn samples(
     size: usize,
     read: unsafe extern "C" fn(*mut c_void, usize, usize) -> usize,
 ) -> usize {
+    // SAFETY: the caller lends ctx for every sample, synchronously.
+    for_each_sample(size, |offset, count| unsafe { read(ctx, offset, count) })
+}
+
+pub fn for_each_sample(size: usize, mut read: impl FnMut(usize, usize) -> usize) -> usize {
     let mut total = 0usize;
     for sample in 0..12 {
         let offset = if sample == 0 {
@@ -20,7 +25,7 @@ pub unsafe fn samples(
             1024usize << (2 * (sample - 1))
         };
         if offset < size {
-            total = total.wrapping_add(read(ctx, offset, 1024.min(size - offset)));
+            total = total.wrapping_add(read(offset, 1024.min(size - offset)));
         }
     }
     total

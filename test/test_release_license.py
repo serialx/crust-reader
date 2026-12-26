@@ -22,7 +22,7 @@ ROOT = release_license.PROJECT_DIR
 FIRST_PARTY_LIBS = set("""
     AsciiText BlePageTurner Branding DeviceSecret FsHelpers GfxRenderer
     GifSupport GifToBmpConverter hal HttpHeader I18n ImageOps InflateReader
-    JpegToBmpConverter JsonParser KOReaderSync LibraryIndex Logging Memory
+    JpegToBmpConverter KOReaderSync LibraryIndex Logging Memory
     PngDiagnostics PngToBmpConverter Serialization SerialInput TrustedTime Txt Utf8
     XmlParserUtils Xtc ZipFile
 """.split())

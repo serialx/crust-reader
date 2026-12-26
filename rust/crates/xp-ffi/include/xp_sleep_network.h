@@ -28,7 +28,7 @@ typedef struct {
 } XpSleepRadio;
 
 // All loans end on return. Only attempted survives, shared by plugin delivery and book sync.
-bool xp_sleep_network_join(const XpSleepRadio* radio, bool allowed, bool* attempted, void (*popup)(void));
+bool xp_sleep_network_join(const XpSleepRadio* radio, bool allowed, bool* attempted, bool showPopup);
 
 #ifdef __cplusplus
 }

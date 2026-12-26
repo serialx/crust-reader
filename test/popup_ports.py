@@ -7,11 +7,11 @@ ROOTS = {
     "G": "xp_settings_shell_theme_reload",
     "Z": "xp_event_finished",
 }
-POPUP = "_ZNK9BaseTheme9drawPopup"
+CAPTION = "_ZNK9BaseTheme13drawSubHeader"
 SITES = {
-    "G": ("_ZN9BaseTheme11popupBounds", POPUP),
+    "G": (CAPTION,),
     "N": ("_Z20restorePopupUnderlay",),
-    "S": ("_ZZN12SleepNetwork4joinEbENUlvE10_4_FUNEv",),
+    "S": ("_ZN12SleepNetwork4joinEb",),
     "Z": ("xp_event_finished",),
 }
 
@@ -26,15 +26,17 @@ def probe(ports, theme_matrix, args, comparison, slots, expected):
         if section.startswith(".text._ZN20ListBandPresentation") and any(site in section for site in retired):
             raise ValueError(f"retired viewer popup path: {section}")
 
-    # Identify the method by its relocation. The header cut changed the ordinal.
+    # The last C3 popup slot has gone. Check both that cut and the remaining caption.
+    if any("_ZNK9BaseTheme9drawPopup" in str(target) for rows in tables.values() for _, target, _ in rows):
+        raise ValueError("native popup dispatch returned")
     name = "_ZTV9BaseTheme"
     altered = tables.copy()
     for (_, symbol), (node, start, size) in symbols.items():
         if symbol == name and size:
             offset, = [at for at, target, kind in tables[node]
-                       if start <= at < start + size and kind == "R_RISCV_32" and target.startswith(POPUP)]
+                       if start <= at < start + size and kind == "R_RISCV_32" and target.startswith(CAPTION)]
             if (name, (offset - start) // 4) not in slots:
-                raise ValueError("untracked popup slot")
+                raise ValueError("untracked caption slot")
             altered[node] = [row for row in tables[node] if row[0] != offset]
     try:
         theme_matrix((graph, definitions, symbols, altered, functions, data), exports, slots, expected)
@@ -42,7 +44,7 @@ def probe(ports, theme_matrix, args, comparison, slots, expected):
         if "missing theme slots" not in str(error):
             raise
     else:
-        raise AssertionError("missing popup slot accepted")
+        raise AssertionError("missing caption slot accepted")
 
     # The real gate has already expanded dispatch. Repeat its traversal with distinct
     # exports so no two sites can hide behind a shared pair.
@@ -68,4 +70,4 @@ def probe(ports, theme_matrix, args, comparison, slots, expected):
         for root in roots:
             if f"new {root} -> {target}" not in rejected:
                 raise AssertionError(f"accepted {root} -> {target}")
-    print(f"Rejected missing popup slot and {len(probes)} fresh targets")
+    print(f"Rejected missing caption slot and {len(probes)} fresh targets")

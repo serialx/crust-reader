@@ -1,5 +1,7 @@
 """Exercise both shipping join sites and optionally compare a parent main.cpp trace."""
 import argparse
+import hashlib
+import re
 import os
 from pathlib import Path
 import subprocess
@@ -9,7 +11,7 @@ import tempfile
 root = Path(__file__).resolve().parents[2]
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(root / 'test'))
-from rust_host import rust_link_flags
+from rust_host import generated_i18n_directory, rust_archive, rust_link_flags
 from theme_oracle import popup_parent
 sys.path.insert(0, str(root / 'test/reader_lifecycle'))
 from test_popup_resource import definition
@@ -25,7 +27,8 @@ assert [entry.index(op) for op in order] == sorted(entry.index(op) for op in ord
 assert 'bleturner::beforeSleep(2000)' in main
 assert 'LOG_' not in '\n'.join(line for line in (root / 'src/WifiCredentialStore.cpp').read_text().splitlines()
                               if 'ssid' in line.lower())
-flags = rust_link_flags()
+archive = rust_archive()
+flags = [*rust_link_flags(archive), '-I', str(generated_i18n_directory(archive)), '-I', str(root / 'test/ui_runtime')]
 
 
 def trace(path, source, quiet):
@@ -50,12 +53,29 @@ def trace(path, source, quiet):
     return subprocess.check_output([str(path / 'network')])
 
 
+# The J5D fixture used a local enum. Both the old and new stubs assert the
+# Loading ID before recording. Keep every other byte, including tick wrap.
+def digest(events):
+    stable = re.sub(rb' (translate|popup) [0-9]+\n', rb' \1 LOADING\n', events)
+    return hashlib.sha256(stable).hexdigest()
+
+
 with tempfile.TemporaryDirectory() as tmp:
     for options in ([], ['-DQUIET']):
         actual = trace(Path(tmp), main, options)
-        anchor = 'const auto popup = +[]'
-        frozen = main.replace(definition(main, anchor), definition(popup_parent(), anchor))
-        assert actual == trace(Path(tmp), frozen, options), 'sleep popup events changed'
+        (Path(tmp) / 'frozen.inc').write_text(definition(popup_parent(), 'const auto popup = +[]') + ';')
+        frozen = trace(Path(tmp), main, [*options, '-DFROZEN_POPUP'])
+        assert actual == frozen, 'sleep popup events changed'
+        expected = ('7889aa50be9711c346d15e38d1ee2b134fe1b1cf5f64ddbb5f3e10ee0e754ef1' if options else
+                    '14e487116d9deb0afd9bd7fc56dcd492f69db5dd4adfdec15333044a8a964bad')
+        assert digest(actual) == expected, 'J5D sleep call order changed'
+        assert digest(actual.replace(b' popup ', b' dropped ', 1)) != expected
+        events = [line.split()[1] for line in actual.decode().splitlines() if line[:1].isdigit()]
+        assert events.count("translate") == events.count("popup") > 0
+        for i, event in enumerate(events):
+            if event == 'translate':
+                assert events[i - 1:i + 3] == ['file', 'translate', 'popup', 'mode']
+        print(f'{options}: {len(events)} events with {events.count("popup")} loading popups')
         if args.parent:
             expected = trace(Path(tmp), args.parent.read_text(), options)
             assert expected == actual, 'sleep network call sequence changed'

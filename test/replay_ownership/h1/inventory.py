@@ -417,13 +417,13 @@ def compiled():
     altered = tables.copy()
     for (_, name), (node, start, size) in symbols.items():
         if name == "_ZTV9BaseTheme" and size:
-            subheader, popup = start + 4 * 8, start + 4 * 9
-            offsets = {subheader: popup, popup: subheader}
+            battery, subheader = start + 4 * 5, start + 4 * 8
+            offsets = {battery: subheader, subheader: battery}
             altered[node] = [(offsets.get(o, o), target, kind) for o, target, kind in tables[node]]
     copy = (graph, definitions, symbols, altered, functions, local)
     if list(destinations(copy, slots)) == actual:
-        raise ValueError("accepted swapped BaseTheme slots 8 and 9")
-    print("Rejected swapped BaseTheme slots 8 and 9")
+        raise ValueError("accepted swapped BaseTheme slots 5 and 8")
+    print("Rejected swapped BaseTheme slots 5 and 8")
 
 
 # Two owners in this file have the same call. The text up to the call names the lookup.
@@ -577,8 +577,8 @@ def probes():
         ("untyped screen source", FFI / "app/presentation_source.rs", "replay: Replay,\n}", "replay: Raw,\n}"),
         ("wrong owner", rows, "xp_native_replay_publish(entry, replay)",
          "xp_native_replay_publish(ptr::null_mut(), replay)"),
-        ("stale ordinal", Path("src/components/themes/BaseTheme.h"), "virtual Rect drawPopup",
-         "virtual bool newMethod() const; virtual Rect drawPopup"),
+        ("stale ordinal", Path("src/components/themes/BaseTheme.h"), "virtual void drawSubHeader",
+         "virtual bool newMethod() const; virtual void drawSubHeader"),
         ("popup without its rows", FFI / "app/scene/overlay.rs", "rows: xp_popup_layer_rows,", "rows: other,"),
         ("wrong popup feed", FFI / "app/scene/overlay.rs", "paint: Some(xp_popup_layer_feed)", "paint: None"),
         ("viewer rows without a painter", FFI / "app/viewer/device/composed.rs",

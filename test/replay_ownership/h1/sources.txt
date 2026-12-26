@@ -47,7 +47,6 @@ virtual void drawSideButtonHints(const GfxRenderer& renderer, const char* topBtn
 virtual void drawButtonHints(GfxRenderer&, const char*, const char*, const char*, const char*)
 virtual void drawSideButtonHints(const GfxRenderer&, const char*, const char*)
 virtual void drawSubHeader(const GfxRenderer& renderer, Rect rect, const char* label, const char* rightLabel = nullptr)
-virtual Rect drawPopup(const GfxRenderer& renderer, const char* message)
 virtual bool showsFileIcons()
 virtual uint8_t batteryFillStyle()
 [src/main.cpp]

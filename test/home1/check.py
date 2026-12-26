@@ -75,6 +75,14 @@ def archive(work, old, deps, faults):
 mod library;
 mod system_items;
 mod app {
+    pub mod abi {
+        pub struct Resources;
+        impl Resources {
+            pub fn sleep_loading() {
+                panic!("unexpected sleep join")
+            }
+        }
+    }
     pub mod home_library {
         pub fn metadata(_: &[u8], _: bool) -> Result<Option<crate::library::builder::BookMetadata>, ()> {
             panic!("fixture metadata must come from the card")

@@ -381,8 +381,7 @@ class SleepNetwork {
       .no_network = [] { LOG_INF("SLP", "Sleep WiFi join skipped: no saved network in range"); },
       .timeout = [] { LOG_INF("SLP", "Join timed out (status %d)", static_cast<int>(WiFi.status())); },
   };
-  const auto popup = +[] { GUI.drawPopup(renderer, tr(STR_LOADING_POPUP)); };
-  return xp_sleep_network_join(&radio, allowed, &attempted, showPopup ? popup : nullptr);
+  return xp_sleep_network_join(&radio, allowed, &attempted, showPopup);
 }
 
 // The reader has closed and the sleep image is already on the panel.

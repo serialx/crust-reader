@@ -505,7 +505,9 @@ __attribute__((weak)) void xp_card_unsorted(unsigned) { std::abort(); }
 __attribute__((weak)) void xp_card_incomplete(bool, bool, unsigned, unsigned) { std::abort(); }
 __attribute__((weak)) void xp_card_unchanged(unsigned, unsigned, unsigned) { std::abort(); }
 __attribute__((weak)) void xp_card_summary(const XpLibraryStats&) { std::abort(); }
-__attribute__((weak)) bool xp_test_card_metadata(const uint8_t*, const uint8_t**, size_t*, const uint8_t**, size_t*) { std::abort(); }
+__attribute__((weak)) bool xp_test_card_metadata(const uint8_t*, const uint8_t**, size_t*, const uint8_t**, size_t*) {
+  std::abort();
+}
 }
 
 extern "C" {

@@ -143,7 +143,9 @@ def patches(elf, case, mode):
         return {}
     table = recovery.functions(elf)
     if case in ('moved-book', 'folder-read'):
-        return {find(table, READ_LABELS): RETURN_ERROR}
+        # Paired runs can straddle the move out of NextBookFinder.
+        labels = READ_LABELS if any(name.startswith(READ_LABELS) for name in table) else 'NextBookFinder::readNextLabels('
+        return {find(table, labels): RETURN_ERROR}
     if case == 'options-copy':
         return {find(table, COPY_OPTIONS): RETURN_NOTHING}
     if case.startswith('screenshot'):

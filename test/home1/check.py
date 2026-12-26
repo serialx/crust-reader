@@ -41,7 +41,7 @@ def card(work):
     (work / "HalStorage.h").write_text(source)
 
 
-def archive(work, old, deps):
+def archive(work, old, deps, faults):
     source = work / "src"
     source.mkdir()
     shutil.copy(FFI / "src/system_items.rs", source)
@@ -51,6 +51,16 @@ def archive(work, old, deps):
     if old:
         for name in ("library", "library/builder", "settings/recent"):
             shutil.copy(OLD / (Path(name).name + ".rs.txt"), source / (name + ".rs"))
+    if faults:
+        for module, needle, replacement in (
+            ("library/builder.rs", 'b"/.crosspoint/library.stage.f', 'b"/.crosspoint/wrong.stage.f'),
+            ("settings/recent.rs", 'c"/.crosspoint/recent.json"', 'c"/.crosspoint/other.json"'),
+            ("library/cache.rs", 'b"sleep_"', 'b"Sleep_"'),
+        ):
+            file = source / module
+            text = file.read_text()
+            assert text.count(needle) == 1
+            file.write_text(text.replace(needle, replacement))
     code = (ROOT / "test/reader_persistence/stores/lib.rs").read_text().split("mod sleep_files;")[0]
     code = code.replace("../../../rust/crates/xp-ffi/src/settings.rs", "settings.rs")
     code = code.replace("../../../rust/crates/xp-ffi/src/", str(FFI / "src") + "/")
@@ -82,8 +92,8 @@ unsafe extern "C" fn home_test_clear(path:*const i8, cache:*const i8, deleted:bo
     return lib
 
 
-def run(work, old, deps):
-    lib = archive(work, old, deps)
+def run(work, old, deps, faults=False):
+    lib = archive(work, old, deps, faults)
     common = [*cxx_command(), "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections", "-std=c++20", "-O1", "-DXP_APP_TEST", "-DXP_LIBRARY_CAPTURE_LOGS",
               "-I", ROOT / "test/vector_font/legacy", "-I", ROOT / "test/sdfont_legacy/abi", "-I", ROOT / "test/font_cache/legacy", "-I", FFI / "include", "-I", ROOT / "src", "-I", ROOT / "src/util", "-I", LIB]
     def probe(name, sources, flags, args=()):
@@ -131,13 +141,14 @@ def main():
            cwd=ROOT / "rust", check=True)
     with TemporaryDirectory() as directory:
         tmp = Path(directory)
-        for name in ("original", "rust"):
+        for name in ("original", "rust", "mutated"):
             (tmp / name).mkdir()
         before, after = [run(tmp / name, name == "original", target / "debug/deps") for name in ("original", "rust")]
         compare(before, after)
+        mutated = run(tmp / "mutated", False, target / "debug/deps", faults=True)
         for name, (data, logs) in after.items():
             print(f"{name} matched {len(data)} data and {len(logs)} log bytes")
-            for fault in (data[1:], data[::-1]):
+            for fault in (mutated[name][0], data[::-1]):
                 try:
                     compare(before, {**after, name: (fault, logs)})
                 except ValueError:

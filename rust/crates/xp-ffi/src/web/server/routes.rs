@@ -12,7 +12,6 @@ unsafe extern "C" {
     #[cfg(not(target_os = "none"))]
     safe fn xp_web_life_log(event: Log, value: u32);
     fn xp_web_hostname() -> *const c_char;
-    pub(super) fn xp_web_ip(ap: bool, output: *mut u8) -> usize;
     fn xp_web_radio_mode() -> u32;
     fn xp_web_station_connected() -> bool;
     fn xp_web_wifi_awake();
@@ -124,7 +123,7 @@ impl Service for Handlers {
         if redirect {
             let mut url = [0u8; 24];
             url[..7].copy_from_slice(b"http://");
-            let n = unsafe { xp_web_ip(true, url[7..].as_mut_ptr()) };
+            let n = crate::web::address(true, &mut url[7..]);
             url[7 + n] = b'/';
             c.reply.header(b"Location", &url[..8 + n]);
             c.send(302, b"text/plain", b"");

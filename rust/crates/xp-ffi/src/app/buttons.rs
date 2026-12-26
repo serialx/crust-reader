@@ -26,6 +26,7 @@ unsafe extern "C" {
     safe fn xp_native_button_layout() -> Layout;
     safe fn xp_native_button_latches() -> &'static Latches;
     safe fn xp_native_button_probe(slot: u8, edge: u8) -> bool;
+    safe fn xp_native_button_home(home: u8) -> bool;
     safe fn xp_native_button_back() -> bool;
     safe fn xp_native_button_confirm() -> bool;
     safe fn xp_native_button_power_bound() -> bool;
@@ -169,6 +170,17 @@ pub(crate) fn finish() {
 
 pub(crate) fn consume() -> bool {
     clear_edges(&xp_native_button_latches().suppressed, RELEASE)
+}
+
+/// Resolve all three observations against the same debounced frame.
+pub(crate) fn back(home: u8, input: &mut xp_ui::model::Input) -> bool {
+    if held(BACK) {
+        input.held = xp_ui::model::BACK;
+    }
+    if edge(BACK, PRESS, home) {
+        input.pressed = xp_ui::model::BACK;
+    }
+    xp_native_button_home(home)
 }
 
 pub(crate) fn sample(home: u8, input: &mut xp_ui::model::Input) {

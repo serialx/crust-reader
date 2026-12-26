@@ -84,6 +84,7 @@ pub struct Physical {
     pub scan_delete: unsafe extern "C" fn(),
     pub connect: unsafe extern "C" fn(*const c_char, *const c_char, u8),
     pub connection_status: unsafe extern "C" fn() -> i32,
+    #[cfg(not(target_os = "none"))]
     pub connection_ip: unsafe extern "C" fn(*mut c_char),
     #[cfg(not(target_os = "none"))]
     pub connected_diagnostic: unsafe extern "C" fn(),
@@ -96,7 +97,7 @@ pub struct Physical {
 const _: () = {
     assert!(
         core::mem::size_of::<Physical>()
-            == (if cfg!(target_os = "none") { 17 } else { 19 }) * core::mem::size_of::<usize>()
+            == (if cfg!(target_os = "none") { 16 } else { 19 }) * core::mem::size_of::<usize>()
     );
     #[cfg(target_pointer_width = "32")]
     {

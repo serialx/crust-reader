@@ -33,14 +33,12 @@
 
 #include "CrossPointSettings.h"
 #include "FontInstaller.h"
-#include "MappedInputManager.h"
 #include "ReaderFontSizes.h"
 #include "SdCardFontSystem.h"
 #include "util/FirmwareIdentity.h"
 #include "util/PluginHttp.h"
 #include "util/PluginLocations.h"
 #include "util/TaskWatchdog.h"
-extern MappedInputManager mappedInputManager;
 
 namespace {
 XpWebText span(const std::string& value) { return {reinterpret_cast<const uint8_t*>(value.data()), value.size()}; }
@@ -109,9 +107,9 @@ void xp_web_sha1(XpWebText key, XpWebText guid, uint8_t* out) {
   wc_ShaHash(input, sizeof(input), out);
 }
 const char* xp_web_hostname() { return WiFi.getHostname(); }
-size_t xp_web_ip(bool ap, uint8_t* output) {
-  const auto ip = ap ? WiFi.softAPIP() : WiFi.localIP();
-  return snprintf(reinterpret_cast<char*>(output), 16, "%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+uint32_t xp_web_address(bool ap) {
+  // Both SDK methods return an IPv4 address backed by ip.ip.addr.
+  return ap ? WiFi.softAPIP() : WiFi.localIP();
 }
 uint32_t xp_web_radio_mode() { return WiFi.getMode(); }
 bool xp_web_station_connected() { return WiFi.status() == WL_CONNECTED; }
@@ -120,9 +118,6 @@ void xp_web_wifi_awake() {
   WiFi.setAutoReconnect(true);
 }
 void xp_web_delay(uint32_t ms) { delay(ms); }
-bool xp_web_sample_back(uint8_t homeAction) {
-  return mappedInputManager.wasHomeGesture(static_cast<HomeButtonAction>(homeAction));
-}
 XpWebText xp_web_version() { return view(CROSSPOINT_VERSION); }
 XpWebText xp_web_family() { return view(firmwareidentity::FAMILY); }
 XpWebText xp_web_capabilities() { return view(firmwareidentity::PLUGIN_CAPABILITIES); }

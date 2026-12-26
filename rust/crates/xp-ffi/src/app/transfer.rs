@@ -28,7 +28,6 @@ unsafe extern "C" {
     fn xp_web_yield();
     fn xp_web_radio_mode() -> u32;
     fn xp_web_station_connected() -> bool;
-    fn xp_web_ip(ap: bool, out: *mut u8) -> usize;
     fn xp_web_rssi() -> i32;
     fn xp_web_sta();
     fn xp_web_ap();
@@ -254,8 +253,8 @@ impl Run<'_> {
     }
     fn details(&self, ap: bool) {
         let mut net = Network::default();
+        crate::web::address(ap, &mut net.ip);
         unsafe {
-            xp_web_ip(ap, net.ip.as_mut_ptr());
             xp_web_ssid(ap, net.ssid.as_mut_ptr());
         }
         self.owner.model.with(|m| m.network = net)

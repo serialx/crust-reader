@@ -68,7 +68,7 @@ unsafe extern "C" fn read(p: *mut c_void, field: status::Text, ap: bool) -> Span
         Device => xp_web_board(),
         Ip => {
             let bytes = &mut context(p).ip;
-            let n = routes::xp_web_ip(ap, bytes.as_mut_ptr());
+            let n = crate::web::address(ap, bytes);
             Span::new(&bytes[..n])
         }
     }

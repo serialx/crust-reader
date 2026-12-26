@@ -17,6 +17,8 @@ static void event(Args... args) {
   (std::cout << ... << args);
 }
 
+extern "C" void pickerIp(uint8_t* out);
+extern "C" size_t webIp(bool ap, uint8_t* out);
 #include "Radio.h"
 #include "Services.h"
 
@@ -180,9 +182,9 @@ static void radioCases() {
       std::array<uint8_t, 16> bytes;
       bytes.fill(0xab);
       if (std::string_view(method) == "picker") {
-        pickerIp(reinterpret_cast<char*>(bytes.data()));
+        pickerIp(bytes.data());
       } else {
-        const auto length = xp_web_ip(std::string_view(method) == "ap", bytes.data());
+        const auto length = webIp(std::string_view(method) == "ap", bytes.data());
         event("length=", length);
       }
       event("bytes=");

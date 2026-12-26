@@ -1,7 +1,14 @@
 #pragma once
 #include "src/util/HomeButtonInput.h"
 
-using IPAddress = std::array<uint8_t, 4>;
+struct IPAddress {
+  uint8_t bytes[4];
+  operator uint32_t() const {
+    uint32_t address;
+    std::memcpy(&address, bytes, sizeof(address));
+    return address;
+  }
+};
 enum { WIFI_STA = 1, WIFI_ALL_CHANNEL_SCAN, WIFI_CONNECT_AP_BY_SIGNAL, ESP_MAC_WIFI_STA, ESP_OK = 0 };
 using esp_err_t = int;
 static bool refuseMac;

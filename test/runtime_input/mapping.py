@@ -58,7 +58,7 @@ extern "C" void compare(Sample read, bool (*release)(), void (*end)(), Reader qu
         shutil.copy(HERE / "compare.rs", out)
         shutil.copy(ROOT / "rust/crates/xp-ffi/src/app/buttons.rs", out)
         model = ROOT / "rust/crates/xp-ui/src/model.rs"
-        (out / "model.rs").write_text(part(model, "#[repr(C)]", "// Wire bits"))
+        (out / "model.rs").write_text(part(model, "#[repr(C)]", "pub const CONFIRM"))
         lib = "c++" if sys.platform == "darwin" else "stdc++"
         subprocess.run(["rustc", "--edition=2021", "--cfg", 'feature="serial-control"', "-O", str(out / "compare.rs"), "-C",
                         f"link-arg={out / 'driver.o'}", "-l", lib, "-o", str(exe)], check=True)

@@ -136,6 +136,10 @@ unsafe impl Host for NativeHost {
     fn connected_diagnostic() {
         crate::net_log::connected()
     }
+    #[cfg(target_os = "none")]
+    fn station_address() -> u32 {
+        crate::web::station_address()
+    }
     fn drain_plugins() {
         #[cfg(not(any(test, feature = "app-test")))]
         crate::plugin::drain::after_join();

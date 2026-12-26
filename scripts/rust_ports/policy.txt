@@ -138,6 +138,7 @@ import xp_native_button_back # Loop-task edge gesture. Retains the touch duratio
 import xp_native_button_confirm # Board-specific Power to Confirm probe without polling.
 import xp_native_button_duration # Current Home-aware held duration from the mapped input owner.
 import xp_native_button_haptic # Emits the single capacitive long-press effect.
+import xp_native_button_home # The mapped Home gesture of the last poll, including remote clicks.
 import xp_native_button_latches # Boot-lifetime loop-task masks and click. No second owner.
 import xp_native_button_layout # Current front mapping, orientation, touch and side layout by value.
 import xp_native_button_power_bound # Power double-click setting and board capability.
@@ -703,7 +704,6 @@ import xp_web_file_digest # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_font_registry # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_heap # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_hostname # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_ip # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_manifest # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_plugins_delete # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_plugins_enabled # Loop-task hardware or SDK operation. No re-entry.
@@ -713,7 +713,6 @@ import xp_web_relay_header # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_relay_prepare # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_relay_stream # Existing synchronous outbound TLS operation. See callback loan below.
 import xp_web_rssi # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_sample_back # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_scan_begin # Native output storage for the existing scan operations.
 import xp_web_scan_finish # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_scan_keep # Loop-task hardware or SDK operation. No re-entry.
@@ -758,6 +757,7 @@ callback xp_web_relay_stream # Existing XpRelayPush loan. The status and headers
 callback xp_web_fetch_run # Existing XpWebFetchSink loan for this synchronous resumable download. No retained client or context.
 import xp_prepare_join_network # Physical transfer resource. No re-entry.
 import xp_web_sta # Physical transfer resource. No re-entry.
+import xp_web_address # One AP or station IPv4 sample, returned by value.
 import xp_web_ap # Physical transfer resource. No re-entry.
 import xp_web_off # Physical transfer resource. No re-entry.
 import xp_web_ap_begin # Physical transfer resource. No re-entry.

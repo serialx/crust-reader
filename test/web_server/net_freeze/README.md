@@ -29,8 +29,10 @@ injection sites together.
   no cryptography. Replies are checked in memory and recorded by status,
   length and outcome only. Never print request or reply contents.
 * **N** records the picker setup calls, both status branches and all 16 bytes
-  of each address destination. Bytes beyond the terminator retain the
+  of each address destination. Both the web path and the picker use the
+  live Rust decimal writer and the single native address sample. Bytes beyond the terminator retain the
   initial fill. The station and AP supply different addresses on every pass.
 * **I** samples held Back, pressed Back and the Home gesture for every
   action and bit combination with both empty and prefilled button masks.
-  The test also checks that the other input fields survive unchanged.
+  The production button owner reads the frame through scripted probes and
+  the native gesture leaf. The other input fields must survive unchanged.

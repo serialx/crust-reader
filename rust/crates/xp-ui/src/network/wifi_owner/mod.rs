@@ -47,6 +47,8 @@ pub unsafe trait Host {
     fn diagnostic(event: Diagnostic, text: Bytes, bytes: u32);
     #[cfg(target_os = "none")]
     fn connected_diagnostic();
+    #[cfg(target_os = "none")]
+    fn station_address() -> u32;
     fn clock_synced() -> bool;
     fn mark_clock_synced();
     fn save_settings();

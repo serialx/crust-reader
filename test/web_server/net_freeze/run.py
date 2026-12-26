@@ -34,14 +34,14 @@ def physical():
         between(web, "void xp_web_crypto_delete(", "\n"),
         between(web, "int32_t xp_web_decode(", "void xp_web_relay_prepare("),
         between(web, "void xp_web_crypto_init(", "void xp_web_fetch_prepare("),
-        between(web, "size_t xp_web_ip(", "uint32_t xp_web_radio_mode("),
-        'extern "C" ' + between(web, "bool xp_web_sample_back(", "XpWebText xp_web_version("),
+        'extern "C" ' + between(web, "uint32_t xp_web_address(", "uint32_t xp_web_radio_mode("),
+        between((ROOT / "src/MappedInputManager.cpp").read_text(), 'extern "C" bool xp_native_button_home(',
+                'extern "C" bool xp_native_button_confirm('),
     ]
     # Keep the picker table's native lambdas, including both status branches.
     join = between(picker, "[](const char* ssid,", "},\n") + "}"
     status = between(picker, "[] {\n#ifdef CROSSPOINT_UI_ORACLE", "},\n") + "}"
-    ip = between(picker, "[](char out[16])", "},\n") + "}"
-    out.extend([f"const auto joinStation = {join};", f"const auto pickerIp = {ip};",
+    out.extend([f"const auto joinStation = {join};",
                 f"const auto status = {status};", "#define CROSSPOINT_UI_ORACLE",
                 f"const auto oracleStatus = {status};", "#undef CROSSPOINT_UI_ORACLE"])
 
@@ -63,41 +63,58 @@ def physical():
 def planted(source):
     setup = between(source, "WiFi.persistent(false);", "WiFi.disconnect(")
     source = change(source, setup, "WiFi.mode(WIFI_STA); WiFi.persistent(false); ")
-    source = change(source, "IPAddress ip = WiFi.localIP();", "IPAddress ip = WiFi.softAPIP();")
     return source
 
 
 def sampler(work, faulty):
-    # INPUT2 split the sampler. Keep the live Rust ordering and stub only its frame reads.
     app = ROOT / "rust/crates/xp-ffi/src/app"
-    src = between((app / "web_services.rs").read_text(), "unsafe fn back(", "/// The Home gesture")
+    buttons = (app / "buttons.rs").read_text()
+    src = between(buttons, "pub(crate) fn back(", "pub(crate) fn sample(")
+    web = (app / "web_services.rs").read_text()
+    sample = between(web, "    buttons::back(home_action(), &mut *input)", "\n}")
+    address = between((app.parent / "web.rs").read_text(), "// SAFETY: Samples", "// Web file-route policy")
+    network = ROOT / "rust/crates/xp-ui/src/network"
+    writer = between((network / "mod.rs").read_text(), "/// Write four decimal", "/// Catalog and Wi-Fi")
+    station = between((app / "wifi.rs").read_text(), "    fn station_address(", "\n    }") + "\n    }"
+    sample_ip = between((network / "wifi_owner/effects.rs").read_text(), "crate::network::ipv4(", ";")
+    station += "\nfn picker(mut ip: [u8; 16]) -> [u8; 16] { " + sample_ip.replace("H::", "") + "; ip }"
     if faulty:
-        held = between(src, "    if buttons::held", "    if buttons::edge")
-        pressed = between(src, "    if buttons::edge", "    xp_web_sample_back")
+        held = between(src, "    if held", "    if edge")
+        pressed = between(src, "    if edge", "    xp_native_button_home")
         src = change(src, held + pressed, pressed + held)
+        address = change(address, "xp_web_address(false)", "xp_web_address(true)")
     model = (ROOT / "rust/crates/xp-ui/src/model.rs").read_text()
     fields = between(model, "#[repr(C)]", "pub const CONFIRM")
-    buttons = (app / "buttons.rs").read_text()
     code = r"""
 #![no_std]
 mod xp_ui { pub mod model { FIELDS } }
 mod buttons {
+    use super::xp_ui;
     KEYS
     unsafe extern "C" {
+        safe fn xp_native_button_home(home: u8) -> bool;
         pub safe fn held(key: u8) -> bool;
         pub safe fn edge(key: u8, kind: u8, home: u8) -> bool;
     }
+    SAMPLER
 }
 unsafe extern "C" {
-    fn xp_web_sample_back(home: u8) -> bool;
     fn home_action() -> u8;
 }
-SAMPLER
 #[no_mangle]
-pub unsafe extern "C" fn sample(input: &mut xp_ui::model::Input) -> bool { back(input) }
+pub unsafe extern "C" fn sample(input: *mut xp_ui::model::Input) -> bool { READ }
+pub mod network { WRITER }
+mod web { use crate as xp_ui; ADDRESS }
+STATION
+#[no_mangle]
+pub extern "C" fn pickerIp(out: &mut [u8; 16]) { *out = picker(*out) }
+#[no_mangle]
+pub extern "C" fn webIp(ap: bool, out: &mut [u8; 16]) -> usize { web::address(ap, out) }
 """
     keys = "\n".join(line for line in buttons.splitlines()
                       if line.startswith(("pub(crate) const BACK:", "pub(crate) const PRESS:")))
+    code = code.replace("WRITER", writer)
+    code = code.replace("READ", sample).replace("ADDRESS", address).replace("STATION", station)
     path = work / "input.rs"
     path.write_text(code.replace("FIELDS", fields).replace("KEYS", keys).replace("SAMPLER", src))
     obj = work / "input.o"

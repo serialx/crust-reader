@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host fixture owns the services and title strings until both synchronous header recordings finish.
 // Host entry for the firmware list header. The fixture owns all services and
 // null-terminated strings until both recordings have consumed the same sample.
 use super::{abi, text_paint};

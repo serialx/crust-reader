@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host visitor uses the borrowed bank synchronously while the renderer holds its lock and releases it after replay.
 // The renderer consumes a borrowed bank. Keep the real Rust replay and drop
 // order, replacing the list painter alone with the synchronous test visitor.
 use std::mem::MaybeUninit;

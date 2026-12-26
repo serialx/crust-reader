@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The C font descriptor selects validated, immutable glyph planes. Stream bounds are checked before borrowing the bytes.
 //! Borrowed mirrors of EpdFontData.h; layout checked on host and C3.
 
 #[repr(C)]

@@ -3,6 +3,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import budgets
 import linked
@@ -136,7 +137,9 @@ class ReplayBudgets(unittest.TestCase):
         peaks = budgets.named_conditions(routes, tails, joined)
         self.assertEqual(list(peaks), ["combined/" + name])
         limits = budgets.combined_budgets({name: joined[name]["replay"]}, routes, budgets.ALL)
-        return peaks["combined/" + name], budgets.check_conditions(peaks)[1], limits
+        # The synthetic second row is the pin, independent of the latest firmware link.
+        with patch.dict(budgets.CONDITIONS, {"combined/" + name: "Indic text"}):
+            return peaks["combined/" + name], budgets.check_conditions(peaks)[1], limits
 
     def test_pinned_condition_among_equal_maxima(self):
         rows, failures, limits = self.combined_peaks([7552, 7552, 7536])

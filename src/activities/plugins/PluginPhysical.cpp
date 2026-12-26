@@ -20,19 +20,10 @@
 #include "activities/reader/DefinitionPayload.h"
 #include "util/FirmwareIdentity.h"
 #include "util/PluginEvents.h"
-#include "util/PluginHttp.h"
 
 namespace {
 HalFile& file(void* handle) { return *static_cast<HalFile*>(handle); }
 std::string text(const XpPluginSpan span) { return {reinterpret_cast<const char*>(span.data), span.len}; }
-
-// The strings the exchange borrows live beside it, in the caller's storage.
-struct Request {
-  std::string url, method, body, dest;
-  pluginhttp::Headers headers;
-  alignas(8) unsigned char exchange[XP_PLUGIN_EXCHANGE_WORDS * sizeof(void*)];
-};
-static_assert(sizeof(Request) <= sizeof(XpPluginRequestStorage) && alignof(Request) <= 8);
 
 // readFileToString's context, kept until the transfer is released.
 struct Readme {
@@ -107,23 +98,6 @@ const XpPluginPhysical XP_PLUGIN_PHYSICAL{
       return session;
     },
     .close_session = [](void* session) { delete static_cast<freeink::SecureHttpClient*>(session); },
-    .request =
-        [](XpPluginRequestStorage* storage, void* session, XpPluginSpan url, XpPluginSpan method, XpPluginSpan body,
-           const XpPluginHeader* headers, size_t count, size_t limit, const char* dest, XpPluginTransport* transport) {
-          auto* const r = new (storage) Request{text(url), text(method), text(body), dest ? dest : "", {}, {}};
-          r->headers.reserve(count);
-          for (size_t i = 0; i < count; ++i) r->headers.emplace_back(text(headers[i].key), text(headers[i].value));
-          static const std::function<bool()> none;
-          return pluginhttp::prepareRequest(r->exchange, r->url, r->method, r->body, r->headers, limit,
-                                            dest ? r->dest.c_str() : nullptr, none, {}, *transport,
-                                            static_cast<freeink::SecureHttpClient*>(session));
-        },
-    .release =
-        [](XpPluginRequestStorage* storage) {
-          auto* r = reinterpret_cast<Request*>(storage);
-          pluginhttp::releaseExchange(r->exchange);
-          r->~Request();
-        },
     .readme = [](XpPluginReadmeStorage* storage, const char* path, XpPluginSpan title) -> const void* {
       auto* const r = new (storage) Readme{text(title), {}, {}, path, {}, 0, {}};
       r->services = {r,

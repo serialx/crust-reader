@@ -406,6 +406,10 @@ extern "C" __attribute__((weak)) bool xp_event_prepare(void*, XpPluginSpan, cons
                                                        uint32_t, uint32_t, XpPluginTransport*) {
   abort();
 }
+extern "C" __attribute__((weak)) void xp_plugin_catalog_prepare(void*, void*, XpPluginSpan, XpPluginSpan, XpPluginSpan,
+                                                                size_t, const char*, XpPluginTransport*) {
+  abort();
+}
 extern "C" __attribute__((weak)) void xp_event_release(void*) { abort(); }
 #include <xp_sd_physical.h>
 extern "C" {

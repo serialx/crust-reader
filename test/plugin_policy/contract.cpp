@@ -4,6 +4,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <string>
+#include <vector>
 
 #include "legacy/src/util/PluginDrainBudget.h"
 #include "util/PluginEvents.h"
@@ -23,6 +24,83 @@ struct Emit {
   size_t bytes;
   bool appended = false, oversized = false;
 };
+// The first root has an empty folder. It still hides the next root's
+// plugin of the same name. An existence probe does not deduplicate.
+void checkLocations() {
+  struct Scan {
+    size_t root = 0, index = 0;
+    std::vector<std::string> probes, kept;
+  } scan;
+  const std::string longest(127, 'a');
+  const XpPluginLocationOps ops{
+      &scan,
+      [](void* p, size_t root) {
+        auto& s = *static_cast<Scan*>(p);
+        s.root = root;
+        s.index = 0;
+        return root < 2;
+      },
+      [](void* p) {
+        auto& s = *static_cast<Scan*>(p);
+        return ++s.index <= (s.root ? 3 : 2);
+      },
+      [](void*) { return true; },
+      [](void* p, char* name, size_t cap) -> size_t {
+        assert(cap == 128);
+        const auto index = static_cast<Scan*>(p)->index;
+        const auto text = index == 3 ? std::string(127, 'a') : index == 2 ? "empty" : ".hidden";
+        memcpy(name, text.c_str(), text.size() + 1);
+        return text.size();
+      },
+      [](void* p, const char* path) {
+        auto& probes = static_cast<Scan*>(p)->probes;
+        probes.emplace_back(path);
+        return probes.back().starts_with("/plugins/") && probes.back().ends_with("/device.json");
+      },
+      [](void* p, XpPluginSpan name, XpPluginSpan dir, bool js, bool device, bool manifest) {
+        assert(!js && device && !manifest);
+        auto& kept = static_cast<Scan*>(p)->kept;
+        for (auto part : {name, dir}) kept.emplace_back(reinterpret_cast<const char*>(part.data), part.len);
+      }};
+  assert(!xp_plugin_scan(&ops, false));
+  const auto path = "/plugins/" + longest;
+  const std::vector<std::string> expected{"/.crosspoint/plugins/empty/plugin.js",
+                                          "/.crosspoint/plugins/empty/device.json",
+                                          "/.crosspoint/plugins/empty/manifest.json",
+                                          path + "/plugin.js",
+                                          path + "/device.json",
+                                          path + "/manifest.json"};
+  assert(scan.probes == expected);
+  assert(scan.kept == std::vector<std::string>({longest, path}));
+  scan = {};
+  assert(xp_plugin_scan(&ops, true));
+  assert(scan.probes.size() == 5 && scan.probes.back() == "/plugins/empty/device.json" && scan.kept.empty());
+}
+
+void checkSequence(const XpPluginSubscriber* table) {
+  std::string line;
+  const XpPluginEmitOps ops{&line,
+                            [](void*) -> uint32_t { return 0; },
+                            [](void*) -> int64_t { return 0; },
+                            [](void* p, XpPluginSpan part) {
+                              static_cast<std::string*>(p)->append(reinterpret_cast<const char*>(part.data), part.len);
+                              return true;
+                            },
+                            [](void*, const XpPluginSubscriber*, size_t) {},
+                            [](void*, size_t) { assert(false); }};
+  auto emit = [&](XpPluginSequence* sequence, unsigned event, const char* id) {
+    line.clear();
+    xp_plugin_emit(table, sequence, event, nullptr, 0, &ops);
+    assert(line.find(std::string("\"id\":\"00000000-") + id + "\"") != std::string::npos);
+  };
+  XpPluginSequence own{UINT32_MAX};
+  xp_plugin_emit(table, nullptr, 5, nullptr, 0, &ops);
+  assert(line.empty());
+  emit(nullptr, 0, "1");
+  emit(&own, 1, "0");
+  emit(nullptr, 3, "2");
+  emit(&own, 4, "1");
+}
 }  // namespace
 
 int main() {
@@ -83,6 +161,8 @@ int main() {
   assert(table[0].mask == 31);
   assert(table[0].connect_mask == xp_plugin_event_mask(static_cast<unsigned>(pluginevents::Event::SleepEnter)));
   for (unsigned i = 0; i < 5; ++i) assert(xp_plugin_any(table, i));
+  checkLocations();
+  checkSequence(table);
   for (size_t size : {size_t{512}, size_t{513}}) {
     Emit state{size};
     XpPluginSequence sequence{};

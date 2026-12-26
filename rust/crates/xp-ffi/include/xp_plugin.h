@@ -157,20 +157,16 @@ XpJsonView xp_plugin_resolve(XpJsonView, XpPluginSpan);
 bool xp_plugin_read_request(XpJsonView, XpPluginSpan default_method, const XpPluginRequest*,
                             const XpPluginRequest* lists);
 
-// A scan owns one directory cursor. name is valid until next/root; append must
-// copy retained names/paths. find candidates own their path until candidate or
-// clear is called again. No cursor or path survives the enclosing API call.
+// Rust lends the name buffer to getName and a terminated full path to marker.
+// append copies the two spans before the scan reuses the same path buffer.
 typedef struct {
   void* ctx;
   bool (*root)(void*, size_t);
   bool (*next)(void*);
   bool (*directory)(void*);
-  XpPluginSpan (*name)(void*);
-  bool (*seen)(void*);  // Null when Rust owns the set of claimed names.
-  void (*claim)(void*);
-  void (*path)(void*, size_t);
+  size_t (*name)(void*, char*, size_t);
   bool (*marker)(void*, const char*);
-  void (*append)(void*, bool js, bool device, bool manifest);
+  void (*append)(void*, XpPluginSpan name, XpPluginSpan dir, bool js, bool device, bool manifest);
 } XpPluginLocationOps;
 bool xp_plugin_scan(const XpPluginLocationOps*, bool existence_only);
 // Validates book metadata and normalizes unquoted, zero-padded integer IDs in memory.
@@ -210,6 +206,7 @@ typedef union {
   uint64_t alignment;
   unsigned char bytes[12 * sizeof(void*)];
 } XpPluginAppendStorage;
+// A null sequence uses the shared device counter. A supplied sequence belongs to the caller.
 void xp_plugin_emit(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], XpPluginSequence*, uint32_t event,
                     const XpPluginVar*, size_t count, const XpPluginEmitOps*);
 // Only native SDK operations borrow this scratch. The response outlives close
@@ -254,6 +251,10 @@ void xp_event_request(void* storage, size_t count);
 void xp_event_header(void* storage, XpPluginSpan key, XpPluginSpan value);
 bool xp_event_prepare(void* storage, XpPluginSpan url, const char* method, XpPluginSpan body, const char* dest,
                       uint32_t start, uint32_t limit, XpPluginTransport* ops);
+// Catalog requests use the same SDK storage and header leaves. Body and
+// destination remain borrowed through close. A null dest selects the RAM sink.
+void xp_plugin_catalog_prepare(void* storage, void* session, XpPluginSpan url, XpPluginSpan method, XpPluginSpan body,
+                               size_t limit, const char* dest, XpPluginTransport* ops);
 void xp_event_release(void* storage);
 
 #ifdef __cplusplus

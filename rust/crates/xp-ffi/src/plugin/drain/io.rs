@@ -102,7 +102,7 @@ pub(super) fn finished(sub: &Subscriber, failed: bool, stalled: bool) {
 }
 
 #[repr(transparent)]
-pub(in super::super) struct Exchange(Storage<{ EXCHANGE_WORDS + 40 }>);
+pub(in super::super) struct Exchange(Storage<{ EXCHANGE_WORDS + 28 }>);
 impl Drop for Exchange {
     fn drop(&mut self) {
         // SAFETY: exchange constructs the request once and releases it here.
@@ -113,17 +113,14 @@ impl Drop for Exchange {
 // escape the closure. Each expanded header is copied into its SDK owner
 // immediately, so there is no second live header vector at TLS connect.
 #[inline(never)]
-pub(in super::super) fn with_exchange(
-    count: usize,
-    run: impl FnOnce(&mut Exchange) -> Result<i32, Error>,
-) -> Result<i32, Error> {
-    let mut storage = Exchange(Storage([MaybeUninit::uninit(); EXCHANGE_WORDS + 40]));
+pub(in super::super) fn with_exchange<T>(count: usize, run: impl FnOnce(&mut Exchange) -> T) -> T {
+    let mut storage = Exchange(Storage([MaybeUninit::uninit(); EXCHANGE_WORDS + 28]));
     // SAFETY: C++ checks the size and alignment. Drop pairs this placement new.
     unsafe { xp_event_request(core::ptr::from_mut(&mut storage).cast(), count) }
     run(&mut storage)
 }
 impl Exchange {
-    pub fn header(&mut self, key: &Bytes, value: &Bytes) {
+    pub fn header(&mut self, key: &[u8], value: &[u8]) {
         // SAFETY: the initialized native request copies both spans synchronously.
         unsafe {
             xp_event_header(

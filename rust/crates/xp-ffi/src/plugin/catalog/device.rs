@@ -1,67 +1,62 @@
-//! Device transport for the Rust plugin catalog. A native physical leaf
-//! prepares the same pluginhttp exchange the native catalog ran (openClient,
-//! session reuse, sinks and limits); this runs it through xp_plugin_exchange
-//! exactly as pluginhttp::request and requestToFile did, and copies a DRAM
-//! body out before the exchange is released.
+//! The catalog uses the event driver's synchronous SDK storage. Only the
+//! requested session, response limit and optional destination differ.
+use super::super::{with_exchange, Exchange, Transport};
 use super::*;
 
-pub use super::super::Transport;
-
-struct Capture {
-    ctx: Context,
-    send: SendRequest,
-    close: unsafe extern "C" fn(Context, *const Response),
-    body: Bytes,
-    memory: bool,
-}
-
-unsafe extern "C" fn send(
-    p: Context,
-    receive: unsafe extern "C" fn(usize, usize, usize, *mut usize) -> bool,
-    out: *mut Response,
-) -> bool {
-    let c = &mut *p.cast::<Capture>();
-    let sent = (c.send)(c.ctx, receive, out);
-    let r = &mut *out;
-    // Only a body that xp_plugin_exchange accepts is read back.
-    if sent && !r.failed && r.status >= 0 && r.complete {
-        let body = r.body.bytes();
-        if c.body.try_reserve_exact(body.len()).is_err() {
-            c.memory = true;
-            r.failed = true;
-        } else {
-            c.body.extend_from_slice(body);
-        }
-    }
-    sent
-}
-unsafe extern "C" fn close(p: Context, failure: *const Response) {
-    let c = &*p.cast::<Capture>();
-    (c.close)(c.ctx, failure)
-}
-
-/// Run a prepared transport. The caller releases its storage afterwards.
-/// The flag is set when the body copy could not be allocated.
-///
-/// # Safety
-/// The transport and its storage stay valid through this call.
-pub unsafe fn run(transport: &Transport) -> (i32, Bytes, bool) {
-    let mut capture = Capture {
-        ctx: transport.ctx,
-        send: transport.send,
-        close: transport.close,
-        body: Bytes::new(),
-        memory: false,
-    };
-    let status = xp_plugin_exchange(
-        &*transport.leaves,
-        core::ptr::from_mut(&mut capture).cast(),
-        send,
-        close,
-        Span::new(&[]),
-        core::ptr::null_mut(),
+unsafe extern "C" {
+    fn xp_plugin_catalog_prepare(
+        storage: &mut Exchange,
+        session: Context,
+        url: Span,
+        method: Span,
+        body: Span,
+        limit: usize,
+        dest: *const c_char,
+        ops: *mut Transport,
     );
-    (status, capture.body, capture.memory)
+}
+
+/// # Safety
+/// The caller keeps the SDK session and optional terminated destination
+/// alive until this function returns. The request lends its bytes for send.
+pub unsafe fn run(
+    session: Context,
+    request: &Spec,
+    limit: usize,
+    dest: *const c_char,
+) -> Result<(i32, Bytes), Error> {
+    // Preserve the fallible reservation for two spans per header. Consume
+    // this list before taking the radio, after the SDK has copied each pair.
+    let mut headers = Vec::new();
+    headers
+        .try_reserve_exact(request.headers.len())
+        .map_err(|_| Error::Sink)?;
+    headers.extend(request.headers.iter().map(|(k, v)| (&k[..], &v[..])));
+    with_exchange(headers.len(), |storage| {
+        for (key, value) in headers {
+            storage.header(key, value);
+        }
+        let mut ops = MaybeUninit::uninit();
+        // SAFETY: prepare initializes ops in place. The SDK borrows all
+        // inputs through close, then with_exchange drops its storage.
+        xp_plugin_catalog_prepare(
+            storage,
+            session,
+            span(&request.url),
+            span(&request.method),
+            span(&request.body),
+            limit,
+            dest,
+            ops.as_mut_ptr(),
+        );
+        let t = ops.assume_init_ref();
+        let mut body = Bytes::new();
+        match exchange(&*t.leaves, t.ctx, t.send, t.close, Some(&mut body)) {
+            Ok(response) => Ok((response.status, body)),
+            Err(ExchangeError::Failed) => Ok((-1, body)),
+            Err(ExchangeError::Memory) => Err(Error::Sink),
+        }
+    })
 }
 
 /// A span over bytes that outlive the native call.

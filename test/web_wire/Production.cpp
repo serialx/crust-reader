@@ -137,12 +137,9 @@ void xp_web_scan_begin(void*, const char* const*, XpPluginLocationOps* ops) {
           [](void*, size_t) { return false; },
           [](void*) { return false; },
           [](void*) { return false; },
-          [](void*) { return XpPluginSpan{}; },
-          [](void*) { return false; },
-          [](void*) {},
-          [](void*, size_t) {},
+          [](void*, char*, size_t) -> size_t { return 0; },
           [](void*, const char*) { return false; },
-          [](void*, bool, bool, bool) {}};
+          [](void*, XpPluginSpan, XpPluginSpan, bool, bool, bool) {}};
 }
 size_t xp_web_scan_finish(void*) { return 0; }
 bool xp_web_scan_sample(void*, size_t, XpWebPluginEntry*) { std::abort(); }

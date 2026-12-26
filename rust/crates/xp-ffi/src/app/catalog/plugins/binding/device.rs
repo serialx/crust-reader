@@ -3,14 +3,13 @@
 //! file transfer for downloads. Paths are copied with a NUL; a path with an
 //! inner NUL fails, as a C string of it would name a different file.
 use super::*;
-use crate::app::catalog::plugin_physical::{Header, RequestStorage, PHYSICAL};
+use crate::app::catalog::plugin_physical::PHYSICAL;
 use crate::app::catalog::shell::{Download, Shell, Transfer};
 use crate::app::epub::events::{self, Ports};
 use crate::plugin::{drain::catalog::device as transport, Event, Var};
 use core::{
     cell::Cell,
     ffi::{c_char, c_void, CStr},
-    mem::MaybeUninit,
     ptr,
 };
 use xp_core::opds::browse;
@@ -185,38 +184,22 @@ impl<S: crate::app::catalog::shell::Screen> Client for Device<S> {
             Some(Some(dest)) => Some(dest),
             None => None,
         };
-        let mut headers = Vec::new();
-        if headers.try_reserve_exact(request.headers.len()).is_err() {
-            self.memory.set(true);
-            return (-1, Bytes::new());
-        }
-        headers.extend(request.headers.iter().map(|(k, v)| Header {
-            key: transport::span(k),
-            value: transport::span(v),
-        }));
-        let mut storage = MaybeUninit::<RequestStorage>::uninit();
-        let mut ops = MaybeUninit::<transport::Transport>::uninit();
-        unsafe {
-            if !(PHYSICAL.request)(
-                storage.as_mut_ptr(),
+        // SAFETY: this device keeps its session alive and the optional path
+        // stays terminated until the synchronous exchange has been released.
+        let result = unsafe {
+            transport::run(
                 self.session,
-                transport::span(&request.url),
-                transport::span(&request.method),
-                transport::span(&request.body),
-                headers.as_ptr(),
-                headers.len(),
+                request,
                 limit,
                 dest.as_ref().map_or(ptr::null(), p),
-                ops.as_mut_ptr(),
-            ) {
-                return (-1, Bytes::new());
+            )
+        };
+        match result {
+            Ok(reply) => reply,
+            Err(_) => {
+                self.memory.set(true);
+                (-1, Bytes::new())
             }
-            let (status, body, memory) = transport::run(ops.assume_init_ref());
-            (PHYSICAL.release)(storage.as_mut_ptr());
-            if memory {
-                self.memory.set(true)
-            }
-            (status, body)
         }
     }
 }

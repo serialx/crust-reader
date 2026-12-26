@@ -134,7 +134,7 @@ unsafe extern "C" fn prepare<C: Client + FilesIo>(
 }
 unsafe extern "C" fn send<C: Client>(
     p: Context,
-    receive: unsafe extern "C" fn(usize, usize, usize, *mut usize) -> bool,
+    receive: extern "C" fn(usize, usize, usize, &mut usize) -> bool,
     out: *mut Response,
 ) -> bool {
     let g = &mut *p.cast::<Grant<'_, '_, C>>();

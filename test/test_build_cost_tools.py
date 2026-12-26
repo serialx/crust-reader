@@ -1,4 +1,6 @@
 """Host tests for the tools that make builds and checks cheaper. No PlatformIO."""
+import fcntl
+import json
 import os
 from pathlib import Path
 import re
@@ -9,12 +11,14 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import compiler_cache
 import pio_check
+import release_slot
+from release_slot import git
 
 
 def program(path, text):
@@ -28,6 +32,128 @@ class Directory(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name).resolve()
+
+
+class ReleaseSlot(Directory):
+    def setUp(self):
+        super().setUp()
+        self.owner, self.slot = self.root / "owner", self.root / "slot"
+        sdk = self.root / "sdk"
+        for repo in (self.owner, sdk):
+            repo.mkdir()
+            git(repo, "init", "-q")
+            git(repo, "config", "user.name", "Test")
+            git(repo, "config", "user.email", "test@example.invalid")
+            (repo / ".gitignore").write_text(".pio\n*.generated.h\nplatformio.local.ini\n")
+            git(repo, "add", ".gitignore")
+            git(repo, "commit", "-qm", "base")
+        self.sdk = git(sdk, "rev-parse", "HEAD")
+        git(self.owner, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(sdk), "freeink-sdk")
+        git(self.owner, "commit", "-qm", "sdk")
+        self.commit = git(self.owner, "rev-parse", "HEAD")
+        self.record = self.prepare()
+
+    def prepare(self, package="installed"):
+        return release_slot.prepare(self.owner, self.slot, self.commit, self.sdk, package)
+
+    def test_reject_dirty_caller_unknown_commit_and_existing_destination(self):
+        with patch.object(release_slot, "ROOT", self.owner), patch.object(release_slot, "heavy_lock") as lock:
+            with self.assertRaises(subprocess.CalledProcessError):
+                release_slot.run("missing", self.root / "out")
+            with self.assertRaisesRegex(ValueError, "new output"):
+                release_slot.run(self.commit, self.root)
+            (self.owner / "extra").touch()
+            with self.assertRaisesRegex(ValueError, "dirty"):
+                release_slot.run(self.commit, self.root / "out")
+            lock.assert_not_called()
+
+    def test_refuse_dirty_slot_local_config_package_and_wrong_sdk(self):
+        with self.assertRaisesRegex(ValueError, "package"):
+            self.prepare("changed")
+        with self.assertRaisesRegex(ValueError, "wrong freeink-sdk"):
+            release_slot.prepare(self.owner, self.slot, self.commit, "0" * 40, "installed")
+        for name, reason in (("platformio.local.ini", "local.ini"), ("survive", "dirty"),
+                             ("freeink-sdk/edit", "dirty"), ("forgotten.generated.h", "ignored input")):
+            path = self.slot / name
+            path.touch()
+            with self.assertRaisesRegex(ValueError, reason):
+                self.prepare()
+            path.unlink()
+
+    def test_clean_only_owned_outputs_and_detect_stale_input(self):
+        output = self.slot / release_slot.PROFILE
+        output.mkdir(parents=True)
+        (output / "old.o").touch()
+        (self.slot / "src").mkdir()
+        header = self.slot / "src/one.generated.h"
+        header.write_text("generated")
+        with self.assertRaisesRegex(ValueError, "stale"):
+            self.prepare()
+        self.assertTrue((output / "old.o").is_file())
+        state = json.loads(self.record.read_bytes())
+        state["generated"] = release_slot.generated(self.slot)
+        self.record.write_text(json.dumps(state))
+        header.write_text("changed")
+        with self.assertRaisesRegex(ValueError, "stale"):
+            self.prepare()
+        header.write_text("generated")
+        (self.owner / "second").touch()
+        git(self.owner, "add", "second")
+        git(self.owner, "commit", "-qm", "next")
+        self.commit = git(self.owner, "rev-parse", "HEAD")
+        self.prepare()
+        self.assertTrue((self.slot / "second").is_file())
+        self.assertFalse(output.exists())
+        self.assertFalse(header.exists())
+
+    def test_symlinks_do_not_redirect_cleanup(self):
+        outside = self.root / "build/gh_release"
+        outside.mkdir(parents=True)
+        (outside / "keep").touch()
+        (self.slot / ".pio").symlink_to(self.root)
+        with self.assertRaisesRegex(ValueError, "physical"):
+            self.prepare()
+        self.assertTrue((outside / "keep").is_file())
+        alias = self.root / "alias"
+        alias.symlink_to(self.slot)
+        with self.assertRaisesRegex(ValueError, "physical"):
+            release_slot.prepare(self.owner, alias, self.commit, self.sdk, "installed")
+
+
+class ReleaseBuild(Directory):
+    def test_git_agent_survives_but_build_overrides_do_not(self):
+        def execute(argv, *, entry, env, **kwargs):
+            self.assertEqual(env["SSH_AUTH_SOCK"], "test-agent")
+            self.assertNotIn("SOURCE_DATE_EPOCH", env)
+            self.assertNotIn("PLATFORMIO_BUILD_DIR", env)
+            self.assertNotIn("CCACHE_DISABLE", env)
+            self.assertEqual(env["CRUST_CHECK_BUILD"], "1")
+            entry.update(ccache_hits=1, ccache_misses=0)
+            return 0
+
+        with patch.dict(os.environ, SSH_AUTH_SOCK="test-agent", SOURCE_DATE_EPOCH="0",
+                        PLATFORMIO_BUILD_DIR="other", CCACHE_DISABLE="1"), \
+                patch("shutil.which", return_value="ccache"), patch("cost.execute", execute):
+            release_slot.build(self.root)
+        self.assertTrue((self.root / "cost.jsonl").is_file())
+
+
+class ReleaseLock(Directory):
+    def test_second_caller_waits_and_high_swap_releases_lock(self):
+        path = self.root / "lock"
+        with patch.object(release_slot, "LOCK", path), patch("subprocess.check_output",
+                side_effect=["used = 1501M", "used = 1500M"]), patch("time.sleep") as sleep:
+            with path.open("a") as other:
+                sleep.side_effect = lambda _: self.try_lock(other)
+                with release_slot.heavy_lock():
+                    with self.assertRaises(BlockingIOError):
+                        self.try_lock(other)
+                sleep.assert_called_once()
+                self.try_lock(other)
+
+    def try_lock(self, stream):
+        fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(stream, fcntl.LOCK_UN)
 
 
 class WolfSettings(Directory):

@@ -217,7 +217,9 @@ fn html(file: &mut File, lookup: &Lookup, text: &[u8]) -> bool {
         out.copy_from_slice(source);
         out
     } else {
-        if owned.try_reserve_exact(source.len()).is_err() {
+        // libstdc++ grows from 15 to at least 30 and reserves the terminator.
+        let capacity = source.len().max(short.len() * 2) + 1;
+        if owned.try_reserve_exact(capacity).is_err() {
             return false;
         }
         owned.extend_from_slice(source);

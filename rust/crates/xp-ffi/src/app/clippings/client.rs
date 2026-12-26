@@ -82,9 +82,15 @@ impl Transfer<'_> {
         }
         owned.clear();
         // The release string starts with 15 inline bytes and doubles on growth.
-        let capacity = owned.capacity().max(short.len());
+        let capacity = owned.capacity().saturating_sub(1).max(short.len());
         if n > capacity {
-            owned.try_reserve_exact(n.max(capacity * 2)).ok()?;
+            // Keep the old allocation live until its replacement, including the
+            // trailing byte in the original string allocation, has succeeded.
+            let mut replacement = Vec::new();
+            replacement
+                .try_reserve_exact(n.max(capacity * 2) + 1)
+                .ok()?;
+            *owned = replacement;
         }
         owned.resize(n, 0);
         Some((self.output(), owned))

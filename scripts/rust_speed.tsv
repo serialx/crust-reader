@@ -145,7 +145,7 @@ xp-ffi/src/app/column_damage.rs	0.7370465	0.4312846	0.3835751	0		pub(super) unsa
 xp-ffi/src/app/driver.rs	0.1672459	0.1427985	0.1595126	0		fn iteration(app: &App, state: &mut State) {
 xp-ffi/src/app/driver.rs	0.2156959	0.1633734	0.215119	0		pub(super) fn run(app: &App) {
 xp-ffi/src/app/epub/children/definition_bands.rs	2.939828	2.831765	0	0		unsafe fn freeze_title(
-xp-ffi/src/app/epub/fonts.rs	0.04630592	0.123585	0.09566234	0.0791251		pub(super) unsafe fn settings(&self, _owner: FontOwner, resolve: bool) -> XpEpubSettings {
+xp-ffi/src/app/epub/fonts.rs	0.04630592	0.123585	0.09566234	0.0791251		pub(crate) unsafe fn settings(&self, _owner: FontOwner, resolve: bool) -> XpEpubSettings {
 xp-ffi/src/app/epub/idle.rs	0.109328	0.09093305	0.08329449	0		pub(super) fn try_idle_loop(&self) -> bool {
 xp-ffi/src/app/epub/input_ports.rs	0.05281135	0.1831756	0.06744639	0.1330964		fn input_sources(&self) -> &'static Services {
 xp-ffi/src/app/epub/input_ports.rs	0.1806839	0.1714349	0.2359956	0		unsafe extern "C" fn read(context: *mut core::ffi::c_void, kind: u8) -> u32 {

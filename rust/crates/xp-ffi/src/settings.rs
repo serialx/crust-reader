@@ -65,12 +65,6 @@ pub(crate) enum StoreKind {
 #[repr(u32)]
 #[derive(Clone, Copy)]
 enum RowEvent {
-    InvalidLength = 1,
-    OversizeLength = 2,
-    OversizePassword = 3,
-    LengthMismatch = 4,
-    ChecksumMismatch = 5,
-    InvalidChecksum = 6,
     Loaded = 7,
     Resave = 8,
 }

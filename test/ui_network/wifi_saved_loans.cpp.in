@@ -2,7 +2,7 @@
 #include <ArduinoJson.h>
 #include <HalStorage.h>
 #include <cstdint>
-#include <WifiCredentialStore.h>
+#include "../support/WifiCredentialStore.h"
 #include <optional>
 XpAppText bytes(const std::string& s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }
 std::string savedName;

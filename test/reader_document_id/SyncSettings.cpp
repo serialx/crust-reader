@@ -1,6 +1,6 @@
 #include <KOReaderStorage.h>
 #include <xp_epub_session.h>
-#include <xp_wifi_store.h>
+#include "../support/xp_wifi_store.h"
 
 #include <array>
 #include <cassert>

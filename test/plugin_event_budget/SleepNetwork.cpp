@@ -1,4 +1,4 @@
-#include <WifiCredentialStore.h>
+#include "../support/WifiCredentialStore.h"
 #include <xp_sleep_network.h>
 
 #include <algorithm>

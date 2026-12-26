@@ -1,5 +1,5 @@
 //! One join budget shared by sleep event delivery and subsequent book sync.
-use super::{copy, with_rows, xp_wifi_store_count, xp_wifi_store_load, Credential, Vec};
+use super::{copy, count, load, with_rows, Credential, Vec};
 use core::ffi::{c_char, CStr};
 
 #[repr(C)]
@@ -48,7 +48,7 @@ impl Network {
 }
 
 fn pick(radio: &Radio) -> [Option<Network>; 2] {
-    if xp_wifi_store_count() <= 1 {
+    if count() <= 1 {
         return [
             with_rows(|s| s.rows.first().and_then(Network::snapshot)),
             None,
@@ -111,7 +111,7 @@ pub extern "C" fn xp_sleep_network_join(
         (radio.low)(level);
         return false;
     }
-    xp_wifi_store_load();
+    load();
     if let Some(draw) = popup {
         draw();
     }

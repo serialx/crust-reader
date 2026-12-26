@@ -38,25 +38,3 @@ pub(super) unsafe fn slice<'a>(b: Bytes) -> &'a [u8] {
         core::slice::from_raw_parts(b.data, b.len)
     }
 }
-
-pub(super) enum ReadError {
-    Empty,
-    Parse(u32),
-}
-
-/// The document slot stays live until the caller closes a successful input.
-pub(super) unsafe fn input(
-    path: &CStr,
-    doc: *mut c_void,
-    storage: &mut MaybeUninit<wire::Storage>,
-    ops: &mut MaybeUninit<JsonOps>,
-) -> Result<(), ReadError> {
-    let raw = xp_store_read(path.as_ptr(), doc);
-    if raw.len == 0 {
-        return Err(ReadError::Empty);
-    }
-    match wire::xp_store_input(storage.as_mut_ptr(), path.as_ptr(), raw, ops.as_mut_ptr()) {
-        0 => Ok(()),
-        code => Err(ReadError::Parse(code)),
-    }
-}

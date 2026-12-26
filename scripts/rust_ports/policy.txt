@@ -211,7 +211,12 @@ import xp_store_resize_text # Resize a borrowed native row string. No Rust callb
 import xp_store_reserve # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_store_write # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_wifi_lock # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
-import xp_wifi_log # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
+import xp_wifi_message # Saved-network diagnostic, synchronous with no callback.
+import xp_wifi_loaded # Saved-network diagnostic, synchronous with no callback.
+import xp_wifi_full # Saved-network diagnostic, synchronous with no callback.
+import xp_wifi_oversize # Saved-network diagnostic, synchronous with no callback.
+import xp_wifi_mismatch # Saved-network diagnostic, synchronous with no callback.
+import xp_wifi_resave_failed # Saved-network diagnostic, synchronous with no callback.
 import xp_wifi_mutex_create # Allocate and initialize a private FreeRTOS mutex.
 import xp_wifi_mutex_destroy # Release the mutex after Wi-Fi teardown.
 import xp_event_now # Synchronous plugin HAL or SDK leaf. No Rust target.
@@ -284,7 +289,7 @@ import xp_settings_sd_usage # Read total bytes then walk FAT for used space. No 
 import xp_settings_set_timezone # The clock HAL copies the POSIX rule on this call. No Rust targets.
 import xp_settings_shell_metrics # Sample oriented geometry, fonts, input and theme metrics into two borrowed outputs. No retained pointers or callbacks.
 import xp_settings_shell_theme_reload # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
-# SleepNetwork::join uses xp_wifi_store_load in place of the generic file, rows and codec relay.
+# SleepNetwork::join uses the Rust Wi-Fi store in place of the generic file, rows and codec relay.
 # pickSleepNetworks reads count, at, last and find through synchronous copies from that same owner.
 deferred Runtime.sleep_enter RUNTIME-SLEEP # Explicit R-RUNTIME decision: sleep/storage orchestration remains a named exception.
 physical EPUB.render_physical_query xp_display_capabilities # Stored RustPanelDriver virtual method; panel capability/operation continuation.

@@ -21,14 +21,15 @@
 #ifdef STORE_LIVE
 #include "../support/CredentialStores.h"
 #include "../support/RecentBooksStore.h"
+#include "../support/WifiCredentialStore.h"
 extern "C" bool oracle_locked(uint32_t);
 #else
 #include "LcpPassphraseStore.h"
 #include "OpdsServerStore.h"
 #include "OpdsTokenStore.h"
 #include "RecentBooksStore.h"
-#endif
 #include "WifiCredentialStore.h"
+#endif
 
 extern "C" {
 volatile uint64_t mbedtls_ct_zero = 0;

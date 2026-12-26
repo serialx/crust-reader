@@ -16,7 +16,12 @@ const LIMIT: usize = 8;
 const MAX_PASSWORD: usize = 64;
 unsafe extern "C" {
     safe fn xp_wifi_lock(file: bool, acquire: bool);
-    safe fn xp_wifi_log(event: u32, a: usize, b: usize);
+    fn xp_wifi_message(debug: bool, message: *const core::ffi::c_char);
+    safe fn xp_wifi_loaded(n: usize);
+    safe fn xp_wifi_full(limit: usize);
+    safe fn xp_wifi_oversize(n: usize);
+    safe fn xp_wifi_mismatch(expected: usize, actual: usize);
+    safe fn xp_wifi_resave_failed();
 }
 #[derive(Clone, Copy)]
 enum Lock {
@@ -70,10 +75,12 @@ impl State {
     fn add(&mut self, key: &[u8], pass: &[u8]) -> Result<(), Error> {
         if let Some(i) = self.find(key) {
             self.rows[i].password = copy(pass)?;
-            log(Event::Updated, 0, 0);
+            message(true, c"Updated credentials");
         } else {
             if self.rows.len() >= LIMIT {
-                log(Event::Full, LIMIT, 0);
+                if DEBUG {
+                    xp_wifi_full(LIMIT);
+                }
                 return Err(Error::Capacity);
             }
             self.rows
@@ -83,29 +90,23 @@ impl State {
                 ssid: copy(key)?,
                 password: copy(pass)?,
             });
-            log(Event::Added, 0, 0);
+            message(true, c"Added credentials");
         }
         Ok(())
     }
 }
-#[repr(u32)]
-enum Event {
-    Full = 9,
-    Updated = 10,
-    Added = 11,
-    Removed = 12,
-    Empty = 13,
-    Parse = 14,
-    Write = 15,
-    Resave = 16,
-    Query = 17,
-    Decode = 18,
-}
-fn log(event: Event, a: usize, b: usize) {
-    xp_wifi_log(event as u32, a, b)
-}
-fn diagnostic(event: RowEvent, a: usize, b: usize) {
-    xp_wifi_log(event as u32, a, b)
+const ERRORS: bool = !cfg!(xp_log_level = "off");
+const DEBUG: bool = !cfg!(any(
+    xp_log_level = "off",
+    xp_log_level = "0",
+    xp_log_level = "1"
+));
+
+fn message(debug: bool, text: &'static core::ffi::CStr) {
+    if ERRORS && (!debug || DEBUG) {
+        // SAFETY: Only static, terminated messages reach the native log.
+        unsafe { xp_wifi_message(debug, text.as_ptr()) }
+    }
 }
 
 pub(crate) struct Summary {
@@ -159,17 +160,17 @@ pub(crate) fn remove(key: &[u8]) -> bool {
         if s.last == key {
             s.last.clear()
         }
-        log(Event::Removed, 0, 0);
+        message(true, c"Removed credentials");
         true
     }) && save()
 }
 pub struct Store;
 impl Credentials for Store {
     fn load() {
-        xp_wifi_store_load();
+        load();
     }
     fn count() -> u32 {
-        xp_wifi_store_count() as u32
+        count() as u32
     }
     fn has(ssid: &[u8]) -> bool {
         with_rows(|s| s.find(ssid).is_some())
@@ -222,7 +223,7 @@ unsafe fn password(
         let decode = xp_store_decode_base64;
         let status = decode(ptr::null_mut(), 0, &mut n, input.data, input.len);
         if status != 0 && status != -0x002a {
-            log(Event::Query, status as usize, 0)
+            xp_store_log(1, ptr::null(), status)
         } else {
             if n > MAX_PASSWORD {
                 return Ok(None);
@@ -235,7 +236,7 @@ unsafe fn password(
                 transform(&mut out, &*xp_store_key().cast());
                 return Ok(Some(out));
             }
-            log(Event::Decode, status as usize, 0);
+            xp_store_log(2, ptr::null(), status);
         }
     }
     let legacy = slice(json.text(&root.field(i, c"password")));
@@ -270,18 +271,20 @@ unsafe fn parse(json: &JsonOps) -> Result<(State, bool), Error> {
         let expected = json.num(&length, JsonQuery::Usize, 0) as usize;
         if has_length {
             if json.num(&length, JsonQuery::IsUsize, 0) == 0 {
-                diagnostic(RowEvent::InvalidLength, 0, 0);
+                message(false, c"Discarding corrupted password (invalid length)");
                 resave = true;
                 continue;
             }
             if expected > MAX_PASSWORD {
-                diagnostic(RowEvent::OversizeLength, expected, 0);
+                if ERRORS {
+                    xp_wifi_oversize(expected);
+                }
                 resave = true;
                 continue;
             }
         }
         let Some(pass) = password(json, root, index, &mut resave)? else {
-            diagnostic(RowEvent::OversizePassword, 0, 0);
+            message(false, c"Discarding oversized password");
             resave = true;
             continue;
         };
@@ -289,7 +292,9 @@ unsafe fn parse(json: &JsonOps) -> Result<(State, bool), Error> {
         let mut valid = true;
         if has_length {
             if pass.len() != expected {
-                diagnostic(RowEvent::LengthMismatch, expected, pass.len());
+                if ERRORS {
+                    xp_wifi_mismatch(expected, pass.len());
+                }
                 valid = false;
             }
         } else {
@@ -298,13 +303,13 @@ unsafe fn parse(json: &JsonOps) -> Result<(State, bool), Error> {
         let checksum = root.field(index, c"password_crc32");
         if json.num(&checksum, JsonQuery::IsU32, 0) != 0 {
             if xp_core::crc32(&pass) != json.num(&checksum, JsonQuery::U32, 0) as u32 {
-                diagnostic(RowEvent::ChecksumMismatch, 0, 0);
+                message(false, c"Discarding corrupted password (checksum mismatch)");
                 valid = false;
             }
         } else if json.num(&checksum, JsonQuery::Null, 0) != 0 {
             resave = true;
         } else {
-            diagnostic(RowEvent::InvalidChecksum, 0, 0);
+            message(false, c"Discarding corrupted password (invalid checksum)");
             valid = false;
         }
         if !valid {
@@ -316,9 +321,11 @@ unsafe fn parse(json: &JsonOps) -> Result<(State, bool), Error> {
             password: pass,
         });
     }
-    diagnostic(RowEvent::Loaded, state.rows.len(), 0);
+    if DEBUG {
+        xp_wifi_loaded(state.rows.len());
+    }
     if resave {
-        diagnostic(RowEvent::Resave, 0, 0)
+        message(true, c"Resaving JSON with obfuscated passwords")
     }
     Ok((state, resave))
 }
@@ -406,23 +413,20 @@ fn save() -> bool {
         if ok && wire::xp_store_output_finish(json) && xp_store_write(PATH.as_ptr(), p) {
             return true;
         }
-        log(Event::Write, 0, 0);
+        xp_store_log(0, PATH.as_ptr(), 0);
         false
     })
 }
-#[no_mangle]
-pub extern "C" fn xp_wifi_store_load() -> bool {
+fn count() -> usize {
+    with_rows(|s| s.rows.len())
+}
+
+fn load() -> bool {
+    // SAFETY: The file guard pins the document until the input is closed.
     let result = file(|p| unsafe {
-        if !xp_store_exists(PATH.as_ptr()) {
-            return None;
-        }
         let mut storage = MaybeUninit::uninit();
         let mut ops = MaybeUninit::uninit();
-        if let Err(error) = document::input(PATH, p, &mut storage, &mut ops) {
-            match error {
-                document::ReadError::Empty => log(Event::Empty, 0, 0),
-                document::ReadError::Parse(code) => log(Event::Parse, code as usize, 0),
-            }
+        if !read_document(PATH.as_ptr(), p, storage.as_mut_ptr(), ops.as_mut_ptr()) {
             return None;
         }
         let result = with_rows(|s| {
@@ -433,100 +437,11 @@ pub extern "C" fn xp_wifi_store_load() -> bool {
         wire::xp_store_input_close(storage.as_mut_ptr());
         result
     });
-    if result == Some(true) && !save() {
-        log(Event::Resave, 0, 0)
+    if result == Some(true) && !save() && ERRORS {
+        xp_wifi_resave_failed()
     }
     result.is_some()
 }
 
-type Visitor = unsafe extern "C" fn(*mut c_void, Bytes, Bytes);
-#[no_mangle]
-pub extern "C" fn xp_wifi_store_count() -> usize {
-    with_rows(|s| s.rows.len())
-}
-#[no_mangle]
-pub unsafe extern "C" fn xp_wifi_store_find(key: Bytes, ctx: *mut c_void, visit: Visitor) -> bool {
-    with_rows(|s| {
-        let Some(i) = s.find(slice(key)) else {
-            return false;
-        };
-        let r = &s.rows[i];
-        visit(ctx, bytes(&r.ssid), bytes(&r.password));
-        true
-    })
-}
-#[no_mangle]
-pub unsafe extern "C" fn xp_wifi_store_at(i: usize, ctx: *mut c_void, visit: Visitor) -> bool {
-    with_rows(|s| {
-        let Some(r) = s.rows.get(i) else { return false };
-        visit(ctx, bytes(&r.ssid), bytes(&r.password));
-        true
-    })
-}
-#[no_mangle]
-pub unsafe extern "C" fn xp_wifi_store_last(ctx: *mut c_void, visit: Visitor) {
-    with_rows(|s| visit(ctx, bytes(&s.last), bytes(&[])))
-}
 #[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_wifi_store_add(key: Bytes, pass: Bytes) -> bool {
-    add(slice(key), slice(pass))
-}
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_wifi_store_remove(key: Bytes) -> bool {
-    remove(slice(key))
-}
-
-// Exercise the same snapshots as the other stores in the host differential oracle.
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_test_wifi_read(json: &JsonOps) -> bool {
-    let Ok((next, _)) = parse(json) else {
-        return false;
-    };
-    with_rows(|s| *s = next);
-    true
-}
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_test_wifi_emit(json: &JsonOps) {
-    assert!(emit(json));
-}
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub extern "C" fn xp_test_wifi_save() -> bool {
-    save()
-}
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_test_wifi_last(ssid: Bytes) {
-    Store::last(slice(ssid))
-}
-
-// The web transcript harness injects failures before mutation and owns no SD.
-#[cfg(feature = "app-test")]
-type Observer = unsafe extern "C" fn(Bytes, bool) -> bool;
-#[cfg(feature = "app-test")]
-fn test_mutation(key: &[u8], add: bool) -> bool {
-    with_rows(|s| s.observer).is_none_or(|f| unsafe { f(bytes(key), add) })
-}
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_test_wifi_reset(observer: Option<Observer>) {
-    with_rows(|s| {
-        s.observer = observer;
-        s.rows = Vec::new();
-        s.last = Vec::new();
-    });
-}
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_test_wifi_seed(key: Bytes, password: Bytes) {
-    with_rows(|s| {
-        s.rows.push(Credential {
-            ssid: slice(key).to_vec(),
-            password: slice(password).to_vec(),
-        })
-    });
-}
+include!("../../../../../test/settings_store/wifi.rs");

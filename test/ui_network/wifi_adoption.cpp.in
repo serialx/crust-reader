@@ -61,7 +61,7 @@ void wifiMetrics(XpAppResources& resources) {
   resources.text_width = [](XpAppText text, int32_t, uint8_t) -> int32_t { return text.len * 8; };
 }
 
-#include <xp_wifi_store.h>
+#include "../support/xp_wifi_store.h"
 extern "C" const XpWifiStorage XP_WIFI_STORAGE{
  .lock=[](bool,bool){},.init=[](void*){},.destroy=[](void*){},
  .exists=[] { ++loads; return false; },

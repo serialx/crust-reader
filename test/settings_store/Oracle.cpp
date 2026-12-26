@@ -23,7 +23,7 @@ using KOReaderCredentialStore = DeviceSync;
 #endif
 #include "StoreTestBoard.h"
 #include "Strings.h"
-#include "WifiCredentialStore.h"
+#include "../support/WifiCredentialStore.h"
 #include "network/LcpDeviceStore.h"
 
 extern "C" {

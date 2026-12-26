@@ -432,14 +432,8 @@ def task_callers(direct, traces, one, bind):
     drain = one("<xp_ui::app::Application<xp_ffi::app::Owner>>::drain::", "App>")
     connect(app + "driver::prepare", one(anon + "serviceConsole("), "driver.rs:266")
     connect(app + "take_screenshot", one(anon + "appRuntime()::{lambda(char const*, bool,", "*))"), "screenshot.rs:78")
-    # GUI.drawPopup is virtual. The linked X3 image has one implementation
-    # and one live native dispatcher, the sleep join.
-    theme = one("BaseTheme::drawPopup(")
-    joining, = [n for n, calls in traces.items() if n.startswith("SleepNetwork::join(")
-                and any("main.cpp:384" in l for _, _, loc in calls for l in loc)]
+    # The join now reaches the Rust label through direct calls.
     connect(app + "driver::sleep_events", one("enterDeepSleep("), "driver.rs:89")
-    connect("xp_sleep_network_join", joining, "sleep_network.rs:116")
-    connect(joining, theme, "main.cpp:384")
     for n in direct:
         if " as xp_ffi::app::Session>::" in n:
             method = n.split("::")[-1]
@@ -914,21 +908,17 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         # capture and preparation frames have returned by the time it does so.
         list_feed = "xp_viewer_composed_feed" if composed else one("ListBandPresentation::feed(")
         paint_rows = page.raster if composed else one("ListBandPresentation::paintRows(")
-        native_refresh = one(anon + "refreshPopup(")
         underlay = popups.PAINT
-        for target in (popups.FAST, native_refresh):
-            bind(popups.SEND, target, "overlay.rs:")
+        bind(popups.SEND, popups.FAST, "overlay.rs:")
         bind(popups.FAST, refresh[0], "popup.rs:")
         bind(feed, list_feed, "display.rs:")
         bind(feed, popups.FEED, "display.rs:")
-        require(refresh[1] in direct[native_refresh] and paint_rows in direct[list_feed]
+        require(paint_rows in direct[list_feed]
                 and underlay in direct[popups.FEED], "Popup upload changed")
 
-        # The asker puts its own refresh function into the request.
-        fast, slow = (popups.FAST, *refresh), (native_refresh, *refresh[1:])
         for task, path in paths[popups.SEND]:
             require(path[-2] == popups.SHOW, f"Review the sender of a popup: {path[-2]}")
-            paths[underlay].append((task, (*path, *(fast if popups.DRAWN in path else slow), *display, popups.FEED, underlay)))
+            paths[underlay].append((task, (*path, popups.FAST, *refresh, *display, popups.FEED, underlay)))
 
     if joined:
         # A repeatable popup propagates the release to the parent, then
@@ -1201,7 +1191,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     list_uploads = {}
     if rust_lists:
         items[list_frame.RECORD] = list_frame.ITEM
-        list_frame.bind(edge, callback, popup_facts, native_refresh, copies, aliases(work, functions.values()))
+        list_frame.bind(edge, callback, popup_facts, copies, aliases(work, functions.values()))
         reader_lists = kept_routes.ReaderLists(direct, traces, bind)
         copies.bind(edge, callback, reader.leaves(work)["render_orientation"],
                     {slot.partition(".")[0]: name for slot, name in slots[REPLAY].items()}, dialogs.base)
@@ -1221,8 +1211,8 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
     adapter = one("PresentationSource::deliver(", "::_FUN(void*, unsigned char*, int, int)") if native else popups.LEND_PAINT
     if rust_lists:
         rows_again = descend(list_frame.FEED)
-        for target, tail in ((popups.FAST, refresh), (native_refresh, refresh[1:])):
-            list_uploads[list_frame.SUBMIT, target] = ((target, *tail, *display, *rows_again[0]), rows_again[1])
+        list_uploads[list_frame.SUBMIT, popups.FAST] = (
+            (popups.FAST, *refresh, *display, *rows_again[0]), rows_again[1])
         list_uploads[list_frame.RECORD, popups.RECORD_POPUP] = recorded(list_frame.RECORD)
 
     def resident_paint(visitor):

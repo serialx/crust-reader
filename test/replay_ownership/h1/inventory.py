@@ -207,7 +207,7 @@ EXTRA = {
         r"xp_native_details_\w+\(|fn detach\(|card.remove\(",
     ),
     "app/catalog/details/page/replay.rs": (
-        r"Loan::take\(|cover\.set_path\(|Pixels::decode\(",
+        r"Loan::take\(|cover\.set_path\(|Pixels::decode\(|icons::placeholder_on\(",
         r"replay: xp_details_replay,|fn xp_details_\w+\(|xp_native_details_\w+\(",
         r"(?:record|destroy): xp_details_\w+,|(?:shown_list|sleep_copy)::(?:<\w+>|\w+)(?:::<\w+>)?\(",
     ),
@@ -372,6 +372,10 @@ def destinations(native, slots):
     # Include every numeric application-local key plus the shared theme vtables. Fields named by the ABI are checked by the gate.
     wanted = {(table, index) for table, index in slots if index.isdigit()
               and ("@src/" in table or "Theme" in table)}
+    # No theme painter remains hot in the band build. Keep checking the
+    # concrete destructor and selector ordinals independently of hot keys.
+    for table in ("_ZTV9BaseTheme", "_ZTV9LyraTheme", "_ZTV16Lyra3CoversTheme", "_ZTV16RoundedRaffTheme"):
+        wanted.update((table, str(index)) for index in range(2, 7))
     names = {name for name, _ in wanted}
     result = {}
     for key, (node, start, size) in symbols.items():
@@ -411,19 +415,19 @@ def compiled():
     actual = list(destinations(native, slots))
     check("targets.txt", actual)
 
-    # Swap two hot relocations. Both keys and the set of reachable methods
+    # Swap two theme selector relocations. Both keys and the set of reachable methods
     # survive. The frozen ordinal-to-method map must still reject the copy.
     graph, definitions, symbols, tables, functions, local = native
     altered = tables.copy()
     for (_, name), (node, start, size) in symbols.items():
         if name == "_ZTV9BaseTheme" and size:
-            subheader, popup = start + 4 * 8, start + 4 * 9
-            offsets = {subheader: popup, popup: subheader}
+            battery, icons = start + 4 * 5, start + 4 * 6
+            offsets = {battery: icons, icons: battery}
             altered[node] = [(offsets.get(o, o), target, kind) for o, target, kind in tables[node]]
     copy = (graph, definitions, symbols, altered, functions, local)
     if list(destinations(copy, slots)) == actual:
-        raise ValueError("accepted swapped BaseTheme slots 8 and 9")
-    print("Rejected swapped BaseTheme slots 8 and 9")
+        raise ValueError("accepted swapped BaseTheme slots 5 and 6")
+    print("Rejected swapped BaseTheme slots 5 and 6")
 
 
 # Two owners in this file have the same call. The text up to the call names the lookup.
@@ -577,8 +581,8 @@ def probes():
         ("untyped screen source", FFI / "app/presentation_source.rs", "replay: Replay,\n}", "replay: Raw,\n}"),
         ("wrong owner", rows, "xp_native_replay_publish(entry, replay)",
          "xp_native_replay_publish(ptr::null_mut(), replay)"),
-        ("stale ordinal", Path("src/components/themes/BaseTheme.h"), "virtual Rect drawPopup",
-         "virtual bool newMethod() const; virtual Rect drawPopup"),
+        ("stale ordinal", Path("src/components/themes/BaseTheme.h"), "virtual bool showsFileIcons",
+         "virtual bool newMethod() const; virtual bool showsFileIcons"),
         ("popup without its rows", FFI / "app/scene/overlay.rs", "rows: xp_popup_layer_rows,", "rows: other,"),
         ("wrong popup feed", FFI / "app/scene/overlay.rs", "paint: Some(xp_popup_layer_feed)", "paint: None"),
         ("viewer rows without a painter", FFI / "app/viewer/device/composed.rs",

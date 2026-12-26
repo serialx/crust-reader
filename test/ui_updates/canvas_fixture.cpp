@@ -38,9 +38,16 @@ struct GfxRenderer {
 };
 struct BaseTheme {
   static constexpr int PROGRESS_LABEL_GAP = 15;
-  static inline std::vector<int> logged;
-  static void logProgressBar(int value, int) { logged.push_back(value); }
+  static inline std::vector<std::string> logged;
+  static void logProgressBar(unsigned current, unsigned total) {
+    const int percent = static_cast<int>((static_cast<uint64_t>(current) * 100) / total);
+    char line[96];
+    std::snprintf(line, sizeof(line), "Drawing progress bar: current=%u, total=%u, percent=%d", current, total,
+                  percent);
+    logged.emplace_back(line);
+  }
 };
+extern "C" void capture(const char* data, size_t length) { BaseTheme::logged.emplace_back(data, length); }
 struct UITheme {
   int verticalSpacing = 6;
   static UITheme& getInstance() {
@@ -144,7 +151,7 @@ int main(int argc, char** argv) {
           if (argc > 1 && argv[1][0] == 'h') ++b.h;
           if (memcmp(&a, &b, sizeof(a))) return 1;
           XpUiCommand bars[] = {bar, bar};
-          bars[0].font = 3;
+          bars[0].font = seed ? 3 : -1;
           bars[1].font = 99;
           bars[1].rect.y += 17;
           scene.commands = bars;
@@ -153,6 +160,7 @@ int main(int argc, char** argv) {
           a = frozen::xp_update_progress(&old, &scene, 21);
           const auto logged = BaseTheme::logged;
           BaseTheme::logged.clear();
+          if (argc > 1 && argv[1][0] == 'p') ++bars[1].font;
           b = region(&now, &scene, true);
           if (memcmp(&a, &b, sizeof(a)) || logged != BaseTheme::logged) return 1;
           XpUiCommand commands[2]{};

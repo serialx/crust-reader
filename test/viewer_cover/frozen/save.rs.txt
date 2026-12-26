@@ -1,0 +1,87 @@
+    fn save(&self, selection: u8) {
+        let _token = app().render_lock();
+        let v = unsafe { &mut *self.visit.get() };
+        #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+        if resident() {
+            return self.save_bands(v, selection);
+        }
+        #[cfg(not(feature = "band-only"))]
+        unsafe {
+            app().resources.popup_draw(tr(STR_LOADING_POPUP));
+            let Some(cover) = Cover::for_image(v.path.bytes(), overlay()) else {
+                return;
+            };
+            let saved = cover.write(v.path.bytes(), false, &mut Writer).is_ok();
+            app()
+                .resources
+                .popup_draw(tr(if saved { STR_DONE } else { STR_FAILED_LOWER }));
+            (app().runtime.delay_ms)(1000);
+            self.show(v);
+        }
+    }
+    pub(super) fn save_bands(&self, v: &mut Visit, selection: u8) {
+        let r = self.record.get();
+        unsafe {
+            (*r).selection = selection;
+        }
+        let base = if selection <= 1 {
+            Base::Confirmation
+        } else {
+            Base::White
+        };
+        // The path cannot change during a save and repaint of the same visit.
+        let path = unsafe { v.path.wire().bytes().unwrap_or_default() };
+        let mut out = Underlay::new(path, base, selection);
+        let mut bounds = Rect::default();
+        if !out.popup(tr(STR_LOADING_POPUP).data, &mut bounds, 0) {
+            v.model.retry.cover = 1;
+            self.publish(v, base);
+            return;
+        }
+        let Some(cover) = Cover::for_image(path, overlay()) else {
+            return;
+        };
+        unsafe {
+            (*r).loading = true;
+        }
+        let result = cover.write(path, true, &mut Writer);
+        if result == Err(Error::Shortage) {
+            v.model.retry.cover = 1;
+            let restored = if selection <= 1 {
+                confirmation(path, selection).is_some_and(|frame| {
+                    let ok = unsafe { frame.show() };
+                    if ok {
+                        refresh(Refresh::Fast)
+                    }
+                    ok
+                })
+            } else {
+                transfer(None)
+            };
+            unsafe {
+                (*r).loading = !restored;
+            }
+            self.publish(v, base);
+            return;
+        }
+        if result.is_ok() && cover == Cover::Convert {
+            out.base = Base::Cover;
+            out.popups[0] = Popup::default();
+        }
+        out.popup(
+            tr(if result.is_ok() {
+                STR_DONE
+            } else {
+                STR_FAILED_LOWER
+            })
+            .data,
+            &mut bounds,
+            0,
+        );
+        unsafe {
+            (app().runtime.delay_ms)(1000);
+        }
+        self.log(b"Entering activity: BmpViewer");
+        v.enter(&&Card::default(), overlay());
+        self.paint(v, Some(&mut out));
+    }

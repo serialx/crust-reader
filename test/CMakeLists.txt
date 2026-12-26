@@ -148,6 +148,7 @@ add_subdirectory(gif_support)
 add_subdirectory(png_to_bmp)
 add_subdirectory(bmp_to_bmp)
 add_subdirectory(viewer_page)
+add_subdirectory(viewer_cover)
 
 add_subdirectory(sd_card_font)
 add_subdirectory(font_installer)
@@ -273,6 +274,7 @@ add_subdirectory(dictionary_ui)
 add_subdirectory(home_ui)
 
 add_subdirectory(boot_ui)
+add_subdirectory(end_oracle)
 
 add_subdirectory(dictionary_engine)
 add_subdirectory(ui_catalog)

@@ -9,7 +9,9 @@
 #include <MemoryManager.h>
 #include <ReaderProtection.h>
 #include <TrustedTime.h>
-#include <sanitizer/asan_interface.h>
+#if __has_include(<sanitizer/allocator_interface.h>)
+#include <sanitizer/allocator_interface.h>
+#endif
 #include <xp_epub_session.h>
 #include <xp_source_cover.h>
 
@@ -18,6 +20,37 @@
 #include <iterator>
 
 #include "sync_roundtrip.h"
+
+// Observe releases before the allocator takes ownership. This hook must not allocate.
+namespace protection_test {
+enum class Release { Book, Decryptor };
+static Release releases[2];
+static size_t count;
+static void beginOwners() {
+  assert(!liveBook && !liveDecryptor);
+  count = 0;
+}
+static bool released(Release which) { return count && (releases[0] == which || (count == 2 && releases[1] == which)); }
+static void checkOwners(bool facade = false) {
+  assert(!liveBook && !liveDecryptor);
+  if (facade && count == 2) assert(releases[0] == Release::Book && releases[1] == Release::Decryptor);
+}
+}  // namespace protection_test
+
+static void recordRelease(const volatile void* ptr) {
+  using namespace protection_test;
+  if (!ptr) return;
+  if (ptr == liveBook || ptr == liveDecryptor) {
+    assert(count < 2);
+    releases[count++] = ptr == liveBook ? Release::Book : Release::Decryptor;
+    (ptr == liveBook ? liveBook : liveDecryptor) = nullptr;
+  }
+}
+
+#if !__has_include(<sanitizer/allocator_interface.h>)
+// GCC libasan exposes the free hook without compiler-rt's registration header.
+extern "C" void __sanitizer_free_hook(const volatile void* ptr) { recordRelease(ptr); }
+#endif
 
 extern "C" void* xp_sync_book_test_open(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText,
                                         XpSyncBookView*);
@@ -174,7 +207,7 @@ Result run(bool rust, const std::string& path, size_t fail, int keyKind, int64_t
   protection_test::failAt = fail;
   protection_test::now = now;
   protection_test::bufferAttempts = 0;
-  protection_test::liveBook = protection_test::liveDecryptor = nullptr;
+  protection_test::beginOwners();
   Result result;
   protection_test::armRustFailure = rust;
   if (rust) {
@@ -208,10 +241,7 @@ Result run(bool rust, const std::string& path, size_t fail, int keyKind, int64_t
           &result);
     }
   }
-  // ASan catches a second delete. Check for missing releases too, including a failed Take.
-  for (auto* allocation : {protection_test::liveBook, protection_test::liveDecryptor}) {
-    if (allocation) assert(__asan_address_is_poisoned(allocation));
-  }
+  protection_test::checkOwners(!rust);
   rustAttempts = cssTestAllocationAttempts();
   cssTestFailAllocation(SIZE_MAX);
   result.trace = protection_test::trace;
@@ -254,7 +284,7 @@ void sleepCover(const std::string& path) {
     run(false, path, 0, key, 0, 1800002000);
     for (int failure : {0, 1, 2}) {
       for (bool hit : {false, true}) {
-        protection_test::liveBook = protection_test::liveDecryptor = nullptr;
+        protection_test::beginOwners();
         protection_test::allocationFailure = failure;
         cachedCover = hit;
         sleepAttempts = 0;
@@ -265,9 +295,7 @@ void sleepCover(const std::string& path) {
         assert(sleepAttempts == int(loaded) && !extracted && bytes.empty());
         // An empty href only succeeds if the output already exists.
         assert(cover.generated == (loaded && hit));
-        for (auto* allocation : {protection_test::liveBook, protection_test::liveDecryptor}) {
-          if (allocation) assert(__asan_address_is_poisoned(allocation));
-        }
+        protection_test::checkOwners();
       }
     }
     protection_test::allocationFailure = 0;
@@ -278,14 +306,13 @@ void sleepCover(const std::string& path) {
   const auto write = leaves.file_open_write;
   resources.path_exists = [](XpAppText) -> uint8_t { return 1; };
   leaves.file_open_write = [](XpAppText, XpAppText) -> void* { return nullptr; };
-  protection_test::liveBook = protection_test::liveDecryptor = nullptr;
+  protection_test::beginOwners();
   sleepAttempts = 0;
   XpSleepCover cover{true, false, false};
   assert(!xp_app_test_sleep_cover(&resources, &leaves, wire(path), wire(path + ".missing"), &bytes, &cover));
   assert(!sleepAttempts && !cover.generated);
-  for (auto* allocation : {protection_test::liveBook, protection_test::liveDecryptor}) {
-    assert(allocation && __asan_address_is_poisoned(allocation));
-  }
+  protection_test::checkOwners();
+  assert(protection_test::count == 2);
   resources.path_exists = exists;
   leaves.file_open_write = write;
   printf("Sleep converter releases protection before return on success, refusal and allocation failures\n");
@@ -295,6 +322,9 @@ void sleepCover(const std::string& path) {
 
 int main(int argc, char** argv) {
   assert(argc == 2);
+#if __has_include(<sanitizer/allocator_interface.h>)
+  assert(__sanitizer_install_malloc_and_free_hooks([](const volatile void*, size_t) {}, recordRelease));
+#endif
   setup();
   std::string root = argv[1];
   assert(!run(true, root + "/plain.epub", 0, 0, 0, 1800002000).opened);
@@ -384,6 +414,7 @@ int main(int argc, char** argv) {
     for (const std::string suffix : {".missing", ".cache", ".bad-lut", ".tail"}) {
       const bool warm = suffix == ".cache" || suffix == ".bad-lut";
       XpSyncBookView sync{};
+      protection_test::beginOwners();
       auto* owner = xp_sync_book_test_open(&resources, &leaves, wire(path), wire(path + suffix), &sync);
       assert(bool(owner) == (warm && key));
       if (owner) {
@@ -391,8 +422,9 @@ int main(int argc, char** argv) {
         assert(sync.view.spine_count == 1 && sync.queries->cumulative(owner, 0) == expected.size());
         if (suffix == ".cache") checkSyncRoundTrip(owner);
         xp_sync_book_close(owner);
-        assert(__asan_address_is_poisoned(protection_test::liveBook));
+        assert(protection_test::released(protection_test::Release::Book));
       }
+      protection_test::beginOwners();
       bool cached = false;
       std::string bytes;
       const bool opened = xp_app_test_home_cover(
@@ -403,30 +435,35 @@ int main(int argc, char** argv) {
           },
           &bytes);
       assert(cached == (warm && key) && opened == bool(key));
+      protection_test::checkOwners();
       if (!opened) continue;
       assert(bytes == expected + expected);
-      assert(__asan_address_is_poisoned(protection_test::liveDecryptor));
-      assert(__asan_address_is_poisoned(protection_test::liveBook));
+      assert(protection_test::released(protection_test::Release::Decryptor));
+      assert(protection_test::released(protection_test::Release::Book));
     }
   }
   const auto covered = root + "/covered.epub";
   run(true, covered, 0, 1, 0, 1800002000, true);
+  protection_test::beginOwners();
   bool cached = false;
   std::string bytes;
   assert(xp_app_test_home_cover(
       &resources, &leaves, wire(covered), wire(covered + ".cache"), &cached,
       [](void*, const uint8_t*, size_t) -> uint8_t { std::abort(); }, &bytes));
   assert(cached && conversions == 2 && bytes == expected + expected);
-  assert(__asan_address_is_poisoned(protection_test::liveDecryptor));
-  assert(__asan_address_is_poisoned(protection_test::liveBook));
+  assert(protection_test::released(protection_test::Release::Decryptor));
+  protection_test::checkOwners();
+  assert(protection_test::released(protection_test::Release::Book));
   // A cold sleep cover streams the decrypted image once. Decoder refusal must
   // release the protection loan without retrying or reporting a load error.
   bytes.clear();
+  protection_test::beginOwners();
   XpSleepCover cover{true, false, false};
   assert(xp_app_test_sleep_cover(&resources, &leaves, wire(covered), wire(covered + ".cache"), &bytes, &cover));
   assert(!cover.generated && conversions == 3 && bytes == expected && !extracted);
-  assert(__asan_address_is_poisoned(protection_test::liveDecryptor));
-  assert(__asan_address_is_poisoned(protection_test::liveBook));
+  assert(protection_test::released(protection_test::Release::Decryptor));
+  protection_test::checkOwners();
+  assert(protection_test::released(protection_test::Release::Book));
   sleep_lookup::reflowable(covered, expected);
   for (auto name : {"/png.epub", "/gif.epub"}) {
     ++expectedCodec;
@@ -463,6 +500,7 @@ int main(int argc, char** argv) {
                   protection_test::allocationFailure = allocation;
                   auto before = run(false, path, fail, key, expiry, now),
                        after = run(true, path, fail, key, expiry, now);
+                  assert(before == run(false, path, fail, key, expiry, now, true));
                   ++cases;
                   if (before != after) {
                     fprintf(stderr, "Mismatch %s key=%d expiry=%lld now=%lld failure=%zu allocation=%d\n", name, key,

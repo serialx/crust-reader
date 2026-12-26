@@ -18,6 +18,12 @@ Rust temporary key's destructor overwrites all 32 bytes. No private keys or bina
 fixtures are stored in this directory. OpenSSL supplies host AES; the firmware
 continues to use wolfSSL.
 
+`reader_protection_facade` runs the virtual adapter with scripted service
+results. It checks the exact entry size, sink refusal, each open error and the
+order of the probe, cache reclaim, scan, key installation, loan check, reads
+and releases. Run it alone with `python3 facade.py /tmp/protection-facade`
+from this directory.
+
 `reader_protection_reclaim_order` derives the expected eviction set and order from
 GfxRenderer's MemoryManager registrations, checks the corresponding Rust release
 operations and vector feature condition, then executes the shared Rust Pressure

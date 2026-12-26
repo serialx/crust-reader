@@ -12,6 +12,8 @@ struct Compressed {
 }
 unsafe extern "C" {
     fn xp_web_file_digest(file: *mut xp_core::sdfont::io::Slot, hex: *mut c_char) -> bool;
+    #[cfg(target_os = "none")]
+    fn xp_web_manifest(slot: *mut c_void, path: *const c_char, limit: usize) -> Span;
     static XP_WEB_PAGES: [Compressed; 12];
     fn xp_web_version() -> Span;
     fn xp_web_family() -> Span;
@@ -254,3 +256,45 @@ impl Context<'_> {
 
 #[cfg(target_os = "none")]
 use crate::net_log::xp_web_heap;
+
+// The same holder lives through the response, including an early JSON
+// failure. Drop entries before releasing any remaining native scratch.
+#[cfg(target_os = "none")]
+#[repr(C, align(8))]
+pub(in crate::web) struct Manifest {
+    storage: core::mem::MaybeUninit<[usize; 8]>,
+    live: bool,
+}
+#[cfg(target_os = "none")]
+impl Default for Manifest {
+    fn default() -> Self {
+        Self {
+            storage: core::mem::MaybeUninit::uninit(),
+            live: false,
+        }
+    }
+}
+#[cfg(target_os = "none")]
+impl Manifest {
+    pub(in crate::web) fn read(&mut self, path: &Text, limit: usize) -> &[u8] {
+        self.release();
+        // SAFETY: the terminated path is borrowed for this call. The HAL constructs
+        // a string even on failure in the aligned, boxed slot.
+        let bytes = unsafe { xp_web_manifest(self.storage.as_mut_ptr().cast(), path.ptr(), limit) };
+        self.live = true;
+        // SAFETY: the borrow prevents reuse of this slot until the reader finishes.
+        unsafe { bytes.bytes() }
+    }
+    pub(in crate::web) fn release(&mut self) {
+        if mem::take(&mut self.live) {
+            // SAFETY: read constructed exactly one string at this stable address.
+            unsafe { xp_web_manifest(self.storage.as_mut_ptr().cast(), ptr::null(), 0) };
+        }
+    }
+}
+#[cfg(target_os = "none")]
+impl Drop for Manifest {
+    fn drop(&mut self) {
+        self.release()
+    }
+}

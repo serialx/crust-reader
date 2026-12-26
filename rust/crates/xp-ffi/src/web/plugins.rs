@@ -3,9 +3,6 @@ use super::{
     c_bytes, component, config::Asset, Field, Io, Request, Result, Span, Text, Transfer, Transfers,
 };
 use core::ffi::{c_char, c_void};
-#[cfg(target_os = "none")]
-#[path = "manifest.rs"]
-mod manifest;
 
 #[cfg(not(target_os = "none"))]
 #[repr(C)]
@@ -80,17 +77,29 @@ impl PluginRequest<'_> {
         self.r().send(403, b"plugin system disabled");
         true
     }
-    fn list(&self) -> Result<()> {
-        #[cfg(target_os = "none")]
-        let list = {
-            let Some(mut list) = crate::css::boxed(crate::plugin::scan::List::default()) else {
-                self.json(503, br#"{"error":"out of memory"}"#);
-                return Ok(());
-            };
-            list.load(super::server::xp_web_plugins_enabled())
-                .map_err(|_| ())?;
-            list
+    #[cfg(target_os = "none")]
+    fn serve_list(&self) {
+        let Some(mut holder) = crate::css::boxed((
+            crate::plugin::scan::List::default(),
+            super::server::Manifest::default(),
+        )) else {
+            self.json(503, br#"{"error":"out of memory"}"#);
+            return;
         };
+        let (list, scratch) = &mut *holder;
+        if self.list(list, scratch).is_err() {
+            self.event(Plugin::JsonOom, b"", b"");
+            self.json(503, br#"{"error":"out of memory"}"#);
+        }
+    }
+    fn list(
+        &self,
+        #[cfg(target_os = "none")] list: &mut crate::plugin::scan::List,
+        #[cfg(target_os = "none")] scratch: &mut super::server::Manifest,
+    ) -> Result<()> {
+        #[cfg(target_os = "none")]
+        list.load(super::server::xp_web_plugins_enabled())
+            .map_err(|_| ())?;
         #[cfg(target_os = "none")]
         let count = list.entries().len();
         #[cfg(not(target_os = "none"))]
@@ -131,9 +140,7 @@ impl PluginRequest<'_> {
                 let mut path = Text::new(dir)?;
                 path.append(file)?;
                 #[cfg(target_os = "none")]
-                let mut slot = manifest::Buffer::default();
-                #[cfg(target_os = "none")]
-                let (_loan, data) = slot.read(
+                let data = scratch.read(
                     &path,
                     if file == b"/manifest.json" {
                         65536
@@ -142,11 +149,9 @@ impl PluginRequest<'_> {
                     },
                 );
                 #[cfg(not(target_os = "none"))]
-                let data = unsafe { (self.p.read)(self.r().ctx, path.ptr()) };
-                if let Ok(root) = crate::json::Value::parse(
-                    unsafe { data.bytes() },
-                    xp_core::json::reader::MAX_DEPTH,
-                ) {
+                let data = unsafe { (self.p.read)(self.r().ctx, path.ptr()).bytes() };
+                if let Ok(root) = crate::json::Value::parse(data, xp_core::json::reader::MAX_DEPTH)
+                {
                     for (key, slot) in keys.iter().zip(&mut fields) {
                         let value = root.member(key);
                         if value.kind == xp_core::json::reader::Kind::String {
@@ -154,6 +159,8 @@ impl PluginRequest<'_> {
                         }
                     }
                 }
+                #[cfg(target_os = "none")]
+                scratch.release();
                 #[cfg(not(target_os = "none"))]
                 unsafe {
                     (self.p.read)(self.r().ctx, core::ptr::null());
@@ -418,6 +425,9 @@ pub unsafe extern "C" fn xp_web_plugins(ctx: *mut c_void, plugins: *const Plugin
         p,
     };
     let result = match route {
+        #[cfg(target_os = "none")]
+        0 => return r.serve_list(),
+        #[cfg(not(target_os = "none"))]
         0 => r.list(),
         1 => r.file(),
         2 => r.key(),

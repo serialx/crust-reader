@@ -15,6 +15,8 @@ use xp_core::web_wire::{
 };
 mod dav;
 mod device;
+#[cfg(target_os = "none")]
+pub(super) use device::Manifest;
 mod routes;
 mod sdk;
 mod settings;

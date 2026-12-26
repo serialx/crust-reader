@@ -1,5 +1,5 @@
 // SAFETY(unsafe_code): The HAL constructs C++ handles in borrowed slots and the loop owns the native subscriber array.
-use super::scan::{refresh, subscribe, Entry};
+use super::scan::{subscribe, Entry};
 use super::*;
 use crate::font_sd::{xp_native_sd_handle_destroy, xp_native_sd_handle_init};
 use crate::hal::sd::{xp_web_sd_is_dir, xp_web_sd_name, xp_web_sd_next, xp_web_sd_open};
@@ -44,10 +44,4 @@ pub(in crate::plugin) fn publish(entries: &[Entry]) {
     // subscriber loans. The backing array in PluginEventIo.cpp is writable.
     let table = unsafe { &mut *drain::xp_event_table().cast_mut() };
     subscribe(entries.iter().filter_map(Entry::subscription), table);
-}
-
-/// Boot calls this before the first activity starts.
-#[no_mangle]
-pub extern "C" fn xp_plugin_refresh(enabled: bool) {
-    refresh(enabled);
 }

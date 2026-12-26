@@ -23,6 +23,13 @@ use core::{
 };
 use xp_core::json::reader::{Error, Kind};
 
+/// Boot calls this on the loop task before the first activity starts.
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn xp_plugin_refresh(enabled: bool) {
+    scan::refresh(enabled);
+}
+
 #[repr(u32)]
 pub(crate) enum SubscriptionDiagnostic {
     Full,

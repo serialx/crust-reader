@@ -1618,7 +1618,6 @@
         "rust/crates/xp-ffi/src/plugin/delivery.rs",
         "rust/crates/xp-ffi/src/plugin/scan.rs",
         "rust/crates/xp-ffi/src/plugin/scan/io.rs",
-        "rust/crates/xp-ffi/src/web/manifest.rs",
         "src/util/PluginEventIo.cpp",
         "src/util/PluginHttpIo.cpp"
       ],

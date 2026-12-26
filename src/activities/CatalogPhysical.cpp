@@ -80,13 +80,13 @@ extern "C" const uint8_t* xp_native_page_icon(uint32_t index) {
 // Both are sampled here, including after a change of orientation or touch.
 extern "C" XpNetworkScreen xp_native_network_screen(XpUiListStyle* list, XpUiRect* safe, bool picker) {
   const auto device = UITheme::getContentArea(renderer);
-  const auto themed = GUI.getScreenSafeArea(renderer, true, false);
+  const auto themed = UITheme::getInstance().getScreenSafeArea(renderer, true, false);
   list->screen = {0, 0, int16_t(renderer.getScreenWidth()), int16_t(renderer.getScreenHeight())};
   list->area = {int16_t(device.x), int16_t(device.y), int16_t(device.width), int16_t(device.height)};
   list->font = uiScaleSpec().bodyFontId;
   *safe = {int16_t(themed.x), int16_t(themed.y), int16_t(themed.width), int16_t(themed.height)};
   XpNetworkScreen facts{};
-  if (!picker) facts.hints = GUI.getMetrics().buttonHintsHeight;
+  if (!picker) facts.hints = UITheme::getInstance().getMetrics().buttonHintsHeight;
   facts.touch = mappedInputManager.hasTouch();
   if (picker) facts.language = static_cast<uint8_t>(I18N.getLanguage());
   facts.theme = GUI.homeThemeKind();

@@ -4,8 +4,6 @@
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && !XP_STRIP_RENDER && !defined(XP_APP_TEST)
 #include <GfxRenderer.h>
-#include <Memory.h>
-#include <PreparedScreenText.h>
 
 #include "DefinitionPayload.h"
 
@@ -21,22 +19,6 @@ extern "C" void xp_native_dictionary_record_end(void* storage) {
   static_cast<GfxRenderer::RecordScope*>(storage)->~RecordScope();
 }
 extern "C" XpUiPlan* xp_native_dictionary_recording() { return renderer.currentPlan(); }
-
-extern "C" PreparedScreenText* xp_native_dictionary_labels_prepare() {
-  auto labels = makeUniqueNoThrow<PreparedScreenText>(renderer);
-  if (labels) labels->beginPreparation();
-  return labels.release();
-}
-
-extern "C" bool xp_native_dictionary_labels_next(PreparedScreenText* labels) {
-  return labels->finishPass() && labels->beginBand();
-}
-
-extern "C" bool xp_native_dictionary_labels_finish(PreparedScreenText* labels) {
-  const bool complete = labels->finishPass();
-  delete labels;
-  return complete;
-}
 
 // The locked page owns both views. Rust detaches the title for a repeatable copy.
 extern "C" bool xp_native_definition_band_begin(const XpDefinitionPayloadStorage* storage, int32_t page,

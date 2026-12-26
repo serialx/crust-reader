@@ -286,7 +286,7 @@ class PortTests(unittest.TestCase):
             directory / "fbf-compare.policy",
             release,
             {
-                "xp_native_viewer_labels",
+                "xp_native_prepared_open",
                 "xp_native_screen_mark",
                 "xp_native_screen_keep",
             },

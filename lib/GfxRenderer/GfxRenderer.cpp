@@ -4,7 +4,9 @@
 #if CROSSPOINT_ACCELERATED_IMAGES
 #include "ImagePackedWriter.h"
 #endif
-#if XP_UI_PREPARED_TEXT
+#if XP_UI_PREPARED_TEXT && (defined(XP_APP_TEST) || XP_FBF_COMPARE)
+// Only comparison chrome and pixel fixtures mix SDK labels with native
+// drawText calls. The shipped viewer and reader emit prepared labels in Rust.
 #include "PreparedScreenText.h"
 #endif
 
@@ -507,7 +509,7 @@ int GfxRenderer::getTextWidth(const int fontId, const char* text, const EpdFontF
 
 void GfxRenderer::drawCenteredText(const int fontId, const int y, const char* text, const bool black,
                                    const EpdFontFamily::Style style, const BidiUtils::BidiBaseDir baseDir) const {
-#if XP_UI_PREPARED_TEXT
+#if XP_UI_PREPARED_TEXT && (defined(XP_APP_TEST) || XP_FBF_COMPARE)
   if (baseDir == BidiUtils::BidiBaseDir::AUTO && PreparedScreenText::replayNext(*this)) return;
 #endif
   const int x = (getScreenWidth() - getTextWidth(fontId, text, style, baseDir)) / 2;
@@ -517,7 +519,7 @@ void GfxRenderer::drawCenteredText(const int fontId, const int y, const char* te
 void GfxRenderer::drawText(const int fontId, const int x, const int y, const char* text, const bool black,
                            const EpdFontFamily::Style style, const BidiUtils::BidiBaseDir baseDir,
                            const int8_t tracking) const {
-#if XP_UI_PREPARED_TEXT
+#if XP_UI_PREPARED_TEXT && (defined(XP_APP_TEST) || XP_FBF_COMPARE)
   if (preparedText && baseDir == BidiUtils::BidiBaseDir::AUTO && !tracking) {
     preparedText->plain(fontId, x, y, text, black, style, false);
     return;
@@ -2244,7 +2246,7 @@ int GfxRenderer::getTextHeight(const int fontId) const {
 
 void GfxRenderer::drawTextRotated90CW(const int fontId, const int x, const int y, const char* text, const bool black,
                                       const EpdFontFamily::Style style) const {
-#if XP_UI_PREPARED_TEXT
+#if XP_UI_PREPARED_TEXT && (defined(XP_APP_TEST) || XP_FBF_COMPARE)
   if (preparedText) {
     preparedText->plain(fontId, x, y, text, black, style, true);
     return;

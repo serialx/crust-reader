@@ -320,7 +320,7 @@ impl Header {
             }
             None
         } else {
-            let labels = Labels::prepare()?;
+            let labels = Labels::prepare(None)?;
             scratch
                 .as_ptr()
                 .write_bytes(255, panel_geometry.stride * ROWS);

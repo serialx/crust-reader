@@ -19,7 +19,7 @@ add_executable(RetainedGlyphs retained/RetainedGlyphs.cpp SdGlyphGuard.cpp ${TEX
 use_golden_fonts(RetainedGlyphs retained/RetainedGlyphs.cpp)
 add_dependencies(RetainedGlyphs retained_archive_build xp_ffi_host_i18n)
 target_include_directories(RetainedGlyphs PRIVATE ${retained_dir} $<TARGET_PROPERTY:HomeListBands,INCLUDE_DIRECTORIES>)
-target_compile_definitions(RetainedGlyphs PRIVATE $<TARGET_PROPERTY:HomeListBands,COMPILE_DEFINITIONS>)
+target_compile_definitions(RetainedGlyphs PRIVATE RETAINED_GLYPHS $<TARGET_PROPERTY:HomeListBands,COMPILE_DEFINITIONS>)
 target_compile_options(RetainedGlyphs PRIVATE $<TARGET_PROPERTY:HomeListBands,COMPILE_OPTIONS>)
 target_link_options(RetainedGlyphs PRIVATE $<TARGET_PROPERTY:HomeListBands,LINK_OPTIONS>)
 target_link_libraries(RetainedGlyphs PRIVATE ${retained_archive})

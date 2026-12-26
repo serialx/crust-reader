@@ -60,8 +60,8 @@ class ViewerPage(unittest.TestCase):
         functions, blocks, words = linked()
         functions["xp_viewer_paint"] = {}
         capture = viewer.DEVICE + "pages::capture"
-        edges = {page.HINTS: capture, capture: "xp_native_viewer_labels",
-                 "xp_native_viewer_labels": "xp_viewer_hint_next"}
+        plane = viewer.DEVICE + "pages::paint_plane"
+        edges = {page.HINTS: capture, capture: plane, plane: viewer.DEVICE + "pages::hint_strip"}
         blocks.update({src: f"jal <{dst}>\n" for src, dst in edges.items()})
         with patch.object(page, "_elf_words", lambda elf, at, count: words):
             page.evidence(functions, blocks, b"")

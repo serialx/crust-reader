@@ -67,7 +67,7 @@ b8bbfabbd8c3a094b53bf6ef437f60e0fc9eec0684efa88a604e79e0195cd297  rust/crates/xp
 992789ffd923bbcacfa8229353f78fdf140a86e09fa6562b590c8de5c2ec18d8  rust/crates/xp-ffi/src/app/catalog/details/page/cover.rs
 67d98d00bff845265726adb3d2aff2e799207b7b647735a2cd91022b9104187b  rust/crates/xp-ffi/src/app/definition.rs
 6d4cf2324f5acfac7836d6c544d8603f7cd8c02bcf89835fb9b964762a3493e9  rust/crates/xp-ffi/src/app/catalog/opds/details.rs
-dddb5ee21037c2d8dd2fc70199fa16865719d89d5dfd9fa48a55a8770f9c84f8  src/activities/util/DetailsRaster.cpp
+e6102fbf7470696b66f07411eca7abc0f737a2fd9ad92ebfe795522cfd24fa60  src/activities/util/DetailsRaster.cpp
 d58d05814bc4d04a5d8709e93cabcf286144876f319f1199cf1a6e57b011cab5  src/activities/util/DetailsSurface.h
 8beab618b0c1f7b38dd81b06c16f6a34b46ed28322118cd68ebf6123a11e62ee  lib/Epub/Epub/converters/ImageDecoderFactory.cpp
 d856f632383dd5219fbadd2cce579d7f0e7e58e68f7b3d7920566527085f1d59  rust/crates/xp-ffi/src/app/home.rs

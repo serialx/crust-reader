@@ -1,15 +1,21 @@
 //! Share the ordered label sequence with native chrome. Preparation packs resolved
 //! positions and terminated lines in the owner's single allocation. Replay only reads.
+use super::cursor::{Cursor, Phase, Row};
 use super::*;
 use crate::app::text_fit::Wrap;
-use core::{ffi::CStr, ptr};
+use core::{
+    ffi::CStr,
+    ptr::{self, NonNull},
+};
 
-#[repr(C)]
-pub(super) struct Labels {
-    pub(super) active: unsafe extern "C" fn(*mut c_void) -> bool,
-    replaying: unsafe extern "C" fn(*mut c_void) -> bool,
-    borrow: unsafe extern "C" fn(*mut c_void, *mut Lines) -> bool,
-    reserve: unsafe extern "C" fn(*mut c_void, *mut Lines, usize, usize) -> bool,
+extern "C" {
+    fn xp_native_prepared_current(renderer: *mut c_void) -> Option<NonNull<Cursor>>;
+    fn xp_native_prepared_lines(cursor: &mut Cursor, index: usize, lines: &mut Lines) -> bool;
+    fn xp_native_prepared_reserve(lines: &mut Lines, capacity: usize, count: usize) -> bool;
+}
+
+pub(super) unsafe fn active(renderer: *mut c_void) -> bool {
+    xp_native_prepared_current(renderer).is_some()
 }
 
 #[repr(C)]
@@ -34,9 +40,10 @@ const _: () = assert!(size_of::<Position>() == 16);
 
 #[inline(never)]
 pub(in crate::app) unsafe fn paint(c: &Command, bytes: &[u8], target: &Target, cache: bool) {
-    let labels = &XP_APP_TEXT_FACTS.labels;
-    let native = target.native;
-    let replay = (labels.replaying)(native);
+    let Some(mut cursor) = xp_native_prepared_current(target.native) else {
+        return;
+    };
+    let replay = cursor.as_ref().phase == Phase::Replaying;
     let run = Run::new(target, cache);
     let plain = c.max_lines == 0;
     let mut lines = Lines {
@@ -51,7 +58,11 @@ pub(in crate::app) unsafe fn paint(c: &Command, bytes: &[u8], target: &Target, c
     let r = c.rect;
     let empty = bytes.is_empty() || (!plain && (r.w <= 0 || r.h <= 0));
     // Even an empty label advances the cursor, so later native and Rust runs stay aligned.
-    if !(labels.borrow)(native, &mut lines) {
+    let Some(index) = cursor.as_mut().take(Row::Label) else {
+        return;
+    };
+    if !xp_native_prepared_lines(cursor.as_mut(), index, &mut lines) {
+        cursor.as_mut().phase = Phase::Failed;
         return;
     }
     if replay {
@@ -69,7 +80,7 @@ pub(in crate::app) unsafe fn paint(c: &Command, bytes: &[u8], target: &Target, c
     }
     if xp_core::textm::native::needs_bidi_workspace(bytes, -1) {
         if crate::font_registry::acquire_bidi().is_null() {
-            (labels.reserve)(native, &mut lines, 0, 0);
+            cursor.as_mut().phase = Phase::Failed;
             return;
         }
         crate::font_registry::xp_native_bidi_release();
@@ -86,7 +97,8 @@ pub(in crate::app) unsafe fn paint(c: &Command, bytes: &[u8], target: &Target, c
         let slots = bytes.len().min(limit);
         (bytes.len() + slots + 4, slots)
     };
-    if !(labels.reserve)(native, &mut lines, capacity, slots) {
+    if !xp_native_prepared_reserve(&mut lines, capacity, slots) {
+        cursor.as_mut().phase = Phase::Failed;
         return;
     }
     let count = if single {

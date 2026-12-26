@@ -146,32 +146,7 @@ fn with_band<T>(
     result
 }
 
-extern "C" {
-    fn xp_native_dictionary_labels_prepare() -> *mut c_void;
-    fn xp_native_dictionary_labels_next(labels: *mut c_void) -> bool;
-    fn xp_native_dictionary_labels_finish(labels: *mut c_void) -> bool;
-}
-
-struct Labels(ptr::NonNull<c_void>);
-
-impl Labels {
-    unsafe fn prepare() -> Option<Self> {
-        ptr::NonNull::new(xp_native_dictionary_labels_prepare()).map(Self)
-    }
-    unsafe fn next(&self) -> Option<()> {
-        xp_native_dictionary_labels_next(self.0.as_ptr()).then_some(())
-    }
-    unsafe fn finish(self) -> Option<()> {
-        let owner = core::mem::ManuallyDrop::new(self);
-        xp_native_dictionary_labels_finish(owner.0.as_ptr()).then_some(())
-    }
-}
-
-impl Drop for Labels {
-    fn drop(&mut self) {
-        unsafe { xp_native_dictionary_labels_finish(self.0.as_ptr()) };
-    }
-}
+use crate::app::text_paint::cursor::Pass as Labels;
 
 fn clip_body(bytes: &mut [u8], clip: Option<[usize; 4]>, first: usize) {
     let panel_geometry = crate::app::epub::band_geometry::BandGeometry::current();
@@ -310,7 +285,7 @@ unsafe fn capture_highlight(
 ) -> Option<()> {
     let panel_geometry = crate::app::epub::band_geometry::BandGeometry::current();
     let light = Buffer::allocate(resources, abi::MEMORY_DEFAULT, panel_geometry.stride * ROWS)?;
-    let labels = Labels::prepare()?;
+    let labels = Labels::prepare(None)?;
     scratch
         .as_ptr()
         .write_bytes(255, panel_geometry.stride * ROWS);

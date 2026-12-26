@@ -69,6 +69,8 @@ for path in (root / ffi / "src").rglob("*.rs"):
     # live plan as selection_scene, without exposing the whole display ABI.
     if rel == ffi / "src/text_run.rs":
         src = record_ui_text(src)
+    if rel == ffi / "src/app/text_paint/cursor.rs":
+        src = src.replace('#[cfg(target_os = "none")]', '')
     if rel == ffi / "src/app/text_paint.rs":
         start = src.index('    #[cfg(all(feature = "display-uc8253"', src.index("unsafe fn paint("))
         end = src.index("    let bounds =", start)

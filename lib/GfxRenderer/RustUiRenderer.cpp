@@ -15,10 +15,6 @@
 struct AppTextFacts {
   void (*beginClear)(const GfxRenderer*);
 #if XP_UI_PREPARED_TEXT
-  bool (*prepared)(const GfxRenderer*);
-  bool (*replaying)(const GfxRenderer*);
-  bool (*borrow)(const GfxRenderer*, PreparedScreenText::Lines*);
-  bool (*reserve)(const GfxRenderer*, PreparedScreenText::Lines*, size_t, size_t);
   XpUiPlan* (*plan)(const GfxRenderer*);
 #endif
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
@@ -28,10 +24,6 @@ struct AppTextFacts {
 extern "C" const AppTextFacts XP_APP_TEXT_FACTS{
     [](const GfxRenderer* renderer) { renderer->beginCanvasClear(); },
 #if XP_UI_PREPARED_TEXT
-    [](const GfxRenderer* renderer) { return PreparedScreenText::preparingOrReplaying(*renderer); },
-    [](const GfxRenderer* renderer) { return PreparedScreenText::replaying(*renderer); },
-    PreparedScreenText::borrow,
-    PreparedScreenText::reserve,
 #if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3) || defined(XP_HOME_BAND_TEST)
     [](const GfxRenderer* renderer) { return renderer->currentPlan(); },
 #else

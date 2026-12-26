@@ -27,7 +27,7 @@ PROBE = "<xp_ffi::page_render::images::jpeg::Probe>::"
 FRAME = "::_FUN(void*, ListBandPresentation&, XpUiCommand const&, XpUiRect)"
 STREAM = "xp_viewer_page_write"
 
-# ViewerHints now calls xp_viewer_hint_next directly. No stored painter slots.
+# The Rust viewer visits each strip directly. No stored painter slots.
 READ, WRITE, LOG = DECODE + "read", DECODE + "write", DECODE + "diagnostic"
 SERVICES = (READ, WRITE, LOG, DECODE + "target", DECODE + "progress")
 # decode.rs (render_bitmap, probe_context), jpeg.rs and

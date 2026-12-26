@@ -23,13 +23,15 @@ bool MappedInputManager::isPowerHeld() const {
 
 // The loop owns one set of latches, including before App installation.
 struct ButtonLatches {
+  // cppcheck-suppress unusedStructMember // Rust reads Latches::fired in app/buttons.rs.
   uint16_t fired;
+  // cppcheck-suppress unusedStructMember // Rust reads Latches::suppressed in app/buttons.rs.
   uint16_t suppressed;
   uint8_t click;
 };
 static ButtonLatches latches{};
 extern "C" ButtonLatches* xp_native_button_latches() { return &latches; }
-bool MappedInputManager::hasRemoteClick() const { return latches.click != 0; }
+bool MappedInputManager::hasRemoteClick() { return latches.click != 0; }
 
 XpHalInputPoll MappedInputManager::pollRaw() const {
   latches.click = 0;
@@ -93,7 +95,9 @@ extern GfxRenderer renderer;
 extern HalGPIO gpio;
 extern MappedInputManager mappedInputManager;
 struct ButtonLayout {
+  // cppcheck-suppress unusedStructMember // Rust reads Layout::front in app/buttons.rs.
   uint8_t front[4];
+  // cppcheck-suppress unusedStructMember // Rust reads these four Layout fields in app/buttons.rs.
   uint8_t orientation, follow, side, sideFollow;
 };
 extern "C" ButtonLayout xp_native_button_layout() {
@@ -329,35 +333,35 @@ bool MappedInputManager::injectRemoteClick(const RemoteButton button) {
   return true;
 }
 
-bool MappedInputManager::wasPressed(const Button button) const {
+bool MappedInputManager::wasPressed(const Button button) {
   const auto home = button == Button::Confirm && latches.click != static_cast<uint8_t>(RemoteButton::Confirm)
                         ? homeButtonAction()
                         : HomeButtonAction::Ignore;
   return wasPressed(button, home);
 }
 
-bool MappedInputManager::wasPressed(const Button button, const HomeButtonAction home) const {
+bool MappedInputManager::wasPressed(const Button button, const HomeButtonAction home) {
   return xp_input_button(static_cast<uint8_t>(button), 0, static_cast<uint8_t>(home), 0);
 }
 
-bool MappedInputManager::wasReleased(const Button button) const {
+bool MappedInputManager::wasReleased(const Button button) {
   const auto home = button == Button::Confirm && latches.click != static_cast<uint8_t>(RemoteButton::Confirm)
                         ? homeButtonAction()
                         : HomeButtonAction::Ignore;
   return wasReleased(button, home);
 }
 
-bool MappedInputManager::wasReleased(const Button button, const HomeButtonAction home) const {
+bool MappedInputManager::wasReleased(const Button button, const HomeButtonAction home) {
   return xp_input_button(static_cast<uint8_t>(button), 1, static_cast<uint8_t>(home), 0);
 }
-bool MappedInputManager::wasLongPressed(const Button button, const unsigned long thresholdMs) const {
+bool MappedInputManager::wasLongPressed(const Button button, const unsigned long thresholdMs) {
   return wasLongPressed(button, thresholdMs, hasRemoteClick() ? HomeButtonAction::Ignore : homeButtonAction());
 }
 bool MappedInputManager::wasLongPressed(const Button button, const unsigned long thresholdMs,
-                                        const HomeButtonAction home) const {
+                                        const HomeButtonAction home) {
   return xp_input_button(static_cast<uint8_t>(button), 2, static_cast<uint8_t>(home), thresholdMs);
 }
-bool MappedInputManager::isPressed(const Button button) const {
+bool MappedInputManager::isPressed(const Button button) {
   return xp_input_button(static_cast<uint8_t>(button), 3, 0, 0);
 }
 

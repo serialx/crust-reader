@@ -524,10 +524,13 @@ void xp_end_labels(Names* n, Search* s, unsigned count, XpAppText home) {
   }
   std::destroy_at(s);
 }
+// cppcheck-suppress constParameterPointer // Match *mut End in app/epub/end_menu.rs.
 void xp_end_rows(Names* n, XpAppText* labels, unsigned count) {
   for (unsigned i = 0; i < count; ++i) labels[i] = text(n->labels[i]);
 }
+// cppcheck-suppress constParameterPointer // Match *mut End in app/epub/end_menu.rs.
 XpAppText xp_end_source(Names* n) { return text(n->source); }
+// cppcheck-suppress constParameterPointer // Match *mut list::Theme in app/epub/end_menu.rs.
 bool xp_end_forget(XpUiReaderTheme* theme) {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   renderer.forgetPresentation(reinterpret_cast<const PresentationSource*>(theme));

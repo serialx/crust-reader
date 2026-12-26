@@ -51,16 +51,16 @@ class MappedInputManager {
   bool isPowerHeld() const;
   bool suppressPowerAfterRestart() const { return powerSuppressed && isPowerHeld(); }
   bool injectRemoteClick(RemoteButton button);
-  bool hasRemoteClick() const;
+  static bool hasRemoteClick();
   // Explicit Home arguments replace the native compatibility lookup with the Rust owner's result.
-  bool wasPressed(Button button) const;
-  bool wasPressed(Button button, HomeButtonAction home) const;
-  bool wasReleased(Button button) const;
-  bool wasReleased(Button button, HomeButtonAction home) const;
+  static bool wasPressed(Button button);
+  static bool wasPressed(Button button, HomeButtonAction home);
+  static bool wasReleased(Button button);
+  static bool wasReleased(Button button, HomeButtonAction home);
   // One-shot threshold event while the button is down; consumes its release.
-  bool wasLongPressed(Button button, unsigned long thresholdMs) const;
-  bool wasLongPressed(Button button, unsigned long thresholdMs, HomeButtonAction home) const;
-  bool isPressed(Button button) const;
+  static bool wasLongPressed(Button button, unsigned long thresholdMs);
+  static bool wasLongPressed(Button button, unsigned long thresholdMs, HomeButtonAction home);
+  static bool isPressed(Button button);
   bool hasTouch() const;
   bool wasScreenTapped(int& x, int& y) const;
   // Immediate press edge for drag handles, without the row-selection dwell.

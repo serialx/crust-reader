@@ -1,5 +1,6 @@
 """Follow one screen across service callbacks, publication and the next input."""
 from pathlib import Path
+import os
 import argparse
 import difflib
 import subprocess
@@ -150,11 +151,15 @@ with tempfile.TemporaryDirectory() as tmp:
     def harness(name, dependency):
         exe = Path(tmp) / name
         lib = max(deps.glob(f"lib{dependency}-*.rlib"), key=lambda p: p.stat().st_mtime)
+        extra = []
+        if name == "manifest_owner":
+            ui = max(deps.glob("libxp_ui-*.rlib"), key=lambda p: p.stat().st_mtime)
+            extra = ["--extern", f"xp_ui={ui}"]
         subprocess.run([
             "rustc", "--edition=2021", "-C", "panic=abort", "-C", "lto=fat", "-C", "opt-level=1",
             "-L", f"dependency={deps}", "--extern", f"{dependency}={lib}",
-            HERE / (name + ".rs"), "-o", exe,
-        ], check=True)
+            *extra, HERE / (name + ".rs"), "-o", exe,
+        ], env=dict(os.environ, RUSTC_BOOTSTRAP="1"), check=True)
         return subprocess.check_output([exe], text=True).splitlines()
 
     owner = harness("owner_flow", "xp_ui")

@@ -75,6 +75,13 @@ struct GfxRenderer {
 
 #include "canvas.inc"
 
+extern "C" void setup(UpdateCanvas*);
+extern "C" const char* label(UpdateCanvas*, uint32_t);
+extern "C" void install(UpdateCanvas*);
+extern "C" bool installed(UpdateCanvas*);
+extern "C" void finish(UpdateCanvas*);
+static bool empty(UpdateCanvas* c) { return !*label(c, 0x40000017); }
+
 using Visit = bool (*)(UpdateCanvas*, void*, const XpUiBuffer*);
 extern "C" bool xp_update_replay(UpdateCanvas*, Visit, void*, void*, bool);
 static std::future<void> exitTask;
@@ -83,22 +90,22 @@ static bool visit(UpdateCanvas* c, void* record, const XpUiBuffer* bank) {
   assert(depth == 1 && record == c->completed.record);
   assert(bank->commands == c->commands.get() && bank->command_capacity == 16 && !bank->hits && !bank->hit_capacity);
   assert(bank->commands[15].resource == 0x40000017);
-  assert(c->statusText == "Getting Public (2/3)");
+  assert(!strcmp(label(c, 0x40000017), "Getting Public (2/3)"));
   events += "V";
   assert(!exitTask.valid());
   auto attempt = blocked.get_future();
   exitTask = std::async(std::launch::async, [c] {
     worker = true;
     xp_update_lock(c);
-    assert(c->statusText.empty());  // unlend must precede the unlock
-    c->setFamilyStatus(c->families_[0], true, false);
+    assert(empty(c));  // unlend must precede the unlock
+    install(c);
     xp_update_detach(c);
     events += "D";
     xp_update_unlock(c);
   });
   attempt.get();
-  assert(c->commands && !c->families_[0].installed);
-  assert(!strcmp(c->text(bank->commands[15].resource), "Getting Public (2/3)"));
+  assert(c->commands && !installed(c));
+  assert(!strcmp(label(c, bank->commands[15].resource), "Getting Public (2/3)"));
   renderer.shown = &replacement;
   return true;
 }
@@ -106,15 +113,7 @@ static bool visit(UpdateCanvas* c, void* record, const XpUiBuffer* bank) {
 int main() {
   MappedInputManager input;
   UpdateCanvas c("Fonts", renderer, input);
-  c.labels[16] = "Getting";
-  c.stringArena_ = std::make_unique<char[]>(7);
-  strcpy(c.stringArena_.get(), "Public");
-  c.families_.resize(1);
-  c.painting.kind = XP_UI_UPDATE_FONTS;
-  c.painting.phase = UpdateCanvas::DOWNLOADING;
-  c.painting.family_index = 0;
-  c.painting.file_index = 1;
-  c.painting.file_count = 3;
+  setup(&c);
   c.completed = {};
   XpUiBuffer bank{};
   xp_update_lock(&c);
@@ -127,26 +126,27 @@ int main() {
   assert(!xp_update_reserve(&c, 129, &bank));
   assert(c.capacity == 16 && bank.commands == c.commands.get());
   auto* record = xp_update_loan(&c, &bank, false);
-  assert(record && c.statusText.empty());
+  assert(record && empty(&c));
   renderer.shown = &replacement;
   xp_update_unlock(&c);
   assert(!xp_update_replay(&c, visit, nullptr, nullptr, false));
-  assert(events == "LlLl" && !depth && c.statusText.empty());
+  assert(events == "LlLl" && !depth && empty(&c));
   renderer.shown = static_cast<Source*>(record);
   auto refuseRows = [](UpdateCanvas* owner, void*, const XpUiBuffer*) {
-    assert(depth == 1 && !owner->statusText.empty());
+    assert(depth == 1 && !empty(owner));
     return false;
   };
   assert(!xp_update_replay(&c, refuseRows, nullptr, nullptr, false));
-  assert(!depth && c.statusText.empty() && c.commands.get() == bank.commands);
+  assert(!depth && empty(&c) && c.commands.get() == bank.commands);
   assert(xp_update_replay(&c, visit, nullptr, nullptr, false));
   exitTask.get();
   assert(events == "LlLlLlLVlWWwDw");
-  assert(!c.commands && !c.capacity && c.families_[0].installed && renderer.shown == &replacement);
+  assert(!c.commands && !c.capacity && installed(&c) && renderer.shown == &replacement);
   Source own{&c};
   renderer.shown = &own;
   xp_update_lock(&c);
   xp_update_detach(&c);
   xp_update_unlock(&c);
   assert(events == "LlLlLlLVlWWwDwLFl" && !renderer.shown);
+  finish(&c);
 }

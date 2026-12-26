@@ -27,7 +27,7 @@ a89f8e967b84dd58d6449895685c772cc6ffa669c17ee1e2a5ccc46bc827d17b  src/activities
 0865039199943c141cd16b854c76b3d8870c1c4735e5818224cf29b4f307625a  src/util/SerialScreenshot.h
 06771b6c82d2af2fc67962fc0f73b3d14a2d01a4d0fa2abb890154e74fa53ee2  rust/crates/xp-ffi/src/app/ko_settings.rs
 5b2a33285ae3aec12573603080456158296f421465bb9ca3b02cb333fd83ccb1  rust/crates/xp-ui/src/network/wifi_owner/effects.rs
-ff631ca7dd555fae2a7b621966996153c26203b47b58d7a9b995323fccf08f47  rust/crates/xp-ffi/src/app/epub/manual_sync.rs
+423263e32711777eb2b0edabbdc9cec9f0aee1b21232cc3e41b653d324ce55e5  rust/crates/xp-ffi/src/app/epub/manual_sync.rs
 326d01aa1eabb93d529abd44bb81b16e821480c3bbe44a20bda3e95d0dcd5eff  rust/crates/xp-ffi/src/app/epub/manual_sync/auth.rs
 716c46fbd8287581106c73a6a1de52531c63b1c063acb94f7d083d93417cc995  rust/crates/xp-ffi/src/app/epub/manual_sync/paint.rs
 14944c7c7cc2310f3843e089c184721af02bd775725a07033537743f9d86f054  rust/crates/xp-ui/src/keyboard/owner.rs

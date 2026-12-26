@@ -7,6 +7,54 @@ struct PersistableStoreBase : PersistableStore<PersistableStoreBase> {};
 #include "../../lib/KOReaderSync/KOReaderCredentialStore.cpp"
 #include "Exercise.h"
 
+// The reference still uses the old facade. Lend its synthetic Base64
+// implementation and native string slots to the shipping Rust codec.
+extern "C" {
+void xp_strings_drop(std::string* p, size_t n) {
+  assert(n == 1);
+  std::destroy_at(p);
+}
+void xp_strings_init(std::string* p, size_t n) {
+  assert(n == 1);
+  new (p) std::string;
+}
+void xp_strings_assign(std::string* p, size_t i, XpStoreBytes bytes) {
+  assert(i == 0);
+  p->assign(reinterpret_cast<const char*>(bytes.data), bytes.len);
+}
+uint8_t* xp_store_resize_text(std::string* text, size_t n) {
+  text->resize(n);
+  return reinterpret_cast<uint8_t*>(text->data());
+}
+bool xp_store_reserve(String* text, size_t n) {
+  text->reserve(n);
+  return true;
+}
+bool xp_store_append(String* text, const uint8_t* data, size_t n) {
+  text->append(reinterpret_cast<const char*>(data), n);
+  return true;
+}
+const uint8_t* xp_store_key() { return obfuscation::mac; }
+int xp_store_encode_base64(uint8_t* dst, size_t cap, size_t* n, const uint8_t* src, size_t size) {
+  auto value = base64::encode(src, size);
+  *n = value.size();
+  assert(cap > *n);
+  memcpy(dst, value.data(), *n);
+  return 0;
+}
+int xp_store_decode_base64(uint8_t* dst, size_t cap, size_t* n, const uint8_t* src, size_t size) {
+  bool ok = false;
+  assert(strlen(reinterpret_cast<const char*>(src)) == size);
+  auto value = obfuscation::decode(reinterpret_cast<const char*>(src), &ok);
+  assert(ok);
+  *n = value.size();
+  if (!dst) return -42;
+  assert(cap >= *n);
+  memcpy(dst, value.data(), *n);
+  return 0;
+}
+}
+
 Snapshot candidate(const std::string& input, const std::string& edit) {
   fake::resaves = 0;
   if (!wire_test::read(ko::path, input, [](auto& doc) {

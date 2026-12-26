@@ -36,12 +36,6 @@ typedef enum {
   XP_STOREKIND_PASSPHRASES = 4,
 } XpStoreStoreKind;
 typedef enum {
-  XP_ROWEVENT_INVALIDLENGTH = 1,
-  XP_ROWEVENT_OVERSIZELENGTH = 2,
-  XP_ROWEVENT_OVERSIZEPASSWORD = 3,
-  XP_ROWEVENT_LENGTHMISMATCH = 4,
-  XP_ROWEVENT_CHECKSUMMISMATCH = 5,
-  XP_ROWEVENT_INVALIDCHECKSUM = 6,
   XP_ROWEVENT_LOADED = 7,
   XP_ROWEVENT_RESAVE = 8,
 } XpStoreRowEvent;
@@ -133,9 +127,14 @@ bool xp_store_begin_load(PersistableStoreBase*, const char*, XpStoreLoad*, XpSto
 bool xp_store_finish_load(PersistableStoreBase*, XpStoreLoad*, bool, bool*);
 bool xp_store_write_document(const char*, void*, const XpStoreJsonOps*);
 uint32_t xp_store_document(const XpStorePersistOps*, bool);
-uint32_t xp_store_password_action(bool, bool, size_t, size_t);
 bool xp_store_encode(void*, XpStoreBytes);
-bool xp_store_decode(void*, const char*, size_t, bool*, bool*);
+typedef enum {
+  XP_DECODE_INVALID,
+  XP_DECODE_TOO_LONG,
+  XP_DECODE_VALUE,
+  XP_DECODE_MIGRATE,
+} XpStoreDecoded;
+XpStoreDecoded xp_store_decode(void*, const XpStoreJsonOps* login, const char* encoded, size_t limit);
 // The sink and the file are borrowed between begin and end, under storeMutex.
 typedef struct {
   void (*begin)(void*, XpStoreSink*, XpStorePersistOps*);

@@ -314,12 +314,13 @@ __attribute__((weak)) void xp_settings_release_plugins(void*) { std::abort(); }
 extern "C" __attribute__((weak)) const XpFilesPhysical XP_FILES_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpViewerPhysical XP_VIEWER_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpLibraryStorage XP_LIBRARY_STORAGE = {};
-#include <xp_recent_store.h>
 #include <xp_settings_table.h>
 #include <xp_source_cover.h>
+
+#include "../support/xp_recent_store.h"
 extern "C" __attribute__((weak)) const XpSourceCover XP_SOURCE_COVER = {};
 extern "C" __attribute__((weak)) const XpRecentStorage XP_RECENT_STORAGE = {};
-#include <xp_wifi_store.h>
+#include "../support/xp_wifi_store.h"
 extern "C" __attribute__((weak)) const XpSettingsStorage XP_SETTINGS_STORAGE = {};
 alignas(4) static uint8_t settingsRecord[704];
 extern "C" __attribute__((weak)) uint8_t* xp_settings_record() { return settingsRecord; }
@@ -643,7 +644,7 @@ __attribute__((weak)) void xp_recent_mutex(bool take) {
   XP_RECENT_STORAGE.lock(take);
   recentDocument = take;
 }
-__attribute__((weak)) void xp_recent_error(const char*, const char*, XpStoreBytes) {}
+__attribute__((weak)) void xp_recent_remove_failed(XpStoreBytes) {}
 __attribute__((weak)) void xp_recent_loaded(size_t) {}
 __attribute__((weak)) void xp_recent_oom(size_t) {}
 }
@@ -720,7 +721,13 @@ __attribute__((weak)) void xp_content_failure(XpAppText, const char*, bool) { st
 // the full store oracle link the real String, MAC and SD operations instead.
 extern "C" {
 __attribute__((weak)) void xp_wifi_lock(bool file, bool take) { XP_WIFI_STORAGE.lock(file, take); }
-__attribute__((weak)) void xp_wifi_log(uint32_t e, size_t a, size_t b) { XP_WIFI_STORAGE.log(e, a, b); }
+// The standalone fixtures either ignore these diagnostics or reject every call.
+__attribute__((weak)) void xp_wifi_message(bool, const char*) { XP_WIFI_STORAGE.log(0, 0, 0); }
+__attribute__((weak)) void xp_wifi_loaded(size_t n) { XP_WIFI_STORAGE.log(7, n, 0); }
+__attribute__((weak)) void xp_wifi_full(size_t n) { XP_WIFI_STORAGE.log(9, n, 0); }
+__attribute__((weak)) void xp_wifi_oversize(size_t n) { XP_WIFI_STORAGE.log(2, n, 0); }
+__attribute__((weak)) void xp_wifi_mismatch(size_t a, size_t b) { XP_WIFI_STORAGE.log(4, a, b); }
+__attribute__((weak)) void xp_wifi_resave_failed() { XP_WIFI_STORAGE.log(16, 0, 0); }
 __attribute__((weak)) void xp_store_init(void* p) {
   (recentDocument ? XP_RECENT_STORAGE.init : XP_WIFI_STORAGE.init)(p);
 }
@@ -768,7 +775,9 @@ __attribute__((weak)) XpStoreBytes xp_store_read(const char*, void* p) {
 __attribute__((weak)) bool xp_store_write(const char*, void* p) {
   return (recentDocument ? XP_RECENT_STORAGE.write : XP_WIFI_STORAGE.write)(p);
 }
-__attribute__((weak)) void xp_store_log(uint32_t, const char*, int32_t) { std::abort(); }
+__attribute__((weak)) void xp_store_log(uint32_t, const char*, int32_t) {
+  if (!recentDocument) std::abort();
+}
 __attribute__((weak)) void xp_servers_resave_failed() { std::abort(); }
 __attribute__((weak)) char* xp_servers_folder() { std::abort(); }
 __attribute__((weak)) uint8_t* xp_servers_format() { std::abort(); }

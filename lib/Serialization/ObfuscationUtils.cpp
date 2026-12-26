@@ -5,7 +5,6 @@
 #include <xp_settings.h>
 
 #include <array>
-#include <limits>
 
 extern "C" {
 
@@ -39,22 +38,3 @@ bool xp_store_append(String* dst, const uint8_t* data, size_t size) {
   return dst->concat(reinterpret_cast<const char*>(data), size) != 0;
 }
 }
-
-namespace obfuscation {
-String obfuscateToBase64(std::string_view plaintext) {
-  String encoded;
-  if (!xp_store_encode(&encoded, {reinterpret_cast<const uint8_t*>(plaintext.data()), plaintext.size()})) return {};
-  return encoded;
-}
-
-std::string deobfuscateFromBase64(const char* encoded, bool* ok) {
-  return deobfuscateFromBase64(encoded, std::numeric_limits<size_t>::max(), ok, nullptr);
-}
-
-std::string deobfuscateFromBase64(const char* encoded, const size_t maxDecodedLength, bool* ok, bool* tooLong) {
-  std::string result;
-  if (!xp_store_decode(&result, encoded, maxDecodedLength, ok, tooLong)) return {};
-  return result;
-}
-
-}  // namespace obfuscation

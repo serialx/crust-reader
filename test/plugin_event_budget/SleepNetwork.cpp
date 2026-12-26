@@ -1,5 +1,4 @@
 #include <I18nKeys.h>
-#include <WifiCredentialStore.h>
 #include <xp_sleep_network.h>
 
 #include <algorithm>
@@ -10,6 +9,7 @@
 #include <cstring>
 #include <vector>
 
+#include "../support/WifiCredentialStore.h"
 #include "../ui_runtime/popup_app.h"
 
 namespace {

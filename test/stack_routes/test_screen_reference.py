@@ -7,9 +7,21 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import screen_stack
+import settings_theme
 
 
 class ScreenReferenceTest(unittest.TestCase):
+    def test_aligned_theme_store(self):
+        block = ("42087bde: fe478793 addi a5,a5,-28 # 3c370fe4 <vtable for BaseTheme+0x8>\n"
+                 "42087c48: 3c3717b7 lui a5,0x3c371\n42087c4c: 00078793 mv a5,a5\n"
+                 "42087c50: c11c sw a5,0(a0)\n")
+        tables = {"LyraTheme": (0x3c370ff8, 28)}
+        self.assertEqual(settings_theme.theme_vtables(block, tables), {"BaseTheme", "LyraTheme"})
+        for old, new in [("mv a5,a5", "mv a5,a4"), ("0(a0)", "4(a0)"), ("sw a5", "sw a4")]:
+            self.assertEqual(settings_theme.theme_vtables(block.replace(old, new), tables), {"BaseTheme"})
+        with self.assertRaises(AssertionError):
+            settings_theme.theme_vtables(block.replace("0x3c371", "0x3c372"), tables)
+
     def test_aligned_offset_table_needs_matching_registers(self):
         block = ("0c: 3c5826b7 lui a3,0x3c582\n10: abcdef00 addi a3,a3,-204 # 3c581f34 <data>\n"
                  "14: 3c582737 lui a4,0x3c582\n18: abcdef00 addi a4,a4,-68 # 3c581fbc <length>\n"

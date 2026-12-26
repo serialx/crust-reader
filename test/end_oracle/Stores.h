@@ -75,6 +75,32 @@ struct SyncRecord : Record<Ko, SyncRecord> {
 #include "sync.inc"
   }
 } KOREADER_STORE;
+#if SPLIT_LOAD
+static StoreLock credentialLocks[]{{Servers}, {Tokens}, {Lcp}};
+extern "C" void xp_credential_lock(uint32_t kind, bool take) {
+  auto& lock = credentialLocks[kind - XP_STOREKIND_OPDS];
+  if (take)
+    lock.lock();
+  else
+    lock.unlock();
+}
+extern "C" int test_migration(uint32_t kind) {
+  auto id = credentialLocks[kind - XP_STOREKIND_OPDS].id;
+  char key[]{char('0' + id), 0};
+  if (!test_read(key)) return -1;
+  if (id != Lcp) return migration(id);
+  trace("decode", id);
+  return 0;
+}
+extern "C" bool test_rewrite(uint32_t kind) {
+  auto id = credentialLocks[kind - XP_STOREKIND_OPDS].id;
+  char key[]{char('0' + id), 0};
+  store_bridge::Output doc;
+  trace("encode", id);
+  return PersistableStoreBase::writeDocToFile(key, doc);
+}
+extern "C" void xp_servers_resave_failed() { LOG_ERR("PERSIST", "Failed to resave %s after format update", ""); }
+#else
 struct ServerRecord : Record<Servers, ServerRecord> {
   bool fromJson(const XpStoreJsonOps& doc) {
     int rows = 0, diagnostic = 0;
@@ -88,6 +114,7 @@ struct TokenRecord : Record<Tokens, TokenRecord> {
   }
 } OPDS_TOKENS;
 Record<Lcp> LCP_PASSPHRASES;
+#endif
 bool xp_recent_load() {
   bool ok = scenario.missing != Recent && scenario.invalid != Recent;
   trace("recents", ok);

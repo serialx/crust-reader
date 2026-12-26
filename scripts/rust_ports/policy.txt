@@ -108,25 +108,26 @@ import XP_VIEWER_PHYSICAL # Inline sleep-image file writes, page size, buffered 
 import XP_FILES_PHYSICAL # Directory error, rmdir, gesture and popup widget state, icon and layout facts. No Rust targets.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Rust targets.
-import xp_servers_append # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_clear # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_count # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_decoded # Block writes on refused decode under the server mutex. No Rust callback.
-import xp_servers_writable # Inspect the block under the same mutex. No Rust callback.
-import xp_servers_destroy # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import XP_SERVER_LEN # One length word shared with native Home readers. No callback.
+import xp_credential_encoded # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_credential_loaded # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_credential_lock # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_assign # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_at # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_clear # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_drop # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_erase # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_grow # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_init # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_move # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_read # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
 import xp_servers_destroy_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_erase # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_failed # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_field # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_folder # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_format # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_init # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_init_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_lock # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_lock_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_resave_failed # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_reserve # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_set # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import XP_CATALOG_PHYSICAL # Catalog shell: theme layout and tokens, search button and margins, radio and heap facts, transfer storage, Home gesture, buffered header and page icon paint, clip and QR modules. No Rust targets.
 import xp_native_catalog_window # Physical renderer window refresh only.
 import XP_OPDS_BROWSER # LCP keys and enrolment only. No Rust targets.
@@ -147,21 +148,6 @@ import xp_opds_tokens_failed # Synchronous browser diagnostic.
 import xp_opds_cache_failed # Synchronous browser diagnostic.
 import xp_opds_cache_checked # Synchronous browser diagnostic.
 import XP_OPDS_HTTP # One caller-owned HTTP client block: init lends the existing synchronous HTTP leaves; auth challenge, response headers, close and the download HalFile. No callback into Rust.
-import xp_passphrases_count # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_passphrases_erase # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_passphrases_field # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_passphrases_lock # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_passphrases_put # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_append # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_clear # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_count # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_destroy # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_erase # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_field # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_init # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_lock # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_reserve # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_set # Borrow and edit native rows under the existing file lock. No Rust callback.
 import xp_state_save_begin # Lend the locked state fields and sink until end. No Rust callback.
 import xp_state_save_end # Lend the locked state fields and sink until end. No Rust callback.
 import xp_panel_toggle # Read the slide switch capability.

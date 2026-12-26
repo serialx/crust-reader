@@ -38,11 +38,16 @@ def slices(read):
     for label, path, call in (
         ("settings", "src/CrossPointSettings.cpp", "xp_settings_read("),
         ("sync", "lib/KOReaderSync/KOReaderCredentialStore.cpp", "xp_sync_store_load("),
-        ("servers", "src/OpdsServerStore.cpp", "store_bridge::load(XP_STOREKIND_OPDS"),
-        ("tokens", "src/OpdsTokenStore.cpp", "store_bridge::load(XP_STOREKIND_TOKENS"),
     ):
         yield label + ".inc", between(read(path), "  if (" + call, "\n}") + "\n"
     store = read("lib/Serialization/PersistableStore.h")
+    credentials = read(ABI + "/settings/browser.rs")
+    startup = (HERE / "Credentials.rs").read_text()
+    startup += between(credentials, "struct Guard(StoreKind);", "    pub(in crate::settings) fn parse")
+    startup += between(credentials, "    pub(crate) fn load(self)", "// ---- OPDS tokens")
+    startup += between(read(ABI + "/settings.rs"), '#[no_mangle]\npub extern "C" fn xp_servers_load',
+                       '#[no_mangle]\npub extern "C" fn xp_store_string_length')
+    yield "credentials.rs", startup
     wire = read(ABI + "/settings.rs")
     yield "store.inc", store
     if "xp_store_begin_load(" in store:
@@ -131,7 +136,7 @@ def prepare(kind, out):
         (out / name).write_text(body)
     lib = '#![allow(dead_code)]\nmod app;\nmod model;\nmod runtime;\nmod runtime_ffi;\n'
     if split:
-        lib += (HERE / "Split.rs").read_text()
+        lib += (HERE / "Split.rs").read_text() + src["credentials.rs"]
     (out / "lib.rs").write_text(lib + (HERE / "Navigation.rs").read_text())
 
 

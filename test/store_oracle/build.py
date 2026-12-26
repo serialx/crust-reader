@@ -92,6 +92,7 @@ def build(base, candidate=False):
     stores = ['CrossPointState', 'LcpPassphraseStore', 'RecentPhysical' if candidate else 'RecentBooksStore', 'WifiCredentialStore',
               'OpdsServerStore', 'OpdsTokenStore', 'OpdsBrowserStores']
     if candidate:
+        stores = [s for s in stores if s not in ('LcpPassphraseStore', 'OpdsTokenStore')]
         flags.extend(['-include', HERE / 'Trace.h', HERE / 'Trace.cpp'])
     run('c++', '-std=c++20', '-O2', '-DSTORE_LIVE' if candidate else '-DSTORE_REFERENCE', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_CSS_FAULT_INJECTION',
         '-DFREEINK_CAP_FRONTLIGHT=1', '-DFREEINK_CAP_HAPTIC=1', '-DFREEINK_CAP_WARMLIGHT=1',

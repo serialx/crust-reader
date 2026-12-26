@@ -8,6 +8,10 @@ mod wire {
 
 type JsonOps = [usize; 0];
 unsafe extern "C" {
+    safe fn xp_credential_lock(kind: u32, take: bool);
+    safe fn test_migration(kind: u32) -> i32;
+    safe fn test_rewrite(kind: u32) -> bool;
+    safe fn xp_servers_resave_failed();
     fn xp_store_acquire(store: *mut NativeStore);
     fn xp_store_release(store: *mut NativeStore, ok: bool) -> bool;
     fn test_read(path: *const core::ffi::c_char) -> bool;

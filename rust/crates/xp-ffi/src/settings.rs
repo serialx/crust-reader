@@ -56,19 +56,6 @@ enum JsonWrite {
 }
 #[repr(u32)]
 #[derive(Clone, Copy)]
-enum RowEdit {
-    Clear = 0,
-    Reserve = 1,
-    ResetScratch = 2,
-    AppendScratch = 3,
-    Erase = 4,
-    MoveToFront = 5,
-    InsertFront = 7,
-    Resize = 8,
-    AppendMove = 10,
-}
-#[repr(u32)]
-#[derive(Clone, Copy)]
 pub(crate) enum StoreKind {
     Recent = 0,
     Opds = 2,
@@ -97,24 +84,6 @@ enum PersistLeaf {
     Serialize = 4,
     Write = 5,
 }
-#[repr(u32)]
-#[derive(Clone, Copy)]
-enum Mutation {
-    RecentAdd = 0,
-    RecentUpdate = 1,
-    Remove = 2,
-    TokenPut = 4,
-}
-#[repr(u32)]
-#[derive(Clone, Copy)]
-enum MutationResult {
-    Rejected = 0,
-    Unchanged = 1,
-    Updated = 2,
-    Inserted = 3,
-    Removed = 4,
-}
-
 #[repr(C)]
 pub struct FileOps {
     pub(crate) ctx: *mut c_void,
@@ -277,6 +246,21 @@ pub(crate) fn transform(data: &mut [u8], key: &[u8; 6]) {
 }
 
 unsafe extern "C" {
+    // SAFETY: the two native Home callbacks only read this aligned word atomically.
+    // The server owner is its sole writer, even during a reload.
+    safe static XP_SERVER_LEN: AtomicUsize;
+    safe fn xp_credential_lock(kind: u32, take: bool);
+    safe fn xp_credential_loaded(kind: u32, n: usize, resave: bool);
+    fn xp_credential_encoded(text: TextPtr, temporary: TextPtr, ok: bool) -> Bytes;
+    fn xp_strings_grow(p: TextPtr, n: usize, old: usize, capacity: usize) -> TextPtr;
+    fn xp_strings_clear(p: TextPtr, rows: usize, width: usize);
+    fn xp_strings_drop(p: TextPtr, n: usize);
+    fn xp_strings_init(p: TextPtr, n: usize);
+    fn xp_strings_move(p: TextPtr, offset: usize, row: TextPtr, width: usize);
+    fn xp_strings_erase(p: TextPtr, offset: usize, n: usize, width: usize);
+    fn xp_strings_at(p: TextPtr, i: usize) -> TextPtr;
+    fn xp_strings_read(p: TextPtr, i: usize) -> Bytes;
+    fn xp_strings_assign(p: TextPtr, i: usize, b: Bytes);
     fn xp_store_init(p: *mut c_void);
     fn xp_store_destroy(p: *mut c_void);
     fn xp_store_acquire(store: *mut NativeStore);
@@ -420,95 +404,130 @@ impl JsonOps {
     }
 }
 
-#[repr(C)]
-pub struct Rows {
-    ctx: *mut c_void,
-    count: unsafe extern "C" fn(*mut c_void) -> usize,
-    // 0 clear, 1 reserve, 2 reset scratch, 3 append scratch, 4 erase, 5 rotate to front.
-    edit: unsafe extern "C" fn(*mut c_void, u32, usize),
-    get: unsafe extern "C" fn(*mut c_void, usize, u32) -> Bytes,
-    set: unsafe extern "C" fn(*mut c_void, usize, u32, Bytes, usize) -> *mut u8,
-    decode: unsafe extern "C" fn(*mut c_void, u32, Bytes, usize) -> u32,
-    encoded: unsafe extern "C" fn(*mut c_void, usize, u32) -> Bytes,
-    diagnostic: Option<unsafe extern "C" fn(*mut c_void, u32, usize, usize, usize)>,
+// Data is a contiguous block of live std::strings. Only the allocation
+// primitives stay native so their fatal-new sites, layout and SSO survive.
+// The bounds are eight rows of at most eight fields. All writes are on
+// setup or the active catalog/transfer task under its existing visit rules.
+// Home reads only the count. It must never wait for an SD operation.
+use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering::Relaxed};
+type TextPtr = *mut c_void;
+
+struct Block {
+    data: AtomicPtr<c_void>,
+    capacity: AtomicUsize,
 }
-impl Rows {
-    unsafe fn count(&self) -> usize {
-        (self.count)(self.ctx)
-    }
-    unsafe fn edit(&self, op: RowEdit, index: usize) {
-        (self.edit)(self.ctx, op as u32, index)
-    }
-    pub(crate) unsafe fn get(&self, row: usize, field: u32) -> Bytes {
-        (self.get)(self.ctx, row, field)
-    }
-    pub(crate) unsafe fn set(&self, row: usize, field: u32, bytes: Bytes) {
-        (self.set)(self.ctx, row, field, bytes, bytes.len);
-    }
-    unsafe fn set_recent(&self, row: usize, field: u32, bytes: Bytes) {
-        if !matches!(field, 1 | 2) || bytes.len == 0 {
-            self.set(row, field, bytes);
-            return;
+impl Block {
+    const fn new() -> Self {
+        Self {
+            data: AtomicPtr::new(ptr::null_mut()),
+            capacity: AtomicUsize::new(0),
         }
-        let raw = core::slice::from_raw_parts(bytes.data, bytes.len);
-        if core::str::from_utf8(raw).is_ok() {
-            self.set(row, field, bytes);
-            return;
-        }
-        let capacity = xp_core::utf8::display_text_size(raw);
-        let dest = (self.set)(self.ctx, row, field, bytes, capacity);
-        xp_core::utf8::repair_display_text(
-            core::slice::from_raw_parts_mut(dest, capacity),
-            bytes.len,
-        );
-    }
-    unsafe fn diagnostic(&self, event: RowEvent, a: usize, b: usize, c: usize) {
-        if let Some(f) = self.diagnostic {
-            f(self.ctx, event as u32, a, b, c);
-        }
-    }
-    unsafe fn decode(&self, json: &JsonOps, path: &JsonPath, field: u32, max: usize) -> u32 {
-        (self.decode)(self.ctx, field, json.text(path), max)
-    }
-    unsafe fn emit(
-        &self,
-        json: &JsonOps,
-        path: &JsonPath,
-        row: usize,
-        field: u32,
-        obfuscated: bool,
-    ) {
-        let value = if obfuscated {
-            (self.encoded)(self.ctx, row, field)
-        } else {
-            self.get(row, field)
-        };
-        (json.put)(json.ctx, path, JsonWrite::String as u32, 0, value);
     }
 }
 
-unsafe fn password(
-    rows: &Rows,
-    json: &JsonOps,
-    root: JsonPath,
-    index: usize,
-    field: u32,
-    max: usize,
-    resave: &mut bool,
-) -> bool {
-    let status = rows.decode(json, &root.field(index, c"password_obf"), field, max);
-    if status & 2 != 0 {
-        return false;
-    }
-    if status & 1 == 0 {
-        let text = json.text(&root.field(index, c"password"));
-        if text.len > max {
-            return false;
+static SERVERS: Block = Block::new();
+static TOKENS: Block = Block::new();
+static HASHES: Block = Block::new();
+static BLOCKED: AtomicBool = AtomicBool::new(false);
+
+impl StoreKind {
+    fn block(self) -> &'static Block {
+        match self {
+            Self::Opds => &SERVERS,
+            Self::Tokens => &TOKENS,
+            Self::Passphrases => &HASHES,
+            Self::Recent => unreachable!(),
         }
-        rows.set(usize::MAX, field, text);
-        *resave |= text.len != 0;
     }
-    true
+    fn width(self) -> usize {
+        match self {
+            Self::Opds => 8,
+            Self::Tokens => 4,
+            Self::Passphrases => 2,
+            Self::Recent => unreachable!(),
+        }
+    }
+    fn path(self) -> &'static core::ffi::CStr {
+        match self {
+            Self::Opds => opds::PATH,
+            Self::Tokens => c"/.crosspoint/opds_tokens.json",
+            Self::Passphrases => c"/.crosspoint/lcp_passphrases.json",
+            Self::Recent => unreachable!(),
+        }
+    }
+    fn len(self) -> &'static AtomicUsize {
+        static TOKEN_LEN: AtomicUsize = AtomicUsize::new(0);
+        static HASH_LEN: AtomicUsize = AtomicUsize::new(0);
+        match self {
+            Self::Opds => &XP_SERVER_LEN,
+            Self::Tokens => &TOKEN_LEN,
+            Self::Passphrases => &HASH_LEN,
+            Self::Recent => unreachable!(),
+        }
+    }
+    fn count(self) -> usize {
+        self.len().load(Relaxed)
+    }
+    fn data(self) -> TextPtr {
+        self.block().data.load(Relaxed)
+    }
+}
+
+// The schema borrows one operation. Boot decodes into native string storage,
+// while a browser visit uses the existing fallible byte scratch.
+trait Rows {
+    fn count(&self) -> usize;
+    fn get(&self, row: usize, field: u32) -> &[u8];
+    fn set(&mut self, row: usize, field: u32, bytes: &[u8]);
+    fn clear(&mut self);
+    fn reserve(&mut self, n: usize);
+    fn reset(&mut self);
+    fn append(&mut self);
+    fn erase(&mut self, index: usize);
+    fn loaded(&mut self, resave: bool);
+    fn decode(&mut self, field: u32, bytes: &[u8], limit: usize) -> bool;
+    fn encoded(&mut self, row: usize, field: u32) -> Bytes;
+}
+
+impl dyn Rows + '_ {
+    fn find(&self, key: &[u8]) -> Option<usize> {
+        (0..self.count()).find(|&i| self.get(i, 0) == key)
+    }
+    // Return true only when a write is due. Mutations precede the file lock.
+    fn change_token(&mut self, fields: [&[u8]; 4]) -> bool {
+        let found = self.find(fields[0]);
+        if fields[1].is_empty() {
+            if let Some(i) = found {
+                self.erase(i);
+            }
+            return found.is_some();
+        }
+        if let Some(i) = found {
+            if (1..4).all(|f| self.get(i, f as u32) == fields[f]) {
+                return false;
+            }
+            for (f, &text) in fields.iter().enumerate().skip(1) {
+                self.set(i, f as u32, text);
+            }
+        } else {
+            if self.count() >= 8 {
+                self.erase(0);
+            }
+            for (f, text) in fields.iter().enumerate() {
+                self.set(usize::MAX, f as u32, text);
+            }
+            self.append();
+        }
+        true
+    }
+    unsafe fn emit(&mut self, json: &JsonOps, path: &JsonPath, i: usize, f: u32, hidden: bool) {
+        let value = if hidden {
+            self.encoded(i, f)
+        } else {
+            opds::span(self.get(i, f))
+        };
+        (json.put)(json.ctx, path, JsonWrite::String as u32, 0, value);
+    }
 }
 
 // Boot and browser saves use the same collection names and field order.
@@ -529,90 +548,74 @@ fn fields(kind: StoreKind) -> &'static [&'static core::ffi::CStr] {
     }
 }
 
-/// # Safety
-/// Services and their borrowed state must remain valid throughout the call.
-/// Return value requests the existing post-unlock resave.
+// Stable Rust symbol names for the linked OPDS stack bounds in opds_rebind.py.
+// SAFETY: callers keep the document and the row scratch live until return.
 #[no_mangle]
-pub unsafe extern "C" fn xp_store_rows_load(
-    kind: u32,
-    json: *const JsonOps,
-    rows: *const Rows,
-) -> bool {
-    let kind = StoreKind::from_abi(kind);
-    let (json, rows) = (&*json, &*rows);
+#[inline(never)]
+unsafe fn xp_store_rows_load(kind: StoreKind, json: &JsonOps, rows: &mut dyn Rows) -> bool {
     let root = collection(kind);
-    let limit = if matches!(kind, StoreKind::Recent) {
-        10
-    } else {
-        8
-    };
-    let load = |path: &JsonPath, field| rows.set(usize::MAX, field, json.text(path));
-    rows.edit(RowEdit::Clear, 0);
+    let text = |p: &JsonPath| opds::slice(json.text(p));
+    rows.clear();
     let size = json.num(&root, JsonQuery::ArraySize, 0) as usize;
-    rows.edit(RowEdit::Reserve, size.min(limit));
+    rows.reserve(size.min(8));
     let mut resave = false;
     for index in 0..size {
-        if rows.count() >= limit {
+        if rows.count() >= 8 {
             break;
         }
-        rows.edit(RowEdit::ResetScratch, 0);
+        rows.reset();
         let keys = fields(kind);
-        load(&root.field(index, keys[0]), 0);
+        let field = |f: usize| text(&root.field(index, keys[f]));
+        rows.set(usize::MAX, 0, field(0));
         match kind {
-            StoreKind::Recent => {
-                for (field, key) in keys.iter().enumerate().skip(1) {
-                    rows.set_recent(usize::MAX, field as u32, json.text(&root.field(index, key)));
-                }
-            }
+            StoreKind::Recent => unreachable!(),
             StoreKind::Opds => {
-                load(&root.field(index, keys[1]), 1);
-                load(&root.field(index, keys[2]), 2);
-                password(rows, json, root, index, 3, usize::MAX, &mut resave);
+                rows.set(usize::MAX, 1, field(1));
+                rows.set(usize::MAX, 2, field(2));
+                if !rows.decode(3, field(3), usize::MAX) {
+                    let plain = text(&root.field(index, c"password"));
+                    rows.set(usize::MAX, 3, plain);
+                    resave |= !plain.is_empty();
+                }
                 let mut path = root.field(index, c"headers");
                 let headers = (json.num(&path, JsonQuery::ArraySize, 0) as usize).min(2);
                 for h in 0..headers {
                     path.subindex = h;
                     path.subfield = c"name".as_ptr();
-                    load(&path, 4 + h as u32 * 2);
+                    rows.set(usize::MAX, 4 + h as u32 * 2, text(&path));
                     path.subfield = c"value_obf".as_ptr();
-                    rows.decode(json, &path, 5 + h as u32 * 2, usize::MAX);
+                    rows.decode(5 + h as u32 * 2, text(&path), usize::MAX);
                 }
             }
             StoreKind::Passphrases => {
                 // The legacy store accepts any nonempty decode up to 64 bytes.
-                if rows.get(usize::MAX, 0).len == 0 {
+                if rows.get(usize::MAX, 0).is_empty() {
                     continue;
                 }
-                rows.decode(json, &root.field(index, keys[1]), 1, 64);
-                if rows.get(usize::MAX, 1).len == 0 {
+                rows.decode(1, field(1), 64);
+                if rows.get(usize::MAX, 1).is_empty() {
                     continue;
                 }
             }
             StoreKind::Tokens => {
-                if rows.get(usize::MAX, 0).len == 0 {
+                if rows.get(usize::MAX, 0).is_empty() {
                     continue;
                 }
-                rows.decode(json, &root.field(index, keys[1]), 1, 2048);
-                rows.decode(json, &root.field(index, keys[2]), 2, 2048);
-                load(&root.field(index, keys[3]), 3);
+                rows.decode(1, field(1), 2048);
+                rows.decode(2, field(2), 2048);
+                rows.set(usize::MAX, 3, field(3));
             }
         }
-        rows.edit(RowEdit::AppendScratch, 0);
+        rows.append();
     }
-    rows.edit(RowEdit::ResetScratch, 0);
-    rows.diagnostic(RowEvent::Loaded, rows.count(), 0, 0);
-    if resave {
-        rows.diagnostic(RowEvent::Resave, 0, 0, 0);
-    }
+    rows.reset();
+    rows.loaded(resave);
     resave
 }
 
-/// # Safety
-/// Services and their borrowed state must remain valid throughout the call.
 #[no_mangle]
-pub unsafe extern "C" fn xp_store_rows_save(kind: u32, json: *const JsonOps, rows: *const Rows) {
-    let kind = StoreKind::from_abi(kind);
-    let (json, rows) = (&*json, &*rows);
+#[inline(never)]
+unsafe fn xp_store_rows_save(kind: StoreKind, json: &JsonOps, rows: &mut dyn Rows) {
     let root = collection(kind);
     json.put(&root, JsonWrite::Array, 0);
     for index in 0..rows.count() {
@@ -756,6 +759,41 @@ unsafe fn read_document(
         xp_store_log(4, path, error as i32);
     }
     error == 0
+}
+
+// SAFETY: the caller provides a stationary, initialized document String.
+// Close the parser before returning to its owner, even on migration.
+#[cfg(not(test))]
+unsafe fn read_credentials(kind: StoreKind, p: TextPtr) -> Option<bool> {
+    let mut input = core::mem::MaybeUninit::uninit();
+    let mut json = core::mem::MaybeUninit::uninit();
+    if !read_document(
+        kind.path().as_ptr(),
+        p,
+        input.as_mut_ptr(),
+        json.as_mut_ptr(),
+    ) {
+        return None;
+    }
+    let resave = kind.parse(json.assume_init_ref());
+    wire::xp_store_input_close(input.as_mut_ptr());
+    Some(resave)
+}
+
+// SAFETY: the output String and parser context stay live through the write.
+#[cfg(not(test))]
+unsafe fn write_credentials(kind: StoreKind, p: TextPtr) -> bool {
+    let path = kind.path().as_ptr();
+    let mut storage = core::mem::MaybeUninit::uninit();
+    let mut json = core::mem::MaybeUninit::uninit();
+    wire::xp_store_output(storage.as_mut_ptr(), p, xp_store_append, json.as_mut_ptr());
+    let out = json.assume_init_ref();
+    kind.emit(out);
+    let ok = xp_store_write_document(path, p, out);
+    if !ok {
+        xp_store_log(0, path, 0)
+    }
+    ok
 }
 
 /// # Safety
@@ -911,9 +949,6 @@ pub(crate) unsafe fn cbytes(data: *const u8) -> Bytes {
     }
     Bytes { data, len }
 }
-unsafe fn same(a: Bytes, b: Bytes) -> bool {
-    a.len == b.len && (0..a.len).all(|i| *a.data.add(i) == *b.data.add(i))
-}
 pub(crate) unsafe fn copy_field(dst: *mut u8, capacity: usize, src: Bytes) {
     if capacity == 0 {
         return;
@@ -953,117 +988,7 @@ pub extern "C" fn xp_setting_refresh(value: u8) -> i32 {
     }
 }
 
-/// # Safety
-/// Rows and key are valid borrowed views for the call.
-#[no_mangle]
-pub unsafe extern "C" fn xp_store_find(rows: *const Rows, field: u32, key: Bytes) -> usize {
-    let rows = &*rows;
-    (0..rows.count())
-        .find(|&index| same(rows.get(index, field), key))
-        .unwrap_or(usize::MAX)
-}
-
-/// # Safety
-/// args contains four borrowed strings. The facade owns all mutation allocations.
-/// Actions: 0 recent add, 1 recent update, 2 remove by key, 4 token put.
-/// Result: 0 missing/full, 1 unchanged, 2 updated, 3 inserted, 4 removed.
-#[no_mangle]
-pub unsafe extern "C" fn xp_store_mutate(
-    rows: *const Rows,
-    action: u32,
-    args: *const Bytes,
-) -> u32 {
-    let r = &*rows;
-    let index = xp_store_find(rows, 0, *args);
-    match Mutation::from_abi(action) {
-        Mutation::RecentAdd => {
-            if index != usize::MAX {
-                r.edit(RowEdit::MoveToFront, index);
-                for field in 1..4 {
-                    let value = *args.add(field);
-                    if !same(r.get(0, field as u32), value) {
-                        r.set_recent(0, field as u32, value);
-                    }
-                }
-                MutationResult::Updated as u32
-            } else {
-                for field in 0..4 {
-                    r.set_recent(usize::MAX, field as u32, *args.add(field));
-                }
-                r.edit(RowEdit::InsertFront, 0);
-                if r.count() > 10 {
-                    r.edit(RowEdit::Resize, 10);
-                }
-                MutationResult::Inserted as u32
-            }
-        }
-        Mutation::RecentUpdate => {
-            if index == usize::MAX {
-                return MutationResult::Rejected as u32;
-            }
-            for field in 1..4 {
-                r.set_recent(index, field as u32, *args.add(field));
-            }
-            MutationResult::Updated as u32
-        }
-        Mutation::Remove => {
-            if index == usize::MAX {
-                return MutationResult::Rejected as u32;
-            }
-            r.edit(RowEdit::Erase, index);
-            MutationResult::Removed as u32
-        }
-        Mutation::TokenPut => {
-            if (*args.add(1)).len == 0 {
-                if index == usize::MAX {
-                    return MutationResult::Unchanged as u32;
-                }
-                r.edit(RowEdit::Erase, index);
-                return MutationResult::Removed as u32;
-            }
-            if index != usize::MAX {
-                if (1..4).all(|f| same(r.get(index, f as u32), *args.add(f))) {
-                    return MutationResult::Unchanged as u32;
-                }
-                for f in 1..4 {
-                    r.set(index, f as u32, *args.add(f));
-                }
-                MutationResult::Updated as u32
-            } else {
-                if r.count() >= 8 {
-                    r.edit(RowEdit::Erase, 0);
-                }
-                for f in 0..4 {
-                    r.set(usize::MAX, f as u32, *args.add(f));
-                }
-                r.edit(RowEdit::AppendMove, 0);
-                MutationResult::Inserted as u32
-            }
-        }
-    }
-}
-
-pub(crate) unsafe fn prune(
-    r: &Rows,
-    mut exists: impl FnMut(usize) -> bool,
-    mut move_row: impl FnMut(usize, usize),
-) -> bool {
-    let before = r.count();
-    let mut kept = 0;
-    for index in 0..before {
-        if exists(index) {
-            if index != kept {
-                move_row(kept, index);
-            }
-            kept += 1;
-        }
-    }
-    r.edit(RowEdit::Resize, kept);
-    before != kept
-}
-
-#[no_mangle]
-pub extern "C" fn xp_store_index_action(count: usize, index: usize, add: bool) -> bool {
+pub(crate) fn xp_store_index_action(count: usize, index: usize, add: bool) -> bool {
     if add {
         count < 8
     } else {
@@ -1071,25 +996,20 @@ pub extern "C" fn xp_store_index_action(count: usize, index: usize, add: bool) -
     }
 }
 
-impl StoreKind {
-    fn from_abi(value: u32) -> Self {
-        match value {
-            0 => Self::Recent,
-            2 => Self::Opds,
-            4 => Self::Passphrases,
-            _ => Self::Tokens,
-        }
-    }
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn xp_servers_load() -> bool {
+    StoreKind::Opds.load()
 }
-impl Mutation {
-    fn from_abi(value: u32) -> Self {
-        match value {
-            0 => Self::RecentAdd,
-            1 => Self::RecentUpdate,
-            2 => Self::Remove,
-            _ => Self::TokenPut,
-        }
-    }
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn xp_tokens_load() -> bool {
+    StoreKind::Tokens.load()
+}
+#[cfg(not(test))]
+#[no_mangle]
+pub extern "C" fn xp_passphrases_load() -> bool {
+    StoreKind::Passphrases.load()
 }
 
 #[no_mangle]

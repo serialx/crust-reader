@@ -4,7 +4,7 @@ set(ui ${REPO_ROOT}/rust/crates/xp-ui/src)
 set(act ${REPO_ROOT}/src/activities)
 set(live_inputs ${REPO_ROOT}/src/main.cpp ${REPO_ROOT}/src/util/ScreenshotInfo.h
   ${REPO_ROOT}/src/CrossPointSettings.cpp ${REPO_ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp
-  ${REPO_ROOT}/src/OpdsServerStore.cpp ${REPO_ROOT}/src/OpdsTokenStore.cpp
+  ${ffi}/src/settings/browser.rs Credentials.rs
   ${act}/ActivityManager.cpp ${act}/ActivityManager.h ${act}/Activity.cpp ${act}/Activity.h
   ${act}/RenderLock.h ${act}/RustActivityAdapter.cpp ${act}/RustActivityAdapter.h
   ${act}/util/ViewerPhysical.cpp ${act}/settings/SettingsSection.h

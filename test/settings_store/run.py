@@ -167,12 +167,11 @@ def main():
     save.check(args, flags, args.record_settings_parent)
     if args.record_settings_parent:
         return
-    sources = [HERE/'Oracle.cpp', *[args.source/'src'/f'{name}.cpp' for name in ['CrossPointState', 'LcpPassphraseStore', 'RecentPhysical', 'WifiCredentialStore', 'OpdsServerStore', 'OpdsTokenStore']], args.source/'lib/KOReaderSync/KOReaderCredentialStore.cpp', args.source/'lib/KOReaderSync/KOReaderStorage.cpp', args.source/'lib/Serialization/PersistableStore.cpp', args.source/'lib/Serialization/ObfuscationUtils.cpp']
+    sources = [HERE/'Oracle.cpp', *[args.source/'src'/f'{name}.cpp' for name in ['CrossPointState', 'RecentPhysical', 'WifiCredentialStore', 'OpdsServerStore']], args.source/'lib/KOReaderSync/KOReaderCredentialStore.cpp', args.source/'lib/KOReaderSync/KOReaderStorage.cpp', args.source/'lib/Serialization/PersistableStore.cpp', args.source/'lib/Serialization/ObfuscationUtils.cpp']
     settings = (args.source/'src/CrossPointSettings.cpp').read_text().replace('\"ReaderFontSizes.h\"', '\"StoreTestFontSizes.h\"')
     settings_source = args.build/'CrossPointSettings.cpp'
     settings_source.write_text(settings)
-    # The Rust credential stores (settings/browser.rs) borrow the native
-    # vectors through this table, as on the device.
+    # Same allocator and file locks as the shipping credential owners.
     sources += [settings_source, ROOT/'src/OpdsBrowserStores.cpp', ROOT/'test/cmake/xp_ffi_host.cpp', args.archive]
     subprocess.run(['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-DXP_FFI_HOST_FAULT_INJECTION', '-O2', '-include', str(counter), '-DARDUINOJSON_ENABLE_ARDUINO_STRING=0', '-DARDUINOJSON_ENABLE_ARDUINO_STREAM=0', '-DARDUINOJSON_ENABLE_ARDUINO_PRINT=0', *flags, *map(str, sources), str(args.build/'base64.o'), '-o', str(args.build/'oracle')], check=True)
     lines = ''.join(json.dumps(case) + '\n' for case in credential_cases())

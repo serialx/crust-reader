@@ -1,0 +1,60 @@
+use xp_core::assets::{qr::Version, qr_bitmap_plan};
+
+extern "C" {
+    fn reference(data: *const u8, n: u32, version: u8, bitmap: *mut u8) -> u32;
+}
+
+fn compare(text: &[u8], version: u8) {
+    let (payload, v, n) = qr_bitmap_plan(text);
+    assert_eq!(version, v);
+    let code = Version::new(v).unwrap();
+    assert_eq!(n, code.bitmap());
+    let mut expected = vec![0xa5; n];
+    let mut actual = vec![0xa5; n];
+    let mut work = vec![0xa5; code.scratch()];
+    // SAFETY: each version has n output bytes and payload stays live for the call.
+    let used = unsafe {
+        reference(
+            payload.as_ptr(),
+            payload.len() as u32,
+            v,
+            expected.as_mut_ptr(),
+        )
+    };
+    assert_eq!(used as usize, work.len());
+    assert!(code
+        .encode(payload, &mut actual[..n - 1], &mut work)
+        .is_none());
+    assert!(code.encode(payload, &mut actual, &mut work[1..]).is_none());
+    code.encode(payload, &mut actual, &mut work).unwrap();
+    assert!(
+        expected == actual,
+        "matrix mismatch at length {} version {v}",
+        text.len()
+    );
+    actual[n / 2] ^= 4;
+    assert!(expected != actual);
+}
+fn main() {
+    for alphabet in [
+        b"0123456789".as_slice(),
+        b"AZ09  $%*+-./:XYZ",
+        b"z:\x81\xfe/?ab",
+    ] {
+        let text: Vec<u8> = alphabet.iter().copied().cycle().take(2954).collect();
+        for n in 0..=text.len() {
+            compare(
+                &text[..n],
+                match n {
+                    0..=114 => 4,
+                    115..=395 => 10,
+                    396..=1066 => 20,
+                    1067..=2110 => 30,
+                    _ => 40,
+                },
+            );
+        }
+    }
+    compare(b"ab\0cd", 4);
+    println!("8866 complete matrices and scratch sizes matched");
+}

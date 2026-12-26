@@ -40,7 +40,6 @@ static void initializeA1Ble() {
   services.now = &AppFixtureUnexpected<decltype(services.now), 328>::call;
   services.sleep = &AppFixtureUnexpected<decltype(services.sleep), 329>::call;
   services.memo = &AppFixtureUnexpected<decltype(services.memo), 330>::call;
-  services.defaultTable = &AppFixtureUnexpected<decltype(services.defaultTable), 331>::call;
   services.connected = +[] { return false; };
   services.profile = &profile;
   bleturner::rust::xp_ble_init(&services, &config);

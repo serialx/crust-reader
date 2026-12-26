@@ -1,12 +1,74 @@
 // Button tables and the decoded key mapping, pure. The table tests moved from the app's
 // ble_page_turner suite; the decode path through the SDK stays there.
 
+#include <BleRemoteProfiles.h>
 #include <gtest/gtest.h>
+
+#include <array>
+#include <string>
 
 #include "BlePageTurner.h"
 
 namespace bleturner {
 namespace {
+
+// Translate SDK logical keys into reader actions without changing saved raw codes.
+inline const RemoteTable* sdkTable(const char* name) {
+  static constexpr auto tables = [] {
+    std::array<RemoteTable, std::size(freeink::kRemoteButtonProfiles)> result{};
+    // RemoteKey order: Right, Left, PageDown, PageUp.
+    constexpr Action actions[] = {Action::NextPage, Action::PrevPage, Action::NextChapter, Action::PrevChapter};
+    static_assert(std::size(actions) == static_cast<size_t>(freeink::RemoteKey::Count));
+    static_assert(std::size(freeink::kRemoteButtonProfiles[0].buttons) <= kMaxBindings);
+    for (size_t i = 0; i < result.size(); ++i) {
+      const auto& profile = freeink::kRemoteButtonProfiles[i];
+      result[i].count = profile.count;
+      for (uint8_t j = 0; j < profile.count; ++j) {
+        const auto& button = profile.buttons[j];
+        result[i].bindings[j] = makeBinding(button.code, false, actions[static_cast<uint8_t>(button.key)]) |
+                                (button.anyReport ? kAnyReportBit : 0u);
+      }
+    }
+    return result;
+  }();
+  const int index = freeink::remoteButtonProfileIndex(name);
+  return index < 0 ? nullptr : &tables[index];
+}
+
+bool sameTable(const RemoteTable* a, const RemoteTable* b) {
+  if (!a || !b) return a == b;
+  return a->count == b->count && std::equal(std::begin(a->addr), std::end(a->addr), b->addr) &&
+         std::equal(std::begin(a->bindings), std::end(a->bindings), b->bindings);
+}
+
+TEST(BleBindingTableTest, DefaultsMatchSdkPrefixesAndAllSlots) {
+  auto check = [](const char* name) {
+    const auto* want = sdkTable(name);
+    const auto* got = tableFor(nullptr, 0, "AA:BB:CC:DD:EE:FF", name);
+    EXPECT_TRUE(sameTable(want, got));
+    if (want) {
+      auto corrupt = *want;
+      corrupt.bindings[0] ^= kAnyReportBit;
+      EXPECT_FALSE(sameTable(&corrupt, got));
+    }
+  };
+  check(nullptr);
+  check("");
+  for (const auto& profile : freeink::kRemoteButtonProfiles) {
+    const std::string prefix = profile.namePrefix;
+    for (size_t i = 0; i <= prefix.size(); ++i) {
+      for (unsigned byte = 0; byte <= 255; ++byte) {
+        std::string name = prefix;
+        if (i == prefix.size()) {
+          name.push_back(static_cast<char>(byte));
+        } else {
+          name[i] = static_cast<char>(byte);
+        }
+        check(name.c_str());
+      }
+    }
+  }
+}
 
 // Stored in settings.json (bits 28-31 of a slot): a changed number misreads every saved table.
 TEST(BleActionNumbersTest, ActionValuesNeverChange) {
@@ -107,7 +169,7 @@ TEST(BleBindingTableTest, KeypageTakesBothCodeSetsOutOfTheBox) {
   EXPECT_EQ(lookup(*edit, 0x030008, false), Action::PrevPage);
 
   // The other built-in default and unknown remotes are untouched.
-  const auto* free3 = defaultTableFor("Free3-R");
+  const auto* free3 = tableFor(nullptr, 0, "AA:BB:CC:DD:EE:FF", "Free3-R");
   ASSERT_NE(free3, nullptr);
   EXPECT_EQ(free3->count, 2);
   EXPECT_EQ(lookup(*free3, 0x030004, false), Action::None);

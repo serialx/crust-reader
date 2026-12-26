@@ -94,11 +94,13 @@ pub struct Services {
     pub hold: unsafe extern "C" fn(bool),
     pub probe: bool,
     pub heap_map: unsafe extern "C" fn(),
-    pub compiled_in: unsafe extern "C" fn() -> bool,
+    // Pure availability and monotonic time queries require no radio or host state.
+    pub compiled_in: extern "C" fn() -> bool,
     pub begin: unsafe extern "C" fn() -> bool,
     pub end: unsafe extern "C" fn(u32) -> bool,
-    pub running: unsafe extern "C" fn() -> bool,
-    pub stopping: unsafe extern "C" fn() -> bool,
+    // SDK isRunning and isStopping are atomic queries, valid on every task.
+    pub running: extern "C" fn() -> bool,
+    pub stopping: extern "C" fn() -> bool,
     pub connected: unsafe extern "C" fn() -> bool,
     pub connecting: unsafe extern "C" fn() -> bool,
     pub activity: unsafe extern "C" fn() -> ConnectionActivity,
@@ -113,10 +115,9 @@ pub struct Services {
     pub disconnect: unsafe extern "C" fn(),
     pub forget: unsafe extern "C" fn(*const u8),
     pub spawn: unsafe extern "C" fn() -> bool,
-    pub now: unsafe extern "C" fn() -> u32,
+    pub now: extern "C" fn() -> u32,
     pub sleep: unsafe extern "C" fn(u32),
     pub memo: unsafe extern "C" fn() -> *mut u32,
-    pub default_table: DefaultTable,
     pub profile: *const Profile,
     pub bond_count: unsafe extern "C" fn() -> u8,
     pub bond: unsafe extern "C" fn(u8) -> Peer,
@@ -125,7 +126,7 @@ pub struct Services {
     pub take_connect_failure: unsafe extern "C" fn(*mut c_char, usize) -> bool,
 }
 const _: () = {
-    let pointers = if cfg!(feature = "app-test") { 38 } else { 35 };
+    let pointers = if cfg!(feature = "app-test") { 37 } else { 34 };
     let begin = if cfg!(feature = "app-test") { 10 } else { 7 };
     assert!(core::mem::size_of::<Services>() == pointers * core::mem::size_of::<usize>());
     assert!(core::mem::offset_of!(Services, begin) == begin * core::mem::size_of::<usize>());
@@ -455,7 +456,6 @@ unsafe fn serve_reader() -> bool {
             (*cfg()).remote_count,
             peer.addr,
             peer.name,
-            svc().default_table,
         );
         router.chosen = true;
     }
@@ -996,7 +996,7 @@ pub unsafe extern "C" fn xp_ble_poll_event(out: *mut Event) -> bool {
 pub unsafe extern "C" fn xp_ble_probe_table() {
     if !connected() {
         let mut r = MAIN.router.get();
-        r.table = (svc().default_table)(c"Free3".as_ptr());
+        r.table = default_table(c"Free3".as_ptr()).map_or(core::ptr::null(), core::ptr::from_ref);
         r.chosen = true;
         MAIN.router.set(r);
     }

@@ -333,7 +333,13 @@ class Copies:
 
     def words(self, name, count):
         """The constants that one function takes the address of."""
-        for address, symbol in sorted(set(re.findall(r"# (\w+) <([^\n]*)>", self.blocks[name]))):
+        block = self.blocks[name]
+        references = set(re.findall(r"# (\w+) <([^\n]*)>", block))
+        # At a 4 KiB boundary objdump prints addi rd,rd,0 as mv without
+        # the address comment. The caller still checks the linked table words.
+        pages = re.findall(r"lui\s+(\w+),0x([0-9a-f]+)\n[^\n]*\smv\s+\1,\1(?=\n|$)", block)
+        references.update((page + "000", "") for _, page in pages)
+        for address, symbol in sorted(references):
             words = _elf_words(self.elf, int(address, 16), count)
             if words:
                 yield address, symbol, words

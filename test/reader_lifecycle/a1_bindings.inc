@@ -16,7 +16,7 @@ static void initializeA1Ble() {
   services.transfer = &AppFixtureUnexpected<decltype(services.transfer), 304>::call;
   services.restart = &AppFixtureUnexpected<decltype(services.restart), 305>::call;
   services.hold = &AppFixtureUnexpected<decltype(services.hold), 306>::call;
-  services.diagnostic = &AppFixtureUnexpected<decltype(services.diagnostic), 307>::call;
+  services.probe = false;
   services.heapMap = &AppFixtureUnexpected<decltype(services.heapMap), 308>::call;
   services.compiledIn = &AppFixtureUnexpected<decltype(services.compiledIn), 309>::call;
   services.begin = &AppFixtureUnexpected<decltype(services.begin), 310>::call;

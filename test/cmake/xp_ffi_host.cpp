@@ -117,6 +117,8 @@ extern "C" void heap_caps_free(void* ptr) {
 }
 
 // Isolated ABI suites link the whole Rust archive without the C++ page sink.
+extern "C" __attribute__((weak)) void xp_ble_log(bool, const char*, ...) { std::abort(); }
+
 extern "C" __attribute__((weak)) bool xp_xtc_image_exists(void*) { std::abort(); }
 extern "C" __attribute__((weak)) bool xp_xtc_image_open_source(void*) { std::abort(); }
 extern "C" __attribute__((weak)) bool xp_xtc_image_open_target(void*) { std::abort(); }

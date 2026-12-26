@@ -31,77 +31,11 @@ constexpr Host kNoHost{noHeap,
 Config noConfig;
 const Host* host = &kNoHost;
 
-void say(const bool error, const char* format, ...) {
-  va_list args;
-  va_start(args, format);
-  host->log(error, format, args);
-  va_end(args);
-}
-
-void diagnostic(uint32_t event, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
-  switch (static_cast<rust::Diagnostic>(event)) {
-    case rust::Diagnostic::SkippedTransfer:
-    case rust::Diagnostic::SkippedHeap:
-      say(true, "HID begin skipped (%s): free=%zu largest=%zu required_free=%zu required_largest=%zu\n",
-          event == static_cast<uint32_t>(rust::Diagnostic::SkippedTransfer) ? "filetransfer-active"
-                                                                            : "insufficient-internal-heap",
-          static_cast<size_t>(a), static_cast<size_t>(b), activeProfile().startFreeBytes,
-          activeProfile().minimumLargest);
-      break;
-    case rust::Diagnostic::BeginHeap:
 #ifdef BLE_PAGE_TURNER_PROBE
-      say(false, "HID begin heap free=%zu largest=%zu\n", static_cast<size_t>(a), static_cast<size_t>(b));
+constexpr bool kProbe = true;
+#else
+constexpr bool kProbe = false;
 #endif
-      break;
-    case rust::Diagnostic::RolledBack:
-      say(true, "HID begin rolled back (post-init-headroom): free=%zu largest=%zu required_largest=%zu\n",
-          static_cast<size_t>(a), static_cast<size_t>(b), activeProfile().minimumLargest);
-      break;
-    case rust::Diagnostic::KeptHeap:
-#ifdef BLE_PAGE_TURNER_PROBE
-      say(false, "HID begin kept free=%zu largest=%zu\n", static_cast<size_t>(a), static_cast<size_t>(b));
-#endif
-      break;
-    case rust::Diagnostic::ReconnectNotArmed:
-      say(false, "Bonded reader reconnect was not armed\n");
-      break;
-    case rust::Diagnostic::Raw:
-      say(false, "raw %u:%u=%02X %s -> %s\n", (a >> 16) & 255, (a >> 8) & 255, a & 255, b ? "down" : "up",
-          actionName(static_cast<Action>(c)));
-      break;
-    case rust::Diagnostic::Hold:
-      say(false, "raw hold -> %s\n", actionName(static_cast<Action>(a)));
-      break;
-    case rust::Diagnostic::Key:
-      say(false, "key 0x%02X mods 0x%02X %s -> %s\n", a, b, c ? "down" : "up",
-          d == static_cast<uint32_t>(Action::PrevPage)   ? "previous"
-          : d == static_cast<uint32_t>(Action::NextPage) ? "next"
-                                                         : "none");
-      break;
-    case rust::Diagnostic::Retry:
-      say(false, "Retrying reader BLE start after memory refusal (%u)\n", a);
-      break;
-    case rust::Diagnostic::Requested:
-      say(false, "Reader BLE start requested\n");
-      break;
-    case rust::Diagnostic::Deferred:
-      say(true, "Reader BLE start deferred: insufficient memory or unavailable radio\n");
-      break;
-    case rust::Diagnostic::Idle:
-      say(false, "Radio idle for %u ms with nothing connected; stopping\n", a);
-      break;
-    case rust::Diagnostic::Restart:
-      say(false, "Heap fragmented for radio: free=%u largest=%u; silent restart to reader\n", a, b);
-      break;
-    case rust::Diagnostic::BuildStarved:
-      say(false, "Section build starved of heap; stopping the radio until the page is shown free=%u largest=%u\n", a,
-          b);
-      break;
-    case rust::Diagnostic::BuildStopFailed:
-      say(true, "Radio did not stop for the section build\n");
-      break;
-  }
-}
 
 void heapMap() {
   static uint8_t mapsLeft = 2;
@@ -123,7 +57,7 @@ const rust::Services services{[] { return host->heap(); },
                               [] { host->restartIntoBook(); },
 #endif
                               [](bool hold) { host->holdFullSpeed(hold); },
-                              diagnostic,
+                              kProbe,
                               heapMap,
                               port::compiledIn,
                               port::begin,
@@ -158,6 +92,13 @@ struct Initialize {
   Initialize() { rust::xp_ble_init(&services, &noConfig); }
 } initialize;
 }  // namespace
+
+extern "C" void xp_ble_log(const bool error, const char* format, ...) {
+  va_list args;
+  va_start(args, format);
+  host->log(error, format, args);
+  va_end(args);
+}
 
 namespace detail {
 void startTask() { rust::xp_ble_start_task(); }

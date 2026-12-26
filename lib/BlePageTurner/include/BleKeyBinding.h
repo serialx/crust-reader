@@ -97,12 +97,6 @@ inline bool find(const RemoteTable& t, const Action action, Binding& out) {
   return xp_ble_find(&t, static_cast<uint8_t>(action), &out);
 }
 
-inline const char* actionName(const Action action) {
-  static const char* const kNames[] = {"none",        "next",       "prev",    "next_chapter", "prev_chapter",
-                                       "reader_menu", "save_quote", "confirm", "back"};
-  return kNames[static_cast<uint8_t>(action) <= static_cast<uint8_t>(Action::Back) ? static_cast<uint8_t>(action) : 0];
-}
-
 // "3:1=02" (report id 3, byte 1, value 0x02); "1=02" for an any-report default slot;
 // "0x43" for a button known only by the key the decoder read (byte index 0xFF).
 inline void formatCode(char* out, const size_t n, const Binding b) {

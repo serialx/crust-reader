@@ -1,5 +1,5 @@
 //! BLE application policy. All storage is caller-owned or fixed boot-lifetime state.
-//! The radio/clock/host leaves and diagnostic formatting remain in the C++ adapter.
+//! The radio, clock and host logger remain in the C++ adapter.
 
 use core::ffi::c_char;
 

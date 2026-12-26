@@ -75,8 +75,13 @@ namespace frozen {
 }
 // CURRENT
 extern "C" {
-uint8_t buffered(UpdateCanvas*, const XpUiUpdateState*, XpUiScene*, XpUiUpdateFeedback*);
-XpUiRect region(UpdateCanvas*, const XpUiScene*, bool);
+void prepare(UpdateCanvas*, const XpUiUpdateState*, const char**, int, int);
+bool check_rows(UpdateCanvas*, const int*, size_t, size_t);
+void labels_for(UpdateCanvas*, uint8_t, int, const char**);
+const char* text(UpdateCanvas*, uint32_t);
+uint8_t buffered(UpdateCanvas*, const XpUiUpdateState*, XpUiScene*, XpUiUpdateFeedback*, XpUiRect*);
+XpUiRect region(uint8_t, const XpUiScene*, bool);
+void finish(UpdateCanvas*);
 }
 bool same(const char* a, const char* b) { return a && b ? !strcmp(a, b) : a == b; }
 
@@ -107,9 +112,9 @@ int main(int argc, char** argv) {
         for (int phase = 0; phase < 8; ++phase) {
           frozen::UpdateCanvas old("old", renderer, input);
           UpdateCanvas now("now", renderer, input);
-          for (int i = 0; i < 45; ++i) old.labels[i] = now.labels[i] = labels[i].c_str();
+          for (int i = 0; i < 45; ++i) old.labels[i] = labels[i].c_str();
           setup(old, seed, group);
-          setup(now, seed, group);
+
           auto& s = old.painting;
           s.kind = kind;
           s.phase = phase;
@@ -120,26 +125,27 @@ int main(int argc, char** argv) {
           s.file_count = 2;
           if (kind == 2) old.prepareRows();
           old.prepareText();
-          now.painting = s;
-          if (kind == 2) now.prepareRows();
-          now.prepareText();
-          if (old.filteredIndices_ != now.filteredIndices_ || old.paintedRowCount() != now.paintedRowCount()) return 1;
-          for (int i = 0; i <= now.paintedRowCount(); ++i) {
+          snprintf(old.percentText, sizeof(old.percentText), "41%%");
+          prepare(&now, &s, old.labels, seed, group);
+          if (!check_rows(&now, old.filteredIndices_.data(), old.filteredIndices_.size(), old.paintedRowCount()))
+            return 1;
+          XpUiRect measured{};
+          for (int i = 0; i <= old.paintedRowCount(); ++i) {
             now.next.list.selected = old.next.list.selected = i;
             for (int hint = 0; hint <= 6; ++hint) {
               const auto h = old.hintLabels(hint);
               const char* expected[] = {old.screenTitle(), old.headerSubtitle(), h.btn1, h.btn2, h.btn3, h.btn4};
               const char* result[6];
-              xp_update_chrome(&now, hint, result);
+              labels_for(&now, hint, i, result);
               if (argc > 1 && argv[1][0] == 'l') result[0] = "wrong";
               for (int j = 0; j < 6; ++j)
                 if (!same(expected[j], result[j])) return 1;
             }
           }
-          for (uint32_t i = 0; i < 4 * now.paintedRowCount() + 4; ++i)
-            if (!same(old.text(i), now.text(i))) return 1;
+          for (uint32_t i = 0; i < 4 * old.paintedRowCount() + 4; ++i)
+            if (!same(old.text(i), text(&now, i))) return 1;
           for (uint32_t i = 0x40000000; i <= 0x40000020; ++i)
-            if (!same(old.text(i), now.text(i))) return 1;
+            if (!same(old.text(i), text(&now, i))) return 1;
           XpUiCommand bar{};
           bar.rect = {12, int16_t(seed + 25), 300, 14};
           bar.resource = 0x80000003;
@@ -147,7 +153,7 @@ int main(int argc, char** argv) {
           scene.commands = &bar;
           scene.command_count = 1;
           auto a = old.progressRegion(scene, 21);
-          auto b = region(&now, &scene, false);
+          auto b = region(kind, &scene, false);
           if (argc > 1 && argv[1][0] == 'h') ++b.h;
           if (memcmp(&a, &b, sizeof(a))) return 1;
           XpUiCommand bars[] = {bar, bar};
@@ -161,7 +167,7 @@ int main(int argc, char** argv) {
           const auto logged = BaseTheme::logged;
           BaseTheme::logged.clear();
           if (argc > 1 && argv[1][0] == 'p') ++bars[1].font;
-          b = region(&now, &scene, true);
+          b = region(kind, &scene, true);
           if (memcmp(&a, &b, sizeof(a)) || logged != BaseTheme::logged) return 1;
           XpUiCommand commands[2]{};
           commands[0].kind = XP_UI_CLEAR;
@@ -173,19 +179,20 @@ int main(int argc, char** argv) {
                 scene.command_count = count;
                 scene.refresh = refresh;
                 auto copy = scene;
-                s.last_percent = now.painting.last_percent = last;
+                s.last_percent = last;
                 now.next.last_percent = old.next.last_percent = 42;
-                now.region = old.region = {};
+                measured = old.region = {};
                 renderer.commands = -1;
                 const auto result = frozen::xp_update_buffered(&old, &scene);
                 const auto drawn = renderer.commands;
                 renderer.commands = -1;
-                if (buffered(&now, &now.painting, &copy, &now.next) != result || scene.refresh != copy.refresh ||
+                if (buffered(&now, &s, &copy, &now.next, &measured) != result || scene.refresh != copy.refresh ||
                     old.next.last_percent != now.next.last_percent || drawn != renderer.commands ||
-                    (result == 1 && memcmp(&old.region, &now.region, sizeof(now.region))))
+                    (result == 1 && memcmp(&old.region, &measured, sizeof(measured))))
                   return 1;
               }
             }
           }
+          finish(&now);
         }
 }

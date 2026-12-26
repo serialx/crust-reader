@@ -15,6 +15,7 @@ struct Node {
   bool directory = false;
 };
 inline std::map<std::string, Node> files;
+inline size_t readCalls, readBytes;
 inline int writeLimit = -1, readLimit = -1;
 inline std::string failOpen, failSeek;
 inline void (*observeSeek)(const std::string&, size_t) = nullptr;
@@ -49,12 +50,14 @@ class HalFile {
   }
   int read(void* data, size_t n) {
     hal_fake::requireImpl(initialized, "read", path.c_str());
+    ++readCalls;
     if (!node || readLimit == 0) return -1;
     n = std::min(n, fileSize() - cursor);
     if (readLimit > 0) {
       n = std::min(n, size_t(readLimit));
       readLimit -= n;
     }
+    readBytes += n;
     if (n) memcpy(data, node->bytes.data() + cursor, n);
     cursor += n;
     return int(n);

@@ -1,29 +1,38 @@
+extern crate alloc;
 use super::{abi::*, File};
-use core::{ffi::c_void, slice};
+use alloc::vec::Vec;
+
 const READ: u8 = XP_DICTIONARY_ZIP_READ_ERROR;
 const BAD: u8 = XP_DICTIONARY_ZIP_DECOMPRESS;
 #[repr(C)]
-pub struct Info {
+#[derive(Default)]
+pub(super) struct Info {
     data_offset: u32,
     total_size: u32,
     chunk_length: u16,
     valid: bool,
 }
-#[repr(C)]
-pub struct Table {
-    context: *mut c_void,
-    reserve: unsafe extern "C" fn(*mut c_void, usize) -> bool,
-    push: unsafe extern "C" fn(*mut c_void, u32),
+pub(super) trait Offsets {
+    fn reserve(&mut self, count: usize) -> bool;
+    fn push(&mut self, offset: u32);
 }
-impl Table {
-    fn reserve(&self, n: usize) -> bool {
-        unsafe { (self.reserve)(self.context, n) }
+
+struct Index<'a> {
+    zip: &'a Zip,
+    offsets: Vec<u32>,
+}
+
+impl Offsets for Index<'_> {
+    fn reserve(&mut self, count: usize) -> bool {
+        let available = (self.zip.heap)();
+        available >= count * 4 + 1024 && self.offsets.try_reserve_exact(count).is_ok()
     }
-    fn push(&self, n: u32) {
-        unsafe { (self.push)(self.context, n) }
+    fn push(&mut self, offset: u32) {
+        self.offsets.push(offset);
     }
 }
-fn parse(file: &File, info: &mut Info, table: &Table) -> Result<(), u8> {
+
+pub(super) fn parse(file: &File, info: &mut Info, table: &mut impl Offsets) -> Result<(), u8> {
     let mut header = [0; 10];
     if file.read(&mut header) != 10 {
         return Err(READ);
@@ -113,138 +122,67 @@ fn parse(file: &File, info: &mut Info, table: &Table) -> Result<(), u8> {
     info.valid = true;
     Ok(())
 }
-/// # Safety
-/// Descriptors and writable info are valid for this call. Table callbacks retain only copied values.
-#[no_mangle]
-pub unsafe extern "C" fn xp_dictzip_parse(
-    file: *const File,
-    info: *mut Info,
-    table: *const Table,
-) -> u8 {
-    parse(&*file, &mut *info, &*table)
-        .err()
-        .unwrap_or(XP_DICTIONARY_ZIP_OK)
-}
-type Extract = unsafe extern "C" fn(*mut c_void, u32, u32, u32, u32) -> u8;
-/// # Safety
-/// Info and offsets describe initialized caller-owned data, callback context is live for this call.
-#[no_mangle]
-pub unsafe extern "C" fn xp_dictzip_range(
-    info: *const Info,
-    offsets: *const u32,
-    count: usize,
-    offset: u32,
-    size: u32,
-    ctx: *mut c_void,
-    extract: Extract,
-) -> u8 {
-    if size == 0 {
-        return XP_DICTIONARY_ZIP_OK;
-    }
-    let info = &*info;
-    if offset > info.total_size
-        || size > info.total_size - offset
-        || info.chunk_length == 0
-        || count < 2
-    {
-        return READ;
-    }
-    let length = u32::from(info.chunk_length);
-    let start = offset / length;
-    let end = (offset + size - 1) / length;
-    if end as usize + 1 >= count {
-        return READ;
-    }
-    let offsets = slice::from_raw_parts(offsets, count);
-    let mut remaining = size;
-    for chunk in start..=end {
-        let mut out = length;
-        if chunk as usize == count - 2 {
-            out = info.total_size.wrapping_sub(chunk.wrapping_mul(length));
+impl Index<'_> {
+    fn range(&self, info: &Info, offset: u32, size: u32) -> Result<(), u8> {
+        let offsets = &self.offsets;
+        let count = offsets.len();
+        if offset > info.total_size
+            || size > info.total_size - offset
+            || info.chunk_length == 0
+            || count < 2
+        {
+            return Err(READ);
         }
-        if out == 0 || out > length {
-            out = length;
+        let length = u32::from(info.chunk_length);
+        let start = offset / length;
+        let end = (offset + size - 1) / length;
+        if end as usize + 1 >= count {
+            return Err(READ);
         }
-        let local = if chunk == start { offset % length } else { 0 };
-        let take = remaining.min(out.wrapping_sub(local));
-        let at = chunk as usize;
-        let status = extract(
-            ctx,
-            info.data_offset.wrapping_add(offsets[at]),
-            offsets[at + 1].wrapping_sub(offsets[at]),
-            local,
-            take,
-        );
-        if status != XP_DICTIONARY_ZIP_OK {
-            return status;
+
+        let mut remaining = size;
+        for chunk in start..=end {
+            let mut out = length;
+            if chunk as usize == count - 2 {
+                out = info.total_size.wrapping_sub(chunk.wrapping_mul(length));
+            }
+            if out == 0 || out > length {
+                out = length;
+            }
+            let local = if chunk == start { offset % length } else { 0 };
+            let take = remaining.min(out.wrapping_sub(local));
+            let at = chunk as usize;
+            self.zip.chunk(
+                info.data_offset.wrapping_add(offsets[at]),
+                offsets[at + 1].wrapping_sub(offsets[at]),
+                local,
+                take,
+            )?;
+            remaining -= take;
+            if remaining == 0 {
+                return Ok(());
+            }
         }
-        remaining -= take;
-        if remaining == 0 {
-            break;
-        }
+        Err(BAD)
     }
-    if remaining == 0 {
-        XP_DICTIONARY_ZIP_OK
-    } else {
-        BAD
-    }
-}
-/// # Safety
-/// Buffer holds XP_DICTIONARY_ZIP_OUTPUT_BYTES initialized writable bytes. Read returns 0 on success or an ExtractError.
-#[no_mangle]
-pub unsafe extern "C" fn xp_dictzip_slice(
-    ctx: *mut c_void,
-    read: unsafe extern "C" fn(*mut c_void, *mut u8, usize) -> u8,
-    buffer: *mut u8,
-    mut discard: u32,
-    mut count: u32,
-    out: *const File,
-) -> u8 {
-    while discard > 0 {
-        let n = discard.min(XP_DICTIONARY_ZIP_OUTPUT_BYTES as u32);
-        let error = read(ctx, buffer, n as usize);
-        if error != XP_DICTIONARY_ZIP_OK {
-            return error;
-        }
-        discard -= n;
-    }
-    while count > 0 {
-        let n = count.min(XP_DICTIONARY_ZIP_OUTPUT_BYTES as u32);
-        let error = read(ctx, buffer, n as usize);
-        if error != XP_DICTIONARY_ZIP_OK {
-            return error;
-        }
-        if !(*out).write(slice::from_raw_parts(buffer, n as usize)) {
-            return READ;
-        }
-        count -= n;
-    }
-    XP_DICTIONARY_ZIP_OK
 }
 
-/// # Safety
-/// Scalars and buffer_bytes initialized writable bytes are exclusively borrowed; buffer_bytes > 0.
-/// Returned data lives until the next refill.
-#[no_mangle]
-pub unsafe extern "C" fn xp_dictzip_refill(
-    file: *const File,
-    remaining: *mut u32,
-    failed: *mut bool,
-    buffer: *mut u8,
-    buffer_bytes: usize,
-    data: *mut *const u8,
+pub(super) fn refill(
+    file: &File,
+    remaining: &mut u32,
+    failed: &mut bool,
+    buffer: &mut [u8],
 ) -> usize {
     if *remaining == 0 {
         return 0;
     }
-    let count = (*remaining as usize).min(buffer_bytes);
-    let n = (*file).read(slice::from_raw_parts_mut(buffer, count));
+    let count = (*remaining as usize).min(buffer.len());
+    let n = file.read(&mut buffer[..count]);
     if n <= 0 {
         *failed = true;
         return 0;
     }
     *remaining -= n as u32;
-    *data = buffer;
     n as usize
 }
 
@@ -252,7 +190,7 @@ pub unsafe extern "C" fn xp_dictzip_refill(
 pub(super) struct Zip {
     input: File,
     output: File,
-    heap: unsafe extern "C" fn() -> usize,
+    heap: extern "C" fn() -> usize,
     allocate: unsafe extern "C" fn(usize) -> *mut u8,
     release: unsafe extern "C" fn(*mut u8),
 }
@@ -260,15 +198,23 @@ pub(super) struct Zip {
 use xp_core::inflate::{SmallInflateState, WINDOW_SEGMENTS, WINDOW_SEGMENT_BYTES};
 const OOM: u8 = XP_DICTIONARY_ZIP_LOW_MEMORY;
 
-struct Buffer<'a>(&'a Zip, *mut u8);
-impl Drop for Buffer<'_> {
+struct Buffer<'a, const N: usize>(&'a Zip, *mut u8);
+impl<const N: usize> Buffer<'_, N> {
+    fn bytes(&mut self) -> &mut [u8; N] {
+        // SAFETY: buffer() allocated exactly N zeroed bytes for this unique owner.
+        unsafe { &mut *self.1.cast() }
+    }
+}
+impl<const N: usize> Drop for Buffer<'_, N> {
     fn drop(&mut self) {
+        // SAFETY: this owner releases one successful allocation exactly once.
         unsafe { (self.0.release)(self.1) }
     }
 }
 impl Zip {
-    fn buffer(&self, n: usize) -> Result<Buffer<'_>, u8> {
-        let ptr = unsafe { (self.allocate)(n) };
+    fn buffer<const N: usize>(&self) -> Result<Buffer<'_, N>, u8> {
+        // SAFETY: the allocator returns unique zeroed bytes or null.
+        let ptr = unsafe { (self.allocate)(N) };
         if ptr.is_null() {
             Err(OOM)
         } else {
@@ -276,41 +222,36 @@ impl Zip {
         }
     }
 
-    unsafe fn chunk(&self, at: u32, size: u32, discard: u32, count: u32) -> Result<(), u8> {
+    fn chunk(&self, at: u32, size: u32, discard: u32, count: u32) -> Result<(), u8> {
         if count == 0 {
             return Ok(());
         }
         // Take the four large blocks first, before the decoder and output scratch.
-        let segment = || self.buffer(WINDOW_SEGMENT_BYTES);
-        let window = [segment()?, segment()?, segment()?, segment()?];
-        let source = self.buffer(core::mem::size_of::<Source>())?;
+        let segment = || self.buffer::<WINDOW_SEGMENT_BYTES>();
+        let mut window = [segment()?, segment()?, segment()?, segment()?];
+        let mut source = self.buffer::<{ core::mem::size_of::<Source>() }>()?;
         if !self.input.seek(at as usize) {
             return Err(READ);
         }
-        let ptr = source.1.cast::<Source>();
+        // SAFETY: this zeroed allocation has Source size and alignment. Initialize
+        // the decoder in place before borrowing it, without a large stack temporary.
+        let source = unsafe { source.init_source(size) };
+        let mut buf = self.buffer()?;
+        Chunk {
+            input: &self.input,
+            source,
+            window: window.each_mut().map(Buffer::bytes),
+        }
+        .copy(discard, count, buf.bytes(), &self.output)
+    }
+}
+
+impl Buffer<'_, { core::mem::size_of::<Source>() }> {
+    unsafe fn init_source(&mut self, size: u32) -> &mut Source {
+        let ptr = self.1.cast::<Source>();
         SmallInflateState::init_in_place(core::ptr::addr_of_mut!((*ptr).state), false);
         (*ptr).remaining = size;
-        let buf = self.buffer(XP_DICTIONARY_ZIP_OUTPUT_BYTES)?;
-        let mut chunk = Chunk {
-            input: &self.input,
-            source: &mut *ptr,
-            window: window
-                .each_ref()
-                .map(|b| b.1.cast::<[u8; WINDOW_SEGMENT_BYTES]>()),
-        };
-        let status = xp_dictzip_slice(
-            core::ptr::from_mut(&mut chunk).cast(),
-            read_chunk,
-            buf.1,
-            discard,
-            count,
-            &self.output,
-        );
-        if status == XP_DICTIONARY_ZIP_OK {
-            Ok(())
-        } else {
-            Err(status)
-        }
+        &mut *ptr
     }
 }
 
@@ -331,113 +272,83 @@ struct Source {
 struct Chunk<'a> {
     input: &'a File,
     source: &'a mut Source,
-    window: [*mut [u8; WINDOW_SEGMENT_BYTES]; WINDOW_SEGMENTS],
+    window: [&'a mut [u8; WINDOW_SEGMENT_BYTES]; WINDOW_SEGMENTS],
 }
-unsafe extern "C" fn read_chunk(ctx: *mut c_void, mut out: *mut u8, mut count: usize) -> u8 {
-    let chunk = &mut *ctx.cast::<Chunk>();
-    let s = &mut *chunk.source;
-    while count != 0 && !s.finished {
-        if s.available == 0 && !s.exhausted {
-            s.available = xp_dictzip_refill(
-                chunk.input,
-                &mut s.remaining,
-                &mut s.failed,
-                s.bytes.as_mut_ptr(),
-                s.bytes.len(),
-                &mut core::ptr::null(),
-            );
-            s.cursor = 0;
-            s.exhausted = s.available == 0;
+impl Chunk<'_> {
+    fn copy(
+        &mut self,
+        discard: u32,
+        count: u32,
+        scratch: &mut [u8; XP_DICTIONARY_ZIP_OUTPUT_BYTES],
+        output: &File,
+    ) -> Result<(), u8> {
+        for (mut remaining, write) in [(discard, false), (count, true)] {
+            while remaining > 0 {
+                let n = remaining.min(scratch.len() as u32);
+                let part = &mut scratch[..n as usize];
+                self.read(part)?;
+                if write && !output.write(part) {
+                    return Err(READ);
+                }
+                remaining -= n;
+            }
         }
-        let start = s.position;
-        let (status, used, written) = s.state.step_segmented(
-            &s.bytes[s.cursor..s.cursor + s.available],
-            !s.exhausted,
-            chunk.window.map(|p| &mut *p),
-            start,
-            count,
-        );
-        s.cursor += used;
-        s.available -= used;
-        let decoded = chunk.window[start / WINDOW_SEGMENT_BYTES]
-            .cast::<u8>()
-            .add(start % WINDOW_SEGMENT_BYTES);
-        core::ptr::copy_nonoverlapping(decoded, out, written);
-        out = out.add(written);
-        count -= written;
-        s.position = (start + written) % (WINDOW_SEGMENTS * WINDOW_SEGMENT_BYTES);
-        s.finished = status == 1;
-        if status < 0
-            || (!s.finished && used == 0 && written == 0 && (s.available != 0 || s.exhausted))
-        {
-            return if s.failed { READ } else { BAD };
-        }
+        Ok(())
     }
-    if count == 0 {
-        XP_DICTIONARY_ZIP_OK
-    } else if s.failed {
-        READ
-    } else {
-        BAD
+
+    fn read(&mut self, mut out: &mut [u8]) -> Result<(), u8> {
+        let s = &mut *self.source;
+        while !out.is_empty() && !s.finished {
+            if s.available == 0 && !s.exhausted {
+                s.available = refill(self.input, &mut s.remaining, &mut s.failed, &mut s.bytes);
+                s.cursor = 0;
+                s.exhausted = s.available == 0;
+            }
+            let start = s.position;
+            let (status, used, written) = s.state.step_segmented(
+                &s.bytes[s.cursor..s.cursor + s.available],
+                !s.exhausted,
+                self.window.each_mut().map(|p| &mut **p),
+                start,
+                out.len(),
+            );
+            s.cursor += used;
+            s.available -= used;
+            let segment = &self.window[start / WINDOW_SEGMENT_BYTES];
+            let pos = start % WINDOW_SEGMENT_BYTES;
+            out[..written].copy_from_slice(&segment[pos..pos + written]);
+            out = &mut out[written..];
+            s.position = (start + written) % (WINDOW_SEGMENTS * WINDOW_SEGMENT_BYTES);
+            s.finished = status == 1;
+            if status < 0
+                || (!s.finished && used == 0 && written == 0 && (s.available != 0 || s.exhausted))
+            {
+                return Err(if s.failed { READ } else { BAD });
+            }
+        }
+        if out.is_empty() {
+            Ok(())
+        } else {
+            Err(if s.failed { READ } else { BAD })
+        }
     }
 }
 
 /// # Safety
 /// The two files stay live and distinct. Allocation returns zeroed memory
 /// aligned for Source, released through the paired native array deleter.
-#[no_mangle]
-pub(super) unsafe extern "C" fn xp_dictionary_extract(
-    zip: *const Zip,
-    offset: u32,
-    size: u32,
-) -> u8 {
-    extern crate alloc;
-    use alloc::vec::Vec;
-    struct Offsets<'a>(&'a Zip, Vec<u32>);
-    unsafe extern "C" fn reserve(ctx: *mut c_void, count: usize) -> bool {
-        let table = &mut *ctx.cast::<Offsets>();
-        (table.0.heap)() >= count * 4 + 1024 && table.1.try_reserve_exact(count).is_ok()
-    }
-    unsafe extern "C" fn push(ctx: *mut c_void, offset: u32) {
-        (*ctx.cast::<Offsets>()).1.push(offset)
-    }
-    unsafe extern "C" fn extract(
-        ctx: *mut c_void,
-        at: u32,
-        size: u32,
-        discard: u32,
-        count: u32,
-    ) -> u8 {
-        (*ctx.cast::<Zip>())
-            .chunk(at, size, discard, count)
-            .err()
-            .unwrap_or(XP_DICTIONARY_ZIP_OK)
-    }
+pub(super) unsafe fn xp_dictionary_extract(zip: *const Zip, offset: u32, size: u32) -> u8 {
     if size == 0 {
         return XP_DICTIONARY_ZIP_OK;
     }
-    let mut offsets = Offsets(&*zip, Vec::new());
-    let mut info = Info {
-        data_offset: 0,
-        total_size: 0,
-        chunk_length: 0,
-        valid: false,
+    let zip = &*zip;
+    let mut index = Index {
+        zip,
+        offsets: Vec::new(),
     };
-    let table = Table {
-        context: core::ptr::from_mut(&mut offsets).cast(),
-        reserve,
-        push,
-    };
-    if let Err(status) = parse(&(*zip).input, &mut info, &table) {
-        return status;
-    }
-    xp_dictzip_range(
-        &info,
-        offsets.1.as_ptr(),
-        offsets.1.len(),
-        offset,
-        size,
-        zip.cast_mut().cast(),
-        extract,
-    )
+    let mut info = Info::default();
+    parse(&zip.input, &mut info, &mut index)
+        .and_then(|()| index.range(&info, offset, size))
+        .err()
+        .unwrap_or(XP_DICTIONARY_ZIP_OK)
 }

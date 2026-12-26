@@ -16,7 +16,7 @@ class Original {
 #undef VocabularyStore
 extern "C" void xp_test_fail_allocation_after(size_t);
 
-int main() {
+int main(int argc, char** argv) {
   using namespace fixture;
   unsigned runs = 0;
   auto check = [&](std::string initial, std::string word, std::string text, bool html = false, bool faults = false) {
@@ -52,6 +52,20 @@ int main() {
     check("", "html", std::string(n, ' ') + "<b>word</b>", true);
     check("", "html", std::string(n, 'a') + "&amp;tail", true);
     check("", "word", std::string(n, 'a') + "\n" + std::string(2100, 'b'));
+  }
+  for (int i = 1; i < argc; ++i) check("", "Oracle", argv[i], true);
+  const std::string markup = "<h2 title='>'>語</h2><!-->--><p>é&amp;&#x1F600;<br/>last line</p>";
+  for (size_t i = 0; i <= markup.size(); ++i) {
+    check("", "cut", markup.substr(0, i), true);
+    check("", "window", std::string(4096 - i, 'x') + markup, true);
+  }
+  for (int edge : {15, 16, 128, 160, 512, 2048, 4096, 16384}) {
+    for (std::string rune : {"é", "語", "😀"}) {
+      for (size_t i = 0; i <= rune.size(); ++i) {
+        check("", "utf8", std::string(edge - i, 'x') + rune + "last", true);
+        check("", "scan", std::string(edge - i, ' ') + rune + "last", true);
+      }
+    }
   }
   fake::syncHeap = 8200;
   check("", "word", "<p>out of memory</p>", true);

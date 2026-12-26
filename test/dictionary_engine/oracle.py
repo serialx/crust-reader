@@ -55,8 +55,14 @@ def main():
                *[str(source / f'src/util/{name}.cpp') for name in ('Dictionary', 'DictionaryRegistry', 'DictZip')],
                str(ROOT / 'lib/Epub/Epub/CjkBreaks.cpp'), str(ROOT / 'lib/Utf8/Utf8.cpp'),
                str(ROOT / 'lib/InflateReader/InflateReader.cpp'), *rust_link_flags(), '-o', str(binary)]
+    command[command.index(str(ROOT / 'test/cmake/xp_ffi_host.cpp'))] = str(HERE / 'Requests.cpp')
     subprocess.run(command, check=True)
     if not args.compressed:
+        budget = subprocess.check_output([binary, '--budgets'])
+        frozen = HERE / 'golden-budgets.txt'
+        if args.write_golden:
+            frozen.write_bytes(budget)
+        assert frozen.read_bytes() == budget, budget
         # A suffix must be shorter than the word. The second trial for -ed
         # must not let the bare suffix resolve to an entry for 'e'.
         probes = subprocess.check_output([binary, '--short-stem'], text=True)

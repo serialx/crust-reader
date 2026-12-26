@@ -257,7 +257,6 @@ xp_native_viewer_prepare xp_ui_plan_text
 xp_native_viewer_prepare xp_ui_plan_triangle
 xp_native_viewer_prepare xp_viewer_hint_next
 xp_notes_id xp_hal_clock_read
-xp_notes_plain xp_book_entity
 xp_reader_battery xp_hal_power_battery
 xp_reader_format_clock xp_hal_clock_format
 xp_reader_format_clock xp_hal_clock_read

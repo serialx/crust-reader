@@ -52,7 +52,6 @@ extern "C" {
     fn xp_notes_id(id: &mut [u8; 33]) -> i64;
     fn xp_notes_index(index: f32, out: &mut [u8; 32]) -> usize;
     fn xp_notes_heap(len: usize) -> bool;
-    fn xp_notes_plain(bytes: *mut u8, len: usize) -> usize;
 }
 
 fn log(message: &CStr) {
@@ -225,8 +224,9 @@ fn html(file: &mut File, lookup: &Lookup, text: &[u8]) -> bool {
         owned.extend_from_slice(source);
         owned.as_mut_slice()
     };
-    // SAFETY: the dictionary converter overwrites only this exclusive buffer.
-    let n = unsafe { xp_notes_plain(bytes.as_mut_ptr(), bytes.len()) };
+    let n = xp_ui::dictionary::plain::compact(bytes, |entity| {
+        crate::book_policy::entity(entity).map(CStr::to_bytes)
+    });
     let Some(plain) = bytes.get_mut(..n) else {
         return false;
     };

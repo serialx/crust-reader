@@ -2437,16 +2437,11 @@ typedef struct {
   bool (*reserve)(void*, size_t);
   void (*push)(void*, uint32_t);
 } XpDictZipTable;
-// Dictzip operations return XP_DICTIONARY_ZIP_*. Range offsets contain count initialized entries.
+// Host probes return XP_DICTIONARY_ZIP_* for dictzip operations.
 uint8_t xp_dictzip_parse(const XpDictionaryFile*, XpDictZipInfo*, const XpDictZipTable*);
-uint8_t xp_dictzip_range(const XpDictZipInfo*, const uint32_t*, size_t, uint32_t, uint32_t, void*,
-                         uint8_t (*)(void*, uint32_t, uint32_t, uint32_t, uint32_t));
 // bufferBytes > 0; buffer holds that many initialized writable bytes. Scalars are exclusive.
 // On success *data borrows buffer until the next refill; at EOF/error it is unchanged.
 size_t xp_dictzip_refill(const XpDictionaryFile*, uint32_t*, bool*, uint8_t*, size_t bufferBytes, const uint8_t**);
-// Scratch holds XP_DICTIONARY_ZIP_OUTPUT_BYTES initialized writable bytes.
-uint8_t xp_dictzip_slice(void*, uint8_t (*)(void*, uint8_t*, size_t), uint8_t*, uint32_t, uint32_t,
-                         const XpDictionaryFile*);
 typedef struct {
   uint32_t sampleCount, entryCount, position;
 } XpDictionaryScan;
@@ -2465,7 +2460,8 @@ typedef struct {
 uint8_t xp_dictionary_ifo(const XpDictionaryFile*);
 // Registry slots use XP_DICTIONARY_REGISTRY_SLOT_*; open/exists paths are NUL-terminated.
 // next writes a terminated name within XP_DICTIONARY_REGISTRY_NAME_BYTES and returns REGISTRY_KIND_*.
-// emit receives length-delimited views (no NUL guarantee). diagnostic text is NUL-terminated:
+// emit borrows (directory name, stem) during discovery or (base path, empty) during resolution.
+// Neither view requires a terminator. Diagnostic text is NUL-terminated:
 // AMBIGUOUS/MISSING_DATA: folder path; MISSING_ROOT: root path; FOUND: directory name.
 typedef struct {
   void* context;

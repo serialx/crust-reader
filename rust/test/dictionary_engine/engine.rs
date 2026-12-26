@@ -65,3 +65,60 @@ unsafe extern "C" fn xp_dictionary_plain(data: *mut u8, len: usize, marker: u8) 
         crate::book_policy::entity(entity).map(core::ffi::CStr::to_bytes)
     })
 }
+
+use super::super::zip;
+use core::ffi::c_void;
+
+#[repr(C)]
+pub struct Table {
+    context: *mut c_void,
+    reserve: unsafe extern "C" fn(*mut c_void, usize) -> bool,
+    push: unsafe extern "C" fn(*mut c_void, u32),
+}
+impl zip::Offsets for Table {
+    fn reserve(&mut self, n: usize) -> bool {
+        // SAFETY: the host owns this offset vector throughout parse.
+        unsafe { (self.reserve)(self.context, n) }
+    }
+    fn push(&mut self, n: u32) {
+        // SAFETY: parse reserved space before publishing offsets.
+        unsafe { (self.push)(self.context, n) }
+    }
+}
+
+#[no_mangle]
+extern "C" fn xp_dictzip_parse(file: &File, info: &mut zip::Info, table: &Table) -> u8 {
+    let mut loan = Table {
+        context: table.context,
+        reserve: table.reserve,
+        push: table.push,
+    };
+    zip::parse(file, info, &mut loan)
+        .err()
+        .unwrap_or(super::XP_DICTIONARY_ZIP_OK)
+}
+
+#[no_mangle]
+unsafe extern "C" fn xp_dictzip_refill(
+    file: &File,
+    remaining: &mut u32,
+    failed: &mut bool,
+    buffer: *mut u8,
+    len: usize,
+    data: &mut *const u8,
+) -> usize {
+    // SAFETY: the capacity probe lends this writable span until the next refill.
+    let n = zip::refill(file, remaining, failed, unsafe {
+        slice::from_raw_parts_mut(buffer, len)
+    });
+    if n != 0 {
+        *data = buffer;
+    }
+    n
+}
+
+#[no_mangle]
+unsafe extern "C" fn xp_dictionary_extract(zip: *const zip::Zip, offset: u32, size: u32) -> u8 {
+    // SAFETY: the host fixture supplies distinct files and the paired array allocator.
+    unsafe { zip::xp_dictionary_extract(zip, offset, size) }
+}

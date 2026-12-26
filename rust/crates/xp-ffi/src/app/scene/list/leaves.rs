@@ -117,7 +117,7 @@ extern "C" {
     fn xp_native_list_scope_end(storage: *mut Scope);
     fn xp_native_list_status(out: *mut HeaderSample);
     fn xp_native_list_header(request: *const HeaderRequest) -> bool;
-    fn xp_native_list_caption(rect: &Rect, label: *const u8, trailing: *const u8, help: bool);
+    fn xp_native_list_style(width: &mut i16) -> u8;
     /// Put the labels back, confirm, previous and next into the order of the buttons.
     /// All are terminated texts.
     pub(in crate::app) fn xp_native_list_map_labels(labels: *mut *const u8);
@@ -188,12 +188,39 @@ pub(in crate::app) unsafe fn draw(
             label,
             trailing,
             help,
-        } => {
-            scoped(plan, Some(&clip), || {
-                xp_native_list_caption(&command.rect, label, trailing, help)
-            });
-            true
-        }
+        } => scoped(plan, Some(&clip), || {
+            let Some(app) = crate::app::app() else {
+                return false;
+            };
+            let mut screen_width = 0;
+            let theme = xp_ui::theme::Theme::installed(xp_native_list_style(&mut screen_width));
+            let caption = xp_ui::caption::Caption {
+                rect: command.rect,
+                theme,
+                screen_width,
+            };
+            let bytes = |p: *const u8| core::ffi::CStr::from_ptr(p.cast()).to_bytes_with_nul();
+            caption
+                .paint(
+                    bytes(label),
+                    (!trailing.is_null()).then(|| bytes(trailing)),
+                    help,
+                    |font, s| {
+                        app.resources
+                            .text_width(abi::Text::from_terminated(s), font, 0)
+                    },
+                    |font, _, x, y, _, s| {
+                        let c = Command {
+                            font,
+                            rect: Rect { x, y, w: 0, h: 0 },
+                            ..Default::default()
+                        };
+                        text_paint::paint(&c, clip, abi::Text::from_terminated(s))
+                    },
+                    |r| crate::app::scene::shape(&crate::app::wifi::paint::underline(r)),
+                )
+                .is_ok()
+        }),
         Leaf::Custom(ref own) => (own.draw)(ptr::from_ref(own).cast(), plan.cast(), command, clip),
     };
     drawn && xp_ui_plan_ready(&*plan)

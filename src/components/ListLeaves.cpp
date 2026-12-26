@@ -84,14 +84,10 @@ extern "C" bool xp_native_list_header(const ListHeader* request) {
   return true;
 }
 
-// A sub-header with an optional label at its right side, or a line of help text.
-// Called inside a scope with the clip of the scene.
-extern "C" void xp_native_list_caption(const XpUiRect* r, const char* label, const char* trailing, bool help) {
-  const Rect rect{r->x, r->y, r->w, r->h};
-  if (help)
-    GUI.drawHelpText(renderer, rect, label);
-  else
-    GUI.drawSubHeader(renderer, rect, label, trailing);
+// The render lock pins both values for this recording.
+extern "C" uint8_t xp_native_list_style(int16_t* width) {
+  *width = static_cast<int16_t>(renderer.getScreenWidth());
+  return GUI.homeThemeKind();
 }
 
 // Put back, confirm, previous and next into the order of the buttons.

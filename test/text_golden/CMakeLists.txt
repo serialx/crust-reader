@@ -126,7 +126,18 @@ target_include_directories(ThemeTextPixels PRIVATE ${CMAKE_CURRENT_BINARY_DIR} $
   $<TARGET_PROPERTY:UiSceneTarget,INCLUDE_DIRECTORIES> ${REPO_ROOT}/src/components)
 target_compile_options(ThemeTextPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,COMPILE_OPTIONS> -UNDEBUG)
 target_link_options(ThemeTextPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
-target_link_libraries(ThemeTextPixels PRIVATE xp_ffi_host TextBoardProfiles)
+set(CAPTION_HOST ${CMAKE_CURRENT_BINARY_DIR}/libcaption_host${CMAKE_SHARED_LIBRARY_SUFFIX})
+set(UI_SRC ${REPO_ROOT}/rust/crates/xp-ui/src)
+file(GLOB CAPTION_STORAGE CONFIGURE_DEPENDS ${UI_SRC}/network/wifi_resources/*.rs)
+add_custom_command(OUTPUT ${CAPTION_HOST}
+  COMMAND ${XP_FFI_RUSTC} --edition 2021 --crate-type cdylib -O ${CMAKE_CURRENT_SOURCE_DIR}/caption.rs -o ${CAPTION_HOST}
+  WORKING_DIRECTORY ${REPO_ROOT}/rust
+  DEPENDS caption.rs ${UI_SRC}/theme.rs ${UI_SRC}/caption.rs ${UI_SRC}/scene.rs ${CAPTION_STORAGE})
+add_custom_target(CaptionHost DEPENDS ${CAPTION_HOST})
+add_dependencies(ThemeTextPixels CaptionHost)
+target_link_libraries(ThemeTextPixels PRIVATE xp_ffi_host TextBoardProfiles ${CAPTION_HOST})
+add_test(NAME RustCaptionPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/caption_pixels.py
+  $<TARGET_FILE:ThemeTextPixels> rust-captions)
 add_test(NAME ThemeTextPixels COMMAND ThemeTextPixels)
 add_test(NAME ThemeCaptionPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/caption_pixels.py
   $<TARGET_FILE:ThemeTextPixels>)

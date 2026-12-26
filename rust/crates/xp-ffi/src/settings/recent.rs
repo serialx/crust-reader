@@ -8,33 +8,9 @@ use core::{cell::UnsafeCell, mem::MaybeUninit};
 
 pub(crate) const LIMIT: usize = 10;
 const PATH: &core::ffi::CStr = c"/.crosspoint/recent.json";
-#[repr(C)]
-struct Storage {
-    lock: unsafe extern "C" fn(bool),
-    exists: unsafe extern "C" fn(*const u8) -> bool,
-    read: unsafe extern "C" fn(*mut c_void) -> Bytes,
-    init: unsafe extern "C" fn(*mut c_void),
-    destroy: unsafe extern "C" fn(*mut c_void),
-    append: unsafe extern "C" fn(*mut c_void, *const u8, usize) -> bool,
-    mkdir: unsafe extern "C" fn(),
-    write: unsafe extern "C" fn(*mut c_void) -> bool,
-    log: unsafe extern "C" fn(u32, usize, Bytes),
-}
-extern "C" {
-    static XP_RECENT_STORAGE: Storage;
-}
-#[repr(u32)]
-enum Event {
-    Loaded,
-    Empty,
-    Parse,
-    Write,
-    Remove,
-    Allocation,
-}
-fn log(event: Event, n: usize, path: &[u8]) {
-    unsafe { (XP_RECENT_STORAGE.log)(event as u32, n, bytes(path)) }
-}
+#[path = "recent_io.rs"]
+mod io;
+use io::Document;
 fn bytes(s: &[u8]) -> Bytes {
     Bytes {
         data: s.as_ptr(),
@@ -71,7 +47,7 @@ impl Row {
         };
         self.data
             .try_reserve_exact(size.saturating_add(1))
-            .map_err(|_| log(Event::Allocation, size + 1, &[]))?;
+            .map_err(|_| io::oom(size.saturating_add(1)))?;
         self.data.extend_from_slice(raw);
         if matches!(i, 1 | 2) && core::str::from_utf8(raw).is_err() {
             self.data.resize(start + size, 0);
@@ -84,9 +60,7 @@ impl Row {
     fn new(fields: [&[u8]; 4]) -> Result<Self, ()> {
         let mut row = Self::default();
         let n = fields.iter().fold(4usize, |n, s| n.saturating_add(s.len()));
-        row.data
-            .try_reserve_exact(n)
-            .map_err(|_| log(Event::Allocation, n, &[]))?;
+        row.data.try_reserve_exact(n).map_err(|_| io::oom(n))?;
         for (i, value) in fields.into_iter().enumerate() {
             row.push(i, value)?;
         }
@@ -100,21 +74,13 @@ struct Shared(UnsafeCell<Vec<Row>>);
 unsafe impl Sync for Shared {}
 static ROWS: Shared = Shared(UnsafeCell::new(Vec::new()));
 fn with_rows<T>(f: impl FnOnce(&mut Vec<Row>) -> T) -> T {
-    unsafe {
-        (XP_RECENT_STORAGE.lock)(true);
-        let result = f(&mut *ROWS.0.get());
-        (XP_RECENT_STORAGE.lock)(false);
-        result
-    }
+    let _lock = io::Lock::acquire();
+    // SAFETY: The mutex excludes all other access to ROWS until f returns.
+    unsafe { f(&mut *ROWS.0.get()) }
 }
 fn reserve(rows: &mut Vec<Row>, n: usize) -> Result<(), ()> {
-    rows.try_reserve_exact(n).map_err(|_| {
-        log(
-            Event::Allocation,
-            (rows.len() + n) * core::mem::size_of::<Row>(),
-            &[],
-        )
-    })
+    rows.try_reserve_exact(n)
+        .map_err(|_| io::oom((rows.len() + n) * core::mem::size_of::<Row>()))
 }
 
 unsafe fn parse(json: &JsonOps) -> Result<Vec<Row>, ()> {
@@ -130,7 +96,7 @@ unsafe fn parse(json: &JsonOps) -> Result<Vec<Row>, ()> {
         }
         rows.push(row);
     }
-    log(Event::Loaded, n, &[]);
+    io::loaded(n);
     Ok(rows)
 }
 unsafe fn emit(json: &JsonOps, rows: &[Row]) {
@@ -148,64 +114,84 @@ unsafe fn emit(json: &JsonOps, rows: &[Row]) {
         }
     }
 }
-fn file<T>(f: impl FnOnce(&Storage, *mut c_void) -> T) -> T {
-    let mut storage = MaybeUninit::<[usize; 8]>::uninit();
-    let p = storage.as_mut_ptr().cast();
-    unsafe {
-        let io = &XP_RECENT_STORAGE;
-        (io.init)(p);
-        let result = f(io, p);
-        (io.destroy)(p);
-        result
-    }
-}
 #[inline(never)]
 fn save(rows: &[Row]) -> bool {
-    file(|io, p| unsafe {
-        let mut storage = MaybeUninit::uninit();
-        let mut ops = MaybeUninit::uninit();
-        wire::xp_store_output(storage.as_mut_ptr(), p, io.append, ops.as_mut_ptr());
-        let json = ops.assume_init_ref();
-        emit(json, rows);
-        (io.mkdir)();
-        if wire::xp_store_output_finish(json) && (io.write)(p) {
-            return true;
+    Document::with(|doc| {
+        // SAFETY: The String remains live and stationary while the wire codec borrows it.
+        unsafe {
+            let mut storage = MaybeUninit::uninit();
+            let mut ops = MaybeUninit::uninit();
+            wire::xp_store_output(
+                storage.as_mut_ptr(),
+                doc.raw(),
+                io::xp_recent_append,
+                ops.as_mut_ptr(),
+            );
+            let json = ops.assume_init_ref();
+            emit(json, rows);
+            doc.mkdir();
+            if wire::xp_store_output_finish(json) && doc.write() {
+                return true;
+            }
+            io::error(c"PERSIST", c"Failed to write /.crosspoint/recent.json", &[]);
+            false
         }
-        log(Event::Write, 0, &[]);
-        false
     })
 }
 #[no_mangle]
 pub extern "C" fn xp_recent_load() -> bool {
     with_rows(|rows| {
-        file(|io, p| unsafe {
-            if !(io.exists)(PATH.as_ptr().cast()) {
-                return false;
+        Document::with(|doc| {
+            // SAFETY: The String remains live and stationary while the wire codec borrows it.
+            unsafe {
+                if !io::exists(PATH) {
+                    return false;
+                }
+                let raw = doc.read();
+                if raw.len == 0 {
+                    io::error(
+                        c"PERSIST",
+                        c"Failed to read /.crosspoint/recent.json (empty)",
+                        &[],
+                    );
+                    return false;
+                }
+                let mut storage = MaybeUninit::uninit();
+                let mut ops = MaybeUninit::uninit();
+                let error = wire::xp_store_input(
+                    storage.as_mut_ptr(),
+                    PATH.as_ptr(),
+                    raw,
+                    ops.as_mut_ptr(),
+                );
+                if error != 0 {
+                    let names = [
+                        b"Ok".as_slice(),
+                        b"EmptyInput",
+                        b"IncompleteInput",
+                        b"InvalidInput",
+                        b"NoMemory",
+                        b"TooDeep",
+                    ];
+                    io::error(
+                        c"PERSIST",
+                        c"JSON parse error in /.crosspoint/recent.json: ",
+                        names.get(error as usize).copied().unwrap_or_default(),
+                    );
+                    return false;
+                }
+                let next = parse(ops.assume_init_ref());
+                wire::xp_store_input_close(storage.as_mut_ptr());
+                let Ok(next) = next else { return false };
+                *rows = next;
+                true
             }
-            let raw = (io.read)(p);
-            if raw.len == 0 {
-                log(Event::Empty, 0, &[]);
-                return false;
-            }
-            let mut storage = MaybeUninit::uninit();
-            let mut ops = MaybeUninit::uninit();
-            let error =
-                wire::xp_store_input(storage.as_mut_ptr(), PATH.as_ptr(), raw, ops.as_mut_ptr());
-            if error != 0 {
-                log(Event::Parse, error as usize, &[]);
-                return false;
-            }
-            let next = parse(ops.assume_init_ref());
-            wire::xp_store_input_close(storage.as_mut_ptr());
-            let Ok(next) = next else { return false };
-            *rows = next;
-            true
         })
     })
 }
 fn prune(rows: &mut Vec<Row>) -> bool {
     let before = rows.len();
-    rows.retain(|r| unsafe { (XP_RECENT_STORAGE.exists)(r.get(0).as_ptr()) });
+    rows.retain(|r| core::ffi::CStr::from_bytes_until_nul(&r.data).is_ok_and(io::exists));
     before != rows.len()
 }
 #[no_mangle]
@@ -253,7 +239,7 @@ pub(crate) fn remove(path: &[u8]) -> bool {
         };
         rows.remove(i);
         if !save(rows) {
-            log(Event::Remove, 0, path)
+            io::error(c"RBS", c"Failed to persist removal of recent book: ", path)
         }
         true
     })
@@ -268,7 +254,7 @@ pub(crate) fn update_path(from: &[u8], to: &[u8], old: &[u8], new: &[u8]) {
             let suffix = &cover[old.len()..];
             let n = new.len().saturating_add(suffix.len());
             if replacement.try_reserve_exact(n).is_err() {
-                log(Event::Allocation, n, &[]);
+                io::oom(n);
                 return;
             }
             replacement.extend_from_slice(new);

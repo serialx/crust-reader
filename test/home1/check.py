@@ -44,6 +44,7 @@ def card(work):
 def archive(work, old, deps):
     source = work / "src"
     source.mkdir()
+    shutil.copy(FFI / "src/system_items.rs", source)
     for name in ("library", "settings"):
         shutil.copytree(FFI / "src" / name, source / name)
         shutil.copy(FFI / "src" / (name + ".rs"), source)
@@ -55,6 +56,7 @@ def archive(work, old, deps):
     code = code.replace("../../../rust/crates/xp-ffi/src/", str(FFI / "src") + "/")
     code += """
 mod library;
+mod system_items;
 mod app {
     pub mod home_library {
         pub fn metadata(_: &[u8], _: bool) -> Result<Option<crate::library::builder::BookMetadata>, ()> {
@@ -74,8 +76,8 @@ mod app {
 
 def run(work, old, deps):
     lib = archive(work, old, deps)
-    common = [*cxx_command(), "-std=c++20", "-O1", "-DXP_APP_TEST", "-DXP_LIBRARY_CAPTURE_LOGS",
-              "-I", FFI / "include", "-I", ROOT / "src", "-I", ROOT / "src/util", "-I", LIB]
+    common = [*cxx_command(), "-Wl,-dead_strip" if sys.platform == "darwin" else "-Wl,--gc-sections", "-std=c++20", "-O1", "-DXP_APP_TEST", "-DXP_LIBRARY_CAPTURE_LOGS",
+              "-I", ROOT / "test/vector_font/legacy", "-I", ROOT / "test/sdfont_legacy/abi", "-I", ROOT / "test/font_cache/legacy", "-I", FFI / "include", "-I", ROOT / "src", "-I", ROOT / "src/util", "-I", LIB]
     def probe(name, sources, flags, args=()):
         exe = work / name
         sp.run([*common, *flags, HERE / (name + ".cpp"), *sources, lib, "-o", exe], check=True)

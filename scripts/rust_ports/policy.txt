@@ -109,7 +109,6 @@ import XP_CATALOG_WINDOW # Catalog shell download progress window: one renderer.
 import XP_OPDS_BROWSER # OPDS browser leaves: SD operations, library build, LCP license parse and SDK crypto, release key and version strings, the temporary details cover and log lines. No Rust targets.
 import XP_OPDS_HTTP # One caller-owned HTTP client block: init lends the existing synchronous HTTP leaves; auth challenge, response headers, close and the download HalFile. No callback into Rust.
 import XP_OPDS_STORES # Lock and lend OPDS token and passphrase rows, edit them in place, HAL exists/read/write and log lines. No callback into Rust.
-import XP_RECENT_STORAGE # Recent-book HAL exists/read/mkdir/write, String buffer, mutex and diagnostics. No callback into Rust.
 import XP_STATE_STORAGE # Lock and lend app state, append bytes, perform HAL I/O and log write failures. No callback into Rust.
 import XP_FRONTLIGHT_PANEL # Borrow live settings fields and static masks, sample capabilities, set warmth, promote refresh and log. No callback into Rust.
 import XP_KO_STORAGE # Borrow credential fields, apply validated edits, lock and lend the existing file sink until end. No Rust targets.
@@ -914,3 +913,14 @@ import xp_native_list_status # Sample the battery and the clock for the header o
 owned xp_native_list_status xp_hal_clock_format clock # Format the visible header clock.
 owned xp_native_list_status xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_list_status xp_hal_power_battery power # Capture the visible header battery value.
+import xp_recent_mutex # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_exists # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_init # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_destroy # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_read # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_append # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_mkdir # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_write # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_error # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_loaded # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
+import xp_recent_oom # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.

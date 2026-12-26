@@ -447,3 +447,23 @@ __attribute__((weak)) void xp_reader_history(XpAppText, XpAppText, int64_t, bool
 }
 __attribute__((weak)) bool xp_reader_sleep_enabled() { std::abort(); }
 }
+
+// Existing list fixtures provide an in-memory recent store. Storage tests link
+// the strong String and HAL operations from RecentPhysical.cpp instead.
+extern "C" {
+__attribute__((weak)) void xp_recent_mutex(bool take) { XP_RECENT_STORAGE.lock(take); }
+__attribute__((weak)) bool xp_recent_exists(const char* path) {
+  return XP_RECENT_STORAGE.exists(reinterpret_cast<const uint8_t*>(path));
+}
+__attribute__((weak)) void xp_recent_init(void* p) { XP_RECENT_STORAGE.init(p); }
+__attribute__((weak)) void xp_recent_destroy(void* p) { XP_RECENT_STORAGE.destroy(p); }
+__attribute__((weak)) XpStoreBytes xp_recent_read(void* p, const char*) { return XP_RECENT_STORAGE.read(p); }
+__attribute__((weak)) bool xp_recent_append(void* p, const uint8_t* data, size_t n) {
+  return XP_RECENT_STORAGE.append(p, data, n);
+}
+__attribute__((weak)) void xp_recent_mkdir(const char*) { XP_RECENT_STORAGE.mkdir(); }
+__attribute__((weak)) bool xp_recent_write(void* p, const char*) { return XP_RECENT_STORAGE.write(p); }
+__attribute__((weak)) void xp_recent_error(const char*, const char*, XpStoreBytes) {}
+__attribute__((weak)) void xp_recent_loaded(size_t) {}
+__attribute__((weak)) void xp_recent_oom(size_t) {}
+}

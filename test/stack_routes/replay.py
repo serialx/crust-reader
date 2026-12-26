@@ -833,7 +833,7 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
             bind(refresher, refresh[0], "")  # The call of show() has no line of its own.
         if page:
             bind(xtc_page.SHOW, refresh[0], "list.rs:317")
-            bind(xtc_page.UPLOAD, refresh[0], "xtc/page.rs:84")
+            bind(xtc_page.UPLOAD, refresh[0], "xtc/page.rs:71")
         dispatch = refresh[refresh.index("xp_hal_display_refresh")+1]
         gray = "xp_native_sleep_gray_base"
         gray_base = one("freeink::FreeInkDisplay::displayGrayscaleBase(freeink::GrayscaleMode")

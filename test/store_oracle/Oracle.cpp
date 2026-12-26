@@ -1,13 +1,16 @@
+#include <BoardConfig.h>
+#include <CrossPointSettings.h>
 #include <DeviceSecret.h>
 #include <HalStorage.h>
 #include <KOReaderCredentialStore.h>
-#include <StoreTestBoard.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <xp_settings_table.h>
 
 #include <iostream>
 #include <sstream>
 #include <thread>
+#include <utility>
 
 #include "CrossPointState.h"
 #include "LcpPassphraseStore.h"
@@ -29,11 +32,41 @@ bool xp_wifi_store_remove(XpStoreBytes);
 bool xp_test_opds_reload();
 bool xp_test_opds_put(size_t, const XpStoreBytes*);
 bool xp_test_opds_remove(size_t);
+using Visit = void (*)(void*, uint32_t, XpStoreBytes);
+bool xp_test_opds_tokens_get(XpStoreBytes, void*, Visit);
+bool xp_test_lcp_passphrase_get(XpStoreBytes, void*, Visit);
 bool xp_test_opds_tokens_put(const XpStoreBytes*);
 bool xp_test_lcp_passphrase_put(XpStoreBytes, XpStoreBytes);
 bool oracle_identity(bool);
 void oracle_identity_fields(void (*)(const uint8_t*, size_t));
 }
+
+// Both synthetic settings profiles expose every compatible optional field.
+uint8_t* xp_settings_record() { return &SETTINGS.vibration; }
+uint32_t xp_settings_board() {
+  auto bit = [](XpSettingsBoard flag) { return 1u << flag; };
+  return bit(XP_SETTINGS_VECTOR_BUILD) | bit(XP_SETTINGS_FADING_FIX) | bit(XP_SETTINGS_LIGHT_BUILD) |
+         bit(XP_SETTINGS_WARM_BUILD) | bit(XP_SETTINGS_HAPTIC_BUILD) | bit(XP_SETTINGS_SLIDE_BUILD) |
+         bit(XP_SETTINGS_LIGHT) | bit(XP_SETTINGS_DOUBLE_CLICK) | bit(XP_SETTINGS_COVER_GRID) |
+         bit(XP_SETTINGS_FRONT_KEYS) | (store_test::hasHome ? bit(XP_SETTINGS_TOUCH) | bit(XP_SETTINGS_HOME_KEY) : 0);
+}
+void xp_settings_plugins_begin(void* scratch, const char* const*, XpPluginLocationOps* ops) {
+  *ops = {};
+  ops->ctx = ::new (scratch) bool(false);
+  ops->root = [](void*, size_t i) {
+    card::Pause pause;
+    return !i && card::files.contains("/plugins/fixture/plugin.js");
+  };
+  ops->next = [](void* p) { return !std::exchange(*static_cast<bool*>(p), true); };
+  ops->directory = [](void*) { return true; };
+  ops->name = [](void*) { return XpPluginSpan{reinterpret_cast<const uint8_t*>("fixture"), 7}; };
+  ops->path = [](void*, size_t) {};
+  ops->marker = [](void*, const char* tail) {
+    card::Pause pause;
+    return Storage.exists((std::string("/plugins/fixture") + tail).c_str());
+  };
+}
+void xp_settings_plugins_end(void*) {}
 
 namespace {
 using namespace std::literals;
@@ -141,8 +174,8 @@ PersistableStoreBase& native() {
   std::exit(2);
 }
 void probe() {
-  // The writing thread is stopped inside print. A snapshot must finish
-  // on the other thread before print returns. alarm bounds a deadlock.
+  // The file thread is stopped in the SDK. A snapshot must finish
+  // on the other thread before I/O resumes. alarm bounds a deadlock.
   std::thread reader([] {
     auto& mutex = native().*Access::mutex();
     if (mutex.try_lock()) std::_Exit(3);
@@ -179,12 +212,28 @@ string_view result(bool ok) { return ok ? "1" : "0"; }
 
 string_view execute(string_view op) {
   if (store == "secret" && op == "get") {
-    uint8_t data[32]{};
+    uint8_t data[32];
+    memset(data, 0x19, sizeof(data));
     bool ok = deviceSecret(data);
     fields.emplace_back(reinterpret_cast<char*>(data), sizeof(data));
     return result(ok);
   }
   if (op == "load" || op == "save") return result(persist(op == "load"));
+  if (store == "settings" && op == "pair") {
+    // Two distinct writes in one fixture, in settings_store/Save.cpp order.
+    bool first = KOREADER_STORE.saveToFile();
+    bool second = SETTINGS.saveToFile();
+    return first ? (second ? "11" : "10") : (second ? "01" : "00");
+  }
+  if (op == "browser-get") {
+    auto visit = +[](void*, uint32_t, XpStoreBytes b) {
+      card::Pause pause;
+      fields.emplace_back(reinterpret_cast<const char*>(b.data), b.len);
+    };
+    if (store == "tokens") return result(xp_test_opds_tokens_get(bytes(key), nullptr, visit));
+    if (store == "lcp") return result(xp_test_lcp_passphrase_get(bytes(key), nullptr, visit));
+    std::exit(2);
+  }
   if (op == "owner") {
     if (store == "settings") return result(xp_test_settings_save());
     if (store == "state") {
@@ -201,6 +250,8 @@ string_view execute(string_view op) {
   if (browser) op.remove_prefix(8);
   bool erase = op == "erase";
   if (op != "put" && op != "update" && !erase) std::exit(2);
+  if (op == "update" && store != "opds") std::exit(2);
+  if (browser && store != "opds" && store != "tokens" && store != "lcp") std::exit(2);
   if (store == "tokens") {
     const auto& row = erase ? removed : tokens;
     XpStoreBytes args[]{bytes(key), bytes(row.accessToken), bytes(row.refreshToken), bytes(row.refreshUrl)};
@@ -248,13 +299,19 @@ void command(const string& token) {
   nativeFail = index("cpp");
   String::attempts = 0;
   String::fail = static_cast<int>(index("str"));
-  cssTestFailAllocation(index("rust"));
+  auto rustFail = index("rust");
+  cssTestFailAllocation(rustFail);
   card::meter = store != "secret" && !card::probe;
   auto status = execute(op);
   card::meter = false;
+  if (nativeFail != SIZE_MAX || (rustFail != SIZE_MAX && cssTestAllocationAttempts() <= rustFail) ||
+      (String::fail >= 0 && String::attempts <= String::fail)) {
+    std::cerr << "allocation refusal not reached: " << token << '\n';
+    std::_Exit(5);
+  }
   if (!counts) {
     cssTestFailAllocation(SIZE_MAX);
-    observe();
+    if (op != "browser-get") observe();
   }
   report(status);
 }
@@ -263,12 +320,11 @@ void scenario(const string& line) {
   std::istringstream input(line);
   string board, primary, backup, op;
   if (!(input >> board >> store >> primary >> backup >> op)) std::exit(2);
-  using namespace store_test;
-  hasHome = board == "touch";
-  if (!hasHome && board != "keys") std::exit(2);
-  facts = bit(XP_SETTINGS_VECTOR_BUILD) | bit(XP_SETTINGS_FADING_FIX) | bit(XP_SETTINGS_LIGHT_BUILD) |
-          bit(XP_SETTINGS_WARM_BUILD) | bit(XP_SETTINGS_HAPTIC_BUILD) | bit(XP_SETTINGS_SLIDE_BUILD) |
-          bit(XP_SETTINGS_LIGHT);
+  store_test::hasHome = board == "touch";
+  if (board == "plugin")
+    card::files["/plugins/fixture/plugin.js"] = "";
+  else if (!store_test::hasHome && board != "keys")
+    std::exit(2);
   if (primary != "-") card::files[path()] = unhex(primary == "_" ? "" : primary);
   if (backup != "-") card::files[string(path()) + ".bak"] = unhex(backup);
   do {
@@ -296,7 +352,9 @@ int main(int argc, char** argv) {
   if (!counts && argc != 1) return 2;
   // The single-threaded parent never touches a singleton. Every scenario
   // starts with boot defaults, including cached device identity and mutexes.
+  size_t number = 0;
   for (string line; std::getline(std::cin, line);) {
+    ++number;
     auto pid = fork();
     if (pid < 0) return 4;
     if (!pid) {
@@ -307,7 +365,7 @@ int main(int argc, char** argv) {
     }
     int status;
     if (waitpid(pid, &status, 0) != pid || status) {
-      std::cerr << "scenario failed, wait status " << status << '\n';
+      std::cerr << "scenario " << number << " failed, wait status " << status << '\n';
       return 1;
     }
   }

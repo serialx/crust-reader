@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <cstring>
 #include <string>
 
 namespace card {
@@ -34,7 +35,7 @@ struct String : std::string {
   }
   bool isEmpty() const { return empty(); }
   friend String operator+(String&& s, const char* suffix) {
-    if (!s.concat(suffix, 4)) return {};
+    if (!s.concat(suffix, strlen(suffix))) return {};
     return std::move(s);
   }
 };

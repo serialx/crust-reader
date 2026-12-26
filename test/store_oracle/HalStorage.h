@@ -27,6 +27,7 @@ struct File {
   size_t size() const { return card::size(path); }
   int read(char* data, size_t n) {
     Pause pause;
+    if (probe && !offset) probe();
     if (fault == "read") {
       event("read", path, 0, false);
       return -1;
@@ -74,6 +75,7 @@ struct Volume {
   }
   bool rename(const char* from, const char* to) {
     Pause pause;
+    if (probe) probe();
     ++renameCount;
     bool ok = files.contains(from) && !files.contains(to) && fault != "rename" + std::to_string(renameCount) &&
               !(fault == "rollback" && renameCount >= 2);

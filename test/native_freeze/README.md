@@ -1,7 +1,8 @@
 # Native owner transcripts
 
-The reference files under frozen are J5D (49353873c). They are deliberately
-independent of the live source. Keep them fixed when replacing a native path.
+Unless a row names a later revision, the reference files under `frozen` are
+from J5D (49353873c). They are independent of the live source. Keep them
+fixed when replacing a native path.
 The runner builds separate programs, feeds them the same cases, and compares
 the complete output, including binary data in hex. No reference is taken from
 the current worktree during a run. The extractor uses names and declaration
@@ -38,9 +39,21 @@ dictionary_ui for independent Rust policy, navigation and painter checks.
   normalized HTML, language breaks, inline and popup metrics. It uses a
   minimal Page with the real trailing arena contract. It scripts navigation
   at the native boundary. It does not parse a whole chapter or drive buttons.
-  ASan quarantines freed allocations and fills them with 0xdd. Page release
-  records the bytes and poisons the arena. Check moved ownership, release,
+  A test deleter records the watched text release. Page destructors record
+  live bytes and release order. Check moved ownership, release,
   and first divergence on changed order, sample, title, clear or append.
+
+The D3 extracts in `frozen/dict/page-*.inc` are from the J5H merge fd8795425.
+The page-storage cases link the three production storage leaves and the
+Rust append and validation code from each side. They feed one encoded rule
+per page to the shared decoder. The host records reserve sizes, allocation
+sizes, visible offsets, private validation, exposure and release order.
+It tries zero, 64 and 65 pages and sweeps refusals through nested lookup
+and Back with three and 64 pages. A nested request for 65 pages must also
+fail. On each failure the previous slot keeps its page count and offsets.
+The three planted changes expose a slot before validation, reserve twice
+and reverse the selection and current page drops. The probe uses a minimal
+host Page. It checks the trailing allocation against that type's size.
 
 When landing a Rust port, keep the old entry points and their support code
 in the reference binary only. A source extraction failure or crash is a

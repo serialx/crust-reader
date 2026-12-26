@@ -1,4 +1,3 @@
-#include <sanitizer/asan_interface.h>
 #include <xp_epub_session.h>
 #include <xp_ui_dictionary.h>
 
@@ -83,6 +82,7 @@ extern "C" int64_t xp_notes_id(char* id) {
 }
 #include "HeaderBackTapTarget.h"
 GfxRenderer* target;
+#include "PageStorage.h"
 #include "native.inc"
 
 template <class T>
@@ -308,6 +308,50 @@ static void layout() {
     }
   }
 }
+// The displayed slot survives a failed nested lookup or Back. The candidate
+// stays private until the production commit leaf moves all its Pages.
+static void pageHistory(size_t count) {
+  XpDefinitionPayloadStorage bytes{};
+  auto& payload = *::new (&bytes) DefinitionPayload{};
+  auto& shown = payload.slots[0].pages;
+  auto& next = payload.slots[1].pages;
+  if (batch(shown, 100, 2)) {
+    for (uint32_t first : {200, 300}) {
+      puts(first == 200 ? "nested" : "Back");
+      const auto* previous = shown[0].get();
+      const auto earlier = previous->visibleTextOffset;
+      const auto previousCount = shown.size();
+      if (!batch(next, first, first == 200 ? count : 2)) {
+        assert(next.empty() && shown.size() == previousCount && shown[0].get() == previous);
+        for (size_t i = 0; i < previousCount; ++i) {
+          assert(shown[i] && shown[i]->visibleTextOffset == earlier + i);
+        }
+        printf("kept %u %zu\n", earlier, shown.size());
+        break;
+      }
+      assert(first != 200 || count <= 64);
+      const auto* candidate = next[0].get();
+      printf("commit %u\n", first);
+      commit(&bytes);
+      assert(next.empty() && shown[0].get() == candidate);
+      printf("shown %u %zu\n", shown[0]->visibleTextOffset, shown.size());
+    }
+    if (batch(payload.selectionPages, 400, 1) && fault == "swap-drops") {
+      std::swap(payload.selectionPages, shown);
+    }
+  }
+  puts("drop payload");
+  std::destroy_at(&payload);
+}
+
+static void pageLimits() {
+  HtmlPages rows;
+  assert(batch(rows, 10, 1) == 1);
+  assert(batch(rows, 20, 0) == 0);
+  assert(batch(rows, 30, 64) == 64);
+  assert(batch(rows, 100, 65) == 0);
+}
+
 static void pages() {
   HtmlPages pages;
   XpPageInfo info{};
@@ -319,14 +363,11 @@ static void pages() {
     assert(bool(p) == (i != 64));
     if (p) memset(p, i, 17);
   }
-  auto* first = pages[0].get();
-  auto* released = first->arena;
+  const auto before = Page::releases;
   if (fault == "clear") pages.clear();
   puts("clear");
   pages.clear();
-  assert(__asan_address_is_poisoned(released));
-  if (fault == "stale") printf("stale %d\n", *static_cast<volatile uint8_t*>(released));
-  if (fault == "twice") ::operator delete(first);
+  assert(Page::releases == before + 64);
   pages.clear();
   assert(pages.empty());
   auto saved = countOps;
@@ -399,9 +440,9 @@ static void transfer() {
         show();
         continue;
       }
-      auto* previous = current.textView().data();
+      DefinitionRelease::watched = current.textView().data();
       commit(&bytes);
-      assert(__asan_address_is_poisoned(previous));
+      assert(!DefinitionRelease::watched);
       show();
     }
     for (size_t block : {sizeof(DefinitionPayload::Line) * 8 - 1, sizeof(DefinitionPayload::Line) * 8}) {
@@ -409,16 +450,14 @@ static void transfer() {
       DefinitionPayload::Slot temporary;
       printf("lines %zu %d\n", block, DefinitionPayload::reserveLines(temporary, 8));
     }
-    auto* previous = current.textView().data();
+    DefinitionRelease::watched = current.textView().data();
     std::destroy_at(&payload);
-    assert(__asan_address_is_poisoned(previous));
-    memset(&bytes, 0xdd, sizeof bytes);
+    assert(!DefinitionRelease::watched);
   };
   run();
   discard(&owner);
   discard(&owner);
   drop(&owner);
-  memset(&owner, 0xdd, sizeof owner);
 }
 #include <fstream>
 #include <iterator>
@@ -497,10 +536,6 @@ void trial(const char* name, F run, bool sweep = false) {
 }
 int main(int argc, char** argv) {
   if (argc > 1) fault = argv[1];
-  if (fault == "stale" || fault == "twice") {
-    trial("page misuse", pages);
-    return 0;
-  }
   trial("public", publicDictionary);
   trial("normalize", normalize, true);
   trial("registry", registry);
@@ -666,6 +701,10 @@ int main(int argc, char** argv) {
       },
       true);
   trial("page capacity", pages);
+  trial("page history", [] { pageHistory(3); }, true);
+  trial("full history", [] { pageHistory(64); }, true);
+  trial("overflow history", [] { pageHistory(65); });
+  trial("page limits", pageLimits);
   trial("language", language);
   trial("layout", layout);
 }

@@ -12,7 +12,7 @@
 
 // Count requested live bytes during a single call. Script and recording
 // storage are prepared before measurement and never grow during the call.
-static size_t live, peak;
+static size_t live, peak, largest;
 // On Apple arm64 max_align_t is smaller than the default new alignment.
 struct alignas(__STDCPP_DEFAULT_NEW_ALIGNMENT__) Size {
   size_t bytes;
@@ -24,6 +24,7 @@ void* operator new(size_t n, const std::nothrow_t&) noexcept {
   auto* block = static_cast<Size*>(malloc(sizeof(Size) + n));
   if (!block) return nullptr;
   block->bytes = n;
+  largest = std::max(largest, n);
   live += n;
   peak = std::max(peak, live);
   return block + 1;

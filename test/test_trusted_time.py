@@ -124,6 +124,12 @@ int main() {
   assert(trustedtime::trustedNow() >= rtcNow + 3600);
   assert(storedFloor == rtcNow + 3600);
 
+  // An older persisted floor must not undo the newer in-memory one.
+  storedFloor = rtcNow - 86400;
+  trustedtime::init();
+  assert(trustedtime::trustedNow() >= rtcNow + 3600);
+  assert(storedFloor == rtcNow - 86400);
+
   const char* zone = "EST5EDT,M3.2.0,M11.1.0";
   setenv("TZ", zone, 1);
   tzset();

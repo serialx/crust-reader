@@ -392,6 +392,7 @@ bool allocateRust(size_t n) {
     signInFault = signingIn;
     return false;
   }
+  largest = std::max(largest, n);
   rustLive += n;
   live += n;
   peak = std::max(peak, live);
@@ -489,6 +490,7 @@ int main(int argc, char** argv) {
     const size_t base = live;
     step = 0;
     trace.clear();
+    largest = 0;
     peak = base;
     checking = false;
     reload = fields[0] == "reload";
@@ -502,6 +504,7 @@ int main(int argc, char** argv) {
     }
     checking = true;
     assert(!active && step == script.size() && live == base);
+    const size_t sdkLargest = largest;
     const size_t sdkPeak = peak - base;
     const auto expected = trace;
     const size_t baseline = live;
@@ -512,6 +515,7 @@ int main(int argc, char** argv) {
       failAt = fault;
       signingIn = signInFault = false;
       trace.clear();
+      largest = 0;
       peak = baseline;
       const bool ok = candidate(input.data(), wolf);
       // Every fault releases all memory and ends the case with the memory
@@ -537,11 +541,13 @@ int main(int argc, char** argv) {
                 << "\n";
       return 1;
     }
+    const size_t rustLargest = largest;
     const size_t rustPeak = peak - baseline;
     const auto count = allocations;
     for (size_t i = 1; i <= count; ++i) {
       run(i);
     }
-    std::cout << sdkPeak << " " << rustPeak << " " << count << " " << absorbed << " " << signInFaults << std::endl;
+    std::cout << sdkPeak << " " << rustPeak << " " << count << " " << absorbed << " " << signInFaults << " "
+              << sdkLargest << " " << rustLargest << std::endl;
   }
 }

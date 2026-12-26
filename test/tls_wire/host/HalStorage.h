@@ -20,6 +20,7 @@ struct HalFile {
     return n;
   }
 };
+inline bool failReplace;
 inline struct {
   bool openFileForWrite(const char*, const std::string& path, HalFile& f) {
     files[f.path = path].clear();
@@ -28,6 +29,7 @@ inline struct {
   bool openFileForRead(const char*, const std::string& path, HalFile& f) { return files.contains(f.path = path); }
   bool remove(const std::string& p) { return files.erase(p); }
   bool replaceFile(const std::string& from, const std::string& to) {
+    if (failReplace) return false;
     files[to] = files.at(from);
     return remove(from);
   }

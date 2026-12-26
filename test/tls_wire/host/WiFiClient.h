@@ -7,8 +7,12 @@
 
 // Preserve the original host, port, SNI and Host header. Never resolve or dial them.
 inline uint16_t loopbackPort;
+// Only the download fault probe arms these hooks.
+inline bool cancelDownload, stopAfterWrite, stopInHeader, splitReads;
+inline size_t readGaps;
 class WiFiClient final : public Client {
   int fd = -1;
+  bool gap = false;
 
  public:
   ~WiFiClient() override { stop(); }
@@ -26,13 +30,26 @@ class WiFiClient final : public Client {
   size_t write(uint8_t b) override { return write(&b, 1); }
   size_t write(const uint8_t* data, size_t n) override {
     auto sent = send(fd, data, n, 0);
+    if (stopAfterWrite) cancelDownload = true;
     return sent < 0 ? 0 : sent;
   }
   int available() override {
+    if (gap) {
+      gap = false;
+      ++readGaps;
+      return 0;
+    }
     int bytes = 0;
     return ioctl(fd, FIONREAD, &bytes) == 0 ? bytes : 0;
   }
-  int read(uint8_t* data, size_t size) override { return recv(fd, data, size, MSG_DONTWAIT); }
+  int read(uint8_t* data, size_t size) override {
+    const int count = recv(fd, data, splitReads && size ? 1 : size, MSG_DONTWAIT);
+    if (count > 0) {
+      gap = splitReads;
+      if (stopInHeader) cancelDownload = true;
+    }
+    return count;
+  }
   int read() override {
     uint8_t b;
     return read(&b, 1) == 1 ? b : -1;

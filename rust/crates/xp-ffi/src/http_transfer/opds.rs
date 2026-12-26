@@ -31,6 +31,12 @@ fn span(s: &[u8]) -> Bytes {
     Bytes::from_slice(s)
 }
 
+enum Operation<'a> {
+    Catalog,
+    Form(&'a [u8]),
+    Download(&'a [u8]),
+}
+
 // A header pair lives through the following add_header call. The sink
 // borrow ends before the synchronous transfer returns.
 struct Context<'a, 'p> {
@@ -81,7 +87,8 @@ impl Http {
             language: b"",
             capture_error: false,
         };
-        unsafe { self.transfer(request, Some(body), None, &mut |_| true) }.map(|(_, r, b)| (r, b))
+        unsafe { self.transfer(request, Operation::Form(body), &mut |_| true) }
+            .map(|(_, r, b)| (r, b))
     }
     /// HttpDownloader::downloadToFile without progress, cancel or
     /// Content-Disposition. Returns its DownloadError number.
@@ -93,17 +100,22 @@ impl Http {
             language: b"",
             capture_error: false,
         };
-        unsafe { self.transfer(request, None, Some(dest), &mut |_| true) }.map(|(code, _, _)| code)
+        unsafe { self.transfer(request, Operation::Download(dest), &mut |_| true) }
+            .map(|(code, _, _)| code)
     }
 
     #[inline(never)]
     unsafe fn transfer(
         &mut self,
         get: Get,
-        body: Option<&[u8]>,
-        destination: Option<&[u8]>,
+        operation: Operation<'_>,
         sink: &mut dyn FnMut(&[u8]) -> bool,
     ) -> Result<(u32, Response, Vec<u8>), Error> {
+        let (kind, body, destination) = match operation {
+            Operation::Catalog => (Kind::Catalog, &[][..], &[][..]),
+            Operation::Form(body) => (Kind::Form, body, &[][..]),
+            Operation::Download(path) => (Kind::Download, &[][..], path),
+        };
         let slots = text::slots::<9>();
         let pool = Pool::new(&*self.leaves.text, &slots);
         let mut context = Context {
@@ -117,44 +129,39 @@ impl Http {
             context: ptr::addr_of_mut!(context).cast(),
             header_count: context.headers.len(),
             header_at,
-            sink: if destination.is_some() {
+            sink: if kind == Kind::Download {
                 None
             } else {
                 Some(chunk)
             },
             progress: None,
         };
-        let dest = pool.copy(span(destination.unwrap_or_default()));
+        let dest = pool.copy(span(destination));
         let user = pool.copy(span(get.auth.username));
         let pass = pool.copy(span(get.auth.password));
         let accept = pool.copy(span(get.accept));
         let language = pool.copy(span(get.language));
         let mut form = pool.empty();
         let mut status = 0;
-        // Only bytes are read for these fields. configure constructs a
-        // separate native Bearer string and catalog_entry owns current.
+        // The synchronous send borrows the body. configure builds the
+        // Bearer header, and catalog_entry owns the mutable redirect URL.
+        // Other operations also need a terminated URL for native logging.
         let bytes = |s: &[u8]| NativeText {
             bytes: span(s),
             ..NativeText::EMPTY
         };
-        let url = pool.copy(span(get.url));
+        let url = (kind != Kind::Catalog).then(|| pool.copy(span(get.url)));
         let request = Request {
-            kind: if destination.is_some() {
-                Kind::Download
-            } else if body.is_some() {
-                Kind::Form
-            } else {
-                Kind::Catalog
-            },
-            url: url.native(),
+            kind,
+            url: url.as_ref().map_or_else(|| bytes(get.url), Text::native),
             username: user.native(),
             password: pass.native(),
             bearer: bytes(get.auth.bearer),
             accept: accept.native(),
             accept_language: language.native(),
-            body: bytes(body.unwrap_or_default()),
+            body: bytes(body),
             content_type: NativeText::EMPTY,
-            destination: if destination.is_some() {
+            destination: if kind == Kind::Download {
                 dest.native()
             } else {
                 NativeText::EMPTY
@@ -168,7 +175,7 @@ impl Http {
             capture_error_body: get.capture_error,
             downgrade_redirects: false,
             client_storage: self.storage.raw(),
-            file_storage: if destination.is_some() {
+            file_storage: if kind == Kind::Download {
                 self.storage.file()
             } else {
                 ptr::null_mut()
@@ -376,19 +383,12 @@ impl Transport for Http {
         mut sink: impl FnMut(&[u8]) -> bool,
     ) -> Result<Response, Error> {
         unsafe {
-            self.transfer(request, None, None, &mut sink)
+            self.transfer(request, Operation::Catalog, &mut sink)
                 .map(|(_, r, _)| r)
         }
     }
     fn form(&mut self, url: &[u8], body: &[u8]) -> Result<Option<Vec<u8>>, Error> {
-        let request = Get {
-            url,
-            auth: Auth::default(),
-            accept: b"",
-            language: b"",
-            capture_error: false,
-        };
-        let (_, r, bytes) = unsafe { self.transfer(request, Some(body), None, &mut |_| true) }?;
+        let (r, bytes) = self.post(url, body)?;
         Ok(r.ok.then_some(bytes))
     }
     #[inline(never)]

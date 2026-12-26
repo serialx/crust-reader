@@ -231,16 +231,11 @@ unsafe fn add_header(
     (sdk.add_header)(client, name.native(), value);
 }
 #[inline(never)]
-unsafe fn configure(
-    r: &Request,
-    leaves: &Leaves,
-    pool: &Pool<'_>,
-    same_origin: bool,
-    catalog: bool,
-) {
+unsafe fn configure(r: &Request, leaves: &Leaves, pool: &Pool<'_>, same_origin: bool) {
     let slots = text::slots::<1>();
     let scratch = pool.scope(&slots);
     let sdk = &*leaves.sdk;
+    let catalog = r.kind == Kind::Catalog;
     let bearer = catalog && r.bearer.bytes.length != 0;
     let config = Configuration {
         timeout_ms: 60000,
@@ -289,7 +284,7 @@ unsafe fn configure(
     }
 }
 #[inline(always)]
-unsafe fn send(t: *mut Transfer<'_>, get: bool) -> Facts {
+unsafe fn send(t: *mut Transfer<'_>) -> Facts {
     let callbacks = Callbacks {
         context: t.cast(),
         chunk,
@@ -298,6 +293,7 @@ unsafe fn send(t: *mut Transfer<'_>, get: bool) -> Facts {
     let mut facts = Facts::default();
     let r = (*t).request;
     // postForm clears the caller's response before reading its request body.
+    let get = matches!(r.kind, Kind::Fetch | Kind::Download);
     let body = if r.kind == Kind::Form
         && r.body.native_string == (*r.form_response).native_string.cast_const()
     {
@@ -326,9 +322,9 @@ unsafe fn resumable(t: *mut Transfer<'_>) {
     let start_origin = url::origin(pool, r.url.bytes);
     let mut redirects = 0;
     let mut stalled = 0;
+    // Redirects use their own budget and do not count as stalled reads.
     let mut attempts = 0;
     while attempts < 20 && stalled < 3 {
-        attempts += 1;
         if !(sdk.acquire)(r.client_storage, current.native()) {
             (*t).status = -1;
             (sdk.release)(r.client_storage);
@@ -336,7 +332,7 @@ unsafe fn resumable(t: *mut Transfer<'_>) {
         }
         let hop_origin = url::origin(pool, current.bytes());
         (*t).same_origin = hop_origin.slice() == start_origin.slice();
-        configure(r, (*t).leaves, pool, (*t).same_origin, false);
+        configure(r, (*t).leaves, pool, (*t).same_origin);
         event(t, Diagnostic::GetHeap, 0, 0);
         drop(hop_origin);
         (*t).attempt_start = (*t).bytes;
@@ -350,7 +346,7 @@ unsafe fn resumable(t: *mut Transfer<'_>) {
             value.append(Bytes::from_slice(b"-"));
             add_header(pool, sdk, r.client_storage, b"Range", value.native());
         }
-        let facts = send(t, true);
+        let facts = send(t);
         if (*t).aborted {
             (sdk.release)(r.client_storage);
             return;
@@ -376,7 +372,6 @@ unsafe fn resumable(t: *mut Transfer<'_>) {
             if stop {
                 return;
             }
-            attempts -= 1;
             continue;
         }
         let stop = (*t).invalid
@@ -398,6 +393,7 @@ unsafe fn resumable(t: *mut Transfer<'_>) {
         if stop {
             return;
         }
+        attempts += 1;
         stalled = if (*t).bytes > (*t).attempt_start {
             0
         } else {
@@ -419,7 +415,7 @@ unsafe fn direct(t: *mut Transfer<'_>, current: NativeText) {
         (sdk.release)(r.client_storage);
         return;
     }
-    configure(r, (*t).leaves, (*t).pool, (*t).same_origin, false);
+    configure(r, (*t).leaves, (*t).pool, (*t).same_origin);
     if r.kind == Kind::Form {
         let value = (*t)
             .pool
@@ -442,7 +438,7 @@ unsafe fn direct(t: *mut Transfer<'_>, current: NativeText) {
             r.content_type,
         );
     }
-    let facts = send(t, false);
+    let facts = send(t);
     (*t).known = facts.known_length;
     (*t).total = facts.length;
     (*t).complete = true;
@@ -615,7 +611,7 @@ unsafe fn catalog_entry(r: &Request, leaves: &Leaves) -> u32 {
                 (sdk.release)(r.client_storage);
                 break;
             }
-            configure(r, leaves, &pool, same_origin, true);
+            configure(r, leaves, &pool, same_origin);
             ((*leaves.diagnostics).emit)(Diagnostic::Get, current.bytes(), Bytes::EMPTY, 0, 0);
             let callbacks = Callbacks {
                 context: ptr::addr_of_mut!(transfer).cast(),

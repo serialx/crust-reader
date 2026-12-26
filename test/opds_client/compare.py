@@ -39,6 +39,9 @@ def cases(wolf):
         return name, (kind, url, user, password, lang, *tokens, root, *headers), steps
 
     yield case("initial-basic", FEED)
+    for size in (15, 16, 23, 24, 255, 1024):
+        yield case(f"request-text-{size}", redirect("/next"), FEED, url=ROOT + "a" * size,
+                   headers=("X-First", "a" * size, "X-Last", "b" * size))
     yield case("language-json", JSON)
     yield case("reload-releases-old-rows", JSON, FEED, kind="reload")
     yield case("parser-reset-atom-to-json", (1401, FEED[1], []), BASIC, JSON)

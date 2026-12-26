@@ -69,7 +69,7 @@ CRUST_CHECK_BUILD=1 python3 scripts/gate.py --out "$run" --parent HEAD^ \
 With `--store` the driver first takes the images of the parent from
 [the store](#the-store) and fails if they are missing. After that the
 default order is
-`format rust host default ports analysis stack boards ui_oracle capture compare heap`.
+`format rust idiom host default ports analysis stack boards ui_oracle capture compare heap`.
 The host stage includes the Python and Node firmware statistics tests, the unit
 tests of the capture tools (`test/ui_screens/test_*.py`, which need Pillow) and
 the default CMake/CTest lane. The port check uses the freshly built objects
@@ -249,6 +249,27 @@ and the parent's `ui_oracle` image in it. Default and stack need the parent's
 `default` image. Missing parent captures are made from the stored image. Without `--store`, standalone build stages only measure the
 checkout under test. Use `python3 -m unittest discover -s test -p test_gate.py`
 to exercise the driver without a device.
+
+## Rust idioms
+
+Run the unit stage with `python3 scripts/gate.py --stages idiom -j 3 --out /tmp/crust/check-idiom`.
+It saves the C3 library diagnostics in `clippy.jsonl` and compares per-lint
+and per-file counts and local crate dependencies with
+[idiom.lock](idiom.lock). See [the Rust guide](../docs/contributing/rust.md)
+for the feature set, warnings policy, new-file rule and lock updates.
+The stage stops on a compiler failure, incomplete diagnostic stream,
+budget increase or stale lock. Read `idiom-counts.json` for both trees,
+their totals and the errors. A lint cannot borrow another lint's decrease.
+
+For a branch without a lock, use
+`python3 scripts/idiom_ratchet.py compare BASE HEAD` from a checkout with
+the tool. This reads both Git trees without switching branches. Add
+`--json` for the same report format as the gate. To include Clippy, save
+the same Cargo command's output with `--message-format=json` before
+the final `--` in both checkouts and pass `--base-clippy BASE.jsonl
+--clippy HEAD.jsonl`. The source-only comparison needs neither Cargo nor a
+lock. Run `python3 -m unittest discover -s test -p 'test_idiom*.py'` to
+exercise the counter and sweep failure cases.
 
 ## Repeat less work
 

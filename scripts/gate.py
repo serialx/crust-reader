@@ -14,8 +14,9 @@ import time
 
 import gate_evidence as evidence
 import gate_store
+import idiom_ratchet
 
-STAGES = ("format", "rust", "host", "default", "ports", "analysis", "stack",
+STAGES = ("format", "rust", "idiom", "host", "default", "ports", "analysis", "stack",
           "boards", "ui_oracle", "capture", "compare", "heap")
 BOARDS = ("sticky", "x4pro", "x4c", "papermono", "metalio_eink4", "eego_a4",
           "picco", "onepage", "ws397")
@@ -171,6 +172,11 @@ class Gate:
     def rust(self):
         self.command("cargo", "test", "--locked", "-p", "xp-core", "-p", "xp-layout",
                      "-p", "xp-gif", "-p", "xp-ui", "-p", "xp-display", cwd="rust")
+
+    def idiom(self):
+        self.command(*idiom_ratchet.CLIPPY, cwd="rust", output="clippy.jsonl")
+        self.command("python3", "scripts/idiom_ratchet.py", "check", "--clippy",
+                     self.out / "clippy.jsonl", "--json", output="idiom-counts.json")
 
     def host(self):
         self.command("python3", "-m", "unittest", "discover", "-s", "test", "-p", "test_firmware_stats.py")

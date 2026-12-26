@@ -1880,7 +1880,7 @@
   "<xp_ffi::app::files::device::paint::Fonts>::sample": {
     "source": "src/activities/home/FilesPhysical.cpp: XP_FILES_PHYSICAL.layout",
     "targets": [
-      "XP_FILES_PHYSICAL::{lambda(XpUiFileLayout*, bool*, XpUiFileLayout*)#16}::_FUN(XpUiFileLayout, XpUiFileLayout*, XpUiFileLayout*)"
+      "XP_FILES_PHYSICAL::{lambda(XpUiFileLayout*, bool*, XpUiFileLayout*)#8}::_FUN(XpUiFileLayout, XpUiFileLayout*, XpUiFileLayout*)"
     ]
   },
   "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::deliver_result": {

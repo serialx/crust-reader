@@ -93,7 +93,7 @@ use super::storage::{self, File, Storage, Scratch};
 """
     code += part(device, "pub(in crate::app) struct Physical", "    pub(in crate::app) init:")
     code += '}\nextern "C" {static XP_FILES_PHYSICAL: Physical;}\nmod card {use super::*;\n'
-    code += part(card, "use core::cell::Cell;", "use xp_core::book")
+    code += "\n".join(line for line in card.splitlines() if line.startswith(("use core::", "use crate::library::"))) + "\n"
     code += part(card, "// Initial probe", "    fn exists(")
     code += part(card, "    fn rmdir(", "    fn sleep_image_changed(")
     code += "}}\npub(in crate::app) use card::Card;"

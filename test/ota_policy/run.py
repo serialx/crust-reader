@@ -3,6 +3,7 @@
 import argparse
 import difflib
 import gzip
+import json
 from pathlib import Path
 import shutil
 import subprocess
@@ -49,3 +50,30 @@ else:
         print(''.join(difflib.unified_diff(expected.decode().splitlines(True), result.decode().splitlines(True)))[:16000])
         raise SystemExit('OTA oracle differs')
 print('OTA oracle:', result.count(b'CASE '), 'cases passed')
+
+# Compare release diagnostics and selection at the actual network facade,
+# including the point where the tag changes the filename to match.
+if not a.usb and not a.record:
+    legacy = ROOT / 'test/release_json_parser/legacy'
+    reference = a.build / 'legacy'
+    subprocess.run(cmd[:1] + ['-I'+str(legacy)] + cmd[1:] + [str(s) for s in sources] +
+                   [str(legacy/'ReleaseJsonParser.cpp'), str(a.archive), '-o', str(reference)], check=True)
+    tag = '2.1.0-crust.1'
+    match = dict(name=f'crust-{tag}-x3-x4.bin', size=96, browser_download_url='https://fw')
+    release = dict(tag_name=tag, assets=[match])
+    data = json.dumps(release)
+    documents = [data[:i] for i in range(len(data)+1)]
+    documents += [json.dumps(obj) for obj in (
+        {}, dict(assets=[match], tag_name=tag), [release]*10000,
+        dict(release, assets=[match]*10000 + [dict(match, size=17, browser_download_url='last')]),
+        dict(release, assets=[dict(match, name='x'*8192), match]))]
+    for value in (None, False, 0, -1, 'x'*48, 'x'*2048, {}, [], 'a\x00b'):
+        for key in ('name', 'size', 'browser_download_url'):
+            documents.append(json.dumps(dict(release, assets=[dict(match, **{key: value})])))
+        documents.extend([json.dumps(dict(release, tag_name=value)), json.dumps(dict(release, assets=value))])
+    payload = ('\n'.join(documents)+'\n').encode()
+    original, current = (subprocess.check_output([program, 'manifests'], input=payload)
+                         for program in (reference, exe))
+    if original != current or current.count(b'CASE ') != len(documents):
+        raise SystemExit('release selection or messages differ')
+    print('Release diagnostics:', len(documents), 'cases passed')

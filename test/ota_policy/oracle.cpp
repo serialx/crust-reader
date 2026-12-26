@@ -134,6 +134,21 @@ static void install(const std::string& fault, size_t chunk, int cut = -1) {
   dump("install-" + fault + "-" + std::to_string(chunk) + "-" + std::to_string(cut));
 }
 int main(int argc, char** argv) {
+  if (argc == 2 && std::string(argv[1]) == "manifests") {
+    std::string input;
+    int count = 0;
+    while (std::getline(std::cin, input)) {
+      oracle::reset();
+      oracle::manifest = input;
+      oracle::chunk = 1 + count % 127;
+      ReleaseFixture updater;
+      const auto result = updater.checkForUpdate();
+      oracle::record("result %d newer %d version %s size %zu", result, updater.isUpdateNewer(),
+                     updater.getLatestVersion().c_str(), updater.getOtaSize());
+      dump("manifest-" + std::to_string(count++));
+    }
+    return 0;
+  }
   if (argc == 3) {
     int cut = std::stoi(argv[2]);
     if (std::string(argv[1]) == "install-power") {

@@ -59,7 +59,7 @@ with traps.open('w') as out:
     names = {name for path in app.rglob('*.rs')
              for name in re.findall(r'\bfn (xp_(?:update|native_sleep)_\w+)\(', path.read_text())}
     # Home, notes and QR are linked through the application but never run here.
-    for folder in ('app/home_platform.rs', 'app/qr.rs', 'app/clippings/client.rs', 'notes/mod.rs'):
+    for folder in ('app/home_platform.rs', 'app/home_platform/cache.rs', 'app/qr.rs', 'app/clippings/client.rs', 'notes/mod.rs'):
         text = (app.parent / folder).read_text()
         names.update(re.findall(r'^    (?:safe )?fn (xp_(?:home|qr|clip|notes)_\w+)\(', text, re.M))
     for name in sorted(names):

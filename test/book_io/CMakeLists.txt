@@ -30,6 +30,7 @@ target_compile_options(BookOracle PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:-include;al
 target_link_libraries(BookOracle PRIVATE xp_ffi_host)
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME EpubSleepOwner COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/epub_legacy/sleep_owner.py)
 add_test(NAME EpubCachePath COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/epub_legacy/cache_path.py)
 add_test(NAME BookIoGolden COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/run.py --oracle $<TARGET_FILE:BookOracle>)
 add_test(NAME BookXtcOptionalSink COMMAND ${XP_FFI_CARGO} test --locked --offline

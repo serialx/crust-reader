@@ -39,7 +39,7 @@ impl XpEpubLeaves {
 }
 
 impl Resources {
-    pub(super) fn exists(&self, path: &Text) -> bool {
+    pub(in crate::app) fn exists(&self, path: &Text) -> bool {
         // SAFETY: the service consumes the borrowed, terminated paths before return.
         unsafe { (self.path_exists)(path.wire()) != 0 }
     }

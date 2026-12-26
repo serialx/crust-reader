@@ -19,32 +19,13 @@ pub mod scene {
         pub h: i16,
     }
 }
-mod abi {
-    pub struct Resources;
-    pub type BookKind = u8;
-    pub const BOOK_REFLOWABLE: u8 = 0;
-    pub const BOOK_XTC: u8 = 1;
-    #[repr(C)]
-    pub struct Text {
-        pub data: &'static [u8; 6],
-        pub len: usize,
-    }
-}
-mod resources {
-    pub struct Text;
-    impl Text {
-        pub fn wire(&self) -> super::abi::Text {
-            super::abi::Text {
-                data: b"/book\0",
-                len: 5,
-            }
-        }
-    }
-}
-mod home_platform;
+include!("fixture.rs");
+use app::home_platform;
 
 fn probe(rect: scene::Rect, paint: u8) {
-    let services = &abi::Resources;
+    let services = &abi::Resources {
+        path_exists: app::exists,
+    };
     let file = home_platform::open(services).expect("fixture file");
     let mut bytes = [0; 64];
     let ptr = file.as_ptr();
@@ -58,7 +39,7 @@ fn probe(rect: scene::Rect, paint: u8) {
         home_platform::close(services, file, paint);
         report(size, ok);
     }
-    if let Some(book) = home_platform::book(services, paint, &resources::Text) {
+    if let Some(book) = home_platform::book(services, paint, &resources::Text(b"/book\0")) {
         // SAFETY: the fixture allocated this book and takes ownership back once.
         unsafe { release_book(book.as_ptr()) };
     }

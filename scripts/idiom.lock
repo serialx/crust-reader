@@ -1724,7 +1724,7 @@
       "test/home_ui/app1/probe.rs": {"largest_block": 18, "reason": "Calls the recording C++ fixture with scoped file handles and output buffers.", "unsafe": 5, "unsafe_blocks": 5, "unsafe_lines": 6, "unsafe_statements": 2},
       "test/home_ui/app_owner/build.rs": {},
       "test/home_ui/app_owner/lib.rs": {"exports": 1, "extern_c_fns": 2, "raw_fields": 4, "test_lines": 4, "unsafe": 29, "unsafe_fn_types": 1, "unsafe_functions": 28},
-      "test/home_ui/library_entry.rs": {"fn_fields": 3, "raw_fields": 1, "unsafe": 3, "unsafe_fn_types": 3},
+      "test/home_ui/library_entry.rs": {"fn_fields": 2, "raw_fields": 1, "unsafe": 2, "unsafe_fn_types": 2},
       "test/home_ui/rust/cache.rs": {},
       "test/home_ui/rust/file.rs": {},
       "test/home_ui/rust/grid.rs": {},

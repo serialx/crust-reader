@@ -48,6 +48,10 @@ def archive(work, old, deps, faults):
     for name in ("library", "settings"):
         shutil.copytree(FFI / "src" / name, source / name)
         shutil.copy(FFI / "src" / (name + ".rs"), source)
+    # The copied app-test tree lives outside the repository. Keep its browser fixture.
+    browser = source / "settings/browser.rs"
+    fixture = "test/settings_store/browser.rs"
+    browser.write_text(browser.read_text().replace("../../../../../" + fixture, str(ROOT / fixture)))
     if old:
         for name in ("library", "library/builder", "settings/recent"):
             shutil.copy(OLD / (Path(name).name + ".rs.txt"), source / (name + ".rs"))

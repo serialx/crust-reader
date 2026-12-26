@@ -44,8 +44,14 @@ def reader():
         definition(xtc, 'void status(StatusLayout*'), definition(xtc, 'void chapters('),
     ]
     for name in ['selection_layout', 'popup_open', 'popup_close', 'popup_active', 'popup_show',
-                 'popup_dismiss', 'popup_input']:
+                 'popup_dismiss']:
         parts.append(function(name, native_leaf(epub, name)))
+    # INPUT2 samples edges only when contact left an active popup unconsumed.
+    # Use the same two-call adapter as the popup resource oracle.
+    popup = (ROOT / 'test/reader_lifecycle/popup_resource_oracle.cpp').read_text()
+    parts.append(function('contactLeaf', native_leaf(epub, 'popup_input')))
+    parts.append(definition(popup, 'static void inputLeaf('))
+    parts.append(function('popup_input', 'inputLeaf'))
     for name, signature in [('createFilePopup', 'OptionPopup* widget) { new'),
                             ('destroyFilePopup', 'OptionPopup* widget) { std::destroy_at'),
                             ('showFilePopup', 'OptionPopup* widget, const char* subject'),

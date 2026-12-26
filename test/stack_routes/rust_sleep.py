@@ -69,7 +69,7 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
     file(remove, "path_remove")
     exists = one("card::Card as xp_ffi::app::sleep_art::artwork::Storage>::exists")
     resources = "rustAppResources(GfxRenderer&, MappedInputManager&)::resources"
-    bind(exists, ptr(resources, 48), "XpAppResources.path_exists", 48)
+    bind(exists, ptr(resources, 24), "XpAppResources.path_exists", 24)
 
     # Several native files have identically named private read thunks. Only
     # the PNG instance tails to the decoder's readFile implementation.

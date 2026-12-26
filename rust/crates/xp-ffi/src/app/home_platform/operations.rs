@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 /// A failed open still owns a file. Do not seek, read or query its size.
+#[allow(dead_code)]
 pub(super) trait Index {
     fn is_open(&mut self) -> bool;
     fn size(&mut self) -> u64;

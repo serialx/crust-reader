@@ -135,8 +135,8 @@ impl<'a> Reader<'a> {
 }
 impl Read for Reader<'_> {
     fn read(&mut self, at: u32, out: &mut [u8]) -> bool {
-        let ok =
-            unsafe { (self.services.library_row)(self.file, at, out.as_mut_ptr(), out.len()) != 0 };
+        // SAFETY: the index lends its open file for the lifetime of this Reader.
+        let ok = unsafe { super::home_platform::row(self.services, self.file, at, out) };
         *self.failed |= !ok;
         ok
     }

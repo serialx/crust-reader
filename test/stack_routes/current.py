@@ -288,7 +288,7 @@ def qualify(spec, functions, blocks, att, work, proof):
     snapshot = one("rustAppResources(", "::{lambda(XpAppTheme*, XpUiUtilityFacts*)")
     facts = one("sampleUtilityFacts(")
     table, = [line for line in symbols if line.endswith(" rustAppResources(GfxRenderer&, MappedInputManager&)::resources")]
-    slot = int(table.split()[0], 16) + 56
+    slot = int(table.split()[0], 16) + 32
     assert _elf_words(image, slot, 1) == [int(functions[snapshot]["address"], 16)]
     bind(sample, snapshot, "rust/crates/xp-ffi/src/app/resources.rs:285 and src/activities/RustAppResources.cpp:225")
     proof["utility snapshot"] = dict(slot=hex(slot), target=snapshot)

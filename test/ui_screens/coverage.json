@@ -1307,6 +1307,9 @@
       "paths": [
         "rust/crates/xp-ffi/src/app/epub/book_owner.rs",
         "rust/crates/xp-ffi/src/app/home_books.rs",
+        "rust/crates/xp-ffi/src/app/home_library.rs",
+        "rust/crates/xp-ffi/src/app/home_platform.rs",
+        "rust/crates/xp-ffi/src/app/home_platform/operations.rs",
         "rust/crates/xp-ffi/src/app/startup/splash.rs",
         "rust/crates/xp-ffi/src/png.rs",
         "src/components/BootSplashPresentation.cpp",

@@ -4,6 +4,8 @@
 extern GfxRenderer renderer;
 #endif
 
+// Legacy facades survive only in the native host oracles.
+#ifndef ARDUINO
 #include "components/RustInputSnapshot.h"
 
 RustActivityAdapter::RustActivityAdapter(const char* name, GfxRenderer& renderer, MappedInputManager& input)
@@ -186,6 +188,8 @@ bool RustActivityAdapter::consumeRejectedInput() {
 void RustActivityAdapter::cancelRejectedInput(const XpUiInput& input) {
   if (input.released & XP_UI_BACK) applyRustEffect(XpUiEffect{0, XP_UI_CANCEL, 0, {0, 0}});
 }
+
+#endif  // !ARDUINO
 
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 extern "C" const PresentationSource* xp_native_recorded_source() { return renderer.presentationSource(); }

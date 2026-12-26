@@ -361,6 +361,7 @@ typedef struct {
   void (*recent_update)(const XpAppBook* book);
 #endif
   uint32_t (*opds_count)(void);
+#ifdef XP_APP_TEST
   // Null lends uninitialized XTC storage and static XpHomeXtcLeaves. Pass it back after Rust drops the owner.
   void* (*xtc_storage)(void* release, void** owner, const void** leaves);
   void* (*library_open)(void);
@@ -368,8 +369,11 @@ typedef struct {
   uint64_t (*library_count)(void* library, uint8_t* header);
   uint8_t (*library_row)(void* library, uint32_t offset, uint8_t* bytes, size_t length);
   void (*library_close)(void* library, uint8_t rejection);
+#endif
   const XpLibraryServices* (*library_rebuild)(void* storage, uint8_t** dirty, const XpLibraryStats* summary);
+#ifdef XP_APP_TEST
   void* (*book_open)(XpAppBookKind kind, XpAppText path);
+#endif
   // Borrowed until the next book operation. The flag selects the PSRAM text-cover check.
   XpAppText (*book_cache)(void* book, uint8_t* check_companion);
   void (*book_close)(void* book);
@@ -400,9 +404,9 @@ typedef struct {
   size_t (*region_size)(XpUiRect rect);
   uint8_t (*region_read)(XpUiRect rect, uint8_t* data, size_t capacity);
   uint8_t (*region_write)(XpUiRect rect, const uint8_t* data, size_t capacity);
+#ifdef XP_APP_TEST
   void (*rounded_mask)(XpUiRect rect, uint8_t radius, uint8_t paint);
   void (*polygon_draw)(const XpAppPoint* points, uint8_t count, uint8_t paint);
-#ifdef XP_APP_TEST
 #include "../../../../test/ui_runtime/scene_paint_oracle.inc"
 #endif
   void (*refresh)(uint8_t refresh);
@@ -550,9 +554,9 @@ static_assert(sizeof(XpAppCompatibility) == 3 * sizeof(void*));
 #ifdef XP_APP_TEST
 static_assert(sizeof(XpAppResources) == 36 * sizeof(void*));
 #elif FREEINK_BAND_ONLY
-static_assert(sizeof(XpAppResources) == 30 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 22 * sizeof(void*));
 #else
-static_assert(sizeof(XpAppResources) == 32 * sizeof(void*));
+static_assert(sizeof(XpAppResources) == 24 * sizeof(void*));
 #endif
 static_assert(sizeof(XpHalRawInput) == 12);
 static_assert(offsetof(XpHalRawInput, auxiliary) == 1);

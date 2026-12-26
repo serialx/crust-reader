@@ -913,27 +913,9 @@ impl PaintContext<'_> {
                 this.state.buffer_stored = stored;
                 this.state.cover_rendered = stored;
             }
-            Resource::MaskCorners => unsafe { (this.services.rounded_mask)(rect, 18, 2) },
+            Resource::MaskCorners => super::home_platform::mask(this.services, rect),
             Resource::Ribbon => {
-                let (x, y, w, h) = (
-                    i32::from(rect.x),
-                    i32::from(rect.y),
-                    i32::from(rect.w),
-                    i32::from(rect.h),
-                );
-                let points = [
-                    abi::Point { x, y },
-                    abi::Point { x: x + w, y },
-                    abi::Point { x: x + w, y: y + h },
-                    abi::Point {
-                        x: x + w / 2,
-                        y: y + h - h / 3,
-                    },
-                    abi::Point { x, y: y + h },
-                ];
-                unsafe {
-                    (this.services.polygon_draw)(points.as_ptr(), 5, u8::from(command.paint == 1))
-                };
+                super::home_platform::draw_ribbon(this.services, rect, command.paint)
             }
             Resource::Placeholder => super::icons::placeholder(rect),
             Resource::CoverIcon => unsafe { (this.services.icon_draw)(6, rect) },

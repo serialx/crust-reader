@@ -83,11 +83,7 @@ impl Xtc {
         let mut owner = ptr::null_mut();
         let mut leaves = ptr::null();
         unsafe {
-            let parser = NonNull::new((services.xtc_storage)(
-                ptr::null_mut(),
-                &mut owner,
-                &mut leaves,
-            ))?;
+            let parser = super::home_platform::parser(services, &mut owner, &mut leaves)?;
             let leaves = &*leaves.cast::<HomeXtcLeaves>();
             let owner = owner.cast();
             xtc_owner::xp_xtc_owner_init(owner, parser.as_ptr(), leaves.parser);
@@ -148,7 +144,7 @@ impl Drop for Xtc {
     fn drop(&mut self) {
         unsafe {
             xtc_owner::xp_xtc_owner_drop(self.owner);
-            (self.services.xtc_storage)(self.parser.as_ptr(), ptr::null_mut(), ptr::null_mut());
+            super::home_platform::release_parser(self.services, self.parser);
         }
     }
 }
@@ -173,7 +169,7 @@ impl<'a> Book<'a> {
             kind,
             xtc: None,
             cover: HomeCover::default(),
-            object: NonNull::new(unsafe { (services.book_open)(kind, path.wire()) })?,
+            object: super::home_platform::book(services, kind, path)?,
             services,
         })
     }

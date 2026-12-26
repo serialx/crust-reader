@@ -17,7 +17,6 @@ struct XpFilesPhysical {
   void (*destroy)(OptionPopup*);
   void (*show)(OptionPopup*, const char*, const char* const*, int, int*);
   XpFilesGesture (*gesture)();
-  void (*layout)(XpUiFileLayout*, bool*, bool*);
   void (*map)(const char**);
   uint8_t (*icon)(const char*, int16_t*);
 #if !FREEINK_BAND_ONLY || FREEINK_DEVICE_X3

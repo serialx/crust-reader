@@ -109,7 +109,7 @@ import xp_mode_scene_error # Synchronous scene diagnostic.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
 import XP_VIEWER_PHYSICAL # Buffered drawing, measured gray levels and long-press input. No Rust targets.
-import XP_FILES_PHYSICAL # Directory error, rmdir, gesture and popup widget state, icon and layout facts. No Rust targets.
+import XP_FILES_PHYSICAL # Directory error, rmdir, gesture and popup widget state, icons and physical label mapping. No Rust targets.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Rust targets.
 import XP_SERVER_LEN # One length word shared with native Home readers. No callback.
@@ -347,6 +347,7 @@ import xp_native_bitmap_write # Write converted BMP bytes through HalFile.
 import xp_native_menu_forget # Drop the menu source before its command arena is reused or freed.
 import XP_BOOT_VERSION # Static firmware version.
 import XP_BOOT_PRODUCT # Static product name.
+import xp_files_area # Current content area, margins and file visibility options by value.
 import xp_reader_view # Installed scalar metrics and screen size by value. No retained pointers.
 import xp_reader_rect # Current safe area or header bounds under the render lock.
 import xp_reader_insets # Oriented display margins by value.

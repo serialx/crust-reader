@@ -10,7 +10,7 @@ const UI_12: i32 = 1831230762;
 fn scale() -> (i32, i32) {
     (UI_10, UI_12)
 }
-use xp_ui::{boot::view, dictionary::selection, koreader, scene::Rect};
+use xp_ui::{boot::view, dictionary::selection, home::file_view, koreader, scene::Rect};
 
 #[repr(C)]
 struct View {
@@ -44,6 +44,15 @@ struct Insets {
     left: i16,
 }
 
+#[repr(C)]
+struct FileArea {
+    safe: Rect,
+    hints: i16,
+    side: i16,
+    icons: bool,
+    extensions: bool,
+}
+
 // SAFETY: Each leaf returns values under the caller's render lock. No geometry
 // or pointer is kept between calls.
 unsafe extern "C" {
@@ -51,6 +60,7 @@ unsafe extern "C" {
     safe fn xp_reader_rect(header: bool) -> Rect;
     safe fn xp_reader_insets() -> Insets;
     safe fn xp_panel_has_touch() -> bool;
+    safe fn xp_files_area() -> FileArea;
 }
 
 pub(super) fn boot() -> view::Layout {
@@ -149,4 +159,14 @@ pub(super) fn manual(out: Option<&mut koreader::Layout>, body: i32, sync: bool) 
     layout.space_md = tokens.space_md;
     layout.space_lg = tokens.space_lg;
     layout.touch = u8::from(xp_panel_has_touch());
+}
+
+#[inline(always)]
+pub(super) fn files(layout: &mut file_view::Layout) -> (bool, bool) {
+    let area = xp_files_area();
+    layout.theme.safe = area.safe;
+    layout.theme.help_font = SMALL;
+    layout.hints_height = area.hints;
+    layout.side_padding = area.side;
+    (area.icons, area.extensions)
 }

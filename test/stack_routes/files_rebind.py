@@ -118,9 +118,9 @@ def rebind_files(chain, label, one, bind, proof, delivery):
         sample = "<" + PAINT + "Fonts>::sample"
         path.append(sample)
         if kind == "theme-safe-area":
-            layout = one("XP_FILES_PHYSICAL::{lambda(XpUiFileLayout")
-            bind(sample, layout, "src/activities/home/FilesPhysical.cpp: XP_FILES_PHYSICAL.layout")
-            path += [layout, one("UITheme::getContentArea(")]
+            # The row sampler now calls this leaf directly. Keep the same
+            # path to the physical bezel, without an indirect-edge binding.
+            path += ["xp_files_area", one("UITheme::getContentArea(")]
         else:
             path += ["<xp_ffi::app::epub::children::physical::Physical>::sample_theme",
                      "<xp_ui::reader_chrome::runtime::ThemeFacts>::compose" if kind == "theme-compose"

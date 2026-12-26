@@ -1,0 +1,4 @@
+# Preserve the recorded kit, including its CRLF tables and two original scripts.
+inputs/*.tsv -text whitespace=cr-at-eol
+clock/net.py -whitespace
+pair39.py -whitespace

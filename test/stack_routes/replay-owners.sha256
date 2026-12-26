@@ -35,7 +35,7 @@ ae0e3c523b065ab7422296683c1c92a57c1041b1ef4f9f74fb04df98ea133d2c  rust/crates/xp
 cc03294bb14adc55b21a3a7a6519720bbeb1ff60fb619ea994852ec88a07e960  rust/crates/xp-ffi/src/app/viewer/mod.rs
 9d9ad8f006a2d415d4a750ff8a73aa9541ef5feacf46ef8e94ad2236aaa39602  rust/crates/xp-ffi/src/app/wifi.rs
 f40d7c1d1f20c8dae1e9c923753502ef6cd89c4c65d8321128d72b957c0e8243  rust/crates/xp-ffi/src/plugin.rs
-260e7f7b6b37278d923b31cdec466c9387ec585e2edb61499927fc224ccc03c9  rust/crates/xp-ffi/src/plugin/drain.rs
+b673d8c35e5e23b524594b477c424d20315a8155e9c98ad4c99053bbc76e4cf4  rust/crates/xp-ffi/src/plugin/drain.rs
 97927197aa1c90847a2a608f2ed029a6fa50cb8fa60a1bb94373745c02caa019  rust/crates/xp-ffi/src/plugin/drain/io.rs
 150ffa8db1a50e1e77878e1a78d220e61f838358cc18d469468ad96500ee529f  rust/crates/xp-ffi/src/plugin/delivery.rs
 0890f704718511ab0503d45f0879c0e0b5bc99b90f2deee0adc45269d719ce6c  rust/crates/xp-ffi/src/plugin/bytes.rs

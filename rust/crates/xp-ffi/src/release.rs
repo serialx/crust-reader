@@ -1,6 +1,9 @@
 //! JsonSax callbacks. The SDK can report mismatched delimiters, including
 //! closing an asset with an array. Keep the two wrapping depths independent.
-use core::{mem, slice};
+use core::{
+    ffi::{c_char, c_ulong, CStr},
+    mem, ptr, slice,
+};
 
 #[repr(u8)]
 #[derive(Default)]
@@ -92,10 +95,19 @@ pub unsafe extern "C" fn xp_release_string(f: &mut Fields, p: *const u8, n: usiz
         _ => {}
     }
 }
+extern "C" {
+    fn strtoul(s: *const c_char, end: *mut *mut c_char, base: i32) -> c_ulong;
+}
+fn size_value(token: &CStr) -> usize {
+    // SAFETY: the SDK token is NUL-terminated. No end pointer is requested.
+    unsafe { strtoul(token.as_ptr(), ptr::null_mut(), 10) as usize }
+}
+
 #[no_mangle]
-pub extern "C" fn xp_release_number(f: &mut Fields, size: usize) {
+pub unsafe extern "C" fn xp_release_number(f: &mut Fields, p: *const c_char, _len: usize) {
     if matches!(mem::take(&mut f.key), Key::Size) && f.position == Asset && f.asset_depth == 1 {
-        f.candidate_size = size;
+        // SAFETY: StreamingJsonParser::handleNumber appends NUL before calling.
+        f.candidate_size = size_value(unsafe { CStr::from_ptr(p) });
     }
 }
 #[no_mangle]

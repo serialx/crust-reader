@@ -236,6 +236,11 @@ const OpdsTokens tokens{secret, "refresh", "endpoint"};
 const OpdsTokens removed{};
 string_view result(bool ok) { return ok ? "1" : "0"; }
 
+#ifdef STORE_LIVE
+string_view execute(string_view op);
+#include "Joint.h"
+#endif
+
 string_view execute(string_view op) {
   if (store == "secret" && op == "get") {
     uint8_t data[32];
@@ -245,6 +250,7 @@ string_view execute(string_view op) {
     return result(ok);
   }
 #ifdef STORE_LIVE
+  if (op == "blocked") return blocked();
   if (op == "ensure" && store == "device") return oracle_probe(StoreProbe::EnsureIdentity) == 1 ? "1" : "memory";
   if ((op == "reload" && store == "opds") || (op == "load" && store == "device")) {
     auto status = oracle_probe(op == "reload" ? StoreProbe::VisitServers : StoreProbe::LoadIdentity);
@@ -355,6 +361,9 @@ void scenario(const string& line) {
   std::istringstream input(line);
   string board, primary, backup, op;
   if (!(input >> board >> store >> primary >> backup >> op)) std::exit(2);
+#ifdef STORE_LIVE
+  if (store == "joint") return joint(input, primary, backup, op);
+#endif
   store_test::hasHome = board == "touch";
   if (board == "plugin")
     card::files["/plugins/fixture/plugin.js"] = "";

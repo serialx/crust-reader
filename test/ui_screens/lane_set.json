@@ -38,7 +38,8 @@
     "update/": "bf02ad74ed5bbae9",
     "wake/": "6feabca8a02fa16f",
     "warm/": "ee9af32a79ffce11",
-    "web/": "3bcb5e50289988ee"
+    "web/": "3bcb5e50289988ee",
+    "service/": "f7758c5e42a74e6c"
   },
   "cases": {
     "web/x3-settings-held3": 709,

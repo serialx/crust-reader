@@ -38,5 +38,18 @@
   "opds/x3-o0-d0-book": "Require two Details and three Confirm refreshes for a real book.",
   "opds/x3-o0-d0-cancel": "Check cancellation during a streamed download.",
   "opds/x4-o0-d0-book": "Check the real download counts on X4.",
-  "web/x3-transfer-abort-chunk": "Check chunked refusal, absent output and interrupted upload cleanup."
+  "web/x3-transfer-abort-chunk": "Check chunked refusal, absent output and interrupted upload cleanup.",
+  "service/x3-o0-d0-reader": "Turn an XTC page and deliver the session at sleep.",
+  "service/x3-o0-d0-offline": "Keep reader events without a saved network.",
+  "service/x3-o0-d0-budget": "Renew a token and exhaust the four sleep operations.",
+  "service/x3-o0-d0-download": "Reject a redirect and preserve the previous file.",
+  "service/x3-o0-d0-replace": "Stream a book to replace an existing file.",
+  "service/x3-o0-d0-cut": "Preserve a file on an incomplete response.",
+  "service/x3-o0-d0-error": "Retain a rejected event and continue with another plugin.",
+  "service/x3-o0-d0-timeout": "Leave the request queued when the guest cannot connect.",
+  "service/x3-o0-d0-catalog": "Browse a catalog, download a book and save its metadata.",
+  "service/x3-o0-d0-password": "Mint a catalog token from synthetic configuration and download a book.",
+  "service/x3-o0-d0-login": "Obtain a device code, poll and browse a bundle catalog.",
+  "service/x3-o0-d0-lists": "Fetch a list index and follow its server-relative catalog URL.",
+  "service/x3-o0-d0-jobs": "Fill the web queue, claim a job and report failure."
 }

@@ -43,7 +43,7 @@ Reading = namedtuple('Reading', 'marks peaks')
 NETWORK = ('wf-', 'settings-tap', 'prompt', 'wifi', 'fixture-wifi', 'transfer', 'calibre',
            'hotspot', 'ota', 'font-download', 'plugins', 'plugin-', 'opds', 'koreader',
            'reader-sync', 'clock')
-NETWORK_FAMILIES = ('web', 'opds', 'clock', 'plugin', 'complete')
+NETWORK_FAMILIES = ('web', 'opds', 'clock', 'plugin', 'complete', 'service')
 
 
 def is_network(case):

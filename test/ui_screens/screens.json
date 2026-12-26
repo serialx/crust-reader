@@ -1029,6 +1029,35 @@
       ]
     },
     {
+      "id": "plugin-locations",
+      "fixture": "plugin-locations",
+      "machines": [
+        "x3"
+      ],
+      "rotates": false,
+      "settings": {
+        "pluginsEnabled": 1
+      },
+      "screens": [
+        {
+          "id": "plugin-roots",
+          "activity": "PluginCatalog",
+          "steps": [
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "plugin-root-next",
+          "activity": "PluginCatalog",
+          "steps": [
+            "press:down"
+          ]
+        }
+      ]
+    },
+    {
       "id": "plugins",
       "fixture": "empty",
       "rotates": false,

@@ -97,10 +97,16 @@ impl BitmapSource {
         if index >= self.glyph_count as usize {
             return None;
         }
-        let g = unsafe { font.decode(glyph) };
-        let len = (u32::from(g.width) * u32::from(g.height) * (if font.is2_bit { 2 } else { 1 }))
-            .div_ceil(8);
+        let metrics = || {
+            // SAFETY: generation and the exact record bounds were checked above.
+            let g = unsafe { font.decode(glyph) };
+            let len =
+                (u32::from(g.width) * u32::from(g.height) * (if font.is2_bit { 2 } else { 1 }))
+                    .div_ceil(8);
+            (g, len)
+        };
         if font.groups.is_null() || font.group_count == 0 {
+            let (g, len) = metrics();
             let end = g.data_offset.checked_add(len)?;
             if end > self.bitmap_len || font.bitmap.is_null() {
                 return None;
@@ -129,6 +135,11 @@ impl BitmapSource {
             {
                 return None;
             }
+            let len = if font.compact {
+                e.aligned_offset
+            } else {
+                metrics().1
+            };
             return Some(Bitmap {
                 data: unsafe { slot.buffer.add(e.buffer_offset as usize) },
                 len,

@@ -20,6 +20,7 @@ def between(text, start, end):
 def sources(out):
     shutil.copy(FFI/"app/stable_owner.rs", out)
     shutil.copy(FFI/"placement.rs", out)
+    shutil.copy(RUST/"crates/xp-core/src/font/stream.rs", out)
     status = (FFI / "app/status_glyphs.rs").read_text()
     (out / "status_glyphs.rs").write_text(status + """
 impl Alphabet {
@@ -54,20 +55,24 @@ def compile_host(out, workspace=RUST, alias=False):
         env["CARGO_TARGET_DIR"] = str(out / "mutated-target")
         # Change only the cloned probe. The last pair has equal pixels and
         # geometry but must keep distinct addresses in retained storage.
+        stream = out/"stream.rs"
+        original = stream.read_text()
+        assert original.count("return false;") == 1
+        stream.write_text(original.replace("return false;", "return true;", 1))
         path = out/"main.rs"
         src = path.read_text()
-        anchor = "let after = FontData {"
+        anchor = "let new_planes = BuiltinPlanes {"
         assert src.count(anchor) == 1
         path.write_text(src.replace(anchor, """
         let f = unsafe { Font::new(face) };
         let a = f.glyph_index(indices[indices.len()-1]).unwrap();
         let b = f.glyph_index(indices[indices.len()-2]).unwrap();
-        records[a].data_offset = records[b].data_offset;
+        offsets[a] = offsets[b];
         """ + anchor))
     cmd = ["cargo", "build", "--locked", "--lib", "-p", "xp-ui", "--features",
            "xp-core/chapter-test", "--message-format=json"]
     data = subprocess.check_output(cmd, cwd=workspace, env=env, text=True)
-    args = ["rustc", "--edition=2021", "--test", "-Copt-level=1", "-Adead_code", "-Aunused_imports"]
+    args = ["rustc", "--edition=2021", "--test", "-Copt-level=1", "-Coverflow-checks=yes", "-Adead_code", "-Aunused_imports"]
     for line in data.splitlines():
         item = json.loads(line)
         if item["reason"] == "compiler-artifact" and item["target"]["name"] in ("xp_ui", "xp_core"):

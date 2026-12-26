@@ -9,6 +9,7 @@ pub mod loaded;
 pub mod pressure;
 pub mod raw;
 pub mod runtime;
+mod stream;
 
 use raw::{Advance, BmpInterval, FontData, Glyph, Interval, KernClass};
 
@@ -177,7 +178,7 @@ impl<'a> Font<'a> {
     #[optimize(speed)]
     pub fn glyph_with_pointer(&self, cp: u32) -> (GlyphResult, *const core::ffi::c_void) {
         if let Some(index) = self.glyph_index(cp) {
-            let ptr = unsafe { self.data.record(index) };
+            let ptr = self.data.record(index);
             return (GlyphResult::Resident(unsafe { self.data.decode(ptr) }), ptr);
         }
         if self.data.glyph_miss_handler.is_some() {

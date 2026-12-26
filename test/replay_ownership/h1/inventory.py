@@ -175,7 +175,7 @@ EXTRA = {
     ),
     "app/epub/children/displayed.rs": (
         r"^.*replay: xp_reader_list_replay,|fn xp_reader_list_replay\(|list_rows\((?=request|&mut)|current_source\(\) != |status: self\.status,",
-        r"layered::(?:prepare|replay|reproduce)\(|xp_native_source_publish\(|sleep_copy::described\(|xp_native_library_header\((?=\s*c,)",
+        r"layered::(?:prepare|replay|reproduce)\(|xp_native_source_publish\(|sleep_copy::described\(|leaves::header\(",
         r"replay_percent\(|(?:files|library)::replay_label\(|reader_label\((?=labels)|valid: Some\(\w+\)|resource: Some\(\w+\)",
     ),
     "app/epub/children/menu_underlay.rs": (r"\bshown\.retain\(|displayed::prepare\(|delivery\.(?:deliver|record)\(",),

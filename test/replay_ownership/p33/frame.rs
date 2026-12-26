@@ -332,6 +332,17 @@ mod app {
             }
         }
     }
+    pub mod library_list {
+        pub mod session {
+            #[derive(Default)]
+            pub struct Control { pub rect: crate::scene::Rect, pub action: u8 }
+            pub struct HeaderHits {
+                pub controls: [Control; 3],
+                pub count: u8,
+                pub scratch: std::mem::MaybeUninit<[usize;516]>,
+            }
+        }
+    }
     pub mod stable_owner {
         pub unsafe fn allocate<T>(initialize: impl FnOnce(*mut T)) -> Option<Box<T>> {
             let at = std::alloc::alloc(std::alloc::Layout::new::<T>()).cast::<T>();
@@ -696,7 +707,8 @@ mod native {
         facts.trailing_width = 30;
         facts.touch = true;
     }
-    pub fn xp_native_header_actions(back: Rect, search: Rect) {
+    pub fn xp_native_header_actions(back: Rect, search: Rect, refresh: Rect, library: bool, record: bool) {
+        assert_eq!((refresh.w, library, record), (0,false,false));
         assert!(back.w > 0 && search.w == 0);
     }
 }

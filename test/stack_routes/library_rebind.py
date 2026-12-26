@@ -80,9 +80,19 @@ def rebind_library(routes, one, bind, proof, library_open, blocks):
                 path = present + ["<" + PAINT + "Target>::prepare"]
                 if kind.startswith("header"):
                     j = next(i for i,n in enumerate(chain) if n.startswith("LibraryListActivity::paintHeader("))
-                    tail = chain[j+1:]
-                    if not any(n.startswith("paintUiHeader(") for n in blocks):
-                        tail = [n for n in tail if not n.startswith("paintUiHeader(")]
+                    # The Rust header paints each label after the controls.
+                    # Charge the wrapped SD path and the ordinary glyph error path.
+                    text = "xp_ffi::app::text_paint::"
+                    run = "<xp_ffi::text_run::Run>::"
+                    fit = "<xp_ffi::app::text_fit::Fit>::"
+                    tail = [text + "paint", text + "draw"]
+                    if "xp_native_width" in chain[j:]:
+                        tail += [fit + "wrap", fit + "truncate", fit + "measure", run + "width_styled"]
+                        tail += chain[chain.index("xp_native_width", j)+1:]
+                    elif "xp_native_draw_pixels" in chain[j:]:
+                        tail += [run + "paint_styled"] + chain[chain.index("xp_native_draw_pixels", j)+1:]
+                    else:
+                        tail = ["xp_native_header_actions"]
                     chain[:] = path + PREPARE + HEADER + tail
                 else:
                     chain[:] = path + files(kind)[7:]

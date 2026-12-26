@@ -77,8 +77,14 @@ fn check_cut() {
 
 fn main() {
     check_cut();
+    compare(&["passive"], 960);
+    compare(&["rust-family", "792"], 512);
+    compare(&["rust-family", "800"], 512);
+}
+
+fn compare(args: &[&str], expected: usize) {
     let mut child = Command::new(std::env::args_os().nth(1).unwrap())
-        .arg("passive")
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
@@ -96,6 +102,15 @@ fn main() {
             .map(|s| s.parse().unwrap())
             .collect();
         let bounds = |y, w, h| Rect { x: 0, y, w, h };
+        let physical: Vec<i16> = lines
+            .next()
+            .unwrap()
+            .unwrap()
+            .split_whitespace()
+            .map(|s| s.parse().unwrap())
+            .collect();
+        let mask = physical[1];
+        let publish = physical[2] != 0;
         let m = Measured {
             rect: bounds(v[7], v[8], v[9]),
             left: v[10],
@@ -110,7 +125,9 @@ fn main() {
             trailing_width: v[24],
             label_line: v[25],
             show_percent: v[26] != 0,
-            touch: lines.next().unwrap().unwrap() == "1",
+            touch: physical[0] != 0,
+            screen: bounds(0, physical[3], physical[4]),
+            min_touch: physical[5],
             ..Default::default()
         };
         let c = Content {
@@ -118,7 +135,9 @@ fn main() {
             title: v[1] != 0,
             trailing: v[2] != 0,
             search: v[3] != 0,
-            back: true,
+            back: mask & 1 != 0,
+            library: mask >= 0,
+            refresh: mask >= 0 && mask & 4 != 0,
             clock: v[6] != 0,
         };
         let mut plan = Layout::default();
@@ -145,10 +164,30 @@ fn main() {
         };
         shape(&mut out, plan.panel);
         shape(&mut out, plan.rule);
-        writeln!(out, "4 {} {}", rect(plan.back), rect(plan.search)).unwrap();
+        writeln!(
+            out,
+            "4 {} {} {}",
+            rect(plan.back),
+            rect(plan.search),
+            rect(plan.refresh)
+        )
+        .unwrap();
         label(&mut out, plan.trailing, 6);
         label(&mut out, plan.title, 5);
-        plan.battery(v[4] as u16, v[5] != 0, |cmd| shape(&mut out, cmd));
+        if let Some(bolt) =
+            plan.battery(v[4] as u16, v[5] != 0, publish, |cmd| shape(&mut out, cmd))
+        {
+            for (row, bits) in header::BOLT.iter().enumerate() {
+                for col in 0..5 {
+                    if bits & (128 >> col) != 0 {
+                        writeln!(out, "2 {} {} 1 1", bolt.x + col, bolt.y + row as i16).unwrap()
+                    }
+                }
+            }
+        }
+        if publish {
+            plan.hits(&m, |id, r| writeln!(out, "9 {} {}", rect(r), id).unwrap());
+        }
         label(&mut out, plan.level, 7);
         label(&mut out, plan.clock, 8);
         writeln!(out, "0").unwrap();
@@ -156,6 +195,6 @@ fn main() {
         count += 1;
     }
     assert!(child.wait().unwrap().success());
-    assert_eq!(count, 960);
-    println!("{count} passive header pictures matched");
+    assert_eq!(count, expected);
+    println!("{count} header pictures and controls matched");
 }

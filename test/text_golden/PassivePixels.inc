@@ -1,11 +1,65 @@
 // Compare the passive Rust layout with the frozen SDK painter, on the same
 // physical target. The test driver supplies recording operations on stdin.
+#include "components/icons/listIcons.h"
 #include "components/icons/search32.h"
 
 static GfxRenderer* passiveDisplay;
 #define renderer (*passiveDisplay)
 #include "passive_metrics.inc"
 #undef renderer
+
+template <typename Hit>
+static void replayHeader(GfxRenderer& gfx, fui::GfxRendererTarget& target, int kind, XpUiRect box, XpUiRect clip,
+                         const HeaderSample& sample, const char* title, const char* trailing, bool search, int library,
+                         bool publish, Hit hit) {
+  passiveDisplay = &gfx;
+  const auto& tokens = fixtureHeaderTokens();
+  char level[8];
+  snprintf(level, sizeof(level), "%u%%", unsigned(sample.percentage));
+  HeaderMeasures a{box};
+  xp_native_header_measure(&a, title, trailing, level, sample.clock, false, clip);
+  printf("passive %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", kind,
+         title != nullptr, trailing != nullptr, search, sample.percentage, sample.charging, *sample.clock != 0, box.y,
+         box.w, box.h, a.left, a.right, a.corner, a.offset, a.drop, a.line, a.titleInk.y, a.titleInk.h, a.clockInk.y,
+         a.clockInk.w, a.clockInk.h, a.percentInk.y, a.percentInk.w, a.percentInk.h, a.trailingWidth, a.labelLine,
+         a.showPercent);
+  printf("%d %d %d %d %d %d\n", a.touch, library, publish, a.screen.w, a.screen.h, a.minTouch);
+  fflush(stdout);
+
+  for (;;) {
+    int op;
+    assert(scanf("%d", &op) == 1);
+    if (!op) break;
+    int x, y, b, h;
+    assert(scanf("%d%d%d%d", &x, &y, &b, &h) == 4);
+    if (op == 1)
+      gfx.fillRect(x, y, b, h);
+    else if (op == 2)
+      gfx.fillRect(x, y, b, h, false);
+    else if (op == 3)
+      gfx.drawRect(x, y, b, h);
+    else if (op == 4) {
+      int u, v, r, s;
+      assert(scanf("%d%d%d%d", &u, &v, &r, &s) == 4);
+      int left, top, w, height;
+      assert(scanf("%d%d%d%d", &left, &top, &w, &height) == 4);
+      xp_native_header_actions({int16_t(x), int16_t(y), int16_t(b), int16_t(h)},
+                               {int16_t(u), int16_t(v), int16_t(r), int16_t(s)},
+                               {int16_t(left), int16_t(top), int16_t(w), int16_t(height)}, library >= 0, publish);
+    } else if (op == 9) {
+      int id;
+      assert(scanf("%d", &id) == 1);
+      hit(id, XpUiRect{int16_t(x), int16_t(y), int16_t(b), int16_t(h)});
+    } else {
+      const char* labels[] = {title, trailing, level, sample.clock};
+      auto style = op == 5 ? tokens.titleText : tokens.smallText;
+      int align;
+      assert(scanf("%d", &align) == 1);
+      style.align = static_cast<fui::TextAlign>(align);
+      target.text({int16_t(x), int16_t(y), int16_t(b), int16_t(h)}, labels[op - 5], style);
+    }
+  }
+}
 
 static void passivePanel(int width, int height) {
   HalDisplay panel;
@@ -54,8 +108,6 @@ static void passivePanel(int width, int height) {
           if (k % 5 == 0) sample.clock[0] = 0;
           SETTINGS.hideBatteryPercentage = k % 3 ? CrossPointSettings::HIDE_BATTERY_PERCENTAGE::SHOW
                                                  : CrossPointSettings::HIDE_BATTERY_PERCENTAGE::HIDE_ALWAYS;
-          char level[8];
-          snprintf(level, sizeof(level), "%u%%", unsigned(sample.percentage));
           gfx.setClipRect(0, 0, w, gfx.getScreenHeight());
           PreparedHeader original;
           original.capture(gfx, Rect(box.x, box.y, box.w, box.h), title, trailing, true, &sample);
@@ -65,42 +117,9 @@ static void passivePanel(int width, int height) {
           original.paint(gfx);
           const auto expected = panel.pixels;
           gfx.setClipRect(0, 0, w, gfx.getScreenHeight());
-          HeaderMeasures a{box};
-          xp_native_header_measure(&a, title, trailing, level, sample.clock, false, clip);
-          printf("passive %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", kind,
-                 title != nullptr, trailing != nullptr, search, sample.percentage, sample.charging, *sample.clock != 0,
-                 box.y, box.w, box.h, a.left, a.right, a.corner, a.offset, a.drop, a.line, a.titleInk.y, a.titleInk.h,
-                 a.clockInk.y, a.clockInk.w, a.clockInk.h, a.percentInk.y, a.percentInk.w, a.percentInk.h,
-                 a.trailingWidth, a.labelLine, a.showPercent);
-          printf("%d\n", a.touch);
-          fflush(stdout);
           panel.pixels.fill(0x99);
-          for (;;) {
-            int op;
-            assert(scanf("%d", &op) == 1);
-            if (!op) break;
-            int x, y, b, h;
-            assert(scanf("%d%d%d%d", &x, &y, &b, &h) == 4);
-            if (op == 1)
-              gfx.fillRect(x, y, b, h);
-            else if (op == 2)
-              gfx.fillRect(x, y, b, h, false);
-            else if (op == 3)
-              gfx.drawRect(x, y, b, h);
-            else if (op == 4) {
-              int u, v, r, s;
-              assert(scanf("%d%d%d%d", &u, &v, &r, &s) == 4);
-              xp_native_header_actions({int16_t(x), int16_t(y), int16_t(b), int16_t(h)},
-                                       {int16_t(u), int16_t(v), int16_t(r), int16_t(s)});
-            } else {
-              const char* labels[] = {title, trailing, level, sample.clock};
-              auto style = op == 5 ? tokens.titleText : tokens.smallText;
-              int align;
-              assert(scanf("%d", &align) == 1);
-              style.align = static_cast<fui::TextAlign>(align);
-              target.text({int16_t(x), int16_t(y), int16_t(b), int16_t(h)}, labels[op - 5], style);
-            }
-          }
+          replayHeader(gfx, target, kind, box, clip, sample, title, trailing, search, -1, false,
+                       [](int, XpUiRect) { std::abort(); });
           if (expected != panel.pixels) {
             fprintf(stderr, "Passive header mismatch %d %d theme %d orientation %d inverted %d case %d byte %td\n",
                     width, height, kind, o, inverted, k,

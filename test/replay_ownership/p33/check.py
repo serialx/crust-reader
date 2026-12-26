@@ -151,10 +151,10 @@ def frame(work, change=None):
         name = next(name for name, text in shipping.items() if change[0] in text)
         shipping[name] = replace_once(shipping[name], *change)
     # The copy cannot keep a pointer into the caller's title cut. Check it before use.
-    draw = "header(plan, command, clip, h, sample)"
+    draw = "header(plan, command, clip, h, sample, Source::List)"
     shipping["leaves.rs"] = replace_once(shipping["leaves.rs"], draw, "{ assert!(h.cut.is_null()); " + draw + " }")
     # Stub the icon sink directly in this crate. The pixel suite checks the C++ target.
-    actions = "    fn xp_native_header_actions(back: Rect, search: Rect);"
+    actions = re.search(r"    fn xp_native_header_actions\([^)]+\);", shipping["leaves.rs"])[0]
     shipping["leaves.rs"] = replace_once(shipping["leaves.rs"], actions, "") + "\nuse crate::native::xp_native_header_actions;\n"
     text = shipping["layered.rs"]
     for name, value in (("FRAME_BYTES", 248), ("FROZEN_BYTES", 76)):

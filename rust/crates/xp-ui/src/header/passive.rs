@@ -27,6 +27,9 @@ pub struct Measured {
     pub percent_ink: Rect,
     pub trailing_width: i16,
     pub label_line: i16,
+    pub screen: Rect,
+    pub min_touch: i16,
+    pub orientation: u8,
     pub show_percent: bool,
     pub touch: bool,
 }
@@ -37,6 +40,8 @@ pub struct Content {
     pub trailing: bool,
     pub back: bool,
     pub search: bool,
+    pub library: bool,
+    pub refresh: bool,
     pub clock: bool,
 }
 
@@ -47,6 +52,7 @@ pub struct Layout {
     pub rule: Command,
     pub back: Rect,
     pub search: Rect,
+    pub refresh: Rect,
     pub trailing: Command,
     pub title: Command,
     pub level: Command,
@@ -99,7 +105,7 @@ impl Measured {
             title_top: self.title_ink.y,
             title_height: self.title_ink.h,
         });
-        let back = c.back && c.title && self.touch;
+        let back = c.back && (c.library || (c.title && self.touch));
         let battery = 18
             + if self.show_percent {
                 self.percent_ink.w + 4
@@ -107,15 +113,14 @@ impl Measured {
                 0
             };
         let mut title = band.title(self.line, battery, back, compact);
-        let search = if c.search {
-            band.actions(&mut title, false).primary
-        } else {
-            Rect::default()
-        };
+        if c.search {
+            let actions = band.actions(&mut title, c.refresh);
+            out.search = actions.primary;
+            out.refresh = actions.adjacent.unwrap_or_default();
+        }
         if back {
             out.back = band.back();
         }
-        out.search = search;
         let label = |rect, align| Command {
             rect,
             font: self.label_font,
@@ -159,8 +164,23 @@ impl Measured {
 }
 
 impl Layout {
+    /// A Library frame publishes enabled controls in the same order it drew them.
+    pub fn hits(&self, facts: &Measured, mut publish: impl FnMut(u8, Rect)) {
+        for (action, area) in [(6, self.back), (4, self.search), (5, self.refresh)] {
+            if area.w > 0 {
+                publish(action, touch_rect(area, facts.screen, facts.min_touch));
+            }
+        }
+    }
+
     #[inline(never)]
-    pub fn battery(&self, percent: u16, charging: bool, mut emit: impl FnMut(Command)) {
+    pub fn battery(
+        &self,
+        percent: u16,
+        charging: bool,
+        recorded: bool,
+        mut emit: impl FnMut(Command),
+    ) -> Option<Rect> {
         let (x, y) = (self.x, self.y);
         emit(shape(rect(x - 18, y, 16, 12), false, true));
         emit(shape(rect(x - 2, y + 3, 2, 6), false, false));
@@ -168,6 +188,9 @@ impl Layout {
         let fill = if charging { fill.max(10) } else { fill };
         if fill > 0 {
             emit(shape(rect(x - 16, y + 2, fill, 8), false, false));
+        }
+        if charging && recorded {
+            return Some(rect(x - 13, y + 2, 5, 8));
         }
         if charging {
             for (row, bits) in super::BOLT.into_iter().enumerate() {
@@ -182,6 +205,7 @@ impl Layout {
                 }
             }
         }
+        None
     }
 }
 
@@ -231,4 +255,33 @@ pub fn home_title<'a>(
         }
     }
     Some(line.as_bytes())
+}
+
+// A control within twelve pixels of the bezel extends to the edge.
+fn touch_rect(mut r: Rect, bounds: Rect, minimum: i16) -> Rect {
+    if r.w < minimum {
+        r.x -= (minimum - r.w) / 2;
+        r.w = minimum;
+    }
+    if r.h < minimum {
+        r.y -= (minimum - r.h) / 2;
+        r.h = minimum;
+    }
+    r.x = r.x.max(bounds.x).min(bounds.x + bounds.w - r.w);
+    r.y = r.y.max(bounds.y).min(bounds.y + bounds.h - r.h);
+    if r.x - bounds.x < 12 {
+        r.w += r.x - bounds.x;
+        r.x = bounds.x;
+    }
+    if r.y - bounds.y < 12 {
+        r.h += r.y - bounds.y;
+        r.y = bounds.y;
+    }
+    if bounds.x + bounds.w - r.x - r.w < 12 {
+        r.w = bounds.x + bounds.w - r.x;
+    }
+    if bounds.y + bounds.h - r.y - r.h < 12 {
+        r.h = bounds.y + bounds.h - r.y;
+    }
+    r
 }

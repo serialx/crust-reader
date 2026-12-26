@@ -15,6 +15,7 @@
 #include "UITheme.h"
 #include "UiAppHelpers.h"
 #include "icons/headerIcons.h"
+#include "icons/listIcons.h"
 #include "icons/search32.h"
 
 extern GfxRenderer renderer;
@@ -60,6 +61,9 @@ struct HeaderMeasures {
   int16_t left, right, corner, offset, drop, line;
   XpUiRect titleInk, clockInk, percentInk;
   int16_t trailingWidth, labelLine;
+  XpUiRect screen;
+  int16_t minTouch;
+  uint8_t orientation;
   bool showPercent, touch;
 };
 
@@ -89,6 +93,9 @@ extern "C" void xp_native_header_measure(HeaderMeasures* measures, const char* t
   out.generation = fontTableGeneration.load(std::memory_order_acquire);
   out.line = renderer.getLineHeight(out.titleFont);
   out.labelLine = renderer.getLineHeight(out.labelFont);
+  out.screen = {0, 0, int16_t(renderer.getScreenWidth()), int16_t(renderer.getScreenHeight())};
+  out.orientation = static_cast<uint8_t>(renderer.getOrientation());
+  out.minTouch = tokens.minTouchSize;
   out.touch = gpio.hasTouch();
   out.showPercent = SETTINGS.hideBatteryPercentage != CrossPointSettings::HIDE_BATTERY_PERCENTAGE::HIDE_ALWAYS;
   const auto* font = renderer.getFontMap().font(out.titleFont, EpdFontFamily::REGULAR);
@@ -122,21 +129,35 @@ extern "C" void xp_native_header_measure(HeaderMeasures* measures, const char* t
 }
 
 // The existing renderer owns the icon assets and the physical Back target.
-extern "C" void xp_native_header_actions(XpUiRect back, XpUiRect search) {
+extern "C" void xp_native_header_actions(XpUiRect back, XpUiRect search, XpUiRect refresh, bool library,
+                                         [[maybe_unused]] bool record) {
   namespace fui = freeink::ui;
   const auto draw = [&](XpUiRect button, const fui::BitmapRef& icon) {
     const auto area = fui::centeredRect({button.x, button.y, button.w, button.h}, {32, 32});
+#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
+    if (record) {
+      const XpPlanImage image{icon.data,
+                              {area.x, area.y, area.width, area.height},
+                              icon.width,
+                              icon.height,
+                              static_cast<uint8_t>(fui::BitmapMode::Center),
+                              0,
+                              uint8_t(icon.format == fui::BitmapFormat::Mask1)};
+      if (renderer.recordUiImage(image)) return;
+    }
+#endif
     fui::forEachBitmapPixel(
         area, icon, fui::BitmapMode::Center, [](int16_t x, int16_t y) { renderer.drawPixel(x, y, true); },
         fui::Rotation::None);
   };
   if (back.w) {
-    HeaderBackTapTarget::set(back.x, back.y, back.w, back.h);
+    if (!library) HeaderBackTapTarget::set(back.x, back.y, back.w, back.h);
     draw(back, fui::bitmapFromIcon(icon_header_back_32));
-  } else {
+  } else if (!library) {
     HeaderBackTapTarget::clear();
   }
   if (search.w) draw(search, fui::bitmapFromIcon(icon_search_32));
+  if (refresh.w) draw(refresh, fui::bitmapFromIcon(icon_refresh_cw_32));
 }
 
 // The render lock pins both values for this recording.

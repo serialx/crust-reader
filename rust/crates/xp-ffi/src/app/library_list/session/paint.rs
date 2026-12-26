@@ -24,10 +24,10 @@ use xp_ui::{
 
 #[repr(C)]
 pub(in crate::app) struct HeaderHits {
-    controls: [Control; 3],
-    count: u8,
-    // LibraryPhysical constructs the native header only during capture.
-    scratch: MaybeUninit<[usize; 516]>,
+    pub(in crate::app) controls: [Control; 3],
+    pub(in crate::app) count: u8,
+    // Shared storage for the native buffered and Rust recorded header plans.
+    pub(in crate::app) scratch: MaybeUninit<[usize; 516]>,
 }
 #[derive(Default)]
 pub(in crate::app) struct Window {

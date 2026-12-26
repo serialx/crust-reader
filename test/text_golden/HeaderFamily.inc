@@ -74,6 +74,7 @@ static uint64_t fingerprint(const XpLibraryHeader& hits) {
   return value;
 }
 
+static bool compareRust;
 static void run(TextProfile profile) {
   assert((profile.width == 792 && profile.height == 528) || (profile.width == 800 && profile.height == 480));
   headerPanel.profileWidth = profile.width;
@@ -92,8 +93,10 @@ static void run(TextProfile profile) {
   FontCacheManager cache(renderer.getFontMap(), renderer.getSdCardFonts(), renderer.getTtfFonts());
   cache.setFontDecompressor(&decompressor);
   renderer.setFontCacheManager(&cache);
+  int kind = -1;
   for (auto* m :
        {&BaseMetrics::values, &LyraMetrics::values, &Lyra3CoversMetrics::values, &RoundedRaffMetrics::values}) {
+    ++kind;
     UITheme::metrics = m;
     auto& tokens = fixtureHeaderTokens();
     tokens = fui::themeTokensForLineHeight(renderer.getLineHeight(UI_12_FONT_ID));
@@ -142,6 +145,34 @@ static void run(TextProfile profile) {
           headerPanel.pixels.fill(0x69);
           assert(xp_native_library_header(&c, &clip, title, &sample, &none, false));
           assert(ink == headerPanel.pixels && none.headerCount == 0);
+          if (compareRust) {
+            for (bool publish : {true, false}) {
+              headerPanel.pixels.fill(0x69);
+              XpLibraryHeader actual{};
+              auto target = makeUiTarget(renderer);
+              replayHeader(renderer, target, kind, c.rect, clip, sample, title, nullptr, mask & 2, mask, publish,
+                           [&](int id, XpUiRect area) {
+                             assert(actual.headerCount < 3);
+                             auto& slot = actual.headerControls[actual.headerCount++];
+                             slot.rect = area;
+                             slot.action = id;
+                           });
+              auto wanted = publish ? result : fingerprint(none);
+              if (ink != headerPanel.pixels || (publish && fingerprint(actual) != wanted) ||
+                  (!publish && actual.headerCount)) {
+                fprintf(stderr,
+                        "Library mismatch kind %d orientation %d mask %d active %d pixels %d hits %d byte %td\n", kind,
+                        orientation, mask, publish, ink == headerPanel.pixels, actual.headerCount,
+                        std::mismatch(ink.begin(), ink.end(), headerPanel.pixels.begin()).first - ink.begin());
+                for (int i = 0; i < actual.headerCount; i++)
+                  for (auto* owner : {&actual, &active}) {
+                    auto r = owner->headerControls[i].rect;
+                    fprintf(stderr, " %d %d %d %d %d\n", owner->headerControls[i].action, r.x, r.y, r.w, r.h);
+                  }
+                std::abort();
+              }
+            }
+          }
         }
         for (int pages : {1, 18}) {
           XpDefinitionPayloadStorage payload{};

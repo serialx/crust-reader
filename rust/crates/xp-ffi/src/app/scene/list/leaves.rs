@@ -105,7 +105,13 @@ extern "C" {
         theme_rect: bool,
         clip: Rect,
     );
-    fn xp_native_header_actions(back: Rect, search: Rect);
+    fn xp_native_header_actions(
+        back: Rect,
+        search: Rect,
+        refresh: Rect,
+        library: bool,
+        record: bool,
+    );
     fn xp_native_list_style(width: &mut i16) -> u8;
     /// Put the labels back, confirm, previous and next into the order of the buttons.
     /// All are terminated texts.
@@ -155,7 +161,7 @@ pub(in crate::app) unsafe fn draw(
             text(plan, command, clip, value);
             true
         }
-        Leaf::Header(ref h) => header(plan, command, clip, h, sample),
+        Leaf::Header(ref h) => header(plan, command, clip, h, sample, Source::List),
         Leaf::Footer { ref labels, mapped } => {
             footer(plan, &clip, labels, mapped);
             true
@@ -220,13 +226,21 @@ unsafe fn text(plan: *mut Plan, command: &Command, clip: Rect, value: abi::Text)
     scoped(plan, None, || text_paint::paint(command, clip, value));
 }
 
+/// Only the active Library lends staging memory and publishes hit rectangles.
+pub(in crate::app) enum Source<'a> {
+    List,
+    LibrarySleep,
+    Library(&'a mut crate::app::library_list::session::HeaderHits, bool),
+}
+
 #[inline(never)]
-unsafe fn header(
+pub(in crate::app) unsafe fn header(
     plan: *mut Plan,
     command: &Command,
     clip: Rect,
     h: &Header,
     sample: &mut Option<HeaderSample>,
+    source: Source,
 ) -> bool {
     use xp_ui::header::passive::{home_title, Content, Layout, Measured};
     use xp_ui::network::wifi_resources::SmallZ;
@@ -235,33 +249,46 @@ unsafe fn header(
         layout: Layout,
         sample: HeaderSample,
         buf: [u8; 7],
-        fitted: SmallZ,
     }
     const { assert!(core::mem::size_of::<Frame>() <= 1232) };
     let mut screen_width = 0;
     let kind = xp_native_list_style(&mut screen_width);
-    if h.title.is_null() && kind == 3 {
+    let library = !matches!(source, Source::List);
+    if !library && h.title.is_null() && kind == 3 {
         sample.get_or_insert_default();
         return true;
     }
     let Some(app) = crate::app::app() else {
         return false;
     };
-    // SAFETY: Geometry, sample and label storage contain only integers and booleans.
-    // Initialize the fallible text owner in place before borrowing the frame.
-    let Some(mut frame) = crate::app::stable_owner::allocate(|p: *mut Frame| {
+    // SAFETY: These fields are integers, booleans and arrays thereof. Library
+    // lends its aligned capture scratch exclusively for this recording.
+    const { assert!(core::mem::align_of::<Frame>() <= core::mem::align_of::<usize>()) };
+    let mut owned;
+    let record = matches!(source, Source::Library(..));
+    let mut publish = None;
+    let frame = if let Source::Library(hits, first) = source {
+        if first {
+            publish = Some((&mut hits.controls, &mut hits.count));
+        }
+        let p = hits.scratch.as_mut_ptr().cast::<Frame>();
         p.write_bytes(0, 1);
-        ptr::addr_of_mut!((*p).fitted).write(SmallZ::new());
-    }) else {
-        return false;
+        &mut *p
+    } else {
+        let Some(memory) = crate::app::stable_owner::allocate(|p: *mut Frame| p.write_bytes(0, 1))
+        else {
+            return false;
+        };
+        owned = memory;
+        &mut *owned
     };
+    let mut fitted = SmallZ::new();
     let Frame {
         facts,
         layout,
         sample: reading,
         buf,
-        fitted,
-    } = &mut *frame;
+    } = frame;
     facts.rect = command.rect;
     *reading = status(sample);
     let level = xp_ui::header::percent_label(buf, reading.percentage);
@@ -282,8 +309,18 @@ unsafe fn header(
                 title: !h.title.is_null(),
                 trailing: !h.trailing.is_null(),
                 clock: !clock.is_empty(),
-                back: h.back,
-                search: h.search,
+                back: if library {
+                    command.style & 1 != 0
+                } else {
+                    h.back
+                },
+                search: if library {
+                    command.style & 2 != 0
+                } else {
+                    h.search
+                },
+                library,
+                refresh: library && command.style & 4 != 0,
             },
             layout,
         );
@@ -294,10 +331,12 @@ unsafe fn header(
         };
         let c = &mut layout.title;
         if c.rect.w > 0 && c.rect.h > 0 && !h.cut.is_null() {
-            let Some(line) = home_title(fitted, &mut *h.cut, c, facts.generation, title, |s| {
-                app.resources
-                    .text_width(abi::Text::from_terminated(s), c.font, c.style)
-            }) else {
+            let Some(line) =
+                home_title(&mut fitted, &mut *h.cut, c, facts.generation, title, |s| {
+                    app.resources
+                        .text_width(abi::Text::from_terminated(s), c.font, c.style)
+                })
+            else {
                 return false;
             };
             c.kind = xp_ui::scene::Kind::Text as u8;
@@ -307,7 +346,7 @@ unsafe fn header(
         if layout.rule.rect.h > 0 {
             crate::app::scene::shape(&layout.rule)
         }
-        xp_native_header_actions(layout.back, layout.search);
+        xp_native_header_actions(layout.back, layout.search, layout.refresh, library, record);
         if layout.trailing.rect.w > 0 && layout.trailing.rect.h > 0 {
             text_paint::paint(
                 &layout.trailing,
@@ -318,14 +357,44 @@ unsafe fn header(
         if c.rect.w > 0 && c.rect.h > 0 {
             text_paint::paint(c, clip, abi::Text::from_bytes(title));
         }
-        layout.battery(reading.percentage, reading.charging != 0, |cmd| {
-            crate::app::scene::shape(&cmd)
-        });
+        if let Some(rect) =
+            layout.battery(reading.percentage, reading.charging != 0, record, |cmd| {
+                crate::app::scene::shape(&cmd)
+            })
+        {
+            let image = Image {
+                bits: xp_ui::header::BOLT.as_ptr(),
+                rect,
+                width: 5,
+                height: 8,
+                mode: 0,
+                rotation: 0,
+                flags: 2,
+            };
+            let bounds = Clip {
+                left: clip.x.into(),
+                top: clip.y.into(),
+                right: i32::from(clip.x) + i32::from(clip.w),
+                bottom: i32::from(clip.y) + i32::from(clip.h),
+            };
+            xp_ui_plan_image(&mut *plan, &image, bounds, facts.orientation, true);
+        }
         if layout.level.rect.w > 0 {
             text_paint::paint(&layout.level, clip, abi::Text::from_bytes(level))
         }
         if layout.clock.rect.w > 0 {
             text_paint::paint(&layout.clock, clip, abi::Text::from_bytes(clock))
+        }
+        if let Some((controls, count)) = publish {
+            *count = 0;
+            let mut slots = controls.iter_mut();
+            layout.hits(facts, |action, rect| {
+                if let Some(slot) = slots.next() {
+                    slot.rect = rect;
+                    slot.action = action;
+                    *count += 1;
+                }
+            });
         }
         true
     })

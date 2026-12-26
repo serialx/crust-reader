@@ -57,6 +57,8 @@ def build(base, candidate=False):
             raise SystemExit('Cannot export the pinned source')
     with (base / 'rust/crates/xp-ffi/src/lib.rs').open('a') as archive_root:
         archive_root.write('\n' + (HERE / 'exports.rs').read_text())
+        if candidate:
+            archive_root.write('\n' + (HERE / 'ko/exports.rs').read_text())
         driver = HERE / ('repair.rs' if candidate else 'legacy.rs')
         archive_root.write('\nmod oracle_driver {\n' + driver.read_text() + '}\n')
     if candidate:

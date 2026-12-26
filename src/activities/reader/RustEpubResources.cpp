@@ -1335,5 +1335,3 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
 #endif
   return leaves;
 }
-
-extern "C" bool xp_reader_sleep_enabled() { return KOREADER_STORE.getSyncOnSleep(); }

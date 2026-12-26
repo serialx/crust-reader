@@ -83,7 +83,6 @@ def check_recovery():
 
 def native_calls(base):
     reader = (base / 'src/activities/reader/RustEpubResources.cpp').read_text()
-    manual = (base / 'src/activities/reader/ReaderSync.cpp').read_text()
     main = (base / 'src/main.cpp').read_text()
     client = (base / 'lib/KOReaderSync/KOReaderSyncClient.cpp').read_text()
 
@@ -95,13 +94,15 @@ def native_calls(base):
 
     present, = (line.partition(' = ')[2].rstrip(',') for line in reader.splitlines()
                 if '.has_sync_credentials =' in line)
-    enabled, = (line for line in reader.splitlines() if 'bool xp_reader_sleep_enabled()' in line)
     boot, = (line.strip() for line in main.splitlines() if 'ko::load();' in line)
-    options = manual.split('.options =', 1)[1].split(',\n    .filename =', 1)[0].strip()
-    filename = manual.split('.filename = ', 1)[1].split(',\n', 1)[0]
-    return '\n'.join([f'constexpr auto options = {options};', f'constexpr auto filename = {filename};',
+    return '\n'.join(['extern "C" XpKoOptions oracle_sync_options(float);',
+                      'extern "C" bool oracle_sync_filename();',
+                      'extern "C" bool oracle_sync_sleep();',
+                      'constexpr auto options = oracle_sync_options;',
+                      'constexpr auto filename = oracle_sync_filename;',
+                      'constexpr auto xp_reader_sleep_enabled = oracle_sync_sleep;',
                       f'void boot() {{ {boot} }}', f'constexpr auto present = {present};',
-                      enabled.removeprefix('extern "C" '), body('std::string copy('),
+                      body('std::string copy('),
                       body('XpSyncSpan xp_ko_secret('), body('void xp_ko_header(')]) + '\n'
 
 

@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <new>
 
+#include "KOReaderAccount.h"
+
 // Document matching method for KOReader sync
 enum class DocumentMatchMethod : uint8_t {
   FILENAME = 0,  // Match by filename (simpler, works across different file sources)
@@ -33,13 +35,6 @@ struct Text {
   std::array<HttpHeader, 2> headers;
 };
 static_assert(sizeof(Text) <= 42 * sizeof(uintptr_t) && alignof(Text) <= alignof(uintptr_t));
-// Layout of the startup loan from xp_ffi::sync::SyncRecord. The binding
-// points at Rust storage throughout the SDK strings' lifetime.
-struct AccountSlots {
-  alignas(uintptr_t) unsigned char slots[42 * sizeof(uintptr_t)];
-  uint8_t options[6] = {0, 0, 1, 0, 1, 0};
-};
-extern AccountSlots* binding;
 inline Text& text() { return *std::launder(reinterpret_cast<Text*>(binding->slots)); }
 
 // Stateless SDK view. No values survive a read or an edit here.
@@ -50,13 +45,7 @@ struct View {
   static const auto& getCustomHeaders() { return text().headers; }
   static bool hasCredentials() { return !getUsername().empty() && !getPassword().empty(); }
   static KOReaderServerType getServerType() { return static_cast<KOReaderServerType>(binding->options[0]); }
-  static bool supportsRichProgress() { return getServerType() != KOReaderServerType::KOSYNC; }
-  static bool supportsExtendedMetadata() { return getServerType() == KOReaderServerType::OTHER; }
-  static DocumentMatchMethod getMatchMethod() { return static_cast<DocumentMatchMethod>(binding->options[1]); }
-  static KOReaderSyncBehavior getSyncBehavior() { return static_cast<KOReaderSyncBehavior>(binding->options[4]); }
-  static bool getSendMetadata() { return binding->options[2]; }
   static bool getSyncClippings() { return binding->options[3]; }
-  static bool getSyncOnSleep() { return binding->options[5]; }
   static std::string getMd5Password();
   static std::string getBasicAuthorization();
   static std::string getBaseUrl();

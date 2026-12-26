@@ -1,24 +1,38 @@
+// SAFETY(unsafe_code): write case separators through the same C stream as the native logger.
 // The runner includes the shipping event definitions, using valid discriminants only.
 extern crate self as xp_ui;
 include!("events.rs");
 mod net_log;
-use core::ffi::{c_char, c_void, CStr};
+unsafe extern "C" {
+    safe fn marker(n: u32, family: u32, i: u32);
+}
+fn main() {
+    let mut state = 73u32;
+    for n in 0..24 {
+        state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+        let (a, b) = match n {
+            0 => (0, 0),
+            1 => (u32::MAX, 3),
+            _ => (state, state >> 7),
+        };
+        for (family, limit) in [27, 17, 24, 12, 3, 3, 5, 15, 18, 13, 19, 1]
+            .into_iter()
+            .enumerate()
+        {
+            for i in 0..limit {
+                marker(n, family as u32, i);
+                run_case(family, i, a as usize, b as usize, n as usize % 7);
+            }
+        }
+    }
+}
 use net_log::*;
-
-#[no_mangle]
-unsafe extern "C" fn run_case(
-    family: u32,
-    i: u32,
-    x: *const c_char,
-    y: *const c_char,
-    a: usize,
-    b: usize,
-    c: usize,
-    _: *mut c_void,
-) {
-    let left = CStr::from_ptr(x);
+fn run_case(family: usize, i: u32, a: usize, b: usize, c: usize) {
+    let left = c"AB%Z";
+    let right = c"yxwv";
+    let (x, y) = (left.as_ptr(), right.as_ptr());
     let u = &left.to_bytes()[..a % 5];
-    let v = &CStr::from_ptr(y).to_bytes()[..b % 5];
+    let v = &right.to_bytes()[..b % 5];
     let n = a as u32;
     match family {
         0 => life(lifecycle_event(i), n),

@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -20,17 +21,10 @@ EXPECTED = {
 }
 
 
-def transcript(work, level, fault):
+def transcript(work, level):
     binary = work / 'probe'
     flags = [] if level < 0 else ['-DENABLE_SERIAL_LOG', f'-DLOG_LEVEL={level}']
     source = HERE / 'probe.cpp'
-    if fault:
-        (work / 'legacy').mkdir(exist_ok=True)
-        text = (HERE / 'legacy/web.inc').read_text()
-        (work / 'legacy/web.inc').write_text(text.replace('LOG_ERR("WEB", "Out of memory")',
-                                                        'LOG_DBG("WEB", "Out of memory")'))
-        source = work / 'probe.cpp'
-        source.write_text((HERE / source.name).read_text())
     subprocess.run(['c++', *FLAGS, *flags, '-I', HERE, source, '-o', binary], check=True)
     # Darwin and glibc print a null pointer differently.
     return subprocess.check_output([binary]).replace(b'server=(nil)', b'server=0x0')
@@ -70,14 +64,16 @@ def shipping(work, level, fault):
                                 'line!(DBG, c"WEB", "Out of memory")')
     (work / 'net_log.rs').write_text(source)
     (work / 'probe.rs').write_bytes((HERE / 'probe.rs').read_bytes())
-    archive = work / 'probe.a'
     cfg = 'off' if level < 0 else str(level)
-    subprocess.run(['rustc', '--edition=2021', '--crate-type=staticlib', '-Cpanic=abort',
-                    '--cfg', f'xp_log_level="{cfg}"', work / 'probe.rs', '-o', archive], check=True)
     flags = [] if level < 0 else ['-DENABLE_SERIAL_LOG', f'-DLOG_LEVEL={level}']
     binary = work / 'shipping'
-    subprocess.run(['c++', *FLAGS, *flags, '-DNETD', HERE / 'probe.cpp',
-                    ROOT / 'src/network/NetLog.cpp', archive, '-o', binary], check=True)
+    links = ['-lc++' if sys.platform == 'darwin' else '-lstdc++']
+    for source in (HERE / 'probe.cpp', ROOT / 'src/network/NetLog.cpp'):
+        obj = work / (source.stem + '.o')
+        subprocess.run(['c++', *FLAGS, *flags, '-DNETD', '-c', source, '-o', obj], check=True)
+        links.append(f'-Clink-arg={obj}')
+    subprocess.run(['rustc', '--edition=2021', '-Cpanic=abort', *links,
+                    '--cfg', f'xp_log_level="{cfg}"', work / 'probe.rs', '-o', binary], check=True)
     return subprocess.check_output([binary]).replace(b'server=(nil)', b'server=0x0')
 
 
@@ -88,7 +84,7 @@ def main():
     with tempfile.TemporaryDirectory() as path:
         work = Path(path)
         for level in (-1, 0, 1, 2):
-            output = transcript(work, level, False)
+            output = transcript(work, level)
             if hashlib.sha256(output).hexdigest() != EXPECTED[level]:
                 raise SystemExit(f'diagnostic stream differs at level {level}')
             # Two dead C cases have no Rust producer. The pinned J5D digest still covers them.

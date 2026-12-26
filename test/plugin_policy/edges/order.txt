@@ -1,0 +1,387 @@
+events
+sequence 4294967295
+random
+clock
+append /.plugins/fixture/events.jsonl
+size64
+size64
+write 84 {"e":"reader.open","id":"abc00123-0","ts":-7,"vars":{"book":"/book.xtc","data":""}}
+flush
+close
+sequence 0
+sequence 0
+clock
+append /.plugins/fixture/events.jsonl
+size64
+size64
+write 84 {"e":"reader.open","id":"abc00123-1","ts":-7,"vars":{"book":"/book.xtc","data":""}}
+flush
+close
+sequence 1
+clock
+append /.plugins/fixture/events.jsonl
+size64
+size64
+write 84 {"e":"reader.open","id":"abc00123-2","ts":-7,"vars":{"book":"/book.xtc","data":""}}
+error PEVT fixture: short outbox append; event dropped
+rollback 4096
+flush
+close
+sequence 2
+clock
+append /.plugins/fixture/events.jsonl
+size64
+close
+unlink /.plugins/fixture/events.jsonl
+append /.plugins/fixture/events.jsonl
+debug PEVT fixture: outbox over cap, dropped
+size64
+write 84 {"e":"reader.open","id":"abc00123-3","ts":-7,"vars":{"book":"/book.xtc","data":""}}
+error PEVT fixture: short outbox append; event dropped
+rollback 4097
+flush
+close
+sequence 3
+clock
+append /.plugins/fixture/events.jsonl
+size64
+size64
+write 84 {"e":"reader.open","id":"abc00123-4","ts":-7,"vars":{"book":"/book.xtc","data":""}}
+error PEVT fixture: short outbox append; event dropped
+rollback 4294967301
+flush
+close
+sequence 4
+clock
+append /.plugins/fixture/events.jsonl
+error PEVT fixture: outbox open failed
+sequence 5
+clock
+append /.plugins/fixture/events.jsonl
+size64
+close
+unlink /.plugins/fixture/events.jsonl
+append /.plugins/fixture/events.jsonl
+sequence 6
+clock
+append /.plugins/fixture/events.jsonl
+size64
+close
+unlink /.plugins/fixture/events.jsonl
+append /.plugins/fixture/events.jsonl
+debug PEVT fixture: outbox over cap, dropped
+size64
+write 84 {"e":"reader.open","id":"abc00123-7","ts":-7,"vars":{"book":"/book.xtc","data":""}}
+flush
+close
+sequence 7
+refuse
+clock
+sequence 8
+clock
+error PEVT event line too large (684); dropped
+sequence 9
+metadata
+clock
+open PHTP /book.xtc.meta.json
+directory
+size
+close
+sequence 10
+clock
+open PHTP /book.xtc.meta.json
+directory
+size
+close
+sequence 11
+clock
+open PHTP /book.xtc.meta.json
+directory
+size
+heap 2559
+error PHTP readFileToString OOM: 2048 bytes for /book.xtc.meta.json
+close
+sequence 12
+clock
+open PHTP /book.xtc.meta.json
+directory
+size
+heap 2560
+read 2048
+close
+release metadata
+append /.plugins/fixture/events.jsonl
+size64
+size64
+write 85 {"e":"reader.open","id":"abc00123-13","ts":-7,"vars":{"book":"/book.xtc","data":""}}
+flush
+close
+sequence 13
+clock
+open PHTP /book.xtc.meta.json
+directory
+size
+close
+sequence 14
+clock
+open PHTP /book.xtc.meta.json
+directory
+size
+close
+sequence 15
+clock
+open PHTP /book.xtc.meta.json
+directory
+size
+heap 65536
+read 42
+close
+sequence 16
+clock
+open PHTP /book.xtc.meta.json
+directory
+close
+sequence 17
+clock
+open PHTP /book.xtc.meta.json
+sequence 18
+readme
+open PCAT /p/README.md
+directory
+size
+close
+error PCAT README unreadable, empty, or over 16384 bytes: /p/README.md
+release
+open PCAT /p/README.md
+directory
+size
+close
+error PCAT README unreadable, empty, or over 16384 bytes: /p/README.md
+release
+open PCAT /p/README.md
+directory
+size
+heap 553
+close
+error PCAT readFileToString OOM: 42 bytes for /p/README.md
+error PCAT README unreadable, empty, or over 16384 bytes: /p/README.md
+release
+open PCAT /p/README.md
+directory
+size
+heap 554
+read 42
+close
+popup Demo 42
+release
+open PCAT /p/README.md
+directory
+size
+heap 16895
+close
+error PCAT readFileToString OOM: 16384 bytes for /p/README.md
+error PCAT README unreadable, empty, or over 16384 bytes: /p/README.md
+release
+open PCAT /p/README.md
+directory
+size
+heap 16896
+read 16384
+close
+popup Demo 16384
+release
+open PCAT /p/README.md
+directory
+size
+close
+error PCAT README unreadable, empty, or over 16384 bytes: /p/README.md
+release
+open PCAT /p/README.md
+directory
+size
+close
+error PCAT README unreadable, empty, or over 16384 bytes: /p/README.md
+release
+open PCAT /p/README.md
+directory
+size
+heap 65536
+read 42
+close
+popup Demo 42
+memory error
+release
+open PCAT /p/README.md
+directory
+size
+heap 65536
+read 42
+close
+error PCAT README unreadable, empty, or over 16384 bytes: /p/README.md
+release
+open PCAT /p/README.md
+directory
+close
+error PCAT README unreadable, empty, or over 16384 bytes: /p/README.md
+release
+open PCAT /p/README.md
+error PCAT README unreadable, empty, or over 16384 bytes: /p/README.md
+release
+family
+validate
+exists /.fonts/Demo
+exists /fonts/Demo
+result 1 0 Demo 15
+validate
+exists /.fonts/Demo
+exists /fonts/Demo
+result 1 0 Demo 15
+validate
+exists /.fonts/Demo
+exists /fonts/Demo
+result 1 0 Demo 15
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+exists /fonts/Demo
+save
+result 1 0  14
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+error FONT Failed to remove family dir: /.fonts/Demo
+result 0 1 Demo 15
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+exists /fonts/Demo
+save
+result 1 0  14
+validate
+exists /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+save
+result 1 0  14
+validate
+exists /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+save
+result 1 0  14
+validate
+exists /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+error FONT Failed to remove family dir: /fonts/Demo
+result 0 2 Demo 15
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+save
+result 1 0  14
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+error FONT Failed to remove family dir: /.fonts/Demo
+result 0 3 Demo 15
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+error FONT Failed to remove family dir: /fonts/Demo
+result 0 2 Demo 15
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+result 1 0 demo 15
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+result 1 0 Demo 2 15
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+result 1 0 Dem 15
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+result 1 0  15
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+save
+result 1 0  12
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+save
+result 1 0  12
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+save
+result 1 0  16
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+save
+result 1 0  16
+validate
+exists /.fonts/Demo
+remove /.fonts/Demo
+exists /fonts/Demo
+remove /fonts/Demo
+save
+result 1 0  18
+validate
+result 0 3 ! 15
+validate
+exists /.fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+remove /.fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+exists /fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+remove /fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+result 1 0 Demo 15
+validate
+exists /.fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+remove /.fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+exists /fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+remove /fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+result 1 0 Demo 15
+validate
+exists /.fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+remove /.fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+exists /fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+remove /fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+result 1 0 Demo 15
+validate
+exists /.fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+remove /.fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+exists /fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+remove /fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+result 1 0 Demo 15
+validate
+exists /.fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+remove /.fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+exists /fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+remove /fonts/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+result 1 0 Demo 15

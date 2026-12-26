@@ -32,3 +32,5 @@ add_test(NAME plugin_event_metadata COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURREN
 
 add_test(NAME plugin_scan_transcript COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/scan/run.py
   --build ${CMAKE_CURRENT_BINARY_DIR}/scan --archive ${XP_FFI_HOST_ARCHIVE})
+add_test(NAME plugin_edge_transcript COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/edges/run.py
+  --build ${CMAKE_CURRENT_BINARY_DIR}/edges --archive ${XP_FFI_HOST_ARCHIVE})

@@ -103,6 +103,12 @@ cache_request = build_cache_request(
     memory_fingerprint,
     [(name, env.GetProjectOption(name, "")) for name in COMPONENT_OPTIONS],
 )
+if mcu == "esp32c3" and requested.strip():
+    # A change to the per-component flags must invalidate the Arduino archives.
+    network = Path(env.subst("$PROJECT_DIR")) / "scripts/c3_network.cmake"
+    cache_request += "\nc3_network=" + hashlib.sha256(network.read_bytes()).hexdigest()
+    args = board.get("build.cmake_extra_args", "")
+    board.update("build.cmake_extra_args", f'{args} -DCMAKE_PROJECT_INCLUDE="{network.as_posix()}"')
 framework_libs = Path(platform.get_package_dir("framework-arduinoespressif32-libs"))
 target_sdkconfig = framework_libs / chip_variant / "sdkconfig"
 original_sdkconfig = framework_libs / chip_variant / "sdkconfig.orig"
@@ -111,7 +117,8 @@ request_file = framework_libs / chip_variant / "sdkconfig.crosspoint"
 # PioArduino links the rebuilt IDF archives by name. Without an explicit
 # dependency SCons can restore an ELF linked against the previous SDK.
 if mcu == "esp32c3" and cache_request:
-    env.Depends("$BUILD_DIR/${PROGNAME}.elf", env.Value(cache_request))
+    # The platform renames program to firmware after pre-scripts run.
+    env.Depends("$BUILD_DIR/firmware.elf", env.Value(cache_request))
 
 rebuild = bool(requested.strip())
 if original_sdkconfig.is_file():

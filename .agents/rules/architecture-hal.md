@@ -96,7 +96,10 @@ Consult the contract being changed:
 
 ## Ownership and language boundaries
 
-Preserve the allocation sequence for each screen. For fixed inline storage, test the bound
+Keep each screen inside its allocation budget against the parent: no more blocks,
+no larger block and no lower minimum of free heap in a paired run. The order of the
+allocations may change. After a failed allocation stop the work at once and return the
+error; never continue with a part of the memory. For fixed inline storage, test the bound
 exhaustively and report overflow.
 See `rust/crates/xp-ffi/src/app/epub/children/commands.rs:16`,
 `rust/crates/xp-ffi/src/app/epub/children/commands.rs:53`,

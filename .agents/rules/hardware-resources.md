@@ -30,8 +30,15 @@ null rather than falling back to internal RAM. Preserve that failure contract.
 
 Report image size and static RAM against the parent for every firmware
 change. Explain each increase in one line. The image must fit its partition.
-There is no other fixed size limit. Inspect the map and compare symbols
-with `nm -S --size-sort` and `size` (see `scripts/rust_size.py:69`).
+Inspect the map and compare symbols with `nm -S --size-sort` and `size`
+(see `scripts/rust_size.py:69`).
+
+Judge one unit by its own code: the functions and data that it adds, changes
+or removes. The raw image also moves by 1 to 3 KB in code that a unit did not
+touch, because call lengths and inlining choices change. Compare the raw
+`gh_release` image once per integration step. It must not be above the
+budget, which is 5,744,624 bytes (2.1.0-crust.8). When a step makes the
+image smaller, lower the number in this paragraph in the same step.
 
 Keep shared code small. Move common work out of templates, measure fields
 multiplied across item arrays and check for duplicate inline bodies.

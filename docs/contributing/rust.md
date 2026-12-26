@@ -274,7 +274,9 @@ Check the linked routes and measure on each affected profile.
 ## Diagnostics
 
 Diagnostics must preserve behavior and add no heap allocations. C++ owns the
-`LOG_*` calls and log-level gates. The reader's `book_owner` formats its migrated
+`LOG_*` calls. The log level is one build setting, the `LOG_LEVEL` flag in
+`platformio.ini`. Rust may read the same flag at build time, so that a release
+image holds no text that it can never print. The printed lines stay the same. The reader's `book_owner` formats its migrated
 load, cache, package, CSS, ZIP and TXT/Markdown diagnostics in Rust.
 `section_owner` formats Section build and Section cache diagnostics through the
 same log leaf. Both preserve the native messages' origin tags and levels. Their shared

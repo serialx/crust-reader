@@ -400,8 +400,9 @@ void bookmarkDeletionAfterAccountSwitch() {
 
 // No clipping store is installed in this fixture. Loading fails before HTTP.
 static bool clipping;
-extern "C" const XpClippingTransport* xp_reader_clipping_open(void*, const void* hash) {
-  assert(RenderLock::held && !clipping && *static_cast<const std::string*>(hash) == "filename-id");
+extern "C" const XpClippingTransport* xp_test_clipping_open(void*, XpAppText hash) {
+  assert(RenderLock::held && !clipping &&
+         std::string_view(reinterpret_cast<const char*>(hash.data), hash.len) == "filename-id");
   clipping = true;
   static const XpClippingTransport transport{[](void*, XpAppText*) -> uint8_t* { std::abort(); },
                                              [](void*, XpAppText, bool) -> XpAppText { std::abort(); },
@@ -412,7 +413,7 @@ extern "C" const XpClippingTransport* xp_reader_clipping_open(void*, const void*
                                              [](void*) { std::abort(); }};
   return &transport;
 }
-extern "C" void xp_reader_clipping_close(void*) {
+extern "C" void xp_test_clipping_close(void*) {
   assert(clipping && RenderLock::held);
   clipping = false;
 }
@@ -479,7 +480,6 @@ void sleepIsolation() {
         [](XpSleepUpload* upload) {
           assert(syncEngine::sleepSyncPending() && !RenderLock::held);
           syncCredentials.account = user;
-          xp_sleep_sync_write(syncSpan("/body"), .5f, nullptr, nullptr, {}, {});
           return syncEngine::syncOnSleep(*upload);
         },
         [](XpSyncSpan path, bool filename) {

@@ -701,7 +701,7 @@ import xp_selection_error # OptionPopup retains the confirmation flag until clos
 import XP_EPUB_OPTIONS # Borrow locked labels, touch geometry and the published source. The live widget owns replay until popup_close forgets it. saved.rs copies the labels.
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
-import XP_READER_SYNC # Borrow settings, radio and clipping transport, native record buffers, layout and masks. The presentation receipt keeps replay only until forget under the render lock. No Rust targets.
+import XP_READER_SYNC # Borrow reader settings, radio, layout, drawing helpers and masks. The presentation receipt keeps replay only until forget under the render lock. No Rust targets.
 import xp_extension_account # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_extension_open # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_extension_close # Synchronous SDK HTTP, credential store and native HAL leaves.
@@ -714,6 +714,9 @@ import xp_extension_send # Synchronous SDK HTTP, credential store and native HAL
 import xp_exchange_exists # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_exchange_read # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_exchange_release # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_text_init # Preserve native string allocation and assignment policy in place.
+import xp_exchange_text_view # Synchronous span borrowed from a stable string slot.
+import xp_exchange_text_drop # Release the string before its Rust owner.
 import xp_exchange_sidecar # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_exchange_mkdir # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_exchange_save # Synchronous SDK HTTP, credential store and native HAL leaves.
@@ -726,17 +729,12 @@ import xp_exchange_time # Synchronous SDK HTTP, credential store and native HAL 
 import xp_exchange_clock # Lend the HalClock state for one synchronous RTC read.
 callback xp_exchange_clock # HalClock::readContext fills caller-owned services with native RTC and millis functions. No Rust targets or retained services.
 import xp_exchange_age # Synchronous SDK HTTP, credential store and native HAL leaves.
-import xp_exchange_percentage # Synchronous SDK HTTP, credential store and native HAL leaves.
-import xp_exchange_set_document # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_exchange_log # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_ko_open # Synchronous KOSync stack session construction. No retained Rust spans or callbacks.
 import xp_ko_close # Synchronous KOSync stack session destruction. No retained Rust spans or callbacks.
 import xp_ko_account # Synchronous KOSync borrowed account view. No retained Rust spans or callbacks.
 import xp_ko_secret # Synchronous KOSync temporary credential. No retained Rust spans or callbacks.
 import xp_ko_custom # Synchronous KOSync custom header pair. No retained Rust spans or callbacks.
-import xp_ko_document # Synchronous KOSync reader document view. No retained Rust spans or callbacks.
-import xp_ko_input # Synchronous KOSync borrowed upload fields. No retained Rust spans or callbacks.
-import xp_ko_receive # Synchronous KOSync copy into native progress. No retained Rust spans or callbacks.
 import xp_ko_status # Synchronous KOSync HTTP status. No retained Rust spans or callbacks.
 import xp_ko_url # Synchronous KOSync URL append. No retained Rust spans or callbacks.
 import xp_ko_body # Synchronous KOSync payload append. No retained Rust spans or callbacks.
@@ -759,18 +757,14 @@ import xp_reader_format_clock # Format local time into a borrowed nine-byte buff
 import xp_reader_battery # Read HAL battery percentage at status commit.
 import xp_reader_charging # Sample USB connection after the battery.
 import xp_reader_sleep_enabled # Read the sleep sync opt-in before the reader exits. No callbacks.
-import xp_sleep_sync_lend # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
-import xp_sleep_sync_stage # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
-import xp_sleep_sync_options # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
-import xp_sleep_sync_write # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
-import xp_sleep_sync_extended # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
-import xp_sleep_sync_sidecar # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
-import xp_sleep_sync_failed # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
-import xp_sleep_sync_filename # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
-import xp_sleep_sync_document # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
-import xp_sleep_sync_clippings # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
-import xp_sleep_sync_clip_open # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
-import xp_sleep_sync_clip_close # Native sleep record, credential flag or borrowed clipping transport. No retained Rust spans.
+import xp_sleep_sync_lend # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
+import xp_sleep_sync_stage # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
+import xp_sleep_sync_options # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
+import xp_sleep_sync_local # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
+import xp_sleep_sync_missing_metadata # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
+import xp_sleep_sync_failed # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
+import xp_sleep_sync_filename # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
+import xp_sleep_sync_clippings # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
 owned xp_native_definition_band_prepare xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.
 owned xp_settings_shell_theme_reload xp_font_screen_page_pixels font_runtime # Header alignment declares its measured capital during synchronous plan capture.

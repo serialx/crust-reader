@@ -3,7 +3,7 @@
 use super::{bytes, Account, Event, Ptr, Reply, Slot, Span};
 use crate::hal::{clock, time};
 use core::{
-    ffi::{c_char, c_void, CStr},
+    ffi::{c_char, CStr},
     mem::MaybeUninit,
 };
 
@@ -32,7 +32,12 @@ unsafe extern "C" {
     fn xp_exchange_exists(path: *const c_char) -> bool;
     fn xp_exchange_read(slot: Ptr, module: *const c_char, path: *const c_char, cap: usize) -> Span;
     fn xp_exchange_release(slot: Ptr);
-    fn xp_exchange_sidecar(record: Ptr, module: *const c_char, path: *const c_char, cap: usize);
+    fn xp_exchange_sidecar(
+        slot: &mut super::progress::Text,
+        module: *const c_char,
+        path: *const c_char,
+        cap: usize,
+    );
     fn xp_exchange_mkdir(path: *const c_char);
     fn xp_exchange_save(path: *const c_char, data: Span) -> bool;
     fn xp_exchange_open(slot: Ptr, path: *const c_char) -> bool;
@@ -43,8 +48,6 @@ unsafe extern "C" {
     safe fn xp_exchange_time() -> *const time::Services;
     fn xp_exchange_clock(services: *mut clock::Services) -> *mut clock::Clock;
     safe fn xp_exchange_age() -> u32;
-    fn xp_exchange_percentage(record: Ptr) -> f32;
-    fn xp_exchange_set_document(record: Ptr, document: *const c_void);
     safe fn xp_exchange_log(event: Event, result: i32);
 }
 
@@ -221,17 +224,10 @@ pub(super) fn chip() -> Option<i64> {
     utc = utc.checked_add(i64::from(age / 1000))?;
     (1_735_689_600..4_102_444_800).contains(&utc).then_some(utc)
 }
-pub(super) unsafe fn sidecar(record: Ptr, path: *const c_char, cap: usize) {
-    // SAFETY: the loan supplies a live progress record and terminated sidecar path.
-    unsafe { xp_exchange_sidecar(record, c"KOSync".as_ptr(), path, cap) }
-}
-pub(super) unsafe fn percentage(record: Ptr) -> f32 {
-    // SAFETY: the sleep owner holds the borrowed progress record.
-    unsafe { xp_exchange_percentage(record) }
-}
-pub(super) unsafe fn set_document(record: Ptr, document: *const c_void) {
-    // SAFETY: the sleep owner holds both objects until the native copy completes.
-    unsafe { xp_exchange_set_document(record, document) }
+pub(super) fn sidecar(slot: &mut super::progress::Text, file: &[u8], sleep: bool) {
+    let module = if sleep { c"SYNC" } else { c"KOSync" };
+    // SAFETY: the caller appended NUL and holds the native string at this address until release.
+    unsafe { xp_exchange_sidecar(slot, module.as_ptr(), file.as_ptr().cast(), 2048) }
 }
 pub(super) fn zone(start: i64) -> i32 {
     xp_history_zone(start)

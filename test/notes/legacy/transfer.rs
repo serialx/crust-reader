@@ -81,3 +81,16 @@ impl Transfer<'_> {
         (self.transport.incompatible)()
     }
 }
+
+pub(in crate::app) unsafe fn run(path: Text, hash: &[u8]) -> bool {
+    extern "C" {
+        fn xp_test_clipping_open(slot: *mut c_void, hash: Text) -> *const Transport;
+        fn xp_test_clipping_close(slot: *mut c_void);
+    }
+    let mut storage = core::mem::MaybeUninit::<[usize; 32]>::uninit();
+    let slot = storage.as_mut_ptr().cast();
+    let transport = xp_test_clipping_open(slot, Text::from_bytes(hash));
+    let ok = super::xp_sync_clippings(path, slot, &*transport);
+    xp_test_clipping_close(slot);
+    ok
+}

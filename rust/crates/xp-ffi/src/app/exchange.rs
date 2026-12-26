@@ -3,12 +3,14 @@
 use super::{alloc::vec::Vec, bookmark_sync, bookmarks::persistence, session_log};
 use crate::sync::protocol;
 mod native;
+pub(super) mod progress;
 use core::{
-    ffi::{c_char, c_void, CStr},
+    ffi::{c_void, CStr},
     mem::MaybeUninit,
 };
 pub(super) use native::{digest, history_filename};
 use native::{log, with_file, Http};
+use progress::{Local, Pull};
 use xp_core::sync::{credentials, mapping::Span};
 
 pub(super) mod history;
@@ -16,13 +18,6 @@ mod sessions;
 type Ptr = *mut c_void;
 const CAPACITY: usize = 32 * 1024;
 
-#[repr(C)]
-pub(super) struct Loan {
-    pub(super) path: Span,
-    pub(super) hash: Span,
-    pub(super) document: *const c_void,
-    pub(super) record: Ptr,
-}
 #[repr(C)]
 struct Account {
     user: Span,
@@ -47,7 +42,7 @@ enum Event {
     Incomplete,
 }
 // The native caller lends the bytes through the last use of the span.
-unsafe fn bytes<'a>(s: Span) -> &'a [u8] {
+pub(super) unsafe fn bytes<'a>(s: Span) -> &'a [u8] {
     if s.len == 0 {
         &[]
     } else {
@@ -65,11 +60,6 @@ impl<const N: usize> Slot<N> {
     }
 }
 
-pub(super) unsafe fn progress(loan: &Loan, put: bool) -> u32 {
-    // SAFETY: the reader or sleep owner holds the document and record until return.
-    protocol::progress(loan.document, loan.record, put)
-}
-
 fn join(parts: &[&[u8]]) -> Option<Vec<u8>> {
     let mut v = Vec::new();
     v.try_reserve_exact(
@@ -83,17 +73,9 @@ fn join(parts: &[&[u8]]) -> Option<Vec<u8>> {
     }
     Some(v)
 }
-pub(super) unsafe fn sidecar_path(path: Span, read: impl FnOnce(*const c_char, usize)) {
-    if let Some(file) = join(&[bytes(path), b".meta.json\0"]) {
-        read(file.as_ptr().cast(), 2048);
-    }
+pub(super) fn sidecar_path(path: &[u8]) -> Option<Vec<u8>> {
+    join(&[path, b".meta.json\0"])
 }
-pub(super) unsafe fn sidecar(loan: &Loan) {
-    sidecar_path(loan.path, |path, cap| {
-        native::sidecar(loan.record, path, cap);
-    });
-}
-
 impl Account {
     fn build(&self, account: bool, suffix: &[u8], hash: &[u8]) -> Option<Vec<u8>> {
         let (url, http) = credentials::base_url(unsafe { bytes(self.server) });
@@ -157,7 +139,7 @@ impl Request {
     }
 }
 
-pub(super) unsafe fn extensions(loan: &Loan) {
+pub(super) fn extensions(path: &[u8], hash: &[u8]) {
     let account = Account::load();
     if !account.credentials || account.kosync {
         return;
@@ -168,7 +150,6 @@ pub(super) unsafe fn extensions(loan: &Loan) {
     if !request.ready() {
         return;
     }
-    let hash = bytes(loan.hash);
     let Some(url) = account.build(false, b"/api/v1/bookmarks/", hash) else {
         return;
     };
@@ -179,7 +160,7 @@ pub(super) unsafe fn extensions(loan: &Loan) {
         request.transfer(&probe, 0)
     };
     if session_log::offered(&request.buffer[..n]) {
-        if request.bookmarks(bytes(loan.path), hash).is_none() {
+        if request.bookmarks(path, hash).is_none() {
             log(Event::BookmarkFailed, 0);
         }
         if request.sessions().is_none() {
@@ -266,37 +247,37 @@ pub(super) fn sleep_account() -> Option<Vec<u8>> {
     account.build(true, b"", b"")
 }
 
-pub(super) unsafe fn upload(get: &Loan, account: &[u8], local: Ptr, clipped: bool) {
-    extensions(get);
+#[inline(never)]
+pub(super) fn upload(
+    path: &[u8],
+    hash: &[u8],
+    account: &[u8],
+    local: &mut Local,
+    remote: &mut Pull,
+    clipped: bool,
+) {
+    extensions(path, hash);
     if !clipped {
         return;
     }
-    let result = progress(get, false);
+    let result = remote.fetch(hash);
     if Account::load().build(true, b"", b"").as_deref() != Some(account) {
         return;
     }
     // Match KOReaderSyncClient::Error. A failed pull never authorizes a PUT.
     const OK: u32 = 0;
     const NOT_FOUND: u32 = 6;
-    if result != NOT_FOUND
-        && !(result == OK && native::percentage(local) >= native::percentage(get.record))
-    {
+    if result != NOT_FOUND && !(result == OK && local.percentage() >= remote.percentage) {
         return;
     }
-    native::set_document(local, get.document);
-    let put = Loan {
-        path: get.path,
-        hash: get.hash,
-        document: get.document,
-        record: local,
-    };
-    log(Event::SleepProgress, progress(&put, true) as i32);
+    local.document(hash);
+    log(Event::SleepProgress, local.send() as i32);
 }
 
 #[cfg(not(any(test, feature = "app-test")))]
 #[inline(never)]
 pub(super) fn sleep(runtime: &super::abi::Runtime, timeout: bool, start: u8, release: u8) {
-    let mut slot = MaybeUninit::<[u64; 92]>::uninit();
+    let mut slot = MaybeUninit::<[u64; 2]>::uninit();
     let p = slot.as_mut_ptr().cast();
     let app = super::app().expect("sleep requires the active app");
     // Failed join or cache open discarded the native record. Otherwise Upload
@@ -306,7 +287,7 @@ pub(super) fn sleep(runtime: &super::abi::Runtime, timeout: bool, start: u8, rel
         let pending = app.sleep_sync.take();
         if started {
             if let Some(book) = pending {
-                book.send(app.epub, p.cast());
+                book.send(app.epub);
             }
             (runtime.sleep_enter)(timeout, p, release);
         }
@@ -327,10 +308,10 @@ mod host {
             .is_some()
     }
     #[no_mangle]
-    unsafe extern "C" fn xp_test_sync_pull(loan: &Loan, clipped: bool) -> u32 {
-        extensions(loan);
+    unsafe extern "C" fn xp_test_sync_pull(loan: &oracle::Loan, clipped: bool) -> u32 {
+        extensions(bytes(loan.path), bytes(loan.hash));
         if clipped {
-            progress(loan, false)
+            oracle::xp_ko_test_progress(loan.document, loan.record, false, None)
         } else {
             2
         }
@@ -361,4 +342,4 @@ mod host {
 
 #[cfg(feature = "app-test")]
 #[path = "../../../../../test/sync_golden/bridge.rs"]
-mod oracle;
+pub(super) mod oracle;

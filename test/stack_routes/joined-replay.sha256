@@ -27,9 +27,9 @@ a89f8e967b84dd58d6449895685c772cc6ffa669c17ee1e2a5ccc46bc827d17b  src/activities
 0865039199943c141cd16b854c76b3d8870c1c4735e5818224cf29b4f307625a  src/util/SerialScreenshot.h
 b4e96f655b040ae6bb512e2000bc79832667fbf4691c65af56a589fd584f155b  rust/crates/xp-ffi/src/app/ko_settings.rs
 d6de85aa2e5f496e8b4cd1e24d5c8952c6858f7b0c9e48a815a265031a78d7e4  rust/crates/xp-ui/src/network/wifi_owner/effects.rs
-e67c1bc86b232c050927452689d3051a8c0578d6fbb1c1390561fdfc28bf210b  rust/crates/xp-ffi/src/app/epub/manual_sync.rs
+46d261309e287e5a71d1a394c977db4098d8b68c0e72925f0450d6c889115b37  rust/crates/xp-ffi/src/app/epub/manual_sync.rs
 326d01aa1eabb93d529abd44bb81b16e821480c3bbe44a20bda3e95d0dcd5eff  rust/crates/xp-ffi/src/app/epub/manual_sync/auth.rs
-38d30e62e14507dbbdabd7f8de5b7e126e4ea8d1c750a833312c01afe525c00e  rust/crates/xp-ffi/src/app/epub/manual_sync/paint.rs
+21b53215433672398ef361b73674e761b1737dbc0e436246ab8a26d4a0e1789d  rust/crates/xp-ffi/src/app/epub/manual_sync/paint.rs
 14944c7c7cc2310f3843e089c184721af02bd775725a07033537743f9d86f054  rust/crates/xp-ui/src/keyboard/owner.rs
 e7483fa06b7cd3da66cc856caa6ea8bdf2ca85cd0a708fd53c89e5f5285254c7  rust/crates/xp-ffi/src/app/network_modes/rows.rs
 aebab8143a03ce1fe18d176e19ba502e02ae5332cc7e33978dd4be1dfaa151d0  src/components/ListBandPresentation.h
@@ -53,8 +53,8 @@ eed0bf8e52cbf5b3ae970883ed4b6cfb5b0519c524a0b323e402ca28aacd91b0  rust/crates/xp
 9a655e07622a662928107f6cd33308fa8c09fab6869652d234034f93b9c204d9  rust/crates/xp-ffi/src/app/catalog/opds.rs
 df08967cb14a01dccb93602912ff48e1bad901ae4eff5c561fe4010ed8387f61  rust/crates/xp-ffi/src/app/catalog/hub.rs
 7da73c666baf5b3d7bf9a3bf8bbf9462b3b5382bcdd019f4fc91f6b5f15972c2  rust/crates/xp-ffi/src/app/catalog/plugins/binding/screen.rs
-bbed7d54c6d6b7efdf6e27f531f74cedc2c38de57efd2909ee2c0e9252478d8a  src/activities/reader/ReaderSync.cpp
-e6f0a9bed34f3cc6c8f71becffedda294b769755f743a7c9626907e175066a95  src/activities/reader/ReaderSync.h
+103124543e9293081b1831bc4ce344d8c08002ff0b98f7698c5cd40fb420c7a4  src/activities/reader/ReaderSync.cpp
+07f29896b3646bf3f5acfdba56e38fe8e9e8f660d70a5d4246bb03728ff90955  src/activities/reader/ReaderSync.h
 0024017831760f7e3e4faebae7805c36fbf8b7a55e3d338afc974037945edc85  rust/crates/xp-ui/src/koreader/abi.rs
 f59d941c07970895e8d0f408c68483ef40e1746a9cf4f27c514e9ede6160d884  rust/crates/xp-ui/src/koreader/run.rs
 ccd62784c5cde293766b4dece2a1ae6ec4aa741a73dc92e4160a093bff45c2ff  rust/crates/xp-ffi/src/app/catalog/mod.rs

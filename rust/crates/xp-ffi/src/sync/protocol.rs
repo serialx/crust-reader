@@ -10,8 +10,18 @@ use xp_core::sync::mapping::{Rich, Span};
 
 #[path = "client.rs"]
 mod client;
-pub(crate) use client::{login, progress};
-use client::{view, Output, Path, Session};
+pub(crate) use client::{execute, login, Fields, Input, Output, Path};
+use client::{view, Session};
+
+pub(crate) trait Receive {
+    fn receive(&mut self, value: &Output);
+}
+pub(crate) enum Request<'a> {
+    Auth,
+    Create,
+    Get(&'a [u8], &'a mut dyn Receive),
+    Put(&'a Input),
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Method {
@@ -44,14 +54,18 @@ impl Body<'_, '_> {
         self.append(number::integer(n.into(), &mut [0; 32]))
     }
 }
-fn write_request(method: Method, t: &Session<'_>, user: Span, server: u8) -> Result<(), Error> {
+fn write_request(
+    request: &Request<'_>,
+    t: &Session<'_>,
+    user: Span,
+    server: u8,
+) -> Result<(), Error> {
     let body = Body(t);
-    if method == Method::Create {
+    let Request::Put(input) = request else {
         body.text(br#"{"username":"#, user)?;
         body.text(br#","password":"#, t.secret(false))?;
         return body.append(b"}");
-    }
-    let input = t.upload();
+    };
     body.text(br#"{"document":"#, input.document)?;
     if input.has_metadata {
         let m = &input.metadata;
@@ -129,7 +143,7 @@ fn write_request(method: Method, t: &Session<'_>, user: Span, server: u8) -> Res
     body.float(br#","percentage":"#, input.percentage)?;
     body.append(br#","device":"CrossPoint","device_id":"crosspoint-reader""#)?;
     if input.has_position && server != 1 {
-        let r = input.rich;
+        let r = &input.rich;
         body.integer(br#","position":{"pctQ":"#, r.pct)?;
         body.integer(br#","spine":"#, r.spine.into())?;
         body.integer(br#","page":"#, r.page.into())?;
@@ -182,7 +196,13 @@ fn normalize(text: &[u8]) -> Path {
         outer,
     }
 }
-fn read_progress(root: Json<'_>, t: &Session<'_>, server: u8) -> Result<(), Error> {
+fn read_progress(
+    document: &[u8],
+    output: &mut dyn Receive,
+    root: Json<'_>,
+    t: &Session<'_>,
+    server: u8,
+) -> Result<(), Error> {
     // Decode fallible strings before the first model mutation.
     let text = |key: &[u8]| root.member(key).converted_text().map_err(|_| Error::Sink);
     let progress = text(b"progress")?;
@@ -197,8 +217,8 @@ fn read_progress(root: Json<'_>, t: &Session<'_>, server: u8) -> Result<(), Erro
 
     let field = |key: &[u8]| integral(pos.member(key), 0, u16::MAX.into()) as u16;
     let para = field(b"para");
-    t.receive(&Output {
-        document: t.document(),
+    let value = Output {
+        document: Span::new(document),
         progress: normalize(&progress),
         device: Span::new(&device),
         device_id: Span::new(&device_id),
@@ -217,11 +237,9 @@ fn read_progress(root: Json<'_>, t: &Session<'_>, server: u8) -> Result<(), Erro
             has_paragraph: (para != 0).into(),
         },
         xpath: normalize(path.split(|&b| b == 0).next().unwrap_or_default()),
-    });
-    if has_pos {
-        t.log(12, para.into());
-    }
-    t.log(13, 0);
+    };
+    output.receive(&value);
+    t.received(&value);
     Ok(())
 }
 fn status(method: Method, code: i32) -> u32 {
@@ -246,7 +264,13 @@ fn status(method: Method, code: i32) -> u32 {
     4
 }
 
-fn run(method: Method, t: &Session<'_>) -> u32 {
+fn run(request: Request<'_>, t: &Session<'_>) -> u32 {
+    let method = match &request {
+        Request::Auth => Method::Auth,
+        Request::Create => Method::Create,
+        Request::Get(..) => Method::Get,
+        Request::Put(_) => Method::Put,
+    };
     t.status(0);
     let account = t.account();
     if account.user.len == 0 || !account.password {
@@ -265,9 +289,8 @@ fn run(method: Method, t: &Session<'_>) -> u32 {
         Method::Get => b"/syncs/progress/",
         Method::Put => b"/syncs/progress",
     });
-    if method == Method::Get {
-        // SAFETY: GET keeps the caller's document alive until return.
-        t.url(unsafe { view(t.document()) });
+    if let Request::Get(document, _) = &request {
+        t.url(document);
         t.url(b"?position_kinds=locator,percentage");
     }
     t.log(1 + method as u32, 0);
@@ -277,7 +300,7 @@ fn run(method: Method, t: &Session<'_>) -> u32 {
     }
     let payload = matches!(method, Method::Create | Method::Put);
     if payload {
-        if write_request(method, t, account.user, account.server_type).is_err() {
+        if write_request(&request, t, account.user, account.server_type).is_err() {
             return 7;
         }
         if method == Method::Put {
@@ -313,9 +336,9 @@ fn run(method: Method, t: &Session<'_>) -> u32 {
         code,
     );
     let result = status(method, code);
-    if method != Method::Get {
+    let Request::Get(document, output) = request else {
         return result;
-    }
+    };
     if result != 0 {
         t.end();
         return result;
@@ -323,7 +346,9 @@ fn run(method: Method, t: &Session<'_>) -> u32 {
     let raw = t.response();
     let root = Json::parse(raw, MAX_DEPTH);
     t.end();
-    if let Err(error) = root.and_then(|v| read_progress(v, t, account.server_type)) {
+    if let Err(error) =
+        root.and_then(|v| read_progress(document, output, v, t, account.server_type))
+    {
         let code = match error {
             Error::Incomplete
                 if raw

@@ -12,6 +12,8 @@
 // Use the actual placement type and the same client as the clipping transaction.
 #include <ClippingSync.cpp>
 
+#include "../../../src/sync/SyncText.inc"
+
 extern "C" size_t xp_test_sync_transfer(XpSyncSpan, XpSyncSpan, XpSyncSpan, uint8_t*, size_t*);
 extern "C" void xp_exchange_log(uint8_t, int) { probe::mark('L', 0); }
 namespace probe {
@@ -73,6 +75,29 @@ extern "C" void* heap_caps_realloc(void* p, size_t n, uint32_t) {
 }
 extern "C" void heap_caps_free(void* p) { std::free(p); }
 namespace probe {
+void compareOwned(const std::string& hash, const std::string& path, bool put, int status) {
+  const auto frozen = trace;
+  const auto free = available;
+  const auto block = largest;
+  const auto refuseBytes = refuse;
+  const auto http = code;
+  const auto begin = beginOk;
+  expect(put ? Request::Push : Request::Pull);
+  available = free;
+  largest = block;
+  refuse = refuseBytes;
+  code = http;
+  beginOk = begin;
+  auto actual = xp_ko_test_progress(&hash, const_cast<std::string*>(&path), put, [] {
+    trace = {};
+    recording = true;
+  });
+  recording = false;
+  assert(actual == unsigned(status) && trace.used == frozen.used);
+  for (size_t i = 0; i < trace.used; ++i) {
+    assert(trace.events[i].op == frozen.events[i].op && trace.events[i].bytes == frozen.events[i].bytes);
+  }
+}
 void checkWire() {
   KOReaderProgress p{};
   p.document = std::string(32, 'd');
@@ -101,6 +126,7 @@ void checkWire() {
     }
     assert(fields == count);
     finish();
+    if (kind == Request::Push || kind == Request::Pull) compareOwned(hash, p.progress, kind == Request::Push, 0);
   }
   assert(p.progress == "/body/DocFragment[3]/body/p[9]" && p.position && p.position->totalPages == 1);
   for (int i = 0; i < 4; ++i) {
@@ -113,12 +139,14 @@ void checkWire() {
     const int status = KOReaderSyncClient::getProgress(hash, p);
     assert(status == (i < 2 ? 7 : i == 2 ? 2 : 6));
     finish();
+    compareOwned(hash, p.progress, false, status);
   }
   expect(Request::Pull);
   start();
   refuse = 8;
   assert(KOReaderSyncClient::getProgress(hash, p) == KOReaderSyncClient::JSON_ERROR);
   finish();
+  compareOwned(hash, p.progress, false, KOReaderSyncClient::JSON_ERROR);
   syncCredentials.account.clear();
   start();
   assert(KOReaderSyncClient::authenticate() == 1 && trace.used == 0);
@@ -142,7 +170,8 @@ void checkBuffers() {
       if (i == 8) code = 500;
       size_t got = 0;
       if (kind == Request::Clip) {
-        Slot slot{};
+        alignas(Slot) unsigned char storage[sizeof(Slot)];
+        auto& slot = *reinterpret_cast<Slot*>(storage);
         XpAppText base{};
         auto* bytes = xp_clip_open(&slot, &base);
         assert(bool(bytes) == (i == 0 || i >= 5));

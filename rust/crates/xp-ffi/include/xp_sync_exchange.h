@@ -7,13 +7,13 @@
 extern "C" {
 #endif
 
-// Native strings and progress records stay in their caller. The protocol
-// borrows them and the stack session until close, including on a failed GET.
+#ifdef XP_APP_TEST
 typedef struct {
   XpSyncSpan path, hash;
   const void* document;
   void* record;
 } XpSyncLoan;
+#endif
 typedef struct {
   XpSyncSpan user, server;
   bool password;
@@ -52,7 +52,7 @@ typedef struct {
 } XpKoOutput;
 uint32_t xp_ko_login(bool);
 #ifdef XP_APP_TEST
-uint32_t xp_ko_test_progress(const void*, void*, bool);
+uint32_t xp_ko_test_progress(const void*, void*, bool, void (*start)());
 typedef struct {
   void (*open)(void*, const void* document, void* record, bool put, XpSyncModel*, XpSyncTransport*);
   void (*close)(void*);
@@ -92,13 +92,11 @@ void xp_exchange_mac(uint8_t*);
 const XpHalTimeServices* xp_exchange_time(void);
 XpHalClock* xp_exchange_clock(XpHalClockServices*);
 uint32_t xp_exchange_age(void);
-float xp_exchange_percentage(const void*);
-void xp_exchange_set_document(void*, const void*);
 void xp_exchange_log(uint8_t, int);
 
-// Holds the render guard and native progress records from Upload to Release.
+// Holds the render guard from Upload to Release.
 typedef struct {
-  uint64_t storage[92];
+  uint64_t storage[2];
 } XpSleepUpload;
 
 #ifdef __cplusplus

@@ -19,38 +19,11 @@
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
 
-extern "C" const XpClippingTransport* xp_reader_clipping_open(void*, const void*);
-extern "C" void xp_reader_clipping_close(void*);
-struct readerSync::Records {
-  std::string path, primary, alternate;
-  KOReaderProgress remote{}, scratch{};
-};
 using readerSync::Labels;
 using readerSync::Physical;
-using readerSync::Records;
-namespace {
-std::string copy(XpSyncSpan s) { return {reinterpret_cast<const char*>(s.data), s.len}; }
-XpKoRecord record(const KOReaderProgress& value) {
-  XpKoRecord row{};
-  row.path = syncSpan(value.progress);
-  row.percentage = value.percentage;
-  if (value.position) {
-    const auto& rich = *value.position;
-    row.has_rich = 1;
-    row.rich_path = syncSpan(rich.xpath);
-    row.rich = {rich.pctQ,
-                rich.spineIndex,
-                rich.pageNumber,
-                rich.totalPages,
-                rich.paragraphIndex.value_or(0),
-                rich.paragraphIndex.has_value()};
-  }
-  return row;
-}
-}  // namespace
 // Keep the original request tags and ABI for account screens.
 enum class SyncRequestKind : uint8_t { Authenticate = 2, SignUp = 3 };
-extern "C" uint32_t xp_reader_sync_request(Records*, SyncRequestKind method, bool) {
+extern "C" uint32_t xp_reader_sync_request(void*, SyncRequestKind method, bool) {
   switch (method) {
     case SyncRequestKind::Authenticate:
       return KOReaderSyncClient::authenticate();
@@ -60,13 +33,6 @@ extern "C" uint32_t xp_reader_sync_request(Records*, SyncRequestKind method, boo
   return KOReaderSyncClient::AUTH_FAILED;
 }
 const Physical XP_READER_SYNC = {
-    .create =
-        [](XpSyncSpan path) {
-          auto io = makeUniqueNoThrow<Records>();
-          if (io) io->path = copy(path);
-          return io.release();
-        },
-    .destroy = [](Records* io) { delete io; },
     .options =
         [](float pct) {
           return XpKoOptions{pct,
@@ -81,62 +47,11 @@ const Physical XP_READER_SYNC = {
     .filename = [] { return KOREADER_STORE.getMatchMethod() == DocumentMatchMethod::FILENAME; },
     .http = [] { return &httptransfer::leaves(); },
     .stop = [] { esp_wifi_stop(); },
-    .hash =
-        [](Records& io, bool alternate, XpSyncSpan hash) {
-          auto& target = alternate ? io.alternate : io.primary;
-          target = copy(hash);
-          return !target.empty() && (!alternate || target != io.primary);
-        },
-    .clipOpen = [](void* slot, const Records& io) { return xp_reader_clipping_open(slot, &io.primary); },
-    .clipClose = xp_reader_clipping_close,
 #if CONFIG_IDF_TARGET_ESP32C3
     .loanFrame = true,
 #else
     .loanFrame = false,
 #endif
-    .read =
-        [](const Records& io, bool alternate, XpKoRecords& out) {
-          out.primary = record(io.remote);
-          if (alternate) out.alternate = record(io.scratch);
-        },
-    .adopt = [](Records& io) { io.remote = std::move(io.scratch); },
-    .release = [](Records& io) { [[maybe_unused]] KOReaderProgress released = std::move(io.scratch); },
-    .write =
-        [](Records& io, XpSyncSpan path, float pct, const XpSyncRich* rich) {
-          io.scratch = {};
-          io.scratch.document = io.primary;
-          io.scratch.progress = copy(path);
-          io.scratch.percentage = pct;
-          if (!rich) return;
-          auto& position = io.scratch.position.emplace();
-          position.pctQ = rich->pct;
-          position.spineIndex = rich->spine;
-          position.pageNumber = rich->page;
-          position.totalPages = rich->pages;
-          if (rich->has_paragraph) position.paragraphIndex = rich->paragraph;
-          position.xpath = io.scratch.progress;
-        },
-    .metadata =
-        [](Records& io, XpSyncSpan filename, XpSyncSpan title, XpSyncSpan author) {
-          auto& m = io.scratch.metadata.emplace();
-          m.filename = copy(filename);
-          m.title = copy(title);
-          m.authors = copy(author);
-        },
-    .extended =
-        [](Records& io, const XpKoMetadata* fields) {
-          if (!fields) return;
-          io.scratch.metadata->isbn = copy(fields->isbn);
-          io.scratch.metadata->asin = copy(fields->asin);
-          io.scratch.metadata->series = copy(fields->series);
-          if (fields->has_index) io.scratch.metadata->seriesIndex = fields->index;
-        },
-    .loan =
-        [](Records& io, bool put, bool alternate) {
-          auto& hash = alternate ? io.alternate : io.primary;
-          return XpSyncLoan{syncSpan(io.path), syncSpan(hash), &hash, put || alternate ? &io.scratch : &io.remote};
-        },
-    .clearAlternate = [](Records& io) { std::string{}.swap(io.alternate); },
     .orient = [] { ReaderUtils::applyOrientation(renderer, SETTINGS.orientation); },
     .bodyFont = []() -> int { return uiScaleSpec().bodyFontId; },
     .layout =
@@ -147,14 +62,13 @@ const Physical XP_READER_SYNC = {
             refreshSharedUiThemeTokens(body);
         },
     .format =
-        [](Labels& text, const Records& io, const char* const* formats, const XpSyncPosition& local,
+        [](Labels& text, const char* device, float percentage, const char* const* formats, const XpSyncPosition& local,
            const XpSyncPosition& remote, float pct) {
           snprintf(text.fallback, sizeof(text.fallback), "%s%d", formats[0], local.spine + 1);
-          snprintf(text.remote, sizeof(text.remote), formats[1], remote.page + 1, io.remote.percentage * 100);
+          snprintf(text.remote, sizeof(text.remote), formats[1], remote.page + 1, percentage * 100);
           snprintf(text.local, sizeof(text.local), formats[2], local.page + 1, local.pages, pct * 100);
           text.device[0] = 0;
-          if (!io.remote.device.empty())
-            snprintf(text.device, sizeof(text.device), formats[3], io.remote.device.c_str());
+          if (device) snprintf(text.device, sizeof(text.device), formats[3], device);
         },
     .icons = {icon_download_24_bits, icon_upload_24_bits},
     .forget =
@@ -180,11 +94,3 @@ const Physical XP_READER_SYNC = {
       return nullptr;
     },
     .prepareHome = prepareSilentRestartToHome};
-
-#ifdef CROSSPOINT_UI_ORACLE
-void seedReaderSyncResult(void* raw) {
-  auto& record = static_cast<Records*>(raw)->remote;
-  record.percentage = 0.75f;
-  record.device = "Oracle reader";
-}
-#endif

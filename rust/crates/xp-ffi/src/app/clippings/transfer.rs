@@ -15,7 +15,7 @@ use core::ffi::c_void;
 )]
 mod client;
 use client::Transfer;
-pub(in crate::app) use client::Transport;
+pub(in crate::app) use client::{run as sync, Transport};
 
 #[inline(never)]
 fn load(path: &[u8]) -> bool {
@@ -117,7 +117,7 @@ impl Transfer<'_> {
 }
 
 /// Reader jobs lend the path, exclusive native slot and hash through close.
-#[no_mangle]
+#[cfg_attr(not(target_os = "none"), no_mangle)]
 pub(in crate::app) unsafe extern "C" fn xp_sync_clippings(
     path: Text,
     context: *mut c_void,
@@ -130,7 +130,7 @@ pub(in crate::app) unsafe extern "C" fn xp_sync_clippings(
     if context.is_null() || !load(path) {
         return false;
     }
-    // SAFETY: reader open constructed this exclusive slot and lends the hash until close.
+    // SAFETY: reader supplied this exclusive slot and lends the hash until close.
     let ok = unsafe { client::sync(context, transport) };
     unload();
     ok

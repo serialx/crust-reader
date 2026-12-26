@@ -16,8 +16,7 @@
 
 extern "C" void xp_ko_auth_fixture(bool signup, uint8_t phase);
 
-extern "C" void xp_reader_sync_fixture(uint8_t phase, uint8_t message, void (*result)(void*));
-void seedReaderSyncResult(void*);
+extern "C" void xp_reader_sync_fixture(uint8_t phase, uint8_t message);
 
 // ManualSync opens only an existing book.bin. Feed the two public rows from
 // fixtures.py::epub to the Rust package writer before the sync owner opens it.
@@ -139,6 +138,6 @@ struct UiOracleKOReader {
       auto cache = makeUniqueNoThrow<UiOracleSyncCache>();
       if (!cache || !cache->prepare()) return;
     }
-    xp_reader_sync_fixture(phase, message, seedReaderSyncResult);
+    xp_reader_sync_fixture(phase, message);
   }
 };

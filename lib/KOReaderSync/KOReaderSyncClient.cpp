@@ -12,25 +12,16 @@ int KOReaderSyncClient::lastHttpCode = 0;
 
 namespace {
 struct Session {
-  const std::string* document;
-  KOReaderProgress* output;
   std::optional<freeink::SecureHttpClient> http;
   std::string url, body, temporary;
   size_t free = 0, block = 0;
-  Session(const void* doc, void* out)
-      : document(static_cast<const std::string*>(doc)), output(static_cast<KOReaderProgress*>(out)) {}
 };
 static_assert(sizeof(Session) <= 144 * sizeof(uintptr_t) && alignof(Session) <= alignof(uint64_t));
 std::string copy(XpSyncSpan s) { return {reinterpret_cast<const char*>(s.data), s.len}; }
-void assign(std::string& target, XpKoPath path) {
-  target = copy(path.text);
-  if (path.inner) target.erase(path.inner, 3);
-  if (path.outer) target.erase(5, 3);
-}
 }  // namespace
 
 extern "C" {
-void xp_ko_open(void* slot, const void* doc, void* output) { new (slot) Session(doc, output); }
+void xp_ko_open(void* slot) { new (slot) Session; }
 void xp_ko_close(void* slot) { static_cast<Session*>(slot)->~Session(); }
 XpKoAccount xp_ko_account() {
   return {syncSpan(KOREADER_STORE.getUsername()), syncSpan(KOREADER_STORE.getServerUrl()),
@@ -44,48 +35,6 @@ XpSyncSpan xp_ko_secret(void* raw, bool basic) {
 XpKoHeader xp_ko_custom(size_t index) {
   const auto& header = KOREADER_STORE.getCustomHeaders()[index];
   return {syncSpan(header.name), syncSpan(header.value)};
-}
-XpSyncSpan xp_ko_document(void* raw) { return syncSpan(*static_cast<Session*>(raw)->document); }
-void xp_ko_input(const void* record, XpKoInput* out) {
-  const auto& p = *static_cast<const KOReaderProgress*>(record);
-  *out = {};
-  out->document = syncSpan(p.document);
-  out->progress = syncSpan(p.progress);
-  out->percentage = p.percentage;
-  if (p.metadata) {
-    auto& m = *p.metadata;
-    out->has_metadata = true;
-    out->metadata = {syncSpan(m.filename),  syncSpan(m.title),         syncSpan(m.authors),
-                     syncSpan(m.extraJson), syncSpan(m.isbn),          syncSpan(m.asin),
-                     syncSpan(m.series),    m.seriesIndex.value_or(0), m.seriesIndex.has_value()};
-  }
-  if (p.position) {
-    auto& r = *p.position;
-    out->has_position = true;
-    out->rich = {
-        r.pctQ, r.spineIndex, r.pageNumber, r.totalPages, r.paragraphIndex.value_or(0), r.paragraphIndex.has_value()};
-    out->xpath = syncSpan(r.xpath);
-  }
-}
-void xp_ko_receive(void* raw, const XpKoOutput* value) {
-  auto& p = *static_cast<Session*>(raw)->output;
-  p.document = copy(value->document);
-  assign(p.progress, value->progress);
-  p.percentage = value->percentage;
-  p.device = copy(value->device);
-  p.deviceId = copy(value->device_id);
-  p.timestamp = value->timestamp;
-  if (!value->has_position) {
-    p.position.reset();
-    return;
-  }
-  auto& r = p.position.emplace();
-  r.pctQ = value->rich.pct;
-  r.spineIndex = value->rich.spine;
-  r.pageNumber = value->rich.page;
-  r.totalPages = value->rich.pages;
-  if (value->rich.has_paragraph) r.paragraphIndex = value->rich.paragraph;
-  assign(r.xpath, value->xpath);
 }
 void xp_ko_status(int code) { KOReaderSyncClient::lastHttpCode = code; }
 void xp_ko_url(void* raw, XpSyncSpan s) {
@@ -119,7 +68,7 @@ int xp_ko_send(void* raw, const char* method) {
 XpSyncSpan xp_ko_response(void* raw) { return syncSpan(static_cast<Session*>(raw)->http->getString()); }
 void xp_ko_end(void* raw) { static_cast<Session*>(raw)->http->end(); }
 }
-extern "C" void xp_ko_log(void* raw, uint32_t event, int32_t value) {
+extern "C" void xp_ko_log(void* raw, uint32_t event, int32_t value, const XpKoOutput* out) {
   const auto& c = *static_cast<Session*>(raw);
   switch (static_cast<XpSyncHttpDiagnostic>(event)) {
     case XP_SYNC_HTTP_DIAG_UNUSED:
@@ -162,11 +111,11 @@ extern "C" void xp_ko_log(void* raw, uint32_t event, int32_t value) {
       break;
     }
     case XP_SYNC_HTTP_DIAG_RICH_POSITION:
-      LOG_DBG("KOSync", "Got rich position: spine=%u page=%u/%u para=%u", c.output->position->spineIndex,
-              c.output->position->pageNumber, c.output->position->totalPages, static_cast<unsigned>(value));
+      LOG_DBG("KOSync", "Got rich position: spine=%u page=%u/%u para=%u", out->rich.spine, out->rich.page,
+              out->rich.pages, static_cast<unsigned>(value));
       break;
     case XP_SYNC_HTTP_DIAG_PROGRESS:
-      LOG_DBG("KOSync", "Got progress: %.2f%%", c.output->percentage * 100);
+      LOG_DBG("KOSync", "Got progress: %.2f%%", out->percentage * 100);
       break;
     case XP_SYNC_HTTP_DIAG_REQUEST_BODY:
       LOG_DBG("KOSync", "Request body prepared");
@@ -180,11 +129,12 @@ extern "C" void xp_ko_log(void* raw, uint32_t event, int32_t value) {
 KOReaderSyncClient::Error KOReaderSyncClient::authenticate() { return static_cast<Error>(xp_ko_login(false)); }
 KOReaderSyncClient::Error KOReaderSyncClient::createUser() { return static_cast<Error>(xp_ko_login(true)); }
 #ifdef XP_APP_TEST
+#include "../../test/sync_golden/ProgressAdapter.inc"
 KOReaderSyncClient::Error KOReaderSyncClient::getProgress(const std::string& document, KOReaderProgress& out) {
-  return static_cast<Error>(xp_ko_test_progress(&document, &out, false));
+  return static_cast<Error>(xp_ko_test_progress(&document, &out, false, nullptr));
 }
 KOReaderSyncClient::Error KOReaderSyncClient::updateProgress(const KOReaderProgress& progress) {
-  return static_cast<Error>(xp_ko_test_progress(nullptr, const_cast<KOReaderProgress*>(&progress), true));
+  return static_cast<Error>(xp_ko_test_progress(nullptr, const_cast<KOReaderProgress*>(&progress), true, nullptr));
 }
 #endif
 const char* KOReaderSyncClient::errorString(Error error) { return xp_sync_error_string(error); }

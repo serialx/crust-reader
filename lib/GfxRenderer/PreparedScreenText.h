@@ -47,7 +47,9 @@ class PreparedScreenText {
     uint8_t style;
     bool black;
   };
+#if defined(XP_APP_TEST) || XP_UI_PREPARED_TEXT
   static PreparedScreenText* current(const GfxRenderer& renderer) { return renderer.preparedText; }
+#endif
   bool lines(size_t index, Lines* out);
   static bool reserve(Lines* out, size_t capacity, size_t lines);
   static bool replayNext(const GfxRenderer& renderer);

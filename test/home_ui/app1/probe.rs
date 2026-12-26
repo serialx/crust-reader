@@ -5,6 +5,12 @@ extern crate self as xp_core;
 extern crate self as xp_ui;
 
 pub mod library {
+    pub mod log {
+        // The recorder consumes only the CLIX result, as the frozen logger did.
+        unsafe extern "C" {
+            pub safe fn rejected(code: u8);
+        }
+    }
     pub mod format {
         pub type Header = [u8; 64];
     }

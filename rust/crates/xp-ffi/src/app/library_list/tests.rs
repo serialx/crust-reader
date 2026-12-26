@@ -56,12 +56,12 @@ fn label(_: u16) -> abi::Text {
     abi::Text::from_terminated(b"Unknown\0")
 }
 struct Physical {
-    close: unsafe fn(*mut c_void, u8),
+    close: unsafe fn(*mut c_void),
     icon: unsafe fn(*const u8, *mut i16) -> u8,
 }
 fn physical() -> Physical {
     Physical {
-        close: |_, _| {},
+        close: |_| {},
         icon: |_, width| {
             unsafe { *width = 32 };
             4

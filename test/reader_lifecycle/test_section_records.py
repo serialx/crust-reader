@@ -18,6 +18,9 @@ def main(output):
                            for name in ('buffer_allocate', 'buffer_release'))
     source = replace_once(source, '// ACTUAL_ALLOCATOR_LEAVES', allocators)
     host = (ROOT / 'test/cmake/xp_ffi_host.cpp').read_text()
+    # This oracle supplies its own chapter and asset allocators. Include the
+    # isolated ABI stubs on both sides without importing the host allocator.
+    source += host[host.index('// Isolated ABI suites'):host.index('// Chapter suites override')]
     source += host[host.index('// Suites without keyboard physical services'):]
     cpp = output / 'oracle.cpp'
     cpp.write_text(source)

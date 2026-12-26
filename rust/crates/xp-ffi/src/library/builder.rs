@@ -372,7 +372,7 @@ pub fn book(path: &[u8]) -> bool {
     }
     !path.split(|&c| c == b'/').any(|p| p != b"." && hidden(p)) && supported(path)
 }
-pub(super) fn supported(path: &[u8]) -> bool {
+pub(crate) fn supported(path: &[u8]) -> bool {
     [b".epub".as_slice(), b".txt", b".md", b".xtc", b".xtch"]
         .iter()
         .any(|e| ext(path, e))

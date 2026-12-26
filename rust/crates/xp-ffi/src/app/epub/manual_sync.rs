@@ -33,7 +33,7 @@ use xp_core::{
     sync::mapping::{Position, Rich, Span},
 };
 use xp_ui::{
-    koreader::{Layout, Message, Operation, Options, Phase, Services, State},
+    koreader::{Layout, Message, Operation, Phase, Services, State},
     model::{self, EffectKind, Input},
     runtime::SceneGate,
     scene::Interaction,
@@ -47,8 +47,6 @@ use paint::{Labels, Painting};
 type Io = *mut c_void;
 #[repr(C)]
 pub(in crate::app) struct Physical {
-    options: unsafe extern "C" fn(f32) -> Options,
-    filename: extern "C" fn() -> bool,
     pub(in crate::app) http: unsafe extern "C" fn() -> *const Leaves,
     stop: unsafe extern "C" fn(),
     loan_frame: bool,
@@ -351,7 +349,7 @@ impl ManualSync {
             let services = self.services();
             let http = &*(XP_READER_SYNC.http)();
             let guard = (!upload).then(|| guard_enter(http.radio, http.diagnostics));
-            let opts = (XP_READER_SYNC.options)(self.pct);
+            let opts = crate::sync::progress(self.pct);
             let progress = self.progress();
             if upload {
                 xp_ui_koreader_upload(&opts, &services, &progress.upload)
@@ -431,7 +429,7 @@ impl ManualSync {
         ));
     }
     fn hash(&self, alternate: bool) -> bool {
-        let filename = (XP_READER_SYNC.filename)() ^ alternate;
+        let filename = crate::sync::filename() ^ alternate;
         let Some(hash) = document::hash(self.app.epub, &self.path, true, filename) else {
             return false;
         };
@@ -522,7 +520,7 @@ unsafe extern "C" fn service(raw: Io, op: Operation, a: u32, b: u32) -> u32 {
                 app.request(false);
                 return 2;
             }
-            let smart = (XP_READER_SYNC.options)(owner.pct).smart;
+            let smart = crate::sync::smart();
             owner.model.with(|m| m.state.smart = smart);
             return 1;
         }
@@ -548,7 +546,7 @@ unsafe extern "C" fn service(raw: Io, op: Operation, a: u32, b: u32) -> u32 {
         HashPrimary | HashAlternate => return owner.hash(matches!(op, HashAlternate)).into(),
         FetchPrimary => {
             let io = &mut *owner.exchange();
-            if (XP_READER_SYNC.options)(owner.pct).clippings == 0 {
+            if !crate::sync::clippings() {
                 exchange::extensions(io.path.bytes(), io.document.bytes())
             }
             return io.original.fetch(io.document.bytes());

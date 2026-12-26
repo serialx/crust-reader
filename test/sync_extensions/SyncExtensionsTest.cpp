@@ -17,6 +17,7 @@
 #include <tuple>
 #include <vector>
 
+#include "../../lib/KOReaderSync/KOReaderAccount.h"
 #include "sync/BookmarkSync.h"
 #include "sync/ReadingSessionLog.h"
 #include "sync/SyncEngine.h"
@@ -477,6 +478,7 @@ void sleepIsolation() {
     static std::string user;
     user = syncCredentials.account;
     syncCredentials.account = "first";
+    ko::xp_ko_storage()->options[3] = syncCredentials.enabled;
     xp_test_sync_upload(
         syncSpan(book), syncSpan("/read/book.epub"),
         [](XpSleepUpload* upload) {

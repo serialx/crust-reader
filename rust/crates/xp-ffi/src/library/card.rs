@@ -63,6 +63,18 @@ unsafe extern "C" {
     safe fn xp_card_yield();
     safe fn xp_card_zeroed(n: usize) -> Option<NonNull<u8>>;
     fn xp_card_free(p: NonNull<u8>);
+    pub(super) safe fn xp_card_error(text: Name);
+    pub(super) safe fn xp_card_number(prefix: Name, value: u32, suffix: Name);
+    pub(super) safe fn xp_card_info(text: Name, tail: Name);
+    pub(super) safe fn xp_card_debug(phase: Name, ms: u32);
+    pub(super) safe fn xp_card_sort(order: Name, bytes: u32);
+    pub(super) safe fn xp_card_missing(path: Name);
+    pub(super) safe fn xp_card_stage_failed(path: Name);
+    pub(super) safe fn xp_card_short(got: u32, need: u32);
+    pub(super) safe fn xp_card_unsorted(n: u32);
+    pub(super) safe fn xp_card_incomplete(failed: bool, closed: bool, written: u32, expected: u32);
+    pub(super) safe fn xp_card_unchanged(reused: u32, parsed: u32, ms: u32);
+    pub(super) safe fn xp_card_summary(stats: &super::builder::Stats);
 }
 
 #[repr(transparent)]
@@ -142,6 +154,9 @@ impl Drop for DirectoryFile<'_> {
 }
 
 impl DirectoryFile<'_> {
+    pub(crate) fn close(self) {
+        xp_card_close(self.0);
+    }
     pub(crate) fn directory(&self) -> bool {
         xp_card_directory(self.0)
     }

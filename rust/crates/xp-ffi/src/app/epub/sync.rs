@@ -15,10 +15,7 @@ impl abi::XpEpubLeaves {
 
     #[cfg(not(feature = "app-test"))]
     fn sync_on_sleep(&self) -> bool {
-        unsafe extern "C" {
-            safe fn xp_reader_sleep_enabled() -> bool;
-        }
-        xp_reader_sleep_enabled() && self.sync_credentials()
+        crate::sync::on_sleep() && self.sync_credentials()
     }
 }
 

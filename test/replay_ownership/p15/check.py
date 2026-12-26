@@ -28,8 +28,8 @@ FAULTS = (
     ("refused title drawn whole", "Err(_) => Some(false),", "Err(_) => None,"),
     ("saved cuts not used", "    recording.lines = Lines::Rows(&cuts);\n", ""),
     ("controls published by a replay", "            sample,\n            first: false,", "            sample,\n            first: true,"),
-    ("copy borrows the header scratch", "            ptr::null_mut(),\n            false,\n        )\n    })",
-     "            1 as *mut library::HeaderHits,\n            false,\n        )\n    })"),
+    ("copy borrows the header scratch", "        leaves::Source::LibrarySleep,\n    )\n}",
+     "        leaves::Source::Library(&mut library::HeaderHits {published: 0, scratch: [0; 16]}, false),\n    )\n}"),
     ("long folder header drawn", "HEADER_FOLDER if self.flag =>", "HEADER_FOLDER if false =>"),
     ("empty bookmarks can be opened", "&& self.flag;\n", "&& false;\n"),
     ("percent words measured in one style", "labels.overlay && file_metrics(fonts)", "false"),
@@ -109,7 +109,7 @@ def main():
         for name, old, new in FAULTS:
             if text.count(old) != 1:
                 raise SystemExit(f"{name}: rebind the fault")
-        with ThreadPoolExecutor(4) as pool:
+        with ThreadPoolExecutor(3) as pool:
             seeded = pool.map(lambda f: run(work, f[0].replace(" ", "-"), text.replace(*f[1:])), FAULTS)
             for (name, _, _), done in zip(FAULTS, seeded):
                 if not done.returncode:

@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The test links the recording C++ Wi-Fi and frontlight probes.
 use std::cell::Cell;
 use std::io::{self, BufRead, Write};
 thread_local! {static SAMPLE: Cell<u8> = const {Cell::new(0)};}

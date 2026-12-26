@@ -381,12 +381,6 @@ pub(crate) fn text_equal(source: &Reader<'_>, a: Span, b: Span, equal: &mut bool
     }
 }
 
-// The C++ host tests still query raw sources. The firmware borrows one
-// Reader for all queries on the open manifest.
-#[cfg(not(target_os = "none"))]
-#[path = "json/host.rs"]
-mod host;
-
 /// A validated in-memory value. Lookup keeps the last duplicate and borrows its wire bytes.
 #[derive(Clone, Copy)]
 pub(crate) struct Value<'a> {

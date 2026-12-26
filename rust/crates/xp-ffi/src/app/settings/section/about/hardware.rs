@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The HAL lends a static NUL-terminated chip model in the probe result.
 //! The HAL returns static identity strings and raw probe values. The row
 //! bank owns all formatted strings for the lifetime of the About screen.
 use core::ffi::{c_char, CStr};

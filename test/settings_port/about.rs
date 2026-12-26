@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The C++ fixture supplies static C strings for the selected board.
 #[path = "../../rust/crates/xp-ffi/src/app/settings/section/about/hardware.rs"]
 mod hardware;
 use std::ffi::CStr;

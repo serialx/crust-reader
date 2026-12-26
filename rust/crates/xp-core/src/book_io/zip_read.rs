@@ -203,7 +203,13 @@ pub unsafe fn stream(
             true
         }
         8 => {
-            let input = io.allocate(chunk_size);
+            // Fill never reads more than the compressed bytes left. Keep the
+            // original request for an empty member and the full output chunk.
+            let input_size = match compressed {
+                0 => chunk_size,
+                n => chunk_size.min(n as usize),
+            };
+            let input = io.allocate(input_size);
             if input.is_null() {
                 io.log(Event::InputAllocation, 0, 0);
                 return false;

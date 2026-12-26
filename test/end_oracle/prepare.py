@@ -38,14 +38,19 @@ def slices(read):
     for label, path, call in (
         ("settings", "src/CrossPointSettings.cpp", "xp_settings_read("),
         ("sync", "lib/KOReaderSync/KOReaderCredentialStore.cpp", "xp_sync_store_load("),
-        ("servers", "src/OpdsServerStore.cpp", "store_bridge::load(XP_STOREKIND_OPDS"),
-        ("tokens", "src/OpdsTokenStore.cpp", "store_bridge::load(XP_STOREKIND_TOKENS"),
     ):
         yield label + ".inc", between(read(path), "  if (" + call, "\n}") + "\n"
     sync = read("lib/KOReaderSync/KOReaderCredentialStore.cpp")
     yield "sync_load.inc", function(sync, "void load() {")
     yield "sync_migrate.inc", function(sync, "bool File::migrate() {").replace("std::mutex", "StoreLock")
     store = read("lib/Serialization/PersistableStore.h")
+    credentials = read(ABI + "/settings/browser.rs")
+    startup = (HERE / "Credentials.rs").read_text()
+    startup += between(credentials, "struct Guard(StoreKind);", "    pub(in crate::settings) fn parse")
+    startup += between(credentials, "    pub(crate) fn load(self)", "// ---- OPDS tokens")
+    startup += between(read(ABI + "/settings.rs"), '#[no_mangle]\npub extern "C" fn xp_servers_load',
+                       '#[no_mangle]\npub extern "C" fn xp_store_string_length')
+    yield "credentials.rs", startup
     wire = read(ABI + "/settings.rs")
     yield "store.inc", store
     if "xp_store_begin_load(" in store:
@@ -142,7 +147,7 @@ def prepare(kind, out):
     if kind == "live":
         lib += (HERE / "Copy.rs").read_text()
     if split:
-        lib += (HERE / "Split.rs").read_text()
+        lib += (HERE / "Split.rs").read_text() + src["credentials.rs"]
     (out / "lib.rs").write_text(lib + (HERE / "Navigation.rs").read_text())
 
 

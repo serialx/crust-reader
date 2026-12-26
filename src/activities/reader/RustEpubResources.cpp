@@ -431,14 +431,6 @@ const std::string& borrowed(XpAppNativeText value) {
 }
 
 #endif
-MappedInputManager::Button inputButton(uint32_t index) {
-  using Button = MappedInputManager::Button;
-  constexpr Button buttons[] = {Button::Back, Button::Confirm, Button::Left, Button::Right,
-                                Button::Up,   Button::Down,    Button::Power};
-  assert(index < std::size(buttons));
-  return buttons[index];
-}
-
 void readMargins(const GfxRenderer& renderer, int32_t* out) {
   int margins[4]{};
   renderer.getOrientedViewableTRBL(&margins[0], &margins[1], &margins[2], &margins[3]);
@@ -866,7 +858,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
             out->ble_paired = SETTINGS.ble.peerAddr[0] != '\0';
             out->slide_owns_night = slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE);
           },
-      .input_pressed = [](uint32_t button) -> uint8_t { return mapped->isPressed(inputButton(button)); },
+      .input_pressed = [](uint32_t button) -> uint8_t { return gpio.isPressed(button); },
       .input_screen_point = [](uint8_t kind, int32_t* x, int32_t* y) -> uint8_t {
         int hitX = 0, hitY = 0;
         switch (kind) {
@@ -1018,10 +1010,10 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
           },
       .popup_dismiss = [](void* handle) { static_cast<OptionPopup*>(handle)->dismiss(); },
       .popup_input =
-          [](void* handle, uint8_t home, XpEpubPopupInput* out) {
+          [](void* handle, uint8_t edges, XpEpubPopupInput* out) {
             auto& popup = *static_cast<OptionPopup*>(handle);
             *out = {};
-            out->consumed = popup.handleInput(*mapped, [&] { out->changed = 1; }, static_cast<HomeButtonAction>(home));
+            out->consumed = popup.handleInput(*mapped, [&] { out->changed = 1; }, edges);
             out->active = popup.isActive();
           },
 #ifdef XP_APP_TEST
@@ -1141,7 +1133,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
 #endif
       },
       .input_snapshot = [](uint8_t home,
-                           XpUiInput* out) { *out = rustInputSnapshot(*mapped, static_cast<HomeButtonAction>(home)); },
+                           XpUiInput* out) { sampleInputTail(*mapped, static_cast<HomeButtonAction>(home), *out); },
       .cache_lock = [] { BookMetadataCache::lockReadCursor(); },
       .cache_unlock = [] { BookMetadataCache::unlockReadCursor(); },
       .scratch_claim = [](uint32_t min_len) { return buildscratch::claim(min_len); },

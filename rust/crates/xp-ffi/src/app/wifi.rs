@@ -124,6 +124,18 @@ pub(super) struct Painted<'a> {
 }
 
 unsafe impl Host for NativeHost {
+    #[cfg(target_os = "none")]
+    fn diagnostic(
+        event: xp_ui::network::wifi_physical::Diagnostic,
+        text: xp_ui::network::wifi_physical::Bytes,
+        bytes: u32,
+    ) {
+        crate::net_log::wifi(event, text.data, text.len, bytes)
+    }
+    #[cfg(target_os = "none")]
+    fn connected_diagnostic() {
+        crate::net_log::connected()
+    }
     fn drain_plugins() {
         #[cfg(not(any(test, feature = "app-test")))]
         crate::plugin::drain::after_join();

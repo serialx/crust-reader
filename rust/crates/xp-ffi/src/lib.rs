@@ -44,6 +44,8 @@ mod json_slice;
 mod json_value;
 mod library;
 // Host archives without the dictionary HAL can still type-check the writer.
+#[cfg(target_os = "none")]
+mod net_log;
 #[cfg_attr(
     all(feature = "app-test", not(feature = "notes-test")),
     allow(dead_code)

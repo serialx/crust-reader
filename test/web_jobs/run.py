@@ -39,7 +39,7 @@ if a.lcp:
         device = HERE/'native/network/LcpDevice.cpp'
     sources = [HERE/'lcp.cpp', device, ROOT/'freeink-sdk/libs/network/JsonSax/src/StreamingJsonParser.cpp']
 if not (a.dav or a.dav_allocation or a.system_policy or a.lcp):
-    sources += [a.source/'src/network/HttpTransfer.cpp', a.source/'lib/HttpHeader/HttpText.cpp']
+    sources += [ROOT/'test/net_diagnostics/http_host.cpp', a.source/'src/network/HttpTransfer.cpp', a.source/'lib/HttpHeader/HttpText.cpp']
 cmd = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2', '-DCROSSPOINT_VERSION="oracle"', '-I'+str(HERE/'stubs'), '-I'+str(a.build), '-I'+str(a.source/'src'), '-I'+str(ROOT/'test/web_wire/legacy/src'), '-I'+str(ROOT/'rust/crates/xp-ffi/include')]
 if not (a.source / 'rust/crates/xp-ffi/include/xp_firmware_update.h').exists():
     cmd.append('-DORACLE_NATIVE_UPDATE_DRIVER')

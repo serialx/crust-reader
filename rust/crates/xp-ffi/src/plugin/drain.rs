@@ -105,13 +105,17 @@ fn drain_all(display: bool, mut lines: usize, max: usize, limit: u32) {
                             stalled = true;
                             break;
                         }
-                        let Ok(message) = outbox.deliver(&rest[..len], &mut budget, display) else {
-                            stalled = true;
-                            break;
-                        };
-                        lines -= 1;
-                        if let Some(message) = message {
-                            io::toast(&message);
+                        let result = outbox.deliver(&rest[..len], &mut budget, display);
+                        match &result {
+                            Ok(Some(message)) => {
+                                lines -= 1;
+                                io::toast(message);
+                            }
+                            Ok(None) => lines -= 1,
+                            Err(_) => {
+                                stalled = true;
+                                break;
+                            }
                         }
                     }
                     pos += len + 1;

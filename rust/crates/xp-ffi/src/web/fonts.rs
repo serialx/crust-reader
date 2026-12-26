@@ -55,11 +55,12 @@ pub struct Fonts {
         usize,
     ) -> bool,
     pub(super) page: Asset,
+    #[cfg(not(target_os = "none"))]
     pub(super) diagnostic: unsafe extern "C" fn(*mut c_void, u32, Span, Span, usize, bool),
 }
 #[repr(u32)]
 #[derive(Clone, Copy)]
-enum Event {
+pub(crate) enum Event {
     Served,
     BadFamily,
     BadName,
@@ -123,6 +124,11 @@ impl FontRequest<'_> {
         }
     }
     fn event(&self, event: Event, a: &[u8], b: &[u8], bytes: usize, valid: bool) {
+        #[cfg(target_os = "none")]
+        {
+            crate::net_log::font(event, a, b, bytes, valid);
+        }
+        #[cfg(not(target_os = "none"))]
         unsafe {
             (self.fonts.diagnostic)(
                 self.r().ctx,

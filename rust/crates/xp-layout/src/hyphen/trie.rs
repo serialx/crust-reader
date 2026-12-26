@@ -42,6 +42,10 @@ impl Bits<'_> {
         let bits = self.peek()?;
         let mut first = 0;
         let mut base = 0;
+        #[expect(
+            clippy::chunks_exact_to_as_chunks,
+            reason = "as_chunks raised the instruction count for first chapter layout by 0.93%"
+        )]
         for (i, pair) in counts.chunks_exact(2).enumerate().skip(1).take(15) {
             let count = u32::from(u16::from_le_bytes([pair[0], pair[1]]));
             let offset = (bits >> (32 - i)).wrapping_sub(first);

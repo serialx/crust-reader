@@ -161,7 +161,8 @@ void* xp_settings_folders_new(XpDictionaryRegistry* io) {
          [](void*, uint8_t, const uint8_t*) {}};
   return &folders;
 }
-size_t xp_settings_folders_sort(void*) { return 0; }
+size_t xp_settings_folders_count(const void*) { return 0; }
+void xp_settings_folders_swap(void*, size_t, size_t) { std::abort(); }
 const char* xp_settings_folder(const void*, size_t) { return ""; }
 void xp_settings_folders_delete(void*) {}
 // The sync rows of the settings page, with nothing set.

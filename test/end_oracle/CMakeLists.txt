@@ -6,7 +6,7 @@ include(../viewer_cover/Live.cmake)
 set(live_inputs ${cover_inputs} Copy.rs ${ffi}/src/page_render/images.rs
   ${REPO_ROOT}/src/main.cpp ${REPO_ROOT}/src/util/ScreenshotInfo.h
   ${REPO_ROOT}/src/CrossPointSettings.cpp ${REPO_ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp
-  ${REPO_ROOT}/src/OpdsServerStore.cpp ${REPO_ROOT}/src/OpdsTokenStore.cpp
+  ${ffi}/src/settings/browser.rs Credentials.rs
   ${act}/ActivityManager.cpp ${act}/ActivityManager.h ${act}/Activity.cpp ${act}/Activity.h
   ${act}/RenderLock.h ${act}/RustActivityAdapter.cpp ${act}/RustActivityAdapter.h
   ${act}/settings/SettingsSection.h

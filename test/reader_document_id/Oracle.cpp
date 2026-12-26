@@ -257,7 +257,7 @@ int main() {
                                      worthy, false);
         std::vector<std::string> trace{"lock", "unlock"};
         if (worthy) {
-          trace.insert(trace.end(),historyTrace.begin(),historyTrace.end());
+          trace.insert(trace.end(), historyTrace.begin(), historyTrace.end());
           trace.push_back("history");
           trace.push_back("subscribed");
         }

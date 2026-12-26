@@ -1,6 +1,6 @@
 //! Synchronous reader and sleep exchange. Native loans end before handing
 //! control back to the activity or shutting down the radio.
-use super::{abi::Text, alloc::vec::Vec, bookmark_sync, bookmarks::persistence, session_log};
+use super::{alloc::vec::Vec, bookmark_sync, bookmarks::persistence, session_log};
 use crate::{
     hal::{clock, time},
     sync::protocol,
@@ -303,7 +303,7 @@ pub(super) unsafe fn extensions(loan: &Loan) {
         };
         request.transfer(&probe, 0)
     };
-    if session_log::xp_sync_offered(Text::from_bytes(&request.buffer[..n])) {
+    if session_log::offered(&request.buffer[..n]) {
         if request.bookmarks(bytes(loan.path), hash).is_none() {
             log(Event::BookmarkFailed, 0);
         }

@@ -4,11 +4,11 @@
 pub mod app;
 #[path = "../../../rust/crates/xp-ffi/src/hal/mod.rs"]
 mod hal;
-#[path = "../../../rust/crates/xp-ffi/src/sync/protocol.rs"]
-mod protocol;
 #[cfg(feature = "app-test")]
 #[path = "../../sync_golden/legacy/protocol.rs"]
 mod legacy;
+#[path = "../../../rust/crates/xp-ffi/src/sync/protocol.rs"]
+mod protocol;
 mod sync {
     #[cfg(feature = "app-test")]
     pub(crate) use super::legacy;

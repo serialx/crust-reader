@@ -1,6 +1,4 @@
-use super::{
-    session_log::*, with_file, Account, Ptr, Request, Slot, Span, Text, Vec, CAPACITY, IO,
-};
+use super::{session_log::*, with_file, Account, Ptr, Request, Slot, Span, Vec, CAPACITY, IO};
 use crate::hal::{clock, time};
 use core::{fmt::Write, mem::MaybeUninit};
 
@@ -51,7 +49,7 @@ fn line(file: Ptr, offset: &mut usize, buf: &mut [u8]) -> Option<(usize, Line)> 
                 document: [0; 33],
                 chip: false,
             };
-            if unsafe { xp_session_read(Text::from_bytes(row), &mut entry) } {
+            if read_line(row, &mut entry) {
                 return Some((start, entry));
             }
             next = *offset;
@@ -97,13 +95,13 @@ impl Request<'_> {
     #[inline(never)]
     fn upload(&mut self, file: Ptr) -> Option<()> {
         let key = Account::load().build(true, b"", b"")?;
-        let account = Text::from_bytes(&key);
+        let account = key.as_slice();
         let mut offset = 0;
         let mut mac = [0; 6];
         unsafe {
             if (IO.exists)(STATE.as_ptr()) {
                 with_file(c"RSL", STATE.as_ptr(), CAPACITY, |state| {
-                    xp_session_offset(Text::from_bytes(state), account, &mut offset).then_some(())
+                    read_offset(state, account, &mut offset).then_some(())
                 })?;
             }
             if offset > (IO.size)(file) {
@@ -193,11 +191,9 @@ impl Request<'_> {
                 out.put(b"}").ok()?;
                 let used = out.used;
                 let n = self.transfer(&url, used);
-                let response = Text::from_bytes(&self.buffer[..n]);
+                let response = &self.buffer[..n];
                 for &start in &starts[..count] {
-                    if !unsafe {
-                        xp_session_ack(response, Text::from_bytes(id(&mut id_buf, start, &mac)?))
-                    } {
+                    if !acknowledged(response, id(&mut id_buf, start, &mac)?) {
                         return None;
                     }
                 }
@@ -205,7 +201,7 @@ impl Request<'_> {
             if consumed != offset {
                 offset = consumed;
                 unsafe {
-                    let n = xp_session_cursor(self.buffer.as_mut_ptr(), CAPACITY, account, offset);
+                    let n = cursor(&mut self.buffer, account, offset);
                     if n == 0 || !(IO.save)(STATE.as_ptr(), Span::new(&self.buffer[..n])) {
                         return None;
                     }

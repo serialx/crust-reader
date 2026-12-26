@@ -1,4 +1,5 @@
 //! Card and wire codecs. All spans are borrowed for one synchronous call.
+#[cfg(feature = "app-test")]
 use super::abi::Text;
 use crate::json::Value;
 use core::fmt::{self, Write};
@@ -28,20 +29,17 @@ impl Output<'_> {
     }
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn xp_sync_offered(response: Text) -> bool {
-    Value::parse(response.bytes().unwrap_or_default(), 4)
-        .is_ok_and(|v| v.member(b"sync_version").uint() == Some(2))
+pub(super) fn offered(response: &[u8]) -> bool {
+    Value::parse(response, 4).is_ok_and(|v| v.member(b"sync_version").uint() == Some(2))
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn xp_session_ack(response: Text, id: Text) -> bool {
-    let Ok(root) = Value::parse(response.bytes().unwrap_or_default(), 4) else {
+pub(super) fn acknowledged(response: &[u8], id: &[u8]) -> bool {
+    let Ok(root) = Value::parse(response, 4) else {
         return false;
     };
     root.member(b"accepted_session_ids")
         .elements()
-        .any(|v| v.decoded().ok().as_deref() == id.bytes())
+        .any(|v| v.decoded().ok().as_deref() == Some(id))
 }
 
 #[repr(C)]
@@ -53,9 +51,8 @@ pub struct Line {
     pub(super) chip: bool,
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn xp_session_read(bytes: Text, out: &mut Line) -> bool {
-    let Ok(root) = Value::parse(bytes.bytes().unwrap_or_default(), 4) else {
+pub(super) fn read_line(bytes: &[u8], out: &mut Line) -> bool {
+    let Ok(root) = Value::parse(bytes, 4) else {
         return false;
     };
     let Ok(doc) = root.member(b"doc").decoded() else {
@@ -146,9 +143,8 @@ pub(super) fn encode_line(
 }
 
 // Unversioned cursor. Never replace a future format with an older one.
-#[no_mangle]
-pub unsafe extern "C" fn xp_session_offset(bytes: Text, account: Text, offset: &mut usize) -> bool {
-    let Ok(root) = Value::parse(bytes.bytes().unwrap_or_default(), 4) else {
+pub(super) fn read_offset(bytes: &[u8], account: &[u8], offset: &mut usize) -> bool {
+    let Ok(root) = Value::parse(bytes, 4) else {
         return false;
     };
     if root.kind != Kind::Object
@@ -168,27 +164,17 @@ pub unsafe extern "C" fn xp_session_offset(bytes: Text, account: Text, offset: &
     else {
         return false;
     };
-    *offset = if Some(previous.as_ref()) == account.bytes() {
-        n
-    } else {
-        0
-    };
+    *offset = if previous.as_ref() == account { n } else { 0 };
     true
 }
 
-#[no_mangle]
-pub unsafe extern "C" fn xp_session_cursor(
-    out: *mut u8,
-    size: usize,
-    account: Text,
-    offset: usize,
-) -> usize {
+pub(super) fn cursor(out: &mut [u8], account: &[u8], offset: usize) -> usize {
     let mut w = Output {
-        bytes: core::slice::from_raw_parts_mut(out, size),
+        bytes: out,
         used: 0,
     };
     if w.put(br#"{"account":"#).is_err()
-        || w.string(account.bytes().unwrap_or_default()).is_err()
+        || w.string(account).is_err()
         || write!(w, ",\"offset\":{offset}}}").is_err()
     {
         return 0;

@@ -105,3 +105,4 @@ XP_EPUB_LEAF_OFFSET(local_calendar, 103);
 XP_EPUB_LEAF_OFFSET(storage_read_file, 104);
 XP_EPUB_LEAF_OFFSET(storage_write_file_atomic, 105);
 XP_EPUB_LEAF_OFFSET(key_platform, 106);
+const XpClippingPhysical* clipping_physical;

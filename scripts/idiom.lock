@@ -291,7 +291,7 @@
   ],
   "production": {
     "clippy": {
-      "clippy::chunks_exact_to_as_chunks": 10,
+      "clippy::chunks_exact_to_as_chunks": 11,
       "clippy::collapsible_if": 4,
       "clippy::collapsible_match": 4,
       "clippy::derivable_impls": 3,
@@ -1721,6 +1721,12 @@
       "test/home_ui/rust/tabs.rs": {},
       "test/home_ui/rust/touch.rs": {},
       "test/home_ui/rust/view.rs": {},
+      "test/hyphenation_eval/compare.rs": {"forbid": 1},
+      "test/hyphenation_eval/damage.rs": {"forbid": 1},
+      "test/hyphenation_eval/damaged_main.rs": {"forbid": 1},
+      "test/hyphenation_eval/frozen/src/hyphen/data.rs": {"forbid": 1},
+      "test/hyphenation_eval/frozen/src/hyphen/mod.rs": {"forbid": 1},
+      "test/hyphenation_eval/frozen/src/hyphen/trie.rs": {"forbid": 1},
       "test/image_golden/legacy/image.rs": {"exports": 6, "extern_c_fns": 6, "largest_block": 21, "reason": "the frozen C++ converters lend storage, callback records and decoded row spans.", "test_lines": 56, "unsafe": 4, "unsafe_blocks": 1, "unsafe_functions": 3, "unsafe_lines": 1},
       "test/image_golden/legacy/reader.rs": {"exports": 1, "extern_c_fns": 1, "reason": "the reader oracle supplies initialized paths and exclusively borrowed target planes.", "test_lines": 44, "unsafe": 1, "unsafe_functions": 1},
       "test/image_golden/legacy/viewer.rs": {"exports": 1, "extern_c_fns": 1, "reason": "the old hint loop supplies live page and band pointers during the host comparison.", "test_lines": 7, "unsafe": 1, "unsafe_functions": 1},

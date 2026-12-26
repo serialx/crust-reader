@@ -84,6 +84,25 @@ def drops(block):
     return {m[2] for m in re.finditer(r"\blw\s+(\w+),4\(\w+\)\n(?:[^\n]*\n)?(\w+):\s+\w+\s+jalr\s+\1$", block, re.M)}
 
 
+def title_locks(block, calls, lock, unlock):
+    """Identify both model calls without depending on addr2line's inline names.
+
+    The innermost source line survives even when GNU addr2line drops a frame.
+    Check it against the Runtime load feeding each jalr (app/abi.rs, words 30/31).
+    """
+    slots = {"epub/mod.rs:300": (120, lock), "epub/mod.rs:297": (124, unlock)}
+    found = {}
+    for pc, _, locations in calls:
+        line = locations[0].split(" ")[0]
+        for source, (offset, target) in slots.items():
+            if line.endswith(source):
+                load = rf"^\w+:\s+\w+\s+lw\s+(\w+),{offset}\(\w+\)\n{pc}:\s+\w+\s+jalr\s+\1$"
+                require(re.search(load, block, re.M), f"Wrong toolbar model slot at {pc}, expected {offset}")
+                found[pc] = target
+    require(list(found.values()) == [lock, unlock], f"Missing or reordered toolbar model calls: {found}")
+    return found
+
+
 def check_slots(slots):
     actual = {slot: name for group in slots.values() for slot, name in group.items()
               if slot.partition(".")[0] in GROUPS}
@@ -180,13 +199,15 @@ class Routes:
         facts = one("rustAppResources(", "{lambda(XpAppPopupFacts*)#1}::_FUN(XpAppPopupFacts*)")
         call(device + "actions", "direct.rs:250", {facts}, True)
         lock, unlock = (one("ActivityManager::begin(", f"{{lambda()#{i}}}::_FUN()") for i in self.locks(direct))
+        title_reader = one(device + "title::", ">")
+        model = title_locks(blocks[title_reader], traces[title_reader], lock, unlock)
+        self.fixed[title_reader].update(model.values())
+        bound[title_reader].update(model)
         graph = {n: direct.get(n, set()) | self.fixed.get(n, set()) for n in {*direct, *self.fixed}}
         for caller in sorted(reachable(graph, {*SLOTS.values(), receive})):
-            for pc, names, loc in traces.get(caller, ()):
+            for pc, _, loc in traces.get(caller, ()):
                 line = loc[0].split(" ")[0]
                 target = next((leaves[field] for end, field in LEAVES.items() if line.endswith(end)), None)
-                if "EpubSession>::model" in names[0]:
-                    target = unlock if "::Unlock " in names[0] else lock
                 if target:
                     self.fixed[caller].add(target)
                     bound[caller].add(pc)

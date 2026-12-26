@@ -53,6 +53,11 @@ except (OSError, subprocess.CalledProcessError) as error:
     fail(f"{error}; check the Rust setup in docs/contributing/rust.md")
 
 defines = env.ParseFlags(env.get("BUILD_FLAGS", [])).get("CPPDEFINES", [])
+log_levels = [str(d[1]) if isinstance(d, (tuple, list)) and len(d) == 2 else None
+              for d in defines if (d[0] if isinstance(d, (tuple, list)) else d) == "LOG_LEVEL"]
+if len(log_levels) != 1 or log_levels[0] not in ("0", "1", "2"):
+    fail(f"{env['PIOENV']} must specify exactly one -DLOG_LEVEL=0, 1 or 2 in build_flags")
+serial_log = any((d[0] if isinstance(d, (tuple, list)) else d) == "ENABLE_SERIAL_LOG" for d in defines)
 toolchain_package = "toolchain-riscv32-esp" if riscv else "toolchain-xtensa-esp-elf"
 compiler_name = "riscv32-esp-elf-g++" if riscv else "xtensa-esp32s3-elf-g++"
 compiler = Path(env.PioPlatform().get_package_dir(toolchain_package)) / "bin" / compiler_name
@@ -100,6 +105,7 @@ if riscv:
         command += ["-Ztrim-paths", "--config", 'profile.release.trim-paths="all"']
 
 process_env = os.environ.copy()
+process_env["XP_LOG_LEVEL"] = log_levels[0] if serial_log else "off"
 process_env["XP_I18N_BUILTIN_LANGS"] = env.GetProjectOption("custom_i18n_builtin_langs", "all")
 process_env["XP_I18N_STRIP_UNUSED"] = "1"
 process_env["XP_I18N_EEGO_A4"] = "1" if "-DFREEINK_DEVICE_EEGO_A4=1" in env.GetProjectOption("build_flags") else "0"

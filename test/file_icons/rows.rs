@@ -1,3 +1,5 @@
+// SAFETY(unsafe_code): This host fixture lends terminated names to the frozen C++ callbacks
+// and reads the static masks synchronously while the row owns its labels.
 // Row methods and both draw paths see the same label and stable mask loans.
 #![allow(dead_code)]
 use std::{

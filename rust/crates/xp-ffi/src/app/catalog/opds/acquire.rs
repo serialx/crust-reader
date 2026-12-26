@@ -15,39 +15,12 @@ const MAX_NESTING: usize = 32;
 
 /// A fulfilled LCP book awaiting its passphrase.
 pub(super) struct Pending {
-    license: License,
+    license: Box<License>,
     text: Vec<u8>,
     path: Text,
 }
 
-/// A native LcpLicense constructed in a Rust block, destroyed on drop.
-struct License(Box<[usize; native::LICENSE_WORDS]>);
-impl License {
-    fn parse(json: &[u8]) -> Option<Result<Self, ()>> {
-        let mut block = unsafe {
-            crate::app::stable_owner::allocate(|p: *mut [usize; native::LICENSE_WORDS]| {
-                p.write_bytes(0, 1)
-            })
-        }?;
-        let ok = unsafe { (IO.license)(block.as_mut_ptr().cast(), json.as_ptr(), json.len()) };
-        let license = Self(block);
-        Some(if ok { Ok(license) } else { Err(()) })
-    }
-    fn field(&self, f: u32) -> &[u8] {
-        unsafe { (IO.license_field)(self.0.as_ptr().cast(), f).slice() }
-    }
-    fn provider(&self) -> &[u8] {
-        self.field(0)
-    }
-    fn hint(&self) -> &[u8] {
-        self.field(1)
-    }
-}
-impl Drop for License {
-    fn drop(&mut self) {
-        unsafe { (IO.license_drop)(self.0.as_mut_ptr().cast()) }
-    }
-}
+use xp_core::opds::license::{decode, License};
 
 enum Unlock {
     Ok,
@@ -286,17 +259,24 @@ impl Opds {
             shell.fail(STR_FETCH_FEED_FAILED, b"");
             return;
         }
-        let license = match License::parse(&text) {
-            Some(Ok(license)) => license,
-            Some(Err(())) => {
-                shell.fail(STR_OPDS_NOT_A_BOOK, b"");
-                return;
-            }
-            None => {
-                shell.fail(STR_MEMORY_ERROR, b"");
-                return;
-            }
+        // SAFETY: initialize the sole owner before publishing it to Pending.
+        let Some(mut license) = (unsafe {
+            crate::app::stable_owner::allocate(|p: *mut License| p.write(License::default()))
+        }) else {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return;
         };
+        match License::parse(&text) {
+            Ok(parsed) => *license = parsed,
+            Err(error) => {
+                let message = match error {
+                    xp_core::opds::Error::Invalid => STR_OPDS_NOT_A_BOOK,
+                    xp_core::opds::Error::Allocation => STR_MEMORY_ERROR,
+                };
+                shell.fail(message, b"");
+                return;
+            }
+        }
         let (Some(filename), Ok(url_text)) = (
             self.destination(book.author.bytes(), book.title.bytes()),
             Text::copy(&license_url),
@@ -336,7 +316,7 @@ impl Opds {
         let saved = self
             .lcp
             .as_ref()
-            .map(|p| p.license.provider())
+            .map(|p| p.license.provider.as_slice())
             .filter(|p| !p.is_empty())
             .and_then(stores::passphrase);
         if let Some(saved) = saved.filter(|s| !s.is_empty()) {
@@ -364,7 +344,7 @@ impl Opds {
         let hint = self
             .lcp
             .as_ref()
-            .map(|p| p.license.hint())
+            .map(|p| p.license.hint.as_slice())
             .unwrap_or_default();
         let title = if retry {
             tr_bytes(STR_LCP_WRONG_PASSPHRASE)
@@ -404,7 +384,7 @@ impl Opds {
         match self.request_unlock(shell, &hex) {
             Unlock::Ok => {
                 // Best effort: on failure the reader types it again next time.
-                if let Some(p) = self.lcp.as_ref().map(|p| p.license.provider()) {
+                if let Some(p) = self.lcp.as_ref().map(|p| p.license.provider.as_slice()) {
                     if !p.is_empty() {
                         stores::put_passphrase(p, &hex);
                     }
@@ -656,7 +636,9 @@ unsafe extern "C" fn operation(ctx: *mut c_void, op: u32, n: usize, bytes: *mut 
             let Some(input) = c.encoded.get(n) else {
                 return 0;
             };
-            (IO.decode)(input.as_ptr(), input.len(), bytes, CAPACITIES[n]) as usize
+            // SAFETY: xp_lcp_unwrap supplies the matching disjoint portion of decoded.
+            decode(input, core::slice::from_raw_parts_mut(bytes, CAPACITIES[n]))
+                .unwrap_or(usize::MAX)
         } else if is(Op::Unwrap) {
             let args = bytes.cast::<*mut u8>();
             usize::from((IO.unwrap)(*args, *args.add(1), *args.add(2)))

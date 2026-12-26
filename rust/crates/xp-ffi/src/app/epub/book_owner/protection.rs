@@ -13,24 +13,14 @@ use xp_core::{
     font::pressure::{self, Pressure},
 };
 
-#[repr(u8)]
-enum IndexStage {
-    Construct,
-    Scan,
-    ProbeOpen,
-    ProbeClose,
-}
-#[repr(u8)]
-enum FinishStage {
-    InstallKey,
-    Take,
-    Discard,
-}
-#[repr(u8)]
-enum StreamStage {
-    Prepare,
-    Read,
-}
+mod book;
+mod directory;
+mod manifest;
+mod platform;
+mod stream;
+pub(super) use book::Book;
+use book::{buffer, probe_heap, Error, CHUNK};
+
 #[repr(u8)]
 enum KeyOperation {
     Begin,
@@ -61,10 +51,7 @@ impl Pressure for Caches {
     }
 }
 fn reclaim(resources: &app_abi::Resources, leaves: &XpEpubLeaves) {
-    unsafe extern "C" {
-        fn heap_caps_get_largest_free_block(caps: u32) -> usize;
-    }
-    let before = unsafe { heap_caps_get_largest_free_block(1 << 2) };
+    let before = platform::largest_block();
     if before >= 64 * 1024 {
         return;
     }
@@ -102,16 +89,14 @@ fn probe(
     // Keep the native inline-file lifetime; lookup needs no remembered name.
     let mut storage = [0usize; if size_of::<usize>() == 4 { 3 } else { 8 }];
     let handle = NonNull::from(&mut storage).cast();
-    let opened = unsafe {
-        (leaves.protection_index)(handle.as_ptr(), IndexStage::ProbeOpen as u8, path.wire())
-    } != 0;
+    let opened = unsafe { (leaves.protection_index)(handle.as_ptr(), 2, path.wire()) } != 0;
     let file = core::mem::ManuallyDrop::new(super::File {
         handle: Some(handle),
         leaves,
     });
     let found = opened && Archive::contains_in_file(path, resources, leaves, &file, MANIFEST);
     unsafe {
-        (leaves.protection_index)(handle.as_ptr(), IndexStage::ProbeClose as u8, path.wire());
+        (leaves.protection_index)(handle.as_ptr(), 3, path.wire());
     }
     if !found {
         return Ok(false);
@@ -141,25 +126,6 @@ fn probe(
         return Err(());
     }
     Ok(document.needs_protection())
-}
-struct Index {
-    storage: [usize; 24],
-    leaves: &'static XpEpubLeaves,
-    live: bool,
-}
-impl Drop for Index {
-    fn drop(&mut self) {
-        if self.live {
-            unsafe {
-                (self.leaves.protection_finish)(
-                    self.storage.as_mut_ptr().cast(),
-                    FinishStage::Discard as u8,
-                    ptr::null(),
-                    0,
-                );
-            }
-        }
-    }
 }
 struct Key([u8; 32]);
 impl Drop for Key {
@@ -280,71 +246,60 @@ impl Protection {
             }
             Ok(true) => {}
         }
-        let mut index = Index {
-            storage: [0; 24],
-            leaves,
-            live: true,
-        };
-        unsafe {
-            (leaves.protection_index)(
-                index.storage.as_mut_ptr().cast(),
-                IndexStage::Construct as u8,
-                path.wire(),
-            );
-        }
         reclaim(resources, leaves);
-        match unsafe {
-            (leaves.protection_index)(
-                index.storage.as_mut_ptr().cast(),
-                IndexStage::Scan as u8,
-                path.wire(),
-            )
-        } {
-            1 => {}
-            4 => return Ok(Self::Plain),
-            2 => return Err(error(b"out of memory")),
-            3 => return Err(error(b"cannot open protected content")),
-            _ => return Err(error(b"cannot index protected content")),
-        }
-        let mut key = Key([0; 32]);
-        let mut expires = 0;
-        let length = read_key(leaves, path, &mut key, &mut expires);
-        if length == 0 {
-            return Err(error(b"no content key for this book"));
-        }
-        unsafe {
-            (leaves.protection_finish)(
-                index.storage.as_mut_ptr().cast(),
-                FinishStage::InstallKey as u8,
-                key.0.as_ptr(),
-                length,
-            );
-        }
-        unsafe extern "C" fn now(raw: *mut c_void) -> i64 {
-            unsafe { super::super::persistence::now(&*raw.cast::<XpEpubLeaves>()) }
-        }
-        match unsafe {
-            crate::book_io::xp_book_loan(
-                expires,
-                (leaves as *const XpEpubLeaves).cast_mut().cast(),
-                now,
-            )
-        } {
-            0 => {}
-            1 => return Err(error(b"loan date unverified")),
-            _ => return Err(error(b"access expired")),
-        }
-        let handle = unsafe {
-            (leaves.protection_finish)(
-                index.storage.as_mut_ptr().cast(),
-                FinishStage::Take as u8,
-                ptr::null(),
-                0,
-            )
-        };
-        index.live = false;
-        let handle = NonNull::new(handle).ok_or_else(|| error(b"out of memory"))?;
-        Ok(Self::Encrypted(ProtectionLoan { handle, leaves }))
+        // Keep the index file open through the key read and loan decision.
+        platform::with_index(path, |index| {
+            let mut book = match index {
+                Ok(book) => book,
+                Err(Error::Plain) => return Ok(Self::Plain),
+                Err(Error::Memory) => return Err(error(b"out of memory")),
+                Err(Error::Index) => {
+                    log::message(
+                        leaves,
+                        1,
+                        b"CPRO",
+                        format_args!("Cannot index protected container"),
+                    );
+                    return Err(error(b"cannot index protected content"));
+                }
+                Err(e) => {
+                    log::with_tail(
+                        leaves,
+                        1,
+                        b"CPRO",
+                        format_args!("Manifest open failed: "),
+                        &[e.message().to_bytes()],
+                    );
+                    return Err(error(b"cannot open protected content"));
+                }
+            };
+            let mut key = Key([0; 32]);
+            let mut expires = 0;
+            let length = read_key(leaves, path, &mut key, &mut expires);
+            if length == 0 {
+                return Err(error(b"no content key for this book"));
+            }
+            book.install(&key.0[..length]);
+            match crate::book_io::loan(expires, || {
+                // SAFETY: the reader owns the time services for the entire check.
+                unsafe { super::super::persistence::now(leaves) }
+            }) {
+                0 => {}
+                1 => return Err(error(b"loan date unverified")),
+                _ => return Err(error(b"access expired")),
+            }
+            book.source = Some(platform::Source::new(path).ok_or_else(|| error(b"out of memory"))?);
+            Ok(Self::Encrypted(ProtectionLoan { book, leaves }))
+        })
+    }
+}
+
+impl ProtectionLoan {
+    pub(super) fn encrypted(&self, path: &[u8]) -> bool {
+        self.book.encrypted(path)
+    }
+    pub(super) fn size(&self, path: &[u8]) -> u32 {
+        self.book.size(path)
     }
 }
 
@@ -356,39 +311,23 @@ pub(super) unsafe fn stream(
     context: *mut c_void,
     scratch: Option<&mut super::ChapterScratch>,
 ) -> bool {
-    let mut storage = [0usize; 6];
-    let stream = loan.leaves.protection_stream;
-    let path = app_abi::Text::from_bytes(path);
-    if unsafe {
-        stream(
-            loan.handle.as_ptr(),
-            storage.as_mut_ptr().cast(),
-            StreamStage::Prepare as u8,
-            path,
-            sink,
-            context,
-        )
-    } == 0
-    {
+    let Some(file) = loan
+        .book
+        .source
+        .as_ref()
+        .and_then(platform::Source::prepare)
+    else {
         return false;
-    }
-    reclaim(resources, loan.leaves);
-    let result = unsafe {
-        stream(
-            loan.handle.as_ptr(),
-            storage.as_mut_ptr().cast(),
-            StreamStage::Read as u8,
-            path,
-            sink,
-            context,
-        )
     };
-    if result == 2 {
+    reclaim(resources, loan.leaves);
+    // SAFETY: the stream caller lends the sink and context until return.
+    let result = unsafe { platform::read(&loan.book, &file, path, sink, context) };
+    if matches!(result, Err(Error::Setup | Error::Stream)) {
         if let Some(scratch) = scratch {
             scratch.memory_failure = true;
         }
     }
-    result == 1
+    result.is_ok()
 }
 
 #[cfg(feature = "chapter-test")]

@@ -7,7 +7,6 @@
 #include <LcpLicense.h>
 #include <Logging.h>
 #include <Memory.h>
-#include <Util.h>
 #include <WolfsslCrypto.h>
 #include <base64.h>
 
@@ -30,23 +29,9 @@
 namespace {
 constexpr char RELEASE_KEY[] = FREEINK_LCP_RELEASE_KEY;
 constexpr const char* LCP_ENROLL_URL = "https://lcp.freeink.org/enroll";
-
-using freeink::content::LcpLicense;
-static_assert(sizeof(LcpLicense) <= 48 * sizeof(uintptr_t) && alignof(LcpLicense) <= alignof(uintptr_t));
-
-XpOpdsText text(const std::string& s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }
 }  // namespace
 
 const XpOpdsBrowser XP_OPDS_BROWSER{
-    [](void* block, const uint8_t* json, size_t len) {
-      auto* license = new (block) LcpLicense{};
-      return freeink::content::parseLcpLicense(reinterpret_cast<const char*>(json), len, license);
-    },
-    [](const void* block, uint32_t field) {
-      const auto& license = *static_cast<const LcpLicense*>(block);
-      return text(field == 0 ? license.provider : license.hint);
-    },
-    [](void* block) { std::destroy_at(static_cast<LcpLicense*>(block)); },
     [](const uint8_t* pass, size_t len, uint8_t* out) {
       freeink::content::WolfsslCrypto crypto;
       freeink::content::lcpUserKey(crypto, reinterpret_cast<const char*>(pass), len, out);
@@ -62,9 +47,6 @@ const XpOpdsBrowser XP_OPDS_BROWSER{
       const size_t n = std::min<size_t>(encoded.length(), capacity);
       memcpy(out, encoded.c_str(), n);
       return n;
-    },
-    [](const uint8_t* in, size_t len, uint8_t* out, size_t capacity) {
-      return freeink::content::base64Decode(reinterpret_cast<const char*>(in), len, out, capacity);
     },
     [](const uint8_t* devicePrivate, const uint8_t* decoded, uint8_t* out) {
       freeink::content::WolfsslCrypto crypto;

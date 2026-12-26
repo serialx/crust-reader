@@ -190,7 +190,7 @@ def qualify(spec, functions, blocks, att, work, proof):
         assert chain[i + 1] == "Activity::on" + action.title() + "()"
         log = one("rustEpubResources(", "::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN")
         mode_slot(caller, log, "rustEpubResources(GfxRenderer&, MappedInputManager&)::leaves",
-                  296 // 4, 209 if action == "enter" else 217)
+                  280 // 4, 209 if action == "enter" else 217)
         chain[i:i + 2] = [log]
 
     def vtable(owner, offset, target):
@@ -320,8 +320,6 @@ def qualify(spec, functions, blocks, att, work, proof):
     old_font = "xp_ffi::font::lookup"
     bind("xp_font_lookup", "xp_ffi::font_sd::miss", "rust/crates/xp-ffi/src/font.rs:179, font_sd.rs:469")
     folded = aliases(work, functions.values())
-    decryptor = "freeink::content::(anonymous namespace)::ProtectedBookDecryptor::"
-    close = "freeink::content::readerProtectionClose(void*)"
     # The list reopens its inline file through the first Library storage slot.
     library_open = one("XP_LIBRARY_STORAGE::{lambda(void*)", "_FUN(void*)")
     table, = [line for line in symbols if line.endswith(" XP_LIBRARY_STORAGE")]
@@ -629,16 +627,6 @@ def qualify(spec, functions, blocks, att, work, proof):
             chain[i] = walk
         for i in reversed(range(len(chain))):
             n = chain[i]
-            # The virtual destructor still exists for native callers. The reader
-            # closes its concrete handle directly and shares the stream body.
-            if close in functions and n.startswith(decryptor):
-                if n == decryptor + "~ProtectedBookDecryptor()":
-                    assert label == "session-protection-close-physical"
-                    chain[i] = close
-                else:
-                    assert n.startswith(decryptor + "readPrepared(")
-                    chain[i] = n.replace("ProtectedBookDecryptor", "ProtectedContent")
-                continue
             if n in functions:
                 continue
             if n == "Activity::onEnter()" and n in folded:

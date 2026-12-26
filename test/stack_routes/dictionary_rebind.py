@@ -33,9 +33,8 @@ def rebind(spec, calls, source_attestations, output):
     def current(old):
         if old in by_name:
             return old
-        if old == "<xp_ffi::app::epub::book_owner::Protection>::stream":
-            new = "xp_ffi::app::epub::book_owner::protection::stream"
-        elif "StableOwner<" in old and "DefinitionSession> as core::ops::drop" in old:
+        # Protection is rebound after checking the original route patches.
+        if "StableOwner<" in old and "DefinitionSession> as core::ops::drop" in old:
             new = "core::ptr::drop_glue::<xp_ffi::app::epub::children::definition_owned::DefinitionOwner>"
         elif "buildDictionaryHtmlPages(GfxRenderer&, " in old:
             new = old.replace(
@@ -163,10 +162,10 @@ def rebind(spec, calls, source_attestations, output):
 def rebind_lookup(spec, leaves, by_name, att):
     """Charge request creation and direct engine calls as separate paths."""
     fields = {
-        "open": ("child_lookup_open", 97),
-        "index": ("child_lookup_index", 98),
-        "find": ("child_lookup_find", 99),
-        "payloadFind": ("child_definition_payload_find", 108),
+        "open": ("child_lookup_open", 93),
+        "index": ("child_lookup_index", 94),
+        "find": ("child_lookup_find", 95),
+        "payloadFind": ("child_definition_payload_find", 104),
     }
     slots = {}
     for name, (field, index) in fields.items():
@@ -424,7 +423,7 @@ def rebind_html(spec, leaves, by_name, att, work, blocks):
     section = "core::ptr::drop_glue::<xp_ffi::app::epub::section_owner::services::BuildServices>"
     flush = "<xp_ffi::dictionary::html::Writer>::flush"
     log = "xp_ffi::app::epub::book_owner::log::"
-    for operation, offset in (("read", 144), ("close", 152)):
+    for operation, offset in (("read", 128), ("close", 136)):
         field = "file_" + operation
         slot, = [row for row in leaves if row["field"] == field]
         assert slot["index"] * 4 == offset

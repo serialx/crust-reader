@@ -2,6 +2,7 @@
 use super::super::abi::{Text as XpAppText, TextSink as XpAppTextSink};
 #[cfg(feature = "app-test")]
 use super::app_abi;
+use core::{ffi::c_void, mem::offset_of};
 use xp_ui::reader::input::Services as XpUiReaderInputServices;
 
 #[cfg(not(feature = "app-test"))]
@@ -437,34 +438,18 @@ pub struct XpEpubLeaves {
     pub render_orientation: unsafe extern "C" fn(orientation: u8),
     pub loan_count: unsafe extern "C" fn() -> u32,
     #[cfg(feature = "app-test")]
-    pub protection_open: unsafe extern "C" fn(
-        path: XpAppText,
-        error: XpAppTextSink,
-        context: *mut core::ffi::c_void,
-    ) -> *mut core::ffi::c_void,
+    pub protection_open: unsafe extern "C" fn(XpAppText, XpAppTextSink, *mut c_void) -> *mut c_void,
     #[cfg(not(feature = "app-test"))]
-    pub protection_index: unsafe extern "C" fn(*mut core::ffi::c_void, u8, XpAppText) -> u8,
-    pub protection_close: unsafe extern "C" fn(protection: *mut core::ffi::c_void),
-    pub protection_encrypted:
-        unsafe extern "C" fn(protection: *mut core::ffi::c_void, path: XpAppText) -> u8,
-    pub protection_size:
-        unsafe extern "C" fn(protection: *mut core::ffi::c_void, path: XpAppText) -> u32,
+    pub protection_index: unsafe extern "C" fn(*mut c_void, u8, XpAppText) -> u8,
     #[cfg(feature = "app-test")]
-    pub protection_stream: unsafe extern "C" fn(
-        protection: *mut core::ffi::c_void,
-        path: XpAppText,
-        sink: xp_core::book::io::Sink,
-        context: *mut core::ffi::c_void,
-    ) -> u8,
-    #[cfg(not(feature = "app-test"))]
-    pub protection_stream: unsafe extern "C" fn(
-        *mut core::ffi::c_void,
-        *mut core::ffi::c_void,
-        u8,
-        XpAppText,
-        xp_core::book::io::Sink,
-        *mut core::ffi::c_void,
-    ) -> u8,
+    pub protection_close: unsafe extern "C" fn(*mut c_void),
+    #[cfg(feature = "app-test")]
+    pub protection_encrypted: unsafe extern "C" fn(*mut c_void, XpAppText) -> u8,
+    #[cfg(feature = "app-test")]
+    pub protection_size: unsafe extern "C" fn(*mut c_void, XpAppText) -> u32,
+    #[cfg(feature = "app-test")]
+    pub protection_stream:
+        unsafe extern "C" fn(*mut c_void, XpAppText, xp_core::book::io::Sink, *mut c_void) -> u8,
     pub file_seek: unsafe extern "C" fn(file: *mut core::ffi::c_void, offset: u32) -> u8,
     pub file_size: unsafe extern "C" fn(file: *mut core::ffi::c_void) -> u32,
     pub path_remove_tree: unsafe extern "C" fn(path: XpAppText) -> u8,
@@ -724,13 +709,6 @@ pub struct XpEpubLeaves {
     pub storage_read_file: unsafe extern "C" fn(XpAppText, *mut core::ffi::c_void) -> XpAppText,
     pub storage_write_file_atomic: unsafe extern "C" fn(XpAppText, *const u8, u32) -> u8,
     #[cfg(not(feature = "app-test"))]
-    pub protection_finish: unsafe extern "C" fn(
-        *mut core::ffi::c_void,
-        u8,
-        *const u8,
-        usize,
-    ) -> *mut core::ffi::c_void,
-    #[cfg(not(feature = "app-test"))]
     pub key_platform:
         unsafe extern "C" fn(*mut core::ffi::c_void, u8, XpAppText, *mut core::ffi::c_void),
 }
@@ -754,7 +732,7 @@ const _: () = {
     );
     assert!(
         core::mem::size_of::<XpEpubLeaves>()
-            == (leaf_index(168) + if cfg!(feature = "app-test") { 0 } else { 2 })
+            == (leaf_index(168) + if cfg!(feature = "app-test") { 0 } else { 1 })
                 * core::mem::size_of::<unsafe extern "C" fn()>()
     );
     assert!(
@@ -867,27 +845,6 @@ const _: () = {
 };
 
 const _: () = {
-    #[cfg(feature = "app-test")]
-    assert!(
-        core::mem::offset_of!(XpEpubLeaves, protection_open)
-            == leaf_index(9) * core::mem::size_of::<usize>()
-    );
-    assert!(
-        core::mem::offset_of!(XpEpubLeaves, protection_close)
-            == leaf_index(10) * core::mem::size_of::<usize>()
-    );
-    assert!(
-        core::mem::offset_of!(XpEpubLeaves, protection_encrypted)
-            == leaf_index(11) * core::mem::size_of::<usize>()
-    );
-    assert!(
-        core::mem::offset_of!(XpEpubLeaves, protection_size)
-            == leaf_index(12) * core::mem::size_of::<usize>()
-    );
-    assert!(
-        core::mem::offset_of!(XpEpubLeaves, protection_stream)
-            == leaf_index(13) * core::mem::size_of::<usize>()
-    );
     assert!(
         core::mem::offset_of!(XpEpubLeaves, file_seek)
             == leaf_index(14) * core::mem::size_of::<usize>()
@@ -930,20 +887,20 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, render_discard_bw) == leaf_index(3) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, render_orientation) == leaf_index(4) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, loan_count) == leaf_index(5) * pointer);
+    assert!(pointer == core::mem::size_of::<usize>());
     #[cfg(feature = "app-test")]
-    assert!(core::mem::offset_of!(XpEpubLeaves, protection_open) == leaf_index(9) * pointer);
+    {
+        assert!(offset_of!(XpEpubLeaves, protection_open) == leaf_index(9) * pointer);
+        assert!(offset_of!(XpEpubLeaves, protection_close) == leaf_index(10) * pointer);
+        assert!(offset_of!(XpEpubLeaves, protection_encrypted) == leaf_index(11) * pointer);
+        assert!(offset_of!(XpEpubLeaves, protection_size) == leaf_index(12) * pointer);
+        assert!(offset_of!(XpEpubLeaves, protection_stream) == leaf_index(13) * pointer);
+    }
     #[cfg(not(feature = "app-test"))]
     {
-        assert!(core::mem::offset_of!(XpEpubLeaves, protection_index) == leaf_index(9) * pointer);
-        assert!(
-            core::mem::offset_of!(XpEpubLeaves, protection_finish) == leaf_index(168) * pointer
-        );
+        assert!(offset_of!(XpEpubLeaves, protection_index) == leaf_index(9) * pointer);
         assert!(core::mem::offset_of!(XpEpubLeaves, key_platform) == leaf_index(169) * pointer);
     }
-    assert!(core::mem::offset_of!(XpEpubLeaves, protection_close) == leaf_index(10) * pointer);
-    assert!(core::mem::offset_of!(XpEpubLeaves, protection_encrypted) == leaf_index(11) * pointer);
-    assert!(core::mem::offset_of!(XpEpubLeaves, protection_size) == leaf_index(12) * pointer);
-    assert!(core::mem::offset_of!(XpEpubLeaves, protection_stream) == leaf_index(13) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, file_seek) == leaf_index(14) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, file_size) == leaf_index(15) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, path_remove_tree) == leaf_index(16) * pointer);
@@ -1173,6 +1130,8 @@ const fn leaf_index(index: usize) -> usize {
             - if index >= 23 { 2 } else { 0 }
             - if index > 120 { 2 } else { 0 }
             - if index >= 124 { 1 } else { 0 }
+            - if index > 13 { 4 } else { 0 }
+            - (index > 168) as usize
             - if index > 18 { 1 } else { 0 }
             - if index > 132 { 1 } else { 0 }
             - if index > 133 { 1 } else { 0 }

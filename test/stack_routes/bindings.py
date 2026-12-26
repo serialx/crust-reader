@@ -188,26 +188,6 @@ def data_for(a, b):
             assert len(found) == 1, (caller, b)
             result = {"caller": caller, "frame": funcs[caller]["frame"], "instructions": found[0]}
             why = "The null POST-body file GET supplies the second CatalogActivity progress lambda to the synchronous HttpDownloader callback. Its RV32 std::function invoker at offset 12 is the sole target for these GET recipes."
-        elif a in {
-            "xp_ffi::app::epub::book_owner::protection::stream",
-            "<xp_ffi::app::epub::book_owner::Protection>::stream",
-        } and b.startswith("freeink::content::readerProtectionStream("):
-            leaf = next(
-                r
-                for r in json.loads((root / "linked-epub-leaves.json").read_text())["leaves"]
-                if r["field"] == "protection_stream"
-            )
-            assert leaf["index"] == 10 and leaf["function"] == b
-            if any(line.endswith(f"jalr\t{dst}") and any(f"lw\t{dst},40({base})" in prev for prev in lines[:i])
-                   for dst, base in (("s7", "s0"), ("s0", "s1"), ("s1", "s0"), ("s8", "s1"))):
-                sites.append(pc(i))
-            assert "<" + b + ">" in dis
-            result = {
-                "table": "rustEpubResources()::leaves",
-                "offset": 40,
-                "file": "linked-epub-leaves.json",
-            }
-            why = "The single production XpEpubLeaves::protection_stream slot at offset 40 resolves to the pinned SDK readerProtectionStream. The helper loads it once for the synchronous Prepare and Read calls."
         else:
             raise ValueError((a, b, record))
     assert sites, (a, b)
@@ -216,11 +196,6 @@ def data_for(a, b):
         proof["physical_layout_argument"] = result
     if a.split(" [clone .lto_priv.")[0] == "(anonymous namespace)::progress(void*, unsigned int, unsigned int)":
         proof["get_callback_initializer"] = result
-    if a in {
-        "xp_ffi::app::epub::book_owner::protection::stream",
-        "<xp_ffi::app::epub::book_owner::Protection>::stream",
-    }:
-        proof["linked_leaf_slot"] = result
     return proof
 
 
@@ -282,8 +257,6 @@ for binding in bindings:
         if caller not in funcs:
             caller, = [a for a in funcs if a.startswith(caller + " [clone .lto_priv.")]
         target, = [b for a,b in edges if a == caller and "CatalogActivity::downloadFile(" in b]
-    if caller == "<xp_ffi::app::epub::book_owner::Protection>::stream" and (caller, target) not in edges:
-        caller = "xp_ffi::app::epub::book_owner::protection::stream"
     if caller.endswith("::definition_owned::DefinitionOwner>") and (caller, target) not in edges:
         drop = "<xp_ffi::app::epub::children::definition_owned::DefinitionOwner as core::ops::drop::Drop>::drop"
         if (drop, target) in edges:

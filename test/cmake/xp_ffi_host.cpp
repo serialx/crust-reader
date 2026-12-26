@@ -75,7 +75,19 @@ static bool refuseBlock(size_t size) { return !xp_test_heap_block(size) || failA
 static bool refuseBlock(size_t) { return failAllocation(); }
 #endif
 
+#ifdef XP_LCP_ORACLE
+#include <Memory.h>
+#endif
 static void* recordAllocation(void* ptr, size_t size) {
+#ifdef XP_LCP_ORACLE
+  if (size == protection_test::bookBytes) {
+    if (protection_test::allocationFailure == 1) {
+      std::free(ptr);
+      return nullptr;
+    }
+    protection_test::liveBook = ptr;
+  }
+#endif
 #ifdef XP_CHAPTER_SINK_FAULT_INJECTION
   if (ptr) liveSizes[ptr] = size;
 #else
@@ -501,7 +513,7 @@ extern __attribute__((weak)) const uintptr_t XP_OPDS_STORAGE[21] = {};
 extern __attribute__((weak)) const uintptr_t XP_KO_STORAGE[4] = {};
 extern __attribute__((weak)) const uintptr_t XP_READER_SYNC[32] = {};
 // Hosts never open the OPDS book browser or the catalog shell it runs in.
-extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[13] = {};
+extern __attribute__((weak)) const uintptr_t XP_OPDS_BROWSER[9] = {};
 __attribute__((weak)) bool xp_opds_open(void* slot, const char* path) { std::abort(); }
 __attribute__((weak)) bool xp_opds_ensure(const char* path) { std::abort(); }
 __attribute__((weak)) bool xp_opds_clear_directory(const char* path) { std::abort(); }
@@ -614,4 +626,20 @@ __attribute__((weak)) bool xp_book_less(const char*, const char*) { std::abort()
 __attribute__((weak)) bool xp_book_remove_dir(const char*) { std::abort(); }
 __attribute__((weak)) void xp_book_cache_failure(const char*, const char*) { std::abort(); }
 __attribute__((weak)) void xp_book_cache_checked(const char*) { std::abort(); }
+}
+
+// Standalone hosts do not open protected containers. The reader oracle links the real HAL bridge.
+extern "C" {
+__attribute__((weak)) uint64_t xp_content_hash(const uint8_t*, size_t) { std::abort(); }
+__attribute__((weak)) bool xp_content_open(void*, const uint8_t*) { std::abort(); }
+__attribute__((weak)) void xp_content_close(void*) { std::abort(); }
+__attribute__((weak)) void* xp_content_source(XpAppText) { std::abort(); }
+__attribute__((weak)) void xp_content_release(void*) { std::abort(); }
+__attribute__((weak)) void* xp_content_prepare(void*) { std::abort(); }
+__attribute__((weak)) uint64_t xp_content_size64(void*) { std::abort(); }
+__attribute__((weak)) bool xp_content_read(void*, uint64_t, uint8_t*, size_t) { std::abort(); }
+__attribute__((weak)) bool xp_content_decrypt(const uint8_t*, bool, const uint8_t*, const uint8_t*, size_t, uint8_t*) {
+  std::abort();
+}
+__attribute__((weak)) void xp_content_failure(XpAppText, const char*, bool) { std::abort(); }
 }

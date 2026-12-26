@@ -740,14 +740,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       },
 #else
       .protection_index = freeink::content::readerProtectionIndex,
-      .protection_close = [](void* protection) { freeink::content::readerProtectionClose(protection); },
-      .protection_encrypted = [](void* protection, XpAppText path) -> uint8_t {
-        return freeink::content::readerProtectionEncrypted(protection, owned(path));
-      },
-      .protection_size = [](void* protection, XpAppText path) -> uint32_t {
-        return freeink::content::readerProtectionSize(protection, owned(path));
-      },
-      .protection_stream = freeink::content::readerProtectionStream,
 #endif
       .file_seek = [](void* file, uint32_t offset) -> uint8_t { return static_cast<HalFile*>(file)->seek(offset); },
       .file_size = [](void* file) -> uint32_t { return static_cast<HalFile*>(file)->size(); },
@@ -1366,7 +1358,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         return Storage.writeFileAtomic(pathText(path), bytes, size);
       },
 #ifndef XP_APP_TEST
-      .protection_finish = freeink::content::readerProtectionFinish,
       .key_platform = bookkey::readerPlatform,
 #endif
   };

@@ -16,11 +16,9 @@ callback Runtime.screenshot_source # Lend the locked presentation rows or frameb
 callback App.screenshot_file # Lend the HAL file and row scratch to the Rust encoder until return. Close before feedback or removal.
 physical WiFi.clock_sync xp_hal_clock_sync # Clock HAL synchronization.
 physical XP_WIFI_PHYSICAL xp_hal_clock_sync # Same clock HAL slot reached through the directly imported Wi-Fi table.
-physical EPUB.protection_index mz_inflate mz_inflateEnd mz_inflateInit2 # SDK ProtectedBook index scans encryption XML through the Rust mz_stream ABI; named physical byte stream, no reader policy callback.
 # SDK UI measurement/drawing continuations use runtime callbacks; audit them at R8b.
 # Battery HAL and nested clipping_physical callbacks also require manual R8b review.
 callback xp_native_plugin_metadata # The plugin event owner borrows the native sidecar buffer until release. Reading bytes makes no call back into Rust.
-callback EPUB.protection_stream # Prepare opens caller-owned SD scratch; Read synchronously emits SDK decrypted bytes to the borrowed sink, which is not retained after Read returns.
 callback EPUB.popup_show # Retains label/choice callbacks until the popup is dismissed; review both lifetimes.
 callback EPUB.state_open_path # Copies the stored open path through the supplied text sink.
 callback EPUB.child_definition_payload_lookup # Supplies a query callback during native definition payload construction.
@@ -121,7 +119,7 @@ import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Ru
 import XP_OPDS_STORAGE # Borrow OPDS rows, lock visits and the file, perform SD operations and sample folder and format and log failures. No Rust targets.
 import XP_CATALOG_PHYSICAL # Catalog shell: theme layout and tokens, search button and margins, radio and heap facts, transfer storage, Home gesture, buffered header and page icon paint, clip and QR modules. No Rust targets.
 import XP_CATALOG_WINDOW # Catalog shell download progress window: one renderer.displayWindow slot; its display HAL continuation is bound by the physical XP_CATALOG_WINDOW line. No other callback into Rust.
-import XP_OPDS_BROWSER # LCP licence, keys and enrolment only. No Rust targets.
+import XP_OPDS_BROWSER # LCP keys and enrolment only. No Rust targets.
 import xp_opds_open # Open a borrowed HalFile with the OPDS origin.
 import xp_opds_ensure # Ensure the staging directory.
 import xp_opds_clear_directory # Remove the book cache directory recursively.
@@ -252,7 +250,6 @@ import xp_settings_shell_theme_reload # Existing direct native ABI at 5ff7aa05; 
 deferred Runtime.sleep_enter RUNTIME-SLEEP # Explicit R-RUNTIME decision: sleep/storage orchestration remains a named exception.
 physical EPUB.render_physical_query xp_display_capabilities # Stored RustPanelDriver virtual method; panel capability/operation continuation.
 physical EPUB.render_restore_bw xp_display_execute xp_display_execute_source # Stored RustPanelDriver virtual method; panel capability/operation continuation. C2 2d962be9: the RustPanelDriver dispatch also references its resident-source method.
-physical EPUB.protection_stream mz_inflate mz_inflateEnd mz_inflateInit2 # Reader readPrepared calls SDK ZIP/miniz byte-stream decompression through the Rust mz_stream ABI directly; legacy decryptToSink is not called.
 callback EPUB.input_sources # Returns native-only mapped input probes; Rust supplies a synchronous XpEpubInputQuery with its current Home action and consumes any returned tilt state directly; no pointer is retained.
 callback EPUB.build_allocator # Returns process-lifetime physical allocation/free/log callbacks; no reclaim or Rust callback on firmware.
 callback EPUB.display_source # C2 2d962be9, RustPanelDriver borrows the render task descriptor, painter and scratch until synchronous detach. No paint runs in the SPI2 ISR.
@@ -1051,3 +1048,13 @@ import xp_book_less # Native Files comparator for next-label replay. No Rust tar
 import xp_book_remove_dir # Book cache HAL or synchronous logging. No Rust callback.
 import xp_book_cache_failure # Book cache HAL or synchronous logging. No Rust callback.
 import xp_book_cache_checked # Book cache HAL or synchronous logging. No Rust callback.
+import xp_content_hash # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
+import xp_content_open # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
+import xp_content_close # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
+import xp_content_source # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
+import xp_content_release # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
+import xp_content_prepare # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
+import xp_content_size64 # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
+import xp_content_read # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
+import xp_content_decrypt # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
+import xp_content_failure # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.

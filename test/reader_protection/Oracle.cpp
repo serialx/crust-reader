@@ -19,15 +19,29 @@
 
 #include "sync_roundtrip.h"
 
-extern "C" bool xp_app_test_protection_key_wiped();
 extern "C" void* xp_sync_book_test_open(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText,
                                         XpSyncBookView*);
 extern "C" size_t cssTestAllocationAttempts();
-extern "C" bool xp_app_test_protection_load(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText,
-                                            XpAppTextSink, void*);
-extern "C" bool xp_app_test_home_cover(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText, bool*,
-                                       XpBookSink, void*);
+struct ReadResult {
+  size_t bookBytes;
+  bool opened, streamed;
+};
+extern "C" ReadResult xp_app_test_protection_read(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText,
+                                                  XpAppTextSink, XpBookSink, void*);
+extern "C" bool xp_app_test_protection_cover(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText, bool*,
+                                             XpBookSink, void*, XpSleepCover*);
+static bool xp_app_test_home_cover(const XpAppResources* resources, const XpEpubLeaves* leaves, XpAppText path,
+                                   XpAppText cache, bool* cached, XpBookSink sink, void* context) {
+  return xp_app_test_protection_cover(resources, leaves, path, cache, cached, sink, context, nullptr);
+}
+static bool xp_app_test_sleep_cover(const XpAppResources* resources, const XpEpubLeaves* leaves, XpAppText path,
+                                    XpAppText cache, void* context, XpSleepCover* cover) {
+  return xp_app_test_protection_cover(resources, leaves, path, cache, nullptr, nullptr, context, cover);
+}
 
+namespace freeink::content {
+std::unique_ptr<ContentDecryptor> legacyOpenProtectedBook(const std::string&, std::string&);
+}
 static std::string* extracted;
 static int conversions;
 static bool cachedCover;
@@ -89,10 +103,6 @@ extern "C" const XpSourceCover XP_SOURCE_COVER{
     .write_target = [](void*, const uint8_t*, size_t) -> size_t { std::abort(); },
 };
 size_t rustAttempts = 0;
-extern "C" void* xp_app_test_protection_open(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppTextSink,
-                                             void*);
-extern "C" bool xp_app_test_protection_stream(const XpAppResources*, const XpEpubLeaves*, void*, XpAppText, XpBookSink,
-                                              void*, bool*);
 extern "C" size_t heap_caps_get_largest_free_block(uint32_t) { return protection_test::largest; }
 XpAppText wire(const std::string& s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }
 std::string owned(XpAppText s) { return {reinterpret_cast<const char*>(s.data), s.len}; }
@@ -118,8 +128,6 @@ void setup() {
   resources.buffer_release = [](XpAppMemoryDomain, uint8_t* bytes) { std::free(bytes); };
   // ACTUAL_LEAVES
   leaves.protection_index = freeink::content::readerProtectionIndex;
-  leaves.protection_finish = freeink::content::readerProtectionFinish;
-  leaves.protection_stream = freeink::content::readerProtectionStream;
   leaves.key_platform = bookkey::readerPlatform;
   leaves.heap_snapshot = [](XpEpubHeap* out) { *out = {ESP.getFreeHeap(), ESP.getMaxAllocHeap()}; };
   leaves.log_enabled = [](uint8_t) -> uint8_t { return 1; };
@@ -169,40 +177,24 @@ Result run(bool rust, const std::string& path, size_t fail, int keyKind, int64_t
   protection_test::liveBook = protection_test::liveDecryptor = nullptr;
   Result result;
   protection_test::armRustFailure = rust;
-  if (rust && reader) {
-    result.opened = xp_app_test_protection_load(
-        &resources, &leaves, wire(path), wire(path + ".cache"),
+  if (rust) {
+    const auto read = xp_app_test_protection_read(
+        &resources, &leaves, wire(path), reader ? wire(path + ".cache") : XpAppText{},
         [](void* raw, XpAppText text) -> uint8_t {
           static_cast<Result*>(raw)->error = owned(text);
           return 1;
         },
-        &result);
-  } else if (rust) {
-    void* book = xp_app_test_protection_open(
-        &resources, &leaves, wire(path),
-        [](void* raw, XpAppText text) -> uint8_t {
-          static_cast<Result*>(raw)->error = owned(text);
-          return 1;
+        [](void* raw, const uint8_t* bytes, size_t length) -> uint8_t {
+          static_cast<Result*>(raw)->bytes.append(reinterpret_cast<const char*>(bytes), length);
+          return !rejectSink;
         },
         &result);
-    result.opened = book;
-    if (book) {
-      std::string entry = "OPS/chapter.xhtml";
-      assert(leaves.protection_encrypted(book, wire(entry)));
-      assert(leaves.protection_size(book, wire(entry)) > 0);
-      bool shortage = false;
-      result.streamed = xp_app_test_protection_stream(
-          &resources, &leaves, book, wire(entry),
-          [](void* raw, const uint8_t* bytes, size_t length) -> uint8_t {
-            static_cast<Result*>(raw)->bytes.append(reinterpret_cast<const char*>(bytes), length);
-            return !rejectSink;
-          },
-          &result, &shortage);
-      assert(!shortage);
-      leaves.protection_close(book);
-    }
+    protection_test::bookBytes = read.bookBytes;
+    result.opened = read.opened;
+    result.streamed = read.streamed;
   } else {
-    auto book = freeink::content::openProtectedBook(path, result.error);
+    auto book = reader ? freeink::content::openProtectedBook(path, result.error)
+                       : freeink::content::legacyOpenProtectedBook(path, result.error);
     result.opened = bool(book);
     if (book) {
       assert(book->isEncrypted("OPS/chapter.xhtml"));
@@ -256,9 +248,6 @@ void offsetOverflow(const std::string& root) {
   for (const auto& step : result.trace) assert(step != "seek " + path + " " + std::to_string(uint32_t(offset)));
   printf("Near-4-GiB local offset rejected before wrapped data seek; 120 bytes of fake segments\n");
 }
-extern "C" bool xp_app_test_sleep_cover(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText, void*,
-                                        XpSleepCover*);
-
 void sleepCover(const std::string& path) {
   std::string bytes;
   for (int key : {0, 1}) {
@@ -306,9 +295,26 @@ void sleepCover(const std::string& path) {
 
 int main(int argc, char** argv) {
   assert(argc == 2);
-  assert(xp_app_test_protection_key_wiped());
   setup();
   std::string root = argv[1];
+  assert(!run(true, root + "/plain.epub", 0, 0, 0, 1800002000).opened);
+  assert(protection_test::bookBytes);
+  for (auto name : {"stored.epub", "split-tag.epub", "long-comment.epub"}) {
+    auto path = root + "/" + name;
+    const auto baseline = run(false, path, 0, 1, 0, 1800002000);
+    for (size_t fail = 0; fail <= baseline.steps; ++fail) {
+      auto expected = run(false, path, fail, 1, 0, 1800002000);
+      assert(expected == run(true, path, fail, 1, 0, 1800002000));
+      assert(expected == run(false, path, fail, 1, 0, 1800002000, true));
+    }
+  }
+  {
+    auto path = root + "/many-entries.epub";
+    auto expected = run(false, path, 0, 1, 0, 1800002000);
+    assert(expected.opened && expected.streamed);
+    assert(expected == run(true, path, 0, 1, 0, 1800002000));
+    assert(expected == run(false, path, 0, 1, 0, 1800002000, true));
+  }
   // Prove the generated cache is usable with the full reader owner.
   assert(run(true, root + "/plain.epub", 0, 0, 0, 1800002000, true).opened);
   size_t allocationCases = 0;
@@ -429,8 +435,15 @@ int main(int argc, char** argv) {
             rejectSink = false;
             protection_test::allocationFailure = 0;
             const auto baseline = run(false, path, 0, key, expiry, now);
+            assert(baseline == run(false, path, 0, key, expiry, now, true));
             if (std::string(name) == "protected.epub" && key == 1 && (expiry == 0 || (now != 0 && expiry >= now))) {
               assert(baseline.opened && baseline.streamed && baseline.bytes == expected);
+              auto planted = baseline;
+              planted.bytes[0] ^= 1;
+              assert(planted != baseline);
+              planted = baseline;
+              planted.trace.pop_back();
+              assert(planted != baseline);
             }
             for (bool reject : {false, true})
               for (int allocation : {0, 1, 2})

@@ -2,18 +2,18 @@
 
 `reader_protection_parity` builds the shipping Rust protection module with a
 host-only entry point enabled by `chapter-test` (without `app-test`). It compares
-the retained native `openProtectedBook` with the reader's direct Rust gate.
-Both use the actual SDK ZIP/protected stream, the firmware miniz-to-Rust adapter,
-and the same strict SD/NVS fakes. Native table file/query/destructor bodies are
-extracted from the shipping initializer. The native encryption-only package
-adapter uses the same Rust package ABI and diagnostics as PackageParser.
+the frozen native `openProtectedBook` with the Rust reader and the Epub virtual
+adapter. The reference in `legacy/` uses the pinned SDK ZIP and entry stream.
+The Rust path uses its own index and the same Rust inflater directly. All three
+share strict SD/NVS fakes. The file callbacks come from the shipping initializer.
+The native encryption-only package adapter uses the same Rust package ABI and diagnostics as PackageParser.
 
 The test generates an EPUB with a published test key, decrypts its chapter through
-both paths, and compares complete operation/log traces, errors and bytes. It
+all three paths, and compares complete operation/log traces, errors and bytes. It
 injects failure at every SD and crypto operation and at protected-book/decryptor
 allocation. Cases include missing and wrong keys, tampered wrapped records,
 expired/unverified loans, unsupported schemes, malformed XML, a missing ZIP end
-record, corrupt encrypted content and TXT input. A separate probe checks that the
+record, corrupt encrypted content and TXT input. A probe in the cover test checks that the
 Rust temporary key's destructor overwrites all 32 bytes. No private keys or binary
 fixtures are stored in this directory. OpenSSL supplies host AES; the firmware
 continues to use wolfSSL.
@@ -34,7 +34,7 @@ uses the same generated public-key book and provisions its key through the exist
 Allocation recovery checks fail each Rust allocation once after entry to the gate,
 then restore allocation. Missing and expired keys must fail both the gate and the
 actual reader load, including a book with a plain spine and protected auxiliary
-entry. A generated v10 cache is verified usable on a successful load, then must
+entry. A generated v11 cache is verified usable on a successful load, then must
 remain unopened during each refusal. The inline probe file and uncached name
 lookup remove the two new allocations identified in review; wrapper failure in
 the later manifest stream remains an error.
@@ -43,3 +43,11 @@ A 120-byte segmented fake models a near-4-GiB ZIP and pins rejection of a local
 header sum that native 32-bit arithmetic wraps. No large binary is generated.
 The paired EOCD-buffer failure test explicitly records the inherited fail-open
 exception; the SD failure matrix likewise preserves native scan-error behavior.
+
+
+The extra ZIP cases exercise a stored stream, a split tag, a long comment,
+and a directory with 24 extra entries and 257 extra manifest records.
+The last case exceeds the initial capacity of each manifest list.
+Run the separate licence comparison with `cargo test --locked -p xp-core --test lcp`
+from `rust/`. It feeds the frozen SDK and the Rust licence parser the same
+synthetic inputs, including every truncated prefix and single-byte mutations.

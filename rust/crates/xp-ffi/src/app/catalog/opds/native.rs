@@ -1,25 +1,18 @@
 //! Licence bindings and the OPDS browser’s native logging and details services.
 use super::Text as Label;
 use core::{
-    ffi::{c_char, c_void, CStr},
+    ffi::{c_char, CStr},
     marker::PhantomData,
 };
 
 #[repr(C)]
 pub(super) struct Physical {
-    /// Constructs an LcpLicense in the block and parses the document.
-    pub license: unsafe extern "C" fn(*mut c_void, *const u8, usize) -> bool,
-    /// 0 provider, 1 hint.
-    pub license_field: unsafe extern "C" fn(*const c_void, u32) -> Text,
-    pub license_drop: unsafe extern "C" fn(*mut c_void),
     /// lcpUserKey (SHA-256 of the passphrase) with the wolfSSL primitive.
     pub user_key: unsafe extern "C" fn(*const u8, usize, *mut u8),
     /// x25519MakeKey into private[32] and public[32]; nonzero on success.
     pub keygen: unsafe extern "C" fn(*mut u8) -> usize,
     /// Arduino base64::encode, NUL-terminated, at most capacity bytes.
     pub encode: unsafe extern "C" fn(*const u8, usize, *mut u8, usize) -> usize,
-    /// freeink::content::base64Decode.
-    pub decode: unsafe extern "C" fn(*const u8, usize, *mut u8, usize) -> i32,
     /// lcpUnwrapContentKey(private, epk, iv, ct, tag, out).
     pub unwrap: unsafe extern "C" fn(*const u8, *const u8, *mut u8) -> bool,
     pub fulfill_url: *const c_char,
@@ -31,28 +24,9 @@ pub(super) struct Physical {
 // The table holds only constant pointers to static strings.
 unsafe impl Sync for Physical {}
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub(super) struct Text {
-    pub data: *const u8,
-    pub len: usize,
-}
-impl Text {
-    pub unsafe fn slice<'a>(self) -> &'a [u8] {
-        if self.len == 0 {
-            &[]
-        } else {
-            core::slice::from_raw_parts(self.data, self.len)
-        }
-    }
-}
-
 extern "C" {
     pub(super) static XP_OPDS_BROWSER: Physical;
 }
-
-/// LcpLicense is seven std::string fields; the native side checks the bound.
-pub(super) const LICENSE_WORDS: usize = 48;
 
 pub(super) fn bytes(s: *const c_char) -> &'static [u8] {
     if s.is_null() {

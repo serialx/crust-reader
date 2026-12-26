@@ -3,6 +3,7 @@
 import argparse
 import gzip
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 p = argparse.ArgumentParser()
@@ -11,7 +12,7 @@ p.add_argument('--capture', action='store_true')
 p.add_argument('--mutation-check', action='store_true')
 a = p.parse_args()
 root = Path(__file__).resolve().parents[2]
-source = (root/'lib/Epub/ContentProtection.cpp').read_text()
+source = (root/'test/reader_protection/legacy/ContentProtection.cpp').read_text()
 if a.capture or a.mutation_check:
     source=subprocess.check_output(['git','show','0b70268b:lib/Epub/ContentProtection.cpp'],cwd=root,text=True)
     if a.mutation_check: source=source.replace('now > expiresAt','now >= expiresAt')
@@ -41,7 +42,8 @@ std::printf("%lld %lld %d %s\\n",(long long)expiry,(long long)now,result!=nullpt
 with tempfile.TemporaryDirectory() as d:
     cpp=Path(d)/'loan.cpp';cpp.write_text(code)
     exe=Path(d)/'loan'
-    subprocess.run(['c++','-std=c++20', '-DXP_SD_FONT_CATALOG','-I'+str(root/'rust/crates/xp-ffi/include'),str(cpp),str(root/'test/cmake/xp_ffi_host.cpp'),a.archive,'-o',str(exe)],check=True)
+    prune = ['-Wl,-dead_strip'] if sys.platform == 'darwin' else []
+    subprocess.run(['c++',*prune,'-std=c++20', '-DXP_SD_FONT_CATALOG','-I'+str(root/'rust/crates/xp-ffi/include'),str(cpp),str(root/'test/cmake/xp_ffi_host.cpp'),a.archive,'-o',str(exe)],check=True)
     actual=subprocess.check_output([str(exe)])
 golden=Path(__file__).with_name('loan-golden.txt.gz')
 if a.capture: golden.write_bytes(gzip.compress(actual,mtime=0))

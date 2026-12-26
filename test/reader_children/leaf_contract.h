@@ -30,7 +30,7 @@
    ((index) > 115 ? 1 : 0) - ((index) > 124 ? 1 : 0) - ((index) > 120 ? 2 : 0) - ((index) > 100 ? 1 : 0) -          \
    ((index) > 39 ? 1 : 0) - ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) - ((index) > 135 ? 1 : 0) -            \
    ((index) > 164 ? 1 : 0) - ((index) > 110 ? 1 : 0) - ((index) > 132 ? 1 : 0) - ((index) > 79 ? 1 : 0) -           \
-   ((index) > 133 ? 1 : 0) - ((index) > 158 ? 1 : 0) - ((index) > 71 ? 1 : 0))
+   ((index) > 133 ? 1 : 0) - ((index) > 158 ? 1 : 0) - ((index) > 71 ? 1 : 0) - ((index) > 13 ? 4 : 0) - ((index) > 168))
 #endif
 
 #ifndef XP_APP_TEST
@@ -55,7 +55,6 @@ CONTRACT(offsetof(XpEpubLeaves, clipping_physical) == FONT_LEAF_INDEX(162) * siz
 CONTRACT(sizeof(XpEpubLeaves) == (FONT_LEAF_INDEX(168) - 1) * sizeof(void (*)(void)));
 #else
 CONTRACT(sizeof(XpEpubLeaves) == (FONT_LEAF_INDEX(170) - 1) * sizeof(void (*)(void)));
-CONTRACT(offsetof(XpEpubLeaves, protection_finish) == (FONT_LEAF_INDEX(168) - 1) * sizeof(void (*)(void)));
 CONTRACT(offsetof(XpEpubLeaves, key_platform) == (FONT_LEAF_INDEX(169) - 1) * sizeof(void (*)(void)));
 #endif
 CONTRACT(offsetof(XpEpubLeaves, child_list_theme) == FONT_LEAF_INDEX(130) * sizeof(void (*)(void)));

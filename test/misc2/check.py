@@ -91,6 +91,84 @@ fn main() { app::show() }
     print("Modes agree for both USB profiles. Rejected inverted OPDS visibility.")
 
 
+
+def startup(work):
+    original = (HERE / "legacy/StartupResources.cpp").read_text()
+    sampler = (ROOT / "src/activities/boot_sleep/StartupResources.cpp").read_text()
+    rust = (APP / "startup.rs").read_text()
+    spec = (ROOT / "test/ui_network/modes_geometry.golden").read_text()
+    sizes = set()
+    for row in spec.splitlines():
+        if row.startswith("modes "):
+            _, panel, rotation, *_ = map(str, row.split())
+            size = (528, 792) if int(panel) else (480, 800)
+            sizes.add(size[::-1] if int(rotation) % 2 else size)
+    cpp = """
+#include <cstdio>
+#include <xp_ui_boot.h>
+#include <BuiltinFontIds.h>
+struct Renderer {
+  int w, h;
+  int getScreenWidth() { return w; }
+  int getScreenHeight() { return h; }
+} renderer;
+struct UITheme {
+  int contentSidePadding, topPadding, headerHeight, verticalSpacing;
+  static UITheme& getInstance() { static UITheme t; return t; }
+  const UITheme& getMetrics() { return *this; }
+};
+""" + original[original.index("void startupLayout"):original.index("}  // namespace")] + """
+""" + sampler[sampler.index("struct BootMetrics"):sampler.index('extern "C" const char* xp_boot_panic')] + """
+extern "C" void set(int w, int h, int i) {
+  renderer = {w, h};
+  UITheme::getInstance() = {i, 4+i, 36-i, 2*i};
+}
+extern "C" void oldLayout(XpUiBootLayout* result) { startupLayout(result); }
+"""
+    path = work / "startup.cpp"
+    path.write_text(cpp)
+    obj = work / "startup.o"
+    subprocess.run(["c++", "-std=c++20", "-I", ROOT / "lib/EpdFont", "-I",
+                    ROOT / "rust/crates/xp-ffi/include", "-c", path, "-o", obj], check=True)
+    layout = (ROOT / "rust/crates/xp-ui/src/boot/view.rs").read_text()
+    probe = """
+extern crate self as xp_ui;
+pub mod scene {
+    #[repr(C)]
+    #[derive(Default, Debug, Clone, Copy, PartialEq)]
+    pub struct Rect { pub x:i16, pub y:i16, pub w:i16, pub h:i16 }
+}
+mod view {
+    use super::scene::Rect;
+    #[derive(Debug, PartialEq)]
+""" + layout[layout.index("#[repr(C)]"):layout.index("pub const LOGO")] + """
+}
+""" + rust[rust.index("#[repr(C)]"):rust.index("unsafe extern")] + """
+unsafe extern "C" {
+    safe fn xp_boot_metrics() -> BootMetrics;
+    safe fn set(w: i32, h: i32, i: i32);
+    safe fn oldLayout(out: &mut view::Layout);
+}
+""" + rust[rust.index("fn screen_layout"):rust.index("#[cfg(any(")] + """
+fn main() {
+    for (w,h) in SIZES {
+        for i in 0..32 {
+            set(w,h,i);
+            let mut expected = view::Layout::default();
+            oldLayout(&mut expected);
+            if expected != screen_layout() { println!("different"); }
+        }
+    }
+}
+""".replace("SIZES", str(sorted(sizes)))
+    for fault in (False, True):
+        source = probe.replace("m.header", "m.top") if fault else probe
+        difference = run(work, "boot.rs", source, ["-C", f"link-arg={obj}"])
+        assert bool(difference) == fault
+    print("Boot layout agrees across orientations and 32 metric sets. Rejected a swapped header.")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
         modes(Path(directory))
+        startup(Path(directory))

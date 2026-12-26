@@ -23,18 +23,43 @@ use xp_ui::{
 };
 
 #[repr(C)]
-struct Leaves {
-    version: *const u8,
-    product: *const u8,
-    panic: unsafe extern "C" fn() -> *const u8,
-    layout: unsafe extern "C" fn(*mut view::Layout),
-    log: unsafe extern "C" fn(bool, bool),
-    wait: unsafe extern "C" fn(),
-    forget: unsafe extern "C" fn(*mut c_void),
-    failed: unsafe extern "C" fn() -> !,
+struct BootMetrics {
+    width: i16,
+    height: i16,
+    side: i16,
+    top: i16,
+    header: i16,
+    spacing: i16,
 }
-extern "C" {
-    static XP_STARTUP: Leaves;
+
+unsafe extern "C" {
+    static XP_BOOT_VERSION: *const u8;
+    static XP_BOOT_PRODUCT: *const u8;
+    safe fn xp_boot_metrics() -> BootMetrics;
+    safe fn xp_boot_panic() -> *const u8;
+    safe fn logStartupActivity(crash: bool, entering: bool);
+    fn xp_boot_forget(slot: *mut c_void);
+    safe fn xp_boot_failed() -> !;
+}
+
+fn screen_layout() -> view::Layout {
+    let m = xp_boot_metrics();
+    view::Layout {
+        screen: xp_ui::scene::Rect {
+            x: 0,
+            y: 0,
+            w: m.width,
+            h: m.height,
+        },
+        // UI_10_FONT_ID and SMALL_FONT_ID in BuiltinFontIds.h.
+        title_font: 1322569422,
+        small_font: -1769521860,
+        side_padding: m.side,
+        top_padding: m.top,
+        header_height: m.header,
+        spacing: m.spacing,
+        ..view::Layout::default()
+    }
 }
 
 #[cfg(any(
@@ -42,8 +67,8 @@ extern "C" {
     all(feature = "display-uc8253", target_os = "none")
 ))]
 pub(super) fn version() -> &'static CStr {
-    // StartupResources supplies the terminated CROSSPOINT_VERSION literal.
-    unsafe { CStr::from_ptr(XP_STARTUP.version.cast()) }
+    // SAFETY: StartupResources supplies the terminated CROSSPOINT_VERSION literal.
+    unsafe { CStr::from_ptr(XP_BOOT_VERSION.cast()) }
 }
 
 // Replay borrows only the receipt and the boot-lifetime panic label.
@@ -80,7 +105,7 @@ pub(super) fn create(kind: u8) -> Option<Owner> {
 impl Startup {
     #[inline(never)]
     pub(super) fn enter(&self, app: &App) {
-        unsafe { (XP_STARTUP.log)(matches!(self, Self::Crash(_)), true) };
+        logStartupActivity(matches!(self, Self::Crash(_)), true);
         match self {
             Self::Splash => {
                 let mut commands = [Command::default(); 5];
@@ -94,16 +119,16 @@ impl Startup {
                     ptr::null_mut(),
                 );
             }
-            Self::Crash(_) => unsafe { (XP_STARTUP.wait)() },
+            // SAFETY: entry runs on the loop task after releasing the render lock.
+            Self::Crash(_) => unsafe { (app.epub.child_selection_physical.wait_paint)() },
         }
     }
 
     pub(super) fn exit(&self) {
-        unsafe {
-            (XP_STARTUP.log)(matches!(self, Self::Crash(_)), false);
-            if let Self::Crash(slot) = self {
-                (XP_STARTUP.forget)(slot.get().cast());
-            }
+        logStartupActivity(matches!(self, Self::Crash(_)), false);
+        if let Self::Crash(slot) = self {
+            // SAFETY: exit holds the render lock and the receipt lives through withdrawal.
+            unsafe { xp_boot_forget(slot.get().cast()) };
         }
     }
 
@@ -129,10 +154,10 @@ impl Startup {
         if let Self::Crash(slot) = self {
             // Keep the 19 commands and wrapped labels out of the header's stack.
             let Some(mut report) = Report::allocate() else {
-                unsafe { (XP_STARTUP.failed)() }
+                xp_boot_failed()
             };
             if !report.draw(app, slot.get().cast()) {
-                unsafe { (XP_STARTUP.failed)() }
+                xp_boot_failed()
             }
         }
         true
@@ -140,9 +165,8 @@ impl Startup {
 }
 
 pub(super) fn layout(app: &App, kind: u8) -> view::Layout {
-    let mut layout = view::Layout::default();
+    let mut layout = screen_layout();
     unsafe {
-        (XP_STARTUP.layout)(&mut layout);
         layout.line_height = app.resources.line_height(layout.title_font) as i16;
     }
     layout.view = kind;
@@ -213,7 +237,7 @@ impl Report {
 
     fn draw(&mut self, app: &App, slot: *mut c_void) -> bool {
         // The HAL lends the captured RTC message until reset. Translations are static.
-        let mut reason = unsafe { (XP_STARTUP.panic)() };
+        let mut reason = xp_boot_panic();
         if unsafe { *reason } == 0 {
             reason = unsafe { app.resources.translate(STR_CRASH_NO_REASON).data };
         }
@@ -305,7 +329,7 @@ fn buffered(
             feature = "band-only",
             not(feature = "simple-band-compare")
         )) {
-            (XP_STARTUP.failed)()
+            xp_boot_failed()
         }
     }
 }
@@ -355,9 +379,10 @@ unsafe extern "C" fn resource(
 
 fn splash_labels(app: &App) -> Labels {
     let mut labels = Labels::default();
+    // SAFETY: both native pointers refer to firmware string literals.
     unsafe {
-        labels.text[0] = XP_STARTUP.version;
-        labels.text[1] = XP_STARTUP.product;
+        labels.text[0] = XP_BOOT_VERSION;
+        labels.text[1] = XP_BOOT_PRODUCT;
         labels.text[2] = app.resources.translate(STR_BOOTING).data;
     }
     labels

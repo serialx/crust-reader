@@ -211,7 +211,16 @@ extern "C" __attribute__((weak)) const void* const XP_XTC_PHYSICAL[8] = {};
 extern "C" __attribute__((weak)) const uint8_t* const XP_MODE_ICONS[5] = {};
 extern "C" __attribute__((weak)) void xp_mode_scroll(int32_t, uint16_t) { std::abort(); }
 extern "C" __attribute__((weak)) void xp_mode_scene_error(bool) { std::abort(); }
-extern "C" __attribute__((weak)) const void* const XP_STARTUP[8] = {};
+extern "C" __attribute__((weak)) const char* const XP_BOOT_VERSION = "";
+extern "C" __attribute__((weak)) const char* const XP_BOOT_PRODUCT = "";
+struct BootMetrics {
+  int16_t width, height, side, top, header, spacing;
+};
+extern "C" __attribute__((weak)) BootMetrics xp_boot_metrics() { std::abort(); }
+extern "C" __attribute__((weak)) const char* xp_boot_panic() { std::abort(); }
+extern "C" __attribute__((weak)) void logStartupActivity(bool, bool) { std::abort(); }
+extern "C" __attribute__((weak)) void xp_boot_forget(void*) { std::abort(); }
+extern "C" __attribute__((weak)) void xp_boot_failed() { std::abort(); }
 struct HostFrontlightPanel {
   void (*fields)(void*);
   uint8_t (*brightness)();

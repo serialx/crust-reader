@@ -79,12 +79,12 @@ unsafe fn crash_leaf(services: &abi::Resources, labels: &Labels, handle: u32) ->
 #[inline(never)]
 pub(super) unsafe fn crash(scene: &Scene<'_>, labels: &Labels, storage: Raw) {
     let Some(app) = crate::app::app() else {
-        (XP_STARTUP.failed)()
+        xp_boot_failed()
     };
     let record = storage.cast::<Crash>();
     let describe = |handle| crash_leaf(app.resources, labels, handle);
     let Some(update) = shown_list::show(app, scene, &describe, None, storage.cast(), &CRASH) else {
-        (XP_STARTUP.failed)()
+        xp_boot_failed()
     };
     (*record).panic = labels.panic;
     (app.resources.refresh)(Refresh::Fast as u8);
@@ -149,8 +149,7 @@ pub(in crate::app) unsafe fn message<'a>(
     let [_, label] = scene.commands else {
         return None;
     };
-    let mut layout = view::Layout::default();
-    (XP_STARTUP.layout)(&mut layout);
+    let layout = screen_layout();
     let end = usize::from(label.text_start) + usize::from(label.text_len);
     if label.kind != Kind::Text as u8
         || label.font != layout.title_font
@@ -187,8 +186,7 @@ unsafe extern "C" fn xp_message_replay(
         return false;
     };
     let label = (*slot.cast::<Message>()).label;
-    let mut layout = view::Layout::default();
-    (XP_STARTUP.layout)(&mut layout);
+    let layout = screen_layout();
     let commands = [
         Command {
             kind: Kind::Clear as u8,

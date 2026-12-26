@@ -287,7 +287,13 @@ import xp_native_bitmap_skip # Move forward in the BMP file.
 import xp_native_bitmap_write # Write converted BMP bytes through HalFile.
 owned xp_settings_shell_theme_reload xp_book_bidi_should_shape textm # The checked label hook tests for shaping only while preparing a UC8253 UI presentation.
 import xp_native_menu_forget # Drop the menu source before its command arena is reused or freed.
-import XP_STARTUP # Static branding, geometry, RTC panic reason, logs, render wait and receipt release. No Rust targets.
+import XP_BOOT_VERSION # Static firmware version.
+import XP_BOOT_PRODUCT # Static product name.
+import xp_boot_metrics # Current renderer dimensions and theme spacing.
+import xp_boot_panic # Borrow the boot-lifetime RTC reason.
+import logStartupActivity # Activity log and splash exit breakpoint.
+import xp_boot_forget # Withdraw the current crash receipt under the render lock.
+import xp_boot_failed # Fatal boot allocation refusal.
 rustslot Crash.PresentationSource.replay xp_crash_replay # Rebuild the saved panic report under the render lock until startup forgets its slot.
 rustslot Transfer.PresentationSource.replay xp_transfer_replay # Transfer lends its locked frame until rebuild or exit. Sleep copies labels and modules before teardown.
 rustslot KoSettings.PresentationSource.replay xp_ko_settings_replay # Borrow the locked settings commands and editor snapshot until forget.

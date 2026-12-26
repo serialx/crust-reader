@@ -6,6 +6,7 @@ from pathlib import Path
 
 import budgets
 import linked
+from epub_book import book_drops
 import popup_layer as popups
 import replay
 from graph_inventory import png_read_thunk
@@ -15,6 +16,21 @@ from budgets import check, KEYBOARD, OVERRUN, replay_alias, replay_budgets
 import replay_owners as owners
 import resident_decode
 from replay_paths import TOAST_CAPTURE
+
+
+class BookDropTest(unittest.TestCase):
+    def test_separate_reader(self):
+        linked = {"box": {"calls": [{"name": "reader"}]}, "reader": {"calls": [{"name": "cache"}]}}
+        self.assertEqual(book_drops(linked, "box", "reader", "cache"), ["box", "reader"])
+
+    def test_inlined_reader(self):
+        linked = {"box": {"calls": [{"name": "metadata"}, {"name": "cache"}]}}
+        self.assertEqual(book_drops(linked, "box", "reader", "cache"), ["box"])
+
+    def test_missing_cache_call(self):
+        linked = {"box": {"calls": [{"name": "metadata"}]}}
+        with self.assertRaisesRegex(ValueError, "direct box -> cache"):
+            book_drops(linked, "box", "reader", "cache")
 
 
 class ReplayBudgets(unittest.TestCase):

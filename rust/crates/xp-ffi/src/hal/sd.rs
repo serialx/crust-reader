@@ -14,6 +14,13 @@ unsafe extern "C" {
     fn xp_opds_ensure(path: *const c_char) -> bool;
     fn xp_opds_clear_directory(path: *const c_char) -> bool;
     fn xp_opds_open(file: *mut Slot, path: *const c_char) -> bool;
+    pub(crate) fn xp_web_sd_create(
+        slot: *mut Slot,
+        path: *const c_char,
+        tag: *const c_char,
+    ) -> bool;
+    pub(crate) fn xp_web_sd_size(slot: *mut Slot) -> usize;
+    pub(crate) fn xp_web_sd_close(slot: *mut Slot) -> bool;
     pub(crate) fn xp_web_sd_exists(path: *const c_char) -> bool;
     pub(crate) fn xp_web_sd_mkdir(path: *const c_char) -> bool;
     pub(crate) fn xp_web_sd_remove(path: *const c_char) -> bool;
@@ -31,9 +38,9 @@ pub(crate) fn mkdir(path: &CStr) -> bool {
     unsafe { xp_web_sd_mkdir(path.as_ptr()) }
 }
 
-pub(crate) fn remove(path: &CStr) {
+pub(crate) fn remove(path: &CStr) -> bool {
     // SAFETY: the HAL reads the terminated path only during this call.
-    unsafe { xp_web_sd_remove(path.as_ptr()) };
+    unsafe { xp_web_sd_remove(path.as_ptr()) }
 }
 
 pub(crate) fn replace(temp: &CStr, path: &CStr) -> bool {

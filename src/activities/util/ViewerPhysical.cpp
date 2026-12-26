@@ -1,158 +1,17 @@
 #include <Bitmap.h>
-#include <BitmapHelpers.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
-#include <Logging.h>
-#include <Memory.h>
 #include <xp_viewer_physical.h>
 
-#include <algorithm>
-
-#include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 
 extern GfxRenderer renderer;
 extern MappedInputManager mappedInputManager;
 
-namespace {
-constexpr char CUSTOM_SLEEP_ROOT_BMP[] = "/sleep.bmp";
-constexpr char CUSTOM_SLEEP_TMP_BMP[] = "/sleep.bmp.tmp";
-constexpr char JPEG_SLEEP_TMP_PXC[] = "/sleep.bmp.pxc.tmp";
-constexpr size_t COPY_BUFFER_SIZE = 2048;
-constexpr uint8_t GRAYSCALE_PALETTE[] = {0, 0, 0, 0, 85, 85, 85, 0, 170, 170, 170, 0, 255, 255, 255, 0};
-
-// A viewer only needs the placement, never a second RenderConfig or cache path.
-void fitImage(XpViewerSize* image, bool cover) {
-  const int w = image->width, h = image->height;
-  const int sw = renderer.getScreenWidth(), sh = renderer.getScreenHeight();
-  if (cover && SETTINGS.sleepScreenCoverMode == CrossPointSettings::SLEEP_SCREEN_COVER_MODE::CROP &&
-      (w > sw || h > sh)) {
-    image->x = image->y = 0;
-    image->width = sw;
-    image->height = sh;
-    const float ratio = float(w) / h, screen = float(sw) / sh;
-    if (ratio > screen)
-      image->cropX = 1.0f - screen / ratio;
-    else
-      image->cropY = 1.0f - ratio / screen;
-    return;
-  }
-  const float scale = std::min(std::min(float(sw) / w, float(sh) / h), 1.0f);
-  image->width = std::clamp(static_cast<int>(w * scale), 1, sw);
-  image->height = std::clamp(static_cast<int>(h * scale), 1, sh);
-  image->x = (sw - image->width) / 2;
-  image->y = (sh - image->height) / 2;
-}
-
-bool overlaySleepMode() {
-  const uint8_t mode = SETTINGS.sleepScreen;
-  return mode == CrossPointSettings::SLEEP_SCREEN_MODE::TRANSPARENT_CUSTOM ||
-         mode == CrossPointSettings::SLEEP_SCREEN_MODE::COVER_TRANSPARENT;
-}
-bool beginCover() {
-  if (Storage.exists(JPEG_SLEEP_TMP_PXC) && !Storage.remove(JPEG_SLEEP_TMP_PXC)) {
-    LOG_ERR("BMP", "Failed to remove previous sleep image pixels");
-    return false;
-  }
-  return true;
-}
-
-bool publishCover(const XpViewerSize* size, bool* shortage, bool* keepBmpTemp) {
-  HalFile input, output;
-  if (!Storage.openFileForRead("BMP", JPEG_SLEEP_TMP_PXC, input)) return false;
-  uint16_t width, height;
-  if (input.read(&width, sizeof(width)) != sizeof(width) || input.read(&height, sizeof(height)) != sizeof(height) ||
-      width != size->width || height != size->height) {
-    LOG_ERR("BMP", "Invalid sleep image pixels");
-    return false;
-  }
-  const size_t pixelRowBytes = (width + 3) / 4;
-  const size_t bmpRowBytes = (width + 15) / 16 * 4;
-  if (input.size() != 4 + pixelRowBytes * height) {
-    LOG_ERR("BMP", "Incomplete sleep image pixels");
-    return false;
-  }
-  auto row = makeUniqueNoThrow<uint8_t[]>(bmpRowBytes);
-  if (!row) {
-    *shortage = true;
-    LOG_ERR("BMP", "OOM: sleep image row");
-    return false;
-  }
-  if (!Storage.openFileForWrite("BMP", CUSTOM_SLEEP_TMP_BMP, output)) return false;
-  BmpHeader header;
-  createBmpHeader(&header, width, height, BmpRowOrder::TopDown);
-  header.infoHeader.biBitCount = 2;
-  header.infoHeader.biClrUsed = header.infoHeader.biClrImportant = 4;
-  header.infoHeader.biSizeImage = bmpRowBytes * height;
-  header.fileHeader.bfOffBits = sizeof(header) - sizeof(header.colors) + sizeof(GRAYSCALE_PALETTE);
-  header.fileHeader.bfSize = header.fileHeader.bfOffBits + header.infoHeader.biSizeImage;
-  if (output.write(&header, sizeof(header) - sizeof(header.colors)) != sizeof(header) - sizeof(header.colors) ||
-      output.write(GRAYSCALE_PALETTE, sizeof(GRAYSCALE_PALETTE)) != sizeof(GRAYSCALE_PALETTE)) {
-    LOG_ERR("BMP", "Failed to write sleep image header");
-    return false;
-  }
-  for (int y = 0; y < height; ++y) {
-    if (input.read(row.get(), pixelRowBytes) != pixelRowBytes || output.write(row.get(), bmpRowBytes) != bmpRowBytes) {
-      LOG_ERR("BMP", "Failed to write sleep image row %d", y);
-      return false;
-    }
-  }
-  if (!output.close()) {
-    LOG_ERR("BMP", "Failed to close sleep image");
-    return false;
-  }
-  if (!Storage.replaceFile(CUSTOM_SLEEP_TMP_BMP, CUSTOM_SLEEP_ROOT_BMP)) {
-    // ponytail: FAT replacement is not atomic; keep the complete temp for recovery.
-    *keepBmpTemp = true;
-    LOG_ERR("BMP", "Failed to publish sleep image");
-    return false;
-  }
-  return true;
-}
-
-bool copyCover(const char* filePath, const char* destination, const char* tmp, bool* shortage) {
-  bool success = false;
-  auto buffer = makeUniqueNoThrow<uint8_t[]>(COPY_BUFFER_SIZE);
-  if (!buffer) {
-    *shortage = true;
-    LOG_ERR("BMP", "OOM: sleep cover copy buffer");
-  } else {
-    // Copy beside the target and swap in only a complete image, so a failed
-    // copy keeps the previous sleep cover instead of a truncated one.
-    HalFile inFile, outFile;
-    if (Storage.openFileForRead("BMP", filePath, inFile) && Storage.openFileForWrite("BMP", tmp, outFile)) {
-      int bytesRead;
-      success = true;
-      while ((bytesRead = inFile.read(buffer.get(), COPY_BUFFER_SIZE)) > 0) {
-        if (outFile.write(buffer.get(), static_cast<size_t>(bytesRead)) != static_cast<size_t>(bytesRead)) {
-          success = false;
-          break;
-        }
-      }
-      if (bytesRead < 0) success = false;
-      outFile.close();
-      success = success && Storage.replaceFile(tmp, destination);
-      if (!success) Storage.remove(tmp);
-    }
-  }
-  return success;
-}
-}  // namespace
-
-const XpViewerPhysical XP_VIEWER_PHYSICAL{overlaySleepMode,
-                                          [] {
+const XpViewerPhysical XP_VIEWER_PHYSICAL{[] {
                                             int x, y;
                                             return mappedInputManager.wasScreenLongPress(x, y);
                                           },
-                                          [] { SETTINGS.sleepScreen = CrossPointSettings::SLEEP_SCREEN_MODE::CUSTOM; },
-                                          copyCover,
-                                          beginCover,
-                                          publishCover,
-                                          [](bool keep) {
-                                            Storage.remove(JPEG_SLEEP_TMP_PXC);
-                                            if (!keep) Storage.remove(CUSTOM_SLEEP_TMP_BMP);
-                                          },
-                                          fitImage,
                                           [] { return display.getController() == HalDisplay::Controller::SSD1677; },
 #if FREEINK_BAND_ONLY
                                           nullptr

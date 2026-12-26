@@ -88,7 +88,9 @@
 const XpParaAllocator* paragraphAllocator();
 const XpParaAllocator* paragraphPhysicalAllocator();
 
+#ifdef XP_APP_TEST
 XpUiSelectionLayout selectionLayoutFacts(const GfxRenderer&, const MappedInputManager&);
+#endif
 
 namespace {
 uint32_t physicalRenderQuery(const GfxRenderer& renderer, uint8_t query) {
@@ -975,7 +977,9 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .text_storage = [](uint8_t operation, void* storage,
                          void* data) { textsettings::storage(*target, *mapped, operation, storage, data); },
 #endif
+#ifdef XP_APP_TEST
       .selection_layout = [](XpUiSelectionLayout* out) { *out = selectionLayoutFacts(*target, *mapped); },
+#endif
 #ifndef XP_APP_TEST
       .sync_disable_sleep = disableSyncSleep,
 #endif

@@ -192,7 +192,10 @@ impl Clip {
         let font = self.leaves.settings(resources.font_owner, true).font;
         *self.font.get() = font;
         let frame = &mut *self.frame.get();
+        #[cfg(feature = "app-test")]
         (self.leaves.selection_layout)(&mut frame.layout);
+        #[cfg(not(feature = "app-test"))]
+        app::reader_layout::selection(&mut frame.layout);
         frame.layout.lookup_hidden = hidden as u8;
         frame.layout.line_height = resources.line_height(font) as i16;
         let words = &mut *self.words.get();
@@ -465,7 +468,7 @@ impl Clip {
         if !replay {
             frame.rendered = self.model.with(|m| m.state);
             let old = frame.layout;
-            (self.leaves.selection_layout)(&mut frame.layout);
+            app::reader_layout::selection(&mut frame.layout);
             frame.layout.lookup_hidden = old.lookup_hidden;
             frame.layout.line_height = old.line_height;
         }

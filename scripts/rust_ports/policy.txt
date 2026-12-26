@@ -348,6 +348,8 @@ import xp_native_menu_forget # Drop the menu source before its command arena is 
 import XP_BOOT_VERSION # Static firmware version.
 import XP_BOOT_PRODUCT # Static product name.
 import xp_reader_view # Installed scalar metrics and screen size by value. No retained pointers.
+import xp_reader_rect # Current safe area or header bounds under the render lock.
+import xp_reader_insets # Oriented display margins by value.
 import xp_boot_panic # Borrow the boot-lifetime RTC reason.
 import logStartupActivity # Activity log and splash exit breakpoint.
 import xp_boot_forget # Withdraw the current crash receipt under the render lock.

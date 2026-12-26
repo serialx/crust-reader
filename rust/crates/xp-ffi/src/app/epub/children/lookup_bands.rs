@@ -352,7 +352,7 @@ unsafe fn capture_highlight(
 
 #[inline(never)]
 unsafe fn refused(leaves: &XpEpubLeaves, msg: &'static [u8]) -> Option<()> {
-    (leaves.log)(0, abi::Text::from_bytes(b"DIC"), abi::Text::from_bytes(msg));
+    leaves.log_line(0, abi::Text::from_bytes(b"DIC"), abi::Text::from_bytes(msg));
     None
 }
 
@@ -535,7 +535,7 @@ pub(super) unsafe fn footnote(
         b"Band refusal: footnote source",
         || (resources.refresh)(Refresh::Fast as u8),
     )?;
-    (leaves.log)(
+    leaves.log_line(
         0,
         abi::Text::from_bytes(b"FBF"),
         abi::Text::from_bytes(b"Footnote bands complete"),

@@ -43,6 +43,7 @@ pub(super) fn chapter(
         AfterTableParagraph => (1, format_args!("OOM: text block after table")),
         PageLine => (1, format_args!("OOM: PageLine")),
         NoParagraph => (1, format_args!("!! No text block to make pages for !!")),
+        _ if !super::super::logging::compiled(0) => return,
         SoftFlush => (0, format_args!("Text block soft flush ({} words)", a)),
         NestedTable => (
             0,

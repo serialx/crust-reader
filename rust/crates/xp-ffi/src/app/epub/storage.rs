@@ -128,7 +128,7 @@ impl EpubSession {
         };
         if file.write(&bytes[..count as usize]) != count {
             unsafe {
-                (self.leaves.log)(
+                self.leaves.log_line(
                     1,
                     app_abi::Text::from_bytes(b"ERS"),
                     app_abi::Text::from_bytes(b"Failed to write link stack"),

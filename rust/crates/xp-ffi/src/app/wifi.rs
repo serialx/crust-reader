@@ -74,7 +74,7 @@ impl NativeHost {
     }
     fn log_activity(&self, message: &[u8]) {
         unsafe {
-            (self.app.epub.log)(
+            self.app.epub.log_line(
                 0,
                 abi::Text::from_bytes(b"ACT"),
                 abi::Text::from_bytes(message),

@@ -136,7 +136,7 @@ impl LookupData {
                 Attempt::Popup { allocation_failed } => {
                     if allocation_failed {
                         unsafe {
-                            (parent.leaves.log)(
+                            parent.leaves.log_line(
                                 1,
                                 crate::app::abi::Text::from_bytes(b"DICT"),
                                 crate::app::abi::Text::from_bytes(b"OOM: definition activity"),

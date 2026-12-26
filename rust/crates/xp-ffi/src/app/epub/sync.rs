@@ -33,7 +33,7 @@ impl EpubSession {
     }
 
     fn sync_heap_log(&self, access: &ResourceAccess<'_>, before: bool) {
-        if unsafe { (self.leaves.log_enabled)(0) } == 0 {
+        if unsafe { self.leaves.log_on(0) } == 0 {
             return;
         }
         self.check_resources(access);

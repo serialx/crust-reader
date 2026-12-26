@@ -50,12 +50,20 @@ impl fmt::Write for LogText {
 }
 
 impl EpubSession {
+    #[inline(always)]
     pub(super) fn loop_log_parts(&self, severity: u8, parts: &[&[u8]]) {
         self.loop_log_at(severity, b"ERS", parts);
     }
 
-    #[inline(never)]
+    #[inline(always)]
     pub(super) fn loop_log_at(&self, severity: u8, origin: &[u8], parts: &[&[u8]]) {
+        if super::logging::compiled(severity) {
+            self.loop_log_at_now(severity, origin, parts);
+        }
+    }
+
+    #[inline(never)]
+    fn loop_log_at_now(&self, severity: u8, origin: &[u8], parts: &[&[u8]]) {
         let mut text = LogText {
             bytes: [0; 256],
             len: 0,
@@ -74,12 +82,26 @@ impl EpubSession {
 
     // This formatter is used only on the loop task. The native log prefix reduces the
     // visible message below this capacity; truncation remains native-owned.
+    #[inline(always)]
     pub(super) fn loop_log(&self, prefix: fmt::Arguments<'_>, suffix: &[u8]) {
         self.loop_log_formatted(0, b"ERS", prefix, suffix);
     }
 
-    #[inline(never)]
+    #[inline(always)]
     pub(super) fn loop_log_formatted(
+        &self,
+        severity: u8,
+        origin: &[u8],
+        prefix: fmt::Arguments<'_>,
+        suffix: &[u8],
+    ) {
+        if super::logging::compiled(severity) {
+            self.loop_log_formatted_now(severity, origin, prefix, suffix);
+        }
+    }
+
+    #[inline(never)]
+    fn loop_log_formatted_now(
         &self,
         severity: u8,
         origin: &[u8],

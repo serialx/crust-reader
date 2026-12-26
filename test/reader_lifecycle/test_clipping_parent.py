@@ -50,10 +50,10 @@ MUTANTS = (
         let mode = if self.owner.render_is_a4(self.access) {
             value'''),
     ('release-end-clock', None,
-     b'''if unsafe { (self.leaves.log_enabled)(0) } != 0 {
+     b'''if unsafe { self.leaves.log_on(0) } != 0 {
             let elapsed = unsafe { (self.runtime.now_ms)() }.wrapping_sub(started);''',
      b'''let elapsed = unsafe { (self.runtime.now_ms)() }.wrapping_sub(started);
-        if unsafe { (self.leaves.log_enabled)(0) } != 0 {'''),
+        if unsafe { self.leaves.log_on(0) } != 0 {'''),
     ('real-signature-font-omitted', None, b'spec.font as u32,', b'0, /* deliberate font omission */'),
     ('real-count-singleton-empty', None,
      b'let nonempty = self.clipping_count() != 0;',

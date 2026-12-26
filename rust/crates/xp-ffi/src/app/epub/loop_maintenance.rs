@@ -148,7 +148,7 @@ impl EpubSession {
             .paint(self.leaves, self.settings(true).font, 0, 0);
         prewarm.finish_scan();
         self.model(|s| s.idle_offset = offset + 1);
-        if unsafe { (self.leaves.log_enabled)(0) } != 0 {
+        if unsafe { self.leaves.log_on(0) } != 0 {
             let elapsed = unsafe { (self.runtime.now_ms)() }.wrapping_sub(started);
             self.loop_log(
                 format_args!("Idle prewarm: page {} in {}ms", next, elapsed),
@@ -193,7 +193,7 @@ impl EpubSession {
         if !started {
             self.model(|state| state.partial_start_failed = true);
             self.loop_log_parts(1, &[b"Failed to start deferred partial extension build"]);
-        } else if unsafe { (self.leaves.log_enabled)(0) } != 0 {
+        } else if unsafe { self.leaves.log_on(0) } != 0 {
             let page = self.model(|state| state.current.page);
             let count = unsafe { ReaderSection::page_count(section) };
             self.loop_log(

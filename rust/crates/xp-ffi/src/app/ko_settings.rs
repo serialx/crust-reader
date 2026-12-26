@@ -175,7 +175,7 @@ impl Editor {
     #[inline(never)]
     pub(super) fn enter(&self) {
         unsafe {
-            (self.app.epub.log)(
+            self.app.epub.log_line(
                 0,
                 abi::Text::from_bytes(b"ACT"),
                 abi::Text::from_bytes(b"Entering activity: KOReaderSettings"),
@@ -189,7 +189,7 @@ impl Editor {
     pub(super) fn exit(&self) {
         unsafe {
             (manual_sync::XP_READER_SYNC.forget)(self.raw());
-            (self.app.epub.log)(
+            self.app.epub.log_line(
                 0,
                 abi::Text::from_bytes(b"ACT"),
                 abi::Text::from_bytes(b"Exiting activity: KOReaderSettings"),

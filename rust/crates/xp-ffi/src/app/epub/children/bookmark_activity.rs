@@ -60,7 +60,7 @@ impl Toc for GuardedToc<'_, '_> {
 
 pub(super) fn error(parent: &EpubSession, message: &[u8]) {
     unsafe {
-        (parent.leaves.log)(
+        parent.leaves.log_line(
             1,
             abi::Text::from_bytes(b"EPB"),
             abi::Text::from_bytes(message),

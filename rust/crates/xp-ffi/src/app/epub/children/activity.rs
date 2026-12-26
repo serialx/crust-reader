@@ -19,7 +19,7 @@ use xp_ui::{
 
 impl ChildTarget {
     pub(in crate::app) fn activity_log(self, leaves: &abi::XpEpubLeaves, entering: bool) {
-        if unsafe { (leaves.log_enabled)(0) } == 0 {
+        if unsafe { leaves.log_on(0) } == 0 {
             return;
         }
         let message: &[u8] = match (self, entering) {
@@ -43,7 +43,7 @@ impl ChildTarget {
             (Self::Lookup(_), false) => b"Exiting activity: DictionaryWordSelect",
         };
         unsafe {
-            (leaves.log)(
+            leaves.log_line(
                 0,
                 crate::app::abi::Text::from_bytes(b"ACT"),
                 crate::app::abi::Text::from_bytes(message),

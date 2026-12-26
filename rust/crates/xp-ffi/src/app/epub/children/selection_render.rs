@@ -128,7 +128,7 @@ pub(super) unsafe fn render(source: Source) {
             return;
         }
     } else {
-        (app.epub.log)(
+        app.epub.log_line(
             1,
             abi::Text::from_bytes(b"RUI"),
             abi::Text::from_bytes(b"Cannot build scene in ClipSelection"),

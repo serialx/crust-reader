@@ -94,7 +94,7 @@ impl Clock {
             (Screen::Sync, false) => b"Exiting activity: ClockSync",
         };
         unsafe {
-            (self.app.epub.log)(
+            self.app.epub.log_line(
                 0,
                 abi::Text::from_bytes(b"ACT"),
                 abi::Text::from_bytes(message),

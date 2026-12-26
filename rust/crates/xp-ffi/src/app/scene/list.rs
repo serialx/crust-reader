@@ -194,7 +194,7 @@ unsafe fn record(
 
 pub(in crate::app) unsafe fn log_failure(message: &[u8]) {
     if let Some(app) = crate::app::app() {
-        (app.epub.log)(
+        app.epub.log_line(
             1,
             abi::Text::from_bytes(b"FBF"),
             abi::Text::from_bytes(message),

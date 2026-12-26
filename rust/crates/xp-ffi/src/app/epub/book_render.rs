@@ -160,7 +160,14 @@ impl EpubSession {
         self.book_error(access, false);
     }
 
+    #[inline(always)]
     fn book_log(&self, severity: u8, text: &[u8]) {
+        if super::logging::compiled(severity) {
+            self.book_log_now(severity, text);
+        }
+    }
+
+    fn book_log_now(&self, severity: u8, text: &[u8]) {
         if unsafe { (self.leaves.log_enabled)(severity) } != 0 {
             unsafe {
                 (self.leaves.log)(
@@ -172,8 +179,9 @@ impl EpubSession {
         }
     }
 
+    #[inline(always)]
     fn book_log_formatted(&self, prefix: &[&[u8]], arguments: fmt::Arguments<'_>) {
-        if unsafe { (self.leaves.log_enabled)(0) } != 0 {
+        if unsafe { self.leaves.log_on(0) } != 0 {
             self.book_format_log(prefix, arguments);
         }
     }
@@ -334,7 +342,7 @@ impl EpubSession {
 
     #[inline(never)]
     fn book_log_heap(&self) {
-        if unsafe { (self.leaves.log_enabled)(0) } != 0 {
+        if unsafe { self.leaves.log_on(0) } != 0 {
             let mut heap = MaybeUninit::<abi::XpEpubHeap>::uninit();
             unsafe { (self.leaves.heap_snapshot)(heap.as_mut_ptr()) };
             let heap = unsafe { heap.assume_init() };
@@ -441,7 +449,7 @@ impl EpubSession {
         };
         if !complete {
             if self.book_partial(access) {
-                if unsafe { (self.leaves.log_enabled)(0) } != 0 {
+                if unsafe { self.leaves.log_on(0) } != 0 {
                     self.book_log_formatted(
                         &[],
                         format_args!(
@@ -500,7 +508,7 @@ impl EpubSession {
                                 < self.book_page_count(access)
                     };
                 if covered {
-                    if unsafe { (self.leaves.log_enabled)(0) } != 0 {
+                    if unsafe { self.leaves.log_on(0) } != 0 {
                         self.book_log_formatted(
                             &[],
                             format_args!(
@@ -1147,7 +1155,7 @@ impl EpubSession {
             not(feature = "app-test")
         )))]
         let _ = index;
-        if unsafe { (self.leaves.log_enabled)(0) } != 0 {
+        if unsafe { self.leaves.log_on(0) } != 0 {
             let elapsed = unsafe { (self.runtime.now_ms)() }.wrapping_sub(start) as i32;
             self.book_log_formatted(&[], format_args!("Rendered page in {}ms", elapsed));
         }
@@ -1256,7 +1264,7 @@ impl EpubSession {
         if preserve {
             self.book_clear(access);
         }
-        if unsafe { (self.leaves.log_enabled)(0) } != 0 {
+        if unsafe { self.leaves.log_on(0) } != 0 {
             self.book_log_formatted(
                 &[],
                 format_args!(

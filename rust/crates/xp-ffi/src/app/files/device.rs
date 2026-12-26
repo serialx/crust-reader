@@ -123,8 +123,8 @@ impl Screen {
     fn log(&self, message: &[u8]) {
         let leaves = app().epub;
         unsafe {
-            if (leaves.log_enabled)(0) != 0 {
-                (leaves.log)(
+            if leaves.log_on(0) != 0 {
+                leaves.log_line(
                     0,
                     abi::Text::from_bytes(b"ACT"),
                     abi::Text::from_bytes(message),

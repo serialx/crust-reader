@@ -68,7 +68,7 @@ fn main() {
             "A" => Diagnostic::ParserAllocation,
             _ => panic!("unknown diagnostic"),
         };
-        diagnostics::emit(
+        diagnostics::emit::<true>(
             diagnostic,
             |_| "syntax error",
             |severity, origin, message| {

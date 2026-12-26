@@ -254,7 +254,11 @@ impl Screen {
             (Kind::Cache, true) => b"Entering activity: ClearCache",
             (Kind::Cache, false) => b"Exiting activity: ClearCache",
         };
-        unsafe { (self.app.epub.log)(0, abi::Text::from_bytes(b"ACT"), abi::Text::from_bytes(msg)) }
+        unsafe {
+            self.app
+                .epub
+                .log_line(0, abi::Text::from_bytes(b"ACT"), abi::Text::from_bytes(msg))
+        }
     }
 }
 impl Session for Screen {

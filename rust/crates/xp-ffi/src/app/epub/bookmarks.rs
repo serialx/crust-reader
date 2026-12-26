@@ -37,10 +37,10 @@ impl EpubSession {
                 end: super::session_book::progress(book.as_ptr(), position.spine, local.end)?,
             })
         })();
-        if range.is_none() && unsafe { (self.leaves.log_enabled)(1) } != 0 {
+        if range.is_none() && unsafe { self.leaves.log_on(1) } != 0 {
             // Also used while painting the flag: no formatter or stack buffer here.
             unsafe {
-                (self.leaves.log)(
+                self.leaves.log_line(
                     1,
                     super::app_abi::Text::from_bytes(b"EBP"),
                     super::app_abi::Text::from_bytes(b"Bookmark progress: unreadable size window"),

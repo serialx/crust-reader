@@ -20,7 +20,7 @@ impl Write for Message {
     }
 }
 #[inline(never)]
-pub(in super::super) fn emit(
+pub(in super::super) fn emit<const DEBUG: bool>(
     diagnostic: Diagnostic<'_>,
     xml_error: fn(u32) -> &'static str,
     mut sink: impl FnMut(u8, &[u8], &[u8]),
@@ -45,6 +45,7 @@ pub(in super::super) fn emit(
             out.append(xml_error(code).as_bytes());
             b"KOX"
         }
+        _ if !DEBUG => return,
         Diagnostic::Resolved {
             mode,
             spine,

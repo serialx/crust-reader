@@ -81,7 +81,7 @@ unsafe fn record(
             return None;
         }
         if degraded {
-            (app.epub.log)(
+            app.epub.log_line(
                 1,
                 Text::from_bytes(b"FBF"),
                 Text::from_bytes(b"Popup used built-in glyphs for unavailable SD characters"),
@@ -189,7 +189,7 @@ unsafe fn record_notice(app: &crate::app::App, text: &[u8], mut captured: u32) -
         let admission = screen::xp_font_screen_load_pixels(fonts, KERNING, pixels);
         match admission {
             ScreenPixels::Bound => (),
-            ScreenPixels::Degraded => (app.epub.log)(
+            ScreenPixels::Degraded => app.epub.log_line(
                 1,
                 Text::from_bytes(b"FBF"),
                 Text::from_bytes(b"Popup used built-in glyphs for unavailable SD characters"),

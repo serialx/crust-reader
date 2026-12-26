@@ -2317,7 +2317,7 @@ mod transfer;
 #[cfg(not(any(feature = "app-test", test)))]
 fn network_log(app: &App, message: &[u8]) {
     unsafe {
-        (app.epub.log)(
+        app.epub.log_line(
             0,
             abi::Text::from_bytes(b"ACT"),
             abi::Text::from_bytes(message),

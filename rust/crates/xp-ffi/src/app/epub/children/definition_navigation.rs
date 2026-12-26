@@ -150,18 +150,18 @@ impl DefinitionSession {
             "Low heap for lookup text ({} bytes)",
             length.wrapping_add(1)
         );
-        unsafe { (leaves.log)(1, abi::Text::from_bytes(b"DICT"), message.wire()) };
+        unsafe { leaves.log_line(1, abi::Text::from_bytes(b"DICT"), message.wire()) };
         self.message(STR_DICT_LOW_MEMORY, runtime);
     }
     unsafe fn activity_log(leaves: &XpEpubLeaves, entering: bool) {
-        if unsafe { (leaves.log_enabled)(0) } != 0 {
+        if unsafe { leaves.log_on(0) } != 0 {
             let message: &[u8] = if entering {
                 b"Entering activity: DictionaryDefinition"
             } else {
                 b"Exiting activity: DictionaryDefinition"
             };
             unsafe {
-                (leaves.log)(
+                leaves.log_line(
                     0,
                     abi::Text::from_bytes(b"ACT"),
                     abi::Text::from_bytes(message),
@@ -171,7 +171,7 @@ impl DefinitionSession {
     }
     unsafe fn log(leaves: &XpEpubLeaves, level: u8, bytes: &[u8]) {
         unsafe {
-            (leaves.log)(
+            leaves.log_line(
                 level,
                 abi::Text::from_bytes(b"DICT"),
                 abi::Text::from_bytes(bytes),
@@ -191,7 +191,7 @@ impl DefinitionSession {
             "Navigation after release: free={} largest={}",
             heap.free_bytes, heap.largest_block
         );
-        unsafe { (leaves.log)(0, abi::Text::from_bytes(b"DICT"), message.wire()) };
+        unsafe { leaves.log_line(0, abi::Text::from_bytes(b"DICT"), message.wire()) };
     }
     unsafe fn find(&self, slot: PayloadSlot, word: abi::Text) -> Result<(), u8> {
         let request = unsafe {
@@ -288,7 +288,7 @@ impl DefinitionSession {
         unsafe {
             (self.physical.payload_release)(self.payload.get(), PayloadSlot::Current as u8, 1);
             leaves.font_release(fonts);
-            if (leaves.log_enabled)(0) != 0 {
+            if leaves.log_on(0) != 0 {
                 Self::log_heap(leaves);
             }
         }

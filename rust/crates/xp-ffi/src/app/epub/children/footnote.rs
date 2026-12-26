@@ -277,7 +277,7 @@ impl Footnote {
         );
         let Ok(rect) = rect else {
             unsafe {
-                (leaves.log)(
+                leaves.log_line(
                     1,
                     abi::Text::from_bytes(b"RUI"),
                     abi::Text::from_bytes(b"Cannot build footnote highlight"),
@@ -300,7 +300,7 @@ impl Footnote {
         }
         if selection_scene::paint(services, scene.commands, &selection_scene::empty()).is_err() {
             unsafe {
-                (leaves.log)(
+                leaves.log_line(
                     1,
                     abi::Text::from_bytes(b"RUI"),
                     abi::Text::from_bytes(b"Invalid footnote highlight"),

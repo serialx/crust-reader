@@ -109,7 +109,7 @@ pub(in crate::app) struct Session {
 
 fn activity(app: &App, name: &[u8]) {
     unsafe {
-        (app.epub.log)(
+        app.epub.log_line(
             0,
             wire::Text::from_bytes(b"ACT"),
             wire::Text::from_bytes(name),

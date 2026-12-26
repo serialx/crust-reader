@@ -39,7 +39,7 @@ impl EpubSession {
         loop {
             if unsafe { (self.runtime.now_ms)() }.wrapping_sub(started) >= ROOM_WAIT_MS {
                 unsafe {
-                    (self.leaves.log)(1, app_abi::Text::from_bytes(b"ERS"), app_abi::Text::from_bytes(
+                    self.leaves.log_line(1, app_abi::Text::from_bytes(b"ERS"), app_abi::Text::from_bytes(
                         b"Bluetooth radio still holds the heap after 5000 ms; chapter build refused"));
                 }
                 return false;
@@ -185,7 +185,7 @@ impl EpubSession {
                 return;
             }
             unsafe {
-                (self.leaves.log)(
+                self.leaves.log_line(
                     1,
                     app_abi::Text::from_bytes(b"ERS"),
                     app_abi::Text::from_bytes(b"Background section build failed"),

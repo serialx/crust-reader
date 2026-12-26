@@ -364,7 +364,7 @@ unsafe impl Host for NativeHost {
             }
         };
         unsafe {
-            (self.app.epub.log)(
+            self.app.epub.log_line(
                 1,
                 abi::Text::from_terminated(b"RUI\0"),
                 abi::Text::from_terminated(message),

@@ -656,9 +656,10 @@ impl<S: Screen> Shell<S> {
     pub(in crate::app) fn app(&self) -> &'static App {
         self.app
     }
+    #[inline(always)]
     pub(in crate::app) fn log(&self, severity: u8, tag: &[u8], message: &[u8]) {
         unsafe {
-            (self.app.epub.log)(
+            self.app.epub.log_line(
                 severity,
                 abi::Text::from_bytes(tag),
                 abi::Text::from_bytes(message),

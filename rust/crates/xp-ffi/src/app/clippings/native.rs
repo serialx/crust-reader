@@ -176,6 +176,7 @@ impl Io for Native {
     fn random(&self, out: &mut [u8]) {
         unsafe { (self.physical.random)(out.as_mut_ptr(), out.len() as u32) };
     }
+    #[inline(always)]
     fn log(&self, severity: u8, arguments: core::fmt::Arguments<'_>, tail: &[&[u8]]) {
         super::epub::book_owner::log::with_tail(self.leaves, severity, b"CLIP", arguments, tail);
     }

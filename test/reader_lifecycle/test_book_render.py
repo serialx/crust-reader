@@ -35,8 +35,8 @@ RUST_MUTANTS = (
      b'self.publish_section(access);', b'/* omitted Section publication */', False),
     ('page-before-section-close', b'book_render_page',
      b'self.drop_section(access);', b'drop(page); self.drop_section(access);', False),
-    ('release-end-clock', b'book_render_page',
-     b'if unsafe { (self.leaves.log_enabled)(0) } != 0 {', b'if true {', True),
+    ('release-end-clock', b'book_page_rendered',
+     b'if unsafe { self.leaves.log_on(0) } != 0 {', b'if true {', True),
 )
 
 

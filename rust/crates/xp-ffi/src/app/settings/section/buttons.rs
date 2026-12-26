@@ -77,7 +77,11 @@ pub(super) fn create(
 
 impl Child {
     fn log(&self, msg: &[u8]) {
-        unsafe { (self.app.epub.log)(0, abi::Text::from_bytes(b"ACT"), abi::Text::from_bytes(msg)) }
+        unsafe {
+            self.app
+                .epub
+                .log_line(0, abi::Text::from_bytes(b"ACT"), abi::Text::from_bytes(msg))
+        }
     }
     fn back(&self) {
         self.app.input.borrow_mut().reset();

@@ -240,7 +240,7 @@ impl EpubSession {
         } else {
             self.reject_reader_scene();
             unsafe {
-                (self.leaves.log)(
+                self.leaves.log_line(
                     1,
                     app_abi::Text::from_bytes(b"RUI"),
                     app_abi::Text::from_bytes(b"Cannot build reader toolbar"),

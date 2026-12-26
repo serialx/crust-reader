@@ -8,7 +8,11 @@ use core::fmt::Write;
 pub(super) fn log_index(parent: &EpubSession, prefix: &str, index: i32) {
     let mut message = Fixed::<64>::new();
     let _ = write!(message, "{prefix}{index}");
-    unsafe { (parent.leaves.log)(1, abi::Text::from_bytes(b"CLIP"), message.wire()) };
+    unsafe {
+        parent
+            .leaves
+            .log_line(1, abi::Text::from_bytes(b"CLIP"), message.wire())
+    };
 }
 impl Clippings {
     /// The child's entry owns the parent resource guard.

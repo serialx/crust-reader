@@ -104,7 +104,7 @@ import xp_mode_scene_error # Synchronous scene diagnostic.
 # Buffered builds only: XP_HEADER_SERVICES lends theme geometry, HAL state and device callbacks, converts local time and records the back hit.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
-import XP_VIEWER_PHYSICAL # Inline sleep-image file writes, page size, buffered drawing, mode and gesture facts. No Rust targets.
+import XP_VIEWER_PHYSICAL # Buffered drawing, measured gray levels and long-press input. No Rust targets.
 import XP_FILES_PHYSICAL # Directory error, rmdir, gesture and popup widget state, icon and layout facts. No Rust targets.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Rust targets.

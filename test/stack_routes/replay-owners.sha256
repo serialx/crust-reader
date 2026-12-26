@@ -54,10 +54,10 @@ e9e8f2d5bddfced1b8dc2481191bb3c507d5ac5141ec0ccd76ff0844b2d273ee  src/components
 7298c1d9f04159761e4b33fc544ae4c4d2497a26a5f140af18aba67f9a095201  src/components/themes/BaseTheme.cpp
 98e640b2f8421741a0917ad5198b97cbc7e4bc455914fb11b64359a9d77f2777  src/main.cpp
 60363d02380781fbdc729141e1d21d5bd83cd67b08a6260ce05be0c34f69ea90  src/util/PluginEventIo.cpp
-be2dd974695fab60438191040ccc75db006dfd80dfca1d50d65bc494b0dcf0bc  rust/crates/xp-ffi/src/app/viewer/device.rs
+d48d13ad9e1cf078a4bfcc17a6ff03b815440b152fcfd85961580d43a60fe63b  rust/crates/xp-ffi/src/app/viewer/device.rs
 60b6700157f5de342d80db92e905671720ddc641f2d1eff4c89b38956cb5638a  rust/crates/xp-ffi/src/app/viewer/device/composed.rs
 aec7088e5d72185e3f1b975386b73f3a58a1206cff9b0b9fa33d2eacbba56595  rust/crates/xp-ffi/src/app/viewer/device/pages.rs
-4f2a8febf3e6f624fb1d2ce2611148547848b111d74d49735ccd1441b3b21309  src/activities/util/ViewerPhysical.cpp
+099a94a6b8ddb1d4e48896970fc3630acfa40eb96976e684bb2a5b0eaf0282b8  src/activities/util/ViewerPhysical.cpp
 8f6a507cc4dda99d69bdf3d73c3eb8ade4e97cc9b442721c52b547c78d878156  rust/crates/xp-ffi/src/app/startup/replay/dialog.rs
 277726ecafac2cfe9d6b651b49cc91bcacc44e2892fb7ce12e7e3e19bb7a505a  rust/crates/xp-ui/src/utility/owner.rs
 ee9442443c2b9fddeebecb53f56115b789ae0a22b8e7decbbc5bf5852754048f  rust/crates/xp-ffi/src/app/viewer/device/rows.rs

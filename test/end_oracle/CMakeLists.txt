@@ -2,12 +2,14 @@
 set(ffi ${REPO_ROOT}/rust/crates/xp-ffi)
 set(ui ${REPO_ROOT}/rust/crates/xp-ui/src)
 set(act ${REPO_ROOT}/src/activities)
-set(live_inputs ${REPO_ROOT}/src/main.cpp ${REPO_ROOT}/src/util/ScreenshotInfo.h
+include(../viewer_cover/Live.cmake)
+set(live_inputs ${cover_inputs} Copy.rs ${ffi}/src/page_render/images.rs
+  ${REPO_ROOT}/src/main.cpp ${REPO_ROOT}/src/util/ScreenshotInfo.h
   ${REPO_ROOT}/src/CrossPointSettings.cpp ${REPO_ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp
   ${REPO_ROOT}/src/OpdsServerStore.cpp ${REPO_ROOT}/src/OpdsTokenStore.cpp
   ${act}/ActivityManager.cpp ${act}/ActivityManager.h ${act}/Activity.cpp ${act}/Activity.h
   ${act}/RenderLock.h ${act}/RustActivityAdapter.cpp ${act}/RustActivityAdapter.h
-  ${act}/util/ViewerPhysical.cpp ${act}/settings/SettingsSection.h
+  ${act}/settings/SettingsSection.h
   ${REPO_ROOT}/lib/Serialization/PersistableStore.h ${REPO_ROOT}/lib/Serialization/PersistableStore.cpp
   ${ffi}/src/settings.rs ${ffi}/src/app/mod.rs ${ffi}/src/app/driver.rs
   ${ui}/app/mod.rs ${ui}/model.rs ${ui}/runtime.rs ${ui}/runtime_ffi.rs)
@@ -18,9 +20,13 @@ set(planted_inputs ${reference_inputs})
 foreach(kind reference live planted)
   set(dir ${CMAKE_CURRENT_BINARY_DIR}/${kind})
   set(archive ${dir}/libnavigation.a)
+  set(cover_flags)
+  if(kind STREQUAL "live")
+    set(cover_flags --cfg live_cover)
+  endif()
   add_custom_command(OUTPUT ${archive}
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepare.py ${kind} ${dir}
-    COMMAND ${XP_FFI_RUSTC} --edition=2021 --crate-name end_navigation --crate-type staticlib
+    COMMAND ${XP_FFI_RUSTC} --edition=2021 --crate-name end_navigation --crate-type staticlib ${cover_flags}
             -Cpanic=abort -Ccodegen-units=1 ${dir}/lib.rs -o ${archive}
     DEPENDS prepare.py Navigation.rs Split.rs ${${kind}_inputs}
     VERBATIM)

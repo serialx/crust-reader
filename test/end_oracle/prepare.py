@@ -30,9 +30,9 @@ def slices(read):
         yield name, read("src/activities/" + name)
     yield "ScreenshotInfo.h", read("src/util/ScreenshotInfo.h")
     yield "SettingsSection.h", read("src/activities/settings/SettingsSection.h")
-    viewer = read("src/activities/util/ViewerPhysical.cpp")
-    yield "copy.inc", (between(viewer, "constexpr size_t COPY_BUFFER_SIZE", "\n") + "\n"
-                       + function(viewer, "bool copyCover("))
+    images = read(ABI + "/page_render/images.rs")
+    yield "size.rs", between(images, "#[repr(C)]\n#[derive(Default)]\npub(crate) struct ViewerSize",
+                             '#[cfg(not(feature = "app-test"))]\npub(crate) enum ViewerOutput') + "type Size = ViewerSize;\n"
     # Only the row/model conversion is simulated. Keep each native migration
     # decision, including the call that requests the deferred save.
     for label, path, call in (
@@ -116,6 +116,12 @@ def prepare(kind, out):
     else:
         raise ValueError("Unknown oracle target " + kind)
     out.mkdir(parents=True, exist_ok=True)
+    if kind == "live":
+        sys.path.insert(0, str(HERE.parent / "viewer_cover"))
+        import live
+        live.prepare(out)
+        src["copy.inc"] = ('extern "C" bool copyCover(const char*, const char*, const char*, bool*);\n'
+                           + (out / "loans.inc").read_text())
     if kind == "planted":
         plant(src)
     split = "locks.inc" in src
@@ -130,6 +136,8 @@ def prepare(kind, out):
             body = "".join(line for line in body.splitlines(True) if not line.startswith(("#include", "#pragma once")))
         (out / name).write_text(body)
     lib = '#![allow(dead_code)]\nmod app;\nmod model;\nmod runtime;\nmod runtime_ffi;\n'
+    if kind == "live":
+        lib += (HERE / "Copy.rs").read_text()
     if split:
         lib += (HERE / "Split.rs").read_text()
     (out / "lib.rs").write_text(lib + (HERE / "Navigation.rs").read_text())

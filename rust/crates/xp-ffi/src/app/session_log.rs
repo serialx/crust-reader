@@ -1,6 +1,4 @@
 //! Card and wire codecs. All spans are borrowed for one synchronous call.
-#[cfg(feature = "app-test")]
-use super::abi::Text;
 use crate::json::Value;
 use core::fmt::{self, Write};
 use xp_core::json::{reader::Kind, write_display};
@@ -79,30 +77,6 @@ pub(super) fn read_line(bytes: &[u8], out: &mut Line) -> bool {
         .unwrap_or(0);
     out.chip = root.member(b"clk").uint() == Some(1);
     out.start.checked_add(i64::from(out.seconds)).is_some()
-}
-
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_session_encode(
-    out: *mut u8,
-    size: usize,
-    line: &Line,
-    path: Text,
-    title: Text,
-    from: u16,
-    to: u16,
-) -> usize {
-    // SAFETY: the frozen native writer lends disjoint initialized inputs and writable output.
-    unsafe {
-        encode_line(
-            core::slice::from_raw_parts_mut(out, size),
-            line,
-            path.bytes().unwrap_or_default(),
-            title.bytes().unwrap_or_default(),
-            from,
-            to,
-        )
-    }
 }
 
 pub(super) fn encode_line(

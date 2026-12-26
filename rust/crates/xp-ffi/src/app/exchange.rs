@@ -7,9 +7,8 @@ use core::{
     ffi::{c_char, c_void, CStr},
     mem::MaybeUninit,
 };
+pub(super) use native::{digest, history_filename};
 use native::{log, with_file, Http};
-#[cfg(feature = "app-test")]
-use xp_core::sync::json::Model;
 use xp_core::sync::{credentials, mapping::Span};
 
 pub(super) mod history;
@@ -23,19 +22,6 @@ pub(super) struct Loan {
     pub(super) hash: Span,
     pub(super) document: *const c_void,
     pub(super) record: Ptr,
-}
-#[cfg(feature = "app-test")]
-#[repr(C)]
-struct Client {
-    open: unsafe extern "C" fn(
-        Ptr,
-        *const c_void,
-        Ptr,
-        bool,
-        *mut Model,
-        *mut crate::sync::legacy::Transport,
-    ),
-    close: unsafe extern "C" fn(Ptr),
 }
 #[repr(C)]
 struct Account {
@@ -84,29 +70,6 @@ pub(super) unsafe fn progress(loan: &Loan, put: bool) -> u32 {
     protocol::progress(loan.document, loan.record, put)
 }
 
-#[cfg(feature = "app-test")]
-#[inline(never)]
-unsafe fn with_client(client: &Client, loan: &Loan, put: bool) -> u32 {
-    let mut slot = Slot::<144>::new();
-    let raw = slot.ptr();
-    let mut model = MaybeUninit::uninit();
-    let mut transport = MaybeUninit::uninit();
-    (client.open)(
-        raw,
-        loan.document,
-        loan.record,
-        put,
-        model.as_mut_ptr(),
-        transport.as_mut_ptr(),
-    );
-    let result = crate::sync::legacy::run(
-        if put { 3 } else { 2 },
-        model.assume_init_ref(),
-        transport.assume_init_ref(),
-    );
-    (client.close)(raw);
-    result
-}
 fn join(parts: &[&[u8]]) -> Option<Vec<u8>> {
     let mut v = Vec::new();
     v.try_reserve_exact(
@@ -354,10 +317,6 @@ pub(super) fn sleep(runtime: &super::abi::Runtime, timeout: bool, start: u8, rel
 mod host {
     use super::*;
     #[no_mangle]
-    unsafe extern "C" fn xp_test_sync_progress(client: &Client, loan: &Loan, put: bool) -> u32 {
-        with_client(client, loan, put)
-    }
-    #[no_mangle]
     unsafe extern "C" fn xp_test_sync_sessions() -> bool {
         Request::open().and_then(|mut r| r.sessions()).is_some()
     }
@@ -399,3 +358,7 @@ mod host {
         n
     }
 }
+
+#[cfg(feature = "app-test")]
+#[path = "../../../../../test/sync_golden/bridge.rs"]
+mod oracle;

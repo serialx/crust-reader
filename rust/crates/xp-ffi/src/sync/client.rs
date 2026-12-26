@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): C++ holds the credential store, live SDK session and caller-owned progress records.
 //! One stack loan covers a complete SDK request. The SDK keeps pointers into
 //! its own members, so only the guard moves, never the native object.
 use super::{run, Method};
@@ -231,24 +232,10 @@ pub(crate) unsafe fn progress(document: *const c_void, record: Raw, put: bool) -
         record,
     )
 }
-#[no_mangle]
-pub extern "C" fn xp_ko_login(create: bool) -> u32 {
-    login(create)
-}
 pub(crate) fn login(create: bool) -> u32 {
     execute(
         if create { Method::Create } else { Method::Auth },
         core::ptr::null(),
         core::ptr::null_mut(),
     )
-}
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_ko_test_progress(
-    document: *const c_void,
-    record: Raw,
-    put: bool,
-) -> u32 {
-    // SAFETY: same native record contract as the reader loan.
-    unsafe { progress(document, record, put) }
 }

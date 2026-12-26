@@ -110,10 +110,13 @@ pub(in crate::app::epub) fn hash(
 }
 
 pub(in crate::app::epub) fn history(leaves: &XpEpubLeaves, path: &Text) -> Option<DocumentId> {
-    unsafe extern "C" {
-        safe fn xp_history_filename() -> bool;
-    }
-    compute(leaves, path, true, xp_history_filename(), true)
+    compute(
+        leaves,
+        path,
+        true,
+        crate::app::exchange::history_filename(),
+        true,
+    )
 }
 
 #[inline(never)]

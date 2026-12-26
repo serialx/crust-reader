@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): Frozen crust.8 reference borrows the original C++ model, transport and response spans.
 //! KOSync request/response policy; HTTP, crypto, and model access remain leaves.
 use crate::json::Value as Json;
 use core::ffi::c_void;

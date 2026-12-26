@@ -169,8 +169,6 @@ pub extern "C" fn xp_sync_xpath_target(total: usize, progress: f32) -> usize {
     ceiling.min(total).max(1)
 }
 use xp_core::sync::credentials;
-#[cfg(feature = "app-test")]
-use xp_core::sync::json::Model;
 /// # Safety
 /// Span is readable; prefix is writable. Returned span borrows input or static storage.
 #[no_mangle]
@@ -187,19 +185,10 @@ pub extern "C" fn xp_sync_server_type(v: u8) -> u8 {
 pub extern "C" fn xp_sync_behavior(v: u8) -> u8 {
     credentials::behavior(v)
 }
-#[cfg(feature = "app-test")]
-#[path = "../../../../test/sync_golden/legacy/protocol.rs"]
-pub(crate) mod legacy;
 pub(crate) mod protocol;
-#[cfg(feature = "app-test")]
-use legacy::Transport;
-#[cfg(feature = "app-test")]
-/// # Safety
-/// Descriptors and callbacks remain live for the synchronous request. No callback
-/// may retain borrowed spans. Only defined model fields are requested by Rust.
 #[no_mangle]
-pub unsafe extern "C" fn xp_sync_request(method: u32, m: *const Model, t: *const Transport) -> u32 {
-    legacy::run(method, &*m, &*t)
+pub extern "C" fn xp_ko_login(create: bool) -> u32 {
+    protocol::login(create)
 }
 #[no_mangle]
 pub extern "C" fn xp_sync_error_string(error: u32) -> *const core::ffi::c_char {

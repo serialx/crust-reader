@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): Platform bindings to C++ HalFile, store, SDK client and clock objects.
 //! Native storage objects stay at the address where the HAL constructed them.
 use super::{bytes, Account, Event, Ptr, Reply, Slot, Span};
 use crate::hal::{clock, time};
@@ -7,6 +8,11 @@ use core::{
 };
 
 unsafe extern "C" {
+    fn xp_bookmark_digest(xpath: crate::app::abi::Text, out: &mut [u8; 16]) -> bool;
+    safe fn xp_history_filename() -> bool;
+    safe fn xp_history_zone(start: i64) -> i32;
+    fn xp_history_write(buffer: *mut u8, length: usize) -> bool;
+
     safe fn xp_extension_account() -> Account;
     safe fn xp_extension_open() -> Ptr;
     fn xp_extension_close(client: Ptr);
@@ -226,4 +232,23 @@ pub(super) unsafe fn percentage(record: Ptr) -> f32 {
 pub(super) unsafe fn set_document(record: Ptr, document: *const c_void) {
     // SAFETY: the sleep owner holds both objects until the native copy completes.
     unsafe { xp_exchange_set_document(record, document) }
+}
+pub(super) fn zone(start: i64) -> i32 {
+    xp_history_zone(start)
+}
+pub(super) fn write_history(buffer: &mut [u8]) -> bool {
+    let Some(n) = buffer.len().checked_sub(1) else {
+        return false;
+    };
+    // SAFETY: n excludes the spare leading byte. The native writer is synchronous.
+    unsafe { xp_history_write(buffer.as_mut_ptr(), n) }
+}
+
+pub(in crate::app) fn digest(path: &[u8]) -> Option<[u8; 16]> {
+    let mut id = [0; 16];
+    // SAFETY: the native digest writes exactly sixteen bytes and never retains the XPath.
+    unsafe { xp_bookmark_digest(crate::app::abi::Text::from_bytes(path), &mut id) }.then_some(id)
+}
+pub(in crate::app) fn history_filename() -> bool {
+    xp_history_filename()
 }

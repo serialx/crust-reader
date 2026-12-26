@@ -5,27 +5,20 @@ use super::bookmarks::{
     persistence::{prepare, Prepared},
     with_state, Error, Record,
 };
-use super::{exchange::Bookmarks, resources::Text};
+use super::{
+    exchange::{digest, Bookmarks},
+    resources::Text,
+};
 use crate::{
-    app::{abi::Text as Span, epub::text::sanitize_summary, session_log::Output},
+    app::{epub::text::sanitize_summary, session_log::Output},
     json::Value,
     saved_json,
 };
 use alloc::vec::Vec;
-#[cfg(feature = "app-test")]
-use core::ffi::c_void;
 use core::fmt::Write;
 use xp_core::json::reader::Kind;
 
 type Id = [u8; 16];
-unsafe extern "C" {
-    fn xp_bookmark_digest(xpath: Span, out: *mut u8) -> bool;
-}
-fn digest(path: &[u8]) -> Option<Id> {
-    let mut id = [0; 16];
-    // SAFETY: the native digest writes exactly sixteen bytes and never retains the XPath.
-    unsafe { xp_bookmark_digest(Span::from_bytes(path), id.as_mut_ptr()) }.then_some(id)
-}
 fn parse_id(value: Value<'_>) -> Option<Id> {
     let raw = value.decoded().ok()?;
     if !raw.iter().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f')) {
@@ -113,13 +106,6 @@ pub fn edit<N: AsRef<[u8]>>(previous: &[u8], rows: &[Record<N>]) -> Result<Prepa
         bytes: with_state(rows, &synced, &account, &deleted)?,
         count: rows.len(),
     })
-}
-
-#[cfg(feature = "app-test")]
-#[repr(C)]
-pub struct Ports {
-    ctx: *mut c_void,
-    save: unsafe extern "C" fn(*mut c_void, Span) -> bool,
 }
 
 struct List {
@@ -348,16 +334,4 @@ pub(super) fn run(pages: &mut Bookmarks<'_>, previous: &[u8], account: &[u8]) ->
         }
     }
     Some(())
-}
-
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_bookmark_edit(ports: &Ports, previous: Span, current: Span) -> bool {
-    let Ok(rows) = decode::<Text>(current.bytes().unwrap_or_default()) else {
-        return false;
-    };
-    let Ok(update) = edit(previous.bytes().unwrap_or_default(), &rows) else {
-        return false;
-    };
-    (ports.save)(ports.ctx, Span::from_bytes(&update.bytes))
 }

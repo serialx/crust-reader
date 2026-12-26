@@ -59,6 +59,7 @@ if(NOT SYSTEM_CONFIG_STATUS EQUAL 0)
   message(FATAL_ERROR "Cannot configure frozen SD system sources")
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  ${REPO_ROOT}/src/CrossPointSettings.cpp ${CMAKE_CURRENT_SOURCE_DIR}/system_check.py
   ${REPO_ROOT}/src/SdCardFontSystem.cpp ${REPO_ROOT}/src/SdCardFontSystem.h)
 foreach(side parent candidate)
   add_executable(sdfont_system_${side} system.cpp ${SYSTEM_FIXTURE}/${side}/SdCardFontSystem.cpp
@@ -91,6 +92,7 @@ xp_rust_test(HalContract.sd_rust_slots ${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml
   CARGO ${XP_FFI_CARGO} ARGS --offline --locked --bin sdfont-owner)
 
 add_test(NAME SdFontUiBinding COMMAND sdfont_system_candidate --ui)
+add_test(NAME SdFontResolver COMMAND sdfont_system_candidate --resolver)
 
 xp_rust_test(SdFontPsramBatch ${CMAKE_CURRENT_SOURCE_DIR}/Cargo.toml
   CARGO ${XP_FFI_CARGO} ARGS --offline --locked --features psram-batch --bin sdfont-owner)

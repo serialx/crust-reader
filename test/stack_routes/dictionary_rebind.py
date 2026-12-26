@@ -102,7 +102,7 @@ def rebind(spec, calls, source_attestations, output):
                     if fallback in by_name or lto or PLAIN_PREPARE in by_name:
                         new_route.append(fallback)
                 if before == "xp_dictionary_ifo" and new == "HalFile::read(void*, unsigned int)":
-                    assert read_file in by_name
+                    # Replay the frozen read slot. rebind_lookup proves the direct edge below.
                     new_route.append(read_file)
                     attest(
                         before,
@@ -160,32 +160,17 @@ def rebind(spec, calls, source_attestations, output):
 
 
 def rebind_lookup(spec, leaves, by_name, att):
-    """Charge request creation and direct engine calls as separate paths."""
+    """Keep the historical routes, rebinding every operation to its direct calls."""
     fields = {
-        "open": ("child_lookup_open", 83),
-        "index": ("child_lookup_index", 84),
-        "find": ("child_lookup_find", 85),
-        "payloadFind": ("child_definition_payload_find", 94),
+        "open": "xp_reader_folder",
+        "index": "xp_reader_index",
+        "find": "xp_reader_query",
+        "payloadFind": "xp_reader_payload",
     }
-    slots = {}
-    for name, (field, index) in fields.items():
-        leaf, = [row for row in leaves if row["field"] == field]
-        assert leaf["index"] == index and leaf["function"].startswith(f"readerLookup::{name}(")
-        slots[name] = leaf["function"]
-
-    sidecar = "xp_ffi::dictionary::lifecycle::sidecar"
+    assert all(target in by_name for target in fields.values())
+    lifecycle = "xp_ffi::dictionary::lifecycle::"
     lookup = "xp_ffi::dictionary::lookup::"
-    bindings = json.loads((Path(__file__).parent / "data/sync-bindings.json").read_text())
-    callbacks = [edge for edge in bindings if edge["caller"] in
-                 ("xp_dictionary_open", "xp_dictionary_definition", sidecar)]
-    att["edges"].extend(callbacks)
-
-    def target(caller, signature):
-        function, = [edge["callee"] for edge in callbacks if edge["caller"] == caller
-                     and edge["callee"].endswith("::_FUN(" + signature + ")")]
-        assert function in by_name
-        return function
-
+    definition = "xp_ffi::dictionary::definition::definition"
     changes = {}
     for label, row in spec["routes"].items():
         steps = row["segments"]
@@ -197,37 +182,40 @@ def rebind_lookup(spec, leaves, by_name, att):
         old = steps.copy()
         if i + 1 == len(steps):
             name = step.split("::")[1].split("(")[0]
-            steps[i] = slots[name]
-            att["edges"].append(dict(
-                caller=steps[i-1], callee=steps[i], kind="linked EPUB dictionary request",
-                source="src/activities/reader/RustReaderLookup.cpp",
-                mechanism=f"EPUB slot {fields[name][1]} returns borrowed resources before the engine runs.",
-            ))
+            steps[i] = fields[name]
         elif "xp_dictionary_index" in steps:
             end = next(j for j, s in enumerate(steps) if s.startswith("Dictionary::buildSidecar("))
             # Keep separate initialization and completion log paths.
             start = label.split("--")[0].endswith(("-1", "-7", "-3"))
-            signature = "void*, unsigned char**, unsigned int*" if start else "void*, unsigned char, XpDictionaryScan const*"
-            steps[i:end+1] = ["xp_dictionary_index", sidecar, target(sidecar, signature)]
+            target = "xp_dict_index_start" if start else "xp_dict_index_finish"
+            path = [lifecycle + "index"]
+            scan = lifecycle + "index::{closure#0}"
+            if scan in by_name:
+                path.append(scan)
+            steps[i:end+1] = path + [lifecycle + "sidecar", target]
         elif "xp_dictionary_open" in steps:
             end = steps.index("xp_dictionary_open") + 2
-            path = ["xp_dictionary_open"]
-            if steps[end] != "xp_dictionary_ifo":
+            path = [lifecycle + "open"]
+            if steps[end] == "xp_dictionary_ifo" and end + 1 < len(steps):
+                assert steps[end + 1].startswith("dictionaryFile(HalFile&)")
+                assert steps[end + 2] == "HalFile::read(void*, unsigned int)"
+                assert "xp_dict_file_read" in by_name
+                steps[end + 1] = "xp_dict_file_read"
+            elif steps[end] != "xp_dictionary_ifo":
                 assert steps[end].startswith("operator new(")
-                path.append(target("xp_dictionary_open", "void*"))
+                path.append("xp_dict_open_allocate")
             steps[i:end] = path
         else:
             assert "xp_dictionary_lookup" in steps
-            definition = "xp_dictionary_definition"
-            end = steps.index(definition) + 2
-            path = ["xp_dictionary_lookup", lookup + "find::combine", lookup + "read", definition]
+            end = steps.index("xp_dictionary_definition") + 2
+            path = [lookup + "lookup", lookup + "find::combine", lookup + "read", definition]
             if steps[end].startswith("DictZip::extractEntry("):
-                path.extend([target(definition, "void*, XpDictionaryZip*"),
+                path.extend(["xp_dict_data_open_zip",
                              "DictZip::openInput(char const*, HalFile&, HalFile&, XpDictionaryZip*)"])
                 end += 1
             else:
                 assert steps[end].startswith("logPrintf(")
-                path.append(target(definition, "void*, unsigned char"))
+                path.append("xp_dict_data_open")
             steps[i:end] = path
         changes[label] = dict(before=old, after=steps)
     return changes

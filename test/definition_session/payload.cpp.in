@@ -319,7 +319,7 @@ int main() {
   auto& p = DefinitionPayload::get(&storage);
   assert(lookup.query.empty() && lookup.query.capacity() < source.size() && p.slots[0].textView().data() == original);
   auto find = [&](const char* word) {
-    const auto request = readerLookup::payloadFind(&storage, 1, lookupStorage,
+    const auto request = readerLookup::xp_reader_payload(&storage, 1, lookupStorage,
                                                   {reinterpret_cast<const uint8_t*>(word), strlen(word)});
     assert(request.dictionary == &lookup.dictionary && request.output == &std::get<DictionaryBuffer>(p.slots[1].text));
     assert(request.matched == &p.slots[1].headword && request.text.length == strlen(word));

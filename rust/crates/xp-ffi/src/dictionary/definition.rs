@@ -13,33 +13,42 @@ pub struct Definition {
     inline_types: bool,
     length: usize,
     capacity: usize,
-    heap: unsafe extern "C" fn() -> usize,
-    open: unsafe extern "C" fn(*mut c_void, u8) -> bool,
-    open_zip: unsafe extern "C" fn(*mut c_void, *mut super::zip::Zip) -> bool,
-    close_tmp: unsafe extern "C" fn(*mut c_void),
-    resize: unsafe extern "C" fn(*mut c_void, usize, bool) -> *mut u8,
-    decoded: unsafe extern "C" fn(*mut c_void, usize) -> *mut u8,
-    commit_decoded: unsafe extern "C" fn(*mut c_void),
-    diagnostic: unsafe extern "C" fn(*mut c_void, u8, u32, u32, u32),
-    pub(super) output_length: unsafe extern "C" fn(*mut c_void) -> usize,
-    pub(super) drop: unsafe extern "C" fn(*mut c_void),
 }
+
+unsafe extern "C" {
+    pub(super) fn xp_dict_heap() -> usize;
+    fn xp_dict_data_open(ctx: *mut c_void, kind: u8) -> bool;
+    fn xp_dict_data_open_zip(ctx: *mut c_void, zip: *mut super::zip::Zip) -> bool;
+    fn xp_dict_data_close_tmp(ctx: *mut c_void);
+    fn xp_dict_data_resize(ctx: *mut c_void, size: usize, assign: bool) -> *mut u8;
+    fn xp_dict_data_decoded(ctx: *mut c_void, length: usize) -> *mut u8;
+    fn xp_dict_data_commit_decoded(ctx: *mut c_void);
+    fn xp_dict_data_diagnostic(ctx: *mut c_void, event: u8, offset: u32, size: u32, limit: u32);
+    pub(super) fn xp_dict_data_output_length(ctx: *mut c_void) -> usize;
+    fn xp_dict_data_drop(ctx: *mut c_void);
+}
+
 impl Definition {
     fn log(&self, event: u8, a: u32, b: u32, c: u32) {
-        unsafe { (self.diagnostic)(self.context, event, a, b, c) }
+        unsafe { xp_dict_data_diagnostic(self.context, event, a, b, c) }
     }
     fn heap(&self) -> usize {
-        unsafe { (self.heap)() }
+        unsafe { xp_dict_heap() }
     }
     fn open(&self, kind: u8) -> bool {
-        unsafe { (self.open)(self.context, kind) }
+        unsafe { xp_dict_data_open(self.context, kind) }
     }
 }
-/// # Safety
-/// Descriptor and callbacks borrow the dictionary and output; resize returns exclusive initialized bytes.
-#[no_mangle]
-pub unsafe extern "C" fn xp_dictionary_definition(io: *const Definition) -> u8 {
-    let io = &*io;
+
+impl Drop for Definition {
+    fn drop(&mut self) {
+        // SAFETY: data and temporary handles are still in their original placement.
+        unsafe { xp_dict_data_drop(self.context) }
+    }
+}
+
+#[inline(never)]
+pub(super) unsafe fn definition(io: &Definition) -> u8 {
     if !io.found {
         return XP_DICTIONARY_LOOKUP_NOT_FOUND;
     }
@@ -90,7 +99,7 @@ pub unsafe extern "C" fn xp_dictionary_definition(io: *const Definition) -> u8 {
             return XP_DICTIONARY_LOOKUP_READ_ERROR;
         }
         let mut zip = core::mem::MaybeUninit::uninit();
-        let error = if (io.open_zip)(io.context, zip.as_mut_ptr()) {
+        let error = if xp_dict_data_open_zip(io.context, zip.as_mut_ptr()) {
             super::zip::xp_dictionary_extract(zip.as_ptr(), io.offset, size)
         } else {
             XP_DICTIONARY_ZIP_READ_ERROR
@@ -108,7 +117,7 @@ pub unsafe extern "C" fn xp_dictionary_definition(io: *const Definition) -> u8 {
                 _ => XP_DICTIONARY_LOOKUP_DECOMPRESS,
             };
         }
-        (io.close_tmp)(io.context);
+        xp_dict_data_close_tmp(io.context);
         if !io.open(XP_DICTIONARY_DATA_OPEN_TEMPORARY) {
             return XP_DICTIONARY_LOOKUP_READ_ERROR;
         }
@@ -128,27 +137,27 @@ pub unsafe extern "C" fn xp_dictionary_definition(io: *const Definition) -> u8 {
         io.log(XP_DICTIONARY_DEFINITION_EVENT_SEEK, offset, 0, 0);
         return XP_DICTIONARY_LOOKUP_READ_ERROR;
     }
-    let out = (io.resize)(io.context, required, !io.append);
+    let out = xp_dict_data_resize(io.context, required, !io.append);
     if out.is_null() {
         return XP_DICTIONARY_LOOKUP_LOW_MEMORY;
     }
     if file.read(slice::from_raw_parts_mut(out.add(original), size as usize)) != size as i32 {
-        (io.resize)(io.context, original, false);
+        xp_dict_data_resize(io.context, original, false);
         return XP_DICTIONARY_LOOKUP_READ_ERROR;
     }
     let required = if io.inline_types {
         let source = slice::from_raw_parts_mut(out, required);
         match decode_inline(io, source, original, io.size > size) {
             Ok(Decoded::Compacted(length)) => {
-                (io.resize)(io.context, length, false);
+                xp_dict_data_resize(io.context, length, false);
                 length
             }
             Ok(Decoded::Buffered(length)) => {
-                (io.commit_decoded)(io.context);
+                xp_dict_data_commit_decoded(io.context);
                 length
             }
             Err(status) => {
-                (io.resize)(io.context, original, false);
+                xp_dict_data_resize(io.context, original, false);
                 return status;
             }
         }
@@ -261,7 +270,7 @@ unsafe fn decode_inline(
         io.log(XP_DICTIONARY_DEFINITION_EVENT_LOW_HEAP, length as u32, 0, 0);
         return Err(XP_DICTIONARY_LOOKUP_LOW_MEMORY);
     }
-    let decoded = (io.decoded)(io.context, length);
+    let decoded = xp_dict_data_decoded(io.context, length);
     if decoded.is_null() {
         return Err(XP_DICTIONARY_LOOKUP_LOW_MEMORY);
     }

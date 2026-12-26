@@ -189,12 +189,7 @@ unsafe extern "C" fn release(_: *mut PayloadStorage, _: u8, _: u8) {
 unsafe extern "C" fn commit(_: *mut PayloadStorage) {
     event("commit");
 }
-unsafe extern "C" fn find(
-    _: *mut PayloadStorage,
-    _: u8,
-    _: *mut LookupStorage,
-    _: abi::Text,
-) -> crate::dictionary::Request {
+fn find() -> crate::dictionary::Request {
     event("find");
     let code = FIND_CODES.with(|v| v.borrow_mut().pop_front()).unwrap_or(0);
     crate::dictionary::result(true, false, code)
@@ -231,7 +226,6 @@ pub(super) const fn physical() -> DefinitionPhysical {
     p.selection_release = selection_release;
     p.payload_release = release;
     p.payload_commit = commit;
-    p.payload_find = find;
     p.layout = layout;
     p
 }
@@ -246,6 +240,7 @@ const fn leaves() -> XpEpubLeaves {
     l
 }
 fn owner() -> DefinitionOwner {
+    crate::dictionary::NESTED.set(find);
     unsafe {
         DefinitionOwner::try_plain(
             runtime(),

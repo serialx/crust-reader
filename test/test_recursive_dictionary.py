@@ -674,6 +674,7 @@ template<typename... Args> void logInfo(const char*, const char* format, Args&&.
 }
 #define LOG_INF(...) logInfo(__VA_ARGS__)
 #include <Dictionary.cpp>
+#include <Direct.inc>
 
 static std::string clean(std::string word) {
   size_t start = 0, end = 0;
@@ -803,7 +804,7 @@ with tempfile.TemporaryDirectory() as directory:
     subprocess.run(["c++", "-std=c++20", "-Wall", "-Wextra", "-Werror",
                     "-I", str(ROOT / "test/dictionary_engine/stubs"), "-I", str(ROOT / "lib/Utf8"),
                     str(ROOT / "src/util/DictionaryRegistry.cpp"), str(ROOT / "src/util/DictZip.cpp"),
-                    "-I", str(ROOT / "src/util"), str(path / "lookup.cpp"),
+                    "-I", str(ROOT / "src/util"), "-I", str(ROOT / "test/dictionary_engine"), str(path / "lookup.cpp"),
                     str(ROOT / "lib/Utf8/Utf8.cpp"), str(ROOT / "lib/Epub/Epub/CjkBreaks.cpp"), *rust_link_flags(),
                     "-o", str(path / "lookup")], check=True)
     subprocess.run([str(path / "lookup")], check=True)

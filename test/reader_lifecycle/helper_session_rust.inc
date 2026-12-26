@@ -288,9 +288,6 @@ static const XpEpubLeaves leaves = [] {
   UNUSED_LEAF(child_prewarm_rows);
   UNUSED_LEAF(child_lookup_init);
   UNUSED_LEAF(child_lookup_drop);
-  UNUSED_LEAF(child_lookup_open);
-  UNUSED_LEAF(child_lookup_index);
-  UNUSED_LEAF(child_lookup_find);
   UNUSED_LEAF(child_lookup_discard);
   UNUSED_LEAF(child_directional_hints);
   UNUSED_LEAF(child_dictionary_popup_layout);

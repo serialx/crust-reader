@@ -7,27 +7,33 @@ mod zip;
 #[repr(C)]
 pub struct File {
     context: *mut c_void,
-    read: unsafe extern "C" fn(*mut c_void, *mut u8, usize) -> i32,
-    write: unsafe extern "C" fn(*mut c_void, *const u8, usize) -> usize,
-    seek: unsafe extern "C" fn(*mut c_void, usize) -> bool,
-    tell: unsafe extern "C" fn(*mut c_void) -> usize,
-    size: unsafe extern "C" fn(*mut c_void) -> usize,
 }
+
+unsafe extern "C" {
+    fn xp_dict_file_read(file: *mut c_void, out: *mut u8, length: usize) -> i32;
+    fn xp_dict_file_write(file: *mut c_void, bytes: *const u8, length: usize) -> usize;
+    fn xp_dict_file_seek(file: *mut c_void, offset: usize) -> bool;
+    fn xp_dict_file_position(file: *mut c_void) -> usize;
+    fn xp_dict_file_size(file: *mut c_void) -> usize;
+}
+
+// SAFETY: a File only comes from an active native placement. No operation
+// retains the slice or the handle. Reads and writes use the slice length.
 impl File {
     fn read(&self, out: &mut [u8]) -> i32 {
-        unsafe { (self.read)(self.context, out.as_mut_ptr(), out.len()) }
+        unsafe { xp_dict_file_read(self.context, out.as_mut_ptr(), out.len()) }
     }
     fn write(&self, bytes: &[u8]) -> bool {
-        unsafe { (self.write)(self.context, bytes.as_ptr(), bytes.len()) == bytes.len() }
+        unsafe { xp_dict_file_write(self.context, bytes.as_ptr(), bytes.len()) == bytes.len() }
     }
     fn seek(&self, at: usize) -> bool {
-        unsafe { (self.seek)(self.context, at) }
+        unsafe { xp_dict_file_seek(self.context, at) }
     }
     fn tell(&self) -> usize {
-        unsafe { (self.tell)(self.context) }
+        unsafe { xp_dict_file_position(self.context) }
     }
     fn size(&self) -> usize {
-        unsafe { (self.size)(self.context) }
+        unsafe { xp_dict_file_size(self.context) }
     }
     fn byte(&self) -> Option<u8> {
         let mut b = [0];
@@ -53,9 +59,7 @@ mod lookup;
 pub(crate) mod registry;
 
 use core::mem::MaybeUninit;
-use engine::Location;
-pub(crate) use lifecycle::{xp_dictionary_index, xp_dictionary_open};
-pub(crate) use lookup::xp_dictionary_lookup;
+use lookup::View;
 
 #[cfg(target_pointer_width = "32")]
 type Storage<const N: usize> = [usize; N];
@@ -67,29 +71,60 @@ type SearchStorage = Storage<{ abi::XP_DICTIONARY_SEARCH_WORDS }>;
 type DataStorage = Storage<{ abi::XP_DICTIONARY_DATA_WORDS }>;
 
 #[repr(C)]
-struct Ops {
-    open: unsafe extern "C" fn(*const Request, *mut OpenStorage, *mut lifecycle::Open),
-    index: unsafe extern "C" fn(*mut c_void, bool, *mut IndexStorage, *mut lifecycle::Index),
-    syn_error: unsafe extern "C" fn(*mut c_void),
-    lookup: unsafe extern "C" fn(*const Request, *mut SearchStorage, *mut lookup::Lookup),
-    definition: unsafe extern "C" fn(
-        *mut c_void,
-        *mut c_void,
-        Location,
-        bool,
-        *mut DataStorage,
-        *mut definition::Definition,
-    ),
-}
-#[repr(C)]
-pub(crate) struct Request {
-    ops: *const Ops,
+struct Query {
     dictionary: *mut c_void,
-    text: lookup::View,
+    text: View,
     output: *mut c_void,
     matched: *mut c_void,
-    yield_fn: Option<unsafe extern "C" fn(*mut c_void)>,
-    yield_ctx: *mut c_void,
+}
+
+#[repr(C)]
+struct State {
+    dictionary: *mut c_void,
     open: bool,
     syn: bool,
+}
+
+unsafe extern "C" {
+    fn xp_reader_folder(owner: *mut c_void, dict: *mut *mut c_void) -> View;
+    fn xp_reader_index(owner: *mut c_void) -> State;
+    fn xp_reader_yield(ctx: *mut c_void);
+    fn xp_reader_query(owner: *mut c_void) -> Query;
+    fn xp_reader_payload(
+        payload: *mut c_void,
+        slot: u8,
+        owner: *mut c_void,
+        word: crate::app::abi::Text,
+    ) -> Query;
+}
+
+/// The selection session keeps the placed lookup alive through each call.
+/// Nothing borrows the query across a page release or a payload transfer.
+pub(crate) unsafe fn open(owner: *mut c_void) -> bool {
+    let mut dict = core::ptr::null_mut();
+    let folder = xp_reader_folder(owner, &mut dict);
+    lifecycle::open(dict, folder)
+}
+
+pub(crate) unsafe fn index(owner: *mut c_void, build: bool) -> u8 {
+    lifecycle::index(
+        xp_reader_index(owner),
+        build,
+        Some(xp_reader_yield),
+        core::ptr::null_mut(),
+    )
+}
+
+pub(crate) unsafe fn find(owner: *mut c_void) -> u8 {
+    lookup::lookup(&xp_reader_query(owner))
+}
+
+/// The caller holds the inactive payload slot until this synchronous lookup ends.
+pub(crate) unsafe fn nested(
+    payload: *mut c_void,
+    slot: u8,
+    owner: *mut c_void,
+    word: crate::app::abi::Text,
+) -> u8 {
+    lookup::lookup(&xp_reader_payload(payload, slot, owner, word))
 }

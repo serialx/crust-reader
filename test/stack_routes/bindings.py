@@ -70,38 +70,7 @@ def data_for(a, b):
         if not re.search(r"\b(?:jalr|jr)\s+\w+$", line):
             continue
         three = "\n".join(lines[max(0, i - 3) : i])
-        if a == "xp_dictionary_definition":
-            slot = 56 if "lambda(void*, unsigned char)" in b else 60
-            if f"lw\ta2,{slot}(s0)" in three and line.endswith("jalr\ta2"):
-                sites.append(pc(i))
-            why = f"XpDictionaryDefinition callback at offset {slot}, initialized by Dictionary::definitionResources."
-        elif a == "xp_dictionary_open" or a.endswith("::lifecycle::sidecar"):
-            base = 112
-            if a == "xp_dictionary_open":
-                reg, offset, field = "a1", 176, "XpDictionaryOpen.allocate"
-            elif any(op.endswith(("addi\ta3,sp,136", "addi\ta3,sp,152")) for op in lines):
-                # The inlined scan passes adjacent storage and table addresses.
-                # Confirm the pair and the call, then follow the same table base.
-                init, = [j for j, op in enumerate(lines) if op.endswith(("addi\ta3,sp,136", "addi\ta3,sp,152"))]
-                base = int(lines[init].rsplit(",", 1)[1])
-                assert lines[init - 1].endswith(f"addi\ta2,sp,{base - 96}")
-                assert lines[init + 1].endswith("jalr\ta4")
-                if "XpDictionaryScan const*" in b:
-                    reg, offset, field = "a3", base + 64, "XpDictionaryIndex.finish"
-                else:
-                    reg, offset, field = "a3", base + 60, "XpDictionaryIndex.start"
-                if not any(op.endswith(f"lw\ta0,{base}(sp)") for op in lines[max(0, i - 7):i]):
-                    continue
-            elif "XpDictionaryScan const*" in b:
-                reg, offset, field = "a4", 176, "XpDictionaryIndex.finish"
-            else:
-                reg, offset, field = "a3", 172, "XpDictionaryIndex.start"
-            if line.endswith("jalr\t" + reg) and any(
-                f"lw\t{reg},{offset}(sp)" in op for op in lines[max(0, i - 7):i]
-            ):
-                sites.append(pc(i))
-            why = f"{field} in the native resource table at sp+{base}, loaded from sp+{offset}."
-        elif "::emit_page::<" in a and b.endswith("ReaderServices>::complete"):
+        if "::emit_page::<" in a and b.endswith("ReaderServices>::complete"):
             if line.endswith("jalr\ta4") and any("lw\ta4,48(a1)" in op for op in lines[max(0, i - 6):i]):
                 sites.append(pc(i))
             why = "The reader service vtable at offset 48 selects Services::complete for the styled Chapter."
@@ -135,55 +104,16 @@ def data_for(a, b):
             for j, instruction in enumerate(window):
                 if "<" + a + ">" in instruction:
                     slot_load = window[j - 8 : j + 1]
-                    assert any("lw\ta0,44(a0)" in l for l in slot_load), slot_load
+                    assert any("lw\ta0,40(a0)" in l for l in slot_load), slot_load
                     result = {"caller": source, "frame": funcs[source]["frame"], "instructions": slot_load}
                     break
             else:
                 raise ValueError((source, a))
-            why = "DefinitionSession::input loads DefinitionPhysical.layout at offset 44 and passes it as a0. The helper retains it in s0 and calls it (definition_input.rs:13–16); RustEpubResources.cpp:2107 supplies the layout callback."
+            why = "DefinitionSession::input loads DefinitionPhysical.layout at offset 40 and passes it as a0. The helper retains it in s0 and calls it (definition_input.rs:13–16); RustEpubResources.cpp:2107 supplies the layout callback."
         elif "DefinitionOwner" in a and "XpDefinitionPayloadStorage*)#1" in b:
             if line.endswith("jalr\ta1") and "lw\ta1,12(a0)" in three:
                 sites.append(pc(i))
             why = "DefinitionOwner::drop (definition_owned.rs:207–216) reads DefinitionPhysical.payload_drop; the sole child_definition_payload_drop initializer is RustEpubResources.cpp:1050."
-        elif a == "xp_dictionary_ifo":
-            if line.endswith("jalr\ta3") and "lw\ta3,4(a1)" in three:
-                sites.append(pc(i))
-            elif line.endswith("jalr\ta4") and "lw\ta4,4(a3)" in lines[i-4] and "lw\ta0,0(a3)" in lines[i-5]:
-                sites.append(pc(i))
-            elif line.endswith("jalr\ts6"):
-                # The borrowed File can keep the read slot in s6 across rows.
-                # Prove both the hoisted load and the outlined argument shuffle.
-                saved, = [j for j, op in enumerate(lines[:i]) if op.endswith("mv\ts1,a0")]
-                assert lines[saved + 1].partition(" # ")[0].endswith("lw\ts2,0(a0)")
-                read, = [j for j, op in enumerate(lines[:i]) if op.endswith("lw\ts6,4(s1)")]
-                assert saved + 1 < read
-                for reg, start, stop in (("s1", saved, read), ("s2", saved + 1, i), ("s6", read, i)):
-                    assert not any(re.search(rf"\b[a-z.]+\s+{reg},", op) for op in lines[start + 1:stop])
-                shuffle = re.search(r"jal\st0,[0-9a-f]+ <(OUTLINED_FUNCTION_\d+)>$", lines[i - 1])
-                if not shuffle:
-                    # An out-of-range outlined call uses AUIPC/JALR with the
-                    # same return register. Check both the target and body.
-                    assert re.search(r"\bauipc\s+t0,0x[0-9a-f]+$", lines[i - 2])
-                    shuffle = re.search(
-                        r"jalr\s+t0,-?\d+\(t0\) # ([0-9a-f]+) <(OUTLINED_FUNCTION_\d+)>$", lines[i - 1])
-                    assert shuffle and shuffle[1] == funcs[shuffle[2]]["address"]
-                    helper = shuffle[2]
-                else:
-                    helper = shuffle[1]
-                assert [op.split("\t", 2)[-1] for op in body(helper)] == [
-                    "mv\ta2,a0", "mv\ta3,a1", "mv\ta0,s2", "mv\ta1,a2", "mv\ta2,a3", "jr\tt0",
-                ]
-                sites.append(pc(i))
-            elif line.endswith("jalr\ts7"):
-                # The release ELF hoists file->read into s7 before scanning its 128-byte rows.
-                loaded = [j for j, previous in enumerate(lines[:i]) if "lw\ts7,4(s0)" in previous]
-                if len(loaded) == 1 and "mv\ta0,s2" in three:
-                    j = loaded[0]
-                    assert "lw\ts2,0(s0)" in lines[j - 1]
-                    assert any("mv\ts0,a0" in previous for previous in lines[:j])
-                    assert not any(re.search(r"\b[a-z.]+\s+s7,", previous) for previous in lines[j + 1:i])
-                    sites.append(pc(i))
-            why = "The bounded IFO scan calls XpDictionaryFile.read at offset 4; Dictionary::openResources supplies only dictionaryFile(c.ifo), whose read thunk is DictionaryIo.h:5–7."
         elif a.split(" [clone .lto_priv.")[0] == "(anonymous namespace)::progress(void*, unsigned int, unsigned int)" and "_M_invoke" in b:
             if line.endswith("jalr\ta5") and any("lw\ta5,12(a0)" in l for l in lines[:i]):
                 sites.append(pc(i))

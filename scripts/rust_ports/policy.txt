@@ -197,6 +197,59 @@ import xp_settings_save_begin # Lend the locked settings sink until end. No Rust
 import xp_settings_save_end # Lend the locked settings sink until end. No Rust callback.
 import xp_settings_record # Address of the first field of the live settings. No callbacks.
 import xp_settings_board # Sample the build flags and hardware facts of the settings table. No callbacks.
+import xp_dict_data_close_tmp # Close the compressed source and output before reopening dict.tmp for reading.
+import xp_dict_data_commit_decoded # Move the decoded buffer into the destination without copying it.
+import xp_dict_data_decoded # Resize the temporary decode buffer and lend its bytes.
+import xp_dict_data_diagnostic # Log the definition event while its path is live.
+import xp_dict_data_drop # Destroy both data file handles and the decode buffer at the end of one read.
+import xp_dict_data_init # Construct the temporary handles and lend the destination capacity and file operations.
+import xp_dict_data_open # Open a definition file or truncate and reopen dict.tmp.
+import xp_dict_data_open_zip # Lend the native input and output handles to the synchronous dictzip reader.
+import xp_dict_data_output_length # Read the length of the result after a definition read.
+import xp_dict_data_resize # Resize or replace the definition output and lend the resulting writable span.
+import xp_dict_entry_allocate # Replace a headword buffer only after the allocation succeeds.
+import xp_dict_entry_finish # Copy the headword and store the location in the admitted slot.
+import xp_dict_file_position # Sample the position of a borrowed dictionary file.
+import xp_dict_file_read # Read at most the length of the lent slice.
+import xp_dict_file_seek # Seek in the current dictionary file.
+import xp_dict_file_size # Sample the length of a borrowed dictionary file.
+import xp_dict_file_write # Write a borrowed span to the sidecar or temporary definition.
+import xp_dict_heap # Sample the largest allocation available to a lookup.
+import xp_dict_index_drop # Release the sidecar, scan allocation, source and paths in reverse order.
+import xp_dict_index_finish # Log the sample counts or close and remove a failed sidecar.
+import xp_dict_index_init # Construct paths and lend source and sidecar handles to one pass.
+import xp_dict_index_open_sidecar # Open a sample file for validation.
+import xp_dict_index_open_source # Open the corresponding index or synonym file.
+import xp_dict_index_start # Reserve the scan buffer before opening a sidecar for writing.
+import xp_dict_location # Borrow one stored entry location for deduplication or a definition read.
+import xp_dict_open_allocate # Allocate the fixed entry list before publishing the resolved path.
+import xp_dict_open_close_ifo # Release the IFO after reading its metadata.
+import xp_dict_open_diagnostic # Log an open failure while the resolved path is live.
+import xp_dict_open_drop # Destroy the temporary path and registry handles.
+import xp_dict_open_exists # Check for a dictionary file beside the resolved stem.
+import xp_dict_open_finish # Move the resolved path into the dictionary.
+import xp_dict_open_ifo # Open and lend the IFO for the synchronous metadata scan.
+import xp_dict_open_init # Begin resolution and lend registry file operations and dictionary flags.
+import xp_dict_open_length # Read the byte length of the resolved path.
+import xp_dict_search_append_error # Log a full entry list or a refused headword allocation.
+import xp_dict_search_close # Release all four file handles in reverse order before combining definitions.
+import xp_dict_search_close_file # Close an unusable synonym file.
+import xp_dict_search_diagnostic # Log one lookup event.
+import xp_dict_search_drop # End a lookup and release any remaining native handles.
+import xp_dict_search_headword # Borrow a populated headword until the next search.
+import xp_dict_search_init # Lend scratch, result storage and the four handles for this search.
+import xp_dict_search_open_file # Open a lookup file beside the selected stem.
+import xp_dict_search_prepare_append # Sample entry capacity and heap before each insertion.
+import xp_dict_search_resize # Reserve the combined output and lend the requested bytes.
+import xp_dict_search_seek_error # Log an index or synonym seek failure.
+import xp_dict_search_syn_error # Log a skipped synonym index.
+import xp_dict_search_title # Assign the matched headword in the caller's string.
+import xp_dict_syn_error # Log a failed synonym build on the open dictionary.
+import xp_reader_folder # Borrow the selected folder and the placed dictionary for resolution.
+import xp_reader_index # Read the open and synonym flags for the current pass.
+import xp_reader_payload # Lend the inactive payload slot for a nested lookup.
+import xp_reader_query # Lend the query and output pair until payload transfer or discard.
+import xp_reader_yield # Delay one tick at the existing scan interval.
 import xp_settings_folders_new # Storage and file services for one scan of the dictionary folders. No Rust function is passed in.
 callback xp_settings_folders_new # Writes a native dictionary scan descriptor. No Rust function is passed in.
 import xp_settings_folders_count # Read the number of owned dictionary rows. No callbacks.

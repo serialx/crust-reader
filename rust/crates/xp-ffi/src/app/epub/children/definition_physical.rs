@@ -70,12 +70,6 @@ pub struct DefinitionPhysical {
         *mut PayloadView,
     ) -> u8,
     pub payload_release: unsafe extern "C" fn(*mut PayloadStorage, u8, u8),
-    pub payload_find: unsafe extern "C" fn(
-        *mut PayloadStorage,
-        u8,
-        *mut LookupStorage,
-        Text,
-    ) -> crate::dictionary::Request,
     pub payload_commit: unsafe extern "C" fn(*mut PayloadStorage),
     pub selection_view: unsafe extern "C" fn(*mut PayloadStorage) -> SelectionView,
     pub selection_release: unsafe extern "C" fn(*mut PayloadStorage),
@@ -88,7 +82,7 @@ const _: () = {
     assert!(core::mem::size_of::<PayloadStorage>() == 43 * core::mem::size_of::<usize>());
     assert!(core::mem::size_of::<PayloadView>() == 8);
     assert!(core::mem::size_of::<SelectionPosition>() == 12);
-    assert!(core::mem::size_of::<DefinitionPhysical>() == 14 * core::mem::size_of::<usize>());
+    assert!(core::mem::size_of::<DefinitionPhysical>() == 13 * core::mem::size_of::<usize>());
 };
 
 #[cfg(test)]
@@ -138,14 +132,6 @@ impl DefinitionPhysical {
         unsafe extern "C" fn release(_: *mut PayloadStorage, _: u8, _: u8) {
             panic!("definition release")
         }
-        unsafe extern "C" fn find(
-            _: *mut PayloadStorage,
-            _: u8,
-            _: *mut LookupStorage,
-            _: Text,
-        ) -> crate::dictionary::Request {
-            panic!("definition find")
-        }
         unsafe extern "C" fn view(_: *mut PayloadStorage) -> SelectionView {
             panic!("definition selection view")
         }
@@ -170,7 +156,6 @@ impl DefinitionPhysical {
             heap,
             payload_prepare: prepare,
             payload_release: release,
-            payload_find: find,
             payload_commit: storage,
             selection_view: view,
             selection_release: storage,

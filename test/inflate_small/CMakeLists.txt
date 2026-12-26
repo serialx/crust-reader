@@ -23,7 +23,7 @@ target_link_libraries(DictZipProbe PRIVATE xp_ffi_host)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/DictionaryReadDefinition.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/recovery.py
     --extract ${CMAKE_CURRENT_BINARY_DIR}/DictionaryReadDefinition.inc
-  DEPENDS recovery.py ${REPO_ROOT}/src/util/Dictionary.cpp
+  DEPENDS recovery.py ${REPO_ROOT}/src/util/Dictionary.cpp ${REPO_ROOT}/test/dictionary_engine/Direct.inc
   VERBATIM)
 set(FONT_SDK ${REPO_ROOT}/freeink-sdk/libs/font/FreeInkFont)
 add_executable(InflateRecoveryProbe RecoveryProbe.cpp ${CMAKE_CURRENT_BINARY_DIR}/DictionaryReadDefinition.inc

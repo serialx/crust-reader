@@ -683,9 +683,6 @@ typedef struct XpEpubLeaves {
   // Dictionary leaves lend resources. Rust runs the engine before the next leaf call.
   void (*child_lookup_init)(XpEpubLookupStorage* storage, XpAppText query);
   void (*child_lookup_drop)(XpEpubLookupStorage* storage);
-  XpDictionaryRequest (*child_lookup_open)(XpEpubLookupStorage* storage);
-  XpDictionaryRequest (*child_lookup_index)(XpEpubLookupStorage* storage);
-  XpDictionaryRequest (*child_lookup_find)(XpEpubLookupStorage* storage);
   void (*child_lookup_discard)(XpEpubLookupStorage* storage);
   uint8_t (*child_definition_payload_lookup)(XpDefinitionPayloadStorage* storage, XpEpubLookupStorage* lookup,
                                              XpAppTextSink query, void* context, uint8_t* html);
@@ -702,8 +699,6 @@ typedef struct XpEpubLeaves {
   void (*child_definition_payload_clear_text)(XpDefinitionPayloadStorage*, uint8_t);
 #endif
   void (*child_definition_payload_release)(XpDefinitionPayloadStorage* storage, uint8_t slot, uint8_t keep_headword);
-  XpDictionaryRequest (*child_definition_payload_find)(XpDefinitionPayloadStorage* storage, uint8_t slot,
-                                                       XpEpubLookupStorage* lookup, XpAppText query);
   void (*child_definition_payload_commit)(XpDefinitionPayloadStorage* storage);
   XpDefinitionSelectionView (*child_definition_selection_view)(XpDefinitionPayloadStorage* storage);
   void (*child_definition_selection_release)(XpDefinitionPayloadStorage* storage);
@@ -796,7 +791,7 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
 #define XP_EPUB_LEAF_INDEX(index)                                                                                    \
   ((index) - ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) + ((index) >= 24 ? 4 : 0) + ((index) >= 132 ? 1 : 0) - \
    ((index) > 116 ? 2 : 0) - ((index) > 119 ? 1 : 0) - ((index) >= 26 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 155
+#define XP_EPUB_LEAF_COUNT 151
 #else
 #define XP_EPUB_LEAF_INDEX(index)                                                                           \
   ((index) - ((index) >= 60 ? 6 : 0) - ((index) > 67) - ((index) >= 86 ? 3 : 0) - ((index) >= 93 ? 1 : 0) - \
@@ -807,14 +802,14 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0) -  \
    ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0) - ((index) > 13 ? 4 : 0) -    \
    ((index) > 163) - ((index) > 34 ? 9 : 0) - ((index) > 93))
-#define XP_EPUB_LEAF_COUNT 108
+#define XP_EPUB_LEAF_COUNT 104
 #endif
 #else
 #ifdef XP_APP_TEST
 #define XP_EPUB_LEAF_INDEX(index)                                                                                    \
   ((index) - ((index) >= 9 ? 3 : 0) - ((index) >= 23 ? 2 : 0) + ((index) >= 24 ? 4 : 0) + ((index) >= 132 ? 1 : 0) - \
    ((index) > 116 ? 2 : 0) - ((index) > 119 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 156
+#define XP_EPUB_LEAF_COUNT 152
 #else
 #define XP_EPUB_LEAF_INDEX(index)                                                                           \
   ((index) - ((index) >= 60 ? 6 : 0) - ((index) > 67) - ((index) >= 86 ? 3 : 0) - ((index) >= 93 ? 1 : 0) - \
@@ -824,14 +819,15 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) -   \
    ((index) > 128 ? 1 : 0) - ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0) -   \
    ((index) > 13 ? 4 : 0) - ((index) > 163) - ((index) > 34 ? 9 : 0) - ((index) > 93))
-#define XP_EPUB_LEAF_COUNT 111
+#define XP_EPUB_LEAF_COUNT 107
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
-#define XP_EPUB_LEAF_OFFSET(field, index)                                                                         \
-  XP_EPUB_ASSERT(offsetof(XpEpubLeaves, field) == (XP_EPUB_LEAF_INDEX(index) - ((index) > 76) - ((index) > 127) - \
-                                                   ((index) > 149) - ((index) > 158)) *                           \
-                                                      sizeof(void (*)(void)),                                     \
+#define XP_EPUB_LEAF_OFFSET(field, index)                                                              \
+  XP_EPUB_ASSERT(offsetof(XpEpubLeaves, field) ==                                                      \
+                     (XP_EPUB_LEAF_INDEX(index) - ((index) > 76) - ((index) > 127) - ((index) > 149) - \
+                      ((index) > 158) - ((index) >= 138 ? 3 : 0) - ((index) > 146)) *                  \
+                         sizeof(void (*)(void)),                                                       \
                  "XpEpubLeaves." #field)
 XP_EPUB_LEAF_OFFSET(render_margins, 0);
 XP_EPUB_LEAF_OFFSET(render_geometry, 1);
@@ -1060,9 +1056,6 @@ XP_EPUB_LEAF_OFFSET(child_prewarm_rows, 132);
 #endif
 XP_EPUB_LEAF_OFFSET(child_lookup_init, 133);
 XP_EPUB_LEAF_OFFSET(child_lookup_drop, 134);
-XP_EPUB_LEAF_OFFSET(child_lookup_open, 135);
-XP_EPUB_LEAF_OFFSET(child_lookup_index, 136);
-XP_EPUB_LEAF_OFFSET(child_lookup_find, 137);
 XP_EPUB_LEAF_OFFSET(child_lookup_discard, 138);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_lookup, 139);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_plain, 140);
@@ -1075,7 +1068,6 @@ XP_EPUB_LEAF_OFFSET(child_definition_payload_prepare, 144);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_clear_text, 144);
 #endif
 XP_EPUB_LEAF_OFFSET(child_definition_payload_release, 145);
-XP_EPUB_LEAF_OFFSET(child_definition_payload_find, 146);
 XP_EPUB_LEAF_OFFSET(child_definition_payload_commit, 147);
 XP_EPUB_LEAF_OFFSET(child_definition_selection_view, 148);
 XP_EPUB_LEAF_OFFSET(child_definition_selection_release, 150);

@@ -1,4 +1,4 @@
-// SAFETY(unsafe_code): C++ capacity probes supply the file descriptors and initialized scratch spans.
+// SAFETY(unsafe_code): Host-only C++ capacity probes supply the file descriptors and initialized scratch spans.
 use super::{clean_bounds, scan, File, Scan};
 use core::slice;
 
@@ -121,4 +121,35 @@ unsafe extern "C" fn xp_dictzip_refill(
 unsafe extern "C" fn xp_dictionary_extract(zip: *const zip::Zip, offset: u32, size: u32) -> u8 {
     // SAFETY: the host fixture supplies distinct files and the paired array allocator.
     unsafe { zip::xp_dictionary_extract(zip, offset, size) }
+}
+
+// The direct C++ engine probes exercise the same owners as the reader.
+// SAFETY: the probes supply live native containers and stationary storage
+// for each synchronous call, including the optional scan callback.
+use super::super::{definition, lifecycle, lookup, Query, State, View};
+
+#[no_mangle]
+unsafe extern "C" fn xp_dictionary_open(dictionary: *mut c_void, folder: View) -> bool {
+    lifecycle::open(dictionary, folder)
+}
+#[no_mangle]
+unsafe extern "C" fn xp_dictionary_index(
+    state: State,
+    build: bool,
+    yield_fn: Option<unsafe extern "C" fn(*mut c_void)>,
+    ctx: *mut c_void,
+) -> u8 {
+    lifecycle::index(state, build, yield_fn, ctx)
+}
+#[no_mangle]
+unsafe extern "C" fn xp_dictionary_lookup(query: &Query) -> u8 {
+    lookup::lookup(query)
+}
+#[no_mangle]
+unsafe extern "C" fn xp_dictionary_append(io: &lifecycle::Append, offset: u32, size: u32) -> u8 {
+    lifecycle::append(io, offset, size)
+}
+#[no_mangle]
+unsafe extern "C" fn xp_dictionary_definition(io: &definition::Definition) -> u8 {
+    definition::definition(io)
 }

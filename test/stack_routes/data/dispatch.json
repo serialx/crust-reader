@@ -476,7 +476,6 @@
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#8}::_FUN(void*)",
-      "readerLookup::payloadFind(XpDefinitionPayloadStorage*, unsigned char, XpEpubLookupStorage*, XpAppText)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#14}::_FUN()",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage*)#2}::_FUN(XpDefinitionPayloadStorage*)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpDefinitionPayloadStorage*, unsigned char, unsigned char)#1}::_FUN(XpDefinitionPayloadStorage*, unsigned char, unsigned char)"
@@ -644,9 +643,6 @@
     "source": "rust/crates/xp-ffi/src/app/epub/children/lookup.rs:27",
     "targets": [
       "readerLookup::discard(XpEpubLookupStorage*)",
-      "readerLookup::find(XpEpubLookupStorage*)",
-      "readerLookup::index(XpEpubLookupStorage*)",
-      "readerLookup::open(XpEpubLookupStorage*)",
       "readerLookup::payloadLookup(XpDefinitionPayloadStorage*, XpEpubLookupStorage*, unsigned char (*)(void*, XpAppText), void*, unsigned char*)",
       "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda()#14}::_FUN()"
     ]
@@ -1427,29 +1423,10 @@
       "xp_ffi::web::server::dav::operation"
     ]
   },
-  "xp_dictionary_definition": {
-    "source": "rust/crates/xp-ffi/src/dictionary/definition.rs:41",
-    "targets": [
-      "Dictionary::definitionResources(void*, void*, XpDictionaryLocation, bool, XpDictionaryDataStorage*, XpDictionaryDefinition*)::{lambda(void*, unsigned char)#1}::_FUN(void*, unsigned char)",
-      "Dictionary::definitionResources(void*, void*, XpDictionaryLocation, bool, XpDictionaryDataStorage*, XpDictionaryDefinition*)::{lambda(void*, XpDictionaryZip*)#1}::_FUN(void*, XpDictionaryZip*)"
-    ]
-  },
   "xp_dictionary_html_pages": {
     "source": "rust/crates/xp-ffi/src/app/epub/section_owner/definition.rs",
     "targets": [
       "XP_HTML_STORAGE::{lambda(void*, unsigned char const*)#1}::_FUN(void*, unsigned char const*)"
-    ]
-  },
-  "xp_dictionary_ifo": {
-    "source": "rust/crates/xp-ffi/src/dictionary/mod.rs:30",
-    "targets": [
-      "dictionaryFile(HalFile&)::{lambda(void*, unsigned char*, unsigned int)#1}::_FUN(void*, unsigned char*, unsigned int)"
-    ]
-  },
-  "xp_dictionary_open": {
-    "source": "rust/crates/xp-ffi/src/dictionary/lifecycle.rs:75",
-    "targets": [
-      "Dictionary::openResources(XpDictionaryRequest const*, XpDictionaryOpenStorage*, XpDictionaryOpen*)::{lambda(void*)#3}::_FUN(void*)"
     ]
   },
   "xp_ffi::app::bookmarks::export::write::<xp_ffi::app::clippings_native::Native, <xp_ffi::app::epub::EpubSession>::export_clipping::{closure#0}>": {
@@ -1632,13 +1609,6 @@
       "(anonymous namespace)::appRuntime()::{lambda(unsigned char)#1}::_FUN(unsigned char)",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#4}::_FUN()",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda()#5}::_FUN()"
-    ]
-  },
-  "xp_ffi::dictionary::lifecycle::sidecar": {
-    "source": "rust/crates/xp-ffi/src/dictionary/lifecycle.rs:103",
-    "targets": [
-      "Dictionary::indexResources(void*, bool, XpDictionaryIndexStorage*, XpDictionaryIndex*)::{lambda(void*, unsigned char**, unsigned int*)#1}::_FUN(void*, unsigned char**, unsigned int*)",
-      "Dictionary::indexResources(void*, bool, XpDictionaryIndexStorage*, XpDictionaryIndex*)::{lambda(void*, unsigned char, XpDictionaryScan const*)#1}::_FUN(void*, unsigned char, XpDictionaryScan const*)"
     ]
   },
   "xp_ffi::http_transfer::transfer::add_header": {

@@ -6,23 +6,38 @@
 #include <cstdio>
 #include <memory>
 #ifdef XP_FROZEN_DICTIONARY
+#define XpDictionaryFile FrozenFile
+#define XpDictionaryZip FrozenZip
+#define XpDictionaryOpen FrozenOpen
+#define XpDictionaryIndex FrozenIndex
+#define XpDictionaryDefinition FrozenDefinition
+#define XpDictionaryLookup FrozenLookup
+#define XpDictionaryAppend FrozenAppend
 #define xp_dictionary_open frozen_open
 #define xp_dictionary_index frozen_index
 #define xp_dictionary_lookup frozen_lookup
 #define xp_dictionary_definition frozen_definition
 #define xp_dictionary_append frozen_append
 extern "C" {
-bool frozen_open(const XpDictionaryRequest*);
-uint8_t frozen_index(const XpDictionaryRequest*, bool);
-uint8_t frozen_lookup(const XpDictionaryRequest*);
-uint8_t frozen_definition(const XpDictionaryDefinition*);
+#include "request.inc"
 }
 #endif
 
 // clang-format off
 #include "Dictionary.cpp"
+#ifndef XP_FROZEN_DICTIONARY
+#include "../../dictionary_engine/Direct.inc"
+#endif
 #include "DictionaryRegistry.cpp"
+#ifdef XP_FROZEN_DICTIONARY
+// The frozen lookup needs openInput only. Exclude the unused host
+// convenience methods, which expect the current archive's file ABI.
+#define ARDUINO
 #include "DictZip.cpp"
+#undef ARDUINO
+#else
+#include "DictZip.cpp"
+#endif
 #include "DefinitionPayload.h"
 #include <VocabularyStore.h>
 // clang-format on
@@ -330,12 +345,21 @@ static void transfer() {
   XpDefinitionPayloadStorage bytes{};
   init(&owner, span("alias"));
   auto run = [&] {
+#ifdef XP_FROZEN_DICTIONARY
     auto o = open(&owner);
     if (!xp_dictionary_open(&o)) return;
     auto i = index(&owner);
     if (xp_dictionary_index(&i, true)) return;
     auto f = find(&owner);
     if (xp_dictionary_lookup(&f)) return;
+#else
+    void* dictionary;
+    auto folder = xp_reader_folder(&owner, &dictionary);
+    if (!xp_dictionary_open(dictionary, folder)) return;
+    if (xp_dictionary_index(xp_reader_index(&owner), true, xp_reader_yield, nullptr)) return;
+    auto query = xp_reader_query(&owner);
+    if (xp_dictionary_lookup(&query)) return;
+#endif
     auto& live = get(&owner);
     auto* buffer = live.definition.data();
     auto save = [&] { xp_vocabulary_append(&owner, span("Book"), span("Author"), span("Chapter"), 9, 7, 41, nullptr); };
@@ -363,7 +387,11 @@ static void transfer() {
     for (const char* word : {"dog", "missing", "alias"}) {
       if (string_view(word) == "alias") puts("Back");
       printf("navigate %s\n", word);
+#ifdef XP_FROZEN_DICTIONARY
       auto request = payloadFind(&bytes, 1, &owner, span(word));
+#else
+      auto request = xp_reader_payload(&bytes, 1, &owner, span(word));
+#endif
       auto status = xp_dictionary_lookup(&request);
       printf("candidate %u\n", status);
       if (status) {

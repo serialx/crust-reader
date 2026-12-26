@@ -190,9 +190,9 @@ fn definition_owned_result_actual_app_destroys_and_publishes_before_transfer() {
         let mut ops = test_leaves::selection();
         ops.lookup_init = native_init;
         ops.lookup_drop = native_drop;
-        ops.lookup_open = opened;
-        ops.lookup_index = indexed;
-        ops.lookup_find = found;
+        crate::dictionary::OPEN.set(opened);
+        crate::dictionary::INDEX.set(indexed);
+        crate::dictionary::FIND.set(found);
         ops.wait_paint = wait_paint;
         ops.lookup_discard = discard;
         ops.definition.payload_lookup = definition_lookup;

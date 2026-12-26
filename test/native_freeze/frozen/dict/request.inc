@@ -1,5 +1,19 @@
 typedef struct {
   void* context;
+  int32_t (*read)(void*, uint8_t*, size_t);
+  size_t (*write)(void*, const uint8_t*, size_t);
+  bool (*seek)(void*, size_t);
+  size_t (*tell)(void*);
+  size_t (*size)(void*);
+} XpDictionaryFile;
+typedef struct {
+  XpDictionaryFile input, output;
+  size_t (*heap)();
+  uint8_t* (*allocate)(size_t);
+  void (*release)(uint8_t*);
+} XpDictionaryZip;
+typedef struct {
+  void* context;
   // count <= entryCapacity; location accepts [0,count), finish inserts at count.
   // capacity is the current slot's headword capacity (zero when full); bytes includes its NUL.
   size_t count, entryCapacity, capacity, bytes, freeBytes, largestBlock;
@@ -10,39 +24,6 @@ typedef struct {
 // Returns XP_DICTIONARY_APPEND_*. Full lists still accept duplicates without inserting.
 uint8_t xp_dictionary_append(const XpDictionaryAppend*, uint32_t, uint32_t);
 
-// Each operation constructs native HAL and container objects in caller-owned storage.
-// Sizes are in pointer words, including the larger fake HAL objects on the host.
-#if UINTPTR_MAX == UINT32_MAX
-typedef struct {
-  uintptr_t words[XP_DICTIONARY_OPEN_WORDS];
-} XpDictionaryOpenStorage;
-typedef struct {
-  uintptr_t words[XP_DICTIONARY_INDEX_WORDS];
-} XpDictionaryIndexStorage;
-typedef struct {
-  uintptr_t words[XP_DICTIONARY_SEARCH_WORDS];
-} XpDictionarySearchStorage;
-typedef struct {
-  uintptr_t words[XP_DICTIONARY_DATA_WORDS];
-} XpDictionaryDataStorage;
-#else
-typedef struct {
-  uintptr_t words[XP_DICTIONARY_HOST_WORDS];
-} XpDictionaryOpenStorage;
-typedef struct {
-  uintptr_t words[XP_DICTIONARY_HOST_WORDS];
-} XpDictionaryIndexStorage;
-typedef struct {
-  uintptr_t words[XP_DICTIONARY_HOST_WORDS];
-} XpDictionarySearchStorage;
-typedef struct {
-  uintptr_t words[XP_DICTIONARY_HOST_WORDS];
-} XpDictionaryDataStorage;
-#endif
-typedef struct {
-  const uint8_t* data;
-  size_t length;
-} XpDictionaryView;
 typedef struct {
   void* context;
   XpDictionaryRegistry registry;
@@ -65,13 +46,6 @@ typedef struct {
   void (*finish)(void*, uint8_t, const XpDictionaryScan*);
   void (*drop)(void*);
 } XpDictionaryIndex;
-typedef struct {
-  XpDictionaryFile input, output;
-  size_t (*heap)();
-  uint8_t* (*allocate)(size_t);
-  void (*release)(uint8_t*);
-} XpDictionaryZip;
-uint8_t xp_dictionary_extract(const XpDictionaryZip*, uint32_t, uint32_t);
 typedef struct {
   void* context;
   XpDictionaryFile file;

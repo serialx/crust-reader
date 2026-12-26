@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host-only app harness lends mock activities and test buffers to synchronous reader calls.
 #![feature(optimize_attribute, stmt_expr_attributes)]
 // Compile the production application bridge with the host allocator and test runtime.
 #[path = "../../../rust/crates/xp-ffi/src/app/mod.rs"]
@@ -73,11 +74,23 @@ mod dictionary {
     pub fn result(open: bool, needs_index: bool, code: u8) -> Request {
         Request { open, needs_index, code }
     }
-    pub unsafe fn xp_dictionary_open(request: &Request) -> bool { request.open }
-    pub unsafe fn xp_dictionary_index(request: &Request, build: bool) -> u8 {
+    use core::{cell::Cell, ffi::c_void};
+    fn unexpected() -> Request { panic!("unexpected dictionary lookup") }
+    std::thread_local! {
+        pub static OPEN: Cell<fn() -> Request> = const { Cell::new(unexpected) };
+        pub static INDEX: Cell<fn() -> Request> = const { Cell::new(unexpected) };
+        pub static FIND: Cell<fn() -> Request> = const { Cell::new(unexpected) };
+        pub static NESTED: Cell<fn() -> Request> = const { Cell::new(unexpected) };
+    }
+    pub unsafe fn open(_: *mut c_void) -> bool { OPEN.get()().open }
+    pub unsafe fn index(_: *mut c_void, build: bool) -> u8 {
+        let request = INDEX.get()();
         if build { request.code } else { u8::from(request.needs_index) }
     }
-    pub unsafe fn xp_dictionary_lookup(request: &Request) -> u8 { request.code }
+    pub unsafe fn find(_: *mut c_void) -> u8 { FIND.get()().code }
+    pub unsafe fn nested(_: *mut c_void, _: u8, _: *mut c_void, _: crate::app::abi::Text) -> u8 {
+        NESTED.get()().code
+    }
     // Home does not list the dictionary folders.
     pub mod registry {
         pub enum Registry {}

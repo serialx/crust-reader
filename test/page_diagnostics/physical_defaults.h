@@ -160,9 +160,6 @@ inline XpEpubLeaves unexpectedEpubLeaves() {
   value.child_prewarm_rows = &AppFixtureUnexpected<decltype(value.child_prewarm_rows), 166>::call;
   value.child_lookup_init = &AppFixtureUnexpected<decltype(value.child_lookup_init), 163>::call;
   value.child_lookup_drop = &AppFixtureUnexpected<decltype(value.child_lookup_drop), 164>::call;
-  value.child_lookup_open = &AppFixtureUnexpected<decltype(value.child_lookup_open), 165>::call;
-  value.child_lookup_index = &AppFixtureUnexpected<decltype(value.child_lookup_index), 166>::call;
-  value.child_lookup_find = &AppFixtureUnexpected<decltype(value.child_lookup_find), 167>::call;
   value.child_lookup_discard = &AppFixtureUnexpected<decltype(value.child_lookup_discard), 168>::call;
   value.child_directional_hints = &AppFixtureUnexpected<decltype(value.child_directional_hints), 172>::call;
   value.child_dictionary_popup_layout = &AppFixtureUnexpected<decltype(value.child_dictionary_popup_layout), 173>::call;

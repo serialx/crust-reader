@@ -50,7 +50,8 @@ def main():
     binary = args.build / 'capacities'
     subprocess.run([os.environ.get('CXX', 'c++'), '-std=c++20', '-O2',
                     '-I', str(HERE / 'stubs'), '-I', str(ROOT / 'src/util'),
-                    str(HERE / 'Capacities.cpp'), *rust_link_flags(), '-o', str(binary)], check=True)
+                    str(HERE / 'Capacities.cpp'), str(ROOT / 'src/util/DictZip.cpp'),
+                    *rust_link_flags(), '-o', str(binary)], check=True)
     subprocess.run([str(binary)], check=True)
     print(f'Dictionary ABI: {len(c_values)} values agree; owner-capacity checks passed')
 

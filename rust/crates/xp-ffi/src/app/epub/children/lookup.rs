@@ -25,15 +25,10 @@ impl LookupData {
             model.state.popup = 1;
         });
         if self.model.with(|model| !model.open_attempted) {
-            let request = unsafe { (physical.lookup_open)(self.native.get()) };
-            let opened = unsafe { crate::dictionary::xp_dictionary_open(&request) };
-            let needs_index = opened
-                && unsafe {
-                    crate::dictionary::xp_dictionary_index(
-                        &(physical.lookup_index)(self.native.get()),
-                        false,
-                    ) != 0
-                };
+            // SAFETY: the lookup owns the placed native dictionary, still unpublished.
+            let opened = unsafe { crate::dictionary::open(self.native.get().cast()) };
+            let needs_index =
+                opened && unsafe { crate::dictionary::index(self.native.get().cast(), false) != 0 };
             self.model.with(|model| {
                 model.open_attempted = true;
                 model.open_ok = opened;
@@ -52,19 +47,14 @@ impl LookupData {
         unsafe { (physical.wait_paint)() };
         let mut index_result = 0;
         if ok && needs_index {
-            index_result = unsafe {
-                crate::dictionary::xp_dictionary_index(
-                    &(physical.lookup_index)(self.native.get()),
-                    true,
-                )
-            };
+            // SAFETY: synchronous scan on the same open dictionary after the busy paint.
+            index_result = unsafe { crate::dictionary::index(self.native.get().cast(), true) };
             ok = index_result == 0;
             self.model.with(|model| model.needs_index = !ok);
         }
         let lookup_result = if ok {
-            unsafe {
-                crate::dictionary::xp_dictionary_lookup(&(physical.lookup_find)(self.native.get()))
-            }
+            // SAFETY: the query and its destinations are live until transfer or discard.
+            unsafe { crate::dictionary::find(self.native.get().cast()) }
         } else {
             1
         };

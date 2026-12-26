@@ -69,6 +69,8 @@ def mutated_readers(out):
         else:
             dest.symlink_to(crate)
     core = out/"rust/crates/xp-core/src"
+    replace(core/"font/mod.rs", "if let Some(iv) = intervals.get(3) {",
+            "if let Some(iv) = intervals.get(3) { if cp == 127 { return Some(7); }")
     replace(core/"font/raw.rs", "return record.cast::<Glyph>().read();",
             "let mut g=record.cast::<Glyph>().read(); g.advance_x=g.advance_x.min(65534); return g;")
     replace(core/"glyph/source.rs", "!= self.captured_generation", "== u32::MAX")
@@ -82,6 +84,7 @@ def mutated_readers(out):
             "io.log(100, count as u32, written, group_count as u32, missed as u32);\n            return missed;")
     instrument.compile_host(out, out/"rust", alias=True)
     for name, message in (
+        ("all_records_and_pictures", "interval gap"),
         ("cache::single_stream_loans", "single stream allocation order"),
         ("damaged_streams_stay_in_bounds", "bad extent"),
         ("cache::generation_and_record_rejection", "stale generation"),

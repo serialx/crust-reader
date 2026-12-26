@@ -69,6 +69,10 @@ static const EpdFontData wide = {
             wide = font.replace(old, new)
             self.assertNotEqual(wide, font)
             self.assertEqual(packed(wide), wide)
+        # A valid direct offset can exceed the compact plane's range.
+        large = font.replace("Bitmaps[8]", "Bitmaps[65544]").replace(
+            "0,0,0,0,0,0,0,0,", "0," * 65544).replace("8, 8, 0 }", "8, 8, 65536 }")
+        self.assertEqual(packed(large), large)
         # Malformed data must never take the full-width escape.
         for old, new in [("8, 8, 0", "8, 8, 65536"), ("8, 8, 0", "8, 9, 0"),
                          ("1, 1, 0", "1, 1, 1"), ("128,", "65536,")]:

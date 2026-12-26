@@ -80,6 +80,13 @@ fn interval_index(intervals: &[Interval], cp: u32) -> Option<usize> {
                 return Some((iv.offset + cp - iv.first) as usize);
             }
         }
+        // Built-in faces put printable ASCII after NUL, tab and CR.
+        // Check the interval itself so other layouts still use the search.
+        if let Some(iv) = intervals.get(3) {
+            if iv.first <= cp && cp <= iv.last {
+                return Some((iv.offset + cp - iv.first) as usize);
+            }
+        }
     }
     let end = lower_bound(intervals, |iv| iv.first <= cp);
     let iv = intervals.get(end.checked_sub(1)?)?;

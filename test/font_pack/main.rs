@@ -119,9 +119,21 @@ fn all_records_and_pictures() {
                 font.kern_right_class_count,
                 font.ligature_pair_count
             );
+            let face = xp_core::font::Font::new(font);
+            let mut end = 0;
             for v in slice::from_raw_parts(font.intervals, font.interval_count as usize) {
                 append!(v.first, v.last, v.offset);
+                if v.first > end {
+                    assert_eq!(face.glyph_index(end), None, "interval gap");
+                    assert_eq!(face.glyph_index(v.first - 1), None, "interval gap");
+                }
+                for cp in v.first..=v.last {
+                    let i = (v.offset + cp - v.first) as usize;
+                    assert_eq!(face.glyph_index(cp), Some(i), "interval index");
+                }
+                end = v.last + 1;
             }
+            assert_eq!(face.glyph_index(end), None);
             if noto {
                 for g in slice::from_raw_parts(font.groups, font.group_count as usize) {
                     append!(

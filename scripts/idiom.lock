@@ -290,7 +290,7 @@
   ],
   "production": {
     "clippy": {
-      "clippy::chunks_exact_to_as_chunks": 11,
+      "clippy::chunks_exact_to_as_chunks": 10,
       "clippy::collapsible_if": 4,
       "clippy::collapsible_match": 4,
       "clippy::derivable_impls": 3,
@@ -313,7 +313,6 @@
       "clippy::nonnull_unchecked_on_box_ptr": 1,
       "clippy::obfuscated_if_else": 2,
       "clippy::question_mark": 2,
-      "clippy::redundant_closure": 2,
       "clippy::unnecessary_cast": 9,
       "clippy::unnecessary_lazy_evaluations": 1,
       "clippy::unnecessary_unwrap": 1,

@@ -24,10 +24,8 @@ struct SyncCredentials {
     static const std::string url = "https://sync.test///";
     return url;
   }
-  const std::string& getPassword() const {
-    static const std::string pass = "fixture";
-    return pass;
-  }
+  std::string password = "fixture";
+  const std::string& getPassword() const { return password; }
   const std::string& getUsername() const { return account; }
   std::string getMd5Password() const { return "key"; }
   std::string getBasicAuthorization() const { return "Basic cmVhZGVyOnBhc3M="; }

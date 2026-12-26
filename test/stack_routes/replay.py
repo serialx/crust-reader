@@ -1031,11 +1031,11 @@ def qualify(out, prefix, native=False, in_memory=False):
         proof.append(dict(caller=art, target=services["icon_draw"], source="bands/art.rs:", pcs=icon))
         bound = {pc for r in proof if r["caller"] == art for pc in r["pcs"]}
         require({pc for pc, _, _ in traces[art]} == bound, "Unbound Home art callback")
-        # DetailsSurface.cpp decodes the cover before the list is recorded.
+        # DetailsRaster.cpp decodes the cover before the list is recorded.
         for group in ("Details", "DetailsCopy"):
             for codec in ("Jpeg", "Png", "Gif"):
                 target = one(codec + "ToFramebufferConverter::decodeToFramebuffer(", "RenderConfig const&)")
-                edge(group, "xp_native_details_cover", target, "DetailsSurface.cpp:")
+                edge(group, "xp_native_details_cover", target, "DetailsRaster.cpp:")
 
         # koreader_view.rs asks the screen for the text of each field.
         labels = {"KoSettings": "ko_settings", "ManualSync": "epub::manual_sync", "Catalog": "catalog::device"}

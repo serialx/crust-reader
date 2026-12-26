@@ -23,6 +23,18 @@ mod bitmap_file {
             extern "C" fn $name() { panic!(concat!("unexpected ", stringify!($name), " in Home")) }
         )* };
     }
+    // Home never starts a card rebuild in this fixture.
+    absent!(
+        xp_card_close xp_card_debug xp_card_directory xp_card_drop
+        xp_card_error xp_card_exists xp_card_free xp_card_incomplete
+        xp_card_info xp_card_missing xp_card_mkdir xp_card_name
+        xp_card_next xp_card_now xp_card_number xp_card_open
+        xp_card_position xp_card_read xp_card_read_open xp_card_remove
+        xp_card_rename xp_card_rewind xp_card_seek xp_card_short
+        xp_card_size xp_card_sort xp_card_stage_failed xp_card_summary
+        xp_card_time xp_card_unchanged xp_card_unsorted xp_card_write
+        xp_card_write_open xp_card_yield xp_card_zeroed xp_test_card_metadata
+    );
     absent!(xp_native_bitmap_byte xp_native_bitmap_close xp_native_bitmap_is_open xp_native_bitmap_log
         xp_native_bitmap_open xp_native_bitmap_read xp_native_bitmap_seek xp_native_bitmap_skip);
 }

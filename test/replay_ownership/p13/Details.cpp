@@ -1,4 +1,4 @@
-// The real DetailsSurface.cpp with fakes for the SDK, the card and the decoder.
+// The Details raster adapter with fakes for the SDK, the card and the decoder.
 #include <xp_app.h>
 #include <xp_ui.h>
 
@@ -82,3 +82,15 @@ struct ImageDecoderFactory {
   static Decoder* getDecoder(const std::string&) { return &decoder; }
 };
 #include "surface.inc"
+
+extern "C" uint8_t* xp_card_zeroed(size_t n) {
+  auto p = makeUniqueNoThrow<uint8_t[]>(n);
+  if (p) memset(p.get(), 0, n);
+  return p.release();
+}
+extern "C" void xp_card_free(uint8_t* p) { delete[] p; }
+extern "C" bool xp_card_exists(const char* path) { return Storage.exists(path); }
+extern "C" bool xp_card_remove(const char* path) {
+  Storage.remove(path);
+  return true;
+}

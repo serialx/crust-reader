@@ -128,16 +128,21 @@ PresentationSource{this, visit}
 operations->rows(self, use, context, detached, repeat)
 [rust/crates/xp-ffi/src/app/ble_settings/paint.rs]
 withdraw(self.commands.get())
+[rust/crates/xp-ffi/src/app/catalog/details/page/cover.rs]
+xp_native_details_bounds(rect: &Rect, out: *mut i32)
+xp_native_details_cover( path: *const c_char, rect: &Rect, crop: *mut u8, y: i32, rows: i32, )
+xp_native_details_slot(surface: Raw)
+xp_native_details_bounds(rect, bounds.as_mut_ptr())
+xp_native_details_cover(path.as_ptr(), rect, plane.as_mut_ptr(), y0, rows)
+xp_native_details_slot(surface)
+fn detach(surface: Raw)
+xp_native_details_slot(surface)
+card.remove(path)
 [rust/crates/xp-ffi/src/app/catalog/details/page/replay.rs]
-xp_native_details_cover_free(self.bits)
 xp_native_details_operands(surface: Raw, cover: *mut *const u8, page: *mut abi::Text)
-xp_native_details_cover(path: *const u8, rect: &Rect, out: *mut Pixels)
-xp_native_details_cover_free(bits: *mut u8)
 xp_native_details_placeholder(rect: &Rect)
-xp_native_details_lend(surface: Raw, loan: *mut Raw)
-xp_native_details_unlend(loan: Raw)
 xp_native_details_operands(surface, &mut cover, &mut page)
-xp_native_details_cover(operands.cover, &c.rect, pixels.as_mut_ptr())
+Pixels::decode( core::ffi::CStr::from_ptr(operands.cover.cast()), &c.rect, )
 xp_native_details_placeholder(&c.rect)
 shown_list::install(app, commands, &mut leaves, None, Window::None)
 replay: xp_details_replay,
@@ -149,8 +154,8 @@ shown_list::again(app, commands, &mut leaves, shown)
 shown_list::lend(again, shown, visit, context, out)
 record: xp_details_record,
 destroy: xp_details_destroy,
-xp_native_details_unlend(self.0)
-xp_native_details_lend(surface, &mut cover.0)
+Loan::take(surface)
+cover.set_path(own.cover)
 fn xp_details_record(raw: *const c_void, out: Raw)
 sleep_copy::value::<Kept>(raw)
 shown_list::reproduce(copy, &own.commands, &mut leaves, own.sample)

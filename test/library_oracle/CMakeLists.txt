@@ -44,3 +44,5 @@ add_test(NAME HomeLibraryRecoveryBytes COMMAND ${Python3_EXECUTABLE}
 set_tests_properties(HomeLibraryOracleBytes HomeLibraryRecoveryBytes PROPERTIES ENVIRONMENT "XP_ORACLE_HOME=1")
 add_test(NAME HomeLibraryPublicBytes COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/check.py $<TARGET_FILE:LibraryOracle> --public $<TARGET_FILE:LibraryOracle>)
+
+add_test(NAME home1_card_parity COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/home1/check.py)

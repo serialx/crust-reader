@@ -13,15 +13,36 @@ from rust_host import cxx_command, rustc_cxx_link_args  # noqa: E402
 APP = ROOT / "rust/crates/xp-ffi/src/app"
 
 
-def build(work):
+FROZEN = ROOT / "test/home1/frozen"
+
+
+def build(work, old=False, fault=False):
     for folder in ("app/scene", "app/page"):  # The #[path] of a nested module starts there.
         (work / folder).mkdir(parents=True)
-    replay = (APP / "catalog/details/page/replay.rs").read_text().replace("pub(super)", "pub(crate)")
+    path = FROZEN / "replay.rs.txt" if old else APP / "catalog/details/page/replay.rs"
+    replay = path.read_text().replace("pub(super)", "pub(crate)")
+    if not old:
+        cover = (APP / "catalog/details/page/cover.rs").read_text()
+        if fault:
+            assert cover.count("left * 8") == 1
+            cover = cover.replace("left * 8", "left * 8 + 1")
+        (work / "cover.rs").write_text(cover)
+        (work / "card.rs").write_text((APP.parent / "library/card.rs").read_text())
     (work / "replay.rs").write_text(replay)
     for name, source in (("shown_list.rs", APP / "scene/shown_list.rs"), ("list.rs", HERE.parent / "shown_list_frame.rs"),
                          ("scene.rs", ROOT / "rust/crates/xp-ui/src/scene.rs"), ("probe.rs", HERE / "probe.rs")):
         (work / name).write_text(source.read_text())
-    native = (ROOT / "src/activities/util/DetailsSurface.cpp").read_text()
+    path = FROZEN / "DetailsSurface.cpp" if old else ROOT / "src/activities/util/DetailsRaster.cpp"
+    native = path.read_text()
+    probe = (work / "probe.rs").read_text().replace('LOG.with(|log| log.borrow_mut().push(text));',
+            'println!("{text}"); LOG.with(|log| log.borrow_mut().push(text));')
+    if not old:
+        probe += '\nmod library { #[path = "../card.rs"] pub mod card; }\n'
+        (work / "library").mkdir()
+        probe = probe.replace('fn xp_native_details_drop(surface: Raw);','fn xp_native_details_drop(surface: Raw, taken:bool);')
+        probe = probe.replace('xp_native_details_drop(self.surface);',
+                'xp_native_details_drop(self.surface, app::page::replay::detach(self.surface));')
+    (work / "probe.rs").write_text(probe)
     (work / "surface.inc").write_text(native[native.index("extern GfxRenderer renderer;"):])
     surface = work / "surface.o"
     subprocess.run([
@@ -32,9 +53,19 @@ def build(work):
     probe = work / "probe"
     subprocess.run([os.environ.get("RUSTC", "rustc"), "--edition=2021", work / "probe.rs", "-o", probe,
                     *rustc_cxx_link_args(surface)], check=True, cwd=ROOT / "rust")
-    subprocess.run([probe], check=True, timeout=10)
+    result = subprocess.run([probe], capture_output=True, timeout=10)
+    if fault:
+        assert result.returncode and b"assertion" in result.stderr, "missed displaced crop"
+        return
+    if result.returncode:
+        raise RuntimeError(result.stderr.decode())
+    return result.stdout
 
 
 if __name__ == "__main__":
     with TemporaryDirectory() as directory:
-        build(Path(directory))
+        root = Path(directory)
+        reference = build(root / "original", old=True)
+        assert build(root / "rust") == reference
+        build(root / "fault", fault=True)
+        print(f"Details matched {len(reference)} trace bytes and rejected a displaced crop")

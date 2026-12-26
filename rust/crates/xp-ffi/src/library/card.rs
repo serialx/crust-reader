@@ -29,8 +29,8 @@ unsafe extern "C" {
     fn xp_card_rename(a: *const c_char, b: *const c_char) -> bool;
     safe fn xp_card_now() -> u32;
     safe fn xp_card_yield();
-    pub(super) safe fn xp_card_zeroed(n: usize) -> *mut u8;
-    pub(super) fn xp_card_free(p: *mut u8);
+    pub(crate) safe fn xp_card_zeroed(n: usize) -> *mut u8;
+    pub(crate) fn xp_card_free(p: *mut u8);
 }
 
 const WORDS: usize = if size_of::<usize>() == 4 { 4 } else { 12 };
@@ -38,21 +38,21 @@ struct Slot {
     data: UnsafeCell<MaybeUninit<[usize; WORDS]>>,
     busy: Cell<bool>,
 }
-pub(super) struct Card<const N: usize>([Slot; N]);
-pub(super) type Services = Card<10>;
-pub(super) struct File<'a> {
+pub(crate) struct Card<const N: usize>([Slot; N]);
+pub(crate) type Services = Card<10>;
+pub(crate) struct File<'a> {
     slots: &'a [Slot],
     slot: Option<&'a Slot>,
 }
 
-pub(super) fn terminated(path: &[u8]) -> &CStr {
+pub(crate) fn terminated(path: &[u8]) -> &CStr {
     if let Ok(s) = CStr::from_bytes_with_nul(path) {
         return s;
     }
     CStr::from_bytes_until_nul(path).unwrap_or(c"")
 }
 impl<const N: usize> Card<N> {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self(
             [const {
                 Slot {
@@ -62,45 +62,45 @@ impl<const N: usize> Card<N> {
             }; N],
         )
     }
-    pub(super) fn now(&self) -> u32 {
+    pub(crate) fn now(&self) -> u32 {
         xp_card_now()
     }
-    pub(super) fn delay(&self) {
+    pub(crate) fn delay(&self) {
         xp_card_yield()
     }
-    pub(super) fn exists(&self, path: &[u8]) -> bool {
+    pub(crate) fn exists(&self, path: &[u8]) -> bool {
         // SAFETY: The HAL borrows the terminated path through return.
         unsafe { xp_card_exists(terminated(path).as_ptr()) }
     }
-    pub(super) fn remove(&self, path: &[u8]) -> bool {
+    pub(crate) fn remove(&self, path: &[u8]) -> bool {
         // SAFETY: The HAL borrows the terminated path through return.
         unsafe { xp_card_remove(terminated(path).as_ptr()) }
     }
-    pub(super) fn mkdir(&self, path: &[u8]) -> bool {
+    pub(crate) fn mkdir(&self, path: &[u8]) -> bool {
         // SAFETY: The HAL borrows the terminated path through return.
         unsafe { xp_card_mkdir(terminated(path).as_ptr()) }
     }
-    pub(super) fn rename(&self, a: &[u8], b: &[u8]) -> bool {
+    pub(crate) fn rename(&self, a: &[u8], b: &[u8]) -> bool {
         // SAFETY: Both paths live for the synchronous rename.
         unsafe { xp_card_rename(terminated(a).as_ptr(), terminated(b).as_ptr()) }
     }
-    pub(super) fn open(&self, path: &CStr) -> File<'_> {
+    pub(crate) fn open(&self, path: &CStr) -> File<'_> {
         // SAFETY: acquire reserves uninitialized aligned storage. The path is borrowed.
         File::acquire(&self.0, |out| unsafe { xp_card_open(out, path.as_ptr()) })
     }
-    pub(super) fn read_open(&self, path: &[u8]) -> File<'_> {
+    pub(crate) fn read_open(&self, path: &[u8]) -> File<'_> {
         // SAFETY: Same placement contract as open.
         File::acquire(&self.0, |out| unsafe {
             xp_card_read_open(out, terminated(path).as_ptr())
         })
     }
-    pub(super) fn write_open(&self, path: &[u8]) -> File<'_> {
+    pub(crate) fn write_open(&self, path: &[u8]) -> File<'_> {
         // SAFETY: Same placement contract as open.
         File::acquire(&self.0, |out| unsafe {
             xp_card_write_open(out, terminated(path).as_ptr())
         })
     }
-    pub(super) fn closed(&self) -> File<'_> {
+    pub(crate) fn closed(&self) -> File<'_> {
         File {
             slots: &self.0,
             slot: None,
@@ -121,10 +121,10 @@ impl<'a> File<'a> {
         });
         Self { slots, slot }
     }
-    pub(super) fn valid(&self) -> bool {
+    pub(crate) fn valid(&self) -> bool {
         self.slot.is_some()
     }
-    pub(super) fn next(&self) -> Self {
+    pub(crate) fn next(&self) -> Self {
         let Some(parent) = self.slot else {
             return Self {
                 slots: self.slots,
@@ -136,7 +136,7 @@ impl<'a> File<'a> {
             unsafe { xp_card_next(out, parent.data.get().cast()) }
         })
     }
-    pub(super) fn close(&mut self) -> bool {
+    pub(crate) fn close(&mut self) -> bool {
         let Some(slot) = self.slot.take() else {
             return true;
         };
@@ -150,44 +150,44 @@ impl<'a> File<'a> {
         slot.busy.set(false);
         ok
     }
-    pub(super) fn directory(&self) -> bool {
+    pub(crate) fn directory(&self) -> bool {
         // SAFETY: Slot contains a live HAL file until close.
         self.slot
             .is_some_and(|s| unsafe { xp_card_directory(s.data.get().cast()) })
     }
-    pub(super) fn rewind(&self) {
+    pub(crate) fn rewind(&self) {
         if let Some(s) = self.slot {
             // SAFETY: Slot contains a live directory during rewind.
             unsafe { xp_card_rewind(s.data.get().cast()) }
         }
     }
-    pub(super) fn name(&self, out: &mut [u8]) -> usize {
+    pub(crate) fn name(&self, out: &mut [u8]) -> usize {
         // SAFETY: HAL borrows the live file and can write at most out.len() bytes.
         self.slot.map_or(0, |s| unsafe {
             xp_card_name(s.data.get().cast(), out.as_mut_ptr(), out.len())
         })
     }
-    pub(super) fn size(&self) -> u64 {
+    pub(crate) fn size(&self) -> u64 {
         // SAFETY: The open file stays live during the query.
         self.slot
             .map_or(0, |s| unsafe { xp_card_size(s.data.get().cast()) })
     }
-    pub(super) fn time(&self) -> u32 {
+    pub(crate) fn time(&self) -> u32 {
         // SAFETY: The open file stays live during the query.
         self.slot
             .map_or(0, |s| unsafe { xp_card_time(s.data.get().cast()) })
     }
-    pub(super) fn position(&self) -> usize {
+    pub(crate) fn position(&self) -> usize {
         // SAFETY: The open file stays live during the query.
         self.slot
             .map_or(0, |s| unsafe { xp_card_position(s.data.get().cast()) })
     }
-    pub(super) fn seek(&self, at: u64) -> bool {
+    pub(crate) fn seek(&self, at: u64) -> bool {
         // SAFETY: HalFile::seekSet takes size_t and checks the file cursor.
         self.slot
             .is_some_and(|s| unsafe { xp_card_seek(s.data.get().cast(), at as usize) })
     }
-    pub(super) fn read(&self, out: &mut [u8]) -> i64 {
+    pub(crate) fn read(&self, out: &mut [u8]) -> i64 {
         // SAFETY: The open file and output span are exclusive to this call.
         self.slot.map_or(0, |s| unsafe {
             i64::from(xp_card_read(
@@ -197,13 +197,13 @@ impl<'a> File<'a> {
             ))
         })
     }
-    pub(super) fn write(&self, data: &[u8]) -> bool {
+    pub(crate) fn write(&self, data: &[u8]) -> bool {
         // SAFETY: The input is readable until the write returns.
         self.slot.is_some_and(|s| unsafe {
             xp_card_write(s.data.get().cast(), data.as_ptr(), data.len()) == data.len()
         })
     }
-    pub(super) fn at(&self, at: u64, out: &mut [u8]) -> bool {
+    pub(crate) fn at(&self, at: u64, out: &mut [u8]) -> bool {
         self.seek(at) && self.read(out) == out.len() as i64
     }
 }

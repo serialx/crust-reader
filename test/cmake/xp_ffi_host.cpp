@@ -179,7 +179,7 @@ __attribute__((weak)) void xp_native_bitmap_log(uint8_t, uint32_t) { std::abort(
 // Shipping archives use the SDK surface only on a live catalog visit.
 extern "C" {
 __attribute__((weak)) void* xp_native_details_surface(XpAppText, bool) { std::abort(); }
-__attribute__((weak)) void xp_native_details_drop(void*) { std::abort(); }
+__attribute__((weak)) void xp_native_details_drop(void*, bool) { std::abort(); }
 __attribute__((weak)) void* xp_native_details_pages(void*) { std::abort(); }
 __attribute__((weak)) void xp_native_details_first(void*) { std::abort(); }
 __attribute__((weak)) bool xp_native_details_buffered(void*, const XpUiScene*, const char* const*) { std::abort(); }

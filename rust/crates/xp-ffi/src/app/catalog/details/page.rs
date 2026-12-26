@@ -50,7 +50,7 @@ pub(in crate::app) struct Spec<'a> {
 
 extern "C" {
     fn xp_native_details_surface(cover: abi::Text, temporary: bool) -> *mut c_void;
-    fn xp_native_details_drop(surface: *mut c_void);
+    fn xp_native_details_drop(surface: *mut c_void, taken: bool);
     fn xp_native_details_pages(surface: *mut c_void) -> *mut c_void;
     fn xp_native_details_first(surface: *mut c_void);
     #[cfg(not(feature = "band-only"))]
@@ -64,7 +64,28 @@ extern "C" {
 struct Surface(*mut c_void);
 impl Drop for Surface {
     fn drop(&mut self) {
-        unsafe { xp_native_details_drop(self.0) }
+        // SAFETY: The render lock withdraws the receipt before this unique surface drops.
+        unsafe {
+            let taken = {
+                #[cfg(all(
+                    feature = "display-uc8253",
+                    target_os = "none",
+                    not(feature = "app-test")
+                ))]
+                {
+                    replay::detach(self.0)
+                }
+                #[cfg(not(all(
+                    feature = "display-uc8253",
+                    target_os = "none",
+                    not(feature = "app-test")
+                )))]
+                {
+                    false
+                }
+            };
+            xp_native_details_drop(self.0, taken)
+        }
     }
 }
 

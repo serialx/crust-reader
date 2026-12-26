@@ -1,13 +1,11 @@
-#include "DetailsSurface.h"
-
 #include <Epub/converters/ImageDecoderFactory.h>
 #include <GfxRenderer.h>
-#include <HalStorage.h>
 #include <I18n.h>
 #include <Memory.h>
 #include <xp_app.h>
 #include <xp_page_paint.h>
 
+#include "DetailsSurface.h"
 #include "MappedInputManager.h"
 #include "components/UITheme.h"
 #include "util/DictHtmlPages.h"
@@ -17,14 +15,13 @@ extern MappedInputManager mappedInputManager;
 namespace {
 bool coverTaken = false;
 
-struct CoverLoan;
 // Only SDK raster resources live here. Label bytes, command storage and the last X3
 // receipt belong to the Rust page.
 struct Surface {
   HtmlPages pages;
   std::string cover;
   bool temporary;
-  CoverLoan* loan = nullptr;
+  void* loan = nullptr;
 #if !FREEINK_BAND_ONLY
   const char* labels[12]{};
   const char* text(uint32_t h) const {
@@ -35,12 +32,6 @@ struct Surface {
   XpUiPaint resources();
 #endif
 };
-// The file of a temporary cover that a sleep copy can decode after the page is gone.
-struct CoverLoan {
-  Surface* surface;
-  std::string pathToRemove;
-};
-
 #if !FREEINK_BAND_ONLY
 enum Resource : uint32_t { Header = 1000, Footer, Cover, Html };
 
@@ -144,65 +135,35 @@ extern "C" void xp_native_details_operands(void* raw, const char** cover, XpAppT
   *page = {body.data(), body.size()};
 }
 
-struct DetailsPixels {
-  uint8_t* bits;
-  XpUiRect rect;
-};
-// Decode once against the same absolute panel coordinates used by the ditherer.
-extern "C" bool xp_native_details_cover(const char* path, const XpUiRect* bounds, DetailsPixels* out) {
+extern "C" int xp_native_details_bounds(const XpUiRect* rect, int bounds[4]) {
+  if (!renderer.physicalBounds(*rect, bounds[0], bounds[1], bounds[2], bounds[3])) return 0;
+  return renderer.getDisplayWidthBytes();
+}
+
+// The ditherer needs absolute panel coordinates even for a small crop.
+extern "C" bool xp_native_details_cover(const char* path, const XpUiRect* bounds, uint8_t* crop, int y0, int rows) {
   const auto rect = *bounds;
-  if (rect.w <= 0 || rect.w > 128 || rect.h <= 0 || rect.h > 192) return false;
-  int x0, y0, x1, y1;
-  if (!renderer.physicalBounds(rect, x0, y0, x1, y1)) return false;
-  const int left = x0 / 8, rows = y1 - y0 + 1, bytesPerRow = x1 / 8 - left + 1;
-  const int stride = renderer.getDisplayWidthBytes();
-  auto crop = makeUniqueNoThrow<uint8_t[]>(rows * stride);
-  auto pixels = makeUniqueNoThrow<uint8_t[]>(rows * bytesPerRow);
-  if (!pixels || !crop) return false;
-  memset(crop.get(), 0xff, rows * stride);
   const std::string file(path);
   if (auto* decoder = ImageDecoderFactory::getDecoder(file)) {
     RenderConfig cfg{rect.x, rect.y, rect.w, rect.h};
-    GfxRenderer::PreparedPlane plane(renderer, crop.get(), y0, rows, renderer.getRenderMode(),
+    GfxRenderer::PreparedPlane plane(renderer, crop, y0, rows, renderer.getRenderMode(),
                                      renderer.grayPlanesAreAbsolute());
     if (!decoder->decodeToFramebuffer(file, renderer, cfg)) return false;
   }
-  for (int i = 0; i < rows; ++i) memcpy(pixels.get() + i * bytesPerRow, crop.get() + i * stride + left, bytesPerRow);
-  *out = {pixels.release(),
-          {static_cast<int16_t>(left * 8), static_cast<int16_t>(y0), static_cast<int16_t>(bytesPerRow * 8),
-           static_cast<int16_t>(rows)}};
   return true;
 }
-extern "C" void xp_native_details_cover_free(uint8_t* bits) { delete[] bits; }
 
 extern "C" void xp_native_details_placeholder(const XpUiRect* r) {
   GUI.drawCoverPlaceholder(renderer, Rect{r->x, r->y, r->w, r->h});
 }
 
-extern "C" bool xp_native_details_lend(void* raw, void** out) {
+extern "C" void** xp_native_details_slot(void* raw) {
   auto& s = *static_cast<Surface*>(raw);
-  if (!s.temporary) return true;
-  if (s.loan) return false;
-  auto loan = makeUniqueNoThrow<CoverLoan>();
-  if (!loan) return false;
-  loan->surface = &s;
-  *out = s.loan = loan.release();
-  return true;
-}
-
-extern "C" void xp_native_details_unlend(void* raw) {
-  const std::unique_ptr<CoverLoan> loan(static_cast<CoverLoan*>(raw));
-  if (loan->surface) loan->surface->loan = nullptr;
-  const auto& path = loan->pathToRemove;
-  if (!path.empty() && Storage.exists(path.c_str())) Storage.remove(path.c_str());
+  return s.temporary ? &s.loan : nullptr;
 }
 #endif
-extern "C" void xp_native_details_drop(void* raw) {
-  auto* surface = static_cast<Surface*>(raw);
-  if (auto* loan = surface->loan) {
-    loan->pathToRemove.swap(surface->cover);
-    loan->surface = nullptr;
-    coverTaken = true;
-  }
-  delete surface;
+
+extern "C" void xp_native_details_drop(void* raw, bool taken) {
+  if (taken) coverTaken = true;
+  delete static_cast<Surface*>(raw);
 }

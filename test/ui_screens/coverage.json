@@ -871,7 +871,7 @@
       "activity": "Confirmation"
     },
     {
-      "source": "src/activities/util/DetailsSurface.cpp",
+      "source": "src/activities/util/DetailsRaster.cpp",
       "status": "fixture-entry",
       "groups": [
         "fixture-details-plain",

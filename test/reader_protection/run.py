@@ -14,15 +14,19 @@ if archive is None:
     subprocess.run(['cargo','build','--offline','--release','--manifest-path',str(ROOT/'rust/Cargo.toml'),'-p','xp-ffi','--features','chapter-test,sd-font-catalog'],env=dict(os.environ,CARGO_TARGET_DIR=str(target),CARGO_BUILD_JOBS='2'),check=True)
     archive=target/'release/libxp_ffi.a'
 source=(ROOT/'src/activities/reader/RustEpubResources.cpp').read_text()
-fields=('file_open_read','file_read','file_close','file_seek','file_size','file_position','protection_close','protection_encrypted','protection_size')
+fields=('file_open_read','file_read','file_close','file_seek','file_size','file_position')
 leaves='\n'.join('leaves.'+name+' = '+native_leaf(source,name,shipping=True)+';' for name in fields)
 (args.build/'Oracle.cpp').write_text((HERE/'Oracle.cpp').read_text().replace('// ACTUAL_LEAVES',leaves))
-(args.build/'ContentProtection.cpp').write_bytes((ROOT/'lib/Epub/ContentProtection.cpp').read_bytes())
+# Keep the reference's virtual entry distinct from the shipping adapter.
+legacy=HERE/'legacy'
+(args.build/'ContentProtection.cpp').write_text(
+    '#define openProtectedBook legacyOpenProtectedBook\n#define readerProtectionIndex legacyProtectionIndex\n'
+    + (legacy/'ContentProtection.cpp').read_text())
 sdk=ROOT/'freeink-sdk/libs/book/ContentProtection'
-includes=[HERE,HERE/'stubs',ROOT/'lib/Epub',ROOT/'lib/DeviceSecret',ROOT/'lib/ZipFile',ROOT/'lib/Memory',ROOT/'lib/miniz/src',sdk/'include',ROOT/'test/book_io/epub-stubs',ROOT/'test/chapter_html_slim_parser/stubs',ROOT/'rust/crates/xp-ffi/include',ROOT/'test/font_cache/legacy',ROOT/'test/sdfont_legacy/abi',ROOT/'test/sdfont_legacy',ROOT/'test/vector_font/legacy',ROOT/'test/reader_lifecycle']
-sources=[args.build/'Oracle.cpp',args.build/'ContentProtection.cpp',ROOT/'lib/Epub/BookKey.cpp',ROOT/'lib/DeviceSecret/DeviceSecret.cpp',ROOT/'lib/ZipFile/ZipPlatform.cpp',ROOT/'lib/miniz/src/InflateStream.cpp',ROOT/'lib/miniz/src/MinizCompat.cpp',ROOT/'lib/Memory/BuildScratch.cpp',sdk/'src/ProtectedBook.cpp',sdk/'src/Zip.cpp',ROOT/'test/cmake/xp_ffi_host.cpp']
+includes=[HERE,HERE/'stubs',legacy,ROOT/'lib/Epub',ROOT/'lib/DeviceSecret',ROOT/'lib/ZipFile',ROOT/'lib/Memory',ROOT/'lib/miniz/src',sdk/'include',ROOT/'test/book_io/epub-stubs',ROOT/'test/chapter_html_slim_parser/stubs',ROOT/'rust/crates/xp-ffi/include',ROOT/'test/font_cache/legacy',ROOT/'test/sdfont_legacy/abi',ROOT/'test/sdfont_legacy',ROOT/'test/vector_font/legacy',ROOT/'test/reader_lifecycle']
+sources=[args.build/'Oracle.cpp',args.build/'ContentProtection.cpp',ROOT/'lib/Epub/BookKey.cpp',ROOT/'lib/DeviceSecret/DeviceSecret.cpp',ROOT/'lib/ZipFile/ZipPlatform.cpp',ROOT/'lib/miniz/src/InflateStream.cpp',ROOT/'lib/miniz/src/MinizCompat.cpp',ROOT/'lib/Memory/BuildScratch.cpp',legacy/'ProtectedBook.cpp',legacy/'Zip.cpp',ROOT/'lib/Epub/ProtectionHal.cpp',ROOT/'test/cmake/xp_ffi_host.cpp']
 crypto=shlex.split(subprocess.check_output(['pkg-config','--cflags','--libs','openssl'],text=True))
-flags=['-O1','-g','-UNDEBUG','-DXP_SD_FONT_CATALOG','-DCONTENT_EXTERNAL_MINIZ=1','-DXP_FFI_HOST_CSS_FAULT_INJECTION=1','-fsanitize=address,undefined','-fno-sanitize-recover=all',*[f'-I{x}' for x in includes]]
+flags=['-O1','-g','-UNDEBUG','-DXP_SD_FONT_CATALOG','-DCONTENT_EXTERNAL_MINIZ=1','-DXP_FFI_HOST_CSS_FAULT_INJECTION=1','-DXP_LCP_ORACLE','-fsanitize=address,undefined','-fno-sanitize-recover=all',*[f'-I{x}' for x in includes]]
 subprocess.run(['cc',*flags,'-c',str(ROOT/'lib/miniz/src/miniz_impl.c'),'-o',str(args.build/'miniz.o')],check=True)
 # Only the reader is linked. The device-only networking leaves remain in other sections.
 prune = '-Wl,-dead_strip' if sys.platform == 'darwin' else '-Wl,--gc-sections'

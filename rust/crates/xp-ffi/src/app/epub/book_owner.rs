@@ -228,6 +228,9 @@ pub(super) enum Protection {
 }
 
 pub(super) struct ProtectionLoan {
+    #[cfg(not(feature = "app-test"))]
+    book: Box<protection::Book>,
+    #[cfg(feature = "app-test")]
     handle: NonNull<c_void>,
     leaves: &'static XpEpubLeaves,
 }
@@ -274,6 +277,9 @@ impl Protection {
     pub(super) fn is_encrypted(&self, path: &[u8]) -> bool {
         match self {
             Self::Plain => false,
+            #[cfg(not(feature = "app-test"))]
+            Self::Encrypted(loan) => loan.book.encrypted(path),
+            #[cfg(feature = "app-test")]
             Self::Encrypted(loan) => unsafe {
                 (loan.leaves.protection_encrypted)(
                     loan.handle.as_ptr(),
@@ -286,6 +292,9 @@ impl Protection {
     pub(super) fn size(&self, path: &[u8]) -> Option<u32> {
         match self {
             Self::Plain => None,
+            #[cfg(not(feature = "app-test"))]
+            Self::Encrypted(loan) => Some(loan.book.size(path)),
+            #[cfg(feature = "app-test")]
             Self::Encrypted(loan) => Some(unsafe {
                 (loan.leaves.protection_size)(loan.handle.as_ptr(), app_abi::Text::from_bytes(path))
             }),
@@ -320,6 +329,7 @@ impl Protection {
     }
 }
 
+#[cfg(feature = "app-test")]
 impl Drop for ProtectionLoan {
     fn drop(&mut self) {
         unsafe { (self.leaves.protection_close)(self.handle.as_ptr()) };

@@ -1,6 +1,11 @@
 use super::super::{LoadError, ReaderBook};
 use super::*;
 
+#[no_mangle]
+pub extern "C" fn xp_app_test_content_bytes() -> usize {
+    size_of::<Book>()
+}
+
 // Test-only entry into the shipping gate; the regular app-test archive keeps its
 // historical facade oracle. Production never enables chapter-test.
 #[no_mangle]
@@ -14,11 +19,7 @@ pub unsafe extern "C" fn xp_app_test_protection_open(
     let path = Text::copy(unsafe { path.bytes().unwrap() }).unwrap();
     match Protection::open(resources, leaves, &path) {
         Ok(Protection::Plain) => ptr::null_mut(),
-        Ok(Protection::Encrypted(loan)) => {
-            let handle = loan.handle.as_ptr();
-            core::mem::forget(loan);
-            handle
-        }
+        Ok(Protection::Encrypted(loan)) => super::super::Box::into_raw(loan.book).cast(),
         Err(value) => {
             let message = match &value {
                 OpenError::OutOfMemory => b"out of memory".as_slice(),
@@ -43,7 +44,8 @@ pub unsafe extern "C" fn xp_app_test_protection_stream(
     shortage: *mut bool,
 ) -> bool {
     let loan = core::mem::ManuallyDrop::new(ProtectionLoan {
-        handle: NonNull::new(handle).unwrap(),
+        // SAFETY: test open transferred this box. ManuallyDrop leaves ownership with the caller.
+        book: unsafe { super::super::Box::from_raw(handle.cast()) },
         leaves,
     });
     let mut scratch = super::super::ChapterScratch::default();
@@ -121,14 +123,17 @@ pub unsafe extern "C" fn xp_app_test_home_cover(
     let Some(loan) = cover.protection.as_ref() else {
         return false;
     };
-    let handle = loan.handle;
+    let handle = NonNull::from(loan.book.as_ref());
     if cover.href.as_deref() == Some(b"OPS/cover.jpg") {
         // The fake decoder runs out of memory. Only band mode requests a retry.
         for expected in [ThumbnailResult::OutOfMemory, ThumbnailResult::Failed] {
             let result =
                 unsafe { cover.generate(&path, resources, context, 240, leaves, now, None) };
             assert!(result == expected);
-            assert_eq!(cover.protection.as_ref().unwrap().handle, handle);
+            assert_eq!(
+                NonNull::from(cover.protection.as_ref().unwrap().book.as_ref()),
+                handle
+            );
         }
     } else {
         assert!(cover.href.as_ref().is_none_or(|href| href.is_empty()));

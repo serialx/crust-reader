@@ -32,6 +32,19 @@ def generate(out):
                     data = data.replace(b'OPS/chapter.xhtml', b'OPS/aux.bin')
                     book.writestr('OPS/aux.bin', encrypted)
                 book.writestr('META-INF/encryption.xml', data, compress_type=zipfile.ZIP_DEFLATED)
+    # Reuse the encrypted public block to exercise multiple stored chunks,
+    # an overlong split tag and the long ZIP comment fallback.
+    for kind in ('stored', 'split-tag', 'long-comment'):
+        with zipfile.ZipFile(out / (kind+'.epub'), 'w') as book:
+            data = manifest
+            if kind == 'stored':
+                data = data.replace(b'Method="8"', b'Method="0"')
+            if kind == 'split-tag':
+                data = data.replace(b'<EncryptedData ', b'<EncryptedData ' + b' ' * 9000)
+            if kind == 'long-comment':
+                book.comment = b'c' * 8192
+            book.writestr('META-INF/encryption.xml', data)
+            book.writestr('OPS/chapter.xhtml', encrypted * 40 if kind == 'stored' else encrypted)
     # A real v11 metadata cache with one usable spine row; verified by ReaderBook::load.
     text = lambda value: struct.pack('<I', len(value)) + value
     header = b''.join(text(value) for value in (b'Cached protected book', b'Test', b'en'))

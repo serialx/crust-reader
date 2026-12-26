@@ -28,6 +28,12 @@ extern "C" bool xp_app_test_protection_load(const XpAppResources*, const XpEpubL
 extern "C" bool xp_app_test_home_cover(const XpAppResources*, const XpEpubLeaves*, XpAppText, XpAppText, bool*,
                                        XpBookSink, void*);
 
+namespace freeink::content {
+std::unique_ptr<ContentDecryptor> legacyOpenProtectedBook(const std::string&, std::string&);
+}
+extern "C" bool xp_content_encrypted(void*, XpAppText);
+extern "C" uint32_t xp_content_size(void*, XpAppText);
+extern "C" void xp_content_drop(void*);
 static std::string* extracted;
 static int conversions;
 static bool cachedCover;
@@ -118,8 +124,6 @@ void setup() {
   resources.buffer_release = [](XpAppMemoryDomain, uint8_t* bytes) { std::free(bytes); };
   // ACTUAL_LEAVES
   leaves.protection_index = freeink::content::readerProtectionIndex;
-  leaves.protection_finish = freeink::content::readerProtectionFinish;
-  leaves.protection_stream = freeink::content::readerProtectionStream;
   leaves.key_platform = bookkey::readerPlatform;
   leaves.heap_snapshot = [](XpEpubHeap* out) { *out = {ESP.getFreeHeap(), ESP.getMaxAllocHeap()}; };
   leaves.log_enabled = [](uint8_t) -> uint8_t { return 1; };
@@ -188,8 +192,8 @@ Result run(bool rust, const std::string& path, size_t fail, int keyKind, int64_t
     result.opened = book;
     if (book) {
       std::string entry = "OPS/chapter.xhtml";
-      assert(leaves.protection_encrypted(book, wire(entry)));
-      assert(leaves.protection_size(book, wire(entry)) > 0);
+      assert(xp_content_encrypted(book, wire(entry)));
+      assert(xp_content_size(book, wire(entry)) > 0);
       bool shortage = false;
       result.streamed = xp_app_test_protection_stream(
           &resources, &leaves, book, wire(entry),
@@ -199,10 +203,11 @@ Result run(bool rust, const std::string& path, size_t fail, int keyKind, int64_t
           },
           &result, &shortage);
       assert(!shortage);
-      leaves.protection_close(book);
+      xp_content_drop(book);
     }
   } else {
-    auto book = freeink::content::openProtectedBook(path, result.error);
+    auto book = reader ? freeink::content::openProtectedBook(path, result.error)
+                       : freeink::content::legacyOpenProtectedBook(path, result.error);
     result.opened = bool(book);
     if (book) {
       assert(book->isEncrypted("OPS/chapter.xhtml"));
@@ -309,6 +314,15 @@ int main(int argc, char** argv) {
   assert(xp_app_test_protection_key_wiped());
   setup();
   std::string root = argv[1];
+  for (auto name : {"stored.epub", "split-tag.epub", "long-comment.epub"}) {
+    auto path = root + "/" + name;
+    const auto baseline = run(false, path, 0, 1, 0, 1800002000);
+    for (size_t fail = 0; fail <= baseline.steps; ++fail) {
+      auto expected = run(false, path, fail, 1, 0, 1800002000);
+      assert(expected == run(true, path, fail, 1, 0, 1800002000));
+      assert(expected == run(false, path, fail, 1, 0, 1800002000, true));
+    }
+  }
   // Prove the generated cache is usable with the full reader owner.
   assert(run(true, root + "/plain.epub", 0, 0, 0, 1800002000, true).opened);
   size_t allocationCases = 0;
@@ -429,8 +443,15 @@ int main(int argc, char** argv) {
             rejectSink = false;
             protection_test::allocationFailure = 0;
             const auto baseline = run(false, path, 0, key, expiry, now);
+            assert(baseline == run(false, path, 0, key, expiry, now, true));
             if (std::string(name) == "protected.epub" && key == 1 && (expiry == 0 || (now != 0 && expiry >= now))) {
               assert(baseline.opened && baseline.streamed && baseline.bytes == expected);
+              auto planted = baseline;
+              planted.bytes[0] ^= 1;
+              assert(planted != baseline);
+              planted = baseline;
+              planted.trace.pop_back();
+              assert(planted != baseline);
             }
             for (bool reject : {false, true})
               for (int allocation : {0, 1, 2})

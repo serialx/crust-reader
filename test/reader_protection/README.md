@@ -2,10 +2,10 @@
 
 `reader_protection_parity` builds the shipping Rust protection module with a
 host-only entry point enabled by `chapter-test` (without `app-test`). It compares
-the retained native `openProtectedBook` with the reader's direct Rust gate.
-Both use the actual SDK ZIP/protected stream, the firmware miniz-to-Rust adapter,
-and the same strict SD/NVS fakes. Native table file/query/destructor bodies are
-extracted from the shipping initializer. The native encryption-only package
+the frozen native `openProtectedBook` with the Rust reader and the Epub virtual
+adapter. The reference in `legacy/` uses the pinned SDK ZIP and entry stream.
+The Rust path uses its own index and the same Rust inflater directly. All three
+share strict SD/NVS fakes. The file callbacks come from the shipping initializer. The native encryption-only package
 adapter uses the same Rust package ABI and diagnostics as PackageParser.
 
 The test generates an EPUB with a published test key, decrypts its chapter through

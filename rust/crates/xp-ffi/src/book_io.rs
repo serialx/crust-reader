@@ -349,10 +349,15 @@ pub unsafe extern "C" fn xp_book_loan(
     context: *mut c_void,
     clock: unsafe extern "C" fn(*mut c_void) -> i64,
 ) -> u32 {
+    // SAFETY: the caller lends the clock and its context for this check.
+    loan(expires, || unsafe { clock(context) })
+}
+
+pub(crate) fn loan(expires: i64, clock: impl FnOnce() -> i64) -> u32 {
     if expires == 0 {
         return 0;
     }
-    let now = clock(context);
+    let now = clock();
     if now == 0 {
         1
     } else if now > expires {

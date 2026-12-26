@@ -3,7 +3,7 @@
 from pathlib import Path
 import sys
 root, output = map(Path, sys.argv[1:])
-source = (root / 'lib/Epub/ContentProtection.cpp').read_text()
+source = (root / 'test/reader_protection/legacy/ContentProtection.cpp').read_text()
 start = source.index('void reclaimContentCaches()')
 end = source.index('// ByteSource over', start)
 output.write_text(r'''

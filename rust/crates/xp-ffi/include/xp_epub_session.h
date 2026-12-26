@@ -427,20 +427,13 @@ typedef struct XpEpubLeaves {
 #ifdef XP_APP_TEST
   // Null without error is a plain book. Error text is borrowed only during the sink.
   void* (*protection_open)(XpAppText path, XpAppTextSink error, void* context);
-#else
-  // ReaderProtection.h stages: inline probe file or SDK index; Scan returns its status code.
-  uint8_t (*protection_index)(void* storage, uint8_t stage, XpAppText path);
-#endif
   void (*protection_close)(void* protection);
   uint8_t (*protection_encrypted)(void* protection, XpAppText path);
   uint32_t (*protection_size)(void* protection, XpAppText path);
-  // Fixture-only fields/signatures (HOST-RETIRE); absent from firmware.
-#ifdef XP_APP_TEST
   uint8_t (*protection_stream)(void* protection, XpAppText path, XpBookSink sink, void* context);
 #else
-  // Prepare/Read from ReaderProtection.h; zero means failure, nonzero means success.
-  uint8_t (*protection_stream)(void* protection, void* storage, uint8_t stage, XpAppText path, XpBookSink sink,
-                               void* context);
+  // Inline HAL file probe only. Construction and destruction stay paired.
+  uint8_t (*protection_index)(void* storage, uint8_t stage, XpAppText path);
 #endif
   uint8_t (*file_seek)(void* file, uint32_t offset);
   uint32_t (*file_size)(void* file);
@@ -741,7 +734,6 @@ typedef struct XpEpubLeaves {
   XpAppText (*storage_read_file)(XpAppText path, void* storage);
   uint8_t (*storage_write_file_atomic)(XpAppText path, const uint8_t* bytes, uint32_t size);
 #ifndef XP_APP_TEST
-  void* (*protection_finish)(void* storage, uint8_t stage, const uint8_t* key, size_t length);
   void (*key_platform)(void* storage, uint8_t operation, XpAppText path, void* out);
 #endif
 } XpEpubLeaves;
@@ -823,8 +815,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 110 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) - ((index) > 116 ? 2 : 0) -  \
    ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) -      \
    ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0) -  \
-   ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 123
+   ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0) - ((index) > 13 ? 4 : 0) - ((index) > 163))
+#define XP_EPUB_LEAF_COUNT 118
 #endif
 #else
 #ifdef XP_APP_TEST
@@ -839,8 +831,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 98 ? 1 : 0) - ((index) > 109 ? 1 : 0) - ((index) > 111 ? 1 : 0) - ((index) > 120 ? 1 : 0) -   \
    ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) -     \
    ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) -   \
-   ((index) > 128 ? 1 : 0) - ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0))
-#define XP_EPUB_LEAF_COUNT 126
+   ((index) > 128 ? 1 : 0) - ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0) - ((index) > 13 ? 4 : 0) - ((index) > 163))
+#define XP_EPUB_LEAF_COUNT 121
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
@@ -857,15 +849,14 @@ XP_EPUB_LEAF_OFFSET(render_orientation, 4);
 XP_EPUB_LEAF_OFFSET(loan_count, 5);
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(protection_open, 9);
-#else
-XP_EPUB_LEAF_OFFSET(protection_index, 9);
-XP_EPUB_LEAF_OFFSET(protection_finish, 163);
-XP_EPUB_LEAF_OFFSET(key_platform, 164);
-#endif
 XP_EPUB_LEAF_OFFSET(protection_close, 10);
 XP_EPUB_LEAF_OFFSET(protection_encrypted, 11);
 XP_EPUB_LEAF_OFFSET(protection_size, 12);
 XP_EPUB_LEAF_OFFSET(protection_stream, 13);
+#else
+XP_EPUB_LEAF_OFFSET(protection_index, 9);
+XP_EPUB_LEAF_OFFSET(key_platform, 164);
+#endif
 XP_EPUB_LEAF_OFFSET(file_seek, 14);
 XP_EPUB_LEAF_OFFSET(file_size, 15);
 XP_EPUB_LEAF_OFFSET(path_remove_tree, 16);

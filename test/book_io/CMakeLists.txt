@@ -100,7 +100,7 @@ add_test(NAME BookGetterOracle COMMAND ${Python3_EXECUTABLE}
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ReclaimOracle.cpp
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/reclaim_oracle.py
     ${REPO_ROOT} ${CMAKE_CURRENT_BINARY_DIR}/ReclaimOracle.cpp
-  DEPENDS reclaim_oracle.py ${REPO_ROOT}/lib/Epub/ContentProtection.cpp VERBATIM)
+  DEPENDS reclaim_oracle.py ${REPO_ROOT}/test/reader_protection/legacy/ContentProtection.cpp VERBATIM)
 add_executable(BookReclaimOracle ${CMAKE_CURRENT_BINARY_DIR}/ReclaimOracle.cpp)
 target_link_libraries(BookReclaimOracle PRIVATE xp_ffi_host)
 add_test(NAME BookReclaimOracle COMMAND ${Python3_EXECUTABLE}

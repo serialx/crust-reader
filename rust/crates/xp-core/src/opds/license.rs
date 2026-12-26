@@ -1,6 +1,6 @@
+#![forbid(unsafe_code)]
 //! OPDS keeps the original document for fulfilment. Only the provider and
 //! prompt survive parsing. Presence flags follow the last matching string.
-#![forbid(unsafe_code)]
 use super::{
     assign,
     json::sax::{Events, Sax},

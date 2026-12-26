@@ -189,8 +189,8 @@ class Dictionary:
         rows = f"<{REDRAW}Rows>::prepare"
         for caller in (rows, f"<{BANDS}definition_bands::Header>::freeze_title",
                        f"<{BANDS}definition_bands::Header>::raster_sample"):
-            # Only with_band (children/lookup_bands.rs:131-146) asks here, for a strip.
-            require(all(loc[1].endswith(("lookup_bands.rs:142", "lookup_bands.rs:144")) for _, _, loc in traces[caller]
+            # Only with_band (children/lookup_bands.rs:132-147) asks here, for a strip.
+            require(all(loc[1].endswith(("lookup_bands.rs:143", "lookup_bands.rs:145")) for _, _, loc in traces[caller]
                         if loc[0].endswith("render_physical.rs:40")), f"Review the physical requests of {caller}")
             bind(caller, operation, "render_physical.rs:40")
             self.fixed[caller].add(operation)
@@ -204,7 +204,7 @@ class Dictionary:
         require(self.resource in functions and references(functions, blocks, self.draw)
                 == {f"<{REDRAW}LookupNotice>::paint"}, "Changed notice painter")
         raster = "<xp_ui::ffi::Raster as xp_ui::draw::Sink>::paint"
-        require(any(loc[0].endswith("ffi.rs:138") for _, _, loc in traces[raster]), "Missing notice raster")
+        require(any(loc[0].endswith("ffi.rs:139") for _, _, loc in traces[raster]), "Missing notice raster")
         self.fixed.update({raster: {self.draw}, self.resource: {self.draw}})
 
     @staticmethod

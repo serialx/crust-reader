@@ -23,7 +23,7 @@ class Routes:
     def bind(self, edge, page):
         """Bind the percent dialog with its page, and collect the rows of both parents."""
         require(page, "A percent dialog needs the EPUB page")
-        edge("Dialog", CAPTURE, reader.ROOT, "epub/children/percent.rs:476")
+        edge("Dialog", CAPTURE, reader.ROOT, "epub/children/percent.rs:477")
         self.base = page
 
     def entries(self):

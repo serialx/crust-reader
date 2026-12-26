@@ -33,6 +33,17 @@ class BuiltinFontTablesTest(unittest.TestCase):
                     self.assertEqual(kind, table[1])
                     self.assertEqual(share.COMMENT.sub("", body).split(), share.COMMENT.sub("", table[3]).split())
 
+    def test_overlapping_ink_keeps_distinct_starts_and_last_bound(self):
+        ink = [b"", b"abc", b"abc", b"bcd", b"", b"cde"]
+        pool, starts = share.overlap(ink)
+        self.assertLess(len(pool), sum(map(len, ink)))
+        self.assertEqual(starts[0], starts[1])
+        self.assertEqual(starts[4], starts[5])
+        self.assertEqual(len(set(starts)), 4, "merged starts")
+        self.assertEqual(starts[-1] + len(ink[-1]), len(pool))
+        for start, picture in zip(starts, ink):
+            self.assertEqual(pool[start:start + len(picture)], picture)
+
     def test_face_that_exceeds_packed_fields_keeps_original_records(self):
         font = """static const EpdGlyph wideGlyphs[] = {
     { 8, 8, 128, -1, 8, 8, 0 },

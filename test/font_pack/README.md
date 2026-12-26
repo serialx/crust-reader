@@ -19,9 +19,9 @@ face fields with intervals and group entries. Keep those hashes when moving
 the physical data. The generated current aggregate is read through C++ and
 Rust on the host. The C3 check reads the relocated descriptor, compact
 records and blobs from a freestanding object with real target alignment.
-It currently checks J5B physical offsets too. When moving Ubuntu, compare
-each relocated slice, its original address class and the last record end
-on both layouts. Keep the full-width fallback checks.
+For Ubuntu the C3 probe checks every relocated slice against J5B and
+the offsets against the independent frozen packer. The host also verifies
+start equality classes and the last record end. Both check full fallback.
 
 `pool.py` preserves distinct starts and empty aliases. `train.rs` takes
 width and height bytes followed by the tight Noto bytes in manifest order.

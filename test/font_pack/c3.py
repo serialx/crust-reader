@@ -4,7 +4,8 @@ import os
 import struct
 import subprocess
 
-from corpus import FONTS, HERE, metadata, pack
+from corpus import FONTS, HERE, metadata, pack, pictures
+from pool import unique
 
 BASE = 0x10000
 
@@ -60,6 +61,13 @@ def compare(data, addr, edges, faces):
         assert count == len(intervals) and read(spans, count*12) == pack("III", intervals)
         if groups:
             assert read(gp, n*20) == pack("IIIHxxI", groups)
+        else:
+            # The frozen packer is independent of the product generator.
+            raw = list(pictures(blob, glyphs, groups))
+            blob, starts = unique(raw)
+            glyphs = [(*row[:-1], start) for row, start in zip(glyphs, starts)]
+            assert starts[-1] + len(raw[-1]) == len(blob)
+            assert all(read(bitmap+off, len(pic)) == pic for off, pic in zip(starts, raw))
         compact = pack("BBHbbH", [(*r[:5], r[-1]) for r in glyphs])
         assert read(records, len(compact)) == compact, name
         assert read(bitmap, len(blob)) == blob, name

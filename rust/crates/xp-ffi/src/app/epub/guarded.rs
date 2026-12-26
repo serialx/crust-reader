@@ -19,7 +19,7 @@ pub(super) struct Guarded {
     pub(super) toolbar: Option<ToolbarSlot>,
     pub(super) overlay_popup: Option<NonNull<c_void>>,
     pub(super) failure_popup: Option<NonNull<c_void>>,
-    pub(super) end_options: Option<NonNull<c_void>>,
+    pub(super) end_options: Option<super::end_menu::Menu>,
     // Loop is the sole writer; mutations and render reads hold ResourceAccess.
     pub(super) bookmarks: Vec<super::bookmark_storage::Row>,
     pub(super) active_frame: Option<NonNull<RenderFrame>>,
@@ -207,19 +207,22 @@ impl EpubSession {
         unsafe { (*self.guarded_ptr(access)).failure_popup.take() }
     }
 
-    pub(super) fn end_options(&self, access: &ResourceAccess<'_>) -> Option<NonNull<c_void>> {
+    pub(super) fn end_options(&self, access: &ResourceAccess<'_>) -> Option<super::end_menu::Menu> {
         unsafe { (*self.guarded_ptr(access)).end_options }
     }
 
     pub(super) fn set_end_options(
         &self,
         access: &ResourceAccess<'_>,
-        value: Option<NonNull<c_void>>,
+        value: Option<super::end_menu::Menu>,
     ) {
         unsafe { (*self.guarded_ptr(access)).end_options = value };
     }
 
-    pub(super) fn take_end_options(&self, access: &ResourceAccess<'_>) -> Option<NonNull<c_void>> {
+    pub(super) fn take_end_options(
+        &self,
+        access: &ResourceAccess<'_>,
+    ) -> Option<super::end_menu::Menu> {
         unsafe { (*self.guarded_ptr(access)).end_options.take() }
     }
 
@@ -354,7 +357,7 @@ impl EpubSession {
     }
 
     // Render installs this slot before publishing end_ready; only loop removes it.
-    pub(super) fn published_end_options(&self) -> Option<NonNull<c_void>> {
+    pub(super) fn published_end_options(&self) -> Option<super::end_menu::Menu> {
         unsafe { core::ptr::addr_of!((*self.guarded.0.get()).end_options).read() }
     }
 

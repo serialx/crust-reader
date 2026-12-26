@@ -39,3 +39,7 @@ add_test(NAME web_asset_loading COMMAND node ${CMAKE_CURRENT_SOURCE_DIR}/web_ass
 
 set_property(TEST web_server_oracle_catalog_off web_sdk_preconnected_retry APPEND PROPERTY ENVIRONMENT
   "XP_TEST_CATALOG_OFF_ARCHIVE=${XP_READER_ARCHIVE_catalog_off}")
+
+add_test(NAME net_native_freeze
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/net_freeze/run.py
+    --archive ${XP_FFI_HOST_ARCHIVE})

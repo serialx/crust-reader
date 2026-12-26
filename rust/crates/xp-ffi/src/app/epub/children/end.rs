@@ -85,7 +85,8 @@ pub(super) unsafe fn replay_label(
         return ptr::null();
     };
     let mut frame = MaybeUninit::zeroed();
-    (app.epub.end_view)(owner.as_ptr(), Phase::Rows, frame.as_mut_ptr());
+    app.epub
+        .end_view(owner.as_ptr(), Phase::Rows, frame.as_mut_ptr());
     drawing::data(
         EndRows {
             services,
@@ -99,8 +100,15 @@ pub(super) unsafe fn replay_label(
 impl Rows for EndRows<'_> {
     fn text(&self, h: u32) -> Option<abi::Text> {
         match h {
-            list::TITLE => Some(unsafe { self.services.translate(STR_END_OF_BOOK) }),
-            list::SUBTITLE => Some(unsafe { self.services.translate(STR_EOB_CONTINUE_WITH) }),
+            list::TITLE | list::SUBTITLE => {
+                let key = if h == list::TITLE {
+                    STR_END_OF_BOOK
+                } else {
+                    STR_EOB_CONTINUE_WITH
+                };
+                // SAFETY: translations are static strings.
+                Some(unsafe { self.services.translate(key) })
+            }
             1..=4 if h <= u32::from(self.frame.count) => Some(self.frame.labels[h as usize - 1]),
             _ => None,
         }
@@ -177,10 +185,10 @@ pub(in crate::app::epub) fn present(
     display: impl FnOnce(),
 ) -> bool {
     let mut loan = MaybeUninit::uninit();
-    let view = leaves.end_view;
-    unsafe { view(owner.as_ptr(), Phase::Snapshot, loan.as_mut_ptr()) };
     // RenderLock excludes teardown and concurrent paints. The owner lends
     // disjoint scratch, keeping visible hits untouched until commit.
+    // SAFETY: Snapshot initializes the entire loan and all scratch pointers.
+    unsafe { leaves.end_view(owner.as_ptr(), Phase::Snapshot, loan.as_mut_ptr()) };
     let frame = unsafe { loan.assume_init_mut() };
     let mut hits = hits::Layout::default();
     let mut rows = EndRows {
@@ -194,20 +202,22 @@ pub(in crate::app::epub) fn present(
         owner,
         frame,
     };
-    let commands = unsafe { &mut *frame.commands.cast::<[Command; 16]>() };
-    let result = unsafe { rows.paint(&mut hits, commands) };
+    // SAFETY: the render loan grants exclusive use of exactly sixteen commands.
+    let result = unsafe { rows.paint(&mut hits, &mut *frame.commands.cast::<[Command; 16]>()) };
     if let Ok(_source) = result {
+        let slot = owner.as_ptr();
+        // SAFETY: Lock lends both destinations until Commit releases them.
         unsafe {
-            view(owner.as_ptr(), Phase::Lock, frame);
+            leaves.end_view(slot, Phase::Lock, frame);
             (*frame.state).list.publish(&(*frame.next).list, 0);
             frame.hits.write(hits);
-            view(owner.as_ptr(), Phase::Commit, frame);
+            leaves.end_view(slot, Phase::Commit, frame);
         }
         if frame.uses_bands() {
             display();
         }
     } else {
-        unsafe { view(owner.as_ptr(), Phase::Reject, frame) };
+        unsafe { leaves.end_view(owner.as_ptr(), Phase::Reject, frame) };
     }
     frame.uses_bands()
 }

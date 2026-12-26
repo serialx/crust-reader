@@ -1,7 +1,6 @@
 #include "ReaderSync.h"
 
 #include <GfxRenderer.h>
-#include <KOReaderCredentialStore.h>
 #include <KOReaderSyncClient.h>
 #include <Memory.h>
 #include <esp_wifi.h>
@@ -31,18 +30,6 @@ extern "C" uint32_t xp_reader_sync_request(void*, SyncRequestKind method, bool) 
   return KOReaderSyncClient::AUTH_FAILED;
 }
 const Physical XP_READER_SYNC = {
-    .options =
-        [](float pct) {
-          return XpKoOptions{pct,
-                             static_cast<uint8_t>(KOREADER_STORE.getSyncBehavior() == KOReaderSyncBehavior::SMART),
-                             KOREADER_STORE.getSyncClippings(),
-                             KOREADER_STORE.supportsRichProgress(),
-                             KOREADER_STORE.getSendMetadata(),
-                             KOREADER_STORE.supportsExtendedMetadata(),
-                             0,
-                             {0, 0}};
-        },
-    .filename = [] { return KOREADER_STORE.getMatchMethod() == DocumentMatchMethod::FILENAME; },
     .http = [] { return &httptransfer::leaves(); },
     .stop = [] { esp_wifi_stop(); },
 #if CONFIG_IDF_TARGET_ESP32C3

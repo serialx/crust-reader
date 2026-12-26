@@ -11,8 +11,6 @@ struct Labels {
   char fallback[32], remote[64], local[64], device[80];
 };
 struct Physical {
-  XpKoOptions (*options)(float);
-  bool (*filename)();
   const XpHttpLeaves* (*http)();
   void (*stop)();
   bool loanFrame;

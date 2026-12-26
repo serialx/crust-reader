@@ -35,7 +35,6 @@ import xp_home_is_open # Inspect a borrowed HalFile.
 import xp_home_size # Query a borrowed HalFile after reading its header.
 import xp_home_seek # Seek a borrowed HalFile.
 import xp_home_read # Read into a call-scoped output buffer.
-import xp_home_rejected # Log the CLIX validation result.
 import xp_home_close # Destroy the owned Home index file.
 import xp_home_ribbon # Consume two arrays of five coordinates before returning.
 import xp_home_mask # Pass the Home corner mask to the locked renderer.
@@ -615,7 +614,6 @@ import xp_ko_send # Synchronous KOSync SDK POST or PUT. No retained Rust spans o
 import xp_ko_response # Synchronous KOSync SDK response view. No retained Rust spans or callbacks.
 import xp_ko_end # Synchronous KOSync socket close. No retained Rust spans or callbacks.
 import xp_ko_log # Synchronous KOSync diagnostic. No retained Rust spans or callbacks.
-import xp_history_filename # Borrow the match method from the credential store.
 import xp_history_zone # Read the UTC offset at the recorded start time.
 import xp_history_write # One synchronous append with a spare byte for a torn line. No retained pointer.
 import xp_bookmark_digest # Hash one borrowed XPath into a fixed 16-byte identifier without retaining it.
@@ -625,15 +623,11 @@ import xp_reader_status_offset # Read oriented theme offset for a visible text l
 import xp_reader_format_clock # Format local time into a borrowed nine-byte buffer.
 import xp_reader_battery # Read HAL battery percentage at status commit.
 import xp_reader_charging # Sample USB connection after the battery.
-import xp_reader_sleep_enabled # Read the sleep sync opt-in before the reader exits. No callbacks.
 import xp_sleep_sync_lend # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 import xp_sleep_sync_stage # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
-import xp_sleep_sync_options # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 import xp_sleep_sync_local # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 import xp_sleep_sync_missing_metadata # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 import xp_sleep_sync_failed # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
-import xp_sleep_sync_filename # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
-import xp_sleep_sync_clippings # Sleep guard, staged storage, diagnostics or credential flag. No retained Rust spans.
 physical Runtime.display_poll xp_display_execute xp_display_execute_source # Controller idle finishes outstanding panel transfers through the locked driver.
 import XP_XTC_PHYSICAL # XTC progress file release and source identity. No Rust targets in the default build.
 # Catalog Details owns the scene and input in Rust. SDK storage stays under the render lock.
@@ -930,7 +924,6 @@ import xp_card_zeroed # Synchronous Library HAL or diagnostic leaf. No Rust call
 import xp_card_free # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_error # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_number # Synchronous Library HAL or diagnostic leaf. No Rust callback.
-import xp_card_rejected # Native Library readers and the card share one CLX1 rejection name. No Rust targets.
 import xp_card_info # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_debug # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_sort # Synchronous Library HAL or diagnostic leaf. No Rust callback.
@@ -946,7 +939,6 @@ import xp_book_less # Natural comparison for Files, Viewer and next-label replay
 import xp_book_remove_dir # Book cache HAL or synchronous logging. No Rust callback.
 import xp_book_cache_failure # Book cache HAL or synchronous logging. No Rust callback.
 import xp_book_cache_checked # Book cache HAL or synchronous logging. No Rust callback.
-import xp_content_hash # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
 import xp_content_open # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
 import xp_content_close # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
 import xp_content_source # Protected reader HAL, SDK path identity, wolfSSL or diagnostics. Synchronous, no Rust callback.
@@ -965,3 +957,19 @@ rustslot ViewerFrame.PresentationRows.popup xp_viewer_popup # Capture a popup wh
 rustslot ViewerFrame.DisplaySource.paint xp_viewer_composed_feed # The display borrows a composed strip until detach.
 rustslot ViewerFrame.DetachedRows.band xp_viewer_recorded_band # Only the recorded viewer lends these complete bands.
 rustslot ViewerFrame.DetachedRows.release xp_viewer_release_rows # Drop the compact detached scene exactly once.
+import xp_end_new # End-page string storage, lock and display services.
+import xp_end_delete # End-page string storage, lock and display services.
+import xp_end_search # End-page string storage, lock and display services.
+import xp_end_error # End-page string storage, lock and display services.
+import xp_end_reserve # End-page string storage, lock and display services.
+import xp_end_name # End-page string storage, lock and display services.
+import xp_end_insert # End-page string storage, lock and display services.
+import xp_end_labels # End-page string storage, lock and display services.
+import xp_end_rows # End-page string storage, lock and display services.
+import xp_end_source # End-page string storage, lock and display services.
+import xp_end_forget # End-page string storage, lock and display services.
+import xp_end_lock # End-page string storage, lock and display services.
+import xp_end_unlock # End-page string storage, lock and display services.
+import xp_end_keys # End-page string storage, lock and display services.
+import xp_end_target # End-page string storage, lock and display services.
+import xp_end_release # End-page string storage, lock and display services.

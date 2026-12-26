@@ -17,7 +17,7 @@ from opds_browser_routes import add_opds_browser_routes
 from opds_rebind import rebind_opds
 from plugin_catalog_rebind import rebind_plugin_catalog
 
-from linked import OUTLINED_LINK, _elf_words, aliases, require
+from linked import OUTLINED_LINK, _elf_words, aliases, declared_leaf, require
 
 TEXT_VIEW = "xp_ffi::app::epub::children::text::view::"
 TEXT_PAINT = "xp_ffi::app::text_paint::"
@@ -178,6 +178,8 @@ def qualify(spec, functions, blocks, att, work, proof):
         ref = f'# {functions[visitor]["address"]} <{visitor}>'
         require(ref in blocks[caller], f"Missing option visitor in {caller}")
 
+    table = json.loads((work / "linked-epub-leaves.json").read_text())
+    log_slot = declared_leaf(table["leaves"], "log")
     # Network mode entry and exit log directly through App.epub.log.
     # The frozen routes still name Activity's virtual lifecycle callbacks.
     for label, route in spec["routes"].items():
@@ -190,8 +192,9 @@ def qualify(spec, functions, blocks, att, work, proof):
         assert chain[i].startswith("ActivityManager::begin(")
         assert chain[i + 1] == "Activity::on" + action.title() + "()"
         log = one("rustEpubResources(", "::{lambda(unsigned char, XpAppText, XpAppText)#1}::_FUN")
+        assert log_slot["function"] == log
         mode_slot(caller, log, "rustEpubResources(GfxRenderer&, MappedInputManager&)::leaves",
-                  236 // 4, 209 if action == "enter" else 217)
+                  log_slot["index"], 209 if action == "enter" else 217)
         chain[i:i + 2] = [log]
 
     def vtable(owner, offset, target):
@@ -206,7 +209,6 @@ def qualify(spec, functions, blocks, att, work, proof):
     if section in functions:
         assert section_factory not in functions
         assert not any(n.startswith("SettingsActivity::SettingsActivity(") for n in functions)
-        table = json.loads((work / "linked-epub-leaves.json").read_text())
         popup, = [slot for slot in table["leaves"] if slot["field"] == "popup_open"]
         offset = popup["index"] * 4
         # objdump may annotate the load with an unrelated symbol comment.

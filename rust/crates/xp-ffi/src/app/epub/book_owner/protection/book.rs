@@ -3,7 +3,8 @@ extern crate alloc;
 use super::{
     directory::Directory,
     manifest::Manifest,
-    platform::{self, File, Source},
+    name,
+    platform::{File, Source},
 };
 use alloc::vec::Vec;
 use core::ffi::CStr;
@@ -109,7 +110,7 @@ impl Book {
     pub(super) fn inspect(&mut self, file: &File) -> Result<(), Error> {
         let entry = self
             .directory
-            .find(platform::hash(b"META-INF/encryption.xml"))
+            .find(name::hash(b"META-INF/encryption.xml"))
             .ok_or(Error::Plain)?;
         self.manifest.scan(file, entry)?;
         if self.manifest.encrypted.is_empty() {
@@ -126,11 +127,11 @@ impl Book {
     pub fn encrypted(&self, name: &[u8]) -> bool {
         self.manifest
             .encrypted
-            .binary_search(&platform::hash(name))
+            .binary_search(&name::hash(name))
             .is_ok()
     }
     pub fn size(&self, name: &[u8]) -> u32 {
-        let hash = platform::hash(name);
+        let hash = name::hash(name);
         let sizes = &self.manifest.sizes;
         if let Some(&(_, n)) = sizes
             .get(sizes.partition_point(|v| v.0 < hash))

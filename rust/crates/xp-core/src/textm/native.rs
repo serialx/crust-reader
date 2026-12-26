@@ -209,8 +209,12 @@ impl Engine {
                 .report(DiagnosticEvent::MissingFont, id as u32);
             return 0;
         }
-        with_font_visual(&self.provider, id, style, text, direction, |visual| {
-            self.visual_advance(id, visual, style, tracking, mode)
+        // Advance already runs inside the measured layout stack. Keep shaping
+        // here so an extra callback frame never sits above visual_advance.
+        with_visual(&self.provider, text, direction, |bytes| {
+            shape(&self.provider, id, style, bytes, &mut |visual| {
+                self.visual_advance(id, visual, style, tracking, mode)
+            })
         })
     }
 
@@ -221,7 +225,7 @@ impl Engine {
         style: u8,
         tracking: i8,
         measured: i32,
-        keep: impl FnOnce(&[u8]),
+        mut keep: impl FnMut(&[u8]),
     ) {
         let id = self.resolve(font, text, style);
         if !self.exists(id) {
@@ -358,7 +362,7 @@ impl Engine {
                     );
                 }
             }
-            super::dimensions_stream(&mut self.face(resolved), Codepoints(visual), style).0
+            super::dimensions_stream(&mut self.face(resolved), Codepoints(visual), style)
         })
     }
     pub fn title_width(&self, id: i32, text: &[u8], style: u8, limit: i32) -> (i32, usize) {
@@ -372,7 +376,7 @@ impl Engine {
             return (self.width(id, text, style, -1), 0);
         }
         let mut remaining = Codepoints(&[]);
-        let width = super::dimensions_until(
+        let width = super::dimensions_until::<false, _>(
             &mut self.face(id),
             Codepoints(text),
             style,
@@ -584,25 +588,48 @@ pub fn with_font_visual<T>(
     style: u8,
     text: &[u8],
     direction: i32,
-    f: impl FnOnce(&[u8]) -> T,
+    mut f: impl FnMut(&[u8]) -> T,
 ) -> T {
     with_visual(provider, text, direction, |bytes| {
-        with_shaping(provider, font, style, bytes, f)
+        with_shaping(provider, font, style, bytes, &mut f)
     })
 }
 
+// Measurement and drawing share this boundary to keep the rewrite buffer
+// out of their callers' frames.
+#[inline(never)]
 #[optimize(speed)]
 pub fn with_shaping<T>(
     provider: &Provider,
     font: i32,
     style: u8,
     bytes: &[u8],
-    f: impl FnOnce(&[u8]) -> T,
+    f: &mut impl FnMut(&[u8]) -> T,
 ) -> T {
+    shape(provider, font, style, bytes, f)
+}
+
+#[inline(always)]
+#[optimize(speed)]
+fn shape<T>(
+    provider: &Provider,
+    font: i32,
+    style: u8,
+    bytes: &[u8],
+    f: &mut impl FnMut(&[u8]) -> T,
+) -> T {
+    // A single callback site keeps the renderer in this frame. A rewrite
+    // owns its buffer until the callback returns, including on fallback.
     #[cfg(feature = "complex-shaping")]
-    if needs_shaping(bytes) {
-        return super::shaping::rewrite(provider, font, style, bytes, f);
-    }
+    let mut out;
+    #[cfg(feature = "complex-shaping")]
+    let bytes = if needs_shaping(bytes) {
+        out = xp_shape::text::Bytes::new();
+        super::shaping::rewrite(provider, font, style, bytes, &mut out)
+    } else {
+        bytes
+    };
+    #[cfg(not(feature = "complex-shaping"))]
     let _ = (provider, font, style);
     f(bytes)
 }

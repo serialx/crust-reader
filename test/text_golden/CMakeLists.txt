@@ -327,6 +327,30 @@ if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     ${CMAKE_BINARY_DIR}/home_ui/rust-bins/debug/home-view $<TARGET_FILE:HomeListBands>)
 endif()
 
+add_executable(FrontPixels FrontPixels.cpp SdGlyphGuard.cpp ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
+  ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${REPO_ROOT}/src/components/PreparedHeader.cpp ${REPO_ROOT}/src/components/UiPlanMetrics.cpp
+  ${TEXT_GOLDEN_SOURCES} ${PREPARED_TEXT_SOURCES} ${INSTRUMENTED}/RustUiRenderer.cpp
+  ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
+target_compile_definitions(FrontPixels PRIVATE XP_HOME_BAND_TEST $<TARGET_PROPERTY:ThemeTextPixels,COMPILE_DEFINITIONS>)
+target_include_directories(FrontPixels PRIVATE ${RECORDER} $<TARGET_PROPERTY:ThemeTextPixels,INCLUDE_DIRECTORIES>)
+target_compile_options(FrontPixels PRIVATE $<TARGET_PROPERTY:ThemeTextPixels,COMPILE_OPTIONS>)
+target_link_options(FrontPixels PRIVATE $<TARGET_PROPERTY:ThemeTextPixels,LINK_OPTIONS>)
+set(front_host ${CMAKE_CURRENT_BINARY_DIR}/front)
+set(front_archive ${front_host}/target/${XP_FFI_HOST_TRIPLE}/release/libxp_ffi.a)
+add_custom_target(front_archive_build
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/front_host.py ${REPO_ROOT} ${front_host}
+  COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS
+    CARGO_TARGET_DIR=${front_host}/target ${XP_FFI_HOST_PROFILE} ${XP_FFI_CARGO} build
+    --manifest-path ${front_host}/rust/Cargo.toml -p xp-ffi --release --locked
+    --target ${XP_FFI_HOST_TRIPLE} --features "chapter-test,app-test,sd-font-catalog,display-uc8253,simple-band-compare"
+    ${XP_FFI_HOST_CARGO_ARGS}
+  BYPRODUCTS ${front_archive} VERBATIM)
+add_dependencies(FrontPixels front_archive_build xp_ffi_host_i18n)
+target_sources(FrontPixels PRIVATE $<TARGET_PROPERTY:xp_ffi_host,INTERFACE_SOURCES>)
+target_compile_definitions(FrontPixels PRIVATE XP_FBF_COMPARE=1 XP_FFI_HOST_FAULT_INJECTION)
+target_link_libraries(FrontPixels PRIVATE ${front_archive} TextBoardProfiles)
+add_test(NAME FrontPixels COMMAND FrontPixels)
+
 if(COMMAND xp_test_lanes)
   xp_test_lanes()
 endif()

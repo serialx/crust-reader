@@ -2,6 +2,9 @@
 #[path = "settings/ble.rs"]
 mod ble;
 #[cfg(not(test))]
+#[path = "settings/document.rs"]
+mod document;
+#[cfg(not(test))]
 #[path = "settings/folders.rs"]
 pub(crate) mod folders;
 #[cfg(not(test))]
@@ -276,6 +279,9 @@ pub(crate) fn transform(data: &mut [u8], key: &[u8; 6]) {
 unsafe extern "C" {
     fn xp_store_init(p: *mut c_void);
     fn xp_store_destroy(p: *mut c_void);
+    fn xp_store_acquire(store: *mut NativeStore);
+    fn xp_store_release(store: *mut NativeStore, ok: bool) -> bool;
+    fn xp_store_resize_text(output: *mut c_void, size: usize) -> *mut u8;
     fn xp_store_reserve(p: *mut c_void, n: usize) -> bool;
     fn xp_store_append(p: *mut c_void, data: *const u8, n: usize) -> bool;
     safe fn xp_store_mkdir();
@@ -461,9 +467,6 @@ impl Rows {
             f(self.ctx, event as u32, a, b, c);
         }
     }
-    unsafe fn load(&self, json: &JsonOps, path: &JsonPath, field: u32) {
-        self.set(usize::MAX, field, json.text(path));
-    }
     unsafe fn decode(&self, json: &JsonOps, path: &JsonPath, field: u32, max: usize) -> u32 {
         (self.decode)(self.ctx, field, json.text(path), max)
     }
@@ -543,6 +546,7 @@ pub unsafe extern "C" fn xp_store_rows_load(
     } else {
         8
     };
+    let load = |path: &JsonPath, field| rows.set(usize::MAX, field, json.text(path));
     rows.edit(RowEdit::Clear, 0);
     let size = json.num(&root, JsonQuery::ArraySize, 0) as usize;
     rows.edit(RowEdit::Reserve, size.min(limit));
@@ -553,7 +557,7 @@ pub unsafe extern "C" fn xp_store_rows_load(
         }
         rows.edit(RowEdit::ResetScratch, 0);
         let keys = fields(kind);
-        rows.load(json, &root.field(index, keys[0]), 0);
+        load(&root.field(index, keys[0]), 0);
         match kind {
             StoreKind::Recent => {
                 for (field, key) in keys.iter().enumerate().skip(1) {
@@ -561,15 +565,15 @@ pub unsafe extern "C" fn xp_store_rows_load(
                 }
             }
             StoreKind::Opds => {
-                rows.load(json, &root.field(index, keys[1]), 1);
-                rows.load(json, &root.field(index, keys[2]), 2);
+                load(&root.field(index, keys[1]), 1);
+                load(&root.field(index, keys[2]), 2);
                 password(rows, json, root, index, 3, usize::MAX, &mut resave);
                 let mut path = root.field(index, c"headers");
                 let headers = (json.num(&path, JsonQuery::ArraySize, 0) as usize).min(2);
                 for h in 0..headers {
                     path.subindex = h;
                     path.subfield = c"name".as_ptr();
-                    rows.load(json, &path, 4 + h as u32 * 2);
+                    load(&path, 4 + h as u32 * 2);
                     path.subfield = c"value_obf".as_ptr();
                     rows.decode(json, &path, 5 + h as u32 * 2, usize::MAX);
                 }
@@ -590,7 +594,7 @@ pub unsafe extern "C" fn xp_store_rows_load(
                 }
                 rows.decode(json, &root.field(index, keys[1]), 1, 2048);
                 rows.decode(json, &root.field(index, keys[2]), 2, 2048);
-                rows.load(json, &root.field(index, keys[3]), 3);
+                load(&root.field(index, keys[3]), 3);
             }
         }
         rows.edit(RowEdit::AppendScratch, 0);
@@ -733,8 +737,7 @@ pub unsafe extern "C" fn xp_store_state_save(state: *const State, json: *const J
 /// # Safety
 /// Path is terminated and data is a native String. The input and its model
 /// borrow this String until the caller closes the parsed document.
-#[no_mangle]
-pub unsafe extern "C" fn xp_store_read_document(
+unsafe fn read_document(
     path: *const core::ffi::c_char,
     data: *mut c_void,
     storage: *mut wire::Storage,
@@ -771,7 +774,7 @@ pub unsafe extern "C" fn xp_store_write_document(
 #[repr(C)]
 pub struct PersistOps {
     ctx: *mut c_void,
-    // Platform/third-party leaves: exists, read, parse, mkdir, serialize, write.
+    // The reader uses mkdir and write. The historical bookmark oracle uses all six.
     call: unsafe extern "C" fn(*mut c_void, u32) -> bool,
 }
 impl PersistOps {
@@ -822,70 +825,83 @@ pub extern "C" fn xp_store_password_action(
     }
 }
 
-/// # Safety
-/// Callbacks are synchronous; load returns (success | resave << 1) after releasing the lock.
-#[no_mangle]
-pub unsafe extern "C" fn xp_store_load(
-    ctx: *mut c_void,
-    load: unsafe extern "C" fn(*mut c_void) -> u32,
-    save: unsafe extern "C" fn(*mut c_void) -> bool,
-    failed_resave: unsafe extern "C" fn(*mut c_void),
-) -> bool {
-    let flags = load(ctx);
-    let ok = flags & 1 != 0;
-    if ok && flags & 2 != 0 && !save(ctx) {
-        failed_resave(ctx);
-    }
-    ok
+/// Opaque native record containing the existing mutex and migration flags.
+#[repr(C)]
+pub struct NativeStore {
+    _private: [u8; 0],
 }
 
 #[repr(C)]
-pub struct DecodeOps {
-    ctx: *mut c_void,
-    resize: unsafe extern "C" fn(*mut c_void, usize) -> *mut u8,
+pub struct Load {
+    input: core::mem::MaybeUninit<wire::Storage>,
+    text: core::mem::MaybeUninit<[usize; 8]>,
 }
+
 /// # Safety
-/// Encoded input is valid for len bytes; callbacks borrow their context synchronously.
-/// status: 0 success, 1 absent, 2 size query error, 3 oversized, 4 decode error.
+/// The native owner lends a fresh, stationary slot and a terminated path.
+/// On success it must finish once, on the same task, after reading the model.
+#[no_mangle]
+pub unsafe extern "C" fn xp_store_begin_load(
+    store: *mut NativeStore,
+    path: *const core::ffi::c_char,
+    slot: &mut Load,
+    model: *mut JsonOps,
+) -> bool {
+    xp_store_acquire(store);
+    let text = slot.text.as_mut_ptr().cast();
+    xp_store_init(text);
+    if read_document(path, text, slot.input.as_mut_ptr(), model) {
+        return true;
+    }
+    xp_store_destroy(text);
+    xp_store_release(store, false);
+    false
+}
+
+/// # Safety
+/// The model from a successful begin has expired. The store and slot are
+/// the original pair. A migration can save only after releasing the lock.
+#[no_mangle]
+pub unsafe extern "C" fn xp_store_finish_load(
+    store: *mut NativeStore,
+    slot: &mut Load,
+    ok: bool,
+    resave: &mut bool,
+) -> bool {
+    wire::xp_store_input_close(slot.input.as_mut_ptr());
+    xp_store_destroy(slot.text.as_mut_ptr().cast());
+    let requested = xp_store_release(store, ok);
+    *resave = ok && requested;
+    ok
+}
+
+#[path = "settings/codec.rs"]
+mod codec;
+
+/// # Safety
+/// The native owner lends a fresh std::string, a nullable C string and
+/// optional writable flags. No input or output pointer is retained.
 #[no_mangle]
 pub unsafe extern "C" fn xp_store_decode(
-    encoded: *const u8,
-    len: usize,
+    output: *mut c_void,
+    encoded: *const core::ffi::c_char,
     limit: usize,
-    ops: *const DecodeOps,
-    error: *mut i32,
-) -> u32 {
-    if encoded.is_null() || len == 0 {
-        return 1;
-    }
-    let ops = &*ops;
-    let mut size = 0;
-    *error = xp_store_decode_base64(ptr::null_mut(), 0, &mut size, encoded, len);
-    if *error != 0 && *error != -0x002a {
-        return 2;
-    }
-    if size > limit {
-        return 3;
-    }
-    let result = (ops.resize)(ops.ctx, size);
-    if size != 0 && result.is_null() {
-        return 5;
-    }
-    *error = xp_store_decode_base64(result, size, &mut size, encoded, len);
-    if *error != 0 {
-        (ops.resize)(ops.ctx, 0);
-        return 4;
-    }
-    let result = (ops.resize)(ops.ctx, size);
-    if size != 0 {
-        transform(
-            core::slice::from_raw_parts_mut(result, size),
-            &*xp_store_key().cast(),
-        );
+    ok: *mut bool,
+    too_long: *mut bool,
+) -> bool {
+    let bytes = if encoded.is_null() {
+        &[]
     } else {
-        xp_store_key();
+        core::ffi::CStr::from_ptr(encoded).to_bytes()
+    };
+    let decoded = codec::decode(bytes, limit, codec::Destination::Native(output));
+    if let Some(flag) = ok.as_mut() {
+        *flag = decoded.is_ok();
     }
-    0
+    if let Some(flag) = too_long.as_mut() {
+        *flag = decoded == Err(codec::Error::TooLong);
+    }
+    decoded.is_ok()
 }
 
 pub(crate) unsafe fn cbytes(data: *const u8) -> Bytes {

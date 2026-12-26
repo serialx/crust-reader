@@ -10,21 +10,7 @@ pub(crate) const LIMIT: usize = 10;
 const PATH: &core::ffi::CStr = c"/.crosspoint/recent.json";
 #[path = "recent_io.rs"]
 mod io;
-use io::Document;
-fn bytes(s: &[u8]) -> Bytes {
-    Bytes {
-        data: s.as_ptr(),
-        len: s.len(),
-    }
-}
-// ABI inputs are borrowed for the call. Empty spans may be null.
-unsafe fn slice<'a>(b: Bytes) -> &'a [u8] {
-    if b.len == 0 {
-        &[]
-    } else {
-        core::slice::from_raw_parts(b.data, b.len)
-    }
-}
+use document::{bytes, slice};
 
 // Pack four NUL-terminated fields in one allocation. Offsets preserve embedded
 // NULs in byte identities and remain valid as rows move.
@@ -116,21 +102,16 @@ unsafe fn emit(json: &JsonOps, rows: &[Row]) {
 }
 #[inline(never)]
 fn save(rows: &[Row]) -> bool {
-    Document::with(|doc| {
+    document::with(|doc| {
+        let mut storage = MaybeUninit::uninit();
+        let mut ops = MaybeUninit::uninit();
         // SAFETY: The String remains live and stationary while the wire codec borrows it.
         unsafe {
-            let mut storage = MaybeUninit::uninit();
-            let mut ops = MaybeUninit::uninit();
-            wire::xp_store_output(
-                storage.as_mut_ptr(),
-                doc.raw(),
-                io::xp_recent_append,
-                ops.as_mut_ptr(),
-            );
+            wire::xp_store_output(storage.as_mut_ptr(), doc, xp_store_append, ops.as_mut_ptr());
             let json = ops.assume_init_ref();
             emit(json, rows);
-            doc.mkdir();
-            if wire::xp_store_output_finish(json) && doc.write() {
+            xp_store_mkdir();
+            if wire::xp_store_output_finish(json) && xp_store_write(PATH.as_ptr(), doc) {
                 return true;
             }
             io::error(c"PERSIST", c"Failed to write /.crosspoint/recent.json", &[]);
@@ -138,47 +119,47 @@ fn save(rows: &[Row]) -> bool {
         }
     })
 }
+fn empty_file() -> bool {
+    io::error(
+        c"PERSIST",
+        c"Failed to read /.crosspoint/recent.json (empty)",
+        &[],
+    );
+    false
+}
+fn parse_error(error: u32) -> bool {
+    let names = [
+        b"Ok".as_slice(),
+        b"EmptyInput",
+        b"IncompleteInput",
+        b"InvalidInput",
+        b"NoMemory",
+        b"TooDeep",
+    ];
+    io::error(
+        c"PERSIST",
+        c"JSON parse error in /.crosspoint/recent.json: ",
+        names.get(error as usize).copied().unwrap_or_default(),
+    );
+    false
+}
 #[no_mangle]
 pub extern "C" fn xp_recent_load() -> bool {
     with_rows(|rows| {
-        Document::with(|doc| {
+        document::with(|doc| {
             if !io::exists(PATH) {
                 return false;
             }
-            let raw = doc.read();
-            if raw.len == 0 {
-                io::error(
-                    c"PERSIST",
-                    c"Failed to read /.crosspoint/recent.json (empty)",
-                    &[],
-                );
-                return false;
-            }
-            // SAFETY: The live document pins raw until close. Both slots are writable.
             let mut storage = MaybeUninit::uninit();
             let mut ops = MaybeUninit::uninit();
-            let error = unsafe {
-                wire::xp_store_input(storage.as_mut_ptr(), PATH.as_ptr(), raw, ops.as_mut_ptr())
-            };
-            if error != 0 {
-                let names = [
-                    b"Ok".as_slice(),
-                    b"EmptyInput",
-                    b"IncompleteInput",
-                    b"InvalidInput",
-                    b"NoMemory",
-                    b"TooDeep",
-                ];
-                io::error(
-                    c"PERSIST",
-                    c"JSON parse error in /.crosspoint/recent.json: ",
-                    names.get(error as usize).copied().unwrap_or_default(),
-                );
-                return false;
-            }
-            // SAFETY: A successful input initialized both slots. Parse copies
-            // the fields before the single close invalidates their views.
+            // SAFETY: doc pins the String through close. Only a successful input
+            // initializes both slots. Parse copies the views before the single close.
             let next = unsafe {
+                match document::input(PATH, doc, &mut storage, &mut ops) {
+                    Err(document::ReadError::Empty) => return empty_file(),
+                    Err(document::ReadError::Parse(error)) => return parse_error(error),
+                    Ok(()) => {}
+                }
                 let next = parse(ops.assume_init_ref());
                 wire::xp_store_input_close(storage.as_mut_ptr());
                 next

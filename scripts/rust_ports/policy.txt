@@ -213,6 +213,8 @@ import xp_settings_plugins_begin # Native directory services for one plugin scan
 callback xp_settings_plugins_begin # Writes a native plugin scan descriptor. No Rust function is passed in.
 import xp_settings_plugins_end # Close the folders and free the names of a plugin scan. No callbacks.
 import XP_SOURCE_COVER # Lend display band status, HAL files, GIF lock and limit, JPEGDEC, PNG scratch, image I/O and diagnostics. No Rust targets.
+import xp_store_acquire # Lock the native store and clear its pending migration. No Rust callback.
+import xp_store_release # Release the native store and return the migration flag. No Rust callback.
 import xp_store_append # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_store_decode_base64 # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_store_destroy # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
@@ -223,13 +225,11 @@ import xp_store_key # Shared String buffer, HAL files, eFuse, mbedTLS and diagno
 import xp_store_log # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_store_mkdir # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_store_read # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
+import xp_store_resize_text # Resize a borrowed native row string. No Rust callback or retained span.
 import xp_store_reserve # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
 import xp_store_write # Shared String buffer, HAL files, eFuse, mbedTLS and diagnostics. No Rust callback.
-import xp_wifi_exists # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
 import xp_wifi_lock # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
 import xp_wifi_log # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
-import xp_wifi_read # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
-import xp_wifi_write # Wi-Fi mutex, HAL file access and diagnostics. No Rust callback.
 import XP_WIFI_MUTEX # Allocate and release a private static FreeRTOS mutex for the reader Wi-Fi owner. No Rust callbacks.
 import xp_event_now # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_table # Synchronous plugin HAL or SDK leaf. No Rust target.
@@ -1087,13 +1087,6 @@ owned xp_native_list_status xp_hal_clock_format clock # Format the visible heade
 owned xp_native_list_status xp_hal_clock_read clock # Capture the visible header clock.
 owned xp_native_list_status xp_hal_power_battery power # Capture the visible header battery value.
 import xp_recent_mutex # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
-import xp_recent_exists # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
-import xp_recent_init # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
-import xp_recent_destroy # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
-import xp_recent_read # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
-import xp_recent_append # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
-import xp_recent_mkdir # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
-import xp_recent_write # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
 import xp_recent_error # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
 import xp_recent_loaded # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.
 import xp_recent_oom # Synchronous recent-store mutex, Arduino String, storage or logging leaf. No retained borrow.

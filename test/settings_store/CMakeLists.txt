@@ -1,4 +1,5 @@
-add_executable(StoreLoadTest StoreLoadTest.cpp)
+add_executable(StoreLoadTest StoreLoadTest.cpp ../../lib/Serialization/PersistableStore.cpp)
+target_include_directories(StoreLoadTest BEFORE PRIVATE stubs ../../lib/Serialization)
 target_link_libraries(StoreLoadTest PRIVATE crosspoint_test_common GTest::gtest_main)
 gtest_discover_tests(StoreLoadTest)
 

@@ -1,5 +1,4 @@
 #include <BufferedFile.h>
-#include <CredentialIntegrity.h>
 #include <ObfuscationUtils.h>
 #include <Serialization.h>
 
@@ -9,6 +8,7 @@
 #include <string_view>
 #include <tuple>
 
+#include "../credential_integrity/CredentialIntegrity.h"
 #include "../support/RecentOracle.h"
 #include "../support/StoreWire.h"
 #include "CrossPointSettings.h"

@@ -156,17 +156,23 @@ typedef struct {
   void* ctx;
   bool (*call)(void*, uint32_t);
 } XpStorePersistOps;
-bool xp_store_read_document(const char*, void*, XpStoreInputStorage*, XpStoreJsonOps*);
+// Opaque, stationary storage for the input and its backing Arduino String.
+typedef struct {
+  XpStoreInputStorage input;
+  uintptr_t text[8];
+} XpStoreLoad;
+#ifdef __cplusplus
+class PersistableStoreBase;
+#else
+typedef struct PersistableStoreBase PersistableStoreBase;
+#endif
+bool xp_store_begin_load(PersistableStoreBase*, const char*, XpStoreLoad*, XpStoreJsonOps*);
+bool xp_store_finish_load(PersistableStoreBase*, XpStoreLoad*, bool, bool*);
 bool xp_store_write_document(const char*, void*, const XpStoreJsonOps*);
 uint32_t xp_store_document(const XpStorePersistOps*, bool);
 uint32_t xp_store_password_action(bool, bool, size_t, size_t);
-bool xp_store_load(void*, uint32_t (*)(void*), bool (*)(void*), void (*)(void*));
-typedef struct {
-  void* ctx;
-  uint8_t* (*resize)(void*, size_t);
-} XpStoreDecodeOps;
 bool xp_store_encode(void*, XpStoreBytes);
-uint32_t xp_store_decode(const uint8_t*, size_t, size_t, const XpStoreDecodeOps*, int32_t*);
+bool xp_store_decode(void*, const char*, size_t, bool*, bool*);
 // The sink and the file are borrowed between begin and end, under storeMutex.
 typedef struct {
   void (*begin)(void*, XpStoreSink*, XpStorePersistOps*);

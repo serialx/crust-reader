@@ -75,8 +75,18 @@ bool PersistableStoreBase::writeDocToFile(const char* path, store_bridge::Output
   return false;
 }
 
-bool PersistableStoreBase::readDocFromFile(const char* path, String& bytes, store_bridge::Input& doc) {
-  return xp_store_read_document(path, &bytes, &doc.storage, &doc.ops);
+// The mutex and bitfields occupy native storage until the record moves.
+extern "C" void xp_store_acquire(PersistableStoreBase* store) {
+  store->storeMutex.lock();
+  store->resaveRequested = false;
+}
+
+extern "C" bool xp_store_release(PersistableStoreBase* store, bool ok) {
+  if (ok) store->writeBlocked = false;
+  const bool requested = store->resaveRequested;
+  store->resaveRequested = false;
+  store->storeMutex.unlock();
+  return requested;
 }
 
 std::string PersistableStoreBase::extractPassword(const XpStoreJsonOps& doc, bool& needsResave) {

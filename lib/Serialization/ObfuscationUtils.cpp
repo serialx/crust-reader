@@ -1,12 +1,10 @@
 #include "ObfuscationUtils.h"
 
-#include <Logging.h>
 #include <esp_mac.h>
 #include <mbedtls/base64.h>
 #include <xp_settings.h>
 
 #include <array>
-#include <cstring>
 #include <limits>
 
 extern "C" {
@@ -31,6 +29,11 @@ int xp_store_encode_base64(uint8_t* dst, size_t cap, size_t* n, const uint8_t* s
 int xp_store_decode_base64(uint8_t* dst, size_t cap, size_t* n, const uint8_t* src, size_t len) {
   return mbedtls_base64_decode(dst, cap, n, src, len);
 }
+// Keep native row strings in their original allocation domain.
+uint8_t* xp_store_resize_text(std::string* value, size_t size) {
+  value->resize(size);
+  return reinterpret_cast<uint8_t*>(value->data());
+}
 bool xp_store_reserve(String* dst, size_t size) { return dst->reserve(size); }
 bool xp_store_append(String* dst, const uint8_t* data, size_t size) {
   return dst->concat(reinterpret_cast<const char*>(data), size) != 0;
@@ -50,19 +53,7 @@ std::string deobfuscateFromBase64(const char* encoded, bool* ok) {
 
 std::string deobfuscateFromBase64(const char* encoded, const size_t maxDecodedLength, bool* ok, bool* tooLong) {
   std::string result;
-  const XpStoreDecodeOps ops{&result, [](void* ctx, size_t size) {
-                               auto& value = *static_cast<std::string*>(ctx);
-                               value.resize(size);
-                               return reinterpret_cast<uint8_t*>(value.data());
-                             }};
-  int32_t error = 0;
-  const auto status = xp_store_decode(reinterpret_cast<const uint8_t*>(encoded), encoded ? strlen(encoded) : 0,
-                                      maxDecodedLength, &ops, &error);
-  if (ok) *ok = status == 0;
-  if (tooLong) *tooLong = status == 3;
-  if (status == 2) LOG_ERR("OBF", "Base64 decode size query failed (ret=%d)", static_cast<int>(error));
-  if (status == 4) LOG_ERR("OBF", "Base64 decode failed (ret=%d)", static_cast<int>(error));
-  if (status != 0) return {};
+  if (!xp_store_decode(&result, encoded, maxDecodedLength, ok, tooLong)) return {};
   return result;
 }
 

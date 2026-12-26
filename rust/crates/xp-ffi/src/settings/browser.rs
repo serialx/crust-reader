@@ -33,8 +33,6 @@ const DEVICE: &CStr = c"/.crosspoint/lcp_device.json";
 #[repr(u32)]
 enum Log {
     WriteFailed = 0,
-    DecodeQuery = 1,
-    DecodeFailed = 2,
 }
 
 // One String for a document, constructed in this block for one operation.
@@ -99,39 +97,15 @@ unsafe fn put_encoded(json: &JsonOps, path: &JsonPath, plain: &[u8], scratch: &m
     (json.put)(json.ctx, path, JsonWrite::String as u32, 0, value)
 }
 
-// obfuscation::deobfuscateFromBase64(text, limit): strlen input, the
-// device key and the existing mbedTLS decoder.
+// The identity owner distinguishes an allocation refusal from invalid input.
 unsafe fn decode(encoded: &[u8], limit: usize) -> Option<Vec<u8>> {
-    unsafe extern "C" fn resize(p: *mut c_void, n: usize) -> *mut u8 {
-        let v = &mut *p.cast::<Vec<u8>>();
-        if n > v.len() && v.try_reserve_exact(n - v.len()).is_err() {
-            return ptr::null_mut();
-        }
-        v.resize(n, 0);
-        v.as_mut_ptr()
-    }
-    let input = encoded.split(|&c| c == 0).next().unwrap_or_default();
     let mut out = Vec::new();
-    let ops = DecodeOps {
-        ctx: ptr::from_mut(&mut out).cast(),
-        resize,
-    };
-    let mut error = 0;
-    let status = if input.is_empty() {
-        1
-    } else {
-        xp_store_decode(input.as_ptr(), input.len(), limit, &ops, &mut error)
-    };
-    if status == 2 {
-        xp_store_log(Log::DecodeQuery as u32, ptr::null(), error);
+    match codec::decode(encoded, limit, codec::Destination::Identity(&mut out)) {
+        Ok(()) => {}
+        Err(codec::Error::Memory) => return None,
+        Err(_) => out.clear(),
     }
-    if status == 4 {
-        xp_store_log(Log::DecodeFailed as u32, ptr::null(), error);
-    }
-    if status != 0 {
-        out.clear();
-    }
-    (status != 5).then_some(out)
+    Some(out)
 }
 
 // ---- OPDS tokens -------------------------------------------------------
@@ -351,7 +325,7 @@ impl Device {
         Text::with(|p| unsafe {
             let mut storage = MaybeUninit::uninit();
             let mut ops = MaybeUninit::uninit();
-            if !xp_store_read_document(DEVICE.as_ptr(), p, storage.as_mut_ptr(), ops.as_mut_ptr()) {
+            if !read_document(DEVICE.as_ptr(), p, storage.as_mut_ptr(), ops.as_mut_ptr()) {
                 return false;
             }
             let json = ops.assume_init_ref();

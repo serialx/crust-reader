@@ -2,6 +2,23 @@
 //! Coordinates include the oriented bezel insets supplied by the renderer.
 use crate::scene::Rect;
 
+#[path = "header/passive.rs"]
+pub mod passive;
+pub const BOLT: [u8; 8] = [0x18, 0x30, 0x60, 0xf8, 0x30, 0x60, 0xc0, 0x80];
+
+pub fn percent_label(buf: &mut [u8; 7], mut percent: u16) -> &[u8] {
+    buf[5] = b'%';
+    let mut i = 5;
+    loop {
+        i -= 1;
+        buf[i] = b'0' + (percent % 10) as u8;
+        percent /= 10;
+        if percent == 0 {
+            return &buf[i..6];
+        }
+    }
+}
+
 pub const CATALOG_TITLE_BYTES: usize = 80;
 const BUTTON: i16 = 48;
 const STRIP: i16 = 20;

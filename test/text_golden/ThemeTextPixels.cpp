@@ -26,6 +26,7 @@ void textGoldenScaled(int, uint32_t, int, int, EpdFontFamily::Style) {}
 constexpr int cornerRadius = 6, hPaddingInSelection = 8, kBottomRadius = 15, kGuideFontId = SMALL_FONT_ID;
 #include "theme_footers.inc"
 #include "CaptionPixels.inc"
+#include "PassivePixels.inc"
 
 static bool measureWrappedHeader = false;
 void testWrappedHeader(const fui::DrawTarget& target) {
@@ -148,6 +149,11 @@ int profileFontPixels(const char* profile, const char* backend, const char* path
 
 #include "HeaderFamily.inc"
 int main(int argc, char** argv) {
+  if (argc == 2 && !strcmp(argv[1], "passive")) {
+    passivePanel(792, 528);
+    passivePanel(800, 480);
+    return 0;
+  }
   if (argc == 3 && !strcmp(argv[1], "header-family")) {
     static int chosen;
     chosen = std::atoi(argv[2]);

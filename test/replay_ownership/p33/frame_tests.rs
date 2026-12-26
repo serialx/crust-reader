@@ -320,9 +320,11 @@ const RICH: &[Command] = &[
     command(Kind::Bitmap, 906),
     command(Kind::Bitmap, 907),
 ];
-const RICH_LEAVES: [&str; 7] = [
+const RICH_LEAVES: [&str; 9] = [
     "text1 Row",
-    "header Red RAM cut0 flags3 77%",
+    "header 77%",
+    "text0 RAM",
+    "text0 Red",
     "text3 Hint",
     "footer Rear,,Up,Down mapped1",
     "image32 mode2 flags1 [0, 0, 528, 792] turn2 flash",

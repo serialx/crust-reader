@@ -1,0 +1,234 @@
+//! Passive Home and list headers. The SDK line and ink metrics are frozen before clipping.
+#![forbid(unsafe_code)]
+
+use super::{CompactInk, Metrics};
+use crate::{
+    network::wifi_resources::{text, SmallZ},
+    scene::{Command, Kind, Rect},
+    theme::Theme,
+};
+
+/// Only the dimensions of the measured labels cross the renderer boundary.
+#[repr(C)]
+#[derive(Default)]
+pub struct Measured {
+    pub rect: Rect,
+    pub title_font: i32,
+    pub label_font: i32,
+    pub generation: u32,
+    pub left: i16,
+    pub right: i16,
+    pub corner: i16,
+    pub offset: i16,
+    pub drop: i16,
+    pub line: i16,
+    pub title_ink: Rect,
+    pub clock_ink: Rect,
+    pub percent_ink: Rect,
+    pub trailing_width: i16,
+    pub label_line: i16,
+    pub show_percent: bool,
+    pub touch: bool,
+}
+
+pub struct Content {
+    pub theme: Theme,
+    pub title: bool,
+    pub trailing: bool,
+    pub back: bool,
+    pub search: bool,
+    pub clock: bool,
+}
+
+/// The recorder owns this scratch. Empty rectangles need no paint.
+#[derive(Default)]
+pub struct Layout {
+    pub panel: Command,
+    pub rule: Command,
+    pub back: Rect,
+    pub search: Rect,
+    pub trailing: Command,
+    pub title: Command,
+    pub level: Command,
+    pub clock: Command,
+    x: i16,
+    y: i16,
+}
+
+fn shape(rect: Rect, white: bool, stroke: bool) -> Command {
+    Command {
+        rect,
+        kind: if stroke { Kind::Stroke } else { Kind::Fill } as u8,
+        width: u8::from(stroke),
+        corners: 15,
+        paint: u8::from(white),
+        ..Default::default()
+    }
+}
+
+fn rect(x: i16, y: i16, w: i16, h: i16) -> Rect {
+    Rect { x, y, w, h }
+}
+
+impl Measured {
+    #[inline(never)]
+    pub fn prepare(&self, c: &Content, out: &mut Layout) {
+        let t = c.theme;
+        let metrics = Metrics {
+            left: self.left,
+            right: self.right,
+            corner: self.corner,
+            offset: self.offset,
+            top: t.top_padding(),
+            height: t.header_height(),
+            content_strip: t.battery_bar_height(),
+            padding: t.header_side_padding(),
+            align: t.header_title_align() as u8,
+        };
+        let band = metrics.band(self.rect, self.drop);
+        let r = band.rect;
+        let panel = rect(self.rect.x, r.y, self.rect.w, r.h);
+        out.panel = shape(panel, true, false);
+        let rule = t.header_underline_size();
+        if c.title && rule > 0 {
+            out.rule = shape(rect(panel.x, r.y + r.h - rule, panel.w, rule), false, false);
+        }
+
+        let compact = (band.compact && c.clock).then_some(CompactInk {
+            clock_height: self.clock_ink.h,
+            title_top: self.title_ink.y,
+            title_height: self.title_ink.h,
+        });
+        let back = c.back && c.title && self.touch;
+        let battery = 18
+            + if self.show_percent {
+                self.percent_ink.w + 4
+            } else {
+                0
+            };
+        let mut title = band.title(self.line, battery, back, compact);
+        let search = if c.search {
+            band.actions(&mut title, false).primary
+        } else {
+            Rect::default()
+        };
+        if back {
+            out.back = band.back();
+        }
+        out.search = search;
+        let label = |rect, align| Command {
+            rect,
+            font: self.label_font,
+            max_lines: 1,
+            align,
+            ..Default::default()
+        };
+        if c.title {
+            if c.trailing {
+                let bounds =
+                    band.right_label(&mut title, self.line, self.trailing_width, self.label_line);
+                out.trailing = label(bounds, 0);
+            }
+            out.title = Command {
+                kind: Kind::TextHandle as u8,
+                style: 1,
+                font: self.title_font,
+                ..label(title, t.header_title_align() as u8)
+            };
+        }
+
+        let x = r.x + r.w - band.edge;
+        let y = r.y + 4;
+        out.x = x;
+        out.y = y;
+        let status = |x, top, height, ink: Rect| {
+            rect(
+                x,
+                top + (height - ink.h) / 2 - ink.y,
+                ink.w,
+                self.label_line,
+            )
+        };
+        if self.show_percent {
+            out.level = label(status(x - battery, y, 12, self.percent_ink), 2);
+        }
+        if self.clock_ink.w > 0 {
+            out.clock = label(status(r.x + band.edge, r.y, 20, self.clock_ink), 0);
+        }
+    }
+}
+
+impl Layout {
+    #[inline(never)]
+    pub fn battery(&self, percent: u16, charging: bool, mut emit: impl FnMut(Command)) {
+        let (x, y) = (self.x, self.y);
+        emit(shape(rect(x - 18, y, 16, 12), false, true));
+        emit(shape(rect(x - 2, y + 3, 2, 6), false, false));
+        let fill = (percent.min(100) * 12 / 100) as i16;
+        let fill = if charging { fill.max(10) } else { fill };
+        if fill > 0 {
+            emit(shape(rect(x - 16, y + 2, fill, 8), false, false));
+        }
+        if charging {
+            for (row, bits) in super::BOLT.into_iter().enumerate() {
+                for col in 0..5 {
+                    if bits & (128 >> col) != 0 {
+                        emit(shape(
+                            rect(x - 13 + col, y + 2 + row as i16, 1, 1),
+                            true,
+                            false,
+                        ));
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Reuse only a saved nonempty prefix of this title in the same font generation.
+#[inline(never)]
+pub fn home_title<'a>(
+    line: &'a mut SmallZ,
+    cut: &mut Command,
+    cmd: &Command,
+    generation: u32,
+    title: &'a [u8],
+    width: impl FnMut(&[u8]) -> i32,
+) -> Option<&'a [u8]> {
+    let n = usize::from(cut.text_len);
+    cut.max_lines = 0;
+    cut.align = 0;
+    cut.resource = 0;
+    cut.text_len = 0;
+    let limit = cmd.rect.w as u16;
+    let ellipsis = "…".as_bytes();
+    if n != 0
+        && n < title.len()
+        && cut.text_start == limit
+        && cut.font == cmd.font
+        && cut.style == cmd.style
+        && cut.generation == generation
+    {
+        line.try_reserve(n + 3).ok()?;
+        line.write_joined(&[&title[..n], ellipsis]).ok()?;
+        cut.text_len = n as u16;
+    } else {
+        line.try_reserve(title.len().checked_add(3)?).ok()?;
+        text::truncate(line, title, limit.into(), width).ok()?;
+        let bytes = line.as_bytes();
+        if let Some(prefix) = bytes.strip_suffix(ellipsis) {
+            if !prefix.is_empty()
+                && bytes.len() <= u16::MAX as usize
+                && prefix.len() < title.len()
+                && title.starts_with(prefix)
+                && bytes != title
+            {
+                cut.font = cmd.font;
+                cut.style = cmd.style;
+                cut.text_start = limit;
+                cut.text_len = prefix.len() as u16;
+            }
+        }
+    }
+    Some(line.as_bytes())
+}

@@ -215,28 +215,12 @@ fn battery(surface: &mut Surface<'_>, x: i32, y: i32, percent: u16, charging: bo
     surface.fill(x + 2, y + 2, if charging { w.max(10) } else { w }, 8, true);
     if charging {
         // The SDK centers this 5x8 white bolt in the 12x8 cavity.
-        for (row, bits) in [0x18, 0x30, 0x60, 0xf8, 0x30, 0x60, 0xc0, 0x80]
-            .into_iter()
-            .enumerate()
-        {
+        for (row, bits) in xp_ui::header::BOLT.into_iter().enumerate() {
             for i in 0..5 {
                 if bits & (128 >> i) != 0 {
                     surface.pixel(x + 5 + i, y + 2 + row as i32, false);
                 }
             }
-        }
-    }
-}
-
-fn percent_label(buf: &mut [u8; 7], mut percent: u16) -> &[u8] {
-    buf[5] = b'%';
-    let mut i = 5;
-    loop {
-        i -= 1;
-        buf[i] = b'0' + (percent % 10) as u8;
-        percent /= 10;
-        if percent == 0 {
-            return &buf[i..6];
         }
     }
 }
@@ -274,7 +258,7 @@ unsafe fn compose(
     let clock = clock.split(|b| *b == 0).next().unwrap();
     let mut buf = [0; 7];
     let level = if f.show_percent {
-        percent_label(&mut buf, percent)
+        xp_ui::header::percent_label(&mut buf, percent)
     } else {
         &[]
     };

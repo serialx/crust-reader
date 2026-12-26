@@ -63,7 +63,9 @@ output.with_name("release_simple.inc").write_text(release)
 screen_header = (recorder / "ScreenHeaderBands.cpp").read_text()
 output.with_name("screen_header.inc").write_text(screen_header[screen_header.index("const HeaderSample& ListBandPresentation::headerSample("):screen_header.rindex("#endif")])
 leaves = (components / "ListLeaves.cpp").read_text()
-output.with_name("list_leaves.inc").write_text(leaves[leaves.index("namespace {"):leaves.rindex("#endif")])
+physical = leaves[leaves.index("struct HeaderMeasures"):leaves.index("// The render lock")]
+output.with_name("passive_metrics.inc").write_text(physical)
+output.with_name("list_leaves.inc").write_text(Path(__file__).with_name("ListLeaves.inc").read_text())
 owner = owner.replace("makeUniqueNoThrow<RustScreenPresentation>(renderer,", "makeUniqueNoThrow<RustScreenPresentation>(*fixtureRenderer,")
 for sig in ("void* xp_native_simple_screen", "void xp_native_simple_chrome", "void xp_native_simple_release",
             "uint8_t xp_native_simple_next_band"):

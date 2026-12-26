@@ -89,34 +89,23 @@ pub(super) unsafe fn terminated<'a>(text: *const u8) -> &'a [u8] {
     core::ffi::CStr::from_ptr(text.cast()).to_bytes()
 }
 
-/// ListHeader in ListLeaves.cpp.
-#[repr(C)]
-struct HeaderRequest {
-    title: *const u8,
-    trailing: *const u8,
-    cut: *mut Command,
-    sample: *mut HeaderSample,
-    rect: Rect,
-    clip: Rect,
-    flags: u8,
-}
-#[cfg(target_pointer_width = "32")]
-const _: () = assert!(
-    core::mem::size_of::<HeaderRequest>() == 36 && core::mem::size_of::<HeaderSample>() == 14
-);
 /// UI_10_FONT_ID in BuiltinFontIds.h.
 const LINE_FONT: i32 = 1322569422;
-const BACK: u8 = 1;
-const THEME_RECT: u8 = 2;
-const SEARCH: u8 = 4;
-const SAMPLE: u8 = 8;
-
 type Scope = MaybeUninit<[usize; 8]>;
 extern "C" {
     fn xp_native_list_scope_begin(storage: *mut Scope, plan: *mut c_void, clip: *const Rect);
     fn xp_native_list_scope_end(storage: *mut Scope);
     fn xp_native_list_status(out: *mut HeaderSample);
-    fn xp_native_list_header(request: *const HeaderRequest) -> bool;
+    fn xp_native_header_measure(
+        out: &mut xp_ui::header::passive::Measured,
+        title: *const u8,
+        trailing: *const u8,
+        percent: *const u8,
+        clock: *const u8,
+        theme_rect: bool,
+        clip: Rect,
+    );
+    fn xp_native_header_actions(back: Rect, search: Rect);
     fn xp_native_list_style(width: &mut i16) -> u8;
     /// Put the labels back, confirm, previous and next into the order of the buttons.
     /// All are terminated texts.
@@ -239,26 +228,107 @@ unsafe fn header(
     h: &Header,
     sample: &mut Option<HeaderSample>,
 ) -> bool {
-    let first = sample.is_none();
-    let mut status = sample.unwrap_or_default();
-    let flag = |set: bool, bit: u8| if set { bit } else { 0 };
-    let request = HeaderRequest {
-        title: h.title,
-        trailing: h.trailing,
-        cut: h.cut,
-        sample: &mut status,
-        rect: command.rect,
-        clip,
-        flags: flag(h.back, BACK)
-            | flag(h.theme_rect, THEME_RECT)
-            | flag(h.search, SEARCH)
-            | flag(first, SAMPLE),
-    };
-    let drawn = scoped(plan, None, || xp_native_list_header(&request));
-    if drawn && first {
-        *sample = Some(status);
+    use xp_ui::header::passive::{home_title, Content, Layout, Measured};
+    use xp_ui::network::wifi_resources::SmallZ;
+    struct Frame {
+        facts: Measured,
+        layout: Layout,
+        sample: HeaderSample,
+        buf: [u8; 7],
+        fitted: SmallZ,
     }
-    drawn
+    const { assert!(core::mem::size_of::<Frame>() <= 1232) };
+    let mut screen_width = 0;
+    let kind = xp_native_list_style(&mut screen_width);
+    if h.title.is_null() && kind == 3 {
+        sample.get_or_insert_default();
+        return true;
+    }
+    let Some(app) = crate::app::app() else {
+        return false;
+    };
+    // SAFETY: Geometry, sample and label storage contain only integers and booleans.
+    // Initialize the fallible text owner in place before borrowing the frame.
+    let Some(mut frame) = crate::app::stable_owner::allocate(|p: *mut Frame| {
+        p.write_bytes(0, 1);
+        ptr::addr_of_mut!((*p).fitted).write(SmallZ::new());
+    }) else {
+        return false;
+    };
+    let Frame {
+        facts,
+        layout,
+        sample: reading,
+        buf,
+        fitted,
+    } = &mut *frame;
+    facts.rect = command.rect;
+    *reading = status(sample);
+    let level = xp_ui::header::percent_label(buf, reading.percentage);
+    let clock = reading.clock.split(|&c| c == 0).next().unwrap_or_default();
+    scoped(plan, None, || {
+        xp_native_header_measure(
+            facts,
+            h.title,
+            h.trailing,
+            level.as_ptr(),
+            reading.clock.as_ptr(),
+            h.theme_rect,
+            clip,
+        );
+        facts.prepare(
+            &Content {
+                theme: xp_ui::theme::Theme::installed(kind),
+                title: !h.title.is_null(),
+                trailing: !h.trailing.is_null(),
+                clock: !clock.is_empty(),
+                back: h.back,
+                search: h.search,
+            },
+            layout,
+        );
+        let mut title = if h.title.is_null() {
+            &[][..]
+        } else {
+            terminated(h.title)
+        };
+        let c = &mut layout.title;
+        if c.rect.w > 0 && c.rect.h > 0 && !h.cut.is_null() {
+            let Some(line) = home_title(fitted, &mut *h.cut, c, facts.generation, title, |s| {
+                app.resources
+                    .text_width(abi::Text::from_terminated(s), c.font, c.style)
+            }) else {
+                return false;
+            };
+            c.kind = xp_ui::scene::Kind::Text as u8;
+            title = line;
+        }
+        crate::app::scene::shape(&layout.panel);
+        if layout.rule.rect.h > 0 {
+            crate::app::scene::shape(&layout.rule)
+        }
+        xp_native_header_actions(layout.back, layout.search);
+        if layout.trailing.rect.w > 0 && layout.trailing.rect.h > 0 {
+            text_paint::paint(
+                &layout.trailing,
+                clip,
+                abi::Text::from_bytes(terminated(h.trailing)),
+            );
+        }
+        if c.rect.w > 0 && c.rect.h > 0 {
+            text_paint::paint(c, clip, abi::Text::from_bytes(title));
+        }
+        layout.battery(reading.percentage, reading.charging != 0, |cmd| {
+            crate::app::scene::shape(&cmd)
+        });
+        if layout.level.rect.w > 0 {
+            text_paint::paint(&layout.level, clip, abi::Text::from_bytes(level))
+        }
+        if layout.clock.rect.w > 0 {
+            text_paint::paint(&layout.clock, clip, abi::Text::from_bytes(clock))
+        }
+        true
+    })
 }
 
 #[inline(never)]

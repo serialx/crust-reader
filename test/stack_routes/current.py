@@ -971,7 +971,7 @@ def rust_leaf(group, kind, one, bind):
     bind(list_frame.SCENE, resource, "rust/crates/xp-ffi/src/ui_plan.rs, Recorder.resource")
     path = [*list_frame.RECORDING, resource, LEAVES + "draw", LEAVES + kind]
     if kind == "header":
-        return path + [list_frame.HEADER[-1], one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]
+        return path + [list_frame.HEADER[-1]]
     if kind == "footer":
         canvas = "<xp_ffi::app::hints::Canvas>::"
         return path + ["xp_ffi::app::hints::paint_ordered", "xp_ffi::app::hints::compose", canvas + "groups",
@@ -1107,10 +1107,9 @@ def rebind_screen(chain, label, one, bind, blocks, proof, keys):
     if label == "rust-keyboardentry-header" and keys:
         # The Rust list records the header before the keys. Keep the token suffix.
         i = chain.index("xp_ffi::app::scene::paint")
-        assert "xp_keyboard_chrome" in chain[i:] and one("BaseTheme::drawHeader(") in chain[i:]
+        assert "xp_keyboard_chrome" in chain[i:] and any(n.startswith("BaseTheme::drawHeader(") for n in chain[i:])
         j = next(j for j, n in enumerate(chain) if n.startswith("refreshSharedUiThemeTokens("))
-        chain[i:j] = [*keys[:-1], list_frame.DRAW, *list_frame.HEADER,
-                      one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]
+        chain[i:j] = [*keys[:-1], list_frame.DRAW, *list_frame.HEADER]
         return
     if label.startswith("native-settingsui-") and "SettingsUiActivity::loop()" not in blocks:
         rebound = settings_section.rebind(chain, label, one, bind, blocks)

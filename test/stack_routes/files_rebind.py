@@ -38,7 +38,7 @@ def rebind_leaf(chain, i, path, one, bind, hints):
             chain[i:chain.index(width)+1] = [*path, fit + "wrap", fit + "truncate", fit + "measure", run + "width_styled"]
     else:
         j = next(j for j, n in enumerate(chain) if n.startswith("refreshSharedUiThemeTokens("))
-        chain[i:j] = [*path, list_frame.DRAW, *list_frame.HEADER, one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]
+        chain[i:j] = [*path, list_frame.DRAW, *list_frame.HEADER]
 
 
 def rebind_files(chain, label, one, bind, proof, delivery):

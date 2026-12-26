@@ -133,15 +133,19 @@ mod xp_core {
         }
     }
 }
+use xp_ui::{network, scene, theme};
+mod wifi {
+    pub fn signal_strength(_: i32) -> u8 {
+        unreachable!()
+    }
+}
 mod xp_ui {
     pub mod scene;
-    pub mod theme {
-        pub struct Theme;
-        impl Theme {
-            pub fn installed(_: u8) -> Self {
-                Self
-            }
-        }
+    pub mod theme;
+    pub mod header;
+    pub mod network {
+        use crate::wifi;
+        pub mod wifi_resources;
     }
     // Observe the two borrowed operands at the new Rust boundary. The pixel
     // suite separately runs the real fitter with the native font engine.
@@ -499,8 +503,8 @@ mod app {
         }
     }
     pub mod scene {
-        pub fn shape(_: &crate::xp_ui::scene::Command) {
-            unreachable!()
+        pub fn shape(c: &crate::xp_ui::scene::Command) {
+            assert!(c.rect.w > 0 && c.rect.h > 0);
         }
         pub fn wire<'a>(scene: &'a crate::xp_ui::scene::Scene<'a>) -> &'a crate::xp_ui::scene::Scene<'a> {
             scene
@@ -657,16 +661,7 @@ mod app {
 mod native {
     use crate::{app::epub::children::list::HeaderSample, event};
     use std::ffi::{c_void, CStr};
-    #[repr(C)]
-    struct Header {
-        title: *const i8,
-        trailing: *const i8,
-        cut: *mut c_void,
-        sample: *mut HeaderSample,
-        rect: [i16; 4],
-        clip: [i16; 4],
-        flags: u8,
-    }
+    use crate::xp_ui::{header::passive::Measured, scene::Rect};
     #[no_mangle]
     unsafe extern "C" fn xp_native_list_scope_begin(_: *mut c_void, plan: *mut c_void, clip: *const [i16; 4]) {
         assert!(!plan.is_null());
@@ -687,21 +682,22 @@ mod native {
         0
     }
     #[no_mangle]
-    unsafe extern "C" fn xp_native_list_header(h: *const Header) -> bool {
-        let h = &*h;
-        if h.flags & 8 != 0 {
-            xp_native_list_status(h.sample);
-        }
-        let text = |p| if p == std::ptr::null() { "-" } else { CStr::from_ptr(p).to_str().unwrap() };
-        event(format_args!(
-            "header {} {} cut{} flags{} {}%",
-            text(h.title),
-            text(h.trailing),
-            u8::from(!h.cut.is_null()),
-            h.flags & 7,
-            (*h.sample).percentage
-        ));
-        true
+    unsafe extern "C" fn xp_native_header_measure(
+        facts: &mut Measured, title: *const i8, trailing: *const i8, percent: *const i8,
+        _: *const i8, theme_rect: bool, _: Rect,
+    ) {
+        assert!(theme_rect);
+        assert_eq!(CStr::from_ptr(title).to_bytes(), b"Red");
+        assert_eq!(CStr::from_ptr(trailing).to_bytes(), b"RAM");
+        event(format_args!("header {}", CStr::from_ptr(percent).to_str().unwrap()));
+        facts.rect = Rect {x:0,y:0,w:528,h:84};
+        facts.line = 20;
+        facts.label_line = 16;
+        facts.trailing_width = 30;
+        facts.touch = true;
+    }
+    pub fn xp_native_header_actions(back: Rect, search: Rect) {
+        assert!(back.w > 0 && search.w == 0);
     }
 }
 

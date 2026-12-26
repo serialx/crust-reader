@@ -8,7 +8,7 @@
 #endif
 
 #include "UIScale.h"
-#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3) || defined(XP_HOME_BAND_TEST)
+#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && XP_FBF_COMPARE) || defined(XP_HOME_BAND_TEST)
 #include "RecordingUiTarget.h"
 #include "UiPlanMetrics.h"
 #endif
@@ -35,7 +35,7 @@ void PreparedHeader::capture(const GfxRenderer& renderer, Rect rect, const char*
   }
 }
 
-#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3) || defined(XP_HOME_BAND_TEST)
+#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && XP_FBF_COMPARE) || defined(XP_HOME_BAND_TEST)
 namespace {
 // The SDK supplies the final title width after clock and battery reservations.
 class HomeHeaderTarget final : public RecordingUiTarget {
@@ -89,7 +89,7 @@ class HomeHeaderTarget final : public RecordingUiTarget {
 
 // Each path keeps only its own targets on the stack while the header draws.
 #if XP_UI_PREPARED_TEXT
-#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3) || defined(XP_HOME_BAND_TEST)
+#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && XP_FBF_COMPARE) || defined(XP_HOME_BAND_TEST)
 // cppcheck-suppress constParameterPointer // HomeHeaderTarget::text writes the fitted title through this command.
 [[gnu::noinline]] static void paintRecorded(const GfxRenderer& renderer, XpUiCommand* cut, fui::Rect band,
                                             const fui::HeaderProps& props) {
@@ -112,10 +112,10 @@ class HomeHeaderTarget final : public RecordingUiTarget {
 }
 #endif
 
-// cppcheck-suppress constParameterPointer // Only the X3 band build passes it on, to paintRecorded.
-void PreparedHeader::paint(const GfxRenderer& renderer, XpUiCommand* cut) const {
+// The comparison frame and its host reference retain their own recorded text path.
+void PreparedHeader::paint(const GfxRenderer& renderer, [[maybe_unused]] XpUiCommand* cut) const {
 #if XP_UI_PREPARED_TEXT
-#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3) || defined(XP_HOME_BAND_TEST)
+#if (FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && XP_FBF_COMPARE) || defined(XP_HOME_BAND_TEST)
   if (cut || (props.title && renderer.recordingPlan() && renderer.isSdCardFont(uiScaleSpec().titleFontId))) {
     return paintRecorded(renderer, cut, band, props);
   }

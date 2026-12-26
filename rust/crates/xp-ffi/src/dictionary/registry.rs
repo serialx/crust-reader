@@ -1,5 +1,5 @@
 extern crate alloc;
-use super::{abi::*, bytes};
+use super::abi::*;
 use alloc::vec::Vec;
 use core::ffi::c_void;
 #[repr(C)]
@@ -118,27 +118,13 @@ fn stem(
     Some(data)
 }
 const ROOTS: [&[u8]; 2] = [b"/dictionaries\0", b"/.dictionaries\0"];
-/// # Safety
-/// Callbacks and context are valid for the call; folder is a borrowed byte slice.
-#[no_mangle]
-pub unsafe extern "C" fn xp_dictionary_registry(
-    io: *const Registry,
-    folder: *const u8,
-    len: usize,
-    discover: bool,
-) -> bool {
-    let io = &*io;
-    let folder = bytes(folder, len);
-    if !discover
-        && (folder.is_empty()
-            || folder[0] == b'.'
-            || folder.contains(&b'/')
-            || folder.contains(&b'\\'))
-    {
-        return false;
-    }
-    for root in ROOTS {
-        if discover {
+
+impl Registry {
+    /// Publish complete name/stem pairs only. Already published rows survive
+    /// a later path allocation failure.
+    pub(crate) fn discover(&self) -> bool {
+        let io = self;
+        for root in ROOTS {
             let _directory = Directory {
                 io,
                 slot: XP_DICTIONARY_REGISTRY_SLOT_ROOT,
@@ -167,7 +153,20 @@ pub unsafe extern "C" fn xp_dictionary_registry(
                 io.emit(name, text(&found));
                 io.diagnostic(XP_DICTIONARY_REGISTRY_EVENT_FOUND, name);
             }
-        } else {
+        }
+        true
+    }
+
+    pub(crate) fn resolve(&self, folder: &[u8]) -> bool {
+        let io = self;
+        if folder.is_empty()
+            || folder[0] == b'.'
+            || folder.contains(&b'/')
+            || folder.contains(&b'\\')
+        {
+            return false;
+        }
+        for root in ROOTS {
             let Some(folder) = path(&[text(root), b"/", folder]) else {
                 return false;
             };
@@ -178,6 +177,24 @@ pub unsafe extern "C" fn xp_dictionary_registry(
                 return true;
             }
         }
+        false
     }
-    discover
+}
+
+/// Native host probes still drive both operations through the original ABI.
+/// # Safety
+/// The descriptor and folder bytes must remain live until the call returns.
+#[cfg(not(target_os = "none"))]
+#[no_mangle]
+pub unsafe extern "C" fn xp_dictionary_registry(
+    io: *const Registry,
+    folder: *const u8,
+    len: usize,
+    discover: bool,
+) -> bool {
+    if discover {
+        (*io).discover()
+    } else {
+        (*io).resolve(super::bytes(folder, len))
+    }
 }

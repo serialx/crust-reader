@@ -9,11 +9,16 @@ include!(concat!(env!("OUT_DIR"), "/builtin_font_ids.rs"));
 
 impl XpEpubLeaves {
     #[optimize(speed)]
-    pub(super) unsafe fn settings(&self, _owner: FontOwner, resolve: bool) -> XpEpubSettings {
-        let mut out = core::mem::MaybeUninit::uninit();
-        (self.settings_snapshot)(u8::from(resolve), out.as_mut_ptr());
+    pub(crate) unsafe fn settings(&self, _owner: FontOwner, resolve: bool) -> XpEpubSettings {
+        #[cfg(feature = "app-test")]
+        let settings = {
+            let mut out = core::mem::MaybeUninit::uninit();
+            (self.settings_snapshot)(u8::from(resolve), out.as_mut_ptr());
+            out.assume_init()
+        };
+        #[cfg(not(feature = "app-test"))]
         #[allow(unused_mut)]
-        let mut settings = out.assume_init();
+        let mut settings = super::live_settings::snapshot(resolve);
         #[cfg(all(not(feature = "app-test"), feature = "sd-font-catalog"))]
         if resolve {
             let family = settings.font_family.bytes().unwrap_or_default();

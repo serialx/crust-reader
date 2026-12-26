@@ -1,25 +1,11 @@
-//! Borrow the existing native server vector and file mutex for one operation.
-//! No row loan crosses a mutation. The file and scratch objects are constructed
-//! in their final storage and destroyed before it leaves scope.
+//! Owned credential rows and the device adapters for a catalog visit.
 use super::*;
 extern crate alloc;
 use alloc::vec::Vec;
 
 type Ptr = *mut c_void;
 unsafe extern "C" {
-    safe fn xp_servers_decoded(valid: bool);
-    safe fn xp_servers_writable() -> bool;
-    safe fn xp_servers_lock(take: bool);
-    fn xp_servers_init(p: Ptr);
-    fn xp_servers_destroy(p: Ptr);
-    fn xp_servers_set(p: Ptr, i: usize, f: u32, value: Bytes);
-    safe fn xp_servers_clear();
-    safe fn xp_servers_reserve(n: usize);
-    fn xp_servers_append(p: Ptr);
-    fn xp_servers_erase(i: usize);
-    safe fn xp_servers_resave_failed();
-    pub(crate) safe fn xp_servers_count() -> usize;
-    pub(crate) fn xp_servers_field(i: usize, f: u32) -> Bytes;
+    pub(super) safe fn xp_servers_resave_failed();
     pub(crate) fn xp_servers_folder() -> *mut [u8; 64];
     pub(crate) fn xp_servers_format() -> *mut u8;
     pub(crate) fn xp_servers_init_visit(p: Ptr);
@@ -27,8 +13,14 @@ unsafe extern "C" {
     pub(crate) fn xp_servers_lock_visit(p: Ptr, take: bool);
     pub(crate) safe fn xp_servers_failed(index: i32, remove: bool);
 }
-pub(crate) struct Servers(Ptr);
-pub(crate) struct Buffer(Ptr);
+pub(crate) fn xp_servers_count() -> usize {
+    StoreKind::Opds.count()
+}
+pub(crate) fn xp_servers_field(i: usize, f: u32) -> Bytes {
+    StoreKind::Opds.field(i, f as usize)
+}
+
+pub(crate) struct Buffer(Ptr, StoreKind);
 #[derive(Default)]
 pub(crate) struct Scratch(Vec<u8>, bool);
 
@@ -45,71 +37,116 @@ pub(crate) fn reload() -> Result<bool, MemoryError> {
     })
 }
 
-pub(crate) type Device = Store<Servers, Scratch, Buffer>;
-pub(crate) fn with_store<T>(f: impl FnOnce(&mut Device) -> T) -> T {
-    let mut row = MaybeUninit::<[usize; 48]>::uninit();
+pub(crate) type Device<'a> = Store<Pending<'a>, Scratch, Buffer>;
+pub(crate) fn with_store<T>(f: impl FnOnce(&mut Device<'_>) -> T) -> T {
+    visit(StoreKind::Opds, f)
+}
+pub(super) fn visit<T>(kind: StoreKind, f: impl FnOnce(&mut Device<'_>) -> T) -> T {
+    let row = UnsafeCell::new(MaybeUninit::uninit());
     let mut bytes = MaybeUninit::<[usize; 8]>::uninit();
-    let p = row.as_mut_ptr().cast();
-    unsafe {
-        xp_servers_init(p);
-        let result = f(&mut Store {
-            vector: Servers(p),
-            codec: Scratch::default(),
-            file: Buffer(bytes.as_mut_ptr().cast()),
-        });
-        xp_servers_destroy(p);
-        result
+    let mut store = Store {
+        vector: Pending::new(kind, &row),
+        codec: Scratch::default(),
+        file: Buffer(bytes.as_mut_ptr().cast(), kind),
+    };
+    f(&mut store)
+}
+// Native strings are constructed at their final address, including the
+// scratch strings. Neither the slot nor a field borrow escapes this call.
+type Slot = MaybeUninit<[usize; 48]>;
+pub(crate) struct Pending<'a> {
+    pub(super) kind: StoreKind,
+    pub(super) slot: Option<&'a UnsafeCell<Slot>>,
+}
+impl Drop for Pending<'_> {
+    fn drop(&mut self) {
+        if let Some(slot) = &mut self.slot {
+            // SAFETY: new initialized exactly this many strings in the slot.
+            unsafe { xp_strings_drop(slot.get().cast(), self.kind.width()) }
+        }
     }
 }
-impl Vector for Servers {
+impl<'a> Pending<'a> {
+    pub(super) fn new(kind: StoreKind, slot: &'a UnsafeCell<Slot>) -> Self {
+        // SAFETY: width <= 8. The native size and alignment are asserted.
+        unsafe { xp_strings_init(slot.get().cast(), kind.width()) };
+        Self {
+            kind,
+            slot: Some(slot),
+        }
+    }
+    pub(super) fn ptr(&self) -> TextPtr {
+        self.slot
+            .as_ref()
+            .map_or(ptr::null_mut(), |s| s.get().cast())
+    }
+}
+impl Vector for Pending<'_> {
+    fn kind(&self) -> StoreKind {
+        self.kind
+    }
     fn count(&self) -> usize {
-        xp_servers_count()
+        self.kind.count()
     }
     fn field(&self, i: usize, f: usize) -> &[u8] {
-        unsafe { slice(xp_servers_field(i, f as u32)) }
+        // SAFETY: indices refer to the loaded prefix or this live scratch.
+        unsafe {
+            slice(if i == usize::MAX {
+                xp_strings_read(self.ptr(), f)
+            } else {
+                self.kind.field(i, f)
+            })
+        }
     }
     fn set(&mut self, i: usize, f: usize, s: &[u8]) {
-        unsafe { xp_servers_set(self.0, i, f as u32, span(s)) }
+        let (p, offset) = if i == usize::MAX {
+            (self.ptr(), f)
+        } else {
+            (self.kind.data(), i * self.kind.width() + f)
+        };
+        // SAFETY: only initialized fields are assigned, with disjoint input.
+        unsafe { xp_strings_assign(p, offset, span(s)) }
     }
     fn clear(&mut self) {
-        xp_servers_clear()
+        self.kind.clear()
     }
     fn reserve(&mut self, n: usize) {
-        xp_servers_reserve(n)
+        self.kind.reserve(n)
     }
     fn reset(&mut self) {
+        // SAFETY: the slot stays stationary and contains no outstanding loans.
         unsafe {
-            xp_servers_destroy(self.0);
-            xp_servers_init(self.0)
+            xp_strings_drop(self.ptr(), self.kind.width());
+            xp_strings_init(self.ptr(), self.kind.width());
         }
     }
     fn append(&mut self) {
-        unsafe { xp_servers_append(self.0) }
+        self.kind.append(self.ptr())
     }
     fn erase(&mut self, i: usize) {
-        unsafe { xp_servers_erase(i) }
+        self.kind.erase(i)
     }
     fn diagnostic(&mut self, _: u32, _: usize) {}
 }
 impl File for Buffer {
     fn decoded(&mut self, valid: bool) {
-        xp_servers_decoded(valid)
+        BLOCKED.store(!valid, Relaxed)
     }
     fn writable(&self) -> bool {
-        xp_servers_writable()
+        !matches!(self.1, StoreKind::Opds) || !BLOCKED.load(Relaxed)
     }
     fn lock(&mut self, take: bool) {
-        xp_servers_lock(take);
+        xp_credential_lock(self.1 as u32, take);
         if take {
             // SAFETY: with_store lends the slot until the paired close.
             unsafe { xp_store_init(self.0) }
         }
     }
     fn exists(&self) -> bool {
-        unsafe { xp_store_exists(PATH.as_ptr()) }
+        unsafe { xp_store_exists(self.1.path().as_ptr()) }
     }
     fn read(&mut self) -> &[u8] {
-        unsafe { slice(xp_store_read(PATH.as_ptr(), self.0)) }
+        unsafe { slice(xp_store_read(self.1.path().as_ptr(), self.0)) }
     }
     fn begin_output(&mut self) {}
     fn append(&mut self, b: &[u8]) -> bool {
@@ -119,7 +156,7 @@ impl File for Buffer {
         xp_store_mkdir()
     }
     fn write(&mut self) -> bool {
-        unsafe { xp_store_write(PATH.as_ptr(), self.0) }
+        unsafe { xp_store_write(self.1.path().as_ptr(), self.0) }
     }
     fn close(&mut self) {
         unsafe { xp_store_destroy(self.0) }

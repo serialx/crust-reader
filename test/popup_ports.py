@@ -1,17 +1,15 @@
 """Fault probes on the compiled popup paths. Use the same arguments as theme_ports.py."""
 
 # RISC-V text section prefixes. Include data references, such as saved replay functions.
-ROOTS = dict(zip("SNAG", (
-    "Runtime.sleep_enter", "xp_native_restore_navigation", "xp_native_viewer_prepare",
-    "xp_settings_shell_theme_reload",
-)))
-ROOTS.update(Z="xp_mode_scene_error")
+ROOTS = {
+    "S": "Runtime.sleep_enter",
+    "N": "xp_native_restore_navigation",
+    "G": "xp_settings_shell_theme_reload",
+    "Z": "xp_mode_scene_error",
+}
+POPUP = "_ZNK9BaseTheme9drawPopup"
 SITES = {
-    # The Rust popup layer measures and draws the labels. The viewer frame records its labels through xp_popup_record.
-    "AG": ("_ZN9BaseTheme11popupBounds",),
-    "A": ("_ZN20ListBandPresentation12capturePopup", "_ZN20ListBandPresentation13restorePopups",
-          "_ZN20ListBandPresentation11submitPopup", "_ZN20ListBandPresentation7deliver"),
-    "G": ("_ZNK9BaseTheme9drawPopup",),
+    "G": ("_ZN9BaseTheme11popupBounds", POPUP),
     "N": ("_Z20restorePopupUnderlay",),
     "S": ("_ZZN12SleepNetwork4joinEbENUlvE10_4_FUNEv",),
     "Z": ("xp_mode_scene_error",),
@@ -22,12 +20,22 @@ def probe(ports, theme_matrix, args, comparison, slots, expected):
     native, rust, config, headers = args
     graph, definitions, symbols, tables, functions, data = native
     exports = rust[0] | set(config["rustfill"])
-    # Suppress just one relocation, leaving the other three witnesses intact.
-    name, index = "_ZTV9BaseTheme", 10
+    # Viewer delivery moved to Rust. Do not silently accept a returning native path.
+    retired = ("capturePopup", "restorePopups", "submitPopup", "deliver")
+    for _, section in graph:
+        if section.startswith(".text._ZN20ListBandPresentation") and any(site in section for site in retired):
+            raise ValueError(f"retired viewer popup path: {section}")
+
+    # Identify the method by its relocation. The header cut changed the ordinal.
+    name = "_ZTV9BaseTheme"
     altered = tables.copy()
     for (_, symbol), (node, start, size) in symbols.items():
         if symbol == name and size:
-            altered[node] = [row for row in tables[node] if row[0] != start + 4 * index]
+            offset, = [at for at, target, kind in tables[node]
+                       if start <= at < start + size and kind == "R_RISCV_32" and target.startswith(POPUP)]
+            if (name, (offset - start) // 4) not in slots:
+                raise ValueError("untracked popup slot")
+            altered[node] = [row for row in tables[node] if row[0] != offset]
     try:
         theme_matrix((graph, definitions, symbols, altered, functions, data), exports, slots, expected)
     except ValueError as error:

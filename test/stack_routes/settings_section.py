@@ -92,14 +92,16 @@ def qualify(im, work, routes, names, linked, record):
     immediate = activation + linked(poll, activate, commit)[1:]
     slot, = [s for s in read("linked-epub-leaves.json")["leaves"] if s["field"] == "popup_input"]
     source = slot["function"]
-    im.indirect(poll, source, r"\w+", im.lines(poll, rf"lw\s+\w+,{slot['index'] * 4}\(\w+\)"))
+    adapter = "<xp_ffi::app::epub::abi::XpEpubLeaves>::popup_input"
+    im.edge(poll, adapter)
+    im.indirect(adapter, source, r"\w+", im.lines(poll, rf"lw\s+\w+,{slot['index'] * 4}\(\w+\)"))
     confirm = "OptionPopup::confirmSelection()"
     buttons = im.one("OptionPopup::handleButtons(")
     handle = im.one("OptionPopup::handleInput(")
     invoke = popup[popup.index(confirm) + 1]
     choice = EDITOR + ">::show::choose"
     im.indirect(invoke, choice, r"\w+", im.initializer(activate, choice))
-    chosen = activation + linked(source, handle, buttons, confirm) + [invoke]
+    chosen = activation + [adapter] + linked(source, handle, buttons, confirm) + [invoke]
     chosen += linked(choice, EDITOR + ">::choose", commit)
     assert im.edge(handle, confirm) and popup[popup.index(source) + 1] == handle
     rebuild = im.one("<xp_ffi::app::settings::section::edits::Store as xp_ui::settings::section::Edits>::rebuild")

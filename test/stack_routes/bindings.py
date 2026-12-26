@@ -150,14 +150,15 @@ def data_for(a, b):
                 sites.append(pc(i))
             elif line.endswith("jalr\ta4") and "lw\ta4,4(a3)" in lines[i-4] and "lw\ta0,0(a3)" in lines[i-5]:
                 sites.append(pc(i))
-            elif line.endswith("jalr\ts6"):
-                # The borrowed File can keep the read slot in s6 across rows.
+            elif line.endswith(("jalr\ts5", "jalr\ts6")):
+                # Track the register used by the linked call across rows.
+                slot_reg = line.split()[-1]
                 # Prove both the hoisted load and the outlined argument shuffle.
                 saved, = [j for j, op in enumerate(lines[:i]) if op.endswith("mv\ts1,a0")]
                 assert lines[saved + 1].partition(" # ")[0].endswith("lw\ts2,0(a0)")
-                read, = [j for j, op in enumerate(lines[:i]) if op.endswith("lw\ts6,4(s1)")]
+                read, = [j for j, op in enumerate(lines[:i]) if op.endswith(f"lw\t{slot_reg},4(s1)")]
                 assert saved + 1 < read
-                for reg, start, stop in (("s1", saved, read), ("s2", saved + 1, i), ("s6", read, i)):
+                for reg, start, stop in (("s1", saved, read), ("s2", saved + 1, i), (slot_reg, read, i)):
                     assert not any(re.search(rf"\b[a-z.]+\s+{reg},", op) for op in lines[start + 1:stop])
                 shuffle = re.search(r"jal\st0,[0-9a-f]+ <(OUTLINED_FUNCTION_\d+)>$", lines[i - 1])
                 if not shuffle:

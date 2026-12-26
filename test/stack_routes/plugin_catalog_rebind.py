@@ -9,6 +9,7 @@ enters the same HTTP engine, so the engine and TLS tails stay as recorded.
 import json
 
 from files_rebind import DELIVER
+from linked import _elf_words
 
 CATALOG = "xp_ffi::app::catalog::plugins::binding::screen::Catalog"
 SHELL = "<xp_ffi::app::catalog::shell::Shell<" + CATALOG + ">"
@@ -24,6 +25,7 @@ PROGRESS = TRANSFER + "progress::<" + CATALOG + ">"
 ENGINE = "xp_http_transfer_retire_n5_n6_c2_c4_b2"
 CHUNK = "xp_ffi::http_transfer::transfer::chunk"
 NATIVE_PROGRESS = "(anonymous namespace)::progress(void*, unsigned int, unsigned int)"
+POLL_EDGES = "<xp_ffi::app::App>::poll_edges"
 POLL = "(anonymous namespace)::appRuntime()::{lambda(unsigned char, unsigned char)#1}::_FUN(unsigned char, unsigned char)"
 LEGACY_LOOP = "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*)#3}::_FUN(void*)"
 ADAPTER_LOOP = "RustActivityAdapter::loop()"
@@ -41,10 +43,8 @@ def native(name):
 def progress_tail(rest):
     """Map what followed CatalogActivity::onDownloadProgress onto Shell::progress.
 
-    Shell::progress (inlined into transfer::progress) polls input through
-    the runtime input_poll leaf (src/main.cpp appRuntime), which runs
-    pollRaw, pollFeedback and pollFinish as MappedInputManager::update did,
-    then reports the poll to the app and routes a touch release.
+    The catalog and font pumps share App::poll_deferred. The loop calls
+    the native poll leaf for GPIO and feedback only, then finishes in Rust.
     """
     if not rest:
         return []
@@ -53,12 +53,15 @@ def progress_tail(rest):
         # shell reuses the published hit routing (shell.rs Shell::progress).
         return [OWNER + "route"]
     assert rest[0] == UPDATE, rest
+    pump = ["<xp_ffi::app::App>::poll_deferred", POLL_EDGES]
     if rest[1:] == ["xp_app_event"]:
         # update() reported the poll to the app; the shell calls
         # App::input_polled itself.
-        return ["<xp_ffi::app::App>::input_polled"]
-    assert rest[1] in ("MappedInputManager::pollFeedback() const", "MappedInputManager::pollFinish() const"), rest
-    return [POLL, *rest[1:]]
+        return [*pump, "<xp_ffi::app::App>::input_polled"]
+    if rest[1] == "MappedInputManager::pollFinish() const":
+        return [*pump, *rest[1:]]
+    assert rest[1] in ("MappedInputManager::pollFeedback() const", "MappedInputManager::pollRaw() const"), rest
+    return [*pump, POLL, *rest[1:]]
 
 
 def rebind_plugin_catalog(routes, one, bind, proof, functions, work):
@@ -82,7 +85,14 @@ def rebind_plugin_catalog(routes, one, bind, proof, functions, work):
     # handler calls it where it called the native progress shim.
     bind(CHUNK, PROGRESS, "rust/crates/xp-ffi/src/app/catalog/shell/transfer.rs Consumer.progress")
     bind(DELIVER, SESSION + "returned", SOURCE)
-    bind(PROGRESS, POLL, "rust/crates/xp-ffi/src/app/catalog/shell.rs Shell::progress app.runtime.input_poll")
+    # Both progress owners now share poll_edges. Keep the recorded callback
+    # identity and verify Runtime.input_poll in this image before using it.
+    entry, = [s for s in (work / "symbols.txt").read_text().splitlines()
+              if s.endswith(" (anonymous namespace)::appRuntime()::runtime")]
+    slot = int(entry.split()[0], 16) + 4
+    assert _elf_words((work / "firmware.elf").read_bytes(), slot, 1) == [int(functions[POLL]["address"], 16)]
+    bind(POLL_EDGES, POLL, "rust/crates/xp-ffi/src/app/input_ports.rs App::poll_edges self.runtime.input_poll",
+         via=PROGRESS)
     # Update routes receive their Rust Session prefix after catalog rebinding.
 
     files, readme, loops, retired = {}, {}, [], {}

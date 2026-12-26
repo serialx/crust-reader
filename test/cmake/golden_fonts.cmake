@@ -11,6 +11,7 @@ function(use_golden_fonts target source)
       "${directory}/current/BuiltinFontsShared.generated.h"
       COMMAND ${Python3_EXECUTABLE} "${script}" "${directory}"
       DEPENDS "${script}" ${faces} ${REPO_ROOT}/lib/EpdFont/scripts/share_builtin_tables.py
+              ${REPO_ROOT}/lib/EpdFont/scripts/train.rs
       VERBATIM)
     add_custom_target(GoldenFonts DEPENDS "${header}")
   endif()

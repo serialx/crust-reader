@@ -592,7 +592,7 @@ pub struct Png {
 impl Png {
     /// # Safety
     /// Read and context must remain valid until this dimensions probe returns.
-    pub unsafe fn probe(screen: Screen, io: &png::Services) -> Paint<Self> {
+    pub unsafe fn probe(screen: Screen, io: &png::Callbacks) -> Paint<Self> {
         let (mut w, mut h) = (0, 0);
         if !unsafe { png::xp_png_dimensions(io.context, io.read, io.size, &mut w, &mut h) } {
             return Err(Refused);
@@ -603,7 +603,7 @@ impl Png {
     /// # Safety
     /// The caller opens a fresh PNG for each plane and lends the current
     /// framebuffer and progress callback for that pass only.
-    pub unsafe fn buffered(&self, io: &png::Services) -> Paint {
+    pub unsafe fn buffered(&self, io: &png::Callbacks) -> Paint {
         unsafe { png::xp_png_render(io, &self.config, false) }
             .then_some(())
             .ok_or(Refused)
@@ -648,7 +648,7 @@ impl Png {
     #[cfg(feature = "display-uc8253")]
     pub unsafe fn decode<S: Scratch>(
         &self,
-        io: &png::Services,
+        io: &png::Callbacks,
         frame: &mut Frame,
         scratch: &mut S,
     ) -> Paint {

@@ -49,8 +49,7 @@ struct CrossPointSettings {
 #define LOG_ERR(tag, format, ...) std::printf("error " tag " " format "\n" __VA_OPT__(, ) __VA_ARGS__)
 #include "viewer.inc"
 
-extern "C" void placement(XpViewerSize*, bool);
-extern "C" void run_save(const char*, uint8_t);
+extern "C" void run_viewer(const char*, uint8_t, bool, XpViewerSize*);
 int saved;
 uint16_t width, height;
 extern "C" void dimensions(uint16_t* w, uint16_t* h) {
@@ -106,14 +105,13 @@ int main(int argc, char** argv) {
     SETTINGS.sleepScreenCoverMode = crop;
     bands = residentFlag;
     damage = Damage(corrupt);
+    XpViewerSize size{};
+    if (source != "fit") seed(source, length, initial);
+    run_viewer(source.c_str(), selection, cover, &size);
     if (source == "fit") {
-      XpViewerSize size{};
-      placement(&size, cover);
       fit(size);
       continue;
     }
-    seed(source, length, initial);
-    run_save(source.c_str(), selection);
     event("mode", SETTINGS.sleepScreen.value, saved);
     for (auto& [path, bytes] : files) hex("file", path.c_str(), bytes.data(), bytes.size());
     event("end", ordinal, files.size());

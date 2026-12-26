@@ -107,9 +107,10 @@ With `--store` the driver first takes the images of the parent from
 [the store](#the-store) and fails if they are missing. After that the
 default order is
 `format rust idiom host default ports analysis stack boards ui_oracle capture compare heap`.
-The host stage includes the Python and Node firmware statistics tests, the unit
-tests of the capture tools (`test/ui_screens/test_*.py`, which need Pillow) and
-the default CMake/CTest lane. The port check follows the verified link map of the current ELF
+The host stage includes the Python and Node firmware statistics tests,
+[the gate and store tests](../test/test_gate.py), the unit tests of the capture
+tools (`test/ui_screens/test_*.py`, which need Pillow) and the default
+CMake/CTest lane. The port check follows the verified link map of the current ELF
 and uses the same `--ssd1677-resident` option as the
 [default X4 build hook](check_rust_ports_build.py).
 The ports stage also runs [the log guard](check_service_logs.py). Call the
@@ -236,6 +237,10 @@ The key of a capture is:
 - the host type, for example `Darwin-arm64`;
 - `capture.py`, all modules it imports and all repository files that this code names, for example `screens.json`.
 
+The standalone fault tools load the wire plugin and write their own reports.
+They import screenshot helpers from `capture.py`. The capture harness never
+imports those tools. The host stage checks that it stays free of plugin options.
+
 A changed key part is a miss. An entry appears with one rename, and a reader
 checks every file of its copy. A partial, changed or deleted entry is a miss, so
 you can delete the store or a part of it at any time. If the store cannot be
@@ -331,13 +336,22 @@ to exercise the driver without a device.
 ## Rust idioms
 
 Run the unit stage with `python3 scripts/gate.py --stages idiom -j 3 --out /tmp/crust/check-idiom`.
-It saves the C3 library diagnostics in `clippy.jsonl` and compares per-lint
-and per-file counts and local crate dependencies with
-[idiom.lock](idiom.lock). See [the Rust guide](../docs/contributing/rust.md)
-for the feature set, warnings policy, new-file rule and lock updates.
-The stage stops on a compiler failure, incomplete diagnostic stream,
-budget increase or stale lock. Read `idiom-counts.json` for both trees,
-their totals and the errors. A lint cannot borrow another lint's decrease.
+It saves the C3 library diagnostics in `clippy.jsonl` and checks
+[idiom.lock](idiom.lock) version 2. Each tree has separate production and
+fixture counts. Only production has per-file, dependency and Clippy budgets.
+A lint cannot borrow another lint's decrease. Fixture increases are reported
+separately. Fixtures that use unsafe code or export C names need a source
+reason, subject to the shrinking list of existing exceptions. See
+[the Rust guide](../docs/contributing/rust.md) for scope selection, reason
+lines and lock updates.
+
+A compiler failure, incomplete diagnostic stream, unclassified Rust source,
+rule violation or stale lock stops the stage. In `idiom-counts.json` read
+`before.production.total` and `after.production.total` for the unit budgets.
+The shorter `before.total` and `after.total` refer to the same numbers.
+Use `after.fixtures.total`, `fixture_changes` and `after.grandfathered_count`
+to see fixture costs, signed changes and remaining exceptions. A source
+comparison reads each revision's build inputs even when its lock is old.
 
 For a branch without a lock, use
 `python3 scripts/idiom_ratchet.py compare BASE HEAD` from a checkout with

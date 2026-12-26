@@ -2,8 +2,8 @@ use super::{
     abi, ActivityResult, App, ChildResultSlot, ChildTarget, Definition, DefinitionSession, Owner,
     ReaderChildResult,
 };
-use crate::app::epub::{abi::XpEpubSettings, children::definition_physical::NativeTransfer};
-use core::{mem::MaybeUninit, ptr::NonNull};
+use crate::app::epub::children::definition_physical::NativeTransfer;
+use core::ptr::NonNull;
 use xp_ui::app::Transition;
 
 pub(super) fn facts() -> abi::LegacyFacts {
@@ -45,9 +45,7 @@ impl App {
             self.open_control_center(true, false, Some(facts().kind));
             return;
         }
-        let mut settings = MaybeUninit::<XpEpubSettings>::uninit();
-        unsafe { (self.epub.settings_snapshot)(0, settings.as_mut_ptr()) };
-        let settings = unsafe { settings.assume_init() };
+        let settings = unsafe { self.epub.settings(self.resources.font_owner, false) };
         let touch = xp_ui::reader::input::Config {
             touch_controls: settings.touch_controls,
             next_gesture: settings.page_gesture,

@@ -74,7 +74,7 @@ impl Services {
     }
 }
 unsafe fn group_index(font: &FontData, index: u32) -> u16 {
-    if !font.glyph_to_group.is_null() {
+    if !font.compact && !font.glyph_to_group.is_null() {
         return *font.glyph_to_group.add(index as usize);
     }
     for i in 0..font.group_count {
@@ -278,6 +278,23 @@ impl Cache {
             io.log(2, index, 0, 0, 0);
             return ptr::null();
         }
+        if font.compact {
+            self.stats.misses = self.stats.misses.wrapping_add(1);
+            if !ensure(
+                &mut self.scratch,
+                &mut self.scratch_capacity,
+                u32::from(glyph.data_length),
+                io,
+            ) {
+                io.log(4, u32::from(glyph.data_length), 0, 0, 0);
+                return ptr::null();
+            }
+            return if font.unpack(index, glyph, self.scratch) {
+                self.scratch
+            } else {
+                ptr::null()
+            };
+        }
         if self.hot.is_null() || !ptr::eq(self.hot_font, font) || self.hot_index != group {
             self.stats.misses = self.stats.misses.wrapping_add(1);
             let size = (*font.groups.add(group as usize)).uncompressed_size;
@@ -459,6 +476,27 @@ impl Cache {
         slot.font = font;
         slot.count = count as u16;
         self.count += 1;
+        if font.compact {
+            let mut written = 0;
+            let mut missed = 0;
+            for i in 0..count {
+                let e = &mut *slot.entries.add(i);
+                if found.group_cap && !groups.contains(&group_index(font, e.index)) {
+                    continue;
+                }
+                let glyph = font.glyph_at(e.index as usize);
+                if font.unpack(e.index, &glyph, slot.buffer.add(written as usize)) {
+                    e.offset = written;
+                    // The aligned offset is only used by the legacy extractor.
+                    e.aligned = u32::from(glyph.data_length);
+                    written += e.aligned;
+                } else {
+                    missed += 1;
+                }
+            }
+            io.log(10, count as u32, written, group_count as u32, missed as u32);
+            return missed;
+        }
         if !font.glyph_to_group.is_null() {
             map_group_offsets(font, slot, groups.get_unchecked(..group_count));
         } else {

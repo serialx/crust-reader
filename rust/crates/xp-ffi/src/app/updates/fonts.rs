@@ -164,12 +164,7 @@ impl Screen {
     pub(in crate::app) unsafe fn pump(&self, n: u32, total: u32) {
         self.event(Event::Progress, n, total);
         let app = self.app;
-        let shared = app.settings().short_power == 1;
-        let sample = (app.runtime.input_poll)(0, shared.into());
-        crate::hal::gpio::xp_hal_input_update(sample.state, sample.buttons, sample.usb);
-        (app.runtime.input_poll)(1, 0);
-        app.input_polled(true);
-        (app.runtime.input_poll)(2, 0);
+        app.poll_deferred();
         let mut input = Input::default();
         app.epub.input_snapshot(&mut input);
         self.event(

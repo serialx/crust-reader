@@ -85,6 +85,7 @@ class ReachTests(unittest.TestCase):
 # These are host-only references inside otherwise shared source files.
 # A second reference or a change to its guard needs a fresh review.
 CONDITIONAL = {
+    'rust/crates/xp-ffi/src/settings/browser.rs': ('#[cfg(feature = "app-test")]', 'test/settings_store/browser.rs'),
     'rust/crates/xp-ffi/src/app/epub/book_owner.rs': (
         '#[cfg(feature = "app-test")]', 'test/reader_protection/facade.rs'),
     'rust/crates/xp-ffi/src/app/usb.rs': ('#[cfg(feature = "app-test")]', 'test/ui_network/usb_effects.rs'),
@@ -162,6 +163,14 @@ class BuildInputTests(unittest.TestCase):
         check_includes('rust/crates/xp-ui/tests/theme.rs', line)
         with self.assertRaisesRegex(ValueError, 'reads excluded input'):
             check_includes('rust/crates/xp-ui/src/theme.rs', line)
+
+    def test_browser_fixture_requires_app_test(self):
+        path = 'rust/crates/xp-ffi/src/settings/browser.rs'
+        line = 'include!("../../../../../test/settings_store/browser.rs");'
+        check_includes(path, '#[cfg(feature = "app-test")]\n' + line)
+        for source in (line, '#[cfg(feature = "app-test")]\n' + line + '\n' + line):
+            with self.assertRaisesRegex(ValueError, 'Review conditional input'):
+                check_includes(path, source)
 
     def test_new_dependency_is_rejected(self):
         for line in ['#include "../test/stack_routes/new.h"', 'include_bytes!("../../docs/new.md")',

@@ -40,6 +40,9 @@
 #endif
 #include <time.h>
 #include <xp_ffi.h>
+// Each credential load completes its own migration and releases its file
+// lock before setup starts the next store.
+#include <xp_settings.h>
 #include <xp_sleep_network.h>
 
 #include <atomic>
@@ -53,10 +56,7 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "KOReaderCredentialStore.h"
-#include "LcpPassphraseStore.h"
 #include "MappedInputManager.h"
-#include "OpdsServerStore.h"
-#include "OpdsTokenStore.h"
 #include "RecentBooksStore.h"
 #include "SdCardFontSystem.h"
 #include "activities/Activity.h"
@@ -539,33 +539,9 @@ namespace {
 void mappedSnapshot(uint8_t physical, uint8_t fullButtons, uint8_t consumeRelease, uint8_t homeAction,
                     XpAppMappedSnapshot* snapshot) {
   const auto home = static_cast<HomeButtonAction>(homeAction);
-  *snapshot = {};
   auto& input = snapshot->input;
-  if (fullButtons) {
-    constexpr MappedInputManager::Button buttons[] = {
-        MappedInputManager::Button::Back,        MappedInputManager::Button::Confirm,
-        MappedInputManager::Button::NavNext,     MappedInputManager::Button::NavPrevious,
-        MappedInputManager::Button::Left,        MappedInputManager::Button::Right,
-        MappedInputManager::Button::Up,          MappedInputManager::Button::Down,
-        MappedInputManager::Button::Power,       MappedInputManager::Button::PageBack,
-        MappedInputManager::Button::PageForward, MappedInputManager::Button::ScreenLeft,
-        MappedInputManager::Button::ScreenRight, MappedInputManager::Button::ScreenUp,
-        MappedInputManager::Button::ScreenDown};
-    for (unsigned i = 0; i < sizeof(buttons) / sizeof(buttons[0]); ++i) {
-      if (mappedInputManager.wasPressed(buttons[i], home)) input.pressed |= 1u << i;
-      if (mappedInputManager.wasReleased(buttons[i], home)) input.released |= 1u << i;
-      if (mappedInputManager.isPressed(buttons[i])) input.held |= 1u << i;
-    }
-    input.now_ms = millis();
-    input.held_ms = mappedInputManager.getHeldTime(home);
-    const auto touch = touchSnapshotFrom(mappedInputManager);
-    input.touch_x = touch.touchX;
-    input.touch_y = touch.touchY;
-    input.touch_flags = (touch.touchPressed ? XP_UI_TOUCH_PRESSED : 0) |
-                        (touch.touchReleased ? XP_UI_TOUCH_RELEASED : 0) | (touch.touchHeld ? XP_UI_TOUCH_HELD : 0);
-  }
   const bool homeKeys = !physical && !consumeRelease;
-  if (fullButtons || homeKeys) {
+  if (!fullButtons && homeKeys) {
     switch (mappedInputManager.wasSwipe()) {
       case MappedInputManager::SwipeDir::Up:
         input.swipe = XP_UI_SWIPE_UP;
@@ -603,7 +579,9 @@ void mappedSnapshot(uint8_t physical, uint8_t fullButtons, uint8_t consumeReleas
   }
   if (physical) {
     if (fullButtons) snapshot->front_pressed = mappedInputManager.getPressedFrontButton();
-    if (!fullButtons && mappedInputManager.wasReleased(MappedInputManager::Button::Power, home))
+    if (!fullButtons &&
+        !(CrossPointSettings::hasPowerDoubleClick() && SETTINGS.doublePwrBtn != CrossPointSettings::IGNORE) &&
+        gpio.wasReleased(HalGPIO::BTN_POWER))
       input.released |= XP_UI_POWER;
     snapshot->any_pressed = gpio.wasAnyPressed();
     snapshot->any_released = gpio.wasAnyReleased();
@@ -613,7 +591,6 @@ void mappedSnapshot(uint8_t physical, uint8_t fullButtons, uint8_t consumeReleas
     snapshot->usb_changed = gpio.wasUsbStateChanged();
   }
   if (consumeRelease) {
-    snapshot->suppressed_release = mappedInputManager.consumeSuppressedRelease();
     snapshot->home_gesture = mappedInputManager.wasHomeGesture(home);
     snapshot->light_panel_gesture = mappedInputManager.wasLightPanelGesture();
     int tx = 0, ty = 0;
@@ -680,9 +657,6 @@ const XpAppRuntime& appRuntime() {
             return mappedInputManager.pollRaw();
           case XP_APP_INPUT_FEEDBACK:
             mappedInputManager.pollFeedback();
-            break;
-          case XP_APP_INPUT_FINISH:
-            mappedInputManager.pollFinish();
             break;
         }
         return {};
@@ -991,10 +965,10 @@ void setup() {
   timezones::applyToClock();
   xp_recent_load();
   I18N.setLanguage(static_cast<Language>(SETTINGS.language));
-  KOREADER_STORE.loadFromFile();
-  OPDS_STORE.loadFromFile();
-  OPDS_TOKENS.loadFromFile();
-  LCP_PASSPHRASES.loadFromFile();
+  ko::load();
+  xp_servers_load();
+  xp_tokens_load();
+  xp_passphrases_load();
   UITheme::getInstance().reload();
   ButtonNavigator::setMappedInputManager(mappedInputManager);
   pluginevents::refreshSubscriptions();

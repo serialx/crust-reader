@@ -28,6 +28,8 @@ def main():
     source = args.source_root
     registry = (source / 'src/util/DictionaryRegistry.h').read_text()
     lookup = [] if 'resolveBasePath(' in registry else ['-DXP_TEST_REGISTRY_LOOKUP']
+    if 'void discover(' not in registry:
+        lookup.append('-DXP_TEST_REGISTRY_DISCOVERY')
     if args.availability:
         activity = reader_text('src/activities/reader/ClipSelectionActivity.cpp')
         # Compile the archived entry path up to the first font/render operation.

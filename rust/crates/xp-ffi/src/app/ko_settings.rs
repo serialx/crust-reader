@@ -3,7 +3,7 @@
 mod paint;
 use super::{
     abi,
-    epub::{abi::XpEpubPopupInput, manual_sync},
+    epub::manual_sync,
     keyboard,
     resources::Text,
     settings::{NativeHost, NativeMemory},
@@ -207,12 +207,8 @@ impl Editor {
                 return;
             }
         } else if !self.failed() {
-            let mut out = XpEpubPopupInput {
-                active: 0,
-                changed: 0,
-                consumed: 0,
-            };
-            unsafe { (leaves.popup_input)(self.popup, super::home_action(), &mut out) };
+            // SAFETY: Creation rejects null. The editor owns this popup until Drop.
+            let out = unsafe { leaves.popup_input(core::ptr::NonNull::new_unchecked(self.popup)) };
             if out.changed != 0 {
                 self.app.request(false)
             }

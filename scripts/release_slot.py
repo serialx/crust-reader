@@ -158,7 +158,9 @@ def heavy_lock():
 
 def build(out):
     # Do not inherit another checkout's PIO, compiler, cache or clock overrides.
-    env = {k: os.environ[k] for k in ("HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL") if k in os.environ}
+    # Git can use the user's SSH agent to fetch the pinned JPEGDEC revision.
+    inherit = ("HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "SSH_AUTH_SOCK")
+    env = {k: os.environ[k] for k in inherit if k in os.environ}
     env.update(PATH=f"/tmp/crust/keep/ccache/bin:{CORE}/penv/bin:{os.environ['PATH']}",
                PWD=str(SLOT), CRUST_CHECK_BUILD="1", CARGO_BUILD_JOBS="3", PYTHONDONTWRITEBYTECODE="1",
                CCACHE_STATSLOG=str(out / "ccache.stats"), PLATFORMIO_BUILD_CACHE_DIR=str(SLOT / ".pio/release-scons"))

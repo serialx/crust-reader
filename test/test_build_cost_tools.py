@@ -120,6 +120,24 @@ class ReleaseSlot(Directory):
             release_slot.prepare(self.owner, alias, self.commit, self.sdk, "installed")
 
 
+class ReleaseBuild(Directory):
+    def test_git_agent_survives_but_build_overrides_do_not(self):
+        def execute(argv, *, entry, env, **kwargs):
+            self.assertEqual(env["SSH_AUTH_SOCK"], "test-agent")
+            self.assertNotIn("SOURCE_DATE_EPOCH", env)
+            self.assertNotIn("PLATFORMIO_BUILD_DIR", env)
+            self.assertNotIn("CCACHE_DISABLE", env)
+            self.assertEqual(env["CRUST_CHECK_BUILD"], "1")
+            entry.update(ccache_hits=1, ccache_misses=0)
+            return 0
+
+        with patch.dict(os.environ, SSH_AUTH_SOCK="test-agent", SOURCE_DATE_EPOCH="0",
+                        PLATFORMIO_BUILD_DIR="other", CCACHE_DISABLE="1"), \
+                patch("shutil.which", return_value="ccache"), patch("cost.execute", execute):
+            release_slot.build(self.root)
+        self.assertTrue((self.root / "cost.jsonl").is_file())
+
+
 class ReleaseLock(Directory):
     def test_second_caller_waits_and_high_swap_releases_lock(self):
         path = self.root / "lock"

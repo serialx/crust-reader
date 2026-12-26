@@ -1,0 +1,93 @@
+type Raw = *mut c_void;
+type Result<T, E = Error> = core::result::Result<T, E>;
+#[repr(C)]
+struct Leaves {
+    overlay: unsafe extern "C" fn() -> bool,
+    held: unsafe extern "C" fn() -> bool,
+    custom: unsafe extern "C" fn(),
+    copy: unsafe extern "C" fn(*const u8, *const u8, *const u8, *mut bool) -> bool,
+    begin: unsafe extern "C" fn() -> bool,
+    publish: unsafe extern "C" fn(&Size, *mut bool, *mut bool) -> bool,
+    cleanup: unsafe extern "C" fn(bool),
+    fit: unsafe extern "C" fn(&mut Size, bool),
+    measured: unsafe extern "C" fn() -> bool,
+    draw: Option<unsafe extern "C" fn(Raw, *mut Reader, &Size) -> bool>,
+}
+extern "C" {
+    static XP_VIEWER_PHYSICAL: Leaves;
+}
+fn io() -> &'static Leaves {
+    unsafe { &XP_VIEWER_PHYSICAL }
+}
+fn overlay() -> bool {
+    unsafe { (io().overlay)() }
+}
+fn error(shortage: bool) -> Error {
+    if shortage {
+        Error::Shortage
+    } else {
+        Error::Io
+    }
+}
+fn size() -> Size {
+    Size {
+        absolute: app().epub.query(Query::AbsoluteSupported) != 0,
+        ..Default::default()
+    }
+}
+fn probe(path: &[u8], cover: bool) -> Result<Size> {
+    let mut size = size();
+    unsafe {
+        images::viewer(path, &mut size, ViewerOutput::Probe).map_err(error)?;
+        (io().fit)(&mut size, cover);
+    }
+    Ok(size)
+}
+
+struct Writer;
+impl Output for Writer {
+    fn copy(&mut self, path: &[u8], dest: &CStr, temporary: &CStr) -> Result<()> {
+        let mut shortage = false;
+        unsafe {
+            (io().copy)(
+                path.as_ptr(),
+                dest.as_ptr().cast(),
+                temporary.as_ptr().cast(),
+                &mut shortage,
+            )
+        }
+        .then_some(())
+        .ok_or(error(shortage))
+    }
+    fn convert(&mut self, path: &[u8]) -> Result<()> {
+        if !unsafe { (io().begin)() } {
+            return Err(Error::Io);
+        }
+        let mut keep = false;
+        let result = (|| unsafe {
+            let mut size = probe(path, true)?;
+            if !resident() {
+                operation(Kind::Clear, 0, 255);
+            }
+            images::viewer(path, &mut size, ViewerOutput::Cover(resident())).map_err(error)?;
+            let mut shortage = false;
+            (io().publish)(&size, &mut shortage, &mut keep)
+                .then_some(())
+                .ok_or(error(shortage))
+        })();
+        unsafe { (io().cleanup)(keep) };
+        result
+    }
+    fn release_fonts(&mut self) {
+        release()
+    }
+    fn invalidate(&mut self, dest: &CStr) {
+        (&Card::default()).sleep_image_changed(dest.to_bytes())
+    }
+    fn custom_mode(&mut self) {
+        unsafe { (io().custom)() }
+    }
+    fn save_settings(&mut self) {
+        crate::settings::save::save();
+    }
+}

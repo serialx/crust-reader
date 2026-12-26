@@ -13,7 +13,7 @@ enum class Cache { Current, Move, Unreadable, RemoveFailed, RenameFailed };
 enum class Result : uint8_t { Ready, Unavailable, LoadFailed, ConversionFailed };
 static Cache state;
 static std::string path, cache, output, bytes;
-static bool live;
+static bool live, refuseCodec;
 static std::vector<std::string> events;
 static decltype(leaves.file_open_read) readFile;
 static const std::string legacy = "/.crosspoint/epub_42", current = legacy + "_200_17";
@@ -30,6 +30,7 @@ Result lookup(const std::string& source, XpSleepCover request) {
       [](XpAppText book, XpAppText resolved) -> void* {
         assert(!live && owned(book) == path && owned(resolved) == cache);
         events.push_back("loan");
+        if (refuseCodec) return nullptr;
         live = true;
         return &bytes;
       },
@@ -109,7 +110,12 @@ void reflowable(const std::string& source, const std::string& expected) {
       order.insert(order.end(), {legacy + "/sections", "remove"});
       if (state != Cache::RemoveFailed) order.push_back("rename");
     }
-    order.insert(order.end(), {"loan", "metadata"});
+    order.push_back("loan");
+    refuseCodec = true;
+    assert(lookup(source, crop) == Result::LoadFailed);
+    assert(events == order && bytes.empty() && !sleepAttempts);
+    refuseCodec = false;
+    order.push_back("metadata");
     if (source.ends_with(".txt")) order.push_back(cache + "/html/0.html");
     order.insert(order.end(), {"release", "paint"});
     cachedCover = true;

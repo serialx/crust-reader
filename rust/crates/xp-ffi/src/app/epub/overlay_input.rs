@@ -180,9 +180,7 @@ impl EpubSession {
                 }
                 4 => {
                     let enabled = self.settings(false).focus_reading == 0;
-                    unsafe {
-                        (self.leaves.settings_focus_reading)(u8::from(enabled));
-                    }
+                    self.leaves.settings_focus_reading(u8::from(enabled));
                     self.apply_text_setting_live();
                 }
                 _ => self.show_text_row_popup(index),

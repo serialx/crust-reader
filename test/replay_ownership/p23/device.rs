@@ -280,7 +280,7 @@ impl Drop for Bitmap {
 /// The interface of viewer/device/pages.rs over the scripted pages of Native.cpp.
 mod pages {
     use super::{physical::GlyphTarget, *};
-    pub unsafe extern "C" fn write(_: Raw, _: u32, _: *const u8, _: usize) -> bool {
+    pub extern "C" fn write(_: Raw, _: u32, _: *const u8, _: usize) -> bool {
         true
     }
     pub unsafe extern "C" fn logical(page: Raw, target: &GlyphTarget) -> bool {
@@ -289,25 +289,39 @@ mod pages {
     pub unsafe extern "C" fn release(page: Raw) {
         p23_release(page)
     }
-    pub unsafe fn generation(page: Raw) -> u32 {
-        p23_generation(page)
+    pub struct Owned(pub Raw);
+    impl Drop for Owned {
+        fn drop(&mut self) {
+            unsafe { release(self.0) }
+        }
     }
-    pub fn empty(size: &Size) -> Result<Raw> {
+    impl Owned {
+        pub fn raw(&self) -> Raw {
+            self.0
+        }
+        pub fn decoder(&mut self) -> Raw {
+            self.0
+        }
+        pub fn generation(&self) -> u32 {
+            unsafe { p23_generation(self.0) }
+        }
+        pub unsafe fn paint(&self, band: &GlyphTarget) -> bool {
+            logical(self.0, band)
+        }
+    }
+    pub fn empty(size: &Size) -> Result<Owned> {
         let mut shortage = false;
         let page = unsafe { p23_pack(size.path.as_ptr(), size.path.len(), &mut shortage) };
         if page.is_null() {
             return Err(error(shortage));
         }
-        Ok(page)
+        Ok(Owned(page))
     }
-    pub fn bitmap(_: &mut Bitmap, size: &Size, _: bool) -> Result<Raw> {
+    pub fn bitmap(_: &mut Bitmap, size: &Size, _: bool) -> Result<Owned> {
         let page = empty(size)?;
-        match unsafe { p23_fill(page, size.path.as_ptr(), size.path.len()) } {
+        match unsafe { p23_fill(page.0, size.path.as_ptr(), size.path.len()) } {
             0 => Ok(page),
-            code => {
-                unsafe { p23_release(page) };
-                Err(error(code == 2))
-            }
+            code => Err(error(code == 2)),
         }
     }
     #[repr(C)]
@@ -319,18 +333,21 @@ mod pages {
         mono: bool,
         absolute: bool,
     }
-    pub unsafe fn hints(page: Raw, flags: u8, mono: bool) -> bool {
-        bands::prepare(
-            bands::Prepare::Capture,
-            bands::raw(&mut Hints {
-                page,
-                stride: 99,
-                height: 528,
-                flags,
-                mono,
-                absolute: false,
-            }),
-        )
+    pub fn hints(page: &mut Owned, flags: u8, mono: bool) -> bool {
+        let page = page.0;
+        unsafe {
+            bands::prepare(
+                bands::Prepare::Capture,
+                bands::raw(&mut Hints {
+                    page,
+                    stride: 99,
+                    height: 528,
+                    flags,
+                    mono,
+                    absolute: false,
+                }),
+            )
+        }
     }
 }
 mod images {
@@ -355,6 +372,16 @@ enum ViewerOutput {
 }
 
 mod diagnostic {
+    pub(super) fn confirmation(path: &[u8], selection: u8) -> Option<composed::Composed> {
+        unsafe {
+            let frame = crate::app::dialog::replay::frame::viewer(
+                tr(STR_SET_SLEEP_COVER_CONFIRM).data,
+                split(path).1.as_ptr(),
+                selection,
+            );
+            composed::Composed::adopt(frame)
+        }
+    }
     use super::*;
     // The real one records a text scene. The bands get their rows from native code either way.
     pub(super) fn paint(id: u16, flags: u8, loan: bands::Loan) -> bool {

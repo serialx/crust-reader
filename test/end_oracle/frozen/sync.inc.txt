@@ -1,0 +1,5 @@
+  if (xp_sync_store_load(&doc, &model, resave, diagnostic)) {
+    LOG_DBG("KRS", "Resaving KOReader credentials to update format");
+    requestResave();
+  }
+  return true;

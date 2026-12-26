@@ -17,11 +17,12 @@ Use `--tool-prefix /path/to/riscv32-esp-elf-` to select another installation.
 ```sh
 python3 scripts/firmware_size.py compare base/firmware.elf head/firmware.elf
 python3 scripts/firmware_size.py compare base/firmware.elf head/firmware.elf --json > size.json
-python3 scripts/firmware_size.py budget .pio/build/gh_release/firmware.bin
+python3 scripts/firmware_size.py budget /tmp/crust/my-unit/release/firmware.bin
 ```
 
 Judge one unit by the source column. Report raw bytes and static RAM too.
-At integration, run `budget` on the raw full `gh_release` image. Exit 1 means
+At integration, run `budget` on the raw full `gh_release` image. The example
+uses the [Mac release slot](#repeat-less-work) output below. Exit 1 means
 it exceeds the [flash budget](../.agents/rules/hardware-resources.md#flash-size).
 Exit 2 signals an input or tool error. Lower the budget in that paragraph
 when an integration step reduces the image.
@@ -106,9 +107,10 @@ With `--store` the driver first takes the images of the parent from
 [the store](#the-store) and fails if they are missing. After that the
 default order is
 `format rust idiom host default ports analysis stack boards ui_oracle capture compare heap`.
-The host stage includes the Python and Node firmware statistics tests, the unit
-tests of the capture tools (`test/ui_screens/test_*.py`, which need Pillow) and
-the default CMake/CTest lane. The port check follows the verified link map of the current ELF
+The host stage includes the Python and Node firmware statistics tests,
+[the gate and store tests](../test/test_gate.py), the unit tests of the capture
+tools (`test/ui_screens/test_*.py`, which need Pillow) and the default
+CMake/CTest lane. The port check follows the verified link map of the current ELF
 and uses the same `--ssd1677-resident` option as the
 [default X4 build hook](check_rust_ports_build.py).
 The ports stage also runs [the log guard](check_service_logs.py). Call the
@@ -235,6 +237,10 @@ The key of a capture is:
 - the host type, for example `Darwin-arm64`;
 - `capture.py`, all modules it imports and all repository files that this code names, for example `screens.json`.
 
+The standalone fault tools load the wire plugin and write their own reports.
+They import screenshot helpers from `capture.py`. The capture harness never
+imports those tools. The host stage checks that it stays free of plugin options.
+
 A changed key part is a miss. An entry appears with one rename, and a reader
 checks every file of its copy. A partial, changed or deleted entry is a miss, so
 you can delete the store or a part of it at any time. If the store cannot be
@@ -330,13 +336,22 @@ to exercise the driver without a device.
 ## Rust idioms
 
 Run the unit stage with `python3 scripts/gate.py --stages idiom -j 3 --out /tmp/crust/check-idiom`.
-It saves the C3 library diagnostics in `clippy.jsonl` and compares per-lint
-and per-file counts and local crate dependencies with
-[idiom.lock](idiom.lock). See [the Rust guide](../docs/contributing/rust.md)
-for the feature set, warnings policy, new-file rule and lock updates.
-The stage stops on a compiler failure, incomplete diagnostic stream,
-budget increase or stale lock. Read `idiom-counts.json` for both trees,
-their totals and the errors. A lint cannot borrow another lint's decrease.
+It saves the C3 library diagnostics in `clippy.jsonl` and checks
+[idiom.lock](idiom.lock) version 2. Each tree has separate production and
+fixture counts. Only production has per-file, dependency and Clippy budgets.
+A lint cannot borrow another lint's decrease. Fixture increases are reported
+separately. Fixtures that use unsafe code or export C names need a source
+reason, subject to the shrinking list of existing exceptions. See
+[the Rust guide](../docs/contributing/rust.md) for scope selection, reason
+lines and lock updates.
+
+A compiler failure, incomplete diagnostic stream, unclassified Rust source,
+rule violation or stale lock stops the stage. In `idiom-counts.json` read
+`before.production.total` and `after.production.total` for the unit budgets.
+The shorter `before.total` and `after.total` refer to the same numbers.
+Use `after.fixtures.total`, `fixture_changes` and `after.grandfathered_count`
+to see fixture costs, signed changes and remaining exceptions. A source
+comparison reads each revision's build inputs even when its lock is old.
 
 For a branch without a lock, use
 `python3 scripts/idiom_ratchet.py compare BASE HEAD` from a checkout with
@@ -360,14 +375,41 @@ without a finding, so a source with a finding is analysed on every run.
 
 **Firmware builds.** With [ccache](https://ccache.dev) on PATH,
 [compiler_cache.py](compiler_cache.py) compiles the C and C++ firmware sources
-through it. `CRUST_CCACHE` names another binary, or switches it off with 0. A
-[check build](../.agents/rules/testing-debugging.md#build-size-and-stack) shares
-objects between checkouts. Profiles never share objects: the debug data names
-`.pio/libdeps/<profile>`, and the image contains the hash of its ELF. An edit
-that changes no used translation key and no Rust source does not build the Rust
-library again.
+through it. `CRUST_CCACHE` names another binary, or switches it off with 0.
+[Check builds](../.agents/rules/testing-debugging.md#build-size-and-stack)
+of `default` and `ui_oracle` map checkout paths so each profile can reuse its
+own objects across worktrees. Debug data still names `.pio/libdeps/<profile>`.
+For an incremental build, an edit that changes no used translation key and no
+Rust source does not build the Rust library again.
 
-Once per integration step prove that these shortcuts did not change the image.
+**Release measurements on a Mac.** Run [release_slot.py](release_slot.py)
+from your clean worktree with its pinned SDK and the usual installed C3
+packages. Use Python 3.11 or newer and a new output directory outside the
+worktrees. Pass a commit ID to measure a specific tip. To measure HEAD, run
+
+```sh
+python3 scripts/release_slot.py HEAD --out /tmp/crust/my-unit/release
+(cd /tmp/crust/my-unit/release && shasum -a 256 -c SHA256SUMS)
+```
+
+The helper resolves the commit before waiting on `/tmp/crust/heavy.lock1`.
+Run it without another lock. It creates a detached Git worktree at
+`~/orca/workspaces/crust-reader/release-slot` on first use. Reserve this path
+for the helper. Leave its SDK, generated files and Git metadata alone. The
+slot rejects edits, local overrides, stale inputs and package drift. It uses
+the installed C3 framework and ccache, fresh profile outputs and a fresh SCons
+cache. Each run records the exact commit, package fingerprint, sizes, hashes,
+time and cache counts in `MANIFEST.json` after checking the ELF, map and BIN.
+Only a completed manifest identifies a usable result. See `build.log`,
+`cost.jsonl` and `ccache.stats` in the same directory for diagnostics.
+
+Judge `gh_release` image size and static RAM on the slot build. Use a slot
+BIN, ELF and map for the base too. This profile keeps ordinary release flags,
+clock and debug paths even with `CRUST_CHECK_BUILD=1`. Moving the build changes
+the whole-ELF hash embedded in the BIN and can change its checksum and seal.
+A matching size across paths does not prove identical firmware.
+
+Once per integration step prove that caching preserves the `default` image.
 Run this from the checkout of the step tip, with `pio` on PATH:
 
 ```sh

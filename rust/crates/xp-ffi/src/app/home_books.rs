@@ -439,10 +439,6 @@ pub fn thumbnail(services: &abi::Resources, base: &Text, height: i32) -> Option<
     })
 }
 
-fn exists(services: &abi::Resources, path: &Text) -> bool {
-    unsafe { (services.path_exists)(path.wire()) != 0 }
-}
-
 pub(super) fn grid_cover(
     services: &'static abi::Resources,
     identity: &Identity,
@@ -451,7 +447,7 @@ pub(super) fn grid_cover(
     popup: &mut Option<Rect>,
 ) -> bool {
     if !cover.is_empty()
-        && thumbnail(services, cover, height).is_some_and(|path| exists(services, &path))
+        && thumbnail(services, cover, height).is_some_and(|path| services.exists(&path))
     {
         return true;
     }
@@ -470,7 +466,7 @@ pub(super) fn grid_cover(
     }
     if book
         .thumbnail(height)
-        .is_some_and(|path| exists(services, &path))
+        .is_some_and(|path| services.exists(&path))
     {
         return true;
     }
@@ -501,7 +497,7 @@ pub fn load_cover(
     let Some(path) = thumbnail(services, cover, height) else {
         return true;
     };
-    if exists(services, &path) {
+    if services.exists(&path) {
         return true;
     }
     let Some(kind) = book_kind(identity.path.bytes()) else {

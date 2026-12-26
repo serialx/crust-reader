@@ -24,7 +24,7 @@ unsafe extern "C" fn turn(orientation: u8) {
     world(|w| w.orientation = orientation);
 }
 static LEAVES: Leaves = Leaves { render_orientation: turn };
-static RESOURCES: Resources = Resources { popup_facts: facts, refresh: refresh_list };
+static RESOURCES: Resources = Resources { font_owner: crate::app::FontOwner, popup_facts: facts, refresh: refresh_list };
 pub static APP: App = App { epub: &LEAVES, resources: &RESOURCES };
 const fn command(kind: Kind, resource: u32) -> Command {
     let mut c: Command = unsafe { std::mem::zeroed() };
@@ -320,9 +320,11 @@ const RICH: &[Command] = &[
     command(Kind::Bitmap, 906),
     command(Kind::Bitmap, 907),
 ];
-const RICH_LEAVES: [&str; 7] = [
+const RICH_LEAVES: [&str; 9] = [
     "text1 Row",
-    "header Red RAM cut0 flags3 77%",
+    "header 77%",
+    "text0 RAM",
+    "text0 Red",
     "text3 Hint",
     "footer Rear,,Up,Down mapped1",
     "image32 mode2 flags1 [0, 0, 528, 792] turn2 flash",

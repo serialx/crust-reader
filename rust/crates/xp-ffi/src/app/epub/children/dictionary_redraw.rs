@@ -138,7 +138,7 @@ impl Rows {
                 .map(|buffer| slice::from_raw_parts(buffer.as_ptr(), buffer.len()))
         });
         let mut target = gray::snapshot()?;
-        let header = match &recipe.decoration {
+        let header = match &mut recipe.decoration {
             Decoration::Result(result) => {
                 Some(result.header(&target, resources, leaves, &scratch)?)
             }

@@ -152,12 +152,12 @@ struct PopupRequest {
 }
 
 /// One strip of 80 rows. Its block has the size and the heap of the native strip.
-struct Strip(NonNull<u8>);
+pub(in crate::app) struct Strip(pub(in crate::app) NonNull<u8>);
 impl Strip {
     fn layout() -> Layout {
         Layout::array::<u8>(BandGeometry::current().stride * layers::ROWS).unwrap()
     }
-    fn new() -> Option<Self> {
+    pub(in crate::app) fn new() -> Option<Self> {
         NonNull::new(unsafe { alloc::alloc::alloc(Self::layout()) }).map(Self)
     }
 }
@@ -189,17 +189,16 @@ struct Storage {
     _reserved: [MaybeUninit<u8>; FRAME_BYTES - size_of::<Frame>()],
 }
 /// The recorded picture without its update. It can outlive the render lock.
-struct Picture {
+/// List owners add an optional borrowed underlay. A viewer ends at the
+/// common prefix. Keep that prefix at offset zero for scratch and byte queries.
+#[repr(C)]
+pub(in crate::app) struct Frozen<B = Option<Below>> {
     stack: Stack<Box<Plan>>,
     strip: Strip,
     target: GlyphTarget,
-    below: Option<Below>,
+    below: B,
 }
-#[repr(C)]
-pub(in crate::app) struct Frozen {
-    picture: Picture,
-    _reserved: [MaybeUninit<u8>; FROZEN_BYTES - size_of::<Picture>()],
-}
+type Picture = Frozen<()>;
 #[cfg(target_pointer_width = "32")]
 const _: () = {
     assert!(size_of::<Storage>() == FRAME_BYTES && size_of::<Frozen>() == FROZEN_BYTES);
@@ -216,7 +215,7 @@ unsafe fn facts(app: &App) -> Facts {
     facts
 }
 
-impl Picture {
+impl Frozen {
     fn all_prepared(&self) -> bool {
         self.below
             .is_none_or(|below| unsafe { below.rows() }.1.all_prepared)
@@ -691,7 +690,7 @@ impl Again {
         out: Raw,
     ) -> Result<(), Refusal> {
         let frozen = self.freeze(receipt, publish)?;
-        let operations = if frozen.picture.all_prepared() {
+        let operations = if frozen.all_prepared() {
             &PREPARED
         } else {
             &OPEN
@@ -714,13 +713,10 @@ impl Again {
         Ok(Box::write(
             slot,
             Frozen {
-                picture: Picture {
-                    stack,
-                    strip: device.strip,
-                    target: device.target,
-                    below: device.style.below,
-                },
-                _reserved: [MaybeUninit::uninit(); FROZEN_BYTES - size_of::<Picture>()],
+                stack,
+                strip: device.strip,
+                target: device.target,
+                below: device.style.below,
             },
         ))
     }
@@ -812,24 +808,37 @@ unsafe extern "C" fn xp_layered_feed(raw: Raw, dest: *mut u8, first: u16, rows: 
 
 #[no_mangle]
 pub(super) unsafe extern "C" fn xp_layered_band(raw: Raw, first: i32, count: i32) -> *const u8 {
-    let picture = &(*raw.cast::<Frozen>()).picture;
-    let strip = picture.strip.0.as_ptr();
-    let (Ok(first), Ok(count @ 1..=layers::ROWS)) =
-        (usize::try_from(first), usize::try_from(count))
-    else {
-        return ptr::null();
-    };
-    if picture.stack.paint(
-        panel(),
-        strip,
-        first,
-        count,
-        |out, y, n| picture.below.is_none_or(|below| below.copy(out, y, n)),
-        |plan, out, y, n| replay_plan(&picture.target, plan, out, y, n),
-    ) {
-        strip
-    } else {
-        ptr::null()
+    let frame = &*raw.cast::<Frozen>();
+    frame.band(first, count, frame.below)
+}
+
+// A detached viewer has no borrowed keyboard or reader rows below it.
+#[no_mangle]
+unsafe extern "C" fn xp_viewer_recorded_band(raw: Raw, first: i32, count: i32) -> *const u8 {
+    (*raw.cast::<Picture>()).band(first, count, None)
+}
+
+impl<B> Frozen<B> {
+    #[inline(always)]
+    unsafe fn band(&self, first: i32, count: i32, below: Option<Below>) -> *const u8 {
+        let strip = self.strip.0.as_ptr();
+        let (Ok(first), Ok(count @ 1..=layers::ROWS)) =
+            (usize::try_from(first), usize::try_from(count))
+        else {
+            return ptr::null();
+        };
+        if self.stack.paint(
+            panel(),
+            strip,
+            first,
+            count,
+            |out, y, n| below.is_none_or(|below| below.copy(out, y, n)),
+            |plan, out, y, n| replay_plan(&self.target, plan, out, y, n),
+        ) {
+            strip
+        } else {
+            ptr::null()
+        }
     }
 }
 #[no_mangle]
@@ -838,11 +847,11 @@ pub(super) unsafe extern "C" fn xp_layered_release(raw: Raw) {
 }
 #[no_mangle]
 pub(super) unsafe extern "C" fn xp_layered_scratch(raw: Raw) -> *mut u8 {
-    (*raw.cast::<Frozen>()).picture.strip.0.as_ptr()
+    (*raw.cast::<Picture>()).strip.0.as_ptr()
 }
 #[no_mangle]
 pub(super) unsafe extern "C" fn xp_layered_bytes(raw: Raw) -> usize {
-    (*raw.cast::<Frozen>()).picture.stack.bytes()
+    (*raw.cast::<Picture>()).stack.bytes()
 }
 
 static PREPARED: Operations = Operations {
@@ -859,6 +868,41 @@ static OPEN: Operations = Operations {
     all_prepared: false,
     ..PREPARED
 };
+
+/// The viewer detaches the same prepared rows without the four-byte list tail.
+pub(in crate::app) unsafe fn detach_viewer(
+    list: Box<Plan>,
+    plans: layers::Plans<Box<Plan>>,
+    strip: Strip,
+    target: GlyphTarget,
+    out: Raw,
+) -> bool {
+    #[cfg(target_pointer_width = "32")]
+    const _: () = assert!(size_of::<Picture>() == 72);
+    let Some(owner) = allocate(|p: *mut Picture| {
+        p.write(Picture {
+            stack: Stack::recorded(list, plans),
+            below: (),
+            strip,
+            target,
+        });
+    }) else {
+        return false;
+    };
+    static VIEWER: Operations = Operations {
+        band: xp_viewer_recorded_band,
+        release: xp_viewer_release_rows,
+        ..PREPARED
+    };
+    xp_native_splash_adopt(out, Box::into_raw(owner).cast(), &VIEWER);
+    true
+}
+
+#[no_mangle]
+unsafe extern "C" fn xp_viewer_release_rows(raw: Raw) {
+    // SAFETY: only detach_viewer publishes this operation, with a Box<Picture>.
+    drop(Box::from_raw(raw.cast::<Picture>()));
+}
 
 /// Copy the live options of a receipt, so that the list can outlive its widgets.
 pub(in crate::app) unsafe fn keep(receipt: Receipt) -> Result<Kept<options::Copy>, Refusal> {

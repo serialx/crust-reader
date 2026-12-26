@@ -1,67 +1,73 @@
 use super::*;
 use crate::app::{epub, home_books};
+use crate::library::card::{self, DirectoryFile, Place};
 use core::cell::Cell;
+use core::ffi::CStr;
 use xp_core::book::cache_key;
 
 // Initial probe, scanning directory and current entry are the only
 // overlapping handles. Native objects never move while open.
 #[derive(Default)]
 pub(in crate::app) struct Card {
-    slots: [UnsafeCell<[usize; 4]>; 3],
+    slots: [UnsafeCell<Place>; 3],
     busy: Cell<u8>,
 }
 
 pub(in crate::app) struct Handle<'a> {
+    // Fields drop in order. Return the bit only after the HAL destructor.
+    file: DirectoryFile<'a>,
+    reservation: Reservation<'a>,
+}
+
+struct Reservation<'a> {
     card: &'a Card,
     bit: u8,
-    file: *mut c_void,
 }
 
 impl Card {
-    fn acquire(&self, path: *const u8, parent: *mut c_void) -> Option<Handle<'_>> {
+    fn acquire(&self, path: &CStr, parent: Option<&DirectoryFile>) -> Option<Handle<'_>> {
         let index = self.busy.get().trailing_ones() as usize;
-        let file = self.slots.get(index)?.get().cast();
-        if !unsafe { (XP_FILES_PHYSICAL.open)(file, path, parent) } {
-            return None;
-        }
+        let cell = self.slots.get(index)?;
+        // SAFETY: This unused cell is exclusive until reservation drops. The
+        // synchronous constructor does not reenter this local pool.
+        let file = unsafe { &mut *cell.get() }.open(parent, path)?;
         let bit = 1 << index;
         self.busy.set(self.busy.get() | bit);
         Some(Handle {
-            card: self,
-            bit,
             file,
+            reservation: Reservation { card: self, bit },
         })
     }
 }
 
-impl Drop for Handle<'_> {
+impl Drop for Reservation<'_> {
     fn drop(&mut self) {
-        unsafe { (XP_FILES_PHYSICAL.close)(self.file) };
         self.card.busy.set(self.card.busy.get() & !self.bit);
     }
 }
 
 impl File for Handle<'_> {
     fn directory(&self) -> bool {
-        unsafe { (XP_FILES_PHYSICAL.directory)(self.file) }
+        self.file.directory()
     }
     fn rewind(&mut self) {
-        unsafe { (XP_FILES_PHYSICAL.rewind)(self.file) }
+        self.file.rewind()
     }
     fn position(&self) -> usize {
-        unsafe { (XP_FILES_PHYSICAL.position)(self.file) }
+        self.file.position()
     }
     fn next(&mut self) -> Option<Self> {
-        self.card.acquire(ptr::null(), self.file)
+        self.reservation.card.acquire(c"", Some(&self.file))
     }
     fn read_error(&self) -> bool {
-        unsafe { (XP_FILES_PHYSICAL.error)(self.file) }
+        // SAFETY: The handle owns this live HAL file for the call.
+        unsafe { (XP_FILES_PHYSICAL.error)(self.file.raw()) }
     }
     fn seek(&mut self, cursor: usize) -> bool {
-        unsafe { (XP_FILES_PHYSICAL.seek)(self.file, cursor) }
+        self.file.seek(cursor)
     }
     fn name(&self, out: &mut Scratch) -> usize {
-        unsafe { (XP_FILES_PHYSICAL.name)(self.file, out.as_mut_ptr(), out.len()) }
+        self.file.name(out)
     }
 }
 
@@ -77,13 +83,14 @@ pub(super) fn terminated(path: &[u8]) -> *const u8 {
 impl<'a> Storage for &'a Card {
     type Handle = Handle<'a>;
     fn open(&self, path: &[u8]) -> Option<Self::Handle> {
-        self.acquire(terminated(path), ptr::null_mut())
+        // SAFETY: Except for root, paths borrow Text with its trailing NUL.
+        self.acquire(unsafe { CStr::from_ptr(terminated(path).cast()) }, None)
     }
     fn show_hidden(&self) -> bool {
-        unsafe { (XP_FILES_PHYSICAL.hidden)() }
+        card::show_hidden()
     }
-    fn sort(&self, entries: &mut [storage::Name<'_>]) {
-        unsafe { (XP_FILES_PHYSICAL.sort)(entries.as_mut_ptr().cast(), entries.len()) }
+    fn less(&self, a: &CStr, b: &CStr) -> bool {
+        card::less(a, b)
     }
     fn exists(&self, path: &[u8]) -> bool {
         unsafe { (app().resources.path_exists)(abi::Text::from_bytes(path)) != 0 }

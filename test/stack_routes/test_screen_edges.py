@@ -9,8 +9,8 @@ from unittest.mock import patch
 import screen_stack as stack
 
 
-def check(audit, base):
-    image = stack.Image(audit / "stack/candidate/default")
+def check(audit, base, tool_prefix):
+    image = stack.Image(audit / "stack/candidate/default", tool_prefix)
     chrome = image.one(stack.P + "paintChrome(")
     fallback = "<" + re.escape(stack.SCENE_PAINT) + ">$"
     def closure(name):
@@ -59,6 +59,7 @@ def check(audit, base):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--audit", required=True, type=Path)
+    parser.add_argument("--tool-prefix", default="riscv32-esp-elf-")
     parser.add_argument("--base-audit", type=Path, help="regenerate the pinned comparison totals")
     options = parser.parse_args()
-    check(options.audit, options.base_audit)
+    check(options.audit, options.base_audit, options.tool_prefix)

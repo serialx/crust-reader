@@ -25,19 +25,46 @@ static SV: Aligned<{ include_bytes!("../../data/hyph/sv.bin").len() }> =
     Aligned(*include_bytes!("../../data/hyph/sv.bin"));
 static UK: Aligned<{ include_bytes!("../../data/hyph/uk.bin").len() }> =
     Aligned(*include_bytes!("../../data/hyph/uk.bin"));
+
+// The inputs are embedded constants. Validate the complete file at compile
+// time, including nodes that a particular word will never visit.
+const fn valid(bytes: &[u8]) -> bool {
+    if bytes.len() < 168 {
+        return false;
+    }
+    let end = bytes.len() - 4;
+    let mut check = end as u32;
+    let mut i = 0;
+    while i < end {
+        check = check.wrapping_mul(16777619) ^ bytes[i] as u32;
+        i += 1;
+    }
+    check == u32::from_le_bytes([bytes[end], bytes[end + 1], bytes[end + 2], bytes[end + 3]])
+}
+
+macro_rules! embedded {
+    ($table:ident) => {
+        if const { valid(&$table.0) } {
+            Some(&$table.0)
+        } else {
+            Some(&[])
+        }
+    };
+}
+
 pub(super) fn trie(language: i32) -> Option<&'static [u8]> {
     match language {
-        0 => Some(&EN.0),
-        1 => Some(&FR.0),
-        2 => Some(&DE.0),
-        3 => Some(&RU.0),
-        4 => Some(&ES.0),
-        5 => Some(&IT.0),
-        6 => Some(&PL.0),
-        7 => Some(&SV.0),
-        8 => Some(&UK.0),
-        9 => Some(&FI.0),
-        10 => Some(&PT.0),
+        0 => embedded!(EN),
+        1 => embedded!(FR),
+        2 => embedded!(DE),
+        3 => embedded!(RU),
+        4 => embedded!(ES),
+        5 => embedded!(IT),
+        6 => embedded!(PL),
+        7 => embedded!(SV),
+        8 => embedded!(UK),
+        9 => embedded!(FI),
+        10 => embedded!(PT),
         _ => None,
     }
 }

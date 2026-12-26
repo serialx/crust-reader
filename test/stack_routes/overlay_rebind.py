@@ -2,7 +2,6 @@
 
 import json
 import re
-import subprocess
 
 import linked
 import popup_layer as popups
@@ -160,24 +159,16 @@ def route_dialog(steps, at, one, blocks):
                      "<xp_ffi::text_run::Run>::paint_styled"]
 
 
-def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction_edge, options):
+def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction_edge, locations):
     # Resolve the actual physical frame and preserve the source-selected native transition binding.
     install = "<xp_ui::app::Application<xp_ffi::app::Owner>>::install::<xp_ffi::app::App>"
     drain = install.replace("::install::", "::drain::")
     if install not in by_name:
         enter = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::enter"
         (call,) = [x for x in by_name[drain]["calls"] if x["name"] == enter]
-        inlining = subprocess.check_output(
-            [
-                options.tool_prefix + "addr2line",
-                "-iCf",
-                "-e",
-                options.elf,
-                hex(int(call["pc"], 16) - 4),
-                "0x" + call["pc"],
-            ],
-            text=True,
-        )
+        sites = [f"{int(call['pc'], 16) - 4:x}", call["pc"]]
+        frames = locations.lookup(sites)
+        inlining = "".join(f"{name}\n{line}\n" for chain in frames.values() for name, line in chain)
         assert install in inlining and drain in inlining, inlining
         proof["inlined_install"] = {
             "dwarf": inlining,
@@ -220,7 +211,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             target = address
             via = f"direct callback address {address:x} in a3"
         else:
-            elf = options.elf.read_bytes()
+            elf = locations.elf.read_bytes()
             off = struct.unpack_from("<I", elf, 28)[0]
             size, num = struct.unpack_from("<HH", elf, 42)
             offsets = [
@@ -356,8 +347,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
             current = step.replace("#2", "#1")
             assert step not in by_name and current in by_name
             return current
-        if step.startswith(("drawReaderToolbarIcon(", "sampleReaderUtilityLayout(",
-                            "DefinitionPayload::drawHeader(")):
+        if step.startswith(("drawReaderToolbarIcon(", "sampleReaderUtilityLayout(")):
             return step.replace("GfxRenderer&", "GfxRenderer const&")
         if step.startswith("rustEpubResources("):
             return step.replace("void*, XpEpubPopupInput*", "void*, unsigned char, XpEpubPopupInput*")
@@ -387,23 +377,41 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                 del steps[i:]
                 break
 
-    # RoundedRaff inherits the base implementation.
-    rounded = "RoundedRaffTheme::drawHeader(GfxRenderer const&, Rect, char const*, char const*, bool) const"
-    base = rounded.replace("RoundedRaffTheme", "BaseTheme")
-    assert rounded not in by_name and base in by_name
-    att["edges"] = [edge for edge in att["edges"] if edge["callee"] != rounded]
+    # The C3 page owns its title and battery. The buffered definition
+    # callback now only borrows a label from the EPUB payload. Bind that
+    # smaller loan to the linked table, and require both painters to be gone.
+    drawing = "<xp_ffi::app::epub::children::definition_view::Drawing>::draw"
+    old, = [e for e in att["edges"] if e["caller"] == drawing
+            and "XpDefinitionPayloadStorage const*, XpUiRect, long, long" in e["callee"]]
+    original = old["callee"]
+    assert original not in by_name
+    assert not any(name.startswith(("BaseTheme::drawHeader(", "RoundedRaffTheme::drawHeader(",
+                                    "DefinitionPayload::drawHeader(")) for name in by_name)
+    leaves = json.loads((attestations.parent / "linked-epub-leaves.json").read_bytes())["leaves"]
+    word, = [row for row in leaves if row["field"] == "child_definition_headword"]
+    target = word["function"]
+    assert "lambda(XpDefinitionPayloadStorage const*)" in target and target in by_name
+    att["edges"] = [e for e in att["edges"] if not e["caller"].startswith("DefinitionPayload::drawHeader(")
+                    and not e["callee"].startswith("RoundedRaffTheme::drawHeader(")]
+    old.clear()
+    old.update(caller=drawing, callee=target, kind="linked definition label",
+               source="definition_view.rs Drawing::draw, DefinitionPhysical.headword",
+               mechanism=f"XpEpubLeaves child_definition_headword at {word['address']}")
     for edge in att["edges"]:
         for key in ("caller", "callee"):
             edge[key] = qualify(edge[key])
     attestations.write_text(json.dumps(att, indent=2) + "\n")
+    rebound = {}
     for label, row in spec["routes"].items():
         steps = row["segments"]
-        if rounded in steps:
-            i = steps.index(rounded)
-            assert steps[i:] in ([rounded], [rounded, base])
-            proof.setdefault("inherited header", {})[label] = [qualify(steps[i - 1]), base]
-            steps[i:] = [base]
+        if original in steps:
+            i = steps.index(original)
+            assert steps[i - 1] == drawing and steps[i + 1].startswith("DefinitionPayload::drawHeader(")
+            rebound[label] = steps[i:]
+            steps[i:] = [target]
         row["segments"] = [qualify(step) for step in steps]
+    assert set(rebound) == {"o4b-definition-header-theme", "d1-render-header", "d1-render-rounded-header"}
+    proof["definition label"] = dict(leaf=word, retired=rebound)
 
     metric = "xp_ffi::app::keyboard::metrics::"
     height = "<xp_ffi::app::abi::Resources>::line_height"
@@ -430,7 +438,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
                 instruction_edge(steps[-1], metric + fn) for fn in ("measure", "line")
             ]
         for edge in list(att["edges"]):
-            if edge["caller"].startswith("KeyboardEntryActivity::paintChrome(") and edge["callee"] == base:
+            if edge["caller"].startswith("KeyboardEntryActivity::paintChrome(") and edge["callee"].startswith("BaseTheme::drawHeader("):
                 att["edges"].remove(edge)
                 continue
             changed = {k: keyboard_painter(edge[k]) for k in ("caller", "callee")}
@@ -480,7 +488,7 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
         scene = "xp_ffi::app::scene::paint"
         caller = old_overlay if old_overlay in by_name else owner + "::render"
         address = overlay_callback_address(blocks[caller], new_overlay)
-        image = options.elf.read_bytes()
+        image = locations.elf.read_bytes()
         (phoff,) = unpack_from("<I", image, 28)
         size, count = unpack_from("<HH", image, 42)
         (file_offset,) = (
@@ -729,9 +737,8 @@ def rebind_overlays(spec, by_name, blocks, att, attestations, proof, instruction
         fetch = "<xp_core::sdfont::pool::Cache>::fetch_advances"
         if fetch not in by_name:
             sites = re.findall(r"^([0-9a-f]+):[^\n]*\bjalr\s+\w+$", blocks[prepare], re.M)
-            dwarf = subprocess.check_output(
-                [options.tool_prefix + "addr2line", "-aiCf", "-e", options.elf, *sites], text=True
-            )
+            dwarf = "".join(f"0x{pc}\n" + "".join(f"{name}\n{line}\n" for name, line in chain)
+                            for pc, chain in locations.lookup(sites).items())
             for target, method in sd_callbacks(dwarf, sites, prepare, fetch).items():
                 old, = [e for e in att["edges"] if e["caller"] == fetch and e["callee"] == target]
                 att["edges"].append(dict(old, caller=prepare, via=fetch, mechanism=old["mechanism"] + method))

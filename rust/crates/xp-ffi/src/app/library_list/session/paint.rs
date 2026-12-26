@@ -24,10 +24,13 @@ use xp_ui::{
 
 #[repr(C)]
 pub(in crate::app) struct HeaderHits {
-    controls: [Control; 3],
-    count: u8,
-    // LibraryPhysical constructs the native header only during capture.
-    scratch: MaybeUninit<[usize; 516]>,
+    pub(in crate::app) controls: [Control; 3],
+    pub(in crate::app) count: u8,
+    // Only the buffered SDK frame needs the native header properties.
+    #[cfg(not(feature = "band-only"))]
+    pub(in crate::app) scratch: MaybeUninit<[usize; 516]>,
+    #[cfg(feature = "band-only")]
+    pub(in crate::app) scratch: MaybeUninit<[usize; 96]>,
 }
 #[derive(Default)]
 pub(in crate::app) struct Window {

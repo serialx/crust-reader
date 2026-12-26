@@ -175,6 +175,11 @@ fn segment_breaks(
 /// Emits ordered, distinct breaks. Input length must fit u32 (checked by the ABI).
 /// The callback borrows each value only for the duration of the call.
 pub fn breaks(lang: i32, word: &[u8], fallback: bool, out: &mut dyn FnMut(Break)) {
+    // An invalid embedded table suppresses even fallback and explicit breaks.
+    // Unknown languages still take the ordinary pattern-free path.
+    if data::trie(lang).is_some_and(|blob| blob.is_empty()) {
+        return;
+    }
     let cps = trimmed(word);
     let mut has_explicit = false;
     let mut has_apostrophe = false;

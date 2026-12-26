@@ -104,7 +104,7 @@ SCENE = "xp_ui_plan_scene"
 # From the function that shows a list to the resource function of its screen, and on to its header.
 RECORDING = (PREPARE, f"<{FRAME}Storage>::new", APP + "scene::list::record::list", SCENE)
 DRAW = APP + "scene::list::leaves::draw"
-HEADER = (APP + "scene::list::leaves::header", "xp_native_list_header")
+HEADER = (APP + "scene::list::leaves::header", "xp_native_header_measure")
 PAINT, POPUP, FEED = "xp_layered_paint", "xp_layered_popup", "xp_layered_feed"
 TABLE = FRAME + "PREPARED"
 OPERATIONS = {"band": "xp_layered_band", "release": "xp_layered_release",
@@ -131,8 +131,8 @@ COPY = {"band": "xp_list_copy_band", "release": "xp_list_copy_release", "prepare
         "planBytes": "xp_list_copy_bytes"}
 # The battery and clock that a header reads only without a sample, and where each leaf passes one.
 STATUS = ("HalGPIO::isUsbConnected(", "HalPowerManager::getBatteryPercentage(", "HalClock::")
-SAMPLED = {"src/components/ListLeaves.cpp": "r.flags & ListHeader::Back, r.sample);",
-           "rust/crates/xp-ffi/src/app/scene/list/leaves.rs": "sample: &mut status,",
+SAMPLED = {"src/components/ListLeaves.cpp": "sample.percentage = powerManager.getBatteryPercentage();",
+           "rust/crates/xp-ffi/src/app/scene/list/leaves.rs": "*reading = status(sample);",
            "src/components/themes/BaseTheme.cpp": "sample ? sample->charging : gpio.isUsbConnected()"}
 # These record a list and return its loan. Their callers refresh the panel and end the loan.
 LENDERS = (APP + "epub::children::displayed::prepare", f"<{APP}epub::children::end::EndRows>::paint",
@@ -233,6 +233,15 @@ def aligned_recorder(block, address, resource):
         return []
     lines = viewer_page.mentions(block, f"{address:x}", resource)
     return [f"{address:#x} <{resource}>", *lines] if lines else []
+
+
+def header_painter(outgoing):
+    """The recorder measures after sampling. Keep its live frame on every paint path."""
+    head, measure = HEADER
+    painters = [name for name in outgoing(head)
+                if name.startswith(head + "::{closure#") and measure in outgoing(name)]
+    require(len(painters) == 1 and measure not in outgoing(head), f"Review list header paint: {painters}")
+    return painters[0]
 
 
 def headers(im, render, absent=frozenset()):

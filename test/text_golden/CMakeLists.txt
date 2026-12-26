@@ -89,11 +89,13 @@ add_test(NAME BootSplashPixels COMMAND BootSplashPixels)
 
 # The last native recorder of lists and simple screens, kept as the pixel oracle of the Rust screens.
 set(RECORDER ${REPO_ROOT}/test/replay_ownership/reference/recorder)
-add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/caption_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/list_leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/family_methods.inc
+  ${CMAKE_CURRENT_BINARY_DIR}/passive_metrics.inc ${CMAKE_CURRENT_BINARY_DIR}/side_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/caption_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/list_leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
   ${CMAKE_CURRENT_BINARY_DIR}/presentation_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/simple_owners.inc ${CMAKE_CURRENT_BINARY_DIR}/app_keyboard.inc ${CMAKE_CURRENT_BINARY_DIR}/splash_owner.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clock_methods.py ${REPO_ROOT}
           ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
-  DEPENDS clock_methods.py ${REPO_ROOT}/src/activities/RustHeader.cpp ${RECORDER}/components/ScreenHeaderBands.cpp ${RECORDER}/components/SimpleBands.cpp ${REPO_ROOT}/src/components/ListLeaves.cpp
+  DEPENDS ${REPO_ROOT}/src/components/UIThemeTokens.h ${REPO_ROOT}/src/components/themes/BaseTheme.cpp
+          clock_methods.py ListLeaves.inc ${REPO_ROOT}/src/activities/RustHeader.cpp ${RECORDER}/components/ScreenHeaderBands.cpp ${RECORDER}/components/SimpleBands.cpp ${REPO_ROOT}/src/components/ListLeaves.cpp
           ${THEME_ORACLE_INPUTS} ${REPO_ROOT}/test/keyboard_oracle/layout_instrument.py
           ${REPO_ROOT}/src/activities/util/KeyboardEntryActivity.cpp ${REPO_ROOT}/src/activities/util/KeyboardLayoutSet.h ${REPO_ROOT}/src/activities/RustActivityAdapter.cpp
           ${REPO_ROOT}/test/ui_settings/native_oracle/SettingsUiActivity.cpp.txt ${REPO_ROOT}/src/components/SimpleScreenPresentation.h
@@ -133,12 +135,29 @@ add_custom_command(OUTPUT ${CAPTION_HOST}
   COMMAND ${XP_FFI_RUSTC} --edition 2021 --crate-type cdylib -O ${CMAKE_CURRENT_SOURCE_DIR}/caption.rs -o ${CAPTION_HOST}
   WORKING_DIRECTORY ${REPO_ROOT}/rust
   DEPENDS caption.rs ${UI_SRC}/theme.rs ${UI_SRC}/caption.rs ${UI_SRC}/scene.rs ${CAPTION_STORAGE})
-add_custom_target(CaptionHost DEPENDS ${CAPTION_HOST})
+set(PASSIVE_HOST ${CMAKE_CURRENT_BINARY_DIR}/passive)
+add_custom_command(OUTPUT ${PASSIVE_HOST}
+  COMMAND ${XP_FFI_RUSTC} --edition 2021 -O ${CMAKE_CURRENT_SOURCE_DIR}/passive.rs -o ${PASSIVE_HOST}
+  DEPENDS passive.rs ${UI_SRC}/header.rs ${UI_SRC}/header/passive.rs ${UI_SRC}/theme.rs ${UI_SRC}/scene.rs ${CAPTION_STORAGE})
+add_test(NAME RustPassivePixels COMMAND ${PASSIVE_HOST} $<TARGET_FILE:ThemeTextPixels>)
+add_custom_target(CaptionHost DEPENDS ${CAPTION_HOST} ${PASSIVE_HOST})
 add_dependencies(ThemeTextPixels CaptionHost)
 target_link_libraries(ThemeTextPixels PRIVATE xp_ffi_host TextBoardProfiles ${CAPTION_HOST})
+set(SIDE_HOST ${CMAKE_CURRENT_BINARY_DIR}/side_pixels)
+add_custom_command(OUTPUT ${SIDE_HOST}
+  COMMAND ${XP_FFI_RUSTC} --edition 2021 -O ${CMAKE_CURRENT_SOURCE_DIR}/side_pixels.rs -o ${SIDE_HOST}
+  WORKING_DIRECTORY ${REPO_ROOT}/rust
+  DEPENDS side_pixels.rs ${UI_SRC}/theme.rs ${UI_SRC}/side.rs ${UI_SRC}/scene.rs)
+add_custom_target(SideHost DEPENDS ${SIDE_HOST})
+add_dependencies(ThemeTextPixels SideHost)
+add_test(NAME RustSidePixels COMMAND ${SIDE_HOST} $<TARGET_FILE:ThemeTextPixels>)
 add_test(NAME RustCaptionPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/caption_pixels.py
   $<TARGET_FILE:ThemeTextPixels> rust-captions)
 add_test(NAME ThemeTextPixels COMMAND ThemeTextPixels)
+add_test(NAME ThemeFamily COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/ui_settings/test_theme_family.py
+  $<TARGET_FILE:ThemeTextPixels>)
+add_test(NAME HeaderFamilyPixels COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/ui_header/header_family.py
+  $<TARGET_FILE:ThemeTextPixels>)
 add_test(NAME ThemeCaptionPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/caption_pixels.py
   $<TARGET_FILE:ThemeTextPixels>)
 set(PSRAM_TEXT_PROFILES sticky xteink_x4_pro xteink_x4_classic metalio_eink4 m5stack_paper_mono eego_a4 picco)
@@ -327,8 +346,41 @@ if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     ${CMAKE_BINARY_DIR}/home_ui/rust-bins/debug/home-view $<TARGET_FILE:HomeListBands>)
 endif()
 
+add_executable(FrontPixels FrontPixels.cpp SdGlyphGuard.cpp ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
+  ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${REPO_ROOT}/src/components/PreparedHeader.cpp ${REPO_ROOT}/src/components/UiPlanMetrics.cpp
+  ${TEXT_GOLDEN_SOURCES} ${PREPARED_TEXT_SOURCES} ${INSTRUMENTED}/RustUiRenderer.cpp
+  ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
+target_compile_definitions(FrontPixels PRIVATE XP_HOME_BAND_TEST $<TARGET_PROPERTY:ThemeTextPixels,COMPILE_DEFINITIONS>)
+target_include_directories(FrontPixels PRIVATE ${RECORDER} $<TARGET_PROPERTY:ThemeTextPixels,INCLUDE_DIRECTORIES>)
+target_compile_options(FrontPixels PRIVATE $<TARGET_PROPERTY:ThemeTextPixels,COMPILE_OPTIONS>)
+target_link_options(FrontPixels PRIVATE $<TARGET_PROPERTY:ThemeTextPixels,LINK_OPTIONS>)
+set(front_host ${CMAKE_CURRENT_BINARY_DIR}/front)
+set(front_archive ${front_host}/target/${XP_FFI_HOST_TRIPLE}/release/libxp_ffi.a)
+add_custom_target(front_archive_build
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/front_host.py ${REPO_ROOT} ${front_host}
+  COMMAND ${CMAKE_COMMAND} -E env --unset=MAKEFLAGS --unset=MFLAGS --unset=CARGO_MAKEFLAGS
+    CARGO_TARGET_DIR=${front_host}/target ${XP_FFI_HOST_PROFILE} ${XP_FFI_CARGO} build
+    --manifest-path ${front_host}/rust/Cargo.toml -p xp-ffi --release --locked
+    --target ${XP_FFI_HOST_TRIPLE} --features "chapter-test,app-test,sd-font-catalog,display-uc8253,simple-band-compare"
+    ${XP_FFI_HOST_CARGO_ARGS}
+  BYPRODUCTS ${front_archive} VERBATIM)
+add_dependencies(FrontPixels front_archive_build xp_ffi_host_i18n)
+target_sources(FrontPixels PRIVATE $<TARGET_PROPERTY:xp_ffi_host,INTERFACE_SOURCES>)
+target_compile_definitions(FrontPixels PRIVATE XP_FBF_COMPARE=1 XP_FFI_HOST_FAULT_INJECTION)
+target_link_libraries(FrontPixels PRIVATE ${front_archive} TextBoardProfiles)
+add_test(NAME FrontPixels COMMAND FrontPixels)
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/draw_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/draw_cover.inc
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/draw_methods.py ${REPO_ROOT} ${CMAKE_CURRENT_BINARY_DIR}/draw_methods.inc
+  DEPENDS draw_methods.py ../reader_lifecycle/extract.py ${REPO_ROOT}/src/activities/RustAppResources.cpp
+    ${REPO_ROOT}/src/activities/util/DetailsRaster.cpp ${REPO_ROOT}/src/components/themes/BaseTheme.cpp
+    ${REPO_ROOT}/src/components/ListLeaves.cpp VERBATIM)
+target_sources(FrontPixels PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/draw_methods.inc)
+add_test(NAME DrawFacts COMMAND FrontPixels facts)
+add_test(NAME DrawGeometry COMMAND FrontPixels geometry)
+
 if(COMMAND xp_test_lanes)
   xp_test_lanes()
 endif()
 
 add_test(NAME ReaderStatusReadings COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/status_readings.py)
+add_test(NAME DrawCursor COMMAND FrontPixels cursor)

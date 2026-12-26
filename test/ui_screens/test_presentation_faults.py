@@ -137,6 +137,26 @@ class PatchTests(unittest.TestCase):
 
 
 class PictureTests(unittest.TestCase):
+    def test_overlay_reads_the_saved_screenshot(self):
+        self.assertIs(faults.saved, faults.capture.saved)
+        with tempfile.TemporaryDirectory() as folder:
+            case = Path(folder) / 'overlay'
+            (case / 'run').mkdir(parents=True)
+            path = '/screenshots/screenshot-1.bmp'
+            (case / 'run/console.jsonl').write_text(json.dumps(dict(line=f'Screenshot saved to {path}')))
+            image = Image.new('1', (32, 8), 1)
+            image.putpixel((3, 2), 0)
+            image.save(case.parent / 'before.png')
+            bmp = case / 'screenshot-1.bmp'
+            image.save(bmp)
+            screens = [dict(id='dialog', image='before.png'),
+                       dict(id='overlay-saved', refresh_requests=['fast', 'half'], panel_refreshes=4)]
+            with mock.patch.object(faults.capture.subprocess, 'run') as run:
+                faults.capture.check_overlay(case, 'cli', 0, False, screens)
+            run.assert_called_once_with(['cli', 'sd', 'get', case / 'run/card.img', path, bmp],
+                                        check=True, stdout=faults.capture.subprocess.DEVNULL)
+            self.assertEqual(screens[1]['screenshot_sha256'], faults.capture.sha(bmp))
+
     def kept(self, change):
         with tempfile.TemporaryDirectory() as folder:
             before, after = Path(folder) / 'a.png', Path(folder) / 'b.png'

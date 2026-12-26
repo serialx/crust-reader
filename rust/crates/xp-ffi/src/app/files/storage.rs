@@ -2,6 +2,8 @@ use super::{allocate, Box, Text, Vec};
 use crate::app::{home_books, image_path, stable_owner::StableOwner};
 use core::ffi::CStr;
 
+mod order;
+
 pub const LIMIT: usize = 500;
 pub type Scratch = [u8; LIMIT];
 
@@ -25,8 +27,7 @@ pub trait Storage {
     type Handle: File;
     fn open(&self, path: &[u8]) -> Option<Self::Handle>;
     fn show_hidden(&self) -> bool;
-    // Keep the existing std::sort and directoryEntryLess for numeric ties.
-    fn sort(&self, entries: &mut [Name<'_>]);
+    fn less(&self, a: &CStr, b: &CStr) -> bool;
     fn exists(&self, path: &[u8]) -> bool;
     fn cache_path(&self, path: &[u8]) -> Option<Text>;
     fn remove(&self, path: &[u8]) -> bool;
@@ -57,14 +58,21 @@ impl Drop for Chunk {
 
 // The sorter can permute the pointers but cannot construct one or retain it.
 #[repr(transparent)]
-pub struct Name<'a>(*const u8, core::marker::PhantomData<&'a [u8]>);
+struct Name<'a>(*const u8, core::marker::PhantomData<&'a [u8]>);
 
 impl Name<'_> {
-    #[cfg(test)]
-    pub fn bytes(&self) -> &[u8] {
-        // Each pointer starts a terminated name in the borrowed chunk chain.
-        unsafe { CStr::from_ptr(self.0.cast()).to_bytes() }
+    fn text(&self) -> &CStr {
+        // SAFETY: Both callers lend terminated names until the sort returns.
+        unsafe { CStr::from_ptr(self.0.cast()) }
     }
+}
+
+fn sort(io: &impl Storage, index: &mut [*const u8]) -> Option<()> {
+    // SAFETY: Name is transparent. Files retains the chunk chain and Viewer
+    // retains the texts. No name can move or expire during this exclusive loan.
+    order::sort(io, unsafe {
+        core::slice::from_raw_parts_mut(index.as_mut_ptr().cast(), index.len())
+    })
 }
 
 #[derive(Default)]
@@ -160,13 +168,7 @@ impl Rows {
             }
             current = chunk.next.as_deref();
         }
-        if count != 0 {
-            // Name is one transparent, non-null, shared pointer. The exclusive
-            // index loan ends before any chunk can be released.
-            io.sort(unsafe {
-                core::slice::from_raw_parts_mut(rows.index.as_mut_ptr().cast(), count)
-            });
-        }
+        sort(io, rows.index.get_mut(..count)?)?;
         Some(rows)
     }
 }
@@ -264,9 +266,6 @@ pub(in crate::app) fn ordered_names(io: &impl Storage, texts: &[Text]) -> Option
     let mut names = Vec::new();
     names.try_reserve_exact(texts.len()).ok()?;
     names.extend(texts.iter().map(|t| t.wire().data));
-    if !names.is_empty() {
-        // Name is transparent. All strings stay live through the sort.
-        io.sort(unsafe { core::slice::from_raw_parts_mut(names.as_mut_ptr().cast(), names.len()) });
-    }
+    sort(io, &mut names)?;
     Some(names)
 }

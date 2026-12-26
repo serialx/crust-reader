@@ -32,6 +32,27 @@ def _tool(prefix, name, *args):
     return sp.check_output([prefix + name, *map(str, args)], text=True, errors="replace")
 
 
+def check_tools(prefix):
+    """All five readers must understand the X3 ELF and come from matching GNU binutils."""
+    version = None
+    for name in ("objdump", "addr2line", "nm", "size", "readelf"):
+        tool = prefix + name
+        try:
+            banner = _tool(prefix, name, "--version").partition("\n")[0]
+            identity = "GNU " + name + " "
+            require(banner.startswith(identity), f"{tool}: expected {identity.strip()}, got {banner!r}")
+            release = banner[len(identity):]
+            require(version is None or release == version,
+                    f"{tool}: binutils version {release!r} differs from objdump {version!r}")
+            version = release
+            # readelf handles all targets and does not list BFD formats.
+            if name != "readelf":
+                require("elf32-littleriscv" in _tool(prefix, name, "--help").split(),
+                        f"{tool}: expected RISC-V target elf32-littleriscv")
+        except (OSError, sp.CalledProcessError) as error:
+            raise ConfigError(f"Cannot run {tool}: {error}") from error
+
+
 def _prefix(cfg, env):
     arch = cfg.raw("linked.env_arch")[env]
     return cfg.raw(f"toolchain.{arch}_prefix")

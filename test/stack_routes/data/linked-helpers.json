@@ -299,6 +299,15 @@
     ]
   ],
   [
+    "<xp_ffi::app::epub::children::definition_owned::DefinitionOwner>::allocate",
+    "heap_caps_malloc",
+    [
+      [
+        "alloc::alloc::alloc"
+      ]
+    ]
+  ],
+  [
     "xp_ffi::app::epub::book_owner::package::document::write",
     "xp_ffi::app::epub::book_owner::log::formatted",
     [

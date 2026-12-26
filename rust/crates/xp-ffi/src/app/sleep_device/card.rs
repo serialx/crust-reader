@@ -31,7 +31,7 @@ extern "C" {
     fn xp_native_sleep_panel(width: *mut u16, height: *mut u16);
     fn xp_native_sleep_codec(path: *const u8, cache: *const u8) -> Raw;
     fn xp_native_sleep_codec_drop(codec: Raw);
-    fn xp_native_sleep_png(file: Raw, out: *mut crate::png::Services) -> Raw;
+    fn xp_native_sleep_png(file: Raw, out: *mut crate::png::Callbacks) -> Raw;
     fn xp_native_sleep_png_drop(png: Raw, file: Raw);
 }
 
@@ -268,7 +268,7 @@ unsafe impl Storage for Card<'_> {
     fn remove(&self, path: &CStr) {
         unsafe { (self.0.epub.path_remove)(text(path)) };
     }
-    fn png(&self, file: &mut File) -> Paint<crate::png::Services> {
+    fn png(&self, file: &mut File) -> Paint<crate::png::Callbacks> {
         if !file.png.is_null() {
             return Err(Refused);
         }
@@ -282,7 +282,7 @@ unsafe impl Storage for Card<'_> {
             // The resident decoder writes only via the packed row loan.
             // The framebuffer decoder needs its original pixel target.
             #[cfg(feature = "display-uc8253")]
-            let services = crate::png::Services {
+            let services = crate::png::Callbacks {
                 target: None,
                 ..services
             };

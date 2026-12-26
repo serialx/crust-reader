@@ -35,11 +35,21 @@ captions = [body.replace("const GfxRenderer& renderer", "const CaptionRenderer& 
             for body in parts + theme_footers if body.startswith((
                 "void drawHelpText(", "void drawSubHeader(", "void LyraThemeDrawSubHeader("))]
 assert len(captions) == 3
+sides = []
+for name, src in (("BaseTheme", theme), ("LyraTheme", parent_theme("lyra/LyraTheme.cpp"))):
+    body = definition(src, f"void {name}::drawSideButtonHints(")
+    sides.append(body.replace("::drawSideButtonHints", "Sides").replace(") const {", ") {")
+                 .replace("gpio.hasEdgeSideButtons()", "sideEdge"))
+output.with_name("side_methods.inc").write_text("\n".join(sides))
 output.with_name("caption_methods.inc").write_text("\n\n".join(captions) + "\n")
 output.with_name("theme_footers.inc").write_text("\n\n".join(theme_footers) + "\n")
 output.write_text("\n\n".join(parts) + "\n")
 # Preserve the production presentation type and methods; the host supplies its board theme and sensors.
 components = root / "src/components"
+tokens = definition((components / "UIThemeTokens.h").read_text(), "inline freeink::ui::ThemeTokens uiThemeTokens(int16_t")
+cover = definition((components / "themes/BaseTheme.cpp").read_text(), "void BaseTheme::drawCoverPlaceholder(")
+output.with_name("family_methods.inc").write_text(
+    tokens.replace("BoardConfig::hasTouch()", "gpio.hasTouch()") + "\n" + cover + "\n")
 header = (components / "SimpleScreenPresentation.h").read_text()
 source = (components / "SimpleScreenPresentation.cpp").read_text()
 methods = source[source.index("SimpleScreenPresentation::SimpleScreenPresentation("):source.index("#if FREEINK_DEVICE_X3\n#include <I18n.h>")]
@@ -63,7 +73,9 @@ output.with_name("release_simple.inc").write_text(release)
 screen_header = (recorder / "ScreenHeaderBands.cpp").read_text()
 output.with_name("screen_header.inc").write_text(screen_header[screen_header.index("const HeaderSample& ListBandPresentation::headerSample("):screen_header.rindex("#endif")])
 leaves = (components / "ListLeaves.cpp").read_text()
-output.with_name("list_leaves.inc").write_text(leaves[leaves.index("namespace {"):leaves.rindex("#endif")])
+physical = leaves[leaves.index("struct HeaderMeasures"):leaves.index("// The render lock")]
+output.with_name("passive_metrics.inc").write_text(physical)
+output.with_name("list_leaves.inc").write_text(Path(__file__).with_name("ListLeaves.inc").read_text())
 owner = owner.replace("makeUniqueNoThrow<RustScreenPresentation>(renderer,", "makeUniqueNoThrow<RustScreenPresentation>(*fixtureRenderer,")
 for sig in ("void* xp_native_simple_screen", "void xp_native_simple_chrome", "void xp_native_simple_release",
             "uint8_t xp_native_simple_next_band"):

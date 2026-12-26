@@ -89,35 +89,30 @@ pub(super) unsafe fn terminated<'a>(text: *const u8) -> &'a [u8] {
     core::ffi::CStr::from_ptr(text.cast()).to_bytes()
 }
 
-/// ListHeader in ListLeaves.cpp.
-#[repr(C)]
-struct HeaderRequest {
-    title: *const u8,
-    trailing: *const u8,
-    cut: *mut Command,
-    sample: *mut HeaderSample,
-    rect: Rect,
-    clip: Rect,
-    flags: u8,
-}
-#[cfg(target_pointer_width = "32")]
-const _: () = assert!(
-    core::mem::size_of::<HeaderRequest>() == 36 && core::mem::size_of::<HeaderSample>() == 14
-);
 /// UI_10_FONT_ID in BuiltinFontIds.h.
 const LINE_FONT: i32 = 1322569422;
-const BACK: u8 = 1;
-const THEME_RECT: u8 = 2;
-const SEARCH: u8 = 4;
-const SAMPLE: u8 = 8;
-
 type Scope = MaybeUninit<[usize; 8]>;
 extern "C" {
     fn xp_native_list_scope_begin(storage: *mut Scope, plan: *mut c_void, clip: *const Rect);
     fn xp_native_list_scope_end(storage: *mut Scope);
     fn xp_native_list_status(out: *mut HeaderSample);
-    fn xp_native_list_header(request: *const HeaderRequest) -> bool;
-    fn xp_native_list_style(width: &mut i16) -> u8;
+    pub(in crate::app) fn xp_native_header_measure(
+        out: &mut xp_ui::header::passive::Measured,
+        title: *const u8,
+        trailing: *const u8,
+        percent: *const u8,
+        clock: *const u8,
+        theme_rect: bool,
+        clip: Rect,
+    );
+    pub(in crate::app) fn xp_native_header_actions(
+        back: Rect,
+        search: Rect,
+        refresh: Rect,
+        library: bool,
+        record: bool,
+    );
+    pub(in crate::app) fn xp_native_list_style(width: &mut i16) -> u8;
     /// Put the labels back, confirm, previous and next into the order of the buttons.
     /// All are terminated texts.
     pub(in crate::app) fn xp_native_list_map_labels(labels: *mut *const u8);
@@ -125,11 +120,14 @@ extern "C" {
 
 /// The status of this update, for a header that a screen draws itself.
 pub(in crate::app) unsafe fn status(sample: &mut Option<HeaderSample>) -> HeaderSample {
-    *sample.get_or_insert_with(|| {
-        let mut status = HeaderSample::default();
-        xp_native_list_status(&mut status);
-        status
-    })
+    match sample {
+        Some(reading) => *reading,
+        None => {
+            let out = sample.insert(HeaderSample::default());
+            xp_native_list_status(out);
+            *out
+        }
+    }
 }
 
 /// Record what `draw` paints with the native renderer or the theme. The renderer
@@ -166,7 +164,7 @@ pub(in crate::app) unsafe fn draw(
             text(plan, command, clip, value);
             true
         }
-        Leaf::Header(ref h) => header(plan, command, clip, h, sample),
+        Leaf::Header(ref h) => header(plan, command, clip, h, sample, Source::List),
         Leaf::Footer { ref labels, mapped } => {
             footer(plan, &clip, labels, mapped);
             true
@@ -184,43 +182,49 @@ pub(in crate::app) unsafe fn draw(
             icon(plan, command, clip, bits, size);
             true
         }
+        // Keep the caption temporaries off the header and footer paths.
         Leaf::Caption {
             label,
             trailing,
             help,
-        } => scoped(plan, Some(&clip), || {
-            let Some(app) = crate::app::app() else {
-                return false;
-            };
-            let mut screen_width = 0;
-            let theme = xp_ui::theme::Theme::installed(xp_native_list_style(&mut screen_width));
-            let caption = xp_ui::caption::Caption {
-                rect: command.rect,
-                theme,
-                screen_width,
-            };
-            let bytes = |p: *const u8| core::ffi::CStr::from_ptr(p.cast()).to_bytes_with_nul();
-            caption
-                .paint(
-                    bytes(label),
-                    (!trailing.is_null()).then(|| bytes(trailing)),
-                    help,
-                    |font, s| {
-                        app.resources
-                            .text_width(abi::Text::from_terminated(s), font, 0)
-                    },
-                    |font, _, x, y, _, s| {
-                        let c = Command {
-                            font,
-                            rect: Rect { x, y, w: 0, h: 0 },
-                            ..Default::default()
-                        };
-                        text_paint::paint(&c, clip, abi::Text::from_terminated(s))
-                    },
-                    |r| crate::app::scene::shape(&crate::app::wifi::paint::underline(r)),
-                )
-                .is_ok()
-        }),
+        } => scoped(
+            plan,
+            Some(&clip),
+            #[inline(never)]
+            move || {
+                let Some(app) = crate::app::app() else {
+                    return false;
+                };
+                let mut screen_width = 0;
+                let theme = xp_ui::theme::Theme::installed(xp_native_list_style(&mut screen_width));
+                let caption = xp_ui::caption::Caption {
+                    rect: command.rect,
+                    theme,
+                    screen_width,
+                };
+                let bytes = |p: *const u8| core::ffi::CStr::from_ptr(p.cast()).to_bytes_with_nul();
+                caption
+                    .paint(
+                        bytes(label),
+                        (!trailing.is_null()).then(|| bytes(trailing)),
+                        help,
+                        |font, s| {
+                            app.resources
+                                .text_width(abi::Text::from_terminated(s), font, 0)
+                        },
+                        |font, _, x, y, _, s| {
+                            let c = Command {
+                                font,
+                                rect: Rect { x, y, w: 0, h: 0 },
+                                ..Default::default()
+                            };
+                            text_paint::paint(&c, clip, abi::Text::from_terminated(s))
+                        },
+                        |r| crate::app::scene::shape(&crate::app::wifi::paint::underline(r)),
+                    )
+                    .is_ok()
+            },
+        ),
         Leaf::Custom(ref own) => (own.draw)(ptr::from_ref(own).cast(), plan.cast(), command, clip),
     };
     drawn && xp_ui_plan_ready(&*plan)
@@ -231,34 +235,204 @@ unsafe fn text(plan: *mut Plan, command: &Command, clip: Rect, value: abi::Text)
     scoped(plan, None, || text_paint::paint(command, clip, value));
 }
 
+/// Only the active Library lends staging memory and publishes hit rectangles.
+pub(in crate::app) enum Source<'a> {
+    List,
+    LibrarySleep,
+    Library(&'a mut crate::app::library_list::session::HeaderHits, bool),
+}
+
 #[inline(never)]
-unsafe fn header(
+pub(in crate::app) unsafe fn header(
     plan: *mut Plan,
     command: &Command,
     clip: Rect,
     h: &Header,
     sample: &mut Option<HeaderSample>,
+    source: Source,
 ) -> bool {
-    let first = sample.is_none();
-    let mut status = sample.unwrap_or_default();
-    let flag = |set: bool, bit: u8| if set { bit } else { 0 };
-    let request = HeaderRequest {
-        title: h.title,
-        trailing: h.trailing,
-        cut: h.cut,
-        sample: &mut status,
-        rect: command.rect,
-        clip,
-        flags: flag(h.back, BACK)
-            | flag(h.theme_rect, THEME_RECT)
-            | flag(h.search, SEARCH)
-            | flag(first, SAMPLE),
-    };
-    let drawn = scoped(plan, None, || xp_native_list_header(&request));
-    if drawn && first {
-        *sample = Some(status);
+    use xp_ui::header::passive::{home_title, Content, Layout, Measured};
+    use xp_ui::network::wifi_resources::SmallZ;
+    struct Frame {
+        facts: Measured,
+        layout: Layout,
+        sample: HeaderSample,
+        buf: [u8; 7],
     }
-    drawn
+    const { assert!(core::mem::size_of::<Frame>() <= 96 * core::mem::size_of::<usize>()) };
+    let mut screen_width = 0;
+    let kind = xp_native_list_style(&mut screen_width);
+    let library = !matches!(source, Source::List);
+    if !library && h.title.is_null() && kind == 3 {
+        sample.get_or_insert_default();
+        return true;
+    }
+    let Some(app) = crate::app::app() else {
+        return false;
+    };
+    // SAFETY: These fields are integers, booleans and arrays thereof. Library
+    // lends its aligned capture scratch exclusively for this recording.
+    const { assert!(core::mem::align_of::<Frame>() <= core::mem::align_of::<usize>()) };
+    let mut owned;
+    let record = matches!(source, Source::Library(..));
+    let mut publish = None;
+    let mut frame = if let Source::Library(hits, first) = source {
+        if first {
+            publish = Some((&mut hits.controls, &mut hits.count));
+        }
+        let p = hits.scratch.as_mut_ptr().cast::<Frame>();
+        p.write_bytes(0, 1);
+        Some(&mut *p)
+    } else {
+        owned = crate::app::stable_owner::allocate(|p: *mut Frame| p.write_bytes(0, 1));
+        owned.as_deref_mut()
+    };
+    // A refused frame never samples the battery. Leave the scope and title
+    // buffer in the painter so the power probe does not carry either one.
+    if let Some(frame) = &mut frame {
+        frame.facts.rect = command.rect;
+        let reading = &mut frame.sample;
+        *reading = status(sample);
+    }
+    frame.is_some_and(
+        #[inline(never)]
+        move |frame| {
+            let mut fitted = SmallZ::new();
+            let Frame {
+                facts,
+                layout,
+                sample: reading,
+                buf,
+            } = frame;
+            let level = xp_ui::header::percent_label(buf, reading.percentage);
+            let clock = reading.clock.split(|&c| c == 0).next().unwrap_or_default();
+            scoped(plan, None, || {
+                xp_native_header_measure(
+                    facts,
+                    h.title,
+                    h.trailing,
+                    level.as_ptr(),
+                    reading.clock.as_ptr(),
+                    h.theme_rect,
+                    clip,
+                );
+                facts.prepare(
+                    &Content {
+                        theme: xp_ui::theme::Theme::installed(kind),
+                        title: !h.title.is_null(),
+                        trailing: !h.trailing.is_null(),
+                        clock: !clock.is_empty(),
+                        back: if library {
+                            command.style & 1 != 0
+                        } else {
+                            h.back
+                        },
+                        search: if library {
+                            command.style & 2 != 0
+                        } else {
+                            h.search
+                        },
+                        library,
+                        refresh: library && command.style & 4 != 0,
+                    },
+                    layout,
+                );
+                let mut title = if h.title.is_null() {
+                    &[][..]
+                } else {
+                    terminated(h.title)
+                };
+                let c = &mut layout.title;
+                // Home may have no saved cut when there is no SD metric session.
+                // The SD path still uses the renderer's glyph probes in text_paint.
+                let fit_bitmap = h.cut.is_null()
+                    && !library
+                    && !h.back
+                    && !title.is_empty()
+                    && crate::font_sd::control(app.resources.font_owner.get().cast())
+                        .face(c.font)
+                        .is_none();
+                if c.rect.w > 0 && c.rect.h > 0 && (!h.cut.is_null() || fit_bitmap) {
+                    let Some(line) = home_title(
+                        &mut fitted,
+                        h.cut.as_mut(),
+                        c,
+                        facts.generation,
+                        title,
+                        |s| {
+                            app.resources
+                                .text_width(abi::Text::from_bytes(s), c.font, c.style)
+                        },
+                    ) else {
+                        return false;
+                    };
+                    c.kind = xp_ui::scene::Kind::Text as u8;
+                    title = line;
+                }
+                crate::app::scene::shape(&layout.panel);
+                if layout.rule.rect.h > 0 {
+                    crate::app::scene::shape(&layout.rule)
+                }
+                xp_native_header_actions(
+                    layout.back,
+                    layout.search,
+                    layout.refresh,
+                    library,
+                    record,
+                );
+                if layout.trailing.rect.w > 0 && layout.trailing.rect.h > 0 {
+                    text_paint::paint(
+                        &layout.trailing,
+                        clip,
+                        abi::Text::from_bytes(terminated(h.trailing)),
+                    );
+                }
+                if c.rect.w > 0 && c.rect.h > 0 {
+                    text_paint::paint(c, clip, abi::Text::from_bytes(title));
+                }
+                if let Some(rect) =
+                    layout.battery(reading.percentage, reading.charging != 0, record, |cmd| {
+                        crate::app::scene::shape(&cmd)
+                    })
+                {
+                    let image = Image {
+                        bits: xp_ui::header::BOLT.as_ptr(),
+                        rect,
+                        width: 5,
+                        height: 8,
+                        mode: 0,
+                        rotation: 0,
+                        flags: 2,
+                    };
+                    let bounds = Clip {
+                        left: clip.x.into(),
+                        top: clip.y.into(),
+                        right: i32::from(clip.x) + i32::from(clip.w),
+                        bottom: i32::from(clip.y) + i32::from(clip.h),
+                    };
+                    xp_ui_plan_image(&mut *plan, &image, bounds, facts.orientation, true);
+                }
+                if layout.level.rect.w > 0 {
+                    text_paint::paint(&layout.level, clip, abi::Text::from_bytes(level))
+                }
+                if layout.clock.rect.w > 0 {
+                    text_paint::paint(&layout.clock, clip, abi::Text::from_bytes(clock))
+                }
+                if let Some((controls, count)) = publish {
+                    *count = 0;
+                    let mut slots = controls.iter_mut();
+                    layout.hits(facts, |action, rect| {
+                        if let Some(slot) = slots.next() {
+                            slot.rect = rect;
+                            slot.action = action;
+                            *count += 1;
+                        }
+                    });
+                }
+                true
+            })
+        },
+    )
 }
 
 #[inline(never)]

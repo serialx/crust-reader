@@ -116,7 +116,7 @@ inline void logPrintf(const char* level, const char* origin, const char* format,
         'XpBookMetadataServices Epub::cacheServices() const', 'void Epub::setupCacheDir() const')]
     methods += [definition(txt, signature) for signature in ('std::string Txt::findCompanionCoverImage(', 'void Txt::invalidateCache(', 'bool Txt::validateCache(', 'bool Txt::buildTxtCache(')]
     if '// SYNC_METADATA' in source:
-        fields = definition((ROOT / 'lib/Epub/Epub.h').read_text(), 'struct SyncMetadata')
+        fields = definition((ROOT / 'test/epub_legacy/Epub.h').read_text(), 'struct SyncMetadata')
         source = replace_once(source, '  struct DocumentContext;', fields +
                               ';\n  bool loadSyncMetadata(SyncMetadata&);\n  struct DocumentContext;')
         methods.append(definition(epub, 'bool Epub::loadSyncMetadata('))

@@ -1,0 +1,17 @@
+#[repr(u32)]
+#[derive(Clone, Copy)]
+pub enum Diagnostic {
+    CacheBand = 256,
+    CacheAllocation = 257,
+    CacheOpen = 258,
+    CacheHeader = 259,
+    CacheStarted = 260,
+    CacheRow = 261,
+    CacheClose = 262,
+    CacheWritten = 263,
+    OutputDimensions = 264,
+    RowAllocation = 265,
+    Configuration = 266,
+    PngSummary = 267,
+    JpegSummary = 268,
+}

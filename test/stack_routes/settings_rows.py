@@ -2,7 +2,7 @@
 
 import re
 import struct
-import subprocess
+import inline_sites
 from pathlib import Path
 
 from linked import OUTLINED_LINK
@@ -165,7 +165,7 @@ def bind_delivery(im, caller, deliver):
                   if slot.search(line) or jump.search(line)]
     assert candidates, caller
     pcs = [line.split(":")[0] for _, line in candidates]
-    locations = subprocess.check_output([im.addr2line, "-e", im.elf, *pcs], text=True).splitlines()
+    locations = inline_sites.source_lines(im.addr2line, im.elf, pcs)
     loads, transfers = {}, {}
     for (i, line), location in zip(candidates, locations, strict=True):
         match = re.search(r"\bcrates/xp-ffi/src/app/mod\.rs:(\d+)\b", location)

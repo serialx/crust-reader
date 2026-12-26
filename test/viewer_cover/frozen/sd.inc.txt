@@ -1,0 +1,43 @@
+bool SDCardManager::recoverWrittenFile(const char* path) {
+  if (!initialized || !path) return false;
+  const String backup = String(path) + ".bak";
+  if (backup.length() != strlen(path) + 4) return false;
+  if (!vol().exists(backup.c_str())) return true;
+  if ((vol().exists(path) && !vol().remove(path)) || !vol().rename(backup.c_str(), path)) {
+    if (Serial) Serial.printf("[%lu] [SD] Could not recover saved file: %s\n", millis(), path);
+    return false;
+  }
+  return true;
+}
+bool SDCardManager::replaceFile(const char* tmpPath, const char* path) {
+  if (!recoverWrittenFile(path)) return false;
+  const String backup = String(path) + ".bak";
+  if (backup.length() != strlen(path) + 4) return false;
+  const bool previous = vol().exists(path);
+  if (previous && !vol().rename(path, backup.c_str())) return false;
+  if (!vol().rename(tmpPath, path)) {
+    if (previous) recoverWrittenFile(path);
+    return false;
+  }
+  if (previous && !vol().remove(backup.c_str())) {
+    recoverWrittenFile(path);
+    return false;
+  }
+  return true;
+}
+bool SDCardManager::openFileForRead(const char* moduleName, const char* path, FsFile& file) {
+  file = vol().open(path, O_RDONLY);
+  if (!file) {
+    if (Serial) Serial.printf("[%lu] [%s] Failed to open file for reading: %s\n", millis(), moduleName, path);
+    return false;
+  }
+  return true;
+}
+bool SDCardManager::openFileForWrite(const char* moduleName, const char* path, FsFile& file) {
+  file = vol().open(path, O_RDWR | O_CREAT | O_TRUNC);
+  if (!file) {
+    if (Serial) Serial.printf("[%lu] [%s] Failed to open file for writing: %s\n", millis(), moduleName, path);
+    return false;
+  }
+  return true;
+}

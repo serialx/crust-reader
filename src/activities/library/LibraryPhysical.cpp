@@ -1,24 +1,18 @@
 #include <BoardConfig.h>
 #include <FreeInkUIIcon.h>
 #include <GfxRenderer.h>
-#include <xp_library_physical.h>
-
-#include "components/OptionPopup.h"
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-#include <PreparedGfxTarget.h>
-
-#include "components/RecordingUiTarget.h"
-#endif
 #include <HalStorage.h>
 #include <LibraryBuilder.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <xp_library_physical.h>
 
 #include <algorithm>
 #include <cstdio>
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
+#include "components/OptionPopup.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
@@ -50,6 +44,7 @@ const XpLibraryStorage XP_LIBRARY_STORAGE{
     },
     [] { LOG_ERR("LIBIDX", "OOM: %u-byte lookup chunk", 4096u); }};
 
+#if !FREEINK_BAND_ONLY
 struct LibraryHeader {
   LibraryHeader(const char* text, XpLibraryHeader& hits)
       : renderer(::renderer), textTarget(makeUiTarget(renderer)), title(text), frame(hits) {}
@@ -131,50 +126,8 @@ inline __attribute__((always_inline)) void LibraryHeader::drawHeader(fui::Rect b
 }
 
 // End header painter
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-// A sleep copy has no hits to lend its scratch, so the props and the prepared target are allocated.
-[[gnu::noinline]] static bool paintSleepHeader(const XpUiCommand& c, XpUiRect clip, const char* title,
-                                               const HeaderSample& sample) {
-  struct Chrome {
-    fui::HeaderProps props{};
-    fui::Rect band{};
-    PreparedGfxTarget target;
-    fui::DeviceContext device;
-    Chrome(GfxRenderer& renderer, const UIScaleSpec& fonts)
-        : target(renderer, fonts.smallFontId, fonts.bodyFontId, fonts.titleFontId, SMALL_FONT_ID),
-          device(makeUiTarget(renderer).deviceContext()) {}
-  };
-  auto chrome = makeUniqueNoThrow<Chrome>(renderer, uiScaleSpec());
-  if (!chrome) return false;
-  chrome->band = libraryHeaderProps(renderer, c, title, &sample, chrome->props);
-  renderer.setClipRect(clip.x, clip.y, clip.w, clip.h);
-  fui::InteractionBuffer<1> hits;
-  fui::InputSnapshot input{};
-  fui::Frame<1> surface(chrome->target.targetForPass(), chrome->device, input, hits);
-  fui::header(surface, chrome->band, chrome->props);
-  return true;
-}
-
-// Rust opened a recording scope without a clip, because the header is measured before it is clipped.
-// The first picture publishes the controls.
-extern "C" bool xp_native_library_header(const XpUiCommand* command, const XpUiRect* clip, const char* title,
-                                         const HeaderSample* sample, XpLibraryHeader* hits, bool publish) {
-  const auto previous = renderer.getClipRect();
-  bool painted = true;
-  if (hits) {
-    auto* scratch = new (hits->scratch) LibraryHeader(title, *hits);
-    const auto band = scratch->prepareHeader(*command, sample);
-    renderer.setClipRect(clip->x, clip->y, clip->w, clip->h);
-    RecordingUiTarget target(scratch->textTarget, scratch->renderer);
-    scratch->drawHeader(band, target, publish);
-    std::destroy_at(scratch);
-  } else {
-    painted = paintSleepHeader(*command, *clip, title, *sample);
-  }
-  renderer.setClipRect(previous[0], previous[1], previous[2], previous[3]);
-  return painted;
-}
 #endif
+
 // Side clearance for the footer text in the panel's bottom corners.
 static int bottomCornerClearance() {
   const auto& board = BoardConfig::ACTIVE;

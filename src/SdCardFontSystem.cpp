@@ -22,10 +22,7 @@ XpSdSettings fontRequest() {
 
 void SdCardFontSystem::begin(GfxRenderer& renderer) {
   registry_.bind(renderer.getFontMap().raw());
-  SETTINGS.sdFontIdResolver = [](void* ctx, const char* family, uint8_t points) {
-    return static_cast<SdCardFontSystem*>(ctx)->resolveFontId(family, points);
-  };
-  SETTINGS.sdFontResolverCtx = this;
+  SETTINGS.readerFonts = this;
   auto request = fontRequest();
   XpSdContinuation token{};
   const auto* owner = registry_.raw();

@@ -6,7 +6,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 legacy = (HERE / 'ConfirmationActivity.cpp').read_text()
-live = (ROOT / 'src/activities/util/ConfirmationActivity.cpp').read_text()
+live = (HERE / 'ConfirmationParent.cpp').read_text()
 old = legacy[legacy.index('std::unique_ptr'):legacy.rindex('#endif')]
 new = live[live.index('extern "C" void* xp_confirmation_freeze'):live.rindex('#endif')]
 with tempfile.TemporaryDirectory() as tmp:

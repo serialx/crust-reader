@@ -8,6 +8,8 @@
 
 #include "util/HomeButtonInput.h"
 
+class SdCardFontSystem;
+
 class CrossPointSettings : public PersistableStore<CrossPointSettings> {
  private:
   // Private constructor for singleton
@@ -430,11 +432,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   static constexpr uint8_t SLEEP_TIMEOUT_NEVER_MINUTES = 31;
   static constexpr uint8_t MAX_SLEEP_TIMEOUT_MINUTES = SLEEP_TIMEOUT_NEVER_MINUTES;
 
-  // Callback to resolve SD card font IDs. Set by SdCardFontSystem::begin().
-  // Returns font ID or 0 if not found.
-  using SdFontIdResolver = int (*)(void* ctx, const char* familyName, uint8_t fontSize);
-  SdFontIdResolver sdFontIdResolver = nullptr;
-  void* sdFontResolverCtx = nullptr;
+  // Borrowed from begin() for native readers. The shipping EPUB reader resolves IDs in Rust.
+  const SdCardFontSystem* readerFonts = nullptr;
 
   // Every board offers a power double-click action except those whose power
   // button is also Confirm.

@@ -16,7 +16,7 @@ PREPARE = [LISTS + "prepare_shelf", *list_frame.RECORDING, RESOURCE]
 # The first picture draws a row from its saved cuts, below one more line buffer.
 LINE = [f"<{LISTS}Recording>::line", f"<{LISTS}Recording>::line::{{closure#0}}", LISTS + "plain"]
 LEAVES = "xp_ffi::app::scene::list::leaves::"
-HEADER = [f"<{LISTS}Recording>::library_header", "xp_native_library_header"]
+HEADER = [f"<{LISTS}Recording>::library_header", list_frame.HEADER[0]]
 
 
 def rebind_leaf(chain, i, path, one, bind, hints):
@@ -38,7 +38,7 @@ def rebind_leaf(chain, i, path, one, bind, hints):
             chain[i:chain.index(width)+1] = [*path, fit + "wrap", fit + "truncate", fit + "measure", run + "width_styled"]
     else:
         j = next(j for j, n in enumerate(chain) if n.startswith("refreshSharedUiThemeTokens("))
-        chain[i:j] = [*path, list_frame.DRAW, *list_frame.HEADER, one("PreparedHeader::capture("), one("BaseTheme::prepareHeader(")]
+        chain[i:j] = [*path, list_frame.DRAW, *list_frame.HEADER]
 
 
 def rebind_files(chain, label, one, bind, proof, delivery):

@@ -205,6 +205,58 @@ class ToolbarReplay(unittest.TestCase):
             self.assertEqual(toolbar.PAGE in nested, root in toolbar.ROOTS)
             self.assertEqual((toolbar.DELIVER, r.reset) in tails, root in toolbar.ROOTS)
 
+    def test_title_slots_survive_missing_inline_names(self):
+        # INPUT1's title calls. GNU addr2line can omit inner functions while
+        # still reporting the instruction's source line as the first location.
+        device = f"<{toolbar.LIVE}Device<{toolbar.LIVE}Unstaged> as {toolbar.LIVE}recipe::Ports>::"
+        title = device + "title::<record>"
+        receive = "xp_ffi::app::epub::book::with_text::receive::<<" + toolbar.LIVE
+        name = "ActivityManager::begin(int)::{lambda()#%d}::_FUN()"
+        direct = {title: set(), name % 4: {"vPortEnterCritical"}, name % 5: {"vPortExitCritical"},
+                  toolbar.SESSION + "with_chapter_title::title": {"OUTLINED_FUNCTION_1"},
+                  toolbar.ROOT: {title}}
+        lines = {
+            "xp_ui_plan_scene": ["ui_plan.rs:1558", "ui_plan.rs:1575"],
+            f"<{toolbar.LIVE}Detached>::open": ["direct.rs:384"],
+            toolbar.ROWS + "prepare": ["render/actions.rs:141"],
+            popups.RESET: [popups.RESET_LINE],
+            toolbar.OPERATIONS["band"]: ["render/actions.rs:126"],
+            toolbar.OPERATIONS["releasePixels"]: ["render/actions.rs:154"],
+            toolbar.PAINT: ["render/actions.rs:126"],
+            toolbar.DELIVER: ["render/actions.rs:131", "direct.rs:497"],
+            toolbar.BORROW: ["pending.rs:334"],
+            "xp_ffi::app::epub::book_owner::queries::toc": ["queries.rs:177"],
+            device + "actions": ["direct.rs:250"],
+        }
+        traces = {n: [(str(i), [n], [line]) for i, line in enumerate(loc)] for n, loc in lines.items()}
+        traces[title] = [
+            ("42189ccc", [toolbar.SESSION + "with_chapter_title"], ["./crates/xp-ffi/src/app/epub/mod.rs:302"]),
+            ("42189cd8", [toolbar.SESSION + "model::Unlock as Drop"], ["./crates/xp-ffi/src/app/epub/mod.rs:299"]),
+        ]
+        body = ("42189cca: 5d28 lw a0,120(a0)\n42189ccc: 9502 jalr a0\n"
+                "42189cd6: 5d68 lw a0,124(a0)\n42189cd8: 9502 jalr a0\n")
+
+        def paths(code):
+            def one(prefix, suffix):
+                return next((n for n in direct if n.startswith(prefix) and n.endswith(suffix)), "facts")
+
+            return toolbar.Routes({receive, toolbar.DELIVER}, direct, traces, one, lambda *_: None, {},
+                                  "fresh", routes().pages, {}, {}, {title: code}).fixed[title]
+
+        self.assertEqual(paths(body), {name % 4, name % 5})
+        traces[title][1][1][0] = "core::ptr::drop_glue"
+        self.assertEqual(paths(body), {name % 4, name % 5})
+        for wrong in ("124(a0)", "116(a0)"):
+            with self.assertRaisesRegex(ConfigError, "42189ccc"):
+                paths(body.replace("120(a0)", wrong))
+        with self.assertRaisesRegex(ConfigError, "42189cd8"):
+            paths(body.replace("124(a0)", "120(a0)"))
+        with self.assertRaisesRegex(ConfigError, "42189ccc"):
+            paths(body.replace("lw a0,120", "lw a1,120"))
+        traces[title].pop()
+        with self.assertRaisesRegex(ConfigError, "Missing"):
+            paths(body)
+
     def test_the_model_lock_is_found_by_its_call(self):
         name = "ActivityManager::begin(int)::{lambda()#%d}::_FUN()"
         graph = {name % 1: {"vPortExitCritical"}, name % 2: {"vPortEnterCritical"}, "other": {"vPortEnterCritical"}}

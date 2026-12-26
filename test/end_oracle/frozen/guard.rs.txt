@@ -1,0 +1,5 @@
+impl Drop for RenderGuard {
+    fn drop(&mut self) {
+        unsafe { (self.runtime.render_unlock)(self.token) };
+    }
+}

@@ -1,0 +1,28 @@
+constexpr size_t COPY_BUFFER_SIZE = 2048;
+bool copyCover(const char* filePath, const char* destination, const char* tmp, bool* shortage) {
+  bool success = false;
+  auto buffer = makeUniqueNoThrow<uint8_t[]>(COPY_BUFFER_SIZE);
+  if (!buffer) {
+    *shortage = true;
+    LOG_ERR("BMP", "OOM: sleep cover copy buffer");
+  } else {
+    // Copy beside the target and swap in only a complete image, so a failed
+    // copy keeps the previous sleep cover instead of a truncated one.
+    HalFile inFile, outFile;
+    if (Storage.openFileForRead("BMP", filePath, inFile) && Storage.openFileForWrite("BMP", tmp, outFile)) {
+      int bytesRead;
+      success = true;
+      while ((bytesRead = inFile.read(buffer.get(), COPY_BUFFER_SIZE)) > 0) {
+        if (outFile.write(buffer.get(), static_cast<size_t>(bytesRead)) != static_cast<size_t>(bytesRead)) {
+          success = false;
+          break;
+        }
+      }
+      if (bytesRead < 0) success = false;
+      outFile.close();
+      success = success && Storage.replaceFile(tmp, destination);
+      if (!success) Storage.remove(tmp);
+    }
+  }
+  return success;
+}

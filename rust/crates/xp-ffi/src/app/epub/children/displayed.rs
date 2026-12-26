@@ -130,19 +130,6 @@ struct Recording<'a> {
     first: bool,
 }
 
-extern "C" {
-    /// Paint the Library header inside a recording scope without a clip. `hits` lends the
-    /// scratch and gets the controls if `publish`. Without it the scratch is allocated.
-    fn xp_native_library_header(
-        command: &Command,
-        clip: &Rect,
-        title: *const u8,
-        sample: &HeaderSample,
-        hits: *mut library::HeaderHits,
-        publish: bool,
-    ) -> bool;
-}
-
 impl Labels {
     unsafe fn label(&self, handle: u32) -> *const u8 {
         (self.text)(self.owner, handle)
@@ -382,16 +369,14 @@ unsafe extern "C" fn xp_library_header_leaf(
 ) -> bool {
     let text = (*leaf.cast::<Custom>()).text.data;
     let status = text.cast::<HeaderSample>().read_unaligned();
-    leaves::scoped(plan.cast(), None, || {
-        xp_native_library_header(
-            c,
-            &clip,
-            text.add(size_of::<HeaderSample>()),
-            &status,
-            ptr::null_mut(),
-            false,
-        )
-    })
+    leaves::header(
+        plan.cast(),
+        c,
+        clip,
+        &Header::titled(text.add(size_of::<HeaderSample>())),
+        &mut Some(status),
+        leaves::Source::LibrarySleep,
+    )
 }
 
 impl<'a> Recording<'a> {
@@ -421,10 +406,18 @@ impl<'a> Recording<'a> {
     #[inline(never)]
     unsafe fn library_header(&mut self, plan: *mut Plan, c: &Command, clip: Rect) -> bool {
         let title = self.labels.label(c.resource);
-        let status = leaves::status(&mut self.sample);
-        leaves::scoped(plan, None, || {
-            xp_native_library_header(c, &clip, title, &status, self.labels.header, self.first)
-        }) && crate::ui_plan::xp_ui_plan_ready(&*plan)
+        let source = match self.labels.header.as_mut() {
+            Some(hits) => leaves::Source::Library(hits, self.first),
+            None => leaves::Source::LibrarySleep,
+        };
+        leaves::header(
+            plan,
+            c,
+            clip,
+            &Header::titled(title),
+            &mut self.sample,
+            source,
+        ) && crate::ui_plan::xp_ui_plan_ready(&*plan)
     }
 
     /// Draw a row from its saved cuts. None leaves it to the ordinary layout.

@@ -420,8 +420,37 @@ unsafe fn life(kind: Kind) -> Result<(), Refusal> {
     Ok(())
 }
 
+// Frozen ListBandPresentation::reservePopupPlans charges the old and new
+// arrays together. A failed growth must not evict the first label.
+fn viewer_slots() {
+    let mut plans: Plans<Box<Draw>> = Plans::None;
+    let first = array_bytes::<Box<Draw>>(1);
+    let both = array_bytes::<Box<Draw>>(2);
+    assert_eq!(plans.replace(0, 40), Ok(BUDGET - first - 40));
+    plans.slots_mut()[0] = Some(Box::new(Draw { id: 7 }));
+    let exact = BUDGET - first - 16 - both;
+    assert_eq!(plans.replace(1, exact + 1), Err(Refusal::Memory));
+    DENY_SLOTS.set(2);
+    assert_eq!(plans.replace(1, exact), Err(Refusal::Memory));
+    DENY_SLOTS.set(0);
+    assert_eq!(plans.slots().len(), 1);
+    assert_eq!(plans.replace(1, exact), Ok(first));
+    assert_eq!(plans.slots()[0].as_ref().unwrap().id, 7);
+    plans.slots_mut()[1] = Some(Box::new(Draw { id: 9 }));
+    assert_eq!(plans.replace(2, 0), Err(Refusal::Memory));
+    assert_eq!(plans.replace(1, 0), Ok(BUDGET - both - 16));
+    plans.slots_mut()[1] = Some(Box::new(Draw { id: 11 }));
+    let scene = Stack::recorded(Box::new(Draw::default()), plans);
+    assert_eq!(scene.bytes(), both + 3 * 16);
+    assert_eq!(
+        scene.popups().map(|p| p.unwrap().id).collect::<Vec<_>>(),
+        [7, 11]
+    );
+}
+
 fn own() {
     QUIET.set(true);
+    viewer_slots();
     let kinds = [Kind::Uc8253, Kind::Uc8279d, Kind::Uc8279];
     unsafe {
         for kind in kinds {

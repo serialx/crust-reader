@@ -4,7 +4,11 @@
 struct XpLibraryHeader {
   XpUiReaderControl headerControls[3];
   uint8_t headerCount;
+#if FREEINK_BAND_ONLY
+  alignas(uintptr_t) unsigned char scratch[96 * sizeof(uintptr_t)];
+#else
   alignas(uintptr_t) unsigned char scratch[516 * sizeof(uintptr_t)];
+#endif
 };
 struct XpLibraryBinding {
   XpLibraryHeader* header;

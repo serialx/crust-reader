@@ -1,13 +1,9 @@
-// SAFETY(unsafe_code): The display holds borrowed C strings and synchronously copies the native presentation.
-//! The viewer keeps the native presentation but only borrows its source scene.
+// SAFETY(unsafe_code): The render lock protects borrowed C strings until scene recording completes.
+//! The viewer records a presentation before releasing the borrowed scene.
 use super::{app, Fonts, Labels};
-use core::{
-    ffi::{c_char, c_void, CStr},
-    ptr,
-};
+use core::ffi::{c_char, CStr};
 use xp_core::i18n::ids::{STR_CANCEL, STR_CONFIRM};
 use xp_ui::{
-    ffi::SceneView,
     scene::{Arena, Command, Interaction, Scene},
     utility::{view, Feedback, Layout, Screen, State},
 };
@@ -20,6 +16,14 @@ pub(super) struct Storage {
 impl Storage {
     // The kept delete question stores the layout alongside this arena.
     // The viewer allocates just the arena, matching the native allocation.
+    #[inline(never)]
+    fn sampled(&mut self, labels: &Labels<'_>, selected: u8) -> Option<Scene<'_>> {
+        let mut layout = Layout::default();
+        // SAFETY: the render lock pins the input, theme and font owners.
+        unsafe { labels.fonts.sample_utility(&mut layout) };
+        self.scene(&layout, labels, selected)
+    }
+
     pub(super) fn scene(
         &mut self,
         layout: &Layout,
@@ -43,11 +47,6 @@ impl Storage {
         .ok()?;
         arena.finish(refresh, 1).ok()
     }
-}
-
-#[cfg(not(test))]
-extern "C" {
-    fn xp_confirmation_freeze(scene: &SceneView, labels: &[*const c_char; 4]) -> *mut c_void;
 }
 
 pub(in crate::app) fn with_frame<R>(
@@ -76,42 +75,6 @@ pub(in crate::app) fn with_frame<R>(
     // can lend them, and the storage lives through the freeze call.
     let mut storage =
         unsafe { crate::app::stable_owner::allocate(|p: *mut Storage| p.write_bytes(0, 1))? };
-    let mut layout = Layout::default();
-    // SAFETY: the render lock pins the input, theme and font owners.
-    unsafe { resources.sample_utility(&mut layout) };
-    let scene = storage.scene(&layout, &labels, selected)?;
+    let scene = storage.sampled(&labels, selected)?;
     Some(consume(&scene, &values))
-}
-
-#[cfg(not(test))]
-/// # Safety
-/// The caller holds the render lock and supplies terminated strings. It
-/// adopts the returned ListBandPresentation once, unless the result is null.
-pub(in crate::app) unsafe fn viewer(
-    heading: *const u8,
-    body: *const u8,
-    selected: u8,
-) -> *mut c_void {
-    if heading.is_null() || body.is_null() {
-        return ptr::null_mut();
-    }
-    // SAFETY: both labels are terminated for the duration of the viewer loan.
-    let (heading, body) = unsafe { (CStr::from_ptr(heading.cast()), CStr::from_ptr(body.cast())) };
-    with_frame(heading, body, selected, |scene, labels| {
-        let borrowed = SceneView {
-            commands: scene.commands.as_ptr(),
-            text: ptr::null(),
-            interactions: scene.interactions.as_ptr(),
-            generation: scene.generation,
-            command_count: scene.commands.len() as u16,
-            text_len: 0,
-            interaction_count: scene.interactions.len() as u16,
-            refresh: scene.refresh as u8,
-            reserved: 0,
-        };
-        // SAFETY: the drawing adapter borrows only initialized prefixes and
-        // copies labels and commands before returning the owner.
-        unsafe { xp_confirmation_freeze(&borrowed, labels) }
-    })
-    .unwrap_or(ptr::null_mut())
 }

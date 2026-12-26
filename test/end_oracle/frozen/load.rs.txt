@@ -1,0 +1,14 @@
+#[no_mangle]
+pub unsafe extern "C" fn xp_store_load(
+    ctx: *mut c_void,
+    load: unsafe extern "C" fn(*mut c_void) -> u32,
+    save: unsafe extern "C" fn(*mut c_void) -> bool,
+    failed_resave: unsafe extern "C" fn(*mut c_void),
+) -> bool {
+    let flags = load(ctx);
+    let ok = flags & 1 != 0;
+    if ok && flags & 2 != 0 && !save(ctx) {
+        failed_resave(ctx);
+    }
+    ok
+}

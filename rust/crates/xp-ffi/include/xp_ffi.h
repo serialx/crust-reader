@@ -2364,9 +2364,6 @@ enum {
   XP_DICTIONARY_APPEND_OK = 0,
   XP_DICTIONARY_APPEND_FULL = 1,
   XP_DICTIONARY_APPEND_LOW_MEMORY = 2,
-  XP_DICTIONARY_VIEW_CLEANED = 0,
-  XP_DICTIONARY_VIEW_VARIANT = 1,
-  XP_DICTIONARY_VIEW_HEADWORD = 2,
   XP_DICTIONARY_OUTPUT_RESERVE = 0,
   XP_DICTIONARY_OUTPUT_APPEND = 2,
   XP_DICTIONARY_OUTPUT_CAPACITY = 3,
@@ -2488,20 +2485,7 @@ typedef struct {
   uint32_t offset, size;
   bool found, readError;
 } XpDictionaryLocation;
-typedef struct {
-  const XpDictionaryFile *idx, *qidx, *syn, *sidx;
-  uint32_t idxSize, sampleCount, entryCount, synSize, synSampleCount;
-  // Exclusive initialized scratch of XP_DICTIONARY_WORD_BYTES bytes.
-  uint8_t* word;
-  void* context;
-  // Headword is NUL-terminated, borrowed only until append returns.
-  bool (*append)(void*, const uint8_t*, XpDictionaryLocation);
-  void (*seekError)(void*, bool, uint32_t);
-} XpDictionarySearch;
-bool xp_dictionary_search(const XpDictionarySearch*, const uint8_t*, size_t, bool);
 void xp_dictionary_clean_bounds(uint8_t*, size_t, size_t*, size_t*);
-size_t xp_dictionary_lower(uint8_t*, size_t);
-void xp_dictionary_stems(const uint8_t*, size_t, void*, void (*)(void*, size_t, uint8_t));
 // Returns the XP_DICTIONARY_IFO_* bit flags.
 uint8_t xp_dictionary_ifo(const XpDictionaryFile*);
 // Registry slots use XP_DICTIONARY_REGISTRY_SLOT_*; open/exists paths are NUL-terminated.
@@ -2623,13 +2607,9 @@ typedef struct {
   void (*seekError)(void*, bool, uint32_t);
   void (*prepareAppend)(void*, const uint8_t*, XpDictionaryLocation, XpDictionaryAppend*);
   void (*appendError)(void*, uint8_t, size_t);
-  uint8_t* (*clean)(void*);
-  void (*trim)(void*, size_t, size_t);
-  void (*reserveVariants)(void*);
-  void (*variant)(void*, size_t, uint8_t);
-  XpDictionaryView (*view)(void*, uint8_t, size_t);
+  XpDictionaryView (*headword)(void*, size_t);
   void (*close)(void*);
-  void (*title)(void*, bool);
+  void (*title)(void*, XpDictionaryView);
   XpDictionaryLocation (*location)(void*, size_t);
   size_t (*output)(void*, uint8_t, const uint8_t*, size_t);
   size_t (*heap)();

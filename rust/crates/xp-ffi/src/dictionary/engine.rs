@@ -1,4 +1,4 @@
-use super::{abi::*, bytes, File};
+use super::{abi::*, File};
 use core::{ffi::c_void, slice};
 #[repr(C)]
 pub struct Header {
@@ -33,8 +33,7 @@ pub(super) fn header(file: &File, magic: u32, interval: u32) -> Header {
 }
 fn sample(file: &File, index: u32) -> Option<u32> {
     let mut b = [0; 4];
-    if !file.seek(24usize.wrapping_add((index as usize).wrapping_mul(4))) || file.read(&mut b) != 4
-    {
+    if !file.seek((index as usize).checked_mul(4)?.checked_add(24)?) || file.read(&mut b) != 4 {
         None
     } else {
         Some(u32::from_le_bytes(b))
@@ -90,7 +89,11 @@ fn bisect(sidecar: &File, source: &File, count: u32, target: &[u8], buf: &mut [u
     }
     // The original final sample read keeps any bytes delivered by a short read.
     let mut raw = [0; 4];
-    if sidecar.seek(24usize.wrapping_add((lo as usize).wrapping_mul(4))) {
+    if (lo as usize)
+        .checked_mul(4)
+        .and_then(|n| n.checked_add(24))
+        .is_some_and(|at| sidecar.seek(at))
+    {
         let _ = sidecar.read(&mut raw);
     }
     u32::from_le_bytes(raw)
@@ -254,41 +257,22 @@ fn ordinal(
     result.found = true;
     result
 }
-#[repr(C)]
-pub struct Search {
-    pub(super) idx: *const File,
-    pub(super) qidx: *const File,
-    pub(super) syn: *const File,
-    pub(super) sidx: *const File,
-    pub(super) idx_size: u32,
-    pub(super) samples: u32,
-    pub(super) entries: u32,
-    pub(super) syn_size: u32,
-    pub(super) syn_samples: u32,
-    pub(super) word: *mut u8,
-    pub(super) context: *mut c_void,
-    pub(super) append: unsafe extern "C" fn(*mut c_void, *const u8, Location) -> bool,
-    pub(super) seek_error: unsafe extern "C" fn(*mut c_void, bool, u32),
-}
-/// # Safety
-/// Search borrows all file descriptors, one 256-byte scratch buffer and append context.
-#[no_mangle]
-pub unsafe extern "C" fn xp_dictionary_search(
-    search: *const Search,
-    target: *const u8,
-    len: usize,
+pub(super) fn search(
+    files: &[File; 4],
+    s: &super::lifecycle::Session,
+    buf: &mut [u8],
+    target: &[u8],
     synonyms: bool,
+    mut append: impl FnMut(&[u8], Location) -> bool,
+    seek_error: impl Fn(bool, u32),
 ) -> bool {
-    let s = &*search;
-    let target = bytes(target, len);
-    let buf = slice::from_raw_parts_mut(s.word, XP_DICTIONARY_WORD_BYTES);
-    let source = if synonyms { &*s.syn } else { &*s.idx };
-    let sidecar = if synonyms { &*s.sidx } else { &*s.qidx };
+    let [idx, qidx, syn, sidx] = files;
+    let (source, sidecar) = if synonyms { (syn, sidx) } else { (idx, qidx) };
     let count = if synonyms { s.syn_samples } else { s.samples };
     let size = if synonyms { s.syn_size } else { s.idx_size };
     let start = bisect(sidecar, source, count, target, buf);
     if !source.seek(start as usize) {
-        (s.seek_error)(s.context, synonyms, start);
+        seek_error(synonyms, start);
         return true;
     }
     let mut failed = false;
@@ -310,8 +294,8 @@ pub unsafe extern "C" fn xp_dictionary_search(
         }
         let location = if synonyms {
             ordinal(
-                &*s.idx,
-                &*s.qidx,
+                idx,
+                qidx,
                 s.samples,
                 s.entries,
                 s.idx_size,
@@ -328,18 +312,17 @@ pub unsafe extern "C" fn xp_dictionary_search(
         };
         if location.read_error {
             failed = true;
-            (s.seek_error)(s.context, false, location.offset);
+            seek_error(false, location.offset);
         }
-        if location.found && !(s.append)(s.context, buf.as_ptr(), location) {
+        if location.found && !append(buf, location) {
             break;
         }
     }
     failed
 }
 /// # Safety
-/// The query is compacted before trimming so marks cannot hide edge punctuation.
-/// # Safety
-/// Input is writable for len bytes and the two output offsets are disjoint.
+/// Host oracle lends writable input and disjoint output offsets.
+#[cfg(feature = "app-test")]
 #[no_mangle]
 pub unsafe extern "C" fn xp_dictionary_clean_bounds(
     data: *mut u8,
@@ -347,7 +330,14 @@ pub unsafe extern "C" fn xp_dictionary_clean_bounds(
     start: *mut usize,
     end: *mut usize,
 ) {
-    let bytes = slice::from_raw_parts_mut(data, len);
+    // SAFETY: the host owns the slice and both outputs for this call.
+    unsafe {
+        (*start, *end) = clean_bounds(slice::from_raw_parts_mut(data, len));
+    }
+}
+
+pub(super) fn clean_bounds(bytes: &mut [u8]) -> (usize, usize) {
+    let len = bytes.len();
     let (mut read, mut written) = (0, 0);
     while read < len {
         let begin = read;
@@ -401,14 +391,11 @@ pub unsafe extern "C" fn xp_dictionary_clean_bounds(
         }
     }
     b[lo..hi].make_ascii_lowercase();
-    *start = lo;
-    *end = hi;
+    (lo, hi)
 }
-/// # Safety
-/// Data borrows len writable bytes.
-#[no_mangle]
-pub unsafe extern "C" fn xp_dictionary_lower(data: *mut u8, len: usize) -> usize {
-    let bytes = slice::from_raw_parts_mut(data, len);
+
+pub(super) fn lower(bytes: &mut [u8]) -> usize {
+    let len = bytes.len();
     let (mut read, mut written) = (0, 0);
     let mut changed = false;
     while read < len {
@@ -434,47 +421,50 @@ pub unsafe extern "C" fn xp_dictionary_lower(data: *mut u8, len: usize) -> usize
         0
     }
 }
-/// # Safety
-/// Input and callback context remain live; callback copies each borrowed prefix with its optional suffix.
-#[no_mangle]
-pub unsafe extern "C" fn xp_dictionary_stems(
-    data: *const u8,
-    len: usize,
-    ctx: *mut c_void,
-    emit: unsafe extern "C" fn(*mut c_void, usize, u8),
-) {
-    let word = bytes(data, len);
-    let ends = |s: &[u8]| word.len() > s.len() && word.ends_with(s);
-    if ends(b"'s") {
-        emit(ctx, len - 2, 0);
-    }
-    if ends(b"\xe2\x80\x99s") {
-        emit(ctx, len - 4, 0);
-    }
-    if ends(b"ies") {
-        emit(ctx, len - 3, b'y');
-    }
-    if ends(b"es") {
-        emit(ctx, len - 2, 0);
-    }
-    if ends(b"s") {
-        emit(ctx, len - 1, 0);
-    }
-    if ends(b"ed") {
-        emit(ctx, len - 2, 0);
-        emit(ctx, len - 1, 0);
-        if len >= 4 && word[len - 3] == word[len - 4] {
-            emit(ctx, len - 3, 0);
+// Each suffix shortens the word. Restore the replaced byte before the next
+// trial so every candidate uses the original spelling, even after a miss.
+pub(super) fn stems(word: &mut [u8], mut found: impl FnMut(&[u8]) -> bool) {
+    let len = word.len();
+    let mut trial = |word: &mut [u8], remove: usize, suffix: Option<u8>| {
+        let Some(at) = len.checked_sub(remove).filter(|&at| at != 0) else {
+            return false;
+        };
+        if let Some(c) = suffix {
+            let old = core::mem::replace(&mut word[at], c);
+            let hit = found(&word[..=at]);
+            word[at] = old;
+            hit
+        } else {
+            found(&word[..at])
         }
-    }
-    if ends(b"ing") {
-        emit(ctx, len - 3, 0);
-        emit(ctx, len - 3, b'e');
-        if len >= 5 && word[len - 4] == word[len - 5] {
-            emit(ctx, len - 4, 0);
+    };
+    if word.ends_with(b"s") {
+        if word.ends_with(b"'s") && trial(word, 2, None)
+            || word.ends_with("’s".as_bytes()) && trial(word, 4, None)
+            || word.ends_with(b"ies") && trial(word, 3, Some(b'y'))
+            || word.ends_with(b"es") && trial(word, 2, None)
+        {
+            return;
         }
+        trial(word, 1, None);
+    } else if word.ends_with(b"ed") {
+        if !trial(word, 2, None)
+            && !trial(word, 1, None)
+            && len >= 4
+            && word[len - 3] == word[len - 4]
+        {
+            trial(word, 3, None);
+        }
+    } else if word.ends_with(b"ing")
+        && !trial(word, 3, None)
+        && !trial(word, 3, Some(b'e'))
+        && len >= 5
+        && word[len - 4] == word[len - 5]
+    {
+        trial(word, 4, None);
     }
 }
+
 fn offset_bits_64(mut value: &[u8]) -> bool {
     while value.first().is_some_and(|b| matches!(b, 9..=13 | 32)) {
         value = &value[1..];

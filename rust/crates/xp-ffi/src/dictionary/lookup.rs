@@ -1,10 +1,12 @@
+extern crate alloc;
 use super::{
     abi::*,
     bytes,
-    engine::{self, Location, Search},
+    engine::{self, Location},
     lifecycle::{self, Append, Session},
     DataStorage, File, MaybeUninit, Request, SearchStorage,
 };
+use alloc::vec::Vec;
 use core::ffi::c_void;
 #[repr(C)]
 pub(super) struct View {
@@ -31,13 +33,9 @@ pub struct Lookup {
     seek_error: unsafe extern "C" fn(*mut c_void, bool, u32),
     prepare_append: unsafe extern "C" fn(*mut c_void, *const u8, Location, *mut Append),
     append_error: unsafe extern "C" fn(*mut c_void, u8, usize),
-    clean: unsafe extern "C" fn(*mut c_void) -> *mut u8,
-    trim: unsafe extern "C" fn(*mut c_void, usize, usize),
-    reserve_variants: unsafe extern "C" fn(*mut c_void),
-    variant: unsafe extern "C" fn(*mut c_void, usize, u8),
-    view: unsafe extern "C" fn(*mut c_void, u8, usize) -> View,
+    headword: unsafe extern "C" fn(*mut c_void, usize) -> View,
     close: unsafe extern "C" fn(*mut c_void),
-    title: unsafe extern "C" fn(*mut c_void, bool),
+    title: unsafe extern "C" fn(*mut c_void, View),
     location: unsafe extern "C" fn(*mut c_void, usize) -> Location,
     output: unsafe extern "C" fn(*mut c_void, u8, *const u8, usize) -> usize,
     heap: unsafe extern "C" fn() -> usize,
@@ -49,22 +47,19 @@ struct Probe<'a> {
     session: Session,
     low_memory: bool,
 }
-unsafe extern "C" fn append(ctx: *mut c_void, word: *const u8, location: Location) -> bool {
-    let probe = &mut *ctx.cast::<Probe>();
-    let io = probe.io;
-    let mut data = MaybeUninit::uninit();
-    (io.prepare_append)(io.context, word, location, data.as_mut_ptr());
-    let status = lifecycle::xp_dictionary_append(data.as_ptr(), location.offset, location.size);
-    if status == XP_DICTIONARY_APPEND_OK {
-        return true;
+impl Lookup {
+    unsafe fn append(&self, word: &[u8], location: Location, low_memory: &mut bool) -> bool {
+        let io = self;
+        let mut data = MaybeUninit::uninit();
+        (io.prepare_append)(io.context, word.as_ptr(), location, data.as_mut_ptr());
+        let status = lifecycle::xp_dictionary_append(data.as_ptr(), location.offset, location.size);
+        if status == XP_DICTIONARY_APPEND_OK {
+            return true;
+        }
+        *low_memory = status == XP_DICTIONARY_APPEND_LOW_MEMORY;
+        (io.append_error)(io.context, status, data.assume_init_ref().bytes);
+        false
     }
-    probe.low_memory = status == XP_DICTIONARY_APPEND_LOW_MEMORY;
-    (io.append_error)(io.context, status, data.assume_init_ref().bytes);
-    false
-}
-unsafe extern "C" fn seek_error(ctx: *mut c_void, syn: bool, at: u32) {
-    let io = (*ctx.cast::<Probe>()).io;
-    (io.seek_error)(io.context, syn, at)
 }
 impl Probe<'_> {
     unsafe fn search(&mut self, word: &[u8], synonyms: bool) -> bool {
@@ -72,49 +67,39 @@ impl Probe<'_> {
         if synonyms && !lifecycle::session(io, &mut self.session, true) {
             return self.session.syn_failed;
         }
-        let search = Search {
-            idx: &io.files[0],
-            qidx: &io.files[1],
-            syn: &io.files[2],
-            sidx: &io.files[3],
-            idx_size: self.session.idx_size,
-            samples: self.session.samples,
-            entries: self.session.entries,
-            syn_size: self.session.syn_size,
-            syn_samples: self.session.syn_samples,
-            word: io.word,
-            context: core::ptr::from_mut(self).cast(),
-            append,
-            seek_error,
-        };
-        engine::xp_dictionary_search(&search, word.as_ptr(), word.len(), synonyms)
+        // SAFETY: the dictionary lends its dedicated word buffer exclusively
+        // to this search. Append copies each terminated word synchronously.
+        let scratch = core::slice::from_raw_parts_mut(io.word, XP_DICTIONARY_WORD_BYTES);
+        engine::search(
+            &io.files,
+            &self.session,
+            scratch,
+            word,
+            synonyms,
+            |head, location| io.append(head, location, &mut self.low_memory),
+            |syn, at| (io.seek_error)(io.context, syn, at),
+        )
     }
 }
 impl Lookup {
-    unsafe fn clean(&self) {
-        let p = (self.clean)(self.context);
-        let mut start = 0;
-        let mut end = 0;
-        engine::xp_dictionary_clean_bounds(p, self.word_bytes - 1, &mut start, &mut end);
-        (self.trim)(self.context, start, end);
-    }
-    unsafe fn lower(&self) -> bool {
-        let v = (self.view)(self.context, XP_DICTIONARY_VIEW_CLEANED, 0);
-        let n = engine::xp_dictionary_lower(v.data.cast_mut(), v.len);
-        if n == 0 {
-            return false;
-        }
-        (self.trim)(self.context, 0, n);
-        true
-    }
-    fn view(&self, kind: u8, index: usize) -> &[u8] {
+    fn headword(&self, index: usize) -> &[u8] {
+        // SAFETY: the caller only requests populated entries. They are stable through combination.
         unsafe {
-            let v = (self.view)(self.context, kind, index);
+            let v = (self.headword)(self.context, index);
             bytes(v.data, v.len)
         }
     }
-    fn title(&self, synonyms: bool) {
-        unsafe { (self.title)(self.context, synonyms) }
+    fn title(&self, word: &[u8]) {
+        // SAFETY: the native destination copies this view without retaining it.
+        unsafe {
+            (self.title)(
+                self.context,
+                View {
+                    data: word.as_ptr(),
+                    len: word.len(),
+                },
+            )
+        }
     }
     fn log(&self, event: u8, a: u32, b: u32) {
         unsafe { (self.diagnostic)(self.context, event, a, b) }
@@ -183,8 +168,22 @@ unsafe fn find(request: &Request, io: &Lookup) -> u8 {
         io.log(XP_DICTIONARY_LOOKUP_EVENT_WORKING_SET, working as u32, 0);
         return XP_DICTIONARY_LOOKUP_LOW_MEMORY;
     }
-    io.clean();
-    if io.view(XP_DICTIONARY_VIEW_CLEANED, 0).is_empty() || !io.open {
+    let original = bytes(request.text.data, request.text.len);
+    // Match libstdc++ short-string storage and the original long query allocation.
+    let mut short = [0; 15];
+    let mut long = Vec::new();
+    let scratch = if original.len() <= short.len() {
+        &mut short[..original.len()]
+    } else {
+        if long.try_reserve_exact(original.len()).is_err() {
+            return XP_DICTIONARY_LOOKUP_LOW_MEMORY;
+        }
+        long.resize(original.len(), 0);
+        long.as_mut_slice()
+    };
+    scratch.copy_from_slice(original);
+    let (start, end) = engine::clean_bounds(scratch);
+    if start == end || !io.open {
         return XP_DICTIONARY_LOOKUP_NOT_FOUND;
     }
     if !io.entries {
@@ -202,54 +201,40 @@ unsafe fn find(request: &Request, io: &Lookup) -> u8 {
     }
     let mut from_syn = false;
     let mut failed = false;
+    let mut query = &mut scratch[start..end];
     let mut lowered = false;
     loop {
-        let query = io.view(XP_DICTIONARY_VIEW_CLEANED, 0);
         failed |= probe.search(query, false);
-
         if *io.count == 0 && !probe.low_memory && io.synonyms {
             failed |= probe.search(query, true);
-
             from_syn = *io.count != 0;
         }
         if probe.low_memory {
             break;
         }
         if *io.count > 0 {
-            io.title(from_syn);
+            io.title(if from_syn { query } else { io.headword(0) });
             break;
         }
         if lowered {
-            // Stemming uses the original spelling, even after a lowercase retry.
-            io.clean();
+            scratch.copy_from_slice(original);
+            engine::clean_bounds(scratch);
             break;
         }
-        if !io.lower() {
+        let n = engine::lower(query);
+        if n == 0 {
             break;
         }
+        query = &mut query[..n];
         lowered = true;
     }
-
     if *io.count == 0 && !probe.low_memory {
-        (io.reserve_variants)(io.context);
-        let query = io.view(XP_DICTIONARY_VIEW_CLEANED, 0);
-        engine::xp_dictionary_stems(query.as_ptr(), query.len(), io.context, io.variant);
-        let mut i = 0;
-        loop {
-            let word = io.view(XP_DICTIONARY_VIEW_VARIANT, i);
-            if word.is_empty() {
-                break;
-            }
+        engine::stems(&mut scratch[start..end], |word| {
             failed |= probe.search(word, false);
-
-            if probe.low_memory {
-                break;
-            }
-            if *io.count > 0 {
-                io.title(false);
-                break;
-            }
-            i += 1;
+            probe.low_memory || *io.count != 0
+        });
+        if *io.count != 0 && !probe.low_memory {
+            io.title(io.headword(0))
         }
     }
     (io.close)(io.context);
@@ -268,7 +253,7 @@ unsafe fn find(request: &Request, io: &Lookup) -> u8 {
         #[inline(never)]
         unsafe fn combine(request: &Request, io: &Lookup, count: usize) -> u8 {
             let entry_size = |i, separator: usize| {
-                let head = io.view(XP_DICTIONARY_VIEW_HEADWORD, i);
+                let head = io.headword(i);
                 let label = if io.html {
                     9 + escaped_size(head)
                 } else {
@@ -323,17 +308,14 @@ unsafe fn find(request: &Request, io: &Lookup) -> u8 {
                 }
                 if io.html {
                     io.output(XP_DICTIONARY_OUTPUT_APPEND, b"<h2>");
-                    escape(io, io.view(XP_DICTIONARY_VIEW_HEADWORD, i));
+                    escape(io, io.headword(i));
                     io.output(XP_DICTIONARY_OUTPUT_APPEND, b"</h2>");
                 } else {
                     if separator != 0 {
                         io.output(XP_DICTIONARY_OUTPUT_APPEND, b"\n\n");
                     }
                     io.output(XP_DICTIONARY_OUTPUT_APPEND, b"\x01");
-                    io.output(
-                        XP_DICTIONARY_OUTPUT_APPEND,
-                        io.view(XP_DICTIONARY_VIEW_HEADWORD, i),
-                    );
+                    io.output(XP_DICTIONARY_OUTPUT_APPEND, io.headword(i));
                     io.output(XP_DICTIONARY_OUTPUT_APPEND, b"\n");
                 }
                 let previous = length;

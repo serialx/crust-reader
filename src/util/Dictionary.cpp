@@ -321,26 +321,17 @@ void Dictionary::lookupResources(const XpDictionaryRequest* request, XpDictionar
                                  XpDictionaryLookup* out) {
   struct Context {
     Dictionary& dictionary;
-    const char* word;
     DictionaryBuffer& definition;
     std::string& matched;
-    std::string cleaned;
-    std::vector<std::string> variants;
     HalFile files[4];
     const char* headword;
     XpDictionaryLocation location;
   };
   static_assert(sizeof(Context) <= sizeof(*storage) && alignof(Context) <= alignof(XpDictionarySearchStorage));
   auto& dict = *static_cast<Dictionary*>(request->dictionary);
-  ::new (storage) Context{dict,
-                          reinterpret_cast<const char*>(request->text.data),
-                          *static_cast<DictionaryBuffer*>(request->output),
-                          *static_cast<std::string*>(request->matched),
-                          {},
-                          {},
-                          {},
-                          nullptr,
-                          {}};
+  ::new (storage) Context{
+      dict, *static_cast<DictionaryBuffer*>(request->output), *static_cast<std::string*>(request->matched), {}, nullptr,
+      {}};
   auto* context = std::launder(reinterpret_cast<Context*>(storage));
   const auto heap = HalMemory::getDefaultHeap();
   *out = {context,
@@ -418,45 +409,16 @@ void Dictionary::lookupResources(const XpDictionaryRequest* request, XpDictionar
             else
               LOG_ERR("DICT", "Low heap for %u byte headword", static_cast<unsigned>(bytes));
           },
-          [](void* ctx) {
-            auto& c = *static_cast<Context*>(ctx);
-            c.cleaned = std::string(c.word ? c.word : "");
-            return reinterpret_cast<uint8_t*>(c.cleaned.data());
-          },
-          [](void* ctx, size_t start, size_t end) {
-            auto& s = static_cast<Context*>(ctx)->cleaned;
-            s.resize(end);
-            s.erase(0, start);
-          },
-          [](void* ctx) { static_cast<Context*>(ctx)->variants.reserve(6); },
-          [](void* ctx, size_t length, uint8_t suffix) {
-            auto& c = *static_cast<Context*>(ctx);
-            auto variant = c.cleaned.substr(0, length);
-            if (suffix) variant.push_back(static_cast<char>(suffix));
-            if (std::find(c.variants.begin(), c.variants.end(), variant) == c.variants.end())
-              c.variants.push_back(std::move(variant));
-          },
-          [](void* ctx, uint8_t kind, size_t index) -> XpDictionaryView {
-            const auto& c = *static_cast<Context*>(ctx);
-            if (static_cast<DictionaryView>(kind) == DictionaryView::Headword) {
-              const char* head = c.dictionary.entryList->at(index).headword.get();
-              return {reinterpret_cast<const uint8_t*>(head), strlen(head)};
-            }
-            if (static_cast<DictionaryView>(kind) == DictionaryView::Variant && index >= c.variants.size())
-              return {nullptr, 0};
-            const auto& text =
-                static_cast<DictionaryView>(kind) == DictionaryView::Cleaned ? c.cleaned : c.variants[index];
-            return {reinterpret_cast<const uint8_t*>(text.data()), text.size()};
+          [](void* ctx, size_t index) -> XpDictionaryView {
+            const char* head = static_cast<Context*>(ctx)->dictionary.entryList->at(index).headword.get();
+            return {reinterpret_cast<const uint8_t*>(head), strlen(head)};
           },
           [](void* ctx) {
             auto& c = *static_cast<Context*>(ctx);
-            std::vector<std::string>{}.swap(c.variants);
             for (size_t i = 4; i; --i) c.files[i - 1] = HalFile{};
           },
-          [](void* ctx, bool synonym) {
-            auto& c = *static_cast<Context*>(ctx);
-            const char* title = synonym ? c.cleaned.c_str() : c.dictionary.entryList->front().headword.get();
-            c.matched = title;
+          [](void* ctx, XpDictionaryView title) {
+            static_cast<Context*>(ctx)->matched.assign(reinterpret_cast<const char*>(title.data), title.length);
           },
           [](void* ctx, size_t index) -> XpDictionaryLocation {
             const auto& location = static_cast<Context*>(ctx)->dictionary.entryList->at(index).location;

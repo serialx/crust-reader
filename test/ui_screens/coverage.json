@@ -1500,9 +1500,10 @@
         "rust/crates/xp-ffi/src/plugin/catalog/discovery.rs",
         "rust/crates/xp-ffi/src/plugin/drain.rs",
         "src/util/PluginEvents.cpp",
-        "src/util/PluginHttp.cpp"
+        "src/util/PluginHttp.cpp",
+        "src/util/PluginLocations.cpp"
       ],
-      "reason": "app/catalog/plugins/binding/mod.rs:13-28 binds the catalog and installer. src/util/PluginHttp.cpp:227-237 calls credential and token handling. web/server/device.rs:140-147 scans plugins and sync/protocol.rs:159 reads sidecars. src/util/PluginEvents.cpp:75 reads the manifests for plugin.rs:1048. main.cpp:1000 and SettingsActivity.cpp:74 refresh the subscriptions, and RustEpubResources.cpp:426 queues reader events. plugin_toast.py covers the messages of a drain.",
+      "reason": "app/catalog/plugins/binding/mod.rs:13-28 binds the catalog and installer. src/util/PluginHttp.cpp:227-237 calls credential and token handling. web/server/device.rs:140-147 scans plugins and sync/protocol.rs:159 reads sidecars. src/util/PluginEvents.cpp:75 reads the manifests for plugin.rs:1048. main.cpp:1000 and SettingsActivity.cpp:74 refresh the subscriptions, and RustEpubResources.cpp:426 queues reader events. plugin_toast.py covers the messages of a drain. plugin_service.py checks loopback requests and card contents.",
       "groups": [
         "fixture-details-*",
         "fixture-hub-*",
@@ -1518,6 +1519,8 @@
         "opds/",
         "plugin-readme",
         "plugin/",
+        "plugin-locations",
+        "service/",
         "plugins",
         "reader-sync",
         "web/",

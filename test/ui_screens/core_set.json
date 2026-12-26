@@ -27,7 +27,10 @@
     "core": 4572.5,
     "recorded": 21551.8
   },
-  "unmeasured": [],
+  "unmeasured": [
+    "x3-o0-d0-plugin-locations",
+    "x3-o0-d1-plugin-locations"
+  ],
   "groups": {
     "bluetooth": "70b0ec6c5eba2a3d",
     "bookmarks": "d6797a373009bb60",
@@ -216,6 +219,7 @@
     "panel-uc8279d-images": "88cde8183edbe651",
     "percent": "9434fcac36c9ffe5",
     "percent-keypad": "66a2512fa5114ee0",
+    "plugin-locations": "f436ab750c45d48d",
     "plugin-readme": "ea8c8d0d2340da30",
     "plugins": "2aa89141096337b9",
     "popup-bar-only": "4ae4d0bc75c4f02c",
@@ -343,6 +347,7 @@
     "x3-o0-d0-overlay-plugin",
     "x3-o0-d0-panel-uc8279d-clippings",
     "x3-o0-d0-panel-uc8279d-images",
+    "x3-o0-d0-plugin-locations",
     "x3-o0-d0-plugin-readme",
     "x3-o0-d0-plugins",
     "x3-o0-d0-popup-bar-only",
@@ -479,6 +484,7 @@
     "x3-o0-d1-overlay-kosync",
     "x3-o0-d1-overlay-plugin",
     "x3-o0-d1-panel-uc8279d-clippings",
+    "x3-o0-d1-plugin-locations",
     "x3-o0-d1-plugin-readme",
     "x3-o0-d1-protected-book-sleep",
     "x3-o0-d1-reader-settings",

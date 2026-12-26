@@ -58,13 +58,13 @@ Every tool here with a `--machines` option takes the X3 cases by default. The em
 on X3 only. `--machines x3 x4` adds the X4 cases, under the same names as before,
 and `--machines x4` takes them alone. Use the same option on both sides.
 
-The current suite has 238 groups, and 236 of them have an X3 case. Clock runs only
+The current suite has 239 groups, and 237 of them have an X3 case. Clock runs only
 on X3 because X4 lacks the RTC settings entry. With orientation variants the matrix has:
 
 | Machines | Portrait cases with both polarities | Runs | Screenshots |
 | --- | --- | --- | --- |
-| X3 (default) | 510 | 708 | 1,494 |
-| X3 and X4 | 1,016 | 1,412 | 2,970 |
+| X3 (default) | 512 | 710 | 1,498 |
+| X3 and X4 | 1,018 | 1,414 | 2,974 |
 
 Historical counts below describe archived generations.
 
@@ -403,9 +403,9 @@ Each section of an X3 plan is the X3 part of the same section with both machines
 
 | Planned from | X3 (default) | X3 and X4 |
 | --- | --- | --- |
-| Inventory, all of it under `--full` | 1,384 | 2,759 |
-| Guards, in every plan | 21 | 40 |
-| Core set | 269 | 578 |
+| Inventory, all of it under `--full` | 1,399 | 2,774 |
+| Guards, in every plan | 34 | 53 |
+| Core set | 271 | 580 |
 | Lane set | 51 | 51 |
 
 A line `# changed file, no case on x3` names a mapped group that has only X4 cases.
@@ -472,6 +472,20 @@ It judges both `heap.json` files with `network_heap.py`, writes
 in order and the progress, recent and state files. Web checks aborted PUT
 cleanup, chunked PUT and POST refusal and file absence. Keep the original
 pair when an exit varies.
+
+For a `CRUST_CHECK_BUILD=1` image, run the guard with a Python that has
+`pyelftools`, such as PlatformIO's Python. The guard verifies the image
+checksum, image hash and loaded-section hash using
+[the build script](../../scripts/git_branch.py). For `--trace`, eink-qemu
+0.12.0 checks the hash of the entire ELF. The guard puts that hash in a
+temporary copy of the application descriptor and recomputes the checksum
+and image hash. The original BIN and ELF stay unchanged. Ordinary builds
+go directly to the emulator. A missing allocation trace fails the guard.
+
+`core_set.py attach` records the BIN and ELF hashes at launch. For check
+builds the trace record names the temporary BIN hash and the original ELF
+hash. Use these records with `unreached`, which matches the ELF. Keep them
+separate from the single-image recordings for `derive`.
 
 Other prefixed IDs refer to the [integration kit](#lane-cases). For example,
 `wake/x4-o0-d0-key-epub` selects manual EPUB restart on X4 normal,
@@ -859,8 +873,8 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 3,250 runs,
-or 6,480 with both machines.
+expands each selected group. Without a group filter it requests 3,260 runs,
+or 6,490 with both machines.
 `matrix.py` and `assemble.py` also accept `--themes` and `--machines`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 
@@ -995,6 +1009,48 @@ data for two progress paints, then small chunks while Back is held.
 Packet arrival depends on the host. Each run has its own port, QMP socket
 and NAT, so several cancel runs can go on at the same time.
 Incoming clients and NTP do not use the guest's outgoing HTTP connection.
+
+### Plugin services on X3
+
+The `plugin-locations` group opens the catalog on a card with all three roots,
+`/.crosspoint/plugins`, `/plugins` and `/.plugins`. It includes duplicate names,
+a quarantined folder, a damaged device file and manifest, browser and device
+markers. Stage `.installing` explicitly because a recursive card copy skips it.
+
+[plugin_service.py](plugin_service.py) runs the `service/` guards on fresh cards.
+Hold one emulator slot for the command. It runs the images in order using the
+same port. Use the suffix of a guard after `service/x3-o0-d0-` with `--cases`,
+or omit that option for the whole family. To check repeatability pass the same
+build three times. Use a new output directory for each invocation.
+
+```sh
+python3 test/ui_screens/plugin_service.py PARENT_BUILD CANDIDATE_BUILD \
+  --emulator-identity EMULATOR_JSON --slot 1 --out OUT --cases reader budget
+```
+
+| Case | What the firmware does |
+| --- | --- |
+| reader, offline | Open an XTC book with a sidecar, count a forward turn after the 10-second session minimum, then sleep. The event order is `reader.open`, `reader.session`, `sleep.enter`, `reader.exit`. Exit comes after the drain. Offline has no saved network. |
+| catalog, password | Browse, open Details, POST for a ticket, GET a file, write metadata and send `book.downloaded`. Password also mints a token and fetches a server-relative description. |
+| login, lists | Request and poll a device code or GET a list index. Browse a bundle and install its manifest and script. |
+| budget | Reject the stale token, mint, retry and deliver one more line. Four HTTP operations leave two lines queued. |
+| download, cut, replace | Stream a GET to an existing book. Redirect and truncation leave it in place. A complete response replaces it. The first two cases start on staged Hub result screens. |
+| error, timeout | Reject a request with 503 and continue to the next plugin, or let a restricted virtual address time out. |
+| jobs | Load the runner, list plugins, read the script, hash a fixture, relay a request, fetch to SD (GET with redirect, POST, PUT, PATCH, DELETE) and write multipart data. Submit six jobs, reject the seventh, claim one, reject a stale claim, complete with an error and poll status. |
+
+The host listens on `127.0.0.1` only. The guest uses its loopback alias
+`10.0.2.2`. Each slot uses 19300 plus the slot number and, for jobs, a second
+port 100 higher. Requests with a separate body write use ordinary emulator NAT.
+The guest-http forwarder pauses the CPU when it receives the headers.
+
+Each `result.json` compares screenshot hashes, refresh order and counts,
+controller events, wire transactions, requests (method, path, headers and
+body), directory names and file hashes. The event outbox has a per-boot
+nonce and RTC timestamp. Keep its original lines and digest in
+`raw-events.json`. Check the nonce format and consistency and the timestamp
+range and order before comparing the other bytes, including the event
+counter. See [plugin events](../../docs/plugin-events.md) and
+[SD plugins](../../docs/sd-plugins.md).
 
 ### Plugin toasts after a join and before sleep
 

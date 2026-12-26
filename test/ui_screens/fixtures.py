@@ -365,6 +365,23 @@ def prepare_base(case, kind):
     if kind == 'sleep-overlay':
         bitmap(root / 'sleep-overlay.bmp', overlay=True)
         return [(root / 'sleep-overlay.bmp', '/')]
+    if kind == 'plugin-locations':
+        assets = []
+        for i, target in enumerate(('/.crosspoint/plugins', '/plugins', '/.plugins')):
+            for name in (f'public{i}', 'shadow'):
+                folder = root / str(i) / name
+                folder.mkdir(parents=True)
+                (folder / 'manifest.json').write_text('{"title":"%s at %d"}' % (name, i))
+                if i == 0 and name == 'shadow':
+                    marker = folder / '.installing'
+                    marker.touch()
+                    assets.append((marker, target + '/shadow'))
+                elif i == 1:
+                    (folder / 'plugin.js').write_text('// Browser fixture')
+                elif i == 2:
+                    (folder / 'device.json').write_text('{"events":')
+                assets.append((folder, target))
+        return assets
     if kind == 'plugin':
         plugin = root / 'oracle'
         plugin.mkdir()

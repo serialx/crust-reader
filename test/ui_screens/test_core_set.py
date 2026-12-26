@@ -438,14 +438,18 @@ class Recorder(unittest.TestCase):
                 emulator = Path(tmp) / 'eink-qemu'
                 emulator.write_text('#!/bin/sh\nexit 0\n')
                 os.chmod(emulator, 0o755)
-                command = [str(emulator), 'run', tmp, '--out', tmp + '/case/run']
-                subprocess.run(command, check=True)
+                with tempfile.TemporaryDirectory() as build:
+                    for name in ('firmware.bin', 'firmware.elf'):
+                        (Path(build) / name).write_text(name)
+                    hashes = core_set.image(build)
+                    command = [str(emulator), 'run', build, '--out', tmp + '/case/run']
+                    subprocess.run(command, check=True)
                 marks = Path(tmp).resolve() / 'case/run.coverage'
                 self.assertEqual(command[-2:], ['--qemu-arg=-plugin', f'--qemu-arg=/p.so,out={marks}'])
                 other = [str(emulator), 'sd', 'get']
                 subprocess.run(other, check=True)
                 self.assertEqual(len(other), 3)
-                self.assertEqual(runs, [(Path(tmp).resolve(), marks)])
+                self.assertEqual(runs, [(hashes, marks)])
         finally:
             subprocess.Popen = original
 

@@ -222,7 +222,7 @@ def build_plugin(identity, out):
     return out
 
 
-def hook(plugin, runs):
+def hook(plugin, runs=None):
     """Load the plugin into each `eink-qemu run` that a checked-in or retained runner starts.
 
     The command list is changed in place, so the capture manifest records the real command.
@@ -235,7 +235,9 @@ def hook(plugin, runs):
                 out = Path(args[args.index('--out') + 1]).resolve()
                 marks = out.with_name(out.name + '.coverage')
                 args += ['--qemu-arg=-plugin', f'--qemu-arg={plugin},out={marks}']
-                runs.append((Path(args[2]).resolve(), marks))
+                if runs is not None:
+                    # A trace runner may remove its temporary check image before attach returns.
+                    runs.append((image(Path(args[2]).resolve()), marks))
             super().__init__(args, *rest, **kwargs)
     subprocess.Popen = Popen
 
@@ -270,11 +272,10 @@ def attach(args):
             runpy.run_path(script, run_name='__main__')
         except SystemExit as stop:
             code = stop.code if isinstance(stop.code, int) else bool(stop.code)
-    images, lost = {}, []
-    for number, (build, marks) in enumerate(runs):
-        images.setdefault(build, image(build))
+    lost = []
+    for number, (hashes, marks) in enumerate(runs):
         if marks.exists():
-            store(args.records, f'{args.label}+{number}', marks, image=images[build])
+            store(args.records, f'{args.label}+{number}', marks, image=hashes)
         else:
             lost.append(str(marks))
     print(f'{len(runs) - len(lost)} emulator runs recorded in {args.records}')
@@ -287,7 +288,7 @@ def attach(args):
 def capture_cases(args):
     """Worker of `record`: capture exactly these cases of one machine, orientation and polarity."""
     if args.plugin:
-        hook(args.plugin, [])
+        hook(args.plugin)
     groups = {g['id']: g for g in suite()['groups']}
     parts = [split(name, groups) for name in args.names]
     machine, orientation, dark = parts[0][:3]

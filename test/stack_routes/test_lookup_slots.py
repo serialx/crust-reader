@@ -51,18 +51,24 @@ def verify(rows):
 
 
 class LookupSlots(unittest.TestCase):
-    def check_layout(self, fields, indices, offsets):
+    def check_layout(self, fields, indices, offsets, log_offset):
         rows = table(fields)
+        self.assertEqual(4 * declared_leaf(rows, "log")["index"], log_offset)
         self.assertEqual(verify(rows), [(f"readerLookup::{name}()", str(n))
                                        for name, n in zip(REQUESTS.values(), indices, strict=True)])
         self.assertEqual([4 * declared_leaf(rows, field)["index"] for field in ("file_read", "file_close")],
                          offsets)
 
     def test_declared_positions(self):
-        self.check_layout(J5D, [93, 94, 95, 104], [128, 136])
+        self.check_layout(J5D, [93, 94, 95, 104], [128, 136], 280)
         packed = [f for f in J5D if not f.startswith("end_")]
-        self.check_layout(packed, [87, 88, 89, 98], [128, 136])
-        self.check_layout(packed[1:], [86, 87, 88, 97], [124, 132])
+        self.check_layout(packed, [87, 88, 89, 98], [128, 136], 256)
+        self.check_layout(packed[1:], [86, 87, 88, 97], [124, 132], 252)
+        # READERS (f087d21b9) retires nine settings words and document_io.
+        readers = [f for f in J5D if not f.startswith("settings_") and f != "document_io"]
+        self.check_layout(readers, [83, 84, 85, 94], [92, 100], 240)
+        self.check_layout([f for f in readers if not f.startswith("end_")],
+                          [77, 78, 79, 88], [92, 100], 216)
 
     def test_wrong_target_or_stale_slot(self):
         for name in REQUESTS:

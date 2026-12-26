@@ -30,9 +30,16 @@ enum Kind : uint32_t {
   Start,
   Done,
   Home,
+  // Separate executables. Preserve the event numbers of both original captures.
+#ifdef KO_LIFETIME
+  Snapshot,
+  Clear,
+  Copy,
+#else
   Copy,
   View,
   Snapshot,
+#endif
   InitDocument,
   DestroyDocument,
   ReadPath,
@@ -43,8 +50,7 @@ enum Kind : uint32_t {
   Encode,
   Query,
   Decode,
-  Resized,
-  Clear
+  Resized
 };
 struct Event {
   uint32_t kind, ordinal, a, b, c, d;

@@ -127,9 +127,14 @@ bool xp_store_begin_load(PersistableStoreBase*, const char*, XpStoreLoad*, XpSto
 bool xp_store_finish_load(PersistableStoreBase*, XpStoreLoad*, bool, bool*);
 bool xp_store_write_document(const char*, void*, const XpStoreJsonOps*);
 uint32_t xp_store_document(const XpStorePersistOps*, bool);
-uint32_t xp_store_password_action(bool, bool, size_t, size_t);
 bool xp_store_encode(void*, XpStoreBytes);
-bool xp_store_decode(void*, const char*, size_t, bool*, bool*);
+typedef enum {
+  XP_DECODE_INVALID,
+  XP_DECODE_TOO_LONG,
+  XP_DECODE_VALUE,
+  XP_DECODE_MIGRATE,
+} XpStoreDecoded;
+XpStoreDecoded xp_store_decode(void*, const XpStoreJsonOps* login, const char* encoded, size_t limit);
 // The sink and the file are borrowed between begin and end, under storeMutex.
 typedef struct {
   void (*begin)(void*, XpStoreSink*, XpStorePersistOps*);

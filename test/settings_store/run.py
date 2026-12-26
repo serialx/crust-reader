@@ -171,6 +171,8 @@ def main():
     if (args.source / 'test/settings_store/SyncDevice.h').is_file():
         flags.append('-DXP_SYNC_DEVICE')
         sources = [path for path in sources if path.parent.name != 'KOReaderSync']
+    if (args.source / 'test/settings_store/LegacyCodec.cpp').is_file():
+        sources.append(HERE / 'LegacyCodec.cpp')
     settings = (args.source/'src/CrossPointSettings.cpp').read_text().replace('\"ReaderFontSizes.h\"', '\"StoreTestFontSizes.h\"')
     settings_source = args.build/'CrossPointSettings.cpp'
     settings_source.write_text(settings)

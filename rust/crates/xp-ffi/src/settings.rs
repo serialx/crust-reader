@@ -838,25 +838,6 @@ pub unsafe extern "C" fn xp_store_document(ops: *const PersistOps, save: bool) -
     }
 }
 
-/// Password fallback policy; size/codec work remains in the codec leaf.
-#[no_mangle]
-pub extern "C" fn xp_store_password_action(
-    decoded_ok: bool,
-    too_long: bool,
-    legacy_len: usize,
-    max: usize,
-) -> u32 {
-    if too_long {
-        0
-    } else if decoded_ok {
-        1
-    } else if legacy_len > max {
-        0
-    } else {
-        2
-    }
-}
-
 /// Opaque native record containing the existing mutex and migration flags.
 #[repr(C)]
 pub struct NativeStore {
@@ -910,30 +891,62 @@ pub unsafe extern "C" fn xp_store_finish_load(
 #[path = "settings/codec.rs"]
 mod codec;
 
+#[repr(u32)]
+pub enum Decoded {
+    Invalid,
+    TooLong,
+    Value,
+    Migrate,
+}
+
 /// # Safety
-/// The native owner lends a fresh std::string, a nullable C string and
-/// optional writable flags. No input or output pointer is retained.
+/// The owner lends a fresh, exclusive native string. For the login it
+/// lends a locked document with NUL-terminated text, otherwise a nullable
+/// encoded C string. Each JSON lookup expires the preceding text.
 #[no_mangle]
 pub unsafe extern "C" fn xp_store_decode(
     output: *mut c_void,
+    login: Option<&JsonOps>,
     encoded: *const core::ffi::c_char,
     limit: usize,
-    ok: *mut bool,
-    too_long: *mut bool,
-) -> bool {
+) -> Decoded {
+    let encoded = match login {
+        Some(doc) => doc.root_text(c"password_obf").data.cast(),
+        None => encoded,
+    };
     let bytes = if encoded.is_null() {
         &[]
     } else {
         core::ffi::CStr::from_ptr(encoded).to_bytes()
     };
-    let decoded = codec::decode(bytes, limit, codec::Destination::Native(output));
-    if let Some(flag) = ok.as_mut() {
-        *flag = decoded.is_ok();
+    let result = codec::decode(bytes, limit, codec::Destination::Native(output));
+    let Some(doc) = login else {
+        return match result {
+            Ok(()) => Decoded::Value,
+            Err(codec::Error::TooLong) => Decoded::TooLong,
+            Err(_) => Decoded::Invalid,
+        };
+    };
+    // Failed Base64 can leave capacity in the temporary. Drop it before
+    // looking up legacy text. This lookup also occurs on success.
+    if result.is_err() {
+        xp_strings_drop(output, 1);
+        xp_strings_init(output, 1);
     }
-    if let Some(flag) = too_long.as_mut() {
-        *flag = decoded == Err(codec::Error::TooLong);
+    let legacy = cbytes(doc.root_text(c"password").data);
+    match result {
+        Ok(()) => Decoded::Value,
+        Err(codec::Error::Invalid) if legacy.len <= limit => {
+            xp_strings_assign(output, 0, legacy);
+            if legacy.len == 0 {
+                Decoded::Value
+            } else {
+                Decoded::Migrate
+            }
+        }
+        Err(codec::Error::Memory) => Decoded::Invalid,
+        Err(_) => Decoded::TooLong,
     }
-    decoded.is_ok()
 }
 
 pub(crate) unsafe fn cbytes(data: *const u8) -> Bytes {

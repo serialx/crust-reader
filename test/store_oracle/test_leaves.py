@@ -6,7 +6,7 @@ import unittest
 
 from corpus import KEY as SYNTHETIC, case, hidden, seeds, upgrades
 from ordered import Difference, EVENT
-from rows import check, pack, run
+from leaf_records import check, pack, run
 from test_oracle import document, files
 
 PIN = Path(__file__).with_name('leaves.xz')

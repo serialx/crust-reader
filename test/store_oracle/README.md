@@ -385,7 +385,7 @@ The negative controls exchange two load bodies and drop a vector reservation.
 Build the live driver above, then run `python3 -B test/store_oracle/test_rows.py -v`.
 The [row scenarios](rows.py) and [reader probes](readers.rs) have a separate
 [pin](rows.xz) from `980cb8c43`. Its format is the same as joint.xz. Capture
-each block with `rows.pack(data, result)` in `rows.capture()` order on that
+each block with `leaf_records.pack(data, result)` in `rows.capture()` order on that
 parent only. The comparator keeps synthetic bytes in its private pipe. The
 driver refuses these scenarios without the trace and pipe. The pin contains
 numeric events and result digests. It carries no field contents.
@@ -414,10 +414,10 @@ numeric events and result digests. It carries no field contents.
 ## Loader and credential codec boundaries
 
 Run `python3 -B test/store_oracle/test_leaves.py -v` after building the live
-side. This pin uses the same firmware as rows.xz (tests at `db3f1a4e2`).
+side. This pin uses the firmware at `db3f1a4e2`.
 [The instrumentation](leaves.py) runs in a disposable source tree. Extra
 events are enabled only for `--leaves` with a private result pipe. The
-[45 cases](test_leaves.py) use [the same block format](rows.py) as rows.xz.
+[45 cases](test_leaves.py) use [the same block format](leaf_records.py) as joint.xz.
 Keep [leaves.xz](leaves.xz) separate from the big command corpus.
 
 - Events 25–29 mark document construction and destruction, static path IDs
@@ -433,3 +433,14 @@ Keep [leaves.xz](leaves.xz) separate from the big command corpus.
   cover both sides of 48 and 96 bytes. Negative controls include changing a
   key byte, omitting calls, replacing a failure code, saving under the lock,
   changing a write target and dropping a legacy rewrite.
+
+### KOReader credential calls
+
+On the same live binary run `python3 -B test/store_oracle/test_credential_calls.py`.
+The [pin](credential_calls.xz) comes from `50acb5577`. On that revision, write
+`pack(data, result)` to an XZ stream for each `(_, _, data, result)` from
+`test_credential_calls.capture()` in order. It includes 3,607 operations with
+1,940 individual refusals. Only events and result digests leave the private
+comparison. Both keys are present at the chunk boundaries. The tests exchange
+a valid result with its fallback and cover invalid input, an embedded zero,
+failed query, failed decode and a refused migration encode.

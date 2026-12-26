@@ -4,7 +4,8 @@ import lzma
 import unittest
 
 from ordered import Difference, EVENT
-from rows import COPY, DOMAINS, DONE, PIN, SNAPSHOT, VIEW, capture, check, pack
+from leaf_records import check, pack
+from rows import COPY, DOMAINS, DONE, PIN, SNAPSHOT, VIEW, capture
 from test_oracle import files
 
 

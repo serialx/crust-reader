@@ -99,14 +99,14 @@ impl<'a> Fonts<'a> {
                 .sample_theme(a.resources, &mut l.theme, ThemeMode::List)
         }
         .ok()?;
-        let mut f = Self {
+        let (icons, extensions) = crate::app::reader_layout::files(&mut l);
+        let f = Self {
             display,
-            icons: false,
-            extensions: false,
+            icons,
+            extensions,
             font: l.theme.small_font,
             measuring: false,
         };
-        unsafe { (XP_FILES_PHYSICAL.layout)(&mut l, &mut f.icons, &mut f.extensions) };
         Some((f, l))
     }
     fn text(&self, v: View<'_>, h: u32, feedback: Option<&Feedback>) -> Option<*const u8> {

@@ -35,9 +35,11 @@ READERS = {
     'src/activities/RustAppResources.cpp': [
         'static_cast<uint8_t>(UITheme::getInstance().hasCoverGridHome())};'],
     'src/activities/reader/XtcPhysical.cpp': [
-        'layout.hint_font = SETTINGS.uiTheme == CrossPointSettings::CLASSIC ? UI_10_FONT_ID : SMALL_FONT_ID;',
-        'switch (static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme)) {',
-        'case CrossPointSettings::COVER_GRID:'],
+        'return {GUI.homeThemeKind(), uint8_t(SETTINGS.uiTheme), uint8_t(touch)};'],
+    'rust/crates/xp-ffi/src/app/reader_layout.rs': [
+        'ui_theme: u8,',
+        'layout.hint_font = if footer.ui_theme == 0 { UI_10 } else { SMALL };',
+        'layout.footer_style = match footer.ui_theme {'],
     'src/activities/settings/RustSettingsDrawing.cpp': [
         'UITheme::getInstance().changeTheme(static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme));'],
     'src/activities/util/KeyboardEntryActivity.cpp': [
@@ -77,10 +79,10 @@ def readers(files):
 
 
 def shared_arm(text):
-    """The switch labels that run the same code as COVER_GRID."""
-    arms = re.findall(r'((?:\s*case [\w:]+:)+)', text)
-    arm, = [a for a in arms if 'COVER_GRID' in a]
-    return set(re.findall(r'(\w+):(?=\s|$)', arm))
+    """Check the stored Lyra (1) and Grid (4) arm of the XTC footer."""
+    match, = re.findall(r'layout.footer_style = match footer\.ui_theme \{([^}]+)\}', text)
+    arm, = re.findall(r'([0-9| ]+) => 1,', match)
+    return set(map(int, arm.split('|')))
 
 
 def grid_style(header):
@@ -99,7 +101,7 @@ class RepeatTests(unittest.TestCase):
         self.assertEqual(readers(files.items()), READERS,
                          'A reader of the stored theme changed. Capture the affected families with --themes 1 4, '
                          'compare each -t4 case with its -t1 case, then update GRID_AS_LYRA and READERS.')
-        self.assertIn('LYRA', shared_arm(files['src/activities/reader/XtcPhysical.cpp']))
+        self.assertEqual({1, 2, 4}, shared_arm(files['rust/crates/xp-ffi/src/app/reader_layout.rs']))
         view = files['src/components/themes/Installed.h']
         self.assertTrue(grid_style(view))
         self.assertFalse(grid_style(view.replace('2, 3, 1};', '2, 3, 3};')))
@@ -107,13 +109,11 @@ class RepeatTests(unittest.TestCase):
 
     def test_new_or_moved_reader_is_a_difference(self):
         files = dict(sources())
-        name = 'src/activities/reader/XtcPhysical.cpp'
+        name = 'rust/crates/xp-ffi/src/app/reader_layout.rs'
         added = dict(files, **{'rust/crates/xp-ffi/src/app/new.rs': 'if settings.ui_theme == 4 { grid() }'})
         self.assertNotEqual(readers(added.items()), READERS)
-        moved = files[name].replace('    case CrossPointSettings::COVER_GRID:\n', '').replace(
-            '    case CrossPointSettings::ROUNDEDRAFF:\n',
-            '    case CrossPointSettings::COVER_GRID:\n    case CrossPointSettings::ROUNDEDRAFF:\n')
-        self.assertNotIn('LYRA', shared_arm(moved))
+        moved = files[name].replace('1 | 2 | 4 => 1,', '1 | 2 => 1,')
+        self.assertNotIn(4, shared_arm(moved))
         default = files['src/CrossPointSettings.h'].replace('uint8_t uiTheme = LYRA;', 'uint8_t uiTheme = CLASSIC;')
         self.assertNotEqual(readers(dict(files, **{'src/CrossPointSettings.h': default}).items()), READERS)
 

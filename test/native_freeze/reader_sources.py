@@ -35,33 +35,40 @@ def reader():
         span(epub, 'XpAppText text(const std::string&', 'std::string owned('),
         table,
         span(select, 'extern "C" bool xp_selection_buttons('),
-        definition(select, 'XpUiSelectionLayout selectionLayoutFacts('),
-        span((reader / 'KOReaderUiActivity.cpp').read_text(), 'void sampleKoLayout('),
-        function('koLayout', native_leaf((reader / 'ReaderSync.cpp').read_text(), 'layout')),
-        span((ACT / 'boot_sleep/StartupResources.cpp').read_text(), 'struct BootMetrics {',
+        span(files, 'struct FileArea {', 'const XpFilesPhysical XP_FILES_PHYSICAL'),
+        span((ACT / 'boot_sleep/StartupResources.cpp').read_text(), 'struct ReaderView {',
              'extern "C" const char* xp_boot_panic'),
-        definition(xtc, 'struct StatusLayout {') + ';',
-        definition(xtc, 'void status(StatusLayout*'), definition(xtc, 'void chapters('),
+        definition((ROOT / 'src/components/UIThemeTokens.cpp').read_text(),
+                   'extern "C" XpThemeTokens xp_native_theme_tokens('),
+        definition((reader / 'KOReaderUiActivity.cpp').read_text(), 'extern "C" XpUiRect xp_reader_rect('),
+        definition(select, 'struct ReaderInsets {') + ';',
+        definition(select, 'extern "C" ReaderInsets xp_reader_insets('),
+        # J5D's recorder has different enum ordinals. Adapt the input by
+        # name to the firmware's stored ordinals without changing its output.
+        replace_once(span(xtc, 'struct XtcPanel {', 'namespace {'), 'uint8_t(SETTINGS.uiTheme)',
+                     'uint8_t(SETTINGS.uiTheme == CrossPointSettings::ROUNDEDRAFF ? 3 : '
+                     'SETTINGS.uiTheme == CrossPointSettings::LYRA ? 1 : '
+                     'SETTINGS.uiTheme == CrossPointSettings::LYRA_3_COVERS ? 2 : SETTINGS.uiTheme)'),
     ]
-    for name in ['selection_layout', 'popup_open', 'popup_close', 'popup_active', 'popup_show',
+    for name in ['popup_open', 'popup_close', 'popup_active', 'popup_show',
                  'popup_dismiss']:
         parts.append(function(name, native_leaf(epub, name)))
     # INPUT2 samples edges only when contact left an active popup unconsumed.
     # Use the same two-call adapter as the popup resource oracle.
-    popup = (ROOT / 'test/reader_lifecycle/popup_resource_oracle.cpp').read_text()
     parts.append(function('contactLeaf', native_leaf(epub, 'popup_input')))
-    parts.append(definition(popup, 'static void inputLeaf('))
+    parts.append((ROOT / 'test/native_freeze/reader/Edges.inc').read_text())
     parts.append(function('popup_input', 'inputLeaf'))
     for name, signature in [('createFilePopup', 'OptionPopup* widget) { new'),
                             ('destroyFilePopup', 'OptionPopup* widget) { std::destroy_at'),
                             ('showFilePopup', 'OptionPopup* widget, const char* subject'),
-                            ('filesLayout', 'XpUiFileLayout*'), ('fileLabels', 'const char** labels)')]:
+                            ('fileLabels', 'const char** labels)')]:
         parts.append(function(name, definition(files, '[](' + signature)))
     library = (ACT / 'library/LibraryPhysical.cpp').read_text()
     settings = ACT / 'settings'
     storage = (settings / 'TextSettingsStorage.cpp').read_text()
     # Only these two operations own the widget. Leave preview layout and painting out.
     parts.extend([
+        (ROOT / 'test/native_freeze/reader/Layout.inc').read_text(),
         function('showLibraryPopup', definition(library, '[](OptionPopup* popup, const char* title,')),
         definition((settings / 'SettingsActivity.cpp').read_text(), 'const char* xp_settings_option('),
         'namespace textsettings {',
@@ -100,7 +107,9 @@ def observe(files):
                      'filteredIndices_', 'rowLabels_', 'rowItems_'):
             op = f'{name}.clear()'
             code = code.replace(op + ';', f'(puts("clear {name}"), {op});')
-        for op, event in [('onSelectCallback = nullptr', 'clear callback'),
+        for op, event in [('popup->interactions.publish()', 'publish hits'),
+                          ('requestUpdate()', 'redraw'),
+                          ('onSelectCallback = nullptr', 'clear callback'),
                           ('onSelectCallback = std::move(onSelect)', 'take callback'),
                           ('std::destroy_at(slot)', 'destroy settings'),
                           ('std::destroy_at(widget)', 'destroy files'),
@@ -108,6 +117,42 @@ def observe(files):
             code = code.replace(op + ';', f'(puts("{event}"), {op});')
         files[key] = code
     return files
+
+
+def popup_probes(directory):
+    """Link the device-only copy and drop to the same loans as the native reference."""
+    import subprocess
+    saved = (ROOT / 'rust/crates/xp-ffi/src/app/epub/option_popup/saved.rs').read_text()
+    code = (span(saved, 'const ROWS:', 'const ELLIPSIS:') +
+            span(saved, '#[repr(C)]', '#[cfg(target_pointer_width') +
+            span(saved, 'const CAPTION:', '/// Draw at most'))
+    code = code.replace('pub(super) ', '').replace('xp_option_copy(', 'trace_copy(')
+    code = code.replace('let services = crate::app::app().unwrap().resources;', '')
+    for old, new in [
+        ('(XP_EPUB_OPTIONS.rows.label)', 'trace_label'),
+        ('(XP_EPUB_OPTIONS.rows.white.window)', 'trace_window'),
+        ('(services.buffer_allocate)(MEMORY_DEFAULT, bytes)', 'trace_allocate(bytes)'),
+        ('(services.buffer_release)(MEMORY_DEFAULT, (*copy).storage.cast())', 'trace_release((*copy).storage.cast())'),
+        ('(services.buffer_release)(MEMORY_DEFAULT, copy.cast())', 'trace_release(copy.cast())'),
+    ]:
+        code = replace_once(code, old, new)
+    (directory / 'copy.inc').write_text(code)
+
+    buttons = (ROOT / 'rust/crates/xp-ffi/src/app/buttons.rs').read_text()
+    code = (span(buttons, 'struct Layout {', '// SAFETY: The loop') +
+            span(buttons, 'pub(crate) const BACK:', 'pub(crate) fn held(') +
+            span(buttons, 'pub(crate) fn popup(', 'pub(crate) fn reader('))
+    mark = 'let click = xp_native_button_latches()'
+    (directory / 'edges.inc').write_text(replace_once(code, mark, 'trace_edge(key, kind, home);\n    ' + mark))
+    flags = ['-DLIVE_DIALOG']
+    for name in ('saved_copy', 'buttons'):
+        probe = directory / (name + '.rs')
+        target = probe.with_suffix('.o')
+        probe.write_bytes((ROOT / 'test/native_freeze/reader' / probe.name).read_bytes())
+        subprocess.run(['rustc', '--edition=2021', '--crate-type=lib', '--emit=obj',
+                        '-Cpanic=abort', '-Copt-level=1', probe, '-o', target], check=True)
+        flags.append(target)
+    return flags
 
 
 def candidate():
@@ -120,6 +165,8 @@ def candidate():
     call = 'if (callback) callback(selectedIndex.load());'
     mutant = replace_once(action, close, 'if (!planted("early")) ' + close)
     mutant = replace_once(mutant, call, call + '\n    if (planted("early")) ' + close)
+    publish = 'popup->interactions.publish();'
+    code = replace_once(code, publish, publish + '\n    if (planted("double-publish")) ' + publish)
     files['reader.inc'] = replace_once(code, action, mutant)
     return files
 
@@ -135,3 +182,25 @@ def catalogue_candidate():
     code = replace_once(code, second, order + first + ' else ' + second)
     files['catalogue.inc'] = replace_once(code, 'RESET_FIRST_OWNER;', order + second + ' else ' + first)
     return files
+
+
+def layout_probe(directory, deps):
+    # The synthetic device has variable scale IDs and intentionally distinct
+    # list metrics. Use its values in the same layout and list code.
+    import subprocess
+    ui = ROOT / 'rust/crates/xp-ui/src'
+    app = ROOT / 'rust/crates/xp-ffi/src/app'
+    samples = (app / 'reader_layout.rs').read_text()
+    samples = replace_once(samples, span(samples, 'use xp_ui::{network::style_list', 'use xp_ui::{boot::view'),
+                           'use crate::fixture::*;\n')
+    (directory / 'reader_layout.rs').write_text(samples)
+    (directory / 'theme_tokens.rs').write_text((app / 'theme_tokens.rs').read_text())
+    style = definition((ui / 'network/mod.rs').read_text(), 'pub fn style_list(')
+    (directory / 'style.rs').write_text(style.replace('crate::list::', 'list::'))
+    (directory / 'probe.rs').write_text((ROOT / 'test/native_freeze/reader/layout.rs').read_text())
+    target = directory / 'layout.o'
+    archive = max(deps.glob('libxp_ui-*.rlib'), key=lambda p: p.stat().st_mtime)
+    subprocess.run(['rustc', '--edition=2021', '--crate-type=lib', '--emit=obj', '-Ccodegen-units=1',
+                    '-Cpanic=abort', '-Copt-level=1', '-L', f'dependency={deps}', '--extern', f'xp_ui={archive}',
+                    directory / 'probe.rs', '-o', target], check=True)
+    return target

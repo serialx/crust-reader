@@ -1,6 +1,7 @@
 #include <FreeInkUICore.h>
 #include <xp_epub_session.h>
 #include <xp_page_paint.h>
+#include <xp_theme_tokens.h>
 #include <xp_ui_dictionary.h>
 #include <xp_ui_home.h>
 #include <xp_ui_koreader.h>
@@ -69,7 +70,7 @@ struct MappedInputManager {
   }
   bool wasReleased(Button b, HomeButtonAction h) const {
     printf("up %d %d\n", int(b), h);
-    return buttons & (1 << int(b));
+    return (h == 5 && b == Button::Confirm) || (buttons & (1 << int(b)));
   }
   SwipeDir wasSwipe() const { return swipe; }
   struct Labels {
@@ -107,6 +108,8 @@ bool hasTouch() { return touch; }
 }  // namespace BoardConfig
 struct {
   bool icons;
+  // Installation may disagree with the stored choice.
+  uint8_t homeThemeKind() const { return planted("installed") ? 0 : 3; }
   bool showsFileIcons() const { return icons; }
 } GUI;
 struct Fonts {
@@ -138,11 +141,12 @@ struct UITheme {
   }
 };
 struct Tokens {
-  int16_t minTouchSize = 22, rowHeight = 59, listRowGap = 4, listInset = 15, listSidePadding = 18, listRowRadius = 9,
+  int16_t minTouchSize = 22, rowHeight = 59, listRowGap = 4, listInset = 15, listSidePadding = 18,
           listSelectionStyle = 1, spaceXs = 3, spaceSm = 5, spaceMd = 8, spaceLg = 13;
   struct {
     bool bold;
   } bodyText;
+  uint8_t listRowRadius = 9;
 };
 Tokens refreshSharedUiThemeTokens(int body) {
   printf("refresh %d\n", body);
@@ -268,47 +272,7 @@ extern "C" uint8_t xp_native_render_target(XpPageTarget* out) {
   return 0;
 }
 extern "C" void xp_epub_test_options(const XpAppResources*, OptionPopup*, const ReaderOptionAccess*, bool);
-// The app-test painter accepts live sources only. Supply the resident saved
-// view through its callbacks. Use the native label, painted and viewport
-// loans, with the same two-block lifetime and C-string boundary as saved.rs.
-struct Saved {
-  int selection, first, count;
-  uint8_t orientation;
-  std::unique_ptr<char[]> storage;
-  std::array<const char*, 19> labels{};
-  const OptionPopup* owner;
-  XpAppText get(size_t i) const { return text(labels.at(i) ? labels[i] : ""); }
-};
-std::unique_ptr<Saved> capture(OptionPopup* p) {
-  auto copy = makeUniqueNoThrow<Saved>();
-  if (!copy) return {};
-  copy->owner = p;
-  copy->selection = ops.painted(p, &copy->orientation);
-  copy->count = ops.visible(p, &copy->first);
-  printf("capture %d %d %d %d\n", copy->selection, copy->orientation, copy->count, copy->first);
-  int shown = 3 + std::clamp(copy->count - copy->first, 0, 16);
-  size_t bytes = 0;
-  for (int i = 0; i < shown; ++i) {
-    int index = i < 3 ? i - 1 : copy->first + i - 1;
-    auto item = ops.label(p, index);
-    copy->labels[i] = item;
-    printf("loan %d %d ", index, bool(item));
-    label(copy->get(i));
-    if (item) bytes += strlen(item) + 1;
-  }
-  copy->storage = makeUniqueNoThrow<char[]>(bytes);
-  if (!copy->storage) return {};
-  char* dst = copy->storage.get();
-  for (auto& item : copy->labels)
-    if (item) {
-      size_t n = strlen(item) + 1;
-      memcpy(dst, item, n);
-      item = dst;
-      dst += n;
-    }
-  puts("end label loans");
-  return copy;
-}
+#include "Saved.h"
 const Saved* replay;
 bool activeFocus;
 void draw(OptionPopup* p, bool message = false) {
@@ -346,7 +310,7 @@ void draw(OptionPopup* p, bool message = false) {
       printf("saved %d\n", live);
       record("saved bounds", *safe);
       *title = replay->get(s->title ? 0 : 2);
-      return replay->count;
+      return replay->dialog->count;
     }
     int n = ops.begin(s, line, title, safe);
     hits(s->live);
@@ -361,7 +325,7 @@ void draw(OptionPopup* p, bool message = false) {
     // The app-test painter asks the host to read the current selection.
     if (replay) {
       *selected = replay->selection;
-      return replay->first;
+      return replay->dialog->first;
     }
     int current = xp_reader_popup_index(s->live);
     if (*selected < 0) *selected = current;
@@ -373,11 +337,12 @@ void draw(OptionPopup* p, bool message = false) {
   observed.row = [](const Source* s, XpUiRect r, int i, bool focus, uint8_t* flags) {
     if (replay) {
       *flags = focus;
-      return replay->get(3 + i - replay->first);
+      return replay->get(3 + i - replay->dialog->first);
     }
     assert(i >= 0 && size_t(i) < s->live->optionCount());
-    if (planted("shift")) ++r.y;
-    auto t = ops.row(s, r, i, focus, flags);
+    auto target = r;
+    if (planted("shift")) ++target.y;
+    auto t = ops.row(s, target, i, focus, flags);
     if (focus && *flags == 2) activeFocus = true;
     record("row bounds", r);
     label(t);
@@ -387,7 +352,6 @@ void draw(OptionPopup* p, bool message = false) {
   };
   observed.publish = [](const OptionPopup* w) {
     if (replay) return;
-    puts("publish hits");
     ops.publish(w);
     hits(w);
   };
@@ -464,8 +428,8 @@ void script(int n, int index) {
   assert(ops.source());
   auto receipt = *ops.source();
   assert(receipt.owner == p);
-  auto copy = capture(p);
-  if (!copy) {
+  Saved copy(p);
+  if (!copy.dialog) {
     puts("refused capture");
     state(p);
     hits(p);
@@ -499,7 +463,8 @@ void script(int n, int index) {
   rotation = (rotation + 1) % 4;
   receipt.replay(receipt.owner);
   auto published = p->interactions.publishedData();
-  replay = copy.get();
+  copy.describe();
+  replay = &copy;
   printf("replay %d %d\n", replay->orientation, rotation);
   draw(p);
   replay = nullptr;
@@ -608,8 +573,11 @@ void embedded() {
   input(p, 4);
   printf("library after %d\n", chosen);
 }
+#include "Clients.h"
+
 void settings() {
   using namespace textsettings;
+  clients::Result result{nullptr, false};
   alignas(TextStorage) unsigned char raw[sizeof(TextStorage)];
   void* widget = nullptr;
   storage(renderer, *mapped, 0, raw, &widget);
@@ -630,6 +598,11 @@ void settings() {
   }
   draw(p);
   input(p, 8);
+  result.p = p;
+  clients::present({"Text Settings", {"Small", "Medium", "Large"}}, result, 1);
+  draw(p);
+  input(p, 4);
+  result.take();
 }
 int main(int argc, char** argv) {
   attempts::fault = argc > 1 ? argv[1] : nullptr;
@@ -649,6 +622,7 @@ int main(int argc, char** argv) {
   }
   rotation = 0;
   assert(activeFocus);
+  clients::run();
   for (int owner : {0, 1, 2}) {
     auto run = [&] {
       if (owner == 1)

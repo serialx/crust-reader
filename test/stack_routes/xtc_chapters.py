@@ -16,7 +16,7 @@ REPLAY = "xp_ffi::app::epub::xtc::chapters::replay::"
 TEXT = "<xp_ffi::app::epub::xtc::chapters::Frame>::text"
 METHODS = ("enter", "input", "render")
 SERVICE = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::"
-ANON = "(anonymous namespace)::"
+LAYOUT = "xp_ffi::app::reader_layout::chapters"
 
 
 class Routes:
@@ -25,7 +25,7 @@ class Routes:
     def __init__(self, direct, one):
         self.direct, self.one = direct, one
         self.refresh = OWNER + "present"
-        for a, b in ((owners.CHAPTERS, REPLAY + "deliver"), (REPLAY + "deliver", list_frame.REPLAY),
+        for a, b in ((OWNER + "render", LAYOUT), (owners.CHAPTERS, REPLAY + "deliver"), (REPLAY + "deliver", list_frame.REPLAY),
                      (owners.CHAPTERS, REPLAY + "copy"), (self.refresh, list_frame.PREPARE),
                      (REPLAY + "valid", TEXT), (REPLAY + "resource", TEXT)):
             require(b in direct[a], f"Changed XTC chapter list: {a} -> {b}")
@@ -38,7 +38,6 @@ class Routes:
         for caller in (TEXT, REPLAY + "copy::{closure#0}"):
             edge(GROUP, caller, OWNER + "label", "chapters/replay.rs:")
         edge(GROUP, self.refresh, refresh, "chapters/replay.rs:")
-        edge(GROUP, OWNER + "render", self.one(ANON + "chapters(XpUiXtcLayout*"), "chapters.rs:")
 
     def entries(self):
         for name in METHODS:

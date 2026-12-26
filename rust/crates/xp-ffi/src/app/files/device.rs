@@ -34,7 +34,6 @@ pub(in crate::app) struct Physical {
     pub(in crate::app) destroy: unsafe extern "C" fn(*mut c_void),
     show: unsafe extern "C" fn(*mut c_void, *const u8, *const *const u8, i32, *mut i32),
     pub(in crate::app) gesture: unsafe extern "C" fn() -> Gesture,
-    layout: unsafe extern "C" fn(*mut Layout, *mut bool, *mut bool),
     pub(in crate::app) map: unsafe extern "C" fn(*mut *const u8),
     icon: unsafe extern "C" fn(*const u8, *mut i16) -> u8,
     #[cfg(any(

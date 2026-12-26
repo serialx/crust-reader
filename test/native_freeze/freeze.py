@@ -80,12 +80,19 @@ def run(directory, suite, files, flags, faults):
     current.mkdir()
     for name, code in files.items():
         (current / name).write_text(code)
+    if suite == 'reader':
+        from reader_sources import popup_probes
+        popup_objects = popup_probes(directory)
+        faults = [*faults, 'double-publish', 'swap-blocks']
     for side, source in [('old', old), ('new', current)]:
         binary = directory / side
-        args = [*cxx_command(), '-std=c++20', '-O1', '-UNDEBUG', *(['-fsanitize=address'] if suite == 'dict' else []),
+        live = popup_objects if suite == 'reader' and side == 'new' else []
+        args = [*cxx_command(), *live, '-std=c++20', '-O1', '-UNDEBUG', *(['-fsanitize=address'] if suite == 'dict' else []),
                 '-fno-omit-frame-pointer', '-I', source, '-I', HERE / suite,
                 '-I', ROOT / 'rust/crates/xp-ffi/include', HERE / suite / 'Trace.cpp',
-                *(registry.build(directory, source, side) if suite == 'dict' else []), *flags, '-o', binary]
+                *(registry.build(directory, source, side) if suite == 'dict' else []),
+                *([directory / 'layout.o'] if suite == 'reader' and side == 'new' else []),
+                *flags, '-o', binary]
         subprocess.run(args, check=True)
         with (directory / f'{side}.txt').open('wb') as out:
             subprocess.run([binary], stdout=out, check=True, cwd=directory)
@@ -134,10 +141,11 @@ def main():
             if not args.archive:
                 parser.error('reader requires an app-test,sd-font-catalog --archive')
             sdk = ROOT / 'freeink-sdk/libs/ui/FreeInkUI'
+            reader_sources.layout_probe(directory, args.archive.absolute().parent / 'deps')
             run(directory, 'reader', reader_sources.candidate(), [
                 '-I', sdk / 'include', sdk / 'src/FreeInkUI.cpp',
                 *rust_link_flags(str(args.archive))],
-                ['header', 'skip-refresh', 'extra-refresh', 'late-refresh',
+                ['header', 'installed', 'skip-refresh', 'extra-refresh', 'late-refresh',
                  'shift', 'viewport', 'early', 'missing-dismiss', 'extra-input'])
             deps = args.archive.absolute().parent / 'deps'
             core = max(deps.glob('libxp_core-*.rlib'), key=lambda path: path.stat().st_mtime)

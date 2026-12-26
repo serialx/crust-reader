@@ -2,6 +2,18 @@
 // Removed native outbox ABI for the frozen fd624d61d service.
 #include <xp_plugin.h>
 extern "C" {
+typedef struct {
+  void* ctx;
+  bool (*candidate)(void*, size_t);
+  bool (*quarantined)(void*);
+  void (*clear)(void*);
+} XpPluginFindOps;
+void xp_plugin_find(const XpPluginFindOps*, bool enabled, bool quarantine);
+typedef struct {
+  void* ctx;
+  XpPluginSpan (*read)(void*, const XpPluginSubscriber*);
+} XpPluginConnectOps;
+bool xp_plugin_wants_connect(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], const XpPluginConnectOps*);
 constexpr size_t XP_PLUGIN_OUTBOX_WORDS = 88;
 constexpr size_t XP_PLUGIN_MANIFEST_WORDS = 36;
 constexpr size_t XP_PLUGIN_DELIVERY_WORDS = 104;

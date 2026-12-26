@@ -53,12 +53,10 @@ pub struct Text {
 pub struct Roots(pub(crate) [*const c_char; 3]);
 // Every entry points to an immutable static C string.
 unsafe impl Sync for Roots {}
+const ROOTS: [&CStr; 3] = [c"/.crosspoint/plugins", c"/plugins", c"/.plugins"];
 #[no_mangle]
-pub static xp_plugin_roots: Roots = Roots([
-    c"/.crosspoint/plugins".as_ptr(),
-    c"/plugins".as_ptr(),
-    c"/.plugins".as_ptr(),
-]);
+pub static xp_plugin_roots: Roots =
+    Roots([ROOTS[0].as_ptr(), ROOTS[1].as_ptr(), ROOTS[2].as_ptr()]);
 include!(concat!(env!("OUT_DIR"), "/plugin_contract.rs"));
 fn version(v: &[u8], out: &mut [u32; 3]) -> bool {
     let mut p = 0;
@@ -91,23 +89,29 @@ fn version(v: &[u8], out: &mut [u32; 3]) -> bool {
 /// Input spans are readable for their lengths.
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_root(s: Span) -> bool {
-    xp_plugin_roots
-        .0
-        .iter()
-        .any(|&root| core::ffi::CStr::from_ptr(root).to_bytes() == s.bytes())
+    root_path(s.bytes())
+}
+fn root_path(path: &[u8]) -> bool {
+    ROOTS.iter().any(|root| root.to_bytes() == path)
+}
+fn reuse_dir(dir: &[u8], sub: &[u8]) -> bool {
+    !sub.is_empty() && !sub.contains(&b'/') && root_path(dir)
 }
 /// # Safety
 /// Input spans are readable for their lengths.
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_reuse_dir(dir: Span, sub: Span) -> bool {
-    !sub.bytes().is_empty() && !sub.bytes().contains(&b'/') && xp_plugin_root(dir)
+    reuse_dir(dir.bytes(), sub.bytes())
 }
 /// # Safety
 /// Input spans are readable for their lengths.
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_newer(c: Span, i: Span) -> bool {
+    newer_version(c.bytes(), i.bytes())
+}
+fn newer_version(c: &[u8], i: &[u8]) -> bool {
     let (mut cv, mut iv) = ([0; 3], [0; 3]);
-    version(c.bytes(), &mut cv) && (!version(i.bytes(), &mut iv) || cv > iv)
+    version(c, &mut cv) && (!version(i, &mut iv) || cv > iv)
 }
 #[no_mangle]
 pub extern "C" fn xp_plugin_classify(browse: bool, events: bool) -> u32 {
@@ -358,19 +362,6 @@ pub unsafe extern "C" fn xp_plugin_subscriptions(
     table: *mut [Subscriber; MAX_EVENT_PLUGINS],
     ops: *const Subscriptions,
 ) {
-    subscriptions(table, ops);
-}
-
-/// xp_plugin_subscriptions; false when an event name or `require_meta` key
-/// could not be decoded for lack of memory. That event is left out, as in
-/// xp_plugin_subscriptions.
-///
-/// # Safety
-/// As xp_plugin_subscriptions.
-pub(crate) unsafe fn subscriptions(
-    table: *mut [Subscriber; MAX_EVENT_PLUGINS],
-    ops: *const Subscriptions,
-) -> bool {
     let mut memory = false;
     let s = &*ops;
     let table = &mut *table;
@@ -391,61 +382,18 @@ pub(crate) unsafe fn subscriptions(
             continue;
         }
         let raw = (s.read)(s.ctx, i);
-        let (mut mask, mut connect) = (0, 0);
-        let mut meta_key_hash = [0; EVENT_COUNT];
-        if let Ok(doc) = Value::parse(raw.bytes(), xp_core::json::reader::MAX_DEPTH) {
-            for (key, handler) in doc.member(b"events").legacy_pairs() {
-                // Value::decoded fails with Sink only when its copy cannot
-                // be allocated (json_value.rs).
-                let name = match key.decoded() {
-                    Ok(name) => name,
-                    Err(e) => {
-                        memory |= e == Error::Sink;
-                        continue;
-                    }
-                };
-                let name = Span::new(c_prefix(&name));
-                let e = xp_plugin_event(name);
-                if e < 0 {
-                    s.diagnostic(SubscriptionDiagnostic::Unknown, i, 0, name);
-                    continue;
-                }
-                let meta = handler.member(b"require_meta");
-                if !matches!(meta.kind, Kind::Null | Kind::String) {
-                    s.diagnostic(SubscriptionDiagnostic::InvalidMeta, i, 0, name);
-                    continue;
-                }
-                let meta = match text_or(meta, b"") {
-                    Ok(meta) => meta,
-                    Err(e) => {
-                        memory |= e == Error::Sink;
-                        continue;
-                    }
-                };
-                let meta = c_prefix(&meta);
-                let bit = xp_plugin_event_mask(e as u32);
-                mask |= bit;
-                if handler.member(b"connect").kind == Kind::Bool(true) {
-                    connect |= bit;
-                }
-                meta_key_hash[e as usize] = if meta.is_empty() {
-                    0
-                } else {
-                    meta_key_hash_of(meta)
-                };
-            }
-        }
+        let mask = decode_subscriber(
+            &mut table[slot],
+            name,
+            dir,
+            raw.bytes(),
+            &mut memory,
+            &mut |event, key| s.diagnostic(event, i, 0, Span::new(key)),
+        );
         (s.release)(s.ctx);
-        connect |= mask & xp_plugin_event_mask(Event::SleepEnter as u32);
         if mask == 0 {
             continue;
         }
-        let sub = &mut table[slot];
-        sub.name[..name.len()].copy_from_slice(name);
-        sub.dir[..dir.len()].copy_from_slice(dir);
-        sub.mask = mask;
-        sub.connect_mask = connect;
-        sub.meta_key_hash = meta_key_hash;
         slot += 1;
         s.diagnostic(
             SubscriptionDiagnostic::Added,
@@ -454,7 +402,76 @@ pub(crate) unsafe fn subscriptions(
             Span::new(&[]),
         );
     }
-    !memory
+}
+
+/// Decode a bounded name and directory into the next empty slot.
+/// Catalog callers record memory failures and omit just the affected event.
+fn decode_subscriber(
+    sub: &mut Subscriber,
+    name: &[u8],
+    dir: &[u8],
+    raw: &[u8],
+    memory: &mut bool,
+    notify: &mut dyn FnMut(SubscriptionDiagnostic, &[u8]),
+) -> u8 {
+    if name.len() >= SUB_NAME_BYTES || dir.len() >= SUB_DIR_BYTES {
+        return 0;
+    }
+    let (mut mask, mut connect) = (0, 0);
+    let mut meta_key_hash = [0; EVENT_COUNT];
+    if let Ok(doc) = Value::parse(raw, xp_core::json::reader::MAX_DEPTH) {
+        for (key, handler) in doc.member(b"events").legacy_pairs() {
+            // Value::decoded fails with Sink only when its copy cannot
+            // be allocated (json_value.rs).
+            let name = match key.decoded() {
+                Ok(name) => name,
+                Err(e) => {
+                    *memory |= e == Error::Sink;
+                    continue;
+                }
+            };
+            let name = c_prefix(&name);
+            let e = event_id(name);
+            if e < 0 {
+                notify(SubscriptionDiagnostic::Unknown, name);
+                continue;
+            }
+            let meta = handler.member(b"require_meta");
+            if !matches!(meta.kind, Kind::Null | Kind::String) {
+                notify(SubscriptionDiagnostic::InvalidMeta, name);
+                continue;
+            }
+            let meta = match text_or(meta, b"") {
+                Ok(meta) => meta,
+                Err(e) => {
+                    *memory |= e == Error::Sink;
+                    continue;
+                }
+            };
+            let meta = c_prefix(&meta);
+            let bit = xp_plugin_event_mask(e as u32);
+            mask |= bit;
+            if handler.member(b"connect").kind == Kind::Bool(true) {
+                connect |= bit;
+            }
+            meta_key_hash[e as usize] = if meta.is_empty() {
+                0
+            } else {
+                meta_key_hash_of(meta)
+            };
+        }
+    }
+    connect |= mask & xp_plugin_event_mask(Event::SleepEnter as u32);
+    if mask == 0 {
+        return 0;
+    }
+
+    sub.name[..name.len()].copy_from_slice(name);
+    sub.dir[..dir.len()].copy_from_slice(dir);
+    sub.mask = mask;
+    sub.connect_mask = connect;
+    sub.meta_key_hash = meta_key_hash;
+    mask
 }
 /// # Safety
 /// table points to eight readable subscribers.
@@ -477,34 +494,19 @@ pub unsafe extern "C" fn xp_plugin_mask(
     table: *const [Subscriber; MAX_EVENT_PLUGINS],
     name: Span,
 ) -> u8 {
-    (*table)
+    mask_for(&*table, name.bytes())
+}
+fn mask_for(table: &[Subscriber], name: &[u8]) -> u8 {
+    table
         .iter()
-        .find(|s| s.name[0] != 0 && zbytes(&s.name) == name.bytes())
+        .find(|s| s.name[0] != 0 && zbytes(&s.name) == name)
         .map_or(0, |s| s.mask)
 }
-#[repr(C)]
-pub struct Connect {
-    ctx: *mut c_void,
-    read: unsafe extern "C" fn(*mut c_void, *const Subscriber) -> Span,
-}
 /// # Safety
-/// Table, operations and context remain valid for this synchronous call.
+/// Called synchronously on the loop task with stable subscriptions.
 #[no_mangle]
-pub unsafe extern "C" fn xp_plugin_wants_connect(
-    table: *const [Subscriber; MAX_EVENT_PLUGINS],
-    ops: *const Connect,
-) -> bool {
-    let s = &*ops;
-    for sub in &*table {
-        if sub.name[0] == 0 || sub.connect_mask == 0 {
-            continue;
-        }
-        let raw = (s.read)(s.ctx, sub).bytes();
-        if matches_queue(sub, raw) {
-            return true;
-        }
-    }
-    false
+pub unsafe extern "C" fn xp_event_wants_connect() -> bool {
+    drain::wants_connect()
 }
 fn matches_queue(sub: &Subscriber, raw: &[u8]) -> bool {
     for (i, event) in EVENTS.iter().enumerate() {
@@ -663,6 +665,18 @@ pub unsafe extern "C" fn xp_plugin_read_request(
     }
     request.is_ok()
 }
+#[derive(Default)]
+struct Names(Vec<bytes::Bytes>);
+impl Names {
+    fn claim(&mut self, name: &[u8]) -> Result<bool, Error> {
+        if self.0.iter().any(|entry| &entry[..] == name) {
+            return Ok(false);
+        }
+        self.0.try_reserve(1).map_err(|_| Error::Sink)?;
+        self.0.push(bytes::Bytes::join(&[name])?);
+        Ok(true)
+    }
+}
 #[repr(C)]
 pub struct Locations {
     ctx: *mut c_void,
@@ -683,8 +697,8 @@ pub unsafe extern "C" fn xp_plugin_scan(ops: *const Locations, existence: bool) 
     let s = &*ops;
     // A native scan lends one filename at a time. Claim each name before
     // probing markers, including folders that contain no plugin files.
-    let mut seen = Vec::<bytes::Bytes>::new();
-    if !existence && s.seen.is_none() && seen.try_reserve_exact(8).is_err() {
+    let mut seen = Names::default();
+    if !existence && s.seen.is_none() && seen.0.try_reserve_exact(8).is_err() {
         return false;
     }
     for root in 0..xp_plugin_roots.0.len() {
@@ -705,16 +719,11 @@ pub unsafe extern "C" fn xp_plugin_scan(ops: *const Locations, existence: bool) 
                         continue;
                     }
                 } else {
-                    if seen.iter().any(|entry| &entry[..] == name) {
-                        continue;
+                    match seen.claim(name) {
+                        Ok(true) => (),
+                        Ok(false) => continue,
+                        Err(_) => return false,
                     }
-                    if seen.try_reserve(1).is_err() {
-                        return false;
-                    }
-                    let Ok(copy) = bytes::Bytes::join(&[name]) else {
-                        return false;
-                    };
-                    seen.push(copy);
                 }
                 (s.claim)(s.ctx);
             }
@@ -737,30 +746,6 @@ pub unsafe extern "C" fn xp_plugin_scan(ops: *const Locations, existence: bool) 
         }
     }
     false
-}
-#[repr(C)]
-pub struct Find {
-    ctx: *mut c_void,
-    candidate: unsafe extern "C" fn(*mut c_void, usize) -> bool,
-    quarantined: unsafe extern "C" fn(*mut c_void) -> bool,
-    clear: unsafe extern "C" fn(*mut c_void),
-}
-/// # Safety
-/// The callbacks own one output path and borrow the requested plugin name.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_find(ops: *const Find, enabled: bool, quarantine: bool) {
-    let s = &*ops;
-    if enabled {
-        for root in 0..xp_plugin_roots.0.len() {
-            if (s.candidate)(s.ctx, root) {
-                if quarantine && (s.quarantined)(s.ctx) {
-                    (s.clear)(s.ctx);
-                }
-                return;
-            }
-        }
-    }
-    (s.clear)(s.ctx);
 }
 #[repr(C)]
 pub struct Files {
@@ -860,6 +845,18 @@ pub unsafe extern "C" fn xp_plugin_save_token(
     if !f.allowed(buffer, file, true) {
         return TokenSave::Failed;
     }
+    let bytes = match token_document(path.bytes(), value.bytes()) {
+        Ok(bytes) => bytes,
+        Err(status) => return status,
+    };
+    if (f.write)(file, Span::new(&bytes)) == bytes.len() {
+        TokenSave::Saved
+    } else {
+        TokenSave::Failed
+    }
+}
+
+fn token_document(path: &[u8], value: &[u8]) -> Result<Vec<u8>, TokenSave> {
     let mut bytes = Vec::new();
     let mut memory = false;
     let mut emit = |part: &[u8]| {
@@ -870,18 +867,14 @@ pub unsafe extern "C" fn xp_plugin_save_token(
         bytes.extend_from_slice(part);
         Ok(())
     };
-    if token_bytes(path.bytes(), value.bytes(), &mut emit).is_err() {
-        return if memory {
+    if token_bytes(path, value, &mut emit).is_err() {
+        return Err(if memory {
             TokenSave::Memory
         } else {
             TokenSave::Failed
-        };
+        });
     }
-    if (f.write)(file, Span::new(&bytes)) == bytes.len() {
-        TokenSave::Saved
-    } else {
-        TokenSave::Failed
-    }
+    Ok(bytes)
 }
 
 fn token_bytes(

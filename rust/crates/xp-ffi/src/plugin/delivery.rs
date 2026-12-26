@@ -92,7 +92,7 @@ fn fields(path: &Bytes, metadata: bool) -> Result<Fields, Error> {
                     .try_reserve_exact(doc.count_entries())
                     .map_err(|_| Error::Sink)?;
                 for (k, v) in doc.legacy_pairs() {
-                    let key = Bytes::variant(k)?;
+                    let key = Bytes::text(k)?;
                     let prefix: &[u8] = if metadata { b"{meta." } else { b"{cfg." };
                     pairs.try_reserve(1).map_err(|_| Error::Sink)?;
                     pairs.push((Bytes::join(&[prefix, &key, b"}"])?, Bytes::variant(v)?));
@@ -182,26 +182,14 @@ impl Outbox {
             Ok(())
         })
     }
-    fn save_token(&self, value: &[u8]) -> Result<(), Error> {
-        if allowed(&self.token_file, true)? {
-            let mut bytes = Vec::new();
-            let mut oom = false;
-            let result = token_bytes(&self.token_path, value, &mut |p| {
-                if p.len() > 2048 - bytes.len() {
-                    return Err(());
-                }
-                bytes.try_reserve(p.len()).map_err(|_| oom = true)?;
-                bytes.extend_from_slice(p);
-                Ok(())
-            });
-            if oom {
-                return Err(Error::Sink);
-            }
-            if result.is_ok() {
+    fn save_token(&self, value: &[u8]) {
+        // The event service adopts the grant even if persistence fails.
+        // The catalog has its own stricter result handling.
+        if let Ok(true) = allowed(&self.token_file, true) {
+            if let Ok(bytes) = token_document(&self.token_path, value) {
                 drain::write(&self.token_file, &bytes);
             }
         }
-        Ok(())
     }
     #[inline(never)]
     pub fn deliver(
@@ -213,14 +201,14 @@ impl Outbox {
         let Ok(doc) = legacy::parse(raw, false) else {
             return Ok(None);
         };
-        let id = event_id(&Bytes::variant(doc.member(b"e"))?);
+        let id = event_id(&Bytes::text(doc.member(b"e"))?);
         let Some(handler) = self.handlers.iter().find(|h| h.event == id) else {
             return Ok(None);
         };
         let vars = doc.member(b"vars");
         let mut meta = Vec::new();
         for name in [b"book", b"path"] {
-            let mut path = Bytes::variant(vars.member(name))?;
+            let mut path = Bytes::text(vars.member(name))?;
             if !path.is_empty() {
                 path.push(b".meta.json")?;
                 meta = fields(&path, true)?;
@@ -231,7 +219,7 @@ impl Outbox {
             vars,
             meta,
             config: &self.config,
-            id: Bytes::variant(doc.member(b"id"))?,
+            id: Bytes::text(doc.member(b"id"))?,
             timestamp: Bytes::number(doc.member(b"ts").integer().unwrap_or(0))?,
         };
         let mut status = line.request(handler, &self.token, budget)?;
@@ -250,7 +238,7 @@ impl Outbox {
                 )
             })?;
             if result >= 0 && !minted.is_empty() {
-                self.save_token(&minted)?;
+                self.save_token(&minted);
                 self.token = minted;
                 status = line.request(handler, &self.token, budget)?;
             }
@@ -284,7 +272,7 @@ impl Line<'_> {
         )?;
         out.substitute(b"{event.id}", &self.id)?;
         for (key, value) in self.vars.legacy_pairs() {
-            let pattern = Bytes::join(&[b"{event.", &Bytes::variant(key)?, b"}"])?;
+            let pattern = Bytes::join(&[b"{event.", &Bytes::text(key)?, b"}"])?;
             out.substitute(&pattern, &Bytes::variant(value)?)?;
         }
         Ok(out)

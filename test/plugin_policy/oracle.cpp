@@ -5,6 +5,7 @@
 #include <components/UITheme.h>
 
 #include <cassert>
+#include <fstream>
 
 #include "../plugin_catalog/ShippingRequest.h"
 #include "../ui_runtime/popup_app.h"
@@ -43,6 +44,40 @@ int main(int argc, char** argv) {
   });
   oracle::dirs = {"/plugins", "/plugins/demo"};
   const std::string dir = "/plugins/demo", queue = dir + "/events.jsonl";
+  if (c == 57) {
+    std::ifstream fixture(argv[2]);
+    assert(fixture);
+    const std::string manifest{std::istreambuf_iterator<char>(fixture), {}};
+    const int variant = atoi(argv[3]);
+    file(dir + "/device.json", manifest);
+    if (variant & 1) {
+      oracle::dirs.insert("/.crosspoint/plugins");
+      oracle::dirs.insert("/.crosspoint/plugins/demo");
+      if (variant & 2) file("/.crosspoint/plugins/demo/device.json", manifest);
+      if (variant & 4) file("/.crosspoint/plugins/demo/.installing", "");
+    }
+    if (variant & 8) file(dir + "/.installing", "");
+    SETTINGS.pluginsEnabled = !(variant & 16);
+    pluginevents::refreshSubscriptions();
+    const auto mask = pluginevents::subscriptionMask("demo");
+    printf("mask %u\n", static_cast<unsigned>(mask));
+    const pluginevents::Var book = {"book", "/demo.epub"};
+    for (int i = 0; i < static_cast<int>(pluginevents::Event::COUNT); ++i) {
+      pluginevents::emit(static_cast<pluginevents::Event>(i), &book, 1);
+    }
+    dump();
+    return 0;
+  }
+  if (c == 58) {
+    file(dir + "/device.json",
+         R"({"events":{"reader.exit":{"request":{"url":"http://127.0.0.1/{event.id}","body":"{event.book}"}}}})");
+    pluginevents::refreshSubscriptions();
+    file(queue, R"({"e":"reader.exit","id":73,"vars":{"book":55}})");
+    response(200);
+    pluginevents::drain(nullptr);
+    dump();
+    return 0;
+  }
   if (c == 50) {
     pluginhttp::Value browse;
     assert(browse.parse(R"({"url":"{cfg.host}","headers":{"X-A":"old","X-B":4,"X-A":"new"},

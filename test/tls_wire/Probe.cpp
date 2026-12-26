@@ -14,7 +14,6 @@
 #include "network/HttpDownloader.h"
 #include "network/OpdsHttpTransport.h"
 
-
 extern "C" size_t xp_test_sync_transfer(const XpExtensionHttp*, XpSyncSpan, XpSyncSpan, XpSyncSpan, uint8_t*, size_t*);
 namespace {
 #include "Clip.inc"

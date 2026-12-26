@@ -10,7 +10,7 @@ same memory SD card (`test/plugin_policy/stubs`):
   (`rust/crates/xp-ffi/src/app/catalog/plugins/binding`), built with the
   shipping features plus the host-only `plugin-credential-oracle` feature.
   Every SD and HTTP call goes through `XP_PLUGIN_PHYSICAL`
-  (`src/activities/plugins/PluginPhysical.cpp`) and `src/util/PluginHttp.cpp`,
+  (`src/activities/plugins/PluginPhysical.cpp`) and `src/util/PluginHttpIo.cpp`,
   compiled unchanged.
 - **Native:** the methods of the kept reference
   `test/plugin_catalog/native/PluginCatalogActivity.cpp`, copied unchanged by

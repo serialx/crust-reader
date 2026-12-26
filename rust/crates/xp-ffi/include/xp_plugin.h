@@ -89,11 +89,7 @@ typedef struct {
 void xp_plugin_subscriptions(XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], const XpPluginSubscriptionOps*);
 bool xp_plugin_any(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], uint32_t event);
 uint8_t xp_plugin_mask(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], XpPluginSpan name);
-typedef struct {
-  void* ctx;
-  XpPluginSpan (*read)(void*, const XpPluginSubscriber*);
-} XpPluginConnectOps;
-bool xp_plugin_wants_connect(const XpPluginSubscriber table[XP_PLUGIN_MAX_EVENT_PLUGINS], const XpPluginConnectOps*);
+bool xp_event_wants_connect(void);
 // Each entry point selects its operation family below. Unless documented,
 // argument is zero and result is ignored. Boolean results are zero/nonzero.
 // File sizes, counts and offsets use all 64 bits; HTTP results carry signed
@@ -177,13 +173,6 @@ typedef struct {
   void (*append)(void*, bool js, bool device, bool manifest);
 } XpPluginLocationOps;
 bool xp_plugin_scan(const XpPluginLocationOps*, bool existence_only);
-typedef struct {
-  void* ctx;
-  bool (*candidate)(void*, size_t);
-  bool (*quarantined)(void*);
-  void (*clear)(void*);
-} XpPluginFindOps;
-void xp_plugin_find(const XpPluginFindOps*, bool enabled, bool quarantine);
 // Validates book metadata and normalizes unquoted, zero-padded integer IDs in memory.
 bool xp_plugin_saved_document(const uint8_t*, size_t, bool token, XpJsonView*);
 bool xp_plugin_sidecar_document(uint8_t* data, size_t len);

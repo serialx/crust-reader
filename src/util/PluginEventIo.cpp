@@ -27,12 +27,7 @@ namespace {
 XpPluginSpan span(const std::string& s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }
 XpPluginSpan span(const char* s) { return {reinterpret_cast<const uint8_t*>(s), s ? strlen(s) : 0}; }
 constexpr const char* OUTBOX_NAME = "/events.jsonl";
-// Drop-oldest wholesale: a plugin that is never drained must not grow a file
-// forever, and by the time 4KB of events piled up the old ones describe stale
-// state anyway.
-constexpr size_t MAX_OUTBOX_BYTES = XP_PLUGIN_MAX_OUTBOX_BYTES;
 constexpr size_t MAX_MANIFEST_SIZE = 8 * 1024;
-constexpr size_t MAX_EVENT_LINE = XP_PLUGIN_MAX_EVENT_LINE;
 
 // Static subscription table: one slot per installed plugin that declares an
 // "events" section. Rebuilt by refreshSubscriptions(); sized for a full
@@ -157,21 +152,7 @@ const XpPluginSubscriber* subscriptionView() { return subscribers; }
 
 bool anySubscriber(Event e) { return xp_plugin_any(subscribers, static_cast<uint32_t>(e)); }
 uint8_t subscriptionMask(const char* plugin) { return xp_plugin_mask(subscribers, span(plugin)); }
-namespace {
-XpPluginSpan readQueue(void* p, const Subscriber* sub) {
-  auto& raw = *static_cast<std::string*>(p);
-  std::string{}.swap(raw);
-  if (!Storage.readBoundedFile("PEVT", outboxPath(*sub), MAX_OUTBOX_BYTES + MAX_EVENT_LINE, raw)) return {};
-  return span(raw);
-}
-
-}  // namespace
-
-bool wantsConnectAny() {
-  std::string contents;
-  const XpPluginConnectOps ops{&contents, readQueue};
-  return xp_plugin_wants_connect(subscribers, &ops);
-}
+bool wantsConnectAny() { return xp_event_wants_connect(); }
 
 namespace {
 struct Context {

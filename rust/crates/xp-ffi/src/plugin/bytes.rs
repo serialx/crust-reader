@@ -100,6 +100,9 @@ impl Bytes {
         if let Some(n) = v.integer() {
             return Self::number(n);
         }
+        Self::text(v)
+    }
+    pub fn text(v: Value) -> Result<Self, Error> {
         let mut out = Self::default();
         let mut result = Ok(());
         v.cstring(|s| {

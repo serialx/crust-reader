@@ -1,7 +1,7 @@
 //! Borrow a directory iterator for each root. Keep discovery order for the
 //! subscription table even though picker rows have a different sort order.
+#![forbid(unsafe_code)]
 use super::*;
-use core::ffi::CStr;
 
 pub trait Disk: FilesIo {
     type Directory: Iterator<Item = (Bytes, bool)>;
@@ -19,21 +19,20 @@ fn path(io: &impl FilesIo, parts: &[&[u8]]) -> Option<Bytes> {
 }
 
 fn root(i: usize) -> &'static [u8] {
-    // Every root is a NUL-terminated static in the policy module.
-    unsafe { CStr::from_ptr(xp_plugin_roots.0[i]).to_bytes() }
+    ROOTS[i].to_bytes()
 }
 pub fn newer(a: &[u8], b: &[u8]) -> bool {
-    unsafe { xp_plugin_newer(Span::new(a), Span::new(b)) }
+    newer_version(a, b)
 }
 pub fn reuse(dir: &[u8], subdir: &[u8]) -> bool {
-    unsafe { xp_plugin_reuse_dir(Span::new(dir), Span::new(subdir)) }
+    reuse_dir(dir, subdir)
 }
 pub fn safe_plugin(name: &[u8], dir: &[u8]) -> bool {
     !name.is_empty()
         && name != b"."
         && name != b".."
         && !name.iter().any(|c| b"/\\".contains(c))
-        && (0..xp_plugin_roots.0.len())
+        && (0..ROOTS.len())
             .any(|i| dir.strip_prefix(root(i)).and_then(|v| v.strip_prefix(b"/")) == Some(name))
 }
 pub fn compare(a: &[u8], b: &[u8]) -> core::cmp::Ordering {
@@ -43,37 +42,17 @@ pub fn compare(a: &[u8], b: &[u8]) -> core::cmp::Ordering {
         .cmp(c_prefix(b).iter().map(u8::to_ascii_lowercase))
 }
 
-struct Lookup<'a, C> {
-    io: &'a mut C,
-    name: &'a [u8],
-    path: Option<Bytes>,
-}
-unsafe extern "C" fn candidate<C: Disk>(p: Context, i: usize) -> bool {
-    let l = &mut *p.cast::<Lookup<C>>();
-    l.path = path(l.io, &[root(i), b"/", l.name]).filter(|s| l.io.exists(s));
-    l.path.is_some()
-}
-unsafe extern "C" fn quarantined<C: Disk>(p: Context) -> bool {
-    let l = &mut *p.cast::<Lookup<C>>();
-    path(l.io, &[l.path.as_deref().unwrap(), b"/.installing"]).is_none_or(|s| l.io.exists(&s))
-}
-unsafe extern "C" fn clear<C>(p: Context) {
-    (*p.cast::<Lookup<C>>()).path = None
-}
 pub fn find<C: Disk>(io: &mut C, name: &[u8]) -> Option<Bytes> {
-    let mut lookup = Lookup {
-        io,
-        name,
-        path: None,
-    };
-    let ops = Find {
-        ctx: core::ptr::from_mut(&mut lookup).cast(),
-        candidate: candidate::<C>,
-        quarantined: quarantined::<C>,
-        clear: clear::<C>,
-    };
-    unsafe { xp_plugin_find(&ops, true, true) }
-    lookup.path
+    for i in 0..ROOTS.len() {
+        let Some(dir) = path(io, &[root(i), b"/", name]) else {
+            continue;
+        };
+        if io.exists(&dir) {
+            let marker = path(io, &[&dir, b"/.installing"])?;
+            return (!io.exists(&marker)).then_some(dir);
+        }
+    }
+    None
 }
 
 #[derive(Default)]
@@ -129,86 +108,48 @@ impl Entry {
     }
 }
 
-struct Scan<'a, C: Disk> {
-    io: &'a mut C,
-    iter: Option<C::Directory>,
-    current: Entry,
-    directory: bool,
-    entries: Vec<Entry>,
-}
-impl<C: Disk> Scan<'_, C> {
-    // The scan and each output span are synchronous loans to xp_plugin_scan.
-    fn run(&mut self) {
-        let ops = Locations {
-            ctx: core::ptr::from_mut(self).cast(),
-            root: Self::open,
-            next: Self::next,
-            directory: Self::directory,
-            name: Self::name,
-            seen: None,
-            claim: Self::claim,
-            path: Self::path,
-            marker: Self::marker,
-            append: Self::append,
-        };
-        unsafe {
-            xp_plugin_scan(&ops, false);
-        }
-        self.iter = None;
-    }
-    unsafe extern "C" fn open(p: Context, i: usize) -> bool {
-        let s = &mut *p.cast::<Self>();
-        s.iter = None;
-        s.iter = s.io.open_dir(root(i));
-        s.iter.is_some()
-    }
-    unsafe extern "C" fn next(p: Context) -> bool {
-        let s = &mut *p.cast::<Self>();
-        let Some((name, directory)) = s.iter.as_mut().unwrap().next() else {
-            return false;
-        };
-        s.directory = directory;
-        s.current = Entry {
-            name,
-            ..Default::default()
-        };
-        true
-    }
-    unsafe extern "C" fn directory(p: Context) -> bool {
-        (*p.cast::<Self>()).directory
-    }
-    unsafe extern "C" fn name(p: Context) -> Span {
-        Span::new(&(*p.cast::<Self>()).current.name)
-    }
-    unsafe extern "C" fn claim(_: Context) {}
-    unsafe extern "C" fn path(p: Context, i: usize) {
-        let s = &mut *p.cast::<Self>();
-        s.current.dir = path(s.io, &[root(i), b"/", &s.current.name]).unwrap_or_default()
-    }
-    unsafe extern "C" fn marker(p: Context, m: *const c_char) -> bool {
-        let s = &mut *p.cast::<Self>();
-        !s.current.dir.is_empty()
-            && path(s.io, &[&s.current.dir, CStr::from_ptr(m).to_bytes()])
-                .is_some_and(|path| s.io.exists(&path))
-    }
-    unsafe extern "C" fn append(p: Context, _: bool, device: bool, manifest: bool) {
-        let s = &mut *p.cast::<Self>();
-        s.current.device = device;
-        s.current.manifest = manifest;
-        s.entries.push(core::mem::take(&mut s.current));
-    }
-}
-
 pub fn scan<C: Disk>(io: &mut C) -> Vec<Entry> {
-    let mut scan = Scan {
-        io,
-        iter: None,
-        current: Entry::default(),
-        directory: false,
-        entries: Vec::new(),
-    };
-    scan.run();
-    let mut entries = scan.entries;
+    let mut seen = Names::default();
+    let mut entries = Vec::new();
+    'roots: for i in 0..ROOTS.len() {
+        let Some(iter) = io.open_dir(root(i)) else {
+            continue;
+        };
+        for (name, directory) in iter {
+            if !directory || name.is_empty() || name.starts_with(b".") {
+                continue;
+            }
+            match seen.claim(&name) {
+                Ok(false) => continue,
+                Ok(true) => (),
+                Err(_) => {
+                    io.memory();
+                    break 'roots;
+                }
+            }
+            let Some(dir) = path(io, &[root(i), b"/", &name]) else {
+                continue;
+            };
+            let mut marker = |file: &[u8]| path(io, &[&dir, file]).is_some_and(|p| io.exists(&p));
+            let js = marker(b"/plugin.js");
+            let device = marker(b"/device.json");
+            let manifest = marker(b"/manifest.json");
+            if js || device || manifest {
+                if entries.try_reserve(1).is_err() {
+                    io.memory();
+                    break 'roots;
+                }
+                entries.push(Entry {
+                    name,
+                    dir,
+                    device,
+                    manifest,
+                    ..Entry::default()
+                });
+            }
+        }
+    }
+    drop(seen);
     entries.retain(|e| path(io, &[&e.dir, b"/.installing"]).is_some_and(|p| !io.exists(&p)));
     entries
 }
@@ -235,63 +176,40 @@ pub type Table = [Subscriber; MAX_EVENT_PLUGINS];
 pub fn empty_table() -> Table {
     [EMPTY_SUB; MAX_EVENT_PLUGINS]
 }
-struct Manifests<'a, C> {
-    entries: &'a [Entry],
-    io: &'a mut C,
-    raw: Bytes,
-}
-impl<C: Disk> Manifests<'_, C> {
-    unsafe extern "C" fn count(p: Context) -> usize {
-        (&*p.cast::<Self>()).entries.len()
-    }
-    unsafe extern "C" fn device(p: Context, i: usize) -> bool {
-        (*p.cast::<Self>()).entries[i].device
-    }
-    unsafe extern "C" fn name(p: Context, i: usize) -> Span {
-        Span::new(&(*p.cast::<Self>()).entries[i].name)
-    }
-    unsafe extern "C" fn dir(p: Context, i: usize) -> Span {
-        Span::new(&(*p.cast::<Self>()).entries[i].dir)
-    }
-    unsafe extern "C" fn read(p: Context, i: usize) -> Span {
-        let s = &mut *p.cast::<Self>();
-        s.raw = path(s.io, &[&s.entries[i].dir, b"/device.json"])
-            .and_then(|p| s.io.read(&p, 8192))
-            .unwrap_or_default();
-        Span::new(&s.raw)
-    }
-    unsafe extern "C" fn release(p: Context) {
-        (*p.cast::<Self>()).raw = Bytes::new()
-    }
-    /// False when a subscription could not be decoded for lack of memory.
-    fn refresh(&mut self, table: &mut Table) -> bool {
-        let ops = Subscriptions {
-            ctx: core::ptr::from_mut(self).cast(),
-            count: Self::count,
-            device: Self::device,
-            name: Self::name,
-            dir: Self::dir,
-            read: Self::read,
-            release: Self::release,
-            diagnostic: None,
-        };
-        unsafe { subscriptions(table, &ops) }
-    }
-}
 /// The event table for these entries; a file or event that could not be
 /// read or decoded for lack of memory is noted (`FilesIo::memory`).
 pub fn subscribe(entries: &mut [Entry], io: &mut impl Disk, table: &mut Table) {
-    let decoded = Manifests {
-        entries,
-        io: &mut *io,
-        raw: Bytes::new(),
+    table.fill(EMPTY_SUB);
+    let mut slot = 0;
+    let mut memory = false;
+    for entry in entries.iter().filter(|entry| entry.device) {
+        let Some(sub) = table.get_mut(slot) else {
+            break;
+        };
+        if entry.name.len() >= SUB_NAME_BYTES || entry.dir.len() >= SUB_DIR_BYTES {
+            continue;
+        }
+        let Some(raw) = path(io, &[&entry.dir, b"/device.json"]).and_then(|p| io.read(&p, 8192))
+        else {
+            continue;
+        };
+        if decode_subscriber(
+            sub,
+            &entry.name,
+            &entry.dir,
+            &raw,
+            &mut memory,
+            &mut |_, _| {},
+        ) != 0
+        {
+            slot += 1;
+        }
     }
-    .refresh(table);
-    if !decoded {
+    if memory {
         io.memory();
     }
     for e in entries.iter_mut() {
-        e.events = unsafe { xp_plugin_mask(table, Span::new(&e.name)) }
+        e.events = mask_for(table, &e.name);
     }
     entries.sort_unstable_by(|a, b| {
         (b.name == b"pluginhub")

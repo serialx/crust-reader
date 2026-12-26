@@ -97,8 +97,15 @@ def book(names, direct, traces, leaves):
         stack.extend(direct[n])
         for _, _, locations in traces.get(n, ()):
             for location in locations:
-                found = [] if location.endswith(":?") or not (RUST / location.split(" ")[0].rsplit(":", 1)[0]).is_file() \
-                    else LEAF.findall(viewer.source_line(location))
+                path = location.split(" ")[0].rsplit(":", 1)[0]
+                if location.endswith(":?") or not (RUST / path).is_file():
+                    continue
+                line = viewer.source_line(location)
+                # Inlined XpEpubLeaves methods now own the raw logging calls.
+                if path.endswith("/app/epub/logging.rs"):
+                    found = re.findall(r"\(self\.(log|log_enabled)\)\(", line)
+                else:
+                    found = LEAF.findall(line)
                 if found:
                     require(set(found) <= leaves.keys(), f"Unknown book service {found} in {n}")
                     edges[n].update(leaves[f] for f in found)

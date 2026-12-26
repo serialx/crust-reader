@@ -79,18 +79,18 @@ def data_for(a, b):
             base = 112
             if a == "xp_dictionary_open":
                 reg, offset, field = "a1", 176, "XpDictionaryOpen.allocate"
-            elif any(op.endswith("addi\ta3,sp,152") for op in lines):
-                # Inlining the scan moves the table supplied to indexResources.
-                # Its context, start and finish still occupy offsets 0, 60 and 64.
-                init, = [j for j, op in enumerate(lines) if op.endswith("addi\ta3,sp,152")]
-                assert lines[init - 1].endswith("addi\ta2,sp,56")
+            elif any(op.endswith(("addi\ta3,sp,136", "addi\ta3,sp,152")) for op in lines):
+                # The inlined scan passes adjacent storage and table addresses.
+                # Confirm the pair and the call, then follow the same table base.
+                init, = [j for j, op in enumerate(lines) if op.endswith(("addi\ta3,sp,136", "addi\ta3,sp,152"))]
+                base = int(lines[init].rsplit(",", 1)[1])
+                assert lines[init - 1].endswith(f"addi\ta2,sp,{base - 96}")
                 assert lines[init + 1].endswith("jalr\ta4")
-                base = 152
                 if "XpDictionaryScan const*" in b:
                     reg, offset, field = "a3", base + 64, "XpDictionaryIndex.finish"
                 else:
                     reg, offset, field = "a3", base + 60, "XpDictionaryIndex.start"
-                if not any(op.endswith("lw\ta0,152(sp)") for op in lines[max(0, i - 7):i]):
+                if not any(op.endswith(f"lw\ta0,{base}(sp)") for op in lines[max(0, i - 7):i]):
                     continue
             elif "XpDictionaryScan const*" in b:
                 reg, offset, field = "a4", 176, "XpDictionaryIndex.finish"

@@ -105,6 +105,33 @@ class ResidentDecode(unittest.TestCase):
             with self.assertRaisesRegex(ConfigError, "Unknown book service"):
                 decode.book(direct, direct, traces, {k: v for k, v in leaves.items() if k != "log"})
 
+    def test_only_the_epub_logger_supplies_the_inlined_book_callbacks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = "src/app/epub/logging.rs"
+            (root / path).parent.mkdir(parents=True)
+            source = "(self.log_enabled)(severity)\n(self.log)(severity, origin, text)\n"
+            (root / path).write_text(source)
+            (root / "other.rs").write_text(source)
+            (root / "zip.rs").write_text("(leaves.file_open_read)(path)\n(leaves.file_read)(bytes)\n")
+            name = decode.IMAGE_STREAM
+            direct = {name: set()}
+            leaves = {k: k for k in ("file_open_read", "file_read", "log_enabled", "log")}
+
+            def linked(logger):
+                locations = [f"{p}:{i}" for p in ("zip.rs", logger) for i in (1, 2)]
+                traces = {name: [(str(i), [name], [loc]) for i, loc in enumerate(locations)]}
+                return decode.book(direct, direct, traces, leaves)
+
+            def line(location):
+                file, number = location.split(":")
+                return (root / file).read_text().splitlines()[int(number) - 1]
+
+            with mock.patch.object(decode, "RUST", root), mock.patch.object(viewer, "source_line", line):
+                self.assertEqual(linked(path), {name: set(leaves.values())})
+                with self.assertRaisesRegex(ConfigError, "does not reach the book file"):
+                    linked("other.rs")
+
     def test_recorded_endings_need_a_route(self):
         rows = dict(a=dict(chain=["x", "start", "y"], terminal_extra=8), b=dict(chain=["z"]))
         self.assertEqual(decode.recorded(rows, "start"), {(("start", "y"), 8)})

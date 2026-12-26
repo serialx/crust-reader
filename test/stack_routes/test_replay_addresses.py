@@ -1,4 +1,4 @@
-"""Check aligned function references in the two replay readers."""
+"""Check aligned function references in the replay readers."""
 
 import unittest
 
@@ -10,7 +10,7 @@ class AlignedReferences(unittest.TestCase):
     def references(self, high="401ab", reg="a1,a1", symbol="401ab000", kind="T", address="401ab000"):
         functions = {"visit": {"address": address}}
         symbols = [f"{symbol} 00000040 {kind} visit"]
-        blocks = {"paint": f"40000010: 401ab5b7 lui a1,0x{high}\n40000014: 00058593 mv {reg}\n"}
+        blocks = {"paint": f"40000010: {high}5b7 lui a1,0x{high}\n40000014: 00058593 mv {reg}\n"}
         refs = replay.function_references(functions, blocks, symbols)
         return replay_dictionary.references(functions, refs, "visit")
 

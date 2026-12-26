@@ -19,17 +19,53 @@ include!(concat!(env!("OUT_DIR"), "/i18n_generated.rs"));
 
 const UNKNOWN: &[u8] = b"???\0";
 
+fn lookup(language: u8, id: usize) -> Option<&'static [u8]> {
+    let english = STRINGS_EN.get(usize::from(*OFFSETS_EN.get(id)?)..);
+    let Some((data, anchors)) = language_strings(language) else {
+        return english;
+    };
+    let mut at = usize::from(*anchors.get(id / 16)?);
+    let mut remaining = id % 16;
+    // Each tag consumes at least one ID. No block crosses a 16-ID boundary.
+    loop {
+        let tag = *data.get(at)?;
+        at += 1;
+        match tag {
+            0..=15 => {
+                let count = usize::from(tag) + 1;
+                if remaining < count {
+                    return english;
+                }
+                remaining -= count;
+                continue;
+            }
+            16 => {
+                if remaining == 0 {
+                    let offset = u16::from_be_bytes([*data.get(at)?, *data.get(at + 1)?]);
+                    return data.get(usize::from(offset)..);
+                }
+                at += 2;
+            }
+            17..=127 => {
+                if remaining == 0 {
+                    return data.get(at..);
+                }
+                at += usize::from(tag - 16);
+            }
+            _ => {
+                if remaining == 0 {
+                    let offset = u16::from_be_bytes([tag & 0x7f, *data.get(at)?]);
+                    return STRINGS_EN.get(usize::from(offset)..);
+                }
+                at += 1;
+            }
+        }
+        remaining -= 1;
+    }
+}
+
 pub fn get(language: u8, id: u16) -> *const c_char {
-    let (data, offsets) = language_strings(language);
-    let Some(&offset) = offsets.get(usize::from(id)) else {
-        return UNKNOWN.as_ptr().cast();
-    };
-    let (data, offset) = if offset & 0x8000 != 0 {
-        (STRINGS_EN, offset & 0x7fff)
-    } else {
-        (data, offset)
-    };
-    data.get(usize::from(offset)..)
+    lookup(language, usize::from(id))
         .unwrap_or(UNKNOWN)
         .as_ptr()
         .cast()

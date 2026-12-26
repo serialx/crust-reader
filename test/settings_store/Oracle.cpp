@@ -9,6 +9,7 @@
 #include <tuple>
 
 #include "../credential_integrity/CredentialIntegrity.h"
+#include "../support/CredentialStores.h"
 #include "../support/RecentOracle.h"
 #include "../support/StoreWire.h"
 #include "CrossPointSettings.h"
@@ -20,9 +21,6 @@ using KOReaderCredentialStore = DeviceSync;
 #else
 #include "KOReaderCredentialStore.h"
 #endif
-#include "LcpPassphraseStore.h"
-#include "OpdsServerStore.h"
-#include "OpdsTokenStore.h"
 #include "StoreTestBoard.h"
 #include "Strings.h"
 #include "WifiCredentialStore.h"
@@ -464,8 +462,7 @@ extern "C" bool xp_test_opds_tokens_put(const XpStoreBytes*);
 extern "C" bool xp_test_opds_tokens_get(XpStoreBytes, void*, void (*)(void*, uint32_t, XpStoreBytes));
 extern "C" bool xp_test_lcp_passphrase_put(XpStoreBytes, XpStoreBytes);
 extern "C" bool xp_test_lcp_passphrase_get(XpStoreBytes, void*, void (*)(void*, uint32_t, XpStoreBytes));
-extern "C" bool xp_test_lcp_device_save(XpStoreBytes, XpStoreBytes);
-extern "C" bool xp_test_lcp_device_load(XpStoreBytes, XpStoreBytes, void*, void (*)(void*, uint32_t, XpStoreBytes));
+extern "C" bool xp_test_lcp_device(XpStoreBytes, XpStoreBytes, void*, void (*)(void*, uint32_t, XpStoreBytes));
 
 // The OPDS browser's credential writes: OPDS_TOKENS.put(tokenKey(), tokens)
 // in persistTokens and LCP_PASSPHRASES.put(provider, hex) after an unlock,
@@ -601,7 +598,7 @@ static void checkLcpDevice(const std::string& line, JsonDocument& result) {
         const auto priv = unhex(doc["save"][1].as<std::string>());
         failWrite = fail;
         if (rust) {
-          ok = xp_test_lcp_device_save(b(id), b(priv));
+          ok = xp_test_lcp_device(b(id), b(priv), nullptr, nullptr);
         } else {
           store.deviceId = id;
           store.privHex = priv;
@@ -612,7 +609,7 @@ static void checkLcpDevice(const std::string& line, JsonDocument& result) {
         const std::string other = "prior";
         if (rust) {
           std::vector<std::string> back;
-          fields.push_back(xp_test_lcp_device_load(b(other), b(other), &back, collect) ? "1" : "0");
+          fields.push_back(xp_test_lcp_device(b(other), b(other), &back, collect) ? "1" : "0");
           fields.insert(fields.end(), back.begin(), back.end());
         } else {
           store.deviceId = store.privHex = other;
@@ -626,7 +623,7 @@ static void checkLcpDevice(const std::string& line, JsonDocument& result) {
         const auto priv = unhex(doc["prior"][1].as<std::string>());
         failRead = fail;
         if (rust) {
-          ok = xp_test_lcp_device_load(b(id), b(priv), &fields, collect);
+          ok = xp_test_lcp_device(b(id), b(priv), &fields, collect);
         } else {
           store.deviceId = id;
           store.privHex = priv;

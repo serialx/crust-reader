@@ -40,6 +40,9 @@
 #endif
 #include <time.h>
 #include <xp_ffi.h>
+// Each credential load completes its own migration and releases its file
+// lock before setup starts the next store.
+#include <xp_settings.h>
 #include <xp_sleep_network.h>
 
 #include <atomic>
@@ -53,10 +56,7 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "KOReaderCredentialStore.h"
-#include "LcpPassphraseStore.h"
 #include "MappedInputManager.h"
-#include "OpdsServerStore.h"
-#include "OpdsTokenStore.h"
 #include "RecentBooksStore.h"
 #include "SdCardFontSystem.h"
 #include "activities/Activity.h"
@@ -966,9 +966,9 @@ void setup() {
   xp_recent_load();
   I18N.setLanguage(static_cast<Language>(SETTINGS.language));
   ko::load();
-  OPDS_STORE.loadFromFile();
-  OPDS_TOKENS.loadFromFile();
-  LCP_PASSPHRASES.loadFromFile();
+  xp_servers_load();
+  xp_tokens_load();
+  xp_passphrases_load();
   UITheme::getInstance().reload();
   ButtonNavigator::setMappedInputManager(mappedInputManager);
   pluginevents::refreshSubscriptions();

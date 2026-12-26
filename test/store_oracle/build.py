@@ -60,6 +60,8 @@ def build(base, candidate=False):
         driver = HERE / ('repair.rs' if candidate else 'legacy.rs')
         archive_root.write('\nmod oracle_driver {\n' + driver.read_text() + '}\n')
     if candidate:
+        import joint
+        joint.install(base)
         import trace_hooks
         trace_hooks.install(base)
     target = OUT / ('live-target' if candidate else 'target')
@@ -90,6 +92,7 @@ def build(base, candidate=False):
     stores = ['CrossPointState', 'LcpPassphraseStore', 'RecentPhysical' if candidate else 'RecentBooksStore', 'WifiCredentialStore',
               'OpdsServerStore', 'OpdsTokenStore', 'OpdsBrowserStores']
     if candidate:
+        stores = [s for s in stores if s not in ('LcpPassphraseStore', 'OpdsTokenStore')]
         flags.extend(['-include', HERE / 'Trace.h', HERE / 'Trace.cpp'])
     account = [] if candidate else [lib / 'KOReaderSync/KOReaderCredentialStore.cpp',
                                     lib / 'KOReaderSync/KOReaderStorage.cpp']

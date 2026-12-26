@@ -1821,7 +1821,9 @@ impl Cache {
             release_mini(s);
             return cps.len() as i32;
         };
-        let start = unsafe { (io.clock)() };
+        // SAFETY: the cache owner supplies a live clock until this read finishes.
+        let now = || unsafe { (io.clock)() };
+        let start = now();
         let mut seeks = 0u32;
         let mut last = i32::MIN;
         for i in 0..valid {
@@ -1894,12 +1896,11 @@ impl Cache {
                         return ARENA_TOO_LARGE;
                     }
                     io.log(Diagnostic::ReservedBitmap, total, 0, 0, 0);
-                    unsafe {
-                        (*self.stats).read_ms = (*self.stats)
-                            .read_ms
-                            .wrapping_add((io.clock)().wrapping_sub(start));
-                        (*self.stats).seeks += seeks;
-                    }
+                    let read_ms = now().wrapping_sub(start);
+                    // SAFETY: the owner lends exclusive stats until the recursive retry.
+                    let stats = unsafe { &mut *self.stats };
+                    stats.read_ms = stats.read_ms.wrapping_add(read_ms);
+                    stats.seeks += seeks;
                     return unsafe { self.prewarm_style(style, cps, metadata, kern, accumulate) };
                 }
             }
@@ -1985,7 +1986,7 @@ impl Cache {
                 cursor += u32::from(g.data_length);
             }
         }
-        let read_ms = unsafe { (io.clock)() }.wrapping_sub(start);
+        let read_ms = now().wrapping_sub(start);
         order.take();
         let mut lig_ok = false;
         let mut kern_ok = false;
@@ -2019,12 +2020,12 @@ impl Cache {
         s.mini.glyph_miss_ctx = s.stub.glyph_miss_ctx;
         s.mini.coverage_handler = s.stub.coverage_handler;
         s.font = &s.mini;
-        unsafe {
-            (*self.stats).read_ms = (*self.stats).read_ms.wrapping_add(read_ms);
-            (*self.stats).seeks += seeks;
-            (*self.stats).glyphs += valid as u32;
-            (*self.stats).bitmap_bytes += total;
-        }
+        // SAFETY: the owner lends exclusive stats for this update.
+        let stats = unsafe { &mut *self.stats };
+        stats.read_ms = stats.read_ms.wrapping_add(read_ms);
+        stats.seeks += seeks;
+        stats.glyphs += valid as u32;
+        stats.bitmap_bytes += total;
         drop(file);
         drop(order);
         drop(mappings);

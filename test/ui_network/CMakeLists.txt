@@ -1,4 +1,6 @@
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME ui_network_netl COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/netl/check.py ${XP_FFI_HOST_ARCHIVE})
 xp_reader_archive(usb "app-test,sd-font-catalog,usb-msc")
 add_test(NAME ui_network_installed_facts COMMAND ${Python3_EXECUTABLE}
   ${CMAKE_CURRENT_SOURCE_DIR}/net1/check.py ${XP_FFI_HOST_ARCHIVE})

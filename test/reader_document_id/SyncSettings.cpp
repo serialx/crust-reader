@@ -1,11 +1,12 @@
 #include <KOReaderStorage.h>
 #include <xp_epub_session.h>
-#include "../support/xp_wifi_store.h"
 
 #include <array>
 #include <cassert>
 #include <string>
 #include <vector>
+
+#include "../support/xp_wifi_store.h"
 
 extern "C" bool xp_test_ko_edit(uint8_t, XpAppText, bool, bool);
 

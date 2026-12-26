@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host recorder borrows each span only until the synchronous call returns.
 // Included in app/wifi.rs in the disposable host tree. Exercise the actual NET
 // clock flag, the saved-list owner and the Home / Library row views.
 #[no_mangle]

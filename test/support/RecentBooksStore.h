@@ -1,8 +1,8 @@
 #pragma once
-#include "xp_recent_store.h"
-
 #include <optional>
 #include <string_view>
+
+#include "xp_recent_store.h"
 
 struct RecentBook {
   std::string_view path, title, author, coverBmpPath;

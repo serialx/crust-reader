@@ -314,9 +314,10 @@ __attribute__((weak)) void xp_settings_release_plugins(void*) { std::abort(); }
 extern "C" __attribute__((weak)) const XpFilesPhysical XP_FILES_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpViewerPhysical XP_VIEWER_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpLibraryStorage XP_LIBRARY_STORAGE = {};
-#include "../support/xp_recent_store.h"
 #include <xp_settings_table.h>
 #include <xp_source_cover.h>
+
+#include "../support/xp_recent_store.h"
 extern "C" __attribute__((weak)) const XpSourceCover XP_SOURCE_COVER = {};
 extern "C" __attribute__((weak)) const XpRecentStorage XP_RECENT_STORAGE = {};
 #include "../support/xp_wifi_store.h"

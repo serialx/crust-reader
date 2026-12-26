@@ -21,8 +21,7 @@ pub(super) fn with<T>(f: impl FnOnce(*mut c_void) -> T) -> T {
     f(p)
 }
 
-use super::{wire, xp_store_read, Bytes, JsonOps};
-use core::ffi::CStr;
+use super::Bytes;
 
 pub(super) fn bytes(s: &[u8]) -> Bytes {
     Bytes {

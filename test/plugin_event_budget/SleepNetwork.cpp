@@ -1,4 +1,3 @@
-#include "../support/WifiCredentialStore.h"
 #include <xp_sleep_network.h>
 
 #include <algorithm>
@@ -8,6 +7,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+
+#include "../support/WifiCredentialStore.h"
 
 namespace {
 uint32_t ticks;

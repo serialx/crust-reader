@@ -1,7 +1,7 @@
 #include <gtest/gtest.h>
 #include <xp_library_list.h>
-#include "../support/xp_recent_store.h"
 
+#include "../support/xp_recent_store.h"
 #include "LibraryBuilder.h"
 #include "LibraryMetadata.h"
 #include "physical_defaults.h"

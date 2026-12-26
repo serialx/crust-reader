@@ -1,9 +1,9 @@
 #pragma once
-#include "xp_wifi_store.h"
-
 #include <optional>
 #include <string>
 #include <string_view>
+
+#include "xp_wifi_store.h"
 
 struct WifiCredential {
   std::string ssid;

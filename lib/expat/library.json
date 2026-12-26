@@ -2,6 +2,7 @@
   "name": "expat",
   "version": "2.7.3",
   "description": "SDK Expat API subset backed by the Rust XML core",
+  "dependencies": {"Logging": "*", "Memory": "*"},
   "build": {
     "srcFilter": [
       "+<ExpatCompat.cpp>",

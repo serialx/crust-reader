@@ -3,6 +3,7 @@ import contextlib
 from importlib.machinery import SourceFileLoader
 from importlib.util import module_from_spec, spec_from_loader
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 import subprocess
@@ -13,6 +14,9 @@ from unittest.mock import patch
 loader = SourceFileLoader("variants", str(Path(__file__).resolve().parent / "lane_kit/variants"))
 variants = module_from_spec(spec_from_loader(loader.name, loader))
 loader.exec_module(variants)
+
+
+compile_image = variants.compile_image
 
 
 class Variants(unittest.TestCase):
@@ -85,9 +89,18 @@ class Variants(unittest.TestCase):
 
     def test_failed_build(self):
         Path("ignored").write_text("mine")
-        variants.compile_image.side_effect = RuntimeError("test build failure")
-        with self.assertRaisesRegex(RuntimeError, "test build failure"):
+        # Exercise the actual cost wrapper and a failed child, without taking
+        # a hardware build slot or invoking a compiler.
+        fake = self.kit / "pio"
+        fake.write_text('#!/bin/sh\n[ "$CRUST_CHECK_BUILD" = 1 ] || exit 42\n'
+                        'echo partial >.pio/build/ui_oracle/firmware.bin\nexit 17\n')
+        fake.chmod(0o755)
+        self.enterContext(patch.dict(os.environ, PATH=str(self.kit) + os.pathsep + os.environ["PATH"]))
+        self.enterContext(patch.object(variants, "heavy", return_value=contextlib.nullcontext(0)))
+        variants.compile_image.side_effect = compile_image
+        with self.assertRaisesRegex(ValueError, "loop build failed " + r"\(17\)"):
             variants.build(self.args)
+        self.assertEqual(json.loads((self.args.out / "cost.jsonl").read_bytes())["exit_status"], 17)
         self.restored()
         self.assertEqual(Path("ignored").read_text(), "mine")
 
@@ -105,6 +118,31 @@ class Variants(unittest.TestCase):
             variants.build(self.args)
         self.assertEqual([c.args[1] for c in variants.compile_image.call_args_list], ["plain", "loop"])
         self.restored()
+
+    def test_both_kinds_with_stored_plain(self):
+        store = variants.gate_store.Store(self.args.store)
+        key = variants.gate_store.image_key(variants.git("rev-parse", "HEAD").decode().strip(),
+                                             "ui_oracle", True)
+        variants.gate_store.put_image(store, key, variants.BUILD)
+        self.args.plain_sha256 = None
+        variants.build(self.args)
+        self.args.kind = "sleep"
+        (self.kit / "patch_sleep.py").write_bytes(self.patch.read_bytes())
+        instrument = self.kit / "B/E/instrument.py"
+        instrument.parent.mkdir(parents=True)
+        instrument.write_text("# rust markers")
+        variants.build(self.args)
+        self.restored()
+        manifest = json.loads((self.args.out / "MANIFEST.json").read_bytes())
+        self.assertEqual(set(manifest["variants"]), {"loop", "sleep"})
+        entries = list(self.args.store.glob("images/*/*"))
+        self.assertEqual(len(entries), 3)
+        entry, = (p for p in entries if variants.verified_entry(p)["key"].get("variant") == "sleep")
+        args = SimpleNamespace(directory=self.args.out, parent=entry, kind="sleep")
+        variants.check(args)
+        instrument.write_text("# old kit")
+        with self.assertRaisesRegex(ValueError, "script digest"):
+            variants.check(args)
 
     def test_verified_parent(self):
         variants.build(self.args)

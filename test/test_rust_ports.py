@@ -4,6 +4,7 @@
 import copy
 from collections import defaultdict
 import importlib.util
+import re
 import runpy
 import os
 import shutil
@@ -188,6 +189,18 @@ class PortTests(unittest.TestCase):
         )
         differences, summary = ports.compare(paths, self.lock, self.config)
         return errors + differences, summary
+
+    def test_only_reader_sampler_accesses_raw_status_facts(self):
+        # The field captures layout only. Method calls such as self.status_facts(...)
+        # dispatch through the sampler and must remain distinct from field access.
+        source = ROOT / "rust/crates/xp-ffi/src"
+        field = re.compile(r"\.\s*status_facts\b(?!\s*\()")
+        users = [
+            path.relative_to(source).as_posix()
+            for path in source.rglob("*.rs")
+            if field.search(path.read_text())
+        ]
+        self.assertEqual(users, ["app/epub/readings.rs"])
 
     def test_rust_slot_requires_the_named_target(self):
         native = ports.objects(self.native.splitlines())

@@ -330,7 +330,7 @@ impl Header {
             clock_12h: self.style.twelve_hour.into(),
             ..Default::default()
         };
-        (leaves.status_facts)(&mut facts, crate::app::epub::abi::StatusPhase::XtcCommit);
+        leaves.sample_status_facts(&mut facts, crate::app::epub::abi::StatusPhase::XtcCommit);
         self.percent = facts.battery_percent;
         self.charging = facts.charging != 0;
         self.clock[..9].copy_from_slice(&facts.clock);

@@ -26,7 +26,7 @@ EPUB_MUTANTS = (
     ('inverted-book-language-direction',
      b'input::language_rtl(unsafe { language.bytes() }.unwrap_or_default())',
      b'!input::language_rtl(unsafe { language.bytes() }.unwrap_or_default())'),
-    ('wrong-menu-gesture-setting', b'self.settings(false).show_menu,', b'0,'),
+    ('wrong-menu-gesture-setting', b'                gesture,', b'                0,'),
 )
 
 
@@ -153,7 +153,7 @@ def main():
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(root / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
+            for name in ('scripts', 'lib', 'src', 'test', 'freeink-sdk'):
                 (copied_repo / name).symlink_to(root / name, target_is_directory=True)
             for path, source in sources.items():
                 assert (copied_rust / path).read_bytes() == source

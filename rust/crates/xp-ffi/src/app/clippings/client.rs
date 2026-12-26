@@ -14,12 +14,12 @@ pub(in crate::app) struct Transport {
 struct Slot {
     _private: [u8; 0],
 }
-extern "C" {
+unsafe extern "C" {
     fn xp_clip_open(slot: &mut Slot, server: &mut Text) -> *mut u8;
-    fn xp_clip_close(slot: &mut Slot);
+    safe fn xp_clip_close(slot: &mut Slot);
     fn xp_clip_url(slot: &mut Slot, parts: *const Text, n: usize);
     fn xp_clip_begin(slot: &mut Slot, suffix: Text) -> bool;
-    fn xp_clip_headers() -> usize;
+    safe fn xp_clip_headers() -> usize;
     fn xp_clip_custom(slot: &mut Slot, i: usize) -> Text;
     fn xp_clip_auth(slot: &mut Slot, basic: bool);
     fn xp_clip_send(
@@ -41,19 +41,19 @@ pub(super) struct Transfer<'a> {
 impl Drop for Transfer<'_> {
     fn drop(&mut self) {
         // SAFETY: each emplaced resource set is reset exactly once, even on open failure.
-        unsafe { xp_clip_close(self.slot) }
+        xp_clip_close(self.slot)
     }
 }
 
 pub(super) unsafe fn sync(context: *mut c_void, document: &Transport) -> bool {
-    // SAFETY: the native caller constructed the slot and lends it until this function returns.
+    // SAFETY: the native open constructs this exclusive slot in place.
     let slot = unsafe { &mut *context.cast::<Slot>() };
     let mut server = Text::from_bytes(b"");
-    // SAFETY: server is initialized by the reader while the slot is live.
+    // SAFETY: the server borrows the active credential store until return.
     let buffer = unsafe { xp_clip_open(slot, &mut server) };
     let Some(buffer) = NonNull::new(buffer) else {
         // SAFETY: open emplaces resources even on failure.
-        unsafe { xp_clip_close(slot) };
+        xp_clip_close(slot);
         return false;
     };
     let mut transfer = Transfer {
@@ -147,7 +147,7 @@ impl Transfer<'_> {
         }
         let mut basic = true;
         // SAFETY: the credential store is stable throughout this synchronous loop.
-        for i in 0..unsafe { xp_clip_headers() } {
+        for i in 0..xp_clip_headers() {
             // SAFETY: i is inside the same header collection. Only its name is borrowed.
             let name = unsafe { xp_clip_custom(self.slot, i).bytes() }.unwrap_or_default();
             let name = name.split(|&b| b == 0).next().unwrap_or_default();
@@ -178,4 +178,14 @@ impl Transfer<'_> {
         response[received] = 0;
         &response[..received]
     }
+}
+
+#[inline(never)]
+pub(in crate::app) fn run(path: Text, hash: &[u8]) -> bool {
+    let mut slot = core::mem::MaybeUninit::<[usize; 16]>::uninit();
+    let transport = Transport {
+        hash: Text::from_bytes(hash),
+    };
+    // SAFETY: open constructs the bounded slot. Both strings live through close.
+    unsafe { super::xp_sync_clippings(path, slot.as_mut_ptr().cast(), &transport) }
 }

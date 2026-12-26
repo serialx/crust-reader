@@ -14,7 +14,7 @@
 #include <memory>
 #include <new>
 
-static_assert(sizeof(std::string) <= 6 * sizeof(uintptr_t) && alignof(std::string) <= alignof(uint64_t));
+#include "SyncText.inc"
 static_assert(sizeof(HalFile) <= 12 * sizeof(uintptr_t) && alignof(HalFile) <= alignof(uint64_t));
 
 extern "C" {
@@ -24,8 +24,9 @@ XpSyncSpan xp_exchange_read(void* slot, const char* module, const char* path, si
   return Storage.readBoundedFile(module, path, cap, bytes) ? syncSpan(bytes) : XpSyncSpan{};
 }
 void xp_exchange_release(void* slot) { std::destroy_at(static_cast<std::string*>(slot)); }
-void xp_exchange_sidecar(void* record, const char* module, const char* path, size_t cap) {
-  Storage.readBoundedFile(module, path, cap, static_cast<KOReaderProgress*>(record)->metadata->extraJson);
+void xp_exchange_sidecar(void* slot, const char* module, const char* path, size_t cap) {
+  auto& bytes = *new (slot) std::string;
+  Storage.readBoundedFile(module, path, cap, bytes);
 }
 void xp_exchange_mkdir(const char* path) { Storage.mkdir(path); }
 bool xp_exchange_save(const char* path, XpSyncSpan data) { return Storage.writeFileAtomic(path, data.data, data.len); }
@@ -49,10 +50,6 @@ void xp_exchange_mac(uint8_t* mac) { esp_efuse_mac_get_default(mac); }
 const XpHalTimeServices* xp_exchange_time() { return trustedtime::readerServices(); }
 XpHalClock* xp_exchange_clock(XpHalClockServices* services) { return halClock.readContext(*services); }
 uint32_t xp_exchange_age() { return halClock.readAgeMs(); }
-float xp_exchange_percentage(const void* record) { return static_cast<const KOReaderProgress*>(record)->percentage; }
-void xp_exchange_set_document(void* record, const void* hash) {
-  static_cast<KOReaderProgress*>(record)->document = *static_cast<const std::string*>(hash);
-}
 void xp_exchange_log(uint8_t event, int result) {
   switch (event) {
     case 0:

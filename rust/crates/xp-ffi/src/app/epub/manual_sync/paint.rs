@@ -126,9 +126,16 @@ impl ManualSync {
                     STR_DEVICE_FROM_FORMAT,
                 ]
                 .map(|key| self.tr(key));
+                let result = self.selected();
+                let device = result.device.bytes();
                 (XP_READER_SYNC.format)(
                     &mut paint.labels,
-                    self.io,
+                    if device.is_empty() {
+                        core::ptr::null()
+                    } else {
+                        device.as_ptr().cast()
+                    },
+                    result.percentage,
                     formats.as_ptr(),
                     &self.local,
                     &self.remote.get(),

@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "../../src/sync/SyncText.inc"
 #include "ReaderSync.h"
 #include "Trace.h"
 
@@ -12,7 +13,6 @@ extern "C" uint8_t xp_test_sync_completion(bool);
 extern "C" uint8_t xp_test_ko_auth(bool, bool);
 void syncSettingsCases();
 void installSyncSettings(XpEpubLeaves&, XpAppRuntime&);
-struct readerSync::Records {};
 namespace {
 std::vector<std::string> trace;
 std::string filenameHash;
@@ -32,16 +32,6 @@ std::string copy(XpSyncSpan text) { return {reinterpret_cast<const char*>(text.d
 }  // namespace
 
 const readerSync::Physical XP_READER_SYNC = {
-    .create =
-        [](XpSyncSpan path) {
-          assert(copy(path) == "/session.epub");
-          return new readerSync::Records;
-        },
-    .destroy =
-        [](readerSync::Records* io) {
-          trace.emplace_back("drop");
-          delete io;
-        },
     .options =
         [](float pct) {
           assert(pct == .25f);
@@ -50,22 +40,6 @@ const readerSync::Physical XP_READER_SYNC = {
     .filename = [] { return true; },
     .http = [] { return &http; },
     .stop = [] { trace.emplace_back("stop"); },
-    .hash =
-        [](readerSync::Records&, bool alternate, XpSyncSpan hash) {
-          if (!alternate) assert(copy(hash) == filenameHash);
-          trace.emplace_back(alternate ? "alternate" : "primary");
-          return true;
-        },
-    .release = [](readerSync::Records&) { trace.emplace_back("release"); },
-    .write =
-        [](readerSync::Records&, XpSyncSpan path, float pct, const XpSyncRich* rich) {
-          assert(copy(path) == "/body/DocFragment[1]/body/p[3]" && pct == .25f);
-          assert(rich && rich->pct == 250000 && rich->page == 2 && rich->pages == 10);
-          trace.emplace_back("write");
-        },
-    .loan = [](readerSync::Records& io, bool,
-               bool alternate) { return XpSyncLoan{{}, {}, alternate ? &io : nullptr, &io}; },
-    .clearAlternate = [](readerSync::Records&) {},
     .forget = [](void*) { trace.emplace_back("forget"); },
     .prepareHome =
         [] {
@@ -86,40 +60,59 @@ extern "C" XpSyncAccount xp_extension_account() {
   return {};
 }
 extern "C" {
-void xp_ko_open(void*, const void* alternate, void* output) {
+std::string requestUrl, requestBody;
+unsigned requests;
+void xp_ko_open(void*) {
+  requestUrl.clear();
+  requestBody.clear();
   if (authenticating) {
     result = fetch ? 3 : 0;
     return;
   }
-  trace.emplace_back(!output ? "put" : alternate ? "get-other" : "get");
-  result = output ? fetch : uploadResult;
+  const bool put = requests == (smart ? 2 : 1);
+  trace.emplace_back(put ? "put" : requests ? "get-other" : "get");
+  result = put ? uploadResult : fetch;
+  ++requests;
 }
 void xp_ko_close(void*) {}
 XpKoAccount xp_ko_account() { return {{reinterpret_cast<const uint8_t*>("x"), 1}, {}, result != 1, 0}; }
 XpSyncSpan xp_ko_secret(void*, bool) { return {}; }
 XpKoHeader xp_ko_custom(size_t) { return {}; }
-XpSyncSpan xp_ko_document(void*) { return {}; }
-void xp_ko_input(const void*, XpKoInput* out) { *out = {}; }
 void xp_ko_status(int) {}
-void xp_ko_url(void*, XpSyncSpan) {}
-void xp_ko_body(void*, XpSyncSpan) {}
+void xp_ko_url(void*, XpSyncSpan part) {
+  if (part.len) requestUrl += copy(part);
+}
+void xp_ko_body(void*, XpSyncSpan part) {
+  if (part.len) requestBody += copy(part);
+}
 XpKoHeap xp_ko_heap(void*) { return result == 7 ? XpKoHeap{} : XpKoHeap{60000, 30000}; }
 bool xp_ko_begin(void*) { return true; }
 void xp_ko_header(void*, XpSyncSpan, XpSyncSpan) {}
 int xp_ko_get(void*) {
-  if (authenticating) trace.emplace_back("login");
+  if (authenticating)
+    trace.emplace_back("login");
+  else {
+    assert(requestUrl.find("/syncs/progress/") != std::string::npos);
+    assert((requestUrl.find(filenameHash) != std::string::npos) == (requests == 1));
+  }
   return status();
 }
 int xp_ko_send(void*, const char* method) {
   if (authenticating) {
     assert(std::string(method) == "POST");
     trace.emplace_back("register");
+  } else {
+    assert(std::string(method) == "PUT");
+    assert(requestBody.find(filenameHash) != std::string::npos);
+    assert(requestBody.find("/body/DocFragment[1]/body/p[3]") != std::string::npos);
+    assert(requestBody.find(R"("percentage":0.25)") != std::string::npos);
+    assert(requestBody.find(R"("pctQ":250000,"spine":0,"page":2,"pages":10)") != std::string::npos);
   }
   return status();
 }
 XpSyncSpan xp_ko_response(void*) { return {}; }
 void xp_ko_end(void*) {}
-void xp_ko_log(void*, uint32_t, int32_t) {}
+void xp_ko_log(void*, uint32_t, int32_t, const XpKoOutput*) {}
 }
 
 void manualSyncCases(XpEpubLeaves& leaves, XpAppRuntime& runtime, XpAppResources& resources) {
@@ -167,7 +160,7 @@ void manualSyncCases(XpEpubLeaves& leaves, XpAppRuntime& runtime, XpAppResources
   authenticating = false;
   filenameHash = KOReaderDocumentId::calculateFromFilename("/session.epub");
   const auto finish = [](std::vector<std::string> expected) {
-    expected.insert(expected.end(), {"forget", "disconnect", "delay", "restart", "drop"});
+    expected.insert(expected.end(), {"forget", "disconnect", "delay", "restart"});
     assert(trace == expected);
   };
   for (bool automatic : {false, true}) {
@@ -179,17 +172,17 @@ void manualSyncCases(XpEpubLeaves& leaves, XpAppRuntime& runtime, XpAppResources
         document_test::sample = -1;
         document_test::openFail = false;
         document_test::seekFail = document_test::readFail = -1;
+        requests = 0;
         uploadResult = code;
         trace.clear();
         const auto phase = xp_test_sync_completion(upload && !smart);
         assert(phase == (upload && !code ? XP_KO_UPLOADED : XP_KO_FAILED));
-        std::vector<std::string> expected{"awake", "paint", "get-ps", "no-ps", "primary", "wait", "extensions", "get"};
-        if (smart) expected.insert(expected.end(), {"alternate", "get-other"});
-        if (!upload || !smart) expected.insert(expected.end(), {"paint", "release", "restore"});
+        std::vector<std::string> expected{"awake", "paint", "get-ps", "no-ps", "wait", "extensions", "get"};
+        if (smart) expected.insert(expected.end(), {"get-other"});
+        if (!upload || !smart) expected.insert(expected.end(), {"paint", "restore"});
         if (upload) {
-          expected.insert(expected.end(), {"wait", "write", "get-ps", "no-ps", "put", "restore", "stop"});
+          expected.insert(expected.end(), {"wait", "get-ps", "no-ps", "put", "restore", "stop"});
           if (!code) expected.emplace_back("paint");
-          expected.emplace_back("release");
           if (smart) expected.emplace_back("restore");
         }
         finish(expected);
@@ -200,5 +193,5 @@ void manualSyncCases(XpEpubLeaves& leaves, XpAppRuntime& runtime, XpAppResources
   clippings = true;
   trace.clear();
   assert(xp_test_sync_completion(false) == XP_KO_FAILED);
-  finish({"awake", "paint", "get-ps", "no-ps", "primary", "wait", "extensions", "paint", "release", "restore"});
+  finish({"awake", "paint", "get-ps", "no-ps", "wait", "extensions", "paint", "restore"});
 }

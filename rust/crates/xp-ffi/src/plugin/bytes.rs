@@ -1,4 +1,3 @@
-#![forbid(unsafe_code)]
 //! Byte strings for event templates. Keep short names and decimal fields
 //! inline like the native strings, with a trailing zero for SDK calls.
 #![forbid(unsafe_code)]

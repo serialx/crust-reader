@@ -1,4 +1,3 @@
-#![forbid(unsafe_code)]
 //! Borrow a directory iterator for each root. Keep discovery order for the
 //! subscription table even though picker rows have a different sort order.
 #![forbid(unsafe_code)]

@@ -1,4 +1,3 @@
-#![forbid(unsafe_code)]
 //! One subscriber owns the parsed templates, settings and latest token.
 //! Only a completed line may hand a message back to the popup loop.
 #![forbid(unsafe_code)]

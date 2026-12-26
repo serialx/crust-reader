@@ -1,4 +1,3 @@
-#![forbid(unsafe_code)]
 //! XTC cover pixels. The caller owns page/row storage and the file sink.
 #![forbid(unsafe_code)]
 

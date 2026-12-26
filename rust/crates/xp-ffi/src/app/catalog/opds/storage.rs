@@ -1,4 +1,3 @@
-#![forbid(unsafe_code)]
 //! Download checks and cleanup. Native handle lifetimes belong to the SD HAL.
 #![forbid(unsafe_code)]
 

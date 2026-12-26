@@ -316,3 +316,15 @@ fn grow<H: Host>(
 pub fn append_known(kept: Option<&[u8]>, out: &mut Bytes) -> Option<bool> {
     kept.map(|run| append(out, run))
 }
+
+impl Default for Cache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Default for Memo {
+    fn default() -> Self {
+        Self::new()
+    }
+}

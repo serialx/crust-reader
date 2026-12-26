@@ -836,7 +836,7 @@ impl<R: Copy> Navigation<R> {
             if commands.reserve(self.count as u16).is_err() {
                 commands = Commands::default();
             }
-            if let Ok(built) = rebuild(&mut commands, &state, facts, &layout, view, metrics) {
+            if let Ok(built) = rebuild(&mut commands, &state, facts, layout, view, metrics) {
                 let commands = &commands[..built.count];
                 if let Some(visible) = view.visible(commands) {
                     let loan = Loan {

@@ -1,4 +1,3 @@
-#![forbid(unsafe_code)]
 //! Names accepted for font installation, narrower than names found during discovery.
 #![forbid(unsafe_code)]
 

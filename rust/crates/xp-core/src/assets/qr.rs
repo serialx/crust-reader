@@ -1,4 +1,3 @@
-#![forbid(unsafe_code)]
 //! ECC-L encoder for the five versions selected by qr_plan.
 //! Adapted from ricmoo/QRCode (MIT, Richard Moore 2017). See lib/QRCode/LICENSE.txt.
 #![forbid(unsafe_code)]

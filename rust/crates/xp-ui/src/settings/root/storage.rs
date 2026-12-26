@@ -60,6 +60,12 @@ impl<M: Memory> Commands<M> {
         self.capacity = 0;
     }
 }
+
+impl<M: Memory> Default for Commands<M> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 impl<M: Memory> Drop for Commands<M> {
     fn drop(&mut self) {
         self.release();

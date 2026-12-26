@@ -123,3 +123,9 @@ impl<H: Host> Memory<H> {
         self.plans = self.plans.wrapping_sub(bytes);
     }
 }
+
+impl<H: Host> Default for Memory<H> {
+    fn default() -> Self {
+        Self::new()
+    }
+}

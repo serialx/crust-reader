@@ -129,11 +129,9 @@ def remove_wrappers(text):
 
 # Use only atomic, machine-applicable suggestions. C3-specific casts and
 # conversions can be necessary on the host. Control-flow changes need review.
-MECHANICAL = {
-    "clippy::derivable_impls", "clippy::manual_is_multiple_of", "clippy::manual_range_contains",
-    "clippy::mem_replace_with_default", "clippy::needless_borrow",
-    "clippy::new_without_default", "clippy::precedence", "clippy::unwrap_or_default",
-}
+# At NEXT2 the broader fixes moved code between LTO units and grew
+# default by 752 bytes. Keep only the subset with stable text layout.
+MECHANICAL = {"clippy::needless_borrow", "clippy::new_without_default", "clippy::precedence"}
 
 
 def repairs(files, diagnostics):
@@ -145,7 +143,7 @@ def repairs(files, diagnostics):
             continue
         message = event["message"]
         lint = (message["code"] or {}).get("code")
-        if lint not in MECHANICAL and lint != "clippy::useless_conversion":
+        if lint not in MECHANICAL:
             continue
         for child in message["children"]:
             spans = child["spans"]
@@ -156,21 +154,22 @@ def repairs(files, diagnostics):
             if len(paths) != 1 or not paths <= files.keys():
                 continue
             path, = paths
-            # GlyphTarget dimensions are i32 on every target. C long and
-            # pointer-sized integer conversions elsewhere can vary on hosts.
-            if lint == "clippy::useless_conversion" and not (
-                    path == "rust/crates/xp-ffi/src/page_render/images/resident.rs"
-                    and all(s["suggested_replacement"] in ("target.glyphs.width", "target.glyphs.height")
-                            for s in spans)):
-                continue
             group = [(s["byte_start"], s["byte_end"], s["suggested_replacement"]) for s in spans]
             if any(a <= d and c <= b for a, b, _ in group for c, d, _ in edits[path]):
                 continue  # rerun Clippy to recompute nested suggestions
             edits[path].extend(group)
     for path, replacements in edits.items():
         data = files[path].encode()
-        for start, end, text in sorted(replacements, reverse=True):
-            data = data[:start] + text.encode() + data[end:]
+        # Inserting Default between the two cache impls renumbers the
+        # remaining Rust symbols. Keep existing impls in their original order.
+        if path == "rust/crates/xp-shape/src/cache.rs" and all(
+                start == end and text.strip().startswith("impl Default for ")
+                for start, end, text in replacements):
+            for _, _, text in sorted(replacements):
+                data += b"\n" + text.strip().encode() + b"\n"
+        else:
+            for start, end, text in sorted(replacements, reverse=True):
+                data = data[:start] + text.encode() + data[end:]
         yield path, data.decode()
 
 

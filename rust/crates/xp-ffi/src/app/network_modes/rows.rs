@@ -1,4 +1,3 @@
-#![forbid(unsafe_code)]
 //! The transfer menu snapshots OPDS visibility once, including for repeated paints.
 #![forbid(unsafe_code)]
 

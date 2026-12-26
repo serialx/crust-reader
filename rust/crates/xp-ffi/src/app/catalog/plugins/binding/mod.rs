@@ -158,7 +158,7 @@ impl<'a, C: Hal> Binding<'a, C> {
     }
 
     fn publish_more(&self, state: &mut State) {
-        state.plugin_flags = (state.plugin_flags & !MORE) | u8::from(self.more) * MORE;
+        state.plugin_flags = (state.plugin_flags & !MORE) | (u8::from(self.more) * MORE);
     }
 }
 impl<C: Hal> Catalog for Binding<'_, C> {

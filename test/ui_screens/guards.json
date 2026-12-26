@@ -38,5 +38,6 @@
   "opds/x3-o0-d0-book": "Require two Details and three Confirm refreshes for a real book.",
   "opds/x3-o0-d0-cancel": "Check cancellation during a streamed download.",
   "opds/x4-o0-d0-book": "Check the real download counts on X4.",
-  "web/x3-transfer-abort-chunk": "Check chunked refusal, absent output and interrupted upload cleanup."
+  "web/x3-transfer-abort-chunk": "Check chunked refusal, absent output and interrupted upload cleanup.",
+  "x3-o3-d1-clippings-t3": "Check rotated clipping actions and help text with RoundedRaff."
 }

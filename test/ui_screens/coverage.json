@@ -1210,6 +1210,9 @@
         "sleep-overlay-image"
       ]
     },
+    "x3_themes": {
+      "Captions": ["transfer", "clippings"]
+    },
     "pending": [
       "USB mass storage",
       "Buffered headers",

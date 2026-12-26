@@ -63,8 +63,8 @@ on X3 because X4 lacks the RTC settings entry. With orientation variants the mat
 
 | Machines | Portrait cases with both polarities | Runs | Screenshots |
 | --- | --- | --- | --- |
-| X3 (default) | 510 | 708 | 1,494 |
-| X3 and X4 | 1,016 | 1,412 | 2,970 |
+| X3 (default) | 522 | 738 | 1,578 |
+| X3 and X4 | 1,028 | 1,442 | 3,054 |
 
 Historical counts below describe archived generations.
 
@@ -403,9 +403,9 @@ Each section of an X3 plan is the X3 part of the same section with both machines
 
 | Planned from | X3 (default) | X3 and X4 |
 | --- | --- | --- |
-| Inventory, all of it under `--full` | 1,384 | 2,759 |
-| Guards, in every plan | 21 | 40 |
-| Core set | 269 | 578 |
+| Inventory, all of it under `--full` | 1,414 | 2,789 |
+| Guards, in every plan | 22 | 41 |
+| Core set | 299 | 608 |
 | Lane set | 51 | 51 |
 
 A line `# changed file, no case on x3` names a mapped group that has only X4 cases.
@@ -507,7 +507,8 @@ The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts. The first set, for step 39,
 had 501 of 1,893 cases and 22 % of the recorded time. The set for step 46 comes
 from a new recording and has 578 of 1,749 cases and 21 %. The six `indic-*`
-groups, `image-large` and `image-cover-jpeg` were recorded later on the same image. No case is `unmeasured`.
+groups, `image-large` and `image-cover-jpeg` were recorded later on the same image. The X3 drawing cases added after this recording are
+`unmeasured` in the step 46 set. Every added case runs until the next derivation.
 
 **What is weaker.** The set repeats code, not states. A fault that needs a rare
 combination of theme, orientation, polarity and data, and no other code block,
@@ -851,9 +852,12 @@ deadline floors to whole milliseconds.
 
 ### Theme checks
 
-The default run adds 58 cases across the families in
+The default run adds 88 cases across the families in
 [coverage.json](coverage.json), without [repeats](#theme-cases-that-repeat-another-case).
-With both machines it adds 116.
+With both machines it adds 146.
+The `x3_themes` list in screens.json adds the three remaining installed
+styles to each named X3 group. The plain case checks its stored and installed
+theme too. These additions leave the X4 sample alone.
 The extra cases use the same public fixtures,
 steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,

@@ -63,6 +63,12 @@ def declared(suite, themes=None):
             continue
         if themes is None:
             yield group
+            if name in suite.get('x3_themes', ()):
+                # The plain case already exercises its installed style on both boards.
+                for value in range(4):
+                    if value != initial(group):
+                        yield dict(group, machines=['x3'], theme=value,
+                                   settings={**group.get('settings', {}), 'uiTheme': value})
         for value in sample.get(name, []) if themes is None else themes:
             if name == 'theme-picker' and value == 4:
                 continue  # Four entries on C3.
@@ -72,7 +78,7 @@ def declared(suite, themes=None):
 def initial(group):
     if 'theme' in group:
         return group['theme']
-    if group['id'] in OBSERVED:
+    if group['id'] in OBSERVED or group['id'] in {'transfer', 'clippings'}:
         value = group.get('settings', {}).get('uiTheme', DEFAULT)
         return DEFAULT if value == 4 else value  # The C3 enum loader rejects 4.
     return None

@@ -89,7 +89,7 @@ add_test(NAME BootSplashPixels COMMAND BootSplashPixels)
 
 # The last native recorder of lists and simple screens, kept as the pixel oracle of the Rust screens.
 set(RECORDER ${REPO_ROOT}/test/replay_ownership/reference/recorder)
-add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/list_leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
+add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/caption_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/header_services.inc ${CMAKE_CURRENT_BINARY_DIR}/release_simple.inc ${CMAKE_CURRENT_BINARY_DIR}/screen_header.inc ${CMAKE_CURRENT_BINARY_DIR}/list_leaves.inc ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
   ${CMAKE_CURRENT_BINARY_DIR}/presentation_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/simple_owners.inc ${CMAKE_CURRENT_BINARY_DIR}/app_keyboard.inc ${CMAKE_CURRENT_BINARY_DIR}/splash_owner.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/clock_methods.py ${REPO_ROOT}
           ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc
@@ -116,7 +116,7 @@ add_library(TextBoardProfiles STATIC TextProfile.cpp)
 target_include_directories(TextBoardProfiles PRIVATE ${REPO_ROOT}/freeink-sdk/libs/hardware/BoardConfig/include
   ${REPO_ROOT}/test/display_trace/stubs ${REPO_ROOT}/test/display_trace)
 target_compile_definitions(TextBoardProfiles PRIVATE FREEINK_DEVICE_X3=1)
-add_executable(ThemeTextPixels ThemeTextPixels.cpp ProfileFontPixels.cpp ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
+add_executable(ThemeTextPixels ${CMAKE_CURRENT_BINARY_DIR}/caption_methods.inc ThemeTextPixels.cpp ProfileFontPixels.cpp ${CMAKE_CURRENT_BINARY_DIR}/theme_footers.inc
   ${CMAKE_CURRENT_BINARY_DIR}/clock_methods.inc ${INSTRUMENTED}/PreparedHeader.cpp
   ${TEXT_GOLDEN_SOURCES} ${PREPARED_TEXT_SOURCES} ${INSTRUMENTED}/RustUiRenderer.cpp
   ${REPO_ROOT}/freeink-sdk/libs/ui/FreeInkUI/src/FreeInkUI.cpp)
@@ -128,6 +128,8 @@ target_compile_options(ThemeTextPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,C
 target_link_options(ThemeTextPixels PRIVATE $<TARGET_PROPERTY:UiSceneTarget,LINK_OPTIONS>)
 target_link_libraries(ThemeTextPixels PRIVATE xp_ffi_host TextBoardProfiles)
 add_test(NAME ThemeTextPixels COMMAND ThemeTextPixels)
+add_test(NAME ThemeCaptionPixels COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/caption_pixels.py
+  $<TARGET_FILE:ThemeTextPixels>)
 set(PSRAM_TEXT_PROFILES sticky xteink_x4_pro xteink_x4_classic metalio_eink4 m5stack_paper_mono eego_a4 picco)
 foreach(profile IN LISTS PSRAM_TEXT_PROFILES)
   add_test(NAME VectorTextDeclines_${profile} COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/profile_fonts.py

@@ -9,6 +9,9 @@
     "theme-picker": [1, 2, 3],
     "home-theme-4": [4]
   },
+  "x3_themes": [
+    "transfer", "clippings"
+  ],
   "settings": {
     "language": "EN",
     "fontFamily": 1,

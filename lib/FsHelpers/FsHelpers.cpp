@@ -127,12 +127,6 @@ bool naturalLess(const char* s1, const char* s2) {
   return *s1 == '\0' && *s2 != '\0';
 }
 
-bool directoryEntryLess(const char* lhs, const char* rhs) {
-  const bool leftDir = lhs[strlen(lhs) - 1] == '/';
-  const bool rightDir = rhs[strlen(rhs) - 1] == '/';
-  return leftDir != rightDir ? leftDir : naturalLess(lhs, rhs);
-}
-
 void sortFileList(std::vector<std::string>& strs) {
   std::sort(begin(strs), end(strs), [](const std::string& lhs, const std::string& rhs) {
     if ((lhs.back() == '/') != (rhs.back() == '/')) return lhs.back() == '/';

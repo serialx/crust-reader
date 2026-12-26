@@ -17,7 +17,6 @@ bool naturalLess(const char* lhs, const char* rhs);
 inline bool naturalLess(const std::string& lhs, const std::string& rhs) {
   return naturalLess(lhs.c_str(), rhs.c_str());
 }
-bool directoryEntryLess(const char* lhs, const char* rhs);
 
 void sortFileList(std::vector<std::string>& strs);
 

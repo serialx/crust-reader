@@ -105,7 +105,7 @@ import xp_mode_scene_error # Synchronous scene diagnostic.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
 import XP_VIEWER_PHYSICAL # Inline sleep-image file writes, page size, buffered drawing, mode and gesture facts. No Rust targets.
-import XP_FILES_PHYSICAL # Directory error, rmdir, native sort, gesture and popup widget state, icon and layout facts. No Rust targets.
+import XP_FILES_PHYSICAL # Directory error, rmdir, gesture and popup widget state, icon and layout facts. No Rust targets.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Rust targets.
 import xp_servers_append # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
@@ -975,7 +975,7 @@ import xp_card_incomplete # Synchronous Library HAL or diagnostic leaf. No Rust 
 import xp_card_unchanged # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_card_summary # Synchronous Library HAL or diagnostic leaf. No Rust callback.
 import xp_book_show_hidden # Read the setting for Files and next-label replay. No Rust targets.
-import xp_book_less # Native Files comparator for next-label replay. No Rust targets.
+import xp_book_less # Natural comparison for Files, Viewer and next-label replay. No Rust targets.
 import xp_book_remove_dir # Book cache HAL or synchronous logging. No Rust callback.
 import xp_book_cache_failure # Book cache HAL or synchronous logging. No Rust callback.
 import xp_book_cache_checked # Book cache HAL or synchronous logging. No Rust callback.

@@ -89,8 +89,8 @@ impl<'a> Storage for &'a Card {
     fn show_hidden(&self) -> bool {
         card::show_hidden()
     }
-    fn sort(&self, entries: &mut [storage::Name<'_>]) {
-        unsafe { (XP_FILES_PHYSICAL.sort)(entries.as_mut_ptr().cast(), entries.len()) }
+    fn less(&self, a: &CStr, b: &CStr) -> bool {
+        card::less(a, b)
     }
     fn exists(&self, path: &[u8]) -> bool {
         unsafe { (app().resources.path_exists)(abi::Text::from_bytes(path)) != 0 }

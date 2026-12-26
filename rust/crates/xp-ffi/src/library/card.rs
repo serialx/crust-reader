@@ -57,6 +57,7 @@ unsafe extern "C" {
     safe fn xp_card_remove(path: Name) -> bool;
     safe fn xp_card_mkdir(path: Name) -> bool;
     safe fn xp_card_rename(a: Name, b: Name) -> bool;
+    safe fn xp_book_less(a: Name, b: Name) -> bool;
     safe fn xp_book_show_hidden() -> bool;
     safe fn xp_card_now() -> u32;
     safe fn xp_card_yield();
@@ -82,6 +83,10 @@ impl Drop for Block {
 }
 
 const WORDS: usize = if size_of::<usize>() == 4 { 4 } else { 12 };
+
+pub(crate) fn less(a: &CStr, b: &CStr) -> bool {
+    xp_book_less(a.into(), b.into())
+}
 
 pub(crate) fn show_hidden() -> bool {
     xp_book_show_hidden()

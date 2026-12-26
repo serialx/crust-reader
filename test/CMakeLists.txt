@@ -126,6 +126,7 @@ add_subdirectory(inflate_reader)
 add_subdirectory(zip_file)
 add_subdirectory(fs_helpers)
 add_test(NAME files_card_order COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files1/check.py)
+add_test(NAME files_order_ranges COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/files1/ranges.py)
 add_subdirectory(http_header)
 # The server oracle compiles the production server, which includes the generated
 # web page headers. Generate them into the build tree with the firmware pre-build

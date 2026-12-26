@@ -1,5 +1,4 @@
 #include <QrUtils.h>
-#include "../reader_harden/screenshot/frozen/ScreenshotRows.h"
 #include <xp_ffi.h>
 
 #include <algorithm>
@@ -8,6 +7,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <vector>
+
+#include "../reader_harden/screenshot/frozen/ScreenshotRows.h"
 
 extern "C" size_t asset_allocation_attempts();
 extern "C" size_t asset_platform_live();

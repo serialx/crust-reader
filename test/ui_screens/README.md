@@ -754,6 +754,43 @@ same image, harness and fixtures and writes the same output. See
 [the store](../../scripts/gate.md#the-store) for its key, for the groups that
 it never stores and for repeats, which need `--fresh`.
 
+For a focused unit pair that needs wire and heap marks at each screen,
+use [receipts.py](receipts.py) with Python 3.11 or later, Pillow and pyelftools.
+Set `OLD` and `NEW` to ui_oracle build directories, `EMU` to the emulator
+identity JSON and `GDB` to the debugger or its wrapper. Use new output paths.
+
+```sh
+python3 test/ui_screens/receipts.py parent --build "$OLD" --emulator-identity "$EMU" --gdb "$GDB" \
+  --out "$CAPTURE_DIR/base" --cases x3-o0-d0-files x3-o0-d0-indic-large-font opds/x3-o0-d0-book
+python3 test/ui_screens/receipts.py candidate --build "$NEW" --emulator-identity "$EMU" --gdb "$GDB" \
+  --parent "$CAPTURE_DIR/base" --out "$CAPTURE_DIR/new"
+```
+
+Give exact matrix IDs or live OPDS download IDs. Other lanes still use their own
+runners. The commands acquire an emulator slot per fresh boot. Do not hold one
+outside them. Use `--jobs 2` for two workers or `--slots 4 5` to restrict the pool.
+Keep the same slots and OPDS base `--port` for both commands. The candidate takes
+the full parent list, always boots fresh, and compares pictures, refreshes, panel
+wire records and traced heap. Network heap uses the unit rule of recording the
+first pair. Keep the existing fresh repeats, batch, release and coverage checks.
+
+The parent prints each capture or hit and writes `receipts.json` with entry
+digests, times and file inventory digests. Report the counts and this file.
+Only offline parents can hit. The key covers the four build artifacts, the
+trace-ready BIN, the case and its generated fixture and navigation contract,
+the harness, Python and host architecture, GDB file and emulator identity
+including the actual CLI, QEMU, ROM and both plugins. Keep the harness unchanged
+during the pair. A changed executable with stale identity metadata stops the run.
+A damaged entry is refused and captured again. Each hit verifies all copied files.
+Panel records follow [the reference reader](../panel_reference/reference.py),
+which keeps reset positions and omits their timestamps.
+
+The machine store defaults to `/tmp/crust/keep/receipts`. Each parent trims
+it to 8192 MiB by oldest use, skipping active entries. Set `--store DIR` or
+`--max-mib N` on the parent or on `python3 test/ui_screens/receipts.py gc`.
+Use a separate empty store to measure a fresh parent. Never use a hit as
+another independent reading.
+
 `matrix.py` runs one shard for each machine and polarity, so two by default and four
 with `--machines x3 x4`. `--jobs` allows one to four concurrent emulators. Use `capture.py` directly for a focused run, for example
 `--machines x3 --orientations 0 --dark 0 --groups reader toolbar`. It accepts the

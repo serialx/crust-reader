@@ -341,14 +341,19 @@ for name, row in spec["routes"].items():
             steps.insert(i + 1, reset)
     if font_old in steps and font_old in by_name and steps[steps.index(font_old) - 1] not in by_name:
         # LLVM can inline Owner::ensure into render and keep the generic
-        # loaded::ensure as its own function. render then calls it directly.
+        # loaded::ensure as its own function. Follow render directly or
+        # through the separately emitted page, requiring each linked edge.
         i = steps.index(font_old)
         assert steps[i-1].endswith("as xp_core::page::render::Canvas>::font")
         assert steps[i-2] == "xp_ffi::page_render::direct::paint"
         render = "xp_ffi::page_render::render::<xp_ffi::page_render::direct::Direct>"
-        path = [page_painter(steps, i-3), render, font_old]
+        path = [page_painter(steps, i-3), render]
+        if not any(e["name"] == font_old for e in by_name[render]["calls"]):
+            page = "xp_core::page::render::page::<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct>>"
+            path.append(page)
+        path.append(font_old)
         proof.setdefault("font canvas", {})[name] = [call_edge(a, b) for a, b in zip(path, path[1:])]
-        steps[i-2:i] = [render]
+        steps[i-2:i] = path[1:-1]
     if font_old in steps and font_old not in by_name:
         i = steps.index(font_old)
         caller, callee = steps[i - 1], steps[i + 1]

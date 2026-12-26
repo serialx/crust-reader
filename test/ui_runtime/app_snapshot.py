@@ -7,6 +7,18 @@ ROOT = Path(__file__).resolve().parents[2]
 source = (ROOT / "src/main.cpp").read_text()
 start = source.index("void mappedSnapshot(")
 body = source[start:source.index("\n}", start) + 2]
+# INPUT2 fills the masks before the native tail runs. Feed it a known frame
+# through the host mapper. runtime_input_mapping checks the real Rust sampler.
+mapper = (ROOT / "src/components/RustInputSnapshot.h").read_text()
+body = mapper[mapper.index("template <bool ExplicitHome"):mapper.index("inline XpUiInput rustInputSnapshot(")] + body.replace(
+    "void mappedSnapshot(", "void nativeSnapshot(") + r"""
+void mappedSnapshot(uint8_t physical, uint8_t full, uint8_t consume, uint8_t home, XpAppMappedSnapshot* out) {
+  *out = {};
+  if (full) out->input = rustInputSnapshotImpl<true>(mappedInputManager, static_cast<HomeButtonAction>(home));
+  if (consume) out->suppressed_release = mappedInputManager.consumeSuppressedRelease();
+  nativeSnapshot(physical, full, consume, home, out);
+}
+"""
 manager = (ROOT / "test/ui_runtime/native_oracle/ActivityManager.cpp.txt").read_text()
 facts = manager.split(".facts = ", 1)[1].split(",\n      .with_result", 1)[0]
 ownership = (ROOT / 'test/ui_runtime/native_oracle/OwnedLegacyActivity.h.txt').read_text()
@@ -55,11 +67,11 @@ struct MappedInputManager {
     ++updates;
     mappedSnapshot(0, 0, 0, 1, &eventFrame);
   }
-  bool wasPressed(Button, HomeButtonAction) { ++mappedReads; return injected; }
-  bool wasReleased(Button b, HomeButtonAction) { ++mappedReads; return injected || b == Button::Power; }
-  bool isPressed(Button) { ++mappedReads; return injected; }
-  uint32_t getHeldTime(HomeButtonAction) { return 800; }
-  SwipeDir wasSwipe() { return SwipeDir::Down; }
+  bool wasPressed(Button, HomeButtonAction) const { ++mappedReads; return injected; }
+  bool wasReleased(Button b, HomeButtonAction) const { ++mappedReads; return injected || b == Button::Power; }
+  bool isPressed(Button) const { ++mappedReads; return injected; }
+  uint32_t getHeldTime(HomeButtonAction) const { return 800; }
+  SwipeDir wasSwipe() const { return SwipeDir::Down; }
   bool consumeSuppressedRelease() { ++releases; return false; }
   bool wasHomeGesture(HomeButtonAction) { return true; }
   bool wasLightPanelGesture() { return true; }
@@ -88,7 +100,7 @@ Settings& settingsInstance() { ++settingsLookups; return storedSettings; }
 #define SETTINGS settingsInstance()
 #define FREEINK_DEVICE_PAPERMONO 0
 struct HalPowerManager { static constexpr uint32_t IDLE_POWER_SAVING_MS = 100; };
-struct CrossPointSettings { static bool hasPowerDoubleClick() { return true; } static bool fadingFixSupported() { return true; } };
+struct CrossPointSettings { enum { IGNORE = 0 }; static bool hasPowerDoubleClick() { return true; } static bool fadingFixSupported() { return true; } };
 #define LOG_ERR(...) ((void)0)
 template <typename T, typename... Args>
 std::unique_ptr<T> makeUniqueNoThrow(Args&&... args) {
@@ -182,7 +194,10 @@ int main() {
   std::memset(&driver, 0xa5, sizeof(driver));
   mappedInputManager.update(false);
   mappedSnapshot(1, 0, 0, 1, &driver);
-  assert(updates == 1 && mappedReads == 1 && touchReads == 0 && keyReads == 4 && releases == 0);
+  assert(driver.power_released && !(driver.input.released & XP_UI_POWER));
+  storedSettings.doublePwrBtn.index = CrossPointSettings::IGNORE;
+  mappedSnapshot(1, 0, 0, 1, &driver);
+  assert(updates == 1 && mappedReads == 0 && touchReads == 0 && keyReads == 4 && releases == 0);
   assert(eventFrame.input.now_ms == 100 && eventFrame.input.swipe == XP_UI_SWIPE_DOWN);
   assert(eventFrame.home_key_pressed && eventFrame.home_key_tapped && eventFrame.home_key_long_pressed);
   assert(eventFrame.has_home_key && eventFrame.power_released && eventFrame.cpu_hold);
@@ -197,7 +212,7 @@ int main() {
   XpAppMappedSnapshot legacy;
   std::memset(&legacy, 0xa5, sizeof(legacy));
   mappedSnapshot(0, 0, 1, 1, &legacy);
-  assert(updates == 1 && mappedReads == 1 && touchReads == 0 && keyReads == 4 && releases == 1);
+  assert(updates == 1 && mappedReads == 0 && touchReads == 0 && keyReads == 4 && releases == 1);
   assert(legacy.home_gesture && legacy.light_panel_gesture && legacy.status_bar_tap && legacy.cpu_hold);
   assert(!legacy.input.pressed && !legacy.input.released && !legacy.input.held && !legacy.input.touch_flags);
   assert(!legacy.power_physical && !legacy.power_released && !legacy.power_held && !legacy.home_key_tapped);
@@ -205,7 +220,7 @@ int main() {
   mappedInputManager.injected = true;
   XpAppMappedSnapshot home;
   mappedSnapshot(0, 1, 1, 1, &home);
-  assert(updates == 1 && mappedReads == 46 && touchReads == 1 && keyReads == 4 && releases == 2);
+  assert(updates == 1 && mappedReads == 45 && touchReads == 1 && keyReads == 4 && releases == 2);
   assert(home.input.pressed == 0x7fff && home.input.released == 0x7fff && home.input.held == 0x7fff);
   assert(home.input.now_ms == 100 && home.input.held_ms == 800 && home.input.swipe == XP_UI_SWIPE_DOWN);
   assert(home.input.touch_x == 17 && home.input.touch_y == 23 && home.input.touch_flags == 7);

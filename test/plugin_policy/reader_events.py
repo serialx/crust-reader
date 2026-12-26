@@ -25,7 +25,7 @@ for mode, source in [('native', a.baseline_source), ('mixed', ROOT)]:
            *[str(source/'src/util'/f'{name}.cpp') for name in names],
            str(a.archive), '-o', str(a.build/mode)]
     if source.resolve() == ROOT:
-        cmd.extend([str(HERE/'EventObservers.cpp'), str(HERE/'scan/Refresh.cpp'), str(HERE/'scan/Locations.cpp')])
+        cmd.extend([str(HERE/'scan/Refresh.cpp'), str(HERE/'scan/Locations.cpp')])
     if mode == 'native':
         cmd.append('-DPLUGIN_READER_NATIVE_ONLY')
     subprocess.run(cmd, check=True)

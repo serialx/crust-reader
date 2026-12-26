@@ -5,6 +5,10 @@
 #include <cstdlib>
 
 #include "network/HttpTransfer.h"
+#include "xp_plugin.h"
+
+// The host drain still calls the native diagnostics to record the original event transcript.
+#include "../net_diagnostics/legacy/event.inc"
 
 namespace httptransfer {
 namespace {

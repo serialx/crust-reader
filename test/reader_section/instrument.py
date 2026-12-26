@@ -115,8 +115,9 @@ def main():
     inputs = {repo / 'scripts/gen_i18n.py', *(repo / 'lib/I18n/translations').rglob('*')}
     # The observer enables app-test. Preserve paths outside rust/ for its host modules.
     inputs.update(repo / 'test' / path for path in (
-        'plugin_policy/scan/legacy.rs', 'plugin_policy/scan/store.rs', 'notes/legacy/facade.rs', 'notes/legacy/transfer.rs', 'reader_protection/facade.rs',
-        'sdfont_legacy/load.rs', 'sync_extensions/sleep.rs', 'sync_golden/bridge.rs',
+        'plugin_policy/scan/legacy.rs', 'plugin_policy/scan/store.rs',
+        'notes/legacy/facade.rs', 'notes/legacy/transfer.rs', 'reader_protection/facade.rs',
+        'sdfont_legacy/load.rs', 'settings_store/browser.rs', 'sync_extensions/sleep.rs', 'sync_golden/bridge.rs',
         'sync_golden/legacy/protocol.rs', 'ui_network/usb_effects.rs',
     ))
     # Preserve the generator's source scan, including XP_I18N_STRIP_UNUSED builds.

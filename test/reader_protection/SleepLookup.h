@@ -134,8 +134,18 @@ void reflowable(const std::string& source, const std::string& expected) {
   resources.path_exists = exists;
 }
 
+static void* (*storage)(void*, void**, const void**);
+
+extern "C" void* xp_home_parser(void** owner, const void** services) {
+  assert(storage);
+  return storage(nullptr, owner, services);
+}
+extern "C" void xp_home_release_parser(void* parser) {
+  assert(storage && parser);
+  storage(parser, nullptr, nullptr);
+}
+
 void xtc(const std::string& source) {
-  const auto storage = resources.xtc_storage;
   const auto hash = leaves.native_path_hash;
   static XpXtcOwnerStorage owner;
   static XpXtcLeaves parser;
@@ -162,7 +172,7 @@ void xtc(const std::string& source) {
   image.finish = [](void*) { events.push_back("finish"); };
   static const XpHomeXtcLeaves services{&parser, &image, []() -> bool { std::abort(); }};
   leaves.native_path_hash = [](XpAppText) -> uint64_t { return 42; };
-  resources.xtc_storage = [](void* release, void** out, const void** io) -> void* {
+  storage = [](void* release, void** out, const void** io) -> void* {
     if (release) {
       assert(release == &file && !file.isOpen());
       live = false;
@@ -180,7 +190,7 @@ void xtc(const std::string& source) {
   assert(lookup(source, crop) == Result::Ready);
   assert((events == std::vector<std::string>{"generate", "finish", "release", "paint"}));
   assert(output == "/.crosspoint/xtc_42/cover.bmp");
-  resources.xtc_storage = storage;
+  storage = nullptr;
   leaves.native_path_hash = hash;
 }
 }  // namespace sleep_lookup

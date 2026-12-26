@@ -1,6 +1,6 @@
 # Default X3 native ports. Exact roots; no wildcard ownership or physical permission.
 table EPUB _ZZ17rustEpubResourcesR11GfxRendererR18MappedInputManagerE6leaves XpEpubLeaves rust/crates/xp-ffi/include/xp_epub_session.h # Reader session ports.
-reserved EPUB.child_qr_encode # The reader calls Rust directly. Keep the ABI field null at linked leaf 94.
+reserved EPUB.child_qr_encode # The reader calls Rust directly. Keep the ABI field null at its declared leaf offset.
 table App _ZZ16rustAppResourcesR11GfxRendererR18MappedInputManagerE9resources XpAppResources rust/crates/xp-ffi/include/xp_app.h # Shared application ports.
 # App.popup_facts is a one-way native theme/state read; no font query, painting or Rust callback.
 table WiFi XP_WIFI_PHYSICAL XpWifiPhysical rust/crates/xp-ffi/include/xp_network_owner.h # Wi-Fi owner ports.

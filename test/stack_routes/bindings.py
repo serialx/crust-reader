@@ -160,8 +160,17 @@ def data_for(a, b):
                 for reg, start, stop in (("s1", saved, read), ("s2", saved + 1, i), ("s6", read, i)):
                     assert not any(re.search(rf"\b[a-z.]+\s+{reg},", op) for op in lines[start + 1:stop])
                 shuffle = re.search(r"jal\st0,[0-9a-f]+ <(OUTLINED_FUNCTION_\d+)>$", lines[i - 1])
-                assert shuffle
-                assert [op.split("\t", 2)[-1] for op in body(shuffle[1])] == [
+                if not shuffle:
+                    # An out-of-range outlined call uses AUIPC/JALR with the
+                    # same return register. Check both the target and body.
+                    assert re.search(r"\bauipc\s+t0,0x[0-9a-f]+$", lines[i - 2])
+                    shuffle = re.search(
+                        r"jalr\s+t0,-?\d+\(t0\) # ([0-9a-f]+) <(OUTLINED_FUNCTION_\d+)>$", lines[i - 1])
+                    assert shuffle and shuffle[1] == funcs[shuffle[2]]["address"]
+                    helper = shuffle[2]
+                else:
+                    helper = shuffle[1]
+                assert [op.split("\t", 2)[-1] for op in body(helper)] == [
                     "mv\ta2,a0", "mv\ta3,a1", "mv\ta0,s2", "mv\ta1,a2", "mv\ta2,a3", "jr\tt0",
                 ]
                 sites.append(pc(i))

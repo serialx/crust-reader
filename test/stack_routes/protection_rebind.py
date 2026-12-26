@@ -54,8 +54,16 @@ def rebind_protection(spec, functions, blocks, att, proof, leaves):
             target = chain[last]
             if target in output:
                 # Both callers supply a synchronous sink for the full read.
-                path = deepest(caller, lambda n: prefix in n and "Inflater>::feed" in n and
-                               re.search(r"\b(?:jalr|jr)\s+(?!ra\b)\w+$", blocks[n], re.M))
+                # The compiler may keep the emit closure out of line. Require
+                # a linked path through feed to the actual indirect sink call.
+                emit = f"<{prefix}book::Book>::read::<{prefix}platform::read::{{closure#0}}>::{{closure#0}}"
+                def sink_call(name):
+                    return (name == emit or f"{prefix}stream::Inflater>::feed" in name) and re.search(
+                        r"\b(?:jalr|jr)\s+(?!ra\b)\w+$", blocks[name], re.M)
+                choices = [p for p in paths(caller, sink_call)
+                           if any(f"{prefix}stream::Inflater>::feed" in n for n in p)]
+                assert choices, (caller, target)
+                path = max(choices, key=lambda p: (sum(functions[n]["frame"] for n in p), len(p)))
                 att["edges"].append(dict(caller=path[-1], callee=target, kind="typed callback", via=prefix + "platform::read",
                     source="book_owner/protection/platform.rs: read",
                     mechanism="The protected stream forwards each inflated chunk to the borrowed reader sink."))

@@ -708,6 +708,13 @@ def qualify(spec, functions, blocks, att, work, proof):
             if n.startswith("rustEpubResources(") and ">::assign(char const*, unsigned int)" in chain[i+1]:
                 # The native string assignment now calls _M_replace directly.
                 chain[i+1], = {c["name"] for c in functions[n]["calls"] if ">::_M_replace(" in c["name"] or ">::assign(char const*, unsigned int)" in c["name"]}
+                # Some links inline _M_mutate. Prove the direct allocation
+                # or disposal edge in the replacement before dropping its frame.
+                replace = chain[i+1]
+                if i + 3 < len(chain) and ">::_M_replace(" in replace and ">::_M_mutate(" in chain[i+2]:
+                    targets = {c["name"] for c in functions[replace]["calls"]}
+                    if chain[i+2] not in targets and chain[i+3] in targets:
+                        del chain[i+2]
             if "_M_construct<char const*>" in n and chain[i+1].startswith("std::char_traits<char>::copy("):
                 chain[i+1] = one("std::__cxx11::basic_string<char,", ">::_S_copy(char*, char const*, unsigned int)")
             if n == "xp_ffi::app::clippings::append" and chain[i+1].startswith("rustEpubResources("):

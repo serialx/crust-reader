@@ -49,6 +49,14 @@ def rebind(routes, functions, leaves, attestations, blocks):
         if f"<{boxed}>" in blocks[chain[i - 1]]:
             chain[i:i] = [boxed, f"core::ptr::drop_glue::<{book}ReaderBook>"]
 
+    # Reuse the verified cache destructor suffix for the warm reset.
+    warm = routes["warm-owner-close-physical"]["segments"]
+    if cache in warm and cache in chain:
+        i, j = warm.index(cache) + 1, chain.index(cache) + 1
+        close = f"<{book}File>::close"
+        if chain[j] == close and warm[i] == chain[j + 1]:
+            warm.insert(i, close)
+
     # The retry closure calls CssCache::load. Follow the version read through
     # FileSlot, with the same physical read slot as the metadata route.
     chain = routes["section-css-cache-read"]["segments"]

@@ -1,3 +1,5 @@
+// This fixture uses the test HAL, which excludes the firmware SD and font bindings.
+#![cfg(test)]
 #![feature(optimize_attribute)]
 #![allow(dead_code)]
 #[path = "../../rust/crates/xp-ffi/src/hal/mod.rs"]

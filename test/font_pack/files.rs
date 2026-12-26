@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host observer owns the product plan and keeps the borrowed font and job bitmaps live until the plan drops.
 pub fn counts(
     font: &xp_core::font::raw::FontData,
     jobs: &[(u32, Draw, &[u8])],

@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host bindings borrow the linked font tables and keep the font owner alive through each lookup and draw.
 #![feature(optimize_attribute)]
 // Host bindings only. Instrumentation appends observers to copies of the real modules.
 mod cache;

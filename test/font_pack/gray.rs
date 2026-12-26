@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host replay keeps the aligned plan buffer and borrowed bitmap slices live through each synchronous callback.
 use crate::placement::{Bitmap, PaintKind, Position};
 use std::cell::Cell;
 mod abi {

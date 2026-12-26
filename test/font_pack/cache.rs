@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host observer holds the cache exclusively while borrowing its glyph pixels and clears it after the loan ends.
 pub struct Reader(Box<FontCacheOwner>);
 impl Reader {
     pub fn new() -> Self {

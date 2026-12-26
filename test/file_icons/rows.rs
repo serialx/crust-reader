@@ -15,16 +15,8 @@ extern "C" {
 
 #[repr(C)]
 struct Physical {
-    icon: unsafe extern "C" fn(*const u8, *mut i16) -> u8,
     masks: [*const u8; 5],
     masks32: [*const u8; 5],
-}
-fn physical() -> Physical {
-    Physical {
-        icon: oldLibrary,
-        masks: [ptr::null(); 5],
-        masks32: [ptr::null(); 5],
-    }
 }
 struct Fonts;
 #[derive(Clone, Copy)]
@@ -102,6 +94,7 @@ fn record(
     println!("{screen} {path} {id} {width} {label:?} {value:?} {mask:02x?}");
 }
 fn main() {
+    let legacy = std::env::args().nth(1).as_deref() == Some("legacy");
     for name in [
         "/",
         "folder/book.epub/",
@@ -132,15 +125,20 @@ fn main() {
     ] {
         if let Some(s) = CString::new(name).ok().filter(|s| !s.as_bytes().is_empty()) {
             let view = View(s.as_bytes());
-            let width = Fonts.icon_width(view.0);
-            let id = Fonts.icon(view.0).unwrap()[0];
+            let data = s.as_ptr().cast();
+            let mut width = Fonts.icon_width(view.0);
+            let id = if legacy {
+                // SAFETY: s pins a nonempty terminated name. Width is an immediate output.
+                unsafe { oldFiles(data, &mut width) }
+            } else {
+                Fonts.icon(view.0).unwrap()[0]
+            };
             for icons in [true, false] {
                 let mut buf = [0; 512];
                 let n = view.label(0, icons, &mut buf).unwrap();
                 for show in [true, false] {
                     let ext = view.extension(0, show).unwrap();
                     // SAFETY: s pins the name for both synchronous draw calls.
-                    let data = s.as_ptr().cast();
                     unsafe {
                         record(
                             "Files",
@@ -149,7 +147,11 @@ fn main() {
                             width,
                             &buf[..n],
                             ext,
-                            icon_bits(data, 24),
+                            if legacy {
+                                numbered_icon(id, 24)
+                            } else {
+                                icon_bits(data, 24)
+                            },
                         );
                         record(
                             "Files",
@@ -158,7 +160,11 @@ fn main() {
                             width,
                             &buf[..n],
                             ext,
-                            buffered(Wire { data }),
+                            if legacy {
+                                numbered_icon(id, 24)
+                            } else {
+                                buffered(Wire { data })
+                            },
                         );
                     }
                 }
@@ -179,7 +185,16 @@ fn main() {
             if folded {
                 row.book.title = Text(b"T\0".to_vec());
             }
-            populate(&mut row, folded, false);
+            if legacy {
+                row.icon = 0;
+                row.width = 0;
+                if !folded && !row.book.path.is_empty() {
+                    // SAFETY: path owns the trailing NUL throughout this synchronous read.
+                    row.icon = unsafe { oldLibrary(row.book.path.wire().data, &mut row.width) };
+                }
+            } else {
+                populate(&mut row, folded, false);
+            }
             let entry = row.row(3);
             let screen = if folded { "Folded" } else { "Library" };
             // SAFETY: Text owns terminated names and the icon handle points at one byte in row.

@@ -23,7 +23,6 @@ struct UITheme {
 extern "C" uint8_t oldFiles(const char* name, int16_t* width) { return files(name, width); }
 extern "C" uint8_t oldLibrary(const char* name, int16_t* width) { return library(name, width); }
 struct Physical {
-  uint8_t (*icon)(const char*, int16_t*);
   const uint8_t* small[5];
   const uint8_t* large[5];
 };

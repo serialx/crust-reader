@@ -39,7 +39,7 @@ int main() {
   RenderLock::writer = &ui;
   for (auto name : {"/", "folder/book.epub/", "EPUB", ".epub", "a.EpuB", "b.xtc", "b.XTCH", "c.TXT", "a.Md",
                     "a.markdown", "a.bmp", "d.PNG", "a.JPG", ".jpeg", "a.gif", "é.epub.bak", "x"}) {
-    std::printf("icon %s %d\n", name, int(UITheme::getFileIcon(name)));
+    std::printf("icon %s %d\n", name, int(parentFileIcon(name)));
   }
   for (int psram : {0, 1}) {
     HalMemory::psram = psram;

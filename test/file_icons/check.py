@@ -17,14 +17,6 @@ CORE = ROOT / "rust/crates/xp-core/src"
 SRC = ROOT / "src"
 FILES = SRC / "activities/home/FilesPhysical.cpp"
 LIBRARY = SRC / "activities/library/LibraryPhysical.cpp"
-THEME = SRC / "components/UITheme.cpp"
-
-
-def native():
-    get = definition(THEME.read_text(), "UIIcon UITheme::getFileIcon(")
-    callback = "[](const char* name, int16_t* width)"
-    return "\n".join([get, "constexpr auto files = " + definition(FILES.read_text(), callback) + ";",
-                      "constexpr auto library = " + definition(LIBRARY.read_text(), callback) + ";", ""])
 
 
 def assets(work, choice):
@@ -41,7 +33,7 @@ def assets(work, choice):
         "auto buffered(const uint8_t* text) { return " + buffered + "; }",
     ]))
     (work / "Icon.h").write_text("namespace freeink { struct Icon { int w,h,baseline; const uint8_t* bits; }; }")
-    (work / "physical.inc").write_text('extern "C" const Physical XP_FILES_PHYSICAL = {oldFiles, ' +
+    (work / "physical.inc").write_text('extern "C" const Physical XP_FILES_PHYSICAL = {' +
                                        ",".join(masks) + "};")
     (work / "choice.inc").write_text(choice)
     subprocess.run([os.getenv("CXX", "c++"), "-std=c++20", "-I", work, "-I", SRC / "components/icons",
@@ -55,7 +47,15 @@ def row_code():
     text = (CORE / "text.rs").read_text()
     utf8 = (CORE / "utf8.rs").read_text()
     block = definition(library, "if !folded {")
+    app = (APP / "mod.rs").read_text()
+    home = (APP / "home_books.rs").read_text()
+    residual = (CORE / "book/residual.rs").read_text()
     return "\n".join([
+        "use crate as application;",
+        "mod abi {pub type BookKind = u8; pub const BOOK_REFLOWABLE: u8 = 0; pub const BOOK_XTC: u8 = 1;}",
+        "mod home_books { use crate::abi;", definition(home, "pub fn book_kind("), "}",
+        "mod xp_core { pub mod book { pub mod residual {", definition(residual, "pub fn extension("), "}}}",
+        definition(app, "fn image_path("), definition(app, "fn file_icon("),
         "mod utf8 {", *(definition(utf8, "pub fn " + name + "(") for name in ("next", "encode", "compose_in_place")),
         "}", "mod text {", definition(text, "pub fn combining("), definition(text, "pub fn compose_pair("),
         re.search(r"static COMPOSE:.*?\n\];", text, re.S)[0], "}",
@@ -65,7 +65,8 @@ def row_code():
         definition(paint, "unsafe fn icon_bits("), definition(paint, "unsafe fn numbered_icon("),
         definition(paint, "fn bytes("),
         "unsafe fn buffered(label: Wire) -> *const u8 {",
-        paint[paint.index("let id = (XP_FILES_PHYSICAL.icon)(label.data"):paint.index("icons::file(bits,")],
+        "let bytes = CStr::from_ptr(label.data.cast()).to_bytes();",
+        paint[paint.index("let id = application::file_icon(bytes)"):paint.index("icons::file(bits,")],
         "bits } else { ptr::null() } }",
         "impl Entry {", definition(library, "pub fn row("), definition(library, "pub fn text("), "}",
         "fn populate(row: &mut Entry, folded: bool, by_author: bool) {",
@@ -80,7 +81,11 @@ def trace(work, code):
     subprocess.run(["rustc", "--edition=2021", str(HERE / "rows.rs"), "-C", f"link-arg={work}/masks.o",
                     "-C", "link-arg=-lc++" if sys.platform == "darwin" else "link-arg=-lstdc++", "-o", binary],
                    env=dict(os.environ, OUT_DIR=str(work)), check=True)
-    records = subprocess.check_output([binary])
+    return binary
+
+
+def hashes(binary, *args):
+    records = subprocess.check_output([binary, *args])
     lines = []
     for kind in ("Files", "Library", "Folded"):
         for path in ("retained", "buffered"):
@@ -94,28 +99,25 @@ def trace(work, code):
 
 def verify(work):
     golden = (HERE / "parent.txt").read_text().splitlines()
-    choice = native()
-    assert choice == (HERE / "legacy.inc").read_text()
+    assets(work, (HERE / "legacy.inc").read_text())
     code = row_code()
-    assets(work, choice)
-    assert trace(work, code) == golden
+    binary = trace(work, code)
+    assert hashes(binary, "legacy") == hashes(binary) == golden
     print(*golden, sep="\n")
-    for label, before, after in [
-        ("kind", "return Image;", "return Text;"),
-        ("width", "->w : 0", "->w + 1 : 0"),
-        ("EPUB", "return Book;", "return FsHelpers::hasEpubExtension(filename) ? Text : Book;"),
+    width = definition(code, "fn icon_width(")
+    for label, before, after, groups in [
+        ("kind", "image_path(name) => 3", "image_path(name) => 2", 4),
+        ("width", width, width.replace("24", "25"), 2),
+        ("EPUB", '!extension(name, b".epub")', '!extension(name, b".bogus")', 4),
+        ("folded", "row.width = 0;", "row.width = if folded { 32 } else { 0 };", 2),
+        ("label", "out[0] = b'[';", "out[0] = b']';", 2),
+        ("mask", "usize::from(id.wrapping_sub(1))", "usize::from(if id == 0 { 255 } else { id % 5 })", 2),
     ]:
-        assert before in choice
-        assets(work, choice.replace(before, after))
-        failed = [a.split()[:2] for a, b in zip(golden, trace(work, code)) if a != b]
-        assert len(failed) == (2 if label == "width" else 4), failed
-        print("caught", label, failed)
-    assets(work, choice)
-    for before, after in [("row.width = 0;", "row.width = if folded { 32 } else { 0 };"), ("out[0] = b'[';", "out[0] = b']';")]:
         assert before in code
-        faults = trace(work, code.replace(before, after))
-        assert sum(a != b for a, b in zip(golden, faults)) == 2
-        print("caught", after)
+        faults = hashes(trace(work, code.replace(before, after)))
+        failed = [a.split()[:2] for a, b in zip(golden, faults) if a != b]
+        assert len(failed) == groups, failed
+        print("caught", label, failed)
 
 
 if __name__ == "__main__":

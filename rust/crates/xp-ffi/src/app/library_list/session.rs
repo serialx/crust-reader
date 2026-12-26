@@ -40,7 +40,6 @@ struct Physical {
     show: unsafe extern "C" fn(*mut c_void, *const u8, *const u8, *const *const u8, i32, *mut i32),
     layout: unsafe extern "C" fn(*mut Layout),
     position: unsafe extern "C" fn(*mut u8, *const u8, i32, i32),
-    icon: unsafe extern "C" fn(*const u8, *mut i16) -> u8,
     page: unsafe extern "C" fn(u16, *const u8),
     summary: unsafe extern "C" fn(*const Stats, bool),
     #[cfg(not(feature = "band-only"))]
@@ -51,6 +50,13 @@ struct Physical {
         *mut paint::HeaderHits,
     ),
 }
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(mem::offset_of!(Physical, page) == 8 * word);
+    assert!(mem::offset_of!(Physical, summary) == 9 * word);
+    #[cfg(not(feature = "band-only"))]
+    assert!(mem::offset_of!(Physical, draw) == 10 * word);
+};
 extern "C" {
     static XP_LIBRARY_PHYSICAL: Physical;
 }

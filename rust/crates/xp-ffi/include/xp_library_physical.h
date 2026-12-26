@@ -23,11 +23,15 @@ struct XpLibraryPhysical {
   void (*show)(OptionPopup*, const char*, const char*, const char* const*, int, int*);
   void (*layout)(XpUiLibraryLayout*);
   void (*position)(char*, const char*, int, int);
-  uint8_t (*icon)(const char*, int16_t*);
   void (*page)(uint16_t, const char*);
   void (*summary)(const XpLibraryStats*, bool);
 #if !FREEINK_BAND_ONLY
   void (*draw)(const XpUiCommand*, XpUiRect, const char*, XpLibraryHeader*);
 #endif
 };
+static_assert(offsetof(XpLibraryPhysical, page) == 8 * sizeof(uintptr_t));
+static_assert(offsetof(XpLibraryPhysical, summary) == 9 * sizeof(uintptr_t));
+#if !FREEINK_BAND_ONLY
+static_assert(offsetof(XpLibraryPhysical, draw) == 10 * sizeof(uintptr_t));
+#endif
 extern "C" const XpLibraryPhysical XP_LIBRARY_PHYSICAL;

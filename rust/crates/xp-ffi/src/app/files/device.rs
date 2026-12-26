@@ -36,7 +36,6 @@ pub(in crate::app) struct Physical {
     pub(in crate::app) gesture: unsafe extern "C" fn() -> Gesture,
     layout: unsafe extern "C" fn(*mut Layout, *mut bool, *mut bool),
     pub(in crate::app) map: unsafe extern "C" fn(*mut *const u8),
-    icon: unsafe extern "C" fn(*const u8, *mut i16) -> u8,
     #[cfg(any(
         not(feature = "band-only"),
         all(feature = "display-uc8253", target_os = "none")
@@ -45,6 +44,17 @@ pub(in crate::app) struct Physical {
     #[cfg(all(feature = "display-uc8253", target_os = "none"))]
     masks32: [*const u8; 5],
 }
+const _: () = {
+    let word = size_of::<usize>();
+    assert!(mem::offset_of!(Physical, map) == 7 * word);
+    #[cfg(any(
+        not(feature = "band-only"),
+        all(feature = "display-uc8253", target_os = "none")
+    ))]
+    assert!(mem::offset_of!(Physical, masks) == 8 * word);
+    #[cfg(all(feature = "display-uc8253", target_os = "none"))]
+    assert!(mem::offset_of!(Physical, masks32) == 13 * word);
+};
 // SAFETY: Loop-task only. The physical probes retain neither coordinate.
 pub(in crate::app) unsafe fn gesture(app: &App, books: bool, ready: bool) -> Gesture {
     let home = application::home_action();

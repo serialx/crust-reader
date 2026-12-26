@@ -355,8 +355,11 @@ impl Shelf {
             if !folded {
                 row.subtitle = !by_author && !row.book.author.is_empty();
                 if !row.book.path.is_empty() {
-                    row.icon =
-                        unsafe { (physical().icon)(row.book.path.wire().data, &mut row.width) };
+                    // A damaged index can carry a NUL before the end of the stored path.
+                    let path = row.book.path.bytes();
+                    let name = path.split(|&b| b == 0).next().unwrap_or_default();
+                    row.icon = application::file_icon(name);
+                    row.width = 32;
                 }
             }
             mem::swap(&mut name, &mut row.book.path);

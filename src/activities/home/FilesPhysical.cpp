@@ -3,6 +3,7 @@
 
 #include "CrossPointSettings.h"
 #include "components/OptionPopup.h"
+#include "components/icons/listIcons.h"
 #include "fontIds.h"
 #include "util/BookCacheUtils.h"
 
@@ -41,17 +42,6 @@ const XpFilesPhysical XP_FILES_PHYSICAL{
       labels[1] = mapped.btn2;
       labels[2] = mapped.btn3;
       labels[3] = mapped.btn4;
-    },
-    [](const char* name, int16_t* width) {
-      const auto icon = UITheme::getFileIcon(name);
-      // getFileIcon selects one of the five 24px list assets. Avoid
-      // constructing a BitmapRef for the other list icon families here.
-      static_assert(UIIcon::Folder == 1 && UIIcon::Text == 2 && UIIcon::Image == 3 && UIIcon::Book == 4 &&
-                    UIIcon::File == 5);
-      static const freeink::Icon* const files[]{&icon_folder_24, &icon_file_text_24, &icon_image_24, &icon_book_24,
-                                                &icon_file_24};
-      if (width) *width = icon >= UIIcon::Folder && icon <= UIIcon::File ? files[icon - UIIcon::Folder]->w : 0;
-      return static_cast<uint8_t>(icon);
     },
 #if !FREEINK_BAND_ONLY || FREEINK_DEVICE_X3
     {icon_folder_24_bits, icon_file_text_24_bits, icon_image_24_bits, icon_book_24_bits, icon_file_24_bits},

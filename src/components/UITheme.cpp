@@ -1,7 +1,6 @@
 #include "UITheme.h"
 
 #include <BoardConfig.h>
-#include <FsHelpers.h>
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
 #include <HalMemory.h>
@@ -140,22 +139,6 @@ std::string UITheme::getCoverThumbPath(std::string coverBmpPath, int coverHeight
     coverBmpPath.replace(pos, 8, std::to_string(coverHeight));
   }
   return coverBmpPath;
-}
-
-UIIcon UITheme::getFileIcon(std::string_view filename) {
-  if (filename.back() == '/') {
-    return Folder;
-  }
-  if (FsHelpers::hasEpubExtension(filename) || FsHelpers::hasXtcExtension(filename)) {
-    return Book;
-  }
-  if (FsHelpers::hasTxtExtension(filename) || FsHelpers::hasMarkdownExtension(filename)) {
-    return Text;
-  }
-  if (FsHelpers::hasImageExtension(filename)) {
-    return Image;
-  }
-  return File;
 }
 
 int UITheme::getStatusBarHeight() {

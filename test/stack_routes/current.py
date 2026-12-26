@@ -879,7 +879,10 @@ def qualify(spec, functions, blocks, att, work, proof):
     def library_binding(caller, callee, source):
         if not callee.startswith("XP_LIBRARY_PHYSICAL::{lambda("):
             return bind(caller, callee, source)
-        slots = {"layout": 6, "summary": 10}
+        header = Path(__file__).resolve().parents[2] / "rust/crates/xp-ffi/include/xp_library_physical.h"
+        table = header.read_text().split("struct XpLibraryPhysical {", 1)[1].split("};", 1)[0]
+        fields = re.findall(r"^  \w+ \(\*(\w+)\)", table, re.M)
+        slots = {key: fields.index(key) for key in ("layout", "summary")}
         dispatch = json.loads((Path(__file__).parent / "data/dispatch.json").read_text())
         anchor = dispatch[caller]
         field = anchor["source"].rsplit(".", 1)[1]

@@ -179,11 +179,6 @@ const XpLibraryPhysical XP_LIBRARY_PHYSICAL{
       layout.corner = bottomCornerClearance();
     },
     [](char* out, const char* format, int selected, int count) { snprintf(out, 32, format, selected, count); },
-    [](const char* name, int16_t* width) {
-      const auto icon = UITheme::getFileIcon(name);
-      *width = listIconFor(icon, 32).width;
-      return static_cast<uint8_t>(icon);
-    },
     []([[maybe_unused]] uint16_t first, [[maybe_unused]] const char* title) {
       LOG_DBG("LIB", "page first=%d title=%s", first, title);
     },
@@ -228,6 +223,9 @@ const XpLibraryPhysical XP_LIBRARY_PHYSICAL{
             target.triangle({static_cast<int16_t>(r.x + 3), r.y}, {r.x, static_cast<int16_t>(r.y + 6)},
                             {static_cast<int16_t>(r.x + 6), static_cast<int16_t>(r.y + 6)}, ink);
         } else {
+          // Buffered Library rows borrow the same one-based file icon ID as retained rows.
+          static_assert(UIIcon::Folder == 1 && UIIcon::Text == 2 && UIIcon::Image == 3 && UIIcon::Book == 4 &&
+                        UIIcon::File == 5);
           const auto icon = h == XP_UI_READER_DELETE_ICON ? fui::bitmapFromIcon(icon_trash_2_24)
                                                           : listIconFor(static_cast<UIIcon>(*text), 32);
           target.bitmap({r.x, r.y, r.w, r.h}, icon, fui::BitmapMode::Contain, ink);

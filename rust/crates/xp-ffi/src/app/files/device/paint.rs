@@ -83,8 +83,7 @@ impl Chrome for Fonts<'_> {
         labels.map(bytes)
     }
     fn icon(&self, name: &[u8]) -> Option<&[u8]> {
-        let id = unsafe { (XP_FILES_PHYSICAL.icon)(name.as_ptr(), ptr::null_mut()) };
-        // UITheme::getFileIcon returns Folder through File.
+        let id = application::file_icon(name);
         [0u8, 1, 2, 3, 4, 5]
             .get(id as usize)
             .map(core::slice::from_ref)
@@ -163,10 +162,8 @@ impl Metrics for Fonts<'_> {
     fn chrome(&self) -> &dyn Chrome {
         self
     }
-    fn icon_width(&self, name: &[u8]) -> i16 {
-        let mut width = 0;
-        unsafe { (XP_FILES_PHYSICAL.icon)(name.as_ptr(), &mut width) };
-        width
+    fn icon_width(&self, _: &[u8]) -> i16 {
+        24
     }
     fn width(&mut self, v: View<'_>, h: u32, f: i32, b: u8) -> Result<i32, Error> {
         Ok(unsafe {
@@ -365,7 +362,10 @@ impl Target<'_> {
 /// The 24-pixel icon of a file name.
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
 pub(in crate::app) unsafe fn icon_bits(name: *const u8, size: u16) -> *const u8 {
-    numbered_icon((XP_FILES_PHYSICAL.icon)(name, ptr::null_mut()), size)
+    numbered_icon(
+        application::file_icon(CStr::from_ptr(name.cast()).to_bytes()),
+        size,
+    )
 }
 /// Folder, text, image, book and file, or null for another number.
 #[cfg(all(feature = "display-uc8253", target_os = "none"))]
@@ -649,11 +649,12 @@ unsafe extern "C" fn draw(
             if label.is_null() {
                 return;
             }
-            let label = abi::Text::from_bytes(CStr::from_ptr(label.cast()).to_bytes());
+            let bytes = CStr::from_ptr(label.cast()).to_bytes();
+            let label = abi::Text::from_bytes(bytes);
             if matches!(h, HEADER_PICKER | HEADER_ROOT | HEADER_FOLDER) {
                 header::reader(c.rect, label, true)
             } else if c.kind == xp_ui::scene::Kind::Bitmap as u8 {
-                let id = (XP_FILES_PHYSICAL.icon)(label.data, ptr::null_mut());
+                let id = application::file_icon(bytes);
                 if let Some(&bits) = XP_FILES_PHYSICAL.masks.get(id.wrapping_sub(1) as usize) {
                     icons::file(bits, c.rect, clip, c.paint)
                 }

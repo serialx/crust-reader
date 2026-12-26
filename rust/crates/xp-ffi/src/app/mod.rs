@@ -1179,6 +1179,22 @@ impl App {
     }
 }
 
+/// One-based order of the native 24 and 32 pixel row masks. Opening a
+/// reflowable book groups EPUB with text, but their list icons differ.
+fn file_icon(name: &[u8]) -> u8 {
+    use xp_core::book::residual::extension;
+
+    if name.ends_with(b"/") {
+        return 1;
+    }
+    match home_books::book_kind(name) {
+        Some(abi::BOOK_REFLOWABLE) if !extension(name, b".epub") => 2,
+        Some(_) => 4,
+        None if image_path(name) => 3,
+        None => 5,
+    }
+}
+
 fn image_path(path: &[u8]) -> bool {
     [b".bmp".as_slice(), b".png", b".jpg", b".jpeg"]
         .iter()

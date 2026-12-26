@@ -1235,6 +1235,18 @@ for name, row in spec["routes"].items():
 # Extracted helpers retain the caller's stack frame while walking the same leaves.
 session = "<xp_ffi::app::epub::EpubSession>::"
 toolbar = "<xp_ffi::app::epub::children::owned::Toolbar>::"
+# The JPEG draw callback now borrows its typed pipeline directly. Only
+# retire the placement wrapper when the linked row call proves the edge.
+if "xp_image_row" not in by_name:
+    for label, route in spec["routes"].items():
+        steps = route["segments"]
+        if "xp_image_row" not in steps:
+            continue
+        i = steps.index("xp_image_row")
+        assert steps[i - 1] == "xp_page_image_jpeg_row"
+        assert steps[i + 1].startswith("<xp_core::image::Pipeline>::row::")
+        proof.setdefault("typed JPEG rows", {})[label] = instruction_edge(steps[i - 1], steps[i + 1])
+        del steps[i]
 image_decode = "xp_ffi::page_render::images::decode::"
 bitmap_codecs = {"xp_png_render", "xp_gif_frame"}
 bus_type = "::<&xp_ffi::display::DisplayBus>"

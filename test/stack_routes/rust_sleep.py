@@ -71,16 +71,33 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
     resources = "rustAppResources(GfxRenderer&, MappedInputManager&)::resources"
     bind(exists, ptr(resources, 48), "XpAppResources.path_exists", 48)
 
-    # Several native files have identically named private read thunks. Only
-    # the PNG instance tails to the decoder's readFile implementation.
-    read = one("(anonymous namespace)::readFile(void*, unsigned long, unsigned char*, unsigned int)")
+    # Two private read callbacks have the same name. When readFile folds
+    # into the overlay callback, resolve XpPngServices.read at offset four
+    # from the install site and charge that callback's complete frame.
+    read = "(anonymous namespace)::readFile(void*, unsigned long, unsigned char*, unsigned int)"
     name = "(anonymous namespace)::read(void*, unsigned long, unsigned char*, unsigned int)"
     thunk = "PNG Context input callback from PngToFramebufferConverter.cpp"
-    block = png_read_thunk(body[name], read)
+    if read in f:
+        block = png_read_thunk(body[name], read)
+    else:
+        install = body[one("PngToFramebufferConverter::lendOverlay(")]
+        address, = re.findall(
+            r"\baddi\s+(?P<reg>\w+),[^\n]+ # ([0-9a-f]{8}) <" + re.escape(name)
+            + r">\n[^\n]+\bsw\s+(?P=reg),4\(\w+\)", install)
+        blocks = re.split(r"(?=[0-9a-f]{8} <\(anonymous namespace\)::read\(void\*)", body[name])
+        block, = [b for b in blocks if b.startswith(address[1] + " <")]
     record, = [r for line in (work / "resolved-calls.jsonl").open()
                if (r := json.loads(line))["address"] == block.split()[0]]
-    assert record["name"] == name and record["frame"] == 0
-    f[thunk], g[thunk], body[thunk] = record, {read}, block
+    assert record["name"] == name
+    if read in f:
+        assert record["frame"] == 0
+        targets = {read}
+    else:
+        assert all(call.get("target") for call in record["calls"])
+        targets = {call["name"] for call in record["calls"]}
+        assert targets == {"HalFile::position() const", "HalFile::seek(unsigned int)",
+                           "HalFile::read(void*, unsigned int)"}, targets
+    f[thunk], g[thunk], body[thunk] = record, targets, block
     for caller in ["xp_core::png::info::<xp_ffi::png::Services>", "<xp_core::png::Decoder>::input::<xp_ffi::png::Services>"]:
         bind(caller, thunk, "PngToFramebufferConverter::lendOverlay installs XpPngServices.read", 4)
 

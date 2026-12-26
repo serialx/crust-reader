@@ -21,6 +21,7 @@ struct Tls {
 Tls& tls(void* p) { return *static_cast<Tls*>(p); }
 
 #ifdef NETD
+extern "C" int32_t xp_web_heap() { return ESP.getFreeHeap(); }
 extern "C" void run_case(uint32_t, uint32_t, const char*, const char*, size_t, size_t, size_t, void*);
 #else
 using XpPluginSubscriber = struct Subscriber {

@@ -1,6 +1,7 @@
 """Freeze the J5D diagnostic stream without retaining any input or log line."""
 import argparse
 import hashlib
+import re
 from pathlib import Path
 import subprocess
 import tempfile
@@ -35,6 +36,51 @@ def transcript(work, level, fault):
     return subprocess.check_output([binary]).replace(b'server=(nil)', b'server=0x0')
 
 
+def shipping(work, level, fault):
+    ffi = ROOT / 'rust/crates/xp-ffi/src'
+    modules = {}
+    functions = []
+    for name, src, module, ty in [
+        ('lifecycle', 'web/lifecycle', 'web::lifecycle', 'Log'),
+        ('file', 'web', 'web', 'Event'),
+        ('upload', 'web', 'web', 'TransferEvent'),
+        ('config', 'web/config', 'web::config', 'Event'),
+        ('fetch', 'web/fetch', 'web::fetch', 'Diagnostic'),
+        ('job', 'web/jobs', 'web::jobs', 'Event'),
+        ('font', 'web/fonts', 'web::fonts', 'Event'),
+        ('http', 'http_transfer/abi', 'http_transfer::abi', 'Diagnostic'),
+        ('wifi', '../../xp-ui/src/network/wifi_physical', 'network::wifi_physical', 'Diagnostic'),
+    ]:
+        text = (ffi / (src + '.rs')).read_text()
+        body = re.search(r'enum ' + ty + r' \{.*?\n\}', text, re.S)[0]
+        first, _, second = module.partition('::')
+        chunk = 'pub ' + body
+        if second:
+            chunk = 'pub mod ' + second + '{' + chunk + '}'
+        modules[first] = modules.get(first, '') + chunk
+        variants = re.findall(r'^    (\w+)', body, re.M)
+        path = module + '::' + ty
+        functions.append(f'fn {name}_event(i:u32)->{path}{{' + ''.join(
+            f'if i=={path}::{v} as u32 {{return {path}::{v};}}' for v in variants) + 'panic!()}')
+    (work / 'events.rs').write_text(''.join('pub mod ' + k + '{' + v + '}' for k, v in modules.items())
+                                    + ''.join(functions))
+    source = (ffi / 'net_log.rs').read_text()
+    if fault:
+        source = source.replace('line!(ERR, c"WEB", "Out of memory")',
+                                'line!(DBG, c"WEB", "Out of memory")')
+    (work / 'net_log.rs').write_text(source)
+    (work / 'probe.rs').write_bytes((HERE / 'probe.rs').read_bytes())
+    archive = work / 'probe.a'
+    cfg = 'off' if level < 0 else str(level)
+    subprocess.run(['rustc', '--edition=2021', '--crate-type=staticlib', '-Cpanic=abort',
+                    '--cfg', f'xp_log_level="{cfg}"', work / 'probe.rs', '-o', archive], check=True)
+    flags = [] if level < 0 else ['-DENABLE_SERIAL_LOG', f'-DLOG_LEVEL={level}']
+    binary = work / 'shipping'
+    subprocess.run(['c++', *FLAGS, *flags, '-DNETD', HERE / 'probe.cpp',
+                    ROOT / 'src/network/NetLog.cpp', archive, '-o', binary], check=True)
+    return subprocess.check_output([binary]).replace(b'server=(nil)', b'server=0x0')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--fault', action='store_true')
@@ -42,9 +88,16 @@ def main():
     with tempfile.TemporaryDirectory() as path:
         work = Path(path)
         for level in (-1, 0, 1, 2):
-            output = transcript(work, level, args.fault)
+            output = transcript(work, level, False)
             if hashlib.sha256(output).hexdigest() != EXPECTED[level]:
                 raise SystemExit(f'diagnostic stream differs at level {level}')
+            # Two dead C cases have no Rust producer. The pinned J5D digest still covers them.
+            output = re.sub(rb'(\[\d+ (?:3 2|7 14)\])[^[]*', rb'\1', output)
+            actual = shipping(work, level, args.fault)
+            if actual != output:
+                index = next((i for i, (a, b) in enumerate(zip(actual, output)) if a != b),
+                             min(len(actual), len(output)))
+                raise SystemExit(f'Rust differs at level {level}, byte {index}')
             print(f'level {level} matches J5D')
 
 

@@ -141,8 +141,26 @@ pub enum Diagnostic {
     GuardEnterFailed,
     GuardRestoreFailed,
 }
+impl Diagnostics {
+    pub(super) unsafe fn report(
+        &self,
+        kind: Diagnostic,
+        url: Bytes,
+        destination: Bytes,
+        a: usize,
+        b: usize,
+    ) {
+        #[cfg(target_os = "none")]
+        crate::net_log::http(kind, url.data, destination.data, a, b);
+        #[cfg(not(target_os = "none"))]
+        (self.emit)(kind, url, destination, a, b);
+    }
+}
 #[repr(C)]
 pub struct Diagnostics {
+    #[cfg(target_os = "none")]
+    reserved: u8,
+    #[cfg(not(target_os = "none"))]
     pub emit: unsafe extern "C" fn(Diagnostic, Bytes, Bytes, usize, usize),
 }
 #[repr(C)]

@@ -882,6 +882,8 @@ def qualify(spec, functions, blocks, att, work, proof):
     rebind_plugin_catalog(spec["routes"], one, bind, proof, functions, work)
 
     updates_rebind.http(spec["routes"], bind, proof)
+    import network_diagnostic
+    network_diagnostic.rebind(spec["routes"], functions, blocks, proof)
 
     # More is a Session input now. Page::description is inlined into
     # Child::input, which calls the same Definition payload entry directly.

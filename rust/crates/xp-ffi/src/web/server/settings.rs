@@ -16,6 +16,7 @@ use settings_rows::Rows;
 use xp_ui::settings::table::record::at;
 
 unsafe extern "C" {
+    #[cfg(not(target_os = "none"))]
     fn xp_web_config_log(p: *mut c_void, event: u32, n: usize, s: Span);
 }
 unsafe fn rows<'a>(p: *mut c_void) -> &'a mut Rows {
@@ -158,6 +159,7 @@ impl Context<'_> {
             put_opds: put,
             remove_opds: remove,
             page: device::asset(Page::Settings),
+            #[cfg(not(target_os = "none"))]
             diagnostic: xp_web_config_log,
         };
         config::xp_web_config(self.ptr(), &config, route);

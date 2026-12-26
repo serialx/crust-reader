@@ -1978,7 +1978,7 @@
     ]
   },
   "<xp_ffi::app::catalog::opds::Opds>::passphrase_entered": {
-    "source": "rust/crates/xp-ffi/src/app/catalog/opds/acquire.rs:383",
+    "source": "rust/crates/xp-ffi/src/app/catalog/opds/acquire.rs:377",
     "targets": [
       "XP_OPDS_BROWSER::{lambda(unsigned char const*, unsigned int, unsigned char*)#1}::_FUN(unsigned char const, unsigned int, unsigned char const*)"
     ]

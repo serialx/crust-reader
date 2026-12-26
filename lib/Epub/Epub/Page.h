@@ -291,6 +291,7 @@ class Page {
 static_assert(sizeof(Page) == 40);
 #endif
 
+#ifndef ARDUINO
 // Reusable bounded wire buffer. Each finished Page owns one independent allocation.
 class LinePageBuilder {
   std::unique_ptr<uint8_t[]> bytes;
@@ -308,3 +309,4 @@ class LinePageBuilder {
   bool addLine(const XpParaLine& line, int16_t x, int16_t y);
   std::unique_ptr<Page> finish();
 };
+#endif

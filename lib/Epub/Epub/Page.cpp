@@ -1,5 +1,18 @@
 #include "Page.h"
 
+Page::~Page() {
+  switch (ownership) {
+    case Ownership::Native:
+    case Ownership::Borrowed:
+      break;
+    case Ownership::Transferred:
+      storage.transferred.destroy(storage.transferred.owner);
+      break;
+  }
+}
+
+// Firmware retains dictionary page handles. Only host oracles build or decode native pages.
+#ifndef ARDUINO
 #include <GfxRenderer.h>
 #include <Logging.h>
 #include <Memory.h>
@@ -90,17 +103,6 @@ Page::Page(Borrowed, const uint8_t* bytes, const size_t size, const uint32_t vis
   visibleTextOffset = visibleOffset;
 }
 
-Page::~Page() {
-  switch (ownership) {
-    case Ownership::Native:
-    case Ownership::Borrowed:
-      break;
-    case Ownership::Transferred:
-      storage.transferred.destroy(storage.transferred.owner);
-      break;
-  }
-}
-
 void Page::adopt(void* owner, void (*destroy)(void*)) {
   assert(ownership == Ownership::Borrowed && owner && destroy);
   storage.transferred = {owner, destroy};
@@ -186,7 +188,6 @@ bool Page::resolveViews() {
   return true;
 }
 
-#ifndef ARDUINO
 std::unique_ptr<Page> Page::load(HalFile& file, const size_t bytes, const uint32_t visibleOffset) {
   const size_t start = file.position();
   if (bytes < 6 || start > file.size() || bytes > file.size() - start) return nullptr;
@@ -218,7 +219,6 @@ std::unique_ptr<Page> Page::load(HalFile& file, const size_t bytes, const uint32
   return page;
 }
 
-#endif
 std::unique_ptr<Page> Page::fromBytes(const uint8_t* bytes, const size_t size, const uint32_t visibleOffset) {
   XpPageInfo info{};
   XpPageDiagnostic detail{};
@@ -237,7 +237,6 @@ std::unique_ptr<Page> Page::fromBytes(const uint8_t* bytes, const size_t size, c
   return page;
 }
 
-#ifndef ARDUINO
 void Page::footnote(const uint16_t index, FootnoteEntry& out) const {
 #ifdef XP_PAGE_CODEC_TEST
   if (!arena) {
@@ -410,7 +409,6 @@ std::string_view PageElementView::dropCapText() const {
   return {reinterpret_cast<const char*>(e.first.data), e.first.len};
 }
 
-#endif
 size_t LinePageBuilder::capacityForLines(const size_t lines, const size_t words, const size_t textBytes,
                                          const bool focus, const bool fonts, const size_t rubyBytes) {
   return xp_page_line_capacity(lines, words, textBytes, focus, fonts, rubyBytes);
@@ -439,3 +437,4 @@ std::unique_ptr<Page> LinePageBuilder::finish() {
   if (!valid || xp_page_builder_finish(&state, &size)) return nullptr;
   return Page::fromBytes(bytes.get(), size);
 }
+#endif

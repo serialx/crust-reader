@@ -67,9 +67,11 @@ for name, expected in {
     assert hashlib.sha256(content).hexdigest() == expected
     (work / name).write_bytes(content)
 source = work / "routes-candidate.json"
+leaf_header = DATA / "leaf-offsets.h"
+qr_index, = re.findall(r"^" + cfg.raw("linked.leaf_macro") + r"\(child_qr_encode, (\d+)\);", leaf_header.read_text(), re.M)
 cfg.data["linked"].update(
-    leaf_header=str(DATA / "leaf-offsets.h"),
-    reserved_fields={94: "child_qr_encode"},
+    leaf_header=str(leaf_header),
+    reserved_fields={int(qr_index): "child_qr_encode"},
     routes_source={"default": str(source)},
     attestations_source={"default": str(work / "attestations-candidate.json")},
 )

@@ -756,8 +756,8 @@ const XpAppRuntime& appRuntime() {
       .console_service = serviceConsole,
 #endif
       .screenshot_source =
-          [](const XpAppScreenshot* info, bool bands, void* context, XpScreenshotCapture capture) {
-            ScreenshotUtil::withSource(renderer, *info, bands, context, capture);
+          [](const char* filename, bool bands, void* context, XpScreenshotCapture capture) {
+            ScreenshotUtil::withSource(renderer, filename, bands, context, capture);
           },
       .touch_feedback = [](uint8_t longPress) { haptic_feedback::touchAction(longPress != 0); },
       .frontlight_present = []() -> uint8_t { return Frontlight.present(); },

@@ -425,7 +425,7 @@ def task_callers(direct, traces, one, bind):
     service = "<xp_ffi::app::App as xp_ui::app::Services<xp_ffi::app::Owner>>::"
     drain = one("<xp_ui::app::Application<xp_ffi::app::Owner>>::drain::", "App>")
     connect(app + "driver::prepare", one(anon + "serviceConsole("), "driver.rs:266")
-    connect(app + "take_screenshot", one(anon + "appRuntime()::{lambda(XpAppScreenshot", "*))"), "screenshot.rs:44")
+    connect(app + "take_screenshot", one(anon + "appRuntime()::{lambda(char const*, bool,", "*))"), "screenshot.rs:78")
     # GUI.drawPopup is virtual. The linked X3 image has one implementation
     # and one live native dispatcher, the sleep join.
     theme = one("BaseTheme::drawPopup(")
@@ -1070,7 +1070,7 @@ def qualify(out, prefix, native=False, in_memory=False):
             edge(viewer_page.ERROR, stamp, viewer_page.SCENE + "resource", "ListBandPresentation.cpp:44")
     callback(visit, file, "app/screenshot.rs:")
     callback(file, encode, "ScreenshotUtil.cpp:")
-    callback(encode, one("ScreenshotUtil::chunk("), "app/screenshot.rs:")
+    callback(encode, one("ScreenshotUtil::paint("), "app/screenshot.rs:194")
     if native:
         callback("<xp_ui::boot::view::View>::centered", one("BootSplashPresentation::textWidth("), "view.rs:")
     else:

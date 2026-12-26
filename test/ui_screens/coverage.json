@@ -1809,9 +1809,10 @@
       "paths": [
         "rust/crates/xp-ffi/src/app/scene/shown.rs",
         "rust/crates/xp-ffi/src/app/screenshot.rs",
+        "rust/crates/xp-ffi/src/app/screenshot/rows.rs",
         "src/util/ScreenshotBands.cpp"
       ],
-      "reason": "ScreenshotUtil.cpp:47 lends the shown screen to the screenshot. app/scene/shown.rs draws and removes the border, and sends a kept screen again for popups (PopupPresentation.cpp:11). Only menu-screenshot takes a screenshot from the menu. presentation_faults.py takes one of each kind of screen and refuses the frame.",
+      "reason": "ScreenshotUtil.cpp:16 lends the shown screen to the screenshot. app/scene/shown.rs draws and removes the border, and sends a kept screen again for popups (PopupPresentation.cpp:11). Only menu-screenshot takes a screenshot from the menu. presentation_faults.py takes one of each kind of screen and refuses the frame.",
       "groups": [
         "menu-screenshot",
         "draw-overlay", "draw-reader-overlay"

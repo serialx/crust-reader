@@ -1,9 +1,15 @@
 //! The render lock spans the source loan. File scratch must be released before
 //! borrowing the feedback frame, which stays installed through both refreshes.
 use super::abi::{Resources, Runtime, Screenshot, ScreenshotPixels};
-use core::ffi::c_void;
+use super::session_log::Output;
+use core::{
+    ffi::c_void,
+    fmt::{self, Write},
+};
 #[cfg(not(feature = "band-only"))]
 use xp_ui::scene::Refresh;
+
+mod rows;
 
 struct Capture<'a> {
     resources: &'a Resources,
@@ -11,7 +17,7 @@ struct Capture<'a> {
     bands: bool,
 }
 
-fn sanitize(info: &mut Screenshot) {
+fn filename(info: &mut Screenshot, ts: u32, path: &mut [u8]) -> fmt::Result {
     // Same byte rules as FsHelpers::sanitizePathComponentForFat32, including
     // incomplete final UTF-8. The snapshot is ours, not the live reader title.
     let title = info.title.as_mut_slice();
@@ -26,23 +32,50 @@ fn sanitize(info: &mut Screenshot) {
         }
         len += 1;
     }
-    // c_char has byte alignment and len covers only initialized title bytes.
+    // SAFETY: c_char has byte alignment and len covers only initialized title bytes.
     let bytes = unsafe { core::slice::from_raw_parts(title.as_ptr().cast(), len) };
-    title[xp_core::utf8::safe_truncate(bytes)] = 0;
+    let title = &bytes[..xp_core::utf8::safe_truncate(bytes)];
+    let mut out = Output {
+        bytes: path,
+        used: 0,
+    };
+    out.put(b"/screenshots/")?;
+    if info.reader_type == 0 || title.is_empty() {
+        out.put(b"screenshot-")?;
+    } else {
+        out.put(title)?;
+        out.put(b"/")?;
+        out.put(title)?;
+        if info.reader_type == 1 && info.spine >= 0 {
+            write!(out, "_ch{}", info.spine.wrapping_add(1))?;
+        }
+        write!(
+            out,
+            "_p{}_{}pct_",
+            info.current_page,
+            info.progress_percent.clamp(0, 100)
+        )?;
+    }
+    write!(out, "{ts}.bmp\0")
 }
 
 pub(super) fn take(runtime: &Runtime, resources: &Resources, info: &mut Screenshot) {
-    sanitize(info);
-    // The geometry's historical uc8253 field reports usesBandPath() on both boards.
-    let bands = unsafe { (runtime.display_geometry)().uc8253 != 0 };
+    let mut path = [0; 256];
+    // The historical uc8253 flag reports usesBandPath() on both boards.
+    let (geometry, now) = (runtime.display_geometry, runtime.now_ms);
+    // SAFETY: both runtime leaves return values under the render lock.
+    let (bands, ts) = unsafe { (geometry().uc8253 != 0, now()) };
+    if filename(info, ts, &mut path).is_err() {
+        return;
+    }
     let mut capture = Capture {
         runtime,
         resources,
         bands,
     };
-    unsafe {
-        (runtime.screenshot_source)(info, bands, core::ptr::addr_of_mut!(capture).cast(), visit)
-    };
+    let context = core::ptr::from_mut(&mut capture).cast();
+    // SAFETY: the terminated path and capture stay live through the synchronous visit.
+    unsafe { (runtime.screenshot_source)(path.as_ptr(), bands, context, visit) };
 }
 
 // The source calls once with its stack-owned pixels and our original Capture.
@@ -108,7 +141,13 @@ unsafe fn buffered(capture: &Capture, pixels: &ScreenshotPixels) -> bool {
 // The file loan returns our writer pair unchanged. Its scratch holds chunk_rows
 // aligned BMP rows, or buffer spans the complete native 1-bpp plane. Each write
 // consumes its bytes before the next chunk can repaint the scratch.
-unsafe extern "C" fn encode(raw: *mut c_void, file: *mut c_void, chunk_rows: u16) -> bool {
+unsafe extern "C" fn encode(
+    raw: *mut c_void,
+    file: *mut c_void,
+    chunk_rows: u16,
+    strip: *mut u8,
+    rotated: *mut u8,
+) -> bool {
     let &(capture, pixels) = &*raw.cast::<(&Capture, &ScreenshotPixels)>();
     let write = capture.resources.screenshot_write;
     let (w, h) = (pixels.width, pixels.height);
@@ -126,7 +165,7 @@ unsafe extern "C" fn encode(raw: *mut c_void, file: *mut c_void, chunk_rows: u16
         ) == 0;
     }
 
-    if chunk_rows == 0 {
+    if chunk_rows == 0 || strip.is_null() || rotated.is_null() || pixels.rows.is_null() {
         return false;
     }
     let (width, height) = match pixels.orientation {
@@ -139,11 +178,22 @@ unsafe extern "C" fn encode(raw: *mut c_void, file: *mut c_void, chunk_rows: u16
     if !write(file, header.as_ptr(), len) {
         return false;
     }
+    // SAFETY: File::prepare lends distinct zeroed arrays until encode returns.
+    let mut rows = rows::Rows {
+        strip: core::slice::from_raw_parts_mut(strip, rows::BAND * usize::from(w / 8)),
+        width: w.into(),
+        height: h.into(),
+        orientation: pixels.orientation,
+        cached: None,
+    };
     let mut first = 0;
     while first < height {
         let count = chunk_rows.min(height - first);
-        let rows = (capture.resources.screenshot_chunk)(file, first, count);
-        if rows.is_null() || !write(file, rows, stride * usize::from(count)) {
+        let out = core::slice::from_raw_parts_mut(rotated, stride * usize::from(count));
+        if !rows.pack(first.into(), stride, out, |band, y, n| {
+            (capture.resources.screenshot_paint)(pixels.rows, band.as_mut_ptr(), y as u16, n as u16)
+        }) || !write(file, out.as_ptr(), out.len())
+        {
             return false;
         }
         first += count;

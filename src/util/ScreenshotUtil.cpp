@@ -6,39 +6,9 @@
 #include <string>
 
 #include "ScreenshotBands.h"
-#include "ScreenshotInfo.h"
 
-void ScreenshotUtil::buildFilename(const XpAppScreenshot& info, char* buf, size_t bufSize) {
-  const unsigned long ts = millis();
-  const auto readerType = static_cast<ScreenshotInfo::ReaderType>(info.reader_type);
-
-  // Rust has sanitized and terminated the snapshot before lending it.
-  const char* sanitizedTitle = info.title;
-  if (readerType == ScreenshotInfo::ReaderType::None || !*sanitizedTitle) {
-    snprintf(buf, bufSize, "/screenshots/screenshot-%lu.bmp", ts);
-    return;
-  }
-
-  int pct = info.progress_percent;
-  if (pct < 0) pct = 0;
-  if (pct > 100) pct = 100;
-
-  // Two 63-byte components, fixed text and four decimal fields fit in 256 bytes.
-  const int chapterNum = info.spine + 1;
-
-  if (readerType == ScreenshotInfo::ReaderType::Epub && info.spine >= 0) {
-    snprintf(buf, bufSize, "/screenshots/%s/%s_ch%d_p%d_%dpct_%lu.bmp", sanitizedTitle, sanitizedTitle, chapterNum,
-             info.current_page, pct, ts);
-  } else {
-    snprintf(buf, bufSize, "/screenshots/%s/%s_p%d_%dpct_%lu.bmp", sanitizedTitle, sanitizedTitle, info.current_page,
-             pct, ts);
-  }
-}
-
-void ScreenshotUtil::withSource(GfxRenderer& renderer, const XpAppScreenshot& info, bool bands, void* context,
+void ScreenshotUtil::withSource(GfxRenderer& renderer, const char* filename, bool bands, void* context,
                                 XpScreenshotCapture capture) {
-  char filename[256];
-  buildFilename(info, filename, sizeof(filename));
   screenshot::Source source{renderer, filename};
   bool complete = false;
   if (bands) {
@@ -113,14 +83,17 @@ bool ScreenshotUtil::withFile(const void* raw, void* context, XpScreenshotEncode
   const auto& source = *static_cast<const screenshot::Source*>(raw);
   screenshot::File file;
   uint16_t chunkRows = 0;
+  uint8_t *strip = nullptr, *rotated = nullptr;
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   if (source.rows) {
     if (!file.prepare(source)) return false;
     chunkRows = file.chunkRows;
+    strip = file.strip.get();
+    rotated = file.rotated.get();
   }
 #endif
   if (!openScreenshot(source.filename, file.handle)) return false;
-  const bool written = encode(context, &file, chunkRows);
+  const bool written = encode(context, &file, chunkRows, strip, rotated);
   const bool closed = file.handle.close();
   // Only the resident path treats a close error as a failed capture.
   if (!written || (chunkRows && !closed)) {

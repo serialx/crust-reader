@@ -323,7 +323,7 @@ static RESOURCES: abi::Resources = abi::Resources {
     refresh: unexpected1,
     screenshot_file: unexpected3,
     screenshot_write: unexpected3,
-    screenshot_chunk: unexpected3,
+    screenshot_paint: unexpected4,
     screenshot_feedback: unexpected3,
     screenshot_restore: unexpected1,
     buffer_allocate: allocate,

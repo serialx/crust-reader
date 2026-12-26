@@ -29,6 +29,8 @@
 #include "components/PreparedHeader.h"
 #include "components/UIScale.h"
 #include "components/icons/headerIcons.h"
+#include "components/icons/listIcons.h"
+#include "components/icons/search32.h"
 
 namespace fui = freeink::ui;
 #include "HeaderFixtureHardware.h"
@@ -70,6 +72,7 @@ struct {
   Labels mapLabels(const char* a, const char* b, const char* c, const char* d) { return {a, b, c, d}; }
 } mappedInput;
 struct {
+  uint8_t homeThemeKind() const { return 0; }
   void drawButtonHints(GfxRenderer& r, const char* a, const char* b, const char* c, const char* d) {
     drawBaseHints(r, a, b, c, d);
   }
@@ -77,6 +80,7 @@ struct {
 }  // namespace
 #define tr(key) (StrId::key == StrId::STR_BACK ? label : title)
 #include "owners.inc"
+#include "passive_metrics.inc"
 #undef tr
 
 // The page of app/viewer/page.rs with the hints of ViewerHints.cpp.

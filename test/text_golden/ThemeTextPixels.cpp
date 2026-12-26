@@ -157,8 +157,8 @@ int main(int argc, char** argv) {
     passivePanel(800, 480);
     return 0;
   }
-  if (argc == 3 && (!strcmp(argv[1], "header-family") || !strcmp(argv[1],"rust-family"))) {
-    header_fixture::compareRust = !strcmp(argv[1],"rust-family");
+  if (argc == 3 && (!strcmp(argv[1], "header-family") || !strcmp(argv[1], "rust-family"))) {
+    header_fixture::compareRust = !strcmp(argv[1], "rust-family");
     static int chosen;
     chosen = std::atoi(argv[2]);
     visitTextProfiles([](TextProfile p) {

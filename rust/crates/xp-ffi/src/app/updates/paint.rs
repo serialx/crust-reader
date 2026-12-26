@@ -1,5 +1,5 @@
 use super::*;
-use resources::{xp_update_label, xp_update_row, Canvas};
+use resources::{xp_update_row, Canvas};
 use xp_ui::{
     ffi::{Buffer, SceneView},
     scene::{Error, Rect},
@@ -52,9 +52,11 @@ impl Screen {
         let c = self.canvas;
         let mut layout = MaybeUninit::uninit();
         let mut count = 0;
-        Canvas::locked(c).prepare(s);
+        let canvas = Canvas::locked(c);
+        canvas.prepare(s);
         let next = xp_update_layout(c, s.percent(), layout.as_mut_ptr(), &mut count);
         let io = Drawing {
+            canvas,
             rows: rows::Services {
                 context: c,
                 row: Some(xp_update_row),
@@ -171,18 +173,12 @@ fn repeat_progress(state: &State) -> bool {
 }
 
 struct Drawing {
+    canvas: Canvas,
     rows: rows::Services,
 }
 impl Drawing {
     fn text(&self, id: u32) -> Result<&CStr, Error> {
-        // SAFETY: the canvas pins each NUL-terminated resource for this build.
-        unsafe {
-            let ptr = xp_update_label(self.rows.context, id);
-            if ptr.is_null() {
-                return Err(Error::Invalid);
-            }
-            Ok(CStr::from_ptr(ptr))
-        }
+        self.canvas.text(id).ok_or(Error::Invalid)
     }
 }
 impl xp_ui::updates::Drawing for Drawing {

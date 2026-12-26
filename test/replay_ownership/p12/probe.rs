@@ -165,28 +165,24 @@ mod app {
             assert_eq!(WORLD.depth, 1);
             WORLD.lent = 0;
         }
-        unsafe fn xp_update_label(_: Raw, handle: u32) -> *const c_char {
-            match handle {
-                1 => c"row".as_ptr(),
-                _ => core::ptr::null(),
-            }
-        }
-        struct Canvas(*mut crate::Canvas);
+        struct Canvas(&'static CStr);
         impl Canvas {
-            fn locked(c: Raw) -> Self {
-                Self(c.cast())
+            unsafe fn locked(c: Raw) -> Self {
+                // SAFETY: the caller lends a live fake canvas with a static footer.
+                Self((*c.cast::<crate::Canvas>()).footer)
             }
-            fn status(&self) {
+            fn label(&self, handle: u32) -> *const c_char {
+                match handle {
+                    1 => c"row".as_ptr(),
+                    _ => core::ptr::null(),
+                }
+            }
+            unsafe fn status(&self) {
                 // SAFETY: only this single-threaded probe uses the fake loan.
-                assert_eq!(unsafe { WORLD.lent }, 1);
+                assert_eq!(WORLD.lent, 1);
             }
             fn chrome(&self, kind: u8) -> [*const c_char; 6] {
-                let first = if kind == 4 {
-                    // SAFETY: the test owns the fake canvas through this call.
-                    unsafe { (*self.0).footer }
-                } else {
-                    c"?"
-                };
+                let first = if kind == 4 { self.0 } else { c"?" };
                 [c"Fonts", c"Latin", first, c"b", c"", c"d"].map(CStr::as_ptr)
             }
             fn progress(&self, commands: &[crate::scene::Command], line: i32, band: bool) -> Rect {

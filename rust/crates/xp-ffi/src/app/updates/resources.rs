@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): C++ owns the locked canvas, manifest vectors and borrowed renderer strings.
 //! Native canvas adapters. The resource guard pins the manifest, rows and
 //! strings through each build or replay. The SDK retains no Rust references.
 use super::{
@@ -5,7 +6,7 @@ use super::{
     manifest::Family,
     *,
 };
-use core::slice;
+use core::{ffi::CStr, slice};
 #[cfg(not(feature = "band-only"))]
 use xp_ui::ffi::SceneView;
 use xp_ui::{
@@ -86,17 +87,7 @@ unsafe fn filter_into(f: *const Family, n: usize, group: i32, out: *mut i32) -> 
             slice::from_raw_parts_mut(out, n),
         )
     };
-    let mut count = 0;
-    for (dst, (i, _)) in indices.iter_mut().zip(
-        families
-            .iter()
-            .enumerate()
-            .filter(|(_, f)| canvas::member(f, group)),
-    ) {
-        *dst = i as i32;
-        count += 1;
-    }
-    count
+    canvas::filter(families, indices, group)
 }
 
 #[repr(C)]
@@ -186,27 +177,33 @@ impl Canvas {
         if rebuild {
             self.rows(s.phase);
         }
-        // SAFETY: string leaves copy their arguments synchronously into canvas storage.
-        unsafe {
-            match s.kind {
-                OTA => {
-                    if s.phase == ota::CONFIRM {
+        match s.kind {
+            OTA => {
+                if s.phase == ota::CONFIRM {
+                    // SAFETY: the canvas owns both translations and copies them synchronously.
+                    unsafe {
                         xp_update_versions(
                             self.0,
                             xp_update_string(self.0, 11),
                             xp_update_string(self.0, 27),
-                        );
+                        )
                     }
-                    xp_update_bytes(self.0, c"%u / %u".as_ptr(), s.processed, s.total);
                 }
-                CACHE if s.phase == cache::COMPLETE => xp_update_result(
-                    self.0,
-                    xp_update_string(self.0, 24),
-                    xp_update_string(self.0, 18),
-                ),
-                FONTS if s.phase == font::PROGRESS => self.status(),
-                _ => {}
+                // SAFETY: the format is static and matches both unsigned arguments.
+                unsafe { xp_update_bytes(self.0, c"%u / %u".as_ptr(), s.processed, s.total) }
             }
+            CACHE if s.phase == cache::COMPLETE => {
+                // SAFETY: both translations are pinned through the synchronous copy.
+                unsafe {
+                    xp_update_result(
+                        self.0,
+                        xp_update_string(self.0, 24),
+                        xp_update_string(self.0, 18),
+                    )
+                }
+            }
+            FONTS if s.phase == font::PROGRESS => self.status(),
+            _ => {}
         }
     }
     pub(super) fn status(self) {
@@ -241,61 +238,67 @@ impl Canvas {
         let null = ptr::null();
         // SAFETY: the native vectors have count slots for the strings and
         // reserve count items. Each iteration publishes exactly one pinned row.
-        unsafe {
-            xp_update_reset_rows(self.0, count);
-            for i in 0..count {
-                if groups {
-                    let members = if i == 0 {
-                        list.families.len()
-                    } else {
-                        list.families
-                            .iter()
-                            .filter(|f| canvas::member(f, i as i32))
-                            .count()
+        unsafe { xp_update_reset_rows(self.0, count) }
+        for i in 0..count {
+            if groups {
+                let members = if i == 0 {
+                    list.families.len()
+                } else {
+                    list.families
+                        .iter()
+                        .filter(|f| canvas::member(f, i as i32))
+                        .count()
+                };
+                // SAFETY: the next row has a reserved string slot.
+                let value = unsafe { xp_update_count_text(self.0, members as i32) };
+                self.add_row(v.group(i as i32), null, value);
+                continue;
+            }
+            match list.row(i as i32) {
+                row @ (Row::Missing | Row::Newer) => {
+                    let newer = matches!(row, Row::Newer);
+                    let bytes = list.total(newer);
+                    let (format, divisor) = match bytes {
+                        1048576.. => (c"%.1f MB", 1048576),
+                        1024.. => (c"%.0f KB", 1024),
+                        _ => (c"%zu B", 0),
                     };
-                    let value = xp_update_count_text(self.0, members as i32);
-                    xp_update_add_row(self.0, v.group(i as i32), null, value);
-                    continue;
-                }
-                match list.row(i as i32) {
-                    row @ (Row::Missing | Row::Newer) => {
-                        let newer = matches!(row, Row::Newer);
-                        let bytes = list.total(newer);
-                        let (format, divisor) = match bytes {
-                            1048576.. => (c"%.1f MB", 1048576),
-                            1024.. => (c"%.0f KB", 1024),
-                            _ => (c"%zu B", 0),
-                        };
-                        let text = xp_update_size_text(
+                    // SAFETY: static format matches divisor and the row slot is reserved.
+                    let text = unsafe {
+                        xp_update_size_text(
                             self.0,
                             v.label(if newer { 39 } else { 17 }),
                             format.as_ptr(),
                             bytes,
                             divisor,
-                        );
-                        xp_update_add_row(self.0, text, null, null);
-                    }
-                    Row::Family(index) => {
-                        let Some(f) = list.families.get(index as usize) else {
-                            return;
-                        };
-                        let subtitle = if f.description == 0 {
-                            null
-                        } else {
-                            v.string(f.description)
-                        };
-                        let value = if f.update {
-                            v.label(40)
-                        } else if f.installed {
-                            v.label(23)
-                        } else {
-                            null
-                        };
-                        xp_update_add_row(self.0, v.string(f.name), subtitle, value);
-                    }
+                        )
+                    };
+                    self.add_row(text, null, null);
+                }
+                Row::Family(index) => {
+                    let Some(f) = list.families.get(index as usize) else {
+                        return;
+                    };
+                    let subtitle = if f.description == 0 {
+                        null
+                    } else {
+                        v.string(f.description)
+                    };
+                    let value = if f.update {
+                        v.label(40)
+                    } else if f.installed {
+                        v.label(23)
+                    } else {
+                        null
+                    };
+                    self.add_row(v.string(f.name), subtitle, value);
                 }
             }
         }
+    }
+    fn add_row(self, label: Label, subtitle: Label, value: Label) {
+        // SAFETY: rows() supplies only pinned strings or null, once per reserved slot.
+        unsafe { xp_update_add_row(self.0, label, subtitle, value) }
     }
     pub(super) fn chrome(self, kind: u8) -> [Label; 6] {
         let v = self.view();
@@ -365,32 +368,38 @@ impl View {
 #[no_mangle]
 unsafe extern "C" fn xp_update_buffer_text(c: Raw, id: u32) -> Label {
     // SAFETY: the caller is the synchronous renderer under the canvas lock.
-    unsafe { xp_update_label(c, id) }
+    unsafe { Canvas::locked(c) }.label(id)
 }
 
-pub(super) unsafe fn xp_update_label(c: Raw, id: u32) -> Label {
-    if (1..view::TEXT_BASE).contains(&id) {
-        let mut row = DataRow::default();
-        // SAFETY: the renderer keeps the canvas locked. The leaf bounds-checks the row.
-        if unsafe { xp_update_row(c, ((id - 1) / 4) as u16, &mut row) } == 0 {
-            return ptr::null();
+impl Canvas {
+    pub(super) fn text(&self, id: u32) -> Option<&CStr> {
+        let p = self.label(id);
+        if p.is_null() {
+            return None;
         }
-        return match (id - 1) % 4 {
-            0 => row.label,
-            1 => row.subtitle,
-            2 => row.value,
-            _ => ptr::null(),
-        };
+        // SAFETY: the canvas pins each NUL-terminated resource for this build.
+        Some(unsafe { CStr::from_ptr(p) })
     }
-    // SAFETY: both leaves use the same pinned canvas and return borrowed text.
-    unsafe {
-        xp_update_string(
-            c,
-            canvas::slot(
-                id,
-                matches!(id, view::ACCEPT | view::POPUP_TITLE) && xp_update_is_ota(c),
-            ),
-        )
+    pub(super) fn label(self, id: u32) -> Label {
+        let c = self.0;
+        if (1..view::TEXT_BASE).contains(&id) {
+            let mut row = DataRow::default();
+            // SAFETY: the renderer keeps the canvas locked. The leaf bounds-checks the row.
+            if unsafe { xp_update_row(c, ((id - 1) / 4) as u16, &mut row) } == 0 {
+                return ptr::null();
+            }
+            return match (id - 1) % 4 {
+                0 => row.label,
+                1 => row.subtitle,
+                2 => row.value,
+                _ => ptr::null(),
+            };
+        }
+        // SAFETY: the locked canvas has an initialized state.
+        let ota = matches!(id, view::ACCEPT | view::POPUP_TITLE) && unsafe { xp_update_is_ota(c) };
+        let slot = canvas::slot(id, ota);
+        // SAFETY: the slot identifies a string in this locked canvas.
+        unsafe { xp_update_string(c, slot) }
     }
 }
 

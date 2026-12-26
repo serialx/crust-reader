@@ -1,5 +1,5 @@
-//! Drawing decisions on the locked canvas. No renderer or allocation here.
 #![forbid(unsafe_code)]
+//! Drawing decisions on the locked canvas. No renderer or allocation here.
 
 use super::manifest::Family;
 use xp_ui::{
@@ -167,4 +167,18 @@ pub fn buffered(kind: u8, last: u32, next: u32, a4: bool, window: bool) -> Paint
         }
     }
     Paint::Draw
+}
+
+pub fn filter(families: &[Family], indices: &mut [i32], group: i32) -> usize {
+    let mut count = 0;
+    for (dst, (i, _)) in indices.iter_mut().zip(
+        families
+            .iter()
+            .enumerate()
+            .filter(|(_, f)| member(f, group)),
+    ) {
+        *dst = i as i32;
+        count += 1;
+    }
+    count
 }

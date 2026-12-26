@@ -182,8 +182,10 @@ impl Screen {
         ((index as usize) < cat.count).then(|| *cat.loan.families.add(index as usize))
     }
     pub(super) fn activate(&self, row: i32) {
+        let phase = self.model.with(|m| m.state.phase);
+        // SAFETY: this activity owns the catalogue. Filtering holds the resource lock.
         unsafe {
-            match self.model.with(|m| m.state.phase) {
+            match phase {
                 font::GROUPS => {
                     let _guard = self.lock();
                     if self.model.with(|m| m.gate.failed()) {
@@ -253,12 +255,13 @@ impl Screen {
         }
     }
     pub(super) fn delete(&self, cancelled: bool) {
-        unsafe {
-            if !cancelled {
-                let i = match self.selected_row(self.model.with(|m| m.state.list.selected)) {
-                    canvas::Row::Family(i) => i,
-                    _ => -1,
-                };
+        if !cancelled {
+            let i = match self.selected_row(self.model.with(|m| m.state.list.selected)) {
+                canvas::Row::Family(i) => i,
+                _ => -1,
+            };
+            // SAFETY: the activity owns the catalogue loan throughout deletion.
+            unsafe {
                 if let Some(f) = self.family(i) {
                     let name = (*self.catalog.get()).loan.name(f.name);
                     self.suspend(name);
@@ -273,8 +276,8 @@ impl Screen {
                     }
                 }
             }
-            self.request(false)
         }
+        self.request(false)
     }
     #[inline(never)]
     unsafe fn download(&self, i: i32, f: Family) {

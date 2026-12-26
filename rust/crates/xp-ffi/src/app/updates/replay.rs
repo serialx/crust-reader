@@ -76,7 +76,7 @@ impl Describe for Leaves {
                 mapped: true,
             },
             PROGRESS => Leaf::Nothing,
-            handle => Leaf::label(xp_update_label(self.canvas, handle).cast())?,
+            handle => Leaf::label(Canvas::locked(self.canvas).label(handle).cast())?,
         })
     }
 }

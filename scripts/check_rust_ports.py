@@ -835,9 +835,12 @@ def main(*, reuse=False):
             cache.unlink(missing_ok=True)
         config = policy(args.policy, features=("ssd1677-resident",) if args.ssd1677_resident else ())
         sys.path.insert(0, str(HERE))
+        from c3_jump_layout import check_reach
         from link_map import checked_map
         try:
             text = checked_map(args.build_dir / "firmware.elf", prefix=args.tool_prefix)
+            if args.build_dir.name in ("default", "gh_release"):
+                check_reach(text)
             files, archives = object_files(args.build_dir, args.source, text, args.tool_prefix)
         except (ValueError, OSError, subprocess.CalledProcessError) as error:
             # Even report mode needs a real inventory for this image.

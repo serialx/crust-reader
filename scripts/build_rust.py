@@ -33,8 +33,18 @@ def short_calls(member, toolchain, objcopy):
     assembler = shutil.which("riscv32-esp-elf-as", path=str(toolchain / "bin"))
     if not assembler:
         fail("target assembler is missing")
+    from c3_jump_layout import first_half
+
+    linker = shutil.which("riscv32-esp-elf-ld", path=str(toolchain / "bin"))
+    objdump = shutil.which("riscv32-esp-elf-objdump", path=str(toolchain / "bin"))
+    if not linker or not objdump:
+        fail("target linker or objdump is missing")
+    # ld -r preserves first occurrence order. Empty declarations reserve
+    # positions for the first half without merging any two functions.
+    headers = subprocess.check_output([objdump, "-h", str(member)], text=True)
+    source = "".join(f'.section "{name}","ax",@progbits\n' for name in first_half(headers))
     jumps = member.with_name("rust_calls.o")
-    source = "".join(
+    source += "".join(
         f'.section .text.xp_call_{name},"ax",@progbits\n'
         f'.balign 2\n.globl xp_call_{name}\n.type xp_call_{name},@function\n'
         f'xp_call_{name}:\n  tail {name}\n.size xp_call_{name},.-xp_call_{name}\n'
@@ -44,7 +54,10 @@ def short_calls(member, toolchain, objcopy):
                    input=source, text=True, check=True)
     rename = [f"--redefine-sym={name}=xp_call_{name}" for name in helpers]
     subprocess.run([objcopy, *rename, str(member)], check=True)
-    return jumps
+    # Keep relocations for the final link's relaxation and --gc-sections.
+    ordered = member.with_name("ordered.o")
+    subprocess.run([linker, "-r", "-o", str(ordered), str(jumps), str(member)], check=True)
+    ordered.replace(member)
 
 
 cargo = shutil.which("cargo")
@@ -201,7 +214,7 @@ if riscv:
                                 str(member)], check=True)
                 objects = [member]
                 if mcu == "esp32c3":
-                    objects.append(short_calls(member, toolchain, objcopy))
+                    short_calls(member, toolchain, objcopy)
                 subprocess.run([ar, "rD", str(temporary), *map(str, objects)], check=True)
             if filtered.exists() and filecmp.cmp(temporary, filtered, shallow=False):
                 temporary.unlink()

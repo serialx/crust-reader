@@ -12,6 +12,7 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from c3_jump_layout import check_reach
 from link_map import checked_map
 
 
@@ -53,6 +54,8 @@ if __name__ == "__main__":
                         default=packages / "framework-arduinoespressif32-libs/esp32c3/sdkconfig")
     args = parser.parse_args()
     try:
-        check(args.sdkconfig.read_text(encoding="utf-8"), checked_map(args.map.with_suffix(".elf"), args.map))
+        link_map = checked_map(args.map.with_suffix(".elf"), args.map)
+        check(args.sdkconfig.read_text(encoding="utf-8"), link_map)
+        print(f"C3 Rust JAL slack {check_reach(link_map)} B")
     except (OSError, ValueError) as error:
         parser.error(str(error))

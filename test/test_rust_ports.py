@@ -100,6 +100,8 @@ class HookReportTests(unittest.TestCase):
         self.map = self.build / "firmware.map"
         (self.build / "firmware.elf").write_bytes(b"stand-in")
         self.map.write_text("Linker script and memory map\n.flash.text 0x42000020 0x4\n"
+                            " .text.xp_call_memcpy 0x42000020 0x4 default/rust/c3/release/firmware/libxp_ffi.a(rust.o)\n"
+                            "   0x42000020 xp_call_memcpy\n"
                             "   0x42000020 app_main\nLOAD default/native.o\n"
                             "LOAD default/rust/c3/release/firmware/libxp_ffi.a\n")
         self.obj = self.build / "native.o"

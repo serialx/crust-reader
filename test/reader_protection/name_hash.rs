@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+#[path = "../../rust/crates/xp-ffi/src/app/epub/book_owner/protection/name.rs"]
 mod name;
 
 use std::io::{self, Read};

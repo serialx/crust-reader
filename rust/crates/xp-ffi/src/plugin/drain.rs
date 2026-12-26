@@ -2,7 +2,6 @@
 //! storage until the end of each subscriber, queue replay or request.
 use super::*;
 use crate::app::abi::Text;
-use crate::json_slice::{xp_json_slice_count, xp_json_slice_pair, xp_json_slice_text};
 use core::ptr::{null, null_mut};
 
 use delivery::Outcome;
@@ -214,11 +213,11 @@ unsafe fn drain_lines(
     false
 }
 
-unsafe fn variant(files: &Files, value: View, out: Context) {
-    if let Some(number) = value.value().integer() {
+unsafe fn variant(files: &Files, value: Value<'_>, out: Context) {
+    if let Some(number) = value.integer() {
         (files.number)(out, number);
     } else {
-        xp_json_slice_text(value, out, files.append);
+        files.append_text(out, value);
     }
 }
 
@@ -263,11 +262,9 @@ unsafe fn read_fields(
             Value::parse(raw.bytes(), xp_core::json::reader::MAX_DEPTH)
         };
         if let Ok(value) = parsed {
-            let doc = View::new(value);
-            let pairs = fields(ctx, metadata, xp_json_slice_count(doc));
-            let (mut cursor, mut key, mut item) = (0, doc, doc);
-            while xp_json_slice_pair(doc, &mut cursor, &mut key, &mut item) {
-                xp_json_slice_text(key, field(pairs, true), files.append);
+            let pairs = fields(ctx, metadata, value.count_entries());
+            for (key, item) in value.legacy_pairs() {
+                files.append_text(field(pairs, true), key);
                 variant(files, item, field(pairs, false));
             }
             (files.release)(input.buffer);
@@ -324,7 +321,7 @@ unsafe fn send(ops: &Transport, mint: bool, files: &Files, minted: Context) -> i
         if mint { token.as_mut_ptr() } else { null_mut() },
     );
     if mint && status >= 0 {
-        variant(files, token.assume_init(), minted);
+        variant(files, token.assume_init().value(), minted);
         if (files.view)(minted).len == 0 {
             status = -1;
         }

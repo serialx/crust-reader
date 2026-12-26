@@ -9,6 +9,12 @@ use xp_core::json::{
     reader::{self, Error, Kind},
 };
 
+enum KeyErrors {
+    Propagate,
+    // The native pair cursor treats an undecodable comparison as unequal.
+    AssumeDifferent,
+}
+
 impl<'a> Value<'a> {
     pub fn decoded(self) -> Result<Cow<'a, [u8]>, Error> {
         if self.kind != Kind::String {
@@ -43,15 +49,17 @@ impl<'a> Value<'a> {
         *input = &input[n..];
         Some(v)
     }
+    fn read_pair(self, rest: &mut &'a [u8]) -> Option<(Self, Self)> {
+        Some((self.take_value(rest)?, self.take_value(rest)?))
+    }
+
     pub fn members(self) -> impl Iterator<Item = (Self, Self)> {
         let mut rest = if self.kind == Kind::Object {
             &self.bytes[1..]
         } else {
             &[]
         };
-        core::iter::from_fn(move || {
-            Some((self.take_value(&mut rest)?, self.take_value(&mut rest)?))
-        })
+        core::iter::from_fn(move || self.read_pair(&mut rest))
     }
 
     pub(super) fn same_key(self, other: Self) -> Result<bool, Error> {
@@ -84,28 +92,78 @@ impl<'a> Value<'a> {
         emit(b"\"")
     }
 
+    // One walk for all visitors. Compare positions after reading a whole pair.
+    // Keep the first key, the last value, and the cursor after the first pair.
+    fn next_distinct(
+        self,
+        cursor: &mut usize,
+        errors: KeyErrors,
+    ) -> Result<Option<(Self, Self)>, Error> {
+        if self.kind != Kind::Object {
+            return Ok(None);
+        }
+        let Some(mut rest) = self.bytes.get((*cursor).max(1)..) else {
+            return Ok(None);
+        };
+        'outer: while let Some((key, mut value)) = self.read_pair(&mut rest) {
+            *cursor = self.bytes.len() - rest.len();
+            let mut scan = &self.bytes[1..];
+            while let Some((other, candidate)) = self.read_pair(&mut scan) {
+                if scan.len() == rest.len() {
+                    continue;
+                }
+                match key.same_key(other) {
+                    Ok(false) => continue,
+                    Err(e) => match errors {
+                        KeyErrors::Propagate => return Err(e),
+                        KeyErrors::AssumeDifferent => continue,
+                    },
+                    Ok(true) if scan.len() > rest.len() => continue 'outer,
+                    Ok(true) => value = candidate,
+                }
+            }
+            return Ok(Some((key, value)));
+        }
+        Ok(None)
+    }
+
+    pub(crate) fn next_legacy_pair(self, cursor: &mut usize) -> Option<(Self, Self)> {
+        self.next_distinct(cursor, KeyErrors::AssumeDifferent)
+            .ok()
+            .flatten()
+    }
+
+    pub(crate) fn legacy_pairs(self) -> impl Iterator<Item = (Self, Self)> {
+        let mut cursor = 0;
+        core::iter::from_fn(move || self.next_legacy_pair(&mut cursor))
+    }
+
     #[inline(never)]
     pub fn unique_members(
         self,
         mut each: impl FnMut(Self, Self) -> Result<(), Error>,
     ) -> Result<(), Error> {
-        for (i, (key, mut value)) in self.members().enumerate() {
-            let mut seen = false;
-            for (j, (other, candidate)) in self.members().enumerate() {
-                if i == j || !key.same_key(other)? {
-                    continue;
-                }
-                if j < i {
-                    seen = true;
-                    break;
-                }
-                value = candidate;
-            }
-            if !seen {
-                each(key, value)?;
-            }
+        let mut cursor = 0;
+        while let Some((key, value)) = self.next_distinct(&mut cursor, KeyErrors::Propagate)? {
+            each(key, value)?;
         }
         Ok(())
+    }
+
+    pub(crate) fn count_entries(self) -> usize {
+        match self.kind {
+            Kind::Object => {
+                let mut count = 0;
+                // The count API returns the prefix on a comparison error.
+                let _ = self.unique_members(|_, _| {
+                    count += 1;
+                    Ok(())
+                });
+                count
+            }
+            Kind::Array => self.elements().count(),
+            _ => 0,
+        }
     }
 
     pub fn serialize(self, emit: &mut dyn FnMut(&[u8]) -> Result<(), Error>) -> Result<(), Error> {

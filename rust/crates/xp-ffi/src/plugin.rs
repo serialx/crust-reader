@@ -406,12 +406,10 @@ pub(crate) unsafe fn subscriptions(
         let (mut mask, mut connect) = (0, 0);
         let mut meta_key_hash = [0; EVENT_COUNT];
         if let Ok(doc) = Value::parse(raw.bytes(), xp_core::json::reader::MAX_DEPTH) {
-            let events = View::new(doc.member(b"events"));
-            let (mut cursor, mut key, mut item) = (0, events, events);
-            while crate::json_slice::xp_json_slice_pair(events, &mut cursor, &mut key, &mut item) {
+            for (key, handler) in doc.member(b"events").legacy_pairs() {
                 // Value::decoded fails with Sink only when its copy cannot
                 // be allocated (json_value.rs).
-                let name = match key.value().decoded() {
+                let name = match key.decoded() {
                     Ok(name) => name,
                     Err(e) => {
                         memory |= e == Error::Sink;
@@ -424,7 +422,6 @@ pub(crate) unsafe fn subscriptions(
                     s.diagnostic(SubscriptionDiagnostic::Unknown, i, 0, name);
                     continue;
                 }
-                let handler = item.value();
                 let meta = handler.member(b"require_meta");
                 if !matches!(meta.kind, Kind::Null | Kind::String) {
                     s.diagnostic(SubscriptionDiagnostic::InvalidMeta, i, 0, name);
@@ -770,6 +767,11 @@ pub struct Files {
     write: unsafe extern "C" fn(*const c_void, Span) -> usize,
 }
 impl Files {
+    // The caller owns the native output. The callback copies each chunk immediately.
+    unsafe fn append_text(&self, out: *mut c_void, value: Value<'_>) {
+        let _ = value.cstring(|bytes| (self.append)(out, bytes.as_ptr(), bytes.len()));
+    }
+
     unsafe fn allowed(&self, buffer: *mut c_void, file: *const c_void, manifest: bool) -> bool {
         let path = (self.view)(file);
         if path.len == 0 {
@@ -817,7 +819,7 @@ unsafe fn load_token(input: &Inputs, read: ReadToken) -> bool {
         && legacy::parse(raw.bytes(), true).is_ok_and(|doc| {
             let value = resolve(doc, input.token_path.bytes());
             if value.kind == Kind::String {
-                crate::json_slice::xp_json_slice_text(View::new(value), input.token, f.append);
+                f.append_text(input.token, value);
             } else if let Some(number) = value.integer() {
                 (f.number)(input.token, number);
             }

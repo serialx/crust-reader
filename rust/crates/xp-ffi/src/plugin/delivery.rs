@@ -1,6 +1,6 @@
 //! Replay a borrowed outbox line. Only the adopted token survives the line.
 use super::*;
-use crate::{json_slice::xp_json_slice_text, library::builder};
+use crate::library::builder;
 use drain::Transfer;
 
 #[repr(u32)]
@@ -84,7 +84,7 @@ impl Delivery<'_> {
         };
         let files = &*self.inputs.files;
         let ctx = self.delivery.ctx;
-        xp_json_slice_text(View::new(doc.member(b"e")), self.value, files.append);
+        files.append_text(self.value, doc.member(b"e"));
         let event = xp_plugin_event(Span::new(c_prefix((files.view)(self.value).bytes())));
         (files.release)(self.value);
         let Some(index) = (0..self.count).find(|&i| (self.event_at)(ctx, i) == event) else {
@@ -94,14 +94,10 @@ impl Delivery<'_> {
         let mut toast = false;
         let ts = doc.member(b"ts").integer().unwrap_or(0);
         let timestamp = (self.select)(ctx, index, ts, &mut download, &mut toast);
-        xp_json_slice_text(View::new(doc.member(b"id")), self.id, files.append);
+        files.append_text(self.id, doc.member(b"id"));
         let vars = doc.member(b"vars");
         for field in [b"book", b"path"] {
-            xp_json_slice_text(
-                View::new(vars.member(field)),
-                self.metadata_file,
-                files.append,
-            );
+            files.append_text(self.metadata_file, vars.member(field));
             if (files.view)(self.metadata_file).len != 0 {
                 let suffix = b".meta.json";
                 (files.append)(self.metadata_file, suffix.as_ptr(), suffix.len());
@@ -210,22 +206,14 @@ impl Line<'_> {
         }
         sub(Span::new(b"{event.ts}"), self.timestamp);
         sub(Span::new(b"{event.id}"), (f.view)(d.id));
-        let mut cursor = 0;
-        let mut name = View::new(self.vars);
-        let mut entry = name;
-        while crate::json_slice::xp_json_slice_pair(
-            View::new(self.vars),
-            &mut cursor,
-            &mut name,
-            &mut entry,
-        ) {
+        for (name, entry) in self.vars.legacy_pairs() {
             (f.append)(d.pattern, b"{event.".as_ptr(), 7);
-            xp_json_slice_text(name, d.pattern, f.append);
+            f.append_text(d.pattern, name);
             (f.append)(d.pattern, b"}".as_ptr(), 1);
-            if let Some(n) = entry.value().integer() {
+            if let Some(n) = entry.integer() {
                 (f.number)(d.value, n);
             } else {
-                xp_json_slice_text(entry, d.value, f.append);
+                f.append_text(d.value, entry);
             }
             sub((f.view)(d.pattern), (f.view)(d.value));
             (f.release)(d.pattern);

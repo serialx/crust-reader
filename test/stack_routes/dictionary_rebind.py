@@ -162,10 +162,10 @@ def rebind(spec, calls, source_attestations, output):
 def rebind_lookup(spec, leaves, by_name, att):
     """Charge request creation and direct engine calls as separate paths."""
     fields = {
-        "open": ("child_lookup_open", 93),
-        "index": ("child_lookup_index", 94),
-        "find": ("child_lookup_find", 95),
-        "payloadFind": ("child_definition_payload_find", 104),
+        "open": ("child_lookup_open", 83),
+        "index": ("child_lookup_index", 84),
+        "find": ("child_lookup_find", 85),
+        "payloadFind": ("child_definition_payload_find", 94),
     }
     slots = {}
     for name, (field, index) in fields.items():
@@ -423,7 +423,7 @@ def rebind_html(spec, leaves, by_name, att, work, blocks):
     section = "core::ptr::drop_glue::<xp_ffi::app::epub::section_owner::services::BuildServices>"
     flush = "<xp_ffi::dictionary::html::Writer>::flush"
     log = "xp_ffi::app::epub::book_owner::log::"
-    for operation, offset in (("read", 128), ("close", 136)):
+    for operation, offset in (("read", 92), ("close", 100)):
         field = "file_" + operation
         slot, = [row for row in leaves if row["field"] == field]
         assert slot["index"] * 4 == offset
@@ -516,7 +516,7 @@ def rebind_clip(spec, leaves, by_name, att, work):
     assert any(edge["name"] == error for edge in by_name[clip + "apply"]["calls"])
     settings = "<xp_ffi::app::epub::abi::XpEpubLeaves>::settings"
     for caller, target in [
-        (settings, leaf["settings_snapshot"]), (extract, leaf["child_definition_heap"]),
+        (extract, leaf["child_definition_heap"]),
         (extract, leaf["log"]), (clip + "input", leaf["log"]), (clip + "input", leaf["popup_input"]),
         (clip + "apply", low),
     ]:
@@ -531,8 +531,29 @@ def rebind_clip(spec, leaves, by_name, att, work):
     selection = "<" + children + "definition_owned::DefinitionSession>::selection"
     att["edges"].append(dict(caller=selection, callee=leaf["log"], kind="selection callback",
                              source="children/definition_navigation.rs", mechanism="EPUB log slot"))
+    # Removing seven byte setters renumbered two unrelated callbacks.
+    # Resolve them by field in the installed table, including their source edges.
+    prefix = "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char)#"
+    renamed = {prefix + str(n) + "}::_FUN(unsigned char)": leaf[field]
+               for n, field in ((11, "log_enabled"), (13, "render_physical_query"))}
+    for edge in att["edges"]:
+        if edge["callee"] in renamed:
+            edge["callee"] = renamed[edge["callee"]]
     for label, row in spec["routes"].items():
         steps = row["segments"]
+        for index, name in enumerate(steps):
+            if name in renamed:
+                steps[index] = renamed[name]
+        if label == "d1-render-body-settings":
+            assert "XpEpubSettings*" in steps[-1]
+            # The closure tail-calls body. The stock edge check verifies
+            # the whole path, including the direct sampler and record calls.
+            draw = steps[-2]
+            assert draw.endswith("definition_view::Drawing>::draw")
+            path = [draw + "::{closure#0}", draw.removesuffix("draw") + "body", settings, "xp_settings_record"]
+            changes[label] = dict(before=steps[-1:], after=path)
+            steps[-1:] = path
+            continue
         if "<xp_ffi::app::App>::definition_result" in steps:
             end = steps.index("<xp_ffi::app::App>::definition_result") + 1
             if end == len(steps):
@@ -589,7 +610,9 @@ def rebind_clip(spec, leaves, by_name, att, work):
                     assert old[1] == "HalMemory::getDefaultHeap()"
                     path += [leaf["child_definition_heap"]] + old[1:]
         elif old[0].startswith("PersistableStore<"):
-            path += [settings, leaf["settings_snapshot"]] + old
+            assert old[:2] == ["PersistableStore<CrossPointSettings>::getInstance()", "pthread_mutex_init"]
+            # The store singleton is inlined in the shared record accessor.
+            path += [settings, "xp_settings_record"] + old[1:]
         elif old[0].startswith("OptionPopup::handleInput("):
             path += [leaf["popup_input"]] + old
         elif any(n.startswith(native + "confirmSelection(") for n in old):

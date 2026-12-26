@@ -1,12 +1,12 @@
 // SAFETY(unsafe_code): The host driver gives the extracted product methods matching C records with writable outputs and borrows font bytes only during lookup.
 // Host bindings for the shipping methods emitted by test_reader_records.py.
 #![allow(dead_code)]
-use probe::settings;
+extern crate self as xp_ui;
+use probe::{ble, live_settings, settings};
 
 mod probe {
     use abi::{XpEpubLeaves, XpEpubRenderSpec, XpEpubSettings};
     use core::cell::RefCell;
-    use core::mem::MaybeUninit;
     include!(concat!(env!("OUT_DIR"), "/methods.rs"));
 
     #[derive(Clone, Copy)]
@@ -19,24 +19,23 @@ mod probe {
     const BUILTIN_FONT_IDS: [i32; 4] = [101, 205, 309, 413];
 
     extern "C" {
-        fn snapshot(resolve: u8, out: *mut XpEpubSettings);
-        fn render(width: u16, height: u16, out: *mut XpEpubRenderSpec);
         fn orientation(value: u8);
         fn reload();
         fn touch_input(controls: u8, next: u8, previous: u8);
-        fn set_orientation(value: u8);
-        fn set_ble(value: u8);
         fn event(code: u8);
+        fn exercise(
+            set_byte: extern "C" fn(u8, u8),
+            rotate: extern "C" fn(u8, u8),
+            apply_text: extern "C" fn(),
+            bluetooth: extern "C" fn(),
+        );
     }
     static LEAVES: XpEpubLeaves = XpEpubLeaves {
-        settings_snapshot: snapshot,
-        settings_render_spec: render,
         render_orientation: orientation,
         fonts_ensure_loaded: reload,
-        settings_orientation: set_orientation,
-        settings_ble_enabled: set_ble,
     };
     struct App {
+        resources: Resources,
         epub: &'static XpEpubLeaves,
     }
     impl App {
@@ -109,24 +108,45 @@ mod probe {
         LEAVES.settings_render_spec(FontOwner, width, height, out);
     }
     #[no_mangle]
+    extern "C" fn test_settings() {
+        // SAFETY: the host driver uses these matching callbacks synchronously.
+        unsafe { exercise(set_byte, rotate, apply_text, bluetooth) };
+    }
+
+    extern "C" fn set_byte(slot: u8, value: u8) {
+        match slot {
+            0 => LEAVES.settings_orientation(value),
+            1 => LEAVES.settings_font_size(value),
+            2 => LEAVES.settings_line_spacing(value),
+            3 => LEAVES.settings_alignment(value),
+            4 => LEAVES.settings_focus_reading(value),
+            5 => LEAVES.settings_inversion(value),
+            6 => LEAVES.settings_ble_enabled(value),
+            _ => unreachable!(),
+        }
+    }
+    #[no_mangle]
     extern "C" fn initial() {
         Reader::new(0).apply_initial_orientation();
     }
     #[no_mangle]
     extern "C" fn definition(home: bool, panel: bool) {
-        App { epub: &LEAVES }.input(home, panel);
+        App {
+            epub: &LEAVES,
+            resources: Resources {
+                font_owner: FontOwner,
+            },
+        }
+        .input(home, panel);
     }
-    #[no_mangle]
     extern "C" fn rotate(current: u8, desired: u8) {
         let reader = Reader::new(current);
         reader.apply_orientation(desired);
         assert_eq!(reader.state.borrow().orientation, desired);
     }
-    #[no_mangle]
     extern "C" fn apply_text() {
         Reader::new(0).apply_text_settings();
     }
-    #[no_mangle]
     extern "C" fn bluetooth() {
         Reader::new(0).toggle_menu_bluetooth();
     }

@@ -140,3 +140,23 @@ pub unsafe extern "C" fn xp_epub_test_settings_live(owner: *mut c_void) {
 pub unsafe extern "C" fn xp_epub_test_settings_popup(owner: *mut c_void, row: i32) {
     (&*owner.cast::<EpubSession>()).show_text_row_popup(row);
 }
+
+// These injected calls let the lifecycle oracles observe individual writes.
+macro_rules! setter {
+    ($name:ident) => {
+        pub(in crate::app::epub) fn $name(&self, value: u8) {
+            // SAFETY: the fixture supplies each byte setter for the session.
+            unsafe { (self.$name)(value) }
+        }
+    };
+}
+
+impl abi::XpEpubLeaves {
+    setter!(settings_orientation);
+    setter!(settings_font_size);
+    setter!(settings_line_spacing);
+    setter!(settings_alignment);
+    setter!(settings_focus_reading);
+    setter!(settings_inversion);
+    setter!(settings_ble_enabled);
+}

@@ -39,9 +39,6 @@ void SdCardFontSystem::begin(GfxRenderer& renderer) {
   if (request.recover_ui) applyUiFont(renderer, SETTINGS.uiFontFamilyName);
 #endif
 }
-bool SdCardFontSystem::supportsUiFont(const SdSystemFamily& family) {
-  return xp_font_ui_supported(family.vector, CROSSPOINT_VECTOR_FONTS, family.sizes[0]);
-}
 
 #if CROSSPOINT_VECTOR_FONTS
 bool SdCardFontSystem::recoverUiFont(const GfxRenderer& renderer) {

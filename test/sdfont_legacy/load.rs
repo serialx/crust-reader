@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): Frozen oracle uses the legacy native loader callback table and resident pointers.
 //! Frozen fd624d61d loader for the native oracle only. Imports and free arguments track pool.rs.
 //! SD font loading and content-shared interval ownership over synchronous HAL reads.
 use core::{ffi::c_void, mem, ptr};

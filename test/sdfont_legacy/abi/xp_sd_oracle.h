@@ -121,10 +121,6 @@ const void* xp_sdfont_pool_miss(XpSdfontPool*, uint32_t cp, uint8_t style);
 void xp_sdfont_pool_clear_advances(XpSdfontPool*);
 void xp_sdfont_pool_clear_cache(XpSdfontPool*);
 size_t xp_sdfont_pool_layout(uint32_t field);
-bool xp_sdfont_header_diagnostic(const uint8_t*, size_t, XpSdfontDirectory*, XpSdfontParseDiagnostic*);
-bool xp_sdfont_style_diagnostic(const uint8_t*, size_t, XpSdfontDirectory*, XpSdfontStyle*, XpSdfontParseDiagnostic*);
-bool xp_sdfont_interval_diagnostic(const uint8_t*, size_t, uint32_t glyphs, uint32_t index, XpSdfontIntervals*,
-                                   void* out, XpSdfontParseDiagnostic*);
 bool xp_sdfont_header(const uint8_t*, size_t, XpSdfontDirectory*);
 bool xp_sdfont_style(const uint8_t*, size_t, XpSdfontDirectory*, XpSdfontStyle*);
 bool xp_sdfont_interval(const uint8_t*, size_t, uint32_t glyphs, uint32_t index, XpSdfontIntervals*, void* out);

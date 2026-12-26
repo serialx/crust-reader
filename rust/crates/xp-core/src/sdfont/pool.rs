@@ -673,12 +673,17 @@ impl Cache {
         unsafe {
             self.clear_overflow();
             self.drop_advances();
+        }
+        // SAFETY: the cache owner lends its services and all four style slots.
+        let release = unsafe { (*self.services).free };
+        // SAFETY: only populated slots index resident styles, exclusively held during clear.
+        unsafe {
             for style in 0..4 {
                 let slot = *self.slots.add(style);
                 if slot != 0 {
                     let s = &mut *self.styles.add(usize::from(slot - 1));
-                    s.drop_mini((*self.services).free);
-                    s.drop_ligatures((*self.services).free);
+                    s.drop_mini(release);
+                    s.drop_ligatures(release);
                 }
             }
         }
@@ -1612,6 +1617,10 @@ impl Cache {
     ) -> i32 {
         let s = unsafe { &mut *self.resident(style) };
         let io = unsafe { &*self.services };
+        let release_mini = |resident: &mut Resident| {
+            // SAFETY: prewarm holds the exclusive style loan and uses its paired allocator.
+            unsafe { resident.free_mini(io.free) }
+        };
         if s.glyph_count > 0 && (!s.metadata_only || metadata) {
             let mut covered = true;
             let mut missed = 0;
@@ -1674,7 +1683,7 @@ impl Cache {
                 s.underuse_runs += 1;
                 if s.underuse_runs >= 3 {
                     io.log(Diagnostic::Underuse, s.bitmap_used, s.bitmap_capacity, 0, 0);
-                    unsafe { s.free_mini(io.free) }
+                    release_mini(s)
                 }
             } else {
                 s.underuse_runs = 0;
@@ -1692,7 +1701,7 @@ impl Cache {
             };
             let estimated = (s.glyph_count + request.len() as u32) * (16 + average);
             if estimated + 12 * 1024 > unsafe { (io.heap)(false) } {
-                unsafe { s.free_mini(io.free) }
+                release_mini(s)
             }
         }
         let mut union = None;
@@ -1752,7 +1761,7 @@ impl Cache {
         }
         let missed = (cps.len() - valid) as i32;
         if valid == 0 {
-            unsafe { s.free_mini(io.free) };
+            release_mini(s);
             return missed;
         }
         s.interval_count = 0;
@@ -1794,7 +1803,7 @@ impl Cache {
         }
         if !unsafe { ensure(&mut s.mini_glyphs, &mut s.glyph_capacity, valid as u32, io) } {
             io.log(Diagnostic::Glyphs, style as u32, 0, 0, 0);
-            unsafe { s.free_mini(io.free) };
+            release_mini(s);
             return cps.len() as i32;
         }
         s.glyph_count = valid as u32;
@@ -1802,7 +1811,7 @@ impl Cache {
         let p = order.as_ref().map_or(ptr::null_mut(), |b| b.data);
         if p.is_null() {
             io.log(Diagnostic::ReadOrder, style as u32, 0, 0, 0);
-            unsafe { s.free_mini(io.free) };
+            release_mini(s);
             return cps.len() as i32;
         }
         for i in 0..valid {
@@ -1811,7 +1820,7 @@ impl Cache {
         // Validated intervals map ascending codepoints to ascending glyph indices.
         let Some(file) = File::open(io) else {
             io.log(Diagnostic::PrewarmOpen, style as u32, 0, 0, 0);
-            unsafe { s.free_mini(io.free) };
+            release_mini(s);
             return cps.len() as i32;
         };
         let start = unsafe { (io.clock)() };
@@ -1831,7 +1840,7 @@ impl Cache {
                 m.index as i32 != last.wrapping_add(1),
             ) {
                 io.log(Diagnostic::PrewarmGlyph, m.index, style as u32, 0, 0);
-                unsafe { s.free_mini(io.free) };
+                release_mini(s);
                 return cps.len() as i32;
             }
             let g = unsafe { &mut *s.mini_glyphs.add(mi) };
@@ -1870,7 +1879,7 @@ impl Cache {
                     }
                 }
                 if unsafe { (io.heap)(true) } < total {
-                    unsafe { s.free_mini(io.free) };
+                    release_mini(s);
                     drop(file);
                     let mut ready =
                         unsafe { ensure(&mut s.mini_bitmap, &mut s.bitmap_capacity, total, io) };
@@ -1904,7 +1913,7 @@ impl Cache {
             }
             if !unsafe { ensure(&mut s.mini_bitmap, &mut s.bitmap_capacity, total, io) } {
                 io.log(Diagnostic::Bitmap, total, style as u32, 0, 0);
-                unsafe { s.free_mini(io.free) };
+                release_mini(s);
                 return ARENA_TOO_LARGE;
             }
             s.bitmap_used = total;
@@ -1912,7 +1921,7 @@ impl Cache {
                 let buffer = Buffer::<u32>::new(valid, io);
                 if !buffer.ok() {
                     io.log(Diagnostic::BitmapOrder, style as u32, 0, 0, 0);
-                    unsafe { s.free_mini(io.free) };
+                    release_mini(s);
                     return cps.len() as i32;
                 }
                 for i in 0..valid {
@@ -1959,7 +1968,7 @@ impl Cache {
                         )
                     } {
                         io.log(Diagnostic::PrewarmBitmap, style as u32, 0, 0, 0);
-                        unsafe { s.free_mini(io.free) };
+                        release_mini(s);
                         return cps.len() as i32;
                     }
                     g.data_offset = cursor;
@@ -1976,7 +1985,7 @@ impl Cache {
                     offset != last_end,
                 ) {
                     io.log(Diagnostic::PrewarmBitmap, style as u32, 0, 0, 0);
-                    unsafe { s.free_mini(io.free) };
+                    release_mini(s);
                     return cps.len() as i32;
                 }
                 last_end = offset.wrapping_add(u32::from(g.data_length));

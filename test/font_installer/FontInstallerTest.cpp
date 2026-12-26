@@ -91,11 +91,6 @@ TEST(FontPolicy, NamesAndExtensions) {
 }
 
 TEST(FontPolicy, SizesAndTies) {
-  for (uint32_t mask = 0; mask < 8192; ++mask) {
-    EXPECT_EQ(xp_font_ui_supported(false, false, mask), (mask & 0x1500) == 0x1500);
-    EXPECT_FALSE(xp_font_ui_supported(true, false, mask));
-    EXPECT_TRUE(xp_font_ui_supported(true, true, mask));
-  }
   EXPECT_EQ(originalSizes(nullptr, "missing"), readerFontPointSizes(nullptr, "missing"));
   EXPECT_EQ(originalSizes(nullptr, nullptr), readerFontPointSizes(nullptr, nullptr));
   EXPECT_EQ(snapToNearestPointSize(nullptr, 3, 19), 19);

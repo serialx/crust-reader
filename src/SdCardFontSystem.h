@@ -46,7 +46,6 @@ class SdCardFontSystem {
   /// Used by the web UI so uploaded/deleted fonts appear in the list
   /// without waiting for the reader activity to run ensureLoaded().
   void refreshRegistry() { registry_.discover(); }
-  static bool supportsUiFont(const SdSystemFamily& family);
 #if CROSSPOINT_VECTOR_FONTS
   bool usesUiVector() const { return uiVector_.load(std::memory_order_relaxed); }
   bool recoverUiFont(const GfxRenderer& renderer);

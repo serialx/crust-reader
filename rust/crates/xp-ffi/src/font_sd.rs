@@ -628,9 +628,8 @@ pub unsafe extern "C" fn xp_sd_font_unload(owner: *mut Owner, id: i32, all: u8) 
 #[cfg(any(test, feature = "app-test"))]
 #[no_mangle]
 pub unsafe extern "C" fn xp_sd_font_current(owner: *const Owner, size: *mut u8) -> *const c_char {
-    let manager = (*owner).sd.get();
-    *size = (*manager).points();
-    Control::family_pointer(manager)
+    *size = (*(*owner).sd.get()).points();
+    Control::family_pointer((*owner).sd.get())
 }
 /// # Safety
 /// Family is readable and terminated; owner is initialized and serialized.

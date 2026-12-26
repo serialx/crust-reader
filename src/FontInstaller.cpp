@@ -9,9 +9,9 @@
 
 FontInstaller::FontInstaller(const FontInstallCatalog& registry) : registry_(registry) {}
 
-bool FontInstaller::isValidFamilyName(const char* name) { return xp_font_family_valid(name); }
-bool FontInstaller::isValidCpfontFilename(const char* name) { return xp_font_bitmap_valid(name); }
-bool FontInstaller::isValidVectorFontFilename(const char* name) { return xp_font_vector_valid(name); }
+bool FontInstaller::isValidFamilyName(const char* name) { return xp_font_name_kinds(name).family; }
+bool FontInstaller::isValidCpfontFilename(const char* name) { return xp_font_name_kinds(name).bitmap; }
+bool FontInstaller::isValidVectorFontFilename(const char* name) { return xp_font_name_kinds(name).vector; }
 
 bool FontInstaller::ensureFamilyDir(const char* familyName) {
   // Reuse the family's existing root if installed; otherwise pick the

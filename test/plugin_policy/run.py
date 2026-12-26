@@ -40,7 +40,7 @@ if a.token_lifetime:
 if a.asan:
     cmd += ['-fsanitize=address', '-fno-omit-frame-pointer', '-g']
 if a.json_faults:
-    cmd.append('-DPLUGIN_JSON_FAULTS')
+    cmd.extend(['-DPLUGIN_JSON_FAULTS', '-DXP_FFI_HOST_FAULT_INJECTION'])
 if not a.contract:
     names = ('PluginEvents', 'PluginHttp', 'PluginLocations')
     if a.source.resolve() == ROOT:
@@ -67,6 +67,8 @@ if not (a.json_faults or a.token_lifetime or a.record):
 cases = [(i, 0) for i in range(48)]
 if a.json_faults:
     subprocess.run([str(a.build / "oracle"), "51"], check=True)
+    if a.source.resolve() == ROOT:
+        subprocess.run([str(a.build / "oracle"), "59"], check=True)
     cases += [(i, fault) for i in (0,7,16,22,23,29,40,43) for fault in range(1,113)]
 if a.token_lifetime:
     cases = [(48, 0)]

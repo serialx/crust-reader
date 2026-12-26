@@ -65,6 +65,7 @@ extern "C" void xp_app_test_hints(const XpAppResources*, XpPageTarget*, const Xp
                                   size_t, const XpUiRect*, XpUiPlan*);
 
 #include "DrawFacts.inc"
+#include "DrawGeometry.inc"
 
 int main(int argc, char** argv) {
   auto& panel = draw::panel;
@@ -85,6 +86,7 @@ int main(int argc, char** argv) {
     panel.profileWidth = 792;
     panel.profileHeight = 528;
     r.begin();
+    if (!strcmp(argv[1], "geometry")) return draw::geometry();
     if (!strcmp(argv[1], "facts")) {
       draw::facts(r, panel, app);
       return 0;

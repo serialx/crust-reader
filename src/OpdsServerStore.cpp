@@ -116,6 +116,8 @@ std::vector<HttpDownloader::Header> OpdsServer::activeCustomHeaders() const {
 
 struct OpdsStorage {
   static auto& rows() { return OPDS_STORE.servers; }
+  static bool blocked() { return OPDS_STORE.writeBlocked; }
+  static void decoded(bool valid) { OPDS_STORE.writeBlocked = !valid; }
   static auto& mutex() { return OPDS_STORE.storeMutex; }
 };
 
@@ -123,6 +125,9 @@ static_assert(sizeof(std::mutex) <= 8 * sizeof(uintptr_t) && alignof(std::mutex)
 static_assert(sizeof(OpdsServer) <= 48 * sizeof(uintptr_t) && alignof(OpdsServer) <= alignof(uintptr_t));
 static_assert(sizeof(SETTINGS.opdsDownloadFolder) == 64);
 extern "C" {
+// Both calls run under the same mutex as PersistableStore::saveToFile.
+void xp_servers_decoded(bool valid) { OpdsStorage::decoded(valid); }
+bool xp_servers_writable() { return !OpdsStorage::blocked(); }
 void xp_servers_lock(bool take) {
   auto& lock = OpdsStorage::mutex();
   if (take)

@@ -761,6 +761,8 @@ __attribute__((weak)) bool xp_store_exists(const char*) { std::abort(); }
 __attribute__((weak)) XpStoreBytes xp_store_read(const char*, void*) { std::abort(); }
 __attribute__((weak)) bool xp_store_write(const char*, void*) { std::abort(); }
 __attribute__((weak)) void xp_store_log(uint32_t, const char*, int32_t) { std::abort(); }
+__attribute__((weak)) void xp_servers_decoded(bool) { std::abort(); }
+__attribute__((weak)) bool xp_servers_writable() { std::abort(); }
 __attribute__((weak)) void xp_servers_lock(bool) { std::abort(); }
 __attribute__((weak)) void xp_servers_init(void*) { std::abort(); }
 __attribute__((weak)) void xp_servers_destroy(void*) { std::abort(); }
@@ -785,7 +787,8 @@ extern "C" __attribute__((weak)) void xp_settings_save_begin(void* p, XpStoreSin
 }
 extern "C" __attribute__((weak)) void xp_settings_save_end(void* p, bool ok) { XP_SETTINGS_STORAGE.end(p, ok); }
 
-extern "C" __attribute__((weak)) void xp_state_save_begin(void* p, XpStoreSink* sink, XpStorePersistOps* file, XpStoreState* state) {
+extern "C" __attribute__((weak)) void xp_state_save_begin(void* p, XpStoreSink* sink, XpStorePersistOps* file,
+                                                          XpStoreState* state) {
   XP_STATE_STORAGE.begin(p, sink, file, state);
 }
 extern "C" __attribute__((weak)) void xp_state_save_end(void* p, bool ok) { XP_STATE_STORAGE.end(p, ok); }

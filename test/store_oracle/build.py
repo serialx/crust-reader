@@ -54,8 +54,11 @@ def build(base, candidate=False):
             raise SystemExit('Cannot export the pinned source')
     with (base / 'rust/crates/xp-ffi/src/lib.rs').open('a') as archive_root:
         archive_root.write('\n' + (HERE / 'exports.rs').read_text())
+        driver = HERE / ('repair.rs' if candidate else 'legacy.rs')
+        archive_root.write('\nmod oracle_driver {\n' + driver.read_text() + '}\n')
     target = OUT / ('live-target' if candidate else 'target')
-    run('cargo', 'build', '--locked', '-j', '4', '--release', '--target-dir', target,
+    jobs = min(4, int(os.environ.get('CARGO_BUILD_JOBS', '4')))
+    run('cargo', 'build', '--locked', '-j', str(jobs), '--release', '--target-dir', target,
         '-p', 'xp-ffi', '--features', 'app-test,sd-font-catalog', cwd=base / 'rust')
     release = target / 'release'
     i18n, = (release / 'build').glob('xp-core-*/out/I18nKeys.h')

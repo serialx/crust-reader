@@ -7,6 +7,8 @@ use alloc::vec::Vec;
 
 type Ptr = *mut c_void;
 unsafe extern "C" {
+    safe fn xp_servers_decoded(valid: bool);
+    safe fn xp_servers_writable() -> bool;
     safe fn xp_servers_lock(take: bool);
     fn xp_servers_init(p: Ptr);
     fn xp_servers_destroy(p: Ptr);
@@ -28,7 +30,20 @@ unsafe extern "C" {
 pub(crate) struct Servers(Ptr);
 pub(crate) struct Buffer(Ptr);
 #[derive(Default)]
-pub(crate) struct Scratch(Vec<u8>);
+pub(crate) struct Scratch(Vec<u8>, bool);
+
+pub(crate) struct MemoryError;
+
+pub(crate) fn reload() -> Result<bool, MemoryError> {
+    with_store(|s| {
+        let ok = s.reload();
+        if s.codec.refused() {
+            Err(MemoryError)
+        } else {
+            Ok(ok)
+        }
+    })
+}
 
 pub(crate) type Device = Store<Servers, Scratch, Buffer>;
 pub(crate) fn with_store<T>(f: impl FnOnce(&mut Device) -> T) -> T {
@@ -39,7 +54,7 @@ pub(crate) fn with_store<T>(f: impl FnOnce(&mut Device) -> T) -> T {
         xp_servers_init(p);
         let result = f(&mut Store {
             vector: Servers(p),
-            codec: Scratch(Vec::new()),
+            codec: Scratch::default(),
             file: Buffer(bytes.as_mut_ptr().cast()),
         });
         xp_servers_destroy(p);
@@ -77,6 +92,12 @@ impl Vector for Servers {
     fn diagnostic(&mut self, _: u32, _: usize) {}
 }
 impl File for Buffer {
+    fn decoded(&mut self, valid: bool) {
+        xp_servers_decoded(valid)
+    }
+    fn writable(&self) -> bool {
+        xp_servers_writable()
+    }
     fn lock(&mut self, take: bool) {
         xp_servers_lock(take);
         if take {
@@ -107,23 +128,37 @@ impl File for Buffer {
         xp_servers_resave_failed()
     }
 }
+impl Scratch {
+    fn reserve_decode(&mut self, status: i32, n: usize) -> Option<()> {
+        if !matches!(status, 0 | -42) {
+            return None;
+        }
+        if self.0.try_reserve_exact(n).is_err() {
+            self.1 = true;
+            return None;
+        }
+        Some(())
+    }
+}
+
 impl Codec for Scratch {
+    fn refused(&self) -> bool {
+        self.1
+    }
     fn key(&self) -> [u8; 6] {
         unsafe { *xp_store_key().cast() }
     }
     fn base64_decode(&mut self, b: &[u8]) -> Option<&mut [u8]> {
         self.0.clear();
         let mut n = 0;
+        // SAFETY: query with null output first. Only publish initialized
+        // bytes after reserving the full size and decoding successfully.
         unsafe {
-            let decode = xp_store_decode_base64;
-            if !matches!(
-                decode(ptr::null_mut(), 0, &mut n, b.as_ptr(), b.len()),
-                0 | -42
-            ) || self.0.try_reserve_exact(n).is_err()
-            {
-                return None;
-            }
-            if decode(self.0.as_mut_ptr(), n, &mut n, b.as_ptr(), b.len()) != 0 {
+            self.reserve_decode(
+                xp_store_decode_base64(ptr::null_mut(), 0, &mut n, b.as_ptr(), b.len()),
+                n,
+            )?;
+            if xp_store_decode_base64(self.0.as_mut_ptr(), n, &mut n, b.as_ptr(), b.len()) != 0 {
                 return None;
             }
             self.0.set_len(n);

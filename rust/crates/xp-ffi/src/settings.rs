@@ -868,6 +868,9 @@ pub unsafe extern "C" fn xp_store_decode(
         return 3;
     }
     let result = (ops.resize)(ops.ctx, size);
+    if size != 0 && result.is_null() {
+        return 5;
+    }
     *error = xp_store_decode_base64(result, size, &mut size, encoded, len);
     if *error != 0 {
         (ops.resize)(ops.ctx, 0);

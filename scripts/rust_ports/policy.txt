@@ -118,6 +118,8 @@ import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Ru
 import xp_servers_append # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_clear # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_count # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import xp_servers_decoded # Block writes on refused decode under the server mutex. No Rust callback.
+import xp_servers_writable # Inspect the block under the same mutex. No Rust callback.
 import xp_servers_destroy # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_destroy_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_erase # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.

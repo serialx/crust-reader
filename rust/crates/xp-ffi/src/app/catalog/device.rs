@@ -159,13 +159,19 @@ impl Screen {
     }
     fn reload(&self, event: u8) {
         let action = self.model.with(|m| m.state.selection(event, 0).0);
-        with_store(|store| store.reload());
+        let refused = servers::reload().is_err();
         self.model.with(|m| {
+            if refused {
+                m.failure = Failure::Action;
+            }
             if action == SelectionAction::ReloadAndReset {
                 m.state.select(0, true)
             }
             m.ready = false;
         });
+        if refused {
+            self.app.request(false);
+        }
     }
     #[inline(never)]
     fn edit(&self, result: Option<&[u8]>, delete: bool) {

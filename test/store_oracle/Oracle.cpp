@@ -37,7 +37,8 @@ bool xp_test_opds_tokens_get(XpStoreBytes, void*, Visit);
 bool xp_test_lcp_passphrase_get(XpStoreBytes, void*, Visit);
 bool xp_test_opds_tokens_put(const XpStoreBytes*);
 bool xp_test_lcp_passphrase_put(XpStoreBytes, XpStoreBytes);
-bool oracle_identity(bool);
+enum class StoreProbe : uint8_t { SaveIdentity, LoadIdentity, EnsureIdentity, VisitServers };
+uint8_t oracle_probe(StoreProbe);
 void oracle_identity_fields(void (*)(const uint8_t*, size_t));
 }
 
@@ -50,9 +51,10 @@ uint32_t xp_settings_board() {
 #endif
   auto bit = [](XpSettingsBoard flag) { return 1u << flag; };
   const auto bits = bit(XP_SETTINGS_VECTOR_BUILD) | bit(XP_SETTINGS_FADING_FIX) | bit(XP_SETTINGS_LIGHT_BUILD) |
-         bit(XP_SETTINGS_WARM_BUILD) | bit(XP_SETTINGS_HAPTIC_BUILD) | bit(XP_SETTINGS_SLIDE_BUILD) |
-         bit(XP_SETTINGS_LIGHT) | bit(XP_SETTINGS_DOUBLE_CLICK) | bit(XP_SETTINGS_COVER_GRID) |
-         bit(XP_SETTINGS_FRONT_KEYS) | (store_test::hasHome ? bit(XP_SETTINGS_TOUCH) | bit(XP_SETTINGS_HOME_KEY) : 0);
+                    bit(XP_SETTINGS_WARM_BUILD) | bit(XP_SETTINGS_HAPTIC_BUILD) | bit(XP_SETTINGS_SLIDE_BUILD) |
+                    bit(XP_SETTINGS_LIGHT) | bit(XP_SETTINGS_DOUBLE_CLICK) | bit(XP_SETTINGS_COVER_GRID) |
+                    bit(XP_SETTINGS_FRONT_KEYS) |
+                    (store_test::hasHome ? bit(XP_SETTINGS_TOUCH) | bit(XP_SETTINGS_HOME_KEY) : 0);
 #ifdef STORE_LIVE
   XpSettingsProbes probes{};
   for (unsigned i = 0; i <= XP_SETTINGS_CLOCK; ++i) probes.present[i] = (bits >> i) & 1;
@@ -209,7 +211,7 @@ bool persist(bool load) {
   if (store == "opds") return load ? OPDS_STORE.loadFromFile() : OPDS_STORE.saveToFile();
   if (store == "tokens") return load ? OPDS_TOKENS.loadFromFile() : OPDS_TOKENS.saveToFile();
   if (store == "lcp") return load ? LCP_PASSPHRASES.loadFromFile() : LCP_PASSPHRASES.saveToFile();
-  if (store == "device") return oracle_identity(load);
+  if (store == "device") return oracle_probe(load ? StoreProbe::LoadIdentity : StoreProbe::SaveIdentity) != 0;
   std::exit(2);
 }
 
@@ -229,6 +231,13 @@ string_view execute(string_view op) {
     fields.emplace_back(reinterpret_cast<char*>(data), sizeof(data));
     return result(ok);
   }
+#ifdef STORE_LIVE
+  if (op == "ensure" && store == "device") return oracle_probe(StoreProbe::EnsureIdentity) == 1 ? "1" : "memory";
+  if ((op == "reload" && store == "opds") || (op == "load" && store == "device")) {
+    auto status = oracle_probe(op == "reload" ? StoreProbe::VisitServers : StoreProbe::LoadIdentity);
+    return status == 2 ? "memory" : result(status != 0);
+  }
+#endif
   if (op == "load" || op == "save") return result(persist(op == "load"));
   if (store == "settings" && op == "pair") {
     // Two distinct writes in one fixture, in settings_store/Save.cpp order.

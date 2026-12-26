@@ -101,7 +101,7 @@ unsafe fn put_encoded(json: &JsonOps, path: &JsonPath, plain: &[u8], scratch: &m
 
 // obfuscation::deobfuscateFromBase64(text, limit): strlen input, the
 // device key and the existing mbedTLS decoder.
-unsafe fn decode(encoded: &[u8], limit: usize) -> Vec<u8> {
+unsafe fn decode(encoded: &[u8], limit: usize) -> Option<Vec<u8>> {
     unsafe extern "C" fn resize(p: *mut c_void, n: usize) -> *mut u8 {
         let v = &mut *p.cast::<Vec<u8>>();
         if n > v.len() && v.try_reserve_exact(n - v.len()).is_err() {
@@ -131,7 +131,7 @@ unsafe fn decode(encoded: &[u8], limit: usize) -> Vec<u8> {
     if status != 0 {
         out.clear();
     }
-    out
+    (status != 5).then_some(out)
 }
 
 // ---- OPDS tokens -------------------------------------------------------
@@ -309,6 +309,7 @@ pub(crate) fn put_passphrase(provider: &[u8], hash: &[u8]) -> bool {
 /// lcpdevice::LcpDeviceStore and the lazy-load flag of LcpDevice.cpp.
 pub(crate) struct Device {
     pub loaded: bool,
+    pub(crate) decode_failed: bool,
     pub id: Vec<u8>,
     pub private: Vec<u8>,
 }
@@ -317,6 +318,7 @@ struct Shared(UnsafeCell<Device>);
 unsafe impl Sync for Shared {}
 static IDENTITY: Shared = Shared(UnsafeCell::new(Device {
     loaded: false,
+    decode_failed: false,
     id: Vec::new(),
     private: Vec::new(),
 }));
@@ -325,6 +327,24 @@ pub(crate) fn device<T>(f: impl FnOnce(&mut Device) -> T) -> T {
 }
 
 impl Device {
+    /// Missing, damaged and short records still use the old enrollment
+    /// policy. Only a refused decode must stop enrollment and allow retry.
+    pub fn ensure_loaded(&mut self) -> bool {
+        if !self.loaded {
+            self.load();
+            self.loaded = !self.decode_failed;
+        }
+        self.loaded
+    }
+    fn install(&mut self, private: Option<Vec<u8>>) -> bool {
+        self.decode_failed = private.is_none();
+        self.private = private.unwrap_or_default();
+        if self.decode_failed {
+            self.id.clear();
+        }
+        !self.decode_failed
+    }
+
     /// LcpDeviceStore::loadFromFile. Fields stay as they were when the file
     /// is missing, empty or not JSON.
     pub fn load(&mut self) -> bool {
@@ -346,13 +366,16 @@ impl Device {
                 self.id.clear();
                 self.id.extend_from_slice(id);
             }
-            self.private = decode(text(c"priv_obf"), 64);
+            let private = decode(text(c"priv_obf"), 64);
             wire::xp_store_input_close(storage.as_mut_ptr());
-            ok
+            self.install(private) && ok
         })
     }
     /// LcpDeviceStore::saveToFile.
     pub fn save(&self) -> bool {
+        if self.decode_failed {
+            return false;
+        }
         unsafe extern "C" fn no_lock(_: bool) {}
         unsafe {
             save(DEVICE, no_lock, |json| {

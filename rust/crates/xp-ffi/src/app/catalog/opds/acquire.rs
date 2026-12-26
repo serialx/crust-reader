@@ -413,6 +413,10 @@ impl Opds {
     }
     fn unlock(&mut self, shell: &Shell<Self>, pending: &Pending, user_key: &[u8]) -> Unlock {
         let mut id = Vec::new();
+        if !stores::device(|d| d.ensure_loaded()) {
+            shell.fail(STR_MEMORY_ERROR, b"");
+            return Unlock::Failed;
+        }
         let mut not_enrollable = false;
         if !self.enroll(&mut id, &mut not_enrollable, false) {
             shell.fail(

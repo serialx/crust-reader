@@ -1,0 +1,14 @@
+{
+  "f75b8011cda03f17da1861d4f1d9e4a17e882facd03e9cd1aa011c29fac41955": [
+    "memory\tio exists /.crosspoint/lcp_device.json 125\tio openr /.crosspoint/lcp_device.json 125\tio read /.crosspoint/lcp_device.json 125\tio read /.crosspoint/lcp_device.json 0\tio close /.crosspoint/lcp_device.json 125\tfile /.crosspoint/lcp_device.json {input}\tfield \tfield ",
+    "0\tfile /.crosspoint/lcp_device.json {input}\tfield \tfield "
+  ],
+  "66013995d15793b97ba32ff46352c20beeac1f09cbe70b2c68d955044d700cb8": [
+    "memory\tio exists /.crosspoint/opds.json 385\tio openr /.crosspoint/opds.json 385\tio read /.crosspoint/opds.json 256\tio read /.crosspoint/opds.json 129\tio read /.crosspoint/opds.json 0\tio close /.crosspoint/opds.json 385\tfile /.crosspoint/opds.json {input}",
+    "0\tfile /.crosspoint/opds.json {input}"
+  ],
+  "1da24e05e5672162f717e5deefba831dee73834d4717df6320bf54655b75d559": [
+    "memory\tio exists /.crosspoint/opds.json 385\tio openr /.crosspoint/opds.json 385\tio read /.crosspoint/opds.json 256\tio read /.crosspoint/opds.json 129\tio read /.crosspoint/opds.json 0\tio close /.crosspoint/opds.json 385\tfile /.crosspoint/opds.json {input}",
+    "0\tfile /.crosspoint/opds.json {input}"
+  ]
+}

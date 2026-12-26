@@ -73,6 +73,8 @@ impl ByteSink for Services<'_> {
 }
 // SAFETY: xp_png_render requires callbacks to lend exclusive target memory.
 unsafe impl Sink for Services<'_> {
+    // The viewer stack audit binds the target callback at each pipeline call site.
+    #[inline(always)]
     fn target(&mut self) -> Target {
         let mut target = Target {
             data: ptr::null_mut(),

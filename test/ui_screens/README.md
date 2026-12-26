@@ -628,19 +628,18 @@ lane case; the selector still prints it as `supplement, in part`.
 | `timeout/`, `web/x3-transfer-abort-chunk`, `wake/x4-o0-d0-auto-xtc` | [guard_pair.py](guard_pair.py) |
 | `opds/` without `-search` | [opds_download.py](opds_download.py) |
 | `sync/` | [sync_lane.py](sync_lane.py) |
-| all others | `lanes.py` of the integration kit |
+| all others | [lanes.py](lane_kit/lanes.py) of the integration kit |
 
-The kit is not in the repository. It is in `/tmp/crust/keep/lane-kit` on the
-coordinator's machine, and its README has the commands. It needs two more images
-of the same commit: one with a probe that takes the panel log out of sleep, and
-one whose plugin hub, clock server and update server are on the loopback network.
+The [lane kit](lane_kit/README.md) builds two more images of the same commit.
+One records the panel log through sleep. The other uses loopback for its
+plugin hub, clock and update servers. Build both sides with the same kit.
 
 **Derive again.** Record each supplement case under its case ID: the kit does this
 with `--records`, for the other runners use `attach` with the ID as label. Record the capture.py cases of the same commit too. A case that
 runs on another image needs the ELF of that image. Name the `ui_oracle` ELF first.
 
 ```sh
-python3 KIT/lanes.py run --repo . --ui UI --sleep SLEEP --loop LOOP --out OUT --records LANES CASE...
+python3 test/ui_screens/lane_kit/lanes.py run --repo . --ui UI --sleep SLEEP --loop LOOP --out OUT --records LANES CASE...
 python3 test/ui_screens/core_set.py attach --emulator-identity EMULATOR_JSON --records LANES \
   --label timeout/x3-o0-d0-down -- test/ui_screens/guard_pair.py timeout/x3-o0-d0-down ...
 python3 test/ui_screens/core_set.py derive-lanes RECORDS LANES --elf UI/firmware.elf \

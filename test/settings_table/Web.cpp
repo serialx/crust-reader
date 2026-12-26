@@ -13,6 +13,7 @@
 #include <random>
 
 static const std::vector<std::string> DICTIONARIES{"de", "english", std::string(127, 'd')};
+static std::vector<std::string> foldersOnCard;
 static bool refuse;
 static const char* const FAMILY_NAMES[] = {"Alpha", "Beta Font", LONG_FAMILY.c_str()};
 
@@ -34,6 +35,7 @@ XpSettingsProbes xp_settings_board() {
   return probes;
 }
 void* xp_settings_folders_new(XpDictionaryRegistry* io) {
+  foldersOnCard = DICTIONARIES;
   static int folders;
   *io = {nullptr,
          [](void*, uint8_t, const uint8_t*) { return false; },
@@ -44,8 +46,9 @@ void* xp_settings_folders_new(XpDictionaryRegistry* io) {
          [](void*, uint8_t, const uint8_t*) {}};
   return &folders;
 }
-size_t xp_settings_folders_sort(void*) { return files ? DICTIONARIES.size() : 0; }
-const char* xp_settings_folder(const void*, size_t i) { return DICTIONARIES[i].c_str(); }
+size_t xp_settings_folders_count(const void*) { return files ? DICTIONARIES.size() : 0; }
+void xp_settings_folders_swap(void*, size_t i, size_t j) { foldersOnCard[i].swap(foldersOnCard[j]); }
+const char* xp_settings_folder(const void*, size_t i) { return foldersOnCard[i].c_str(); }
 void xp_settings_folders_delete(void*) {}
 }
 
@@ -77,8 +80,11 @@ struct Page {
     choices.count = files ? 3 : 0;
     memcpy(choices.sizes, sizes, sizeof(sizes));
     std::vector<DictionaryEntry> dictionaries;
-    if (files)
-      for (const auto& folder : DICTIONARIES) dictionaries.push_back({folder, ""});
+    if (files) {
+      auto sorted = DICTIONARIES;
+      std::sort(sorted.begin(), sorted.end());
+      for (const auto& folder : sorted) dictionaries.push_back({folder, ""});
+    }
     forEachSetting<false>(
         "STR_NOTO_SANS", "STR_NONE_OPT", nullptr, &dictionaries, [](const char*) { return true; },
         [&](SettingInfo& s) { schema.settings.push_back(std::move(s)); }, &choices);

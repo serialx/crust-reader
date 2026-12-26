@@ -36,11 +36,15 @@ typedef struct {
   void (*connect)(const char* ssid, const char* password, uint8_t use_password);
   int32_t (*connection_status)(void);
   void (*connection_ip)(char out[16]);
+#ifndef ARDUINO
   void (*connected_diagnostic)(void);
+#endif
   uint8_t (*clock_available)(void);
   uint8_t (*clock_sync)(void);
   void (*trusted_time_start)(void);
+#ifndef ARDUINO
   void (*diagnostic)(XpWifiDiagnostic, XpAppText text, uint32_t bytes);
+#endif
 } XpWifiPhysical;
 extern const XpWifiPhysical XP_WIFI_PHYSICAL;
 

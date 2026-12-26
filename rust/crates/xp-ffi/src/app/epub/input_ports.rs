@@ -88,7 +88,7 @@ unsafe extern "C" fn mapped_button(
     kind: u8,
     threshold: u32,
 ) -> u8 {
-    let (sources, mut query) = query(context);
+    let (sources, query) = query(context);
     use xp_ui::reader::input::{ButtonQuery, Query};
     if mask == xp_ui::model::BACK && super::readings::shared_back() {
         if kind == ButtonQuery::Long as u8 {
@@ -106,12 +106,7 @@ unsafe extern "C" fn mapped_button(
             }
         }
     }
-    (sources.button.unwrap())(
-        (&mut query as *mut QueryContext).cast(),
-        mask,
-        kind,
-        threshold,
-    )
+    crate::app::buttons::reader(mask, kind, threshold, query.home)
 }
 
 #[cfg(not(feature = "app-test"))]
@@ -135,36 +130,39 @@ unsafe extern "C" fn tap(context: *mut core::ffi::c_void, x: *mut i32, y: *mut i
 }
 
 impl XpEpubLeaves {
-    // The caller holds a live popup. The leaf fills all three fields even when inactive.
-    // Keep the audited indirect call in each input owner.
-    #[inline(always)]
+    pub(crate) unsafe fn held_index(&self, index: u32) -> bool {
+        #[cfg(not(feature = "app-test"))]
+        let index = crate::app::buttons::slot(index);
+        (self.input_pressed)(index) != 0
+    }
+
+    // Touch and swipe have priority. Do not probe buttons after either.
+    #[inline(never)]
     pub(crate) unsafe fn popup_input(
         &self,
         popup: core::ptr::NonNull<core::ffi::c_void>,
     ) -> super::abi::XpEpubPopupInput {
         let mut input = core::mem::MaybeUninit::uninit();
-        (self.popup_input)(
-            popup.as_ptr(),
-            crate::app::home_action(),
-            input.as_mut_ptr(),
-        );
+        let home = crate::app::home_action();
+        (self.popup_input)(popup.as_ptr(), home, input.as_mut_ptr());
+        #[cfg(not(feature = "app-test"))]
+        if input.assume_init_ref().active != 0 && input.assume_init_ref().consumed == 0 {
+            // The high bit marks a complete set of button edges, even
+            // when no button fired. The active popup then consumes the frame.
+            (self.popup_input)(
+                popup.as_ptr(),
+                0x80 | crate::app::buttons::popup(home),
+                input.as_mut_ptr(),
+            );
+        }
         input.assume_init()
     }
 
     #[cfg(not(feature = "app-test"))]
-    pub(crate) unsafe fn back_pressed(&self) -> bool {
-        let sources = &*(self.input_sources)();
-        let mut query = QueryContext {
-            mapped: sources.context,
-            tilt: core::ptr::null_mut(),
-            home: crate::app::home_action(),
-        };
-        (sources.button.unwrap())(
-            (&mut query as *mut QueryContext).cast(),
-            xp_ui::model::BACK,
-            xp_ui::reader::input::ButtonQuery::Press as u8,
-            0,
-        ) != 0
+    pub(crate) fn back_pressed(&self) -> bool {
+        // SAFETY: The boot owner, if installed, is live on the loop task.
+        let home = unsafe { crate::app::home_action() };
+        crate::app::buttons::reader(xp_ui::model::BACK, 0, 0, home) != 0
     }
 
     #[cfg(all(not(test), any(not(feature = "app-test"), feature = "chapter-test")))]
@@ -184,17 +182,14 @@ impl XpEpubLeaves {
     }
 
     #[cfg(not(feature = "app-test"))]
-    pub(super) unsafe fn nav_swapped(&self) -> bool {
-        let sources = &*(self.input_sources)();
-        let mut query = QueryContext {
-            mapped: sources.context,
-            tilt: core::ptr::null_mut(),
-            home: crate::app::home_action(),
-        };
-        (sources.read.unwrap())(
-            (&mut query as *mut QueryContext).cast(),
-            xp_ui::reader::input::Query::NavSwapped as u8,
-        ) != 0
+    pub(super) fn nav_swapped(&self) -> bool {
+        crate::app::buttons::nav_swapped()
+    }
+
+    #[cfg(not(feature = "app-test"))]
+    pub(crate) unsafe fn sample_buttons(&self, home: u8, out: &mut xp_ui::model::Input) {
+        crate::app::buttons::sample(home, out);
+        (self.input_snapshot)(home, out);
     }
 
     pub(crate) unsafe fn input_facts(&self, out: *mut super::abi::XpEpubInputFacts) {
@@ -207,6 +202,9 @@ impl XpEpubLeaves {
         #[cfg(feature = "app-test")]
         (self.input_snapshot)(out);
         #[cfg(not(feature = "app-test"))]
-        (self.input_snapshot)(crate::app::home_action(), out);
+        {
+            out.write(xp_ui::model::Input::default());
+            self.sample_buttons(crate::app::home_action(), &mut *out);
+        }
     }
 }

@@ -48,7 +48,8 @@ The live driver links the current stores. [legacy.rs](legacy.rs) and
 accepts `ensure` for testing lazy identity loading before enrollment.
 When the command digest matches the captured ABI, `--repair` first checks
 every reference record against the original golden. Without `--repair`, comparison
-requires the exact old results. With it, [repair.json](repair.json) specifies
+requires the exact old results. With it, the exact pre-v2 sync migration notice omits the destination.
+The reference and golden remain unchanged. [repair.json](repair.json) specifies
 only the three command lines (SHA-256 including LF) for refused LCP identity,
 OPDS password and OPDS header decodes. In the arm64 corpus these are 14768,
 16285 and 16286. Each pair expects `memory`, then a rejected save without I/O.
@@ -362,3 +363,19 @@ the same host model as --counts, excluding observer and filesystem internals.
 These events do not measure device allocator metadata or resets.
 [test_ordered.py](test_ordered.py) checks every requested failure by ordinal,
 the lock nesting, a swapped pair, a skipped reserve and broken framing.
+
+## STORE4 startup and Home
+
+After building the live driver, run `python3 test/store_oracle/test_joint.py -v`.
+The six extra scenarios use a separate J5D pin (`49353873c`). Each record in
+`joint.xz` contains the normal ordered event block, then the 32-byte SHA-256
+of the complete result including logs and all files. No payloads are printed.
+The original pins and STORE1 exceptions stay unchanged.
+
+`joint.py` extracts the calls between KOReader and theme installation and the
+two OPDS expressions in the Home snapshot and picker count. `Joint.h` runs
+both passes in the same fork. It refuses the first Rust allocation of each load
+in turn. It also covers a legacy rewrite, a refused visit decode and a rejected
+write. During that write a second thread reads both Home facts while the
+writer holds the file mutex. The test checks the retry and the subsequent save.
+The negative controls exchange two load bodies and drop a vector reservation.

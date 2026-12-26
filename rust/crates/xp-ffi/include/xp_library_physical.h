@@ -20,7 +20,6 @@ struct XpLibraryPhysical {
   void (*destroy)(HalFile*);
   bool (*metadata)();
   bool (*enter)(int16_t);
-  uint8_t (*held)();
   void (*show)(OptionPopup*, const char*, const char*, const char* const*, int, int*);
   void (*layout)(XpUiLibraryLayout*);
   void (*position)(char*, const char*, int, int);

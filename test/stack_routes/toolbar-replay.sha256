@@ -6,5 +6,5 @@ eb79a17109fa7df87ba3f0e0904bf3855c8f28af5d040cf760e18e9595b02ba0  rust/crates/xp
 401270f77e6aa3c0f6e3fb71814f11eb710959ba46b560b299edeeb41bd3e856  rust/crates/xp-ffi/src/app/epub/children/toolbar_view.rs
 984f75d050161b45357ed9b835061302d18d327b64d62346d8ff6c6717c487a0  rust/crates/xp-ffi/src/app/epub/children/owned.rs
 df4ad87017c26612e343e4b35f176c0ba41275fa41b364a626d7d15996858ba2  rust/crates/xp-ffi/src/app/epub/base.rs
-098c1bad56b1fc1a630bd53e4b121618f3300b4b09b0a2e4e3d39565d6a7d535  src/activities/reader/RustEpubResources.cpp
+ef8e5b5ffe7f2fc18592e18708a731eed7c215824d94cafba2c34ccd32683e77  src/activities/reader/RustEpubResources.cpp
 bda261565ff5247fd210a34a0e5132c6849e79acee26a87ab1b4ae3f83b78606  freeink-sdk/libs/display/FreeInkDisplay/src/FreeInkDisplay.cpp

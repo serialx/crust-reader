@@ -106,8 +106,11 @@ typedef enum {
 } XpHttpDiagnostic;
 
 typedef struct {
-  // Existing format strings and physical heap facts; no request decisions.
+#ifdef ARDUINO
+  uint8_t reserved;
+#else
   void (*emit_retire_z1)(XpHttpDiagnostic, XpHttpBytes url, XpHttpBytes destination, size_t a, size_t b);
+#endif
 } XpHttpDiagnosticsRetireZ1;
 
 typedef struct {

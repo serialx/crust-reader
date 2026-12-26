@@ -151,7 +151,10 @@ extern "C" void* heap_caps_aligned_alloc(size_t, size_t, uint32_t);
 int profileFontPixels(const char* profile, const char* backend, const char* path);
 
 #include "HeaderFamily.inc"
+#include "ThemeFamily.inc"
 int main(int argc, char** argv) {
+  if (argc == 2 && !strcmp(argv[1], "theme-family")) return themeFamily(false);
+  if (argc == 2 && !strcmp(argv[1], "theme-fault")) return themeFamily(true);
   if (argc == 2 && !strcmp(argv[1], "passive")) {
     passivePanel(792, 528);
     passivePanel(800, 480);

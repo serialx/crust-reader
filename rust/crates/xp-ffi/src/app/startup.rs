@@ -137,7 +137,7 @@ impl Startup {
         if let Self::Crash(_) = self {
             // A contact release or a long press alone is not a completed tap.
             let mut input = Input::default();
-            if unsafe { app.epub.back_pressed() } {
+            if app.epub.back_pressed() {
                 input.pressed = model::BACK;
             } else {
                 input.action = unsafe { (app.epub.input_screen_tap)(&mut 0, &mut 0) }.into();

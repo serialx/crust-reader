@@ -34,6 +34,7 @@ unsafe extern "C" {
         timeout: u32,
         same: bool,
     );
+    #[cfg(not(target_os = "none"))]
     fn xp_web_fetch_log(
         tls: *mut c_void,
         event: u32,
@@ -61,6 +62,7 @@ unsafe extern "C" {
     fn xp_web_crypto_password(crypto: *mut c_void, text: Span);
     fn xp_web_crypto_encode(crypto: *mut c_void, bytes: Span, out: *mut Span) -> bool;
     fn xp_web_crypto_clear(crypto: *mut c_void);
+    #[cfg(not(target_os = "none"))]
     fn xp_web_crypto_oom(p: *mut c_void, operation: *const c_char);
 }
 
@@ -161,6 +163,7 @@ unsafe extern "C" fn run(
     let resumable = CStr::from_ptr(method) == c"GET" && body.len == 0;
     xp_web_fetch_run(tls, offset, method, body, sink, callbacks, resumable)
 }
+#[cfg(not(target_os = "none"))]
 unsafe extern "C" fn fetch_log(
     p: *mut c_void,
     event: u32,
@@ -181,6 +184,7 @@ const FETCH: fetch::Fetch = fetch::Fetch {
     run,
     configure: xp_web_fetch_configure,
     time,
+    #[cfg(not(target_os = "none"))]
     diagnostic: Some(fetch_log),
 };
 unsafe extern "C" fn init(p: *mut c_void) {
@@ -226,6 +230,7 @@ const CRYPTO: rpc::Crypto = rpc::Crypto {
     password,
     encode,
     clear,
+    #[cfg(not(target_os = "none"))]
     oom: xp_web_crypto_oom,
 };
 

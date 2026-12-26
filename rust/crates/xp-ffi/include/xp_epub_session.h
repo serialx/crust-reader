@@ -470,10 +470,9 @@ typedef struct XpEpubLeaves {
 #ifndef XP_SD_FONT_CATALOG
   uint8_t (*font_sizes)(XpAppText family, XpAppTextSink sink, void* context);
 #endif
-  // Catalog firmware leaves font zero; Rust resolves it after this raw settings read.
-  // Host/non-catalog builds resolve font only when resolve_font is nonzero.
+#ifdef XP_APP_TEST
+  // The host oracles inject a settings trace. Firmware reads the live record.
   void (*settings_snapshot)(uint8_t resolve_font, XpEpubSettings* out);
-  // Shipping copies raw fields; Rust fills font/compression from settings_snapshot.
   void (*settings_render_spec)(uint16_t width, uint16_t height, XpEpubRenderSpec* out);
   void (*settings_orientation)(uint8_t value);
   void (*settings_font_size)(uint8_t value);
@@ -482,8 +481,6 @@ typedef struct XpEpubLeaves {
   void (*settings_focus_reading)(uint8_t value);
   void (*settings_inversion)(uint8_t value);
   void (*settings_ble_enabled)(uint8_t value);
-  // Fixture-only fields/signatures (HOST-RETIRE); absent from firmware.
-#ifdef XP_APP_TEST
   void (*settings_save)(void);
   const XpUiReaderInputServices* (*input_services)(void);
 #else
@@ -564,7 +561,9 @@ typedef struct XpEpubLeaves {
                      void* label_context, void (*choose)(void* choice_context, int32_t index), void* choice_context);
   void (*popup_dismiss)(void* popup);
   // Choice has already run synchronously. Handle changed last after this call returns.
-  void (*popup_input)(void* popup, uint8_t home, XpEpubPopupInput* out);
+  // A Home value asks for contact and swipe first. If still active and unconsumed,
+  // bit 7 marks a second call with previous/next/confirm/back in bits 0..3.
+  void (*popup_input)(void* popup, uint8_t edges, XpEpubPopupInput* out);
 #ifdef XP_APP_TEST
   void (*popup_paint)(void* popup);
   // Copy initial during the call. A non-null result belongs to end_close.
@@ -599,9 +598,6 @@ typedef struct XpEpubLeaves {
 // Fixture-only field/signature (HOST-RETIRE); absent from firmware.
 #ifdef XP_APP_TEST
   uint8_t (*document_id)(XpAppText path, XpAppTextSink sink, void* context);
-#else
-  // Keep the slot at its old offset until the table retires. Rust links the constructor directly.
-  void (*document_io)(void* storage);
 #endif
   // Fixture-only event forwards (HOST-RETIRE); absent from firmware.
 #ifdef XP_APP_TEST
@@ -810,8 +806,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) - ((index) > 18 ? 1 : 0) -      \
    ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) - ((index) > 128 ? 1 : 0) -  \
    ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0) - ((index) > 13 ? 4 : 0) -    \
-   ((index) > 163) - ((index) > 82 ? 6 : 0))
-#define XP_EPUB_LEAF_COUNT 112
+   ((index) > 163) - ((index) > 34 ? 9 : 0) - ((index) > 93) - ((index) > 82 ? 6 : 0))
+#define XP_EPUB_LEAF_COUNT 102
 #endif
 #else
 #ifdef XP_APP_TEST
@@ -827,8 +823,8 @@ XP_EPUB_ASSERT(offsetof(XpEpubPeer, addr) == 64, "XpEpubPeer.addr");
    ((index) > 116 ? 2 : 0) - ((index) > 96 ? 1 : 0) - ((index) > 35 ? 1 : 0) - ((index) > 24 ? 1 : 0) -     \
    ((index) > 18 ? 1 : 0) - ((index) > 131 ? 1 : 0) - ((index) > 159 ? 1 : 0) - ((index) > 106 ? 1 : 0) -   \
    ((index) > 128 ? 1 : 0) - ((index) > 75 ? 1 : 0) - ((index) > 129 ? 1 : 0) - ((index) > 154 ? 1 : 0) -   \
-   ((index) > 13 ? 4 : 0) - ((index) > 163) - ((index) > 82 ? 6 : 0))
-#define XP_EPUB_LEAF_COUNT 115
+   ((index) > 13 ? 4 : 0) - ((index) > 163) - ((index) > 34 ? 9 : 0) - ((index) > 93) - ((index) > 82 ? 6 : 0))
+#define XP_EPUB_LEAF_COUNT 105
 #endif
 #endif
 XP_EPUB_ASSERT(sizeof(XpEpubLeaves) == XP_EPUB_LEAF_COUNT * sizeof(void (*)(void)), "XpEpubLeaves size");
@@ -884,6 +880,7 @@ XP_EPUB_LEAF_OFFSET(fonts_take_corrupt_notice, 24);
 #ifndef XP_SD_FONT_CATALOG
 XP_EPUB_LEAF_OFFSET(font_sizes, 25);
 #endif
+#ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(settings_snapshot, 26);
 XP_EPUB_LEAF_OFFSET(settings_render_spec, 27);
 XP_EPUB_LEAF_OFFSET(settings_orientation, 28);
@@ -893,7 +890,6 @@ XP_EPUB_LEAF_OFFSET(settings_alignment, 31);
 XP_EPUB_LEAF_OFFSET(settings_focus_reading, 32);
 XP_EPUB_LEAF_OFFSET(settings_inversion, 33);
 XP_EPUB_LEAF_OFFSET(settings_ble_enabled, 34);
-#ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(settings_save, 35);
 #endif
 #ifdef XP_APP_TEST
@@ -998,8 +994,6 @@ XP_EPUB_LEAF_OFFSET(subscribers, 91);
 #endif
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(document_id, 93);
-#else
-XP_EPUB_LEAF_OFFSET(document_io, 93);
 #endif
 #ifdef XP_APP_TEST
 XP_EPUB_LEAF_OFFSET(emit_open, 94);

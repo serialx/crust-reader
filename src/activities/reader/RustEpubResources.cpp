@@ -68,7 +68,6 @@
 #ifdef XP_APP_TEST
 #include "RustEpubPage.h"
 #endif
-#include "RustReaderDocument.h"
 #include "RustReaderDrawing.h"
 #include "RustReaderLookup.h"
 #include "SilentRestart.h"
@@ -433,14 +432,6 @@ const std::string& borrowed(XpAppNativeText value) {
 }
 
 #endif
-MappedInputManager::Button inputButton(uint32_t index) {
-  using Button = MappedInputManager::Button;
-  constexpr Button buttons[] = {Button::Back, Button::Confirm, Button::Left, Button::Right,
-                                Button::Up,   Button::Down,    Button::Power};
-  assert(index < std::size(buttons));
-  return buttons[index];
-}
-
 void readMargins(const GfxRenderer& renderer, int32_t* out) {
   int margins[4]{};
   renderer.getOrientedViewableTRBL(&margins[0], &margins[1], &margins[2], &margins[3]);
@@ -773,6 +764,9 @@ extern "C" const ReaderOptionAccess XP_EPUB_OPTIONS{
 #endif
 
 #ifndef XP_APP_TEST
+#ifndef XP_SD_FONT_CATALOG
+extern "C" int32_t xp_reader_font_id() { return SETTINGS.getReaderFontId(); }
+#endif
 extern "C" bool xp_reader_shared_back() {
   return BoardConfig::ACTIVE.input.back == BoardConfig::ACTIVE.input.power &&
          BoardConfig::ACTIVE.input.back != BoardConfig::PIN_UNASSIGNED;
@@ -905,14 +899,11 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         return sink(context, {sizes.data(), sizes.size()});
       },
 #endif
+#ifdef XP_APP_TEST
       .settings_snapshot =
           [](uint8_t resolveFont, XpEpubSettings* out) {
             const auto& settings = SETTINGS;
-#if defined(XP_SD_FONT_CATALOG) && !defined(XP_APP_TEST)
-            const int font = 0;
-#else
             const int font = resolveFont ? settings.getReaderFontId() : 0;
-#endif
             *out = {.font = font,
                     .orientation = settings.orientation,
                     .font_size = settings.fontPointSize,
@@ -942,7 +933,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
           },
       .settings_render_spec =
           [](uint16_t width, uint16_t height, XpEpubRenderSpec* out) {
-#ifdef XP_APP_TEST
             const auto spec = SETTINGS.readerRenderSpec(width, height);
             *out = {.font = spec.fontId,
                     .compression = spec.lineCompression,
@@ -958,26 +948,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
                     .images = SETTINGS.imageRendering,
                     .focus_reading = spec.focusReadingEnabled,
                     .publisher_fonts = static_cast<uint8_t>(spec.publisherFonts)};
-#else
-            const auto& settings = SETTINGS;
-            *out = {.font = 0,
-                    .compression = 0,
-                    .width = width,
-                    .height = height,
-                    .paragraph_spacing = static_cast<uint8_t>(settings.extraParagraphSpacing),
-                    .paragraph_indent = settings.paragraphIndentSpaces,
-                    .character_spacing = settings.getCharacterSpacing(),
-                    .word_spacing_percent = settings.wordSpacing,
-                    .alignment = settings.paragraphAlignment,
-                    .hyphenation = static_cast<uint8_t>(settings.hyphenationEnabled),
-                    .embedded_style = static_cast<uint8_t>(settings.embeddedStyle),
-                    .images = settings.imageRendering,
-                    .focus_reading = static_cast<uint8_t>(settings.focusReadingEnabled),
-                    .publisher_fonts = 0};
-#if CROSSPOINT_VECTOR_FONTS
-            out->publisher_fonts = settings.publisherFonts;
-#endif
-#endif
           },
       .settings_orientation = [](uint8_t value) { SETTINGS.orientation = value; },
       .settings_font_size = [](uint8_t value) { SETTINGS.fontPointSize = value; },
@@ -986,7 +956,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .settings_focus_reading = [](uint8_t value) { SETTINGS.focusReadingEnabled = value; },
       .settings_inversion = [](uint8_t value) { SETTINGS.screenInverted = value; },
       .settings_ble_enabled = [](uint8_t value) { SETTINGS.ble.enabled = value; },
-#ifdef XP_APP_TEST
       .settings_save = [] { SETTINGS.saveToFile(); },
 #endif
       .input_sources = []() -> const XpUiReaderInputServices* {
@@ -1009,7 +978,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
             out->ble_paired = SETTINGS.ble.peerAddr[0] != '\0';
             out->slide_owns_night = slideSwitchOwns(CrossPointSettings::SLIDE_SWITCH_NIGHT_MODE);
           },
-      .input_pressed = [](uint32_t button) -> uint8_t { return mapped->isPressed(inputButton(button)); },
+      .input_pressed = [](uint32_t button) -> uint8_t { return gpio.isPressed(button); },
       .input_screen_point = [](uint8_t kind, int32_t* x, int32_t* y) -> uint8_t {
         int hitX = 0, hitY = 0;
         switch (kind) {
@@ -1161,10 +1130,10 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
           },
       .popup_dismiss = [](void* handle) { static_cast<OptionPopup*>(handle)->dismiss(); },
       .popup_input =
-          [](void* handle, uint8_t home, XpEpubPopupInput* out) {
+          [](void* handle, uint8_t edges, XpEpubPopupInput* out) {
             auto& popup = *static_cast<OptionPopup*>(handle);
             *out = {};
-            out->consumed = popup.handleInput(*mapped, [&] { out->changed = 1; }, static_cast<HomeButtonAction>(home));
+            out->consumed = popup.handleInput(*mapped, [&] { out->changed = 1; }, edges);
             out->active = popup.isActive();
           },
 #ifdef XP_APP_TEST
@@ -1201,10 +1170,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
         const auto document = KOReaderDocumentId::calculate(owned(path));
         return sink(context, text(document));
       },
-#else
-      .document_io = xp_doc_init,
-#endif
-#ifdef XP_APP_TEST
       .emit_open =
           [](XpAppText path) {
             const pluginevents::Var vars[] = {{"book", pathText(path)}};
@@ -1259,7 +1224,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
 #endif
       },
       .input_snapshot = [](uint8_t home,
-                           XpUiInput* out) { *out = rustInputSnapshot(*mapped, static_cast<HomeButtonAction>(home)); },
+                           XpUiInput* out) { sampleInputTail(*mapped, static_cast<HomeButtonAction>(home), *out); },
       .cache_lock = [] { BookMetadataCache::lockReadCursor(); },
       .cache_unlock = [] { BookMetadataCache::unlockReadCursor(); },
       .scratch_claim = [](uint32_t min_len) { return buildscratch::claim(min_len); },

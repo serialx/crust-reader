@@ -656,7 +656,7 @@ struct PngIo {
 }
 
 impl PngIo {
-    fn services(&mut self) -> png::Services {
+    fn services(&mut self) -> png::Callbacks {
         use std::ffi::c_void;
         unsafe extern "C" fn read(
             raw: *mut c_void,
@@ -682,7 +682,7 @@ impl PngIo {
         unsafe extern "C" fn progress(raw: *mut c_void) {
             unsafe { (*raw.cast::<PngIo>()).events.push((u32::MAX, 0)) };
         }
-        png::Services {
+        png::Callbacks {
             context: std::ptr::from_mut(self).cast(),
             read,
             target: self.target.map(|_| lend as _),

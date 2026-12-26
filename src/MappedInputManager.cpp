@@ -4,6 +4,7 @@
 #include <FreeInkUICore.h>
 #include <GfxRenderer.h>
 #include <HalHaptics.h>
+#include <xp_app.h>
 
 #include <algorithm>
 #include <cstdlib>
@@ -20,18 +21,18 @@ bool MappedInputManager::isPowerHeld() const {
   return gpio.isPressed(HalGPIO::BTN_POWER) || gpio.isPowerButtonPhysicallyPressed();
 }
 
-void MappedInputManager::update(const bool deferHomeButtonAction) const {
-  const auto sample = pollRaw();
-  xp_hal_input_update(sample.state, sample.buttons, sample.usb);
-  pollFeedback();
-  XpAppEvent event{.kind = XP_APP_INPUT_POLLED};
-  event.value.defer_home = deferHomeButtonAction;
-  xp_app_event(&event);
-  pollFinish();
-}
+// The loop owns one set of latches, including before App installation.
+struct ButtonLatches {
+  uint16_t fired;
+  uint16_t suppressed;
+  uint8_t click;
+};
+static ButtonLatches latches{};
+extern "C" ButtonLatches* xp_native_button_latches() { return &latches; }
+bool MappedInputManager::hasRemoteClick() const { return latches.click != 0; }
 
 XpHalInputPoll MappedInputManager::pollRaw() const {
-  remoteInput.reset();
+  latches.click = 0;
   return gpio.pollRaw();
 }
 
@@ -39,14 +40,6 @@ void MappedInputManager::pollFeedback() const {
   const bool pagePressed =
       SETTINGS.vibration == CrossPointSettings::VIBRATION_TOUCH_PAGE && gpio.wasCapacitivePagePressed();
   HalHaptics::feedback(SETTINGS.vibration != CrossPointSettings::VIBRATION_OFF, pagePressed, SETTINGS.hapticIntensity);
-}
-
-void MappedInputManager::pollFinish() const {
-  if (longPressFiredButtons == 0) return;
-  for (uint8_t value = 0; value <= static_cast<uint8_t>(Button::ScreenDown); ++value) {
-    const uint16_t bit = 1u << value;
-    if ((longPressFiredButtons & bit) != 0 && !isPressed(static_cast<Button>(value))) longPressFiredButtons &= ~bit;
-  }
 }
 
 HomeButtonAction MappedInputManager::homeButtonAction() { return activityManager.homeButtonAction(); }
@@ -61,19 +54,6 @@ bool MappedInputManager::isNavDirectionSwapped() const {
   const auto orientation = renderer.getOrientation();
   return (gpio.hasTouch() || SETTINGS.frontButtonFollowOrientation) &&
          (orientation == GfxRenderer::PortraitInverted || orientation == GfxRenderer::LandscapeCounterClockwise);
-}
-
-bool MappedInputManager::areSidePageButtonsSwapped() const {
-  switch (renderer.getOrientation()) {
-    case GfxRenderer::Portrait:
-      return false;
-    case GfxRenderer::PortraitInverted:
-      return true;
-    case GfxRenderer::LandscapeClockwise:
-    case GfxRenderer::LandscapeCounterClockwise:
-      return SETTINGS.sideButtonFollowOrientation;
-  }
-  return false;
 }
 
 MappedInputManager::Button MappedInputManager::mapScreenDirection(const Button button) const {
@@ -108,76 +88,50 @@ MappedInputManager::Button MappedInputManager::mapScreenDirection(const Button b
   return directions[orientation][direction];
 }
 
-bool MappedInputManager::mapButton(const Button button, bool (HalGPIO::*fn)(uint8_t) const) const {
-  const auto sideLayout = SETTINGS.sideButtonLayout;
-
-  switch (button) {
-    case Button::Back:
-      // Logical Back maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonBack);
-    case Button::Confirm:
-      // Logical Confirm maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonConfirm);
-    case Button::Left:
-      // Logical Left maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonLeft);
-    case Button::Right:
-      // Logical Right maps to user-configured front button.
-      return (gpio.*fn)(SETTINGS.frontButtonRight);
-    case Button::Up:
-      // Side buttons remain fixed for Up/Down.
-      return (gpio.*fn)(HalGPIO::BTN_UP);
-    case Button::Down:
-      // Side buttons remain fixed for Up/Down.
-      return (gpio.*fn)(HalGPIO::BTN_DOWN);
-    case Button::Power:
-      // Power button bypasses remapping.
-      return (gpio.*fn)(HalGPIO::BTN_POWER);
-    case Button::PageBack:
-      // Reader page navigation uses side buttons and can be swapped via settings.
-      switch (sideLayout) {
-        case CrossPointSettings::PREV_NEXT:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP);
-        case CrossPointSettings::NEXT_PREV:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN);
-        case CrossPointSettings::PREV_PREV:
-          return (gpio.*fn)(HalGPIO::BTN_UP) || (gpio.*fn)(HalGPIO::BTN_DOWN);
-        case CrossPointSettings::NEXT_NEXT:
-        case CrossPointSettings::SIDE_BUTTONS_DISABLED:
-        default:
-          return false;
-      }
-    case Button::PageForward:
-      // Reader page navigation uses side buttons and can be swapped via settings.
-      switch (sideLayout) {
-        case CrossPointSettings::PREV_NEXT:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_UP : HalGPIO::BTN_DOWN);
-        case CrossPointSettings::NEXT_PREV:
-          return (gpio.*fn)(areSidePageButtonsSwapped() ? HalGPIO::BTN_DOWN : HalGPIO::BTN_UP);
-        case CrossPointSettings::NEXT_NEXT:
-          return (gpio.*fn)(HalGPIO::BTN_UP) || (gpio.*fn)(HalGPIO::BTN_DOWN);
-        case CrossPointSettings::PREV_PREV:
-        case CrossPointSettings::SIDE_BUTTONS_DISABLED:
-        default:
-          return false;
-      }
-    case Button::NavNext:
-      // Logical "next item" navigation: side Down + front Right, with the control axis flipped in
-      // INVERTED / LANDSCAPE_CCW under the live orientation policy, matching the rotated hint labels.
-      return isNavDirectionSwapped() ? (mapButton(Button::Up, fn) || mapButton(Button::Left, fn))
-                                     : (mapButton(Button::Down, fn) || mapButton(Button::Right, fn));
-    case Button::NavPrevious:
-      // Logical "previous item" navigation: side Up + front Left, axis-flipped in the same orientations.
-      return isNavDirectionSwapped() ? (mapButton(Button::Down, fn) || mapButton(Button::Right, fn))
-                                     : (mapButton(Button::Up, fn) || mapButton(Button::Left, fn));
-    case Button::ScreenLeft:
-    case Button::ScreenRight:
-    case Button::ScreenUp:
-    case Button::ScreenDown:
-      return mapButton(mapScreenDirection(button), fn);
+// Debounced getters only. Never poll or read touch contact as part of a layout.
+extern GfxRenderer renderer;
+extern HalGPIO gpio;
+extern MappedInputManager mappedInputManager;
+struct ButtonLayout {
+  uint8_t front[4];
+  uint8_t orientation, follow, side, sideFollow;
+};
+extern "C" ButtonLayout xp_native_button_layout() {
+  const auto& settings = SETTINGS;
+  return {{settings.frontButtonBack, settings.frontButtonConfirm, settings.frontButtonLeft, settings.frontButtonRight},
+          static_cast<uint8_t>(renderer.getOrientation()),
+          static_cast<uint8_t>((settings.frontButtonFollowOrientation != 0) | (gpio.hasTouch() << 1)),
+          settings.sideButtonLayout,
+          settings.sideButtonFollowOrientation};
+}
+extern "C" bool xp_native_button_probe(uint8_t slot, uint8_t edge) {
+  switch (edge) {
+    case 0:
+      return gpio.wasPressed(slot);
+    case 1:
+      return gpio.wasReleased(slot);
+    case 2:
+      return gpio.isCapacitivePagePressed(slot);
+    default:
+      return gpio.isPressed(slot);
   }
-
+}
+extern "C" bool xp_native_button_back() { return mappedInputManager.wasBackGesture(); }
+extern "C" bool xp_native_button_confirm() {
+#if FREEINK_CAP_TOUCH
+  return mappedInputManager.wasPowerConfirmClick();
+#else
   return false;
+#endif
+}
+extern "C" bool xp_native_button_power_bound() {
+  return CrossPointSettings::hasPowerDoubleClick() && SETTINGS.doublePwrBtn != CrossPointSettings::IGNORE;
+}
+extern "C" uint32_t xp_native_button_duration(uint8_t home) {
+  return mappedInputManager.getHeldTime(static_cast<HomeButtonAction>(home));
+}
+extern "C" void xp_native_button_haptic() {
+  HalHaptics::longPress(SETTINGS.vibration == CrossPointSettings::VIBRATION_TOUCH_PAGE, SETTINGS.hapticIntensity);
 }
 
 namespace {
@@ -351,7 +305,7 @@ bool MappedInputManager::wasHomeGesture() const {
 
 bool MappedInputManager::wasHomeGesture(const HomeButtonAction home) const {
 #ifdef CROSSPOINT_SERIAL_TEST_HOOKS
-  if (remoteInput.button == RemoteButton::Home) return true;
+  if (latches.click == static_cast<uint8_t>(RemoteButton::Home)) return true;
 #endif
   return gpio.hasHomeKey() ? home == HomeButtonAction::Home : wasBottomEdgeUpSwipe();
 }
@@ -367,95 +321,45 @@ bool MappedInputManager::wasPowerConfirmClick() const {
 #endif
 
 bool MappedInputManager::injectRemoteClick(const RemoteButton button) {
-  if (gpio.wasAnyPressed() || gpio.wasAnyReleased() || isPressed(Button::Confirm) || isPressed(Button::Back))
+  if (gpio.wasAnyPressed() || gpio.wasAnyReleased() || gpio.isPressed(SETTINGS.frontButtonConfirm) ||
+      gpio.isPressed(SETTINGS.frontButtonBack))
     return false;
-  return remoteInput.click(button);
+  if (button == RemoteButton::None || hasRemoteClick()) return false;
+  latches.click = static_cast<uint8_t>(button);
+  return true;
 }
 
 bool MappedInputManager::wasPressed(const Button button) const {
-  const auto home = button == Button::Confirm && remoteInput.button != RemoteButton::Confirm ? homeButtonAction()
-                                                                                             : HomeButtonAction::Ignore;
+  const auto home = button == Button::Confirm && latches.click != static_cast<uint8_t>(RemoteButton::Confirm)
+                        ? homeButtonAction()
+                        : HomeButtonAction::Ignore;
   return wasPressed(button, home);
 }
 
 bool MappedInputManager::wasPressed(const Button button, const HomeButtonAction home) const {
-  if (button == Button::Confirm && remoteInput.button == RemoteButton::Confirm) return true;
-  if (button == Button::Back && remoteInput.button == RemoteButton::Back) return true;
-  if ((button == Button::NavNext || button == Button::Right) && remoteInput.button == RemoteButton::Next) return true;
-  if ((button == Button::NavPrevious || button == Button::Left) && remoteInput.button == RemoteButton::Previous)
-    return true;
-  if (button == Button::Confirm && home == HomeButtonAction::Confirm) return true;
-  if (button == Button::Back && wasBackGesture()) return true;
-#if FREEINK_CAP_TOUCH
-  if (button == Button::Confirm && wasPowerConfirmClick()) return true;
-#endif
-  return mapButton(button, &HalGPIO::wasPressed);
+  return xp_input_button(static_cast<uint8_t>(button), 0, static_cast<uint8_t>(home), 0);
 }
 
 bool MappedInputManager::wasReleased(const Button button) const {
-  const auto home = button == Button::Confirm && remoteInput.button != RemoteButton::Confirm ? homeButtonAction()
-                                                                                             : HomeButtonAction::Ignore;
+  const auto home = button == Button::Confirm && latches.click != static_cast<uint8_t>(RemoteButton::Confirm)
+                        ? homeButtonAction()
+                        : HomeButtonAction::Ignore;
   return wasReleased(button, home);
 }
 
 bool MappedInputManager::wasReleased(const Button button, const HomeButtonAction home) const {
-  if (button == Button::Confirm && remoteInput.button == RemoteButton::Confirm) return true;
-  if (button == Button::Back && remoteInput.button == RemoteButton::Back) return true;
-  if ((button == Button::NavNext || button == Button::Right) && remoteInput.button == RemoteButton::Next) return true;
-  if ((button == Button::NavPrevious || button == Button::Left) && remoteInput.button == RemoteButton::Previous)
-    return true;
-  if (button == Button::Confirm && home == HomeButtonAction::Confirm) return true;
-  if (button == Button::Back && wasBackGesture()) return true;
-#if FREEINK_CAP_TOUCH
-  if (button == Button::Confirm && wasPowerConfirmClick()) return true;
-#endif
-  if (button == Button::Power && CrossPointSettings::hasPowerDoubleClick() &&
-      SETTINGS.doublePwrBtn != CrossPointSettings::IGNORE)
-    return false;
-  return mapButton(button, &HalGPIO::wasReleased);
+  return xp_input_button(static_cast<uint8_t>(button), 1, static_cast<uint8_t>(home), 0);
 }
-
 bool MappedInputManager::wasLongPressed(const Button button, const unsigned long thresholdMs) const {
-  return longPressReady(button) && finishLongPress(button, getHeldTime(), thresholdMs);
+  return wasLongPressed(button, thresholdMs, hasRemoteClick() ? HomeButtonAction::Ignore : homeButtonAction());
 }
-
 bool MappedInputManager::wasLongPressed(const Button button, const unsigned long thresholdMs,
                                         const HomeButtonAction home) const {
-  return longPressReady(button) && finishLongPress(button, getHeldTime(home), thresholdMs);
+  return xp_input_button(static_cast<uint8_t>(button), 2, static_cast<uint8_t>(home), thresholdMs);
 }
-
-bool MappedInputManager::longPressReady(const Button button) const {
-  return isPressed(button) && (longPressFiredButtons & (1u << static_cast<uint8_t>(button))) == 0;
+bool MappedInputManager::isPressed(const Button button) const {
+  return xp_input_button(static_cast<uint8_t>(button), 3, 0, 0);
 }
-
-bool MappedInputManager::finishLongPress(const Button button, const unsigned long heldMs,
-                                         const unsigned long thresholdMs) const {
-  if (heldMs < thresholdMs) return false;
-  longPressFiredButtons |= 1u << static_cast<uint8_t>(button);
-  suppressNextRelease(button);
-  if (mapButton(button, &HalGPIO::isCapacitivePagePressed)) {
-    HalHaptics::longPress(SETTINGS.vibration == CrossPointSettings::VIBRATION_TOUCH_PAGE, SETTINGS.hapticIntensity);
-  }
-  return true;
-}
-
-void MappedInputManager::suppressNextRelease(const Button button) const {
-  suppressedReleaseButtons |= 1u << static_cast<uint8_t>(button);
-}
-
-bool MappedInputManager::consumeSuppressedRelease() const {
-  uint16_t released = 0;
-  for (uint8_t value = 0; value <= static_cast<uint8_t>(Button::ScreenDown); ++value) {
-    const uint16_t bit = 1u << value;
-    if ((suppressedReleaseButtons & bit) != 0 && mapButton(static_cast<Button>(value), &HalGPIO::wasReleased)) {
-      released |= bit;
-    }
-  }
-  suppressedReleaseButtons &= ~released;
-  return released != 0;
-}
-
-bool MappedInputManager::isPressed(const Button button) const { return mapButton(button, &HalGPIO::isPressed); }
 
 unsigned long MappedInputManager::getHeldTime() const {
   return getHeldTime(hasRemoteClick() ? HomeButtonAction::Ignore : homeButtonAction());
@@ -547,16 +451,10 @@ int MappedInputManager::getPressedFrontButton() const {
 
 #ifdef ENABLE_SERIAL_CONTROL
 int MappedInputManager::controlButton(Button button) const {
-  // Use the same remapping and orientation policy for injection and delivery.
-  // Never probe Power, even when a front slot is remapped to it.
-  static constexpr bool (HalGPIO::* slots[])(uint8_t)
-      const = {&HalGPIO::matchesSlot<HalGPIO::BTN_BACK>, &HalGPIO::matchesSlot<HalGPIO::BTN_CONFIRM>,
-               &HalGPIO::matchesSlot<HalGPIO::BTN_LEFT>, &HalGPIO::matchesSlot<HalGPIO::BTN_RIGHT>,
-               &HalGPIO::matchesSlot<HalGPIO::BTN_UP>,   &HalGPIO::matchesSlot<HalGPIO::BTN_DOWN>};
-  static_assert(std::size(slots) == HalGPIO::BTN_POWER);
-  for (uint8_t index = 0; index < std::size(slots); ++index) {
-    if (mapButton(button, slots[index])) return index;
-  }
-  return -1;
+  const auto slot = xp_input_button(static_cast<uint8_t>(button), 4, 0, 0);
+  return slot < HalGPIO::BTN_POWER ? slot : -1;
+}
+void MappedInputManager::suppressControlRelease(Button button) const {
+  latches.suppressed |= 1u << static_cast<uint8_t>(button);
 }
 #endif

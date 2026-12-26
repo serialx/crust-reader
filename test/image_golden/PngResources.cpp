@@ -63,9 +63,17 @@ struct Context {
   std::array<uint8_t, 792 * 528 / 8> frame{};
   size_t writes = 0, failWrite = SIZE_MAX;
   size_t diagnostics = 0;
+  XpPngServices* published = nullptr;
+  size_t completed = 0, aborted = 0;
   size_t reads = 0, shortRead = SIZE_MAX, readLimit = SIZE_MAX, readable = SIZE_MAX;
   static size_t read(void* opaque, uint32_t offset, uint8_t* out, size_t length) {
     auto& self = *static_cast<Context*>(opaque);
+    if (self.published && self.reads == 0) {
+      // After entry the decoder must use its snapshot, even for later output callbacks.
+      self.published->read = [](void*, uint32_t, uint8_t*, size_t) -> size_t { return 0; };
+      self.published->write = [](void*, uint32_t, const uint8_t*, size_t) { return false; };
+      self.published->diagnostic = nullptr;
+    }
     const auto& bytes = self.bytes;
     require(self.reads < bytes.size() * 4 + 64);
     const bool shorten = self.reads++ == self.shortRead;
@@ -82,6 +90,7 @@ struct Context {
   }
   static bool write(void* opaque, uint32_t operation, const uint8_t*, size_t) {
     auto& self = *static_cast<Context*>(opaque);
+    if (operation == 3) ++self.aborted;
     return operation != 1 || self.writes++ != self.failWrite;
   }
   static void progress(void*) {}
@@ -98,6 +107,7 @@ struct Context {
 #endif
   }
   static void diagnostic(void* opaque, uint32_t event, uint32_t, uint32_t, uint32_t, uint32_t) {
+    if (event == XP_PNG_DIAG_DecodeComplete) ++static_cast<Context*>(opaque)->completed;
     if (allocationFailure(event) && !std::getenv("DROP_ALLOCATION_DIAGNOSTICS"))
       ++static_cast<Context*>(opaque)->diagnostics;
   }
@@ -141,12 +151,21 @@ extern "C" void* heap_caps_realloc(void* pointer, size_t size, uint32_t) {
 extern "C" void xp_chapter_release_block(void*) { std::abort(); }
 
 int main(int argc, char** argv) {
-  if (argc != 2) return 2;
+  const bool snapshot = argc == 3 && std::strcmp(argv[2], "--snapshot") == 0;
+  if (argc != 2 && !snapshot) return 2;
   Context context;
   std::ifstream file(argv[1], std::ios::binary);
   context.bytes.assign(std::istreambuf_iterator<char>(file), {});
   auto services = context.services();
   const XpImageConfig config{0, 0, 528, 792, 528, 792, 0, 0, 0, 1, 0, 0};
+  if (snapshot) {
+    context.published = &services;
+    context.failWrite = 2;  // Accept both header writes, refuse the first chunk of pixels.
+    require(xp_png_render(&services, &config, true));
+    require(context.reads > 1 && context.completed == 1);
+    require(context.writes == 3 && context.aborted == 1 && live == 0);
+    return 0;
+  }
   const XpPngBmpConfig bmp{37, 53, true, true, false};
   alignas(uintptr_t) static uint8_t scratch[60000];
   require(xp_png_scratch_size() <= sizeof(scratch));

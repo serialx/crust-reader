@@ -7,8 +7,12 @@ pub(crate) use xp_core::image::bmp::{Reader, Result};
 type Raw = *mut c_void;
 
 extern "C" {
-    fn xp_native_bitmap_open(slot: *mut Slot, module: *const c_char, path: *const c_char) -> bool;
-    fn xp_native_bitmap_close(slot: *mut Slot);
+    pub(crate) fn xp_native_bitmap_open(
+        slot: *mut Slot,
+        module: *const c_char,
+        path: *const c_char,
+    ) -> bool;
+    pub(crate) fn xp_native_bitmap_close(slot: *mut Slot);
     fn xp_native_bitmap_is_open(file: Raw) -> bool;
     fn xp_native_bitmap_seek(file: Raw, at: u64) -> bool;
     fn xp_native_bitmap_skip(file: Raw, bytes: u32);
@@ -28,7 +32,26 @@ pub(crate) fn panel_levels() -> [u8; 4] {
 /// One live `HalFile` that somebody else owns.
 pub(crate) struct Hal(Raw);
 
+pub(crate) fn diagnostic(event: u8, value: u32) {
+    // SAFETY: the bitmap logger consumes only integers.
+    unsafe { xp_native_bitmap_log(event, value) }
+}
+
 impl Hal {
+    pub(crate) fn raw(&mut self) -> Raw {
+        self.0
+    }
+
+    pub(crate) fn read_signed(&mut self, dest: &mut [u8]) -> i32 {
+        // SAFETY: the live file fills at most the borrowed slice.
+        unsafe { xp_native_bitmap_read(self.0, dest.as_mut_ptr(), dest.len()) }
+    }
+
+    pub(crate) fn write(&mut self, bytes: &[u8]) -> bool {
+        // SAFETY: the live file synchronously borrows the entire slice.
+        unsafe { xp_native_bitmap_write(self.0, bytes.as_ptr(), bytes.len()) == bytes.len() }
+    }
+
     /// # Safety
     /// `file` is a constructed `HalFile` that outlives this value, and no
     /// other code uses it during a call.
@@ -51,19 +74,19 @@ impl xp_core::image::bmp::File for Hal {
         unsafe { xp_native_bitmap_byte(self.0) }.try_into().ok()
     }
     fn read(&mut self, dest: &mut [u8]) -> usize {
-        unsafe { xp_native_bitmap_read(self.0, dest.as_mut_ptr(), dest.len()) }.max(0) as usize
+        self.read_signed(dest).max(0) as usize
     }
     fn size(&mut self) -> u64 {
         unsafe { xp_native_bitmap_size(self.0) }
     }
     fn log(&mut self, event: Log, value: u32) {
-        unsafe { xp_native_bitmap_log(event as u8, value) }
+        diagnostic(event as u8, value)
     }
 }
 
 /// Room for one `HalFile`; Bitmap.cpp checks its size.
 #[repr(C)]
-struct Slot([usize; if cfg!(target_os = "none") { 3 } else { 40 }]);
+pub(crate) struct Slot([usize; if cfg!(target_os = "none") { 3 } else { 40 }]);
 
 /// A BMP with its own file handle. It opens in place, so the owner chooses the
 /// block and there is no second allocation.
@@ -114,7 +137,7 @@ struct Card(Hal, unsafe extern "C" fn(u32));
 
 impl convert::Output for Card {
     fn write(&mut self, bytes: &[u8]) -> bool {
-        unsafe { xp_native_bitmap_write(self.0 .0, bytes.as_ptr(), bytes.len()) == bytes.len() }
+        self.0.write(bytes)
     }
     fn pause(&mut self) {
         unsafe { (self.1)(1) }

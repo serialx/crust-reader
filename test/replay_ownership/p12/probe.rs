@@ -352,6 +352,13 @@ fn main() {
         assert!(!(source.replay)(raw, None, null, out, true));
         (*raw.cast::<Canvas>()).capacity = 5;
         assert_eq!(taken(), "");
+        // Ordinary visits and detached reads validate the generation through
+        // the recorder. The fake repeat-copy path only asks for leaves.
+        (*raw.cast::<Canvas>()).commands[3].generation = 2;
+        assert!(!(source.replay)(raw, Some(visit), null, null, false));
+        assert!(!(source.replay)(raw, None, null, out, false));
+        assert!((*world).depth == 0 && (*world).lent == 0);
+        (*raw.cast::<Canvas>()).commands[3].generation = 1;
         (*raw.cast::<Canvas>()).commands[3].resource = 2;
         assert!(!(source.replay)(raw, None, null, out, true));
         assert!(!(source.replay)(raw, Some(visit), null, null, false));

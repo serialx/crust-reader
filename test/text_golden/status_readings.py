@@ -2,6 +2,7 @@
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
@@ -9,6 +10,13 @@ crates = root / "rust/crates"
 reader = crates / "xp-ffi/src/app/epub"
 facts = (crates / "xp-ui/src/reader/status.rs").read_text().split("impl Facts {")[0]
 phase = (reader / "abi.rs").read_text().split("pub enum StatusPhase {")[1].split("}")[0]
+sys.path.insert(0, str(root / "test/reader_lifecycle"))
+from extract import definition
+
+# Exercise the caller as well as the generic sampler. Bypassing the reader
+# wrapper previously produced a zero battery only in the definition header.
+header = definition((reader / "children/definition_bands.rs").read_text(),
+                    "pub(super) unsafe fn sample(&mut self, leaves: &XpEpubLeaves")
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp)
     source = path / "sample.rs"
@@ -28,7 +36,26 @@ mod app {
         }
     }
     #[path = "MODULE"] mod readings;
+    pub mod epub { pub mod abi { pub use super::super::abi::StatusPhase; } }
     use abi::*;
+    struct Buffer;
+    struct Style { clock: bool, twelve_hour: bool }
+    struct Header { style: Style, percent: u16, charging: bool, clock: [u8; 9], paints: usize }
+    impl Header {
+        HEADER_METHOD
+        fn raster_sample(&mut self, _: &XpEpubLeaves, _: &Buffer) { self.paints += 1; }
+    }
+    #[no_mangle]
+    unsafe extern "C" fn definition_status(out: &mut Facts) {
+        let leaves = XpEpubLeaves { status_facts: layout, render_margins: unused };
+        let mut h = Header { style: Style { clock: out.clock_mode != 0, twelve_hour: out.clock_12h != 0 },
+                             percent: 0, charging: false, clock: [0; 9], paints: 0 };
+        h.sample(&leaves, &Buffer);
+        assert_eq!(h.paints, 1);
+        out.battery_percent = h.percent;
+        out.charging = h.charging.into();
+        out.clock = h.clock;
+    }
     use crate::reader::status::Facts;
     extern "C" { fn layout(out: *mut Facts, phase: StatusPhase); }
     extern "C" fn unused(_: *mut i32) { unreachable!() }
@@ -38,7 +65,7 @@ mod app {
         leaves.sample_status_facts(out, phase);
     }
 }
-'''.replace("FACTS", facts).replace("PHASE", phase).replace("MODULE", str(reader / "readings.rs")))
+'''.replace("HEADER_METHOD", header).replace("FACTS", facts).replace("PHASE", phase).replace("MODULE", str(reader / "readings.rs")))
     archive = path / "sample.a"
     subprocess.run(["rustc", "--edition=2021", "--crate-type=staticlib", "--cfg",
                     'feature="display-uc8253"', str(source), "-o", str(archive)], check=True)

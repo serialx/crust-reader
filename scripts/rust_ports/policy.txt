@@ -98,35 +98,49 @@ rustfill XpAppCompatibility.home_action _ZNK15ActivityManager16homeButtonActionE
 rustfill XpAppCompatibility.activity_facts _ZNK15ActivityManager5factsEv(?:\.isra\.\d+)? rust/crates/xp-ffi/include/xp_app.h # xp_app_init writes this Rust function to ActivityManager::compatibility for the app lifetime; ActivityManager invokes this field.
 rustfill XpAppCompatibility.screenshot_info _ZNK15ActivityManager17getScreenshotInfoEv rust/crates/xp-ffi/include/xp_app.h # xp_app_init writes this Rust function to ActivityManager::compatibility for the app lifetime; ActivityManager invokes this field.
 import XP_MODE_ICONS # Static Mask1 data for the transfer menu.
-import xp_mode_scroll # Synchronous swipe diagnostic.
+import _Z9logPrintfPKcS0_S0_z # Logging.h synchronous variadic trace sink, no callback. Borrowed until return.
+import xp_net_addresses # SDK IP strings live only during the two synchronous prints.
+import xp_net_connected debug-log # BSSID, channel and RSSI sampled at connect. No callback.
+import xp_net_status debug-log # Read Wi-Fi status.
+import xp_net_largest debug-log # Read largest free block.
+import xp_mode_scroll debug-log # Synchronous swipe diagnostic.
 import xp_mode_scene_error # Synchronous scene diagnostic.
 # Buffered builds only: XP_HEADER_SERVICES lends theme geometry, HAL state and device callbacks, converts local time and records the back hit.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
-import XP_VIEWER_PHYSICAL # Inline sleep-image file writes, page size, buffered drawing, mode and gesture facts. No Rust targets.
+import XP_VIEWER_PHYSICAL # Buffered drawing, measured gray levels and long-press input. No Rust targets.
 import XP_FILES_PHYSICAL # Directory error, rmdir, gesture and popup widget state, icon and layout facts. No Rust targets.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Rust targets.
-import xp_servers_append # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_clear # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_count # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_decoded # Block writes on refused decode under the server mutex. No Rust callback.
-import xp_servers_writable # Inspect the block under the same mutex. No Rust callback.
-import xp_servers_destroy # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
+import XP_SERVER_LEN # One length word shared with native Home readers. No callback.
+import xp_credential_encoded # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_credential_loaded # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_credential_lock # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_assign # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_at # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_clear # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_drop # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_erase # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_grow # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_init # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_move # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
+import xp_strings_read # String lifetime, allocation, file mutex or diagnostic. No Rust callback.
 import xp_servers_destroy_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_erase # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_failed # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_field # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_folder # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_format # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_init # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_init_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_lock # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_lock_visit # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import xp_servers_resave_failed # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_reserve # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
-import xp_servers_set # Visit and file locks, borrowed rows and settings, diagnostics. No Rust callback.
 import XP_CATALOG_PHYSICAL # Catalog shell: theme layout and tokens, search button and margins, radio and heap facts, transfer storage, Home gesture, buffered header and page icon paint, clip and QR modules. No Rust targets.
+import xp_native_button_back # Loop-task edge gesture. Retains the touch duration override.
+import xp_native_button_confirm # Board-specific Power to Confirm probe without polling.
+import xp_native_button_duration # Current Home-aware held duration from the mapped input owner.
+import xp_native_button_haptic # Emits the single capacitive long-press effect.
+import xp_native_button_latches # Boot-lifetime loop-task masks and click. No second owner.
+import xp_native_button_layout # Current front mapping, orientation, touch and side layout by value.
+import xp_native_button_power_bound # Power double-click setting and board capability.
+import xp_native_button_probe # One debounced GPIO slot or capacitive state. No poll.
 import xp_native_catalog_window # Physical renderer window refresh only.
 import XP_OPDS_BROWSER # LCP keys and enrolment only. No Rust targets.
 import xp_opds_open # Open a borrowed HalFile with the OPDS origin.
@@ -134,33 +148,7 @@ import xp_opds_ensure # Ensure the staging directory.
 import xp_opds_clear_directory # Remove the book cache directory recursively.
 import xp_opds_version # Static version for implicit sign-in on wolfSSL.
 import xp_opds_cover_taken # Read details cover ownership.
-import xp_opds_truncated # Synchronous browser diagnostic.
-import xp_opds_mkdir_failed # Synchronous browser diagnostic.
-import xp_opds_not_epub # Synchronous browser diagnostic.
-import xp_opds_downloading # Synchronous browser diagnostic.
-import xp_opds_move_failed # Synchronous browser diagnostic.
-import xp_opds_details_memory # Synchronous browser diagnostic.
-import xp_opds_cover_heap # Synchronous browser diagnostic.
-import xp_opds_cover_failed # Synchronous browser diagnostic.
-import xp_opds_tokens_failed # Synchronous browser diagnostic.
-import xp_opds_cache_failed # Synchronous browser diagnostic.
-import xp_opds_cache_checked # Synchronous browser diagnostic.
 import XP_OPDS_HTTP # One caller-owned HTTP client block: init lends the existing synchronous HTTP leaves; auth challenge, response headers, close and the download HalFile. No callback into Rust.
-import xp_passphrases_count # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_passphrases_erase # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_passphrases_field # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_passphrases_lock # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_passphrases_put # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_append # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_clear # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_count # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_destroy # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_erase # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_field # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_init # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_lock # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_reserve # Borrow and edit native rows under the existing file lock. No Rust callback.
-import xp_store_tokens_set # Borrow and edit native rows under the existing file lock. No Rust callback.
 import xp_state_save_begin # Lend the locked state fields and sink until end. No Rust callback.
 import xp_state_save_end # Lend the locked state fields and sink until end. No Rust callback.
 import xp_panel_toggle # Read the slide switch capability.
@@ -198,7 +186,8 @@ import xp_settings_record # Address of the first field of the live settings. No 
 import xp_settings_board # Sample the build flags and hardware facts of the settings table. No callbacks.
 import xp_settings_folders_new # Storage and file services for one scan of the dictionary folders. No Rust function is passed in.
 callback xp_settings_folders_new # Writes a native dictionary scan descriptor. No Rust function is passed in.
-import xp_settings_folders_sort # Sort the found names. No callbacks.
+import xp_settings_folders_count # Read the number of owned dictionary rows. No callbacks.
+import xp_settings_folders_swap # Exchange two owned dictionary rows. No callbacks.
 import xp_settings_folder # Borrow a name until the delete call. No callbacks.
 import xp_settings_folders_delete # Free the names. No callbacks.
 import xp_settings_plugins_begin # Native directory services for one plugin scan. No Rust function is passed in.
@@ -231,9 +220,6 @@ import xp_event_write # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_exists # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_remove # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_rename # Synchronous plugin HAL or SDK leaf. No Rust target.
-import xp_event_denied # Synchronous plugin HAL or SDK leaf. No Rust target.
-import xp_event_restore_error # Synchronous plugin HAL or SDK leaf. No Rust target.
-import xp_event_finished # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_request # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_header # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_prepare # Synchronous plugin HAL or SDK leaf. No Rust target.
@@ -682,7 +668,6 @@ import hal_web_udp # lwIP socket operation. No Rust callback.
 import xp_web_api # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_board # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_capabilities # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_config_log # Native diagnostic only.
 import xp_web_crypto_buffer # Existing synchronous SDK crypto operation or buffer loan.
 import xp_web_crypto_call # Existing synchronous SDK crypto operation or buffer loan.
 import xp_web_crypto_clear # Existing synchronous SDK crypto operation or buffer loan.
@@ -691,7 +676,6 @@ import xp_web_crypto_encode # Existing synchronous SDK crypto operation or buffe
 import xp_web_crypto_error # Existing synchronous SDK crypto operation or buffer loan.
 import xp_web_crypto_init # Existing synchronous SDK crypto operation or buffer loan.
 import xp_web_crypto_new # Existing synchronous SDK crypto operation or buffer loan.
-import xp_web_crypto_oom # Existing synchronous SDK crypto operation or buffer loan.
 import xp_web_crypto_output # Existing synchronous SDK crypto operation or buffer loan.
 import xp_web_crypto_password # Existing synchronous SDK crypto operation or buffer loan.
 import xp_web_decode # Loop-task hardware or SDK operation. No re-entry.
@@ -702,21 +686,15 @@ import xp_web_family_remove # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_family_valid # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_fetch_configure # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_fetch_directory # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_fetch_log # Native diagnostic only.
 import xp_web_fetch_path # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_fetch_prepare # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_fetch_run # Existing synchronous outbound TLS operation. See callback loan below.
 import xp_web_file_digest # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_file_log # Native diagnostic only.
-import xp_web_font_log # Native diagnostic only.
 import xp_web_font_registry # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_heap # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_hostname # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_ip # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_life_log # Server lifecycle and heap diagnostics only.
-import xp_web_job_log # Native diagnostic only.
 import xp_web_manifest # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_plugin_log # Native diagnostic only.
 import xp_web_plugins_delete # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_plugins_enabled # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_plugins_new # Loop-task hardware or SDK operation. No re-entry.
@@ -760,8 +738,6 @@ import xp_web_ticks # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_tls_delete # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_tls_header # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_tls_new # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_transfer_log # Native diagnostic only.
-import xp_web_transport_error # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_vectors # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_version # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_watchdog # Loop-task hardware or SDK operation. No re-entry.
@@ -784,7 +760,6 @@ import xp_web_dns_next # Physical transfer resource. No re-entry.
 import xp_web_dns_stop # Physical transfer resource. No re-entry.
 import xp_web_usb_supported # Physical transfer resource. No re-entry.
 import xp_web_font_released # Physical transfer resource. No re-entry.
-import xp_web_activity_log # Physical transfer resource. No re-entry.
 import xp_transfer_layout # Physical screen geometry and theme metrics.
 import xp_native_page_icon # Return the 32 px mask of a catalog page link in flash, or null. No callback.
 import xp_update_active # Update display or service resource. No Rust re-entry.

@@ -1,3 +1,4 @@
+#![allow(unsafe_code)]
 // SAFETY(unsafe_code): The native parity probe lends text and line arrays for the duration of the call.
 use super::{definition_physical::SelectionView, definition_runs};
 

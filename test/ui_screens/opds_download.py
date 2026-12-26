@@ -273,13 +273,17 @@ CALLS = {
 }
 
 
-def network_env(case, port):
+def network_env(case, port, work):
     env = os.environ.copy()
     if case == 'cancel':
         # Streaming needs guest progress and QMP while the response is open.
-        env.pop('X4NET', None)
+        relay = Path(work) / 'relay'
+        relay.write_text(f'#!/bin/sh\nexec nc 127.0.0.1 {int(port)}\n')
+        relay.chmod(0o700)
+        target = f'cmd:{relay}'
     else:
-        env['X4NET'] = f'-nic user,model=esp32_wifi,guestfwd=tcp:10.0.2.2:{port}-guest-http'
+        target = 'guest-http'
+    env['X4NET'] = f'-nic user,model=esp32_wifi,restrict=on,guestfwd=tcp:10.0.2.2:{port}-{target}'
     return env
 
 
@@ -318,7 +322,7 @@ def run(build, identity, out, machine, dark, case, gdb, port=None):
                 cmd += ['--put', f'{path}=/.crosspoint']
             with (out / 'run.log').open('w') as log, (out / 'stderr.log').open('w') as err:
                 code = fault.run_with_breakpoint(cmd, build, out, log, err, gdb, 'wifi-scan',
-                                                 env=network_env(case, port))
+                                                 env=network_env(case, port, tmp))
         finally:
             server.shutdown()
             server.server_close()

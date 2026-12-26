@@ -151,7 +151,7 @@ def run_web(cmd, build, root, out, err, gdb, port, bar=False, operation=None):
     cmd += ['--wifi', '--hold', '--hold-timeout', '85']
     # The next slots use the next HTTP ports. Keep the WebSocket ports away from them.
     forward = [(port, 80)] + [(port + 100, 81)] * bar
-    env = dict(os.environ, X4NET='-nic user,model=esp32_wifi' + ''.join(
+    env = dict(os.environ, X4NET='-nic user,model=esp32_wifi,restrict=on' + ''.join(
         f',hostfwd=tcp:127.0.0.1:{host}-:{guest}' for host, guest in forward))
 
     def control(action, *items):

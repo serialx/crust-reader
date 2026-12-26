@@ -80,15 +80,18 @@ class DownloadTests(unittest.TestCase):
                 opds.run(None, identity, None, 'x3', 0, 'book', None)
 
     def test_child_network(self):
-        with patch.dict(os.environ, X4NET='inherited'):
+        with patch.dict(os.environ, X4NET='inherited'), tempfile.TemporaryDirectory() as work:
             for case in opds.CASES:
                 with self.subTest(case=case):
-                    env = opds.network_env(case, 12345)
+                    env = opds.network_env(case, 12345, work)
+                    target = 'guest-http'
                     if case == 'cancel':
-                        self.assertIsNone(env.get('X4NET'))
-                    else:
-                        self.assertEqual(env['X4NET'],
-                                         '-nic user,model=esp32_wifi,guestfwd=tcp:10.0.2.2:12345-guest-http')
+                        relay = Path(work) / 'relay'
+                        target = f'cmd:{relay}'
+                        self.assertEqual(relay.read_text(), '#!/bin/sh\nexec nc 127.0.0.1 12345\n')
+                        self.assertTrue(os.access(relay, os.X_OK))
+                    self.assertEqual(env['X4NET'],
+                                     f'-nic user,model=esp32_wifi,restrict=on,guestfwd=tcp:10.0.2.2:12345-{target}')
                     self.assertEqual(os.environ['X4NET'], 'inherited')
 
     def test_serial_responses_do_not_wait_for_guest(self):

@@ -322,6 +322,25 @@ fn compare(test: &mut Test, section: &[&str]) {
 }
 
 #[test]
+fn a_flipped_probe_changes_the_native_board_word() {
+    for line in GOLDEN.lines().filter(|line| line.starts_with("= ")) {
+        let raw = line.split_whitespace().nth(2).unwrap();
+        let bits = u32::from_str_radix(raw, 16).unwrap();
+        let probes = core::array::from_fn(|i| bits & (1 << i) != 0);
+        let matches = |input| {
+            let board = Board::sample(input, 0, false);
+            (0..fact::NATIVE).all(|i| board.has(i) == (bits & (1 << i) != 0))
+        };
+        assert!(matches(probes));
+        for i in 0..probes.len() {
+            let mut fault = probes;
+            fault[i] = !fault[i];
+            assert!(!matches(fault));
+        }
+    }
+}
+
+#[test]
 fn the_table_matches_the_native_lists() {
     let lines: Vec<_> = GOLDEN.lines().collect();
     let mut sections: Vec<_> = lines

@@ -320,7 +320,8 @@ def run(identity, build, out, port, name):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             if name == 'jobs':
-                guard_pair.run_web(cmd, build, out, log, err, None, port, operation=lambda p: jobs(p, calls))
+                guard_pair.run_web(cmd, build, out, log, err, None, port, operation=lambda p: jobs(p, calls),
+                                   relay_port=server_port)
             else:
                 # guest-http stops the CPU at the end of the headers. A separate
                 # body write needs ordinary NAT to the host loopback alias instead.

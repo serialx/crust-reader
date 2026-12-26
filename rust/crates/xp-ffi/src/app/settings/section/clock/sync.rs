@@ -22,7 +22,7 @@ impl Clock {
                 let result = sync_clock(self.connected());
                 let mut time = [0; 9];
                 if result.kind == COMMIT {
-                    self.time(*fields().format == 1, &mut time);
+                    self.time(record().get(at::clockFormat) == 1, &mut time);
                 }
                 self.model.with(|m| {
                     m.synced = time;

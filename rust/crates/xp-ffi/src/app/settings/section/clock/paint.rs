@@ -36,13 +36,12 @@ impl Paint {
             if self.offsets.try_reserve_exact(n).is_err() {
                 return false;
             }
-            let f = fields();
-            let zones = core::slice::from_raw_parts(f.zones, n);
+            let zones = zones::TABLE;
             for zone in zones {
                 self.offsets.push(offset(zone.quarters));
             }
             for ((row, zone), value) in self.rows.iter_mut().zip(zones).zip(&self.offsets) {
-                row.label = zone.name;
+                row.label = zone.name().as_ptr();
                 row.value = value.as_ptr().cast();
             }
         }
@@ -61,7 +60,7 @@ impl Paint {
 
     #[inline(never)]
     unsafe fn menu(&mut self, clock: &Clock, host: &NativeHost) {
-        let f = fields();
+        let r = record();
         let tr = |id| host.translate(id).as_ptr();
         for (row, id) in self.rows.iter_mut().zip([
             STR_TIMEZONE,
@@ -72,13 +71,14 @@ impl Paint {
         ]) {
             row.label = tr(id);
         }
-        self.rows[CLOCK_TIMEZONE as usize].value = (*f.zones.add(f.active.into())).name;
-        self.rows[CLOCK_DST as usize].value = tr(match *f.dst {
+        self.rows[CLOCK_TIMEZONE as usize].value =
+            zones::TABLE[usize::from(active())].name().as_ptr();
+        self.rows[CLOCK_DST as usize].value = tr(match r.get(at::clockDst) {
             1 => STR_STATE_ON,
             2 => STR_STATE_OFF,
             _ => STR_CLOCK_DST_AUTO,
         });
-        let twelve = *f.format == 1;
+        let twelve = r.get(at::clockFormat) == 1;
         self.rows[CLOCK_FORMAT as usize].value = tr(if twelve {
             STR_CLOCK_FORMAT_12H
         } else {
@@ -86,9 +86,9 @@ impl Paint {
         });
         let toggle = &mut self.rows[CLOCK_SHOW_ON_HOME as usize];
         toggle.toggle = 1;
-        toggle.checked = u8::from(*f.header != 0);
+        toggle.checked = u8::from(r.get(at::clockShowInHeader) != 0);
         self.rows[CLOCK_SYNC as usize].value =
-            if *f.synced != 0 && clock.time(twelve, &mut self.time) {
+            if r.get(at::clockHasBeenSynced) != 0 && clock.time(twelve, &mut self.time) {
                 self.time.as_ptr().cast()
             } else {
                 tr(STR_NOT_SET)

@@ -129,14 +129,7 @@ fn typed_preparation_matches_wire_output_and_failed_publication() {
 #[test]
 fn too_many_visible_rows_preserves_publication() {
     // The real timezone resource table is the longest list in this family.
-    let source = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../src/util/Timezones.cpp"
-    ));
-    let count = source
-        .lines()
-        .filter(|s| s.trim_start().starts_with("{\""))
-        .count() as u16;
+    let count = u16::from(super::clock::zones::COUNT);
     assert!(count > 32);
     let mut commands = [Command::default(); 256];
     let buffer = Buffer {

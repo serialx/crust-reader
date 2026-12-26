@@ -494,7 +494,7 @@ pub static TABLE: &[Row] = &[
     row(c"xtcStatusBarMode", STR_XTC_STATUS_BAR, STATUS, xtcStatusBarMode, Choice(&[STR_HIDE, STR_BOTTOM, STR_TOP])),
     row(c"statusBarClock", STR_CLOCK, STATUS, statusBarClock, Choice(&[STR_HIDE, STR_DIR_RIGHT, STR_DIR_LEFT]))
         .show(CLOCK),
-    // The old offset in quarter hours plus 48. src/util/Timezones.cpp turns it into a time zone.
+    // The old offset in quarter hours plus 48. clock/zones.rs turns it into a time zone.
     row(c"clockUtcOffsetQ", STR_CLOCK, STATUS, clockUtcOffsetQ, Range(0, 104, 1)).show(CLOCK).web(NEVER),
     row(c"clockFormat", STR_CLOCK_FORMAT, STATUS, clockFormat, Choice(&[STR_CLOCK_FORMAT_24H, STR_CLOCK_FORMAT_12H]))
         .show(CLOCK),

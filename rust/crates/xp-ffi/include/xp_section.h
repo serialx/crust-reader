@@ -18,15 +18,7 @@ struct XpSectionFacts {
   // on other boards, whose builds do not have these strings.
   uint16_t calibration[3];
 };
-struct TimezoneInfo;
-struct XpClockFields {
-  const TimezoneInfo* zones;
-  uint8_t *timezone, *dst, *format, *header;
-  const uint8_t* synced;
-  uint8_t count, active;
-};
-extern "C" void xp_settings_clock_fields(XpClockFields* out);
-extern "C" void xp_settings_clock_apply();
+extern "C" void xp_settings_set_timezone(const char* rule);
 
 struct XpSectionPhysical {
   void (*facts)(XpSectionFacts*);

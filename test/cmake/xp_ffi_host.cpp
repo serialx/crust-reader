@@ -255,8 +255,7 @@ __attribute__((weak)) void xp_settings_apply_language(uint8_t) { std::abort(); }
 __attribute__((weak)) void xp_settings_hardware(XpAboutHardware*) { std::abort(); }
 __attribute__((weak)) bool xp_settings_sd_usage(uint64_t*, uint64_t*) { std::abort(); }
 #include <xp_viewer_physical.h>
-__attribute__((weak)) void xp_settings_clock_fields(XpClockFields*) { std::abort(); }
-__attribute__((weak)) void xp_settings_clock_apply() { std::abort(); }
+__attribute__((weak)) void xp_settings_set_timezone(const char*) { std::abort(); }
 extern "C" __attribute__((weak)) const XpSectionPhysical XP_SECTION_PHYSICAL = {};
 // Non-App host archives link the firmware factory without opening a directory.
 extern "C" __attribute__((weak)) const XpFilesPhysical XP_FILES_PHYSICAL = {};

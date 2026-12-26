@@ -6,6 +6,7 @@
 #include <HalGPIO.h>
 #include <HalTiltSensor.h>
 #include <VectorFontSupport.h>
+#include <xp_section.h>
 #include <xp_settings_table.h>
 
 #include <cstddef>
@@ -31,6 +32,9 @@ XP_SETTINGS_FIELDS(XP_CHECK_FIELD)
 #pragma GCC diagnostic pop
 static_assert(sizeof(CrossPointSettings::dictionaryName) >= DictionaryRegistry::MAX_NAME_BYTES,
               "dictionaryName must hold any folder name DictionaryRegistry lists");
+
+static_assert(CrossPointSettings::CLOCK_DST_AUTO == 0 && CrossPointSettings::CLOCK_DST_ON == 1);
+void xp_settings_set_timezone(const char* rule) { halClock.setTimezone(rule); }
 
 uint8_t* xp_settings_record() { return &SETTINGS.vibration; }
 

@@ -371,7 +371,8 @@ target_link_libraries(FrontPixels PRIVATE ${front_archive} TextBoardProfiles)
 add_test(NAME FrontPixels COMMAND FrontPixels)
 add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/draw_methods.inc ${CMAKE_CURRENT_BINARY_DIR}/draw_cover.inc
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/draw_methods.py ${REPO_ROOT} ${CMAKE_CURRENT_BINARY_DIR}/draw_methods.inc
-  DEPENDS draw_methods.py ../reader_lifecycle/extract.py ${REPO_ROOT}/src/activities/RustAppResources.cpp
+  DEPENDS draw_methods.py ../reader_lifecycle/extract.py ../home1/frozen/DetailsSurface.cpp
+    ${REPO_ROOT}/src/activities/RustAppResources.cpp
     ${REPO_ROOT}/src/activities/util/DetailsRaster.cpp ${REPO_ROOT}/src/components/themes/BaseTheme.cpp
     ${REPO_ROOT}/src/components/ListLeaves.cpp VERBATIM)
 target_sources(FrontPixels PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/draw_methods.inc)

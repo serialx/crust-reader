@@ -137,10 +137,7 @@ static int bottomCornerClearance() {
 static_assert(sizeof(HalFile) <= sizeof(uintptr_t) * 4 && alignof(HalFile) <= alignof(uintptr_t));
 const XpLibraryPhysical XP_LIBRARY_PHYSICAL{
     [](HalFile* f) { new (f) HalFile; },
-    [](HalFile* f, uint8_t rejection) {
-      if (rejection)
-        LOG_INF("LIBIDX", "index rejected: %s",
-                library::clixValidityName(static_cast<library::ClixValidity>(rejection)));
+    [](HalFile* f) {
       if (f->isOpen()) f->close();
     },
     [](HalFile* f) { std::destroy_at(f); },

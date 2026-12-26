@@ -1,5 +1,4 @@
 #include <HalStorage.h>
-#include <KOReaderCredentialStore.h>
 #include <KOReaderSyncClient.h>
 #include <Logging.h>
 #include <SyncBridge.h>
@@ -40,11 +39,6 @@ bool xp_sleep_sync_lend() {
 }
 void xp_sleep_sync_stage(bool value) { pending = value; }
 void* xp_sleep_sync_local() { return staged; }
-void xp_sleep_sync_options(XpSleepSnapshot* out) {
-  out->rich = KOREADER_STORE.supportsRichProgress();
-  out->metadata = KOREADER_STORE.getSendMetadata();
-  out->extended = KOREADER_STORE.supportsExtendedMetadata();
-}
 void xp_sleep_sync_missing_metadata() {
   LOG_DBG("SYNC", "Could not read extended EPUB metadata; sending core metadata only");
 }
@@ -52,8 +46,6 @@ void xp_sleep_sync_failed() {
   LOG_ERR("SYNC", "Sync on sleep: could not load the book");
   syncEngine::cancelSleepSync();
 }
-bool xp_sleep_sync_filename() { return KOREADER_STORE.getMatchMethod() == DocumentMatchMethod::FILENAME; }
-bool xp_sleep_sync_clippings() { return KOREADER_STORE.getSyncClippings(); }
 }
 
 bool syncEngine::syncOnSleep(XpSleepUpload& upload) {

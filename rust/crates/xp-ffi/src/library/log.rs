@@ -1,27 +1,16 @@
-// SAFETY(unsafe_code): These typed C imports invoke the native device log macros synchronously.
+#![forbid(unsafe_code)]
 //! CLX1 diagnostics. Literal messages are borrowed. The logging macros own
 //! the verbosity gates and numeric formatting on the device.
 use super::{
     builder::Stats,
-    card::{terminated, Name},
+    card::{
+        terminated, xp_card_debug, xp_card_error, xp_card_incomplete, xp_card_info,
+        xp_card_missing, xp_card_number, xp_card_short, xp_card_sort, xp_card_stage_failed,
+        xp_card_summary, xp_card_unchanged, xp_card_unsorted,
+    },
 };
 use core::ffi::CStr;
 
-unsafe extern "C" {
-    safe fn xp_card_error(text: Name);
-    safe fn xp_card_number(prefix: Name, value: u32, suffix: Name);
-    safe fn xp_card_rejected(status: u8);
-    safe fn xp_card_info(text: Name, tail: Name);
-    safe fn xp_card_debug(phase: Name, ms: u32);
-    safe fn xp_card_sort(order: Name, bytes: u32);
-    safe fn xp_card_missing(path: Name);
-    safe fn xp_card_stage_failed(path: Name);
-    safe fn xp_card_short(got: u32, need: u32);
-    safe fn xp_card_unsorted(n: u32);
-    safe fn xp_card_incomplete(failed: bool, closed: bool, written: u32, expected: u32);
-    safe fn xp_card_unchanged(reused: u32, parsed: u32, ms: u32);
-    safe fn xp_card_summary(stats: &Stats);
-}
 pub(super) fn summary(stats: &Stats) {
     xp_card_summary(stats)
 }
@@ -58,6 +47,16 @@ pub(super) fn missing(path: &[u8]) {
 pub(super) fn stage_failed(path: &[u8]) {
     xp_card_stage_failed(terminated(path).into())
 }
-pub(super) fn rejected(code: u8) {
-    xp_card_rejected(code)
+pub(crate) fn rejected(code: u8) {
+    let reason = match code {
+        0 => c"ok",
+        1 => c"bad magic",
+        2 => c"unknown format version",
+        3 => c"stale fold version",
+        4 => c"size mismatch (truncated?)",
+        5 => c"book count out of range",
+        6 => c"section offsets inconsistent",
+        _ => c"unknown",
+    };
+    info(c"index rejected: ", reason)
 }

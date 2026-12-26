@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "../../lib/KOReaderSync/KOReaderAccount.h"
 #include "../../src/sync/SyncText.inc"
 #include "ReaderSync.h"
 #include "Trace.h"
@@ -17,7 +18,7 @@ namespace {
 std::vector<std::string> trace;
 std::string filenameHash;
 uint32_t fetch, uploadResult;
-bool smart, clippings;
+bool smart;
 const XpHttpRadioLeaves radio{[](int32_t* mode) {
                                 trace.emplace_back("get-ps");
                                 *mode = 1;
@@ -31,21 +32,14 @@ const XpHttpLeaves http{.radio = &radio};
 std::string copy(XpSyncSpan text) { return {reinterpret_cast<const char*>(text.data), text.len}; }
 }  // namespace
 
-const readerSync::Physical XP_READER_SYNC = {
-    .options =
-        [](float pct) {
-          assert(pct == .25f);
-          return XpKoOptions{.local_percentage = pct, .smart = smart, .clippings = clippings, .rich = 1};
-        },
-    .filename = [] { return true; },
-    .http = [] { return &http; },
-    .stop = [] { trace.emplace_back("stop"); },
-    .forget = [](void*) { trace.emplace_back("forget"); },
-    .prepareHome =
-        [] {
-          trace.emplace_back("home");
-          return false;
-        }};
+const readerSync::Physical XP_READER_SYNC = {.http = [] { return &http; },
+                                             .stop = [] { trace.emplace_back("stop"); },
+                                             .forget = [](void*) { trace.emplace_back("forget"); },
+                                             .prepareHome =
+                                                 [] {
+                                                   trace.emplace_back("home");
+                                                   return false;
+                                                 }};
 
 namespace {
 uint32_t result;
@@ -144,6 +138,8 @@ void manualSyncCases(XpEpubLeaves& leaves, XpAppRuntime& runtime, XpAppResources
   XpAppCompatibility compatibility{};
   assert(xp_app_init(&platform, &compatibility) == XP_APP_OK);
   syncSettingsCases();
+  // This fixture has no metadata callbacks. Match its original option loan.
+  ko::xp_ko_storage()->options[2] = 0;
   authenticating = true;
   for (bool signup : {false, true}) {
     for (bool cancelled : {false, true}) {
@@ -165,6 +161,7 @@ void manualSyncCases(XpEpubLeaves& leaves, XpAppRuntime& runtime, XpAppResources
   };
   for (bool automatic : {false, true}) {
     smart = automatic;
+    ko::xp_ko_storage()->options[4] = automatic;
     for (auto result : {1u, 2u, 3u, 4u, 5u, 6u, 7u, 8u}) {
       fetch = result;
       const bool upload = fetch == 6;
@@ -190,7 +187,7 @@ void manualSyncCases(XpEpubLeaves& leaves, XpAppRuntime& runtime, XpAppResources
     }
   }
   // A clipping failure still attempts extensions, then stops before GET.
-  clippings = true;
+  ko::xp_ko_storage()->options[3] = 1;
   trace.clear();
   assert(xp_test_sync_completion(false) == XP_KO_FAILED);
   finish({"awake", "paint", "get-ps", "no-ps", "wait", "extensions", "paint", "restore"});

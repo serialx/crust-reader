@@ -92,7 +92,7 @@ pub extern "C" fn xp_sleep_network_join(
     radio: &Radio,
     allowed: bool,
     attempted: &mut bool,
-    popup: Option<extern "C" fn()>,
+    show_popup: bool,
 ) -> bool {
     if !allowed {
         return false;
@@ -112,8 +112,8 @@ pub extern "C" fn xp_sleep_network_join(
         return false;
     }
     xp_wifi_store_load();
-    if let Some(draw) = popup {
-        draw();
+    if show_popup {
+        crate::app::abi::Resources::sleep_loading();
     }
     (radio.station)();
     let choices = pick(radio);

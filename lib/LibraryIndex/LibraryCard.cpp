@@ -58,9 +58,6 @@ void xp_card_error(const char* text) { LOG_ERR("LIBIDX", "%s", text); }
 void xp_card_number(const char* prefix, unsigned n, const char* suffix) {
   LOG_ERR("LIBIDX", "%s%u%s", prefix, n, suffix);
 }
-void xp_card_rejected(uint8_t status) {
-  LOG_INF("LIBIDX", "index rejected: %s", library::clixValidityName(static_cast<library::ClixValidity>(status)));
-}
 void xp_card_info(const char* text, const char* tail) { LOG_INF("LIBIDX", "%s%s", text, tail); }
 void xp_card_debug(const char* phase, unsigned ms) { LOG_DBG("LIBIDX", "phase %s: %ums", phase, ms); }
 void xp_card_sort(const char* order, unsigned bytes) {

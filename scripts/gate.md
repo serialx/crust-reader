@@ -392,14 +392,19 @@ python3 scripts/release_slot.py HEAD --out /tmp/crust/my-unit/release
 (cd /tmp/crust/my-unit/release && shasum -a 256 -c SHA256SUMS)
 ```
 
-The helper resolves the commit before waiting on `/tmp/crust/heavy.lock1`.
-Run it without another lock. It creates a detached Git worktree at
+The helper defaults to `~/.platformio`. On a host with a dedicated C3 core,
+set `CRUST_RELEASE_CORE` to its absolute physical directory. The helper takes
+the adjacent `.lock` file first, then `/tmp/crust/heavy.lock1`. Keep using
+the same core for that checkout. Compare the BIN and allocated ELF sections
+with the reference host before accepting results from a different core path.
+Run the helper without another lock. It creates a detached Git worktree at
 `~/orca/workspaces/crust-reader/release-slot` on first use. Reserve this path
 for the helper. Leave its SDK, generated files and Git metadata alone. The
 slot rejects edits, local overrides, stale inputs and package drift. It uses
 the installed C3 framework and ccache, fresh profile outputs and a fresh SCons
-cache. Each run records the exact commit, package fingerprint, sizes, hashes,
-time and cache counts in `MANIFEST.json` after checking the ELF, map and BIN.
+cache. Each run records the exact commit, core path, package versions and
+fingerprint, Rust version, sizes, hashes, time and cache counts in
+`MANIFEST.json` after checking the ELF, map and BIN.
 Only a completed manifest identifies a usable result. See `build.log`,
 `cost.jsonl` and `ccache.stats` in the same directory for diagnostics.
 

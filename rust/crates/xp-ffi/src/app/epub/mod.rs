@@ -1,6 +1,5 @@
 use session_section::Section as ReaderSection;
 extern crate alloc;
-
 pub(super) mod abi;
 #[cfg(feature = "display-uc8253")]
 pub(super) mod band_geometry;

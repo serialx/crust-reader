@@ -1,8 +1,8 @@
 #include <HalStorage.h>
 #include <Logging.h>
-#include <xp_plugin.h>
 #include <SecureHttpClient.h>
 #include <gtest/gtest.h>
+#include <xp_plugin.h>
 
 #include <ostream>
 #include <string>

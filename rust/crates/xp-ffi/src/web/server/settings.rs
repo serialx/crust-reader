@@ -77,8 +77,8 @@ unsafe extern "C" fn set(p: *mut c_void, i: usize, value: i32, text: Span) {
     };
     let v = value as u8;
     let v = match field {
-        3 => crate::sync::xp_sync_server_type(v),
-        7 => crate::sync::xp_sync_behavior(v),
+        3 => xp_core::sync::credentials::server_type(v),
+        7 => xp_core::sync::credentials::behavior(v),
         6 | 14 if (editor::number(field) != 0) == (v != 0) => return,
         _ => v,
     };

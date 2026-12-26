@@ -991,7 +991,7 @@ void setup() {
   timezones::applyToClock();
   xp_recent_load();
   I18N.setLanguage(static_cast<Language>(SETTINGS.language));
-  KOREADER_STORE.loadFromFile();
+  ko::load();
   OPDS_STORE.loadFromFile();
   OPDS_TOKENS.loadFromFile();
   LCP_PASSPHRASES.loadFromFile();

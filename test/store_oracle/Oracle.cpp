@@ -2,7 +2,11 @@
 #include <CrossPointSettings.h>
 #include <DeviceSecret.h>
 #include <HalStorage.h>
+#ifdef STORE_LIVE
+#include "LiveSync.h"
+#else
 #include <KOReaderCredentialStore.h>
+#endif
 #include <sys/wait.h>
 #include <unistd.h>
 #include <xp_settings_table.h>

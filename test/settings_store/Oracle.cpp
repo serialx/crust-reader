@@ -13,7 +13,13 @@
 #include "../support/StoreWire.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#ifdef XP_SYNC_DEVICE
+#include "SyncDevice.h"
+using KOReaderCredentialStore = DeviceSync;
+#define KOREADER_STORE DeviceSync::getInstance()
+#else
 #include "KOReaderCredentialStore.h"
+#endif
 #include "LcpPassphraseStore.h"
 #include "OpdsServerStore.h"
 #include "OpdsTokenStore.h"

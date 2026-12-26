@@ -351,8 +351,7 @@ def qualify(spec, functions, blocks, att, work, proof):
             assert chain[-2] == "<xp_ffi::app::dialog::NativeHost as xp_ui::utility::owner::Host>::finish"
             chain[-2] = one("<xp_ffi::app::ko_settings::Editor>::back")
         if label.startswith("r2-native-parent-handler-4"):
-            # G5 now delivers the keyboard bytes to the Rust editor. Follow the
-            # same singleton initialization and the remaining file error log.
+            # Keyboard delivery can allocate on assignment or log a file error.
             i = chain.index("xp_ffi::app::keyboard::deliver") + 1
             assert chain[i].endswith("::deliver_native") and "KOReaderSettingsActivity::" in chain[i+3]
             editor = "<xp_ffi::app::ko_settings::Editor>::returned"
@@ -362,6 +361,13 @@ def qualify(spec, functions, blocks, att, work, proof):
                 chain.insert(i+1, one("xp_ko_store_assign"))
                 if "KOReaderStorage::assign(" in blocks[chain[i+1]]:
                     chain.insert(i+2, one("KOReaderStorage::assign("))
+                else:
+                    # SYNC2 binds the file lock at startup. A long edit now reaches
+                    # malloc through the SDK string's growth, never the old guard.
+                    assert chain[i+2:i+5] == ["PersistableStore<KOReaderCredentialStore>::getInstance()",
+                                             "pthread_mutex_init", "malloc"]
+                    mutate, = {c["name"] for c in functions[chain[i+1]]["calls"] if ">::_M_mutate(" in c["name"]}
+                    chain[i+2:i+4] = [mutate, "operator new(unsigned int)"]
             elif "__ssprint_r" in label:
                 assert chain[i+1].startswith("KOReaderCredentialStore::setCustomHeader(")
                 chain[i+1:i+2] = ["xp_ffi::settings::sync::editor::save", one("xp_ko_save_end")]

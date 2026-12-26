@@ -38,12 +38,11 @@ if(TARGET SyncOracle)
   set(net ${REPO_ROOT}/freeink-sdk/libs/network/SecureNet)
   foreach(probe SyncLegacy SyncCandidate)
     if(probe STREQUAL "SyncLegacy")
-      set(client legacy/KOReaderSyncClient.cpp)
+      set(client legacy/KOReaderSyncClient.cpp ${REPO_ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp)
     else()
-      set(client ${REPO_ROOT}/lib/KOReaderSync/KOReaderSyncClient.cpp)
+      set(client ${REPO_ROOT}/lib/KOReaderSync/KOReaderSyncClient.cpp ../sync_credentials/protocol/Account.cpp)
     endif()
-    add_executable(${probe} loopback/Probe.cpp ${client} ${net}/src/SecureClient.cpp
-      ${REPO_ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp)
+    add_executable(${probe} loopback/Probe.cpp ${client} ${net}/src/SecureClient.cpp)
     target_include_directories(${probe} BEFORE PRIVATE loopback ${net}/include stubs
       ../tls_wire/host ${SYNC_JSON_DIR} ${REPO_ROOT}/lib/KOReaderSync ${REPO_ROOT}/lib/HttpHeader)
     target_compile_options(${probe} PRIVATE -Wno-deprecated-declarations)
@@ -52,13 +51,13 @@ if(TARGET SyncOracle)
       target_sources(${probe} PRIVATE ${REPO_ROOT}/freeink-sdk/libs/font/FreeInkFont/third_party/freetype/src/base/md5.c)
     endif()
   endforeach()
+  target_include_directories(SyncCandidate BEFORE PRIVATE ../sync_credentials/protocol)
   add_test(NAME SyncLoopback COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/loopback/compare.py
     $<TARGET_FILE:SyncLegacy> $<TARGET_FILE:SyncCandidate>)
 endif()
 
 if(TARGET SyncOracle)
-  add_executable(SyncCredentialFreeze ../sync_credentials/Freeze.cpp ../sync_credentials/Reference.cpp
-    ${REPO_ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp)
+  add_executable(SyncCredentialFreeze ../sync_credentials/Freeze.cpp ../sync_credentials/Reference.cpp)
   target_include_directories(SyncCredentialFreeze PRIVATE stubs ${SYNC_JSON_DIR}
     ${REPO_ROOT}/lib/KOReaderSync ${REPO_ROOT}/lib/HttpHeader)
   target_compile_options(SyncCredentialFreeze PRIVATE -UNDEBUG -Wno-deprecated-declarations)

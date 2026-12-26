@@ -48,7 +48,8 @@ The live driver links the current stores. [legacy.rs](legacy.rs) and
 accepts `ensure` for testing lazy identity loading before enrollment.
 When the command digest matches the captured ABI, `--repair` first checks
 every reference record against the original golden. Without `--repair`, comparison
-requires the exact old results. With it, [repair.json](repair.json) specifies
+requires the exact old results. With it, the exact pre-v2 sync migration notice omits the destination.
+The reference and golden remain unchanged. [repair.json](repair.json) specifies
 only the three command lines (SHA-256 including LF) for refused LCP identity,
 OPDS password and OPDS header decodes. In the arm64 corpus these are 14768,
 16285 and 16286. Each pair expects `memory`, then a rejected save without I/O.

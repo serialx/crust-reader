@@ -55,6 +55,12 @@ args.add_argument("--unit-base-audit", type=Path, help="audit output for the pin
 options = args.parse_args()
 side = "candidate"
 elf = options.elf.resolve()
+sys.path.insert(0, str(HERE.parents[1] / "scripts"))
+from link_map import checked_map
+try:
+    checked_map(options.elf, prefix=options.tool_prefix)
+except (OSError, ValueError) as error:
+    args.error(str(error))
 out = options.out.resolve()
 work = out / "stack" / side / "default"
 work.mkdir(parents=True, exist_ok=True)

@@ -9,6 +9,10 @@ import argparse
 import os
 from pathlib import Path
 import re
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from link_map import checked_map
 
 
 def check(config, link_map):
@@ -49,6 +53,6 @@ if __name__ == "__main__":
                         default=packages / "framework-arduinoespressif32-libs/esp32c3/sdkconfig")
     args = parser.parse_args()
     try:
-        check(args.sdkconfig.read_text(encoding="utf-8"), args.map.read_text(encoding="utf-8"))
+        check(args.sdkconfig.read_text(encoding="utf-8"), checked_map(args.map.with_suffix(".elf"), args.map))
     except (OSError, ValueError) as error:
         parser.error(str(error))

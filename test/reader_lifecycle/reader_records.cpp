@@ -16,8 +16,11 @@ extern "C" void initial();
 extern "C" void definition(bool home, bool panel);
 extern "C" void rotate(uint8_t current, uint8_t desired);
 extern "C" void bluetooth();
+extern "C" void apply_text();
 
 static std::string calls;
+static bool changeDuringLookup;
+extern "C" void reload() { calls += 'R'; }
 extern "C" void event(uint8_t code) { calls += code; }
 extern "C" void touch_input(uint8_t controls, uint8_t next, uint8_t previous) {
   calls += 'T';
@@ -53,12 +56,14 @@ extern "C" void orientation(uint8_t value) {
 }
 extern "C" int lookup(const uint8_t* family, size_t len) {
   calls += 'L';
+  if (changeDuringLookup) SETTINGS.imageRendering = 3;
   const std::string name(reinterpret_cast<const char*>(family), len);
   assert(name == SETTINGS.sdFontFamilyName);
   return name == "Loaded" ? 733 : 0;
 }
 int CrossPointSettings::getReaderFontId() const {
   calls += 'F';
+  if (changeDuringLookup) SETTINGS.imageRendering = 3;
   return 800 + fontPointSize;
 }
 
@@ -214,8 +219,27 @@ int main() {
   s.sdFontFamilyName[0] = '\0';
   observe(413, 1.2f, 0, 1);
 
+  s.orientation = 0;
+  s.publisherFonts = 0;
+  s.characterSpacing = 255;
+  s.dictionaryName[0] = static_cast<char>(0xff);
+  s.screenInverted = 0;
+  s.ble.enabled = 1;
+  observe(413, 1.2f, -3, 0);
+  s.orientation = 1;
+  s.ble.enabled = 0;
+  strcpy(s.sdFontFamilyName, "Loaded");
+  changeDuringLookup = true;
+  XpEpubRenderSpec page{};
+  spec(&page, 703, 479);
+  assert(page.images == 3 && page.width == 703 && page.height == 479);
+  changeDuringLookup = false;
+
   // s reads, brackets hold the resource lock, C caches the position,
   // W/B write, V saves, O rotates, D drops the section, +/- change radio state.
+  calls.clear();
+  apply_text();
+  assert(calls == "[CD]V[R]");
   calls.clear();
   rotate(1, 1);
   assert(calls == "s");

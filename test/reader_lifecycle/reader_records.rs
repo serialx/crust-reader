@@ -22,6 +22,7 @@ mod probe {
         fn snapshot(resolve: u8, out: *mut XpEpubSettings);
         fn render(width: u16, height: u16, out: *mut XpEpubRenderSpec);
         fn orientation(value: u8);
+        fn reload();
         fn touch_input(controls: u8, next: u8, previous: u8);
         fn set_orientation(value: u8);
         fn set_ble(value: u8);
@@ -31,6 +32,7 @@ mod probe {
         settings_snapshot: snapshot,
         settings_render_spec: render,
         render_orientation: orientation,
+        fonts_ensure_loaded: reload,
         settings_orientation: set_orientation,
         settings_ble_enabled: set_ble,
     };
@@ -63,6 +65,9 @@ mod probe {
         }
     }
     impl Reader {
+        fn ensure_fonts(&self) {
+            unsafe { reload() };
+        }
         fn new(orientation: u8) -> Self {
             Self {
                 leaves: &LEAVES,
@@ -116,6 +121,10 @@ mod probe {
         let reader = Reader::new(current);
         reader.apply_orientation(desired);
         assert_eq!(reader.state.borrow().orientation, desired);
+    }
+    #[no_mangle]
+    extern "C" fn apply_text() {
+        Reader::new(0).apply_text_settings();
     }
     #[no_mangle]
     extern "C" fn bluetooth() {

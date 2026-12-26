@@ -21,10 +21,12 @@ def native_bindings():
     native = (ROOT / 'src/activities/reader/RustEpubResources.cpp').read_text()
     fields = ('snapshot', 'render_spec', 'orientation', 'font_size', 'line_spacing',
               'alignment', 'focus_reading', 'inversion', 'ble_enabled')
-    initializers = [f'.settings_{field} = ' + native_leaf(native, 'settings_' + field)
-                    for field in fields]
+    frozen = (HERE / 'reader_settings_native.inc').read_text()
+    for field in fields:
+        name = 'settings_' + field
+        assert native_leaf(native, name).split() == native_leaf(frozen, name).split(), name
     return (definition(native, 'XpAppText text(const char* value)') +
-            '\nstatic const XpEpubLeaves leaves{\n' + ',\n'.join(initializers) + '\n};\n')
+            '\n' + frozen)
 
 
 def rust_bindings():
@@ -44,6 +46,7 @@ def rust_bindings():
         board.between(abi, '    pub settings_snapshot:', '    pub settings_orientation:'),
         'pub settings_orientation: unsafe extern "C" fn(u8),',
         'pub settings_ble_enabled: unsafe extern "C" fn(u8),',
+        'pub fonts_ensure_loaded: unsafe extern "C" fn(),',
         'pub render_orientation: unsafe extern "C" fn(u8), } }',
         '#[repr(C)] #[derive(Clone, Copy)]', definition((APP / 'abi.rs').read_text(), 'pub struct Text {'),
         'impl Text {', definition((APP / 'result.rs').read_text(), 'pub unsafe fn bytes<'), '}',
@@ -64,6 +67,7 @@ def rust_bindings():
         definition((READER / 'book.rs').read_text(), 'pub(super) fn settings('),
         definition(settings, 'pub(super) unsafe fn save_settings('),
         definition(settings, 'pub(super) fn apply_orientation('),
+        definition(settings, 'pub(super) fn apply_text_settings('),
         definition((READER / 'menu_more.rs').read_text(), 'fn toggle_menu_bluetooth('), '}',
     ])
 

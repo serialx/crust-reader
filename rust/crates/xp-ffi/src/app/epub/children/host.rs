@@ -94,7 +94,7 @@ pub unsafe extern "C" fn xp_epub_test_child_book_open(
         clear_fonts: drawing.clear,
         prewarm_rows: drawing.prewarm,
         utility_footer: unused_footer,
-        qr: unused_qr,
+        qr: Some(unused_qr),
         toolbar_icon: drawing.icon,
     };
     assert!(unsafe { child.enter(resources, &physical) });

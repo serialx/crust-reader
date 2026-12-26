@@ -21,7 +21,7 @@ pub(crate) struct Physical {
     pub(in crate::app) header: unsafe extern "C" fn(Rect, abi::Text, u8),
     #[cfg(feature = "app-test")]
     pub(super) utility_footer: unsafe extern "C" fn(Rect, *const abi::Text),
-    pub(super) qr: unsafe extern "C" fn(abi::Text, u8, *mut u8, usize) -> bool,
+    pub(super) qr: Option<unsafe extern "C" fn(abi::Text, u8, *mut u8, usize) -> bool>,
     #[cfg(feature = "app-test")]
     pub(super) toolbar_icon: unsafe extern "C" fn(u32, Rect, Rect),
     #[cfg(feature = "app-test")]
@@ -96,7 +96,7 @@ const _: fn(&Physical) = |p| {
     let _: unsafe extern "C" fn(Rect, abi::Text, u8) = p.header;
     #[cfg(feature = "app-test")]
     let _: unsafe extern "C" fn(Rect, *const abi::Text) = p.utility_footer;
-    let _: unsafe extern "C" fn(abi::Text, u8, *mut u8, usize) -> bool = p.qr;
+    let _: Option<unsafe extern "C" fn(abi::Text, u8, *mut u8, usize) -> bool> = p.qr;
     #[cfg(feature = "app-test")]
     let _: unsafe extern "C" fn(u32, Rect, Rect) = p.toolbar_icon;
     #[cfg(feature = "app-test")]

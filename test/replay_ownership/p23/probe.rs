@@ -118,16 +118,13 @@ mod app {
             )
         }
     }
-    pub mod startup {
+    pub mod dialog {
         pub mod replay {
-            use crate::Raw;
-            extern "C" {
-                pub fn xp_native_dialog_begin(
-                    layout: Raw,
-                    heading: *const u8,
-                    body: *const u8,
-                    selection: u8,
-                ) -> *const core::ffi::c_void;
+            pub mod frame {
+                extern "C" {
+                    #[link_name = "p23_confirmation"]
+                    pub fn viewer(heading: *const u8, body: *const u8, selection: u8) -> crate::Raw;
+                }
             }
         }
     }

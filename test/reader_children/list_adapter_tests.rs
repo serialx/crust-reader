@@ -176,7 +176,7 @@ pub(crate) fn physical() -> Physical {
         list_theme: theme,
         header,
         utility_footer: unused_footer,
-        qr: unused_qr,
+        qr: Some(unused_qr),
         toolbar_icon: unused_icon,
         clear_fonts: clear,
         prewarm_rows: prewarm,

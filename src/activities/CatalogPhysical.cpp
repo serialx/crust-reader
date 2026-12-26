@@ -28,7 +28,6 @@
 #include "components/icons/search32.h"
 #include "fontIds.h"
 #include "network/HttpTransfer.h"
-#include "util/QrUtils.h"
 
 namespace fui = freeink::ui;
 
@@ -206,9 +205,7 @@ const XpCatalogPhysical XP_CATALOG_PHYSICAL{
     nullptr,
     nullptr,
 #endif
-    [](const uint8_t* text, size_t length, uint8_t version, uint8_t* bitmap, size_t bytes) {
-      return QrUtils::encodeModules(text, length, version, bitmap, bytes);
-    },
+    nullptr,
 };
 
 const XpCatalogWindow XP_CATALOG_WINDOW{

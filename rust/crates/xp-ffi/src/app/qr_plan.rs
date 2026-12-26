@@ -5,14 +5,10 @@ use core::ffi::c_void;
 use xp_core::{assets, glyph::Clip};
 use xp_ui::scene::Rect;
 
-/// The native encoder: payload, version and the bitmap it fills. It reports its own failure.
-pub(super) type Encode = unsafe extern "C" fn(abi::Text, u8, *mut u8, usize) -> bool;
-
 /// Encode `text` and copy its modules into the plan. The bitmap is gone on return.
 #[inline(never)]
 pub(super) unsafe fn record(
     services: &'static abi::Resources,
-    encode: Encode,
     plan: *mut c_void,
     bounds: Rect,
     clip: Rect,
@@ -21,15 +17,10 @@ pub(super) unsafe fn record(
     const FILL: u8 = 1;
     const PACKED: u8 = 8;
     let (payload, version, bytes) = assets::qr_bitmap_plan(text);
-    let Some(bits) = Buffer::allocate(services, abi::MEMORY_DEFAULT, bytes) else {
+    let Some(mut bits) = Buffer::allocate(services, abi::MEMORY_DEFAULT, bytes) else {
         return false;
     };
-    if !encode(
-        abi::Text::from_bytes(payload),
-        version,
-        bits.as_ptr(),
-        bytes,
-    ) {
+    if !super::qr::fill(services, payload, version, Some(&mut bits), bytes) {
         return false;
     }
     let modules = version * 4 + 17;

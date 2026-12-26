@@ -212,7 +212,7 @@ fn render(target: ToolbarTarget, parent: &EpubSession) {
         list_theme: theme,
         header,
         utility_footer: footer,
-        qr,
+        qr: Some(qr),
         toolbar_icon: icon,
         clear_fonts: lock,
         prewarm_rows: prewarm,

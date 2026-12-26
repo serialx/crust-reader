@@ -22,10 +22,12 @@ use xp_ui::{
 mod paint;
 
 pub(super) use abi::KeyboardLaunch as Launch;
-extern "C" {
-    fn xp_keyboard_launch() -> *mut c_void;
+unsafe extern "C" {
+    safe fn xp_keyboard_launch() -> *mut c_void;
     fn xp_keyboard_release_launch(activity: *mut c_void);
-    fn xp_keyboard_layouts() -> Layouts;
+    safe fn xp_keyboard_layouts() -> Layouts;
+    #[cfg(target_os = "none")]
+    safe fn xp_keyboard_rounded() -> bool;
     fn xp_keyboard_snapshot(
         activity: *mut c_void,
         layout: *mut Layout,
@@ -204,7 +206,8 @@ unsafe impl Host for NativeHost {
     }
     fn layout(&self) -> Layout {
         let mut layout = core::mem::MaybeUninit::uninit();
-        unsafe {
+        // SAFETY: snapshot fills the complete layout during the lifetime of the hardware.
+        let layout = unsafe {
             xp_keyboard_snapshot(
                 self.object.as_ptr(),
                 layout.as_mut_ptr(),
@@ -212,10 +215,17 @@ unsafe impl Host for NativeHost {
                 ptr::null_mut(),
             );
             layout.assume_init()
-        }
+        };
+        #[cfg(target_os = "none")]
+        let layout = {
+            let mut live = layout;
+            live.configure(xp_keyboard_rounded());
+            live
+        };
+        layout
     }
     fn with_layouts<R>(&self, consume: impl FnOnce(&Layouts) -> R) -> R {
-        consume(&unsafe { xp_keyboard_layouts() })
+        consume(&xp_keyboard_layouts())
     }
     fn with_metrics<R>(&self, consume: impl FnOnce(&Metrics) -> R) -> R {
         consume(&metrics(self.app.resources))
@@ -395,7 +405,7 @@ pub(super) fn create(app: &'static App, descriptor: &Launch) -> Option<StableOwn
         super::keyboard_tests::fixture(descriptor, &mut pending.initial);
         pending
     };
-    let object = NonNull::new(unsafe { xp_keyboard_launch() });
+    let object = NonNull::new(xp_keyboard_launch());
     Keyboard::try_shell(NativeHost {
         app,
         object: object?,

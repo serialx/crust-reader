@@ -69,6 +69,7 @@ for name, expected in {
 source = work / "routes-candidate.json"
 cfg.data["linked"].update(
     leaf_header=str(DATA / "leaf-offsets.h"),
+    reserved_fields={94: "child_qr_encode"},
     routes_source={"default": str(source)},
     attestations_source={"default": str(work / "attestations-candidate.json")},
 )
@@ -1362,23 +1363,45 @@ for route in spec["routes"].values():
         chain[start:chain.index("xp_native_width")] = [
             help_paint, help_paint + "::{closure#0}", "<xp_ffi::app::abi::Resources>::text_width"]
 qr_modules = "<xp_ffi::app::epub::children::qr::Drawing>::modules"
-qr_leaf, = [leaf for leaf in leaves if leaf["field"] == "child_qr_encode"]
-qr_encode, = [name for name in by_name if name.startswith("QrUtils::encodeModules(")]
+qr_encode = "xp_ffi::app::qr::fill"
 qr_allocator = "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)"
-proof["QR encoder"] = qr_leaf
+qr_grid = "<xp_core::assets::qr::Grid>::"
+qr_core = "xp_core::assets::qr::"
+# Version::encode and pack are inlined into app::qr::fill. Keep each
+# original route, including parity multiplication and the two alpha scans.
+qr_paths = {
+    "owned-qr-encoder-INHERITED-EXCEPTION": [],
+    "owned-qr-encode": [qr_core + "multiply"],
+    "owned-qr-encode-finder": [qr_grid + "target", qr_grid + "fixed"],
+    "owned-qr-encode-format": [qr_grid + "format", qr_grid + "fixed"],
+    "owned-qr-encode-mask": [qr_grid + "mask", qr_core + "bit"],
+    "owned-qr-encode-append": [qr_core + "pack::{closure#0}"],
+    "owned-qr-encode-mode": [qr_core + "alpha"],
+    "owned-qr-encode-alphanumeric": [qr_core + "alpha"],
+    "owned-qr-scratch-sizes": ["<xp_core::assets::qr::Version>::scratch"],
+}
+proof["QR encoder"] = dict()
 for label, route in spec["routes"].items():
     chain = route["segments"]
     if not label.startswith("owned-qr-") or not any(n.startswith("QrUtils::drawQrBytes(") for n in chain):
         continue
     start = chain.index("<xp_ffi::app::epub::children::qr::Drawing>::paint") + 1
-    if label == "owned-qr-bitmap-allocation":
-        chain[start:chain.index("malloc")] = [qr_modules, qr_allocator]
+    path = [qr_modules]
+    if label != "owned-qr-bitmap-allocation":
+        path.append(qr_encode)
+    if label.endswith("-allocation"):
+        path += [qr_allocator] + chain[chain.index("malloc"):]
+    elif "-oom-log" in label:
+        path.append("xp_qr_scratch_failure" if "scratch" in label else "xp_qr_bitmap_failure")
+        log = next(i for i, name in enumerate(chain) if name.startswith("logPrintf("))
+        path += chain[log:]
     else:
-        end = chain.index("xp_assets_qr_bitmap") + 1 if "xp_assets_qr_bitmap" in chain else start + 2
-        chain[start:end] = [qr_modules, qr_leaf["function"], qr_encode]
-for target in (qr_allocator, qr_leaf["function"]):
-    att["edges"].append(dict(caller=qr_modules, callee=target, kind="typed callback",
-                             source="rust/crates/xp-ffi/src/app/epub/children/qr.rs:34-40"))
+        path += qr_paths[label]
+    chain[start:] = path
+    proof["QR encoder"][label] = path
+for caller, source_line in ((qr_modules, "epub/children/qr.rs:32"), (qr_encode, "qr.rs:31")):
+    att["edges"].append(dict(caller=caller, callee=qr_allocator, kind="typed callback",
+                             source="rust/crates/xp-ffi/src/app/" + source_line))
 for route in spec["routes"].values():
     route["segments"] = [epub_ports.get(step, step) for step in route["segments"]]
 for edge in att["edges"]:

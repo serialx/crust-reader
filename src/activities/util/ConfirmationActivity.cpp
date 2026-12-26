@@ -10,27 +10,24 @@
 #include "activities/reader/RustReaderDrawing.h"
 #include "components/ListBandPresentation.h"
 
-std::unique_ptr<ListBandPresentation> prepareConfirmationFrame(GfxRenderer& renderer, const MappedInputManager& input,
+extern GfxRenderer renderer;
+extern MappedInputManager mappedInputManager;
+
+std::unique_ptr<ListBandPresentation> prepareConfirmationFrame(GfxRenderer&, const MappedInputManager&,
                                                                const char* heading, const char* body,
                                                                uint8_t selection) {
+  return std::unique_ptr<ListBandPresentation>(
+      static_cast<ListBandPresentation*>(xp_app_confirmation_frame(heading, body, selection)));
+}
+
+extern "C" void* xp_confirmation_freeze(const XpUiScene* scene, const char* const labels[4]) {
   struct Contents {
     GfxRenderer& renderer;
     const MappedInputManager& input;
-    const char* labels[4];
+    const char* const* labels;
     const char* text(uint32_t handle) const { return handle >= 1 && handle <= 4 ? labels[handle - 1] : nullptr; }
-  } displayed{renderer, input, {heading, body, tr(STR_CANCEL), tr(STR_CONFIRM)}};
-  struct Arena {
-    XpUiCommand commands[10];
-    XpUiInteraction hits[3];
-  };
-  auto arena = makeUniqueNoThrow<Arena>();
-  if (!arena) return {};
-  XpUiUtilityFacts facts{};
-  sampleUtilityFacts(renderer, input, facts);
-  const XpUiBuffer buffer{arena->commands, arena->hits, 10, 3};
-  XpUiScene scene{};
-  if (!xp_app_confirmation_view(selection, &facts, displayed.labels, &buffer, &scene)) return {};
-  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, scene);
+  } displayed{renderer, mappedInputManager, labels};
+  auto frame = makeUniqueNoThrow<ListBandPresentation>(renderer, *scene);
   XpUiPaint bindings{};
   bindings.context = &displayed;
   bindings.resource_valid = [](void* p, uint32_t h, uint32_t g) -> uint8_t {
@@ -52,6 +49,6 @@ std::unique_ptr<ListBandPresentation> prepareConfirmationFrame(GfxRenderer& rend
         p, c, clip);
   };
   if (!frame || !frame->prepare(bindings, freeze)) return {};
-  return frame;
+  return frame.release();
 }
 #endif

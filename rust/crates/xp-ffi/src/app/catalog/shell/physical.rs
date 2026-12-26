@@ -30,7 +30,7 @@ pub(super) struct Physical {
     pub(super) header: Option<unsafe extern "C" fn(*const c_char, u8)>,
     pub(super) page_icon: Option<unsafe extern "C" fn(Rect, u8)>,
     pub(super) clip: Option<unsafe extern "C" fn(Rect, u8)>,
-    pub(super) qr: unsafe extern "C" fn(*const u8, usize, u8, *mut u8, usize) -> bool,
+    pub(super) qr: Option<unsafe extern "C" fn(*const u8, usize, u8, *mut u8, usize) -> bool>,
 }
 
 /// XpCatalogWindow: renderer.displayWindow only. Its HAL targets are a

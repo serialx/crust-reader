@@ -1,5 +1,6 @@
 //! Asset byte layouts and streaming JPEG post-processing. Platform codecs and I/O are borrowed.
 pub mod jpeg;
+pub mod qr;
 
 use xp_gif::bmp::bmp_header;
 

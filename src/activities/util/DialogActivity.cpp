@@ -33,3 +33,10 @@ void xp_dialog_log(const char* name, uint8_t code, uint32_t bytes) {
       break;
   }
 }
+
+extern "C" void xp_qr_bitmap_failure(size_t bytes) {
+  LOG_ERR("QR", "Failed to allocate QR bitmap (%u bytes)", static_cast<unsigned>(bytes));
+}
+extern "C" void xp_qr_scratch_failure(size_t bytes) {
+  LOG_ERR("QR", "Failed to allocate QR scratch (%u bytes)", static_cast<unsigned>(bytes));
+}

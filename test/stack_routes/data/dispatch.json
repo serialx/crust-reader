@@ -630,10 +630,15 @@
     ]
   },
   "<xp_ffi::app::epub::children::qr::Drawing>::modules": {
-    "source": "rust/crates/xp-ffi/src/app/epub/children/qr.rs:34-40",
+    "source": "rust/crates/xp-ffi/src/app/epub/children/qr.rs:32",
     "targets": [
-      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)",
-      "rustEpubResources(GfxRenderer&, MappedInputManager&)::{lambda(XpAppText, unsigned char, unsigned char*, unsigned int)#1}::_FUN(XpAppText, unsigned char, unsigned char*, unsigned int)"
+      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)"
+    ]
+  },
+  "xp_ffi::app::qr::fill": {
+    "source": "rust/crates/xp-ffi/src/app/qr.rs:31",
+    "targets": [
+      "rustAppResources(GfxRenderer&, MappedInputManager&)::{lambda(unsigned char, unsigned int)#1}::_FUN(unsigned char, unsigned int)"
     ]
   },
   "<xp_ffi::app::epub::children::selection_owned::Footnote>::highlight::<true>": {
@@ -1321,12 +1326,6 @@
       "<xp_ffi::app::library_list::session::Screen as xp_ffi::app::Session>::render",
       "ActivityManager::begin(XpAppRuntime const&)::{lambda(void*, XpAppRenderToken*)#1}::_FUN(void*, XpAppRenderToken*)",
       "<xp_ffi::app::updates::Screen as xp_ffi::app::Session>::render"
-    ]
-  },
-  "xp_assets_qr_bitmap": {
-    "source": "rust/crates/xp-ffi/src/assets.rs:162",
-    "targets": [
-      "(anonymous namespace)::encode(void*, unsigned char const*, unsigned int, unsigned char, unsigned char*)"
     ]
   },
   "xp_book_jpeg": {

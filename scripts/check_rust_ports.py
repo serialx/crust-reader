@@ -64,6 +64,7 @@ def policy(path, result=None, *, features=(), comparison=False):
                 "callback",
                 "import",
                 "patch",
+                "reserved",
                 "dispatch",
                 "rustfill",
                 "rustslot",
@@ -510,6 +511,7 @@ def analyse(native, rust, config, headers):
                 f"{root}: direct import with callback parameters missing policy/reason"
             )
     pending_patches = set(config["patch"])
+    reserved = set(config["reserved"])
     for label, (pattern, struct, header) in config["table"].items():
         matches = [
             (obj, name, value)
@@ -524,6 +526,12 @@ def analyse(native, rust, config, headers):
         patched = {}
         for index, (field, _) in enumerate(slots):
             root = f"{label}.{field}"
+            if root in reserved:
+                if config["reserved"][root] or root in config["patch"]:
+                    raise ValueError(f"reserved slot {root} cannot have a target")
+                # No relocation is allowed here. The linked leaf audit verifies zero.
+                patched[start + 4 * index] = set()
+                reserved.remove(root)
             if root in config["patch"]:
                 values = config["patch"][root]
                 if len(values) != 1:
@@ -548,12 +556,16 @@ def analyse(native, rust, config, headers):
         starts = {offset: {target} for offset, target, _ in records} | patched
         for index, (field, callback) in enumerate(slots):
             root = f"{label}.{field}"
+            if root in config["reserved"]:
+                continue
             roots[root] = starts[start + 4 * index]
             groups[label].add(root)
             if callback and root not in config["callback"]:
                 errors.append(f"{root}: callback-taking slot missing policy/reason")
     if pending_patches:
         raise ValueError(f"stale patched slots: {sorted(pending_patches)}")
+    if reserved:
+        raise ValueError(f"stale reserved slots: {sorted(reserved)}")
     errors += [
         f"{root}: stale callback contract"
         for root in sorted(config["callback"].keys() - roots.keys())

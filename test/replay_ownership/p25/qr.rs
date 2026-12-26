@@ -61,7 +61,7 @@ mod app {
     }
     pub mod resources {
         use crate::{LIVE, REFUSE};
-        pub struct Buffer(Vec<u8>);
+        pub struct Buffer(pub(super) Vec<u8>);
         impl Buffer {
             pub unsafe fn allocate(_: &'static super::abi::Resources, _: u8, bytes: usize) -> Option<Self> {
                 (!REFUSE.get()).then(|| {
@@ -89,24 +89,35 @@ mod app {
             }
         }
     }
+    pub mod qr {
+        use super::{abi, resources::Buffer};
+
+        pub fn fill(
+            _: &abi::Resources,
+            text: &[u8],
+            version: u8,
+            bits: Option<&mut Buffer>,
+            bytes: usize,
+        ) -> bool {
+            assert_eq!((text, version, bytes), (&b"Rust"[..], 4, 137));
+            crate::event("encode".into());
+            let bitmap = &mut bits.expect("missing bitmap").0;
+            assert_eq!(bitmap.len(), bytes);
+            bitmap.fill(0xa5);
+            crate::ENCODES.get()
+        }
+    }
     pub mod qr_plan;
 }
 use app::{abi, qr_plan};
 use xp_ui::scene::Rect;
-
-unsafe extern "C" fn encode(text: abi::Text, version: u8, bits: *mut u8, bytes: usize) -> bool {
-    assert_eq!((std::slice::from_raw_parts(text.0, text.1), version, bytes), (&b"Rust"[..], 4, 137));
-    event("encode".into());
-    std::slice::from_raw_parts_mut(bits, bytes).fill(0xa5);
-    ENCODES.get()
-}
 
 fn main() {
     let record = |ready: bool| {
         let mut plan = ui_plan::Plan(ready);
         let (bounds, clip) = (Rect { x: 5, y: 9, w: 99, h: 99 }, Rect { x: 0, y: 2, w: 480, h: 800 });
         let plan = std::ptr::from_mut(&mut plan).cast();
-        let done = unsafe { qr_plan::record(&abi::Resources, encode, plan, bounds, clip, b"Rust") };
+        let done = unsafe { qr_plan::record(&abi::Resources, plan, bounds, clip, b"Rust") };
         assert_eq!(LIVE.get(), 0, "the bitmap stays");
         (done, EVENTS.take())
     };

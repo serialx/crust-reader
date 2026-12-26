@@ -21,9 +21,8 @@ struct XpDialogLaunch {
 // Retires with the last native caller that pushes a dialog.
 enum { XP_DIALOG_REJECTED, XP_DIALOG_ACCEPTED, XP_DIALOG_UNAVAILABLE };
 uint8_t xp_app_dialog_push(const XpDialogLaunch* launch);
-// Replay borrows the four terminated labels and fills the caller's scene buffer synchronously.
-uint8_t xp_app_confirmation_view(uint8_t selection, const XpUiUtilityFacts*, const char* const labels[4],
-                                 const XpUiBuffer*, XpUiScene*);
+// The viewer owns the returned frame. Both labels are borrowed for this call.
+void* xp_app_confirmation_frame(const char* heading, const char* body, uint8_t selection);
 // Physical leaves retire with Phase 18 native UI drawing.
 void xp_dialog_footer(XpUiRect clip, const XpAppText* labels);
 void xp_dialog_log(const char* name, uint8_t event, uint32_t bytes);

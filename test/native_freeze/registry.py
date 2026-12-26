@@ -36,6 +36,8 @@ def build(directory, source, side):
     reg = (source / 'registry.inc').read_text().replace('#[no_mangle]\n', '')
     (tmp / 'registry.rs').write_text(reg)
     (tmp / 'folders.rs').write_text((source / 'folders.inc').read_text())
+    if side == 'new':
+        (tmp / 'folder_order.rs').write_text((FFI / 'settings/folder_order.rs').read_text())
     native = (source / 'settings.inc').read_text()
     native = native.replace('new (std::nothrow) Folders', 'fail("folders") ? nullptr : new (std::nothrow) Folders')
     native = native.replace('DictionaryRegistry::sortByName(entries);', 'boardOrder(entries);')
@@ -58,4 +60,6 @@ def build(directory, source, side):
     obj = tmp / 'librows.a'
     subprocess.run(['rustc', '--edition=2021', '--crate-type=staticlib', '-Clto=fat', '-O',
                     '-Cpanic=abort', tmp / 'rows.rs', '-o', obj], check=True, cwd=ROOT)
+    if side == 'new':
+        return ['-DXP_TEST_REGISTRY_DISCOVERY', '-I', tmp, obj]
     return ['-I', tmp, obj]

@@ -2,6 +2,9 @@
 #include "../../files1/order.h"
 #include "StringUtils.h"
 
+#ifdef XP_TEST_REGISTRY_DISCOVERY
+#include "../../dictionary_engine/RegistryDiscovery.h"
+#else
 // READERS default's 48-byte entry sort has the same median, two-way
 // partition, depth limit and strict insertion as the Files pointer sort.
 // Preserve identity, even for duplicate names from different roots.
@@ -19,6 +22,8 @@ static void boardOrder(std::vector<DictionaryEntry>& entries) {
   }
   std::copy(ordered.begin(), ordered.end(), entries.begin());
 }
+
+#endif
 
 static void traceEntries(const std::vector<DictionaryEntry>& entries) {
   size_t capacity = 8;

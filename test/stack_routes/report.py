@@ -6,8 +6,8 @@ from collections import Counter
 from pathlib import Path
 
 from budgets import (
-    ALL, COMBINED, CONDITIONS, IN_MEMORY, KEYBOARD, RENDER_STACK, RESERVE, SLEEP, check, combined_budgets, named_conditions,
-    replay_budgets, replay_route, sleep_reference, text_budgets,
+    ALL, COMBINED, IN_MEMORY, KEYBOARD, RENDER_STACK, RESERVE, SLEEP, check,
+    check_conditions, combined_budgets, named_conditions, replay_budgets, replay_route, sleep_reference, text_budgets,
 )
 from json_routes import baseline_kind
 import open_routes
@@ -174,7 +174,7 @@ for name, (value, ceiling) in protected.items():
     if value > allowed:
         failures.append((name, value, allowed))
     print(f"{name:36} {value:5} / {allowed:5} B")
-used, conditions, combined, sleep_popups = {}, {}, {}, {}
+used, conditions, combined, sleep_popups, ties = {}, {}, {}, {}, {}
 if identity != SCREEN_BASE:
     memory = read(out / "replay-resident.json")
     assert memory["elf"] == identity
@@ -200,9 +200,15 @@ if identity != SCREEN_BASE:
             if note or not open_routes.listed(rows[joins[name.removeprefix("combined/")]], limits, pinned):
                 failures.append((name + note, total, limit))
                 print(f"FAIL {name} {total} > {limit} B in {file}")
-    conditions = named_conditions(continuations["routes"], continuations["tails"], joins)
-    failures.extend((name + " condition", reached, CONDITIONS.get(name))
-                    for name, reached in conditions.items() if CONDITIONS.get(name) != reached)
+    peaks = named_conditions(continuations["routes"], continuations["tails"],
+                             {name: matched[key] for name, key in joined.items()})
+    conditions, changed = check_conditions(peaks)
+    failures.extend(changed)
+    ties = {name: winners for name, winners in peaks.items() if len(winners) > 1}
+    for name, winners in sorted(ties.items()):
+        for winner in winners:
+            print(f"TIE {name} {winner['total']} B at replay-stack.json routes[{winner['row']}] "
+                  f"{winner['target']} ({winner['condition']})")
     for name in COMBINED.keys() & joins.keys():
         key, ceiling = "combined/" + name, COMBINED[name]
         combined[key] = dict(total=continuations["routes"][joins[name]]["total"], ceiling=ceiling, condition=conditions[key])
@@ -255,6 +261,7 @@ summary = dict(
     failures=failures,
     protected=protected,
     replay=replay_totals,
+    replay_ties=ties,
     replay_ceilings={name: dict(row, condition=conditions[name]) for name, row in used.items()} | combined,
     text_paints={task + "/" + screen: row for (screen, task), row in text_paints.items()},
     sleep_popups=sleep_popups,

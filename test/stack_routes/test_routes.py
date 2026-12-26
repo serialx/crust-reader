@@ -114,7 +114,8 @@ class ReplayBudgets(unittest.TestCase):
         tails = [dict(chain=c) for c in (["glyph"], ["HalStorage::openFontFile(x)"], ["xp_shape_visual"])]
         rows = [dict(self.rows[0], targets={"xp_splash_replay": dict(total=total, tail=tail)})
                 for tail, total in enumerate((5000, 7000, 6000))]
-        self.assertEqual(budgets.named_conditions(rows, tails, {"d1-transfer-nonselection-noop": 2}),
+        peaks = budgets.named_conditions(rows, tails, {"d1-transfer-nonselection-noop": dict(replay=2)})
+        self.assertEqual({name: peak[0]["condition"] for name, peak in peaks.items()},
                          {"render/xp_splash_replay": "card font file opened",
                           "combined/d1-transfer-nonselection-noop": "Indic text"})
         self.assertEqual(budgets.condition(tails[0]["chain"]), "card font in memory")
@@ -122,6 +123,45 @@ class ReplayBudgets(unittest.TestCase):
         self.assertEqual(resident_decode.IMAGE_STREAM, budgets.BOOK_PICTURE)
         self.assertEqual(budgets.condition([budgets.BOOK_PICTURE, "HalStorage::openFileForRead(x)"]),
                          "picture read from the book again")
+
+    def combined_peaks(self, totals):
+        name = "d1-transfer-nonselection-noop"
+        tails = [dict(chain=c) for c in ([budgets.BOOK_PICTURE], ["xp_shape_visual"], ["glyph"])]
+        recorded = {name: dict(task="loop", chain=["loopTask(void*)", "site"], total=672)}
+        # The first two dispatches share a prefix. The third matches the ending.
+        routes = [dict(task="loop", prefix=["vPortTaskWrapper", "loopTask(void*)", "site", str(i)],
+                       dispatch_depth=2 if i < 2 else 4, total=n, targets={"test": dict(total=n, tail=i)})
+                  for i, n in enumerate(totals)]
+        joined = replay.matched_totals(recorded, routes)
+        peaks = budgets.named_conditions(routes, tails, joined)
+        self.assertEqual(list(peaks), ["combined/" + name])
+        limits = budgets.combined_budgets({name: joined[name]["replay"]}, routes, budgets.ALL)
+        return peaks["combined/" + name], budgets.check_conditions(peaks)[1], limits
+
+    def test_pinned_condition_among_equal_maxima(self):
+        rows, failures, limits = self.combined_peaks([7552, 7552, 7536])
+        self.assertEqual([r["row"] for r in rows], [0, 1])
+        self.assertEqual([r["condition"] for r in rows], ["picture read from the book again", "Indic text"])
+        self.assertEqual((failures, limits), ([], []))
+
+    def test_pinned_condition_below_maximum(self):
+        rows, failures, limits = self.combined_peaks([7552, 7536, 7520])
+        self.assertEqual([r["row"] for r in rows], [0])
+        self.assertEqual(failures, [("combined/d1-transfer-nonselection-noop condition",
+                                     ["picture read from the book again"], "Indic text")])
+        self.assertEqual(limits, [])
+
+    def test_over_limit_even_when_pinned_condition_ties(self):
+        _, failures, limits = self.combined_peaks([7744, 7744, 7536])
+        self.assertEqual(failures, [])
+        self.assertEqual(limits, [("combined/d1-transfer-nonselection-noop", 7744, 7728)])
+
+    def test_tie_without_pinned_condition(self):
+        rows, failures, limits = self.combined_peaks([7552, 7536, 7552])
+        self.assertEqual([r["row"] for r in rows], [0, 2])
+        self.assertEqual(failures, [("combined/d1-transfer-nonselection-noop condition",
+                                     ["card font in memory", "picture read from the book again"], "Indic text")])
+        self.assertEqual(limits, [])
 
     def test_named_maximum_cannot_hide_another_caller(self):
         for row in self.rows:

@@ -19,7 +19,7 @@ def link(name):
         path.symlink_to(root / name)
 
 
-for name in ("scripts", "src", "lib", "rust/test", "rust/vendor", "rust/Cargo.toml", "rust/Cargo.lock"):
+for name in ("scripts", "src", "lib", "test", "rust/test", "rust/vendor", "rust/Cargo.toml", "rust/Cargo.lock"):
     link(name)
 for crate in (root / "rust/crates").iterdir():
     if crate.name not in ("xp-ffi", "xp-core"):
@@ -78,7 +78,8 @@ for path in (root / ffi / "src").rglob("*.rs"):
             src = src.replace('not(feature = "app-test")', 'feature = "app-test"')
         if path.name == "mod.rs":
             src = src.replace('#[cfg(feature = "app-test")]\npub(in crate::app) mod text;', '#[cfg(not(feature = "app-test"))]\npub(in crate::app) mod text;')
-            src += "\nmod guard;\n"
+            # Only the generated host callback module needs unsafe code.
+            src += "\n#[allow(unsafe_code)]\nmod guard;\n"
         if path.name in ("definition_bands.rs", "dictionary_redraw.rs", "publication_physical.rs"):
             src = src.replace("app::app()", "crate::app::app()").replace("crate::crate::", "crate::")
             src = src.replace("crate::app::app()", "super::super::guard::bindings()")
@@ -111,9 +112,10 @@ hints = (util / "ViewerHints.cpp").read_text()
 band = (reader / "DefinitionBand.cpp").read_text()
 parts = [hints[hints.index("namespace {"):hints.rindex("#endif")].replace("mappedInputManager", "mappedInput"),
          band[band.index("struct DefinitionBand {"):band.rindex("#endif")]]
-# Compile the shipping commit phase against the same battery, USB and clock stubs.
-resources = (reader / "RustEpubResources.cpp").read_text()
-sample = resources.split("auto sampleClock = [&] {", 1)[1].split("\n          },", 1)[0]
+# Use the same frozen commit phase as status_readings.cpp. The production
+# sampler now lives in Rust and is excluded from the app-test archive.
+parent = (here.parent / "status_parent.inc").read_text()
+sample = parent.split("auto sampleClock = [&] {", 1)[1].rsplit("}", 1)[0]
 parts.append("""extern "C" void guard_definition_sample(XpEpubStatusFacts* out) {
   constexpr auto phase = XP_EPUB_STATUS_XTC_COMMIT;
   auto sampleClock = [&] {""" + sample + "\n}")

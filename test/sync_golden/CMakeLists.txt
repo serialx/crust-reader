@@ -55,3 +55,16 @@ if(TARGET SyncOracle)
   add_test(NAME SyncLoopback COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/loopback/compare.py
     $<TARGET_FILE:SyncLegacy> $<TARGET_FILE:SyncCandidate>)
 endif()
+
+if(TARGET SyncOracle)
+  add_executable(SyncCredentialFreeze ../sync_credentials/Freeze.cpp ../sync_credentials/Reference.cpp
+    ${REPO_ROOT}/lib/KOReaderSync/KOReaderCredentialStore.cpp)
+  target_include_directories(SyncCredentialFreeze PRIVATE stubs ${SYNC_JSON_DIR}
+    ${REPO_ROOT}/lib/KOReaderSync ${REPO_ROOT}/lib/HttpHeader)
+  target_compile_options(SyncCredentialFreeze PRIVATE -UNDEBUG -Wno-deprecated-declarations)
+  target_link_libraries(SyncCredentialFreeze PRIVATE crosspoint_test_common)
+  if(NOT APPLE)
+    target_sources(SyncCredentialFreeze PRIVATE ${REPO_ROOT}/freeink-sdk/libs/font/FreeInkFont/third_party/freetype/src/base/md5.c)
+  endif()
+  add_test(NAME SyncCredentialFreeze COMMAND SyncCredentialFreeze)
+endif()

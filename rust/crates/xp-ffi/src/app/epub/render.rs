@@ -411,6 +411,7 @@ impl Context for RenderContext<'_, '_> {
     fn status(&self) {
         self.access.owner.render_status_bar(self.access);
     }
+    const DEBUG_LOG: bool = super::logging::compiled(0);
     #[inline(always)]
     fn log_enabled(&self, severity: u8) -> bool {
         unsafe { self.access.owner.leaves.log_on(severity) != 0 }

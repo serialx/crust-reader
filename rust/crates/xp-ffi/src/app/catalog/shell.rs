@@ -698,6 +698,9 @@ impl<S: Screen> Shell<S> {
         self.log(1, b"RUI", &line[..n])
     }
     fn log_activity(&self, entering: bool) {
+        if !crate::app::epub::logging::compiled(0) {
+            return;
+        }
         let mut line = [0u8; 64];
         let prefix: &[u8] = if entering {
             b"Entering activity: "

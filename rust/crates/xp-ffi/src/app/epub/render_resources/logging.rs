@@ -20,8 +20,8 @@ impl Write for Message {
 
 // Charge the bounded formatting buffer on its own branch of the render chain.
 #[inline(never)]
-pub(crate) fn log(
-    context: &impl Context,
+pub(crate) fn log<C: Context>(
+    context: &C,
     kind: Log,
     times: [u32; 10],
     images: bool,
@@ -48,9 +48,10 @@ pub(crate) fn log(
             { let _ = images; return; }
         }
         Log::AbsoluteFailed => message.write_str("Could not start absolute image page; displaying B/W"),
-        Log::AbsoluteQuality => message.write_str("UC8279 image page: absolute quality waveform"),
         Log::ScratchOom => write!(message, "OOM: grayscale strip scratch ({} bytes); skipping AA this page", stride.wrapping_mul(80) as i32),
         Log::StoreFailed => message.write_str("Failed to store BW buffer for grayscale render; skipping grayscale this page"),
+        _ if !C::DEBUG_LOG => return,
+        Log::AbsoluteQuality => message.write_str("UC8279 image page: absolute quality waveform"),
         Log::TimingAsync => write!(message,
             "Page render (tiled async): prewarm={}ms bw_render={}ms display={}ms gray_render={}ms wait={}ms gray_write={}ms gray_display={}ms cleanup={}ms total={}ms (planes buffered: {})",
             delta(1,0), delta(2,1), delta(3,2), delta(4,3), delta(5,4), delta(6,5), delta(7,6), delta(8,7), delta(8,0), if msb { 2 } else { 1 }),

@@ -192,7 +192,8 @@ impl<'parent, 'lock> Source for Native<'parent, 'lock> {
         if unsafe { leaves.log_on(severity) } == 0 {
             return;
         }
-        progress_mapping::diagnostics::emit::<{ super::logging::compiled(0) }>(
+        progress_mapping::diagnostics::emit(
+            super::logging::compiled(0),
             diagnostic,
             xml_error,
             |severity, origin, message| unsafe {

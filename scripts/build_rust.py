@@ -17,6 +17,36 @@ def fail(message):
     env.Exit(1)
 
 
+def short_calls(member, toolchain, objcopy):
+    # ROM and IRAM helpers are out of range of a RISC-V jal from flash.
+    # Give the Rust LTO object nearby tail jumps so the linker can shorten
+    # each call. Each jump has its own section for --gc-sections. Only
+    # redirect Rust's references, never the helper definitions themselves.
+    # Keep direct heap_caps calls for the stack audit of allocator tails.
+    helpers = """
+        memcpy memset memmove memcmp strlen
+        __mulsf3 __gtsf2 __floatunsisf __gesf2 __unordsf2 __divsf3
+        __floatsisf __fixsfsi __addsf3 __ltsf2 __udivdi3 __subsf3
+        __gtdf2 __gedf2 __lesf2 __divdi3 __fixunssfsi __muldf3
+        __ashldi3 __extendsfdf2 __floatundisf __floatundidf __unorddf2
+    """.split()
+    assembler = shutil.which("riscv32-esp-elf-as", path=str(toolchain / "bin"))
+    if not assembler:
+        fail("target assembler is missing")
+    jumps = member.with_name("rust_calls.o")
+    source = "".join(
+        f'.section .text.xp_call_{name},"ax",@progbits\n'
+        f'.balign 2\n.globl xp_call_{name}\n.type xp_call_{name},@function\n'
+        f'xp_call_{name}:\n  tail {name}\n.size xp_call_{name},.-xp_call_{name}\n'
+        for name in helpers
+    )
+    subprocess.run([assembler, "-march=rv32imc_zicsr_zifencei", "-mabi=ilp32", "-o", str(jumps)],
+                   input=source, text=True, check=True)
+    rename = [f"--redefine-sym={name}=xp_call_{name}" for name in helpers]
+    subprocess.run([objcopy, *rename, str(member)], check=True)
+    return jumps
+
+
 cargo = shutil.which("cargo")
 if cargo is None:
     fail("cargo is missing from PATH; install the toolchain in docs/contributing/rust.md")
@@ -163,7 +193,10 @@ if riscv:
                 member.write_bytes(subprocess.check_output([ar, "p", str(archive), lto[0]]))
                 subprocess.run([objcopy, "--remove-section=.eh_frame", "--remove-section=.eh_frame_hdr",
                                 str(member)], check=True)
-                subprocess.run([ar, "rD", str(temporary), str(member)], check=True)
+                objects = [member]
+                if mcu == "esp32c3":
+                    objects.append(short_calls(member, toolchain, objcopy))
+                subprocess.run([ar, "rD", str(temporary), *map(str, objects)], check=True)
             if filtered.exists() and filecmp.cmp(temporary, filtered, shallow=False):
                 temporary.unlink()
             else:
@@ -194,7 +227,9 @@ def panel_factory(build_env, node):
 
 env.AddBuildMiddleware(panel_factory, "*/driver/RustPanelDriver.cpp")
 # Track the real archive so Rust-only edits relink the ELF without a stamp file.
+archive_path = str(library_dir / "libxp_ffi.a")
 if env["PIOENV"] == "default" and os.environ.get("CRUST_CHECK_BUILD") == "1":
-    env["CRUST_CHECK_ARCHIVE"] = str(library_dir / "libxp_ffi.a")
+    env["CRUST_CHECK_ARCHIVE"] = archive_path
 else:
-    env.Depends("$BUILD_DIR/${PROGNAME}.elf", str(library_dir / "libxp_ffi.a"))
+    # PioArduino sets PROGNAME to firmware only after this pre-script.
+    env.Depends("$BUILD_DIR/firmware.elf", archive_path)

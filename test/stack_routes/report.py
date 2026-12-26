@@ -115,6 +115,12 @@ assert len(book_get) == 111
 protected["File GET maximum"] = (max(routes[key]["total"] for key in book_get), 8192)
 
 wifi = read(here / "data/wifi.json")
+for symbol in read(work / "rebind-proof.json").get("IDF exception stubs", {}):
+    definitions = wifi["definitions"]
+    del definitions[symbol]
+    definitions["__wrap_" + symbol] = [dict(frame=16, targets={"abort": 1})]
+    targets = definitions["operator new(unsigned int)"][0]["targets"]
+    targets["__wrap_" + symbol] = targets.pop(symbol)
 prefixes = read(work / "wifi-prefixes.json")
 assert prefixes["elf_sha256"] == identity
 members = {name: [] for name in wifi["definitions"]}

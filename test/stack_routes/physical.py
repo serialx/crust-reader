@@ -23,6 +23,8 @@ fatal = json.loads(a.fatal.read_text())
 notes = []
 typed = []
 throw = set(fatal["roots"]) | {"std::terminate()", "__assert_func", "__stack_chk_fail"}
+# Retain the full fatal allowance for the two abort stubs verified in audit.py.
+throw.update({"__wrap___cxa_throw", "__wrap___cxa_allocate_exception"})
 caps = {
     x["name"]: x["bound"]
     for x in fatal["functions"]

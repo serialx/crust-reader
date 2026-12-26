@@ -1581,6 +1581,22 @@ for chain in wifi.values():
             continue
         att["edges"].append(dict(caller=a, callee=b, source=source, kind="Wi-Fi paint dispatch"))
 split_frames.rebind(spec["routes"], by_name, call_edge, proof)
+# With exceptions disabled IDF aborts before either the exception allocation
+# or the unwind. Check both stubs and follow their linked panic path.
+for symbol in ("__cxa_throw", "__cxa_allocate_exception"):
+    wrapper = "__wrap_" + symbol
+    if wrapper not in by_name:
+        continue
+    assert symbol not in by_name and by_name[wrapper]["frame"] == 16
+    assert [call["name"] for call in by_name[wrapper]["calls"]] == ["abort"]
+    proof.setdefault("IDF exception stubs", {})[symbol] = instruction_edge(wrapper, "abort")
+    for route in spec["routes"].values():
+        chain = route["segments"]
+        if symbol in chain:
+            i = chain.index(symbol)
+            assert chain[i+1] in ("__cxa_get_globals", "__cxa_begin_catch", "malloc")
+            assert chain[-1] in ("tlsf_malloc", "tlsf_free")
+            chain[i:] = [wrapper, "abort", "esp_system_abort", "__wrap_panic_abort", "panic_abort"]
 if options.screen_mode == "compare":
     proof["comparison"] = dict(
         keyboard=compare_routes.direct_keyboard(by_name, blocks),

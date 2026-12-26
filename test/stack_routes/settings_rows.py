@@ -18,6 +18,10 @@ LOOP = "SettingsUiActivity::loop()"
 TOGGLE = SECTION + "::toggleSelectedSetting()"
 
 
+def throw_target(im):
+    return "__wrap___cxa_throw" if "__wrap___cxa_throw" in im.frame else "__cxa_throw"
+
+
 def allocation_paths(im, root, path=()):
     """Follow every linked standard-library helper through to the allocation or throw."""
     assert root not in path, ("recursive allocation helper", root)
@@ -42,8 +46,8 @@ def outlined_rebuild(im, physical, prefix, record):
         operation, = [n for n in im.outgoing(assign) if pattern in n]
         assert len(im.proof[assign, operation]) == 2, (assign, operation)
     fatal = physical["roots"][NEW]["fatal"]
-    assert fatal["chain"] == [NEW, "__cxa_throw"]
-    im.edge(NEW, "__cxa_throw")
+    assert fatal["chain"] == [NEW, throw_target(im)]
+    im.edge(*fatal["chain"])
     assert fatal["bytes"] == im.frame[NEW] + physical["C_fatal"]
     for owner in ("::_M_realloc_append", "::_M_fill_assign", "::_M_assign", "::_M_construct"):
         assert any(path[-1] == NEW and any(owner in step for step in path) for path in paths), (ROWS, owner)
@@ -124,7 +128,7 @@ def rebuild_bounds(im, physical, linked, prefix, record):
             # The qualified physical capsule includes its own root frame.
             extra = capsule["bytes"] - im.frame[root]
             if kind == "fatal" and root == NEW:
-                assert capsule["chain"] == [NEW, "__cxa_throw"], capsule
+                assert capsule["chain"] == [NEW, throw_target(im)], capsule
                 linked(*capsule["chain"])
                 assert capsule["bytes"] == im.frame[NEW] + physical["C_fatal"]
             if extra >= 0:

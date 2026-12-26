@@ -73,6 +73,24 @@ requested = env.GetProjectOption("custom_sdkconfig", "")
 board = env.BoardConfig()
 mcu = board.get("build.mcu", "esp32")
 chip_variant = board.get("build.chip_variant", "").lower() or mcu
+
+# PioArduino rebuilds libcxx.a but omits the matching linker flags from
+# ESP-IDF components/cxx/CMakeLists.txt. The abort stubs only exist when
+# exceptions are disabled. Never wrap a prebuilt or exception-enabled core.
+if mcu == "esp32c3" and "CONFIG_COMPILER_CXX_EXCEPTIONS=n" in requested.split():
+    wraps = """
+        __register_frame_info_bases __register_frame_info __register_frame
+        __register_frame_info_table_bases __register_frame_info_table __register_frame_table
+        __deregister_frame_info_bases __deregister_frame_info
+        _Unwind_Find_FDE _Unwind_GetGR _Unwind_GetCFA _Unwind_GetIP _Unwind_GetIPInfo
+        _Unwind_GetRegionStart _Unwind_GetDataRelBase _Unwind_GetTextRelBase
+        _Unwind_SetIP _Unwind_SetGR _Unwind_GetLanguageSpecificData _Unwind_FindEnclosingFunction
+        _Unwind_Resume _Unwind_RaiseException _Unwind_DeleteException _Unwind_ForcedUnwind
+        _Unwind_Resume_or_Rethrow _Unwind_Backtrace
+        __cxa_call_unexpected __gxx_personality_v0 __cxa_throw __cxa_allocate_exception
+    """.split()
+    env.Append(LINKFLAGS=[f"-Wl,--wrap={name}" for name in wraps])
+
 component_spec = importlib.util.spec_from_file_location(
     "crosspoint_pio_components", builder.with_name("component_manager.py")
 )
@@ -85,10 +103,22 @@ cache_request = build_cache_request(
     memory_fingerprint,
     [(name, env.GetProjectOption(name, "")) for name in COMPONENT_OPTIONS],
 )
+if mcu == "esp32c3" and requested.strip():
+    # A change to the per-component flags must invalidate the Arduino archives.
+    network = Path(env.subst("$PROJECT_DIR")) / "scripts/c3_network.cmake"
+    cache_request += "\nc3_network=" + hashlib.sha256(network.read_bytes()).hexdigest()
+    args = board.get("build.cmake_extra_args", "")
+    board.update("build.cmake_extra_args", f'{args} -DCMAKE_PROJECT_INCLUDE="{network.as_posix()}"')
 framework_libs = Path(platform.get_package_dir("framework-arduinoespressif32-libs"))
 target_sdkconfig = framework_libs / chip_variant / "sdkconfig"
 original_sdkconfig = framework_libs / chip_variant / "sdkconfig.orig"
 request_file = framework_libs / chip_variant / "sdkconfig.crosspoint"
+
+# PioArduino links the rebuilt IDF archives by name. Without an explicit
+# dependency SCons can restore an ELF linked against the previous SDK.
+if mcu == "esp32c3" and cache_request:
+    # The platform renames program to firmware after pre-scripts run.
+    env.Depends("$BUILD_DIR/firmware.elf", env.Value(cache_request))
 
 rebuild = bool(requested.strip())
 if original_sdkconfig.is_file():

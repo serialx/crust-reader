@@ -24,6 +24,7 @@ from pathlib import Path
 import capture
 import picture_recovery as recovery
 import presentation_faults as faults
+from capture import same_picture
 
 CASE = 'screenshot-dictionary'  # The steps and the observed values of this case.
 # kind: (group in screens.json, screens to open, activity, orientations)
@@ -49,18 +50,6 @@ def patches(elf, mode):
     if len(calls) != 3 or any(length != 4 for _, length, _ in calls):
         raise RuntimeError(f'{PREPARE}: found {calls}, expected three allocations of 4 bytes')
     return {place: NO_MEMORY for place, _, _ in (calls[1:2] if mode == 'tight' else calls[1:])}
-
-
-def same_picture(bmp, png, orientation, inverted=False):
-    """The emulator shows the panel upright. The file is turned with the screen."""
-    from PIL import Image
-    with Image.open(bmp) as saved, Image.open(png) as shown:
-        shown = shown.convert('1', dither=Image.Dither.NONE)
-        # The file is written from logical rows before the panel's polarity change.
-        if inverted:
-            shown = shown.point(lambda value: 255 - value)
-        saved = saved.convert('1').rotate(90 * orientation, expand=True)
-        return saved.size == shown.size and saved.tobytes() == shown.tobytes()
 
 
 def judge(kind, mode, result):

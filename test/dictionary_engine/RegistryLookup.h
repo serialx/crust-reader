@@ -2,6 +2,10 @@
 
 #include <DictionaryRegistry.h>
 
+#ifdef XP_TEST_REGISTRY_DISCOVERY
+#include "RegistryDiscovery.h"
+#endif
+
 // Historical source roots still provide this wrapper for native selection.
 #ifdef XP_TEST_REGISTRY_LOOKUP
 #include <cstring>

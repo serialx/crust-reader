@@ -26,13 +26,17 @@ enum Kind : uint32_t {
   Capacity,
   Row,
   Resize,
-  Push
+  Push,
+  Start,
+  Done,
+  Home
 };
 struct Event {
   uint32_t kind, ordinal, a, b, c, d;
 };
 inline FILE* stream;
 inline bool active;
+inline void (*inside)();
 inline Event events[65536];
 inline uint32_t count;
 inline uint32_t word(size_t n) {
@@ -71,6 +75,7 @@ struct Mutex : std::mutex {
   void lock() {
     std::mutex::lock();
     emit(Lock, Id);
+    if (inside) inside();
   }
   void unlock() {
     emit(Unlock, Id);

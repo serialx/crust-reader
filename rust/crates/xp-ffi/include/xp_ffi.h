@@ -1917,8 +1917,6 @@ typedef struct {
   void (*set)(void*, uint32_t, XpSyncValue);
 } XpSyncModel;
 XpSyncSpan xp_sync_base_url(XpSyncSpan, uint8_t*);
-uint8_t xp_sync_server_type(uint8_t);
-uint8_t xp_sync_behavior(uint8_t);
 void xp_sync_store_save(const XpStoreJsonOps*, const XpSyncModel*, XpSyncSpan (*encode)(void*, XpSyncSpan));
 uint8_t xp_sync_store_load(const XpStoreJsonOps*, const XpSyncModel*, uint8_t, void (*)(void*, uint32_t, uint32_t));
 typedef struct {

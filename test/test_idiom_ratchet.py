@@ -113,7 +113,10 @@ class CommandTests(unittest.TestCase):
         self.source = self.root / "rust/crates/x/src/lib.rs"
         self.source.parent.mkdir(parents=True)
         (self.root / "scripts").mkdir()
-        (self.root / "rust/Cargo.toml").write_text("[workspace]\n")
+        (self.root / "test").mkdir()
+        (self.root / "platformio.ini").write_text("[env:x]\nextra_scripts = pre:scripts/build_rust.py\n")
+        (self.root / "scripts/build_rust.py").write_text('command += ["-p", "x"]\nfeatures = ["ui-oracle"]')
+        (self.root / "rust/Cargo.toml").write_text('[workspace]\nmembers = ["crates/x"]\n')
         (self.source.parents[1] / "Cargo.toml").write_text('[package]\nname="x"\n')
         self.source.write_text('unsafe fn f() {}')
         self.git("init", "-q")
@@ -127,7 +130,7 @@ class CommandTests(unittest.TestCase):
         subprocess.run(["git", *args], cwd=self.root, check=True)
 
     def commit(self):
-        self.git("add", "rust")
+        self.git("add", "rust", "test", "scripts", "platformio.ini")
         self.git("-c", "user.name=Test", "-c", "user.email=test@example.invalid",
                  "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
 
@@ -182,6 +185,205 @@ class CommandTests(unittest.TestCase):
         result = self.run_tool("compare", "HEAD^", "HEAD", "--json", status=1)
         data = json.loads(result.stdout)
         self.assertEqual(data["before"]["total"]["unsafe"], 1)
-        self.assertEqual(data["after"]["total"]["test_lines"], 4)
+        self.assertEqual(data["after"]["production"]["total"]["test_lines"], 2)
+        self.assertEqual(data["after"]["fixtures"]["total"]["test_lines"], 2)
         self.assertNotIn("unsafe", data["after"]["total"])
         self.assertFalse(self.lock.exists())
+
+    reason = "// SAFETY(unsafe_code): The host-only driver lends its input bytes for the call.\n"
+    unsafe = 'unsafe fn read() {}\n'
+    export = '#[no_mangle] pub extern "C" fn callback() {}\n'
+
+    def test_production_rise_and_fixture_rise(self):
+        fixture = self.root / "test/probe.rs"
+        fixture.write_text(self.reason)
+        self.commit()
+        fixture.write_text(self.reason + self.unsafe + self.export + "struct Row(fn(), *const u8);")
+        self.commit()
+        data = json.loads(self.run_tool("compare", "HEAD^", "HEAD", "--json").stdout)
+        self.assertEqual(data["after"]["production"]["total"], data["before"]["production"]["total"])
+        for field in ("unsafe", "exports", "fn_fields", "raw_fields"):
+            self.assertEqual(data["fixture_changes"][field], 1)
+        self.run_tool("update", "--clippy", self.report)
+        self.run_tool("check")
+        self.source.write_text(self.source.read_text() + self.unsafe)
+        self.commit()
+        result = self.run_tool("compare", "HEAD^", "HEAD", status=1)
+        self.assertIn("lib.rs: unsafe 1 -> 2", result.stderr)
+
+    def test_new_fixture_needs_a_reason_and_cannot_lose_it(self):
+        path = self.root / "test/probe.rs"
+        for text in (self.unsafe, self.export):
+            path.write_text(text)
+            self.assertIn("host-only fixture", self.run_tool("check", status=1).stderr)
+            self.run_tool("update", "--clippy", self.report, status=1)
+        path.write_text(self.reason + self.unsafe)
+        self.run_tool("update", "--clippy", self.report)
+        path.write_text("fn clean() {}")
+        self.assertIn("lost its safety reason", self.run_tool("check", status=1).stderr)
+
+    def test_font_encoder_is_host_only_unless_firmware_uses_it(self):
+        path = "lib/EpdFont/scripts/train.rs"
+        encoder = self.root / path
+        encoder.parent.mkdir(parents=True)
+        encoder.write_text("#![forbid(unsafe_code)]")
+        self.git("add", path)
+        self.commit()
+        self.source.write_text(f'#[path = "../../../../{path}"] mod encoder;')
+        self.commit()
+        result = json.loads(self.run_tool("compare", "HEAD^", "HEAD", "--json").stdout)
+        self.assertIn(path, result["before"]["fixtures"]["files"])
+        self.assertIn(path, result["after"]["production"]["files"])
+        encoder.with_name("other.rs").write_text("#![forbid(unsafe_code)]")
+        self.assertIn("neither scope: lib/EpdFont/scripts/other.rs", self.run_tool("check", status=1).stderr)
+
+    def test_neither_scope_and_old_lock(self):
+        extra = self.root / "other.rs"
+        extra.write_text("#![forbid(unsafe_code)]")
+        self.assertIn("neither scope: other.rs", self.run_tool("check", status=1).stderr)
+        extra.unlink()
+        self.lock.write_text('{"files": {}, "clippy": {}, "crates": {}}')
+        for action in ("check", "update"):
+            self.assertIn("expected idiom lock version 2", self.run_tool(action, status=1).stderr)
+        self.commit()
+        self.run_tool("compare", "HEAD^", "HEAD")
+
+    def test_build_inputs_override_location_and_test_spelling(self):
+        self.source.write_text("""
+            #[cfg(test)] mod unit;
+            #[cfg(feature = "app-test")] mod host;
+            #[cfg(feature = "ui-oracle")] mod panel;
+            #[cfg(any(test, feature = "ui-oracle"))] mod shared;
+            #[cfg(not(target_os = "none"))] mod desktop;
+            #[path = "../../../../test/driver.rs"] mod driver;
+            #[cfg_attr(feature = "app-test", path = "fake.rs")] mod real;
+            include!("../../../../test/fragment.rs");
+        """)
+        for module in ("unit", "host", "panel", "shared", "desktop", "fake", "real"):
+            (self.source.parent / (module + ".rs")).write_text("#![forbid(unsafe_code)]")
+        for name in ("driver", "fragment", "board", "ignored"):
+            (self.root / ("test/" + name + ".rs")).write_text("#![forbid(unsafe_code)]")
+        (self.root / "platformio.ini").write_text(
+            "[env:x]\nextra_scripts = pre:scripts/build_rust.py\n"
+            "build_src_filter = +<../test/*.rs> -<../test/ignored.rs>"
+            " -<../test/driver.rs> -<../test/fragment.rs>\n")
+        self.commit()
+        data = json.loads(self.run_tool("compare", "HEAD", "HEAD", "--json").stdout)["after"]
+        self.assertEqual({Path(k).stem for k in data["fixtures"]["files"]},
+                         {"unit", "host", "desktop", "fake", "ignored"})
+        self.assertEqual({Path(k).stem for k in data["production"]["files"]},
+                         {"lib", "real", "shared", "panel", "board", "driver", "fragment"})
+        # Compare reads both builds from Git. The checkout can disagree.
+        (self.root / "scripts/build_rust.py").write_text('command += ["-p", "x"]\nfeatures = ["app-test"]')
+        self.commit()
+        (self.root / "scripts/build_rust.py").unlink()
+        changed = json.loads(self.run_tool("compare", "HEAD^", "HEAD", "--json").stdout)
+        self.assertIn("rust/crates/x/src/host.rs", changed["after"]["production"]["files"])
+        self.assertIn("rust/crates/x/src/panel.rs", changed["after"]["fixtures"]["files"])
+
+    def legacy(self):
+        path = self.root / "test/legacy.rs"
+        path.write_text(self.unsafe + self.export)
+        lock = ratchet.read_lock(self.lock)
+        lock["fixtures"]["files"]["test/legacy.rs"] = ratchet.scan(path.read_text())[0]
+        lock["grandfathered"] = ["test/legacy.rs"]
+        ratchet.write_lock(self.lock, lock)
+        self.assertIn("after grandfathered fixtures 1", self.run_tool("check").stdout)
+        return path
+
+    def test_grandfathered_cannot_grow_or_transfer(self):
+        path = self.legacy()
+        original = self.lock.read_bytes()
+        for extra in (self.unsafe, self.export):
+            path.write_text(self.unsafe + self.export + extra)
+            self.run_tool("update", "--clippy", self.report, status=1)
+            self.assertEqual(original, self.lock.read_bytes())
+        path.rename(path.with_name("renamed.rs"))
+        self.run_tool("update", "--clippy", self.report, status=1)
+        self.assertEqual(original, self.lock.read_bytes())
+
+    def test_grandfathered_remove_on_deletion(self):
+        self.legacy().unlink()
+        self.run_tool("check", status=1)
+        self.run_tool("update", "--clippy", self.report)
+        self.assertEqual(ratchet.read_lock(self.lock)["grandfathered"], [])
+        self.run_tool("check")
+
+    def test_grandfathered_remove_on_reason(self):
+        path = self.legacy()
+        path.write_text(self.reason + path.read_text() + self.unsafe)
+        self.run_tool("update", "--clippy", self.report)
+        self.assertEqual(ratchet.read_lock(self.lock)["grandfathered"], [])
+        path.write_text(self.unsafe)
+        self.run_tool("update", "--clippy", self.report, status=1)
+
+    def test_grandfathered_remove_on_last_use(self):
+        path = self.legacy()
+        path.write_text(self.export)
+        self.run_tool("update", "--clippy", self.report)
+        self.assertEqual(ratchet.read_lock(self.lock)["grandfathered"], ["test/legacy.rs"])
+        path.write_text("")
+        self.run_tool("update", "--clippy", self.report)
+        self.assertIn("after grandfathered fixtures 0", self.run_tool("check").stdout)
+        path.write_text(self.unsafe)
+        self.run_tool("update", "--clippy", self.report, status=1)
+
+    def test_non_unsafe_fields_and_grandfathered_changes_in_compare(self):
+        path = self.legacy()
+        self.commit()
+        (self.root / "test/fields.rs").write_text("struct S(*mut u8, fn());")
+        self.commit()
+        result = self.run_tool("compare", "HEAD^", "HEAD")
+        self.assertIn("fn_fields=+1", result.stdout)
+        self.assertIn("raw_fields=+1", result.stdout)
+        path.write_text(path.read_text() + self.export)
+        self.commit()
+        result = self.run_tool("compare", "HEAD^", "HEAD", status=1)
+        self.assertIn("legacy.rs: add", result.stderr)
+        path.write_text(self.reason + path.read_text())
+        self.commit()
+        data = json.loads(self.run_tool("compare", "HEAD~2", "HEAD", "--json").stdout)
+        self.assertEqual(data["after"]["grandfathered_count"], 0)
+        self.assertEqual(data["fixture_changes"]["exports"], 1)
+
+    def test_forwarded_feature_and_mixed_module(self):
+        manifest = self.source.parents[1] / "Cargo.toml"
+        manifest.write_text(manifest.read_text() + """
+            [features]
+            ui-oracle = ["dep:driver", "driver/board"]
+            [dependencies]
+            driver = { path = "../driver", optional = true }
+        """)
+        driver = self.root / "rust/crates/driver"
+        driver.mkdir()
+        (driver / "Cargo.toml").write_text('[package]\nname="driver"\n[lib]\npath="entry.rs"')
+        for module in ("entry", "firmware", "mixed", "off", "unit"):
+            (driver / (module + ".rs")).write_text("#![forbid(unsafe_code)]")
+        (driver / "entry.rs").write_text("""
+            #[cfg(feature = "board")] mod firmware;
+            #[cfg(not(feature = "board"))] mod off;
+            #[cfg(test)] mod tests {
+                #[path = "../mixed.rs"] mod share;
+                mod unit;
+            }
+            mod mixed;
+        """)
+        (driver / "tests").mkdir()
+        (driver / "unit.rs").rename(driver / "tests/unit.rs")
+        self.commit()
+        result = json.loads(self.run_tool("compare", "HEAD", "HEAD", "--json").stdout)
+        self.assertEqual({Path(p).stem for p in result["after"]["production"]["files"]},
+                         {"entry", "firmware", "lib", "mixed"})
+        self.assertEqual({Path(p).stem for p in result["after"]["fixtures"]["files"]}, {"unit", "off"})
+
+    def test_inner_condition_and_new_orphan(self):
+        self.source.write_text("mod gated;")
+        path = self.source.parent / "gated.rs"
+        path.write_text("#![cfg(test)]\n" + self.unsafe)
+        self.assertIn("host-only fixture", self.run_tool("check", status=1).stderr)
+        path.write_text("#![cfg(test)]\n" + self.reason + self.unsafe)
+        self.run_tool("update", "--clippy", self.report, status=1)
+        path.write_text(self.reason + path.read_text())
+        self.run_tool("update", "--clippy", self.report)
+        self.source.write_text("")
+        self.assertIn("neither scope", self.run_tool("check", status=1).stderr)

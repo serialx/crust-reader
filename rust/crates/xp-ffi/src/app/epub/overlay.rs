@@ -1,5 +1,4 @@
-use super::{abi, EpubSession, ResourceAccess};
-use core::mem::MaybeUninit;
+use super::{EpubSession, ResourceAccess};
 use xp_ui::{reader::render::Command, scene::Refresh};
 
 impl EpubSession {
@@ -166,8 +165,6 @@ impl EpubSession {
             unsafe { (hook.initial)(hook.context) };
             return;
         }
-        let mut settings = MaybeUninit::<abi::XpEpubSettings>::uninit();
-        unsafe { (self.leaves.settings_snapshot)(0, settings.as_mut_ptr()) };
-        unsafe { (self.leaves.render_orientation)(settings.assume_init().orientation) };
+        unsafe { (self.leaves.render_orientation)(self.settings(false).orientation) };
     }
 }

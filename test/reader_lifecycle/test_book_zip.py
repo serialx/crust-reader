@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / 'test'))
 from rust_host import rust_link_flags
 
-def main(output):
+def oracle_source():
     native = (ROOT / 'src/activities/reader/RustEpubResources.cpp').read_text()
     source = (HERE / 'book_zip_oracle.cpp').read_text()
     helpers = '\n'.join(definition(native, signature) for signature in (
@@ -35,7 +35,11 @@ def main(output):
     source = replace_once(source, '// ACTUAL_LEAVES', leaves)
     app = (ROOT / 'src/activities/RustAppResources.cpp').read_text()
     source = replace_once(source, '// ACTUAL_ALLOCATOR_LEAVES', '\n'.join('  value.' + name + ' = ' + native_leaf(app, name) + ';' for name in ('buffer_allocate', 'buffer_release')))
-    cpp = output / 'oracle.cpp'; cpp.write_text(source)
+    return source
+
+
+def main(output):
+    cpp = output / 'oracle.cpp'; cpp.write_text(oracle_source())
     binary = output / 'oracle'
     command = [os.environ.get('CXX', 'c++'), '-std=c++20', '-O0', '-g', '-UNDEBUG',
                '-fsanitize=address,undefined', '-fno-sanitize-recover=all', '-DXP_FFI_HOST_FAULT_INJECTION',

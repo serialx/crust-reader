@@ -47,6 +47,8 @@ mod startup;
     target_os = "none"
 ))]
 pub(crate) use epub::reader_image_fingerprint;
+#[cfg(not(feature = "app-test"))]
+mod buttons;
 #[cfg(all(
     not(test),
     not(feature = "band-only"),

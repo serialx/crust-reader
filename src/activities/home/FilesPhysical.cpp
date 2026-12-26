@@ -20,13 +20,10 @@ const XpFilesPhysical XP_FILES_PHYSICAL{
     [](OptionPopup* widget, const char* subject, const char* const* options, int count, int* selected) {
       widget->show("", subject, options, count, 0, [selected](int i) { *selected = i; });
     },
-    [](bool books, bool ready, uint8_t home) {
+    [] {
       int x = 0, y = 0;
       mappedInputManager.wasSwipe(&x, &y);
-      const bool held = books && mappedInputManager.wasLongPressed(MappedInputManager::Button::Confirm, 1000,
-                                                                   static_cast<HomeButtonAction>(home));
-      const bool contact = ready && mappedInputManager.wasScreenLongPress(x, y);
-      return XpFilesGesture{int16_t(x), int16_t(y), mappedInputManager.hasTouch(), held, contact};
+      return XpFilesGesture{int16_t(x), int16_t(y), mappedInputManager.hasTouch(), false, false};
     },
     [](XpUiFileLayout* layout, bool* icons, bool* extensions) {
       const auto area = UITheme::getContentArea(renderer);

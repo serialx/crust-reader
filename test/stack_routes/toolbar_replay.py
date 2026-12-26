@@ -90,7 +90,7 @@ def title_locks(block, calls, lock, unlock):
     The innermost source line survives even when GNU addr2line drops a frame.
     Check it against the Runtime load feeding each jalr (app/abi.rs, words 30/31).
     """
-    slots = {"epub/mod.rs:300": (120, lock), "epub/mod.rs:297": (124, unlock)}
+    slots = {"epub/mod.rs:302": (120, lock), "epub/mod.rs:299": (124, unlock)}
     found = {}
     for pc, _, locations in calls:
         line = locations[0].split(" ")[0]

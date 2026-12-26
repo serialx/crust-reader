@@ -21,8 +21,9 @@ xp-core/src/font/mod.rs	2.416932	2.1172	0.9949744	0		pub fn ligature(&self, left
 xp-core/src/font/mod.rs	3.075034	6.638923	2.266462	0		pub fn kerning(&self, left: u32, right: u32) -> Option<i8> {
 xp-core/src/font/mod.rs	4.279415	3.904702	1.584826	0		unsafe fn kern_class(
 xp-core/src/font/mod.rs	6.091457	6.153574	2.457483	0		fn lower_bound<T>(values: &[T], before: impl Fn(&T) -> bool) -> usize {
-xp-core/src/font/raw.rs	0.1246894	0.1040454	0.0726576	0		pub unsafe fn record(&self, index: usize) -> *const core::ffi::c_void {
+xp-core/src/font/raw.rs	0.1246894	0.1040454	0.0726576	0		pub fn record(&self, index: usize) -> *const core::ffi::c_void {
 xp-core/src/font/raw.rs	0.1368979	0.2664379	0.07986126	0		pub unsafe fn decode(&self, record: *const core::ffi::c_void) -> Glyph {
+xp-core/src/font/stream.rs	0	0	0	0	yes	pub(super) fn unpack(
 xp-core/src/font/runtime.rs	0.2699721	0.1479264	3.020486	0		unsafe fn prewarm_builtin(
 xp-core/src/font/runtime.rs	1.645556	1.570874	1.106217	0		unsafe fn record(&mut self, font: i32, text: &[u8], style: u8, io: &Physical, ui: bool) {
 xp-core/src/glyph/mod.rs	0.1371211	0.1346825	0.0804939	0		fn ink(&self, two_bit: bool, state: bool) -> (u8, bool) {
@@ -144,7 +145,7 @@ xp-ffi/src/app/column_damage.rs	0.7370465	0.4312846	0.3835751	0		pub(super) unsa
 xp-ffi/src/app/driver.rs	0.1672459	0.1427985	0.1595126	0		fn iteration(app: &App, state: &mut State) {
 xp-ffi/src/app/driver.rs	0.2156959	0.1633734	0.215119	0		pub(super) fn run(app: &App) {
 xp-ffi/src/app/epub/children/definition_bands.rs	2.939828	2.831765	0	0		unsafe fn freeze_title(
-xp-ffi/src/app/epub/fonts.rs	0.04630592	0.123585	0.09566234	0.0791251		pub(super) unsafe fn settings(&self, _owner: FontOwner, resolve: bool) -> XpEpubSettings {
+xp-ffi/src/app/epub/fonts.rs	0.04630592	0.123585	0.09566234	0.0791251		pub(crate) unsafe fn settings(&self, _owner: FontOwner, resolve: bool) -> XpEpubSettings {
 xp-ffi/src/app/epub/idle.rs	0.109328	0.09093305	0.08329449	0		pub(super) fn try_idle_loop(&self) -> bool {
 xp-ffi/src/app/epub/input_ports.rs	0.05281135	0.1831756	0.06744639	0.1330964		fn input_sources(&self) -> &'static Services {
 xp-ffi/src/app/epub/input_ports.rs	0.1806839	0.1714349	0.2359956	0		unsafe extern "C" fn read(context: *mut core::ffi::c_void, kind: u8) -> u32 {
@@ -225,6 +226,8 @@ xp-ffi/src/xtc_owner/resident.rs	0	1.185176	0	0		pub unsafe extern "C" fn xp_xtc
 xp-ffi/src/xtc_owner/resident.rs	0	32.73738	0	0		pub unsafe extern "C" fn xp_xtc_resident_paint(page: &Resident, t: &GlyphTarget, pass: u8) -> bool {
 xp-layout/src/chapter/text.rs	0.3392897	0.1849264	0	0		pub fn flush_word(&mut self) {
 xp-layout/src/chapter/text.rs	0.3466301	0.3752216	0	0		pub fn characters(&mut self, text: &[u8]) {
+xp-layout/src/hyphen/trie.rs	0	0	0	0	yes	fn symbol(&mut self, counts: &[u8]) -> Option<usize> {
+xp-layout/src/hyphen/trie.rs	0	0	0	0	yes	fn apply(
 xp-layout/src/page/builder.rs	0.2437711	0.5190307	0.0002253873	0		pub fn bytes(&mut self, data: &[u8]) -> Result<()> {
 xp-layout/src/page/builder.rs	0.5625415	0.4649066	0.0007403234	0		pub fn record(&mut self, kind: Kind, values: &[u32]) -> Result<()> {
 xp-layout/src/page/builder.rs	0.6379867	0.4864134	0.0003010648	0		pub(crate) fn element(w: &mut Writer<'_>, x: i16, y: i16, content: &Content<'_>) -> Result<()> {

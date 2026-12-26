@@ -1,5 +1,6 @@
 // The wire fixture never serializes a request, credential, URL, header or response.
 #include <KOReaderSyncClient.h>
+#include <Logging.h>
 #include <SecureHttpClient.h>
 #include <SyncBridge.h>
 #include <xp_sync_exchange.h>
@@ -200,6 +201,12 @@ void checkBuffers() {
 int main() {
   syncCredentials.customHeaders[0] = {"X-Test", "a"};
   syncCredentials.customHeaders[1] = {"Authorization", "b"};
+  LOG_ERR("probe", "%s", probe::marker.data());
+  assert(probe::leaked);
+  probe::leaked = false;
+  syncCredentials.account = syncCredentials.password = probe::marker;
+  for (auto& header : syncCredentials.customHeaders) header.value = probe::marker;
   probe::checkBuffers();
   probe::checkWire();
+  assert(!probe::leaked);
 }

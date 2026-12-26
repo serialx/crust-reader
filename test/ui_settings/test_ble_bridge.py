@@ -1,4 +1,4 @@
-"""Routed BLE regression: production mapped buttons and Rust list routing.
+"""Routed BLE regression: J5D mapped buttons and Rust list routing.
 
 The frozen baseline methods come from bcdfb338. Hardware edges and radio side
 effects are test doubles; long-press consumption uses MappedInputManager code.
@@ -28,7 +28,7 @@ def source(path):
 
 def run(archive, baseline=False, mutate=False):
     harness = (HERE / "ble_bridge.cpp").read_text()
-    mapped = source("src/MappedInputManager.cpp")
+    mapped = source("test/runtime_input/parent/MappedInputManager.cpp")
     code = "\n".join(method(mapped, s) for s in [
         "bool MappedInputManager::wasLongPressed(",
         "bool MappedInputManager::longPressReady(",

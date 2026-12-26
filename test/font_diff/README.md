@@ -1,13 +1,22 @@
 # Font table differential tests
 
-`FontDiff` compares allocation-free Rust readers with production EpdFont and
+`FontDiff` compares allocation-free Rust readers with the frozen `4436ccc2` EpdFont and
 the frozen `7bab9148` SdCardFont adapter in `test/sdfont_legacy`. It visits all 21 built-in font/style tables: every
 interval codepoint, interval boundaries and absent codepoints, every left/right
 kerning-table pair (including zero pairs), ligatures and chains, malformed UTF-8
-lookahead, and solid-block fallback metrics. The 25,048 glyph cases, 5,481,418
-kerning pairs and 756 ligature sequences have field-based hashes captured before
-the port at c9330408 in `builtin-oracle.txt`; padding is excluded. The CTest
-`FontBuiltinGolden` verifies that stream separately from direct Rust comparisons.
+lookahead, and solid-block fallback metrics. The CTest
+`FontBuiltinGolden` checks the cumulative field hashes in `builtin-oracle.txt`
+separately from direct Rust comparisons. It covers 25,076 glyph cases,
+5,824,442 kerning pairs and 756 ligature sequences. Padding is excluded.
+
+The pre-port capture at `df85d23bb` used the tables from `c9330408`.
+Commit `96f24dc1c` synced all 21 faces from CrossPoint `5937ec3ab`,
+including the Noto tab interval and new Ubuntu metrics. The capture here
+uses the original built-in collector with the C++ reader and source tables
+from `5937ec3ab`. The only lookup change is passing scratch to
+`getGlyph`. The pre-port C++ reader on those tables gives the same stream.
+The generated packed representation has a separate [byte and address
+check](../font_pack/README.md).
 
 ```sh
 cmake -S test/font_diff -B build/font-diff

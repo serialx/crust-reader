@@ -235,6 +235,15 @@ def aligned_recorder(block, address, resource):
     return [f"{address:#x} <{resource}>", *lines] if lines else []
 
 
+def header_painter(outgoing):
+    """The recorder measures after sampling. Keep its live frame on every paint path."""
+    head, measure = HEADER
+    painters = [name for name in outgoing(head)
+                if name.startswith(head + "::{closure#") and measure in outgoing(name)]
+    require(len(painters) == 1 and measure not in outgoing(head), f"Review list header paint: {painters}")
+    return painters[0]
+
+
 def headers(im, render, absent=frozenset()):
     """The path to the header of each screen, from its Session::render down to HEADER[-1].
 

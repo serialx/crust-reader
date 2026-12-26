@@ -108,7 +108,7 @@ impl EpubSession {
     }
 
     pub(super) fn buttons_pressed(&self) -> bool {
-        (0..7).any(|button| unsafe { (self.leaves.input_pressed)(button) } != 0)
+        (0..7).any(|button| unsafe { self.leaves.held_index(button) })
     }
 
     fn build_wanted_locked(&self, access: &ResourceAccess<'_>) -> bool {

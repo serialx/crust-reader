@@ -34,11 +34,13 @@ bool primaryProgressMissing = false;
 int pushes = 0;
 bool failPull = false;
 bool switchDuringPull = false;
+bool rotateDuringPull = false;
 float serverPosition = 0;
 int fake::progress(const std::string& url, std::string& out) {
   assert(url == "https://sync.test/syncs/progress/filename-id?position_kinds=locator,percentage");
   progressFetches.push_back("filename-id");
   if (failPull) return -1;
+  if (rotateDuringPull) syncCredentials.password.append(1, 'x');
   if (switchDuringPull) syncCredentials.account = "changed";
   if (primaryProgressMissing) return 404;
   out = R"({"progress":"/primary","percentage":)" + std::to_string(serverPosition) + "}";
@@ -516,7 +518,12 @@ void sleepIsolation() {
   syncCredentials.account = "first";
   attempt(3);
   serverPosition = .5f;
+  rotateDuringPull = true;
+  const auto previousSize = syncCredentials.password.size();
   attempt(4);
+  assert(syncCredentials.password.size() == previousSize + 1);
+  rotateDuringPull = false;
+  attempt(5);
   syncCredentials.serverType = KOReaderServerType::CROSSPOINT;
   syncCredentials.enabled = true;
   progressFetches.clear();
@@ -526,7 +533,7 @@ void sleepIsolation() {
     ++probes;
     return "{}";
   };
-  attempt(4);
+  attempt(5);
   assert(probes == 1 && progressFetches.empty());
 }
 int main() {

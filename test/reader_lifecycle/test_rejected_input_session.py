@@ -16,10 +16,11 @@ from rust_host import rust_link_flags
 path = Path('crates/xp-ffi/src/app/epub/rejected_input.rs')
 original = (ROOT / 'rust' / path).read_text()
 helper_path = ROOT / 'src/components/RustInputSnapshot.h'
-helper = helper_path.read_text()
+source = helper_path.read_text()
+helper = source[:source.index("// Masks already")] + source[source.index("// Read the current"):]
 assert 'XpUiInput RustActivityAdapter::sampleRustInput() const { return rustInputSnapshot(mappedInput); }' in (
     ROOT / 'src/activities/RustActivityAdapter.cpp').read_text()
-assert 'rustInputSnapshot(*mapped, static_cast<HomeButtonAction>(home))' in (
+assert 'sampleInputTail(*mapped, static_cast<HomeButtonAction>(home), *out)' in (
     ROOT / 'src/activities/reader/RustEpubResources.cpp').read_text()
 with tempfile.TemporaryDirectory(prefix='reader-rejected-input-') as directory:
     work = Path(directory)
@@ -69,4 +70,4 @@ with tempfile.TemporaryDirectory(prefix='reader-rejected-input-') as directory:
                           'source': str(path), 'source_sha256': hashlib.sha256(original.encode()).hexdigest(),
                           'mutant_sha256': hashlib.sha256(changed.encode()).hexdigest()}), flush=True)
 assert (ROOT / 'rust' / path).read_text() == original
-assert helper_path.read_text() == helper
+assert helper_path.read_text() == source

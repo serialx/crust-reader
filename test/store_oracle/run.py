@@ -34,9 +34,20 @@ def invoke(executable, commands, output):
     output.seek(0)
 
 
+def migration_notice():
+    """The old diagnostic named the destination. Match only that exact constant."""
+    source = HERE.parent / 'sync_credentials/frozen/KOReaderCredentialStore.cpp'
+    line, = (line for line in source.read_bytes().splitlines() if b'Pre-v2 config' in line)
+    parts = line.split(b'"')
+    old = b'DBG:KRS:' + parts[3] % parts[5]
+    new = b'DBG:KRS:Pre-v2 config used the old default server; pinning legacy server'
+    return tuple(b'log ' + text.hex().encode() for text in (old, new))
+
+
 def compare(commands, expected, actual, repairs=None):
     """Compare whole records, including field order, bytes, results and I/O order."""
     total = 0
+    old, new = migration_notice() if repairs is not None else (None, None)
     with commands.open('rb') as source:
         for number, line in enumerate(source, 1):
             words = line.split()
@@ -47,6 +58,8 @@ def compare(commands, expected, actual, repairs=None):
                 left, right = expected.readline(), actual.readline()
                 if changes and left:
                     left = changes[index].encode().replace(b'{input}', words[2]) + b'\n'
+                if old and words[1] == b'ko' and old in left:
+                    left = b'\t'.join(new if field == old else field for field in left.rstrip(b'\n').split(b'\t')) + b'\n'
                 if not left or left != right:
                     offset = next((i for i, (a, b) in enumerate(zip(left, right)) if a != b),
                                   min(len(left), len(right)))

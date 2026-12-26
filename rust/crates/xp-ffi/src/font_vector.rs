@@ -34,7 +34,7 @@ unsafe extern "C" {
 struct Heap;
 unsafe impl Memory for Heap {
     fn allocate(self, bytes: usize, _: usize) -> NonNull<u8> {
-        NonNull::new(unsafe { fiFontMalloc(bytes) }.cast()).unwrap_or_else(|| unsafe { abort() })
+        NonNull::new(unsafe { fiFontMalloc(bytes) }.cast()).unwrap_or_else(|| abort())
     }
     unsafe fn deallocate(self, bytes: NonNull<u8>, _: usize, _: usize) {
         fiFontFree(bytes.as_ptr().cast());

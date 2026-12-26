@@ -81,3 +81,24 @@ void ordered_vector(size_t step, size_t n, size_t len, size_t capacity, size_t w
   emit(step ? Capacity : VectorReserve, step, n, len, capacity, width);
 }
 }
+
+// The ABI width of a row is the number of adjacent native strings.
+extern "C" void ordered_rows(uint32_t event, size_t a, size_t b, size_t c, size_t d) {
+  using namespace ordered;
+  switch (event) {
+    case VectorReserve:
+      emit(VectorReserve, 0, a, b, c, d * sizeof(std::string));
+      break;
+    case Capacity:
+      emit(Capacity, 0, a, b);
+      break;
+    case Push:
+      emit(Push, 0, a, b);
+      break;
+    case Row:
+      emit(Row, a, b);
+      break;
+    default:
+      std::abort();
+  }
+}

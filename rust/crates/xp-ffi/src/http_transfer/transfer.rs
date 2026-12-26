@@ -60,7 +60,7 @@ fn redirect(status: i32) -> bool {
 }
 unsafe fn event(t: *const Transfer<'_>, kind: Diagnostic, a: usize, b: usize) {
     let r = (*t).request;
-    ((*(*t).leaves.diagnostics).emit)(kind, r.url.bytes, r.destination.bytes, a, b);
+    (*(*t).leaves.diagnostics).report(kind, r.url.bytes, r.destination.bytes, a, b);
 }
 unsafe extern "C" fn abort(context: *mut c_void) -> bool {
     let t = context.cast::<Transfer<'_>>();
@@ -406,7 +406,7 @@ unsafe fn direct(t: *mut Transfer<'_>, current: NativeText) {
     let r = (*t).request;
     let sdk = &*(*t).leaves.sdk;
     if !(sdk.acquire)(r.client_storage, current) {
-        ((*(*t).leaves.diagnostics).emit)(Diagnostic::BadUrl, current.bytes, Bytes::EMPTY, 0, 0);
+        (*(*t).leaves.diagnostics).report(Diagnostic::BadUrl, current.bytes, Bytes::EMPTY, 0, 0);
         (*t).status = if r.kind == Kind::PostFile {
             i32::MIN
         } else {
@@ -600,7 +600,7 @@ unsafe fn catalog_entry(r: &Request, leaves: &Leaves) -> u32 {
                 value.slice() == origin.slice()
             };
             if !(sdk.acquire)(r.client_storage, current.native()) {
-                ((*leaves.diagnostics).emit)(
+                (*leaves.diagnostics).report(
                     Diagnostic::BadUrl,
                     current.bytes(),
                     Bytes::EMPTY,
@@ -612,7 +612,7 @@ unsafe fn catalog_entry(r: &Request, leaves: &Leaves) -> u32 {
                 break;
             }
             configure(r, leaves, &pool, same_origin);
-            ((*leaves.diagnostics).emit)(Diagnostic::Get, current.bytes(), Bytes::EMPTY, 0, 0);
+            (*leaves.diagnostics).report(Diagnostic::Get, current.bytes(), Bytes::EMPTY, 0, 0);
             let callbacks = Callbacks {
                 context: ptr::addr_of_mut!(transfer).cast(),
                 chunk: catalog_chunk,
@@ -669,7 +669,7 @@ unsafe fn common_entry(r: &Request, leaves: &Leaves) -> u32 {
         Kind::Form => None,
     };
     if let Some(initial) = initial {
-        ((*leaves.diagnostics).emit)(initial, r.url.bytes, r.destination.bytes, 0, 0);
+        (*leaves.diagnostics).report(initial, r.url.bytes, r.destination.bytes, 0, 0);
     }
     let guard = matches!(r.kind, Kind::Form | Kind::PostFile)
         .then(|| enter_guard(leaves.radio, leaves.diagnostics));

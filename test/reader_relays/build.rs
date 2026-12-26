@@ -4,7 +4,7 @@ fn main() {
     let source = root.join("rust/crates/xp-ffi/src/app/epub/fonts.rs");
     println!("cargo:rerun-if-changed={}", source.display());
     let source = fs::read_to_string(source).unwrap();
-    let start = source.find("    pub(super) unsafe fn settings(").unwrap();
+    let start = source.find("    pub(crate) unsafe fn settings(").unwrap();
     let end = source[start..]
         .find("\n    pub(super) unsafe fn font_variant(")
         .unwrap()
@@ -15,6 +15,12 @@ fn main() {
         format!("impl XpEpubLeaves {{\n{}\n}}", &source[start..end]),
     )
     .unwrap();
+    let layout = root.join("rust/crates/xp-ffi/src/app/epub/live_settings.rs");
+    println!("cargo:rerun-if-changed={}", layout.display());
+    let layout = fs::read_to_string(layout).unwrap();
+    let start = layout.find("pub(super) fn spec(").unwrap();
+    let end = layout.find("impl XpEpubLeaves {").unwrap();
+    fs::write(out.join("layout.rs"), &layout[start..end]).unwrap();
     let header = root.join("lib/EpdFont/BuiltinFontIds.h");
     println!("cargo:rerun-if-changed={}", header.display());
     let header = fs::read_to_string(header).unwrap();

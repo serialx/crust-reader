@@ -23,7 +23,7 @@ pub unsafe extern "C" fn xp_wifi_guard_enter_retire_n7_s1_s2_w3b(
     }
     let error = ((*radio).set_ps)(0);
     if error != 0 {
-        ((*log).emit)(
+        (*log).report(
             Diagnostic::GuardEnterFailed,
             Bytes::EMPTY,
             Bytes::EMPTY,
@@ -46,7 +46,7 @@ pub unsafe extern "C" fn xp_wifi_guard_exit_retire_n7_s1_s2_w3b(
     }
     let error = ((*radio).set_ps)(token.previous_mode);
     if error != 0 {
-        ((*log).emit)(
+        (*log).report(
             Diagnostic::GuardRestoreFailed,
             Bytes::EMPTY,
             Bytes::EMPTY,

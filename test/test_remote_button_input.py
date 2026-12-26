@@ -6,8 +6,8 @@ import tempfile
 from rust_host import rust_link_flags
 
 ROOT = Path(__file__).resolve().parents[1]
-source = (ROOT / "src/MappedInputManager.cpp").read_text()
-# Exercise production frame/dispatch methods with physical input under test control.
+source = (ROOT / "test/runtime_input/parent/MappedInputManager.cpp").read_text()
+# Exercise frozen J5D frame/dispatch methods with physical input under test control.
 methods = []
 for signature, following in (
     ("void MappedInputManager::update(", "bool MappedInputManager::isNavDirectionSwapped("),
@@ -245,7 +245,7 @@ with tempfile.TemporaryDirectory() as directory:
     for flags in ([], ["-DCROSSPOINT_SERIAL_TEST_HOOKS"]):
         subprocess.run([
             "c++", "-std=c++20", "-DFREEINK_CAP_TOUCH=0", *flags, "-I", str(directory),
-            "-I", str(ROOT / "src"), "-I", str(ROOT / "test/ui_runtime"), str(cpp), *rust_link_flags(), "-o", str(executable),
+            "-I", str(ROOT / "test/runtime_input/parent"), "-I", str(ROOT / "src"), "-I", str(ROOT / "test/ui_runtime"), str(cpp), *rust_link_flags(), "-o", str(executable),
         ], check=True)
         subprocess.run([str(executable)], check=True)
 print("Remote button input regression checks passed")

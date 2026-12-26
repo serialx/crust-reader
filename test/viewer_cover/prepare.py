@@ -20,7 +20,7 @@ def body(text, start, indent=""):
 
 def slices(read):
     gfx = "lib/GfxRenderer/"
-    yield "viewer.inc", span(read("src/activities/util/ViewerPhysical.cpp"), "namespace {", "\n};") + "\n};\n"
+    yield "viewer.inc", span(read("src/activities/util/ViewerPhysical.cpp"), "const XpViewerPhysical XP_VIEWER_PHYSICAL", "\n};") + "\n};\n"
     yield "abi.inc", read(FFI + "../include/xp_viewer_physical.h").split("class HalFile;", 1)[1].lstrip()
     yield "modes.inc", span(read("src/CrossPointSettings.h"), "  enum SLEEP_SCREEN_MODE", "  enum SLEEP_SCREEN_COVER_FILTER")
     yield "orientation.inc", span(read(gfx + "GfxRenderer.h"), "  enum Orientation {", "\n  };") + "\n  };\n"
@@ -99,6 +99,18 @@ def prepare(side, folder):
     else:
         raise ValueError("unknown side " + side)
     folder.mkdir(parents=True, exist_ok=True)
+    if side == "live":
+        import live
+        live.prepare(folder)
+        src["writer.rs"] = (HERE / "Live.rs").read_text() + src["writer.rs"]
+        src["viewer.inc"] += """
+#include "loans.inc"
+struct ScreenSize { int width, height; };
+extern "C" ScreenSize geometry() { return {renderer.getScreenWidth(), renderer.getScreenHeight()}; }
+extern "C" uint8_t mode() { return SETTINGS.sleepScreen; }
+extern "C" uint8_t crop() { return SETTINGS.sleepScreenCoverMode; }
+extern "C" void set_mode(uint8_t value) { SETTINGS.sleepScreen = value; }
+"""
     # Tag just the two nothrow allocation domains. Keep the actual initializers.
     change(src, "array.inc", "new (std::nothrow)", "new (BufferRequest{})")
     src["hal.inc"] = src["hal.inc"].replace("new (std::nothrow)", "new (HandleRequest{})")
@@ -110,7 +122,12 @@ def prepare(side, folder):
     change(src, "cover.rs", "fn write(", "fn write_inner(")
     for name, text in src.items():
         (folder / name).write_text(text)
-    (folder / "lib.rs").write_text((HERE / "Caller.rs").read_text())
+    caller = (HERE / "Caller.rs").read_text()
+    if side == "live":
+        caller = caller.replace("unsafe fn show(&self)", "unsafe fn show(&mut self)")
+        caller = caller.replace("struct Runtime {", "struct Runtime { display_geometry: extern \"C\" fn() -> ScreenSize,")
+        caller = caller.replace("runtime: Runtime {", "runtime: Runtime { display_geometry: geometry,")
+    (folder / "lib.rs").write_text(caller)
 
 
 if __name__ == "__main__":

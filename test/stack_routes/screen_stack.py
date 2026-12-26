@@ -803,25 +803,33 @@ def resident_headers(im, routes, names, linked, continuation, record, mode):
         return sorted(paths)
     labels = tails(text)
     widths = tails(width)
+    image = "xp_ui_plan_image"
+    icons = tails(image)
     for screen, path in list_frame.headers(im, render, absent).items():
-        assert path[-2:] == [head, measure], path
+        painter = list_frame.header_painter(im.outgoing)
+        linked(head, painter, measure)
+        assert path[-3:] == [head, painter, measure], path
         prefix = "resident/" + screen
         continuation(prefix + "/header", "render", path[:-1], measure)
         for leaf in ("xp_native_header_actions", "xp_native_list_status"):
             entry = list_frame.deepest(head, leaf, im.outgoing, im.frame)
-            assert entry, leaf
-            continuation(prefix + "/" + leaf, "render", path[:-2] + entry[:-1], leaf)
+            assert entry and (painter in entry) == (leaf == "xp_native_header_actions"), leaf
+            linked(*entry)
+            continuation(prefix + "/" + leaf, "render", path[:-3] + entry[:-1], leaf)
+        linked(painter, image)
+        for index, ns in enumerate(icons):
+            record(f"{prefix}/icon-{index}", "render", [*path[:-1], *ns])
         # Every linked inherited single-line text path and the SD measurement
         # suffix also apply to these borrowed title and label commands.
-        linked(head, text)
+        linked(painter, text)
         for index, ns in enumerate(labels):
             record(f"{prefix}/text-{index}", "render", [*path[:-1], *ns])
         if "Home" in screen:
             # The measured slice adapter can link as a separate closure under the fitter.
             fitter, = (name for name in im.frame
                        if name.startswith("xp_ui::header::passive::home_title::<") and name.endswith(">"))
-            linked(head, fitter)
-            fit = [head, *list_frame.deepest(fitter, width, im.outgoing, im.frame)]
+            linked(painter, fitter)
+            fit = [painter, *list_frame.deepest(fitter, width, im.outgoing, im.frame)]
             for index, ns in enumerate(widths):
                 record(f"{prefix}/title-SD-{index}", "render", [*path[:-2], *fit, *ns[1:]])
 

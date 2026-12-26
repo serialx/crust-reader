@@ -17,6 +17,7 @@
 #include <Txt.h>
 #include <Xtc.h>
 #include <xp_button_hints.h>
+#include <xp_settings.h>
 #include <xp_xtc_image.h>
 
 #include <algorithm>
@@ -29,7 +30,6 @@
 
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
-#include "OpdsServerStore.h"
 #include "activities/reader/RustReaderDrawing.h"
 #include "components/UIScale.h"
 #include "components/UITheme.h"
@@ -202,12 +202,12 @@ const XpAppResources& rustAppResources(GfxRenderer& renderer, MappedInputManager
   static MappedInputManager* const mapped = &input;
   static const XpAppResources resources{
       .settings_snapshot = []() -> XpAppHomeSettings {
-        return {static_cast<uint8_t>(SETTINGS.pluginsEnabled != 0), static_cast<uint8_t>(OPDS_STORE.hasServers()),
+        return {static_cast<uint8_t>(SETTINGS.pluginsEnabled != 0), static_cast<uint8_t>(xp_servers_count() != 0),
                 static_cast<uint8_t>(SETTINGS.libraryUseMetadata != 0),
                 static_cast<uint8_t>(UITheme::getInstance().hasCoverGridHome())};
       },
       .recent_missing = [](XpAppText path) -> uint8_t { return !Storage.exists(cstr(path)); },
-      .opds_count = []() -> uint32_t { return OPDS_STORE.getServers().size(); },
+      .opds_count = []() -> uint32_t { return xp_servers_count(); },
       .book_cache = [](void* object, uint8_t* checkCompanion) -> XpAppText {
         auto& book = *static_cast<BookReader*>(object);
         *checkCompanion = 0;

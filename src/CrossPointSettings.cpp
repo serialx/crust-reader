@@ -2,6 +2,7 @@
 
 #include <BoardConfig.h>
 #include <Logging.h>
+#include <SdCardFontSystem.h>
 #include <StoreBridge.h>
 
 #include <iterator>
@@ -111,8 +112,8 @@ int CrossPointSettings::getReaderFontId() const { return getReaderFontId(fontPoi
 
 int CrossPointSettings::getReaderFontId(uint8_t pointSize) const {
   // Check SD card font first
-  if (sdFontFamilyName[0] != '\0' && sdFontIdResolver) {
-    int id = sdFontIdResolver(sdFontResolverCtx, sdFontFamilyName, pointSize);
+  if (sdFontFamilyName[0] != '\0' && readerFonts) {
+    const int id = readerFonts->resolveFontId(sdFontFamilyName, pointSize);
     if (id != 0) return id;
     // Fall through to built-in if SD font not found
   }

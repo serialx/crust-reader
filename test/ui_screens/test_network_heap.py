@@ -181,11 +181,13 @@ class NetworkHeapTests(unittest.TestCase):
         cases = set().union(*select_cases.inventory().values())
         for name in cases:
             heap.is_network(name)
-        for name in ('web/x3-calibre-held1', 'opds/x4-o0-d1-book', 'plugin/x3-o0-d0-hub', 'clock/x3-o0-d0-picker',
+        for name in ('sync/x3-o0-d0-offline', 'sync/x3-o0-d0-notes',
+                     'web/x3-calibre-held1', 'opds/x4-o0-d1-book', 'plugin/x3-o0-d0-hub', 'clock/x3-o0-d0-picker',
                      'launch/x3-o0-d0-back-reader-sync', 'update/x3-o0-d0-ota-cancel', 'x4-o0-d0-wifi-t2'):
             self.assertIn(name, cases | {'x4-o0-d0-wifi-t2'})
             self.assertTrue(heap.is_network(name), name)
-        for name in ('update/x3-o0-d0-fixture-upd-ota-1-theme0', 'update/x4-o0-d1-recovery',
+        for name in ('sync/x3-o0-d0-vocabulary', 'sync/x3-o0-d0-edit', 'sync/x3-o0-d0-recover',
+                     'update/x3-o0-d0-fixture-upd-ota-1-theme0', 'update/x4-o0-d1-recovery',
                      'wake/x4-o0-d0-auto-xtc', 'timeout/x3-o0-d0-up', 'x3-o0-d0-general'):
             self.assertIn(name, cases)
             self.assertFalse(heap.is_network(name), name)

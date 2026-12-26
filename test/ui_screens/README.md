@@ -189,8 +189,8 @@ every combination of settings. In particular:
 - Wi-Fi captures empty and three-network lists, hidden SSID and password
   keyboards, failed connection and Save/Forget prompts. OPDS, Calibre, OTA, font downloads,
   clock sync, KOReader auth/sync, and plugin installation capture their offline
-  gates. Successful connections, service responses,
-  downloads, and online details require further fixtures.
+  gates. The [sync guards](#reader-sync-and-notes-on-loopback) also exercise
+  KOReader accounts and progress against a local server.
 - BLE captures the menu, enable, scan with no peers, and empty paired list.
   Pairing, mapping/learning, connected peers, and their errors need a BLE peer.
 - X3/X4 do not expose USB mass storage, Home-button settings, or a detected
@@ -446,6 +446,7 @@ N IDs. IDs without such a line belong to `capture.py`.
   `--dark 0 --machines x3 --cases book cancel` in a fresh directory. If the plan has
   X4 cases, also run `--dark 0 --machines x4 --cases book` in another one.
   Keep both count checks enabled.
+- For `sync/` guards use [the sync runner](#reader-sync-and-notes-on-loopback).
 - Run the remaining prefixed guards with [guard_pair.py](guard_pair.py).
   Use each timeout, wake and web ID in turn. Pass the two build directories
   and a fresh output directory. The web action requires the GDB path.
@@ -625,6 +626,7 @@ lane case; the selector still prints it as `supplement, in part`.
 | --- | --- |
 | `timeout/`, `web/x3-transfer-abort-chunk`, `wake/x4-o0-d0-auto-xtc` | [guard_pair.py](guard_pair.py) |
 | `opds/` without `-search` | [opds_download.py](opds_download.py) |
+| `sync/` | [sync_lane.py](sync_lane.py) |
 | all others | `lanes.py` of the integration kit |
 
 The kit is not in the repository. It is in `/tmp/crust/keep/lane-kit` on the
@@ -959,6 +961,62 @@ paint. These come from `FreeInkDisplay.cpp:730,947,1004` with the probe flag.
 An empty API list can mean an asynchronous paint or no paint; inspect controller
 records and counts. An empty controller list on an X4 grayscale interval does
 not mean no refresh. The full raw evidence is retained for that distinction.
+
+### Reader sync and notes on loopback
+
+Run each `sync/x3-o0-d0-CASE` guard with [sync_lane.py](sync_lane.py).
+Use a fresh output directory and reserve one emulator slot per run. Use the
+same free port for both sides of a pair because the wire headers and stored
+server account include it. Parallel pairs need different ports.
+
+```sh
+python3 test/ui_screens/sync_lane.py --case notes --port 19112 --heap \
+  --emulator-identity EMULATOR_JSON --build PARENT_BUILD --out OLD
+python3 test/ui_screens/sync_lane.py --case notes --port 19112 --heap \
+  --emulator-identity EMULATOR_JSON --build CANDIDATE_BUILD --out NEW --reference OLD
+python3 test/ui_screens/network_heap.py sync/x3-o0-d0-notes --parent OLD --candidate NEW --record
+```
+
+Use the [paired heap rules](../../.agents/rules/testing-debugging.md#network-heap-comparisons)
+for the tier. Omit `--heap` for a base repeat without allocation tracing.
+The runner binds its scripted service to `127.0.0.1` and uses a synthetic
+account. Keep `restrict=on` even for uploads so that only the loopback
+port is reachable and background time sync cannot change the guest clock. A bodyless
+exchange can use `guest-http`. Uploads and a deliberately unanswered request
+need the TCP relay (`nc` on PATH). The input book gets a fixed FAT date
+before boot because that date contributes to the cache path.
+
+`first`, `pull` and `push` exercise the choices. `server-ahead` and
+`device-ahead` use automatic sync. Other cases cover account editing,
+authentication and registration, HTTP and JSON errors, offline selection,
+sleep with two document matching methods, bookmark and clipping uploads,
+and dictionary history with a missing file or an incomplete tail.
+
+Keep `result.json`, `requests.json`, `card/` (numbered in raw file-map order),
+`panel.trace` and `run/` beside `compared.json`. Compare screenshot pixels,
+controller refresh records and counts, ordered HTTP calls including headers
+and bodies, and every card file path and content digest.
+
+One guard is weaker. On `fd624d61d`, automatic `device-ahead` sometimes draws
+one fewer KOReaderSync frame. Check each side for 31 or 32 refreshes and
+4 or 5 KOReaderSync paints (`counts.json`). Retain the raw trace and compare
+the final pixels, requests and files strictly. Manual `push` and all other
+guards compare the entire refresh sequence.
+
+Only these generated fields vary by contract on the base image `fd624d61d`.
+
+| Case | Fields checked before substitution | Source |
+| --- | --- | --- |
+| `vocabulary`, `recover` | New line's `id` and `timestamp` in `/vocabulary.jsonl` | `src/vocabulary/VocabularyStore.cpp:142–145,273–280` |
+| `notes` | Clipping ID and creation time in the v4 file and the PUT's `id` and `created_at` | `src/ClippingStore.cpp:139–140`, `rust/crates/xp-ffi/src/app/clippings/{sync.rs:99–104,mod.rs:220,wire.rs:67}` |
+| `notes`, `sleep` | Session PUT's `device_time` | `rust/crates/xp-ffi/src/app/exchange/sessions.rs:184–191` |
+
+Each ID case creates exactly one entry with 32 lowercase hex digits. The
+clipping's card and wire values must agree. Times must be integer seconds
+between RTC start and the last guest mark, in event order. Session start,
+end and duration must agree with the log. The historical session in `notes`
+and the new session in `sleep` keep their exact bytes. The substitution leaves
+all other bytes in the card files and requests unchanged.
 
 ### OPDS transfers on a loopback server
 

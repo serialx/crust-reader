@@ -12,6 +12,7 @@ from contracts import declared_cases
 import guard_pair
 import plugin_service
 import themes
+import sync_lane
 
 # Step 37 supplemental runner selectors. Preserve different probes and deliberate repeats.
 FAMILIES = {
@@ -52,6 +53,7 @@ RUNNERS = {
     'service/': 'plugin_service.py',
     'opds/': 'opds_download.py',
     'timeout/': 'guard_pair.py',
+    'sync/': 'sync_lane.py',
     'web/x3-transfer-abort-chunk': 'guard_pair.py',
     'wake/x4-o0-d0-auto-xtc': 'guard_pair.py',
 }
@@ -69,6 +71,8 @@ def runner(name):
 def supplements(groups):
     for case in plugin_service.CASES:
         yield f'service/x3-o0-d0-{case}'
+    for case in sync_lane.CASES:
+        yield f'sync/x3-o0-d0-{case}'
     for family, names in FAMILIES.items():
         actions = names.split()
         if family == 'update':

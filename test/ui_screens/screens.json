@@ -1337,6 +1337,38 @@
       ]
     },
     {
+      "id": "vocabulary-history",
+      "fixture": "reader",
+      "machines": [
+        "x3"
+      ],
+      "rotates": false,
+      "settings": {
+        "dictionaryName": "Oracle",
+        "vocabularyHistoryEnabled": 1
+      },
+      "screens": [
+        {
+          "id": "vocabulary-history",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
       "id": "dictionary",
       "fixture": "reader",
       "rotates": true,

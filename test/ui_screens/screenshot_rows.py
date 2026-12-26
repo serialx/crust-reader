@@ -51,11 +51,14 @@ def patches(elf, mode):
     return {place: NO_MEMORY for place, _, _ in (calls[1:2] if mode == 'tight' else calls[1:])}
 
 
-def same_picture(bmp, png, orientation):
+def same_picture(bmp, png, orientation, inverted=False):
     """The emulator shows the panel upright. The file is turned with the screen."""
     from PIL import Image
     with Image.open(bmp) as saved, Image.open(png) as shown:
         shown = shown.convert('1', dither=Image.Dither.NONE)
+        # The file is written from logical rows before the panel's polarity change.
+        if inverted:
+            shown = shown.point(lambda value: 255 - value)
         saved = saved.convert('1').rotate(90 * orientation, expand=True)
         return saved.size == shown.size and saved.tobytes() == shown.tobytes()
 

@@ -9,6 +9,18 @@
     "theme-picker": [1, 2, 3],
     "home-theme-4": [4]
   },
+  "x3_themes": [
+    "transfer", "clippings",
+    "library", "qr", "dictionary-pages", "home-cold-covers",
+    "image-navigation", "xtc", "xtc-gray",
+    "reader-status-book", "reader-status-chapter", "reader-status-cjk", "reader-status-hidden",
+    "draw-cursor", "draw-remap",
+    "draw-charge-0", "draw-charge-10", "draw-charge-11", "draw-charge-40", "draw-charge-41", "draw-charge-70", "draw-charge-71", "draw-charge-99", "draw-charge-100", "draw-charge-charging",
+    "draw-title",
+    "reader-popups", "popup-bar-only", "files-open", "library-remove", "image-cover", "percent", "percent-keypad", "draw-overlay", "draw-reader-overlay",
+    "draw-sd-home", "draw-sd-library", "draw-sd-viewer", "draw-sd-keyboard", "draw-sd-caption", "draw-sd-status", "draw-sd-lookup",
+    "draw-sd-library-sleep", "draw-sd-library-charge", "draw-sd-preview", "draw-sd-search"
+  ],
   "settings": {
     "language": "EN",
     "fontFamily": 1,
@@ -6619,6 +6631,1459 @@
           ]
         }
       ]
+    },
+    {
+      "id": "draw-cursor",
+      "fixture": "empty",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "draw-cursor-keyboard-lower",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "cursor-at-end",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:confirm",
+            "press:up:800"
+          ]
+        },
+        {
+          "id": "cursor-at-start",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:left"
+          ]
+        },
+        {
+          "id": "cursor-before-start",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:left"
+          ]
+        },
+        {
+          "id": "cursor-return",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:right"
+          ]
+        },
+        {
+          "id": "cursor-beyond-end",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:right"
+          ]
+        }
+      ],
+      "config_files": {},
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-remap",
+      "fixture": "reader",
+      "rotates": true,
+      "settings": {
+        "dictionaryName": "Oracle",
+        "frontButtonLeft": 3,
+        "frontButtonRight": 2,
+        "frontButtonConfirm": 1,
+        "frontButtonBack": 0,
+        "frontButtonFollowOrientation": 1
+      },
+      "screens": [
+        {
+          "id": "draw-remap-reader-page",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "remapped-reader-menu",
+          "activity": "EpubReaderMenu",
+          "steps": [
+            "press:confirm"
+          ]
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-charge-0",
+      "machines": [
+        "x3"
+      ],
+      "fixture": "empty",
+      "gauge": {
+        "soc": 0
+      },
+      "settings": {
+        "hideBatteryPercentage": 0,
+        "statusBarBattery": 1
+      },
+      "screens": [
+        {
+          "id": "draw-charge-0",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "draw-charge-0-preview",
+          "activity": "StatusBarSettings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:up",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "draw-charge-10",
+      "machines": [
+        "x3"
+      ],
+      "fixture": "empty",
+      "gauge": {
+        "soc": 10
+      },
+      "settings": {
+        "hideBatteryPercentage": 0,
+        "statusBarBattery": 1
+      },
+      "screens": [
+        {
+          "id": "draw-charge-10",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "draw-charge-10-preview",
+          "activity": "StatusBarSettings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:up",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "draw-charge-11",
+      "machines": [
+        "x3"
+      ],
+      "fixture": "empty",
+      "gauge": {
+        "soc": 11
+      },
+      "settings": {
+        "hideBatteryPercentage": 0,
+        "statusBarBattery": 1
+      },
+      "screens": [
+        {
+          "id": "draw-charge-11",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "draw-charge-11-preview",
+          "activity": "StatusBarSettings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:up",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "draw-charge-40",
+      "machines": [
+        "x3"
+      ],
+      "fixture": "empty",
+      "gauge": {
+        "soc": 40
+      },
+      "settings": {
+        "hideBatteryPercentage": 0,
+        "statusBarBattery": 1
+      },
+      "screens": [
+        {
+          "id": "draw-charge-40",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "draw-charge-40-preview",
+          "activity": "StatusBarSettings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:up",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "draw-charge-41",
+      "machines": [
+        "x3"
+      ],
+      "fixture": "empty",
+      "gauge": {
+        "soc": 41
+      },
+      "settings": {
+        "hideBatteryPercentage": 0,
+        "statusBarBattery": 1
+      },
+      "screens": [
+        {
+          "id": "draw-charge-41",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "draw-charge-41-preview",
+          "activity": "StatusBarSettings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:up",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "draw-charge-70",
+      "machines": [
+        "x3"
+      ],
+      "fixture": "empty",
+      "gauge": {
+        "soc": 70
+      },
+      "settings": {
+        "hideBatteryPercentage": 0,
+        "statusBarBattery": 1
+      },
+      "screens": [
+        {
+          "id": "draw-charge-70",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "draw-charge-70-preview",
+          "activity": "StatusBarSettings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:up",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "draw-charge-71",
+      "machines": [
+        "x3"
+      ],
+      "fixture": "empty",
+      "gauge": {
+        "soc": 71
+      },
+      "settings": {
+        "hideBatteryPercentage": 0,
+        "statusBarBattery": 1
+      },
+      "screens": [
+        {
+          "id": "draw-charge-71",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "draw-charge-71-preview",
+          "activity": "StatusBarSettings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:up",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "draw-charge-99",
+      "machines": [
+        "x3"
+      ],
+      "fixture": "empty",
+      "gauge": {
+        "soc": 99
+      },
+      "settings": {
+        "hideBatteryPercentage": 0,
+        "statusBarBattery": 1
+      },
+      "screens": [
+        {
+          "id": "draw-charge-99",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "draw-charge-99-preview",
+          "activity": "StatusBarSettings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:up",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "draw-charge-100",
+      "machines": [
+        "x3"
+      ],
+      "fixture": "empty",
+      "gauge": {
+        "soc": 100
+      },
+      "settings": {
+        "hideBatteryPercentage": 0,
+        "statusBarBattery": 1
+      },
+      "screens": [
+        {
+          "id": "draw-charge-100",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "draw-charge-100-preview",
+          "activity": "StatusBarSettings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:up",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "draw-charge-charging",
+      "fault": "charge-after-wake",
+      "machines": [
+        "x3"
+      ],
+      "fixture": "empty",
+      "gauge": {
+        "soc": 41,
+        "charging": true
+      },
+      "settings": {
+        "hideBatteryPercentage": 0,
+        "statusBarBattery": 1
+      },
+      "screens": [
+        {
+          "id": "draw-charge-charging",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "draw-charge-charging-preview",
+          "activity": "StatusBarSettings",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:up",
+            "press:up",
+            "press:confirm"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "draw-title",
+      "fixture": "files",
+      "settings": {},
+      "screens": [
+        {
+          "id": "draw-title-home-theme-1",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "draw-title-home-theme-1-next",
+          "activity": "Home",
+          "steps": [
+            "press:down"
+          ]
+        }
+      ],
+      "config_files": {
+        "recent.json": {
+          "books": [
+            {
+              "path": "/Oracle.epub",
+              "title": "العربية אבגדה é́ — العربية אבגדה é́ — العربية אבגדה é́ — العربية אבגדה é́ — العربية אבגדה é́ — العربية אבגדה é́ — العربية אבגדה é́ — ",
+              "author": "CrossPoint Test",
+              "coverBmpPath": ""
+            }
+          ]
+        }
+      },
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-overlay",
+      "fixture": "image-siblings",
+      "rotates": false,
+      "settings": {},
+      "screens": [
+        {
+          "id": "draw-overlay-image-first",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:confirm",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "draw-overlay-image-confirmation",
+          "activity": "Confirmation",
+          "steps": [
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "overlay-saved",
+          "activity": "Confirmation",
+          "steps": [
+            "hmp:qom-set /machine/x3-keys power true",
+            "hmp:qom-set /machine/x3-keys down true",
+            "wait:0.7",
+            "hmp:qom-set /machine/x3-keys down false",
+            "hmp:qom-set /machine/x3-keys power false",
+            "wait-log:Screenshot saved to",
+            "wait:6",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "draw-overlay-image-cancelled",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:back"
+          ],
+          "replay_of": "draw-overlay-image-first"
+        },
+        {
+          "id": "draw-overlay-image-confirmation-again",
+          "activity": "Confirmation",
+          "steps": [
+            "press:confirm"
+          ],
+          "replay_of": "draw-overlay-image-confirmation"
+        },
+        {
+          "id": "draw-overlay-image-cancelled-again",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:back"
+          ],
+          "replay_of": "draw-overlay-image-first"
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-reader-overlay",
+      "fixture": "reader",
+      "rotates": true,
+      "settings": {
+        "dictionaryName": "Oracle"
+      },
+      "screens": [
+        {
+          "id": "draw-reader-overlay-reader-orientation-popup",
+          "activity": "EpubReaderMenu",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "reader-overlay-saved",
+          "activity": "EpubReaderMenu",
+          "steps": [
+            "hmp:qom-set /machine/x3-keys power true",
+            "hmp:qom-set /machine/x3-keys down true",
+            "wait:0.7",
+            "hmp:qom-set /machine/x3-keys down false",
+            "hmp:qom-set /machine/x3-keys power false",
+            "wait-log:Screenshot saved to",
+            "wait:6",
+            "wait-quiet:2"
+          ],
+          "replay_of": "draw-reader-overlay-reader-orientation-popup"
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-ota-1-theme2",
+      "fixture": "entry-upd-ota-1",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-ota-1",
+          "activity": "OtaUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-ota-2-theme2",
+      "fixture": "entry-upd-ota-2",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-ota-2",
+          "activity": "OtaUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-ota-3-theme2",
+      "fixture": "entry-upd-ota-3",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-ota-3",
+          "activity": "OtaUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-ota-4-theme2",
+      "fixture": "entry-upd-ota-4",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-ota-4",
+          "activity": "OtaUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-ota-5-theme2",
+      "fixture": "entry-upd-ota-5",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-ota-5",
+          "activity": "OtaUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-ota-6-theme2",
+      "fixture": "entry-upd-ota-6",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-ota-6",
+          "activity": "OtaUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-sd-0-theme2",
+      "fixture": "entry-upd-sd-0",
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-sd-0",
+          "activity": "SdFirmwareUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-sd-1-theme2",
+      "fixture": "entry-upd-sd-1",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-sd-1",
+          "activity": "SdFirmwareUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-sd-2-theme2",
+      "fixture": "entry-upd-sd-2",
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-sd-2",
+          "activity": "SdFirmwareUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-sd-3-theme2",
+      "fixture": "entry-upd-sd-3",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-sd-3",
+          "activity": "SdFirmwareUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-sd-4-theme2",
+      "fixture": "entry-upd-sd-4",
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-sd-4",
+          "activity": "SdFirmwareUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-sd-5-theme2",
+      "fixture": "entry-upd-sd-5",
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-sd-5",
+          "activity": "SdFirmwareUpdate",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-cache-0-theme2",
+      "fixture": "entry-upd-cache-0",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-cache-0",
+          "activity": "ClearCache",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-cache-1-theme2",
+      "fixture": "entry-upd-cache-1",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-cache-1",
+          "activity": "ClearCache",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-cache-2-theme2",
+      "fixture": "entry-upd-cache-2",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-cache-2",
+          "activity": "ClearCache",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-cache-3-theme2",
+      "fixture": "entry-upd-cache-3",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-cache-3",
+          "activity": "ClearCache",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-font-1-theme2",
+      "fixture": "entry-upd-font-1",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-font-1",
+          "activity": "FontDownload",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-font-2-theme2",
+      "fixture": "entry-upd-font-2",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-font-2",
+          "activity": "FontDownload",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-font-3-theme2",
+      "fixture": "entry-upd-font-3",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-font-3",
+          "activity": "FontDownload",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-font-4-theme2",
+      "fixture": "entry-upd-font-4",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-font-4",
+          "activity": "FontDownload",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-font-5-theme2",
+      "fixture": "entry-upd-font-5",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-font-5",
+          "activity": "FontDownload",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "fixture-upd-font-6-theme2",
+      "fixture": "entry-upd-font-6",
+      "awake": true,
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2
+      },
+      "screens": [
+        {
+          "id": "upd-font-6",
+          "activity": "FontDownload",
+          "steps": []
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-sd-home",
+      "fixture": "files+sd-ui-font",
+      "settings": {
+        "uiFontFamilyName": "NotoSans"
+      },
+      "screens": [
+        {
+          "id": "draw-sd-home-draw-title-home-theme-1",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "draw-sd-home-draw-title-home-theme-1-next",
+          "activity": "Home",
+          "steps": [
+            "press:down"
+          ]
+        }
+      ],
+      "config_files": {
+        "recent.json": {
+          "books": [
+            {
+              "path": "/Oracle.epub",
+              "title": "العربية אבגדה é́ — العربية אבגדה é́ — العربية אבגדה é́ — العربية אבגדה é́ — العربية אבגדה é́ — العربية אבגדה é́ — العربية אבגדה é́ — ",
+              "author": "CrossPoint Test",
+              "coverBmpPath": ""
+            }
+          ]
+        }
+      },
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-sd-library",
+      "fixture": "library+sd-ui-font",
+      "rotates": false,
+      "settings": {
+        "uiFontFamilyName": "NotoSans"
+      },
+      "screens": [
+        {
+          "id": "draw-sd-library-library",
+          "activity": "Library",
+          "steps": [
+            "press:down:75",
+            "wait-quiet:1",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "draw-sd-library-library-next-tab",
+          "activity": "Library",
+          "steps": [
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "draw-sd-library-library-row",
+          "activity": "Library",
+          "steps": [
+            "press:down:75"
+          ]
+        },
+        {
+          "id": "draw-sd-library-library-group-collapsed",
+          "activity": "Library",
+          "steps": [
+            "press:confirm:1200"
+          ]
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-sd-viewer",
+      "fixture": "image-siblings+sd-ui-font",
+      "rotates": false,
+      "settings": {
+        "uiFontFamilyName": "NotoSans"
+      },
+      "screens": [
+        {
+          "id": "draw-sd-viewer-image-first",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:confirm",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "draw-sd-viewer-image-confirmation",
+          "activity": "Confirmation",
+          "steps": [
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "draw-sd-viewer-image-cancelled",
+          "activity": "BmpViewer",
+          "steps": [
+            "press:back"
+          ]
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-sd-keyboard",
+      "fixture": "empty+sd-ui-font",
+      "rotates": false,
+      "settings": {
+        "uiFontFamilyName": "NotoSans"
+      },
+      "screens": [
+        {
+          "id": "draw-sd-keyboard-draw-cursor-keyboard-lower",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:up",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "draw-sd-keyboard-cursor-at-end",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:confirm",
+            "press:up:800"
+          ]
+        },
+        {
+          "id": "draw-sd-keyboard-cursor-at-start",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:left"
+          ]
+        },
+        {
+          "id": "draw-sd-keyboard-cursor-before-start",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:left"
+          ]
+        },
+        {
+          "id": "draw-sd-keyboard-cursor-return",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:right"
+          ]
+        },
+        {
+          "id": "draw-sd-keyboard-cursor-beyond-end",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:right"
+          ]
+        }
+      ],
+      "config_files": {},
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-sd-caption",
+      "fixture": "empty+sd-ui-font",
+      "rotates": false,
+      "settings": {
+        "uiFontFamilyName": "NotoSans"
+      },
+      "screens": [
+        {
+          "id": "draw-sd-caption-transfer-mode",
+          "activity": "NetworkModeSelection",
+          "steps": [
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "draw-sd-caption-transfer-wifi",
+          "activity": "WifiSelection",
+          "steps": [
+            "press:confirm",
+            "wait:5"
+          ]
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-sd-status",
+      "fixture": "reader-status-long+sd-ui-font",
+      "rotates": true,
+      "settings": {
+        "statusBarTitle": 0,
+        "statusBarChapterPageCount": 0,
+        "statusBarBookProgressPercentage": 1,
+        "statusBarBattery": 1,
+        "hideBatteryPercentage": 1,
+        "statusBarClock": 2,
+        "clockFormat": 1,
+        "statusBarProgressBar": 0,
+        "statusBarProgressBarThickness": 0,
+        "uiFontFamilyName": "NotoSans"
+      },
+      "screens": [
+        {
+          "id": "draw-sd-status-reader-status-book",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "draw-sd-status-reader-status-book-bookmark",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:confirm"
+          ]
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-sd-lookup",
+      "fixture": "reader-long-definition+sd-ui-font",
+      "rotates": true,
+      "settings": {
+        "dictionaryName": "Oracle",
+        "uiFontFamilyName": "NotoSans"
+      },
+      "screens": [
+        {
+          "id": "draw-sd-lookup-definition-first",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:confirm",
+            "press:confirm",
+            "wait-log:Page render",
+            "press:confirm",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:down",
+            "press:confirm",
+            "press:confirm",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "draw-sd-lookup-definition-next",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:right"
+          ]
+        },
+        {
+          "id": "draw-sd-lookup-definition-last",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:right",
+            "press:right",
+            "press:right"
+          ]
+        },
+        {
+          "id": "draw-sd-lookup-definition-first-again",
+          "activity": "DictionaryDefinition",
+          "steps": [
+            "press:left",
+            "press:left",
+            "press:left",
+            "press:left"
+          ]
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-sd-library-sleep",
+      "fixture": "library+sd-ui-font+overlay",
+      "rotates": false,
+      "settings": {
+        "uiFontFamilyName": "NotoSans",
+        "clockShowInHeader": 1,
+        "clockFormat": 0,
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "draw-sd-library-sleep-list",
+          "activity": "Library",
+          "steps": [
+            "press:down:75",
+            "wait-quiet:1",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "sd-header-asleep",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ],
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-sd-library-charge",
+      "fixture": "library+sd-ui-font",
+      "rotates": false,
+      "settings": {
+        "uiFontFamilyName": "NotoSans",
+        "clockShowInHeader": 1,
+        "clockFormat": 1
+      },
+      "screens": [
+        {
+          "id": "draw-sd-library-charge-list",
+          "activity": "Library",
+          "steps": [
+            "press:down:75",
+            "wait-quiet:1",
+            "press:confirm"
+          ]
+        }
+      ],
+      "machines": [
+        "x3"
+      ],
+      "gauge": {
+        "soc": 41,
+        "charging": true
+      },
+      "fault": "charge-after-wake"
+    },
+    {
+      "id": "draw-sd-preview",
+      "fixture": "empty+sd-ui-font",
+      "rotates": false,
+      "settings": {
+        "uiFontFamilyName": "NotoSans",
+        "statusBarClock": 2,
+        "clockFormat": 1,
+        "statusBarTitle": 0,
+        "statusBarBattery": 0,
+        "statusBarProgressBar": 1,
+        "statusBarProgressBarThickness": 2,
+        "statusBarBookProgressPercentage": 1
+      },
+      "screens": [
+        {
+          "id": "draw-sd-preview-status-bar",
+          "activity": "StatusBarSettings",
+          "steps": [
+            "press:up:75",
+            "press:confirm",
+            "press:down:75",
+            "press:down:75",
+            "press:confirm",
+            "press:up:75",
+            "press:up:75",
+            "press:confirm"
+          ]
+        }
+      ],
+      "input_quiet_ms": 0,
+      "pacing_reason": "ClearCache WARNING never satisfies the emulator CPU-idle heuristic; wait for serial/panel quiet after every button instead.",
+      "machines": [
+        "x3"
+      ]
+    },
+    {
+      "id": "draw-sd-search",
+      "fixture": "entry-opds-browse+sd-ui-font",
+      "screens": [
+        {
+          "id": "draw-sd-search-opds-fixture-browse",
+          "activity": "OpdsBookBrowser",
+          "steps": [
+            "expect-log:Entering activity: OpdsBookBrowser",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "draw-sd-search-opds-search",
+          "activity": "KeyboardEntry",
+          "steps": [
+            "press:left",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "draw-sd-search-opds-search-cancel",
+          "activity": "OpdsBookBrowser",
+          "steps": [
+            "press:back",
+            "wait-quiet:2"
+          ]
+        }
+      ],
+      "machines": [
+        "x3"
+      ],
+      "settings": {
+        "uiFontFamilyName": "NotoSans"
+      }
     }
   ]
 }

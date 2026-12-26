@@ -30,6 +30,12 @@ for folder, theme_type in (("lyra", "LyraTheme"), ("roundedraff", "RoundedRaffTh
     for signature in signatures:
         body = definition(source, signature).replace(theme_type + "::draw", theme_type + "Draw")
         theme_footers.append(body.replace(") const {", ") {"))
+# Overload just the frozen captions for a renderer that records the actual cuts.
+captions = [body.replace("const GfxRenderer& renderer", "const CaptionRenderer& renderer")
+            for body in parts + theme_footers if body.startswith((
+                "void drawHelpText(", "void drawSubHeader(", "void LyraThemeDrawSubHeader("))]
+assert len(captions) == 3
+output.with_name("caption_methods.inc").write_text("\n\n".join(captions) + "\n")
 output.with_name("theme_footers.inc").write_text("\n\n".join(theme_footers) + "\n")
 output.write_text("\n\n".join(parts) + "\n")
 # Preserve the production presentation type and methods; the host supplies its board theme and sensors.

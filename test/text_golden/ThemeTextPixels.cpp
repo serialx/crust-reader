@@ -25,6 +25,7 @@ void textGoldenScaled(int, uint32_t, int, int, EpdFontFamily::Style) {}
 
 constexpr int cornerRadius = 6, hPaddingInSelection = 8, kBottomRadius = 15, kGuideFontId = SMALL_FONT_ID;
 #include "theme_footers.inc"
+#include "CaptionPixels.inc"
 
 static bool measureWrappedHeader = false;
 void testWrappedHeader(const fui::DrawTarget& target) {
@@ -146,6 +147,7 @@ extern "C" void* heap_caps_aligned_alloc(size_t, size_t, uint32_t);
 int profileFontPixels(const char* profile, const char* backend, const char* path);
 
 int main(int argc, char** argv) {
+  if (argc == 3 && !strcmp(argv[1], "captions")) return captionPixels(argv[2]);
   if (argc == 4) return profileFontPixels(argv[1], argv[2], argv[3]);
   if (argc == 2) {
     if (!strcmp(argv[1], "wrapped-header")) {

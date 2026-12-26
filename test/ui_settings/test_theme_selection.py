@@ -17,7 +17,7 @@ HEADERS = ("BaseTheme.h", "lyra/LyraTheme.h", "lyra/Lyra3CoversTheme.h",
            "roundedraff/RoundedRaffTheme.h")
 
 
-def trace(source):
+def trace(source, metrics=False):
     theme = source("components/UITheme.cpp")
     with TemporaryDirectory() as temp:
         work = Path(temp)
@@ -48,6 +48,19 @@ def trace(source):
             if stub and not re.search(r"(?:void|Rect) " + stub[2] + r"\(", headers[stub[1]]):
                 continue
             lines.append(line)
+        if metrics:
+            fields = definition(headers["BaseTheme"], "struct ThemeMetrics {")
+            members = re.findall(r"^  (int|bool|float) (\w+)", fields, re.M)
+            lines = lines[:lines.index("int main() {")]
+            lines.append((HERE / "ThemeFacts.cpp").read_text())
+            # The structured binding fails to compile if the parser misses a field.
+            names = ", ".join(name for _, name in members)
+            observations = []
+            observations.append(f"  const auto& [{names}] = ui.getMetrics();")
+            for kind, name in members:
+                fmt = "%a" if kind == "float" else "%d"
+                observations.append(f'  std::printf("{name} {fmt}\\n", {name});')
+            (work / "fields.inc").write_text("\n".join(observations))
         (work / "selection.cpp").write_text("\n".join(lines))
         oracle = work / "oracle"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++20", "-I", work,
@@ -55,7 +68,26 @@ def trace(source):
         return subprocess.check_output([oracle], timeout=10)
 
 
+def facts(source):
+    rows = trace(source, metrics=True).decode().splitlines()
+    result = {}
+    for row in rows:
+        key, value = row.split()
+        result.setdefault(key, []).append(value)
+    return "".join(f"{key} {' '.join(values)}\n" for key, values in result.items())
+
+
+def check_facts(source):
+    expected = (HERE / "theme-facts.golden").read_text()
+    actual = facts(source)
+    if actual != expected:
+        import difflib
+        raise ValueError("Theme facts changed\n" + "".join(difflib.unified_diff(
+            expected.splitlines(True), actual.splitlines(True))))
+
+
 def main():
+    check_facts(parent)
     expected = trace(parent)
     rows = [tuple(map(int, line.split()[:5])) for line in expected.splitlines()]
     order = [(before, choice, hot, denied, psram) for psram, before, choice, hot, denied in
@@ -69,7 +101,22 @@ def main():
     writer = ROOT / "src/components/UITheme.cpp"
     if writer.exists() and "void UITheme::setTheme(" in writer.read_text() and all(
             (ROOT / "src/components/themes" / name).exists() for name in HEADERS):
-        actual = trace(lambda path: (ROOT / "src" / path).read_text())
+        def current(path):
+            return (ROOT / "src" / path).read_text()
+
+        check_facts(current)
+
+        def fault(path):
+            return current(path).replace(".batteryWidth = 15,", ".batteryWidth = 14,")
+
+        try:
+            check_facts(fault)
+        except ValueError as error:
+            assert "-batteryWidth " in str(error)
+        else:
+            raise AssertionError("missed planted battery width change")
+
+        actual = trace(current)
         assert actual == expected, "native theme selection or row order differs from parent"
 
 

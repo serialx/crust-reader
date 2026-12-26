@@ -4,7 +4,7 @@ import unittest
 
 from capture import HERE
 from contracts import declared_cases
-from themes import declared, instrument, observe, run_key
+from themes import declared, initial, instrument, observe, run_key
 
 
 class ThemeTests(unittest.TestCase):
@@ -25,6 +25,43 @@ class ThemeTests(unittest.TestCase):
                     values = {g['theme'] for g in declared(self.suite)
                               if g['id'] in groups and 'theme' in g and run_key(g) in ran}
                     self.assertEqual(values, set(range(4 if family == 'Settings' else 5)), (family, m, d))
+
+    def test_x3_drawing_matrix(self):
+        coverage = json.loads((HERE / 'coverage.json').read_text())['theme_coverage']
+        groups = {g for family in coverage['x3_themes'].values() for g in family}
+        self.assertCountEqual(self.suite['x3_themes'], groups)
+        cases = declared_cases(self.suite)
+        for name in groups:
+            spec = next(g for g in self.suite['groups'] if g['id'] == name)
+            expected = {(o, d, t) for o in range(4 if spec.get('rotates') else 1)
+                        for d in (0, 1) for t in range(4)}
+            found = []
+            for group, machine, orientation, dark in cases.values():
+                if group['id'] != name:
+                    continue
+                if machine == 'x3':
+                    found.append((orientation, dark, initial(group)))
+                else:
+                    self.assertNotIn('theme', group)
+            self.assertCountEqual(found, expected, name)
+
+    def test_card_font_must_load(self):
+        from capture import check_ui_font
+        found = [{'line': '[SDREG] Found family: NotoSans (3 sizes)'}]
+        check_ui_font(found, 'NotoSans')
+        with self.assertRaisesRegex(ValueError, 'unavailable'):
+            check_ui_font(found, 'Other')
+        with self.assertRaisesRegex(ValueError, 'unavailable'):
+            check_ui_font(found + [{'line': "UI font 'NotoSans' missing or failed to load"}], 'NotoSans')
+
+    def test_updates_have_three_cover_counterparts(self):
+        groups = {g['id']: g for g in self.suite['groups']}
+        for name, g in groups.items():
+            if name.startswith('fixture-upd-') and name.endswith('-theme1'):
+                counterpart = groups[name[:-1] + '2']
+                self.assertEqual(counterpart, dict(g, id=name[:-1] + '2', machines=['x3'],
+                                                  settings=dict(g['settings'], uiTheme=2)))
+                self.assertEqual(initial(counterpart), 2)
 
     def test_every_group_can_be_selected(self):
         cases = declared_cases(self.suite, {'themes': list(range(5))})

@@ -29,7 +29,7 @@ class SelectionTests(unittest.TestCase):
         self.guards = json.loads((plan.HERE / 'guards.json').read_text())
 
     def test_fixed_actions_and_inventory(self):
-        self.assertEqual(len(self.guards), 40 + len(plan.plugin_service.CASES) + len(plan.sync_lane.CASES))
+        self.assertEqual(len(self.guards), 53 + len(plan.plugin_service.CASES) + len(plan.sync_lane.CASES))
         service = {f'service/x3-o0-d0-{case}': desc for case, desc in plan.plugin_service.CASES.items()}
         self.assertEqual({n: self.guards.get(n) for n in self.index['service/']}, service)
         self.assertTrue(all(plan.runner(n) == 'plugin_service.py' for n in service))
@@ -39,9 +39,12 @@ class SelectionTests(unittest.TestCase):
             self.assertIn(name, self.guards)
             self.assertEqual(plan.runner(name), 'sync_lane.py')
         self.assertTrue(self.guards.keys() <= self.all)
-        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 90 + 1 + 4 + 4 + 4 + 32 + 4 + 4 + 20 + 8 + 2 + 2 - REPEATS)
+        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 90 + 1 + 4 + 4 + 4 + 32 + 4 + 4 + 20 + 8 + 2 + 2 - REPEATS + 648)
         for family, count in [('launch/', 150), ('complete/', 4), ('update/', 312), ('sleep/', 152), ('wake/', 216)]:
             self.assertEqual(len(self.index[family]), count)
+        self.assertIn('x3-o0-d0-fixture-upd-ota-2-theme2', self.all)
+        self.assertNotIn('x4-o0-d0-fixture-upd-ota-2-theme2', self.all)
+        self.assertFalse(any(n.endswith('-theme2') for n in self.index['update/']))
         for orientation in range(4):
             self.assertTrue(any(f'-o{orientation}-' in n for n in self.guards))
         for theme in (0, 2, 3, 4):

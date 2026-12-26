@@ -14,7 +14,11 @@ general display controls reader-settings reader-text library-settings bluetooth 
 fixture-settings-home-button theme-picker home-theme-0 home-theme-1 home-theme-2 home-theme-3
 home-theme-4 fixture-opds-browse fixture-frontlight-mono fixture-frontlight-warm""".split()
 # Their plain case can stand for a theme case, so it carries the same theme probes.
-OBSERVED = {*EXPANDED, 'broken-book', 'reader', 'sleep-overlay-image'}
+OBSERVED = {*EXPANDED, 'broken-book', 'reader', 'sleep-overlay-image',
+            'transfer', 'clippings', 'library', 'qr', 'dictionary-pages', 'home-cold-covers',
+            'image-navigation', 'xtc', 'xtc-gray', 'reader-status-book', 'reader-status-chapter',
+            'reader-status-cjk', 'reader-status-hidden', 'reader-popups', 'popup-bar-only',
+            'files-open', 'library-remove', 'image-cover', 'percent', 'percent-keypad'}
 # With Grid (4) injected, these send the same bytes and write the same files as with
 # Lyra on a C3. Every reader of the raw value treats both alike there. The other
 # families show or save the value. test_theme_repeats.py checks the readers.
@@ -63,6 +67,12 @@ def declared(suite, themes=None):
             continue
         if themes is None:
             yield group
+            if name in suite.get('x3_themes', ()):
+                # The plain case already exercises its installed style on both boards.
+                for value in range(4):
+                    if value != initial(group):
+                        yield dict(group, machines=['x3'], theme=value,
+                                   settings={**group.get('settings', {}), 'uiTheme': value})
         for value in sample.get(name, []) if themes is None else themes:
             if name == 'theme-picker' and value == 4:
                 continue  # Four entries on C3.
@@ -72,7 +82,8 @@ def declared(suite, themes=None):
 def initial(group):
     if 'theme' in group:
         return group['theme']
-    if group['id'] in OBSERVED:
+    update = group['id'].startswith('fixture-upd-') and group['id'].endswith('-theme2')
+    if update or group['id'] in OBSERVED or group['id'].startswith('draw-'):
         value = group.get('settings', {}).get('uiTheme', DEFAULT)
         return DEFAULT if value == 4 else value  # The C3 enum loader rejects 4.
     return None
@@ -134,7 +145,7 @@ def observe(rows, probe, group, screens, console):
         if spec.get('next_theme'):
             stored = (stored + 1) % 4
         # Join Network restarts the C3. The one-time RAM injection is gone on reload.
-        if sid == 'transfer-wifi' and stored == 4:
+        if sid in ('transfer-wifi', 'draw-sd-caption-transfer-wifi') and stored == 4:
             stored = 1
         expected = 1 if stored == 4 else stored
         if (raw, kind) != (stored, expected):

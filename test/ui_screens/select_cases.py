@@ -76,7 +76,10 @@ def supplements(groups):
     for family, names in FAMILIES.items():
         actions = names.split()
         if family == 'update':
-            actions += [g for g in groups if g.startswith('fixture-upd-')]
+            # The integration kit stages 0, 1 and 3 on both machines.
+            # The three-cover fixtures run in capture.py on X3 only.
+            actions += [g for g in groups if g.startswith('fixture-upd-')
+                        and g.endswith(('-theme0', '-theme1', '-theme3'))]
         for action in actions:
             for board in ('x3', 'x4'):
                 if action == 'back-clock' and board == 'x4':

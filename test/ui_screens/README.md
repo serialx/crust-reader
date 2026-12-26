@@ -522,7 +522,8 @@ The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts. The first set, for step 39,
 had 501 of 1,893 cases and 22 % of the recorded time. The set for step 46 comes
 from a new recording and has 578 of 1,749 cases and 21 %. The six `indic-*`
-groups, `image-large` and `image-cover-jpeg` were recorded later on the same image. No case is `unmeasured`.
+groups, `image-large` and `image-cover-jpeg` were recorded later on the same image. The X3 drawing cases added after this recording are
+`unmeasured` in the step 46 set. Every added case runs until the next derivation.
 
 **What is weaker.** The set repeats code, not states. A fault that needs a rare
 combination of theme, orientation, polarity and data, and no other code block,
@@ -731,7 +732,7 @@ wire, ordered file effects and paired heap where required.
 The `reader-sync` group uses the same synthetic KOReader account as
 `koreader-auth` to expose the Sync menu entry and reach the offline Wi-Fi gate.
 The full matrix requires the activity-entry environment above; the
-refresh-only build lacks the entry hooks for the 116 `fixture-*` groups.
+refresh-only build lacks the entry hooks for the 138 `fixture-*` groups.
 Set `CAPTURE_DIR` to a directory outside the repository. The two capture
 subdirectories must be fresh:
 
@@ -867,9 +868,36 @@ deadline floors to whole milliseconds.
 
 ### Theme checks
 
-The default run adds 58 cases across the families in
+The default run adds 586 cases across the families in
 [coverage.json](coverage.json), without [repeats](#theme-cases-that-repeat-another-case).
-With both machines it adds 116.
+With both machines it adds 644.
+The `x3_themes` list in screens.json adds the three remaining installed
+styles to each named X3 group. The plain case checks its stored and installed
+theme too. These additions leave the X4 sample alone.
+The `draw-charge-*` cases set the emulated X3 BQ27220 state of charge.
+They check Home and the status preview because an untitled RoundedRaff
+Home omits its battery. For the charging case GDB clears only the USB
+argument of `xp_hal_wake_reason` at cold boot to avoid USB sleep.
+The gauge keeps positive current for all drawing samples.
+`draw-remap` exchanges the two horizontal keys and follows orientation.
+`draw-cursor` moves before and after a single character and tries both
+bounds. `draw-title` stages a long mixed-direction recent title.
+
+`draw-overlay` uses Power and Down together in a viewer confirmation.
+It checks the saved BMP against the open confirmation and both cancels.
+On fd624d61d the normal viewer loses gray levels under the confirmation
+during feedback. Keep the resulting shot separate from the original.
+The viewer stays in portrait. `draw-reader-overlay` saves a nested reader
+popup in each orientation and requires exact restoration. Both check the
+fast and half requests, four physical refreshes on X3 and the file digest.
+The file has logical polarity even when the panel is inverted.
+
+`draw-sd-*` stages the public `test/text_golden/fonts/NotoSans_14.cpfont.gz`
+under the three UI size names. It checks discovery and rejects a failed
+bind on Home, Library, viewer, keyboard, Transfer, reader status and lookup.
+The SD variants also cover the offline OPDS search icon, clock preview,
+Library on charge and a Library sleep overlay without live controls.
+
 The extra cases use the same public fixtures,
 steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,

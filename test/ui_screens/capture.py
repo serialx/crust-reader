@@ -25,6 +25,19 @@ PANELS = {
 }
 
 
+def gauge_args(gauge):
+    """Drive the X3 BQ27220 before the first header samples it."""
+    if gauge is None:
+        return []
+    soc = gauge['soc']
+    if type(soc) is not int or not 0 <= soc <= 100:
+        raise ValueError('Invalid X3 charge level')
+    args = ['--qemu-arg=-global', f'--qemu-arg=bq27220.soc={soc}']
+    if gauge.get('charging'):
+        args.extend(['--qemu-arg=-global', '--qemu-arg=bq27220.current-ma=80'])
+    return args
+
+
 def pacing(boot, input_quiet_ms):
     """The CLI's recorded pacing. Boot is photographed before the panel goes idle."""
     return {'input_quiet_ms': input_quiet_ms, 'key_hold_ms': 150,
@@ -205,10 +218,18 @@ def refresh_rows(console):
     return rows
 
 
+def check_ui_font(console, family):
+    text = '\n'.join(r['line'] for r in console)
+    if f'Found family: {family} (' not in text or f"UI font '{family}' missing or failed to load" in text:
+        raise ValueError(f'SD UI font unavailable: {family}')
+
+
 def summarize(run, group, machine, probe=None):
     rows = records(run / 'run.jsonl')
     console = records(run / 'console.jsonl')
     refresh_console = refresh_rows(console)
+    if group['id'].startswith('draw-sd-'):
+        check_ui_font(console, group['settings']['uiFontFamilyName'])
     if group['id'] == 'bookmarks':
         check_bookmark_save(console)
     by_name = {r['name']: r for r in rows if r.get('step') in ('mark', 'shot')}
@@ -300,6 +321,22 @@ def summarize(run, group, machine, probe=None):
     return result
 
 
+def check_overlay(case, cli, orientation, dark, screens):
+    """The BMP contains the open dialog before the feedback border."""
+    from presentation_faults import saved
+    from screenshot_rows import same_picture
+
+    files = saved(case, cli, [r['line'] for r in records(case / 'run/console.jsonl')])
+    index = next(i for i, screen in enumerate(screens) if screen['id'].endswith('overlay-saved'))
+    before, feedback = screens[index - 1:index + 1]
+    if len(files) != 1 or feedback['refresh_requests'] != ['fast', 'half'] or feedback['panel_refreshes'] != 4:
+        raise ValueError('Expected one screenshot and fast + half feedback with four panel refreshes')
+    bmp, = case.glob('screenshot-*.bmp')
+    if not same_picture(bmp, case.parent / before['image'], orientation, dark):
+        raise ValueError('Screenshot differs from the open dialog')
+    feedback['screenshot_sha256'] = files[0]
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--build', type=Path, required=True)
@@ -383,6 +420,7 @@ def main():
                                str(input_quiet),
                                '--timeout', '90', '--out', str(case / 'run'),
                                '--script', str(script), '--qemu-arg=-trace', '--qemu-arg=uc8279_refresh']
+                        cmd.extend(gauge_args(group.get('gauge')))
                         if 'panel' in group:
                             board, extra = PANELS[group['panel']]
                             if machine != board:
@@ -415,6 +453,8 @@ def main():
                         if watch and group.get('awake'):
                             check_awake(records(case / 'run/console.jsonl'), name)
                         entry['screens'] = summarize(case / 'run', group, machine, entry.get('theme_probe'))
+                        if group['id'] in ('draw-overlay', 'draw-reader-overlay'):
+                            check_overlay(case, identity['cli'], orientation, dark, entry['screens'])
                         entry['input_idle_timeouts'] = [r for r in records(case / 'run/run.jsonl')
                                                         if r.get('input_quiet_reached') is False]
                         entry['input_sha256'] = {str(path.relative_to(case)): sha(path)

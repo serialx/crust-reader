@@ -11,6 +11,7 @@ use alloc::{borrow::Cow, vec::Vec};
 use core::{
     ffi::{c_char, c_void, CStr},
     mem::MaybeUninit,
+    sync::atomic::{AtomicU32, Ordering},
 };
 use xp_core::json::reader::{Error, Kind};
 
@@ -243,9 +244,7 @@ pub extern "C" fn xp_plugin_event_name(e: u32) -> *const c_char {
 pub extern "C" fn xp_plugin_event_mask(e: u32) -> u8 {
     1u8.checked_shl(e).unwrap_or(0)
 }
-/// # Safety
-/// reserved points to a writable capacity value.
-unsafe extern "C" fn receive(size: usize, len: usize, max: usize, reserved: *mut usize) -> bool {
+extern "C" fn receive(size: usize, len: usize, max: usize, reserved: &mut usize) -> bool {
     if size > max || len > max - size {
         return false;
     }
@@ -265,7 +264,7 @@ pub struct Response {
 
 type SendRequest = unsafe extern "C" fn(
     *mut c_void,
-    unsafe extern "C" fn(usize, usize, usize, *mut usize) -> bool,
+    extern "C" fn(usize, usize, usize, &mut usize) -> bool,
     *mut Response,
 ) -> bool;
 
@@ -283,6 +282,39 @@ pub unsafe extern "C" fn xp_plugin_exchange(
     path: Span,
     token: *mut View,
 ) -> i32 {
+    // SAFETY: the caller lends the SDK callbacks and context through close.
+    let Ok(response) = exchange(leaves, ctx, send, close, None) else {
+        return -1;
+    };
+    let status = response.status;
+    if token.is_null() {
+        return status;
+    }
+    if !(200..300).contains(&status) {
+        return -1;
+    }
+    let Ok(doc) = Value::parse(response.body.bytes(), xp_core::json::reader::MAX_DEPTH) else {
+        return -1;
+    };
+    token.write(View::new(resolve(doc, path.bytes())));
+    status
+}
+
+enum ExchangeError {
+    Failed,
+    Memory,
+}
+
+/// # Safety
+/// The SDK callbacks borrow ctx and the radio for the synchronous send.
+/// The response bytes must remain live through the caller's token read.
+unsafe fn exchange(
+    leaves: &crate::http_transfer::Leaves,
+    ctx: *mut c_void,
+    send: SendRequest,
+    close: unsafe extern "C" fn(*mut c_void, *const Response),
+    capture: Option<&mut Vec<u8>>,
+) -> Result<Response, ExchangeError> {
     use crate::http_transfer::{
         xp_wifi_guard_enter_retire_n7_s1_s2_w3b as enter,
         xp_wifi_guard_exit_retire_n7_s1_s2_w3b as exit,
@@ -297,31 +329,30 @@ pub unsafe extern "C" fn xp_plugin_exchange(
     let sent = send(ctx, receive, &mut response);
     // Complete error bodies carry OAuth polling state. Only a failed send
     // owns a partial destination that needs removing before client teardown.
-    let ok = sent && !response.failed && response.status >= 0 && response.complete;
+    let complete = sent && !response.failed && response.status >= 0 && response.complete;
+    let mut result = Err(ExchangeError::Failed);
+    if complete {
+        result = Ok(());
+        if let Some(out) = capture {
+            let bytes = response.body.bytes();
+            if out.try_reserve_exact(bytes.len()).is_err() {
+                response.failed = true;
+                result = Err(ExchangeError::Memory);
+            } else {
+                out.extend_from_slice(bytes);
+            }
+        }
+    }
     close(
         ctx,
-        if sent && !ok {
+        if sent && result.is_err() {
             &response
         } else {
             core::ptr::null()
         },
     );
     exit(previous, leaves.radio, leaves.diagnostics);
-    if !ok {
-        return -1;
-    }
-    let status = response.status;
-    if token.is_null() {
-        return status;
-    }
-    if !(200..300).contains(&status) {
-        return -1;
-    }
-    let Ok(doc) = Value::parse(response.body.bytes(), xp_core::json::reader::MAX_DEPTH) else {
-        return -1;
-    };
-    token.write(View::new(resolve(doc, path.bytes())));
-    status
+    result.map(|()| response)
 }
 
 #[repr(C)]
@@ -683,65 +714,73 @@ pub struct Locations {
     root: unsafe extern "C" fn(*mut c_void, usize) -> bool,
     next: unsafe extern "C" fn(*mut c_void) -> bool,
     directory: unsafe extern "C" fn(*mut c_void) -> bool,
-    name: unsafe extern "C" fn(*mut c_void) -> Span,
-    seen: Option<unsafe extern "C" fn(*mut c_void) -> bool>,
-    claim: unsafe extern "C" fn(*mut c_void),
-    path: unsafe extern "C" fn(*mut c_void, usize),
+    name: unsafe extern "C" fn(*mut c_void, *mut c_char, usize) -> usize,
     marker: unsafe extern "C" fn(*mut c_void, *const c_char) -> bool,
-    append: unsafe extern "C" fn(*mut c_void, bool, bool, bool),
+    append: unsafe extern "C" fn(*mut c_void, Span, Span, bool, bool, bool),
 }
 /// # Safety
 /// The callbacks own the current directory iterator and output containers.
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_scan(ops: *const Locations, existence: bool) -> bool {
     let s = &*ops;
-    // A native scan lends one filename at a time. Claim each name before
-    // probing markers, including folders that contain no plugin files.
+    // One path holds the longest root, slash, getName buffer and marker.
+    const NAME: usize = 128;
+    let mut path = [0u8; ROOTS[0].to_bytes().len() + 1 + NAME + b"/manifest.json".len()];
     let mut seen = Names::default();
-    if !existence && s.seen.is_none() && seen.0.try_reserve_exact(8).is_err() {
+    if !existence && seen.0.try_reserve_exact(8).is_err() {
         return false;
     }
-    for root in 0..xp_plugin_roots.0.len() {
-        if !(s.root)(s.ctx, root) {
+    for (index, root) in ROOTS.iter().enumerate() {
+        if !(s.root)(s.ctx, index) {
             continue;
         }
+        let root = root.to_bytes();
+        path[..root.len()].copy_from_slice(root);
+        path[root.len()] = b'/';
+        let start = root.len() + 1;
         while (s.next)(s.ctx) {
             if !(s.directory)(s.ctx) {
                 continue;
             }
-            let name = (s.name)(s.ctx).bytes();
-            if name.is_empty() || name[0] == b'.' {
+            let len = (s.name)(s.ctx, path[start..].as_mut_ptr().cast(), NAME);
+            if len == 0 || len >= NAME || path[start] == b'.' {
                 continue;
             }
+            let end = start + len;
+            // Even a folder without markers shadows later roots.
             if !existence {
-                if let Some(known) = s.seen {
-                    if known(s.ctx) {
-                        continue;
-                    }
-                } else {
-                    match seen.claim(name) {
-                        Ok(true) => (),
-                        Ok(false) => continue,
-                        Err(_) => return false,
-                    }
+                match seen.claim(&path[start..end]) {
+                    Ok(true) => (),
+                    Ok(false) => continue,
+                    Err(_) => return false,
                 }
-                (s.claim)(s.ctx);
             }
-            (s.path)(s.ctx, root);
-            let js = (s.marker)(s.ctx, c"/plugin.js".as_ptr());
+            let mut marker = |tail: &CStr| {
+                let tail = tail.to_bytes_with_nul();
+                path[end..end + tail.len()].copy_from_slice(tail);
+                (s.marker)(s.ctx, path.as_ptr().cast())
+            };
+            let js = marker(c"/plugin.js");
             if existence && js {
                 return true;
             }
-            let device = (s.marker)(s.ctx, c"/device.json".as_ptr());
+            let device = marker(c"/device.json");
             if existence && device {
                 return true;
             }
-            let manifest = (s.marker)(s.ctx, c"/manifest.json".as_ptr());
+            let manifest = marker(c"/manifest.json");
             if existence && manifest {
                 return true;
             }
             if js || device || manifest {
-                (s.append)(s.ctx, js, device, manifest);
+                (s.append)(
+                    s.ctx,
+                    Span::new(&path[start..end]),
+                    Span::new(&path[..end]),
+                    js,
+                    device,
+                    manifest,
+                );
             }
         }
     }
@@ -907,7 +946,7 @@ pub struct Var {
 }
 #[repr(C)]
 pub struct Sequence {
-    sequence: u32,
+    sequence: AtomicU32,
 }
 #[repr(C)]
 pub struct Emit {
@@ -1011,7 +1050,7 @@ unsafe fn metadata_mask(table: &[Subscriber; MAX_EVENT_PLUGINS], event: usize, b
 }
 
 /// # Safety
-/// Table has eight entries, sequence is exclusively writable, vars has count entries.
+/// Table has eight entries, sequence is null or exclusively writable, vars has count entries.
 /// Text callbacks copy values; the boolean marks static envelope keys.
 #[no_mangle]
 pub unsafe extern "C" fn xp_plugin_emit(
@@ -1026,9 +1065,15 @@ pub unsafe extern "C" fn xp_plugin_emit(
         return;
     }
     let s = &*ops;
-    let seq = &mut *sequence;
+    // Event emission is serialized on the loop task. No other data is
+    // published by this counter. Explicit codec owners can supply their own.
+    static DEVICE: Sequence = Sequence {
+        sequence: AtomicU32::new(0),
+    };
     let nonce = (s.random)(s.ctx);
-    seq.sequence = seq.sequence.wrapping_add(1);
+    let counter = &sequence.as_ref().unwrap_or(&DEVICE).sequence;
+    let mut n = counter.load(Ordering::Relaxed).wrapping_add(1);
+    counter.store(n, Ordering::Relaxed);
     let mut id = [0u8; 24];
     const HEX: &[u8; 16] = b"0123456789abcdef";
     for (i, b) in id[..8].iter_mut().enumerate() {
@@ -1036,7 +1081,6 @@ pub unsafe extern "C" fn xp_plugin_emit(
     }
     id[8] = b'-';
     let mut digits = [0u8; 10];
-    let mut n = seq.sequence;
     let mut used = 0;
     loop {
         digits[used] = b'0' + (n % 10) as u8;

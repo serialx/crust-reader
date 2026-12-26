@@ -227,11 +227,11 @@ XpPluginSequence* eventCodec(XpPluginEventStorage* storage, XpPluginEmitOps* ops
     reinterpret_cast<Context*>(storage)->~Context();
     return nullptr;
   }
-  static XpPluginSequence sequence{};
+  // A null sequence selects the shared Rust counter for reader and catalog events.
   auto& context = *new (storage) Context;
   *ops = emitCallbacks;
   ops->ctx = &context;
-  return &sequence;
+  return nullptr;
 }
 
 void emit(const Event e, const Var* vars, const size_t varCount) {

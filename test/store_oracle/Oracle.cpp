@@ -68,16 +68,28 @@ void xp_settings_plugins_begin(void* scratch, const char* const*, XpPluginLocati
   ops->ctx = ::new (scratch) bool(false);
   ops->root = [](void*, size_t i) {
     card::Pause pause;
-    return !i && card::files.contains("/plugins/fixture/plugin.js");
+    return i == 1 && card::files.contains("/plugins/fixture/plugin.js");
   };
   ops->next = [](void* p) { return !std::exchange(*static_cast<bool*>(p), true); };
   ops->directory = [](void*) { return true; };
+#ifdef STORE_LIVE
+  ops->name = [](void*, char* name, size_t) -> size_t {
+    std::copy_n("fixture", 8, name);
+    return 7;
+  };
+  ops->marker = [](void*, const char* path) {
+    card::Pause pause;
+    return Storage.exists(path);
+  };
+  ops->append = [](void*, XpPluginSpan, XpPluginSpan, bool, bool, bool) {};
+#else
   ops->name = [](void*) { return XpPluginSpan{reinterpret_cast<const uint8_t*>("fixture"), 7}; };
   ops->path = [](void*, size_t) {};
   ops->marker = [](void*, const char* tail) {
     card::Pause pause;
     return Storage.exists((std::string("/plugins/fixture") + tail).c_str());
   };
+#endif
 }
 void xp_settings_plugins_end(void*) {}
 

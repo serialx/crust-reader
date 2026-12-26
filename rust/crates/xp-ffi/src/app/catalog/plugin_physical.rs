@@ -4,23 +4,13 @@
 use crate::{
     app::epub::events::{Append, Codec},
     hal::storage::ReadServices,
-    plugin::{drain::catalog::device::Transport, Span, Subscriber},
+    plugin::{Span, Subscriber},
 };
 use core::ffi::{c_char, c_void};
 
-/// XpPluginRequestStorage.
-pub(in crate::app) const REQUEST_WORDS: usize = 188;
-#[repr(C, align(8))]
-pub(in crate::app) struct RequestStorage(pub [usize; REQUEST_WORDS]);
 /// XpPluginReadmeStorage.
 #[repr(C, align(8))]
 pub(in crate::app) struct ReadmeStorage(pub [usize; 40]);
-#[repr(C)]
-pub(in crate::app) struct Header {
-    pub key: Span,
-    pub value: Span,
-}
-
 #[repr(C)]
 pub(in crate::app) struct Physical {
     pub exists: unsafe extern "C" fn(*const c_char) -> bool,
@@ -46,19 +36,6 @@ pub(in crate::app) struct Physical {
     pub subscribers: unsafe extern "C" fn() -> *const Subscriber,
     pub session: unsafe extern "C" fn(bool) -> *mut c_void,
     pub close_session: unsafe extern "C" fn(*mut c_void),
-    pub request: unsafe extern "C" fn(
-        *mut RequestStorage,
-        *mut c_void,
-        Span,
-        Span,
-        Span,
-        *const Header,
-        usize,
-        usize,
-        *const c_char,
-        *mut Transport,
-    ) -> bool,
-    pub release: unsafe extern "C" fn(*mut RequestStorage),
     pub readme:
         unsafe extern "C" fn(*mut ReadmeStorage, *const c_char, Span) -> *const ReadServices,
     pub readme_done: unsafe extern "C" fn(*mut ReadmeStorage, u32) -> *mut c_void,

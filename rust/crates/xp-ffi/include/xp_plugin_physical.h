@@ -8,23 +8,12 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-// Caller storage for one catalog request: the native request strings and
-// the pluginhttp exchange that borrows them.
-#define XP_PLUGIN_REQUEST_WORDS 188
 #define XP_PLUGIN_README_WORDS 40
-typedef union {
-  uint64_t alignment;
-  unsigned char bytes[XP_PLUGIN_REQUEST_WORDS * sizeof(void*)];
-} XpPluginRequestStorage;
 // Caller storage for a README handed to the definition viewer.
 typedef union {
   uint64_t alignment;
   unsigned char bytes[XP_PLUGIN_README_WORDS * sizeof(void*)];
 } XpPluginReadmeStorage;
-typedef struct {
-  XpPluginSpan key;
-  XpPluginSpan value;
-} XpPluginHeader;
 // Named native storage and radio leaves for the Rust plugin catalog and
 // Plugin Hub owners (app/catalog/plugins). Each leaf is one HalStorage or
 // WiFi call with the same arguments as the native activities used. Paths
@@ -70,12 +59,6 @@ typedef struct {
   // A SecureHttpClient session; setReuse(true) when reuse is set. Null on OOM.
   void* (*session)(bool reuse);
   void (*close_session)(void* session);
-  // pluginhttp::prepareRequest with copies of the request in storage. A
-  // null dest collects the body in DRAM. False when the request is refused.
-  bool (*request)(XpPluginRequestStorage* storage, void* session, XpPluginSpan url, XpPluginSpan method,
-                  XpPluginSpan body, const XpPluginHeader* headers, size_t count, size_t limit, const char* dest,
-                  XpPluginTransport* transport);
-  void (*release)(XpPluginRequestStorage* storage);
   // HalStorage::readFileToString("PCAT", path) split at its Rust call: build
   // the const XpHalReadServices* for xp_hal_read_string in storage, with a
   // copy of the title. The path is borrowed until readme_done.

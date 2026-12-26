@@ -1,7 +1,24 @@
 #pragma once
 // Removed native outbox ABI for the frozen fd624d61d service.
+#define XpPluginLocationOps LivePluginLocationOps
+#define xp_plugin_scan live_plugin_scan
 #include <xp_plugin.h>
+#undef xp_plugin_scan
+#undef XpPluginLocationOps
 extern "C" {
+typedef struct {
+  void* ctx;
+  bool (*root)(void*, size_t);
+  bool (*next)(void*);
+  bool (*directory)(void*);
+  XpPluginSpan (*name)(void*);
+  bool (*seen)(void*);  // Null when Rust owns the set of claimed names.
+  void (*claim)(void*);
+  void (*path)(void*, size_t);
+  bool (*marker)(void*, const char*);
+  void (*append)(void*, bool js, bool device, bool manifest);
+} XpPluginLocationOps;
+bool xp_plugin_scan(const XpPluginLocationOps*, bool existence_only);
 typedef struct {
   void* ctx;
   bool (*candidate)(void*, size_t);

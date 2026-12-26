@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <optional>
+#include <tuple>
 
 #include "PluginHttp.h"
 #include "network/WifiPowerSaveGuard.h"
@@ -223,46 +224,56 @@ int requestStreamAwake(freeink::SecureHttpClient* session, const std::string& ur
 }
 
 // Only the SDK's string arguments and response sink live in this adapter.
-// The method and body remain borrowed through the synchronous send.
+// The body and destination remain borrowed through the synchronous send.
 namespace {
-struct EventRequest {
+struct Request {
   Headers headers;
-  std::string url;
+  std::string url, method;
   std::function<bool()> abort;
   alignas(BufferedExchange) unsigned char storage[sizeof(BufferedExchange)];
   BufferedExchange* exchange = nullptr;
-  ~EventRequest() {
+  // Keep one copy of the SDK setup for catalog and outbox requests.
+  [[gnu::noinline]] void prepare(freeink::SecureHttpClient* session, XpPluginSpan target, const char* verb,
+                                 XpPluginSpan body, size_t limit, const char* dest, XpPluginTransport* ops) {
+    url.assign(reinterpret_cast<const char*>(target.data), target.len);
+    exchange =
+        new (storage) BufferedExchange{{}, {session, url, verb, body, headers, limit, abort, nullptr, nullptr, dest}};
+    if (!dest) exchange->exchange.out = &exchange->response;
+    *ops = {&httptransfer::leaves(), &exchange->exchange, Exchange::send, Exchange::close, {}};
+  }
+  ~Request() {
     if (exchange) exchange->~BufferedExchange();
   }
 };
-static_assert(sizeof(EventRequest) <= (XP_PLUGIN_EXCHANGE_WORDS + 40) * sizeof(uintptr_t) &&
-              alignof(EventRequest) <= 8);
+static_assert(sizeof(Request) <= (XP_PLUGIN_EXCHANGE_WORDS + 28) * sizeof(uintptr_t) && alignof(Request) <= 8);
 }  // namespace
 extern "C" {
 void xp_event_request(void* storage, size_t count) {
-  auto& r = *new (storage) EventRequest;
+  auto& r = *new (storage) Request;
   r.headers.reserve(count);
 }
 void xp_event_header(void* storage, XpPluginSpan key, XpPluginSpan value) {
-  auto& r = *static_cast<EventRequest*>(storage);
-  r.headers.emplace_back(std::string(reinterpret_cast<const char*>(key.data), key.len),
-                         std::string(reinterpret_cast<const char*>(value.data), value.len));
+  auto& r = *static_cast<Request*>(storage);
+  r.headers.emplace_back(std::piecewise_construct,
+                         std::forward_as_tuple(reinterpret_cast<const char*>(key.data), key.len),
+                         std::forward_as_tuple(reinterpret_cast<const char*>(value.data), value.len));
 }
 bool xp_event_prepare(void* storage, XpPluginSpan url, const char* method, XpPluginSpan body, const char* dest,
                       uint32_t start, uint32_t limit, XpPluginTransport* ops) {
-  auto& r = *static_cast<EventRequest*>(storage);
+  auto& r = *static_cast<Request*>(storage);
   if (limit) {
     r.abort = [start, limit] { return static_cast<uint32_t>(xp_event_now() - start) >= limit; };
     if (r.abort()) return false;
   }
-  r.url.assign(reinterpret_cast<const char*>(url.data), url.len);
-  r.exchange = new (r.storage) BufferedExchange{
-      {}, {nullptr, r.url, method, body, r.headers, dest ? 1024u * 1024 : 8u * 1024, r.abort, nullptr, nullptr, dest}};
-  auto& context = *r.exchange;
-  if (!dest) context.exchange.out = &context.response;
-  *ops = {&httptransfer::leaves(), &context.exchange, Exchange::send, Exchange::close, {}};
+  r.prepare(nullptr, url, method, body, dest ? 1024u * 1024 : 8u * 1024, dest, ops);
   return true;
 }
-void xp_event_release(void* storage) { std::destroy_at(static_cast<EventRequest*>(storage)); }
+void xp_plugin_catalog_prepare(void* storage, void* session, XpPluginSpan url, XpPluginSpan method, XpPluginSpan body,
+                               size_t limit, const char* dest, XpPluginTransport* ops) {
+  auto& r = *static_cast<Request*>(storage);
+  r.method.assign(reinterpret_cast<const char*>(method.data), method.len);
+  r.prepare(static_cast<freeink::SecureHttpClient*>(session), url, r.method.c_str(), body, limit, dest, ops);
+}
+void xp_event_release(void* storage) { std::destroy_at(static_cast<Request*>(storage)); }
 }
 }  // namespace pluginhttp

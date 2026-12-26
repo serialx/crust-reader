@@ -246,7 +246,9 @@ import xp_event_header # Synchronous plugin HAL or SDK leaf. No Rust target.
 import xp_event_prepare # Synchronous plugin HAL or SDK leaf. No Rust target.
 callback xp_event_prepare # Writes the native SDK exchange callbacks into caller storage. No Rust function is passed in or retained.
 import xp_event_release # Synchronous plugin HAL or SDK leaf. No Rust target.
-import XP_PLUGIN_PHYSICAL # Plugin catalog leaves: SD files and plugin roots, settings flags and the Hub prompt field, MD5, the library dirty loan, the plugin event codec and append loans and subscription view, catalog TLS session, the pluginhttp request exchange (run by xp_plugin_exchange, as the event outbox does), README read services and its log lines, firmware identity strings. No Rust targets.
+import xp_plugin_catalog_prepare # The SDK borrows Rust request spans through release.
+callback xp_plugin_catalog_prepare # Writes SDK exchange callbacks. No Rust target.
+import XP_PLUGIN_PHYSICAL # Plugin catalog leaves: SD files and plugin roots, settings flags and the Hub prompt field, MD5, the library dirty loan, the plugin event codec and append loans and subscription view, catalog TLS session, README read services and its log lines, firmware identity strings. No Rust targets.
 import XP_WIFI_PHYSICAL # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontFree # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import fiFontMalloc # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.

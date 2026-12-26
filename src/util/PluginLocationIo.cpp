@@ -12,8 +12,6 @@ struct Scan {
   const char* const* roots;
   std::vector<Entry> entries;
   HalFile root, entry;
-  char name[128]{};
-  Entry current;
   XpPluginLocationOps api() {
     return {this,
             [](void* p, size_t r) {
@@ -25,34 +23,22 @@ struct Scan {
             },
             [](void* p) {
               auto& c = *static_cast<Scan*>(p);
-              c.current = Entry{};
               c.entry = c.root.openNextFile();
               return static_cast<bool>(c.entry);
             },
             [](void* p) { return static_cast<Scan*>(p)->entry.isDirectory(); },
-            [](void* p) {
-              auto& c = *static_cast<Scan*>(p);
-              const auto n = c.entry.getName(c.name, sizeof(c.name));
-              return XpPluginSpan{reinterpret_cast<const uint8_t*>(c.name), n ? strlen(c.name) : 0};
+            [](void* p, char* name, size_t capacity) -> size_t {
+              auto& entry = static_cast<Scan*>(p)->entry;
+              return entry.getName(name, capacity) ? strnlen(name, capacity) : 0;
             },
-            nullptr,  // Rust owns claimed names for the duration of the scan.
-            [](void* p) {
-              auto& c = *static_cast<Scan*>(p);
-              c.current.name = c.name;
-            },
-            [](void* p, size_t r) {
-              auto& c = *static_cast<Scan*>(p);
-              c.current.dir = std::string(c.roots[r]) + "/" + c.name;
-            },
-            [](void* p, const char* marker) {
-              return Storage.exists((static_cast<Scan*>(p)->current.dir + marker).c_str());
-            },
-            [](void* p, bool js, bool device, bool manifest) {
-              auto& c = *static_cast<Scan*>(p);
-              c.current.hasPluginJs = js;
-              c.current.hasDevice = device;
-              c.current.hasManifest = manifest;
-              c.entries.push_back(std::move(c.current));
+            [](void*, const char* path) { return Storage.exists(path); },
+            [](void* p, XpPluginSpan name, XpPluginSpan dir, bool js, bool device, bool manifest) {
+              auto& entries = static_cast<Scan*>(p)->entries;
+              entries.push_back({{reinterpret_cast<const char*>(name.data), name.len},
+                                 {reinterpret_cast<const char*>(dir.data), dir.len},
+                                 js,
+                                 device,
+                                 manifest});
             }};
   }
 };

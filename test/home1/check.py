@@ -52,6 +52,9 @@ def archive(work, old, deps, faults):
         for name in ("library", "library/builder", "settings/recent"):
             shutil.copy(OLD / (Path(name).name + ".rs.txt"), source / (name + ".rs"))
     else:
+        # The firmware gates next on the C3 display. Exercise the same label reader on the host.
+        with (source / "library.rs").open("a") as library:
+            library.write('\n#[path = "library/next.rs"]\npub(crate) mod next;\n')
         builder = source / "library/builder.rs"
         fixture = "test/library_builder.rs"
         builder.write_text(builder.read_text().replace("../../../../" + fixture, str(ROOT / "rust" / fixture)))

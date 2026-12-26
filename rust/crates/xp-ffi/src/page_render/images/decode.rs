@@ -443,7 +443,7 @@ pub(super) fn probe_context(
         context.emit(Event::ProbeRead as u32, 0, 0, 0, 0);
         return false;
     }
-    let status = crate::book_policy::xp_book_image_dimensions(w as i32 as i64, h as i32 as i64);
+    let status = crate::book_policy::image_dimensions(w as i32 as i64, h as i32 as i64);
     if status != 0 {
         context.emit(Event::ProbeValidation as u32, w, h, u32::from(status), 0);
         return false;

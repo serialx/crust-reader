@@ -1,5 +1,6 @@
 #ifdef PICTURE_TIMING
 #include <chrono>
+#include <ctime>
 #endif
 #include <GfxRenderer.h>
 #include <GifToFramebufferConverter.h>
@@ -268,18 +269,21 @@ int main(int argc, char** argv) {
 #else
 #ifdef PICTURE_TIMING
   bool ok = false;
+  long long cpu[3]{};
   std::fprintf(stderr, "PIC_NS");
   for (int i = 0; i < 3; ++i) {
     std::remove(cache.c_str());
     renderer.buffer.assign(792 * 528 / 8, 0xa5);
     renderer.calls.clear();
+    const auto ticks = std::clock();
     const auto start = std::chrono::steady_clock::now();
     ok = decoder->decodeToFramebuffer(path, renderer, config);
     const auto elapsed = std::chrono::steady_clock::now() - start;
+    cpu[i] = static_cast<long long>(std::clock() - ticks) * 1000000000LL / CLOCKS_PER_SEC;
     std::fprintf(stderr, " %lld",
                  static_cast<long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count()));
   }
-  std::fprintf(stderr, "\n");
+  std::fprintf(stderr, "\nPIC_CPU %lld %lld %lld\n", cpu[0], cpu[1], cpu[2]);
   u32(ok);
 #else
   u32(decoder->decodeToFramebuffer(path, renderer, config));

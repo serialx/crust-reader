@@ -53,7 +53,7 @@ target_link_libraries(image_scalar_converters PRIVATE crosspoint_test_common PUB
 add_executable(ImageCacheReplayTest ImageCacheReplayTest.cpp ImageScalingTest.cpp ImagePackedWriterTest.cpp
   ${REPO_ROOT}/test/gif_support/GifFramebufferTest.cpp
   ${converters}/ImageDecoderFactory.cpp
-  ${converters}/ImageToFramebufferDecoder.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/ImageToFramebufferDecoder.cpp
   ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
   ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
   ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp

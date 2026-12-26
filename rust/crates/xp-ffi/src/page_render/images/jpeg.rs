@@ -97,7 +97,7 @@ impl Jpeg<'_, '_> {
             }
             3 => {
                 this.native(Operation::Facts, 0);
-                let status = crate::book_policy::xp_book_image_dimensions(
+                let status = crate::book_policy::image_dimensions(
                     this.native.width as i64,
                     this.native.height as i64,
                 );
@@ -264,7 +264,7 @@ impl Probe<'_, '_> {
             }
             3 => {
                 xp_native_page_jpeg(&mut this.native, Operation::Facts, 0);
-                let status = crate::book_policy::xp_book_image_dimensions(
+                let status = crate::book_policy::image_dimensions(
                     this.native.width as i64,
                     this.native.height as i64,
                 );

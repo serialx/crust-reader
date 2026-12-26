@@ -19,7 +19,7 @@ add_executable(reader_probe_oracle ${PROBE_GOLDEN}/Oracle.cpp
   ${REPO_ROOT}/test/image_golden/legacy/PngToFramebufferConverter.cpp
   ${REPO_ROOT}/test/image_golden/legacy/JpegToFramebufferConverter.cpp
   ${REPO_ROOT}/test/image_golden/legacy/GifToFramebufferConverter.cpp
-  ${PROBE_CONVERTERS}/ImageToFramebufferDecoder.cpp
+  ${REPO_ROOT}/test/image_golden/legacy/ImageToFramebufferDecoder.cpp
   ${PROBE_CONVERTERS}/ImageDimsProbe.cpp
   ${PROBE_CONVERTERS}/ImageDecoderFactory.cpp
   ${reader_probe_jpegdec_SOURCE_DIR}/src/JPEGDEC.cpp)

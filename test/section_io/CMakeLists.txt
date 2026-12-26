@@ -25,7 +25,7 @@ add_test(NAME SectionNativeHash COMMAND SectionBehavior native-hash)
 add_test(NAME SectionEveryShortWrite COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/behavior.py --binary $<TARGET_FILE:SectionBehavior>)
 add_executable(BookPolicyOracle BookPolicyOracle.cpp
   ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
-  ${REPO_ROOT}/lib/Epub/Epub/converters/ImageToFramebufferDecoder.cpp)
-target_include_directories(BookPolicyOracle PRIVATE stubs ${REPO_ROOT}/test/book_io/epub-stubs ${SECTION_IO_INCLUDES})
+  ${REPO_ROOT}/test/image_golden/legacy/ImageToFramebufferDecoder.cpp)
+target_include_directories(BookPolicyOracle PRIVATE stubs ${REPO_ROOT}/lib/Epub/Epub/converters ${REPO_ROOT}/test/book_io/epub-stubs ${SECTION_IO_INCLUDES})
 target_link_libraries(BookPolicyOracle PRIVATE crosspoint_test_common xp_ffi_host)
 add_test(NAME BookPolicyGolden COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/policy.py $<TARGET_FILE:BookPolicyOracle>)

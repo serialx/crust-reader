@@ -21,7 +21,7 @@ Compare the shipping Rust adapters against those frozen converters with
 `ctest --test-dir build/image-golden -V -R Picture`. The comparison checks
 dimensions, status, framebuffer and cache bytes. The new adapter borrows a plane
 once, so renderer getter counts remain part of the old oracle only. Each input
-runs three times. Timings cover the conversion including cache writes.
+runs three times. Wall and process CPU times cover the conversion including cache writes.
 `PictureHints` compares the edge loop from `legacy/ViewerHints.cpp` with the
 Rust page using a deterministic painter that can spill outside the hint area.
 

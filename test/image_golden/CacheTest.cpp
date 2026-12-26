@@ -1,8 +1,8 @@
-#include "legacy/ImagePipeline.h"
 #include <gtest/gtest.h>
 
 #include <filesystem>
 
+#include "legacy/ImagePipeline.h"
 #include "test/ScopedTempDir.h"
 
 namespace {

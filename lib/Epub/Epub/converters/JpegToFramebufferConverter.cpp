@@ -289,7 +289,7 @@ extern "C" void xp_native_page_jpeg_log(const XpPageJpeg* state, uint32_t event,
   if (event == XP_BOOK_JPEG_EVENT_TIME) {
     LOG_DBG("JPG", "JPEG decoding complete - render time: %lu ms", static_cast<unsigned long>(argument));
   } else if (event == XP_PAGE_JPEG_BAD_DIMENSIONS) {
-    // Keep messages and limits aligned with ImageToFramebufferDecoder::validateAndStoreDimensions.
+    // Keep messages and limits aligned with the Rust image_dimensions policy.
     // The formats stay inside loglite::supports(), see ImageDiagnostics.h.
     const auto width = static_cast<int>(state->width), height = static_cast<int>(state->height);
     if (argument == 1) {

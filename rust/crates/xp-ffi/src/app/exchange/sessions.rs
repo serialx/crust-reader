@@ -1,42 +1,21 @@
-use super::{session_log::*, with_file, Account, Ptr, Request, Slot, Span, Vec, CAPACITY, IO};
-use crate::hal::{clock, time};
-use core::{fmt::Write, mem::MaybeUninit};
-
+#![forbid(unsafe_code)]
+use super::{
+    native::{self, chip, trusted, LogFile},
+    session_log::*,
+    with_file, Account, Request, Slot, Vec, CAPACITY,
+};
+use core::fmt::Write;
 const BATCH: usize = 20;
 const STATE: &core::ffi::CStr = c"/.crosspoint/reading_sessions_sync.json";
 
-pub(super) fn trusted() -> i64 {
-    unsafe { time::xp_hal_time_now((IO.time)()) }
-}
-pub(super) fn chip() -> Option<i64> {
-    let mut services = MaybeUninit::uninit();
-    let mut utc = 0;
-    // Same cached RTC sample, including the freshness guard in HalClock::utcNow.
-    unsafe {
-        let state = (IO.clock)(services.as_mut_ptr());
-        if !clock::xp_hal_clock_read(state, services.as_ptr(), &mut utc) {
-            return None;
-        }
-        let age = (IO.age)();
-        if age >= 30_000 {
-            return None;
-        }
-        utc += i64::from(age / 1000);
-    }
-    (1_735_689_600..4_102_444_800).contains(&utc).then_some(utc)
-}
-fn line(file: Ptr, offset: &mut usize, buf: &mut [u8]) -> Option<(usize, Line)> {
+fn line(file: &mut LogFile<'_>, offset: &mut usize, buf: &mut [u8]) -> Option<(usize, Line)> {
     let mut next = *offset;
     loop {
-        let n = unsafe { (IO.read_at)(file, next, buf.as_mut_ptr(), 512) };
-        if n <= 0 {
-            return None;
-        }
-        let bytes = &buf[..n as usize];
+        let bytes = file.read_at(next, buf.get_mut(..512)?)?;
         if let Some(end) = bytes.iter().position(|&b| b == b'\n') {
             let start = *offset;
             let overlong = next != *offset;
-            *offset = next + end + 1;
+            *offset = next.checked_add(end)?.checked_add(1)?;
             if overlong {
                 next = *offset;
                 continue;
@@ -53,10 +32,10 @@ fn line(file: Ptr, offset: &mut usize, buf: &mut [u8]) -> Option<(usize, Line)> 
                 return Some((start, entry));
             }
             next = *offset;
-        } else if n < 512 {
+        } else if bytes.len() < 512 {
             return None;
         } else {
-            next += 512;
+            next = next.checked_add(512)?;
         }
     }
 }
@@ -74,41 +53,30 @@ fn id<'a>(buf: &'a mut [u8; 40], start: i64, mac: &[u8; 6]) -> Option<&'a [u8]> 
     let used = out.used;
     Some(&buf[..used])
 }
-impl Request<'_> {
+impl Request {
     pub(super) fn sessions(&mut self) -> Option<()> {
         let log = c"/.crosspoint/reading_sessions.jsonl";
         let mut slot = Slot::<12>::new();
-        let file = slot.ptr();
-        // The handle stays open across all batches and cursor writes.
-        unsafe {
-            if !(IO.exists)(log.as_ptr()) {
-                return Some(());
-            }
-            if !(IO.open)(file, log.as_ptr()) {
-                return None;
-            }
-            let result = self.upload(file);
-            (IO.close)(file);
-            result
+        if !native::exists(log) {
+            return Some(());
         }
+        let mut file = LogFile::open(&mut slot, log)?;
+        self.upload(&mut file)
     }
     #[inline(never)]
-    fn upload(&mut self, file: Ptr) -> Option<()> {
+    fn upload(&mut self, file: &mut LogFile<'_>) -> Option<()> {
         let key = Account::load().build(true, b"", b"")?;
         let account = key.as_slice();
         let mut offset = 0;
-        let mut mac = [0; 6];
-        unsafe {
-            if (IO.exists)(STATE.as_ptr()) {
-                with_file(c"RSL", STATE.as_ptr(), CAPACITY, |state| {
-                    read_offset(state, account, &mut offset).then_some(())
-                })?;
-            }
-            if offset > (IO.size)(file) {
-                offset = 0;
-            }
-            (IO.mac)(mac.as_mut_ptr());
+        if native::exists(STATE) {
+            with_file(c"RSL", STATE, CAPACITY, |state| {
+                read_offset(state, account, &mut offset).then_some(())
+            })?;
         }
+        if offset > file.size() {
+            offset = 0;
+        }
+        let mac = native::mac();
         let rtc = chip();
         let clock = rtc.unwrap_or_else(trusted);
         let now = trusted().max(clock);
@@ -141,8 +109,8 @@ impl Request<'_> {
                     document,
                     chip,
                 } = entry;
-                let until = start + i64::from(seconds);
-                let future = now > 0 && until > now + 300;
+                let until = start.wrapping_add(i64::from(seconds));
+                let future = now > 0 && until > now.wrapping_add(300);
                 if chip && rtc.is_none() && future {
                     // Retry the row when the chip that stamped it becomes readable.
                     consumed = start_offset;
@@ -200,11 +168,9 @@ impl Request<'_> {
             }
             if consumed != offset {
                 offset = consumed;
-                unsafe {
-                    let n = cursor(&mut self.buffer, account, offset);
-                    if n == 0 || !(IO.save)(STATE.as_ptr(), Span::new(&self.buffer[..n])) {
-                        return None;
-                    }
+                let n = cursor(&mut self.buffer, account, offset);
+                if n == 0 || !native::save(STATE, self.buffer.get(..n)?) {
+                    return None;
                 }
             }
             if end {

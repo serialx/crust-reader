@@ -103,7 +103,27 @@ impl Drop for Session<'_> {
         unsafe { xp_ko_close(self.raw) }
     }
 }
-impl Session<'_> {
+impl<'a> Session<'a> {
+    fn open(slot: &'a mut Slot, method: Method, document: *const c_void, record: Raw) -> Self {
+        let raw = slot.0.as_mut_ptr().cast();
+        // SAFETY: C++ checks the size and alignment. The slot outlives the guard and never moves.
+        unsafe {
+            xp_ko_open(
+                raw,
+                document,
+                if method == Method::Get {
+                    record
+                } else {
+                    core::ptr::null_mut()
+                },
+            )
+        }
+        Self {
+            raw,
+            record,
+            _slot: PhantomData,
+        }
+    }
     pub fn account(&self) -> Account {
         xp_ko_account()
     }
@@ -198,24 +218,7 @@ pub(super) unsafe fn view<'a>(s: Span) -> &'a [u8] {
 #[inline(never)]
 fn execute(method: Method, document: *const c_void, record: Raw) -> u32 {
     let mut slot = Slot([MaybeUninit::uninit(); 144]);
-    let raw = slot.0.as_mut_ptr().cast();
-    // SAFETY: C++ checks the size and alignment. The slot outlives the guard and never moves.
-    unsafe {
-        xp_ko_open(
-            raw,
-            document,
-            if method == Method::Get {
-                record
-            } else {
-                core::ptr::null_mut()
-            },
-        )
-    }
-    let session = Session {
-        raw,
-        record,
-        _slot: PhantomData,
-    };
+    let session = Session::open(&mut slot, method, document, record);
     run(method, &session)
 }
 

@@ -420,7 +420,34 @@ __attribute__((weak)) void xp_native_page_image_log(void*, const XpPageImage*, c
 #include <xp_epub_session.h>
 #include <xp_sleep_sync.h>
 #include <xp_sync_exchange.h>
-extern "C" __attribute__((weak)) const XpSyncExchange XP_SYNC_EXCHANGE = {};
+extern "C" {
+__attribute__((weak)) XpSyncAccount xp_extension_account(void) { std::abort(); }
+__attribute__((weak)) void* xp_extension_open(void) { std::abort(); }
+__attribute__((weak)) void xp_extension_close(void*) { std::abort(); }
+__attribute__((weak)) void xp_extension_heap(size_t*, size_t*) { std::abort(); }
+__attribute__((weak)) bool xp_extension_begin(void*, XpSyncSpan) { std::abort(); }
+__attribute__((weak)) XpSyncSpan xp_extension_custom(size_t index, bool value) { std::abort(); }
+__attribute__((weak)) void xp_extension_header(void*, XpSyncSpan, XpSyncSpan) { std::abort(); }
+__attribute__((weak)) void xp_extension_credential(void*, XpSyncSpan, bool basic) { std::abort(); }
+__attribute__((weak)) XpSyncReply xp_extension_send(void*, const char*, uint8_t*, size_t, size_t) { std::abort(); }
+__attribute__((weak)) bool xp_exchange_exists(const char*) { std::abort(); }
+__attribute__((weak)) XpSyncSpan xp_exchange_read(void*, const char*, const char*, size_t) { std::abort(); }
+__attribute__((weak)) void xp_exchange_release(void*) { std::abort(); }
+__attribute__((weak)) void xp_exchange_sidecar(void*, const char*, const char*, size_t) { std::abort(); }
+__attribute__((weak)) void xp_exchange_mkdir(const char*) { std::abort(); }
+__attribute__((weak)) bool xp_exchange_save(const char*, XpSyncSpan) { std::abort(); }
+__attribute__((weak)) bool xp_exchange_open(void*, const char*) { std::abort(); }
+__attribute__((weak)) size_t xp_exchange_size(void*) { std::abort(); }
+__attribute__((weak)) int xp_exchange_read_at(void*, size_t, uint8_t*, size_t) { std::abort(); }
+__attribute__((weak)) void xp_exchange_close(void*) { std::abort(); }
+__attribute__((weak)) void xp_exchange_mac(uint8_t*) { std::abort(); }
+__attribute__((weak)) const XpHalTimeServices* xp_exchange_time(void) { std::abort(); }
+__attribute__((weak)) XpHalClock* xp_exchange_clock(XpHalClockServices*) { std::abort(); }
+__attribute__((weak)) uint32_t xp_exchange_age(void) { std::abort(); }
+__attribute__((weak)) float xp_exchange_percentage(const void*) { std::abort(); }
+__attribute__((weak)) void xp_exchange_set_document(void*, const void*) { std::abort(); }
+__attribute__((weak)) void xp_exchange_log(uint8_t, int) { std::abort(); }
+}
 extern "C" __attribute__((weak)) const XpSleepSync XP_SLEEP_SYNC = {};
 extern "C" __attribute__((weak)) const XpDefinitionStorage XP_DEFINITION_STORAGE = {};
 extern "C" __attribute__((weak)) const XpHtmlStorage XP_HTML_STORAGE = {};

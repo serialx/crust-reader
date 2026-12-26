@@ -76,16 +76,15 @@ const readerSync::Physical XP_READER_SYNC = {
 namespace {
 uint32_t result;
 bool authenticating;
-const XpExtensionHttp extensions{.account = [] {
-  trace.emplace_back("extensions");
-  return XpSyncAccount{};
-}};
 int status() {
   constexpr int codes[] = {200, 0, -1, 401, 503, 200, 404, 0, 402};
   return codes[result];
 }
 }  // namespace
-const XpSyncExchange XP_SYNC_EXCHANGE{.http = &extensions};
+extern "C" XpSyncAccount xp_extension_account() {
+  trace.emplace_back("extensions");
+  return {};
+}
 extern "C" {
 void xp_ko_open(void*, const void* alternate, void* output) {
   if (authenticating) {

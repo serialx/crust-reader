@@ -553,7 +553,32 @@ import XP_EPUB_OPTIONS # Borrow locked labels, touch geometry and the published 
 import XP_KEYBOARD_ASSETS # Keyboard font IDs and immutable Shift, Delete and language mask getters. No calls into Rust.
 import XP_READER_ICONS # Immutable reader and Settings masks, keypad mask getter and current locked plan pointer. No calls into Rust.
 import XP_READER_SYNC # Borrow settings, radio and clipping transport, native record buffers, layout and masks. The presentation receipt keeps replay only until forget under the render lock. No Rust targets.
-import XP_SYNC_EXCHANGE # Synchronous HTTP/TLS bytes, credential fields, progress records, HAL storage, clock, MAC and diagnostics. No Rust targets.
+import xp_extension_account # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_extension_open # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_extension_close # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_extension_heap # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_extension_begin # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_extension_custom # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_extension_header # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_extension_credential # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_extension_send # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_exists # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_read # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_release # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_sidecar # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_mkdir # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_save # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_open # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_size # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_read_at # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_close # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_mac # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_time # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_clock # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_age # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_percentage # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_set_document # Synchronous SDK HTTP, credential store and native HAL leaves.
+import xp_exchange_log # Synchronous SDK HTTP, credential store and native HAL leaves.
 import xp_ko_open # Synchronous KOSync stack session construction. No retained Rust spans or callbacks.
 import xp_ko_close # Synchronous KOSync stack session destruction. No retained Rust spans or callbacks.
 import xp_ko_account # Synchronous KOSync borrowed account view. No retained Rust spans or callbacks.

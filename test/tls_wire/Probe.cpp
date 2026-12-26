@@ -15,7 +15,7 @@
 #include "network/OpdsHttpTransport.h"
 #include "util/PluginHttp.h"
 
-extern "C" size_t xp_test_sync_transfer(const XpExtensionHttp*, XpSyncSpan, XpSyncSpan, XpSyncSpan, uint8_t*, size_t*);
+extern "C" size_t xp_test_sync_transfer(XpSyncSpan, XpSyncSpan, XpSyncSpan, uint8_t*, size_t*);
 namespace {
 #include "Clip.inc"
 bool clipping(freeink::SecureHttpClient& http, const std::string& url, bool upload, std::string& response) {
@@ -102,8 +102,8 @@ int main(int argc, char** argv) {
           R"({"device_id":"crosspoint-reader","items":[{"session_id":"1700000000-020000000001","document":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","started_at":1700000000,"ended_at":1700000060,"seconds":60,"utc_offset_minutes":0}],"device_time":1700000100})";
     size_t first = 0;
     body.resize(32768);
-    auto received = xp_test_sync_transfer(&XP_EXTENSION_HTTP, span(url), span(probe), span(data),
-                                          reinterpret_cast<uint8_t*>(body.data()), &first);
+    auto received =
+        xp_test_sync_transfer(span(url), span(probe), span(data), reinterpret_cast<uint8_t*>(body.data()), &first);
     body.resize(received);
     if (!probe.empty()) std::cout << "first=" << first << " ";
     std::cout << "received=" << received;

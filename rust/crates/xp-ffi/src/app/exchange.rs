@@ -1,14 +1,13 @@
 //! Synchronous reader and sleep exchange. Native loans end before handing
 //! control back to the activity or shutting down the radio.
 use super::{alloc::vec::Vec, bookmark_sync, bookmarks::persistence, session_log};
-use crate::{
-    hal::{clock, time},
-    sync::protocol,
-};
+use crate::sync::protocol;
+mod native;
 use core::{
     ffi::{c_char, c_void, CStr},
     mem::MaybeUninit,
 };
+use native::{log, with_file, Http};
 #[cfg(feature = "app-test")]
 use xp_core::sync::json::Model;
 use xp_core::sync::{credentials, mapping::Span};
@@ -52,18 +51,6 @@ struct Reply {
     complete: bool,
     overflow: bool,
 }
-#[repr(C)]
-struct Http {
-    account: unsafe extern "C" fn() -> Account,
-    open: unsafe extern "C" fn() -> Ptr,
-    close: unsafe extern "C" fn(Ptr),
-    heap: unsafe extern "C" fn(*mut usize, *mut usize),
-    begin: unsafe extern "C" fn(Ptr, Span) -> bool,
-    custom: unsafe extern "C" fn(usize, bool) -> Span,
-    header: unsafe extern "C" fn(Ptr, Span, Span),
-    credential: unsafe extern "C" fn(Ptr, Span, bool),
-    send: unsafe extern "C" fn(Ptr, *const c_char, *mut u8, usize, usize) -> Reply,
-}
 #[repr(u8)]
 enum Event {
     BookmarkFailed,
@@ -73,40 +60,6 @@ enum Event {
     HttpFailed,
     Incomplete,
 }
-#[repr(C)]
-struct Exchange {
-    http: *const Http,
-    exists: unsafe extern "C" fn(*const c_char) -> bool,
-    read: unsafe extern "C" fn(Ptr, *const c_char, *const c_char, usize) -> Span,
-    release: unsafe extern "C" fn(Ptr),
-    sidecar: unsafe extern "C" fn(Ptr, *const c_char, *const c_char, usize),
-    mkdir: unsafe extern "C" fn(*const c_char),
-    save: unsafe extern "C" fn(*const c_char, Span) -> bool,
-    open: unsafe extern "C" fn(Ptr, *const c_char) -> bool,
-    size: unsafe extern "C" fn(Ptr) -> usize,
-    read_at: unsafe extern "C" fn(Ptr, usize, *mut u8, usize) -> i32,
-    close: unsafe extern "C" fn(Ptr),
-    mac: unsafe extern "C" fn(*mut u8),
-    time: unsafe extern "C" fn() -> *const time::Services,
-    clock: unsafe extern "C" fn(*mut clock::Services) -> *mut clock::Clock,
-    age: unsafe extern "C" fn() -> u32,
-    percentage: unsafe extern "C" fn(Ptr) -> f32,
-    set_document: unsafe extern "C" fn(Ptr, *const c_void),
-    log: Option<unsafe extern "C" fn(Event, i32)>,
-}
-unsafe extern "C" {
-    #[link_name = "XP_SYNC_EXCHANGE"]
-    static IO: Exchange;
-}
-
-fn log(event: Event, result: i32) {
-    unsafe {
-        if let Some(write) = IO.log {
-            write(event, result);
-        }
-    }
-}
-
 // The native caller lends the bytes through the last use of the span.
 unsafe fn bytes<'a>(s: Span) -> &'a [u8] {
     if s.len == 0 {
@@ -174,14 +127,11 @@ pub(super) unsafe fn sidecar_path(path: Span, read: impl FnOnce(*const c_char, u
 }
 pub(super) unsafe fn sidecar(loan: &Loan) {
     sidecar_path(loan.path, |path, cap| {
-        (IO.sidecar)(loan.record, c"KOSync".as_ptr(), path, cap);
+        native::sidecar(loan.record, path, cap);
     });
 }
 
 impl Account {
-    fn load() -> Self {
-        unsafe { ((*IO.http).account)() }
-    }
     fn build(&self, account: bool, suffix: &[u8], hash: &[u8]) -> Option<Vec<u8>> {
         let (url, http) = credentials::base_url(unsafe { bytes(self.server) });
         join(&[
@@ -198,87 +148,49 @@ impl Account {
         ])
     }
 }
-struct Request<'a> {
-    http: &'a Http,
-    client: Ptr,
+struct Request {
+    http: Http,
     buffer: Vec<u8>,
 }
-impl Drop for Request<'_> {
-    fn drop(&mut self) {
-        unsafe { (self.http.close)(self.client) }
-    }
-}
-impl<'a> Request<'a> {
-    fn open(http: &'a Http) -> Option<Self> {
+impl Request {
+    fn open() -> Option<Self> {
         let mut buffer = Vec::new();
         buffer.try_reserve_exact(CAPACITY).ok()?;
         buffer.resize(CAPACITY, 0);
-        let client = unsafe { (http.open)() };
-        if client.is_null() {
-            return None;
-        }
         Some(Self {
-            http,
-            client,
+            http: Http::open()?,
             buffer,
         })
     }
     fn ready(&self) -> bool {
-        let (mut free, mut block) = (0, 0);
-        unsafe { (self.http.heap)(&mut free, &mut block) };
-        free >= 40000 && block >= 20000
+        self.http.ready()
     }
     #[inline(never)]
     fn transfer(&mut self, url: &[u8], size: usize) -> usize {
-        let h = self.http;
-        let c = self.client;
         if !self.ready() || size >= CAPACITY {
             return 0;
         }
-        // Header spans live only until addHeader has copied them.
-        unsafe {
-            if !(h.begin)(c, Span::new(url)) {
-                log(Event::InvalidUrl, 0);
-                return 0;
-            }
-            let mut custom = false;
-            for i in 0..2 {
-                let name = (h.custom)(i, false);
-                if name.len == 0 {
-                    continue;
-                }
-                (h.header)(c, name, (h.custom)(i, true));
-                custom |= bytes(name)
-                    .split(|b| *b == 0)
-                    .next()
-                    .unwrap_or_default()
-                    .eq_ignore_ascii_case(b"Authorization");
-            }
-            (h.header)(c, Span::new(b"x-auth-user"), (h.account)().user);
-            (h.credential)(c, Span::new(b"x-auth-key"), false);
-            if !custom {
-                (h.credential)(c, Span::new(b"Authorization"), true);
-            }
-            (h.header)(
-                c,
-                Span::new(b"Content-Type"),
-                Span::new(b"application/json"),
-            );
-            let method = if size == 0 { c"GET" } else { c"PUT" };
-            let r = (h.send)(c, method.as_ptr(), self.buffer.as_mut_ptr(), size, CAPACITY);
-            if r.overflow || r.status != 200 || !r.complete || r.received >= CAPACITY {
-                log(
-                    if r.complete {
-                        Event::HttpFailed
-                    } else {
-                        Event::Incomplete
-                    },
-                    r.status,
-                );
-                return 0;
-            }
-            r.received
+        if !self.http.begin(url) {
+            log(Event::InvalidUrl, 0);
+            return 0;
         }
+        let custom = self.http.custom();
+        self.http.headers(custom);
+        let Some(r) = self.http.send(&mut self.buffer, size) else {
+            return 0;
+        };
+        if r.overflow || r.status != 200 || !r.complete || r.received >= CAPACITY {
+            log(
+                if r.complete {
+                    Event::HttpFailed
+                } else {
+                    Event::Incomplete
+                },
+                r.status,
+            );
+            return 0;
+        }
+        r.received
     }
 }
 
@@ -287,7 +199,7 @@ pub(super) unsafe fn extensions(loan: &Loan) {
     if !account.credentials || account.kosync {
         return;
     }
-    let Some(mut request) = Request::open(&*IO.http) else {
+    let Some(mut request) = Request::open() else {
         return;
     };
     if !request.ready() {
@@ -313,33 +225,12 @@ pub(super) unsafe fn extensions(loan: &Loan) {
     }
 }
 
-fn with_file<T>(
-    module: &CStr,
-    path: *const c_char,
-    cap: usize,
-    f: impl FnOnce(&[u8]) -> Option<T>,
-) -> Option<T> {
-    let mut slot = Slot::<6>::new();
-    let raw = slot.ptr();
-    // read constructs a string even on failure. No borrow escapes release.
-    unsafe {
-        let input = (IO.read)(raw, module.as_ptr(), path, cap);
-        let result = if input.len == 0 {
-            None
-        } else {
-            f(bytes(input))
-        };
-        (IO.release)(raw);
-        result
-    }
-}
-
-pub(super) struct Bookmarks<'a, 'b> {
-    request: &'a mut Request<'b>,
+pub(super) struct Bookmarks<'a> {
+    request: &'a mut Request,
     url: Vec<u8>,
     path: &'a CStr,
 }
-impl Bookmarks<'_, '_> {
+impl Bookmarks<'_> {
     pub(super) fn output(&mut self) -> session_log::Output<'_> {
         session_log::Output {
             bytes: &mut self.request.buffer,
@@ -361,14 +252,11 @@ impl Bookmarks<'_, '_> {
         self.request.buffer.get(..received)
     }
     pub(super) fn save(&self, input: &[u8]) -> bool {
-        // SAFETY: the path is terminated and both borrows last through atomic replacement.
-        unsafe {
-            (IO.mkdir)(c"/.crosspoint/bookmarks/".as_ptr());
-            (IO.save)(self.path.as_ptr(), Span::new(input))
-        }
+        native::mkdir(c"/.crosspoint/bookmarks/");
+        native::save(self.path, input)
     }
 }
-impl Request<'_> {
+impl Request {
     fn bookmarks(&mut self, book: &[u8], hash: &[u8]) -> Option<()> {
         if !self.ready() {
             return None;
@@ -377,33 +265,28 @@ impl Request<'_> {
         let backup = join(&[&path, b".bak\0"])?;
         path.try_reserve_exact(1).ok()?;
         path.push(0);
-        let name = path.as_ptr().cast();
-        unsafe {
-            let interrupted = (IO.exists)(backup.as_ptr().cast());
-            if interrupted && (IO.exists)(name) {
-                return None;
-            }
-            let source = if interrupted {
-                backup.as_ptr().cast()
-            } else {
-                name
+        let name = CStr::from_bytes_until_nul(&path).ok()?;
+        let backup = CStr::from_bytes_until_nul(&backup).ok()?;
+        let interrupted = native::exists(backup);
+        if interrupted && native::exists(name) {
+            return None;
+        }
+        let source = if interrupted { backup } else { name };
+        let mut merge = |previous: &[u8]| {
+            let account = Account::load();
+            let url = account.build(false, b"/api/v1/bookmarks/", hash)?;
+            let key = account.build(true, b"#", hash)?;
+            let mut pages = Bookmarks {
+                request: self,
+                url,
+                path: name,
             };
-            let mut merge = |previous: &[u8]| {
-                let account = Account::load();
-                let url = account.build(false, b"/api/v1/bookmarks/", hash)?;
-                let key = account.build(true, b"#", hash)?;
-                let mut pages = Bookmarks {
-                    request: self,
-                    url,
-                    path: CStr::from_bytes_until_nul(&path).ok()?,
-                };
-                bookmark_sync::run(&mut pages, previous, &key)
-            };
-            if (IO.exists)(source) {
-                with_file(c"BKM", source, 50000, merge)
-            } else {
-                merge(br#"{"bookmarks":[]}"#)
-            }
+            bookmark_sync::run(&mut pages, previous, &key)
+        };
+        if native::exists(source) {
+            with_file(c"BKM", source, 50000, merge)
+        } else {
+            merge(br#"{"bookmarks":[]}"#)
         }
     }
 }
@@ -433,11 +316,11 @@ pub(super) unsafe fn upload(get: &Loan, account: &[u8], local: Ptr, clipped: boo
     const OK: u32 = 0;
     const NOT_FOUND: u32 = 6;
     if result != NOT_FOUND
-        && !(result == OK && (IO.percentage)(local) >= (IO.percentage)(get.record))
+        && !(result == OK && native::percentage(local) >= native::percentage(get.record))
     {
         return;
     }
-    (IO.set_document)(local, get.document);
+    native::set_document(local, get.document);
     let put = Loan {
         path: get.path,
         hash: get.hash,
@@ -476,13 +359,11 @@ mod host {
     }
     #[no_mangle]
     unsafe extern "C" fn xp_test_sync_sessions() -> bool {
-        Request::open(&*IO.http)
-            .and_then(|mut r| r.sessions())
-            .is_some()
+        Request::open().and_then(|mut r| r.sessions()).is_some()
     }
     #[no_mangle]
     unsafe extern "C" fn xp_test_sync_bookmarks(path: Span, hash: Span) -> bool {
-        Request::open(&*IO.http)
+        Request::open()
             .and_then(|mut r| r.bookmarks(bytes(path), bytes(hash)))
             .is_some()
     }
@@ -497,14 +378,13 @@ mod host {
     }
     #[no_mangle]
     unsafe extern "C" fn xp_test_sync_transfer(
-        http: &Http,
         url: Span,
         probe: Span,
         body: Span,
         out: *mut u8,
         first: *mut usize,
     ) -> usize {
-        let Some(mut request) = Request::open(http) else {
+        let Some(mut request) = Request::open() else {
             return 0;
         };
         if probe.len != 0 {

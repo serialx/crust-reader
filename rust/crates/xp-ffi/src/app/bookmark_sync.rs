@@ -253,12 +253,12 @@ impl List {
 const PAGE: usize = 10;
 
 // The response borrows the request buffer until the next transfer.
-fn send(pages: &mut Bookmarks<'_, '_>, size: usize, count: usize) -> Option<()> {
+fn send(pages: &mut Bookmarks<'_>, size: usize, count: usize) -> Option<()> {
     let response = Value::parse(pages.transfer(0, size)?, 4).ok()?;
     (response.member(b"accepted").uint()? == count as u64).then_some(())
 }
 
-pub(super) fn run(pages: &mut Bookmarks<'_, '_>, previous: &[u8], account: &[u8]) -> Option<()> {
+pub(super) fn run(pages: &mut Bookmarks<'_>, previous: &[u8], account: &[u8]) -> Option<()> {
     if account.is_empty() {
         return None;
     }

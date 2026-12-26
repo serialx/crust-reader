@@ -1,14 +1,15 @@
 //! Session timestamps follow the status bar RTC when plausible, even if the
 //! monotonic trusted clock once ran ahead of it.
 use super::{
+    native,
     session_log::{encode_line, Line},
-    sessions, Vec,
+    Vec,
 };
 
 pub(in crate::app) fn clock() -> (i64, bool) {
-    match sessions::chip() {
+    match native::chip() {
         Some(now) => (now, true),
-        None => (sessions::trusted(), false),
+        None => (native::trusted(), false),
     }
 }
 

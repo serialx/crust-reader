@@ -69,40 +69,32 @@ typedef struct {
   int status;
   bool complete, overflow;
 } XpSyncReply;
-typedef struct {
-  XpSyncAccount (*account)(void);
-  void* (*open)(void);
-  void (*close)(void*);
-  void (*heap)(size_t*, size_t*);
-  bool (*begin)(void*, XpSyncSpan);
-  XpSyncSpan (*custom)(size_t index, bool value);
-  void (*header)(void*, XpSyncSpan, XpSyncSpan);
-  void (*credential)(void*, XpSyncSpan, bool basic);
-  XpSyncReply (*send)(void*, const char*, uint8_t*, size_t, size_t);
-} XpExtensionHttp;
-extern const XpExtensionHttp XP_EXTENSION_HTTP;
-
-typedef struct {
-  const XpExtensionHttp* http;
-  bool (*exists)(const char*);
-  XpSyncSpan (*read)(void*, const char*, const char*, size_t);
-  void (*release)(void*);
-  void (*sidecar)(void*, const char*, const char*, size_t);
-  void (*mkdir)(const char*);
-  bool (*save)(const char*, XpSyncSpan);
-  bool (*open)(void*, const char*);
-  size_t (*size)(void*);
-  int (*read_at)(void*, size_t, uint8_t*, size_t);
-  void (*close)(void*);
-  void (*mac)(uint8_t*);
-  const XpHalTimeServices* (*time)(void);
-  XpHalClock* (*clock)(XpHalClockServices*);
-  uint32_t (*age)(void);
-  float (*percentage)(const void*);
-  void (*set_document)(void*, const void*);
-  void (*log)(uint8_t, int);
-} XpSyncExchange;
-extern const XpSyncExchange XP_SYNC_EXCHANGE;
+XpSyncAccount xp_extension_account(void);
+void* xp_extension_open(void);
+void xp_extension_close(void*);
+void xp_extension_heap(size_t*, size_t*);
+bool xp_extension_begin(void*, XpSyncSpan);
+XpSyncSpan xp_extension_custom(size_t index, bool value);
+void xp_extension_header(void*, XpSyncSpan, XpSyncSpan);
+void xp_extension_credential(void*, XpSyncSpan, bool basic);
+XpSyncReply xp_extension_send(void*, const char*, uint8_t*, size_t, size_t);
+bool xp_exchange_exists(const char*);
+XpSyncSpan xp_exchange_read(void*, const char*, const char*, size_t);
+void xp_exchange_release(void*);
+void xp_exchange_sidecar(void*, const char*, const char*, size_t);
+void xp_exchange_mkdir(const char*);
+bool xp_exchange_save(const char*, XpSyncSpan);
+bool xp_exchange_open(void*, const char*);
+size_t xp_exchange_size(void*);
+int xp_exchange_read_at(void*, size_t, uint8_t*, size_t);
+void xp_exchange_close(void*);
+void xp_exchange_mac(uint8_t*);
+const XpHalTimeServices* xp_exchange_time(void);
+XpHalClock* xp_exchange_clock(XpHalClockServices*);
+uint32_t xp_exchange_age(void);
+float xp_exchange_percentage(const void*);
+void xp_exchange_set_document(void*, const void*);
+void xp_exchange_log(uint8_t, int);
 
 // Holds the render guard and native progress records from Upload to Release.
 typedef struct {

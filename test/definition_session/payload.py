@@ -11,7 +11,7 @@ exec(compile(reference.read_text().split('with tempfile.TemporaryDirectory() as 
 s=context['harness'].split('int main()',1)[0]
 # Physical geometry is supplied identically to the frozen native bodyArea and Rust query.
 s='#include <variant>\n#include "util/DictionaryBuffer.h"\n'+s
-s=s.replace('std::string htmlToPlainText(const std::string& text, char) { return text; }','#include "util/HtmlToPlainText.h"')
+s=s.replace('const std::string& text, char) { return text; }','std::string, char);')
 s=s.replace('Renderer& renderer, const std::string&, uint16_t','Renderer& renderer, std::string_view, uint16_t')
 s=s.replace('  std::string lastQuery;', '''  bool lookup(const char* word, DictionaryBuffer& out, std::string& title, LookupResult* code) {
     std::string text;
@@ -38,7 +38,7 @@ leaf=block((ROOT/'src/activities/reader/RustEpubResources.cpp').read_text(),'[](
 s+=Path(__file__).with_name('payload.cpp.in').read_text().replace('// LAYOUT_LEAF',leaf)
 source=args.evidence/'payload.cpp';source.write_text(s);binary=args.evidence/'payload'
 owner=args.evidence/'owner.cpp';owner.write_text(context['owner_source']);owner_o=args.evidence/'owner.o'
-commands=[['c++','-std=c++20','-DXP_APP_TEST', '-DXP_SD_FONT_CATALOG', '-I', str(ROOT / 'test/sdfont_legacy/abi'),'-UNDEBUG','-O0','-DXP_FFI_HOST_FAULT_INJECTION','-fsanitize=address,undefined','-I',str(ROOT/'test/reader_lifecycle'),'-I',str(ROOT/'test/ui_runtime'),'-I',str(ROOT/'src/activities'),'-I',str(ROOT/'rust/crates/xp-ffi/include'),'-c',str(owner),'-o',str(owner_o)],['c++','-std=c++20','-DXP_APP_TEST', '-DXP_SD_FONT_CATALOG', '-I', str(ROOT / 'test/sdfont_legacy/abi'),'-UNDEBUG','-O0','-DXP_FFI_HOST_FAULT_INJECTION','-fsanitize=address,undefined','-fno-sanitize-recover=all','-I',str(ROOT/'src'),'-I',str(ROOT/'lib/Memory'),'-I',str(ROOT/'test'),'-I',str(ROOT/'lib/MiniBidi'),'-I',str(ROOT/'lib/Utf8'),'-I',str(ROOT/'test/minibidi_arabic/stubs'),str(source),'-I',str(ROOT/'lib/Epub'),str(ROOT/'lib/Epub/Epub/htmlEntities.cpp'),str(owner_o),str(ROOT/'lib/MiniBidi/RustBidi.cpp'),str(ROOT/'lib/Utf8/Utf8.cpp'),*rust_link_flags(args.archive),'-o',str(binary)],[str(binary)]]
+commands=[['c++','-std=c++20','-DXP_APP_TEST', '-DXP_SD_FONT_CATALOG', '-I', str(ROOT / 'test/sdfont_legacy/abi'),'-UNDEBUG','-O0','-DXP_FFI_HOST_FAULT_INJECTION','-fsanitize=address,undefined','-I',str(ROOT/'test/reader_lifecycle'),'-I',str(ROOT/'test/ui_runtime'),'-I',str(ROOT/'src/activities'),'-I',str(ROOT/'rust/crates/xp-ffi/include'),'-c',str(owner),'-o',str(owner_o)],['c++','-std=c++20','-DXP_APP_TEST', '-DXP_SD_FONT_CATALOG', '-I', str(ROOT / 'test/sdfont_legacy/abi'),'-UNDEBUG','-O0','-DXP_FFI_HOST_FAULT_INJECTION','-fsanitize=address,undefined','-fno-sanitize-recover=all','-I',str(ROOT/'src'),'-I',str(ROOT/'lib/Memory'),'-I',str(ROOT/'test'),'-I',str(ROOT/'lib/MiniBidi'),'-I',str(ROOT/'lib/Utf8'),'-I',str(ROOT/'test/minibidi_arabic/stubs'),str(source),'-I',str(ROOT/'lib/Epub'),str(ROOT/'src/util/HtmlToPlainText.cpp'),str(ROOT/'lib/Epub/Epub/htmlEntities.cpp'),str(owner_o),str(ROOT/'lib/MiniBidi/RustBidi.cpp'),str(ROOT/'lib/Utf8/Utf8.cpp'),*rust_link_flags(args.archive),'-o',str(binary)],[str(binary)]]
 records=[]
 for i,cmd in enumerate(commands):
  r=subprocess.run(cmd,text=True,capture_output=True);(args.evidence/f'{i}.log').write_text(r.stdout+r.stderr);records.append({'command':cmd,'exit':r.returncode})

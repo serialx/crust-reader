@@ -1,5 +1,6 @@
 add_executable(HtmlToPlainTextTest
   HtmlToPlainTextTest.cpp
+  ${REPO_ROOT}/src/util/HtmlToPlainText.cpp
   ${REPO_ROOT}/lib/Epub/Epub/htmlEntities.cpp
 )
 

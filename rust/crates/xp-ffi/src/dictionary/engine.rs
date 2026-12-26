@@ -501,36 +501,3 @@ pub(super) extern "C" fn xp_dictionary_ifo(file: &File) -> u8 {
     }
     flags
 }
-
-// VocabularyStore uses the reader's tag scanner and in-place compactor.
-use xp_ui::dictionary::plain;
-
-/// # Safety
-/// VocabularyStore lends the remaining bytes of its source string.
-#[no_mangle]
-unsafe extern "C" fn xp_dictionary_tag_start(data: *const u8, len: usize) -> bool {
-    // SAFETY: the view is read-only and valid for this call.
-    plain::tag_start(unsafe { super::bytes(data, len) })
-}
-
-/// # Safety
-/// The source view ends at the caller's exclusive scan limit.
-#[no_mangle]
-unsafe extern "C" fn xp_dictionary_tag_end(data: *const u8, len: usize) -> usize {
-    // SAFETY: the view is read-only and valid for this call.
-    plain::tag_end(unsafe { super::bytes(data, len) }).unwrap_or(usize::MAX)
-}
-
-/// # Safety
-/// The caller exclusively lends len initialized bytes for in-place conversion.
-#[no_mangle]
-unsafe extern "C" fn xp_dictionary_plain(data: *mut u8, len: usize, marker: u8) -> usize {
-    if len == 0 {
-        return 0;
-    }
-    // SAFETY: the native string remains exclusively borrowed until compaction returns.
-    let text = unsafe { core::slice::from_raw_parts_mut(data, len) };
-    plain::compact_marked(text, marker, |entity| {
-        crate::book_policy::entity(entity).map(core::ffi::CStr::to_bytes)
-    })
-}

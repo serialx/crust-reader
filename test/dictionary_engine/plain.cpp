@@ -11,7 +11,7 @@
 #undef htmlTagEnd
 #undef htmlToPlainTextInPlace
 #undef htmlToPlainText
-#include "HtmlToPlainText.h"
+#include "plain.h"
 
 int main(int argc, char** argv) {
   for (int i = 1; i < argc; ++i) {

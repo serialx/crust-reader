@@ -526,9 +526,7 @@ import xp_native_shape_unmap # Unmaps that table.
 import xp_native_shape_log # Prints one of five shaping log lines from up to five borrowed numbers. No retention.
 import xp_vocabulary_enabled # Reads the current setting on the loop task without callbacks or retention.
 import xp_vocabulary_append # Borrows the successful root lookup and metadata synchronously before moving the definition. No callbacks or retained pointers.
-owned xp_vocabulary_append xp_dictionary_plain DICTIONARY-RESULT # Compact vocabulary HTML using the definition fallback.
-owned xp_vocabulary_append xp_dictionary_tag_start DICTIONARY-RESULT # Check for markup before truncating vocabulary text.
-owned xp_vocabulary_append xp_dictionary_tag_end DICTIONARY-RESULT # Keep the vocabulary record boundary outside markup.
+owned xp_vocabulary_append xp_book_entity DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
 owned xp_vocabulary_append xp_book_utf8_next DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
 owned xp_vocabulary_append xp_hal_clock_read DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.
 owned xp_vocabulary_append xp_utf8_encode DICTIONARY-RESULT # Encode the bounded vocabulary record once after successful lookup.

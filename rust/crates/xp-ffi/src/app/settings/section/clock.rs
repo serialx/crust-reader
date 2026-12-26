@@ -84,13 +84,7 @@ impl Clock {
             (Screen::Sync, true) => b"Entering activity: ClockSync",
             (Screen::Sync, false) => b"Exiting activity: ClockSync",
         };
-        unsafe {
-            (self.app.epub.log)(
-                0,
-                abi::Text::from_bytes(b"ACT"),
-                abi::Text::from_bytes(message),
-            )
-        }
+        activity_log(self.app, message)
     }
     fn back(&self) {
         self.app.input.borrow_mut().reset();
@@ -141,6 +135,12 @@ impl Clock {
         }
     }
 
+    fn synced_time(&self, out: &mut [u8; 9]) {
+        let twelve = record().get(at::clockFormat) == 1;
+        // SAFETY: the live clock provides the calendar and the output fits HH:MM AM and NUL.
+        unsafe { self.time(twelve, out) };
+    }
+
     unsafe fn time(&self, twelve: bool, out: &mut [u8; 9]) -> bool {
         let mut local = MaybeUninit::uninit();
         if (self.app.epub.local_calendar)(local.as_mut_ptr()) == 0 {
@@ -160,10 +160,8 @@ impl Clock {
 impl Session for Clock {
     fn facts(&self) -> abi::LegacyFacts {
         abi::LegacyFacts {
-            // Only the Settings root and section select Settings on Home.
-            kind: u8::MAX,
             skip_delay: u8::from(self.screen == Screen::Sync),
-            ..unsafe { core::mem::zeroed() }
+            ..child_facts()
         }
     }
     fn enter(&self, _: &App) {

@@ -9,6 +9,7 @@ mod menu;
 mod paint;
 mod physical;
 mod rows;
+mod subscriptions;
 
 use super::{abi, App, NativeHost, NativeMemory, Owner, Transition};
 use crate::app::{
@@ -111,12 +112,34 @@ impl Drop for Editor {
     }
 }
 
+// Only the root and section views select Settings on Home.
+fn child_facts() -> abi::LegacyFacts {
+    abi::LegacyFacts {
+        kind: u8::MAX,
+        reader: 0,
+        remote_input: 0,
+        prevent_sleep: 0,
+        exclusive_storage: 0,
+        skip_delay: 0,
+        input_over_page: 0,
+    }
+}
+
+fn activity_log(app: &App, msg: &[u8]) {
+    // SAFETY: the app logger borrows both slices synchronously.
+    unsafe { (app.epub.log)(0, abi::Text::from_bytes(b"ACT"), abi::Text::from_bytes(msg)) }
+}
+
 impl Editor {
+    fn launch_failed(&self) {
+        // SAFETY: only the loop task changes the visit and both callers have ended their borrows.
+        unsafe { (*self.visit.get()).launch_failed() }
+    }
     fn host(&self) -> NativeHost {
         NativeHost { app: self.app }
     }
     fn log(&self, msg: &[u8]) {
-        unsafe { (self.app.epub.log)(0, abi::Text::from_bytes(b"ACT"), abi::Text::from_bytes(msg)) }
+        activity_log(self.app, msg)
     }
     fn back(&self) {
         self.app.input.borrow_mut().reset();
@@ -239,9 +262,7 @@ impl Editor {
         if out.consumed != 0 {
             if out.active == 0 {
                 self.calibration.set(false);
-                unsafe {
-                    (*self.visit.get()).launch_failed();
-                }
+                self.launch_failed();
             }
             if out.changed != 0 {
                 self.app.request(false);
@@ -270,10 +291,7 @@ impl Editor {
 impl Session for Editor {
     fn facts(&self) -> abi::LegacyFacts {
         if self.menu.is_some() {
-            abi::LegacyFacts {
-                kind: u8::MAX,
-                ..unsafe { core::mem::zeroed() }
-            }
+            child_facts()
         } else {
             super::facts()
         }
@@ -342,9 +360,7 @@ impl Session for Editor {
         self.app.request(false);
     }
     fn failed_push(&self) {
-        unsafe {
-            (*self.visit.get()).launch_failed();
-        }
+        self.launch_failed();
         self.app.request(false);
     }
 }
@@ -358,7 +374,7 @@ impl crate::app::ControlScreen for Editor {
 }
 
 pub(in crate::app) unsafe fn refresh_plugins() {
-    physical::subscriptions(record().get(at::pluginsEnabled) != 0);
+    subscriptions::refresh(record().get(at::pluginsEnabled) != 0);
 }
 pub(in crate::app) unsafe fn restore_ui_font(app: &App) {
     catalog::xp_sd_catalog_dirty(

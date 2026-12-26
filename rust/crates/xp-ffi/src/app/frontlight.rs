@@ -181,28 +181,28 @@ impl Panel {
     #[inline(never)]
     pub(super) fn exit(&self, app: &App) {
         let (s, clean) = self.model.with(|m| (m.state, m.clean_parent));
-        unsafe {
-            let r = record();
-            let changed = panel::changed(
-                &s,
-                r.get(at::frontlightBrightness),
-                r.get(at::frontlightWarmth),
-                r.get(at::frontlightOn),
-            );
-            if (app.runtime.frontlight_present)() != 0 && changed {
-                r.set(at::frontlightBrightness, s.brightness);
-                r.set(at::frontlightWarmth, s.warmth);
-                if s.light_changed != 0 {
-                    r.set(at::frontlightOn, s.light_on);
-                }
-                crate::settings::save::save();
+        let r = record();
+        let changed = panel::changed(
+            &s,
+            r.get(at::frontlightBrightness),
+            r.get(at::frontlightWarmth),
+            r.get(at::frontlightOn),
+        );
+        // SAFETY: the app keeps the board probe installed through panel exit.
+        let present = unsafe { (app.runtime.frontlight_present)() } != 0;
+        if present && changed {
+            r.set(at::frontlightBrightness, s.brightness);
+            r.set(at::frontlightWarmth, s.warmth);
+            if s.light_changed != 0 {
+                r.set(at::frontlightOn, s.light_on);
             }
-            if clean {
-                xp_panel_promote();
-            }
-            drop(self.model.with(|m| m.arena.take()));
-            xp_panel_log(false);
+            crate::settings::save::save();
         }
+        if clean {
+            xp_panel_promote();
+        }
+        drop(self.model.with(|m| m.arena.take()));
+        xp_panel_log(false);
     }
 
     #[inline(never)]

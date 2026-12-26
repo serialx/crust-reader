@@ -1,17 +1,17 @@
 //! settings.json, read into and written from the live settings object through
 //! the table of all settings. The caller holds the store lock.
 use super::{ble, cbytes, copy_field, Bytes, JsonOps, JsonPath, JsonQuery, JsonWrite};
-use crate::{ble::Config, plugin};
-use core::{
-    ffi::{c_void, CStr},
-    mem::MaybeUninit,
-};
+use crate::ble::Config;
+use core::ffi::CStr;
 use xp_core::i18n;
 use xp_ui::settings::table::{
     fact,
     record::{at, At, Record},
     Board, Kind, LONG_PRESS_ACTIONS, POWER_ACTIONS, TABLE,
 };
+
+#[path = "scan.rs"]
+pub(crate) mod scan;
 
 #[repr(C)]
 struct Probes {
@@ -21,12 +21,6 @@ struct Probes {
 unsafe extern "C" {
     fn xp_settings_record() -> *mut u8;
     safe fn xp_settings_board() -> Probes;
-    fn xp_settings_plugins_begin(
-        storage: *mut c_void,
-        roots: *const plugin::Roots,
-        ops: *mut plugin::Locations,
-    );
-    fn xp_settings_plugins_end(storage: *mut c_void);
 }
 
 /// The process-wide settings object.
@@ -66,34 +60,6 @@ fn clamp(value: u8, limit: u8, default: u8) -> u8 {
     } else {
         default
     }
-}
-/// Initialize one native scan in place. The caller finishes it in the same slot.
-pub(crate) fn scan_plugins(
-    storage: &mut MaybeUninit<[usize; 96]>,
-    enabled: bool,
-    existence: bool,
-) -> bool {
-    let mut ops = MaybeUninit::uninit();
-    // SAFETY: beginScan checks the slot size and alignment. With null roots
-    // it constructs an empty scan and leaves the operations uninitialized.
-    unsafe {
-        let roots = if enabled {
-            &plugin::xp_plugin_roots
-        } else {
-            core::ptr::null()
-        };
-        xp_settings_plugins_begin(storage.as_mut_ptr().cast(), roots, ops.as_mut_ptr());
-        enabled && plugin::xp_plugin_scan(ops.as_ptr(), existence)
-    }
-}
-
-/// True when a folder of the card holds a plugin.
-#[inline(never)]
-unsafe fn plugins_installed() -> bool {
-    let mut storage = MaybeUninit::uninit();
-    let found = scan_plugins(&mut storage, true, true);
-    xp_settings_plugins_end(storage.as_mut_ptr().cast());
-    found
 }
 unsafe fn put_text(json: &JsonOps, key: &'static CStr, kind: JsonWrite, text: Bytes) {
     (json.put)(json.ctx, &JsonPath::root(key), kind as u32, 0, text);
@@ -180,7 +146,7 @@ pub unsafe extern "C" fn xp_settings_read(json: *const JsonOps) -> bool {
     let mut resave = false;
 
     if missing(c"pluginsEnabled") {
-        r.set(at::pluginsEnabled, plugins_installed().into());
+        r.set(at::pluginsEnabled, scan::installed().into());
         resave = true;
     }
     let has_width = json.root_num(c"paragraphIndentSpaces", JsonQuery::IsInt, 0) != 0;

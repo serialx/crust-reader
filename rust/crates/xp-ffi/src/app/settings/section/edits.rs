@@ -42,7 +42,7 @@ impl Edits for Store<'_> {
         }
     }
     fn subscriptions(&mut self) {
-        physical::subscriptions(record().get(at::pluginsEnabled) != 0)
+        subscriptions::refresh(record().get(at::pluginsEnabled) != 0)
     }
     fn dictionary(&mut self, name: &[u8]) {
         unsafe { copy(text(at::dictionaryName), name) }
@@ -254,11 +254,20 @@ impl Editor {
             }
             return;
         }
-        // The widget keeps its copied text through selection. A replacement
+        // SAFETY: the popup supplied this index and holds its text. A replacement
         // error popup is allowed only after the font binder releases the name.
         let name = physical::option(self, i as u32);
         (*self.visit.get()).confirm(Some(i as usize), Some(name.to_bytes()), &mut Store(self));
     }
+}
+
+extern "C" {
+    fn xp_settings_font_bound(name: *const c_char, ok: bool, vector: bool);
+}
+
+fn font_bound(name: &CStr, ok: bool, vector: bool) {
+    // SAFETY: uiFontBound copies the name before returning.
+    unsafe { xp_settings_font_bound(name.as_ptr(), ok, vector) }
 }
 
 pub(super) unsafe fn bind_ui(app: &App, fonts: &[i32; 3], name: *const c_char) -> bool {
@@ -269,6 +278,6 @@ pub(super) unsafe fn bind_ui(app: &App, fonts: &[i32; 3], name: *const c_char) -
         && catalog::catalog(owner)
             .find(CStr::from_ptr(name))
             .is_some_and(|f| f.vector);
-    physical::font_bound(CStr::from_ptr(name), ok, vector);
+    font_bound(CStr::from_ptr(name), ok, vector);
     ok
 }

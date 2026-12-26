@@ -16,28 +16,29 @@ impl Clock {
         match sync_input(pending, input.pressed, tapped && x >= 0 && y >= 0) {
             SyncInput::Idle => {}
             SyncInput::Back => self.back(),
-            SyncInput::Start => unsafe {
-                // Wait without either lock. The radio can disconnect during paint.
-                (self.app.epub.child_selection_physical.wait_paint)();
+            SyncInput::Start => {
+                // SAFETY: the loop task holds neither lock while waiting for paint.
+                unsafe { (self.app.epub.child_selection_physical.wait_paint)() };
                 let result = sync_clock(self.connected());
                 let mut time = [0; 9];
                 if result.kind == COMMIT {
-                    self.time(record().get(at::clockFormat) == 1, &mut time);
+                    self.synced_time(&mut time);
                 }
                 self.model.with(|m| {
                     m.synced = time;
                     m.nav.select(result.value, self.count);
                 });
                 self.app.request(false);
-            },
+            }
         }
     }
 
     pub(super) fn disconnect(&self) {
+        if !physical::disconnect() {
+            return;
+        }
+        // SAFETY: the loop task owns teardown and keeps the app resources live through restart.
         unsafe {
-            if !physical::disconnect() {
-                return;
-            }
             (self.app.runtime.delay_ms)(30);
             // Unlike Settings' Network child, manual sync restarts to Home.
             if (app::epub::manual_sync::XP_READER_SYNC.prepare_home)() {

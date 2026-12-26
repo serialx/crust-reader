@@ -77,7 +77,7 @@ pub(super) fn create(
 
 impl Child {
     fn log(&self, msg: &[u8]) {
-        unsafe { (self.app.epub.log)(0, abi::Text::from_bytes(b"ACT"), abi::Text::from_bytes(msg)) }
+        activity_log(self.app, msg)
     }
     fn back(&self) {
         self.app.input.borrow_mut().reset();
@@ -180,10 +180,7 @@ impl Child {
 
 impl Session for Child {
     fn facts(&self) -> abi::LegacyFacts {
-        abi::LegacyFacts {
-            kind: u8::MAX,
-            ..unsafe { core::mem::zeroed() }
-        }
+        child_facts()
     }
     fn enter(&self, _: &App) {
         self.log(if self.remap {

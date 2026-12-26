@@ -17,3 +17,15 @@ behavior, or other boards' haptic continuations.
 
 Run both through CTest, or run `python3 test/runtime_input/native.py` and
 `cargo test --offline --manifest-path test/runtime_input/Cargo.toml`.
+
+`runtime_input_mapping` compares J5D (932e8e317) with the working tree.
+The parent directory contains its manager, navigator, snapshot template,
+reader helpers and the mappedSnapshot body from main.cpp. Each side starts
+fresh. The digest includes ordered GPIO probes and named frame fields,
+excluding padding. The six snapshot combinations cover driver, transfer,
+Home sampling, physical remap and both dispatch paths. The test drives
+the two owner calls around a popup boundary directly. It stubs the touch
+classifier, clock and physical contacts. It does not simulate a display,
+debouncing, or task scheduling. The four mutations exercise loss of a
+second suppressed edge, early or late threshold, remap priority and stale
+remote input. Run with `python3 test/runtime_input/mapping.py`.

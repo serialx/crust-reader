@@ -4,6 +4,8 @@ import json
 import re
 from pathlib import Path
 
+from linked import declared_leaf
+
 
 PLAIN_PREPARE = "xp_ffi::app::epub::children::definition_plain::prepare"
 
@@ -161,17 +163,16 @@ def rebind(spec, calls, source_attestations, output):
 
 def rebind_lookup(spec, leaves, by_name, att):
     """Charge request creation and direct engine calls as separate paths."""
-    fields = {
-        "open": ("child_lookup_open", 93),
-        "index": ("child_lookup_index", 94),
-        "find": ("child_lookup_find", 95),
-        "payloadFind": ("child_definition_payload_find", 104),
-    }
     slots = {}
-    for name, (field, index) in fields.items():
-        leaf, = [row for row in leaves if row["field"] == field]
-        assert leaf["index"] == index and leaf["function"].startswith(f"readerLookup::{name}(")
-        slots[name] = leaf["function"]
+    for name, field in (
+        ("open", "child_lookup_open"),
+        ("index", "child_lookup_index"),
+        ("find", "child_lookup_find"),
+        ("payloadFind", "child_definition_payload_find"),
+    ):
+        leaf = declared_leaf(leaves, field)
+        assert leaf["function"].startswith(f"readerLookup::{name}(")
+        slots[name] = leaf
 
     sidecar = "xp_ffi::dictionary::lifecycle::sidecar"
     lookup = "xp_ffi::dictionary::lookup::"
@@ -190,18 +191,18 @@ def rebind_lookup(spec, leaves, by_name, att):
     for label, row in spec["routes"].items():
         steps = row["segments"]
         for i, step in enumerate(steps):
-            if step.startswith("readerLookup::") and step.split("::")[1].split("(")[0] in fields:
+            if step.startswith("readerLookup::") and step.split("::")[1].split("(")[0] in slots:
                 break
         else:
             continue
         old = steps.copy()
         if i + 1 == len(steps):
             name = step.split("::")[1].split("(")[0]
-            steps[i] = slots[name]
+            steps[i] = slots[name]["function"]
             att["edges"].append(dict(
                 caller=steps[i-1], callee=steps[i], kind="linked EPUB dictionary request",
                 source="src/activities/reader/RustReaderLookup.cpp",
-                mechanism=f"EPUB slot {fields[name][1]} returns borrowed resources before the engine runs.",
+                mechanism=f"EPUB slot {slots[name]['index']} returns borrowed resources before the engine runs.",
             ))
         elif "xp_dictionary_index" in steps:
             end = next(j for j, s in enumerate(steps) if s.startswith("Dictionary::buildSidecar("))
@@ -423,10 +424,10 @@ def rebind_html(spec, leaves, by_name, att, work, blocks):
     section = "core::ptr::drop_glue::<xp_ffi::app::epub::section_owner::services::BuildServices>"
     flush = "<xp_ffi::dictionary::html::Writer>::flush"
     log = "xp_ffi::app::epub::book_owner::log::"
-    for operation, offset in (("read", 128), ("close", 136)):
+    for operation in ("read", "close"):
         field = "file_" + operation
-        slot, = [row for row in leaves if row["field"] == field]
-        assert slot["index"] * 4 == offset
+        slot = declared_leaf(leaves, field)
+        offset = slot["index"] * 4
         call = re.search(rf"lw\s+(\w+),{offset}\(\w+\)(?: # [^\n]*)?\n(?:[^\n]*\n)?[^\n]*jalr\s+\1\b", blocks[file + operation])
         assert call, field
         changes[field] = dict(target=leaf[field], instructions=call[0])

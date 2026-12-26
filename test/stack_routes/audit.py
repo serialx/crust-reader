@@ -451,10 +451,11 @@ if dtor not in by_name:
     caller, target = steps[i - 1], steps[i + 1]
 
     block = (work / "all-disassembly.txt").read_text().split(f"<{caller}>:\n", 1)[1].split("\n\n", 1)[0]
-    match = re.search(r"([0-9a-f]+):.*lw\s+a1,136\(a1\)\n([0-9a-f]+):.*jalr\s+a1", block)
+    leaf = linked.declared_leaf(leaves, "file_close")
+    offset = leaf["index"] * 4
+    match = re.search(rf"([0-9a-f]+):.*lw\s+a1,{offset}\(a1\)\n([0-9a-f]+):.*jalr\s+a1", block)
     assert match, block
-    leaf = next(row for row in leaves if row["field"] == "file_close")
-    assert leaf["function"] == target and leaf["index"] * 4 == 136
+    assert leaf["function"] == target
     dealloc = call_edge(caller, "<alloc::raw_vec::RawVecInner>::deallocate")
     proof["teardown"]["session-teardown-cache-close"] = dict(
         caller=caller,
@@ -470,7 +471,7 @@ if dtor not in by_name:
             callee=target,
             kind="linked callback table and field offset",
             source="RustEpubResources.cpp XpEpubLeaves file_close",
-            mechanism=f"jalr at {match[2]} through sole shipping XpEpubLeaves field file_close at 136",
+            mechanism=f"jalr at {match[2]} through sole shipping XpEpubLeaves field file_close at {offset}",
         )
     )
 old_build = "core::ptr::drop_glue::<xp_ffi::app::epub::section_owner::driver::BuildOwner>"
@@ -512,14 +513,15 @@ def rebind_build_drop(steps):
     # The linked destructor closes the input through the file_close leaf.
     input_drop = "<xp_ffi::app::epub::section_owner::input::Input as core::ops::drop::Drop>::drop"
     edge = call_edge(selection, input_drop)
-    leaf = next(row for row in leaves if row["field"] == "file_close")
-    assert steps[i + 2] == leaf["function"] and leaf["index"] * 4 == 136
+    leaf = linked.declared_leaf(leaves, "file_close")
+    offset = leaf["index"] * 4
+    assert steps[i + 2] == leaf["function"]
     block = (work / "all-disassembly.txt").read_text().split(f"<{input_drop}>:\n", 1)[1].split("\n\n", 1)[0]
-    hit = re.search(r"([0-9a-f]+):[^\n]*lw\s+(\w+),136\(\w+\)\n([0-9a-f]+):[^\n]*jalr\s+\2\b", block)
+    hit = re.search(rf"([0-9a-f]+):[^\n]*lw\s+(\w+),{offset}\(\w+\)\n([0-9a-f]+):[^\n]*jalr\s+\2\b", block)
     assert hit, block
     input_close_edges[input_drop] = dict(caller=input_drop, callee=leaf["function"],
         kind="linked callback table and field offset", source="XpEpubLeaves.file_close",
-        mechanism=f"lw at {hit[1]}, jalr at {hit[3]} through file_close offset 136")
+        mechanism=f"lw at {hit[1]}, jalr at {hit[3]} through file_close offset {offset}")
     steps[i + 1] = input_drop
     return incoming + [edge, dict(instructions=hit[0], target=leaf)]
 

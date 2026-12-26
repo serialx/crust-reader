@@ -12,8 +12,9 @@ parser.add_argument('--evidence', type=Path, required=True)
 args = parser.parse_args()
 out = args.evidence.resolve()
 out.mkdir(parents=True, exist_ok=False)
-source = out / 'src'
+source = out / 'rust/crates/xp-ffi/src'
 shutil.copytree(ROOT / 'rust/crates/xp-ffi/src', source)
+(out / 'rust/test').symlink_to(ROOT / 'rust/test', target_is_directory=True)
 manifest = out / 'Cargo.toml'
 manifest.write_text('[package]\nname="definition-negative"\nversion="0.0.0"\nedition="2021"\n'
                     '[workspace]\n[lib]\npath="lib.rs"\n[features]\napp-test=[]\n[dependencies]\n'

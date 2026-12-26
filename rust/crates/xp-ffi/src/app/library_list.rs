@@ -1,12 +1,12 @@
 //! Library owns one open index and shares the offset and header leaves with Home.
+#[cfg(feature = "app-test")]
+#[path = "../../../../test/library_rows.rs"]
+mod fixture;
 #[cfg(not(feature = "app-test"))]
 pub(super) mod session;
 extern crate alloc;
 use super::{abi, app, clippings_facade, home_library};
-use crate::{
-    library::builder::Stats,
-    settings::{recent, Bytes},
-};
+use crate::{library::builder::Stats, settings::recent};
 use alloc::vec::Vec;
 use core::{ffi::c_void, ptr, slice};
 use xp_core::library::{
@@ -37,9 +37,8 @@ struct Index {
     failed: bool,
 }
 
-#[cfg_attr(feature = "app-test", no_mangle)]
 #[inline(never)]
-unsafe extern "C" fn xp_library_list_open(
+unsafe fn xp_library_list_open(
     index: &mut Index,
     file: *mut c_void,
     entry: bool,
@@ -70,8 +69,7 @@ unsafe extern "C" fn xp_library_list_open(
     true
 }
 
-#[no_mangle]
-pub(super) extern "C" fn xp_library_rebuild(stats: &mut Stats, metadata: bool) -> bool {
+pub(super) fn xp_library_rebuild(stats: &mut Stats, metadata: bool) -> bool {
     app().is_some() && crate::library::builder::rebuild(b"/\0", stats, metadata)
 }
 
@@ -119,13 +117,7 @@ impl<'a> Reader<'a> {
                 return ptr::null_mut();
             }
             #[cfg(feature = "app-test")]
-            if self.fixed {
-                let p = self.output.cast::<u8>();
-                *p.add(n) = 0;
-                p
-            } else {
-                (XP_LIBRARY_STORAGE.resize.unwrap())(self.output, n)
-            }
+            fixture::resize(self.output, n, self.fixed)
         }
     }
     fn record(&mut self, h: &Header, sort: u8, row: u16, r: &mut Record) -> bool {
@@ -165,9 +157,8 @@ impl Read for Reader<'_> {
     }
 }
 
-#[cfg_attr(feature = "app-test", no_mangle)]
 #[inline(never)]
-unsafe extern "C" fn xp_library_list_row(
+unsafe fn xp_library_list_row(
     index: &mut Index,
     sort: u8,
     row: u16,
@@ -225,9 +216,8 @@ unsafe extern "C" fn xp_library_list_row(
     }
 }
 
-#[cfg_attr(feature = "app-test", no_mangle)]
 #[inline(never)]
-unsafe extern "C" fn xp_library_list_filter(
+unsafe fn xp_library_list_filter(
     index: &mut Index,
     sort: u8,
     query: *mut u8,
@@ -283,32 +273,27 @@ unsafe extern "C" fn xp_library_list_filter(
     count as i32
 }
 
-#[cfg_attr(feature = "app-test", no_mangle)]
 #[inline(never)]
-unsafe extern "C" fn xp_library_list_pins(
+fn xp_library_list_pins(
     index: &mut Index,
-    rows: *mut u16,
+    rows: &mut [u16; recent::LIMIT],
     count: &mut u8,
 ) -> bool {
     let mut ids = [Identity { hash: 0, size: 0 }; recent::LIMIT];
-    let n = unsafe { recent::xp_recent_at(0, ptr::null_mut()) }.min(ids.len());
+    let n = recent::count().min(ids.len());
     *count = n as u8;
-    let rows = unsafe { slice::from_raw_parts_mut(rows, n) };
+    let rows = &mut rows[..n];
     rows.fill(u16::MAX);
     if n == 0 || index.file.is_null() {
         return true;
     }
     for (i, id) in ids[..n].iter_mut().enumerate() {
-        let mut fields = [Bytes {
-            data: ptr::null(),
-            len: 0,
-        }; 4];
-        if unsafe { recent::xp_recent_at(i, fields.as_mut_ptr()) } <= i {
+        let Some((hash, path)) = recent::identity(i) else {
             return false;
-        }
-        let path = fields[0];
-        id.hash = xp_core::fnv1a64(unsafe { slice::from_raw_parts(path.data, path.len) });
-        id.size = unsafe { (XP_LIBRARY_STORAGE.size)(path.data) };
+        };
+        id.hash = hash;
+        // SAFETY: The same render lock excludes edits until the last lookup.
+        id.size = unsafe { (XP_LIBRARY_STORAGE.size)(path) };
     }
     let Some((h, mut io)) = Reader::new(index, false) else {
         return false;
@@ -342,11 +327,11 @@ unsafe extern "C" fn xp_library_list_remove(
     let Some(app) = app() else { return false };
     let removed = unsafe { (app.epub.path_remove)(path) } != 0;
     let ok = removed && {
+        #[cfg(not(feature = "app-test"))]
+        crate::library::cache::sleep_image_changed(bytes);
         unsafe {
             #[cfg(feature = "app-test")]
             (XP_LIBRARY_STORAGE.sleep_image_changed)(path.data);
-            #[cfg(not(feature = "app-test"))]
-            crate::library::cache::sleep_image_changed(bytes);
             if cache.len != 0
                 && (app.resources.path_exists)(cache) != 0
                 && (app.epub.path_remove_tree)(cache) == 0

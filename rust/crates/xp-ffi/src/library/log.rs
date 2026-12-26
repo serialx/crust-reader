@@ -1,16 +1,20 @@
+// SAFETY(unsafe_code): These typed C imports invoke the native device log macros synchronously.
 //! CLX1 diagnostics. Literal messages are borrowed. The logging macros own
 //! the verbosity gates and numeric formatting on the device.
-use super::{builder::Stats, card::terminated};
-use core::ffi::{c_char, CStr};
+use super::{
+    builder::Stats,
+    card::{terminated, Name},
+};
+use core::ffi::CStr;
 
 unsafe extern "C" {
-    fn xp_card_error(text: *const c_char);
-    fn xp_card_number(prefix: *const c_char, value: u32, suffix: *const c_char);
-    fn xp_card_info(text: *const c_char, tail: *const c_char);
-    fn xp_card_debug(phase: *const c_char, ms: u32);
-    fn xp_card_sort(order: *const c_char, bytes: u32);
-    fn xp_card_missing(path: *const c_char);
-    fn xp_card_stage_failed(path: *const c_char);
+    safe fn xp_card_error(text: Name);
+    safe fn xp_card_number(prefix: Name, value: u32, suffix: Name);
+    safe fn xp_card_info(text: Name, tail: Name);
+    safe fn xp_card_debug(phase: Name, ms: u32);
+    safe fn xp_card_sort(order: Name, bytes: u32);
+    safe fn xp_card_missing(path: Name);
+    safe fn xp_card_stage_failed(path: Name);
     safe fn xp_card_short(got: u32, need: u32);
     safe fn xp_card_unsorted(n: u32);
     safe fn xp_card_incomplete(failed: bool, closed: bool, written: u32, expected: u32);
@@ -33,32 +37,25 @@ pub(super) fn unsorted(n: u32) {
     xp_card_unsorted(n)
 }
 pub(super) fn error(text: &CStr) {
-    // SAFETY: The log call borrows a terminated literal.
-    unsafe { xp_card_error(text.as_ptr()) }
+    xp_card_error(text.into())
 }
 pub(super) fn number(prefix: &CStr, n: u32, suffix: &CStr) {
-    // SAFETY: Both parts are terminated and live through return.
-    unsafe { xp_card_number(prefix.as_ptr(), n, suffix.as_ptr()) }
+    xp_card_number(prefix.into(), n, suffix.into())
 }
 pub(super) fn info(prefix: &CStr, tail: &CStr) {
-    // SAFETY: Both strings are borrowed for one line.
-    unsafe { xp_card_info(prefix.as_ptr(), tail.as_ptr()) }
+    xp_card_info(prefix.into(), tail.into())
 }
 pub(super) fn phase(name: &CStr, ms: u32) {
-    // SAFETY: Phase is a terminated literal.
-    unsafe { xp_card_debug(name.as_ptr(), ms) }
+    xp_card_debug(name.into(), ms)
 }
 pub(super) fn sort(order: &CStr, bytes: u32) {
-    // SAFETY: Order is a terminated literal.
-    unsafe { xp_card_sort(order.as_ptr(), bytes) }
+    xp_card_sort(order.into(), bytes)
 }
 pub(super) fn missing(path: &[u8]) {
-    // SAFETY: The path is terminated and borrowed through return.
-    unsafe { xp_card_missing(terminated(path).as_ptr()) }
+    xp_card_missing(terminated(path).into())
 }
 pub(super) fn stage_failed(path: &[u8]) {
-    // SAFETY: The path is terminated and borrowed through return.
-    unsafe { xp_card_stage_failed(terminated(path).as_ptr()) }
+    xp_card_stage_failed(terminated(path).into())
 }
 pub(super) fn validity(code: u8) -> &'static CStr {
     match code {
@@ -71,8 +68,4 @@ pub(super) fn validity(code: u8) -> &'static CStr {
         6 => c"section offsets inconsistent",
         _ => c"unknown",
     }
-}
-#[no_mangle]
-pub extern "C" fn xp_clix_validity(code: u8) -> *const c_char {
-    validity(code).as_ptr()
 }

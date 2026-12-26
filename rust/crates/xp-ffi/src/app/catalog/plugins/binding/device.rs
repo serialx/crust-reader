@@ -444,18 +444,5 @@ pub(in crate::app) fn identity() -> Identity<'static> {
 
 /// library::markLibraryIndexDirty, as the OPDS browser marks it.
 fn mark_library_dirty() {
-    #[cfg(not(feature = "app-test"))]
     crate::library::builder::mark_dirty();
-    #[cfg(feature = "app-test")]
-    {
-        const WORDS: usize = if size_of::<usize>() == 4 { 56 } else { 128 };
-        let mut storage = MaybeUninit::<[usize; WORDS]>::uninit();
-        let at = storage.as_mut_ptr().cast();
-        let mut dirty = ptr::null_mut();
-        unsafe {
-            let io = (PHYSICAL.library)(at, &mut dirty);
-            crate::library::builder::mark_fixture(&*io);
-            (PHYSICAL.library)(at, ptr::null_mut());
-        }
-    }
 }

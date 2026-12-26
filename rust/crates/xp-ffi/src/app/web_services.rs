@@ -1,5 +1,9 @@
 //! Loop-task resources shared with the web session.
 use super::*;
+pub(crate) use crate::library::cache::clear as clear_cache;
+pub(crate) fn sleep_image_changed(path: &core::ffi::CStr) {
+    crate::library::cache::sleep_image_changed(path.to_bytes());
+}
 use core::ffi::c_char;
 pub(crate) fn tr(id: u16) -> *const c_char {
     app().map_or(c"".as_ptr(), |a| unsafe {

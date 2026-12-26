@@ -23,6 +23,7 @@ def build(work, old=False, fault=False):
     replay = path.read_text().replace("pub(super)", "pub(crate)")
     if not old:
         cover = (APP / "catalog/details/page/cover.rs").read_text()
+        cover = cover.replace("pub(in super::super) fn detach", "pub(crate) fn detach")
         if fault:
             assert cover.count("left * 8") == 1
             cover = cover.replace("left * 8", "left * 8 + 1")
@@ -37,11 +38,12 @@ def build(work, old=False, fault=False):
     probe = (work / "probe.rs").read_text().replace('LOG.with(|log| log.borrow_mut().push(text));',
             'println!("{text}"); LOG.with(|log| log.borrow_mut().push(text));')
     if not old:
+        probe = probe.replace("pub mod page {", "pub mod page { pub struct Surface(pub *mut c_void);")
         probe += '\nmod library { #[path = "../card.rs"] pub mod card; }\n'
         (work / "library").mkdir()
         probe = probe.replace('fn xp_native_details_drop(surface: Raw);','fn xp_native_details_drop(surface: Raw, taken:bool);')
         probe = probe.replace('xp_native_details_drop(self.surface);',
-                'xp_native_details_drop(self.surface, app::page::replay::detach(self.surface));')
+                'xp_native_details_drop(self.surface, app::page::replay::detach(&app::page::Surface(self.surface)));')
     (work / "probe.rs").write_text(probe)
     (work / "surface.inc").write_text(native[native.index("extern GfxRenderer renderer;"):])
     surface = work / "surface.o"

@@ -25,15 +25,8 @@ const FOLDERS: &[u8] = b"/.crosspoint/library.stage.f\0";
 const DIRTY: &[u8] = b"/.crosspoint/library.dirty\0";
 const CACHE: &[u8] = b"/.crosspoint\0";
 #[cfg(feature = "app-test")]
-unsafe extern "C" {
-    fn xp_test_card_metadata(
-        path: *const u8,
-        title: *mut *const u8,
-        n: *mut usize,
-        author: *mut *const u8,
-        m: *mut usize,
-    ) -> bool;
-}
+#[path = "../../../../test/library_builder.rs"]
+mod fixture;
 
 pub(crate) struct BookMetadata {
     title: Text,
@@ -60,28 +53,7 @@ impl Services {
     // failure aborts the rebuild and leaves the old index in place.
     fn metadata(&self, path: &[u8], _xtc: bool) -> Result<Option<BookMetadata>, ()> {
         #[cfg(feature = "app-test")]
-        {
-            let (mut title, mut author) = (ptr::null(), ptr::null());
-            let (mut title_len, mut author_len) = (0, 0);
-            // SAFETY: The synthetic index fixtures lend both strings until the next lookup.
-            unsafe {
-                if !xp_test_card_metadata(
-                    path.as_ptr(),
-                    &mut title,
-                    &mut title_len,
-                    &mut author,
-                    &mut author_len,
-                ) {
-                    return Ok(None);
-                }
-                return BookMetadata::copy(
-                    super::bytes(title, title_len),
-                    super::bytes(author, author_len),
-                )
-                .map(Some)
-                .ok_or(());
-            }
-        }
+        return fixture::metadata(path);
         #[cfg(not(feature = "app-test"))]
         crate::app::home_library::metadata(&path[..path.len() - 1], _xtc)
     }
@@ -125,40 +97,31 @@ impl Services {
     }
 }
 struct Buffer<'a, T> {
-    p: *mut T,
+    block: card::Block,
     n: usize,
     _marker: PhantomData<&'a mut T>,
 }
 impl<'a, T> Buffer<'a, T> {
     fn new(_s: &'a Services, n: usize) -> Option<Self> {
         let bytes = n.checked_mul(size_of::<T>())?;
-        let p: *mut T = card::xp_card_zeroed(bytes.max(1)).cast();
-        if p.is_null() {
-            None
-        } else {
-            Some(Self {
-                p,
-                n,
-                _marker: PhantomData,
-            })
-        }
+        Some(Self {
+            block: card::Block::new(bytes.max(1))?,
+            n,
+            _marker: PhantomData,
+        })
     }
 }
 impl<T> Deref for Buffer<'_, T> {
     type Target = [T];
     fn deref(&self) -> &[T] {
-        unsafe { slice::from_raw_parts(self.p, self.n) }
+        // SAFETY: The checked allocation contains n zero-valid numeric records.
+        unsafe { slice::from_raw_parts(self.block.as_ptr().cast(), self.n) }
     }
 }
 impl<T> DerefMut for Buffer<'_, T> {
     fn deref_mut(&mut self) -> &mut [T] {
-        unsafe { slice::from_raw_parts_mut(self.p, self.n) }
-    }
-}
-impl<T> Drop for Buffer<'_, T> {
-    fn drop(&mut self) {
-        // SAFETY: This is the unique allocation returned by xp_card_zeroed.
-        unsafe { card::xp_card_free(self.p.cast()) }
+        // SAFETY: Buffer owns this checked, aligned span exclusively.
+        unsafe { slice::from_raw_parts_mut(self.block.as_ptr().cast(), self.n) }
     }
 }
 fn pod<T>(value: &T) -> &[u8] {
@@ -1723,27 +1686,8 @@ fn build(s: &Services, root: &[u8], stats: &mut Stats, metadata: bool) -> BuildR
     }
 }
 
-// Pointer type in the old plugin and OPDS tables. Only the scripted host
-// fixtures still supply operations here.
+// Reserved pointer type until the native plugin and OPDS tables retire.
 #[repr(C)]
 pub struct LibraryIo {
-    #[cfg(feature = "app-test")]
-    ctx: *mut core::ffi::c_void,
-    #[cfg(feature = "app-test")]
-    file: unsafe extern "C" fn(
-        *mut core::ffi::c_void,
-        u8,
-        u32,
-        *const u8,
-        *mut u8,
-        usize,
-        u64,
-    ) -> i64,
-}
-#[cfg(feature = "app-test")]
-pub fn mark_fixture(io: &LibraryIo) {
-    // SAFETY: The host table is borrowed until its caller returns the fixture.
-    unsafe {
-        (io.file)(io.ctx, 1, 0, DIRTY.as_ptr(), ptr::null_mut(), 0, 0);
-    }
+    _opaque: [u8; 0],
 }

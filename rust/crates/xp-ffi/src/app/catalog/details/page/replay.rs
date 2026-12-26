@@ -64,9 +64,6 @@ impl Operands {
     pub(super) fn has_page(&self) -> bool {
         self.page.len != 0
     }
-    unsafe fn has_cover(&self) -> bool {
-        *self.cover != 0
-    }
 }
 
 /// The operands of one recording, with what had to be ready before it.
@@ -96,7 +93,8 @@ impl<'a> Leaves<'a> {
             live: false,
             fonts: ScreenFonts(ptr::null()),
         };
-        if let Some(c) = rect(COVER).filter(|_| operands.has_cover()) {
+        // SAFETY: The surface or the retained record lends a terminated cover path.
+        if let Some(c) = rect(COVER).filter(|_| *operands.cover != 0) {
             leaves.pixels = Some(Pixels::decode(
                 core::ffi::CStr::from_ptr(operands.cover.cast()),
                 &c.rect,

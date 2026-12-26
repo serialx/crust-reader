@@ -142,50 +142,50 @@ fn save(rows: &[Row]) -> bool {
 pub extern "C" fn xp_recent_load() -> bool {
     with_rows(|rows| {
         Document::with(|doc| {
-            // SAFETY: The String remains live and stationary while the wire codec borrows it.
-            unsafe {
-                if !io::exists(PATH) {
-                    return false;
-                }
-                let raw = doc.read();
-                if raw.len == 0 {
-                    io::error(
-                        c"PERSIST",
-                        c"Failed to read /.crosspoint/recent.json (empty)",
-                        &[],
-                    );
-                    return false;
-                }
-                let mut storage = MaybeUninit::uninit();
-                let mut ops = MaybeUninit::uninit();
-                let error = wire::xp_store_input(
-                    storage.as_mut_ptr(),
-                    PATH.as_ptr(),
-                    raw,
-                    ops.as_mut_ptr(),
+            if !io::exists(PATH) {
+                return false;
+            }
+            let raw = doc.read();
+            if raw.len == 0 {
+                io::error(
+                    c"PERSIST",
+                    c"Failed to read /.crosspoint/recent.json (empty)",
+                    &[],
                 );
-                if error != 0 {
-                    let names = [
-                        b"Ok".as_slice(),
-                        b"EmptyInput",
-                        b"IncompleteInput",
-                        b"InvalidInput",
-                        b"NoMemory",
-                        b"TooDeep",
-                    ];
-                    io::error(
-                        c"PERSIST",
-                        c"JSON parse error in /.crosspoint/recent.json: ",
-                        names.get(error as usize).copied().unwrap_or_default(),
-                    );
-                    return false;
-                }
+                return false;
+            }
+            // SAFETY: The live document pins raw until close. Both slots are writable.
+            let mut storage = MaybeUninit::uninit();
+            let mut ops = MaybeUninit::uninit();
+            let error = unsafe {
+                wire::xp_store_input(storage.as_mut_ptr(), PATH.as_ptr(), raw, ops.as_mut_ptr())
+            };
+            if error != 0 {
+                let names = [
+                    b"Ok".as_slice(),
+                    b"EmptyInput",
+                    b"IncompleteInput",
+                    b"InvalidInput",
+                    b"NoMemory",
+                    b"TooDeep",
+                ];
+                io::error(
+                    c"PERSIST",
+                    c"JSON parse error in /.crosspoint/recent.json: ",
+                    names.get(error as usize).copied().unwrap_or_default(),
+                );
+                return false;
+            }
+            // SAFETY: A successful input initialized both slots. Parse copies
+            // the fields before the single close invalidates their views.
+            let next = unsafe {
                 let next = parse(ops.assume_init_ref());
                 wire::xp_store_input_close(storage.as_mut_ptr());
-                let Ok(next) = next else { return false };
-                *rows = next;
-                true
-            }
+                next
+            };
+            let Ok(next) = next else { return false };
+            *rows = next;
+            true
         })
     })
 }
@@ -268,6 +268,23 @@ pub(crate) fn update_path(from: &[u8], to: &[u8], old: &[u8], new: &[u8]) {
         };
         rows[i] = next;
         save(rows);
+    })
+}
+pub(crate) fn count() -> usize {
+    with_rows(|rows| rows.len())
+}
+/// The caller holds the render lock over the file size lookup, as for xp_recent_at.
+pub(crate) fn identity(index: usize) -> Option<(u64, *const u8)> {
+    with_rows(|rows| {
+        let row = rows.get(index)?;
+        Some((xp_core::fnv1a64(row.get(0)), row.data.as_ptr()))
+    })
+}
+/// Like identity, the field buffers remain valid until the next store edit.
+pub(crate) fn row_fields(index: usize) -> Option<[Bytes; 4]> {
+    with_rows(|rows| {
+        let row = rows.get(index)?;
+        Some(core::array::from_fn(|i| bytes(row.get(i))))
     })
 }
 pub(crate) fn visit(mut f: impl FnMut([Bytes; 4]) -> bool) {

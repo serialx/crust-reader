@@ -1,6 +1,7 @@
 //! Pinned HAL file slots. Only the upload slots span callbacks. The other
 //! three are destroyed and reinitialized at the end of each operation.
 use super::*;
+use crate::app::web_services::{clear_cache, sleep_image_changed};
 use crate::font_sd::{
     xp_native_sd_file_read, xp_native_sd_handle_destroy, xp_native_sd_handle_init,
 };
@@ -29,11 +30,6 @@ unsafe extern "C" {
     fn xp_web_sd_available(slot: *mut Slot) -> usize;
     fn xp_web_sd_flush(slot: *mut Slot);
     fn xp_web_sd_close(slot: *mut Slot) -> bool;
-    #[cfg(feature = "web-session-test")]
-    fn xp_web_clear_cache(path: *const c_char, cache: *const c_char, deleted: bool);
-    #[cfg(feature = "web-session-test")]
-    fn xp_web_sleep_image_changed(path: *const c_char);
-
 }
 
 #[repr(usize)]
@@ -82,16 +78,6 @@ impl Drop for Files {
     }
 }
 
-fn sleep_image_changed(path: &CStr) {
-    #[cfg(feature = "web-session-test")]
-    // SAFETY: The scripted host borrows the path only while recording the event.
-    unsafe {
-        xp_web_sleep_image_changed(path.as_ptr())
-    }
-    #[cfg(not(feature = "web-session-test"))]
-    crate::library::cache::sleep_image_changed(path.to_bytes());
-}
-
 pub(super) unsafe fn book(
     c: &mut Context,
     op: u32,
@@ -101,8 +87,8 @@ pub(super) unsafe fn book(
     // The cache name must be resolved while the book is still present.
     match op {
         0 | 1 => {
-            let bytes = CStr::from_ptr(path).to_bytes();
-            let Some(cache) = crate::app::web_services::cache(bytes) else {
+            let book = CStr::from_ptr(path);
+            let Some(cache) = crate::app::web_services::cache(book.to_bytes()) else {
                 c.app.http_oom = true;
                 return false;
             };
@@ -110,20 +96,13 @@ pub(super) unsafe fn book(
                 if !xp_web_sd_remove(path) {
                     return false;
                 }
-                sleep_image_changed(CStr::from_ptr(path));
+                sleep_image_changed(book);
             }
             if !cache.is_empty() {
-                #[cfg(feature = "web-session-test")]
-                xp_web_clear_cache(path, cache.wire().data.cast(), op == 1);
-                #[cfg(not(feature = "web-session-test"))]
-                crate::library::cache::clear(
-                    CStr::from_ptr(path),
-                    CStr::from_ptr(cache.wire().data.cast()),
-                    op == 1,
-                );
+                clear_cache(book, CStr::from_ptr(cache.wire().data.cast()), op == 1);
             }
             if op == 1 {
-                return crate::app::web_services::delete_web_clippings(bytes);
+                return crate::app::web_services::delete_web_clippings(book.to_bytes());
             }
         }
         2 => sleep_image_changed(CStr::from_ptr(target)),

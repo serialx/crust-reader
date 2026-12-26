@@ -62,9 +62,9 @@ b2d15e4a8d53c0d4f68981f7edbfa157646dc3a97b58633eb370226cb6c87efb  rust/crates/xp
 44af39c2e5c92b2a2662482837f73eca15842592120262fe0c30a3a1f314557e  rust/crates/xp-ffi/src/app/catalog/plugins.rs
 34c0bcf5ee819d1490abb2fb89c925c4c1072b79b636274baa3abd791d5a91b5  rust/crates/xp-ffi/include/xp_ui_koreader.h
 0da7d89706a03b7d8bca582b58b240cf16a66299129c50bbba870e35026a6cf6  rust/crates/xp-ffi/src/app/catalog/details.rs
-e633be416cae7dd14bb5fdac66874baf6fa3e6b9b400e8406e369bedf0e08b42  rust/crates/xp-ffi/src/app/catalog/details/page.rs
-aae4e3658f38bc0b1dd33cb0f8951d04146b968821918cb96ed720e02f588487  rust/crates/xp-ffi/src/app/catalog/details/page/replay.rs
-30c67be995acbfa43992c9708f5a35ee5fe4041fd323f9751185acfe1014b95a  rust/crates/xp-ffi/src/app/catalog/details/page/cover.rs
+59e66a0f5e0f9b87716a20de89c84d14160309ec34efdee7ac516fe56361bc04  rust/crates/xp-ffi/src/app/catalog/details/page.rs
+9b897462b0681a39c3c557e5a8c95960685aaefbf3861ba189bc48f058d0c326  rust/crates/xp-ffi/src/app/catalog/details/page/replay.rs
+992789ffd923bbcacfa8229353f78fdf140a86e09fa6562b590c8de5c2ec18d8  rust/crates/xp-ffi/src/app/catalog/details/page/cover.rs
 59a7ef43a9eab9647a730c4a635568580fb0bbd34947d2c4f8b3d9eaacce2dc6  rust/crates/xp-ffi/src/app/definition.rs
 bee05f8121afa30621215c03861b1a1124873982944dc7fe8efd05841a39788d  rust/crates/xp-ffi/src/app/catalog/opds/details.rs
 0f22f4b96436bb3bf9dda4cc2971cd9091285b596ae143019f0e462cc04c59eb  src/activities/util/DetailsRaster.cpp

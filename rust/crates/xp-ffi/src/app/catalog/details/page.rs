@@ -64,28 +64,20 @@ extern "C" {
 struct Surface(*mut c_void);
 impl Drop for Surface {
     fn drop(&mut self) {
+        #[cfg(not(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "app-test")
+        )))]
+        let taken = false;
+        #[cfg(all(
+            feature = "display-uc8253",
+            target_os = "none",
+            not(feature = "app-test")
+        ))]
+        let taken = replay::detach(self);
         // SAFETY: The render lock withdraws the receipt before this unique surface drops.
-        unsafe {
-            let taken = {
-                #[cfg(all(
-                    feature = "display-uc8253",
-                    target_os = "none",
-                    not(feature = "app-test")
-                ))]
-                {
-                    replay::detach(self.0)
-                }
-                #[cfg(not(all(
-                    feature = "display-uc8253",
-                    target_os = "none",
-                    not(feature = "app-test")
-                )))]
-                {
-                    false
-                }
-            };
-            xp_native_details_drop(self.0, taken)
-        }
+        unsafe { xp_native_details_drop(self.0, taken) }
     }
 }
 

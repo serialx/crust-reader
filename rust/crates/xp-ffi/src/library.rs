@@ -217,28 +217,9 @@ pub(crate) mod card;
 #[path = "library/log.rs"]
 mod log;
 
-/// # Safety
-/// The host passes a terminated root and exclusive storage for the result.
-#[cfg(feature = "app-test")]
 #[no_mangle]
-pub unsafe extern "C" fn xp_test_card_build(
-    root: *const u8,
-    n: usize,
-    stats: &mut builder::Stats,
-    metadata: bool,
-) -> bool {
-    // SAFETY: The C++ fixture passes strlen(root)+1 initialized bytes.
-    builder::rebuild(bytes(root, n), stats, metadata)
-}
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub extern "C" fn xp_test_card_dirty(mark: bool) -> bool {
-    if mark {
-        builder::mark_dirty();
-        true
-    } else {
-        builder::dirty()
-    }
+pub extern "C" fn xp_clix_validity(code: u8) -> *const core::ffi::c_char {
+    log::validity(code).as_ptr()
 }
 
 #[path = "library/cache.rs"]

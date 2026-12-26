@@ -1,7 +1,8 @@
+// SAFETY(unsafe_code): The renderer borrows the prepared plane and the render lock pins the native surface slot.
 //! The renderer needs full-width rows at absolute panel coordinates. Only the
 //! byte-aligned part under the cover survives in the recorded picture.
 use super::{Raw, Rect};
-use crate::library::card::{xp_card_free, xp_card_zeroed, Card};
+use crate::library::card::{Block, Card};
 use core::{
     ffi::{c_char, CStr},
     ptr::{self, NonNull},
@@ -9,7 +10,7 @@ use core::{
 };
 
 unsafe extern "C" {
-    fn xp_native_details_bounds(rect: &Rect, out: *mut i32) -> i32;
+    safe fn xp_native_details_bounds(rect: &Rect, out: &mut [i32; 4]) -> i32;
     fn xp_native_details_cover(
         path: *const c_char,
         rect: &Rect,
@@ -20,26 +21,13 @@ unsafe extern "C" {
     fn xp_native_details_slot(surface: Raw) -> *mut Raw;
 }
 
-struct Block(NonNull<u8>);
-impl Block {
-    fn new(bytes: usize) -> Option<Self> {
-        NonNull::new(xp_card_zeroed(bytes)).map(Self)
-    }
-}
-impl Drop for Block {
-    fn drop(&mut self) {
-        // SAFETY: only Block owns this allocation from xp_card_zeroed.
-        unsafe { xp_card_free(self.0.as_ptr()) }
-    }
-}
-
 pub(super) struct Pixels {
     bits: Block,
     pub(super) rect: Rect,
 }
 impl Pixels {
     pub(super) fn bits(&self) -> *mut u8 {
-        self.bits.0.as_ptr()
+        self.bits.as_ptr()
     }
     #[inline(never)]
     pub(super) fn decode(path: &CStr, rect: &Rect) -> Option<Self> {
@@ -47,8 +35,7 @@ impl Pixels {
             return None;
         }
         let mut bounds = [0; 4];
-        // SAFETY: the renderer writes four physical coordinates and borrows rect.
-        let stride = unsafe { xp_native_details_bounds(rect, bounds.as_mut_ptr()) };
+        let stride = xp_native_details_bounds(rect, &mut bounds);
         let [x0, y0, x1, y1] = bounds;
         if stride <= 0 || x0 < 0 || y0 < 0 || x1 < x0 || y1 < y0 || x1 / 8 >= stride {
             return None;
@@ -71,21 +58,23 @@ impl Pixels {
         let crop = Block::new(full);
         let bits = Block::new(size)?;
         let crop = crop?;
-        // SAFETY: the plane has rows complete scanlines. The decoder borrows it
-        // synchronously. The two allocations are disjoint and live through the copy.
-        unsafe {
-            let plane = slice::from_raw_parts_mut(crop.0.as_ptr(), full);
-            plane.fill(0xff);
-            if !xp_native_details_cover(path.as_ptr(), rect, plane.as_mut_ptr(), y0, rows) {
-                return None;
-            }
-            let output = slice::from_raw_parts_mut(bits.0.as_ptr(), size);
-            for (src, dst) in plane
-                .chunks_exact(stride)
-                .zip(output.chunks_exact_mut(width))
-            {
-                dst.copy_from_slice(&src[left..left + width]);
-            }
+        // SAFETY: The two live arrays are disjoint and have these exact lengths.
+        let (plane, output) = unsafe {
+            (
+                slice::from_raw_parts_mut(crop.as_ptr(), full),
+                slice::from_raw_parts_mut(bits.as_ptr(), size),
+            )
+        };
+        plane.fill(0xff);
+        // SAFETY: The decoder borrows rows complete scanlines synchronously.
+        if !unsafe { xp_native_details_cover(path.as_ptr(), rect, plane.as_mut_ptr(), y0, rows) } {
+            return None;
+        }
+        for (src, dst) in plane
+            .chunks_exact(stride)
+            .zip(output.chunks_exact_mut(width))
+        {
+            dst.copy_from_slice(&src[left..left + width]);
         }
         Some(Self { bits, rect: target })
     }
@@ -94,8 +83,8 @@ impl Pixels {
 // The render lock serializes page and replay destruction. The first to go
 // disconnects the two. Only a replay that outlives the page removes its file.
 struct Link {
-    slot: *mut Raw,
-    path: *const u8,
+    slot: Option<NonNull<Raw>>,
+    path: Option<NonNull<u8>>,
 }
 pub(super) struct Loan(Option<Block>);
 impl Loan {
@@ -111,10 +100,10 @@ impl Loan {
             }
             let block = Block::new(core::mem::size_of::<Link>())?;
             // The native byte-array allocator provides pointer alignment.
-            let link = block.0.cast::<Link>().as_ptr();
+            let link = block.as_ptr().cast::<Link>();
             link.write(Link {
-                slot,
-                path: ptr::null(),
+                slot: NonNull::new(slot),
+                path: None,
             });
             *slot = link.cast();
             Some(Self(Some(block)))
@@ -125,12 +114,13 @@ impl Loan {
             // SAFETY: take initialized the link. Kept keeps the copied C string
             // stationary until after the Loan field drops.
             unsafe {
-                (*block.0.cast::<Link>().as_ptr()).path = path;
+                (*block.as_ptr().cast::<Link>()).path = NonNull::new(path.cast_mut());
             }
         }
     }
 }
-pub(crate) unsafe fn detach(surface: Raw) -> bool {
+pub(in super::super) fn detach(surface: &super::super::Surface) -> bool {
+    let surface = surface.0;
     // SAFETY: called once before destroying the locked surface. An earlier
     // Loan drop already cleared the slot if the replay ended first.
     unsafe {
@@ -138,7 +128,7 @@ pub(crate) unsafe fn detach(surface: Raw) -> bool {
         if slot.is_null() || (*slot).is_null() {
             return false;
         }
-        (*(*slot).cast::<Link>()).slot = ptr::null_mut();
+        (*(*slot).cast::<Link>()).slot = None;
         true
     }
 }
@@ -148,11 +138,11 @@ impl Drop for Loan {
         // SAFETY: take initialized this link. A live slot is pinned by the
         // render lock. Kept drops this loan before its NUL-terminated texts.
         unsafe {
-            let link = block.0.cast::<Link>().as_ref();
-            if !link.slot.is_null() {
-                *link.slot = ptr::null_mut();
-            } else if !link.path.is_null() {
-                let path = CStr::from_ptr(link.path.cast()).to_bytes_with_nul();
+            let link = &*block.as_ptr().cast::<Link>();
+            if let Some(mut slot) = link.slot {
+                *slot.as_mut() = ptr::null_mut();
+            } else if let Some(path) = link.path {
+                let path = CStr::from_ptr(path.as_ptr().cast()).to_bytes_with_nul();
                 let card = Card::<0>::new();
                 if path.len() > 1 && card.exists(path) {
                     card.remove(path);

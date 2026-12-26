@@ -15,10 +15,9 @@ p.add_argument('--baseline-source', type=Path, default=ROOT)
 a = p.parse_args()
 a.build.mkdir(parents=True, exist_ok=True)
 for mode, source in [('native', a.baseline_source), ('mixed', ROOT)]:
-    cmd = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-DXP_APP_TEST', '-O2', '-fsanitize=address',
+    cmd = ['c++', '-std=c++20', '-DXP_SD_FONT_CATALOG', '-O2', '-fsanitize=address',
            '-fno-omit-frame-pointer', '-I'+str(HERE/'stubs'), '-I'+str(ROOT/'src'),
            '-I'+str(ROOT/'rust/crates/xp-ffi/include'), '-I'+str(a.json_include),
-           '-I'+str(ROOT/'test/ui_runtime'), '-I'+str(ROOT/'test/sdfont_legacy/abi'),
            '-I'+str(ROOT/'lib/HttpHeader'), str(HERE/'reader_events.cpp'),
            str(HERE/'HttpGuardLeaves.cpp'), str(ROOT/'test/cmake/xp_ffi_host.cpp'),
            *[str(source/'src/util'/f'{name}.cpp') for name in ('PluginEvents', 'PluginHttp', 'PluginLocations')],

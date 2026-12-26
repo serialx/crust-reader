@@ -5,8 +5,6 @@ use super::requests::{self, ShellDownloads};
 use super::*;
 use crate::web_jobs::lcp::{self, Op};
 use core::ffi::c_void;
-#[cfg(feature = "app-test")]
-use core::mem::MaybeUninit;
 
 const STAGING_DIR: &CStr = c"/.crosspoint/tmp";
 const STAGING_FILE: &[u8] = b"/.crosspoint/tmp/opds-download.epub";
@@ -558,20 +556,7 @@ fn clear_book_cache(path: &Text) {
 
 /// library::markLibraryIndexDirty.
 fn mark_library_dirty() {
-    #[cfg(not(feature = "app-test"))]
     crate::library::builder::mark_dirty();
-    #[cfg(feature = "app-test")]
-    {
-        const WORDS: usize = if size_of::<usize>() == 4 { 56 } else { 128 };
-        let mut storage = MaybeUninit::<[usize; WORDS]>::uninit();
-        let p = storage.as_mut_ptr().cast();
-        let mut dirty = ptr::null_mut();
-        unsafe {
-            let io = (IO.library)(p, &mut dirty);
-            crate::library::builder::mark_fixture(&*io);
-            (IO.library)(p, ptr::null_mut());
-        }
-    }
 }
 
 // ---- Book key (bookkey::write) ------------------------------------------

@@ -1,10 +1,10 @@
+// SAFETY(unsafe_code): The native reader owns its vector and each label is one bounded native byte array.
 //! One directory pass for both the reader's native list and its retained popup.
 //! The live list keeps extensions and rejects ties at the full-list cutoff.
 //! Replay inserts before a tied row and strips extensions only after sorting.
-use super::card::{xp_card_free, xp_card_zeroed, Card};
+use super::card::{Block, Card, Name};
 use core::{
     ffi::{c_char, c_void, CStr},
-    ptr::NonNull,
     slice,
 };
 
@@ -12,8 +12,8 @@ const LIMIT: usize = 500;
 type Native = *mut c_void;
 unsafe extern "C" {
     safe fn xp_book_show_hidden() -> bool;
-    fn xp_book_less(a: *const c_char, b: *const c_char) -> bool;
-    fn xp_book_folder_error(path: *const c_char);
+    safe fn xp_book_less(a: Name, b: Name) -> bool;
+    safe fn xp_book_folder_error(path: Name);
     safe fn xp_book_name_oom(n: i32);
     fn xp_book_names_reserve(names: Native, count: usize);
     fn xp_book_name_at(names: Native, i: usize) -> *const c_char;
@@ -22,15 +22,14 @@ unsafe extern "C" {
 }
 
 fn less(a: &CStr, b: &CStr) -> bool {
-    // SAFETY: The same synchronous natural comparator is used by the Files browser.
-    unsafe { xp_book_less(a.as_ptr(), b.as_ptr()) }
+    xp_book_less(a.into(), b.into())
 }
 
 #[repr(transparent)]
-pub(crate) struct Label(NonNull<u8>);
+pub(crate) struct Label(Block);
 impl Label {
     fn allocate(n: usize) -> Option<Self> {
-        NonNull::new(xp_card_zeroed(n)).map(Self)
+        Block::new(n).map(Self)
     }
     pub(crate) fn text(&self) -> &CStr {
         // SAFETY: Scratch is zeroed and every label copy includes the final NUL.
@@ -53,12 +52,6 @@ impl Label {
             // SAFETY: The index belongs to this exclusively owned label.
             unsafe { self.0.as_ptr().add(dot).write(0) }
         }
-    }
-}
-impl Drop for Label {
-    fn drop(&mut self) {
-        // SAFETY: Label owns the array allocated by the paired native new[] leaf.
-        unsafe { xp_card_free(self.0.as_ptr()) }
     }
 }
 pub(crate) type Names = [Option<Label>; 3];
@@ -103,8 +96,7 @@ fn scan(folder: &CStr, current: &CStr, limit: usize, mut rows: Rows<'_>) -> Opti
     let live = matches!(rows, Rows::Live(_));
     if !dir.directory() {
         if live {
-            // SAFETY: The folder string is borrowed for the log call.
-            unsafe { xp_book_folder_error(folder.as_ptr()) };
+            xp_book_folder_error(folder.into());
         }
         return None;
     }
@@ -184,17 +176,4 @@ pub unsafe extern "C" fn xp_book_find(
     // SAFETY: Both inputs are the native reader's live strings.
     let (folder, current) = unsafe { (CStr::from_ptr(folder), CStr::from_ptr(current)) };
     let _ = scan(folder, current, limit, Rows::Live(out));
-}
-
-/// # Safety
-/// The host provides two terminated strings and three output slots.
-#[cfg(feature = "app-test")]
-#[no_mangle]
-pub unsafe extern "C" fn xp_test_book_labels(
-    folder: *const c_char,
-    current: *const c_char,
-    out: &mut Names,
-) -> i32 {
-    // SAFETY: All slots start null and transfer their ownership to the test.
-    unsafe { read_labels(CStr::from_ptr(folder), CStr::from_ptr(current), out) }
 }

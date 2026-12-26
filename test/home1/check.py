@@ -51,6 +51,10 @@ def archive(work, old, deps, faults):
     if old:
         for name in ("library", "library/builder", "settings/recent"):
             shutil.copy(OLD / (Path(name).name + ".rs.txt"), source / (name + ".rs"))
+    else:
+        builder = source / "library/builder.rs"
+        fixture = "test/library_builder.rs"
+        builder.write_text(builder.read_text().replace("../../../../" + fixture, str(ROOT / "rust" / fixture)))
     if faults:
         for module, needle, replacement in (
             ("library/builder.rs", 'b"/.crosspoint/library.stage.f', 'b"/.crosspoint/wrong.stage.f'),
@@ -81,6 +85,11 @@ mod app {
 unsafe extern "C" fn home_test_clear(path:*const i8, cache:*const i8, deleted:bool) {
     use std::ffi::CStr;
     library::cache::clear(CStr::from_ptr(path.cast()),CStr::from_ptr(cache.cast()),deleted)
+}
+#[no_mangle]
+unsafe extern "C" fn xp_test_book_labels(folder:*const i8, current:*const i8, out:&mut library::next::Names) -> i32 {
+    use std::ffi::CStr;
+    library::next::read_labels(CStr::from_ptr(folder.cast()),CStr::from_ptr(current.cast()),out)
 }
 """
     (source / "lib.rs").write_text(code)

@@ -129,13 +129,13 @@ operations->rows(self, use, context, detached, repeat)
 [rust/crates/xp-ffi/src/app/ble_settings/paint.rs]
 withdraw(self.commands.get())
 [rust/crates/xp-ffi/src/app/catalog/details/page/cover.rs]
-xp_native_details_bounds(rect: &Rect, out: *mut i32)
+xp_native_details_bounds(rect: &Rect, out: &mut [i32; 4])
 xp_native_details_cover( path: *const c_char, rect: &Rect, crop: *mut u8, y: i32, rows: i32, )
 xp_native_details_slot(surface: Raw)
-xp_native_details_bounds(rect, bounds.as_mut_ptr())
+xp_native_details_bounds(rect, &mut bounds)
 xp_native_details_cover(path.as_ptr(), rect, plane.as_mut_ptr(), y0, rows)
 xp_native_details_slot(surface)
-fn detach(surface: Raw)
+fn detach(surface: &super::super::Surface)
 xp_native_details_slot(surface)
 card.remove(path)
 [rust/crates/xp-ffi/src/app/catalog/details/page/replay.rs]

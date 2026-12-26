@@ -457,12 +457,12 @@ __attribute__((weak)) bool xp_recent_exists(const char* path) {
 }
 __attribute__((weak)) void xp_recent_init(void* p) { XP_RECENT_STORAGE.init(p); }
 __attribute__((weak)) void xp_recent_destroy(void* p) { XP_RECENT_STORAGE.destroy(p); }
-__attribute__((weak)) XpStoreBytes xp_recent_read(void* p, const char*) { return XP_RECENT_STORAGE.read(p); }
+__attribute__((weak)) XpStoreBytes xp_recent_read(void* p) { return XP_RECENT_STORAGE.read(p); }
 __attribute__((weak)) bool xp_recent_append(void* p, const uint8_t* data, size_t n) {
   return XP_RECENT_STORAGE.append(p, data, n);
 }
-__attribute__((weak)) void xp_recent_mkdir(const char*) { XP_RECENT_STORAGE.mkdir(); }
-__attribute__((weak)) bool xp_recent_write(void* p, const char*) { return XP_RECENT_STORAGE.write(p); }
+__attribute__((weak)) void xp_recent_mkdir() { XP_RECENT_STORAGE.mkdir(); }
+__attribute__((weak)) bool xp_recent_write(void* p) { return XP_RECENT_STORAGE.write(p); }
 __attribute__((weak)) void xp_recent_error(const char*, const char*, XpStoreBytes) {}
 __attribute__((weak)) void xp_recent_loaded(size_t) {}
 __attribute__((weak)) void xp_recent_oom(size_t) {}
@@ -470,6 +470,8 @@ __attribute__((weak)) void xp_recent_oom(size_t) {}
 
 // Only the card oracles provide a HAL for builder operations.
 extern "C" {
+__attribute__((weak)) void xp_test_list_snapshot(bool) { std::abort(); }
+__attribute__((weak)) bool xp_test_list_close(HalFile*) { std::abort(); }
 __attribute__((weak)) bool xp_card_open(HalFile*, const char*) { std::abort(); }
 __attribute__((weak)) bool xp_card_read_open(HalFile*, const char*) { std::abort(); }
 __attribute__((weak)) bool xp_card_write_open(HalFile*, const char*) { std::abort(); }

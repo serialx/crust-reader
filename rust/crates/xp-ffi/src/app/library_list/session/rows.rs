@@ -87,9 +87,7 @@ impl Shelf {
         }
     }
     pub fn resolve(&mut self, s: &State) -> bool {
-        let ok = unsafe {
-            xp_library_list_pins(&mut self.index, self.ascending.as_mut_ptr(), &mut self.pins)
-        };
+        let ok = xp_library_list_pins(&mut self.index, &mut self.ascending, &mut self.pins);
         if !ok {
             self.pins = 0
         }
@@ -113,7 +111,7 @@ impl Shelf {
         ) as u16
     }
     fn pin(&self, s: &State, i: i32, b: &mut Book) -> Option<()> {
-        let count = unsafe { recent::xp_recent_at(0, ptr::null_mut()) }.min(self.pins as usize);
+        let count = recent::count().min(self.pins as usize);
         if i as usize >= count {
             return None;
         }
@@ -122,17 +120,12 @@ impl Shelf {
         } else {
             count - 1 - i as usize
         };
-        let mut fields = [Bytes {
-            data: ptr::null(),
-            len: 0,
-        }; 4];
-        if unsafe { recent::xp_recent_at(index, fields.as_mut_ptr()) } <= index {
-            return None;
-        }
+        let fields = recent::row_fields(index)?;
         for (field, value) in fields
             .iter()
             .zip([&mut b.path, &mut b.title, &mut b.author])
         {
+            // SAFETY: The render lock excludes store edits until the three copies finish.
             value
                 .assign(unsafe { slice::from_raw_parts(field.data, field.len) })
                 .ok()?;

@@ -18,15 +18,15 @@ void xp_recent_mutex(bool acquire) {
 bool xp_recent_exists(const char* path) { return Storage.exists(path); }
 void xp_recent_init(void* p) { new (p) String(); }
 void xp_recent_destroy(String* data) { data->~String(); }
-XpStoreBytes xp_recent_read(String* data, const char* path) {
-  *data = Storage.readFile(path);
+XpStoreBytes xp_recent_read(String* data) {
+  *data = Storage.readFile(recent_books::PATH);
   return recent_books::bytes({data->c_str(), data->length()});
 }
 bool xp_recent_append(void* p, const uint8_t* data, size_t n) {
   return static_cast<String*>(p)->concat(reinterpret_cast<const char*>(data), n) != 0;
 }
-void xp_recent_mkdir(const char* path) { Storage.mkdir(path); }
-bool xp_recent_write(const String* data, const char* path) { return Storage.writeFile(path, *data); }
+void xp_recent_mkdir() { Storage.mkdir("/.crosspoint"); }
+bool xp_recent_write(const String* data) { return Storage.writeFile(recent_books::PATH, *data); }
 void xp_recent_error(const char* tag, const char* message, XpStoreBytes tail) {
   LOG_ERR(tag, "%s%.*s", message, static_cast<int>(tail.len), reinterpret_cast<const char*>(tail.data));
 }

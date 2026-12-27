@@ -45,6 +45,13 @@ change, review the permitted actions before updating the pins. The normal
 input walk still considers Retry. Run the negative controls with
 `python3 -m unittest discover -s test/stack_routes -p 'test_release_proof.py'`.
 
+For the two splash replay ceilings, `summary.json` records the pinned and
+actual winners and the bounds for each condition under `splash_conditions`.
+The release check measures both the card font open and Indic shaping under
+each task prefix. Either can win within the same ceiling. A missing condition
+or any other winner fails, including a tie with an unqualified path. The
+default audit still requires the pinned condition to reach the maximum.
+
 Read the ordinary reports above and `release/coverage.json` for the task
 minima, selected edge counts and ratchet findings. In `release/physical.tsv`,
 `bound` and `ceiling` use the named check's scope. `used` includes the task

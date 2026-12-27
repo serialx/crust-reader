@@ -246,6 +246,29 @@ def check_conditions(peaks):
     return conditions, failures
 
 
+def release_conditions(peaks, bounds):
+    """Only the two splash paths have independent evidence for both endings."""
+    names = {"render/xp_splash_replay", "render/" + STARTUP}
+    conditions, failures = check_conditions({k: v for k, v in peaks.items() if k not in names})
+    qualified = {"card font file opened", "Indic text"}
+    evidence = {}
+    for name in sorted(names):
+        pinned = CONDITIONS[name]
+        rows = peaks.get(name, [])
+        actual = sorted({row["condition"] for row in rows})
+        group = bounds.get(name, {})
+        total = max((row["total"] for row in rows), default=0)
+        limit = RENDER[name.removeprefix("render/")]
+        winners = {key for key, row in group.items() if row["total"] == total}
+        conditions[name] = pinned if pinned in actual else next(iter(actual), None)
+        evidence[name] = dict(pinned=pinned, actual=actual, bounds=group, ceiling=limit)
+        if (pinned not in qualified or not qualified <= group.keys() or not actual
+                or not set(actual) <= winners or not winners <= qualified
+                or max(row["total"] for row in group.values()) != total or total > limit):
+            failures.append((name + " condition", actual, pinned))
+    return conditions, failures, evidence
+
+
 def check(name, before, after, ceiling):
     if name in KEYBOARD:
         assert ceiling == 6656

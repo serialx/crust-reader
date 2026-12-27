@@ -184,7 +184,11 @@ if identity != SCREEN_BASE:
                 print(f"FAIL {name} {total} > {limit} B in {file}")
     peaks = named_conditions(continuations["routes"], continuations["tails"],
                              {name: matched[key] for name, key in joined.items()})
-    conditions, changed = check_conditions(peaks)
+    if sys.argv[2:] == ["--gh-release"]:
+        from budgets import release_conditions
+        conditions, changed, splash = release_conditions(peaks, continuations["splash_conditions"])
+    else:
+        conditions, changed = check_conditions(peaks)
     failures.extend(changed)
     ties = {name: winners for name, winners in peaks.items() if len(winners) > 1}
     for name, winners in sorted(ties.items()):
@@ -250,6 +254,8 @@ summary = dict(
     replay_routes=len(continuations["routes"]),
     replay_changed={k: m["total"] for k, m in matched.items() if m["total"] > m["before"]},
 )
+if sys.argv[2:] == ["--gh-release"] and identity != SCREEN_BASE:
+    summary["splash_conditions"] = splash
 (out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
 print(
     f"{summary['routes']} routes, {summary['continuations']} sleep continuations, {len(changes)} changed totals"

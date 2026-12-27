@@ -1045,7 +1045,8 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         def descend(n):
             return continuations(n, direct.__getitem__, terminal, size, set())[None]
 
-        paint_paths = splash_text.paint_paths(direct, blocks, traces, terminal, descend, files=not in_memory)
+        paint_paths = splash_text.paint_paths(direct, blocks, traces, terminal, descend, files=not in_memory,
+                                              release=data.get("gh_release", False))
         splash_edges[splash_text.RECORD, splash_text.DRAW], splash_proof = splash_text.choose(paint_paths, size, blocks)
         proof.append(dict(caller=splash_text.FACE, target=splash_text.GLYPH, source="textm/native.rs:702",
                           pcs=[pc for pc, _, _ in traces[splash_text.FACE]]))
@@ -1585,6 +1586,8 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
                                                                  tails=report["tails"], picture_decode=picture,
                                                                  matched=matched_totals(rows, report["routes"])), sort_keys=True) + "\n")
         return
+    if data.get("gh_release"):
+        report["splash_conditions"] = splash_text.release_bounds(report, paint_paths, size)
     maxima = report["maxima"]
     # Only rows::deliver lends this paint, and only white.rs calls deliver.
     # Its tables are private to the release profile, so no registered replay

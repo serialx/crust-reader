@@ -3,6 +3,64 @@
 import unittest
 
 import release_proof as proof
+import budgets
+import popup_layer
+import replay_owners
+import splash_text
+
+
+class ReleaseSplash(unittest.TestCase):
+    def measure(self, winner="indic", omit=None):
+        target = "xp_splash_replay"
+        epub = replay_owners.EPUB
+        end = (epub + "book_popup", popup_layer.CAPTURE)
+        prefixes = [(epub + "book_initial_section", *end),
+                    ("wrapper", "trampoline", "loop", "xp_app_render", epub + "render",
+                     budgets.SECTION_START, *end)]
+        paths = {"indic": (("xp_shape_visual",), 32),
+                 "file": (("xp_native_sd_file_open",), 16),
+                 "resident": (("resident",), 0)}
+        if omit:
+            del paths[omit]
+        if winner == "resident":
+            paths[winner] = (("resident",), 48)
+        chain, extra = paths[winner]
+        tail = (target, splash_text.RECORD, *chain)
+
+        def size(path):
+            return 16 * len(path)
+
+        rows = [dict(task="render", prefix=p,
+                     targets={target: dict(total=size(p + tail) + extra, tail=0)}) for p in prefixes]
+        report = dict(routes=rows, tails=[dict(chain=tail)],
+                      splash_text=dict(winner=winner, alternatives=list(paths)))
+        bounds = splash_text.release_bounds(report, paths, size)
+        for row in rows:
+            row["prefix"] = list(row["prefix"])
+        return budgets.named_conditions(rows, report["tails"], {}), bounds
+
+    def test_both_task_prefixes_keep_the_losing_file_open(self):
+        peaks, bounds = self.measure()
+        self.assertEqual(len(budgets.check_conditions(peaks)[1]), 2)
+        _, failures, evidence = budgets.release_conditions(peaks, bounds)
+        self.assertEqual(failures, [])
+        for name, total in [("xp_splash_replay", 128), (budgets.STARTUP, 208)]:
+            row = evidence["render/" + name]
+            self.assertEqual(row["pinned"], "card font file opened")
+            self.assertEqual(row["actual"], ["Indic text"])
+            self.assertEqual(row["bounds"][row["pinned"]]["total"], total - 16)
+            self.assertEqual(row["bounds"]["Indic text"]["total"], total)
+
+    def test_unqualified_winner_fails_even_below_ceiling(self):
+        _, failures, _ = budgets.release_conditions(*self.measure("resident"))
+        self.assertEqual([actual for _, actual, _ in failures], [["card font in memory"]] * 2)
+
+    def test_missing_losing_condition_fails(self):
+        for missing in ("indic", "file"):
+            with self.subTest(missing=missing):
+                winner = "file" if missing == "indic" else "indic"
+                _, failures, _ = budgets.release_conditions(*self.measure(winner, omit=missing))
+                self.assertEqual(len(failures), 2)
 
 
 class ReleaseProof(unittest.TestCase):

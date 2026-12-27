@@ -52,7 +52,7 @@ def choose(paths, size, blocks, root=ROOT, manifest=MANIFEST):
     return choices[winner], dict(disabled=disabled, alternatives=totals, winner=winner)
 
 
-def paint_paths(direct, blocks, traces, terminal, descend, files=True):
+def paint_paths(direct, blocks, traces, terminal, descend, files=True, release=False):
     def child(parent, start):
         matches = [n for n in direct[parent] if n.startswith(start)]
         require(len(matches) == 1, f"Missing or ambiguous splash edge {parent} -> {start}")
@@ -107,4 +107,39 @@ def paint_paths(direct, blocks, traces, terminal, descend, files=True):
     }
     if not files:
         del paths["metric_read"]
+    elif release:
+        # The maximum under paint_styled can hide this linked alternative
+        # when glyph lookup opens a card font. Charge it independently.
+        require("xp_shape_visual" in direct[shape], "Missing splash shaping edge")
+        paths["indic"] = extend(base[:-1], terminal("xp_shape_visual"))
     return paths
+
+
+def release_bounds(report, paths, size):
+    """Reprice the same task prefixes with each checked recorder ending."""
+    from budgets import condition, replay_route
+
+    target = "xp_splash_replay"
+    proof = report["splash_text"]
+    bounds = {}
+    for index, row in enumerate(report["routes"]):
+        if target not in row["targets"]:
+            continue
+        # Match the JSON list consumed by report.py, including the direct
+        # section-start slice. In the live walk the prefix is a tuple.
+        name = replay_route(dict(row, prefix=list(row["prefix"])), target)
+        if not name:
+            continue
+        value = row["targets"][target]
+        tail = report["tails"][value["tail"]]["chain"]
+        start = tail.index(RECORD) + 1
+        require(tuple(tail[start:]) == paths[proof["winner"]][0], "Changed splash recorder continuation")
+        prefix = (*row["prefix"], *tail[:start])
+        group = bounds.setdefault("render/" + name, {})
+        for key in proof["alternatives"]:
+            chain, extra = paths[key]
+            total = size(prefix + chain) + extra
+            label = condition(chain)
+            if label not in group or total > group[label]["total"]:
+                group[label] = dict(total=total, row=index, path=key)
+    return bounds

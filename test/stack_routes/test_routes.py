@@ -20,6 +20,31 @@ import resident_decode
 from replay_paths import TOAST_CAPTURE
 
 
+class LoadedFont(unittest.TestCase):
+    render = "xp_ffi::page_render::render::<xp_ffi::page_render::direct::Direct>"
+    page = "xp_core::page::render::page::<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct>>"
+
+    def bind(self, calls):
+        def edge(a, b):
+            linked.require((a, b) in calls, "missing font edge")
+            return a, b
+
+        steps = ["painter", "paint", "font", "ensure"]
+        linked_names = {self.render: dict(calls=[dict(name=b) for a, b in calls if a == self.render])}
+        proof = linked.bind_loaded_font(steps, 3, "painter", linked_names, edge)
+        return steps, proof
+
+    def test_page_frame_tracks_the_linked_calls(self):
+        for middle in ([], [self.page]):
+            path = ["painter", self.render, *middle, "ensure"]
+            calls = list(zip(path, path[1:]))
+            with self.subTest(path=path):
+                self.assertEqual(self.bind(calls), (path, calls))
+                for i in range(len(calls)):
+                    with self.assertRaisesRegex(linked.ConfigError, "missing font edge"):
+                        self.bind(calls[:i] + calls[i+1:])
+
+
 class WifiSuffix(unittest.TestCase):
     def test_only_linked_entries_count(self):
         entry = "xp_native_sd_file_open"

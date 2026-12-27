@@ -24,9 +24,13 @@ def fixture(work, read):
     fs = (ROOT / "lib/FsHelpers/FsHelpers.cpp").read_text()
     methods = ["namespace FsHelpers {", fs[fs.index("bool checkFileExtension("):
                                            fs.index("bool hasReflowableBookExtension(")], "}"]
+    # Preserve the 17 native rows of the family oracle. file_icons/check.py
+    # compares the Rust row choices for those same names against this parent.
+    legacy = (ROOT / "test/file_icons/legacy.inc").read_text()
+    methods.append(definition(legacy, "UIIcon UITheme::getFileIcon(").replace("UITheme::getFileIcon", "parentFileIcon"))
     ui = read("components/UITheme.cpp")
     for method in ("Rect UITheme::getContentArea", "Rect UITheme::getScreenSafeArea", "Rect UITheme::getHeaderRect",
-                   "UIIcon UITheme::getFileIcon", "int UITheme::getStatusBarHeight", "int UITheme::getProgressBarHeight",
+                   "int UITheme::getStatusBarHeight", "int UITheme::getProgressBarHeight",
                    "int UITheme::getReaderStatusBarHeight", "int UITheme::getStatusBarOffsetY"):
         methods.append(definition(ui, method + "("))
     methods.append(definition(read("activities/settings/RustSettingsDrawing.cpp"), "void xp_settings_shell_theme_reload("))

@@ -23,7 +23,7 @@ def main(out):
     leaves = "\n".join(f"auto {name} = {native_leaf(original, name)};" for name in names)
     native = (ROOT / "src/activities/RustAppResources.cpp").read_text()
     leaves += "\n" + cache_path.native_owner()
-    for name in ("mask", "ribbon", "xtc", "is_open", "size", "seek", "read", "rejected", "close"):
+    for name in ("mask", "ribbon", "xtc", "is_open", "size", "seek", "read", "close"):
         signature = next(line.split("(")[0] + "(" for line in native.splitlines()
                          if line.startswith('extern "C"') and f" xp_home_{name}(" in line)
         leaves += "\n" + definition(native, signature)

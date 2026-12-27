@@ -19,6 +19,7 @@ static decltype(leaves.file_open_read) readFile;
 static const std::string legacy = "/.crosspoint/epub_42", current = legacy + "_200_17";
 
 Result lookup(const std::string& source, XpSleepCover request) {
+  protection_test::beginOwners();
   path = source;
   output.clear();
   bytes.clear();
@@ -36,7 +37,7 @@ Result lookup(const std::string& source, XpSleepCover request) {
       },
       [](void* context) {
         assert(live && context == &bytes && !extracted);
-        if (protection_test::liveBook) assert(__asan_address_is_poisoned(protection_test::liveBook));
+        protection_test::checkOwners();
         live = false;
         events.push_back("release");
       },
@@ -133,7 +134,6 @@ void reflowable(const std::string& source, const std::string& expected) {
   }
   if (!source.ends_with(".txt")) {
     run(false, source, 0, 0, 0, 1800002000);
-    protection_test::liveBook = nullptr;
     assert(lookup(source, crop) == Result::LoadFailed && !sleepAttempts && events.back() == "release");
   }
   leaves = saved;

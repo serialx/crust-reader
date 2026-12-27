@@ -1,5 +1,5 @@
 {
-  "sdk_pin": "91af3399f451dc582971cf36d05b59ba607b3a84",
+  "sdk_pin": "40e1c30a4242be3ca51f6fe2da7bddd5a01ed52a",
   "startup": "src/activities/ActivityManager.cpp",
   "root_tables": {
     "EPUB": {
@@ -23,9 +23,9 @@
   },
   "callback_roots": [
     {
-      "pattern": "Dictionary::.*(?:_FUN\\(|operation\\(|resources\\(|rustResources\\().*",
+      "pattern": "xp_dict_[a-z_]+",
       "language": "native",
-      "reason": "Dictionary I/O callbacks passed to Rust."
+      "reason": "Dictionary I/O imports called directly from Rust."
     },
     {
       "pattern": "\\(anonymous namespace\\)::readerJpegDraw\\(jpeg_draw_tag\\*\\)",
@@ -137,14 +137,17 @@
       "writeLabel(i, ownedStrings[i]);",
       "if (callback) callback(selectedIndex.load());"
     ],
-    "src/util/Dictionary.cpp": [
-      "xp_dictionary_lookup(&io)"
+    "rust/crates/xp-ffi/src/dictionary/mod.rs": [
+      "lookup::lookup(&xp_reader_query(owner))",
+      "lookup::lookup(&xp_reader_payload(payload, slot, owner, word))"
     ],
     "lib/Epub/Epub/converters/JpegToFramebufferConverter.cpp": [
       "jpegSeek, readerJpegDraw);",
       "return xp_page_image_jpeg_row(draw->pUser, &row);"
     ],
     "src/activities/reader/RustReaderLookup.cpp": [
+      "XpDictionaryQuery xp_reader_query(XpEpubLookupStorage* storage)",
+      "XpDictionaryQuery xp_reader_payload(XpDefinitionPayloadStorage* storage, uint8_t slot,",
       "sink(context, {reinterpret_cast<const uint8_t*>(lookup.query.data()), lookup.query.size()})"
     ],
     "src/activities/reader/DefinitionPayload.cpp": [

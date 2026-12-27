@@ -5,7 +5,6 @@
 #include <atomic>
 #include <functional>
 #include <memory>
-#include <string_view>
 
 #include "CrossPointSettings.h"
 #include "components/themes/BaseTheme.h"
@@ -48,7 +47,6 @@ class UITheme {
   bool themeChangePending() const { return changingTheme.load(); }
   void setTheme(CrossPointSettings::UI_THEME type);
   static std::string getCoverThumbPath(std::string coverBmpPath, int coverHeight);
-  static UIIcon getFileIcon(std::string_view filename);
   static int getStatusBarHeight();
   static int getProgressBarHeight();
   static int getReaderStatusBarHeight();

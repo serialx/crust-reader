@@ -10,6 +10,31 @@
 
 #include "DictionaryBuffer.h"
 
+// Physical leaves with access to the native containers. Only Rust schedules the operations.
+extern "C" {
+void xp_dict_syn_error(void* ctx);
+void xp_dict_open_init(void* dictionary, XpDictionaryView folder, XpDictionaryOpenStorage* storage,
+                       XpDictionaryOpen* out);
+bool xp_dict_open_allocate(void* ctx);
+void xp_dict_open_finish(void* ctx);
+void xp_dict_index_init(void* dictionary, bool syn, XpDictionaryIndexStorage* storage, XpDictionaryIndex* out);
+void xp_dict_data_init(void* dictionary, void* output, XpDictionaryLocation location, bool append,
+                       XpDictionaryDataStorage* storage, XpDictionaryDefinition* descriptor);
+bool xp_dict_data_open(void* ctx, uint8_t kind);
+void xp_dict_data_diagnostic(void* ctx, uint8_t event, uint32_t a, uint32_t b, uint32_t c);
+void xp_dict_data_drop(void* ctx);
+void xp_dict_search_init(const XpDictionaryQuery* query, XpDictionarySearchStorage* storage, XpDictionaryLookup* out);
+bool xp_dict_search_open_file(void* ctx, uint8_t slot);
+void xp_dict_search_syn_error(void* ctx);
+bool xp_dict_entry_allocate(void* ctx, size_t bytes);
+void xp_dict_entry_finish(void* ctx);
+void xp_dict_search_prepare_append(void* ctx, const uint8_t* word, XpDictionaryLocation location,
+                                   XpDictionaryAppend* append);
+void xp_dict_search_append_error(void* ctx, uint8_t status, size_t bytes);
+XpDictionaryView xp_dict_search_headword(void* ctx, size_t index);
+XpDictionaryLocation xp_dict_location(void* ctx, size_t index);
+}
+
 // Result of an index search — file location of a definition without reading it.
 struct DictLocation {
   uint32_t offset = 0;  // byte offset in .dict data
@@ -46,6 +71,12 @@ class DictEntryList {
   const DictEntry& front() const { return entries_[0]; }
 
   friend class Dictionary;
+  friend void xp_dict_search_init(const XpDictionaryQuery* query, XpDictionarySearchStorage* storage,
+                                  XpDictionaryLookup* out);
+  friend bool xp_dict_entry_allocate(void* ctx, size_t bytes);
+  friend void xp_dict_entry_finish(void* ctx);
+  friend void xp_dict_search_prepare_append(void* ctx, const uint8_t* word, XpDictionaryLocation location,
+                                            XpDictionaryAppend* append);
 
  private:
   DictEntry entries_[kMaxEntries];
@@ -130,21 +161,34 @@ class Dictionary {
 
   bool readDefinition(const DictLocation& location, DictionaryBuffer& out, LookupResult* outResult = nullptr,
                       bool append = false, bool* exceedsLimit = nullptr);
-  XpDictionaryRequest request(const char* text = nullptr, DictionaryBuffer* output = nullptr,
-                              std::string* matched = nullptr);
+  XpDictionaryQuery query(const char* text, DictionaryBuffer* output, std::string* matched);
+  XpDictionaryState state() { return {this, isOpen(), hasSyn}; }
   static constexpr uint32_t MAX_DEFINITION_BYTES = 64 * 1024;
 
  private:
-  static constexpr size_t PATH_BUF_BYTES = XP_DICTIONARY_PATH_BYTES;
-  static constexpr size_t LONGEST_SUFFIX_LEN = XP_DICTIONARY_LONGEST_SUFFIX_BYTES;
   static_assert(MAX_DEFINITION_BYTES == XP_DICTIONARY_MAX_DEFINITION_BYTES);
   bool buildPath(char* buf, size_t bufSize, const char* suffix) const;
-  static void openResources(const XpDictionaryRequest*, XpDictionaryOpenStorage*, XpDictionaryOpen*);
-  static void indexResources(void*, bool, XpDictionaryIndexStorage*, XpDictionaryIndex*);
-  static void lookupResources(const XpDictionaryRequest*, XpDictionarySearchStorage*, XpDictionaryLookup*);
-  static void definitionResources(void*, void*, XpDictionaryLocation, bool, XpDictionaryDataStorage*,
-                                  XpDictionaryDefinition*);
-
+  friend void xp_dict_syn_error(void* ctx);
+  friend void xp_dict_open_init(void* dictionary, XpDictionaryView folder, XpDictionaryOpenStorage* storage,
+                                XpDictionaryOpen* out);
+  friend bool xp_dict_open_allocate(void* ctx);
+  friend void xp_dict_open_finish(void* ctx);
+  friend void xp_dict_index_init(void* dictionary, bool syn, XpDictionaryIndexStorage* storage, XpDictionaryIndex* out);
+  friend void xp_dict_data_init(void* dictionary, void* output, XpDictionaryLocation location, bool append,
+                                XpDictionaryDataStorage* storage, XpDictionaryDefinition* descriptor);
+  friend bool xp_dict_data_open(void* ctx, uint8_t kind);
+  friend void xp_dict_data_diagnostic(void* ctx, uint8_t event, uint32_t a, uint32_t b, uint32_t c);
+  friend void xp_dict_search_init(const XpDictionaryQuery* query, XpDictionarySearchStorage* storage,
+                                  XpDictionaryLookup* out);
+  friend bool xp_dict_search_open_file(void* ctx, uint8_t slot);
+  friend void xp_dict_search_syn_error(void* ctx);
+  friend bool xp_dict_entry_allocate(void* ctx, size_t bytes);
+  friend void xp_dict_entry_finish(void* ctx);
+  friend void xp_dict_search_prepare_append(void* ctx, const uint8_t* word, XpDictionaryLocation location,
+                                            XpDictionaryAppend* append);
+  friend void xp_dict_search_append_error(void* ctx, uint8_t status, size_t bytes);
+  friend XpDictionaryView xp_dict_search_headword(void* ctx, size_t index);
+  friend XpDictionaryLocation xp_dict_location(void* ctx, size_t index);
   std::string basePath;  // "/dictionaries/<folder>/<stem>", empty when not open
   bool hasPlainDict = false;
   bool hasSyn = false;  // a <stem>.syn synonym index exists next to the .idx

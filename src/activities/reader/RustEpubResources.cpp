@@ -89,7 +89,9 @@
 const XpParaAllocator* paragraphAllocator();
 const XpParaAllocator* paragraphPhysicalAllocator();
 
+#ifdef XP_APP_TEST
 XpUiSelectionLayout selectionLayoutFacts(const GfxRenderer&, const MappedInputManager&);
+#endif
 
 namespace {
 uint32_t physicalRenderQuery(const GfxRenderer& renderer, uint8_t query) {
@@ -524,10 +526,13 @@ void xp_end_labels(Names* n, Search* s, unsigned count, XpAppText home) {
   }
   std::destroy_at(s);
 }
+// cppcheck-suppress constParameterPointer // Match *mut End in app/epub/end_menu.rs.
 void xp_end_rows(Names* n, XpAppText* labels, unsigned count) {
   for (unsigned i = 0; i < count; ++i) labels[i] = text(n->labels[i]);
 }
+// cppcheck-suppress constParameterPointer // Match *mut End in app/epub/end_menu.rs.
 XpAppText xp_end_source(Names* n) { return text(n->source); }
+// cppcheck-suppress constParameterPointer // Match *mut list::Theme in app/epub/end_menu.rs.
 bool xp_end_forget(XpUiReaderTheme* theme) {
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
   renderer.forgetPresentation(reinterpret_cast<const PresentationSource*>(theme));
@@ -1095,7 +1100,9 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
       .text_storage = [](uint8_t operation, void* storage,
                          void* data) { textsettings::storage(*target, *mapped, operation, storage, data); },
 #endif
+#ifdef XP_APP_TEST
       .selection_layout = [](XpUiSelectionLayout* out) { *out = selectionLayoutFacts(*target, *mapped); },
+#endif
 #ifndef XP_APP_TEST
       .sync_disable_sleep = disableSyncSleep,
 #endif
@@ -1324,9 +1331,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
 #endif
       .child_lookup_init = readerLookup::init,
       .child_lookup_drop = readerLookup::drop,
-      .child_lookup_open = readerLookup::open,
-      .child_lookup_index = readerLookup::index,
-      .child_lookup_find = readerLookup::find,
       .child_lookup_discard = readerLookup::discard,
       .child_definition_payload_lookup = readerLookup::payloadLookup,
       .child_definition_payload_plain = DefinitionPayload::constructPlain,
@@ -1348,7 +1352,6 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
             payload.releasePayload();
             if (!keepHeadword) std::string{}.swap(payload.headword);
           },
-      .child_definition_payload_find = readerLookup::payloadFind,
       .child_definition_payload_commit =
           [](XpDefinitionPayloadStorage* storage) {
             auto& payload = DefinitionPayload::get(storage);

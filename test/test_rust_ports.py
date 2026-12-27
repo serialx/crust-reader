@@ -100,6 +100,7 @@ class HookReportTests(unittest.TestCase):
         self.map = self.build / "firmware.map"
         (self.build / "firmware.elf").write_bytes(b"stand-in")
         self.map.write_text("Linker script and memory map\n.flash.text 0x42000020 0x4\n"
+                            " .text.OUTLINED_FUNCTION_0 0x42000022 0x2 default/rust/c3/release/firmware/libxp_ffi.a(rust.o)\n"
                             " .text.xp_call_memcpy 0x42000020 0x4 default/rust/c3/release/firmware/libxp_ffi.a(rust.o)\n"
                             "   0x42000020 xp_call_memcpy\n"
                             "   0x42000020 app_main\nLOAD default/native.o\n"
@@ -281,11 +282,14 @@ class PortTests(unittest.TestCase):
     def test_comparison_policy_extends_release_without_duplicates(self):
         directory = ports.HERE / "rust_ports"
         release = ports.policy(directory / "policy.txt", features=("ssd1677-resident",))
-        # A kept Home and a kept list have their screen in the comparison build too.
+        # Files still filters and sorts names when the reader uses buffered end pages.
         ports.comparison_policy(
             directory / "fbf-compare.policy",
             release,
             {
+                "xp_book_show_hidden",
+                "xp_book_less",
+                "xp_native_viewer_labels",
                 "xp_native_prepared_open",
                 "xp_native_screen_mark",
                 "xp_native_screen_keep",
@@ -303,6 +307,14 @@ class PortTests(unittest.TestCase):
                 original = set((directory / release).read_text().splitlines())
                 additions = set((directory / extra).read_text().splitlines())
                 self.assertEqual(original & additions, set())
+
+    def test_buffered_theme_keeps_pairs_retired_from_release(self):
+        directory = ports.HERE / "rust_ports"
+        config = ports.policy(directory / "fbf-compare.policy", comparison=True)
+        pairs = {tuple(row.split()) for row in (directory / "fbf-compare.lock").read_text().splitlines()}
+        # PN1 removed these from the ordinary build. Buffered hints still use them.
+        self.assertIn(("xp_settings_shell_theme_reload", "xp_native_width"), config["owned"])
+        self.assertLessEqual(config["owned"].keys(), pairs)
 
     def test_release_only_import_must_be_absent_from_comparison_archive(self):
         directory = ports.HERE / "rust_ports"

@@ -6,6 +6,28 @@
 #include <cstring>
 #include <string>
 
+struct Entries {
+  std::array<XpDictionaryLocation, 3> locations{};
+  size_t count = 0, capacity = 0, allocations = 0;
+  uint32_t offset = 0;
+};
+extern "C" uint8_t xp_dictionary_append(const XpDictionaryAppend*, uint32_t, uint32_t);
+extern "C" XpDictionaryLocation xp_dict_location(void* ctx, size_t i) {
+  const auto& e = *static_cast<Entries*>(ctx);
+  assert(i < e.count);
+  return e.locations[i];
+}
+extern "C" bool xp_dict_entry_allocate(void* ctx, size_t bytes) {
+  auto& e = *static_cast<Entries*>(ctx);
+  assert(e.count < e.capacity && bytes == 2);
+  ++e.allocations;
+  return true;
+}
+extern "C" void xp_dict_entry_finish(void* ctx) {
+  auto& e = *static_cast<Entries*>(ctx);
+  assert(e.count < e.capacity);
+  e.locations[e.count++] = {e.offset, 1, true, false};
+}
 int main() {
   // Tiny buffers force boundaries inside words and integer suffixes.
   std::string source;
@@ -43,37 +65,10 @@ int main() {
     assert(read == source);
     assert(xp_dictzip_refill(&src, &remaining, &failed, guard.data() + 1, capacity, &data) == 0);
   }
-  struct Entries {
-    std::array<XpDictionaryLocation, 3> locations{};
-    size_t count = 0, capacity = 0, allocations = 0;
-    uint32_t offset = 0;
-  } entries;
   for (size_t capacity : {0, 1, 3}) {
-    entries = {};
+    Entries entries{};
     entries.capacity = capacity;
-    XpDictionaryAppend io{&entries,
-                          0,
-                          capacity,
-                          0,
-                          2,
-                          100000,
-                          100000,
-                          [](void* ctx, size_t i) {
-                            const auto& e = *static_cast<Entries*>(ctx);
-                            assert(i < e.count);
-                            return e.locations[i];
-                          },
-                          [](void* ctx, size_t bytes) {
-                            auto& e = *static_cast<Entries*>(ctx);
-                            assert(e.count < e.capacity && bytes == 2);
-                            ++e.allocations;
-                            return true;
-                          },
-                          [](void* ctx) {
-                            auto& e = *static_cast<Entries*>(ctx);
-                            assert(e.count < e.capacity);
-                            e.locations[e.count++] = {e.offset, 1, true, false};
-                          }};
+    XpDictionaryAppend io{&entries, 0, capacity, 0, 2, 100000, 100000};
     for (size_t i = 0; i < capacity; ++i) {
       entries.offset = i;
       io.count = entries.count;

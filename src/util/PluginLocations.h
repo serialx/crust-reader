@@ -48,6 +48,7 @@ inline bool isNewerVersion(const std::string& catalog, const std::string& instal
   return xp_plugin_newer(span(catalog), span(installed));
 }
 
+#ifndef ARDUINO
 // One SD plugin folder, classified by the marker files it carries.
 struct Entry {
   std::string name;          // folder name
@@ -73,4 +74,5 @@ void keepPlugin(void*, size_t, size_t);
 std::vector<Entry> scanPluginsOnDisk();
 bool isPluginQuarantined(const std::string& dir);
 
+#endif
 }  // namespace PluginLocations

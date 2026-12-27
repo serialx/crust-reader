@@ -26,6 +26,12 @@ if(DISPLAY_TRACE_RUST AND NOT TARGET xp_ffi_host)
     target_link_options(xp_ffi_host INTERFACE "LINKER:--gc-sections")
   endif()
 endif()
+if(DISPLAY_TRACE_RUST)
+  # The panel sources use ARDUINO. The standalone weak bindings use the host
+  # Rust archive's plugin and Wi-Fi tables, including its observer slots.
+  get_filename_component(HOST_BINDINGS "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/xp_ffi_host.cpp" ABSOLUTE)
+  set_property(SOURCE "${HOST_BINDINGS}" APPEND PROPERTY COMPILE_OPTIONS -UARDUINO)
+endif()
 set(DISPLAY_TRACE_SDK "${CMAKE_CURRENT_SOURCE_DIR}/../../freeink-sdk" CACHE PATH "SDK oracle input")
 set(STAGED "${CMAKE_CURRENT_BINARY_DIR}/sdk")
 execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/prepare.py

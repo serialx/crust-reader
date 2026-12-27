@@ -163,6 +163,7 @@ void setMappedInputManager(MappedInputManager&) { trace("navigator"); }
 namespace pluginevents {
 void refreshSubscriptions() { trace("subscriptions"); }
 }  // namespace pluginevents
+void xp_plugin_refresh(bool) { trace("subscriptions"); }
 namespace trustedtime {
 void adopt(int64_t seconds) { trace("adopt", seconds); }
 void init() { trace("trusted"); }

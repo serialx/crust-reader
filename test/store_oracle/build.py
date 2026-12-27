@@ -13,7 +13,7 @@ from rust_host import generated_i18n_headers
 
 OUT = ROOT / 'build/store_oracle'
 BASE = 'fd624d61dc3694c5e9004650f9540a8cfacf8c9a'
-SDK = '91af3399f451dc582971cf36d05b59ba607b3a84'
+SDK = '40e1c30a4242be3ca51f6fe2da7bddd5a01ed52a'
 TLS = 'c765c831e5c2a0971410692f92f7a81d6ec65ec2'
 
 
@@ -66,6 +66,10 @@ def build(base, candidate=False):
         joint.install(base)
         import trace_hooks
         trace_hooks.install(base)
+        import leaves
+        leaves.install(base)
+        import state_probe
+        state_probe.install(base)
     target = OUT / ('live-target' if candidate else 'target')
     jobs = min(4, int(os.environ.get('CARGO_BUILD_JOBS', '4')))
     run('cargo', 'build', '--locked', '-j', str(jobs), '--release', '--target-dir', target,

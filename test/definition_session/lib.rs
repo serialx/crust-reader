@@ -1,6 +1,8 @@
 #![allow(dead_code)]
 #[path = "../../rust/crates/xp-ffi/src/hal/mod.rs"]
 mod hal;
+#[path = "../runtime_hal/settings.rs"]
+mod settings;
 mod epub {
     pub mod abi {
         pub enum XpEpubLeaves {}

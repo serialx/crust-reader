@@ -3,7 +3,7 @@
 #include <algorithm>
 
 #include "CrossPointSettings.h"
-#include "PluginLocations.h"
+#include "util/PluginLocations.h"
 
 namespace PluginLocations {
 namespace {

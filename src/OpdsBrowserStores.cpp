@@ -45,6 +45,7 @@ void xp_credential_loaded(uint32_t kind, size_t n, bool resave) {
     LOG_DBG("LCPPASS", "Loaded %zu LCP passphrase entries", n);
   }
 }
+// cppcheck-suppress constParameterPointer // Placement new writes to TextPtr from settings.rs.
 void xp_strings_init(Text* p, size_t n) {
   for (size_t i = 0; i < n; ++i) new (p + i) Text();
 }

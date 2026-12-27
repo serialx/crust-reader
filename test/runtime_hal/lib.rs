@@ -3,6 +3,7 @@
 #![allow(dead_code)]
 #[path = "../../rust/crates/xp-ffi/src/hal/mod.rs"]
 mod hal;
+mod settings;
 mod abi {
     #[repr(C)]
     pub struct RawInput {

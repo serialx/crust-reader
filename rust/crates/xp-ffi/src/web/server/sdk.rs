@@ -44,26 +44,6 @@ unsafe extern "C" {
         connected: bool,
     );
 
-    fn xp_web_crypto_new() -> *mut c_void;
-    fn xp_web_crypto_delete(crypto: *mut c_void);
-    fn xp_web_crypto_init(crypto: *mut c_void);
-    fn xp_web_crypto_buffer(crypto: *mut c_void, index: u32, len: usize) -> *mut u8;
-    fn xp_web_crypto_call(
-        crypto: *mut c_void,
-        op: u32,
-        a: Span,
-        b: Span,
-        data: Span,
-        out: *mut u8,
-        capacity: usize,
-    ) -> isize;
-    fn xp_web_crypto_output(crypto: *mut c_void, index: u32) -> Span;
-    fn xp_web_crypto_error(crypto: *mut c_void) -> Span;
-    fn xp_web_crypto_password(crypto: *mut c_void, text: Span);
-    fn xp_web_crypto_encode(crypto: *mut c_void, bytes: Span, out: *mut Span) -> bool;
-    fn xp_web_crypto_clear(crypto: *mut c_void);
-    #[cfg(not(target_os = "none"))]
-    fn xp_web_crypto_oom(p: *mut c_void, operation: *const c_char);
 }
 
 unsafe extern "C" fn release(p: *mut c_void, arguments: bool) {
@@ -187,53 +167,6 @@ const FETCH: fetch::Fetch = fetch::Fetch {
     #[cfg(not(target_os = "none"))]
     diagnostic: Some(fetch_log),
 };
-unsafe extern "C" fn init(p: *mut c_void) {
-    xp_web_crypto_init(context(p).physical)
-}
-unsafe extern "C" fn allocate(p: *mut c_void, index: u32, len: usize) -> *mut u8 {
-    xp_web_crypto_buffer(context(p).physical, index, len)
-}
-unsafe extern "C" fn call(
-    p: *mut c_void,
-    op: u32,
-    a: Span,
-    b: Span,
-    data: Span,
-    out: *mut u8,
-    capacity: usize,
-) -> isize {
-    xp_web_crypto_call(context(p).physical, op, a, b, data, out, capacity)
-}
-unsafe extern "C" fn output(p: *mut c_void, index: u32) -> Span {
-    xp_web_crypto_output(context(p).physical, index)
-}
-unsafe extern "C" fn error(p: *mut c_void) -> Span {
-    xp_web_crypto_error(context(p).physical)
-}
-unsafe extern "C" fn password(p: *mut c_void, text: Span) {
-    xp_web_crypto_password(context(p).physical, text)
-}
-unsafe extern "C" fn encode(p: *mut c_void, bytes: Span, out: *mut Span) -> bool {
-    xp_web_crypto_encode(context(p).physical, bytes, out)
-}
-unsafe extern "C" fn clear(p: *mut c_void) {
-    xp_web_crypto_clear(context(p).physical)
-}
-const CRYPTO: rpc::Crypto = rpc::Crypto {
-    request: &RPC,
-    initialize: init,
-    allocate,
-    decode: device::xp_web_decode,
-    call,
-    output,
-    last_error: error,
-    password,
-    encode,
-    clear,
-    #[cfg(not(target_os = "none"))]
-    oom: xp_web_crypto_oom,
-};
-
 impl Context<'_> {
     pub(super) unsafe fn relay(&mut self) -> Result<()> {
         self.physical = xp_web_tls_new();
@@ -256,13 +189,7 @@ impl Context<'_> {
         Ok(())
     }
     pub(super) unsafe fn crypto(&mut self) -> Result<()> {
-        self.physical = xp_web_crypto_new();
-        if self.physical.is_null() {
-            return Err(());
-        }
-        rpc::xp_web_crypto(self.ptr(), &CRYPTO);
-        xp_web_crypto_delete(self.physical);
-        self.physical = ptr::null_mut();
-        Ok(())
+        // The request and the SDK owner stay live across the synchronous handler.
+        rpc::crypto(self.ptr(), &RPC)
     }
 }

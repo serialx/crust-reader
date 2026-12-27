@@ -54,11 +54,11 @@ with traps.open('w') as out:
     radio += (ROOT / 'test/net_diagnostics/legacy/radio.inc').read_text()
     for signature in re.findall(r'^[\w *]+xp_web_\w+\([^)]*\) \{', radio, re.M):
         print(signature, 'std::abort(); }', file=out)
-    # The shipping App also links the update and sleep screens. Trap any attempt
+    # The shipping App also links the end menu, update and sleep screens. Trap any attempt
     # to touch their device resources, including the flash partition and physical buttons.
     app = ROOT / 'rust/crates/xp-ffi/src/app'
     names = {name for path in app.rglob('*.rs')
-             for name in re.findall(r'\bfn (xp_(?:update|native_sleep|native_button)_\w+)\(', path.read_text())}
+             for name in re.findall(r'\bfn (xp_(?:end|update|native_sleep|native_button)_\w+)\(', path.read_text())}
     # Home, notes and QR are linked through the application but never run here.
     for folder in ('app/home_platform.rs', 'app/home_platform/cache.rs', 'app/qr.rs', 'app/clippings/client.rs', 'notes/mod.rs'):
         text = (app.parent / folder).read_text()

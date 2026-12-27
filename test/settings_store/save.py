@@ -79,6 +79,8 @@ def check(args, flags, parent=False):
                     args.source/'lib/Serialization/PersistableStore.cpp',
                     args.source/'lib/Serialization/ObfuscationUtils.cpp',
                     args.source/'test/cmake/xp_ffi_host.cpp', args.archive, build/'base64.o'])
+    if (args.source / 'test/settings_store/LegacyCodec.cpp').is_file():
+        sources.append(HERE / 'LegacyCodec.cpp')
     exe = build/'save'
     compiler = ['c++', '-std=c++20', '-O2', '-DXP_SD_FONT_CATALOG', '-DFREEINK_CAP_FRONTLIGHT=1',
                 '-DFREEINK_CAP_HAPTIC=1', '-DFREEINK_CAP_WARMLIGHT=1', '-DFREEINK_DEVICE_PICCO=1',

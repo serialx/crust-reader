@@ -30,6 +30,16 @@ mod json_value;
 
 #[path = "support/font_catalog.rs"]
 mod catalog_cases;
+// The web module also formats live addresses. Font requests must not query a network.
+#[cfg(feature = "sd-font-catalog")]
+extern crate self as xp_ui;
+#[cfg(feature = "sd-font-catalog")]
+mod network {
+    pub fn ipv4(_: u32, _: &mut [u8]) -> usize {
+        unreachable!("font routes must not format addresses")
+    }
+}
+
 #[cfg(feature = "sd-font-catalog")]
 mod app {
     pub fn move_web_book(_: &[u8], _: &[u8]) -> bool {

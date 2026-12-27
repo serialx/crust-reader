@@ -50,6 +50,9 @@ def trace(source, metrics=False, family=None):
             stub = re.match(r"(?:void|Rect) (\w+)::(\w+)\(", line)
             if stub and not re.search(r"(?:void|Rect) " + stub[2] + r"\(", headers[stub[1]]):
                 continue
+            # Only the frozen, non-static header painter needs a vtable stub.
+            if stub and stub[2] == "drawHeader" and "static void drawHeader(" in headers[stub[1]]:
+                continue
             lines.append(line)
         if family:
             family(work, source)

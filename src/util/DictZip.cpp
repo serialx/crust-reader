@@ -5,6 +5,18 @@
 
 #include "DictionaryIo.h"
 
+// Both the plain dictionary and dictzip lend their open HalFiles to Rust.
+// The owner controls construction, closing and destruction.
+extern "C" int32_t xp_dict_file_read(void* file, uint8_t* out, size_t length) {
+  return static_cast<HalFile*>(file)->read(out, length);
+}
+extern "C" size_t xp_dict_file_write(void* file, const uint8_t* bytes, size_t length) {
+  return static_cast<HalFile*>(file)->write(bytes, length);
+}
+extern "C" bool xp_dict_file_seek(void* file, size_t offset) { return static_cast<HalFile*>(file)->seekSet(offset); }
+extern "C" size_t xp_dict_file_position(void* file) { return static_cast<HalFile*>(file)->position(); }
+extern "C" size_t xp_dict_file_size(void* file) { return static_cast<HalFile*>(file)->fileSize(); }
+
 namespace DictZip {
 namespace {
 static_assert(static_cast<uint8_t>(ExtractError::None) == XP_DICTIONARY_ZIP_OK);

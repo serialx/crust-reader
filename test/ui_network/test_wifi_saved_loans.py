@@ -22,7 +22,7 @@ fields = re.findall(r'\(\*(\w+)\)', physical)
 assert len(fields) == 19
 addon = Path(__file__).with_name('wifi_saved_loans.cpp.in').read_text()
 prelude, main = addon.split('// MAIN\n')
-source = Path(__file__).with_name('wifi_adoption.cpp.in').read_text().split('#include <xp_wifi_store.h>', 1)[0]
+source = Path(__file__).with_name('wifi_adoption.cpp.in').read_text().split('#include "../support/xp_wifi_store.h"', 1)[0]
 source = source.replace('extern "C" const XpWifiPhysical', prelude + '\nextern "C" const XpWifiPhysical')
 assignments = r'''
   value.connect = [](const char* ssid, const char* password, uint8_t usePassword) {

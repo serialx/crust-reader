@@ -57,12 +57,12 @@ def build(out, archive):
     source.append(SERVER[SERVER.index("struct WebPageBytes") :])
     (out / "Fixtures.inc").write_text("\n".join(source))
     sdk = (WEB / "WebPhysical.cpp").read_text()
-    body = span(sdk, "namespace {", "struct PluginScanStorage")
+    body = span(sdk, "namespace {", "}  // namespace")
     body += '} // namespace\nextern "C" {\n'
     for first, last in [
         ("uint32_t xp_web_ticks", "void xp_web_sha1"),
-        ("const char* xp_web_hostname", "size_t xp_web_ip"),
-        ("uint32_t xp_web_radio_mode", "bool xp_web_sample_back"),
+        ("const char* xp_web_hostname", "uint32_t xp_web_address"),
+        ("uint32_t xp_web_radio_mode", "XpWebText xp_web_version"),
         ("XpWebText xp_web_version", "bool xp_web_family_remove"),
         ("bool xp_web_file_digest", "void* xp_web_tls_new"),
     ]:

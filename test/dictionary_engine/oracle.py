@@ -48,6 +48,9 @@ def main():
     if (source / 'src/util/DictionaryIo.h').exists():
         unit = '#include \"DictionaryIo.h\"\n' + unit
     unit += '\nbool normalize(const std::string& html, HalFile& file) { return writeNormalizedXhtml(html, file); }\n'
+    if 'XpDictionaryQuery' in (source / 'src/util/Dictionary.h').read_text():
+        unit += '#include "Dictionary.h"\n#include "Direct.inc"\n'
+        lookup.extend(['-I', str(HERE)])
     normalizer = args.build / 'Normalize.cpp'
     normalizer.write_text(unit)
     binary = args.build / 'probe'

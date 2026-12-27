@@ -32,7 +32,8 @@ mod bitmap {
 mod library { pub mod card {
     use core::ptr::NonNull;
     unsafe extern "C" {
-""" + span(card, "    safe fn xp_card_zeroed", "const WORDS:") + """
+""" + span(card, "    safe fn xp_card_zeroed", "    pub(super) safe fn xp_card_error") +
+        span(card, "}\n\n#[repr(transparent)]\npub(crate) struct Block", "const WORDS:") + """
 }}
 mod font_sd {
     unsafe extern "C" {

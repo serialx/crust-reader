@@ -206,7 +206,7 @@ struct UpdateLoan {
               const auto& self = *static_cast<UpdateLoan*>(p);
               const auto r = c->rect;
               if (c->resource == 0x80000001) {
-                GUI.drawHeader(self.canvas.renderer, Rect{r.x, r.y, r.w, r.h}, self.labels[0], self.labels[1]);
+                BaseTheme::drawHeader(self.canvas.renderer, Rect{r.x, r.y, r.w, r.h}, self.labels[0], self.labels[1]);
               } else if (c->resource == 0x80000002) {
                 const auto h =
                     self.canvas.mappedInput.mapLabels(self.labels[2], self.labels[3], self.labels[4], self.labels[5]);

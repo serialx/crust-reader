@@ -35,6 +35,12 @@ REQUESTS = {
     "child_lookup_find": "find",
     "child_definition_payload_find": "payloadFind",
 }
+DIRECT = {
+    "open": "xp_reader_folder",
+    "index": "xp_reader_index",
+    "find": "xp_reader_query",
+    "payloadFind": "xp_reader_payload",
+}
 
 
 def table(fields):
@@ -42,20 +48,18 @@ def table(fields):
             for i, field in enumerate(fields)]
 
 
-def verify(rows):
+def verify(rows, linked):
     routes = {name: dict(segments=["owner", f"readerLookup::{name}(old)"]) for name in REQUESTS.values()}
     att = dict(edges=[])
-    rebind_lookup(dict(routes=routes), rows, {}, att)
-    return [(edge["callee"], edge["mechanism"].split()[2]) for edge in att["edges"]
-            if edge["kind"] == "linked EPUB dictionary request"]
+    rebind_lookup(dict(routes=routes), rows, linked, att)
+    return {name: row["segments"] for name, row in routes.items()}, att["edges"]
 
 
 class LookupSlots(unittest.TestCase):
     def check_layout(self, fields, indices, offsets, log_offset):
         rows = table(fields)
         self.assertEqual(4 * declared_leaf(rows, "log")["index"], log_offset)
-        self.assertEqual(verify(rows), [(f"readerLookup::{name}()", str(n))
-                                       for name, n in zip(REQUESTS.values(), indices, strict=True)])
+        self.assertEqual([declared_leaf(rows, field)["index"] for field in REQUESTS], indices)
         self.assertEqual([4 * declared_leaf(rows, field)["index"] for field in ("file_read", "file_close")],
                          offsets)
 
@@ -70,13 +74,19 @@ class LookupSlots(unittest.TestCase):
         self.check_layout([f for f in readers if not f.startswith("end_")],
                           [77, 78, 79, 88], [92, 100], 216)
 
+    def test_direct_targets_replace_all_four_request_slots(self):
+        expected = {name: ["owner", target] for name, target in DIRECT.items()}
+        # The historical slots may be present or retired. Neither supplies the call.
+        for fields in (J5D, [field for field in J5D if field not in REQUESTS]):
+            self.assertEqual(verify(table(fields), dict.fromkeys(DIRECT.values())), (expected, []))
+
     def test_wrong_target_or_stale_slot(self):
         for name in REQUESTS:
             with self.subTest(name=name):
-                rows = table(J5D)
-                row = declared_leaf(rows, name)
-                row["function"] = "readerLookup::other()"
+                linked = dict.fromkeys(DIRECT.values())
+                del linked[DIRECT[REQUESTS[name]]]
+                linked["xp_reader_other"] = {}
                 with self.assertRaises(AssertionError):
-                    verify(rows)
+                    verify(table(J5D), linked)
                 with self.assertRaises(ConfigError):
                     declared_leaf(table(J5D)[1:], name)

@@ -1,5 +1,8 @@
+// SAFETY(unsafe_code): The host-only app harness lends mock activities and test buffers to synchronous reader calls.
 #![feature(optimize_attribute, stmt_expr_attributes)]
 // Compile the production application bridge with the host allocator and test runtime.
+#[path = "../../../rust/crates/xp-ffi/src/sync/account.rs"]
+mod account;
 #[path = "../../../rust/crates/xp-ffi/src/app/mod.rs"]
 pub mod app;
 #[path = "../../../rust/crates/xp-ffi/src/hal/mod.rs"]
@@ -7,6 +10,7 @@ mod hal;
 #[path = "../../../rust/crates/xp-ffi/src/sync/protocol.rs"]
 mod protocol;
 mod sync {
+    pub(crate) use super::account::{clippings, filename, history_filename};
     pub(crate) use super::protocol;
 }
 #[path = "../../../rust/crates/xp-ffi/src/bitmap.rs"]
@@ -73,11 +77,23 @@ mod dictionary {
     pub fn result(open: bool, needs_index: bool, code: u8) -> Request {
         Request { open, needs_index, code }
     }
-    pub unsafe fn xp_dictionary_open(request: &Request) -> bool { request.open }
-    pub unsafe fn xp_dictionary_index(request: &Request, build: bool) -> u8 {
+    use core::{cell::Cell, ffi::c_void};
+    fn unexpected() -> Request { panic!("unexpected dictionary lookup") }
+    std::thread_local! {
+        pub static OPEN: Cell<fn() -> Request> = const { Cell::new(unexpected) };
+        pub static INDEX: Cell<fn() -> Request> = const { Cell::new(unexpected) };
+        pub static FIND: Cell<fn() -> Request> = const { Cell::new(unexpected) };
+        pub static NESTED: Cell<fn() -> Request> = const { Cell::new(unexpected) };
+    }
+    pub unsafe fn open(_: *mut c_void) -> bool { OPEN.get()().open }
+    pub unsafe fn index(_: *mut c_void, build: bool) -> u8 {
+        let request = INDEX.get()();
         if build { request.code } else { u8::from(request.needs_index) }
     }
-    pub unsafe fn xp_dictionary_lookup(request: &Request) -> u8 { request.code }
+    pub unsafe fn find(_: *mut c_void) -> u8 { FIND.get()().code }
+    pub unsafe fn nested(_: *mut c_void, _: u8, _: *mut c_void, _: crate::app::abi::Text) -> u8 {
+        NESTED.get()().code
+    }
     // Home does not list the dictionary folders.
     pub mod registry {
         pub enum Registry {}
@@ -139,35 +155,43 @@ pub(crate) use catalog_policy::plugin::sidecar;
 #[cfg(not(test))]
 #[path = "../../../rust/crates/xp-ffi/src/plugin/sidecar.rs"]
 pub(crate) mod sidecar;
-// Use the real catalog policy without enabling background event delivery in Home.
 #[cfg(test)]
-#[path = "../../../rust/crates/xp-ffi/src"]
-mod catalog_policy {
-    pub mod http_transfer;
-    pub mod json_slice;
-    pub mod plugin;
-    pub mod web_jobs {
-        pub mod paths;
-    }
-}
-#[cfg(test)]
-use catalog_policy::{http_transfer, json_slice, web_jobs};
+use plugin::catalog_policy::{self, http_transfer, json_slice, web_jobs};
+#[path = "."]
 mod plugin {
-    pub(crate) use super::sidecar;
+    // The production drain restricts its I/O to descendants of crate::plugin.
+    // Keep event delivery in Home trapped while testing the real catalog policy.
     #[cfg(test)]
-    pub(crate) use crate::catalog_policy::plugin::{drain::catalog_fixture, xp_plugin_picker};
+    #[path = "../../../rust/crates/xp-ffi/src"]
+    pub(crate) mod catalog_policy {
+        pub mod http_transfer;
+        pub mod json_slice;
+        pub mod plugin;
+        pub mod web_jobs {
+            pub mod paths;
+        }
+    }
+    #[cfg(test)]
+    pub(crate) use self::catalog_policy::plugin::{drain::catalog_fixture, xp_plugin_picker};
+    pub(crate) use super::sidecar;
     pub mod drain {
         pub(crate) fn after_join() {
             panic!("unexpected plugin drain in Home")
         }
     }
     // Home does not load the settings, which can look for plugins.
-    pub enum Locations {}
     pub struct Roots;
     #[allow(non_upper_case_globals)]
     pub static xp_plugin_roots: Roots = Roots;
-    pub unsafe fn xp_plugin_scan(_: *const Locations, _: bool) -> bool {
-        panic!("unexpected plugin scan in Home")
+    pub mod scan_oracle {
+        #[cfg(test)]
+        pub(crate) use super::catalog_policy::plugin::scan_oracle::{
+            xp_plugin_subscriptions, Subscriptions,
+        };
+        pub enum Locations {}
+        pub unsafe fn xp_plugin_scan(_: *const Locations, _: bool) -> bool {
+            panic!("unexpected plugin scan in Home")
+        }
     }
     // This fixture traps plugin queries; the reader-menu composition supplies the live table.
     pub enum Subscriber {}

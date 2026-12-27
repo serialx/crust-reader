@@ -12,7 +12,7 @@ def main():
     # Catalog publishes once for the layout and again after the optical
     # measurement. The search button must consume the second publication.
     paint = (ROOT / "rust/crates/xp-ffi/src/app/catalog/shell/paint.rs").read_text()
-    steps = ["(PHYSICAL.tokens)(&mut layout, body)", "optical_drop(layout.title_font)",
+    steps = ["network_layout::controls(&mut layout, body)", "optical_drop(layout.title_font)",
              "let tokens = crate::app::theme_tokens::refresh(body)", "tokens.min_touch_size",
              "(PHYSICAL.header_offset)()"]
     assert all(paint.count(step) == 1 for step in steps)
@@ -38,7 +38,7 @@ def main():
                 assert result.returncode and "publication 3" in result.stderr, result.stderr
             else:
                 result.check_returncode()
-        print("Two cycles of twelve independent changes matched. Rejected stale spaceMd.")
+        print("Two cycles of thirteen independent changes matched. Rejected stale spaceMd.")
 
 
 if __name__ == "__main__":

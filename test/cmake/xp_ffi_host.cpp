@@ -246,10 +246,32 @@ extern "C" __attribute__((weak)) const void* const XP_XTC_PHYSICAL[8] = {};
 extern "C" __attribute__((weak)) const uint8_t* const XP_MODE_ICONS[5] = {};
 extern "C" __attribute__((weak)) const char* const XP_BOOT_VERSION = "";
 extern "C" __attribute__((weak)) const char* const XP_BOOT_PRODUCT = "";
-struct BootMetrics {
-  int16_t width, height, side, top, header, spacing;
+struct FileArea {
+  XpUiRect safe;
+  int16_t hints, side;
+  bool icons, extensions;
 };
-extern "C" __attribute__((weak)) BootMetrics xp_boot_metrics() { std::abort(); }
+extern "C" __attribute__((weak)) FileArea xp_files_area() { std::abort(); }
+struct ReaderView {
+  int16_t width, height, hints;
+  int16_t top, spacing, header, side, menu, row;
+  uint8_t radius;
+};
+struct ReaderInsets {
+  int16_t top, right, bottom, left;
+};
+struct XtcPanel {
+  int16_t width, height, top, bottom, bar;
+  uint8_t mode, title;
+};
+struct XtcFooter {
+  uint8_t kind, theme, touch;
+};
+extern "C" __attribute__((weak)) ReaderView xp_reader_view() { std::abort(); }
+extern "C" __attribute__((weak)) XpUiRect xp_reader_rect(bool) { std::abort(); }
+extern "C" __attribute__((weak)) ReaderInsets xp_reader_insets() { std::abort(); }
+extern "C" __attribute__((weak)) XtcPanel xp_xtc_panel() { std::abort(); }
+extern "C" __attribute__((weak)) XtcFooter xp_xtc_footer() { std::abort(); }
 extern "C" __attribute__((weak)) const char* xp_boot_panic() { std::abort(); }
 extern "C" __attribute__((weak)) void logStartupActivity(bool, bool) { std::abort(); }
 extern "C" __attribute__((weak)) void xp_boot_forget(void*) { std::abort(); }
@@ -314,12 +336,13 @@ __attribute__((weak)) void xp_settings_release_plugins(void*) { std::abort(); }
 extern "C" __attribute__((weak)) const XpFilesPhysical XP_FILES_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpViewerPhysical XP_VIEWER_PHYSICAL = {};
 extern "C" __attribute__((weak)) const XpLibraryStorage XP_LIBRARY_STORAGE = {};
-#include <xp_recent_store.h>
 #include <xp_settings_table.h>
 #include <xp_source_cover.h>
+
+#include "../support/xp_recent_store.h"
 extern "C" __attribute__((weak)) const XpSourceCover XP_SOURCE_COVER = {};
 extern "C" __attribute__((weak)) const XpRecentStorage XP_RECENT_STORAGE = {};
-#include <xp_wifi_store.h>
+#include "../support/xp_wifi_store.h"
 extern "C" __attribute__((weak)) const XpSettingsStorage XP_SETTINGS_STORAGE = {};
 alignas(4) static uint8_t settingsRecord[704];
 extern "C" __attribute__((weak)) uint8_t* xp_settings_record() { return settingsRecord; }
@@ -515,6 +538,76 @@ __attribute__((weak)) void xp_native_page_image_log(void*, const XpPageImage*, c
 #include <xp_sync_exchange.h>
 #include <xp_theme_tokens.h>
 extern "C" {
+__attribute__((weak)) XpNetworkScreen xp_native_network_screen(XpUiListStyle*, XpUiRect*, bool) { std::abort(); }
+__attribute__((weak)) int32_t xp_dict_file_read(void*, uint8_t*, size_t) { std::abort(); }
+__attribute__((weak)) size_t xp_dict_file_write(void*, const uint8_t*, size_t) { std::abort(); }
+__attribute__((weak)) bool xp_dict_file_seek(void*, size_t) { std::abort(); }
+__attribute__((weak)) size_t xp_dict_file_position(void*) { std::abort(); }
+__attribute__((weak)) size_t xp_dict_file_size(void*) { std::abort(); }
+__attribute__((weak)) void xp_dict_syn_error(void*) { std::abort(); }
+__attribute__((weak)) void xp_dict_open_init(void*, XpDictionaryView, XpDictionaryOpenStorage*, XpDictionaryOpen*) {
+  std::abort();
+}
+__attribute__((weak)) bool xp_dict_open_exists(void*, uint8_t) { std::abort(); }
+__attribute__((weak)) bool xp_dict_open_ifo(void*, XpDictionaryFile*) { std::abort(); }
+__attribute__((weak)) void xp_dict_open_close_ifo(void*) { std::abort(); }
+__attribute__((weak)) size_t xp_dict_open_length(void*) { std::abort(); }
+__attribute__((weak)) bool xp_dict_open_allocate(void*) { std::abort(); }
+__attribute__((weak)) void xp_dict_open_finish(void*) { std::abort(); }
+__attribute__((weak)) void xp_dict_open_diagnostic(void*, uint8_t, size_t) { std::abort(); }
+__attribute__((weak)) void xp_dict_open_drop(void*) { std::abort(); }
+__attribute__((weak)) void xp_dict_index_init(void*, bool, XpDictionaryIndexStorage*, XpDictionaryIndex*) {
+  std::abort();
+}
+__attribute__((weak)) bool xp_dict_index_open_source(void*) { std::abort(); }
+__attribute__((weak)) bool xp_dict_index_open_sidecar(void*) { std::abort(); }
+__attribute__((weak)) uint8_t xp_dict_index_start(void*, uint8_t**, size_t*) { std::abort(); }
+__attribute__((weak)) void xp_dict_index_finish(void*, uint8_t, const XpDictionaryScan*) { std::abort(); }
+__attribute__((weak)) void xp_dict_index_drop(void*) { std::abort(); }
+__attribute__((weak)) void xp_dict_data_init(void*, void*, XpDictionaryLocation, bool, XpDictionaryDataStorage*,
+                                             XpDictionaryDefinition*) {
+  std::abort();
+}
+__attribute__((weak)) size_t xp_dict_heap() { std::abort(); }
+__attribute__((weak)) bool xp_dict_data_open(void*, uint8_t) { std::abort(); }
+__attribute__((weak)) bool xp_dict_data_open_zip(void*, XpDictionaryZip*) { std::abort(); }
+__attribute__((weak)) void xp_dict_data_close_tmp(void*) { std::abort(); }
+__attribute__((weak)) uint8_t* xp_dict_data_resize(void*, size_t, bool) { std::abort(); }
+__attribute__((weak)) uint8_t* xp_dict_data_decoded(void*, size_t) { std::abort(); }
+__attribute__((weak)) void xp_dict_data_commit_decoded(void*) { std::abort(); }
+__attribute__((weak)) void xp_dict_data_diagnostic(void*, uint8_t, uint32_t, uint32_t, uint32_t) { std::abort(); }
+__attribute__((weak)) size_t xp_dict_data_output_length(void*) { std::abort(); }
+__attribute__((weak)) void xp_dict_data_drop(void*) { std::abort(); }
+__attribute__((weak)) void xp_dict_search_init(const XpDictionaryQuery*, XpDictionarySearchStorage*,
+                                               XpDictionaryLookup*) {
+  std::abort();
+}
+__attribute__((weak)) bool xp_dict_search_open_file(void*, uint8_t) { std::abort(); }
+__attribute__((weak)) void xp_dict_search_close_file(void*, uint8_t) { std::abort(); }
+__attribute__((weak)) void xp_dict_search_syn_error(void*) { std::abort(); }
+__attribute__((weak)) void xp_dict_search_seek_error(void*, bool, uint32_t) { std::abort(); }
+__attribute__((weak)) bool xp_dict_entry_allocate(void*, size_t) { std::abort(); }
+__attribute__((weak)) void xp_dict_entry_finish(void*) { std::abort(); }
+__attribute__((weak)) void xp_dict_search_prepare_append(void*, const uint8_t*, XpDictionaryLocation,
+                                                         XpDictionaryAppend*) {
+  std::abort();
+}
+__attribute__((weak)) void xp_dict_search_append_error(void*, uint8_t, size_t) { std::abort(); }
+__attribute__((weak)) XpDictionaryView xp_dict_search_headword(void*, size_t) { std::abort(); }
+__attribute__((weak)) void xp_dict_search_close(void*) { std::abort(); }
+__attribute__((weak)) void xp_dict_search_title(void*, XpDictionaryView) { std::abort(); }
+__attribute__((weak)) XpDictionaryLocation xp_dict_location(void*, size_t) { std::abort(); }
+__attribute__((weak)) uint8_t* xp_dict_search_resize(void*, size_t, size_t, size_t*) { std::abort(); }
+__attribute__((weak)) void xp_dict_search_diagnostic(void*, uint8_t, uint32_t, uint32_t) { std::abort(); }
+__attribute__((weak)) void xp_dict_search_drop(void*) { std::abort(); }
+__attribute__((weak)) XpDictionaryView xp_reader_folder(XpEpubLookupStorage*, void**) { std::abort(); }
+__attribute__((weak)) XpDictionaryState xp_reader_index(XpEpubLookupStorage*) { std::abort(); }
+__attribute__((weak)) void xp_reader_yield(void*) { std::abort(); }
+__attribute__((weak)) XpDictionaryQuery xp_reader_query(XpEpubLookupStorage*) { std::abort(); }
+__attribute__((weak)) XpDictionaryQuery xp_reader_payload(XpDefinitionPayloadStorage*, uint8_t, XpEpubLookupStorage*,
+                                                          XpAppText) {
+  std::abort();
+}
 __attribute__((weak)) XpSyncAccount xp_extension_account(void) { std::abort(); }
 __attribute__((weak)) void* xp_extension_open(void) { std::abort(); }
 __attribute__((weak)) void xp_extension_close(void*) { std::abort(); }
@@ -643,7 +736,7 @@ __attribute__((weak)) void xp_recent_mutex(bool take) {
   XP_RECENT_STORAGE.lock(take);
   recentDocument = take;
 }
-__attribute__((weak)) void xp_recent_error(const char*, const char*, XpStoreBytes) {}
+__attribute__((weak)) void xp_recent_remove_failed(XpStoreBytes) {}
 __attribute__((weak)) void xp_recent_loaded(size_t) {}
 __attribute__((weak)) void xp_recent_oom(size_t) {}
 }
@@ -720,7 +813,13 @@ __attribute__((weak)) void xp_content_failure(XpAppText, const char*, bool) { st
 // the full store oracle link the real String, MAC and SD operations instead.
 extern "C" {
 __attribute__((weak)) void xp_wifi_lock(bool file, bool take) { XP_WIFI_STORAGE.lock(file, take); }
-__attribute__((weak)) void xp_wifi_log(uint32_t e, size_t a, size_t b) { XP_WIFI_STORAGE.log(e, a, b); }
+// The standalone fixtures either ignore these diagnostics or reject every call.
+__attribute__((weak)) void xp_wifi_message(bool, const char*) { XP_WIFI_STORAGE.log(0, 0, 0); }
+__attribute__((weak)) void xp_wifi_loaded(size_t n) { XP_WIFI_STORAGE.log(7, n, 0); }
+__attribute__((weak)) void xp_wifi_full(size_t n) { XP_WIFI_STORAGE.log(9, n, 0); }
+__attribute__((weak)) void xp_wifi_oversize(size_t n) { XP_WIFI_STORAGE.log(2, n, 0); }
+__attribute__((weak)) void xp_wifi_mismatch(size_t a, size_t b) { XP_WIFI_STORAGE.log(4, a, b); }
+__attribute__((weak)) void xp_wifi_resave_failed() { XP_WIFI_STORAGE.log(16, 0, 0); }
 __attribute__((weak)) void xp_store_init(void* p) {
   (recentDocument ? XP_RECENT_STORAGE.init : XP_WIFI_STORAGE.init)(p);
 }
@@ -768,7 +867,9 @@ __attribute__((weak)) XpStoreBytes xp_store_read(const char*, void* p) {
 __attribute__((weak)) bool xp_store_write(const char*, void* p) {
   return (recentDocument ? XP_RECENT_STORAGE.write : XP_WIFI_STORAGE.write)(p);
 }
-__attribute__((weak)) void xp_store_log(uint32_t, const char*, int32_t) { std::abort(); }
+__attribute__((weak)) void xp_store_log(uint32_t, const char*, int32_t) {
+  if (!recentDocument) std::abort();
+}
 __attribute__((weak)) void xp_servers_resave_failed() { std::abort(); }
 __attribute__((weak)) char* xp_servers_folder() { std::abort(); }
 __attribute__((weak)) uint8_t* xp_servers_format() { std::abort(); }
@@ -793,3 +894,24 @@ extern "C" __attribute__((weak)) void xp_ko_save_begin(void* p, XpStoreSink* sin
   XP_KO_STORAGE.begin(p, sink, file);
 }
 extern "C" __attribute__((weak)) void xp_ko_save_end(void* p, bool ok) { XP_KO_STORAGE.end(p, ok); }
+
+extern "C" __attribute__((weak)) void xp_test_subscription(uint32_t, XpPluginSpan, XpPluginSpan, uint8_t) {
+  std::abort();
+}
+extern "C" __attribute__((weak)) bool xp_web_sd_exists(const char*) { std::abort(); }
+extern "C" __attribute__((weak)) bool xp_web_sd_open(XpSdFileSlot*, const char*) { std::abort(); }
+extern "C" __attribute__((weak)) bool xp_web_sd_is_dir(XpSdFileSlot*) { std::abort(); }
+extern "C" __attribute__((weak)) bool xp_web_sd_next(XpSdFileSlot*, XpSdFileSlot*) { std::abort(); }
+extern "C" __attribute__((weak)) size_t xp_web_sd_name(XpSdFileSlot*, char*, size_t) { std::abort(); }
+
+extern "C" {
+__attribute__((weak)) void xp_secret_lock() { std::abort(); }
+__attribute__((weak)) void xp_secret_unlock() { std::abort(); }
+__attribute__((weak)) bool xp_secret_open(uint32_t*) { std::abort(); }
+__attribute__((weak)) uint8_t xp_secret_read(uint32_t, uint8_t*, size_t*) { std::abort(); }
+__attribute__((weak)) void xp_secret_random(uint8_t*) { std::abort(); }
+__attribute__((weak)) bool xp_secret_write(uint32_t, const uint8_t*) { std::abort(); }
+__attribute__((weak)) bool xp_secret_commit(uint32_t) { std::abort(); }
+__attribute__((weak)) void xp_secret_close(uint32_t) { std::abort(); }
+__attribute__((weak)) void xp_secret_unavailable() { std::abort(); }
+}

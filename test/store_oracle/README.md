@@ -379,3 +379,89 @@ in turn. It also covers a legacy rewrite, a refused visit decode and a rejected
 write. During that write a second thread reads both Home facts while the
 writer holds the file mutex. The test checks the retry and the subsequent save.
 The negative controls exchange two load bodies and drop a vector reservation.
+
+## STORE5 recent books and saved networks
+
+Build the live driver above, then run `python3 -B test/store_oracle/test_rows.py -v`.
+The [row scenarios](rows.py) and [reader probes](readers.rs) have a separate
+[pin](rows.xz) from `980cb8c43`. Its format is the same as joint.xz. Capture
+each block with `leaf_records.pack(data, result)` in `rows.capture()` order on that
+parent only. The comparator keeps synthetic bytes in its private pipe. The
+driver refuses these scenarios without the trace and pipe. The pin contains
+numeric events and result digests. It carries no field contents.
+
+- The fourth input column on these lines supplies a second main file.
+  `replace` changes the volume while retaining the live rows. `chunk` returns
+  at most 127 bytes per read. `cut` returns 127 bytes and then a read error.
+  The tests compare the original rows after both a damaged file and a cut,
+  then check the next good reload. They pin the first ten books, eight valid
+  networks, 64-byte bound, length and CRC failures, legacy rewrite and
+  failed rewrite. The reader command visits Home, Library, the clock flag,
+  the saved list, credential lookup and both variants of the web row copy.
+- [joint.py](joint.py) takes the actual order of the recent load, locale
+  selection and next load from setup. A locale marker stands in for the
+  hardware. [trace_hooks.py](trace_hooks.py) bypasses only the web fixture
+  observer on these lines. This removes its extra row lock from save and
+  mutation. The earlier traces keep their original configuration.
+- Event 22 identifies the row and field just before the parser hands the
+  borrowed text to the copy operation. Event 23 records reader positions,
+  flags and lengths. Event 24 checks the visible count after each command,
+  excluding the observer’s own lock. Every String, Rust and native allocation
+  in the scenarios gets its own refusal run, including failing I/O paths.
+  [The controls](test_rows.py) reverse the file and row locks, copy before
+  reserve, drop a network on a cut, exchange survivors and reorder releases.
+
+## Loader and credential codec boundaries
+
+Run `python3 -B test/store_oracle/test_leaves.py -v` after building the live
+side. This pin uses the firmware at `db3f1a4e2`.
+[The instrumentation](leaves.py) runs in a disposable source tree. Extra
+events are enabled only for `--leaves` with a private result pipe. The
+[45 cases](test_leaves.py) use [the same block format](leaf_records.py) as joint.xz.
+Keep [leaves.xz](leaves.xz) separate from the big command corpus.
+
+- Events 25–29 mark document construction and destruction, static path IDs
+  for reads and writes, parser scratch, input close and Rust decode resize.
+  The tests distinguish refusal of the text buffer from refusal of the
+  optional settings index. They check the first unlock precedes a migration
+  save, including a failed rename, and check which file each save targets.
+- Events 30–35 mark the MAC read and key width, Base64 encode, size query,
+  decode and native post-resize. Event 17 precedes native resize even when
+  capacity suffices. Hardware faults can be injected independently at query,
+  decode and encode. The independent six-byte XOR expectation comes from
+  `corpus.hidden`. No key bytes or text go in these events. Chunk checks
+  cover both sides of 48 and 96 bytes. Negative controls include changing a
+  key byte, omitting calls, replacing a failure code, saving under the lock,
+  changing a write target and dropping a legacy rewrite.
+
+### KOReader credential calls
+
+On the same live binary run `python3 -B test/store_oracle/test_credential_calls.py`.
+The [pin](credential_calls.xz) comes from `50acb5577`. On that revision, write
+`pack(data, result)` to an XZ stream for each `(_, _, data, result)` from
+`test_credential_calls.capture()` in order. It includes 3,607 operations with
+1,940 individual refusals. Only events and result digests leave the private
+comparison. Both keys are present at the chunk boundaries. The tests exchange
+a valid result with its fallback and cover invalid input, an embedded zero,
+failed query, failed decode and a refused migration encode.
+
+## Reading state
+
+The [state scenarios](test_state.py) use [state.xz](state.xz), captured on
+the J5H joint store firmware at `973b47470` before moving the state record.
+Run `python3 -B test/store_oracle/test_state.py -v` after building the candidate.
+To reproduce the pin on that firmware with the test hooks present, write
+`leaf_records.pack(data, result)` for each `(_, _, _, data, result)` from
+`test_state.capture()` into one XZ stream. Only events and digests are stored.
+
+- Board `state` requires a private result pipe. The observer reads the live
+  path, both cycles, counter and flags after each command, outside the meter.
+  `change` grows a synthetic path and sets all the words. `clear` checks
+  capacity reuse. `reader` invokes the EPUB save. `owner` invokes the sleep
+  save. Event 36 marks the closing JSON call even on append failure.
+- The 55 scenarios include 4,641 refusal runs at the positions measured
+  before the cut, including failures on already failing card operations.
+  A refused native path allocation ends that fork. The controls exchange
+  JSON finish and mkdir, skip a reserve and append a redundant save.
+- State does not request migration. A settings migration supplies the positive
+  control for unlocking before a failed resave while returning load success.

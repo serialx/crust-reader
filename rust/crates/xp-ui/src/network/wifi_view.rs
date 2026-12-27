@@ -27,7 +27,7 @@ pub struct Layout {
     pub theme: u8,
 }
 impl Layout {
-    pub(super) fn apply_theme(&mut self) {
+    pub fn apply_theme(&mut self) {
         let theme = crate::theme::Theme::installed(self.theme);
         super::style_list(&mut self.base.list, theme);
         self.base.top_padding = theme.top_padding();

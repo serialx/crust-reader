@@ -1,0 +1,48 @@
+// Host only. The two sides use the same byte codec. Each side supplies its own
+// storage leaves and the append and validation bodies from the shipping reader.
+#[path = "@SECTION@"] mod section;
+mod page;
+mod page_session {
+    use core::ffi::c_void;
+    use crate::page;
+
+    @OWNER@
+
+    extern "C" {
+        // The host owns the handles throughout page_batch. Observers inspect
+        // only the Page header, leaving the decoder's arena borrow exclusive.
+        fn page_appended(pages: *mut c_void, visible: u32) -> bool;
+        fn page_validated(visible: u32);
+        fn pages_ready(pages: *mut c_void);
+        fn xp_dictionary_html_limit(n: usize, elements: usize, added: usize, free: usize, largest: usize) -> u8;
+    }
+
+    // Feed an encoded horizontal rule per page instead of running the chapter
+    // parser. A failed page ends the private batch just as an aborted build does.
+    unsafe fn layout(pages: *mut c_void, first: u32, requested: usize) -> Option<usize> {
+        @RESERVE@
+        let mut elements = 0;
+        for i in 0..requested {
+            let visible = first + i as u32;
+            let bytes = [1, 0, 3, i as u8, 0, 2, 0, 40, 0, 1, 0, 0, 0, 0];
+            let added = append_page(pages, &bytes, visible).ok()?;
+            page_validated(visible);
+            if xp_dictionary_html_limit(i, elements, added, 100000, 100000) != 0 {
+                (XP_HTML_STORAGE.clear)(pages);
+                return None;
+            }
+            elements += added;
+        }
+        Some(requested)
+    }
+
+    #[no_mangle]
+    unsafe extern "C" fn page_batch(pages: *mut c_void, first: u32, requested: usize) -> usize {
+        let count = layout(pages, first, requested).unwrap_or(0);
+        @CLEAR@
+        } else {
+            pages_ready(pages);
+        }
+        count
+    }
+}

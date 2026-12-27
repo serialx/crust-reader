@@ -92,7 +92,7 @@ class Routes:
         visit = "xp_reader_action_visit"
         edge(lend, visit, "xtc/rows.rs:233", False)
         edge(self.list, visit, "scene/list.rs:517", False)
-        edge(error, one(ANON + "chapters(XpUiXtcLayout*"), "xtc/physical.rs:80")
+        require("xp_ffi::app::reader_layout::chapters" in direct[error], "Changed XTC error layout")
         for name in ("valid", "record"):
             edge("xp_ui_plan_scene", PAGE + "physical::" + name, "ui_plan.rs:" + dict(valid="1558", record="1575")[name],
                  False)

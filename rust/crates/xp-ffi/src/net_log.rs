@@ -915,3 +915,41 @@ pub(crate) fn scene_error(invalid: bool) {
         xp_mode_scene_error(fmt.into())
     }
 }
+
+pub(crate) fn subscription(
+    event: crate::plugin::SubscriptionDiagnostic,
+    name: &core::ffi::CStr,
+    key: &[u8],
+    mask: u8,
+) {
+    use crate::plugin::SubscriptionDiagnostic::*;
+    let tag = c"PEVT";
+    // Names are suffixes of a terminated plugin directory. Keep the original
+    // format and bound keys explicitly, as keys can be a borrowed JSON slice.
+    let name = name.as_ptr();
+    match event {
+        Full => line!(ERR, tag, "subscription table full; ignoring %s", name),
+        Long => line!(
+            ERR,
+            tag,
+            "plugin name/path too long for events; ignoring %s",
+            name
+        ),
+        Unknown => line!(
+            DBG,
+            tag,
+            "%s: unknown event '%.*s' ignored",
+            name,
+            key.len() as i32,
+            key.as_ptr()
+        ),
+        InvalidMeta => line!(
+            ERR,
+            tag,
+            "%.*s require_meta is not a string; handler ignored",
+            key.len() as i32,
+            key.as_ptr()
+        ),
+        Added => line!(DBG, tag, "%s subscribes mask=0x%02x", name, u32::from(mask)),
+    }
+}

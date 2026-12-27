@@ -123,7 +123,7 @@ unsafe extern "C" fn native_payload(
 }
 unsafe extern "C" fn lookup_init(_: *mut LookupStorage, _: abi::Text) {}
 unsafe extern "C" fn lookup_drop(_: *mut LookupStorage) {}
-unsafe extern "C" fn lookup_ok(_: *mut LookupStorage) -> crate::dictionary::Request {
+fn lookup_ok() -> crate::dictionary::Request {
     crate::dictionary::result(true, false, 0)
 }
 unsafe extern "C" fn page_allocate(_: u8, size: usize) -> *mut u8 {
@@ -165,6 +165,9 @@ fn fixture() -> app::App {
         header_back_clear: empty,
         ..*runtime()
     });
+    crate::dictionary::OPEN.set(lookup_ok);
+    crate::dictionary::INDEX.set(lookup_ok);
+    crate::dictionary::FIND.set(lookup_ok);
     const LEAVES: XpEpubLeaves = {
         let mut l = test_leaves::leaves();
         l.heap_snapshot = internal;
@@ -182,9 +185,6 @@ fn fixture() -> app::App {
         let ops = &mut l.child_selection_physical;
         ops.lookup_init = lookup_init;
         ops.lookup_drop = lookup_drop;
-        ops.lookup_open = lookup_ok;
-        ops.lookup_index = lookup_ok;
-        ops.lookup_find = lookup_ok;
         ops.lookup_discard = lookup_drop;
         ops.wait_paint = empty;
         let p = &mut ops.definition;

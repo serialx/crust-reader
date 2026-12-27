@@ -2,7 +2,7 @@
 //! for theme, radio and heap facts and native-only paint. No Rust targets.
 use crate::http_transfer::abi::Bytes;
 use core::ffi::{c_char, c_void};
-use xp_ui::{catalog::view::Layout, scene::Rect};
+use xp_ui::scene::Rect;
 
 pub(super) const WIFI_CONNECTED: u8 = 0;
 pub(super) const WIFI_ADDRESS: u8 = 1;
@@ -17,8 +17,6 @@ pub(super) struct Transfer {
 
 #[repr(C)]
 pub(super) struct Physical {
-    pub(super) layout: unsafe extern "C" fn(*mut Layout, u8, u8) -> u8,
-    pub(super) tokens: unsafe extern "C" fn(*mut Layout, i16),
     pub(super) header_offset: extern "C" fn() -> i16,
     pub(super) wifi: unsafe extern "C" fn(u8) -> u8,
     pub(super) heap: unsafe extern "C" fn(u8) -> u32,

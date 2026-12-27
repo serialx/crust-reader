@@ -3,6 +3,7 @@ import argparse
 import os
 from itertools import zip_longest
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -48,6 +49,7 @@ def dictionary():
     for name in ('child_definition_layout', 'child_definition_headword', 'child_dictionary_popup_layout'):
         files['native.inc'] += f'\nconst auto {name} = {native_leaf(leaves, name)};'
     files.update(registry.borrowers())
+    files.update(registry.pages())
     return files
 
 
@@ -62,7 +64,7 @@ def compare(old, new):
     return None
 
 
-def run(directory, suite, files, flags, faults):
+def run(directory, suite, files, flags, faults, archive=None):
     old = HERE / 'frozen' / suite
     if suite == 'dict':
         sys.path.insert(0, str(ROOT / 'test/ui_screens'))
@@ -80,12 +82,40 @@ def run(directory, suite, files, flags, faults):
     current.mkdir()
     for name, code in files.items():
         (current / name).write_text(code)
+    if suite == 'reader':
+        from reader_sources import popup_probes
+        popup_objects = popup_probes(directory)
+        faults = [*faults, 'double-publish', 'swap-blocks']
+    if suite == 'dict':
+        old = shutil.copytree(old, directory / 'dict-reference')
+        for tree in (old, current):
+            native = tree / 'native.inc'
+            code = native.read_text()
+            allocation = '::operator new(bytes, std::nothrow)'
+            assert code.count(allocation) == 1
+            reserve = 'bool HtmlPages::reserve(size_t limit) {'
+            assert code.count(reserve) == 1
+            code = code.replace(reserve, reserve + ' if (batchActive) printf("reserve %zu\\n", limit);')
+            native.write_text(code.replace(allocation, 'pageBlock(bytes)'))
+            handles = tree / 'DictHtmlPages.h'
+            code = handles.read_text()
+            clear = 'void clear() {'
+            assert code.count(clear) == 1
+            handles.write_text(code.replace(clear, clear + ' if (batchActive) printf("clear %zu\\n", count);'))
+            header = tree / 'DictionaryBuffer.h'
+            body = header.read_text()
+            field = 'std::unique_ptr<char[]> bytes;'
+            assert body.count(field) == 1
+            header.write_text(body.replace(field, 'std::unique_ptr<char[], DefinitionRelease> bytes;'))
     for side, source in [('old', old), ('new', current)]:
         binary = directory / side
-        args = [*cxx_command(), '-std=c++20', '-O1', '-UNDEBUG', *(['-fsanitize=address'] if suite == 'dict' else []),
+        live = popup_objects if suite == 'reader' and side == 'new' else []
+        args = [*cxx_command(), *live, '-std=c++20', '-O1', '-UNDEBUG', *(['-fsanitize=address'] if suite == 'dict' else []),
                 '-fno-omit-frame-pointer', '-I', source, '-I', HERE / suite,
                 '-I', ROOT / 'rust/crates/xp-ffi/include', HERE / suite / 'Trace.cpp',
-                *(registry.build(directory, source, side) if suite == 'dict' else []), *flags, '-o', binary]
+                *(registry.build(directory, source, side, archive) if suite == 'dict' else []),
+                *([directory / 'layout.o'] if suite == 'reader' and side == 'new' else []),
+                *flags, '-o', binary]
         subprocess.run(args, check=True)
         with (directory / f'{side}.txt').open('wb') as out:
             subprocess.run([binary], stdout=out, check=True, cwd=directory)
@@ -106,15 +136,6 @@ def run(directory, suite, files, flags, faults):
             raise SystemExit(f'survived: {fault}')
         print(f'rejected {fault}: {diff}')
 
-    if suite == 'dict':
-        for fault, marker in [('stale', b'heap-use-after-free'), ('twice', b'double-free')]:
-            probe = subprocess.run([binary, fault], cwd=directory, stdout=subprocess.DEVNULL,
-                                   stderr=subprocess.PIPE, env={**os.environ, 'ASAN_OPTIONS':
-                                   os.environ['ASAN_OPTIONS'] + ':abort_on_error=0:symbolize=0'})
-            if not probe.returncode or marker not in probe.stderr:
-                raise SystemExit(f'{fault}: expected ASan {marker!r}, got {probe.stderr[:400]!r}')
-            print(f'rejected {fault}: ASan {marker.decode()}')
-
 
 def main():
     parser = argparse.ArgumentParser()
@@ -126,7 +147,7 @@ def main():
     env = os.environ
     env['TZ'] = 'UTC'
     if args.suite == 'dict':
-        env['ASAN_OPTIONS'] = 'detect_leaks=0:max_free_fill_size=262144:free_fill_byte=221:quarantine_size_mb=32'
+        env['ASAN_OPTIONS'] = 'detect_leaks=0'
     with tempfile.TemporaryDirectory(dir=args.build) as tmp:
         directory = Path(tmp)
         if args.suite == 'reader':
@@ -134,10 +155,11 @@ def main():
             if not args.archive:
                 parser.error('reader requires an app-test,sd-font-catalog --archive')
             sdk = ROOT / 'freeink-sdk/libs/ui/FreeInkUI'
+            reader_sources.layout_probe(directory, args.archive.absolute().parent / 'deps')
             run(directory, 'reader', reader_sources.candidate(), [
                 '-I', sdk / 'include', sdk / 'src/FreeInkUI.cpp',
                 *rust_link_flags(str(args.archive))],
-                ['header', 'skip-refresh', 'extra-refresh', 'late-refresh',
+                ['header', 'installed', 'skip-refresh', 'extra-refresh', 'late-refresh',
                  'shift', 'viewport', 'early', 'missing-dismiss', 'extra-input'])
             deps = args.archive.absolute().parent / 'deps'
             core = max(deps.glob('libxp_core-*.rlib'), key=lambda path: path.stat().st_mtime)
@@ -161,7 +183,8 @@ def main():
             run(directory, 'dict', dictionary(), [
                 '-DXP_FFI_HOST_EXTERNAL_HEAP', '-I', ROOT / 'src/util', '-I', ROOT / 'src/vocabulary',
                 '-I', ROOT / 'test/dictionary_engine/stubs', '-I', ROOT / 'lib/Utf8',
-                *rust_link_flags(str(archive))], ['order', 'tie', 'capacity', 'renamed', 'selection', 'offset', 'truncate', 'clear', 'extra'])
+                *rust_link_flags(str(archive))], ['order', 'tie', 'capacity', 'renamed', 'selection', 'offset', 'truncate', 'clear', 'extra',
+                                                    'release', 'replace', 'size', 'early-page', 'reserve-twice', 'swap-drops'], archive)
 
 
 if __name__ == '__main__':

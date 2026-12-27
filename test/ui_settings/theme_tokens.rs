@@ -18,9 +18,10 @@ fn main() {
         radius: 9,
         selection: 1,
         bold: false,
+        control_radius: 17,
     };
     for body in [21, 37] {
-        let recorded = [(); 13].map(|_| refresh(body));
+        let recorded = [(); 14].map(|_| refresh(body));
         for (change, actual) in recorded.iter().enumerate() {
             let mut next = expected;
             match change {
@@ -37,6 +38,7 @@ fn main() {
                 10 => next.radius = 201,
                 11 => next.selection = 2,
                 12 => next.bold = true,
+                13 => next.control_radius = 211,
                 _ => unreachable!(),
             }
             assert_eq!(*actual, next, "body {body} publication {change}");

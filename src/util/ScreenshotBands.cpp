@@ -50,12 +50,10 @@ bool screenshot::File::prepare(const Source& source) {
   }
   return strip && rotated;
 }
-#endif
 
-bool ScreenshotUtil::paint(void* rows, uint8_t* strip, uint16_t first, uint16_t count) {
-#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
-  return static_cast<PresentationRows*>(rows)->paintRows(strip, first, count);
-#else
-  return false;
-#endif
+bool ScreenshotUtil::paint(void* const rows, uint8_t* const strip, uint16_t first, uint16_t count) {
+  return static_cast<const PresentationRows*>(rows)->paintRows(strip, first, count);
 }
+#else
+bool ScreenshotUtil::paint(void*, uint8_t*, uint16_t, uint16_t) { return false; }
+#endif

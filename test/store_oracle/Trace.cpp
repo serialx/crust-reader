@@ -71,6 +71,10 @@ void heap_caps_free(void* p) {
   released(Free, p);
   original_free(p);
 }
+void ordered_state_finish() {
+  if (stateCase) emit(Finish, 0);
+}
+void ordered_scratch(uint32_t phase, size_t n) { leaf(Scratch, phase, n); }
 void ordered_field(uint32_t op, const XpStoreJsonPath* path) {
   if (!active) return;
   auto key = [](const char* name) { return name ? tag(name) : 0u; };
@@ -101,4 +105,10 @@ extern "C" void ordered_rows(uint32_t event, size_t a, size_t b, size_t c, size_
     default:
       std::abort();
   }
+}
+
+// Both the corpus and KO lifetime executables link the same instrumented Rust archive.
+extern "C" bool oracle_row_case() { return ordered::rowCase; }
+extern "C" void oracle_copy(size_t index, size_t field) {
+  if (ordered::rowCase) ordered::emit(ordered::Copy, index, field);
 }

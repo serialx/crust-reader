@@ -195,10 +195,15 @@ impl DefinitionSession {
         unsafe { leaves.log_line(0, abi::Text::from_bytes(b"DICT"), message.wire()) };
     }
     unsafe fn find(&self, slot: PayloadSlot, word: abi::Text) -> Result<(), u8> {
-        let request = unsafe {
-            (self.physical.payload_find)(self.payload.get(), slot as u8, self.lookup, word)
+        // SAFETY: the candidate slot is exclusive until commit or release.
+        let result = unsafe {
+            crate::dictionary::nested(
+                self.payload.get().cast(),
+                slot as u8,
+                self.lookup.cast(),
+                word,
+            )
         };
-        let result = unsafe { crate::dictionary::xp_dictionary_lookup(&request) };
         if result == 0 {
             Ok(())
         } else {

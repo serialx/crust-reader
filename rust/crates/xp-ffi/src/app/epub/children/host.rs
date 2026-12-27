@@ -1,4 +1,5 @@
 #![allow(unsafe_code)]
+// SAFETY(unsafe_code): The host installs test leaves for the lifetime of each child.
 //! Host-only composition of real session/book/child owners and physical leaves.
 extern crate alloc;
 use super::{
@@ -15,6 +16,12 @@ use crate::app::{
 use alloc::boxed::Box;
 use core::ffi::c_void;
 use xp_ui::{reader_chrome::list, scene::Rect};
+
+impl epub::abi::XpEpubLeaves {
+    pub(super) unsafe fn sample_selection(&self, out: &mut xp_ui::dictionary::selection::Layout) {
+        (self.selection_layout)(out);
+    }
+}
 
 #[no_mangle]
 pub unsafe extern "C" fn xp_epub_test_menu_has_sync(raw: *const c_void) -> bool {

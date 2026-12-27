@@ -1,0 +1,337 @@
+extern crate alloc;
+use super::{
+    abi::*,
+    bytes,
+    engine::{self, Location},
+    lifecycle::{self, Append, Session},
+    DataStorage, File, MaybeUninit, Request, SearchStorage,
+};
+use alloc::vec::Vec;
+use core::ffi::c_void;
+#[repr(C)]
+pub(super) struct View {
+    pub data: *const u8,
+    pub len: usize,
+}
+#[repr(C)]
+pub struct Lookup {
+    pub(super) context: *mut c_void,
+    word_bytes: usize,
+    string_size: usize,
+    free: usize,
+    largest: usize,
+    pub(super) open: bool,
+    entries: bool,
+    pub(super) synonyms: bool,
+    html: bool,
+    count: *mut usize,
+    word: *mut u8,
+    pub(super) files: [File; 4],
+    pub(super) open_file: unsafe extern "C" fn(*mut c_void, u8) -> bool,
+    pub(super) close_file: unsafe extern "C" fn(*mut c_void, u8),
+    pub(super) syn_error: unsafe extern "C" fn(*mut c_void),
+    seek_error: unsafe extern "C" fn(*mut c_void, bool, u32),
+    prepare_append: unsafe extern "C" fn(*mut c_void, *const u8, Location, *mut Append),
+    append_error: unsafe extern "C" fn(*mut c_void, u8, usize),
+    headword: unsafe extern "C" fn(*mut c_void, usize) -> View,
+    close: unsafe extern "C" fn(*mut c_void),
+    title: unsafe extern "C" fn(*mut c_void, View),
+    location: unsafe extern "C" fn(*mut c_void, usize) -> Location,
+    resize: unsafe extern "C" fn(*mut c_void, usize, usize, *mut usize) -> *mut u8,
+    heap: unsafe extern "C" fn() -> usize,
+    diagnostic: unsafe extern "C" fn(*mut c_void, u8, u32, u32),
+    drop: unsafe extern "C" fn(*mut c_void),
+}
+struct Probe<'a> {
+    io: &'a Lookup,
+    session: Session,
+    low_memory: bool,
+}
+impl Lookup {
+    unsafe fn append(&self, word: &[u8], location: Location, low_memory: &mut bool) -> bool {
+        let io = self;
+        let mut data = MaybeUninit::uninit();
+        (io.prepare_append)(io.context, word.as_ptr(), location, data.as_mut_ptr());
+        let status = lifecycle::xp_dictionary_append(data.as_ptr(), location.offset, location.size);
+        if status == XP_DICTIONARY_APPEND_OK {
+            return true;
+        }
+        *low_memory = status == XP_DICTIONARY_APPEND_LOW_MEMORY;
+        (io.append_error)(io.context, status, data.assume_init_ref().bytes);
+        false
+    }
+}
+impl Probe<'_> {
+    unsafe fn search(&mut self, word: &[u8], synonyms: bool) -> bool {
+        let io = self.io;
+        if synonyms && !lifecycle::session(io, &mut self.session, true) {
+            return self.session.syn_failed;
+        }
+        // SAFETY: the dictionary lends its dedicated word buffer exclusively
+        // to this search. Append copies each terminated word synchronously.
+        let scratch = core::slice::from_raw_parts_mut(io.word, XP_DICTIONARY_WORD_BYTES);
+        engine::search(
+            &io.files,
+            &self.session,
+            scratch,
+            word,
+            synonyms,
+            |head, location| io.append(head, location, &mut self.low_memory),
+            |syn, at| (io.seek_error)(io.context, syn, at),
+        )
+    }
+}
+impl Lookup {
+    fn headword(&self, index: usize) -> &[u8] {
+        // SAFETY: the caller only requests populated entries. They are stable through combination.
+        unsafe {
+            let v = (self.headword)(self.context, index);
+            bytes(v.data, v.len)
+        }
+    }
+    fn title(&self, word: &[u8]) {
+        let view = View {
+            data: word.as_ptr(),
+            len: word.len(),
+        };
+        // SAFETY: the native destination copies this view without retaining it.
+        unsafe { (self.title)(self.context, view) }
+    }
+    fn log(&self, event: u8, a: u32, b: u32) {
+        unsafe { (self.diagnostic)(self.context, event, a, b) }
+    }
+    // The native buffer moves into the payload after lookup. Grow it before
+    // lending the label span, and end the loan before any definition read.
+    fn label(&self, index: usize, start: usize, required: usize, end: usize) -> bool {
+        let head = self.headword(index);
+        let mut capacity = 0;
+        // SAFETY: headwords and the output are disjoint. The adapter returns
+        // initialized storage through end, or null on allocation failure.
+        let out = unsafe { (self.resize)(self.context, required, end, &mut capacity) };
+        if out.is_null() || end > capacity || start > end {
+            return false;
+        }
+        // SAFETY: this slice is within the above exclusive loan.
+        let label = unsafe { core::slice::from_raw_parts_mut(out.add(start), end - start) };
+        let mut remaining = label;
+        let mut push = |s: &[u8]| {
+            let Some(dst) = remaining.split_off_mut(..s.len()) else {
+                return false;
+            };
+            dst.copy_from_slice(s);
+            true
+        };
+        if self.html {
+            push(b"<h2>")
+                && head.iter().all(|b| {
+                    push(xp_core::book_io::txt::escape(*b).unwrap_or(core::slice::from_ref(b)))
+                })
+                && push(b"</h2>")
+        } else {
+            (start == 0 || push(b"\n\n")) && push(b"\x01") && push(head) && push(b"\n")
+        }
+    }
+}
+
+#[inline(never)]
+unsafe fn read(
+    request: &Request,
+    io: &Lookup,
+    index: usize,
+    append: bool,
+    length: &mut usize,
+) -> u8 {
+    let mut storage = MaybeUninit::<DataStorage>::uninit();
+    let mut data = MaybeUninit::uninit();
+    ((*request.ops).definition)(
+        request.dictionary,
+        request.output,
+        (io.location)(io.context, index),
+        append,
+        storage.as_mut_ptr(),
+        data.as_mut_ptr(),
+    );
+    let data = data.assume_init_ref();
+    let status = super::definition::xp_dictionary_definition(data);
+    *length = (data.output_length)(data.context);
+    (data.drop)(data.context);
+    status
+}
+/// # Safety
+/// Request borrows a live dictionary, terminated query and distinct native output
+/// objects. The search resources remain in place until the matching drop.
+#[no_mangle]
+pub(crate) unsafe extern "C" fn xp_dictionary_lookup(request: *const Request) -> u8 {
+    let request = &*request;
+    let mut storage = MaybeUninit::<SearchStorage>::uninit();
+    let mut io = MaybeUninit::uninit();
+    ((*request.ops).lookup)(request, storage.as_mut_ptr(), io.as_mut_ptr());
+    let io = io.assume_init_ref();
+    let status = find(request, io);
+    (io.drop)(io.context);
+    status
+}
+unsafe fn find(request: &Request, io: &Lookup) -> u8 {
+    let working = io
+        .word_bytes
+        .saturating_mul(5)
+        .saturating_add(6 * io.string_size)
+        .saturating_add(8192);
+    if io.free < working || io.largest < io.word_bytes.saturating_mul(2) {
+        io.log(XP_DICTIONARY_LOOKUP_EVENT_WORKING_SET, working as u32, 0);
+        return XP_DICTIONARY_LOOKUP_LOW_MEMORY;
+    }
+    let original = bytes(request.text.data, request.text.len);
+    // Match libstdc++ short-string storage and the original long query allocation.
+    let mut short = [0; 15];
+    let mut long = Vec::new();
+    let scratch = if original.len() <= short.len() {
+        &mut short[..original.len()]
+    } else {
+        if long.try_reserve_exact(original.len()).is_err() {
+            return XP_DICTIONARY_LOOKUP_LOW_MEMORY;
+        }
+        long.resize(original.len(), 0);
+        long.as_mut_slice()
+    };
+    scratch.copy_from_slice(original);
+    let (start, end) = engine::clean_bounds(scratch);
+    if start == end || !io.open {
+        return XP_DICTIONARY_LOOKUP_NOT_FOUND;
+    }
+    if !io.entries {
+        io.log(XP_DICTIONARY_LOOKUP_EVENT_MISSING_ENTRIES, 0, 0);
+        return XP_DICTIONARY_LOOKUP_READ_ERROR;
+    }
+    *io.count = 0;
+    let mut probe = Probe {
+        io,
+        session: Session::default(),
+        low_memory: false,
+    };
+    if !lifecycle::session(io, &mut probe.session, false) {
+        return XP_DICTIONARY_LOOKUP_READ_ERROR;
+    }
+    let mut from_syn = false;
+    let mut failed = false;
+    let mut query = &mut scratch[start..end];
+    let mut lowered = false;
+    loop {
+        failed |= probe.search(query, false);
+        if *io.count == 0 && !probe.low_memory && io.synonyms {
+            failed |= probe.search(query, true);
+            from_syn = *io.count != 0;
+        }
+        if probe.low_memory {
+            break;
+        }
+        if *io.count > 0 {
+            io.title(if from_syn { query } else { io.headword(0) });
+            break;
+        }
+        if lowered {
+            scratch.copy_from_slice(original);
+            engine::clean_bounds(scratch);
+            break;
+        }
+        let n = engine::lower(query);
+        if n == 0 {
+            break;
+        }
+        query = &mut query[..n];
+        lowered = true;
+    }
+    if *io.count == 0 && !probe.low_memory {
+        engine::stems(&mut scratch[start..end], |word| {
+            failed |= probe.search(word, false);
+            probe.low_memory || *io.count != 0
+        });
+        if *io.count != 0 && !probe.low_memory {
+            io.title(io.headword(0))
+        }
+    }
+    (io.close)(io.context);
+
+    if probe.low_memory {
+        return XP_DICTIONARY_LOOKUP_LOW_MEMORY;
+    }
+    if *io.count == 0 {
+        return if failed {
+            XP_DICTIONARY_LOOKUP_READ_ERROR
+        } else {
+            XP_DICTIONARY_LOOKUP_NOT_FOUND
+        };
+    }
+    if *io.count > 1 || from_syn {
+        #[inline(never)]
+        unsafe fn combine(request: &Request, io: &Lookup, count: usize) -> u8 {
+            let entry_size = |i, separator: usize| {
+                let head = io.headword(i);
+                let label = if io.html {
+                    9 + xp_core::book_io::txt::escaped_size(head)
+                } else {
+                    separator + 2 + head.len()
+                };
+                let raw = (io.location)(io.context, i).size as usize;
+                (label, label + raw.min(XP_DICTIONARY_MAX_DEFINITION_BYTES))
+            };
+            let mut reserve = 0;
+            for i in 0..count {
+                let (_, size) = entry_size(i, 2);
+                if size <= XP_DICTIONARY_MAX_DEFINITION_BYTES - reserve {
+                    reserve += size;
+                }
+            }
+            if (io.heap)() < reserve + 8192 {
+                io.log(XP_DICTIONARY_LOOKUP_EVENT_LOW_HEAP, reserve as u32, 0);
+                return XP_DICTIONARY_LOOKUP_LOW_MEMORY;
+            }
+            let mut capacity = 0;
+            (io.resize)(io.context, reserve, 0, &mut capacity);
+            if capacity < reserve {
+                return XP_DICTIONARY_LOOKUP_LOW_MEMORY;
+            }
+            let mut length = 0;
+            for i in 0..count {
+                let separator = if length == 0 { 0 } else { 2 };
+                let (label, size) = entry_size(i, separator);
+                let required = length + size;
+                if required > XP_DICTIONARY_MAX_DEFINITION_BYTES {
+                    io.log(XP_DICTIONARY_LOOKUP_EVENT_SKIP_ENTRY, 0, 0);
+                    continue;
+                }
+                if required > capacity {
+                    let allocation = required.max(capacity.saturating_mul(2)).saturating_add(1);
+                    if (io.heap)() < allocation.saturating_add(8192) {
+                        io.log(XP_DICTIONARY_LOOKUP_EVENT_LOW_HEAP, required as u32, 0);
+                        return XP_DICTIONARY_LOOKUP_LOW_MEMORY;
+                    }
+                }
+                if !io.label(i, length, required, length + label) {
+                    return XP_DICTIONARY_LOOKUP_LOW_MEMORY;
+                }
+                let previous = length;
+                let status = read(request, io, i, true, &mut length);
+                if status != XP_DICTIONARY_LOOKUP_FOUND {
+                    length = previous;
+                }
+                (io.resize)(io.context, 0, length, &mut capacity);
+                if !matches!(
+                    status,
+                    XP_DICTIONARY_LOOKUP_FOUND
+                        | XP_DICTIONARY_LOOKUP_ENTRY_CAP
+                        | XP_DICTIONARY_LOOKUP_NOT_FOUND
+                ) {
+                    return status;
+                }
+            }
+            if length != 0 {
+                return XP_DICTIONARY_LOOKUP_FOUND;
+            }
+            read(request, io, 0, false, &mut length)
+        }
+        combine(request, io, *io.count)
+    } else {
+        read(request, io, 0, false, &mut 0)
+    }
+}

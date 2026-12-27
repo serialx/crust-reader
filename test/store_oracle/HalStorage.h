@@ -29,11 +29,12 @@ struct File {
   int read(char* data, size_t n) {
     Pause pause;
     if (probe && !offset) probe();
-    if (fault == "read") {
+    if (fault == "read" || (fault == "cut" && offset)) {
       event("read", path, 0, false);
       return -1;
     }
     n = std::min(n, size() - offset);
+    if (fault == "cut" || fault == "chunk") n = std::min<size_t>(n, 127);
     memcpy(data, files.at(path).data() + offset, n);
     offset += n;
     event("read", path, n);

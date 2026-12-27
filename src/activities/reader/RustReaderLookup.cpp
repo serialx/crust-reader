@@ -6,6 +6,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstring>
 #include <memory>
 #include <new>
 #include <string>
@@ -33,23 +34,20 @@ static_assert(alignof(Lookup) <= alignof(XpEpubLookupStorage));
 static_assert(sizeof(Lookup) == 348);
 #endif
 Lookup& get(XpEpubLookupStorage* storage) { return *std::launder(reinterpret_cast<Lookup*>(storage)); }
-void indexYield(void*) { vTaskDelay(1); }
 
 }  // namespace
 
 void init(XpEpubLookupStorage* storage, XpAppText query) { ::new (static_cast<void*>(storage)) Lookup(query); }
 void drop(XpEpubLookupStorage* storage) { std::destroy_at(&get(storage)); }
-XpDictionaryRequest open(XpEpubLookupStorage* storage) {
-  return get(storage).dictionary.request(SETTINGS.dictionaryName);
+extern "C" XpDictionaryView xp_reader_folder(XpEpubLookupStorage* storage, void** dictionary) {
+  *dictionary = &get(storage).dictionary;
+  return {reinterpret_cast<const uint8_t*>(SETTINGS.dictionaryName), strlen(SETTINGS.dictionaryName)};
 }
-XpDictionaryRequest index(XpEpubLookupStorage* storage) {
-  auto request = get(storage).dictionary.request();
-  request.yieldFn = indexYield;
-  return request;
-}
-XpDictionaryRequest find(XpEpubLookupStorage* storage) {
+extern "C" XpDictionaryState xp_reader_index(XpEpubLookupStorage* storage) { return get(storage).dictionary.state(); }
+extern "C" void xp_reader_yield(void*) { vTaskDelay(1); }
+extern "C" XpDictionaryQuery xp_reader_query(XpEpubLookupStorage* storage) {
   auto& lookup = get(storage);
-  return lookup.dictionary.request(lookup.query.c_str(), &lookup.definition, &lookup.headword);
+  return lookup.dictionary.query(lookup.query.c_str(), &lookup.definition, &lookup.headword);
 }
 void discard(XpEpubLookupStorage* storage) {
   auto& lookup = get(storage);
@@ -67,12 +65,12 @@ uint8_t payloadLookup(XpDefinitionPayloadStorage* storage, XpEpubLookupStorage* 
   *html = lookup.dictionary.definitionsAreHtml();
   return 1;
 }
-XpDictionaryRequest payloadFind(XpDefinitionPayloadStorage* storage, uint8_t slot, XpEpubLookupStorage* source,
-                                XpAppText query) {
+extern "C" XpDictionaryQuery xp_reader_payload(XpDefinitionPayloadStorage* storage, uint8_t slot,
+                                               XpEpubLookupStorage* source, XpAppText query) {
   auto& payload = DefinitionPayload::get(storage).slot(slot);
   auto& text = payload.text.emplace<DictionaryBuffer>();
-  return get(source).dictionary.request(query.len ? reinterpret_cast<const char*>(query.data) : "", &text,
-                                        &payload.headword);
+  return get(source).dictionary.query(query.len ? reinterpret_cast<const char*>(query.data) : "", &text,
+                                      &payload.headword);
 }
 #ifdef XP_APP_TEST
 void directionalHints(GfxRenderer& renderer, const MappedInputManager& input, const XpAppText* labels) {

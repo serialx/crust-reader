@@ -40,6 +40,8 @@ pub(crate) use epub::xtc_fixture::XtcEffects;
 #[cfg(not(feature = "app-test"))]
 mod frontlight;
 #[cfg(not(feature = "app-test"))]
+mod reader_layout;
+#[cfg(not(feature = "app-test"))]
 mod startup;
 #[cfg(all(
     feature = "display-uc8253",
@@ -73,6 +75,8 @@ mod keyboard;
 #[cfg(not(feature = "app-test"))]
 mod ko_settings;
 mod koreader_view;
+#[cfg(not(feature = "app-test"))]
+mod network_layout;
 pub(crate) mod theme_tokens;
 // The Rust-only Home fixture omits the Recent store. LibraryOracle links both.
 pub(crate) mod exchange;
@@ -1176,6 +1180,22 @@ impl App {
                 .definition_install_failed((self.runtime.now_ms)())
         };
         self.request(false);
+    }
+}
+
+/// One-based order of the native 24 and 32 pixel row masks. Opening a
+/// reflowable book groups EPUB with text, but their list icons differ.
+fn file_icon(name: &[u8]) -> u8 {
+    use xp_core::book::residual::extension;
+
+    if name.ends_with(b"/") {
+        return 1;
+    }
+    match home_books::book_kind(name) {
+        Some(abi::BOOK_REFLOWABLE) if !extension(name, b".epub") => 2,
+        Some(_) => 4,
+        None if image_path(name) => 3,
+        None => 5,
     }
 }
 

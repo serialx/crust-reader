@@ -1,43 +1,35 @@
 #include "CrossPointState.h"
 
-#include <StoreBridge.h>
-
 namespace {
 static_assert(sizeof(SleepImageCycle) == 2 * sizeof(uint32_t) && alignof(SleepImageCycle) == alignof(uint32_t));
 static_assert(offsetof(SleepImageCycle, count) == 0 && offsetof(SleepImageCycle, state) == sizeof(uint32_t));
-XpStoreState view(CrossPointState& state) {
-  return {&state.openEpubPath,
-          [](void* ctx) { return store_bridge::bytes(*static_cast<std::string*>(ctx)); },
-          [](void* ctx, XpStoreBytes value) {
-            static_cast<std::string*>(ctx)->assign(reinterpret_cast<const char*>(value.data), value.len);
-          },
-          &state.sleepCycle,
-          &state.overlayCycle,
-          &state.readerActivityLoadCount,
-          &state.lastSleepFromReader,
-          &state.showBootScreen};
-}
+static_assert(offsetof(CrossPointState, overlayCycle) == 8 && offsetof(CrossPointState, readerActivityLoadCount) == 16);
+static_assert(offsetof(CrossPointState, lastSleepFromReader) == 17 && offsetof(CrossPointState, showBootScreen) == 18);
+static_assert(offsetof(CrossPointState, openEpubPath) == (sizeof(uintptr_t) == 4 ? 20 : 24));
+
+// Keep the mutex, path and state in the same allocation and initialize them
+// at the first setup access. The Rust owner borrows the fields in place.
+struct File final : PersistableStoreBase {
+  CrossPointState state;
+};
 }  // namespace
-extern "C" {
-void xp_state_save_begin(void* slot, XpStoreSink* sink, XpStorePersistOps* file, XpStoreState* state) {
-  APP_STATE.beginReaderSave(CrossPointState::getFilePath(), slot, sink, file);
-  *state = view(APP_STATE);
-}
-void xp_state_save_end(void* slot, bool ok) {
-  if (!ok) LOG_ERR("PERSIST", "Failed to write %s", CrossPointState::getFilePath());
-  PersistableStoreBase::endReaderSave(slot);
-}
+
+extern "C" PersistableStoreBase* xp_state_file() {
+  static File file;
+  return &file;
 }
 
-XpStoreState CrossPointState::readerView() { return view(*this); }
-void CrossPointState::toJson(const XpStoreJsonOps& doc) const {
-  auto state = view(const_cast<CrossPointState&>(*this));
-  const auto& ops = doc;
-  xp_store_state_save(&state, &ops);
+extern "C" CrossPointState* xp_state_record() { return &static_cast<File*>(xp_state_file())->state; }
+
+CrossPointState& CrossPointState::getInstance() { return *xp_state_record(); }
+
+extern "C" CrossPointState* xp_state_save_begin(void* slot, XpStoreSink* sink, XpStorePersistOps* file) {
+  auto& owner = *static_cast<File*>(xp_state_file());
+  owner.beginReaderSave(CrossPointState::getFilePath(), slot, sink, file);
+  return &owner.state;
 }
-bool CrossPointState::fromJson(const XpStoreJsonOps& doc) {
-  auto state = view(*this);
-  const auto& ops = doc;
-  xp_store_state_load(&state, &ops);
-  return true;
+
+extern "C" void xp_state_save_end(void* slot, bool ok) {
+  if (!ok) LOG_ERR("PERSIST", "Failed to write %s", CrossPointState::getFilePath());
+  PersistableStoreBase::endReaderSave(slot);
 }

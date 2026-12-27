@@ -1,28 +1,21 @@
 use super::{abi::XpEpubLeaves, app_abi, book_owner::log};
-use crate::settings::{self as records, recent, wire::OutputSink, PersistOps, State};
-use core::{mem::MaybeUninit, ptr};
+use crate::settings::{recent, save, Bytes, State};
 
-pub(super) unsafe fn save_state(leaves: &XpEpubLeaves) {
-    let mut storage = MaybeUninit::<[usize; 12]>::uninit();
-    let mut sink = MaybeUninit::<OutputSink>::uninit();
-    let mut file = MaybeUninit::<PersistOps>::uninit();
-    let mut state = MaybeUninit::<State>::uninit();
-    unsafe {
-        (leaves.store_document)(
-            0,
-            storage.as_mut_ptr().cast(),
-            sink.as_mut_ptr(),
-            file.as_mut_ptr(),
-            state.as_mut_ptr(),
-        )
-    };
-    let ok = unsafe {
-        let finished = sink.assume_init_ref().write(|json| {
-            records::xp_store_state_save(state.as_ptr(), json);
-        });
-        file.assume_init_ref().save(|| finished)
-    };
-    if !ok {
+impl XpEpubLeaves {
+    pub(crate) fn open_path(&self) -> app_abi::Text {
+        let Bytes { data, len } = State::path();
+        app_abi::Text { data, len }
+    }
+    pub(super) unsafe fn set_open_path(&self, text: app_abi::Text) {
+        State::set_path(text.bytes().unwrap_or_default());
+    }
+    pub(super) fn reset_reader_count(&self) {
+        State::reset_count();
+    }
+}
+
+pub(super) fn save_state(leaves: &XpEpubLeaves) {
+    save::save_state::<true>(|| {
         log::with_tail(
             leaves,
             1,
@@ -30,16 +23,7 @@ pub(super) unsafe fn save_state(leaves: &XpEpubLeaves) {
             format_args!("Failed to write "),
             &[b"/.crosspoint/state.json"],
         );
-    }
-    unsafe {
-        (leaves.store_document)(
-            1,
-            storage.as_mut_ptr().cast(),
-            ptr::null_mut(),
-            ptr::null_mut(),
-            ptr::null_mut(),
-        )
-    };
+    });
 }
 
 pub(super) unsafe fn add(

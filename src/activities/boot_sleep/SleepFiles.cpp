@@ -9,8 +9,6 @@
 
 #include <iterator>
 
-#include "CrossPointState.h"
-
 extern "C" HalFile* xp_native_sleep_directory(const char* path) {
   auto dir = makeUniqueNoThrow<HalFile>(Storage.open(path));
   return dir && *dir ? dir.release() : nullptr;
@@ -28,10 +26,6 @@ extern "C" void xp_native_sleep_name(HalFile* file, char* dest, size_t capacity)
 extern "C" uint32_t xp_native_sleep_modified(HalFile* file) { return file->modificationTime(); }
 
 extern "C" uint32_t xp_native_sleep_random(uint32_t bound) { return random(bound); }
-
-extern "C" SleepImageCycle* xp_native_sleep_cycle(bool overlay) {
-  return overlay ? &APP_STATE.overlayCycle : &APP_STATE.sleepCycle;
-}
 
 extern "C" const char* xp_native_sleep_gray_tag() { return panelGrayLevelsTag(); }
 

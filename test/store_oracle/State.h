@@ -1,10 +1,9 @@
 // Included in the candidate only. No book path is written to a log.
-#include "ReaderSave.inc"
-extern "C" void oracle_reader_save(const decltype(document)*);
+extern "C" void oracle_reader_save();
 
 string_view stateAction(string_view op) {
   if (op == "reader") {
-    oracle_reader_save(&document);
+    oracle_reader_save();
   } else if (op == "change") {
     auto& state = APP_STATE;
     state.openEpubPath.assign(177, 'x');

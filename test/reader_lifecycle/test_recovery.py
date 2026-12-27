@@ -25,8 +25,8 @@ RUST_MUTANTS = (
     ('ignore-cancellation', b'if cancelled || unsafe { (self.leaves.wifi_connected)() } == 0 {',
      b'if false || unsafe { (self.leaves.wifi_connected)() } == 0 {'),
     ('sync-timeout', b'super::persistence::sync_time(self.leaves, 5000)', b'super::persistence::sync_time(self.leaves, 4999)'),
-    ('save-stale-path', b'(self.leaves.state_set_open_path)(self.path().wire());',
-     b'(self.leaves.state_set_open_path)(app_abi::Text::from_bytes(b"original.epub"));'),
+    ('save-stale-path', b'self.leaves.set_open_path(self.path().wire());',
+     b'self.leaves.set_open_path(app_abi::Text::from_bytes(b"original.epub"));'),
 )
 
 
@@ -169,7 +169,7 @@ def main():
             copied_repo = work / 'source'
             copied_rust = copied_repo / 'rust'
             shutil.copytree(ROOT / 'rust', copied_rust, ignore=shutil.ignore_patterns('target', '__pycache__'))
-            for name in ('scripts', 'lib', 'src'):
+            for name in ('scripts', 'lib', 'src', 'test'):
                 (copied_repo / name).symlink_to(ROOT / name, target_is_directory=True)
             copied_source = copied_rust / PRODUCTION
             assert copied_source.read_bytes() == production

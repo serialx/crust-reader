@@ -123,7 +123,7 @@ pub(super) unsafe fn session(
 impl super::abi::XpEpubLeaves {
     pub(in crate::app) unsafe fn emit_sleep(&self, info: Option<(i32, i32)>) {
         // state_open_path lends the terminated app path through the synchronous append.
-        let book = info.map(|(start, end)| ((self.state_open_path)(), start, end));
+        let book = info.map(|(start, end)| (self.open_path(), start, end));
         sleep(&self.event_ports(), book);
     }
 }

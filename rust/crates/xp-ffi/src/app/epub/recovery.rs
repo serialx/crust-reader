@@ -211,7 +211,7 @@ impl EpubSession {
             return;
         }
         unsafe {
-            (self.leaves.state_set_open_path)(self.path().wire());
+            self.leaves.set_open_path(self.path().wire());
             super::stores::save_state(self.leaves);
             #[cfg(feature = "app-test")]
             (self.leaves.restart_reader)();

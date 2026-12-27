@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): app-test fixtures lend path bytes until the next synchronous setter.
 use super::{abi::XpEpubLeaves, app_abi};
 pub(super) unsafe fn save_state(leaves: &XpEpubLeaves) {
     unsafe { (leaves.state_save)() };
@@ -16,4 +17,16 @@ pub(super) unsafe fn update_path(
     new_cache: app_abi::Text,
 ) {
     unsafe { (leaves.recents_update_path)(from, to, old_cache, new_cache) };
+}
+
+impl XpEpubLeaves {
+    pub(in crate::app) fn open_path(&self) -> app_abi::Text {
+        unsafe { (self.state_open_path)() }
+    }
+    pub(super) unsafe fn set_open_path(&self, text: app_abi::Text) {
+        (self.state_set_open_path)(text);
+    }
+    pub(super) unsafe fn reset_reader_count(&self) {
+        (self.state_reset_reader_count)();
+    }
 }

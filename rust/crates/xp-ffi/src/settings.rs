@@ -268,6 +268,12 @@ unsafe extern "C" {
     fn xp_strings_assign(p: TextPtr, i: usize, b: Bytes);
     fn xp_store_init(p: *mut c_void);
     fn xp_store_destroy(p: *mut c_void);
+    fn xp_state_save_begin(
+        slot: *mut usize,
+        sink: *mut wire::OutputSink,
+        file: *mut PersistOps,
+    ) -> *mut State;
+    safe fn xp_state_record() -> *mut State;
     fn xp_store_acquire(store: *mut NativeStore);
     fn xp_store_release(store: *mut NativeStore, ok: bool) -> bool;
     fn xp_store_resize_text(output: *mut c_void, size: usize) -> *mut u8;
@@ -648,98 +654,86 @@ unsafe fn xp_store_rows_save(kind: StoreKind, json: &JsonOps, rows: &mut dyn Row
 }
 
 #[repr(C)]
-struct Cycle {
-    count: u32,
-    state: u32,
+#[derive(Clone, Copy)]
+pub(crate) struct Cycle {
+    pub count: u32,
+    pub state: u32,
 }
 
+// The app task owns the state. Setup and sleep see this same record. Snapshots
+// never wait for SD, and each load or save holds the file mutex through I/O.
+// The last field marks the aligned address of the opaque native string.
 #[repr(C)]
 pub struct State {
-    ctx: *mut c_void,
-    path_get: unsafe extern "C" fn(*mut c_void) -> Bytes,
-    path_set: unsafe extern "C" fn(*mut c_void, Bytes),
-    sleep: *mut Cycle,
-    overlay: *mut Cycle,
-    load_count: *mut u8,
-    from_reader: *mut bool,
-    boot: *mut bool,
+    cycles: [Cycle; 2],
+    load_count: u8,
+    from_reader: bool,
+    boot: bool,
+    path: [usize; 0],
 }
+
+#[path = "settings/reading.rs"]
+mod reading;
 
 impl State {
-    fn cycles(&self) -> [(&'static core::ffi::CStr, *mut u32); 4] {
-        [
-            (
-                c"sleepLcgCount",
-                self.sleep
-                    .cast::<u8>()
-                    .wrapping_add(core::mem::offset_of!(Cycle, count))
-                    .cast(),
-            ),
-            (
-                c"sleepLcgState",
-                self.sleep
-                    .cast::<u8>()
-                    .wrapping_add(core::mem::offset_of!(Cycle, state))
-                    .cast(),
-            ),
-            (
-                c"sleepOverlayLcgCount",
-                self.overlay
-                    .cast::<u8>()
-                    .wrapping_add(core::mem::offset_of!(Cycle, count))
-                    .cast(),
-            ),
-            (
-                c"sleepOverlayLcgState",
-                self.overlay
-                    .cast::<u8>()
-                    .wrapping_add(core::mem::offset_of!(Cycle, state))
-                    .cast(),
-            ),
-        ]
+    const KEYS: [(&'static core::ffi::CStr, &'static core::ffi::CStr); 2] = [
+        (c"sleepLcgCount", c"sleepLcgState"),
+        (c"sleepOverlayLcgCount", c"sleepOverlayLcgState"),
+    ];
+
+    #[inline(never)]
+    unsafe fn write(p: *mut Self, json: &JsonOps) {
+        (json.put)(
+            json.ctx,
+            &JsonPath::root(c"openEpubPath"),
+            3,
+            0,
+            xp_strings_read((&raw mut (*p).path).cast(), 0),
+        );
+        let state = &*p;
+        for (cycle, (count, word)) in state.cycles.iter().zip(&Self::KEYS) {
+            json.root_put(count, JsonWrite::Number, u64::from(cycle.count));
+            json.root_put(word, JsonWrite::Number, u64::from(cycle.state));
+        }
+        json.root_put(
+            c"readerActivityLoadCount",
+            JsonWrite::Number,
+            state.load_count as u64,
+        );
+        json.root_put(
+            c"lastSleepFromReader",
+            JsonWrite::Bool,
+            state.from_reader as u64,
+        );
+        json.root_put(c"showBootScreen", JsonWrite::Bool, state.boot as u64);
     }
 }
 
-/// # Safety
-/// State fields are valid, nonoverlapping and exclusively borrowed for this call.
+#[cfg(not(test))]
 #[no_mangle]
-pub unsafe extern "C" fn xp_store_state_load(state: *const State, json: *const JsonOps) {
-    let (state, json) = (&*state, &*json);
-    (state.path_set)(state.ctx, json.root_text(c"openEpubPath"));
-    for (key, field) in state.cycles() {
-        *field = json.root_num(key, JsonQuery::U32, 0) as u32;
-    }
-    *state.load_count = json.root_num(c"readerActivityLoadCount", JsonQuery::U8, 0) as u8;
-    *state.from_reader = json.root_num(c"lastSleepFromReader", JsonQuery::Bool, 0) != 0;
-    *state.boot = json.root_num(c"showBootScreen", JsonQuery::Bool, 1) != 0;
-}
-
 /// # Safety
-/// State and its fields remain valid for the call; save does not mutate the state.
-#[no_mangle]
-pub unsafe extern "C" fn xp_store_state_save(state: *const State, json: *const JsonOps) {
-    let (state, json) = (&*state, &*json);
-    (json.put)(
-        json.ctx,
-        &JsonPath::root(c"openEpubPath"),
-        3,
+/// Setup lends a locked input for the call. A null input requests a save
+/// on the app task, which owns all state mutations.
+pub unsafe extern "C" fn xp_state_persist(input: *const JsonOps) -> bool {
+    let Some(json) = input.as_ref() else {
+        return save::save_sleep_state();
+    };
+    let p = xp_state_record();
+    xp_strings_assign(
+        (&raw mut (*p).path).cast(),
         0,
-        (state.path_get)(state.ctx),
+        json.root_text(c"openEpubPath"),
     );
-    for (key, field) in state.cycles() {
-        json.root_put(key, JsonWrite::Number, u64::from(*field));
+    let state = &mut *p;
+    for (cycle, (count, word)) in state.cycles.iter_mut().zip(&State::KEYS) {
+        cycle.count = json.root_num(count, JsonQuery::U32, 0) as u32;
+        cycle.state = json.root_num(word, JsonQuery::U32, 0) as u32;
     }
-    json.root_put(
-        c"readerActivityLoadCount",
-        JsonWrite::Number,
-        *state.load_count as u64,
-    );
-    json.root_put(
-        c"lastSleepFromReader",
-        JsonWrite::Bool,
-        *state.from_reader as u64,
-    );
-    json.root_put(c"showBootScreen", JsonWrite::Bool, *state.boot as u64);
+    state.load_count = json.root_num(c"readerActivityLoadCount", JsonQuery::U8, 0) as u8;
+    state.from_reader = json.root_num(c"lastSleepFromReader", JsonQuery::Bool, 0) != 0;
+    state.boot = json.root_num(c"showBootScreen", JsonQuery::Bool, 1) != 0;
+
+    true
 }
 
 /// # Safety

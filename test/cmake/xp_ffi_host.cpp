@@ -357,7 +357,6 @@ extern "C" __attribute__((weak)) void xp_settings_folders_swap(void*, size_t, si
 extern "C" __attribute__((weak)) const char* xp_settings_folder(const void*, size_t) { std::abort(); }
 extern "C" __attribute__((weak)) void xp_settings_folders_delete(void*) { std::abort(); }
 extern "C" __attribute__((weak)) const char* xp_test_label(uint16_t) { std::abort(); }
-extern "C" __attribute__((weak)) const XpStateStorage XP_STATE_STORAGE = {};
 extern "C" __attribute__((weak)) const XpWifiStorage XP_WIFI_STORAGE = {};
 extern "C" __attribute__((weak)) const XpNetworkModesPhysical XP_NETWORK_MODES_PHYSICAL = {
     [](void*, XpUiSettingsLayout*) { std::abort(); }, [](void*) -> XpNetworkModeRows { std::abort(); },
@@ -884,11 +883,9 @@ extern "C" __attribute__((weak)) void xp_settings_save_begin(void* p, XpStoreSin
 }
 extern "C" __attribute__((weak)) void xp_settings_save_end(void* p, bool ok) { XP_SETTINGS_STORAGE.end(p, ok); }
 
-extern "C" __attribute__((weak)) void xp_state_save_begin(void* p, XpStoreSink* sink, XpStorePersistOps* file,
-                                                          XpStoreState* state) {
-  XP_STATE_STORAGE.begin(p, sink, file, state);
-}
-extern "C" __attribute__((weak)) void xp_state_save_end(void* p, bool ok) { XP_STATE_STORAGE.end(p, ok); }
+extern "C" __attribute__((weak)) void* xp_state_record() { std::abort(); }
+extern "C" __attribute__((weak)) void* xp_state_save_begin(void*, XpStoreSink*, XpStorePersistOps*) { std::abort(); }
+extern "C" __attribute__((weak)) void xp_state_save_end(void*, bool) { std::abort(); }
 
 extern "C" __attribute__((weak)) void xp_ko_save_begin(void* p, XpStoreSink* sink, XpStorePersistOps* file) {
   XP_KO_STORAGE.begin(p, sink, file);

@@ -65,10 +65,11 @@ impl EpubSession {
             self.finish();
             return;
         }
-        let clear = unsafe { (self.leaves.state_open_path)().len != 0 };
+        let clear = self.leaves.open_path().len != 0;
         if clear {
             unsafe {
-                (self.leaves.state_set_open_path)(app_abi::Text::from_bytes(&b"\0"[..0]));
+                self.leaves
+                    .set_open_path(app_abi::Text::from_bytes(&b"\0"[..0]));
                 super::stores::save_state(self.leaves);
             }
         }
@@ -131,7 +132,7 @@ impl EpubSession {
             return;
         }
         unsafe {
-            (self.leaves.state_set_open_path)(self.path().wire());
+            self.leaves.set_open_path(self.path().wire());
             super::stores::save_state(self.leaves);
             if let Some(book) = self.loop_book() {
                 self.add_recent(book);
@@ -244,7 +245,7 @@ impl EpubSession {
         }
         unsafe {
             (self.leaves.render_orientation)(0);
-            (self.leaves.state_reset_reader_count)();
+            self.leaves.reset_reader_count();
             super::stores::save_state(self.leaves);
         }
         self.drop_end_options(access);

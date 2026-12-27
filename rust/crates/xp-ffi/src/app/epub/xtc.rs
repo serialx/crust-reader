@@ -189,8 +189,8 @@ impl Session {
                 finish(app);
                 return;
             }
-            if (app.epub.state_open_path)().len != 0 {
-                (app.epub.state_set_open_path)(wire::Text::from_terminated(b"\0"));
+            if app.epub.open_path().len != 0 {
+                app.epub.set_open_path(wire::Text::from_terminated(b"\0"));
                 stores::save_state(app.epub);
             }
             {
@@ -239,7 +239,7 @@ impl Session {
         }
         let Some(book) = self.book.get() else { return };
         unsafe {
-            (app.epub.state_set_open_path)(self.path.wire());
+            app.epub.set_open_path(self.path.wire());
             stores::save_state(app.epub);
             let mut cover = Text::default();
             if cover
@@ -327,7 +327,7 @@ impl Session {
                 );
             }
             (app.epub.render_orientation)(0);
-            (app.epub.state_reset_reader_count)();
+            app.epub.reset_reader_count();
             stores::save_state(app.epub);
         }
         self.close_end(app);

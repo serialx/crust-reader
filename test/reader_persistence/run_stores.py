@@ -17,10 +17,6 @@ env['SLEEP_DRIVER'] = str(sleep)
 main = (ROOT/'src/main.cpp').read_text()
 (a.build/'sleep.inc').write_text(main[main.index('enum class SleepPhase'):main.index('namespace {\nvoid mappedSnapshot')])
 subprocess.run(['cargo', 'build', '--features', 'app-test', '--offline', '--manifest-path', str(HERE/'stores/Cargo.toml')], env=env, check=True)
-source = (ROOT/'src/activities/reader/RustEpubResources.cpp').read_text()
-start = re.search(r'\.store_document\s*=\s*', source).end()
-end = source.index(',\n#endif', start)
-(a.build/'store_document.inc').write_text('const auto document = ' + source[start:end] + ';\n')
 # Compile the frozen parent selector and both path policies with the scripted HAL.
 # The admitted-cover retry belongs to the cover painter.
 activity = (ROOT/'test/boot_ui/parent/SleepActivity.inc').read_text()

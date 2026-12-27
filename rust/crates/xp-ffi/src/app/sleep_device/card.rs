@@ -26,7 +26,6 @@ extern "C" {
     fn xp_native_sleep_name(file: Raw, name: *mut u8, size: usize);
     fn xp_native_sleep_modified(file: Raw) -> u32;
     fn xp_native_sleep_random(bound: u32) -> u32;
-    fn xp_native_sleep_cycle(overlay: bool) -> *mut Cycle;
     fn xp_native_sleep_gray_tag() -> *const core::ffi::c_char;
     fn xp_native_sleep_panel(width: *mut u16, height: *mut u16);
     fn xp_native_sleep_codec(path: *const u8, cache: *const u8) -> Raw;
@@ -218,10 +217,20 @@ impl Files for Card<'_> {
         unsafe { xp_native_sleep_random(upper) }
     }
     fn cycle(&self, kind: files::Kind) -> Cycle {
-        unsafe { *xp_native_sleep_cycle(kind == files::Kind::Overlay) }
+        let c = crate::settings::State::cycle(kind == files::Kind::Overlay);
+        Cycle {
+            count: c.count,
+            state: c.state,
+        }
     }
     fn save(&self, kind: files::Kind, cycle: Cycle) {
-        unsafe { *xp_native_sleep_cycle(kind == files::Kind::Overlay) = cycle }
+        crate::settings::State::set_cycle(
+            kind == files::Kind::Overlay,
+            crate::settings::Cycle {
+                count: cycle.count,
+                state: cycle.state,
+            },
+        );
         crate::settings::save::save_sleep_state();
     }
     fn delay_ms(&self, ms: u32) {
@@ -305,7 +314,7 @@ impl Drop for Codec {
 
 #[inline(never)]
 pub(super) fn lookup(app: &App, screen: art::Screen, panel: &art::Panel) -> Option<Text> {
-    let path = Text::copy(unsafe { (app.epub.state_open_path)().bytes()? }).ok()?;
+    let path = Text::copy(unsafe { app.epub.open_path().bytes()? }).ok()?;
     if path.is_empty() {
         return None;
     }

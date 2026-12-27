@@ -1,7 +1,7 @@
 // SAFETY(unsafe_code): Only the temporary host oracle links these C exports. The visitor copies each borrowed field during the call.
 #[no_mangle]
 pub extern "C" fn oracle_state_save() {
-    settings::save::save_sleep_state()
+    settings::save::save_sleep_state();
 }
 
 #[repr(u8)]

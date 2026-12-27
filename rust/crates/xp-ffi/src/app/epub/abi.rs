@@ -636,19 +636,14 @@ pub struct XpEpubLeaves {
         old_cache: XpAppText,
         new_cache: XpAppText,
     ),
+    #[cfg(feature = "app-test")]
     pub state_open_path: unsafe extern "C" fn() -> XpAppText,
+    #[cfg(feature = "app-test")]
     pub state_set_open_path: unsafe extern "C" fn(path: XpAppText),
+    #[cfg(feature = "app-test")]
     pub state_reset_reader_count: unsafe extern "C" fn(),
     #[cfg(feature = "app-test")]
     pub state_save: unsafe extern "C" fn(),
-    #[cfg(not(feature = "app-test"))]
-    pub store_document: unsafe extern "C" fn(
-        u8,
-        *mut core::ffi::c_void,
-        *mut crate::settings::wire::OutputSink,
-        *mut crate::settings::PersistOps,
-        *mut crate::settings::State,
-    ),
     pub has_sync_credentials: unsafe extern "C" fn() -> u8,
     #[cfg(feature = "app-test")]
     pub has_exit_subscriber: unsafe extern "C" fn() -> u8,
@@ -931,34 +926,6 @@ const _: () = {
     assert!(
         core::mem::offset_of!(XpEpubLeaves, fonts_take_corrupt_notice) == leaf_index(28) * pointer
     );
-    #[cfg(feature = "app-test")]
-    {
-        assert!(core::mem::offset_of!(XpEpubLeaves, settings_snapshot) == leaf_index(30) * pointer);
-        assert!(
-            core::mem::offset_of!(XpEpubLeaves, settings_render_spec) == leaf_index(31) * pointer
-        );
-        assert!(
-            core::mem::offset_of!(XpEpubLeaves, settings_orientation) == leaf_index(32) * pointer
-        );
-        assert!(
-            core::mem::offset_of!(XpEpubLeaves, settings_font_size) == leaf_index(33) * pointer
-        );
-        assert!(
-            core::mem::offset_of!(XpEpubLeaves, settings_line_spacing) == leaf_index(34) * pointer
-        );
-        assert!(
-            core::mem::offset_of!(XpEpubLeaves, settings_alignment) == leaf_index(35) * pointer
-        );
-        assert!(
-            core::mem::offset_of!(XpEpubLeaves, settings_focus_reading) == leaf_index(36) * pointer
-        );
-        assert!(
-            core::mem::offset_of!(XpEpubLeaves, settings_inversion) == leaf_index(37) * pointer
-        );
-        assert!(
-            core::mem::offset_of!(XpEpubLeaves, settings_ble_enabled) == leaf_index(38) * pointer
-        );
-    }
     #[cfg(not(feature = "app-test"))]
     assert!(core::mem::offset_of!(XpEpubLeaves, input_sources) == leaf_index(40) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, input_facts) == leaf_index(41) * pointer);
@@ -1012,13 +979,6 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_dismiss) == leaf_index(77) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, popup_input) == leaf_index(78) * pointer);
 
-    assert!(core::mem::offset_of!(XpEpubLeaves, state_open_path) == leaf_index(90) * pointer);
-    assert!(core::mem::offset_of!(XpEpubLeaves, state_set_open_path) == leaf_index(91) * pointer);
-    assert!(
-        core::mem::offset_of!(XpEpubLeaves, state_reset_reader_count) == leaf_index(92) * pointer
-    );
-    #[cfg(not(feature = "app-test"))]
-    assert!(core::mem::offset_of!(XpEpubLeaves, store_document) == leaf_index(93) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, has_sync_credentials) == leaf_index(94) * pointer);
     #[cfg(not(feature = "app-test"))]
     #[cfg(not(target_os = "none"))]
@@ -1100,7 +1060,7 @@ const fn leaf_index(index: usize) -> usize {
             - if index >= 124 { 1 } else { 0 }
             - if index > 13 { 4 } else { 0 }
             - (index > 168) as usize
-            - if index > 86 { 6 } else { 0 }
+            - if index > 86 { 10 } else { 0 }
             - if index > 18 { 1 } else { 0 }
             - if index > 132 { 1 } else { 0 }
             - if index > 133 { 1 } else { 0 }

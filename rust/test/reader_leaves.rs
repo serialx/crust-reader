@@ -52,3 +52,28 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, font_ascent) == leaf_index(124) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, child_list_icon) == leaf_index(164) * pointer);
 };
+
+const _: () = {
+    let pointer = core::mem::size_of::<usize>();
+    assert!(core::mem::offset_of!(XpEpubLeaves, settings_snapshot) == leaf_index(30) * pointer);
+    assert!(core::mem::offset_of!(XpEpubLeaves, settings_render_spec) == leaf_index(31) * pointer);
+    assert!(core::mem::offset_of!(XpEpubLeaves, settings_orientation) == leaf_index(32) * pointer);
+    assert!(core::mem::offset_of!(XpEpubLeaves, settings_font_size) == leaf_index(33) * pointer);
+    assert!(core::mem::offset_of!(XpEpubLeaves, settings_line_spacing) == leaf_index(34) * pointer);
+    assert!(core::mem::offset_of!(XpEpubLeaves, settings_alignment) == leaf_index(35) * pointer);
+    assert!(
+        core::mem::offset_of!(XpEpubLeaves, settings_focus_reading) == leaf_index(36) * pointer
+    );
+    assert!(core::mem::offset_of!(XpEpubLeaves, settings_inversion) == leaf_index(37) * pointer);
+    assert!(core::mem::offset_of!(XpEpubLeaves, settings_ble_enabled) == leaf_index(38) * pointer);
+};
+
+const _: () = {
+    let pointer = core::mem::size_of::<usize>();
+    assert!(core::mem::offset_of!(XpEpubLeaves, state_open_path) == leaf_index(90) * pointer);
+    assert!(core::mem::offset_of!(XpEpubLeaves, state_set_open_path) == leaf_index(91) * pointer);
+    assert!(
+        core::mem::offset_of!(XpEpubLeaves, state_reset_reader_count) == leaf_index(92) * pointer
+    );
+    assert!(core::mem::offset_of!(XpEpubLeaves, state_save) == leaf_index(93) * pointer);
+};

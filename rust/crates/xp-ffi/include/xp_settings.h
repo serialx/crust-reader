@@ -101,16 +101,6 @@ bool xp_store_output_finish(const XpStoreJsonOps*);
 
 typedef struct {
   void* ctx;
-  XpStoreBytes (*path_get)(void*);
-  void (*path_set)(void*, XpStoreBytes);
-  void *sleep, *overlay;  // Two SleepImageCycle loans, checked in CrossPointState.cpp.
-  uint8_t* load_count;
-  bool *from_reader, *boot;
-} XpStoreState;
-void xp_store_state_load(const XpStoreState*, const XpStoreJsonOps*);
-void xp_store_state_save(const XpStoreState*, const XpStoreJsonOps*);
-typedef struct {
-  void* ctx;
   bool (*call)(void*, uint32_t);
 } XpStorePersistOps;
 // Opaque, stationary storage for the input and its backing Arduino String.
@@ -141,12 +131,6 @@ typedef struct {
   void (*end)(void*, bool);
 } XpSettingsStorage;
 extern const XpSettingsStorage XP_SETTINGS_STORAGE;
-// begin locks app state and lends the fields, sink and file until end.
-typedef struct {
-  void (*begin)(void*, XpStoreSink*, XpStorePersistOps*, XpStoreState*);
-  void (*end)(void*, bool);
-} XpStateStorage;
-extern const XpStateStorage XP_STATE_STORAGE;
 // Read settings.json into the live settings, or write them, through the table of
 // all settings. Reading returns true when the file has an old form.
 bool xp_settings_read(const XpStoreJsonOps*);

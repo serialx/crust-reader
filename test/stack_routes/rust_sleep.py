@@ -212,7 +212,7 @@ def references(sleep, baseline, reserves):
                 "HalStorage::openFileForWrite(char const*, char const*, HalFile&)",
                 "HalStorage::remove(char const*)", "HalStorage::rename(char const*, char const*)",
                 "HalStorage::exists(char const*)", "xp_xtc_owner_open", "xp_xtc_owner_generate",
-                "xp_store_state_save", "xp_store_output_finish", READER + "parse" + HAL,
+                "<xp_ffi::settings::State>::write", "xp_store_output_finish", READER + "parse" + HAL,
                 "PNG Context input callback from PngToFramebufferConverter.cpp"}
     assert required <= roots, required - roots
     for name, kinds in rows.items():

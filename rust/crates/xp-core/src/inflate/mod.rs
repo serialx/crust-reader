@@ -26,7 +26,7 @@ impl<T: HuffmanStorage> DecoderState<T> {
         // Pinned miniz_oxide 0.9.1 contains only integers, integer arrays and a
         // fieldless State enum whose Start discriminant is zero. The sealed
         // table policies contain only integer arrays. All-zero is
-        // its Default representation. Initialize in place to avoid an 8 KiB
+        // its Default representation. Initialize in place to avoid a large
         // constructor temporary on the firmware task stack.
         state.write_bytes(0, 1);
         (*state).decoder.init();
@@ -143,9 +143,9 @@ mod tests {
         assert_eq!(
             core::mem::size_of::<InflateState>(),
             if cfg!(target_pointer_width = "64") {
-                8336
+                3728
             } else {
-                8328
+                3720
             }
         );
         assert!(core::mem::size_of::<SmallInflateState>() <= 1088);

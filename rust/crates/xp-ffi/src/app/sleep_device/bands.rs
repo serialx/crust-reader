@@ -31,6 +31,7 @@ extern "C" {
     fn xp_native_sleep_abandon();
 }
 
+mod overlay;
 pub(super) struct Parked(Raw);
 impl Drop for Parked {
     fn drop(&mut self) {
@@ -83,8 +84,12 @@ pub(super) struct Moon {
     x: i32,
     y: i32,
 }
+enum Picture {
+    Packed(*const art::Frame),
+    Cached(Option<xp_core::image::overlay::Ready>),
+}
 struct Image {
-    frame: *const art::Frame,
+    picture: Picture,
     previous: *mut Previous,
     absolute: bool,
     invert: bool,
@@ -101,6 +106,13 @@ struct Frame<T> {
 }
 pub(super) struct Installed<T>(Option<StableOwner<Frame<T>>>);
 impl<T> Installed<T> {
+    // Only called outside synchronous transfers with exclusive access
+    // to the installed handle or the parked fallback.
+    fn idle(&mut self) -> Option<&mut Frame<T>> {
+        let owner = self.0.as_ref()?;
+        Some(unsafe { owner.pointer().as_mut() })
+    }
+
     pub(super) fn buffered() -> Self {
         Self(None)
     }
@@ -509,9 +521,19 @@ impl Frame<Image> {
         } else {
             None
         };
-        (*c.frame)
-            .paint(image, background, c.invert, c.absolute)
-            .is_ok()
+        match &c.picture {
+            Picture::Packed(frame) => (**frame)
+                .paint(image, background, c.invert, c.absolute)
+                .is_ok(),
+            Picture::Cached(Some(ready)) => {
+                let Ok(bytes) = ready.band(y.into(), n.into()) else {
+                    return false;
+                };
+                ptr::copy_nonoverlapping(bytes.as_ptr(), dest, bytes.len());
+                true
+            }
+            Picture::Cached(None) => false,
+        }
     }
 }
 #[export_name = "xp_sleep_image_feed"]
@@ -536,7 +558,7 @@ unsafe extern "C" fn image_plane(raw: Raw, dest: *mut u8, y: u16, n: u16, plane:
 pub(super) struct Output<'a, 'b> {
     device: &'a Device<'b>,
     previous: Option<&'a mut Previous>,
-    installed: Option<Installed<Image>>,
+    installed: Installed<Image>,
     pass: u8,
 }
 impl art::Transfer for Output<'_, '_> {
@@ -557,13 +579,17 @@ impl art::Bands for Output<'_, '_> {
     fn blank(&mut self) {
         sleep::blank(self.device);
     }
+    fn has_background(&self) -> bool {
+        self.previous
+            .as_deref()
+            .is_some_and(|rows| !matches!(rows, Rows::Empty))
+    }
     fn prepare_background(&mut self) -> Paint {
-        if let Some(p) = self.previous.as_deref_mut() {
-            if !matches!(p, Rows::Empty) && !p.prepare() {
-                return Err(Refused);
-            }
-        }
-        Ok(())
+        self.previous
+            .as_deref_mut()
+            .is_some_and(Rows::prepare)
+            .then_some(())
+            .ok_or(Refused)
     }
     fn reset_background(&mut self) {
         if let Some(p) = self.previous.take() {
@@ -572,12 +598,7 @@ impl art::Bands for Output<'_, '_> {
     }
     #[inline(never)]
     fn copy_background(&mut self, frame: &mut art::Frame, invert: bool) -> Paint {
-        let Some(rows) = self.previous.as_deref_mut() else {
-            return Ok(());
-        };
-        if matches!(rows, Rows::Empty) {
-            return Ok(());
-        }
+        let rows = self.previous.as_deref_mut().ok_or(Refused)?;
         let (page, _) = target().ok_or(Refused)?;
         if !rows.prepare() {
             return Err(Refused);
@@ -607,9 +628,7 @@ impl art::Bands for Output<'_, '_> {
     }
     fn pass(&mut self, plane: Plane) {
         self.pass = plane as u8;
-        if let Some(owner) = self.installed.as_ref().and_then(|i| i.0.as_ref()) {
-            // The synchronous transfer for the previous plane has returned.
-            let f = unsafe { owner.pointer().as_mut() };
+        if let Some(f) = self.installed.idle() {
             if f.target.width == 800 && f.content.pass != self.pass {
                 f.first = false
             }
@@ -624,7 +643,7 @@ impl art::Bands for Output<'_, '_> {
             .filter(|_| frame.sparse())
             .map_or(ptr::null_mut(), ptr::from_mut);
         let content = Image {
-            frame,
+            picture: Picture::Packed(frame),
             previous,
             absolute,
             invert,
@@ -651,11 +670,11 @@ impl art::Bands for Output<'_, '_> {
         } {
             return Err(Refused);
         }
-        self.installed = Some(f.install(self.device.app).ok_or(Refused)?);
+        self.installed = f.install(self.device.app).ok_or(Refused)?;
         Ok(())
     }
     fn uninstall(&mut self) {
-        self.installed = None;
+        self.installed = Installed(None);
         self.pass = 0;
     }
 }
@@ -675,7 +694,7 @@ pub(super) fn artwork<'a, 'b>(
         out: Output {
             device,
             previous,
-            installed: None,
+            installed: Installed(None),
             pass: 0,
         },
     }

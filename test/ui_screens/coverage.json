@@ -38,6 +38,23 @@
       ],
       "cases": ["exercise/x3-transfer-font-delete"],
       "reason": "Home before and after removing a font uses X3 bands. The buffered paint callbacks need another display path."
+    },
+    {
+      "paths": [
+        "rust/crates/xp-ui/src/boot/mod.rs", "rust/crates/xp-ffi/src/xtc_owner/resident.rs",
+        "rust/crates/xp-ffi/src/app/epub/xtc/page.rs", "rust/crates/xp-ffi/src/app/epub/xtc/resident.rs"
+      ],
+      "cases": ["exercise/x3-xtc-gray-full"],
+      "reason": "A grayscale XTC page exactly the size of the X3 panel uses the aligned band copy."
+    },
+    {
+      "paths": [
+        "rust/crates/xp-core/src/png/*", "rust/crates/xp-ffi/src/png.rs",
+        "rust/crates/xp-core/src/book/cover.rs", "rust/crates/xp-ffi/src/app/home_books.rs",
+        "rust/crates/xp-ffi/src/app/epub/book_owner/source_cover.rs"
+      ],
+      "cases": ["exercise/x3-epub-png-cover"],
+      "reason": "Home generates a missing BMP thumbnail from the PNG cover in a recent EPUB."
     }
   ],
   "sources": [

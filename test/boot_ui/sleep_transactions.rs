@@ -215,6 +215,9 @@ impl Bands for PanelTrace {
     fn blank(&mut self) {
         self.trace.borrow_mut().push_str("blank ");
     }
+    fn has_background(&self) -> bool {
+        true
+    }
     fn prepare_background(&mut self) -> Paint {
         Ok(())
     }

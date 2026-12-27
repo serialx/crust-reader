@@ -6,6 +6,7 @@
 #include <HalGPIO.h>
 #include <Logging.h>
 #include <SerialInput.h>
+#include <esp_attr.h>
 #include <esp_random.h>
 
 #include <algorithm>
@@ -40,6 +41,9 @@ void ActivityManager::getControlState(ControlState& state) const {
 
 namespace {
 static_assert(HalGPIO::BTN_POWER < SerialInput::MAX_BUTTONS);
+// Keep the guard separate from the ordinary silent-restart routing state.
+constexpr uint32_t SLEEP_RESTART = 0x534C5052;
+RTC_NOINIT_ATTR uint32_t sleepGuard;
 bool screenshotRequested = false;
 char line[128];
 uint8_t lineLength = 0;
@@ -76,7 +80,8 @@ static constexpr ButtonName BUTTONS[] = {
 // Ends the active hold. A button already down gets a suppressed release so
 // long-press and release-suppression state in MappedInputManager stays paired.
 void endHold() {
-  if (serialInput.releaseEarly()) mappedInputManager.suppressControlRelease(activeButton);
+  const bool power = serialInput.down() & (1u << HalGPIO::BTN_POWER);
+  if (serialInput.releaseEarly() && !power) mappedInputManager.suppressControlRelease(activeButton);
   activeId = 0;
 }
 
@@ -150,6 +155,15 @@ void dispatch() {
     error(id, "SYNTAX");
     return;
   }
+  if (strcmp(verb, "ARM_SLEEP_RESTART") == 0 && !arg) {
+    if (serialInput.active() || gpio.physicalInputActive()) {
+      error(id, "BUSY");
+      return;
+    }
+    sleepGuard = SLEEP_RESTART;
+    LOG_INF("CTL", "id=%lu boot=%lu event=ARMED", static_cast<unsigned long>(id), static_cast<unsigned long>(bootId));
+    return;
+  }
   if (strcmp(verb, "PRESS") == 0) {
     uint32_t duration = SerialInput::DEFAULT_HOLD_MS;
     if (!arg || (durationText && !number(durationText, duration)) || duration < SerialInput::MIN_HOLD_MS ||
@@ -165,7 +179,10 @@ void dispatch() {
     }
     const auto* entry = std::find_if(std::begin(BUTTONS), std::end(BUTTONS),
                                      [arg](const ButtonName& candidate) { return strcmp(arg, candidate.name) == 0; });
-    const int physical = entry == std::end(BUTTONS) ? -1 : mappedInputManager.controlButton(entry->button);
+    const bool power = SerialControl::sleepRestartArmed() && strcmp(arg, "POWER") == 0;
+    const int physical = power                        ? HalGPIO::BTN_POWER
+                         : entry == std::end(BUTTONS) ? -1
+                                                      : mappedInputManager.controlButton(entry->button);
     if (physical < 0) {
       error(id, "UNSUPPORTED_BUTTON");
       return;
@@ -175,7 +192,7 @@ void dispatch() {
       return;
     }
     activeId = id;
-    activeButton = entry->button;
+    if (!power) activeButton = entry->button;
     LOG_INF("CTL", "id=%lu boot=%lu event=ACCEPTED button=%s hold_ms=%lu", static_cast<unsigned long>(id),
             static_cast<unsigned long>(bootId), arg, static_cast<unsigned long>(duration));
     return;
@@ -207,6 +224,20 @@ void dispatch() {
     error(id, "UNKNOWN_COMMAND");
 }
 }  // namespace
+
+bool SerialControl::sleepRestartArmed() { return sleepGuard == SLEEP_RESTART; }
+
+bool SerialControl::consumeSleepRestart() {
+  const bool armed = sleepRestartArmed();
+  sleepGuard = 0;
+  return armed;
+}
+
+extern "C" void xp_native_sleep_result(bool fallback, bool page) {
+  if (SerialControl::sleepRestartArmed()) {
+    LOG_INF("SLPD", "screen=%s", fallback ? "default" : page ? "page+picture" : "picture-only");
+  }
+}
 
 void SerialControl::beginFrame() {
   if (!bootId) {

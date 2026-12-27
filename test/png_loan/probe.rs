@@ -1,8 +1,16 @@
 // SAFETY(unsafe_code): The host pipeline borrows only the owned plane or one packed row at a time.
 //! Host only. compare.py stages the shipping modules and inserts observations.
 #![allow(dead_code, unused_imports)]
+#[cfg(not(overlay_file))]
 mod inflate;
+#[cfg(not(overlay_file))]
 mod png;
+#[cfg(overlay_file)]
+use xp_core::image::overlay as codec;
+#[cfg(overlay_file)]
+use xp_core::png;
+#[cfg(overlay_file)]
+mod overlay;
 use png::{Diagnostic, Mode, Source};
 use std::{
     env, fs,
@@ -65,14 +73,22 @@ const STRIDE: usize = 132;
 const BLOCK: usize = 62 * STRIDE;
 const COUNT: usize = 13;
 
-struct Page {
+struct Page<'a> {
+    #[cfg(not(overlay_file))]
+    lifetime: std::marker::PhantomData<&'a ()>,
+    #[cfg(overlay_file)]
+    slice: Option<&'a mut codec::Slice>,
     blocks: Vec<Vec<u8>>,
     plane: Option<(u8, Vec<u8>)>,
 }
-impl Page {
+impl Page<'_> {
     fn new(background: &[u8], kind: &str) -> Self {
         assert_eq!(background.len(), 528 * 792);
         let mut page = Self {
+            #[cfg(not(overlay_file))]
+            lifetime: std::marker::PhantomData,
+            #[cfg(overlay_file)]
+            slice: None,
             blocks: Vec::new(),
             plane: None,
         };
@@ -123,7 +139,7 @@ impl Page {
         pixels
     }
 }
-impl ByteSink for Page {
+impl ByteSink for Page<'_> {
     fn open(&mut self) -> bool {
         unreachable!()
     }
@@ -137,7 +153,7 @@ impl ByteSink for Page {
 }
 // SAFETY: A plane owns its exclusive buffer until finish and never lends packed
 // rows. Packed destinations have an inert target and lend one row at a time.
-unsafe impl Sink for Page {
+unsafe impl Sink for Page<'_> {
     fn target(&mut self) -> Target {
         if let Some((mode, data)) = &mut self.plane {
             return Target {
@@ -167,6 +183,10 @@ unsafe impl Sink for Page {
         }
     }
     fn packed_row(&mut self, y: i32) -> Option<PackedRow<'_>> {
+        #[cfg(overlay_file)]
+        if let Some(slice) = &mut self.slice {
+            return slice.row(y);
+        }
         if self.plane.is_some() {
             return None;
         }
@@ -241,6 +261,12 @@ fn run(src: &mut Input, kind: &str, bg: Option<&String>, out: &mut Output) -> bo
         true
     })
 }
+#[cfg(overlay_file)]
+fn main() {
+    overlay::run();
+}
+
+#[cfg(not(overlay_file))]
 fn main() {
     let args: Vec<_> = env::args().collect();
     REFUSE.store(args[4].parse().unwrap(), Relaxed);

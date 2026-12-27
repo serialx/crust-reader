@@ -7,6 +7,7 @@ pub(crate) mod accelerated;
 pub mod bmp;
 pub mod cache;
 pub mod frame;
+pub mod overlay;
 pub mod probe;
 pub mod span;
 use cache::{ByteSink, PixelCacheWriter};

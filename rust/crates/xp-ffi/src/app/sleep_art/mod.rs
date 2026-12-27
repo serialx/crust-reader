@@ -10,6 +10,8 @@ mod present;
 
 pub use bmp::{alpha, Bitmap, Header, Input};
 pub use custom::{custom, Source, Wallpaper};
+#[cfg(feature = "display-uc8253")]
+pub use frame::Destination;
 pub use frame::{Frame, Png};
 pub use present::*;
 
@@ -59,6 +61,9 @@ pub enum Reason {
     Page,
     /// The panel, its polarity or its band source did not accept the picture.
     Panel,
+    CacheWrite,
+    CacheRead,
+    CachedOnly,
 }
 
 // Allocation is injectable so the host can refuse individual row windows.

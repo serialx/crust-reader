@@ -142,7 +142,12 @@ pub trait Host {
     fn custom(&self) -> bool;
     /// An admitted cover owns its overlay attempt, including plain-cover retry.
     fn cover(&self, overlay: bool, background: Option<&mut Rows<Self::Recipe>>) -> Cover;
-    fn overlay(&self, background: Option<&mut Rows<Self::Recipe>>, invert: bool) -> bool;
+    fn overlay(
+        &self,
+        background: Option<&mut Rows<Self::Recipe>>,
+        invert: bool,
+        standby: Option<&mut Self::Standby>,
+    ) -> bool;
 }
 
 pub enum Cover {
@@ -203,7 +208,7 @@ pub fn enter<H: Host>(host: &H, previous: &mut Rows<H::Recipe>) {
     let mut standby = H::Standby::default();
     let mut background = Rows::default();
     let reserved = prepare_artwork(host, previous, &plan, &mut standby, &mut background);
-    let fallback = paint_needs_default(host, &plan, Some(&mut background));
+    let fallback = paint_needs_default(host, &plan, Some(&mut background), Some(&mut standby));
     // Overlay transfer can still rebuild the reader's status with SD glyphs.
     if plan.release_fonts != 0 {
         host.release_fonts();
@@ -321,7 +326,7 @@ fn buffered(host: &impl Host, plan: &SleepPlan) {
     if plan.release_fonts != 0 {
         host.release_fonts();
     }
-    if paint_needs_default(host, plan, None) && host.buffered_default() {
+    if paint_needs_default(host, plan, None, None) && host.buffered_default() {
         if plan.dark_default != 0 {
             host.invert_frame();
         }
@@ -355,6 +360,7 @@ fn paint_needs_default<H: Host>(
     host: &H,
     plan: &SleepPlan,
     mut background: Option<&mut Rows<H::Recipe>>,
+    standby: Option<&mut H::Standby>,
 ) -> bool {
     let mut route = plan.route;
     if route == SleepRoute::Cover as u8 {
@@ -370,7 +376,9 @@ fn paint_needs_default<H: Host>(
     if route == SleepRoute::Custom as u8 && host.custom() {
         return false;
     }
-    if route == SleepRoute::Overlay as u8 && host.overlay(background, plan.invert_frame != 0) {
+    if route == SleepRoute::Overlay as u8
+        && host.overlay(background, plan.invert_frame != 0, standby)
+    {
         return false;
     }
     if plan.preserve_frame == 0 {

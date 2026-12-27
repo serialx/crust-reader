@@ -141,6 +141,8 @@ extern "C" fn test_owner_bytes(frame: bool) -> usize {
     if frame { size_of::<Storage>() } else { size_of::<Detached>() }
 }
 """)
+    shown = (app / "scene/shown_list.rs").read_text()
+    (work / "sleep_flag.rs").write_text(definition(shown, "pub(in crate::app) unsafe fn for_sleep("))
     listing = list_source()
     (work / "list.rs").write_text(
         between(listing, "pub(in crate::app) type Use", "    fn freeink_x3_abandon_band") + "}\n")

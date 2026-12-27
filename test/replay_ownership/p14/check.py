@@ -39,6 +39,12 @@ def run(library, work, fault=None):
     text = replace_once(text, "align_of::<Command>()", "align_of::<u64>()")
     if fault:
         text = replace_once(text, *fault)
+    # Use the actual post-paint writes, including the fitted-title mask.
+    app = BANDS.parent.parent
+    fit = next(line for line in (app / "home_text.rs").read_text().splitlines() if "|= 1 << book;" in line)
+    home = (app / "home.rs").read_text()
+    save = home.split("let clear = &mut frame.commands[0];", 1)[1].split("}", 1)[0]
+    (work / "save.rs").write_text(f"{{ for book in 0..books {{ {fit} }} let cut = key; {save} }}")
     (work / "bands.rs").write_text(text)
     rustc = ["rustc", "--edition=2021", "-Awarnings", "-Copt-level=0"]
     (work / "probe.rs").write_text((HERE / "probe.rs").read_text().replace("/bands.rs", str(work / "bands.rs")))

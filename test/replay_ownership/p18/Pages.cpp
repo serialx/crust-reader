@@ -73,6 +73,7 @@ extern "C" void xp_native_source_forget(const void* owner) {
 }
 
 extern "C" {
+uint32_t test_releases();
 void xp_epub_sleep_begin();
 void xp_epub_sleep_end();
 ReaderPageRegistry* test_registry();
@@ -222,6 +223,49 @@ void shared() {
   book.close();
 }
 
+void mono() {
+  // Fail every reservation in order, then fail the paint, then read twice.
+  for (int n = 0; n <= 11; ++n) {
+    Open open;
+    DetachedRows rows;
+    rows.forSleep = true;
+    xp_epub_sleep_begin();
+    if (n == 10) open.reader.page = 0;
+    sizes.clear();
+    logging = true;
+    limit = n < 10 ? n : -1;
+    const bool ok = detach(open.reader, rows, true);
+    limit = -1;
+    logging = false;
+    xp_epub_sleep_end();
+    open.close();
+    assert(ok == (n == 11));
+    if (!ok) {
+      assert(!rows && !live);
+      continue;
+    }
+    assert(sizes.size() == 10);
+    for (int i = 1; i <= 6; ++i) assert(sizes[i] == 7920);
+    assert(sizes[7] == 4752);
+    assert(live == 9);
+    limit = 0;
+    for (int pass = 0; pass < 2; ++pass) {
+      assert(rows.prepare());
+      for (int y = 0; y < 528; y += 80) {
+        const int count = y == 480 ? 48 : 80;
+        expect(rows.band(y, count), 7, y, count);
+      }
+      expect(rows.band(12, 32), 7, 12, 32);
+      assert(!rows.band(527, 2));
+      assert(rows.releasePixels());
+    }
+    assert(!open.reader.reopens && live == 1);
+    rows.reset();
+    limit = -1;
+    assert(!live);
+  }
+}
+
 void repeated() {
   Open open;
   auto& reader = open.reader;
@@ -310,6 +354,7 @@ void failures() {
 void lostPartial() {
   Open open;
   open.reader.lost = true;
+  const auto before = test_releases();
   int calls = 0;
   auto use = [](void* p, PresentationRows& rows) {
     std::vector<uint8_t> strip(80 * 99);
@@ -320,6 +365,12 @@ void lostPartial() {
   assert(xp_epub_page_replay(&open.reader, use, &calls, nullptr, false) && calls == 1);
   DetachedRows rows;
   assert(detach(open.reader, rows, true) && rows.prepare() && rows.band(0, 80)[80 * 99 - 1] == 255);
+  assert(test_releases() == before);
+  rows.reset();
+  xp_epub_sleep_begin();
+  assert(detach(open.reader, rows, true) && rows.prepare() && rows.band(0, 80)[80 * 99 - 1] == 255);
+  assert(test_releases() == before + 1);
+  xp_epub_sleep_end();
   // The direct toolbar refuses this page because nothing is shown.
   assert(!test_shown(open.reader));
   open.close();
@@ -330,11 +381,13 @@ void sleep() {
   auto& reader = open.reader;
   DetachedRows rows;
   registry().sleeping = true;
+  const auto before = test_releases();
   assert(detach(reader, rows, false));
   auto* page = registry().sleep;
   assert(page && page->references == 2 && test_shown(reader) == page);
   rows.reset();
   assert(page->references == 1 && detach(reader, rows, true) && reader.freezes == 1 && registry().sleep == page);
+  assert(test_releases() == before);  // Neither a single pass nor a shared page evicts the cache.
   // Publishing a page keeps the page held for sleep, as before.
   test_publish(reader);
   assert(test_borrow(&reader) == page);
@@ -450,9 +503,9 @@ void race() {
 
 int main() {
   for (auto test : {lifetime, visit, once, shared, repeated, fingerprints, failures, lostPartial, sleep, sharedImages,
-                    toolbarNode, race}) {
+                    toolbarNode, mono, race}) {
     test();
     assert(!live && !ReaderPageRegistry::current());
   }
-  puts("EPUB page replay: 12 groups passed");
+  puts("EPUB page replay: 13 groups passed");
 }

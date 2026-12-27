@@ -449,9 +449,19 @@ struct SleepEntry {
 };
 static_assert(sizeof(SleepEntry) <= sizeof(uintptr_t) && alignof(SleepEntry) <= alignof(uintptr_t));
 
+#ifdef ENABLE_SERIAL_CONTROL
+static void logSleepHeap(const char* phase) {
+  const auto heap = HalMemory::getInternalHeap();
+  LOG_INF("SLPD", "%s free=%zu largest=%zu low=%zu", phase, heap.freeBytes, heap.largestBlockBytes, heap.minFreeBytes);
+}
+#endif
+
 bool enterDeepSleep(bool fromTimeout, uintptr_t* storage, uint8_t phase) {
   switch (static_cast<SleepPhase>(phase)) {
     case SleepPhase::Begin: {
+#ifdef ENABLE_SERIAL_CONTROL
+      if (SerialControl::sleepRestartArmed()) logSleepHeap("begin");
+#endif
       auto& entry = *::new (storage) SleepEntry;
       APP_STATE.lastSleepFromReader = activityManager.isReaderActivity();
 
@@ -526,6 +536,14 @@ bool enterDeepSleep(bool fromTimeout, uintptr_t* storage, uint8_t phase) {
   halTiltSensor.deepSleep();
   display.deepSleep();
   Storage.prepareForDeepSleep();
+#ifdef ENABLE_SERIAL_CONTROL
+  if (SerialControl::sleepRestartArmed()) {
+    logSleepHeap("end");
+    LOG_INF("SLPD", "restarting");
+    drainLogs();
+    esp_restart();
+  }
+#endif
   LOG_DBG("MAIN", "Entering deep sleep");
   drainLogs();
 
@@ -905,7 +923,14 @@ void setup() {
     WiFi.onEvent(applyTxCap, ARDUINO_EVENT_WIFI_AP_START);
   }
 
-  const auto wakeupReason = gpio.getWakeupReason();
+  auto wakeupReason = gpio.getWakeupReason();
+#ifdef ENABLE_SERIAL_CONTROL
+  // Bypass both rejected-wake sleep branches on the diagnostic restart.
+  if (SerialControl::consumeSleepRestart()) {
+    wakeupReason = HalGPIO::WakeupReason::Other;
+    LOG_INF("SLPD", "restart complete");
+  }
+#endif
   // Sample the wake hold now — a click wake is released within milliseconds of
   // boot — but defer the sleep-or-boot decision until SETTINGS is loaded below:
   // click-to-wake is a setting, and an X4 battery power-off cuts all power, so

@@ -397,6 +397,9 @@ impl Bands for Display {
     fn blank(&mut self) {
         self.events.push_str("blank ");
     }
+    fn has_background(&self) -> bool {
+        self.fail != "missing"
+    }
     fn prepare_background(&mut self) -> Paint {
         self.record("prepare")
     }
@@ -712,7 +715,8 @@ fn png_planes_match_direct_decoder_and_progress() {
             let png = unsafe { Png::probe(screen, &io.services()) }.unwrap();
             io.events.clear();
             let mut frame = Frame::overlay(screen).unwrap();
-            unsafe { png.decode(&io.services(), &mut frame, &mut Heap::default()) }.unwrap();
+            let dest = Destination::Dense(&mut frame);
+            unsafe { png.decode(&io.services(), dest, &mut Heap::default()) }.unwrap();
             let reads = std::mem::take(&mut io.events);
             if bytes.len() == LARGE.len() {
                 assert!(reads.contains(&(u32::MAX, 0)));
@@ -733,7 +737,7 @@ fn png_planes_match_direct_decoder_and_progress() {
             assert!(unsafe {
                 png.decode(
                     &io.services(),
-                    &mut frame,
+                    Destination::Dense(&mut frame),
                     &mut Heap {
                         fail: 1,
                         ..Heap::default()
@@ -743,9 +747,8 @@ fn png_planes_match_direct_decoder_and_progress() {
             .is_err());
             io.bytes = &bytes[..bytes.len() / 2];
             let mut frame = Frame::overlay(screen).unwrap();
-            assert!(
-                unsafe { png.decode(&io.services(), &mut frame, &mut Heap::default()) }.is_err()
-            );
+            let dest = Destination::Dense(&mut frame);
+            assert!(unsafe { png.decode(&io.services(), dest, &mut Heap::default()) }.is_err());
         }
     }
 }
@@ -993,6 +996,13 @@ fn refused_overlays_name_the_reason() {
         (result, out.events)
     };
     let shown = "pass1 install direct lsb pass2 msb gray drop ";
+    let mut missing = Why::default();
+    assert_eq!(
+        run(&mut missing, "missing", false),
+        (Err(Refused), String::new())
+    );
+    assert_eq!(missing.why, Reason::Page);
+    assert!(missing.heap.sizes.is_empty());
     let mut plenty = Why::default();
     assert_eq!(
         run(&mut plenty, "", false),
@@ -1413,7 +1423,10 @@ fn selected_art_on_page_and_cover() {
             let mut out = Display::default();
             let mono = page && matches!(art, Overlay::Regular { gray: false });
             let paint = |frame: &mut Frame, heap: &mut Heap| match &art {
-                Overlay::Png(png) => unsafe { png.decode(&io.services(), frame, heap) },
+                Overlay::Png(png) => {
+                    let dest = Destination::Dense(frame);
+                    unsafe { png.decode(&io.services(), dest, heap) }
+                }
                 Overlay::Alpha => {
                     let mut file = File {
                         bytes: bgra(16, 6, 1),

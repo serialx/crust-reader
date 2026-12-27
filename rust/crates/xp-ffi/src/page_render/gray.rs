@@ -748,6 +748,7 @@ pub(crate) struct OwnedGlyphs {
 }
 #[cfg(all(feature = "display-uc8253", not(feature = "reader-strips")))]
 impl OwnedGlyphs {
+    /// With borrow set, paint and drop the result under the same font lease.
     pub(crate) unsafe fn prepare(
         resources: &'static abi::Resources,
         arena: &[u8],
@@ -756,6 +757,7 @@ impl OwnedGlyphs {
         top: i32,
         owner: *const Owner,
         images: usize,
+        borrow: bool,
     ) -> Option<Self> {
         let mut layout = GrayPlan::new(resources)?;
         layout.index_mut().records = if images == 0 {
@@ -764,7 +766,7 @@ impl OwnedGlyphs {
             Records::Mixed
         };
         prepare(&mut layout, arena, font, left, top);
-        Self::detach(resources, layout, owner, images)
+        Self::detach(resources, layout, owner, images, borrow)
     }
     // Copy the recorded glyphs. Keep these values out of the recording's frames.
     #[inline(never)]
@@ -773,6 +775,7 @@ impl OwnedGlyphs {
         layout: GrayPlan,
         owner: *const Owner,
         images: usize,
+        borrow: bool,
     ) -> Option<Self> {
         if !layout.current(owner)
             || !layout.capacity_exceeded()
@@ -784,6 +787,13 @@ impl OwnedGlyphs {
                     != images
         {
             return None;
+        }
+        // The sleep raster consumes the plan before its caller releases the font lease.
+        if borrow {
+            return Some(Self {
+                layout,
+                _bytes: None,
+            });
         }
         let byte_count = |b: Bitmap| {
             if matches!(b.kind, PaintKind::Fill | PaintKind::Shade) {

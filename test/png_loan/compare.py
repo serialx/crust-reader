@@ -24,8 +24,8 @@ sys.path.insert(0, str(HERE.parent / 'ui_screens'))
 import fixtures
 
 # C3 layout. The two states include their tables. The host has wider pointers.
-STATE = {'fast': 8328, 'small': 1076}
-HOST = {'fast': 8336, 'small': 1088} if sys.maxsize > 2**32 else STATE
+STATE = {'fast': 3720, 'small': 1076}
+HOST = {'fast': 3728, 'small': 1088} if sys.maxsize > 2**32 else STATE
 STEP = 'crate::STEPS.fetch_add(1, ::core::sync::atomic::Ordering::Relaxed);'
 
 
@@ -36,7 +36,7 @@ def replace(path, old, new):
     path.write_text(text.replace(old, new))
 
 
-def build(tmp):
+def host_rustc():
     env = dict(os.environ, RUSTC_BOOTSTRAP='1')
     cargo = subprocess.check_output(
         ['cargo', 'build', '--locked', '--offline', '-p', 'xp-ui', '--message-format=json'],
@@ -45,6 +45,11 @@ def build(tmp):
             for entry in map(json.loads, cargo.splitlines()) if entry['reason'] == 'compiler-artifact'
             for f in entry['filenames'] if f.endswith('.rlib')}
     rustc = ['rustc', '--edition=2021', '-O', '-L', f'dependency={libs["adler2"].parent}']
+    return rustc, libs, env
+
+
+def build(tmp):
+    rustc, libs, env = host_rustc()
     subprocess.run(rustc + ['--cfg', 'feature="display-uc8253"', '--extern', f'xp_ui={libs["xp_ui"]}',
                             '--extern', f'xp_core={libs["xp_core"]}', HERE / 'retry.rs', '-o', tmp / 'retry'],
                    cwd=RUST, env=env, check=True)

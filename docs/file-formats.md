@@ -1,6 +1,6 @@
 # File Formats
 
-These formats describe the SD-card cache files under
+The book formats below describe the SD-card cache files under
 `/.crosspoint/epub_<hash>_<size>_<mtime>/`.
 All POD fields are written in the ESP32 little-endian representation used by
 `Serialization.h`; strings are length-prefixed UTF-8.
@@ -920,3 +920,41 @@ Book moves rename the store and its `.deleted` journal (plus recovery sidecars)
 together. The stored source path is informational and is refreshed on the next
 save; the current file path selects the store. Local book deletion cleans up all
 of these sidecars but preserves the independent `My Clippings.txt` export.
+
+## Transparent PNG overlays on the X3
+
+Crust writes one derived file per selected path in Transparent mode (7).
+The name is `/.crosspoint/sleep_<hash>.ovl`, with the decimal native path
+hash. This file contains the picture alone. It never contains a book page.
+CrossPoint 2.1.0 ignores it.
+
+### Overlay version 1
+
+All integers are little-endian. The 32-byte header is followed by 156,816
+bytes in panel order and a four-byte CRC-32 of the header and payload.
+
+| Offset | Bytes | Meaning |
+| --- | ---: | --- |
+| 0 | 4 | ASCII `OVLF` |
+| 4 | 2 | Version 1 |
+| 6, 8 | 2 each | Physical width 792 and height 528 |
+| 10, 11 | 1 each | Orientation (0–3) and crop flag (0 or 1) |
+| 12 | 8 | Native path hash |
+| 20, 24 | 4 each | Source length in bytes and FAT modification time |
+| 28 | 4 | CRC-32 over the length, type and stored CRC of each PNG chunk, in file order through IEND, using the original big-endian bytes |
+
+For each row, 99 triples of bytes give the coverage mask, low bits and
+high bits for eight pixels, most significant bit first. Where coverage
+is zero the page shows through. Each covered pixel has a two-bit level.
+The X3 reads the file once per plane and checks its full CRC before
+sending that plane. The source fingerprint skips the chunk bodies. It
+can miss damage that leaves their stored CRCs intact.
+
+A different path selects another file. A missing copy, a wrong length or
+a header mismatch starts conversion on the next sleep that selects the
+picture. Crust writes a temporary file with `.tmp` appended, closes it,
+removes the old copy if present and renames the temporary file. A read
+or checksum failure during composition discards the copy and shows the
+default screen. There is no automatic removal of copies for old paths.
+You can remove the affected `.ovl` file to rebuild it. Keep the rest of
+`/.crosspoint/`, including your settings and reading progress.

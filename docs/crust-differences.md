@@ -665,10 +665,49 @@ In the emulator the 528 × 792 picture matched CrossPoint 2.1.0 pixel
 for pixel. Before NEXT, the same test showed a black screen with the
 Crust Reader logo and “SLEEPING”.
 
-If the PNG decoder runs out of memory, Crust tries to make room by
-compressing the copy of the page. A busy page or a detailed picture
-over it may still take too much space. In that case Crust shows the
-default sleep screen even when CrossPoint 2.1.0 can show the picture.
+On the X3, **Transparent** now converts each selected PNG into a
+[copy in panel order](file-formats.md#transparent-png-overlays-on-the-x3).
+The copy takes 156,852 bytes on the SD card at
+`/.crosspoint/sleep_<path hash>.ovl`. CrossPoint 2.1.0 ignores it.
+Crust leaves your PNG alone. It replaces the copy when the picture's
+length, time or PNG chunk fingerprint changes, or when the panel or
+display settings in the file header no longer match. Moving a picture
+creates a new copy at the next use. You can delete old copies yourself.
+
+The first sleep takes longer. With a 528 × 792 PNG on Home, the X3
+emulator took 4.8 seconds from Power to the last panel command on first
+use and 2.0 seconds on the next sleep. If memory is tight, Crust can
+read the PNG in more passes. If it must release the page to finish the
+copy, you see the default sleep screen once. The copy is ready for the
+next sleep. A full or read-only card can prevent a new copy from being
+saved. In that case Crust shows the default screen and logs the reason.
+
+On the Korean test page with an SD card font, the picture and the page
+now match CrossPoint in the emulator. Crust can still run out of memory
+while keeping the page itself, as on a test page with many distinct
+characters. This change does not apply to the X4, BMP overlays or
+**Cover + Transparent**.
+
+Since NEXT, the X3 keeps a black-and-white copy of the open EPUB page
+for Transparent sleep. It needs 52,272 bytes for the pixels, regardless
+of how many different characters the page contains. If there is too
+little memory to make the copy, the default sleep screen appears.
+
+In an earlier test build, when Crust could not keep the page, you could
+see the picture over a white background. Since NEXT, Crust shows the
+default sleep screen instead and records that the page was unavailable.
+
+This also affects a small BMP over the Library with an SD card font.
+CrossPoint 2.1.0 shows the Library behind the picture. In all eight X3
+tests below, Crust used to show white around the picture and now shows
+the default sleep screen.
+
+| Theme | Light mode | Dark mode |
+|---|---|---|
+| Classic | `x3-o0-d0-draw-sd-library-sleep-t0` | `x3-o0-d1-draw-sd-library-sleep-t0` |
+| Lyra | `x3-o0-d0-draw-sd-library-sleep` | `x3-o0-d1-draw-sd-library-sleep` |
+| Three Covers | `x3-o0-d0-draw-sd-library-sleep-t2` | `x3-o0-d1-draw-sd-library-sleep-t2` |
+| RoundedRaff | `x3-o0-d0-draw-sd-library-sleep-t3` | `x3-o0-d1-draw-sd-library-sleep-t3` |
 
 ## Known gaps
 
@@ -683,6 +722,10 @@ default sleep screen even when CrossPoint 2.1.0 can show the picture.
   the next explicit save. Saving before a successful reload cleared the
   user name, password, server address and custom headers.
 
+- In an earlier test build, an illustration on a dark EPUB page could
+  appear with black and white reversed under a Transparent sleep picture
+  in landscape mode. Since NEXT, the X3 keeps the illustration as it
+  appeared on the page, as in CrossPoint 2.1.0.
 - The image viewer could not open PNG and JPEG files in 2.1.0-crust.1 and
   2.1.0-crust.2. It showed "Cannot open file" for PNG and JPEG files while
   BMP files opened. This is fixed in 2.1.0-crust.3.

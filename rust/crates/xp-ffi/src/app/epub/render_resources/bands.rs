@@ -833,6 +833,52 @@ impl<P: physical::Physical, C: Context> Renderer for BandTurn<'_, '_, P, C> {
     }
 }
 
+/// A mono sleep picture is already in panel order. No font or file survives the capture.
+pub(in crate::app::epub) struct Mono([Option<Allocation>; 7]);
+
+impl Mono {
+    // Reserve before the status mask and glyph plan split the available regions.
+    #[inline(never)]
+    pub(in crate::app::epub) fn reserve(
+        resources: &'static abi::Resources,
+    ) -> Option<alloc::boxed::Box<Self>> {
+        let mut bitmap = crate::css::boxed(Self([const { None }; 7]))?;
+        for (i, slot) in bitmap.0.iter_mut().enumerate() {
+            let count = ROWS.min(528 - i * ROWS);
+            *slot = Some(Allocation::allocate(
+                resources,
+                abi::MEMORY_DEFAULT,
+                count * 99,
+            )?);
+        }
+        Some(bitmap)
+    }
+
+    #[inline(never)]
+    pub(in crate::app::epub) fn raster(
+        &mut self,
+        mut paint: impl FnMut(*mut u8, u16, u16) -> bool,
+    ) -> bool {
+        self.0.iter_mut().enumerate().all(|(i, slot)| {
+            slot.as_mut().is_some_and(|block| {
+                paint(block.as_ptr(), (i * ROWS) as u16, (block.len() / 99) as u16)
+            })
+        })
+    }
+
+    pub(in crate::app::epub) fn band(&self, first: i32, count: i32) -> *const u8 {
+        let y = first as usize;
+        let offset = y % ROWS;
+        let Some(Some(block)) = self.0.get(y / ROWS) else {
+            return ptr::null();
+        };
+        if count <= 0 || count > ROWS as i32 || (offset + count as usize) * 99 > block.len() {
+            return ptr::null();
+        }
+        block.as_ptr().wrapping_add(offset * 99)
+    }
+}
+
 pub(in crate::app::epub) struct FrozenPage {
     pub(in crate::app::epub) references: core::sync::atomic::AtomicU32,
     layout: u32,
@@ -882,6 +928,7 @@ impl FrozenPage {
         receipt: &super::super::PageReceipt,
         sample: &crate::app::epub::render::BandStatus,
         overlay: bool,
+        mono: Option<&mut Mono>,
     ) -> Option<alloc::boxed::Box<Self>> {
         if !FrozenBands::drawable(receipt) {
             return None;
@@ -890,7 +937,7 @@ impl FrozenPage {
         if !FrozenBands::load_images(bytes, receipt, overlay, &mut images) {
             return None;
         }
-        Self::prepare_body(resources, bytes, receipt, sample, &mut images)
+        Self::prepare_body(resources, bytes, receipt, sample, &mut images, mono)
     }
 
     #[inline(never)]
@@ -900,6 +947,7 @@ impl FrozenPage {
         receipt: &super::super::PageReceipt,
         sample: &crate::app::epub::render::BandStatus,
         images: &mut alloc::vec::Vec<ResidentImage>,
+        mono: Option<&mut Mono>,
     ) -> Option<alloc::boxed::Box<Self>> {
         // Each result is built in its own slot. A moved copy would lie under the page scan.
         let mut status = Status::new(resources, receipt.status_top.try_into().ok()?, usize::MAX);
@@ -920,6 +968,7 @@ impl FrozenPage {
                 receipt.top.into(),
                 fonts,
                 images.len(),
+                mono.is_some(),
             )
         } else {
             None
@@ -929,8 +978,18 @@ impl FrozenPage {
         {
             return None;
         }
-        drop(lease);
-        Self::seal(receipt, sample, &mut body, images, &mut status)
+        let Some(bitmap) = mono else {
+            drop(lease);
+            return Self::seal(receipt, sample, &mut body, images, &mut status);
+        };
+        // Paint and discard the borrowed glyphs under the same lease. The
+        // caller drops the remaining page resources before publishing the bitmap.
+        let mut page = Self::seal(receipt, sample, &mut body, images, &mut status)?;
+        if !bitmap.raster(|buffer, first, rows| page.paint(buffer, first, rows)) {
+            return None;
+        }
+        page.pixels.body = None;
+        Some(page)
     }
 
     #[inline(never)]

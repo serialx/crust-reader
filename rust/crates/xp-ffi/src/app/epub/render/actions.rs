@@ -743,6 +743,7 @@ unsafe fn detach(source: &Source, out: Raw, repeat: bool) -> bool {
         return false;
     };
     item.page.allow_changed_source = allows_changed_source(out);
+    item.page.for_sleep = crate::app::scene::shown_list::for_sleep(out);
     let page = ptr::from_mut(&mut item.page).cast();
     if !(source.page)(source.owner, None, ptr::null_mut(), page, repeat) || !item.prepare() {
         return false;

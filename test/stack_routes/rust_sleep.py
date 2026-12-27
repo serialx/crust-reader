@@ -61,8 +61,33 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
     file(alpha[0], "file_read")
     paper, = [n for n in f if n.startswith("xp_ffi::app::sleep_art::artwork::wallpaper::<")]
     layer, = [n for n in f if n.endswith(">>::layer") and "sleep_device" in n]
-    file(paper, "file_size")
-    file(paper, "path_rename")
+    if any("bands::overlay::identify" in n for n in f):
+        # The shared identity leaf receives file_size in a0, then moves
+        # it into the jalr register. Verify the load in *every* caller.
+        identity = one("card::File as xp_ffi::app::sleep_art::artwork::Picture>::identity")
+        slot = fields["file_size"]
+        offset = 4 * slot["index"]
+        callers = [n for n in g if identity in g[n]]
+        assert paper in callers
+        for n in callers:
+            lines = body[n].splitlines()
+            sites = [i for i, line in enumerate(lines) if f"<{identity}>" in line]
+            assert sites and all(any(re.search(rf"\blw\s+a0,{offset}\(", line)
+                                     for line in lines[max(i-5, 0):i]) for i in sites), n
+        bind(identity, slot["function"], "XpEpubLeaves.file_size passed in a0")
+        filters[identity, slot["function"]] = lambda reg, lines: any(
+            re.search(rf"\bmv\s+{reg},a0$", line) for line in lines[-3:])
+        file(one("card::Card as xp_ffi::app::sleep_art::artwork::Storage>::rename"), "path_rename")
+        overlay = "xp_ffi::app::sleep_device::bands::overlay::"
+        file(one(overlay + "identify"), "native_path_hash")
+        for part in ("identify::{closure#0}", "compose"):
+            file(one(overlay + part), "file_seek")
+            file(one(overlay + part), "file_read")
+        file(one("bands::Artwork>::cached"), "file_read")
+        file(one("bands::Artwork>::convert"), "file_write")
+    else:
+        file(paper, "file_size")
+        file(paper, "path_rename")
     file(layer, "file_seek")
     file(layer, "file_read")
     remove = one("card::Card as xp_ffi::app::sleep_art::artwork::Storage>::remove")
@@ -138,7 +163,7 @@ def measure(work, f, g, body, indirect, phys, entry, binding, filters, ptr, repo
             return "cover drawn + overlay" if any(n.endswith(">>::overlay") for n in chain) else "cover"
         if any(n.endswith(">>::wallpaper") for n in chain):
             return "custom"
-        if any(n.endswith(">>::overlay") for n in chain):
+        if any(n.endswith(">>::overlay") or "bands::Artwork>::overlay" in n for n in chain):
             return "overlay"
         if any("book_owner::sleep::lookup" in n for n in chain):
             return "cover"

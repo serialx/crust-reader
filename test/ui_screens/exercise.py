@@ -1,4 +1,4 @@
-"""X3 pair fixtures for Updates, the web font handler and the offline event queue."""
+"""X3 pair fixtures for Updates, web fonts, queued events, reading and Home."""
 import http.client
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import json
@@ -18,6 +18,8 @@ ROTATE = 'exercise/x3-outbox-rotate'
 SHORT = 'exercise/x3-outbox-short'
 CANCEL = 'exercise/x3-firmware-cancel'
 REPLAY = 'exercise/x3-firmware-replay'
+XTC = 'exercise/x3-xtc-gray-full'
+PNG = 'exercise/x3-epub-png-cover'
 ACTIVITIES = {
     FONT: ['FontDownload', 'FontDownload'],
     OTA: ['OtaUpdate'],
@@ -26,6 +28,8 @@ ACTIVITIES = {
     SHORT: ['XtcReader'],
     CANCEL: ['Confirmation', 'Settings'],
     REPLAY: ['SdFirmwareUpdate', 'SdFirmwareUpdate'],
+    XTC: ['XtcReader', 'XtcReader'],
+    PNG: ['Home'],
 }
 CASES = tuple(ACTIVITIES)
 PREVIOUS = b'{"e":"previous"}\n'
@@ -38,7 +42,38 @@ ENDPOINTS = {
 }
 
 
+def png_book(root):
+    # The standard EPUB fixture declares a JPEG. Match the manifest to the PNG.
+    def rename(files):
+        files['test.png'] = files.pop('test.jpg')
+        files['book.opf'] = files['book.opf'].replace(b'test.jpg', b'test.png').replace(b'image/jpeg', b'image/png')
+
+    book = root / 'Oracle.epub'
+    cover = root / 'cover.png'
+    fixtures.cover_png(cover)
+    fixtures.epub(book, cover=cover.read_bytes())
+    fixtures.edit_epub(book, rename)
+    return book
+
+
 def prepare(case, root, port):
+    if case in (XTC, PNG):
+        if case == XTC:
+            assets = fixtures.prepare(root, 'xtc-gray-full')
+            steps = ['ready', OK, OK, 'wait-log:Rendered page 1/3', 'wait-quiet:2', 'shot:first', 'heap:first',
+                     'press:right', 'wait-log:Rendered page 2/3', 'wait-quiet:2', 'shot:next', 'heap:next']
+        else:
+            assets = [(png_book(root), '/')]
+            recent = dict(path='/Oracle.epub', title='Oracle', author='Public Test',
+                          coverBmpPath='/.crosspoint/missing_epub/thumb_[HEIGHT].bmp')
+            capture.save(root / 'recent.json', dict(books=[recent]))
+            assets.append((root / 'recent.json', '/.crosspoint'))
+            # Home converts the cover during boot. Check the full log in check().
+            steps = ['ready', 'wait-quiet:2', 'shot:cover', 'heap:cover']
+        capture.save(root / 'settings.json', dict(uiTheme=2 if case == PNG else 0))
+        capture.save(root / 'state.json', dict(showBootScreen=True))
+        assets.extend((root / name, '/.crosspoint') for name in ('settings.json', 'state.json'))
+        return assets, steps
     if case in (ROTATE, SHORT):
         import plugin_service
         assets, _ = plugin_service.fixture(root, 'offline', port)
@@ -124,7 +159,7 @@ def delete_font(port):
 
 def run(args, cmd, build, root, out, err, run_web):
     case, port = args.case, args.port
-    if case in (ROTATE, CANCEL, REPLAY):
+    if case in (ROTATE, CANCEL, REPLAY, XTC, PNG):
         subprocess.run(cmd, stdout=out, stderr=err, check=True)
         return
     if case == SHORT:
@@ -169,6 +204,10 @@ def run(args, cmd, build, root, out, err, run_web):
 def check(case, root, cli, shots, logs):
     if [shot[2] for shot in shots] != ACTIVITIES[case]:
         raise ValueError(f'Wrong activity sequence in {root}: {shots}')
+    if case == XTC and shots[0][1] == shots[1][1]:
+        raise ValueError('Expected two different grayscale pages')
+    if case == PNG and not any('Generated thumb BMP from PNG cover image, success: yes' in e['line'] for e in logs):
+        raise ValueError('Missing PNG cover conversion')
     if case == REPLAY:
         if shots[0][1] != shots[1][1] or not any('Screenshot saved' in line['line'] for line in logs):
             raise ValueError('Expected a saved screenshot and restoration of the error screen')

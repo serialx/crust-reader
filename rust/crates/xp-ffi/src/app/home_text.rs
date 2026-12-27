@@ -231,8 +231,8 @@ impl view::Texts for Texts<'_> {
         let text = self.lookup(handle).ok_or(Error::Invalid)?;
         let book = usize::from(book);
         let lines = &mut self.prepared.wrapped[book];
-        // The three covers use the same font and wrap rule. The clear command's
-        // unused alignment byte marks which prepared titles share that fit.
+        // The three covers share a wrap rule. Clear ignores radius, so it can
+        // hold all three title bits without invalidating the saved alignment.
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         if let Some(key) = self
             .fits
@@ -248,11 +248,11 @@ impl view::Texts for Texts<'_> {
                 key.text_start = width as u16;
                 key.style = u8::from(bold);
                 key.max_lines = max;
-                key.align = 0;
+                key.radius = 0;
                 key.text_len = 0;
                 key.resource = 0;
             }
-            if key.align & (1 << book) != 0 {
+            if key.radius & (1 << book) != 0 {
                 return measured_lines(self.services, lines, book, font, bold);
             }
         }
@@ -272,7 +272,7 @@ impl view::Texts for Texts<'_> {
         lines.truncate(count);
         #[cfg(all(feature = "display-uc8253", target_os = "none"))]
         if let Some(key) = self.fits.as_deref_mut() {
-            key.align |= 1 << book;
+            key.radius |= 1 << book;
         }
         measured_lines(self.services, lines, book, font, bold)
     }
@@ -292,7 +292,7 @@ impl view::Texts for Texts<'_> {
             .as_deref_mut()
             .filter(|_| matches!(handle, TextResource::Author(0)))
         {
-            if !bold && key.text_start == width as u16 && key.align & 1 != 0 {
+            if !bold && key.text_start == width as u16 && key.radius & 1 != 0 {
                 if font != 0 && key.resource == font as u32 {
                     return Ok(TextResource::ClippedAuthor);
                 }

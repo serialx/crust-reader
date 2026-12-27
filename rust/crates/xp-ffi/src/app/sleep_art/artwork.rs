@@ -161,7 +161,7 @@ fn wallpaper<C: Storage>(
     })
 }
 
-fn probe<C: Storage>(
+pub fn probe<C: Storage>(
     card: &C,
     screen: Screen,
     path: &CStr,
@@ -173,6 +173,18 @@ fn probe<C: Storage>(
     scratch.because(Reason::Unreadable);
     let mut file = card.open(path).ok_or(Refused)?;
     unsafe { Png::probe(screen, &card.png(&mut file)?) }
+}
+
+#[cfg(feature = "display-uc8253")]
+#[inline(never)]
+pub fn decode<C: Storage>(
+    card: &C,
+    mut file: C::File,
+    png: &Png,
+    dest: Destination<'_>,
+    s: &mut impl Scratch,
+) -> Paint {
+    unsafe { png.decode(&card.png(&mut file)?, dest, s) }
 }
 
 /// Try each overlay. A picture that is there but not shown leaves a message.
@@ -261,7 +273,7 @@ impl<C: Storage, S: Scratch, D: Bands> Artwork<'_, C, S, D> {
     }
 
     #[inline(never)]
-    fn layer(&mut self, path: &CStr, cover: Option<&(&CStr, Header)>, invert: bool) -> Paint {
+    pub fn layer(&mut self, path: &CStr, cover: Option<&(&CStr, Header)>, invert: bool) -> Paint {
         let card = self.card;
         let screen = self.screen;
         let background = match cover {
@@ -281,8 +293,13 @@ impl<C: Storage, S: Scratch, D: Bands> Artwork<'_, C, S, D> {
                 self.scratch,
                 self.out,
                 |frame, s| {
-                    let mut file = card.open(path).ok_or(Refused)?;
-                    unsafe { png.decode(&card.png(&mut file)?, frame, s) }
+                    decode(
+                        card,
+                        card.open(path).ok_or(Refused)?,
+                        &png,
+                        Destination::Dense(frame),
+                        s,
+                    )
                 },
             );
         }

@@ -492,7 +492,12 @@ impl Host for Fake<'_> {
         }
         Cover::Shown
     }
-    fn overlay(&self, background: Option<&mut Page>, invert: bool) -> bool {
+    fn overlay(
+        &self,
+        background: Option<&mut Page>,
+        invert: bool,
+        _: Option<&mut Standby>,
+    ) -> bool {
         assert_eq!(invert, self.inputs.inverted);
         if let Some(rows) = background.filter(|r| !matches!(r, Page::Empty)) {
             event("overlay-page");

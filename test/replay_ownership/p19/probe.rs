@@ -371,6 +371,11 @@ mod app {
         include!("popup.rs");
     }
     pub mod scene {
+        pub mod shown_list {
+            use core::ffi::c_void;
+            type Raw = *mut c_void;
+            include!("sleep_flag.rs");
+        }
         pub mod list {
             use core::ffi::c_void;
             type Raw = *mut c_void;

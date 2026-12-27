@@ -189,6 +189,7 @@ impl Rows {
                 recipe.y,
                 target.fonts,
                 images.len(),
+                false,
             )?)
         } else {
             None

@@ -1,80 +1,125 @@
 #!/usr/bin/env python3
-"""Paired nothrow-allocation fault traces for original and Rust-backed book facades."""
+"""Check ordered TXT and XTC results with one refused request at a time."""
 import argparse
+import gzip
+import hashlib
 import json
 import os
-import re
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(ROOT / 'test'))
 from rust_host import cxx_command, rust_link_flags
 
-p=argparse.ArgumentParser()
-p.add_argument('archive')
-p.add_argument('report')
-a=p.parse_args()
-root=Path(__file__).resolve().parents[2]
-archive=Path(a.archive).resolve()
-rows=[]
-with tempfile.TemporaryDirectory() as tmp:
-    tmp=Path(tmp)
-    logging=tmp/'logging';logging.mkdir()
-    (logging/'Logging.h').write_text('#pragma once\n#include <cstdio>\n'+''.join(
-        f'#define LOG_{level}(tag,fmt,...) std::fprintf(stderr,"{level} [%s] " fmt "\\n",tag __VA_OPT__(,) __VA_ARGS__)\n'
-        for level in ['DBG','INF','ERR']))
-    original=tmp/'base'
-    files=['lib/Txt/TxtToHtml.cpp','lib/Txt/TxtToHtml.h','lib/Xtc/Xtc.cpp','lib/Xtc/Xtc.h',
-           'lib/Xtc/Xtc/XtcParser.cpp','lib/Xtc/Xtc/XtcParser.h','lib/Xtc/Xtc/XtcTypes.h',
-           'lib/Utf8/Utf8.cpp']
-    for file in files:
-        path=original/file;path.parent.mkdir(parents=True,exist_ok=True)
-        path.write_bytes(subprocess.check_output(['git','show',f'0b70268b:{file}'],cwd=root))
-    (original/'lib/Memory').symlink_to(root/'lib/Memory',target_is_directory=True)
-    subprocess.run(['python3',str(root/'test/xtc_diff/generate.py'),str(tmp/'fixtures')],check=True,stdout=subprocess.DEVNULL)
-    for name in ['txt','xtc']:
-        exes=[]
-        for variant,source in [('base',original),('candidate',root)]:
-            exe=tmp/f'{name}-{variant}'
-            common=[*cxx_command(),'-std=c++20','-O2','-fno-assume-sane-operator-new','-I'+str(logging),'-I'+str(root/'rust/crates/xp-ffi/include')]
-            if name=='txt':
-                includes=[source/'lib/Txt',root/'lib/Memory',root/'lib/FsHelpers',root/'lib/Utf8',
-                          root/'test/fs_helpers/stubs',root/'test/chapter_html_slim_parser/stubs']
-                sources=[root/'test/txt_to_html/StreamOracle.cpp',source/'lib/Txt/TxtToHtml.cpp',
-                         source/'lib/Utf8/Utf8.cpp',root/'lib/FsHelpers/FsHelpers.cpp']
-            else:
-                includes=[root/'test/book_io/stubs',root/'test/xtc_diff/stubs',source/'lib/Xtc',root/'lib/GfxRenderer']
-                sources=[root/'test/book_io/XtcOracle.cpp',source/'lib/Xtc/Xtc.cpp',source/'lib/Xtc/Xtc/XtcParser.cpp',
-                         root/'lib/GfxRenderer/BitmapHelpers.cpp']
-            if name=='xtc' and variant=='candidate': sources.append(source/'lib/Xtc/Xtc/RustXtcParser.cpp')
-            command=common+['-I'+str(path) for path in includes]+[str(path) for path in sources]
-            # Use the archive's normal host stubs but keep both allocation paths instrumented.
-            command += ['-DXP_FFI_HOST_EXTERNAL_HEAP', '-DXP_FFI_HOST_EXTERNAL_ASSETS',
-                        str(root/'test/assets_oracle/Allocation.cpp'), *rust_link_flags(archive),
-                        '-o', str(exe)]
-            subprocess.run(command,check=True)
-            exes.append(exe)
-        header_sizes=[int(subprocess.check_output([exe,'--layout'])) for exe in exes] if name=='xtc' else [0,0]
-        header_delta=max(0,header_sizes[1]-header_sizes[0])
-        fixtures=[None] if name=='txt' else [tmp/'fixtures'/f'synthetic-{depth}-16-17-0.xtc' for depth in (1,2)]
-        if name=='xtc' and not fixtures: raise SystemExit('Missing XTC resource fixture')
-        for fixture in fixtures:
-            def run(exe,fail):
-                env=dict(os.environ,ASSET_RESOURCES='1')
-                if fail is not None: env['ASSET_FAIL_ALLOC']=str(fail)
-                return subprocess.run([str(exe)]+([str(fixture)] if fixture else []),env=env,capture_output=True,check=True)
-            baseline=run(exes[0],None)
-            attempts=int(baseline.stderr.split(b'ALLOC ')[-1].split()[0])
-            for fail in [None,*range(attempts)]:
-                before=baseline if fail is None else run(exes[0],fail)
-                after=run(exes[1],fail)
-                before_bytes=[int(n) for n in re.search(rb'peak=(\d+) largest=(\d+) retained=(\d+)',before.stderr).groups()]
-                after_bytes=[int(n) for n in re.search(rb'peak=(\d+) largest=(\d+) retained=(\d+)',after.stderr).groups()]
-                if before.stdout!=after.stdout or before.stderr.split(b'RESOURCE ')[0]!=after.stderr.split(b'RESOURCE ')[0] or after_bytes[2]!=0 or (after_bytes[0]>before_bytes[0]+header_delta or after_bytes[1]>max(before_bytes[1],header_sizes[1])):
-                    raise SystemExit(f'Allocation trace mismatch {name} {fixture} failure={fail}: {before.stderr!r} / {after.stderr!r}')
-                rows.append({'case':name,'fixture':fixture.name if fixture else None,'fail':fail,
-                             'host_parser_sizes':header_sizes,'host_parser_delta':header_delta,'coverage':'Only nothrow/Rust allocator resources instrumented; native STL allocations are not covered and C3 firmware proof is separate','base_resources':before.stderr.decode().split('RESOURCE ')[-1].strip(),'resources':after.stderr.decode().split('RESOURCE ')[-1].strip(),'log_bytes':len(after.stderr.split(b'RESOURCE ')[0]),'exact_output_bytes':len(after.stdout)})
-Path(a.report).write_text(json.dumps(rows,indent=2)+'\n')
-print(f'Paired allocation oracle: {len(rows)} runs, exact outputs, zero retained bytes; measured host parser-header delta allowed separately, C3 proof required')
+GOLDEN = HERE / 'allocation-golden.json.gz'
+REQUEST = re.compile(rb'^REQUEST (\d+) ([01])\n', re.MULTILINE)
+REPORT = re.compile(rb'RESOURCE peak=(\d+) largest=(\d+) retained=(\d+)\nALLOC (\d+) (\d+)\n$')
+
+
+def build(tmp, archive, name):
+    if name == 'txt':
+        includes = ['lib/Txt', 'lib/Memory', 'lib/FsHelpers', 'lib/Utf8',
+                    'test/fs_helpers/stubs', 'test/chapter_html_slim_parser/stubs']
+        sources = ['test/txt_to_html/StreamOracle.cpp', 'lib/Txt/TxtToHtml.cpp',
+                   'lib/Utf8/Utf8.cpp', 'lib/FsHelpers/FsHelpers.cpp']
+    else:
+        includes = ['test/book_io/stubs', 'test/xtc_diff/stubs', 'lib/Xtc', 'lib/GfxRenderer']
+        sources = ['test/book_io/XtcOracle.cpp', 'lib/Xtc/Xtc.cpp', 'lib/Xtc/Xtc/XtcParser.cpp',
+                   'lib/Xtc/Xtc/RustXtcParser.cpp', 'lib/GfxRenderer/BitmapHelpers.cpp']
+    exe = tmp / name
+    subprocess.run([
+        *cxx_command(), '-std=c++20', '-O2', '-fno-assume-sane-operator-new', '-I', tmp,
+        *['-I' + str(ROOT / path) for path in includes], *[ROOT / path for path in sources],
+        '-DXP_FFI_HOST_EXTERNAL_HEAP', '-DXP_FFI_HOST_EXTERNAL_ASSETS', '-DXP_BOOK_ALLOCATION_TRACE',
+        ROOT / 'test/assets_oracle/Allocation.cpp', *rust_link_flags(archive), '-o', exe
+    ], check=True)
+    return exe
+
+
+def observe(command, failure):
+    env = dict(os.environ, ASSET_RESOURCES='1')
+    env.pop('ASSET_FAIL_ALLOC', None)
+    if failure is not None:
+        env['ASSET_FAIL_ALLOC'] = str(failure)
+    run = subprocess.run(command, env=env, capture_output=True, check=True)
+    report = REPORT.search(run.stderr)
+    if not report:
+        raise SystemExit(f'Missing allocation report: {run.stderr[-200:]!r}')
+    peak, largest, retained, count, live = map(int, report.groups())
+    trace = run.stderr[:report.start()]
+    requests = REQUEST.findall(trace)
+    refused = [i for i, (_, denied) in enumerate(requests) if denied == b'1']
+    if retained or live or not count or count != len(requests):
+        raise SystemExit(f'Unbalanced or incomplete trace: {report.group()!r}')
+    if refused != ([] if failure is None else [failure]):
+        raise SystemExit(f'Expected refusal {failure}, saw {refused}')
+    logs = REQUEST.sub(b'', trace)
+    # Match booktest::displayPath for the host-dependent std::hash in diagnostics.
+    logs = re.sub(rb'/cache/xtc_\d+/', b'/cache/xtc_key/', logs)
+    # StreamOracle prints one result per input. XtcOracle prints one triple per image case.
+    outcomes = re.findall(rb'\n(?:result|load|cover|thumb) ([01])\b', run.stdout)
+    return dict(failure=failure, outcomes=b''.join(outcomes).decode(),
+                sizes=[int(size) for size, _ in requests],
+                peak=peak, largest=largest, retained=retained,
+                stdout=hashlib.sha256(run.stdout).hexdigest(), logs=hashlib.sha256(logs).hexdigest())
+
+
+def check_fixture(command, expected):
+    name = command[-1].name
+    rows = []
+
+    def check(failure):
+        actual = observe(command, failure)
+        if expected is not None:
+            if len(rows) >= len(expected):
+                raise SystemExit(f'{name}: unexpected refusal {failure}')
+            saved = expected[len(rows)]
+            if actual != saved:
+                fields = [k for k in actual if actual[k] != saved.get(k)]
+                raise SystemExit(f'{name} refusal={failure}: changed {fields}')
+        rows.append(actual)
+
+    check(None)
+    for index in range(len(rows[0]['sizes'])):
+        check(index)
+    if expected is not None and len(rows) != len(expected):
+        raise SystemExit(f'{name}: missing refusal cases')
+    print(f'{name}: ordinary run and {len(rows) - 1} individual refusals, zero retained bytes')
+    return rows
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('archive', type=Path)
+    parser.add_argument('--capture', action='store_true')
+    args = parser.parse_args()
+    expected = {} if args.capture else json.loads(gzip.decompress(GOLDEN.read_bytes()))
+    results = {}
+    with tempfile.TemporaryDirectory() as directory:
+        tmp = Path(directory)
+        (tmp / 'Logging.h').write_text('#pragma once\n#include <cstdio>\n' + ''.join(
+            f'#define LOG_{level}(tag,fmt,...) std::fprintf(stderr,"{level} [%s] " fmt "\\n",tag __VA_OPT__(,) __VA_ARGS__)\n'
+            for level in ['DBG', 'INF', 'ERR']))
+        subprocess.run([sys.executable, ROOT / 'test/xtc_diff/generate.py', tmp], check=True,
+                       stdout=subprocess.DEVNULL)
+        txt = build(tmp, args.archive, 'txt')
+        xtc = build(tmp, args.archive, 'xtc')
+        commands = [[txt]] + [[xtc, tmp / f'synthetic-{depth}-16-17-0.xtc'] for depth in (1, 2)]
+        for command in commands:
+            fixture = command[-1]
+            if not fixture.is_file():
+                raise SystemExit(f'Missing fixture {fixture}')
+            results[fixture.name] = check_fixture(command, None if args.capture else expected[fixture.name])
+    if args.capture:
+        GOLDEN.write_bytes(gzip.compress(json.dumps(results, indent=2).encode(), mtime=0))
+    elif results != expected:
+        raise SystemExit('Allocation fixture set changed')
+
+
+if __name__ == '__main__':
+    main()

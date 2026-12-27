@@ -510,24 +510,20 @@ def longest_direct(direct, size):
     return to
 
 
-def home_services(functions, work):
-    # abi.rs:608-649 and RustAppResources.cpp:212-214,283-291. Inspect the
-    # actual X3 table since bitmap info and close have identical arguments.
+def home_thumbnail(functions, work):
+    # abi.rs:619 and RustAppResources.cpp:227. Verify the thumbnail service
+    # at word six of the X3 table. Icons use direct plan calls.
     root = "rustAppResources(GfxRenderer&, MappedInputManager&)::"
     addresses = [int(line.split()[0], 16) for line in (work / "symbols.txt").read_text().splitlines()
                  if line.endswith(" " + root + "resources")]
     require(len(addresses) == 1, "Missing Home resources table")
     words = _elf_words((work / "firmware.elf").read_bytes(), addresses[0], 7)
     require(words, "Unreadable Home resources table")
-    result = {}
-    for field, index, signature, ordinal in (
-        ("thumbnail_path", 6, "XpAppText, long, unsigned char (*)(void*, XpAppText), void*", 1),
-    ):
-        target = root + f"{{lambda({signature})#{ordinal}}}::_FUN({signature})"
-        require(target in functions and int(functions[target]["address"], 16) == words[index],
-                f"Changed Home service {field}")
-        result[field] = target
-    return result
+    signature = "XpAppText, long, unsigned char (*)(void*, XpAppText), void*"
+    target = root + f"{{lambda({signature})#1}}::_FUN({signature})"
+    require(target in functions and int(functions[target]["address"], 16) == words[6],
+            "Changed Home service thumbnail_path")
+    return target
 
 
 def joined_bindings(functions, blocks, elf):
@@ -1049,16 +1045,16 @@ def qualify(out, prefix, native=False, in_memory=False, locations=None):
         stamp = record if composed else one("ListBandPresentation::stamp(")
         validate = viewer_page.COMPOSED + "valid" if composed else one("ListBandPresentation::recordList(", "::_FUN(void*, unsigned long, unsigned long)")
         # The live Home and its sleep copy record the same artwork.
-        services = home_services(functions, work)
+        thumbnail = home_thumbnail(functions, work)
         art, own_leaf = app + "home::bands::art::record", app + "scene::list::leaves::draw"
         require(any(c["name"] == "xp_ui_plan_image" for c in functions[art]["calls"]),
                 "Missing direct Home icon recording")
         for group in ("Home", list_frame.KIT):
             edge(group, one("<" + app + "home_thumbnail::Bitmap as ", "::rows"),
                  one(app + "home_thumbnail::record::<", "{closure#0}"), "home_thumbnail.rs:")
-            edge(group, app + "home_books::thumbnail", services["thumbnail_path"], "home_books.rs:438")
-            edge(group, services["thumbnail_path"], "<xp_ffi::app::resources::Text>::receive::sink",
-                 "RustAppResources.cpp:226")
+            edge(group, app + "home_books::thumbnail", thumbnail, "home_books.rs:438")
+            edge(group, thumbnail, "<xp_ffi::app::resources::Text>::receive::sink",
+                 "RustAppResources.cpp:229")
             edge(group, own_leaf, app + "home::bands::art::detached", "scene/list/leaves.rs:")
         bound = {pc for r in proof if r["caller"] == art for pc in r["pcs"]}
         require({pc for pc, _, _ in traces[art]} == bound, "Unbound Home art callback")

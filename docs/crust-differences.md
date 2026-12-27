@@ -474,8 +474,7 @@ For **Home, Files, Library and the keyboard**, the tests did not establish
 which was faster. We required the two time ranges to be separated by
 more than both 30 ms and 1% of the slower mean. We excluded
 [Transparent sleep](#transparent-sleep-with-wi-fi-on) because the screens
-differed. The measurements are recorded in `score54-handoff.md` and
-`score54/score.json`.
+differed.
 
 ### X3 and X4 image size, 2026-12-21
 

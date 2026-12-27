@@ -8,7 +8,7 @@
     "before": "86e8a0d3c638ee4030d954e3915b11d0cb04841cfca1bb44dbbacd719a4a4100",
     "crosspoint": "a8fbc09c5171ef03f83b73431789edf7473d190f7aca5e5365dc9ddedc60ed26",
     "sleep": "42845371bc8d48510bc54be1c1a0a78b0776966e93ddc857f247ad13ff17ccfa",
-    "difference": "No 47,249-byte block for the detached page glyphs. Default sleep screen."
+    "difference": "No 4,950-byte block for the status mask while capturing the page. Default sleep screen."
   },
   "gh": {
     "before": "7c1fc0d3204f0c5317f49a4d61f8d172cae0fcb97684503f360ac37f6efe2f00",
@@ -24,7 +24,8 @@
     "before": "085bc4685efdd7f92a1419443560905e39d9b9c9e8bef73166483610326d769f",
     "crosspoint": "7c652e19776d0f8181bce95e85c06c157a531fafc4aa790a5543a71977f72b8c",
     "sleep": "42845371bc8d48510bc54be1c1a0a78b0776966e93ddc857f247ad13ff17ccfa",
-    "difference": "No 29,619-byte block to rebuild the page after exit. Default sleep screen."
+    "refusal": "out of memory",
+    "difference": "No 32,768-byte window after copying the page to the dense frame. Default sleep screen."
   },
   "koThree": {
     "before": "0aec483344e18003192efd0d4783c2789ea4c51cbbf7318b40e00fe0829e471a",

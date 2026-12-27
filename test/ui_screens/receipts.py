@@ -191,7 +191,7 @@ def capture_one(args, name, root, identity, number):
             raise ValueError(f'{name}: boot transfer still open')
         if refreshes != expected_refreshes:
             raise ValueError(f'{name}: expected {expected_refreshes} boot refreshes, got {refreshes}')
-    heap = network_heap.read(case)
+    heap = network_heap.read(case, args.staged / 'firmware.elf')
     shots = {e['name']: capture.sha(case / 'run' / e['file']) for e in events if e.get('step') == 'shot'}
     if not heap.peaks or list(shots) != [mark[0] for mark in heap.marks]:
         raise ValueError(f'{name}: incomplete heap or picture record')

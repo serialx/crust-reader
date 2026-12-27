@@ -1,4 +1,6 @@
 """Host tests for the staged network heap readings and the network label."""
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import socket
@@ -179,6 +181,8 @@ class NetworkHeapTests(unittest.TestCase):
             self.assertTrue(any(g.startswith(prefix) for g in offline), prefix)
 
     def test_labels_cover_the_supplements(self):
+        self.assertTrue(heap.is_network('toast/x3-o0-d0-join-plugins-failed'))
+        self.assertFalse(heap.is_network('toast/x3-o0-d0-sleep-qr-failed'))
         cases = set().union(*select_cases.inventory().values())
         for name in cases:
             heap.is_network(name)
@@ -357,6 +361,203 @@ class PairTests(unittest.TestCase):
             return {}, reading(minimum=100000 if side == 'parent' else 90000, peak=None)
         _, verdict = guard_pair.compare_pairs('timeout/x3-o0-d0-up', take)
         self.assertEqual(verdict['action'], 'more')
+
+
+class AllocationEvidence(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.sites = {100: 'esf_buf_alloc_dynamic', 200: heap.PRINT, 300: heap.OPEN}
+        mock = patch.object(heap, 'allocation_sites', return_value=self.sites)
+        mock.start()
+        self.addCleanup(mock.stop)
+        self.count = 0
+
+    def capture(self, blocks=(), loss=0, mark='tls', console=''):
+        self.count += 1
+        run = self.root / str(self.count)
+        (run / 'heaps').mkdir(parents=True)
+        data = bytearray(b'HTRC\x02\0\0\0')
+        table, names = [], []
+        for i, (request, charge, site, pc) in enumerate([(1000 + loss, 1004 + loss, 'main', 1), *blocks]):
+            stack = (1, 2, 3, pc, 4, 300)
+            data.extend(struct.pack('<HHIIIQ6I', 1, len(stack), 0x100c + i * 10000, request, 0, i, *stack))
+            table.extend([i * 10000, charge, 2, request])
+            names.append(dict(fn=site))
+        free = 100000 - sum(table[1::4])
+        indexes = list(range(len(names)))
+        region = dict(start=0x1000, infoFree=free, blocks=table, sites=indexes, ev=indexes, corrupt=0)
+        snapshot = dict(traced=True, traceEvents=len(names), missing=0, heaps=[region], siteNames=names)
+        (run / 'trace.bin').write_bytes(data)
+        (run / 'console.jsonl').write_text(json.dumps(dict(line=console)))
+        file = f'heaps/{mark}.json'
+        (run / file).write_text(json.dumps(snapshot))
+        (run / 'run.jsonl').write_text(json.dumps(dict(step='heap', name=mark, file=file,
+                                                       free=free, min_free=70000, largest=50000)))
+        return run
+
+    def compare(self, old, new, network=True):
+        a, b = [heap.read(path, elf='test.elf') for path in (old, new)]
+        return heap.judge([a] * 6, [b] * 3, network) if network else heap.judge([a], [b], False)
+
+    def test_exactly_one_driver_and_nothing_else(self):
+        frame = (2312, 2436, 'esf_buf_alloc_dynamic+0xbf', 100)
+        old = self.capture()
+        new = self.capture([frame])
+        result = self.compare(old, new)
+        self.assertEqual(result['action'], 'accept')
+        self.assertEqual({(b['mark'], b['bytes']) for b in result['omitted']}, {('tls', 2436), ('boot 1', 2316)})
+        self.assertEqual(result['raw_rows'][0]['worse'], 2316)
+        self.assertEqual(self.compare(old, new, False)['action'], 'stop')
+        for blocks, loss in [([frame, frame], 0), ([(2312, 2436, 'other', 101)], 0),
+                             ([(2312, 2436, 'esf_buf_alloc_dynamic_default_handler', 101)], 0),
+                             ([frame], 260), ([(2312, 2436, frame[2], 101)], 0)]:
+            with self.subTest(blocks=blocks, loss=loss):
+                self.assertEqual(self.compare(old, self.capture(blocks, loss))['action'], 'stop')
+
+    def test_recompute_peak_instead_of_subtracting_from_the_highest_value(self):
+        run = self.capture([(2312, 2436, 'esf_buf_alloc_dynamic', 100)])
+        with (run / 'trace.bin').open('ab') as out:
+            out.write(trace((2, 0x100c + 10000, 0, 0), (1, 0x5000, 900, 0))[8:])
+        result = self.compare(self.capture(), run)
+        self.assertEqual(result['action'], 'stop')
+        self.assertEqual(result['rows'][0]['worse'], 904)
+
+    def test_only_a_complete_syncing_draw(self):
+        blocks = [(r, b, s, 1) for r, b, s in heap.DRAW]
+        old = self.capture(blocks, mark='syncing')
+        # Same peak, with the draw already freed at the parent mark.
+        empty = self.capture(mark='syncing')
+        (empty / 'trace.bin').write_bytes((old / 'trace.bin').read_bytes())
+        report = self.compare(empty, old)
+        self.assertEqual(report['action'], 'accept')
+        self.assertEqual(sum(b['bytes'] for b in report['omitted'] if b['reading'] == 1), 18736)
+        blocks[-1] = (*blocks[-1][:2], 'other', 1)
+        self.assertEqual(self.compare(empty, self.capture(blocks, mark='syncing'))['action'], 'stop')
+
+    def test_missing_or_inconsistent_evidence_cannot_clear_a_loss(self):
+        frame = (2312, 2436, heap.DRIVER, 100)
+        old, new = self.capture(), self.capture([frame])
+        # Without both ELFs, the boot peak stays raw even with matching mark snapshots.
+        verdict = heap.judge([heap.read(old)] * 6, [heap.read(new, 'test.elf')] * 3, True)
+        self.assertEqual(verdict['action'], 'stop')
+        self.assertEqual(verdict['rows'][0]['worse'], 2316)
+        for key, value in [('traceEvents', 1), ('missing', 1), ('traced', False)]:
+            other = self.capture([frame])
+            path = other / 'heaps/tls.json'
+            snapshot = json.loads(path.read_bytes())
+            snapshot[key] = value
+            path.write_text(json.dumps(snapshot))
+            self.assertEqual(self.compare(old, other)['action'], 'stop')
+        (old / 'heaps/tls.json').unlink()
+        result = self.compare(old, new)
+        self.assertEqual(result['action'], 'stop')
+        self.assertEqual(result['rows'][1]['worse'], 2436)
+
+    def test_bad_snapshot_and_unrelated_largest_block(self):
+        old = self.capture()
+        new = self.capture([(2312, 2436, heap.DRIVER, 100)])
+        path = new / 'run.jsonl'
+        path.write_text(json.dumps(dict(json.loads(path.read_bytes()), largest=49000)))
+        result = self.compare(old, new)
+        self.assertEqual(result['action'], 'stop')
+        self.assertEqual(result['rows'][-1]['worse'], 1000)
+        path = new / 'heaps/tls.json'
+        snapshot = json.loads(path.read_bytes())
+        region = snapshot['heaps'][0]
+        region['ev'][1] = 0
+        path.write_text(json.dumps(snapshot))
+        self.assertEqual(self.compare(old, new)['rows'][1]['worse'], 2436)
+        region['corrupt'] = 1
+        path.write_text(json.dumps(snapshot))
+        with self.assertRaisesRegex(ValueError, 'Corrupt heap'):
+            heap.read(new)
+
+    def test_old_frame_at_a_reused_address_is_not_excluded(self):
+        old = self.capture()
+        new = self.capture([(2312, 2436, heap.DRIVER, 100)])
+        with (new / 'trace.bin').open('ab') as out:
+            out.write(trace((2, 0x100c + 10000, 0, 0), (1, 0x100c + 10000, 2312, 0))[8:])
+        path = new / 'heaps/tls.json'
+        path.write_text(json.dumps(dict(json.loads(path.read_bytes()), traceEvents=4)))
+        result = self.compare(old, new)
+        self.assertEqual(result['omitted'], [])
+        self.assertEqual(result['action'], 'stop')
+
+    def test_heap_summary_never_invents_trace_evidence(self):
+        path = self.root / 'heap.json'
+        path.write_text(json.dumps(dict(marks=[['list', 1000, 500, 400]], peaks=[1200])))
+        self.assertEqual(heap.read(path), heap.Reading([['list', 1000, 500, 400]], [1200]))
+        path.write_text(json.dumps(dict(marks=[], peaks=[])))
+        with self.assertRaisesRegex(ValueError, 'Empty heap summary'):
+            heap.read(path)
+
+    def test_draw_at_another_mark_and_partial_draw_are_charged(self):
+        blocks = [(r, b, s, 1) for r, b, s in heap.DRAW]
+        for mark, live in [('tls', blocks), ('syncing', blocks[:-1])]:
+            old, new = self.capture(mark=mark), self.capture(live, mark=mark)
+            (old / 'trace.bin').write_bytes((new / 'trace.bin').read_bytes())
+            self.assertEqual(self.compare(old, new)['action'], 'stop')
+
+    def printed(self, time, pc=200, text='a' * 40, extra=()):
+        message = f'[{time}] [BMC] Failed to open file for reading: /' + text
+        size = len(message.encode()) + 2
+        return self.capture([(size, size + 16, heap.PRINT, pc), *extra], console=message)
+
+    def test_millis_digits_need_both_sites_and_matching_console_text(self):
+        old, new = self.printed(9999), self.printed(10000)
+        result = heap.requests(old, new, 'before', 'after')
+        self.assertFalse(result['new'])
+        sizes = [b['bytes'] for b in result['omitted']]
+        self.assertEqual(sizes[1], sizes[0] + 1)
+        for other in (self.printed(10000, 101), self.printed(10000, text='b' * 40)):
+            self.assertTrue(heap.requests(old, other, 'before', 'after')['new'])
+        # A size collision, a refused allocation and an ambiguous transcript must stay visible.
+        other = self.printed(10000, extra=[(sizes[1], 120, 'other', 1)])
+        self.assertEqual(heap.requests(old, other, 'before', 'after')['new'], [[1, sizes[1], 1]])
+        with (new / 'trace.bin').open('ab') as out:
+            out.write(trace((1, 0, 170, 0))[8:])
+        self.assertEqual(heap.requests(old, new, 'before', 'after')['new'], [[1, 170, 1]])
+        log = new / 'console.jsonl'
+        log.write_text((log.read_text() + '\n') * 2)
+        self.assertFalse(heap.requests(old, new, 'before', 'after')['omitted'])
+
+    def test_print_with_another_caller_or_a_different_file_is_charged(self):
+        old, new = self.printed(9999), self.printed(10000)
+        path = new / 'trace.bin'
+        path.write_bytes(path.read_bytes()[:-4] + struct.pack('<I', 301))
+        self.assertTrue(heap.requests(old, new, 'before', 'after')['new'])
+        old = self.printed(9999, text='.crosspoint/epub_123_456_1570484567/book.bin')
+        new = self.printed(10000, text='.crosspoint/epub_123_456_1570508030/book.bin')
+        other = self.printed(10000, text='.crosspoint/epub_124_456_1570508030/book.bin')
+        self.assertFalse(heap.requests(old, new, 'before', 'after')['new'])
+        self.assertTrue(heap.requests(old, other, 'before', 'after')['new'])
+
+    def test_command_options_and_findings(self):
+        def run(old, new, *flags):
+            args = ['network_heap.py', 'x3-o0-d0-general', '--parent', str(old), '--candidate', str(new), *flags]
+            with patch.object(sys, 'argv', args), redirect_stdout(StringIO()) as output, redirect_stderr(StringIO()):
+                try:
+                    status = heap.main()
+                except SystemExit as error:
+                    status = error.code
+            return status, output.getvalue()
+
+        old, new = self.printed(9999), self.printed(10000)
+        flags = ['--parent-elf', 'old.elf', '--candidate-elf', 'new.elf', '--requests']
+        for missing in (['--requests'], flags[:2], flags[2:4]):
+            self.assertEqual(run(old, new, *missing)[0], 2)
+        self.assertEqual(run(old, new, str(new), *flags)[0], 2)
+        status, report = run(old, new, *flags)
+        self.assertEqual(status, 0)
+        self.assertIn('millis=10000 log', report)
+        self.assertIn(heap.PRINT, report)
+        status, report = run(old, self.printed(10000, 101), *flags)
+        self.assertEqual(status, 1)
+        self.assertIn('New requests', report)
+        (new / 'console.jsonl').unlink()
+        self.assertEqual(run(old, new, *flags)[0], 2)
 
 
 if __name__ == '__main__':

@@ -41,7 +41,8 @@ struct Document {
   std::string text;
   HalFile file;
 };
-static_assert(sizeof(Document) <= sizeof(XpPluginMetadataStorage) && alignof(Document) <= 8);
+// Match plugin/document.rs. The host-only metadata adapter has its own larger slot.
+static_assert(sizeof(Document) <= 12 * sizeof(uintptr_t) && alignof(Document) <= 8);
 static_assert(sizeof(String) <= sizeof(XpPluginEventStorage) && alignof(String) <= 8);
 static_assert(sizeof(Outbox) <= sizeof(XpPluginAppendStorage) && alignof(Outbox) <= 8);
 }  // namespace

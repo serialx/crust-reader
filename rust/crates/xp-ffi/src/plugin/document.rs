@@ -6,7 +6,7 @@ use core::{
 };
 
 #[repr(C, align(8))]
-struct Native([MaybeUninit<usize>; 30]);
+struct Native([MaybeUninit<usize>; 12]);
 #[repr(transparent)]
 pub(crate) struct Slot(MaybeUninit<Native>);
 pub(crate) struct Document<'a>(&'a mut Native, Buffer);

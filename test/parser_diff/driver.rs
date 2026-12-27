@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): This host driver lends its file and buffers only for synchronous parser callbacks.
 //! One line per input. Encode payloads in full and use logical allocation IDs,
 //! never process addresses. This binary only lives in the archived host crate.
 //! "consumed" counts successful reads (including rereads after seeks), bytes

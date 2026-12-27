@@ -1,3 +1,4 @@
+// SAFETY(unsafe_code): The host sink owns the plane until finish or lends one packed row at a time.
 //! Host only. compare.py stages the shipping modules and inserts observations.
 #![allow(dead_code, unused_imports)]
 mod inflate;

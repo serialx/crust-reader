@@ -205,7 +205,7 @@ pub(super) unsafe fn record(
     slot: Rect,
     screen: Rect,
     clip: Rect,
-    orientation: u8,
+    (orientation, inverted): (u8, bool),
     save: impl FnOnce(Rect, &[u8]),
 ) -> bool {
     let info = bitmap.info();
@@ -247,6 +247,7 @@ pub(super) unsafe fn record(
         stride: (stride * 8) as i32,
         prefix: i32::from(prefix),
         orientation,
+        inverted,
     };
     let ok = bitmap.rows(decode.crop.y, i32::from(screen.h), &mut |y, packed| {
         decode.row(y, packed)
@@ -264,6 +265,7 @@ struct CoverRows<'a> {
     stride: i32,
     prefix: i32,
     orientation: u8,
+    inverted: bool,
 }
 
 #[cfg(feature = "display-uc8253")]
@@ -285,7 +287,10 @@ impl CoverRows<'_> {
         };
         let mut bit = start + d.prefix;
         for sx in d.crop.source_x..d.crop.source_x + d.crop.width {
-            if (row[sx / 4] >> (6 - 2 * (sx % 4))) & 3 != 3 {
+            // Home paints on white before the border and corner masks. Counter
+            // the panel inversion only inside the crop, never in byte padding.
+            let white = (row[sx / 4] >> (6 - 2 * (sx % 4))) & 3 == 3;
+            if white == d.inverted {
                 d.ink[bit as usize / 8] |= 0x80 >> (bit & 7);
             }
             bit += step;

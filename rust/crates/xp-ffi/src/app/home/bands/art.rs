@@ -18,6 +18,8 @@ use crate::{
 enum Kind {
     /// The text is the base path and the value is the height of the thumbnail.
     Cover,
+    /// A cover on a page whose monochrome bytes are inverted at transfer.
+    InvertedCover,
     /// The value is the icon.
     Icon,
     Mask,
@@ -69,7 +71,11 @@ pub(super) unsafe fn leaf(
             let base = frame.state.covers.get(usize::from(i))?.wire();
             custom(
                 frame,
-                Kind::Cover,
+                if frame.state.inverted {
+                    Kind::InvertedCover
+                } else {
+                    Kind::Cover
+                },
                 view::thumbnail_height(frame.state.layout),
                 base,
             )
@@ -109,13 +115,24 @@ pub(super) unsafe fn record(
     clip: Rect,
 ) -> bool {
     const COVER: u8 = Kind::Cover as u8;
+    const INVERTED_COVER: u8 = Kind::InvertedCover as u8;
     const ICON: u8 = Kind::Icon as u8;
     const MASK: u8 = Kind::Mask as u8;
     const PLACEHOLDER: u8 = Kind::Placeholder as u8;
     let [kind, orientation, ..] = art.words[0].to_le_bytes();
     let value = (art.words[0] >> 16) as i32;
     match kind {
-        COVER => return cover(live, art, value, plan, c, clip, orientation),
+        COVER | INVERTED_COVER => {
+            return cover(
+                live,
+                art,
+                value,
+                plan,
+                c,
+                clip,
+                (orientation, kind == INVERTED_COVER),
+            )
+        }
         MASK => return record_corners(plan, c.rect, clip, orientation),
         PLACEHOLDER => icons::placeholder_on(c.rect, ptr::from_mut(plan).cast()),
         ICON => {
@@ -151,7 +168,7 @@ unsafe fn cover(
     plan: &mut Plan,
     c: &Command,
     clip: Rect,
-    orientation: u8,
+    display: (u8, bool),
 ) -> bool {
     let Some(app) = crate::app::app() else {
         return false;
@@ -184,7 +201,7 @@ unsafe fn cover(
                 c.rect,
                 screen,
                 clip,
-                orientation,
+                display,
                 |native, bits| masks.save(index, c.rect, clip, native, bits),
             );
         }
@@ -198,15 +215,7 @@ unsafe fn cover(
     let Some(mut bitmap) = Bitmap::open(&path) else {
         return false;
     };
-    home_thumbnail::record(
-        plan,
-        &mut bitmap,
-        c.rect,
-        screen,
-        clip,
-        orientation,
-        |_, _| {},
-    )
+    home_thumbnail::record(plan, &mut bitmap, c.rect, screen, clip, display, |_, _| {})
 }
 
 unsafe fn ribbon(plan: &mut Plan, c: &Command, clip: Rect, orientation: u8) {

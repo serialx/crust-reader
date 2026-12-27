@@ -72,6 +72,12 @@ mod font_runtime {
     }
 }
 
+mod css {
+    pub fn boxed<T>(value: T) -> Option<Box<T>> {
+        unsafe { crate::app::stable_owner::allocate(|out: *mut T| out.write(value)) }
+    }
+}
+
 mod app {
     pub(crate) mod stable_owner;
     pub mod abi {
@@ -96,6 +102,11 @@ mod app {
         Some(&APP)
     }
     pub mod scene {
+        pub mod shown_list {
+            use core::ffi::c_void;
+            type Raw = *mut c_void;
+            include!("sleep_flag.rs");
+        }
         pub mod list {
             use core::ffi::c_void;
             type Raw = *mut c_void;
@@ -107,20 +118,23 @@ mod app {
         pub mod band_geometry {
             pub(in crate::app) struct BandGeometry {
                 pub(in crate::app) stride: usize,
+                pub(in crate::app) height: usize,
             }
             impl BandGeometry {
                 pub(in crate::app) fn current() -> Self {
-                    Self { stride: 99 }
+                    Self { stride: 99, height: 528 }
                 }
             }
         }
         // The two stand-ins have zero size. Reader in Pages.cpp keeps its layout.
+        #[derive(Clone, Copy)]
         pub struct FontOwner;
         impl FontOwner {
             pub fn get(&self) -> *const Self {
                 self
             }
         }
+        #[derive(Clone, Copy)]
         pub struct Resources {
             pub font_owner: FontOwner,
         }
@@ -137,17 +151,27 @@ mod app {
         }
         impl EpubSession {
             fn borrowed_resources(&self) {}
+            fn transparent_sleep(&self) -> bool {
+                true
+            }
             unsafe fn freeze_page(
                 &self,
                 _: &(),
                 lost: &mut bool,
+                mono: Option<&mut render::renderer::bands::Mono>,
             ) -> Option<Box<render::FrozenPage>> {
                 self.freezes.set(self.freezes.get() + 1);
                 *lost = self.lost.get();
                 if *lost || !self.readable.get() {
                     return None;
                 }
-                render::FrozenPage::new(self.page.get(), self.orientation.get())
+                let page = render::FrozenPage::new(self.page.get(), self.orientation.get())?;
+                if let Some(image) = mono {
+                    if !image.raster(|dst, y, n| page.paint(dst, y, n)) {
+                        return None;
+                    }
+                }
+                Some(page)
             }
         }
         pub(in crate::app) mod toolbar_bands {
@@ -164,7 +188,32 @@ mod app {
         pub mod render {
             use super::EpubSession;
             use core::sync::atomic::AtomicU32;
-            mod renderer {
+            pub mod renderer {
+                pub mod bands {
+                    extern crate alloc;
+                    use core::ptr;
+                    const ROWS: usize = 80;
+                    mod abi {
+                        pub use crate::app::epub::Resources;
+                        pub const MEMORY_DEFAULT: u8 = 0;
+                    }
+                    struct Allocation(Vec<u8>);
+                    impl Allocation {
+                        fn allocate(_: abi::Resources, _: u8, size: usize) -> Option<Self> {
+                            let mut bytes = Vec::new();
+                            bytes.try_reserve_exact(size).ok()?;
+                            bytes.resize(size, 0);
+                            Some(Self(bytes))
+                        }
+                        fn as_ptr(&self) -> *mut u8 {
+                            self.0.as_ptr().cast_mut()
+                        }
+                        fn len(&self) -> usize {
+                            self.0.len()
+                        }
+                    }
+                    include!("mono.rs");
+                }
                 pub use super::FrozenPage;
             }
             #[repr(C)]

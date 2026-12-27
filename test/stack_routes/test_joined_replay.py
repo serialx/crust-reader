@@ -191,16 +191,35 @@ class JoinedReplay(unittest.TestCase):
         for caller in (home + "load_covers", fill, "new-owner"):
             self.assertIsNone(owners.exclusion((caller, popup), "capture", target))
 
-    def test_home_icon_target_is_loaded_from_the_reviewed_table_word(self):
-        block = "10: 1234 lw a3,40(s8)\n12: 400c lw a1,0(s0)\n14: 2345 zext.b a0,s7\n18: 9682 jalr a3\n"
-        sites = [("18", [], [])]
-        self.assertEqual(replay.home_icon_site(block, sites), ["18"])
-        guessed = block.replace("40(s8)", "40(s8) # bf800050 <SYSTEM+0x5f740050>")
-        self.assertEqual(replay.home_icon_site(guessed, sites), ["18"])
-        for other in (guessed.replace("40(", "44("), block.replace("40(", "44("), block.replace("jalr a3", "jalr a2"),
-                      block.replace("zext.b a0", "zext.b a3"), block + block):
-            with self.assertRaisesRegex(ConfigError, "Home icon"):
-                replay.home_icon_site(other, sites)
+    def test_home_thumbnail_target_is_loaded_from_the_reviewed_table_word(self):
+        # Icons now call xp_ui_plan_image directly. The thumbnail callback
+        # still needs a target proven from the linked resources table.
+        root = "rustAppResources(GfxRenderer&, MappedInputManager&)::"
+        signature = "XpAppText, long, unsigned char (*)(void*, XpAppText), void*"
+        target = root + f"{{lambda({signature})#1}}::_FUN({signature})"
+        functions = {target: {"address": "42000010"}}
+        with tempfile.TemporaryDirectory() as tmp, patch.object(replay, "_elf_words") as words:
+            work = Path(tmp)
+            table = "3c000040 d " + root + "resources\n"
+            symbols = work / "symbols.txt"
+            symbols.write_text(table)
+            (work / "firmware.elf").write_bytes(b"image")
+            words.return_value = [0] * 6 + [0x42000010]
+            self.assertEqual(replay.home_thumbnail(functions, work), target)
+            words.assert_called_once_with(b"image", 0x3c000040, 7)
+            for other in ({}, {target: {"address": "42000014"}}):
+                with self.assertRaisesRegex(ConfigError, "thumbnail_path"):
+                    replay.home_thumbnail(other, work)
+            words.return_value = [0] * 5 + [0x42000010, 0]
+            with self.assertRaisesRegex(ConfigError, "thumbnail_path"):
+                replay.home_thumbnail(functions, work)
+            words.return_value = []
+            with self.assertRaisesRegex(ConfigError, "Unreadable"):
+                replay.home_thumbnail(functions, work)
+            for text in ("", table + table):
+                symbols.write_text(text)
+                with self.assertRaisesRegex(ConfigError, "Missing Home resources"):
+                    replay.home_thumbnail(functions, work)
 
     def test_reader_list_owners(self):
         target = owners.READER_LIST
@@ -296,10 +315,14 @@ class JoinedReplay(unittest.TestCase):
         triangle = "freeink::ui::GfxRendererTarget::triangle(freeink::ui::Point)"
         body = (f"10 <{loop}>:\n10: 1 li\ts5,64\n12: 1 sub\ts1,s2,s0\n16: 1 bge\ts5,s1,30 <{loop}+0x20>\n"
                 f"20: 1 jal\t10 <{loop}>\n")
-        texts = [(replay.ROOT / name).read_text() for name in replay.POLYGON_SOURCES]
+        # The five-corner native ribbon only exists in the legacy graph.
+        # Plant its source together with the matching edge in that graph.
+        sdk, _, renderer = replay.POLYGON_SOURCES
+        texts = [(replay.ROOT / sdk).read_text(), "renderer.fillPolygon(xs, ys, 5, ink);",
+                 (replay.ROOT / renderer).read_text()]
 
         def check(block=body, edges=(), sources=texts):
-            direct = {loop: {loop, "heap"}, fill: {loop}, triangle: {fill}, **dict(edges)}
+            direct = {loop: {loop, "heap"}, fill: {loop}, triangle: {fill}, "xp_home_ribbon": {fill}, **dict(edges)}
             replay.polygon_sort({loop: block}, direct, sources)
             return direct[loop]
 

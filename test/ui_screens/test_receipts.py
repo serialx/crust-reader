@@ -1,5 +1,6 @@
 """The receipt store and its refusal paths, without a firmware image or QEMU."""
 from argparse import Namespace
+from concurrent.futures import Future
 from contextlib import nullcontext, redirect_stderr
 import copy
 import io
@@ -11,6 +12,63 @@ from unittest.mock import patch
 
 import receipts
 from receipt_store import Receipts, digest, inventory, key_digest
+
+
+class BootTransferTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.name = 'x3-o0-d1-boot-t2'
+        self.case = self.root / self.name
+        run = self.case / 'run'
+        run.mkdir(parents=True)
+        (run / 'session.json').write_text('{}')
+        events = [dict(qemu=[tmp.name], trace=tmp.name), dict(text='mark:after-boot', panel_refreshes=2),
+                  dict(text='heap:boot', ok=True)]
+        (run / 'run.jsonl').write_text(''.join(json.dumps(row) + '\n' for row in events))
+        self.trace = self.case / 'panel.trace'
+        self.trace.write_text('uc8279_refresh frames\n' * 2)
+
+    def test_wait_for_the_first_refresh_after_the_heap_probe(self):
+        def plane_arrives(_):
+            control.assert_not_called()
+            self.assertEqual(self.trace.read_text().count('uc8279_refresh '), 2)
+            self.trace.write_text('uc8279_refresh frames\n' * 3)
+
+        with patch('receipts.subprocess.run') as control, patch('receipts.time.sleep', plane_arrives):
+            self.assertEqual(receipts.finish_boot('cli', self.case, Future()), 3)
+        self.assertEqual([call.args[0] for call in control.call_args_list],
+                         [['cli', 'do', '--session', self.case / 'run', 'hmp:stop'],
+                          ['cli', 'stop', '--session', self.case / 'run']])
+
+    def test_timeout_does_not_accept_an_open_transfer(self):
+        with patch('receipts.subprocess.run') as control, patch('receipts.time.monotonic', side_effect=[0, 91]):
+            with self.assertRaisesRegex(RuntimeError, 'transfer still open'):
+                receipts.finish_boot('cli', self.case, Future())
+        self.assertEqual(control.call_args.args[0][1], 'stop')
+
+    def test_boot_wire_requires_the_whole_plane_and_released_cs(self):
+        def row(command, length=1):
+            return f'{command} {length} ' + 'a' * 64
+
+        # The last closed interval at the VAL53 cut was the 0x13 command.
+        prefix = ['RESET 0', row('12'), row('12'), row('13')]
+        payload, refresh = row('-', 52272), row('12')
+        path = self.case / 'wire'
+        path.write_text('\n'.join(prefix + [payload, refresh, 'END']))
+        self.assertTrue(receipts.boot_transfer_complete(receipts.guard_pair.wire(path)[0]))
+        args = Namespace(staged=self.root, emulator_identity=None, gdb=None)
+        identity = dict(cli='cli', qemu=self.root, heap_plugin=self.root)
+        for tail, error in [(['INCOMPLETE'], 'incomplete capture'), (['END'], 'transfer still open'),
+                            ([row('-', 52271), refresh, 'END'], 'transfer still open'),
+                            ([payload, 'END'], 'transfer still open'),
+                            ([payload, refresh, row('13'), payload, refresh, 'END'], 'expected 3 boot refreshes'),
+                            ([payload, refresh, 'INCOMPLETE'], 'incomplete capture')]:
+            path.write_text('\n'.join(prefix + tail))
+            with self.subTest(tail=tail), patch('receipts.core_set.capture_cases'), \
+                    patch('receipts.finish_boot', return_value=3), self.assertRaisesRegex(ValueError, error):
+                receipts.capture_one(args, self.name, self.root, identity, 1)
 
 
 class ReceiptTest(unittest.TestCase):

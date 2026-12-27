@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Paired unit captures with panel and heap evidence. Only offline parents can hit."""
 import argparse
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import contextmanager
 import fcntl
 from functools import lru_cache
@@ -32,6 +32,7 @@ ROOT = HERE.parents[1]
 DEFAULT_STORE = Path('/tmp/crust/keep/receipts')
 POOL = max(1, (os.cpu_count() or 1) * 2 // 3)
 OPDS = re.compile(r'opds/(x[34])-o0-d([01])-(.+)')
+X3_BOOT = re.compile(r'x3-o0-d[01]-boot(?:-t[0-4])?')
 HARNESS = [HERE / name for name in (
     'receipts.py', 'receipt_store.py', 'capture.py', 'contracts.py', 'fixtures.py', 'themes.py', 'fault.py',
     'screens.json', 'core_set.py', 'guard_pair.py', 'compare.py', 'network_heap.py', 'opds_download.py',
@@ -80,6 +81,47 @@ def marked_steps(*args):
 ordinary_steps = capture.steps_for
 
 
+def finish_boot(cli, case, worker):
+    """heap:boot resumes the guest at Boot exit. Stop at Home's first refresh."""
+    run = case / 'run'
+    deadline = time.monotonic() + 90
+    while not (run / 'session.json').exists():
+        if worker.done():
+            worker.result()
+            raise RuntimeError(f'{case}: boot session ended early')
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f'{case}: boot session did not start')
+        time.sleep(0.01)
+
+    def control(action, *steps):
+        subprocess.run([cli, action, '--session', run, *steps], check=True, timeout=10,
+                       stdout=subprocess.DEVNULL)
+
+    try:
+        events = capture.records(run / 'run.jsonl')
+        if (len(events) < 2 or events[-2].get('text') != 'mark:after-boot' or
+                events[-1].get('text') != 'heap:boot' or not events[-1]['ok']):
+            raise RuntimeError(f'{case}: boot heap step failed')
+        before = events[-2]['panel_refreshes']
+        # The controller logs a refresh on command 0x12. Do not wait for
+        # BUSY to release: the next pass can start then.
+        while (case / 'panel.trace').read_text().count('uc8279_refresh ') <= before:
+            if worker.done() or time.monotonic() >= deadline:
+                raise RuntimeError(f'{case}: boot transfer still open')
+            time.sleep(0.001)
+        control('do', 'hmp:stop')
+        return before + 1
+    finally:
+        control('stop')
+
+
+def boot_transfer_complete(wire):
+    # Each parsed row is a closed CS interval. END alone can also follow
+    # the command byte without any data. Home writes a full X3 plane here.
+    return (len(wire) >= 3 and wire[-3].startswith('13 1 ') and
+            wire[-2].startswith(f'- {792 * 528 // 8} ') and wire[-1].startswith('12 1 '))
+
+
 def instrument(identity):
     """Only in a dedicated worker process, like core_set.hook and HDR1."""
     def steps(*args):
@@ -93,6 +135,8 @@ def instrument(identity):
             if isinstance(args, list) and args[:2] == [identity['cli'], 'run']:
                 case = Path(args[args.index('--out') + 1]).parent
                 args.extend(['--trace', '--qemu-arg=-plugin', f"--qemu-arg={identity['wire_plugin']},out={case}/wire"])
+                if X3_BOOT.fullmatch(case.name):
+                    args.extend(['--hold', '--hold-timeout', '100'])
             super().__init__(args, *rest, **kwargs)
 
     subprocess.Popen = Trace
@@ -114,6 +158,7 @@ def slot(numbers):
 
 def capture_one(args, name, root, identity, number):
     opds = OPDS.fullmatch(name)
+    expected_refreshes = None
     if opds:
         board, dark, action = opds.groups()
         port = opds_download.resolve_port(args.port, number)
@@ -123,9 +168,17 @@ def capture_one(args, name, root, identity, number):
         case = root
     else:
         board = name[:2]
-        core_set.capture_cases(argparse.Namespace(plugin=None, names=[name], build=args.staged,
-                                                emulator_identity=args.emulator_identity, out=root, gdb=args.gdb))
         case = root / name
+        options = argparse.Namespace(plugin=None, names=[name], build=args.staged,
+                                     emulator_identity=args.emulator_identity, out=root, gdb=args.gdb)
+        if X3_BOOT.fullmatch(name):
+            # The CLI's stop command waits for the capture process to be reaped.
+            with ThreadPoolExecutor(1) as pool:
+                worker = pool.submit(core_set.capture_cases, options)
+                expected_refreshes = finish_boot(identity['cli'], case, worker)
+                worker.result()
+        else:
+            core_set.capture_cases(options)
     # Keep the raw trace, heap snapshots, actual shots, logs and configuration.
     (case / 'run/card.img').unlink(missing_ok=True)
     events = capture.records(case / 'run/run.jsonl')
@@ -133,6 +186,11 @@ def capture_one(args, name, root, identity, number):
             not Path(events[0]['trace']).samefile(identity['heap_plugin'])):
         raise ValueError(f'{name}: unexpected QEMU or trace plugin')
     wire, _, refreshes = guard_pair.wire(case / 'wire', 0x12 if board == 'x3' else 0x20)
+    if expected_refreshes is not None:
+        if not boot_transfer_complete(wire):
+            raise ValueError(f'{name}: boot transfer still open')
+        if refreshes != expected_refreshes:
+            raise ValueError(f'{name}: expected {expected_refreshes} boot refreshes, got {refreshes}')
     heap = network_heap.read(case)
     shots = {e['name']: capture.sha(case / 'run' / e['file']) for e in events if e.get('step') == 'shot'}
     if not heap.peaks or list(shots) != [mark[0] for mark in heap.marks]:

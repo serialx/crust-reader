@@ -1766,6 +1766,7 @@
       "test/opds2_compat/Alloc.rs": {"unsafe": 3, "unsafe_functions": 2, "unsafe_impls": 1},
       "test/opds_auth/main.rs": {"unsafe": 3, "unsafe_functions": 2, "unsafe_impls": 1},
       "test/opds_client/catalog.rs": {},
+      "test/opds_client/download_order.rs": {},
       "test/opds_client/driver.rs": {"largest_block": 15, "unsafe": 1, "unsafe_blocks": 1, "unsafe_lines": 1},
       "test/opds_client/http.rs": {},
       "test/opds_client/main.rs": {"exports": 2, "extern_c_fns": 2, "largest_block": 9, "unsafe": 9, "unsafe_blocks": 3, "unsafe_fn_types": 1, "unsafe_functions": 4, "unsafe_impls": 1, "unsafe_lines": 3},

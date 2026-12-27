@@ -226,8 +226,10 @@ def run(directory, store_oracle=None):
 
 
 if __name__ == "__main__":
+    import order
     # --store-oracle: the test/settings_store oracle binary (run.py --build).
     oracle = sys.argv[sys.argv.index("--store-oracle") + 1] if "--store-oracle" in sys.argv else None
     with tempfile.TemporaryDirectory() as temp:
+        order.run(Path(temp))
         subprocess.run(["sh", HERE / "build.sh", temp], check=True)
         run(Path(temp), oracle)

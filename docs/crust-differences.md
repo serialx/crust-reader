@@ -131,6 +131,12 @@ If you switch from CrossPoint, a book with a usable key already on the card
 can still open. Crust can also try an existing device identity. Whether the
 service will accept it has not been verified.
 
+## Starting an OPDS download
+
+Crust finishes drawing the download title before sending the first request.
+CrossPoint 2.1.0 can start the request while drawing, so a quick response
+can leave the title on screen instead of showing “Signing in…”.
+
 ## Running out of memory in the OPDS browser
 
 When the device runs out of memory while you browse, search or download

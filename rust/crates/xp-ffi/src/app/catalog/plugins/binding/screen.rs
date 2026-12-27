@@ -649,7 +649,9 @@ impl Catalog {
             Action::Start => self.start(shell),
             Action::CheckWifi => {
                 shell.request(false);
-                shell.check_wifi(false);
+                if shell.check_wifi(false) {
+                    self.browse(shell);
+                }
             }
             Action::Fetch(page) => {
                 if Self::copied(shell, shell.begin_loading()) {
@@ -980,7 +982,9 @@ impl Catalog {
             Err(_) => Download::HttpError,
         };
         let detail = core::mem::take(&mut self.host.detail);
-        shell.finish_download(code, &detail);
+        if let Some(cancelled) = shell.finish_download(code, &detail) {
+            self.download_finished(shell, cancelled);
+        }
     }
 
     /// beginAuth.

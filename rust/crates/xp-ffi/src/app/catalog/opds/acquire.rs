@@ -141,7 +141,7 @@ impl Opds {
     /// The server file name rename, EPUB check and the final status.
     #[inline(never)]
     fn store_download(
-        &self,
+        &mut self,
         shell: &Shell<Self>,
         mut result: Download,
         disposition: &Text,
@@ -189,7 +189,9 @@ impl Opds {
         if result == Download::Ok && !self.verify(shell, filename) {
             return;
         }
-        shell.finish_download(result, b"");
+        if let Some(cancelled) = shell.finish_download(result, b"") {
+            self.download_finished(shell, cancelled);
+        }
     }
 
     /// The book transfer with its one sign-in retry. None means an
@@ -297,7 +299,9 @@ impl Opds {
             disposition: None,
         });
         if result != Download::Ok {
-            shell.finish_download(result, b"");
+            if let Some(cancelled) = shell.finish_download(result, b"") {
+                self.download_finished(shell, cancelled);
+            }
             return;
         }
         if !self.verify(shell, &filename) {

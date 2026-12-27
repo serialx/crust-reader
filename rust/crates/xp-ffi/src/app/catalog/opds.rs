@@ -697,7 +697,9 @@ impl Screen for Opds {
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
         }
-        shell.check_wifi(false);
+        if shell.check_wifi(false) {
+            self.browse(shell);
+        }
     }
     /// onExit.
     fn exit(&mut self, shell: &Shell<Self>) {

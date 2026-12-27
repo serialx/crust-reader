@@ -251,17 +251,10 @@ struct Texts {
 /// The session object. Owns the screen, its rows, the catalog model and the
 /// presentation. Methods are the protected CatalogActivity helpers.
 pub(in crate::app) struct Shell<S: Screen> {
-    app: &'static App,
-    model: ModelCell<Model>,
-    mutex: UnsafeCell<MaybeUninit<[usize; 8]>>,
-    // Loop-task re-entry count. Only the loop task touches it, and only
-    // while it holds the visit lock.
-    depth: Cell<u8>,
     texts: UnsafeCell<Texts>,
     screen: UnsafeCell<S>,
     rows: UnsafeCell<S::Rows>,
-    commands: UnsafeCell<Commands<NativeMemory>>,
-    capacity: Cell<u16>,
+    control: Control,
     frame: UnsafeCell<paint::Frame>,
     // cancelDownload. The transfer reads it through a raw pointer.
     cancel: UnsafeCell<bool>,
@@ -277,25 +270,108 @@ pub(in crate::app) struct Shell<S: Screen> {
     result: Cell<Option<bool>>,
 }
 
+/// The visit lock, model and command arena do not depend on the screen kind.
+pub(in crate::app) struct Control {
+    app: &'static App,
+    model: ModelCell<Model>,
+    mutex: UnsafeCell<MaybeUninit<[usize; 8]>>,
+    // Loop-task re-entry count. Only the loop task touches it, and only
+    // while it holds the visit lock.
+    depth: Cell<u8>,
+    commands: UnsafeCell<Commands<NativeMemory>>,
+    capacity: Cell<u16>,
+}
+
+impl<S: Screen> core::ops::Deref for Shell<S> {
+    type Target = Control;
+
+    fn deref(&self) -> &Control {
+        &self.control
+    }
+}
+
 /// Visit lock guard. Loop-side guards nest; the render task never nests.
-pub(in crate::app) struct Visit<'a, S: Screen> {
-    shell: &'a Shell<S>,
+pub(in crate::app) struct Visit<'a> {
+    control: &'a Control,
     nested: bool,
 }
-impl<S: Screen> Drop for Visit<'_, S> {
+impl Drop for Visit<'_> {
     fn drop(&mut self) {
         if self.nested {
-            self.shell.depth.set(self.shell.depth.get() - 1);
+            self.control.depth.set(self.control.depth.get() - 1);
             return;
         }
-        self.shell.depth.set(0);
-        unsafe { servers::xp_servers_lock_visit(self.shell.mutex.get().cast(), false) }
+        self.control.depth.set(0);
+        unsafe { servers::xp_servers_lock_visit(self.control.mutex.get().cast(), false) }
     }
 }
 struct RenderVisit<'a>(*mut c_void, core::marker::PhantomData<&'a ()>);
 impl Drop for RenderVisit<'_> {
     fn drop(&mut self) {
         unsafe { servers::xp_servers_lock_visit(self.0, false) }
+    }
+}
+
+impl Control {
+    /// Loop-side visit lock (CatalogUiActivity::ResourceLock).
+    pub(in crate::app) fn visit(&self) -> Visit<'_> {
+        let depth = self.depth.get();
+        if depth != 0 {
+            self.depth.set(depth + 1);
+            return Visit {
+                control: self,
+                nested: true,
+            };
+        }
+        unsafe { servers::xp_servers_lock_visit(self.mutex.get().cast(), true) }
+        self.depth.set(1);
+        Visit {
+            control: self,
+            nested: false,
+        }
+    }
+
+    /// setState.
+    pub(in crate::app) fn set_mode(&self, mode: u8) {
+        let _visit = self.visit();
+        self.model.with(|m| m.state.set_mode(mode));
+    }
+
+    fn transition(&self, event: Event) -> Command {
+        let _visit = self.visit();
+        self.model
+            .with(|m| network::next(Some(&mut m.state), event))
+    }
+
+    // CatalogUiActivity::reserveCommands. The caller holds the visit lock.
+    fn reserve(&self, count: u16) -> bool {
+        let arena = unsafe { &mut *self.commands.get() };
+        if arena.reserve(count) {
+            self.capacity.set(arena.capacity());
+            return true;
+        }
+        if count <= 128 {
+            self.capacity.set(count);
+            let mut line = [0u8; 48];
+            let mut w = Writer::new(&mut line);
+            w.bytes(b"Cannot allocate ");
+            w.number(u32::from(count) * core::mem::size_of::<xp_ui::scene::Command>() as u32);
+            w.bytes(b" command bytes");
+            let n = w.at;
+            self.log(1, b"RUI", &line[..n]);
+        }
+        false
+    }
+
+    #[cfg_attr(not(xp_log_level = "2"), inline(always))]
+    pub(in crate::app) fn log(&self, severity: u8, tag: &[u8], message: &[u8]) {
+        unsafe {
+            self.app.epub.log_line(
+                severity,
+                abi::Text::from_bytes(tag),
+                abi::Text::from_bytes(message),
+            )
+        }
     }
 }
 
@@ -318,8 +394,8 @@ impl<S: Screen> Shell<S> {
         let capacity = xp_ui::catalog::presentation::initial_capacity(S::UI_KIND);
         unsafe {
             Owner::session(|p: *mut Self| {
-                (&raw mut (*p).app).write(app);
-                (&raw mut (*p).model).write(ModelCell::new(
+                (&raw mut (*p).control.app).write(app);
+                (&raw mut (*p).control.model).write(ModelCell::new(
                     Model {
                         state,
                         hits: Hits::default(),
@@ -328,13 +404,13 @@ impl<S: Screen> Shell<S> {
                     },
                     app.runtime,
                 ));
-                servers::xp_servers_init_visit((&raw mut (*p).mutex).cast());
-                (&raw mut (*p).depth).write(Cell::new(0));
+                servers::xp_servers_init_visit((&raw mut (*p).control.mutex).cast());
+                (&raw mut (*p).control.depth).write(Cell::new(0));
                 (&raw mut (*p).texts).write(UnsafeCell::new(Texts::default()));
                 (&raw mut (*p).screen).write(UnsafeCell::new(screen));
                 (&raw mut (*p).rows).write(UnsafeCell::new(rows));
-                (&raw mut (*p).commands).write(UnsafeCell::new(Commands::new()));
-                (&raw mut (*p).capacity).write(Cell::new(capacity));
+                (&raw mut (*p).control.commands).write(UnsafeCell::new(Commands::new()));
+                (&raw mut (*p).control.capacity).write(Cell::new(capacity));
                 paint::Frame::init((&raw mut (*p).frame).cast());
                 (&raw mut (*p).cancel).write(UnsafeCell::new(false));
                 (&raw mut (*p).home_after_cancel).write(Cell::new(false));
@@ -352,29 +428,14 @@ impl<S: Screen> Shell<S> {
         ptr::from_ref(self).cast_mut().cast()
     }
 
-    /// Loop-side visit lock (CatalogUiActivity::ResourceLock).
-    pub(in crate::app) fn visit(&self) -> Visit<'_, S> {
-        let depth = self.depth.get();
-        if depth != 0 {
-            self.depth.set(depth + 1);
-            return Visit {
-                shell: self,
-                nested: true,
-            };
-        }
-        unsafe { servers::xp_servers_lock_visit(self.mutex.get().cast(), true) }
-        self.depth.set(1);
-        Visit {
-            shell: self,
-            nested: false,
-        }
-    }
     fn render_visit(&self) -> RenderVisit<'_> {
         let p = self.mutex.get().cast();
         unsafe { servers::xp_servers_lock_visit(p, true) }
         RenderVisit(p, core::marker::PhantomData)
     }
 
+    // Only take a fresh loan at a loop dispatch boundary. Synchronous Wi-Fi
+    // and download callbacks must reborrow the screen held by their caller.
     #[allow(clippy::mut_from_ref)]
     fn screen(&self) -> &mut S {
         unsafe { &mut *self.screen.get() }
@@ -391,11 +452,6 @@ impl<S: Screen> Shell<S> {
     /// Read the live model under the model lock.
     pub(in crate::app) fn state<R>(&self, f: impl FnOnce(&mut State) -> R) -> R {
         self.model.with(|m| f(&mut m.state))
-    }
-    /// setState.
-    pub(in crate::app) fn set_mode(&self, mode: u8) {
-        let _visit = self.visit();
-        self.model.with(|m| m.state.set_mode(mode));
     }
     /// requestUpdate(immediate).
     pub(in crate::app) fn request(&self, immediate: bool) {
@@ -457,14 +513,8 @@ impl<S: Screen> Shell<S> {
         let _visit = self.visit();
         out.assign(self.texts().status.bytes()).is_ok()
     }
-    fn transition(&self, event: Event) -> Command {
-        let _visit = self.visit();
-        self.model
-            .with(|m| network::next(Some(&mut m.state), event))
-    }
-    /// checkAndConnectWifi(retry); calls Screen::browse or Screen::retry or
-    /// pushes the Wi-Fi picker.
-    pub(in crate::app) fn check_wifi(&self, retry: bool) {
+    /// True if the caller can browse or retry now. Otherwise push the Wi-Fi picker.
+    pub(in crate::app) fn check_wifi(&self, retry: bool) -> bool {
         let wifi = |q| unsafe { (PHYSICAL.wifi)(q) } != 0;
         let mut command = network::next(
             None,
@@ -481,11 +531,11 @@ impl<S: Screen> Shell<S> {
                 },
             );
         }
-        match command {
-            Command::PickWifi => self.launch_wifi(),
-            Command::Retry => self.screen().retry(self),
-            _ => self.screen().browse(self),
+        if command == Command::PickWifi {
+            self.launch_wifi();
+            return false;
         }
+        true
     }
     fn launch_wifi(&self) {
         let wifi = super::super::wifi::catalog_child();
@@ -584,9 +634,9 @@ impl<S: Screen> Shell<S> {
     pub(in crate::app) fn cancel_requested(&self) -> bool {
         unsafe { ptr::read_volatile(self.cancel.get()) }
     }
-    /// finishDownload(result, detail): Home, Screen::download_finished or
-    /// fail with STR_DOWNLOAD_FAILED / STR_FETCH_FEED_FAILED.
-    pub(in crate::app) fn finish_download(&self, result: Download, detail: &[u8]) {
+    /// Return the cancellation flag for the current screen. Home and errors
+    /// are handled here and do not call the screen back.
+    pub(in crate::app) fn finish_download(&self, result: Download, detail: &[u8]) -> Option<bool> {
         let command = network::next(
             None,
             Event::Finish {
@@ -596,9 +646,9 @@ impl<S: Screen> Shell<S> {
         );
         match command {
             Command::Home => self.go_home(),
-            Command::Complete | Command::Cancelled => self
-                .screen()
-                .download_finished(self, command == Command::Cancelled),
+            Command::Complete | Command::Cancelled => {
+                return Some(command == Command::Cancelled);
+            }
             _ => {
                 let mut line = [0u8; 40];
                 let n = format_failed(&mut line, result as u32);
@@ -613,6 +663,7 @@ impl<S: Screen> Shell<S> {
                 )
             }
         }
+        None
     }
     /// Push a screen-owned child; its result arrives in Screen::returned.
     pub(in crate::app) fn push(&self, child: Owner) -> bool {
@@ -664,37 +715,8 @@ impl<S: Screen> Shell<S> {
     pub(in crate::app) fn app(&self) -> &'static App {
         self.app
     }
-    #[cfg_attr(not(xp_log_level = "2"), inline(always))]
-    pub(in crate::app) fn log(&self, severity: u8, tag: &[u8], message: &[u8]) {
-        unsafe {
-            self.app.epub.log_line(
-                severity,
-                abi::Text::from_bytes(tag),
-                abi::Text::from_bytes(message),
-            )
-        }
-    }
     fn log_error(&self, message: &[u8]) {
         self.log(1, b"CAT", message)
-    }
-    // CatalogUiActivity::reserveCommands. The caller holds the visit lock.
-    fn reserve(&self, count: u16) -> bool {
-        let arena = unsafe { &mut *self.commands.get() };
-        if arena.reserve(count) {
-            self.capacity.set(arena.capacity());
-            return true;
-        }
-        if count <= 128 {
-            self.capacity.set(count);
-            let mut line = [0u8; 48];
-            let mut w = Writer::new(&mut line);
-            w.bytes(b"Cannot allocate ");
-            w.number(u32::from(count) * core::mem::size_of::<xp_ui::scene::Command>() as u32);
-            w.bytes(b" command bytes");
-            let n = w.at;
-            self.log(1, b"RUI", &line[..n]);
-        }
-        false
     }
     // LOG_ERR("RUI", "<prefix>%s", name.c_str())
     fn log_scene(&self, prefix: &[u8]) {
@@ -875,7 +897,11 @@ impl<S: Screen> Shell<S> {
             driver::Action::Back => self.screen().back(self, held_ms),
             driver::Action::Activate => self.screen().activate(self, e.value),
             driver::Action::Search => self.launch_search(),
-            driver::Action::Retry => self.check_wifi(true),
+            driver::Action::Retry => {
+                if self.check_wifi(true) {
+                    self.screen().retry(self)
+                }
+            }
             driver::Action::CancelTransfer => unsafe {
                 ptr::write_volatile(self.cancel.get(), true)
             },

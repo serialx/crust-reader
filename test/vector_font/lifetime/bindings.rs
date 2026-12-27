@@ -28,8 +28,12 @@ use xp_core::{
     sdfont::io::Slot,
 };
 
+mod streaming;
+use streaming::{Event, Trace};
+
 #[derive(Default)]
 struct Harness {
+    trace: Option<Trace>,
     blocks: Vec<(*mut u8, Layout, u8)>,
     handles: usize,
     impls: usize,
@@ -111,7 +115,10 @@ unsafe extern "C" fn xp_native_sd_file_close(p: *mut Slot) {
     assert_ne!(f.kind, 0, "impl != nullptr");
     assert_eq!(f.faces, 0, "source closed with a live FT borrower");
     if f.kind == 3 {
-        H.with_borrow_mut(|h| h.closes += 1);
+        H.with_borrow_mut(|h| {
+            h.closes += 1;
+            h.record(Event::Close);
+        });
     }
     f.kind = 4; // Closed, but Impl remains owned until destruction.
 }
@@ -131,18 +138,34 @@ unsafe fn replace_file(p: *mut Slot, kind: usize) {
     });
 }
 #[no_mangle]
-unsafe extern "C" fn xp_native_sd_file_open(p: *mut Slot, _: *const c_char, size: *mut u32) -> u8 {
+unsafe extern "C" fn xp_native_sd_file_open(
+    p: *mut Slot,
+    path: *const c_char,
+    size: *mut u32,
+) -> u8 {
     let ok = H.with_borrow(|h| !h.fail_open);
     replace_file(p, if ok { 3 } else { 4 });
     if ok {
         *size = H.with_borrow(|h| h.source_size.unwrap_or(6 * 1024 * 1024 + 1));
-        H.with_borrow_mut(|h| h.opens += 1);
+        H.with_borrow_mut(|h| {
+            h.opens += 1;
+            if h.trace.is_some() {
+                let bold = CStr::from_ptr(path).to_bytes().ends_with(b"Bold.ttf");
+                *size = if bold {
+                    streaming::BOLD
+                } else {
+                    streaming::REGULAR
+                };
+                h.record(Event::Open(*size));
+            }
+        });
     }
     u8::from(ok)
 }
 #[no_mangle]
 unsafe extern "C" fn xp_native_sd_file_seek(p: *mut Slot, offset: u32) -> u8 {
     assert_eq!(file(p).kind, 3);
+    H.with_borrow_mut(|h| h.record(Event::Seek(offset)));
     file(p).cursor = offset as usize;
     1
 }
@@ -153,6 +176,11 @@ unsafe extern "C" fn xp_native_sd_file_read(p: *mut Slot, data: *mut u8, bytes: 
         return -1;
     }
     ptr::write_bytes(data, 42, bytes);
+    H.with_borrow_mut(|h| {
+        if let Some(t) = &mut h.trace {
+            t.read(file(p).cursor, std::slice::from_raw_parts_mut(data, bytes));
+        }
+    });
     file(p).cursor += bytes;
     H.with_borrow_mut(|h| h.reads += 1);
     bytes as i32
@@ -176,13 +204,16 @@ unsafe extern "C" fn xp_native_sd_directory_next(
 ) -> bool {
     let f = file(p);
     assert_ne!(f.kind, 0, "impl != nullptr");
-    if f.cursor != 0 || f.kind == 4 {
+    let bold = f.kind == 2 && f.cursor == 1 && H.with_borrow(|h| h.trace.is_some());
+    if (!bold && f.cursor != 0) || f.kind == 4 {
         return false;
     }
     f.cursor += 1;
     *directory = f.kind == 1;
     let text: &[u8] = if *directory {
         b"PTVec\0"
+    } else if bold {
+        b"NotoSans-Bold.ttf\0"
     } else {
         b"NotoSans-Regular.ttf\0"
     };
@@ -195,11 +226,15 @@ unsafe extern "C" fn xp_native_sd_path_exists(_: *const c_char) -> bool {
 }
 #[no_mangle]
 unsafe extern "C" fn xp_native_sd_inspect(
-    _: *const c_char,
+    path: *const c_char,
     weight: *mut u16,
     italic: *mut bool,
 ) -> bool {
-    *weight = 400;
+    *weight = if CStr::from_ptr(path).to_bytes().ends_with(b"Bold.ttf") {
+        700
+    } else {
+        400
+    };
     *italic = false;
     true
 }
@@ -213,6 +248,11 @@ unsafe extern "C" fn xp_native_sd_free(data: *mut u8, _: bool) {
 }
 #[no_mangle]
 unsafe extern "C" fn fiFontMalloc(bytes: usize) -> *mut c_void {
+    H.with_borrow_mut(|h| h.record(Event::Allocate(bytes)));
+    if H.with_borrow(|h| h.trace.is_some() && std::env::var_os("PTVEC_PREFIX_OOM").is_some()) {
+        eprintln!("prefix allocation refused: {bytes}");
+        return ptr::null_mut();
+    }
     allocate(bytes, 3).cast()
 }
 #[no_mangle]
@@ -220,8 +260,15 @@ unsafe extern "C" fn fiFontFree(data: *mut c_void) {
     release(data.cast());
 }
 #[no_mangle]
-unsafe extern "C" fn heap_caps_get_largest_free_block(_: u32) -> usize {
+unsafe extern "C" fn heap_caps_get_largest_free_block(caps: u32) -> usize {
     H.with_borrow(|h| {
+        if let Some(t) = &h.trace {
+            return if caps == 1 << 10 {
+                t.psram - h.held().iter().sum::<usize>()
+            } else {
+                200 * 1024
+            };
+        }
         if h.forcing && h.initial_bytes.saturating_sub(live(h)) < 16 * 1024 {
             0
         } else {
@@ -249,13 +296,16 @@ unsafe extern "C" fn esp_timer_get_time() -> i64 {
 #[no_mangle]
 unsafe extern "C" fn xp_native_sd_diagnostic(
     _: *const c_char,
-    _: u32,
-    _: *const u32,
+    code: u32,
+    args: *const u32,
     _: u32,
     _: u32,
     _: bool,
     _: *const c_char,
 ) {
+    if code == 0x600 {
+        H.with_borrow_mut(|h| h.record(Event::Stream(*args, *args.add(1))));
+    }
 }
 #[no_mangle]
 unsafe extern "C" fn xp_native_font_cache_diagnostic(
@@ -307,6 +357,15 @@ unsafe extern "C" fn xp_native_ft_open(
     source: *const Source,
     _: *const c_void,
 ) -> bool {
+    if H.with_borrow(|h| h.trace.is_some()) {
+        // Stop here, before any glyph cache requests.
+        return false;
+    }
+    if (*source).length == 0 {
+        assert_eq!((*source).mode, 2);
+        assert!(H.with_borrow(|h| h.fail_read && h.held().is_empty()));
+        return false;
+    }
     assert_eq!(*(*source).data, 42);
     if (*source).mode == 2 {
         assert_eq!(file((*source).file).kind, 3);
@@ -546,7 +605,7 @@ fn fake_close_on_default_aborts() {
 }
 
 #[test]
-fn resident_streamed_failed_and_empty_source_lifetimes() {
+fn streamed_failed_and_empty_source_lifetimes() {
     let generation = AtomicU32::new(1);
     let mut storage = Box::<Owner>::new_uninit();
     let owner = storage.as_mut_ptr();
@@ -555,15 +614,15 @@ fn resident_streamed_failed_and_empty_source_lifetimes() {
         font_sd::catalog::xp_sd_catalog_dirty(owner, 2, true);
         let family = font_sd::catalog::catalog(owner).find(c"PTVec").unwrap();
         let baseline = H.with_borrow(|h| h.impls);
-        // A previous streamed Impl remains while local resident/failed files come and go.
-        for (size, fail_open, fail_read, retained) in [
-            (Some(1024), false, false, 0),
-            (None, false, false, 1),
-            (Some(1024), false, false, 1),
-            (Some(0), false, false, 1),
-            (Some(1024), true, false, 1),
-            (Some(1024), false, true, 1),
-            (None, false, false, 1),
+        // A previous streamed Impl remains until another valid file replaces it.
+        for (size, fail_open, fail_read) in [
+            (Some(1024), false, false),
+            (None, false, false),
+            (Some(1024), false, false),
+            (Some(0), false, false),
+            (Some(1024), true, false),
+            (Some(1024), false, true),
+            (None, false, false),
         ] {
             H.with_borrow_mut(|h| {
                 h.source_size = size;
@@ -577,13 +636,13 @@ fn resident_streamed_failed_and_empty_source_lifetimes() {
                 expected
             );
             H.with_borrow(|h| {
-                assert_eq!(h.impls, baseline + retained);
+                assert_eq!(h.impls, baseline + 1);
                 assert!(h.impl_peak <= baseline + 2);
             });
             font_vector::unload(owner);
             font_vector::unload(owner);
             H.with_borrow(|h| {
-                assert_eq!(h.impls, baseline + retained);
+                assert_eq!(h.impls, baseline + 1);
                 assert_eq!(h.opens, h.closes);
                 assert_eq!(h.faces, 0);
             });

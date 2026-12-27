@@ -7,6 +7,8 @@ publish = false
 [lib]
 crate-type = ["staticlib"]
 path = "native.rs"
+[features]
+psram = []
 [dependencies]
 xp-core = { path = "../../../rust/crates/xp-core", features = ["vector-owner-test"] }
 [profile.release]

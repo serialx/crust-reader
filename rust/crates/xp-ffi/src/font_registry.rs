@@ -540,9 +540,9 @@ const _: () = {
         }
     } + if cfg!(feature = "vector-fonts") {
         if cfg!(target_pointer_width = "32") {
-            268
+            252
         } else {
-            536
+            504
         }
     } else {
         0

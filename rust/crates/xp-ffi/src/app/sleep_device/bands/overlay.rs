@@ -8,6 +8,9 @@ use art::{
 use sleep::FrameFile as _;
 use xp_core::image::overlay as ov;
 
+// Leave room for PNG row buffers, card handles and allocator overhead
+// beyond the decoder window and workspace, even after dropping the page.
+const CONVERSION_RESERVE: usize = 24_576;
 const ROW: usize = 792 / 8 * 3;
 const LENGTH: usize = ROW * 528 + 36;
 
@@ -171,9 +174,9 @@ impl Artwork<'_, '_> {
             }
             for passes in 1..=limit {
                 let payload = 528usize.div_ceil(passes) * ROW;
-                // The PNG window and workspace alone need this much.
-                // Fragmentation or row buffers can force another slice.
-                if crate::font_sd::heap_caps_get_free_size(1 << 11) < payload + 39560 {
+                if crate::font_sd::heap_caps_get_free_size(1 << 11)
+                    < payload + 39_560 + CONVERSION_RESERVE
+                {
                     continue;
                 }
                 let mut out = self.card.create(temp).ok_or(Reason::CacheWrite)?;

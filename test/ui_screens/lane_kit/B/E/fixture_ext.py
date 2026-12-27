@@ -2,6 +2,19 @@
 from pathlib import Path
 import os,sys,subprocess,re
 
+
+def sleep_symbol(symbols, name):
+    """The public overlay entry can disappear when sleep calls draw directly."""
+    names = (name, 'xp_ffi::png::overlay::draw') if name == 'xp_png_overlay' else (name,)
+    for candidate in names:
+        matches = re.findall(r'^([0-9a-f]+) [Tt] ' + re.escape(candidate) + r'$', symbols, re.M)
+        if len(matches) == 1:
+            return '0x' + matches[0]
+        if matches:
+            raise ValueError(f'Expected one {candidate} symbol, found {len(matches)}')
+    raise ValueError('Missing sleep breakpoint symbol: ' + ' or '.join(names))
+
+
 def extend(suite):
     from copy import deepcopy
     groups={g['id']:g for g in suite['groups']}
@@ -22,11 +35,10 @@ def extend(suite):
     anchor="        elif fault == 'wifi-scan':"
     additions="""        elif fault in ('sl3-sd', 'sl3-oom'):
             script = case / (fault + '.gdb')
-            import re
+            from fixture_ext import sleep_symbol
             symbols = subprocess.check_output(['riscv32-esp-elf-nm','-nC',str(build / 'firmware.elf')], text=True)
             def symbol(name):
-                address, = re.findall(r'^([0-9a-f]+) [Tt] '+re.escape(name)+r'$', symbols, re.M)
-                return '0x'+address
+                return sleep_symbol(symbols, name)
             def stop(name):
                 return 'thbreak *'+symbol(name)+'\\ncontinue\\n'
             before_attach = f'''python
@@ -62,8 +74,8 @@ end
     assert script.count(anchor)==1
     exec(compile(script.replace(anchor, additions+anchor),fault.__file__,'exec'),fault.__dict__)
 
-from fat35 import files35
 def final_files(case):
+    from fat35 import files35
     for path,data,_ in sorted(files35(case)):
         if path.lower().startswith('/.crosspoint/') and path.lower().endswith(('.bmp','/state.json','/sleep_frame.bin','/book.bin')):yield path,data
 

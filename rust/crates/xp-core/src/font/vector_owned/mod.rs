@@ -32,7 +32,6 @@ pub struct Config {
     pub italic: bool,
     pub auto_hint: bool,
     pub stem_darkening: bool,
-    pub gpos_budget: usize,
     pub gsub_budget: usize,
 }
 pub struct Raster<'a> {
@@ -311,7 +310,6 @@ impl<'a, P: Rasterizer, M: Memory> Family<'a, P, M> {
                     italic,
                     auto_hint: true,
                     stem_darkening: true,
-                    gpos_budget: 0,
                     gsub_budget: 48 * 1024,
                 },
             )

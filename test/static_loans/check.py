@@ -553,7 +553,7 @@ font_shape/device Sync Engine lock 07e66184e90e2d22
 font_shape tag shape function-address 9dbcc24a3fef35dc
 font_vector/publisher loan sources shorter-lived 3b3c11f957f01400
 font_vector/publisher loan sources shorter-lived 716790e50073356a
-font_vector loan view shorter-lived 4104815b2a05e8cc
+font_vector loan view shorter-lived d5b56ab513e88082
 http_transfer/abi adapter slice caller-bound 377f58c525615fbf
 image adapter bytes caller-bound 105e91d3ca994292
 library adapter bytes caller-bound 93aa0233daf0f1f0

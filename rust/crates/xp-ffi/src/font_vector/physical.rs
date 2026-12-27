@@ -9,6 +9,13 @@ pub struct SourceView {
     pub file: *mut c_void,
     pub size: u32,
 }
+// The SDK loads GPOS and GDEF together on the first kerning lookup.
+const GPOS_BUDGET: usize = if cfg!(feature = "psram") {
+    256 * 1024
+} else {
+    0
+};
+
 #[repr(C)]
 struct FtConfig {
     pixels: u16,
@@ -115,7 +122,7 @@ unsafe impl Rasterizer for Native {
                 italic: config.italic,
                 auto_hint: config.auto_hint,
                 stem_darkening: config.stem_darkening,
-                gpos_budget: config.gpos_budget,
+                gpos_budget: GPOS_BUDGET,
                 gsub_budget: config.gsub_budget,
             },
         );

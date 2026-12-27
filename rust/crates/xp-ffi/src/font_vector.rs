@@ -96,9 +96,7 @@ struct SourceSlot {
     files: [UnsafeCell<MaybeUninit<Slot>>; 2],
     bytes: *mut u8,
     length: usize,
-    capacity: usize,
     size: u32,
-    streamed: bool,
     present: bool,
     active: bool,
 }
@@ -108,21 +106,18 @@ unsafe fn reset_file(file: *mut Slot) {
 }
 impl SourceSlot {
     unsafe fn close(&mut self) {
-        if self.present && self.streamed {
+        if self.present {
             xp_native_sd_file_close(self.files[usize::from(self.active)].get().cast());
         }
         fiFontFree(self.bytes.cast());
         self.bytes = ptr::null_mut();
         self.length = 0;
-        self.capacity = 0;
         self.size = 0;
         self.present = false;
-        self.streamed = false;
     }
     unsafe fn open(&mut self, path: &CStr) -> bool {
         // Keep the previous streamed Impl until another stream replaces it.
         let file = self.files[usize::from(!self.active)].get().cast();
-        self.length = 0;
         let mut size = 0;
         let opened = xp_native_sd_file_open(file, path.as_ptr(), &mut size) != 0;
         if !opened || size == 0 {
@@ -133,60 +128,37 @@ impl SourceSlot {
             return false;
         }
         let len = size as usize;
-        let resident = len <= 6 * 1024 * 1024
-            && (Heap.largest_psram() >= len || Heap.largest_internal() >= len + 96 * 1024);
-        if !resident {
-            reset_file(self.files[usize::from(self.active)].get().cast());
-            self.active = !self.active;
-        }
-        let prefix = if !resident && xp_native_sd_file_seek(file, 0) != 0 {
+        reset_file(self.files[usize::from(self.active)].get().cast());
+        self.active = !self.active;
+        let prefix = if xp_native_sd_file_seek(file, 0) != 0 {
             xp_core::font::vector_identity::prefix_bytes(len, |dst| {
                 xp_native_sd_file_read(file, dst.as_mut_ptr(), dst.len()) == dst.len() as i32
             })
         } else {
             len.min(1024 * 1024)
         };
-        let count = if resident {
-            len
-        } else if Heap.largest_psram() > prefix + 256 * 1024 {
-            prefix
-        } else {
-            0
-        };
-        if count != 0 {
-            if count > self.capacity {
-                let next = Heap.allocate(count, 1).as_ptr();
-                fiFontFree(self.bytes.cast());
-                self.bytes = next;
-                self.capacity = count;
-            }
-            if (resident || xp_native_sd_file_seek(file, 0) != 0)
-                && xp_native_sd_file_read(file, self.bytes, count) == count as i32
+        if Heap.largest_psram() > prefix + 256 * 1024 {
+            let bytes = Heap.allocate(prefix, 1).as_ptr();
+            if xp_native_sd_file_seek(file, 0) != 0
+                && xp_native_sd_file_read(file, bytes, prefix) == prefix as i32
             {
-                self.length = count;
-            }
-            if resident {
-                xp_native_sd_file_close(file);
-                reset_file(file);
-                if self.length != count {
-                    return false;
-                }
+                self.bytes = bytes;
+                self.length = prefix;
+            } else {
+                fiFontFree(bytes.cast());
             }
         }
-        self.streamed = !resident;
         self.present = true;
         self.size = size;
-        if self.streamed {
-            xp_native_sd_diagnostic(
-                path.as_ptr(),
-                0x600,
-                &[size / 1024, (self.length / 1024) as u32, 0, 0] as *const u32,
-                0,
-                0,
-                false,
-                ptr::null(),
-            );
-        }
+        xp_native_sd_diagnostic(
+            path.as_ptr(),
+            0x600,
+            &[size / 1024, (self.length / 1024) as u32, 0, 0] as *const u32,
+            0,
+            0,
+            false,
+            ptr::null(),
+        );
         true
     }
     unsafe fn view(&self) -> Source<'static> {
@@ -198,14 +170,10 @@ impl SourceSlot {
         } else {
             slice::from_raw_parts(self.bytes, self.length)
         };
-        if self.streamed {
-            Source::Stream {
-                file: NonNull::new_unchecked(self.files[usize::from(self.active)].get().cast()),
-                size: self.size,
-                prefix: bytes,
-            }
-        } else {
-            Source::Resident(bytes)
+        Source::Stream {
+            file: NonNull::new_unchecked(self.files[usize::from(self.active)].get().cast()),
+            size: self.size,
+            prefix: bytes,
         }
     }
 }
@@ -263,9 +231,7 @@ unsafe fn initialize_sources(sources: *mut [SourceSlot; 4]) {
             active: false,
             bytes: ptr::null_mut(),
             length: 0,
-            capacity: 0,
             size: 0,
-            streamed: false,
             present: false,
         });
         for file in &(*source).files {
@@ -384,8 +350,7 @@ unsafe fn source_key(s: *mut State) -> u32 {
                 return true;
             }
             let file = src.files[usize::from(src.active)].get().cast();
-            src.streamed
-                && xp_native_sd_file_seek(file, offset) != 0
+            xp_native_sd_file_seek(file, offset) != 0
                 && xp_native_sd_file_read(file, dest.as_mut_ptr(), dest.len()) == dest.len() as i32
         },
     )

@@ -104,6 +104,24 @@ can make the same picture appear twice. Crust requests one redraw when
 the whole batch is ready. A button press or a power event during loading
 can still cause another refresh.
 
+## TrueType fonts on the SD card
+
+From 2.1.0-crust.1rc through 2.1.0-crust.8, readers with PSRAM, including
+the MetalIO EInk4, could load a whole TTF file of up to 6 MiB for each
+style. A large UI font could slow startup and leave little memory free.
+In 2.1.0-crust.9, Crust streams these files from the card as CrossPoint
+2.1.0 does. It can keep up to 1 MiB of the start of each file in memory
+when the largest free PSRAM block leaves more than 256 KiB to spare.
+The Xteink X3 and X4 do not load TTF files.
+
+Letter spacing can change for fonts that earlier versions already
+streamed because the file exceeded 6 MiB or did not fit in memory.
+On boards with PSRAM, Crust now uses the same pair spacing (kerning)
+as CrossPoint 2.1.0. For each open face, the memory budget for the
+GPOS and GDEF tables together rose from zero to 256 KiB. Crust loads
+them only when needed. If they exceed the limit or the allocation
+fails, the font still works without that spacing adjustment.
+
 ## Opening the Library
 
 From 2.1.0-crust.1rc through 2.1.0-crust.8, opening the Library on a

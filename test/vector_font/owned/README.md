@@ -41,8 +41,11 @@ loan against cache mutation. Miri uses fake physical leaves, not FreeType.
 The manager differential adds fourteen cases for source allocation, the five-entry
 variant LRU, UI fallback IDs, registration/scanning, pressure, size changes and
 unload. It compares the frozen native manager with production Rust using real
-FreeType, and asserts allocation and HAL handle lifetime parity. The separate
-`lifetime` crate runs the production manager with strict fake physical leaves;
+FreeType. It checks glyphs and file lifetimes, pins allocation traces, and
+compares AV kerning with CrossPoint 2.1.0 at and above the table budget and
+on allocation failure. The [two-style test](../lifetime/streaming.rs) checks
+the order of reads, allocations and stream diagnostics for generated fonts.
+The `lifetime` crate runs the production manager with strict fake physical leaves;
 run it under strict-provenance Miri to check stale handles, relocated tables,
 scan loans, shared streamed sources and cleanup ordering.
 

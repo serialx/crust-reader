@@ -27,6 +27,8 @@ struct Block {
 std::map<void*, Block> blocks;
 size_t live, peak, allocations, pressureStart;
 bool forcingPressure;
+size_t tableBytes, tableRequests;
+bool refuseTable;
 
 // Optional host-only PSRAM model. The firmware allocator receives these same
 // requests. The model isolates font allocations from unrelated host activity.
@@ -156,7 +158,14 @@ extern "C" size_t heap_caps_get_free_size(uint32_t cap) {
   if (cap == 1 << 12 && forcingPressure) return live >= pressureStart ? 0 : pressureStart - live;
   return heap_caps_get_largest_free_block(cap);
 }
-extern "C" void* fiFontMalloc(size_t bytes) { return manager_test::allocate(bytes, true); }
+extern "C" void* fiFontMalloc(size_t bytes) {
+  using namespace manager_test;
+  if (tableBytes && bytes == tableBytes) {
+    ++tableRequests;
+    if (refuseTable) return nullptr;
+  }
+  return allocate(bytes, true);
+}
 extern "C" void fiFontFree(void* p) { manager_test::release(p); }
 extern "C" void* fiFontRealloc(void* p, size_t bytes) {
   using namespace manager_test;
@@ -257,6 +266,23 @@ unsigned long SdCardFontRegistry::halFileRead(void* raw, unsigned long at, unsig
   const int got = f.read(bytes, count);
   return got < 0 ? 0 : got;
 }
+// CrossPoint 2.1.0 (67cd59b8e), TtfEpdFont.cpp:124,249,291,625-628.
+// Use its SDK stream and rounding independently of the Rust manager.
+static int crossPointAv() {
+  using namespace manager_test;
+  auto read = [](void*, unsigned long offset, unsigned char* dst, unsigned long count) -> unsigned long {
+    if (!count || offset > font.size() || count > font.size() - offset) return 0;
+    memcpy(dst, font.data() + offset, count);
+    return count;
+  };
+  constexpr unsigned size = (14 * 150 * 64 + 36) / 72;
+  freeink::font::FtFont face;
+  assert(face.initStream(read, nullptr, font.size(), (size + 32) >> 6));
+  face.setGposByteBudget(256 * 1024);
+  const int k = face.kerning26_6('A', 'V', size);
+  return std::clamp((k + (k < 0 ? -2 : 2)) / 4, -128, 127);
+}
+
 int main(int argc, char** argv) {
   using namespace manager_test;
   if (argc == 2) {
@@ -279,7 +305,8 @@ int main(int argc, char** argv) {
   }
   measureArena = argc == 4 && !strcmp(argv[3], "--arena");
   unavailable = argc == 4 && !strcmp(argv[3], "--retry");
-  assert(argc == 3 || measureArena || unavailable);
+  const bool av = argc == 5 && !strcmp(argv[3], "--av");
+  assert(argc == 3 || measureArena || unavailable || av);
   if (measureArena) holes.emplace(0, arenaSize);
   setvbuf(stdout, nullptr, _IONBF, 0);
   std::ifstream input(argv[1], std::ios::binary);
@@ -309,6 +336,21 @@ int main(int argc, char** argv) {
       unavailable = false;
       system.ensureLoaded(graphics);
       assert(system.resolveFontId(families[0], 14));
+    }
+    if (av) {
+      const int bytes = atoi(argv[4]);
+      refuseTable = bytes < 0;
+      tableBytes = std::abs(bytes);
+      const auto family = graphics.getFontMap().at(system.resolveFontId(families[0], 14));
+      const auto style = static_cast<EpdFontFamily::Style>(0);
+      const int actual = family.getKerning('A', 'V', style);
+      // A later pair on the same face must not retry a failed table load.
+      family.getKerning('T', 'o', style);
+      const size_t requests = tableRequests;
+      tableRequests = 0;
+      const int reference = crossPointAv();
+      printf("AV %d %zu %d %zu\n", actual, requests, reference, tableRequests);
+      return 0;
     }
     snapshot("BOOT", system);
     if (mode < 10) {
@@ -374,7 +416,12 @@ int main(int argc, char** argv) {
       assert(!strcmp(SETTINGS.sdFontFamilyName, families[0]));
       system.ensureLoaded(graphics);
       snapshot("FAILED_RETRY", system);
+#ifdef XP_VECTOR_CANDIDATE
+      // A nonempty stream keeps its closed Impl until replacement or owner destruction.
+      assert(impls == (mode == 12 || mode == 13 ? 1 : 0));
+#else
       assert(impls == 0);
+#endif
     }
     assert(opens == closes);
   }

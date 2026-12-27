@@ -11,7 +11,7 @@ extern "C" {
 typedef struct {
 #ifdef XP_SD_FONT_CATALOG
 #if defined(BOARD_HAS_PSRAM) && !defined(XP_APP_TEST)
-  uintptr_t words[sizeof(void*) == 8 ? 706 : 1172];
+  uintptr_t words[sizeof(void*) == 8 ? 702 : 1168];
 #else
   uintptr_t words[sizeof(void*) == 8 ? 639 : 1105];
 #endif

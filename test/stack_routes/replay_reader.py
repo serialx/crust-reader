@@ -233,7 +233,7 @@ class Reader:
         for page in PAGES:
             for line in ("717", "726"):  # A live visit, then a page without labels.
                 call(BODY, page, actions + line, False)
-            call(self.detach, page, actions + "747", False)
+            call(self.detach, page, actions + "748", False)
         call(self.popup, refresh, actions + "616")
         call(self.popup, min(flash), actions + "619")
         # The frame below an error page of the viewer. Its copy is a native Frozen.
@@ -249,7 +249,7 @@ class Reader:
         call(label_facts, facts, actions + "310")
         for line in ("666", "674"):
             call(self.prepare, turn, actions + line)
-        call(self.visit, self.paint, actions + "770", False)
+        call(self.visit, self.paint, actions + "771", False)
         for target in ("xp_epub_page_paint", *sorted(xtc.PAINT | NOTICE_ROWS["paint"] | other["paint"])):
             call(self.paint, target, actions + "179", False)
             call(self.strip, target, actions + "179", False)

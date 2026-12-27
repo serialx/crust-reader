@@ -206,6 +206,7 @@ impl Frame<'_> {
             y,
             resources.font_owner.get().cast(),
             self.images.len(),
+            false,
         )?);
         Some(())
     }

@@ -19,7 +19,7 @@ sys.path.insert(0, str(TEST / 'ui_screens'))
 import fixtures
 
 CASES = json.loads((HERE / 'transparent.json').read_text())
-PAGE_ERROR = 'Sleep picture /sleep-overlay.png left out: the page behind it is not available'
+PAGE_ERROR = 'the page behind it is not available'
 FONT = 'a414da98dd603a5b9bccdd9e47578bcf93f8015f95ef1df59ae0be291d00732a'
 PICTURE = '<p><img src="images/jpeg_format.jpg" alt="test" width="240"/></p>'
 WORDS = ('before morning across the river bright stones dawn high clouds green sunlight falling near coast '
@@ -146,8 +146,9 @@ def check(root, case):
     log = (root / 'run/log.txt').read_text()
     errors = [line for line in log.splitlines() if 'Sleep picture ' in line and ' left out:' in line]
     if 'difference' in expected:
-        if len(errors) != 1 or PAGE_ERROR not in errors[0]:
-            raise ValueError(f'{case}: missing or changed page refusal')
+        reason = expected.get('refusal', PAGE_ERROR)
+        if len(errors) != 1 or f'Sleep picture /sleep-overlay.png left out: {reason}' not in errors[0]:
+            raise ValueError(f'{case}: missing or changed sleep refusal')
     elif errors or expected['sleep'] != expected['crosspoint']:
         raise ValueError(f'{case}: expected the published picture')
     print(case, expected.get('difference', 'equal to CrossPoint 2.1.0'))

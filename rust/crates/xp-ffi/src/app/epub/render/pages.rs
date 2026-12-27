@@ -4,7 +4,7 @@
 //! releases its page after that lock, so the list of open operations also needs
 //! the short critical section.
 use super::{
-    renderer::FrozenPage,
+    renderer::{bands::Mono, FrozenPage},
     replay::{retain, xp_epub_release_page, SavedPage},
 };
 use crate::{
@@ -171,26 +171,45 @@ pub(in crate::app::epub) unsafe fn shown<'a>(reader: &EpubSession) -> Option<&'a
     registry.first.get().as_ref()?.page.get().as_ref()
 }
 
+enum Capture {
+    Page(PageRef),
+    Mono(Box<Mono>),
+}
+
 struct PageRef(NonNull<FrozenPage>);
 impl PageRef {
     #[inline(always)]
     unsafe fn acquire(
         reader: &EpubSession,
         repeat: bool,
+        out: Raw,
         shared: &mut bool,
         lost: &mut bool,
-    ) -> Option<Self> {
+    ) -> Option<Capture> {
         if let Some(page) = borrow(Some(reader)) {
             *shared = true;
-            return Some(Self(page));
+            return Some(Capture::Page(Self(page)));
         }
         // With the render lock held and no shared page, discard prewarmed
         // SD glyphs before rebuilding the receipt. A presentation pin defers eviction.
-        if repeat && registry().is_some_and(|r| r.sleeping.get()) {
+        let sleep = repeat && registry().is_some_and(|r| r.sleeping.get());
+        if sleep {
             crate::font_runtime::release(reader.resources.font_owner.get().cast(), 3);
         }
-        let page = reader.freeze_page(&reader.borrowed_resources(), lost)?;
-        Some(Self(NonNull::from(Box::leak(page))))
+        let mono = sleep
+            && crate::app::scene::shown_list::for_sleep(out)
+            && BandGeometry::current().height == 528
+            && reader.transparent_sleep();
+        let mut bitmap = if mono {
+            Some(Mono::reserve(reader.resources)?)
+        } else {
+            None
+        };
+        let page = reader.freeze_page(&reader.borrowed_resources(), lost, bitmap.as_deref_mut())?;
+        Some(match bitmap {
+            Some(blocks) => Capture::Mono(blocks),
+            None => Capture::Page(Self(NonNull::from(Box::leak(page)))),
+        })
     }
 
     // Sleep entry keeps the first page that any of its consumers prepares.
@@ -332,21 +351,35 @@ impl PageRows {
     }
 }
 
-/// The section, position and status needed to build the page again after the
-/// reader has closed.
-struct Repeated {
-    pixels: Option<Box<PageRows>>,
-    operands: Box<SavedPage>,
-    orientation: u32,
-    // Keeps the former 16-byte heap block, so fixed heap marks do not move.
-    _reserved: MaybeUninit<u32>,
+/// Sleep either reopens the saved section or keeps just the mono bands.
+/// Keep the original 16-byte owner for both recipes.
+#[repr(u8)]
+enum Repeated {
+    Reader {
+        pixels: Option<Box<PageRows>>,
+        operands: Box<SavedPage>,
+        orientation: u32,
+    },
+    Mono {
+        blocks: Option<Box<Mono>>,
+        message: bool,
+    },
 }
 impl Repeated {
     unsafe fn prepare(&mut self) -> bool {
-        if self.pixels.is_none() {
-            self.pixels = Self::reopen(&self.operands, self.orientation as u8);
+        match self {
+            Self::Mono { blocks, .. } => blocks.is_some(),
+            Self::Reader {
+                pixels,
+                operands,
+                orientation,
+            } => {
+                if pixels.is_none() {
+                    *pixels = Self::reopen(operands, *orientation as u8);
+                }
+                pixels.is_some()
+            }
         }
-        self.pixels.is_some()
     }
     unsafe fn reopen(operands: &SavedPage, orientation: u8) -> Option<Box<PageRows>> {
         // Take the small block before the page, in the order of the first capture.
@@ -400,13 +433,18 @@ pub(super) unsafe extern "C" fn xp_epub_page_replay(
 ) -> bool {
     let reader = &*owner.cast::<EpubSession>();
     let (mut shared, mut lost) = (false, false);
-    let Some(page) = PageRef::acquire(reader, repeat, &mut shared, &mut lost) else {
+    let Some(page) = PageRef::acquire(reader, repeat, out, &mut shared, &mut lost) else {
         return lost && xp_native_reader_white(visit, context, out);
     };
-    page.remember_sleep();
+    if let Capture::Page(page) = &page {
+        page.remember_sleep();
+    }
     if !out.is_null() {
         return detach(reader, page, shared, out, repeat);
     }
+    let Capture::Page(page) = page else {
+        return false;
+    };
     let Some(visit) = visit else {
         return false;
     };
@@ -425,11 +463,26 @@ pub(super) unsafe extern "C" fn xp_epub_page_replay(
 #[inline(never)]
 unsafe fn detach(
     reader: &EpubSession,
-    page: PageRef,
+    page: Capture,
     shared: bool,
     out: Raw,
     repeat: bool,
 ) -> bool {
+    let page = match page {
+        Capture::Page(page) => page,
+        Capture::Mono(blocks) => {
+            let Some(owner) = stable_owner::allocate(|out: *mut Repeated| {
+                out.write(Repeated::Mono {
+                    blocks: Some(blocks),
+                    message: true,
+                });
+            }) else {
+                return false;
+            };
+            xp_native_splash_adopt(out, Box::into_raw(owner).cast(), &REPEATED);
+            return true;
+        }
+    };
     let Some(mut rows) = PageRows::new(page) else {
         return false;
     };
@@ -446,11 +499,10 @@ unsafe fn detach(
                 let orientation = rows.page.0.as_ref().orientation().into();
                 let saved = Box::write(
                     storage,
-                    Repeated {
+                    Repeated::Reader {
                         pixels: Some(rows),
                         operands,
                         orientation,
-                        _reserved: MaybeUninit::uninit(),
                     },
                 );
                 xp_native_splash_adopt(out, Box::into_raw(saved).cast(), &REPEATED);
@@ -487,7 +539,16 @@ unsafe extern "C" fn xp_epub_rows_release_pixels(rows: Raw) {
 #[no_mangle]
 unsafe extern "C" fn xp_epub_repeat_band(saved: Raw, first: i32, count: i32) -> *const u8 {
     let saved = &*saved.cast::<Repeated>();
-    saved.pixels.as_ref().unwrap().band(first, count)
+    match saved {
+        Repeated::Mono {
+            blocks: Some(bitmap),
+            ..
+        } => bitmap.band(first, count),
+        Repeated::Reader {
+            pixels: Some(rows), ..
+        } => rows.band(first, count),
+        _ => ptr::null(),
+    }
 }
 #[no_mangle]
 unsafe extern "C" fn xp_epub_repeat_release(saved: Raw) {
@@ -499,5 +560,14 @@ unsafe extern "C" fn xp_epub_repeat_prepare(saved: Raw) -> bool {
 }
 #[no_mangle]
 unsafe extern "C" fn xp_epub_repeat_release_pixels(saved: Raw) {
-    (*saved.cast::<Repeated>()).pixels = None;
+    match &mut *saved.cast::<Repeated>() {
+        Repeated::Reader { pixels, .. } => *pixels = None,
+        // release_pixels_into ends the message. park ends the dense copy, before decoding.
+        Repeated::Mono { message, blocks } => {
+            if !*message {
+                *blocks = None;
+            }
+            *message = false;
+        }
+    }
 }

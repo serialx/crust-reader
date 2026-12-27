@@ -55,6 +55,10 @@ def build(work, fault=None):
         definition(startup, 'extern "C" void xp_native_splash_adopt('),
     ]))
 
+    css = (app.parent / "css.rs").read_text()
+    (work / "boxed.rs").write_text(definition(css, "pub(crate) fn boxed<T>("))
+    shown = (app / "scene/shown_list.rs").read_text()
+    (work / "sleep_flag.rs").write_text(definition(shown, "pub(in crate::app) unsafe fn for_sleep("))
     listing = list_source()
     (work / "list.rs").write_text(
         between(listing, "pub(in crate::app) type Use", "    fn freeink_x3_abandon_band") + "}\n")
@@ -72,6 +76,10 @@ def build(work, fault=None):
     (work / "references.rs").write_text(
         between(render, "    // The C3 target uses the compiler atomic runtime", "    // Keep private page types"))
     (work / "app/epub/render").mkdir(parents=True)
+    bands = (app / "epub/render_resources/bands.rs").read_text()
+    # The test Reader embeds a zero-sized Resources to keep its C++ layout.
+    mono = between(bands, "pub(in crate::app::epub) struct Mono", "pub(in crate::app::epub) struct FrozenPage")
+    (work / "mono.rs").write_text(replace_once(mono, "&'static abi::Resources", "abi::Resources"))
     pages = (app / "epub/render/pages.rs").read_text()
     if fault:
         pages = replace_once(pages, *fault)

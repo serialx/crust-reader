@@ -223,6 +223,49 @@ void shared() {
   book.close();
 }
 
+void mono() {
+  // Fail every reservation in order, then fail the paint, then read twice.
+  for (int n = 0; n <= 11; ++n) {
+    Open open;
+    DetachedRows rows;
+    rows.forSleep = true;
+    xp_epub_sleep_begin();
+    if (n == 10) open.reader.page = 0;
+    sizes.clear();
+    logging = true;
+    limit = n < 10 ? n : -1;
+    const bool ok = detach(open.reader, rows, true);
+    limit = -1;
+    logging = false;
+    xp_epub_sleep_end();
+    open.close();
+    assert(ok == (n == 11));
+    if (!ok) {
+      assert(!rows && !live);
+      continue;
+    }
+    assert(sizes.size() == 10);
+    for (int i = 1; i <= 6; ++i) assert(sizes[i] == 7920);
+    assert(sizes[7] == 4752);
+    assert(live == 9);
+    limit = 0;
+    for (int pass = 0; pass < 2; ++pass) {
+      assert(rows.prepare());
+      for (int y = 0; y < 528; y += 80) {
+        const int count = y == 480 ? 48 : 80;
+        expect(rows.band(y, count), 7, y, count);
+      }
+      expect(rows.band(12, 32), 7, 12, 32);
+      assert(!rows.band(527, 2));
+      assert(rows.releasePixels());
+    }
+    assert(!open.reader.reopens && live == 1);
+    rows.reset();
+    limit = -1;
+    assert(!live);
+  }
+}
+
 void repeated() {
   Open open;
   auto& reader = open.reader;
@@ -460,9 +503,9 @@ void race() {
 
 int main() {
   for (auto test : {lifetime, visit, once, shared, repeated, fingerprints, failures, lostPartial, sleep, sharedImages,
-                    toolbarNode, race}) {
+                    toolbarNode, mono, race}) {
     test();
     assert(!live && !ReaderPageRegistry::current());
   }
-  puts("EPUB page replay: 12 groups passed");
+  puts("EPUB page replay: 13 groups passed");
 }

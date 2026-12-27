@@ -525,6 +525,66 @@ account screen shows the message instead of waiting.
 These comparisons used different builds. They do not predict the speed
 or size of a future release.
 
+### 2.1.0-crust.9 against 2.1.0-crust.8 in the X3 emulator
+
+We compared the 2.1.0-crust.9 release candidate with 2.1.0-crust.8.
+In 2,365 of 2,437 cases, both the pictures and the entire sequence sent
+to the display matched. Of 6,444 requested pictures, 6,363 matched exactly.
+We compared 666,879 display records from crust.8 with 667,031 from the
+candidate. Of these, 665,750 matched at the same position within a case.
+An extra refresh can shift many later records. These totals count each
+case once.
+
+The differences included the following changes.
+
+- QR codes now carry the full text. This also changes codes behind sleep
+  pictures and in plugin messages.
+- In dark mode, Home keeps the original shades of book covers. With an
+  interface font from the SD card, Home paints the background while the
+  covers load.
+- In the Home, reader and Settings scenes we tested, a full-screen
+  transparent sleep picture now keeps the page visible underneath.
+  The reader sends the picture in smaller parts. In a separate test,
+  illustrations in landscape kept their shades behind the sleep picture
+  in dark mode.
+- When Crust cannot keep the Library or crash screen, it shows the default
+  sleep screen. Previously the picture could appear over a blank page.
+  If a temporary memory request fails once, Crust can retry in smaller
+  parts and still show the picture.
+- The first use of a transparent PNG can save a 156,852-byte copy on the
+  card for later sleeps. This can raise temporary memory use. The first
+  full-screen conversion reads the image in three passes to leave more
+  memory free.
+- The affected X3 panel now shows the measured battery level. None of
+  the new daily tests showed 100% in place of 80%.
+- Clocks, generated file names and the timing of a sync update can vary.
+  We saw the same sync display sequences on crust.8.
+
+We measured free memory in bytes in portrait and light mode with the
+standard test data.
+
+| Screen | crust.8 | crust.9 candidate |
+|---|---:|---:|
+| Home | 202,880 | 203,316 |
+| Library | 197,932 | 200,044 |
+| Reader page | 199,880 | 200,316 |
+| Settings | 202,972 | 203,408 |
+| File Transfer with Wi-Fi | 148,004 | 148,440 |
+
+Across all attempts, one of 8,464 memory checks flagged corruption on
+crust.8 and none of 8,543 did on the candidate. These emulator results
+do not cover the X4, other boards, physical readers, every sleep and wake
+combination, or the two later repairs for touch controls and font loading.
+
+We then compared the candidate with a build that included the
+[touchscreen Library repair](#opening-the-library) and the
+[font loading repair](#truetype-fonts-on-the-sd-card). In 1,097 X3 emulator
+cases, all 2,775 pictures, 305,205 display records and 17,583 refreshes
+matched. In the 992 offline cases, free memory and the largest free block
+matched at all 2,416 checks. All 1,009 offline peaks also matched. We
+recorded memory use in the 105 network cases separately because it can
+vary between runs. The X3 has no touchscreen and does not load TTF files.
+
 ### Step 53 in the X3 emulator
 
 On 27 December 2026 we compared the step 53 release build
@@ -578,7 +638,7 @@ hundred bytes: for 2.1.0-crust.7 it has 5,751,616 bytes.
 
 ### X3 and X4 image size for 2.1.0-crust.9
 
-The X3/X4 release image for 2.1.0-crust.9 is **5,147,424 bytes** on a Mac,
+The X3/X4 release image for 2.1.0-crust.9 is **5,147,696 bytes** on a Mac,
 down from 5,744,624 bytes for 2.1.0-crust.8. The published CrossPoint
 2.1.0 image is 5,446,960 bytes.
 

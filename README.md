@@ -67,6 +67,17 @@ See the [list of differences](docs/crust-differences.md) for details, measuremen
 - **Home in dark mode.** Since 2.1.0-crust.1rc, book covers on the X3
   and X4 could appear with black and white reversed. They now look
   the same as in light mode, as in CrossPoint 2.1.0.
+- **The Library on touchscreen readers.** From 2.1.0-crust.1rc through
+  2.1.0-crust.8, [opening the Library](docs/crust-differences.md#opening-the-library)
+  could leave Home or the rebuilding message on the screen. The list
+  now appears with Back, Search and Refresh.
+- **TTF fonts from the SD card on readers with extra memory (PSRAM).**
+  Crust could load a whole font file of up to 6 MiB into memory. It now
+  [reads the file in parts](docs/crust-differences.md#truetype-fonts-on-the-sd-card),
+  as CrossPoint 2.1.0 does. In a host test with two files of the reported
+  sizes, the memory held when opening the font fell from 6,040,576 to
+  548,864 bytes. Kerning now follows CrossPoint 2.1.0 for every file.
+  Fonts that Crust already read in parts can show different letter spacing.
 - **Saved OPDS credentials.** If memory runs out while decoding a saved
   password, request header or LCP device identity, Crust shows “Memory error”.
   It keeps the original file and blocks saves to it until it can read it again.
@@ -78,7 +89,7 @@ See the [list of differences](docs/crust-differences.md) for details, measuremen
   the same fault.
 - **OPDS downloads.** Crust draws the title before sending the request.
   A quick reply no longer hides the [“Signing in…” message](docs/crust-differences.md#starting-an-opds-download).
-- **The X3/X4 release image is smaller.** On a Mac it takes 5,147,424 bytes,
+- **The X3/X4 release image is smaller.** On a Mac it takes 5,147,696 bytes,
   down from 5,744,624 bytes in 2.1.0-crust.8. CrossPoint 2.1.0 takes
   5,446,960 bytes.
 - **Show page as QR** and plugin sign-in now use a larger QR code when the
@@ -95,6 +106,11 @@ See the [list of differences](docs/crust-differences.md) for details, measuremen
   drawing took 1.28% more in the other.
 
 ## Measurements so far
+
+In the [X3 emulator comparison with 2.1.0-crust.8](docs/crust-differences.md#210-crust9-against-210-crust8-in-the-x3-emulator),
+the 2.1.0-crust.9 candidate matched both the pictures and the entire
+sequence sent to the display in 2,365 of 2,437 cases. Of the 6,444
+pictures, 6,363 matched exactly. We tested the two later repairs separately.
 
 In the [step 53 X3 emulator tests](docs/crust-differences.md#step-53-in-the-x3-emulator),
 a gray XTC page that needed resizing took longer to turn in Crust than

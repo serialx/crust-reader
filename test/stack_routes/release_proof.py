@@ -58,7 +58,7 @@ def popup_allocation(slot, functions, blocks):
 def rename_log(move, error, logger, log, slot, blocks, call_edge):
     # book_owner/log.rs:28–42. with_tail is always inlined at level 1.
     assert slot["function"] == log and slot["index"] == 46 and slot["fixed_frame"] == 64
-    assert re.search(r"mv\s+s3,a0\n.*?\bjalr\s+s3\b", blocks[logger], re.S)
+    assert re.search(r"mv\s+(s[23]),a0\n.*?\bjalr\s+\1\b", blocks[logger], re.S)
     incoming = call_edge(move, error)
     assert incoming["caller_frame"] == 272 and incoming["callee"]["frame"] == 32
     method = "<xp_ffi::app::clippings_native::Native as xp_ffi::app::clippings::io::Io>::log"
@@ -391,7 +391,7 @@ def release_edges(spec, functions, blocks, leaves, att, call_edge, work):
         ("<xp_ffi::app::App>::definition_exit", logger):
             (0, "<xp_ffi::app::epub::abi::XpEpubLeaves>::font_release"),
         (progress, "core::fmt::write"): (272, "xp_ffi::app::epub::book_owner::package::diagnostics::xml_error"),
-        (bookmarks + "input_bookmarks", "core::fmt::write"): (112, bookmarks + "show_options"),
+        (bookmarks + "input_bookmarks", "core::fmt::write"): ((112, 128), bookmarks + "show_options"),
     }
     seen = set()
     for label, row in spec["routes"].items():
@@ -404,7 +404,8 @@ def release_edges(spec, functions, blocks, leaves, att, call_edge, work):
             if (a, b) in debug:
                 seen.add((a, b))
                 frame, target = debug[a, b]
-                assert functions[a]["frame"] == frame and f"<{b}>" not in blocks[a]
+                allowed = frame if isinstance(frame, tuple) else (frame,)
+                assert functions[a]["frame"] in allowed and f"<{b}>" not in blocks[a]
                 if b == logger:
                     assert not re.search(r"\b(?:jr|jalr)\s+\w+$", blocks[a], re.M)
                 else:

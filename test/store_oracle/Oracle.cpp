@@ -221,7 +221,11 @@ struct Access : PersistableStoreBase {
 };
 PersistableStoreBase& native() {
   if (store == "settings") return SETTINGS;
+#ifdef STORE_LIVE
+  if (store == "state") return *xp_state_file();
+#else
   if (store == "state") return APP_STATE;
+#endif
   if (store == "ko") return KOREADER_STORE;
 #ifndef STORE_LIVE
   if (store == "opds") return OPDS_STORE;
@@ -249,7 +253,7 @@ void probe() {
     auto& mutex = native().*Access::mutex();
     if (mutex.try_lock()) std::_Exit(3);
     if (store == "settings") (void)SETTINGS.statusBarSpec();
-    if (store == "state") (void)APP_STATE.readerView();
+    if (store == "state") fields.push_back(APP_STATE.openEpubPath);
     observe();
   });
   reader.join();

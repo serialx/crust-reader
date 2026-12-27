@@ -11,6 +11,7 @@
 #include "../credential_integrity/CredentialIntegrity.h"
 #include "../support/CredentialStores.h"
 #include "../support/RecentOracle.h"
+#include "../support/StateSnapshot.h"
 #include "../support/StoreWire.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
@@ -59,19 +60,29 @@ struct WifiOracle {
   static bool hasSavedCredential(std::string_view key) { return findCredential(key).has_value(); }
   static void setLastConnectedSsid(std::string_view key) { xp_test_wifi_last(wifi_store::bytes(key)); }
 };
+template <class T>
+std::string snapshot(const T& store) {
+  return wire_test::write([&](const auto& ops) { store.toJson(ops); });
+}
+std::string snapshot(const CrossPointState&) { return stateSnapshot(); }
 template <typename T>
 void roundTrip(const std::string& input, JsonDocument& result) {
   auto& store = T::getInstance();
   JsonDocument empty;
   deserializeJson(empty, "{}");
-  wire_test::load(store, empty.as<JsonVariantConst>());
+  if constexpr (std::is_same_v<T, CrossPointState>) {
+    store_test::files[T::getFilePath()] = "{}";
+    if (!store.loadFromFile()) throw std::runtime_error("state reset");
+  } else {
+    wire_test::load(store, empty.as<JsonVariantConst>());
+  }
   store_test::logs.clear();
   store_test::io.clear();
   store_test::files.clear();
   store_test::files[T::getFilePath()] = input;
-  result["before"] = wire_test::write([&](const auto& ops) { store.toJson(ops); });
+  result["before"] = snapshot(store);
   result["ok"] = store.loadFromFile();
-  result["state"] = wire_test::write([&](const auto& ops) { store.toJson(ops); });
+  result["state"] = snapshot(store);
   result["file"] = static_cast<std::string>(store_test::files[T::getFilePath()]);
 }
 template <typename T>
@@ -99,7 +110,7 @@ void checkSaveAllocationFailure() {
   }
   for (size_t n = 0; n < complete.size(); ++n) {
     store_test::files[path] = complete.substr(0, n);
-    if (store.loadFromFile() || wire_test::write([&](auto& json) { store.toJson(json); }) != complete)
+    if (store.loadFromFile() || snapshot(store) != complete)
       throw std::runtime_error(std::string("partial load applied to ") + path);
   }
 }

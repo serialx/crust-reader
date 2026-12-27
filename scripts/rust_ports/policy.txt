@@ -19,7 +19,6 @@ physical XP_WIFI_PHYSICAL xp_hal_clock_sync # Same clock HAL slot reached throug
 # Battery HAL and nested clipping_physical callbacks also require manual R8b review.
 callback xp_native_plugin_metadata # The plugin event owner borrows the native sidecar buffer until release. Reading bytes makes no call back into Rust.
 callback EPUB.popup_show # Retains label/choice callbacks until the popup is dismissed; review both lifetimes.
-callback EPUB.state_open_path # Return a borrowed view of the stored open path.
 callback EPUB.child_definition_payload_lookup # Supplies a query callback during native definition payload construction.
 callback EPUB.child_definition_payload_plain # Supplies text callbacks during native payload construction.
 callback EPUB.storage_read_file # Return a borrowed view of file bytes held in caller-provided storage.
@@ -160,8 +159,9 @@ import xp_opds_clear_directory # Remove the book cache directory recursively.
 import xp_opds_version # Static version for implicit sign-in on wolfSSL.
 import xp_opds_cover_taken # Read details cover ownership.
 import XP_OPDS_HTTP # One caller-owned HTTP client block: init lends the existing synchronous HTTP leaves; auth challenge, response headers, close and the download HalFile. No callback into Rust.
-import xp_state_save_begin # Lend the locked state fields and sink until end. No Rust callback.
-import xp_state_save_end # Lend the locked state fields and sink until end. No Rust callback.
+import xp_state_record # Borrow the single reading record. No callbacks or retained loans.
+import xp_state_save_begin # Lend the locked state record and sink until end. No Rust callback.
+import xp_state_save_end # Release the state document and lock. No Rust callback.
 import xp_panel_toggle # Read the slide switch capability.
 import xp_panel_brightness # Read brightness.
 import xp_panel_warmth # Read warmth.
@@ -353,7 +353,6 @@ callback EPUB.build_allocator # Returns process-lifetime physical allocation/fre
 callback EPUB.display_source # C2 2d962be9, RustPanelDriver borrows the render task descriptor, painter and scratch until synchronous detach. No paint runs in the SPI2 ISR.
 callback EPUB.time_services # Returns native time service callbacks; no Rust callback parameter is retained.
 callback EPUB.time_start_sync # Registers a Rust time notification callback for asynchronous SNTP completion; review context lifetime.
-callback EPUB.store_document # Returns a native document through the borrowed Rust sink.
 import xp_native_page_image_write # Storage-only sink over the pinned caller-owned HalFile; consumes borrowed bytes synchronously, retains no pointers and never calls Rust, including when protection_stream supplies the bytes.
 import xp_native_page_image_codec_log # One-way synchronous diagnostic formatting; borrowed image/cache/file snapshot, no retained pointers and no Rust callbacks.
 callback EPUB.key_platform # Writes native-only key/NVS service pointers into caller-owned scratch; no Rust callback is accepted or retained; End destroys the AES/path context.
@@ -902,7 +901,6 @@ import xp_native_sleep_bezel # Read the oriented visible insets and active corne
 import xp_native_sleep_capture # Freeze the current source under the existing render guard. Transfer ownership once.
 import xp_native_sleep_codec # Open the source-cover codec on the already resolved book and cache paths.
 import xp_native_sleep_codec_drop # Close the temporary book codec before opening the cover image.
-import xp_native_sleep_cycle # Borrow the selected cycle words in APP_STATE for synchronous history updates.
 import xp_native_sleep_directory # Open a directory with Storage.open.
 import xp_native_sleep_displayed # Read the source identity under the render guard after exit.
 import xp_native_sleep_facts # Sample live settings, orientation, dimensions and controller capabilities.

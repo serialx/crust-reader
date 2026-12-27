@@ -12,10 +12,10 @@
 #include <vector>
 
 #include "../support/RecentOracle.h"
+#include "../support/StateSnapshot.h"
 #include "../support/StoreWire.h"
 
 struct Leaves {
-  void (*document)(uint8_t, void*, XpStoreSink*, XpStorePersistOps*, XpStoreState*);
   void (*log)(uint8_t, XpAppText, XpAppText);
 };
 struct Resources {
@@ -25,12 +25,16 @@ extern "C" bool r3_store_call(const Leaves*, const Resources*, uint8_t, const Xp
 XpAppText wire(const std::string& s) { return {reinterpret_cast<const uint8_t*>(s.c_str()), s.size()}; }
 std::string native(XpAppText s) { return {reinterpret_cast<const char*>(s.data), s.len}; }
 
-// This initializer is extracted from the shipping EPUB table, not reconstructed here.
-#include "store_document.inc"
-const Leaves leaves{document, [](uint8_t severity, XpAppText origin, XpAppText message) {
-                      assert(severity == 1);
-                      LOG_ERR(native(origin).c_str(), "%s", native(message).c_str());
-                    }};
+extern "C" XpStoreBytes xp_strings_read(std::string* p, size_t i) {
+  return {reinterpret_cast<const uint8_t*>(p[i].c_str()), p[i].size()};
+}
+extern "C" void xp_strings_assign(std::string* p, size_t i, XpStoreBytes b) {
+  p[i].assign(reinterpret_cast<const char*>(b.data), b.len);
+}
+const Leaves leaves{[](uint8_t severity, XpAppText origin, XpAppText message) {
+  assert(severity == 1);
+  LOG_ERR(native(origin).c_str(), "%s", native(message).c_str());
+}};
 const Resources resources{[](XpAppText path) -> uint8_t { return Storage.exists(native(path).c_str()); }};
 
 struct Result {
@@ -40,7 +44,8 @@ struct Result {
 Result run(bool rust, int failAt, bool failMkdir) {
   JsonDocument empty;
   wire_test::load(RecentOracle::getInstance(), empty.as<JsonVariantConst>());
-  wire_test::load(APP_STATE, empty.as<JsonVariantConst>());
+  store_test::files[CrossPointState::getFilePath()] = "{}";
+  assert(APP_STATE.loadFromFile());
   APP_STATE.openEpubPath = "/old.epub";
   APP_STATE.readerActivityLoadCount = 7;
   APP_STATE.sleepCycle.state = 65535;
@@ -55,7 +60,13 @@ Result run(bool rust, int failAt, bool failMkdir) {
   Result out;
   auto capture = [&](bool result) {
     JsonDocument state, recent;
-    wire_test::save(APP_STATE, state);
+    auto writes = std::exchange(store_test::writes, 0);
+    auto fault = std::exchange(store_test::failAt, 0);
+    auto mkdir = std::exchange(store_test::failMkdir, false);
+    deserializeJson(state, stateSnapshot());
+    store_test::writes = writes;
+    store_test::failAt = fault;
+    store_test::failMkdir = mkdir;
     wire_test::save(RecentOracle::getInstance(), recent);
     std::string a, b;
     serializeJson(state, a);

@@ -1,7 +1,8 @@
 #![allow(dead_code)]
-use core::ffi::c_void;
 #[path = "../../../rust/crates/xp-ffi/src/ble.rs"]
 mod ble;
+#[path = "../../../rust/crates/xp-ffi/src/i18n.rs"]
+mod i18n;
 #[path = "../../../rust/crates/xp-ffi/src/json.rs"]
 mod json;
 #[path = "../../../rust/crates/xp-ffi/src/json_value.rs"]
@@ -10,8 +11,6 @@ mod json_value;
 mod saved_json;
 #[path = "../../../rust/crates/xp-ffi/src/settings.rs"]
 mod settings;
-#[path = "../../../rust/crates/xp-ffi/src/i18n.rs"]
-mod i18n;
 // Settings can look for dictionary and plugin folders. The stores never do.
 mod dictionary {
     pub mod registry {
@@ -60,11 +59,11 @@ impl Runtime {
     }
 }
 mod exchange {
-    pub fn sleep(runtime:super::Runtime, timeout:bool, start:u8, release:u8) {
-        let mut slot=0;
+    pub fn sleep(runtime: super::Runtime, timeout: bool, start: u8, release: u8) {
+        let mut slot = 0;
         unsafe {
-            if (runtime.sleep_enter)(timeout,&mut slot,start) {
-                (runtime.sleep_enter)(timeout,&mut slot,release);
+            if (runtime.sleep_enter)(timeout, &mut slot, start) {
+                (runtime.sleep_enter)(timeout, &mut slot, release);
             }
         }
     }
@@ -141,13 +140,6 @@ mod abi {
     use super::*;
     #[repr(C)]
     pub struct XpEpubLeaves {
-        pub store_document: unsafe extern "C" fn(
-            u8,
-            *mut c_void,
-            *mut settings::wire::OutputSink,
-            *mut settings::PersistOps,
-            *mut settings::State,
-        ),
         pub log: unsafe extern "C" fn(u8, app_abi::Text, app_abi::Text),
     }
 }

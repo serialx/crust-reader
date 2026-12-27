@@ -116,8 +116,8 @@ pub(in crate::app) fn book_moved(
             app_abi::Text::from_bytes(old),
             app_abi::Text::from_bytes(new),
         );
-        if (leaves.state_open_path)().bytes() == Some(from) {
-            (leaves.state_set_open_path)(destination);
+        if leaves.open_path().bytes() == Some(from) {
+            leaves.set_open_path(destination);
             super::stores::save_state(leaves);
         }
     }

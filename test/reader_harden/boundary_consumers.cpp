@@ -52,6 +52,16 @@ static void emit(Event event, const Var* vars, size_t count) {
 struct {
   std::string openEpubPath = "/book.epub";
 } APP_STATE;
+// Synchronous native string leaf for the shipping state owner.
+extern "C" void* xp_state_record() {
+  static uintptr_t record[10];
+  return record;
+}
+extern "C" XpStoreBytes xp_strings_read(const void*, size_t field) {
+  assert(field == 0);
+  const auto path = text(APP_STATE.openEpubPath);
+  return {path.data, path.len};
+}
 // ACTUAL_EXIT
 // Capture the shipping Rust sleep encoder at its byte sink.
 extern "C" void xp_test_emit_sleep(const XpEpubLeaves*, const XpAppScreenshot*);
@@ -61,7 +71,6 @@ static void checkSleep(const XpAppScreenshot& info) {
   static XpPluginSequence sequence{};
   payload.clear();
   auto leaves = unexpectedEpubLeaves();
-  leaves.state_open_path = [] { return text(APP_STATE.openEpubPath); };
   leaves.subscribers = []() -> const XpPluginSubscriber* { return subs; };
   leaves.event_codec = [](XpPluginEventStorage*, XpPluginEmitOps* ops) -> XpPluginSequence* {
     if (!ops) return nullptr;

@@ -209,11 +209,14 @@ if "xp_store_begin_load" in f:
     # The typed record conversion now follows the read in the caller. Only
     # admit direct linked edges, including when setup inlines the adapter.
     caller = ["loopTask(void*)", "setup()"]
-    adapter = maybe("PersistableStore<CrossPointState>::loadFromFile(")
+    adapter = maybe("CrossPointState::loadFromFile(") if "xp_state_persist" in f else maybe("PersistableStore<CrossPointState>::loadFromFile(")
     if adapter:
         caller = connect(caller, adapter)
     boot = connect(caller, "xp_store_begin_load")
-    load = connect(caller, "xp_store_state_load", [match("CrossPointState::fromJson(")])
+    if "xp_state_persist" in f:
+        load = connect(caller, "xp_state_persist")
+    else:
+        load = connect(caller, "xp_store_state_load", [match("CrossPointState::fromJson(")])
     read_document = [name for name in f if name.startswith("xp_ffi::settings::read_document")]
     write_document = ["xp_store_write_document"]
 else:
@@ -265,7 +268,7 @@ report("boot/parse state document", connect(boot, parse, read_document))
 log = "logPrintf(char const*, char const*, char const*, ...)"
 save = match("xp_ffi::settings::save::save_sleep_state")
 pre = entry[: entry.index(sleep)] + [save]
-sf = pre + ["xp_store_state_save"]
+sf = pre + [match("<xp_ffi::settings::State>::write") if "xp_state_persist" in f else "xp_store_state_save"]
 report("pre-dispatch/state fields", sf)
 report("pre-dispatch/JSON scalar write", sf + [rootput, jsonput])
 report("pre-dispatch/serialize flat state document", pre + [serialize])

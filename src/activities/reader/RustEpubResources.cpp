@@ -1145,27 +1145,11 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
           },
 #ifdef XP_APP_TEST
       .popup_paint = [](void* handle) { static_cast<OptionPopup*>(handle)->render(*target); },
-#endif
       .state_open_path = [] { return text(APP_STATE.openEpubPath); },
       .state_set_open_path =
           [](XpAppText path) { APP_STATE.openEpubPath.assign(reinterpret_cast<const char*>(path.data), path.len); },
       .state_reset_reader_count = [] { APP_STATE.readerActivityLoadCount = 0; },
-#ifdef XP_APP_TEST
       .state_save = [] { APP_STATE.saveToFile(); },
-#else
-      .store_document =
-          [](uint8_t operation, void* storage, XpStoreSink* sink, XpStorePersistOps* file, XpStoreState* state) {
-            enum class Operation : uint8_t { State, Close };
-            switch (static_cast<Operation>(operation)) {
-              case Operation::State:
-                APP_STATE.beginReaderSave(CrossPointState::getFilePath(), storage, sink, file);
-                *state = APP_STATE.readerView();
-                break;
-              case Operation::Close:
-                PersistableStoreBase::endReaderSave(storage);
-                break;
-            }
-          },
 #endif
       .has_sync_credentials = []() -> uint8_t { return KOREADER_STORE.hasCredentials(); },
 #ifdef XP_APP_TEST

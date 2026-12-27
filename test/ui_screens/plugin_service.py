@@ -14,7 +14,7 @@ import threading
 
 import guard_pair
 from opds_download import loopback_env
-from session_clock import RTC, session_bytes, session_trace_args
+from session_clock import RTC, mask, session_bytes, session_trace_args
 import plugin_toast as toast
 from plugin_toast import capture, fixtures, reference
 
@@ -34,6 +34,7 @@ CASES = {
     'jobs': 'Fill the web queue, claim a job and report failure.',
 }
 ROOTS = ('/.crosspoint/plugins', '/plugins', '/.plugins')
+OFFLINE_QUEUE = '/.plugins/sample/events.jsonl'
 OK = 'press:confirm'
 DOWN = 'press:down'
 
@@ -273,8 +274,31 @@ def queue_bytes(raw):
     return b''.join(normalized)
 
 
-def card(cli, image, out=None, renders=None):
+def offline_queue_bytes(raw, session):
+    """Check the queued copy against the session already verified at both renders."""
+    lines = raw.splitlines(keepends=True)
+    events = [json.loads(line) for line in lines]
+    indexes = [i for i, event in enumerate(events) if event['e'] == 'reader.session']
+    if len(indexes) != 1:
+        raise ValueError('Expected one queued reader session')
+    index = indexes[0]
+    queued = events[index]['vars']
+    start, seconds = session['start'], session['secs']
+    expected = dict(start_time=start, duration_seconds=seconds, end_time=start + seconds)
+    for field, value in expected.items():
+        if queued.get(field) != str(value):
+            raise ValueError(f'Queued {field} differs from reader session')
+    text = lines[index].decode()
+    for field, value in expected.items():
+        text = mask(text, field, str(value))
+    lines[index] = text.encode()
+    return queue_bytes(b''.join(lines))
+
+
+def card(cli, image, out=None, renders=None, *, offline=False):
     files = {}
+    queue = None
+    session = None
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'data'
         pending = ['/']
@@ -292,15 +316,25 @@ def card(cli, image, out=None, renders=None):
                     if out and name.endswith('/events.jsonl'):
                         capture.save(out / 'raw-events.json', {'path': name, 'sha256': files[name],
                                                               'lines': path.read_text().splitlines()})
-                        files[name] = hashlib.sha256(queue_bytes(path.read_bytes())).hexdigest()
+                        if offline and name == OFFLINE_QUEUE:
+                            queue = path.read_bytes()
+                        else:
+                            files[name] = hashlib.sha256(queue_bytes(path.read_bytes())).hexdigest()
                     if renders is not None and name == '/.crosspoint/reading_sessions.jsonl':
                         raw = path.read_bytes()
                         (out / 'raw-session.jsonl').write_bytes(raw)
                         checked = session_bytes(raw, (out / 'panel.trace').read_text(), renders)
                         files[name] = hashlib.sha256(checked).hexdigest()
+                        session = json.loads(raw)
                     path.unlink()
-    if renders is not None and '/.crosspoint/reading_sessions.jsonl' not in files:
+    if renders is not None and session is None:
         raise ValueError('Missing reader session')
+    # Directory traversal can visit the outbox before the session file.
+    if offline:
+        if queue is None or session is None:
+            raise ValueError('Missing offline queue or checked session')
+        checked = offline_queue_bytes(queue, session)
+        files[OFFLINE_QUEUE] = hashlib.sha256(checked).hexdigest()
     return files
 
 
@@ -318,6 +352,9 @@ def run(identity, build, out, port, name):
            '--qemu-arg=-plugin', f"--qemu-arg={identity['wire_plugin']},out={out / 'wire'}"]
     for path, target in assets:
         cmd += ['--put', f'{path}={target}']
+    reader = name in ('reader', 'offline')
+    if reader:
+        cmd += session_trace_args(build)
     calls = []
     server_port = port + 100 if name == 'jobs' else port
     with HTTPServer(('127.0.0.1', server_port), Handler) as server, (out / 'run.log').open('w') as log, \
@@ -330,7 +367,6 @@ def run(identity, build, out, port, name):
                                    relay_port=server_port)
             elif name == 'reader':
                 # Keep the POST body streaming, but block external SNTP replies.
-                cmd += session_trace_args(build)
                 with tempfile.TemporaryDirectory(prefix='reader-') as work:
                     subprocess.run(cmd + ['--wifi'], stdout=log, stderr=err,
                                    env=loopback_env(port, work, stream=True), timeout=240, check=True)
@@ -354,8 +390,8 @@ def run(identity, build, out, port, name):
                   wire=hashlib.sha256('\n'.join(frames).encode()).hexdigest(),
                   controller=[line[line.index('uc8279_refresh '):] for line in (out / 'panel.trace').read_text().splitlines()
                               if 'uc8279_refresh ' in line])
-    renders = [r for r in rows if r.get('text') == 'wait-log:Rendered page'] if name == 'reader' else None
-    result['files'] = card(cli, out / 'run/card.img', out, renders)
+    renders = [r for r in rows if r.get('text') == 'wait-log:Rendered page'] if reader else None
+    result['files'] = card(cli, out / 'run/card.img', out, renders, offline=name == 'offline')
     result['queued'] = queued(out)
     capture.save(out / 'result.json', result)
     return result

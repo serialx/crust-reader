@@ -137,12 +137,17 @@ including inherited excesses. Follow the rules for repeat captures when cases
 differ. There are no automatic retries. The comparison always runs: the
 store only saves the emulator run of a case that was captured before.
 
-`heap-pairs.json` lists the last internal and PSRAM diagnostics observed in
-each screen's marked interval while its expected activity was current. Each
-entry gives free, minimum free and largest block in bytes. An empty object means
-no sample. The summary counts screens with a common bank on both sides.
-Periodic logging can miss short screens. Collect any required missing samples,
-warm repeats and returns separately and explain losses.
+The heap gate requires both sides of every planned case, mark and occurrence
+to have readings for the same memory banks. A missing, extra, out-of-order,
+incomplete or corrupt mark fails the check. The error names the case, mark,
+occurrence and side. The only exception is a case with no planned or recorded
+heap marks and `"no_heap_marks": true` in both manifests. Without explicit
+`heap:` steps, the gate uses the last periodic reading per bank during each
+screen interval while the expected activity was current. A short interval
+without a sample fails and needs a synchronized heap mark. In `heap-pairs.json`,
+the first occurrence keeps its `case/mark` key. Later occurrences append
+` #2`, ` #3` and so on. The gate records changes in free bytes, minimum free
+bytes and largest block size as evidence. The batch tier judges network marks.
 
 ## Measure the cost of checks
 

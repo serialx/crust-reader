@@ -120,6 +120,7 @@ def main():
         'sdfont_legacy/load.rs', 'settings_store/browser.rs', 'settings_store/recent.rs', 'settings_store/wifi.rs',
         'sync_extensions/sleep.rs', 'sync_golden/bridge.rs', 'sync_golden/legacy/protocol.rs', 'ui_network/usb_effects.rs',
     ))
+    inputs.update((repo / 'test/web_server/net_freeze/exchange').glob('*.rs'))
     # Preserve the generator's source scan, including XP_I18N_STRIP_UNUSED builds.
     for directory in ('src', 'lib'):
         inputs.update(p for p in (repo / directory).rglob('*') if p.suffix in ('.cpp', '.h', '.c', '.rs'))

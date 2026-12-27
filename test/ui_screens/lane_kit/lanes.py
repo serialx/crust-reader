@@ -210,6 +210,8 @@ def compare(args):
         for side, result in [('parent', a), ('candidate', b)]:
             for note in result.get('forwarder_notes', []):
                 print(side, note)
+            for path in result.get('normalized_overlays', []):
+                print(side, result['case'], path, 'normalized source FAT time and trailing CRC')
         # A panel duration may move by 2 ms. Heap and clock times are printed and not judged here.
         # `frames` are the in-between pictures that the emulator samples in host time. The panel bytes,
         # refreshes and screenshots are judged.

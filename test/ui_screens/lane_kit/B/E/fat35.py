@@ -41,3 +41,29 @@ def files35(case):
       assert len(data)==size
       yield p,data,sectors
   yield from visit(intle(boot[44:48]),'')
+
+
+def stored_files(entries):
+    """Hash every byte except the source time and dependent CRC of valid OVLF v1 files."""
+    import hashlib
+    import re
+    import struct
+    import zlib
+
+    files = {}
+    normalized = []
+    for path, data, _ in entries:
+        if re.fullmatch(r'/\.crosspoint/sleep_[0-9]+\.ovl', path) and len(data) >= 36:
+            # xp-core/src/image/overlay.rs, Key::header and convert.
+            magic, version, w, h, orientation, crop, key = struct.unpack_from('<4sHHHBBQ', data)
+            if (magic == b'OVLF' and version == 1 and (w, h) in ((792, 528), (800, 480))
+                    and orientation <= 3 and crop <= 1 and path == f'/.crosspoint/sleep_{key}.ovl'
+                    and len(data) == 32 + w // 8 * 3 * h + 4
+                    and zlib.crc32(data[:-4]) == int.from_bytes(data[-4:], 'little')):
+                data = data[:24] + bytes(4) + data[28:-4] + bytes(4)
+                normalized.append(path)
+        files[path] = hashlib.sha256(data).hexdigest()
+    result = {'files': files}
+    if normalized:
+        result['normalized_overlays'] = sorted(normalized)
+    return result

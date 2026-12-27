@@ -1,7 +1,7 @@
 from plan import *
 import time,subprocess,os,fcntl,concurrent.futures,threading,traceback,queue
 from paired import panel,digest,sha,lines
-from fat35 import files35
+from fat35 import files35,stored_files
 sys.path.insert(0,'test/panel_reference'); P=sys.executable; ID=D.parent/'emu/emulator-identity.json'
 builds=[D/'retained'/u for u in ['ref-ui','ui']]
 def run(t,n,base,slot,ext,env={}):
@@ -82,7 +82,7 @@ def read(t,q,r):
   wire=[re.sub(r'^RESET [0-9]+$', 'RESET',x) for x in (q/'wire.txt').read_text().splitlines()]
   r['trace_complete']=bool(wire and wire[-1]=='END')
  else:wire=panel(q)
- r.update(wire=digest(wire),intervals=len(wire)-1,files={n:sha(b) for n,b,_ in files35(q)})
+ r.update(wire=digest(wire),intervals=len(wire)-1,**stored_files(files35(q)))
  events=lines(q/'run/run.jsonl')
  import re
  from paired import sd

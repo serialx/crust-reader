@@ -338,6 +338,21 @@ pub fn xtc_band(
     } else {
         [t.width, t.height]
     };
+    let plane = w * h.div_ceil(8);
+    let mask = |i| {
+        let a = byte(i);
+        if depth != 2 {
+            !a
+        } else {
+            let b = byte(plane + i);
+            match pass {
+                0 => a | b,
+                1 => !a & b,
+                2 => a ^ b,
+                _ => 0,
+            }
+        }
+    };
     if [w as i32, h as i32] == panel
         && w.is_multiple_of(8)
         && h.is_multiple_of(8)
@@ -357,21 +372,6 @@ pub fn xtc_band(
             t.orientation
         };
         let source_stride = if depth == 2 { h / 8 } else { w / 8 };
-        let plane = w * h / 8;
-        let mask = |i| {
-            let a = byte(i);
-            if depth != 2 {
-                !a
-            } else {
-                let b = byte(plane + i);
-                match pass {
-                    0 => a | b,
-                    1 => !a & b,
-                    2 => a ^ b,
-                    _ => 0,
-                }
-            }
-        };
         xtc_bytes(
             t,
             frame,
@@ -382,13 +382,39 @@ pub fn xtc_band(
         );
         return true;
     }
-    let (xs, ys) = match t.orientation {
-        0 => ((height - end).min(w)..(height - first).min(w), 0..h),
-        1 => (0..w, (height - end).min(h)..(height - first).min(h)),
-        2 => (first.min(w)..end.min(w), 0..h),
-        _ => (0..w, first.min(h)..end.min(h)),
+    let Some(mut surface) = xp_core::glyph::Surface::new(t, frame) else {
+        return false;
     };
-    xtc_region(t, frame, byte, w, h, depth, pass, xs, ys, &mut |_, _, _| {})
+    if t.scanning != 0 {
+        return true;
+    }
+    // XTH packs y down each column, XTG packs x across each row. Read
+    // each packed byte once per band, retaining the source page stride.
+    let (lines, pixels) = if depth == 2 { (w, h) } else { (h, w) };
+    let stride = pixels.div_ceil(8);
+    let band = if t.orientation < 2 {
+        height - end..height - first
+    } else {
+        first..end
+    };
+    let (lines, pixels) = if vertical == (depth == 2) {
+        (band.start..band.end.min(lines), 0..pixels)
+    } else {
+        (0..lines, band.start..band.end.min(pixels))
+    };
+    for line in lines {
+        let row = if depth == 2 { w - 1 - line } else { line };
+        for group in pixels.start / 8..pixels.end.div_ceil(8) {
+            let bits = mask(row * stride + group);
+            for pos in (group * 8).max(pixels.start)..(group * 8 + 8).min(pixels.end) {
+                if bits & (0x80 >> (pos % 8)) != 0 {
+                    let (x, y) = if depth == 2 { (line, pos) } else { (pos, line) };
+                    surface.pixel(x as i32, y as i32, depth != 2 || pass == 0);
+                }
+            }
+        }
+    }
+    true
 }
 
 #[inline(never)]

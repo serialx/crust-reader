@@ -283,13 +283,16 @@ type SendRequest = unsafe extern "C" fn(
     *mut Response,
 ) -> bool;
 
+#[cfg(not(target_os = "none"))]
+#[path = "../../../../test/web_server/net_freeze/exchange/plugin.rs"]
+mod host_exchange;
+
 /// # Safety
 /// The caller has checked cancellation. The SDK borrows receive only
 /// while sending. Close frees the client and may read failure synchronously.
 /// For minting, token is writable and the caller retains the response bytes
 /// while using its view. The radio and diagnostics outlive the exchange.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_exchange(
+unsafe fn exchange_request(
     leaves: &crate::http_transfer::Leaves,
     ctx: *mut c_void,
     send: SendRequest,

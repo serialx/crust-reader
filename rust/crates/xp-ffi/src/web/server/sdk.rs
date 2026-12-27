@@ -27,6 +27,7 @@ unsafe extern "C" {
         callbacks: *const fetch::Sink,
         resumable: bool,
     ) -> fetch::Result;
+    #[cfg(not(target_os = "none"))]
     fn xp_web_fetch_configure(
         p: *mut c_void,
         client: *mut c_void,
@@ -60,6 +61,7 @@ const RPC: rpc::Rpc = rpc::Rpc {
     send: send_json,
     release,
 };
+#[inline(never)]
 unsafe extern "C" fn suspend(p: *mut c_void, begin: bool) {
     let c = context(p);
     let Channel::Http { client, .. } = &mut c.channel else {
@@ -91,6 +93,7 @@ unsafe extern "C" fn tls_header(p: *mut c_void, h: Header) {
 unsafe extern "C" fn relay_prepare(p: *mut c_void, url: Span, method: Span, body: Span) {
     xp_web_relay_prepare(context(p).physical, url, method, body)
 }
+#[inline(never)]
 unsafe extern "C" fn relay_stream(
     p: *mut c_void,
     sink: *mut rpc::RelaySink,
@@ -103,6 +106,7 @@ unsafe extern "C" fn relay_stream(
     exit(token, api.radio, api.diagnostics);
     done
 }
+#[inline(never)]
 unsafe extern "C" fn write(p: *mut c_void, data: Span) -> bool {
     let c = context(p);
     if c.failed {
@@ -115,6 +119,38 @@ unsafe extern "C" fn write(p: *mut c_void, data: Span) -> bool {
         .is_err();
     !c.failed
 }
+// The host oracle also accepts a caller-supplied table. The device has
+// exactly one synchronous writer, so it needs no runtime dispatch.
+#[cfg(target_os = "none")]
+impl rpc::Relay {
+    pub(in crate::web) fn request_header(&self) -> unsafe extern "C" fn(*mut c_void, Header) {
+        tls_header
+    }
+    pub(in crate::web) unsafe fn prepare(
+        &self,
+        p: *mut c_void,
+        url: Span,
+        method: Span,
+        body: Span,
+    ) {
+        relay_prepare(p, url, method, body)
+    }
+    pub(in crate::web) unsafe fn suspend(&self, p: *mut c_void, begin: bool) {
+        suspend(p, begin)
+    }
+    pub(in crate::web) unsafe fn stream(&self, p: *mut c_void, sink: *mut rpc::RelaySink) -> bool {
+        relay_stream(p, sink, rpc::relay_push)
+    }
+    pub(in crate::web) unsafe fn header(&self, h: *const c_void, index: usize) -> Header {
+        xp_web_relay_header(h, index)
+    }
+    pub(in crate::web) unsafe fn write(&self, p: *mut c_void, bytes: Span) -> bool {
+        write(p, bytes)
+    }
+}
+#[cfg(target_os = "none")]
+const RELAY: rpc::Relay = rpc::Relay;
+#[cfg(not(target_os = "none"))]
 const RELAY: rpc::Relay = rpc::Relay {
     request: &RPC,
     prepare: relay_prepare,
@@ -124,12 +160,15 @@ const RELAY: rpc::Relay = rpc::Relay {
     request_header: tls_header,
     write,
 };
+#[cfg(not(target_os = "none"))]
 unsafe extern "C" fn fetch_prepare(p: *mut c_void, field: u32, bytes: Span) {
     xp_web_fetch_prepare(context(p).physical, field, bytes)
 }
+#[cfg(not(target_os = "none"))]
 unsafe extern "C" fn path(p: *mut c_void, field: u32) -> Span {
     xp_web_fetch_path(context(p).physical, field)
 }
+#[cfg(not(target_os = "none"))]
 unsafe extern "C" fn run(
     p: *mut c_void,
     offset: usize,
@@ -154,6 +193,49 @@ unsafe extern "C" fn fetch_log(
 ) {
     xp_web_fetch_log(context(p).physical, event, n, elapsed, text, connected)
 }
+#[cfg(target_os = "none")]
+impl fetch::Fetch {
+    pub(in crate::web) fn request_header(&self) -> unsafe extern "C" fn(*mut c_void, Header) {
+        tls_header
+    }
+    pub(in crate::web) unsafe fn prepare(&self, p: *mut c_void, field: u32, bytes: Span) {
+        xp_web_fetch_prepare(context(p).physical, field, bytes)
+    }
+    pub(in crate::web) unsafe fn path(&self, p: *mut c_void, field: u32) -> Span {
+        xp_web_fetch_path(context(p).physical, field)
+    }
+    pub(in crate::web) unsafe fn directory(&self, p: *mut c_void, name: Span) {
+        xp_web_fetch_directory(p, name)
+    }
+    pub(in crate::web) unsafe fn suspend(&self, p: *mut c_void, begin: bool) {
+        fetch_suspend(p, begin)
+    }
+    pub(in crate::web) unsafe fn time(&self, p: *mut c_void) -> u32 {
+        time(p)
+    }
+    pub(in crate::web) unsafe fn run(
+        &self,
+        p: *mut c_void,
+        offset: usize,
+        method: &CStr,
+        body: &[u8],
+        sink: *mut c_void,
+    ) -> fetch::Result {
+        let resumable = method == c"GET" && body.is_empty();
+        xp_web_fetch_run(
+            context(p).physical,
+            offset,
+            method.as_ptr(),
+            Span::new(body),
+            sink,
+            &fetch::SINK,
+            resumable,
+        )
+    }
+}
+#[cfg(target_os = "none")]
+const FETCH: fetch::Fetch = fetch::Fetch;
+#[cfg(not(target_os = "none"))]
 const FETCH: fetch::Fetch = fetch::Fetch {
     request: &RPC,
     prepare: fetch_prepare,
@@ -164,7 +246,6 @@ const FETCH: fetch::Fetch = fetch::Fetch {
     run,
     configure: xp_web_fetch_configure,
     time,
-    #[cfg(not(target_os = "none"))]
     diagnostic: Some(fetch_log),
 };
 impl Context<'_> {
@@ -173,7 +254,7 @@ impl Context<'_> {
         if self.physical.is_null() {
             return Err(());
         }
-        rpc::xp_web_relay(self.ptr(), &RELAY);
+        rpc::relay(self.ptr(), &RPC, &RELAY);
         xp_web_tls_delete(self.physical);
         self.physical = ptr::null_mut();
         Ok(())
@@ -183,7 +264,7 @@ impl Context<'_> {
         if self.physical.is_null() {
             return Err(());
         }
-        fetch::xp_web_fetch(self.ptr(), &FETCH);
+        fetch::fetch(self.ptr(), &RPC, &FETCH);
         xp_web_tls_delete(self.physical);
         self.physical = ptr::null_mut();
         Ok(())

@@ -188,7 +188,7 @@ pub struct Transport {
 }
 unsafe fn send(ops: &Transport, mint: bool, files: &Files, minted: Context) -> i32 {
     let mut token = MaybeUninit::uninit();
-    let mut status = xp_plugin_exchange(
+    let mut status = exchange_request(
         &*ops.leaves,
         ops.ctx,
         ops.send,

@@ -1,0 +1,1399 @@
+prepared
+ready 1
+prepared
+ready 1
+tick 1
+prepared
+ready 1
+tick 2
+expired 1
+tick 2
+ready 0
+case 0
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 3
+head 200 5
+data 3
+watchdog
+read 2
+data 2
+complete
+client close
+relay 1
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 3
+receive 0 3
+reserve 5
+concat 3
+check
+read 2
+receive 3 2
+reserve 5
+concat 2
+complete
+client close
+exchange 1 0 200
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 3
+receive 0 3
+file write 3
+check
+read 2
+receive 3 2
+file write 2
+flush
+file close
+complete
+client close
+exchange 1 0 200
+agent
+mode
+timeout 30000
+begin
+connect
+check
+client close
+exchange 0 1 0
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 3
+write 3
+poll
+read 2
+write 2
+complete
+client close
+fetch 200 5 1 0
+resume 4
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+agent
+mode
+timeout 60000
+poll
+rewind
+write 1
+client close
+fetch 206 1 1 0
+case 1
+debug
+agent
+mode
+timeout 30000
+begin
+client close
+relay 0
+agent
+mode
+timeout 30000
+begin
+client close
+exchange 0 1 0
+agent
+mode
+timeout 30000
+begin
+client close
+exchange 0 1 0
+begin
+client close
+fetch -1 0 0 0
+case 2
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+client close
+relay 0
+agent
+mode
+timeout 30000
+begin
+connect
+check
+client close
+exchange 0 1 0
+agent
+mode
+timeout 30000
+begin
+connect
+check
+client close
+exchange 0 1 0
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 3
+write 3
+poll
+read 2
+write 2
+complete
+client close
+fetch 200 5 1 0
+resume 4
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+agent
+mode
+timeout 60000
+poll
+rewind
+write 1
+client close
+fetch 206 1 1 0
+case 3
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+complete
+head 200 5
+client close
+relay 1
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+complete
+client close
+exchange 1 0 200
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+flush
+file close
+complete
+client close
+exchange 1 0 200
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+complete
+client close
+fetch 200 5 1 0
+case 4
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 2
+head 200 5
+data 2
+complete
+error
+client close
+relay 0
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 2
+receive 0 2
+reserve 5
+concat 2
+complete
+error
+client close
+exchange 1 1 200
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 2
+receive 0 2
+file write 2
+flush
+file close
+complete
+error
+remove
+client close
+exchange 1 1 200
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 2
+write 2
+complete
+client close
+fetch 200 5 0 0
+case 5
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 3
+head 200 5
+stop
+error
+client close
+relay 0
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 3
+receive 0 3
+reserve 5
+concat 3
+check
+read 2
+receive 3 2
+reserve 5
+concat 2
+complete
+client close
+exchange 1 0 200
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 3
+receive 0 3
+file write 3
+check
+read 2
+receive 3 2
+file write 2
+flush
+file close
+complete
+client close
+exchange 1 0 200
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 3
+write 3
+poll
+read 2
+write 2
+complete
+client close
+fetch 200 5 1 0
+case 6
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 3
+head 200 5
+data 3
+stop
+error
+client close
+relay 0
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 3
+receive 0 3
+reserve 5
+concat 3
+check
+read 2
+receive 3 2
+reserve 5
+concat 2
+complete
+client close
+exchange 1 0 200
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 3
+receive 0 3
+file write 3
+check
+read 2
+receive 3 2
+file write 2
+flush
+file close
+complete
+client close
+exchange 1 0 200
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 3
+write 3
+stop
+complete
+client close
+fetch 200 5 1 0
+case 7
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 3
+head 200 -1
+data 3
+watchdog
+read 2
+data 2
+complete
+client close
+relay 1
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 3
+receive 0 3
+reserve 3
+concat 3
+check
+read 2
+receive 3 2
+reserve 5
+concat 2
+complete
+client close
+exchange 1 0 200
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 3
+receive 0 3
+file write 3
+check
+read 2
+receive 3 2
+file write 2
+flush
+file close
+complete
+client close
+exchange 1 0 200
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 3
+write 3
+poll
+read 2
+write 2
+complete
+client close
+fetch 200 0 1 0
+case 8
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 3
+head 200 -1
+data 3
+watchdog
+read 2
+data 2
+complete
+client close
+relay 1
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 3
+receive 0 3
+reserve 3
+concat 3
+check
+read 2
+receive 3 2
+reserve 5
+concat 2
+complete
+client close
+exchange 1 0 200
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 3
+receive 0 3
+file write 3
+check
+read 2
+receive 3 2
+file write 2
+flush
+file close
+complete
+client close
+exchange 1 0 200
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 3
+write 3
+poll
+read 2
+write 2
+complete
+client close
+fetch 200 5 1 0
+case 9
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 3
+head 200 5
+data 3
+watchdog
+read 2
+data 2
+error
+client close
+relay 0
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 3
+receive 0 3
+reserve 5
+concat 3
+check
+read 2
+receive 3 2
+reserve 5
+concat 2
+complete
+error
+client close
+exchange 1 1 -1
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 3
+receive 0 3
+file write 3
+check
+read 2
+receive 3 2
+file write 2
+flush
+file close
+complete
+error
+remove
+client close
+exchange 1 1 -1
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 3
+write 3
+poll
+read 2
+write 2
+client close
+fetch -1 5 0 0
+case 10
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 3
+head 200 5
+data 3
+watchdog
+read 2
+data 2
+complete
+client close
+relay 1
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 3
+receive 0 3
+reserve 5
+stop
+complete
+error
+client close
+exchange 1 1 200
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 3
+receive 0 3
+file write 3
+check
+read 2
+receive 3 2
+file write 2
+flush
+file close
+complete
+client close
+exchange 1 0 200
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 3
+write 3
+poll
+read 2
+write 2
+complete
+client close
+fetch 200 5 1 0
+case 11
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 3
+head 200 5
+data 3
+watchdog
+read 2
+data 2
+complete
+client close
+relay 1
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 3
+receive 0 3
+reserve 5
+concat 3
+stop
+complete
+error
+client close
+exchange 1 1 200
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 3
+receive 0 3
+file write 3
+check
+read 2
+receive 3 2
+file write 2
+flush
+file close
+complete
+client close
+exchange 1 0 200
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 3
+concat 3
+stop
+client close
+fetch 400 5 0 0
+case 12
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 3
+head 200 5
+data 3
+watchdog
+read 2
+data 2
+complete
+client close
+relay 1
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 3
+receive 0 3
+reserve 5
+concat 3
+check
+read 2
+receive 3 2
+reserve 5
+concat 2
+complete
+client close
+exchange 1 0 200
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+file close
+client close
+exchange 0 1 0
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 3
+write 3
+poll
+read 2
+write 2
+complete
+client close
+fetch 200 5 1 0
+case 13
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 3
+head 200 5
+data 3
+watchdog
+read 2
+data 2
+complete
+client close
+relay 1
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 3
+receive 0 3
+reserve 5
+concat 3
+check
+read 2
+receive 3 2
+reserve 5
+concat 2
+complete
+client close
+exchange 1 0 200
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 3
+receive 0 3
+file write 3
+stop
+flush
+file close
+complete
+error
+remove
+client close
+exchange 1 1 200
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 3
+write 3
+poll
+read 2
+write 2
+complete
+client close
+fetch 200 5 1 0
+case 14
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 3
+head 200 6
+data 3
+watchdog
+read 2
+data 2
+complete
+client close
+relay 1
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 3
+stop
+complete
+error
+client close
+exchange 1 1 200
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 3
+receive 0 3
+file write 3
+check
+read 2
+receive 3 2
+file write 2
+flush
+file close
+complete
+client close
+exchange 1 0 200
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 3
+write 3
+poll
+read 2
+write 2
+complete
+client close
+fetch 200 6 1 0
+case 15
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 511
+head 400 5
+data 511
+complete
+client close
+relay 1
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 511
+receive 0 511
+stop
+complete
+error
+client close
+exchange 1 1 400
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 511
+receive 0 511
+stop
+flush
+file close
+complete
+error
+remove
+client close
+exchange 1 1 400
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 511
+concat 511
+watchdog
+client close
+fetch 400 5 0 511
+case 16
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 512
+head 400 5
+data 512
+complete
+client close
+relay 1
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 512
+receive 0 512
+stop
+complete
+error
+client close
+exchange 1 1 400
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 512
+receive 0 512
+stop
+flush
+file close
+complete
+error
+remove
+client close
+exchange 1 1 400
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 512
+concat 512
+watchdog
+stop
+client close
+fetch 400 5 0 512
+case 17
+debug
+agent
+mode
+timeout 30000
+begin
+connect
+watchdog
+header 1
+header 2
+send
+watchdog
+read 513
+head 400 5
+data 513
+complete
+client close
+relay 1
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+clear
+send
+check
+read 513
+receive 0 513
+stop
+complete
+error
+client close
+exchange 1 1 400
+agent
+mode
+timeout 30000
+begin
+connect
+check
+header 1
+header 2
+check
+open
+send
+check
+read 513
+receive 0 513
+stop
+flush
+file close
+complete
+error
+remove
+client close
+exchange 1 1 400
+begin
+agent
+mode
+timeout 60000
+connect
+poll
+header 1
+header 2
+send
+poll
+read 513
+concat 512
+watchdog
+stop
+client close
+fetch 400 5 0 512

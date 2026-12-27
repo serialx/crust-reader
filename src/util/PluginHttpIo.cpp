@@ -2,6 +2,7 @@
 #include <Logging.h>
 #include <SecureHttpClient.h>
 #include <xp_plugin.h>
+#include <xp_web.h>
 
 #include <algorithm>
 #include <cctype>
@@ -179,6 +180,56 @@ bool prepareExchange(void* storage, const std::string& url, const std::string& m
 
 void releaseExchange(void* storage) { static_cast<BufferedExchange*>(storage)->~BufferedExchange(); }
 
+namespace {
+// The SDK borrows this object through sendRequest. Start exactly once,
+// before the first body block or after a successful empty response.
+struct Stream {
+  freeink::SecureHttpClient& http;
+#ifdef ARDUINO
+  uint8_t minor;
+  XpRelaySink* sink;
+  XpRelayPush push;
+#else
+  const StreamStart& onStart;
+  const StreamData& onData;
+#endif
+  bool started = false;
+  bool stopped = false;
+
+  bool start() {
+    const long length =
+        hasKnownLength(http) ? static_cast<long>(std::min<size_t>(http.getContentLength(), LONG_MAX)) : -1;
+#ifdef ARDUINO
+    const auto& headers = http.getHeaders();
+    const XpRelayHead head{http.getStatus(), static_cast<int32_t>(length), &headers, headers.size(), minor};
+    started = push(sink, &head, {nullptr, 0});
+#else
+    started = onStart(http.getStatus(), http.getHeaders(), length);
+#endif
+    return started;
+  }
+  bool data(const uint8_t* bytes, size_t len) {
+#ifdef ARDUINO
+    return push(sink, nullptr, {bytes, len});
+#else
+    return onData(bytes, len);
+#endif
+  }
+  bool operator()(const uint8_t* bytes, size_t len) {
+    if ((started || start()) && data(bytes, len)) return true;
+    stopped = true;
+    return false;
+  }
+};
+}  // namespace
+
+#ifdef ARDUINO
+bool relay(const std::string& url, const std::string& method, const std::string& body, const Headers& headers,
+           uint8_t minor, XpRelaySink* sink, XpRelayPush push, const std::function<bool()>& shouldAbort) {
+  freeink::SecureHttpClient http;
+  if (!openClient(nullptr, http, url, headers, shouldAbort)) return false;
+  Stream stream{http, minor, sink, push};
+#else
 int requestStream(freeink::SecureHttpClient* session, const std::string& url, const std::string& method,
                   const std::string& body, const Headers& headers, const StreamStart& onStart, const StreamData& onData,
                   bool& complete, const std::function<bool()>& shouldAbort) {
@@ -189,38 +240,25 @@ int requestStreamAwake(freeink::SecureHttpClient* session, const std::string& ur
                        const std::string& body, const Headers& headers, const StreamStart& onStart,
                        const StreamData& onData, bool& complete, const std::function<bool()>& shouldAbort) {
   complete = false;
-  // The synchronous caller holds the radio guard across this request.
   freeink::SecureHttpClient tmp;
-  freeink::SecureHttpClient* httpPtr = openClient(session, tmp, url, headers, shouldAbort);
-  if (!httpPtr) return -1;
-  freeink::SecureHttpClient& http = *httpPtr;
-
-  bool started = false;
-  bool stopped = false;
-  const auto start = [&] {
-    const long length =
-        hasKnownLength(http) ? static_cast<long>(std::min<size_t>(http.getContentLength(), LONG_MAX)) : -1;
-    started = onStart(http.getStatus(), http.getHeaders(), length);
-    return started;
-  };
-  const int status = http.sendRequest(
-      method.c_str(), reinterpret_cast<const uint8_t*>(body.data()), body.size(),
-      [&](const uint8_t* data, size_t len) {
-        if ((!started && !start()) || !onData(data, len)) {
-          stopped = true;
-          return false;
-        }
-        return true;
-      },
-      shouldAbort);
-  complete = status >= 0 && !stopped && http.responseComplete();
-  // An empty body never calls onData, so start here.
-  if (complete && !started && !start()) complete = false;
-  if (!complete) {
-    LOG_ERR("PHTP", "Streamed request failed: status=%d started=%d stopped=%d %s", status, started, stopped,
-            url.c_str());
+  auto* client = openClient(session, tmp, url, headers, shouldAbort);
+  if (!client) return -1;
+  auto& http = *client;
+  Stream stream{http, onStart, onData};
+#endif
+  const int status = http.sendRequest(method.c_str(), reinterpret_cast<const uint8_t*>(body.data()), body.size(),
+                                      std::ref(stream), shouldAbort);
+  const bool done = status >= 0 && !stream.stopped && http.responseComplete() && (stream.started || stream.start());
+  if (!done) {
+    LOG_ERR("PHTP", "Streamed request failed: status=%d started=%d stopped=%d %s", status, stream.started,
+            stream.stopped, url.c_str());
   }
-  return started ? status : -1;
+#ifdef ARDUINO
+  return done;
+#else
+  complete = done;
+  return stream.started ? status : -1;
+#endif
 }
 
 // Only the SDK's string arguments and response sink live in this adapter.

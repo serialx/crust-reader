@@ -205,7 +205,7 @@ impl Exchange {
         // SAFETY: prepare filled all native callbacks and leaves on success.
         let status = unsafe {
             let ops = ops.assume_init_ref();
-            xp_plugin_exchange(&*ops.leaves, ops.ctx, ops.send, ops.close, path, output)
+            exchange_request(&*ops.leaves, ops.ctx, ops.send, ops.close, path, output)
         };
         if let Some((_, out)) = mint {
             if status >= 0 {

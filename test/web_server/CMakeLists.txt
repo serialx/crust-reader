@@ -43,3 +43,5 @@ set_property(TEST web_server_oracle_catalog_off web_sdk_preconnected_retry APPEN
 add_test(NAME net_native_freeze
   COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/net_freeze/run.py
     --archive ${XP_FFI_HOST_ARCHIVE})
+add_test(NAME net_exchange_freeze
+  COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/net_freeze/exchange/run.py --faults)

@@ -86,7 +86,9 @@ XpWebText xp_web_fetch_path(void* ctx, uint32_t slot);
 void xp_web_fetch_directory(void*, XpWebText path);
 XpWebFetchResult xp_web_fetch_run(void* ctx, size_t offset, const char* method, XpWebText body, void* sinkCtx,
                                   const XpWebFetchSink* callbacks, bool resumable);
+#ifndef ARDUINO
 void xp_web_fetch_configure(void*, void* client, const char* agent, uint32_t timeout, bool);
+#endif
 #ifdef __cplusplus
 }
 #endif

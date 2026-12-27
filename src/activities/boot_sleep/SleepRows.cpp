@@ -1,4 +1,9 @@
 #include <GfxRenderer.h>
+#ifdef ENABLE_SERIAL_CONTROL
+#include <Logging.h>
+
+#include "util/SerialControl.h"
+#endif
 #if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3
 extern GfxRenderer renderer;
 
@@ -9,7 +14,13 @@ extern "C" bool xp_native_sleep_capture(bool quick, bool repeat, void** owner, c
   rows.allowChangedSource = quick;
   rows.forSleep = true;
   const auto* source = renderer.displayedSource();
-  if (!source || !source->captureDetachedRows(rows, repeat)) return false;
+  const bool taken = source && source->captureDetachedRows(rows, repeat);
+#ifdef ENABLE_SERIAL_CONTROL
+  if (SerialControl::sleepRestartArmed()) {
+    LOG_INF("SLPD", "capture=%s", taken ? "taken" : source ? "refused" : "no-source");
+  }
+#endif
+  if (!taken) return false;
   rows.take(*owner, *ops);
   return true;
 }

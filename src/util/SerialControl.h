@@ -6,6 +6,9 @@
 
 #ifdef ENABLE_SERIAL_CONTROL
 namespace SerialControl {
+// One-shot diagnostic. The latch survives ESP.restart until setup consumes it.
+bool sleepRestartArmed();
+bool consumeSleepRestart();
 void beginFrame();
 void endFrame();
 // Called from the existing console service. True delegates a screenshot to it.

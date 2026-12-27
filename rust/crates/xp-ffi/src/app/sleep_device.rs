@@ -52,6 +52,8 @@ extern "C" {
     fn xp_native_sleep_normalize();
     fn xp_native_sleep_vcom();
     fn xp_native_sleep_log(enter: bool);
+    #[cfg(all(feature = "serial-control", feature = "display-uc8253"))]
+    fn xp_native_sleep_result(fallback: bool, page: bool);
     fn xp_native_sleep_left_out(path: *const core::ffi::c_char, why: u8);
     fn xp_native_sleep_product() -> *const core::ffi::c_char;
     fn xp_native_sleep_gray_base(direct: bool) -> bool;
@@ -329,6 +331,10 @@ impl Host for Device<'_> {
     fn swap_reserved(&self, _standby: &mut Self::Standby) {
         #[cfg(feature = "display-uc8253")]
         _standby.swap();
+        #[cfg(all(feature = "serial-control", feature = "display-uc8253"))]
+        unsafe {
+            xp_native_sleep_result(true, false);
+        }
     }
     fn message<'a>(
         &'a self,
@@ -420,9 +426,17 @@ impl Host for Device<'_> {
         let (screen, panel) = self.picture();
         #[cfg(feature = "display-uc8253")]
         if self.banded() {
-            return bands::artwork(self, background)
+            // The message can discard a failed recipe after a successful capture.
+            #[cfg(feature = "serial-control")]
+            let page = matches!(background.as_deref(), Some(rows) if !matches!(rows, Rows::Empty));
+            let shown = bands::artwork(self, background)
                 .draw(screen, &panel)
                 .page_overlay(invert);
+            #[cfg(feature = "serial-control")]
+            if shown {
+                unsafe { xp_native_sleep_result(false, page) };
+            }
+            return shown;
         }
         #[cfg(not(all(feature = "band-only", target_os = "none")))]
         return buffered::overlay(self, screen, &panel);

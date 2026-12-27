@@ -2,6 +2,7 @@
 """Plan paired emulator cases for a numbered integration step using this checkout's harness."""
 import argparse
 from collections import defaultdict
+from fnmatch import fnmatchcase
 import hashlib
 import json
 import subprocess
@@ -9,6 +10,7 @@ import subprocess
 import core_set
 from capture import DEFAULT_MACHINES, HERE, MACHINES
 from contracts import declared_cases
+import exercise
 import guard_pair
 import plugin_service
 import themes
@@ -46,10 +48,11 @@ FAMILIES = {
     'clock': 'success failure cancel picker',
 }
 
-# What captures each family. capture.py takes only cases without a prefix. The integration runners are
-# outside the repository, see README "Lane cases". An entry for one case wins over its family.
+# What captures each family. capture.py takes only cases without a prefix. See the README
+# section "Lane cases" for the integration runners. An entry for one case wins over its family.
 KIT = 'integration kit, lanes.py'
 RUNNERS = {
+    'exercise/': 'guard_pair.py',
     'service/': 'plugin_service.py',
     'opds/': 'opds_download.py',
     'timeout/': 'guard_pair.py',
@@ -289,6 +292,19 @@ def select(changed, maps, step, reviews=(), include=(), full=None, machines=DEFA
     return mode, full or ', '.join(reasons), parts, partial
 
 
+def paired_cases(changed, data, mode, machines):
+    """Extra pairs outside the frozen lane recording. A shared change runs them all."""
+    if 'x3' not in machines:
+        return []
+    selected = set()
+    for row in data['paired']:
+        if mode != 'cases' or any(fnmatchcase(path, pattern) for pattern in row['paths'] for path in changed):
+            selected.update(row['cases'])
+    if unknown := selected.difference(exercise.CASES):
+        raise ValueError(f'Unknown paired cases: {sorted(unknown)}')
+    return sorted(selected)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('parent')
@@ -307,9 +323,12 @@ def main():
         paths = git('diff', '--no-renames', '--name-only', '-z', parent, candidate, '--')
         changed = set(paths.split('\0')) - {''}
         # The planning checkout can supply new caller evidence for older revisions.
-        local = mapped_groups(json.loads((HERE / 'coverage.json').read_text()))
+        data = json.loads((HERE / 'coverage.json').read_text())
+        local = mapped_groups(data)
         mode, reason, parts, partial = select(changed, [coverage(parent), coverage(candidate), local],
                                               args.step, args.review, args.include, args.full, args.machines)
+        if pairs := paired_cases(changed, data, mode, args.machines):
+            parts['paired'] = pairs
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))
     if mode != 'cases':

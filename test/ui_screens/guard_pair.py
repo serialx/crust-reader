@@ -17,6 +17,7 @@ import tempfile
 import time
 
 import capture
+import exercise
 import fault
 import fixtures
 import network_heap
@@ -211,14 +212,17 @@ def observe(name, root, cli):
              for e in events if e.get('step') == 'shot']
     heap = [(e['name'], e['free'], e['min_free'], e['largest']) for e in events if e.get('step') == 'heap']
     expected = [s[5:] for s in (root / 'steps').read_text().splitlines() if s.startswith('shot:')]
-    if name.startswith('web/'):
+    if name.startswith('web/') or name == exercise.WEB:
         expected += ['bar0', 'bar40', 'bar80', 'done', 'exit'] if name in BARS else ['after', 'exit']
     if [s[0] for s in shots] != expected or any(e.get('ok') is False for e in events):
         raise ValueError(f'Incomplete capture in {root}')
     frames, _, triggers = wire(root / 'wire', 0x12 if board == 'x3' else 0x20)
     result = dict(shots=shots, triggers=triggers, wire=hashlib.sha256('\n'.join(frames).encode()).hexdigest())
     paths = []
-    if name.startswith('timeout/'):
+    if name in exercise.CASES:
+        marks = expected
+        exercise.check(name, root, cli, shots, logs)
+    elif name.startswith('timeout/'):
         paths = ['settings.json']
         marks = ['entry', 'saved']
         if [s[2] for s in shots[-2:]] != ['SleepTimeoutInterval', 'Settings']:
@@ -264,11 +268,14 @@ def observe(name, root, cli):
 
 def run(args, build, root, identity):
     root.mkdir()
-    settings, fixture, sequence = steps(args.case, json.loads((capture.HERE / 'screens.json').read_text()))
-    assets = fixtures.prepare(root, fixture)
-    for file, data in [('settings.json', settings), ('state.json', {'showBootScreen': True})]:
-        capture.save(root / file, data)
-        assets.append((root / file, '/.crosspoint'))
+    if args.case in exercise.CASES:
+        assets, sequence = exercise.prepare(args.case, root, args.port)
+    else:
+        settings, fixture, sequence = steps(args.case, json.loads((capture.HERE / 'screens.json').read_text()))
+        assets = fixtures.prepare(root, fixture)
+        for file, data in [('settings.json', settings), ('state.json', {'showBootScreen': True})]:
+            capture.save(root / file, data)
+            assets.append((root / file, '/.crosspoint'))
     (root / 'steps').write_text('\n'.join(sequence) + '\n')
     cmd = [identity['cli'], 'run', build, '--machine', args.case.split('/')[1][:2],
            '--qemu', Path(identity['qemu']).parent, '--sleep', 'off', '--trace', '--rtc', '2026-01-01T09:00:00',
@@ -280,7 +287,9 @@ def run(args, build, root, identity):
     for path, target in assets:
         cmd += ['--put', f'{path}={target}']
     with (root / 'stdout').open('w') as out, (root / 'stderr').open('w') as err:
-        if args.case.startswith('web/'):
+        if args.case in exercise.CASES:
+            exercise.run(args, cmd, build, root, out, err, run_web)
+        elif args.case.startswith('web/'):
             run_web(cmd, build, root, out, err, args.gdb, args.port, args.case in BARS)
         else:
             subprocess.run(cmd, stdout=out, stderr=err, check=True)
@@ -313,7 +322,8 @@ def compare_pairs(case, take, release=False, shift=0, record=False):
 def main():
     guards = json.loads((capture.HERE / 'guards.json').read_text())
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('case', choices=[*(n for n in guards if n.startswith(('timeout/', 'wake/', 'web/'))), *BARS])
+    fixed = [n for n in guards if n.startswith(('timeout/', 'wake/', 'web/'))]
+    p.add_argument('case', choices=[*fixed, *BARS, *exercise.CASES])
     p.add_argument('parent', type=Path)
     p.add_argument('candidate', type=Path)
     p.add_argument('--emulator-identity', type=Path, required=True)
@@ -329,8 +339,8 @@ def main():
         args.port = opds_download.resolve_port(slot=args.slot)
     except ValueError as error:
         p.error(str(error))
-    if args.case.startswith('web/') and not args.gdb:
-        p.error('Web capture requires --gdb')
+    if (args.case.startswith('web/') or args.case in (*exercise.ENDPOINTS, exercise.SHORT)) and not args.gdb:
+        p.error(f'{args.case} requires --gdb')
     identity = json.loads(args.emulator_identity.read_text())
     for key in ['cli', 'qemu', 'wire_plugin']:
         if capture.sha(identity[key]) != identity[key + '_sha256']:

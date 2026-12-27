@@ -2,6 +2,44 @@
   "schema": 1,
   "baseline": "539ebafcadd233bf11c68cdeb05c24454bdab22a",
   "scope": "Finite offline state families declared in screens.json; not an exhaustive product of settings, content, languages, and injected failures.",
+  "paired": [
+    {
+      "paths": [
+        "rust/crates/xp-ffi/src/app/updates/*", "rust/crates/xp-ffi/src/ui_updates*",
+        "rust/crates/xp-ui/src/updates/*", "rust/crates/xp-ffi/src/web_jobs/flash.rs",
+        "src/activities/settings/Update*", "src/network/OtaUpdater.*"
+      ],
+      "cases": [
+        "exercise/x3-font-download-refused", "exercise/x3-ota-no-asset",
+        "exercise/x3-firmware-cancel", "exercise/x3-firmware-replay"
+      ],
+      "reason": "Updates fetches a local font manifest, rejects a font and checks a release with no asset. SD validation covers Back at confirmation and screenshot replay after an error."
+    },
+    {
+      "paths": [
+        "rust/crates/xp-ffi/src/plugin.rs", "rust/crates/xp-ffi/src/plugin/outbox.rs",
+        "src/util/PluginEventIo.*"
+      ],
+      "cases": ["exercise/x3-outbox-rotate", "exercise/x3-outbox-short"],
+      "reason": "Opening an XTC book queues a reader event. Exercise removal and rollback of an offline queue."
+    },
+    {
+      "paths": [
+        "rust/crates/xp-ffi/src/web/server/*", "rust/crates/xp-ffi/src/web/fonts.rs",
+        "src/network/WebPhysical.*"
+      ],
+      "cases": ["exercise/x3-transfer-font-delete"],
+      "reason": "Delete the active family through the web server and return Home."
+    },
+    {
+      "paths": [
+        "rust/crates/xp-ffi/src/app/home*.rs", "rust/crates/xp-ui/src/home/*",
+        "src/activities/RustAppResources.cpp"
+      ],
+      "cases": ["exercise/x3-transfer-font-delete"],
+      "reason": "Home before and after removing a font uses X3 bands. The buffered paint callbacks need another display path."
+    }
+  ],
   "sources": [
     {
       "source": "rust/crates/xp-ffi/src/app/sleep_device/bands.rs",
@@ -664,7 +702,7 @@
       "groups": [
         "font-download"
       ],
-      "reason": "Wi-Fi gate captured; font catalog, downloads, and service errors require network access.",
+      "reason": "Offline gate here. The paired X3 case fetches a local catalogue and rejects a bad checksum.",
       "contract": "rust/crates/xp-ffi/src/app/updates/fonts.rs:76"
     },
     {
@@ -712,7 +750,7 @@
       "groups": [
         "ota"
       ],
-      "reason": "Wi-Fi gate captured; update check/download/install states require a release service and valid firmware.",
+      "reason": "Offline gate here. Paired X3 cases check a local release, cancel SD confirmation and replay an error. Installation and restart are outside these cases.",
       "contract": "rust/crates/xp-ffi/src/app/updates/mod.rs:84"
     },
     {

@@ -1,0 +1,194 @@
+"""X3 pair fixtures for Updates, the web font handler and the offline event queue."""
+import http.client
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import json
+import re
+import subprocess
+import threading
+
+import capture
+import fault
+import fixtures
+import opds_download
+
+FONT = 'exercise/x3-font-download-refused'
+OTA = 'exercise/x3-ota-no-asset'
+WEB = 'exercise/x3-transfer-font-delete'
+ROTATE = 'exercise/x3-outbox-rotate'
+SHORT = 'exercise/x3-outbox-short'
+CANCEL = 'exercise/x3-firmware-cancel'
+REPLAY = 'exercise/x3-firmware-replay'
+ACTIVITIES = {
+    FONT: ['FontDownload', 'FontDownload'],
+    OTA: ['OtaUpdate'],
+    WEB: ['CrossPointWebServer', 'CrossPointWebServer', 'Home'],
+    ROTATE: ['XtcReader'],
+    SHORT: ['XtcReader'],
+    CANCEL: ['Confirmation', 'Settings'],
+    REPLAY: ['SdFirmwareUpdate', 'SdFirmwareUpdate'],
+}
+CASES = tuple(ACTIVITIES)
+PREVIOUS = b'{"e":"previous"}\n'
+OK = 'press:confirm'
+DOWN = 'press:down'
+ENDPOINTS = {
+    FONT: (rb'https://github\.com/crosspoint-reader/crosspoint-fonts/releases/download/[^/\0]+/fonts\.json\0',
+           '/fonts.json'),
+    OTA: (rb'https://api\.github\.com/repos/serialx/crust-reader/releases/latest\0', '/latest'),
+}
+
+
+def prepare(case, root, port):
+    if case in (ROTATE, SHORT):
+        import plugin_service
+        assets, _ = plugin_service.fixture(root, 'offline', port)
+        (root / '2/sample/events.jsonl').write_bytes(b' ' * 4097 if case == ROTATE else PREVIOUS)
+        return assets, ['ready', OK, OK, 'wait-log:Rendered page', 'wait-quiet:2', 'shot:first', 'heap:first']
+    assets = fixtures.prepare(root, 'empty+sd-font' if case == WEB else 'empty')
+    wifi = dict(lastConnectedSsid='PICSimLabWifi', credentials=[
+        dict(ssid='PICSimLabWifi', password_len=0, password_crc32=0)])
+    config = dict(opds_download.CONFIG)
+    if case == WEB:
+        config['settings.json'] = dict(config['settings.json'], sdFontFamilyName='NotoSans', fontPointSize=14)
+    if case not in (CANCEL, REPLAY):
+        config['wifi.json'] = wifi
+    for path, data in config.items():
+        capture.save(root / path, data)
+        assets.append((root / path, '/.crosspoint'))
+    if case in (CANCEL, REPLAY):
+        steps = ['ready', 'press:up', OK, OK, 'press:up', 'press:up', OK, OK, 'wait-quiet:2']
+        if case == REPLAY:
+            from presentation_faults import CHORD
+            (root / 'Invalid.bin').write_bytes(b'not firmware')
+            assets.append((root / 'Invalid.bin', '/'))
+            return assets, steps + ['shot:error', 'heap:error', *CHORD, 'wait:6', 'wait-quiet:2',
+                                    'shot:replay', 'heap:replay']
+        # SD preflight only. As in test/web_jobs/oracle.cpp, one segment, here all zeros.
+        sample = bytearray(65536)
+        sample[0:2] = bytes((0xe9, 1))
+        sample[12] = 5
+        sample[28:32] = (65500).to_bytes(4, 'little')
+        sample[-1] = 0xef
+        (root / 'Sample.bin').write_bytes(sample)
+        assets.append((root / 'Sample.bin', '/'))
+        return assets, steps + ['shot:prompt', 'heap:prompt', 'press:back', 'wait-quiet:2', 'shot:cancel', 'heap:cancel']
+    if case == WEB:
+        return assets, ['ready', DOWN, DOWN, OK, OK, 'wait-log:Web server started', 'wait-quiet:2',
+                        'shot:server', 'heap:server']
+    steps = ['ready', 'press:up', OK]
+    if case == FONT:
+        # Let the network settle before the second request.
+        steps += [DOWN, DOWN, OK, DOWN, OK, 'wait-log:Downloaded .* bytes', 'wait-log:FontDownload bands=',
+                  'wait:6', 'wait-quiet:2', 'shot:fonts', 'heap:fonts', OK, 'wait-log:Downloaded .* bytes',
+                  'wait-log:FontDownload bands=']
+    else:
+        steps += [OK, 'press:up', 'press:up', 'press:up', OK, 'wait-log:asset in latest release']
+    return assets, steps + ['wait-quiet:2', 'shot:refused', 'heap:refused']
+
+
+def endpoint(build, case, port):
+    """Redirect only the exact compiled URL in the running guest. Never rewrite a build file."""
+    from elftools.elf.elffile import ELFFile
+    pattern, path = ENDPOINTS[case]
+    with (build / 'firmware.elf').open('rb') as stream:
+        matches = [(segment['p_vaddr'] + m.start(), m.group())
+                   for segment in ELFFile(stream).iter_segments() if segment['p_type'] == 'PT_LOAD'
+                   for m in re.finditer(pattern, segment.data())]
+    replacement = f'http://10.0.2.2:{port}{path}'.encode() + b'\0'
+    if len(matches) != 1 or len(replacement) > len(matches[0][1]):
+        raise ValueError(f'Expected one replaceable {path} URL in {build}')
+    return (*matches[0], replacement)
+
+
+def replies(case, port):
+    if case == OTA:
+        return {'/latest': b'{"tag_name":"9.9.9","assets":[]}'}
+    body = b'Public invalid font'
+    family = dict(name='Aster', description='Test family', scripts=[],
+                  files=[dict(name='Aster.cpfont', size=len(body), crc32=0)])
+    manifest = dict(version=1, baseUrl=f'http://10.0.2.2:{port}/', scriptGroups=[], families=[family])
+    return {'/fonts.json': json.dumps(manifest).encode(), '/Aster.cpfont': body}
+
+
+def delete_font(port):
+    conn = http.client.HTTPConnection('127.0.0.1', port, timeout=10)
+    try:
+        conn.request('POST', '/api/fonts/delete', '{"family":"NotoSans"}', {'Content-Type': 'application/json'})
+        response = conn.getresponse()
+        body = response.read()
+        if response.status != 200:
+            raise ValueError((response.status, body))
+    finally:
+        conn.close()
+
+
+def run(args, cmd, build, root, out, err, run_web):
+    case, port = args.case, args.port
+    if case in (ROTATE, CANCEL, REPLAY):
+        subprocess.run(cmd, stdout=out, stderr=err, check=True)
+        return
+    if case == SHORT:
+        if fault.run_with_breakpoint(cmd, build, root, out, err, args.gdb, None, denied=['xp_outbox_write']):
+            raise RuntimeError(f'Outbox capture failed in {root}')
+        return
+    cmd += ['--qemu-arg=-global', '--qemu-arg=esp32_wifi.access-points=on']
+    if case == WEB:
+        run_web(cmd, build, root, out, err, args.gdb, port, operation=delete_font)
+        return
+    routes = replies(case, port)
+    calls = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            calls.append(self.path)
+            if self.path not in routes:
+                return self.send_error(404)
+            body = routes[self.path]
+            self.send_response_only(200)
+            self.send_header('Content-Length', str(len(body)))
+            self.send_header('Connection', 'close')
+            self.end_headers()
+            self.wfile.write(body)
+
+    with HTTPServer(('127.0.0.1', port), Handler) as server:
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            cmd += ['--wifi']
+            code = fault.run_with_breakpoint(cmd, build, root, out, err, args.gdb, 'loopback',
+                                             endpoint=endpoint(build, case, port),
+                                             env=opds_download.loopback_env(port, root, stream=False))
+        finally:
+            server.shutdown()
+            thread.join()
+    capture.save(root / 'calls.json', calls)
+    if code or calls != list(routes):
+        raise ValueError(f'Unexpected update capture in {root}: exit {code}, calls {calls}')
+
+
+def check(case, root, cli, shots, logs):
+    if [shot[2] for shot in shots] != ACTIVITIES[case]:
+        raise ValueError(f'Wrong activity sequence in {root}: {shots}')
+    if case == REPLAY:
+        if shots[0][1] != shots[1][1] or not any('Screenshot saved' in line['line'] for line in logs):
+            raise ValueError('Expected a saved screenshot and restoration of the error screen')
+    if case in (WEB, FONT):
+        listing = subprocess.check_output([cli, 'sd', 'ls', root / 'run/card.img', '/.fonts'])
+        if json.loads(listing)['entries']:
+            raise ValueError('A font remains on the card after deletion or refusal')
+        if case == WEB and not any('Deleted font family: NotoSans' in line['line'] for line in logs):
+            raise ValueError('Missing deletion of the active font')
+    if case in (ROTATE, SHORT):
+        import plugin_service
+        target = root / 'events.jsonl'
+        subprocess.run([cli, 'sd', 'get', root / 'run/card.img', plugin_service.OFFLINE_QUEUE, target], check=True)
+        queue = target.read_bytes()
+        if case == SHORT:
+            if queue != PREVIOUS:
+                raise ValueError('Short write changed the previous event')
+        else:
+            event = json.loads(queue)
+            if (not queue.startswith(b'{') or event['e'] != 'reader.open'
+                    or event['vars'] != {'book': '/Oracle.xtc'}):
+                raise ValueError('Expected one new event after rotation')
+            plugin_service.queue_bytes(queue)  # Validate the generated nonce and guest timestamp.

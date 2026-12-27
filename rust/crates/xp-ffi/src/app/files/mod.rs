@@ -164,14 +164,16 @@ impl<R: Copy + Eq> Session<R> {
         // Initialize every field without a fallible operation inside allocate.
         let visit = unsafe {
             allocate(|p: *mut Self| {
-                (&raw mut (*p).model).write(Model::new(State::new(0, picker)));
-                (&raw mut (*p).directory).write(directory);
-                (&raw mut (*p).rows).write(Rows::default());
-                (&raw mut (*p).scratch).write(None);
-                (&raw mut (*p).pending).write(None);
-                (&raw mut (*p).prewarmed).write(None);
-                (&raw mut (*p).commands).write(Commands::default());
-                (&raw mut (*p).completed).write(None);
+                p.write(Self {
+                    model: Model::new(State::new(0, picker)),
+                    directory,
+                    rows: Rows::default(),
+                    scratch: None,
+                    pending: None,
+                    prewarmed: None,
+                    commands: Commands::default(),
+                    completed: None,
+                });
             })
         };
         match (visit, launch) {

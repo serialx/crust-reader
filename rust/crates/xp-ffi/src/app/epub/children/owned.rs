@@ -407,21 +407,24 @@ impl Qr {
     pub(super) fn try_new(runtime: &'static abi::Runtime, payload: Text) -> Option<Box<Self>> {
         unsafe {
             allocate(|out: *mut Self| {
-                ptr::addr_of_mut!((*out).model).write(ModelCell::new(
-                    QrPublication {
-                        state: utility::State {
-                            kind: utility::Screen::Qr as u8,
-                            ..Default::default()
+                out.write(Self {
+                    model: ModelCell::new(
+                        QrPublication {
+                            state: utility::State {
+                                kind: utility::Screen::Qr as u8,
+                                ..Default::default()
+                            },
+                            gate: SceneGate::default(),
                         },
-                        gate: SceneGate::default(),
-                    },
-                    runtime,
-                ));
-                let frame = ptr::addr_of_mut!((*out).frame).cast::<QrFrame>();
-                ptr::addr_of_mut!((*frame).commands).write(Commands::fixed(4));
-                ptr::addr_of_mut!((*frame).layout).write(utility::Layout::default());
-                ptr::addr_of_mut!((*out).payload).write(payload);
-                ptr::addr_of_mut!((*out).result).write(UnsafeCell::new(None));
+                        runtime,
+                    ),
+                    frame: UnsafeCell::new(QrFrame {
+                        commands: Commands::fixed(4),
+                        layout: utility::Layout::default(),
+                    }),
+                    payload,
+                    result: UnsafeCell::new(None),
+                });
             })
         }
     }

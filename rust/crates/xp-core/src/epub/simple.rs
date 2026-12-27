@@ -43,17 +43,7 @@ impl Simple {
     /// `out` must be aligned, writable, uninitialized storage with no aliases.
     #[inline(never)]
     pub(super) unsafe fn initialize(out: *mut Self, kind: ParserKind) {
-        core::ptr::addr_of_mut!((*out).kind).write(kind);
-        core::ptr::addr_of_mut!((*out).state).write(State::Start);
-        core::ptr::addr_of_mut!((*out).base).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).label).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).raw).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).href).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).anchor).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).scratch).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).decoded).write(Vec::new());
-        core::ptr::addr_of_mut!((*out).depth).write(0);
-        core::ptr::addr_of_mut!((*out).clear).write(false);
+        out.write(Self::new(kind));
     }
 
     pub const fn new(kind: ParserKind) -> Self {

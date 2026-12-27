@@ -244,8 +244,10 @@ struct Prewarm {
 }
 impl Prewarm {
     unsafe fn initialize(out: *mut Self) {
-        ptr::addr_of_mut!((*out).storage).write(UnsafeCell::new(FontScan::EMPTY));
-        ptr::addr_of_mut!((*out).state).write(Cell::new(Scan::Closed));
+        out.write(Self {
+            storage: UnsafeCell::new(FontScan::EMPTY),
+            state: Cell::new(Scan::Closed),
+        });
     }
     fn storage(&self) -> *mut FontScan {
         self.storage.get().cast()

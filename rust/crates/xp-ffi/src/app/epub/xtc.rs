@@ -135,22 +135,23 @@ impl Session {
         let base = Model::new(fast, if fast { frequency(app) } else { 0 });
         let session = unsafe {
             stable_owner::allocate(|p: *mut Self| {
-                core::ptr::addr_of_mut!((*p).path).write(path);
-                core::ptr::addr_of_mut!((*p).book).write(OnceCell::new());
-                core::ptr::addr_of_mut!((*p).state).write(ModelCell::new(
-                    State {
-                        base,
-                        ..Default::default()
-                    },
-                    app.runtime,
-                ));
-                #[cfg(all(
-                    feature = "display-uc8253",
-                    not(feature = "reader-strips"),
-                    target_os = "none"
-                ))]
-                core::ptr::addr_of_mut!((*p).displayed)
-                    .write(core::cell::UnsafeCell::new(page::Displayed::default()));
+                p.write(Self {
+                    path,
+                    book: OnceCell::new(),
+                    state: ModelCell::new(
+                        State {
+                            base,
+                            ..Default::default()
+                        },
+                        app.runtime,
+                    ),
+                    #[cfg(all(
+                        feature = "display-uc8253",
+                        not(feature = "reader-strips"),
+                        target_os = "none"
+                    ))]
+                    displayed: core::cell::UnsafeCell::new(page::Displayed::default()),
+                });
             })
         }?;
         Some(Owner::Xtc(session.into()))

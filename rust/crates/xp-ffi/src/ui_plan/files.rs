@@ -29,7 +29,7 @@ pub unsafe extern "C" fn xp_font_files_begin(owner: *const Owner) -> bool {
                 face.allow_metric_reads();
             }
         }
-        return true;
+        true
     }
     #[cfg(not(feature = "sd-font-catalog"))]
     {

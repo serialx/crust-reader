@@ -82,8 +82,8 @@ unsafe fn scene(view: &SceneView) -> Option<Scene<'_>> {
         },
     })
 }
-/// Visit resolved painter operations in order. The owner keeps its bindings live
-/// through validation and recording. Resource emission is synchronous.
+/// # Safety
+/// Keep the view's slices and resource bindings valid through validation and synchronous recording.
 pub unsafe fn record(
     view: &SceneView,
     viewport: Rect,

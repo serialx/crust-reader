@@ -90,6 +90,19 @@ def post_action(words, uri, read_path, targets):
     return entry, targets[entry[2]]
 
 
+def bind_loaded_font(steps, index, painter, by_name, call_edge):
+    """Charge the linked bodies between the page painter and loaded::ensure."""
+    render = "xp_ffi::page_render::render::<xp_ffi::page_render::direct::Direct>"
+    path = [painter, render]
+    if not any(edge["name"] == steps[index] for edge in by_name[render]["calls"]):
+        # The comparison image can keep page out of line between render and ensure.
+        path.append("xp_core::page::render::page::<xp_ffi::page_render::Renderer<xp_ffi::page_render::direct::Direct>>")
+    path.append(steps[index])
+    edges = [call_edge(a, b) for a, b in zip(path, path[1:])]
+    steps[index-2:index] = path[1:-1]
+    return edges
+
+
 def insert_vector_check(chain, edges):
     """Mirror the measured two-hop vector check in the pinned route."""
     first, last = edges

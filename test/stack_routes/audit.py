@@ -340,15 +340,12 @@ for name, row in spec["routes"].items():
             proof["file handles"][name] = dict(move=call_edge(move, reset), tail=line)
             steps.insert(i + 1, reset)
     if font_old in steps and font_old in by_name and steps[steps.index(font_old) - 1] not in by_name:
-        # LLVM can inline Owner::ensure into render and keep the generic
-        # loaded::ensure as its own function. render then calls it directly.
+        # LLVM can inline Owner::ensure but keep the generic loaded::ensure.
         i = steps.index(font_old)
         assert steps[i-1].endswith("as xp_core::page::render::Canvas>::font")
         assert steps[i-2] == "xp_ffi::page_render::direct::paint"
-        render = "xp_ffi::page_render::render::<xp_ffi::page_render::direct::Direct>"
-        path = [page_painter(steps, i-3), render, font_old]
-        proof.setdefault("font canvas", {})[name] = [call_edge(a, b) for a, b in zip(path, path[1:])]
-        steps[i-2:i] = [render]
+        proof.setdefault("font canvas", {})[name] = linked.bind_loaded_font(
+            steps, i, page_painter(steps, i-3), by_name, call_edge)
     if font_old in steps and font_old not in by_name:
         i = steps.index(font_old)
         caller, callee = steps[i - 1], steps[i + 1]
@@ -673,7 +670,7 @@ for original, checked, patch in (
                 assert proof["font"][label] == [call_edge(chain[i - 1], font_new), call_edge(font_new, chain[i + 1])]
                 chain[i] = font_new
             elif label in proof.get("font canvas", {}) and font_old in chain:
-                # render calls the generic loaded::ensure directly (Owner::ensure inlined).
+                # The last edge ends at loaded::ensure, already in the frozen chain.
                 i = chain.index(font_old)
                 chain[i-2:i] = [e["callee"]["name"] for e in proof["font canvas"][label][:-1]]
             if len(proof["http"].get(label, [])) == 2:

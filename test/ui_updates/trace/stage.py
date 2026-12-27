@@ -193,6 +193,12 @@ def driver(work):
                 'self.values\n            .reserve_exact',
                 'println!("rows {}",n);crate::tag(c"rowLabels_",false);self.values.reserve_exact',
             ).replace('self.rows.reserve_exact', 'crate::tag(c"rowItems_",false);self.rows.reserve_exact')
+            # Label::join can allocate while filling rows on hosts with shorter inline strings.
+            code = replace(
+                code,
+                'self.rows.reserve_exact(n);',
+                'self.rows.reserve_exact(n); crate::tag(c"string:rows",false);',
+            )
             code = code.replace(
                 'let old = mem::replace',
                 'println!("dirty {} {} {}",phase,self.phase,self.dirty as u8);let old = mem::replace',

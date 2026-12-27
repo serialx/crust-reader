@@ -73,9 +73,8 @@ mod font_runtime {
 }
 
 mod css {
-    pub fn boxed<T>(value: T) -> Option<Box<T>> {
-        unsafe { crate::app::stable_owner::allocate(|out: *mut T| out.write(value)) }
-    }
+    use std::alloc::{alloc, Layout};
+    include!("boxed.rs");
 }
 
 mod app {
@@ -122,7 +121,10 @@ mod app {
             }
             impl BandGeometry {
                 pub(in crate::app) fn current() -> Self {
-                    Self { stride: 99, height: 528 }
+                    Self {
+                        stride: 99,
+                        height: 528,
+                    }
                 }
             }
         }

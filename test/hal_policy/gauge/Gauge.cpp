@@ -37,7 +37,7 @@ namespace {
 constexpr uint8_t CURRENT = 0x0c;
 constexpr uint8_t SOC = 0x2c;
 int16_t milliamps;
-bool pollPending;
+uint8_t pollOn;
 unsigned emptyReads, privateCurrent, privateSoc;
 
 uint16_t sample(uint8_t reg) {
@@ -46,8 +46,8 @@ uint16_t sample(uint8_t reg) {
 }
 
 void pollAfterLowByte(uint8_t reg) {
-  if (!pollPending || reg != CURRENT) return;
-  pollPending = false;
+  if (reg != pollOn) return;
+  pollOn = 0;
   assert(gpio.isUsbConnected() == (milliamps > 0));
 }
 }  // namespace
@@ -88,32 +88,31 @@ int i2cWriteReadNonStop(uint8_t bus, uint16_t address, const uint8_t* command, s
   return ESP_OK;
 }
 
-int main() {
-  BoardConfig::ACTIVE = BoardConfig::XTEINK_X3;
+bool checkGauge() {
   bool passed = true;
   for (int current : {80, 0, -80}) {
     milliamps = current;
-    for (bool overlap : {false, true}) {
+    for (uint8_t overlap : {uint8_t{0}, SOC, CURRENT}) {
       emptyReads = privateCurrent = privateSoc = 0;
-      pollPending = overlap;
+      pollOn = overlap;
       HeaderSample header{};
       xp_native_list_status(&header);
-      assert(!pollPending);
-      pollPending = overlap;
+      assert(!pollOn);
+      pollOn = overlap ? CURRENT : 0;
       const bool usb = gpio.isUsbConnected();
-      assert(!pollPending);
+      assert(!pollOn);
       std::printf("%d mA overlap=%d percent=%u header=%d usb=%d empty=%u private=%u soc=%u\n", current, overlap,
                   header.percentage, header.charging, usb, emptyReads, privateCurrent, privateSoc);
       passed &= header.percentage == 41 && header.charging == (current > 0) && usb == (current > 0) && !emptyReads &&
                 privateCurrent == (overlap ? 4u : 2u) && privateSoc == 1;
     }
   }
-  // The other X3 controller must still use Wire in the same dual-board binary.
+  return passed;
+}
+
+int main() {
+  BoardConfig::ACTIVE = BoardConfig::XTEINK_X3;
+  const bool first = checkGauge();
   BoardConfig::ACTIVE = BoardConfig::XTEINK_X3_UC8279;
-  emptyReads = privateCurrent = privateSoc = 0;
-  milliamps = 80;
-  HeaderSample header{};
-  xp_native_list_status(&header);
-  assert(header.percentage == 41 && header.charging && !privateCurrent && !privateSoc && !emptyReads);
-  return passed ? 0 : 1;
+  return checkGauge() && first ? 0 : 1;
 }

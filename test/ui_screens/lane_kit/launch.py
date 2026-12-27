@@ -1,4 +1,4 @@
-import json,csv,copy,sys,os,re,subprocess,concurrent.futures,hashlib
+import json,csv,copy,sys,os,re,subprocess,concurrent.futures,hashlib,time
 from pathlib import Path
 D=Path(__file__).parent
 sys.path[:0]=['test/ui_screens',str(D/'B/E')]
@@ -95,12 +95,20 @@ def case(r):
   build=D/'retained'/('ref-ui' if repo==D/'ref' else 'ui')
   q=root/side;q.mkdir()
   cmd=[ID['cli'],'run',str(build),'--machine',board,'--qemu',str(Path(ID['qemu']).parent),'--sleep','off','--rtc','2026-01-01T09:00:00','--input-quiet',str(g.get('input_quiet_ms',200)),'--timeout','90','--out',str(q/'run'),'--script',str(root/'steps'),'--qemu-arg=-plugin',f"--qemu-arg={ID['wire_plugin']},out={q}/wire.txt",'--qemu-arg=-D','--qemu-arg='+str(q/'panel.trace'),'--qemu-arg=-trace','--qemu-arg=uc8279_refresh']
+  if k=='preview':
+   # Anchor the RTC to elapsed monotonic seconds instead of accelerated
+   # guest time. Reject a slow run before accepting a different minute.
+   cmd[cmd.index('--rtc')+1]='now'
+   cmd+=['--qemu-arg=-rtc','--qemu-arg=base=2026-01-01T09:00:00,clock=rt']
   if g.get('boot'):cmd+=['--settle','0','--panel-idle','0']
   for p,target in assets:cmd+=['--put',str(p)+'='+target]
   with open(q/'stdout','w') as out,open(q/'stderr','w') as err:
+   started=time.monotonic()
    if g.get('fault'):rc=fault.run_with_breakpoint(cmd,build,q,out,err,K/'gdb-wrapper',g['fault'])
    else:rc=subprocess.run(cmd,stdout=out,stderr=err).returncode
   assert not rc,q
+  if k=='preview' and time.monotonic()-started>=59:
+   raise ValueError('Preview exceeded its fixed RTC minute')
   logs=records(q/'run/console.jsonl');ev=records(q/'run/run.jsonl')
   shots=[(e['name'],e['pixels_sha256'],activity_at(logs,e['t']))for e in ev if e.get('step')=='shot']
   assert len(shots)==int(r['pictures']),name
@@ -117,7 +125,6 @@ def job(r):
   with slots.slot():case(r)
  except Exception as e:print('ERR',r['case'],repr(e),flush=True)
 if __name__=='__main__':
- import time
  while os.getenv('EARLY37')!='1' and (D/'launch-in-progress').exists():time.sleep(5)
  rows=[r for r in expected if (r['group'] not in ('heap-suite','heap-local') or r['case'].endswith(('-sd-error','-crash'))) and (len(sys.argv)==1 or r['case'] in sys.argv[1:])]
  if os.getenv('DRY'):

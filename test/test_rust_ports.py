@@ -138,6 +138,16 @@ class HookReportTests(unittest.TestCase):
             self.assertIn("full check", result.stdout)
         return result.stdout
 
+    def test_shadow_failure_is_not_a_gate_or_a_cache_hit(self):
+        before = self.run_ports(reused=True)
+        report = self.run_ports("--shadow", "shadow.json", "--shadow-image", "missing.elf")
+        self.assertIn("shadow unresolved:", report)
+        self.assertIn("[REPORT ONLY]", report)
+        self.assertEqual(before.splitlines()[1:4], report.splitlines()[1:4])
+        self.run_ports(reused=True)
+        (self.root / "ports.lock").write_text("")
+        self.run_ports("--shadow", "shadow.json", "--shadow-image", "missing.elf", fail=True)
+
     def test_preprocess_uses_device_diagnostic_layout(self):
         args = mock.Mock(source=ROOT, tool_prefix="")
         with mock.patch.object(ports.subprocess, "check_output", return_value="") as cpp:
@@ -241,6 +251,143 @@ class PortTests(unittest.TestCase):
         )
         differences, summary = ports.compare(paths, self.lock, self.config)
         return errors + differences, summary
+
+    def route_fixture(self, plant):
+        # The linked transcript includes Rust instructions. The original
+        # checker consumes the corresponding archive symbols, not the code.
+        nm = (FIXTURE / "rust.nm").read_text() + "xp_run T 40 10\n"
+        header = self.headers["ports.h"].replace(
+            "  void (*panel)", "  void (*left)(void);\n  void (*right)(void);\n  void (*panel)"
+        )
+        for field in ("left", "right"):
+            self.config["inherited"]["Reader." + field] = ["R1"]
+            self.lock.add(("Reader." + field, "xp_bidi_reorder"))
+        middle = ["xp_keyboard_metrics", "bidi_wrapper"]
+        if plant == "swap":
+            middle.reverse()
+        targets = ["xp_keyboard_metrics", *middle, "panel"]
+        symbols = {"xp_keyboard_metrics": 2, "panel": 3, "bidi_wrapper": 5}
+        records = "\n".join(
+            f"{4 * i:08x} {symbols[name]:06x}01 R_RISCV_32 00000000 {name} + 0"
+            for i, name in enumerate(targets)
+        )
+        text = (self.native.replace("8 OBJECT", "16 OBJECT")
+                .replace("000008 00 A", "000010 00 A")
+                .replace("contains 5 entries:", "contains 6 entries:")
+                .replace("0x100 contains 2 entries:", "0x100 contains 4 entries:")
+                .replace("UND xp_panel", "UND xp_panel\n  5: 00000000 0 NOTYPE GLOBAL DEFAULT UND bidi_wrapper")
+                .replace("00000000 00000201 R_RISCV_32 00000000 xp_keyboard_metrics + 0\n"
+                         "00000004 00000301 R_RISCV_32 00000000 panel + 0", records))
+        code = "42000040:\t8082\tret\n"
+        if plant == "extern":
+            code = "42000040:\t0c0000ef\tjal\t42000100 <xp_keyboard_metrics>\n"
+        if plant == "alias":
+            nm += "xp_reorder_alias T 0 10\n"
+            text = text.replace("xp_bidi_reorder", "xp_reorder_alias")
+        if plant == "return":
+            header += "\ntypedef void (*Finish)(void);\nFinish xp_native_bidi_acquire(const void *state);\n"
+            code = ("42000040:\t0d0000ef\tjal\t42000110 <xp_native_bidi_acquire>\n"
+                    "42000044:\t842a\tmv\ts0,a0\n42000046:\t9402\tjalr\ts0\n"
+                    "42000110:\t4108\tlw\ta0,0(a0)\n42000112:\t8082\tret\n")
+        return ports.objects(text.splitlines()), ports.rust_symbols(nm), {"ports.h": header}, code
+
+    def test_legacy_route_controls(self):
+        baseline = None
+        transcript = []
+        for plant in ("clean", "extern", "swap", "alias", "return"):
+            native, rust, headers, _ = self.route_fixture(plant)
+            paths, _, errors = ports.analyse(native, rust, self.config, headers)
+            slots, _ = ports.dynamic_inventory(native, rust[0], self.config, headers)
+            if baseline is None:
+                baseline = slots
+            errors += ports.compare_dynamic(slots, baseline)
+            errors += ports.compare(paths, self.lock, self.config)[0]
+            transcript.append((plant, [e.splitlines()[0] for e in errors]))
+        self.assertEqual(transcript, [
+            ("clean", []), ("extern", []), ("swap", []),
+            ("alias", [f"new {r} -> xp_reorder_alias" for r in
+                       ("Reader.bidi", "Reader.left", "Reader.right", "xp_keyboard_metrics")]
+             + [f"stale {r} -> xp_bidi_reorder: regenerate the lock after reviewing the removed path" for r in
+                ("Reader.bidi", "Reader.left", "Reader.right", "xp_keyboard_metrics")]),
+            ("return", []),
+        ])
+
+    def shadow_fixture(self, plant="clean", cfg="feature=small", signature="()", body="body"):
+        native, rust, headers, code = self.route_fixture(plant)
+        addresses = {"xp_bidi_reorder": 0x42000000, "xp_panel": 0x42000030,
+                     "xp_run": 0x42000040, "xp_keyboard_metrics": 0x42000100,
+                     "xp_native_bidi_acquire": 0x42000110, "bidi_wrapper": 0x42000120,
+                     "panel": 0x42000130}
+        functions = {addr: dict(name=name, rust=name in rust[0], text=body if name == "xp_run" else name,
+                                types=[signature], size=16) for name, addr in addresses.items()}
+        if "xp_reorder_alias" in rust[0]:
+            functions[0x42000000]["name"] += "|xp_reorder_alias"
+        records = native[3]["ports.cpp.o", ".rodata.PORTS"]
+        targets = [name[1].removeprefix(".text.") if isinstance(name, tuple) else name
+                   for _, name, _ in sorted(records)]
+        raw = b"".join(addresses[name].to_bytes(4, "little") for name in targets)
+        code += ("42000100:\t020000ef\tjal\t42000120 <bidi_wrapper>\n"
+                 "42000120:\tee1ff0ef\tjal\t42000000 <xp_bidi_reorder>\n"
+                 "42000130:\tf01ff0ef\tjal\t42000030 <xp_panel>\n")
+        edges, unresolved = ports.shadow_transfers(code.splitlines(), functions)
+        tables = ports.shadow_tables(self.config, headers, set(), {"PORTS": [(0, len(raw))]},
+                                     lambda a, n: raw[a:a+n], functions, unresolved)
+        return ports.shadow_routes(functions, edges, tables, unresolved, self.lock, {"cfg": cfg})
+
+    def test_shadow_rust_owner_uses_input_extent(self):
+        text = (" .text.unlikely\n"
+                "  0x42000000 0x40 dir/libxp_ffi.a(rust.o)\n"
+                " .text.xp_native 0x42000040 0x20 native.o\n")
+        sizes = {0x42000000: 12, 0x42000020: 32, 0x42000040: 32}
+        self.assertEqual(ports.shadow_rust_functions(text, sizes), {0x42000000, 0x42000020})
+
+    def test_shadow_paths(self):
+        before = self.shadow_fixture()
+        self.assertEqual(ports.shadow_findings(before, before), [])
+        external = self.shadow_fixture("extern")
+        self.assertEqual(ports.shadow_findings(external, before), [
+            "unheld reentry: xp_run -> xp_keyboard_metrics -> bidi_wrapper -> xp_bidi_reorder"
+        ])
+        self.assertTrue(external["routes"][0]["pair_held"])
+        # A complete dispatch vector changes the context of even the two
+        # unchanged end fields. The middle destinations are still identical.
+        self.assertEqual(ports.shadow_findings(self.shadow_fixture("swap"), before), [
+            "unheld slot: Reader.bidi -> xp_keyboard_metrics -> bidi_wrapper -> xp_bidi_reorder",
+            "unheld slot: Reader.left -> bidi_wrapper -> xp_bidi_reorder",
+            "unheld slot: Reader.right -> xp_keyboard_metrics -> bidi_wrapper -> xp_bidi_reorder",
+            "unheld slot: Reader.panel -> panel -> xp_panel",
+        ])
+        alias = ports.shadow_findings(self.shadow_fixture("alias"), before)
+        self.assertEqual(alias[:4], [
+            "unheld slot: Reader.bidi -> xp_keyboard_metrics -> bidi_wrapper -> xp_bidi_reorder|xp_reorder_alias",
+            "unheld slot: Reader.left -> xp_keyboard_metrics -> bidi_wrapper -> xp_bidi_reorder|xp_reorder_alias",
+            "unheld slot: Reader.right -> bidi_wrapper -> xp_bidi_reorder|xp_reorder_alias",
+            "unresolved alias identity: xp_bidi_reorder|xp_reorder_alias -> 0x42000000",
+        ])
+        self.assertEqual(ports.shadow_findings(self.shadow_fixture("return"), before), [
+            "unheld import: xp_run -> xp_native_bidi_acquire",
+            "unresolved indirect: xp_run -> possible result of xp_native_bidi_acquire at 0x42000040 via s0"
+            " -> 0x42000046 jalr s0",
+        ])
+
+    def test_shadow_saved_result_survives_other_call_but_not_overwrite(self):
+        functions = {pc: dict(size=16, name=name) for pc, name in
+                     ((0x100, "caller"), (0x200, "produce"), (0x300, "other"))}
+        code = ["100:\t100000ef\tjal\t200 <produce>", "104:\t842a\tmv\ts0,a0",
+                "106:\t1fa000ef\tjal\t300 <other>", "10a:\t9402\tjalr\ts0"]
+        _, pending = ports.shadow_transfers(code, functions)
+        self.assertEqual(pending[0]["path"], [
+            "caller", "possible result of produce at 0x100 via s0", "0x10a jalr s0"
+        ])
+        code.insert(-1, "10a:\t4401\tli\ts0,0")
+        code[-1] = "10c:\t9402\tjalr\ts0"
+        _, pending = ports.shadow_transfers(code, functions)
+        self.assertEqual(pending[0]["path"], ["caller", "0x10c jalr s0"])
+
+    def test_shadow_context_is_part_of_identity(self):
+        def key(**options):
+            return self.shadow_fixture("extern", **options)["routes"][0]["identity"]
+        self.assertEqual(len({key(), key(cfg="feature=large"), key(signature="(u32)"), key(body="edited")}), 4)
 
     def test_only_reader_sampler_accesses_raw_status_facts(self):
         # The field captures layout only. Method calls such as self.status_facts(...)

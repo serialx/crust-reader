@@ -5,6 +5,9 @@ Run python3 test/png_loan/compare.py [--score54 /path/to/score54].
 Only the optional replay needs the recorded public X3 screens.
 """
 import argparse
+import ast
+import random
+import zlib
 import hashlib
 import json
 import os
@@ -23,7 +26,6 @@ import fixtures
 # C3 layout. The two states include their tables. The host has wider pointers.
 STATE = {'fast': 8328, 'small': 1076}
 HOST = {'fast': 8336, 'small': 1088} if sys.maxsize > 2**32 else STATE
-LOAN_MIN = 39072 + 4092  # Five released blocks and one encoded slot.
 STEP = 'crate::STEPS.fetch_add(1, ::core::sync::atomic::Ordering::Relaxed);'
 
 
@@ -37,12 +39,15 @@ def replace(path, old, new):
 def build(tmp):
     env = dict(os.environ, RUSTC_BOOTSTRAP='1')
     cargo = subprocess.check_output(
-        ['cargo', 'build', '--locked', '--offline', '-p', 'xp-core', '--message-format=json'],
+        ['cargo', 'build', '--locked', '--offline', '-p', 'xp-ui', '--message-format=json'],
         cwd=RUST, env=env, text=True)
     libs = {entry['target']['name']: Path(f)
             for entry in map(json.loads, cargo.splitlines()) if entry['reason'] == 'compiler-artifact'
             for f in entry['filenames'] if f.endswith('.rlib')}
     rustc = ['rustc', '--edition=2021', '-O', '-L', f'dependency={libs["adler2"].parent}']
+    subprocess.run(rustc + ['--cfg', 'feature="display-uc8253"', '--extern', f'xp_ui={libs["xp_ui"]}',
+                            '--extern', f'xp_core={libs["xp_core"]}', HERE / 'retry.rs', '-o', tmp / 'retry'],
+                   cwd=RUST, env=env, check=True)
     mini = tmp / 'mini'
     shutil.copytree(CORE / 'inflate/miniz/src', mini)
     with (mini / 'lib.rs').open('a') as f:
@@ -93,15 +98,10 @@ def run(tmp, policy, source, mode, fail, bg):
     steps = int(lines.pop().removeprefix('steps '))
     sizes = []
     for i, line in enumerate(lines):
-        if line.startswith('loan '):
-            if int(line.split()[1]) != max(LOAN_MIN, HOST[policy] + 3072 + 32768):
-                raise AssertionError(f'unexpected loan {line}')
-            lines[i] = 'loan workspace+window'
-            sizes.append(max(LOAN_MIN, STATE[policy] + 3072 + 32768))
-        elif line.startswith('request '):
+        if line.startswith('request '):
             _, n, size, ok = line.split()
             # Normalize only the workspace field, never order or acceptance.
-            if n == '2' and mode != 'compact':
+            if n == '2':
                 if int(size) != HOST[policy] + 3072:
                     raise AssertionError(f'unexpected host workspace {size}')
                 lines[i] = f'request {n} workspace {ok}'
@@ -132,11 +132,7 @@ def compare(tmp, name, data, accepted, mode='frame', fail=0, bg=None, plant=Fals
     print(name, a[-1], 'bytes', len(fast[1]), sha(fast[1]), 'events', len(a), sha('\n'.join(a).encode()),
           'refills', a.count('progress'), 'steps', fast[2], small[2], 'decoder peak', fast[3], small[3])
     if bg:
-        # The 13 Vec descriptors stay live. Compact releases five blocks
-        # after the background copy, before borrowing decoder storage.
-        initial = 528 * 792 // 4
-        retained = 8 * 8184 if mode == 'compact' else initial
-        print(name, 'frame + decode peak', *(13 * 12 + max(initial, retained + r[3]) for r in (fast, small)))
+        print(name, 'frame + decode peak', *(13 * 12 + 528 * 792 // 4 + r[3] for r in (fast, small)))
     return fast[1], a
 
 
@@ -214,17 +210,87 @@ def main(tmp, args):
                 expected = raw
     plain, original = compare(tmp, 'packed', overlay, True, 'packed', bg=bg)
     check_planes(tmp, tmp / 'input', bg, plain, original)
-    compact, events = compare(tmp, 'compact', overlay, True, 'compact', bg=bg)
-    if compact != plain or (args.score54 and compact != expected):
-        raise AssertionError('rendered pixels changed')
-    io = ('read ', 'progress', 'inflate ', 'diagnostic ', 'result ')
-    if [x for x in original if x.startswith(io)] != [x for x in events if x.startswith(io)]:
-        raise AssertionError('compact storage changed decoder order')
-    for tag in ('background', 'painted'):
-        blocks = [x.split() for x in events if x.startswith(tag)]
-        if [int(x[1]) for x in blocks] != list(range(13)):
-            raise AssertionError(f'{tag} block order')
-        print(tag, [int(x[2]) for x in blocks])
+    if args.score54 and plain != expected:
+        raise AssertionError('packed image differs from CrossPoint')
+    check_retry(tmp, overlay, bg.read_bytes(), plain)
+
+
+def check_retry(tmp, overlay, background, expected):
+    window, workspace = 32768, HOST['fast'] + 3072
+    descriptors = 13 * (24 if sys.maxsize > 2**32 else 12)
+    first = [descriptors] + [8184] * 12 + [6336]
+    last = [-8184] * 12 + [-6336, -descriptors]
+    decoder = [window, workspace, 4226, 1056, -workspace, -4226]
+    normal = first + decoder + [-window, -1056] + last
+    start = first + [window] + [-8184] * 4
+    retry = start + decoder + [-1056] + [-8184] * 8 + [-window, -6336, -descriptors]
+    refused = start + decoder + [-window, -1056] + last[4:]
+    diag = 2**32 - 2
+
+    errors = []
+
+    def run_case(name, data, page, fail, verdict, allocations):
+        (tmp / 'pngfile').write_bytes(data)
+        (tmp / 'page').write_bytes(page)
+        summary = subprocess.check_output([tmp / 'retry', 'pngfile', 'page', str(fail)],
+                                          text=True, cwd=tmp, timeout=30)
+        result, reason, trace = summary.split(maxsplit=2)
+        if (result, reason) != verdict or ast.literal_eval(trace) != allocations:
+            raise AssertionError(f'{name}: {summary}')
+        events = ast.literal_eval((tmp / 'events').read_text())
+        if fail in (1, 2):
+            # The first attempt reports the format and PNG summary, then DecoderAlloc.
+            diagnostics = [event for tag, event in events if tag == diag]
+            if diagnostics != [32, 267, 21]:
+                errors.append((name, diagnostics))
+        pixels = (tmp / 'result.raw').read_bytes()
+        print(name, result, 'events', len(events), 'allocations', len(allocations), sha(pixels))
+        return events, pixels
+
+    ordinary = ('true', 'Unreadable')
+    repaired = ('true', 'Memory')
+    memory = ('false', 'Memory')
+    data_error = ('false', 'Unreadable')
+    original, pixels = run_case('ordinary', overlay, background, 0, ordinary, normal)
+    again, output = run_case('retry', overlay, background, 1, repaired, retry)
+    denied = original[:original.index((diag, 25))] + [(diag, 21)]
+
+    def retry_events(transcript):
+        # Keep every read and progress event, in order, on the silent retry.
+        return denied + [event for event in transcript if event[0] != diag]
+
+    if again != retry_events(original) or pixels != expected or output != expected:
+        errors.append('retry changed pixels or decoder order')
+    for name, fail, alloc, log in [
+            ('workspace', 10, first + [window, workspace, -window] + last, denied),
+            ('second-window', 2, start + [window] + last[4:], retry_events(denied))]:
+        if run_case(name, overlay, background, fail, memory, alloc)[0] != log:
+            errors.append(name)
+
+    def idat(payload):
+        return (overlay[:33] + len(payload).to_bytes(4, 'big') + b'IDAT' + payload
+                + zlib.crc32(b'IDAT' + payload).to_bytes(4, 'big') + overlay[-12:])
+
+    rng = random.Random(54)
+    # An initial singleton would overwrite the next unread byte. A later
+    # noisy block independently exercises the slot capacity check.
+    singleton = bytes([16]) + bytes([239]) * (528*792-1)
+    run_case('first-singleton', overlay, singleton, 1, memory, first + [window] + last)
+    busy = bytes([239]) * (528*62) + bytes(rng.choices([16, 239], k=528*730))
+    if run_case('busy-page', overlay, busy, 1, memory, first + [window] + last)[0] != denied:
+        raise AssertionError('busy page overwrote unread input or retried')
+    noise = b''.join(b'\0' + b''.join(rng.randbytes(3) + b'\xff' for _ in range(528))
+                     for _ in range(792))
+    run_case('busy-picture', idat(zlib.compress(noise)), background, 1, memory,
+             start + decoder + [-1056, -window] + last[4:])
+    short = idat(overlay[41:81021])
+    failed, _ = run_case('short', short, background, 0, data_error, normal)
+    if run_case('short-after-refusal', short, background, 1, memory, refused)[0] != retry_events(failed):
+        errors.append('changed reads or diagnostics after truncated image')
+    bad = overlay[:29] + bytes([overlay[29] ^ 1]) + overlay[30:]
+    run_case('bad-crc', bad, background, 0, data_error, first + last)
+    if errors:
+        raise AssertionError(f'unexpected retry transcript: {errors}')
 
 
 if __name__ == '__main__':

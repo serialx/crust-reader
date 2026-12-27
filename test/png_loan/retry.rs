@@ -1,0 +1,202 @@
+// SAFETY(unsafe_code): The host observer delegates to System with the original layouts.
+// All input, page and band loans end before the owner drops.
+//! Host only. Drive the product overlay, including its original decoder and
+//! both panel passes. Each invocation of the probe runs a single case.
+#![allow(dead_code, unused_imports)]
+#[path = "../../rust/crates/xp-ffi/src/app/sleep_art/mod.rs"]
+mod art;
+#[path = "../../rust/crates/xp-ffi/src/image.rs"]
+mod image;
+#[path = "../../rust/crates/xp-ffi/src/png.rs"]
+mod png;
+use art::*;
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    fs,
+    sync::atomic::{AtomicUsize as A, Ordering::Relaxed},
+};
+use xp_core::image::frame::Target;
+// Record successful frees as negative lengths without allocating from
+// inside the allocator. Refuse the requested number of windows, or a
+// workspace only. Observation starts after the test buffers are ready.
+const WORKSPACE: usize = if usize::BITS == 64 { 11408 } else { 11400 };
+struct Watch;
+#[global_allocator]
+static G: Watch = Watch;
+static N: A = A::new(0);
+static STOP: A = A::new(0);
+static LOG: [A; 256] = [const { A::new(0) }; 256];
+fn record(n: usize) -> bool {
+    let k = N.load(Relaxed);
+    if k == 0 {
+        return false;
+    }
+    if k >= LOG.len() {
+        return false;
+    }
+    N.store(k + 1, Relaxed);
+    LOG[k].store(n, Relaxed);
+    n == 32768
+        && STOP.load(Relaxed) < 10
+        && STOP.load(Relaxed) > 0
+        && STOP.fetch_sub(1, Relaxed) > 0
+        || n == WORKSPACE && STOP.load(Relaxed) == 10
+}
+unsafe impl GlobalAlloc for Watch {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        if record(l.size()) {
+            return std::ptr::null_mut();
+        }
+        System.alloc(l)
+    }
+    unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
+        if record(l.size()) {
+            return std::ptr::null_mut();
+        }
+        System.alloc_zeroed(l)
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        record(0usize.wrapping_sub(l.size()));
+        System.dealloc(p, l)
+    }
+}
+#[derive(Default)]
+struct Heap(Reason);
+impl Scratch for Heap {
+    fn admit(&mut self, _: usize) -> Paint {
+        Ok(())
+    }
+    fn because(&mut self, r: Reason) {
+        self.0 = r
+    }
+}
+struct PngIo {
+    bytes: Vec<u8>,
+    events: Vec<(u32, usize)>,
+}
+
+impl PngIo {
+    fn services(&mut self) -> png::Callbacks {
+        use std::ffi::c_void;
+        unsafe extern "C" fn read(
+            raw: *mut c_void,
+            offset: u32,
+            dest: *mut u8,
+            len: usize,
+        ) -> usize {
+            let io = unsafe { &mut *raw.cast::<PngIo>() };
+            io.events.push((offset, len));
+            let Some(data) = io.bytes.get(offset as usize..) else {
+                return 0;
+            };
+            let count = len.min(data.len());
+            unsafe { std::ptr::copy_nonoverlapping(data.as_ptr(), dest, count) };
+            count
+        }
+        unsafe extern "C" fn write(_: *mut c_void, _: u32, _: *const u8, _: usize) -> bool {
+            false
+        }
+        unsafe extern "C" fn progress(raw: *mut c_void) {
+            unsafe { (*raw.cast::<PngIo>()).events.push((u32::MAX, 0)) };
+        }
+        unsafe extern "C" fn diagnostic(
+            raw: *mut c_void,
+            event: u32,
+            _: u32,
+            _: u32,
+            _: u32,
+            _: u32,
+        ) {
+            unsafe {
+                (*raw.cast::<PngIo>())
+                    .events
+                    .push((u32::MAX - 1, event as usize))
+            };
+        }
+        png::Callbacks {
+            context: std::ptr::from_mut(self).cast(),
+            read,
+            target: None,
+            write,
+            progress,
+            size: self.bytes.len() as u32,
+            diagnostic: Some(diagnostic),
+        }
+    }
+}
+
+fn main() {
+    let args = std::env::args().collect::<Vec<_>>();
+    let bytes = fs::read(&args[1]).unwrap();
+    let background = fs::read(&args[2]).unwrap();
+    let fail = args[3].parse().unwrap();
+    let mut io = PngIo {
+        bytes,
+        events: Vec::with_capacity(4096),
+    };
+    let screen = Screen {
+        width: 528,
+        height: 792,
+        crop: false,
+        filter: Filter::None,
+    };
+    let mut heap = Heap::default();
+    let png = Png::new(screen, 528, 792).unwrap();
+    let mut result = vec![0u8; 528 * 792];
+    let mut band = vec![255u8; 99 * 80];
+    N.store(1, Relaxed);
+    let mut page = Frame::page(screen, &mut heap).unwrap();
+    for first in (0..528).step_by(80) {
+        let n = 80.min(528 - first);
+        band.fill(0);
+        for y in first..first + n {
+            for x in 0..792 {
+                if background[x * 528 + 527 - y] == 239 {
+                    band[(y - first) * 99 + x / 8] |= 128 >> (x % 8)
+                }
+            }
+        }
+        page.background(0, first as i32, 99, &band[..n * 99], false);
+    }
+    STOP.store(fail, Relaxed);
+    let ok = unsafe { png.decode(&io.services(), &mut page, &mut heap) }.is_ok();
+    if ok {
+        for mode in 1..=2 {
+            for first in (0..528).step_by(80).rev() {
+                let n = 80.min(528 - first);
+                let target = Target {
+                    data: band.as_mut_ptr(),
+                    len: n * 99,
+                    stride: 99,
+                    origin: first as i32,
+                    rows: n as i32,
+                    width: 792,
+                    height: 528,
+                    mode,
+                    orientation: 0,
+                    absolute: 1,
+                };
+                unsafe { page.paint(target, None, false, true) }.unwrap();
+                for y in first..first + n {
+                    for x in 0..792 {
+                        result[x * 528 + 527 - y] |=
+                            ((band[(y - first) * 99 + x / 8] >> (7 - x % 8)) & 1) << (mode - 1);
+                    }
+                }
+            }
+        }
+    }
+    drop(page);
+    let len = N.swap(0, Relaxed);
+    assert!(len < LOG.len());
+    let log = LOG[1..len]
+        .iter()
+        .map(|e| e.load(Relaxed) as isize)
+        .collect::<Vec<_>>();
+    println!("{ok} {:?} {:?}", heap.0, log);
+    for p in &mut result {
+        *p = [16, 81, 157, 239][*p as usize]
+    }
+    fs::write("result.raw", result).unwrap();
+    fs::write("events", format!("{:?}", io.events)).unwrap();
+}

@@ -1,4 +1,6 @@
 //! PNG byte I/O remains with the caller; decoding and row processing stay in Rust.
+extern crate alloc;
+use alloc::vec::Vec;
 use core::{ffi::c_void, ptr, slice};
 use xp_core::{
     image::{self, cache::ByteSink, frame::Target, Pipeline, Sink},
@@ -169,6 +171,7 @@ pub unsafe extern "C" fn xp_png_render(
         *config,
         cache,
         &mut Services(&snapshot),
+        None,
     )
     .is_ok()
 }
@@ -180,13 +183,15 @@ pub enum Fault {
     None,
     Data,
     Memory,
+    Window,
 }
 
-unsafe fn render(
+fn render(
     mut input: Services<'_>,
     config: image::Config,
     cache: bool,
     sink: &mut impl Sink,
+    keep: Option<&mut Vec<u8>>,
 ) -> Result<(), Fault> {
     let Some(info) = png::info(&mut input, Mode::Frame) else {
         input.diagnostic(Diagnostic::Open, 0, 0, 0, 0);
@@ -213,7 +218,13 @@ unsafe fn render(
     else {
         return Err(Fault::Data);
     };
-    let Some(mut decoder) = png::Decoder::new(info, Mode::Frame, &mut input) else {
+    let mut window_failed = false;
+    let Some(mut decoder) =
+        png::Decoder::open(info, Mode::Frame, None, &mut input, &mut window_failed)
+    else {
+        if window_failed {
+            return Err(Fault::Window);
+        }
         return Err(if info.frame_supported() {
             Fault::Memory
         } else {
@@ -249,6 +260,9 @@ unsafe fn render(
     let success = ok && pipeline.success();
     pipeline.abort(sink);
     if success {
+        if let Some(out) = keep {
+            decoder.release_window(out);
+        }
         Ok(())
     } else {
         Err(Fault::Data)
@@ -347,7 +361,30 @@ pub(crate) mod overlay {
         {
             return Fault::Data;
         }
-        let snapshot = *io;
+        match draw(io, config, owner, row, coverage, None) {
+            Fault::Window => Fault::Memory,
+            other => other,
+        }
+    }
+
+    /// # Safety
+    /// As for xp_png_overlay. The caller has validated the callbacks and
+    /// dimensions. The optional empty Vec receives the finished window.
+    #[inline(never)]
+    pub(crate) unsafe fn draw(
+        io: &Callbacks,
+        config: &image::Config,
+        owner: *mut c_void,
+        row: Row,
+        coverage: Option<Row>,
+        keep: Option<&mut Vec<u8>>,
+    ) -> Fault {
+        let mut snapshot = *io;
+        // The first refusal already reported the failure. A retry must
+        // preserve that diagnostic even if it encounters damaged data.
+        if keep.is_some() {
+            snapshot.diagnostic = None;
+        }
         let mut dest = Packed {
             io: Services(&snapshot),
             owner,
@@ -358,7 +395,7 @@ pub(crate) mod overlay {
             stride: (config.screen_width as usize).div_ceil(4),
             failed: false,
         };
-        let drawn = render(Services(&snapshot), *config, false, &mut dest);
+        let drawn = render(Services(&snapshot), *config, false, &mut dest, keep);
         if dest.failed {
             return Fault::Memory;
         }

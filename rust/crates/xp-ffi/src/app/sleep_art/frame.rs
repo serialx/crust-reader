@@ -3,6 +3,9 @@ use super::{bmp::Placed, Bitmap, Filter, Header, Paint, Reason, Refused, Scratch
 #[cfg(feature = "display-uc8253")]
 use crate::image;
 use crate::png;
+#[cfg(feature = "display-uc8253")]
+#[path = "compact.rs"]
+mod compact;
 use core::ops::Range;
 #[cfg(feature = "display-uc8253")]
 use core::{ffi::c_void, ptr};
@@ -539,12 +542,15 @@ impl Frame {
                 )
             };
         }
+        // Dense blocks can span four original blocks after a retry.
+        let mut y = self.y;
         for (index, block) in self.blocks.iter().enumerate() {
             if !self.cells.is_empty() {
                 break;
             }
             let first = index * self.lines;
             let count = self.lines.min(self.height as usize - first) as i32;
+            let rows = (block.len() / self.stride) as i32;
             if self.mask > 0 {
                 if !block.is_empty() {
                     unsafe {
@@ -563,17 +569,10 @@ impl Frame {
                     return Err(Refused);
                 }
                 unsafe {
-                    image::xp_viewer_packed_rows(
-                        &t,
-                        self.x,
-                        self.y + first as i32,
-                        self.width,
-                        count,
-                        block.as_ptr(),
-                        0,
-                    )
+                    image::xp_viewer_packed_rows(&t, self.x, y, self.width, rows, block.as_ptr(), 0)
                 };
             }
+            y += rows;
         }
         if self.mask == 0 && invert {
             for b in unsafe { core::slice::from_raw_parts_mut(t.data, t.len) } {
@@ -655,9 +654,30 @@ impl Png {
         struct Loan<'a, S> {
             frame: &'a mut Frame,
             scratch: &'a mut S,
+            // MAX on the ordinary path. On retry this is the expanded
+            // block number, or 12 when only the short tail is needed.
+            active: usize,
         }
         unsafe extern "C" fn row<S: Scratch>(ctx: *mut c_void, y: i32) -> *mut u8 {
             let loan = unsafe { &mut *ctx.cast::<Loan<S>>() };
+            if loan.active <= 12 {
+                if !(0..792).contains(&y) {
+                    return ptr::null_mut();
+                }
+                let Ok(b): Result<&mut compact::Blocks, _> =
+                    loan.frame.blocks.as_mut_slice().try_into()
+                else {
+                    return ptr::null_mut();
+                };
+                let Some(i) = compact::select(b, &mut loan.active, y as usize / 62) else {
+                    return ptr::null_mut();
+                };
+                // The checked portrait geometry gives 62 rows in the
+                // working block and 48 in the original tail.
+                return b.get_mut(i).map_or(ptr::null_mut(), |v| {
+                    v.as_mut_ptr().wrapping_add(y as usize % 62 * 132)
+                });
+            }
             if loan.frame.ensure(y, loan.scratch).is_err() {
                 return ptr::null_mut();
             }
@@ -674,21 +694,59 @@ impl Png {
             return Err(Refused);
         }
         let coverage = (frame.mask != 0).then_some(mask::<S> as unsafe extern "C" fn(_, _) -> _);
-        let mut loan = Loan { frame, scratch };
-        let drawn = unsafe {
-            png::overlay::xp_png_overlay(
-                io,
-                &self.config,
-                ptr::from_mut(&mut loan).cast(),
-                Some(row::<S>),
-                coverage,
-            )
-        };
-        match drawn {
-            png::Fault::None => return Ok(()),
-            png::Fault::Data => {}
-            png::Fault::Memory => scratch.because(Reason::Memory),
+        if io.target.is_some() {
+            return Err(Refused);
         }
-        Err(Refused)
+        let mut loan = Loan {
+            frame,
+            scratch,
+            active: usize::MAX,
+        };
+        let mut window = Vec::new();
+        loop {
+            let drawn = unsafe {
+                png::overlay::draw(
+                    io,
+                    &self.config,
+                    ptr::from_mut(&mut loan).cast(),
+                    row::<S>,
+                    coverage,
+                    (loan.active <= 12).then_some(&mut window),
+                )
+            };
+            if loan.active <= 12 {
+                if drawn == png::Fault::None {
+                    let blocks = loan
+                        .frame
+                        .blocks
+                        .as_mut_slice()
+                        .try_into()
+                        .map_err(|_| Refused)?;
+                    compact::finish(blocks, &mut loan.active, window).ok_or(Refused)?;
+                    loan.frame.blocks.truncate(10);
+                    return Ok(());
+                }
+                return Err(Refused);
+            }
+            match drawn {
+                png::Fault::None => return Ok(()),
+                png::Fault::Data => return Err(Refused),
+                png::Fault::Memory | png::Fault::Window => loan.scratch.because(Reason::Memory),
+            }
+            if drawn != png::Fault::Window
+                || !loan.frame.page
+                || (loan.frame.width, loan.frame.height) != (528, 792)
+            {
+                return Err(Refused);
+            }
+            let blocks = loan
+                .frame
+                .blocks
+                .as_mut_slice()
+                .try_into()
+                .map_err(|_| Refused)?;
+            compact::begin(blocks).ok_or(Refused)?;
+            loan.active = 12;
+        }
     }
 }

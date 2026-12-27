@@ -511,7 +511,7 @@ hundred bytes: for 2.1.0-crust.7 it has 5,751,616 bytes.
 
 ### X3 and X4 image size for 2.1.0-crust.9
 
-The X3/X4 release image for 2.1.0-crust.9 is **SIZE bytes** on a Mac,
+The X3/X4 release image for 2.1.0-crust.9 is **5,147,440 bytes** on a Mac,
 down from 5,744,624 bytes for 2.1.0-crust.8. The published CrossPoint
 2.1.0 image is 5,446,960 bytes.
 

@@ -44,13 +44,6 @@ const XpFilesPhysical XP_FILES_PHYSICAL{
       mappedInputManager.wasSwipe(&x, &y);
       return XpFilesGesture{int16_t(x), int16_t(y), mappedInputManager.hasTouch(), false, false};
     },
-    [](const char** labels) {
-      const auto mapped = mappedInputManager.mapLabels(labels[0], labels[1], labels[2], labels[3]);
-      labels[0] = mapped.btn1;
-      labels[1] = mapped.btn2;
-      labels[2] = mapped.btn3;
-      labels[3] = mapped.btn4;
-    },
 #if !FREEINK_BAND_ONLY || FREEINK_DEVICE_X3
     {icon_folder_24_bits, icon_file_text_24_bits, icon_image_24_bits, icon_book_24_bits, icon_file_24_bits},
 #endif

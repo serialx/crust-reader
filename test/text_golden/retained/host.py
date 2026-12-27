@@ -139,7 +139,7 @@ hints = (here / "viewer_parent.inc").read_text()
 band = (reader / "DefinitionBand.cpp").read_text()
 leaves = (root / "src/components/ListLeaves.cpp").read_text()
 parts = [hints.replace("mappedInputManager", "mappedInput"),
-         leaves[leaves.index('extern "C" uint8_t xp_native_list_style'):leaves.index("// Put back, confirm")],
+         leaves[leaves.index('extern "C" uint8_t xp_native_list_style'):leaves.rindex("#endif")],
          band[band.index('extern "C" void xp_native_dictionary_record_begin'):band.rindex("#endif")]]
 # Use the same frozen commit phase as status_readings.cpp. The production
 # sampler now lives in Rust and is excluded from the app-test archive.

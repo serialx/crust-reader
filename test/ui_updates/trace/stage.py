@@ -252,8 +252,8 @@ def driver(work):
         replay, 'unsafe extern "C" fn xp_update_replay(', 'pub(crate) unsafe extern "C" fn xp_update_replay('
     )
     replay = (
-        replay.replace('crate::app::scene::list::leaves::xp_native_list_map_labels', 'crate::mapped')
-        .replace('chrome.as_mut_ptr().add(2).cast(),', 'chrome.as_mut_ptr(),')
+        replay.replace('crate::app::buttons::map_labels(&mut *chrome.as_mut_ptr().add(2).cast())',
+                       'crate::mapped(chrome.as_mut_ptr())')
         .replace('let delivered = deliver', 'if !record.is_null(){buffers(canvas);} let delivered = deliver')
         .replace(
             '(*canvas.cast::<Content>()).view.status =',

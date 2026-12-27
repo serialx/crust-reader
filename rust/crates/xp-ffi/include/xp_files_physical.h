@@ -17,7 +17,6 @@ struct XpFilesPhysical {
   void (*destroy)(OptionPopup*);
   void (*show)(OptionPopup*, const char*, const char* const*, int, int*);
   XpFilesGesture (*gesture)();
-  void (*map)(const char**);
 #if !FREEINK_BAND_ONLY || FREEINK_DEVICE_X3
   const uint8_t* masks[5];
 #endif
@@ -26,11 +25,11 @@ struct XpFilesPhysical {
 #endif
 };
 
-static_assert(offsetof(XpFilesPhysical, map) == 6 * sizeof(uintptr_t));
+static_assert(offsetof(XpFilesPhysical, gesture) == 5 * sizeof(uintptr_t));
 #if !FREEINK_BAND_ONLY || FREEINK_DEVICE_X3
-static_assert(offsetof(XpFilesPhysical, masks) == 7 * sizeof(uintptr_t));
+static_assert(offsetof(XpFilesPhysical, masks) == 6 * sizeof(uintptr_t));
 #endif
 #if FREEINK_DEVICE_X3
-static_assert(offsetof(XpFilesPhysical, masks32) == 12 * sizeof(uintptr_t));
+static_assert(offsetof(XpFilesPhysical, masks32) == 11 * sizeof(uintptr_t));
 #endif
 extern "C" const XpFilesPhysical XP_FILES_PHYSICAL;

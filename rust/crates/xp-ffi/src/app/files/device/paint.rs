@@ -79,7 +79,7 @@ impl Chrome for Fonts<'_> {
         if !rows {
             labels[1..].fill(c"".as_ptr().cast());
         }
-        unsafe { (XP_FILES_PHYSICAL.map)(labels.as_mut_ptr()) };
+        crate::app::buttons::map_labels(&mut labels);
         labels.map(bytes)
     }
     fn icon(&self, name: &[u8]) -> Option<&[u8]> {

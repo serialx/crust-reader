@@ -103,6 +103,11 @@ mod ui_plan {
 }
 
 mod app {
+    pub mod buttons {
+        pub fn map_labels(labels: &mut [*const u8; 4]) {
+            labels.reverse();
+        }
+    }
     use super::*;
     pub mod abi {
         #[derive(Clone, Copy)]
@@ -261,9 +266,6 @@ mod app {
                 use crate::app::epub::children::list::HeaderSample;
                 include!("/leaves.rs");
 
-                pub unsafe fn xp_native_list_map_labels(labels: *mut *const u8) {
-                    (*labels.cast::<[*const u8; 4]>()).reverse();
-                }
                 fn string(p: *const u8) -> String {
                     if p.is_null() {
                         return "-".into();

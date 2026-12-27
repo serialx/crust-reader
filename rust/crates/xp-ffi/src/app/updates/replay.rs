@@ -55,9 +55,7 @@ impl Leaves {
         let mut chrome = data
             .view
             .chrome(&data.catalogue, kind as u8, data.view.selected);
-        crate::app::scene::list::leaves::xp_native_list_map_labels(
-            chrome.as_mut_ptr().add(2).cast(),
-        );
+        crate::app::buttons::map_labels(&mut *chrome.as_mut_ptr().add(2).cast());
         Self {
             canvas,
             chrome: Chrome {

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstring>
 
 #include "CrossPointSettings.h"
 #include "activities/ActivityManager.h"
@@ -107,6 +108,12 @@ extern "C" ButtonLayout xp_native_button_layout() {
           static_cast<uint8_t>((settings.frontButtonFollowOrientation != 0) | (gpio.hasTouch() << 1)),
           settings.sideButtonLayout,
           settings.sideButtonFollowOrientation};
+}
+extern "C" uint32_t xp_native_front_order() {
+  const auto buttons = MappedInputManager::frontButtonsInPhysicalOrder();
+  uint32_t order;
+  std::memcpy(&order, buttons.data(), sizeof(order));
+  return order;
 }
 extern "C" bool xp_native_button_probe(uint8_t slot, uint8_t edge) {
   switch (edge) {

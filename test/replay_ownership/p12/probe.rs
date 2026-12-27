@@ -65,6 +65,11 @@ static mut WORLD: World = World {
 };
 
 mod app {
+    pub mod buttons {
+        pub fn map_labels(labels: &mut [*const u8; 4]) {
+            labels.swap(0, 1);
+        }
+    }
     pub struct Resources;
     impl Resources {
         pub unsafe fn line_height(&self, font: i32) -> i32 {

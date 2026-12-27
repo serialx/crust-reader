@@ -10,6 +10,7 @@
 #include <atomic>
 #include <bit>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <utility>
 #include <vector>
@@ -149,6 +150,7 @@ struct CrossPointSettings {
   bool frontButtonFollowOrientation, libraryRecentOpenedOnly, clockShowInHeader;
   int uiTheme, clockFormat;
   uint16_t keyboardLayouts;
+  uint8_t sideButtonLayout = 0, sideButtonFollowOrientation = 0;
 } SETTINGS;
 struct MappedInputManager {
   struct Labels {
@@ -218,7 +220,7 @@ namespace live {
 }  // namespace live
 }  // namespace
 
-int main() {
+extern "C" int compare_inputs() {
   unsigned cases = 0;
   for (uint8_t kind : {0, 1, 2, 3})
     for (uint8_t angle : {0, 1, 2, 3})
@@ -251,4 +253,5 @@ int main() {
               ++cases;
             }
   printf("%u frames matched the J5G values and ordered physical reads\n", cases);
+  return 0;
 }

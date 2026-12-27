@@ -97,7 +97,7 @@ impl Window {
             STR_DIR_DOWN,
         ]
         .map(|id| label(id).data);
-        unsafe { (XP_FILES_PHYSICAL.map)(self.footer.as_mut_ptr()) }
+        crate::app::buttons::map_labels(&mut self.footer);
     }
 }
 struct Loan<'a> {

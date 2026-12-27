@@ -58,13 +58,13 @@ Every tool here with a `--machines` option takes the X3 cases by default. The em
 on X3 only. `--machines x3 x4` adds the X4 cases, under the same names as before,
 and `--machines x4` takes them alone. Use the same option on both sides.
 
-The current suite has 288 groups, and 286 of them have an X3 case. Clock runs only
+The current suite has 292 groups, and 290 of them have an X3 case. Clock runs only
 on X3 because X4 lacks the RTC settings entry. With orientation variants the matrix has:
 
 | Machines | Portrait cases with both polarities | Runs | Screenshots |
 | --- | --- | --- | --- |
-| X3 (default) | 886 | 1,360 | 3,078 |
-| X3 and X4 | 1,392 | 2,064 | 4,554 |
+| X3 (default) | 894 | 1,368 | 3,106 |
+| X3 and X4 | 1,400 | 2,072 | 4,582 |
 
 Historical counts below describe archived generations.
 
@@ -79,6 +79,26 @@ in that order. All three thumbnail paths are set and the cache is empty.
 The capture records the startup refresh sequence through the settled Home
 picture. Expect one final Home redraw for the whole batch. Older builds
 can repeat that redraw depending on when the loop forwards cover updates. Compare both builds with the same harness.
+
+The four X3 `sleep-daily-*` groups use Dalbit for both the interface and the
+reader. They start with two or three recent books, public JPEG covers and the
+528 × 792 RGBA overlay. Home and the Korean reader sleep twice on the same
+card so the second sleep uses the converted file. Settings sleeps once.
+Keep the frame before each Power press and the log of each run.
+
+`compare.py` also checks the candidate against the decoded grayscale pixels
+of published CrossPoint 2.1.0 on X3. The references cover dark
+`home-cold-covers` in the four themes and the first and second sleep on the
+daily Home and reader cards in both polarities. Settings shows the firmware
+version, so its reference uses the captured Settings frame under the overlay.
+A false `reference_ok` fails even if both captures have the same error.
+
+[Dalbit](fonts/Dalbit/OFL.txt) is a subset of
+[Nanum Gothic Regular](https://github.com/google/fonts/tree/main/ofl/nanumgothic).
+[The generator](daily_font.py) checks the source file digest and rebuilds the
+five sizes. [The excerpt](fonts/Dalbit/page.txt) comes from the opening of
+[운수 좋은 날](https://ko.wikisource.org/wiki/운수_좋은_날) by 현진건 (1924).
+The cover images come from [the public JPEG test book](../epubs/test_jpeg_images.epub).
 
 The `dictionary-pages` group uses 34 numbered examples. At the suite font
 size the definition takes three pages in portrait and five in landscape. Four
@@ -403,9 +423,9 @@ Each section of an X3 plan is the X3 part of the same section with both machines
 
 | Planned from | X3 (default) | X3 and X4 |
 | --- | --- | --- |
-| Inventory, all of it under `--full` | 2,068 | 3,443 |
+| Inventory, all of it under `--full` | 2,076 | 3,451 |
 | Guards, in every plan | 66 | 85 |
-| Core set | 921 | 1,230 |
+| Core set | 929 | 1,238 |
 | Lane set | 51 | 51 |
 
 A line `# changed file, no case on x3` names a mapped group that has only X4 cases.
@@ -522,7 +542,7 @@ The file keeps the step, revision, image hashes and emulator identity of the
 recording, a digest of each group and the counts. The first set, for step 39,
 had 501 of 1,893 cases and 22 % of the recorded time. The set for step 46 comes
 from a new recording and has 578 of 1,749 cases and 21 %. The six `indic-*`
-groups, `image-large` and `image-cover-jpeg` were recorded later on the same image. The X3 drawing cases added after this recording are
+groups, `image-large` and `image-cover-jpeg` were recorded later on the same image. The X3 drawing and daily sleep cases added after this recording are
 `unmeasured` in the step 46 set. Every added case runs until the next derivation.
 
 **What is weaker.** The set repeats code, not states. A fault that needs a rare
@@ -968,8 +988,8 @@ steps, board restrictions, polarities and orientations as their source groups.
 Use the same selection on both captures and on comparison. For example,
 append `--groups theme-picker files reader --themes 0 1 2 3 4` to all three
 commands. The explicit `--themes` option replaces the default sample and
-expands each selected group. Without a group filter it requests 3,870 runs,
-or 7,100 with both machines.
+expands each selected group. Without a group filter it requests 3,910 runs,
+or 7,140 with both machines.
 `matrix.py` and `assemble.py` also accept `--themes` and `--machines`. Use `--gdb PATH` on
 capture or matrix for a Python-enabled RISC-V GDB.
 

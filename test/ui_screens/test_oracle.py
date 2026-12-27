@@ -47,6 +47,14 @@ class OracleTests(unittest.TestCase):
                                       'wait-log:Entering deep sleep'])
         self.assertNotIn('hmp:cont', steps_for(group, 'x4'))
 
+    def test_same_wrong_dark_cover_on_both_sides(self):
+        for root in (self.old, self.new):
+            self.write_manifest(root, machine='x3-o0-d1-home-cold-covers', id='home-cold-covers')
+        result = compare(self.old, self.new)
+        self.assertTrue(result['results'][0]['pixels_equal'])
+        self.assertFalse(result['results'][0]['reference_ok'])
+        self.assertFalse(result['passed'])
+
     def test_one_pixel(self):
         image = Image.open(self.new / 'screen.png').convert('RGB')
         image.putpixel((2, 1), (0, 0, 0))

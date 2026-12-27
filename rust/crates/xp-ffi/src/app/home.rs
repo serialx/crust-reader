@@ -318,6 +318,10 @@ impl Home {
             // A saved tile contains pixels for the previous panel polarity.
             if frame.paint.inverted != (theme.inverted != 0) {
                 frame.paint.inverted = theme.inverted != 0;
+                #[cfg(any(test, all(feature = "display-uc8253", target_os = "none")))]
+                {
+                    frame.paint.masks = masks::Masks::default();
+                }
                 frame.paint.buffer = None;
                 frame.paint.buffer_stored = false;
                 frame.paint.cover_rendered = false;

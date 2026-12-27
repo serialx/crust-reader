@@ -5347,6 +5347,181 @@
       ]
     },
     {
+      "id": "sleep-daily-home-3",
+      "fixture": "daily-3+overlay-png:rgba-528x792",
+      "machines": [
+        "x3"
+      ],
+      "panel": "uc8279d",
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2,
+        "uiFontFamilyName": "Dalbit",
+        "sdFontFamilyName": "Dalbit",
+        "fontPointSize": 16,
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "sleep-daily-home-3-before",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "sleep-daily-home-3",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        },
+        {
+          "id": "sleep-daily-home-3-awake",
+          "activity": "Home",
+          "steps": [
+            "press:power:1500",
+            "wait-log:Home bands=",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "sleep-daily-home-3-warm",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sleep-daily-home-2",
+      "fixture": "daily-2+overlay-png:rgba-528x792",
+      "machines": [
+        "x3"
+      ],
+      "panel": "uc8279d",
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2,
+        "uiFontFamilyName": "Dalbit",
+        "sdFontFamilyName": "Dalbit",
+        "fontPointSize": 16,
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "sleep-daily-home-2-before",
+          "activity": "Home",
+          "steps": []
+        },
+        {
+          "id": "sleep-daily-home-2",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        },
+        {
+          "id": "sleep-daily-home-2-awake",
+          "activity": "Home",
+          "steps": [
+            "press:power:1500",
+            "wait-log:Home bands=",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "sleep-daily-home-2-warm",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sleep-daily-settings",
+      "fixture": "daily-3+overlay-png:rgba-528x792",
+      "machines": [
+        "x3"
+      ],
+      "panel": "uc8279d",
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2,
+        "uiFontFamilyName": "Dalbit",
+        "sdFontFamilyName": "Dalbit",
+        "fontPointSize": 16,
+        "sleepScreen": 7
+      },
+      "screens": [
+        {
+          "id": "sleep-daily-settings-before",
+          "activity": "SettingsList",
+          "steps": [
+            "press:up",
+            "press:confirm"
+          ]
+        },
+        {
+          "id": "sleep-daily-settings",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sleep-daily-reader",
+      "fixture": "daily-3+overlay-png:rgba-528x792",
+      "machines": [
+        "x3"
+      ],
+      "panel": "uc8279d",
+      "rotates": false,
+      "settings": {
+        "uiTheme": 2,
+        "uiFontFamilyName": "Dalbit",
+        "sdFontFamilyName": "Dalbit",
+        "fontPointSize": 16,
+        "sleepScreen": 7,
+        "textAntiAliasing": 0
+      },
+      "screens": [
+        {
+          "id": "sleep-daily-reader-before",
+          "activity": "EpubReader",
+          "steps": [
+            "press:confirm",
+            "wait-log:Page render"
+          ]
+        },
+        {
+          "id": "sleep-daily-reader",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        },
+        {
+          "id": "sleep-daily-reader-awake",
+          "activity": "EpubReader",
+          "steps": [
+            "press:power:1500",
+            "wait-log:Page render",
+            "wait-quiet:2"
+          ]
+        },
+        {
+          "id": "sleep-daily-reader-warm",
+          "activity": "Sleep",
+          "steps": [
+            "press:power:1600"
+          ]
+        }
+      ]
+    },
+    {
       "id": "sleep-png-x3",
       "fixture": "reader+overlay-png:rgba-528x792",
       "machines": [

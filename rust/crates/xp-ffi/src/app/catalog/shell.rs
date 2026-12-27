@@ -551,13 +551,20 @@ impl<S: Screen> Shell<S> {
     }
     /// beginDownload(title). False when the title could not be copied.
     pub(in crate::app) fn begin_download(&self, title: &[u8]) -> bool {
-        let _visit = self.visit();
+        let visit = self.visit();
         let command = self.transition(Event::BeginDownload);
         let copied = self.texts().status.assign(title).is_ok();
         unsafe { *self.cancel.get() = false };
         self.home_after_cancel.set(false);
         if command == Command::Redraw {
-            self.request(true)
+            if S::APP_KIND == abi::OPDS && copied {
+                // The renderer needs the visit lock. Finish the title frame
+                // before a fast challenge can replace it with sign-in status.
+                drop(visit);
+                self.request_and_wait();
+            } else {
+                self.request(true);
+            }
         }
         copied
     }

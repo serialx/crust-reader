@@ -996,6 +996,13 @@ fn refused_overlays_name_the_reason() {
         (result, out.events)
     };
     let shown = "pass1 install direct lsb pass2 msb gray drop ";
+    let mut missing = Why::default();
+    assert_eq!(
+        run(&mut missing, "missing", false),
+        (Err(Refused), String::new())
+    );
+    assert_eq!(missing.why, Reason::Page);
+    assert!(missing.heap.sizes.is_empty());
     let mut plenty = Why::default();
     assert_eq!(
         run(&mut plenty, "", false),

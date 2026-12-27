@@ -9,6 +9,7 @@ const ROWS: usize = 80;
 
 pub struct Bands<'a, F> {
     pub scratch: &'a mut [u8],
+    pub prepared: bool,
     pub paint: F,
 }
 
@@ -20,6 +21,17 @@ impl<F: FnMut(Option<u8>, &mut [u8], u16, u16) -> Result<(), u32>> Bands<'_, F> 
         rows: usize,
         combined: bool,
     ) -> Result<u32, u32> {
+        if self.prepared && combined {
+            // The source already composed these bytes, retaining the page
+            // under clear pixels. Only the first physical band carries the
+            // population of the relative high mask in the unused half.
+            (self.paint)(None, self.scratch, y as u16, rows as u16)?;
+            return Ok(if y == 0 && pixels == Pixels::MsbOverBase {
+                u32::from_ne_bytes(self.scratch[4000..4004].try_into().unwrap())
+            } else {
+                0
+            });
+        }
         let (out, other) = self.scratch.split_at_mut(rows * STRIDE);
         let mut paint = |plane, dest: &mut [u8]| (self.paint)(plane, dest, y as u16, rows as u16);
         if !combined {
@@ -145,6 +157,7 @@ mod tests {
     fn relative_gray_replays_the_base_and_counts_the_original_msb() {
         let mut scratch = [0u8; ROWS * STRIDE];
         let mut source = Bands {
+            prepared: false,
             scratch: &mut scratch,
             paint: |plane, dest: &mut [u8], y, rows| {
                 assert_eq!((y, rows), (40, 40));

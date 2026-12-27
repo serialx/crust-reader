@@ -529,7 +529,19 @@ impl Frame<Image> {
                 let Ok(bytes) = ready.band(y.into(), n.into()) else {
                     return false;
                 };
-                ptr::copy_nonoverlapping(bytes.as_ptr(), dest, bytes.len());
+                // The prepared X4 feed owns the entire 80-row strip. Only
+                // 40 rows go to the wire. Report coverage once per plane.
+                let count = !c.absolute && n == 40 && y == 0;
+                let len = bytes.len() + if count { 4 } else { 0 };
+                if dest != self.source.source.scratch || len > self.source.source.capacity as usize
+                {
+                    return false;
+                }
+                let (strip, tail) = slice::from_raw_parts_mut(dest, len).split_at_mut(bytes.len());
+                strip.copy_from_slice(bytes);
+                if count {
+                    tail.copy_from_slice(&ready.relative_ones().to_ne_bytes());
+                }
                 true
             }
             Picture::Cached(None) => false,

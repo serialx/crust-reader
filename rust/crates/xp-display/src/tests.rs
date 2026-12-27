@@ -837,3 +837,99 @@ fn x4_band_replay_holds_select_across_each_native_plane() {
     assert_eq!(planes, 6);
     assert_eq!(band.calls, 6 * 13);
 }
+
+#[cfg(all(feature = "ssd1677-resident", feature = "uc8279-x4"))]
+#[test]
+fn x4_prepared_sleep_planes_match_mask_transfers() {
+    use ultrachip::x4::{bands::Bands, Config, Image, Pixels};
+    for reverse in [0, 1] {
+        let config = Config {
+            psr0: 0,
+            psr1: 0,
+            pfs: 0,
+            pll: 0,
+            booster: [0; 4],
+            gate_scan: 0,
+            ccset: 0,
+            temp_full: 0,
+            temp_fast: 0,
+            cdi_active: 0,
+            cdi_idle: 0,
+            cdi_fast: 0,
+            power_save: 0,
+            controller_height: 600,
+            gate_offset: 120,
+            psram: 0,
+            classic: 0,
+            row_reverse: reverse,
+            mirror: reverse,
+        };
+        for combined in [false, true] {
+            let record = |cached: bool| {
+                let mut scratch = [0; 8000];
+                let mut bus = QuietBus::default();
+                bus.4 = Some(std::vec::Vec::new());
+                bus.5 = true;
+                let prepared = cached && combined;
+                let mut counts = std::vec::Vec::new();
+                // Reuse the same page under partial coverage. The high mask
+                // differs from the absolute high plane on every row.
+                let mut bitmap = std::vec![0;48000];
+                for (i, b) in bitmap.iter_mut().enumerate() {
+                    *b = i as u8;
+                }
+                let passes = &[
+                    (0x13, Pixels::Current, 0),
+                    (0x10, Pixels::Current, 0),
+                    (0x10, Pixels::LsbOverBase, 1),
+                    (0x13, Pixels::MsbOverBase, 2),
+                    (0x10, Pixels::GrayBaseline, 0),
+                    (0x13, Pixels::GrayBaseline, 0),
+                ];
+                let direct = &[(0x10, Pixels::Lsb, 1), (0x13, Pixels::Msb, 2)];
+                for &(cmd, pixels, index) in if combined { &passes[..] } else { &direct[..] } {
+                    for b in &mut bitmap {
+                        *b = (*b & 0xf) | [0x10, 0x50, 0x30][index];
+                    }
+                    let mut source = Bands {
+                        scratch: &mut scratch,
+                        prepared,
+                        paint: |plane, dest: &mut [u8], y: u16, rows: u16| {
+                            let start = y as usize * 100;
+                            let len = rows as usize * 100;
+                            if cached {
+                                dest[..len].copy_from_slice(&bitmap[start..start + len]);
+                                if prepared && rows == 40 && y == 0 {
+                                    dest[len..len + 4].copy_from_slice(&96000u32.to_ne_bytes());
+                                }
+                            } else {
+                                for (i, b) in dest.iter_mut().enumerate() {
+                                    let page = ((start + i) as u8) & 15;
+                                    *b = match plane {
+                                        None | Some(0) => page | 0x10,
+                                        Some(1) if combined => 0x40,
+                                        Some(2) if combined => 0x60,
+                                        Some(1) => page | 0x50,
+                                        Some(2) => page | 0x30,
+                                        _ => return Err(INVALID),
+                                    }
+                                }
+                            }
+                            Ok(())
+                        },
+                    };
+                    let n = source
+                        .send(&mut bus, cmd, &config, pixels, index != 0)
+                        .unwrap();
+                    if index == 2 {
+                        counts.push(n);
+                    }
+                }
+                (bus.4.unwrap(), counts)
+            };
+            let expected = record(false);
+            assert_eq!(record(true), expected);
+            assert_eq!(expected.1, [if combined { 96000 } else { 192000 }]);
+        }
+    }
+}

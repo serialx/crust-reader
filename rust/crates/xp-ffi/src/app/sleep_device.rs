@@ -435,7 +435,7 @@ impl Host for Device<'_> {
             #[cfg(feature = "serial-control")]
             let page = matches!(background.as_deref(), Some(rows) if !matches!(rows, Rows::Empty));
             let mut art = bands::artwork(self, background);
-            let shown = if geometry().width == 792 && facts().mode == 7 {
+            let shown = if facts().mode == 7 {
                 art.overlay(
                     screen,
                     &panel,

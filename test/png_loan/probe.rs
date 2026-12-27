@@ -121,14 +121,38 @@ fn expand(src: &[u8], dst: &mut [u8]) -> bool {
 
 struct Page {
     blocks: Vec<Vec<u8>>,
+    plane: Option<(u8, Vec<u8>)>,
     active: Vec<u8>,
     sizes: [usize; COUNT],
     index: Option<usize>,
     compact: bool,
 }
 impl Page {
-    fn new(background: &[u8], compact: bool) -> Self {
+    fn new(background: &[u8], kind: &str) -> Self {
         assert_eq!(background.len(), 528 * 792);
+        let compact = kind == "compact";
+        let mut page = Self {
+            blocks: Vec::new(),
+            plane: None,
+            active: Vec::new(),
+            sizes: [0; COUNT],
+            index: None,
+            compact,
+        };
+        if matches!(kind, "lsb" | "msb") {
+            // Model the native, already replayed BW bands before the PNG pass.
+            let mut data = vec![0u8; 528 * 99];
+            for (y, row) in background.chunks_exact(528).enumerate() {
+                for (x, &gray) in row.iter().enumerate() {
+                    assert!(matches!(gray, 16 | 239));
+                    if gray == 239 {
+                        data[(527 - x) * 99 + y / 8] |= 128 >> (y % 8);
+                    }
+                }
+            }
+            page.plane = Some((if kind == "lsb" { 1 } else { 2 }, data));
+            return page;
+        }
         let mut blocks = Vec::with_capacity(COUNT);
         for band in background.chunks(BLOCK * 4) {
             let mut bytes = Vec::with_capacity(band.len() / 4);
@@ -144,8 +168,7 @@ impl Page {
             }
             blocks.push(bytes);
         }
-        let mut sizes = [0; COUNT];
-        let mut active = Vec::new();
+        let sizes = &mut page.sizes;
         if compact {
             sizes[0] = first(&mut blocks[0]).expect("first background block");
             println!("background 0 {}", sizes[0]);
@@ -157,15 +180,10 @@ impl Page {
             // Retain seven pairs of slots and one working block. The last
             // four full blocks and short tail go back before the window.
             blocks.truncate(RETAINED);
-            active = blocks.pop().unwrap();
+            page.active = blocks.pop().unwrap();
         }
-        Self {
-            blocks,
-            active,
-            sizes,
-            index: None,
-            compact,
-        }
+        page.blocks = blocks;
+        page
     }
     fn flush(&mut self) {
         if let Some(i) = self.index.take() {
@@ -181,6 +199,9 @@ impl Page {
         assert!(expand(src, &mut self.active));
     }
     fn finish(mut self, loan: &mut [u8]) -> Vec<u8> {
+        if let Some((_, data)) = self.plane {
+            return data;
+        }
         self.flush();
         // The decoder is gone. Restore the five released blocks in its
         // loan and the other eight in reverse order before any panel work.
@@ -228,9 +249,24 @@ impl ByteSink for Page {
     }
     fn abort(&mut self) {}
 }
-// SAFETY: No hardware target. Only one exclusive packed row is lent at a time.
+// SAFETY: A plane owns its exclusive buffer until finish and never lends packed
+// rows. Packed destinations have an inert target and lend one row at a time.
 unsafe impl Sink for Page {
     fn target(&mut self) -> Target {
+        if let Some((mode, data)) = &mut self.plane {
+            return Target {
+                data: data.as_mut_ptr(),
+                len: data.len(),
+                stride: 99,
+                origin: 0,
+                rows: 528,
+                width: 792,
+                height: 528,
+                mode: *mode,
+                orientation: 0,
+                absolute: 1,
+            };
+        }
         Target {
             data: std::ptr::null_mut(),
             len: 0,
@@ -245,6 +281,9 @@ unsafe impl Sink for Page {
         }
     }
     fn packed_row(&mut self, y: i32) -> Option<PackedRow<'_>> {
+        if self.plane.is_some() {
+            return None;
+        }
         let i = y as usize / 62;
         let at = y as usize % 62 * STRIDE;
         if self.compact && self.index != Some(i) {
@@ -272,7 +311,7 @@ fn run(src: &mut Input, kind: &str, bg: Option<&String>, out: &mut Output) -> bo
     let Some(info) = png::info(src, mode) else {
         return false;
     };
-    let page = bg.map(|path| Page::new(&fs::read(path).unwrap(), kind == "compact"));
+    let page = bg.map(|path| Page::new(&fs::read(path).unwrap(), kind));
     let mut loan = Vec::new();
     let opened = if kind == "compact" {
         let n = png::scratch_size().max(TAIL + LIMIT);

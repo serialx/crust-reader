@@ -140,6 +140,31 @@ def compare(tmp, name, data, accepted, mode='frame', fail=0, bg=None, plant=Fals
     return fast[1], a
 
 
+def check_planes(tmp, src, bg, pixels, original):
+    # Logical columns become physical rows 527..0 in the X3 transfer.
+    # Project the independent packed-path pixels into absolute plane bits.
+    levels = bytes([16, 81, 157, 239])
+    reads = [tuple(map(int, e.split()[1:])) for e in original if e.startswith('read ')]
+    print('one decode reads', len(reads), 'bytes', sum(n for _, _, n in reads),
+          'first', reads[:3], 'last', reads[-1])
+    for bit, mode in enumerate(('lsb', 'msb')):
+        events, plane, steps, peak = run(tmp, 'fast', src, mode, 0, bg)
+        if events != original or len(plane) != 99 * 528:
+            raise AssertionError(f'{mode} decoder transcript or geometry changed')
+        payload = bytearray()
+        for origin in (480, 400, 320, 240, 160, 80, 0):
+            for row in reversed(range(origin, min(origin + 80, 528))):
+                start = row * 99
+                column = pixels[527-row::528]
+                expected = int(''.join(str((levels.index(v) >> bit) & 1)
+                                       for v in column), 2).to_bytes(99, 'big')
+                if plane[start:start+99] != expected:
+                    raise AssertionError(f'{mode} band {origin} physical row {row}')
+                payload.extend(expected)
+        print(mode, 'wire bytes', len(payload), sha(payload), 'steps', steps,
+              'plane + decode peak', len(plane) + peak)
+
+
 def main(tmp, args):
     build(tmp)
 
@@ -188,6 +213,7 @@ def main(tmp, args):
                     raise AssertionError('unexpected SCORE54 sleep screen')
                 expected = raw
     plain, original = compare(tmp, 'packed', overlay, True, 'packed', bg=bg)
+    check_planes(tmp, tmp / 'input', bg, plain, original)
     compact, events = compare(tmp, 'compact', overlay, True, 'compact', bg=bg)
     if compact != plain or (args.score54 and compact != expected):
         raise AssertionError('rendered pixels changed')

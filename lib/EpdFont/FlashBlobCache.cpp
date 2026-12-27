@@ -168,7 +168,7 @@ bool copyIn(const uint32_t slot, const uint32_t length, const Reader read, void*
 
 }  // namespace
 
-const uint8_t* acquire(const uint32_t key, const uint32_t length, const Reader read, void* ctx) {
+[[gnu::noinline]] const uint8_t* acquire(const uint32_t key, const uint32_t length, const Reader read, void* ctx) {
   if (!canHold(key, length)) return nullptr;
 
   DirEntry dir[kSlots];

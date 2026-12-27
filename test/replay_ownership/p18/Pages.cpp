@@ -73,6 +73,7 @@ extern "C" void xp_native_source_forget(const void* owner) {
 }
 
 extern "C" {
+uint32_t test_releases();
 void xp_epub_sleep_begin();
 void xp_epub_sleep_end();
 ReaderPageRegistry* test_registry();
@@ -310,6 +311,7 @@ void failures() {
 void lostPartial() {
   Open open;
   open.reader.lost = true;
+  const auto before = test_releases();
   int calls = 0;
   auto use = [](void* p, PresentationRows& rows) {
     std::vector<uint8_t> strip(80 * 99);
@@ -320,6 +322,12 @@ void lostPartial() {
   assert(xp_epub_page_replay(&open.reader, use, &calls, nullptr, false) && calls == 1);
   DetachedRows rows;
   assert(detach(open.reader, rows, true) && rows.prepare() && rows.band(0, 80)[80 * 99 - 1] == 255);
+  assert(test_releases() == before);
+  rows.reset();
+  xp_epub_sleep_begin();
+  assert(detach(open.reader, rows, true) && rows.prepare() && rows.band(0, 80)[80 * 99 - 1] == 255);
+  assert(test_releases() == before + 1);
+  xp_epub_sleep_end();
   // The direct toolbar refuses this page because nothing is shown.
   assert(!test_shown(open.reader));
   open.close();
@@ -330,11 +338,13 @@ void sleep() {
   auto& reader = open.reader;
   DetachedRows rows;
   registry().sleeping = true;
+  const auto before = test_releases();
   assert(detach(reader, rows, false));
   auto* page = registry().sleep;
   assert(page && page->references == 2 && test_shown(reader) == page);
   rows.reset();
   assert(page->references == 1 && detach(reader, rows, true) && reader.freezes == 1 && registry().sleep == page);
+  assert(test_releases() == before);  // Neither a single pass nor a shared page evicts the cache.
   // Publishing a page keeps the page held for sleep, as before.
   test_publish(reader);
   assert(test_borrow(&reader) == page);

@@ -54,6 +54,23 @@ mod page_render {
     }
 }
 
+mod font_runtime {
+    use core::cell::Cell;
+
+    thread_local!(static RELEASES: Cell<u32> = const { Cell::new(0) });
+
+    pub fn release(owner: *const (), operation: u8) {
+        assert!(!owner.is_null());
+        assert_eq!(operation, 3);
+        RELEASES.with(|count| count.set(count.get() + 1));
+    }
+
+    #[no_mangle]
+    extern "C" fn test_releases() -> u32 {
+        RELEASES.with(Cell::get)
+    }
+}
+
 mod app {
     pub(crate) mod stable_owner;
     pub mod abi {
@@ -96,8 +113,19 @@ mod app {
                 }
             }
         }
+        // The two stand-ins have zero size. Reader in Pages.cpp keeps its layout.
+        pub struct FontOwner;
+        impl FontOwner {
+            pub fn get(&self) -> *const Self {
+                self
+            }
+        }
+        pub struct Resources {
+            pub font_owner: FontOwner,
+        }
         #[repr(C)]
         pub struct EpubSession {
+            pub resources: Resources,
             pub page: Cell<u8>,
             pub orientation: Cell<u8>,
             pub readable: Cell<bool>,

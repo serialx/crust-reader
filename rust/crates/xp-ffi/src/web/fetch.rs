@@ -1,7 +1,11 @@
 //! Endpoint policy over the SDK resumable transport; no downloader or retained state.
-use super::rpc::{Header, Rpc, RpcRequest};
+#[cfg(not(target_os = "none"))]
+use super::rpc::Header;
+use super::rpc::{Rpc, RpcRequest};
 use super::{Io, Request, Services, Span};
-use core::ffi::{c_char, c_void, CStr};
+#[cfg(not(target_os = "none"))]
+use core::ffi::c_char;
+use core::ffi::{c_void, CStr};
 use xp_core::json::reader::Kind;
 
 #[repr(C)]
@@ -11,35 +15,34 @@ pub struct Result {
     complete: bool,
     error_body: Span,
 }
+#[cfg(not(target_os = "none"))]
+#[path = "../../../../../test/web_server/net_freeze/exchange/fetch.rs"]
+mod host;
+#[cfg(not(target_os = "none"))]
+pub(super) use host::{Fetch, Sink};
+
+#[cfg(target_os = "none")]
+pub(super) struct Fetch;
+
+// The SDK borrows these callbacks and their fixed request settings together.
+// Only body writes, rewind and cancellation checks need a return into Rust.
+#[cfg(target_os = "none")]
 #[repr(C)]
-pub struct Sink {
+pub(super) struct Sink {
     write: unsafe extern "C" fn(*mut c_void, Span) -> bool,
     rewind: unsafe extern "C" fn(*mut c_void) -> bool,
     poll: unsafe extern "C" fn(*mut c_void) -> bool,
-    configure: unsafe extern "C" fn(*mut c_void, *mut c_void, bool),
+    timeout: u32,
+    agent: [u8; 11],
 }
-#[repr(C)]
-pub struct Fetch {
-    pub(super) request: *const Rpc,
-    pub(super) prepare: unsafe extern "C" fn(*mut c_void, u32, Span),
-    pub(super) request_header: unsafe extern "C" fn(*mut c_void, Header),
-    pub(super) path: unsafe extern "C" fn(*mut c_void, u32) -> Span,
-    pub(super) directory: unsafe extern "C" fn(*mut c_void, Span),
-    pub(super) suspend: unsafe extern "C" fn(*mut c_void, bool),
-    pub(super) run: unsafe extern "C" fn(
-        *mut c_void,
-        usize,
-        *const c_char,
-        Span,
-        *mut c_void,
-        *const Sink,
-    ) -> Result,
-    pub(super) configure: unsafe extern "C" fn(*mut c_void, *mut c_void, *const c_char, u32, bool),
-    pub(super) time: unsafe extern "C" fn(*mut c_void) -> u32,
-    #[cfg(not(target_os = "none"))]
-    pub(super) diagnostic:
-        Option<unsafe extern "C" fn(*mut c_void, u32, usize, u32, *const c_char, bool)>,
-}
+#[cfg(target_os = "none")]
+pub(super) static SINK: Sink = Sink {
+    write,
+    rewind,
+    poll,
+    timeout: 60000,
+    agent: *b"CrossPoint\0",
+};
 #[repr(u32)]
 pub(crate) enum Diagnostic {
     Progress,
@@ -62,7 +65,7 @@ struct Transfer<'a> {
 }
 impl Transfer<'_> {
     fn path(&self, slot: u32) -> Span {
-        unsafe { (self.s.path)(self.ctx, slot) }
+        unsafe { self.s.path(self.ctx, slot) }
     }
     fn io(&self, op: Io, path: u32) -> usize {
         unsafe {
@@ -109,7 +112,7 @@ impl Transfer<'_> {
     }
     fn now(&self) -> u32 {
         // SAFETY: this visit retains the time service and context.
-        unsafe { (self.s.time)(self.ctx) }
+        unsafe { self.s.time(self.ctx) }
     }
     fn diagnostic(&self, event: Diagnostic, text: &CStr, connected: bool) {
         #[cfg(target_os = "none")]
@@ -216,28 +219,12 @@ unsafe extern "C" fn poll(ctx: *mut c_void) -> bool {
     // Browser disconnect and upload cancellation have never cancelled this endpoint.
     false
 }
-unsafe extern "C" fn configure(ctx: *mut c_void, http: *mut c_void, same_origin: bool) {
-    let t = unsafe { &*ctx.cast::<Transfer<'_>>() };
-    unsafe { (t.s.configure)(t.ctx, http, c"CrossPoint".as_ptr(), 60000, same_origin) };
-}
-static SINK: Sink = Sink {
-    write,
-    rewind,
-    poll,
-    configure,
-};
 
 /// # Safety
-/// The descriptor/context live through this synchronous call. Only the supplied
-/// sink callbacks may reenter Rust during run; their state is exclusively loaned.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn xp_web_fetch(ctx: *mut c_void, services: *const Fetch) {
-    let Some(s) = (unsafe { services.as_ref() }) else {
-        return;
-    };
-    let Some(rpc) = (unsafe { s.request.as_ref() }) else {
-        return;
-    };
+/// The context and RPC descriptor live through the synchronous request.
+/// The SDK borrows the transfer exclusively during its callbacks.
+#[inline(never)]
+pub(super) unsafe fn fetch(ctx: *mut c_void, rpc: &Rpc, s: &Fetch) {
     let Some(files) = (unsafe { rpc.files.as_ref() }) else {
         return;
     };
@@ -263,15 +250,15 @@ pub unsafe extern "C" fn xp_web_fetch(ctx: *mut c_void, services: *const Fetch) 
         for (slot, key) in [b"url".as_slice(), b"dest"].into_iter().enumerate() {
             if root
                 .member(key)
-                .cstring(|p| unsafe { (s.prepare)(ctx, slot as u32, Span::new(p)) })
+                .cstring(|p| unsafe { s.prepare(ctx, slot as u32, Span::new(p)) })
                 .is_err()
             {
                 r.send(400, c"{\"error\":\"bad url/dest\"}");
                 return;
             }
         }
-        let url = unsafe { (s.path)(ctx, 0).bytes() };
-        let dest = unsafe { (s.path)(ctx, 1).bytes() };
+        let url = unsafe { s.path(ctx, 0).bytes() };
+        let dest = unsafe { s.path(ctx, 1).bytes() };
         if url.is_empty() || !r.r.plugin_path(dest) {
             r.send(400, c"{\"error\":\"bad url/dest\"}");
             return;
@@ -334,7 +321,7 @@ pub unsafe extern "C" fn xp_web_fetch(ctx: *mut c_void, services: *const Fetch) 
             );
             return;
         }
-        if !r.headers(root, s.request_header) {
+        if !r.headers(root, s.request_header()) {
             r.send(503, c"{\"error\":\"out of memory\"}");
             return;
         }
@@ -342,7 +329,7 @@ pub unsafe extern "C" fn xp_web_fetch(ctx: *mut c_void, services: *const Fetch) 
     };
     unsafe {
         (rpc.release)(ctx, true);
-        (s.prepare)(ctx, 2, Span::new(b".part"));
+        s.prepare(ctx, 2, Span::new(b".part"));
     }
     let mut t = Transfer {
         ctx,
@@ -361,7 +348,7 @@ pub unsafe extern "C" fn xp_web_fetch(ctx: *mut c_void, services: *const Fetch) 
     if offset == 0 {
         let dest = unsafe { t.path(1).bytes() };
         if let Some(last) = dest.iter().rposition(|&b| b == b'/').filter(|&n| n > 0) {
-            unsafe { (s.directory)(ctx, Span::new(dest.get(..last).unwrap_or(&[]))) };
+            unsafe { s.directory(ctx, Span::new(dest.get(..last).unwrap_or(&[]))) };
         }
         t.io(Io::Remove, 2);
         if t.io(Io::CreatePlugin, 2) == 0 {
@@ -386,21 +373,12 @@ pub unsafe extern "C" fn xp_web_fetch(ctx: *mut c_void, services: *const Fetch) 
         }
     }
     unsafe {
-        (s.suspend)(ctx, true);
+        s.suspend(ctx, true);
     }
-    t.started = unsafe { (s.time)(ctx) };
+    t.started = unsafe { s.time(ctx) };
     t.heartbeat = t.started;
     // No Rust reference to t is held while the transport calls its sink.
-    let result = unsafe {
-        (s.run)(
-            ctx,
-            offset,
-            method.as_ptr(),
-            Span::new(&body),
-            (&raw mut t).cast(),
-            &SINK,
-        )
-    };
+    let result = unsafe { s.run(ctx, offset, method, &body, (&raw mut t).cast()) };
     if t.io(Io::IsOpen, 2) != 0 {
         t.io(Io::Flush, 2);
         t.io(Io::Close, 2);
@@ -493,6 +471,6 @@ pub unsafe extern "C" fn xp_web_fetch(ctx: *mut c_void, services: *const Fetch) 
         t.send(200, body);
     }
     unsafe {
-        (s.suspend)(ctx, false);
+        s.suspend(ctx, false);
     }
 }

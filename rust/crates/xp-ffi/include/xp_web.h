@@ -477,8 +477,14 @@ typedef struct {
   bool (*write)(void*, XpWebText);
   bool (*rewind)(void*);
   bool (*poll)(void*);
+#ifdef ARDUINO
+  uint32_t timeout;
+  char agent[11];
+#else
   void (*configure)(void*, void* http, bool same_origin);
+#endif
 } XpWebFetchSink;
+#ifndef ARDUINO
 typedef struct {
   const XpWebRpc* request;
   void (*prepare)(void*, uint32_t field, XpWebText bytes);
@@ -495,6 +501,7 @@ typedef struct {
   void (*diagnostic)(void*, uint32_t, size_t, uint32_t, const char*, bool);
 } XpWebFetch;
 void xp_web_fetch(void*, const XpWebFetch*);
+#endif
 #ifdef __cplusplus
 }
 #endif

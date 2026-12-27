@@ -306,7 +306,13 @@ XpWebFetchResult xp_web_fetch_run(void* ctx, size_t offset, const char* method, 
   sink.rewind = [&] { return callbacks->rewind(sinkCtx); };
   const auto poll = [&] { return callbacks->poll(sinkCtx); };
   const auto configure = [&](freeink::SecureHttpClient& http, bool sameOrigin) {
+#ifdef ARDUINO
+    http.setUserAgent(callbacks->agent);
+    http.setInsecure();
+    http.setTimeout(callbacks->timeout);
+#else
     callbacks->configure(sinkCtx, &http, sameOrigin);
+#endif
     if (sameOrigin && !b.headers.empty()) {
       http.connect(poll);
       for (const auto& header : b.headers) http.addHeader(header.first, header.second);
@@ -316,6 +322,7 @@ XpWebFetchResult xp_web_fetch_run(void* ctx, size_t offset, const char* method, 
   const auto result = freeink::fetchResumable(b.url, options, configure, sink, poll);
   return {result.status, result.total, result.complete, {nullptr, 0}};
 }
+#ifndef ARDUINO
 void xp_web_fetch_configure(void*, void* client, const char* agent, uint32_t timeout, bool) {
   auto& http = *static_cast<freeink::SecureHttpClient*>(client);
   http.setUserAgent(agent);
@@ -323,4 +330,5 @@ void xp_web_fetch_configure(void*, void* client, const char* agent, uint32_t tim
   http.setInsecure();
   http.setTimeout(timeout);
 }
+#endif
 }  // extern "C"

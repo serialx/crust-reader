@@ -27,6 +27,7 @@ unsafe extern "C" {
         callbacks: *const fetch::Sink,
         resumable: bool,
     ) -> fetch::Result;
+    #[cfg(not(target_os = "none"))]
     fn xp_web_fetch_configure(
         p: *mut c_void,
         client: *mut c_void,
@@ -159,12 +160,15 @@ const RELAY: rpc::Relay = rpc::Relay {
     request_header: tls_header,
     write,
 };
+#[cfg(not(target_os = "none"))]
 unsafe extern "C" fn fetch_prepare(p: *mut c_void, field: u32, bytes: Span) {
     xp_web_fetch_prepare(context(p).physical, field, bytes)
 }
+#[cfg(not(target_os = "none"))]
 unsafe extern "C" fn path(p: *mut c_void, field: u32) -> Span {
     xp_web_fetch_path(context(p).physical, field)
 }
+#[cfg(not(target_os = "none"))]
 unsafe extern "C" fn run(
     p: *mut c_void,
     offset: usize,
@@ -189,6 +193,49 @@ unsafe extern "C" fn fetch_log(
 ) {
     xp_web_fetch_log(context(p).physical, event, n, elapsed, text, connected)
 }
+#[cfg(target_os = "none")]
+impl fetch::Fetch {
+    pub(in crate::web) fn request_header(&self) -> unsafe extern "C" fn(*mut c_void, Header) {
+        tls_header
+    }
+    pub(in crate::web) unsafe fn prepare(&self, p: *mut c_void, field: u32, bytes: Span) {
+        xp_web_fetch_prepare(context(p).physical, field, bytes)
+    }
+    pub(in crate::web) unsafe fn path(&self, p: *mut c_void, field: u32) -> Span {
+        xp_web_fetch_path(context(p).physical, field)
+    }
+    pub(in crate::web) unsafe fn directory(&self, p: *mut c_void, name: Span) {
+        xp_web_fetch_directory(p, name)
+    }
+    pub(in crate::web) unsafe fn suspend(&self, p: *mut c_void, begin: bool) {
+        fetch_suspend(p, begin)
+    }
+    pub(in crate::web) unsafe fn time(&self, p: *mut c_void) -> u32 {
+        time(p)
+    }
+    pub(in crate::web) unsafe fn run(
+        &self,
+        p: *mut c_void,
+        offset: usize,
+        method: &CStr,
+        body: &[u8],
+        sink: *mut c_void,
+    ) -> fetch::Result {
+        let resumable = method == c"GET" && body.is_empty();
+        xp_web_fetch_run(
+            context(p).physical,
+            offset,
+            method.as_ptr(),
+            Span::new(body),
+            sink,
+            &fetch::SINK,
+            resumable,
+        )
+    }
+}
+#[cfg(target_os = "none")]
+const FETCH: fetch::Fetch = fetch::Fetch;
+#[cfg(not(target_os = "none"))]
 const FETCH: fetch::Fetch = fetch::Fetch {
     request: &RPC,
     prepare: fetch_prepare,
@@ -199,7 +246,6 @@ const FETCH: fetch::Fetch = fetch::Fetch {
     run,
     configure: xp_web_fetch_configure,
     time,
-    #[cfg(not(target_os = "none"))]
     diagnostic: Some(fetch_log),
 };
 impl Context<'_> {
@@ -218,7 +264,7 @@ impl Context<'_> {
         if self.physical.is_null() {
             return Err(());
         }
-        fetch::xp_web_fetch(self.ptr(), &FETCH);
+        fetch::fetch(self.ptr(), &RPC, &FETCH);
         xp_web_tls_delete(self.physical);
         self.physical = ptr::null_mut();
         Ok(())

@@ -1,5 +1,6 @@
 // Public, generated request bytes only. Never print request values.
 #include <xp_plugin.h>
+#define ARDUINO 1
 #include <xp_web.h>
 
 #include <algorithm>
@@ -189,20 +190,19 @@ void exchange(Tls& tls, bool file, bool abort) {
   printf("exchange %d %d %d\n", sent, failed, response.status);
 }
 void fetch(Tls& tls, bool resume) {
-  const XpWebFetchSink sink{
-      [](void*, XpWebText bytes) {
-        printf("write %zu\n", bytes.len);
-        return script.data;
-      },
-      [](void*) {
-        puts("rewind");
-        return true;
-      },
-      [](void*) {
-        puts("poll");
-        return false;
-      },
-      [](void*, void* client, bool same) { xp_web_fetch_configure(nullptr, client, "CrossPoint", 60000, same); }};
+  const XpWebFetchSink sink{[](void*, XpWebText bytes) {
+                              printf("write %zu\n", bytes.len);
+                              return script.data;
+                            },
+                            [](void*) {
+                              puts("rewind");
+                              return true;
+                            },
+                            [](void*) {
+                              puts("poll");
+                              return false;
+                            },
+                            60000, "CrossPoint"};
   auto r = xp_web_fetch_run(&tls, 4, tls.method.c_str(), span(tls.body), nullptr, &sink, resume);
   printf("fetch %d %zu %d %zu\n", r.status, r.total, r.complete, r.error_body.len);
 }

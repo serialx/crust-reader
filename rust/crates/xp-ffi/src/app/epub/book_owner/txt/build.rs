@@ -27,22 +27,19 @@ pub(in super::super) fn build(
         companion: Text,
         failed: bool,
     }
-    unsafe extern "C" fn control(raw: *mut c_void, operation: u32) -> bool {
+    fn control(ctx: &mut Context<'_>, operation: txt::CacheAction) -> bool {
         use txt::CacheAction as A;
-        let ctx = unsafe { &mut *raw.cast::<Context<'_>>() };
         match operation {
-            x if x == A::Exists as u32 => unsafe {
-                (ctx.resources.path_exists)(ctx.cache_path.wire()) != 0
-            },
-            x if x == A::Mkdir as u32 => {
+            A::Exists => unsafe { (ctx.resources.path_exists)(ctx.cache_path.wire()) != 0 },
+            A::Mkdir => {
                 unsafe { (ctx.leaves.path_mkdir)(ctx.cache_path.wire()) };
                 true
             }
-            x if x == A::Invalidate as u32 => {
+            A::Invalidate => {
                 ctx.failed |= invalidate(ctx.cache_path, ctx.leaves).is_err();
                 true
             }
-            x if x == A::Begin as u32 => {
+            A::Begin => {
                 if ctx.failed {
                     return false;
                 }
@@ -56,13 +53,13 @@ pub(in super::super) fn build(
                 ));
                 true
             }
-            x if x == A::BeginOpf as u32 => {
+            A::BeginOpf => {
                 let Some(writer) = &mut ctx.writer else {
                     return false;
                 };
                 writer.begin_opf().is_ok()
             }
-            x if x == A::Spine as u32 => {
+            A::Spine => {
                 let Some(writer) = &mut ctx.writer else {
                     return false;
                 };
@@ -81,19 +78,19 @@ pub(in super::super) fn build(
                 }
                 true
             }
-            x if x == A::EndOpf as u32 => {
+            A::EndOpf => {
                 let Some(writer) = &mut ctx.writer else {
                     return false;
                 };
                 writer.end_opf().is_ok()
             }
-            x if x == A::BeginToc as u32 => {
+            A::BeginToc => {
                 let Some(writer) = &mut ctx.writer else {
                     return false;
                 };
                 writer.begin_toc(ctx.diagnostics).is_ok()
             }
-            x if x == A::Toc as u32 => {
+            A::Toc => {
                 if ctx
                     .title
                     .assign(residual::txt_title(ctx.path.bytes()))
@@ -116,19 +113,19 @@ pub(in super::super) fn build(
                 );
                 true
             }
-            x if x == A::EndToc as u32 => {
+            A::EndToc => {
                 let Some(writer) = &mut ctx.writer else {
                     return false;
                 };
                 writer.end_toc().is_ok()
             }
-            x if x == A::End as u32 => {
+            A::End => {
                 let Some(writer) = &mut ctx.writer else {
                     return false;
                 };
                 writer.end()
             }
-            x if x == A::Book as u32 => {
+            A::Book => {
                 if ctx.failed {
                     return false;
                 }
@@ -155,11 +152,11 @@ pub(in super::super) fn build(
                 ctx.cache.toc_count = writer.cache.toc_count;
                 writer.build(work, ctx.diagnostics).is_ok()
             }
-            x if x == A::Cleanup as u32 => {
+            A::Cleanup => {
                 ctx.failed |= cleanup(ctx.cache_path, ctx.resources, ctx.leaves).is_err();
                 true
             }
-            x if x == A::Reload as u32 => {
+            A::Reload => {
                 ctx.writer = None;
                 *ctx.cache = BookCache::new(ctx.leaves);
                 *ctx.metadata = Metadata::default();
@@ -174,7 +171,6 @@ pub(in super::super) fn build(
                     .load_for(ctx.metadata, &path, ctx.consumer)
                     .is_ok()
             }
-            _ => false,
         }
     }
     log::with_bytes(
@@ -199,18 +195,20 @@ pub(in super::super) fn build(
         companion: Text::default(),
         failed: false,
     };
-    let result = unsafe { txt::build_cache((&mut context as *mut Context<'_>).cast(), control) };
+    let result = txt::schedule(|action| control(&mut context, action));
     use txt::CacheAction as A;
-    let error = match result {
-        x if x == A::Begin as u32 => "Could not begin writing cache",
-        x if x == A::BeginOpf as u32 => "Could not begin writing content.opf pass",
-        x if x == A::EndOpf as u32 => "Could not end writing content.opf pass",
-        x if x == A::BeginToc as u32 => "Could not begin writing toc pass",
-        x if x == A::EndToc as u32 => "Could not end writing toc pass",
-        x if x == A::End as u32 => "Could not end writing cache",
-        x if x == A::Book as u32 => "Could not build book.bin for TXT",
-        x if x == A::Reload as u32 => "Failed to reload cache after build",
-        u32::MAX => return true,
+    let Err(action) = result else {
+        return true;
+    };
+    let error = match action {
+        A::Begin => "Could not begin writing cache",
+        A::BeginOpf => "Could not begin writing content.opf pass",
+        A::EndOpf => "Could not end writing content.opf pass",
+        A::BeginToc => "Could not begin writing toc pass",
+        A::EndToc => "Could not end writing toc pass",
+        A::End => "Could not end writing cache",
+        A::Book => "Could not build book.bin for TXT",
+        A::Reload => "Failed to reload cache after build",
         _ => return false,
     };
     log::message(leaves, 1, b"TXT", format_args!("{}", error));

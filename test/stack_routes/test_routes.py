@@ -239,7 +239,7 @@ class ReplayBudgets(unittest.TestCase):
 
     def combined_peaks(self, totals):
         name = "d1-transfer-nonselection-noop"
-        tails = [dict(chain=c) for c in (["xp_shape_visual"], [budgets.BOOK_PICTURE], ["glyph"])]
+        tails = [dict(chain=c) for c in ([budgets.BOOK_PICTURE], ["xp_shape_visual"], ["glyph"])]
         recorded = {name: dict(task="loop", chain=["loopTask(void*)", "site"], total=672)}
         # The first two dispatches share a prefix. The third matches the ending.
         routes = [dict(task="loop", prefix=["vPortTaskWrapper", "loopTask(void*)", "site", str(i)],
@@ -250,20 +250,20 @@ class ReplayBudgets(unittest.TestCase):
         self.assertEqual(list(peaks), ["combined/" + name])
         limits = budgets.combined_budgets({name: joined[name]["replay"]}, routes, budgets.ALL)
         # The synthetic second row is the pin, independent of the latest firmware link.
-        with patch.dict(budgets.CONDITIONS, {"combined/" + name: "picture read from the book again"}):
+        with patch.dict(budgets.CONDITIONS, {"combined/" + name: "Indic text"}):
             return peaks["combined/" + name], budgets.check_conditions(peaks)[1], limits
 
     def test_pinned_condition_among_equal_maxima(self):
         rows, failures, limits = self.combined_peaks([7552, 7552, 7536])
         self.assertEqual([r["row"] for r in rows], [0, 1])
-        self.assertEqual([r["condition"] for r in rows], ["Indic text", "picture read from the book again"])
+        self.assertEqual([r["condition"] for r in rows], ["picture read from the book again", "Indic text"])
         self.assertEqual((failures, limits), ([], []))
 
     def test_pinned_condition_below_maximum(self):
         rows, failures, limits = self.combined_peaks([7552, 7536, 7520])
         self.assertEqual([r["row"] for r in rows], [0])
         self.assertEqual(failures, [("combined/d1-transfer-nonselection-noop condition",
-                                     ["Indic text"], "picture read from the book again")])
+                                     ["picture read from the book again"], "Indic text")])
         self.assertEqual(limits, [])
 
     def test_over_limit_even_when_pinned_condition_ties(self):
@@ -275,7 +275,7 @@ class ReplayBudgets(unittest.TestCase):
         rows, failures, limits = self.combined_peaks([7552, 7536, 7552])
         self.assertEqual([r["row"] for r in rows], [0, 2])
         self.assertEqual(failures, [("combined/d1-transfer-nonselection-noop condition",
-                                     ["Indic text", "card font in memory"], "picture read from the book again")])
+                                     ["card font in memory", "picture read from the book again"], "Indic text")])
         self.assertEqual(limits, [])
 
     def test_named_maximum_cannot_hide_another_caller(self):

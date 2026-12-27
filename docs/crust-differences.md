@@ -159,6 +159,15 @@ a public key. If memory ran out while encoding it, the reader could send
 encoded key and no longer sends that error text. Crust releases still
 have no release key.
 
+## Opening OPDS book details
+
+When you open an OPDS book with no separate publication link or cover to
+fetch, Crust Reader in NEXT waits for “Loading…” to appear before showing
+Details. CrossPoint 2.1.0 can skip that first refresh if Details opens
+before the display task runs. On X3 this adds one refresh on openings that
+would otherwise skip the message. When a publication or cover needs
+fetching, the request can still run while the display draws the message.
+
 ## Starting an OPDS download
 
 In NEXT, Crust finishes drawing the download title before sending the
@@ -662,6 +671,11 @@ over it may still take too much space. In that case Crust shows the
 default sleep screen even when CrossPoint 2.1.0 can show the picture.
 
 ## Known gaps
+
+- On the JPEG page we tested, Crust showed the page 911 ms earlier than
+  CrossPoint 2.1.0 but had only 64,628 bytes free at the busiest moment
+  compared with CrossPoint’s 129,452 bytes because Crust kept a packed
+  copy of the page in memory (111,032 bytes).
 
 - The safeguard for [saved OPDS credentials](#running-out-of-memory-in-the-opds-browser)
   does not cover KOReader Sync. In a host test, the first attempt to

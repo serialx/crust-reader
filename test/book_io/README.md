@@ -45,3 +45,24 @@ ignored-seek golden: the trace through the fault must match, and no archive read
 or decompressed output may occur before a new seek/open. Healthy cases and other
 faults retain their full golden comparisons. `reader_harden` additionally traps
 any extraction callback after that failure in both native extraction APIs.
+
+## Book allocation failures
+
+Run `ctest --test-dir build/test -R '^BookAllocationOracle$' --output-on-failure`
+after building the host suite. The test uses its app archive. The TXT stream
+and two generated 16×17 XTC books each run once normally, then once per
+allocation request with just that request refused. Indices start at zero
+within each full fixture run.
+
+`allocation-golden.json.gz` records the ordered requested sizes (including
+the refused size), peak, largest successful request and retained bytes.
+The outcomes field records one success bit per TXT stream or three per
+XTC image case in load, cover and thumbnail order. SHA-256 covers stdout (results, I/O and output bytes) and diagnostics
+separately. The diagnostic comparison replaces the host-specific XTC
+directory hash with the same placeholder used by the filesystem trace.
+The hooks cover nothrow C++ and the Rust heap and asset adapters. Ordinary
+STL allocations and device memory are outside this check.
+
+The baseline is the current implementation at `6f9f24820`. To deliberately
+replace it after reviewing a behavior change, run
+`python3 test/book_io/allocation_oracle.py build/test/reader-archives/app/libxp_ffi_app.a --capture`.

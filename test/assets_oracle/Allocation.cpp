@@ -44,32 +44,36 @@ void operator delete[](void* pointer) noexcept {
   std::free(pointer);
 }
 void operator delete[](void* pointer, size_t) noexcept { ::operator delete[](pointer); }
-static bool fail() {
+static bool fail([[maybe_unused]] size_t size) {
   const char* setting = std::getenv("ASSET_FAIL_ALLOC");
   const size_t index = attempts++;
-  return setting && index == std::strtoull(setting, nullptr, 10);
+  const bool refused = setting && index == std::strtoull(setting, nullptr, 10);
+#ifdef XP_BOOK_ALLOCATION_TRACE
+  std::fprintf(stderr, "REQUEST %zu %d\n", size, refused);
+#endif
+  return refused;
 }
 void* operator new(size_t size, const std::nothrow_t&) noexcept {
-  if (fail()) return nullptr;
+  if (fail(size)) return nullptr;
   void* p = ::operator new(size);
   record(p, size);
   return p;
 }
 void* operator new[](size_t size, const std::nothrow_t&) noexcept {
-  if (fail()) return nullptr;
+  if (fail(size)) return nullptr;
   void* p = ::operator new[](size);
   record(p, size);
   return p;
 }
 extern "C" void* heap_caps_malloc(size_t size, uint32_t) {
-  if (fail()) return nullptr;
+  if (fail(size)) return nullptr;
   void* p = std::malloc(size);
   if (p) ++live;
   record(p, size);
   return p;
 }
 extern "C" void* heap_caps_aligned_alloc(size_t align, size_t size, uint32_t) {
-  if (fail()) return nullptr;
+  if (fail(size)) return nullptr;
   void* p = nullptr;
   if (posix_memalign(&p, align, size)) return nullptr;
   ++live;
@@ -77,7 +81,7 @@ extern "C" void* heap_caps_aligned_alloc(size_t align, size_t size, uint32_t) {
   return p;
 }
 extern "C" void* heap_caps_realloc(void* p, size_t size, uint32_t) {
-  if (fail()) return nullptr;
+  if (fail(size)) return nullptr;
   const bool had = p;
   size_t oldSize = 0;
   for (const auto& entry : tracked)
@@ -124,7 +128,7 @@ extern "C" void* xp_assets_platform_alloc(size_t size, uint32_t caps) {
   if (caps != 3) std::abort();
   ++platformAttempts;
   if (size > platformLargest) platformLargest = size;
-  if (fail()) return nullptr;
+  if (fail(size)) return nullptr;
   void* p = std::malloc(size);
   record(p, size);
   if (p) {
@@ -154,7 +158,7 @@ extern "C" void* xp_assets_platform_realloc(void* p, size_t size, uint32_t caps)
     ++failedGrowths;
     return nullptr;
   }
-  if (fail()) return nullptr;
+  if (fail(size)) return nullptr;
   forget(p);
   void* q = std::realloc(p, size);
   if (!q) {

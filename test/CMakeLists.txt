@@ -326,6 +326,8 @@ set_tests_properties(TrustedTimeTimezone RemoteButtonInputIntegration PROPERTIES
   ENVIRONMENT "XP_TEST_RUST_ARCHIVE=${XP_FFI_HOST_ARCHIVE}")
 
 add_subdirectory(book_io)
+add_test(NAME BookAllocationOracle COMMAND ${Python3_EXECUTABLE}
+  ${CMAKE_CURRENT_SOURCE_DIR}/book_io/allocation_oracle.py ${XP_READER_ARCHIVE_app})
 add_subdirectory(ui_settings)
 add_subdirectory(ui_network)
 add_subdirectory(section_io)

@@ -1109,3 +1109,41 @@ fn recorded_geometry_matches_scalar_for_each_band() {
         }
     }
 }
+
+mod pages;
+
+#[test]
+fn only_the_library_header_accepts_three_style_bits() {
+    use crate::home::library_view::{FOOTER, HEADER};
+    for (kind, resource, limit) in [
+        (Kind::Page, HEADER, 7),
+        (Kind::Page, FOOTER, 3),
+        (Kind::TextHandle, HEADER, 3),
+        (Kind::Bitmap, HEADER, 3),
+    ] {
+        for style in 0..=u8::MAX {
+            let command = Command {
+                kind: kind as u8,
+                resource,
+                style,
+                ..Default::default()
+            };
+            let scene = Scene {
+                commands: &[command],
+                text: &[],
+                interactions: &[],
+                refresh: Refresh::Fast,
+                generation: 1,
+            };
+            assert_eq!(
+                scene.validate(|_, _| true),
+                if style <= limit {
+                    Ok(())
+                } else {
+                    Err(Error::Invalid)
+                },
+                "{command:?}"
+            );
+        }
+    }
+}

@@ -603,6 +603,16 @@ fn present(frame: &mut Frame, shelf: &mut Shelf, mut lock: Locked, staging: &mut
             }
         },
     )
+    .inspect_err(|failure| {
+        if let row_presenter::Failure::Rejected(error) = failure {
+            let message: &[u8] = match error {
+                Error::Capacity => b"Library page rejected: capacity exhausted",
+                Error::Invalid => b"Library page rejected: invalid scene",
+                Error::StaleResource => b"Library page rejected: stale resource",
+            };
+            log_at(1, message);
+        }
+    })
     .is_ok()
 }
 

@@ -10,3 +10,6 @@ pub use view::Layout;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+pub(crate) use view::view as compose;

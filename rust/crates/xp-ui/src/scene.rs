@@ -6,6 +6,9 @@ pub const MAX_TEXT_BYTES: usize = 4096;
 pub const MAX_HITS: usize = 64;
 pub const MAX_SCOPES: usize = 8;
 
+// LibraryPhysical reads Back, Search and Refresh from the header's style byte.
+pub(crate) const LIBRARY_HEADER: u32 = 0x8000_0210;
+
 #[repr(C)]
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Rect {
@@ -321,7 +324,15 @@ impl Scene<'_> {
         let mut depth = 0;
         for command in self.commands {
             let kind = Kind::from_byte(command.kind).ok_or(Error::Invalid)?;
-            if command.paint > 3 || command.align > 2 || command.style > 3 || command.corners > 15 {
+            let max_style = match kind {
+                Kind::Page if command.resource == LIBRARY_HEADER => 0b111,
+                _ => 3,
+            };
+            if command.paint > 3
+                || command.align > 2
+                || command.style > max_style
+                || command.corners > 15
+            {
                 return Err(Error::Invalid);
             }
             match kind {

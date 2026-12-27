@@ -156,9 +156,13 @@ async function runPluginsPage(plugins) {
 }
 
 test('plugin list handler preserves the 64 KiB manifest read limit', () => {
-  const source = fs.readFileSync(path.join(root, 'rust/crates/xp-ffi/src/web/server/device.rs'), 'utf8');
-  const handler = source.split('fn manifest(')[1].split('fn store(')[0];
-  assert.match(handler, /ends_with\(b"\/manifest\.json"\)\s*\{\s*65536\s*\} else \{\s*8192/);
+  const web = path.join(root, 'rust/crates/xp-ffi/src/web');
+  const plugins = fs.readFileSync(path.join(web, 'plugins.rs'), 'utf8');
+  // The list chooses a limit per file. The device adapter must forward it unchanged.
+  assert.match(plugins.replace(/\s+/g, ' '),
+      /scratch\.read\( *&path, if file == b"\/manifest\.json" \{ 65536 \} else \{ 8192 \},? *\)/);
+  const device = fs.readFileSync(path.join(web, 'server/device.rs'), 'utf8');
+  assert.match(device, /xp_web_manifest\(\s*slot,\s*path\.ptr\(\),\s*limit,?\s*\)/);
   const sdk = fs.readFileSync(path.join(root, 'src/network/WebPhysical.cpp'), 'utf8');
   assert.match(sdk, /Storage\.readBoundedFile\("WEB", path, limit, scratch\)/);
 });

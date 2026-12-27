@@ -6,7 +6,11 @@ import os
 import re
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from rust_host import cxx_command, rust_link_flags
 
 p=argparse.ArgumentParser()
 p.add_argument('archive')
@@ -34,7 +38,7 @@ with tempfile.TemporaryDirectory() as tmp:
         exes=[]
         for variant,source in [('base',original),('candidate',root)]:
             exe=tmp/f'{name}-{variant}'
-            common=['c++','-std=c++20','-O2','-fno-assume-sane-operator-new','-I'+str(logging),'-I'+str(root/'rust/crates/xp-ffi/include')]
+            common=[*cxx_command(),'-std=c++20','-O2','-fno-assume-sane-operator-new','-I'+str(logging),'-I'+str(root/'rust/crates/xp-ffi/include')]
             if name=='txt':
                 includes=[source/'lib/Txt',root/'lib/Memory',root/'lib/FsHelpers',root/'lib/Utf8',
                           root/'test/fs_helpers/stubs',root/'test/chapter_html_slim_parser/stubs']
@@ -46,7 +50,10 @@ with tempfile.TemporaryDirectory() as tmp:
                          root/'lib/GfxRenderer/BitmapHelpers.cpp']
             if name=='xtc' and variant=='candidate': sources.append(source/'lib/Xtc/Xtc/RustXtcParser.cpp')
             command=common+['-I'+str(path) for path in includes]+[str(path) for path in sources]
-            command += [str(root/'test/assets_oracle/Allocation.cpp'),str(archive),'-o',str(exe)]
+            # Use the archive's normal host stubs but keep both allocation paths instrumented.
+            command += ['-DXP_FFI_HOST_EXTERNAL_HEAP', '-DXP_FFI_HOST_EXTERNAL_ASSETS',
+                        str(root/'test/assets_oracle/Allocation.cpp'), *rust_link_flags(archive),
+                        '-o', str(exe)]
             subprocess.run(command,check=True)
             exes.append(exe)
         header_sizes=[int(subprocess.check_output([exe,'--layout'])) for exe in exes] if name=='xtc' else [0,0]

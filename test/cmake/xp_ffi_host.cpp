@@ -155,6 +155,8 @@ extern "C" __attribute__((weak)) bool xp_xtc_image_open_output(void*) { std::abo
 // Chapter suites override this with the real destructor; accidental use fails.
 extern "C" __attribute__((weak)) void xp_chapter_release_block(void*) { std::abort(); }
 
+#ifndef XP_FFI_HOST_EXTERNAL_ASSETS
+// The book allocation oracle supplies its own tracked asset allocator.
 // Asset DEFAULT allocations use the host heap while preserving fault accounting.
 extern "C" void* xp_assets_platform_alloc(size_t bytes, uint32_t caps) {
   return caps == 3 ? heap_caps_malloc(bytes, 0) : nullptr;
@@ -163,6 +165,7 @@ extern "C" void* xp_assets_platform_realloc(void* data, size_t bytes, uint32_t c
   return caps == 3 ? heap_caps_realloc(data, bytes, 0) : nullptr;
 }
 extern "C" void xp_assets_platform_free(void* data) { heap_caps_free(data); }
+#endif
 
 // Some standalone tests link the app-test archive without including its fixture ABI.
 // The weak abort stubs below only need an opaque pointer to that table.

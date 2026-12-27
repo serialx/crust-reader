@@ -104,7 +104,7 @@ import xp_mode_scene_error # Synchronous scene diagnostic.
 import XP_DEFINITION_STORAGE # Lend slot text, shrink in place and retain checked line vectors. No callback into Rust.
 import XP_HTML_STORAGE # Write temporary XHTML, lend the language and retain checked page buffers. No callback into Rust.
 import XP_VIEWER_PHYSICAL # Buffered drawing, measured gray levels and long-press input. No Rust targets.
-import XP_FILES_PHYSICAL # Directory error, rmdir, gesture and popup widget state, mask assets and physical label mapping. No Rust targets.
+import XP_FILES_PHYSICAL # Directory error, rmdir, gesture and popup widget state, mask assets. No Rust targets.
 import XP_LIBRARY_PHYSICAL # Inline file lifetime, settings, popup state, metrics, label formatting and diagnostics. No Rust targets.
 import XP_LIBRARY_STORAGE # Library inline HAL open, stat and diagnostics. No Rust targets.
 import XP_SERVER_LEN # One length word shared with native Home readers. No callback.
@@ -144,6 +144,7 @@ import xp_native_button_duration # Current Home-aware held duration from the map
 import xp_native_button_haptic # Emits the single capacitive long-press effect.
 import xp_native_button_home # The mapped Home gesture of the last poll, including remote clicks.
 import xp_native_button_latches # Boot-lifetime loop-task masks and click. No second owner.
+import xp_native_front_order # Hardware button IDs in physical order as four native bytes.
 import xp_native_button_layout # Current front mapping, orientation, touch and side layout by value.
 import xp_native_button_power_bound # Power double-click setting and board capability.
 import xp_native_button_probe # One debounced GPIO slot or capacitive state. No poll.
@@ -586,7 +587,6 @@ rustslot KeptModes.OwnedPresentation.rows xp_modes_kept_rows # Rebuild the kept 
 rustslot KeptModes.OwnedPresentation.destroy xp_modes_kept_destroy # Free the kept transfer menu once, after the last reference.
 rustslot KeptDelete.OwnedPresentation.rows xp_delete_kept_rows # Rebuild the kept delete question from its copied title and selection while a visit holds a reference.
 rustslot KeptDelete.OwnedPresentation.destroy xp_delete_kept_destroy # Free the kept delete question and its title once, after the last reference.
-import xp_native_list_map_labels # Put four footer labels into the order of the buttons. The texts stay with the caller.
 import xp_native_text_preview # Lay out the preview of the reader font in the storage of the text settings, under the render lock.
 import xp_native_preview_hints # Read the installed height of the hint strip under the render lock.
 import xp_native_preview_sample # Read battery and clock once for the status bar preview, after the installation.

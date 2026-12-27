@@ -97,9 +97,6 @@ extern "C" {
     fn xp_native_list_scope_end(storage: *mut Scope);
     fn xp_native_list_status(out: *mut HeaderSample);
     pub(in crate::app) fn xp_native_list_style(width: &mut i16) -> u8;
-    /// Put the labels back, confirm, previous and next into the order of the buttons.
-    /// All are terminated texts.
-    pub(in crate::app) fn xp_native_list_map_labels(labels: *mut *const u8);
 }
 
 /// The status of this update, for a header that a screen draws itself.

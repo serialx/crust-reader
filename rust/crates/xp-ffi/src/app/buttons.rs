@@ -24,6 +24,7 @@ struct Layout {
 // No leaf retains a Rust pointer or makes a call into the activity owner.
 unsafe extern "C" {
     safe fn xp_native_button_layout() -> Layout;
+    safe fn xp_native_front_order() -> u32;
     safe fn xp_native_button_latches() -> &'static Latches;
     safe fn xp_native_button_probe(slot: u8, edge: u8) -> bool;
     safe fn xp_native_button_home(home: u8) -> bool;
@@ -58,6 +59,23 @@ const RELEASE: u8 = 1;
 const LONG: u8 = 2;
 const HELD: u8 = 3;
 const CONTROL: u8 = 4;
+
+/// Copy the four borrowed pointers before writing. The first matching role
+/// wins even if two roles use the same physical button.
+#[inline(never)]
+pub(crate) fn map_labels(labels: &mut [*const u8; 4]) {
+    let layout = xp_native_button_layout();
+    let mut roles = *labels;
+    if layout.swapped() {
+        roles.swap(2, 3);
+    }
+    for (label, id) in labels.iter_mut().zip(xp_native_front_order().to_ne_bytes()) {
+        *label = match layout.front.iter().position(|&button| button == id) {
+            Some(index) => roles[index],
+            None => c"".as_ptr().cast(),
+        };
+    }
+}
 
 impl Layout {
     fn swapped(&self) -> bool {

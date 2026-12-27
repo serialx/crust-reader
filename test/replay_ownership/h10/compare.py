@@ -35,7 +35,7 @@ def methods(src):
         ("ListBandChrome.cpp", ["bool ListBandPresentation::footer("]),
         (HERE / "PreviewLayout.inc", ['extern "C" void xp_native_preview_layout(']),
         ("StatusPreviewBands.cpp", ['extern "C" void xp_native_preview_sample(']),
-        ("ListLeaves.cpp", ['extern "C" void xp_native_list_map_labels(']),
+        (ROOT / "test/text_golden/ListLeaves.inc", ['extern "C" void xp_native_list_map_labels(']),
     ):
         # The two list files are the last native text. The others are shipping.
         frozen = RECORDER / name

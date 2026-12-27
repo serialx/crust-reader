@@ -1,5 +1,6 @@
 """Compare the J5G drawing callbacks and their physical reads with the current ones."""
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,13 +45,12 @@ def native():
         definition(preview, "void xp_native_preview_sample("),
         definition(leaves, "uint8_t xp_native_list_style("),
         definition(leaves, "void xp_native_list_status("),
-        definition(leaves, "void xp_native_list_map_labels("),
+        'extern "C" void xp_native_list_map_labels(const char**);',
     ])
 
 
 def physical():
-    # The safe rectangles and the label permutation have their own owners.
-    # Keep their implementations common to both invocations.
+    # Both paths read the same board and renderer. Only the parent permutes in C++.
     base = theme("BaseTheme.h")
     ui = (root / "src/components/UITheme.cpp").read_text()
     buttons = (root / "src/MappedInputManager.cpp").read_text()
@@ -70,6 +70,9 @@ def physical():
         "MappedInputManager::Labels MappedInputManager::mapLabels(",
         "MappedInputManager::Labels MappedInputManager::mapFrontLabels(",
         "std::array<uint8_t, 4> MappedInputManager::frontButtonsInPhysicalOrder(")]
+    board += [definition(buttons, "struct ButtonLayout {") + ";",
+              definition(buttons, 'extern "C" ButtonLayout xp_native_button_layout('),
+              definition(buttons, 'extern "C" uint32_t xp_native_front_order(')]
     return "\n".join(metrics), "\n".join(board)
 
 
@@ -82,7 +85,14 @@ def run():
         (out / "live.inc").write_text(native())
         subprocess.run(["c++", "-std=c++20", "-I" + str(root / "rust/crates/xp-ffi/include"),
                         "-I" + str(root / "src/components"), "-I" + str(out),
-                        str(here / "Samples.cpp"), "-o", str(out / "samples")], check=True)
+                        "-c", here / "Samples.cpp", "-o", out / "samples.o"], check=True)
+        shutil.copy(root / "rust/crates/xp-ffi/src/app/buttons.rs", out)
+        model = (root / "rust/crates/xp-ui/src/model.rs").read_text()
+        (out / "model.rs").write_text(model[model.index("#[repr(C)]"):model.index("pub const CONFIRM")])
+        shutil.copy(here / "labels.rs", out)
+        lib = "c++" if sys.platform == "darwin" else "stdc++"
+        subprocess.run(["rustc", "--edition=2021", "-O", out / "labels.rs", "-C",
+                        f"link-arg={out / 'samples.o'}", "-l", lib, "-o", out / "samples"], check=True)
         subprocess.run([str(out / "samples")], check=True)
 
 

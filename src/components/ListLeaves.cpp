@@ -11,7 +11,6 @@
 
 #include "CrossPointSettings.h"
 #include "HeaderBackTapTarget.h"
-#include "MappedInputManager.h"
 #include "UITheme.h"
 #include "UiAppHelpers.h"
 #include "icons/headerIcons.h"
@@ -19,7 +18,6 @@
 #include "icons/search32.h"
 
 extern GfxRenderer renderer;
-extern MappedInputManager mappedInputManager;
 
 namespace {
 struct ListScope {
@@ -118,14 +116,5 @@ extern "C" const uint8_t* const XP_HEADER_ICONS[] = {icon_header_back_32_bits, i
 extern "C" uint8_t xp_native_list_style(int16_t* width) {
   *width = static_cast<int16_t>(renderer.getScreenWidth());
   return GUI.homeThemeKind();
-}
-
-// Put back, confirm, previous and next into the order of the buttons.
-extern "C" void xp_native_list_map_labels(const char* labels[4]) {
-  const auto mapped = mappedInputManager.mapLabels(labels[0], labels[1], labels[2], labels[3]);
-  labels[0] = mapped.btn1;
-  labels[1] = mapped.btn2;
-  labels[2] = mapped.btn3;
-  labels[3] = mapped.btn4;
 }
 #endif

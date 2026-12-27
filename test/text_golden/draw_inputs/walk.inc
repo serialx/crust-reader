@@ -140,6 +140,13 @@ void walk() {
   const char* names[]{"B", "C", "P", "N"};
   xp_native_list_map_labels(names);
   for (auto label : names) save({*label});
+  // Duplicate all four roles. Back wins and every unassigned ID maps to "".
+  const auto original = SETTINGS;
+  SETTINGS.frontButtonConfirm = SETTINGS.frontButtonLeft = SETTINGS.frontButtonRight = SETTINGS.frontButtonBack;
+  const char* repeated[]{"B", "C", "P", "N"};
+  xp_native_list_map_labels(repeated);
+  for (auto label : repeated) save({*label});
+  SETTINGS = original;
   enter("hints");
   XpButtonHintFacts facts{};
   sampleButtonHints(&renderer, &facts);

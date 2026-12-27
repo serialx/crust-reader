@@ -168,7 +168,7 @@ impl Chapters {
                 ptr::addr_of_mut!((*p).shown).write(Cell::new(ptr::null_mut()));
                 let mut hints = [STR_BACK, STR_SELECT, STR_DIR_UP, STR_DIR_DOWN]
                     .map(|id| app.resources.translate(id).data);
-                (crate::app::files::device::XP_FILES_PHYSICAL.map)(hints.as_mut_ptr());
+                crate::app::buttons::map_labels(&mut hints);
                 ptr::addr_of_mut!((*p).hints).write(hints);
             })
         };

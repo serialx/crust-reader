@@ -105,7 +105,7 @@ pub(super) unsafe fn prepare(
         return None;
     }
     if list.remap_captions.is_null() {
-        leaves::xp_native_list_map_labels(list.footer.as_mut_ptr().cast());
+        crate::app::buttons::map_labels(&mut *list.footer.as_mut_ptr().cast());
     }
     let mut record = ptr::null_mut::<Recorded>();
     if used + SLOTS <= usize::from(list.capacity) {

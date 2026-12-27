@@ -251,8 +251,8 @@ void GfxRenderer::FrameBufferLoan::end() {
 
 void GfxRenderer::insertFont(const int fontId, EpdFontFamily font) {
   ++fontTableGeneration;
-  auto result = fontMap.insert({fontId, font});
-  if (!result.second) {
+  const auto entry = font.registration(fontId);
+  if (!xp_font_registry_update(fontMap.raw(), XP_FONT_REGISTER, &entry)) {
     LOG_ERR("GFX", "Font ID %d already registered, ignoring duplicate", fontId);
   }
 }

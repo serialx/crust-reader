@@ -2,6 +2,7 @@
 import gzip
 import importlib.util
 import html
+import json
 import shutil
 import struct
 import tarfile
@@ -332,9 +333,44 @@ def prepare(case, kind):
     return assets
 
 
+def daily_card(root, count):
+    """Three Covers with file-backed title metrics and a Korean reader page."""
+    source = Path(__file__).resolve().parent / 'fonts/Dalbit'
+    family = root / 'Dalbit'
+    family.mkdir()
+    for path in sorted(source.glob('*.cpfont.gz')):
+        (family / path.stem).write_bytes(gzip.decompress(path.read_bytes()))
+    paragraphs = ''.join(f'<p>{html.escape(line)}</p>' for line in (source / 'page.txt').read_text().splitlines())
+
+    def korean(files):
+        files['book.opf'] = (files['book.opf'].replace(b'>en<', b'>ko<')
+                             .replace(b'CrossPoint Test', '현진건'.encode()))
+        page = files['one.xhtml'].decode().split('<body>')[0].replace('lang="en"', 'lang="ko"')
+        files['one.xhtml'] = (page + '<body><h2>운수 좋은 날</h2>' + paragraphs * 4 + '</body></html>').encode()
+
+    assets = [(family, '/.fonts')]
+    recent = []
+    with zipfile.ZipFile(TESTS / 'epubs/test_jpeg_images.epub') as archive:
+        pictures = ('scaling', 'gradient', 'grayscale')
+        for i, picture in enumerate(pictures[:count], 1):
+            book = root / f'Story{i}.epub'
+            title = f'운수 좋은 날 {i}'
+            epub(book, title, title, cover=archive.read(f'OEBPS/images/{picture}_test.jpg'))
+            edit_epub(book, korean)
+            assets.append((book, '/'))
+            # A missing thumbnail makes Home generate the real cover before Power.
+            recent.append(dict(title=title, path='/' + book.name, author='현진건',
+                               coverBmpPath=f'/.crosspoint/missing_epub_{i}/thumb_[HEIGHT].bmp'))
+    path = root / 'recent.json'
+    path.write_text(json.dumps({'books': recent}))
+    return [*assets, (path, '/.crosspoint')]
+
+
 def prepare_base(case, kind):
     root = case / 'assets'
     root.mkdir()
+    if kind in ('daily-2', 'daily-3'):
+        return daily_card(root, int(kind[-1]))
     if kind.startswith('entry-'):
         name = kind.removeprefix('entry-')
         allowed = {'wifi-save', 'wifi-forget', 'details-plain', 'details-html', 'details-cover', 'frontlight-mono', 'frontlight-warm',

@@ -1489,6 +1489,8 @@
     {
       "module": "Home bands, covers and Home kept while the next screen opens",
       "paths": [
+        "rust/crates/xp-ffi/src/app/home_text.rs",
+        "rust/crates/xp-ffi/src/app/home_thumbnail.rs",
         "rust/crates/xp-ffi/src/app/home/bands.rs",
         "rust/crates/xp-ffi/src/app/home/bands/art.rs",
         "rust/crates/xp-ffi/src/app/home/bands/navigation.rs"
@@ -1500,6 +1502,7 @@
         "empty-files",
         "files",
         "general",
+        "sleep-daily-*",
         "home-*",
         "image",
         "launch/",
@@ -1834,6 +1837,7 @@
         "rust/crates/xp-ffi/src/app/sleep_art/frame.rs",
         "rust/crates/xp-ffi/src/app/sleep_art/mod.rs",
         "rust/crates/xp-ffi/src/app/sleep_art/present.rs",
+        "rust/crates/xp-ffi/src/app/sleep_device/bands/overlay.rs",
         "rust/crates/xp-ui/src/boot/sleep_cycle.rs",
         "rust/crates/xp-ui/src/boot/sleep_files.rs"
       ],

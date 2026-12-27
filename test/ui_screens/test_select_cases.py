@@ -39,7 +39,7 @@ class SelectionTests(unittest.TestCase):
             self.assertIn(name, self.guards)
             self.assertEqual(plan.runner(name), 'sync_lane.py')
         self.assertTrue(self.guards.keys() <= self.all)
-        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 90 + 1 + 4 + 4 + 4 + 32 + 4 + 4 + 20 + 8 + 2 + 2 - REPEATS + 648)
+        self.assertEqual(len([n for n in self.all if '/' not in n]), 1892 + 90 + 1 + 4 + 4 + 4 + 32 + 4 + 4 + 20 + 8 + 2 + 2 + 8 - REPEATS + 648)
         for family, count in [('launch/', 150), ('complete/', 4), ('update/', 312), ('sleep/', 152), ('wake/', 216)]:
             self.assertEqual(len(self.index[family]), count)
         self.assertIn('x3-o0-d0-fixture-upd-ota-2-theme2', self.all)
@@ -52,6 +52,18 @@ class SelectionTests(unittest.TestCase):
         # The ordinary reader case starts with theme 1 and carries the theme probes.
         self.assertIn('x3-o3-d1-reader', self.guards)
         self.assertEqual(themes.initial({'id': 'reader'}), 1)
+
+    def test_daily_cards_follow_home_and_overlay(self):
+        paths = ['home_text.rs', 'home/bands.rs', 'home/bands/art.rs', 'home_thumbnail.rs',
+                 'sleep_device/bands/overlay.rs']
+        maps = [plan.mapped_groups(json.loads((plan.HERE / 'coverage.json').read_text()))]
+        daily = {name for name in self.all if '-sleep-daily-' in name}
+        self.assertEqual(len(daily), 8)
+        for path in paths:
+            with self.subTest(path=path):
+                mode, why, parts, _ = plan.select({'rust/crates/xp-ffi/src/app/' + path}, maps, 55)
+                self.assertEqual(mode, 'cases', why)
+                self.assertTrue(daily <= set(parts['reachable']))
 
     def test_maps_are_additive_with_callers_and_supplements(self):
         maps = [{'source': ['files']}, {'source': ['opds']}]

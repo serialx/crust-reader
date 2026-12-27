@@ -9,6 +9,50 @@ from capture import DEFAULT_MACHINES, HERE, MACHINES
 from contracts import declared_cases
 
 
+# CrossPoint 2.1.0 on X3. Hash decoded pixels so that different PNG encoders agree.
+REFERENCE_PIXELS = {
+    'x3-o0-d1-home-cold-covers-t0': '6120677f5185414dba89fe9cb3c532712339673dd7009613601feacb6665122f',
+    'x3-o0-d1-home-cold-covers-t1': 'a1f09ce3d52136b19e19df79515dd50f8d583a20f8c2987aa5dc71a5893df309',
+    'x3-o0-d1-home-cold-covers': 'da0950fc4d90b0259de9caf9409b4c194e1c288faf4402ba977bd491077f9e78',
+    'x3-o0-d1-home-cold-covers-t3': '47f0f9d595fe853a14175e9317263193142f50eee3f80727f0d7f9f7894143c9',
+    'x3-o0-d0-sleep-daily-home-3': '800832145f8f3117e32cfb5a87967f571bc4ca61f9861d10862e3572f0f579b9',
+    'x3-o0-d0-sleep-daily-home-2': 'a97ccec8f329e8450ae9812d91796f8f27d7fc153e662d3a9b5c00acef21a980',
+    'x3-o0-d0-sleep-daily-reader': 'b92d92974b5cac8d095cd39edafaf7fb36c8b3b731d7c30326b02f5d564126a0',
+    'x3-o0-d1-sleep-daily-home-3': 'a590ac0ae7ae87a093ef9338c8b5f7f543c75bd9474945b17ae24f55f47818ae',
+    'x3-o0-d1-sleep-daily-home-2': 'e056c1e6ff7dfa576bc983069756a08fd45da45a8b8892a5c1b62008e7079546',
+    'x3-o0-d1-sleep-daily-reader': '2c00e2967a059ff5f5cdcdb5f23c54fee6088078853786c8a26fcdd88d74e331',
+}
+
+
+def reference_matches(key, candidate, root, screens):
+    name, screen = key.split('/', 1)
+    if screen.endswith(('-before', '-awake')):
+        return True
+    if screen == 'sleep-daily-settings':
+        # The version string under the overlay depends on the build.
+        with Image.open(root / screens[key + '-before']['image']) as before:
+            return settings_composite(before) == candidate.convert('L').tobytes()
+    expected = REFERENCE_PIXELS.get(name)
+    return expected is None or hashlib.sha256(candidate.convert('L').tobytes()).hexdigest() == expected
+
+
+def settings_composite(before):
+    from fixtures import overlay_png
+    from tempfile import TemporaryDirectory
+
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / 'overlay.png'
+        overlay_png(path, 'rgba', 528, 792)
+        with Image.open(path) as overlay:
+            pixels = overlay.tobytes()
+    # This fixture has equal RGB channels. Keep the background where
+    # the alpha test fails, including half the pixels in column three.
+    thresholds = (0, 128, 32, 160, 192, 64, 224, 96, 48, 176, 16, 144, 240, 112, 208, 80)
+    levels = (16, 118, 157, 239)
+    return bytes(levels[pixels[4 * i] >> 6] if pixels[4 * i + 3] > thresholds[(i // 528 % 4) * 4 + i % 4] else value
+                 for i, value in enumerate(before.convert('L').tobytes()))
+
+
 def read_capture(root, selected=None):
     manifest = json.loads((root / 'manifest.json').read_text())
     if manifest.get('schema') != 2:
@@ -118,13 +162,14 @@ def compare(old, new, selection=None):
                          left.get('theme_trace') == right.get('theme_trace'))
         results.append({'screen': key, 'pixels_equal': pixels_equal, 'different_pixels': count,
                         'bbox': box, 'refresh_equal': refresh_equal,
+                        'reference_ok': reference_matches(key, images[1], new, bb),
                         'old_refresh': left['refresh_requests'], 'new_refresh': right['refresh_requests'],
                         'shaping_loads': [left.get('shaping_loads'), right.get('shaping_loads')],
                         'shaping_loads_ok': right.get('shaping_loads', 0) <= limits.get(right['id'], float('inf')),
                         'startup_equal': left.get('startup') == right.get('startup'),
                         'panel_count_equal': left['panel_refreshes'] == right['panel_refreshes']})
     passed = all(r['pixels_equal'] and r['refresh_equal'] and r['panel_count_equal'] and r['startup_equal']
-                 and r['shaping_loads_ok'] for r in results)
+                 and r['shaping_loads_ok'] and r['reference_ok'] for r in results)
     return {'passed': passed, 'screens': len(results), 'equal_pixels': sum(r['pixels_equal'] for r in results),
             'equal_refresh': sum(r['refresh_equal'] for r in results),
             'startup_intervals': sum('startup' in s for s in aa.values()),
@@ -152,7 +197,7 @@ def main():
     print(f"{result['equal_pixels']}/{result['screens']} pixel-identical; {result['equal_refresh']}/{result['screens']} refresh-identical")
     for row in result['results']:
         if not row['pixels_equal'] or not row['refresh_equal'] or not row['panel_count_equal'] or not row['startup_equal'] \
-                or not row['shaping_loads_ok']:
+                or not row['shaping_loads_ok'] or not row['reference_ok']:
             print(json.dumps(row))
     raise SystemExit(0 if result['passed'] else 1)
 

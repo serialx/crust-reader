@@ -45,6 +45,48 @@ extern "C" {
     pub(crate) static XP_APP_TEXT_FACTS: Facts;
 }
 
+// FreeInkUI uses the whole line box for non-ASCII labels.
+pub(super) unsafe fn ink(
+    run: &Run<'_>,
+    font: i32,
+    bold: u8,
+    value: &[u8],
+    native_metrics: bool,
+) -> (i16, i16) {
+    let h = run.height(font) as i16;
+    let Some(face) = Owner::data(run.target.fonts, font, bold).as_ref() else {
+        return (0, h);
+    };
+    // The SDK glyph overload used for ink has no decoder scratch for compact records.
+    if native_metrics && face.compact {
+        return (0, h);
+    }
+    let Some(regular) = Owner::data(run.target.fonts, font, 0).as_ref() else {
+        return (0, h);
+    };
+    let (mut top, mut bottom) = (h, 0);
+    for &b in value {
+        if !b.is_ascii() {
+            return (0, h);
+        }
+        let raw = crate::font::xp_font_lookup(face, b.into());
+        if raw.is_null() {
+            continue;
+        }
+        let glyph = face.decode(raw);
+        if glyph.height > 0 {
+            let y = regular.ascender as i16 - glyph.top;
+            top = top.min(y);
+            bottom = bottom.max(y + i16::from(glyph.height));
+        }
+    }
+    if top < bottom {
+        (top, bottom - top)
+    } else {
+        (0, h)
+    }
+}
+
 // The caller holds the render lock and lends text.len bytes through the last glyph. Definition rows need no trailing NUL.
 #[inline(never)]
 pub(super) unsafe fn paint(c: &Command, clip: Rect, text: abi::Text) {

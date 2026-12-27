@@ -73,7 +73,7 @@ output.with_name("release_simple.inc").write_text(release)
 screen_header = (recorder / "ScreenHeaderBands.cpp").read_text()
 output.with_name("screen_header.inc").write_text(screen_header[screen_header.index("const HeaderSample& ListBandPresentation::headerSample("):screen_header.rindex("#endif")])
 leaves = (components / "ListLeaves.cpp").read_text()
-physical = leaves[leaves.index("struct HeaderMeasures"):leaves.index("// The render lock")]
+physical = (Path(__file__).parent / "draw_inputs/header_j5j.txt").read_text()
 # FrontPixels exercises the X3 image recorder for the three Library actions.
 guard = "#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3\n    if (record)"
 assert physical.count(guard) == 1

@@ -56,6 +56,8 @@ paint = paint.replace("crate::app::library_list::session::HeaderHits", "HeaderHi
 paint = paint.replace("crate::app::app()", "bindings()").replace("crate::app::stable_owner", "stable_owner")
 listing = (root / app / "epub/children/list.rs").read_text()
 library = (root / app / "library_list/session/paint.rs").read_text()
+home = (root / app / "home_platform.rs").read_text()
+operations = (root / app / "home_platform/operations.rs").read_text()
 write("draw_header.rs", "\n".join([
     (here / "draw_header.rs").read_text(),
     "#[repr(C)] #[derive(Clone, Copy, Default)]",
@@ -66,4 +68,7 @@ write("draw_header.rs", "\n".join([
     definition(leaves, "pub(super) unsafe fn terminated"),
     leaves[leaves.index("type Scope ="):leaves.index("/// Record one leaf")],
     paint,
+    'extern "C" { static XP_HOME_ICONS: [*const u8; 7]; }',
+    home[home.index("pub(super) enum Art"):home.index("pub(super) fn book(")],
+    "mod operations {" + definition(operations, "pub(super) fn ribbon(") + "}",
 ]))

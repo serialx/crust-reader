@@ -374,6 +374,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/draw_methods.inc ${CMAKE_C
   DEPENDS draw_methods.py ../reader_lifecycle/extract.py ../home1/frozen/DetailsSurface.cpp
     ${REPO_ROOT}/src/activities/RustAppResources.cpp
     ${REPO_ROOT}/src/activities/util/DetailsRaster.cpp ${REPO_ROOT}/src/components/themes/BaseTheme.cpp
+    ${REPO_ROOT}/src/components/UiAppHelpers.h ${REPO_ROOT}/src/activities/settings/TextSettingsStorage.cpp
     ${REPO_ROOT}/src/components/ListLeaves.cpp VERBATIM)
 target_sources(FrontPixels PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/draw_methods.inc)
 add_test(NAME DrawFacts COMMAND FrontPixels facts)

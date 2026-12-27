@@ -814,7 +814,7 @@ impl PaintContext<'_> {
 
     unsafe extern "C" fn paint(
         context: *mut c_void,
-        _: *const GlyphTarget,
+        _target: *const GlyphTarget,
         command: *const Command,
         clip: Rect,
     ) {
@@ -830,6 +830,15 @@ impl PaintContext<'_> {
             return;
         }
         let rect = command.rect;
+        #[cfg(not(any(test, feature = "app-test")))]
+        use super::home_platform::{artwork, Art};
+        #[cfg(not(any(test, feature = "app-test")))]
+        // The scene lends its validated target exclusively for this resource.
+        let draw = |art| unsafe { artwork(_target, rect, art) };
+        #[cfg(not(any(test, feature = "app-test")))]
+        let icon = |index| draw(Art::Icon(index));
+        #[cfg(any(test, feature = "app-test"))]
+        let icon = |index| unsafe { (this.services.icon_draw)(index, rect) };
         if this.state.snapshot.grid {
             #[cfg(not(all(feature = "band-only", target_os = "none")))]
             if let Resource::GridCover(index) = resource {
@@ -840,8 +849,7 @@ impl PaintContext<'_> {
                 return;
             }
             if let Resource::GridIcon(index) = resource {
-                let icon = [1, 2, 3, 4, 5, 0][usize::from(index)];
-                unsafe { (this.services.icon_draw)(icon, rect) };
+                icon([1, 2, 3, 4, 5, 0][usize::from(index)]);
                 return;
             }
         }
@@ -860,7 +868,7 @@ impl PaintContext<'_> {
         }
         if let Resource::MenuIcon(index) = resource {
             let key = this.state.texts.keys[usize::from(index)] as usize;
-            unsafe { (this.services.icon_draw)([0, 1, 2, 3, 3, 4, 5][key], rect) };
+            icon([0, 1, 2, 3, 3, 4, 5][key]);
             return;
         }
         match resource {
@@ -913,12 +921,18 @@ impl PaintContext<'_> {
                 this.state.buffer_stored = stored;
                 this.state.cover_rendered = stored;
             }
+            #[cfg(not(any(test, feature = "app-test")))]
+            Resource::MaskCorners => draw(Art::Mask),
+            #[cfg(not(any(test, feature = "app-test")))]
+            Resource::Ribbon => draw(Art::Ribbon(command.paint != 1)),
+            #[cfg(any(test, feature = "app-test"))]
             Resource::MaskCorners => super::home_platform::mask(this.services, rect),
+            #[cfg(any(test, feature = "app-test"))]
             Resource::Ribbon => {
                 super::home_platform::draw_ribbon(this.services, rect, command.paint)
             }
             Resource::Placeholder => super::icons::placeholder(rect),
-            Resource::CoverIcon => unsafe { (this.services.icon_draw)(6, rect) },
+            Resource::CoverIcon => icon(6),
             _ => {}
         }
     }

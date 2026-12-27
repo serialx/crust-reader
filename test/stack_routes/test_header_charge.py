@@ -16,7 +16,7 @@ class HeaderCharge(unittest.TestCase):
         paint = head + "::{closure#2}"
         text, width = "xp_ffi::app::text_paint::paint", "xp_native_width"
         fit = "xp_ui::header::passive::home_title::<measure>"
-        status, action, image = "xp_native_list_status", "xp_native_header_actions", "xp_ui_plan_image"
+        status, action, image = "xp_native_list_status", list_frame.HEADER_ACTIONS, "xp_ui_plan_image"
         calls = defaultdict(set, {head: {paint, status}, paint: {action, image, measure, text, fit}, fit: {width}, text: {width}})
         frames = {fn: 16 for fn in (head, status, action, image, measure, text, fit, width)}
         frames[paint] = 144
@@ -39,13 +39,13 @@ class HeaderCharge(unittest.TestCase):
 
         with patch.object(list_frame, "headers", return_value={"Home": [head, paint, measure]}):
             screen_stack.resident_headers(im, routes, lambda row: row["chain"], linked, continuation, record, "release")
-        self.assertEqual(totals, {"header": 176, action: 176, status: 32, "text-0": 192,
+        self.assertEqual(totals, {"header": 176, "xp_native_header_actions": 176, status: 32, "text-0": 192,
                                   "title-SD-0": 192, "icon-0": 176})
 
     def test_inherited_header(self):
         head, measure = list_frame.HEADER
         paint = head + "::{closure#2}"
-        targets = (measure, "xp_native_header_actions", current.TEXT_PAINT + "paint")
+        targets = (measure, list_frame.HEADER_ACTIONS, current.TEXT_PAINT + "paint")
         functions = {head: {"calls": [{"name": paint}]}, paint: {"calls": [{"name": measure}]}}
         routes = {leaf: {"segments": ["render", head, leaf]} for leaf in targets}
         current.charge_header_paint(routes, functions)

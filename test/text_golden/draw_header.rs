@@ -90,3 +90,44 @@ unsafe extern "C" fn draw_header(
     }
     xp_ui_plan_ready(&*plan)
 }
+
+// The same locked drawing leaves, with a host-owned target and caller scratch.
+#[no_mangle]
+unsafe extern "C" fn draw_measure(
+    out: &mut xp_ui::header::passive::Measured,
+    title: *const u8,
+    trailing: *const u8,
+    percent: *const u8,
+    clock: *const u8,
+    theme: bool,
+    clip: Rect,
+) {
+    xp_native_header_measure(out, title, trailing, percent, clock, theme, clip);
+}
+
+#[no_mangle]
+unsafe extern "C" fn draw_actions(
+    back: Rect,
+    search: Rect,
+    refresh: Rect,
+    library: bool,
+    record: bool,
+) {
+    xp_native_header_actions(back, search, refresh, library, record);
+}
+
+#[no_mangle]
+unsafe extern "C" fn draw_home_art(r: Rect, black: bool) {
+    let mut page = MaybeUninit::uninit();
+    crate::page_render::direct::xp_native_render_target(page.as_mut_ptr());
+    let g = &page.assume_init_ref().glyphs;
+    artwork(g, r, Art::Mask);
+    artwork(g, r, Art::Ribbon(black));
+    let icon = Rect {
+        x: r.x + 3,
+        y: r.y + 2,
+        w: 32,
+        h: 32,
+    };
+    artwork(g, icon, Art::Icon(6));
+}

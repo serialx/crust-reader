@@ -19,6 +19,38 @@ struct ImageDecoderFactory {
 #include "draw_cover.inc"
 
 namespace draw {
+extern "C" const uint8_t* const XP_HOME_ICONS[7] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, CoverIcon};
+extern "C" void draw_home_art(XpUiRect, bool);
+
+static void homeArt(XpUiRect box, bool black) {
+  renderer.maskRoundedRectOutsideCorners(box.x, box.y, box.w, box.h, 18, Color::LightGray);
+  const int x[]{box.x, box.x + box.w, box.x + box.w, box.x + box.w / 2, box.x};
+  const int y[]{box.y, box.y, box.y + box.h, box.y + box.h - box.h / 3, box.y + box.h};
+  renderer.fillPolygon(x, y, 5, black);
+  renderer.drawIcon(CoverIcon, box.x + 3, box.y + 2, 32);
+}
+
+static void homePixels() {
+  target = &renderer;
+  uint64_t hash = 14695981039346656037ULL;
+  for (int o = 0; o < 4; ++o) {
+    renderer.setOrientation(static_cast<GfxRenderer::Orientation>(o));
+    for (uint8_t bg : {0x69, 0x96}) {
+      for (auto r : {XpUiRect{-4, 5, 39, 37}, XpUiRect{13, -7, 42, 41}, XpUiRect{16, 9, 36, 36}}) {
+        renderer.setClipRect(3, 4, 53, 39);
+        panel.pixels.fill(bg);
+        homeArt(r, bg == 0x69);
+        const auto parent = panel.pixels;
+        panel.pixels.fill(bg);
+        draw_home_art(r, bg == 0x69);
+        assert(parent == panel.pixels);
+        for (auto byte : panel.pixels) hash = (hash ^ byte) * 1099511628211ULL;
+      }
+    }
+  }
+  assert(hash == 0xae3ec3e29778d0ebULL);
+}
+
 static void primitives(int group, bool recording) {
   auto& r = renderer;
   r.setClipRect(0, 0, r.getScreenWidth(), r.getScreenHeight());
@@ -70,6 +102,7 @@ static void primitives(int group, bool recording) {
 }
 
 static int geometry() {
+  homePixels();
   uint64_t hash = 14695981039346656037ULL;
   for (int o = 0; o < 4; ++o)
     for (uint8_t bg : {0x69, 0x96}) {

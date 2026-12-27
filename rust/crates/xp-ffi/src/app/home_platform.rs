@@ -11,8 +11,7 @@ use xp_ui::scene::Rect;
 use operations::Index;
 
 extern "C" {
-    fn xp_home_mask(rect: Rect, radius: u8, color: u8);
-    fn xp_home_ribbon(xs: *const i32, ys: *const i32, ink: bool);
+    pub(super) static XP_HOME_ICONS: [*const u8; 7];
     fn xp_home_xtc(path: abi::Text) -> *mut c_void;
     fn xp_home_parser(owner: *mut *mut c_void, leaves: *mut *const c_void) -> *mut c_void;
     fn xp_home_release_parser(parser: *mut c_void);
@@ -24,15 +23,74 @@ extern "C" {
     fn xp_home_read(file: *mut c_void, bytes: *mut u8, len: usize) -> i32;
 }
 
-pub(super) fn mask(_services: &abi::Resources, rect: Rect) {
-    // SAFETY: the Home painter holds the render lock. Color::LightGray is checked in C++.
-    unsafe { xp_home_mask(rect, 18, 5) }
+pub(super) enum Art {
+    Icon(u8),
+    Mask,
+    Ribbon(bool),
 }
 
-pub(super) fn draw_ribbon(_services: &abi::Resources, rect: Rect, paint: u8) {
-    let (xs, ys, ink) = operations::ribbon(rect.x, rect.y, rect.w, rect.h, paint);
-    // SAFETY: the locked renderer consumes exactly five pairs before returning.
-    unsafe { xp_home_ribbon(xs.as_ptr(), ys.as_ptr(), ink) }
+// The validated scene target lends its writable buffer for one resource.
+// Like drawPixel, Home writes monochrome bits even on a gray target.
+pub(super) unsafe fn artwork(target: *const xp_core::glyph::GlyphTarget, r: Rect, art: Art) {
+    use crate::app::icons::{mask, Mode};
+    use xp_core::glyph::Surface;
+    let mut g = core::ptr::read(target);
+    g.plane = 0;
+    if let Art::Icon(index) = art {
+        if let Some(&bits) = XP_HOME_ICONS.get(usize::from(index)) {
+            mask(
+                &mut g,
+                bits,
+                32,
+                r,
+                true,
+                Mode::Cover,
+                core::ptr::null_mut(),
+            );
+        }
+        return;
+    }
+    let bytes = core::slice::from_raw_parts_mut(g.buffer, g.buffer_len as usize);
+    let mut surface = Surface::from_validated(&g, bytes);
+    if let Art::Ribbon(black) = art {
+        ribbon_spans(r, |x, y, w| surface.fill(x, y, w, 1, black));
+        return;
+    }
+    let (x, y) = (i32::from(r.x), i32::from(r.y));
+    for dy in 0..18 {
+        for dx in 0..18 {
+            if (17 - dx) * (17 - dx) + (17 - dy) * (17 - dy) > 17 * 17 {
+                for py in [y + dy, y + i32::from(r.h) - 1 - dy] {
+                    for px in [x + dx, x + i32::from(r.w) - 1 - dx] {
+                        surface.pixel(px, py, (px | py) & 1 == 0);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Use the lower endpoint and exclude the upper one. The two crossings at a
+// shared vertex are both kept, and both ends of each span receive ink.
+pub(super) fn ribbon_spans(r: Rect, mut emit: impl FnMut(i32, i32, i32)) {
+    let (y, h) = (i32::from(r.y), i32::from(r.h));
+    let (xs, ys, _) = operations::ribbon(r.x, r.y, r.w, r.h, 0);
+    for row in y + 1..=y + h {
+        let mut cross = [0; 5];
+        let mut used = 0;
+        let mut prior = (xs[4], ys[4]);
+        for here in xs.into_iter().zip(ys) {
+            if (here.1 < row && prior.1 >= row) || (prior.1 < row && here.1 >= row) {
+                cross[used] = here.0 + (row - here.1) * (prior.0 - here.0) / (prior.1 - here.1);
+                used += 1;
+            }
+            prior = here;
+        }
+        cross[..used].sort_unstable();
+        for pair in cross[..used].chunks_exact(2) {
+            emit(pair[0], row, pair[1] - pair[0] + 1);
+        }
+    }
 }
 
 pub(super) fn book(

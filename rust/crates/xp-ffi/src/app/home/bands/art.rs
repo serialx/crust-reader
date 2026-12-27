@@ -2,8 +2,12 @@
 use super::*;
 use crate::{
     app::{
-        abi, home::masks::Masks, home_thumbnail, icons, resources::Text,
-        scene::list::leaves::scoped, scene::list::target,
+        abi,
+        home::masks::Masks,
+        home_platform::{ribbon_spans, XP_HOME_ICONS},
+        home_thumbnail, icons,
+        resources::Text,
+        scene::list::target,
     },
     ui_plan,
 };
@@ -115,12 +119,25 @@ pub(super) unsafe fn record(
         MASK => return record_corners(plan, c.rect, clip, orientation),
         PLACEHOLDER => icons::placeholder_on(c.rect, ptr::from_mut(plan).cast()),
         ICON => {
-            let Some(app) = crate::app::app() else {
+            let Some(&bits) = XP_HOME_ICONS.get(value as usize) else {
                 return false;
             };
-            scoped(plan, Some(&clip), || {
-                (app.resources.icon_draw)(value as u8, c.rect)
-            });
+            let image = ui_plan::Image {
+                bits,
+                rect: c.rect,
+                width: 32,
+                height: 32,
+                mode: 0,
+                rotation: 1,
+                flags: 1,
+            };
+            let bounds = xp_core::glyph::Clip {
+                left: clip.x.into(),
+                top: clip.y.into(),
+                right: i32::from(clip.x) + i32::from(clip.w),
+                bottom: i32::from(clip.y) + i32::from(clip.h),
+            };
+            ui_plan::xp_ui_plan_image(plan, &image, bounds, orientation, true);
         }
         _ => ribbon(plan, c, clip, orientation),
     }
@@ -260,36 +277,4 @@ unsafe fn record_corners(plan: &mut Plan, r: Rect, clip: Rect, orientation: u8) 
         }
     }
     true
-}
-
-fn ribbon_spans(r: Rect, mut emit: impl FnMut(i32, i32, i32)) {
-    let (x, y, w, h) = (
-        i32::from(r.x),
-        i32::from(r.y),
-        i32::from(r.w),
-        i32::from(r.h),
-    );
-    let points = [
-        (x, y),
-        (x + w, y),
-        (x + w, y + h),
-        (x + w / 2, y + h - h / 3),
-        (x, y + h),
-    ];
-    for row in y + 1..=y + h {
-        let mut cross = [0; 5];
-        let mut used = 0;
-        let mut prior = points[4];
-        for here in points {
-            if (here.1 < row && prior.1 >= row) || (prior.1 < row && here.1 >= row) {
-                cross[used] = here.0 + (row - here.1) * (prior.0 - here.0) / (prior.1 - here.1);
-                used += 1;
-            }
-            prior = here;
-        }
-        cross[..used].sort_unstable();
-        for pair in cross[..used].chunks_exact(2) {
-            emit(pair[0], row, pair[1] - pair[0] + 1);
-        }
-    }
 }

@@ -1,0 +1,16 @@
+    pub(in crate::app) fn xp_native_header_measure(
+        out: &mut xp_ui::header::passive::Measured,
+        title: *const u8,
+        trailing: *const u8,
+        percent: *const u8,
+        clock: *const u8,
+        theme_rect: bool,
+        clip: Rect,
+    );
+    pub(in crate::app) fn xp_native_header_actions(
+        back: Rect,
+        search: Rect,
+        refresh: Rect,
+        library: bool,
+        record: bool,
+    );

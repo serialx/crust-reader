@@ -4,8 +4,11 @@
 
 namespace fui = freeink::ui;
 
+#if !(FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && FREEINK_BAND_ONLY) || XP_FBF_COMPARE || \
+    defined(XP_APP_TEST) || defined(XP_HOME_BAND_TEST)
 UiAppHost::UiAppHost(const GfxRenderer& renderer)
     : uiTarget(makeUiTarget(renderer)), app(uiTarget, uiTarget.deviceContext()) {}
+#endif
 
 void UiAppHost::resetUi() {
   uiReady = false;

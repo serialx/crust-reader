@@ -975,8 +975,19 @@ def charge_header_paint(routes, functions):
     for route in routes.values():
         chain = route["segments"]
         for i in range(len(chain) - 1, 0, -1):
-            if chain[i-1] == head and chain[i] in (measure, TEXT_PAINT + "paint", "xp_native_header_actions"):
+            if chain[i-1] == head and chain[i] in (measure, TEXT_PAINT + "paint", list_frame.HEADER_ACTIONS):
                 chain.insert(i, painter)
+        if measure not in chain:
+            continue
+        start = chain.index(measure) + 1
+        if start == len(chain) or chain[start] in ("xp_native_header_facts", measure + "::{closure#0}"):
+            continue
+        if chain[start].startswith("refreshSharedUiThemeTokens("):
+            chain[start:start+1] = ["xp_native_header_facts", "refreshSharedUiThemeTokens(short)"]
+        else:
+            assert chain[start].startswith("xp_native_header_measure::{lambda("), chain[start:start+7]
+            end = chain.index("<xp_core::textm::native::Engine>::width", start)
+            chain[start:end] = [measure + "::{closure#0}", "<xp_ffi::text_run::Run>::width_styled"]
 
 
 def rebind_buttons(routes, functions, blocks, proof):

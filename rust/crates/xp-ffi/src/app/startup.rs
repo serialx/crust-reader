@@ -323,7 +323,15 @@ unsafe extern "C" fn resource(
         let services = super::app().unwrap().resources;
         let c = &*_cmd;
         match c.resource {
+            #[cfg(any(test, feature = "app-test"))]
             view::LOGO => (services.icon_draw)(7, c.rect),
+            #[cfg(not(any(test, feature = "app-test")))]
+            view::LOGO => {
+                extern "C" {
+                    fn xp_native_boot_logo(rect: xp_ui::scene::Rect);
+                }
+                xp_native_boot_logo(c.rect)
+            }
             #[cfg(feature = "band-only")]
             view::HEADER | view::HINTS => {} // The comparison loan owns both.
             #[cfg(not(feature = "band-only"))]

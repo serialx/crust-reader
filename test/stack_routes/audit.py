@@ -1114,6 +1114,11 @@ for name, row in spec["routes"].items():
                 steps[i:i] = physical
     for i, (caller, callee) in enumerate(zip(steps, steps[1:])):
         if caller.startswith("GfxRenderer::drawGlyphRun(") and callee == "xp_native_draw_pixels":
+            if caller not in by_name:
+                # The resident image has no SDK glyph adapter. qualify_current
+                # must replace the frozen route before linked.routes checks it.
+                assert "xp_native_draw_pixels" not in by_name
+                break
             positioned = [c["name"] for c in by_name[caller]["calls"]
                           if c["name"].startswith("GfxRenderer::drawPositionedGlyphRun(")]
             if positioned:

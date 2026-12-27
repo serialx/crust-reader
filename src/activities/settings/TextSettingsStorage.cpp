@@ -73,6 +73,17 @@ static_assert(CrossPointSettings::SCREEN_MARGIN_MIN == 5 && CrossPointSettings::
 
 namespace textsettings {
 namespace {
+// Only physical dimensions and the oriented bezel enter DeviceContext::safeRect.
+freeink::ui::Rect textSafeRect(const GfxRenderer& renderer) {
+  int top, right, bottom, left;
+  renderer.getOrientedViewableTRBL(&top, &right, &bottom, &left);
+  freeink::ui::DeviceContext device;
+  device.width = int16_t(renderer.getScreenWidth());
+  device.height = int16_t(renderer.getScreenHeight());
+  device.safeArea = {int16_t(top), int16_t(right), int16_t(bottom), int16_t(left)};
+  return device.safeRect();
+}
+
 enum class Operation : uint8_t { Construct, Release, Layout = 3, Paint, VectorFont };
 static_assert(sizeof(SETTINGS.sdFontFamilyName) == 32 && CrossPointSettings::BUILTIN_FONT_COUNT == 1 &&
               CrossPointSettings::NOTOSANS == 0);
@@ -95,7 +106,7 @@ void storage(GfxRenderer& renderer, MappedInputManager& input, uint8_t operation
       return;
     case Operation::Layout: {
       auto& layout = *static_cast<XpUiTextLayout*>(data);
-      const auto safe = makeUiTarget(renderer).deviceContext().safeRect();
+      const auto safe = textSafeRect(renderer);
       layout.bezel = {safe.x, safe.y, safe.width, safe.height};
       const auto& m = UITheme::getInstance().getMetrics();
       layout.preview_percent = m.previewHeightPercent;

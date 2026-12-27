@@ -1,4 +1,5 @@
 // Real header and hint leaves with synthetic sensor, settings and wiring inputs.
+#include "TextProfile.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/search32.h"
 
@@ -24,15 +25,86 @@ struct ListScope {
 static HalDisplay panel;
 static GfxRenderer renderer(panel);
 #include "draw_methods.inc"
-#define DRAW_HEADER_ICONS
-#include "passive_metrics.inc"
-#undef DRAW_HEADER_ICONS
+
+// Keep the J5J target as a differential reference, including its glyph queries.
+namespace j5j {
+#define xp_native_header_measure reference_measure
+#define xp_native_header_hit reference_hit
+#define xp_native_header_actions reference_actions
+#include "draw_inputs/header_j5j.txt"
+#undef xp_native_header_actions
+#undef xp_native_header_hit
+#undef xp_native_header_measure
+}  // namespace j5j
+extern "C" void draw_measure(HeaderMeasures*, const char*, const char*, const char*, const char*, bool, XpUiRect);
+extern "C" void draw_actions(XpUiRect, XpUiRect, XpUiRect, bool, bool);
+
+static void headerTranscript() {
+  auto& tokens = fixtureHeaderTokens();
+  const auto saved = tokens;
+  tokens.headerTitleAlign = fui::TextAlign::Left;
+  tokens.headerHeight = 80;
+  const XpUiRect clip{13, 7, 122, 47}, box{5, 6, 147, 54};
+  const XpUiRect back{0, 2, 49, 45}, search{53, 1, 48, 48}, refresh{102, 3, 47, 47};
+  for (auto title : {static_cast<const char*>(nullptr), "", "Mi", "Miשלום"}) {
+    for (auto clock : {static_cast<const char*>(nullptr), "", "12:34"}) {
+      for (bool hide : {false, true}) {
+        SETTINGS.hideBatteryPercentage = hide ? CrossPointSettings::HIDE_BATTERY_PERCENTAGE::HIDE_ALWAYS
+                                              : CrossPointSettings::HIDE_BATTERY_PERCENTAGE::SHOW;
+        j5j::HeaderMeasures before{};
+        HeaderMeasures after{};
+        before.rect = after.rect = box;
+        renderer.setClipRect(3, 4, 138, 61);
+        const auto old = renderer.getClipRect();
+        j5j::reference_measure(&before, title, "12/19", "63%", clock, false, clip);
+        const auto measured = renderer.getClipRect();
+        renderer.setClipRect(3, 4, 138, 61);
+        draw_measure(&after, title, "12/19", "63%", clock, false, clip);
+        static_assert(sizeof(before) == sizeof(after));
+        assert(!memcmp(&before, &after, offsetof(HeaderMeasures, twelveHour) + sizeof(bool)));
+        assert(renderer.getClipRect() == measured && (measured == old) == !clock);
+      }
+    }
+  }
+  SETTINGS.hideBatteryPercentage = CrossPointSettings::HIDE_BATTERY_PERCENTAGE::SHOW;
+  tokens = saved;
+  panel.pixels.fill(0x69);
+  j5j::reference_actions(back, search, refresh, false, false);
+  const auto pixels = panel.pixels;
+  panel.pixels.fill(0x69);
+  HeaderBackTapTarget::clear();
+  draw_actions(back, search, refresh, false, false);
+  assert(HeaderBackTapTarget::w == back.w && pixels == panel.pixels);
+  draw_actions({}, {}, {}, false, false);
+  assert(!HeaderBackTapTarget::w);
+}
 
 static XpAppResources services;
 extern "C" const XpAppResources* draw_services() { return &services; }
 extern "C" bool draw_header(XpUiPlan*, XpUiRect, const char*, bool, bool, XpUiRect*);
 
+static void checkTextSafeRect(TextProfile p) {
+  HalDisplay screen;
+  screen.profileWidth = p.width;
+  screen.profileHeight = p.height;
+  const auto active = BoardConfig::ACTIVE;
+  const auto touch = gpio.touch;
+  gpio.touch = p.touch;
+  BoardConfig::ACTIVE.viewableInsets = {p.top, p.right, p.bottom, p.left};
+  GfxRenderer gfx(screen);
+  gfx.begin();
+  for (int o = 0; o < 4; ++o) {
+    gfx.setOrientation(static_cast<GfxRenderer::Orientation>(o));
+    const auto old = makeUiTarget(gfx).deviceContext().safeRect();
+    const auto safe = textSafeRect(gfx);
+    assert(old.x == safe.x && old.y == safe.y && old.width == safe.width && old.height == safe.height);
+  }
+  BoardConfig::ACTIVE = active;
+  gpio.touch = touch;
+}
+
 static void facts(GfxRenderer& r, HalDisplay& panel, const XpAppResources& app) {
+  visitTextProfiles(checkTextSafeRect);
   services = app;
   target = &r;
   unsigned rows = 0;
@@ -51,6 +123,7 @@ static void facts(GfxRenderer& r, HalDisplay& panel, const XpAppResources& app) 
     for (int o = 0; o < 4; ++o) {
       r.setOrientation(static_cast<GfxRenderer::Orientation>(o));
       const XpUiRect clip{0, 0, int16_t(r.getScreenWidth()), int16_t(r.getScreenHeight())};
+      headerTranscript();
       r.setClipRect(0, 0, clip.w, clip.h);
       for (bool inverted : {false, true})
         for (bool touch : {false, true}) {
@@ -108,7 +181,7 @@ static void facts(GfxRenderer& r, HalDisplay& panel, const XpAppResources& app) 
             assert(reading.percentage == 63 && reading.charging);
             assert(!strcmp(reading.clock, clock ? "12:34" : ""));
             HeaderMeasures m{};
-            xp_native_header_measure(&m, nullptr, nullptr, "63%", reading.clock, true, clip);
+            draw_measure(&m, nullptr, nullptr, "63%", reading.clock, true, clip);
             assert(m.screen.w == clip.w && m.screen.h == clip.h && m.orientation == o && m.touch == touch);
             assert(m.rect.h == metrics.headerHeight && !m.trailingWidth);
             assert(halClock.samples == 1 && Clock::tick == 11000);
@@ -137,9 +210,12 @@ static void facts(GfxRenderer& r, HalDisplay& panel, const XpAppResources& app) 
                   }
                   const bool skip = missing && !library && kind == 3;
                   XpUiRect hits[3]{};
+                  r.setClipRect(13, 2, 109, 38);
+                  const auto prior = r.getClipRect();
                   const bool ready = draw_header(plan, {0, 0, clip.w, int16_t(metrics.headerHeight)},
                                                  missing ? nullptr : "List", library, supplied, hits);
-                  assert(ready == !fail);
+                  assert(ready == !fail && prior == r.getClipRect() && !r.recordingPlan());
+                  r.setClipRect(0, 0, clip.w, clip.h);
                   const unsigned reads = !skip && !supplied;
                   assert(halClock.samples == reads && powerManager.samples == reads && gpio.samples == reads);
                   assert(Clock::tick == 10999 + reads);

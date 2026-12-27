@@ -119,38 +119,6 @@ unsafe fn capital(run: &Run<'_>, font: i32) -> i16 {
     ((drop * cell + cell) / (2 * cell)) as i16
 }
 
-// FreeInkUI uses the whole line box for non-ASCII labels.
-unsafe fn ink(run: &Run<'_>, font: i32, bold: u8, value: &[u8]) -> (i16, i16) {
-    let h = run.height(font) as i16;
-    let Some(face) = Owner::data(run.target.fonts, font, bold).as_ref() else {
-        return (0, h);
-    };
-    let Some(regular) = Owner::data(run.target.fonts, font, 0).as_ref() else {
-        return (0, h);
-    };
-    let (mut top, mut bottom) = (h, 0);
-    for &b in value {
-        if !b.is_ascii() {
-            return (0, h);
-        }
-        let raw = crate::font::xp_font_lookup(face, b.into());
-        if raw.is_null() {
-            continue;
-        }
-        let glyph = face.decode(raw);
-        if glyph.height > 0 {
-            let y = regular.ascender as i16 - glyph.top;
-            top = top.min(y);
-            bottom = bottom.max(y + i16::from(glyph.height));
-        }
-    }
-    if top < bottom {
-        (top, bottom - top)
-    } else {
-        (0, h)
-    }
-}
-
 // The catalog bound is checked for every language. Keep this scratch off
 // the Home and reader paths, whose titles can be arbitrarily long.
 #[inline(never)]
@@ -295,7 +263,7 @@ unsafe fn compose(
     let width = run.width(f.label_font, level) as i16;
     let battery_width = 18 + if f.show_percent { 4 + width } else { 0 };
     let clock_width = run.width(f.label_font, clock);
-    let (clock_top, clock_height) = ink(&run, f.label_font, 0, clock);
+    let (clock_top, clock_height) = super::text_paint::ink(&run, f.label_font, 0, clock, false);
     let clock_y = band.clock_top(clock_height);
     if let Some(label) = label {
         let value = label
@@ -306,7 +274,8 @@ unsafe fn compose(
             .unwrap();
         let line = run.height(f.title_font) as i16;
         let compact = (band.compact && !clock.is_empty()).then(|| {
-            let (title_top, title_height) = ink(&run, f.title_font, 1, value);
+            let (title_top, title_height) =
+                super::text_paint::ink(&run, f.title_font, 1, value, false);
             CompactInk {
                 clock_height,
                 title_top,
@@ -337,7 +306,7 @@ unsafe fn compose(
         charging,
     );
     if f.show_percent {
-        let (top, height) = ink(&run, f.label_font, 0, level);
+        let (top, height) = super::text_paint::ink(&run, f.label_font, 0, level, false);
         run.draw(
             f.label_font,
             (x - battery_width).into(),

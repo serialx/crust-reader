@@ -373,6 +373,9 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
             if name.startswith(prefix) and logger in image.outgoing(name):
                 formats[name] = fmt
     for caller, fmt in formats.items():
+        if caller not in frame:
+            assert mode == "release" and caller.startswith(("GfxRenderer::getLineHeight(", "GfxRenderer::getFontAscenderSize("))
+            continue
         for addr in re.findall(r"# ([0-9a-f]{8}) <", image.blocks[caller]):
             try:
                 if image.bytes_at(int(addr, 16), len(fmt) + 2) == fmt.encode() + b"\n\0":
@@ -510,25 +513,30 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
                     continuation("observe/" + label + "/" + n, row["task"], ns[: ns.index(n) + 1], OBSERVE, label)
 
         draw = "xp_ffi::textm::draw_pixels"
-        run = next(n for n in frame if n.startswith("GfxRenderer::drawGlyphRun(") and n.endswith(" const"))
-        positioned = next((n for n in image.outgoing(run) if n.startswith("GfxRenderer::drawPositionedGlyphRun(")), run)
-        if positioned != run:
-            image.edge(run, positioned)
-            for label, row in routes.items():
-                ns = names(row)
-                if run in ns and "xp_native_draw_pixels" in ns:
-                    assert ns[ns.index(run) + 1] == positioned, ("missing positioned glyph frame", label)
-        prepare = image.one(positioned + "::{lambda(void*, unsigned char const*,")
-        ensure = "GfxRenderer::ensureSdGlyphsResident(int, char const*, EpdFontFamily::Style, bool) const"
-        for parent, path, callback, ending in (
-            (positioned, [positioned, "xp_native_draw_pixels", draw], prepare, [prepare, ensure, "xp_sd_font_prewarm", OBSERVE]),
+        bindings = [
             (
                 "<xp_ffi::text_run::Run>::paint_styled",
                 ["<xp_ffi::text_run::Run>::paint_styled", draw],
                 "xp_ffi::text_run::prepare",
                 ["xp_ffi::text_run::prepare", "xp_ffi::font_sd::resident", OBSERVE],
             ),
-        ):
+        ]
+        if "xp_native_draw_pixels" in frame:
+            run = next(n for n in frame if n.startswith("GfxRenderer::drawGlyphRun(") and n.endswith(" const"))
+            positioned = next((n for n in image.outgoing(run) if n.startswith("GfxRenderer::drawPositionedGlyphRun(")), run)
+            if positioned != run:
+                image.edge(run, positioned)
+                for label, row in routes.items():
+                    ns = names(row)
+                    if run in ns and "xp_native_draw_pixels" in ns:
+                        assert ns[ns.index(run) + 1] == positioned, ("missing positioned glyph frame", label)
+            prepare = image.one(positioned + "::{lambda(void*, unsigned char const*,")
+            ensure = "GfxRenderer::ensureSdGlyphsResident(int, char const*, EpdFontFamily::Style, bool) const"
+            bindings.append((positioned, [positioned, "xp_native_draw_pixels", draw], prepare,
+                             [prepare, ensure, "xp_sd_font_prewarm", OBSERVE]))
+        else:
+            assert not any(n.startswith("GfxRenderer::drawGlyphRun(") for n in frame)
+        for parent, path, callback, ending in bindings:
             linked(*path)
             linked(*ending)
             # textm.rs:479 passes the shaped visual run to prepare.
@@ -813,11 +821,11 @@ def resident_headers(im, routes, names, linked, continuation, record, mode):
         assert path[-3:] == [head, painter, measure], path
         prefix = "resident/" + screen
         continuation(prefix + "/header", "render", path[:-1], measure)
-        for leaf in ("xp_native_header_actions", "xp_native_list_status"):
+        for leaf in (list_frame.HEADER_ACTIONS, "xp_native_list_status"):
             entry = list_frame.deepest(head, leaf, im.outgoing, im.frame)
-            assert entry and (painter in entry) == (leaf == "xp_native_header_actions"), leaf
+            assert entry and (painter in entry) == (leaf == list_frame.HEADER_ACTIONS), leaf
             linked(*entry)
-            continuation(prefix + "/" + leaf, "render", path[:-3] + entry[:-1], leaf)
+            continuation(prefix + "/" + leaf.split("::")[-1], "render", path[:-3] + entry[:-1], leaf)
         linked(painter, image)
         for index, ns in enumerate(icons):
             record(f"{prefix}/icon-{index}", "render", [*path[:-1], *ns])

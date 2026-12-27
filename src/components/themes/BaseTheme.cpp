@@ -507,6 +507,8 @@ freeink::ui::Rect BaseTheme::prepareHeader(const GfxRenderer& renderer, Rect rec
                          sample);
 }
 
+#if !(FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3 && FREEINK_BAND_ONLY) || XP_FBF_COMPARE || \
+    defined(XP_APP_TEST) || defined(XP_HOME_BAND_TEST)
 void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* title, const char* subtitle,
                            const bool backButton) {
   // Every activity header renders through the FreeInkUI header + battery
@@ -522,6 +524,7 @@ void BaseTheme::drawHeader(const GfxRenderer& renderer, Rect rect, const char* t
   const auto band = configureHeader(renderer, rect, title, subtitle, backButton, ui.target, tokens, props);
   header_paint::paint(ui.target, band, props);
 }
+#endif
 
 // Draw the "Recent Book" cover card on the home screen
 // TODO: Refactor method to make it cleaner, split into smaller methods

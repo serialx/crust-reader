@@ -40,11 +40,19 @@ def run(board,pol,k,q,build):
   at('remove','press:confirm:1200');at('gone','press:right',ok)
  else:
   at('network',ok,'mark:scan-started','wait-log:Wi-Fi bands=','wait-log:Wi-Fi bands=')
-  at('joined',ok,'wait:3' if k=='login' else 'wait:10')
-  if k=='hub':at('home-return',back,'wait:4')
+  if k=='login':
+   # Keep the original shot names and buttons. Confirm starts the device
+   # login. The two request paints precede the poll and its two feed paints.
+   catalog='wait-log:PluginCatalog bands='
+   at('joined',ok,catalog,catalog)
+   at('sign-in','wait:1')
+   at('signed-in','wait:12')
+   at('details',ok,catalog,catalog,catalog,catalog)
+   at('installed',ok,'wait-log:Details bands=')
   else:
-   if k=='login':at('sign-in','wait:1');at('signed-in','wait:12')
-   at('details',ok,'wait:3');at('installed',ok,'wait:8')
+   at('joined',ok,'wait:10')
+   if k=='hub':at('home-return',back,'wait:4')
+   else:at('details',ok,'wait:3');at('installed',ok,'wait:8')
  (q/'steps').write_text('\n'.join(seq)+'\n')
  cmd=[ID['cli'],'run',str(build),'--machine',board,'--qemu',str(Path(ID['qemu']).parent),'--sleep','off','--rtc','2026-01-01T09:00:00','--input-quiet','200','--timeout','90','--out',str(q/'run'),'--script',str(q/'steps'),'--qemu-arg=-plugin',f"--qemu-arg={ID['wire_plugin']},out={q}/wire.txt",'--wifi']
  for p,target in assets:cmd+=['--put',str(p)+'='+target]

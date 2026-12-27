@@ -13,6 +13,8 @@ import tempfile
 import threading
 
 import guard_pair
+from opds_download import loopback_env
+from session_clock import RTC, session_bytes, session_trace_args
 import plugin_toast as toast
 from plugin_toast import capture, fixtures, reference
 
@@ -250,9 +252,6 @@ def jobs(port, calls):
 # These files use the boot nonce (PluginEvents.cpp) and the X3 RTC. Keep
 # the raw card hashes for diagnosis. Check generated fields before comparing
 # the rest of each line, including whitespace, event order and id counter.
-RTC = 1767258000  # --rtc below
-
-
 def queue_bytes(raw):
     nonce = None
     previous = RTC
@@ -274,7 +273,7 @@ def queue_bytes(raw):
     return b''.join(normalized)
 
 
-def card(cli, image, out=None):
+def card(cli, image, out=None, renders=None):
     files = {}
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'data'
@@ -294,7 +293,14 @@ def card(cli, image, out=None):
                         capture.save(out / 'raw-events.json', {'path': name, 'sha256': files[name],
                                                               'lines': path.read_text().splitlines()})
                         files[name] = hashlib.sha256(queue_bytes(path.read_bytes())).hexdigest()
+                    if renders is not None and name == '/.crosspoint/reading_sessions.jsonl':
+                        raw = path.read_bytes()
+                        (out / 'raw-session.jsonl').write_bytes(raw)
+                        checked = session_bytes(raw, (out / 'panel.trace').read_text(), renders)
+                        files[name] = hashlib.sha256(checked).hexdigest()
                     path.unlink()
+    if renders is not None and '/.crosspoint/reading_sessions.jsonl' not in files:
+        raise ValueError('Missing reader session')
     return files
 
 
@@ -322,11 +328,17 @@ def run(identity, build, out, port, name):
             if name == 'jobs':
                 guard_pair.run_web(cmd, build, out, log, err, None, port, operation=lambda p: jobs(p, calls),
                                    relay_port=server_port)
+            elif name == 'reader':
+                # Keep the POST body streaming, but block external SNTP replies.
+                cmd += session_trace_args(build)
+                with tempfile.TemporaryDirectory(prefix='reader-') as work:
+                    subprocess.run(cmd + ['--wifi'], stdout=log, stderr=err,
+                                   env=loopback_env(port, work, stream=True), timeout=240, check=True)
             else:
                 # guest-http stops the CPU at the end of the headers. A separate
                 # body write needs ordinary NAT to the host loopback alias instead.
                 net = '-nic user,model=esp32_wifi'
-                if name not in ('catalog', 'reader', 'budget', 'login', 'password'):
+                if name not in ('catalog', 'budget', 'login', 'password'):
                     net += f',restrict=on,guestfwd=tcp:10.0.2.2:{port}-guest-http'
                 subprocess.run(cmd + ['--wifi'], stdout=log, stderr=err, env=dict(os.environ, X4NET=net),
                                timeout=240, check=True)
@@ -342,7 +354,8 @@ def run(identity, build, out, port, name):
                   wire=hashlib.sha256('\n'.join(frames).encode()).hexdigest(),
                   controller=[line[line.index('uc8279_refresh '):] for line in (out / 'panel.trace').read_text().splitlines()
                               if 'uc8279_refresh ' in line])
-    result['files'] = card(cli, out / 'run/card.img', out)
+    renders = [r for r in rows if r.get('text') == 'wait-log:Rendered page'] if name == 'reader' else None
+    result['files'] = card(cli, out / 'run/card.img', out, renders)
     result['queued'] = queued(out)
     capture.save(out / 'result.json', result)
     return result

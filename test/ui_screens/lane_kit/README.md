@@ -4,6 +4,8 @@ These are the extra runners for [lane cases](../README.md#lane-cases). The case
 list lives in [lane_set.json](../lane_set.json). Use one revision of this kit
 for both sides of a comparison. The step 39 scripts run with the harness
 from `5cd7c1d08` on both sides. That harness starts its step lists with `ready`.
+The kit copies the current OPDS server, steps and FAT reader over that
+harness so all transfer guards use the same fixture.
 
 ## Build a test image
 
@@ -64,6 +66,11 @@ python3 "$KIT/lanes.py" compare BEFORE AFTER
   two kits on one machine at the same time.
 - Each OPDS case has its own server port, the same in every run. The port is on the card, so two ports give two
   `opds.json` files.
+- Launch preview starts at 09:00 and advances the RTC with host monotonic time.
+  A run of 59 seconds or longer fails before its pictures are accepted.
+- Plugin login waits for the completed catalog paints before capturing the
+  feed, then waits for the Details paint. The original shot names stay in place.
+- Sleep interval samples entry heap after the floating interval dialog paints.
 - `rename/*` runs the Files screens in one theme with heap marks and the wire log (`rename.py`, step 40).
 - From step 40 the reader draws its page band in Rust. `B/E/instrument.py` puts the `phase` probe there as well;
   for older commits it still uses only the C++ probes.

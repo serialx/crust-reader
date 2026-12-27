@@ -150,6 +150,11 @@ def steps_for(group, machine, watch=False):
         if not group.get('boot'):
             steps.append('wait-quiet:1')
         steps.extend(['shot:' + screen['id'], 'mark:after-' + screen['id']])
+        if screen['id'] == 'sd-error' and machine == 'x3':
+            # The boot breakpoint holds loop() until the picture is taken.
+            # A heap probe resumes it. Finish the held-Power sleep transfer
+            # even when running without that probe, outside the picture marks.
+            steps.extend(['hmp:cont', 'wait-log:Entering deep sleep'])
     return steps
 
 

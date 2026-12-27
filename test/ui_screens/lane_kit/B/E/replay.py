@@ -82,6 +82,10 @@ fixtures.prepare=lambda case,kind="empty",*args: fixture_ext.seed(case,kind,prep
 original_steps=capture.steps_for
 def steps(group,machine):
     run=original_steps(group,machine)
+    if group['id']=='sl3-interval':
+        # The last Confirm can return before the interval dialog is allocated.
+        at=run.index('heap:entry')
+        run[at:at]=['wait-log:Floating interval bands=','wait-quiet:1']
     if machine=="x4" and group["id"] in ("sl3-manual","sl3-timeout","sl3-sd","sl3-oom"):
         # X4 ready can take over a guest minute, longer than this timeout.
         assert run[0]=="ready"

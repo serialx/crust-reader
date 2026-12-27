@@ -771,7 +771,8 @@ runners. The commands acquire an emulator slot per fresh boot. Do not hold one
 outside them. Use `--jobs 2` for two workers or `--slots 4 5` to restrict the pool.
 Keep the same slots and OPDS base `--port` for both commands. The candidate takes
 the full parent list, always boots fresh, and compares pictures, refreshes, panel
-wire records and traced heap. Network heap uses the unit rule of recording the
+wire records and traced heap. Live OPDS captures also compare the final SD
+file paths and hashes in `files.json`. Network heap uses the unit rule of recording the
 first pair. Keep the existing fresh repeats, batch, release and coverage checks.
 
 The parent prints each capture or hit and writes `receipts.json` with entry
@@ -1021,6 +1022,9 @@ paint. These come from `FreeInkDisplay.cpp:730,947,1004` with the probe flag.
   The single boot paint includes its trailing completion log even when serial
   draining places it just after the screenshot's final marker; its log count
   must equal the measured panel count. No later navigation occurs in that case.
+- On X3 the SD-error picture and its marks stop at the boot breakpoint.
+  After the final mark, resume the guest and wait for the held Power key's
+  sleep sequence to finish. The wire log includes that whole transfer.
 
 An empty API list can mean an asynchronous paint or no paint; inspect controller
 records and counts. An empty controller list on an X4 grayscale interval does
@@ -1067,13 +1071,14 @@ one fewer KOReaderSync frame. Check each side for 31 or 32 refreshes and
 the final pixels, requests and files strictly. Manual `push` and all other
 guards compare the entire refresh sequence.
 
-Only these generated fields vary by contract on the base image `fd624d61d`.
+The comparison checks these generated fields before substitution.
 
 | Case | Fields checked before substitution | Source |
 | --- | --- | --- |
 | `vocabulary`, `recover` | New line's `id` and `timestamp` in `/vocabulary.jsonl` | `src/vocabulary/VocabularyStore.cpp:142–145,273–280` |
 | `notes` | Clipping ID and creation time in the v4 file and the PUT's `id` and `created_at` | `src/ClippingStore.cpp:139–140`, `rust/crates/xp-ffi/src/app/clippings/{sync.rs:99–104,mod.rs:220,wire.rs:67}` |
 | `notes`, `sleep` | Session PUT's `device_time` | `rust/crates/xp-ffi/src/app/exchange/sessions.rs:184–191` |
+| `binary`, service `reader` | The single reading session's `start` and `secs` | [Session clock checks](session_clock.py) |
 
 Each ID case creates exactly one entry with 32 lowercase hex digits. The
 clipping's card and wire values must agree. Times must be integer seconds
@@ -1081,6 +1086,14 @@ between RTC start and the last guest mark, in event order. Session start,
 end and duration must agree with the log. The historical session in `notes`
 and the new session in `sleep` keep their exact bytes. The substitution leaves
 all other bytes in the card files and requests unchanged.
+
+For `binary` and service `reader`, put `riscv32-esp-elf-nm` on PATH.
+QEMU logs the two calls to `SessionAccounting::render` in `panel.trace`.
+Check the epoch against the X3 RTC reads and take whole seconds between
+the two millisecond arguments. Both file values must match exactly.
+Keep the raw file in `card/` for sync and `raw-session.jsonl` for service.
+A missing symbol, a changed calling convention or an incomplete trace
+requires investigation.
 
 ### OPDS transfers on a loopback server
 
@@ -1113,7 +1126,7 @@ Keep both count checks. Pass `--report` only to inspect counts without comparing
 The script waits for guest logs before taking pictures.
 
 For `--cases book cover license sign-in failed`, the CLI child receives
-`X4NET=-nic user,model=esp32_wifi,guestfwd=tcp:10.0.2.2:PORT-guest-http`
+`X4NET=-nic user,model=esp32_wifi,restrict=on,guestfwd=tcp:10.0.2.2:PORT-guest-http`
 with the fixture's port. The license case refuses an LCP license without
 making a fulfilment request. Sign-in retries a Basic challenge with
 synthetic credentials.
@@ -1125,12 +1138,12 @@ at a time, send a small complete response with Content-Length and close
 the connection. Do not wait for guest progress in the handler. TLS,
 streaming and simultaneous requests are outside this mode.
 
-`--cases cancel` uses ordinary NAT. The server waits for the first download
-paint, reads the guest clock over a second QMP socket and sends enough
-data for two progress paints, then small chunks while Back is held.
-Packet arrival depends on the host. Each run has its own port, QMP socket
-and NAT, so several cancel runs can go on at the same time.
-Incoming clients and NTP do not use the guest's outgoing HTTP connection.
+`--cases cancel` uses a restricted TCP relay (`nc` on PATH). After the first
+download paint, the server sends 1,024 bytes and then stops at exactly the
+first byte that reaches 5%. It reads the Back key over QMP before sending
+small chunks to let the transfer poll the button. Each run has its own
+port and QMP socket. The runner records the SHA-256 of every final card
+file in `files.json` before the card image is removed.
 
 ### Plugin services on X3
 
@@ -1163,8 +1176,9 @@ python3 test/ui_screens/plugin_service.py PARENT_BUILD CANDIDATE_BUILD \
 The host listens on `127.0.0.1` only. The guest uses its loopback alias
 `10.0.2.2`. Each slot uses 19300 plus the slot number and, for jobs, a second
 port 100 higher. The jobs case keeps `restrict=on` and uses a TCP relay
-(`nc` on PATH) only to that second loopback port. Other cases with a
-separate body write use ordinary emulator NAT.
+(`nc` on PATH) only to that second loopback port. The reader also uses a
+restricted relay to its fixture port so external SNTP cannot set its clock.
+Other cases with a separate body write use ordinary emulator NAT.
 The guest-http forwarder pauses the CPU when it receives the headers.
 
 Each `result.json` compares screenshot hashes, refresh order and counts,

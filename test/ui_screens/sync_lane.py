@@ -15,6 +15,7 @@ import capture
 import fixtures
 import network_heap
 import opds_download
+from session_clock import RTC, mask, session_bytes, session_trace_args
 
 CASES = ('first', 'pull', 'push', 'server-ahead', 'device-ahead', 'unauthorized',
          'server-error', 'truncated', 'bad-json', 'timeout', 'offline', 'sleep',
@@ -235,6 +236,8 @@ def run(build, identity, out, case, port, heap=False):
            '--qemu-arg=-trace', '--qemu-arg=uc8279_refresh', '--qemu-arg=-D', f'--qemu-arg={out / "panel.trace"}']
     if heap:
         cmd.append('--trace')
+    if case == 'binary':
+        cmd += session_trace_args(build)
     if case in ('notes', 'vocabulary', 'recover'):
         cmd += ['--qemu-arg=-seed', '--qemu-arg=42']
     env = os.environ.copy()
@@ -364,23 +367,10 @@ def verify(result, log):
         raise ValueError('Bad progress was not rejected')
 
 
-# --rtc is 2026-01-01T09:00:00 UTC. Only events generated this boot use this window.
-RTC = 1767258000
-
-
 def checked_time(value, earliest, latest):
     if type(value) is not int or not earliest <= value <= latest:
         raise ValueError(f'Timestamp {value!r} outside [{earliest}, {latest}]')
     return value
-
-
-def mask(text, field, value):
-    # Substitute a complete scalar in place. Re-encoding JSON would hide whitespace and order.
-    prefix = f'"{field}":'
-    token = prefix + json.dumps(value)
-    if text.count(prefix) != 1 or text.count(token) != 1:
-        raise ValueError('Expected one canonical ' + field)
-    return text.replace(token, prefix + 'null')
 
 
 def compared(out):
@@ -395,6 +385,13 @@ def compared(out):
         if hashlib.sha256(raw).hexdigest() != files[path]:
             raise ValueError('Card digest mismatch for ' + path)
         return raw
+
+    if case == 'binary':
+        path = '/.crosspoint/reading_sessions.jsonl'
+        rows = capture.records(out / 'run/run.jsonl')
+        renders = [r for r in rows if r.get('text') == 'wait-log:Page render']
+        raw = session_bytes(read(path), (out / 'panel.trace').read_text(), renders)
+        files[path] = hashlib.sha256(raw).hexdigest()
 
     if case == 'device-ahead':
         # The base can coalesce a paint after the PUT. Keep both counts and the full

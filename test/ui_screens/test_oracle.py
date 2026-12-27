@@ -39,6 +39,14 @@ class OracleTests(unittest.TestCase):
     def test_identical(self):
         self.assertTrue(compare(self.old, self.new)['passed'])
 
+    def test_sd_error_finishes_after_the_boot_capture(self):
+        suite = json.loads((HERE / 'screens.json').read_text())
+        group, = [g for g in suite['groups'] if g['id'] == 'sd-error']
+        steps = steps_for(group, 'x3')
+        self.assertEqual(steps[-4:], ['shot:sd-error', 'mark:after-sd-error', 'hmp:cont',
+                                      'wait-log:Entering deep sleep'])
+        self.assertNotIn('hmp:cont', steps_for(group, 'x4'))
+
     def test_one_pixel(self):
         image = Image.open(self.new / 'screen.png').convert('RGB')
         image.putpixel((2, 1), (0, 0, 0))

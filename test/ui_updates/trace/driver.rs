@@ -1,5 +1,6 @@
 // SAFETY(unsafe_code): Standalone host runner. The canvas, stream and command
 // loans end synchronously. No Rust view is kept over native growth or release.
+#![feature(allocator_api, alloc_error_hook)]
 #![allow(dead_code, unused_imports, unused_unsafe, private_interfaces)]
 use std::{
     alloc::{GlobalAlloc, Layout as Allocation},
@@ -18,6 +19,7 @@ use xp_ui::{
 };
 type Raw = *mut c_void;
 extern "C" {
+    fn exhausted() -> !;
     fn acquire(n: usize, name: *const c_char, checked: bool) -> Raw;
     fn relinquish(p: Raw);
     fn mark(kind: *const c_char, a: i32, b: i32, c: i32);
@@ -25,8 +27,7 @@ extern "C" {
     fn replace_source();
     fn translation(i: usize) -> *const c_char;
     fn mode(recorded: bool, buffered_ok: bool);
-    fn catalogue(canvas: Raw);
-    fn row_banks(canvas: Raw);
+
     fn edge(canvas: Raw);
     fn cache_result(canvas: Raw, ok: u32, failed: u32);
 }
@@ -51,6 +52,7 @@ macro_rules! mark {
         unsafe { crate::mark($name.as_ptr(), $a as i32, $b as i32, $c as i32) }
     };
 }
+macro_rules! println {($($v:tt)*)=>{{use std::io::Write;let mut bytes=[0u8;192];write!(&mut bytes[..],$($v)*).unwrap();unsafe{crate::puts(bytes.as_ptr().cast());}}}}
 mod paint;
 mod panel;
 mod services;
@@ -249,7 +251,7 @@ impl Screen {
                 {
                     let _lock = self.lock();
                     unsafe {
-                        xp_update_status(self.canvas, 0, false);
+                        self.status(0, false);
                     }
                 }
                 self.frame();
@@ -259,7 +261,7 @@ impl Screen {
                 }
                 let _lock = self.lock();
                 unsafe {
-                    xp_update_clear_rows(self.canvas);
+                    self.clear_rows();
                 }
             }
             b"reload" => {
@@ -276,6 +278,7 @@ impl Screen {
 unsafe extern "C" fn drive(name_arg: *const c_char, bytes: *const u8, n: usize) {
     // SAFETY: All three C arguments refer to this process's fixture, argv
     // and static input. There is exactly one drive per process.
+    std::alloc::set_alloc_error_hook(|_| unsafe { exhausted() });
     CASE.set(CStr::from_ptr(name_arg).to_bytes());
     let mut data = core::slice::from_raw_parts(bytes, n).split(|b| *b == 0);
     INPUT.set(data.next().unwrap());
@@ -337,3 +340,5 @@ unsafe extern "C" fn drive(name_arg: *const c_char, bytes: *const u8, n: usize) 
     s.model.with(|m| mark!(c"exit-ready", m.ready, 0, 0));
     drop(s);
 }
+
+include!("observe.rs");

@@ -19,19 +19,40 @@ extern "C" {
     fn xp_update_bands() -> bool;
     fn xp_update_layout(
         c: Raw,
-        s: *const State,
-        percent: u32,
+        confirm: bool,
         l: *mut Layout,
-        count: *mut u16,
+        versions: *mut *const c_char,
+        counts: *mut u32,
     ) -> *mut Feedback;
-    fn xp_update_unlend(c: Raw);
-    fn xp_update_label(c: Raw, id: u32) -> *const c_char;
-    fn xp_update_row(c: Raw, i: u16, row: *mut rows::DataRow) -> u8;
     fn xp_update_reserve(c: Raw, n: u16, b: *mut Buffer) -> bool;
     #[cfg(not(feature = "band-only"))]
-    fn xp_update_region(c: Raw, scene: &SceneView) -> progress::Metrics;
+    fn xp_update_region(kind: u8, bar: *const Rect) -> progress::Metrics;
     #[cfg(not(feature = "band-only"))]
-    fn xp_update_buffered(c: Raw, scene: &SceneView, region: Rect) -> u8;
+    fn xp_update_buffered(
+        c: Raw,
+        scene: &SceneView,
+        region: Rect,
+        labels: *const *const c_char,
+        rows: *const rows::DataRow,
+        count: usize,
+    ) -> u8;
+}
+const PROGRESS: u32 = 0x80000003;
+fn bar(commands: &[xp_ui::scene::Command]) -> *const Rect {
+    commands
+        .iter()
+        .find(|c| c.resource == PROGRESS)
+        .map_or(ptr::null(), |c| &c.rect)
+}
+unsafe extern "C" fn label(c: Raw, id: u32) -> *const c_char {
+    (*c.cast::<Content>()).view.text(id)
+}
+unsafe extern "C" fn row(c: Raw, i: u16, out: *mut rows::DataRow) -> u8 {
+    let Some(value) = (*c.cast::<Content>()).view.rows.as_slice().get(i as usize) else {
+        return 0;
+    };
+    out.write(*value);
+    1
 }
 fn host() -> settings::NativeHost {
     settings::NativeHost {
@@ -44,11 +65,11 @@ unsafe extern "C" fn width(_: Raw, s: *const c_char, f: i32, b: u8) -> i32 {
 unsafe extern "C" fn height(_: Raw, s: *const c_char, f: i32, b: u8, n: u8, w: i16) -> i32 {
     host().height(CStr::from_ptr(s), f, b, n, w)
 }
-unsafe extern "C" fn line(_: Raw, f: i32) -> i32 {
+extern "C" fn line(_: Raw, f: i32) -> i32 {
     host().line(f)
 }
 unsafe extern "C" fn text_height(c: Raw, id: u32, f: i32, w: i16, b: u8, n: u8) -> i16 {
-    height(c, xp_update_label(c, id), f, b, n, w) as i16
+    height(c, label(c, id), f, b, n, w) as i16
 }
 /// A build without a recorded list.
 #[cfg(not(all(
@@ -63,13 +84,43 @@ impl Screen {
     #[inline(never)]
     unsafe fn build(&self, s: &State, scene: &mut SceneView) -> Option<*mut Feedback> {
         let c = self.canvas;
-        let mut layout = MaybeUninit::uninit();
-        let mut count = 0;
-        let next = xp_update_layout(c, s, s.percent(), layout.as_mut_ptr(), &mut count);
+        let mut layout = Layout::default();
+        let mut versions = [ptr::null(); 2];
+        let mut counts = [0; 2];
+        let owner = c.cast::<Content>();
+        let data = &mut (*owner).view;
+        data.painting = *s;
+        let next = xp_update_layout(
+            c,
+            s.kind == OTA && s.phase == ota::CONFIRM,
+            &mut layout,
+            versions.as_mut_ptr(),
+            counts.as_mut_ptr(),
+        );
+        next.write(Feedback::default());
+        data.prepare(
+            &(*owner).catalogue,
+            versions.map(|v| CStr::from_ptr(v)),
+            counts,
+        );
+        let count = data.rows.len() as u16;
+        let l = &mut layout.list;
+        let style = &mut l.list;
+        let tokens = crate::app::theme_tokens::refresh(style.row_height);
+        if l.touch != 0 {
+            style.row_height = 0
+        }
+        style.row_gap = tokens.gap;
+        style.inset = tokens.inset;
+        style.padding = tokens.padding;
+        style.radius = tokens.radius;
+        style.selection = tokens.selection;
+        style.bold = tokens.bold.into();
+        l.help_font = 1322569422;
         let io = Services {
             rows: rows::Services {
                 context: c,
-                row: Some(xp_update_row),
+                row: Some(row),
                 width: Some(width),
                 height: Some(height),
                 line: Some(line),
@@ -77,14 +128,17 @@ impl Screen {
                 reserved: 0,
             },
             context: c,
-            text: Some(xp_update_label),
+            text: Some(label),
             text_height: Some(text_height),
         };
         let mut n = if self.kind == Kind::Fonts { 71 } else { 20 };
         let mut buffer = MaybeUninit::uninit();
         while xp_update_reserve(c, n, buffer.as_mut_ptr()) {
-            match ffi::build(s, layout.as_ptr(), &io, buffer.as_ptr(), next, scene) {
-                1 => return Some(next),
+            match ffi::build(s, &layout, &io, buffer.as_ptr(), next, scene) {
+                1 => {
+                    (*c.cast::<Content>()).view.selected = (*next).list.selected;
+                    return Some(next);
+                }
                 2 => n = buffer.assume_init_ref().command_capacity + 16,
                 _ => break,
             }
@@ -109,7 +163,7 @@ impl Screen {
         let previous = replay::previous(self.canvas);
         let mut scene: SceneView = mem::zeroed();
         let Some(next) = self.build(&old, &mut scene) else {
-            xp_update_unlend(self.canvas);
+            (*self.canvas.cast::<Content>()).view.status = Default::default();
             self.model.with(|m| m.reject(bands));
             return;
         };
@@ -143,17 +197,36 @@ impl Screen {
                 // SAFETY: the lock pins the scene and the unpublished feedback bank.
                 // Measurement reads only the commands, theme and painting state.
                 match progress::buffered(&old, &mut scene, &mut (*next).last_percent, |scene| {
-                    xp_update_region(self.canvas, scene)
+                    xp_update_region(
+                        old.kind,
+                        bar(core::slice::from_raw_parts(
+                            scene.commands,
+                            scene.command_count as usize,
+                        )),
+                    )
                 }) {
                     None => 2,
                     Some(region) => {
                         buffered_region = region;
-                        xp_update_buffered(self.canvas, &scene, region)
+                        let c = &*self.canvas.cast::<Content>();
+                        let commands = core::slice::from_raw_parts(
+                            scene.commands,
+                            scene.command_count as usize,
+                        );
+                        let labels = buffered(c, commands, (*next).list.selected);
+                        xp_update_buffered(
+                            self.canvas,
+                            &scene,
+                            region,
+                            labels.as_ptr(),
+                            c.view.rows.as_ptr(),
+                            c.view.rows.len(),
+                        )
                     }
                 }
             }
         };
-        xp_update_unlend(self.canvas);
+        (*self.canvas.cast::<Content>()).view.status = Default::default();
         if status == 2 {
             return;
         }
@@ -183,4 +256,20 @@ impl Screen {
             list.finish(self.canvas, name(self.kind).to_str().unwrap_or(""))
         }
     }
+}
+
+#[cfg(not(feature = "band-only"))]
+fn buffered(c: &Content, commands: &[xp_ui::scene::Command], selected: i32) -> [*const c_char; 36] {
+    let kind = commands
+        .iter()
+        .find(|c| c.resource == 0x80000002)
+        .map_or(0, |c| c.font);
+    let chrome = c.view.chrome(&c.catalogue, kind as u8, selected);
+    core::array::from_fn(|i| {
+        if i < 6 {
+            chrome[i]
+        } else {
+            c.view.text(0x40000000 + (i - 6) as u32)
+        }
+    })
 }

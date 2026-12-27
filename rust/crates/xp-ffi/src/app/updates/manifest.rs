@@ -9,11 +9,11 @@ type Result<T> = core::result::Result<T, &'static CStr>;
 #[repr(C)]
 pub(super) struct Family {
     pub name: u32,
-    description: u32,
+    pub description: u32,
     pub start: u32,
     pub count: u32,
-    total: u32,
-    mask: u32,
+    pub total: u32,
+    pub mask: u32,
     pub installed: bool,
     pub update: bool,
 }
@@ -24,38 +24,20 @@ pub(super) struct File {
     pub size: u32,
     pub crc: u32,
 }
-#[repr(C)]
-#[derive(Default, Clone, Copy)]
-pub(super) struct Loan {
-    strings: *mut u8,
-    pub files: *mut File,
-    groups: *mut u32,
-    pub families: *mut Family,
-}
-impl Loan {
-    pub unsafe fn name(&self, offset: u32) -> &CStr {
-        CStr::from_ptr(self.strings.add(offset as usize).cast())
-    }
-}
 #[derive(Default)]
 pub(super) struct Catalog {
     pub base: Text,
     pub url: Text,
-    pub loan: Loan,
     pub count: usize,
     pub groups: usize,
+    // The second pass consumes these ranges in manifest order. Their
+    // cursors replace the native loan without retaining arena addresses.
+    strings: core::ops::Range<usize>,
+    files: core::ops::Range<usize>,
 }
 extern "C" {
     fn xp_update_open_manifest(file: Raw, reader: Raw, source: *mut Source) -> bool;
     pub(super) fn xp_update_close_manifest(file: Raw, reader: Raw);
-    fn xp_update_allocate(
-        c: Raw,
-        bytes: usize,
-        files: usize,
-        groups: usize,
-        families: usize,
-        loan: *mut Loan,
-    ) -> bool;
 }
 struct Doc<'a>(Reader<'a>);
 impl Doc<'_> {
@@ -89,7 +71,7 @@ impl Doc<'_> {
         uint32(&self.0, s, &mut n).then_some(n)
     }
     #[inline(never)]
-    unsafe fn parse(&self, c: Raw, cat: &mut Catalog) -> Result<()> {
+    fn parse(&self, data: &mut Catalogue, cat: &mut Catalog) -> Result<()> {
         let mut root = Span::default();
         if !document(&self.0, 10, &mut root) {
             return Err(INVALID);
@@ -143,34 +125,38 @@ impl Doc<'_> {
             }
             cat.count += 1
         }
-        if !xp_update_allocate(c, bytes, files, cat.groups, cat.count, &mut cat.loan) {
+        if !data.allocate(bytes, files, cat.groups, cat.count) {
             return Err(MEMORY);
         }
-        let loan = cat.loan;
-        let arena = core::slice::from_raw_parts_mut(loan.strings, bytes);
+        let arena = &mut data.strings;
         arena[0] = 0;
-        let mut used = 1;
+        cat.strings = 1..bytes;
+        cat.files = 0..files;
         let mut intern = |s| -> Result<u32> {
-            let len = self.string(s, arena.get_mut(used..bytes - 1).ok_or(INVALID)?)?;
+            let len = self.string(
+                s,
+                arena
+                    .get_mut(cat.strings.start..cat.strings.end - 1)
+                    .ok_or(INVALID)?,
+            )?;
             if len == 0 {
                 return Ok(0);
             }
-            let start = used;
-            used += len;
-            if used >= bytes {
+            let start = cat.strings.start;
+            cat.strings.start += len;
+            if cat.strings.is_empty() {
                 return Err(INVALID);
             }
-            arena[used] = 0;
-            used += 1;
+            arena[cat.strings.start] = 0;
+            cat.strings.start += 1;
             Ok(start as u32)
         };
         i = 0;
         for k in 0..cat.groups {
             let g = self.next(groups, &mut i)?.ok_or(INVALID)?;
-            loan.groups.add(k).write(intern(self.field(g, b"label")?)?);
+            data.groups[k] = intern(self.field(g, b"label")?)?;
         }
         i = 0;
-        let mut at = 0;
         let mut families_seen = 0;
         while let Some(entry) = self.next(families, &mut i)? {
             if families_seen == cat.count {
@@ -179,7 +165,7 @@ impl Doc<'_> {
             let mut f = Family {
                 name: intern(self.field(entry, b"name")?)?,
                 description: intern(self.field(entry, b"description")?)?,
-                start: at as u32,
+                start: cat.files.start as u32,
                 ..Default::default()
             };
             let scripts = self.field(entry, b"scripts")?;
@@ -211,18 +197,15 @@ impl Doc<'_> {
                 let name = intern(self.field(file, b"name")?)?;
                 let size = self.number(self.field(file, b"size")?).unwrap_or(0);
                 let crc = self.number(self.field(file, b"crc32")?).ok_or(INVALID)?;
-                if at >= files {
-                    return Err(INVALID);
-                }
-                loan.files.add(at).write(File { name, size, crc });
-                at += 1;
+                let at = cat.files.next().ok_or(INVALID)?;
+                File { name, size, crc }.store(&mut data.files, at);
                 f.total = f.total.wrapping_add(size);
                 f.count += 1;
             }
-            loan.families.add(families_seen).write(f);
+            data.families[families_seen] = f;
             families_seen += 1;
         }
-        if at != files || families_seen != cat.count {
+        if !cat.files.is_empty() || families_seen != cat.count {
             return Err(INVALID);
         }
         Ok(())
@@ -240,7 +223,7 @@ impl Screen {
             let result = {
                 let doc = Doc(source.assume_init_ref().reader());
                 let _guard = self.lock();
-                doc.parse(self.canvas, cat)
+                doc.parse(&mut (*self.canvas.cast::<Content>()).catalogue, cat)
             };
             xp_update_close_manifest(file, reader);
             result

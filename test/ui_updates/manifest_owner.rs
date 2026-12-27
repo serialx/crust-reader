@@ -1,5 +1,16 @@
 // Exercise the production two-pass manifest reader without network or SD access.
 #![allow(dead_code)]
+#![feature(allocator_api)]
+#[path = "../../rust/crates/xp-ffi/src/app/updates/bank.rs"]
+mod bank;
+#[path = "../../rust/crates/xp-ffi/src/app/updates/catalogue.rs"]
+mod catalogue;
+use catalogue::Catalogue;
+use xp_ui::updates::state::font;
+#[derive(Default)]
+struct Content {
+    catalogue: Catalogue,
+}
 use std::{
     cell::Cell,
     ffi::{c_void, CStr},
@@ -19,6 +30,9 @@ type Raw = *mut c_void;
 struct Text(Vec<u8>);
 impl Text {
     fn read(n: usize, f: impl FnOnce(&mut [u8])) -> Result<Self, ()> {
+        if REFUSE.get() {
+            return Err(());
+        }
         let mut b = vec![0; n];
         f(&mut b);
         Ok(Self(b))
@@ -42,6 +56,7 @@ mod jobs {
 }
 
 thread_local! {
+    static REFUSE: Cell<bool>=const {Cell::new(false)};
     static FILE:Cell<&'static [u8]>=const {Cell::new(b"")};
     static CLOSED:Cell<bool>=const {Cell::new(false)};
 }
@@ -71,47 +86,9 @@ unsafe extern "C" fn xp_update_close_manifest(_: Raw, _: Raw) {
     assert!(!CLOSED.replace(true));
 }
 
-#[derive(Default)]
-struct Arena {
-    strings: Vec<u8>,
-    files: Vec<manifest::File>,
-    groups: Vec<u32>,
-    families: Vec<manifest::Family>,
-}
-#[repr(C)]
-struct Loan(
-    *mut u8,
-    *mut manifest::File,
-    *mut u32,
-    *mut manifest::Family,
-);
-#[no_mangle]
-unsafe extern "C" fn xp_update_allocate(
-    p: Raw,
-    b: usize,
-    n: usize,
-    g: usize,
-    f: usize,
-    out: *mut Loan,
-) -> bool {
-    let Some(a) = p.cast::<Arena>().as_mut() else {
-        return false;
-    };
-    a.strings.resize(b, 0xff);
-    a.files.resize(n, Default::default());
-    a.groups.resize(g, 0);
-    a.families.resize(f, Default::default());
-    out.write(Loan(
-        a.strings.as_mut_ptr(),
-        a.files.as_mut_ptr(),
-        a.groups.as_mut_ptr(),
-        a.families.as_mut_ptr(),
-    ));
-    true
-}
 fn main() {
     const VALID:&[u8]=br#"{"version":1,"baseUrl":"https://example.org/","scriptGroups":[{"tag":"Latn","label":"Latin"}],"families":[{"name":"A","scripts":["L\u0061tn"],"files":[{"name":"A.cpfont","size":45,"crc32":123}]},{"name":"B","files":[]}]}"#;
-    let mut arena = Arena::default();
+    let mut data_owner = Content::default();
     for (data, oom, want) in [
         (&b"{"[..], false, Err(c"invalid")),
         (
@@ -130,28 +107,28 @@ fn main() {
         FILE.set(data);
         CLOSED.set(false);
         let mut cat = manifest::Catalog::default();
-        let canvas = if oom {
-            ptr::null_mut()
-        } else {
-            ptr::from_mut(&mut arena).cast()
-        };
+        let canvas = ptr::from_mut(&mut data_owner).cast();
+        // The allocator rejection is covered by the ordered trace. Reject
+        // this run's base URL allocation through the host text double.
+        REFUSE.set(oom);
         assert_eq!(unsafe { Screen { canvas }.read_manifest(&mut cat) }, want);
         assert!(CLOSED.get());
         if want.is_err() {
             continue;
         }
+        let arena = &data_owner.catalogue;
         assert_eq!(cat.base.0, b"https://example.org/");
         assert_eq!((cat.count, cat.groups), (2, 1));
-        assert_eq!(unsafe { cat.loan.name(arena.groups[0]) }, c"Latin");
+        assert_eq!(arena.name(arena.groups[0]), c"Latin");
         let f = arena.families[0];
-        assert_eq!(unsafe { cat.loan.name(f.name) }, c"A");
+        assert_eq!(arena.name(f.name), c"A");
         assert_eq!(
             (f.start, f.count, f.installed, f.update),
             (0, 1, false, false)
         );
         assert_eq!((arena.families[1].start, arena.families[1].count), (1, 0));
-        let file = arena.files[0];
+        let file = manifest::File::read(&arena.files, 0);
         assert_eq!((file.size, file.crc), (45, 123));
-        assert_eq!(unsafe { cat.loan.name(file.name) }, c"A.cpfont");
+        assert_eq!(arena.name(file.name), c"A.cpfont");
     }
 }

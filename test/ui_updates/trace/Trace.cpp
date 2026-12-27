@@ -42,6 +42,13 @@ struct Tag {
 static void* blocks[1024];
 static unsigned sequence, refuse;
 static bool active;
+static const char* terminal;
+extern "C" [[noreturn]] void exhausted() {
+  assert(terminal && sequence == refuse);
+  event("abort %u %s PANIC (exception/abort) abort() was called at PC 0x... on core 0", sequence, terminal);
+  fflush(stdout);
+  std::_Exit(86);
+}
 static unsigned block(const void* p) {
   if (!p) return 0;
   for (unsigned i = 1; i <= sequence; ++i)
@@ -56,13 +63,7 @@ extern "C" void* acquire(size_t bytes, const char* kind, bool checked) {
   event("alloc %u %s %zu %d", id, kind, bytes, checked);
   if (id == refuse) {
     event("refused %u", id);
-    // The native vector/string sites have no failure result. Stop at
-    // that request instead of unwinding C++ through a Rust frame.
-    if (!checked) {
-      event("abort %u %s", id, kind);
-      fflush(stdout);
-      std::_Exit(86);
-    }
+    if (!checked) terminal = kind;
     return nullptr;
   }
   auto* p = malloc(bytes ? bytes : 1);
@@ -164,7 +165,10 @@ struct MappedInputManager {
   bool hasTouch() { return false; }
 } mappedInputManager;
 struct OtaUpdater {
-  std::string getLatestVersion() const { return "9.9.9"; }
+  const std::string& getLatestVersion() const {
+    static const std::string v = "9.9.9";
+    return v;
+  }
 };
 namespace freeink::ui {
 struct ListItem {
@@ -174,11 +178,7 @@ struct ListItem {
 }  // namespace freeink::ui
 namespace fui = freeink::ui;
 struct UpdateCanvas;
-static void remember_rows(UpdateCanvas*);
-static void snapshot(UpdateCanvas*);
-static void buffers(UpdateCanvas*);
 #include "canvas.inc"
-
 extern "C" void edge(UpdateCanvas* c) {
   c->forget();
   XpUiBuffer bank{};
@@ -187,61 +187,9 @@ extern "C" void edge(UpdateCanvas* c) {
   xp_update_reserve(c, 129, &bank);
   event("edge-end");
 }
-static unsigned rowArena, rowStorage;
-extern "C" void row_banks(UpdateCanvas* c) {
-  event("banks %u %u", block(c->stringArena_.get()), block(c->rowItems_.data()));
-}
-static void remember_rows(UpdateCanvas* c) {
-  rowArena = block(c->stringArena_.get());
-  rowStorage = block(c->rowItems_.data());
-}
-static void check_rows(UpdateCanvas* c) {
-  event("row-banks %u %u", rowArena, rowStorage);
-  assert(rowArena == block(c->stringArena_.get()) && rowStorage == block(c->rowItems_.data()));
-}
-static void buffers(UpdateCanvas* c) {
-  for (unsigned i = 0; i < 45; i++) label("label", i, c->labels[i]);
-  for (unsigned i = 0; i <= 32; ++i) label("buffer", i, c->text(0x40000000u + i));
-  label("unknown", 0, c->text(0xffffffffu));
-  label("zero", 0, c->text(0));
-}
-static void snapshot(UpdateCanvas* c) {
-  assert(depth);
-  const auto& s = c->painting;
-  buffers(c);
-  event("cached %u %u %d", c->cachedPhase, unsigned(c->rowsDirty_.load()), c->paintedRowCount());
-  if (s.kind != XP_UI_UPDATE_FONTS || (s.phase != 2 && s.phase != 3)) return;
-  check_rows(c);
-  int rows, families;
-  xp_update_counts(c, s.phase, &rows, &families);
-  event("counts %d %d", rows, families);
-  for (int i = 0; i <= families; ++i) event("visible %d %d", i, xp_update_visible(c, i));
-  for (int i = -1; i <= rows; ++i)
-    event("special %d %d %d %d", i, xp_update_index(c, i), xp_update_all_missing(c, i), xp_update_all_newer(c, i));
-  for (int i = 0; i < c->paintedRowCount(); ++i) {
-    const auto& item = c->rowItems_[i];
-    event("row %d %d", i, item.actionValue);
-    label("storage", i, c->rowLabels_[i].c_str());
-    for (unsigned j = 0; j < 4; ++j) label("cell", 4 * i + j, c->text(1 + 4 * i + j));
-  }
-}
-extern "C" void catalogue(UpdateCanvas* c) {
-  assert(depth);
-  event("catalogue %zu %zu", c->families_.size(), c->scriptGroupLabels_.size());
-  label("empty", 0, c->str(0));
-  for (auto offset : c->scriptGroupLabels_) label("group", offset, c->str(offset));
-  for (const auto& f : c->families_) {
-    event("family %u %u %u %u %u %u %d %d", f.name, f.description, f.fileStart, f.fileCount, f.totalSize, f.scriptMask,
-          f.installed, f.hasUpdate);
-    label("name", f.name, c->str(f.name));
-    label("description", f.description, c->str(f.description));
-    for (unsigned j = 0; j < f.fileCount; ++j) {
-      auto file = c->files_[f.fileStart + j];
-      event("file %u %u %u", file.name, file.size, file.crc32);
-      label("filename", file.name, c->str(file.name));
-    }
-  }
-}
+extern "C" unsigned identity(const void* p) { return block(p); }
+extern "C" const char* observed_text(UpdateCanvas*, uint32_t);
+extern "C" void check_rows(UpdateCanvas*);
 extern "C" void* xp_native_sleep_displayed() { return renderer.record; }
 extern "C" bool xp_native_simple_current(void* record) {
   event("current %d", record == renderer.record);
@@ -264,7 +212,7 @@ extern "C" void consume(UpdateCanvas* c, const XpUiCommand* commands, unsigned c
     const auto& a = commands[i];
     event("command %u %u %d %d %d %d %d", a.kind, a.resource, a.font, a.rect.x, a.rect.y, a.rect.w, a.rect.h);
     if (a.resource && a.resource < 0x40000000u) check_rows(c);
-    if (a.resource && a.resource < 0x80000000u) label("read", a.resource, c->text(a.resource));
+    if (a.resource && a.resource < 0x80000000u) label("read", a.resource, observed_text(c, a.resource));
   }
 }
 static const char* labels[45];
@@ -287,6 +235,7 @@ extern "C" void cache_result(UpdateCanvas* c, unsigned ok, unsigned failed) {
   event("cleared %u %u", ok, failed);
 }
 extern "C" void drive(const char*, const unsigned char*, size_t);
+extern "C" size_t label_bytes();
 int main(int argc, char** argv) {
   assert(argc == 3);
   static unsigned char fixture[32768];
@@ -303,7 +252,7 @@ int main(int argc, char** argv) {
   labels[16] = "Downloading";
   labels[11] = "Current version ";
   labels[27] = "New version ";
-  event("abi %zu %zu %zu %zu", sizeof(UpdateCanvas), sizeof(XpUiCommand), sizeof(std::string), sizeof(fui::ListItem));
+  event("abi %zu %zu %zu %zu", sizeof(UpdateCanvas), sizeof(XpUiCommand), label_bytes(), sizeof(XpUiSettingsRow));
   active = true;
   drive(argv[1], fixture, n);
   active = false;

@@ -106,8 +106,11 @@ def fingerprint(events):
     addresses = {'bank': (2, 3), 'banks': (0, 1), 'row-banks': (0, 1),
                  'consume': (0,), 'shown': (1,), 'free': (0,), 'refused': (0,)}
     digest = sha256()
+    # A zero-file new[] requested a single byte from malloc on C3.
     for line in events[1:]:
         kind, *fields = line.split()
+        if kind == 'alloc' and fields[1:3] == ['files','1']:
+            fields[2] = '0'
         if kind == 'alloc':
             i, site, n, checked = fields
             if site.startswith('string:'):
@@ -138,7 +141,8 @@ def run(exe, case, fail=0, terminal=False, save=None):
     if terminal:
         _, request, site, _, checked = events[-3].split()
         assert request == str(fail) and checked == '0'
-        assert events[-2:] == [f'refused {fail}', f'abort {fail} {site}']
+        assert events[-2:] == [f'refused {fail}', f'abort {fail} {site} PANIC (exception/abort) '
+                               'abort() was called at PC 0x... on core 0']
     else:
         assert events[-1].startswith('end ')
     try:

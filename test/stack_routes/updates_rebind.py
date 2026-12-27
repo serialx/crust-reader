@@ -69,10 +69,24 @@ def screen(chain, label, routes, one, bind, blocks, functions):
             chain[j:chain.index("xp_native_width")] = [height, *via, host] + suffix[
                 suffix.index("<xp_ffi::app::abi::Resources>::wrapped_height"):suffix.index("xp_native_width")]
     elif label.endswith("allocation"):
-        chain[:] = build + ["xp_update_layout", one("UpdateCanvas::layout(")] + chain[chain.index("snprintf"):]
+        prepare = "<xp_ffi::app::updates::content::View>::prepare"
+        # Keep the C decimal formatter and the entire original malloc
+        # suffix. Do not accept a shorter path through a row reserve.
+        chain[:] = build + deepest(functions, prepare, ["snprintf"]) + chain[chain.index("snprintf")+1:]
     elif label.endswith("release-text"):
-        i = next(i for i,n in enumerate(chain) if "::releaseText(" in n)
-        chain[:] = draw + ["xp_update_unlend", "UpdateCanvas::releaseText()"] + chain[i+1:]
+        # Resolve the destructor through every outlined body to the
+        # allocator. Any ambiguous tail needs a new linked proof.
+        drop = "core::ptr::drop_glue::<xp_ffi::app::updates::buffers::Label>"
+        import re
+        chain[:] = draw + [drop]
+        while chain[-1] not in ("cfree", "heap_caps_free"):
+            fn = chain[-1]
+            jumps = re.findall(r"\b(?:j|jr)\s+(?:[^\n]*?# )?[0-9a-f]+ <([^+\n]+)>$", blocks[fn], re.M)
+            tail, = jumps + [e["name"] for e in functions[fn]["calls"]]
+            assert tail not in chain
+            chain.append(tail)
+        if chain[-1] == "cfree":
+            chain.append("heap_caps_free")
     elif label.endswith("refresh"):
         refresh = one("rustAppResources(", "::{lambda(unsigned char)#1}::_FUN")
         bind(draw[-1], refresh, "updates/paint.rs: app.resources.refresh")
@@ -89,7 +103,7 @@ def screen(chain, label, routes, one, bind, blocks, functions):
             # unlend and unlock. Their stack is charged in the draw frame.
             import re
             failures = [part.split("<xp_update_unlock>", 1)[0]
-                        for part in blocks[draw[-1]].split("<xp_update_unlend>")[1:]]
+                        for part in blocks[draw[-1]].split("<core::ptr::drop_glue::<xp_ffi::app::updates::buffers::Label>>")[1:]]
             assert any(re.search(r"\bsb\s+zero,164\((\w+)\)", part) and re.search(r"\bsw\s+zero,328\((\w+)\)", part)
                        for part in failures)
             chain[:] = draw

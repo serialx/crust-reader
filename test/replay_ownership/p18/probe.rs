@@ -1,4 +1,5 @@
-//! Only the reader model, the page pixels and the allocator are doubles.
+// SAFETY(unsafe_code): The host probe borrows the reader and test buffers from Pages.cpp for each call.
+// The release counter only checks the owner for null and retains no pointer.
 #![allow(dead_code)]
 use std::alloc::{GlobalAlloc, Layout, System};
 

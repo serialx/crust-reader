@@ -396,13 +396,21 @@ class Gate:
     def heap(self):
         if "compare" not in self.args.stages:
             self.compare()
-        self.command(sys.executable, evidence.__file__, self.base / "before", self.candidate(),
-                     *(self.args.groups or []), output="heap-pairs.json")
+        log = "heap-evidence.log"
+        try:
+            self.command(sys.executable, evidence.__file__, self.base / "before", self.candidate(),
+                         *(self.args.groups or []), log=log, output="heap-pairs.json")
+        except RuntimeError as exc:
+            raise ValueError(f"{exc}: {(self.out / log).read_text().strip()}") from exc
         pairs = evidence.read(self.out / "heap-pairs.json")
-        self.stage["screens"] = len(pairs)
-        self.stage["paired"] = sum(bool(row["before"].keys() & row["after"].keys()) for row in pairs.values())
-        if not self.stage["paired"]:
-            raise ValueError("No paired heap samples in the selected screen intervals")
+        if not pairs:
+            raise ValueError("No selected heap cases")
+        empty = [key for key, row in pairs.items() if row.get("no_heap_marks") is True]
+        self.stage["no_heap_marks"] = empty
+        self.stage["screens"] = len(pairs) - len(empty)
+        self.stage["paired"] = sum(bool(row.get("delta")) for row in pairs.values())
+        if self.stage["paired"] != self.stage["screens"]:
+            raise ValueError("Incomplete heap comparisons in heap-pairs.json")
 
 
 def main():

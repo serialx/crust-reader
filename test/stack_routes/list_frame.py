@@ -104,7 +104,8 @@ SCENE = "xp_ui_plan_scene"
 # From the function that shows a list to the resource function of its screen, and on to its header.
 RECORDING = (PREPARE, f"<{FRAME}Storage>::new", APP + "scene::list::record::list", SCENE)
 DRAW = APP + "scene::list::leaves::draw"
-HEADER = (APP + "scene::list::leaves::header", "xp_native_header_measure")
+HEADER = (APP + "scene::list::leaves::header", APP + "scene::list::leaves::xp_native_header_measure")
+HEADER_ACTIONS = APP + "scene::list::leaves::xp_native_header_actions"
 PAINT, POPUP, FEED = "xp_layered_paint", "xp_layered_popup", "xp_layered_feed"
 TABLE = FRAME + "PREPARED"
 OPERATIONS = {"band": "xp_layered_band", "release": "xp_layered_release",

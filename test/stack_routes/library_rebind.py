@@ -92,7 +92,7 @@ def rebind_library(routes, one, bind, proof, library_open, blocks):
                     elif "xp_native_draw_pixels" in chain[j:]:
                         tail += [run + "paint_styled"] + chain[chain.index("xp_native_draw_pixels", j)+1:]
                     else:
-                        tail = ["xp_native_header_actions"]
+                        tail = [list_frame.HEADER_ACTIONS]
                     chain[:] = path + PREPARE + HEADER + tail
                 else:
                     chain[:] = path + files(kind)[7:]

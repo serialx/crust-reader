@@ -96,11 +96,17 @@ impl Opds {
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
         };
-        if !shell.begin_loading() {
+        // Let a remote fetch overlap the loading paint. A local opening can
+        // otherwise publish Details before the renderer sees Loading.
+        let copied = if have_self || !book.cover_href.is_empty() {
+            shell.begin_loading()
+        } else {
+            shell.begin_details()
+        };
+        if !copied {
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
         }
-        // A loading repaint can still be using the SD font caches.
         self.release(shell);
         shell.release_font_caches();
 

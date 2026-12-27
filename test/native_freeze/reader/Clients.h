@@ -87,18 +87,20 @@ void visit(const Request& request) {
 // Two separately placed widgets, each in the host equivalent of the 180
 // words used by Files and Library. Selection alerts use their own heap owner.
 void physical(bool library) {
-  uintptr_t slot[180];
-  static_assert(sizeof(slot) >= sizeof(OptionPopup) && alignof(uintptr_t) >= alignof(OptionPopup));
+  struct alignas(OptionPopup) Slot {
+    uintptr_t words[180];
+  } slot;
+  static_assert(sizeof(slot.words) >= sizeof(OptionPopup) && alignof(Slot) >= alignof(OptionPopup));
   int chosen = -1;
   const char* choices[] = {"Open", "Remove"};
-  auto* p = reinterpret_cast<OptionPopup*>(slot);
+  auto* p = reinterpret_cast<OptionPopup*>(slot.words);
   createFilePopup(p);
   auto drop = [](OptionPopup* w) {
     renderer.forgetDirectPresentation(w);
     destroyFilePopup(w);
   };
   std::unique_ptr<OptionPopup, decltype(drop)> owner(p, drop);
-  printf("place %zu %zu %d\n", sizeof(*p), alignof(OptionPopup), static_cast<void*>(p) == slot);
+  printf("place %zu %zu %d\n", sizeof(*p), alignof(OptionPopup), static_cast<void*>(p) == slot.words);
   if (library)
     showLibraryPopup(p, "Library", "Book", choices, 2, &chosen);
   else

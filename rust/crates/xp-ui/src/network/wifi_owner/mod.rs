@@ -220,20 +220,22 @@ impl<M: Memory> Frame<M> {
     unsafe fn initialize(out: *mut Self) {
         // Initialize fields in their final storage; Buffer's NonNull is not zero-valid.
         unsafe {
-            ptr::addr_of_mut!((*out).state).write(wifi::State::default());
-            ptr::addr_of_mut!((*out).next).write(ListState::default());
-            ptr::addr_of_mut!((*out).hits).write(wifi_view::Hits::default());
-            ptr::addr_of_mut!((*out).mac).write([0; 64]);
-            ptr::addr_of_mut!((*out).count_text).write([0; 64]);
-            ptr::addr_of_mut!((*out).commands).write(Buffer::new());
-            ptr::addr_of_mut!((*out).rows).write(Buffer::new());
-            ptr::addr_of_mut!((*out).text).write(SmallZ::new());
-            ptr::addr_of_mut!((*out).painting_rows).write(false);
-            ptr::addr_of_mut!((*out).retire_rows).write(false);
-            ptr::addr_of_mut!((*out).needs_capacity).write(0);
-            ptr::addr_of_mut!((*out).language).write(0);
-            ptr::addr_of_mut!((*out).visible).write(0);
-            ptr::addr_of_mut!((*out).text_capacity).write(0);
+            out.write(Self {
+                state: wifi::State::default(),
+                next: ListState::default(),
+                hits: wifi_view::Hits::default(),
+                mac: [0; 64],
+                count_text: [0; 64],
+                commands: Buffer::new(),
+                rows: Buffer::new(),
+                text: SmallZ::new(),
+                painting_rows: false,
+                retire_rows: false,
+                needs_capacity: 0,
+                language: 0,
+                visible: 0,
+                text_capacity: 0,
+            });
         }
     }
 }

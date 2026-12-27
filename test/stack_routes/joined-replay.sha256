@@ -35,7 +35,7 @@ e7483fa06b7cd3da66cc856caa6ea8bdf2ca85cd0a708fd53c89e5f5285254c7  rust/crates/xp
 654ba8c2430ddda26d207a29680f6864b56948f0ce56dab57dac8df5fa93f3d0  rust/crates/xp-ffi/src/app/viewer/hints.rs
 29967c2b81f53746367c9cebc835e559a7448eceb17ed5f5dbee0308655548e4  rust/crates/xp-ffi/src/app/wifi/replay.rs
 49757ce7ce7ec564965c96f7d31840cddc114376efc3c76cf8518eb45c118d2a  rust/crates/xp-ffi/src/app/wifi/paint.rs
-867415cccd06679b89ac88631ff52fe2559538a39ac38a6c5721f1826b4a8b6c  rust/crates/xp-ui/src/network/wifi_owner/mod.rs
+d6032342e47d16bc1e0d68c6cf90107bfd5e7e6ecfdb099719a62469b1646b15  rust/crates/xp-ui/src/network/wifi_owner/mod.rs
 68bfd66362e6d13fb0d517bf2a3cd5725b5380309d33e1c6b5e13546932de716  rust/crates/xp-ui/src/network/wifi_owner/view.rs
 764157d9a2c0d9fbbb4aaba82b05ebe43ee0c28a128eda077fad221481643ff4  rust/crates/xp-ffi/src/app/transfer/paint.rs
 1831c1b86039a15ea4be690bbd7d2c83775ad8523be6878b7f13ba52aba09669  rust/crates/xp-ui/src/network/web.rs

@@ -203,21 +203,23 @@ impl Visit {
     }
 
     unsafe fn init(out: *mut Self, name: &mut Text) {
-        (&raw mut (*out).path).write(core::mem::take(name));
-        (&raw mut (*out).siblings).write(Siblings::default());
-        (&raw mut (*out).model).write(Model {
-            image: ImageState {
-                selected: -1,
+        out.write(Self {
+            path: core::mem::take(name),
+            siblings: Siblings::default(),
+            model: Model {
+                image: ImageState {
+                    selected: -1,
+                    ..Default::default()
+                },
+                retry: ImageRetry {
+                    index: -1,
+                    ..Default::default()
+                },
                 ..Default::default()
             },
-            retry: ImageRetry {
-                index: -1,
-                ..Default::default()
-            },
-            ..Default::default()
+            displayed: -1,
+            hints: 0,
         });
-        (&raw mut (*out).displayed).write(-1);
-        (&raw mut (*out).hints).write(0);
     }
 
     #[cfg(test)]

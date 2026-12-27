@@ -12,10 +12,7 @@ mod transaction;
 mod host;
 
 use alloc::{alloc::alloc, boxed::Box, vec::Vec};
-use core::{
-    alloc::Layout,
-    ptr::{self, NonNull},
-};
+use core::{alloc::Layout, ptr::NonNull};
 use io::{File, Io};
 use record::{Index, Record, PER_BLOCK, TEXT_MAX};
 use transaction::Change;
@@ -86,15 +83,17 @@ impl<I: Io, const BLOCKS: usize> Store<I, BLOCKS> {
         // No fallible step after allocation; initialize the header directly in its allocation.
         unsafe {
             let p = pointer.as_ptr();
-            ptr::addr_of_mut!((*p).io).write(io);
-            ptr::addr_of_mut!((*p).index).write(Index::new());
-            ptr::addr_of_mut!((*p).count).write(0);
-            ptr::addr_of_mut!((*p).loaded).write(false);
-            ptr::addr_of_mut!((*p).dirty).write(false);
-            ptr::addr_of_mut!((*p).book).write(Vec::new());
-            ptr::addr_of_mut!((*p).title).write(Vec::new());
-            ptr::addr_of_mut!((*p).author).write(Vec::new());
-            ptr::addr_of_mut!((*p).path).write(Vec::new());
+            p.write(Self {
+                io,
+                index: Index::new(),
+                count: 0,
+                loaded: false,
+                dirty: false,
+                book: Vec::new(),
+                title: Vec::new(),
+                author: Vec::new(),
+                path: Vec::new(),
+            });
             Some(Box::from_raw(p))
         }
     }

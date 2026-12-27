@@ -13,7 +13,11 @@ MARK = "#[optimize(speed)]"
 
 
 # Preserve the selected call boundaries for the X3 stack and image profiles.
+RESIDENT_INDEX = (CRATES / "xp-core/src/sdfont/pool.rs", "pub(super) unsafe fn index(&self, cp: u32) -> Option<u32> {")
+INPUT_SOURCES = (CRATES / "xp-ffi/src/app/epub/input_ports.rs", "fn input_sources(&self) -> &'static Services {")
 INLINE = {
+    RESIDENT_INDEX: "never",
+    INPUT_SOURCES: "always",
     (CRATES / "xp-core/src/font/mod.rs", 'pub fn solid_metrics(cp: u32, ascender: i32, em_advance: Option<u16>) -> Glyph {'): "never",
     (CRATES / "xp-core/src/image/span.rs", 'fn portrait<const REVERSE: bool>('): "always",
     (CRATES / "xp-core/src/inflate/miniz/src/inflate/core.rs", 'fn decompress_fast<T: HuffmanStorage, O: Output>('): "never",
@@ -42,6 +46,8 @@ def selections():
                 or row["decoder"] == "yes"
             ):
                 selected[CRATES / row["path"]][row["declaration"]] += 1
+    # The profiled input getter was split into an inlined hit and a cold initializer.
+    del selected[INPUT_SOURCES[0]][INPUT_SOURCES[1]]
     # Width and two-axis measurements now have separate wrappers for the same hot loop.
     selected[CRATES / "xp-core/src/textm/mod.rs"]["fn dimensions_stream("] = 1
     # Keep these stack frames within the linked X3 route limits.
@@ -74,7 +80,11 @@ def generate(path, source, expected):
             lines.append(f"{indent}#[inline({inlines.pop(declaration)})]\n")
         if declaration in expected:
             found[declaration] += 1
-            lines.append(f"{indent}{MARK}\n")
+            # Keep the measured order of attributes on the shared SD font lookup.
+            if (path, declaration) == RESIDENT_INDEX:
+                lines.insert(-1, f"{indent}{MARK}\n")
+            else:
+                lines.append(f"{indent}{MARK}\n")
         lines.append(line)
     if inlines:
         sys.exit(f"{path}: update INLINE for changed declarations: {list(inlines)}")

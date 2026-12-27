@@ -42,11 +42,15 @@ struct XpAppPoint {
 struct XpUiRect {
   int16_t x, y, w, h;
 };
-enum Color : uint8_t { White = 1, LightGray = 5, Black = 16 };
+enum Color : uint8_t { Clear = 0, DarkGray = 3, White = 1, LightGray = 5, Black = 16 };
 struct Output {
-  void maskRoundedRectOutsideCorners(int, int, int, int, int radius, Color color) {
-    printf("mask %d %d ", radius, color);
+  void drawPixel(int x, int y, bool ink) const { printf("%d %d %d ", x, y, ink); }
+  template <Color color>
+  void drawPixelDither(int x, int y) const {
+    assert(color == Color::LightGray);
+    drawPixel(x, y, ((x | y) & 1) == 0);
   }
+  // MASK
   void fillPolygon(const int* xs, const int* ys, int n, bool ink) {
     for (int i = 0; i < n; ++i) printf("%d %d ", xs[i], ys[i]);
     printf("%d\n", ink);
@@ -54,6 +58,8 @@ struct Output {
 };
 static Output output;
 static Output* target = &output;
+extern "C" void pixel(int x, int y, bool ink) { output.drawPixel(x, y, ink); }
+extern "C" void polygon(const int* xs, const int* ys, bool ink) { output.fillPolygon(xs, ys, 5, ink); }
 
 static Output& renderer = output;
 HalFile current;

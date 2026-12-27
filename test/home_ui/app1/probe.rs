@@ -25,6 +25,44 @@ pub mod scene {
         pub h: i16,
     }
 }
+// DrawGeometry checks the full buffered painter. Here the pixel sink keeps
+// the order of the corner samples even outside the viewport.
+mod glyph {
+    pub struct GlyphTarget {
+        pub plane: u8,
+        pub buffer: *mut u8,
+        pub buffer_len: u32,
+    }
+    pub struct Surface;
+    impl Surface {
+        pub fn from_validated(_: &GlyphTarget, _: &mut [u8]) -> Self {
+            Surface
+        }
+        pub fn pixel(&mut self, x: i32, y: i32, ink: bool) {
+            // SAFETY: the recording sink receives values only.
+            unsafe { super::pixel(x, y, ink) }
+        }
+        pub fn fill(&mut self, _: i32, _: i32, _: i32, _: i32, _: bool) {
+            unreachable!()
+        }
+    }
+}
+mod icons {
+    pub enum Mode {
+        Cover,
+    }
+    pub fn mask(
+        _: &mut crate::glyph::GlyphTarget,
+        _: *const u8,
+        _: i32,
+        _: crate::scene::Rect,
+        _: bool,
+        _: Mode,
+        _: *mut u8,
+    ) {
+        unreachable!()
+    }
+}
 include!("fixture.rs");
 use app::home_platform;
 
@@ -49,11 +87,23 @@ fn probe(rect: scene::Rect, paint: u8) {
         // SAFETY: the fixture allocated this book and takes ownership back once.
         unsafe { release_book(book.as_ptr()) };
     }
-    home_platform::mask(services, rect);
-    home_platform::draw_ribbon(services, rect, paint);
+    let mut pixel_buffer = [0];
+    let target = glyph::GlyphTarget {
+        plane: 0,
+        buffer: pixel_buffer.as_mut_ptr(),
+        buffer_len: 1,
+    };
+    let (xs, ys, ink) = home_platform::operations::ribbon(rect.x, rect.y, rect.w, rect.h, paint);
+    // SAFETY: the sink has its own writable byte and reads the five points synchronously.
+    unsafe {
+        home_platform::artwork(&target, rect, home_platform::Art::Mask);
+        polygon(xs.as_ptr(), ys.as_ptr(), ink);
+    }
 }
 
 extern "C" {
+    fn pixel(x: i32, y: i32, ink: bool);
+    fn polygon(xs: *const i32, ys: *const i32, ink: bool);
     fn release_book(book: *mut core::ffi::c_void);
     fn next(rect: &mut scene::Rect, paint: &mut u8) -> bool;
     fn report(size: u64, ok: bool);

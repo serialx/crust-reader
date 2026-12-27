@@ -837,6 +837,18 @@ impl<P: physical::Physical, C: Context> Renderer for BandTurn<'_, '_, P, C> {
 pub(in crate::app::epub) struct Mono([Option<Allocation>; 7]);
 
 impl Mono {
+    #[inline(never)]
+    fn raster(
+        mut bitmap: alloc::boxed::Box<Self>,
+        mut paint: impl FnMut(u16, u16) -> Option<Allocation>,
+    ) -> Option<alloc::boxed::Box<Self>> {
+        for (i, slot) in bitmap.0.iter_mut().enumerate() {
+            let first = i * ROWS;
+            *slot = Some(paint(first as u16, ROWS.min(528 - first) as u16)?);
+        }
+        Some(bitmap)
+    }
+
     pub(in crate::app::epub) fn band(&self, first: i32, count: i32) -> *const u8 {
         let y = first as usize;
         let offset = y % ROWS;
@@ -969,19 +981,15 @@ impl FrozenPage {
         }
         // The sealed plan still borrows the glyphs. Drop it before the lease on all exits.
         let page = Self::seal(receipt, sample, &mut body, images, &mut status)?;
-        let mut bitmap = crate::app::stable_owner::allocate(|out: *mut Mono| {
+        let bitmap = crate::app::stable_owner::allocate(|out: *mut Mono| {
             out.write(Mono([const { None }; 7]));
         })?;
-        for (i, slot) in bitmap.0.iter_mut().enumerate() {
-            let first = i * ROWS;
-            let count = ROWS.min(528 - first);
-            let block = Allocation::allocate(resources, abi::MEMORY_DEFAULT, count * 99)?;
-            if !page.paint(block.as_ptr(), first as u16, count as u16) {
-                return None;
-            }
-            *slot = Some(block);
-        }
-        Some(Captured::Mono(bitmap))
+        Mono::raster(bitmap, |first, count| {
+            let block =
+                Allocation::allocate(resources, abi::MEMORY_DEFAULT, usize::from(count) * 99)?;
+            page.paint(block.as_ptr(), first, count).then_some(block)
+        })
+        .map(Captured::Mono)
     }
 
     #[inline(never)]

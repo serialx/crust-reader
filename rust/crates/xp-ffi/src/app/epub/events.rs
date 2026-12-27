@@ -1,97 +1,29 @@
-//! Reader payload formatting; JSON and file resources stay native and synchronous.
+//! Reader payload formatting; borrow the subscriber table for one synchronous write.
 use super::{abi::XpEpubSessionEvent, app_abi::Text as XpAppText};
-use crate::plugin::{self, Emit, Event, Ops, Sequence, Subscriber, Var};
-use core::{
-    ffi::{c_char, c_void},
-    marker::PhantomPinned,
-    mem::MaybeUninit,
-    pin::pin,
-};
+#[cfg(target_os = "none")]
+use crate::plugin;
+use crate::plugin::{Event, Var};
+use core::ffi::c_char;
+#[cfg(not(target_os = "none"))]
+#[path = "../../../../../../test/plugin_policy/edges/ports.rs"]
+mod host;
+#[cfg(not(target_os = "none"))]
+pub(crate) use host::{emit, Ports};
+#[cfg(all(not(target_os = "none"), not(feature = "app-test")))]
+pub(crate) use host::{Append, Codec};
 
-// Match xp_plugin.h; the native constructors assert their size/alignment fits.
-#[repr(C, align(8))]
-pub struct Storage<const WORDS: usize> {
-    bytes: [MaybeUninit<usize>; WORDS],
-    pinned: PhantomPinned,
-}
-const _: () = {
-    assert!(core::mem::size_of::<Storage<24>>() == 24 * core::mem::size_of::<usize>());
-    assert!(core::mem::size_of::<Storage<12>>() == 12 * core::mem::size_of::<usize>());
-    assert!(core::mem::align_of::<Storage<24>>() == 8);
-    assert!(core::mem::align_of::<Storage<12>>() == 8);
-};
-impl<const WORDS: usize> Storage<WORDS> {
-    fn new() -> Self {
-        Self {
-            bytes: [MaybeUninit::uninit(); WORDS],
-            pinned: PhantomPinned,
-        }
-    }
-}
-pub type Codec = unsafe extern "C" fn(*mut Storage<24>, *mut Emit) -> *mut Sequence;
-pub type Append = unsafe extern "C" fn(*mut Storage<12>, *mut c_void, *const Subscriber, *mut Ops);
-#[repr(C)]
-pub(in crate::app) struct Ports {
-    pub subscribers: unsafe extern "C" fn() -> *const Subscriber,
-    pub codec: Codec,
-    pub append: Append,
-}
-struct Bridge {
-    native: Emit,
-    append: Append,
-}
+#[cfg(target_os = "none")]
+pub(in crate::app) type Ports = *const [plugin::Subscriber; 8];
 
-// The codec context stays native; only append crosses into the Rust file owner.
-macro_rules! forward {
-    ($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty) => {
-        unsafe extern "C" fn $name(ctx: *mut c_void, $($arg: $ty),*) -> $ret {
-            let b = &*ctx.cast::<Bridge>();
-            (b.native.$name)(b.native.ctx, $($arg),*)
-        }
-    };
-}
-forward!(random() -> u32);
-forward!(time() -> i64);
-forward!(bytes(part: plugin::Span) -> bool);
-forward!(oversize(size: usize) -> ());
-unsafe extern "C" fn append(ctx: *mut c_void, subscriber: *const Subscriber, size: usize) {
-    let b = &*ctx.cast::<Bridge>();
-    let mut storage = pin!(Storage::<12>::new());
-    // Construct only after pinning; destroy before the backing storage leaves scope.
-    let storage = storage.as_mut().get_unchecked_mut() as *mut _;
-    let mut ops = MaybeUninit::uninit();
-    (b.append)(storage, b.native.ctx, subscriber, ops.as_mut_ptr());
-    plugin::xp_plugin_append(ops.as_ptr(), size);
-    (b.append)(storage, b.native.ctx, subscriber, core::ptr::null_mut());
-}
-
+#[cfg(target_os = "none")]
 #[inline(never)]
-pub(in crate::app) unsafe fn emit(ports: &Ports, event: Event, vars: &[Var]) {
+pub(in crate::app) unsafe fn emit(table: &Ports, event: Event, vars: &[Var]) {
     let event = event as u32;
-    let table = (ports.subscribers)().cast();
-    if !plugin::xp_plugin_any(table, event) {
-        return;
+    // SAFETY: the loop task owns the table for this synchronous emission.
+    let table = &**table;
+    if plugin::xp_plugin_any(table, event) {
+        plugin::outbox::with_line(|line| plugin::emit(table, None, event, vars, line));
     }
-    let mut storage = pin!(Storage::<24>::new());
-    let storage = storage.as_mut().get_unchecked_mut() as *mut _;
-    let mut native = MaybeUninit::<Emit>::uninit();
-    let sequence = (ports.codec)(storage, native.as_mut_ptr());
-    // Native deliberately leaves append null. Fill it before forming a Rust Emit.
-    core::ptr::addr_of_mut!((*native.as_mut_ptr()).append).write(append);
-    let mut bridge = Bridge {
-        native: native.assume_init(),
-        append: ports.append,
-    };
-    let ops = Emit {
-        ctx: (&mut bridge as *mut Bridge).cast(),
-        random,
-        time,
-        bytes,
-        append,
-        oversize,
-    };
-    plugin::xp_plugin_emit(table, sequence, event, vars.as_ptr(), vars.len(), &ops);
-    (ports.codec)(storage, core::ptr::null_mut());
 }
 
 unsafe fn terminated(text: XpAppText) -> *const c_char {

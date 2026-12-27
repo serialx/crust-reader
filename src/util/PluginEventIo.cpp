@@ -22,8 +22,6 @@ namespace {
 
 XpPluginSpan span(const std::string& s) { return {reinterpret_cast<const uint8_t*>(s.data()), s.size()}; }
 XpPluginSpan span(const char* s) { return {reinterpret_cast<const uint8_t*>(s), s ? strlen(s) : 0}; }
-constexpr const char* OUTBOX_NAME = "/events.jsonl";
-
 // Static subscription table: one slot per installed plugin that declares an
 // "events" section. Rebuilt on the loop task; sized for a full
 // plugin list screen, not a marketplace.
@@ -31,136 +29,80 @@ constexpr size_t MAX_EVENT_PLUGINS = XP_PLUGIN_MAX_EVENT_PLUGINS;
 using Subscriber = XpPluginSubscriber;
 static_assert(static_cast<size_t>(pluginevents::Event::COUNT) == XP_PLUGIN_EVENT_COUNT);
 Subscriber subscribers[MAX_EVENT_PLUGINS]{};
-std::string outboxPath(const Subscriber& sub) { return std::string(sub.dir) + OUTBOX_NAME; }
-
 }  // namespace
 
+#ifdef ARDUINO
 namespace {
-using MetadataDocument = std::string;
-static_assert(sizeof(MetadataDocument) <= sizeof(XpPluginMetadataStorage));
-static_assert(alignof(MetadataDocument) <= alignof(XpPluginMetadataStorage));
-
-bool readMetadataDocument(const char* path, std::string& raw) {
-  constexpr size_t MAX_BYTES = 2048;
+struct Outbox {
+  std::string path;
   HalFile file;
-  if (!Storage.openFileForRead("PHTP", path, file) || file.isDirectory()) return false;
-  const size_t size = file.fileSize();
-  if (size == 0 || size > MAX_BYTES) return false;
-  if (heap_caps_get_largest_free_block(MALLOC_CAP_8BIT) < size + 512) {
-    LOG_ERR("PHTP", "readFileToString OOM: %u bytes for %s", static_cast<unsigned>(size), path);
-    return false;
-  }
-  raw.resize(size);
-  if (file.read(raw.data(), size) != static_cast<int32_t>(size)) return false;
-  file.close();
-  return true;
-}
+};
+struct Document {
+  std::string text;
+  HalFile file;
+};
+static_assert(sizeof(Document) <= sizeof(XpPluginMetadataStorage) && alignof(Document) <= 8);
+static_assert(sizeof(String) <= sizeof(XpPluginEventStorage) && alignof(String) <= 8);
+static_assert(sizeof(Outbox) <= sizeof(XpPluginAppendStorage) && alignof(Outbox) <= 8);
 }  // namespace
 
-extern "C" bool xp_native_plugin_metadata(XpPluginMetadataStorage* storage, const char* path, XpPluginBuffer* bytes) {
-  if (!path) {
-    reinterpret_cast<MetadataDocument*>(storage)->~MetadataDocument();
-    return false;
-  }
-  auto& value = *new (storage) MetadataDocument;
-  if (!readMetadataDocument(path, value)) {
-    value.~MetadataDocument();
-    return false;
-  }
-  *bytes = {reinterpret_cast<uint8_t*>(value.data()), value.size()};
-  return true;
+extern "C" {
+uint32_t xp_event_nonce() {
+  static const uint32_t nonce = esp_random();
+  return nonce;
 }
+int64_t xp_event_clock() { return time(nullptr); }
+void xp_event_line_init(void* slot) { new (slot) String; }
+void xp_event_line_drop(String* line) { std::destroy_at(line); }
+bool xp_event_concat(String* line, XpPluginSpan part) {
+  return line->concat(reinterpret_cast<const char*>(part.data), part.len) != 0;
+}
+void xp_outbox_init(void* slot, const XpPluginSubscriber* sub) {
+  new (slot) Outbox{std::string(sub->dir) + "/events.jsonl", {}};
+}
+void xp_outbox_drop(Outbox* box) { std::destroy_at(box); }
+bool xp_outbox_open(Outbox* box) {
+  box->file = Storage.open(box->path.c_str(), O_WRONLY | O_CREAT | O_APPEND);
+  return box->file && box->file.isOpen();
+}
+void xp_outbox_close(Outbox* box) { box->file.close(); }
+void xp_outbox_remove(Outbox* box) { Storage.remove(box->path.c_str()); }
+uint64_t xp_outbox_size(Outbox* box) { return box->file.fileSize64(); }
+size_t xp_outbox_write(Outbox* box, const String* line) {
+  return box->file.write(reinterpret_cast<const uint8_t*>(line->c_str()), line->length());
+}
+void xp_outbox_rollback(Outbox* box, uint64_t before) { box->file.truncate(before); }
+void xp_outbox_flush(Outbox* box) { box->file.flush(); }
 
+size_t xp_native_plugin_metadata(void* slot, const char* tag, const char* path) {
+  auto& file = (new (slot) Document)->file;
+  if (!Storage.openFileForRead(tag, path, file) || file.isDirectory()) return 0;
+  return file.fileSize();
+}
+XpPluginBuffer xp_plugin_doc_read(Document* doc, size_t size) {
+  doc->text.resize(size);
+  auto* data = doc->text.data();
+  return {reinterpret_cast<uint8_t*>(data), static_cast<size_t>(doc->file.read(data, size))};
+}
+void xp_plugin_doc_close(Document* doc) {
+  if (doc->file.isOpen()) doc->file.close();
+}
+void* xp_plugin_doc_text(Document* doc) { return &doc->text; }
+void xp_plugin_doc_drop(Document* doc) { std::destroy_at(doc); }
+}
+#endif
 namespace pluginevents {
 
+#ifndef ARDUINO
 const XpPluginSubscriber* subscriptionView() { return subscribers; }
+#endif
 
 bool anySubscriber(Event e) { return xp_plugin_any(subscribers, static_cast<uint32_t>(e)); }
 uint8_t subscriptionMask(const char* plugin) { return xp_plugin_mask(subscribers, span(plugin)); }
 bool wantsConnectAny() { return xp_event_wants_connect(); }
 
-namespace {
-struct Context {
-  String line;
-};
-struct AppendContext {
-  const Subscriber& sub;
-  const std::string path;
-  const String& line;
-  HalFile file;
-};
-static_assert(sizeof(Context) <= sizeof(XpPluginEventStorage));
-static_assert(alignof(Context) <= alignof(XpPluginEventStorage));
-static_assert(sizeof(AppendContext) <= sizeof(XpPluginAppendStorage));
-static_assert(alignof(AppendContext) <= alignof(XpPluginAppendStorage));
-static const XpPluginEmitOps emitCallbacks{
-    nullptr,
-    [](void*) {
-      static const uint32_t nonce = esp_random();
-      return nonce;
-    },
-    [](void*) { return static_cast<int64_t>(time(nullptr)); },
-    [](void* p, XpPluginSpan bytes) {
-      return static_cast<Context*>(p)->line.concat(reinterpret_cast<const char*>(bytes.data), bytes.len) != 0;
-    },
-    nullptr,
-    [](void*, size_t size) { LOG_ERR("PEVT", "event line too large (%u); dropped", static_cast<unsigned>(size)); }};
-}  // namespace
-
-void eventAppend(XpPluginAppendStorage* storage, void* event, const Subscriber* sub, XpPluginOps* ops) {
-  if (!ops) {
-    reinterpret_cast<AppendContext*>(storage)->~AppendContext();
-    return;
-  }
-  ops->ctx = new (storage) AppendContext{*sub, outboxPath(*sub), static_cast<Context*>(event)->line, {}};
-  ops->call = [](void* p, uint32_t operation, uint64_t argument) -> uint64_t {
-    auto& c = *static_cast<AppendContext*>(p);
-    switch (static_cast<XpPluginAppendOp>(operation)) {
-      case XP_PLUGIN_FILE_OPEN:
-        c.file = Storage.open(c.path.c_str(), O_WRONLY | O_CREAT | O_APPEND);
-        return c.file && c.file.isOpen();
-      case XP_PLUGIN_FILE_CLOSE:
-        c.file.close();
-        break;
-      case XP_PLUGIN_FILE_REMOVE:
-        Storage.remove(c.path.c_str());
-        break;
-      case XP_PLUGIN_FILE_SIZE:
-        return c.file.fileSize64();
-      case XP_PLUGIN_FILE_WRITE:
-        return c.file.write(reinterpret_cast<const uint8_t*>(c.line.c_str()), c.line.length());
-      case XP_PLUGIN_FILE_TRUNCATE:
-        c.file.truncate(argument);
-        break;
-      case XP_PLUGIN_FILE_FLUSH:
-        c.file.flush();
-        break;
-      case XP_PLUGIN_FILE_OPEN_ERROR:
-        LOG_ERR("PEVT", "%s: outbox open failed", c.sub.name);
-        break;
-      case XP_PLUGIN_FILE_CAP:
-        LOG_DBG("PEVT", "%s: outbox over cap, dropped", c.sub.name);
-        break;
-      case XP_PLUGIN_FILE_SHORT:
-        LOG_ERR("PEVT", "%s: short outbox append; event dropped", c.sub.name);
-        break;
-    }
-    return 0;
-  };
-}
-
-XpPluginSequence* eventCodec(XpPluginEventStorage* storage, XpPluginEmitOps* ops) {
-  if (!ops) {
-    reinterpret_cast<Context*>(storage)->~Context();
-    return nullptr;
-  }
-  // A null sequence selects the shared Rust counter for reader and catalog events.
-  auto& context = *new (storage) Context;
-  *ops = emitCallbacks;
-  ops->ctx = &context;
-  return nullptr;
-}
-
+#ifndef ARDUINO
+#include "../../test/plugin_policy/edges/event.inc"
 void emit(const Event e, const Var* vars, const size_t varCount) {
   if (!anySubscriber(e)) return;
   XpPluginEventStorage storage;
@@ -181,6 +123,7 @@ void emit(const Event e, const Var* vars, const size_t varCount) {
   eventCodec(&storage, nullptr);
 }
 
+#endif
 void drain(const GfxRenderer* display, size_t lines, DrainLimits limits) {
   xp_event_drain(display != nullptr, lines, limits.maxAttempts, limits.maxElapsedMs);
 }

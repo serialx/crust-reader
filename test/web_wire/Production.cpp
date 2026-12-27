@@ -132,7 +132,7 @@ uint32_t xp_web_address(bool ap) {
   assert(std::sscanf(ip.address, "%hhu.%hhu.%hhu.%hhu", bytes, bytes + 1, bytes + 2, bytes + 3) == 4);
   return address;
 }
-bool xp_web_family_remove(const char*, bool*) { std::abort(); }
+bool xp_web_forget_family(const char*) { std::abort(); }
 void* xp_web_plugins_new() { return new std::string; }
 void xp_web_plugins_delete(void* p) { delete static_cast<std::string*>(p); }
 void xp_web_scan_begin(void*, const char* const*, XpPluginLocationOps* ops) {

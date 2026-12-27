@@ -35,7 +35,7 @@ unsafe extern "C" {
     ) -> *const crate::font_registry::Owner;
     fn xp_web_family_valid(family: *const c_char) -> bool;
     fn xp_web_family_create(root: *const c_char, family: *const c_char) -> bool;
-    fn xp_web_family_remove(family: *const c_char, save: *mut bool) -> bool;
+    fn xp_web_forget_family(family: *const c_char) -> bool;
     #[cfg(not(target_os = "none"))]
     fn xp_web_font_log(ctx: *mut c_void, event: u32, a: Span, b: Span, bytes: usize, valid: bool);
     #[cfg(not(target_os = "none"))]
@@ -112,16 +112,37 @@ unsafe extern "C" fn install(
         1 => crate::font_policy::accepts(r.filename, xp_core::sdfont::install::bitmap),
         2 => crate::font_policy::accepts(r.filename, xp_core::sdfont::install::vector),
         3 => xp_web_family_create(r.root, r.family),
-        5 => {
-            let mut save = false;
-            let ok = xp_web_family_remove(r.family, &mut save);
-            if save {
-                crate::settings::save::save();
-            }
-            ok
-        }
+        5 => xp_web_family_valid(r.family) && remove_family(core::ffi::CStr::from_ptr(r.family)),
         _ => false,
     }
+}
+fn remove_family(family: &core::ffi::CStr) -> bool {
+    let mut found = false;
+    for root in [b"/.fonts/".as_slice(), b"/fonts/"] {
+        // Match the two snprintf calls, including truncation and the final NUL.
+        let mut dir = [0; 160];
+        for (out, &byte) in dir[..159]
+            .iter_mut()
+            .zip(root.iter().chain(family.to_bytes()))
+        {
+            *out = byte;
+        }
+        let path = core::ffi::CStr::from_bytes_until_nul(&dir).unwrap_or(c"");
+        if !crate::hal::sd::exists(path) {
+            continue;
+        }
+        if !crate::hal::sd::clear_directory(path) {
+            #[cfg(target_os = "none")]
+            crate::net_log::remove_family(path);
+            return false;
+        }
+        found = true;
+    }
+    // SAFETY: family is still live and the settings leaf only compares it synchronously.
+    if found && unsafe { xp_web_forget_family(family.as_ptr()) } {
+        crate::settings::save::save();
+    }
+    true
 }
 pub(super) unsafe fn font_owner(p: *mut c_void) -> *const crate::font_registry::Owner {
     xp_web_font_registry(p, &mut false)

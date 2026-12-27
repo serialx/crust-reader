@@ -34,7 +34,7 @@ bool xp_web_sha256(XpWebText input, uint8_t* out);
 const XpLoadedFonts* xp_web_font_registry(void*, bool* vectors);
 bool xp_web_family_valid(const char* family);
 bool xp_web_family_create(const char* root, const char* family);
-bool xp_web_family_remove(const char* family, bool* save);
+bool xp_web_forget_family(const char* family);
 #ifndef ARDUINO
 void* xp_web_plugins_new();
 void xp_web_plugins_delete(void* p);

@@ -11,14 +11,16 @@ use super::device::{self, Device};
 use super::picker::Removal;
 use super::view::Label as Cell;
 use super::*;
-use crate::app::catalog::plugin_physical::{ReadmeStorage, PHYSICAL};
+#[cfg(not(target_os = "none"))]
+use crate::app::catalog::plugin_physical::fixture::with_readme;
 use crate::app::catalog::shell::{
     handle, Download, Footer, Label, Returned, Row, Rows, Screen, Shell,
 };
 use crate::app::{abi, app, dialog, ActivityResult, App, Owner};
+#[cfg(target_os = "none")]
+use crate::plugin::document::with_readme;
 use core::{
     ffi::{c_char, CStr},
-    mem::MaybeUninit,
     ptr,
 };
 use xp_core::i18n::ids::*;
@@ -811,27 +813,17 @@ impl Catalog {
             shell.fail(STR_MEMORY_ERROR, b"");
             return;
         };
-        if path[..path.len() - 1].contains(&0) {
+        let Ok(path) = CStr::from_bytes_with_nul(&path) else {
             return;
-        }
-        let mut storage = MaybeUninit::<ReadmeStorage>::uninit();
-        unsafe {
-            // Storage.readFileToString("PCAT", path, MAX_README_BYTES).
-            let services = (PHYSICAL.readme)(
-                storage.as_mut_ptr(),
-                path.as_ptr().cast(),
-                transport_span(&entry.title),
-            );
-            let read =
-                crate::hal::storage::xp_hal_read_string(services, super::super::README_LIMIT);
-            let transfer = (PHYSICAL.readme_done)(storage.as_mut_ptr(), read);
-            if !transfer.is_null() {
-                if crate::app::definition::xp_app_definition_open_native(transfer.cast()) == 0 {
-                    shell.fail(STR_MEMORY_ERROR, b"");
-                }
+        };
+        with_readme(path, &entry.title, super::super::README_LIMIT, |transfer| {
+            // SAFETY: the native bridge lends the title and moves the document exactly once.
+            if unsafe { crate::app::definition::xp_app_definition_open_native(transfer.cast()) }
+                == 0
+            {
+                shell.fail(STR_MEMORY_ERROR, b"");
             }
-            (PHYSICAL.release_readme)(storage.as_mut_ptr());
-        }
+        });
     }
 
     /// PluginHubInstallActivity(showConfirmation = false).
@@ -1092,10 +1084,6 @@ fn metadata(app: &App, version: &[u8], status: &[u8], available: bool) -> Option
         add(&[status])?;
     }
     Some(out)
-}
-
-fn transport_span(bytes: &[u8]) -> crate::plugin::Span {
-    crate::plugin::drain::catalog::device::span(bytes)
 }
 
 #[no_mangle]

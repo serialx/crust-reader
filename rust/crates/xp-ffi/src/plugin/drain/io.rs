@@ -4,7 +4,8 @@ use crate::app::abi::Text;
 
 unsafe extern "C" {
     safe fn xp_event_now() -> u32;
-    pub(in crate::plugin) fn xp_event_table() -> *const [Subscriber; MAX_EVENT_PLUGINS];
+    // SAFETY: returning the static address neither reads nor borrows the table.
+    pub(in crate::plugin) safe fn xp_event_table() -> *const [Subscriber; MAX_EVENT_PLUGINS];
     fn xp_event_file(storage: Context, path: *const c_char, limit: usize) -> Span;
     fn xp_event_write(path: *const c_char, data: Span) -> bool;
     fn xp_event_exists(path: *const c_char) -> bool;

@@ -953,3 +953,52 @@ pub(crate) fn subscription(
         Added => line!(DBG, tag, "%s subscribes mask=0x%02x", name, u32::from(mask)),
     }
 }
+
+pub(crate) fn document_oom(tag: &core::ffi::CStr, size: usize, path: &core::ffi::CStr) {
+    line!(
+        ERR,
+        tag,
+        "readFileToString OOM: %u bytes for %s",
+        size as u32,
+        path.as_ptr()
+    )
+}
+pub(crate) fn unreadable(cap: usize, path: &core::ffi::CStr) {
+    line!(
+        ERR,
+        c"PCAT",
+        "README unreadable, empty, or over %u bytes: %s",
+        cap as u32,
+        path.as_ptr()
+    )
+}
+pub(crate) fn oversize(size: usize) {
+    line!(
+        ERR,
+        c"PEVT",
+        "event line too large (%u); dropped",
+        size as u32
+    )
+}
+pub(crate) fn open_error(name: &core::ffi::CStr) {
+    line!(ERR, c"PEVT", "%s: outbox open failed", name.as_ptr())
+}
+pub(crate) fn short_write(name: &core::ffi::CStr) {
+    line!(
+        ERR,
+        c"PEVT",
+        "%s: short outbox append; event dropped",
+        name.as_ptr()
+    )
+}
+pub(crate) fn over_cap(name: &core::ffi::CStr) {
+    line!(DBG, c"PEVT", "%s: outbox over cap, dropped", name.as_ptr())
+}
+pub(crate) fn remove_family(path: &core::ffi::CStr) {
+    line!(
+        ERR,
+        c"FONT",
+        "Failed to remove family dir: %s",
+        path.as_ptr()
+    )
+}

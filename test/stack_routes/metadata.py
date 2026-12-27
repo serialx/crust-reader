@@ -95,7 +95,8 @@ for side in ("candidate",):
     slot = addresses[runtime_address]
     assert slot == sleep, slot
     # The bookless branch goes directly to emit. Charge the longer reader path.
-    path = [events, progress, emit, "xp_plugin_emit"]
+    encoder = "xp_ffi::plugin::emit" if side == "candidate" else "xp_plugin_emit"
+    path = [events, progress, emit, encoder]
 
     def direct(parent, child):
         witnesses = [c for c in calls[parent] if c["name"] == child]
@@ -150,10 +151,10 @@ for side in ("candidate",):
     )
     if side == "candidate":
         mask = find(r"xp_ffi::plugin::metadata_mask(?:\.part\.\d+)?")
-        direct("xp_plugin_emit", mask)
+        direct(encoder, mask)
         reader = "xp_native_plugin_metadata"
         direct(mask, reader)
-        edges += [witness("xp_plugin_emit", mask), witness(mask, reader)]
+        edges += [witness(encoder, mask), witness(mask, reader)]
         for leaf in calls[reader]:
             if leaf["name"] == "indirect" or leaf["name"] not in frames:
                 continue

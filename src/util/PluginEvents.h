@@ -77,6 +77,7 @@ void refreshSubscriptions(const std::vector<PluginLocations::Entry>& entries);
 #endif
 // True when at least one plugin subscribes to `e` (a few string compares).
 bool anySubscriber(Event e);
+#ifndef ARDUINO
 // App-task query only: borrow through return, never across refreshSubscriptions().
 const XpPluginSubscriber* subscriptionView();
 
@@ -85,6 +86,7 @@ const XpPluginSubscriber* subscriptionView();
 XpPluginSequence* eventCodec(XpPluginEventStorage* storage, XpPluginEmitOps* ops);
 void eventAppend(XpPluginAppendStorage* storage, void* event, const XpPluginSubscriber* sub, XpPluginOps* ops);
 
+#endif
 // Bit per Event the named plugin subscribes to (0 = none), for disclosing
 // what leaves the device. Reflects the last refreshSubscriptions().
 uint8_t subscriptionMask(const char* plugin);

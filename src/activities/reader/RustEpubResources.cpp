@@ -1171,7 +1171,9 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
 #ifdef XP_APP_TEST
       .has_exit_subscriber = []() -> uint8_t { return pluginevents::anySubscriber(pluginevents::Event::ReaderExit); },
 #endif
+#ifndef ARDUINO
       .subscribers = pluginevents::subscriptionView,
+#endif
 #ifdef XP_APP_TEST
       .document_id = [](XpAppText path, XpAppTextSink sink, void* context) -> uint8_t {
         const auto document = KOReaderDocumentId::calculate(owned(path));
@@ -1184,7 +1186,7 @@ const XpEpubLeaves& rustEpubResources(GfxRenderer& renderer, MappedInputManager&
           },
       .emit_exit = emitExit,
       .emit_session = emitSession,
-#else
+#elif !defined(ARDUINO)
       .event_codec = pluginevents::eventCodec,
       .event_append = pluginevents::eventAppend,
 #endif

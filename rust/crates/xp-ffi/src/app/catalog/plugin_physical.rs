@@ -1,16 +1,10 @@
 #![allow(unsafe_code)]
 //! XP_PLUGIN_PHYSICAL (include/xp_plugin_physical.h): named native storage
 //! and radio leaves for the plugin owners. No Rust targets.
-use crate::{
-    app::epub::events::{Append, Codec},
-    hal::storage::ReadServices,
-    plugin::{Span, Subscriber},
-};
 use core::ffi::{c_char, c_void};
-
-/// XpPluginReadmeStorage.
-#[repr(C, align(8))]
-pub(in crate::app) struct ReadmeStorage(pub [usize; 40]);
+#[cfg(not(target_os = "none"))]
+#[path = "../../../../../../test/plugin_policy/edges/binding.rs"]
+pub(in crate::app) mod fixture;
 #[repr(C)]
 pub(in crate::app) struct Physical {
     pub exists: unsafe extern "C" fn(*const c_char) -> bool,
@@ -31,15 +25,12 @@ pub(in crate::app) struct Physical {
     pub hub_hidden: unsafe extern "C" fn() -> bool,
     pub hub_prompt: unsafe extern "C" fn() -> *mut u8,
     pub md5: unsafe extern "C" fn(*const u8, usize, *mut c_char),
-    pub event_codec: Codec,
-    pub event_append: Append,
-    pub subscribers: unsafe extern "C" fn() -> *const Subscriber,
+    #[cfg(not(target_os = "none"))]
+    pub events: fixture::Events,
     pub session: unsafe extern "C" fn(bool) -> *mut c_void,
     pub close_session: unsafe extern "C" fn(*mut c_void),
-    pub readme:
-        unsafe extern "C" fn(*mut ReadmeStorage, *const c_char, Span) -> *const ReadServices,
-    pub readme_done: unsafe extern "C" fn(*mut ReadmeStorage, u32) -> *mut c_void,
-    pub release_readme: unsafe extern "C" fn(*mut ReadmeStorage),
+    #[cfg(not(target_os = "none"))]
+    pub readme: fixture::Readme,
     pub family: *const c_char,
     pub version: *const c_char,
     pub capabilities: *const c_char,
@@ -50,7 +41,8 @@ unsafe impl Sync for Physical {}
 
 unsafe extern "C" {
     #[link_name = "XP_PLUGIN_PHYSICAL"]
-    pub(in crate::app) static PHYSICAL: Physical;
+    // SAFETY: the immutable C++ table contains static pointers and function addresses.
+    pub(in crate::app) safe static PHYSICAL: Physical;
 }
 
 /// A NUL-terminated path built from parts on the stack. A path that does not

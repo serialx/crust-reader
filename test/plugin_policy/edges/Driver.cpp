@@ -30,7 +30,7 @@ struct Scenario {
   bool directory = false, shortIo = false, refuse = false;
   unsigned opens = 0, failOpen = 0, present = 3, failRemove = 0;
 } io;
-size_t heap_caps_get_largest_free_block(int) {
+extern "C" size_t heap_caps_get_largest_free_block(int) {
   record("heap %zu", io.largest);
   return io.largest;
 }
@@ -141,12 +141,21 @@ bool isValidFamilyName(const char* name) {
 #define time sample
 #include <observed.inc>
 #undef time
+#ifdef CANDIDATE
+#include "Candidate.inc"
+#endif
 
 void event(XpPluginSequence& seq, unsigned value, bool meta = false, size_t length = 0) {
   XpPluginSubscriber table[8] = {{"fixture", "/.plugins/fixture", 1}};
   if (meta) table[0].meta_key_hash[0] = 0x42f48402;
   std::string extra(length, 'z');
   const XpPluginVar vars[] = {{"book", "/book.xtc"}, {"data", extra.c_str()}};
+#ifdef CANDIDATE
+  if (xp_plugin_any(table, value)) {
+    EventRequest request{table, &seq, value, vars};
+    line(&request);
+  }
+#else
   XpPluginEventStorage event;
   XpPluginEmitOps ops;
   eventCodec(&event, &ops);
@@ -159,29 +168,41 @@ void event(XpPluginSequence& seq, unsigned value, bool meta = false, size_t leng
   };
   xp_plugin_emit(table, &seq, value, vars, 2, &ops);
   eventCodec(&event, nullptr);
+#endif
   record("sequence %u", seq.sequence);
 }
-void readme(bool reject) {
-  XpPluginReadmeStorage storage;
-  auto* services = static_cast<const XpHalReadServices*>(
-      physical.readme(&storage, "/p/README.md", {reinterpret_cast<const uint8_t*>("Demo"), 4}));
-  auto* value =
-      static_cast<XpDefinitionNativeTransfer*>(physical.readme_done(&storage, xp_hal_read_string(services, 16384)));
+extern "C" void popup(XpDefinitionNativeTransfer* value, bool reject) {
   if (value) {
     assert(value->kind == XpDefinitionNativeTransfer::TextKind::Move && !value->html);
     auto text = std::move(*value->text.move);
     record("popup %s %zu", value->title->c_str(), text.size());
     if (reject) record("memory error");
   }
+}
+void readme(bool reject) {
+#ifdef CANDIDATE
+  transfer("/p/README.md", {reinterpret_cast<const uint8_t*>("Demo"), 4}, reject);
+#else
+  XpPluginReadmeStorage storage;
+  auto* services = static_cast<const XpHalReadServices*>(
+      physical.readme(&storage, "/p/README.md", {reinterpret_cast<const uint8_t*>("Demo"), 4}));
+  auto* value =
+      static_cast<XpDefinitionNativeTransfer*>(physical.readme_done(&storage, xp_hal_read_string(services, 16384)));
+  popup(value, reject);
   physical.release_readme(&storage);
+#endif
   record("release");
 }
 void family(const char* name, const char* active, unsigned size = 15) {
   strcpy(SETTINGS.sdFontFamilyName, active);
   SETTINGS.fontPointSize = size;
+#ifdef CANDIDATE
+  bool ok = FontInstaller::isValidFamilyName(name) && remove_roots(name);
+#else
   bool save = true;
   bool ok = xp_web_family_remove(name, &save);
   if (save) record("save");
+#endif
   record("result %d %u %s %u", int(ok), io.present, SETTINGS.sdFontFamilyName, SETTINGS.fontPointSize);
 }
 int main() {

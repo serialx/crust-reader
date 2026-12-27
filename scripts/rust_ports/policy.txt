@@ -17,7 +17,6 @@ physical WiFi.clock_sync xp_hal_clock_sync # Clock HAL synchronization.
 physical XP_WIFI_PHYSICAL xp_hal_clock_sync # Same clock HAL slot reached through the directly imported Wi-Fi table.
 # SDK UI measurement/drawing continuations use runtime callbacks; audit them at R8b.
 # Battery HAL and nested clipping_physical callbacks also require manual R8b review.
-callback xp_native_plugin_metadata # The plugin event owner borrows the native sidecar buffer until release. Reading bytes makes no call back into Rust.
 callback EPUB.popup_show # Retains label/choice callbacks until the popup is dismissed; review both lifetimes.
 callback EPUB.state_open_path # Return a borrowed view of the stored open path.
 callback EPUB.child_definition_payload_lookup # Supplies a query callback during native definition payload construction.
@@ -321,6 +320,27 @@ import xp_native_font_cache_diagnostic # Existing direct native ABI at 5ff7aa05;
 import xp_native_font_diagnostic # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_native_page_image_file # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
 import xp_native_page_image_log # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
+import xp_plugin_doc_read # Synchronous native file, string or clock leaf. No re-entry.
+import xp_plugin_doc_close # Synchronous native file, string or clock leaf. No re-entry.
+import xp_plugin_doc_drop # Synchronous native file, string or clock leaf. No re-entry.
+import xp_plugin_doc_text # Synchronous native file, string or clock leaf. No re-entry.
+import xp_readme_init # Synchronous native file, string or clock leaf. No re-entry.
+import xp_readme_transfer # Synchronous native file, string or clock leaf. No re-entry.
+import xp_readme_drop # Synchronous native file, string or clock leaf. No re-entry.
+import xp_event_nonce # Synchronous native file, string or clock leaf. No re-entry.
+import xp_event_clock # Synchronous native file, string or clock leaf. No re-entry.
+import xp_event_line_init # Synchronous native file, string or clock leaf. No re-entry.
+import xp_event_line_drop # Synchronous native file, string or clock leaf. No re-entry.
+import xp_event_concat # Synchronous native file, string or clock leaf. No re-entry.
+import xp_outbox_init # Synchronous native file, string or clock leaf. No re-entry.
+import xp_outbox_drop # Synchronous native file, string or clock leaf. No re-entry.
+import xp_outbox_open # Synchronous native file, string or clock leaf. No re-entry.
+import xp_outbox_close # Synchronous native file, string or clock leaf. No re-entry.
+import xp_outbox_remove # Synchronous native file, string or clock leaf. No re-entry.
+import xp_outbox_size # Synchronous native file, string or clock leaf. No re-entry.
+import xp_outbox_write # Synchronous native file, string or clock leaf. No re-entry.
+import xp_outbox_rollback # Synchronous native file, string or clock leaf. No re-entry.
+import xp_outbox_flush # Synchronous native file, string or clock leaf. No re-entry.
 import xp_native_plugin_metadata # Plugin event owner reads and releases the bounded book metadata buffer.
 import xp_native_render_target # Fill the borrowed page target with scan-free buffer and font facts. No paint callbacks or retained output.
 import xp_native_sd_allocate # Existing direct native ABI at 5ff7aa05; review its header signature and retained pointers whenever changed; callbacks require a separate contract.
@@ -373,8 +393,6 @@ import xp_doc_read # Pinned reader document storage, synchronous HAL file or ROM
 import xp_doc_begin # Pinned reader document storage, synchronous HAL file or ROM MD5 operation, no callbacks.
 import xp_doc_add # Pinned reader document storage, synchronous HAL file or ROM MD5 operation, no callbacks.
 import xp_doc_finish # Pinned reader document storage, synchronous HAL file or ROM MD5 operation, no callbacks.
-callback EPUB.event_codec # Rust events::emit borrows native event line storage and the sequence/nonce shared with pluginevents::emit; native-only callbacks, no Rust pointer accepted or retained.
-callback EPUB.event_append # Rust events::append obtains native HalFile operations over the codec-owned line; Rust calls its append owner directly; destruction ends all event/subscriber borrows.
 # THEME-CHROME: provisional R8b exception, owner UI-SCENE CP3 (all-screens theme migration).
 # Four themes remain native for home/settings/keyboard/dialogs; a reader-only port would duplicate their composition.
 import freeink_x3_reverse_band # C2 2d962be9, SDK X3BandTransfer borrows the bus and rows through return, copies for asynchronous use, and drains on zero length.
@@ -747,7 +765,7 @@ import xp_web_decode # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_delay # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_family # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_family_create # Loop-task hardware or SDK operation. No re-entry.
-import xp_web_family_remove # Loop-task hardware or SDK operation. No re-entry.
+import xp_web_forget_family # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_family_valid # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_fetch_configure # Loop-task hardware or SDK operation. No re-entry.
 import xp_web_fetch_directory # Loop-task hardware or SDK operation. No re-entry.

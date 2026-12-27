@@ -136,6 +136,8 @@ if "sidecar parser" in prefix["branches"]:
     routes_spec["sidecar fields"] = base + [fields]
 runtime, = [edge for edge in prefix["edges"] if edge.get("table") == "appRuntime()::runtime + 0x64"]
 for name, chain in spec["routes"].items():
+    # Same encoder call, now an internal Rust function. Keep the pinned route intact.
+    chain = ["xp_ffi::plugin::emit" if fn == "xp_plugin_emit" else fn for fn in chain]
     # metadata.py verifies the five calls around delivery, the save and sync in either caller.
     actual = [frame["name"] for frame in prefix["branches"][name]["frames"]]
     if runtime["caller"] == "xp_app_loop":

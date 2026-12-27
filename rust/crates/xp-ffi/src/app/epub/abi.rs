@@ -652,6 +652,7 @@ pub struct XpEpubLeaves {
     pub has_sync_credentials: unsafe extern "C" fn() -> u8,
     #[cfg(feature = "app-test")]
     pub has_exit_subscriber: unsafe extern "C" fn() -> u8,
+    #[cfg(not(target_os = "none"))]
     pub subscribers: unsafe extern "C" fn() -> *const crate::plugin::Subscriber,
     #[cfg(feature = "app-test")]
     pub document_id: unsafe extern "C" fn(
@@ -670,8 +671,10 @@ pub struct XpEpubLeaves {
         event: *const XpEpubSessionEvent,
     ),
     #[cfg(not(feature = "app-test"))]
+    #[cfg(not(target_os = "none"))]
     pub event_codec: super::events::Codec,
     #[cfg(not(feature = "app-test"))]
+    #[cfg(not(target_os = "none"))]
     pub event_append: super::events::Append,
     pub log: unsafe extern "C" fn(severity: u8, origin: XpAppText, message: XpAppText),
     #[cfg(feature = "app-test")]
@@ -1018,8 +1021,10 @@ const _: () = {
     assert!(core::mem::offset_of!(XpEpubLeaves, store_document) == leaf_index(93) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, has_sync_credentials) == leaf_index(94) * pointer);
     #[cfg(not(feature = "app-test"))]
+    #[cfg(not(target_os = "none"))]
     assert!(core::mem::offset_of!(XpEpubLeaves, event_codec) == leaf_index(98) * pointer);
     #[cfg(not(feature = "app-test"))]
+    #[cfg(not(target_os = "none"))]
     assert!(core::mem::offset_of!(XpEpubLeaves, event_append) == leaf_index(99) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, log) == leaf_index(101) * pointer);
     assert!(core::mem::offset_of!(XpEpubLeaves, log_enabled) == leaf_index(103) * pointer);
@@ -1105,6 +1110,11 @@ const fn leaf_index(index: usize) -> usize {
             - if index >= 29 { 5 } else { 0 }
             - if index > 38 { 9 } else { 0 }
             - (index > 97) as usize
+            - if cfg!(target_os = "none") && index > 99 {
+                3
+            } else {
+                0
+            }
             - if index > 39 { 1 } else { 0 }
             - if index > 100 { 1 } else { 0 }
             - if index > 102 { 1 } else { 0 }
@@ -1144,6 +1154,7 @@ const _: () = {
         core::mem::offset_of!(XpEpubLeaves, radio_peer)
             == leaf_index(57) * core::mem::size_of::<usize>()
     );
+    #[cfg(not(target_os = "none"))]
     assert!(
         core::mem::offset_of!(XpEpubLeaves, subscribers)
             == leaf_index(95) * core::mem::size_of::<usize>()

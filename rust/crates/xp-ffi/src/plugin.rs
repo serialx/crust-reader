@@ -469,6 +469,10 @@ pub unsafe extern "C" fn xp_plugin_any(
     (*table).iter().any(|s| s.name[0] != 0 && s.mask & bit != 0)
 }
 
+#[cfg(target_os = "none")]
+pub(crate) fn subscribers() -> *const [Subscriber; MAX_EVENT_PLUGINS] {
+    drain::xp_event_table()
+}
 pub(crate) unsafe fn has_event_subscriber(table: *const [Subscriber; MAX_EVENT_PLUGINS]) -> bool {
     (0..EVENTS.len() as u32).any(|event| xp_plugin_any(table, event))
 }
@@ -509,53 +513,20 @@ fn matches_queue(sub: &Subscriber, raw: &[u8]) -> bool {
     }
     false
 }
-#[repr(C)]
-pub struct Ops {
-    ctx: *mut c_void,
-    call: unsafe extern "C" fn(*mut c_void, u32, u64) -> u64,
-}
-impl Ops {
-    unsafe fn simple(&self, op: u32) -> u64 {
-        (self.call)(self.ctx, op, 0)
+#[cfg(not(target_os = "none"))]
+#[path = "../../../../test/plugin_policy/edges/event.rs"]
+mod host_event;
+#[cfg(not(target_os = "none"))]
+pub(crate) use host_event::{xp_plugin_append, xp_plugin_emit, Emit, Ops};
+#[cfg(target_os = "none")]
+pub(crate) mod document;
+#[cfg(target_os = "none")]
+pub(crate) mod outbox;
+#[cfg(target_os = "none")]
+impl Subscriber {
+    fn name(&self) -> &CStr {
+        CStr::from_bytes_until_nul(&self.name).unwrap_or(c"")
     }
-}
-#[repr(u32)]
-enum AppendOp {
-    Open,
-    Close,
-    Remove,
-    Size,
-    Write,
-    Truncate,
-    Flush,
-    OpenError,
-    Cap,
-    Short,
-}
-/// # Safety
-/// The operation callback borrows one outbox and serialized line synchronously.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_append(ops: *const Ops, line_size: usize) {
-    let s = &*ops;
-    if s.simple(AppendOp::Open as u32) == 0 {
-        s.simple(AppendOp::OpenError as u32);
-        return;
-    }
-    // The original cap used fileSize; rollback uses the full 64-bit offset.
-    if s.simple(AppendOp::Size as u32) as u32 > MAX_OUTBOX_BYTES as u32 {
-        s.simple(AppendOp::Close as u32);
-        s.simple(AppendOp::Remove as u32);
-        if s.simple(AppendOp::Open as u32) == 0 {
-            return;
-        }
-        s.simple(AppendOp::Cap as u32);
-    }
-    let before = s.simple(AppendOp::Size as u32);
-    if s.simple(AppendOp::Write as u32) != line_size as u64 {
-        s.simple(AppendOp::Short as u32);
-        (s.call)(s.ctx, AppendOp::Truncate as u32, before);
-    }
-    s.simple(AppendOp::Flush as u32);
 }
 fn c_prefix(s: &[u8]) -> &[u8] {
     s.split(|&b| b == 0).next().unwrap_or_default()
@@ -824,15 +795,6 @@ pub struct Var {
 pub struct Sequence {
     sequence: AtomicU32,
 }
-#[repr(C)]
-pub struct Emit {
-    pub(crate) ctx: *mut c_void,
-    pub(crate) random: unsafe extern "C" fn(*mut c_void) -> u32,
-    pub(crate) time: unsafe extern "C" fn(*mut c_void) -> i64,
-    pub(crate) bytes: unsafe extern "C" fn(*mut c_void, Span) -> bool,
-    pub(crate) append: unsafe extern "C" fn(*mut c_void, *const Subscriber, usize),
-    pub(crate) oversize: unsafe extern "C" fn(*mut c_void, usize),
-}
 fn meta_key_hash_of(key: &[u8]) -> u32 {
     let hash = key.iter().fold(2166136261u32, |hash, &byte| {
         (hash ^ u32::from(byte)).wrapping_mul(16777619)
@@ -844,6 +806,7 @@ fn meta_key_hash_of(key: &[u8]) -> u32 {
     }
 }
 
+#[cfg(not(target_os = "none"))]
 #[repr(C, align(8))]
 struct MetadataStorage {
     words: [MaybeUninit<usize>; 30],
@@ -855,6 +818,7 @@ struct Buffer {
     len: usize,
 }
 
+#[cfg(not(target_os = "none"))]
 extern "C" {
     // A null path drops the document created by a successful read.
     fn xp_native_plugin_metadata(
@@ -886,16 +850,30 @@ unsafe fn metadata_mask(table: &[Subscriber; MAX_EVENT_PLUGINS], event: usize, b
         return 0;
     }
 
+    #[cfg(target_os = "none")]
+    let mut slot = document::Slot::new();
+    #[cfg(target_os = "none")]
+    let Some(mut doc) =
+        document::Slot::metadata(&mut slot, CStr::from_bytes_until_nul(path).unwrap_or(c""))
+    else {
+        return 0;
+    };
+    #[cfg(target_os = "none")]
+    let raw = doc.bytes();
+    #[cfg(not(target_os = "none"))]
     let mut storage = MetadataStorage {
         words: [MaybeUninit::uninit(); 30],
     };
-    let mut contents = MaybeUninit::uninit();
-    if !xp_native_plugin_metadata(&mut storage, path.as_ptr().cast(), contents.as_mut_ptr()) {
-        return 0;
-    }
+    #[cfg(not(target_os = "none"))]
+    let raw = {
+        let mut contents = MaybeUninit::uninit();
+        if !xp_native_plugin_metadata(&mut storage, path.as_ptr().cast(), contents.as_mut_ptr()) {
+            return 0;
+        }
+        let contents: Buffer = contents.assume_init();
+        core::slice::from_raw_parts_mut(contents.data, contents.len)
+    };
     drop(bytes);
-    let contents: Buffer = contents.assume_init();
-    let raw = core::slice::from_raw_parts_mut(contents.data, contents.len);
     let mut matches = 0;
     if let Ok(root) = sidecar::parse(raw) {
         let result = root.unique_members(|key, value| {
@@ -921,33 +899,28 @@ unsafe fn metadata_mask(table: &[Subscriber; MAX_EVENT_PLUGINS], event: usize, b
             matches = 0;
         }
     }
+    #[cfg(not(target_os = "none"))]
     xp_native_plugin_metadata(&mut storage, core::ptr::null(), core::ptr::null_mut());
     matches
 }
 
-/// # Safety
-/// Table has eight entries, sequence is null or exclusively writable, vars has count entries.
-/// Text callbacks copy values; the boolean marks static envelope keys.
-#[no_mangle]
-pub unsafe extern "C" fn xp_plugin_emit(
-    table: *const [Subscriber; MAX_EVENT_PLUGINS],
-    sequence: *mut Sequence,
+/// The event owner has checked for subscribers. Each Var borrows terminated text until return.
+#[inline(never)]
+pub(crate) unsafe fn emit(
+    table: &[Subscriber; MAX_EVENT_PLUGINS],
+    sequence: Option<&Sequence>,
     event: u32,
-    vars: *const Var,
-    count: usize,
-    ops: *const Emit,
+    vars: &[Var],
+    #[cfg(not(target_os = "none"))] s: &Emit,
+    #[cfg(target_os = "none")] s: &mut outbox::Line,
 ) {
-    if event as usize >= EVENT_COUNT || !xp_plugin_any(table, event) {
-        return;
-    }
-    let s = &*ops;
     // Event emission is serialized on the loop task. No other data is
     // published by this counter. Explicit codec owners can supply their own.
     static DEVICE: Sequence = Sequence {
         sequence: AtomicU32::new(0),
     };
-    let nonce = (s.random)(s.ctx);
-    let counter = &sequence.as_ref().unwrap_or(&DEVICE).sequence;
+    let nonce = s.nonce();
+    let counter = &sequence.unwrap_or(&DEVICE).sequence;
     let mut n = counter.load(Ordering::Relaxed).wrapping_add(1);
     counter.store(n, Ordering::Relaxed);
     let mut id = [0u8; 24];
@@ -974,7 +947,7 @@ pub unsafe extern "C" fn xp_plugin_emit(
     let mut write = |p: &[u8]| {
         len = len.saturating_add(p.len());
         if saved && len <= MAX_EVENT_LINE {
-            saved = (s.bytes)(s.ctx, Span::new(p));
+            saved = s.concat(p);
         }
         Ok::<_, core::convert::Infallible>(())
     };
@@ -988,18 +961,17 @@ pub unsafe extern "C" fn xp_plugin_emit(
     write(b",\"id\":").unwrap();
     write_string(&id[..9 + used], &mut write).unwrap();
     write(b",\"ts\":").unwrap();
-    let timestamp = (s.time)(s.ctx);
+    #[cfg(not(target_os = "none"))]
+    let timestamp = s.clock();
+    #[cfg(target_os = "none")]
+    let timestamp = outbox::clock();
     if timestamp < 0 {
         write(b"-").unwrap();
     }
     let mut decimal = [0; 32];
     write(number::integer(timestamp.unsigned_abs(), &mut decimal)).unwrap();
     write(b",\"vars\":{").unwrap();
-    let vars = if count == 0 {
-        &[]
-    } else {
-        core::slice::from_raw_parts(vars, count)
-    };
+
     let mut first = true;
     let mut book: &[u8] = b"";
     let mut path: &[u8] = b"";
@@ -1047,7 +1019,7 @@ pub unsafe extern "C" fn xp_plugin_emit(
     write(b"}}\n").unwrap();
     let book = if book.is_empty() { path } else { book };
     if len > MAX_EVENT_LINE {
-        (s.oversize)(s.ctx, len);
+        s.oversize(len);
         return;
     }
     if !saved {
@@ -1055,18 +1027,18 @@ pub unsafe extern "C" fn xp_plugin_emit(
     }
     let bit = xp_plugin_event_mask(event);
     let mut metadata_matches = None;
-    for (index, sub) in (*table).iter().enumerate() {
+    for (index, sub) in table.iter().enumerate() {
         if sub.name[0] == 0 || sub.mask & bit == 0 {
             continue;
         }
         if sub.meta_key_hash[event as usize] != 0 {
-            let matches = *metadata_matches
-                .get_or_insert_with(|| metadata_mask(&*table, event as usize, book));
+            let matches =
+                *metadata_matches.get_or_insert_with(|| metadata_mask(table, event as usize, book));
             if matches & (1 << index) == 0 {
                 continue;
             }
         }
-        (s.append)(s.ctx, sub, len);
+        s.append(sub, len);
     }
 }
 #[cfg(any(all(test, feature = "app-test"), not(feature = "app-test")))]

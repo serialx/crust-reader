@@ -50,7 +50,9 @@ See the [list of differences](docs/crust-differences.md) for details, measuremen
 
 - **Transparent sleep on the X3.** A full-screen PNG can now show the
   page underneath it on Home, in an EPUB book and in Settings, even with
-  fonts from the SD card.
+  fonts from the SD card. With an SD-card UI font and two or three
+  recent books, Home also stays visible behind “Loading” while the
+  covers load.
 - **Sleep pictures on the X3 and X4.** Crust saves one
   [copy of each PNG](docs/crust-differences.md#transparent-sleep-with-wi-fi-on)
   in `/.crosspoint/sleep_<number>.ovl` on your SD card. Each copy takes

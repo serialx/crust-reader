@@ -92,6 +92,12 @@ themes in 2.1.0-crust.9, as in CrossPoint 2.1.0. From 2.1.0-crust.1rc
 through 2.1.0-crust.8, the covers could appear with black and white
 reversed.
 
+While the covers load, CrossPoint 2.1.0 leaves a thin, empty frame for
+each book. Crust shows an open book near the top of each frame and fills
+the lower part with a solid shade. You can see this in both light and
+dark mode, with a built-in font or a font from the SD card. The
+difference disappears when the covers appear.
+
 On a cold start with several missing thumbnails, you may see one fewer
 flash on Home. CrossPoint requests a redraw after each cover, so timing
 can make the same picture appear twice. Crust requests one redraw when
@@ -762,6 +768,12 @@ the default sleep screen.
 | Three Covers | `x3-o0-d0-draw-sd-library-sleep-t2` | `x3-o0-d1-draw-sd-library-sleep-t2` |
 | RoundedRaff | `x3-o0-d0-draw-sd-library-sleep-t3` | `x3-o0-d1-draw-sd-library-sleep-t3` |
 
+In the X3 tests `custom/x3-o0-d0-crash-7` and `custom/x3-o0-d1-crash-7`,
+CrossPoint 2.1.0 kept the System Crash page visible behind a 96 × 128
+BMP, while Crust through 2.1.0-crust.8 showed the picture on a blank
+white page. In 2.1.0-crust.9, Crust shows the default sleep screen and
+logs that the page behind the picture is unavailable.
+
 ## Known gaps
 
 - On the JPEG page we tested, Crust showed the page 911 ms earlier than
@@ -787,6 +799,11 @@ the default sleep screen.
   an SD-card UI font showed “Indexing” or “Loading” on a white page instead of
   over the file list. This is fixed in 2.1.0-crust.5. CrossPoint 2.1.0 does
   not have this defect.
+- In 2.1.0-crust.1 to 2.1.0-crust.8, if you used an SD-card UI font
+  and had two or three recent books, the “Loading” message could appear
+  on an empty page while the covers loaded. In 2.1.0-crust.9, Home stays
+  visible behind the message in both light and dark mode. CrossPoint
+  2.1.0 does not have this defect.
 - In 2.1.0-crust.3, going to sleep could run very low on memory when a gray XTC
   page was open, a plugin posted a message at sleep and a Wi-Fi network was
   saved. Messages could be lost and the sleep screen could be blank white.

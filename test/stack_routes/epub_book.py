@@ -35,6 +35,15 @@ def rebind(routes, functions, leaves, attestations, blocks):
             via.append(context + "load_metadata")  # current.py checks load_for and the physical read.
         elif target == "xp_core::book_io::txt::build_cache":
             via.append(context + "build_text")
+            if target not in functions:
+                # The typed schedule is in build_text. Follow the linked control
+                # closure and the logging helpers that survive at this log level.
+                assert chain[end + 1:end + 3] == [book + "txt::build::build::control", book + "log::formatted"]
+                control = book + "txt::build::build::{closure#0}"
+                assert any(call["name"] == control for call in functions[via[-1]]["calls"])
+                via.append(control)
+                via.extend(name for name in (book + "log::message", book + "log::with_bytes") if name in functions)
+                end += 2
         elif label == "warm-owner-close-physical":
             via.extend([context + "reset_metadata", f"core::ptr::drop_glue::<{book}BookCache>"])
         elif target == "xp_core::book::css::parse_files":

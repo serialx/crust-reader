@@ -191,7 +191,8 @@ pub unsafe fn stream(
     }
 }
 
-#[repr(u32)]
+// Only the numeric values cross the legacy host ABI, widened to u32 below.
+#[repr(u8)]
 #[derive(Clone, Copy)]
 pub enum CacheAction {
     Exists = 0,
@@ -215,21 +216,27 @@ pub type CacheControl = unsafe extern "C" fn(*mut c_void, u32) -> bool;
 /// Control performs the requested existing cache operation and borrows context
 /// for the call. It must not reenter this transaction.
 pub unsafe fn build_cache(context: *mut c_void, control: CacheControl) -> u32 {
-    use CacheAction::*;
-    if control(context, Exists as u32) {
-        control(context, Invalidate as u32);
-    } else {
-        control(context, Mkdir as u32);
+    // SAFETY: the caller lends context for this synchronous sequence.
+    match schedule(|action| unsafe { control(context, action as u32) }) {
+        Ok(()) => u32::MAX,
+        Err(action) => action as u32,
     }
+}
+
+/// Only Exists selects the prelude. The writer records deferred failures itself.
+#[inline(always)]
+pub fn schedule(mut control: impl FnMut(CacheAction) -> bool) -> Result<(), CacheAction> {
+    use CacheAction::*;
+    let prelude = if control(Exists) { Invalidate } else { Mkdir };
+    control(prelude);
     for action in [
         Begin, BeginOpf, Spine, EndOpf, BeginToc, Toc, EndToc, End, Book, Cleanup, Reload,
     ] {
-        let ok = control(context, action as u32);
-        if !ok && !matches!(action, Spine | Toc | Cleanup) {
-            return action as u32;
+        if !control(action) && !matches!(action, Spine | Toc | Cleanup) {
+            return Err(action);
         }
     }
-    u32::MAX
+    Ok(())
 }
 
 /// # Safety

@@ -117,36 +117,51 @@ a gray XTC page that needed resizing took longer to turn in Crust than
 in CrossPoint 2.1.0. A page that fit the screen turned faster. These
 tests do not tell us which firmware is faster on a reader.
 
-### Earlier X3 device tests
+### X3 device tests with 2.1.0-crust.9
 
-The times and memory figures below compare **2.1.0-crust.2** with
-CrossPoint 2.1.0 on one Xteink X3. Both were instrumented development
-builds. The times include the panel refresh and are medians of three to
-five interleaved rounds. See the
-[full results](docs/crust-differences.md#x3-memory-and-speed-2026-12-21).
+We compared Crust with CrossPoint 2.1.0 on one Xteink X3. Both were
+development builds with serial control enabled. The times include the
+screen refresh. They are medians of three or five alternating rounds.
+See the [full results and test method](docs/crust-differences.md#x3-memory-and-speed-2026-12-28).
 
 #### Highlights
 
-- **More free memory**: free heap at Home is 195,136 bytes against 120,288
-  (+74,848 bytes); in the reader it is 183,576 bytes against 124,636
-  (+58,940 bytes).
-- **EPUB forward page turns are about 10% faster**: 942.5 ms against
-  1,047.5 ms (105 ms faster); the return turn 13 → 12 takes 961 ms against
-  1,113 ms.
-- **XTC page turns are about 17% faster**: 477 ms against 575 ms
-  (98 ms faster).
-- **A list action is faster**: moving down to Display in Settings takes
-  468 ms against 529 ms (61 ms faster).
-- **Some opens are faster**: a warm EPUB opens in 3,278 ms against 3,393 ms
-  (115 ms faster), and XTC at page 3 opens in 2,364 ms against 2,483 ms
-  (119 ms faster).
+- **More free memory.** Crust had 194,268 bytes free at Home (72,628 more
+  than CrossPoint) and 183,008 bytes on page 13 of the EPUB (57,600 more).
+- **Faster EPUB turns.** A forward turn took 935 ms in Crust and 1,041 ms
+  in CrossPoint (10.2% faster). Going back from page 13 to 12 took
+  954 ms and 1,097 ms (13.0% faster).
+- **Faster XTC turns.** Turning from page 2 to 3 took 460 ms in Crust
+  and 576 ms in CrossPoint. Both directions were about 20% faster.
+- **Opening books.** With a saved layout, the EPUB opened in 3,286 ms
+  instead of 3,409 ms. The XTC opened at page 3 in 2,360 ms instead of
+  2,496 ms.
+- **Faster movement in Settings.** Moving down to Display took 466 ms
+  instead of 530 ms.
 
-#### Regressions and earlier issues
+#### Regressions
 
-- **Home to Files is slower**: 712 ms against 638 ms (74 ms slower, 11.6%).
-- **Home to Library is slower**: 710 ms against 638 ms (72 ms slower, 11.3%).
-- **Opening the keyboard is slower**: 587 ms against 556 ms (31 ms slower, 5.6%).
-- **Opening a BMP is slower**: 4,224 ms against 4,013 ms (211 ms slower, 5.3%).
+Crust was slower on ten actions. In each case the ranges did not overlap
+and the medians differed by at least 10 ms.
+
+- **Starting up** took 36 ms longer to show Home.
+- From Home, **Library** took 52 ms longer to open and **Files** took
+  59 ms longer.
+- **Opening the keyboard** for the name of an OPDS server took 22 ms longer.
+- **Opening pictures** took 207 ms longer for the BMP and 142 ms longer
+  for the PNG. Both pictures displayed correctly in both builds.
+- **Deleting the book cache and returning Home** took 66 ms longer.
+  **Opening the EPUB without a cache** took 25 ms longer.
+- **Opening the orientation picker** took 32 ms longer. Moving to
+  **Landscape CW** took 15 ms longer.
+
+### Earlier X3 device tests
+
+The [21 December results](docs/crust-differences.md#x3-memory-and-speed-2026-12-21)
+compare 2.1.0-crust.2 with CrossPoint 2.1.0.
+
+#### Earlier issues
+
 - **The image viewer could not open PNG and JPEG files**: in
   2.1.0-crust.1 and 2.1.0-crust.2, it showed "Cannot open file" for PNG
   and JPEG files. BMP files opened. This is fixed in 2.1.0-crust.3.

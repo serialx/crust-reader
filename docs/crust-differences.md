@@ -659,6 +659,106 @@ do not measure how long a page takes to appear on a reader.
   saved layouts took 5.43% and 11.92% fewer instructions. These counts
   exclude instructions spent waiting for the timer and the display bus.
 
+### X3 memory and speed, 2026-12-28
+
+We tested CrossPoint 2.1.0 (`67cd59b8e`) and Crust 2.1.0-crust.9
+(`bebddf031`) on one Xteink X3 with a UC8253 panel, the same SD card,
+English and the default UI font. Both were development builds with
+serial control enabled. The times do not predict release performance.
+We rebuilt CrossPoint for this test. Its image differed from the one
+used on 21 December, so compare the two builds within each table.
+
+We checked the activity log and page numbers before comparing times.
+Both builds took the same route in each pair. The log showed
+`Home` → `SettingsList` → `Settings` on the way to Display and
+`OpdsServerList` → `OpdsSettings` → `KeyboardEntry` for the name field.
+Both entered `Library` and `FileBrowser` from Home. From Files, both
+entered `BmpViewer` for each picture, `XtcReader` for pages 3 → 2 → 3
+and `EpubReader` for both opens. The BMP and PNG appeared correctly
+in all three pairs. On 21 December the PNG timing for Crust ended at
+an error screen.
+
+Each cell gives the median (minimum–maximum) across boots. We alternated
+builds for three full rounds each, then repeated the steps through
+Display twice more. Boot, entering Settings, moving down to Display,
+opening Display and the Home and Settings memory readings have five
+samples per build. All other rows have three. We subtract the CrossPoint
+median from the Crust median and use CrossPoint as the base for percentages.
+A negative time difference favours Crust. “Within noise” means the ranges
+overlap or the median times differ by less than 10 ms.
+
+The device measured from acceptance of an 80 ms button press to the
+last panel refresh, including grayscale passes. This excludes host time,
+screenshots and cleanup after the refresh. Boot runs from reset to the
+end of the fifth refresh, when Home first finished drawing. The two
+Wi-Fi rows use the first and last refreshes after opening Wi-Fi Networks.
+The second includes the scan. We did not select a network during the test.
+
+Both EPUB opens started on page 1 of chapter 1. The warm open used
+a saved layout. After Delete Book Cache, the cold open rebuilt the
+book index and layout. The separate layout time runs from the section
+cache miss to the page render log entry. After six warm-up turns, we
+took the median of the next six turns (page 7 to page 13) on each boot.
+We cancelled the orientation picker without changing the setting and
+checked page 1 after each chapter jump.
+
+| Measurement (ms) | CrossPoint 2.1.0 | Crust 2.1.0-crust.9 | Difference (ms) | Difference (%) | Result |
+|---|---:|---:|---:|---:|---|
+| Boot to first Home paint | 4,453 (4,453–4,455) | 4,489 (4,487–4,495) | 36 | +0.8% | slower |
+| Home → Settings | 542 (541–543) | 532 (532–532) | -10 | -1.8% | faster |
+| Settings down to Display | 530 (529–530) | 466 (466–466) | -64 | -12.1% | faster |
+| Open Display | 561 (561–562) | 555 (555–555) | -6 | -1.1% | within noise |
+| Settings → Home | 547 (547–547) | 542 (542–542) | -5 | -0.9% | within noise |
+| Open Connectivity | 542 (542–542) | 531 (531–531) | -11 | -2.0% | faster |
+| Open OPDS servers | 544 (544–545) | 543 (542–544) | -1 | -0.2% | within noise |
+| Open Add Server | 544 (543–544) | 540 (540–540) | -4 | -0.7% | within noise |
+| Open name keyboard | 560 (560–561) | 582 (582–583) | 22 | +3.9% | slower |
+| Move one key right | 475 (474–476) | 476 (476–477) | 1 | +0.2% | within noise |
+| Home → Library | 726 (725–726) | 778 (777–782) | 52 | +7.2% | slower |
+| Library tabs → list | 503 (502–503) | 505 (505–505) | 2 | +0.4% | within noise |
+| Library down one row | 504 (503–504) | 501 (501–501) | -3 | -0.6% | within noise |
+| Home → Files | 648 (648–649) | 707 (703–708) | 59 | +9.1% | slower |
+| Files down one row | 508 (508–509) | 500 (500–500) | -8 | -1.6% | within noise |
+| Open a test folder | 555 (555–555) | 561 (560–561) | 6 | +1.1% | within noise |
+| Folder down one row | 468 (468–468) | 448 (448–448) | -20 | -4.3% | faster |
+| Open a BMP image | 4,012 (4,012–4,012) | 4,219 (4,219–4,220) | 207 | +5.2% | slower |
+| Open a 128 × 96 PNG | 1,415 (1,415–1,416) | 1,557 (1,556–1,557) | 142 | +10.0% | slower |
+| Open XTC at page 3 | 2,496 (2,496–2,497) | 2,360 (2,360–2,361) | -136 | -5.4% | faster |
+| XTC 3 → 2 | 574 (574–574) | 459 (459–460) | -115 | -20.0% | faster |
+| XTC 2 → 3 | 576 (576–576) | 460 (460–460) | -116 | -20.1% | faster |
+| Open EPUB warm | 3,409 (3,404–3,416) | 3,286 (3,283–3,289) | -123 | -3.6% | faster |
+| Delete book cache → Home | 2,231 (2,228–2,233) | 2,297 (2,284–2,297) | 66 | +3.0% | slower |
+| Open EPUB cold | 4,477 (4,475–4,484) | 4,502 (4,499–4,511) | 25 | +0.6% | slower |
+| Cold layout through render | 3,798 (3,797–3,800) | 3,767 (3,762–3,779) | -31 | -0.8% | faster |
+| EPUB forward, six-turn median | 1,041 (1,029–1,048.5) | 935 (934–936.5) | -106 | -10.2% | faster |
+| EPUB 13 → 12 | 1,097 (1,096–1,114) | 954 (954–954) | -143 | -13.0% | faster |
+| Open reader menu | 561 (559–562) | 564 (564–566) | 3 | +0.5% | within noise |
+| Open orientation picker | 528 (527–528) | 560 (560–560) | 32 | +6.1% | slower |
+| Move to Landscape CW | 444 (443–444) | 459 (459–459) | 15 | +3.4% | slower |
+| Open chapter list | 542 (541–542) | 534 (534–536) | -8 | -1.5% | within noise |
+| Chapter 1 → 2 | 2,004 (2,003–2,007) | 1,955 (1,951–1,955) | -49 | -2.4% | faster |
+| Chapter 2 → 1 | 3,300 (3,299–3,303) | 3,165 (3,163–3,166) | -135 | -4.1% | faster |
+| Reader Back → Home | 666 (666–667) | 614 (614–615) | -52 | -7.8% | faster |
+| Wi-Fi scanning paint | 681 (681–682) | 674 (670–676) | -7 | -1.0% | within noise |
+| Wi-Fi first list paint | 3,092 (3,090–3,096) | 3,085 (3,084–3,087) | -7 | -0.2% | within noise |
+
+We sampled the heap at Home, at the top level of Settings and on page 13
+of the EPUB. The minimum is the lowest free heap since boot, including
+earlier screens. The largest block is the largest allocation available
+at the time of the sample.
+
+| Measurement (B) | CrossPoint 2.1.0 | Crust 2.1.0-crust.9 | Difference (B) | Difference (%) | Result |
+|---|---:|---:|---:|---:|---|
+| Home free | 121,640 (121,640–121,640) | 194,268 (194,268–194,268) | 72,628 | +59.7% | more |
+| Home minimum | 121,152 (121,152–121,152) | 173,288 (173,288–173,288) | 52,136 | +43.0% | more |
+| Home largest block | 98,292 (98,292–98,292) | 114,676 (114,676–114,676) | 16,384 | +16.7% | more |
+| Settings free | 136,952 (136,952–136,952) | 194,692 (194,692–194,692) | 57,740 | +42.2% | more |
+| Settings minimum | 118,240 (118,240–118,240) | 173,288 (173,288–173,288) | 55,048 | +46.6% | more |
+| Settings largest block | 114,676 (114,676–114,676) | 114,676 (114,676–114,676) | 0 | +0.0% | within noise |
+| Reader free | 125,408 (125,408–125,840) | 183,008 (183,008–183,008) | 57,600 | +45.9% | more |
+| Reader minimum | 56,404 (56,404–56,404) | 100,904 (100,904–100,904) | 44,500 | +78.9% | more |
+| Reader largest block | 102,388 (102,388–102,388) | 114,676 (114,676–114,676) | 12,288 | +12.0% | more |
+
 ### X3 memory and speed, 2026-12-21
 
 These numbers come from one Xteink X3 with a UC8253 panel, the default UI

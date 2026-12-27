@@ -286,6 +286,18 @@ impl<'a> Decoder<'a> {
         scratch: Option<&'a mut [u8]>,
         source: &mut impl Source,
     ) -> Option<Self> {
+        Self::open(info, mode, scratch, source, &mut false)
+    }
+
+    /// Only a failed owned window request can release page storage for a retry.
+    pub fn open(
+        info: Info,
+        mode: Mode,
+        scratch: Option<&'a mut [u8]>,
+        source: &mut impl Source,
+        window_failed: &mut bool,
+    ) -> Option<Self> {
+        *window_failed = false;
         if mode == Mode::Frame && !info.frame_supported() {
             let pitch = if matches!(info.color, 0 | 3) && info.depth < 8 {
                 info.pitch
@@ -337,6 +349,7 @@ impl<'a> Decoder<'a> {
         } else {
             // Reserve the largest block before smaller buffers can fragment it.
             let window = Window::Owned(zeros(WINDOW).or_else(|| {
+                *window_failed = true;
                 source.diagnostic(
                     if mode == Mode::Bmp {
                         Diagnostic::Inflate
@@ -402,6 +415,13 @@ impl<'a> Decoder<'a> {
             transparent: 0,
             zlib_header: false,
         })
+    }
+
+    /// Swap the owned history out after the last row, before the decoder drops.
+    pub fn release_window(&mut self, dest: &mut Vec<u8>) {
+        if let Window::Owned(bytes) = &mut self.window {
+            mem::swap(bytes, dest);
+        }
     }
 
     fn chunk(&mut self, source: &mut impl Source) -> bool {

@@ -1,10 +1,8 @@
 //! File failure and lifetime controls. The dense PNG matrix is in
 //! test/png_loan/overlay.py so that it can also link the production painter.
 #![forbid(unsafe_code)]
-#[path = "overlay_file/codec.rs"]
-mod codec;
-use codec::*;
 use std::io::Read;
+use xp_core::image::overlay::*;
 
 const KEY: Key = Key {
     width: 792,
@@ -23,13 +21,13 @@ fn fixture(budget: usize) -> Vec<u8> {
     let passes = convert(
         KEY,
         budget,
-        |mut slice| {
+        |slice| {
             for y in 0..528 {
                 let row = slice.row(y).unwrap();
                 row.coverage.unwrap().fill(0xf0);
                 row.levels.fill(0b00011011);
             }
-            Ok(slice)
+            Ok(())
         },
         |chunk| {
             file.extend_from_slice(chunk);
@@ -175,7 +173,10 @@ fn no_partial_or_stale_file_produces_a_ready_plane() {
 
 #[test]
 fn refusals_reach_the_caller() {
-    assert_eq!(convert(KEY, 296, Ok, |_| panic!()), Err(Error::Memory));
+    assert_eq!(
+        convert(KEY, 296, |_| Ok(()), |_| panic!()),
+        Err(Error::Memory)
+    );
     assert_eq!(
         convert(KEY, SIZE, |_| Err(Error::Decode), |_| Ok(())),
         Err(Error::Decode)
@@ -184,17 +185,25 @@ fn refusals_reach_the_caller() {
         convert(KEY, SIZE, |_| Err(Error::Memory), |_| Ok(())),
         Err(Error::Memory)
     );
-    assert_eq!(convert(KEY, SIZE, Ok, |_| Err(Error::Io)), Err(Error::Io));
+    assert_eq!(
+        convert(KEY, SIZE, |_| Ok(()), |_| Err(Error::Io)),
+        Err(Error::Io)
+    );
     let mut writes = 0;
     assert_eq!(
-        convert(KEY, SIZE, Ok, |_| {
-            writes += 1;
-            if writes == 12 {
-                Err(Error::Io)
-            } else {
-                Ok(())
+        convert(
+            KEY,
+            SIZE,
+            |_| Ok(()),
+            |_| {
+                writes += 1;
+                if writes == 12 {
+                    Err(Error::Io)
+                } else {
+                    Ok(())
+                }
             }
-        }),
+        ),
         Err(Error::Io)
     );
     assert_eq!(writes, 12);

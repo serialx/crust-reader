@@ -3,7 +3,7 @@
 use super::{codec::*, env, fs, image, png, Input, Mode, Page, Pipeline};
 use std::io::{Read, Seek, Write};
 
-fn decode(src: &mut Input, key: Key, slice: Slice) -> Result<Slice> {
+fn decode(src: &mut Input, key: Key, slice: &mut Slice) -> Result<()> {
     let info = png::info(src, Mode::Frame).ok_or(Error::Decode)?;
     let (w, h) = (info.width as i32, info.height as i32);
     let (width, height) = key.logical();
@@ -36,7 +36,7 @@ fn decode(src: &mut Input, key: Key, slice: Slice) -> Result<Slice> {
     if !decoder.decode(src, |row, _| pipeline.row(row, &mut page)) || !pipeline.success() {
         return Err(Error::Decode);
     }
-    page.slice.take().ok_or(Error::Decode)
+    Ok(())
 }
 
 pub fn run() {

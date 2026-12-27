@@ -32,7 +32,9 @@ extern "C" const char* xp_native_sleep_gray_tag() { return panelGrayLevelsTag();
 // Rust passes sleep_art::Reason. A null path: no picture was found.
 extern "C" void xp_native_sleep_left_out(const char* path, uint8_t why) {
   static constexpr const char* REASONS[] = {"not found", "damaged or unsupported file", "out of memory",
-                                            "the page behind it is not available", "the panel refused it"};
+                                            "the page behind it is not available", "the panel refused it",
+                                            "could not write the overlay cache", "could not read the overlay cache",
+                                            "cached for next sleep (out of memory)"};
   if (!path) {
     LOG_ERR("SLP", "No valid transparent sleep overlay found");
     return;

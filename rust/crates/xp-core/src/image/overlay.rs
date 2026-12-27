@@ -1,9 +1,9 @@
-//! Host prototype. The decoder supplies logical packed rows. Only the caller
+//! Banded sleep overlays. The decoder supplies logical packed rows. Only the caller
 //! handles files, owns a display source or chooses when to start a transfer.
 #![forbid(unsafe_code)]
 extern crate alloc;
+use crate::{crc32, crc32_extend, image::PackedRow};
 use alloc::vec::Vec;
-use xp_core::{crc32, crc32_extend, image::PackedRow};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
@@ -36,7 +36,7 @@ pub struct Key {
 }
 
 impl Key {
-    fn header(self) -> Result<[u8; HEADER]> {
+    pub fn header(self) -> Result<[u8; HEADER]> {
         if self.orientation > 3 || !matches!((self.width, self.height), (792, 528) | (800, 480)) {
             return Err(Error::Geometry);
         }
@@ -107,6 +107,15 @@ pub struct Slice {
 }
 
 impl Slice {
+    pub fn dimensions(&self) -> (usize, usize) {
+        self.key.logical()
+    }
+
+    /// Separate second loan for the packed PNG mask callback.
+    pub fn coverage(&mut self) -> &mut [u8] {
+        &mut self.mask
+    }
+
     pub fn row(&mut self, y: i32) -> Option<PackedRow<'_>> {
         self.flush();
         if !(0..self.key.logical().1 as i32).contains(&y) {
@@ -162,7 +171,7 @@ impl Slice {
 pub fn convert(
     key: Key,
     budget: usize,
-    mut decode: impl FnMut(Slice) -> Result<Slice>,
+    mut decode: impl FnMut(&mut Slice) -> Result<()>,
     mut append: impl FnMut(&[u8]) -> Result<()>,
 ) -> Result<usize> {
     let header = key.header()?;
@@ -179,7 +188,7 @@ pub fn convert(
     append(&header)?;
     for first in (0..height).step_by(rows) {
         let count = rows.min(height - first);
-        let mut slice = decode(Slice {
+        let mut slice = Slice {
             key,
             first,
             rows: count,
@@ -187,7 +196,8 @@ pub fn convert(
             pending: None,
             levels: bytes(width.div_ceil(4))?,
             mask: bytes(width.div_ceil(8))?,
-        })?;
+        };
+        decode(&mut slice)?;
         slice.flush();
         for group in slice.groups {
             crc = crc32_extend(crc, &group);
@@ -334,5 +344,34 @@ impl Ready {
 
     pub fn reuse(self) -> Plane {
         self.0
+    }
+}
+
+/// The PNG signature and IHDR have already been probed. Read only chunk
+/// boundaries. Each read after the first includes the previous chunk's CRC.
+pub fn fingerprint(size: u32, mut read: impl FnMut(u32, &mut [u8]) -> Result<()>) -> Result<u32> {
+    let mut bytes = [0; 12];
+    let mut offset = 8;
+    let mut start = 4;
+    let mut crc = 0;
+    let mut image = false;
+    loop {
+        read(offset, &mut bytes[start..])?;
+        crc = crc32_extend(crc, &bytes[start..]);
+        let len = u32::from_be_bytes(bytes[4..8].try_into().unwrap());
+        offset = offset
+            .checked_add(12 - start as u32)
+            .and_then(|v| v.checked_add(len))
+            .filter(|v| *v <= size.saturating_sub(4))
+            .ok_or(Error::Length)?;
+        if &bytes[8..] == b"IEND" {
+            if !image || len != 0 {
+                return Err(Error::Decode);
+            }
+            read(offset, &mut bytes[..4])?;
+            return Ok(crc32_extend(crc, &bytes[..4]));
+        }
+        image |= &bytes[8..] == b"IDAT";
+        start = 0;
     }
 }

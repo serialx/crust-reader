@@ -416,13 +416,25 @@ impl Host for Device<'_> {
         #[cfg(all(feature = "band-only", target_os = "none"))]
         sleep::Cover::Unavailable
     }
-    fn overlay(&self, background: Option<&mut Previous>, invert: bool) -> bool {
+    fn overlay(
+        &self,
+        background: Option<&mut Previous>,
+        invert: bool,
+        _standby: Option<&mut Self::Standby>,
+    ) -> bool {
         let (screen, panel) = self.picture();
         #[cfg(feature = "display-uc8253")]
         if self.banded() {
-            return bands::artwork(self, background)
-                .draw(screen, &panel)
-                .page_overlay(invert);
+            let mut art = bands::artwork(self, background);
+            if geometry().width == 792 && facts().mode == 7 {
+                return art.overlay(
+                    screen,
+                    &panel,
+                    invert,
+                    _standby.and_then(Standby::parked_frame),
+                );
+            }
+            return art.draw(screen, &panel).page_overlay(invert);
         }
         #[cfg(not(all(feature = "band-only", target_os = "none")))]
         return buffered::overlay(self, screen, &panel);

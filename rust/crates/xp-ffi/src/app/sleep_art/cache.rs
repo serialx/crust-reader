@@ -69,13 +69,17 @@ impl Paths {
         }
         let len = capacity - suffix.0.len();
         let digest = hash(&key[..len]);
+        Self::named(digest, "bmp")
+    }
+
+    pub fn named(digest: u64, ext: &str) -> Paint<Self> {
         let mut paths = Self {
             final_name: [0; 44],
             temporary: [0; 48],
         };
         write!(
             Bytes(&mut paths.final_name),
-            "/.crosspoint/sleep_{digest}.bmp"
+            "/.crosspoint/sleep_{digest}.{ext}"
         )
         .map_err(|_| Refused)?;
         let n = paths.final_name().to_bytes().len();

@@ -87,6 +87,12 @@ impl<F, P> Standby<F, P> {
         true
     }
 
+    /// Only while the plain screen is parked, before swap.
+    pub fn parked_frame(&mut self) -> Option<&mut F> {
+        self.parked.as_ref()?;
+        self.frame.as_mut()
+    }
+
     pub fn swap(&mut self) {
         drop(self.parked.take());
     }

@@ -31,6 +31,7 @@ extern "C" {
     fn xp_native_sleep_abandon();
 }
 
+mod overlay;
 pub(super) struct Parked(Raw);
 impl Drop for Parked {
     fn drop(&mut self) {
@@ -83,8 +84,12 @@ pub(super) struct Moon {
     x: i32,
     y: i32,
 }
+enum Picture {
+    Packed(*const art::Frame),
+    Cached(Option<xp_core::image::overlay::Ready>),
+}
 struct Image {
-    frame: *const art::Frame,
+    picture: Picture,
     previous: *mut Previous,
     absolute: bool,
     invert: bool,
@@ -101,6 +106,13 @@ struct Frame<T> {
 }
 pub(super) struct Installed<T>(Option<StableOwner<Frame<T>>>);
 impl<T> Installed<T> {
+    // Only called outside synchronous transfers with exclusive access
+    // to the installed handle or the parked fallback.
+    fn idle(&mut self) -> Option<&mut Frame<T>> {
+        let owner = self.0.as_ref()?;
+        Some(unsafe { owner.pointer().as_mut() })
+    }
+
     pub(super) fn buffered() -> Self {
         Self(None)
     }
@@ -509,9 +521,19 @@ impl Frame<Image> {
         } else {
             None
         };
-        (*c.frame)
-            .paint(image, background, c.invert, c.absolute)
-            .is_ok()
+        match &c.picture {
+            Picture::Packed(frame) => (**frame)
+                .paint(image, background, c.invert, c.absolute)
+                .is_ok(),
+            Picture::Cached(Some(ready)) => {
+                let Ok(bytes) = ready.band(y.into(), n.into()) else {
+                    return false;
+                };
+                ptr::copy_nonoverlapping(bytes.as_ptr(), dest, bytes.len());
+                true
+            }
+            Picture::Cached(None) => false,
+        }
     }
 }
 #[export_name = "xp_sleep_image_feed"]
@@ -606,9 +628,7 @@ impl art::Bands for Output<'_, '_> {
     }
     fn pass(&mut self, plane: Plane) {
         self.pass = plane as u8;
-        if let Some(owner) = self.installed.as_ref().and_then(|i| i.0.as_ref()) {
-            // The synchronous transfer for the previous plane has returned.
-            let f = unsafe { owner.pointer().as_mut() };
+        if let Some(f) = self.installed.as_mut().and_then(Installed::idle) {
             if f.target.width == 800 && f.content.pass != self.pass {
                 f.first = false
             }
@@ -623,7 +643,7 @@ impl art::Bands for Output<'_, '_> {
             .filter(|_| frame.sparse())
             .map_or(ptr::null_mut(), ptr::from_mut);
         let content = Image {
-            frame,
+            picture: Picture::Packed(frame),
             previous,
             absolute,
             invert,

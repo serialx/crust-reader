@@ -154,6 +154,11 @@ def frame(work, change=None):
     draw = "header(plan, command, clip, h, sample, Source::List)"
     shipping["leaves.rs"] = replace_once(shipping["leaves.rs"], draw, "{ assert!(h.cut.is_null()); " + draw + " }")
     # Stub the icon sink directly in this crate. The pixel suite checks the C++ target.
+    # Replay drives a synthetic font provider and a transcript sink.
+    start = shipping["leaves.rs"].index("// The render lock pins the native facts")
+    end = shipping["leaves.rs"].index("/// Record one leaf", start)
+    fake = (HERE.parents[1] / "text_golden/draw_inputs/header_j5j.rs.txt").read_text()
+    shipping["leaves.rs"] = shipping["leaves.rs"][:start] + 'extern "C" {\n' + fake + '}\n' + shipping["leaves.rs"][end:]
     actions = re.search(r"    pub\(in crate::app\) fn xp_native_header_actions\([^)]+\);", shipping["leaves.rs"])[0]
     shipping["leaves.rs"] = replace_once(shipping["leaves.rs"], actions, "") + "\nuse crate::native::xp_native_header_actions;\n"
     text = shipping["layered.rs"]

@@ -24,9 +24,6 @@ struct ListScope {
 static HalDisplay panel;
 static GfxRenderer renderer(panel);
 #include "draw_methods.inc"
-#define DRAW_HEADER_ICONS
-#include "passive_metrics.inc"
-#undef DRAW_HEADER_ICONS
 
 // Keep the J5J target as a differential reference, including its glyph queries.
 namespace j5j {
@@ -162,7 +159,7 @@ static void facts(GfxRenderer& r, HalDisplay& panel, const XpAppResources& app) 
             assert(reading.percentage == 63 && reading.charging);
             assert(!strcmp(reading.clock, clock ? "12:34" : ""));
             HeaderMeasures m{};
-            xp_native_header_measure(&m, nullptr, nullptr, "63%", reading.clock, true, clip);
+            draw_measure(&m, nullptr, nullptr, "63%", reading.clock, true, clip);
             assert(m.screen.w == clip.w && m.screen.h == clip.h && m.orientation == o && m.touch == touch);
             assert(m.rect.h == metrics.headerHeight && !m.trailingWidth);
             assert(halClock.samples == 1 && Clock::tick == 11000);

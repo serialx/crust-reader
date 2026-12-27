@@ -10,6 +10,8 @@ app = (root / "src/activities/RustAppResources.cpp").read_text()
 leaves = (root / "src/components/ListLeaves.cpp").read_text()
 out.write_text("\n".join([
     definition(app, "static void sampleButtonHints("),
+    leaves[leaves.index("struct HeaderMeasures"):leaves.index("// The render lock")].replace(
+        "#if FREEINK_DRIVER_UC8253_X3 && CONFIG_IDF_TARGET_ESP32C3", "#if defined(XP_HOME_BAND_TEST)"),
     definition(leaves, 'extern "C" void xp_native_list_status('),
     definition(leaves, 'extern "C" uint8_t xp_native_list_style('),
     definition(leaves, 'extern "C" void xp_native_list_scope_begin('),

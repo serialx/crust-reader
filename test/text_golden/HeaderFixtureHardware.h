@@ -86,3 +86,4 @@ static fui::ThemeTokens& fixtureHeaderTokens() {
   return tokens;
 }
 const fui::ThemeTokens& refreshSharedUiThemeTokens(const fui::GfxRendererTarget&) { return fixtureHeaderTokens(); }
+[[maybe_unused]] const fui::ThemeTokens& refreshSharedUiThemeTokens(int16_t) { return fixtureHeaderTokens(); }

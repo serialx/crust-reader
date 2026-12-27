@@ -111,6 +111,11 @@ def write(work, fault=None):
     leaves = texts["scene/list/leaves"]
     draw = "header(plan, command, clip, h, sample, Source::List)"
     leaves = replace_once(leaves, draw, "{ assert!(h.cut.is_null()); " + draw + " }")
+    # Replay drives a synthetic font provider and a transcript sink.
+    start = leaves.index("// The render lock pins the native facts")
+    end = leaves.index("/// Record one leaf", start)
+    fake = (HERE.parents[1] / "text_golden/draw_inputs/header_j5j.rs.txt").read_text()
+    leaves = leaves[:start] + 'extern "C" {\n' + fake + '}\n' + leaves[end:]
     actions = re.search(r"    pub\(in crate::app\) fn xp_native_header_actions\([^)]+\);", leaves)[0]
     texts["scene/list/leaves"] = replace_once(leaves, actions, "") + "\nuse crate::native::xp_native_header_actions;\n"
     texts["startup/replay/menu"] = ""

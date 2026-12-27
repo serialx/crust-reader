@@ -89,11 +89,12 @@ for path in (root / ffi / "src").rglob("*.rs"):
         listing = (path.parent / "scene/list.rs").read_text()
         types = listing[listing.index("type Raw"):listing.index("    fn freeink_x3_abandon_band")] + "}\n"
         leaves = (path.parent / "scene/list/leaves.rs").read_text()
-        start = leaves.index("    pub(in crate::app) fn xp_native_header_measure(")
-        end = leaves.index(";", leaves.index("fn xp_native_list_style(", start)) + 1
+        # The detached definition fixture still links the frozen J5J native leaves.
+        start = leaves.index("    pub(in crate::app) fn xp_native_list_style(")
+        end = leaves.index(";", start) + 1
         src += "\npub(super) mod list {\nuse core::ffi::c_void;\n" + types
         src += 'pub(in crate::app) mod leaves { use xp_ui::scene::Rect; extern "C" {\n'
-        src += leaves[start:end] + "\n} } }\n"
+        src += (here.parent / "draw_inputs/header_j5j.rs.txt").read_text() + leaves[start:end] + "\n} } }\n"
     if rel == ffi / "src/app/epub/render_resources.rs":
         labels = "\n))]\n#[derive(Clone, Copy, Default)]\n#[repr(C)]\npub(in crate::app) struct ActionLabels {"
         assert src.count('not(feature = "app-test")' + labels) == 1

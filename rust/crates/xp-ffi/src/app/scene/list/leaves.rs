@@ -96,22 +96,6 @@ extern "C" {
     fn xp_native_list_scope_begin(storage: *mut Scope, plan: *mut c_void, clip: *const Rect);
     fn xp_native_list_scope_end(storage: *mut Scope);
     fn xp_native_list_status(out: *mut HeaderSample);
-    pub(in crate::app) fn xp_native_header_measure(
-        out: &mut xp_ui::header::passive::Measured,
-        title: *const u8,
-        trailing: *const u8,
-        percent: *const u8,
-        clock: *const u8,
-        theme_rect: bool,
-        clip: Rect,
-    );
-    pub(in crate::app) fn xp_native_header_actions(
-        back: Rect,
-        search: Rect,
-        refresh: Rect,
-        library: bool,
-        record: bool,
-    );
     pub(in crate::app) fn xp_native_list_style(width: &mut i16) -> u8;
     /// Put the labels back, confirm, previous and next into the order of the buttons.
     /// All are terminated texts.
@@ -145,6 +129,95 @@ pub(in crate::app) unsafe fn scoped<R>(
     let result = draw();
     xp_native_list_scope_end(&mut storage);
     result
+}
+
+// The render lock pins the native facts and font generation through this pass.
+extern "C" {
+    fn xp_native_header_facts(out: &mut xp_ui::header::passive::Measured, theme_rect: bool)
+        -> bool;
+    fn xp_native_header_clock(out: &mut xp_ui::header::passive::Measured);
+    fn xp_native_header_clip(clip: Rect);
+    pub(in crate::app) fn xp_native_header_actions(
+        back: Rect,
+        search: Rect,
+        refresh: Rect,
+        library: bool,
+        record: bool,
+    );
+}
+
+// Definition geometry passes no clock. It keeps the current clip and samples the clock policy only.
+#[inline(never)]
+pub(in crate::app) unsafe fn xp_native_header_measure(
+    out: &mut xp_ui::header::passive::Measured,
+    title: *const u8,
+    trailing: *const u8,
+    percent: *const u8,
+    clock: *const u8,
+    theme_rect: bool,
+    clip: Rect,
+) {
+    use crate::{
+        font_registry::Owner, page_render::direct::xp_native_render_target, text_run::Run,
+    };
+    let mut target = MaybeUninit::uninit();
+    let cache = xp_native_render_target(target.as_mut_ptr()) != 0;
+    let run = Run::new(target.assume_init_ref(), cache);
+    out.title_font = 1831230762;
+    out.line = run.height(out.title_font) as i16;
+    let compact = xp_native_header_facts(out, theme_rect);
+    out.label_line = run.height(out.label_font) as i16;
+    if let Some(face) = Owner::data(run.target.fonts, out.title_font, 0).as_ref() {
+        let cell = i32::from(face.advance_y);
+        if cell > 0 {
+            let raw = crate::font::xp_font_lookup(face, b'H'.into());
+            if !raw.is_null() {
+                let g = face.decode(raw);
+                if !face.glyph_miss_ctx.is_null()
+                    && !(text_paint::XP_APP_TEXT_FACTS.plan)(run.target.native).is_null()
+                {
+                    crate::font_runtime::screen::xp_font_screen_page_pixels(
+                        run.target.fonts,
+                        out.title_font,
+                        c"H".as_ptr(),
+                        1,
+                    );
+                }
+                let drop = 2 * (face.ascender - i32::from(g.top)) + i32::from(g.height) - cell;
+                out.drop = ((drop * i32::from(out.line) + cell) / (2 * cell)) as i16;
+            }
+        }
+    }
+    let ink = |font, style, text: &[u8]| {
+        let w = run.width_styled(font, text, style) as i16;
+        let (y, h) = text_paint::ink(&run, font, style, text, true);
+        Rect { x: 0, y, w, h }
+    };
+    if clock.is_null() {
+        xp_native_header_clock(out);
+    } else if *clock != 0 {
+        out.clock_ink = ink(out.label_font, 0, terminated(clock));
+        if compact && !title.is_null() {
+            let title = terminated(title);
+            out.title_ink = if title.is_ascii() {
+                ink(out.title_font, 1, title)
+            } else {
+                Rect {
+                    h: out.line,
+                    ..Rect::default()
+                }
+            };
+        }
+    }
+    if out.show_percent && !percent.is_null() {
+        out.percent_ink = ink(out.label_font, 0, terminated(percent));
+    }
+    if !title.is_null() && !trailing.is_null() {
+        out.trailing_width = run.width(out.label_font, terminated(trailing)) as i16;
+    }
+    if !clock.is_null() {
+        xp_native_header_clip(clip);
+    }
 }
 
 /// Record one leaf. False tells that the plan or a block was refused.

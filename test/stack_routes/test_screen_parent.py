@@ -52,6 +52,70 @@ class ParentBudget(unittest.TestCase):
             stack.check_parent(self.tip, self.parent)
 
 
+class PreparedCalls(unittest.TestCase):
+    def prove(self, block=False, cursor=False):
+        def body(*ops):
+            return "entry:\n" + "\n".join(f"{4*i:x}: 0000 {op}" for i, op in enumerate(ops))
+
+        begin = "PreparedScreenText::beginPreparation()"
+        finish = "PreparedScreenText::finishPass()"
+        constructor = "(anonymous namespace)::Blocks<PreparedUiLabel>::Block::Block()"
+        take = "<xp_ffi::app::text_paint::cursor::Cursor>::take"
+        blocks = {
+            "PreparedScreenText::PreparedScreenText(": body("sw zero,0(a1)", "sw a1,8(a0)", "ret"),
+            "paintPrepared(": body("lw a1,0(a0)", "li a2,24", "bnez a1,10", "li a2,16",
+                                   "mv a0,sp", "sw a2,0(a0)", "jal 80 <header_paint::paint(>"),
+            begin: body("lw a2,8(a0)", "sw a0,0(a2)",
+                        *([f"jal 80 <{constructor}>"] if block else []), "ret"),
+            constructor: body("sw zero,16(a0)", "ret"),
+            finish: body("li a1,2", "jal 80 <xp_prepared_take>", "addi a0,a0,1", "snez a0,a0", "ret")
+                    if cursor else body("li a0,1", "ret"),
+            "xp_prepared_take": body("mv s0,ra", f"jal 80 <{take}>", "andi a0,a0,1",
+                                     "addi a0,a0,-1", "or a0,a0,a1", "mv ra,s0", "ret"),
+            take: body("ori a0,a1,1", "li a1,0", "ret"),
+            "PreparedScreenText::beginBand()": body("li a0,1", "ret"),
+        }
+        edges = []
+        image = SimpleNamespace(blocks=blocks, tables={"sdk": [8], "prepared": [16]},
+                                one=lambda name: name, edge=lambda a, b: edges.append((a, b)))
+        stack.prove_widget_selectors(image, "paintPrepared(", "predicate", "sdk", "prepared")
+        expected = [(begin, constructor)] if block else [(finish, "xp_prepared_take"), ("xp_prepared_take", take)]
+        self.assertEqual(edges, expected)
+
+    def test_label_block_constructor(self):
+        self.prove(block=True)
+
+    def test_end_of_prepared_streams(self):
+        self.prove(cursor=True)
+
+
+class MetricPhase(unittest.TestCase):
+    def prove(self, condition="seqz a5,a5", offset=4):
+        def body(*ops):
+            return "\n".join(f"{4*i:x}: 0000 {op}" for i, op in enumerate(ops))
+
+        edges = []
+        image = SimpleNamespace(edge=lambda a, b: edges.append((a, b)), blocks={
+            "PreparedScreenText::beginPreparation()": body("li a5,1", "mv s0,a0", "sw a5,4(a0)"),
+            "PreparedScreenText::beginBand()": body("li a5,3", "sw a5,4(a0)"),
+            "lookup": body("lw s3,0(a0)", "sw ra,28(sp)", "mv s0,a2", "beqz s3,34 <lookup+0x34>",
+                           f"lw a5,{offset}(s3)", "mv s4,a1", "mv a0,s3", "addi a5,a5,-1", condition,
+                           "sb a5,0(a2)", "li a1,1", "auipc ra,0x1a9", "jalr 914(ra) # 80 <xp_prepared_take>",
+                           "sb zero,0(a2)"),
+        })
+        self.assertEqual(stack.metric_phase(image, "lookup")["false_site"], "34")
+        self.assertEqual(edges, [("lookup", "xp_prepared_take")])
+
+    def test_metric_cursor(self):
+        self.prove()
+
+    def test_fails_on_inverted_flag_or_different_member(self):
+        with self.assertRaises(AssertionError):
+            self.prove(condition="snez a5,a5")
+        with self.assertRaises(AssertionError):
+            self.prove(offset=8)
+
+
 class MetricGuard(unittest.TestCase):
     def setUp(self):
         self.block = """100 <metric>:

@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import struct
 
-from widget_selectors import prove as prove_widget_selectors
+from widget_selectors import CURSOR_TAKE, LABEL_BLOCK, prove as prove_widget_selectors
 from compare_routes import RETIRED, UNRECORDED
 import list_frame
 import settings_rows
@@ -336,6 +336,8 @@ def audit(out, reference, mode, tool_prefix="riscv32-esp-elf-"):
         "<xp_ffi::font_runtime::Compat",
         "xp_ffi::font_registry::",
     )
+    if mode == "compare":
+        extend += ("xp_prepared_take", "(anonymous namespace)::Blocks<PreparedUiLabel>::")
     indirect = defaultdict(set)
     excluded = set()
 
@@ -1017,15 +1019,32 @@ def prepared_header(im):
 def metric_phase(im, lookup):
     # Both pass transitions store their enum in the same member. widgetMetric
     # writes the bool& in a2 from that member before choosing append or take.
+    code = im.blocks[lookup]
+    cursor = "<xp_prepared_take>" in code
     stores = {}
     for func, value in (("beginPreparation", 1), ("beginBand", 3)):
         block = im.blocks[f"PreparedScreenText::{func}()"]
         store = re.search(rf"li\s+(\w+),{value}\n[^\n]*?sw\s+\1,(\d+)\(a0\)", block)
+        if not store and cursor and value == 1:
+            store = re.search(r"li\s+(a5),1\n[^\n]*?mv\s+s0,a0\n[^\n]*?sw\s+\1,(\d+)\(a0\)", block)
         assert store, (func, value)
         stores[func] = store
     offset = stores["beginPreparation"][2]
     assert offset == stores["beginBand"][2]
-    code = im.blocks[lookup]
+    if cursor:
+        # DRAWNT computes the flag as (phase - 1) == 0. Only a null
+        # presentation goes directly to the constant false store.
+        step = r"\n[0-9a-f]+:\s+[0-9a-f]+\s+"
+        check = re.search(step.join((
+            r"lw\s+s3,0\(a0\)(?:\n[0-9a-f]+:\s+[0-9a-f]+\s+sw\s+\w+,\d+\(sp\))*",
+            r"mv\s+s0,a2", r"beqz\s+s3,([0-9a-f]+) <[^\n]+", rf"lw\s+a5,{offset}\(s3\)",
+            r"mv\s+s4,a1", r"mv\s+a0,s3", r"addi\s+a5,a5,-1", r"seqz\s+a5,a5",
+            r"sb\s+a5,0\(a2\)", r"li\s+a1,1", r"auipc\s+ra,0x[0-9a-f]+",
+            r"jalr\s+-?\d+\(ra\)\s+# [0-9a-f]+ <xp_prepared_take>",
+        )), code)
+        assert check and re.search(rf"^{check[1]}:\s+[0-9a-f]+\s+sb\s+zero,0\(a2\)", code, re.M), lookup
+        im.edge(lookup, "xp_prepared_take")
+        return {**{n: m[0] for n, m in stores.items()}, "lookup": check[0], "false_site": check[1]}
     check = re.search(rf"lw\s+(\w+),{offset}\(\w+\)\n[^\n]*?li\s+(\w+),1\n"
                       r"(?:[^\n]*?mv\s+[^\n]+\n)?[^\n]*?bne\s+\1,\2,([0-9a-f]+) <[^\n]+\n"
                       r"[^\n]*?sb\s+\1,0\(a2\)", code)
@@ -1290,6 +1309,16 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
     for a, b in ((rust_render, RENDER), (RASTER, RESOURCE), ("xp_native_simple_chrome", chrome), (chrome, header)):
         im.prove_restored(a, b)
     extra = owner_prefixes(im, out / "stack/candidate/default", routes, names, linked)
+    # Keep the two DRAWNT paths visible even when a larger sibling wins
+    # next_band's maximum. The older comparison image has neither helper.
+    lifecycle = {}
+    band = (SIMPLE, "xp_native_simple_next_band")
+    if LABEL_BLOCK in im.frame:
+        lifecycle["label-block"] = linked(*band, P + "beginComparison()",
+                                          "PreparedScreenText::beginPreparation()", LABEL_BLOCK)
+    if "xp_prepared_take" in im.frame:
+        lifecycle["finish-cursor"] = linked(*band, next_band, "PreparedScreenText::finishPass()",
+                                            "xp_prepared_take", CURSOR_TAKE)
     for owner, callbacks in sorted(owners.items()):
         for dispatcher, slot, callback in ((RESOURCE, 16, callbacks[0]), (VALID, 12, callbacks[1])):
             if callback is None:
@@ -1332,6 +1361,8 @@ def capture(out, im, routes, names, record, continuation, linked, indirect, excl
         for task in sorted({t for t, _ in found}):
             prefix = max((p for t, p in found if t == task), key=lambda p: sum(im.frame[n] for n in p))
             owner_key = task + "/" + owner_title(owner)
+            for stage, chain in lifecycle.items():
+                record(owner_key + "/" + stage, task, prefix + chain)
             converted = prefix + renderer[:-1] + raster
             qualify_chrome(owner_key, converted + [RESOURCE, "xp_native_simple_chrome"], task)
             if paint_callback:

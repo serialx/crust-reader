@@ -13,6 +13,8 @@ RENDERER, PRESENTATION, ACTIVITY = 0x100000, 0x110000, 0x120000
 STACK, HEAP = 0x200000, 0x300000
 LOADS = {"lw": 4, "lhu": 2, "lh": 2, "lbu": 1, "lb": 1}
 STORES = {"sw": 4, "sh": 2, "sb": 1}
+LABEL_BLOCK = "(anonymous namespace)::Blocks<PreparedUiLabel>::Block::Block()"
+CURSOR_TAKE = "<xp_ffi::app::text_paint::cursor::Cursor>::take"
 
 
 def write(mem, addr, width, value):
@@ -38,6 +40,11 @@ def prove(im, header, predicate, sdk, prepared):
     tables = {im.tables[t][0] + 8: t for t in (sdk, prepared)}
     ctor = im.one("PreparedScreenText::PreparedScreenText(")
     selectors = {predicate}
+    lifecycle_calls = {
+        ("PreparedScreenText::beginPreparation()", LABEL_BLOCK),
+        ("PreparedScreenText::finishPass()", "xp_prepared_take"),
+        ("xp_prepared_take", CURSOR_TAKE),
+    }
 
     @cache
     def body(name):
@@ -69,7 +76,7 @@ def prove(im, header, predicate, sdk, prepared):
                     # access may depend on their value in the selector.
                     if op in ("beq", "bne"):
                         assert all(r.get(reg) in range(5) for reg in args[:2]), ("non-phase comparison", line)
-                    if op in ("and", "or", "neg", "slli", "add"):
+                    if op in ("and", "or", "andi", "ori", "neg", "slli", "add"):
                         raise ValueError(("unqualified selector address arithmetic", line))
                 if op == "ret":
                     if name in selectors:
@@ -106,8 +113,12 @@ def prove(im, header, predicate, sdk, prepared):
                         log += [(line, f"Widget at {a0:#x}, target at {ptr:#x}, vptr {vptr:#x} ({tables[vptr]})")]
                         yield dict(r, widget_target=tables[vptr]), m, log
                         break
-                    if target in selectors or target.startswith(("(anonymous namespace)::Sequence<",
-                                                                 "std::unique_ptr<")):
+                    lifecycle_call = (name, target) in lifecycle_calls
+                    if lifecycle_call or target in selectors or target.startswith(
+                            ("(anonymous namespace)::Sequence<", "std::unique_ptr<")):
+                        if lifecycle_call:
+                            im.edge(name, target)
+                            log += [(line, target)]
                         if target in selectors:
                             log += [(line, f"a0={a0}, a1={a1}")]
                             assert a0 == RENDERER, ("wrong renderer passed to selector", line)
@@ -135,10 +146,14 @@ def prove(im, header, predicate, sdk, prepared):
                     elif not target.startswith(("GfxRenderer::getScreenWidth(", "GfxRenderer::getScreenHeight(",
                                                 "I18n::getInstance(", "I18n::get(", "logPrintf(")):
                         raise ValueError(("unqualified selector call", name, line))
+                    # Cursor::take returns the discriminant and index in a0/a1.
+                    index_value = r.get("a1") if lifecycle_call and target == CURSOR_TAKE else None
                     # Apply the RISC-V caller-save contract for every external call.
                     for reg in (*("a" + str(j) for j in range(8)), *("t" + str(j) for j in range(7)), "ra"):
                         r.pop(reg, None)
                     r["a0"] = value
+                    if index_value is not None:
+                        r["a1"] = index_value
                     continue
                 if op in LOADS or op in STORES:
                     off, base = re.fullmatch(r"(-?\d+)\((\w+)\)", args[1]).groups()
@@ -163,9 +178,10 @@ def prove(im, header, predicate, sdk, prepared):
                 elif op in ("mv", "snez", "seqz", "neg"):
                     a = r.get(args[1])
                     value = None if a is None else {"mv": a, "snez": int(a != 0), "seqz": int(a == 0), "neg": -a}[op]
-                elif op in ("addi", "add", "and", "or", "slli"):
+                elif op in ("addi", "add", "and", "or", "slli") or (
+                        op in ("andi", "ori") and name in ("xp_prepared_take", CURSOR_TAKE)):
                     a = r.get(args[1])
-                    b = int(args[2], 0) if op in ("addi", "slli") else r.get(args[2])
+                    b = int(args[2], 0) if op in ("addi", "slli", "andi", "ori") else r.get(args[2])
                     if a is None or b is None:
                         value = None
                     elif op in ("addi", "add"):
@@ -173,7 +189,7 @@ def prove(im, header, predicate, sdk, prepared):
                     elif op == "slli":
                         value = a << b
                     else:
-                        value = a & b if op == "and" else a | b
+                        value = a & b if op in ("and", "andi") else a | b
                 else:
                     raise ValueError(("unqualified selector instruction", name, line))
                 r[d] = None if value is None else value & 0xffffffff

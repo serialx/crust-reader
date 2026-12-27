@@ -352,8 +352,8 @@ unsafe fn ensure<T>(p: &mut *mut T, capacity: &mut u32, needed: u32, io: &Servic
     *capacity = if p.is_null() { 0 } else { needed };
     !p.is_null()
 }
-// Keep repeated releases and interval walks out of the clear and prepare loops.
-#[inline(never)]
+// Keep the release callback in the caller's frame, including free_mini.
+#[inline(always)]
 unsafe fn free<T>(p: &mut *mut T, release: Free) {
     unsafe { release((*p).cast(), true) };
     *p = ptr::null_mut();
@@ -437,9 +437,7 @@ impl Resident {
     unsafe fn drop_mini(&mut self, release: Free) {
         unsafe {
             free(&mut self.mini_intervals, release);
-            // Keep the release callback visible in the audited free_mini frame.
-            release(self.mini_glyphs.cast(), true);
-            self.mini_glyphs = ptr::null_mut();
+            free(&mut self.mini_glyphs, release);
             free(&mut self.mini_bitmap, release);
         }
         self.interval_count = 0;

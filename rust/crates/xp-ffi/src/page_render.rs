@@ -109,22 +109,21 @@ impl<R: Resources> Renderer<'_, R> {
         // Flush only at codepoint boundaries; recordText observes the same order.
         let mut pos = 0;
         while let Some(cp) = xp_core::utf8::next(visual, &mut pos) {
-            // ASCII needs neither shaping-token checks nor bitmap remapping.
             #[cfg(feature = "band-only")]
-            let cp = if cp < 0x80 {
-                cp
-            } else if textm::shaping::position(cp) {
+            if textm::shaping::position(cp) {
                 continue;
-            } else if textm::shaping::glyph(cp).is_some() {
-                // Glyph IDs are already mapped by the font's shaping table.
-                cp
-            } else {
+            }
+            // Glyph IDs are already mapped by the font's shaping table.
+            #[cfg(feature = "band-only")]
+            let cp = if cp >= 0x80 && textm::shaping::glyph(cp).is_none() {
                 let mapped = if style & textm::SMALL_CAPS != 0 {
                     xp_core::text::small_caps_upper(cp)
                 } else {
                     cp
                 };
                 self.engine.bitmap_codepoint(font, mapped, style)
+            } else {
+                cp
             };
             let mut bytes = [0; 4];
             let count = xp_core::utf8::encode(cp, &mut bytes);

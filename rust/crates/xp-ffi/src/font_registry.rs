@@ -92,8 +92,6 @@ impl Owner {
             slot.read()
         }
     }
-    // Keep registry checks out of the page renderer's stack frame.
-    #[cfg_attr(target_arch = "riscv32", inline(never))]
     pub(crate) unsafe fn ensure(owner: *const Self, id: i32) -> bool {
         #[cfg(any(feature = "display-uc8253", feature = "app-test"))]
         if (*(*owner).cache.get()).screen_resident() {

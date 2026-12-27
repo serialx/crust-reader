@@ -241,6 +241,9 @@ pub(super) unsafe fn execute_source(
     let paint = source.paint.ok_or(INVALID)?;
     let ctx = source.ctx;
     let mut bands = xp_display::ultrachip::x4::bands::Bands {
+        prepared: plane.is_none()
+            && source.struct_size as usize
+                == size_of::<crate::display_source::DisplayPlaneSource>(),
         scratch: core::slice::from_raw_parts_mut(source.scratch, 8000),
         paint: |requested: Option<u8>, dest: &mut [u8], y, rows| {
             let status = match (requested, plane) {

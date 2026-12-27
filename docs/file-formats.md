@@ -921,7 +921,9 @@ together. The stored source path is informational and is refreshed on the next
 save; the current file path selects the store. Local book deletion cleans up all
 of these sidecars but preserves the independent `My Clippings.txt` export.
 
-## Transparent PNG overlays on the X3
+<a id="transparent-png-overlays-on-the-x3"></a>
+
+## Transparent PNG overlays on the X3 and X4
 
 Crust writes one derived file per selected path in Transparent mode (7).
 The name is `/.crosspoint/sleep_<hash>.ovl`, with the decimal native path
@@ -930,25 +932,32 @@ CrossPoint 2.1.0 ignores it.
 
 ### Overlay version 1
 
-All integers are little-endian. The 32-byte header is followed by 156,816
-bytes in panel order and a four-byte CRC-32 of the header and payload.
+All integers are little-endian. A 32-byte header precedes the pixels in
+panel order. A four-byte CRC-32 of the header and pixels ends the file.
+
+| Panel | Physical size | Triples per row | Pixel bytes | File bytes |
+| --- | --- | ---: | ---: | ---: |
+| X3 | 792 × 528 | 99 | 156,816 | 156,852 |
+| X4 | 800 × 480 | 100 | 144,000 | 144,036 |
 
 | Offset | Bytes | Meaning |
 | --- | ---: | --- |
 | 0 | 4 | ASCII `OVLF` |
 | 4 | 2 | Version 1 |
-| 6, 8 | 2 each | Physical width 792 and height 528 |
+| 6, 8 | 2 each | Physical width and height from the table above |
 | 10, 11 | 1 each | Orientation (0–3) and crop flag (0 or 1) |
 | 12 | 8 | Native path hash |
 | 20, 24 | 4 each | Source length in bytes and FAT modification time |
 | 28 | 4 | CRC-32 over the length, type and stored CRC of each PNG chunk, in file order through IEND, using the original big-endian bytes |
 
-For each row, 99 triples of bytes give the coverage mask, low bits and
+In each row, successive triples give the coverage mask, low bits and
 high bits for eight pixels, most significant bit first. Where coverage
 is zero the page shows through. Each covered pixel has a two-bit level.
-The X3 reads the file once per plane and checks its full CRC before
-sending that plane. The source fingerprint skips the chunk bodies. It
-can miss damage that leaves their stored CRCs intact.
+Crust reads the file and checks its full CRC before sending each plane.
+On an X4 that combines gray masks with a base image, Crust prepares the
+base again before sending it twice from memory after the gray refresh.
+The source fingerprint skips the chunk bodies. It can miss damage that
+leaves their stored CRCs intact.
 
 A different path selects another file. A missing copy, a wrong length or
 a header mismatch starts conversion on the next sleep that selects the

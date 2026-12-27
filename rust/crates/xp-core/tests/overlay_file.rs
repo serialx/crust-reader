@@ -71,11 +71,15 @@ fn balanced_slices_match_and_page_is_filled_once() {
     for (pass, byte) in [
         (Pass::Low, 0x5b),
         (Pass::High, 0x3b),
+        (Pass::MixedHigh, 0x3b),
         (Pass::Base, 0x1b),
         (Pass::RelativeLow, 0x40),
         (Pass::RelativeHigh, 0x60),
     ] {
         let ready = read(p, pass, &file).unwrap();
+        if matches!(pass, Pass::MixedHigh) {
+            assert_eq!(ready.relative_ones(), 2 * SIZE as u32);
+        }
         for first in (0..528).step_by(80).rev() {
             assert!(ready
                 .band(first, 80.min(528 - first))

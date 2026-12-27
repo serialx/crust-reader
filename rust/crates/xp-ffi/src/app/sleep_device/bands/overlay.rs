@@ -1,4 +1,4 @@
-//! Transparent PNG on X3. Finish each read before giving the panel the bus.
+//! Transparent PNG on X3 and X4. Finish each read before giving the panel the bus.
 #![forbid(unsafe_code)]
 use super::*;
 use art::{
@@ -11,8 +11,6 @@ use xp_core::image::overlay as ov;
 // Leave room for PNG row buffers, card handles and allocator overhead
 // beyond the decoder window and workspace, even after dropping the page.
 const CONVERSION_RESERVE: usize = 24_576;
-const ROW: usize = 792 / 8 * 3;
-const LENGTH: usize = ROW * 528 + 36;
 
 fn read(file: &mut card::File, buf: &mut [u8]) -> ov::Result<()> {
     (file.read(buf) == buf.len())
@@ -32,9 +30,10 @@ fn identify(card: &card::Card<'_>, path: &CStr, crop: bool) -> Option<ov::Key> {
         read(&mut file, buf)
     })
     .ok()?;
+    let panel = geometry();
     Some(ov::Key {
-        width: 792,
-        height: 528,
+        width: panel.width as u16,
+        height: panel.height as u16,
         orientation: facts().orientation,
         crop,
         path_hash: card.hash(path.to_bytes()),
@@ -47,7 +46,7 @@ fn identify(card: &card::Card<'_>, path: &CStr, crop: bool) -> Option<ov::Key> {
 fn current(card: &card::Card<'_>, path: &CStr, key: ov::Key) -> bool {
     let mut header = [0; 32];
     card.open(path).is_some_and(|mut file| {
-        file.identity().0 == LENGTH
+        file.identity().0 == 36 + key.width as usize / 8 * 3 * key.height as usize
             && read(&mut file, &mut header).is_ok()
             && key.header() == Ok(header)
     })
@@ -71,8 +70,7 @@ impl Artwork<'_, '_> {
                     if self.draw(screen, panel).layer(path, None, invert).is_ok() {
                         return true;
                     }
-                } else if let Some(result) =
-                    self.try_png(path, screen, panel.direct, invert, &mut standby)
+                } else if let Some(result) = self.try_png(path, screen, panel, invert, &mut standby)
                 {
                     // Selection is final even if conversion or the second read fails.
                     if let Err(reason) = result {
@@ -98,13 +96,22 @@ impl Artwork<'_, '_> {
         &mut self,
         path: &CStr,
         screen: art::Screen,
-        direct: bool,
+        panel: &art::Panel,
         invert: bool,
         standby: &mut Option<&mut Installed<Scene>>,
     ) -> Option<Result<(), Reason>> {
         let png = art::probe(&self.card, screen, path, &mut self.scratch).ok()?;
         let key = identify(&self.card, path, screen.crop)?;
-        Some(self.cached(path, key, &png, invert, standby.take(), direct))
+        let mode = if panel.ssd && panel.absolute {
+            Base::Absolute
+        } else if !panel.ssd && panel.direct {
+            Base::Direct
+        } else if panel.ultra_x4 && !panel.inverted {
+            Base::Half
+        } else {
+            return Some(Err(Reason::Panel));
+        };
+        Some(self.cached(path, key, &png, invert, standby.take(), mode))
     }
 
     #[inline(never)]
@@ -115,13 +122,10 @@ impl Artwork<'_, '_> {
         png: &art::Png,
         invert: bool,
         standby: Option<&mut Installed<Scene>>,
-        direct: bool,
+        mode: Base,
     ) -> Result<(), Reason> {
         if !self.out.has_background() {
             return Err(Reason::Page);
-        }
-        if !direct {
-            return Err(Reason::Panel);
         }
         let names = art::Paths::named(key.path_hash, "ovl").map_err(|_| Reason::CacheWrite)?;
         let name = names.final_name();
@@ -150,7 +154,7 @@ impl Artwork<'_, '_> {
             }
         })?;
         let mut file = self.card.open(name).ok_or(Reason::CacheRead)?;
-        let result = self.out.show(&mut file, bitmap, standby);
+        let result = self.out.show(&mut file, bitmap, standby, mode);
         drop(file);
         if result == Err(Reason::CacheRead) {
             self.card.remove(name)
@@ -173,7 +177,7 @@ impl Artwork<'_, '_> {
                 self.out.device.release_fonts();
             }
             for passes in 1..=limit {
-                let payload = 528usize.div_ceil(passes) * ROW;
+                let payload = (key.height as usize).div_ceil(passes) * (key.width as usize / 8 * 3);
                 if crate::font_sd::heap_caps_get_free_size(1 << 11)
                     < payload + 39_560 + CONVERSION_RESERVE
                 {
@@ -259,8 +263,14 @@ impl Output<'_, '_> {
         file: &mut card::File,
         bitmap: ov::Plane,
         standby: Option<&mut Installed<Scene>>,
+        mode: Base,
     ) -> Result<(), Reason> {
-        let low = compose(file, bitmap, ov::Pass::Low)?;
+        let mixed = mode == Base::Half;
+        let first = compose(
+            file,
+            bitmap,
+            if mixed { ov::Pass::Base } else { ov::Pass::Low },
+        )?;
         let (page, _) = target().ok_or(Reason::Panel)?;
         // A parked fallback is never called while this source is installed.
         // Redraw its first strip if it becomes active again.
@@ -271,9 +281,9 @@ impl Output<'_, '_> {
                 plain.source.source.scratch
             });
         let image = Image {
-            picture: Picture::Cached(Some(low)),
+            picture: Picture::Cached(Some(first)),
             previous: ptr::null_mut(),
-            absolute: true,
+            absolute: !mixed,
             invert: false,
             pass: Plane::Lsb as u8,
         };
@@ -287,20 +297,46 @@ impl Output<'_, '_> {
             Some(image_plane),
         )
         .ok_or(Reason::Memory)?;
+        // A plane descriptor without a mask painter is the prepared X4 feed.
+        if mixed {
+            f.source.paint_plane = None;
+        }
         f.first = false;
         let mut installed = f.install(self.device.app).ok_or(Reason::Panel)?;
-        if !self.base(Base::Direct) {
+        if !self.base(mode) {
             return Err(Reason::Panel);
         }
+        // Every read completes between synchronous bus operations. In the
+        // combined mode the controller needs base before and after L and H.
+        if mixed {
+            installed.prepare(file, ov::Pass::Low)?;
+        }
         self.copy(Plane::Lsb);
-        let frame = installed.idle().ok_or(Reason::Panel)?;
+        installed.prepare(
+            file,
+            if mixed {
+                ov::Pass::MixedHigh
+            } else {
+                ov::Pass::High
+            },
+        )?;
+        self.copy(Plane::Msb);
+        if mixed {
+            installed.prepare(file, ov::Pass::Base)?;
+        }
+        self.display_gray();
+        Ok(())
+    }
+}
+
+impl Installed<Image> {
+    fn prepare(&mut self, file: &mut card::File, pass: ov::Pass) -> Result<(), Reason> {
+        let frame = self.idle().ok_or(Reason::Panel)?;
         let Picture::Cached(active) = &mut frame.content.picture else {
             return Err(Reason::Panel);
         };
         let bitmap = active.take().ok_or(Reason::Panel)?.reuse();
-        *active = Some(compose(file, bitmap, ov::Pass::High)?);
-        self.copy(Plane::Msb);
-        self.display_gray();
+        *active = Some(compose(file, bitmap, pass)?);
         Ok(())
     }
 }

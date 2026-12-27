@@ -218,6 +218,8 @@ pub enum Pass {
     Base,
     Low,
     High,
+    /// Absolute high output plus the relative high mask population for X4.
+    MixedHigh,
     RelativeLow,
     RelativeHigh,
 }
@@ -230,7 +232,7 @@ pub struct Plane {
 
 /// A successful read owns a complete plane before any panel callback.
 /// On any error the partially modified buffer is dropped.
-pub struct Ready(Plane);
+pub struct Ready(Plane, u32);
 
 impl Plane {
     pub fn capture(
@@ -299,6 +301,7 @@ impl Plane {
         }
         self.relative = relative;
         let mut crc = crc32(&header);
+        let mut ones = 0;
         let group = GROUP * key.stride();
         let (last, rest) = self.bands.split_last_mut().ok_or(Error::Page)?;
         let tail = key.height as usize - rest.len() * BAND;
@@ -323,6 +326,10 @@ impl Plane {
                     let picture = match pass {
                         Pass::Low => lo,
                         Pass::High => hi,
+                        Pass::MixedHigh => {
+                            ones += ((lo ^ hi) & mask).count_ones();
+                            hi
+                        }
                         Pass::Base => lo & hi,
                         Pass::RelativeLow => lo & !hi,
                         Pass::RelativeHigh => lo ^ hi,
@@ -336,11 +343,15 @@ impl Plane {
         if crc != u32::from_le_bytes(check) {
             return Err(Error::Corrupt);
         }
-        Ok(Ready(self))
+        Ok(Ready(self, ones))
     }
 }
 
 impl Ready {
+    pub fn relative_ones(&self) -> u32 {
+        self.1
+    }
+
     pub fn band(&self, first: usize, count: usize) -> Result<&[u8]> {
         let stride = self.0.key.stride();
         let b = self.0.bands.get(first / BAND).ok_or(Error::Geometry)?;

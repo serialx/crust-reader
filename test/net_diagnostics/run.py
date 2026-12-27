@@ -32,7 +32,13 @@ def transcript(work, level):
 
 def shipping(work, level, fault):
     ffi = ROOT / 'rust/crates/xp-ffi/src'
-    modules = {}
+    # net_log::subscription needs this type even though J5D has no subscription cases.
+    plugin = (ffi / 'plugin.rs').read_text()
+    diagnostic = re.search(r'^(?:#\[[^\n]+\]\n)*pub\(crate\) enum SubscriptionDiagnostic \{.*?^\}',
+                           plugin, re.M | re.S)
+    if not diagnostic:
+        raise SystemExit('cannot extract SubscriptionDiagnostic from plugin.rs')
+    modules = {'plugin': diagnostic[0]}
     functions = []
     for name, src, module, ty in [
         ('lifecycle', 'web/lifecycle', 'web::lifecycle', 'Log'),

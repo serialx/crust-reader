@@ -3,33 +3,56 @@
 //! "consumed" counts successful reads (including rereads after seeks), bytes
 //! accepted by feed/step or the prefix reported by page inspection. A refused
 //! page inspection commits no prefix. Cache actions have no byte source.
+#[cfg(any(parser = "inflate", parser = "zip"))]
+use std::mem::MaybeUninit;
+#[cfg(any(
+    parser = "zip",
+    parser = "txt",
+    parser = "sdfont",
+    parser = "opf",
+    parser = "nav"
+))]
+use std::ptr;
+#[cfg(any(parser = "zip", parser = "txt", parser = "opf", parser = "nav"))]
+use std::slice;
 use std::{
     ffi::c_void,
     io::{self, BufRead, Write},
-    mem::MaybeUninit,
-    ptr, slice,
 };
+
+#[cfg(parser = "txt")]
+use xp_core::book_io::txt;
+#[cfg(parser = "css")]
+use xp_core::css;
+#[cfg(any(parser = "opf", parser = "nav"))]
+use xp_core::epub;
+#[cfg(parser = "opf")]
+use xp_core::epub::opf;
+#[cfg(parser = "gif")]
+use xp_core::gif;
+#[cfg(any(parser = "inflate", parser = "zip"))]
+use xp_core::inflate::InflateState;
+#[cfg(parser = "inflate")]
+use xp_core::inflate::SmallInflateState;
+#[cfg(parser = "json")]
+use xp_core::json::reader as json;
+#[cfg(parser = "png")]
+use xp_core::png;
+#[cfg(parser = "sdfont")]
+use xp_core::sdfont::{self, parser as font};
+#[cfg(parser = "xml")]
+use xp_core::xml;
+#[cfg(parser = "zip")]
 use xp_core::{
     book::{residual::Span, residual_abi::*},
-    book_io::{txt, zip_index as index, zip_read as entry},
-    inflate::InflateState,
-    page,
-    section::Diagnostic,
+    book_io::{zip_index as index, zip_read as entry},
     zip::{Details, Entry},
 };
-
-use xp_core::{
-    css,
-    epub::{self, opf},
-    gif,
-    inflate::SmallInflateState,
-    json::reader as json,
-    png,
-    sdfont::{self, parser as font},
-    xml,
-};
+#[cfg(parser = "page")]
+use xp_core::{page, section::Diagnostic};
 
 type Context = *mut c_void;
+#[cfg(any(parser = "page", parser = "zip", parser = "sdfont", parser = "png"))]
 const LIMIT: usize = 1 << 20;
 
 // Same platform allocator contract as the xp-core host tests.
@@ -65,19 +88,32 @@ fn hex(bytes: &[u8]) -> String {
 struct File {
     data: Vec<u8>,
     mode: String,
+    #[cfg(any(parser = "txt", parser = "zip", parser = "sdfont"))]
     pos: usize,
     consumed: usize,
+    #[cfg(parser = "zip")]
     details: Option<Details>,
     // Each block is owned until release or the end of the directory read.
+    #[cfg(parser = "zip")]
     blocks: Vec<Option<Vec<u8>>>,
+    #[cfg(parser = "zip")]
     compressed: Vec<u8>,
+    #[cfg(any(parser = "txt", parser = "zip"))]
     extracting: bool,
 }
 
 impl File {
+    #[cfg(any(parser = "txt", parser = "zip"))]
     fn context(&mut self) -> Context {
         ptr::from_mut(self).cast()
     }
+    #[cfg(any(
+        parser = "txt",
+        parser = "zip",
+        parser = "png",
+        parser = "gif",
+        parser = "sdfont"
+    ))]
     fn read_at(&mut self, offset: usize, out: &mut [u8]) -> usize {
         let src = self.data.get(offset..).unwrap_or_default();
         let n = src.len().min(out.len());
@@ -90,10 +126,12 @@ impl File {
 
 // All raw callbacks below are synchronous. The driver lends a File for the
 // duration of each call, and no borrow of it spans a nested callback.
+#[cfg(any(parser = "txt", parser = "zip"))]
 unsafe fn file<'a>(c: Context) -> &'a mut File {
     &mut *c.cast::<File>()
 }
 
+#[cfg(any(parser = "txt", parser = "zip"))]
 unsafe extern "C" fn read(c: Context, p: *mut u8, n: usize) -> i32 {
     let f = file(c);
     if f.mode == "read-error" || (f.extracting && f.mode == "entry-error") {
@@ -110,6 +148,7 @@ unsafe extern "C" fn read(c: Context, p: *mut u8, n: usize) -> i32 {
     f.pos += got;
     got as i32
 }
+#[cfg(any(parser = "txt", parser = "zip"))]
 unsafe extern "C" fn write(c: Context, p: *const u8, n: usize) -> usize {
     let count = if file(c).mode == "short-write" {
         n.saturating_sub(1)
@@ -120,6 +159,7 @@ unsafe extern "C" fn write(c: Context, p: *const u8, n: usize) -> usize {
     count
 }
 
+#[cfg(parser = "txt")]
 unsafe extern "C" fn cache(c: Context, action: u32) -> bool {
     let mut args = file(c).mode.split(':').skip(1);
     let exists = args.next().unwrap() == "1";
@@ -132,6 +172,7 @@ unsafe extern "C" fn cache(c: Context, action: u32) -> bool {
     print!(" cache({action})={ok}");
     ok
 }
+#[cfg(parser = "txt")]
 unsafe extern "C" fn validate(c: Context, op: u32, a: i32, b: i32) -> bool {
     let ok = !matches!(
         (op, file(c).mode.as_str()),
@@ -140,15 +181,18 @@ unsafe extern "C" fn validate(c: Context, op: u32, a: i32, b: i32) -> bool {
     print!(" validate({op},{a},{b})={ok}");
     ok
 }
+#[cfg(any(parser = "txt", parser = "zip"))]
 unsafe extern "C" fn size(c: Context) -> usize {
     let n = file(c).data.len();
     print!(" size={n}");
     n
 }
+#[cfg(parser = "txt")]
 unsafe extern "C" fn txt_log(_: Context, op: u32, n: usize) {
     print!(" diag({op},{n})");
 }
 
+#[cfg(parser = "txt")]
 fn text(f: &mut File) {
     let tag = b"<!-- TXT_CACHE_VERSION: 2 -->";
     if f.mode.starts_with("cache:") {
@@ -185,10 +229,12 @@ fn text(f: &mut File) {
     }
 }
 
+#[cfg(parser = "zip")]
 unsafe extern "C" fn open(_: Context) -> bool {
     print!(" open=true");
     true
 }
+#[cfg(parser = "zip")]
 unsafe extern "C" fn allocate(c: Context, n: usize) -> *mut u8 {
     let f = file(c);
     if f.mode == "deny"
@@ -205,6 +251,7 @@ unsafe extern "C" fn allocate(c: Context, n: usize) -> *mut u8 {
     f.blocks.push(Some(block));
     p
 }
+#[cfg(parser = "zip")]
 unsafe extern "C" fn release(c: Context, p: *mut u8) {
     let blocks = &mut file(c).blocks;
     let id = blocks
@@ -214,16 +261,20 @@ unsafe extern "C" fn release(c: Context, p: *mut u8) {
     print!(" release({id})");
     blocks[id] = None;
 }
+#[cfg(parser = "zip")]
 unsafe extern "C" fn read_at(c: Context, at: u32, p: *mut u8, n: usize) -> bool {
     file(c).read_at(at as usize, slice::from_raw_parts_mut(p, n)) == n
 }
+#[cfg(parser = "zip")]
 unsafe extern "C" fn save(c: Context, d: *const Details) {
     print!(" save({:?})", *d);
     file(c).details = Some(*d);
 }
+#[cfg(parser = "zip")]
 unsafe extern "C" fn detail_log(_: Context, op: u32) {
     print!(" detail({op})");
 }
+#[cfg(parser = "zip")]
 unsafe extern "C" fn control(c: Context, op: u32, arg: u32) -> usize {
     let v = match op {
         XP_BOOK_ZIP_INDEX_OPEN | XP_BOOK_ZIP_INDEX_DETAILS => 1,
@@ -233,6 +284,7 @@ unsafe extern "C" fn control(c: Context, op: u32, arg: u32) -> usize {
     print!(" control({op},{arg})={v}");
     v
 }
+#[cfg(parser = "zip")]
 unsafe extern "C" fn seek(c: Context, offset: usize) -> bool {
     let f = file(c);
     let ok = offset <= f.data.len();
@@ -242,6 +294,7 @@ unsafe extern "C" fn seek(c: Context, offset: usize) -> bool {
     print!(" seek({offset})={ok}");
     ok
 }
+#[cfg(parser = "zip")]
 unsafe extern "C" fn visit(_: Context, op: u32, item: *mut Entry, name: Span) -> bool {
     print!(
         " visit({op},{:?},{})=true",
@@ -250,13 +303,16 @@ unsafe extern "C" fn visit(_: Context, op: u32, item: *mut Entry, name: Span) ->
     );
     true
 }
+#[cfg(parser = "zip")]
 unsafe extern "C" fn index_log(_: Context, event: u32, a: u32, b: i32) {
     print!(" index({event},{a},{b})");
 }
+#[cfg(parser = "zip")]
 unsafe extern "C" fn entry_log(_: Context, event: u32, a: u32, b: u32, x: u32, y: u32) {
     print!(" entry({event},{a},{b},{x},{y})");
 }
 
+#[cfg(parser = "zip")]
 unsafe extern "C" fn init(c: Context, stream: bool, fill: entry::FillFn, ctx: Context) -> bool {
     if file(c).mode == "init-error" {
         print!(" init({stream})=false");
@@ -277,6 +333,7 @@ unsafe extern "C" fn init(c: Context, stream: bool, fill: entry::FillFn, ctx: Co
     true
 }
 
+#[cfg(parser = "zip")]
 unsafe extern "C" fn inflate(c: Context, p: *mut u8, n: usize, produced: *mut usize) -> i32 {
     // Both retained members fit in one output chunk. Refuse larger outputs.
     let mut state = MaybeUninit::<InflateState>::uninit();
@@ -296,6 +353,7 @@ unsafe extern "C" fn inflate(c: Context, p: *mut u8, n: usize, produced: *mut us
         2
     }
 }
+#[cfg(parser = "zip")]
 unsafe extern "C" fn exact(c: Context, p: *mut u8, n: usize) -> bool {
     let mut count = 0;
     let ok = inflate(c, p, n, &mut count) == 1 && count == n;
@@ -303,6 +361,7 @@ unsafe extern "C" fn exact(c: Context, p: *mut u8, n: usize) -> bool {
     ok
 }
 
+#[cfg(parser = "zip")]
 fn archive(f: &mut File) {
     let (target, mode) = f.mode.split_once(':').unwrap_or((&f.mode, ""));
     let target = target.as_bytes().to_vec();
@@ -393,6 +452,7 @@ fn archive(f: &mut File) {
     assert!(f.blocks.iter().skip(1).all(Option::is_none));
 }
 
+#[cfg(parser = "page")]
 fn packed(f: &mut File) {
     let mut diagnostic = Diagnostic::default();
     let result = page::inspect_detailed(&f.data, &mut diagnostic);
@@ -443,6 +503,7 @@ fn packed(f: &mut File) {
     }
 }
 
+#[cfg(any(parser = "opf", parser = "nav"))]
 unsafe extern "C" fn diagnostic(
     _: Context,
     event: u32,
@@ -462,12 +523,14 @@ unsafe extern "C" fn diagnostic(
         hex(slice::from_raw_parts(q, m as usize))
     );
 }
+#[cfg(any(parser = "opf", parser = "nav"))]
 const DIAGNOSTICS: epub::diagnostic::Diagnostics = epub::diagnostic::Diagnostics {
     context: ptr::null_mut(),
     diagnostic: Some(diagnostic),
 };
 
 // Drain all events before each feed. The last chunk may be empty.
+#[cfg(any(parser = "xml", parser = "opf", parser = "nav"))]
 fn feed(f: &mut File, mut drain: impl FnMut(&[u8], bool) -> (usize, bool)) {
     for _ in 0..=f.data.len() + 1 {
         let end = (f.consumed + 31).min(f.data.len());
@@ -485,6 +548,7 @@ fn feed(f: &mut File, mut drain: impl FnMut(&[u8], bool) -> (usize, bool)) {
     panic!("parser stopped making progress");
 }
 
+#[cfg(parser = "xml")]
 fn xml_file(f: &mut File) {
     let mut p = xml::Parser::new();
     feed(f, |bytes, last| {
@@ -508,6 +572,7 @@ fn xml_file(f: &mut File) {
         }
     });
 }
+#[cfg(parser = "opf")]
 fn package(f: &mut File) {
     let mut p = opf::Parser::new(false, false);
     print!(" base={:?}", p.set_base(b"OEBPS/"));
@@ -532,6 +597,7 @@ fn package(f: &mut File) {
         }
     });
 }
+#[cfg(parser = "nav")]
 fn navigation(f: &mut File) {
     let kind = match f.mode.as_str() {
         "container" => epub::ParserKind::Container,
@@ -564,6 +630,7 @@ fn navigation(f: &mut File) {
     });
 }
 
+#[cfg(parser = "css")]
 fn stylesheet(f: &mut File) {
     let mut store = css::Store::default();
     let mut parser = css::Stream::default();
@@ -595,6 +662,7 @@ fn stylesheet(f: &mut File) {
     }
 }
 
+#[cfg(parser = "inflate")]
 fn compressed(f: &mut File) {
     let mut fast = MaybeUninit::<InflateState>::uninit();
     let mut small = MaybeUninit::<SmallInflateState>::uninit();
@@ -619,6 +687,7 @@ fn compressed(f: &mut File) {
     }
 }
 
+#[cfg(parser = "png")]
 impl png::Source for File {
     fn len(&self) -> u32 {
         print!(" len={}", self.data.len());
@@ -635,6 +704,7 @@ impl png::Source for File {
     }
 }
 
+#[cfg(parser = "png")]
 fn png_image(f: &mut File) {
     for mode in [png::Mode::Frame, png::Mode::Bmp] {
         let info = png::info(f, mode);
@@ -668,6 +738,7 @@ fn png_image(f: &mut File) {
         print!(" decode={ok}");
     }
 }
+#[cfg(parser = "gif")]
 impl gif::Read for File {
     fn read(&mut self, o: u32, b: &mut [u8]) -> usize {
         self.read_at(o as usize, b)
@@ -679,7 +750,9 @@ impl gif::Read for File {
         print!(" diag({},{a},{b},{c},{d})", e as u32);
     }
 }
+#[cfg(parser = "gif")]
 struct Rows;
+#[cfg(parser = "gif")]
 impl gif::Rows for Rows {
     fn row(
         &mut self,
@@ -693,6 +766,7 @@ impl gif::Rows for Rows {
         true
     }
 }
+#[cfg(parser = "gif")]
 fn gif_image(f: &mut File) {
     let mut info = gif::Info::default();
     let result = gif::inspect(f, &mut info);
@@ -701,6 +775,7 @@ fn gif_image(f: &mut File) {
     print!(" decode={decoded:?}");
 }
 
+#[cfg(parser = "json")]
 impl json::Read for &mut File {
     fn peek_next(&mut self) -> Option<u8> {
         self.data.get(self.consumed).copied()
@@ -711,7 +786,9 @@ impl json::Read for &mut File {
         Some(b)
     }
 }
+#[cfg(parser = "json")]
 struct Visitor;
+#[cfg(parser = "json")]
 impl json::Visitor for Visitor {
     fn begin(&mut self, k: json::Kind, start: usize) -> Result<json::StringPolicy, json::Error> {
         print!(" begin({k:?},{start})");
@@ -729,11 +806,13 @@ impl json::Visitor for Visitor {
         Ok(())
     }
 }
+#[cfg(parser = "json")]
 fn document(f: &mut File) {
     let status = json::document(f, json::MAX_DEPTH, &mut Visitor);
     print!(" document={status:?}");
 }
 
+#[cfg(parser = "sdfont")]
 impl font::Reader for File {
     fn read(&mut self, b: &mut [u8]) -> usize {
         let n = self.read_at(self.pos, b);
@@ -758,9 +837,11 @@ impl font::Reader for File {
 
 // The font allocator has no context argument. The driver is single-threaded.
 // Keep only live identities, so even a recycled address has a new logical ID.
+#[cfg(parser = "sdfont")]
 thread_local! {
     static BLOCKS: std::cell::RefCell<Vec<Option<Context>>> = const {std::cell::RefCell::new(Vec::new())};
 }
+#[cfg(parser = "sdfont")]
 unsafe fn font_alloc(n: usize) -> *mut u8 {
     if n == 0 || n > LIMIT {
         print!(" denied");
@@ -775,6 +856,7 @@ unsafe fn font_alloc(n: usize) -> *mut u8 {
     }
     p.cast()
 }
+#[cfg(parser = "sdfont")]
 unsafe fn font_free(p: *mut u8) {
     if p.is_null() {
         print!(" null");
@@ -787,22 +869,27 @@ unsafe fn font_free(p: *mut u8) {
     });
     free(p.cast());
 }
+#[cfg(parser = "sdfont")]
 unsafe extern "C" fn styles(n: usize) -> *mut u8 {
     print!(" styles({n})");
     font_alloc(n)
 }
+#[cfg(parser = "sdfont")]
 unsafe extern "C" fn resident(n: usize) -> *mut u8 {
     print!(" resident({n})");
     font_alloc(n)
 }
+#[cfg(parser = "sdfont")]
 unsafe extern "C" fn free_styles(p: *mut u8, n: usize) {
     print!(" free_styles({n})");
     font_free(p)
 }
+#[cfg(parser = "sdfont")]
 unsafe extern "C" fn free_resident(p: *mut u8, b: bool) {
     print!(" free_resident({b})");
     font_free(p)
 }
+#[cfg(parser = "sdfont")]
 fn sd_font(f: &mut File) {
     let allocator = font::Allocator {
         styles,
@@ -851,18 +938,31 @@ fn main() {
             mode,
             ..File::default()
         };
+        assert!(!f.mode.is_empty());
         match id.split_once('/').unwrap().0 {
+            #[cfg(parser = "txt")]
             "txt" => text(&mut f),
+            #[cfg(parser = "zip")]
             "zip" => archive(&mut f),
+            #[cfg(parser = "page")]
             "page" => packed(&mut f),
+            #[cfg(parser = "xml")]
             "xml" => xml_file(&mut f),
+            #[cfg(parser = "opf")]
             "opf" => package(&mut f),
+            #[cfg(parser = "nav")]
             "nav" => navigation(&mut f),
+            #[cfg(parser = "css")]
             "css" => stylesheet(&mut f),
+            #[cfg(parser = "inflate")]
             "inflate" => compressed(&mut f),
+            #[cfg(parser = "png")]
             "png" => png_image(&mut f),
+            #[cfg(parser = "gif")]
             "gif" => gif_image(&mut f),
+            #[cfg(parser = "json")]
             "json" => document(&mut f),
+            #[cfg(parser = "sdfont")]
             "sdfont" => sd_font(&mut f),
             _ => panic!("unknown parser"),
         }

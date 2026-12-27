@@ -4,6 +4,8 @@
 Run from any directory. --output saves the exact inputs and transcripts.
 --replay verifies determinism. --plant changes a refusal only in the second
 archive, and is expected to report a difference (exit 1, setup/crash exit 2).
+Repeat --skip TARGET to omit incompatible adapters from both host binaries
+and the corpus. Skipping txt still plants the fault when --plant is set.
 Use --check-corpus with J5M as parent to check the shortest refusal examples.
 The public fixture recipes and driver come from this checkout for both sides.
 
@@ -181,8 +183,14 @@ def extra_cases(spec, rng):
             yield f"{mode}-{name}", mode, blob
 
 
-def inputs(seed):
-    for family, generate in GENERATORS.items():
+GENERATORS = {"txt": txt_cases, "zip": zip_cases, "page": page_cases}
+for family in ("xml", "opf", "nav", "css", "inflate", "png", "gif", "json", "sdfont"):
+    GENERATORS[family] = extra_cases
+
+
+def inputs(seed, targets=GENERATORS):
+    for family in targets:
+        generate = GENERATORS[family]
         seen = set()
         for name, mode, data in generate(CORPUS[family], random.Random(f"{seed}:{family}")):
             if (mode, data) in seen:
@@ -191,12 +199,7 @@ def inputs(seed):
             yield f"{family}/{name} {mode} {data.hex()}\n".encode()
 
 
-GENERATORS = {"txt": txt_cases, "zip": zip_cases, "page": page_cases}
-for family in ("xml", "opf", "nav", "css", "inflate", "png", "gif", "json", "sdfont"):
-    GENERATORS[family] = extra_cases
-
-
-def build(rev, root, plant):
+def build(rev, root, plant, targets):
     commit = subprocess.check_output(
         ["git", "rev-parse", "--verify", "--end-of-options", rev + "^{commit}"],
         cwd=ROOT, text=True).strip()
@@ -216,8 +219,14 @@ def build(rev, root, plant):
     (crate / "bin").mkdir(exist_ok=True)
     shutil.copyfile(HERE / "driver.rs", crate / "bin/parser_diff.rs")
     target = root / "target"
-    subprocess.run(["cargo", "build", "--offline", "--locked", "-q", "-p", "xp-core",
-                    "--bin", "parser_diff", "--target-dir", target],
+    # Only the host binary receives these flags. Build the archived library
+    # with its original features, including when an adapter cannot compile.
+    names = ", ".join(json.dumps(name) for name in GENERATORS)
+    flags = ["--check-cfg", f"cfg(parser, values({names}))"]
+    for name in targets:
+        flags.extend(["--cfg", f'parser="{name}"'])
+    subprocess.run(["cargo", "rustc", "--offline", "--locked", "-q", "-p", "xp-core",
+                    "--bin", "parser_diff", "--target-dir", target, "--", *flags],
                    env=dict(os.environ, RUSTC_BOOTSTRAP="1", XP_I18N_STRIP_UNUSED="0"),
                    cwd=root / "rust", check=True)
     return target / "debug/parser_diff"
@@ -244,7 +253,7 @@ def execute(binary, wire, output):
     return lines
 
 
-def check_corpus(wire, rows):
+def check_corpus(wire, rows, targets):
     # A witness is the shortest generated input in its family with this
     # result or diagnostic, not an assertion about all possible byte strings.
     sizes = {}
@@ -253,7 +262,8 @@ def check_corpus(wire, rows):
         key, _, payload = case.split(" ")
         sizes[key] = len(payload) // 2
         by_id[key] = row
-    witnesses = CORPUS["witnesses"]
+    witnesses = {key: markers for key, markers in CORPUS["witnesses"].items()
+                 if key.split("/", 1)[0] in targets}
     for key, markers in witnesses.items():
         family = key.split("/")[0] + "/"
         for marker in markers:
@@ -275,36 +285,45 @@ def main():
     ap.add_argument("--plant", action="store_true")
     ap.add_argument("--replay", action="store_true")
     ap.add_argument("--check-corpus", action="store_true")
+    ap.add_argument("--skip", action="append", choices=tuple(GENERATORS), default=[],
+                    help="exclude this parser from both builds and inputs (repeatable)")
     args = ap.parse_args()
+    targets = [key for key in GENERATORS if key not in args.skip]
+    if not targets:
+        ap.error("at least one parser must remain")
+    for key in GENERATORS:
+        if key in args.skip:
+            print(key, "not comparable (skipped)", flush=True)
     with tempfile.TemporaryDirectory(prefix="parser-diff-") as tmp:
         scratch = Path(tmp)
         out = args.output.resolve() if args.output else scratch
         out.mkdir(parents=True, exist_ok=True)
         wire = out / "inputs.txt"
-        wire.write_bytes(b"".join(inputs(args.seed)))
+        wire.write_bytes(b"".join(inputs(args.seed, targets)))
         keys = [row.split(b" ", 1)[0] for row in wire.read_bytes().splitlines()]
         if len(set(keys)) != len(keys):
             raise ValueError("duplicate input ID")
-        if args.replay and wire.read_bytes() != b"".join(inputs(args.seed)):
+        if args.replay and wire.read_bytes() != b"".join(inputs(args.seed, targets)):
             raise ValueError("input generation changed on replay")
-        parent = build(args.parent, scratch / "parent", False)
+        parent = build(args.parent, scratch / "parent", False, targets)
         candidate = (parent if not args.plant and args.parent == args.candidate
-                     else build(args.candidate, scratch / "candidate", args.plant))
+                     else build(args.candidate, scratch / "candidate", args.plant, targets))
         left = execute(parent, wire, out / "parent.txt")
         right = execute(candidate, wire, out / "candidate.txt")
+        if args.replay:
+            for side, binary, expected in (("parent", parent, left),
+                                           ("candidate", candidate, right)):
+                if execute(binary, wire, out / (side + "-replay.txt")) != expected:
+                    raise ValueError(f"{side} transcript changed on replay")
         for n, (a, b) in enumerate(zip(left, right)):
             if a != b:
                 print("input", wire.read_text().splitlines()[n])
                 print("parent", a.decode())
                 print("candidate", b.decode())
                 return 1
-        if args.replay:
-            for side, binary in (("parent", parent), ("candidate", candidate)):
-                if execute(binary, wire, out / (side + "-replay.txt")) != left:
-                    raise ValueError(f"{side} transcript changed on replay")
         if args.check_corpus:
-            check_corpus(wire, left)
-        for key in GENERATORS:
+            check_corpus(wire, left, targets)
+        for key in targets:
             rows = [row for row in left if row.startswith(key.encode() + b"/")]
             if not rows:
                 raise ValueError("no cases for " + key)

@@ -8,6 +8,8 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PARENT = HERE / "parent"
+sys.path.insert(0, str(ROOT / "test"))
+from rust_host import cxx_command, rustc_cxx_link_args
 
 
 def part(path, start, end):
@@ -35,7 +37,7 @@ def run(out, folder, code, extra=()):
     (out / "ButtonNavigator.h").write_text((PARENT / "ButtonNavigator.h").read_text())
     (out / "HalGPIO.h").write_text((HERE / "mapping_gpio.h").read_text())
     exe = out / "mapping"
-    command = ["c++", "-O2", "-std=c++20", "-DFREEINK_CAP_TOUCH=1", "-DENABLE_SERIAL_CONTROL",
+    command = [*cxx_command(), "-O2", "-std=c++20", "-DFREEINK_CAP_TOUCH=1", "-DENABLE_SERIAL_CONTROL",
                     "-DCROSSPOINT_SERIAL_TEST_HOOKS", "-I" + str(out), "-I" + str(folder),
                     "-I" + str(PARENT), "-I" + str(ROOT / "src"), "-I" + str(ROOT / "rust/crates/xp-ffi/include"),
                     *extra]
@@ -59,9 +61,13 @@ extern "C" void compare(Sample read, bool (*release)(), void (*end)(), Reader qu
         shutil.copy(ROOT / "rust/crates/xp-ffi/src/app/buttons.rs", out)
         model = ROOT / "rust/crates/xp-ui/src/model.rs"
         (out / "model.rs").write_text(part(model, "#[repr(C)]", "pub const CONFIRM"))
-        lib = "c++" if sys.platform == "darwin" else "stdc++"
-        subprocess.run(["rustc", "--edition=2021", "--cfg", 'feature="serial-control"', "-O", str(out / "compare.rs"), "-C",
-                        f"link-arg={out / 'driver.o'}", "-l", lib, "-o", str(exe)], check=True)
+        obj = out / "driver.o"
+        if sys.platform == "darwin":
+            links = ["-C", f"link-arg={obj}", "-l", "c++"]
+        else:
+            links = rustc_cxx_link_args(obj)
+        subprocess.run(["rustc", "--edition=2021", "--cfg", 'feature="serial-control"', "-O",
+                        str(out / "compare.rs"), *links, "-o", str(exe)], check=True)
     return subprocess.check_output([exe]).splitlines()
 
 

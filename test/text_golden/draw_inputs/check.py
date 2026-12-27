@@ -9,6 +9,7 @@ here = Path(__file__).resolve().parent
 tests = here.parents[1]
 root = tests.parent
 sys.path[:0] = [str(tests), str(tests / "reader_lifecycle")]
+from rust_host import cxx_command, rustc_cxx_link_args
 from theme_oracle import theme
 from test_popup_resource import definition, native_leaf
 
@@ -83,16 +84,20 @@ def run():
         (out / "metrics.inc").write_text(metrics)
         (out / "board.inc").write_text(board)
         (out / "live.inc").write_text(native())
-        subprocess.run(["c++", "-std=c++20", "-I" + str(root / "rust/crates/xp-ffi/include"),
+        subprocess.run([*cxx_command(), "-std=c++20", "-I" + str(root / "rust/crates/xp-ffi/include"),
                         "-I" + str(root / "src/components"), "-I" + str(out),
                         "-c", here / "Samples.cpp", "-o", out / "samples.o"], check=True)
         shutil.copy(root / "rust/crates/xp-ffi/src/app/buttons.rs", out)
         model = (root / "rust/crates/xp-ui/src/model.rs").read_text()
         (out / "model.rs").write_text(model[model.index("#[repr(C)]"):model.index("pub const CONFIRM")])
         shutil.copy(here / "labels.rs", out)
-        lib = "c++" if sys.platform == "darwin" else "stdc++"
-        subprocess.run(["rustc", "--edition=2021", "-O", out / "labels.rs", "-C",
-                        f"link-arg={out / 'samples.o'}", "-l", lib, "-o", out / "samples"], check=True)
+        obj = out / "samples.o"
+        if sys.platform == "darwin":
+            links = ["-C", f"link-arg={obj}", "-l", "c++"]
+        else:
+            links = rustc_cxx_link_args(obj)
+        subprocess.run(["rustc", "--edition=2021", "-O", out / "labels.rs", *links,
+                        "-o", out / "samples"], check=True)
         subprocess.run([str(out / "samples")], check=True)
 
 
